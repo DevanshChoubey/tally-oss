@@ -356,6 +356,8 @@ pub struct ReportViewScreen {
     lines: Option<ViewReport>,
     /// Alter ledger was clicked; the masters screen opens after the frame.
     alter_wanted: bool,
+    /// Ctrl+Enter on a voucher: the drill opens it for display, not alteration (round s32).
+    display_wanted: bool,
 }
 
 /// The two actions every report's head ends with, in this order: Print preview, Export (UX review
@@ -410,6 +412,7 @@ impl ReportViewScreen {
             print: PrintJob::default(),
             side: ledger_side::LedgerSide::default(),
             alter_wanted: false,
+            display_wanted: false,
         })
     }
 
@@ -469,6 +472,7 @@ impl ReportViewScreen {
             print: PrintJob::default(),
             side: ledger_side::LedgerSide::default(),
             alter_wanted: false,
+            display_wanted: false,
         })
     }
 
@@ -834,9 +838,15 @@ impl ReportViewScreen {
     /// period and detail; a voucher opens the read-only voucher screen. The new screen asks the worker itself on its first frame.
     fn drill_worker(&mut self, key: &ViewKey) -> ScreenAction {
         // A voucher is a screen, not a report: open it read-only (see `voucher_view.rs`).
+        // Enter opens it for alteration, Ctrl+Enter for display (round s32; `voucher_view.rs`).
         if let ViewKey::Voucher(id) = key {
             let view = VoucherViewScreen::new(*id)
                 .with_origin(self.sidebar_title(&crate::i18n::current()));
+            let view = if std::mem::take(&mut self.display_wanted) {
+                view
+            } else {
+                view.for_alteration()
+            };
             return ScreenAction::Push(Box::new(view));
         }
         let base = self
@@ -862,6 +872,29 @@ impl ReportViewScreen {
                     ScreenAction::Stay
                 }
             }
+        }
+    }
+
+    /// Ctrl+Enter on a voucher row of a report with no ledger beside it opens the voucher for
+    /// display, not alteration ("To drill-down and open a voucher for display",
+    /// <https://help.tallysolutions.com/keyboard-shortcuts-tally-prime/>, read 2026-11-21; round
+    /// s32). Beside a ledger, Ctrl+Enter alters the ledger.
+    fn read_display_key(&mut self, ui: &Ui) {
+        let on_voucher = matches!(
+            self.shown()
+                .rows
+                .get(self.selected)
+                .and_then(|r| r.key.as_ref()),
+            Some(ViewKey::Voucher(_))
+        );
+        if self.side.ledger().is_none()
+            && on_voucher
+            && ui
+                .ctx()
+                .input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::Enter))
+        {
+            self.display_wanted = true;
+            self.drill_wanted = true;
         }
     }
 
@@ -1898,7 +1931,8 @@ impl Screen for ReportViewScreen {
             ],
             Look::DayBook => vec![
                 KeyHint::new("J / K", crate::i18n::lit("Move")),
-                KeyHint::new("Enter", crate::i18n::lit("Open voucher")),
+                KeyHint::new("Enter", crate::i18n::lit("Alter voucher")),
+                KeyHint::new("Ctrl+Enter", crate::i18n::lit("Display voucher")),
                 KeyHint::new("Alt+X", crate::i18n::lit("Cancel")),
                 KeyHint::new("Alt+D", crate::i18n::lit("Delete")),
                 KeyHint::new("F2", crate::i18n::lit("Date")),
@@ -1935,6 +1969,7 @@ impl Screen for ReportViewScreen {
         {
             self.alter_wanted = true;
         }
+        self.read_display_key(ui);
         if let ScreenAction::Push(screen) = self.draw(ui) {
             action = ScreenAction::Push(screen);
         }

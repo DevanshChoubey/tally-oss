@@ -18,6 +18,11 @@ impl VoucherEntryScreen {
             return;
         };
         if let Some(voucher) = self.take_save_request() {
+            if self.alteration.is_some() {
+                self.posting = Some(submit::send_alteration(worker, voucher));
+                self.notice = Some(Notice::Info(self.tr.t("voucher.saving")));
+                return;
+            }
             let shown = self.extras.number_shown(&voucher);
             self.posting = Some(submit::send_shown_voucher(
                 worker,
@@ -46,6 +51,11 @@ impl VoucherEntryScreen {
     /// draft and says why nothing was saved.
     pub(super) fn finish_post(&mut self, reply: CommandReply) {
         match reply {
+            CommandReply::Booked(_) if self.alteration.is_some() => {
+                if let Some(a) = self.alteration.as_mut() {
+                    a.saved = true;
+                }
+            }
             CommandReply::Booked(result) => {
                 self.entry_print.remember(result.posted);
                 self.confirm_saved();

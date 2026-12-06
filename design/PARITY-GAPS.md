@@ -1504,8 +1504,28 @@ Credit (`ledgerly_reports::print_text` places the engine's figures only).
   invoice) previews the voucher that screen saved last, headed the same ("Journal JV/0033", "Saved · date"),
   with the entry screen's own crumb; Esc returns to the empty next voucher (tests/s18_entry_print*.rs).
   Source: help.tallysolutions.com/print-documents/ and /print-invoices-reports/, read 2026-11-26.
-- **DELIBERATE** the product has no voucher alteration screen yet, so Ctrl+P prints only the voucher this
-  screen saved; unsaved lines get "Save the voucher first with Ctrl+A", a screen that saved nothing says so.
+- **FIXED (round s32), in part** voucher alteration: Enter on a voucher in the day book or the last
+  level of a report opens it in alteration mode, as the product does ("Press Enter to open the
+  transaction", help.tallysolutions.com/day-book-tally/; "Open such master or voucher in
+  alteration mode", /edit-log-for-masters-transactions/; both read 2026-12-06), and Ctrl+Enter
+  opens it for display (/keyboard-shortcuts-tally-prime/, read 2026-11-21). Contra, payment,
+  receipt, journal, memorandum and reversing journal vouchers open on the accounting entry screen
+  (mock state `journal.alter`) with their date, lines, bill references, cost centres and
+  narration; Ctrl+A sends `AlterVoucher` for the same id and the screen returns to the report with
+  "Altered ..." (`day-book.altered`). The type and number stay; everything the screen does not
+  edit is kept from the stored voucher, and an untouched save is the stored voucher exactly (checked
+  over every voucher of every sample company, `tests/s32_voucher_alteration.rs`). The engine's
+  refusals (period lock, bills settled by later vouchers, a matched bank line) are shown in its
+  words.
+- **FIX** (round s32) alteration of the other kinds: sales, purchase and note invoices, stock and
+  order vouchers, payroll vouchers, vouchers with a TDS or TCS line or amounts in a foreign
+  currency, and a line on a second cost category open for display only, saying why
+  (`balance-sheet.voucher-display-only`). Each needs its entry screen to open a stored voucher;
+  buildable, not reached this round.
+- **FIX** (round s32) the bill-wise panel of an alteration lists the open bills as they stand,
+  which already counts this voucher's own settlement: a bill the voucher settled in full is not
+  listed, though its Agst Ref is kept and saved unchanged.
+- **DELIBERATE** Ctrl+P on the entry screen prints only the voucher this screen saved; unsaved lines get "Save the voucher first with Ctrl+A", a screen that saved nothing says so.
   Printing a voucher opened from a list is the voucher view's Ctrl+P (above).
 - **DELIBERATE** Alt+P is not bound: the help page lists it as the Print menu (printer set-up), not as
   print-current (help.tallysolutions.com/print-invoices-reports/, read 2026-11-26).
@@ -2595,8 +2615,8 @@ the receipt note page (<https://help.tallysolutions.com/receipt-note/>) and the 
 - **DELIBERATE** the delivery note shows the pre-close cells on every line against an order,
   without an F12 option. No wrong-number risk: the cells only take what is typed.
 - **FIX** re-opening a pre-closed order from a screen: it is done by removing the
-  Pre-Close Quantity in an alteration, and there is no voucher alteration screen yet
-  (`AlterVoucher` through the API only).
+  Pre-Close Quantity in an alteration, and orders do not open for alteration yet (round s32
+  alters accounting vouchers only; `AlterVoucher` through the API for orders).
   Round s32 audit: a voucher alteration screen is our own feature, not a missing source; it waits
   for a round.
 - **NOT BUILT** the value of a pending order: the outstandings page

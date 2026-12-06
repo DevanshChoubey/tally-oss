@@ -30,6 +30,7 @@
 //! recomputes and checks every voucher when it posts it (spec 5 invariant 1, spec 6.1). Ledger
 //! balances shown in the type-ahead are handed in by the host through
 //! [`VoucherEntryScreen::set_balances`]; a ledger without one shows no balance, never zero.
+mod alter;
 mod amount;
 mod bills;
 mod cost;
@@ -49,6 +50,7 @@ mod search;
 mod state;
 pub(crate) mod tds_card;
 
+pub use alter::{alterable, merged};
 pub use amount::{AmountError, eval_amount};
 pub use cost::CostDraft;
 pub(crate) use create::check_new_ledger;
@@ -113,6 +115,12 @@ impl Screen for VoucherEntryScreen {
     fn subtitle(&self, tr: &Tr) -> Option<String> {
         if let Some(saved) = self.entry_print.subtitle() {
             return Some(saved.to_owned());
+        }
+        if let Some(a) = &self.alteration {
+            return Some(tr.tf(
+                "voucher.alter.subtitle",
+                &[("date", &format_entry_date(a.stored.date))],
+            ));
         }
         let (action, text) = match self.draft.kind {
             EntryKind::Payment => (
@@ -185,7 +193,7 @@ impl Screen for VoucherEntryScreen {
         }
         // One Esc label, saying what Esc does now (UX review F-07): an untouched voucher closes,
         // one with entries asks to discard.
-        let esc = if self.draft.is_blank() {
+        let esc = if self.untouched() {
             tr.t("chrome.back")
         } else {
             tr.t("voucher.discard")
@@ -196,6 +204,10 @@ impl Screen for VoucherEntryScreen {
 
     fn ui(&mut self, ui: &mut Ui, ctx: &mut AppCtx) -> ScreenAction {
         self.tr = ctx.tr.clone();
+        // An alteration the engine took closes the screen: back to where it was opened from.
+        if self.alteration.as_ref().is_some_and(|a| a.saved) {
+            return ScreenAction::Pop;
+        }
         // A question or a form on top of the sheet takes the keys itself: nothing to wait for.
         let on_top = self.accepting
             || self.confirm_discard
@@ -322,10 +334,20 @@ impl VoucherEntryScreen {
     /// The voucher type's name for the title and the sidebar: a type still called by its built-in
     /// English name is shown in the language of `tr`; a name the user chose is shown as typed.
     fn shown_type_name(&self, tr: &Tr) -> String {
-        if self.type_name == self.draft.kind.label_in(&Tr::default()) {
+        let name = if self.type_name == self.draft.kind.label_in(&Tr::default()) {
             self.draft.kind.label_in(tr)
         } else {
             self.type_name.clone()
+        };
+        match &self.alteration {
+            Some(a) => tr.tf(
+                "voucher.alter.title",
+                &[
+                    ("type", &name),
+                    ("number", a.stored.number.as_deref().unwrap_or_default()),
+                ],
+            ),
+            None => name,
         }
     }
 
@@ -356,10 +378,7 @@ impl VoucherEntryScreen {
     /// account's balance now and after it. The screen shows the answers and adds nothing to them.
     fn drive_extras(&mut self, ui: &Ui, ctx: &AppCtx) {
         if let Some(books) = ctx.books.as_ref() {
-            let draft = match self
-                .draft
-                .build_voucher(&books.masters, self.fy, self.books_begin)
-            {
+            let draft = match self.build(&books.masters) {
                 Ok(ledgerly_core::Outcome::Value(v)) => Ok(v),
                 Ok(ledgerly_core::Outcome::Unsupported(u)) => {
                     Err(crate::screens::wire::unsupported_text(&u))
@@ -373,7 +392,10 @@ impl VoucherEntryScreen {
         let (Some(worker), Some(books)) = (ctx.api.as_ref(), ctx.books.as_ref()) else {
             return;
         };
-        let date = parse_entry_date(&self.draft.date_text, self.fy).ok();
+        // A voucher being altered keeps its number: no next number is asked for.
+        let date = parse_entry_date(&self.draft.date_text, self.fy)
+            .ok()
+            .filter(|_| self.alteration.is_none());
         let number_busy = self
             .extras
             .drive_number(worker, date.map(|d| (self.draft.type_id, d)));
@@ -381,10 +403,7 @@ impl VoucherEntryScreen {
         let balance_busy = self.extras.drive_balance(worker, want);
         let open = self.open_bills_request();
         let open_busy = self.extras.drive_open_bills(worker, open);
-        let draft = match self
-            .draft
-            .build_voucher(&books.masters, self.fy, self.books_begin)
-        {
+        let draft = match self.build(&books.masters) {
             Ok(ledgerly_core::Outcome::Value(v)) => Some(v),
             Ok(ledgerly_core::Outcome::Unsupported(_)) | Err(_) => None,
         };

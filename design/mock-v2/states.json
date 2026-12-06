@@ -1463,6 +1463,13 @@
    "description": "After F4 and Sales: only sales vouchers, and their total, which a list of mixed types does not have."
   },
   {
+   "id": "day-book.altered",
+   "kind": "happy",
+   "hash": "screen=day-book&state=altered",
+   "title": "Day book, voucher altered",
+   "description": "After Ctrl+A on JV/0032 altered to 15,500.00: back in the day book, the row shows the new amount and the notice says the voucher was altered."
+  },
+  {
    "id": "day-book.cancelled",
    "kind": "happy",
    "hash": "screen=day-book&state=cancelled",
@@ -2427,6 +2434,13 @@
    "hash": "screen=journal&state=number-taken",
    "title": "Journal, the number was taken",
    "description": "Another computer saved JV/0033 first: the voucher says its new number and is saved again."
+  },
+  {
+   "id": "journal.alter",
+   "kind": "happy",
+   "hash": "screen=journal&state=alter",
+   "title": "Journal alteration",
+   "description": "Enter on JV/0032 in the day book: the saved journal opens on the entry screen with its date, lines and narration. The number stays; Ctrl+A saves the change, Esc goes back without asking while nothing changed."
   },
   {
    "id": "journal.discard-ask",

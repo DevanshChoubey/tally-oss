@@ -1,0 +1,331 @@
+//! Altering a saved voucher on the entry screen (round s32, mock state `journal.alter`).
+//!
+//! The product opens a voucher from the Day Book or the last level of a report with Enter
+//! ("Press Enter to open the transaction", <https://help.tallysolutions.com/day-book-tally/>, read
+//! 2026-12-06) in alteration mode ("Open such master or voucher in alteration mode",
+//! <https://help.tallysolutions.com/edit-log-for-masters-transactions/>, read 2026-12-06), and
+//! Ctrl+A saves it; Ctrl+Enter opens a voucher for display
+//! (<https://help.tallysolutions.com/keyboard-shortcuts-tally-prime/>, read 2026-11-21). The type
+//! of a saved voucher does not change (the engine's own rule, `alter_voucher_with`).
+//!
+//! The screen edits what its draft holds: the date, the narration and the lines with their bill
+//! references and cost centres. Everything else is kept from the stored voucher: id, number,
+//! series, status, party, references, the bank details of each line whose ledger stays in place,
+//! and the order of the lines. Saving an untouched voucher gives back the stored voucher exactly,
+//! so the engine records no change.
+//!
+//! A voucher whose content the draft cannot hold is not opened here; [`alterable`] says why and
+//! the voucher opens for display instead. Nothing is guessed: a voucher that would lose or change
+//! anything on an untouched save is refused.
+
+use ledgerly_core::{DrCr, Outcome, Paise};
+use ledgerly_model::{
+    BillAllocation, BillRefKind, Books, LedgerLine, Masters, TaxLedgerKind, Voucher, VoucherMode,
+    VoucherStatus,
+};
+
+use super::cost::{CostDraft, cost_category};
+use super::date::format_entry_date;
+use super::draft::{BillDraft, DraftRow, LedgerRef, VoucherDraft, mode_label};
+use super::kind::EntryKind;
+use super::refs::RefDraft;
+
+/// What the refusals of [`alterable`] are for.
+const WHAT: &str = "altering this voucher on the entry screen";
+
+/// The draft of stored voucher `v` of entry kind `kind`, or why the entry screen cannot alter it.
+#[must_use]
+pub fn alterable(v: &Voucher, kind: EntryKind, books: &Books) -> Outcome<VoucherDraft> {
+    if let Some(why) = refusal(v, kind, &books.masters) {
+        return Outcome::unsupported(WHAT, why);
+    }
+    let masters = &books.masters;
+    let account_side = match kind {
+        EntryKind::Payment => Some(DrCr::Cr),
+        EntryKind::Receipt => Some(DrCr::Dr),
+        EntryKind::Contra
+        | EntryKind::Journal
+        | EntryKind::Memorandum
+        | EntryKind::ReversingJournal => None,
+    };
+    let mut rows = Vec::new();
+    let mut mode_text = String::new();
+    if let Some(side) = account_side {
+        let Some(account) = v.ledger_lines.iter().find(|l| l.amount.side == side) else {
+            return Outcome::unsupported(WHAT, "the voucher has no cash or bank account line");
+        };
+        if let Some(bank) = &account.bank {
+            mode_label(bank.instrument).clone_into(&mut mode_text);
+        }
+        let mut row = row_of(account, masters);
+        // The account's amount is the total of the lines; it is never typed.
+        row.amount_text.clear();
+        rows.push(row);
+        rows.extend(
+            v.ledger_lines
+                .iter()
+                .filter(|l| l.amount.side != side)
+                .map(|l| row_of(l, masters)),
+        );
+    } else {
+        rows.extend(v.ledger_lines.iter().map(|l| row_of(l, masters)));
+    }
+    Outcome::Value(VoucherDraft {
+        type_id: v.type_id,
+        kind,
+        date_text: format_entry_date(v.date),
+        narration: v.narration.clone(),
+        rows,
+        mode_text,
+    })
+}
+
+/// Why `v` cannot be altered on the entry screen, if it cannot.
+fn refusal(v: &Voucher, kind: EntryKind, masters: &Masters) -> Option<String> {
+    let simple = [
+        (
+            v.status == VoucherStatus::Cancelled,
+            "a cancelled voucher keeps its number and no amounts; it cannot be altered",
+        ),
+        (
+            v.mode != VoucherMode::AsVoucher,
+            "the voucher was entered as an invoice; the entry screen alters vouchers entered as vouchers",
+        ),
+        (
+            !v.inventory_lines.is_empty(),
+            "the voucher has stock lines, which the entry screen does not hold",
+        ),
+        (
+            v.gst.is_some(),
+            "the voucher carries GST details worked out from its lines",
+        ),
+        (
+            !v.forex.is_empty(),
+            "the voucher has amounts in a foreign currency; altering those is not built yet",
+        ),
+        (
+            !v.additional_costs.is_empty(),
+            "the voucher carries additional costs",
+        ),
+        (
+            !v.extra.is_empty(),
+            "the voucher carries details another screen made (payroll, tax or import), which the entry screen does not show",
+        ),
+    ];
+    if let Some((_, why)) = simple.iter().find(|(refused, _)| *refused) {
+        return Some((*why).to_owned());
+    }
+    for line in &v.ledger_lines {
+        let Some(ledger) = masters.ledgers.get(&line.ledger) else {
+            return Some(format!(
+                "a line names ledger {}, which is not in the books",
+                line.ledger.0
+            ));
+        };
+        if let Some(tax) = &ledger.tax
+            && matches!(tax.kind, TaxLedgerKind::Tds | TaxLedgerKind::Tcs)
+        {
+            return Some(format!(
+                "the voucher has a line on '{}', a tax deducted or collected at source that the engine works out; altering it is not built yet",
+                ledger.name
+            ));
+        }
+        if line.ineligible_itc.is_some() {
+            return Some("a line carries ineligible input tax credit".to_owned());
+        }
+        if !line.cost.is_empty() {
+            let category = cost_category(masters).map(|c| c.id);
+            if line.cost.iter().any(|c| Some(c.category) != category) {
+                return Some(format!(
+                    "a line of '{}' is allocated to a cost category the entry screen does not offer",
+                    ledger.name
+                ));
+            }
+        }
+    }
+    account_refusal(v, kind)
+}
+
+/// Why a payment or receipt does not fit single-entry style: it needs exactly one line on the
+/// account's side.
+fn account_refusal(v: &Voucher, kind: EntryKind) -> Option<String> {
+    let side = match kind {
+        EntryKind::Payment => DrCr::Cr,
+        EntryKind::Receipt => DrCr::Dr,
+        EntryKind::Contra
+        | EntryKind::Journal
+        | EntryKind::Memorandum
+        | EntryKind::ReversingJournal => return None,
+    };
+    let accounts = v
+        .ledger_lines
+        .iter()
+        .filter(|l| l.amount.side == side)
+        .count();
+    (accounts != 1).then(|| {
+        format!(
+            "the entry screen enters a payment or receipt with one cash or bank account line; this voucher has {accounts} lines on that side"
+        )
+    })
+}
+
+/// The draft row of stored line `l`.
+fn row_of(l: &LedgerLine, masters: &Masters) -> DraftRow {
+    let mut row = DraftRow::empty(l.amount.side);
+    row.ledger = Some(LedgerRef::Chosen(l.ledger));
+    row.ledger_text = masters
+        .ledgers
+        .get(&l.ledger)
+        .map_or_else(String::new, |m| m.name.clone());
+    row.amount_text = plain(l.amount.amount);
+    if !l.bills.is_empty() {
+        row.bills_done = true;
+        let whole_on_account = l.bills.len() == 1
+            && l.bills.iter().all(|b| {
+                b.kind == BillRefKind::OnAccount && b.amount == l.amount && b.name.is_empty()
+            });
+        if !whole_on_account {
+            for b in &l.bills {
+                push_bill(&mut row, b);
+            }
+        }
+    }
+    if !l.cost.is_empty() {
+        row.cost_done = true;
+        row.cost = l
+            .cost
+            .iter()
+            .map(|c| CostDraft {
+                centre_text: masters
+                    .cost_centres
+                    .get(&c.centre)
+                    .map_or_else(String::new, |m| m.name.clone()),
+                amount_text: plain(c.amount),
+            })
+            .collect();
+    }
+    row
+}
+
+/// Puts stored bill reference `b` on `row`: an Agst Ref as a part against its open bill, any
+/// other as a reference typed by hand.
+fn push_bill(row: &mut DraftRow, b: &BillAllocation) {
+    match b.kind {
+        BillRefKind::Against => row.bills.push(BillDraft {
+            name: b.name.clone(),
+            amount_text: plain(b.amount.amount),
+        }),
+        BillRefKind::New | BillRefKind::Advance | BillRefKind::OnAccount => {
+            let kind_text = match b.kind {
+                BillRefKind::New => "New Ref",
+                BillRefKind::Advance => "Advance",
+                BillRefKind::OnAccount | BillRefKind::Against => "On Account",
+            };
+            let due_text = match (b.due_date, b.credit_days) {
+                (Some(d), _) => format_entry_date(d),
+                (None, Some(days)) => format!("{days} days"),
+                (None, None) => String::new(),
+            };
+            row.refs.push(RefDraft {
+                kind_text: kind_text.to_owned(),
+                name: b.name.clone(),
+                amount_text: plain(b.amount.amount),
+                due_text,
+            });
+        }
+    }
+}
+
+/// `amount` as the amount field reads it back: rupees and two places, no grouping.
+fn plain(amount: Paise) -> String {
+    let abs = amount.get().unsigned_abs();
+    let sign = if amount.is_negative() { "-" } else { "" };
+    format!("{sign}{}.{:02}", abs / 100, abs % 100)
+}
+
+/// The voucher to send for an alteration of `stored`, from what the draft built: the draft's date,
+/// narration and lines, everything else as stored. Lines keep the stored order where their ledger
+/// and side are unchanged, and the stored bank details where the ledger in that place is the same
+/// and its instrument is unchanged; a line's bill references keep their stored order when they
+/// are the same references.
+#[must_use]
+pub fn merged(stored: &Voucher, built: Voucher) -> Voucher {
+    let mut out = stored.clone();
+    out.date = built.date;
+    out.narration = built.narration;
+    let mut lines = in_stored_order(&stored.ledger_lines, built.ledger_lines);
+    for (i, line) in lines.iter_mut().enumerate() {
+        let Some(before) = stored.ledger_lines.get(i) else {
+            continue;
+        };
+        if before.ledger != line.ledger {
+            continue;
+        }
+        let keep = match (&line.bank, &before.bank) {
+            (None, Some(_)) => true,
+            (Some(now), Some(then)) => now.instrument == then.instrument,
+            (Some(_) | None, None) => false,
+        };
+        if keep {
+            line.bank.clone_from(&before.bank);
+        }
+        if same_items(&line.bills, &before.bills) {
+            line.bills.clone_from(&before.bills);
+        }
+        if same_items(&line.cost, &before.cost) {
+            line.cost.clone_from(&before.cost);
+        }
+    }
+    out.ledger_lines = lines;
+    out
+}
+
+/// `built`, ordered like `stored`: each line goes to the place of the first stored line with its
+/// ledger and side not yet taken; lines with no such stored line follow, in their own order.
+fn in_stored_order(stored: &[LedgerLine], built: Vec<LedgerLine>) -> Vec<LedgerLine> {
+    let mut taken = vec![false; stored.len()];
+    let mut keyed: Vec<(usize, LedgerLine)> = built
+        .into_iter()
+        .enumerate()
+        .map(|(k, line)| {
+            let place = stored.iter().enumerate().position(|(i, s)| {
+                !taken.get(i).copied().unwrap_or(true)
+                    && s.ledger == line.ledger
+                    && s.amount.side == line.amount.side
+            });
+            let key = match place {
+                Some(i) => {
+                    if let Some(t) = taken.get_mut(i) {
+                        *t = true;
+                    }
+                    i
+                }
+                None => stored.len().saturating_add(k),
+            };
+            (key, line)
+        })
+        .collect();
+    keyed.sort_by_key(|(key, _)| *key);
+    keyed.into_iter().map(|(_, line)| line).collect()
+}
+
+/// `true` when `a` and `b` hold the same items, in any order.
+fn same_items<T: PartialEq>(a: &[T], b: &[T]) -> bool {
+    if a.len() != b.len() {
+        return false;
+    }
+    let mut used = vec![false; b.len()];
+    a.iter().all(|x| {
+        let found = b
+            .iter()
+            .enumerate()
+            .position(|(i, y)| !used.get(i).copied().unwrap_or(true) && x == y);
+        match found.and_then(|i| used.get_mut(i)) {
+            Some(u) => {
+                *u = true;
+                true
+            }
+            None => false,
+        }
+    })
+}

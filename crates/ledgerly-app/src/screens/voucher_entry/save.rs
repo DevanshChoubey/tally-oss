@@ -16,7 +16,7 @@ impl VoucherEntryScreen {
     /// [`VoucherEntryScreen::take_save_request`]. The draft stays on screen until the host calls
     /// [`VoucherEntryScreen::confirm_saved`].
     pub fn save(&mut self, masters: &Masters) {
-        match self.draft.build_voucher(masters, self.fy, self.books_begin) {
+        match self.build(masters) {
             Ok(Outcome::Value(voucher)) => {
                 self.outbox = Some(voucher);
                 self.notice = Some(Notice::Info(self.tr.t("voucher.checked")));
@@ -78,11 +78,20 @@ impl VoucherEntryScreen {
 
     /// Esc: returns `true` when the screen can close now; otherwise asks "discard?" first.
     pub fn request_leave(&mut self) -> bool {
-        if self.draft.is_blank() {
+        if self.untouched() {
             true
         } else {
             self.confirm_discard = true;
             false
+        }
+    }
+
+    /// `true` when leaving loses nothing: a new voucher with nothing typed, or an alteration whose
+    /// draft is as it opened.
+    pub(super) fn untouched(&self) -> bool {
+        match &self.alteration {
+            Some(a) => a.opened == self.draft,
+            None => self.draft.is_blank(),
         }
     }
 

@@ -10,10 +10,15 @@
 //! read 2026-11-21) says "Press Enter to open the transaction, and check the required details".
 //! The pages do not say which mode Enter opens a voucher in.
 //!
-//! Ledgerly has no screen that alters an existing voucher yet (the entry screen creates new
-//! vouchers only, and `AlterVoucher` is not wired to any screen). So Enter opens this screen,
-//! which only shows the stored voucher. This is a deliberate gap, not Tally's behaviour: altering
-//! from the drill is pending the alteration screen.
+//! Round s32: Enter from a report opens the voucher in alteration mode, as the product does ("Open
+//! such master or voucher in alteration mode",
+//! <https://help.tallysolutions.com/edit-log-for-masters-transactions/>, read 2026-12-06). The
+//! drill pushes this screen with [`VoucherViewScreen::for_alteration`]; on its first frame with the
+//! books it hands over to the accounting entry screen in alteration
+//! (`VoucherEntryScreen::alter`) when that screen can hold the voucher, and otherwise stays,
+//! saying why the voucher opens for display only. Ctrl+Enter, and every other way here (the
+//! palette, Page Up, a notice's Open), opens it for display. Invoices, stock and order vouchers,
+//! payroll and TDS vouchers do not open for alteration yet; each says why.
 //!
 //! One alteration is reachable here: Alt+W on a sales or purchase order pre-closes what is still
 //! pending on each line (round s27; <https://help.tallysolutions.com/pre-close-sales-order/>,
@@ -420,6 +425,20 @@ pub struct VoucherViewScreen {
     preclose_note: Option<Notice>,
     /// The number and date of the pre-close in flight, for its note.
     preclose_said: Option<(String, Date)>,
+    /// How Enter's alteration stands (round s32).
+    alter: Alter,
+}
+
+/// Whether the screen was opened to alter its voucher, and how that went (round s32).
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Alter {
+    /// Opened for display.
+    No,
+    /// Opened with Enter: hand over to the entry screen's alteration on the first frame with the
+    /// books.
+    OnOpen,
+    /// Opened with Enter, and the entry screen cannot alter the voucher, for this reason.
+    Refused(String),
 }
 
 /// What the screen read from the books for its heads.
@@ -640,6 +659,48 @@ impl VoucherViewScreen {
             preclose_call: Latest::default(),
             preclose_note: None,
             preclose_said: None,
+            alter: Alter::No,
+        }
+    }
+
+    /// This screen, opened with Enter: on its first frame with the books it gives way to the
+    /// entry screen's alteration of the voucher, or says why the voucher opens for display only.
+    #[must_use]
+    pub fn for_alteration(mut self) -> Self {
+        self.alter = Alter::OnOpen;
+        self
+    }
+
+    /// Why the voucher, opened with Enter, shows here for display only (round s32).
+    #[must_use]
+    pub fn display_only(&self) -> Option<&str> {
+        match &self.alter {
+            Alter::Refused(why) => Some(why),
+            Alter::No | Alter::OnOpen => None,
+        }
+    }
+
+    /// The alteration hand-over: the entry screen when it can alter the voucher; otherwise the
+    /// reason is kept for the note.
+    fn hand_over(&mut self, ctx: &AppCtx) -> Option<ScreenAction> {
+        if self.alter != Alter::OnOpen {
+            return None;
+        }
+        let books = ctx.books.as_ref()?;
+        self.alter = Alter::No;
+        let fy = ledgerly_core::FinancialYear {
+            start: books.company.fy_start,
+        };
+        match crate::screens::voucher_entry::VoucherEntryScreen::alter(books, self.id, fy) {
+            Ok(Outcome::Value(screen)) => Some(ScreenAction::Replace(Box::new(screen))),
+            Ok(Outcome::Unsupported(u)) => {
+                self.alter = Alter::Refused(u.reason);
+                None
+            }
+            Err(e) => {
+                self.alter = Alter::Refused(e.to_string());
+                None
+            }
         }
     }
 
@@ -1216,10 +1277,12 @@ impl VoucherViewScreen {
                             "The audit log could not be read: {why}. Nothing is guessed here."
                         )],
                     };
-                    lines.push(
-                        "Read-only here. Altering a voucher from a report is not available yet."
-                            .to_owned(),
-                    );
+                    // Round s32: opened with Enter, the voucher shows here only when the entry
+                    // screen cannot alter it, and the line says why.
+                    lines.push(match self.display_only() {
+                        Some(why) => format!("Read-only here: {why}."),
+                        None => "Read-only here.".to_owned(),
+                    });
                     for line in lines {
                         ui.horizontal_top(|ui| {
                             ui.spacing_mut().item_spacing.x = 8.0;
@@ -1441,6 +1504,9 @@ impl Screen for VoucherViewScreen {
         reason = "one drawing pass of the screen, a line for each part of it"
     )]
     fn ui(&mut self, ui: &mut Ui, ctx: &mut AppCtx) -> ScreenAction {
+        if let Some(action) = self.hand_over(ctx) {
+            return action;
+        }
         let was_previewing = self.print.preview().is_some();
         if let Some(note) = self.print.tick() {
             self.notice = Some(note);

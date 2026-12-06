@@ -1,6 +1,6 @@
 # App against mock
 
-1383 app captures are paired with a mock capture of the same theme and state id. SSIM is 1 for identical images; lower is a bigger difference, and the list runs worst first.
+1386 app captures are paired with a mock capture of the same theme and state id. SSIM is 1 for identical images; lower is a bigger difference, and the list runs worst first.
 
 | Theme | State | SSIM |
 | --- | --- | --- |
@@ -57,8 +57,11 @@
 | hc | backup.restored | 0.5377 |
 | hc | import.pulled-again | 0.5378 |
 | hc | tds.statement-27q | 0.5383 |
+| hc | balance-sheet.voucher-irn-type | 0.5391 |
+| hc | balance-sheet.voucher-irn-recorded | 0.5402 |
 | hc | sales-invoice.batch-allocation | 0.5404 |
 | hc | backup.upgraded | 0.5407 |
+| hc | balance-sheet.voucher-irn-refused | 0.5407 |
 | hc | tds.statement-refused | 0.5411 |
 | hc | ai.purchase-bill.needs-review | 0.5431 |
 | hc | einvoice.bulk-imported | 0.5445 |
@@ -70,12 +73,11 @@
 | hc | payroll.salary-refused | 0.5491 |
 | hc | import.imported | 0.5499 |
 | hc | gst.gstr3b | 0.5501 |
-| hc | balance-sheet.voucher-irn-mismatch | 0.5519 |
-| hc | balance-sheet.voucher-irn-recorded | 0.5521 |
-| hc | balance-sheet.voucher-irn-refused | 0.5528 |
+| hc | balance-sheet.voucher-irn-mismatch | 0.5522 |
 | hc | trial-balance.default | 0.5529 |
 | dark | import.file-transactions | 0.5530 |
 | dark | small.sales-invoice.default | 0.5550 |
+| hc | balance-sheet.voucher-einvoice-exported | 0.5557 |
 | hc | gst.unpaid-bills-due | 0.5570 |
 | hc | payroll.form138-refused | 0.5574 |
 | hc | sales-invoice.einvoice-not-ready | 0.5575 |
@@ -88,11 +90,9 @@
 | dark | profit-and-loss.print-range-error | 0.5629 |
 | hc | profit-and-loss.print-range-error | 0.5635 |
 | hc | backup.updates-available | 0.5656 |
-| hc | balance-sheet.voucher-ewb-cancel | 0.5657 |
 | hc | small.balance-sheet.default | 0.5660 |
 | hc | ai.purchase-bill.reading | 0.5660 |
 | hc | ai.quick-entry.proposal | 0.5661 |
-| hc | balance-sheet.voucher-einvoice-exported | 0.5679 |
 | dark | profit-and-loss.print-preview | 0.5679 |
 | light | import.file-masters | 0.5679 |
 | dark | hi.import.file-transactions | 0.5683 |
@@ -106,6 +106,8 @@
 | hc | ai.ai-settings.cloud | 0.5721 |
 | hc | ai.quick-entry.rejected | 0.5726 |
 | hc | import.default | 0.5729 |
+| hc | balance-sheet.voucher-irn-cancelled | 0.5732 |
+| hc | balance-sheet.voucher-price-level | 0.5735 |
 | dark | import.file-backed-up | 0.5742 |
 | hc | backup.restore-encrypted | 0.5742 |
 | light | payroll.pay-head-list | 0.5743 |
@@ -116,7 +118,6 @@
 | hc | home.gst-unsupported | 0.5759 |
 | dark | import.file-overwritten | 0.5762 |
 | dark | import.file-imported | 0.5767 |
-| hc | balance-sheet.voucher-irn-cancelled | 0.5767 |
 | hc | sales-invoice.tcs | 0.5774 |
 | dark | import.checked-clean | 0.5775 |
 | dark | import.checked | 0.5778 |
@@ -126,8 +127,6 @@
 | light | import.file-backed-up | 0.5787 |
 | light | audit.default | 0.5795 |
 | light | import.file-overwritten | 0.5797 |
-| hc | balance-sheet.voucher-irn-cancel | 0.5799 |
-| hc | balance-sheet.voucher-price-level | 0.5800 |
 | light | gst.unpaid-bills-no-filing | 0.5811 |
 | hc | profit-and-loss.print-failed | 0.5811 |
 | hc | budget-columns.group | 0.5819 |
@@ -151,6 +150,7 @@
 | hc | sales-invoice.item-list | 0.5877 |
 | hc | payroll.settings-view | 0.5887 |
 | light | hi.import.file-masters | 0.5902 |
+| hc | balance-sheet.voucher-ewb-cancel | 0.5902 |
 | dark | ai.review.default | 0.5904 |
 | hc | home.host-sign-in | 0.5913 |
 | hc | bank.brs-exported | 0.5913 |
@@ -168,13 +168,16 @@
 | hc | payroll.salary-tax-pay | 0.5929 |
 | hc | bom.validation-error | 0.5930 |
 | light | hi.import.file-overwritten | 0.5931 |
+| hc | balance-sheet.voucher-ewb-extend | 0.5935 |
 | hc | balance-sheet.detailed | 0.5936 |
 | dark | hi.import.file-overwritten | 0.5936 |
 | hc | import.checking | 0.5941 |
 | light | ratio-analysis.default | 0.5942 |
 | hc | ai.ask.result | 0.5943 |
+| hc | balance-sheet.voucher | 0.5949 |
 | hc | keys.classic | 0.5949 |
 | hc | home.theme-menu | 0.5950 |
+| hc | balance-sheet.voucher-irn-cancel | 0.5954 |
 | light | payroll.form138-refused | 0.5956 |
 | hc | ai.quick-entry.unknown-ledger | 0.5956 |
 | dark | bank.default | 0.5959 |
@@ -183,11 +186,9 @@
 | dark | payroll.pay-head-list | 0.5960 |
 | light | bank.default | 0.5961 |
 | light | bank.offline-ai | 0.5961 |
-| hc | balance-sheet.voucher-irn-type | 0.5965 |
 | dark | ai.purchase-bill.needs-review | 0.5965 |
 | hc | import.running | 0.5966 |
 | light | tds.statement-abroad | 0.5972 |
-| hc | balance-sheet.voucher-ewb-extend | 0.5985 |
 | hc | balance-sheet.default | 0.5988 |
 | hc | company.refused | 0.5990 |
 | light | payroll.salary-tax-pay | 0.5991 |
@@ -207,11 +208,11 @@
 | light | sales-invoice.price-level | 0.6014 |
 | dark | hi.import.file-error | 0.6014 |
 | hc | payroll.form138-written | 0.6021 |
-| hc | balance-sheet.voucher-ewb-partb | 0.6023 |
 | dark | tds.statement-27q | 0.6025 |
 | hc | payroll.statutory | 0.6028 |
 | light | day-book.month | 0.6031 |
 | dark | import.no-company | 0.6033 |
+| hc | balance-sheet.voucher-audit-loading | 0.6037 |
 | dark | payroll.form138 | 0.6038 |
 | light | payroll.salary-tax-pay-loading | 0.6042 |
 | light | balance-sheet.provisional | 0.6044 |
@@ -226,6 +227,7 @@
 | dark | tds.statement-abroad | 0.6063 |
 | light | trial-balance.default | 0.6065 |
 | light | masters.ledgers | 0.6065 |
+| hc | balance-sheet.voucher-ewb-partb | 0.6066 |
 | hc | hi.balance-sheet.default | 0.6068 |
 | light | tds.statement-27q | 0.6070 |
 | dark | hi.import.file-imported | 0.6070 |
@@ -237,7 +239,6 @@
 | hc | ca.sheet-all-companies | 0.6081 |
 | dark | hi.bank.default | 0.6086 |
 | light | sales-invoice.save-confirm | 0.6087 |
-| hc | balance-sheet.voucher | 0.6087 |
 | light | import.print-preview | 0.6092 |
 | dark | import.file-missing-choice | 0.6097 |
 | hc | payroll.salary-challan | 0.6098 |
@@ -246,7 +247,6 @@
 | dark | import.failed | 0.6102 |
 | light | ai.ai-settings.local-downloading | 0.6111 |
 | dark | gst.gstr3b | 0.6113 |
-| hc | balance-sheet.voucher-audit-loading | 0.6115 |
 | light | sales-invoice.forex-bills | 0.6116 |
 | dark | gst.unpaid-bills-due | 0.6124 |
 | light | bank.ai-suggestions | 0.6124 |
@@ -325,6 +325,7 @@
 | light | sales-invoice.period-locked | 0.6279 |
 | dark | bank.create-voucher | 0.6284 |
 | hc | payment.cost-centres | 0.6286 |
+| light | balance-sheet.voucher-irn-recorded | 0.6289 |
 | dark | ai.quick-entry.proposal | 0.6298 |
 | light | backup.updates-file-differs | 0.6300 |
 | hc | outstanding.loading | 0.6302 |
@@ -339,6 +340,8 @@
 | hc | payroll.pay-head-pt | 0.6324 |
 | light | ai.quick-entry.rejected | 0.6325 |
 | light | hi.import.file-missing-choice | 0.6327 |
+| light | balance-sheet.voucher-irn-mismatch | 0.6329 |
+| light | balance-sheet.voucher-irn-type | 0.6329 |
 | light | ai.quick-entry.proposal | 0.6329 |
 | hc | profit-and-loss.default | 0.6332 |
 | dark | ai.quick-entry.rejected | 0.6332 |
@@ -349,7 +352,6 @@
 | light | sales-invoice.item-list | 0.6345 |
 | hc | day-book.print-preview | 0.6346 |
 | dark | import.imported | 0.6346 |
-| light | balance-sheet.voucher-irn-type | 0.6348 |
 | dark | sales-invoice.tracking | 0.6349 |
 | light | backup.restore | 0.6350 |
 | light | sales-invoice.validation-error | 0.6351 |
@@ -360,7 +362,6 @@
 | hc | backup.monthly-dates | 0.6363 |
 | hc | sales-invoice.print-preview | 0.6363 |
 | dark | review.default | 0.6364 |
-| light | balance-sheet.voucher-irn-mismatch | 0.6367 |
 | dark | masters.ledgers | 0.6370 |
 | dark | ai.ai-settings.local-download-failed | 0.6372 |
 | dark | balance-sheet.provisional | 0.6376 |
@@ -370,11 +371,11 @@
 | light | day-book.type-list | 0.6381 |
 | dark | payroll.form138-written | 0.6382 |
 | dark | sales-invoice.against-order | 0.6388 |
-| light | balance-sheet.voucher-irn-recorded | 0.6389 |
 | light | hi.sales-invoice.default | 0.6390 |
 | hc | company.changed | 0.6392 |
 | light | import.imported | 0.6392 |
 | dark | sales-invoice.einvoice-not-ready | 0.6394 |
+| dark | balance-sheet.voucher-irn-type | 0.6395 |
 | dark | import.check-failed | 0.6396 |
 | dark | budget-columns.group | 0.6396 |
 | dark | sales-invoice.item-list | 0.6400 |
@@ -394,13 +395,14 @@
 | light | payroll.form138-written | 0.6429 |
 | light | tds.tcs-details | 0.6431 |
 | hc | credit-note.validation-error | 0.6433 |
+| dark | balance-sheet.voucher-irn-recorded | 0.6436 |
 | light | keys.standard | 0.6437 |
 | dark | hi.import.file-missing-choice | 0.6443 |
 | dark | profit-and-loss.provisional | 0.6445 |
-| dark | balance-sheet.voucher-irn-type | 0.6446 |
 | dark | backup.restored | 0.6446 |
 | light | home.host-lost | 0.6447 |
 | dark | stock-summary.provisional | 0.6447 |
+| light | balance-sheet.voucher-irn-refused | 0.6448 |
 | hc | stock-journal.validation-error | 0.6449 |
 | dark | sales-invoice.validation-error | 0.6449 |
 | hc | debit-note.validation-error | 0.6451 |
@@ -409,15 +411,17 @@
 | dark | ai.ai-settings.cloud-edit | 0.6455 |
 | dark | payroll.income-tax | 0.6456 |
 | dark | hi.masters.ledgers | 0.6459 |
+| light | balance-sheet.voucher-einvoice-exported | 0.6459 |
 | hc | tds.details | 0.6460 |
 | dark | keys.standard | 0.6460 |
 | hc | masters.item-standard-price | 0.6464 |
+| dark | balance-sheet.voucher-irn-mismatch | 0.6466 |
 | dark | day-book.type-list | 0.6469 |
 | dark | sales-invoice.period-locked | 0.6471 |
 | light | sales-invoice.mode-list | 0.6471 |
-| light | balance-sheet.voucher-ewb-cancel | 0.6471 |
 | light | balance-sheet.detailed | 0.6474 |
 | hc | tds.loading | 0.6474 |
+| light | balance-sheet.voucher-ewb-cancel | 0.6484 |
 | hc | stock-journal.transfer | 0.6485 |
 | light | payroll.income-tax | 0.6486 |
 | light | profit-and-loss.print-busy | 0.6496 |
@@ -425,7 +429,6 @@
 | hc | sales-invoice.export | 0.6497 |
 | light | ai.ask.result | 0.6505 |
 | light | ai.ai-settings.cloud-edit | 0.6506 |
-| dark | balance-sheet.voucher-irn-mismatch | 0.6507 |
 | dark | ai.ask.result | 0.6512 |
 | light | home.new-tab | 0.6514 |
 | light | backup.updates-available | 0.6515 |
@@ -441,7 +444,7 @@
 | hc | start.opening | 0.6536 |
 | hc | stock-journal.production | 0.6538 |
 | light | bank.brs-exported | 0.6539 |
-| dark | balance-sheet.voucher-irn-recorded | 0.6540 |
+| light | balance-sheet.voucher-price-level | 0.6542 |
 | light | import.port-error | 0.6542 |
 | dark | import.validation-error | 0.6543 |
 | hc | sales-invoice.b2c | 0.6546 |
@@ -457,21 +460,20 @@
 | dark | payroll.statutory | 0.6572 |
 | light | balance-sheet.default | 0.6575 |
 | hc | purchase.default | 0.6575 |
+| dark | balance-sheet.voucher-irn-refused | 0.6575 |
 | light | small.home.default | 0.6579 |
 | dark | sales-invoice.default | 0.6579 |
-| light | balance-sheet.voucher-irn-refused | 0.6580 |
+| dark | balance-sheet.voucher-einvoice-exported | 0.6584 |
 | dark | tds.statement-written | 0.6587 |
 | dark | hi.sales-invoice.default | 0.6588 |
+| light | balance-sheet.voucher-irn-cancelled | 0.6588 |
 | hc | palette.voucher | 0.6589 |
-| light | balance-sheet.voucher-einvoice-exported | 0.6591 |
 | dark | home.theme-menu | 0.6595 |
 | hc | journal.tds-abroad | 0.6596 |
 | dark | small.home.default | 0.6601 |
 | hc | sales-invoice.loading | 0.6605 |
-| light | balance-sheet.voucher-price-level | 0.6607 |
 | light | home.gst-unsupported | 0.6607 |
 | dark | ai.purchase-bill.reading | 0.6610 |
-| light | balance-sheet.voucher-irn-cancelled | 0.6610 |
 | hc | payroll.employee-multi-create | 0.6611 |
 | hc | bom.default | 0.6612 |
 | light | backup.restored | 0.6613 |
@@ -480,10 +482,10 @@
 | light | hi.balance-sheet.default | 0.6621 |
 | light | home.ai-off | 0.6621 |
 | light | home.default | 0.6621 |
-| light | balance-sheet.voucher-irn-cancel | 0.6621 |
 | hc | payroll.pay-head-refused | 0.6629 |
 | dark | backup.updates-available | 0.6629 |
 | hc | journal.bill-wise | 0.6629 |
+| light | balance-sheet.voucher-irn-cancel | 0.6630 |
 | light | home.host-sign-in | 0.6630 |
 | light | gst.recon-explain | 0.6631 |
 | hc | price-list.default | 0.6631 |
@@ -500,21 +502,20 @@
 | hc | backup.default | 0.6653 |
 | light | hi.sales-invoice.print-preview | 0.6654 |
 | dark | gst.recon-explain | 0.6658 |
+| dark | balance-sheet.voucher-irn-cancel | 0.6662 |
 | light | profit-and-loss.print-range-error | 0.6662 |
-| light | balance-sheet.voucher-ewb-extend | 0.6670 |
 | light | import.checking | 0.6671 |
 | dark | backup.backed-up | 0.6674 |
 | hc | funds-flow.default | 0.6676 |
 | light | stock-journal.manufacture | 0.6677 |
-| dark | balance-sheet.voucher-ewb-extend | 0.6677 |
 | dark | import.checking | 0.6679 |
 | hc | cash-flow.default | 0.6681 |
 | hc | home.loading | 0.6683 |
 | hc | sales-invoice.saved | 0.6685 |
-| dark | balance-sheet.voucher-irn-cancel | 0.6686 |
 | light | godown-summary.detailed | 0.6689 |
 | dark | profit-and-loss.print-busy | 0.6690 |
 | hc | balance-sheet.ledger | 0.6694 |
+| dark | balance-sheet.voucher-ewb-extend | 0.6694 |
 | dark | ai.quick-entry.unknown-ledger | 0.6696 |
 | light | import.running | 0.6698 |
 | light | profit-and-loss.print-config | 0.6700 |
@@ -522,13 +523,13 @@
 | hc | palette.default | 0.6702 |
 | light | bank.brs | 0.6702 |
 | light | profit-and-loss.print-preview | 0.6705 |
+| light | balance-sheet.voucher-ewb-extend | 0.6705 |
 | dark | import.running | 0.6708 |
 | light | gst.gstr1-correction | 0.6712 |
-| dark | balance-sheet.voucher-irn-refused | 0.6714 |
 | light | sales-invoice.b2c | 0.6717 |
 | hc | sales-invoice.no-gst-as-voucher | 0.6721 |
-| dark | balance-sheet.voucher-einvoice-exported | 0.6723 |
 | hc | payment.overdraft | 0.6725 |
+| dark | balance-sheet.voucher-price-level | 0.6727 |
 | light | tds.details | 0.6729 |
 | hc | journal.print-preview | 0.6731 |
 | light | profit-and-loss.print-failed | 0.6731 |
@@ -536,10 +537,13 @@
 | light | ca.sheet-all-companies | 0.6747 |
 | dark | bank.brs | 0.6751 |
 | light | gst.gstr1 | 0.6751 |
+| dark | balance-sheet.voucher-ewb-partb | 0.6753 |
+| dark | balance-sheet.voucher-irn-cancelled | 0.6757 |
+| hc | balance-sheet.voucher-preclose | 0.6760 |
 | hc | payroll.pay-head-computed | 0.6765 |
 | hc | outstanding.receivables | 0.6766 |
 | light | backup.backed-up | 0.6768 |
-| hc | balance-sheet.voucher-preclose | 0.6772 |
+| light | balance-sheet.voucher-ewb-partb | 0.6775 |
 | dark | gst.gstr1-correction | 0.6781 |
 | light | sales-invoice.export-port-error | 0.6785 |
 | dark | tds.details | 0.6787 |
@@ -550,19 +554,19 @@
 | dark | backup.monthly-dates | 0.6794 |
 | light | sales-invoice.export | 0.6794 |
 | hc | purchase.reverse-charge | 0.6795 |
-| dark | balance-sheet.voucher-price-level | 0.6796 |
 | dark | tds.return | 0.6798 |
 | hc | stock-note.rejection-in | 0.6799 |
-| dark | balance-sheet.voucher-irn-cancelled | 0.6804 |
 | dark | security.level | 0.6805 |
 | dark | ca.sheet-delete-template | 0.6809 |
 | dark | journal.print-preview | 0.6809 |
 | hc | tds.return | 0.6810 |
+| light | balance-sheet.voucher | 0.6810 |
 | dark | gst.gstr1 | 0.6811 |
 | dark | ai.quick-entry.accepted | 0.6814 |
 | light | backup.weekly-days | 0.6816 |
 | dark | backup.weekly-days | 0.6817 |
 | hc | stock-note.validation-error | 0.6818 |
+| hc | balance-sheet.voucher-preclosed | 0.6818 |
 | hc | stock-journal.batch | 0.6819 |
 | dark | ca.sheet-stock-items | 0.6821 |
 | dark | stock-journal.manufacture | 0.6822 |
@@ -570,7 +574,6 @@
 | light | security.level | 0.6826 |
 | hc | payroll.pick-employee | 0.6827 |
 | light | tds.return | 0.6828 |
-| hc | balance-sheet.voucher-preclosed | 0.6830 |
 | light | hi.gst.gstr1 | 0.6835 |
 | light | company.refused | 0.6838 |
 | light | ca.sheet-delete-template | 0.6839 |
@@ -579,14 +582,11 @@
 | hc | payroll.settings-new | 0.6842 |
 | light | price-list.validation-error | 0.6846 |
 | hc | purchase.reverse-charge-no-date | 0.6846 |
-| light | balance-sheet.voucher | 0.6847 |
 | hc | payroll.settings | 0.6848 |
 | hc | order.validation-error | 0.6851 |
 | hc | payroll.employee-create | 0.6851 |
 | light | tds.return-abroad | 0.6854 |
-| light | balance-sheet.voucher-ewb-partb | 0.6860 |
 | hc | payroll.pay-slip | 0.6861 |
-| dark | balance-sheet.voucher-ewb-partb | 0.6863 |
 | light | payroll.pay-head-pt | 0.6864 |
 | dark | balance-sheet.detailed | 0.6867 |
 | dark | ca.sheet-all-companies | 0.6868 |
@@ -609,6 +609,7 @@
 | hc | journal.validation-error | 0.6906 |
 | light | outstanding.receivables | 0.6907 |
 | hc | stock-journal.default | 0.6907 |
+| light | balance-sheet.voucher-audit-loading | 0.6910 |
 | light | company.changed | 0.6910 |
 | dark | sales-invoice.b2c | 0.6910 |
 | dark | home.auditor | 0.6913 |
@@ -631,8 +632,8 @@
 | dark | payroll.pay-head-pt | 0.6957 |
 | dark | masters.no-match | 0.6959 |
 | hc | ai.purchase-bill.cloud-send | 0.6959 |
+| dark | balance-sheet.voucher | 0.6963 |
 | dark | payroll.pay-head-computed | 0.6964 |
-| light | balance-sheet.voucher-audit-loading | 0.6968 |
 | hc | payroll.process | 0.6971 |
 | light | profit-and-loss.default | 0.6971 |
 | light | stock-journal.production | 0.6971 |
@@ -646,7 +647,6 @@
 | hc | stock-note.preclose | 0.6999 |
 | hc | day-book.cancelled | 0.7006 |
 | light | stock-journal.validation-error | 0.7007 |
-| dark | balance-sheet.voucher | 0.7009 |
 | hc | purchase.reverse-charge-f12-no | 0.7011 |
 | hc | stock-note.receipt-note | 0.7012 |
 | hc | sales-invoice.create-item | 0.7014 |
@@ -680,6 +680,7 @@
 | light | payroll.settings | 0.7069 |
 | light | funds-flow.default | 0.7070 |
 | hc | payroll.employee-refused | 0.7077 |
+| dark | balance-sheet.voucher-audit-loading | 0.7083 |
 | dark | sales-invoice.saved | 0.7088 |
 | light | palette.voucher | 0.7091 |
 | dark | einvoice.settings | 0.7091 |
@@ -714,7 +715,6 @@
 | hc | tds.role | 0.7166 |
 | hc | currencies.new | 0.7166 |
 | light | profit-and-loss.loading | 0.7167 |
-| dark | balance-sheet.voucher-audit-loading | 0.7168 |
 | light | palette.default | 0.7170 |
 | dark | payroll.pay-head-refused | 0.7172 |
 | hc | tds.return-abroad | 0.7172 |
@@ -775,6 +775,7 @@
 | dark | stock-summary.default | 0.7275 |
 | hc | stock-note.batch | 0.7277 |
 | light | gst.cmp08-no-category | 0.7281 |
+| hc | journal.alter | 0.7281 |
 | light | payroll.pay-slip | 0.7282 |
 | hc | price-list.new-level | 0.7284 |
 | light | payroll.attendance-voucher | 0.7285 |
@@ -801,6 +802,7 @@
 | light | payroll.pick-employee | 0.7321 |
 | hc | backup.updates-failed | 0.7323 |
 | dark | gst.cmp08-no-category | 0.7323 |
+| hc | day-book.default | 0.7324 |
 | hc | physical-stock.validation-error | 0.7326 |
 | dark | palette.voucher | 0.7332 |
 | dark | day-book.cancelled | 0.7334 |
@@ -810,6 +812,7 @@
 | hc | day-book.type | 0.7336 |
 | light | sales-invoice.no-gst-as-voucher | 0.7340 |
 | dark | purchase.reverse-charge-f12-yes | 0.7342 |
+| dark | balance-sheet.voucher-preclose | 0.7343 |
 | hc | day-book.cancel-question | 0.7344 |
 | dark | payroll.attendance-voucher | 0.7345 |
 | hc | hi.payment.account-list | 0.7346 |
@@ -817,23 +820,21 @@
 | dark | purchase.reverse-charge | 0.7352 |
 | hc | outstanding.payables | 0.7352 |
 | hc | tds.challan-reconcile | 0.7354 |
-| dark | balance-sheet.voucher-preclose | 0.7356 |
 | hc | setup.new-tab | 0.7357 |
 | dark | debit-note.validation-error | 0.7358 |
 | dark | ai.purchase-bill.cloud-reading | 0.7359 |
 | dark | credit-note.validation-error | 0.7360 |
-| hc | day-book.default | 0.7360 |
 | light | outstanding.payables | 0.7361 |
 | hc | currencies.voucher-class | 0.7363 |
 | dark | journal.tds-abroad | 0.7369 |
+| light | balance-sheet.voucher-preclose | 0.7372 |
 | dark | payroll.employee-refused | 0.7375 |
 | dark | palette.no-results | 0.7379 |
 | dark | payroll.attendance-refused | 0.7381 |
-| light | balance-sheet.voucher-preclose | 0.7385 |
 | dark | payroll.multi-create-refused | 0.7387 |
 | light | day-book.type | 0.7387 |
+| light | balance-sheet.voucher-preclosed | 0.7389 |
 | dark | sales-invoice.no-gst-as-voucher | 0.7393 |
-| light | balance-sheet.voucher-preclosed | 0.7403 |
 | light | payroll.employee-refused | 0.7404 |
 | light | payroll.multi-create-refused | 0.7406 |
 | hc | budgets.removed | 0.7410 |
@@ -854,12 +855,12 @@
 | dark | outstanding.payables | 0.7441 |
 | hc | ai.quick-entry.loading | 0.7447 |
 | hc | masters.export-sales-ledger | 0.7448 |
+| dark | balance-sheet.voucher-preclosed | 0.7455 |
 | hc | physical-stock.counted | 0.7458 |
 | hc | masters.rcm-service-ledger | 0.7462 |
 | dark | bom.default | 0.7464 |
 | hc | masters.party-price-level | 0.7466 |
 | hc | ai.purchase-bill.rejected | 0.7466 |
-| dark | balance-sheet.voucher-preclosed | 0.7468 |
 | dark | payroll.pay-sheet | 0.7471 |
 | dark | currencies.alter | 0.7474 |
 | hc | payroll.salary-list | 0.7476 |
@@ -919,13 +920,13 @@
 | hc | cost-centres.default | 0.7607 |
 | hc | ai.quick-entry.idle | 0.7611 |
 | light | debit-note.default | 0.7612 |
+| light | day-book.default | 0.7614 |
 | dark | currencies.ledger | 0.7618 |
 | dark | stock-note.validation-error | 0.7619 |
 | light | ai.purchase-bill.rejected | 0.7620 |
 | dark | credit-note.default | 0.7623 |
 | dark | payment.default | 0.7623 |
 | dark | payroll.pick-month | 0.7624 |
-| light | day-book.default | 0.7624 |
 | hc | payroll.type-create | 0.7629 |
 | light | currencies.ledger | 0.7630 |
 | dark | ai.ask.unsupported | 0.7631 |
@@ -990,13 +991,13 @@
 | dark | masters.rcm-service-ledger | 0.7703 |
 | light | currencies.voucher-class | 0.7712 |
 | dark | masters.export-sales-ledger | 0.7712 |
+| dark | day-book.default | 0.7715 |
 | dark | stock-note.against-order | 0.7715 |
 | hc | masters.create-item-batches | 0.7719 |
 | light | contra.default | 0.7720 |
 | dark | cheque-book.layout-form | 0.7720 |
 | dark | stock-note.batch | 0.7721 |
 | light | payroll.attendance-autofill | 0.7724 |
-| dark | day-book.default | 0.7724 |
 | light | cheque-book.printed | 0.7725 |
 | light | journal.validation-error | 0.7727 |
 | light | ai.ask.failed | 0.7728 |
@@ -1091,6 +1092,7 @@
 | light | journal.default | 0.7895 |
 | hc | lan.stop-ask | 0.7895 |
 | hc | gst.recon-locked | 0.7896 |
+| light | journal.alter | 0.7899 |
 | light | payroll.unit-create | 0.7902 |
 | light | setup.company-state-list | 0.7903 |
 | hc | setup.company-composition | 0.7904 |
@@ -1139,6 +1141,7 @@
 | hc | einvoice.not-set | 0.7985 |
 | dark | budget-variance.default | 0.7988 |
 | dark | payroll.masters | 0.7988 |
+| dark | journal.alter | 0.7992 |
 | light | home.empty | 0.7994 |
 | light | masters.gstin-error | 0.7998 |
 | dark | masters.gstin-error | 0.8004 |
@@ -2024,6 +2027,30 @@ SSIM 0.5383
 </tr>
 </table>
 
+## hc / balance-sheet.voucher-irn-type
+
+SSIM 0.5391
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/hc/balance-sheet.voucher-irn-type.webp" width="480" alt="mock hc balance-sheet.voucher-irn-type"></td>
+<td><img src="app-captures/hc/balance-sheet.voucher-irn-type.webp" width="480" alt="app hc balance-sheet.voucher-irn-type"></td>
+</tr>
+</table>
+
+## hc / balance-sheet.voucher-irn-recorded
+
+SSIM 0.5402
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/hc/balance-sheet.voucher-irn-recorded.webp" width="480" alt="mock hc balance-sheet.voucher-irn-recorded"></td>
+<td><img src="app-captures/hc/balance-sheet.voucher-irn-recorded.webp" width="480" alt="app hc balance-sheet.voucher-irn-recorded"></td>
+</tr>
+</table>
+
 ## hc / sales-invoice.batch-allocation
 
 SSIM 0.5404
@@ -2045,6 +2072,18 @@ SSIM 0.5407
 <tr>
 <td><img src="mock-v2/captures/states/hc/backup.upgraded.webp" width="480" alt="mock hc backup.upgraded"></td>
 <td><img src="app-captures/hc/backup.upgraded.webp" width="480" alt="app hc backup.upgraded"></td>
+</tr>
+</table>
+
+## hc / balance-sheet.voucher-irn-refused
+
+SSIM 0.5407
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/hc/balance-sheet.voucher-irn-refused.webp" width="480" alt="mock hc balance-sheet.voucher-irn-refused"></td>
+<td><img src="app-captures/hc/balance-sheet.voucher-irn-refused.webp" width="480" alt="app hc balance-sheet.voucher-irn-refused"></td>
 </tr>
 </table>
 
@@ -2182,37 +2221,13 @@ SSIM 0.5501
 
 ## hc / balance-sheet.voucher-irn-mismatch
 
-SSIM 0.5519
+SSIM 0.5522
 
 <table>
 <tr><th>Mock</th><th>App</th></tr>
 <tr>
 <td><img src="mock-v2/captures/states/hc/balance-sheet.voucher-irn-mismatch.webp" width="480" alt="mock hc balance-sheet.voucher-irn-mismatch"></td>
 <td><img src="app-captures/hc/balance-sheet.voucher-irn-mismatch.webp" width="480" alt="app hc balance-sheet.voucher-irn-mismatch"></td>
-</tr>
-</table>
-
-## hc / balance-sheet.voucher-irn-recorded
-
-SSIM 0.5521
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/hc/balance-sheet.voucher-irn-recorded.webp" width="480" alt="mock hc balance-sheet.voucher-irn-recorded"></td>
-<td><img src="app-captures/hc/balance-sheet.voucher-irn-recorded.webp" width="480" alt="app hc balance-sheet.voucher-irn-recorded"></td>
-</tr>
-</table>
-
-## hc / balance-sheet.voucher-irn-refused
-
-SSIM 0.5528
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/hc/balance-sheet.voucher-irn-refused.webp" width="480" alt="mock hc balance-sheet.voucher-irn-refused"></td>
-<td><img src="app-captures/hc/balance-sheet.voucher-irn-refused.webp" width="480" alt="app hc balance-sheet.voucher-irn-refused"></td>
 </tr>
 </table>
 
@@ -2249,6 +2264,18 @@ SSIM 0.5550
 <tr>
 <td><img src="mock-v2/captures/states/dark/small.sales-invoice.default.webp" width="480" alt="mock dark small.sales-invoice.default"></td>
 <td><img src="app-captures/dark/small.sales-invoice.default.webp" width="480" alt="app dark small.sales-invoice.default"></td>
+</tr>
+</table>
+
+## hc / balance-sheet.voucher-einvoice-exported
+
+SSIM 0.5557
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/hc/balance-sheet.voucher-einvoice-exported.webp" width="480" alt="mock hc balance-sheet.voucher-einvoice-exported"></td>
+<td><img src="app-captures/hc/balance-sheet.voucher-einvoice-exported.webp" width="480" alt="app hc balance-sheet.voucher-einvoice-exported"></td>
 </tr>
 </table>
 
@@ -2396,18 +2423,6 @@ SSIM 0.5656
 </tr>
 </table>
 
-## hc / balance-sheet.voucher-ewb-cancel
-
-SSIM 0.5657
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/hc/balance-sheet.voucher-ewb-cancel.webp" width="480" alt="mock hc balance-sheet.voucher-ewb-cancel"></td>
-<td><img src="app-captures/hc/balance-sheet.voucher-ewb-cancel.webp" width="480" alt="app hc balance-sheet.voucher-ewb-cancel"></td>
-</tr>
-</table>
-
 ## hc / small.balance-sheet.default
 
 SSIM 0.5660
@@ -2441,18 +2456,6 @@ SSIM 0.5661
 <tr>
 <td><img src="mock-v2/captures/states/hc/ai.quick-entry.proposal.webp" width="480" alt="mock hc ai.quick-entry.proposal"></td>
 <td><img src="app-captures/hc/ai.quick-entry.proposal.webp" width="480" alt="app hc ai.quick-entry.proposal"></td>
-</tr>
-</table>
-
-## hc / balance-sheet.voucher-einvoice-exported
-
-SSIM 0.5679
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/hc/balance-sheet.voucher-einvoice-exported.webp" width="480" alt="mock hc balance-sheet.voucher-einvoice-exported"></td>
-<td><img src="app-captures/hc/balance-sheet.voucher-einvoice-exported.webp" width="480" alt="app hc balance-sheet.voucher-einvoice-exported"></td>
 </tr>
 </table>
 
@@ -2612,6 +2615,30 @@ SSIM 0.5729
 </tr>
 </table>
 
+## hc / balance-sheet.voucher-irn-cancelled
+
+SSIM 0.5732
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/hc/balance-sheet.voucher-irn-cancelled.webp" width="480" alt="mock hc balance-sheet.voucher-irn-cancelled"></td>
+<td><img src="app-captures/hc/balance-sheet.voucher-irn-cancelled.webp" width="480" alt="app hc balance-sheet.voucher-irn-cancelled"></td>
+</tr>
+</table>
+
+## hc / balance-sheet.voucher-price-level
+
+SSIM 0.5735
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/hc/balance-sheet.voucher-price-level.webp" width="480" alt="mock hc balance-sheet.voucher-price-level"></td>
+<td><img src="app-captures/hc/balance-sheet.voucher-price-level.webp" width="480" alt="app hc balance-sheet.voucher-price-level"></td>
+</tr>
+</table>
+
 ## dark / import.file-backed-up
 
 SSIM 0.5742
@@ -2732,18 +2759,6 @@ SSIM 0.5767
 </tr>
 </table>
 
-## hc / balance-sheet.voucher-irn-cancelled
-
-SSIM 0.5767
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/hc/balance-sheet.voucher-irn-cancelled.webp" width="480" alt="mock hc balance-sheet.voucher-irn-cancelled"></td>
-<td><img src="app-captures/hc/balance-sheet.voucher-irn-cancelled.webp" width="480" alt="app hc balance-sheet.voucher-irn-cancelled"></td>
-</tr>
-</table>
-
 ## hc / sales-invoice.tcs
 
 SSIM 0.5774
@@ -2849,30 +2864,6 @@ SSIM 0.5797
 <tr>
 <td><img src="mock-v2/captures/states/light/import.file-overwritten.webp" width="480" alt="mock light import.file-overwritten"></td>
 <td><img src="app-captures/light/import.file-overwritten.webp" width="480" alt="app light import.file-overwritten"></td>
-</tr>
-</table>
-
-## hc / balance-sheet.voucher-irn-cancel
-
-SSIM 0.5799
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/hc/balance-sheet.voucher-irn-cancel.webp" width="480" alt="mock hc balance-sheet.voucher-irn-cancel"></td>
-<td><img src="app-captures/hc/balance-sheet.voucher-irn-cancel.webp" width="480" alt="app hc balance-sheet.voucher-irn-cancel"></td>
-</tr>
-</table>
-
-## hc / balance-sheet.voucher-price-level
-
-SSIM 0.5800
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/hc/balance-sheet.voucher-price-level.webp" width="480" alt="mock hc balance-sheet.voucher-price-level"></td>
-<td><img src="app-captures/hc/balance-sheet.voucher-price-level.webp" width="480" alt="app hc balance-sheet.voucher-price-level"></td>
 </tr>
 </table>
 
@@ -3152,6 +3143,18 @@ SSIM 0.5902
 </tr>
 </table>
 
+## hc / balance-sheet.voucher-ewb-cancel
+
+SSIM 0.5902
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/hc/balance-sheet.voucher-ewb-cancel.webp" width="480" alt="mock hc balance-sheet.voucher-ewb-cancel"></td>
+<td><img src="app-captures/hc/balance-sheet.voucher-ewb-cancel.webp" width="480" alt="app hc balance-sheet.voucher-ewb-cancel"></td>
+</tr>
+</table>
+
 ## dark / ai.review.default
 
 SSIM 0.5904
@@ -3356,6 +3359,18 @@ SSIM 0.5931
 </tr>
 </table>
 
+## hc / balance-sheet.voucher-ewb-extend
+
+SSIM 0.5935
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/hc/balance-sheet.voucher-ewb-extend.webp" width="480" alt="mock hc balance-sheet.voucher-ewb-extend"></td>
+<td><img src="app-captures/hc/balance-sheet.voucher-ewb-extend.webp" width="480" alt="app hc balance-sheet.voucher-ewb-extend"></td>
+</tr>
+</table>
+
 ## hc / balance-sheet.detailed
 
 SSIM 0.5936
@@ -3416,6 +3431,18 @@ SSIM 0.5943
 </tr>
 </table>
 
+## hc / balance-sheet.voucher
+
+SSIM 0.5949
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/hc/balance-sheet.voucher.webp" width="480" alt="mock hc balance-sheet.voucher"></td>
+<td><img src="app-captures/hc/balance-sheet.voucher.webp" width="480" alt="app hc balance-sheet.voucher"></td>
+</tr>
+</table>
+
 ## hc / keys.classic
 
 SSIM 0.5949
@@ -3437,6 +3464,18 @@ SSIM 0.5950
 <tr>
 <td><img src="mock-v2/captures/states/hc/home.theme-menu.webp" width="480" alt="mock hc home.theme-menu"></td>
 <td><img src="app-captures/hc/home.theme-menu.webp" width="480" alt="app hc home.theme-menu"></td>
+</tr>
+</table>
+
+## hc / balance-sheet.voucher-irn-cancel
+
+SSIM 0.5954
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/hc/balance-sheet.voucher-irn-cancel.webp" width="480" alt="mock hc balance-sheet.voucher-irn-cancel"></td>
+<td><img src="app-captures/hc/balance-sheet.voucher-irn-cancel.webp" width="480" alt="app hc balance-sheet.voucher-irn-cancel"></td>
 </tr>
 </table>
 
@@ -3536,18 +3575,6 @@ SSIM 0.5961
 </tr>
 </table>
 
-## hc / balance-sheet.voucher-irn-type
-
-SSIM 0.5965
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/hc/balance-sheet.voucher-irn-type.webp" width="480" alt="mock hc balance-sheet.voucher-irn-type"></td>
-<td><img src="app-captures/hc/balance-sheet.voucher-irn-type.webp" width="480" alt="app hc balance-sheet.voucher-irn-type"></td>
-</tr>
-</table>
-
 ## dark / ai.purchase-bill.needs-review
 
 SSIM 0.5965
@@ -3581,18 +3608,6 @@ SSIM 0.5972
 <tr>
 <td><img src="mock-v2/captures/states/light/tds.statement-abroad.webp" width="480" alt="mock light tds.statement-abroad"></td>
 <td><img src="app-captures/light/tds.statement-abroad.webp" width="480" alt="app light tds.statement-abroad"></td>
-</tr>
-</table>
-
-## hc / balance-sheet.voucher-ewb-extend
-
-SSIM 0.5985
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/hc/balance-sheet.voucher-ewb-extend.webp" width="480" alt="mock hc balance-sheet.voucher-ewb-extend"></td>
-<td><img src="app-captures/hc/balance-sheet.voucher-ewb-extend.webp" width="480" alt="app hc balance-sheet.voucher-ewb-extend"></td>
 </tr>
 </table>
 
@@ -3824,18 +3839,6 @@ SSIM 0.6021
 </tr>
 </table>
 
-## hc / balance-sheet.voucher-ewb-partb
-
-SSIM 0.6023
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/hc/balance-sheet.voucher-ewb-partb.webp" width="480" alt="mock hc balance-sheet.voucher-ewb-partb"></td>
-<td><img src="app-captures/hc/balance-sheet.voucher-ewb-partb.webp" width="480" alt="app hc balance-sheet.voucher-ewb-partb"></td>
-</tr>
-</table>
-
 ## dark / tds.statement-27q
 
 SSIM 0.6025
@@ -3881,6 +3884,18 @@ SSIM 0.6033
 <tr>
 <td><img src="mock-v2/captures/states/dark/import.no-company.webp" width="480" alt="mock dark import.no-company"></td>
 <td><img src="app-captures/dark/import.no-company.webp" width="480" alt="app dark import.no-company"></td>
+</tr>
+</table>
+
+## hc / balance-sheet.voucher-audit-loading
+
+SSIM 0.6037
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/hc/balance-sheet.voucher-audit-loading.webp" width="480" alt="mock hc balance-sheet.voucher-audit-loading"></td>
+<td><img src="app-captures/hc/balance-sheet.voucher-audit-loading.webp" width="480" alt="app hc balance-sheet.voucher-audit-loading"></td>
 </tr>
 </table>
 
@@ -4052,6 +4067,18 @@ SSIM 0.6065
 </tr>
 </table>
 
+## hc / balance-sheet.voucher-ewb-partb
+
+SSIM 0.6066
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/hc/balance-sheet.voucher-ewb-partb.webp" width="480" alt="mock hc balance-sheet.voucher-ewb-partb"></td>
+<td><img src="app-captures/hc/balance-sheet.voucher-ewb-partb.webp" width="480" alt="app hc balance-sheet.voucher-ewb-partb"></td>
+</tr>
+</table>
+
 ## hc / hi.balance-sheet.default
 
 SSIM 0.6068
@@ -4184,18 +4211,6 @@ SSIM 0.6087
 </tr>
 </table>
 
-## hc / balance-sheet.voucher
-
-SSIM 0.6087
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/hc/balance-sheet.voucher.webp" width="480" alt="mock hc balance-sheet.voucher"></td>
-<td><img src="app-captures/hc/balance-sheet.voucher.webp" width="480" alt="app hc balance-sheet.voucher"></td>
-</tr>
-</table>
-
 ## light / import.print-preview
 
 SSIM 0.6092
@@ -4289,18 +4304,6 @@ SSIM 0.6113
 <tr>
 <td><img src="mock-v2/captures/states/dark/gst.gstr3b.webp" width="480" alt="mock dark gst.gstr3b"></td>
 <td><img src="app-captures/dark/gst.gstr3b.webp" width="480" alt="app dark gst.gstr3b"></td>
-</tr>
-</table>
-
-## hc / balance-sheet.voucher-audit-loading
-
-SSIM 0.6115
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/hc/balance-sheet.voucher-audit-loading.webp" width="480" alt="mock hc balance-sheet.voucher-audit-loading"></td>
-<td><img src="app-captures/hc/balance-sheet.voucher-audit-loading.webp" width="480" alt="app hc balance-sheet.voucher-audit-loading"></td>
 </tr>
 </table>
 
@@ -5240,6 +5243,18 @@ SSIM 0.6286
 </tr>
 </table>
 
+## light / balance-sheet.voucher-irn-recorded
+
+SSIM 0.6289
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/light/balance-sheet.voucher-irn-recorded.webp" width="480" alt="mock light balance-sheet.voucher-irn-recorded"></td>
+<td><img src="app-captures/light/balance-sheet.voucher-irn-recorded.webp" width="480" alt="app light balance-sheet.voucher-irn-recorded"></td>
+</tr>
+</table>
+
 ## dark / ai.quick-entry.proposal
 
 SSIM 0.6298
@@ -5408,6 +5423,30 @@ SSIM 0.6327
 </tr>
 </table>
 
+## light / balance-sheet.voucher-irn-mismatch
+
+SSIM 0.6329
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/light/balance-sheet.voucher-irn-mismatch.webp" width="480" alt="mock light balance-sheet.voucher-irn-mismatch"></td>
+<td><img src="app-captures/light/balance-sheet.voucher-irn-mismatch.webp" width="480" alt="app light balance-sheet.voucher-irn-mismatch"></td>
+</tr>
+</table>
+
+## light / balance-sheet.voucher-irn-type
+
+SSIM 0.6329
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/light/balance-sheet.voucher-irn-type.webp" width="480" alt="mock light balance-sheet.voucher-irn-type"></td>
+<td><img src="app-captures/light/balance-sheet.voucher-irn-type.webp" width="480" alt="app light balance-sheet.voucher-irn-type"></td>
+</tr>
+</table>
+
 ## light / ai.quick-entry.proposal
 
 SSIM 0.6329
@@ -5525,18 +5564,6 @@ SSIM 0.6346
 <tr>
 <td><img src="mock-v2/captures/states/dark/import.imported.webp" width="480" alt="mock dark import.imported"></td>
 <td><img src="app-captures/dark/import.imported.webp" width="480" alt="app dark import.imported"></td>
-</tr>
-</table>
-
-## light / balance-sheet.voucher-irn-type
-
-SSIM 0.6348
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/light/balance-sheet.voucher-irn-type.webp" width="480" alt="mock light balance-sheet.voucher-irn-type"></td>
-<td><img src="app-captures/light/balance-sheet.voucher-irn-type.webp" width="480" alt="app light balance-sheet.voucher-irn-type"></td>
 </tr>
 </table>
 
@@ -5660,18 +5687,6 @@ SSIM 0.6364
 </tr>
 </table>
 
-## light / balance-sheet.voucher-irn-mismatch
-
-SSIM 0.6367
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/light/balance-sheet.voucher-irn-mismatch.webp" width="480" alt="mock light balance-sheet.voucher-irn-mismatch"></td>
-<td><img src="app-captures/light/balance-sheet.voucher-irn-mismatch.webp" width="480" alt="app light balance-sheet.voucher-irn-mismatch"></td>
-</tr>
-</table>
-
 ## dark / masters.ledgers
 
 SSIM 0.6370
@@ -5780,18 +5795,6 @@ SSIM 0.6388
 </tr>
 </table>
 
-## light / balance-sheet.voucher-irn-recorded
-
-SSIM 0.6389
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/light/balance-sheet.voucher-irn-recorded.webp" width="480" alt="mock light balance-sheet.voucher-irn-recorded"></td>
-<td><img src="app-captures/light/balance-sheet.voucher-irn-recorded.webp" width="480" alt="app light balance-sheet.voucher-irn-recorded"></td>
-</tr>
-</table>
-
 ## light / hi.sales-invoice.default
 
 SSIM 0.6390
@@ -5837,6 +5840,18 @@ SSIM 0.6394
 <tr>
 <td><img src="mock-v2/captures/states/dark/sales-invoice.einvoice-not-ready.webp" width="480" alt="mock dark sales-invoice.einvoice-not-ready"></td>
 <td><img src="app-captures/dark/sales-invoice.einvoice-not-ready.webp" width="480" alt="app dark sales-invoice.einvoice-not-ready"></td>
+</tr>
+</table>
+
+## dark / balance-sheet.voucher-irn-type
+
+SSIM 0.6395
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/dark/balance-sheet.voucher-irn-type.webp" width="480" alt="mock dark balance-sheet.voucher-irn-type"></td>
+<td><img src="app-captures/dark/balance-sheet.voucher-irn-type.webp" width="480" alt="app dark balance-sheet.voucher-irn-type"></td>
 </tr>
 </table>
 
@@ -6068,6 +6083,18 @@ SSIM 0.6433
 </tr>
 </table>
 
+## dark / balance-sheet.voucher-irn-recorded
+
+SSIM 0.6436
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/dark/balance-sheet.voucher-irn-recorded.webp" width="480" alt="mock dark balance-sheet.voucher-irn-recorded"></td>
+<td><img src="app-captures/dark/balance-sheet.voucher-irn-recorded.webp" width="480" alt="app dark balance-sheet.voucher-irn-recorded"></td>
+</tr>
+</table>
+
 ## light / keys.standard
 
 SSIM 0.6437
@@ -6104,18 +6131,6 @@ SSIM 0.6445
 </tr>
 </table>
 
-## dark / balance-sheet.voucher-irn-type
-
-SSIM 0.6446
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/dark/balance-sheet.voucher-irn-type.webp" width="480" alt="mock dark balance-sheet.voucher-irn-type"></td>
-<td><img src="app-captures/dark/balance-sheet.voucher-irn-type.webp" width="480" alt="app dark balance-sheet.voucher-irn-type"></td>
-</tr>
-</table>
-
 ## dark / backup.restored
 
 SSIM 0.6446
@@ -6149,6 +6164,18 @@ SSIM 0.6447
 <tr>
 <td><img src="mock-v2/captures/states/dark/stock-summary.provisional.webp" width="480" alt="mock dark stock-summary.provisional"></td>
 <td><img src="app-captures/dark/stock-summary.provisional.webp" width="480" alt="app dark stock-summary.provisional"></td>
+</tr>
+</table>
+
+## light / balance-sheet.voucher-irn-refused
+
+SSIM 0.6448
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/light/balance-sheet.voucher-irn-refused.webp" width="480" alt="mock light balance-sheet.voucher-irn-refused"></td>
+<td><img src="app-captures/light/balance-sheet.voucher-irn-refused.webp" width="480" alt="app light balance-sheet.voucher-irn-refused"></td>
 </tr>
 </table>
 
@@ -6248,6 +6275,18 @@ SSIM 0.6459
 </tr>
 </table>
 
+## light / balance-sheet.voucher-einvoice-exported
+
+SSIM 0.6459
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/light/balance-sheet.voucher-einvoice-exported.webp" width="480" alt="mock light balance-sheet.voucher-einvoice-exported"></td>
+<td><img src="app-captures/light/balance-sheet.voucher-einvoice-exported.webp" width="480" alt="app light balance-sheet.voucher-einvoice-exported"></td>
+</tr>
+</table>
+
 ## hc / tds.details
 
 SSIM 0.6460
@@ -6281,6 +6320,18 @@ SSIM 0.6464
 <tr>
 <td><img src="mock-v2/captures/states/hc/masters.item-standard-price.webp" width="480" alt="mock hc masters.item-standard-price"></td>
 <td><img src="app-captures/hc/masters.item-standard-price.webp" width="480" alt="app hc masters.item-standard-price"></td>
+</tr>
+</table>
+
+## dark / balance-sheet.voucher-irn-mismatch
+
+SSIM 0.6466
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/dark/balance-sheet.voucher-irn-mismatch.webp" width="480" alt="mock dark balance-sheet.voucher-irn-mismatch"></td>
+<td><img src="app-captures/dark/balance-sheet.voucher-irn-mismatch.webp" width="480" alt="app dark balance-sheet.voucher-irn-mismatch"></td>
 </tr>
 </table>
 
@@ -6320,18 +6371,6 @@ SSIM 0.6471
 </tr>
 </table>
 
-## light / balance-sheet.voucher-ewb-cancel
-
-SSIM 0.6471
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/light/balance-sheet.voucher-ewb-cancel.webp" width="480" alt="mock light balance-sheet.voucher-ewb-cancel"></td>
-<td><img src="app-captures/light/balance-sheet.voucher-ewb-cancel.webp" width="480" alt="app light balance-sheet.voucher-ewb-cancel"></td>
-</tr>
-</table>
-
 ## light / balance-sheet.detailed
 
 SSIM 0.6474
@@ -6353,6 +6392,18 @@ SSIM 0.6474
 <tr>
 <td><img src="mock-v2/captures/states/hc/tds.loading.webp" width="480" alt="mock hc tds.loading"></td>
 <td><img src="app-captures/hc/tds.loading.webp" width="480" alt="app hc tds.loading"></td>
+</tr>
+</table>
+
+## light / balance-sheet.voucher-ewb-cancel
+
+SSIM 0.6484
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/light/balance-sheet.voucher-ewb-cancel.webp" width="480" alt="mock light balance-sheet.voucher-ewb-cancel"></td>
+<td><img src="app-captures/light/balance-sheet.voucher-ewb-cancel.webp" width="480" alt="app light balance-sheet.voucher-ewb-cancel"></td>
 </tr>
 </table>
 
@@ -6437,18 +6488,6 @@ SSIM 0.6506
 <tr>
 <td><img src="mock-v2/captures/states/light/ai.ai-settings.cloud-edit.webp" width="480" alt="mock light ai.ai-settings.cloud-edit"></td>
 <td><img src="app-captures/light/ai.ai-settings.cloud-edit.webp" width="480" alt="app light ai.ai-settings.cloud-edit"></td>
-</tr>
-</table>
-
-## dark / balance-sheet.voucher-irn-mismatch
-
-SSIM 0.6507
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/dark/balance-sheet.voucher-irn-mismatch.webp" width="480" alt="mock dark balance-sheet.voucher-irn-mismatch"></td>
-<td><img src="app-captures/dark/balance-sheet.voucher-irn-mismatch.webp" width="480" alt="app dark balance-sheet.voucher-irn-mismatch"></td>
 </tr>
 </table>
 
@@ -6632,15 +6671,15 @@ SSIM 0.6539
 </tr>
 </table>
 
-## dark / balance-sheet.voucher-irn-recorded
+## light / balance-sheet.voucher-price-level
 
-SSIM 0.6540
+SSIM 0.6542
 
 <table>
 <tr><th>Mock</th><th>App</th></tr>
 <tr>
-<td><img src="mock-v2/captures/states/dark/balance-sheet.voucher-irn-recorded.webp" width="480" alt="mock dark balance-sheet.voucher-irn-recorded"></td>
-<td><img src="app-captures/dark/balance-sheet.voucher-irn-recorded.webp" width="480" alt="app dark balance-sheet.voucher-irn-recorded"></td>
+<td><img src="mock-v2/captures/states/light/balance-sheet.voucher-price-level.webp" width="480" alt="mock light balance-sheet.voucher-price-level"></td>
+<td><img src="app-captures/light/balance-sheet.voucher-price-level.webp" width="480" alt="app light balance-sheet.voucher-price-level"></td>
 </tr>
 </table>
 
@@ -6824,6 +6863,18 @@ SSIM 0.6575
 </tr>
 </table>
 
+## dark / balance-sheet.voucher-irn-refused
+
+SSIM 0.6575
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/dark/balance-sheet.voucher-irn-refused.webp" width="480" alt="mock dark balance-sheet.voucher-irn-refused"></td>
+<td><img src="app-captures/dark/balance-sheet.voucher-irn-refused.webp" width="480" alt="app dark balance-sheet.voucher-irn-refused"></td>
+</tr>
+</table>
+
 ## light / small.home.default
 
 SSIM 0.6579
@@ -6848,15 +6899,15 @@ SSIM 0.6579
 </tr>
 </table>
 
-## light / balance-sheet.voucher-irn-refused
+## dark / balance-sheet.voucher-einvoice-exported
 
-SSIM 0.6580
+SSIM 0.6584
 
 <table>
 <tr><th>Mock</th><th>App</th></tr>
 <tr>
-<td><img src="mock-v2/captures/states/light/balance-sheet.voucher-irn-refused.webp" width="480" alt="mock light balance-sheet.voucher-irn-refused"></td>
-<td><img src="app-captures/light/balance-sheet.voucher-irn-refused.webp" width="480" alt="app light balance-sheet.voucher-irn-refused"></td>
+<td><img src="mock-v2/captures/states/dark/balance-sheet.voucher-einvoice-exported.webp" width="480" alt="mock dark balance-sheet.voucher-einvoice-exported"></td>
+<td><img src="app-captures/dark/balance-sheet.voucher-einvoice-exported.webp" width="480" alt="app dark balance-sheet.voucher-einvoice-exported"></td>
 </tr>
 </table>
 
@@ -6884,6 +6935,18 @@ SSIM 0.6588
 </tr>
 </table>
 
+## light / balance-sheet.voucher-irn-cancelled
+
+SSIM 0.6588
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/light/balance-sheet.voucher-irn-cancelled.webp" width="480" alt="mock light balance-sheet.voucher-irn-cancelled"></td>
+<td><img src="app-captures/light/balance-sheet.voucher-irn-cancelled.webp" width="480" alt="app light balance-sheet.voucher-irn-cancelled"></td>
+</tr>
+</table>
+
 ## hc / palette.voucher
 
 SSIM 0.6589
@@ -6893,18 +6956,6 @@ SSIM 0.6589
 <tr>
 <td><img src="mock-v2/captures/states/hc/palette.voucher.webp" width="480" alt="mock hc palette.voucher"></td>
 <td><img src="app-captures/hc/palette.voucher.webp" width="480" alt="app hc palette.voucher"></td>
-</tr>
-</table>
-
-## light / balance-sheet.voucher-einvoice-exported
-
-SSIM 0.6591
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/light/balance-sheet.voucher-einvoice-exported.webp" width="480" alt="mock light balance-sheet.voucher-einvoice-exported"></td>
-<td><img src="app-captures/light/balance-sheet.voucher-einvoice-exported.webp" width="480" alt="app light balance-sheet.voucher-einvoice-exported"></td>
 </tr>
 </table>
 
@@ -6956,18 +7007,6 @@ SSIM 0.6605
 </tr>
 </table>
 
-## light / balance-sheet.voucher-price-level
-
-SSIM 0.6607
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/light/balance-sheet.voucher-price-level.webp" width="480" alt="mock light balance-sheet.voucher-price-level"></td>
-<td><img src="app-captures/light/balance-sheet.voucher-price-level.webp" width="480" alt="app light balance-sheet.voucher-price-level"></td>
-</tr>
-</table>
-
 ## light / home.gst-unsupported
 
 SSIM 0.6607
@@ -6989,18 +7028,6 @@ SSIM 0.6610
 <tr>
 <td><img src="mock-v2/captures/states/dark/ai.purchase-bill.reading.webp" width="480" alt="mock dark ai.purchase-bill.reading"></td>
 <td><img src="app-captures/dark/ai.purchase-bill.reading.webp" width="480" alt="app dark ai.purchase-bill.reading"></td>
-</tr>
-</table>
-
-## light / balance-sheet.voucher-irn-cancelled
-
-SSIM 0.6610
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/light/balance-sheet.voucher-irn-cancelled.webp" width="480" alt="mock light balance-sheet.voucher-irn-cancelled"></td>
-<td><img src="app-captures/light/balance-sheet.voucher-irn-cancelled.webp" width="480" alt="app light balance-sheet.voucher-irn-cancelled"></td>
 </tr>
 </table>
 
@@ -7100,18 +7127,6 @@ SSIM 0.6621
 </tr>
 </table>
 
-## light / balance-sheet.voucher-irn-cancel
-
-SSIM 0.6621
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/light/balance-sheet.voucher-irn-cancel.webp" width="480" alt="mock light balance-sheet.voucher-irn-cancel"></td>
-<td><img src="app-captures/light/balance-sheet.voucher-irn-cancel.webp" width="480" alt="app light balance-sheet.voucher-irn-cancel"></td>
-</tr>
-</table>
-
 ## hc / payroll.pay-head-refused
 
 SSIM 0.6629
@@ -7145,6 +7160,18 @@ SSIM 0.6629
 <tr>
 <td><img src="mock-v2/captures/states/hc/journal.bill-wise.webp" width="480" alt="mock hc journal.bill-wise"></td>
 <td><img src="app-captures/hc/journal.bill-wise.webp" width="480" alt="app hc journal.bill-wise"></td>
+</tr>
+</table>
+
+## light / balance-sheet.voucher-irn-cancel
+
+SSIM 0.6630
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/light/balance-sheet.voucher-irn-cancel.webp" width="480" alt="mock light balance-sheet.voucher-irn-cancel"></td>
+<td><img src="app-captures/light/balance-sheet.voucher-irn-cancel.webp" width="480" alt="app light balance-sheet.voucher-irn-cancel"></td>
 </tr>
 </table>
 
@@ -7340,6 +7367,18 @@ SSIM 0.6658
 </tr>
 </table>
 
+## dark / balance-sheet.voucher-irn-cancel
+
+SSIM 0.6662
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/dark/balance-sheet.voucher-irn-cancel.webp" width="480" alt="mock dark balance-sheet.voucher-irn-cancel"></td>
+<td><img src="app-captures/dark/balance-sheet.voucher-irn-cancel.webp" width="480" alt="app dark balance-sheet.voucher-irn-cancel"></td>
+</tr>
+</table>
+
 ## light / profit-and-loss.print-range-error
 
 SSIM 0.6662
@@ -7349,18 +7388,6 @@ SSIM 0.6662
 <tr>
 <td><img src="mock-v2/captures/states/light/profit-and-loss.print-range-error.webp" width="480" alt="mock light profit-and-loss.print-range-error"></td>
 <td><img src="app-captures/light/profit-and-loss.print-range-error.webp" width="480" alt="app light profit-and-loss.print-range-error"></td>
-</tr>
-</table>
-
-## light / balance-sheet.voucher-ewb-extend
-
-SSIM 0.6670
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/light/balance-sheet.voucher-ewb-extend.webp" width="480" alt="mock light balance-sheet.voucher-ewb-extend"></td>
-<td><img src="app-captures/light/balance-sheet.voucher-ewb-extend.webp" width="480" alt="app light balance-sheet.voucher-ewb-extend"></td>
 </tr>
 </table>
 
@@ -7412,18 +7439,6 @@ SSIM 0.6677
 </tr>
 </table>
 
-## dark / balance-sheet.voucher-ewb-extend
-
-SSIM 0.6677
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/dark/balance-sheet.voucher-ewb-extend.webp" width="480" alt="mock dark balance-sheet.voucher-ewb-extend"></td>
-<td><img src="app-captures/dark/balance-sheet.voucher-ewb-extend.webp" width="480" alt="app dark balance-sheet.voucher-ewb-extend"></td>
-</tr>
-</table>
-
 ## dark / import.checking
 
 SSIM 0.6679
@@ -7472,18 +7487,6 @@ SSIM 0.6685
 </tr>
 </table>
 
-## dark / balance-sheet.voucher-irn-cancel
-
-SSIM 0.6686
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/dark/balance-sheet.voucher-irn-cancel.webp" width="480" alt="mock dark balance-sheet.voucher-irn-cancel"></td>
-<td><img src="app-captures/dark/balance-sheet.voucher-irn-cancel.webp" width="480" alt="app dark balance-sheet.voucher-irn-cancel"></td>
-</tr>
-</table>
-
 ## light / godown-summary.detailed
 
 SSIM 0.6689
@@ -7517,6 +7520,18 @@ SSIM 0.6694
 <tr>
 <td><img src="mock-v2/captures/states/hc/balance-sheet.ledger.webp" width="480" alt="mock hc balance-sheet.ledger"></td>
 <td><img src="app-captures/hc/balance-sheet.ledger.webp" width="480" alt="app hc balance-sheet.ledger"></td>
+</tr>
+</table>
+
+## dark / balance-sheet.voucher-ewb-extend
+
+SSIM 0.6694
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/dark/balance-sheet.voucher-ewb-extend.webp" width="480" alt="mock dark balance-sheet.voucher-ewb-extend"></td>
+<td><img src="app-captures/dark/balance-sheet.voucher-ewb-extend.webp" width="480" alt="app dark balance-sheet.voucher-ewb-extend"></td>
 </tr>
 </table>
 
@@ -7604,6 +7619,18 @@ SSIM 0.6705
 </tr>
 </table>
 
+## light / balance-sheet.voucher-ewb-extend
+
+SSIM 0.6705
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/light/balance-sheet.voucher-ewb-extend.webp" width="480" alt="mock light balance-sheet.voucher-ewb-extend"></td>
+<td><img src="app-captures/light/balance-sheet.voucher-ewb-extend.webp" width="480" alt="app light balance-sheet.voucher-ewb-extend"></td>
+</tr>
+</table>
+
 ## dark / import.running
 
 SSIM 0.6708
@@ -7625,18 +7652,6 @@ SSIM 0.6712
 <tr>
 <td><img src="mock-v2/captures/states/light/gst.gstr1-correction.webp" width="480" alt="mock light gst.gstr1-correction"></td>
 <td><img src="app-captures/light/gst.gstr1-correction.webp" width="480" alt="app light gst.gstr1-correction"></td>
-</tr>
-</table>
-
-## dark / balance-sheet.voucher-irn-refused
-
-SSIM 0.6714
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/dark/balance-sheet.voucher-irn-refused.webp" width="480" alt="mock dark balance-sheet.voucher-irn-refused"></td>
-<td><img src="app-captures/dark/balance-sheet.voucher-irn-refused.webp" width="480" alt="app dark balance-sheet.voucher-irn-refused"></td>
 </tr>
 </table>
 
@@ -7664,18 +7679,6 @@ SSIM 0.6721
 </tr>
 </table>
 
-## dark / balance-sheet.voucher-einvoice-exported
-
-SSIM 0.6723
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/dark/balance-sheet.voucher-einvoice-exported.webp" width="480" alt="mock dark balance-sheet.voucher-einvoice-exported"></td>
-<td><img src="app-captures/dark/balance-sheet.voucher-einvoice-exported.webp" width="480" alt="app dark balance-sheet.voucher-einvoice-exported"></td>
-</tr>
-</table>
-
 ## hc / payment.overdraft
 
 SSIM 0.6725
@@ -7685,6 +7688,18 @@ SSIM 0.6725
 <tr>
 <td><img src="mock-v2/captures/states/hc/payment.overdraft.webp" width="480" alt="mock hc payment.overdraft"></td>
 <td><img src="app-captures/hc/payment.overdraft.webp" width="480" alt="app hc payment.overdraft"></td>
+</tr>
+</table>
+
+## dark / balance-sheet.voucher-price-level
+
+SSIM 0.6727
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/dark/balance-sheet.voucher-price-level.webp" width="480" alt="mock dark balance-sheet.voucher-price-level"></td>
+<td><img src="app-captures/dark/balance-sheet.voucher-price-level.webp" width="480" alt="app dark balance-sheet.voucher-price-level"></td>
 </tr>
 </table>
 
@@ -7772,6 +7787,42 @@ SSIM 0.6751
 </tr>
 </table>
 
+## dark / balance-sheet.voucher-ewb-partb
+
+SSIM 0.6753
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/dark/balance-sheet.voucher-ewb-partb.webp" width="480" alt="mock dark balance-sheet.voucher-ewb-partb"></td>
+<td><img src="app-captures/dark/balance-sheet.voucher-ewb-partb.webp" width="480" alt="app dark balance-sheet.voucher-ewb-partb"></td>
+</tr>
+</table>
+
+## dark / balance-sheet.voucher-irn-cancelled
+
+SSIM 0.6757
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/dark/balance-sheet.voucher-irn-cancelled.webp" width="480" alt="mock dark balance-sheet.voucher-irn-cancelled"></td>
+<td><img src="app-captures/dark/balance-sheet.voucher-irn-cancelled.webp" width="480" alt="app dark balance-sheet.voucher-irn-cancelled"></td>
+</tr>
+</table>
+
+## hc / balance-sheet.voucher-preclose
+
+SSIM 0.6760
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/hc/balance-sheet.voucher-preclose.webp" width="480" alt="mock hc balance-sheet.voucher-preclose"></td>
+<td><img src="app-captures/hc/balance-sheet.voucher-preclose.webp" width="480" alt="app hc balance-sheet.voucher-preclose"></td>
+</tr>
+</table>
+
 ## hc / payroll.pay-head-computed
 
 SSIM 0.6765
@@ -7808,15 +7859,15 @@ SSIM 0.6768
 </tr>
 </table>
 
-## hc / balance-sheet.voucher-preclose
+## light / balance-sheet.voucher-ewb-partb
 
-SSIM 0.6772
+SSIM 0.6775
 
 <table>
 <tr><th>Mock</th><th>App</th></tr>
 <tr>
-<td><img src="mock-v2/captures/states/hc/balance-sheet.voucher-preclose.webp" width="480" alt="mock hc balance-sheet.voucher-preclose"></td>
-<td><img src="app-captures/hc/balance-sheet.voucher-preclose.webp" width="480" alt="app hc balance-sheet.voucher-preclose"></td>
+<td><img src="mock-v2/captures/states/light/balance-sheet.voucher-ewb-partb.webp" width="480" alt="mock light balance-sheet.voucher-ewb-partb"></td>
+<td><img src="app-captures/light/balance-sheet.voucher-ewb-partb.webp" width="480" alt="app light balance-sheet.voucher-ewb-partb"></td>
 </tr>
 </table>
 
@@ -7940,18 +7991,6 @@ SSIM 0.6795
 </tr>
 </table>
 
-## dark / balance-sheet.voucher-price-level
-
-SSIM 0.6796
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/dark/balance-sheet.voucher-price-level.webp" width="480" alt="mock dark balance-sheet.voucher-price-level"></td>
-<td><img src="app-captures/dark/balance-sheet.voucher-price-level.webp" width="480" alt="app dark balance-sheet.voucher-price-level"></td>
-</tr>
-</table>
-
 ## dark / tds.return
 
 SSIM 0.6798
@@ -7973,18 +8012,6 @@ SSIM 0.6799
 <tr>
 <td><img src="mock-v2/captures/states/hc/stock-note.rejection-in.webp" width="480" alt="mock hc stock-note.rejection-in"></td>
 <td><img src="app-captures/hc/stock-note.rejection-in.webp" width="480" alt="app hc stock-note.rejection-in"></td>
-</tr>
-</table>
-
-## dark / balance-sheet.voucher-irn-cancelled
-
-SSIM 0.6804
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/dark/balance-sheet.voucher-irn-cancelled.webp" width="480" alt="mock dark balance-sheet.voucher-irn-cancelled"></td>
-<td><img src="app-captures/dark/balance-sheet.voucher-irn-cancelled.webp" width="480" alt="app dark balance-sheet.voucher-irn-cancelled"></td>
 </tr>
 </table>
 
@@ -8033,6 +8060,18 @@ SSIM 0.6810
 <tr>
 <td><img src="mock-v2/captures/states/hc/tds.return.webp" width="480" alt="mock hc tds.return"></td>
 <td><img src="app-captures/hc/tds.return.webp" width="480" alt="app hc tds.return"></td>
+</tr>
+</table>
+
+## light / balance-sheet.voucher
+
+SSIM 0.6810
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/light/balance-sheet.voucher.webp" width="480" alt="mock light balance-sheet.voucher"></td>
+<td><img src="app-captures/light/balance-sheet.voucher.webp" width="480" alt="app light balance-sheet.voucher"></td>
 </tr>
 </table>
 
@@ -8093,6 +8132,18 @@ SSIM 0.6818
 <tr>
 <td><img src="mock-v2/captures/states/hc/stock-note.validation-error.webp" width="480" alt="mock hc stock-note.validation-error"></td>
 <td><img src="app-captures/hc/stock-note.validation-error.webp" width="480" alt="app hc stock-note.validation-error"></td>
+</tr>
+</table>
+
+## hc / balance-sheet.voucher-preclosed
+
+SSIM 0.6818
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/hc/balance-sheet.voucher-preclosed.webp" width="480" alt="mock hc balance-sheet.voucher-preclosed"></td>
+<td><img src="app-captures/hc/balance-sheet.voucher-preclosed.webp" width="480" alt="app hc balance-sheet.voucher-preclosed"></td>
 </tr>
 </table>
 
@@ -8177,18 +8228,6 @@ SSIM 0.6828
 <tr>
 <td><img src="mock-v2/captures/states/light/tds.return.webp" width="480" alt="mock light tds.return"></td>
 <td><img src="app-captures/light/tds.return.webp" width="480" alt="app light tds.return"></td>
-</tr>
-</table>
-
-## hc / balance-sheet.voucher-preclosed
-
-SSIM 0.6830
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/hc/balance-sheet.voucher-preclosed.webp" width="480" alt="mock hc balance-sheet.voucher-preclosed"></td>
-<td><img src="app-captures/hc/balance-sheet.voucher-preclosed.webp" width="480" alt="app hc balance-sheet.voucher-preclosed"></td>
 </tr>
 </table>
 
@@ -8288,18 +8327,6 @@ SSIM 0.6846
 </tr>
 </table>
 
-## light / balance-sheet.voucher
-
-SSIM 0.6847
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/light/balance-sheet.voucher.webp" width="480" alt="mock light balance-sheet.voucher"></td>
-<td><img src="app-captures/light/balance-sheet.voucher.webp" width="480" alt="app light balance-sheet.voucher"></td>
-</tr>
-</table>
-
 ## hc / payroll.settings
 
 SSIM 0.6848
@@ -8348,18 +8375,6 @@ SSIM 0.6854
 </tr>
 </table>
 
-## light / balance-sheet.voucher-ewb-partb
-
-SSIM 0.6860
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/light/balance-sheet.voucher-ewb-partb.webp" width="480" alt="mock light balance-sheet.voucher-ewb-partb"></td>
-<td><img src="app-captures/light/balance-sheet.voucher-ewb-partb.webp" width="480" alt="app light balance-sheet.voucher-ewb-partb"></td>
-</tr>
-</table>
-
 ## hc / payroll.pay-slip
 
 SSIM 0.6861
@@ -8369,18 +8384,6 @@ SSIM 0.6861
 <tr>
 <td><img src="mock-v2/captures/states/hc/payroll.pay-slip.webp" width="480" alt="mock hc payroll.pay-slip"></td>
 <td><img src="app-captures/hc/payroll.pay-slip.webp" width="480" alt="app hc payroll.pay-slip"></td>
-</tr>
-</table>
-
-## dark / balance-sheet.voucher-ewb-partb
-
-SSIM 0.6863
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/dark/balance-sheet.voucher-ewb-partb.webp" width="480" alt="mock dark balance-sheet.voucher-ewb-partb"></td>
-<td><img src="app-captures/dark/balance-sheet.voucher-ewb-partb.webp" width="480" alt="app dark balance-sheet.voucher-ewb-partb"></td>
 </tr>
 </table>
 
@@ -8648,6 +8651,18 @@ SSIM 0.6907
 </tr>
 </table>
 
+## light / balance-sheet.voucher-audit-loading
+
+SSIM 0.6910
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/light/balance-sheet.voucher-audit-loading.webp" width="480" alt="mock light balance-sheet.voucher-audit-loading"></td>
+<td><img src="app-captures/light/balance-sheet.voucher-audit-loading.webp" width="480" alt="app light balance-sheet.voucher-audit-loading"></td>
+</tr>
+</table>
+
 ## light / company.changed
 
 SSIM 0.6910
@@ -8912,6 +8927,18 @@ SSIM 0.6959
 </tr>
 </table>
 
+## dark / balance-sheet.voucher
+
+SSIM 0.6963
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/dark/balance-sheet.voucher.webp" width="480" alt="mock dark balance-sheet.voucher"></td>
+<td><img src="app-captures/dark/balance-sheet.voucher.webp" width="480" alt="app dark balance-sheet.voucher"></td>
+</tr>
+</table>
+
 ## dark / payroll.pay-head-computed
 
 SSIM 0.6964
@@ -8921,18 +8948,6 @@ SSIM 0.6964
 <tr>
 <td><img src="mock-v2/captures/states/dark/payroll.pay-head-computed.webp" width="480" alt="mock dark payroll.pay-head-computed"></td>
 <td><img src="app-captures/dark/payroll.pay-head-computed.webp" width="480" alt="app dark payroll.pay-head-computed"></td>
-</tr>
-</table>
-
-## light / balance-sheet.voucher-audit-loading
-
-SSIM 0.6968
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/light/balance-sheet.voucher-audit-loading.webp" width="480" alt="mock light balance-sheet.voucher-audit-loading"></td>
-<td><img src="app-captures/light/balance-sheet.voucher-audit-loading.webp" width="480" alt="app light balance-sheet.voucher-audit-loading"></td>
 </tr>
 </table>
 
@@ -9089,18 +9104,6 @@ SSIM 0.7007
 <tr>
 <td><img src="mock-v2/captures/states/light/stock-journal.validation-error.webp" width="480" alt="mock light stock-journal.validation-error"></td>
 <td><img src="app-captures/light/stock-journal.validation-error.webp" width="480" alt="app light stock-journal.validation-error"></td>
-</tr>
-</table>
-
-## dark / balance-sheet.voucher
-
-SSIM 0.7009
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/dark/balance-sheet.voucher.webp" width="480" alt="mock dark balance-sheet.voucher"></td>
-<td><img src="app-captures/dark/balance-sheet.voucher.webp" width="480" alt="app dark balance-sheet.voucher"></td>
 </tr>
 </table>
 
@@ -9497,6 +9500,18 @@ SSIM 0.7077
 <tr>
 <td><img src="mock-v2/captures/states/hc/payroll.employee-refused.webp" width="480" alt="mock hc payroll.employee-refused"></td>
 <td><img src="app-captures/hc/payroll.employee-refused.webp" width="480" alt="app hc payroll.employee-refused"></td>
+</tr>
+</table>
+
+## dark / balance-sheet.voucher-audit-loading
+
+SSIM 0.7083
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/dark/balance-sheet.voucher-audit-loading.webp" width="480" alt="mock dark balance-sheet.voucher-audit-loading"></td>
+<td><img src="app-captures/dark/balance-sheet.voucher-audit-loading.webp" width="480" alt="app dark balance-sheet.voucher-audit-loading"></td>
 </tr>
 </table>
 
@@ -9905,18 +9920,6 @@ SSIM 0.7167
 <tr>
 <td><img src="mock-v2/captures/states/light/profit-and-loss.loading.webp" width="480" alt="mock light profit-and-loss.loading"></td>
 <td><img src="app-captures/light/profit-and-loss.loading.webp" width="480" alt="app light profit-and-loss.loading"></td>
-</tr>
-</table>
-
-## dark / balance-sheet.voucher-audit-loading
-
-SSIM 0.7168
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/dark/balance-sheet.voucher-audit-loading.webp" width="480" alt="mock dark balance-sheet.voucher-audit-loading"></td>
-<td><img src="app-captures/dark/balance-sheet.voucher-audit-loading.webp" width="480" alt="app dark balance-sheet.voucher-audit-loading"></td>
 </tr>
 </table>
 
@@ -10640,6 +10643,18 @@ SSIM 0.7281
 </tr>
 </table>
 
+## hc / journal.alter
+
+SSIM 0.7281
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/hc/journal.alter.webp" width="480" alt="mock hc journal.alter"></td>
+<td><img src="app-captures/hc/journal.alter.webp" width="480" alt="app hc journal.alter"></td>
+</tr>
+</table>
+
 ## light / payroll.pay-slip
 
 SSIM 0.7282
@@ -10952,6 +10967,18 @@ SSIM 0.7323
 </tr>
 </table>
 
+## hc / day-book.default
+
+SSIM 0.7324
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/hc/day-book.default.webp" width="480" alt="mock hc day-book.default"></td>
+<td><img src="app-captures/hc/day-book.default.webp" width="480" alt="app hc day-book.default"></td>
+</tr>
+</table>
+
 ## hc / physical-stock.validation-error
 
 SSIM 0.7326
@@ -11060,6 +11087,18 @@ SSIM 0.7342
 </tr>
 </table>
 
+## dark / balance-sheet.voucher-preclose
+
+SSIM 0.7343
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/dark/balance-sheet.voucher-preclose.webp" width="480" alt="mock dark balance-sheet.voucher-preclose"></td>
+<td><img src="app-captures/dark/balance-sheet.voucher-preclose.webp" width="480" alt="app dark balance-sheet.voucher-preclose"></td>
+</tr>
+</table>
+
 ## hc / day-book.cancel-question
 
 SSIM 0.7344
@@ -11144,18 +11183,6 @@ SSIM 0.7354
 </tr>
 </table>
 
-## dark / balance-sheet.voucher-preclose
-
-SSIM 0.7356
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/dark/balance-sheet.voucher-preclose.webp" width="480" alt="mock dark balance-sheet.voucher-preclose"></td>
-<td><img src="app-captures/dark/balance-sheet.voucher-preclose.webp" width="480" alt="app dark balance-sheet.voucher-preclose"></td>
-</tr>
-</table>
-
 ## hc / setup.new-tab
 
 SSIM 0.7357
@@ -11204,18 +11231,6 @@ SSIM 0.7360
 </tr>
 </table>
 
-## hc / day-book.default
-
-SSIM 0.7360
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/hc/day-book.default.webp" width="480" alt="mock hc day-book.default"></td>
-<td><img src="app-captures/hc/day-book.default.webp" width="480" alt="app hc day-book.default"></td>
-</tr>
-</table>
-
 ## light / outstanding.payables
 
 SSIM 0.7361
@@ -11249,6 +11264,18 @@ SSIM 0.7369
 <tr>
 <td><img src="mock-v2/captures/states/dark/journal.tds-abroad.webp" width="480" alt="mock dark journal.tds-abroad"></td>
 <td><img src="app-captures/dark/journal.tds-abroad.webp" width="480" alt="app dark journal.tds-abroad"></td>
+</tr>
+</table>
+
+## light / balance-sheet.voucher-preclose
+
+SSIM 0.7372
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/light/balance-sheet.voucher-preclose.webp" width="480" alt="mock light balance-sheet.voucher-preclose"></td>
+<td><img src="app-captures/light/balance-sheet.voucher-preclose.webp" width="480" alt="app light balance-sheet.voucher-preclose"></td>
 </tr>
 </table>
 
@@ -11288,18 +11315,6 @@ SSIM 0.7381
 </tr>
 </table>
 
-## light / balance-sheet.voucher-preclose
-
-SSIM 0.7385
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/light/balance-sheet.voucher-preclose.webp" width="480" alt="mock light balance-sheet.voucher-preclose"></td>
-<td><img src="app-captures/light/balance-sheet.voucher-preclose.webp" width="480" alt="app light balance-sheet.voucher-preclose"></td>
-</tr>
-</table>
-
 ## dark / payroll.multi-create-refused
 
 SSIM 0.7387
@@ -11324,6 +11339,18 @@ SSIM 0.7387
 </tr>
 </table>
 
+## light / balance-sheet.voucher-preclosed
+
+SSIM 0.7389
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/light/balance-sheet.voucher-preclosed.webp" width="480" alt="mock light balance-sheet.voucher-preclosed"></td>
+<td><img src="app-captures/light/balance-sheet.voucher-preclosed.webp" width="480" alt="app light balance-sheet.voucher-preclosed"></td>
+</tr>
+</table>
+
 ## dark / sales-invoice.no-gst-as-voucher
 
 SSIM 0.7393
@@ -11333,18 +11360,6 @@ SSIM 0.7393
 <tr>
 <td><img src="mock-v2/captures/states/dark/sales-invoice.no-gst-as-voucher.webp" width="480" alt="mock dark sales-invoice.no-gst-as-voucher"></td>
 <td><img src="app-captures/dark/sales-invoice.no-gst-as-voucher.webp" width="480" alt="app dark sales-invoice.no-gst-as-voucher"></td>
-</tr>
-</table>
-
-## light / balance-sheet.voucher-preclosed
-
-SSIM 0.7403
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/light/balance-sheet.voucher-preclosed.webp" width="480" alt="mock light balance-sheet.voucher-preclosed"></td>
-<td><img src="app-captures/light/balance-sheet.voucher-preclosed.webp" width="480" alt="app light balance-sheet.voucher-preclosed"></td>
 </tr>
 </table>
 
@@ -11588,6 +11603,18 @@ SSIM 0.7448
 </tr>
 </table>
 
+## dark / balance-sheet.voucher-preclosed
+
+SSIM 0.7455
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/dark/balance-sheet.voucher-preclosed.webp" width="480" alt="mock dark balance-sheet.voucher-preclosed"></td>
+<td><img src="app-captures/dark/balance-sheet.voucher-preclosed.webp" width="480" alt="app dark balance-sheet.voucher-preclosed"></td>
+</tr>
+</table>
+
 ## hc / physical-stock.counted
 
 SSIM 0.7458
@@ -11645,18 +11672,6 @@ SSIM 0.7466
 <tr>
 <td><img src="mock-v2/captures/states/hc/ai.purchase-bill.rejected.webp" width="480" alt="mock hc ai.purchase-bill.rejected"></td>
 <td><img src="app-captures/hc/ai.purchase-bill.rejected.webp" width="480" alt="app hc ai.purchase-bill.rejected"></td>
-</tr>
-</table>
-
-## dark / balance-sheet.voucher-preclosed
-
-SSIM 0.7468
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/dark/balance-sheet.voucher-preclosed.webp" width="480" alt="mock dark balance-sheet.voucher-preclosed"></td>
-<td><img src="app-captures/dark/balance-sheet.voucher-preclosed.webp" width="480" alt="app dark balance-sheet.voucher-preclosed"></td>
 </tr>
 </table>
 
@@ -12368,6 +12383,18 @@ SSIM 0.7612
 </tr>
 </table>
 
+## light / day-book.default
+
+SSIM 0.7614
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/light/day-book.default.webp" width="480" alt="mock light day-book.default"></td>
+<td><img src="app-captures/light/day-book.default.webp" width="480" alt="app light day-book.default"></td>
+</tr>
+</table>
+
 ## dark / currencies.ledger
 
 SSIM 0.7618
@@ -12437,18 +12464,6 @@ SSIM 0.7624
 <tr>
 <td><img src="mock-v2/captures/states/dark/payroll.pick-month.webp" width="480" alt="mock dark payroll.pick-month"></td>
 <td><img src="app-captures/dark/payroll.pick-month.webp" width="480" alt="app dark payroll.pick-month"></td>
-</tr>
-</table>
-
-## light / day-book.default
-
-SSIM 0.7624
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/light/day-book.default.webp" width="480" alt="mock light day-book.default"></td>
-<td><img src="app-captures/light/day-book.default.webp" width="480" alt="app light day-book.default"></td>
 </tr>
 </table>
 
@@ -13220,6 +13235,18 @@ SSIM 0.7712
 </tr>
 </table>
 
+## dark / day-book.default
+
+SSIM 0.7715
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/dark/day-book.default.webp" width="480" alt="mock dark day-book.default"></td>
+<td><img src="app-captures/dark/day-book.default.webp" width="480" alt="app dark day-book.default"></td>
+</tr>
+</table>
+
 ## dark / stock-note.against-order
 
 SSIM 0.7715
@@ -13289,18 +13316,6 @@ SSIM 0.7724
 <tr>
 <td><img src="mock-v2/captures/states/light/payroll.attendance-autofill.webp" width="480" alt="mock light payroll.attendance-autofill"></td>
 <td><img src="app-captures/light/payroll.attendance-autofill.webp" width="480" alt="app light payroll.attendance-autofill"></td>
-</tr>
-</table>
-
-## dark / day-book.default
-
-SSIM 0.7724
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/dark/day-book.default.webp" width="480" alt="mock dark day-book.default"></td>
-<td><img src="app-captures/dark/day-book.default.webp" width="480" alt="app dark day-book.default"></td>
 </tr>
 </table>
 
@@ -14432,6 +14447,18 @@ SSIM 0.7896
 </tr>
 </table>
 
+## light / journal.alter
+
+SSIM 0.7899
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/light/journal.alter.webp" width="480" alt="mock light journal.alter"></td>
+<td><img src="app-captures/light/journal.alter.webp" width="480" alt="app light journal.alter"></td>
+</tr>
+</table>
+
 ## light / payroll.unit-create
 
 SSIM 0.7902
@@ -15005,6 +15032,18 @@ SSIM 0.7988
 <tr>
 <td><img src="mock-v2/captures/states/dark/payroll.masters.webp" width="480" alt="mock dark payroll.masters"></td>
 <td><img src="app-captures/dark/payroll.masters.webp" width="480" alt="app dark payroll.masters"></td>
+</tr>
+</table>
+
+## dark / journal.alter
+
+SSIM 0.7992
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/dark/journal.alter.webp" width="480" alt="mock dark journal.alter"></td>
+<td><img src="app-captures/dark/journal.alter.webp" width="480" alt="app dark journal.alter"></td>
 </tr>
 </table>
 
@@ -17986,7 +18025,7 @@ SSIM 0.9103
 
 ## Mock states with no app capture yet
 
-### light (29)
+### light (30)
 
 - `ai.ask.loading`
 - `ask.result`
@@ -18011,6 +18050,7 @@ SSIM 0.9103
 - `quick-entry.unknown-ledger`
 - `quick-entry.loading`
 - `quick-entry.rejected`
+- `day-book.altered`
 - `bank.suggested-ledger`
 - `masters.suggested-ledger`
 - `profit-and-loss.print-error`
@@ -18018,7 +18058,7 @@ SSIM 0.9103
 - `audit.failed`
 - `gst.gstr1-unsupported`
 
-### dark (29)
+### dark (30)
 
 - `ai.ask.loading`
 - `ask.result`
@@ -18043,6 +18083,7 @@ SSIM 0.9103
 - `quick-entry.unknown-ledger`
 - `quick-entry.loading`
 - `quick-entry.rejected`
+- `day-book.altered`
 - `bank.suggested-ledger`
 - `masters.suggested-ledger`
 - `profit-and-loss.print-error`
@@ -18050,7 +18091,7 @@ SSIM 0.9103
 - `audit.failed`
 - `gst.gstr1-unsupported`
 
-### hc (29)
+### hc (30)
 
 - `ai.ask.loading`
 - `ask.result`
@@ -18075,6 +18116,7 @@ SSIM 0.9103
 - `quick-entry.unknown-ledger`
 - `quick-entry.loading`
 - `quick-entry.rejected`
+- `day-book.altered`
 - `bank.suggested-ledger`
 - `masters.suggested-ledger`
 - `profit-and-loss.print-error`

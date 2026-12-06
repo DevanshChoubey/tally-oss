@@ -1,0 +1,349 @@
+//! Round s32: a saved accounting voucher opens on the entry screen for alteration (mock state
+//! `journal.alter`).
+//!
+//! Provenance (`derived`):
+//! - The product opens a voucher from the Day Book with Enter ("Press Enter to open the
+//!   transaction", <https://help.tallysolutions.com/day-book-tally/>, read 2026-12-06) in
+//!   alteration mode ("Open such master or voucher in alteration mode",
+//!   <https://help.tallysolutions.com/edit-log-for-masters-transactions/>, read 2026-12-06), and
+//!   Ctrl+A saves it.
+//! - An untouched alteration is the stored voucher exactly: the engine then records nothing
+//!   (`alter_voucher_with` returns no event when the voucher is unchanged). The fidelity check
+//!   below runs over every voucher of every sample company: each one either opens and saves back
+//!   unchanged, or is refused with a reason.
+//! - JV/0032 of the sample (assets/godavari.toml): Depreciation Dr 15,333.00, Plant and
+//!   machinery Cr 15,333.00. Altered to 15,500.00, both lines move by 15,500.00 - 15,333.00 =
+//!   167.00.
+
+#![allow(
+    clippy::unwrap_used,
+    clippy::panic,
+    clippy::indexing_slicing,
+    reason = "test code: rule B2 lets tests unwrap and panic"
+)]
+
+use std::path::Path;
+
+use ledgerly_api::{Api, Cell, Command, Detail, ReportKind, default_report_params};
+use ledgerly_app::screens::report_view::VoucherViewScreen;
+use ledgerly_app::screens::voucher_entry::VoucherEntryScreen;
+use ledgerly_core::{Clock, DrCr, FinancialYear, Outcome, Paise, SignedAmount, VoucherId};
+use ledgerly_model::Books;
+use ledgerly_sample::SampleError;
+use time::OffsetDateTime;
+
+type Make = fn(&Path, Clock) -> Result<Api, SampleError>;
+
+const MAKERS: [(&str, Make); 17] = [
+    ("sample", ledgerly_sample::create),
+    (
+        "negative_stock",
+        ledgerly_sample::create_allowing_negative_stock,
+    ),
+    ("without_2b", ledgerly_sample::create_without_2b),
+    (
+        "cost_centres",
+        ledgerly_sample::cost_centres::create_with_cost_centres,
+    ),
+    ("forex", ledgerly_sample::forex::create_with_forex),
+    (
+        "composition",
+        ledgerly_sample::composition::create_composition,
+    ),
+    (
+        "composition_without_category",
+        ledgerly_sample::composition::create_composition_without_category,
+    ),
+    ("tds", ledgerly_sample::tds::create_tds),
+    (
+        "tds_not_enabled",
+        ledgerly_sample::tds::create_tds_not_enabled,
+    ),
+    ("tds_abroad", ledgerly_sample::tds::create_tds_abroad),
+    (
+        "tds_abroad_return",
+        ledgerly_sample::tds::create_tds_abroad_return,
+    ),
+    (
+        "tds_abroad_27q",
+        ledgerly_sample::tds::create_tds_abroad_27q,
+    ),
+    ("tds_with_tcs", ledgerly_sample::tds::create_tds_with_tcs),
+    ("payroll", ledgerly_sample::payroll::create_payroll),
+    (
+        "payroll_masters",
+        ledgerly_sample::payroll::create_payroll_masters,
+    ),
+    (
+        "payroll_filed",
+        ledgerly_sample::payroll::create_payroll_filed,
+    ),
+    ("sample_again", ledgerly_sample::create),
+];
+
+fn fy() -> FinancialYear {
+    FinancialYear::april(2026).unwrap()
+}
+
+fn books(api: &Api) -> Books {
+    match api.books().unwrap() {
+        Outcome::Value(b) => b,
+        Outcome::Unsupported(u) => panic!("{u:?}"),
+    }
+}
+
+fn sample() -> (tempfile::TempDir, Api) {
+    let dir = tempfile::tempdir().unwrap();
+    let api = ledgerly_sample::create(
+        &dir.path().join("s.ledgerly"),
+        Clock::Fixed(OffsetDateTime::UNIX_EPOCH),
+    )
+    .unwrap();
+    (dir, api)
+}
+
+fn id_of(books: &Books, number: &str) -> VoucherId {
+    books
+        .vouchers
+        .values()
+        .find(|v| v.number.as_deref() == Some(number))
+        .unwrap()
+        .id
+}
+
+/// Opens voucher `id` for alteration and saves it untouched: the voucher the screen sends, or why
+/// it did not open.
+fn untouched(books: &Books, id: VoucherId) -> Result<ledgerly_model::Voucher, String> {
+    match VoucherEntryScreen::alter(books, id, fy()) {
+        Ok(Outcome::Value(mut screen)) => {
+            screen.save(&books.masters);
+            screen.take_save_request().ok_or_else(|| {
+                format!(
+                    "saving untouched did not give a voucher: {:?}",
+                    screen.error_text()
+                )
+            })
+        }
+        Ok(Outcome::Unsupported(u)) => Err(format!("refused: {}", u.reason)),
+        Err(e) => Err(format!("error: {e}")),
+    }
+}
+
+#[test]
+fn every_sample_voucher_saves_back_unchanged_or_is_refused_with_a_reason() {
+    let mut changed = Vec::new();
+    let mut opened = 0usize;
+    for (name, make) in MAKERS {
+        let dir = tempfile::tempdir().unwrap();
+        let api = make(
+            &dir.path().join("s.ledgerly"),
+            Clock::Fixed(OffsetDateTime::UNIX_EPOCH),
+        )
+        .unwrap();
+        let books = books(&api);
+        for (id, stored) in &books.vouchers {
+            match untouched(&books, *id) {
+                Ok(sent) => {
+                    opened += 1;
+                    if &sent != stored {
+                        changed.push(format!(
+                            "{name} {:?}: sent {sent:?}\nstored {stored:?}",
+                            stored.number
+                        ));
+                    }
+                }
+                Err(why) => assert!(
+                    why.starts_with("refused: ") && why.len() > "refused: ".len(),
+                    "{name} {:?}: {why}",
+                    stored.number
+                ),
+            }
+        }
+    }
+    assert_eq!(changed, Vec::<String>::new());
+    assert_ne!(opened, 0);
+}
+
+#[test]
+fn the_sample_s_accounting_vouchers_open_for_alteration() {
+    let (_dir, api) = sample();
+    let books = books(&api);
+    for number in [
+        "JV/0032", "PY/0315", "PY/0316", "PY/0318", "RC/0215", "RC/0219", "CT/0021",
+    ] {
+        let id = id_of(&books, number);
+        let screen = match VoucherEntryScreen::alter(&books, id, fy()) {
+            Ok(Outcome::Value(s)) => s,
+            other => panic!(
+                "{number}: {:?}",
+                other.map(|o| matches!(o, Outcome::Value(_)))
+            ),
+        };
+        assert_eq!(screen.altering().unwrap().id, id, "{number}");
+    }
+}
+
+#[test]
+fn an_invoice_or_a_stock_voucher_does_not_open_on_the_entry_screen() {
+    let (_dir, api) = sample();
+    let books = books(&api);
+    for number in ["SI/0412", "PB/0144"] {
+        let id = id_of(&books, number);
+        match VoucherEntryScreen::alter(&books, id, fy()) {
+            Ok(Outcome::Unsupported(u)) => assert_ne!(u.reason, ""),
+            other => panic!(
+                "{number}: {:?}",
+                other.map(|o| matches!(o, Outcome::Value(_)))
+            ),
+        }
+    }
+}
+
+#[test]
+fn an_altered_amount_is_sent_for_the_same_voucher_and_the_ledgers_move_by_the_difference() {
+    let (_dir, mut api) = sample();
+    let before = books(&api);
+    let id = id_of(&before, "JV/0032");
+    let Ok(Outcome::Value(mut screen)) = VoucherEntryScreen::alter(&before, id, fy()) else {
+        panic!("JV/0032 opens")
+    };
+    screen.set_amount_text(0, "15500");
+    screen.set_amount_text(1, "15500");
+    screen.save(&before.masters);
+    let sent = screen.take_save_request().unwrap();
+    let stored = &before.vouchers.get(&id).unwrap();
+    assert_eq!(sent.id, id);
+    assert_eq!(sent.number, stored.number);
+    assert_eq!(sent.date, stored.date);
+    let amount = |v: &ledgerly_model::Voucher, side: DrCr| {
+        v.ledger_lines
+            .iter()
+            .find(|l| l.amount.side == side)
+            .map(|l| (l.ledger, l.amount))
+            .unwrap()
+    };
+    let dep = amount(stored, DrCr::Dr).0;
+    let plant = amount(stored, DrCr::Cr).0;
+    assert_eq!(
+        amount(&sent, DrCr::Dr),
+        (dep, SignedAmount::dr(Paise::new(1_550_000)))
+    );
+    assert_eq!(
+        amount(&sent, DrCr::Cr),
+        (plant, SignedAmount::cr(Paise::new(1_550_000)))
+    );
+    assert_eq!(tb_closing(&api, "Depreciation"), dr(12_266_400));
+    assert_eq!(tb_closing(&api, "Plant and machinery"), dr(182_466_700));
+    match api.execute(Command::AlterVoucher(sent)).unwrap() {
+        Outcome::Value(_) => {}
+        Outcome::Unsupported(u) => panic!("{u:?}"),
+    }
+    let after = books(&api);
+    assert_eq!(after.vouchers.len(), before.vouchers.len());
+    assert_eq!(after.vouchers.get(&id).unwrap().number, stored.number);
+    assert_eq!(tb_closing(&api, "Depreciation"), dr(12_283_100));
+    assert_eq!(tb_closing(&api, "Plant and machinery"), dr(182_450_000));
+}
+
+fn dr(paise: i64) -> Cell {
+    Cell::Amount(SignedAmount::dr(Paise::new(paise)))
+}
+
+/// The trial balance's closing cell for ledger `name`, up to the sample's today. Hand check from
+/// assets/godavari.toml: Depreciation has no opening and two journals, 1,07,331.00 and JV/0032;
+/// Plant and machinery opens Dr 19,47,331.00 and is credited the same two amounts.
+fn tb_closing(api: &Api, name: &str) -> Cell {
+    let b = books(api);
+    let mut params = default_report_params(ReportKind::TrialBalance, &b).unwrap();
+    let today = ledgerly_sample::today().unwrap();
+    params.period = ledgerly_core::Period::new(b.company.fy_start, today).unwrap();
+    params.as_of = today;
+    params.detail = Detail::Detailed;
+    let Outcome::Value(report) = api.report(&params).unwrap() else {
+        panic!("trial balance")
+    };
+    let row = report.rows.iter().find(|r| r.label == name).unwrap();
+    // The trial balance shows a ledger's closing in its Debit or its Credit column.
+    let shown: Vec<&Cell> = row.cells.iter().filter(|c| **c != Cell::Empty).collect();
+    assert_eq!(shown.len(), 1, "{name}: {:?}", row.cells);
+    shown[0].clone()
+}
+
+/// One frame of `screen` with `books` and no worker.
+fn frame(screen: &mut dyn ledgerly_app::Screen, books: &Books) -> ledgerly_app::ScreenAction {
+    let mut app = ledgerly_app::AppCtx {
+        books: Some(books.clone()),
+        ..ledgerly_app::AppCtx::default()
+    };
+    let ctx = egui::Context::default();
+    let mut action = ledgerly_app::ScreenAction::Stay;
+    let out = ctx.run_ui(egui::RawInput::default(), |ui| {
+        action = screen.ui(ui, &mut app);
+    });
+    out.drop_without_applying_deltas();
+    action
+}
+
+#[test]
+fn enter_hands_an_accounting_voucher_to_the_entry_screen_s_alteration() {
+    let (_dir, api) = sample();
+    let books = books(&api);
+    let id = id_of(&books, "JV/0032");
+    let mut view = VoucherViewScreen::new(id).for_alteration();
+    match frame(&mut view, &books) {
+        ledgerly_app::ScreenAction::Replace(screen) => {
+            assert_eq!(
+                screen.title(&ledgerly_app::i18n::Tr::default()),
+                "Journal alteration JV/0032"
+            );
+        }
+        ledgerly_app::ScreenAction::Stay
+        | ledgerly_app::ScreenAction::Push(_)
+        | ledgerly_app::ScreenAction::Pop => panic!("the view hands over to the entry screen"),
+    }
+}
+
+#[test]
+fn enter_on_an_invoice_shows_it_for_display_and_says_why() {
+    let (_dir, api) = sample();
+    let books = books(&api);
+    let id = id_of(&books, "SI/0412");
+    let mut view = VoucherViewScreen::new(id).for_alteration();
+    assert!(matches!(
+        frame(&mut view, &books),
+        ledgerly_app::ScreenAction::Stay
+    ));
+    assert_eq!(
+        view.display_only(),
+        Some(
+            "sales, purchase and note vouchers carry party, GST and invoice details and are entered on the invoice screen"
+        )
+    );
+}
+
+#[test]
+fn a_view_opened_for_display_stays_a_view() {
+    let (_dir, api) = sample();
+    let books = books(&api);
+    let id = id_of(&books, "JV/0032");
+    let mut view = VoucherViewScreen::new(id);
+    assert!(matches!(
+        frame(&mut view, &books),
+        ledgerly_app::ScreenAction::Stay
+    ));
+    assert_eq!(view.display_only(), None);
+}
+
+#[test]
+fn esc_on_an_untouched_alteration_leaves_without_asking_and_a_change_asks() {
+    let (_dir, api) = sample();
+    let books = books(&api);
+    let id = id_of(&books, "JV/0032");
+    let Ok(Outcome::Value(mut screen)) = VoucherEntryScreen::alter(&books, id, fy()) else {
+        panic!("JV/0032 opens")
+    };
+    assert!(screen.request_leave());
+    screen.set_amount_text(0, "15500");
+    assert!(!screen.request_leave());
+    assert!(screen.is_confirming_discard());
+}

@@ -369,6 +369,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **A saved voucher can be corrected** (round s32). Enter on a voucher in the day book or a report
+  opens a contra, payment, receipt, journal, memorandum or reversing journal on its entry screen
+  for alteration; Ctrl+A saves the change to the same voucher, which keeps its type and number.
+  Ctrl+Enter opens a voucher for display. Other kinds open for display and say why.
 - **A voucher matched to a bank statement line keeps what the match rests on** (round s32).
   Altering a matched voucher's bank line (its ledger, amount or bank date), or cancelling or
   deleting the voucher, used to go through and leave the reconciliation counting an amount the
