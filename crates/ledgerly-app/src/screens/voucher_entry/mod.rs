@@ -393,7 +393,7 @@ impl VoucherEntryScreen {
     /// account's balance now and after it. The screen shows the answers and adds nothing to them.
     fn drive_extras(&mut self, ui: &Ui, ctx: &AppCtx) {
         if let Some(books) = ctx.books.as_ref() {
-            let draft = match self.build(&books.masters) {
+            let draft = match self.build_for_gate(&books.masters) {
                 Ok(ledgerly_core::Outcome::Value(v)) => Ok(v),
                 Ok(ledgerly_core::Outcome::Unsupported(u)) => {
                     Err(crate::screens::wire::unsupported_text(&u))

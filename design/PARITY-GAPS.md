@@ -671,6 +671,13 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   default; a blank Inst No. or Inst date stays blank. An alteration loads and saves the three, and
   a changed Inst No. on a reconciled line asks Retain or Remove
   (`tests/s32_entry_bank_details.rs`).
+- **FIXED (round s32)** (api, app) a sheet import posted a line on a bank ledger with no bank
+  details, which the voucher entry screen now refuses and the matcher can never match. A
+  transactions template now maps Transaction type, Inst No. and Inst date (our own columns: the
+  import pages read do not list the transaction fields); a bank line with no type is an exception
+  for its voucher with the row named (mock `ca.sheet-bank-no-type`), a type on a ledger that is
+  not a bank account is an exception, and a blank Inst No. or Inst date stays blank
+  (`ledgerly-app/tests/s32_sheet_bank.rs`).
 - **FIXED (round s32)** (app) the bank screen marked a line matched only when it was matched in
   the same session: opened again, every line showed as pending and the matcher offered the
   confirmed ones again. A load now reads the books' confirmed matches

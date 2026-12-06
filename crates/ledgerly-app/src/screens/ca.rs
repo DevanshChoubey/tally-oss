@@ -314,7 +314,7 @@ fn draw_done(ui: &mut egui::Ui, done: &XmlExportSummary) {
 // ---- spreadsheet import ------------------------------------------------------------------------
 
 /// The fields of a transactions mapping, in the mock's order, with whether each is mandatory.
-const VOUCHER_FIELDS: [(&str, bool); 10] = [
+const VOUCHER_FIELDS: [(&str, bool); 13] = [
     ("Date", true),
     ("Voucher type", true),
     ("Voucher number", false),
@@ -325,6 +325,9 @@ const VOUCHER_FIELDS: [(&str, bool); 10] = [
     ("Narration", false),
     ("Bill type", false),
     ("Bill name", false),
+    ("Transaction type", false),
+    ("Inst No.", false),
+    ("Inst date", false),
 ];
 
 /// The fields of a masters (ledger) mapping.
@@ -740,6 +743,9 @@ impl SheetImportScreen {
                 narration: at(7),
                 bill_type: at(8),
                 bill_name: at(9),
+                transaction_type: at(10),
+                inst_no: at(11),
+                inst_date: at(12),
             }),
             SheetKind::Masters => SheetMapping::Masters(MasterColumns {
                 name: need(0)?,
@@ -801,6 +807,9 @@ impl SheetImportScreen {
                     c.narration.as_ref(),
                     c.bill_type.as_ref(),
                     c.bill_name.as_ref(),
+                    c.transaction_type.as_ref(),
+                    c.inst_no.as_ref(),
+                    c.inst_date.as_ref(),
                 ],
             ),
             SheetMapping::Masters(c) => (

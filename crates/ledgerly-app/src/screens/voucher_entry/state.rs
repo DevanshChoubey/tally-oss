@@ -331,18 +331,42 @@ impl VoucherEntryScreen {
         &self,
         masters: &Masters,
     ) -> Result<Outcome<Voucher>, super::draft::DraftError> {
+        self.build_with(masters, None)
+    }
+
+    /// The voucher the Save button asks the engine about. While the save still has the
+    /// reconciled-voucher question to ask, it is the voucher answered Remove: Remove is always one
+    /// of the answers, so Save stays open and a mouse user reaches the question as Ctrl+A does
+    /// (help.tallysolutions.com/bank-status-during-voucher-entry/, read 2026-12-06).
+    ///
+    /// # Errors
+    /// The errors of [`VoucherDraft::build_voucher`].
+    pub(super) fn build_for_gate(
+        &self,
+        masters: &Masters,
+    ) -> Result<Outcome<Voucher>, super::draft::DraftError> {
+        let asking = self.reconciled_question(masters).is_some();
+        self.build_with(masters, asking.then_some(super::BankDateChoice::Remove))
+    }
+
+    /// [`Self::build`] with `answer` in place of the answer given to the question, if any.
+    fn build_with(
+        &self,
+        masters: &Masters,
+        answer: Option<super::BankDateChoice>,
+    ) -> Result<Outcome<Voucher>, super::draft::DraftError> {
         let built = self
             .draft
             .build_voucher(masters, self.fy, self.books_begin)?;
         Ok(match (built, &self.alteration) {
             (Outcome::Value(v), Some(a)) => {
+                let choice = answer.or_else(|| a.choice_for(&self.draft));
                 let merged = super::alter::with_bank_choice(
                     &a.stored,
                     super::merged(&a.stored, v),
-                    a.choice_for(&self.draft)
-                        .unwrap_or(super::BankDateChoice::Retain),
+                    choice.unwrap_or(super::BankDateChoice::Retain),
                 );
-                let removed = a.choice_for(&self.draft) == Some(super::BankDateChoice::Remove);
+                let removed = choice == Some(super::BankDateChoice::Remove);
                 match super::alter::dropped_bank_date(&a.stored, &merged).filter(|_| !removed) {
                     Some(date) => Outcome::unsupported(
                         self.tr.t("voucher.alter.reconciled_what"),

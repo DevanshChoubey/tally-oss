@@ -56,6 +56,15 @@
 //!   exception, never saved unmarked. A stock item from a sheet has no GST details (no HSN, rate
 //!   or reverse-charge flag); tax on a purchase of it is refused until they are set on the item.
 //!
+//! - **Bank details** (round s32): a line on a bank ledger carries its transaction type, Inst No.
+//!   and Inst date, as the product's Bank Allocations ask them
+//!   (<https://help.tallysolutions.com/record-payment-transactions/>, read 2026-12-06); the
+//!   import pages above do not list the transaction fields a template maps, so the three columns
+//!   are our own. The type is one of Cheque, NEFT, RTGS, IMPS, UPI, Card or Other, written out
+//!   (any case). No page names a default, so a bank line with no type is an exception for its
+//!   voucher, as the voucher entry screen refuses it; a blank Inst No. or Inst date stays blank,
+//!   and a type on a ledger that is not a bank account is an exception.
+//!
 //! Every exception names the 1-based sheet row a spreadsheet program shows.
 
 use std::collections::BTreeMap;
@@ -69,9 +78,9 @@ use ledgerly_core::{
 };
 use ledgerly_model::seed_godowns::MAIN_LOCATION;
 use ledgerly_model::{
-    BaseVoucherKind, BillAllocation, BillRefKind, BillWiseConfig, Books, GodownAllocation, Group,
-    InventoryLine, Ledger, LedgerLine, OpeningStock, StockItem, ValuationMethod, Voucher,
-    VoucherMode, VoucherStatus,
+    BankAllocation, BaseVoucherKind, BillAllocation, BillRefKind, BillWiseConfig, Books,
+    GodownAllocation, Group, InstrumentKind, InventoryLine, Ledger, LedgerLine, OpeningStock,
+    StockItem, ValuationMethod, Voucher, VoucherMode, VoucherStatus,
 };
 use ledgerly_store::{Actor, Event};
 use serde::{Deserialize, Serialize};
@@ -175,6 +184,15 @@ pub struct VoucherColumns {
     pub bill_type: Option<SheetColumn>,
     /// The bill reference name of the line.
     pub bill_name: Option<SheetColumn>,
+    /// The transaction type of a line on a bank ledger (round s32).
+    #[serde(default)]
+    pub transaction_type: Option<SheetColumn>,
+    /// The Inst No. of a line on a bank ledger (round s32).
+    #[serde(default)]
+    pub inst_no: Option<SheetColumn>,
+    /// The Inst date of a line on a bank ledger (round s32).
+    #[serde(default)]
+    pub inst_date: Option<SheetColumn>,
 }
 
 /// The columns of an account groups sheet.
@@ -850,6 +868,67 @@ struct VoucherCols {
     narration: Option<usize>,
     bill_type: Option<usize>,
     bill_name: Option<usize>,
+    transaction_type: Option<usize>,
+    inst_no: Option<usize>,
+    inst_date: Option<usize>,
+}
+
+/// The transaction types a bank line may name, as the voucher entry screen's Mode lists them.
+const TRANSACTION_TYPES: [(&str, InstrumentKind); 7] = [
+    ("Cheque", InstrumentKind::Cheque),
+    ("NEFT", InstrumentKind::Neft),
+    ("RTGS", InstrumentKind::Rtgs),
+    ("IMPS", InstrumentKind::Imps),
+    ("UPI", InstrumentKind::Upi),
+    ("Card", InstrumentKind::Card),
+    ("Other", InstrumentKind::Other),
+];
+
+/// The bank details of a row's line on `ledger`: required on a bank ledger, refused on any other.
+fn bank_of(
+    row: &[Cell],
+    cols: &VoucherCols,
+    ledger: &Ledger,
+) -> Result<Option<BankAllocation>, String> {
+    let kind = opt_cell(row, cols.transaction_type);
+    let number = opt_cell(row, cols.inst_no);
+    let date_given = !opt_cell(row, cols.inst_date).is_empty();
+    if ledger.bank.is_none() {
+        if kind.is_empty() && number.is_empty() && !date_given {
+            return Ok(None);
+        }
+        return Err(format!(
+            "{} is not a bank account, so the row's transaction type cannot go on it",
+            ledger.name
+        ));
+    }
+    if kind.is_empty() {
+        return Err(format!(
+            "{} is a bank account: the row needs its transaction type (Cheque, NEFT, RTGS, IMPS, UPI, Card or Other)",
+            ledger.name
+        ));
+    }
+    let instrument = TRANSACTION_TYPES
+        .iter()
+        .find(|(name, _)| name.eq_ignore_ascii_case(&kind))
+        .map(|(_, k)| *k)
+        .ok_or_else(|| {
+            format!(
+                "'{kind}' is none of the transaction types Cheque, NEFT, RTGS, IMPS, UPI, Card or Other"
+            )
+        })?;
+    let instrument_date = if date_given {
+        Some(parse_date(cols.inst_date.and_then(|c| row.get(c)))?)
+    } else {
+        None
+    };
+    Ok(Some(BankAllocation {
+        instrument,
+        instrument_number: (!number.is_empty()).then_some(number),
+        instrument_date,
+        bank_date: None,
+        favouring: None,
+    }))
 }
 
 fn starts_voucher(row: &[Cell], cols: &VoucherCols) -> bool {
@@ -915,7 +994,7 @@ fn line_of(
         amount,
         bills: bills.into(),
         cost: Vec::new().into(),
-        bank: None,
+        bank: bank_of(row, cols, ledger)?.map(Box::new),
     })
 }
 
@@ -985,6 +1064,9 @@ fn plan_vouchers(
         narration: resolve_opt(path, header, c.narration.as_ref())?,
         bill_type: resolve_opt(path, header, c.bill_type.as_ref())?,
         bill_name: resolve_opt(path, header, c.bill_name.as_ref())?,
+        transaction_type: resolve_opt(path, header, c.transaction_type.as_ref())?,
+        inst_no: resolve_opt(path, header, c.inst_no.as_ref())?,
+        inst_date: resolve_opt(path, header, c.inst_date.as_ref())?,
     };
     let mut plan = SheetPlan::default();
     // The voucher being built: its first row, and the voucher or why it is refused.
@@ -1420,6 +1502,9 @@ fn plan_inventory(
             narration: resolve_opt(path, header, c.narration.as_ref())?,
             bill_type: None,
             bill_name: None,
+            transaction_type: None,
+            inst_no: None,
+            inst_date: None,
         },
         item,
         quantity: resolve(path, header, &c.quantity)?,
