@@ -929,6 +929,7 @@ impl State {
             active: true,
             tally: Some(rec.tally_ref.clone()),
             print_after_save: false,
+            renumber: ledgerly_model::Renumbering::Retain,
         };
         self.masters.voucher_types.insert(id, vt.clone());
         self.events

@@ -958,6 +958,7 @@ fn voucher_type_step(m: &ImportMaster, object: &str) -> Result<MasterPlan, Excep
             active: true,
             tally: None,
             print_after_save: false,
+            renumber: ledgerly_model::Renumbering::Retain,
         }),
         dropped: vec![
             "numbering settings are not imported; numbers from the file are kept as typed"

@@ -764,9 +764,33 @@ pub fn delete_voucher_with_lock(
         return Err(EngineError::SalesSeriesNoDelete);
     }
     recheck_settlements(books, before, None)?;
-    Ok(Outcome::Value(vec![Event::VoucherDeleted {
+    let mut events = vec![Event::VoucherDeleted {
         before: before.clone(),
-    }]))
+    }];
+    // Renumber Vouchers closes the gap (round s37, [`crate::numbering::renumbered_on_delete`]);
+    // a voucher it would renumber is held to the lock as an alteration is.
+    match crate::numbering::renumbered_on_delete(before, vt, books)? {
+        Ok(moved) => {
+            for (was, now) in moved {
+                if check_dates(&[was.date], lock).is_err() {
+                    return Ok(Outcome::unsupported(
+                        "deleting this voucher",
+                        format!(
+                            "its type renumbers on deletion and voucher {} is in the locked \
+                             period; unlock it or set the type to Retain Original Voucher No.",
+                            was.number.as_deref().unwrap_or_default()
+                        ),
+                    ));
+                }
+                events.push(Event::VoucherAltered {
+                    before: was,
+                    after: now,
+                });
+            }
+        }
+        Err(reason) => return Ok(Outcome::unsupported("deleting this voucher", reason)),
+    }
+    Ok(Outcome::Value(events))
 }
 
 /// The running figures of a voucher being entered (UX review F-23): the debit and credit totals

@@ -1887,10 +1887,23 @@ Credit (`ledgerly_reports::print_text` places the engine's figures only).
   list does not leave out the types the level may not create (saving one is refused by the engine).
   **FIX** the numbering page's other parts: Automatic (Manual Override), Multi-User Auto, Starting
   Number, Prefill with zero, Prefix and Suffix Details by Applicable From date, Restart numbering's
-  Applicable From and Starting Number, "Prevent creating duplicate Voucher Nos", and the
-  Renumber Vouchers / Retain Original Voucher No. behaviour on insertion and deletion. Today a
-  deleted voucher never renumbers the others (as Retain), and a type's prefix applies from the day
-  it is changed (the allocator counts only numbers of the current format). The page gives no
+  Applicable From and Starting Number, and "Prevent creating duplicate Voucher Nos". A type's
+  prefix applies from the day it is changed (the allocator counts only numbers of the current
+  format).
+  **FIXED (round s37)** Renumber Vouchers / Retain Original Voucher No. on deletion: "1, 2, 3 and
+  voucher 2 is deleted, the remaining vouchers are renumbered as 1, 2" against "1, 3"
+  (help.tallysolutions.com/use-voucher-numbering-methods/, read 2026-12-06). A type stores the
+  choice ("When a voucher is deleted" in Masters, automatic numbering only, hidden for the types
+  that are never deleted); a new company's types start at Renumber, as the page says for a new
+  company or type, and a type stored before the option existed reads Retain, so older books never
+  renumber on their own. The engine closes the gap in the deleted voucher's own scope (type,
+  series, numbering period), cancelled vouchers included; it refuses the delete, with the reason,
+  when a voucher it would renumber is in the locked period or carries a number not written as
+  automatic numbering writes it. Bill names taken from a voucher's number when it was saved keep
+  that name. Mock `masters.voucher-type-alter`; tests `tests/s37_renumber.rs`.
+  **FIX** Renumber on insertion: inserting a voucher between others is not built here, so there
+  is nothing to renumber yet; the page gives no insertion example, which the insertion work must
+  find. The page gives no
   periodicity choices for restart, so only the existing Never / each financial year / each month
   are offered.
   An accounting invoice previews as "not printed" with the print crate's own reason (it has no item

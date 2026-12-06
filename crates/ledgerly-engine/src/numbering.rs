@@ -21,7 +21,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use ledgerly_core::{Date, FinancialYear, Month, VoucherId, VoucherTypeId};
 use ledgerly_model::{
-    BaseVoucherKind, Books, NumberingMethod, RestartPeriod, Voucher, VoucherType,
+    BaseVoucherKind, Books, NumberingMethod, Renumbering, RestartPeriod, Voucher, VoucherType,
 };
 
 use crate::EngineError;
@@ -163,6 +163,82 @@ pub fn next_number_indexed(
     numbers: &NumberIndex,
 ) -> Result<String, EngineError> {
     next_number_with(vt, series, date, books, Some(numbers))
+}
+
+/// The vouchers whose numbers close up when `deleted`, of type `vt`, is deleted (round s37), each
+/// as (before, after); `Err(reason)` when they cannot be renumbered without guessing.
+///
+/// "Renumber Vouchers": "If the sequence is 1, 2, 3 and voucher 2 is deleted, the remaining
+/// vouchers are renumbered as 1, 2"; "Retain Original Voucher No.": "1, 3"
+/// (help.tallysolutions.com/use-voucher-numbering-methods/, read 2026-12-06, under the Automatic
+/// method). So only an automatic type set to [`Renumbering::Renumber`] renumbers. The sequence is
+/// the deleted voucher's own scope (type, series, numbering period, as the allocator counts):
+/// every voucher in it with a higher counter, cancelled ones included as they keep their number,
+/// takes the counter one less, written as the allocator writes it. A deleted voucher whose number
+/// is not of the type's current format was never in the sequence and closes nothing.
+///
+/// # Errors
+/// As [`next_number`] for the numbering period and an over-long counter.
+pub(crate) fn renumbered_on_delete(
+    deleted: &Voucher,
+    vt: &VoucherType,
+    books: &Books,
+) -> Result<Result<Vec<(Voucher, Voucher)>, String>, EngineError> {
+    let cfg = &vt.numbering;
+    match (vt.renumber, cfg.method) {
+        (Renumbering::Renumber, NumberingMethod::Automatic) => {}
+        (Renumbering::Retain, _)
+        | (Renumbering::Renumber, NumberingMethod::Manual | NumberingMethod::None) => {
+            return Ok(Ok(Vec::new()));
+        }
+    }
+    let written = |counter: u64| {
+        format!(
+            "{}{:0>width$}{}",
+            cfg.prefix,
+            counter,
+            cfg.suffix,
+            width = usize::from(cfg.width)
+        )
+    };
+    let Some(number) = deleted.number.as_deref() else {
+        return Ok(Ok(Vec::new()));
+    };
+    let Some(gone) = counter_of(number, &cfg.prefix, &cfg.suffix)? else {
+        return Ok(Ok(Vec::new()));
+    };
+    if written(gone) != number {
+        return Ok(Err(format!(
+            "'{number}' is not written as automatic numbering writes it, so where it sits in the \
+             sequence is not known; set the type to Retain Original Voucher No. to delete it"
+        )));
+    }
+    let key = period_key(cfg.restart, deleted.date, books)?;
+    let mut moved = Vec::new();
+    for v in books.vouchers.values() {
+        if v.id == deleted.id || !in_scope(v, vt, deleted.series.as_deref(), key, books)? {
+            continue;
+        }
+        let Some(have) = v.number.as_deref() else {
+            continue;
+        };
+        let Some(counter) = counter_of(have, &cfg.prefix, &cfg.suffix)? else {
+            continue;
+        };
+        if counter <= gone {
+            continue;
+        }
+        if written(counter) != have {
+            return Ok(Err(format!(
+                "'{have}' is not written as automatic numbering writes it, so it cannot be \
+                 renumbered; set the type to Retain Original Voucher No. to delete this voucher"
+            )));
+        }
+        let mut after = v.clone();
+        after.number = Some(written(counter - 1));
+        moved.push((v.clone(), after));
+    }
+    Ok(Ok(moved))
 }
 
 pub(crate) fn next_number_with(

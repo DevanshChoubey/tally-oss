@@ -185,6 +185,7 @@ fn voucher_type(id: VoucherTypeId, base: BaseVoucherKind, name: &str) -> Voucher
         active: true,
         tally: None,
         print_after_save: false,
+        renumber: ledgerly_model::Renumbering::Retain,
     }
 }
 

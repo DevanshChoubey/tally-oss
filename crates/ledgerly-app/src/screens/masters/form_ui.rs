@@ -12,8 +12,8 @@
 use egui::{Align, Align2, FontId, Id, Layout, RichText, Ui, vec2};
 use ledgerly_core::{DrCr, StateCode};
 use ledgerly_model::{
-    Masters, Nature, NatureOfTransaction, NumberingMethod, RegistrationType, RestartPeriod,
-    TaxLedgerKind, Taxability, ValuationMethod,
+    Masters, Nature, NatureOfTransaction, NumberingMethod, RegistrationType, Renumbering,
+    RestartPeriod, TaxLedgerKind, Taxability, ValuationMethod,
 };
 
 use super::draft::{
@@ -683,6 +683,25 @@ fn draw_voucher_type_numbering(ui: &mut Ui, d: &mut VoucherTypeDraft) {
             &mut d.restart,
             &restarts,
         );
+    }
+    if d.shows_renumbering() {
+        let choices = [Renumbering::Renumber, Renumbering::Retain]
+            .map(|r| (r, crate::i18n::t(renumber_key(r))));
+        choose_one(
+            ui,
+            2,
+            "vt-renumber",
+            &crate::i18n::t("masters.voucher_type.renumber"),
+            &mut d.renumber,
+            &choices,
+        );
+    }
+}
+
+const fn renumber_key(r: Renumbering) -> &'static str {
+    match r {
+        Renumbering::Renumber => "masters.voucher_type.renumber_yes",
+        Renumbering::Retain => "masters.voucher_type.renumber_no",
     }
 }
 

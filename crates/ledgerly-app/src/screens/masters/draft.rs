@@ -16,8 +16,9 @@ use ledgerly_core::{
 use ledgerly_model::{
     Address, BankDetails, BillWiseConfig, Books, CostCategory, CostCentre, Features, Godown, Group,
     GstClassification, Ledger, MasterSnapshot, Nature, NatureOfTransaction, NumberingMethod,
-    PartyDetails, RegistrationType, ReservedLedger, RestartPeriod, StandardCost, StockGroup,
-    StockItem, TaxDetails, TaxLedgerKind, Taxability, Unit, UnitKind, ValuationMethod, VoucherType,
+    PartyDetails, RegistrationType, Renumbering, ReservedLedger, RestartPeriod, StandardCost,
+    StockGroup, StockItem, TaxDetails, TaxLedgerKind, Taxability, Unit, UnitKind, ValuationMethod,
+    VoucherType,
 };
 
 use super::check::{check_unique, clean_labels, clean_name, creates_cycle, invalid};
@@ -224,6 +225,9 @@ pub struct VoucherTypeDraft {
     /// "Print voucher after saving": the print preview opens once a voucher of the type is saved
     /// (help.tallysolutions.com/voucher-types-tally/, read 2026-12-06).
     pub print_after_save: bool,
+    /// "Renumber Vouchers" or "Retain Original Voucher No." when a voucher of the type is deleted
+    /// (help.tallysolutions.com/use-voucher-numbering-methods/, read 2026-12-06; round s37).
+    pub renumber: Renumbering,
 }
 
 impl VoucherTypeDraft {
@@ -240,6 +244,7 @@ impl VoucherTypeDraft {
             width: t.numbering.width.to_string(),
             restart: t.numbering.restart,
             print_after_save: t.print_after_save,
+            renumber: t.renumber,
         }
     }
 
@@ -256,6 +261,8 @@ impl VoucherTypeDraft {
             width: String::new(),
             restart: RestartPeriod::Never,
             print_after_save: false,
+            // Renumber Vouchers is the default when you "create ... a voucher type".
+            renumber: Renumbering::Renumber,
         }
     }
 
@@ -267,6 +274,18 @@ impl VoucherTypeDraft {
             name,
             ..Self::of(parent)
         };
+    }
+
+    /// Whether the Renumber / Retain choice is shown: for automatic numbering (the page gives it
+    /// under the Automatic method), and not for a type whose vouchers are never deleted (the
+    /// sales-side and `prevent_renumbering` types are cancelled instead).
+    #[must_use]
+    pub fn shows_renumbering(&self) -> bool {
+        self.shows_numbering_details()
+            && !self
+                .stored
+                .as_ref()
+                .is_some_and(|t| t.numbering.prevent_renumbering)
     }
 
     /// Whether the additional numbering rows (prefix, suffix, width, restart) apply.
@@ -1273,6 +1292,7 @@ fn build_voucher_type(
     vt.numbering.width = width;
     vt.numbering.restart = d.restart;
     vt.print_after_save = d.print_after_save;
+    vt.renumber = d.renumber;
     Ok(MasterSnapshot::VoucherType(vt))
 }
 

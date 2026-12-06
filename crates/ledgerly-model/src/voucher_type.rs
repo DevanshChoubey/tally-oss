@@ -23,6 +23,31 @@ pub struct VoucherType {
     /// the user to enable it, so it starts off; a type stored before the option existed reads off.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub print_after_save: bool,
+    /// What deleting a voucher of this type does to the numbers of the type's other vouchers
+    /// (help.tallysolutions.com/use-voucher-numbering-methods/, read 2026-12-06): Renumber Vouchers
+    /// closes the gap, Retain Original Voucher No. keeps them. Applies to automatic numbering only.
+    /// A type stored before the option existed reads Retain, so opening older books never
+    /// renumbers them; the seeds of a new company choose for themselves.
+    #[serde(default, skip_serializing_if = "Renumbering::is_retain")]
+    pub renumber: Renumbering,
+}
+
+/// "Renumber Vouchers" or "Retain Original Voucher No." on deletion (round s37).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+pub enum Renumbering {
+    /// "Retain Original Voucher No.": deleting voucher 2 of 1, 2, 3 leaves 1, 3.
+    #[default]
+    Retain,
+    /// "Renumber Vouchers": deleting voucher 2 of 1, 2, 3 leaves 1, 2.
+    Renumber,
+}
+
+impl Renumbering {
+    /// Whether this is [`Renumbering::Retain`], the stored default.
+    #[must_use]
+    pub fn is_retain(&self) -> bool {
+        *self == Renumbering::Retain
+    }
 }
 
 /// The closed set of voucher behaviours in v1 (spec 5).

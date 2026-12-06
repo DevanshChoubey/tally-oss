@@ -171,6 +171,7 @@ fn masters() -> Masters {
             active: true,
             tally: None,
             print_after_save: false,
+            renumber: ledgerly_model::Renumbering::Retain,
         },
     );
     for l in [

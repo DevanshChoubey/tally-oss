@@ -147,6 +147,7 @@ fn voucher_type(
         active,
         tally: None,
         print_after_save: false,
+        renumber: ledgerly_model::Renumbering::Retain,
     }
 }
 

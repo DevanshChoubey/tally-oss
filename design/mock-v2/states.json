@@ -1859,7 +1859,7 @@
    "kind": "happy",
    "hash": "screen=masters&state=voucher-type-alter",
    "title": "Masters, alter voucher type",
-   "description": "Alter a voucher type: numbering (method, prefix, suffix, width, restart) and Print voucher after saving, which opens the print preview once a voucher of the type is saved."
+   "description": "Alter a voucher type: numbering (method, prefix, suffix, starting number, width, prefill with zero, restart, Renumber or Retain when a voucher is deleted) and Print voucher after saving, which opens the print preview once a voucher of the type is saved."
   },
   {
    "id": "masters.voucher-type-create",

@@ -886,6 +886,7 @@
 | hc | security.recovery-key | 0.7481 |
 | hc | backup.updates-none | 0.7482 |
 | hc | ai.purchase-bill.cloud-declined | 0.7482 |
+| hc | masters.voucher-type-alter | 0.7484 |
 | light | stock-journal.default | 0.7486 |
 | light | currencies.alter | 0.7487 |
 | hc | audit.integrity | 0.7489 |
@@ -1046,7 +1047,6 @@
 | light | tds.outstandings | 0.7770 |
 | light | journal.forex-class | 0.7773 |
 | hc | backup.updates-reduced-motion | 0.7774 |
-| hc | masters.voucher-type-alter | 0.7776 |
 | light | journal.print-preview | 0.7776 |
 | hc | backup.updates-off | 0.7777 |
 | hc | forex.default | 0.7777 |
@@ -1167,15 +1167,16 @@
 | dark | journal.alter | 0.7992 |
 | light | home.empty | 0.7994 |
 | light | masters.gstin-error | 0.7998 |
+| light | masters.voucher-type-alter | 0.7998 |
 | dark | masters.gstin-error | 0.8004 |
 | dark | contra.validation-error | 0.8009 |
+| dark | masters.voucher-type-alter | 0.8009 |
 | dark | batch-summary.default | 0.8012 |
 | dark | budgets.line-form | 0.8014 |
 | dark | ask.gate-reading | 0.8016 |
 | hc | payroll.statutory-off | 0.8018 |
 | dark | masters.create-ledger | 0.8021 |
 | light | masters.create-ledger | 0.8022 |
-| light | masters.voucher-type-alter | 0.8025 |
 | light | payroll.group-create | 0.8025 |
 | dark | cost-centres.breakup | 0.8026 |
 | dark | backup.updates-none | 0.8027 |
@@ -1191,7 +1192,6 @@
 | light | masters.create-item-batches | 0.8037 |
 | dark | payroll.group-create | 0.8039 |
 | hc | setup.company | 0.8040 |
-| dark | masters.voucher-type-alter | 0.8040 |
 | light | ask.gate-reading | 0.8051 |
 | dark | payroll.employee-under-create | 0.8059 |
 | light | forex.receivables | 0.8062 |
@@ -12005,6 +12005,18 @@ SSIM 0.7482
 </tr>
 </table>
 
+## hc / masters.voucher-type-alter
+
+SSIM 0.7484
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/hc/masters.voucher-type-alter.webp" width="480" alt="mock hc masters.voucher-type-alter"></td>
+<td><img src="app-captures/hc/masters.voucher-type-alter.webp" width="480" alt="app hc masters.voucher-type-alter"></td>
+</tr>
+</table>
+
 ## light / stock-journal.default
 
 SSIM 0.7486
@@ -13925,18 +13937,6 @@ SSIM 0.7774
 </tr>
 </table>
 
-## hc / masters.voucher-type-alter
-
-SSIM 0.7776
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/hc/masters.voucher-type-alter.webp" width="480" alt="mock hc masters.voucher-type-alter"></td>
-<td><img src="app-captures/hc/masters.voucher-type-alter.webp" width="480" alt="app hc masters.voucher-type-alter"></td>
-</tr>
-</table>
-
 ## light / journal.print-preview
 
 SSIM 0.7776
@@ -15377,6 +15377,18 @@ SSIM 0.7998
 </tr>
 </table>
 
+## light / masters.voucher-type-alter
+
+SSIM 0.7998
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/light/masters.voucher-type-alter.webp" width="480" alt="mock light masters.voucher-type-alter"></td>
+<td><img src="app-captures/light/masters.voucher-type-alter.webp" width="480" alt="app light masters.voucher-type-alter"></td>
+</tr>
+</table>
+
 ## dark / masters.gstin-error
 
 SSIM 0.8004
@@ -15398,6 +15410,18 @@ SSIM 0.8009
 <tr>
 <td><img src="mock-v2/captures/states/dark/contra.validation-error.webp" width="480" alt="mock dark contra.validation-error"></td>
 <td><img src="app-captures/dark/contra.validation-error.webp" width="480" alt="app dark contra.validation-error"></td>
+</tr>
+</table>
+
+## dark / masters.voucher-type-alter
+
+SSIM 0.8009
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/dark/masters.voucher-type-alter.webp" width="480" alt="mock dark masters.voucher-type-alter"></td>
+<td><img src="app-captures/dark/masters.voucher-type-alter.webp" width="480" alt="app dark masters.voucher-type-alter"></td>
 </tr>
 </table>
 
@@ -15470,18 +15494,6 @@ SSIM 0.8022
 <tr>
 <td><img src="mock-v2/captures/states/light/masters.create-ledger.webp" width="480" alt="mock light masters.create-ledger"></td>
 <td><img src="app-captures/light/masters.create-ledger.webp" width="480" alt="app light masters.create-ledger"></td>
-</tr>
-</table>
-
-## light / masters.voucher-type-alter
-
-SSIM 0.8025
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/light/masters.voucher-type-alter.webp" width="480" alt="mock light masters.voucher-type-alter"></td>
-<td><img src="app-captures/light/masters.voucher-type-alter.webp" width="480" alt="app light masters.voucher-type-alter"></td>
 </tr>
 </table>
 
@@ -15662,18 +15674,6 @@ SSIM 0.8040
 <tr>
 <td><img src="mock-v2/captures/states/hc/setup.company.webp" width="480" alt="mock hc setup.company"></td>
 <td><img src="app-captures/hc/setup.company.webp" width="480" alt="app hc setup.company"></td>
-</tr>
-</table>
-
-## dark / masters.voucher-type-alter
-
-SSIM 0.8040
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/dark/masters.voucher-type-alter.webp" width="480" alt="mock dark masters.voucher-type-alter"></td>
-<td><img src="app-captures/dark/masters.voucher-type-alter.webp" width="480" alt="app dark masters.voucher-type-alter"></td>
 </tr>
 </table>
 

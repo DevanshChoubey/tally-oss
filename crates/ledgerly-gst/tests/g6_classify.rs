@@ -160,6 +160,7 @@ fn masters(base: BaseVoucherKind, gst_history: Vec<GstHistory>, hsn: Option<&str
             active: true,
             tally: None,
             print_after_save: false,
+            renumber: ledgerly_model::Renumbering::Retain,
         },
     );
     m.units.insert(

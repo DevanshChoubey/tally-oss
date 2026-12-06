@@ -217,6 +217,7 @@ fn books() -> Books {
         active: true,
         tally: None,
         print_after_save: false,
+        renumber: ledgerly_model::Renumbering::Retain,
     };
     masters.voucher_types.insert(sales.id, sales);
     Books {

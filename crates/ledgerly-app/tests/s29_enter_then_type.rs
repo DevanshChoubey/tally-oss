@@ -141,6 +141,7 @@ fn books() -> Books {
             active: true,
             tally: None,
             print_after_save: false,
+            renumber: ledgerly_model::Renumbering::Retain,
         },
     );
     masters.voucher_types.insert(
@@ -162,6 +163,7 @@ fn books() -> Books {
             active: true,
             tally: None,
             print_after_save: false,
+            renumber: ledgerly_model::Renumbering::Retain,
         },
     );
     Books {
