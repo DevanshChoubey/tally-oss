@@ -887,6 +887,25 @@ impl VoucherEntryScreen {
         typed && self.alteration.is_none()
     }
 
+    /// The line under the Voucher no. box of a new voucher of an Automatic (Manual Override)
+    /// type, naming the prefilled number; `None` for any other voucher.
+    #[must_use]
+    pub fn number_hint(&self) -> Option<String> {
+        // Mock `journal.manual-override` (round s39): the line under the Voucher no. box of an
+        // Automatic (Manual Override) type, from use-voucher-numbering-methods (read
+        // 2026-12-07): a typed number is kept, and the next is prefilled after it.
+        if self.alteration.is_some()
+            || self.numbering != ledgerly_model::NumberingMethod::AutomaticManualOverride
+        {
+            return None;
+        }
+        let prefill = self.draft.number_prefill.as_deref()?;
+        Some(crate::i18n::tf(
+            "entry.number_hint",
+            &[("number", prefill), ("type", &self.type_name)],
+        ))
+    }
+
     /// The number the page heading shows: the next number, written `N<Auto>` for a Multi-user
     /// Auto type ("the voucher number appears as `1<Auto>`", same page), the box's number for a
     /// type that has one, the stored number when altering.

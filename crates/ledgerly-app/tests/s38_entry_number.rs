@@ -214,3 +214,28 @@ fn multi_user_auto_heads_the_voucher_with_its_auto_number() {
     assert_eq!(s.number_heading().as_deref(), Some("10<Auto>"));
     assert_eq!(s.focus(), Field::Ledger(0));
 }
+
+#[test]
+fn the_override_box_says_what_was_prefilled_and_what_comes_next() {
+    // derived (round s39): mock `journal.manual-override`'s line under the box, "Prefilled
+    // JV/0033. A typed number is kept if no other Journal has it; the next one is prefilled after
+    // the highest used.", here with this type's 10; use-voucher-numbering-methods: a typed
+    // number is kept and the next is prefilled after it. Manual has no prefill, so no line.
+    let (mut s, mut app, _id) = open(
+        "s39_entry_hint.ledgerly",
+        NumberingMethod::AutomaticManualOverride,
+    );
+    let ctx = egui::Context::default();
+    until(&ctx, &mut s, &mut app, |s| s.draft().number_text == "10");
+    let hint = s.number_hint().unwrap();
+    assert!(
+        hint.starts_with("Prefilled 10. A typed number is kept if no other "),
+        "{hint}"
+    );
+    assert!(
+        hint.ends_with(" has it; the next one is prefilled after the highest used."),
+        "{hint}"
+    );
+    let (manual, _app, _id) = open("s39_entry_hint_manual.ledgerly", NumberingMethod::Manual);
+    assert_eq!(manual.number_hint(), None);
+}

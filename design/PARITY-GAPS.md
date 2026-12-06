@@ -901,10 +901,13 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   under each period (the two-sided form has room for one); a line worded by the sign reads both
   wordings ("Net profit c/o / Net loss c/o") with Dr or Cr saying which; Enter on a row opens it over
   the whole period in one column.
-  **DELIBERATE** a company whose opening stock is a Stock-in-Hand ledger's opening balance (the
-  sample company) has the months after the first refused, naming the month: such a ledger states the
-  stock only at the books' beginning, and taking item valuations for later months beside it could
-  count the stock twice.
+  **FIX (coordinator ruling 2026-12-07, was DELIBERATE)** a company whose opening stock is a
+  Stock-in-Hand ledger's opening balance (the sample company) has the months after the first
+  refused, naming the month (engine: "profit and loss: opening stock after the books begin"). The
+  product shows those columns. The opening stock of a period starting after the books begin is an
+  engine gap that is not built yet: read the product's help on opening stock held in a ledger
+  beside stock items, then build it test first. Until then the refusal stays, so no figure is
+  guessed.
 - **FIX** the other reports' Monthly and Comparative columns (balance sheet, trial balance, group
   and ledger reports), the other Auto Column choices the page lists (daily, weekly, fortnightly,
   stock valuation methods, member companies), filters and other scenarios than Actual: each is
@@ -1942,6 +1945,10 @@ Credit (`ledgerly_reports::print_text` places the engine's figures only).
   the first line; Multi-user Auto heads the voucher `33<Auto>` until it is saved. Where the cursor
   starts is our own order (the page gives none). Mock `journal.manual-override`,
   `journal.multi-user`; tests `tests/s38_entry_number.rs`.
+  **FIXED (round s39)** the line under the box of an Automatic (Manual Override) voucher, as the
+  mock's: "Prefilled 10. A typed number is kept if no other Journal has it; the next one is
+  prefilled after the highest used." (test `the_override_box_says_what_was_prefilled_...` in
+  `tests/s38_entry_number.rs`).
   **FIX** Automatic (Manual Override) and Multi-user Auto on the item invoice, stock journal,
   stock note and physical stock screens: they number as Automatic (no box to type over, no
   `<Auto>` heading); the item invoice has its box for Manual only.
