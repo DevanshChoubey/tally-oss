@@ -18,7 +18,8 @@
 //!   after the as-of date changed).
 //! * Confirmations are never dropped: they are queued and sent one at a time. A line shows as
 //!   matched as soon as the user accepts it; if the API refuses or the worker is lost, the line
-//!   goes back to waiting and the reason is shown.
+//!   goes back to waiting and the reason is shown. A load also marks matched every line the
+//!   books hold a confirmed match for, from any earlier session (round s32).
 //!
 //! With the assistant in the release, the load also asks `Api::bank_ai_suggestions` about the
 //! lines the exact matcher leaves; the API's gate decides whether anything is asked. An AI
@@ -57,6 +58,8 @@ pub(super) struct Loaded {
     ai: Vec<AiBankMatch>,
     /// The number and date of each voucher a suggestion names, as the books hold them.
     vouchers: VoucherFacts,
+    /// The statement lines the books hold as matched (`Api::bank_matches`), from any session.
+    stored_matched: BTreeSet<u32>,
 }
 
 /// What a queued write does.
@@ -384,10 +387,12 @@ impl BankScreen {
             run.matched.clear();
         }
         self.statement = loaded.statement;
-        let matched = self
+        // Matched in this session, or held by the books from an earlier one (round s32).
+        let mut matched = self
             .run
             .as_ref()
             .map_or_else(Default::default, |run| run.matched.clone());
+        matched.extend(loaded.stored_matched.iter().copied());
         self.lines = loaded
             .lines
             .into_iter()
@@ -783,12 +788,19 @@ fn load_statement(api: &mut ledgerly_api::Api, ledger: LedgerId, ask_ai: bool) -
     let mut named: Vec<VoucherId> = ai.iter().map(|m| m.voucher).collect();
     named.extend(candidates.iter().flat_map(|c| c.vouchers.iter().copied()));
     let vouchers = api.voucher_facts(&named).map_err(|e| e.to_string())?;
+    let stored_matched = api
+        .bank_matches(id)
+        .map_err(|e| e.to_string())?
+        .into_iter()
+        .flat_map(|m| m.statement_lines)
+        .collect();
     Ok(Outcome::Value(Some(Loaded {
         statement: id,
         lines,
         candidates,
         ai,
         vouchers,
+        stored_matched,
     })))
 }
 

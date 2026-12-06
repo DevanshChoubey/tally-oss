@@ -641,6 +641,10 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
 - **LATER (AI)** the mock's "Needs a new ledger" tab, E (edit) on a suggestion, and the ANNAPURNA
   CANTEEN and MEHTA AGRO suggestions that post a new voucher: they come from the assistant. The
   mock's tab strip has no reconciliation statement tab; the app keeps its own.
+- **FIXED (round s32)** (app) the bank screen marked a line matched only when it was matched in
+  the same session: opened again, every line showed as pending and the matcher offered the
+  confirmed ones again. A load now reads the books' confirmed matches
+  (`tests/s32_bank_line_voucher_screen.rs`).
 - **FIXED (round s32)** (engine data) a confirmed match set the bank date of the voucher's bank
   lines, and an alteration could then change that line's amount or ledger, or cancel or delete the
   voucher, with the match left standing: the reconciliation counted an amount the bank never

@@ -481,3 +481,25 @@ fn alt_c_does_not_also_change_account() {
         "C opens the chooser"
     );
 }
+
+/// A match confirmed earlier, in another session, is shown as matched when the screen opens
+/// again: the books keep it (`MatchConfirmed`), so a fresh screen reads it back instead of
+/// offering the line as pending (round s32).
+#[test]
+fn a_match_from_an_earlier_session_shows_as_matched_on_a_fresh_screen() {
+    let dir = tempfile::tempdir().unwrap();
+    {
+        let worker = ApiWorker::spawn(company_file(dir.path())).unwrap();
+        let mut screen = BankScreen::worker("Bank Current Account", BANK, date!(2026 - 04 - 30));
+        settle(&mut screen, &worker);
+        screen.accept_focused().unwrap();
+        settle(&mut screen, &worker);
+        assert_eq!(screen.status(4), Some(LineStatus::Matched));
+    }
+    let api = Api::open(&dir.path().join("company.ledgerly")).unwrap();
+    let worker = ApiWorker::spawn(api).unwrap();
+    let mut fresh = BankScreen::worker("Bank Current Account", BANK, date!(2026 - 04 - 30));
+    settle(&mut fresh, &worker);
+    assert_eq!(fresh.status(4), Some(LineStatus::Matched));
+    assert_eq!(fresh.status(5), Some(LineStatus::Pending));
+}
