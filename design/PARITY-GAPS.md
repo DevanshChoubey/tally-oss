@@ -641,6 +641,16 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
 - **LATER (AI)** the mock's "Needs a new ledger" tab, E (edit) on a suggestion, and the ANNAPURNA
   CANTEEN and MEHTA AGRO suggestions that post a new voucher: they come from the assistant. The
   mock's tab strip has no reconciliation statement tab; the app keeps its own.
+- **FIX** (round s32, coordinator 2026-12-06) the API's payment drafts (`stat_payment_draft`,
+  `salary_tax_payment_draft`) make the bank line with no bank details, so a TDS, TCS or
+  salary-tax payment the user saves from the TDS or payroll screen can never be matched to a
+  statement. The product's Bank Allocations screen asks the Transaction Type (Cheque or e-Fund
+  Transfer) with the Inst No. and Inst Date
+  (<https://help.tallysolutions.com/record-payment-transactions/>, read 2026-12-06); the "Cheque by
+  default" seen in a search summary was not found on a fetched page, so no default is taken. Plan:
+  the drafts take the instrument (and number) the person chose; the TDS and payroll payment forms
+  ask for it, mock state first; the sample's workaround (`with_bank_details`) then goes, keeping
+  the walk-all-samples test. Buildable, not reached this round.
 - **FIXED (round s32)** (app) the bank screen marked a line matched only when it was matched in
   the same session: opened again, every line showed as pending and the matcher offered the
   confirmed ones again. A load now reads the books' confirmed matches
