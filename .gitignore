@@ -8,3 +8,5 @@
 *.sqlite-wal
 *.sqlite-shm
 .DS_Store
+# Chrome profile files left by mock captures
+Singleton*
