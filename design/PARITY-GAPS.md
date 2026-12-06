@@ -1802,7 +1802,11 @@ Credit (`ledgerly_reports::print_text` places the engine's figures only).
   the company's first category, and a part can only take the category of the part above it, so a
   new voucher cannot allocate to a second category, nor an altered line start one. The help gives
   the order (category, then centres) but the pages read do not show how a second category is picked
-  on the same line; missing source: that screen's flow. Buildable once read. Each needs its entry screen to open a
+  on the same line; missing source: that screen's flow. Buildable once read. Round s34 looked
+  again (2026-12-06): help.tallysolutions.com/allocate-payments-to-cost-centre/ (one category
+  chosen, then its centres, Ctrl+A), /cost-categories/ (parallel allocation named, no screen
+  flow), /cost-centres-in-tallyprime-faq/ and /tally/cost-centre-allocation-tally/ (neither shows a
+  second category on one line). Still no source; kept as is. Each needs its entry screen to open a
   stored voucher; buildable, not reached yet.
 - **FIXED (round s32)** the bill-wise panel of an alteration listed the open bills as they
   stood, which already counted this voucher's own settlement: a bill the voucher settled in full
