@@ -637,6 +637,13 @@
    "description": "Enter on SJ/0002, a production whose Source line of Lateral 16 mm roll was taken from two godowns: the line opens with its first godown on the row and each further godown on an allocation row under it (no number, the item not repeated), each with its own quantity at the line's rate. Store Room is typed from 1 to 2 rolls; the line becomes 3 rolls, 9,360.00. Ctrl+A saves the line with both allocations under the same number."
   },
   {
+   "id": "stock-journal.alter-alloc-rate",
+   "kind": "happy",
+   "hash": "screen=stock-journal&state=alter-alloc-rate",
+   "title": "Stock journal allocation at its own rate",
+   "description": "SJ/0002 with its Store Room allocation saved at its own rate: 2 rolls at 3,000.00 = 6,000.00 under line 1 at 3,120.00. The allocation's Rate box holds its own rate (empty takes the line's, shown greyed); the Source totals 10,700.00."
+  },
+  {
    "id": "stock-journal.alter-mfg",
    "kind": "happy",
    "hash": "screen=stock-journal&state=alter-mfg",
