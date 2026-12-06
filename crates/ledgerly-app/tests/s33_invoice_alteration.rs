@@ -20,6 +20,14 @@
 //!   at 505.00. Altered to 60 nozzle sets: taxable 25 x 3,850.00 + 60 x 505.00 = 96,250.00 +
 //!   30,300.00 = 1,26,550.00; intra-State, so CGST 9% = 11,389.50 and SGST 9% = 11,389.50 (CGST
 //!   Act s.9, IGST Act s.8); invoice value 1,26,550.00 + 22,779.00 = 1,49,329.00, no round-off.
+//! - SI/0415 of the sample: a counter sale to "Cash sale (unregistered)" (state 27, as the company)
+//!   received in Cash, 4 hand sprayers (5%) at 1,450.00 and 6 steel pickaxes (5%) at 640.00. The
+//!   product takes Cash or a bank as the Party A/c name of a cash sale, with the buyer in Party
+//!   Details ("Select Cash or Bank for cash sales and the party name for credit sales",
+//!   <https://help.tallysolutions.com/tally-prime/sales-process/sales-of-goods-services/>, read
+//!   2026-12-06). Altered to 2 sprayers: taxable 2 x 1,450.00 + 6 x 640.00 = 2,900.00 + 3,840.00
+//!   = 6,740.00; intra-State, so CGST 2.5% = 168.50 and SGST 2.5% = 168.50; invoice value
+//!   6,740.00 + 337.00 = 7,077.00, no round-off, all of it on Cash.
 
 #![allow(
     clippy::unwrap_used,
@@ -365,4 +373,88 @@ fn an_alteration_keeps_the_order_number_its_lines_carry() {
             .iter()
             .all(|l| l.refs.order.as_deref() == Some("SO/0007"))
     );
+}
+
+#[test]
+fn a_cash_sale_opens_for_alteration_and_saves_back_unchanged() {
+    let (_dir, mut app) = sample();
+    let books = app.books.clone().unwrap();
+    let id = id_of(&books, "SI/0415");
+    let mut screen = open(&app, id).unwrap();
+    let masters = books.masters.clone();
+    let cash = masters
+        .ledgers
+        .values()
+        .find(|l| l.name == "Cash")
+        .unwrap()
+        .id;
+    assert_eq!(screen.draft().received_in, Some(cash));
+    // Cash keeps no bills: the bill-wise panel takes none.
+    assert!(!screen.draft().takes_bills(&masters));
+    let sent = save_now(&mut screen, &mut app).unwrap();
+    assert_eq!(&sent, books.vouchers.get(&id).unwrap());
+}
+
+#[test]
+fn an_altered_cash_sale_keeps_its_value_on_cash_with_the_tax_worked_out_again() {
+    let (_dir, mut app) = sample();
+    let books = app.books.clone().unwrap();
+    let id = id_of(&books, "SI/0415");
+    let stored = books.vouchers.get(&id).unwrap().clone();
+    let cash = books
+        .masters
+        .ledgers
+        .values()
+        .find(|l| l.name == "Cash")
+        .unwrap()
+        .id;
+    let mut screen = open(&app, id).unwrap();
+    // Line 1 is the hand sprayers.
+    "2".clone_into(&mut screen.draft_mut().rows[0].qty_text);
+    let sent = save_now(&mut screen, &mut app).unwrap();
+    assert_eq!(sent.id, id);
+    assert_eq!(sent.party, stored.party);
+    assert!(
+        !sent
+            .ledger_lines
+            .iter()
+            .any(|l| Some(l.ledger) == stored.party)
+    );
+    let cash_line = sent.ledger_lines.iter().find(|l| l.ledger == cash).unwrap();
+    assert_eq!(cash_line.amount.amount, Paise::new(707_700));
+    assert!(cash_line.bills.is_empty());
+}
+
+#[test]
+fn an_invoice_is_not_received_in_a_ledger_that_is_not_cash_or_a_bank() {
+    let (_dir, app) = sample();
+    let books = app.books.clone().unwrap();
+    let id = id_of(&books, "SI/0415");
+    let mut v = books.vouchers.get(&id).unwrap().clone();
+    v.ledger_lines = Vec::new();
+    v.gst = None;
+    let sales = books
+        .masters
+        .ledgers
+        .values()
+        .find(|l| l.name == "Sales")
+        .unwrap()
+        .id;
+    let mut ticket = app
+        .api
+        .as_ref()
+        .unwrap()
+        .run(move |api: &mut Api| api.invoice_gst_received_in(&v, sales).unwrap());
+    let start = Instant::now();
+    let answer = loop {
+        if let Poll::Ready(a) = ticket.poll() {
+            break a;
+        }
+        assert!(start.elapsed() < Duration::from_secs(20));
+        std::thread::sleep(Duration::from_millis(2));
+    };
+    match answer {
+        Outcome::Unsupported(u) => assert!(u.reason.contains("cash or bank"), "{}", u.reason),
+        Outcome::Value(_) => panic!("a sales ledger took the value of a cash sale"),
+    }
 }

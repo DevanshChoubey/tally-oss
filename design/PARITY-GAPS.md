@@ -1612,10 +1612,35 @@ Credit (`ledgerly_reports::print_text` places the engine's figures only).
   (`ledgerly-app/tests/s33_stock_alteration.rs`).
 - **DELIBERATE (round s33)** a stock journal open for alteration does not take Ctrl+H: a saved
   stock journal stays a stock journal, as an invoice keeps its mode in alteration (the accounting
-  FAQ above). A manufacturing journal with a co-product, by-product or scrap line (a cost
-  allocation) is refused; one without opens as the stock journal rows it is stored as, since the
-  stored voucher carries no mark that it was worked out from a BOM, and the engine checks the
-  altered rows as it checks any stock journal.
+  FAQ above). A manufacturing journal without a co-product, by-product or scrap line opens as the
+  stock journal rows it is stored as, since the stored voucher carries no mark that it was worked
+  out from a BOM, and the engine checks the altered rows as it checks any stock journal.
+- **FIXED (round s33)** a cash sale whose buyer is its party and whose value was received in Cash
+  (SI/0415 of the sample) opened for display only ("the invoice has no line on its party"). The
+  product takes Cash or a bank as the Party A/c name of a cash sale with the buyer in Party
+  Details ("Select Cash or Bank for cash sales and the party name for credit sales",
+  help.tallysolutions.com/tally-prime/sales-process/sales-of-goods-services/, read 2026-12-06) and
+  opens a saved voucher in alteration mode (help.tallysolutions.com/edit-log-for-masters-transactions/,
+  read 2026-12-06). It now opens on the invoice screen (mock `sales-invoice.alter-cash`): the
+  buyer, lines and narration are altered, the tax is worked out from the buyer as for any invoice,
+  and the value stays on the cash or bank ledger it was received in, without a bill
+  (`Api::invoice_gst_received_in`, `ledgerly-app/tests/s33_invoice_alteration.rs`).
+- **FIX** (round s33) the ledger a cash sale was received in is kept as saved in alteration: it
+  cannot be changed, nor the sale turned into a credit sale or back; and a new invoice cannot be
+  entered with Cash as the Party A/c name and a separate buyer in Party Details (a new invoice to
+  Cash takes Cash as its party). Both are documented on the sales page above; buildable, not
+  reached yet.
+- **FIX** (round s33) a stock voucher with a line spread over two or more godown allocations (a
+  stock journal, note, order or physical stock line) opens for display only: the screens' rows
+  hold one godown each. The product allocates a line over several godowns and lets the voucher
+  be altered like any other (help.tallysolutions.com/edit-log-for-masters-transactions/, read
+  2026-12-06); buildable, after the remaining alteration slices.
+- **FIX** (round s33) a manufacturing journal with a co-product, by-product or scrap line (a
+  cost allocation) opens for display only: the stock journal's rows do not hold the % of cost
+  allocation, and the manufacturing form works its lines out again from the BOM rather than
+  opening the stored ones. The product alters a saved manufacturing journal like any voucher
+  (help.tallysolutions.com/manufacturing-journal/, read 2026-11-29, and the alteration page
+  above); buildable, after the remaining alteration slices.
 - **FIX** (round s32) alteration of the other kinds: payroll vouchers, vouchers with a TDS or TCS
   line or amounts in a foreign currency, and a line on a second cost category open for display
   only, saying why (`balance-sheet.voucher-display-only`). Each needs its entry screen to open a

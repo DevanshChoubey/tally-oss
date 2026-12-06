@@ -316,10 +316,13 @@ fn enter_hands_an_accounting_voucher_to_the_entry_screen_s_alteration() {
 fn enter_on_an_invoice_shows_it_for_display_and_says_why() {
     let (_dir, api) = sample();
     let books = books(&api);
-    // Round s33: an item invoice opens on the invoice screen for alteration
-    // (`s33_invoice_alteration.rs`). SI/0415, a counter sale paid in cash, has no line on its
-    // party, which the invoice screen needs, so it still shows for display and says why.
-    let id = id_of(&books, "SI/0415");
+    // Round s33: every invoice of the sample, the cash sale SI/0415 too, now opens on the invoice
+    // screen for alteration (`s33_invoice_alteration.rs`), and stock vouchers on their own
+    // screens. The one voucher of the sample still shown for display on Enter is PY/0305, a
+    // payment with two lines on cash or bank accounts, which the entry screen's single account
+    // line cannot hold; that refusal is the entry screen's shape, not one of the slices still to
+    // build (TDS or TCS, foreign currency, payroll, a second cost category).
+    let id = id_of(&books, "PY/0305");
     let mut view = VoucherViewScreen::new(id).for_alteration();
     assert!(matches!(
         frame(&mut view, &books),
@@ -327,7 +330,10 @@ fn enter_on_an_invoice_shows_it_for_display_and_says_why() {
     ));
     assert_eq!(
         view.display_only(),
-        Some("the invoice has no line on its party")
+        Some(
+            "the entry screen enters a payment or receipt with one cash or bank account line; \
+             this voucher has 2 lines on that side"
+        )
     );
 }
 

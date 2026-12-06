@@ -19,24 +19,32 @@ use crate::worker::{ApiWorker, Poll, Ticket};
 pub(super) type ComputeReply = Result<Outcome<GstBlock>, String>;
 
 /// Queues the computation of `voucher`'s lines on the worker: its tax when `gst_enabled`, its
-/// plain lines otherwise. Never blocks.
+/// plain lines otherwise, with the value on the cash or bank ledger `received_in` when it is set
+/// (round s33). Never blocks.
 #[must_use]
 pub(super) fn send(
     worker: &ApiWorker,
     voucher: Voucher,
     bills: Vec<PartyBill>,
-    gst_enabled: bool,
+    (gst_enabled, received_in): (bool, Option<ledgerly_core::LedgerId>),
 ) -> Ticket<ComputeReply> {
-    worker.run(move |api: &mut Api| {
-        if gst_enabled {
-            api.invoice_gst_with_bills(&voucher, &bills)
-                .map(|o| o.map(to_block))
-                .map_err(|e: ApiError| e.to_string())
-        } else {
-            api.plain_invoice_with_bills(&voucher, &bills)
-                .map(|o| o.map(plain_block))
-                .map_err(|e: ApiError| e.to_string())
-        }
+    worker.run(move |api: &mut Api| match (gst_enabled, received_in) {
+        (true, None) => api
+            .invoice_gst_with_bills(&voucher, &bills)
+            .map(|o| o.map(to_block))
+            .map_err(|e: ApiError| e.to_string()),
+        (true, Some(received)) => api
+            .invoice_gst_received_in(&voucher, received)
+            .map(|o| o.map(to_block))
+            .map_err(|e: ApiError| e.to_string()),
+        (false, None) => api
+            .plain_invoice_with_bills(&voucher, &bills)
+            .map(|o| o.map(plain_block))
+            .map_err(|e: ApiError| e.to_string()),
+        (false, Some(received)) => api
+            .plain_invoice_received_in(&voucher, received)
+            .map(|o| o.map(plain_block))
+            .map_err(|e: ApiError| e.to_string()),
     })
 }
 
