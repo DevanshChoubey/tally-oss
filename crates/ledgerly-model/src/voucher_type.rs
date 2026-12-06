@@ -108,6 +108,44 @@ pub struct NumberingConfig {
     pub restart: RestartPeriod,
     /// Named series, if the type uses more than one.
     pub series: Vec<String>,
+    /// "Starting Number": the first counter of each numbering period
+    /// (help.tallysolutions.com/use-voucher-numbering-methods/, read 2026-12-06; round s37). A type
+    /// stored before the option existed reads 1, the counter it always started at.
+    #[serde(default = "first_counter", skip_serializing_if = "is_first_counter")]
+    pub start: u64,
+    /// "Prefill with zero": whether the counter is zero-padded to `width` digits ("enter 4 in this
+    /// field ... set the next option Prefill with zero to Yes to generate the voucher number as
+    /// 0001", same page). A type stored before the option existed reads Yes, as it always padded.
+    #[serde(default = "padded", skip_serializing_if = "is_padded")]
+    pub prefill_zero: bool,
+}
+
+/// The starting counter of a type stored before round s37.
+const fn first_counter() -> u64 {
+    1
+}
+
+/// Whether `start` is the stored default, so files without it stay as they were.
+#[allow(
+    clippy::trivially_copy_pass_by_ref,
+    reason = "serde's skip_serializing_if passes a reference"
+)]
+const fn is_first_counter(start: &u64) -> bool {
+    *start == 1
+}
+
+/// The prefill of a type stored before round s37.
+const fn padded() -> bool {
+    true
+}
+
+/// Whether `prefill_zero` is the stored default.
+#[allow(
+    clippy::trivially_copy_pass_by_ref,
+    reason = "serde's skip_serializing_if passes a reference"
+)]
+const fn is_padded(prefill: &bool) -> bool {
+    *prefill
 }
 
 /// How voucher numbers are assigned.

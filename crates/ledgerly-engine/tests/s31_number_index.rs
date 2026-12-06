@@ -89,6 +89,8 @@ fn vtype(
             width,
             restart: RestartPeriod::Never,
             series: Vec::new(),
+            start: 1,
+            prefill_zero: true,
         },
         active,
         tally: None,

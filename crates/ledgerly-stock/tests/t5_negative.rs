@@ -104,6 +104,8 @@ fn vtype(id: VoucherTypeId, base: BaseVoucherKind) -> VoucherType {
             width: 1,
             restart: RestartPeriod::Yearly,
             series: vec![],
+            start: 1,
+            prefill_zero: true,
         },
         active: true,
         tally: None,

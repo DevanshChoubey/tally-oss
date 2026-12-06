@@ -111,6 +111,8 @@ fn journal_type() -> VoucherType {
             width: 0,
             restart: RestartPeriod::Never,
             series: vec![],
+            start: 1,
+            prefill_zero: true,
         },
         active: true,
         tally: None,

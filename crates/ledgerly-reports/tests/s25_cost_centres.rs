@@ -108,6 +108,8 @@ fn voucher_type(id: VoucherTypeId, name: &str, base: BaseVoucherKind) -> Voucher
             width: 0,
             restart: RestartPeriod::Never,
             series: vec![],
+            start: 1,
+            prefill_zero: true,
         },
         active: true,
         tally: None,

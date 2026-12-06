@@ -92,6 +92,8 @@ fn never_restarting_numbering() -> NumberingConfig {
         width: 0,
         restart: RestartPeriod::Never,
         series: vec![],
+        start: 1,
+        prefill_zero: true,
     }
 }
 

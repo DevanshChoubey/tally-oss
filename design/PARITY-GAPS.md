@@ -1885,11 +1885,18 @@ Credit (`ledgerly_reports::print_text` places the engine's figures only).
   **FIX** with security control on, a kind is hidden from the menus when its first active type is
   refused to the user's level (`permits::fetch`), even if another type of the kind is allowed; the
   list does not leave out the types the level may not create (saving one is refused by the engine).
-  **FIX** the numbering page's other parts: Automatic (Manual Override), Multi-User Auto, Starting
-  Number, Prefill with zero, Prefix and Suffix Details by Applicable From date, Restart numbering's
-  Applicable From and Starting Number, and "Prevent creating duplicate Voucher Nos". A type's
-  prefix applies from the day it is changed (the allocator counts only numbers of the current
-  format).
+  **FIXED (round s37)** Starting Number and Prefill with zero: "Enter the Starting Number as 1, if
+  you want a fresh batch"; "enter 4 in this field ... set the next option Prefill with zero to Yes
+  to generate the voucher number as 0001" (same page, read 2026-12-06). The first voucher of each
+  numbering period takes the Starting Number; with Prefill No the counter is written without
+  zeros (the zeros "are not part of the starting number"). A type stored before the options
+  existed reads 1 and Yes, as it always numbered. Masters rows; mock `masters.voucher-type-alter`;
+  tests `tests/s37_numbering.rs`.
+  **FIX** the numbering page's other parts: Automatic (Manual Override) (10, typed 21, next 22),
+  Multi-User Auto ("1<Auto>" until saved), Prefix and Suffix Details by Applicable From date,
+  Restart numbering's Applicable From, and "Prevent creating duplicate Voucher Nos" (today every
+  number is kept unique in its type, series and period, as with the option on). A type's prefix
+  applies from the day it is changed (the allocator counts only numbers of the current format).
   **FIXED (round s37)** Renumber Vouchers / Retain Original Voucher No. on deletion: "1, 2, 3 and
   voucher 2 is deleted, the remaining vouchers are renumbered as 1, 2" against "1, 3"
   (help.tallysolutions.com/use-voucher-numbering-methods/, read 2026-12-06). A type stores the

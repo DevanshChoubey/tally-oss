@@ -334,6 +334,8 @@ fn voucher_type(
             width: NUMBER_WIDTH,
             restart: RestartPeriod::Never,
             series: Vec::new(),
+            start: 1,
+            prefill_zero: true,
         },
         active: true,
         tally: None,

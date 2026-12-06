@@ -213,6 +213,8 @@ fn books() -> Books {
             width: 4,
             restart: RestartPeriod::Yearly,
             series: Vec::new(),
+            start: 1,
+            prefill_zero: true,
         },
         active: true,
         tally: None,

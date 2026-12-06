@@ -143,6 +143,8 @@ fn voucher_type(
             width: 4,
             restart: RestartPeriod::Yearly,
             series: Vec::new(),
+            start: 1,
+            prefill_zero: true,
         },
         active,
         tally: None,

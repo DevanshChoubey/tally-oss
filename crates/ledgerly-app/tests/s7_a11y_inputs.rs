@@ -82,6 +82,8 @@ fn voucher_type(id: VoucherTypeId, name: &str, base: BaseVoucherKind, active: bo
             width: 4,
             restart: RestartPeriod::Yearly,
             series: Vec::new(),
+            start: 1,
+            prefill_zero: true,
         },
         active,
         tally: None,

@@ -39,6 +39,8 @@ fn vtype(base: BaseVoucherKind, prefix: &str, width: u8, restart: RestartPeriod)
             width,
             restart,
             series: Vec::new(),
+            start: 1,
+            prefill_zero: true,
         },
         active: true,
         tally: None,

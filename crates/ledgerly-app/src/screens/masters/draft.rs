@@ -222,6 +222,10 @@ pub struct VoucherTypeDraft {
     pub width: String,
     /// When the automatic counter restarts.
     pub restart: RestartPeriod,
+    /// "Starting Number", as typed (round s37).
+    pub start: String,
+    /// "Prefill with zero" (round s37).
+    pub prefill_zero: bool,
     /// "Print voucher after saving": the print preview opens once a voucher of the type is saved
     /// (help.tallysolutions.com/voucher-types-tally/, read 2026-12-06).
     pub print_after_save: bool,
@@ -243,6 +247,8 @@ impl VoucherTypeDraft {
             suffix: t.numbering.suffix.clone(),
             width: t.numbering.width.to_string(),
             restart: t.numbering.restart,
+            start: t.numbering.start.to_string(),
+            prefill_zero: t.numbering.prefill_zero,
             print_after_save: t.print_after_save,
             renumber: t.renumber,
         }
@@ -260,6 +266,8 @@ impl VoucherTypeDraft {
             suffix: String::new(),
             width: String::new(),
             restart: RestartPeriod::Never,
+            start: "1".to_owned(),
+            prefill_zero: true,
             print_after_save: false,
             // Renumber Vouchers is the default when you "create ... a voucher type".
             renumber: Renumbering::Renumber,
@@ -1254,6 +1262,12 @@ fn build_voucher_type(
                 format!("type a number of digits from 0 to {VOUCHER_NUMBER_WIDTH_MAX}"),
             )
         })?;
+    let start = d.start.trim().parse::<u64>().ok().ok_or_else(|| {
+        invalid(
+            "Starting number",
+            "type the number the first voucher of each numbering period takes, such as 1",
+        )
+    })?;
     let mut vt = if let Some(id) = editing {
         original(
             books.masters.voucher_types.get(&id),
@@ -1290,6 +1304,8 @@ fn build_voucher_type(
     vt.numbering.prefix.clone_from(&d.prefix);
     vt.numbering.suffix.clone_from(&d.suffix);
     vt.numbering.width = width;
+    vt.numbering.start = start;
+    vt.numbering.prefill_zero = d.prefill_zero;
     vt.numbering.restart = d.restart;
     vt.print_after_save = d.print_after_save;
     vt.renumber = d.renumber;

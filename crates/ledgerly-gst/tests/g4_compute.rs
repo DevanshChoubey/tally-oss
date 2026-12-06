@@ -176,6 +176,8 @@ fn masters(base: BaseVoucherKind, gst_history: Vec<GstHistory>) -> Masters {
                 width: 0,
                 restart: RestartPeriod::Yearly,
                 series: vec![],
+                start: 1,
+                prefill_zero: true,
             },
             active: true,
             tally: None,

@@ -954,6 +954,8 @@ fn voucher_type_step(m: &ImportMaster, object: &str) -> Result<MasterPlan, Excep
                 width: 0,
                 restart: RestartPeriod::Never,
                 series: Vec::new(),
+                start: 1,
+                prefill_zero: true,
             },
             active: true,
             tally: None,

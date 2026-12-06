@@ -6,8 +6,9 @@
 //! pub fn next_number(vt: &VoucherType, series: Option<&str>, date: Date, books: &Books) -> Result<String, EngineError>;
 //! ```
 //!
-//! A number is `prefix` + counter zero-padded to at least `width` digits + `suffix`. The counter
-//! is one more than the highest counter already used by any voucher (cancelled ones included,
+//! A number is `prefix` + counter (zero-padded to at least `width` digits when Prefill with zero
+//! is on) + `suffix`. The counter is the type's Starting Number for the first voucher of a
+//! numbering period, then one more than the highest counter already used by any voucher (cancelled ones included,
 //! because a cancelled voucher keeps its number) of the same voucher type, series and numbering
 //! period (spec section 5, invariant 7). A voucher number that does not fit the type's current
 //! `prefix`/`suffix` format (typed by hand, or from before the format changed) is not counted,
@@ -165,6 +166,19 @@ pub fn next_number_indexed(
     next_number_with(vt, series, date, books, Some(numbers))
 }
 
+/// `counter` as automatic numbering writes it: prefix, the counter zero-padded to `width` digits
+/// when Prefill with zero is on ("enter 4 in this field ... Prefill with zero to Yes to generate
+/// the voucher number as 0001", help.tallysolutions.com/use-voucher-numbering-methods/, read
+/// 2026-12-06) and bare when it is off, then suffix.
+fn written_number(cfg: &ledgerly_model::NumberingConfig, counter: u64) -> String {
+    let width = if cfg.prefill_zero {
+        usize::from(cfg.width)
+    } else {
+        0
+    };
+    format!("{}{:0>width$}{}", cfg.prefix, counter, cfg.suffix)
+}
+
 /// The vouchers whose numbers close up when `deleted`, of type `vt`, is deleted (round s37), each
 /// as (before, after); `Err(reason)` when they cannot be renumbered without guessing.
 ///
@@ -192,15 +206,7 @@ pub(crate) fn renumbered_on_delete(
             return Ok(Ok(Vec::new()));
         }
     }
-    let written = |counter: u64| {
-        format!(
-            "{}{:0>width$}{}",
-            cfg.prefix,
-            counter,
-            cfg.suffix,
-            width = usize::from(cfg.width)
-        )
-    };
+    let written = |counter: u64| written_number(cfg, counter);
     let Some(number) = deleted.number.as_deref() else {
         return Ok(Ok(Vec::new()));
     };
@@ -285,17 +291,13 @@ pub(crate) fn next_number_with(
         Some(highest) => highest,
         None => highest_by_scan(vt, series, key, books)?,
     };
+    // The period's first number is the Starting Number (round s37).
     let counter = highest
         .checked_add(1)
-        .ok_or_else(|| invalid("number", "the counter cannot go higher"))?;
+        .ok_or_else(|| invalid("number", "the counter cannot go higher"))?
+        .max(cfg.start);
 
-    let number = format!(
-        "{}{:0>width$}{}",
-        cfg.prefix,
-        counter,
-        cfg.suffix,
-        width = usize::from(cfg.width)
-    );
+    let number = written_number(cfg, counter);
 
     let is_gst_invoice = books.company.features.gst && vt.base == BaseVoucherKind::Sales;
     if is_gst_invoice {

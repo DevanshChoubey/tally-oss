@@ -148,6 +148,8 @@ fn numbering(kind: BaseVoucherKind) -> NumberingConfig {
         width: 0,
         restart: RestartPeriod::Yearly,
         series: Vec::new(),
+        start: 1,
+        prefill_zero: true,
     }
 }
 

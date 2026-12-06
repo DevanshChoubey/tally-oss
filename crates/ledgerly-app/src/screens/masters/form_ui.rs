@@ -663,12 +663,19 @@ fn draw_voucher_type_numbering(ui: &mut Ui, d: &mut VoucherTypeDraft) {
             &crate::i18n::t("masters.voucher_type.suffix"),
             &mut d.suffix,
         );
-        text_row(
+        number_row(
+            ui,
+            1,
+            &crate::i18n::t("masters.voucher_type.start"),
+            &mut d.start,
+        );
+        number_row(
             ui,
             1,
             &crate::i18n::t("masters.voucher_type.width"),
             &mut d.width,
         );
+        prefill_row(ui, d);
         let restarts = [
             RestartPeriod::Never,
             RestartPeriod::Yearly,
@@ -685,17 +692,44 @@ fn draw_voucher_type_numbering(ui: &mut Ui, d: &mut VoucherTypeDraft) {
         );
     }
     if d.shows_renumbering() {
-        let choices = [Renumbering::Renumber, Renumbering::Retain]
-            .map(|r| (r, crate::i18n::t(renumber_key(r))));
-        choose_one(
-            ui,
-            2,
-            "vt-renumber",
-            &crate::i18n::t("masters.voucher_type.renumber"),
-            &mut d.renumber,
-            &choices,
-        );
+        renumber_row(ui, d);
     }
+}
+
+/// "Prefill with zero", Yes or No (round s37).
+fn prefill_row(ui: &mut Ui, d: &mut VoucherTypeDraft) {
+    let prefill = [true, false].map(|on| {
+        (
+            on,
+            crate::i18n::t(if on {
+                "masters.voucher_type.prefill_yes"
+            } else {
+                "masters.voucher_type.prefill_no"
+            }),
+        )
+    });
+    choose_one(
+        ui,
+        1,
+        "vt-prefill",
+        &crate::i18n::t("masters.voucher_type.prefill"),
+        &mut d.prefill_zero,
+        &prefill,
+    );
+}
+
+/// "When a voucher is deleted": Renumber vouchers or Retain original voucher no. (round s37).
+fn renumber_row(ui: &mut Ui, d: &mut VoucherTypeDraft) {
+    let choices =
+        [Renumbering::Renumber, Renumbering::Retain].map(|r| (r, crate::i18n::t(renumber_key(r))));
+    choose_one(
+        ui,
+        2,
+        "vt-renumber",
+        &crate::i18n::t("masters.voucher_type.renumber"),
+        &mut d.renumber,
+        &choices,
+    );
 }
 
 const fn renumber_key(r: Renumbering) -> &'static str {
