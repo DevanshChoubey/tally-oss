@@ -290,8 +290,10 @@ pub fn send_shown_voucher(
 }
 
 /// Sends the alteration of a saved voucher (round s32): `AlterVoucher` for `voucher`, whose id is
-/// the stored voucher's. Tax at source is not worked out again: the entry screen does not open a
-/// voucher with a TDS or TCS line for alteration (`voucher_entry/alter.rs`).
+/// the stored voucher's. Its TDS and TCS are worked out again first, as a new voucher's are, with
+/// its own saved amount left out of the year's earlier sums
+/// ([`ledgerly_api::Api::apply_tax_at_source_altered`], round s33); a voucher with neither goes
+/// unchanged.
 pub fn send_alteration(
     worker: &ApiWorker,
     voucher: ledgerly_model::Voucher,
@@ -308,6 +310,14 @@ pub fn send_alteration_with(
 ) -> Ticket<CommandReply> {
     let id = voucher.id;
     worker.run(move |api| {
+        // The tax is worked out first, so that a refusal leaves nothing written.
+        let voucher = match api.apply_tax_at_source_altered(voucher) {
+            Ok(Outcome::Value(v)) => v,
+            Ok(Outcome::Unsupported(unsupported)) => {
+                return CommandReply::Unsupported(unsupported);
+            }
+            Err(e) => return CommandReply::Failed(e.to_string()),
+        };
         for cmd in before {
             match api.execute(cmd) {
                 Ok(Outcome::Value(result)) => {

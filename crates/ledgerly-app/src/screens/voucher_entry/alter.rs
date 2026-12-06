@@ -90,6 +90,24 @@ pub fn alterable(v: &Voucher, kind: EntryKind, books: &Books) -> Outcome<Voucher
     })
 }
 
+/// Whether stored voucher `v` carries TDS or TCS: a working saving stored on it, or a line on a
+/// TDS or TCS ledger. Such a voucher opens for alteration as it was typed, from
+/// [`ledgerly_api::Api::tax_at_source_alteration`] (round s33).
+#[must_use]
+pub fn carries_tax_at_source(v: &Voucher, masters: &Masters) -> bool {
+    v.extra
+        .contains_key(ledgerly_api::tds::voucher::TDS_WORKING_KEY)
+        || v.extra
+            .contains_key(ledgerly_api::tds::voucher::TCS_WORKING_KEY)
+        || v.ledger_lines.iter().any(|l| {
+            masters
+                .ledgers
+                .get(&l.ledger)
+                .and_then(|m| m.tax.as_ref())
+                .is_some_and(|t| matches!(t.kind, TaxLedgerKind::Tds | TaxLedgerKind::Tcs))
+        })
+}
+
 /// The stored bank details as the draft types them.
 fn bank_text(bank: &ledgerly_model::BankAllocation) -> BankText {
     BankText {
@@ -143,15 +161,14 @@ fn refusal(v: &Voucher, kind: EntryKind, masters: &Masters) -> Option<String> {
                 line.ledger.0
             ));
         };
-        // A voucher with a TDS or TCS line is refused here, so the alteration path can skip the
-        // tax-at-source step the entry screen runs on a new voucher: the API's
-        // `apply_tax_at_source` returns a voucher with no TDS or TCS ledger unchanged, so every
-        // voucher this screen alters is the same with or without that step (round s32).
+        // A voucher with TDS or TCS opens as it was typed (`carries_tax_at_source`, round s33):
+        // the duty lines saving added are not lines of the draft. One still on the voucher here
+        // was not taken out by the engine, so the draft would post it twice.
         if let Some(tax) = &ledger.tax
             && matches!(tax.kind, TaxLedgerKind::Tds | TaxLedgerKind::Tcs)
         {
             return Some(format!(
-                "the voucher has a line on '{}', a tax deducted or collected at source that the engine works out; altering it is not built yet",
+                "the voucher has a line on '{}', a tax deducted or collected at source that saving works out; open it from the day book or a report so the engine takes the line out first",
                 ledger.name
             ));
         }

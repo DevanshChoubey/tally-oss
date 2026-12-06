@@ -28,6 +28,8 @@ use ledgerly_tds::{
     collect_tcs_on_receipt, deduct_non_resident, deduct_tds,
 };
 
+mod alter;
+
 use super::TaxKind;
 use super::masters::{ReceiptCollection, TcsLedgerRole, TdsLedgerRole};
 use crate::error::ApiError;

@@ -1667,8 +1667,36 @@ Credit (`ledgerly_reports::print_text` places the engine's figures only).
   inputs is not the stored pay (masters, salary details or attendance changed since it was
   posted): altering it would change figures nobody touched. The help does not say what happens to
   processed salary when an earlier voucher is altered.
-- **FIX** (round s32) alteration of the other kinds: vouchers with a TDS or TCS line or amounts in
-  a foreign currency, and a line on a second cost category open for display only, saying why
+- **FIXED (round s33)** a voucher with a TDS or TCS line opened for display only. Enter now opens it
+  on the entry screen as it was typed (mock `journal.alter-tds`): the product works the tax out on
+  a bill when it is saved (help.tallysolutions.com/tally/record-tds-on-expenses/ and
+  /tcs-transactions-tally/, read 2026-11-29) and opens a saved voucher in alteration mode
+  (help.tallysolutions.com/edit-log-for-masters-transactions/, read 2026-12-06), so the duty lines
+  saving added are taken out and the party (or a receipt's cash or bank line) is back at the amount
+  typed (`Api::tax_at_source_alteration`). The TDS card opens on the draft, and Ctrl+A works the
+  tax out again as a new voucher's is (`Api::apply_tax_at_source_altered`). The voucher keeps its
+  id, so its own saved amount is left out of the year's earlier sums: the year's total is the
+  other bills plus the amount now typed (`ledgerly-app/tests/s33_tds_alteration.rs`, seen failing
+  with the voucher counted in its own year). A voucher whose draft, saved untouched, would not give
+  it back exactly (the roles, the party's details or the rules changed since) is refused with that
+  reason.
+- **DELIBERATE (round s33)** a voucher with TDS or TCS is refused for alteration, naming them, when
+  a stat payment covers its tax (the payment and its challan hold the tax as it was), or when a
+  later voucher to the same party carries a TDS working, or a TCS working at receipt (that
+  voucher's tax counted this one's sum in the year's total and its catch-up). Cancel or alter those
+  first. The help pages read do not say what happens to a later bill's deduction when an earlier
+  bill is altered; working it out again silently would change a figure nobody touched.
+- **FIX** (round s33) a journal or other accounting voucher stored with an invoice mode (the TDS
+  sample's own bills JV/0001 to JV/0004, which its loader saves as accounting invoices) opens for
+  display only: the entry screen alters vouchers entered as vouchers, and the invoice screen does
+  not take a journal. The product alters any saved voucher (the alteration page above);
+  buildable, not reached yet.
+- **FIX** (round s33) an accounting invoice with TCS (a sale whose TCS card the invoice screen
+  shows, `sales-invoice.tcs`) opens for display only: the invoice screen's alteration refuses a
+  voucher carrying another screen's details, and the TCS working is one. It needs the same
+  as-typed opening as the entry screen's; buildable, not reached yet.
+- **FIX** (round s32) alteration of the other kinds: vouchers with amounts in a foreign currency and
+  a line on a second cost category open for display only, saying why
   (`balance-sheet.voucher-display-only`). Each needs its entry screen to open a
   stored voucher; buildable, not reached yet.
 - **FIXED (round s32)** the bill-wise panel of an alteration listed the open bills as they

@@ -51,7 +51,7 @@ mod search;
 mod state;
 pub(crate) mod tds_card;
 
-pub use alter::{BankDateChoice, alterable, merged};
+pub use alter::{BankDateChoice, alterable, carries_tax_at_source, merged};
 pub use amount::{AmountError, eval_amount};
 pub use cost::CostDraft;
 pub(crate) use create::check_new_ledger;

@@ -2531,7 +2531,7 @@
    "kind": "happy",
    "hash": "screen=journal&state=alter-tds",
    "title": "Journal alteration with TDS",
-   "description": "Enter on JV/0004, the contractor's November bill of the TDS sample: it opens like a new journal, Contract charges Dr and the contractor Cr at the bill's amount, without the TDS line saving added. Typed down to 20,000.00, the TDS card shows the engine's working again with this bill's saved 40,000.00 left out of the year: 90,000.00 to date, no tax. Ctrl+A saves under the same number; a bill whose tax was paid, or that a later bill to the party counted, opens for display with the reason."
+   "description": "Enter on JV/0005, the contractor's bill of journal.tds saved with its TDS: it opens as it was typed, Contract charges Dr and the contractor Cr at the bill's amount, without the TDS line saving added. Typed down to 10,000.00, the TDS card shows the engine's working again with this bill's saved 20,000.00 left out of the year: 1,20,000.00 to date, tax 200.00. Ctrl+A saves under the same number; a bill whose tax was paid, or that a later bill to the party counted, opens for display with the reason."
   },
   {
    "id": "journal.alter",
