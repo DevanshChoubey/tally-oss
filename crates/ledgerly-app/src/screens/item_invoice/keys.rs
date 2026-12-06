@@ -243,6 +243,7 @@ impl ItemInvoiceScreen {
             }
             Field::Date
             | Field::Number
+            | Field::ReceivedIn
             | Field::Place
             | Field::Reference
             | Field::ReferenceDate

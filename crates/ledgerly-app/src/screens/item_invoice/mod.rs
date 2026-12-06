@@ -547,6 +547,9 @@ pub enum Field {
     Date,
     /// Voucher number (manual numbering only).
     Number,
+    /// The cash or bank ledger a sale's value is received in (round s34): shown for a cash sale,
+    /// and on the alteration of one.
+    ReceivedIn,
     /// Party.
     Party,
     /// Place of supply.
@@ -1035,6 +1038,11 @@ impl ItemInvoiceScreen {
     }
 
     // ---- typing ------------------------------------------------------------------------------
+
+    /// Types into the Received in box (round s34); the ledger is read again with Enter.
+    pub fn set_received_text(&mut self, text: &str) {
+        self.draft.received_text = Some(text.to_owned());
+    }
 
     /// Types into the party field; the party is chosen again with Enter.
     pub fn set_party_text(&mut self, text: &str) {
@@ -1539,6 +1547,7 @@ impl ItemInvoiceScreen {
             }
             Field::Date
             | Field::Number
+            | Field::ReceivedIn
             | Field::Party
             | Field::Place
             | Field::Account

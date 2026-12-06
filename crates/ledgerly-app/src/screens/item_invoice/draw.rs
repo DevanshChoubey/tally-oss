@@ -239,6 +239,7 @@ fn row_of(field: Field) -> Option<usize> {
         }
         Field::Date
         | Field::Number
+        | Field::ReceivedIn
         | Field::Party
         | Field::Place
         | Field::Account
@@ -795,6 +796,7 @@ fn list_caption(focus: Field, tr: &Tr) -> String {
         Field::Account | Field::Ledger(_) => "Ledgers",
         Field::Date
         | Field::Number
+        | Field::ReceivedIn
         | Field::Place
         | Field::Reference
         | Field::ReferenceDate
@@ -1032,7 +1034,31 @@ impl ItemInvoiceScreen {
                 // As voucher: the party is typed on line 1 of the table (the product's Dr line),
                 // so the head has no Party box.
                 if mode != InvoiceMode::AsVoucher {
-                    received_in_field(ui, total, received.as_deref());
+                    // The Received in box of a cash sale is a field (round s34, mock
+                    // `sales-invoice.alter-cash`): a cash or bank ledger, or empty for credit.
+                    if let Some(text) = self.draft.received_text.as_mut() {
+                        let shown = sheet::fld(
+                            ui,
+                            total,
+                            1,
+                            |ui| sheet::caption(ui, &crate::i18n::lit("Received in"), None),
+                            |ui| {
+                                let s = spec(
+                                    "received",
+                                    "Received in",
+                                    Field::ReceivedIn,
+                                    "cash or bank ledger",
+                                );
+                                text_field(ui, cx, &s, text, BOXED);
+                                ui.label(
+                                    RichText::new(crate::i18n::t("invoice.received_in.hint"))
+                                        .size(crate::theme::TEXT_META)
+                                        .color(tokens(ui).text_2),
+                                );
+                            },
+                        );
+                        note_field("Received in", shown.response.rect);
+                    }
                     let label = party_caption(kind, received.is_some());
                     let shown = sheet::fld(
                         ui,
@@ -1810,6 +1836,7 @@ impl ItemInvoiceScreen {
             Field::Ledger(i) | Field::LedgerAmount(i) => Some(i),
             Field::Date
             | Field::Number
+            | Field::ReceivedIn
             | Field::Party
             | Field::Place
             | Field::Account
@@ -1915,6 +1942,7 @@ impl ItemInvoiceScreen {
             Field::Ledger(i) | Field::LedgerAmount(i) => Some(i),
             Field::Date
             | Field::Number
+            | Field::ReceivedIn
             | Field::Party
             | Field::Place
             | Field::Account

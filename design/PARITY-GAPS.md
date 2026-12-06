@@ -1625,11 +1625,19 @@ Credit (`ledgerly_reports::print_text` places the engine's figures only).
   buyer, lines and narration are altered, the tax is worked out from the buyer as for any invoice,
   and the value stays on the cash or bank ledger it was received in, without a bill
   (`Api::invoice_gst_received_in`, `ledgerly-app/tests/s33_invoice_alteration.rs`).
-- **FIX** (round s33) the ledger a cash sale was received in is kept as saved in alteration: it
-  cannot be changed, nor the sale turned into a credit sale or back; and a new invoice cannot be
-  entered with Cash as the Party A/c name and a separate buyer in Party Details (a new invoice to
-  Cash takes Cash as its party). Both are documented on the sales page above; buildable, not
-  reached yet.
+- **FIXED (round s34)** the ledger a cash sale was received in was kept as saved in alteration,
+  and a new invoice could not be entered with Cash as the Party A/c name and a separate buyer in
+  Party Details. The sales page above documents both ("Select Cash or Bank for cash sales and the
+  party name for credit sales"). The Received in box of a sale is now a field (mocks
+  `sales-invoice.alter-cash`, `sales-invoice.alter-cash-credit`, `sales-invoice.cash-buyer`):
+  another cash or bank ledger moves the value there, and emptied it makes a credit sale to the
+  party typed, its New Ref named by the voucher's number as a new invoice's is. On a new sale,
+  Cash or a bank typed as the party moves to Received in and the box takes the buyer; Enter on it
+  left as the same ledger makes that ledger the party, as before. A credit sale is turned into a
+  cash sale the same way, by typing Cash as the party (`ledgerly-app/tests/s34_cash_sale.rs`:
+  SI/0415 to Shree Ganesh Traders on credit, 10,122.00, and on the bank). A purchase keeps the
+  ledger it was paid from as saved (its Received in box stays read-only); the pages read document
+  the cash sale only.
 - **FIXED (round s34)** a stock voucher with a line spread over two or more godown allocations (a
   stock journal, delivery, receipt or rejection note, or physical stock line) opened for display
   only. The product splits one stock line over several godowns, each with its quantity (Stock Item
