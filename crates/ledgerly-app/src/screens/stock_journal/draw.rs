@@ -144,8 +144,17 @@ impl StockJournalScreen {
             action = self.read_keys(ui, masters, labels.len());
             labels = self.picker_labels(masters);
         }
-        let title = self.type_name.clone();
-        let number = self.extras.number.clone();
+        // An alteration the engine took closes the screen: back to where it was opened from.
+        if self.alteration.as_ref().is_some_and(|a| a.saved) {
+            return ScreenAction::Pop;
+        }
+        // In alteration the title names the type and number (mock `stock-journal.alter`).
+        let title = crate::Screen::title(self, &tr);
+        let number = self
+            .extras
+            .number
+            .clone()
+            .filter(|_| self.alteration.is_none());
         let subtitle = crate::Screen::subtitle(self, &tr);
         let save_key = self.keymap.shortcut_label(Action::Save);
         let mut events = Vec::new();

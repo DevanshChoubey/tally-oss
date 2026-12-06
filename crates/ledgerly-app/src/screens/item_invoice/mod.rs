@@ -489,8 +489,13 @@ pub(super) fn with_engine_lines(mut voucher: Voucher, block: &GstBlock) -> Vouch
 
 /// Checks that a block describes `voucher` (same lines, party amount equals the invoice total).
 /// The engine's lines are the inventory lines of an item invoice and the particulars of an
-/// accounting invoice.
-fn check_block(voucher: &Voucher, block: &GstBlock) -> Result<(), String> {
+/// accounting invoice. For an invoice received in cash or a bank, `received_in`, the invoice
+/// total is on that ledger instead of the party.
+fn check_block(
+    voucher: &Voucher,
+    block: &GstBlock,
+    received_in: Option<LedgerId>,
+) -> Result<(), String> {
     let typed: Vec<Paise> = if voucher.inventory_lines.is_empty() {
         voucher
             .ledger_lines
@@ -517,7 +522,7 @@ fn check_block(voucher: &Voucher, block: &GstBlock) -> Result<(), String> {
             "the engine's lines do not match the invoice lines; nothing is shown".to_owned(),
         );
     }
-    let party_ok = voucher.party.is_some_and(|party| {
+    let party_ok = received_in.or(voucher.party).is_some_and(|party| {
         block
             .ledger_lines
             .iter()
@@ -1047,10 +1052,12 @@ impl ItemInvoiceScreen {
     /// A computed block that does not describe `voucher` is turned into a failure and not shown.
     pub fn set_gst(&mut self, voucher: Voucher, result: GstResult) {
         let result = match result {
-            GstResult::Computed(block) => match check_block(&voucher, &block) {
-                Ok(()) => GstResult::Computed(block),
-                Err(message) => GstResult::Failed(message),
-            },
+            GstResult::Computed(block) => {
+                match check_block(&voucher, &block, self.draft.received_in) {
+                    Ok(()) => GstResult::Computed(block),
+                    Err(message) => GstResult::Failed(message),
+                }
+            }
             GstResult::Unsupported(u) => GstResult::Unsupported(u),
             GstResult::Failed(m) => GstResult::Failed(m),
         };
@@ -1422,11 +1429,7 @@ impl ItemInvoiceScreen {
     pub fn toggle_more(&mut self, masters: &Masters) {
         self.more_open = !self.more_open;
         if self.more_open {
-            let bill_wise = self
-                .draft
-                .party
-                .and_then(|p| masters.ledgers.get(&p))
-                .is_some_and(|l| l.bill_wise.is_some());
+            let bill_wise = self.draft.takes_bills(masters);
             if bill_wise && self.draft.bills.is_empty() {
                 self.draft.bills.push(BillRow::default());
             }

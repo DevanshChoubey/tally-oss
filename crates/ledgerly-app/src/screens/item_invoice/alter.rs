@@ -139,6 +139,10 @@ pub(super) fn draft_of(v: &Voucher, books: &Books, manual_number: bool) -> Outco
     // F12 is a purchase's own mark; it is set only when the stored voucher differs from what its
     // lines' masters say.
     draft.supply_date_text = v.supply_date.map_or_else(String::new, format_entry_date);
+    draft.received_in = match received_in(v, masters, kind) {
+        Ok(r) => r,
+        Err(why) => return Outcome::unsupported(WHAT, why),
+    };
     match mode {
         InvoiceMode::Item => {
             if let Err(why) = item_lines(&mut draft, v, masters) {
@@ -338,7 +342,7 @@ fn particulars(draft: &mut InvoiceDraft, v: &Voucher, masters: &Masters) -> Resu
     let round_off = v.gst.as_ref().map(|g| g.round_off);
     let mut rows = Vec::new();
     for line in &v.ledger_lines {
-        if Some(line.ledger) == v.party {
+        if Some(line.ledger) == v.party || Some(line.ledger) == draft.received_in {
             continue;
         }
         if ledgerly_api::is_gst_tax_ledger(masters, line.ledger) {
@@ -394,8 +398,51 @@ fn is_round_off_line(
             .is_some_and(|l| l.name.to_lowercase().contains("round"))
 }
 
-/// Fills the party's bill references from the stored party line.
+/// The cash or bank ledger the value of stored invoice `v` of `kind` was received (or paid) in,
+/// when it has no line on its party: a cash sale whose Party A/c name was Cash, with the buyer as
+/// its party (round s33, mock `sales-invoice.alter-cash`). Exactly one line may be on the party's
+/// side apart from the tax and round-off lines, on a cash or bank ledger, with no bills, cost
+/// centres or bank details. `Ok(None)` when the invoice has a line on its party.
+///
+/// # Errors
+/// Why the invoice is not one of those.
+fn received_in(
+    v: &Voucher,
+    masters: &Masters,
+    kind: InvoiceKind,
+) -> Result<Option<ledgerly_core::LedgerId>, String> {
+    if v.ledger_lines.iter().any(|l| Some(l.ledger) == v.party) {
+        return Ok(None);
+    }
+    let party_side = particular_side(kind).opposite();
+    let round_off = v.gst.as_ref().map(|g| g.round_off);
+    let on_party_side: Vec<_> = v
+        .ledger_lines
+        .iter()
+        .filter(|l| l.amount.side == party_side)
+        .filter(|l| !ledgerly_api::is_gst_tax_ledger(masters, l.ledger))
+        .filter(|l| !is_round_off_line(masters, l, round_off))
+        .collect();
+    let no_party_line = "the invoice has no line on its party";
+    let [line] = on_party_side.as_slice() else {
+        return Err(no_party_line.to_owned());
+    };
+    let Some(ledger) = masters.ledgers.get(&line.ledger) else {
+        return Err(no_party_line.to_owned());
+    };
+    let plain_line = line.bills.is_empty() && line.cost.is_empty() && line.bank.is_none();
+    if !plain_line || !crate::screens::voucher_entry::is_cash_or_bank(masters, ledger) {
+        return Err(no_party_line.to_owned());
+    }
+    Ok(Some(ledger.id))
+}
+
+/// Fills the party's bill references from the stored party line; none for an invoice received in
+/// cash or a bank.
 fn bills(draft: &mut InvoiceDraft, v: &Voucher) -> Result<(), String> {
+    if draft.received_in.is_some() {
+        return Ok(());
+    }
     let Some(party_line) = v.ledger_lines.iter().find(|l| Some(l.ledger) == v.party) else {
         return Err("the invoice has no line on its party".to_owned());
     };

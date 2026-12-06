@@ -712,6 +712,16 @@ impl VoucherViewScreen {
                 crate::screens::voucher_entry::VoucherEntryScreen::alter(books, self.id, fy)
                     .map(|o| o.map(|s| Box::new(s) as Box<dyn crate::Screen>))
             }
+            AlterOn::StockJournal => {
+                crate::screens::stock_journal::StockJournalScreen::alter(books, self.id, fy)
+                    .map(|o| o.map(|s| Box::new(s) as Box<dyn crate::Screen>))
+            }
+            AlterOn::Note => crate::screens::stock_note::StockNoteScreen::alter(books, self.id, fy)
+                .map(|o| o.map(|s| Box::new(s) as Box<dyn crate::Screen>)),
+            AlterOn::PhysicalStock => {
+                crate::screens::physical_stock::PhysicalStockScreen::alter(books, self.id, fy)
+                    .map(|o| o.map(|s| Box::new(s) as Box<dyn crate::Screen>))
+            }
         };
         match opened {
             Ok(Outcome::Value(screen)) => Some(ScreenAction::Replace(screen)),
@@ -1662,6 +1672,13 @@ enum AlterOn {
     Entry,
     /// The invoice screen: sales, purchase, credit and debit notes (round s33).
     Invoice,
+    /// The stock journal screen (round s33).
+    StockJournal,
+    /// The note and order screen: delivery, receipt and rejection notes, sales and purchase
+    /// orders (round s33).
+    Note,
+    /// The physical stock screen (round s33).
+    PhysicalStock,
 }
 
 /// Where voucher `id` opens for alteration, by its type's base kind. A voucher or type that is
@@ -1675,21 +1692,18 @@ fn alteration_screen_of(books: &ledgerly_model::Books, id: VoucherId) -> AlterOn
         .map(|t| t.base);
     match base {
         Some(B::Sales | B::Purchase | B::CreditNote | B::DebitNote) => AlterOn::Invoice,
+        Some(B::StockJournal) => AlterOn::StockJournal,
         Some(
-            B::Contra
-            | B::Payment
-            | B::Receipt
-            | B::Journal
-            | B::Memorandum
-            | B::ReversingJournal
-            | B::ReceiptNote
+            B::ReceiptNote
             | B::DeliveryNote
             | B::RejectionIn
             | B::RejectionOut
-            | B::StockJournal
-            | B::PhysicalStock
             | B::SalesOrder
             | B::PurchaseOrder,
+        ) => AlterOn::Note,
+        Some(B::PhysicalStock) => AlterOn::PhysicalStock,
+        Some(
+            B::Contra | B::Payment | B::Receipt | B::Journal | B::Memorandum | B::ReversingJournal,
         )
         | None => AlterOn::Entry,
     }

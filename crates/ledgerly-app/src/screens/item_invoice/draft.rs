@@ -347,6 +347,13 @@ pub struct InvoiceDraft {
     /// (<https://help.tallysolutions.com/tally-prime/sales-process/sales-of-goods-services/>,
     /// read 2026-11-30). `true` for a new draft; the screen sets it from the company.
     pub gst_enabled: bool,
+    /// The cash or bank ledger the invoice value was received (or paid) in, when the party is
+    /// the buyer (or supplier) and not the ledger the value is on: a cash sale entered with Cash
+    /// as the Party A/c name and the buyer in Party Details
+    /// (<https://help.tallysolutions.com/tally-prime/sales-process/sales-of-goods-services/>,
+    /// read 2026-12-06). Only an alteration sets it, from the stored voucher (round s33); such an
+    /// invoice takes no bill references.
+    pub received_in: Option<LedgerId>,
 }
 
 /// The order an invoice is made against: its Order No. and the items the engine lists as
@@ -393,6 +400,7 @@ impl InvoiceDraft {
             order: None,
             price_level: None,
             gst_enabled: true,
+            received_in: None,
         }
     }
 
@@ -400,6 +408,17 @@ impl InvoiceDraft {
     #[must_use]
     pub fn in_mode(self, mode: InvoiceMode) -> Self {
         InvoiceDraft { mode, ..self }
+    }
+
+    /// Whether the party line takes bill references: the party tracks bills and the value is
+    /// on the party, not received in cash or a bank.
+    #[must_use]
+    pub fn takes_bills(&self, masters: &Masters) -> bool {
+        self.received_in.is_none()
+            && self
+                .party
+                .and_then(|p| masters.ledgers.get(&p))
+                .is_some_and(|l| l.bill_wise.is_some())
     }
 
     /// `true` when nothing but the date has been entered.
@@ -427,6 +446,10 @@ impl InvoiceDraft {
     /// [`InvoiceError::Bill`] when a type names none of the four or an amount is neither a plain
     /// amount nor a complete one in a currency of `masters`.
     pub fn party_bills(&self, masters: &Masters) -> Result<Vec<PartyBill>, InvoiceError> {
+        // Cash and bank ledgers keep no bills.
+        if self.received_in.is_some() {
+            return Ok(Vec::new());
+        }
         let mut out = Vec::with_capacity(self.bills.len());
         for (index, row) in self.bills.iter().enumerate() {
             if row.is_blank() {

@@ -595,11 +595,46 @@
    "description": "Round s32: the export's port code has seven characters. The GSTR-1 data capture page shows a port code of 6 characters and says the offline tool gives a validation error for a longer one, so Enter stays on the field and saving is refused, saying how many characters were typed."
   },
   {
+   "id": "sales-invoice.alter-cash",
+   "kind": "happy",
+   "hash": "screen=sales-invoice&state=alter-cash",
+   "title": "Cash sale alteration",
+   "description": "Enter on SI/0415, a counter sale paid in cash: the invoice opens for alteration with the buyer, its lines and narration. The amount was received in Cash, which stays as saved; the bill-wise panel is not shown, since cash keeps no bills. Ctrl+A saves the change."
+  },
+  {
    "id": "sales-invoice.alter",
    "kind": "happy",
    "hash": "screen=sales-invoice&state=alter",
    "title": "Sales alteration",
    "description": "Enter on SI/0412 in the day book: the saved item invoice opens on the invoice screen with its party, place, lines and narration. The number and the mode stay; the engine works the tax out again; Ctrl+A saves the change."
+  },
+  {
+   "id": "stock-journal.alter",
+   "kind": "happy",
+   "hash": "screen=stock-journal&state=alter",
+   "title": "Stock journal alteration",
+   "description": "Enter on SJ/0001 in the day book: the saved transfer opens with its Source and Destination lines and narration. The number stays; Ctrl+A saves the change, Esc goes back."
+  },
+  {
+   "id": "stock-note.alter",
+   "kind": "happy",
+   "hash": "screen=stock-note&state=alter",
+   "title": "Delivery note alteration",
+   "description": "Enter on a saved delivery note in the day book: its party, lines, tracking number and narration as saved. The number stays; Ctrl+A saves the change."
+  },
+  {
+   "id": "order.alter",
+   "kind": "happy",
+   "hash": "screen=order&state=alter",
+   "title": "Sales order alteration",
+   "description": "Enter on SO/0001 in the day book: its party, lines with their Order No. and Due on, and narration as saved. Ctrl+A saves the change."
+  },
+  {
+   "id": "physical-stock.alter",
+   "kind": "happy",
+   "hash": "screen=physical-stock&state=alter",
+   "title": "Physical stock alteration",
+   "description": "Enter on a saved physical stock voucher: the items, godowns and quantities counted, with the engine's book quantity on the date without this voucher. Ctrl+A saves the change."
   },
   {
    "id": "sales-invoice.tcs",
@@ -1111,6 +1146,13 @@
    "hash": "screen=payroll&state=attendance-refused",
    "title": "Payroll, attendance voucher deletion refused",
    "description": "Alt+D on November's attendance voucher, answered Y: the engine refuses, since the posted November salary, PF and ESI vouchers 9, 10 and 11 were worked from it."
+  },
+  {
+   "id": "payroll.voucher-alter",
+   "kind": "happy",
+   "hash": "screen=payroll&state=voucher-alter",
+   "title": "Payroll voucher alteration",
+   "description": "Enter on journal 7, the Office salary for October 2026, in the day book: the payroll voucher opens for alteration with its process, month and group as posted. The payroll ledger, the voucher date and the narration can change; the engine works the pay out again for the same employees and month, and Ctrl+A saves it under the same number."
   },
   {
    "id": "payroll.process",

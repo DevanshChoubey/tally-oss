@@ -961,6 +961,13 @@ impl ItemInvoiceScreen {
         reason = "one block of header fields, each named by its caption"
     )]
     fn draw_head_sales(&mut self, ui: &mut Ui, base: Id, masters: &Masters, cx: &mut Cx<'_>) {
+        // The ledger a cash sale's value was received in, kept as saved (mock
+        // `sales-invoice.alter-cash`).
+        let received = self
+            .draft
+            .received_in
+            .and_then(|l| masters.ledgers.get(&l))
+            .map(|l| l.name.clone());
         let kind = self.draft.kind;
         // A company without GST has no place of supply, party GSTIN or e-invoice (round s27).
         let gst = self.draft.gst_enabled;
@@ -1025,7 +1032,8 @@ impl ItemInvoiceScreen {
                 // As voucher: the party is typed on line 1 of the table (the product's Dr line),
                 // so the head has no Party box.
                 if mode != InvoiceMode::AsVoucher {
-                    let label = kind.party_label();
+                    received_in_field(ui, total, received.as_deref());
+                    let label = party_caption(kind, received.is_some());
                     let shown = sheet::fld(
                         ui,
                         total,
@@ -1229,6 +1237,13 @@ impl ItemInvoiceScreen {
         reason = "one block of header fields, each named by its caption"
     )]
     fn draw_head_bill(&mut self, ui: &mut Ui, base: Id, masters: &Masters, cx: &mut Cx<'_>) {
+        // The ledger a cash sale's value was received in, kept as saved (mock
+        // `sales-invoice.alter-cash`).
+        let received = self
+            .draft
+            .received_in
+            .and_then(|l| masters.ledgers.get(&l))
+            .map(|l| l.name.clone());
         let kind = self.draft.kind;
         // A company without GST has no place of supply and no GSTIN to show (round s27).
         let gst = self.draft.gst_enabled;
@@ -1277,7 +1292,8 @@ impl ItemInvoiceScreen {
             sheet::head_row(ui, |ui| {
                 // As voucher: the party is line 1 of the table, not a head box.
                 if mode != InvoiceMode::AsVoucher {
-                    let label = kind.party_label();
+                    received_in_field(ui, total, received.as_deref());
+                    let label = party_caption(kind, received.is_some());
                     let shown = sheet::fld(
                         ui,
                         total,
@@ -2319,11 +2335,7 @@ impl ItemInvoiceScreen {
     /// Details, <https://help.tallysolutions.com/advances-received/>, read 2026-11-25). A party
     /// that does not track bills has none to enter.
     fn draw_more(&mut self, ui: &mut Ui, base: Id, masters: &Masters, cx: &mut Cx<'_>) {
-        let bill_wise = self
-            .draft
-            .party
-            .and_then(|p| masters.ledgers.get(&p))
-            .is_some_and(|l| l.bill_wise.is_some());
+        let bill_wise = self.draft.takes_bills(masters);
         let rows = self.draft.bills.len();
         sheet::head(ui, |ui, total| {
             sheet::head_row(ui, |ui| self.draw_more_help(ui, bill_wise));
@@ -3024,7 +3036,7 @@ impl ItemInvoiceScreen {
                 worker,
                 voucher.clone(),
                 self.requested_bills().to_vec(),
-                self.draft.gst_enabled,
+                (self.draft.gst_enabled, self.draft.received_in),
             );
             self.computing = Some((voucher, ticket));
         }
@@ -3070,7 +3082,12 @@ impl ItemInvoiceScreen {
                         return;
                     }
                 };
-                a.checking = Some(compute::send(worker, opened, bills, a.opened.gst_enabled));
+                a.checking = Some(compute::send(
+                    worker,
+                    opened,
+                    bills,
+                    (a.opened.gst_enabled, a.opened.received_in),
+                ));
                 crate::ui::skeleton::poll_repaint(ui.ctx());
             }
             Some(ticket) => match compute::settle(ticket) {
@@ -3317,6 +3334,38 @@ fn mode_blurb(mode: InvoiceMode) -> String {
         InvoiceMode::Accounting => "Ledgers and amounts",
         InvoiceMode::AsVoucher => "Dr and Cr ledger lines",
     })
+}
+
+/// The caption of the party box: "Buyer" when the value was received in cash or a bank (the
+/// product's Party Details, mock `sales-invoice.alter-cash`), the kind's own caption otherwise.
+fn party_caption(kind: InvoiceKind, received: bool) -> &'static str {
+    match (kind, received) {
+        (InvoiceKind::Sales | InvoiceKind::DebitNote, true) => "Buyer",
+        (InvoiceKind::Purchase | InvoiceKind::CreditNote, true) | (_, false) => kind.party_label(),
+    }
+}
+
+/// The read-only "Received in" box of an invoice whose value was received in cash or a bank:
+/// the ledger, kept as saved. Nothing when `received` is `None`.
+fn received_in_field(ui: &mut Ui, total: f32, received: Option<&str>) {
+    let Some(name) = received else {
+        return;
+    };
+    sheet::fld(
+        ui,
+        total,
+        1,
+        |ui| sheet::caption(ui, &crate::i18n::lit("Received in"), None),
+        |ui| {
+            sheet::read_only(ui, |ui| {
+                ui.label(
+                    RichText::new(format!("{name} \u{b7} {}", crate::i18n::lit("as saved")))
+                        .size(TEXT_BODY)
+                        .color(tokens(ui).text),
+                );
+            });
+        },
+    );
 }
 
 #[cfg(test)]

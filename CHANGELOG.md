@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Alter a cash sale** (round s33). A sale whose value was received in Cash, with the buyer as its
+  party, opens on the invoice screen for alteration like any other invoice; the value stays on
+  Cash, the tax is worked out again from the buyer.
+- **Alter a saved stock voucher** (round s33). Enter on a stock journal, delivery, receipt or
+  rejection note, sales or purchase order, or physical stock voucher opens it on its own screen
+  for alteration; Ctrl+A saves it under the same number. A voucher the screen cannot hold exactly
+  (a line spread over two godowns, a manufacturing journal) opens for display with the reason.
 - **Alter a saved invoice** (round s33). Enter on a sales, purchase, credit or debit note
   invoice in the day book or a report opens it on the invoice screen for alteration, in its own
   mode; the tax is worked out again and Ctrl+A saves it under the same number. An invoice whose

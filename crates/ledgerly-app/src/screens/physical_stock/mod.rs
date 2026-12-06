@@ -12,6 +12,7 @@
 //! difference. The engine takes a shortage out at the item's costing method and refuses an
 //! excess, whose value no page gives, and the screen shows its reason.
 
+mod alter;
 mod draft;
 mod draw;
 
@@ -27,6 +28,7 @@ use crate::keymap::{self, Action, Keymap};
 use crate::screen::KeyHint;
 use crate::screens::create_on_top::{CreateOnTop, OnTop};
 use crate::screens::item_invoice::extras::Extras;
+use crate::screens::stock_alter::{self, StockAlteration};
 use crate::screens::stock_journal::asks_godown;
 use crate::screens::voucher_entry::{OpenError, format_entry_date, parse_entry_date};
 use crate::shell::submit::{self, CommandReply};
@@ -98,6 +100,8 @@ pub struct PhysicalStockScreen {
     /// The engine's quantities held on the day before the count, as asked for that count date.
     held: Option<(Date, Result<Vec<StockPosition>, String>)>,
     held_ticket: Option<(Date, Ticket<HeldReply>)>,
+    /// The saved count this screen alters (round s33), with the draft it opened as.
+    alteration: Option<Box<StockAlteration<CountDraft>>>,
 }
 
 impl std::fmt::Debug for PhysicalStockScreen {
@@ -173,6 +177,73 @@ impl PhysicalStockScreen {
             extras: Extras::default(),
             held: None,
             held_ticket: None,
+            alteration: None,
+        }
+    }
+
+    /// Opens saved physical stock voucher `id` for alteration (round s33; the rules are in the `stock_alter` module): the
+    /// draft holds its date, counts and narration, and saving sends `AlterVoucher` for the same
+    /// id.
+    ///
+    /// `Unsupported` when the rows cannot hold the voucher without changing it; the caller shows
+    /// the voucher for display instead.
+    ///
+    /// # Errors
+    /// [`OpenError`] when the voucher or its type is missing, or the type is inactive.
+    pub fn alter(
+        books: &Books,
+        id: ledgerly_core::VoucherId,
+        fy: FinancialYear,
+    ) -> Result<Outcome<Self>, OpenError> {
+        let stored = books
+            .vouchers
+            .get(&id)
+            .ok_or(OpenError::UnknownVoucher(id))?;
+        let vt = books
+            .masters
+            .voucher_types
+            .get(&stored.type_id)
+            .ok_or(OpenError::UnknownVoucherType(stored.type_id))?;
+        if !vt.active {
+            return Err(OpenError::Inactive(vt.name.clone()));
+        }
+        if vt.base != BaseVoucherKind::PhysicalStock {
+            return Ok(Outcome::unsupported(
+                alter::WHAT,
+                format!("'{}' is not a physical stock voucher type", vt.name),
+            ));
+        }
+        let masters = &books.masters;
+        let draft =
+            match stock_alter::checked(alter::WHAT, stored, alter::draft_of(stored, masters), |d| {
+                d.build(masters, fy).map_err(|e| e.to_string())
+            }) {
+                Outcome::Value(d) => d,
+                Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
+            };
+        let mut screen = Self::for_type(vt.id, vt.name.clone(), fy, stored.date);
+        screen.draft = draft.clone();
+        screen.alteration = Some(Box::new(StockAlteration {
+            stored: stored.clone(),
+            opened: draft,
+            saved: false,
+        }));
+        Ok(Outcome::Value(screen))
+    }
+
+    /// The saved count this screen alters, if it alters one.
+    #[must_use]
+    pub fn altering(&self) -> Option<&ledgerly_model::Voucher> {
+        self.alteration.as_ref().map(|a| &a.stored)
+    }
+
+    /// Whether anything is typed: in alteration, whether the draft differs from the one it
+    /// opened as.
+    #[must_use]
+    pub fn is_typed(&self) -> bool {
+        match &self.alteration {
+            Some(a) => self.draft != a.opened,
+            None => !self.draft.is_blank(),
         }
     }
 
@@ -252,7 +323,10 @@ impl PhysicalStockScreen {
     pub fn save(&mut self, masters: &Masters) {
         match self.draft.build(masters, self.fy) {
             Ok(v) => {
-                self.outbox = Some(v);
+                self.outbox = Some(match &self.alteration {
+                    Some(a) => stock_alter::merged(&a.stored, &v),
+                    None => v,
+                });
                 self.notice = Some(CountNotice::Info("Checking with the engine...".to_owned()));
             }
             Err(e) => self.notice = Some(CountNotice::Error(e.to_string())),
@@ -269,6 +343,11 @@ impl PhysicalStockScreen {
     /// nothing was saved.
     pub fn finish_post(&mut self, reply: CommandReply) {
         match reply {
+            CommandReply::Booked(_) if self.alteration.is_some() => {
+                if let Some(a) = self.alteration.as_mut() {
+                    a.saved = true;
+                }
+            }
             CommandReply::Booked(_) => {
                 self.draft = CountDraft::new(self.draft.type_id, self.draft.date_text.clone());
                 self.extras.forget_number();
@@ -515,6 +594,10 @@ impl PhysicalStockScreen {
         let draft = self
             .draft
             .build(&books.masters, self.fy)
+            .map(|v| match &self.alteration {
+                Some(a) => stock_alter::merged(&a.stored, &v),
+                None => v,
+            })
             .map_err(|e| e.to_string());
         let worker = ctx.api.as_ref();
         if self.extras.gate.drive(worker, draft) {
@@ -525,6 +608,10 @@ impl PhysicalStockScreen {
     /// Asks the engine for the number the voucher will get.
     fn drive_number(&mut self, ui: &Ui, ctx: &AppCtx) {
         self.drive_gate(ui, ctx);
+        // An alteration keeps its number.
+        if self.alteration.is_some() {
+            return;
+        }
         let Some(worker) = ctx.api.as_ref() else {
             return;
         };
@@ -598,8 +685,12 @@ impl PhysicalStockScreen {
             return;
         };
         if let Some(v) = self.take_save_request() {
-            let shown = self.extras.number_shown(&v);
-            self.posting = Some(submit::send_shown_voucher(worker, Vec::new(), v, shown));
+            self.posting = Some(if self.alteration.is_some() {
+                submit::send_alteration_with(worker, Vec::new(), v)
+            } else {
+                let shown = self.extras.number_shown(&v);
+                submit::send_shown_voucher(worker, Vec::new(), v, shown)
+            });
             ui.ctx().request_repaint();
         }
     }
@@ -610,11 +701,27 @@ impl Screen for PhysicalStockScreen {
         true
     }
 
-    fn title(&self, _tr: &Tr) -> String {
+    fn title(&self, tr: &Tr) -> String {
+        if let Some(a) = &self.alteration {
+            // Mock `physical-stock.alter`: "Physical Stock alteration 1", named by the type.
+            return tr.tf(
+                "voucher.alter.title",
+                &[
+                    ("type", &tr.lit(&self.type_name)),
+                    ("number", a.stored.number.as_deref().unwrap_or_default()),
+                ],
+            );
+        }
         self.type_name.clone()
     }
 
     fn subtitle(&self, tr: &Tr) -> Option<String> {
+        if let Some(a) = &self.alteration {
+            return Some(tr.tf(
+                "voucher.alter.subtitle",
+                &[("date", &format_entry_date(a.stored.date))],
+            ));
+        }
         let text = tr
             .lit("the quantity counted in each godown \u{b7} the books are adjusted to the count");
         Some(match self.keymap.shortcut_label(Action::NewPhysicalStock) {

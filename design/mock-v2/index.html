@@ -490,7 +490,12 @@ body.reduce-motion .skel{animation:none;background-image:none}
  {"id":"sales-invoice.saved","kind":"happy","hash":"screen=sales-invoice&state=saved","title":"Sales invoice, saved","description":"A fresh invoice opens after saving, with a toast naming the voucher saved."},
  {"id":"sales-invoice.export","kind":"happy","hash":"screen=sales-invoice&state=export","title":"Sales invoice, export under LUT","description":"A sale to a buyer outside India through a sales ledger whose nature of transaction is Exports – LUT/Bond: the place of supply is outside India and not asked, the shipping bill and port are asked, the country comes from the party; under LUT no IGST is charged."},
  {"id":"sales-invoice.export-port-error","kind":"validation-error","hash":"screen=sales-invoice&state=export-port-error","title":"Sales invoice, export port code too long","description":"Round s32: the export's port code has seven characters. The GSTR-1 data capture page shows a port code of 6 characters and says the offline tool gives a validation error for a longer one, so Enter stays on the field and saving is refused, saying how many characters were typed."},
+ {"id":"sales-invoice.alter-cash","kind":"happy","hash":"screen=sales-invoice&state=alter-cash","title":"Cash sale alteration","description":"Enter on SI/0415, a counter sale paid in cash: the invoice opens for alteration with the buyer, its lines and narration. The amount was received in Cash, which stays as saved; the bill-wise panel is not shown, since cash keeps no bills. Ctrl+A saves the change."},
  {"id":"sales-invoice.alter","kind":"happy","hash":"screen=sales-invoice&state=alter","title":"Sales alteration","description":"Enter on SI/0412 in the day book: the saved item invoice opens on the invoice screen with its party, place, lines and narration. The number and the mode stay; the engine works the tax out again; Ctrl+A saves the change."},
+ {"id":"stock-journal.alter","kind":"happy","hash":"screen=stock-journal&state=alter","title":"Stock journal alteration","description":"Enter on SJ/0001 in the day book: the saved transfer opens with its Source and Destination lines and narration. The number stays; Ctrl+A saves the change, Esc goes back."},
+ {"id":"stock-note.alter","kind":"happy","hash":"screen=stock-note&state=alter","title":"Delivery note alteration","description":"Enter on a saved delivery note in the day book: its party, lines, tracking number and narration as saved. The number stays; Ctrl+A saves the change."},
+ {"id":"order.alter","kind":"happy","hash":"screen=order&state=alter","title":"Sales order alteration","description":"Enter on SO/0001 in the day book: its party, lines with their Order No. and Due on, and narration as saved. Ctrl+A saves the change."},
+ {"id":"physical-stock.alter","kind":"happy","hash":"screen=physical-stock&state=alter","title":"Physical stock alteration","description":"Enter on a saved physical stock voucher: the items, godowns and quantities counted, with the engine's book quantity on the date without this voucher. Ctrl+A saves the change."},
  {"id":"sales-invoice.tcs","kind":"happy","hash":"screen=sales-invoice&state=tcs","title":"Sales invoice with TCS","description":"A sale of scrap in the TCS company: Alt+T shows the engine's TCS working (provision, nature of goods, buyer and rate, the sale, tax) and the lines saving posts."},
  {"id":"purchase-bill.choose","kind":"empty","hash":"screen=purchase-bill&state=choose","title":"Bill photo, choose a file","description":"Ctrl+Alt+O: the path of a bill photo (PNG or JPEG) or PDF is typed; Enter reads it on this computer. Nothing is read or kept until then."},
  {"id":"purchase-bill.ledger-lines","kind":"validation-error","hash":"screen=purchase-bill&state=ledger-lines","title":"Bill photo, choose the purchase ledger","description":"What the bill reader reads today: the printed supplier, bill number, date, taxable value, tax and total, drafted as ledger lines with a box on the image for each. The taxable value names no purchase ledger, so the person chooses one; the engine checks the draft after every choice and its verdict is the check line. Item rows are not read yet."},
@@ -564,6 +569,7 @@ body.reduce-motion .skel{animation:none;background-image:none}
  {"id":"payroll.attendance-voucher","kind":"happy","hash":"screen=payroll&state=attendance-voucher","title":"Payroll, attendance voucher creation","description":"Alt+C on the attendance tab: voucher 3 of 31-12-2026 for the Factory, Ravi Patil and Arjun Rao each 31 days Present, with a narration; the values are as typed and nothing is added up."},
  {"id":"payroll.attendance-autofill","kind":"happy","hash":"screen=payroll&state=attendance-autofill","title":"Payroll, attendance autofill","description":"Ctrl+F on a new attendance voucher: Attendance Autofill for 31-12-2026, the Factory, Present, 31 as the default value, sorted by employee name."},
  {"id":"payroll.attendance-refused","kind":"validation-error","hash":"screen=payroll&state=attendance-refused","title":"Payroll, attendance voucher deletion refused","description":"Alt+D on November's attendance voucher, answered Y: the engine refuses, since the posted November salary, PF and ESI vouchers 9, 10 and 11 were worked from it."},
+ {"id":"payroll.voucher-alter","kind":"happy","hash":"screen=payroll&state=voucher-alter","title":"Payroll voucher alteration","description":"Enter on journal 7, the Office salary for October 2026, in the day book: the payroll voucher opens for alteration with its process, month and group as posted. The payroll ledger, the voucher date and the narration can change; the engine works the pay out again for the same employees and month, and Ctrl+A saves it under the same number."},
  {"id":"payroll.process","kind":"happy","hash":"screen=payroll&state=process","title":"Payroll, process salary","description":"The Office salary for November 2026 filled by the engine: Meera Shah's salary and income tax spread over the months left, and the journal that posting makes."},
  {"id":"payroll.pick-employee","kind":"happy","hash":"screen=payroll&state=pick-employee","title":"Payroll, choosing the employee","description":"F4 on the pay slip: the list of employees with their employee numbers, the cursor on Ravi Patil. Typing filters it by name; Up, Down and Enter choose; Esc closes it. On the pay sheet, attendance and statutory tabs F4 lists the employee groups and All employees."},
  {"id":"payroll.pick-month","kind":"happy","hash":"screen=payroll&state=pick-month","title":"Payroll, choosing the month","description":"Alt+F2 on the attendance tab: the months the engine has a posted salary or an attendance voucher for, newest first, the cursor on November 2026. A month with attendance vouchers and no salary is listed as attendance only, so its vouchers can be shown and altered."},
@@ -1902,6 +1908,13 @@ const INV_SEED={
     change the type from Item Invoice to Accounting Invoice is not provided in the voucher alteration mode", accounting FAQ,
     help.tallysolutions.com/tally-prime/accounting/accounting-faq/, read 2026-12-06), so no Ctrl+H button. */
  alter:{party:'sgt',date:'14-11-2026',lines:[['lat16',25,R(3850)],['noz6',67,R(505)]],no:'SI/0412'},
+ /* Round s33: SI/0415, a counter sale (crates/ledgerly-sample/assets/godavari.toml): 4 hand sprayers at 1,450.00 and 6 pickaxes
+    at 640.00 to the unregistered cash buyer on 18 Nov 2026, the amount received in Cash. The product takes Cash or a bank as the
+    Party A/c name of a cash sale, with the buyer in Party Details ("Select Cash or Bank for cash sales and the party name for
+    credit sales", help.tallysolutions.com/tally-prime/sales-process/sales-of-goods-services/, read 2026-12-06), and opens a
+    saved voucher in alteration mode (help.tallysolutions.com/edit-log-for-masters-transactions/, read 2026-12-06). The ledger
+    the amount was received in stays as saved; cash keeps no bills, so there is no bill-wise panel. */
+ 'alter-cash':{party:'cashsale',date:'18-11-2026',lines:[['spr16',4,R(1450)],['pick',6,R(640)]],no:'SI/0415',cash:'Cash'},
  /* Round s25: a company with a second godown, Store Room (GODOWNS below). Enter on the item opens Stock Item Allocations:
     godown and quantity per row, End of List on an empty godown, and the line's quantity is the sum
     (help.tallysolutions.com/tally/inventory-storage-using-godowns-locations-tally/ and the godowns FAQ, read 2026-11-29). */
@@ -2122,7 +2135,7 @@ SCREENS['sales-invoice']={title:'Sales invoice',default:'default',
   if(INV.lines.length<4&&st!=='validation-error')INV.lines.push({item:null,qty:null,rate:null,text:''});
   const p=LED[INV.party]; const locked=ddiff(INV.date,CO.lock)<=0;
   const gc=p.gstin?gstinCheck(p.gstin):null;
-  const alt=st==='alter';
+  const alt=st==='alter'||st==='alter-cash';
   return `${alt?phead([['Home',hashFor('home')],['Day book',hashFor('day-book')],[`Sales alteration ${INV.no}`]],`Sales alteration <span class="t2" style="font-weight:500">${INV.no}</span>`,`Altering the saved voucher of ${INV.date} · Ctrl+A saves the change; the number stays`,
     `<button class="btn" data-cmd="more">More details ${kb('Ctrl+I')}</button><button class="btn primary" data-cmd="save">${ic('save')}Save ${kb('Ctrl+A')}</button>`)
    :phead([['Home',hashFor('home')],['Sales invoice']],`Sales invoice <span class="t2" style="font-weight:500">${INV.no}</span>`,'Item invoice · GST is worked out as you type',
@@ -2131,7 +2144,8 @@ SCREENS['sales-invoice']={title:'Sales invoice',default:'default',
    ${locked?`<div class="lockbar">${ic('lock')}<span><b>Period locked.</b> ${fmtDate(INV.date)} is on or before ${fmtDate(CO.lock)}. You can look, but saving is blocked. Press ${kb('F2')} to change the date.</span></div>`:''}
    <div class="vhead">
     <div class="fld"><label>Date ${kb('F2')}</label><div class="ro">${fmtDate(INV.date)} ${locked?badge('Locked','b-bad','lock'):''}</div></div>
-    <div class="fld span2"><label for="v-party">Party</label><input id="v-party" class="flow" data-ta="party" value="${esc(p.name)}" autocomplete="off"><span class="hint" id="v-party-hint"></span></div>
+    ${s.cash?`<div class="fld"><label>Received in</label><div class="ro">${esc(s.cash)}<span class="t2">&nbsp;· as saved</span></div></div>`:''}
+    <div class="fld span2"><label for="v-party">${s.cash?'Buyer':'Party'}</label><input id="v-party" class="flow" data-ta="party" value="${esc(p.name)}" autocomplete="off"><span class="hint" id="v-party-hint"></span></div>
     ${p.overseas?'<div class="fld"><label>Place of supply</label><div class="ro">Outside India</div></div>':`<div class="fld"><label for="v-pos">Place of supply</label><input id="v-pos" class="flow" data-ta="pos" value="${p.st} ${STATES[p.st]}" autocomplete="off"></div>`}
     <div class="fld"><label>Party GSTIN</label><div class="ro" id="v-gstin">${p.gstin?`${p.gstin} ${gc.ok?badge('Check OK','b-ok','check'):badge('Invalid','b-bad','x')}`:p.overseas?'<span class="t2">Outside India: no GSTIN</span>':'<span class="t2">Unregistered (B2C)</span>'}</div></div>
     <div class="fld"><label>Sales ledger</label><div class="ro">${esc(s.ledger||'Sales')}</div></div>
@@ -2144,7 +2158,7 @@ SCREENS['sales-invoice']={title:'Sales invoice',default:'default',
    </div>
    <table class="lines" id="lines"><thead><tr><th class="n">#</th><th>Item</th><th style="width:70px">HSN</th><th style="width:90px" class="num">Qty</th><th style="width:60px">Unit</th><th style="width:120px" class="num">Rate</th>${s.disc?'<th style="width:64px" class="num">Disc %</th><th style="width:108px" class="num">Typed amount</th>':''}<th style="width:60px" class="num">GST</th><th style="width:140px" class="num">Amount</th></tr></thead><tbody></tbody></table>
    <div class="vfoot"><div class="stack">
-     <div class="fld"><label for="v-narr">Narration ${kb('Alt+R')} <span class="meta">recalls the last one for this party</span></label><input id="v-narr" class="flow" value="${st==='default'||st==='save-confirm'||st==='mode-list'?'Against PO SGT/PO/1131':st==='alter'?'Against PO SGT/PO/1123':''}"></div>
+     <div class="fld"><label for="v-narr">Narration ${kb('Alt+R')} <span class="meta">recalls the last one for this party</span></label><input id="v-narr" class="flow" value="${st==='default'||st==='save-confirm'||st==='mode-list'?'Against PO SGT/PO/1131':st==='alter'?'Against PO SGT/PO/1123':st==='alter-cash'?'Counter sale':''}"></div>
      <div id="v-errs"></div><div class="pos" id="v-pos-note"></div>${s.src?`<div class="meta">${esc(s.src)}</div>`:''}
      <div class="meta" id="v-after"></div></div>
     <div><div class="taxbox" id="taxbox"></div><div class="words" id="v-words"></div></div></div>
@@ -2185,7 +2199,7 @@ SCREENS['sales-invoice']={title:'Sales invoice',default:'default',
   if(st==='item-list'){TA.quiet=false;const it=$$('#lines .li-item').find(x=>!x.value);if(it){it.value='p';it.focus();taOpen(it,'item')}}
   else if(st==='validation-error'){const e=$('#lines tr[data-i="1"] .li-qty');e&&e.focus()}
   else if(st==='export-port-error'){const e=$('#v-port');e&&e.focus()}
-  else if(st==='alter'){const f=$('#lines .li-item');f&&f.focus()}
+  else if(st==='alter'||st==='alter-cash'){const f=$('#lines .li-item');f&&f.focus()}
   else if(st==='saved'||st==='default'||st==='gst-inter-state'||st==='b2c'||st==='export'||st==='price-level'){const f=$$('#lines .li-item').find(x=>!x.value);(st==='saved'?$('#v-party'):f||$('#v-party')).focus()}
   else if(st==='save-confirm'){$('#savebar .btn.ok').focus()}
   else if(st==='godown-allocation'||st==='batch-allocation'){const g=$('#alloc-next');g&&g.focus()}
@@ -2193,6 +2207,7 @@ SCREENS['sales-invoice']={title:'Sales invoice',default:'default',
   if(st==='mode-list')modeList(0);
  },
  key(k,e,st){
+  if(st==='alter-cash'){if(k==='Ctrl+A'||k==='Ctrl+S'){go(hashFor('day-book'));toast('Altered Sales SI/0415 (mock).',true);return true}if(k==='Escape'){go(hashFor('day-book'));return true}}
   if(st==='alter'){if(k==='Ctrl+A'||k==='Ctrl+S'){go(hashFor('day-book','altered-invoice'));return true}if(k==='Escape'){go(hashFor('day-book'));return true}
    if(k==='Ctrl+H'){toast('The mode of a saved invoice does not change in alteration.');return true}}
   if(k==='Ctrl+A'||k==='Ctrl+S'){if(invErrors().length){recalcInv(false);toast('Cannot save yet: fix the items marked in red.');return true}window.__lastInv={party:LED[INV.party].name,total:invTotals().total};go(hashFor('sales-invoice','saved'),'toast-in');return true}
@@ -2201,9 +2216,9 @@ SCREENS['sales-invoice']={title:'Sales invoice',default:'default',
   if(k==='Ctrl+H'){modeList(st==='as-voucher'?2:0);return true}
   if(k==='Ctrl+D'){const r=document.activeElement&&document.activeElement.closest('tr[data-i]');if(r){INV.lines.splice(+r.dataset.i,1);buildLines();recalcInv(true)}return true}
   return false},
- cmd(c,el,p){const st=p&&p.state;if(c==='save'&&st==='alter'){go(hashFor('day-book','altered-invoice'));return}if(c==='save'){go(hashFor('sales-invoice','saved'),'toast-in')}if(c==='nosave')go(hashFor('sales-invoice','default'));if(c==='mode'){modeList(st==='as-voucher'?2:0);return}if(c==='more')toast('Not drawn in this mock.')},
- back(st){return st==='save-confirm'?hashFor('sales-invoice'):st==='alter'?hashFor('day-book'):hashFor('home')},
- keys(st){return st==='alter'?[['','Sales alteration SI/0412'],['Enter','Next field'],['Shift+Enter','Previous'],['Ctrl+D','Delete line'],['Ctrl+A','Save'],['Esc','Back']]:st==='save-confirm'?[['','Confirm save'],['Enter','Yes'],['Esc','No']]:st==='tcs'?[['','Sales invoice'],['Enter','Next field'],['Alt+T','Work out TDS or TCS'],['Ctrl+A','Save'],['Esc','Back']]:[['','Sales invoice'],['Enter','Next field'],['Shift+Enter','Previous'],['↑ ↓','List'],['Alt+C','Create master'],['Ctrl+D','Delete line'],['Ctrl+A','Save'],['Esc','Back']]}
+ cmd(c,el,p){const st=p&&p.state;if(c==='save'&&st==='alter'){go(hashFor('day-book','altered-invoice'));return}if(c==='save'&&st==='alter-cash'){go(hashFor('day-book'));toast('Altered Sales SI/0415 (mock).',true);return}if(c==='save'){go(hashFor('sales-invoice','saved'),'toast-in')}if(c==='nosave')go(hashFor('sales-invoice','default'));if(c==='mode'){modeList(st==='as-voucher'?2:0);return}if(c==='more')toast('Not drawn in this mock.')},
+ back(st){return st==='save-confirm'?hashFor('sales-invoice'):st==='alter'||st==='alter-cash'?hashFor('day-book'):hashFor('home')},
+ keys(st){return st==='alter'||st==='alter-cash'?[['',`Sales alteration ${st==='alter-cash'?'SI/0415':'SI/0412'}`],['Enter','Next field'],['Shift+Enter','Previous'],['Ctrl+D','Delete line'],['Ctrl+A','Save'],['Esc','Back']]:st==='save-confirm'?[['','Confirm save'],['Enter','Yes'],['Esc','No']]:st==='tcs'?[['','Sales invoice'],['Enter','Next field'],['Alt+T','Work out TDS or TCS'],['Ctrl+A','Save'],['Esc','Back']]:[['','Sales invoice'],['Enter','Next field'],['Shift+Enter','Previous'],['↑ ↓','List'],['Alt+C','Create master'],['Ctrl+D','Delete line'],['Ctrl+A','Save'],['Esc','Back']]}
 };
 function buildLines(){
   const tb=$('#lines tbody');tb.innerHTML='';const errs=invErrors();
@@ -2989,6 +3004,19 @@ function payAttFill(v){return payPick('Type of transaction','Attendance Autofill
   +payIn('Default value to fill',v.value)+payPick('Sort by',v.order)}
 SCREENS.payroll={title:'Payroll',default:'pay-sheet',
  render(st){
+  /* Round s33: journal 7, the Office salary for October 2026 (crates/ledgerly-sample/src/payroll.rs: Meera Shah, a flat
+     1,56,250.00 a month with income tax spread at 13,867.00 a month from April), opened from the day book in alteration
+     mode (help.tallysolutions.com/edit-log-for-masters-transactions/, read 2026-12-06). The payroll auto-fill takes the
+     process, the period, the group and the payroll ledger; the process, month and group stay as posted, and the engine
+     works the pay out again. Net 1,56,250.00 - 13,867.00 = 1,42,383.00. */
+  if(st==='voucher-alter')return phead([['Home',hashFor('home')],['Day book',hashFor('day-book')],['Payroll voucher alteration 7']],'Payroll voucher alteration <span class="t2" style="font-weight:500">7</span>','Altering the saved voucher of 31-10-2026 · Ctrl+A saves the change; the number stays',
+    `<button class="btn primary" data-cmd="save">${ic('save')}Save ${kb('Ctrl+A')}</button>`)+`<div class="grid g-main"><div class="card pad"><h2>Salary, Office, October 2026</h2>
+    <div class="grid g2" style="margin:8px 0 12px"><div class="fld"><label>Process for</label><div class="ro">Salary</div></div><div class="fld"><label>Employee group</label><div class="ro">Office</div></div>
+     <div class="fld"><label>Period</label><div class="ro">01-10-2026 to 31-10-2026</div></div><div class="fld"><label for="pa-date">Voucher date</label><input id="pa-date" class="flow" value="31-10-2026"></div>
+     <div class="fld"><label for="pa-ledger">Payroll ledger</label><input id="pa-ledger" class="flow" value="Salary Payable"></div><div class="fld"><label for="pa-narr">Narration</label><input id="pa-narr" class="flow" value="Salary for October 2026"></div></div>
+    <h2>Journal ${prov('eng','engine')}</h2><table class="t"><thead><tr><th>Ledger</th><th class="num">Debit</th><th class="num">Credit</th></tr></thead><tbody>
+     <tr><td>Staff Salary</td><td class="num">${inr(R(156250))}</td><td></td></tr><tr><td>TDS on Salary</td><td></td><td class="num">${inr(R(13867))}</td></tr><tr><td>Salary Payable</td><td></td><td class="num">${inr(R(142383))}</td></tr></tbody></table></div>
+    <div class="card pad"><h2>Alteration</h2><ul class="t2" style="padding-left:18px;margin:0;display:grid;gap:6px"><li>The process, the month and the employees stay as posted.</li><li>The engine works the pay out again; a voucher whose pay is not what the engine works out today is not altered here.</li><li>A salary whose contributions or later salaries were worked from it is not altered until they are cancelled.</li></ul></div></div>`;
   const off=st==='not-set'||st==='settings-new'||st==='not-maintained';
   const head=phead([['Home',hashFor('home')],['Payroll']],'Payroll',st==='not-maintained'?`${PAYCO.name} · payroll not maintained`:st==='statutory-off'?`${PAYCO.name} · payroll statutory off`:off?`${PAYCO.name} · payroll not set`:`${PAYCO.name} · PF ${PAYCO.pf} · ESI ${PAYCO.esi}`,
    `${off?`<button class="btn" disabled title="Record the payroll settings and an employee first.">Process ${kb('Ctrl+F4')}</button>`:`<button class="btn" data-go="${hashFor('payroll','process')}">Process ${kb('Ctrl+F4')}</button>`}`)+(off?'':payTabs(st));
@@ -3135,7 +3163,8 @@ SCREENS.payroll={title:'Payroll',default:'pay-sheet',
     <tr class="total"><td>Total ${prov('eng','engine')}</td>${[22800,8000,2736,231,400].map(a=>`<td class="num">${inr(R(a))}</td>`).join('')}<td class="num">${inr(R(27433))}</td></tr></tbody></table>
    <p class="meta" style="padding:10px 16px">Earnings ${inr(R(30800))} · deductions ${inr(R(3367))} · from the posted salary vouchers. ${kb('Enter')} opens the pay slip.</p></div>`;
  },
- key(k,e,st){if(isTyping())return false;const off=s=>s==='not-set'||s==='settings-new';
+ key(k,e,st){if(st==='voucher-alter'){if(k==='Ctrl+A'||k==='Ctrl+S'){go(hashFor('day-book'));toast('Altered Journal 7 (mock).',true);return true}if(k==='Escape'){go(hashFor('day-book'));return true}return false}
+  if(isTyping())return false;const off=s=>s==='not-set'||s==='settings-new';
   const tabs={'1':'pay-sheet','2':'pay-slip','3':'attendance','4':'process','5':'statutory','6':'income-tax','7':'settings-view'};
   if((st==='settings-view'||st==='masters')&&(k==='Alt+Right'||k==='Alt+Left')){toast('Shows the next or the previous kind of master (mock).');return true}
   if(st==='not-set'&&k==='Ctrl+Enter'){go(hashFor('payroll','settings-new'));return true}
@@ -3206,7 +3235,7 @@ SCREENS.payroll={title:'Payroll',default:'pay-sheet',
   return false},
  cmd(c){},
  back(){return hashFor('home')},
- keys(st){if(st==='not-set')return [['','Payroll'],['Ctrl+Enter','Payroll settings'],['Esc','Back']];
+ keys(st){if(st==='voucher-alter')return [['','Payroll voucher alteration 7'],['Enter','Next field'],['Ctrl+A','Save'],['Esc','Back']];if(st==='not-set')return [['','Payroll'],['Ctrl+Enter','Payroll settings'],['Esc','Back']];
   if(st==='not-maintained')return [['','Payroll'],['F11','Features'],['Esc','Back']];
   if(st==='features'||st==='features-refused')return [['','Company features'],['Up/Down','Field'],['Space','Yes/No'],['Ctrl+A','Save'],['Esc','Cancel']];
   if(st==='statutory-off')return [['','Payroll'],['Alt+Left/Right','Kind'],['F11','Features'],['1-7','Tabs'],['Esc','Back']];
@@ -4426,12 +4455,21 @@ SCREENS.contra = {title:'Contra',default:'default',
    Room to Main Location, 4 x 5,400.00 = 21,600.00 on each side. Production: 2 rolls of lateral at 3,120.00 = 6,240.00 and
    4 nozzle sets at 395.00 = 1,580.00 consumed, 7,820.00 on the Source side; 1 drip kit produced at 7,820.00. Refusal: 4
    leave and 3 arrive; the engine refuses a stock discrepancy (crates/ledgerly-stock/src/journal.rs). */
+/* Round s33: a saved stock voucher opened with Enter in the day book, in alteration mode
+   (help.tallysolutions.com/edit-log-for-masters-transactions/, read 2026-12-06); Ctrl+A saves the change, the type and the
+   number stay, Esc goes back to the day book. */
+function stockAltHead(title,no,date){
+  return phead([['Home',hashFor('home')],['Day book',hashFor('day-book')],[`${title} alteration ${no}`]],`${title} alteration <span class="t2" style="font-weight:500">${no}</span>`,`Altering the saved voucher of ${date} · Ctrl+A saves the change; the number stays`,
+   `<button class="btn primary" data-cmd="save">${ic('save')}Save ${kb('Ctrl+A')}</button>`);
+}
+const STOCK_ALT_KEYS=(t)=>[['',t],['Enter','Next field'],['Ctrl+D','Delete line'],['Ctrl+A','Save'],['Esc','Back']];
+const stockAltKey=(k)=>{if(k==='Ctrl+A'||k==='Ctrl+S'){go(hashFor('day-book'));toast('Altered (mock).',true);return true}if(k==='Escape'){go(hashFor('day-book'));return true}return false};
 SCREENS['stock-journal'] = {title:'Stock journal',default:'default',
  render(st){
   if(st.startsWith('manufacture')) return mfgRender(st);
   if(st==='batch') return sjBatchRender();
   const kit=GODOWN_KIT, L=ITEM.lat16, N=ITEM.noz6;
-  const rows = st==='transfer'?{src:[[kit.name,'Store Room',4,kit.unit,kit.cost]],dst:[[kit.name,'Main Location',4,kit.unit,kit.cost]]}
+  const rows = st==='transfer'||st==='alter'?{src:[[kit.name,'Store Room',4,kit.unit,kit.cost]],dst:[[kit.name,'Main Location',4,kit.unit,kit.cost]]}
    : st==='production'?{src:[[L.name,'Main Location',2,L.unit,L.cost],[N.name,'Main Location',4,N.unit,N.cost]],dst:[[kit.name,'Main Location',1,kit.unit,R(7820)]]}
    : st==='validation-error'?{src:[[kit.name,'Store Room',4,kit.unit,kit.cost]],dst:[[kit.name,'Main Location',3,kit.unit,kit.cost]]}
    : {src:[],dst:[]};
@@ -4441,21 +4479,21 @@ SCREENS['stock-journal'] = {title:'Stock journal',default:'default',
     ${lines.map((l,i)=>`<tr><td class="n">${i+1}</td><td><input value="${esc(l[0])}" aria-label="Item"></td><td class="t2">${esc(l[1])}</td><td class="num" style="${bad&&side.startsWith('Destination')?'color:var(--bad)':''}">${l[2]} ${esc(l[3])}</td><td class="num">${inr(l[4])}</td><td class="num">${inr(l[2]*l[4])}</td></tr>`).join('')}
     <tr class="${first&&!lines.length?'active':''}"><td class="n">${lines.length+1}</td><td><input ${first&&!lines.length?'id="sj-first"':''} placeholder="Next item, or Enter on empty to end the list" aria-label="Item"></td><td></td><td></td><td></td><td></td></tr></tbody></table>
     <div class="taxrow" style="padding:6px 12px 10px"><span class="lab">Total ${prov('eng','engine')}</span><span class="num">${lines.length?inr(sum(lines)):''}</span></div></div>`;
-  const note = st==='transfer'?'The drip kits move to Main Location; the item\'s value is unchanged and no account changes.'
+  const note = st==='transfer'||st==='alter'?'The drip kits move to Main Location; the item\'s value is unchanged and no account changes.'
    : st==='production'?'The consumed items leave at their cost; the drip kit comes in at 7,820.00.':'A stock journal changes stock only, no account.';
-  return `${phead([['Home',hashFor('home')],['Stock journal']],`Stock journal <span class="t2" style="font-weight:500">SJ/0001</span>`,'Alt+F7 · stock moved between godowns, consumed or produced · no account changes',
+  return `${st==='alter'?stockAltHead('Stock journal','SJ/0001','21-11-2026'):phead([['Home',hashFor('home')],['Stock journal']],`Stock journal <span class="t2" style="font-weight:500">SJ/0001</span>`,'Alt+F7 · stock moved between godowns, consumed or produced · no account changes',
    `<button class="btn primary" data-cmd="save" ${st==='default'?'disabled':''}>${ic('save')}Save ${kb('Ctrl+A')}</button>`)}
   ${vsheetOpen(`<div class="fld"><label>Date ${kb('F2')}</label><div class="ro">21 Nov 2026</div></div>`)}
    ${table('Source (Consumption)',rows.src,true)}${table('Destination (Production)',rows.dst,false)}
-   <div class="vfoot"><div class="stack"><div class="fld"><label>Narration</label><input value="${st==='transfer'?'Kits moved to the shop floor':''}"></div>
+   <div class="vfoot"><div class="stack"><div class="fld"><label>Narration</label><input value="${st==='transfer'||st==='alter'?'Kits moved to the shop floor':''}"></div>
     ${bad?errNote([`Drip kit, 1 acre: the Source and Destination quantities of the item differ; the product records the difference as a stock discrepancy, whose value its pages do not give.`]):`<div class="meta">${note}</div>`}</div><div></div></div>
   </div>`;
  },
  mount(st){const i=st==='manufacture'?$('#mj-rate'):st==='manufacture-unsupported'?$('#mj-qty'):($('#sj-rate')||$('#sj-first')||$('.lines input'));i&&i.focus()},
- key(k){if(k==='Ctrl+A'||k==='Ctrl+S'){toast('SJ/0001 saved (mock).',true);return true}return false},
+ key(k,e,st){if(st==='alter')return stockAltKey(k);if(k==='Ctrl+A'||k==='Ctrl+S'){toast('SJ/0001 saved (mock).',true);return true}return false},
  cmd(c){if(c==='save')toast('Saved (mock).',true)},
- back(){return hashFor('home')},
- keys(){return [['','Stock journal'],['Enter','Next field'],['Ctrl+H','Use for Manufacturing Journal'],['Ctrl+D','Delete line'],['Ctrl+A','Save'],['Esc','Back']]}
+ back(st){return st==='alter'?hashFor('day-book'):hashFor('home')},
+ keys(st){if(st==='alter')return STOCK_ALT_KEYS('Stock journal alteration SJ/0001');return [['','Stock journal'],['Enter','Next field'],['Ctrl+H','Use for Manufacturing Journal'],['Ctrl+D','Delete line'],['Ctrl+A','Save'],['Esc','Back']]}
 };
 
 /* Stock journal by batch (round s27): the Stock Journal page
@@ -4569,6 +4607,10 @@ SCREENS.bom = {title:'Bill of materials',default:'default',
    that number; the notes already posted in the rejection, bills pending and invoice states were numbered DlvN/0001 and
    RN/0001 by hand (ui_snapshots `GodavariNotes`). The rejection's list leaves out the item, which the line names. */
 const STOCK_NOTE={
+ /* Round s33: DlvN/0001 (4 sets of the drip kit to Kisan Seva Kendra on 21 Nov, the bills pending sample) opened for
+    alteration: its own tracking number stays. */
+ alter:{t:'Delivery Note',no:'DlvN/0001',key:'Alt+F8',party:'ksk',track:'DlvN/0001',qty:4,rate:R(7200),
+   note:'The goods leave the godown. No account changes until a sales invoice is made against the tracking number.'},
  'delivery-note':{t:'Delivery Note',no:'1',key:'Alt+F8',party:'ksk',track:'1',qty:4,rate:R(7200),
    note:'The goods leave the godown. No account changes until a sales invoice is made against the tracking number.'},
  'receipt-note':{t:'Receipt Note',no:'1',key:'Alt+F9',party:'rupa',track:'1',qty:6,rate:R(5400),
@@ -4608,7 +4650,7 @@ SCREENS['stock-note'] = {title:'Delivery note',default:'delivery-note',
   const amt=n.qty!=null&&n.rate!=null?n.qty*n.rate:null;
   const list=n.list?`<div class="ta open" style="position:static;margin:4px 0 0;max-width:420px" role="listbox"><div class="opt hi" role="option">DlvN/0001 <span class="meta">· 4 ${esc(kit.unit)} pending · 21 Nov 2026</span></div><div class="opt" role="option">Not Applicable</div></div>`:'';
   const olist=n.orders?`<div class="ta open" style="position:absolute;left:8px;top:40px;margin:0" role="listbox"><div class="cap">Order numbers</div><div class="opt hi" role="option">SO/0001 <span class="meta">· 6 ${esc(kit.unit)} pending · due 30 Nov 2026</span></div><div class="opt" role="option">Not Applicable</div></div>`:'';
-  return `${phead([['Home',hashFor('home')],[n.t]],`${n.t} <span class="t2" style="font-weight:500">${n.no}</span>`,`${n.key} · goods moved under a tracking number · no account changes`,
+  return `${st==='alter'?stockAltHead(n.t,n.no,'21-11-2026'):phead([['Home',hashFor('home')],[n.t]],`${n.t} <span class="t2" style="font-weight:500">${n.no}</span>`,`${n.key} · goods moved under a tracking number · no account changes`,
    `<button class="btn primary" data-cmd="save" ${n.list||n.orders||n.batch==='pick'?'disabled':''}>${ic('save')}Save ${kb('Ctrl+A')}</button>`)}
   ${vsheetOpen(`<div class="fld"><label>Date ${kb('F2')}</label><div class="ro">21 Nov 2026</div></div><div class="fld span2"><label for="sn-party">Party</label><input id="sn-party" value="${esc(p.name)}" autocomplete="off"></div>`)}
    <table class="lines"><thead><tr><th class="n">#</th><th>Item</th>${n.orders||n.pre?`<th style="width:${n.pre?100:150}px">Order No.</th>`:''}<th style="width:${n.pre?100:150}px">Tracking No.</th>${n.batch?'<th style="width:150px">Batch</th><th style="width:130px">Mfg date</th>':`<th style="width:${n.pre?110:140}px">Godown</th>`}<th class="num" style="width:${n.pre?80:100}px">Quantity</th>${n.pre?'<th class="num" style="width:110px">Pre-Close Qty</th><th style="width:170px">Reason for Pre-Close</th>':''}<th class="num" style="width:${n.pre?90:120}px">Rate</th><th class="num" style="width:${n.pre?110:140}px">Amount</th></tr></thead><tbody>
@@ -4620,10 +4662,10 @@ SCREENS['stock-note'] = {title:'Delivery note',default:'delivery-note',
   </div>`;
  },
  mount(st){const i=$('#sn-pre')||$('#sn-batch')||$('#sn-order')||$('#sn-track')||$('#sn-party');i&&i.focus()},
- key(k){if(k==='Ctrl+A'||k==='Ctrl+S'){toast('Saved (mock).',true);return true}return false},
+ key(k,e,st){if(st==='alter')return stockAltKey(k);if(k==='Ctrl+A'||k==='Ctrl+S'){toast('Saved (mock).',true);return true}return false},
  cmd(c){if(c==='save')toast('Saved (mock).',true)},
- back(){return hashFor('home')},
- keys(){return [['','Note'],['Enter','Next field'],['Ctrl+D','Delete line'],['Ctrl+A','Save'],['Esc','Back']]}
+ back(st){return st==='alter'?hashFor('day-book'):hashFor('home')},
+ keys(st){if(st==='alter')return STOCK_ALT_KEYS('Delivery Note alteration DlvN/0001');return [['','Note'],['Enter','Next field'],['Ctrl+D','Delete line'],['Ctrl+A','Save'],['Esc','Back']]}
 };
 
 /* bills-pending (round s25): the tracking numbers whose notes are not yet fully billed. The Purchase Bills Pending page
@@ -4657,12 +4699,12 @@ SCREENS['bills-pending'] = {title:'Bills pending',default:'sales',
    batch, one line per batch, each with the engine's book for that batch (the page: "its godown and batch"). Hand check, the
    sample with BATCH_KIT and one godown: PB/0146 put 5 sets into KIT-2610 and 7 into KIT-2611 on 20 Nov, so the books on 21 Nov
    are 5 and 7; counts of 4 and 7 are a shortage of 1 in KIT-2610 and none in KIT-2611. */
-const PHYS={default:{lines:[]},counted:{lines:[[12,11]]},'validation-error':{lines:[[12,13]],bad:true},
+const PHYS={default:{lines:[]},counted:{lines:[[12,11]]},alter:{lines:[[12,11]]},'validation-error':{lines:[[12,13]],bad:true},
  batch:{lines:[[5,4,'KIT-2610'],[7,7,'KIT-2611']],batch:true}};
 SCREENS['physical-stock'] = {title:'Physical stock',default:'default',
  render(st){
   const n=PHYS[st]||PHYS.default; const kit=n.batch?BATCH_KIT:GODOWN_KIT; const empty=!n.lines.length;
-  return `${phead([['Home',hashFor('home')],['Physical Stock']],`Physical Stock <span class="t2" style="font-weight:500">1</span>`,'Ctrl+F7 · the quantity counted in each godown · the books are adjusted to the count',
+  return `${st==='alter'?stockAltHead('Physical Stock','1','21-11-2026'):phead([['Home',hashFor('home')],['Physical Stock']],`Physical Stock <span class="t2" style="font-weight:500">1</span>`,'Ctrl+F7 · the quantity counted in each godown · the books are adjusted to the count',
    `<button class="btn primary" data-cmd="save" ${empty?'disabled':''}>${ic('save')}Save ${kb('Ctrl+A')}</button>`)}
   ${vsheetOpen(`<div class="fld"><label>Date ${kb('F2')}</label><div class="ro">21 Nov 2026</div></div>`)}
    <table class="lines"><thead><tr><th class="n">#</th><th>Item</th><th style="width:170px">Godown</th>${n.batch?'<th style="width:150px">Batch</th>':''}<th class="num" style="width:130px">Book ${prov('eng','engine')}</th><th class="num" style="width:130px">Counted</th></tr></thead><tbody>
@@ -4673,10 +4715,10 @@ SCREENS['physical-stock'] = {title:'Physical stock',default:'default',
   </div>`;
  },
  mount(){const i=$('#ps-first')||$('.lines input');i&&i.focus()},
- key(k){if(k==='Ctrl+A'||k==='Ctrl+S'){toast('Saved (mock).',true);return true}return false},
+ key(k,e,st){if(st==='alter')return stockAltKey(k);if(k==='Ctrl+A'||k==='Ctrl+S'){toast('Saved (mock).',true);return true}return false},
  cmd(c){if(c==='save')toast('Saved (mock).',true)},
- back(){return hashFor('home')},
- keys(){return [['','Physical stock'],['Enter','Next field'],['Ctrl+D','Delete line'],['Ctrl+A','Save'],['Esc','Back']]}
+ back(st){return st==='alter'?hashFor('day-book'):hashFor('home')},
+ keys(st){if(st==='alter')return STOCK_ALT_KEYS('Physical Stock alteration 1');return [['','Physical stock'],['Enter','Next field'],['Ctrl+D','Delete line'],['Ctrl+A','Save'],['Esc','Back']]}
 };
 
 /* order (round s25): sales and purchase orders. The sales order page (help.tallysolutions.com/sales-order-tally/, read
@@ -4692,11 +4734,14 @@ const ORDER={
    note:'An order moves no stock and no account. It stays open until its goods are delivered or billed against the Order No.'},
  'purchase-order':{t:'Purchase Order',key:'Ctrl+F9',party:'rupa',no:'1',due:'28 Nov 2026',qty:8,rate:R(5400),
    note:'An order moves no stock and no account. It stays open until its goods are received or billed against the Order No.'},
- 'validation-error':{t:'Sales Order',key:'Ctrl+F8',party:'ksk',no:'SO/0001',due:'',qty:2,rate:R(7200),bad:true}};
+ 'validation-error':{t:'Sales Order',key:'Ctrl+F8',party:'ksk',no:'SO/0001',due:'',qty:2,rate:R(7200),bad:true},
+ /* Round s33: SO/0001 of 18 Nov (ORDER_OUT) opened for alteration; its lines, Order No. and Due on as saved. */
+ alter:{t:'Sales Order',key:'Ctrl+F8',party:'ksk',no:'SO/0001',due:'30 Nov 2026',qty:10,rate:R(7200),alt:true,
+   note:'An order moves no stock and no account. It stays open until its goods are delivered or billed against the Order No.'}};
 SCREENS['order'] = {title:'Sales order',default:'sales-order',
  render(st){
   const n=ORDER[st]||ORDER['sales-order']; const kit=GODOWN_KIT; const p=LED[n.party]; const amt=n.qty*n.rate;
-  return `${phead([['Home',hashFor('home')],[n.t]],`${n.t} <span class="t2" style="font-weight:500">1</span>`,`${n.key} · goods ordered · no stock or account changes`,
+  return `${n.alt?stockAltHead(n.t,n.no,'18-11-2026'):phead([['Home',hashFor('home')],[n.t]],`${n.t} <span class="t2" style="font-weight:500">1</span>`,`${n.key} · goods ordered · no stock or account changes`,
    `<button class="btn primary" data-cmd="save">${ic('save')}Save ${kb('Ctrl+A')}</button>`)}
   ${vsheetOpen(`<div class="fld"><label>Date ${kb('F2')}</label><div class="ro">21 Nov 2026</div></div><div class="fld span2"><label for="or-party">Party</label><input id="or-party" value="${esc(p.name)}" autocomplete="off"></div>`)}
    <table class="lines"><thead><tr><th class="n">#</th><th>Item</th><th style="width:150px">Order No.</th><th style="width:140px">Due on</th><th class="num" style="width:100px">Quantity</th><th class="num" style="width:120px">Rate</th><th class="num" style="width:140px">Amount</th></tr></thead><tbody>
@@ -4708,10 +4753,10 @@ SCREENS['order'] = {title:'Sales order',default:'sales-order',
   </div>`;
  },
  mount(){const i=$('#or-party');i&&i.focus()},
- key(k){if(k==='Ctrl+A'||k==='Ctrl+S'){toast('Saved (mock).',true);return true}return false},
+ key(k,e,st){if(st==='alter')return stockAltKey(k);if(k==='Ctrl+A'||k==='Ctrl+S'){toast('Saved (mock).',true);return true}return false},
  cmd(c){if(c==='save')toast('Saved (mock).',true)},
- back(){return hashFor('home')},
- keys(){return [['','Order'],['Enter','Next field'],['Ctrl+D','Delete line'],['Ctrl+A','Save'],['Esc','Back']]}
+ back(st){return st==='alter'?hashFor('day-book'):hashFor('home')},
+ keys(st){if(st==='alter')return STOCK_ALT_KEYS('Sales Order alteration SO/0001');return [['','Order'],['Enter','Next field'],['Ctrl+D','Delete line'],['Ctrl+A','Save'],['Esc','Back']]}
 };
 
 /* order-outstanding (round s25): the Sales Order Outstandings page (help.tallysolutions.com/sales-order-outstandings/, read

@@ -11,6 +11,7 @@
 //! purchase cost), and the screen shows its reason. Ctrl+H turns the journal into a manufacturing
 //! journal ([`manufacture`]), whose every amount is the engine's.
 
+mod alter;
 mod draft;
 mod draw;
 mod draw_mfg;
@@ -29,6 +30,7 @@ use crate::screen::KeyHint;
 use crate::screens::batch_line::{self, BatchChoice};
 use crate::screens::create_on_top::{CreateOnTop, OnTop};
 use crate::screens::item_invoice::extras::Extras;
+use crate::screens::stock_alter::{self, StockAlteration};
 use crate::screens::voucher_entry::{OpenError, format_entry_date, parse_entry_date};
 use crate::screens::wire::{Done, Latest};
 use crate::shell::submit::{self, CommandReply};
@@ -95,6 +97,8 @@ pub struct StockJournalScreen {
     extras: Extras,
     mfg: Option<MfgState>,
     mfg_outbox: Option<MfgInputs>,
+    /// The saved journal this screen alters (round s33), with the draft it opened as.
+    alteration: Option<Box<StockAlteration<JournalDraft>>>,
 }
 
 /// The product, BOM and quantity a fill is for.
@@ -237,7 +241,63 @@ impl StockJournalScreen {
             extras: Extras::default(),
             mfg: None,
             mfg_outbox: None,
+            alteration: None,
         }
+    }
+
+    /// Opens saved stock journal `id` for alteration (round s33; the rules are in the `stock_alter` module): the draft
+    /// holds its date, rows and narration, and saving sends `AlterVoucher` for the same id.
+    ///
+    /// `Unsupported` when the rows cannot hold the journal without changing it; the caller shows
+    /// the voucher for display instead.
+    ///
+    /// # Errors
+    /// [`OpenError`] when the voucher or its type is missing, or the type is inactive.
+    pub fn alter(
+        books: &Books,
+        id: ledgerly_core::VoucherId,
+        fy: FinancialYear,
+    ) -> Result<Outcome<Self>, OpenError> {
+        let stored = books
+            .vouchers
+            .get(&id)
+            .ok_or(OpenError::UnknownVoucher(id))?;
+        let vt = books
+            .masters
+            .voucher_types
+            .get(&stored.type_id)
+            .ok_or(OpenError::UnknownVoucherType(stored.type_id))?;
+        if !vt.active {
+            return Err(OpenError::Inactive(vt.name.clone()));
+        }
+        if vt.base != BaseVoucherKind::StockJournal {
+            return Ok(Outcome::unsupported(
+                alter::WHAT,
+                format!("'{}' is not a stock journal voucher type", vt.name),
+            ));
+        }
+        let masters = &books.masters;
+        let draft =
+            match stock_alter::checked(alter::WHAT, stored, alter::draft_of(stored, masters), |d| {
+                d.build(masters, fy).map_err(|e| e.to_string())
+            }) {
+                Outcome::Value(d) => d,
+                Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
+            };
+        let mut screen = Self::for_type(vt.id, vt.name.clone(), fy, stored.date);
+        screen.draft = draft.clone();
+        screen.alteration = Some(Box::new(StockAlteration {
+            stored: stored.clone(),
+            opened: draft,
+            saved: false,
+        }));
+        Ok(Outcome::Value(screen))
+    }
+
+    /// The saved journal this screen alters, if it alters one.
+    #[must_use]
+    pub fn altering(&self) -> Option<&ledgerly_model::Voucher> {
+        self.alteration.as_ref().map(|a| &a.stored)
     }
 
     /// The manufacturing journal's state, when Ctrl+H turned it on.
@@ -265,6 +325,14 @@ impl StockJournalScreen {
     /// Ctrl+H: Use for Manufacturing Journal, or back to a plain stock journal. Either way the
     /// lines typed go, so nothing typed for one becomes part of the other; the date stays.
     pub fn toggle_manufacture(&mut self) {
+        // A saved journal stays the kind it was saved as (mock `stock-journal.alter` has no
+        // Ctrl+H).
+        if self.alteration.is_some() {
+            self.notice = Some(JournalNotice::Error(
+                "A saved stock journal stays a stock journal in alteration".to_owned(),
+            ));
+            return;
+        }
         self.draft = JournalDraft::new(self.draft.type_id, self.draft.date_text.clone());
         self.notice = None;
         if self.mfg.take().is_none() {
@@ -281,6 +349,9 @@ impl StockJournalScreen {
     /// journal's boxes.
     #[must_use]
     pub fn is_typed(&self) -> bool {
+        if let Some(a) = &self.alteration {
+            return self.draft != a.opened;
+        }
         !self.draft.is_blank() || self.mfg.as_ref().is_some_and(|m| m.draft.is_typed())
     }
 
@@ -350,7 +421,10 @@ impl StockJournalScreen {
         match built {
             Ok((batches, v)) => {
                 self.new_batches = batches;
-                self.outbox = Some(v);
+                self.outbox = Some(match &self.alteration {
+                    Some(a) => stock_alter::merged(&a.stored, &v),
+                    None => v,
+                });
                 self.notice = Some(JournalNotice::Info(
                     "Checking with the engine...".to_owned(),
                 ));
@@ -374,6 +448,11 @@ impl StockJournalScreen {
     /// else keeps the journal and says why nothing was saved.
     pub fn finish_post(&mut self, reply: CommandReply) {
         match reply {
+            CommandReply::Booked(_) if self.alteration.is_some() => {
+                if let Some(a) = self.alteration.as_mut() {
+                    a.saved = true;
+                }
+            }
             CommandReply::Booked(_) => {
                 self.draft = JournalDraft::new(self.draft.type_id, self.draft.date_text.clone());
                 self.extras.forget_number();
@@ -689,6 +768,10 @@ impl StockJournalScreen {
         let draft = self
             .draft
             .build(&books.masters, self.fy)
+            .map(|v| match &self.alteration {
+                Some(a) => stock_alter::merged(&a.stored, &v),
+                None => v,
+            })
             .map_err(|e| e.to_string());
         // The engine cannot know a batch this voucher is about to create.
         let new_batches = self
@@ -704,6 +787,10 @@ impl StockJournalScreen {
     /// Asks the engine for the number the journal will get.
     fn drive_number(&mut self, ui: &Ui, ctx: &AppCtx) {
         self.drive_gate(ui, ctx);
+        // An alteration keeps its number.
+        if self.alteration.is_some() {
+            return;
+        }
         let Some(worker) = ctx.api.as_ref() else {
             return;
         };
@@ -736,8 +823,12 @@ impl StockJournalScreen {
                 .into_iter()
                 .map(ledgerly_api::Command::CreateBatch)
                 .collect();
-            let shown = self.extras.number_shown(&v);
-            self.posting = Some(submit::send_shown_voucher(worker, batches, v, shown));
+            self.posting = Some(if self.alteration.is_some() {
+                submit::send_alteration_with(worker, batches, v)
+            } else {
+                let shown = self.extras.number_shown(&v);
+                submit::send_shown_voucher(worker, batches, v, shown)
+            });
             ui.ctx().request_repaint();
         }
         if let Some(inputs) = self.mfg_outbox.take() {
@@ -796,11 +887,27 @@ impl Screen for StockJournalScreen {
         true
     }
 
-    fn title(&self, _tr: &Tr) -> String {
+    fn title(&self, tr: &Tr) -> String {
+        if let Some(a) = &self.alteration {
+            // Mock `stock-journal.alter`: "Stock journal alteration SJ/0001", named by the type.
+            return tr.tf(
+                "voucher.alter.title",
+                &[
+                    ("type", &tr.lit(&self.type_name)),
+                    ("number", a.stored.number.as_deref().unwrap_or_default()),
+                ],
+            );
+        }
         self.type_name.clone()
     }
 
     fn subtitle(&self, tr: &Tr) -> Option<String> {
+        if let Some(a) = &self.alteration {
+            return Some(tr.tf(
+                "voucher.alter.subtitle",
+                &[("date", &format_entry_date(a.stored.date))],
+            ));
+        }
         if self.mfg.is_some() {
             return Some(tr.lit(
                 "Ctrl+H \u{b7} Use for Manufacturing Journal \u{b7} the BOM fills the components; \
@@ -825,10 +932,14 @@ impl Screen for StockJournalScreen {
                 KeyHint::new("N", tr.t("invoice.keep_editing")),
             ];
         }
-        let mut hints = vec![
-            KeyHint::new("Enter", tr.t("voucher.key.next_field")),
-            KeyHint::new("Ctrl+H", tr.lit("Use for Manufacturing Journal")),
-        ];
+        let mut hints = vec![KeyHint::new("Enter", tr.t("voucher.key.next_field"))];
+        // Mock `stock-journal.alter`: no Ctrl+H, since the kind stays.
+        if self.alteration.is_none() {
+            hints.push(KeyHint::new(
+                "Ctrl+H",
+                tr.lit("Use for Manufacturing Journal"),
+            ));
+        }
         for (action, label) in [
             (Action::CreateMaster, tr.lit("Create master")),
             (Action::DeleteLine, tr.t("voucher.key.delete_line")),

@@ -136,8 +136,17 @@ impl PhysicalStockScreen {
             action = self.read_keys(ui, masters, labels.len());
             labels = self.picker_labels(masters);
         }
-        let title = self.type_name.clone();
-        let number = self.extras.number.clone();
+        // An alteration the engine took closes the screen: back to where it was opened from.
+        if self.alteration.as_ref().is_some_and(|a| a.saved) {
+            return ScreenAction::Pop;
+        }
+        // In alteration the title names the type and number (mock `physical-stock.alter`).
+        let title = crate::Screen::title(self, &tr);
+        let number = self
+            .extras
+            .number
+            .clone()
+            .filter(|_| self.alteration.is_none());
         let subtitle = crate::Screen::subtitle(self, &tr);
         let save_key = self.keymap.shortcut_label(Action::Save);
         let mut events = Vec::new();
@@ -254,7 +263,7 @@ impl PhysicalStockScreen {
     /// The keys the screen reads before its widgets: save, delete line, the list's Up and Down,
     /// Esc, and Y or N while it asks whether to discard.
     fn read_keys(&mut self, ui: &Ui, masters: &Masters, list_len: usize) -> ScreenAction {
-        let escape_wanted = self.confirm_discard || !self.draft.is_blank();
+        let escape_wanted = self.confirm_discard || self.is_typed();
         let (mut save, mut delete, mut up, mut down, mut escape, mut yes, mut no) =
             (false, false, false, false, false, false, false);
         ui.ctx().input_mut(|i| {
