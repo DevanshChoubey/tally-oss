@@ -1600,10 +1600,26 @@ Credit (`ledgerly_reports::print_text` places the engine's figures only).
   twice, and the number stays. The Order No. its lines carry is kept and not picked again: the
   engine's pending list already counts the invoice being altered, so picking from it would drop
   the Order No. from the lines this invoice billed in full.
-- **FIX** (round s32) alteration of the other kinds: stock and order vouchers, payroll vouchers,
-  vouchers with a TDS or TCS line or amounts in a foreign currency, and a line on a second cost
-  category open for display only, saying why (`balance-sheet.voucher-display-only`). Each needs
-  its entry screen to open a stored voucher; buildable, not reached yet.
+- **FIXED (round s33)** stock journals, delivery, receipt and rejection notes, sales and purchase
+  orders and physical stock vouchers open on their own screens for alteration with Enter (mocks
+  `stock-journal.alter`, `stock-note.alter`, `order.alter`, `physical-stock.alter`): the date, the
+  party of a note or order, the rows with their godowns, batches, tracking and Order Nos., and the
+  narration; Ctrl+A sends `AlterVoucher` for the same id, the type and number stay, and the screen
+  goes back (help.tallysolutions.com/edit-log-for-masters-transactions/, read 2026-12-06: "Open
+  such master or voucher in alteration mode"). The draft a stored voucher opens as must build it
+  back exactly; one it does not (a line on two godowns, a manufacturing journal's cost
+  allocation) is refused with the reason and opens for display
+  (`ledgerly-app/tests/s33_stock_alteration.rs`).
+- **DELIBERATE (round s33)** a stock journal open for alteration does not take Ctrl+H: a saved
+  stock journal stays a stock journal, as an invoice keeps its mode in alteration (the accounting
+  FAQ above). A manufacturing journal with a co-product, by-product or scrap line (a cost
+  allocation) is refused; one without opens as the stock journal rows it is stored as, since the
+  stored voucher carries no mark that it was worked out from a BOM, and the engine checks the
+  altered rows as it checks any stock journal.
+- **FIX** (round s32) alteration of the other kinds: payroll vouchers, vouchers with a TDS or TCS
+  line or amounts in a foreign currency, and a line on a second cost category open for display
+  only, saying why (`balance-sheet.voucher-display-only`). Each needs its entry screen to open a
+  stored voucher; buildable, not reached yet.
 - **FIXED (round s32)** the bill-wise panel of an alteration listed the open bills as they
   stood, which already counted this voucher's own settlement: a bill the voucher settled in full
   was not listed. The panel now asks for the bills without the voucher being altered

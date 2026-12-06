@@ -46,6 +46,7 @@ pub(crate) mod save_gate;
 pub mod security;
 pub mod setup;
 pub mod start;
+pub(crate) mod stock_alter;
 pub mod stock_journal;
 pub mod stock_note;
 pub mod tds;

@@ -23,6 +23,7 @@
 //! shows only when the party has such an order. The engine refuses a line against an order of
 //! another party or item, and the screen shows its reason.
 
+mod alter;
 mod draft;
 mod draw;
 
@@ -43,6 +44,7 @@ use crate::keymap::{self, Action, Keymap};
 use crate::screen::KeyHint;
 use crate::screens::batch_line::{self, BatchChoice};
 use crate::screens::item_invoice::extras::Extras;
+use crate::screens::stock_alter::{self, StockAlteration};
 use crate::screens::voucher_entry::{
     OpenError, PickerItem, format_entry_date, parse_entry_date, search_ledgers,
 };
@@ -138,6 +140,8 @@ pub struct StockNoteScreen {
     /// were asked for.
     orders: Option<(Date, Vec<OrderOutstanding>)>,
     orders_ticket: Option<(Date, OrdersTicket)>,
+    /// The saved note or order this screen alters (round s33), with the draft it opened as.
+    alteration: Option<Box<StockAlteration<NoteDraft>>>,
 }
 
 impl std::fmt::Debug for StockNoteScreen {
@@ -223,6 +227,74 @@ impl StockNoteScreen {
             pending_ticket: None,
             orders: None,
             orders_ticket: None,
+            alteration: None,
+        }
+    }
+
+    /// Opens saved note or order `id` for alteration (round s33; [`stock_alter`]): the draft
+    /// holds its date, party, rows and narration, and saving sends `AlterVoucher` for the same id.
+    ///
+    /// `Unsupported` when the screen does not enter the voucher's kind, or its rows cannot hold
+    /// the voucher without changing it; the caller shows the voucher for display instead.
+    ///
+    /// # Errors
+    /// [`OpenError`] when the voucher or its type is missing, or the type is inactive.
+    pub fn alter(
+        books: &Books,
+        id: ledgerly_core::VoucherId,
+        fy: FinancialYear,
+    ) -> Result<Outcome<Self>, OpenError> {
+        let stored = books
+            .vouchers
+            .get(&id)
+            .ok_or(OpenError::UnknownVoucher(id))?;
+        let vt = books
+            .masters
+            .voucher_types
+            .get(&stored.type_id)
+            .ok_or(OpenError::UnknownVoucherType(stored.type_id))?;
+        if !vt.active {
+            return Err(OpenError::Inactive(vt.name.clone()));
+        }
+        let Some(kind) = alter::kind_of(vt.base) else {
+            return Ok(Outcome::unsupported(
+                alter::WHAT,
+                format!("'{}' is not a note or order voucher type", vt.name),
+            ));
+        };
+        let masters = &books.masters;
+        let draft = match stock_alter::checked(
+            alter::WHAT,
+            stored,
+            alter::draft_of(stored, kind, masters),
+            |d| d.build(masters, fy).map_err(|e| e.to_string()),
+        ) {
+            Outcome::Value(d) => d,
+            Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
+        };
+        let mut screen = Self::for_type(kind, vt.id, vt.name.clone(), fy, stored.date);
+        screen.draft = draft.clone();
+        screen.alteration = Some(Box::new(StockAlteration {
+            stored: stored.clone(),
+            opened: draft,
+            saved: false,
+        }));
+        Ok(Outcome::Value(screen))
+    }
+
+    /// The saved note or order this screen alters, if it alters one.
+    #[must_use]
+    pub fn altering(&self) -> Option<&ledgerly_model::Voucher> {
+        self.alteration.as_ref().map(|a| &a.stored)
+    }
+
+    /// Whether anything is typed: in alteration, whether the draft differs from the one it
+    /// opened as.
+    #[must_use]
+    pub fn is_typed(&self) -> bool {
+        match &self.alteration {
+            Some(a) => self.draft != a.opened,
+            None => !self.draft.is_blank(),
         }
     }
 
@@ -335,7 +407,10 @@ impl StockNoteScreen {
         match built {
             Ok((batches, v)) => {
                 self.new_batches = batches;
-                self.outbox = Some(v);
+                self.outbox = Some(match &self.alteration {
+                    Some(a) => stock_alter::merged(&a.stored, &v),
+                    None => v,
+                });
                 self.notice = Some(NoteNotice::Info("Checking with the engine...".to_owned()));
             }
             Err(e) => self.notice = Some(NoteNotice::Error(e.to_string())),
@@ -357,6 +432,11 @@ impl StockNoteScreen {
     /// else keeps the note and says why nothing was saved.
     pub fn finish_post(&mut self, reply: CommandReply) {
         match reply {
+            CommandReply::Booked(_) if self.alteration.is_some() => {
+                if let Some(a) = self.alteration.as_mut() {
+                    a.saved = true;
+                }
+            }
             CommandReply::Booked(_) => {
                 self.draft = NoteDraft::new(
                     self.draft.kind,
@@ -865,6 +945,10 @@ impl StockNoteScreen {
         let draft = self
             .draft
             .build(&books.masters, self.fy)
+            .map(|v| match &self.alteration {
+                Some(a) => stock_alter::merged(&a.stored, &v),
+                None => v,
+            })
             .map_err(|e| e.to_string());
         // The engine cannot know a batch this voucher is about to create.
         let new_batches = self
@@ -880,6 +964,10 @@ impl StockNoteScreen {
     /// Asks the engine for the number the note will get.
     fn drive_number(&mut self, ui: &Ui, ctx: &AppCtx) {
         self.drive_gate(ui, ctx);
+        // An alteration keeps its number.
+        if self.alteration.is_some() {
+            return;
+        }
         let Some(worker) = ctx.api.as_ref() else {
             return;
         };
@@ -998,8 +1086,12 @@ impl StockNoteScreen {
                 .into_iter()
                 .map(ledgerly_api::Command::CreateBatch)
                 .collect();
-            let shown = self.extras.number_shown(&v);
-            self.posting = Some(submit::send_shown_voucher(worker, batches, v, shown));
+            self.posting = Some(if self.alteration.is_some() {
+                submit::send_alteration_with(worker, batches, v)
+            } else {
+                let shown = self.extras.number_shown(&v);
+                submit::send_shown_voucher(worker, batches, v, shown)
+            });
             ui.ctx().request_repaint();
         }
     }
@@ -1033,11 +1125,28 @@ impl Screen for StockNoteScreen {
         true
     }
 
-    fn title(&self, _tr: &Tr) -> String {
+    fn title(&self, tr: &Tr) -> String {
+        if let Some(a) = &self.alteration {
+            // Mocks `stock-note.alter` and `order.alter`: "Delivery Note alteration DlvN/0001",
+            // named by the type.
+            return tr.tf(
+                "voucher.alter.title",
+                &[
+                    ("type", &tr.lit(&self.type_name)),
+                    ("number", a.stored.number.as_deref().unwrap_or_default()),
+                ],
+            );
+        }
         self.type_name.clone()
     }
 
     fn subtitle(&self, tr: &Tr) -> Option<String> {
+        if let Some(a) = &self.alteration {
+            return Some(tr.tf(
+                "voucher.alter.subtitle",
+                &[("date", &format_entry_date(a.stored.date))],
+            ));
+        }
         let text = if self.draft.kind.is_order() {
             tr.lit("goods ordered \u{b7} no stock or account changes")
         } else {
