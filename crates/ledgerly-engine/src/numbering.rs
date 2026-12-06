@@ -201,8 +201,15 @@ pub(crate) fn renumbered_on_delete(
     let cfg = &vt.numbering;
     match (vt.renumber, cfg.method) {
         (Renumbering::Renumber, NumberingMethod::Automatic) => {}
+        // The page gives Renumber and Retain under the Automatic method only (round s38).
         (Renumbering::Retain, _)
-        | (Renumbering::Renumber, NumberingMethod::Manual | NumberingMethod::None) => {
+        | (
+            Renumbering::Renumber,
+            NumberingMethod::AutomaticManualOverride
+            | NumberingMethod::MultiUserAuto
+            | NumberingMethod::Manual
+            | NumberingMethod::None,
+        ) => {
             return Ok(Ok(Vec::new()));
         }
     }
@@ -262,7 +269,9 @@ pub(crate) fn next_number_with(
 ) -> Result<String, EngineError> {
     let cfg = &vt.numbering;
     match cfg.method {
-        NumberingMethod::Automatic => {}
+        NumberingMethod::Automatic
+        | NumberingMethod::AutomaticManualOverride
+        | NumberingMethod::MultiUserAuto => {}
         NumberingMethod::Manual => {
             return Err(invalid(
                 "numbering",

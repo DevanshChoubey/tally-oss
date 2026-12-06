@@ -247,7 +247,10 @@ fn check_given_number(
         return Ok(());
     };
     match vt.numbering.method {
-        NumberingMethod::Automatic | NumberingMethod::Manual => {}
+        NumberingMethod::Automatic
+        | NumberingMethod::AutomaticManualOverride
+        | NumberingMethod::MultiUserAuto
+        | NumberingMethod::Manual => {}
         NumberingMethod::None => {
             return Err(invalid(
                 "number",
@@ -284,7 +287,12 @@ fn assign_number(
     numbers: Option<&NumberIndex>,
 ) -> Result<Voucher, EngineError> {
     let allocated = match (vt.numbering.method, v.number.is_some()) {
-        (NumberingMethod::Automatic, false) => {
+        (
+            NumberingMethod::Automatic
+            | NumberingMethod::AutomaticManualOverride
+            | NumberingMethod::MultiUserAuto,
+            false,
+        ) => {
             v.number = Some(next_number_with(
                 vt,
                 v.series.as_deref(),
@@ -301,9 +309,14 @@ fn assign_number(
             ));
         }
         (NumberingMethod::None, false)
-        | (NumberingMethod::Automatic | NumberingMethod::Manual | NumberingMethod::None, true) => {
-            false
-        }
+        | (
+            NumberingMethod::Automatic
+            | NumberingMethod::AutomaticManualOverride
+            | NumberingMethod::MultiUserAuto
+            | NumberingMethod::Manual
+            | NumberingMethod::None,
+            true,
+        ) => false,
     };
     check_given_number(&v, vt, books, allocated, numbers)?;
     Ok(v)

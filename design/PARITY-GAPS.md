@@ -1892,11 +1892,29 @@ Credit (`ledgerly_reports::print_text` places the engine's figures only).
   zeros (the zeros "are not part of the starting number"). A type stored before the options
   existed reads 1 and Yes, as it always numbered. Masters rows; mock `masters.voucher-type-alter`;
   tests `tests/s37_numbering.rs`.
-  **FIX** the numbering page's other parts: Automatic (Manual Override) (10, typed 21, next 22),
-  Multi-User Auto ("1<Auto>" until saved), Prefix and Suffix Details by Applicable From date,
-  Restart numbering's Applicable From, and "Prevent creating duplicate Voucher Nos" (today every
-  number is kept unique in its type, series and period, as with the option on). A type's prefix
-  applies from the day it is changed (the allocator counts only numbers of the current format).
+  **FIXED (round s38)** Automatic (Manual Override) and Multi-user Auto: "automate the number for
+  vouchers, and manually override the automated number, if required"; "if the voucher is
+  auto-numbered as 10, and you want to skip voucher numbers 11 to 20 ... The next voucher number
+  that appears prefilled will be 22"; "Skipped voucher numbers can be used whenever you want";
+  Multi-user Auto "appears as 1<Auto>" and "1<Auto> will be saved as 1 in the data"
+  (help.tallysolutions.com/use-voucher-numbering-methods/, read 2026-12-07). Masters lists the
+  five methods in the page's order, with the numbering rows for all but Manual and None; the
+  engine prefills and allocates for both, keeps a typed number unique in its scope, and a
+  Multi-user Auto save takes the next free number whatever the screen showed (no "already used"
+  refusal). Renumber/Retain is given under Automatic only, so neither renumbers on deletion. Mock
+  `journal.manual-override`, `journal.multi-user`; tests `tests/s38_numbering_methods.rs`.
+  **DELIBERATE (round s38)** "Prevent creating duplicate Voucher Nos" set to No: the page offers it
+  for Manual Override and Manual ("You can enable this option only if you have not recorded any
+  transactions using this voucher type"), but every number here stays unique in its type, series
+  and period (spec section 5, invariant 7), as with the option on: the cheque register and the
+  command line find a voucher by its number, and with two vouchers on one number they would pick
+  one of them, a wrong voucher's figures.
+  **FIX** the entry screens' Voucher no. box for Manual Override (prefilled, typed over) and the
+  `N<Auto>` heading of Multi-user Auto (mock states above); the accounting voucher screen has no
+  Voucher no. box even for Manual.
+  **FIX** Prefix and Suffix Details by Applicable From date, Restart numbering's Applicable From,
+  and "Show unused voucher nos." (Automatic and Multi-user Auto). A type's prefix applies from the
+  day it is changed (the allocator counts only numbers of the current format).
   **FIXED (round s37)** Renumber Vouchers / Retain Original Voucher No. on deletion: "1, 2, 3 and
   voucher 2 is deleted, the remaining vouchers are renumbered as 1, 2" against "1, 3"
   (help.tallysolutions.com/use-voucher-numbering-methods/, read 2026-12-06). A type stores the

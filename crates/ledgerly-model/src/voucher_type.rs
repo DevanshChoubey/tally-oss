@@ -153,6 +153,15 @@ const fn is_padded(prefill: &bool) -> bool {
 pub enum NumberingMethod {
     /// Allocated by the engine.
     Automatic,
+    /// Allocated by the engine and prefilled on the screen, which may type another number
+    /// instead (round s38): "automate the number for vouchers, and manually override the
+    /// automated number, if required" (help.tallysolutions.com/use-voucher-numbering-methods/,
+    /// read 2026-12-07). A typed number is checked for uniqueness, and the next prefilled number
+    /// follows the highest one used (10, typed 21, next 22).
+    AutomaticManualOverride,
+    /// Allocated by the engine when the voucher is saved, shown as `1<Auto>` until then, so
+    /// several computers entering at once never clash (round s38, same page).
+    MultiUserAuto,
     /// Typed by the user, checked for uniqueness.
     Manual,
     /// No number.

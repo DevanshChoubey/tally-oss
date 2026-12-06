@@ -332,7 +332,7 @@ impl Api {
             if events.is_empty() {
                 return Ok(Outcome::Value(CommandResult::unchanged()));
             }
-            refuse_another_number(shown, &events)?;
+            refuse_another_number(self.shown_number(shown, &events), &events)?;
             let more = extra(&events);
             events.extend(more);
             self.guard_change(&events, &self.actor)?;
@@ -828,6 +828,25 @@ impl Api {
     /// The voucher numbers the cached books use, for the save checks that work on them.
     pub(crate) fn numbers(&self) -> &NumberIndex {
         &self.numbers
+    }
+}
+
+impl Api {
+    /// The number the screen showed, as the refusal of another number reads it: none for a
+    /// Multi-User Auto type, whose screen shows `N<Auto>` and whose number is given when the
+    /// voucher is saved ("1<Auto> will be saved as 1 in the data",
+    /// help.tallysolutions.com/use-voucher-numbering-methods/, read 2026-12-07; round s38).
+    fn shown_number<'a>(&self, shown: Option<&'a str>, events: &[Event]) -> Option<&'a str> {
+        let Cache::Ready(books) = &self.cache else {
+            return shown;
+        };
+        let multi_user = events.iter().any(|event| {
+            matches!(event, Event::VoucherPosted(v)
+            if books.masters.voucher_types.get(&v.type_id).is_some_and(|t| {
+                t.numbering.method == ledgerly_model::NumberingMethod::MultiUserAuto
+            }))
+        });
+        shown.filter(|_| !multi_user)
     }
 }
 

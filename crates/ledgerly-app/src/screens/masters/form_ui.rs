@@ -636,12 +636,7 @@ fn draw_voucher_type_numbering(ui: &mut Ui, d: &mut VoucherTypeDraft) {
         &crate::i18n::t("masters.voucher_type.abbreviation"),
         &mut d.abbreviation,
     );
-    let methods = [
-        NumberingMethod::Automatic,
-        NumberingMethod::Manual,
-        NumberingMethod::None,
-    ]
-    .map(|m| (m, crate::i18n::t(method_key(m))));
+    let methods = super::NUMBERING_METHODS.map(|m| (m, crate::i18n::t(method_key(m))));
     choose_one(
         ui,
         2,
@@ -742,6 +737,8 @@ const fn renumber_key(r: Renumbering) -> &'static str {
 const fn method_key(m: NumberingMethod) -> &'static str {
     match m {
         NumberingMethod::Automatic => "masters.voucher_type.numbering_automatic",
+        NumberingMethod::AutomaticManualOverride => "masters.voucher_type.numbering_override",
+        NumberingMethod::MultiUserAuto => "masters.voucher_type.numbering_multi_user",
         NumberingMethod::Manual => "masters.voucher_type.numbering_manual",
         NumberingMethod::None => "masters.voucher_type.numbering_none",
     }

@@ -1027,8 +1027,9 @@ pub fn voucher_step(v: &TVoucher, books: &Books, id: VoucherId) -> Result<Vouche
         .unwrap_or(false);
     let mut extra = voucher_extra(v);
     let number = match vt.numbering.method {
-        NumberingMethod::Manual => v.number.clone(),
-        NumberingMethod::Automatic | NumberingMethod::None => {
+        // A Manual Override type takes a typed number, so the file's number is kept (round s38).
+        NumberingMethod::Manual | NumberingMethod::AutomaticManualOverride => v.number.clone(),
+        NumberingMethod::Automatic | NumberingMethod::MultiUserAuto | NumberingMethod::None => {
             if let Some(n) = &v.number {
                 insert_unique(&mut extra, "VOUCHERNUMBER", n.clone());
             }

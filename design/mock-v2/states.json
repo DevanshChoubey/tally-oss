@@ -2632,6 +2632,20 @@
    "description": "Enter on the narration asks Save? first: Enter again saves, Esc keeps editing with the keyboard in the narration. Ctrl+A saves at once."
   },
   {
+   "id": "journal.manual-override",
+   "kind": "happy",
+   "hash": "screen=journal&state=manual-override",
+   "title": "Journal, number typed over the prefilled one",
+   "description": "Automatic (Manual Override): the next number is prefilled and another can be typed; a typed number is kept if no other voucher of the type has it."
+  },
+  {
+   "id": "journal.multi-user",
+   "kind": "happy",
+   "hash": "screen=journal&state=multi-user",
+   "title": "Journal, Multi-user Auto number",
+   "description": "Multi-user Auto: the number shows as 33<Auto> until the voucher is saved, when the next free number is given."
+  },
+  {
    "id": "journal.number-taken",
    "kind": "validation-error",
    "hash": "screen=journal&state=number-taken",

@@ -809,10 +809,7 @@ impl ItemInvoiceScreen {
             Outcome::Value(kind) => kind,
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
         };
-        let manual = match vt.numbering.method {
-            NumberingMethod::Manual => true,
-            NumberingMethod::Automatic | NumberingMethod::None => false,
-        };
+        let manual = vt.numbering.method == NumberingMethod::Manual;
         let mut screen = ItemInvoiceScreen {
             tr: crate::i18n::Tr::default(),
             type_name: vt.name.clone(),

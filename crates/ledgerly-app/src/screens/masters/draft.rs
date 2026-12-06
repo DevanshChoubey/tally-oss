@@ -289,7 +289,8 @@ impl VoucherTypeDraft {
     /// sales-side and `prevent_renumbering` types are cancelled instead).
     #[must_use]
     pub fn shows_renumbering(&self) -> bool {
-        self.shows_numbering_details()
+        // Renumber and Retain are given under the Automatic method only (round s38).
+        self.method == NumberingMethod::Automatic
             && !self
                 .stored
                 .as_ref()
@@ -300,7 +301,10 @@ impl VoucherTypeDraft {
     #[must_use]
     pub fn shows_numbering_details(&self) -> bool {
         match self.method {
-            NumberingMethod::Automatic => true,
+            // "not available for Manual or None" (use-voucher-numbering-methods, round s38).
+            NumberingMethod::Automatic
+            | NumberingMethod::AutomaticManualOverride
+            | NumberingMethod::MultiUserAuto => true,
             NumberingMethod::Manual | NumberingMethod::None => false,
         }
     }
