@@ -66,6 +66,10 @@ struct Cli {
     /// `--password-stdin` too, it is the first line.
     #[arg(long, global = true)]
     vault_password_stdin: bool,
+    /// Read the recovery key of an encrypted company file as one line of standard input, in place
+    /// of the vault password (not both); with `--password-stdin` too, it is the first line.
+    #[arg(long, global = true)]
+    recovery_key_stdin: bool,
     /// The command to run.
     #[command(subcommand)]
     command: Cmd,
@@ -75,8 +79,23 @@ struct Cli {
 /// in as with that user's password (round s32). Read once, before the command runs.
 #[derive(Default)]
 struct Credentials {
-    vault: Option<String>,
+    vault: Option<VaultKey>,
     user: Option<(String, ledgerly_api::Password)>,
+}
+
+/// What opens an encrypted company file or backup: its vault password or its recovery key.
+enum VaultKey {
+    Password(String),
+    RecoveryKey(String),
+}
+
+impl VaultKey {
+    fn secret(&self) -> ledgerly_api::VaultSecret<'_> {
+        match self {
+            Self::Password(p) => ledgerly_api::VaultSecret::Password(p),
+            Self::RecoveryKey(k) => ledgerly_api::VaultSecret::RecoveryKey(k),
+        }
+    }
 }
 
 /// The credentials read at start (an empty set when none were asked for).
@@ -99,10 +118,14 @@ fn read_credentials(cli: &Cli) -> anyhow::Result<Credentials> {
             None => bail!("standard input ended before the {what}"),
         }
     };
-    let vault = if cli.vault_password_stdin {
-        Some(next("vault password")?)
-    } else {
-        None
+    let vault = match (cli.vault_password_stdin, cli.recovery_key_stdin) {
+        (true, true) => bail!(
+            "give --vault-password-stdin or --recovery-key-stdin, not both: either opens an \
+             encrypted file"
+        ),
+        (true, false) => Some(VaultKey::Password(next("vault password")?)),
+        (false, true) => Some(VaultKey::RecoveryKey(next("recovery key")?)),
+        (false, false) => None,
     };
     let user = match &cli.user {
         Some(name) => Some((
@@ -434,6 +457,21 @@ fn main() -> ExitCode {
                      --password-stdin"
                 );
             }
+            let encrypted = e.chain().any(|c| {
+                matches!(
+                    c.downcast_ref::<ApiError>(),
+                    Some(ApiError::Store(StoreError::Encrypted(_)))
+                ) || matches!(
+                    c.downcast_ref::<StoreError>(),
+                    Some(StoreError::Encrypted(_))
+                )
+            });
+            if encrypted {
+                eprintln!(
+                    "ledgerly: give the vault password with --vault-password-stdin or the \
+                     recovery key with --recovery-key-stdin"
+                );
+            }
             ExitCode::from(EXIT_COULD_NOT_RUN)
         }
     }
@@ -556,9 +594,7 @@ fn open_company(file: &Path) -> anyhow::Result<Api> {
     ensure_company_file(file)?;
     let creds = credentials();
     let mut api = match &creds.vault {
-        Some(password) => {
-            ledgerly_api::open_vault(file, ledgerly_api::VaultSecret::Password(password))
-        }
+        Some(key) => ledgerly_api::open_vault(file, key.secret()),
         None => Api::open(file),
     }
     .with_context(|| format!("cannot open the company file {}", file.display()))?;
@@ -646,9 +682,7 @@ fn check_file(args: &CheckFileArgs) -> anyhow::Result<ExitCode> {
 fn verify(file: &Path, certificate: Option<&Path>) -> anyhow::Result<ExitCode> {
     ensure_company_file(file)?;
     let report = match &credentials().vault {
-        Some(password) => {
-            ledgerly_api::verify_vault_file(file, ledgerly_api::VaultSecret::Password(password))
-        }
+        Some(key) => ledgerly_api::verify_vault_file(file, key.secret()),
         None => verify_file(file),
     }
     .with_context(|| format!("cannot read the company file {}", file.display()))?;
@@ -782,7 +816,21 @@ fn restore(backup: &Path, target: &Path) -> anyhow::Result<ExitCode> {
             target.display()
         );
     }
-    match restore_backup(backup, target) {
+    let encrypted = ledgerly_api::is_encrypted_backup(backup)
+        .with_context(|| format!("cannot read the backup {}", backup.display()))?;
+    let restored = if encrypted {
+        let Some(key) = &credentials().vault else {
+            bail!(
+                "{} is encrypted, as its company is; give its vault password with \
+                 --vault-password-stdin or the recovery key with --recovery-key-stdin",
+                backup.display()
+            );
+        };
+        ledgerly_api::restore_encrypted_backup(backup, target, key.secret())
+    } else {
+        restore_backup(backup, target)
+    };
+    match restored {
         Ok(restored) => {
             print!("{}", restored.verify.certificate());
             println!("Restored to {}", restored.path.display());

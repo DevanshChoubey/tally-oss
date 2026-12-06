@@ -1792,9 +1792,19 @@ lists), <https://help.tallysolutions.com/data-security-faq/> (the auditor's righ
   password as one line of standard input (the first line when `--password-stdin` is given too), and
   `verify` and every company command open the vault with it (`ledgerly-cli/tests/s32_cli_sign_in.rs`).
   Without it they refuse and say the file is encrypted (`tests/w2_cli.rs`).
-- **FIX** the recovery key on the command line, and restore of an encrypted backup: a backup of
-  an encrypted company is encrypted and is opened as a company itself; restore refuses it. The
-  recovery key opens a vault in the app only. Our own work; it waits for a round.
+- **FIXED (round s32)** restore of an encrypted backup: a backup of an encrypted company is
+  encrypted too, and restore opens it with the vault password the company had when it was taken,
+  or the recovery key, checks its audit chain and writes a byte copy, so the restored file stays
+  encrypted with the same password and recovery key; a wrong secret writes nothing. The Backups
+  screen asks for it under "Open it with" (mock `backup.restore-encrypted`), and `ledgerly
+  restore` reads it with `--vault-password-stdin` or `--recovery-key-stdin`
+  (`Api::restore_encrypted_backup`; `ledgerly-store/tests/s23_vault.rs`,
+  `ledgerly-api/tests/s32_encrypted_restore.rs`,
+  `ledgerly-app/tests/s32_encrypted_restore_screen.rs`, `ledgerly-cli/tests/s32_cli_vault_restore.rs`).
+- **FIXED (round s32)** the recovery key on the command line: `--recovery-key-stdin` reads it as
+  one line of standard input in place of the vault password (giving both is refused), for
+  `verify`, `restore` and every company command; an encrypted file opened with neither says which
+  flags open it (`ledgerly-cli/tests/s32_cli_vault_restore.rs`).
 - **FIXED** the Users and security screen creates, alters and deactivates users, sets a user's new
   password, changes the signed-in user's own password, edits a level's Disallow and Allow lists,
   back-dated days and cut-off date, switches security off and changes the vault password

@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Restore an encrypted backup** (round s32). A backup of an encrypted company restores with
+  the vault password it was taken with, or the recovery key, on the Backups screen and with
+  `ledgerly restore`; the restored file stays encrypted. The command line takes the recovery key
+  with `--recovery-key-stdin`.
 - **Adjust rule D-02** (round s32). Enter on the comparison of a possible double payment opens
   the rule's settings: how many days apart (1 to 366) and whether the narration must match.
   Saved with the company and listed in the audit trail. The comparison's bank row names the

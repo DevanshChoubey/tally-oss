@@ -878,6 +878,63 @@ pub fn restore_verified(
     Ok((restored, report))
 }
 
+/// Restores the encrypted backup `backup` to a new file at `target` (round s32). The backup is
+/// copied byte for byte, so the restored file stays encrypted with the same password and recovery
+/// key; the copy is then opened with `secret` (the vault password the backup was taken with, or
+/// the recovery key) and its audit chain verified, and it is removed when either fails. The backup is never changed, and `target`
+/// must not exist.
+///
+/// # Errors
+/// - [`StoreError::NotACompanyFile`] when `backup` is not an encrypted company file (a plain
+///   backup is restored with [`restore_verified`]);
+/// - [`StoreError::VaultRefused`] for a wrong password or key, or a damaged file;
+/// - [`StoreError::ChainBroken`] when the backup's audit chain does not verify;
+/// - [`StoreError::Io`] (kind `AlreadyExists`) when `target` exists, or when the file cannot be
+///   written.
+///
+/// Nothing is left at `target` on any error.
+pub fn restore_vault_verified(
+    backup: &Path,
+    target: &Path,
+    secret: crate::VaultSecret<'_>,
+) -> Result<(SqliteStore, crate::verify::VerifyReport), StoreError> {
+    if !crate::vault::is_vault_file(backup)? {
+        return Err(StoreError::NotACompanyFile(backup.display().to_string()));
+    }
+    // The copy is opened, never the backup: opening an older file upgrades it in place.
+    let bytes = std::fs::read(backup).map_err(|source| io_error(backup, source))?;
+    write_new(target, &bytes)?;
+    let checked = SqliteStore::open_vault(target, secret).and_then(|restored| {
+        let report = crate::verify::verify_chain(&restored)?;
+        match report.first_broken_seq() {
+            Some(seq) => Err(StoreError::ChainBroken(seq)),
+            None => Ok((restored, report)),
+        }
+    });
+    if checked.is_err() {
+        remove_company_files(target);
+    }
+    checked
+}
+
+/// Writes `bytes` to a new file at `path`, flushed to disk; fails when `path` exists, and leaves
+/// nothing behind when the write fails.
+fn write_new(path: &Path, bytes: &[u8]) -> Result<(), StoreError> {
+    use std::io::Write;
+    let mut file = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(path)
+        .map_err(|source| io_error(path, source))?;
+    let written = file.write_all(bytes).and_then(|()| file.sync_all());
+    drop(file);
+    if let Err(source) = written {
+        remove_company_files(path);
+        return Err(io_error(path, source));
+    }
+    Ok(())
+}
+
 /// The company file's stem, as backup names start with it.
 fn company_stem(company_file: &Path) -> String {
     company_file

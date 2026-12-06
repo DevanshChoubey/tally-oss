@@ -1,6 +1,6 @@
 # App against mock
 
-1368 app captures are paired with a mock capture of the same theme and state id. SSIM is 1 for identical images; lower is a bigger difference, and the list runs worst first.
+1371 app captures are paired with a mock capture of the same theme and state id. SSIM is 1 for identical images; lower is a bigger difference, and the list runs worst first.
 
 | Theme | State | SSIM |
 | --- | --- | --- |
@@ -103,6 +103,7 @@
 | hc | ai.quick-entry.rejected | 0.5726 |
 | hc | import.default | 0.5729 |
 | dark | import.file-backed-up | 0.5742 |
+| hc | backup.restore-encrypted | 0.5742 |
 | light | payroll.pay-head-list | 0.5743 |
 | hc | import.port-error | 0.5743 |
 | hc | ai.purchase-bill.ledger-lines | 0.5756 |
@@ -274,6 +275,7 @@
 | dark | payroll.salary-edit | 0.6203 |
 | hc | sales-invoice.gst-inter-state | 0.6208 |
 | light | ai.ai-settings.local | 0.6208 |
+| dark | backup.restore-encrypted | 0.6217 |
 | dark | ai.ai-settings.local-downloading | 0.6219 |
 | light | sales-invoice.einvoice-not-ready | 0.6220 |
 | dark | sales-invoice.save-confirm | 0.6220 |
@@ -313,6 +315,7 @@
 | hc | hi.home.default | 0.6275 |
 | hc | stock-summary.loading | 0.6276 |
 | dark | tds.tcs-role | 0.6276 |
+| light | backup.restore-encrypted | 0.6277 |
 | light | payroll.salary-challan | 0.6278 |
 | light | sales-invoice.period-locked | 0.6279 |
 | hc | payment.cost-centres | 0.6286 |
@@ -2561,6 +2564,18 @@ SSIM 0.5742
 </tr>
 </table>
 
+## hc / backup.restore-encrypted
+
+SSIM 0.5742
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/hc/backup.restore-encrypted.webp" width="480" alt="mock hc backup.restore-encrypted"></td>
+<td><img src="app-captures/hc/backup.restore-encrypted.webp" width="480" alt="app hc backup.restore-encrypted"></td>
+</tr>
+</table>
+
 ## light / payroll.pay-head-list
 
 SSIM 0.5743
@@ -4613,6 +4628,18 @@ SSIM 0.6208
 </tr>
 </table>
 
+## dark / backup.restore-encrypted
+
+SSIM 0.6217
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/dark/backup.restore-encrypted.webp" width="480" alt="mock dark backup.restore-encrypted"></td>
+<td><img src="app-captures/dark/backup.restore-encrypted.webp" width="480" alt="app dark backup.restore-encrypted"></td>
+</tr>
+</table>
+
 ## dark / ai.ai-settings.local-downloading
 
 SSIM 0.6219
@@ -5078,6 +5105,18 @@ SSIM 0.6276
 <tr>
 <td><img src="mock-v2/captures/states/dark/tds.tcs-role.webp" width="480" alt="mock dark tds.tcs-role"></td>
 <td><img src="app-captures/dark/tds.tcs-role.webp" width="480" alt="app dark tds.tcs-role"></td>
+</tr>
+</table>
+
+## light / backup.restore-encrypted
+
+SSIM 0.6277
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/light/backup.restore-encrypted.webp" width="480" alt="mock light backup.restore-encrypted"></td>
+<td><img src="app-captures/light/backup.restore-encrypted.webp" width="480" alt="app light backup.restore-encrypted"></td>
 </tr>
 </table>
 

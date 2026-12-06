@@ -1848,6 +1848,13 @@
    "description": "The backup's audit chain is broken at a named record, so nothing is written and the target is left absent."
   },
   {
+   "id": "backup.restore-encrypted",
+   "kind": "happy",
+   "hash": "screen=backup&state=restore-encrypted",
+   "title": "Restore an encrypted backup",
+   "description": "The backup is encrypted, as its company is: its vault password or recovery key opens it, the audit chain is checked, and the restored file stays encrypted with the same password and recovery key."
+  },
+  {
    "id": "backup.upgraded",
    "kind": "happy",
    "hash": "screen=backup&state=upgraded",
