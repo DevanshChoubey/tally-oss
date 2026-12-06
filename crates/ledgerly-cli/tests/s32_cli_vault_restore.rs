@@ -31,12 +31,14 @@ fn ledgerly(args: &[&str], stdin: &str) -> Output {
         .stderr(Stdio::piped())
         .spawn()
         .unwrap();
-    child
-        .stdin
-        .take()
-        .unwrap()
-        .write_all(stdin.as_bytes())
-        .unwrap();
+    // A command refused before it reads its input (two secret flags at once) exits first and
+    // closes the pipe, so the write meets BrokenPipe; the caller still checks the exit code and
+    // the output. Every other write error fails the test.
+    match child.stdin.take().unwrap().write_all(stdin.as_bytes()) {
+        Ok(()) => {}
+        Err(e) if e.kind() == std::io::ErrorKind::BrokenPipe => {}
+        Err(e) => panic!("writing to ledgerly's input: {e}"),
+    }
     child.wait_with_output().unwrap()
 }
 
@@ -204,4 +206,22 @@ fn an_encrypted_file_opened_without_a_secret_names_both_flags() {
         err.contains("--vault-password-stdin") && err.contains("--recovery-key-stdin"),
         "{err}"
     );
+}
+
+#[test]
+fn a_refused_command_that_never_reads_a_large_input_still_reports_the_refusal() {
+    // 1 MiB is more than a pipe holds, so the write is still going when the command exits: the
+    // race CI met on macOS (BrokenPipe), made certain here.
+    let big = "x".repeat(1 << 20);
+    let out = ledgerly(
+        &[
+            "--vault-password-stdin",
+            "--recovery-key-stdin",
+            "verify",
+            "nowhere.ledgerly",
+        ],
+        &big,
+    );
+    assert_eq!(code(&out), 2);
+    assert!(stderr(&out).contains("not both"), "{}", stderr(&out));
 }

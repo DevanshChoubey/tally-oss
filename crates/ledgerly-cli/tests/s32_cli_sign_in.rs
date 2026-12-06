@@ -31,12 +31,14 @@ fn ledgerly(args: &[&str], stdin: &str) -> Output {
         .stderr(Stdio::piped())
         .spawn()
         .unwrap();
-    child
-        .stdin
-        .take()
-        .unwrap()
-        .write_all(stdin.as_bytes())
-        .unwrap();
+    // A command refused before it reads its input (two secret flags at once) exits first and
+    // closes the pipe, so the write meets BrokenPipe; the caller still checks the exit code and
+    // the output. Every other write error fails the test.
+    match child.stdin.take().unwrap().write_all(stdin.as_bytes()) {
+        Ok(()) => {}
+        Err(e) if e.kind() == std::io::ErrorKind::BrokenPipe => {}
+        Err(e) => panic!("writing to ledgerly's input: {e}"),
+    }
     child.wait_with_output().unwrap()
 }
 
