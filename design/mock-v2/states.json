@@ -3157,6 +3157,13 @@
    "description": "The Items worksheet of a workbook mapped as stock items, with a unit that does not exist listed as an exception."
   },
   {
+   "id": "ca.sheet-bank-no-type",
+   "kind": "validation-error",
+   "hash": "screen=ca&state=sheet-bank-no-type",
+   "title": "Sheet voucher on a bank with no transaction type",
+   "description": "Round s32: a sheet line on a bank account needs its transaction type, as on the voucher entry screen; with the Transaction type cell blank the voucher is an exception naming the row. The sheet's Transaction type, Inst No. and Inst date columns carry the bank details (help.tallysolutions.com/record-payment-transactions/, read 2026-12-06)."
+  },
+  {
    "id": "ca.sheet-all-companies",
    "kind": "happy",
    "hash": "screen=ca&state=sheet-all-companies",

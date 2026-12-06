@@ -513,6 +513,9 @@ fn payment_sheet(dir: &std::path::Path) -> (PathBuf, ledgerly_api::MappingTempla
             narration: None,
             bill_type: None,
             bill_name: None,
+            transaction_type: None,
+            inst_no: None,
+            inst_date: None,
         }),
     };
     (file, template)

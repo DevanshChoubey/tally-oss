@@ -137,6 +137,9 @@ fn template() -> MappingTemplate {
             narration: None,
             bill_type: None,
             bill_name: None,
+            transaction_type: None,
+            inst_no: None,
+            inst_date: None,
         }),
     }
 }

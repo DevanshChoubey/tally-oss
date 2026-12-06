@@ -770,3 +770,83 @@ fn the_answer_to_the_reconciled_question_holds_for_one_save_only() {
         .collect();
     assert_eq!(kept, vec![Some(time::macros::date!(2026 - 05 - 02))]);
 }
+
+/// PY/0316 (City Power, 14,860.00 from Saptagiri Commercial Bank A/c) matched to its statement
+/// line with a confirmed match, then altered on the entry screen to 14,900.00. The save asks
+/// Retain or Remove (help.tallysolutions.com/bank-status-during-voucher-entry/, read 2026-12-06).
+/// Retain sends the bank date with the changed amount, which the books refuse with the statement
+/// line named (a match must agree with its line); Remove sends no bank date, and the books take
+/// the confirmed match back in the same commit ("the reconciliation link with the bank
+/// transaction gets removed", same page): the statement line is pending again. Seen failing:
+/// with Remove made to keep the bank date (a mutation of `with_bank_choice`), the books refused
+/// the save.
+#[test]
+fn a_confirmed_match_is_taken_back_when_its_altered_voucher_is_saved_with_remove() {
+    let (_dir, mut api) = sample();
+    let b = books(&api);
+    let id = id_of(&b, "PY/0316");
+    let bank = b
+        .masters
+        .ledgers
+        .values()
+        .find(|l| l.name == "Saptagiri Commercial Bank A/c")
+        .unwrap()
+        .id;
+    let statement = api.bank_statements(bank).first().unwrap().0;
+    let Outcome::Value(candidates) = api.bank_suggestions(statement, &[]).unwrap() else {
+        panic!("suggestions")
+    };
+    let pick = candidates
+        .into_iter()
+        .find(|c| c.vouchers == vec![id])
+        .expect("the matcher offers PY/0316");
+    match api.confirm_bank_match(statement, &pick).unwrap() {
+        Outcome::Value(_) => {}
+        Outcome::Unsupported(u) => panic!("{u:?}"),
+    }
+    let matched = |api: &Api| {
+        api.bank_matches(statement)
+            .unwrap()
+            .into_iter()
+            .any(|m| m.vouchers.contains(&id))
+    };
+    assert!(matched(&api));
+    let b = books(&api);
+    let alter = |choice| {
+        let Ok(Outcome::Value(mut screen)) = VoucherEntryScreen::alter(&b, id, fy()) else {
+            panic!("PY/0316 opens")
+        };
+        screen.set_amount_text(1, "14900");
+        screen.save(&b.masters);
+        assert!(screen.asking_reconciled().is_some(), "the save asks first");
+        assert_eq!(screen.take_save_request(), None);
+        screen.answer_reconciled(&b.masters, choice);
+        screen.take_save_request().unwrap()
+    };
+    let retained = alter(ledgerly_app::screens::voucher_entry::BankDateChoice::Retain);
+    match api.execute(Command::AlterVoucher(retained)).unwrap() {
+        Outcome::Unsupported(u) => assert!(
+            u.reason.contains(&format!(
+                "matched to statement line {}",
+                pick.statement_lines[0]
+            )),
+            "{}",
+            u.reason
+        ),
+        Outcome::Value(_) => panic!("a retained bank date with a new amount is refused"),
+    }
+    assert!(matched(&api));
+    let removed = alter(ledgerly_app::screens::voucher_entry::BankDateChoice::Remove);
+    match api.execute(Command::AlterVoucher(removed)).unwrap() {
+        Outcome::Value(_) => {}
+        Outcome::Unsupported(u) => panic!("{u:?}"),
+    }
+    assert!(!matched(&api), "the match is taken back");
+    let saved = books(&api).vouchers.get(&id).cloned().unwrap();
+    assert!(
+        saved
+            .ledger_lines
+            .iter()
+            .all(|l| l.bank.as_ref().is_none_or(|k| k.bank_date.is_none()))
+    );
+}

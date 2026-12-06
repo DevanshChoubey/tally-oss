@@ -1257,6 +1257,9 @@ fn godavari_templates_file(dir: &Path, stock: bool) -> Api {
             narration: Some(col("H")),
             bill_type: None,
             bill_name: None,
+            transaction_type: None,
+            inst_no: None,
+            inst_date: None,
         }),
     };
     ok(api.save_mapping_template(&payments).unwrap());

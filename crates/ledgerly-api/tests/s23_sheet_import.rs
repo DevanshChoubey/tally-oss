@@ -241,6 +241,9 @@ fn by_header() -> VoucherColumns {
         narration: Some(header("Narration")),
         bill_type: Some(header("Ref type")),
         bill_name: Some(header("Ref")),
+        transaction_type: None,
+        inst_no: None,
+        inst_date: None,
     }
 }
 
@@ -342,6 +345,9 @@ fn an_xlsx_sheet_is_read_by_column_letter() {
             narration: None,
             bill_type: None,
             bill_name: None,
+            transaction_type: None,
+            inst_no: None,
+            inst_date: None,
         }),
     };
     let s = ok(api.import_sheet(&t, &file));

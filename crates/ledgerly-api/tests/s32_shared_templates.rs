@@ -79,6 +79,9 @@ fn template(name: &str, header_row: u32) -> MappingTemplate {
             narration: None,
             bill_type: None,
             bill_name: None,
+            transaction_type: None,
+            inst_no: None,
+            inst_date: None,
         }),
     }
 }
