@@ -1959,9 +1959,17 @@ Credit (`ledgerly_reports::print_text` places the engine's figures only).
   mock's: "Prefilled 10. A typed number is kept if no other Journal has it; the next one is
   prefilled after the highest used." (test `the_override_box_says_what_was_prefilled_...` in
   `tests/s38_entry_number.rs`).
-  **FIX** Automatic (Manual Override) and Multi-user Auto on the item invoice, stock journal,
-  stock note and physical stock screens: they number as Automatic (no box to type over, no
-  `<Auto>` heading); the item invoice has its box for Manual only.
+  **FIXED (round s40)** Automatic (Manual Override) and Multi-user Auto on the item invoice, as on
+  the accounting voucher screen and from the same page: a new invoice of an override type has the
+  Voucher no. box with the next number prefilled and the line saying so; an untouched box leaves
+  the number to the engine, a typed one is saved as typed and the next is prefilled after it; a
+  Multi-user Auto invoice is headed `10<Auto>` and has no box; the save question names the typed
+  number. The box sits in the head's last row as Manual's already did (the mock puts it beside the
+  date). Mock `sales-invoice.manual-override`, `sales-invoice.multi-user`; tests
+  `tests/s40_invoice_number.rs`.
+- **FIX** Automatic (Manual Override) and Multi-user Auto on the stock journal, stock note and
+  physical stock screens: they number as Automatic (no box to type over, no `<Auto>` heading).
+  Mock `stock-journal.*`, `stock-note.*` and `physical-stock.manual-override` / `.multi-user`.
   **NOT BUILT (round s38)** Prefix and Suffix Details by Applicable From date and Restart
   numbering's Applicable From: the page says only "Enter the Applicable From date", "Enter the
   Prefix Details and Suffix Details", "Enter the Starting Number, if you want to restart the

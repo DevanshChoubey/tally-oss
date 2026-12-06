@@ -295,8 +295,12 @@ pub struct InvoiceDraft {
     pub number_required: bool,
     /// Date text, `dd-mm-yyyy` after Enter.
     pub date_text: String,
-    /// Voucher number text (manual numbering only).
+    /// The Voucher no. box as typed: the number of a Manual type, or of an Automatic (Manual
+    /// Override) type over the prefilled one (round s40).
     pub number_text: String,
+    /// The number the screen last prefilled in the box (Automatic (Manual Override)); a box still
+    /// holding it leaves the number to the engine, so the save takes the next free one.
+    pub number_prefill: Option<String>,
     /// The party, once picked.
     pub party: Option<LedgerId>,
     /// Party field text.
@@ -386,6 +390,7 @@ impl InvoiceDraft {
             number_required,
             date_text,
             number_text: String::new(),
+            number_prefill: None,
             party: None,
             party_text: String::new(),
             place_text: String::new(),
@@ -427,6 +432,15 @@ impl InvoiceDraft {
                 .is_some_and(|l| l.bill_wise.is_some())
     }
 
+    /// The number typed in the Voucher no. box: none when blank or still the prefilled number.
+    pub(super) fn typed_number(&self) -> Option<String> {
+        let typed = self.number_text.trim();
+        if self.number_prefill.as_deref() == Some(typed) {
+            return None;
+        }
+        nonblank(typed)
+    }
+
     /// `true` when nothing but the date has been entered.
     #[must_use]
     pub fn is_blank(&self) -> bool {
@@ -435,7 +449,7 @@ impl InvoiceDraft {
             && self.party_text.trim().is_empty()
             && self.account_text.trim().is_empty()
             && self.place_text.trim().is_empty()
-            && self.number_text.trim().is_empty()
+            && self.typed_number().is_none()
             && self.reference_text.trim().is_empty()
             && self.narration.trim().is_empty()
             && self.rows.iter().all(InvoiceRow::is_blank)
@@ -740,7 +754,7 @@ impl InvoiceDraft {
         Ok(Voucher {
             id: UNASSIGNED_VOUCHER_ID,
             type_id: self.type_id,
-            number: nonblank(&self.number_text),
+            number: self.typed_number(),
             series: None,
             date,
             supply_date,

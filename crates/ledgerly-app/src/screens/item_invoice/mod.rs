@@ -752,6 +752,8 @@ pub struct ItemInvoiceScreen {
     prices: price::PriceState,
     /// The saved invoice this screen alters, if it alters one (round s33, the `alter` module).
     alteration: Option<Box<alter::InvoiceAlteration>>,
+    /// How the voucher type numbers its vouchers (round s40: the Voucher no. box and heading).
+    numbering: NumberingMethod,
 }
 
 /// The API's answer on whether the invoice on screen maps to e-invoice JSON (INV-01).
@@ -869,6 +871,7 @@ impl ItemInvoiceScreen {
             prices: price::PriceState::default(),
             marked: false,
             alteration: None,
+            numbering: vt.numbering.method,
         };
         screen.focus = screen.first_field();
         Ok(Outcome::Value(screen))
@@ -995,6 +998,69 @@ impl ItemInvoiceScreen {
     /// The invoice being entered, for editing.
     pub fn draft_mut(&mut self) -> &mut InvoiceDraft {
         &mut self.draft
+    }
+
+    /// Whether the head has a Voucher no. box: a Manual type's voucher (new or altered), or a new
+    /// voucher of an Automatic (Manual Override) type, as on the accounting voucher screen (round
+    /// s40; help.tallysolutions.com/use-voucher-numbering-methods/, read 2026-12-07). An
+    /// automatically numbered voucher being altered keeps its number.
+    #[must_use]
+    pub fn shows_number_box(&self) -> bool {
+        self.draft.number_required
+            || (self.numbering == NumberingMethod::AutomaticManualOverride
+                && self.alteration.is_none())
+    }
+
+    /// The line under the Voucher no. box of a new voucher of an Automatic (Manual Override)
+    /// type, naming the prefilled number (mock `sales-invoice.manual-override`); `None` for any
+    /// other voucher.
+    #[must_use]
+    pub fn number_hint(&self) -> Option<String> {
+        if self.alteration.is_some() || self.numbering != NumberingMethod::AutomaticManualOverride {
+            return None;
+        }
+        let prefill = self.draft.number_prefill.as_deref()?;
+        Some(crate::i18n::tf(
+            "entry.number_hint",
+            &[("number", prefill), ("type", &self.type_name)],
+        ))
+    }
+
+    /// The number the page heading shows: the next number, written `N<Auto>` for a Multi-user
+    /// Auto type ("the voucher number appears as `1<Auto>`", same page), the box's number for a
+    /// type that has one, the stored number when altering.
+    #[must_use]
+    pub fn number_heading(&self) -> Option<String> {
+        use NumberingMethod as M;
+        if let Some(a) = &self.alteration {
+            return a.stored.number.clone();
+        }
+        match self.numbering {
+            M::MultiUserAuto => self.extras.number.as_ref().map(|n| format!("{n}<Auto>")),
+            M::Manual | M::AutomaticManualOverride => {
+                let typed = self.draft.number_text.trim();
+                (!typed.is_empty()).then(|| typed.to_owned())
+            }
+            M::Automatic | M::None => self.extras.number.clone(),
+        }
+    }
+
+    /// Puts the next number in the box of an Automatic (Manual Override) type, unless the user
+    /// has typed over the number last put there ("The next voucher number that appears
+    /// prefilled", same page).
+    fn prefill_number(&mut self) {
+        if self.numbering != NumberingMethod::AutomaticManualOverride || self.alteration.is_some() {
+            return;
+        }
+        let Some(next) = self.extras.number.clone() else {
+            return;
+        };
+        let untouched = self.draft.number_text.is_empty()
+            || self.draft.number_prefill.as_deref() == Some(self.draft.number_text.as_str());
+        if untouched && self.draft.number_prefill.as_deref() != Some(next.as_str()) {
+            self.draft.number_text.clone_from(&next);
+            self.draft.number_prefill = Some(next);
+        }
     }
 
     /// Where the keyboard is.
