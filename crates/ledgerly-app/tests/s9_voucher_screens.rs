@@ -151,6 +151,7 @@ fn books() -> Books {
             },
             active: true,
             tally: None,
+            print_after_save: false,
         },
     );
     Books {

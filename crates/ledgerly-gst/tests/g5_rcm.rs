@@ -201,6 +201,7 @@ fn masters(base: BaseVoucherKind) -> Masters {
             },
             active: true,
             tally: None,
+            print_after_save: false,
         },
     );
     m.units.insert(

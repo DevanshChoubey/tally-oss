@@ -117,6 +117,7 @@ fn voucher_type(base: BaseVoucherKind) -> VoucherType {
         },
         active: true,
         tally: None,
+        print_after_save: false,
     }
 }
 

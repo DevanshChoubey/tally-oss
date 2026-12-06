@@ -42,6 +42,7 @@ fn vtype(base: BaseVoucherKind, prefix: &str, width: u8, restart: RestartPeriod)
         },
         active: true,
         tally: None,
+        print_after_save: false,
     }
 }
 

@@ -3020,6 +3020,7 @@ impl ItemInvoiceScreen {
             || self.confirm_discard;
         if !busy {
             let title = self.title(&ctx.tr);
+            self.entry_print.print_if_due(ctx, &title);
             match self
                 .entry_print
                 .on_ctrl_p(ui, ctx, &title, self.has_unsaved_lines())

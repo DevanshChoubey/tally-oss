@@ -12,8 +12,10 @@ use ledgerly_model::MasterSnapshot;
 
 use super::{MasterKind, MasterRef, MasterRequest};
 
-/// Why voucher types cannot be changed from this screen yet. No command exists for them.
-const VOUCHER_TYPES_NOT_YET: &str = "voucher types cannot be changed from this screen yet";
+/// Why voucher types cannot be created or deleted from this screen yet: numbering rules and series
+/// have no verified behaviour. An existing type is altered (its print-after-saving option).
+const VOUCHER_TYPES_NOT_YET: &str =
+    "voucher types cannot be created or deleted from this screen yet";
 
 /// The command for `request`.
 ///
@@ -64,7 +66,7 @@ fn alter_command(snapshot: MasterSnapshot) -> Result<Command, String> {
     Ok(match snapshot {
         MasterSnapshot::Group(g) => Command::AlterGroup(g),
         MasterSnapshot::Ledger(l) => Command::AlterLedger(l),
-        MasterSnapshot::VoucherType(_) => return Err(VOUCHER_TYPES_NOT_YET.to_owned()),
+        MasterSnapshot::VoucherType(t) => Command::AlterVoucherType(t),
         MasterSnapshot::Unit(u) => Command::AlterUnit(u),
         MasterSnapshot::StockGroup(g) => Command::AlterStockGroup(g),
         MasterSnapshot::StockItem(i) => Command::AlterStockItem(i),

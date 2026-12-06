@@ -1,6 +1,6 @@
 # App against mock
 
-1398 app captures are paired with a mock capture of the same theme and state id. SSIM is 1 for identical images; lower is a bigger difference, and the list runs worst first.
+1401 app captures are paired with a mock capture of the same theme and state id. SSIM is 1 for identical images; lower is a bigger difference, and the list runs worst first.
 
 | Theme | State | SSIM |
 | --- | --- | --- |
@@ -1180,6 +1180,7 @@
 | dark | payroll.group-create | 0.8039 |
 | hc | setup.company | 0.8040 |
 | light | ask.gate-reading | 0.8051 |
+| hc | masters.voucher-type-alter | 0.8054 |
 | dark | payroll.employee-under-create | 0.8059 |
 | light | forex.receivables | 0.8062 |
 | light | physical-stock.default | 0.8070 |
@@ -1287,7 +1288,9 @@
 | hc | payroll.not-maintained | 0.8357 |
 | light | cheque-book.print-refused | 0.8368 |
 | dark | cheque-book.print-refused | 0.8369 |
+| light | masters.voucher-type-alter | 0.8370 |
 | hc | hi.setup.welcome | 0.8372 |
+| dark | masters.voucher-type-alter | 0.8381 |
 | light | setup.company-new | 0.8387 |
 | dark | setup.company-new | 0.8392 |
 | light | journal.forex-class-pick | 0.8396 |
@@ -15515,6 +15518,18 @@ SSIM 0.8051
 </tr>
 </table>
 
+## hc / masters.voucher-type-alter
+
+SSIM 0.8054
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/hc/masters.voucher-type-alter.webp" width="480" alt="mock hc masters.voucher-type-alter"></td>
+<td><img src="app-captures/hc/masters.voucher-type-alter.webp" width="480" alt="app hc masters.voucher-type-alter"></td>
+</tr>
+</table>
+
 ## dark / payroll.employee-under-create
 
 SSIM 0.8059
@@ -16799,6 +16814,18 @@ SSIM 0.8369
 </tr>
 </table>
 
+## light / masters.voucher-type-alter
+
+SSIM 0.8370
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/light/masters.voucher-type-alter.webp" width="480" alt="mock light masters.voucher-type-alter"></td>
+<td><img src="app-captures/light/masters.voucher-type-alter.webp" width="480" alt="app light masters.voucher-type-alter"></td>
+</tr>
+</table>
+
 ## hc / hi.setup.welcome
 
 SSIM 0.8372
@@ -16808,6 +16835,18 @@ SSIM 0.8372
 <tr>
 <td><img src="mock-v2/captures/states/hc/hi.setup.welcome.webp" width="480" alt="mock hc hi.setup.welcome"></td>
 <td><img src="app-captures/hc/hi.setup.welcome.webp" width="480" alt="app hc hi.setup.welcome"></td>
+</tr>
+</table>
+
+## dark / masters.voucher-type-alter
+
+SSIM 0.8381
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/dark/masters.voucher-type-alter.webp" width="480" alt="mock dark masters.voucher-type-alter"></td>
+<td><img src="app-captures/dark/masters.voucher-type-alter.webp" width="480" alt="app dark masters.voucher-type-alter"></td>
 </tr>
 </table>
 

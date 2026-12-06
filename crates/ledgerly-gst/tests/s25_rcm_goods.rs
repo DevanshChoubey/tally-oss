@@ -151,6 +151,7 @@ fn masters() -> Masters {
             },
             active: true,
             tally: None,
+            print_after_save: false,
         },
     );
     for l in [

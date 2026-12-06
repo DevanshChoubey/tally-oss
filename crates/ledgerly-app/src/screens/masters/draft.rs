@@ -11,13 +11,13 @@ use std::str::FromStr;
 use ledgerly_core::{
     CostCategoryId, CostCentreId, Decimal, DrCr, FinancialYear, GodownId, GroupId, Gstin, Hsn,
     Outcome, Paise, Pan, Rate, RoundingRule, SignedAmount, StateCode, StockGroupId, StockItemId,
-    UnitId, round_rupees_to_paise,
+    UnitId, VoucherTypeId, round_rupees_to_paise,
 };
 use ledgerly_model::{
     Address, BankDetails, BillWiseConfig, Books, CostCategory, CostCentre, Features, Godown, Group,
     GstClassification, Ledger, MasterSnapshot, Nature, NatureOfTransaction, PartyDetails,
     RegistrationType, ReservedLedger, StandardCost, StockGroup, StockItem, TaxDetails,
-    TaxLedgerKind, Taxability, Unit, UnitKind, ValuationMethod,
+    TaxLedgerKind, Taxability, Unit, UnitKind, ValuationMethod, VoucherType,
 };
 
 use super::check::{check_unique, clean_labels, clean_name, creates_cycle, invalid};
@@ -195,6 +195,18 @@ impl Default for UnitDraft {
     }
 }
 
+/// A voucher type's alteration form (round s35). Only "Print voucher after saving" is edited:
+/// numbering rules and series have no verified behaviour yet, so the rest is shown, not changed,
+/// and a new voucher type is not made here.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct VoucherTypeDraft {
+    /// The type as stored when the form opened, shown read-only.
+    pub stored: VoucherType,
+    /// "Print voucher after saving": the print preview opens once a voucher of the type is saved
+    /// (help.tallysolutions.com/voucher-types-tally/, read 2026-12-06).
+    pub print_after_save: bool,
+}
+
 /// A stock group, godown or cost category form: a name and an optional parent.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct TreeDraft {
@@ -298,6 +310,8 @@ pub enum MasterDraft {
     CostCategory(TreeDraft),
     /// A cost centre.
     CostCentre(CostCentreDraft),
+    /// A voucher type, altered only.
+    VoucherType(VoucherTypeDraft),
 }
 
 fn unsupported(what: &str, reason: &str) -> MasterError {
@@ -426,7 +440,12 @@ impl MasterDraft {
                     parent: c.parent,
                 }))
             }
-            MasterSnapshot::VoucherType(_) => MasterDraft::blank(MasterKind::VoucherType),
+            MasterSnapshot::VoucherType(t) => {
+                Outcome::Value(MasterDraft::VoucherType(VoucherTypeDraft {
+                    stored: t.clone(),
+                    print_after_save: t.print_after_save,
+                }))
+            }
             MasterSnapshot::Batch(_) => MasterDraft::blank(MasterKind::Batch),
             MasterSnapshot::Currency(_)
             | MasterSnapshot::LedgerCurrency(_)
@@ -453,6 +472,7 @@ impl MasterDraft {
             MasterDraft::Godown(_) => MasterKind::Godown,
             MasterDraft::CostCategory(_) => MasterKind::CostCategory,
             MasterDraft::CostCentre(_) => MasterKind::CostCentre,
+            MasterDraft::VoucherType(_) => MasterKind::VoucherType,
         }
     }
 
@@ -481,6 +501,7 @@ impl MasterDraft {
                 build_cost_category(d, books, editing.map(CostCategoryId))
             }
             MasterDraft::CostCentre(d) => build_cost_centre(d, books, editing.map(CostCentreId)),
+            MasterDraft::VoucherType(d) => build_voucher_type(d, books, editing.map(VoucherTypeId)),
         }
     }
 }
@@ -1123,6 +1144,34 @@ fn build_godown(
         name,
         parent: d.parent.map(GodownId),
         tally: orig.and_then(|o| o.tally.clone()),
+    }))
+}
+
+/// The stored type with only the option changed. The type is read from the books, not from the
+/// form, so nothing else the form showed can be saved over a newer copy.
+fn build_voucher_type(
+    d: &VoucherTypeDraft,
+    books: &Books,
+    editing: Option<VoucherTypeId>,
+) -> Result<MasterSnapshot, MasterError> {
+    let Some(id) = editing else {
+        return Err(unsupported(
+            "voucher type form",
+            "numbering rules and series have no verified behaviour yet, so a voucher type is \
+             altered here but not created",
+        ));
+    };
+    let stored = original(
+        books.masters.voucher_types.get(&id),
+        true,
+        MasterKind::VoucherType,
+    )?
+    .ok_or(MasterError::NotFound {
+        kind: MasterKind::VoucherType.label(),
+    })?;
+    Ok(MasterSnapshot::VoucherType(VoucherType {
+        print_after_save: d.print_after_save,
+        ..stored.clone()
     }))
 }
 

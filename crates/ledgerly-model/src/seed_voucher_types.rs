@@ -162,6 +162,7 @@ pub fn default_voucher_types() -> Vec<VoucherType> {
                 numbering: numbering(kind),
                 active: true,
                 tally: None,
+                print_after_save: false,
             })
         })
         .collect()

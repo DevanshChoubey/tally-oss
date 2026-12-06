@@ -153,6 +153,7 @@ fn masters_with(base: BaseVoucherKind, item_hsn: Option<&str>) -> Masters {
             },
             active: true,
             tally: None,
+            print_after_save: false,
         },
     );
     m.units.insert(

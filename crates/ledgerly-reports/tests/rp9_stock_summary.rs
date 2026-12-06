@@ -200,6 +200,7 @@ fn name_the_vouchers(b: &mut Books) {
                 },
                 active: true,
                 tally: None,
+                print_after_save: false,
             },
         );
     }

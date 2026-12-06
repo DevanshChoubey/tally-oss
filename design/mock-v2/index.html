@@ -670,6 +670,7 @@ body.reduce-motion .skel{animation:none;background-image:none}
  {"id":"masters.ledger-detail","kind":"happy","hash":"screen=masters&state=ledger-detail","title":"Masters, party detail","description":"Party ledger: GSTIN with check, state, credit days, open bills."},
  {"id":"masters.items","kind":"happy","hash":"screen=masters&state=items","title":"Masters, stock items","description":"Items with HSN, GST rate, stock and value from the stock engine."},
  {"id":"masters.create-ledger","kind":"happy","hash":"screen=masters&state=create-ledger","title":"Masters, create ledger","description":"Create a party ledger; GSTIN fills the state and checks the check character."},
+ {"id":"masters.voucher-type-alter","kind":"happy","hash":"screen=masters&state=voucher-type-alter","title":"Masters, alter voucher type","description":"Alter a voucher type: Print voucher after saving opens the print preview once a voucher of the type is saved."},
  {"id":"masters.gstin-error","kind":"validation-error","hash":"screen=masters&state=gstin-error","title":"Masters, GSTIN invalid","description":"Check character is wrong; the error says which character was expected."},
  {"id":"masters.suggested-ledger","kind":"happy","hash":"screen=masters&state=suggested-ledger","title":"Masters, suggested ledger","description":"A proposed ledger from bank narrations, with source lines and accept, edit, reject."},
  {"id":"review.default","kind":"happy","hash":"screen=review&state=default","title":"Review queue","description":"Every open proposal from every source in one list; J/K to move, Y/N to decide."},
@@ -3815,6 +3816,13 @@ SCREENS.masters={title:'Masters',default:'ledgers',
   /* A service bought under reverse charge (help.tallysolutions.com/gst-reverse-charge-mechanism/, read 2026-11-29): the
      ledger's GST details carry "Applicable for Reverse Charge", and a purchase through it is marked. GTA by road is SAC 996791
      at 5%, notified under 13/2017-CT(R) sl.1 (the bundled RCM pack). */
+  /* Round s35: a voucher type's "Print voucher after saving" (help.tallysolutions.com/voucher-types-tally/, read 2026-12-06:
+     enabling it opens the Voucher Printing screen for the voucher "once it is saved"). Numbering stays read-only here: it has no
+     verified behaviour yet, so only the option is altered. */
+  if(st==='voucher-type-alter')return head+`<div class="card vsheet" style="max-width:880px"><div class="vhead">
+    <div class="fld span2"><label>Name</label><div class="ro">Journal</div></div><div class="fld"><label>Type of voucher</label><div class="ro">Journal</div></div><div class="fld"><label>Abbreviation</label><div class="ro">Jrnl</div></div>
+    <div class="fld span2"><label>Method of voucher numbering</label><div class="ro">Automatic</div></div><div class="fld span2"><label for="ml-pas">Print voucher after saving</label><input id="ml-pas" value="Yes"></div></div>
+    <div class="vfoot"><div class="meta">Once a voucher of this type is saved, its print preview opens. Esc there goes back to the next voucher.</div></div></div>`;
   if(st==='rcm-service-ledger')return head+`<div class="card vsheet" style="max-width:880px"><div class="vhead">
     <div class="fld span2"><label>Name</label><input value="GTA freight"></div><div class="fld"><label>Under</label><input value="Purchase Accounts"></div><div class="fld"><label>Balance</label><div class="ro">${inr(0)}</div></div>
     <div class="fld span2"><label>GST classification</label><div class="ro">${badge('On','b-ok')}</div></div>
@@ -3875,18 +3883,20 @@ SCREENS.masters={title:'Masters',default:'ledgers',
  mount(st){const f=$('#mf');if(f)f.addEventListener('input',()=>{const q=f.value.toLowerCase();$$('#ml tr[data-row]').forEach(r=>r.style.display=r.dataset.q.includes(q)?'':'none')});
   if(st==='gstin-error'){const g=$('#cl-gstin');g&&g.focus()}
   if(st==='party-price-level'){const g=$('#ml-level');g&&g.focus()}
+  if(st==='voucher-type-alter'){const g=$('#ml-pas');g&&g.focus()}
   if(st==='item-standard-price'){const g=$('#ml-sp-next');g&&g.focus()}
   if(st==='export-sales-ledger'||st==='overseas-party'||st==='rcm-service-ledger'){const g=$(st==='overseas-party'?'#ml-country':st==='rcm-service-ledger'?'#ml-rcm':'#ml-nature');g&&g.focus()}},
  key(k,e,st){
   if(k==='Alt+C'){go(hashFor('masters','create-ledger'),'screen-push');return true}
   if(st==='suggested-ledger'){if(k==='Ctrl+A'){animateThen('proposal-accept',()=>{go(hashFor('masters','ledgers'));toast('Ledger "Printing and stationery" created under Indirect expenses.')});return true}if(k==='Alt+D'){go(hashFor('bank','default'));toast('No ledger created.');return true}}
+  if(st==='voucher-type-alter'&&k==='Ctrl+A'){go(hashFor('masters','ledgers'));toast('Voucher type Journal altered.');return true}
   if(st==='create-ledger'&&k==='Ctrl+A'){go(hashFor('masters','ledgers'));toast('Ledger Jadhav Irrigation Services created.');return true}
   if(st==='gstin-error'&&k==='Ctrl+A'){toast('Cannot save: the GSTIN check character is wrong.');return true}
   if(!isTyping()&&!['ledgers','items'].includes(st))return false;
   if(isTyping()&&k==='ArrowDown'){document.activeElement.blur();listMove('#ml',0);return true}
   return listKeys('#ml',k)},
  back(st){return ['ledgers'].includes(st)?hashFor('home'):hashFor('masters','ledgers')},
- keys(st){return st==='item-standard-price'?[['','Stock item'],['Enter','Next field'],['Ctrl+A','Save'],['Esc','Back']]:['create-ledger','gstin-error','ledger-detail','party-price-level','export-sales-ledger','overseas-party','rcm-service-ledger'].includes(st)?[['','Ledger'],['Enter','Next field'],['Ctrl+A','Save'],['Esc','Back']]:st==='suggested-ledger'?[['','Suggested ledger'],['Ctrl+A','Create'],['Enter','Edit'],['Alt+D','Reject'],['Esc','Back']]:[['','Masters'],['J / K','Move'],['Enter','Open'],['Alt+C','Create'],['Ctrl+Enter','Alter'],['Esc','Back']]}
+ keys(st){return st==='voucher-type-alter'?[['','Voucher type'],['Enter','Next field'],['Ctrl+A','Save'],['Esc','Back']]:st==='item-standard-price'?[['','Stock item'],['Enter','Next field'],['Ctrl+A','Save'],['Esc','Back']]:['create-ledger','gstin-error','ledger-detail','party-price-level','export-sales-ledger','overseas-party','rcm-service-ledger'].includes(st)?[['','Ledger'],['Enter','Next field'],['Ctrl+A','Save'],['Esc','Back']]:st==='suggested-ledger'?[['','Suggested ledger'],['Ctrl+A','Create'],['Enter','Edit'],['Alt+D','Reject'],['Esc','Back']]:[['','Masters'],['J / K','Move'],['Enter','Open'],['Alt+C','Create'],['Ctrl+Enter','Alter'],['Esc','Back']]}
 };
 
 /* ---------- keyboard map ---------- */

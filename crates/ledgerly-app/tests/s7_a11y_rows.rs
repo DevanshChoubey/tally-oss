@@ -78,6 +78,7 @@ fn voucher_type(id: VoucherTypeId, name: &str, base: BaseVoucherKind, active: bo
         },
         active,
         tally: None,
+        print_after_save: false,
     }
 }
 
