@@ -126,6 +126,18 @@ pub const fn affects_books(kind: BaseVoucherKind) -> bool {
     }
 }
 
+/// What deleting a voucher of `kind` does to the others' numbers: Renumber Vouchers is the
+/// default when you "create a new company or a voucher type"
+/// (help.tallysolutions.com/use-voucher-numbering-methods/, read 2026-12-06). The types that never
+/// renumber ([`prevents_renumbering`]) keep Retain, which is what they do: they are never deleted.
+const fn renumbering(kind: BaseVoucherKind) -> crate::Renumbering {
+    if prevents_renumbering(kind) {
+        crate::Renumbering::Retain
+    } else {
+        crate::Renumbering::Renumber
+    }
+}
+
 /// The seed numbering of `kind`.
 fn numbering(kind: BaseVoucherKind) -> NumberingConfig {
     NumberingConfig {
@@ -136,6 +148,8 @@ fn numbering(kind: BaseVoucherKind) -> NumberingConfig {
         width: 0,
         restart: RestartPeriod::Yearly,
         series: Vec::new(),
+        start: 1,
+        prefill_zero: true,
     }
 }
 
@@ -163,6 +177,7 @@ pub fn default_voucher_types() -> Vec<VoucherType> {
                 active: true,
                 tally: None,
                 print_after_save: false,
+                renumber: renumbering(kind),
             })
         })
         .collect()

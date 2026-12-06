@@ -174,10 +174,13 @@ fn voucher_type(id: VoucherTypeId, base: BaseVoucherKind, name: &str) -> Voucher
             width: 0,
             restart: RestartPeriod::Yearly,
             series: vec![],
+            start: 1,
+            prefill_zero: true,
         },
         active: true,
         tally: None,
         print_after_save: false,
+        renumber: ledgerly_model::Renumbering::Retain,
     }
 }
 

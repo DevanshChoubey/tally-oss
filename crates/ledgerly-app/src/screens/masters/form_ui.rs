@@ -12,8 +12,8 @@
 use egui::{Align, Align2, FontId, Id, Layout, RichText, Ui, vec2};
 use ledgerly_core::{DrCr, StateCode};
 use ledgerly_model::{
-    Masters, Nature, NatureOfTransaction, NumberingMethod, RegistrationType, RestartPeriod,
-    TaxLedgerKind, Taxability, ValuationMethod,
+    Masters, Nature, NatureOfTransaction, NumberingMethod, RegistrationType, Renumbering,
+    RestartPeriod, TaxLedgerKind, Taxability, ValuationMethod,
 };
 
 use super::draft::{
@@ -636,12 +636,7 @@ fn draw_voucher_type_numbering(ui: &mut Ui, d: &mut VoucherTypeDraft) {
         &crate::i18n::t("masters.voucher_type.abbreviation"),
         &mut d.abbreviation,
     );
-    let methods = [
-        NumberingMethod::Automatic,
-        NumberingMethod::Manual,
-        NumberingMethod::None,
-    ]
-    .map(|m| (m, crate::i18n::t(method_key(m))));
+    let methods = super::NUMBERING_METHODS.map(|m| (m, crate::i18n::t(method_key(m))));
     choose_one(
         ui,
         2,
@@ -663,12 +658,19 @@ fn draw_voucher_type_numbering(ui: &mut Ui, d: &mut VoucherTypeDraft) {
             &crate::i18n::t("masters.voucher_type.suffix"),
             &mut d.suffix,
         );
-        text_row(
+        number_row(
+            ui,
+            1,
+            &crate::i18n::t("masters.voucher_type.start"),
+            &mut d.start,
+        );
+        number_row(
             ui,
             1,
             &crate::i18n::t("masters.voucher_type.width"),
             &mut d.width,
         );
+        prefill_row(ui, d);
         let restarts = [
             RestartPeriod::Never,
             RestartPeriod::Yearly,
@@ -684,11 +686,59 @@ fn draw_voucher_type_numbering(ui: &mut Ui, d: &mut VoucherTypeDraft) {
             &restarts,
         );
     }
+    if d.shows_renumbering() {
+        renumber_row(ui, d);
+    }
+}
+
+/// "Prefill with zero", Yes or No (round s37).
+fn prefill_row(ui: &mut Ui, d: &mut VoucherTypeDraft) {
+    let prefill = [true, false].map(|on| {
+        (
+            on,
+            crate::i18n::t(if on {
+                "masters.voucher_type.prefill_yes"
+            } else {
+                "masters.voucher_type.prefill_no"
+            }),
+        )
+    });
+    choose_one(
+        ui,
+        1,
+        "vt-prefill",
+        &crate::i18n::t("masters.voucher_type.prefill"),
+        &mut d.prefill_zero,
+        &prefill,
+    );
+}
+
+/// "When a voucher is deleted": Renumber vouchers or Retain original voucher no. (round s37).
+fn renumber_row(ui: &mut Ui, d: &mut VoucherTypeDraft) {
+    let choices =
+        [Renumbering::Renumber, Renumbering::Retain].map(|r| (r, crate::i18n::t(renumber_key(r))));
+    choose_one(
+        ui,
+        2,
+        "vt-renumber",
+        &crate::i18n::t("masters.voucher_type.renumber"),
+        &mut d.renumber,
+        &choices,
+    );
+}
+
+const fn renumber_key(r: Renumbering) -> &'static str {
+    match r {
+        Renumbering::Renumber => "masters.voucher_type.renumber_yes",
+        Renumbering::Retain => "masters.voucher_type.renumber_no",
+    }
 }
 
 const fn method_key(m: NumberingMethod) -> &'static str {
     match m {
         NumberingMethod::Automatic => "masters.voucher_type.numbering_automatic",
+        NumberingMethod::AutomaticManualOverride => "masters.voucher_type.numbering_override",
+        NumberingMethod::MultiUserAuto => "masters.voucher_type.numbering_multi_user",
         NumberingMethod::Manual => "masters.voucher_type.numbering_manual",
         NumberingMethod::None => "masters.voucher_type.numbering_none",
     }

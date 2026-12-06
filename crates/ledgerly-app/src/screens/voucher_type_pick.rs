@@ -131,6 +131,11 @@ impl VoucherTypePickScreen {
 
     /// Reads this frame's keys and typed text; `true` when Enter asked for the voucher.
     fn handle_keys(&mut self, ui: &mut Ui) -> bool {
+        // A field that has the keyboard (the palette, the top bar's search) keeps its own text
+        // and keys; the list's own field never takes it.
+        if ui.ctx().text_edit_focused() {
+            return false;
+        }
         let (open, down, up, back, typed) = ui.input_mut(|i| {
             let mut typed = String::new();
             i.events.retain(|e| {

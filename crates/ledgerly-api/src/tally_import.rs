@@ -382,6 +382,22 @@ fn in_place_of_predefined(events: Vec<Event>) -> Vec<Event> {
     out
 }
 
+/// Whether `types` are the seed voucher types as some round created them: today's seeds, where a
+/// type may also read Retain for "When a voucher is deleted", as every seed type written before
+/// round s37 does (the field did not exist and reads Retain; today's seeds start at Renumber).
+fn seed_voucher_types_only(types: &[VoucherType]) -> bool {
+    let seeds = default_voucher_types();
+    types.len() == seeds.len()
+        && types.iter().zip(&seeds).all(|(t, seed)| {
+            *t == *seed
+                || (t.renumber == ledgerly_model::Renumbering::Retain
+                    && VoucherType {
+                        renumber: seed.renumber,
+                        ..t.clone()
+                    } == *seed)
+        })
+}
+
 /// True when `books` holds only what [`Api::create`] or [`Api::create_company`] seeds: the
 /// reserved groups, the default voucher types, Main Location, no ledger or only the untouched
 /// predefined ones, and no other master, posting or voucher.
@@ -391,7 +407,7 @@ fn is_seed_only(books: &Books) -> bool {
     let voucher_types: Vec<VoucherType> = masters.voucher_types.values().cloned().collect();
     let godowns: Vec<Godown> = masters.godowns.values().cloned().collect();
     groups == reserved_groups()
-        && voucher_types == default_voucher_types()
+        && seed_voucher_types_only(&voucher_types)
         && godowns == default_godowns()
         && (masters.ledgers.is_empty()
             || masters.ledgers.values().cloned().collect::<Vec<Ledger>>() == predefined_ledgers())

@@ -57,5 +57,5 @@ pub use voucher::{
 };
 pub use voucher_class::{VoucherClass, VoucherClasses};
 pub use voucher_type::{
-    BaseVoucherKind, NumberingConfig, NumberingMethod, RestartPeriod, VoucherType,
+    BaseVoucherKind, NumberingConfig, NumberingMethod, Renumbering, RestartPeriod, VoucherType,
 };

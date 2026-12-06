@@ -92,6 +92,8 @@ fn never_restarting_numbering() -> NumberingConfig {
         width: 0,
         restart: RestartPeriod::Never,
         series: vec![],
+        start: 1,
+        prefill_zero: true,
     }
 }
 
@@ -166,6 +168,7 @@ fn masters() -> Masters {
             active: true,
             tally: None,
             print_after_save: false,
+            renumber: ledgerly_model::Renumbering::Retain,
         },
     );
     m

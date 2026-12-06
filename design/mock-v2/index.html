@@ -670,7 +670,7 @@ body.reduce-motion .skel{animation:none;background-image:none}
  {"id":"masters.ledger-detail","kind":"happy","hash":"screen=masters&state=ledger-detail","title":"Masters, party detail","description":"Party ledger: GSTIN with check, state, credit days, open bills."},
  {"id":"masters.items","kind":"happy","hash":"screen=masters&state=items","title":"Masters, stock items","description":"Items with HSN, GST rate, stock and value from the stock engine."},
  {"id":"masters.create-ledger","kind":"happy","hash":"screen=masters&state=create-ledger","title":"Masters, create ledger","description":"Create a party ledger; GSTIN fills the state and checks the check character."},
- {"id":"masters.voucher-type-alter","kind":"happy","hash":"screen=masters&state=voucher-type-alter","title":"Masters, alter voucher type","description":"Alter a voucher type: numbering (method, prefix, suffix, width, restart) and Print voucher after saving, which opens the print preview once a voucher of the type is saved."},
+ {"id":"masters.voucher-type-alter","kind":"happy","hash":"screen=masters&state=voucher-type-alter","title":"Masters, alter voucher type","description":"Alter a voucher type: numbering (method, prefix, suffix, starting number, width, prefill with zero, restart, Renumber or Retain when a voucher is deleted) and Print voucher after saving, which opens the print preview once a voucher of the type is saved."},
  {"id":"masters.voucher-type-create","kind":"happy","hash":"screen=masters&state=voucher-type-create","title":"Masters, create voucher type","description":"Create a voucher type: a name and the type of voucher it copies; its numbering starts as that type's."},
  {"id":"masters.voucher-type-manual","kind":"happy","hash":"screen=masters&state=voucher-type-manual","title":"Masters, voucher type numbered by hand","description":"A voucher type with Manual numbering: prefix, suffix, width and restart are hidden, as they apply only to automatic numbering."},
  {"id":"masters.gstin-error","kind":"validation-error","hash":"screen=masters&state=gstin-error","title":"Masters, GSTIN invalid","description":"Check character is wrong; the error says which character was expected."},
@@ -781,6 +781,8 @@ body.reduce-motion .skel{animation:none;background-image:none}
  {"id": "debit-note.validation-error", "kind": "validation-error", "hash": "screen=debit-note&state=validation-error", "title": "Debit note, quantity missing", "description": "A line with an item and no quantity: the note cannot be saved, the line says so and the tax stays empty (—)."},
  {"id": "journal.default", "kind": "happy", "hash": "screen=journal&state=default", "title": "Journal, reclassify freight", "description": "JV/0033 moves freight paid from Purchases to Freight inward: debits and credits both 1,840.00."},
  {"id": "journal.save-ask", "kind": "happy", "hash": "screen=journal&state=save-ask", "title": "Journal, Save? after the narration", "description": "Enter on the narration asks Save? first: Enter again saves, Esc keeps editing with the keyboard in the narration. Ctrl+A saves at once."},
+ {"id":"journal.manual-override","kind":"happy","hash":"screen=journal&state=manual-override","title":"Journal, number typed over the prefilled one","description":"Automatic (Manual Override): the next number is prefilled and another can be typed; a typed number is kept if no other voucher of the type has it."},
+ {"id":"journal.multi-user","kind":"happy","hash":"screen=journal&state=multi-user","title":"Journal, Multi-user Auto number","description":"Multi-user Auto: the number shows as 33<Auto> until the voucher is saved, when the next free number is given."},
  {"id":"journal.number-taken","kind":"validation-error","hash":"screen=journal&state=number-taken","title":"Journal, the number was taken","description":"Another computer saved JV/0033 first: the voucher says its new number and is saved again."},
  {"id":"journal.alter-tds","kind":"happy","hash":"screen=journal&state=alter-tds","title":"Journal alteration with TDS","description":"Enter on JV/0005, the contractor's bill of journal.tds saved with its TDS: it opens as it was typed, Contract charges Dr and the contractor Cr at the bill's amount, without the TDS line saving added. Typed down to 10,000.00, the TDS card shows the engine's working again with this bill's saved 20,000.00 left out of the year: 1,20,000.00 to date, tax 200.00. Ctrl+A saves under the same number; a bill whose tax was paid, or that a later bill to the party counted, opens for display with the reason."},
  {"id": "journal.alter", "kind": "happy", "hash": "screen=journal&state=alter", "title": "Journal alteration", "description": "Enter on JV/0032 in the day book: the saved journal opens on the entry screen with its date, lines and narration. The number stays; Ctrl+A saves the change, Esc goes back without asking while nothing changed."},
@@ -3829,11 +3831,16 @@ SCREENS.masters={title:'Masters',default:'ledgers',
      and the new type "will inherit all the properties of the selected voucher type" (help.tallysolutions.com/voucher-types-tally/,
      read 2026-12-06). Numbering: Method of voucher numbering (Automatic, Manual, None), and for Automatic the prefix, suffix,
      width and restart (help.tallysolutions.com/use-voucher-numbering-methods/, read 2026-12-06: additional numbering details are
-     not available for Manual or None, so those rows are hidden then). Name and type are fixed once a type exists. */
+     not available for Manual or None, so those rows are hidden then). Name and type are fixed once a type exists.
+     Round s37: "When a voucher is deleted": Renumber vouchers (1, 2, 3 less 2 is 1, 2) or Retain original voucher no.
+     (1, 3), same page; Renumber is the default for a new company or type. Hidden for Sales-side types, which are never
+     deleted (cancelled instead), so the create state (from Sales) has no such row. Starting number ("Enter the Starting
+     Number as 1, if you want a fresh batch") and Prefill with zero ("enter 4 in this field ... set the next option Prefill
+     with zero to Yes to generate the voucher number as 0001"), same page; with Prefill No the counter has no zeros. */
   if(st==='voucher-type-alter'||st==='voucher-type-create'||st==='voucher-type-manual'){const cr=st==='voucher-type-create',man=st==='voucher-type-manual';
    const nm=cr?'<input id="ml-vt-name" value="Cash Sales">':`<div class="ro">${man?'Payment':'Journal'}</div>`;
    const ty=cr?'<input id="ml-vt-type" value="Sales">':`<div class="ro">${man?'Payment':'Journal'}</div>`;
-   const det=man?'':`<div class="fld"><label>Prefix</label><input value="${cr?'SI/':'JV/'}"></div><div class="fld"><label>Suffix</label><input value=""></div><div class="fld"><label>Width of numerical part</label><input class="num" value="4"></div><div class="fld"><label>Restart numbering</label><input value="Each financial year"></div>`;
+   const det=man?'':`<div class="fld"><label>Prefix</label><input value="${cr?'SI/':'JV/'}"></div><div class="fld"><label>Suffix</label><input value=""></div><div class="fld"><label>Starting number</label><input class="num" value="1"></div><div class="fld"><label>Width of numerical part</label><input class="num" value="4"></div><div class="fld"><label>Prefill with zero</label><input value="Yes"></div><div class="fld"><label>Restart numbering</label><input value="Each financial year"></div>${cr?'':'<div class="fld span2"><label>When a voucher is deleted</label><input value="Renumber vouchers"></div>'}`;
    const foot=cr?'The new type starts as a copy of Sales: its numbering and options below come from it until you change them.':man?'Manual: each voucher of this type needs a number typed on it, unique in the type.':'Once a voucher of this type is saved, its print preview opens. Esc there goes back to the next voucher.';
    return head+`<div class="card vsheet" style="max-width:880px"><div class="vhead">
     <div class="fld span2"><label>Name</label>${nm}</div><div class="fld"><label>${cr?'Select type of voucher':'Type of voucher'}</label>${ty}</div><div class="fld"><label>Abbreviation</label><input value="${cr?'Sal':man?'Pmt':'Jrnl'}"></div>
@@ -4517,9 +4524,15 @@ SCREENS.journal = {title:'Journal',default:'default',
   const dr = [['freight',R(1840)]]; const cr = [[bw?'vardhaman':'purch', bad?R(1480):R(1840)]];
   const dsum = dr.reduce((a,l)=>a+l[1],0), csum = cr.reduce((a,l)=>a+l[1],0), diff = dsum-csum;
   const line = (led,amt,side,i)=>`<tr class="${i===(bw?1:0)?'active':''}"><td class="n">${i+1}</td><td><input value="${esc(LED[led].name)}" aria-label="Ledger"></td><td class="t2">${side}</td><td class="t2">${esc(groupOf(LED[led].group).name)}</td><td><input class="num" value="${inr(amt)}" aria-label="Amount" style="${bad&&side==='Cr'?'color:var(--bad)':''}"></td></tr>`;
-  return `${phead([['Home',hashFor('home')],['Journal']],`Journal <span class="t2" style="font-weight:500">${st==='number-taken'?'JV/0034':'JV/0033'}</span>`,'F7 · debit and credit lines · the entry must balance before it saves',
+  /* Round s38 (help.tallysolutions.com/use-voucher-numbering-methods/, read 2026-12-07): Automatic (Manual Override)
+     prefills the automated number and lets it be typed over ("auto-numbered as 10 ... skip voucher numbers 11 to 20 ...
+     The next voucher number that appears prefilled will be 22"); Multi-user Auto shows "1<Auto>" until the voucher is
+     saved ("1<Auto> will be saved as 1 in the data"). */
+  const ovr = st==='manual-override', mu = st==='multi-user';
+  const vno = st==='number-taken'?'JV/0034':mu?'JV/0033&lt;Auto&gt;':ovr?'JV/0040':'JV/0033';
+  return `${phead([['Home',hashFor('home')],['Journal']],`Journal <span class="t2" style="font-weight:500">${vno}</span>`,'F7 · debit and credit lines · the entry must balance before it saves',
    `<button class="btn primary" data-cmd="save" ${bad?'disabled':''}>${ic('save')}Save ${kb('Ctrl+A')}</button>`)}
-  ${vsheetOpen(`<div class="fld"><label>Date ${kb('F2')}</label><div class="ro">21 Nov 2026</div></div>`)}
+  ${vsheetOpen(`<div class="fld"><label>Date ${kb('F2')}</label><div class="ro">21 Nov 2026</div></div>${ovr?`<div class="fld"><label for="jv-no">Voucher no.</label><input id="jv-no" value="JV/0040"><div class="meta">Prefilled JV/0033. A typed number is kept if no other Journal has it; the next one is prefilled after the highest used.</div></div>`:''}`)}
    <table class="lines"><thead><tr><th class="n">#</th><th>Ledger</th><th style="width:60px">Dr / Cr</th><th>Group</th><th class="num" style="width:170px">Amount</th></tr></thead><tbody>
     ${dr.map((l,i)=>line(l[0],l[1],'Dr',i)).join('')}${cr.map((l,i)=>line(l[0],l[1],'Cr',i+dr.length)).join('')}
     <tr><td class="n">${dr.length+cr.length+1}</td><td><input placeholder="Next ledger, or Enter on empty to finish" aria-label="Ledger"></td><td></td><td></td><td></td></tr></tbody></table>

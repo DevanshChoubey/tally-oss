@@ -290,7 +290,10 @@ impl Api {
                 })?;
         match vt.numbering.method {
             NumberingMethod::Manual | NumberingMethod::None => return Ok(Outcome::Value(None)),
-            NumberingMethod::Automatic => {}
+            // Manual Override prefills this number; Multi-User Auto shows it as `N<Auto>`.
+            NumberingMethod::Automatic
+            | NumberingMethod::AutomaticManualOverride
+            | NumberingMethod::MultiUserAuto => {}
         }
         if !vt.numbering.series.is_empty() {
             return Ok(Outcome::unsupported(

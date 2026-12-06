@@ -83,6 +83,17 @@ use crate::worker::{ApiWorker, Ticket};
 use crate::{AppCtx, Screen, ScreenAction};
 use ledgerly_api::{Command, CreatedId};
 
+/// The methods of voucher numbering, in the order the numbering page lists them: Automatic,
+/// Automatic (Manual Override), Manual, Multi-user Auto and None
+/// (help.tallysolutions.com/use-voucher-numbering-methods/, read 2026-12-07; round s38).
+pub const NUMBERING_METHODS: [NumberingMethod; 5] = [
+    NumberingMethod::Automatic,
+    NumberingMethod::AutomaticManualOverride,
+    NumberingMethod::Manual,
+    NumberingMethod::MultiUserAuto,
+    NumberingMethod::None,
+];
+
 pub use draft::{
     BankDraft, CostCentreDraft, GroupDraft, GstDraft, LedgerDraft, MasterDraft, PartyDraft,
     StandardPriceRow, StockItemDraft, TaxDraft, TreeDraft, UNASSIGNED_ID, UnitDraft,

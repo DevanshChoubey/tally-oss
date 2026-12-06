@@ -1885,12 +1885,63 @@ Credit (`ledgerly_reports::print_text` places the engine's figures only).
   **FIX** with security control on, a kind is hidden from the menus when its first active type is
   refused to the user's level (`permits::fetch`), even if another type of the kind is allowed; the
   list does not leave out the types the level may not create (saving one is refused by the engine).
-  **FIX** the numbering page's other parts: Automatic (Manual Override), Multi-User Auto, Starting
-  Number, Prefill with zero, Prefix and Suffix Details by Applicable From date, Restart numbering's
-  Applicable From and Starting Number, "Prevent creating duplicate Voucher Nos", and the
-  Renumber Vouchers / Retain Original Voucher No. behaviour on insertion and deletion. Today a
-  deleted voucher never renumbers the others (as Retain), and a type's prefix applies from the day
-  it is changed (the allocator counts only numbers of the current format). The page gives no
+  **FIXED (round s37)** Starting Number and Prefill with zero: "Enter the Starting Number as 1, if
+  you want a fresh batch"; "enter 4 in this field ... set the next option Prefill with zero to Yes
+  to generate the voucher number as 0001" (same page, read 2026-12-06). The first voucher of each
+  numbering period takes the Starting Number; with Prefill No the counter is written without
+  zeros (the zeros "are not part of the starting number"). A type stored before the options
+  existed reads 1 and Yes, as it always numbered. Masters rows; mock `masters.voucher-type-alter`;
+  tests `tests/s37_numbering.rs`.
+  **FIXED (round s38)** Automatic (Manual Override) and Multi-user Auto: "automate the number for
+  vouchers, and manually override the automated number, if required"; "if the voucher is
+  auto-numbered as 10, and you want to skip voucher numbers 11 to 20 ... The next voucher number
+  that appears prefilled will be 22"; "Skipped voucher numbers can be used whenever you want";
+  Multi-user Auto "appears as 1<Auto>" and "1<Auto> will be saved as 1 in the data"
+  (help.tallysolutions.com/use-voucher-numbering-methods/, read 2026-12-07). Masters lists the
+  five methods in the page's order, with the numbering rows for all but Manual and None; the
+  engine prefills and allocates for both, keeps a typed number unique in its scope, and a
+  Multi-user Auto save takes the next free number whatever the screen showed (no "already used"
+  refusal). Renumber/Retain is given under Automatic only, so neither renumbers on deletion. Mock
+  `journal.manual-override`, `journal.multi-user`; tests `tests/s38_numbering_methods.rs`.
+  **DELIBERATE (round s38)** "Prevent creating duplicate Voucher Nos" set to No: the page offers it
+  for Manual Override and Manual ("You can enable this option only if you have not recorded any
+  transactions using this voucher type"), but every number here stays unique in its type, series
+  and period (spec section 5, invariant 7), as with the option on: the cheque register and the
+  command line find a voucher by its number, and with two vouchers on one number they would pick
+  one of them, a wrong voucher's figures.
+  **FIX** the entry screens' Voucher no. box for Manual Override (prefilled, typed over) and the
+  `N<Auto>` heading of Multi-user Auto (mock states above); the accounting voucher screen has no
+  Voucher no. box even for Manual.
+  **FIX** Prefix and Suffix Details by Applicable From date, Restart numbering's Applicable From,
+  and "Show unused voucher nos." (Automatic and Multi-user Auto). A type's prefix applies from the
+  day it is changed (the allocator counts only numbers of the current format).
+  **FIXED (round s37)** Renumber Vouchers / Retain Original Voucher No. on deletion: "1, 2, 3 and
+  voucher 2 is deleted, the remaining vouchers are renumbered as 1, 2" against "1, 3"
+  (help.tallysolutions.com/use-voucher-numbering-methods/, read 2026-12-06). A type stores the
+  choice ("When a voucher is deleted" in Masters, automatic numbering only, hidden for the types
+  that are never deleted); a new company's types start at Renumber, as the page says for a new
+  company or type, and a type stored before the option existed reads Retain, so older books never
+  renumber on their own. The engine closes the gap in the deleted voucher's own scope (type,
+  series, numbering period), cancelled vouchers included; it refuses the delete, with the reason,
+  when a voucher it would renumber is in the locked period or carries a number not written as
+  automatic numbering writes it. Bill names taken from a voucher's number when it was saved keep
+  that name. A company created before the option, still untouched, keeps taking an import from
+  the other program (its seed types read Retain; `w3_tally_import`). Mock
+  `masters.voucher-type-alter`; tests `tests/s37_renumber.rs`.
+  **NOT BUILT (round s38)** reading a voucher type's Starting Number, Prefill with zero and
+  Renumber/Retain from the other program's files: help.tallysolutions.com/sample-xml/,
+  /understanding-tally-xml-tags/, /xml-interface/ and
+  /developer-reference/integration-capabilities/method-specific-integration/xml/ (all read
+  2026-12-07) give no voucher type XML and no numbering tag. Both import paths create a type as
+  Manual and keep each voucher's number (`file_import.rs`, `mapping.rs`;
+  `s32_import_voucher_types`), so none of the three applies to an imported type today.
+  Renumber moves are emitted in counter order (round s38, `e4_numbering`), so each voucher takes
+  a number the one before it has just left. Ctrl+Z is Undo field only (shell chrome) and the
+  product keeps no undo of a saved change (the save toast line), so undoing a renumbering delete
+  does not arise.
+  **FIX** Renumber on insertion: inserting a voucher between others is not built here, so there
+  is nothing to renumber yet; the page gives no insertion example, which the insertion work must
+  find. The page gives no
   periodicity choices for restart, so only the existing Never / each financial year / each month
   are offered.
   An accounting invoice previews as "not printed" with the print crate's own reason (it has no item

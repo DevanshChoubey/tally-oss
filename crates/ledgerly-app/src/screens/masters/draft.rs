@@ -16,8 +16,9 @@ use ledgerly_core::{
 use ledgerly_model::{
     Address, BankDetails, BillWiseConfig, Books, CostCategory, CostCentre, Features, Godown, Group,
     GstClassification, Ledger, MasterSnapshot, Nature, NatureOfTransaction, NumberingMethod,
-    PartyDetails, RegistrationType, ReservedLedger, RestartPeriod, StandardCost, StockGroup,
-    StockItem, TaxDetails, TaxLedgerKind, Taxability, Unit, UnitKind, ValuationMethod, VoucherType,
+    PartyDetails, RegistrationType, Renumbering, ReservedLedger, RestartPeriod, StandardCost,
+    StockGroup, StockItem, TaxDetails, TaxLedgerKind, Taxability, Unit, UnitKind, ValuationMethod,
+    VoucherType,
 };
 
 use super::check::{check_unique, clean_labels, clean_name, creates_cycle, invalid};
@@ -221,9 +222,16 @@ pub struct VoucherTypeDraft {
     pub width: String,
     /// When the automatic counter restarts.
     pub restart: RestartPeriod,
+    /// "Starting Number", as typed (round s37).
+    pub start: String,
+    /// "Prefill with zero" (round s37).
+    pub prefill_zero: bool,
     /// "Print voucher after saving": the print preview opens once a voucher of the type is saved
     /// (help.tallysolutions.com/voucher-types-tally/, read 2026-12-06).
     pub print_after_save: bool,
+    /// "Renumber Vouchers" or "Retain Original Voucher No." when a voucher of the type is deleted
+    /// (help.tallysolutions.com/use-voucher-numbering-methods/, read 2026-12-06; round s37).
+    pub renumber: Renumbering,
 }
 
 impl VoucherTypeDraft {
@@ -239,7 +247,10 @@ impl VoucherTypeDraft {
             suffix: t.numbering.suffix.clone(),
             width: t.numbering.width.to_string(),
             restart: t.numbering.restart,
+            start: t.numbering.start.to_string(),
+            prefill_zero: t.numbering.prefill_zero,
             print_after_save: t.print_after_save,
+            renumber: t.renumber,
         }
     }
 
@@ -255,7 +266,11 @@ impl VoucherTypeDraft {
             suffix: String::new(),
             width: String::new(),
             restart: RestartPeriod::Never,
+            start: "1".to_owned(),
+            prefill_zero: true,
             print_after_save: false,
+            // Renumber Vouchers is the default when you "create ... a voucher type".
+            renumber: Renumbering::Renumber,
         }
     }
 
@@ -269,11 +284,27 @@ impl VoucherTypeDraft {
         };
     }
 
+    /// Whether the Renumber / Retain choice is shown: for automatic numbering (the page gives it
+    /// under the Automatic method), and not for a type whose vouchers are never deleted (the
+    /// sales-side and `prevent_renumbering` types are cancelled instead).
+    #[must_use]
+    pub fn shows_renumbering(&self) -> bool {
+        // Renumber and Retain are given under the Automatic method only (round s38).
+        self.method == NumberingMethod::Automatic
+            && !self
+                .stored
+                .as_ref()
+                .is_some_and(|t| t.numbering.prevent_renumbering)
+    }
+
     /// Whether the additional numbering rows (prefix, suffix, width, restart) apply.
     #[must_use]
     pub fn shows_numbering_details(&self) -> bool {
         match self.method {
-            NumberingMethod::Automatic => true,
+            // "not available for Manual or None" (use-voucher-numbering-methods, round s38).
+            NumberingMethod::Automatic
+            | NumberingMethod::AutomaticManualOverride
+            | NumberingMethod::MultiUserAuto => true,
             NumberingMethod::Manual | NumberingMethod::None => false,
         }
     }
@@ -1235,6 +1266,12 @@ fn build_voucher_type(
                 format!("type a number of digits from 0 to {VOUCHER_NUMBER_WIDTH_MAX}"),
             )
         })?;
+    let start = d.start.trim().parse::<u64>().ok().ok_or_else(|| {
+        invalid(
+            "Starting number",
+            "type the number the first voucher of each numbering period takes, such as 1",
+        )
+    })?;
     let mut vt = if let Some(id) = editing {
         original(
             books.masters.voucher_types.get(&id),
@@ -1271,8 +1308,11 @@ fn build_voucher_type(
     vt.numbering.prefix.clone_from(&d.prefix);
     vt.numbering.suffix.clone_from(&d.suffix);
     vt.numbering.width = width;
+    vt.numbering.start = start;
+    vt.numbering.prefill_zero = d.prefill_zero;
     vt.numbering.restart = d.restart;
     vt.print_after_save = d.print_after_save;
+    vt.renumber = d.renumber;
     Ok(MasterSnapshot::VoucherType(vt))
 }
 

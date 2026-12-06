@@ -954,10 +954,13 @@ fn voucher_type_step(m: &ImportMaster, object: &str) -> Result<MasterPlan, Excep
                 width: 0,
                 restart: RestartPeriod::Never,
                 series: Vec::new(),
+                start: 1,
+                prefill_zero: true,
             },
             active: true,
             tally: None,
             print_after_save: false,
+            renumber: ledgerly_model::Renumbering::Retain,
         }),
         dropped: vec![
             "numbering settings are not imported; numbers from the file are kept as typed"
@@ -1024,8 +1027,9 @@ pub fn voucher_step(v: &TVoucher, books: &Books, id: VoucherId) -> Result<Vouche
         .unwrap_or(false);
     let mut extra = voucher_extra(v);
     let number = match vt.numbering.method {
-        NumberingMethod::Manual => v.number.clone(),
-        NumberingMethod::Automatic | NumberingMethod::None => {
+        // A Manual Override type takes a typed number, so the file's number is kept (round s38).
+        NumberingMethod::Manual | NumberingMethod::AutomaticManualOverride => v.number.clone(),
+        NumberingMethod::Automatic | NumberingMethod::MultiUserAuto | NumberingMethod::None => {
             if let Some(n) = &v.number {
                 insert_unique(&mut extra, "VOUCHERNUMBER", n.clone());
             }

@@ -130,7 +130,10 @@ fn check(vt: &VoucherType) -> Result<(), EngineError> {
 fn check_gst_sales_numbered(vt: &VoucherType, books: &Books) -> Result<(), EngineError> {
     let none = match vt.numbering.method {
         NumberingMethod::None => true,
-        NumberingMethod::Automatic | NumberingMethod::Manual => false,
+        NumberingMethod::Automatic
+        | NumberingMethod::AutomaticManualOverride
+        | NumberingMethod::MultiUserAuto
+        | NumberingMethod::Manual => false,
     };
     if none && books.company.features.gst && vt.base == BaseVoucherKind::Sales {
         return Err(invalid(

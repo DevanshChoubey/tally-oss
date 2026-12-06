@@ -580,3 +580,30 @@ fn new_company(path: &std::path::Path, company: &Company, clock: Clock) -> Api {
         Outcome::Unsupported(u) => panic!("{u:?}"),
     }
 }
+
+#[test]
+fn a_company_whose_seed_types_were_stored_before_round_s37_still_takes_an_import() {
+    // derived: a seed voucher type written before round s37 has no Renumber field and reads
+    // Retain, while today's seeds start at Renumber; such a company is still untouched, so the
+    // import into it goes ahead as into a new one (8 events, as above).
+    let (_dir, _path, mut api) = setup();
+    let types: Vec<ledgerly_model::VoucherType> = api
+        .books()
+        .unwrap()
+        .value()
+        .unwrap()
+        .masters
+        .voucher_types
+        .values()
+        .cloned()
+        .collect();
+    for mut t in types {
+        if t.renumber == ledgerly_model::Renumbering::Renumber {
+            t.renumber = ledgerly_model::Renumbering::Retain;
+            let _altered = api.execute(Command::AlterVoucherType(t)).unwrap();
+        }
+    }
+    let tally = FakeTally::standard();
+    let summary = committed(api.import_tally_with(&tally, "Test Traders", &CancelToken::new()));
+    assert_eq!(summary.events, 8);
+}

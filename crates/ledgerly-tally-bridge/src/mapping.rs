@@ -925,10 +925,13 @@ impl State {
                 width: 0,
                 restart: RestartPeriod::Never,
                 series: Vec::new(),
+                start: 1,
+                prefill_zero: true,
             },
             active: true,
             tally: Some(rec.tally_ref.clone()),
             print_after_save: false,
+            renumber: ledgerly_model::Renumbering::Retain,
         };
         self.masters.voucher_types.insert(id, vt.clone());
         self.events
