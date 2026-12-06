@@ -2646,6 +2646,13 @@
    "description": "Each cost category with its centres and sub-centres: debit and credit of the allocations in the period and the closing balance, from the report engine."
   },
   {
+   "id": "cost-centres.ledger-breakup",
+   "kind": "happy",
+   "hash": "screen=cost-centres&state=ledger-breakup",
+   "title": "Ledger break-up",
+   "description": "The palette's Ledger Break-up row for Freight inward: each cost category with the centres the ledger was allocated to in the period."
+  },
+  {
    "id": "cost-centres.breakup",
    "kind": "happy",
    "hash": "screen=cost-centres&state=breakup",

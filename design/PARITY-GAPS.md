@@ -824,12 +824,16 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   centres applicable opens its cost centres (`payment.cost-centres`): a centre and its part per row,
   Enter on an empty centre accepts, Esc goes back to the amount. The parts are saved under the line;
   the engine refuses them on save when they do not add up.
-- **FIX** in the app: the Ledger Break-up (CLI and API only; the report viewer has no ledger
-  picker for it), and more than one cost category on a line: the popup allocates to the company's
+- **FIXED (round s32)** the Ledger Break-up in the app (mock `cost-centres.ledger-breakup`): the
+  palette has one "Ledger Break-up: name" row per ledger with cost centres applicable, A to Z, and
+  each opens the engine's report in the report viewer (`tests/s32_ledger_breakup.rs`).
+  **DELIBERATE** the product asks for the ledger after Ledger Break-up is chosen; the palette is
+  the app's picker, as it is for each bank's reconciliation.
+- **FIX** in the app: more than one cost category on a line: the popup allocates to the company's
   first category (Primary Cost Category) and has no category list. The item invoice does not open
   cost centres; a line there is saved without them.
-  Round s32 audit: the engine has the Ledger Break-up; a picker for it and a category list are our
-  own feature, not a missing source; it waits for a round.
+  Round s32 audit: a category list is our own feature, not a missing source; it waits for a
+  round.
 
 ### Multiple currencies (round s26, engine, API, CLI and app)
 

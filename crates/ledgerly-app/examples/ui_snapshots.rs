@@ -6513,6 +6513,13 @@ fn light_shots() -> Vec<Shot> {
             .press(&[(Key::Enter, NONE)])
             .expect("Pune", None)
             .on(Fixture::GodavariCost),
+        // Round s32: the palette's Ledger Break-up row for Freight inward.
+        shot("cost-centres.ledger-breakup", &[palette])
+            .query("Ledger Break-up: Freight")
+            .then(&[(Key::Enter, NONE)])
+            .wait(30)
+            .expect("Ledger Break-up: Freight inward", None)
+            .on(Fixture::GodavariCost),
         shot("cheque-register.default", &[palette])
             .query("Cheque Register")
             .then(&[(Key::Enter, NONE)])

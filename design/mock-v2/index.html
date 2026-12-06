@@ -783,6 +783,7 @@ body.reduce-motion .skel{animation:none;background-image:none}
  {"id": "stock-summary.default", "kind": "happy", "hash": "screen=stock-summary&state=default", "title": "Stock summary", "description": "Each item with quantity from the stock engine, cost and value; the total is the balance sheet's closing stock."},
  {"id": "stock-summary.provisional", "kind": "error", "hash": "screen=stock-summary&state=provisional", "title": "Stock summary, provisional item", "description": "Steel pickaxe went 30 nos below zero on 19 Nov and is back to 70: its value is kept and marked Provisional, and so is the total."},
  {"id": "cost-centres.default", "kind": "happy", "hash": "screen=cost-centres&state=default", "title": "Cost category summary", "description": "Each cost category with its centres and sub-centres: debit and credit of the allocations in the period and the closing balance, from the report engine."},
+ {"id": "cost-centres.ledger-breakup", "kind": "happy", "hash": "screen=cost-centres&state=ledger-breakup", "title": "Ledger break-up", "description": "The palette's Ledger Break-up row for Freight inward: each cost category with the centres the ledger was allocated to in the period."},
  {"id": "cost-centres.breakup", "kind": "happy", "hash": "screen=cost-centres&state=breakup", "title": "Cost centre break-up", "description": "Enter on Pune: the ledgers allocated to it, under their groups, with the centre's total."},
  {"id": "forex.default", "kind": "happy", "hash": "screen=forex&state=default", "title": "Unadjusted forex gain/loss", "description": "Each bill and ledger open in a foreign currency, with its foreign amount, its rate of exchange and the Forex Rate of the day, and the gain or loss the adjustment journal would take to the forex ledger, from the report engine."},
  {"id": "forex.ledger", "kind": "happy", "hash": "screen=forex&state=ledger", "title": "Ledger forex gain/loss statement", "description": "Enter on Gulf Agro Imports: the bills of one ledger with their foreign amount, rate of exchange, Forex Rate and gain or loss, from the report engine."},
@@ -5166,6 +5167,21 @@ function costCells(t){const net=t.dr-t.cr;return `<td class="num">${t.dr?inr(t.d
 SCREENS['cost-centres']={title:'Cost centres',default:'default',
  render(st){
   const cols=`<thead><tr><th>Particulars</th><th class="num">Debit</th><th class="num">Credit</th><th class="num">Closing Balance</th></tr></thead>`;
+  /* S32: Ledger Break-up, the product's Display > Cost Centres > Ledger Break-up (help.tallysolutions.com
+     cost-centre-or-profit-centre-tally, read 2026-11-29): one ledger's allocations by category and centre.
+     The palette lists one row per ledger with cost centres applicable. */
+  if(st==='ledger-breakup'){
+   const mine=COST_ALLOC.filter(a=>a.led==='freight');
+   let i=0;
+   const rows=(parent,depth)=>COST_CENTRES.filter(c=>c.parent===parent&&mine.some(a=>costUnder(c.id).includes(a.c))).sort((a,b)=>a.name.localeCompare(b.name)).map(c=>{
+    const t=costSides(mine.filter(a=>costUnder(c.id).includes(a.c)));const kids=COST_CENTRES.some(k=>k.parent===c.id);
+    return `<tr data-row="${i}" class="${i++,''}${kids?' sub':''}"><td style="padding-left:${12+16*depth}px">${esc(c.name)}</td>${costCells(t)}</tr>`+rows(c.id,depth+1)}).join('');
+   return `${phead([['Home',hashFor('home')],['Ledger break-up']],'Ledger Break-up: '+esc(LED.freight.name),'1 Apr to 20 Nov 2026 · the cost centres this ledger was allocated to; a centre includes its sub-centres')}
+    <div class="card" id="report-body"><table class="t" id="cc">${cols}<tbody>
+    <tr class="sel sub"><td>${esc(COST_CATS[0])}</td>${costCells(costSides(mine))}</tr>
+    ${rows(null,1)}</tbody></table></div>
+    <p class="meta">Cost-centre allocations of the vouchers in the period; a centre includes its sub-centres. Closing Balance is Debit less Credit.</p>`;
+  }
   if(st==='breakup'){
    const ids=costUnder('pune'); const mine=COST_ALLOC.filter(a=>ids.includes(a.c));
    const groups=[...new Set(mine.map(a=>LED[a.led].group))].sort((a,b)=>groupOf(a).name.localeCompare(groupOf(b).name));
@@ -5189,7 +5205,7 @@ SCREENS['cost-centres']={title:'Cost centres',default:'default',
  },
  key(k){return listKeys('#cc',k)},
  back(st){return st==='breakup'?hashFor('cost-centres'):hashFor('home')},
- keys(st){return st==='breakup'?[['','Pune'],['J / K','Move'],['Enter','Open'],['Esc','Back up'],['Alt+F1','Condensed or detailed'],['Ctrl+E','Export'],['F2','Period']]:[['','Cost centres'],['J / K','Move'],['Enter','Break-up'],['Esc','Back']]}
+ keys(st){return st==='ledger-breakup'?[['','Ledger break-up'],['J / K','Move'],['Alt+F1','Condensed or detailed'],['Ctrl+E','Export'],['F2','Period'],['Esc','Back']]:st==='breakup'?[['','Pune'],['J / K','Move'],['Enter','Open'],['Esc','Back up'],['Alt+F1','Condensed or detailed'],['Ctrl+E','Export'],['F2','Period']]:[['','Cost centres'],['J / K','Move'],['Enter','Break-up'],['Esc','Back']]}
 };
 
 /* cheque register (s25): one row per bank account with a cheque range or an issued cheque, as the report engine gives it

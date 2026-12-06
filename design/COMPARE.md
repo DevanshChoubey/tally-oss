@@ -1,6 +1,6 @@
 # App against mock
 
-1380 app captures are paired with a mock capture of the same theme and state id. SSIM is 1 for identical images; lower is a bigger difference, and the list runs worst first.
+1383 app captures are paired with a mock capture of the same theme and state id. SSIM is 1 for identical images; lower is a bigger difference, and the list runs worst first.
 
 | Theme | State | SSIM |
 | --- | --- | --- |
@@ -1037,6 +1037,7 @@
 | light | forex.vouchers | 0.7784 |
 | dark | tds.outstandings | 0.7784 |
 | light | cost-centres.default | 0.7788 |
+| hc | cost-centres.ledger-breakup | 0.7790 |
 | light | day-book.delete-refused | 0.7791 |
 | light | masters.export-sales-ledger | 0.7795 |
 | light | payroll.features-refused | 0.7797 |
@@ -1105,6 +1106,7 @@
 | dark | tds.not-enabled | 0.7916 |
 | dark | payroll.type-create | 0.7919 |
 | dark | audit.integrity | 0.7927 |
+| light | cost-centres.ledger-breakup | 0.7928 |
 | dark | physical-stock.counted | 0.7929 |
 | light | cost-centres.breakup | 0.7930 |
 | dark | journal.default | 0.7930 |
@@ -1152,6 +1154,7 @@
 | dark | backup.updates-none | 0.8027 |
 | dark | sales-invoice.loading | 0.8029 |
 | dark | bank.import-error | 0.8032 |
+| dark | cost-centres.ledger-breakup | 0.8033 |
 | dark | day-book.delete-refused | 0.8033 |
 | dark | budgets.default | 0.8034 |
 | hc | gst.recon-empty | 0.8035 |
@@ -13781,6 +13784,18 @@ SSIM 0.7788
 </tr>
 </table>
 
+## hc / cost-centres.ledger-breakup
+
+SSIM 0.7790
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/hc/cost-centres.ledger-breakup.webp" width="480" alt="mock hc cost-centres.ledger-breakup"></td>
+<td><img src="app-captures/hc/cost-centres.ledger-breakup.webp" width="480" alt="app hc cost-centres.ledger-breakup"></td>
+</tr>
+</table>
+
 ## light / day-book.delete-refused
 
 SSIM 0.7791
@@ -14597,6 +14612,18 @@ SSIM 0.7927
 </tr>
 </table>
 
+## light / cost-centres.ledger-breakup
+
+SSIM 0.7928
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/light/cost-centres.ledger-breakup.webp" width="480" alt="mock light cost-centres.ledger-breakup"></td>
+<td><img src="app-captures/light/cost-centres.ledger-breakup.webp" width="480" alt="app light cost-centres.ledger-breakup"></td>
+</tr>
+</table>
+
 ## dark / physical-stock.counted
 
 SSIM 0.7929
@@ -15158,6 +15185,18 @@ SSIM 0.8032
 <tr>
 <td><img src="mock-v2/captures/states/dark/bank.import-error.webp" width="480" alt="mock dark bank.import-error"></td>
 <td><img src="app-captures/dark/bank.import-error.webp" width="480" alt="app dark bank.import-error"></td>
+</tr>
+</table>
+
+## dark / cost-centres.ledger-breakup
+
+SSIM 0.8033
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/dark/cost-centres.ledger-breakup.webp" width="480" alt="mock dark cost-centres.ledger-breakup"></td>
+<td><img src="app-captures/dark/cost-centres.ledger-breakup.webp" width="480" alt="app dark cost-centres.ledger-breakup"></td>
 </tr>
 </table>
 

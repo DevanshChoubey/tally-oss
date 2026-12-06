@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Ledger Break-up in the app** (round s32). The palette lists "Ledger Break-up: name" for each
+  ledger with cost centres; it shows the cost centres that ledger was allocated to.
 - **Voucher from a bank line** (round s32). On the bank screen, Alt+C on a statement line the
   books do not have opens a payment (for a withdrawal) or receipt (for a deposit) dated the line's
   date; type the ledger, and Ctrl+A saves it and matches it to the line at once.

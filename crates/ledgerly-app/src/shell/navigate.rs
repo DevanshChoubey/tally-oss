@@ -624,8 +624,33 @@ pub fn screen_entries(books: Option<&Books>) -> Vec<PaletteEntry> {
                 ));
             }
         }
+        entries.extend(ledger_breakup_entries(books));
     }
     entries
+}
+
+/// One Ledger Break-up row per ledger with cost centres applicable, A to Z (round s32, mock
+/// `cost-centres.ledger-breakup`). The product's Ledger Break-up asks for the ledger first; the
+/// palette is the app's way to pick it, as it is for each bank's reconciliation.
+fn ledger_breakup_entries(books: &Books) -> Vec<PaletteEntry> {
+    let mut ledgers: Vec<_> = books
+        .masters
+        .ledgers
+        .values()
+        .filter(|l| l.cost_centres_applicable)
+        .collect();
+    ledgers.sort_by(|a, b| a.name.cmp(&b.name));
+    ledgers
+        .into_iter()
+        .filter_map(|l| {
+            report_key(&ReportKind::CostLedgerBreakup(l.id)).map(|key| {
+                PaletteEntry::new(
+                    PaletteTarget::Report(key),
+                    format!("Ledger Break-up: {}", l.name),
+                )
+            })
+        })
+        .collect()
 }
 
 // ---- the sidebar -----------------------------------------------------------------------------
