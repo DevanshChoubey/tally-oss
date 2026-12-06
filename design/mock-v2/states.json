@@ -595,6 +595,13 @@
    "description": "Round s32: the export's port code has seven characters. The GSTR-1 data capture page shows a port code of 6 characters and says the offline tool gives a validation error for a longer one, so Enter stays on the field and saving is refused, saying how many characters were typed."
   },
   {
+   "id": "sales-invoice.alter",
+   "kind": "happy",
+   "hash": "screen=sales-invoice&state=alter",
+   "title": "Sales alteration",
+   "description": "Enter on SI/0412 in the day book: the saved item invoice opens on the invoice screen with its party, place, lines and narration. The number and the mode stay; the engine works the tax out again; Ctrl+A saves the change."
+  },
+  {
    "id": "sales-invoice.tcs",
    "kind": "happy",
    "hash": "screen=sales-invoice&state=tcs",
@@ -1503,6 +1510,13 @@
    "hash": "screen=day-book&state=altered",
    "title": "Day book, voucher altered",
    "description": "After Ctrl+A on JV/0032 altered to 15,500.00: back in the day book, the row shows the new amount and the notice says the voucher was altered."
+  },
+  {
+   "id": "day-book.altered-invoice",
+   "kind": "happy",
+   "hash": "screen=day-book&state=altered-invoice",
+   "title": "Day book, invoice altered",
+   "description": "After Ctrl+A on SI/0412 altered from 67 to 60 sets of nozzles: back in the day book on 14 Nov 2026, the row shows the new value and the notice says the invoice was altered."
   },
   {
    "id": "day-book.cancelled",
