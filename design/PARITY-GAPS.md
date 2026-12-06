@@ -1907,7 +1907,9 @@ Credit (`ledgerly_reports::print_text` places the engine's figures only).
   series, numbering period), cancelled vouchers included; it refuses the delete, with the reason,
   when a voucher it would renumber is in the locked period or carries a number not written as
   automatic numbering writes it. Bill names taken from a voucher's number when it was saved keep
-  that name. Mock `masters.voucher-type-alter`; tests `tests/s37_renumber.rs`.
+  that name. A company created before the option, still untouched, keeps taking an import from
+  the other program (its seed types read Retain; `w3_tally_import`). Mock
+  `masters.voucher-type-alter`; tests `tests/s37_renumber.rs`.
   **FIX** Renumber on insertion: inserting a voucher between others is not built here, so there
   is nothing to renumber yet; the page gives no insertion example, which the insertion work must
   find. The page gives no

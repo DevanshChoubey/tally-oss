@@ -218,3 +218,36 @@ fn first_active(b: &Books) -> &str {
         .map(|t| t.name.as_str())
         .unwrap()
 }
+
+#[test]
+fn text_typed_into_another_field_does_not_narrow_the_list() {
+    // derived: the palette and the top bar's search are drawn before the screen and keep their
+    // own text; letters typed there are not the list's (round s37 review).
+    let mut api = sample("s37_vtp_focus.ledgerly");
+    add_type(&mut api, BaseVoucherKind::Payment, "Petty Cash Payment", "");
+    let b = books(&api);
+    let mut app = ctx(&b);
+    let mut list = screen_for(
+        &PaletteTarget::Command(ledgerly_app::keymap::Action::NewPayment),
+        &app,
+    )
+    .unwrap();
+    let egui_ctx = egui::Context::default();
+    let mut other = String::new();
+    for events in [Vec::new(), vec![Event::Text("petty".to_owned())]] {
+        let out = egui_ctx.run_ui(
+            RawInput {
+                events,
+                ..RawInput::default()
+            },
+            |ui| {
+                let field = ui.add(egui::TextEdit::singleline(&mut other));
+                field.request_focus();
+                let _stay = list.ui(ui, &mut app);
+            },
+        );
+        out.drop_without_applying_deltas();
+    }
+    assert_eq!(other, "petty");
+    assert_eq!(list.cursor_label(&app).as_deref(), Some("Payment"));
+}
