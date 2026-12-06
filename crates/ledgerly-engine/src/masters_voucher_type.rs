@@ -12,7 +12,7 @@
 //! allocator (see [`crate::numbering`]).
 
 use ledgerly_core::Outcome;
-use ledgerly_model::{BaseVoucherKind, Books, MasterSnapshot, VoucherType};
+use ledgerly_model::{BaseVoucherKind, Books, MasterSnapshot, NumberingMethod, VoucherType};
 use ledgerly_store::Event;
 
 use crate::EngineError;
@@ -51,6 +51,7 @@ pub fn alter_voucher_type(
         ));
     }
     check(&vt)?;
+    check_gst_sales_numbered(&vt, books)?;
     if *before == vt {
         return Ok(Outcome::Value(Vec::new()));
     }
@@ -87,6 +88,7 @@ pub fn create_voucher_type(
         ));
     }
     check(&vt)?;
+    check_gst_sales_numbered(&vt, books)?;
     Ok(Outcome::Value(vec![Event::MasterCreated(
         MasterSnapshot::VoucherType(vt),
     )]))
@@ -117,6 +119,25 @@ fn check(vt: &VoucherType) -> Result<(), EngineError> {
                  (CGST Rules, rule 46(b))",
             ));
         }
+    }
+    Ok(())
+}
+
+/// A GST company's Sales type keeps a number: a tax invoice is "serially numbered not exceeding
+/// sixteen characters, in one or multiple series" (CGST Rules 2017, rule 46(b), as the CBIC
+/// sectoral FAQ, Food Processing Q10(vii), states it; read 2026-12-06). Manual numbering keeps
+/// one (typed); None would post invoices without one.
+fn check_gst_sales_numbered(vt: &VoucherType, books: &Books) -> Result<(), EngineError> {
+    let none = match vt.numbering.method {
+        NumberingMethod::None => true,
+        NumberingMethod::Automatic | NumberingMethod::Manual => false,
+    };
+    if none && books.company.features.gst && vt.base == BaseVoucherKind::Sales {
+        return Err(invalid(
+            "numbering",
+            "a GST tax invoice needs a serial number (CGST Rules, rule 46(b)); choose Automatic \
+             or Manual",
+        ));
     }
     Ok(())
 }
