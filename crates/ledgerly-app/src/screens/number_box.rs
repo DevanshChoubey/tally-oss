@@ -5,7 +5,7 @@
 //! Manual: "manually enter the voucher number in each voucher", so the box is there and empty.
 //! Automatic (Manual Override): the number is automated and "can be overridden"; the next number
 //! is prefilled and a typed one is kept ("The next voucher number that appears prefilled will be
-//! 22"). Multi-user Auto: no box; the number "appears as 1<Auto>" until the voucher is saved.
+//! 22"). Multi-user Auto: no box; the number "appears as `1<Auto>`" until the voucher is saved.
 //! A voucher being altered keeps its number, so it has no box.
 //!
 //! The screen holds no numbering rule: the next number is the engine's answer, a typed number is
