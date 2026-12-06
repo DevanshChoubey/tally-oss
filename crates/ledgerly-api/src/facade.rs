@@ -834,7 +834,7 @@ impl Api {
 impl Api {
     /// The number the screen showed, as the refusal of another number reads it: none for a
     /// Multi-User Auto type, whose screen shows `N<Auto>` and whose number is given when the
-    /// voucher is saved ("1<Auto> will be saved as 1 in the data",
+    /// voucher is saved ("`1<Auto>` will be saved as 1 in the data",
     /// help.tallysolutions.com/use-voucher-numbering-methods/, read 2026-12-07; round s38).
     fn shown_number<'a>(&self, shown: Option<&'a str>, events: &[Event]) -> Option<&'a str> {
         let Cache::Ready(books) = &self.cache else {

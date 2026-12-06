@@ -610,6 +610,8 @@ fn draft(kind: EntryKind, date_text: &str, rows: Vec<DraftRow>) -> VoucherDraft 
         inst_no_text: String::new(),
         inst_date_text: String::new(),
         double_entry: false,
+        number_text: String::new(),
+        number_prefill: None,
     }
 }
 

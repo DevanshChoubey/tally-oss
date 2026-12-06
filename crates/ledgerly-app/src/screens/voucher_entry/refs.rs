@@ -376,6 +376,7 @@ impl VoucherEntryScreen {
                 Some(BillRefKind::Against) | None => Field::RefName(k),
             },
             Field::Date
+            | Field::Number
             | Field::Ledger(_)
             | Field::Amount(_)
             | Field::Mode

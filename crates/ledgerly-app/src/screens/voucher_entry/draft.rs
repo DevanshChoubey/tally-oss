@@ -281,6 +281,11 @@ pub struct VoucherDraft {
     /// <https://help.tallysolutions.com/record-payment-transactions/>, read 2026-12-06). A saved
     /// payment or receipt with more than one line on its paying side opens so.
     pub double_entry: bool,
+    /// The Voucher no. box as typed (round s38); blank leaves the number to the engine.
+    pub number_text: String,
+    /// The number the screen last prefilled in the box (Automatic (Manual Override)); a box still
+    /// holding it leaves the number to the engine, so the save takes the next free one.
+    pub number_prefill: Option<String>,
 }
 
 impl VoucherDraft {
@@ -306,6 +311,8 @@ impl VoucherDraft {
             inst_no_text: String::new(),
             inst_date_text: String::new(),
             double_entry: false,
+            number_text: String::new(),
+            number_prefill: None,
         }
     }
 
@@ -670,11 +677,20 @@ impl VoucherDraft {
         }))
     }
 
+    /// The number typed in the Voucher no. box: none when blank or still the prefilled number.
+    fn typed_number(&self) -> Option<String> {
+        let typed = self.number_text.trim();
+        if typed.is_empty() || self.number_prefill.as_deref() == Some(typed) {
+            return None;
+        }
+        Some(typed.to_owned())
+    }
+
     fn voucher_with(&self, date: Date, ledger_lines: Vec<LedgerLine>) -> Voucher {
         Voucher {
             id: UNASSIGNED_VOUCHER_ID,
             type_id: self.type_id,
-            number: None,
+            number: self.typed_number(),
             series: None,
             date,
             supply_date: None,
