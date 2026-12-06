@@ -715,3 +715,58 @@ fn an_altered_reconciled_voucher_answered_remove_saves_unreconciled() {
         .unwrap();
     assert_eq!(bank, (SignedAmount::dr(Paise::new(100_200_000)), None));
 }
+
+/// The answer to the reconciled-voucher question is for one save of one draft: a refused Retain
+/// asks again on the next save, and an R answered for a save the books refused does not strip
+/// the bank date from a later save of a changed draft. Provenance: derived from the product's
+/// page (help.tallysolutions.com/bank-status-during-voucher-entry/, read 2026-12-06): the question
+/// is asked on saving an altered reconciled voucher.
+#[test]
+fn the_answer_to_the_reconciled_question_holds_for_one_save_only() {
+    use ledgerly_app::screens::voucher_entry::BankDateChoice;
+    let (_dir, api) = sample();
+    let b = books(&api);
+    let (id, bank, date) = reconciled(&b);
+    let other_bank = b
+        .masters
+        .ledgers
+        .values()
+        .find(|l| l.bank.is_some() && l.id != bank)
+        .unwrap();
+    let Ok(Outcome::Value(mut screen)) = VoucherEntryScreen::alter(&b, id, fy()) else {
+        panic!("opens")
+    };
+    for _ in 0..4 {
+        if screen.focus() == ledgerly_app::screens::voucher_entry::Field::Ledger(0) {
+            break;
+        }
+        screen.submit(&b.masters);
+    }
+    screen.set_ledger_text(0, &other_bank.name);
+    screen.submit(&b.masters);
+    screen.save(&b.masters);
+    screen.answer_reconciled(&b.masters, BankDateChoice::Retain);
+    assert_eq!(screen.take_save_request(), None);
+    screen.save(&b.masters);
+    assert_eq!(screen.asking_reconciled(), Some(date), "asked again");
+
+    // RC/0208: R for a changed amount, the books refuse the save, the amount is put back.
+    let id = id_of(&b, "RC/0208");
+    let Ok(Outcome::Value(mut screen)) = VoucherEntryScreen::alter(&b, id, fy()) else {
+        panic!("RC/0208 opens")
+    };
+    screen.set_amount_text(1, "1002000");
+    screen.save(&b.masters);
+    screen.answer_reconciled(&b.masters, BankDateChoice::Remove);
+    assert!(screen.take_save_request().is_some());
+    screen.save_failed("refused");
+    screen.set_amount_text(1, "1020000");
+    screen.save(&b.masters);
+    let sent = screen.take_save_request().unwrap();
+    let kept: Vec<_> = sent
+        .ledger_lines
+        .iter()
+        .filter_map(|l| l.bank.as_ref().map(|k| k.bank_date))
+        .collect();
+    assert_eq!(kept, vec![Some(time::macros::date!(2026 - 05 - 02))]);
+}

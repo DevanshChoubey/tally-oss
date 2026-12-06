@@ -431,7 +431,8 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   2026-12-06; saved as claude-tmp/s32-sources/general-clauses-act-1897-s9.txt) says "from"
   excludes the first day, and s.16(2)'s second proviso is a Central Act's text: the 180th day is
   the invoice date plus 180, a payment on it is in time, and the reversal is in the tax period
-  after that day (`ledgerly-gst/tests/s23_itc_conditions.rs`).
+  after that day (`ledgerly-gst/tests/s23_itc_conditions.rs`). The SGST head uses the same count:
+  the State GST Acts repeat the proviso, and each State's General Clauses Act was not read.
 - **DELIBERATE** rounding of a proportionate reversal (Rules 37 and 42): neither rule says how it is
   rounded, so a share that is not a whole number of paise is `Unsupported`.
   Round s32 audit: neither rule gives a rounding, and any rounding chosen here could differ from the

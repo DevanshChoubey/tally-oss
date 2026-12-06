@@ -31,7 +31,9 @@
 //!
 //! * **How the 180 days are counted.** "From the date of issue" excludes the invoice day
 //!   (General Clauses Act 1897 s.9(1), indiacode.gov.in, read 2026-12-06): the 180th day is the
-//!   invoice date plus 180 days, and a payment on it is in time.
+//!   invoice date plus 180 days, and a payment on it is in time. The rule is the CGST Act's
+//!   s.16(2) second proviso, a Central Act; the State GST Acts repeat it for the SGST head, and
+//!   the same count is used there (each State's General Clauses Act was not read).
 //!
 //! # What is not decided
 //!

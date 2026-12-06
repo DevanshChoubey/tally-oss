@@ -171,10 +171,10 @@ fn unpaid(invoice: time::Date, payable: i64, itc: Gstr3bTaxAmounts) -> UnpaidInv
 #[test]
 fn an_invoice_not_paid_in_180_days_is_reversed_in_the_next_return() {
     // provenance: derived — invoice 10 January 2026 for 1,18,000 with IGST credit of 18,000,
-    // nothing paid. 180 days from 10 January end on 9 July 2026 counting from the day after
-    // (11-31 Jan 21, Feb 28, Mar 31, Apr 30, May 31, Jun 30 = 171, then 9 July = 180), or on
-    // 8 July counting the invoice day: July either way, so the tax period immediately following
-    // is August 2026, and the whole 18,000 is reversed.
+    // nothing paid. 180 days from 10 January end on 9 July 2026, counting from the day after
+    // (General Clauses Act 1897 s.9(1); 11-31 Jan 21, Feb 28, Mar 31, Apr 30, May 31, Jun 30 =
+    // 171, then 9 July = 180), so the tax period immediately following is August 2026, and the
+    // whole 18,000 is reversed.
     let out = rule37_reversal(
         &unpaid(date!(2026 - 01 - 10), 11_800_000, igst(1_800_000)),
         ReturnCycle::Monthly,
@@ -223,7 +223,7 @@ fn each_tax_head_is_reversed_in_proportion() {
 
 #[test]
 fn a_payment_after_180_days_does_not_count() {
-    // provenance: derived — paid 20 July 2026, after the 180 days ended (8 or 9 July): the whole
+    // provenance: derived — paid 20 July 2026, after the 180 days ended (9 July): the whole
     // credit is reversed (re-availed later under Rule 37(2)).
     let mut inv = unpaid(date!(2026 - 01 - 10), 11_800_000, igst(1_800_000));
     inv.payments = vec![(date!(2026 - 07 - 20), Paise::new(11_800_000))];
@@ -238,7 +238,7 @@ fn a_payment_after_180_days_does_not_count() {
 
 #[test]
 fn an_invoice_paid_in_full_in_time_is_not_reversed() {
-    // provenance: derived — paid in full on 8 July 2026, inside the 180 days on either count.
+    // provenance: derived — paid in full on 8 July 2026, inside the 180 days (to 9 July).
     let mut inv = unpaid(date!(2026 - 01 - 10), 11_800_000, igst(1_800_000));
     inv.payments = vec![(date!(2026 - 07 - 08), Paise::new(11_800_000))];
     assert_eq!(
@@ -285,7 +285,7 @@ fn the_180_days_end_on_the_invoice_date_plus_180_and_the_next_period_follows_tha
 
 #[test]
 fn a_quarterly_filer_reverses_in_the_next_quarter() {
-    // provenance: derived — the 180 days of a 10 January 2026 invoice end on 8 or 9 July 2026,
+    // provenance: derived — the 180 days of a 10 January 2026 invoice end on 9 July 2026,
     // in the July-September quarter; the tax period immediately following is October-December.
     let out = rule37_reversal(
         &unpaid(date!(2026 - 01 - 10), 11_800_000, igst(1_800_000)),

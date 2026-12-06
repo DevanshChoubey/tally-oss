@@ -22,7 +22,14 @@ impl VoucherEntryScreen {
             a.asking = Some(date);
             return;
         }
-        match self.build(masters) {
+        let built = self.build(masters);
+        if !matches!(built, Ok(Outcome::Value(_)))
+            && let Some(a) = self.alteration.as_mut()
+        {
+            // A refused save forgets the reconciled-voucher answer: the next save asks again.
+            a.bank_choice = None;
+        }
+        match built {
             Ok(Outcome::Value(voucher)) => {
                 self.outbox = Some(voucher);
                 self.notice = Some(Notice::Info(self.tr.t("voucher.checked")));
@@ -79,6 +86,9 @@ impl VoucherEntryScreen {
     /// The host could not post the voucher: the draft stays and the reason is shown.
     pub fn save_failed(&mut self, reason: &str) {
         self.outbox = None;
+        if let Some(a) = self.alteration.as_mut() {
+            a.bank_choice = None;
+        }
         self.fail(self.tr.tf("voucher.not_saved", &[("reason", reason)]));
     }
 
@@ -99,7 +109,7 @@ impl VoucherEntryScreen {
         if choice == super::BankDateChoice::Back {
             return;
         }
-        a.bank_choice = Some(choice);
+        a.bank_choice = Some((choice, self.draft.clone()));
         self.save(masters);
     }
 

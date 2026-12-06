@@ -86,8 +86,19 @@ pub(super) struct Alteration {
     pub(super) saved: bool,
     /// The save asks about a changed reconciled bank line: the bank date it holds.
     pub(super) asking: Option<ledgerly_core::Date>,
-    /// The answer given: Remove or Retain.
-    pub(super) bank_choice: Option<super::BankDateChoice>,
+    /// The answer given, Remove or Retain, with the draft it was given for: it holds only while
+    /// the draft is still that one, and a refused save forgets it.
+    pub(super) bank_choice: Option<(super::BankDateChoice, VoucherDraft)>,
+}
+
+impl Alteration {
+    /// The answer that holds for `draft`.
+    pub(super) fn choice_for(&self, draft: &VoucherDraft) -> Option<super::BankDateChoice> {
+        self.bank_choice
+            .as_ref()
+            .filter(|(_, given)| given == draft)
+            .map(|(choice, _)| *choice)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -288,7 +299,7 @@ impl VoucherEntryScreen {
     /// of a reconciled bank line (or dropped it), and no answer was given yet.
     pub(super) fn reconciled_question(&self, masters: &Masters) -> Option<ledgerly_core::Date> {
         let a = self.alteration.as_ref()?;
-        if a.bank_choice.is_some() {
+        if a.choice_for(&self.draft).is_some() {
             return None;
         }
         let Ok(Outcome::Value(v)) = self.draft.build_voucher(masters, self.fy, self.books_begin)
@@ -315,9 +326,10 @@ impl VoucherEntryScreen {
                 let merged = super::alter::with_bank_choice(
                     &a.stored,
                     super::merged(&a.stored, v),
-                    a.bank_choice.unwrap_or(super::BankDateChoice::Retain),
+                    a.choice_for(&self.draft)
+                        .unwrap_or(super::BankDateChoice::Retain),
                 );
-                let removed = a.bank_choice == Some(super::BankDateChoice::Remove);
+                let removed = a.choice_for(&self.draft) == Some(super::BankDateChoice::Remove);
                 match super::alter::dropped_bank_date(&a.stored, &merged).filter(|_| !removed) {
                     Some(date) => Outcome::unsupported(
                         self.tr.t("voucher.alter.reconciled_what"),
