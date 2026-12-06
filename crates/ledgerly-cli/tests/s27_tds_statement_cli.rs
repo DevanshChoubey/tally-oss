@@ -76,6 +76,8 @@ fn paid() -> (tempfile::TempDir, String) {
         "2025-08-31",
         "--bank",
         "State Bank",
+        "--mode",
+        "neft",
         "--date",
         "2025-09-05",
     ]));

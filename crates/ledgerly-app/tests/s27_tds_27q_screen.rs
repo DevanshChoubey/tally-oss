@@ -197,7 +197,7 @@ fn abroad_2025() -> (tempfile::TempDir, Api) {
     let v = applied(&api, journal(1, on, CONTRACT, BUILDER, 100_000));
     post(&mut api, v);
     let Outcome::Value(payment) = api
-        .stat_payment_draft(TaxKind::Tds, on, on, BANK, paid, VoucherId(2))
+        .stat_payment_draft(TaxKind::Tds, on, on, &by_neft(BANK), paid, VoucherId(2))
         .unwrap()
     else {
         panic!()

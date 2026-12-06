@@ -400,6 +400,7 @@ fn pay_form(
     clicked: &mut Vec<TCmd>,
 ) {
     let period = tab.typed_period(tr);
+    let problem = tab.instrument_problem(tr);
     let preview = tab.preview().cloned();
     let previewing = tab.previewing();
     let Some(f) = tab.pay_form_mut() else {
@@ -443,6 +444,34 @@ fn pay_form(
                 f.bank = i;
             }
         }
+        // The bank allocation, in a row of three (round s32, mock `payroll.salary-tax-pay`).
+        ui.add_space(8.0);
+        let third = (ui.available_width() - 24.0) / 3.0;
+        ui.horizontal_top(|ui| {
+            ui.spacing_mut().item_spacing.x = 12.0;
+            for (label, value, hint) in [
+                (
+                    tr.t("paid_from.mode"),
+                    &mut f.mode,
+                    tr.t("paid_from.mode_hint"),
+                ),
+                (tr.t("paid_from.inst_no"), &mut f.inst_no, String::new()),
+                (
+                    tr.t("paid_from.inst_date"),
+                    &mut f.inst_date,
+                    "dd-mm-yyyy".to_owned(),
+                ),
+            ] {
+                ui.allocate_ui_with_layout(
+                    egui::vec2(third, 0.0),
+                    egui::Layout::top_down(egui::Align::Min),
+                    |ui| {
+                        ui.set_width(third);
+                        field(ui, &label, value, &hint);
+                    },
+                );
+            }
+        });
         ui.add_space(12.0);
         let head = [
             tr.t("payroll.col.date"),
@@ -493,7 +522,12 @@ fn pay_form(
             None => (String::new(), None),
         };
         let right = ui.available_width();
-        if previewing && preview.is_none() {
+        if let Some(problem) = problem {
+            // No transaction type, so no draft and no total (mock
+            // `payroll.salary-tax-pay-no-mode`).
+            ui.add_space(6.0);
+            para(ui, &tr.t(problem.key()), TEXT_META, tokens(ui).text_2);
+        } else if previewing && preview.is_none() {
             // The engine's total is on its way: a skeleton bar, never a figure.
             ui.add_space(8.0);
             crate::ui::skeleton::lines(

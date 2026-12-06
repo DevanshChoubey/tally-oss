@@ -108,7 +108,7 @@ fn field(ui: &mut Ui, label: &str, id: &str, value: &mut String, hint: &str) {
     ui.vertical(|ui| {
         ui.spacing_mut().item_spacing.y = 4.0;
         caption(ui, label);
-        input(
+        let response = input(
             ui,
             value,
             &InputSpec {
@@ -121,6 +121,8 @@ fn field(ui: &mut Ui, label: &str, id: &str, value: &mut String, hint: &str) {
                 width: None,
             },
         );
+        // A screen reader (and a scripted click) finds the field by its label.
+        crate::ui::a11y::name(ui, &response, egui::Role::TextInput, label);
     });
 }
 
@@ -522,6 +524,7 @@ impl TdsScreen {
             |ui| {
                 card(ui, |ui| {
                     let heading = match request
+                        .as_ref()
                         .and_then(|r| super::month_of(r.from).filter(|m| *m == (r.from, r.to)))
                     {
                         Some((from, _)) => tr.tf(
@@ -573,6 +576,8 @@ impl TdsScreen {
                             );
                         },
                     );
+                    ui.add_space(8.0);
+                    self.instrument_fields(ui);
                     ui.add_space(12.0);
                     self.payment_table(ui, data, request);
                     ui.add_space(14.0);
@@ -668,6 +673,48 @@ impl TdsScreen {
         }
     }
 
+    /// The transaction type, Inst No. and Inst date of the payment from the bank, in a row of
+    /// three (round s32, mock `tds.payment`).
+    fn instrument_fields(&mut self, ui: &mut Ui) {
+        let tr = self.tr.clone();
+        let t = tokens(ui);
+        let form = &mut self.form;
+        let width = ui.available_width();
+        let third = (width - 24.0) / 3.0;
+        ui.horizontal_top(|ui| {
+            ui.spacing_mut().item_spacing.x = 12.0;
+            for (label, id, value, hint) in [
+                (
+                    tr.t("paid_from.mode"),
+                    "mode",
+                    &mut form.mode,
+                    tr.t("paid_from.mode_hint"),
+                ),
+                (
+                    tr.t("paid_from.inst_no"),
+                    "inst-no",
+                    &mut form.inst_no,
+                    String::new(),
+                ),
+                (
+                    tr.t("paid_from.inst_date"),
+                    "inst-date",
+                    &mut form.inst_date,
+                    "dd-mm-yyyy".to_owned(),
+                ),
+            ] {
+                ui.allocate_ui_with_layout(vec2(third, 0.0), Layout::top_down(Align::Min), |ui| {
+                    ui.set_width(third);
+                    field(ui, &label, id, value, "");
+                    if !hint.is_empty() {
+                        ui.add_space(4.0);
+                        ui.add(egui::Label::new(para_text(&hint, TEXT_META, t.text_3)).wrap());
+                    }
+                });
+            }
+        });
+    }
+
     /// The deductions the payment covers and the engine's draft total.
     #[allow(
         clippy::too_many_lines,
@@ -676,7 +723,7 @@ impl TdsScreen {
     fn payment_table(&self, ui: &mut Ui, data: &TdsData, request: Option<super::PayRequest>) {
         let tr = &self.tr;
         let Some(r) = request else {
-            para(ui, &tr.t("tds.pay.bad_form"), TEXT_META, tokens(ui).text_3);
+            para(ui, &self.form_problem(), TEXT_META, tokens(ui).text_3);
             return;
         };
         let pending: Vec<&PendingDeduction> = match &data.pending {
@@ -726,7 +773,7 @@ impl TdsScreen {
         let selected = if pending.is_empty() { None } else { Some(0) };
         mock_table::table_rows(ui, &widths, Some(&head), rows, selected);
         match &data.draft {
-            Some(Outcome::Value(v)) if data.request == Some(r) => {
+            Some(Outcome::Value(v)) if data.request.as_ref() == Some(&r) => {
                 let debits: Vec<String> = v
                     .ledger_lines
                     .iter()
@@ -751,7 +798,7 @@ impl TdsScreen {
                     }
                 }
             }
-            Some(Outcome::Unsupported(u)) if data.request == Some(r) => {
+            Some(Outcome::Unsupported(u)) if data.request.as_ref() == Some(&r) => {
                 ui.add_space(8.0);
                 note(ui, NoteKind::Warn, &unsupported_text(u));
             }

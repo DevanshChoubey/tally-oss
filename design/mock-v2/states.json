@@ -928,7 +928,14 @@
    "kind": "happy",
    "hash": "screen=tds&state=payment",
    "title": "TDS stat payment",
-   "description": "The payment of September's pending deduction: each duty ledger debited by the engine, the bank credited, and the challan's BSR code, number and date to fill."
+   "description": "The payment of September's pending deduction with NEFT typed as the transaction type: each duty ledger debited by the engine, the bank credited with its bank allocation (transaction type, Inst No., Inst date), and the challan's BSR code, number and date to fill."
+  },
+  {
+   "id": "tds.payment-no-mode",
+   "kind": "empty",
+   "hash": "screen=tds&state=payment-no-mode",
+   "title": "TDS stat payment, no transaction type",
+   "description": "The payment as it opens: the bank paid from is a bank ledger and no transaction type is typed, so the engine drafts nothing and the form asks for one; no type is assumed (help.tallysolutions.com/record-payment-transactions/, read 2026-12-06)."
   },
   {
    "id": "tds.return",
@@ -1120,11 +1127,18 @@
    "description": "Form 24Q rows for July to September 2026; Form 16 is not shown until the whole tax year is posted. Below the rows, the salary tax payments of the quarter with their challans (payments 4 to 6, BSR 0004329) and what is still pending."
   },
   {
+   "id": "payroll.salary-tax-pay-no-mode",
+   "kind": "empty",
+   "hash": "screen=payroll&state=salary-tax-pay-no-mode",
+   "title": "Payroll, salary tax payment, no transaction type",
+   "description": "Alt+C on quarter 3, as the form opens: no transaction type is typed for the bank paid from, so no total is drafted and the form asks for one; no type is assumed (help.tallysolutions.com/record-payment-transactions/, read 2026-12-06)."
+  },
+  {
    "id": "payroll.salary-tax-pay",
    "kind": "happy",
    "hash": "screen=payroll&state=salary-tax-pay",
    "title": "Payroll, salary tax payment",
-   "description": "Alt+C on quarter 3: the payment of the salary tax still pending on payroll vouchers dated 1 Oct to 31 Dec 2026 (Meera Shah, 31 Oct, 13,867.00): Dr TDS on Salary, Cr Krishna Sahakari Bank A/c by the engine, paid today, 21 Nov 2026."
+   "description": "Alt+C on quarter 3, NEFT typed as the transaction type: the payment of the salary tax still pending on payroll vouchers dated 1 Oct to 31 Dec 2026 (Meera Shah, 31 Oct, 13,867.00): Dr TDS on Salary, Cr Krishna Sahakari Bank A/c by the engine, paid today, 21 Nov 2026."
   },
   {
    "id": "payroll.salary-tax-pay-loading",

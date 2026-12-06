@@ -69,6 +69,9 @@ pub(crate) struct SalaryTaxPayArgs {
     /// The bank ledger, by name.
     #[arg(long)]
     bank: String,
+    /// The transaction type, number and date of a payment from a bank ledger.
+    #[command(flatten)]
+    instrument: crate::paid_from::InstrumentArgs,
     /// The payment date (YYYY-MM-DD).
     #[arg(long)]
     date: String,
@@ -355,7 +358,8 @@ fn salary_tax_pay(a: &SalaryTaxPayArgs) -> anyhow::Result<ExitCode> {
         eprintln!("unsupported: Salary tax: the company file has no free voucher id left");
         return Ok(ExitCode::from(EXIT_COULD_NOT_RUN));
     };
-    let draft = take!(api.salary_tax_payment_draft(from, to, bank, date, VoucherId(next))?);
+    let paid_from = a.instrument.paid_from(bank)?;
+    let draft = take!(api.salary_tax_payment_draft(from, to, &paid_from, date, VoucherId(next))?);
     let result = take!(api.execute(Command::PostVoucher(draft))?);
     let Some(posted) = result.posted else {
         return Err(anyhow!("the payment was not posted"));

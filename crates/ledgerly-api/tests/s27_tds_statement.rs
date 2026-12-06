@@ -96,7 +96,7 @@ fn paid_file(company: &Company) -> (tempfile::TempDir, Api) {
             TaxKind::Tds,
             date!(2025 - 08 - 01),
             date!(2025 - 10 - 31),
-            BANK,
+            &by_neft(BANK),
             date!(2025 - 11 - 05),
             VoucherId(3),
         )
@@ -355,7 +355,7 @@ fn a_tcs_file_needs_the_collectees_confirmed_and_writes_who_opted_out() {
             TaxKind::Tcs,
             date!(2025 - 06 - 01),
             date!(2025 - 06 - 30),
-            BANK,
+            &by_neft(BANK),
             date!(2025 - 07 - 05),
             VoucherId(2),
         )
@@ -419,7 +419,7 @@ fn tax_year_2026_27_writes_form_140() {
             TaxKind::Tds,
             date!(2026 - 05 - 01),
             date!(2026 - 05 - 31),
-            BANK,
+            &by_neft(BANK),
             date!(2026 - 06 - 05),
             VoucherId(2),
         )

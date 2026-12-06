@@ -271,6 +271,8 @@ fn the_file_is_refused_while_a_deduction_is_unpaid_and_written_once_it_is_paid()
     // September's 12,000.00 paid on 21 Nov 2026 with its challan.
     settle(&mut s, &mut app, &[key(Key::Num2, Modifiers::NONE)]);
     let form = s.form_mut();
+    // Round s32: the payment from the bank names its transaction type.
+    "NEFT".clone_into(&mut form.mode);
     "0510308".clone_into(&mut form.bsr);
     "00061".clone_into(&mut form.number);
     "21-11-2026".clone_into(&mut form.challan_date);

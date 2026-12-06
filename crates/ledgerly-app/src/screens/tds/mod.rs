@@ -78,6 +78,12 @@ pub struct PaymentForm {
     pub bank: usize,
     /// The payment date.
     pub date: String,
+    /// The transaction type of the payment from the bank, as typed (round s32).
+    pub mode: String,
+    /// The cheque or transfer reference number.
+    pub inst_no: String,
+    /// The instrument date, `dd-mm-yyyy`.
+    pub inst_date: String,
     /// BSR code.
     pub bsr: String,
     /// Challan serial number.
@@ -670,7 +676,8 @@ impl TdsScreen {
         parse_entry_date(text, self.fy()?).ok()
     }
 
-    /// The payment the form describes, when its dates read and a bank is chosen.
+    /// The payment the form describes, when its dates read, a bank is chosen and its
+    /// transaction type reads.
     fn request(&self) -> Option<PayRequest> {
         let TdsFeed::Ready(data) = &self.feed else {
             return None;
@@ -680,7 +687,29 @@ impl TdsScreen {
             to: self.date(&self.form.to)?,
             bank: data.banks.get(self.form.bank)?.0,
             date: self.date(&self.form.date)?,
+            instrument: self.instrument().ok()?,
         })
+    }
+
+    /// The bank allocation the form's three fields describe (round s32).
+    fn instrument(
+        &self,
+    ) -> Result<ledgerly_api::PaymentInstrument, crate::screens::paid_from::InstrumentProblem> {
+        crate::screens::paid_from::read_instrument(
+            &self.form.mode,
+            &self.form.inst_no,
+            &self.form.inst_date,
+            |text| self.date(text),
+        )
+    }
+
+    /// What the form still needs before it describes a payment: the transaction type or a
+    /// readable Inst date when only those are wrong, else the dates and the bank.
+    pub(super) fn form_problem(&self) -> String {
+        match self.instrument() {
+            Err(problem) => self.tr.t(problem.key()),
+            Ok(_) => self.tr.t("tds.pay.bad_form"),
+        }
     }
 
     /// First values: the month of the oldest pending deduction, the first bank, today; and the
@@ -1291,7 +1320,7 @@ impl TdsScreen {
             return;
         }
         let Some(request) = self.request() else {
-            self.refuse(self.tr.t("tds.pay.bad_form"));
+            self.refuse(self.form_problem());
             return;
         };
         let f = self.form.clone();
@@ -1325,7 +1354,7 @@ impl TdsScreen {
         };
         let (tax, tr) = (self.tax, self.tr.clone());
         self.action.start(worker, move |api| {
-            fetch::post_payment(api, tax, request, challan.as_ref()).map(|(number, paid)| {
+            fetch::post_payment(api, tax, &request, challan.as_ref()).map(|(number, paid)| {
                 tr.tf(
                     "tds.pay.posted",
                     &[

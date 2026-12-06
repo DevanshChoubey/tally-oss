@@ -274,6 +274,8 @@ fn pay_and_challan_then_the_return_shows_the_challan() {
         "2025-08-31",
         "--bank",
         "State Bank",
+        "--mode",
+        "neft",
         "--date",
         "2025-09-05",
     ]));
@@ -494,4 +496,79 @@ fn the_tcs_working_of_a_scrap_sale_is_printed() {
     assert!(text.contains("base\t118000.00"), "{text}");
     assert!(text.contains("tax\t1180.00"), "{text}");
     assert!(text.contains("status\tcollected"), "{text}");
+}
+
+/// Round s32: a payment from a bank ledger records its transaction type, number and date in its
+/// bank allocation (help.tallysolutions.com/record-payment-transactions/, read 2026-12-06), so
+/// `tds pay` takes them as `--mode`, `--inst-no` and `--inst-date`. Seen failing: with `--mode`
+/// read as absent, the payment was refused (exit 2).
+#[test]
+fn pay_by_cheque_records_the_cheque_on_the_bank_line() {
+    let (_dir, file) = two_deductions();
+    let paid = stdout(&ledgerly(&[
+        "tds",
+        "pay",
+        &file,
+        "--tax",
+        "tds",
+        "--from",
+        "2025-08-01",
+        "--to",
+        "2025-08-31",
+        "--bank",
+        "State Bank",
+        "--mode",
+        "cheque",
+        "--inst-no",
+        "000117",
+        "--inst-date",
+        "2025-09-04",
+        "--date",
+        "2025-09-05",
+    ]));
+    assert!(paid.contains("posted\t3\t700.00"), "{paid}");
+    let api = Api::open(std::path::Path::new(&file)).unwrap();
+    let Outcome::Value(books) = api.books().unwrap() else {
+        panic!("books")
+    };
+    let line = books
+        .vouchers
+        .get(&ledgerly_core::VoucherId(3))
+        .unwrap()
+        .ledger_lines
+        .iter()
+        .find(|l| l.ledger == BANK)
+        .unwrap()
+        .clone();
+    let bank = line.bank.unwrap();
+    assert_eq!(bank.instrument, ledgerly_model::InstrumentKind::Cheque);
+    assert_eq!(bank.instrument_number.as_deref(), Some("000117"));
+    assert_eq!(bank.instrument_date, Some(date!(2025 - 09 - 04)));
+    assert_eq!(bank.bank_date, None);
+}
+
+/// Round s32: no mode names no transaction type, and no fetched page gives a default, so a
+/// payment from a bank ledger without `--mode` is refused and nothing is posted.
+#[test]
+fn pay_from_a_bank_without_a_mode_is_refused() {
+    let (_dir, file) = two_deductions();
+    let out = ledgerly(&[
+        "tds",
+        "pay",
+        &file,
+        "--tax",
+        "tds",
+        "--from",
+        "2025-08-01",
+        "--to",
+        "2025-08-31",
+        "--bank",
+        "State Bank",
+        "--date",
+        "2025-09-05",
+    ]);
+    assert_eq!(out.status.code(), Some(2));
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert!(err.contains("transaction type"), "{err}");
+    assert_eq!(out.stdout, b"");
 }

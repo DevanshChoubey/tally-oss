@@ -137,7 +137,7 @@ pub struct RoleRow {
 }
 
 /// What a stat payment is for: the period of the deductions, the bank and the payment date.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PayRequest {
     /// First day of the deductions paid for.
     pub from: Date,
@@ -147,6 +147,16 @@ pub struct PayRequest {
     pub bank: LedgerId,
     /// The payment date.
     pub date: Date,
+    /// How the payment leaves the bank (round s32).
+    pub instrument: ledgerly_api::PaymentInstrument,
+}
+
+impl PayRequest {
+    /// The ledger paid from, with its instrument.
+    #[must_use]
+    pub fn paid_from(&self) -> ledgerly_api::PaidFrom {
+        ledgerly_api::PaidFrom::bank(self.bank, self.instrument.clone())
+    }
 }
 
 /// The challan typed on the payment tab.
@@ -429,9 +439,9 @@ fn gather(
         .map_err(|e| e.to_string())?
         .is_some();
     let (year, quarter) = last_quarter(today);
-    let draft = match request {
+    let draft = match &request {
         Some(r) => Some(
-            api.stat_payment_draft(tax, r.from, r.to, r.bank, r.date, VoucherId(0))
+            api.stat_payment_draft(tax, r.from, r.to, &r.paid_from(), r.date, VoucherId(0))
                 .map_err(|e| e.to_string())?,
         ),
         None => None,
@@ -472,7 +482,7 @@ fn gather(
 pub(super) fn post_payment(
     api: &mut Api,
     tax: TaxKind,
-    request: PayRequest,
+    request: &PayRequest,
     challan: Option<&ChallanInput>,
 ) -> Result<(String, Paise), String> {
     let books = match api.books().map_err(|e| e.to_string())? {
@@ -491,7 +501,7 @@ pub(super) fn post_payment(
             tax,
             request.from,
             request.to,
-            request.bank,
+            &request.paid_from(),
             request.date,
             VoucherId(next),
         )

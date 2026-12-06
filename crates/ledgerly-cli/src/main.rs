@@ -20,6 +20,7 @@ mod cmp08;
 mod cost_centres;
 mod edoc;
 mod forex;
+mod paid_from;
 mod payroll;
 mod stock;
 mod stock_note;

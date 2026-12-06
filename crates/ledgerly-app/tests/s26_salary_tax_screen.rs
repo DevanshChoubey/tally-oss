@@ -217,17 +217,16 @@ fn salary_tax_is_paid_its_challan_entered_and_the_form_138_file_written() {
         "{painted:?}"
     );
 
-    // Alt+C: the payment of the quarter's pending tax, from the bank, dated today. While the
-    // engine's total is asked (the worker held), the total is a skeleton named for it, and no
-    // figure stands in for it (round s28: loading states use the skeleton module).
+    // Alt+C: the payment of the quarter's pending tax, from the bank, dated today. Once its
+    // transaction type is typed (round s32), the engine's total is asked; while it is (the worker
+    // held), the total is a skeleton named for it, and no figure stands in for it (round s28:
+    // loading states use the skeleton module).
+    settle(&mut s, &mut app, &[key(Key::C, Modifiers::ALT)]);
+    "NEFT".clone_into(&mut s.salary_tax_mut().pay_form_mut().unwrap().mode);
     let hold = app.api.as_ref().unwrap().hold();
     let ctx = egui::Context::default();
-    for i in 0..3 {
-        let events = if i == 0 {
-            vec![key(Key::C, Modifiers::ALT)]
-        } else {
-            Vec::new()
-        };
+    for _ in 0..3 {
+        let events = Vec::new();
         let out = ctx.run_ui(
             RawInput {
                 screen_rect: Some(egui::Rect::from_min_size(
@@ -403,4 +402,62 @@ fn quarter_4_names_why_no_file_is_written() {
         notice.starts_with("Statement file not written: Form 138: the Q4 file"),
         "{notice}"
     );
+}
+
+/// Round s32 (mocks `payroll.salary-tax-pay-no-mode`, `payroll.salary-tax-pay`): the salary tax
+/// payment from a bank ledger records its transaction type, Inst No. and Inst date in the bank
+/// line's allocation (help.tallysolutions.com/record-payment-transactions/, read 2026-12-06). No
+/// fetched page names a default, so the form opens with none, shows no total and refuses Ctrl+A
+/// until one is typed. Seen failing: the form had no transaction type field (compile error).
+#[test]
+fn the_salary_tax_payment_asks_the_transaction_type_and_records_it() {
+    let mut app = app(file("s32_salary_tax_mode.ledgerly"));
+    let mut s = PayrollScreen::new(date!(2026 - 11 - 21));
+    settle(&mut s, &mut app, &[]);
+    settle(&mut s, &mut app, &[plain(Key::Num6)]);
+    settle(&mut s, &mut app, &[plain(Key::Q)]);
+    let painted = settle(&mut s, &mut app, &[key(Key::C, Modifiers::ALT)]);
+    assert_eq!(s.salary_tax().pay_form().unwrap().mode, "");
+    let ask = "Type the transaction type of the payment from the bank: Cheque, NEFT, RTGS, IMPS, \
+               UPI, Card or Other.";
+    assert!(has(&painted, ask), "{painted:?}");
+    settle(&mut s, &mut app, &[key(Key::A, Modifiers::COMMAND)]);
+    assert!(
+        s.notice().is_some_and(|n| n.contains(ask)),
+        "{:?}",
+        s.notice()
+    );
+    assert!(s.salary_tax().pay_form().is_some(), "the form stays open");
+    let f = s.salary_tax_mut().pay_form_mut().unwrap();
+    "rtgs".clone_into(&mut f.mode);
+    "SBIN526157".clone_into(&mut f.inst_no);
+    settle(&mut s, &mut app, &[]);
+    settle(&mut s, &mut app, &[key(Key::A, Modifiers::COMMAND)]);
+    assert_eq!(s.notice(), Some("Salary tax payment 7 posted: 13,867.00."));
+    let mut ticket = app.api.as_ref().unwrap().run(|api| {
+        let Outcome::Value(books) = api.books().unwrap() else {
+            panic!("books")
+        };
+        // The payment just posted holds the largest voucher id.
+        books.vouchers.values().max_by_key(|v| v.id).and_then(|v| {
+            v.ledger_lines
+                .iter()
+                .find_map(|l| l.bank.as_deref().cloned())
+        })
+    });
+    let bank = loop {
+        match ticket.poll() {
+            ledgerly_app::worker::Poll::Ready(r) => break r.unwrap(),
+            ledgerly_app::worker::Poll::Pending => {
+                std::thread::sleep(std::time::Duration::from_millis(5));
+            }
+            ledgerly_app::worker::Poll::Taken | ledgerly_app::worker::Poll::Lost => {
+                panic!("no answer")
+            }
+        }
+    };
+    assert_eq!(bank.instrument, ledgerly_model::InstrumentKind::Rtgs);
+    assert_eq!(bank.instrument_number.as_deref(), Some("SBIN526157"));
+    assert_eq!(bank.instrument_date, None);
+    assert_eq!(bank.bank_date, None);
 }

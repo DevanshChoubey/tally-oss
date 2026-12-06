@@ -125,7 +125,7 @@ fn abroad_paid(on: time::Date, paid: time::Date) -> (tempfile::TempDir, Api) {
     let v = applied(&api, journal(1, on, CONTRACT, BUILDER, 100_000));
     post(&mut api, v);
     let Outcome::Value(payment) = api
-        .stat_payment_draft(TaxKind::Tds, on, on, BANK, paid, VoucherId(2))
+        .stat_payment_draft(TaxKind::Tds, on, on, &by_neft(BANK), paid, VoucherId(2))
         .unwrap()
     else {
         panic!()
@@ -275,7 +275,7 @@ fn a_shared_challan_counts_only_each_returns_rows() {
             TaxKind::Tds,
             date!(2025 - 08 - 01),
             date!(2025 - 08 - 31),
-            BANK,
+            &by_neft(BANK),
             date!(2025 - 09 - 05),
             VoucherId(3),
         )

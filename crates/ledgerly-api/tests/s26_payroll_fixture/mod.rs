@@ -81,6 +81,19 @@ pub fn rs(r: i64) -> Paise {
     Paise::new(r * 100)
 }
 
+/// Paid from the bank ledger `ledger` by NEFT, no reference typed (round s32: a payment draft
+/// from a bank ledger takes its transaction type).
+pub fn by_neft(ledger: LedgerId) -> ledgerly_api::PaidFrom {
+    ledgerly_api::PaidFrom::bank(
+        ledger,
+        ledgerly_api::PaymentInstrument {
+            kind: ledgerly_model::InstrumentKind::Neft,
+            number: None,
+            date: None,
+        },
+    )
+}
+
 pub fn group_id(group: ReservedGroup) -> GroupId {
     reserved_groups()
         .into_iter()

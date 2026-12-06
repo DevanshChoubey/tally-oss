@@ -114,7 +114,7 @@ fn the_second_quarter_lists_both_deductions_and_the_august_challan() {
             TaxKind::Tds,
             date!(2025 - 08 - 01),
             date!(2025 - 08 - 31),
-            BANK,
+            &by_neft(BANK),
             date!(2025 - 09 - 05),
             VoucherId(3),
         )

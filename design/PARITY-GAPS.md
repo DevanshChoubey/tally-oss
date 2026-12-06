@@ -641,16 +641,29 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
 - **LATER (AI)** the mock's "Needs a new ledger" tab, E (edit) on a suggestion, and the ANNAPURNA
   CANTEEN and MEHTA AGRO suggestions that post a new voucher: they come from the assistant. The
   mock's tab strip has no reconciliation statement tab; the app keeps its own.
-- **FIX** (round s32, coordinator 2026-12-06) the API's payment drafts (`stat_payment_draft`,
-  `salary_tax_payment_draft`) make the bank line with no bank details, so a TDS, TCS or
-  salary-tax payment the user saves from the TDS or payroll screen can never be matched to a
-  statement. The product's Bank Allocations screen asks the Transaction Type (Cheque or e-Fund
-  Transfer) with the Inst No. and Inst Date
-  (<https://help.tallysolutions.com/record-payment-transactions/>, read 2026-12-06); the "Cheque by
-  default" seen in a search summary was not found on a fetched page, so no default is taken. Plan:
-  the drafts take the instrument (and number) the person chose; the TDS and payroll payment forms
-  ask for it, mock state first; the sample's workaround (`with_bank_details`) then goes, keeping
-  the walk-all-samples test. Buildable, not reached this round.
+- **FIXED (round s32)** (api, app, cli) the API's payment drafts (`stat_payment_draft`,
+  `salary_tax_payment_draft`) made the bank line with no bank details, so a TDS, TCS or
+  salary-tax payment saved from the TDS or payroll screen could never be matched to a statement.
+  The product's Bank Allocations screen asks the Transaction Type (Cheque or e-Fund Transfer) with
+  the Inst No. and Inst Date (<https://help.tallysolutions.com/record-payment-transactions/>, read
+  2026-12-06); the "Cheque by default" seen in a search summary was not found on a fetched page,
+  so no default is taken. The drafts now take the ledger paid from with its instrument
+  (`PaidFrom`, `PaymentInstrument`) and refuse a bank ledger without a transaction type, or a
+  transaction type on a ledger outside the bank groups. The TDS stat payment and the salary tax
+  payment forms ask the transaction type, Inst No. and Inst date (mocks `tds.payment`,
+  `tds.payment-no-mode`, `payroll.salary-tax-pay`, `payroll.salary-tax-pay-no-mode`), with the
+  seven kinds of the voucher entry screen's Mode field; `tds pay` and `payroll salary-tax-pay`
+  take `--mode`, `--inst-no` and `--inst-date`. The sample's workaround (`with_bank_details`) is
+  gone: its tax payments are drafted with an Other transfer and its dollar contra is built with
+  its bank details; the walk-all-samples test stays
+  (`ledgerly-api/tests/s32_payment_draft_bank.rs`, `s32_salary_tax_payment_bank.rs`, the app's
+  `s25_tds_screen` and `s26_salary_tax_screen`, the CLI's `s25_tds_cli`).
+- **FIX** (app) the voucher entry screen gives bank details only to the account line of a
+  single-entry payment or receipt whose Mode is typed: a blank Mode on a bank ledger saves the
+  line with none, a contra between two banks or a journal line on a bank gets none, and there is
+  no Inst No. or Inst date field. The product's Bank Allocations ask the transaction type, Inst
+  No. and Inst date for each bank line (<https://help.tallysolutions.com/record-payment-transactions/>,
+  read 2026-12-06). Buildable; needs mock states first.
 - **FIXED (round s32)** (app) the bank screen marked a line matched only when it was matched in
   the same session: opened again, every line showed as pending and the matcher offered the
   confirmed ones again. A load now reads the books' confirmed matches
@@ -678,8 +691,8 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   match"). Each now names the instrument the statement's own words give (NEFT, or Other for
   BILLPAY and ATM WDL), and the loader refuses a bank line without details
   (`ledgerly-sample/tests/s32_bank_details.rs`). The other sample companies had the same gap:
-  the dollar contra (CT/0022) and the TDS and salary-tax payments, which the API's payment
-  drafts make with no bank details, now carry an Other instrument, not yet cleared.
+  the dollar contra (CT/0022) and the TDS and salary-tax payments now carry an Other
+  instrument, not yet cleared (the payments through the drafts' own transaction type, below).
 - **LATER (AI)** `bank.suggested-ledger` (a new ledger for unexplained lines).
 - **LATER (AI)** the cloud prompt for bank lines: the cloud provider refuses (`match_bank_line`'s
   default). A line whose read failed is not asked again with the same provider and model

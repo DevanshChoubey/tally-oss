@@ -62,6 +62,8 @@ fn salary_tax_is_paid_reconciled_and_filed() {
         "2026-05-31",
         "--bank",
         "State Bank",
+        "--mode",
+        "neft",
         "--date",
         "2026-06-07",
     ]));
