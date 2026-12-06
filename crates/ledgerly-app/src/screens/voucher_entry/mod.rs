@@ -131,6 +131,11 @@ impl Screen for VoucherEntryScreen {
             };
             return Some(tr.tf(key, &[("date", &format_entry_date(a.stored.date))]));
         }
+        // A new payment or receipt switched with Ctrl+H says so (round s34, mock
+        // `payment.double-entry`).
+        if self.draft.double_entry {
+            return Some(tr.t("voucher.subtitle_double"));
+        }
         let (action, text) = match self.draft.kind {
             EntryKind::Payment => (
                 Action::NewPayment,
@@ -197,6 +202,14 @@ impl Screen for VoucherEntryScreen {
         let mut hints = vec![KeyHint::new("Enter", tr.t("voucher.key.next_field"))];
         if self.tds_card.enabled() {
             hints.push(KeyHint::new("Alt+T", self.tds_card.key_label(tr)));
+        }
+        if self.draft.kind.is_single_entry() && self.alteration.is_none() {
+            let key = if self.draft.double_entry {
+                "voucher.key.single_entry"
+            } else {
+                "voucher.key.double_entry"
+            };
+            hints.push(KeyHint::new("Ctrl+H", tr.t(key)));
         }
         let bound = [
             (Action::CreateMaster, tr.t("voucher.key.create_ledger")),

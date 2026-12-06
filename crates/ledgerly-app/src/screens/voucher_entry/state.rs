@@ -534,6 +534,60 @@ impl VoucherEntryScreen {
 
     /// Shows `message` as the error; the keyboard stays in the field that has it (a refusal
     /// never moves focus, UX review F-02), so that field asks for the keyboard again.
+    /// Ctrl+H on a payment or receipt (round s34, mock `payment.double-entry`): the payment page
+    /// says Ctrl+H changes the default single entry mode to double entry mode
+    /// (<https://help.tallysolutions.com/record-payment-transactions/>, read 2026-12-06). Into
+    /// double entry mode, the account line keeps its place and takes the total of the other lines
+    /// as its typed amount (empty when one of them does not read). Back to single entry mode only
+    /// when the account line is the one line on the paying side; its amount is then the total
+    /// again and is not typed. A draft altering a saved voucher keeps its mode.
+    pub(super) fn switch_entry_mode(&mut self) {
+        if !self.draft.kind.is_single_entry() || self.alteration.is_some() {
+            return;
+        }
+        // The account's side: a payment credits it, a receipt debits it.
+        let paying = self.draft.kind.first_side();
+        if self.draft.double_entry {
+            let fits = self.draft.rows.first().is_some_and(|r| r.side == paying)
+                && self
+                    .draft
+                    .rows
+                    .iter()
+                    .skip(1)
+                    .filter(|r| !r.is_blank())
+                    .all(|r| r.side != paying);
+            if !fits {
+                self.fail(crate::i18n::t("voucher.entry_mode.cannot_single"));
+                return;
+            }
+            if let Some(first) = self.draft.rows.first_mut() {
+                first.amount_text.clear();
+            }
+            self.draft.double_entry = false;
+            return;
+        }
+        let mut total = Some(ledgerly_core::Paise::ZERO);
+        for r in self.draft.rows.iter().skip(1) {
+            if r.amount_text.trim().is_empty() {
+                continue;
+            }
+            total = match (total, eval_amount(&r.amount_text)) {
+                (Some(t), Ok(a)) => t.checked_add(a).ok(),
+                (None | Some(_), Err(_)) | (None, Ok(_)) => None,
+            };
+        }
+        if let Some(first) = self.draft.rows.first_mut() {
+            first.amount_text = total
+                .filter(|t| !t.is_zero())
+                .map_or_else(String::new, |t| {
+                    let abs = t.get().unsigned_abs();
+                    let sign = if t.is_negative() { "-" } else { "" };
+                    format!("{sign}{}.{:02}", abs / 100, abs % 100)
+                });
+        }
+        self.draft.double_entry = true;
+    }
+
     pub(super) fn fail(&mut self, message: impl Into<String>) {
         self.notice = Some(Notice::Error(message.into()));
         self.focus_pending = true;

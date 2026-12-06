@@ -1686,9 +1686,14 @@ Credit (`ledgerly_reports::print_text` places the engine's figures only).
   unchanged untouched, and the engine takes it altered (`tests/s32_voucher_alteration.rs`). Every
   voucher of the sample now hands over on Enter. A line saved on a cost-centre ledger without
   centres now opens with its allocation accepted as saved (none), as the engine took it.
-- **FIX** (round s34) Ctrl+H on a new payment or receipt does not switch it to double entry mode:
-  only a saved voucher with several lines on its paying side opens in it. Documented on the payment
-  page above; buildable, queued after the other alteration FIX lines.
+- **FIXED (round s34)** Ctrl+H on a new payment or receipt did not switch it to double entry
+  mode. It now does (mock `payment.double-entry`; the payment page above): the account line keeps
+  its place and takes the other lines' total as its typed amount, every line then its own Dr or Cr,
+  the subtitle and key bar saying so. Ctrl+H again goes back to single entry mode when the account
+  line is the one line on the paying side, and says why not otherwise
+  (`ledgerly-app/tests/s34_double_entry_new.rs`). The page does not say what the product does with a
+  voucher of several paying lines on Ctrl+H back; refusing it keeps every typed figure.
+  A voucher open for alteration keeps the mode it opened in.
 - **FIXED (round s33)** a posted payroll voucher opened for display only. Enter now opens it on
   its own alteration screen (mock `payroll.voucher-alter`): the process, group, period and the
   engine's journal are shown, and the voucher date, the payroll ledger and the narration are
@@ -1798,12 +1803,16 @@ Credit (`ledgerly_reports::print_text` places the engine's figures only).
   down to 8 with bills of $50 and $30 at 82 save $80, 6,560.00, under the same number). An
   accounting invoice with a particular in a foreign currency is not one the screen enters; such a
   voucher, if one were stored, is refused by the untouched check with that reason.
-- **FIX** (round s33) the Cost category box of the popup cannot be typed: a new line allocates to
-  the company's first category, and a part can only take the category of the part above it, so a
-  new voucher cannot allocate to a second category, nor an altered line start one. The help gives
-  the order (category, then centres) but the pages read do not show how a second category is picked
-  on the same line; missing source: that screen's flow. Buildable once read. Each needs its entry screen to open a
-  stored voucher; buildable, not reached yet.
+- **NOT BUILT** (round s33; relabelled round s34) the Cost category box of the popup cannot be
+  typed: a new line allocates to the company's first category, and a part can only take the
+  category of the part above it, so a new voucher cannot allocate to a second category, nor an
+  altered line start one. The help gives the order (category, then centres) but no page read
+  shows how a second category is picked on the same line. Missing source: that screen's flow.
+  Pages checked on 2026-12-06: help.tallysolutions.com/allocate-payments-to-cost-centre/ (one
+  category chosen, then its centres, Ctrl+A), help.tallysolutions.com/cost-categories/ (parallel
+  allocation named, no screen flow), help.tallysolutions.com/cost-centres-in-tallyprime-faq/ and
+  help.tallysolutions.com/tally/cost-centre-allocation-tally/ (neither shows a second category on
+  one line). Off the FIX queue until a source is found.
 - **FIXED (round s32)** the bill-wise panel of an alteration listed the open bills as they
   stood, which already counted this voucher's own settlement: a bill the voucher settled in full
   was not listed. The panel now asks for the bills without the voucher being altered
