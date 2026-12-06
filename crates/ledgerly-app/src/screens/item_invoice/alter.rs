@@ -32,6 +32,13 @@ use super::{InvoiceKind, InvoiceMode, place_label};
 use crate::screens::voucher_entry::format_entry_date;
 use crate::worker::Ticket;
 
+/// The `Voucher::extra` keys the invoice screen holds: a sale's export details (round s34).
+const EXPORT_KEYS: [&str; 3] = [
+    ledgerly_api::EXPORT_SHIPPING_BILL_NO_KEY,
+    ledgerly_api::EXPORT_SHIPPING_BILL_DATE_KEY,
+    ledgerly_api::EXPORT_PORT_CODE_KEY,
+];
+
 /// What the refusals of [`draft_of`] are for.
 pub(super) const WHAT: &str = "altering this invoice on the invoice screen";
 
@@ -90,15 +97,11 @@ fn refusal(v: &Voucher) -> Option<&'static str> {
             "the invoice names no party, which the invoice screen needs",
         ),
         (
-            !v.forex.is_empty(),
-            "the invoice has amounts in a foreign currency; altering those is not built yet",
-        ),
-        (
             !v.additional_costs.is_empty(),
             "the invoice carries additional costs, which the invoice screen does not show",
         ),
         (
-            !v.extra.is_empty(),
+            v.extra.keys().any(|k| !EXPORT_KEYS.contains(&k.as_str())),
             "the invoice carries details another screen made (export, tax or import), which the invoice screen does not show",
         ),
     ];
@@ -162,7 +165,10 @@ pub(super) fn draft_of(v: &Voucher, books: &Books, manual_number: bool) -> Outco
     if draft.masters_reverse_charge(masters) != v.reverse_charge {
         draft.reverse_charge = Some(v.reverse_charge);
     }
-    if let Err(why) = bills(&mut draft, v) {
+    if let Err(why) = export_of(&mut draft, v) {
+        return Outcome::unsupported(WHAT, why);
+    }
+    if let Err(why) = bills(&mut draft, v, masters) {
         return Outcome::unsupported(WHAT, why);
     }
     Outcome::Value(draft)
@@ -242,13 +248,24 @@ fn item_lines(draft: &mut InvoiceDraft, v: &Voucher, masters: &Masters) -> Resul
     draft.rows = v
         .inventory_lines
         .iter()
-        .map(|l| row_of(l, masters))
+        .enumerate()
+        .map(|(at, l)| {
+            let forex = u32::try_from(at)
+                .ok()
+                .and_then(|i| v.forex_for(ledgerly_model::ForexTarget::Item(i)));
+            row_of(l, masters, forex)
+        })
         .collect::<Result<Vec<_>, String>>()?;
     Ok(())
 }
 
-/// The draft row of stored stock line `l`.
-fn row_of(l: &InventoryLine, masters: &Masters) -> Result<InvoiceRow, String> {
+/// The draft row of stored stock line `l`; `forex` is its amount in a foreign currency, if it was
+/// priced in one (round s34: the rate opens as typed, `$10 @ 82`).
+fn row_of(
+    l: &InventoryLine,
+    masters: &Masters,
+    forex: Option<&ledgerly_model::ForexAmount>,
+) -> Result<InvoiceRow, String> {
     let Some(item) = masters.stock_items.get(&l.item) else {
         return Err("a stock line names an item that is not in the books".to_owned());
     };
@@ -275,8 +292,30 @@ fn row_of(l: &InventoryLine, masters: &Masters) -> Result<InvoiceRow, String> {
         discount_text: discount.map_or_else(String::new, decimal_text),
         ..InvoiceRow::default()
     };
-    // The amount is typed only when quantity x rate less discount does not give it.
-    if worked_out(qty, rate, discount) != Some(l.amount) {
+    if let Some(f) = forex {
+        // The rate in the currency is the rupee rate kept on the line over the rate of exchange
+        // (`forex.rs`: the rupee rate is the foreign rate times the rate of exchange). Its amount
+        // is worked out from the rate, as on a new line; the untouched check refuses a line it
+        // does not give back.
+        let foreign = rate
+            .checked_div(f.rate.0)
+            .ok_or_else(|| format!("a line of '{}' has no rate of exchange", item.name))?;
+        row.rate_text = crate::screens::voucher_entry::forex_text(
+            masters,
+            &ledgerly_model::ForexAmount {
+                currency: f.currency,
+                amount: foreign,
+                rate: f.rate,
+            },
+        )
+        .ok_or_else(|| {
+            format!(
+                "a line of '{}' is in a currency not in the books",
+                item.name
+            )
+        })?;
+    } else if worked_out(qty, rate, discount) != Some(l.amount) {
+        // The amount is typed only when quantity x rate less discount does not give it.
         row.amount_text = plain(l.amount);
     }
     if super::allocation::asks_allocations(masters, item) {
@@ -441,19 +480,47 @@ fn received_in(
     Ok(Some(ledger.id))
 }
 
+/// Fills the export details of a sale from its stored keys (round s34), as typed.
+fn export_of(draft: &mut InvoiceDraft, v: &Voucher) -> Result<(), String> {
+    let get = |key: &str| v.extra.get(key).cloned().unwrap_or_default();
+    draft.export.shipping_bill_no = get(ledgerly_api::EXPORT_SHIPPING_BILL_NO_KEY);
+    draft.export.port_code = get(ledgerly_api::EXPORT_PORT_CODE_KEY);
+    if let Some(iso) = v.extra.get(ledgerly_api::EXPORT_SHIPPING_BILL_DATE_KEY) {
+        let format = time::macros::format_description!("[year]-[month]-[day]");
+        let date = time::Date::parse(iso, &format)
+            .map_err(|_| format!("the shipping bill date '{iso}' is not a date"))?;
+        draft.export.shipping_bill_date_text = format_entry_date(date);
+    }
+    Ok(())
+}
+
 /// Fills the party's bill references from the stored party line; none for an invoice received in
-/// cash or a bank.
-fn bills(draft: &mut InvoiceDraft, v: &Voucher) -> Result<(), String> {
+/// cash or a bank. A bill with an amount in a foreign currency opens as typed (round s34).
+fn bills(draft: &mut InvoiceDraft, v: &Voucher, masters: &Masters) -> Result<(), String> {
     if draft.received_in.is_some() {
         return Ok(());
     }
-    let Some(party_line) = v.ledger_lines.iter().find(|l| Some(l.ledger) == v.party) else {
+    let Some((party_at, party_line)) = v
+        .ledger_lines
+        .iter()
+        .enumerate()
+        .find(|(_, l)| Some(l.ledger) == v.party)
+    else {
         return Err("the invoice has no line on its party".to_owned());
     };
     // One reference for the whole value takes the value: its amount is left to the engine, so it
     // follows an altered value as a new invoice's single reference does.
     let whole = party_line.bills.len() == 1;
-    for b in &party_line.bills {
+    for (j, b) in party_line.bills.iter().enumerate() {
+        let forex = u32::try_from(party_at)
+            .ok()
+            .zip(u32::try_from(j).ok())
+            .and_then(|(i, j)| v.forex_for(ledgerly_model::ForexTarget::Bill(i, j)));
+        let typed = match forex {
+            Some(f) => crate::screens::voucher_entry::forex_text(masters, f)
+                .ok_or_else(|| "a bill is in a currency not in the books".to_owned())?,
+            None => plain(b.amount.amount),
+        };
         if b.amount.side != party_line.amount.side {
             return Err("a bill reference of the party is on the other side".to_owned());
         }
@@ -466,7 +533,7 @@ fn bills(draft: &mut InvoiceDraft, v: &Voucher) -> Result<(), String> {
             amount_text: if whole && b.amount.amount == party_line.amount.amount {
                 String::new()
             } else {
-                plain(b.amount.amount)
+                typed
             },
         });
     }

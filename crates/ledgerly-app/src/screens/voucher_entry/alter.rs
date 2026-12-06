@@ -239,7 +239,7 @@ fn account_refusal(v: &Voucher, kind: EntryKind) -> Option<String> {
 
 /// A foreign amount as it is typed on a new voucher: the symbol, the amount and the rate
 /// (`$500 @ 82`, `forex.rs`), or `None` when its currency is not in the masters.
-fn forex_text(masters: &Masters, amount: &ForexAmount) -> Option<String> {
+pub(crate) fn forex_text(masters: &Masters, amount: &ForexAmount) -> Option<String> {
     let currency = masters.currencies.get(&amount.currency)?;
     Some(format!(
         "{}{} @ {}",

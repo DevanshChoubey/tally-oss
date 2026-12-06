@@ -431,9 +431,9 @@ pub struct VoucherViewScreen {
     alter: Alter,
     /// The voucher as typed, asked of the engine for a voucher with TDS or TCS (round s33).
     typed_call: Option<Ticket<Result<Outcome<ledgerly_model::Voucher>, String>>>,
-    /// Whether the voucher asked for as typed opens on the invoice screen (round s34), not the
+    /// The screen the voucher asked for as typed opens on: the invoice screen (round s34) or the
     /// entry screen.
-    typed_on_invoice: bool,
+    typed_on: AlterOn,
 }
 
 /// Whether the screen was opened to alter its voucher, and how that went (round s32).
@@ -671,7 +671,7 @@ impl VoucherViewScreen {
             preclose_said: None,
             alter: Alter::No,
             typed_call: None,
-            typed_on_invoice: false,
+            typed_on: AlterOn::Entry,
         }
     }
 
@@ -723,7 +723,7 @@ impl VoucherViewScreen {
                 if let Some(stored) = books.vouchers.get(&self.id)
                     && crate::screens::voucher_entry::carries_tax_at_source(stored, &books.masters)
                 {
-                    self.typed_on_invoice = true;
+                    self.typed_on = AlterOn::Invoice;
                     self.ask_typed(ctx);
                     return None;
                 }
@@ -734,7 +734,7 @@ impl VoucherViewScreen {
                 if let Some(stored) = books.vouchers.get(&self.id)
                     && crate::screens::voucher_entry::carries_tax_at_source(stored, &books.masters)
                 {
-                    self.typed_on_invoice = false;
+                    self.typed_on = AlterOn::Entry;
                     self.ask_typed(ctx);
                     return None;
                 }
@@ -802,7 +802,7 @@ impl VoucherViewScreen {
             start: books.company.fy_start,
         };
         let opened = match answer {
-            Ok(Outcome::Value(typed)) if self.typed_on_invoice => {
+            Ok(Outcome::Value(typed)) if self.typed_on == AlterOn::Invoice => {
                 crate::screens::item_invoice::ItemInvoiceScreen::alter_as_typed(
                     books, self.id, fy, &typed,
                 )
@@ -1765,6 +1765,7 @@ impl Screen for VoucherViewScreen {
 }
 
 /// The entry screen a voucher opens on for alteration.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum AlterOn {
     /// The accounting entry screen (contra, payment, receipt, journal and the other voucher kinds
     /// it refuses with its reason).

@@ -1770,12 +1770,19 @@ Credit (`ledgerly_reports::print_text` places the engine's figures only).
   non-resident paid in a foreign currency, which the product deducts on) opens for display only,
   "not built yet": the as-typed opening and the foreign amounts typed back are not combined.
   Buildable, queued with the other alteration FIX lines.
-- **FIX** (round s33) a voucher with a stock line in a foreign currency (an item rate typed with the
-  currency symbol, help.tallysolutions.com/create-and-print-a-sales-invoice-with-foreign-currency/)
-  opens for display only: the entry screen holds no stock lines, and the invoice screen's alteration
-  refuses any invoice with amounts in a foreign currency ("altering those is not built yet"), so an
-  export invoice in dollars does not open either. The product alters it like any saved voucher (the alteration page
-  above); buildable, queued with the other alteration FIX lines.
+- **FIXED (round s34)** a voucher with a stock line in a foreign currency (an item rate typed with
+  the currency symbol, help.tallysolutions.com/create-and-print-a-sales-invoice-with-foreign-currency/)
+  opened for display only: the invoice screen's alteration refused any invoice with amounts in a
+  foreign currency, and an export invoice also for its shipping bill details. The product alters it
+  like any saved voucher (help.tallysolutions.com/edit-log-for-masters-transactions/, read
+  2026-12-06). It now opens on the invoice screen (mock `sales-invoice.alter-forex`) with each
+  rate as typed (`$10 @ 82`: the rupee rate kept on the line over the rate of exchange), each bill
+  in the currency as typed (`$60 @ 82`) and the shipping bill number, date and port code as saved.
+  The untouched check refuses a line or bill the draft does not give back exactly
+  (`ledgerly-app/tests/s26_item_forex.rs`: ten Widgets at $10 @ 82 save back unchanged, and typed
+  down to 8 with bills of $50 and $30 at 82 save $80, 6,560.00, under the same number). An
+  accounting invoice with a particular in a foreign currency is not one the screen enters; such a
+  voucher, if one were stored, is refused by the untouched check with that reason.
 - **FIX** (round s33) the Cost category box of the popup cannot be typed: a new line allocates to
   the company's first category, and a part can only take the category of the part above it, so a
   new voucher cannot allocate to a second category, nor an altered line start one. The help gives
