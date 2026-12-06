@@ -868,6 +868,13 @@
    "description": "Freight inward takes cost centres: the amount's Enter opens the allocation, a cost category and its centres with the part of the line each one takes. The parts are typed; the engine refuses a voucher whose parts do not add up to the line."
   },
   {
+   "id": "payment.cost-category-pick",
+   "kind": "happy",
+   "hash": "screen=payment&state=cost-category-pick",
+   "title": "Payment, choosing the cost category",
+   "description": "In a company with two cost categories (Primary Cost Category and Projects), Freight inward's amount opens the cost centres on the Cost category box: Proj is typed and the list shows the categories that match; Enter takes Projects and goes to its first centre. A company with one category opens on the centre, its category shown."
+  },
+  {
    "id": "payment.bank-instrument",
    "kind": "happy",
    "hash": "screen=payment&state=bank-instrument",
