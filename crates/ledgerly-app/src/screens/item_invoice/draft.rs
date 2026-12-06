@@ -351,9 +351,14 @@ pub struct InvoiceDraft {
     /// the buyer (or supplier) and not the ledger the value is on: a cash sale entered with Cash
     /// as the Party A/c name and the buyer in Party Details
     /// (<https://help.tallysolutions.com/tally-prime/sales-process/sales-of-goods-services/>,
-    /// read 2026-12-06). Only an alteration sets it, from the stored voucher (round s33); such an
-    /// invoice takes no bill references.
+    /// read 2026-12-06). An alteration sets it from the stored voucher (round s33); a new sale sets
+    /// it when Cash or a bank is typed as the Party A/c name (round s34). Such an invoice takes no
+    /// bill references.
     pub received_in: Option<LedgerId>,
+    /// The text of the Received in box of a sale, while the box is shown (round s34): `None`
+    /// when the sale never had a cash or bank ledger there; empty after it was cleared to make a
+    /// credit sale.
+    pub received_text: Option<String>,
 }
 
 /// The order an invoice is made against: its Order No. and the items the engine lists as
@@ -401,6 +406,7 @@ impl InvoiceDraft {
             price_level: None,
             gst_enabled: true,
             received_in: None,
+            received_text: None,
         }
     }
 

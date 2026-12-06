@@ -150,6 +150,10 @@ pub(super) fn draft_of(v: &Voucher, books: &Books, manual_number: bool) -> Outco
         Ok(r) => r,
         Err(why) => return Outcome::unsupported(WHAT, why),
     };
+    draft.received_text = draft
+        .received_in
+        .and_then(|l| masters.ledgers.get(&l))
+        .map(|l| l.name.clone());
     match mode {
         InvoiceMode::Item => {
             if let Err(why) = item_lines(&mut draft, v, masters) {
@@ -571,6 +575,16 @@ pub(super) fn merged(stored: &Voucher, computed: Voucher) -> Voucher {
     out.extra = computed.extra;
     out.price_level = computed.price_level;
     out.forex = computed.forex;
+    // A New Ref left without a name takes the voucher's number, as a new invoice's does when it
+    // is posted (`ledgerly_engine` `name_default_bills`); the alteration keeps the stored number,
+    // so it is named here (round s34: a cash sale altered to a credit sale has its first bill).
+    if let Some(number) = out.number.clone() {
+        for bill in out.ledger_lines.iter_mut().flat_map(|l| l.bills.iter_mut()) {
+            if bill.kind == BillRefKind::New && bill.name.trim().is_empty() {
+                bill.name.clone_from(&number);
+            }
+        }
+    }
     out
 }
 

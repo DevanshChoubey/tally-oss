@@ -46,6 +46,7 @@ impl CreateFor {
             Field::Item(i) => Some(CreateFor::Item(i)),
             Field::Date
             | Field::Number
+            | Field::ReceivedIn
             | Field::Place
             | Field::Reference
             | Field::ReferenceDate

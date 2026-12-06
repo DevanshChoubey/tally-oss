@@ -42,6 +42,11 @@ impl ItemInvoiceScreen {
         };
         match self.draft.kind {
             InvoiceKind::Sales => {
+                // The Received in box comes before the party, as the Party A/c name it stands for
+                // (round s34).
+                if self.draft.received_text.is_some() {
+                    head.push(Field::ReceivedIn);
+                }
                 head.push(Field::Party);
                 // An export's place of supply is outside India and is not asked (`export`).
                 match self.zero_rated {
@@ -141,6 +146,7 @@ impl ItemInvoiceScreen {
             Field::Amount(i) => Field::Discount(i),
             Field::Date
             | Field::Number
+            | Field::ReceivedIn
             | Field::Party
             | Field::Place
             | Field::Account
@@ -181,6 +187,7 @@ impl ItemInvoiceScreen {
             }
             Field::Date
             | Field::Number
+            | Field::ReceivedIn
             | Field::Party
             | Field::Place
             | Field::Account
@@ -240,6 +247,7 @@ impl ItemInvoiceScreen {
             Field::Date => self.submit_date(),
             Field::ReferenceDate => self.submit_reference_date(),
             Field::SupplyDate => self.submit_supply_date(),
+            Field::ReceivedIn => self.submit_received(masters),
             Field::Party => self.submit_party(masters),
             Field::Account => self.submit_account(masters),
             Field::Place => self.submit_place(),
@@ -295,6 +303,7 @@ impl ItemInvoiceScreen {
                 .map_or_else(String::new, |r| r.ledger_text.clone()),
             Field::Date
             | Field::Number
+            | Field::ReceivedIn
             | Field::Party
             | Field::Place
             | Field::Reference
@@ -375,6 +384,29 @@ impl ItemInvoiceScreen {
         if self.draft.party.is_none() {
             match self.picked_ledger(masters, Pick::Party, &self.draft.party_text) {
                 Some(hit) => {
+                    // Cash or a bank typed as the Party A/c name of a sale is the ledger the value
+                    // is received in, and the box then takes the buyer (Party Details); left as the
+                    // same ledger, that ledger is the party, as before (round s34, mock
+                    // `sales-invoice.cash-buyer`;
+                    // help.tallysolutions.com/tally-prime/sales-process/sales-of-goods-services/,
+                    // read 2026-12-06).
+                    let cash = self.draft.kind == InvoiceKind::Sales
+                        && masters.ledgers.get(&hit.id).is_some_and(|l| {
+                            crate::screens::voucher_entry::is_cash_or_bank(masters, l)
+                        });
+                    if cash && self.draft.received_in == Some(hit.id) {
+                        self.draft.received_in = None;
+                        self.draft.received_text = None;
+                    } else if cash {
+                        self.draft.received_in = Some(hit.id);
+                        self.draft.received_text = Some(hit.name.clone());
+                        self.draft.bills.clear();
+                        self.draft.party_text = hit.name;
+                        self.notice = Some(super::Notice::Info(crate::i18n::t(
+                            "invoice.received_in.buyer",
+                        )));
+                        return Step::Stay;
+                    }
                     self.draft.party = Some(hit.id);
                     self.draft.party_text = hit.name;
                 }
@@ -384,6 +416,36 @@ impl ItemInvoiceScreen {
         self.read_zero_rated(masters);
         self.fill_place(masters);
         Step::Next
+    }
+
+    /// Enter on the Received in box of a sale (round s34): empty makes the sale a credit sale to the
+    /// party; otherwise the text must name a cash or bank ledger, which takes the value.
+    fn submit_received(&mut self, masters: &Masters) -> Step {
+        let text = self.draft.received_text.clone().unwrap_or_default();
+        let typed = text.trim();
+        if typed.is_empty() {
+            self.draft.received_in = None;
+            self.draft.received_text = Some(String::new());
+            return Step::Next;
+        }
+        let hit = masters.ledgers.values().find(|l| {
+            l.name.eq_ignore_ascii_case(typed)
+                && crate::screens::voucher_entry::is_cash_or_bank(masters, l)
+        });
+        match hit {
+            Some(l) => {
+                if self.draft.received_in.is_none() {
+                    self.draft.bills.clear();
+                }
+                self.draft.received_in = Some(l.id);
+                self.draft.received_text = Some(l.name.clone());
+                Step::Next
+            }
+            None => self.refuse(crate::i18n::tf(
+                "invoice.received_in.not_cash",
+                &[("name", typed)],
+            )),
+        }
     }
 
     /// The party's state as the place of supply of a sale, which the user can type over: a party
@@ -508,6 +570,7 @@ impl ItemInvoiceScreen {
             }
             Field::Date
             | Field::Number
+            | Field::ReceivedIn
             | Field::Party
             | Field::Place
             | Field::Account
