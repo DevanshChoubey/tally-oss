@@ -518,6 +518,7 @@ body.reduce-motion .skel{animation:none;background-image:none}
  {"id":"payment.account-list","kind":"happy","hash":"screen=payment&state=account-list","title":"Payment, account list open","description":"A fresh payment with the keyboard on Account: the list under the field holds only the cash and bank ledgers (Cash-in-hand, Bank accounts, Bank OD) and the form stays in view."},
  {"id":"payment.create-ledger","kind":"happy","hash":"screen=payment&state=create-ledger","title":"Payment, create ledger","description":"Alt+C on a ledger field: the ledger's own form on top of the payment, with the typed name; saved, the ledger goes on the line."},
  {"id":"payment.bill-wise","kind":"happy","hash":"screen=payment&state=bill-wise","title":"Payment, bill allocation","description":"Paying a supplier pops the bill-wise allocation with open bills from the engine."},
+ {"id":"payment.alter-cost-categories","kind":"happy","hash":"screen=payment&state=alter-cost-categories","title":"Payment alteration, two cost categories","description":"Enter on PY/0319, saved with parallel allocations to Primary Cost Category (Pune, Nashik) and Projects (Ozar pump house): the cost centres open with each part's category. Pune and Nashik are typed again so Primary still adds up to the line; Ctrl+A saves under the same number."},
  {"id":"payment.cost-centres","kind":"happy","hash":"screen=payment&state=cost-centres","title":"Payment, cost centre allocation","description":"Freight inward takes cost centres: the amount's Enter opens the allocation, a cost category and its centres with the part of the line each one takes. The parts are typed; the engine refuses a voucher whose parts do not add up to the line."},
  {"id":"payment.bank-instrument","kind":"happy","hash":"screen=payment&state=bank-instrument","title":"Payment, bank instrument","description":"A payment from a bank account: the head asks the transaction type (Mode), Inst No. and Inst date, the account's Bank Allocations (help.tallysolutions.com/record-payment-transactions/, read 2026-12-06)."},
  {"id":"payment.bank-no-mode","kind":"validation-error","hash":"screen=payment&state=bank-no-mode","title":"Payment, bank account without a transaction type","description":"Saved with Mode blank on a bank account: refused with the reason; no type is assumed, as no page names a default."},
@@ -2263,6 +2264,14 @@ const PAY_SEED={
  'payment.account-list':{type:'Payment',no:'PY/0319',acct:null,lines:[],narr:''},
  'payment.bill-wise':{type:'Payment',no:'PY/0319',acct:'saptagiri',lines:[['vardhaman',R(150000)]],narr:'NEFT, against VL/861',bills:'vardhaman'},
  'payment.cost-centres':{type:'Payment',no:'PY/0319',acct:'saptagiri',lines:[['freight',R(6500)]],narr:'',cost:[['Pune',R(4000)],['Nashik',R(2500)]]},
+ /* payment.alter-cost-categories (round s33): the cost centres sample with a second cost category, Projects (centre
+    Ozar pump house). PY/0319, Freight inward 6,500.00 from Saptagiri, saved with parallel allocations: Primary Cost
+    Category, Pune 4,000.00 and Nashik 2,500.00; Projects, Ozar pump house 6,500.00 (a cost category records "parallel
+    allocation", help.tallysolutions.com/cost-categories/, read 2026-12-06; the allocation selects the Cost Category,
+    then the centres and their amounts, help.tallysolutions.com/allocate-payments-to-cost-centre/, read 2026-12-06).
+    Opened with Enter for alteration, the parts open with their categories; Pune typed to 4,500.00 and Nashik to
+    2,000.00, so Primary still adds up to 6,500.00. A part typed under the last one takes its category. */
+ 'payment.alter-cost-categories':{type:'Payment',no:'PY/0319',date:'20 Nov 2026',acct:'saptagiri',lines:[['freight',R(6500)]],narr:'Freight, Vardhaman Logistics, LR 4471',alter:'20 Nov 2026',cost:[['Pune',R(4500),'Primary Cost Category'],['Nashik',R(2000),'Primary Cost Category'],['Ozar pump house',R(6500),'Projects']]},
  'payment.overdraft':{type:'Payment',no:'PY/0319',acct:'mulacur',lines:[['nilgiri',R(250000)]],narr:'RTGS to Nilgiri Steel Traders'},
  /* payment.bank-instrument and payment.bank-no-mode (round s32): the bank account's Bank Allocations ask the
     transaction type, Inst No. and Inst date (help.tallysolutions.com/record-payment-transactions/, read 2026-12-06).
@@ -2295,7 +2304,7 @@ function payScreen(kind){return {title:kind==='payment'?'Payment':'Receipt',defa
  render(st){const s=PAY_SEED[kind+'.'+st]||PAY_SEED[kind+'.default'];const b=balances();const tot=s.lines.reduce((a,l)=>a+l[1],0);
   const now=s.acct?b[s.acct]:0, after=kind==='payment'?now-tot:now+tot; const od=after<0;
   const bills=s.bills?openBills().filter(x=>x.led===s.bills):[];
-  return `${phead([['Home',hashFor('home')],[s.type]],`${s.type} <span class="t2" style="font-weight:500">${s.no}</span>`,`${kind==='payment'?'F5':'F6'} · single entry: pick the cash or bank account once, then the ledgers`,`<button class="btn primary" data-cmd="save">${ic('save')}Save ${kb('Ctrl+A')}</button>`)}
+  return `${s.alter?phead([['Home',hashFor('home')],['Day book',hashFor('day-book')],[`${s.type} alteration ${s.no}`]],`${s.type} alteration <span class="t2" style="font-weight:500">${s.no}</span>`,`Altering the saved voucher of ${s.alter} · Ctrl+A saves the change; the number stays`,`<button class="btn primary" data-cmd="save">${ic('save')}Save ${kb('Ctrl+A')}</button>`):phead([['Home',hashFor('home')],[s.type]],`${s.type} <span class="t2" style="font-weight:500">${s.no}</span>`,`${kind==='payment'?'F5':'F6'} · single entry: pick the cash or bank account once, then the ledgers`,`<button class="btn primary" data-cmd="save">${ic('save')}Save ${kb('Ctrl+A')}</button>`)}
    <div class="card vsheet"><div class="vhead">
     <div class="fld"><label>Date ${kb('F2')}</label><div class="ro">${s.date||'21 Nov 2026'}</div></div>
     <div class="fld span2"><label for="p-acct">Account</label>${s.acct?`<input id="p-acct" value="${esc(LED[s.acct].name)}"><span class="hint">${esc(LED[s.acct].acct||'')} · balance now ₹${inr(Math.abs(now))} ${now>=0?'Dr':'Cr'} (engine)</span>`:`<input id="p-acct" placeholder="Cash or bank ledger">`}</div>
@@ -2310,10 +2319,10 @@ function payScreen(kind){return {title:kind==='payment'?'Payment':'Receipt',defa
     <div class="taxbox"><div class="taxrow"><span class="lab">${kind==='payment'?'Paid out':'Received'}</span><span class="num">${inr(tot)}</span></div><div class="taxrow"><span class="lab">Balance now</span><span class="num">${inr(now)}</span></div><div class="taxrow tot"><span class="lab">Balance after ${prov('eng','engine')}</span><span class="num" style="${od?'color:var(--bad)':''}">${inr(after)}</span></div></div></div></div>
    ${bills.length?billPop(s.bills,kind,bills.map(x=>[x,Math.min(Math.abs(x.open),s.lines[0][1])]),[]):''}
    ${s.cost?`<div class="pop" style="right:40px;top:250px;width:460px" role="dialog" aria-label="Cost centres"><div class="spread"><h3>Cost centres for ${esc(LED[s.lines[0][0]].name)}</h3>${kb('Esc')}</div><p class="meta" style="margin:4px 0 8px">Opened because this ledger takes cost centres. The parts must add up to the line, ${inr(s.lines[0][1])}. Enter on an empty centre accepts.</p>
-    <div class="fld" style="margin-bottom:8px"><label>Cost category</label><input value="${esc(COST_CATS[0])}" aria-label="Cost category"></div>
-    <table class="t"><thead><tr><th>Cost centre</th><th class="num">Amount</th></tr></thead><tbody>
-    ${s.cost.map(c=>`<tr class="sel"><td>${esc(c[0])}</td><td class="num">${inr(c[1])}</td></tr>`).join('')}
-    <tr><td class="t2">Next centre, or Enter on empty to finish</td><td></td></tr>
+    <div class="fld" style="margin-bottom:8px"><label>Cost category</label><input value="${esc(s.cost[0][2]||COST_CATS[0])}" aria-label="Cost category"></div>
+    <table class="t"><thead><tr>${s.cost[0][2]?'<th>Category</th>':''}<th>Cost centre</th><th class="num">Amount</th></tr></thead><tbody>
+    ${s.cost.map(c=>`<tr class="sel">${c[2]?`<td class="t2">${esc(c[2])}</td>`:''}<td>${esc(c[0])}</td><td class="num">${inr(c[1])}</td></tr>`).join('')}
+    <tr>${s.cost[0][2]?'<td></td>':''}<td class="t2">Next centre, or Enter on empty to finish</td><td></td></tr>
     </tbody></table></div>`:''}
    ${s.ask?`<div class="scrim"><div class="dialog" role="dialog" aria-label="Reconciled voucher"><h2>Reconciled voucher</h2><p class="t2">${s.no} is reconciled with the bank on ${s.ask}, and its bank line changed. Remove the bank date, so the bank reconciliation lists the voucher as unreconciled again, or retain it.</p><div class="actions"><button class="btn">Retain bank date ${kb('A')}</button><button class="btn danger">Remove bank date ${kb('R')}</button></div></div></div>`:''}`;
  },
@@ -2321,7 +2330,7 @@ function payScreen(kind){return {title:kind==='payment'?'Payment':'Receipt',defa
  key(k){if(k==='Ctrl+A'||k==='Ctrl+S'){toast(`${kind==='payment'?'Payment PY/0319':'Receipt RC/0220'} saved (mock). A fresh ${kind} opens.`,true);return true}return false},
  cmd(c){if(c==='save')toast('Saved (mock).',true)},
  back(){return hashFor('home')},
- keys(st){if(st==='alter-reconciled')return [['','Reconciled voucher'],['R','Remove bank date'],['A','Retain bank date'],['Esc','Back']];return [['',kind==='payment'?'Payment':'Receipt'],['Enter','Next field'],['Alt+C','Create ledger'],['Ctrl+Enter','Alter ledger'],['Ctrl+A','Save'],['Esc','Back']]}}}
+ keys(st){if(st==='alter-reconciled')return [['','Reconciled voucher'],['R','Remove bank date'],['A','Retain bank date'],['Esc','Back']];if(st==='alter-cost-categories')return [['','Payment alteration PY/0319'],['Enter','Next field'],['Ctrl+D','Delete line'],['Ctrl+A','Save'],['Esc','Back']];return [['',kind==='payment'?'Payment':'Receipt'],['Enter','Next field'],['Alt+C','Create ledger'],['Ctrl+Enter','Alter ledger'],['Ctrl+A','Save'],['Esc','Back']]}}}
 SCREENS.payment=payScreen('payment'); SCREENS.receipt=payScreen('receipt');
 
 /* ---------- bill photo to draft purchase ---------- */
