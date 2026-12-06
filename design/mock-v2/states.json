@@ -2114,6 +2114,13 @@
    "description": "The next export invoice (SI/0419) priced at $10 @ 82 (ten PVC ball valves 50 mm, $100, worth 8,200.00) with More details open (Ctrl+I): the party's bill references are typed in dollars, $60 @ 82 and $40 @ 82, so each bill carries its own foreign amount; their rupee values, 4,920.00 and 3,280.00, add up to the invoice's, as the engine checks."
   },
   {
+   "id": "sales-invoice.alter-forex",
+   "kind": "happy",
+   "hash": "screen=sales-invoice&state=alter-forex",
+   "title": "Sales alteration in dollars",
+   "description": "Enter on the saved export invoice SI/0419 in dollars: the rate opens as $10 @ 82 and each bill as typed, with the shipping bill details as saved. Typed down to 8 valves ($80, worth 6,560.00) with the bills retyped as $50 @ 82 and $30 @ 82; Ctrl+A saves under the same number."
+  },
+  {
    "id": "day-book.print-preview",
    "kind": "happy",
    "hash": "screen=day-book&state=print-preview",

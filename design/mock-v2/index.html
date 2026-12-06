@@ -707,6 +707,7 @@ body.reduce-motion .skel{animation:none;background-image:none}
 {"id":"sales-invoice.print-preview","kind":"happy","hash":"screen=sales-invoice&state=print-preview","title":"Sales invoice, print preview","description":"Ctrl+P on a saved invoice shows the tax invoice page as it will print, with the print settings and Save as PDF."},
 {"id":"sales-invoice.print-forex","kind":"happy","hash":"screen=sales-invoice&state=print-forex","title":"Sales invoice in dollars, print preview","description":"Ctrl+P on a saved export invoice (SI/0418, opened from the Day book) whose party owes dollars: the settings offer Show base & foreign currency for total, and with it on the grand total of 8,200.00 is followed by the party's $ 100.00."},
 {"id":"sales-invoice.forex-bills","kind":"happy","hash":"screen=sales-invoice&state=forex-bills","title":"Sales invoice in dollars, two bills","description":"The next export invoice (SI/0419) priced at $10 @ 82 (ten PVC ball valves 50 mm, $100, worth 8,200.00) with More details open (Ctrl+I): the party's bill references are typed in dollars, $60 @ 82 and $40 @ 82, so each bill carries its own foreign amount; their rupee values, 4,920.00 and 3,280.00, add up to the invoice's, as the engine checks."},
+{"id":"sales-invoice.alter-forex","kind":"happy","hash":"screen=sales-invoice&state=alter-forex","title":"Sales alteration in dollars","description":"Enter on the saved export invoice SI/0419 in dollars: the rate opens as $10 @ 82 and each bill as typed, with the shipping bill details as saved. Typed down to 8 valves ($80, worth 6,560.00) with the bills retyped as $50 @ 82 and $30 @ 82; Ctrl+A saves under the same number."},
 {"id":"day-book.print-preview","kind":"happy","hash":"screen=day-book&state=print-preview","title":"Day book, print preview","description":"Ctrl+P shows the day book as it will print: date, voucher type, number, particulars and amount, without the audit columns."},
 {"id":"journal.print-preview","kind":"happy","hash":"screen=journal&state=print-preview","title":"Journal, print preview","description":"Ctrl+P on a saved voucher without a tax invoice (journal, and likewise payment, receipt, contra and purchase) shows the voucher page: particulars with debit and credit, total and narration."},
 {"id":"gst.gstr1-failed","kind":"error","hash":"screen=gst&state=gstr1-failed","title":"GSTR-1, sections could not be built","description":"The engine could not build the GSTR-1 sections; the error is said in words and no table is shown."},
@@ -5228,13 +5229,19 @@ addPrintPreview('sales-invoice',[['Home',hashFor('home')],['Sales invoice']],'Sa
    (help.tallysolutions.com/currency-in-tallyprime-faq/, read 2026-11-30) settles bills one by one in the currency, each with
    its own foreign amount, and refuses to set bills off together when their separately rounded rupee values do not add up.
    Hand check: ten PVC ball valves 50 mm at $10 are $100; at 82 that is 8,200.00; $60 x 82 = 4,920.00 and
-   $40 x 82 = 3,280.00, together 8,200.00 and $100. Under LUT no IGST is charged. */
+   $40 x 82 = 3,280.00, together 8,200.00 and $100. Under LUT no IGST is charged.
+   sales-invoice.alter-forex (round s34): the saved SI/0419 opened with Enter in alteration mode
+   (help.tallysolutions.com/edit-log-for-masters-transactions/, read 2026-12-06), each rate and bill as it is typed on a new
+   invoice. Typed down to 8 valves: $80, at 82 = 6,560.00; the bills retyped as $50 @ 82 = 4,100.00 and $30 @ 82 =
+   2,460.00, together 6,560.00 and $80. */
   const si=SCREENS['sales-invoice'], render=si.render, key=si.key, keys=si.keys, mount=si.mount;
-  si.render=function(st,p){ if(st!=='forex-bills')return render.call(this,st,p);
+  si.render=function(st,p){ if(st!=='forex-bills'&&st!=='alter-forex')return render.call(this,st,p);
+    const alt=st==='alter-forex', q=alt?8:10, usd=alt?80:100, inr0=alt?'6,560.00':'8,200.00';
     const fld=(l,v)=>`<div class="fld"><label>${l}</label><div class="ro">${v}</div></div>`;
     const inp=(l,v)=>`<div class="fld"><label>${l}</label><input class="flow" value="${esc(v)}" aria-label="${l}" autocomplete="off"></div>`;
     const bill=(n,v)=>`<div class="vhead" style="grid-template-columns:1fr 2fr 1fr;padding-top:0">${inp('Type','New Ref')}${inp('Name',n)}<div class="fld"><label>Amount</label><input class="flow num" value="${esc(v)}" aria-label="Bill amount" autocomplete="off"></div></div>`;
-    return `${phead([['Home',hashFor('home')],['Sales invoice']],`Sales invoice <span class="t2" style="font-weight:500">SI/0419</span>`,'Item invoice · GST is worked out as you type',
+    return `${alt?phead([['Home',hashFor('home')],['Day book',hashFor('day-book')],['Sales alteration SI/0419']],`Sales alteration <span class="t2" style="font-weight:500">SI/0419</span>`,'Altering the saved voucher of 21-11-2026 · each rate and bill opens as typed, with its symbol and rate of exchange',
+     `<button class="btn" data-cmd="more">More details ${kb('Ctrl+I')}</button><button class="btn primary" data-cmd="save">${ic('save')}Save ${kb('Ctrl+A')}</button>`):phead([['Home',hashFor('home')],['Sales invoice']],`Sales invoice <span class="t2" style="font-weight:500">SI/0419</span>`,'Item invoice · GST is worked out as you type',
      `<button class="btn" data-cmd="mode" title="Change mode (Ctrl+H)">Item invoice ${kb('Ctrl+H')}</button><button class="btn" data-cmd="more">More details ${kb('Ctrl+I')}</button><button class="btn primary" data-cmd="save">${ic('save')}Save ${kb('Ctrl+A')}</button>`)}
     <div class="card vsheet" id="sheet"><div class="vhead">
      ${fld(`Date ${kb('F2')}`,'21 Nov 2026')}
@@ -5243,18 +5250,18 @@ addPrintPreview('sales-invoice',[['Home',hashFor('home')],['Sales invoice']],'Sa
      ${fld('e-Invoice',`${badge('Not ready','b-warn','alert')} <span class="meta">the buyer Gulf Agro Imports has one address line; the schema needs a street line and a place (Loc)</span>`)}
      ${inp('Shipping bill no.','4411207')}${inp('Shipping bill date','18-11-2026')}${inp('Port code','INNSA1')}</div>
     <table class="lines"><thead><tr><th class="n">#</th><th>Item</th><th style="width:70px">HSN</th><th style="width:90px" class="num">Qty</th><th style="width:60px">Unit</th><th style="width:120px" class="num">Rate</th><th style="width:60px" class="num">GST</th><th style="width:140px" class="num">Amount</th></tr></thead>
-     <tbody><tr><td class="n">1</td><td><input class="flow" value="PVC ball valve 50 mm" aria-label="Item, line 1"></td><td class="t2">8481</td><td><input class="flow num" value="10" aria-label="Quantity, line 1"></td><td class="t2">nos</td><td><input class="flow num" value="$10 @ 82" aria-label="Rate, line 1"></td><td class="num t2">18%</td><td class="num">8,200.00</td></tr>
+     <tbody><tr><td class="n">1</td><td><input class="flow" value="PVC ball valve 50 mm" aria-label="Item, line 1"></td><td class="t2">8481</td><td><input class="flow num" value="${q}" aria-label="Quantity, line 1"></td><td class="t2">nos</td><td><input class="flow num" value="$10 @ 82" aria-label="Rate, line 1"></td><td class="num t2">18%</td><td class="num">${inr0}</td></tr>
      <tr><td class="n">2</td><td><input class="flow" value="" aria-label="Item, line 2"></td><td></td><td></td><td></td><td></td><td></td><td></td></tr></tbody></table>
     <div style="padding:10px 16px 0"><p class="meta" style="margin:0 0 8px">Bill references. Leave empty for one New Ref named by the voucher number. Types: New Ref, Agst Ref, Advance, On Account.</p>
      <p class="meta" style="margin:0 0 8px">The invoice is in a foreign currency: type each bill's amount with its symbol and rate, as $60 @ 82. The foreign amounts must add up to the invoice's, and so must their values in rupees.</p></div>
-    ${bill('GA/0419-1','$60 @ 82')}${bill('GA/0419-2','$40 @ 82')}
+    ${alt?bill('GA/0419-1','$50 @ 82')+bill('GA/0419-2','$30 @ 82'):bill('GA/0419-1','$60 @ 82')+bill('GA/0419-2','$40 @ 82')}
     <div class="vfoot"><div class="stack"><div class="fld"><label for="v-narr">Narration ${kb('Alt+R')}</label><input id="v-narr" class="flow" value=""></div></div>
-     <div><div class="taxbox"><div class="taxrow"><span class="lab">Taxable value</span><span class="num">8,200.00</span></div>
+     <div><div class="taxbox"><div class="taxrow"><span class="lab">Taxable value</span><span class="num">${inr0}</span></div>
       <div class="taxrow"><span class="lab">Round off</span><span class="num">0.00</span></div>
-      <div class="taxrow tot"><span class="lab">Invoice total ${prov('eng','engine')}</span><span class="num">8,200.00</span></div></div><div class="words">${words(R(8200))}</div></div></div></div>`; };
-  si.key=function(k,e,st,p){ if(st==='forex-bills')return false; return key?key.call(this,k,e,st,p):false };
-  si.keys=function(st){ return keys.call(this,st==='forex-bills'?'default':st) };
-  si.mount=function(st,p){ if(st==='forex-bills'){const b=$$('#sheet input[aria-label="Bill amount"]')[1];b&&b.focus();return} if(mount)return mount.call(this,st,p) };
+      <div class="taxrow tot"><span class="lab">Invoice total ${prov('eng','engine')}</span><span class="num">${inr0}</span></div></div><div class="words">${words(R(usd*82))}</div></div></div></div>`; };
+  si.key=function(k,e,st,p){ if(st==='forex-bills'||st==='alter-forex')return false; return key?key.call(this,k,e,st,p):false };
+  si.keys=function(st){ return st==='alter-forex'?[['','Sales alteration SI/0419'],['Enter','Next field'],['Ctrl+I','More details'],['Ctrl+A','Save'],['Esc','Back']]:keys.call(this,st==='forex-bills'?'default':st) };
+  si.mount=function(st,p){ if(st==='alter-forex'){const b=$('#sheet input[aria-label="Quantity, line 1"]');b&&b.focus();return} if(st==='forex-bills'){const b=$$('#sheet input[aria-label="Bill amount"]')[1];b&&b.focus();return} if(mount)return mount.call(this,st,p) };
 }
 addPrintPreview('day-book',[['Home',hashFor('home')],['Day book']],'Day book','20 Nov 2026 · F2 another date · Alt+F2 a period',printPaperDayBook,true);
 addPrintPreview('journal',[['Home',hashFor('home')],['Journal']],'Journal JV/0032','Saved · 20 Nov 2026',printPaperJournal,false);
