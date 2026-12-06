@@ -111,8 +111,9 @@ pub(super) fn read_keys(
         if i.consume_key(Modifiers::ALT, Key::T) {
             out.push(KeyCmd::TdsWorking);
         }
-        // Ctrl+H: the entry mode of a payment or receipt (mock `payment.double-entry`).
-        if i.consume_key(Modifiers::COMMAND, Key::H) {
+        // Ctrl+H: the entry mode of a payment or receipt (mock `payment.double-entry`); not while
+        // a question or the type-ahead list is open.
+        if asking == Asking::Nothing && !picker_open && i.consume_key(Modifiers::COMMAND, Key::H) {
             out.push(KeyCmd::EntryMode);
         }
         if picker_open && i.consume_key(Modifiers::NONE, Key::ArrowDown) {

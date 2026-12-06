@@ -560,8 +560,37 @@ impl VoucherEntryScreen {
                 self.fail(crate::i18n::t("voucher.entry_mode.cannot_single"));
                 return;
             }
+            // The account's typed amount must be the other lines' total, which single entry mode
+            // works out; otherwise going back would drop a figure the user typed.
+            let typed = self
+                .draft
+                .rows
+                .first()
+                .map_or("", |r| r.amount_text.trim())
+                .to_owned();
+            if !typed.is_empty() {
+                let mut total = Some(ledgerly_core::Paise::ZERO);
+                for r in self.draft.rows.iter().skip(1) {
+                    if r.amount_text.trim().is_empty() {
+                        continue;
+                    }
+                    total = match (total, eval_amount(&r.amount_text)) {
+                        (Some(t), Ok(a)) => t.checked_add(a).ok(),
+                        (None | Some(_), Err(_)) | (None, Ok(_)) => None,
+                    };
+                }
+                if total.is_none() || eval_amount(&typed).ok() != total {
+                    self.fail(crate::i18n::t("voucher.entry_mode.not_total"));
+                    return;
+                }
+            }
             if let Some(first) = self.draft.rows.first_mut() {
                 first.amount_text.clear();
+                // The account's bank details go back to the head.
+                let bank = std::mem::take(&mut first.bank);
+                self.draft.mode_text = bank.mode;
+                self.draft.inst_no_text = bank.inst_no;
+                self.draft.inst_date_text = bank.inst_date;
             }
             self.draft.double_entry = false;
             return;
@@ -577,6 +606,13 @@ impl VoucherEntryScreen {
             };
         }
         if let Some(first) = self.draft.rows.first_mut() {
+            // The account's bank details, typed in the head in single entry mode, go with its line,
+            // which asks them in its own popup in double entry mode.
+            first.bank = super::BankText {
+                mode: std::mem::take(&mut self.draft.mode_text),
+                inst_no: std::mem::take(&mut self.draft.inst_no_text),
+                inst_date: std::mem::take(&mut self.draft.inst_date_text),
+            };
             first.amount_text = total
                 .filter(|t| !t.is_zero())
                 .map_or_else(String::new, |t| {

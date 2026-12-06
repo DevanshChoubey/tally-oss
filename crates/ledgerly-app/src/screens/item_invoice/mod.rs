@@ -1284,6 +1284,18 @@ impl ItemInvoiceScreen {
         if let Some(summary) = self.draft.validation_summary(masters) {
             return Err(summary);
         }
+        // The Received in box is read on Enter (round s34): text typed since then names another
+        // ledger than the one the value would go to, so nothing is saved until it is read.
+        if let Some(text) = &self.draft.received_text {
+            let shown = self
+                .draft
+                .received_in
+                .and_then(|l| masters.ledgers.get(&l))
+                .map_or("", |l| l.name.as_str());
+            if text.trim() != shown {
+                return Err(crate::i18n::t("invoice.received_in.unread"));
+            }
+        }
         let voucher = self
             .draft
             .build_voucher(masters, self.fy)

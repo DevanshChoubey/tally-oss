@@ -599,7 +599,7 @@
    "kind": "happy",
    "hash": "screen=sales-invoice&state=alter-cash",
    "title": "Cash sale alteration",
-   "description": "Enter on SI/0415, a counter sale paid in cash: the invoice opens for alteration with the buyer, its lines and narration. The amount was received in Cash, which stays as saved; the bill-wise panel is not shown, since cash keeps no bills. Ctrl+A saves the change."
+   "description": "Enter on SI/0415, a counter sale paid in cash: the invoice opens for alteration with the buyer, its lines and narration. The amount was received in Cash, shown in the Received in box (round s34: another cash or bank ledger moves it, empty makes a credit sale); the bill-wise panel is not shown, since cash keeps no bills. Ctrl+A saves the change."
   },
   {
    "id": "sales-invoice.alter-cash-credit",

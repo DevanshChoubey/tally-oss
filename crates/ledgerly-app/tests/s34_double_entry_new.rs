@@ -68,10 +68,12 @@ fn rent_payment(b: &Books) -> VoucherEntryScreen {
         amount_text: amount.to_owned(),
         ..DraftRow::empty(side)
     };
-    let mut bank = row("Saptagiri Commercial Bank A/c", DrCr::Cr, "");
-    // A bank line names its transaction type (the payment page's Bank Allocations).
-    "NEFT".clone_into(&mut bank.bank.mode);
-    s.draft_mut().rows = vec![bank, row("Rent", DrCr::Dr, "50000")];
+    s.draft_mut().rows = vec![
+        row("Saptagiri Commercial Bank A/c", DrCr::Cr, ""),
+        row("Rent", DrCr::Dr, "50000"),
+    ];
+    // A bank account names its transaction type; in single entry mode it is typed in the head.
+    "NEFT".clone_into(&mut s.draft_mut().mode_text);
     assert!(s.draft().is_single_entry());
     s
 }
@@ -159,4 +161,40 @@ fn ctrl_h_does_not_go_back_to_single_entry_with_two_lines_paying() {
     ctrl_h(&mut s, &b);
     assert!(s.draft().double_entry);
     assert!(s.error_text().is_some());
+}
+
+/// Ctrl+H back to single entry when the account's typed amount is not the other lines' total
+/// would drop a figure the user typed: it is refused, saying why.
+#[test]
+fn ctrl_h_does_not_go_back_when_the_account_amount_is_not_the_total() {
+    let (_dir, b) = books();
+    let mut s = rent_payment(&b);
+    ctrl_h(&mut s, &b);
+    "45000".clone_into(&mut s.draft_mut().rows[0].amount_text);
+    ctrl_h(&mut s, &b);
+    assert!(s.draft().double_entry);
+    assert_eq!(s.draft().rows[0].amount_text, "45000");
+    assert!(s.error_text().is_some());
+}
+
+/// The bank details a single-entry payment takes in its head (Mode, Inst No., Inst date) go with
+/// the account line into double entry mode, where each bank line asks them in its own popup, and
+/// back again.
+#[test]
+fn ctrl_h_carries_the_account_s_mode_between_the_head_and_its_line() {
+    let (_dir, b) = books();
+    let mut s = rent_payment(&b);
+    "UTR-4471".clone_into(&mut s.draft_mut().inst_no_text);
+    ctrl_h(&mut s, &b);
+    assert_eq!(s.draft().rows[0].bank.mode, "NEFT");
+    assert_eq!(s.draft().rows[0].bank.inst_no, "UTR-4471");
+    let built = s
+        .draft()
+        .build_voucher(&b.masters, fy(), date!(2026 - 04 - 01))
+        .unwrap();
+    assert!(matches!(built, Outcome::Value(_)), "{built:?}");
+    ctrl_h(&mut s, &b);
+    assert!(s.draft().is_single_entry());
+    assert_eq!(s.draft().mode_text, "NEFT");
+    assert_eq!(s.draft().inst_no_text, "UTR-4471");
 }

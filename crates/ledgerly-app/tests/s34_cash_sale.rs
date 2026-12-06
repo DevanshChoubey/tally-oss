@@ -241,3 +241,76 @@ fn enter_on_the_buyer_box_left_as_cash_makes_cash_the_party() {
     assert_eq!(s.draft().party, Some(ledger(&app, "Cash")));
     assert_ne!(s.focus(), Field::Party);
 }
+
+/// Typed into the Received in box without Enter, the box no longer names the ledger the value
+/// would go to: saving says so instead of posting to the ledger the box no longer shows.
+#[test]
+fn received_in_typed_without_enter_is_not_saved_to_the_old_ledger() {
+    let (_dir, mut app) = sample();
+    let mut s = altered(&app);
+    s.set_received_text("saptagiri commercial bank a/c");
+    let start = Instant::now();
+    loop {
+        frame(&mut s, &mut app);
+        let masters = books(&app).masters.clone();
+        s.save(&masters);
+        assert_eq!(s.take_save_request(), None, "saved with the box unread");
+        if s.error_text().is_some_and(|e| e.contains("Received in")) {
+            break;
+        }
+        assert!(
+            start.elapsed() < Duration::from_secs(20),
+            "{:?}",
+            s.error_text()
+        );
+        std::thread::sleep(Duration::from_millis(2));
+    }
+}
+
+/// The new cash sale of the mock `sales-invoice.cash-buyer`, posted: two hand sprayers (5%) at
+/// 1,450.00 = 2,900.00; CGST 2.5% = 72.50 and SGST 2.5% = 72.50 (both in Maharashtra); 3,045.00
+/// on Cash, the buyer as the party, no bills.
+#[test]
+fn a_new_cash_sale_with_a_buyer_posts_its_value_on_cash() {
+    let (_dir, mut app) = sample();
+    let m = books(&app).masters.clone();
+    let mut s = new_sale(&app);
+    s.set_party_text("Cash");
+    s.submit(&m);
+    s.set_party_text("Cash sale (unregistered)");
+    s.submit(&m);
+    for _ in 0..6 {
+        if s.focus() == Field::Item(0) {
+            break;
+        }
+        s.submit(&m);
+    }
+    assert_eq!(s.focus(), Field::Item(0), "{:?}", s.error_text());
+    s.set_item_text(0, "Hand sprayer 16 L");
+    s.submit(&m);
+    "2".clone_into(&mut s.draft_mut().rows[0].qty_text);
+    s.submit(&m);
+    "1450".clone_into(&mut s.draft_mut().rows[0].rate_text);
+    s.submit(&m);
+    let v = save_now(&mut s, &mut app);
+    let cash = ledger(&app, "Cash");
+    let buyer = ledger(&app, "Cash sale (unregistered)");
+    assert_eq!(v.party, Some(buyer));
+    assert_eq!(amount_on(&v, cash), Some(Paise::new(304_500)));
+    assert_eq!(amount_on(&v, buyer), None);
+    assert!(v.ledger_lines.iter().all(|l| l.bills.is_empty()));
+    let mut t = app
+        .api
+        .as_ref()
+        .unwrap()
+        .run(move |api: &mut Api| api.execute(Command::PostVoucher(v)).unwrap());
+    let start = Instant::now();
+    let out = loop {
+        if let Poll::Ready(o) = t.poll() {
+            break o;
+        }
+        assert!(start.elapsed() < Duration::from_secs(20));
+        std::thread::sleep(Duration::from_millis(2));
+    };
+    assert!(matches!(out, Outcome::Value(_)), "{out:?}");
+}
