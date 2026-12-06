@@ -348,3 +348,136 @@ fn enter_on_a_bill_a_later_bill_counted_shows_it_for_display_and_says_why() {
     let why = view.display_only().unwrap();
     assert!(why.contains(&later), "{why}");
 }
+
+/// A journal of the TDS sample's type, as a voucher, with `lines`.
+fn journal_with(api: &Api, date: time::Date, lines: Vec<ledgerly_model::LedgerLine>) -> Voucher {
+    let books = books_of(api);
+    let type_id = books
+        .masters
+        .voucher_types
+        .values()
+        .find(|t| t.base == ledgerly_model::BaseVoucherKind::Journal)
+        .unwrap()
+        .id;
+    Voucher {
+        id: VoucherId(0),
+        type_id,
+        number: None,
+        series: None,
+        date,
+        supply_date: None,
+        payment_date: None,
+        status: ledgerly_model::VoucherStatus::Regular,
+        mode: ledgerly_model::VoucherMode::AsVoucher,
+        party: None,
+        place_of_supply: None,
+        reverse_charge: false,
+        reference: None,
+        reference_date: None,
+        narration: String::new(),
+        ledger_lines: lines,
+        inventory_lines: Vec::new().into(),
+        gst: None,
+        tally: None,
+        extra: std::collections::BTreeMap::new(),
+        price_level: None,
+        forex: Vec::new().into(),
+        additional_costs: Vec::new().into(),
+    }
+}
+
+fn plain_line(ledger: ledgerly_core::LedgerId, amount: SignedAmount) -> ledgerly_model::LedgerLine {
+    ledgerly_model::LedgerLine {
+        ledger,
+        amount,
+        bills: Vec::new().into(),
+        cost: Vec::new().into(),
+        bank: None,
+        ineligible_itc: None,
+    }
+}
+
+fn posted(api: &mut Api, v: Voucher) -> Voucher {
+    match api.execute(Command::PostVoucher(v)).unwrap() {
+        Outcome::Value(r) => r.posted.unwrap(),
+        Outcome::Unsupported(u) => panic!("{}", u.reason),
+    }
+}
+
+/// A voucher that carries no tax and feeds no year's total (a payment to the contractor, Dr the
+/// party and Cr the bank, dated before the later bills with TDS) is altered as any voucher is: no
+/// later bill was worked from it. Seen failing: it was refused naming the later bills.
+#[test]
+fn a_payment_to_the_party_with_no_tax_is_not_refused_for_the_later_bills() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut api = company(&dir);
+    let v = journal_with(
+        &api,
+        time::macros::date!(2026 - 10 - 01),
+        vec![
+            plain_line(CONTRACTOR, SignedAmount::dr(rs(5_000))),
+            plain_line(ledgerly_sample::tds::BANK, SignedAmount::cr(rs(5_000))),
+        ],
+    );
+    let mut saved = posted(&mut api, v);
+    "Part payment, shed work".clone_into(&mut saved.narration);
+    match api.apply_tax_at_source_altered(saved.clone()).unwrap() {
+        Outcome::Value(v) => assert_eq!(v, saved),
+        Outcome::Unsupported(u) => panic!("{}", u.reason),
+    }
+}
+
+/// TCS on a scrap sale altered (`derived`): in the TCS variant of the sample
+/// (`create_tds_with_tcs`) Mula Scrap Traders, a company with a PAN, buys scrap for 10,000.00 on
+/// 21-11-2026. Scrap is 2% under the Income-tax Act 2025 s.394(1) Table Sl. 4 (as cited in
+/// ledgerly-tds `pack.rs` and `s27_tcs_sale_card.rs`): 200.00, the buyer debited 10,200.00. The
+/// sale opens as typed, the buyer at 10,000.00 and no TCS line; typed again as 20,000.00 it
+/// collects 2% x 20,000.00 = 400.00, the buyer debited 20,400.00.
+#[test]
+fn a_scrap_sale_with_tcs_opens_as_typed_and_collects_on_the_new_amount() {
+    use ledgerly_sample::tds::{SCRAP_BUYER, SCRAP_SALES, TCS_PAYABLE};
+    let dir = tempfile::tempdir().unwrap();
+    let mut api = ledgerly_sample::tds::create_tds_with_tcs(
+        &dir.path().join("tcs.ledgerly"),
+        Clock::Fixed(OffsetDateTime::UNIX_EPOCH),
+    )
+    .unwrap();
+    let sale = journal_with(
+        &api,
+        time::macros::date!(2026 - 11 - 21),
+        vec![
+            plain_line(SCRAP_BUYER, SignedAmount::dr(rs(10_000))),
+            plain_line(SCRAP_SALES, SignedAmount::cr(rs(10_000))),
+        ],
+    );
+    let Outcome::Value(sale) = api.apply_tax_at_source(sale).unwrap() else {
+        panic!("the sale's TCS is worked out")
+    };
+    let stored = posted(&mut api, sale);
+    assert_eq!(
+        amount_on(&stored, TCS_PAYABLE),
+        Some(SignedAmount::cr(rs(200)))
+    );
+    assert_eq!(
+        amount_on(&stored, SCRAP_BUYER),
+        Some(SignedAmount::dr(rs(10_200)))
+    );
+    let mut typed = opened(&api, stored.id);
+    assert_eq!(amount_on(&typed, TCS_PAYABLE), None);
+    assert_eq!(
+        amount_on(&typed, SCRAP_BUYER),
+        Some(SignedAmount::dr(rs(10_000)))
+    );
+    assert_eq!(applied(&api, typed.clone()), stored);
+    for line in &mut typed.ledger_lines {
+        line.amount.amount = rs(20_000);
+    }
+    let v = applied(&api, typed);
+    assert_eq!(amount_on(&v, TCS_PAYABLE), Some(SignedAmount::cr(rs(400))));
+    assert_eq!(
+        amount_on(&v, SCRAP_BUYER),
+        Some(SignedAmount::dr(rs(20_400)))
+    );
+    let out = api.execute(Command::AlterVoucher(v)).unwrap();
+    assert!(matches!(out, Outcome::Value(_)), "{out:?}");
+}

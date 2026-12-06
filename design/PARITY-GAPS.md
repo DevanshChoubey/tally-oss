@@ -1677,7 +1677,9 @@ Credit (`ledgerly_reports::print_text` places the engine's figures only).
   tax out again as a new voucher's is (`Api::apply_tax_at_source_altered`). The voucher keeps its
   id, so its own saved amount is left out of the year's earlier sums: the year's total is the
   other bills plus the amount now typed (`ledgerly-app/tests/s33_tds_alteration.rs`, seen failing
-  with the voucher counted in its own year). A voucher whose draft, saved untouched, would not give
+  with the voucher counted in its own year; a scrap sale's TCS is taken out and collected again on
+  the new amount). A voucher that neither carries the tax nor counts towards a year's total (a
+  payment to the party) is altered as any voucher is; the save gate asks what the save does. A voucher whose draft, saved untouched, would not give
   it back exactly (the roles, the party's details or the rules changed since) is refused with that
   reason.
 - **DELIBERATE (round s33)** a voucher with TDS or TCS is refused for alteration, naming them, when
@@ -1709,8 +1711,7 @@ Credit (`ledgerly_reports::print_text` places the engine's figures only).
   are kept as stored, not typed into the draft.
 - **DELIBERATE (round s33)** a forex gain or loss adjustment (its foreign amounts are zero at a zero
   rate, worked out by the engine) is not altered line by line: it is entered again in its voucher
-  class (`journal.forex-class`), and opens for display saying so. A voucher with both TDS or TCS
-  and foreign amounts opens for display, "not built yet" (no sample or screen makes one).
+  class (`journal.forex-class`), and opens for display saying so.
 - **FIXED (round s33)** a voucher with a line allocated to a second cost category opened for display
   only. Enter now opens it on the entry screen with each cost part's category (mock
   `payment.alter-cost-categories`): a category records "parallel allocation"
@@ -1722,6 +1723,16 @@ Credit (`ledgerly_reports::print_text` places the engine's figures only).
   part typed under another takes the category of the part above. The engine still checks that each
   category's parts add up to the line (`ledgerly-app/tests/s33_cost_category_alteration.rs`).
   Item 1's alteration slices are all built.
+- **FIX** (round s33) a voucher with both TDS or TCS and amounts in a foreign currency (a sum to a
+  non-resident paid in a foreign currency, which the product deducts on) opens for display only,
+  "not built yet": the as-typed opening and the foreign amounts typed back are not combined.
+  Buildable, queued with the other alteration FIX lines.
+- **FIX** (round s33) a voucher with a stock line in a foreign currency (an item rate typed with the
+  currency symbol, help.tallysolutions.com/create-and-print-a-sales-invoice-with-foreign-currency/)
+  opens for display only: the entry screen holds no stock lines, and the invoice screen's alteration
+  refuses any invoice with amounts in a foreign currency ("altering those is not built yet"), so an
+  export invoice in dollars does not open either. The product alters it like any saved voucher (the alteration page
+  above); buildable, queued with the other alteration FIX lines.
 - **FIX** (round s33) the Cost category box of the popup cannot be typed: a new line allocates to
   the company's first category, and a part can only take the category of the part above it, so a
   new voucher cannot allocate to a second category, nor an altered line start one. The help gives

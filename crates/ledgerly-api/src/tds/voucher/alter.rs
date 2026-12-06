@@ -145,31 +145,37 @@ impl Api {
         stored: &Voucher,
         altered: &Voucher,
     ) -> Result<Option<String>, ApiError> {
-        let mut paid_by = Vec::new();
-        for v in books.vouchers.values().filter(|v| counts(v)) {
-            match stored_challan(v) {
-                Some(Ok(c)) if c.covers.iter().any(|d| d.voucher == stored.id) => {
-                    paid_by.push(name_of(v));
-                }
-                Some(Err(_)) => {
-                    return Ok(Some(format!(
-                        "the challan stored on payment {} cannot be read, so whether it paid this \
-                         voucher's tax is not known",
-                        name_of(v)
-                    )));
-                }
-                Some(Ok(_)) | None => {}
-            }
-        }
-        if !paid_by.is_empty() {
-            return Ok(Some(format!(
-                "its tax was paid with the stat payment {}; the payment and its challan hold the \
-                 tax as it was, so cancel the payment first",
-                paid_by.join(", ")
-            )));
-        }
         let tds = self.tds_ledger_roles()?;
         let tcs = self.tcs_ledger_roles()?;
+        // Only a voucher that deducted or collected tax can have been paid for, and only one
+        // whose sums count towards a year's total can have been counted by a later voucher; any
+        // other voucher to the party is altered as any voucher is.
+        let carries = |v: &Voucher| {
+            stored_tds_working(v).is_some()
+                || stored_tcs_working(v).is_some()
+                || v.ledger_lines.iter().any(|l| {
+                    matches!(tds.get(&l.ledger), Some(TdsLedgerRole::Duty { .. }))
+                        || matches!(tcs.get(&l.ledger), Some(TcsLedgerRole::Duty { .. }))
+                })
+        };
+        let feeds = |v: &Voucher| {
+            v.ledger_lines.iter().any(|l| {
+                matches!(tds.get(&l.ledger), Some(TdsLedgerRole::Expense { .. }))
+                    || (is_receipt(books, v)
+                        && matches!(tcs.get(&l.ledger), Some(TcsLedgerRole::Buyer { .. })))
+            })
+        };
+        if !carries(stored) && !feeds(stored) && !feeds(altered) {
+            return Ok(None);
+        }
+        if carries(stored)
+            && let Some(why) = paid_by(books, stored)
+        {
+            return Ok(Some(why));
+        }
+        if !feeds(stored) && !feeds(altered) {
+            return Ok(None);
+        }
         let parties: BTreeSet<LedgerId> = stored
             .ledger_lines
             .iter()
@@ -209,6 +215,34 @@ impl Api {
             later.join(", ")
         )))
     }
+}
+
+/// Why `stored` cannot be altered because a stat payment's challan covers its tax, or a challan
+/// cannot be read; `None` when no payment covers it.
+fn paid_by(books: &Books, stored: &Voucher) -> Option<String> {
+    let mut paid = Vec::new();
+    for v in books.vouchers.values().filter(|v| counts(v)) {
+        match stored_challan(v) {
+            Some(Ok(c)) if c.covers.iter().any(|d| d.voucher == stored.id) => {
+                paid.push(name_of(v));
+            }
+            Some(Err(_)) => {
+                return Some(format!(
+                    "the challan stored on payment {} cannot be read, so whether it paid this \
+                     voucher's tax is not known",
+                    name_of(v)
+                ));
+            }
+            Some(Ok(_)) | None => {}
+        }
+    }
+    (!paid.is_empty()).then(|| {
+        format!(
+            "its tax was paid with the stat payment {}; the payment and its challan hold the tax \
+             as it was, so cancel the payment first",
+            paid.join(", ")
+        )
+    })
 }
 
 /// How a voucher is named in a refusal: its number, else its id.
