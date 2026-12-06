@@ -288,6 +288,10 @@ fn a_payment_names_a_line_by_the_number_it_shows() {
     step(&ctx, &mut shell, press(Key::F5, Modifiers::NONE));
     typed(&ctx, &mut shell, "Saptagiri");
     step(&ctx, &mut shell, press(Key::Enter, Modifiers::NONE));
+    // Round s32: the bank account's Mode is required, then its Inst No. and Inst date (blank).
+    typed(&ctx, &mut shell, "NEFT");
+    step(&ctx, &mut shell, press(Key::Enter, Modifiers::NONE));
+    step(&ctx, &mut shell, press(Key::Enter, Modifiers::NONE));
     step(&ctx, &mut shell, press(Key::Enter, Modifiers::NONE));
     typed(&ctx, &mut shell, "Electricity");
     step(&ctx, &mut shell, press(Key::Enter, Modifiers::NONE));

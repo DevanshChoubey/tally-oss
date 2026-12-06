@@ -1,6 +1,6 @@
 # App against mock
 
-1392 app captures are paired with a mock capture of the same theme and state id. SSIM is 1 for identical images; lower is a bigger difference, and the list runs worst first.
+1395 app captures are paired with a mock capture of the same theme and state id. SSIM is 1 for identical images; lower is a bigger difference, and the list runs worst first.
 
 | Theme | State | SSIM |
 | --- | --- | --- |
@@ -730,6 +730,7 @@
 | light | stock-summary.loading | 0.7179 |
 | light | trial-balance.loading | 0.7180 |
 | light | ai.purchase-bill.cloud-reading | 0.7181 |
+| hc | receipt.alter-reconciled | 0.7189 |
 | light | payroll.pay-head-refused | 0.7191 |
 | hc | ai.quick-entry.not-installed | 0.7193 |
 | light | journal.tds | 0.7200 |
@@ -1043,6 +1044,7 @@
 | dark | payroll.features-refused | 0.7784 |
 | light | forex.vouchers | 0.7784 |
 | dark | tds.outstandings | 0.7784 |
+| light | receipt.alter-reconciled | 0.7788 |
 | light | cost-centres.default | 0.7788 |
 | hc | cost-centres.ledger-breakup | 0.7790 |
 | light | day-book.delete-refused | 0.7791 |
@@ -1118,6 +1120,7 @@
 | dark | physical-stock.counted | 0.7929 |
 | light | cost-centres.breakup | 0.7930 |
 | dark | journal.default | 0.7930 |
+| dark | receipt.alter-reconciled | 0.7934 |
 | dark | payroll.unit-create | 0.7938 |
 | hc | security.off | 0.7940 |
 | dark | start.opening | 0.7946 |
@@ -10109,6 +10112,18 @@ SSIM 0.7181
 </tr>
 </table>
 
+## hc / receipt.alter-reconciled
+
+SSIM 0.7189
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/hc/receipt.alter-reconciled.webp" width="480" alt="mock hc receipt.alter-reconciled"></td>
+<td><img src="app-captures/hc/receipt.alter-reconciled.webp" width="480" alt="app hc receipt.alter-reconciled"></td>
+</tr>
+</table>
+
 ## light / payroll.pay-head-refused
 
 SSIM 0.7191
@@ -13865,6 +13880,18 @@ SSIM 0.7784
 </tr>
 </table>
 
+## light / receipt.alter-reconciled
+
+SSIM 0.7788
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/light/receipt.alter-reconciled.webp" width="480" alt="mock light receipt.alter-reconciled"></td>
+<td><img src="app-captures/light/receipt.alter-reconciled.webp" width="480" alt="app light receipt.alter-reconciled"></td>
+</tr>
+</table>
+
 ## light / cost-centres.default
 
 SSIM 0.7788
@@ -14762,6 +14789,18 @@ SSIM 0.7930
 <tr>
 <td><img src="mock-v2/captures/states/dark/journal.default.webp" width="480" alt="mock dark journal.default"></td>
 <td><img src="app-captures/dark/journal.default.webp" width="480" alt="app dark journal.default"></td>
+</tr>
+</table>
+
+## dark / receipt.alter-reconciled
+
+SSIM 0.7934
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/dark/receipt.alter-reconciled.webp" width="480" alt="mock dark receipt.alter-reconciled"></td>
+<td><img src="app-captures/dark/receipt.alter-reconciled.webp" width="480" alt="app dark receipt.alter-reconciled"></td>
 </tr>
 </table>
 

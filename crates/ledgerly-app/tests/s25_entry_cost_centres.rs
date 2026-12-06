@@ -69,7 +69,11 @@ fn freight_line(b: &Books) -> VoucherEntryScreen {
     let mut s = payment(b);
     s.set_ledger_text(0, "Saptagiri Commercial Bank");
     s.submit(&b.masters);
+    // Round s32: a bank account's Mode is required, then its Inst No. and Inst date (blank).
     if s.focus() == Field::Mode {
+        "NEFT".clone_into(&mut s.draft_mut().mode_text);
+        s.submit(&b.masters);
+        s.submit(&b.masters);
         s.submit(&b.masters);
     }
     assert_eq!(s.focus(), Field::Ledger(1), "{:?}", s.error_text());

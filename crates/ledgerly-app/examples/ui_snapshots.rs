@@ -551,6 +551,11 @@ enum Fixture {
     /// of the mock's `sales-invoice.einvoice-not-ready` ("A registered buyer whose address has no
     /// PIN code"). Capture-only: the sample's own seed holds the PIN.
     GodavariBuyerNoPin,
+    /// The sample company with its period lock moved back from 31 Oct to 1 Apr 2026, the day the
+    /// books begin (round s32,
+    /// [`godavari_early_lock_file`]), so April's reconciled RC/0208 can be altered and saved: the
+    /// mock's `receipt.alter-reconciled`. Capture-only: the sample's own lock stays 31 Oct.
+    GodavariEarlyLock,
     /// The sample company with an overseas buyer, Pacific Imports, under Sundry Debtors: the
     /// mock's `sales-invoice.export`.
     GodavariExport,
@@ -778,6 +783,7 @@ impl Fixture {
             Fixture::GodavariNo2b => Some(godavari_no_2b_file(dir)),
             Fixture::GodavariEncryptedBackup => Some(godavari_encrypted_backup_file(dir)),
             Fixture::GodavariBuyerNoPin => Some(godavari_buyer_no_pin_file(dir)),
+            Fixture::GodavariEarlyLock => Some(godavari_early_lock_file(dir)),
             Fixture::GodavariExport => Some(godavari_export_file(dir)),
             Fixture::GodavariRcm => Some(godavari_rcm_file(dir)),
             Fixture::GodavariRcmMore => Some(godavari_rcm_more_file(dir)),
@@ -935,6 +941,7 @@ impl Fixture {
                     | Fixture::GodavariNo2b
                     | Fixture::GodavariEncryptedBackup
                     | Fixture::GodavariBuyerNoPin
+                    | Fixture::GodavariEarlyLock
                     | Fixture::GodavariExport
                     | Fixture::GodavariRcm
                     | Fixture::GodavariRcmMore
@@ -1098,6 +1105,7 @@ impl Fixture {
             | Fixture::GodavariNo2b
             | Fixture::GodavariEncryptedBackup
             | Fixture::GodavariBuyerNoPin
+            | Fixture::GodavariEarlyLock
             | Fixture::GodavariExport
             | Fixture::GodavariRcm
             | Fixture::GodavariRcmMore
@@ -1775,6 +1783,19 @@ fn godavari_buyer_no_pin_file(dir: &Path) -> Api {
     match api.execute(ledgerly_api::Command::AlterLedger(buyer)) {
         Ok(ledgerly_core::Outcome::Value(_)) => {}
         other => panic!("the ledger was not altered: {other:?}"),
+    }
+    api
+}
+
+/// The sample company with its period lock moved back to 1 Apr 2026, the day its books begin
+/// (the engine allows moving a lock earlier, never before the books begin;
+/// `ledgerly_engine::locks::lock_period`).
+fn godavari_early_lock_file(dir: &Path) -> Api {
+    let mut api = godavari_company_file(dir);
+    let begin = ledgerly_core::Date::from_calendar_date(2026, time::Month::April, 1).unwrap();
+    match api.execute(ledgerly_api::Command::LockPeriod(begin)) {
+        Ok(ledgerly_core::Outcome::Value(_)) => {}
+        other => panic!("the lock was not moved: {other:?}"),
     }
     api
 }
@@ -4713,6 +4734,30 @@ fn light_shots() -> Vec<Shot> {
             "journal.alter",
             &[(Key::D, NONE), (Key::End, NONE), (Key::Enter, NONE)],
         ),
+        // s32: the mock's `receipt.alter-reconciled`. RC/0208 (reconciled with the bank on
+        // 2 May 2026) opened from the day book, its sales amount changed from 10,20,000 to
+        // 10,02,000 on the third Enter, and saved: the save asks to remove or retain the bank date.
+        // The company's lock is moved back to 1 Apr so the voucher can be saved.
+        shot(
+            "receipt.alter-reconciled",
+            &[(Key::D, NONE), (Key::F2, Modifiers::ALT)],
+        )
+        .on(Fixture::GodavariEarlyLock)
+        .then(&[SELECT_ALL])
+        .type_text("30-04-2026")
+        .press(&[(Key::Tab, NONE), SELECT_ALL])
+        .type_text("30-04-2026")
+        .press(&[(Key::Enter, NONE)])
+        // RC/0208 is the day's only voucher; its row is named by the other ledger.
+        .seek("Saptagiri Commercial Bank A/c")
+        .press(&[(Key::Enter, NONE)])
+        .wait(10)
+        .press(&[(Key::Enter, NONE), (Key::Enter, NONE), (Key::Enter, NONE)])
+        .press(&[(Key::Backspace, NONE); 16])
+        .type_text("1002000")
+        .wait(10)
+        .press(&[SELECT_ALL])
+        .wait(10),
         shot("gst.gstr1", &[(Key::G, NONE), (Key::Num1, NONE)]),
         // AI and privacy is reached from the palette. Release 1.0.0 has no AI (owner decision of
         // 2026-11-26): Off is selected, Local and Cloud are disabled, and key 1 is the only tier

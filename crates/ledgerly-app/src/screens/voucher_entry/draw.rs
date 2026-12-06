@@ -473,6 +473,42 @@ impl VoucherEntryScreen {
                     fields.push(("Mode", shown.response.rect));
                 }
             });
+            // A bank account's Inst No. and Inst date (mock `payment.bank-instrument`), on the
+            // head's second row as the mock's grid wraps them.
+            if single && self.bank_of_row(masters, 0).is_some() {
+                sheet::head_row(ui, |ui| {
+                    let specs = [
+                        (
+                            FieldSpec {
+                                id: base.with("inst-no"),
+                                field: Field::InstNo,
+                                name: "Inst No.",
+                                hint: "Cheque or UTR number",
+                            },
+                            &mut self.draft.inst_no_text,
+                        ),
+                        (
+                            FieldSpec {
+                                id: base.with("inst-date"),
+                                field: Field::InstDate,
+                                name: "Inst date",
+                                hint: "dd-mm-yyyy",
+                            },
+                            &mut self.draft.inst_date_text,
+                        ),
+                    ];
+                    for (spec, text) in specs {
+                        let shown = sheet::fld(
+                            ui,
+                            total,
+                            1,
+                            |ui| sheet::caption(ui, &crate::i18n::lit(spec.name), None),
+                            |ui| text_field(ui, cx, &spec, text, Look::Boxed, false, None),
+                        );
+                        fields.push((spec.name, shown.response.rect));
+                    }
+                });
+            }
         });
         self.shown.fields = fields;
     }
@@ -487,14 +523,18 @@ impl VoucherEntryScreen {
         };
         let skip = usize::from(single);
         let focused_row = match self.focus {
-            Field::Ledger(i) | Field::Amount(i) => Some(i),
+            Field::Ledger(i)
+            | Field::Amount(i)
+            | Field::BankMode(i)
+            | Field::BankInstNo(i)
+            | Field::BankInstDate(i) => Some(i),
             Field::Bill(_)
             | Field::RefKind(_)
             | Field::RefName(_)
             | Field::RefDue(_)
             | Field::RefAmount(_) => self.panel.map(|p| p.row),
             Field::CostCentre(_) | Field::CostAmount(_) => self.cost_panel,
-            Field::Date | Field::Mode | Field::Narration => None,
+            Field::Date | Field::Mode | Field::InstNo | Field::InstDate | Field::Narration => None,
         };
         // The side that is short while the lines do not balance: its amounts are drawn in the
         // error colour (the mock reddens the credit amount of its unbalanced journal,
@@ -790,7 +830,9 @@ impl VoucherEntryScreen {
         let busy = self.posting.is_some();
         let escape_wanted = self.panel.is_some()
             || self.cost_panel.is_some()
+            || self.bank_panel.is_some()
             || self.confirm_discard
+            || self.asking_reconciled().is_some()
             || self.accepting
             || self.searching()
             || !self.draft.is_blank();
@@ -807,6 +849,8 @@ impl VoucherEntryScreen {
                 escape_wanted,
                 if self.confirm_discard {
                     Asking::Discard
+                } else if self.asking_reconciled().is_some() {
+                    Asking::Reconciled
                 } else if self.accepting {
                     Asking::Save
                 } else {
@@ -836,6 +880,33 @@ impl VoucherEntryScreen {
                 action = ScreenAction::Pop;
             }
         }
+        if let Some(date) = self.asking_reconciled() {
+            let body = tr.tf(
+                "voucher.alter.ask_body",
+                &[
+                    (
+                        "number",
+                        self.alteration
+                            .as_ref()
+                            .and_then(|a| a.stored.number.as_deref())
+                            .unwrap_or_default(),
+                    ),
+                    ("date", &crate::ui::format::date(date)),
+                ],
+            );
+            let answer = crate::ui::ask::ask(
+                ui,
+                &tr.t("voucher.alter.ask_heading"),
+                &body,
+                Some((&tr.t("voucher.alter.remove_bank_date"), "R")),
+                Some((&tr.t("voucher.alter.retain_bank_date"), "A")),
+            );
+            if answer.yes {
+                self.answer_reconciled(masters, super::BankDateChoice::Remove);
+            } else if answer.no {
+                self.answer_reconciled(masters, super::BankDateChoice::Retain);
+            }
+        }
         let differ = matches!(
             self.draft.kind,
             EntryKind::Journal | EntryKind::Memorandum | EntryKind::ReversingJournal
@@ -849,7 +920,7 @@ impl VoucherEntryScreen {
             } else {
                 self.extras.gate.shown().clone()
             };
-        let enabled = !self.confirm_discard && !busy;
+        let enabled = !self.confirm_discard && self.asking_reconciled().is_none() && !busy;
         let (focus, pick) = (self.focus, self.pick_index);
         let want = self.focus_pending.then_some(self.focus);
         ui.add_enabled_ui(enabled, |ui| {
@@ -871,11 +942,13 @@ impl VoucherEntryScreen {
                 });
                 self.draw_bill_panel(ui, base, &mut cx);
                 self.draw_cost_panel(ui, base, masters, &mut cx);
+                self.draw_bank_panel(ui, base, masters, &mut cx);
             });
         });
         if let Some(anchor) = anchor
             && !items.is_empty()
             && !self.confirm_discard
+            && self.asking_reconciled().is_none()
         {
             let labels: Vec<String> = items.iter().map(|i| item_label(i, tr)).collect();
             let (rect, clicked) = sheet::type_ahead(

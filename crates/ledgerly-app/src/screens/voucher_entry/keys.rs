@@ -26,6 +26,10 @@ pub(super) enum KeyCmd {
     Escape,
     DiscardYes,
     DiscardNo,
+    /// R on the reconciled-voucher question.
+    RemoveBankDate,
+    /// A on the reconciled-voucher question.
+    RetainBankDate,
     /// Enter on the "Save?" question: yes.
     SaveYes,
     TdsWorking,
@@ -39,6 +43,8 @@ pub(super) enum Asking {
     Discard,
     /// "Save?" after Enter on the narration: Enter or Esc.
     Save,
+    /// "Reconciled voucher": R removes the bank date, A retains it, Esc goes back.
+    Reconciled,
 }
 
 pub(super) fn read_keys(
@@ -75,6 +81,14 @@ pub(super) fn read_keys(
                 if let Some(at) = bare {
                     i.events.remove(at);
                     out.push(KeyCmd::SaveYes);
+                }
+            }
+            Asking::Reconciled => {
+                if i.consume_key(Modifiers::NONE, Key::R) {
+                    out.push(KeyCmd::RemoveBankDate);
+                }
+                if i.consume_key(Modifiers::NONE, Key::A) {
+                    out.push(KeyCmd::RetainBankDate);
                 }
             }
             Asking::Nothing => {}
@@ -134,6 +148,12 @@ impl VoucherEntryScreen {
             KeyCmd::DiscardNo => {
                 self.answer_discard(false);
             }
+            KeyCmd::RemoveBankDate => {
+                self.answer_reconciled(masters, super::BankDateChoice::Remove);
+            }
+            KeyCmd::RetainBankDate => {
+                self.answer_reconciled(masters, super::BankDateChoice::Retain);
+            }
             KeyCmd::Escape => return self.handle_escape(),
             KeyCmd::TdsWorking => self.tds_card.toggle(),
         }
@@ -147,9 +167,13 @@ impl VoucherEntryScreen {
             self.close_bills();
         } else if self.cost_panel.is_some() {
             self.close_cost();
+        } else if self.bank_panel.is_some() {
+            self.close_bank();
         } else if self.confirm_discard {
             self.confirm_discard = false;
             self.switch_to = None;
+        } else if let Some(a) = self.alteration.as_mut().filter(|a| a.asking.is_some()) {
+            a.asking = None;
         } else if self.accepting {
             self.accepting = false;
             self.notice = None;

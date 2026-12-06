@@ -513,8 +513,11 @@ body.reduce-motion .skel{animation:none;background-image:none}
  {"id":"payment.create-ledger","kind":"happy","hash":"screen=payment&state=create-ledger","title":"Payment, create ledger","description":"Alt+C on a ledger field: the ledger's own form on top of the payment, with the typed name; saved, the ledger goes on the line."},
  {"id":"payment.bill-wise","kind":"happy","hash":"screen=payment&state=bill-wise","title":"Payment, bill allocation","description":"Paying a supplier pops the bill-wise allocation with open bills from the engine."},
  {"id":"payment.cost-centres","kind":"happy","hash":"screen=payment&state=cost-centres","title":"Payment, cost centre allocation","description":"Freight inward takes cost centres: the amount's Enter opens the allocation, a cost category and its centres with the part of the line each one takes. The parts are typed; the engine refuses a voucher whose parts do not add up to the line."},
+ {"id":"payment.bank-instrument","kind":"happy","hash":"screen=payment&state=bank-instrument","title":"Payment, bank instrument","description":"A payment from a bank account: the head asks the transaction type (Mode), Inst No. and Inst date, the account's Bank Allocations (help.tallysolutions.com/record-payment-transactions/, read 2026-12-06)."},
+ {"id":"payment.bank-no-mode","kind":"validation-error","hash":"screen=payment&state=bank-no-mode","title":"Payment, bank account without a transaction type","description":"Saved with Mode blank on a bank account: refused with the reason; no type is assumed, as no page names a default."},
  {"id":"payment.overdraft","kind":"validation-error","hash":"screen=payment&state=overdraft","title":"Payment, overdraft warning","description":"Amount exceeds the bank balance: a warning, with the shortfall computed by the engine."},
  {"id":"receipt.default","kind":"happy","hash":"screen=receipt&state=default","title":"Receipt","description":"F6 receipt against an open sales bill."},
+ {"id":"receipt.alter-reconciled","kind":"validation-error","hash":"screen=receipt&state=alter-reconciled","title":"Receipt alteration, reconciled voucher","description":"RC/0208, reconciled with the bank on 2 May 2026, altered to 10,02,000.00 and saved: the save asks R to remove the bank date (the bank reconciliation then lists the voucher as unreconciled), A to retain it, or Esc to go back, as the product does."},
  {"id":"balance-sheet.default","kind":"happy","hash":"screen=balance-sheet&state=default","title":"Balance sheet","description":"Condensed balance sheet as at 20 Nov 2026 with a 'both sides agree' check."},
  {"id":"balance-sheet.detailed","kind":"happy","hash":"screen=balance-sheet&state=detailed","title":"Balance sheet, detailed","description":"Alt+F1 expands every group to ledgers."},
  {"id":"balance-sheet.group","kind":"happy","hash":"screen=balance-sheet&state=group","title":"Balance sheet, group drill","description":"Drilled into Sundry debtors: ledgers with balances that sum to the group figure."},
@@ -760,6 +763,7 @@ body.reduce-motion .skel{animation:none;background-image:none}
  {"id": "journal.validation-error", "kind": "validation-error", "hash": "screen=journal&state=validation-error", "title": "Journal, does not balance", "description": "Debits 1,840.00 against credits 1,480.00: the difference is shown and Save stays blocked."},
  {"id": "journal.bill-wise", "kind": "happy", "hash": "screen=journal&state=bill-wise", "title": "Journal, bill-wise details", "description": "A journal books a Vardhaman Logistics bill: its credit line opens the bill-wise details with the party's open bills from the engine, and the bill is typed as a New Ref, VL/902 for 1,840.00, under Other references."},
  {"id": "contra.default", "kind": "happy", "hash": "screen=contra&state=default", "title": "Contra, cash to bank", "description": "CT/0022: 30,000.00 cash paid into the Saptagiri account; the cash balance after saving comes from the engine."},
+ {"id": "contra.bank-details", "kind": "happy", "hash": "screen=contra&state=bank-details", "title": "Contra, bank details", "description": "Enter on the amount of a bank line opens its Bank Allocations: transaction type, Inst No. and Inst date (help.tallysolutions.com/record-payment-transactions/, read 2026-12-06)."},
  {"id": "contra.forex", "kind": "happy", "hash": "screen=contra&state=forex", "title": "Contra, dollars into the Dollar Account", "description": "$500 bought at 82 into the Dollar Account, kept in USD: the amount is typed with its symbol and rate, and the line is worth 41,000.00, from Saptagiri Commercial Bank A/c."},
  {"id": "contra.validation-error", "kind": "validation-error", "hash": "screen=contra&state=validation-error", "title": "Contra, no account and zero amount", "description": "Neither account is picked and the amount is zero: both errors shown, Save blocked."},
  {"id": "bank-chooser.default", "kind": "happy", "hash": "screen=bank-chooser&state=default", "title": "Choose bank account", "description": "Two bank accounts: balances per books and whether a statement is imported, with Enter to open the one selected."},
@@ -1419,7 +1423,7 @@ function renderShell(p,def,state){
    ${setup?`<span class="chip">${ic('building')}<b>New company</b></span>`:`
    <button class="chip" data-cmd="company" title="Switch company (F3)"${unnamed?' aria-busy="true"':''}>${ic('building')}${unnamed?'<span class="skel" role="progressbar" aria-label="Loading the company name" style="display:inline-block;width:140px"></span>':noCompany?'<b>No company open</b>':`<b>${esc((p.screen==='gst'&&String(state).startsWith('cmp08')?COMP:p.screen==='tds'||(p.screen==='journal'&&state==='tds')||(p.screen==='sales-invoice'&&state==='tcs')?TDSCO:p.screen==='payroll'?PAYCO:(p.screen==='sales-invoice'||p.screen==='purchase')&&String(state).startsWith('no-gst')?PLAINCO:CO).short)}</b> FY ${CO.fy}`} ${kb('F3')}</button>
    <button class="chip" data-cmd="date" title="Change date or period (F2)">${ic('cal')}<b>Sat, 21 Nov 2026</b> ${kb('F2')}</button>
-   ${noCompany||unnamed||p.screen==='tds'||(p.screen==='journal'&&state==='tds')||(p.screen==='sales-invoice'&&state==='tcs')||((p.screen==='sales-invoice'||p.screen==='purchase')&&String(state).startsWith('no-gst'))?'':`<span class="chip lock" title="Period lock: no create, alter or delete on or before this date">${ic('lock')}Locked to ${fmtDate(CO.lock)}</span>`}`}
+   ${noCompany||unnamed||p.screen==='tds'||(p.screen==='journal'&&state==='tds')||(p.screen==='sales-invoice'&&state==='tcs')||((p.screen==='sales-invoice'||p.screen==='purchase')&&String(state).startsWith('no-gst'))?'':`<span class="chip lock" title="Period lock: no create, alter or delete on or before this date">${ic('lock')}Locked to ${p.screen==='receipt'&&state==='alter-reconciled'?'1 Apr 2026':fmtDate(CO.lock)}</span>`}`}
    <button class="chip search" data-cmd="palette" aria-label="Open command palette"><span>${ic('search')}Search, jump or type an entry</span><span>${kb('Ctrl+K')}</span></button>
    ${unnamed&&p.ai==='on'?`<button class="chip aichip" data-tier="off" data-go="${hashFor('ai-settings','local')}" title="AI and privacy" aria-busy="true">${ic('off')}<span class="skel" role="progressbar" aria-label="Loading the AI setting" style="display:inline-block;width:110px"></span></button>`:`<button class="chip aichip" data-tier="${tier}" data-go="${hashFor('ai-settings',tier==='off'?'off':tier)}" title="${esc(t.tip)}">${ic(t.icon)}${esc(t.label)}</button>`}
    <button class="iconbtn" data-cmd="theme" title="Theme: light, dark, high contrast (Ctrl+Shift+L)" aria-label="Switch theme">${ic(document.documentElement.dataset.theme==='light'?'sun':'contrast')}</button>
@@ -2228,7 +2232,18 @@ const PAY_SEED={
  'payment.bill-wise':{type:'Payment',no:'PY/0319',acct:'saptagiri',lines:[['vardhaman',R(150000)]],narr:'NEFT, against VL/861',bills:'vardhaman'},
  'payment.cost-centres':{type:'Payment',no:'PY/0319',acct:'saptagiri',lines:[['freight',R(6500)]],narr:'',cost:[['Pune',R(4000)],['Nashik',R(2500)]]},
  'payment.overdraft':{type:'Payment',no:'PY/0319',acct:'mulacur',lines:[['nilgiri',R(250000)]],narr:'RTGS to Nilgiri Steel Traders'},
- 'receipt.default':{type:'Receipt',no:'RC/0220',acct:'saptagiri',lines:[['mai',R(100000)]],narr:'NEFT, part against SI/0401',bills:'mai'}};
+ /* payment.bank-instrument and payment.bank-no-mode (round s32): the bank account's Bank Allocations ask the
+    transaction type, Inst No. and Inst date (help.tallysolutions.com/record-payment-transactions/, read 2026-12-06).
+    No page names a default type, so a bank account with none is refused with the reason; Inst No. and Inst date may
+    stay blank. */
+ 'payment.bank-instrument':{type:'Payment',no:'PY/0319',acct:'saptagiri',lines:[['freight',R(6500)]],narr:'Freight, Vardhaman Logistics, LR 4471',mode:'Cheque',instNo:'004513',instDate:'21-11-2026'},
+ 'payment.bank-no-mode':{type:'Payment',no:'PY/0319',acct:'saptagiri',lines:[['freight',R(6500)]],narr:'Freight, Vardhaman Logistics, LR 4471',mode:'',noMode:true},
+ 'receipt.default':{type:'Receipt',no:'RC/0220',acct:'saptagiri',lines:[['mai',R(100000)]],narr:'NEFT, part against SI/0401',bills:'mai'},
+ /* receipt.alter-reconciled (round s32): RC/0208 of the sample (assets/godavari.toml, cleared 2 May 2026) opened for
+    alteration, Sales typed as 10,02,000.00 instead of 10,20,000.00, and Ctrl+A. The voucher is reconciled, so the save
+    asks whether to remove or retain the bank date, or go back (help.tallysolutions.com/bank-status-during-voucher-entry/,
+    read 2026-12-06: R removes the bank date, A retains it, B goes back). */
+ 'receipt.alter-reconciled':{type:'Receipt alteration',no:'RC/0208',acct:'saptagiri',lines:[['sales',R(1002000)]],narr:'Sales receipts for the month, summary (04/2026)',date:'30 Apr 2026',mode:'Other',ask:'2 May 2026'}};
 /* The bill-wise details of a line (payment, receipt, journal, contra): the party's open bills from
    the engine, each with the part this voucher settles (null: nothing typed, the bill stays open in
    full), then the other references typed by hand: [type, name, amount, due date or credit days].
@@ -2250,14 +2265,16 @@ function payScreen(kind){return {title:kind==='payment'?'Payment':'Receipt',defa
   const bills=s.bills?openBills().filter(x=>x.led===s.bills):[];
   return `${phead([['Home',hashFor('home')],[s.type]],`${s.type} <span class="t2" style="font-weight:500">${s.no}</span>`,`${kind==='payment'?'F5':'F6'} · single entry: pick the cash or bank account once, then the ledgers`,`<button class="btn primary" data-cmd="save">${ic('save')}Save ${kb('Ctrl+A')}</button>`)}
    <div class="card vsheet"><div class="vhead">
-    <div class="fld"><label>Date ${kb('F2')}</label><div class="ro">21 Nov 2026</div></div>
+    <div class="fld"><label>Date ${kb('F2')}</label><div class="ro">${s.date||'21 Nov 2026'}</div></div>
     <div class="fld span2"><label for="p-acct">Account</label>${s.acct?`<input id="p-acct" value="${esc(LED[s.acct].name)}"><span class="hint">${esc(LED[s.acct].acct||'')} · balance now ₹${inr(Math.abs(now))} ${now>=0?'Dr':'Cr'} (engine)</span>`:`<input id="p-acct" placeholder="Cash or bank ledger">`}</div>
-    <div class="fld"><label>Mode</label><div class="ro">${st==='overdraft'?'RTGS':'NEFT / UPI'}</div></div></div>
+    <div class="fld"><label>Mode</label>${s.noMode?`<input aria-label="Mode" value="" placeholder="NEFT, UPI, cheque" style="border-color:var(--bad)">`:`<div class="ro">${s.mode||(st==='overdraft'?'RTGS':'NEFT / UPI')}</div>`}</div>
+    ${s.instNo!==undefined||s.noMode?`<div class="fld"><label>Inst No.</label><input aria-label="Inst No." value="${esc(s.instNo||'')}" placeholder="Cheque or UTR number"></div><div class="fld"><label>Inst date</label><input aria-label="Inst date" value="${esc(s.instDate||'')}" placeholder="dd-mm-yyyy"></div>`:''}</div>
    <table class="lines"><thead><tr><th class="n">#</th><th>Particulars</th><th>Group</th><th style="width:170px" class="num">Amount</th></tr></thead><tbody>
     ${s.lines.map((l,i)=>`<tr class="${i===0?'active':''}"><td class="n">${i+1}</td><td><input value="${esc(LED[l[0]].name)}" aria-label="Ledger"></td><td class="t2">${esc(groupOf(LED[l[0]].group).name)}</td><td><input class="num" value="${inr(l[1])}" aria-label="Amount"></td></tr>`).join('')}
     <tr><td class="n">${s.lines.length+1}</td><td><input placeholder="Next ledger, or Enter on empty to finish" aria-label="Ledger"></td><td></td><td></td></tr></tbody></table>
    <div class="vfoot"><div class="stack"><div class="fld"><label>Narration</label><input value="${esc(s.narr)}"></div>
-     ${od?`<div class="note warn" role="alert">${ic('alert')}<span><b>This takes ${esc(LED[s.acct].name)} below zero.</b> Shortfall ₹${inr(-after)} (engine). The account has no overdraft limit in its master. You can still save; the policy is set per company (Block, Warn, Allow).</span></div>`:''}</div>
+     ${s.noMode?errNote([`${esc(LED[s.acct].name)} is a bank account: give its transaction type in Mode (Cheque, NEFT, RTGS, IMPS, UPI, Card or Other).`]):''}
+    ${od?`<div class="note warn" role="alert">${ic('alert')}<span><b>This takes ${esc(LED[s.acct].name)} below zero.</b> Shortfall ₹${inr(-after)} (engine). The account has no overdraft limit in its master. You can still save; the policy is set per company (Block, Warn, Allow).</span></div>`:''}</div>
     <div class="taxbox"><div class="taxrow"><span class="lab">${kind==='payment'?'Paid out':'Received'}</span><span class="num">${inr(tot)}</span></div><div class="taxrow"><span class="lab">Balance now</span><span class="num">${inr(now)}</span></div><div class="taxrow tot"><span class="lab">Balance after ${prov('eng','engine')}</span><span class="num" style="${od?'color:var(--bad)':''}">${inr(after)}</span></div></div></div></div>
    ${bills.length?billPop(s.bills,kind,bills.map(x=>[x,Math.min(Math.abs(x.open),s.lines[0][1])]),[]):''}
    ${s.cost?`<div class="pop" style="right:40px;top:250px;width:460px" role="dialog" aria-label="Cost centres"><div class="spread"><h3>Cost centres for ${esc(LED[s.lines[0][0]].name)}</h3>${kb('Esc')}</div><p class="meta" style="margin:4px 0 8px">Opened because this ledger takes cost centres. The parts must add up to the line, ${inr(s.lines[0][1])}. Enter on an empty centre accepts.</p>
@@ -2265,13 +2282,14 @@ function payScreen(kind){return {title:kind==='payment'?'Payment':'Receipt',defa
     <table class="t"><thead><tr><th>Cost centre</th><th class="num">Amount</th></tr></thead><tbody>
     ${s.cost.map(c=>`<tr class="sel"><td>${esc(c[0])}</td><td class="num">${inr(c[1])}</td></tr>`).join('')}
     <tr><td class="t2">Next centre, or Enter on empty to finish</td><td></td></tr>
-    </tbody></table></div>`:''}`;
+    </tbody></table></div>`:''}
+   ${s.ask?`<div class="scrim"><div class="dialog" role="dialog" aria-label="Reconciled voucher"><h2>Reconciled voucher</h2><p class="t2">${s.no} is reconciled with the bank on ${s.ask}, and its bank line changed. Remove the bank date, so the bank reconciliation lists the voucher as unreconciled again, or retain it.</p><div class="actions"><button class="btn">Retain bank date ${kb('A')}</button><button class="btn danger">Remove bank date ${kb('R')}</button></div></div></div>`:''}`;
  },
  mount(st){if(st==='account-list'){const a=$('#p-acct');a.focus();taOpen(a,'cashbank');return}const i=$('.lines input');i&&i.focus()},
  key(k){if(k==='Ctrl+A'||k==='Ctrl+S'){toast(`${kind==='payment'?'Payment PY/0319':'Receipt RC/0220'} saved (mock). A fresh ${kind} opens.`,true);return true}return false},
  cmd(c){if(c==='save')toast('Saved (mock).',true)},
  back(){return hashFor('home')},
- keys(){return [['',kind==='payment'?'Payment':'Receipt'],['Enter','Next field'],['Alt+C','Create ledger'],['Ctrl+Enter','Alter ledger'],['Ctrl+A','Save'],['Esc','Back']]}}}
+ keys(st){if(st==='alter-reconciled')return [['','Reconciled voucher'],['R','Remove bank date'],['A','Retain bank date'],['Esc','Back']];return [['',kind==='payment'?'Payment':'Receipt'],['Enter','Next field'],['Alt+C','Create ledger'],['Ctrl+Enter','Alter ledger'],['Ctrl+A','Save'],['Esc','Back']]}}}
 SCREENS.payment=payScreen('payment'); SCREENS.receipt=payScreen('receipt');
 
 /* ---------- bill photo to draft purchase ---------- */
@@ -4362,6 +4380,10 @@ SCREENS.contra = {title:'Contra',default:'default',
  render(st){
   if(st==='forex')return forexContra();
   const bad = st==='validation-error';
+  /* contra.bank-details (round s32): Enter on the amount of a bank line opens its Bank Allocations: transaction type,
+     Inst No. and Inst date (help.tallysolutions.com/record-payment-transactions/, read 2026-12-06). A cash deposit
+     slip has no number; the type is Other. */
+  const bankPop = st==='bank-details'?`<div class="pop" style="right:40px;top:230px;width:420px" role="dialog" aria-label="Bank details"><div class="spread"><h3>Bank details for Saptagiri Commercial Bank A/c</h3>${kb('Esc')}</div><p class="meta" style="margin:4px 0 8px">Opened because the line is on a bank account. Enter on Inst date closes it.</p>${modeFields('Other')}</div>`:'';
   return `${phead([['Home',hashFor('home')],['Contra']],`Contra <span class="t2" style="font-weight:500">CT/0022</span>`,'F4 · cash and bank transfers · every line has its own Dr or Cr',
    `<button class="btn primary" data-cmd="save" ${bad?'disabled':''}>${ic('save')}Save ${kb('Ctrl+A')}</button>`)}
   ${vsheetOpen(`<div class="fld"><label>Date ${kb('F2')}</label><div class="ro">21 Nov 2026</div></div>`)}
@@ -4370,13 +4392,13 @@ SCREENS.contra = {title:'Contra',default:'default',
     <tr><td class="n">2</td><td>${bad?'<input placeholder="Pick the account the money comes from" aria-label="Account" style="color:var(--bad)">':'Cash'}</td><td class="t2">Cr</td><td class="t2">${bad?'':'Cash-in-hand'}</td><td class="num">${bad?'<input class="num" value="0.00" style="color:var(--bad)" aria-label="Amount">':inr(R(30000))}</td></tr></tbody></table>
    <div class="vfoot"><div class="stack"><div class="fld"><label>Narration</label><input value="${bad?'':'Cash deposited into the Saptagiri account'}"></div>${bad?errNote(['Pick the cash or bank account first.','An amount of zero cannot be posted.']):''}<div class="meta">Debit and credit agree.</div></div>
     <div><div class="taxbox"><div class="taxrow"><span class="lab">Transfer</span><span class="num">${bad?'—':inr(R(30000))}</span></div><div class="taxrow tot"><span class="lab">Cash after ${prov('eng','engine')}</span><span class="num">${bad?'—':inr(balances().cash-R(30000))}</span></div></div></div></div>
-  </div>`;
+  </div>${bankPop}`;
  },
  mount(){const i=$('.lines input');i&&i.focus()},
  key(k){if(k==='Ctrl+A'||k==='Ctrl+S'){toast('CT/0022 saved (mock).',true);return true}return false},
  cmd(c){if(c==='save')toast('Saved (mock).',true)},
  back(){return hashFor('home')},
- keys(){return [['','Contra'],['Enter','Next field'],['Alt+C','Create account'],['Ctrl+A','Save'],['Esc','Back']]}
+ keys(st){if(st==='bank-details')return [['','Bank details'],['Enter','Next field'],['Esc','Close']];return [['','Contra'],['Enter','Next field'],['Alt+C','Create account'],['Ctrl+A','Save'],['Esc','Back']]}
 };
 
 /* stock-journal (round s25): the stock journal (help.tallysolutions.com/stock-journal/, read 2026-11-29) has a Source

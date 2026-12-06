@@ -10,7 +10,8 @@
 //!
 //! The screen edits what its draft holds: the date, the narration and the lines with their bill
 //! references and cost centres. Everything else is kept from the stored voucher: id, number,
-//! series, status, party, references, the bank details of each line whose ledger stays in place,
+//! series, status, party, references, the bank date and favouring of each line whose ledger stays
+//! in place (the transaction type, Inst No. and Inst date are in the draft),
 //! and the order of the lines. Saving an untouched voucher gives back the stored voucher exactly,
 //! so the engine records no change.
 //!
@@ -26,7 +27,7 @@ use ledgerly_model::{
 
 use super::cost::{CostDraft, cost_category};
 use super::date::format_entry_date;
-use super::draft::{BillDraft, DraftRow, LedgerRef, VoucherDraft, mode_label};
+use super::draft::{BankText, BillDraft, DraftRow, LedgerRef, VoucherDraft, mode_label};
 use super::kind::EntryKind;
 use super::refs::RefDraft;
 
@@ -50,14 +51,21 @@ pub fn alterable(v: &Voucher, kind: EntryKind, books: &Books) -> Outcome<Voucher
     };
     let mut rows = Vec::new();
     let mut mode_text = String::new();
+    let mut inst_no_text = String::new();
+    let mut inst_date_text = String::new();
     if let Some(side) = account_side {
         let Some(account) = v.ledger_lines.iter().find(|l| l.amount.side == side) else {
             return Outcome::unsupported(WHAT, "the voucher has no cash or bank account line");
         };
         if let Some(bank) = &account.bank {
-            mode_label(bank.instrument).clone_into(&mut mode_text);
+            let text = bank_text(bank);
+            mode_text = text.mode;
+            inst_no_text = text.inst_no;
+            inst_date_text = text.inst_date;
         }
         let mut row = row_of(account, masters);
+        // The account's bank details are typed in the head.
+        row.bank = BankText::default();
         // The account's amount is the total of the lines; it is never typed.
         row.amount_text.clear();
         rows.push(row);
@@ -77,7 +85,20 @@ pub fn alterable(v: &Voucher, kind: EntryKind, books: &Books) -> Outcome<Voucher
         narration: v.narration.clone(),
         rows,
         mode_text,
+        inst_no_text,
+        inst_date_text,
     })
+}
+
+/// The stored bank details as the draft types them.
+fn bank_text(bank: &ledgerly_model::BankAllocation) -> BankText {
+    BankText {
+        mode: mode_label(bank.instrument).to_owned(),
+        inst_no: bank.instrument_number.clone().unwrap_or_default(),
+        inst_date: bank
+            .instrument_date
+            .map_or_else(String::new, format_entry_date),
+    }
 }
 
 /// Why `v` cannot be altered on the entry screen, if it cannot.
@@ -122,6 +143,10 @@ fn refusal(v: &Voucher, kind: EntryKind, masters: &Masters) -> Option<String> {
                 line.ledger.0
             ));
         };
+        // A voucher with a TDS or TCS line is refused here, so the alteration path can skip the
+        // tax-at-source step the entry screen runs on a new voucher: the API's
+        // `apply_tax_at_source` returns a voucher with no TDS or TCS ledger unchanged, so every
+        // voucher this screen alters is the same with or without that step (round s32).
         if let Some(tax) = &ledger.tax
             && matches!(tax.kind, TaxLedgerKind::Tds | TaxLedgerKind::Tcs)
         {
@@ -178,6 +203,9 @@ fn row_of(l: &LedgerLine, masters: &Masters) -> DraftRow {
         .get(&l.ledger)
         .map_or_else(String::new, |m| m.name.clone());
     row.amount_text = plain(l.amount.amount);
+    if let Some(bank) = &l.bank {
+        row.bank = bank_text(bank);
+    }
     if !l.bills.is_empty() {
         row.bills_done = true;
         let whole_on_account = l.bills.len() == 1
@@ -245,8 +273,8 @@ fn plain(amount: Paise) -> String {
 
 /// The voucher to send for an alteration of `stored`, from what the draft built: the draft's date,
 /// narration and lines, everything else as stored. Lines keep the stored order where their ledger
-/// and side are unchanged, and the stored bank details where the ledger in that place is the same
-/// and its instrument is unchanged; a line's bill references keep their stored order when they
+/// and side are unchanged, and the stored bank date and favouring where the ledger in that place
+/// is the same; a line's bill references keep their stored order when they
 /// are the same references.
 #[must_use]
 pub fn merged(stored: &Voucher, built: Voucher) -> Voucher {
@@ -261,17 +289,20 @@ pub fn merged(stored: &Voucher, built: Voucher) -> Voucher {
         if before.ledger != line.ledger {
             continue;
         }
-        let keep = match (&line.bank, &before.bank) {
-            (None, Some(_)) => true,
-            (Some(now), Some(then)) => now.instrument == then.instrument,
-            (Some(_) | None, None) => false,
-        };
-        if keep {
-            line.bank.clone_from(&before.bank);
-        } else if let (Some(now), Some(then)) = (line.bank.as_mut(), &before.bank) {
-            // A new mode on the same bank keeps the bank date: the screen does not ask Retain
-            // or Remove yet, and never drops it on its own (see `dropped_bank_date`).
-            now.bank_date = then.bank_date;
+        match (line.bank.as_mut(), &before.bank) {
+            // A line the draft gives no bank details (its ledger is not a bank account) keeps
+            // the stored ones.
+            (None, Some(_)) => line.bank.clone_from(&before.bank),
+            // The transaction type, Inst No. and Inst date are the draft's; the bank date and the
+            // favouring, which the screen does not edit, stay. The product asks Retain or Remove
+            // only when the amount or instrument number changes
+            // (help.tallysolutions.com/bank-status-during-voucher-entry/, read 2026-12-06), which
+            // [`reconciled_change`] finds.
+            (Some(now), Some(then)) => {
+                now.bank_date = then.bank_date;
+                now.favouring.clone_from(&then.favouring);
+            }
+            (Some(_) | None, None) => {}
         }
         if same_items(&line.bills, &before.bills) {
             line.bills.clone_from(&before.bills);
@@ -282,6 +313,61 @@ pub fn merged(stored: &Voucher, built: Voucher) -> Voucher {
     }
     out.ledger_lines = lines;
     out
+}
+
+/// The answer to the question a save asks when an alteration changes a reconciled bank line
+/// (mock `receipt.alter-reconciled`; help.tallysolutions.com/bank-status-during-voucher-entry/,
+/// read 2026-12-06: R removes the bank date, A retains it, B goes back).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BankDateChoice {
+    /// R: the voucher is saved with no bank date, so the bank reconciliation lists it as
+    /// unreconciled again (a confirmed match is taken back with it).
+    Remove,
+    /// A: the bank date stays.
+    Retain,
+    /// Esc (the product's B): back to the voucher, nothing saved.
+    Back,
+}
+
+/// The bank date of a line of `stored` whose line in `merged` changed its amount or instrument
+/// number, or is gone: the change the product asks about on saving.
+pub(super) fn reconciled_change(stored: &Voucher, merged: &Voucher) -> Option<ledgerly_core::Date> {
+    stored.ledger_lines.iter().find_map(|before| {
+        let then = before.bank.as_ref()?;
+        let date = then.bank_date?;
+        let same = merged.ledger_lines.iter().any(|l| {
+            l.ledger == before.ledger
+                && l.amount == before.amount
+                && l.bank
+                    .as_ref()
+                    .is_some_and(|b| b.instrument_number == then.instrument_number)
+        });
+        (!same).then_some(date)
+    })
+}
+
+/// `merged` with the bank dates the answer asks for: none for Remove; for Retain (and Back,
+/// which saves nothing), each line on a stored reconciled ledger keeps that line's bank date.
+pub(super) fn with_bank_choice(
+    stored: &Voucher,
+    mut merged: Voucher,
+    choice: BankDateChoice,
+) -> Voucher {
+    for line in &mut merged.ledger_lines {
+        let Some(bank) = line.bank.as_mut() else {
+            continue;
+        };
+        bank.bank_date = match choice {
+            BankDateChoice::Remove => None,
+            BankDateChoice::Retain | BankDateChoice::Back => stored
+                .ledger_lines
+                .iter()
+                .find(|b| b.ledger == line.ledger)
+                .and_then(|b| b.bank.as_ref())
+                .and_then(|b| b.bank_date),
+        };
+    }
+    merged
 }
 
 /// The first bank date of `stored` that `merged` no longer carries on a line of the same ledger.

@@ -39,6 +39,22 @@ pub struct BillDraft {
     pub amount_text: String,
 }
 
+/// The bank details of a line on a bank account, as typed: the product's Bank Allocations ask the
+/// transaction type with the Inst No. and Inst date
+/// (<https://help.tallysolutions.com/record-payment-transactions/>, read 2026-12-06). On a
+/// payment or receipt the account's are typed in the head ([`VoucherDraft::mode_text`],
+/// [`VoucherDraft::inst_no_text`], [`VoucherDraft::inst_date_text`]); on any other line in the
+/// bank details that open after its amount (round s32).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct BankText {
+    /// The transaction type as typed (any start of Cheque, NEFT, RTGS, IMPS, UPI, Card or Other).
+    pub mode: String,
+    /// The Inst No. (cheque or reference number); blank for none.
+    pub inst_no: String,
+    /// The Inst date as typed; blank for none.
+    pub inst_date: String,
+}
+
 /// One line of a voucher being entered.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DraftRow {
@@ -62,6 +78,8 @@ pub struct DraftRow {
     /// The references typed by hand under the open bills (New Ref, Agst Ref, Advance, On
     /// Account).
     pub refs: Vec<super::refs::RefDraft>,
+    /// The bank details of a line on a bank account other than a payment's or receipt's account.
+    pub bank: BankText,
 }
 
 impl DraftRow {
@@ -78,6 +96,7 @@ impl DraftRow {
             cost: Vec::new(),
             cost_done: false,
             refs: Vec::new(),
+            bank: BankText::default(),
         }
     }
 
@@ -171,6 +190,15 @@ pub enum DraftError {
     /// The mode is none of the instruments.
     #[error("the mode '{0}' is none of Cheque, NEFT, RTGS, IMPS, UPI, Card or Other")]
     Mode(String),
+    /// A line on a bank account has no transaction type; none is assumed, as no page names a
+    /// default.
+    #[error(
+        "{0} is a bank account: give its transaction type in Mode (Cheque, NEFT, RTGS, IMPS, UPI, Card or Other)."
+    )]
+    ModeMissing(String),
+    /// The Inst date does not read as a date.
+    #[error("the Inst date '{0}' is not a date (dd-mm-yyyy)")]
+    InstDate(String),
     /// A mode is set but the account is not a bank account.
     #[error("a mode applies to a bank account; the account is not one")]
     ModeNeedsBank,
@@ -244,6 +272,10 @@ pub struct VoucherDraft {
     pub rows: Vec<DraftRow>,
     /// The mode of a single-entry voucher as typed (NEFT, UPI, ...), kept on the bank line.
     pub mode_text: String,
+    /// The Inst No. of a single-entry voucher's bank account as typed; blank for none.
+    pub inst_no_text: String,
+    /// The Inst date of a single-entry voucher's bank account as typed; blank for none.
+    pub inst_date_text: String,
 }
 
 impl VoucherDraft {
@@ -266,6 +298,8 @@ impl VoucherDraft {
             narration: String::new(),
             rows,
             mode_text: String::new(),
+            inst_no_text: String::new(),
+            inst_date_text: String::new(),
         }
     }
 
@@ -460,7 +494,7 @@ impl VoucherDraft {
         }
         let mut lines = Vec::new();
         for (i, row) in self.built_rows() {
-            match self.line_for(masters, i, row)? {
+            match self.line_for(masters, fy, i, row)? {
                 Outcome::Value(line) => lines.push(line),
                 Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
             }
@@ -475,6 +509,7 @@ impl VoucherDraft {
     fn line_for(
         &self,
         masters: &Masters,
+        fy: FinancialYear,
         index: usize,
         row: &DraftRow,
     ) -> Result<Outcome<LedgerLine>, DraftError> {
@@ -517,7 +552,7 @@ impl VoucherDraft {
             } else {
                 Vec::new().into()
             },
-            bank: (self.bank_allocation(ledger, index)?).map(Box::new),
+            bank: (self.bank_allocation(ledger, fy, index, row)?).map(Box::new),
         }))
     }
 
@@ -575,24 +610,44 @@ impl VoucherDraft {
         Ok(out)
     }
 
-    /// The bank instrument of the account line (line 0 of a single-entry voucher), from the mode.
+    /// The bank details of line `index`: on a bank ledger the transaction type is required and
+    /// the Inst No. and Inst date are kept as typed (blank for none); on any other ledger a typed
+    /// transaction type is refused. The single-entry account's are typed in the head.
     fn bank_allocation(
         &self,
         ledger: &Ledger,
+        fy: FinancialYear,
         index: usize,
+        row: &DraftRow,
     ) -> Result<Option<BankAllocation>, DraftError> {
-        if index != 0 || !self.is_single_entry() || self.mode_text.trim().is_empty() {
-            return Ok(None);
-        }
-        let instrument = parse_mode(&self.mode_text)
-            .ok_or_else(|| DraftError::Mode(self.mode_text.trim().to_owned()))?;
+        let (mode, number, date) = if index == 0 && self.is_single_entry() {
+            (
+                self.mode_text.as_str(),
+                self.inst_no_text.as_str(),
+                self.inst_date_text.as_str(),
+            )
+        } else {
+            (
+                row.bank.mode.as_str(),
+                row.bank.inst_no.as_str(),
+                row.bank.inst_date.as_str(),
+            )
+        };
         if ledger.bank.is_none() {
+            if mode.trim().is_empty() {
+                return Ok(None);
+            }
             return Err(DraftError::ModeNeedsBank);
         }
+        if mode.trim().is_empty() {
+            return Err(DraftError::ModeMissing(ledger.name.clone()));
+        }
+        let instrument =
+            parse_mode(mode).ok_or_else(|| DraftError::Mode(mode.trim().to_owned()))?;
         Ok(Some(BankAllocation {
             instrument,
-            instrument_number: None,
-            instrument_date: None,
+            instrument_number: inst_number(number),
+            instrument_date: inst_date(date, fy)?,
             bank_date: None,
             favouring: None,
         }))
@@ -625,6 +680,27 @@ impl VoucherDraft {
             additional_costs: Vec::new().into(),
         }
     }
+}
+
+/// A typed Inst No.: `None` when blank.
+pub(super) fn inst_number(text: &str) -> Option<String> {
+    let t = text.trim();
+    (!t.is_empty()).then(|| t.to_owned())
+}
+
+/// A typed Inst date: `None` when blank; a date with no year falls in the financial year, as the
+/// voucher date does.
+///
+/// # Errors
+/// [`DraftError::InstDate`] when the text does not read as a date.
+pub(super) fn inst_date(text: &str, fy: FinancialYear) -> Result<Option<Date>, DraftError> {
+    let t = text.trim();
+    if t.is_empty() {
+        return Ok(None);
+    }
+    parse_entry_date(t, fy)
+        .map(Some)
+        .map_err(|_| DraftError::InstDate(t.to_owned()))
 }
 
 /// The words shown for `kind` in the Mode field.

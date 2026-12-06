@@ -172,6 +172,8 @@ fn journal(rows: Vec<DraftRow>) -> VoucherDraft {
         narration: String::new(),
         rows,
         mode_text: String::new(),
+        inst_no_text: String::new(),
+        inst_date_text: String::new(),
     }
 }
 
@@ -326,6 +328,12 @@ fn enter_on_a_foreign_amount_keeps_it_and_the_contra_posts() {
     s.submit(&b.masters);
     assert_eq!(s.focus(), Field::Amount(1), "{:?}", s.error_text());
     s.set_amount_text(1, "41000");
+    s.submit(&b.masters);
+    // Round s32: the bank line's bank details open after its amount; the type is required.
+    assert_eq!(s.focus(), Field::BankMode(1), "{:?}", s.error_text());
+    "Other".clone_into(&mut s.draft_mut().rows[1].bank.mode);
+    s.submit(&b.masters);
+    s.submit(&b.masters);
     s.submit(&b.masters);
     let v = match s
         .draft()

@@ -16,7 +16,20 @@ impl VoucherEntryScreen {
     /// [`VoucherEntryScreen::take_save_request`]. The draft stays on screen until the host calls
     /// [`VoucherEntryScreen::confirm_saved`].
     pub fn save(&mut self, masters: &Masters) {
-        match self.build(masters) {
+        if let Some(date) = self.reconciled_question(masters)
+            && let Some(a) = self.alteration.as_mut()
+        {
+            a.asking = Some(date);
+            return;
+        }
+        let built = self.build(masters);
+        if !matches!(built, Ok(Outcome::Value(_)))
+            && let Some(a) = self.alteration.as_mut()
+        {
+            // A refused save forgets the reconciled-voucher answer: the next save asks again.
+            a.bank_choice = None;
+        }
+        match built {
             Ok(Outcome::Value(voucher)) => {
                 self.outbox = Some(voucher);
                 self.notice = Some(Notice::Info(self.tr.t("voucher.checked")));
@@ -73,7 +86,31 @@ impl VoucherEntryScreen {
     /// The host could not post the voucher: the draft stays and the reason is shown.
     pub fn save_failed(&mut self, reason: &str) {
         self.outbox = None;
+        if let Some(a) = self.alteration.as_mut() {
+            a.bank_choice = None;
+        }
         self.fail(self.tr.tf("voucher.not_saved", &[("reason", reason)]));
+    }
+
+    /// The bank date of the reconciled voucher whose changed bank line the save asks about
+    /// (mock `receipt.alter-reconciled`), while the question is on screen.
+    #[must_use]
+    pub fn asking_reconciled(&self) -> Option<ledgerly_core::Date> {
+        self.alteration.as_ref().and_then(|a| a.asking)
+    }
+
+    /// Answers the reconciled-voucher question: Back returns to the voucher; Remove or Retain
+    /// saves it with that answer.
+    pub fn answer_reconciled(&mut self, masters: &Masters, choice: super::BankDateChoice) {
+        let Some(a) = self.alteration.as_mut() else {
+            return;
+        };
+        a.asking = None;
+        if choice == super::BankDateChoice::Back {
+            return;
+        }
+        a.bank_choice = Some((choice, self.draft.clone()));
+        self.save(masters);
     }
 
     /// Esc: returns `true` when the screen can close now; otherwise asks "discard?" first.

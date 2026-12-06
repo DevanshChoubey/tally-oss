@@ -271,8 +271,17 @@ fn tb_closing(api: &Api, name: &str) -> Cell {
 
 /// One frame of `screen` with `books` and no worker.
 fn frame(screen: &mut dyn ledgerly_app::Screen, books: &Books) -> ledgerly_app::ScreenAction {
+    frame_locked(screen, books, None)
+}
+
+fn frame_locked(
+    screen: &mut dyn ledgerly_app::Screen,
+    books: &Books,
+    lock_date: Option<time::Date>,
+) -> ledgerly_app::ScreenAction {
     let mut app = ledgerly_app::AppCtx {
         books: Some(books.clone()),
+        lock_date,
         ..ledgerly_app::AppCtx::default()
     };
     let ctx = egui::Context::default();
@@ -430,6 +439,334 @@ fn a_reconciled_voucher_s_bank_date_is_never_dropped_by_the_entry_screen() {
     screen.submit(&b.masters);
     screen.save(&b.masters);
     assert_eq!(screen.take_save_request(), None);
+    // The save asks first (help.tallysolutions.com/bank-status-during-voucher-entry/, read
+    // 2026-12-06); a bank date retained for another bank ledger is refused with the reason.
+    assert_eq!(screen.asking_reconciled(), Some(date));
+    screen.answer_reconciled(
+        &b.masters,
+        ledgerly_app::screens::voucher_entry::BankDateChoice::Retain,
+    );
+    assert_eq!(screen.take_save_request(), None);
     let why = screen.error_text().unwrap_or_default().to_owned();
     assert!(why.contains("reconciled"), "{why}");
+}
+
+/// Opening a payment or receipt with bills and pressing Enter through every field (accepting what
+/// each holds) changes nothing: the save is the stored voucher. Covers the bill panel the fidelity
+/// check above skips by saving at once. Written after the code; it passed first.
+#[test]
+fn enter_through_every_field_of_a_payment_and_a_receipt_saves_them_unchanged() {
+    let (_dir, api) = sample();
+    let b = books(&api);
+    for number in ["RC/0215", "PY/0318"] {
+        let id = id_of(&b, number);
+        let Ok(Outcome::Value(mut screen)) = VoucherEntryScreen::alter(&b, id, fy()) else {
+            panic!("{number} opens")
+        };
+        let mut seen = Vec::new();
+        for _ in 0..80 {
+            let at = screen.focus();
+            seen.push(at);
+            screen.submit(&b.masters);
+            if screen.focus() == at {
+                break;
+            }
+        }
+        // derived: the walk went through the bill-wise panel (the stored bill on the party).
+        assert!(
+            seen.contains(&ledgerly_app::screens::voucher_entry::Field::Bill(0)),
+            "{number}: {seen:?}"
+        );
+        screen.save(&b.masters);
+        let sent = screen.take_save_request().unwrap_or_else(|| {
+            panic!(
+                "{number}: no save after {seen:?}: {:?}",
+                screen.error_text()
+            )
+        });
+        assert_eq!(
+            &sent,
+            b.vouchers.get(&id).unwrap(),
+            "{number} after {seen:?}"
+        );
+    }
+}
+
+/// Mock `receipt.alter-reconciled`: RC/0208 of the sample is reconciled with the bank on 2 May
+/// 2026. Altered to 10,02,000.00, the save asks first (help.tallysolutions.com/
+/// bank-status-during-voucher-entry/, read 2026-12-06: R removes the bank date, A retains it, B
+/// goes back). R sends the voucher with no bank date, which the bank reconciliation then lists as
+/// unreconciled; A sends it with the bank date kept; Esc goes back with nothing sent. Seen
+/// failing: the screen had no question to answer (compile error).
+#[test]
+fn saving_an_altered_reconciled_voucher_asks_to_remove_or_retain_the_bank_date() {
+    use ledgerly_app::screens::voucher_entry::BankDateChoice;
+    let (_dir, api) = sample();
+    let b = books(&api);
+    let id = id_of(&b, "RC/0208");
+    let cleared = Some(time::macros::date!(2026 - 05 - 02));
+    let bank_dates = |v: &ledgerly_model::Voucher| -> Vec<Option<time::Date>> {
+        v.ledger_lines
+            .iter()
+            .filter_map(|l| l.bank.as_ref().map(|b| b.bank_date))
+            .collect()
+    };
+    assert_eq!(bank_dates(b.vouchers.get(&id).unwrap()), vec![cleared]);
+    let open = || {
+        let Ok(Outcome::Value(mut screen)) = VoucherEntryScreen::alter(&b, id, fy()) else {
+            panic!("RC/0208 opens")
+        };
+        screen.set_amount_text(1, "1002000");
+        screen
+    };
+
+    // Asked; Esc goes back with nothing sent.
+    let mut screen = open();
+    screen.save(&b.masters);
+    assert_eq!(screen.take_save_request(), None);
+    assert_eq!(screen.asking_reconciled(), cleared);
+    // The key bar is named by the question, as the mock's is.
+    assert_eq!(
+        ledgerly_app::Screen::key_bar_name(&screen, &ledgerly_app::i18n::Tr::default()),
+        "Reconciled voucher"
+    );
+    screen.answer_reconciled(&b.masters, BankDateChoice::Back);
+    assert_eq!(screen.asking_reconciled(), None);
+    assert_eq!(screen.take_save_request(), None);
+
+    // R: no bank date.
+    let mut screen = open();
+    screen.save(&b.masters);
+    screen.answer_reconciled(&b.masters, BankDateChoice::Remove);
+    let sent = screen.take_save_request().unwrap();
+    assert_eq!(bank_dates(&sent), vec![None]);
+    assert!(
+        sent.ledger_lines
+            .iter()
+            .all(|l| l.amount.amount == Paise::new(100_200_000))
+    );
+
+    // A: the bank date kept.
+    let mut screen = open();
+    screen.save(&b.masters);
+    screen.answer_reconciled(&b.masters, BankDateChoice::Retain);
+    let sent = screen.take_save_request().unwrap();
+    assert_eq!(bank_dates(&sent), vec![cleared]);
+}
+
+/// The bill-wise panel of an alteration lists the bills as they stand without this voucher, so a
+/// bill it settled shows what it settled open again. Provenance: derived from the sample
+/// (assets/godavari.toml): PY/0318 pays Kaveri Packaging 50,000.00 against KP/2198, so KP/2198
+/// is open 50,000.00 more without it than with it (a bill's open amount is the signed sum of its
+/// allocations).
+#[test]
+fn the_bill_panel_of_an_alteration_counts_the_bills_without_this_voucher() {
+    let (_dir, api) = sample();
+    let b = books(&api);
+    let id = id_of(&b, "PY/0318");
+    let Ok(Outcome::Value(mut screen)) = VoucherEntryScreen::alter(&b, id, fy()) else {
+        panic!("PY/0318 opens")
+    };
+    for _ in 0..8 {
+        if matches!(
+            screen.focus(),
+            ledgerly_app::screens::voucher_entry::Field::Bill(_)
+        ) {
+            break;
+        }
+        screen.submit(&b.masters);
+    }
+    let open = |bills: &[ledgerly_api::OpenBill]| {
+        bills
+            .iter()
+            .find(|bill| bill.name == "KP/2198")
+            .map_or(Paise::ZERO, |bill| bill.open.amount)
+    };
+    let Some(Ok(Outcome::Value(listed))) = screen.read_open_bills(&api) else {
+        panic!("the panel asks for the open bills")
+    };
+    let kaveri = b
+        .masters
+        .ledgers
+        .values()
+        .find(|l| l.name.starts_with("Kaveri Packaging"))
+        .unwrap()
+        .id;
+    let Ok(Outcome::Value(now)) = api.open_bills(kaveri, time::macros::date!(2026 - 11 - 20))
+    else {
+        panic!("open bills")
+    };
+    assert_eq!(
+        open(&listed).get() - open(&now).get(),
+        5_000_000,
+        "KP/2198 with PY/0318's 50,000.00 open again"
+    );
+}
+
+/// A new mode on a reconciled line keeps its instrument number and bank date and saves without
+/// asking: the product asks only when the amount or instrument number changes
+/// (help.tallysolutions.com/bank-status-during-voucher-entry/, read 2026-12-06). Provenance:
+/// derived.
+#[test]
+fn a_new_mode_keeps_a_reconciled_line_s_instrument_number_without_asking() {
+    let (_dir, api) = sample();
+    let mut b = books(&api);
+    // RC/0208 (reconciled on 2 May 2026) given an instrument number in memory: no reconciled line
+    // of the sample carries one.
+    let id = id_of(&b, "RC/0208");
+    let voucher = b.vouchers.get_mut(&id).unwrap();
+    let line = voucher
+        .ledger_lines
+        .iter_mut()
+        .find(|l| l.bank.is_some())
+        .unwrap();
+    let bank = line.ledger;
+    line.bank.as_mut().unwrap().instrument_number = Some("UTR 0208".to_owned());
+    let then = line.bank.as_deref().cloned();
+    let then = then.unwrap();
+    let other = if then.instrument == ledgerly_model::InstrumentKind::Rtgs {
+        ledgerly_model::InstrumentKind::Imps
+    } else {
+        ledgerly_model::InstrumentKind::Rtgs
+    };
+    let Ok(Outcome::Value(mut screen)) = VoucherEntryScreen::alter(&b, id, fy()) else {
+        panic!("opens")
+    };
+    screen.choose_mode(other);
+    screen.save(&b.masters);
+    assert_eq!(screen.asking_reconciled(), None);
+    let sent = screen.take_save_request().unwrap();
+    let now = sent
+        .ledger_lines
+        .iter()
+        .find(|l| l.ledger == bank)
+        .and_then(|l| l.bank.as_deref())
+        .unwrap();
+    assert_eq!(now.instrument, other);
+    assert_eq!(now.instrument_number, then.instrument_number);
+    assert_eq!(now.bank_date, then.bank_date);
+}
+
+/// A voucher inside the locked period opens for display only, saying so in the Audit card, so
+/// nobody types into a voucher the engine will not save. The product's pages on back-dated
+/// vouchers say only that the user "will not be allowed to alter" a voucher in the restricted
+/// period (help.tallysolutions.com/tally-prime/access-control-data-security/data-security-faq/,
+/// read 2026-12-06), not whether it opens; display only is our choice (PARITY-GAPS). A voucher
+/// after the lock date still opens for alteration.
+#[test]
+fn a_voucher_in_the_locked_period_opens_for_display_and_says_why() {
+    let (_dir, api) = sample();
+    let books = books(&api);
+    let lock = Some(time::macros::date!(2026 - 10 - 31));
+    let mut view = VoucherViewScreen::new(id_of(&books, "RC/0208")).for_alteration();
+    assert!(matches!(
+        frame_locked(&mut view, &books, lock),
+        ledgerly_app::ScreenAction::Stay
+    ));
+    assert_eq!(
+        view.display_only(),
+        Some(
+            "the books are locked to 31 Oct 2026, and a voucher dated on or before it cannot be altered"
+        )
+    );
+    let mut view = VoucherViewScreen::new(id_of(&books, "JV/0032")).for_alteration();
+    assert!(matches!(
+        frame_locked(&mut view, &books, lock),
+        ledgerly_app::ScreenAction::Replace(_)
+    ));
+}
+
+/// With the lock moved back to the day the books begin, the reconciled RC/0208 altered to
+/// 10,02,000.00 and answered R saves: the engine takes the voucher with no bank date
+/// (help.tallysolutions.com/bank-status-during-voucher-entry/, read 2026-12-06). Provenance:
+/// derived; the figures are the sample's (assets/godavari.toml) and the typed amount.
+#[test]
+fn an_altered_reconciled_voucher_answered_remove_saves_unreconciled() {
+    let (_dir, mut api) = sample();
+    match api
+        .execute(Command::LockPeriod(time::macros::date!(2026 - 04 - 01)))
+        .unwrap()
+    {
+        Outcome::Value(_) => {}
+        Outcome::Unsupported(u) => panic!("{u:?}"),
+    }
+    let b = books(&api);
+    let id = id_of(&b, "RC/0208");
+    let Ok(Outcome::Value(mut screen)) = VoucherEntryScreen::alter(&b, id, fy()) else {
+        panic!("RC/0208 opens")
+    };
+    screen.set_amount_text(1, "1002000");
+    screen.save(&b.masters);
+    screen.answer_reconciled(
+        &b.masters,
+        ledgerly_app::screens::voucher_entry::BankDateChoice::Remove,
+    );
+    let sent = screen.take_save_request().unwrap();
+    match api.execute(Command::AlterVoucher(sent)).unwrap() {
+        Outcome::Value(_) => {}
+        Outcome::Unsupported(u) => panic!("{u:?}"),
+    }
+    let after = books(&api);
+    let saved = after.vouchers.get(&id).unwrap();
+    let bank = saved
+        .ledger_lines
+        .iter()
+        .find_map(|l| l.bank.as_deref().map(|k| (l.amount, k.bank_date)))
+        .unwrap();
+    assert_eq!(bank, (SignedAmount::dr(Paise::new(100_200_000)), None));
+}
+
+/// The answer to the reconciled-voucher question is for one save of one draft: a refused Retain
+/// asks again on the next save, and an R answered for a save the books refused does not strip
+/// the bank date from a later save of a changed draft. Provenance: derived from the product's
+/// page (help.tallysolutions.com/bank-status-during-voucher-entry/, read 2026-12-06): the question
+/// is asked on saving an altered reconciled voucher.
+#[test]
+fn the_answer_to_the_reconciled_question_holds_for_one_save_only() {
+    use ledgerly_app::screens::voucher_entry::BankDateChoice;
+    let (_dir, api) = sample();
+    let b = books(&api);
+    let (id, bank, date) = reconciled(&b);
+    let other_bank = b
+        .masters
+        .ledgers
+        .values()
+        .find(|l| l.bank.is_some() && l.id != bank)
+        .unwrap();
+    let Ok(Outcome::Value(mut screen)) = VoucherEntryScreen::alter(&b, id, fy()) else {
+        panic!("opens")
+    };
+    for _ in 0..4 {
+        if screen.focus() == ledgerly_app::screens::voucher_entry::Field::Ledger(0) {
+            break;
+        }
+        screen.submit(&b.masters);
+    }
+    screen.set_ledger_text(0, &other_bank.name);
+    screen.submit(&b.masters);
+    screen.save(&b.masters);
+    screen.answer_reconciled(&b.masters, BankDateChoice::Retain);
+    assert_eq!(screen.take_save_request(), None);
+    screen.save(&b.masters);
+    assert_eq!(screen.asking_reconciled(), Some(date), "asked again");
+
+    // RC/0208: R for a changed amount, the books refuse the save, the amount is put back.
+    let id = id_of(&b, "RC/0208");
+    let Ok(Outcome::Value(mut screen)) = VoucherEntryScreen::alter(&b, id, fy()) else {
+        panic!("RC/0208 opens")
+    };
+    screen.set_amount_text(1, "1002000");
+    screen.save(&b.masters);
+    screen.answer_reconciled(&b.masters, BankDateChoice::Remove);
+    assert!(screen.take_save_request().is_some());
+    screen.save_failed("refused");
+    screen.set_amount_text(1, "1020000");
+    screen.save(&b.masters);
+    let sent = screen.take_save_request().unwrap();
+    let kept: Vec<_> = sent
+        .ledger_lines
+        .iter()
+        .filter_map(|l| l.bank.as_ref().map(|k| k.bank_date))
+        .collect();
+    assert_eq!(kept, vec![Some(time::macros::date!(2026 - 05 - 02))]);
 }

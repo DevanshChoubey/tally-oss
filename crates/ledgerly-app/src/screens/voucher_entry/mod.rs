@@ -32,6 +32,7 @@
 //! [`VoucherEntryScreen::set_balances`]; a ledger without one shows no balance, never zero.
 mod alter;
 mod amount;
+mod bank;
 mod bills;
 mod cost;
 mod create;
@@ -50,13 +51,13 @@ mod search;
 mod state;
 pub(crate) mod tds_card;
 
-pub use alter::{alterable, merged};
+pub use alter::{BankDateChoice, alterable, merged};
 pub use amount::{AmountError, eval_amount};
 pub use cost::CostDraft;
 pub(crate) use create::check_new_ledger;
 pub use date::{EntryDateError, format_entry_date, parse_entry_date};
 pub use draft::{
-    Balance, BillDraft, DraftError, DraftRow, LedgerRef, MODES, UNASSIGNED_VOUCHER_ID,
+    Balance, BankText, BillDraft, DraftError, DraftRow, LedgerRef, MODES, UNASSIGNED_VOUCHER_ID,
     VoucherDraft, mode_label, parse_mode,
 };
 pub use forex::{ForexText, is_foreign_amount, parse_forex};
@@ -101,6 +102,9 @@ impl Screen for VoucherEntryScreen {
             form.key_bar_name(tr)
         } else if self.forex_class.is_open() {
             tr.t("voucher.forex_class.bar")
+        } else if self.asking_reconciled().is_some() {
+            // Mock `receipt.alter-reconciled`: the bar is named by the question.
+            tr.t("voucher.alter.ask_heading")
         } else {
             self.page_title(tr)
         }
@@ -170,6 +174,14 @@ impl Screen for VoucherEntryScreen {
                 KeyHint::new("N", tr.t("invoice.keep_editing")),
             ];
         }
+        if self.asking_reconciled().is_some() {
+            // Mock `receipt.alter-reconciled`.
+            return vec![
+                KeyHint::new("R", tr.t("voucher.alter.remove_bank_date")),
+                KeyHint::new("A", tr.t("voucher.alter.retain_bank_date")),
+                KeyHint::new("Esc", tr.t("chrome.back")),
+            ];
+        }
         if self.accepting {
             // The "Save?" question after Enter on the narration (DESIGN.md section 4).
             return vec![
@@ -211,6 +223,7 @@ impl Screen for VoucherEntryScreen {
         // A question or a form on top of the sheet takes the keys itself: nothing to wait for.
         let on_top = self.accepting
             || self.confirm_discard
+            || self.asking_reconciled().is_some()
             || self.create.is_some()
             || self.forex_class.is_open()
             || self.entry_print.preview().is_some();
@@ -296,8 +309,10 @@ impl VoucherEntryScreen {
         let busy = self.posting.is_some()
             || self.create.is_some()
             || self.confirm_discard
+            || self.asking_reconciled().is_some()
             || self.panel.is_some()
-            || self.cost_panel.is_some();
+            || self.cost_panel.is_some()
+            || self.bank_panel.is_some();
         if busy {
             return None;
         }
@@ -416,7 +431,9 @@ impl VoucherEntryScreen {
 
     /// The ledger and date the open bills are asked for: the line whose bill-wise details are
     /// open.
-    fn open_bills_request(&self) -> Option<(ledgerly_core::LedgerId, ledgerly_core::Date)> {
+    pub(super) fn open_bills_request(
+        &self,
+    ) -> Option<(ledgerly_core::LedgerId, ledgerly_core::Date)> {
         let panel = self.panel?;
         let LedgerRef::Chosen(ledger) = self.draft.rows.get(panel.row)?.ledger.as_ref()? else {
             return None;

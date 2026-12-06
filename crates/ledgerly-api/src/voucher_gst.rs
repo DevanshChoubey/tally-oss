@@ -43,7 +43,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use ledgerly_core::{
     Date, Decimal, DrCr, LedgerId, MoneyError, Outcome, Paise, Rate, RoundingRule, SignedAmount,
-    VoucherTypeId, round_rupees_to_paise,
+    VoucherId, VoucherTypeId, round_rupees_to_paise,
 };
 use ledgerly_engine::EngineError;
 use ledgerly_gst::GstError;
@@ -237,6 +237,27 @@ impl Api {
         };
         Ok(Outcome::Value(ledgerly_engine::bills::open_bills(
             books, ledger, as_of,
+        )?))
+    }
+
+    /// As [`Api::open_bills`], with the allocations of `voucher` left out: the list for the
+    /// bill-wise details of an alteration of that voucher, where a bill it settled shows what it
+    /// settled open again (round s32).
+    ///
+    /// # Errors
+    /// As [`Api::open_bills`].
+    pub fn open_bills_without(
+        &self,
+        ledger: LedgerId,
+        as_of: Date,
+        voucher: VoucherId,
+    ) -> Result<Outcome<Vec<ledgerly_engine::bills::OpenBill>>, ApiError> {
+        let books = match self.cached_books()? {
+            Outcome::Value(books) => books,
+            Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
+        };
+        Ok(Outcome::Value(ledgerly_engine::bills::open_bills_without(
+            books, ledger, as_of, voucher,
         )?))
     }
 

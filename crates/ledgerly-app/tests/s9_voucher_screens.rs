@@ -216,6 +216,11 @@ fn paying_the_party(b: &Books) -> VoucherEntryScreen {
     s.set_ledger_text(0, "saptagiri");
     s.submit(m);
     assert_eq!(s.focus(), Field::Mode);
+    // Round s32: a bank account's Mode is required, then its Inst No. and Inst date (blank).
+    "NEFT".clone_into(&mut s.draft_mut().mode_text);
+    s.submit(m);
+    assert_eq!(s.focus(), Field::InstNo);
+    s.submit(m);
     s.submit(m);
     assert_eq!(s.focus(), Field::Ledger(1));
     s.set_ledger_text(1, "vardhaman");
@@ -248,6 +253,10 @@ fn the_mode_follows_a_bank_account_and_is_kept_on_its_line() {
     s.draft_mut().mode_text = "ne".to_owned();
     s.submit(m);
     assert_eq!(s.draft().mode_text, "NEFT");
+    // Round s32: the Inst No. and Inst date follow the mode (left blank here).
+    assert_eq!(s.focus(), Field::InstNo);
+    s.submit(m);
+    s.submit(m);
     assert_eq!(s.focus(), Field::Ledger(1));
     s.set_ledger_text(1, "rent");
     s.submit(m);

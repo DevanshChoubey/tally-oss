@@ -29,12 +29,14 @@
 //! * Rule 43(1)(e): Tm = Tc / 60. Rule 43(1)(g): Te = (E/F) x Tr, but clause (f), which defined
 //!   Tr, was omitted w.e.f. 01.04.2020 (Notification 16/2020-CT).
 //!
+//! * **How the 180 days are counted.** "From the date of issue" excludes the invoice day
+//!   (General Clauses Act 1897 s.9(1), indiacode.gov.in, read 2026-12-06): the 180th day is the
+//!   invoice date plus 180 days, and a payment on it is in time. The rule is the CGST Act's
+//!   s.16(2) second proviso, a Central Act; the State GST Acts repeat it for the SGST head, and
+//!   the same count is used there (each State's General Clauses Act was not read).
+//!
 //! # What is not decided
 //!
-//! * **How the 180 days are counted.** "From the date of issue" reads as excluding the invoice
-//!   day (the 180th day is the invoice date plus 180 days) or including it (plus 179). The
-//!   General Clauses Act was not read. A payment on the one day the counts disagree on, or a
-//!   period whose two possible ends fall in different tax periods, is `Unsupported`.
 //! * **Rounding.** Rules 37 and 42 give proportions but no rounding; a share that is not a whole
 //!   number of paise is `Unsupported` rather than rounded by a guess.
 //! * **Rule 42(1)(i) proviso** (no turnover: E/F of the last period with turnover), the annual
@@ -217,46 +219,24 @@ pub fn rule37_reversal(
             "Rule 37(1) was substituted from 1 October 2022; the earlier text was not read",
         ));
     }
-    let (Some(late_end), Some(early_end)) = (
-        inv.invoice_date.checked_add(Duration::days(RULE_37_DAYS)),
-        inv.invoice_date
-            .checked_add(Duration::days(RULE_37_DAYS - 1)),
-    ) else {
+    // "Within a period of one hundred and eighty days from the date of issue of invoice"
+    // (s.16(2) second proviso): "from" excludes the invoice day (General Clauses Act 1897
+    // s.9(1), indiacode.gov.in, read 2026-12-06), so the 180th day is the invoice date plus 180.
+    let Some(end) = inv.invoice_date.checked_add(Duration::days(RULE_37_DAYS)) else {
         return Ok(Outcome::unsupported(
             what,
             "the date is outside the supported calendar",
         ));
     };
-    if inv.payments.iter().any(|(d, _)| *d == late_end) {
-        return Ok(Outcome::unsupported(
-            what,
-            format!(
-                "a payment on {late_end} is on the 180th day or the 181st depending on whether \
-                 the invoice day is counted, which the texts read do not settle"
-            ),
-        ));
-    }
-    let (Some(period), Some(other)) = (
-        next_tax_period(late_end, cycle),
-        next_tax_period(early_end, cycle),
-    ) else {
+    let Some(period) = next_tax_period(end, cycle) else {
         return Ok(Outcome::unsupported(
             what,
             "the date is outside the supported calendar",
         ));
     };
-    if period != other {
-        return Ok(Outcome::unsupported(
-            what,
-            format!(
-                "the 180 days end on {early_end} or {late_end} depending on whether the invoice \
-                 day is counted, and the tax period immediately following differs"
-            ),
-        ));
-    }
     let mut paid = inv.deemed_paid;
     for (d, p) in &inv.payments {
-        if *d <= early_end {
+        if *d <= end {
             paid = paid.checked_add(*p)?;
         }
     }

@@ -610,8 +610,32 @@ pub fn open_bills(
     ledger: LedgerId,
     as_of: Date,
 ) -> Result<Vec<OpenBill>, EngineError> {
+    list_open(books, ledger, as_of, None)
+}
+
+/// As [`open_bills`], with the allocations of `voucher` left out: the bills as they stand for an
+/// alteration of that voucher, so a bill it settled is listed with what it settled open again,
+/// and a bill it opened is not listed (round s32).
+///
+/// # Errors
+/// As [`open_bills`].
+pub fn open_bills_without(
+    books: &Books,
+    ledger: LedgerId,
+    as_of: Date,
+    voucher: VoucherId,
+) -> Result<Vec<OpenBill>, EngineError> {
+    list_open(books, ledger, as_of, Some(voucher))
+}
+
+fn list_open(
+    books: &Books,
+    ledger: LedgerId,
+    as_of: Date,
+    exclude: Option<VoucherId>,
+) -> Result<Vec<OpenBill>, EngineError> {
     let mut out = Vec::new();
-    for ((_, name), st) in ledger_bills(books, ledger, as_of)? {
+    for ((_, name), st) in ledger_bills(books, ledger, as_of, exclude)? {
         let forex_open = st.forex.is_some_and(|(_, f)| !f.is_zero());
         if st.open.is_zero() && forex_open {
             return Err(invalid(
@@ -644,6 +668,7 @@ fn ledger_bills(
     books: &Books,
     ledger: LedgerId,
     as_of: Date,
+    exclude: Option<VoucherId>,
 ) -> Result<BTreeMap<BillKey, BillState>, EngineError> {
     let master = books
         .masters
@@ -665,7 +690,7 @@ fn ledger_bills(
     let ledgers = BTreeSet::from([ledger]);
     let ctx = Ctx {
         books,
-        exclude: None,
+        exclude,
         ledgers: &ledgers,
     };
     let horizon = Horizon {
@@ -686,7 +711,7 @@ pub fn forex_bills(
     as_of: Date,
 ) -> Result<Vec<ForexBill>, EngineError> {
     let mut out = Vec::new();
-    for ((_, name), st) in ledger_bills(books, ledger, as_of)? {
+    for ((_, name), st) in ledger_bills(books, ledger, as_of, None)? {
         let Some((currency, forex_open)) = st.forex else {
             continue;
         };

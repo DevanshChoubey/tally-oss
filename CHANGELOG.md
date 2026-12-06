@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Retain or remove the bank date** (round s32). Saving an altered payment, receipt or contra
+  whose reconciled bank line changed amount, ledger or instrument number asks first: R removes
+  the bank date (the voucher shows unreconciled again), A retains it, Esc goes back.
 - **Ledger Break-up in the app** (round s32). The palette lists "Ledger Break-up: name" for each
   ledger with cost centres; it shows the cost centres that ledger was allocated to.
 - **Voucher from a bank line** (round s32). On the bank screen, Alt+C on a statement line the
@@ -369,6 +372,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **The 180 days of Rule 37 are counted from the day after the invoice** (round s32), as the
+  General Clauses Act s.9 reads "from": a payment on the 180th day is in time, and every invoice
+  now gets its reversal period instead of some being unsupported.
+- **Locked vouchers open for display** (round s32). Enter on a voucher inside the locked period
+  shows it for display, and the Audit card says the books are locked to that date, instead of
+  opening an alteration that cannot be saved.
+- **Bill-wise details of an altered voucher** (round s32). The bills listed when altering a
+  payment, receipt or journal count the bills without that voucher, so a bill it settled shows
+  what it settled open again.
 - **A saved voucher can be corrected** (round s32). Enter on a voucher in the day book or a report
   opens a contra, payment, receipt, journal, memorandum or reversing journal on its entry screen
   for alteration; Ctrl+A saves the change to the same voucher, which keeps its type and number.

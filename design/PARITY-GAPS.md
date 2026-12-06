@@ -425,13 +425,14 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   bill settled by a debit note or journal leaves the amount not paid unknown (`Unsupported`).
   Round s32 audit: the T1-T4 split and the annual-return date are fields the books do not have: our
   own feature, not a missing source; it waits for a round.
-- **FIX** the count of the 180 days: "from the date of issue" may or may not count the
-  invoice day, and the General Clauses Act was not read. A payment on the disputed day, or 180 days
-  whose two possible ends fall in different tax periods, is `Unsupported`.
-  Round s32 audit: the General Clauses Act, 1897 is public (s.9 on periods "from" a day). Tried
-  2026-12-06: the official copies (indiacode.nic.in, the Act's PDF and section page, and
-  incometaxindia.gov.in) refuse automated reading (HTTP 403), and an unofficial copy is not a
-  source for a figure. It waits for the official text to be read by hand.
+- **FIXED (round s32)** the count of the 180 days: "from the date of issue" was read either way,
+  and a payment on the disputed day, or 180 days whose two possible ends fell in different tax
+  periods, was `Unsupported`. The General Clauses Act 1897 s.9(1) (indiacode.gov.in, read
+  2026-12-06; saved as claude-tmp/s32-sources/general-clauses-act-1897-s9.txt) says "from"
+  excludes the first day, and s.16(2)'s second proviso is a Central Act's text: the 180th day is
+  the invoice date plus 180, a payment on it is in time, and the reversal is in the tax period
+  after that day (`ledgerly-gst/tests/s23_itc_conditions.rs`). The SGST head uses the same count:
+  the State GST Acts repeat the proviso, and each State's General Clauses Act was not read.
 - **DELIBERATE** rounding of a proportionate reversal (Rules 37 and 42): neither rule says how it is
   rounded, so a share that is not a whole number of paise is `Unsupported`.
   Round s32 audit: neither rule gives a rounding, and any rounding chosen here could differ from the
@@ -658,12 +659,18 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   its bank details; the walk-all-samples test stays
   (`ledgerly-api/tests/s32_payment_draft_bank.rs`, `s32_salary_tax_payment_bank.rs`, the app's
   `s25_tds_screen` and `s26_salary_tax_screen`, the CLI's `s25_tds_cli`).
-- **FIX** (app) the voucher entry screen gives bank details only to the account line of a
-  single-entry payment or receipt whose Mode is typed: a blank Mode on a bank ledger saves the
-  line with none, a contra between two banks or a journal line on a bank gets none, and there is
+- **FIXED (round s32)** (app) the voucher entry screen gave bank details only to the account line of
+  a single-entry payment or receipt whose Mode was typed: a blank Mode on a bank ledger saved the
+  line with none, a contra between two banks or a journal line on a bank got none, and there was
   no Inst No. or Inst date field. The product's Bank Allocations ask the transaction type, Inst
   No. and Inst date for each bank line (<https://help.tallysolutions.com/record-payment-transactions/>,
-  read 2026-12-06). Buildable; needs mock states first.
+  read 2026-12-06). A payment's or receipt's bank account now asks Mode, Inst No. and Inst date in
+  the head (mock `payment.bank-instrument`); any other line on a bank opens "Bank details for ..."
+  after its amount (mock `contra.bank-details`); a bank line with no transaction type is refused
+  on Enter and on save with the bank named (mock `payment.bank-no-mode`), as no page names a
+  default; a blank Inst No. or Inst date stays blank. An alteration loads and saves the three, and
+  a changed Inst No. on a reconciled line asks Retain or Remove
+  (`tests/s32_entry_bank_details.rs`).
 - **FIXED (round s32)** (app) the bank screen marked a line matched only when it was matched in
   the same session: opened again, every line showed as pending and the matcher offered the
   confirmed ones again. A load now reads the books' confirmed matches
@@ -682,12 +689,15 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   the statement line named, and any other alteration saves
   (`ledgerly-api/tests/s32_bank_line_voucher.rs`). DELIBERATE: cancelling or deleting a matched
   voucher stays refused, as that page says nothing of either.
-- **FIX** (app) the alteration save does not yet ask Retain or Remove when a reconciled line's
-  amount, ledger or instrument changed, as the product does on that page; the API takes a removed
-  bank date, but the entry screen has no way to remove it. Until it asks, the screen never drops
-  a bank date on its own: a new mode on the same bank keeps it (the product's Retain), and a
-  change that would drop it (a new bank ledger on the line) is refused with the reason
-  (`tests/s32_voucher_alteration.rs`). Buildable; needs a mock state first.
+- **FIXED (round s32)** (app) the alteration save did not ask Retain or Remove when a reconciled
+  line's amount, ledger or instrument number changed, as the product does on that page. Saving
+  such an alteration now asks "Reconciled voucher" (mock `receipt.alter-reconciled`): R removes
+  the bank date, so the voucher is unreconciled again and a confirmed match is taken back; A
+  retains it; Esc goes back with nothing saved (the product's B). A new mode on the same bank
+  keeps the date without asking. A retained date for a line moved to another bank ledger is
+  refused with the reason, and retaining it on a line whose confirmed statement match no longer
+  agrees is refused by the engine with the statement line named
+  (`tests/s32_voucher_alteration.rs`).
 - **FIXED (round s32)** (sample) every line of the sample on a bank ledger carries bank details:
   the five uncleared November lines had none, so accepting the matcher's suggestions for PY/0315,
   RC/0215, PY/0316 and CT/0021, and RC/0219, was refused ("the voucher has no bank line to
@@ -1557,14 +1567,24 @@ Credit (`ledgerly_reports::print_text` places the engine's figures only).
   over every voucher of every sample company, `tests/s32_voucher_alteration.rs`). The engine's
   refusals (period lock, bills settled by later vouchers, a matched bank line) are shown in its
   words.
+- **DELIBERATE (round s32)** a voucher dated on or before the lock date opens for display only
+  when opened with Enter, the Audit card saying "the books are locked to {date}, and a voucher
+  dated on or before it cannot be altered", so nobody types into a voucher the engine will not
+  save. The product's pages say only that the user "will not be allowed to alter" a voucher in
+  the restricted period (help.tallysolutions.com/tally-prime/access-control-data-security/data-security-faq/
+  and help.tallysolutions.com/security-levels/, read 2026-12-06), not whether it opens, opens
+  for display or is refused at save; display only is our choice
+  (`tests/s32_voucher_alteration.rs`).
 - **FIX** (round s32) alteration of the other kinds: sales, purchase and note invoices, stock and
   order vouchers, payroll vouchers, vouchers with a TDS or TCS line or amounts in a foreign
   currency, and a line on a second cost category open for display only, saying why
   (`balance-sheet.voucher-display-only`). Each needs its entry screen to open a stored voucher;
   buildable, not reached this round.
-- **FIX** (round s32) the bill-wise panel of an alteration lists the open bills as they stand,
-  which already counts this voucher's own settlement: a bill the voucher settled in full is not
-  listed, though its Agst Ref is kept and saved unchanged.
+- **FIXED (round s32)** the bill-wise panel of an alteration listed the open bills as they
+  stood, which already counted this voucher's own settlement: a bill the voucher settled in full
+  was not listed. The panel now asks for the bills without the voucher being altered
+  (`open_bills_without`), so a bill it settled shows what it settled open again, as in a new
+  voucher (`ledgerly-engine/tests/e7_bills.rs`, `tests/s32_voucher_alteration.rs`).
 - **DELIBERATE** Ctrl+P on the entry screen prints only the voucher this screen saved; unsaved lines get "Save the voucher first with Ctrl+A", a screen that saved nothing says so.
   Printing a voucher opened from a list is the voucher view's Ctrl+P (above).
 - **DELIBERATE** Alt+P is not bound: the help page lists it as the Print menu (printer set-up), not as
@@ -2884,8 +2904,18 @@ rate.
 - **FIX** interest before 1-4-2024 and from 1-4-2027: the rate is the rates in force,
   and the Finance Acts for those years were not read (Ledgerly's rule versions start with
   2024-25).
-  Round s32 audit: the Finance Acts are public; the source is public and was not read; reading it
-  and building this waits for a round.
+  Round s32: for 2023-24 the text is now read: s.194A as amended by the Finance Act 2023 (the
+  same Rs 40,000 / Rs 50,000 / Rs 5,000 limits as 2024-25) and the Finance Act 2023 First
+  Schedule Part II items 1(a)(i) and 2(a)(i), 10% (incometaxindia.gov.in, read 2026-12-06; saved
+  under claude-tmp/s32-sources/). It is not built: every TDS path starts at 2024-25
+  (`regime_for`), so one nature cannot be opened for 2023-24 without the due dates, statement
+  versions and s.206AB of that year. From 1-4-2027 there is no text yet: the Finance Act 2027 is
+  not enacted (checked 2026-12-06).
+  Order (coordinator ruling, 2026-12-06): 2023-24 TDS is built last, after every other FIX line
+  of the round, reading that year's due dates, statement versions and s.206AB on
+  incometaxindia.gov.in. Until then every 2023-24 TDS and TCS path stays `Unsupported` with the
+  reason that the rule versions start with 2024-25, never 2024-25 figures
+  (`ledgerly-tds/tests/s27_natures.rs`).
 - **DELIBERATE** the interest exemptions of s.194A(3)(iii) to (v) and s.393(4) Table Sl. 7
   (interest to a bank, a financial corporation, LIC, UTI or an insurer, by a firm to its partner,
   by a co-operative society to its member) are not asked: such a ledger must not be given the

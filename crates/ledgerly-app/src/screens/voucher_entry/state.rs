@@ -15,7 +15,7 @@ use crate::worker::Ticket;
 
 use super::amount::eval_amount;
 use super::date::{format_entry_date, parse_entry_date};
-use super::draft::{Balance, BillDraft, DraftRow, LedgerRef, VoucherDraft, mode_label, parse_mode};
+use super::draft::{Balance, BillDraft, DraftRow, LedgerRef, VoucherDraft, mode_label};
 use super::kind::EntryKind;
 use super::search::{PickerItem, is_cash_or_bank, search_ledgers_preferring, search_ledgers_where};
 
@@ -33,6 +33,16 @@ pub enum Field {
     Amount(usize),
     /// The mode of a single-entry voucher (NEFT, UPI, ...), after a bank account.
     Mode,
+    /// The Inst No. of a single-entry voucher's bank account, after the mode (round s32).
+    InstNo,
+    /// The Inst date of a single-entry voucher's bank account, after the Inst No. (round s32).
+    InstDate,
+    /// The transaction type in the bank details of line `0` (0-based), on a bank account.
+    BankMode(usize),
+    /// The Inst No. in the bank details of line `0` (0-based).
+    BankInstNo(usize),
+    /// The Inst date in the bank details of line `0` (0-based).
+    BankInstDate(usize),
     /// The amount settled against open bill `0` (0-based) in the bill-wise details.
     Bill(usize),
     /// The cost centre of part `0` (0-based) in the cost centres of the open line.
@@ -84,6 +94,21 @@ pub(super) struct Alteration {
     pub(super) opened: VoucherDraft,
     /// The engine took the change; the screen closes on its next frame.
     pub(super) saved: bool,
+    /// The save asks about a changed reconciled bank line: the bank date it holds.
+    pub(super) asking: Option<ledgerly_core::Date>,
+    /// The answer given, Remove or Retain, with the draft it was given for: it holds only while
+    /// the draft is still that one, and a refused save forgets it.
+    pub(super) bank_choice: Option<(super::BankDateChoice, VoucherDraft)>,
+}
+
+impl Alteration {
+    /// The answer that holds for `draft`.
+    pub(super) fn choice_for(&self, draft: &VoucherDraft) -> Option<super::BankDateChoice> {
+        self.bank_choice
+            .as_ref()
+            .filter(|(_, given)| given == draft)
+            .map(|(choice, _)| *choice)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -149,6 +174,8 @@ pub struct VoucherEntryScreen {
     pub(super) panel: Option<BillPanel>,
     /// The line whose cost centres are open.
     pub(super) cost_panel: Option<usize>,
+    /// The line whose bank details are open (round s32).
+    pub(super) bank_panel: Option<usize>,
     /// Whether the account is a bank account, so Enter on it goes to the mode.
     pub(super) mode_stop: bool,
     /// Ctrl+P: the voucher saved last and its print preview.
@@ -228,6 +255,7 @@ impl VoucherEntryScreen {
             extras: Extras::default(),
             panel: None,
             cost_panel: None,
+            bank_panel: None,
             mode_stop: false,
             entry_print: crate::screens::entry_print::EntryPrint::default(),
             tds_card: super::tds_card::TdsCard::default(),
@@ -263,10 +291,13 @@ impl VoucherEntryScreen {
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
         };
         screen.draft = draft.clone();
+        screen.extras.altering = Some(stored.id);
         screen.alteration = Some(Box::new(Alteration {
             stored: stored.clone(),
             opened: draft,
             saved: false,
+            asking: None,
+            bank_choice: None,
         }));
         Ok(Outcome::Value(screen))
     }
@@ -275,6 +306,20 @@ impl VoucherEntryScreen {
     #[must_use]
     pub fn altering(&self) -> Option<&Voucher> {
         self.alteration.as_ref().map(|a| &a.stored)
+    }
+
+    /// The bank date a save asks about: the alteration changed the amount or instrument number
+    /// of a reconciled bank line (or dropped it), and no answer was given yet.
+    pub(super) fn reconciled_question(&self, masters: &Masters) -> Option<ledgerly_core::Date> {
+        let a = self.alteration.as_ref()?;
+        if a.choice_for(&self.draft).is_some() {
+            return None;
+        }
+        let Ok(Outcome::Value(v)) = self.draft.build_voucher(masters, self.fy, self.books_begin)
+        else {
+            return None;
+        };
+        super::alter::reconciled_change(&a.stored, &super::merged(&a.stored, v))
     }
 
     /// The voucher the draft makes: for an alteration, the stored voucher with the draft's date,
@@ -291,8 +336,14 @@ impl VoucherEntryScreen {
             .build_voucher(masters, self.fy, self.books_begin)?;
         Ok(match (built, &self.alteration) {
             (Outcome::Value(v), Some(a)) => {
-                let merged = super::merged(&a.stored, v);
-                match super::alter::dropped_bank_date(&a.stored, &merged) {
+                let merged = super::alter::with_bank_choice(
+                    &a.stored,
+                    super::merged(&a.stored, v),
+                    a.choice_for(&self.draft)
+                        .unwrap_or(super::BankDateChoice::Retain),
+                );
+                let removed = a.choice_for(&self.draft) == Some(super::BankDateChoice::Remove);
+                match super::alter::dropped_bank_date(&a.stored, &merged).filter(|_| !removed) {
                     Some(date) => Outcome::unsupported(
                         self.tr.t("voucher.alter.reconciled_what"),
                         self.tr.tf(
@@ -433,22 +484,6 @@ impl VoucherEntryScreen {
         self.after_ledger(i)
     }
 
-    /// Enter on the mode: accepts any start of an instrument's name, or nothing.
-    pub(super) fn submit_mode(&mut self) {
-        let text = self.draft.mode_text.trim();
-        if !text.is_empty() {
-            match parse_mode(text) {
-                Some(kind) => mode_label(kind).clone_into(&mut self.draft.mode_text),
-                None => {
-                    return self.fail(format!(
-                        "The mode '{text}' is none of Cheque, NEFT, RTGS, IMPS, UPI, Card or Other."
-                    ));
-                }
-            }
-        }
-        self.go(Field::Ledger(1));
-    }
-
     pub(super) fn remember(&mut self, id: LedgerId) {
         self.recents.retain(|r| *r != id);
         self.recents.insert(0, id);
@@ -550,7 +585,12 @@ impl VoucherEntryScreen {
             Field::Date => self.submit_date(),
             Field::Ledger(i) => self.submit_ledger(masters, i),
             Field::Amount(i) => self.submit_amount(masters, i),
-            Field::Mode => self.submit_mode(),
+            Field::Mode => self.submit_mode(masters),
+            Field::InstNo => self.submit_inst_no(),
+            Field::InstDate => self.submit_inst_date(),
+            Field::BankMode(k) => self.submit_bank_mode(masters, k),
+            Field::BankInstNo(k) => self.submit_bank_inst_no(k),
+            Field::BankInstDate(k) => self.submit_bank_inst_date(masters, k),
             Field::Bill(k) => self.submit_bill(k),
             Field::CostCentre(k) => self.submit_cost_centre(masters, k),
             Field::CostAmount(k) => self.submit_cost_amount(k),
@@ -566,9 +606,14 @@ impl VoucherEntryScreen {
     pub fn step_back(&mut self) {
         let previous = match self.focus {
             Field::Date | Field::Ledger(0) => Field::Date,
-            Field::Ledger(1) if self.draft.is_single_entry() && self.mode_stop => Field::Mode,
+            Field::Ledger(1) if self.draft.is_single_entry() && self.mode_stop => Field::InstDate,
             Field::Ledger(1) if self.draft.is_single_entry() => Field::Ledger(0),
             Field::Mode => Field::Ledger(0),
+            Field::InstNo => Field::Mode,
+            Field::InstDate => Field::InstNo,
+            Field::BankMode(k) => Field::Amount(k),
+            Field::BankInstNo(k) => Field::BankMode(k),
+            Field::BankInstDate(k) => Field::BankInstNo(k),
             Field::Bill(0) => self
                 .panel
                 .map_or(Field::Ledger(0), |p| Field::Amount(p.row)),
@@ -700,9 +745,18 @@ impl VoucherEntryScreen {
         self.after_cost(masters, i);
     }
 
-    /// What follows an accepted amount and its cost centres: the bill-wise details of a ledger
-    /// that tracks bills, or the next line.
+    /// What follows an accepted amount and its cost centres: the bank details of a line on a bank
+    /// account (round s32), then [`Self::after_bank`].
     pub(super) fn after_cost(&mut self, masters: &Masters, i: usize) {
+        if self.line_takes_bank(masters, i) {
+            return self.open_bank(i);
+        }
+        self.after_bank(masters, i);
+    }
+
+    /// What follows an accepted amount, its cost centres and its bank details: the bill-wise
+    /// details of a ledger that tracks bills, or the next line.
+    pub(super) fn after_bank(&mut self, masters: &Masters, i: usize) {
         let account_line = i == 0 && self.draft.is_single_entry();
         if !account_line && self.line_tracks_bills(masters, i) {
             // The ledger tracks bills: its bill-wise details open before the next line.
@@ -763,6 +817,21 @@ impl VoucherEntryScreen {
         };
         let date = parse_entry_date(&self.draft.date_text, self.fy).ok()?;
         self.extras.open_bills_for(*ledger, date)
+    }
+
+    /// Asks `api` for the open bills the bill-wise details list, as the worker does: `None` while
+    /// no bill-wise details are open.
+    pub fn read_open_bills(
+        &self,
+        api: &ledgerly_api::Api,
+    ) -> Option<Result<Outcome<Vec<ledgerly_api::OpenBill>>, String>> {
+        let (ledger, date) = self.open_bills_request()?;
+        Some(crate::screens::item_invoice::extras::fetch_open_bills(
+            api,
+            ledger,
+            date,
+            self.extras.altering,
+        ))
     }
 
     /// Hands in the open bills of `ledger` on the voucher's date, as the engine would answer.

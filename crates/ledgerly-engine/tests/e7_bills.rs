@@ -17,7 +17,7 @@ use ledgerly_core::{
     Date, DrCr, LedgerId, Paise, SignedAmount, StateCode, VoucherId, VoucherTypeId,
 };
 use ledgerly_engine::EngineError;
-use ledgerly_engine::bills::{OpenBill, open_bills, validate_bill_refs};
+use ledgerly_engine::bills::{OpenBill, open_bills, open_bills_without, validate_bill_refs};
 use ledgerly_model::{
     Address, BaseVoucherKind, BillAllocation, BillRefKind, BillWiseConfig, Books, Company,
     EntityKind, Features, Ledger, LedgerLine, Masters, NegativeStockPolicy, NumberingConfig,
@@ -1246,5 +1246,80 @@ fn an_over_settle_message_writes_amounts_as_money() {
     assert_eq!(
         e.to_string(),
         "bill 'INV-1' has 10,000.00 open; 12,000.00 would over-settle it"
+    );
+}
+
+#[test]
+fn the_bills_a_voucher_being_altered_settled_are_open_again_without_it() {
+    // provenance: derived — the signed sum of the allocations with the altered voucher's own left
+    // out: INV-1 +10,000 (New, Dr) and RC 2 -10,000 (Against, Cr) closes it; without RC 2 it is
+    // 10,000 Dr open = 1,000,000 paise. INV-2 +3,000 - RC 2's 1,000 = 2,000 open with RC 2,
+    // 3,000 = 300,000 paise without. A bill RC 3 opens is not listed without RC 3.
+    let mut rc = receipt(
+        2,
+        date!(2026 - 04 - 20),
+        DEBTOR,
+        BillRefKind::Against,
+        "INV-1",
+        rs(11_000),
+    );
+    rc.ledger_lines[0].bills = vec![
+        alloc(BillRefKind::Against, "INV-1", SignedAmount::cr(rs(10_000))),
+        alloc(BillRefKind::Against, "INV-2", SignedAmount::cr(rs(1_000))),
+    ]
+    .into();
+    let advance = receipt(
+        3,
+        date!(2026 - 04 - 21),
+        DEBTOR,
+        BillRefKind::Advance,
+        "ADV-1",
+        rs(500),
+    );
+    let books = with(
+        empty_books(),
+        vec![
+            invoice(
+                1,
+                date!(2026 - 04 - 10),
+                DEBTOR,
+                BillRefKind::New,
+                "INV-1",
+                rs(10_000),
+            ),
+            invoice(
+                4,
+                date!(2026 - 04 - 11),
+                DEBTOR,
+                BillRefKind::New,
+                "INV-2",
+                rs(3_000),
+            ),
+            rc,
+            advance,
+        ],
+    );
+    let as_of = date!(2026 - 04 - 30);
+    let names = |bills: &[OpenBill]| -> Vec<(String, SignedAmount)> {
+        bills.iter().map(|b| (b.name.clone(), b.open)).collect()
+    };
+    assert_eq!(
+        names(&bills(&books, as_of)),
+        vec![
+            ("INV-2".to_owned(), SignedAmount::dr(Paise::new(200_000))),
+            ("ADV-1".to_owned(), SignedAmount::cr(Paise::new(50_000))),
+        ]
+    );
+    assert_eq!(
+        names(&open_bills_without(&books, DEBTOR, as_of, VoucherId(2)).unwrap()),
+        vec![
+            ("INV-1".to_owned(), SignedAmount::dr(Paise::new(1_000_000))),
+            ("INV-2".to_owned(), SignedAmount::dr(Paise::new(300_000))),
+            ("ADV-1".to_owned(), SignedAmount::cr(Paise::new(50_000))),
+        ]
+    );
+    assert_eq!(
+        names(&open_bills_without(&books, DEBTOR, as_of, VoucherId(3)).unwrap()),
+        vec![("INV-2".to_owned(), SignedAmount::dr(Paise::new(200_000)))]
     );
 }
