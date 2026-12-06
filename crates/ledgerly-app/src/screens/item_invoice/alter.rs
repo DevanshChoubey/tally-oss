@@ -1,0 +1,477 @@
+//! Altering a saved invoice on the invoice screen (round s33, mock state `sales-invoice.alter`).
+//!
+//! The product opens a voucher from the Day Book or the last level of a report with Enter
+//! ("Press Enter to open the transaction", <https://help.tallysolutions.com/day-book-tally/>, read
+//! 2026-12-06) in alteration mode ("Open such master or voucher in alteration mode",
+//! <https://help.tallysolutions.com/edit-log-for-masters-transactions/>, read 2026-12-06), and
+//! Ctrl+A saves it. The mode of a saved invoice does not change ("the option to change the type
+//! from Item Invoice to Accounting Invoice is not provided in the voucher alteration mode",
+//! <https://help.tallysolutions.com/tally-prime/accounting/accounting-faq/>, read 2026-12-06).
+//!
+//! The screen edits what its draft holds: the date, the party, the place of supply, the sales or
+//! purchase ledger, the reference and its date, the stock lines or particulars, the party's bill
+//! references and the narration. The engine works the tax and the accounting lines out again, as
+//! for a new invoice. Everything else is kept from the stored voucher: id, type, number, series,
+//! status, mode and anything a draft does not hold.
+//!
+//! Two guards keep a figure from changing that the user did not touch:
+//! - [`draft_of`] refuses a voucher whose content the draft cannot hold, saying why.
+//! - Before the first save, the engine is asked about the invoice exactly as it opened. When its
+//!   lines and tax are not the stored ones (an invoice imported with its own figures, an opening
+//!   bill carried in without tax), the alteration is refused with the difference named
+//!   ([`faithful`]); saving it here would change those figures.
+
+use ledgerly_core::{Decimal, Outcome, Paise};
+use ledgerly_model::{
+    BaseVoucherKind, BillRefKind, Books, InventoryLine, Masters, Voucher, VoucherMode,
+    VoucherStatus,
+};
+
+use super::draft::{BillRow, InvoiceDraft, InvoiceRow, OrderPick, ParticularRow, particular_side};
+use super::{InvoiceKind, InvoiceMode, place_label};
+use crate::screens::voucher_entry::format_entry_date;
+use crate::worker::Ticket;
+
+/// What the refusals of [`draft_of`] are for.
+pub(super) const WHAT: &str = "altering this invoice on the invoice screen";
+
+/// A saved invoice open for alteration: the voucher as stored, the draft it opened as, and what
+/// the engine said about that draft.
+pub(super) struct InvoiceAlteration {
+    /// The voucher as stored.
+    pub(super) stored: Voucher,
+    /// The draft as it opened, so Esc on it leaves without asking.
+    pub(super) opened: InvoiceDraft,
+    /// Whether the engine gives the stored lines for the opened draft: `None` until it answered,
+    /// then `Ok` or why not.
+    pub(super) faithful: Option<Result<(), String>>,
+    /// The engine's computation of the opened draft, while it runs.
+    pub(super) checking: Option<Ticket<super::compute::ComputeReply>>,
+    /// The engine took the alteration: the screen goes back.
+    pub(super) saved: bool,
+}
+
+/// The invoice kind and mode of stored voucher `v` of base `base`, or why the invoice screen does
+/// not alter it.
+fn kind_and_mode(base: BaseVoucherKind, v: &Voucher) -> Result<(InvoiceKind, InvoiceMode), String> {
+    let kind = match InvoiceKind::from_base(base) {
+        Outcome::Value(kind) => kind,
+        Outcome::Unsupported(u) => return Err(u.reason),
+    };
+    let mode = match v.mode {
+        VoucherMode::ItemInvoice => InvoiceMode::Item,
+        VoucherMode::AccountingInvoice => InvoiceMode::Accounting,
+        // The invoice screen saves an as-voucher entry as an accounting invoice
+        // (`with_engine_lines`), so a stored one came from elsewhere, with lines it typed itself.
+        VoucherMode::AsVoucher => {
+            return Err(
+                "the invoice was entered as a voucher with its own tax lines; the invoice screen alters item and accounting invoices"
+                    .to_owned(),
+            );
+        }
+    };
+    Ok((kind, mode))
+}
+
+/// Why stored voucher `v` cannot be altered on the invoice screen, if it cannot, before its lines
+/// are read.
+fn refusal(v: &Voucher) -> Option<&'static str> {
+    let simple = [
+        (
+            v.status == VoucherStatus::Cancelled,
+            "a cancelled voucher keeps its number and no amounts; it cannot be altered",
+        ),
+        (
+            v.party.is_none(),
+            "the invoice names no party, which the invoice screen needs",
+        ),
+        (
+            !v.forex.is_empty(),
+            "the invoice has amounts in a foreign currency; altering those is not built yet",
+        ),
+        (
+            !v.additional_costs.is_empty(),
+            "the invoice carries additional costs, which the invoice screen does not show",
+        ),
+        (
+            !v.extra.is_empty(),
+            "the invoice carries details another screen made (export, tax or import), which the invoice screen does not show",
+        ),
+    ];
+    simple
+        .iter()
+        .find(|(refused, _)| *refused)
+        .map(|(_, why)| *why)
+}
+
+/// The draft of stored invoice `v`, opened for alteration, or why the invoice screen cannot alter
+/// it.
+#[must_use]
+pub(super) fn draft_of(v: &Voucher, books: &Books, manual_number: bool) -> Outcome<InvoiceDraft> {
+    let masters = &books.masters;
+    let Some(vt) = masters.voucher_types.get(&v.type_id) else {
+        return Outcome::unsupported(WHAT, "the voucher's type is not in the masters");
+    };
+    let (kind, mode) = match kind_and_mode(vt.base, v) {
+        Ok(km) => km,
+        Err(why) => return Outcome::unsupported(WHAT, why),
+    };
+    if let Some(why) = refusal(v) {
+        return Outcome::unsupported(WHAT, why);
+    }
+    let Some(party) = v.party else {
+        return Outcome::unsupported(WHAT, "the invoice names no party");
+    };
+    let Some(party_ledger) = masters.ledgers.get(&party) else {
+        return Outcome::unsupported(WHAT, "the invoice's party is not in the books");
+    };
+    let mut draft =
+        InvoiceDraft::new(v.type_id, kind, manual_number, format_entry_date(v.date)).in_mode(mode);
+    draft.gst_enabled = books.company.features.gst;
+    draft.number_text = v.number.clone().unwrap_or_default();
+    draft.party = Some(party);
+    draft.party_text.clone_from(&party_ledger.name);
+    draft.place_text = v.place_of_supply.map_or_else(String::new, place_label);
+    draft.reference_text = v.reference.clone().unwrap_or_default();
+    draft.reference_date_text = v.reference_date.map_or_else(String::new, format_entry_date);
+    draft.narration.clone_from(&v.narration);
+    draft.price_level.clone_from(&v.price_level);
+    // F12 is a purchase's own mark; it is set only when the stored voucher differs from what its
+    // lines' masters say.
+    draft.supply_date_text = v.supply_date.map_or_else(String::new, format_entry_date);
+    match mode {
+        InvoiceMode::Item => {
+            if let Err(why) = item_lines(&mut draft, v, masters) {
+                return Outcome::unsupported(WHAT, why);
+            }
+        }
+        InvoiceMode::Accounting | InvoiceMode::AsVoucher => {
+            if let Err(why) = particulars(&mut draft, v, masters) {
+                return Outcome::unsupported(WHAT, why);
+            }
+        }
+    }
+    if draft.masters_reverse_charge(masters) != v.reverse_charge {
+        draft.reverse_charge = Some(v.reverse_charge);
+    }
+    if let Err(why) = bills(&mut draft, v) {
+        return Outcome::unsupported(WHAT, why);
+    }
+    Outcome::Value(draft)
+}
+
+/// Fills the stock lines, the sales or purchase ledger and the tracking and order numbers of an
+/// item invoice.
+fn item_lines(draft: &mut InvoiceDraft, v: &Voucher, masters: &Masters) -> Result<(), String> {
+    let mut account = None;
+    for line in &v.inventory_lines {
+        let Some(ledger) = line.ledger else {
+            return Err("a stock line names no sales or purchase ledger".to_owned());
+        };
+        match account {
+            None => account = Some(ledger),
+            Some(a) if a == ledger => {}
+            Some(_) => {
+                return Err(
+                    "the stock lines go to more than one sales or purchase ledger; the invoice screen takes one"
+                        .to_owned(),
+                );
+            }
+        }
+    }
+    let Some(account) = account else {
+        return Err("the invoice has no stock line".to_owned());
+    };
+    let Some(account_ledger) = masters.ledgers.get(&account) else {
+        return Err("the sales or purchase ledger is not in the books".to_owned());
+    };
+    draft.account = Some(account);
+    draft.account_text.clone_from(&account_ledger.name);
+    let tracking: Vec<Option<&String>> = v
+        .inventory_lines
+        .iter()
+        .map(|l| l.refs.tracking.as_ref())
+        .collect();
+    if let Some(first) = tracking.first() {
+        if tracking.iter().any(|t| t != first) {
+            return Err("the stock lines carry different tracking numbers".to_owned());
+        }
+        draft.tracking = first.cloned();
+    }
+    let orders: Vec<&String> = v
+        .inventory_lines
+        .iter()
+        .filter_map(|l| l.refs.order.as_ref())
+        .collect();
+    if let Some(first) = orders.first() {
+        if orders.iter().any(|o| o != first) {
+            return Err("the stock lines carry different order numbers".to_owned());
+        }
+        // The lines that carry the Order No. are the order's items: kept as stored, never read
+        // again from what the order has pending now, which already counts this invoice.
+        draft.order = Some(OrderPick {
+            number: (*first).clone(),
+            items: v
+                .inventory_lines
+                .iter()
+                .filter(|l| l.refs.order.is_some())
+                .map(|l| l.item)
+                .collect(),
+        });
+        if v.inventory_lines.iter().any(|l| {
+            l.refs.order.is_none()
+                && draft
+                    .order
+                    .as_ref()
+                    .is_some_and(|p| p.items.contains(&l.item))
+        }) {
+            return Err(
+                "an item is on the order on one line and off it on another; the invoice screen marks the order by item"
+                    .to_owned(),
+            );
+        }
+    }
+    draft.rows = v
+        .inventory_lines
+        .iter()
+        .map(|l| row_of(l, masters))
+        .collect::<Result<Vec<_>, String>>()?;
+    Ok(())
+}
+
+/// The draft row of stored stock line `l`.
+fn row_of(l: &InventoryLine, masters: &Masters) -> Result<InvoiceRow, String> {
+    let Some(item) = masters.stock_items.get(&l.item) else {
+        return Err("a stock line names an item that is not in the books".to_owned());
+    };
+    if l.unit != item.unit {
+        return Err(format!(
+            "a line of '{}' is in another unit than the item's own",
+            item.name
+        ));
+    }
+    if !only_tracking_and_order(&l.refs) {
+        return Err(format!(
+            "a line of '{}' carries references the invoice screen does not show",
+            item.name
+        ));
+    }
+    let qty = l.qty.0;
+    let rate = l.rate.0;
+    let discount = l.discount_percent.map(|d| d.0);
+    let mut row = InvoiceRow {
+        item: Some(item.id),
+        item_text: item.name.clone(),
+        qty_text: decimal_text(qty),
+        rate_text: decimal_text(rate),
+        discount_text: discount.map_or_else(String::new, decimal_text),
+        ..InvoiceRow::default()
+    };
+    // The amount is typed only when quantity x rate less discount does not give it.
+    if worked_out(qty, rate, discount) != Some(l.amount) {
+        row.amount_text = plain(l.amount);
+    }
+    if super::allocation::asks_allocations(masters, item) {
+        for g in &l.godowns {
+            let godown_text = masters
+                .godowns
+                .get(&g.godown)
+                .map(|m| m.name.clone())
+                .ok_or_else(|| "a stock line names a godown that is not in the books".to_owned())?;
+            let batch_text = match g.batch {
+                Some(b) => masters
+                    .batches
+                    .get(&b)
+                    .map(|m| m.name.clone())
+                    .ok_or_else(|| {
+                        "a stock line names a batch that is not in the books".to_owned()
+                    })?,
+                None => String::new(),
+            };
+            row.allocations.push(super::AllocRow {
+                godown: Some(g.godown),
+                godown_text,
+                qty_text: decimal_text(g.qty.0),
+                batch: g.batch,
+                batch_text,
+                mfg_text: String::new(),
+                expiry_text: String::new(),
+            });
+        }
+    }
+    Ok(row)
+}
+
+/// `true` when `refs` carries nothing but a tracking number and an order number.
+fn only_tracking_and_order(refs: &ledgerly_model::LineRefs) -> bool {
+    let bare = ledgerly_model::LineRefs {
+        tracking: refs.tracking.clone(),
+        order: refs.order.clone(),
+        ..ledgerly_model::LineRefs::default()
+    };
+    &bare == refs
+}
+
+/// Quantity x rate less discount percent, when it is whole paise.
+fn worked_out(qty: Decimal, rate: Decimal, discount: Option<Decimal>) -> Option<Paise> {
+    let d = discount.unwrap_or(Decimal::ZERO);
+    let exact = Decimal::ONE_HUNDRED
+        .checked_sub(d)
+        .and_then(|factor| qty.checked_mul(rate)?.checked_mul(factor))
+        .and_then(|v| v.checked_div(Decimal::ONE_HUNDRED))?;
+    if exact.normalize().scale() > 2 {
+        return None;
+    }
+    ledgerly_core::round_rupees_to_paise(exact, ledgerly_core::RoundingRule::HalfUpToPaise).ok()
+}
+
+/// Fills the particulars of an accounting invoice: every ledger line on the particulars' side that
+/// is not the party, a GST ledger or the engine's round-off.
+fn particulars(draft: &mut InvoiceDraft, v: &Voucher, masters: &Masters) -> Result<(), String> {
+    if !v.inventory_lines.is_empty() {
+        return Err(
+            "an accounting invoice with stock lines is not one the invoice screen enters"
+                .to_owned(),
+        );
+    }
+    let side = particular_side(draft.kind);
+    let round_off = v.gst.as_ref().map(|g| g.round_off);
+    let mut rows = Vec::new();
+    for line in &v.ledger_lines {
+        if Some(line.ledger) == v.party {
+            continue;
+        }
+        if ledgerly_api::is_gst_tax_ledger(masters, line.ledger) {
+            continue;
+        }
+        let Some(ledger) = masters.ledgers.get(&line.ledger) else {
+            return Err("a line names a ledger that is not in the books".to_owned());
+        };
+        if is_round_off_line(masters, line, round_off) {
+            continue;
+        }
+        if line.amount.side != side {
+            return Err(format!(
+                "the line on '{}' is on the other side from the particulars",
+                ledger.name
+            ));
+        }
+        if !line.bills.is_empty() || !line.cost.is_empty() || line.bank.is_some() {
+            return Err(format!(
+                "the line on '{}' carries bills, cost centres or bank details, which the invoice screen's particulars do not hold",
+                ledger.name
+            ));
+        }
+        rows.push(ParticularRow {
+            ledger: Some(line.ledger),
+            ledger_text: ledger.name.clone(),
+            amount_text: plain(line.amount.amount),
+        });
+    }
+    if rows.is_empty() {
+        return Err("the invoice has no particulars".to_owned());
+    }
+    draft.particulars = rows;
+    Ok(())
+}
+
+/// `true` when `line` is the round-off line the engine posted: a ledger under Indirect Expenses or
+/// Indirect Incomes named for rounding, carrying the stored round-off amount. The faithfulness
+/// check catches a line misread here: the engine's lines would then differ from the stored ones.
+fn is_round_off_line(
+    masters: &Masters,
+    line: &ledgerly_model::LedgerLine,
+    round_off: Option<Paise>,
+) -> bool {
+    let Some(r) = round_off.filter(|r| !r.is_zero()) else {
+        return false;
+    };
+    let abs = Paise::new(r.get().abs());
+    line.amount.amount == abs
+        && masters
+            .ledgers
+            .get(&line.ledger)
+            .is_some_and(|l| l.name.to_lowercase().contains("round"))
+}
+
+/// Fills the party's bill references from the stored party line.
+fn bills(draft: &mut InvoiceDraft, v: &Voucher) -> Result<(), String> {
+    let Some(party_line) = v.ledger_lines.iter().find(|l| Some(l.ledger) == v.party) else {
+        return Err("the invoice has no line on its party".to_owned());
+    };
+    // One reference for the whole value takes the value: its amount is left to the engine, so it
+    // follows an altered value as a new invoice's single reference does.
+    let whole = party_line.bills.len() == 1;
+    for b in &party_line.bills {
+        if b.amount.side != party_line.amount.side {
+            return Err("a bill reference of the party is on the other side".to_owned());
+        }
+        draft.bills.push(BillRow {
+            kind_text: BillRow::kind_label(b.kind).to_owned(),
+            name: match b.kind {
+                BillRefKind::OnAccount => String::new(),
+                BillRefKind::New | BillRefKind::Against | BillRefKind::Advance => b.name.clone(),
+            },
+            amount_text: if whole && b.amount.amount == party_line.amount.amount {
+                String::new()
+            } else {
+                plain(b.amount.amount)
+            },
+        });
+    }
+    Ok(())
+}
+
+/// `d` as typed: no trailing zeros.
+fn decimal_text(d: Decimal) -> String {
+    d.normalize().to_string()
+}
+
+/// `amount` as an amount field reads it back: rupees and two places, no grouping.
+fn plain(amount: Paise) -> String {
+    let abs = amount.get().unsigned_abs();
+    let sign = if amount.is_negative() { "-" } else { "" };
+    format!("{sign}{}.{:02}", abs / 100, abs % 100)
+}
+
+/// The voucher an alteration of `stored` sends, from `computed` (the draft's voucher with the
+/// engine's lines): what the draft holds from `computed`, everything else as stored.
+#[must_use]
+pub(super) fn merged(stored: &Voucher, computed: Voucher) -> Voucher {
+    let mut out = stored.clone();
+    out.date = computed.date;
+    out.supply_date = computed.supply_date;
+    out.party = computed.party;
+    out.place_of_supply = computed.place_of_supply;
+    out.reverse_charge = computed.reverse_charge;
+    out.reference = computed.reference;
+    out.reference_date = computed.reference_date;
+    out.narration = computed.narration;
+    out.ledger_lines = computed.ledger_lines;
+    out.inventory_lines = computed.inventory_lines;
+    out.gst = computed.gst;
+    out.extra = computed.extra;
+    out.price_level = computed.price_level;
+    out.forex = computed.forex;
+    out
+}
+
+/// Whether the engine's voucher for the invoice as it opened, `untouched` (already [`merged`]),
+/// is the stored voucher; if not, what differs, in words.
+pub(super) fn faithful(stored: &Voucher, untouched: &Voucher) -> Result<(), String> {
+    if stored == untouched {
+        return Ok(());
+    }
+    let what = if stored.gst != untouched.gst {
+        "its tax as stored is not what the engine works out for the same lines"
+    } else if stored.ledger_lines != untouched.ledger_lines {
+        "its accounting lines as stored are not the ones the engine makes from the same entries"
+    } else if stored.inventory_lines != untouched.inventory_lines {
+        "its stock lines as stored are not the ones the screen makes from the same entries"
+    } else {
+        "a detail the screen does not show would change"
+    };
+    Err(format!(
+        "{what}, so saving it here would change figures nobody touched"
+    ))
+}

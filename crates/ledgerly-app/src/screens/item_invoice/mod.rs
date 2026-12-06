@@ -60,6 +60,7 @@
 
 mod alloc_panel;
 mod allocation;
+mod alter;
 mod compute;
 mod create;
 mod draft;
@@ -739,6 +740,8 @@ pub struct ItemInvoiceScreen {
     /// The price levels and the rate asked of the engine, for a sales invoice (the `price`
     /// module).
     prices: price::PriceState,
+    /// The saved invoice this screen alters, if it alters one (round s33, the `alter` module).
+    alteration: Option<Box<alter::InvoiceAlteration>>,
 }
 
 /// The API's answer on whether the invoice on screen maps to e-invoice JSON (INV-01).
@@ -857,9 +860,70 @@ impl ItemInvoiceScreen {
             order: order::OrderState::default(),
             prices: price::PriceState::default(),
             marked: false,
+            alteration: None,
         };
         screen.focus = screen.first_field();
         Ok(Outcome::Value(screen))
+    }
+
+    /// Opens saved invoice `id` for alteration (round s33; the `alter` module): the draft holds
+    /// its party, place, lines, bill references and narration in its own mode, and saving sends
+    /// `AlterVoucher` for the same id with the tax the engine works out again.
+    ///
+    /// `Unsupported` when the screen does not enter the voucher's kind, or cannot hold the voucher
+    /// without losing something; the caller shows the voucher for display instead.
+    ///
+    /// # Errors
+    /// [`OpenError`] when the voucher or its type is missing, or the type is inactive.
+    pub fn alter(
+        books: &Books,
+        id: ledgerly_core::VoucherId,
+        fy: FinancialYear,
+    ) -> Result<Outcome<Self>, OpenError> {
+        let stored = books
+            .vouchers
+            .get(&id)
+            .ok_or(OpenError::UnknownVoucher(id))?;
+        let mode = match stored.mode {
+            VoucherMode::ItemInvoice => InvoiceMode::Item,
+            VoucherMode::AccountingInvoice | VoucherMode::AsVoucher => InvoiceMode::Accounting,
+        };
+        let mut screen = match Self::open_in(books, stored.type_id, fy, stored.date, mode)? {
+            Outcome::Value(screen) => screen,
+            Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
+        };
+        let draft = match alter::draft_of(stored, books, screen.draft.number_required) {
+            Outcome::Value(draft) => draft,
+            Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
+        };
+        screen.draft = draft.clone();
+        screen.extras.altering = Some(stored.id);
+        screen.focus = screen.first_field();
+        screen.alteration = Some(Box::new(alter::InvoiceAlteration {
+            stored: stored.clone(),
+            opened: draft,
+            faithful: None,
+            checking: None,
+            saved: false,
+        }));
+        Ok(Outcome::Value(screen))
+    }
+
+    /// The saved invoice this screen alters, if it alters one.
+    #[must_use]
+    pub fn altering(&self) -> Option<&Voucher> {
+        self.alteration.as_ref().map(|a| &a.stored)
+    }
+
+    /// Why the invoice open for alteration cannot be saved here: the engine's lines for it, as it
+    /// opened, are not the stored ones (the `alter` module). `None` while the engine has not
+    /// answered, and for an invoice it reproduces.
+    #[must_use]
+    pub fn alteration_refused(&self) -> Option<&str> {
+        match self.alteration.as_ref()?.faithful.as_ref()? {
+            Ok(()) => None,
+            Err(why) => Some(why),
+        }
     }
 
     /// The invoice being entered.
@@ -1177,7 +1241,15 @@ impl ItemInvoiceScreen {
                 return Err("Tax has not been computed for this invoice yet.".to_owned());
             }
         };
-        Ok(with_engine_lines(voucher, block))
+        let computed = with_engine_lines(voucher, block);
+        match &self.alteration {
+            None => Ok(computed),
+            Some(a) => match &a.faithful {
+                Some(Ok(())) => Ok(alter::merged(&a.stored, computed)),
+                Some(Err(why)) => Err(why.clone()),
+                None => Err(crate::i18n::t("invoice.alter.checking")),
+            },
+        }
     }
 
     /// Ctrl+A: queues the voucher for the host when the engine's answer for this exact invoice is
@@ -1454,6 +1526,11 @@ impl ItemInvoiceScreen {
     /// taxes an as-voucher entry for those, and a note keeps its two modes (product choice).
     #[must_use]
     pub fn mode_choices(&self) -> Vec<InvoiceMode> {
+        // The mode of a saved invoice does not change in alteration (the accounting FAQ,
+        // help.tallysolutions.com/tally-prime/accounting/accounting-faq/, read 2026-12-06).
+        if self.alteration.is_some() {
+            return vec![self.draft.mode];
+        }
         match self.draft.kind {
             InvoiceKind::Sales | InvoiceKind::Purchase => vec![
                 InvoiceMode::Item,
@@ -1478,6 +1555,10 @@ impl ItemInvoiceScreen {
     /// help.tallysolutions.com/tally-prime/purchase-process/purchase-goods-and-services-tally/,
     /// read 2026-11-26). The pages do not describe the list; this is our own chooser.
     pub fn open_mode_list(&mut self) {
+        if self.alteration.is_some() {
+            self.mode_list = None;
+            return self.fail(crate::i18n::t("invoice.alter.mode_stays"));
+        }
         if self.mode_list.is_some() {
             self.mode_list = None;
             return;
@@ -1593,6 +1674,10 @@ impl ItemInvoiceScreen {
     /// `true` when nothing was typed since the screen opened or since the last save: Esc then
     /// closes without asking (UX review F-07).
     pub(super) fn untouched(&self) -> bool {
+        if let Some(a) = &self.alteration {
+            // An alteration is untouched while the draft is as it opened.
+            return a.opened == self.draft;
+        }
         self.draft.is_blank() || self.saved_start.as_ref() == Some(&self.draft)
     }
 

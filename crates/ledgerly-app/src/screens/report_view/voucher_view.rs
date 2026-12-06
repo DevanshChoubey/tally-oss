@@ -703,8 +703,18 @@ impl VoucherViewScreen {
         let fy = ledgerly_core::FinancialYear {
             start: books.company.fy_start,
         };
-        match crate::screens::voucher_entry::VoucherEntryScreen::alter(books, self.id, fy) {
-            Ok(Outcome::Value(screen)) => Some(ScreenAction::Replace(Box::new(screen))),
+        let opened = match alteration_screen_of(books, self.id) {
+            AlterOn::Invoice => {
+                crate::screens::item_invoice::ItemInvoiceScreen::alter(books, self.id, fy)
+                    .map(|o| o.map(|s| Box::new(s) as Box<dyn crate::Screen>))
+            }
+            AlterOn::Entry => {
+                crate::screens::voucher_entry::VoucherEntryScreen::alter(books, self.id, fy)
+                    .map(|o| o.map(|s| Box::new(s) as Box<dyn crate::Screen>))
+            }
+        };
+        match opened {
+            Ok(Outcome::Value(screen)) => Some(ScreenAction::Replace(screen)),
             Ok(Outcome::Unsupported(u)) => {
                 self.alter = Alter::Refused(u.reason);
                 None
@@ -1642,5 +1652,45 @@ impl Screen for VoucherViewScreen {
             },
         }
         ScreenAction::Stay
+    }
+}
+
+/// The entry screen a voucher opens on for alteration.
+enum AlterOn {
+    /// The accounting entry screen (contra, payment, receipt, journal and the other voucher kinds
+    /// it refuses with its reason).
+    Entry,
+    /// The invoice screen: sales, purchase, credit and debit notes (round s33).
+    Invoice,
+}
+
+/// Where voucher `id` opens for alteration, by its type's base kind. A voucher or type that is
+/// missing goes to the entry screen, which names what is missing.
+fn alteration_screen_of(books: &ledgerly_model::Books, id: VoucherId) -> AlterOn {
+    use ledgerly_model::BaseVoucherKind as B;
+    let base = books
+        .vouchers
+        .get(&id)
+        .and_then(|v| books.masters.voucher_types.get(&v.type_id))
+        .map(|t| t.base);
+    match base {
+        Some(B::Sales | B::Purchase | B::CreditNote | B::DebitNote) => AlterOn::Invoice,
+        Some(
+            B::Contra
+            | B::Payment
+            | B::Receipt
+            | B::Journal
+            | B::Memorandum
+            | B::ReversingJournal
+            | B::ReceiptNote
+            | B::DeliveryNote
+            | B::RejectionIn
+            | B::RejectionOut
+            | B::StockJournal
+            | B::PhysicalStock
+            | B::SalesOrder
+            | B::PurchaseOrder,
+        )
+        | None => AlterOn::Entry,
     }
 }

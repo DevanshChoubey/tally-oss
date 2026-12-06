@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Alter a saved invoice** (round s33). Enter on a sales, purchase, credit or debit note
+  invoice in the day book or a report opens it on the invoice screen for alteration, in its own
+  mode; the tax is worked out again and Ctrl+A saves it under the same number. An invoice whose
+  stored lines are not what the engine works out for the same entries is refused with the reason.
 - **Retain or remove the bank date** (round s32). Saving an altered payment, receipt or contra
   whose reconciled bank line changed amount, ledger or instrument number asks first: R removes
   the bank date (the voucher shows unreconciled again), A retains it, Esc goes back.

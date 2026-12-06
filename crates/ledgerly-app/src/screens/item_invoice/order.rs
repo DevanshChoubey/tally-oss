@@ -89,7 +89,14 @@ impl ItemInvoiceScreen {
     /// Picks `number` as the order the invoice bills, or none. The lines of the items the engine
     /// lists as pending on it carry the Order No.; an Order No. the list does not hold is not
     /// picked.
+    ///
+    /// An alteration keeps the stored Order No. (round s33): the engine's pending list already
+    /// counts the invoice being altered, so the items it lists for the order would leave out the
+    /// ones this invoice billed in full, and their lines would lose the Order No.
     pub fn set_order(&mut self, number: Option<String>) {
+        if self.alteration.is_some() {
+            return;
+        }
         self.draft.order = number.and_then(|number| {
             let items: Vec<_> = self
                 .order_lines()

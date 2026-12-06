@@ -1582,11 +1582,28 @@ Credit (`ledgerly_reports::print_text` places the engine's figures only).
   and help.tallysolutions.com/security-levels/, read 2026-12-06), not whether it opens, opens
   for display or is refused at save; display only is our choice
   (`tests/s32_voucher_alteration.rs`).
-- **FIX** (round s32) alteration of the other kinds: sales, purchase and note invoices, stock and
-  order vouchers, payroll vouchers, vouchers with a TDS or TCS line or amounts in a foreign
-  currency, and a line on a second cost category open for display only, saying why
-  (`balance-sheet.voucher-display-only`). Each needs its entry screen to open a stored voucher;
-  buildable, not reached this round.
+- **FIXED (round s33)** sales, purchase, credit and debit note invoices, item and accounting
+  mode, open on the invoice screen for alteration with Enter (mock `sales-invoice.alter`, then
+  `day-book.altered-invoice`): party, place, sales or purchase ledger, reference, stock lines with
+  their godowns and batches or the particulars, the party's bill references and the narration;
+  the engine works the tax out again and Ctrl+A sends `AlterVoucher` for the same id. The number
+  and the mode stay ("the option to change the type from Item Invoice to Accounting Invoice is not
+  provided in the voucher alteration mode", help.tallysolutions.com/tally-prime/accounting/accounting-faq/,
+  read 2026-12-06). Before the first save the engine is asked about the invoice as it opened; when
+  its lines or tax are not the stored ones (the sample's opening bills carried in without tax, an
+  invoice whose tax lines were stored in another split), the alteration is refused with the
+  reason, because saving would change figures nobody touched. Every invoice of every sample
+  company opens and saves back unchanged or is refused with a reason
+  (`ledgerly-app/tests/s33_invoice_alteration.rs`).
+- **DELIBERATE (round s33)** an invoice open for alteration shows no "balance now, after saving"
+  line and asks no next number: the engine's balance after saving would count the stored invoice
+  twice, and the number stays. The Order No. its lines carry is kept and not picked again: the
+  engine's pending list already counts the invoice being altered, so picking from it would drop
+  the Order No. from the lines this invoice billed in full.
+- **FIX** (round s32) alteration of the other kinds: stock and order vouchers, payroll vouchers,
+  vouchers with a TDS or TCS line or amounts in a foreign currency, and a line on a second cost
+  category open for display only, saying why (`balance-sheet.voucher-display-only`). Each needs
+  its entry screen to open a stored voucher; buildable, not reached yet.
 - **FIXED (round s32)** the bill-wise panel of an alteration listed the open bills as they
   stood, which already counted this voucher's own settlement: a bill the voucher settled in full
   was not listed. The panel now asks for the bills without the voucher being altered
