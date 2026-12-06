@@ -602,6 +602,20 @@
    "description": "Enter on SI/0415, a counter sale paid in cash: the invoice opens for alteration with the buyer, its lines and narration. The amount was received in Cash, which stays as saved; the bill-wise panel is not shown, since cash keeps no bills. Ctrl+A saves the change."
   },
   {
+   "id": "sales-invoice.alter-cash-credit",
+   "kind": "happy",
+   "hash": "screen=sales-invoice&state=alter-cash-credit",
+   "title": "Cash sale altered to a credit sale",
+   "description": "SI/0415 opened with Enter, its Received in box emptied and Shree Ganesh Traders typed as the party: it becomes a credit sale to the party, with the same tax (both in Maharashtra) and the party's one New Ref bill, saved under the same number."
+  },
+  {
+   "id": "sales-invoice.cash-buyer",
+   "kind": "happy",
+   "hash": "screen=sales-invoice&state=cash-buyer",
+   "title": "New cash sale with a buyer",
+   "description": "A new sale with Cash typed as the Party A/c name: Cash moves to the Received in box, and the box beside it, now Buyer, takes the counter buyer (Party Details). Enter on the buyer box left as Cash makes Cash the party, as before."
+  },
+  {
    "id": "sales-invoice.alter",
    "kind": "happy",
    "hash": "screen=sales-invoice&state=alter",
