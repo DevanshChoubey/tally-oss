@@ -119,3 +119,73 @@ fn each_exact_suggestion_on_the_sample_statement_can_be_confirmed() {
         }
     }
 }
+
+/// Every other sample constructor too: a bank line with no details there could not be matched
+/// either.
+#[test]
+fn every_sample_company_s_bank_lines_have_bank_details() {
+    type Make = fn(&std::path::Path, Clock) -> Result<Api, ledgerly_sample::SampleError>;
+    let makers: [(&str, Make); 15] = [
+        (
+            "cost_centres",
+            ledgerly_sample::cost_centres::create_with_cost_centres,
+        ),
+        ("forex", ledgerly_sample::forex::create_with_forex),
+        (
+            "composition",
+            ledgerly_sample::composition::create_composition,
+        ),
+        (
+            "composition_without_category",
+            ledgerly_sample::composition::create_composition_without_category,
+        ),
+        (
+            "negative_stock",
+            ledgerly_sample::create_allowing_negative_stock,
+        ),
+        ("without_2b", ledgerly_sample::create_without_2b),
+        ("tds", ledgerly_sample::tds::create_tds),
+        (
+            "tds_not_enabled",
+            ledgerly_sample::tds::create_tds_not_enabled,
+        ),
+        ("tds_abroad", ledgerly_sample::tds::create_tds_abroad),
+        (
+            "tds_abroad_return",
+            ledgerly_sample::tds::create_tds_abroad_return,
+        ),
+        (
+            "tds_abroad_27q",
+            ledgerly_sample::tds::create_tds_abroad_27q,
+        ),
+        ("tds_with_tcs", ledgerly_sample::tds::create_tds_with_tcs),
+        ("payroll", ledgerly_sample::payroll::create_payroll),
+        (
+            "payroll_masters",
+            ledgerly_sample::payroll::create_payroll_masters,
+        ),
+        (
+            "payroll_filed",
+            ledgerly_sample::payroll::create_payroll_filed,
+        ),
+    ];
+    let mut missing = Vec::new();
+    for (name, make) in makers {
+        let dir = tempfile::tempdir().unwrap();
+        let api = make(
+            &dir.path().join("s.ledgerly"),
+            Clock::Fixed(OffsetDateTime::UNIX_EPOCH),
+        )
+        .unwrap();
+        let books = books(&api);
+        for v in books.vouchers.values() {
+            if v.ledger_lines
+                .iter()
+                .any(|l| is_bank(&books, l.ledger) && l.bank.is_none())
+            {
+                missing.push(format!("{name}: {}", v.number.clone().unwrap_or_default()));
+            }
+        }
+    }
+    assert_eq!(missing, Vec::<String>::new());
+}

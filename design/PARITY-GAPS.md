@@ -646,7 +646,9 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   RC/0215, PY/0316 and CT/0021, and RC/0219, was refused ("the voucher has no bank line to
   match"). Each now names the instrument the statement's own words give (NEFT, or Other for
   BILLPAY and ATM WDL), and the loader refuses a bank line without details
-  (`ledgerly-sample/tests/s32_bank_details.rs`).
+  (`ledgerly-sample/tests/s32_bank_details.rs`). The other sample companies had the same gap:
+  the dollar contra (CT/0022) and the TDS and salary-tax payments, which the API's payment
+  drafts make with no bank details, now carry an Other instrument, not yet cleared.
 - **LATER (AI)** `bank.suggested-ledger` (a new ledger for unexplained lines).
 - **LATER (AI)** the cloud prompt for bank lines: the cloud provider refuses (`match_bank_line`'s
   default). A line whose read failed is not asked again with the same provider and model

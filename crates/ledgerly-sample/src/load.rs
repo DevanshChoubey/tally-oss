@@ -1123,3 +1123,114 @@ fn bank_details(
     }
     Ok(bank)
 }
+
+/// `v` with bank details on each line of `bank` that has none: an electronic transfer the sample
+/// names no kind for, not yet cleared. The engine matches a voucher to the bank only through
+/// these details (round s32), and the drafts the API makes for a tax payment leave them to the
+/// person.
+pub(crate) fn with_bank_details(mut v: Voucher, bank: LedgerId) -> Voucher {
+    for l in &mut v.ledger_lines {
+        if l.ledger == bank && l.bank.is_none() {
+            l.bank = Some(Box::new(BankAllocation {
+                instrument: InstrumentKind::Other,
+                instrument_number: None,
+                instrument_date: None,
+                bank_date: None,
+                favouring: None,
+            }));
+        }
+    }
+    v
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(
+        clippy::unwrap_used,
+        clippy::panic,
+        reason = "test code: rule B2 lets tests unwrap and panic"
+    )]
+
+    use super::*;
+
+    fn info(bank: bool) -> LedgerInfo {
+        LedgerInfo {
+            id: LedgerId(1),
+            credit_days: None,
+            bill_wise: false,
+            bank,
+            state: None,
+        }
+    }
+
+    fn line(chq: Option<&str>, instrument: Option<InstrumentSeed>) -> LineSeed {
+        LineSeed {
+            ledger: "bank".to_owned(),
+            amount: "100.00".to_owned(),
+            new_bill: None,
+            against: None,
+            chq: chq.map(str::to_owned),
+            cleared_days: None,
+            instrument,
+        }
+    }
+
+    fn day() -> Date {
+        Date::from_calendar_date(2026, time::Month::November, 3).unwrap()
+    }
+
+    fn refusal(result: Result<Option<BankAllocation>, SampleError>) -> String {
+        match result {
+            Err(SampleError::Value { reason, .. }) => reason,
+            other => panic!("expected a refusal, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn a_cheque_and_an_instrument_on_one_line_are_refused() {
+        let l = line(Some("004512"), Some(InstrumentSeed::Neft));
+        assert_eq!(
+            refusal(bank_details(&info(true), "v", &l, day(), None)),
+            "a bank line has a cheque or an instrument, not both"
+        );
+    }
+
+    #[test]
+    fn a_bank_line_without_details_is_refused() {
+        let l = line(None, None);
+        assert_eq!(
+            refusal(bank_details(&info(true), "v", &l, day(), None)),
+            "a line on a bank ledger needs its bank details: chq, instrument or cleared_days"
+        );
+    }
+
+    #[test]
+    fn details_on_a_line_off_the_bank_are_refused() {
+        for (l, cleared) in [
+            (line(Some("004512"), None), None),
+            (line(None, Some(InstrumentSeed::Upi)), None),
+            (line(None, None), Some(day())),
+        ] {
+            assert_eq!(
+                refusal(bank_details(&info(false), "v", &l, day(), cleared)),
+                "chq, instrument and cleared_days are for a line on a bank ledger"
+            );
+        }
+    }
+
+    #[test]
+    fn an_instrument_line_keeps_its_kind_and_bank_date() {
+        let l = line(None, Some(InstrumentSeed::Rtgs));
+        let got = bank_details(&info(true), "v", &l, day(), Some(day())).unwrap();
+        assert_eq!(
+            got,
+            Some(BankAllocation {
+                instrument: InstrumentKind::Rtgs,
+                instrument_number: None,
+                instrument_date: None,
+                bank_date: Some(day()),
+                favouring: None,
+            })
+        );
+    }
+}
