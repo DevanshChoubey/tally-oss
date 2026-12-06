@@ -372,6 +372,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Bill-wise details of an altered voucher** (round s32). The bills listed when altering a
+  payment, receipt or journal count the bills without that voucher, so a bill it settled shows
+  what it settled open again.
 - **A saved voucher can be corrected** (round s32). Enter on a voucher in the day book or a report
   opens a contra, payment, receipt, journal, memorandum or reversing journal on its entry screen
   for alteration; Ctrl+A saves the change to the same voucher, which keeps its type and number.

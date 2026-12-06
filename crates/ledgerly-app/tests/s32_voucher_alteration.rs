@@ -544,3 +544,52 @@ fn saving_an_altered_reconciled_voucher_asks_to_remove_or_retain_the_bank_date()
     let sent = screen.take_save_request().unwrap();
     assert_eq!(bank_dates(&sent), vec![cleared]);
 }
+
+/// The bill-wise panel of an alteration lists the bills as they stand without this voucher, so a
+/// bill it settled shows what it settled open again. Provenance: derived from the sample
+/// (assets/godavari.toml): PY/0318 pays Kaveri Packaging 50,000.00 against KP/2198, so KP/2198
+/// is open 50,000.00 more without it than with it (a bill's open amount is the signed sum of its
+/// allocations).
+#[test]
+fn the_bill_panel_of_an_alteration_counts_the_bills_without_this_voucher() {
+    let (_dir, api) = sample();
+    let b = books(&api);
+    let id = id_of(&b, "PY/0318");
+    let Ok(Outcome::Value(mut screen)) = VoucherEntryScreen::alter(&b, id, fy()) else {
+        panic!("PY/0318 opens")
+    };
+    for _ in 0..8 {
+        if matches!(
+            screen.focus(),
+            ledgerly_app::screens::voucher_entry::Field::Bill(_)
+        ) {
+            break;
+        }
+        screen.submit(&b.masters);
+    }
+    let open = |bills: &[ledgerly_api::OpenBill]| {
+        bills
+            .iter()
+            .find(|bill| bill.name == "KP/2198")
+            .map_or(Paise::ZERO, |bill| bill.open.amount)
+    };
+    let Some(Ok(Outcome::Value(listed))) = screen.read_open_bills(&api) else {
+        panic!("the panel asks for the open bills")
+    };
+    let kaveri = b
+        .masters
+        .ledgers
+        .values()
+        .find(|l| l.name.starts_with("Kaveri Packaging"))
+        .unwrap()
+        .id;
+    let Ok(Outcome::Value(now)) = api.open_bills(kaveri, time::macros::date!(2026 - 11 - 20))
+    else {
+        panic!("open bills")
+    };
+    assert_eq!(
+        open(&listed).get() - open(&now).get(),
+        5_000_000,
+        "KP/2198 with PY/0318's 50,000.00 open again"
+    );
+}

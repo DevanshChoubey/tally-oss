@@ -267,6 +267,7 @@ impl VoucherEntryScreen {
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
         };
         screen.draft = draft.clone();
+        screen.extras.altering = Some(stored.id);
         screen.alteration = Some(Box::new(Alteration {
             stored: stored.clone(),
             opened: draft,
@@ -788,6 +789,21 @@ impl VoucherEntryScreen {
         };
         let date = parse_entry_date(&self.draft.date_text, self.fy).ok()?;
         self.extras.open_bills_for(*ledger, date)
+    }
+
+    /// Asks `api` for the open bills the bill-wise details list, as the worker does: `None` while
+    /// no bill-wise details are open.
+    pub fn read_open_bills(
+        &self,
+        api: &ledgerly_api::Api,
+    ) -> Option<Result<Outcome<Vec<ledgerly_api::OpenBill>>, String>> {
+        let (ledger, date) = self.open_bills_request()?;
+        Some(crate::screens::item_invoice::extras::fetch_open_bills(
+            api,
+            ledger,
+            date,
+            self.extras.altering,
+        ))
     }
 
     /// Hands in the open bills of `ledger` on the voucher's date, as the engine would answer.

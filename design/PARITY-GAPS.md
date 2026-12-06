@@ -1565,9 +1565,11 @@ Credit (`ledgerly_reports::print_text` places the engine's figures only).
   currency, and a line on a second cost category open for display only, saying why
   (`balance-sheet.voucher-display-only`). Each needs its entry screen to open a stored voucher;
   buildable, not reached this round.
-- **FIX** (round s32) the bill-wise panel of an alteration lists the open bills as they stand,
-  which already counts this voucher's own settlement: a bill the voucher settled in full is not
-  listed, though its Agst Ref is kept and saved unchanged.
+- **FIXED (round s32)** the bill-wise panel of an alteration listed the open bills as they
+  stood, which already counted this voucher's own settlement: a bill the voucher settled in full
+  was not listed. The panel now asks for the bills without the voucher being altered
+  (`open_bills_without`), so a bill it settled shows what it settled open again, as in a new
+  voucher (`ledgerly-engine/tests/e7_bills.rs`, `tests/s32_voucher_alteration.rs`).
 - **DELIBERATE** Ctrl+P on the entry screen prints only the voucher this screen saved; unsaved lines get "Save the voucher first with Ctrl+A", a screen that saved nothing says so.
   Printing a voucher opened from a list is the voucher view's Ctrl+P (above).
 - **DELIBERATE** Alt+P is not bound: the help page lists it as the Print menu (printer set-up), not as

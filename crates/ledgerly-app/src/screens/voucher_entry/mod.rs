@@ -429,7 +429,9 @@ impl VoucherEntryScreen {
 
     /// The ledger and date the open bills are asked for: the line whose bill-wise details are
     /// open.
-    fn open_bills_request(&self) -> Option<(ledgerly_core::LedgerId, ledgerly_core::Date)> {
+    pub(super) fn open_bills_request(
+        &self,
+    ) -> Option<(ledgerly_core::LedgerId, ledgerly_core::Date)> {
         let panel = self.panel?;
         let LedgerRef::Chosen(ledger) = self.draft.rows.get(panel.row)?.ledger.as_ref()? else {
             return None;

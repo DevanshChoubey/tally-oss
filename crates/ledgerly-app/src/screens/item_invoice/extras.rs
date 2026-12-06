@@ -4,7 +4,7 @@
 //! nothing to them (rule C4).
 
 use ledgerly_api::{Api, BalanceChange, InvoicedAgainst, OpenBill};
-use ledgerly_core::{Date, LedgerId, Outcome, VoucherTypeId};
+use ledgerly_core::{Date, LedgerId, Outcome, VoucherId, VoucherTypeId};
 use ledgerly_model::{BaseVoucherKind, Voucher};
 
 use crate::worker::{ApiWorker, Poll, Ticket};
@@ -53,11 +53,28 @@ pub(crate) struct Extras {
     /// The open bills of that ledger on that date, when the engine gave them.
     pub(crate) open: Option<Vec<OpenBill>>,
     open_ticket: Option<((LedgerId, Date), Ticket<OpenReply>)>,
+    /// The stored voucher being altered, whose own allocations the open bills leave out.
+    pub(crate) altering: Option<VoucherId>,
     /// What the invoiced answer is for.
     invoiced_for: Option<InvoicedKey>,
     /// The invoice the note is against, when the engine found it.
     pub(crate) invoiced: Option<InvoicedAgainst>,
     invoiced_ticket: Option<(InvoicedKey, Ticket<InvoicedReply>)>,
+}
+
+/// The bills of `ledger` open on `date`, as the bill-wise details list them: for an alteration,
+/// without the stored voucher's own allocations ([`Api::open_bills_without`]).
+pub(crate) fn fetch_open_bills(
+    api: &Api,
+    ledger: LedgerId,
+    date: Date,
+    altering: Option<VoucherId>,
+) -> OpenReply {
+    match altering {
+        Some(voucher) => api.open_bills_without(ledger, date, voucher),
+        None => api.open_bills(ledger, date),
+    }
+    .map_err(|e| e.to_string())
 }
 
 impl Extras {
@@ -182,8 +199,9 @@ impl Extras {
         };
         if self.open_ticket.is_none() && self.open_for != Some(key) {
             let (ledger, date) = key;
-            let ticket = worker
-                .run(move |api: &mut Api| api.open_bills(ledger, date).map_err(|e| e.to_string()));
+            let altering = self.altering;
+            let ticket =
+                worker.run(move |api: &mut Api| fetch_open_bills(api, ledger, date, altering));
             self.open_ticket = Some((key, ticket));
         }
         self.open_ticket.is_some()
