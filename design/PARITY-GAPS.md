@@ -1789,7 +1789,11 @@ Credit (`ledgerly_reports::print_text` places the engine's figures only).
   is not its foreign amount at its rate. Combining them on the screen before the engine works TDS
   in a foreign currency would risk exactly that, so the voucher stays display only with the reason.
   Still buildable (engine first: the duty line and the party's foreign amount in the currency, then
-  the screen), queued.
+  the screen), queued. Checked further: the engine refuses to post a voucher whose recorded foreign
+  amount is not its line's rupee amount at the rate (`ledgerly-engine` `forex_vouchers.rs`
+  `check_entry`), so a party in a foreign currency with TDS taken off its rupee amount is never
+  stored; TDS on a sum to a non-resident in a foreign currency, which the product deducts, cannot be
+  posted today. That engine gap is the item; the alteration follows it.
 - **FIXED (round s34)** a voucher with a stock line in a foreign currency (an item rate typed with
   the currency symbol, help.tallysolutions.com/create-and-print-a-sales-invoice-with-foreign-currency/)
   opened for display only: the invoice screen's alteration refused any invoice with amounts in a
