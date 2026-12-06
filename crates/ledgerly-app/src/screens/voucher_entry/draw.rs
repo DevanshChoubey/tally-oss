@@ -488,9 +488,11 @@ impl VoucherEntryScreen {
         let skip = usize::from(single);
         let focused_row = match self.focus {
             Field::Ledger(i) | Field::Amount(i) => Some(i),
-            Field::Bill(_) | Field::RefKind(_) | Field::RefName(_) | Field::RefAmount(_) => {
-                self.panel.map(|p| p.row)
-            }
+            Field::Bill(_)
+            | Field::RefKind(_)
+            | Field::RefName(_)
+            | Field::RefDue(_)
+            | Field::RefAmount(_) => self.panel.map(|p| p.row),
             Field::CostCentre(_) | Field::CostAmount(_) => self.cost_panel,
             Field::Date | Field::Mode | Field::Narration => None,
         };

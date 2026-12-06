@@ -6,14 +6,22 @@
 //! <https://help.tallysolutions.com/advances-received/>, read 2026-11-29), on every voucher kind
 //! whose ledger tracks bills.
 //!
+//! A New Ref or an Advance also takes "Due Date or Credit Days" (round s32): the Bill-wise
+//! Details screen of an invoice asks it
+//! (<https://help.tallysolutions.com/docs/te9rel49/03_VOUCHER_ENTRY_IN_TALLY/01_Accounting_Vouchers/Print_Pymt_Rcpt_JV_Due_Date.htm>,
+//! read 2026-12-06: "enter the Due Date or Credit Days", for New Ref, Agst Ref and Advance). A
+//! reference typed by hand here is never an open bill's Agst Ref (those have their own rows), so
+//! only New Ref and Advance ask it. A number is credit days ("30 days"); a date is the due date.
+//!
 //! Nothing here adds the parts up for display. The screen refuses to accept the details when the
 //! parts do not add up to the line, and the engine checks again when it posts (`ledgerly-model`
 //! `validate.rs`, `check_line_bills`; Against references with `ledgerly_engine::bills`).
 
-use ledgerly_core::{DrCr, Paise, SignedAmount};
+use ledgerly_core::{Date, DrCr, FinancialYear, Paise, SignedAmount};
 use ledgerly_model::{BillAllocation, BillRefKind};
 
 use super::amount::eval_amount;
+use super::date::{format_entry_date, parse_entry_date};
 use super::display::format_amount;
 use super::draft::{DraftError, DraftRow};
 use super::draw::{Cx, FieldSpec, text_field};
@@ -35,6 +43,53 @@ pub struct RefDraft {
     pub name: String,
     /// The part of the line, in rupees as typed.
     pub amount_text: String,
+    /// The due date (dd-mm-yyyy) or credit days ("30 days"); blank for neither (round s32).
+    pub due_text: String,
+}
+
+/// What a due date or credit days text reads as.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Due {
+    /// Nothing typed.
+    None,
+    /// A number of credit days.
+    Days(u32),
+    /// A due date.
+    Date(Date),
+}
+
+/// Reads `text` as credit days ("30", "30 days", "1 day") or, given `fy`, as a date typed the way
+/// the voucher's date is; `None` when it is neither. Without `fy` only a full dd-mm-yyyy date
+/// reads (the form Enter writes).
+fn read_due(text: &str, fy: Option<FinancialYear>) -> Option<Due> {
+    let t = text.trim();
+    if t.is_empty() {
+        return Some(Due::None);
+    }
+    let number = t
+        .strip_suffix("days")
+        .or_else(|| t.strip_suffix("day"))
+        .unwrap_or(t)
+        .trim();
+    if !number.is_empty() && number.chars().all(|c| c.is_ascii_digit()) {
+        return number.parse().ok().map(Due::Days);
+    }
+    if let Some(fy) = fy {
+        parse_entry_date(t, fy).ok().map(Due::Date)
+    } else {
+        let format = time::macros::format_description!("[day]-[month]-[year]");
+        Date::parse(t, format).ok().map(Due::Date)
+    }
+}
+
+/// The text Enter writes for `due`.
+fn due_label(due: Due) -> String {
+    match due {
+        Due::None => String::new(),
+        Due::Days(1) => "1 day".to_owned(),
+        Due::Days(n) => format!("{n} days"),
+        Due::Date(d) => format_entry_date(d),
+    }
 }
 
 impl RefDraft {
@@ -44,6 +99,7 @@ impl RefDraft {
         self.kind_text.trim().is_empty()
             && self.name.trim().is_empty()
             && self.amount_text.trim().is_empty()
+            && self.due_text.trim().is_empty()
     }
 }
 
@@ -80,11 +136,25 @@ pub(super) fn ref_allocation(
     if amount.is_zero() {
         return Err(DraftError::ZeroAmount { line });
     }
+    let due = match kind {
+        BillRefKind::New | BillRefKind::Advance => {
+            read_due(&r.due_text, None).ok_or_else(|| DraftError::RefDue {
+                line,
+                typed: r.due_text.trim().to_owned(),
+            })?
+        }
+        BillRefKind::Against | BillRefKind::OnAccount => Due::None,
+    };
+    let (due_date, credit_days) = match due {
+        Due::None => (None, None),
+        Due::Days(n) => (None, Some(n)),
+        Due::Date(d) => (Some(d), None),
+    };
     Ok(BillAllocation {
         kind,
         name,
-        due_date: None,
-        credit_days: None,
+        due_date,
+        credit_days,
         amount: SignedAmount { amount, side },
     })
 }
@@ -121,6 +191,14 @@ impl VoucherEntryScreen {
     pub fn set_ref_name_text(&mut self, k: usize, text: &str) {
         if let Some(r) = self.ref_mut(k) {
             text.clone_into(&mut r.name);
+        }
+    }
+
+    /// Types `text` into the due date or credit days of reference `k` of the open bill-wise
+    /// details.
+    pub fn set_ref_due_text(&mut self, k: usize, text: &str) {
+        if let Some(r) = self.ref_mut(k) {
+            text.clone_into(&mut r.due_text);
         }
     }
 
@@ -205,6 +283,23 @@ impl VoucherEntryScreen {
         if let Some(r) = self.ref_mut(k) {
             r.name = name;
         }
+        match kind {
+            Some(BillRefKind::New | BillRefKind::Advance) => self.go(Field::RefDue(k)),
+            Some(BillRefKind::Against | BillRefKind::OnAccount) | None => self.open_ref_amount(k),
+        }
+    }
+
+    /// Enter on a due date or credit days: written out ("30 days", dd-mm-yyyy), then the amount.
+    pub(super) fn submit_ref_due(&mut self, k: usize) {
+        let typed = self
+            .ref_mut(k)
+            .map_or_else(String::new, |r| r.due_text.clone());
+        let Some(due) = read_due(&typed, Some(self.fy)) else {
+            return self.fail("Type the credit days (30) or the due date (dd-mm-yyyy).");
+        };
+        if let Some(r) = self.ref_mut(k) {
+            r.due_text = due_label(due);
+        }
         self.open_ref_amount(k);
     }
 
@@ -274,10 +369,12 @@ impl VoucherEntryScreen {
             }
             Field::RefKind(k) => Field::RefAmount(k.saturating_sub(1)),
             Field::RefName(k) => Field::RefKind(k),
-            Field::RefAmount(k) if self.ref_kind(k) == Some(BillRefKind::OnAccount) => {
-                Field::RefKind(k)
-            }
-            Field::RefAmount(k) => Field::RefName(k),
+            Field::RefDue(k) => Field::RefName(k),
+            Field::RefAmount(k) => match self.ref_kind(k) {
+                Some(BillRefKind::OnAccount) => Field::RefKind(k),
+                Some(BillRefKind::New | BillRefKind::Advance) => Field::RefDue(k),
+                Some(BillRefKind::Against) | None => Field::RefName(k),
+            },
             Field::Date
             | Field::Ledger(_)
             | Field::Amount(_)
@@ -290,7 +387,7 @@ impl VoucherEntryScreen {
     }
 
     /// The table of other references drawn as the mock's second `table.t`: Other references
-    /// (the type), Name and Amount, one selected line per reference that holds anything or has
+    /// (the type), Name, Due or days (round s32) and Amount, one selected line per reference that holds anything or has
     /// the keyboard, then the quiet line.
     #[expect(
         clippy::too_many_lines,
@@ -311,7 +408,8 @@ impl VoucherEntryScreen {
         let total = ui.available_width();
         let kind_w = 110.0_f32;
         let amount_w = 120.0_f32;
-        let name_w = total - kind_w - amount_w;
+        let due_w = 96.0_f32;
+        let name_w = total - kind_w - due_w - amount_w;
         ui.add_space(8.0);
         let (head, _) = ui.allocate_exact_size(vec2(total, T_HEAD_HEIGHT), egui::Sense::hover());
         for (x, align, label) in [
@@ -324,6 +422,11 @@ impl VoucherEntryScreen {
                 head.left() + kind_w + CELL_PAD_X,
                 Align2::LEFT_CENTER,
                 "Name",
+            ),
+            (
+                head.left() + kind_w + name_w + CELL_PAD_X,
+                Align2::LEFT_CENTER,
+                "Due or days",
             ),
             (head.right() - CELL_PAD_X, Align2::RIGHT_CENTER, "Amount"),
         ] {
@@ -346,7 +449,7 @@ impl VoucherEntryScreen {
                 .is_some_and(|r| !r.is_blank());
             let on_it = matches!(
                 cx.focus,
-                Field::RefKind(j) | Field::RefName(j) | Field::RefAmount(j) if j == k
+                Field::RefKind(j) | Field::RefName(j) | Field::RefDue(j) | Field::RefAmount(j) if j == k
             );
             if !filled && !on_it {
                 continue;
@@ -375,6 +478,10 @@ impl VoucherEntryScreen {
                 ),
                 Rect::from_min_size(
                     egui::pos2(line.left() + kind_w + name_w, line.top() + 2.0),
+                    vec2(due_w - 6.0, T_ROW_HEIGHT - 5.0),
+                ),
+                Rect::from_min_size(
+                    egui::pos2(line.left() + kind_w + name_w + due_w, line.top() + 2.0),
                     vec2(amount_w - 4.0, T_ROW_HEIGHT - 5.0),
                 ),
             ];
@@ -389,6 +496,12 @@ impl VoucherEntryScreen {
                     id: base.with(("ref-name", k)),
                     field: Field::RefName(k),
                     name: "Reference name",
+                    hint: "",
+                },
+                FieldSpec {
+                    id: base.with(("ref-due", k)),
+                    field: Field::RefDue(k),
+                    name: "Due date or credit days",
                     hint: "",
                 },
                 FieldSpec {
@@ -408,9 +521,14 @@ impl VoucherEntryScreen {
             let shown = eval_amount(&r.amount_text)
                 .ok()
                 .filter(|p| plain && (cx.focus != Field::RefAmount(k) || canonical(*p)));
-            let texts: [&mut String; 3] = [&mut r.kind_text, &mut r.name, &mut r.amount_text];
+            let texts: [&mut String; 4] = [
+                &mut r.kind_text,
+                &mut r.name,
+                &mut r.due_text,
+                &mut r.amount_text,
+            ];
             for (c, ((cell, spec), text)) in cells.iter().zip(specs.iter()).zip(texts).enumerate() {
-                let numeric = c == 2;
+                let numeric = c == 3;
                 ui.scope_builder(
                     UiBuilder::new()
                         .max_rect(*cell)

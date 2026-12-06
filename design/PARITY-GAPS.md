@@ -691,11 +691,17 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
 - **DELIBERATE** the app draws the empty Type box of the next reference under the typed ones (the
   keyboard is on it); the mock's `journal.bill-wise` shows only the hint row there. The popup's
   words are English only, like the bill and cost-centre popups before it.
-- **FIX** on this screen, a Dr or Cr and a due date (credit period) per reference: each
-  reference takes the line's side, and a New Ref typed here is saved without a due date or credit
-  days (the voucher model and the XML import carry both; the screen has no column for them yet).
-  Round s32 audit: the voucher model and the import already carry both; the column is our own
-  feature, not a missing source; it waits for a round.
+- **FIXED (round s32)** a due date or credit days per reference: "Due Date or Credit Days" in the
+  Bill-wise Details screen (help.tallysolutions.com/docs/te9rel49/03_VOUCHER_ENTRY_IN_TALLY/01_Accounting_Vouchers/Print_Pymt_Rcpt_JV_Due_Date.htm,
+  read 2026-12-06; for New Ref, Agst Ref and Advance). A New Ref or Advance typed here asks it
+  after the name, in a "Due or days" column: a number is credit days ("30 days"), a date the due
+  date (dd-mm-yyyy), saved on the bill allocation; anything else is refused and Enter stays. A hand
+  typed Agst Ref is never an open bill's (those have their own rows), so it asks none. Mock
+  `journal.bill-wise`; `ledgerly-app/tests/s25_entry_bill_refs.rs`. Two assertions of that file
+  changed: Enter after a New Ref's or Advance's name now goes to the due date, then the amount.
+- **NOT BUILT** a Dr or Cr per reference: each reference takes the line's side. No page read shows
+  a Dr/Cr column on the Bill-wise Details screen (the due-date page above names none), so the
+  column waits on a page that shows it.
 
 ### Interest calculation (round s25)
 
@@ -1007,12 +1013,19 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   city, state and PIN. The mock's not-ready state is a buyer with no PIN: the capture removes Shree
   Ganesh Traders' PIN from a copy of the sample (`Fixture::GodavariBuyerNoPin`), and the reason is the
   API's: "the buyer Shree Ganesh Traders has no PIN code (Pin is required)".
-- **FIX** in accounting and as-voucher modes the app still draws the Buyer's order no. and
-  e-Invoice cells (the mock's `sales-invoice.as-voucher` draws neither); the cell then says "Not ready:
-  an accounting invoice has no items to list (ItemList needs HSN codes)", which is the API's true
-  answer. Hiding the cells in those modes is a layout change left for the mock and app to agree on.
-  Round s32 audit: hiding the cells as the mock does is our own feature, not a missing source; it
-  waits for a round.
+- **FIXED (round s32)** as voucher, the head is the date, the voucher's Reference no., the place of
+  supply and the party's GSTIN, as the mock's `sales-invoice.as-voucher` draws it, with no e-Invoice
+  cell. The reference is the product's voucher "Reference No.": "How can I add Reference No. during
+  voucher entry?" (help.tallysolutions.com/tally-prime/accounting/accounting-faq/, read 2026-12-06)
+  answers F12 "Provide Supplier Inv/Ref No. and Date" for all vouchers, or Ctrl+I for one; the
+  sales page (help.tallysolutions.com/sales-of-goods-services/, read 2026-12-06) names no other
+  head field as voucher. Enter goes from the place to the reference, then to the first ledger line
+  (`ledgerly-app/tests/s16_as_voucher_screen.rs`, `s17_party_line.rs`).
+- **DELIBERATE** the Reference no. is always shown as voucher: the FAQ does not say whether the F12
+  option is on by default, and Ledgerly has no per-voucher-type F12 options yet; an empty field
+  saves nothing.
+  The accounting invoice keeps both cells, as the mock's accounting states do; there the e-Invoice
+  cell gives the API's true answer ("an accounting invoice has no items to list").
 - **DELIBERATE** the mock's "upload: v1.1" note is shown only beside "JSON ready"; upload itself has no
   network and is the user's step on the IRP bulk-upload page (help.tallysolutions.com/generate-e-invoice-offline-tallyhelp/,
   read 2026-11-26). A credit note maps as CRN, naming the invoice its reference points to in
@@ -1030,8 +1043,13 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   Round s32 audit: the product documents it (page above): our own feature, not a missing source; it
   waits for a round.
 - **DELIBERATE** the sample GSTIN is synthetic and the rule pack reads "2026.1-slabs".
-- **FIX** the toast has no Undo Ctrl+Z: no undo exists.
-  Round s32 audit: our own feature, not a missing source; it waits for a round.
+- **DELIBERATE (round s32, was FIX)** the save toast has no Undo Ctrl+Z: the product keeps no undo
+  of a saved voucher. It opens the previously saved one with Page Up, cancels it with Alt+X and
+  deletes it with Alt+D (help.tallysolutions.com/keyboard-shortcuts-tally-prime/, read 2026-12-01
+  and 2026-12-05; the Day Book page says a cancelled voucher's "number gets retained"). The mock's
+  toast (index.html, `toast()`) and the app's save notice (`shell/voucher_note.rs`,
+  `ledgerly-api/src/save_feedback.rs`) offer Open (Page Up), Cancel and Delete as the engine allows
+  them; an Undo would be a key the product does not have.
 - **DELIBERATE** the empty tax box shows dashes, not 0.00, until the engine has answered (never a
   wrong number); the rate shows as typed because rate parsing stays strict.
 - **DELIBERATE** the party list offers every ledger, recents first: the page
@@ -1316,8 +1334,12 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   masters and vouchers from an XML file.
 - **FIX** the import screen's step-by-step path (the five-step wizard) is not connected.
   Round s32 audit: our own feature, not a missing source; it waits for a round.
-- **FIX** F11 on the Features step: no feature screen exists.
-  Round s32 audit: our own feature, not a missing source; it waits for a round.
+- **FIXED (round s32)** F11 on the Features step: the step says "F11 changes this later." as the
+  mock's step does, and F11 opens the open company's details with its Features card (round s30,
+  `tests/s30_company_details.rs`; the product's F11 Features,
+  help.tallysolutions.com/keyboard-shortcuts-tally-prime/, read 2026-12-05). During setup there is
+  no company yet, so F11 there has nothing to open: the step itself is the feature list
+  (`tests/s29_setup_scope.rs`).
 - Round s29 (UX review F-05): the Features step lists only rows that are a working switch
   (Inventory, GST, Bank reconciliation, Bill-wise tracking, Cost centres). The mock's e-Invoice JSON
   row (e-invoice JSON is made from its own screen, with no company switch) and Multiple currencies
@@ -1331,18 +1353,30 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
 Sources (read 2026-11-27): help.tallysolutions.com `local-backup`, `restore-backup-data`,
 `release-notes-tallyprime-7-0`, `data-migration-faq`.
 
-- **FIX** a scheduled backup on close, or while the app is closed: the schedule runs when the
-  company is opened and one is due. `ledgerly backup <file> --if-due` is the answer for a system
-  scheduler (cron, Task Scheduler).
-  Round s32 audit: our own feature, not a missing source; it waits for a round.
+- **FIXED (round s32)** a scheduled backup on close: closing the company (closing the window,
+  opening another company, leaving a shared one) takes the backup when one is due, after any work
+  still queued, before the file is let go (`ledgerly-app/tests/s32_backup_days_screen.rs`). The
+  screen's note says "when you open or close the company" (mock `backup.default`).
+- **DELIBERATE** a scheduled backup while the app is closed: Ledgerly runs no background service.
+  `ledgerly backup <file> --if-due` is the answer for a system scheduler (cron, Task Scheduler),
+  under Advanced on the screen.
 - **NOT BUILT** the Once frequency: help.tallysolutions.com/local-backup/ (re-read 2026-12-06)
   lists Once beside Daily, Weekly and Monthly but does not say what it does (one backup at a set
   time, or one at the next opening); building it would be a guess.
-- **FIX** incremental backups, and Weekly or Monthly on chosen days or dates: the same page says
-  the default method takes "a full backup once" and then only the changes, and lets a weekly or
-  monthly schedule pick several days or dates. Every Ledgerly backup is a full, checked copy, and a
-  weekly or monthly backup falls seven days or one month after the last. Our own work on a public
-  source; it waits for a round.
+- **FIXED (round s32)** Weekly or Monthly on chosen days or dates: "For Weekly or Monthly
+  schedules, you can select multiple days of the week or multiple dates of the month as needed"
+  (local-backup page, read 2026-12-06). The Backups screen shows "On these days" (Mon to Sun) for
+  Weekly and "On these dates" (1 to 31, by commas) for Monthly (mocks `backup.weekly-days`,
+  `backup.monthly-dates`); the backup is due once a chosen day or date has come since the day of
+  the last scheduled one, counted in India time as the screen shows times. None chosen keeps seven
+  days or one month. `ledgerly-api/tests/s32_backup_days.rs`, `ledgerly-app/tests/s32_backup_days_screen.rs`.
+- **DELIBERATE** a chosen date the month does not have (31 in February) is the month's last day,
+  the rule the monthly schedule already uses for one month after 31 January; the page does not say.
+- **DELIBERATE** the schedule's "Time": it runs when the company is opened or closed, not at a
+  time of day (no background service, above).
+- **FIX** incremental backups: the same page says the default method takes "a full backup once"
+  and then only the changes. Every Ledgerly backup is a full, checked copy. Our own work on a
+  public source; it waits for a round.
 - **DELIBERATE** restore never replaces a file (the product offers Replace on restore): it writes a
   new file after checking the audit chain, and the open company is left as it is.
 - **DELIBERATE** the backup before an upgrade on open is always taken (the product's migration asks,
@@ -1684,9 +1718,11 @@ lists), <https://help.tallysolutions.com/data-security-faq/> (the auditor's righ
   that a password changed. A forgotten password is reset by the administrator; nothing recovers it.
 - **DELIBERATE** a secured company opens signed out and reads nothing (books, reports, search,
   home figures, print, GST, exports, saved templates) until a user signs in.
-- **FIX** the CLI cannot sign in: `ledgerly export tally-xml` and the other company commands
-  refuse a secured company and say to use the app (no password goes on a command line).
-  Round s32 audit: our own feature, not a missing source; it waits for a round.
+- **FIXED (round s32)** the CLI signs in: `ledgerly --user NAME --password-stdin <command>` reads
+  the user's password as one line of standard input and signs in before the command runs (a wrong
+  name or password is refused, nothing written). No password goes on the command line, where the
+  process list shows it; `--user` without `--password-stdin` is refused. A command refused for want
+  of a sign-in says how (`ledgerly-cli/tests/s32_cli_sign_in.rs`).
 - **DELIBERATE** the XML export leaves out, and lists, what the S22 import cannot read back yet:
   inventory masters and vouchers with inventory lines, cost categories and centres, party, bank,
   tax and GST details of ledgers, cost and bank allocations, bill due dates, and a voucher's GST
@@ -1731,10 +1767,13 @@ lists), <https://help.tallysolutions.com/data-security-faq/> (the auditor's righ
 - **DELIBERATE** two programs cannot write one encrypted file: a save is refused when the file
   changed since it was opened here, and after a failed save every later change is refused until
   the company is opened again. A plain file keeps SQLite's own locking.
-- **FIX** the CLI cannot open an encrypted file (it takes no passwords); `verify` and the
-  exports refuse it and say it is encrypted. A backup of an encrypted company is encrypted and is
-  opened as a company itself; restore refuses it.
-  Round s32 audit: our own feature, not a missing source; it waits for a round.
+- **FIXED (round s32)** the CLI opens an encrypted file: `--vault-password-stdin` reads the vault
+  password as one line of standard input (the first line when `--password-stdin` is given too), and
+  `verify` and every company command open the vault with it (`ledgerly-cli/tests/s32_cli_sign_in.rs`).
+  Without it they refuse and say the file is encrypted (`tests/w2_cli.rs`).
+- **FIX** the recovery key on the command line, and restore of an encrypted backup: a backup of
+  an encrypted company is encrypted and is opened as a company itself; restore refuses it. The
+  recovery key opens a vault in the app only. Our own work; it waits for a round.
 - **FIXED** the Users and security screen creates, alters and deactivates users, sets a user's new
   password, changes the signed-in user's own password, edits a level's Disallow and Allow lists,
   back-dated days and cut-off date, switches security off and changes the vault password

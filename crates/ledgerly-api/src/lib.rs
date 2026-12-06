@@ -93,8 +93,9 @@ pub use ai_settings::{
 };
 pub use ask_books::{AskAnswer, default_report_params, default_report_period};
 pub use backup::{
-    BACKUP_FOLDER_KEY, BACKUP_FREQUENCY_KEY, BACKUP_KEEP_KEY, BackupFrequency, BackupSettings,
-    BackupTaken, DEFAULT_KEEP, MAX_KEEP, Restored, restore_backup,
+    BACKUP_DATES_KEY, BACKUP_FOLDER_KEY, BACKUP_FREQUENCY_KEY, BACKUP_KEEP_KEY,
+    BACKUP_WEEKDAYS_KEY, BackupDays, BackupFrequency, BackupSettings, BackupTaken, DEFAULT_KEEP,
+    MAX_KEEP, Restored, parse_backup_dates, restore_backup,
 };
 pub use balance::BalanceChange;
 pub use bank::{BalanceRefusal, balance_refusal};

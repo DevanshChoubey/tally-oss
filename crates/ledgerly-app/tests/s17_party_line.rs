@@ -304,7 +304,10 @@ fn enter_order_is_date_party_place_then_the_ledger_lines() {
     // provenance: help.tallysolutions.com/sales-of-goods-services/ (read 2026-11-26): the party
     // ledger comes first, then the Sales ledger and the tax ledgers. Derived: the keyboard starts
     // on the party (line 1), Place of supply follows (the Party Details step of the product,
-    // gst-sales-tally page), then Reference, then the first typed ledger.
+    // gst-sales-tally page), then Reference, then the first typed ledger. Round s32: as voucher
+    // the Reference is the voucher's "Reference No." (F12 "Provide Supplier Inv/Ref No. and
+    // Date" shows it in all vouchers, Ctrl+I in one: help.tallysolutions.com/tally-prime/
+    // accounting/accounting-faq/, read 2026-12-06).
     let (_api, books) = setup("s17_order.ledgerly");
     let m = &books.masters;
     let mut s = open(&books);

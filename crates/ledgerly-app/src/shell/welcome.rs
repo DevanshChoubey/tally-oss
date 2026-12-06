@@ -177,7 +177,8 @@ pub(crate) fn hand_over(ctx: &mut AppCtx, mut api: Api) -> Result<(), String> {
     ctx.opening = Some(crate::Opening::Unnamed);
     super::submit::note_changed();
     if let Some(previous) = ctx.api.replace(worker) {
-        let _stopping = std::thread::spawn(move || drop(previous));
+        // Closing the previous company takes its due scheduled backup (round s32).
+        let _stopping = std::thread::spawn(move || crate::open_company::close_company(previous));
     }
     Ok(())
 }

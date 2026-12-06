@@ -236,7 +236,9 @@ impl LanScreen {
                 ctx.joined = None;
                 ctx.books = None;
                 if let Some(worker) = ctx.api.take() {
-                    let _stopping = std::thread::spawn(move || drop(worker));
+                    let _stopping = std::thread::spawn(move || {
+                        crate::open_company::close_company(worker);
+                    });
                 }
                 submit::note_changed();
             }

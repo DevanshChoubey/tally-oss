@@ -22,8 +22,8 @@ use egui::{Key, Modifiers, Ui};
 use ledgerly_api::StoreError;
 use ledgerly_api::update_check::{UpdateCheck, UpdateChecker};
 use ledgerly_api::{
-    ApiError, BackupFile, BackupFrequency, BackupKind, BackupSettings, MAX_KEEP, PredefinedStep,
-    Restored,
+    ApiError, BackupDays, BackupFile, BackupFrequency, BackupKind, BackupSettings, MAX_KEEP,
+    PredefinedStep, Restored, parse_backup_dates,
 };
 use ledgerly_model::ReservedLedger;
 
@@ -57,6 +57,8 @@ pub enum Tab {
 struct Loaded {
     /// The stored settings.
     settings: BackupSettings,
+    /// The stored days of a weekly schedule and dates of a monthly one (round s32).
+    days: BackupDays,
     /// The Backups folder beside the company file.
     default_folder: PathBuf,
     /// The company file.
@@ -85,6 +87,10 @@ pub struct BackupScreen {
     load: Option<Ticket<Result<Loaded, String>>>,
     folder: String,
     frequency: BackupFrequency,
+    /// The days chosen for a weekly schedule, in the week's order (round s32).
+    weekdays: Vec<time::Weekday>,
+    /// The dates typed for a monthly schedule, as typed (round s32).
+    dates: String,
     versions: String,
     selected: usize,
     restoring: bool,
@@ -143,6 +149,8 @@ impl BackupScreen {
             load: None,
             folder: String::new(),
             frequency: BackupFrequency::Off,
+            weekdays: Vec::new(),
+            dates: String::new(),
             versions: String::new(),
             selected: 0,
             restoring: false,
@@ -215,6 +223,33 @@ impl BackupScreen {
         self.frequency = frequency;
     }
 
+    /// Chooses or unchooses a day of the week for a weekly schedule, as clicking it does.
+    pub fn toggle_weekday(&mut self, day: time::Weekday) {
+        if let Some(at) = self.weekdays.iter().position(|d| *d == day) {
+            self.weekdays.remove(at);
+        } else {
+            self.weekdays.push(day);
+            self.weekdays.sort_by_key(|d| d.number_days_from_monday());
+        }
+    }
+
+    /// The days chosen for a weekly schedule, in the week's order.
+    #[must_use]
+    pub fn weekdays(&self) -> &[time::Weekday] {
+        &self.weekdays
+    }
+
+    /// Puts `text` in the dates field of a monthly schedule, as typing it does.
+    pub fn set_dates(&mut self, text: impl Into<String>) {
+        self.dates = text.into();
+    }
+
+    /// The dates field of a monthly schedule, as shown.
+    #[must_use]
+    pub fn dates_text(&self) -> &str {
+        &self.dates
+    }
+
     /// Puts `text` in the restorable versions field, as typing it does.
     pub fn set_versions(&mut self, text: impl Into<String>) {
         self.versions = text.into();
@@ -231,9 +266,11 @@ impl BackupScreen {
         };
         self.load = Some(worker.run(|api| {
             let settings = api.backup_settings().map_err(|e| e.to_string())?;
+            let days = api.backup_days().map_err(|e| e.to_string())?;
             let backups = api.backups().map_err(|e| e.to_string())?;
             Ok(Loaded {
                 settings,
+                days,
                 default_folder: api.default_backup_folder(),
                 company_file: api.company_file().to_path_buf(),
                 backups,
@@ -258,6 +295,15 @@ impl BackupScreen {
                             .as_ref()
                             .map_or_else(String::new, |f| crate::ui::shown_path::shown_path(f));
                         self.frequency = loaded.settings.frequency;
+                        self.weekdays.clone_from(&loaded.days.weekdays);
+                        self.weekdays.sort_by_key(|d| d.number_days_from_monday());
+                        self.dates = loaded
+                            .days
+                            .dates
+                            .iter()
+                            .map(u8::to_string)
+                            .collect::<Vec<_>>()
+                            .join(", ");
                         self.versions = loaded.settings.keep.to_string();
                     }
                     self.selected = self.selected.min(loaded.backups.len().saturating_sub(1));
@@ -343,6 +389,14 @@ impl BackupScreen {
                 return;
             }
         };
+        let Some(dates) = parse_backup_dates(&self.dates) else {
+            self.notice = Some((NoteKind::Bad, tr.t("backup.notice.dates_bad")));
+            return;
+        };
+        let days = BackupDays {
+            weekdays: self.weekdays.clone(),
+            dates,
+        };
         let folder = self.folder.trim();
         let settings = BackupSettings {
             folder: (!folder.is_empty()).then(|| crate::ui::shown_path::typed_path(folder)),
@@ -355,6 +409,7 @@ impl BackupScreen {
         self.job = Some(worker.run(move |api| {
             Done::Saved(
                 api.set_backup_settings(&settings)
+                    .and_then(|()| api.set_backup_days(&days))
                     .map_err(|e| e.to_string()),
             )
         }));
@@ -659,6 +714,7 @@ impl BackupScreen {
                             }
                         }
                     });
+                    self.draw_days(ui, tr);
                     ui.add_space(8.0);
                     para(ui, &tr.t("backup.field.versions"), TEXT_META, t.text_2);
                     crate::ui::a11y::text_edit(
@@ -824,6 +880,44 @@ impl BackupScreen {
     }
 
     /// The Reduce motion card on the Updates tab (s28).
+    /// The days of a weekly schedule or the dates of a monthly one (mock `backup.weekly-days`,
+    /// `backup.monthly-dates`); nothing for Off and Daily.
+    fn draw_days(&mut self, ui: &mut Ui, tr: &Tr) {
+        let t = tokens(ui);
+        match self.frequency {
+            BackupFrequency::Off | BackupFrequency::Daily => {}
+            BackupFrequency::Weekly => {
+                ui.add_space(8.0);
+                para(ui, &tr.t("backup.field.days"), TEXT_META, t.text_2);
+                ui.horizontal(|ui| {
+                    let mut day = time::Weekday::Monday;
+                    for _ in 0..7 {
+                        let kind = if self.weekdays.contains(&day) {
+                            ButtonKind::Primary
+                        } else {
+                            ButtonKind::Secondary
+                        };
+                        if button(ui, &tr.t(weekday_key(day)), None, kind).clicked() {
+                            self.toggle_weekday(day);
+                        }
+                        day = day.next();
+                    }
+                });
+                para(ui, &tr.t("backup.days_hint"), TEXT_META, t.text_2);
+            }
+            BackupFrequency::Monthly => {
+                ui.add_space(8.0);
+                para(ui, &tr.t("backup.field.dates"), TEXT_META, t.text_2);
+                crate::ui::a11y::text_edit(
+                    ui,
+                    &tr.t("backup.field.dates"),
+                    crate::ui::form::line(&mut self.dates).desired_width(160.0),
+                );
+                para(ui, &tr.t("backup.dates_hint"), TEXT_META, t.text_2);
+            }
+        }
+    }
+
     fn draw_motion(&mut self, ui: &mut Ui, tr: &Tr) {
         let t = tokens(ui);
         let reduce = crate::ui::skeleton::reduced(ui.ctx());
@@ -1009,6 +1103,19 @@ fn taken_text(b: &BackupFile) -> String {
         at.hour(),
         at.minute()
     )
+}
+
+/// The i18n key of a day of the week's short name.
+fn weekday_key(day: time::Weekday) -> &'static str {
+    match day {
+        time::Weekday::Monday => "backup.day.mon",
+        time::Weekday::Tuesday => "backup.day.tue",
+        time::Weekday::Wednesday => "backup.day.wed",
+        time::Weekday::Thursday => "backup.day.thu",
+        time::Weekday::Friday => "backup.day.fri",
+        time::Weekday::Saturday => "backup.day.sat",
+        time::Weekday::Sunday => "backup.day.sun",
+    }
 }
 
 fn frequency_key(frequency: BackupFrequency) -> &'static str {

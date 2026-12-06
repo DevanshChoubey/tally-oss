@@ -22,7 +22,7 @@ use std::time::Duration;
 
 use egui::{Event, Key, Modifiers, RawInput};
 use ledgerly_api::{Api, Command};
-use ledgerly_app::screens::item_invoice::{GstStatus, InvoiceMode, ItemInvoiceScreen};
+use ledgerly_app::screens::item_invoice::{Field, GstStatus, InvoiceMode, ItemInvoiceScreen};
 use ledgerly_app::worker::ApiWorker;
 use ledgerly_app::{AppCtx, Screen};
 use ledgerly_core::{
@@ -575,4 +575,56 @@ fn as_voucher_lists_the_engine_s_round_off_as_its_own_row() {
             row("Round Off", "Cr", "0.40"),
         ]
     );
+}
+
+/// Round s32: as voucher, the head is the date, the voucher's Reference no., the place of supply
+/// and the party's GSTIN, as the mock's `sales-invoice.as-voucher` draws it: the reference is the
+/// product's voucher "Reference No." (F12 "Provide Supplier Inv/Ref No. and Date" shows it in all
+/// vouchers, Ctrl+I in one), not the item invoice's Buyer's order no., and there is no e-Invoice
+/// cell. Enter goes from the place of supply to the reference, then to the first ledger line.
+/// The other modes keep both cells (`sales-invoice.default`).
+// provenance: derived from help.tallysolutions.com/tally-prime/accounting/accounting-faq/ (read
+// 2026-12-06, "How can I add Reference No. during voucher entry?") and the mock state above.
+#[test]
+fn as_voucher_has_a_reference_no_and_no_e_invoice_cell() {
+    let (_api, books) = setup("s32_vch_head.ledgerly");
+    let m = &books.masters;
+    let mut s = open(&books);
+    let mut app = AppCtx {
+        tr: ledgerly_app::i18n::Tr::default(),
+        books: Some(books.clone()),
+        api: None,
+        lock_date: None,
+        ai_tier: None,
+        signed_in: None,
+        company_file: None,
+        recent_dir: None,
+        reset_to_home: false,
+        opening: None,
+        shared: None,
+        joined: None,
+    };
+    let ctx = egui::Context::default();
+    frames(&mut s, &mut app, &ctx, RawInput::default());
+    assert!(
+        s.field_rect("Buyer's order no.").is_some(),
+        "accounting invoice keeps it"
+    );
+    assert!(
+        s.field_rect("e-Invoice").is_some(),
+        "accounting invoice keeps it"
+    );
+    choose(&mut s, InvoiceMode::AsVoucher);
+    frames(&mut s, &mut app, &ctx, RawInput::default());
+    assert!(s.field_rect("Reference no.").is_some());
+    assert_eq!(s.field_rect("Buyer's order no."), None);
+    assert_eq!(s.field_rect("e-Invoice"), None);
+    assert!(s.field_rect("Place of supply").is_some());
+    s.set_party_text("sharma");
+    s.submit(m);
+    "27".clone_into(&mut s.draft_mut().place_text);
+    s.submit(m);
+    assert_eq!(s.focus(), Field::Reference);
+    s.submit(m);
+    assert_eq!(s.focus(), Field::Ledger(0));
 }

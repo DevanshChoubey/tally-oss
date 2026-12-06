@@ -151,6 +151,9 @@ fn a_new_ref_typed_under_the_open_bills_is_saved_and_opens_the_bill() {
     assert_eq!(s.draft().rows[1].refs[0].kind_text, "New Ref");
     s.set_ref_name_text(0, "VL/902");
     s.submit(&b.masters);
+    // Round s32: a New Ref asks its due date or credit days next; left empty, it has neither.
+    assert_eq!(s.focus(), Field::RefDue(0), "{:?}", s.error_text());
+    s.submit(&b.masters);
     assert_eq!(s.focus(), Field::RefAmount(0), "{:?}", s.error_text());
     // derived: the line is 1,840.00 and nothing else is typed, so 1,840.00 is offered.
     assert_eq!(s.draft().rows[1].refs[0].amount_text, "1840.00");
@@ -285,6 +288,8 @@ fn references_that_do_not_add_up_to_the_line_are_not_accepted() {
     s.submit(&b.masters);
     s.set_ref_name_text(0, "ADV/1");
     s.submit(&b.masters);
+    // Round s32: the due date or credit days, left empty.
+    s.submit(&b.masters);
     s.set_ref_amount_text(0, "1000");
     s.submit(&b.masters);
     assert_eq!(s.focus(), Field::RefKind(1));
@@ -389,4 +394,68 @@ fn an_agst_ref_typed_by_hand_on_a_bill_listed_above_is_refused() {
         s.error_text(),
         Some("VL/861 is listed above; type its amount on its own row.")
     );
+}
+
+/// Round s32: "Due Date or Credit Days" in the Bill-wise Details screen
+/// (<https://help.tallysolutions.com/docs/te9rel49/03_VOUCHER_ENTRY_IN_TALLY/01_Accounting_Vouchers/Print_Pymt_Rcpt_JV_Due_Date.htm>,
+/// read 2026-12-06: "enter the Due Date or Credit Days"; it applies to New Ref, Agst Ref and
+/// Advance). Here a New Ref or an Advance asks it after the name: a number is credit days and
+/// reads "30 days"; a date reads dd-mm-yyyy; anything else is refused and Enter stays.
+// provenance: derived from the page above: what is typed is what is saved.
+#[test]
+fn a_new_ref_takes_credit_days_or_a_due_date_and_saves_them() {
+    let api = sample("due");
+    let b = books(&api);
+    let mut s = vardhaman_credit(&api, &b);
+    s.set_ref_kind_text(0, "n");
+    s.submit(&b.masters);
+    s.set_ref_name_text(0, "VL/902");
+    s.submit(&b.masters);
+    assert_eq!(s.focus(), Field::RefDue(0));
+    s.set_ref_due_text(0, "soon");
+    s.submit(&b.masters);
+    assert_eq!(s.focus(), Field::RefDue(0));
+    assert_eq!(
+        s.error_text(),
+        Some("Type the credit days (30) or the due date (dd-mm-yyyy).")
+    );
+    s.set_ref_due_text(0, "30");
+    s.submit(&b.masters);
+    assert_eq!(s.draft().rows[1].refs[0].due_text, "30 days");
+    assert_eq!(s.focus(), Field::RefAmount(0));
+    s.submit(&b.masters);
+    s.submit(&b.masters);
+    let v = build(&s, &b);
+    assert_eq!(v.ledger_lines[1].bills[0].credit_days, Some(30));
+    assert_eq!(v.ledger_lines[1].bills[0].due_date, None);
+
+    // A date instead, typed short: written out in full and saved as the due date.
+    let mut s = vardhaman_credit(&api, &b);
+    s.set_ref_kind_text(0, "adv");
+    s.submit(&b.masters);
+    s.set_ref_name_text(0, "ADV/2");
+    s.submit(&b.masters);
+    s.set_ref_due_text(0, "21-12-2026");
+    s.submit(&b.masters);
+    assert_eq!(s.draft().rows[1].refs[0].due_text, "21-12-2026");
+    s.submit(&b.masters);
+    s.submit(&b.masters);
+    let v = build(&s, &b);
+    assert_eq!(
+        v.ledger_lines[1].bills[0].due_date,
+        Some(date!(2026 - 12 - 21))
+    );
+    assert_eq!(v.ledger_lines[1].bills[0].credit_days, None);
+}
+
+/// On Account has no name and no due date: Enter goes from its type to its amount, as before.
+// provenance: derived (the page names New Ref, Agst Ref and Advance only).
+#[test]
+fn on_account_asks_no_due_date() {
+    let api = sample("due-on-account");
+    let b = books(&api);
+    let mut s = vardhaman_credit(&api, &b);
+    s.set_ref_kind_text(0, "on");
+    s.submit(&b.masters);
+    assert_eq!(s.focus(), Field::RefAmount(0));
 }

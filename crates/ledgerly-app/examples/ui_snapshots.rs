@@ -4683,6 +4683,24 @@ fn light_shots() -> Vec<Shot> {
             .then(&[(Key::Enter, NONE)])
             .wait(60)
             .expect("Backups and updates", None),
+        // s32: the mock's `backup.weekly-days` (Weekly, Monday and Thursday chosen) and
+        // `backup.monthly-dates` (Monthly on the 1st and the 15th), as clicked and typed.
+        shot("backup.weekly-days", &[palette])
+            .query("Backups and updates")
+            .then(&[(Key::Enter, NONE)])
+            .wait(60)
+            .click_named("Weekly")
+            .click_named("Mon")
+            .click_named("Thu")
+            .expect("Backups and updates", None),
+        shot("backup.monthly-dates", &[palette])
+            .query("Backups and updates")
+            .then(&[(Key::Enter, NONE)])
+            .wait(60)
+            .click_named("Monthly")
+            .click_named("On these dates")
+            .type_text("1, 15")
+            .expect("Backups and updates", None),
         shot("backup.backed-up", &[palette])
             .query("Backups and updates")
             .then(&[(Key::Enter, NONE)])
@@ -5835,7 +5853,10 @@ fn light_shots() -> Vec<Shot> {
             .type_text("Shree Ganesh")
             .press(&[(Key::Enter, NONE)])
             .type_text("27")
-            .press(&[(Key::Enter, NONE), (Key::Enter, NONE)])
+            .press(&[(Key::Enter, NONE)])
+            // s32: the voucher's Reference no., as the mock's head shows it.
+            .type_text("SGT/PO/1131")
+            .press(&[(Key::Enter, NONE)])
             .type_text("Sales")
             .press(&[(Key::Enter, NONE)])
             .type_text("130085")
@@ -7992,6 +8013,9 @@ fn light_shots() -> Vec<Shot> {
             .type_text("n")
             .press(&[(Key::Enter, NONE)])
             .type_text("VL/902")
+            // s32: the due date or credit days come after the name (30 days, as the mock).
+            .press(&[(Key::Enter, NONE)])
+            .type_text("30")
             .press(&[(Key::Enter, NONE), (Key::Enter, NONE)])
             .expect("Journal", None),
         // The mock's `contra.default`: 30,000.00 of cash paid into the Saptagiri account.

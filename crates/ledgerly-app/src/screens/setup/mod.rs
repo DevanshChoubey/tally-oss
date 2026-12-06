@@ -1153,6 +1153,18 @@ impl SetupScreen {
             &crate::i18n::t("setup.features.title"),
             &crate::i18n::t("setup.features.lead"),
         );
+        // "F11 changes this later." (round s32, the mock's step): F11 opens the company's
+        // details with its Features card once the company exists.
+        ui.horizontal(|ui| {
+            crate::ui::keycap::keycap(ui, "F11");
+            para(
+                ui,
+                &crate::i18n::t("setup.features.f11"),
+                TEXT_BODY,
+                tokens(ui).text_2,
+            );
+        });
+        ui.add_space(12.0);
         feature_table(ui, &mut self.features);
     }
 
