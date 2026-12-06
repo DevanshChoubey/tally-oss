@@ -1769,7 +1769,14 @@ Credit (`ledgerly_reports::print_text` places the engine's figures only).
 - **FIX** (round s33) a voucher with both TDS or TCS and amounts in a foreign currency (a sum to a
   non-resident paid in a foreign currency, which the product deducts on) opens for display only,
   "not built yet": the as-typed opening and the foreign amounts typed back are not combined.
-  Buildable, queued with the other alteration FIX lines.
+  Round s34 finding: the missing piece is in the engine, not the screen. Its TDS and TCS working
+  carries no foreign amounts: taking the duty line off (`strip_duty_lines`) moves the party's rupee
+  amount but not its foreign amount, and does not move the positions the foreign amounts are kept
+  at, so a voucher "as typed" would show a foreign amount on the wrong line or a party amount that
+  is not its foreign amount at its rate. Combining them on the screen before the engine works TDS
+  in a foreign currency would risk exactly that, so the voucher stays display only with the reason.
+  Still buildable (engine first: the duty line and the party's foreign amount in the currency, then
+  the screen), queued.
 - **FIXED (round s34)** a voucher with a stock line in a foreign currency (an item rate typed with
   the currency symbol, help.tallysolutions.com/create-and-print-a-sales-invoice-with-foreign-currency/)
   opened for display only: the invoice screen's alteration refused any invoice with amounts in a
