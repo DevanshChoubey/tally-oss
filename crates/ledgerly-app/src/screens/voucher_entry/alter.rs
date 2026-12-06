@@ -147,9 +147,14 @@ fn refusal(v: &Voucher, kind: EntryKind, masters: &Masters) -> Option<String> {
             v.status == VoucherStatus::Cancelled,
             "a cancelled voucher keeps its number and no amounts; it cannot be altered",
         ),
+        // A journal or other accounting voucher saved with an invoice mode (the TDS sample's
+        // bills) holds nothing the entry screen does not, and keeps its mode as saved (round
+        // s34); one with a party or a place of supply carries invoice details the screen does
+        // not show.
         (
-            v.mode != VoucherMode::AsVoucher,
-            "the voucher was entered as an invoice; the entry screen alters vouchers entered as vouchers",
+            v.mode != VoucherMode::AsVoucher
+                && (v.party.is_some() || v.place_of_supply.is_some() || v.reference.is_some()),
+            "the voucher was entered as an invoice with a party, place of supply or reference, which the entry screen does not show",
         ),
         (
             !v.inventory_lines.is_empty(),

@@ -1720,11 +1720,15 @@ Credit (`ledgerly_reports::print_text` places the engine's figures only).
   voucher's tax counted this one's sum in the year's total and its catch-up). Cancel or alter those
   first. The help pages read do not say what happens to a later bill's deduction when an earlier
   bill is altered; working it out again silently would change a figure nobody touched.
-- **FIX** (round s33) a journal or other accounting voucher stored with an invoice mode (the TDS
-  sample's own bills JV/0001 to JV/0004, which its loader saves as accounting invoices) opens for
-  display only: the entry screen alters vouchers entered as vouchers, and the invoice screen does
-  not take a journal. The product alters any saved voucher (the alteration page above);
-  buildable, not reached yet.
+- **FIXED (round s34)** a journal or other accounting voucher stored with an invoice mode (the TDS
+  sample's own bills, which its loader saves as accounting invoices) opened for display only. The
+  product alters any saved voucher (help.tallysolutions.com/edit-log-for-masters-transactions/, read
+  2026-12-06). Such a voucher holds nothing the entry screen does not, so it now opens there (as
+  typed when it carries TDS or TCS) and keeps its mode as saved; the sample's JV/0005 saves back
+  unchanged (`tests/s33_tds_alteration.rs`). The sample's earlier bills stay display only for the
+  round s33 DELIBERATE reasons (a stat payment or a later bill holds their tax). One saved with a
+  party, place of supply or reference, invoice details the entry screen does not show, is still
+  refused with that reason; no sample voucher has one.
 - **FIX** (round s33) an accounting invoice with TCS (a sale whose TCS card the invoice screen
   shows, `sales-invoice.tcs`) opens for display only: the invoice screen's alteration refuses a
   voucher carrying another screen's details, and the TCS working is one. It needs the same

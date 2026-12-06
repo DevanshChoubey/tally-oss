@@ -4413,7 +4413,8 @@ function journalAlter(){
    1,00,000.00): the year's other bills to the party are 45,000 + 25,000 + 40,000 = 1,10,000.00; this bill's saved
    20,000.00 is left out, so the year is 1,10,000 + 10,000 = 1,20,000.00, above the limit, and every earlier bill
    already had its tax: 2% x 10,000.00 = 200.00; the party is credited 10,000 - 200 = 9,800.00. The sample's own
-   journals JV/0001 to JV/0004 are stored as accounting invoices and open for display (PARITY-GAPS). */
+   journals are stored with an invoice mode; since round s34 they open here as well, the mode kept as saved, unless a stat
+   payment or a later bill holds their tax (PARITY-GAPS). */
 function journalAlterTds(){
   const line=(n,led,side,grp,amt,act)=>`<tr class="${act?'active':''}"><td class="n">${n}</td><td><input value="${esc(led)}" aria-label="Ledger"></td><td class="t2">${side}</td><td class="t2">${grp}</td><td><input class="num" value="${inr(amt)}" aria-label="Amount"></td></tr>`;
   return `${phead([['Home',hashFor('home')],['Day book',hashFor('day-book')],['Journal alteration JV/0005']],`Journal alteration <span class="t2" style="font-weight:500">JV/0005</span>`,'Altering the saved voucher of 21-11-2026 · Ctrl+A saves the change; the number stays',
