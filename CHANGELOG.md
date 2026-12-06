@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Retain or remove the bank date** (round s32). Saving an altered payment, receipt or contra
+  whose reconciled bank line changed amount, ledger or instrument number asks first: R removes
+  the bank date (the voucher shows unreconciled again), A retains it, Esc goes back.
 - **Ledger Break-up in the app** (round s32). The palette lists "Ledger Break-up: name" for each
   ledger with cost centres; it shows the cost centres that ledger was allocated to.
 - **Voucher from a bank line** (round s32). On the bank screen, Alt+C on a statement line the

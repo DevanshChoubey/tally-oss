@@ -430,6 +430,14 @@ fn a_reconciled_voucher_s_bank_date_is_never_dropped_by_the_entry_screen() {
     screen.submit(&b.masters);
     screen.save(&b.masters);
     assert_eq!(screen.take_save_request(), None);
+    // The save asks first (help.tallysolutions.com/bank-status-during-voucher-entry/, read
+    // 2026-12-06); a bank date retained for another bank ledger is refused with the reason.
+    assert_eq!(screen.asking_reconciled(), Some(date));
+    screen.answer_reconciled(
+        &b.masters,
+        ledgerly_app::screens::voucher_entry::BankDateChoice::Retain,
+    );
+    assert_eq!(screen.take_save_request(), None);
     let why = screen.error_text().unwrap_or_default().to_owned();
     assert!(why.contains("reconciled"), "{why}");
 }
@@ -473,4 +481,66 @@ fn enter_through_every_field_of_a_payment_and_a_receipt_saves_them_unchanged() {
             "{number} after {seen:?}"
         );
     }
+}
+
+/// Mock `receipt.alter-reconciled`: RC/0208 of the sample is reconciled with the bank on 2 May
+/// 2026. Altered to 10,02,000.00, the save asks first (help.tallysolutions.com/
+/// bank-status-during-voucher-entry/, read 2026-12-06: R removes the bank date, A retains it, B
+/// goes back). R sends the voucher with no bank date, which the bank reconciliation then lists as
+/// unreconciled; A sends it with the bank date kept; Esc goes back with nothing sent. Seen
+/// failing: the screen had no question to answer (compile error).
+#[test]
+fn saving_an_altered_reconciled_voucher_asks_to_remove_or_retain_the_bank_date() {
+    use ledgerly_app::screens::voucher_entry::BankDateChoice;
+    let (_dir, api) = sample();
+    let b = books(&api);
+    let id = id_of(&b, "RC/0208");
+    let cleared = Some(time::macros::date!(2026 - 05 - 02));
+    let bank_dates = |v: &ledgerly_model::Voucher| -> Vec<Option<time::Date>> {
+        v.ledger_lines
+            .iter()
+            .filter_map(|l| l.bank.as_ref().map(|b| b.bank_date))
+            .collect()
+    };
+    assert_eq!(bank_dates(b.vouchers.get(&id).unwrap()), vec![cleared]);
+    let open = || {
+        let Ok(Outcome::Value(mut screen)) = VoucherEntryScreen::alter(&b, id, fy()) else {
+            panic!("RC/0208 opens")
+        };
+        screen.set_amount_text(1, "1002000");
+        screen
+    };
+
+    // Asked; Esc goes back with nothing sent.
+    let mut screen = open();
+    screen.save(&b.masters);
+    assert_eq!(screen.take_save_request(), None);
+    assert_eq!(screen.asking_reconciled(), cleared);
+    // The key bar is named by the question, as the mock's is.
+    assert_eq!(
+        ledgerly_app::Screen::key_bar_name(&screen, &ledgerly_app::i18n::Tr::default()),
+        "Reconciled voucher"
+    );
+    screen.answer_reconciled(&b.masters, BankDateChoice::Back);
+    assert_eq!(screen.asking_reconciled(), None);
+    assert_eq!(screen.take_save_request(), None);
+
+    // R: no bank date.
+    let mut screen = open();
+    screen.save(&b.masters);
+    screen.answer_reconciled(&b.masters, BankDateChoice::Remove);
+    let sent = screen.take_save_request().unwrap();
+    assert_eq!(bank_dates(&sent), vec![None]);
+    assert!(
+        sent.ledger_lines
+            .iter()
+            .all(|l| l.amount.amount == Paise::new(100_200_000))
+    );
+
+    // A: the bank date kept.
+    let mut screen = open();
+    screen.save(&b.masters);
+    screen.answer_reconciled(&b.masters, BankDateChoice::Retain);
+    let sent = screen.take_save_request().unwrap();
+    assert_eq!(bank_dates(&sent), vec![cleared]);
 }

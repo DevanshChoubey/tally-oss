@@ -84,6 +84,10 @@ pub(super) struct Alteration {
     pub(super) opened: VoucherDraft,
     /// The engine took the change; the screen closes on its next frame.
     pub(super) saved: bool,
+    /// The save asks about a changed reconciled bank line: the bank date it holds.
+    pub(super) asking: Option<ledgerly_core::Date>,
+    /// The answer given: Remove or Retain.
+    pub(super) bank_choice: Option<super::BankDateChoice>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -267,6 +271,8 @@ impl VoucherEntryScreen {
             stored: stored.clone(),
             opened: draft,
             saved: false,
+            asking: None,
+            bank_choice: None,
         }));
         Ok(Outcome::Value(screen))
     }
@@ -275,6 +281,20 @@ impl VoucherEntryScreen {
     #[must_use]
     pub fn altering(&self) -> Option<&Voucher> {
         self.alteration.as_ref().map(|a| &a.stored)
+    }
+
+    /// The bank date a save asks about: the alteration changed the amount or instrument number
+    /// of a reconciled bank line (or dropped it), and no answer was given yet.
+    pub(super) fn reconciled_question(&self, masters: &Masters) -> Option<ledgerly_core::Date> {
+        let a = self.alteration.as_ref()?;
+        if a.bank_choice.is_some() {
+            return None;
+        }
+        let Ok(Outcome::Value(v)) = self.draft.build_voucher(masters, self.fy, self.books_begin)
+        else {
+            return None;
+        };
+        super::alter::reconciled_change(&a.stored, &super::merged(&a.stored, v))
     }
 
     /// The voucher the draft makes: for an alteration, the stored voucher with the draft's date,
@@ -291,8 +311,13 @@ impl VoucherEntryScreen {
             .build_voucher(masters, self.fy, self.books_begin)?;
         Ok(match (built, &self.alteration) {
             (Outcome::Value(v), Some(a)) => {
-                let merged = super::merged(&a.stored, v);
-                match super::alter::dropped_bank_date(&a.stored, &merged) {
+                let merged = super::alter::with_bank_choice(
+                    &a.stored,
+                    super::merged(&a.stored, v),
+                    a.bank_choice.unwrap_or(super::BankDateChoice::Retain),
+                );
+                let removed = a.bank_choice == Some(super::BankDateChoice::Remove);
+                match super::alter::dropped_bank_date(&a.stored, &merged).filter(|_| !removed) {
                     Some(date) => Outcome::unsupported(
                         self.tr.t("voucher.alter.reconciled_what"),
                         self.tr.tf(

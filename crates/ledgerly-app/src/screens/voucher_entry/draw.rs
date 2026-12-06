@@ -791,6 +791,7 @@ impl VoucherEntryScreen {
         let escape_wanted = self.panel.is_some()
             || self.cost_panel.is_some()
             || self.confirm_discard
+            || self.asking_reconciled().is_some()
             || self.accepting
             || self.searching()
             || !self.draft.is_blank();
@@ -807,6 +808,8 @@ impl VoucherEntryScreen {
                 escape_wanted,
                 if self.confirm_discard {
                     Asking::Discard
+                } else if self.asking_reconciled().is_some() {
+                    Asking::Reconciled
                 } else if self.accepting {
                     Asking::Save
                 } else {
@@ -836,6 +839,33 @@ impl VoucherEntryScreen {
                 action = ScreenAction::Pop;
             }
         }
+        if let Some(date) = self.asking_reconciled() {
+            let body = tr.tf(
+                "voucher.alter.ask_body",
+                &[
+                    (
+                        "number",
+                        self.alteration
+                            .as_ref()
+                            .and_then(|a| a.stored.number.as_deref())
+                            .unwrap_or_default(),
+                    ),
+                    ("date", &crate::ui::format::date(date)),
+                ],
+            );
+            let answer = crate::ui::ask::ask(
+                ui,
+                &tr.t("voucher.alter.ask_heading"),
+                &body,
+                Some((&tr.t("voucher.alter.remove_bank_date"), "R")),
+                Some((&tr.t("voucher.alter.retain_bank_date"), "A")),
+            );
+            if answer.yes {
+                self.answer_reconciled(masters, super::BankDateChoice::Remove);
+            } else if answer.no {
+                self.answer_reconciled(masters, super::BankDateChoice::Retain);
+            }
+        }
         let differ = matches!(
             self.draft.kind,
             EntryKind::Journal | EntryKind::Memorandum | EntryKind::ReversingJournal
@@ -849,7 +879,7 @@ impl VoucherEntryScreen {
             } else {
                 self.extras.gate.shown().clone()
             };
-        let enabled = !self.confirm_discard && !busy;
+        let enabled = !self.confirm_discard && self.asking_reconciled().is_none() && !busy;
         let (focus, pick) = (self.focus, self.pick_index);
         let want = self.focus_pending.then_some(self.focus);
         ui.add_enabled_ui(enabled, |ui| {
@@ -876,6 +906,7 @@ impl VoucherEntryScreen {
         if let Some(anchor) = anchor
             && !items.is_empty()
             && !self.confirm_discard
+            && self.asking_reconciled().is_none()
         {
             let labels: Vec<String> = items.iter().map(|i| item_label(i, tr)).collect();
             let (rect, clicked) = sheet::type_ahead(

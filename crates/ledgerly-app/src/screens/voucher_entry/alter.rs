@@ -288,6 +288,61 @@ pub fn merged(stored: &Voucher, built: Voucher) -> Voucher {
     out
 }
 
+/// The answer to the question a save asks when an alteration changes a reconciled bank line
+/// (mock `receipt.alter-reconciled`; help.tallysolutions.com/bank-status-during-voucher-entry/,
+/// read 2026-12-06: R removes the bank date, A retains it, B goes back).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BankDateChoice {
+    /// R: the voucher is saved with no bank date, so the bank reconciliation lists it as
+    /// unreconciled again (a confirmed match is taken back with it).
+    Remove,
+    /// A: the bank date stays.
+    Retain,
+    /// Esc (the product's B): back to the voucher, nothing saved.
+    Back,
+}
+
+/// The bank date of a line of `stored` whose line in `merged` changed its amount or instrument
+/// number, or is gone: the change the product asks about on saving.
+pub(super) fn reconciled_change(stored: &Voucher, merged: &Voucher) -> Option<ledgerly_core::Date> {
+    stored.ledger_lines.iter().find_map(|before| {
+        let then = before.bank.as_ref()?;
+        let date = then.bank_date?;
+        let same = merged.ledger_lines.iter().any(|l| {
+            l.ledger == before.ledger
+                && l.amount == before.amount
+                && l.bank
+                    .as_ref()
+                    .is_some_and(|b| b.instrument_number == then.instrument_number)
+        });
+        (!same).then_some(date)
+    })
+}
+
+/// `merged` with the bank dates the answer asks for: none for Remove; for Retain (and Back,
+/// which saves nothing), each line on a stored reconciled ledger keeps that line's bank date.
+pub(super) fn with_bank_choice(
+    stored: &Voucher,
+    mut merged: Voucher,
+    choice: BankDateChoice,
+) -> Voucher {
+    for line in &mut merged.ledger_lines {
+        let Some(bank) = line.bank.as_mut() else {
+            continue;
+        };
+        bank.bank_date = match choice {
+            BankDateChoice::Remove => None,
+            BankDateChoice::Retain | BankDateChoice::Back => stored
+                .ledger_lines
+                .iter()
+                .find(|b| b.ledger == line.ledger)
+                .and_then(|b| b.bank.as_ref())
+                .and_then(|b| b.bank_date),
+        };
+    }
+    merged
+}
+
 /// The first bank date of `stored` that `merged` no longer carries on a line of the same ledger.
 ///
 /// The product, on saving an altered reconciled voucher, asks whether to retain or remove the

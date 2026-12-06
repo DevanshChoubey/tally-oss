@@ -770,6 +770,13 @@
    "description": "F6 receipt against an open sales bill."
   },
   {
+   "id": "receipt.alter-reconciled",
+   "kind": "validation-error",
+   "hash": "screen=receipt&state=alter-reconciled",
+   "title": "Receipt alteration, reconciled voucher",
+   "description": "RC/0208, reconciled with the bank on 2 May 2026, altered to 10,02,000.00 and saved: the save asks R to remove the bank date (the bank reconciliation then lists the voucher as unreconciled), A to retain it, or Esc to go back, as the product does."
+  },
+  {
    "id": "balance-sheet.default",
    "kind": "happy",
    "hash": "screen=balance-sheet&state=default",

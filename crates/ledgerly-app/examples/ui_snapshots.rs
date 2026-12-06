@@ -4713,6 +4713,28 @@ fn light_shots() -> Vec<Shot> {
             "journal.alter",
             &[(Key::D, NONE), (Key::End, NONE), (Key::Enter, NONE)],
         ),
+        // s32: the mock's `receipt.alter-reconciled`. RC/0208 (reconciled with the bank on
+        // 2 May 2026) opened from the day book, its sales amount changed from 10,20,000 to
+        // 10,02,000 on the third Enter, and saved: the save asks to remove or retain the bank date.
+        shot(
+            "receipt.alter-reconciled",
+            &[(Key::D, NONE), (Key::F2, Modifiers::ALT)],
+        )
+        .then(&[SELECT_ALL])
+        .type_text("30-04-2026")
+        .press(&[(Key::Tab, NONE), SELECT_ALL])
+        .type_text("30-04-2026")
+        .press(&[(Key::Enter, NONE)])
+        // RC/0208 is the day's only voucher; its row is named by the other ledger.
+        .seek("Saptagiri Commercial Bank A/c")
+        .press(&[(Key::Enter, NONE)])
+        .wait(10)
+        .press(&[(Key::Enter, NONE), (Key::Enter, NONE), (Key::Enter, NONE)])
+        .press(&[(Key::Backspace, NONE); 16])
+        .type_text("1002000")
+        .wait(10)
+        .press(&[SELECT_ALL])
+        .wait(10),
         shot("gst.gstr1", &[(Key::G, NONE), (Key::Num1, NONE)]),
         // AI and privacy is reached from the palette. Release 1.0.0 has no AI (owner decision of
         // 2026-11-26): Off is selected, Local and Cloud are disabled, and key 1 is the only tier
