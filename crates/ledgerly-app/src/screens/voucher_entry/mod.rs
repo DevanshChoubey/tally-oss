@@ -121,10 +121,14 @@ impl Screen for VoucherEntryScreen {
             return Some(saved.to_owned());
         }
         if let Some(a) = &self.alteration {
-            return Some(tr.tf(
-                "voucher.alter.subtitle",
-                &[("date", &format_entry_date(a.stored.date))],
-            ));
+            // A payment or receipt in double entry mode says so (round s34, mock
+            // `payment.alter-double-entry`).
+            let key = if self.draft.double_entry {
+                "voucher.alter.subtitle_double"
+            } else {
+                "voucher.alter.subtitle"
+            };
+            return Some(tr.tf(key, &[("date", &format_entry_date(a.stored.date))]));
         }
         let (action, text) = match self.draft.kind {
             EntryKind::Payment => (

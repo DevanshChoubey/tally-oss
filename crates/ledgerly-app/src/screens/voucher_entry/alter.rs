@@ -53,7 +53,16 @@ pub fn alterable(v: &Voucher, kind: EntryKind, books: &Books) -> Outcome<Voucher
     let mut mode_text = String::new();
     let mut inst_no_text = String::new();
     let mut inst_date_text = String::new();
-    if let Some(side) = account_side {
+    // A payment or receipt with more than one line on its paying side opens in double entry
+    // mode, each ledger its own line (round s34).
+    let double_entry = account_side.is_some_and(|side| {
+        v.ledger_lines
+            .iter()
+            .filter(|l| l.amount.side == side)
+            .count()
+            != 1
+    });
+    if let Some(side) = account_side.filter(|_| !double_entry) {
         let Some(account) = v.ledger_lines.iter().find(|l| l.amount.side == side) else {
             return Outcome::unsupported(WHAT, "the voucher has no cash or bank account line");
         };
@@ -98,6 +107,7 @@ pub fn alterable(v: &Voucher, kind: EntryKind, books: &Books) -> Outcome<Voucher
         mode_text,
         inst_no_text,
         inst_date_text,
+        double_entry,
     })
 }
 
@@ -207,8 +217,8 @@ fn refusal(v: &Voucher, kind: EntryKind, masters: &Masters) -> Option<String> {
     account_refusal(v, kind)
 }
 
-/// Why a payment or receipt does not fit single-entry style: it needs exactly one line on the
-/// account's side.
+/// Why a payment or receipt cannot be altered for the shape of its paying side: it needs a line
+/// on the account's side. More than one opens in double entry mode (round s34).
 fn account_refusal(v: &Voucher, kind: EntryKind) -> Option<String> {
     let side = match kind {
         EntryKind::Payment => DrCr::Cr,
@@ -218,16 +228,8 @@ fn account_refusal(v: &Voucher, kind: EntryKind) -> Option<String> {
         | EntryKind::Memorandum
         | EntryKind::ReversingJournal => return None,
     };
-    let accounts = v
-        .ledger_lines
-        .iter()
-        .filter(|l| l.amount.side == side)
-        .count();
-    (accounts != 1).then(|| {
-        format!(
-            "the entry screen enters a payment or receipt with one cash or bank account line; this voucher has {accounts} lines on that side"
-        )
-    })
+    (!v.ledger_lines.iter().any(|l| l.amount.side == side))
+        .then(|| "the voucher has no cash or bank account line".to_owned())
 }
 
 /// A foreign amount as it is typed on a new voucher: the symbol, the amount and the rate
@@ -284,8 +286,11 @@ fn row_of(l: &LedgerLine, masters: &Masters, (v, at): (&Voucher, usize)) -> Draf
             }
         }
     }
+    // The cost allocation as saved is the accepted one, none included: the engine took the
+    // voucher so, and an untouched save gives it back (round s34; PY/0305 of the cost centres
+    // sample has a cost-centre ledger saved without centres).
+    row.cost_done = true;
     if !l.cost.is_empty() {
-        row.cost_done = true;
         row.cost = l
             .cost
             .iter()

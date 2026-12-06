@@ -1668,14 +1668,19 @@ Credit (`ledgerly_reports::print_text` places the engine's figures only).
   the stock journal screen does not show additional cost rows, so they cannot be altered or seen.
   Buildable (the manufacturing form already types them); queued after the other alteration FIX
   lines.
-- **FIX** (round s33) a payment or receipt with two or more cash or bank lines on its paying side
-  (PY/0305 of the sample) opens for display only: the entry screen enters a payment or receipt
-  with one cash or bank account line. The product enters such a voucher in double entry mode,
-  each ledger as its own Dr or Cr line (Ctrl+H changes the default single entry mode to double
-  entry mode; help.tallysolutions.com/record-payment-transactions/, read 2026-12-06), and alters a
-  saved voucher like any other (help.tallysolutions.com/edit-log-for-masters-transactions/, read
-  2026-12-06). It stays the display-only case of `tests/s32_voucher_alteration.rs` until built;
-  buildable, after the stock FIX lines above.
+- **FIXED (round s34)** a payment or receipt with two or more lines on its paying side (PY/0305 of
+  the sample) opened for display only. The product enters such a voucher in double entry mode, each
+  ledger its own Dr or Cr line (Ctrl+H changes the default single entry mode to double entry mode;
+  help.tallysolutions.com/record-payment-transactions/, read 2026-12-06), and alters a saved voucher
+  like any other (help.tallysolutions.com/edit-log-for-masters-transactions/, read 2026-12-06). It
+  now opens on the entry screen in double entry mode (mock `payment.alter-double-entry`): every
+  line with its Dr or Cr and amount, as a journal is entered, the subtitle saying so; it saves back
+  unchanged untouched, and the engine takes it altered (`tests/s32_voucher_alteration.rs`). Every
+  voucher of the sample now hands over on Enter. A line saved on a cost-centre ledger without
+  centres now opens with its allocation accepted as saved (none), as the engine took it.
+- **FIX** (round s34) Ctrl+H on a new payment or receipt does not switch it to double entry mode:
+  only a saved voucher with several lines on its paying side opens in it. Documented on the payment
+  page above; buildable, queued after the other alteration FIX lines.
 - **FIXED (round s33)** a posted payroll voucher opened for display only. Enter now opens it on
   its own alteration screen (mock `payroll.voucher-alter`): the process, group, period and the
   engine's journal are shown, and the voucher date, the payroll ledger and the narration are

@@ -313,28 +313,63 @@ fn enter_hands_an_accounting_voucher_to_the_entry_screen_s_alteration() {
 }
 
 #[test]
-fn enter_on_an_invoice_shows_it_for_display_and_says_why() {
+fn enter_on_a_payment_with_two_credit_lines_hands_it_to_the_entry_screen_in_double_entry_mode() {
     let (_dir, api) = sample();
     let books = books(&api);
-    // Round s33: every invoice of the sample, the cash sale SI/0415 too, now opens on the invoice
-    // screen for alteration (`s33_invoice_alteration.rs`), and stock vouchers on their own
-    // screens. The one voucher of the sample still shown for display on Enter is PY/0305, a
-    // payment with two lines on cash or bank accounts, which the entry screen's single account
-    // line cannot hold; that refusal is the entry screen's shape, not one of the slices still to
-    // build (TDS or TCS, foreign currency, payroll, a second cost category).
+    // Round s33 left PY/0305, a payment with two credit lines, the one voucher of the sample
+    // shown for display on Enter. Round s34: it opens on the entry screen in double entry mode
+    // (help.tallysolutions.com/record-payment-transactions/, read 2026-12-06), so every voucher
+    // of the sample now hands over on Enter.
     let id = id_of(&books, "PY/0305");
     let mut view = VoucherViewScreen::new(id).for_alteration();
-    assert!(matches!(
-        frame(&mut view, &books),
+    match frame(&mut view, &books) {
+        ledgerly_app::ScreenAction::Replace(screen) => assert_eq!(
+            screen.title(&ledgerly_app::i18n::Tr::default()),
+            "Payment alteration PY/0305"
+        ),
         ledgerly_app::ScreenAction::Stay
-    ));
-    assert_eq!(
-        view.display_only(),
-        Some(
-            "the entry screen enters a payment or receipt with one cash or bank account line; \
-             this voucher has 2 lines on that side"
-        )
-    );
+        | ledgerly_app::ScreenAction::Push(_)
+        | ledgerly_app::ScreenAction::Pop => {
+            panic!("the view hands over: {:?}", view.display_only())
+        }
+    }
+}
+
+#[test]
+fn a_payment_with_two_credit_lines_saves_back_unchanged_and_altered_in_double_entry_mode() {
+    let (_dir, mut api) = sample();
+    let before = books(&api);
+    let id = id_of(&before, "PY/0305");
+    let stored = before.vouchers.get(&id).unwrap().clone();
+    assert_eq!(untouched(&before, id).as_ref(), Ok(&stored));
+    let Ok(Outcome::Value(mut screen)) = VoucherEntryScreen::alter(&before, id, fy()) else {
+        panic!("PY/0305 opens")
+    };
+    assert!(screen.draft().double_entry);
+    assert_eq!(screen.draft().rows.len(), stored.ledger_lines.len());
+    // Rent typed from 1,75,000.00 to 1,70,000.00 and Discount received from 18,400.00 to
+    // 13,400.00, so debit and credit agree (provenance: derived, 47,62,548.00 - 5,000.00 =
+    // 47,57,548.00 on each side); the reconciled bank line is not touched.
+    screen.set_amount_text(3, "170000");
+    screen.set_amount_text(9, "13400");
+    screen.save(&before.masters);
+    let sent = screen
+        .take_save_request()
+        .unwrap_or_else(|| panic!("{:?}", screen.error_text()));
+    assert_eq!(sent.id, id);
+    assert_eq!(sent.number, stored.number);
+    let amounts: Vec<SignedAmount> = sent.ledger_lines.iter().map(|l| l.amount).collect();
+    assert_eq!(amounts[3], SignedAmount::dr(Paise::new(17_000_000)));
+    assert_eq!(amounts[8], SignedAmount::cr(Paise::new(474_414_800)));
+    assert_eq!(amounts[9], SignedAmount::cr(Paise::new(1_340_000)));
+    // The sample's books are locked to 31-10-2026, PY/0305's date: the lock is moved back first,
+    // as the locked-period test of this file does, so the engine takes the alteration.
+    api.execute(Command::LockPeriod(time::macros::date!(2026 - 04 - 01)))
+        .unwrap();
+    match api.execute(Command::AlterVoucher(sent)).unwrap() {
+        Outcome::Value(_) => {}
+        Outcome::Unsupported(u) => panic!("{u:?}"),
+    }
 }
 
 #[test]
@@ -855,5 +890,22 @@ fn a_confirmed_match_is_taken_back_when_its_altered_voucher_is_saved_with_remove
             .ledger_lines
             .iter()
             .all(|l| l.bank.as_ref().is_none_or(|k| k.bank_date.is_none()))
+    );
+}
+
+#[test]
+fn a_payment_in_double_entry_mode_says_so_under_its_title() {
+    let (_dir, api) = sample();
+    let books = books(&api);
+    let id = id_of(&books, "PY/0305");
+    let Ok(Outcome::Value(screen)) = VoucherEntryScreen::alter(&books, id, fy()) else {
+        panic!("PY/0305 opens")
+    };
+    assert_eq!(
+        ledgerly_app::Screen::subtitle(&screen, &ledgerly_app::i18n::Tr::default()).as_deref(),
+        Some(
+            "Altering the saved voucher of 31-10-2026 \u{b7} double entry mode: each ledger its own \
+             Dr or Cr line \u{b7} Ctrl+A saves the change; the number stays"
+        )
     );
 }
