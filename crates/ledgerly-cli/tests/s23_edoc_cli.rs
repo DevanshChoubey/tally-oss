@@ -41,6 +41,7 @@ fn company_file(dir: &std::path::Path) -> String {
         entity_kind: EntityKind::Company,
         features: Features::default(),
         negative_stock: NegativeStockPolicy::Block,
+        keyboard_preset: None,
     };
     let path = dir.join("company.ledgerly");
     Api::create(&path, &company, Clock::Fixed(OffsetDateTime::UNIX_EPOCH)).unwrap();

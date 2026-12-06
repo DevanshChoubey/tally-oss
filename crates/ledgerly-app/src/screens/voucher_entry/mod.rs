@@ -233,6 +233,7 @@ impl Screen for VoucherEntryScreen {
     }
 
     fn ui(&mut self, ui: &mut Ui, ctx: &mut AppCtx) -> ScreenAction {
+        crate::keymap::follow_company(&mut self.keymap, ctx.books.as_ref());
         self.tr = ctx.tr.clone();
         // An alteration the engine took closes the screen: back to where it was opened from.
         if self.alteration.as_ref().is_some_and(|a| a.saved) {

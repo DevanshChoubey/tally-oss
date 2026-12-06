@@ -5,11 +5,6 @@ use crate::ScreenAction;
 use egui::{Event, InputState, Key, Modifiers, Ui};
 use ledgerly_model::Masters;
 
-/// Save: Ctrl+A and Ctrl+S (spec 7 names Ctrl+A). Ctrl+Enter is not here: spec 7 gives it to
-/// "alter master". Hard-coded until the keymap card U2 is wired (see `docs/interface-requests.md`).
-const SAVE_KEYS: [(Modifiers, Key); 2] =
-    [(Modifiers::COMMAND, Key::A), (Modifiers::COMMAND, Key::S)];
-
 /// Consumes the press of exactly `key` with exactly `modifiers` held, and reports whether there was
 /// one. egui's `consume_key` also accepts extra Alt or Shift, so the discard question would take
 /// Shift+Y as a yes. A held key that repeats is not a new press, so a held Enter cannot post a
@@ -47,6 +42,7 @@ pub(super) struct Prompt {
 
 pub(super) fn read_keys(
     ui: &Ui,
+    keymap: &crate::keymap::Keymap,
     picker_open: bool,
     escape_wanted: bool,
     prompt: Prompt,
@@ -76,11 +72,9 @@ pub(super) fn read_keys(
                 out.push(KeyCmd::PickUp);
             }
         }
-        let mut save = false;
-        for (modifiers, key) in SAVE_KEYS {
-            save |= i.consume_key(modifiers, key);
-        }
-        if save {
+        // Save is the company's preset's (round s35): Ctrl+A or Ctrl+S in classic, Ctrl+S alone
+        // in standard.
+        if keymap.consume_action(i, crate::keymap::Action::Save) {
             out.push(KeyCmd::Save);
         }
         if picker_open && i.consume_key(Modifiers::NONE, Key::ArrowDown) {

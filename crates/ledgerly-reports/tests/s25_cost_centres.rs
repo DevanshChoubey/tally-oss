@@ -343,6 +343,7 @@ fn books() -> Books {
                 ..Features::default()
             },
             negative_stock: NegativeStockPolicy::Block,
+            keyboard_preset: None,
         },
         masters: m,
         vouchers: vouchers.into(),

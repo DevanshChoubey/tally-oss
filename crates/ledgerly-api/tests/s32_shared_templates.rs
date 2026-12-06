@@ -42,6 +42,7 @@ fn company(name: &str) -> Company {
         entity_kind: EntityKind::Company,
         features: Features::default(),
         negative_stock: NegativeStockPolicy::Block,
+        keyboard_preset: None,
     }
 }
 

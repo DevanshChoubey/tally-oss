@@ -372,6 +372,7 @@ fn books_named(name: &str) -> Books {
             entity_kind: EntityKind::Company,
             features: Features::default(),
             negative_stock: NegativeStockPolicy::Block,
+            keyboard_preset: None,
         },
         masters: Masters::default(),
         vouchers: std::collections::BTreeMap::new().into(),

@@ -620,6 +620,7 @@ pub fn build_company(form: &CompanyForm, features: Features) -> Result<Company, 
         entity_kind: form.kind,
         features,
         negative_stock: NegativeStockPolicy::Block,
+        keyboard_preset: None,
     })
 }
 

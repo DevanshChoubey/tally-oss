@@ -91,6 +91,7 @@ fn company_in(code: u8) -> Company {
             ..Features::default()
         },
         negative_stock: NegativeStockPolicy::Warn,
+        keyboard_preset: None,
     }
 }
 

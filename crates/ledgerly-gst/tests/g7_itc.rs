@@ -667,6 +667,7 @@ fn company(default: Option<bool>) -> Company {
         },
         negative_stock: NegativeStockPolicy::Warn,
         ineligible_itc_default: default,
+        keyboard_preset: None,
     }
 }
 

@@ -141,6 +141,7 @@ fn company() -> Result<Company, SampleError> {
             ..Features::default()
         },
         negative_stock: NegativeStockPolicy::Block,
+        keyboard_preset: None,
     })
 }
 

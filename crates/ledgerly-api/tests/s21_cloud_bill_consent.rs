@@ -174,6 +174,7 @@ fn cloud_books(name: &str, local: Option<Arc<Reader>>) -> (Api, Provider) {
         entity_kind: EntityKind::Company,
         features: Features::default(),
         negative_stock: NegativeStockPolicy::Block,
+        keyboard_preset: None,
     };
     let mut api = Api::create(
         &path,
