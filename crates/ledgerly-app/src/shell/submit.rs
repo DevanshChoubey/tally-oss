@@ -296,9 +296,32 @@ pub fn send_alteration(
     worker: &ApiWorker,
     voucher: ledgerly_model::Voucher,
 ) -> Ticket<CommandReply> {
+    send_alteration_with(worker, Vec::new(), voucher)
+}
+
+/// [`send_alteration`] after the commands in `before` (the new batches an altered invoice's lines
+/// name, round s33), each run first, in order, as [`send_voucher`] runs them.
+pub fn send_alteration_with(
+    worker: &ApiWorker,
+    before: Vec<Command>,
+    voucher: ledgerly_model::Voucher,
+) -> Ticket<CommandReply> {
     let id = voucher.id;
-    worker.run(
-        move |api| match api.execute(Command::AlterVoucher(voucher)) {
+    worker.run(move |api| {
+        for cmd in before {
+            match api.execute(cmd) {
+                Ok(Outcome::Value(result)) => {
+                    if result.receipt.is_some() {
+                        note_changed();
+                    }
+                }
+                Ok(Outcome::Unsupported(unsupported)) => {
+                    return CommandReply::Unsupported(unsupported);
+                }
+                Err(e) => return CommandReply::Failed(e.to_string()),
+            }
+        }
+        match api.execute(Command::AlterVoucher(voucher)) {
             Ok(Outcome::Value(result)) => {
                 // An unchanged voucher gives no event and no receipt: nothing was altered, so
                 // nothing is noted.
@@ -314,8 +337,8 @@ pub fn send_alteration(
             }
             Ok(Outcome::Unsupported(unsupported)) => CommandReply::Unsupported(unsupported),
             Err(e) => CommandReply::Failed(e.to_string()),
-        },
-    )
+        }
+    })
 }
 
 /// Checks a ticket without blocking. `None` while the command is still running.

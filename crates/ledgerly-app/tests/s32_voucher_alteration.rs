@@ -316,7 +316,10 @@ fn enter_hands_an_accounting_voucher_to_the_entry_screen_s_alteration() {
 fn enter_on_an_invoice_shows_it_for_display_and_says_why() {
     let (_dir, api) = sample();
     let books = books(&api);
-    let id = id_of(&books, "SI/0412");
+    // Round s33: an item invoice opens on the invoice screen for alteration
+    // (`s33_invoice_alteration.rs`). SI/0415, a counter sale paid in cash, has no line on its
+    // party, which the invoice screen needs, so it still shows for display and says why.
+    let id = id_of(&books, "SI/0415");
     let mut view = VoucherViewScreen::new(id).for_alteration();
     assert!(matches!(
         frame(&mut view, &books),
@@ -324,9 +327,7 @@ fn enter_on_an_invoice_shows_it_for_display_and_says_why() {
     ));
     assert_eq!(
         view.display_only(),
-        Some(
-            "sales, purchase and note vouchers carry party, GST and invoice details and are entered on the invoice screen"
-        )
+        Some("the invoice has no line on its party")
     );
 }
 

@@ -22,7 +22,7 @@ use crate::i18n::Tr;
 use crate::screen::KeyHint;
 use crate::screens::entry_print::PrintKey;
 use crate::screens::save_gate::Gate;
-use crate::screens::voucher_entry::parse_entry_date;
+use crate::screens::voucher_entry::{format_entry_date, parse_entry_date};
 use crate::screens::voucher_sheet::{self as sheet, Col, InputSpec, Look, Total};
 use crate::shell::submit::{self, CommandReply};
 use crate::theme::{TEXT_BODY, TEXT_META};
@@ -2501,11 +2501,15 @@ impl ItemInvoiceScreen {
                         {
                             clicks = Some(Click::More);
                         }
-                        let mode_button =
-                            button(ui, &mode_label, Some("Ctrl+H"), ButtonKind::Secondary);
-                        mode_anchor = Some(mode_button.rect);
-                        if mode_button.clicked() {
-                            clicks = Some(Click::ChangeMode);
+                        // The mode stays in alteration (mock `sales-invoice.alter` has no mode
+                        // button).
+                        if self.alteration.is_none() {
+                            let mode_button =
+                                button(ui, &mode_label, Some("Ctrl+H"), ButtonKind::Secondary);
+                            mode_anchor = Some(mode_button.rect);
+                            if mode_button.clicked() {
+                                clicks = Some(Click::ChangeMode);
+                            }
                         }
                     }
                     InvoiceKind::Purchase if crate::release::ai_enabled() => {
@@ -2740,6 +2744,16 @@ impl Screen for ItemInvoiceScreen {
     }
 
     fn title(&self, tr: &Tr) -> String {
+        if let Some(a) = &self.alteration {
+            // Mock `sales-invoice.alter`: "Sales alteration SI/0412", named by the type.
+            return tr.tf(
+                "voucher.alter.title",
+                &[
+                    ("type", &tr.lit(&self.type_name)),
+                    ("number", a.stored.number.as_deref().unwrap_or_default()),
+                ],
+            );
+        }
         match self.draft.kind {
             InvoiceKind::Sales => {
                 tr.tf("invoice.title_sales", &[("name", &tr.lit(&self.type_name))])
@@ -2758,6 +2772,12 @@ impl Screen for ItemInvoiceScreen {
     fn subtitle(&self, tr: &Tr) -> Option<String> {
         if let Some(saved) = self.entry_print.subtitle() {
             return Some(saved.to_owned());
+        }
+        if let Some(a) = &self.alteration {
+            return Some(tr.tf(
+                "voucher.alter.subtitle",
+                &[("date", &format_entry_date(a.stored.date))],
+            ));
         }
         let note = match self.draft.kind {
             InvoiceKind::Sales | InvoiceKind::Purchase => None,
@@ -2829,6 +2849,14 @@ impl Screen for ItemInvoiceScreen {
             ];
         }
         match self.draft.kind {
+            // Mock `sales-invoice.alter`: Enter, Shift+Enter, Ctrl+D, Ctrl+A and Esc.
+            InvoiceKind::Sales if self.alteration.is_some() => vec![
+                KeyHint::new("Enter", tr.lit("Next field")),
+                KeyHint::new("Shift+Enter", tr.lit("Previous")),
+                KeyHint::new("Ctrl+D", tr.t("voucher.key.delete_line")),
+                KeyHint::new("Ctrl+A", tr.lit("Save")),
+                KeyHint::new("Esc", tr.lit("Back")),
+            ],
             InvoiceKind::Sales => vec![
                 KeyHint::new("Enter", tr.lit("Next field")),
                 KeyHint::new("Shift+Enter", tr.lit("Previous")),
@@ -2874,6 +2902,10 @@ impl Screen for ItemInvoiceScreen {
     }
 
     fn ui(&mut self, ui: &mut Ui, ctx: &mut AppCtx) -> ScreenAction {
+        // An alteration the engine took closes the screen: back to where it was opened from.
+        if self.alteration.as_ref().is_some_and(|a| a.saved) {
+            return ScreenAction::Pop;
+        }
         // A question or a panel on top of the sheet takes the keys itself: nothing to wait for.
         let on_top = self.confirm_discard
             || self.confirming_save
@@ -2897,6 +2929,7 @@ impl Screen for ItemInvoiceScreen {
         }
         self.lock_date = ctx.lock_date;
         self.drive_compute(ui, ctx);
+        self.drive_faithful(ui, ctx);
         self.drive_extras(ui, ctx);
         self.drive_tracking(ui, ctx);
         self.drive_order(ui, ctx);
@@ -3007,6 +3040,58 @@ impl ItemInvoiceScreen {
         }
     }
 
+    /// For an alteration, asks the engine once about the invoice exactly as it opened and keeps
+    /// whether its lines and tax are the stored ones (the `alter` module). Until it answers, Save
+    /// says the invoice is being checked.
+    fn drive_faithful(&mut self, ui: &Ui, ctx: &AppCtx) {
+        let (Some(worker), Some(books)) = (ctx.api.as_ref(), ctx.books.as_ref()) else {
+            return;
+        };
+        let Some(a) = self.alteration.as_mut() else {
+            return;
+        };
+        if a.faithful.is_some() {
+            return;
+        }
+        let masters = &books.masters;
+        let opened = match a.opened.build_voucher(masters, self.fy) {
+            Ok(v) => v,
+            Err(e) => {
+                a.faithful = Some(Err(e.to_string()));
+                return;
+            }
+        };
+        match a.checking.as_mut() {
+            None => {
+                let bills = match a.opened.party_bills(masters) {
+                    Ok(b) => b,
+                    Err(e) => {
+                        a.faithful = Some(Err(e.to_string()));
+                        return;
+                    }
+                };
+                a.checking = Some(compute::send(worker, opened, bills, a.opened.gst_enabled));
+                crate::ui::skeleton::poll_repaint(ui.ctx());
+            }
+            Some(ticket) => match compute::settle(ticket) {
+                None => crate::ui::skeleton::poll_repaint(ui.ctx()),
+                Some(reply) => {
+                    a.checking = None;
+                    a.faithful = Some(match compute::to_result(reply) {
+                        GstResult::Computed(block) => {
+                            let untouched =
+                                super::alter::merged(&a.stored, with_engine_lines(opened, &block));
+                            super::alter::faithful(&a.stored, &untouched)
+                        }
+                        GstResult::Unsupported(u) => Err(u.reason),
+                        GstResult::Failed(m) => Err(m),
+                    });
+                    ui.ctx().request_repaint();
+                }
+            },
+        }
+    }
+
     /// Takes the e-invoice check's answer when the worker has it.
     fn poll_einvoice(&mut self) {
         let EInvoiceState::Checking(ticket) = &mut self.einvoice else {
@@ -3046,10 +3131,17 @@ impl ItemInvoiceScreen {
         let (Some(worker), Some(books)) = (ctx.api.as_ref(), ctx.books.as_ref()) else {
             return;
         };
+        // An alteration keeps its number, and the party's balance "after saving" would count the
+        // stored invoice twice: neither is asked (round s33).
+        let altering = self.alteration.is_some();
         let date = parse_entry_date(&self.draft.date_text, self.fy).ok();
-        let want = date.map(|d| (self.draft.type_id, d));
+        let want = date.map(|d| (self.draft.type_id, d)).filter(|_| !altering);
         let number_busy = self.extras.drive_number(worker, want);
-        let balance_want = self.draft.party.zip(self.computed_voucher(&books.masters));
+        let balance_want = self
+            .draft
+            .party
+            .zip(self.computed_voucher(&books.masters))
+            .filter(|_| !altering);
         let balance_busy = self.extras.drive_balance(worker, balance_want);
         let invoiced_busy = self.extras.drive_invoiced(worker, self.invoiced_key());
         if number_busy || balance_busy || invoiced_busy {
@@ -3097,6 +3189,11 @@ impl ItemInvoiceScreen {
                 .into_iter()
                 .map(Command::CreateBatch)
                 .collect();
+            if self.alteration.is_some() {
+                self.posting = Some(submit::send_alteration_with(worker, batches, voucher));
+                self.notice = Some(Notice::Info(ctx.tr.t("invoice.saving")));
+                return;
+            }
             let shown = self.extras.number_shown(&voucher);
             self.posting = Some(submit::send_shown_voucher(worker, batches, voucher, shown));
             self.notice = Some(Notice::Info(ctx.tr.t("invoice.saving")));
@@ -3120,6 +3217,11 @@ impl ItemInvoiceScreen {
     /// draft and says why nothing was saved.
     fn finish_post(&mut self, reply: CommandReply) {
         match reply {
+            CommandReply::Booked(_) if self.alteration.is_some() => {
+                if let Some(a) = self.alteration.as_mut() {
+                    a.saved = true;
+                }
+            }
             CommandReply::Booked(result) => {
                 self.entry_print.remember(result.posted);
                 self.confirm_saved();
