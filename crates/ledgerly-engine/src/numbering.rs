@@ -242,9 +242,15 @@ pub(crate) fn renumbered_on_delete(
         }
         let mut after = v.clone();
         after.number = Some(written(counter - 1));
-        moved.push((v.clone(), after));
+        moved.push((counter, v.clone(), after));
     }
-    Ok(Ok(moved))
+    // In counter order (round s38): applied one after another, each voucher moves to the number
+    // the one before it has just left, so no two vouchers ever hold the same number.
+    moved.sort_by_key(|(counter, _, _)| *counter);
+    Ok(Ok(moved
+        .into_iter()
+        .map(|(_, before, after)| (before, after))
+        .collect()))
 }
 
 pub(crate) fn next_number_with(

@@ -1910,6 +1910,17 @@ Credit (`ledgerly_reports::print_text` places the engine's figures only).
   that name. A company created before the option, still untouched, keeps taking an import from
   the other program (its seed types read Retain; `w3_tally_import`). Mock
   `masters.voucher-type-alter`; tests `tests/s37_renumber.rs`.
+  **NOT BUILT (round s38)** reading a voucher type's Starting Number, Prefill with zero and
+  Renumber/Retain from the other program's files: help.tallysolutions.com/sample-xml/,
+  /understanding-tally-xml-tags/, /xml-interface/ and
+  /developer-reference/integration-capabilities/method-specific-integration/xml/ (all read
+  2026-12-07) give no voucher type XML and no numbering tag. Both import paths create a type as
+  Manual and keep each voucher's number (`file_import.rs`, `mapping.rs`;
+  `s32_import_voucher_types`), so none of the three applies to an imported type today.
+  Renumber moves are emitted in counter order (round s38, `e4_numbering`), so each voucher takes
+  a number the one before it has just left. Ctrl+Z is Undo field only (shell chrome) and the
+  product keeps no undo of a saved change (the save toast line), so undoing a renumbering delete
+  does not arise.
   **FIX** Renumber on insertion: inserting a voucher between others is not built here, so there
   is nothing to renumber yet; the page gives no insertion example, which the insertion work must
   find. The page gives no

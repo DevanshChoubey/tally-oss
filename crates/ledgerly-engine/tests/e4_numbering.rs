@@ -9,7 +9,7 @@
 //! - CGST Rules 2017, rule 46(b): the invoice serial number is unique for a financial year, at
 //!   most 16 characters, made of letters, digits, hyphen and slash.
 
-#![allow(clippy::unwrap_used, reason = "test fixtures")]
+#![allow(clippy::unwrap_used, clippy::panic, reason = "test fixtures")]
 
 use std::collections::BTreeMap;
 
@@ -532,4 +532,57 @@ fn allocated_number_is_never_one_already_in_scope() {
     // derived: the highest counter read is 3 (`S1` + `000003` + `26`), so the next is 4, padded
     // to 4 digits: `S1` + `0004` + `26`.
     assert_eq!(vouchers[8].number.as_deref(), Some("S1000426"));
+}
+
+#[test]
+fn renumber_on_delete_moves_numbers_in_counter_order_so_no_two_vouchers_share_one() {
+    // derived (help.tallysolutions.com/use-voucher-numbering-methods/, read 2026-12-06):
+    // Renumber Vouchers closes the gap, "1, 2, 3 and voucher 2 is deleted ... renumbered as 1, 2".
+    // Here the vouchers' ids do not follow their numbers (J/4 has the lowest id after J/1). The
+    // events are applied one after another, so each move must go to a number already freed:
+    // J/2 -> J/1, J/3 -> J/2, J/4 -> J/3, never a number another voucher still holds.
+    let mut vt = vtype(BaseVoucherKind::Journal, "J/", 0, RestartPeriod::Never);
+    vt.renumber = ledgerly_model::Renumbering::Renumber;
+    let mut b = books(
+        false,
+        vec![
+            reg(1, "J/1", date!(2026 - 05 - 01)),
+            reg(2, "J/4", date!(2026 - 05 - 04)),
+            reg(3, "J/3", date!(2026 - 05 - 03)),
+            reg(4, "J/2", date!(2026 - 05 - 02)),
+        ],
+    );
+    b.masters.voucher_types.insert(TYPE, vt);
+    let events = ledgerly_engine::vouchers::delete_voucher(VoucherId(1), &b)
+        .unwrap()
+        .value()
+        .unwrap();
+    let mut held: BTreeMap<u64, String> = b
+        .vouchers
+        .values()
+        .map(|v| (v.id.0, v.number.clone().unwrap()))
+        .collect();
+    let mut moves = Vec::new();
+    let (first, rest) = events.split_first().unwrap();
+    let ledgerly_store::Event::VoucherDeleted { before } = first else {
+        panic!("the first event is not the delete: {first:?}");
+    };
+    held.remove(&before.id.0);
+    for e in rest {
+        let ledgerly_store::Event::VoucherAltered { after, .. } = e else {
+            panic!("a renumbering event is not an alteration: {e:?}");
+        };
+        let number = after.number.clone().unwrap();
+        assert!(
+            !held.values().any(|n| *n == number),
+            "{number} is still held when voucher {} moves to it",
+            after.id.0
+        );
+        moves.push(number.clone());
+        held.insert(after.id.0, number);
+    }
+    assert_eq!(moves, ["J/1", "J/2", "J/3"]);
+    let mut left: Vec<&String> = held.values().collect();
+    left.sort();
+    assert_eq!(left, ["J/1", "J/2", "J/3"]);
 }
