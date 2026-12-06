@@ -1,6 +1,6 @@
 # App against mock
 
-1404 app captures are paired with a mock capture of the same theme and state id. SSIM is 1 for identical images; lower is a bigger difference, and the list runs worst first.
+1410 app captures are paired with a mock capture of the same theme and state id. SSIM is 1 for identical images; lower is a bigger difference, and the list runs worst first.
 
 | Theme | State | SSIM |
 | --- | --- | --- |
@@ -963,6 +963,7 @@
 | light | price-list.new-level | 0.7656 |
 | light | order.sales-order | 0.7657 |
 | hc | budget-variance.default | 0.7659 |
+| hc | masters.voucher-type-create | 0.7661 |
 | dark | stock-note.preclose | 0.7662 |
 | dark | order.sales-order | 0.7662 |
 | dark | order.validation-error | 0.7664 |
@@ -1042,6 +1043,7 @@
 | light | tds.outstandings | 0.7770 |
 | light | journal.forex-class | 0.7773 |
 | hc | backup.updates-reduced-motion | 0.7774 |
+| hc | masters.voucher-type-alter | 0.7776 |
 | light | journal.print-preview | 0.7776 |
 | hc | backup.updates-off | 0.7777 |
 | hc | forex.default | 0.7777 |
@@ -1127,15 +1129,18 @@
 | light | cost-centres.breakup | 0.7930 |
 | dark | journal.default | 0.7930 |
 | dark | receipt.alter-reconciled | 0.7933 |
+| light | masters.voucher-type-create | 0.7934 |
 | dark | payroll.unit-create | 0.7938 |
 | hc | security.off | 0.7940 |
 | dark | start.opening | 0.7946 |
 | light | ai.quick-entry.idle | 0.7946 |
 | light | contra.validation-error | 0.7946 |
+| dark | masters.voucher-type-create | 0.7949 |
 | light | setup.company-composition | 0.7950 |
 | dark | home.empty | 0.7951 |
 | light | sales-invoice.loading | 0.7951 |
 | hc | batch-summary.default | 0.7952 |
+| hc | masters.voucher-type-manual | 0.7953 |
 | hc | security.user-alter | 0.7954 |
 | light | cheque-book.range-form | 0.7957 |
 | light | backup.updates-none | 0.7964 |
@@ -1167,6 +1172,7 @@
 | hc | payroll.statutory-off | 0.8018 |
 | dark | masters.create-ledger | 0.8021 |
 | light | masters.create-ledger | 0.8022 |
+| light | masters.voucher-type-alter | 0.8025 |
 | light | payroll.group-create | 0.8025 |
 | dark | cost-centres.breakup | 0.8026 |
 | dark | backup.updates-none | 0.8027 |
@@ -1182,8 +1188,8 @@
 | light | masters.create-item-batches | 0.8037 |
 | dark | payroll.group-create | 0.8039 |
 | hc | setup.company | 0.8040 |
+| dark | masters.voucher-type-alter | 0.8040 |
 | light | ask.gate-reading | 0.8051 |
-| hc | masters.voucher-type-alter | 0.8054 |
 | dark | payroll.employee-under-create | 0.8059 |
 | light | forex.receivables | 0.8062 |
 | light | physical-stock.default | 0.8070 |
@@ -1275,7 +1281,9 @@
 | light | home.loading-unnamed | 0.8272 |
 | hc | lan.off | 0.8272 |
 | light | masters.items-empty | 0.8272 |
+| light | masters.voucher-type-manual | 0.8272 |
 | light | ai.purchase-bill.choose | 0.8276 |
+| dark | masters.voucher-type-manual | 0.8280 |
 | hc | setup.welcome | 0.8288 |
 | light | day-book.empty | 0.8292 |
 | dark | day-book.empty | 0.8296 |
@@ -1291,9 +1299,7 @@
 | hc | payroll.not-maintained | 0.8357 |
 | light | cheque-book.print-refused | 0.8368 |
 | dark | cheque-book.print-refused | 0.8369 |
-| light | masters.voucher-type-alter | 0.8370 |
 | hc | hi.setup.welcome | 0.8372 |
-| dark | masters.voucher-type-alter | 0.8381 |
 | light | setup.company-new | 0.8387 |
 | dark | setup.company-new | 0.8392 |
 | light | journal.forex-class-pick | 0.8396 |
@@ -12917,6 +12923,18 @@ SSIM 0.7659
 </tr>
 </table>
 
+## hc / masters.voucher-type-create
+
+SSIM 0.7661
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/hc/masters.voucher-type-create.webp" width="480" alt="mock hc masters.voucher-type-create"></td>
+<td><img src="app-captures/hc/masters.voucher-type-create.webp" width="480" alt="app hc masters.voucher-type-create"></td>
+</tr>
+</table>
+
 ## dark / stock-note.preclose
 
 SSIM 0.7662
@@ -13862,6 +13880,18 @@ SSIM 0.7774
 <tr>
 <td><img src="mock-v2/captures/states/hc/backup.updates-reduced-motion.webp" width="480" alt="mock hc backup.updates-reduced-motion"></td>
 <td><img src="app-captures/hc/backup.updates-reduced-motion.webp" width="480" alt="app hc backup.updates-reduced-motion"></td>
+</tr>
+</table>
+
+## hc / masters.voucher-type-alter
+
+SSIM 0.7776
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/hc/masters.voucher-type-alter.webp" width="480" alt="mock hc masters.voucher-type-alter"></td>
+<td><img src="app-captures/hc/masters.voucher-type-alter.webp" width="480" alt="app hc masters.voucher-type-alter"></td>
 </tr>
 </table>
 
@@ -14885,6 +14915,18 @@ SSIM 0.7933
 </tr>
 </table>
 
+## light / masters.voucher-type-create
+
+SSIM 0.7934
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/light/masters.voucher-type-create.webp" width="480" alt="mock light masters.voucher-type-create"></td>
+<td><img src="app-captures/light/masters.voucher-type-create.webp" width="480" alt="app light masters.voucher-type-create"></td>
+</tr>
+</table>
+
 ## dark / payroll.unit-create
 
 SSIM 0.7938
@@ -14945,6 +14987,18 @@ SSIM 0.7946
 </tr>
 </table>
 
+## dark / masters.voucher-type-create
+
+SSIM 0.7949
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/dark/masters.voucher-type-create.webp" width="480" alt="mock dark masters.voucher-type-create"></td>
+<td><img src="app-captures/dark/masters.voucher-type-create.webp" width="480" alt="app dark masters.voucher-type-create"></td>
+</tr>
+</table>
+
 ## light / setup.company-composition
 
 SSIM 0.7950
@@ -14990,6 +15044,18 @@ SSIM 0.7952
 <tr>
 <td><img src="mock-v2/captures/states/hc/batch-summary.default.webp" width="480" alt="mock hc batch-summary.default"></td>
 <td><img src="app-captures/hc/batch-summary.default.webp" width="480" alt="app hc batch-summary.default"></td>
+</tr>
+</table>
+
+## hc / masters.voucher-type-manual
+
+SSIM 0.7953
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/hc/masters.voucher-type-manual.webp" width="480" alt="mock hc masters.voucher-type-manual"></td>
+<td><img src="app-captures/hc/masters.voucher-type-manual.webp" width="480" alt="app hc masters.voucher-type-manual"></td>
 </tr>
 </table>
 
@@ -15365,6 +15431,18 @@ SSIM 0.8022
 </tr>
 </table>
 
+## light / masters.voucher-type-alter
+
+SSIM 0.8025
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/light/masters.voucher-type-alter.webp" width="480" alt="mock light masters.voucher-type-alter"></td>
+<td><img src="app-captures/light/masters.voucher-type-alter.webp" width="480" alt="app light masters.voucher-type-alter"></td>
+</tr>
+</table>
+
 ## light / payroll.group-create
 
 SSIM 0.8025
@@ -15545,6 +15623,18 @@ SSIM 0.8040
 </tr>
 </table>
 
+## dark / masters.voucher-type-alter
+
+SSIM 0.8040
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/dark/masters.voucher-type-alter.webp" width="480" alt="mock dark masters.voucher-type-alter"></td>
+<td><img src="app-captures/dark/masters.voucher-type-alter.webp" width="480" alt="app dark masters.voucher-type-alter"></td>
+</tr>
+</table>
+
 ## light / ask.gate-reading
 
 SSIM 0.8051
@@ -15554,18 +15644,6 @@ SSIM 0.8051
 <tr>
 <td><img src="mock-v2/captures/states/light/ask.gate-reading.webp" width="480" alt="mock light ask.gate-reading"></td>
 <td><img src="app-captures/light/ask.gate-reading.webp" width="480" alt="app light ask.gate-reading"></td>
-</tr>
-</table>
-
-## hc / masters.voucher-type-alter
-
-SSIM 0.8054
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/hc/masters.voucher-type-alter.webp" width="480" alt="mock hc masters.voucher-type-alter"></td>
-<td><img src="app-captures/hc/masters.voucher-type-alter.webp" width="480" alt="app hc masters.voucher-type-alter"></td>
 </tr>
 </table>
 
@@ -16661,6 +16739,18 @@ SSIM 0.8272
 </tr>
 </table>
 
+## light / masters.voucher-type-manual
+
+SSIM 0.8272
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/light/masters.voucher-type-manual.webp" width="480" alt="mock light masters.voucher-type-manual"></td>
+<td><img src="app-captures/light/masters.voucher-type-manual.webp" width="480" alt="app light masters.voucher-type-manual"></td>
+</tr>
+</table>
+
 ## light / ai.purchase-bill.choose
 
 SSIM 0.8276
@@ -16670,6 +16760,18 @@ SSIM 0.8276
 <tr>
 <td><img src="mock-v2/captures/states/light/ai.purchase-bill.choose.webp" width="480" alt="mock light ai.purchase-bill.choose"></td>
 <td><img src="app-captures/light/ai.purchase-bill.choose.webp" width="480" alt="app light ai.purchase-bill.choose"></td>
+</tr>
+</table>
+
+## dark / masters.voucher-type-manual
+
+SSIM 0.8280
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/dark/masters.voucher-type-manual.webp" width="480" alt="mock dark masters.voucher-type-manual"></td>
+<td><img src="app-captures/dark/masters.voucher-type-manual.webp" width="480" alt="app dark masters.voucher-type-manual"></td>
 </tr>
 </table>
 
@@ -16853,18 +16955,6 @@ SSIM 0.8369
 </tr>
 </table>
 
-## light / masters.voucher-type-alter
-
-SSIM 0.8370
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/light/masters.voucher-type-alter.webp" width="480" alt="mock light masters.voucher-type-alter"></td>
-<td><img src="app-captures/light/masters.voucher-type-alter.webp" width="480" alt="app light masters.voucher-type-alter"></td>
-</tr>
-</table>
-
 ## hc / hi.setup.welcome
 
 SSIM 0.8372
@@ -16874,18 +16964,6 @@ SSIM 0.8372
 <tr>
 <td><img src="mock-v2/captures/states/hc/hi.setup.welcome.webp" width="480" alt="mock hc hi.setup.welcome"></td>
 <td><img src="app-captures/hc/hi.setup.welcome.webp" width="480" alt="app hc hi.setup.welcome"></td>
-</tr>
-</table>
-
-## dark / masters.voucher-type-alter
-
-SSIM 0.8381
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/dark/masters.voucher-type-alter.webp" width="480" alt="mock dark masters.voucher-type-alter"></td>
-<td><img src="app-captures/dark/masters.voucher-type-alter.webp" width="480" alt="app dark masters.voucher-type-alter"></td>
 </tr>
 </table>
 

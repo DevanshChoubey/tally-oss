@@ -1201,11 +1201,11 @@ fn a_stock_item_with_stock_keeps_its_unit() {
 #[test]
 fn unsupported_cases_say_so() {
     let b = books_all_features();
+    // Round s36: a voucher type is created here (help.tallysolutions.com/voucher-types-tally/,
+    // read 2026-12-06; `s36_voucher_type_create.rs`), so creation opens a form. Deleting one is
+    // documented nowhere public and stays refused below.
     let mut s = MastersScreen::with_kind(MasterKind::VoucherType);
-    assert!(matches!(
-        s.begin_create(&b),
-        Err(MasterError::Unsupported { .. })
-    ));
+    assert_eq!(s.begin_create(&b), Ok(()));
     let mut s = MastersScreen::with_kind(MasterKind::Batch);
     assert!(matches!(
         s.begin_create(&b),

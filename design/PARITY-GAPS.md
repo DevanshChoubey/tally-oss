@@ -1852,16 +1852,32 @@ Credit (`ledgerly_reports::print_text` places the engine's figures only).
   off), Masters alters a voucher type for this option (mock `masters.voucher-type-alter`), and both
   entry screens open the saved voucher's preview after Ctrl+A as Ctrl+P would
   (`tests/s35_print_after_save.rs`, `tests/s35_voucher_type_alter.rs`).
-  **FIX (round s35, queued early: everyday masters work)** creating a voucher type, deleting one,
-  and editing its numbering and series are not built: Masters shows the rest of the form read-only.
-  The product documents them: creation (name, "Select type of voucher", which the new type inherits)
-  at help.tallysolutions.com/voucher-types-tally/ (read 2026-12-06), and the numbering methods
-  (Automatic, Automatic (Manual Override), Manual, Multi-User Auto, None), the additional numbering
-  details (starting number, width, prefill with zero, prefix and suffix each with an Applicable From
-  date), restart numbering (Applicable From, starting number, periodicity) and Renumber Vouchers
-  against Retain Original Voucher No. at help.tallysolutions.com/use-voucher-numbering-methods/
-  (read 2026-12-06). Deleting a voucher type is not on either page. Tests guard the series once
-  built.
+  **FIXED (round s36)** creating a voucher type and editing its numbering in Masters: a new type is
+  a Name and "Select type of voucher", and "the new voucher type will inherit all the properties of
+  the selected voucher type" (help.tallysolutions.com/voucher-types-tally/, read 2026-12-06), so the
+  form copies the selected type (without its imported-file link) and saves it as a new type
+  (Alt+C on Voucher types, mock `masters.voucher-type-create`). Alteration edits the abbreviation,
+  the Method of voucher numbering (Automatic, Manual, None), and for Automatic the prefix, suffix,
+  width of the numerical part and restart; the detail rows hide for Manual and None, which the
+  numbering page says have no additional numbering details
+  (help.tallysolutions.com/use-voucher-numbering-methods/, read 2026-12-06; mock
+  `masters.voucher-type-alter`, `masters.voucher-type-manual`). Name and type of voucher are fixed
+  once the type exists. Tests `tests/s36_voucher_type_create.rs`; the engine keeps rule 46(b) on a
+  sales-side type's prefix, suffix and width.
+  **NOT BUILT** deleting a voucher type: neither page says how a type is deleted or what happens to
+  its vouchers, and no other public page found does. Masters keeps refusing it with that reason.
+  **NOT BUILT** choosing a created type on the entry screens: each entry key opens the first active
+  type of its kind, and no public page found (voucher-types-tally, accounting-entry-tally, read
+  2026-12-06) says how the product offers a second type of the same kind when a voucher is recorded.
+  A created type's vouchers come from an import or the API until a source is found.
+  **FIX** the numbering page's other parts: Automatic (Manual Override), Multi-User Auto, Starting
+  Number, Prefill with zero, Prefix and Suffix Details by Applicable From date, Restart numbering's
+  Applicable From and Starting Number, "Prevent creating duplicate Voucher Nos", and the
+  Renumber Vouchers / Retain Original Voucher No. behaviour on insertion and deletion. Today a
+  deleted voucher never renumbers the others (as Retain), and a type's prefix applies from the day
+  it is changed (the allocator counts only numbers of the current format). The page gives no
+  periodicity choices for restart, so only the existing Never / each financial year / each month
+  are offered.
   An accounting invoice previews as "not printed" with the print crate's own reason (it has no item
   table to lay out), so its type's option opens that answer.
 

@@ -12,8 +12,8 @@
 use egui::{Align, Align2, FontId, Id, Layout, RichText, Ui, vec2};
 use ledgerly_core::{DrCr, StateCode};
 use ledgerly_model::{
-    Masters, Nature, NatureOfTransaction, NumberingMethod, RegistrationType, TaxLedgerKind,
-    Taxability, ValuationMethod,
+    Masters, Nature, NatureOfTransaction, NumberingMethod, RegistrationType, RestartPeriod,
+    TaxLedgerKind, Taxability, ValuationMethod,
 };
 
 use super::draft::{
@@ -562,44 +562,144 @@ fn draw_fields(
             &mut d.name,
         ),
         MasterDraft::CostCentre(d) => draw_cost_centre(ui, masters, d, editing),
-        MasterDraft::VoucherType(d) => draw_voucher_type(ui, d),
+        MasterDraft::VoucherType(d) => draw_voucher_type(ui, masters, d, editing.is_some()),
         MasterDraft::StockItem(d) => draw_stock_item(ui, masters, d, editing.is_some()),
     }
 }
 
-/// A voucher type: what it is, read-only, then "Print voucher after saving" (round s35, mock
-/// `masters.voucher-type-alter`).
-fn draw_voucher_type(ui: &mut Ui, d: &mut VoucherTypeDraft) {
-    let t = &d.stored;
-    read_only_row(ui, 2, &crate::i18n::t("masters.field.name"), &t.name);
-    let kind = ledgerly_model::seed_voucher_types::default_voucher_types()
-        .into_iter()
-        .find(|seed| seed.base == t.base)
-        .map_or_default(|seed| seed.name);
-    read_only_row(ui, 1, &crate::i18n::t("masters.voucher_type.kind"), &kind);
-    read_only_row(
-        ui,
-        1,
-        &crate::i18n::t("masters.voucher_type.abbreviation"),
-        &t.abbreviation,
-    );
-    let method = match t.numbering.method {
-        NumberingMethod::Automatic => "masters.voucher_type.numbering_automatic",
-        NumberingMethod::Manual => "masters.voucher_type.numbering_manual",
-        NumberingMethod::None => "masters.voucher_type.numbering_none",
-    };
-    read_only_row(
-        ui,
-        2,
-        &crate::i18n::t("masters.voucher_type.numbering"),
-        &crate::i18n::t(method),
-    );
+/// A voucher type (round s35 alteration, round s36 creation and numbering; mock states
+/// `masters.voucher-type-alter`, `-create` and `-manual`). Creating, the name is typed and the
+/// type of voucher is chosen, which fills the rest of the form from that type; altering, both are
+/// shown. The prefix, suffix, width and restart rows show for Automatic numbering only.
+fn draw_voucher_type(ui: &mut Ui, masters: &Masters, d: &mut VoucherTypeDraft, altering: bool) {
+    draw_voucher_type_head(ui, masters, d, altering);
+    draw_voucher_type_numbering(ui, d);
     switch_row(
         ui,
         2,
         &crate::i18n::t("masters.voucher_type.print_after_save"),
         &mut d.print_after_save,
     );
+}
+
+/// Name and type of voucher: shown when altering; typed and chosen when creating, the choice
+/// filling the form from the chosen type.
+fn draw_voucher_type_head(
+    ui: &mut Ui,
+    masters: &Masters,
+    d: &mut VoucherTypeDraft,
+    altering: bool,
+) {
+    if altering {
+        read_only_row(ui, 2, &crate::i18n::t("masters.field.name"), &d.name);
+        let kind = d.stored.as_ref().map_or_else(String::new, |t| {
+            ledgerly_model::seed_voucher_types::default_voucher_types()
+                .into_iter()
+                .find(|seed| seed.base == t.base)
+                .map_or_default(|seed| seed.name)
+        });
+        read_only_row(ui, 1, &crate::i18n::t("masters.voucher_type.kind"), &kind);
+    } else {
+        text_row(ui, 2, &crate::i18n::t("masters.field.name"), &mut d.name);
+        let mut types: Vec<(u64, String)> = masters
+            .voucher_types
+            .values()
+            .map(|t| (t.id.0, t.name.clone()))
+            .collect();
+        types.sort_by_key(|t| t.1.to_lowercase());
+        let before = d.stored.as_ref().map(|t| t.id.0);
+        let mut chosen = before;
+        choose_opt(
+            ui,
+            1,
+            "vt-parent",
+            &crate::i18n::t("masters.voucher_type.select_kind"),
+            &mut chosen,
+            &crate::i18n::t("masters.voucher_type.not_chosen"),
+            &types,
+        );
+        if chosen != before {
+            match chosen.and_then(|id| masters.voucher_types.get(&ledgerly_core::VoucherTypeId(id)))
+            {
+                Some(parent) => d.inherit(parent),
+                None => d.stored = None,
+            }
+        }
+    }
+}
+
+/// Abbreviation, method of numbering and, for Automatic, the prefix, suffix, width and restart.
+fn draw_voucher_type_numbering(ui: &mut Ui, d: &mut VoucherTypeDraft) {
+    text_row(
+        ui,
+        1,
+        &crate::i18n::t("masters.voucher_type.abbreviation"),
+        &mut d.abbreviation,
+    );
+    let methods = [
+        NumberingMethod::Automatic,
+        NumberingMethod::Manual,
+        NumberingMethod::None,
+    ]
+    .map(|m| (m, crate::i18n::t(method_key(m))));
+    choose_one(
+        ui,
+        2,
+        "vt-method",
+        &crate::i18n::t("masters.voucher_type.numbering"),
+        &mut d.method,
+        &methods,
+    );
+    if d.shows_numbering_details() {
+        text_row(
+            ui,
+            1,
+            &crate::i18n::t("masters.voucher_type.prefix"),
+            &mut d.prefix,
+        );
+        text_row(
+            ui,
+            1,
+            &crate::i18n::t("masters.voucher_type.suffix"),
+            &mut d.suffix,
+        );
+        text_row(
+            ui,
+            1,
+            &crate::i18n::t("masters.voucher_type.width"),
+            &mut d.width,
+        );
+        let restarts = [
+            RestartPeriod::Never,
+            RestartPeriod::Yearly,
+            RestartPeriod::Monthly,
+        ]
+        .map(|r| (r, crate::i18n::t(restart_key(r))));
+        choose_one(
+            ui,
+            1,
+            "vt-restart",
+            &crate::i18n::t("masters.voucher_type.restart"),
+            &mut d.restart,
+            &restarts,
+        );
+    }
+}
+
+const fn method_key(m: NumberingMethod) -> &'static str {
+    match m {
+        NumberingMethod::Automatic => "masters.voucher_type.numbering_automatic",
+        NumberingMethod::Manual => "masters.voucher_type.numbering_manual",
+        NumberingMethod::None => "masters.voucher_type.numbering_none",
+    }
+}
+
+const fn restart_key(r: RestartPeriod) -> &'static str {
+    match r {
+        RestartPeriod::Never => "masters.voucher_type.restart_never",
+        RestartPeriod::Yearly => "masters.voucher_type.restart_yearly",
+        RestartPeriod::Monthly => "masters.voucher_type.restart_monthly",
+    }
 }
 
 fn draw_godown(ui: &mut Ui, masters: &Masters, d: &mut TreeDraft, editing: Option<u64>) {
