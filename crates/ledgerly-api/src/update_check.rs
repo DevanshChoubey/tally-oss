@@ -213,6 +213,63 @@ impl UpdateChecker {
     }
 }
 
+/// What a downloaded file is, against the release the check found (round s32).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum FileCheck {
+    /// The file's SHA-256 is the release's for its name: it is the release's file.
+    Matches {
+        /// The file name.
+        name: String,
+        /// Its SHA-256, lower-case hex.
+        sha256: String,
+    },
+    /// The file's SHA-256 is not the release's for its name: it must not be run.
+    Differs {
+        /// The file name.
+        name: String,
+        /// The file's SHA-256.
+        actual: String,
+        /// The release's SHA-256 for that name.
+        expected: String,
+    },
+    /// No file of the release has this name.
+    NotInRelease {
+        /// The file name.
+        name: String,
+        /// The release's tag.
+        tag: String,
+    },
+}
+
+/// Compares the downloaded file at `path` with `release`: by its file name, then its SHA-256.
+///
+/// # Errors
+/// The file cannot be read.
+pub fn check_download(release: &Release, path: &Path) -> std::io::Result<FileCheck> {
+    let name = path
+        .file_name()
+        .map_or_else(String::new, |n| n.to_string_lossy().into_owned());
+    let Some(asset) = release.assets.iter().find(|a| a.name == name) else {
+        return Ok(FileCheck::NotInRelease {
+            name,
+            tag: release.tag.clone(),
+        });
+    };
+    let actual = sha256_of_file(path)?;
+    Ok(if actual == asset.sha256 {
+        FileCheck::Matches {
+            name,
+            sha256: actual,
+        }
+    } else {
+        FileCheck::Differs {
+            name,
+            actual,
+            expected: asset.sha256.clone(),
+        }
+    })
+}
+
 /// The SHA-256 of the file at `path`, lower-case hex, for comparing a downloaded installer with
 /// [`ReleaseAsset::sha256`].
 ///

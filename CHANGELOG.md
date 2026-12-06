@@ -9,6 +9,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Voucher from a bank line** (round s32). On the bank screen, Alt+C on a statement line the
+  books do not have opens a payment (for a withdrawal) or receipt (for a deposit) dated the line's
+  date; type the ledger, and Ctrl+A saves it and matches it to the line at once.
+- **Check a downloaded file** (round s32). After a check finds a newer release, C on the Updates
+  tab picks the downloaded file and says whether its SHA-256 is the release's.
+- **Restore an encrypted backup** (round s32). A backup of an encrypted company restores with
+  the vault password it was taken with, or the recovery key, on the Backups screen and with
+  `ledgerly restore`; the restored file stays encrypted. The command line takes the recovery key
+  with `--recovery-key-stdin`.
 - **Adjust rule D-02** (round s32). Enter on the comparison of a possible double payment opens
   the rule's settings: how many days apart (1 to 366) and whether the narration must match.
   Saved with the company and listed in the audit trail. The comparison's bank row names the

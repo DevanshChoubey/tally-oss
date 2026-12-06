@@ -24,7 +24,7 @@ use ledgerly_model::{
     Address, Company, EntityKind, Features, Group, LedgerLine, MasterSnapshot, NegativeStockPolicy,
     Voucher, VoucherMode, VoucherStatus,
 };
-use ledgerly_store::backup::{backup_to, restore_from};
+use ledgerly_store::backup::{backup_to, restore_from, restore_vault_verified};
 use ledgerly_store::verify::{verify_chain, write_checkpoint};
 use ledgerly_store::{
     Actor, AuditMeta, Event, SqliteStore, Store, StoreError, VaultSecret, is_vault_file,
@@ -372,4 +372,95 @@ fn an_empty_password_and_a_double_conversion_are_refused() {
         vault.convert_to_vault(PASSWORD),
         Err(StoreError::VaultRefused(_))
     ));
+}
+
+/// Round s32: a backup of an encrypted company is restored with its vault password or recovery
+/// key. Provenance (`derived`, from the vault's promises above): the restored file is encrypted
+/// with the same password and recovery key, holds exactly the backup's records (the two events of
+/// `first_events`), leaves no plain text in its folder, and the backup is not changed.
+#[test]
+fn an_encrypted_backup_restores_to_an_encrypted_file_with_the_same_password_and_key() {
+    let dir = tempfile::tempdir().unwrap();
+    let backups = tempfile::tempdir().unwrap();
+    let mut vault = plain(dir.path(), "books.ledgerly");
+    let key = vault.convert_to_vault(PASSWORD).unwrap();
+    let copy = backup_to(
+        &vault,
+        backups.path(),
+        Clock::Fixed(OffsetDateTime::UNIX_EPOCH),
+    )
+    .unwrap();
+    let before = std::fs::read(&copy).unwrap();
+    let restored_dir = tempfile::tempdir().unwrap();
+    let target = restored_dir.path().join("restored.ledgerly");
+    let (store, report) =
+        restore_vault_verified(&copy, &target, VaultSecret::Password(PASSWORD)).unwrap();
+    assert!(report.is_ok());
+    assert_eq!(report.events_checked, 2);
+    assert!(store.is_vault());
+    drop(store);
+    assert_eq!(
+        std::fs::read(&copy).unwrap(),
+        before,
+        "the backup is unchanged"
+    );
+    assert!(is_vault_file(&target).unwrap());
+    assert_no_plain_text(restored_dir.path());
+    let by_password = SqliteStore::open_vault(&target, VaultSecret::Password(PASSWORD)).unwrap();
+    assert_eq!(all_events(&by_password).len(), 2);
+    drop(by_password);
+    assert!(SqliteStore::open_vault(&target, VaultSecret::RecoveryKey(key.expose())).is_ok());
+    // The recovery key restores too.
+    let second = restored_dir.path().join("by-key.ledgerly");
+    let (store, _) =
+        restore_vault_verified(&copy, &second, VaultSecret::RecoveryKey(key.expose())).unwrap();
+    assert_eq!(all_events(&store).len(), 2);
+}
+
+#[test]
+fn an_encrypted_backup_with_a_wrong_password_or_an_existing_target_writes_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    let backups = tempfile::tempdir().unwrap();
+    let mut vault = plain(dir.path(), "books.ledgerly");
+    let _key = vault.convert_to_vault(PASSWORD).unwrap();
+    let copy = backup_to(
+        &vault,
+        backups.path(),
+        Clock::Fixed(OffsetDateTime::UNIX_EPOCH),
+    )
+    .unwrap();
+    let out = tempfile::tempdir().unwrap();
+    let target = out.path().join("restored.ledgerly");
+    assert!(matches!(
+        restore_vault_verified(&copy, &target, VaultSecret::Password("not it")),
+        Err(StoreError::VaultRefused(_))
+    ));
+    assert!(!target.exists(), "nothing is written for a wrong password");
+    std::fs::write(&target, b"someone else's file").unwrap();
+    match restore_vault_verified(&copy, &target, VaultSecret::Password(PASSWORD)) {
+        Err(StoreError::Io { source, .. }) => {
+            assert_eq!(source.kind(), std::io::ErrorKind::AlreadyExists);
+        }
+        other => panic!("{:?}", other.map(|(_, r)| r)),
+    }
+    assert_eq!(std::fs::read(&target).unwrap(), b"someone else's file");
+}
+
+#[test]
+fn a_plain_backup_is_not_restored_as_an_encrypted_one() {
+    let dir = tempfile::tempdir().unwrap();
+    let backups = tempfile::tempdir().unwrap();
+    let store = plain(dir.path(), "books.ledgerly");
+    let copy = backup_to(
+        &store,
+        backups.path(),
+        Clock::Fixed(OffsetDateTime::UNIX_EPOCH),
+    )
+    .unwrap();
+    let target = dir.path().join("restored.ledgerly");
+    assert!(matches!(
+        restore_vault_verified(&copy, &target, VaultSecret::Password(PASSWORD)),
+        Err(StoreError::NotACompanyFile(_))
+    ));
+    assert!(!target.exists());
 }

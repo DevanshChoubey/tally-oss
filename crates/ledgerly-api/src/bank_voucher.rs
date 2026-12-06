@@ -1,0 +1,284 @@
+//! A voucher made from a statement line the books do not have (round s32, mock state
+//! `bank.create-voucher`).
+//!
+//! The product's reconciliation screen has "C: Create Voucher" for a transaction under "Amount Not
+//! Reflected in Company Books": a payment, receipt or journal is recorded, and after saving the
+//! line leaves that section
+//! (<https://help.tallysolutions.com/article/te9rel61/Banking/new_voucher_bank_reconciliation.htm>,
+//! read 2026-12-06). The page names no fields, so what is filled in is Ledgerly's own design:
+//!
+//! - a withdrawal makes a payment (debit the chosen ledger, credit the bank), a deposit a receipt
+//!   (debit the bank, credit the chosen ledger), of the first active type of that kind;
+//! - dated the line's date, numbered by the engine, with the narration the person typed;
+//! - the bank line carries the line's reference as its instrument number;
+//! - a bill-wise ledger takes the whole amount On Account, as voucher entry does when no bill is
+//!   typed;
+//! - the chosen ledger may not be a cash or bank ledger: a transfer between accounts is a contra.
+//!
+//! The voucher and its match to the line (a manual match, the line's date as the bank date) are
+//! one commit, so the books never hold the voucher without its match.
+
+use ledgerly_bank::matcher::{LineDirection, line_flow};
+use ledgerly_core::{
+    BankStatementId, Date, LedgerId, Outcome, Paise, SignedAmount, VoucherId, VoucherTypeId,
+};
+use ledgerly_model::{
+    BankAllocation, BankMatch, BaseVoucherKind, BillAllocation, BillRefKind, Books, InstrumentKind,
+    LedgerLine, MatchKind, ReservedGroup, Voucher, VoucherMode, VoucherStatus,
+};
+use ledgerly_store::Event;
+
+use crate::command::{Command, CommandResult};
+use crate::error::ApiError;
+use crate::facade::Api;
+
+/// What the refusals of [`Api::voucher_from_bank_line`] say they were for.
+const WHAT: &str = "a voucher from a bank line";
+
+/// The person's choices for a voucher made from a statement line.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BankLineVoucher {
+    /// The statement line, by its row in the file.
+    pub row: u32,
+    /// The ledger on the other side of the bank: paid to for a withdrawal, received from for a
+    /// deposit. Not a cash or bank ledger.
+    pub ledger: LedgerId,
+    /// The voucher's narration.
+    pub narration: String,
+}
+
+impl Api {
+    /// Posts a payment (for a withdrawal) or a receipt (for a deposit) for statement line
+    /// `entry.row` of `statement`, dated the line's date, and matches it to the line as a manual
+    /// match with the line's date as the bank date, in one commit.
+    ///
+    /// `Unsupported`, with nothing written, when the statement has no such line, the line moves
+    /// no money or is already matched, the ledger does not exist or is a cash or bank ledger, or
+    /// the company has no active payment or receipt type.
+    ///
+    /// # Errors
+    /// - [`ApiError::UnknownBankStatement`] when this session does not hold `statement`.
+    /// - [`ApiError::Engine`] when the engine refuses the voucher (the period lock covers the
+    ///   date, for one). Nothing is written.
+    /// - [`ApiError::Store`] when the commit fails.
+    pub fn voucher_from_bank_line(
+        &mut self,
+        statement: BankStatementId,
+        entry: &BankLineVoucher,
+    ) -> Result<Outcome<CommandResult>, ApiError> {
+        let held = self.held_statement(statement)?;
+        let bank = held.ledger();
+        let Some(line) = held.lines().iter().find(|l| l.row == entry.row).cloned() else {
+            return Ok(Outcome::unsupported(
+                WHAT,
+                format!("the statement has no line at row {}", entry.row),
+            ));
+        };
+        let Some((direction, amount)) = line_flow(&line) else {
+            return Ok(Outcome::unsupported(
+                WHAT,
+                "the line moves no money: it needs a withdrawal or a deposit, not both",
+            ));
+        };
+        if self
+            .bank_matches(statement)?
+            .iter()
+            .any(|m| m.statement_lines.contains(&entry.row))
+        {
+            return Ok(Outcome::unsupported(
+                WHAT,
+                "this statement line is already matched",
+            ));
+        }
+        let books = match self.cached_books()? {
+            Outcome::Value(books) => books,
+            Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
+        };
+        let Some(other) = books.masters.ledgers.get(&entry.ledger) else {
+            return Ok(Outcome::unsupported(
+                WHAT,
+                format!("ledger {} does not exist", entry.ledger.0),
+            ));
+        };
+        if is_cash_or_bank(books, entry.ledger) {
+            return Ok(Outcome::unsupported(
+                WHAT,
+                format!(
+                    "'{}' is a cash or bank ledger: a transfer between accounts is a contra \
+                     voucher; enter it on the contra screen",
+                    other.name
+                ),
+            ));
+        }
+        let kind = match direction {
+            LineDirection::Withdrawal => BaseVoucherKind::Payment,
+            LineDirection::Deposit => BaseVoucherKind::Receipt,
+        };
+        let Some(type_id) = books
+            .masters
+            .voucher_types
+            .values()
+            .find(|t| t.base == kind && t.active)
+            .map(|t| t.id)
+        else {
+            return Ok(Outcome::unsupported(
+                WHAT,
+                format!("the company has no active {kind:?} voucher type"),
+            ));
+        };
+        let bill_wise = other.bill_wise.is_some();
+        let voucher = regular_voucher(
+            type_id,
+            line.date,
+            entry.narration.trim().to_owned(),
+            lines(
+                direction,
+                amount,
+                (bank, line.reference.clone()),
+                (entry.ledger, bill_wise),
+            ),
+        );
+        self.execute_with(
+            Command::PostVoucher(voucher),
+            None,
+            match_with(statement, entry.row, line.date),
+        )
+    }
+}
+
+/// `true` when `ledger` is under Cash-in-Hand, Bank Accounts or Bank OD A/c, at any depth.
+fn is_cash_or_bank(books: &Books, ledger: LedgerId) -> bool {
+    let mut next = books.masters.ledgers.get(&ledger).and_then(|l| l.group);
+    for _ in 0..=books.masters.groups.len() {
+        let Some(group) = next.and_then(|g| books.masters.groups.get(&g)) else {
+            return false;
+        };
+        match group.reserved {
+            Some(
+                ReservedGroup::CashInHand | ReservedGroup::BankAccounts | ReservedGroup::BankOd,
+            ) => {
+                return true;
+            }
+            Some(_) | None => next = group.parent,
+        }
+    }
+    false
+}
+
+/// The two lines of the voucher: the bank line, with the statement's reference as its instrument
+/// number, and the other ledger's, On Account when that ledger keeps bills. A payment lists the
+/// ledger paid first, a receipt the bank first: the order voucher entry saves them in.
+fn lines(
+    direction: LineDirection,
+    amount: Paise,
+    (bank, reference): (LedgerId, Option<String>),
+    (ledger, bill_wise): (LedgerId, bool),
+) -> Vec<LedgerLine> {
+    let (bank_side, other_side) = match direction {
+        LineDirection::Withdrawal => (SignedAmount::cr(amount), SignedAmount::dr(amount)),
+        LineDirection::Deposit => (SignedAmount::dr(amount), SignedAmount::cr(amount)),
+    };
+    let bank_line = LedgerLine {
+        ineligible_itc: None,
+        ledger: bank,
+        amount: bank_side,
+        bills: Vec::new().into(),
+        cost: Vec::new().into(),
+        bank: Some(Box::new(BankAllocation {
+            instrument: InstrumentKind::Other,
+            instrument_number: reference,
+            instrument_date: None,
+            bank_date: None,
+            favouring: None,
+        })),
+    };
+    let bills = if bill_wise {
+        vec![BillAllocation {
+            kind: BillRefKind::OnAccount,
+            name: String::new(),
+            due_date: None,
+            credit_days: None,
+            amount: other_side,
+        }]
+    } else {
+        Vec::new()
+    };
+    let other_line = LedgerLine {
+        ineligible_itc: None,
+        ledger,
+        amount: other_side,
+        bills: bills.into(),
+        cost: Vec::new().into(),
+        bank: None,
+    };
+    match direction {
+        LineDirection::Withdrawal => vec![other_line, bank_line],
+        LineDirection::Deposit => vec![bank_line, other_line],
+    }
+}
+
+/// A regular voucher of `type_id` on `date` with `narration` and `ledger_lines`; the engine gives
+/// it its id and number.
+fn regular_voucher(
+    type_id: VoucherTypeId,
+    date: Date,
+    narration: String,
+    ledger_lines: Vec<LedgerLine>,
+) -> Voucher {
+    Voucher {
+        id: VoucherId(0),
+        type_id,
+        number: None,
+        series: None,
+        date,
+        supply_date: None,
+        payment_date: None,
+        status: VoucherStatus::Regular,
+        mode: VoucherMode::AsVoucher,
+        party: None,
+        place_of_supply: None,
+        reverse_charge: false,
+        reference: None,
+        reference_date: None,
+        narration,
+        ledger_lines,
+        inventory_lines: Vec::new().into(),
+        gst: None,
+        tally: None,
+        extra: std::collections::BTreeMap::new(),
+        price_level: None,
+        forex: Vec::new().into(),
+        additional_costs: Vec::new().into(),
+    }
+}
+
+/// The extra event for the commit that posts the voucher: its match to statement line `row`, a
+/// manual match with `bank_date` as the bank date.
+fn match_with(
+    statement: BankStatementId,
+    row: u32,
+    bank_date: Date,
+) -> impl Fn(&[Event]) -> Vec<Event> {
+    move |events| {
+        events
+            .iter()
+            .find_map(|event| {
+                if let Event::VoucherPosted(v) = event {
+                    Some(v.id)
+                } else {
+                    None
+                }
+            })
+            .map(|id| {
+                Event::MatchConfirmed(BankMatch {
+                    statement,
+                    statement_lines: vec![row],
+                    vouchers: vec![id],
+                    kind: MatchKind::Manual,
+                    bank_date,
+                })
+            })
+            .into_iter()
+            .collect()
+    }
+}

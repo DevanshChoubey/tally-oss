@@ -192,6 +192,20 @@ fn backup() -> Vec<Shot> {
         updates("backup.updates-failed", |dir| {
             updates_screen(dir, 403, "1.1.0")
         }),
+        // Round s32: C picks a downloaded file; the capture's server serves each file as the
+        // bytes of its own name, so a file holding its name matches and any other differs.
+        updates("backup.updates-file-matches", |dir| {
+            picked_file(dir, b"ledgerly-1.1.0-linux-x86_64.tar.gz");
+            updates_screen(dir, 200, "1.1.0")
+        })
+        .press(&[(Key::C, NONE)])
+        .wait(10),
+        updates("backup.updates-file-differs", |dir| {
+            picked_file(dir, b"not the release's bytes");
+            updates_screen(dir, 200, "1.1.0")
+        })
+        .press(&[(Key::C, NONE)])
+        .wait(10),
     ]
 }
 
@@ -344,6 +358,16 @@ fn updates(id: &'static str, build: fn(&Path) -> Box<dyn ledgerly_app::Screen>) 
         .press(&[(Key::U, NONE)])
         .wait(120)
         .expect("Backups and updates", None)
+}
+
+/// Writes `bytes` as the downloaded `ledgerly-1.1.0-linux-x86_64.tar.gz` under `dir` and makes
+/// the next file dialog answer it.
+fn picked_file(dir: &Path, bytes: &[u8]) {
+    let folder = dir.join("downloads");
+    std::fs::create_dir_all(&folder).unwrap();
+    let file = folder.join("ledgerly-1.1.0-linux-x86_64.tar.gz");
+    std::fs::write(&file, bytes).unwrap();
+    ledgerly_app::ui::dialogs::script_open_file(file);
 }
 
 /// The Updates tab over a server of this machine that answers as the project's releases do.

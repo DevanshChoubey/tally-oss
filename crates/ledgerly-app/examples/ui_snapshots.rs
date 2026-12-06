@@ -542,6 +542,11 @@ enum Fixture {
     /// The sample company with no 2B file imported and no IMS action or filing recorded
     /// ([`ledgerly_sample::create_without_2b`]): the mock's `recon-empty` and `recon-error`.
     GodavariNo2b,
+    /// The sample company, in a folder of its own, whose backup folder holds one encrypted backup
+    /// of it (round s32, [`godavari_encrypted_backup_file`]): the mock's
+    /// `backup.restore-encrypted`. Capture-only: an encrypted company's backups are encrypted, and
+    /// the restore pane asks for the secret by the backup, not by the open company.
+    GodavariEncryptedBackup,
     /// The sample company with the PIN code removed from Shree Ganesh Traders' address, the buyer
     /// of the mock's `sales-invoice.einvoice-not-ready` ("A registered buyer whose address has no
     /// PIN code"). Capture-only: the sample's own seed holds the PIN.
@@ -771,6 +776,7 @@ impl Fixture {
                 Some(godavari_company_file(dir))
             }
             Fixture::GodavariNo2b => Some(godavari_no_2b_file(dir)),
+            Fixture::GodavariEncryptedBackup => Some(godavari_encrypted_backup_file(dir)),
             Fixture::GodavariBuyerNoPin => Some(godavari_buyer_no_pin_file(dir)),
             Fixture::GodavariExport => Some(godavari_export_file(dir)),
             Fixture::GodavariRcm => Some(godavari_rcm_file(dir)),
@@ -927,6 +933,7 @@ impl Fixture {
                     },
                     Fixture::Godavari
                     | Fixture::GodavariNo2b
+                    | Fixture::GodavariEncryptedBackup
                     | Fixture::GodavariBuyerNoPin
                     | Fixture::GodavariExport
                     | Fixture::GodavariRcm
@@ -1089,6 +1096,7 @@ impl Fixture {
             | Fixture::GodavariEInvoicing
             | Fixture::GodavariHeld
             | Fixture::GodavariNo2b
+            | Fixture::GodavariEncryptedBackup
             | Fixture::GodavariBuyerNoPin
             | Fixture::GodavariExport
             | Fixture::GodavariRcm
@@ -1979,6 +1987,31 @@ fn payroll_features_file(dir: &Path, set: bool, maintain: bool, statutory: bool)
         ledgerly_core::Outcome::Value(()) => api,
         ledgerly_core::Outcome::Unsupported(u) => panic!("{u:?}"),
     }
+}
+
+/// The sample company in `dir/encrypted-backup`, its backup folder emptied and then given one
+/// encrypted backup of the same company: a copy of the file, encrypted with a capture-only
+/// password, backed up into the folder (round s32, the mock's `backup.restore-encrypted`).
+fn godavari_encrypted_backup_file(dir: &Path) -> Api {
+    let own = dir.join("encrypted-backup");
+    let api = godavari_company_file(&own);
+    let folder = api.default_backup_folder();
+    let _removed = std::fs::remove_dir_all(&folder);
+    let scratch = own.join("scratch");
+    let _removed = std::fs::remove_dir_all(&scratch);
+    let plain = api.back_up_into(&scratch).unwrap();
+    let copy = scratch
+        .join("copy")
+        .join(api.company_file().file_name().unwrap());
+    std::fs::create_dir_all(copy.parent().unwrap()).unwrap();
+    std::fs::rename(&plain, &copy).unwrap();
+    let mut encrypted = Api::open(&copy).unwrap();
+    encrypted.set_clock(sample_clock());
+    let _key = encrypted.encrypt_company("capture-only vault").unwrap();
+    let _backup = encrypted.back_up_into(&folder).unwrap();
+    drop(encrypted);
+    let _removed = std::fs::remove_dir_all(&scratch);
+    api
 }
 
 fn godavari_no_2b_file(dir: &Path) -> Api {
@@ -4725,6 +4758,15 @@ fn light_shots() -> Vec<Shot> {
             .press(&[(Key::Enter, NONE)])
             .wait(10)
             .expect("Backups and updates", None),
+        // A backup of an encrypted company asks for its vault password or recovery key.
+        shot("backup.restore-encrypted", &[palette])
+            .on(Fixture::GodavariEncryptedBackup)
+            .query("Backups and updates")
+            .then(&[(Key::Enter, NONE)])
+            .wait(60)
+            .press(&[(Key::Enter, NONE)])
+            .wait(10)
+            .expect("Backups and updates", None),
         shot("backup.updates-off", &[palette])
             .query("Backups and updates")
             .then(&[(Key::Enter, NONE)])
@@ -6025,6 +6067,24 @@ fn light_shots() -> Vec<Shot> {
             .press(&[(Key::E, Modifiers::COMMAND)])
             .wait(90)
             .expect("Bank reconciliation: Saptagiri Commercial Bank A/c", None),
+        // Round s32: Alt+C on the ANNAPURNA CANTEEN line (the fifth, the mock's L05), which no
+        // voucher explains: the dialog for a payment from it, with the mock's ledger typed.
+        shot("bank.create-voucher", &[palette])
+            .query("Bank Reconciliation")
+            .then(&[(Key::Enter, NONE)])
+            .seek("Saptagiri Commercial Bank A/c")
+            .press(&[(Key::Enter, NONE)])
+            .wait(30)
+            .expect("Bank reconciliation: Saptagiri Commercial Bank A/c", None)
+            .press(&[
+                (Key::J, NONE),
+                (Key::J, NONE),
+                (Key::J, NONE),
+                (Key::J, NONE),
+            ])
+            .press(&[(Key::C, Modifiers::ALT)])
+            .wait(5)
+            .type_text("Staff welfare"),
         // Company setup (mock SCREENS.setup). The palette opens the wizard at Start; Enter goes on.
         // The true first launch: the shell as `main` builds it (`Shell::cold_start`), no company.
         shot("setup.welcome", &[]).on(Fixture::Cold),

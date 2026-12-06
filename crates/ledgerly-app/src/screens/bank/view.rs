@@ -93,6 +93,8 @@ enum KeyCmd {
     Import,
     ChangeAccount,
     Export,
+    /// Alt+C: a voucher from the focused line (round s32).
+    CreateVoucher,
     /// A: the AI suggestions tab, or back to all lines.
     AiTab,
     /// Y on an assistant's suggestion: accept it.
@@ -115,6 +117,10 @@ fn read_keys(ui: &Ui, manual_open: bool, statement_tab: bool, ai: AiKeys) -> Vec
     let mut out = Vec::new();
     ui.input_mut(|i| {
         let none = egui::Modifiers::NONE;
+        // Before the bare C below: a key with no modifiers also matches C pressed with Alt.
+        if !manual_open && i.consume_key(egui::Modifiers::ALT, egui::Key::C) {
+            out.push(KeyCmd::CreateVoucher);
+        }
         if ai.tab && i.consume_key(none, egui::Key::A) {
             out.push(KeyCmd::AiTab);
         }
@@ -239,12 +245,55 @@ fn text_cell(ui: &mut Ui, text: &str, muted: bool, place: CellPlace) {
 impl BankScreen {
     /// Draws the whole screen for one frame, and applies the keys and clicks it produced.
     pub(super) fn draw(&mut self, ui: &mut Ui) {
+        let dialog_open = self.voucher.is_some();
+        if dialog_open {
+            self.voucher_keys(ui);
+        }
+        self.draw_screen(ui, dialog_open);
+        self.draw_voucher(ui);
+        self.draw_said(ui.ctx());
+    }
+
+    /// The keys of the voucher dialog: Ctrl+A saves, Esc goes back. Every other key is left to
+    /// the dialog's fields, so typing a letter there moves nothing behind it.
+    fn voucher_keys(&mut self, ui: &Ui) {
+        let (save, back) = ui.input_mut(|i| {
+            (
+                i.consume_key(egui::Modifiers::COMMAND, egui::Key::A),
+                i.consume_key(egui::Modifiers::NONE, egui::Key::Escape),
+            )
+        });
+        if save {
+            self.save_voucher();
+        } else if back {
+            self.close_voucher_dialog();
+        }
+    }
+
+    /// Draws the voucher dialog when it is open, and applies its buttons.
+    fn draw_voucher(&mut self, ui: &Ui) {
+        let tr = self.tr.clone();
+        let bank = self.ledger_name.clone();
+        let Some(dialog) = self.voucher.as_mut() else {
+            return;
+        };
+        match super::make::draw(ui, dialog, &bank, &tr) {
+            super::make::DialogChoice::None => {}
+            super::make::DialogChoice::Save => self.save_voucher(),
+            super::make::DialogChoice::Back => self.close_voucher_dialog(),
+        }
+    }
+
+    /// Draws the screen behind any dialog; `dialog_open` keeps its keys from running.
+    fn draw_screen(&mut self, ui: &mut Ui, dialog_open: bool) {
         let ai = AiKeys {
             tab: self.offers_ai() && !self.manual_open,
             decide: self.lists_lines() && !self.manual_open && self.focused_ai().is_some(),
         };
-        for cmd in read_keys(ui, self.manual_open, self.tab() == Tab::Statement, ai) {
-            self.run_key(cmd);
+        if !dialog_open {
+            for cmd in read_keys(ui, self.manual_open, self.tab() == Tab::Statement, ai) {
+                self.run_key(cmd);
+            }
         }
         let mut events = Vec::new();
         self.draw_head(ui, &mut events);
@@ -368,6 +417,11 @@ impl BankScreen {
             KeyCmd::Import => self.choose_statement_file(),
             KeyCmd::Export => self.choose_export_file(),
             KeyCmd::ChangeAccount => self.switch_requested = true,
+            KeyCmd::CreateVoucher => {
+                if self.lists_lines() {
+                    let _ = self.open_voucher_dialog();
+                }
+            }
         }
     }
 

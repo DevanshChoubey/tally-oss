@@ -20,7 +20,7 @@ use std::sync::mpsc::{Receiver, TryRecvError};
 
 use egui::{Key, Modifiers, Ui};
 use ledgerly_api::StoreError;
-use ledgerly_api::update_check::{UpdateCheck, UpdateChecker};
+use ledgerly_api::update_check::{FileCheck, UpdateCheck, UpdateChecker};
 use ledgerly_api::{
     ApiError, BackupDays, BackupFile, BackupFrequency, BackupKind, BackupSettings, MAX_KEEP,
     PredefinedStep, Restored, parse_backup_dates,
@@ -65,6 +65,17 @@ struct Loaded {
     company_file: PathBuf,
     /// The backups in the backup folder, newest first.
     backups: Vec<BackupFile>,
+    /// Whether each backup is encrypted, in the order of `backups` (round s32).
+    encrypted: Vec<bool>,
+}
+
+/// What opens an encrypted backup: "Open it with" (round s32, mock `backup.restore-encrypted`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum OpenWith {
+    /// The vault password the company had when the backup was taken.
+    Password,
+    /// The recovery key.
+    RecoveryKey,
 }
 
 /// A finished job of the screen.
@@ -95,6 +106,11 @@ pub struct BackupScreen {
     selected: usize,
     restoring: bool,
     restore_to: String,
+    /// The vault password or recovery key typed for an encrypted backup (round s32); cleared
+    /// when the restore ends or is cancelled.
+    vault_secret: String,
+    /// Whether `vault_secret` is the vault password or the recovery key.
+    open_with: OpenWith,
     job: Option<Ticket<Done>>,
     notice: Option<(NoteKind, String)>,
     /// The notice is a restore's outcome, whose first sentence is bold (index.html:3720-3721).
@@ -105,6 +121,9 @@ pub struct BackupScreen {
     checker: UpdateChecker,
     update_job: Option<Receiver<UpdateCheck>>,
     update_result: Option<UpdateCheck>,
+    /// What the last downloaded file picked with C was, against the release found (round s32),
+    /// or why it could not be read.
+    file_check: Option<Result<FileCheck, String>>,
     /// Why the Reduce motion choice could not be kept, when it could not (s28).
     motion_error: Option<String>,
     /// A backup to take once the screen has read its settings: the palette's Back up now (s32).
@@ -155,6 +174,8 @@ impl BackupScreen {
             selected: 0,
             restoring: false,
             restore_to: String::new(),
+            vault_secret: String::new(),
+            open_with: OpenWith::Password,
             job: None,
             notice: None,
             notice_lead: false,
@@ -163,6 +184,7 @@ impl BackupScreen {
             pref_error,
             checker,
             update_job: None,
+            file_check: None,
             update_result: None,
             motion_error: None,
             back_up_when_loaded: None,
@@ -206,6 +228,31 @@ impl BackupScreen {
     #[must_use]
     pub fn update_result(&self) -> Option<&UpdateCheck> {
         self.update_result.as_ref()
+    }
+
+    /// Whether the backup picked for restoring is encrypted, so the pane asks for its vault
+    /// password or recovery key (mock `backup.restore-encrypted`).
+    #[must_use]
+    pub fn restore_encrypted(&self) -> bool {
+        self.loaded
+            .as_ref()
+            .and_then(|l| l.encrypted.get(self.selected))
+            .copied()
+            .unwrap_or(false)
+    }
+
+    /// Puts `text` in the vault password or recovery key field, as typing it does.
+    pub fn set_vault_secret(&mut self, text: &str) {
+        text.clone_into(&mut self.vault_secret);
+    }
+
+    /// Picks "Recovery key" (`true`) or "Vault password" under "Open it with", as a click does.
+    pub fn set_use_recovery_key(&mut self, on: bool) {
+        self.open_with = if on {
+            OpenWith::RecoveryKey
+        } else {
+            OpenWith::Password
+        };
     }
 
     /// Puts `path` in the "Restore to" field, as typing it does.
@@ -268,12 +315,18 @@ impl BackupScreen {
             let settings = api.backup_settings().map_err(|e| e.to_string())?;
             let days = api.backup_days().map_err(|e| e.to_string())?;
             let backups = api.backups().map_err(|e| e.to_string())?;
+            let encrypted = backups
+                .iter()
+                .map(|b| ledgerly_api::is_encrypted_backup(&b.path))
+                .collect::<Result<Vec<bool>, _>>()
+                .map_err(|e| e.to_string())?;
             Ok(Loaded {
                 settings,
                 days,
                 default_folder: api.default_backup_folder(),
                 company_file: api.company_file().to_path_buf(),
                 backups,
+                encrypted,
             })
         }));
     }
@@ -337,6 +390,7 @@ impl BackupScreen {
                 )),
                 Some(Done::Restored(Ok(restored))) => {
                     self.restoring = false;
+                    self.vault_secret.clear();
                     Some((
                         NoteKind::Ok,
                         tr.tf(
@@ -363,6 +417,7 @@ impl BackupScreen {
                 Ok(found) => {
                     self.update_result = Some(found);
                     self.update_job = None;
+                    self.file_check = None;
                 }
                 Err(TryRecvError::Empty) => {}
                 Err(TryRecvError::Disconnected) => {
@@ -464,6 +519,27 @@ impl BackupScreen {
         let Some(worker) = ctx.api.as_ref() else {
             return;
         };
+        if self.restore_encrypted() {
+            if self.vault_secret.is_empty() {
+                self.notice = Some((NoteKind::Bad, tr.t("backup.notice.no_secret")));
+                self.notice_lead = false;
+                return;
+            }
+            let secret = self.vault_secret.clone();
+            let by_key = self.open_with == OpenWith::RecoveryKey;
+            self.job = Some(worker.run(move |_api| {
+                let secret_of = if by_key {
+                    ledgerly_api::VaultSecret::RecoveryKey(&secret)
+                } else {
+                    ledgerly_api::VaultSecret::Password(&secret)
+                };
+                Done::Restored(
+                    ledgerly_api::restore_encrypted_backup(&backup, &target, secret_of)
+                        .map_err(|e| restore_error(&e, &tr)),
+                )
+            }));
+            return;
+        }
         self.job = Some(worker.run(move |_api| {
             Done::Restored(
                 ledgerly_api::restore_backup(&backup, &target).map_err(|e| restore_error(&e, &tr)),
@@ -495,6 +571,27 @@ impl BackupScreen {
             .map(|why| tr.tf("motion.not_kept", &[("why", &why)]));
     }
 
+    /// Picks a downloaded file and compares it with the release the check found (C, mock
+    /// `backup.updates-file-matches`); nothing before a check has found one.
+    pub fn check_file(&mut self) {
+        let Some(UpdateCheck::Available(release)) = &self.update_result else {
+            return;
+        };
+        let tr = crate::i18n::current();
+        let Some(path) = crate::ui::dialogs::open_file(&tr.t("updates.pick_title"), &[]) else {
+            return;
+        };
+        self.file_check = Some(
+            ledgerly_api::update_check::check_download(release, &path)
+                .map_err(|e| tr.tf("updates.file.unread", &[("error", &e.to_string())])),
+        );
+    }
+
+    /// Whether the last check found a newer release, so a downloaded file can be compared.
+    fn release_found(&self) -> bool {
+        matches!(self.update_result, Some(UpdateCheck::Available(_)))
+    }
+
     /// Runs the update check, when it is on.
     pub fn check_now(&mut self) {
         if !self.update_on || self.update_job.is_some() {
@@ -522,7 +619,8 @@ impl BackupScreen {
 
     fn keys_pressed(&mut self, ui: &mut Ui, ctx: &AppCtx) {
         let typing = ui.ctx().egui_wants_keyboard_input();
-        let (one, two, alt_b, enter, ctrl_a, u, m, up, down, esc) = ui.input_mut(|i| {
+        let release_found = self.release_found();
+        let (one, two, alt_b, enter, ctrl_a, u, m, up, down, esc, c) = ui.input_mut(|i| {
             (
                 !typing && i.consume_key(Modifiers::NONE, Key::Num1),
                 !typing && i.consume_key(Modifiers::NONE, Key::Num2),
@@ -534,6 +632,10 @@ impl BackupScreen {
                 !typing && i.consume_key(Modifiers::NONE, Key::ArrowUp),
                 !typing && i.consume_key(Modifiers::NONE, Key::ArrowDown),
                 self.restoring && i.consume_key(Modifiers::NONE, Key::Escape),
+                !typing
+                    && self.tab == Tab::Updates
+                    && release_found
+                    && i.consume_key(Modifiers::NONE, Key::C),
             )
         });
         if one {
@@ -565,11 +667,15 @@ impl BackupScreen {
                 }
                 if esc {
                     self.restoring = false;
+                    self.vault_secret.clear();
                 }
             }
             Tab::Updates => {
                 if u {
                     self.check_now();
+                }
+                if c {
+                    self.check_file();
                 }
                 if m {
                     let reduce = !crate::ui::skeleton::reduced(ui.ctx());
@@ -832,6 +938,11 @@ impl BackupScreen {
             });
         });
         if self.restoring {
+            let encrypted = loaded
+                .encrypted
+                .get(self.selected)
+                .copied()
+                .unwrap_or(false);
             let taken = loaded
                 .backups
                 .get(self.selected)
@@ -852,6 +963,9 @@ impl BackupScreen {
                     crate::ui::form::line(&mut self.restore_to)
                         .desired_width(ui.available_width().min(640.0)),
                 );
+                if encrypted {
+                    self.draw_vault_secret(ui, tr);
+                }
                 ui.add_space(10.0);
                 ui.horizontal(|ui| {
                     if button(
@@ -873,10 +987,52 @@ impl BackupScreen {
                     .clicked()
                     {
                         self.restoring = false;
+                        self.vault_secret.clear();
                     }
                 });
             });
         }
+    }
+
+    /// The vault password or recovery key of an encrypted backup (mock
+    /// `backup.restore-encrypted`): what it is, "Open it with" and the field.
+    fn draw_vault_secret(&mut self, ui: &mut Ui, tr: &Tr) {
+        let t = tokens(ui);
+        ui.add_space(10.0);
+        ui.horizontal_wrapped(|ui| {
+            crate::ui::icon::icon(ui, Icon::Lock, t.text_2);
+            para(ui, &tr.t("backup.encrypted_lead"), TEXT_META, t.text_2);
+        });
+        ui.add_space(6.0);
+        para(ui, &tr.t("backup.field.open_with"), TEXT_META, t.text_2);
+        ui.horizontal(|ui| {
+            for (with, key) in [
+                (OpenWith::Password, "backup.vault_password"),
+                (OpenWith::RecoveryKey, "backup.recovery_key"),
+            ] {
+                let kind = if self.open_with == with {
+                    ButtonKind::Primary
+                } else {
+                    ButtonKind::Secondary
+                };
+                if button(ui, &tr.t(key), None, kind).clicked() {
+                    self.open_with = with;
+                }
+            }
+        });
+        ui.add_space(6.0);
+        let label = tr.t(match self.open_with {
+            OpenWith::Password => "backup.vault_password",
+            OpenWith::RecoveryKey => "backup.recovery_key",
+        });
+        para(ui, &label, TEXT_META, t.text_2);
+        crate::ui::a11y::text_edit(
+            ui,
+            &label,
+            crate::ui::form::line(&mut self.vault_secret)
+                .password(true)
+                .desired_width(ui.available_width().min(420.0)),
+        );
     }
 
     /// The Reduce motion card on the Updates tab (s28).
@@ -951,6 +1107,7 @@ impl BackupScreen {
     )]
     fn draw_updates(&mut self, ui: &mut Ui, tr: &Tr) {
         let t = tokens(ui);
+        let mut pick = false;
         card(ui, |ui| {
             ui.horizontal(|ui| {
                 let response = crate::ui::switch::switch(
@@ -1044,9 +1201,58 @@ impl BackupScreen {
                         t.text,
                     );
                     para(ui, &tr.t("updates.how"), TEXT_META, t.text_2);
+                    ui.add_space(8.0);
+                    if crate::ui::button::button_icon(
+                        ui,
+                        Some(Icon::File),
+                        &tr.t("updates.check_file"),
+                        Some("C"),
+                        ButtonKind::Secondary,
+                    )
+                    .clicked()
+                    {
+                        pick = true;
+                    }
+                    if let Some(checked) = &self.file_check {
+                        ui.add_space(10.0);
+                        let (kind, text) = file_check_note(checked, tr);
+                        note(ui, kind, &text);
+                    }
                 }
             }
         });
+        if pick {
+            self.check_file();
+        }
+    }
+}
+
+/// The note for a downloaded file compared with the release.
+fn file_check_note(checked: &Result<FileCheck, String>, tr: &Tr) -> (NoteKind, String) {
+    match checked {
+        Ok(FileCheck::Matches { name, sha256 }) => (
+            NoteKind::Ok,
+            tr.tf("updates.file.matches", &[("name", name), ("sha", sha256)]),
+        ),
+        Ok(FileCheck::Differs {
+            name,
+            actual,
+            expected,
+        }) => (
+            NoteKind::Bad,
+            tr.tf(
+                "updates.file.differs",
+                &[("name", name), ("actual", actual), ("expected", expected)],
+            ),
+        ),
+        Ok(FileCheck::NotInRelease { name, tag }) => (
+            NoteKind::Bad,
+            tr.tf(
+                "updates.file.not_in_release",
+                &[("name", name), ("tag", tag)],
+            ),
+        ),
+        Err(why) => (NoteKind::Bad, why.clone()),
     }
 }
 
@@ -1074,6 +1280,9 @@ pub fn restore_target(company: &Path) -> PathBuf {
 fn restore_error(e: &ApiError, tr: &Tr) -> String {
     if let ApiError::Store(StoreError::ChainBroken(seq)) = e {
         return tr.tf("backup.notice.refused", &[("seq", &seq.0.to_string())]);
+    }
+    if let ApiError::Store(StoreError::VaultRefused(_)) = e {
+        return tr.t("backup.notice.vault_refused");
     }
     tr.tf("backup.notice.failed", &[("error", &e.to_string())])
 }
@@ -1178,11 +1387,15 @@ impl Screen for BackupScreen {
                 ),
                 KeyHint::new("2", tr.t("backup.tab.updates")),
             ],
-            Tab::Updates => vec![
-                KeyHint::new("U", tr.t("updates.check")),
-                KeyHint::new("M", tr.t("motion.switch")),
-                KeyHint::new("1", tr.t("backup.tab.backup")),
-            ],
+            Tab::Updates => {
+                let mut keys = vec![KeyHint::new("U", tr.t("updates.check"))];
+                if self.release_found() {
+                    keys.push(KeyHint::new("C", tr.t("updates.check_file")));
+                }
+                keys.push(KeyHint::new("M", tr.t("motion.switch")));
+                keys.push(KeyHint::new("1", tr.t("backup.tab.backup")));
+                keys
+            }
         }
     }
 

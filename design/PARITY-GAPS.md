@@ -116,8 +116,10 @@ Classes:
   through the bill reader. The product has no attachment of its own (round s32: a search of
   help.tallysolutions.com on 2026-12-06 finds only its document reader, "Docs by Ira", which makes
   vouchers from documents).
-- **FIX** the voucher view's Audit card shows no bank rule: it waits on vouchers made from bank
-  lines (Bank reconciliation, below), our own feature.
+- **FIX** the voucher view's Audit card shows no bank rule: the mock's "Bank rule" is a voucher a
+  saved match rule posts from a line (its L07, "SMS ALERT" to Bank charges). Round s32 builds the
+  voucher from a line by hand (`Api::voucher_from_bank_line`); a rule suggestion is still not
+  offered on the bank screen, so no voucher comes from a rule yet.
 - **DELIBERATE** the capture company (Fictional Traders) is small, so its statement is shorter.
 
 ## Profit and loss and report tables (`profit-and-loss.*`, `trial-balance.*`, `outstanding.*`, `stock-summary.*`, `audit.*`)
@@ -624,14 +626,21 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   Ctrl+A accepts, N or Alt+D rejects (Enter and S still do, as on All lines). The capture's sample
   moves RC/0219 to 14 Nov so the KSK INDORE line (the mock's L09) is six days from it and left
   to the assistant (`s23_bank_ai_tab`).
-- **FIX** and **LATER (AI)** the mock's "Needs a new ledger" tab, E (edit) on a suggestion, and the
-  ANNAPURNA CANTEEN and MEHTA AGRO suggestions that post a new voucher: a voucher from a bank line
-  is refused. The mock's tab strip has no reconciliation statement tab; the app keeps its own.
-  Round s32 audit: a voucher made from a bank line is documented by the product (Alt+C, Create
-  Voucher, on the reconciliation screen, for an amount not in the books:
-  help.tallysolutions.com/article/te9rel61/Banking/new_voucher_bank_reconciliation.htm, found
-  2026-12-06), so it is our own feature to build (FIX); the new-ledger suggestions and the E edit
-  come from the assistant (LATER (AI)).
+- **FIXED (round s32)** a voucher from a bank line (mock `bank.create-voucher`). The product's
+  reconciliation screen has "C: Create Voucher" for a transaction under "Amount Not Reflected in
+  Company Books", and after saving the line leaves that section
+  (help.tallysolutions.com/article/te9rel61/Banking/new_voucher_bank_reconciliation.htm, read
+  2026-12-06). Alt+C on a waiting line with no suggestion opens the dialog; Ctrl+A posts a payment
+  (withdrawal) or receipt (deposit) dated the line's date and matches it to the line in the same
+  commit (`Api::voucher_from_bank_line`), so the reconciliation difference closes by the line.
+  **DELIBERATE** the key is Alt+C, the create key of the app's lists, because C changes account
+  here (above). **DELIBERATE** the page names no fields, so what is filled in is ours: the ledger
+  typed by name or alias, the narration from the line, the line's reference as the instrument
+  number, a bill-wise ledger On Account (as voucher entry), and a cash or bank ledger refused as a
+  contra. The product also offers a journal; ours makes a payment or receipt only.
+- **LATER (AI)** the mock's "Needs a new ledger" tab, E (edit) on a suggestion, and the ANNAPURNA
+  CANTEEN and MEHTA AGRO suggestions that post a new voucher: they come from the assistant. The
+  mock's tab strip has no reconciliation statement tab; the app keeps its own.
 - **FIX** (sample) the seed gives a bank line bank details only when it was cleared or names
   a cheque, and the engine confirms a match only through bank details, so the sample's uncleared
   NEFT receipts (RC/0219 among them) cannot be confirmed on the bank screen. The capture and the
@@ -1402,9 +1411,11 @@ Sources (read 2026-11-27): help.tallysolutions.com `local-backup`, `restore-back
 - **DELIBERATE** the update check is off by default, asks only the GitHub releases API of this
   project, offers a release only when `SHA256SUMS.txt` and GitHub's digests agree, and never
   downloads or installs; the user downloads from the release page.
-- **FIX** the hash of a file the user picks is checked by `ledgerly check-update --compare`
-  only; the screen has no file picker for it.
-  Round s32 audit: our own feature, not a missing source; it waits for a round.
+- **FIXED (round s32)** the hash of a file the user picks is checked on the Updates tab too: once
+  a check has found a newer release, C ("Check a downloaded file") picks the file and says whether
+  its SHA-256 is the release's for its name, giving both hashes and "Do not run it" when not (mock
+  `backup.updates-file-matches`, `.updates-file-differs`; `update_check::check_download`,
+  `ledgerly-api/tests/s32_update_file_check.rs`, `ledgerly-app/tests/s32_update_file_check_screen.rs`).
 - **BLOCKED (owner)** code signing: the release workflow's SignPath step is skipped until the project's
   signing account and secrets exist (`docs/signing.md`); the `.zip`'s programs stay unsigned.
   Round s32 audit: it waits on the owner's signing account and secrets, not on a source or on code.
@@ -1792,9 +1803,19 @@ lists), <https://help.tallysolutions.com/data-security-faq/> (the auditor's righ
   password as one line of standard input (the first line when `--password-stdin` is given too), and
   `verify` and every company command open the vault with it (`ledgerly-cli/tests/s32_cli_sign_in.rs`).
   Without it they refuse and say the file is encrypted (`tests/w2_cli.rs`).
-- **FIX** the recovery key on the command line, and restore of an encrypted backup: a backup of
-  an encrypted company is encrypted and is opened as a company itself; restore refuses it. The
-  recovery key opens a vault in the app only. Our own work; it waits for a round.
+- **FIXED (round s32)** restore of an encrypted backup: a backup of an encrypted company is
+  encrypted too, and restore opens it with the vault password the company had when it was taken,
+  or the recovery key, checks its audit chain and writes a byte copy, so the restored file stays
+  encrypted with the same password and recovery key; a wrong secret writes nothing. The Backups
+  screen asks for it under "Open it with" (mock `backup.restore-encrypted`), and `ledgerly
+  restore` reads it with `--vault-password-stdin` or `--recovery-key-stdin`
+  (`Api::restore_encrypted_backup`; `ledgerly-store/tests/s23_vault.rs`,
+  `ledgerly-api/tests/s32_encrypted_restore.rs`,
+  `ledgerly-app/tests/s32_encrypted_restore_screen.rs`, `ledgerly-cli/tests/s32_cli_vault_restore.rs`).
+- **FIXED (round s32)** the recovery key on the command line: `--recovery-key-stdin` reads it as
+  one line of standard input in place of the vault password (giving both is refused), for
+  `verify`, `restore` and every company command; an encrypted file opened with neither says which
+  flags open it (`ledgerly-cli/tests/s32_cli_vault_restore.rs`).
 - **FIXED** the Users and security screen creates, alters and deactivates users, sets a user's new
   password, changes the signed-in user's own password, edits a level's Disallow and Allow lists,
   back-dated days and cut-off date, switches security off and changes the vault password

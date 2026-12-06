@@ -1610,6 +1610,13 @@
    "description": "Only exact and rule matches; leftover lines wait for manual matching."
   },
   {
+   "id": "bank.create-voucher",
+   "kind": "happy",
+   "hash": "screen=bank&state=create-voucher",
+   "title": "Bank, voucher from a statement line",
+   "description": "Alt+C on a line the books do not have: a payment for a withdrawal or a receipt for a deposit, dated the line's date, with the ledger and narration to fill in; saving posts it and matches it to the line."
+  },
+  {
    "id": "bank.brs",
    "kind": "happy",
    "hash": "screen=bank&state=brs",
@@ -1848,6 +1855,13 @@
    "description": "The backup's audit chain is broken at a named record, so nothing is written and the target is left absent."
   },
   {
+   "id": "backup.restore-encrypted",
+   "kind": "happy",
+   "hash": "screen=backup&state=restore-encrypted",
+   "title": "Restore an encrypted backup",
+   "description": "The backup is encrypted, as its company is: its vault password or recovery key opens it, the audit chain is checked, and the restored file stays encrypted with the same password and recovery key."
+  },
+  {
    "id": "backup.upgraded",
    "kind": "happy",
    "hash": "screen=backup&state=upgraded",
@@ -1867,6 +1881,20 @@
    "hash": "screen=backup&state=updates-available",
    "title": "Updates, a newer release",
    "description": "A newer release whose SHA256SUMS and GitHub file digests agree: each file with its SHA-256. Nothing is downloaded or installed."
+  },
+  {
+   "id": "backup.updates-file-matches",
+   "kind": "happy",
+   "hash": "screen=backup&state=updates-file-matches",
+   "title": "Updates, a downloaded file matches",
+   "description": "After a check found a newer release, C picks a downloaded file; its SHA-256 is the release's for that file name, so it is the release's file."
+  },
+  {
+   "id": "backup.updates-file-differs",
+   "kind": "validation-error",
+   "hash": "screen=backup&state=updates-file-differs",
+   "title": "Updates, a downloaded file does not match",
+   "description": "The picked file's SHA-256 is not the release's for its name: both are shown and it says not to run it."
   },
   {
    "id": "backup.updates-none",

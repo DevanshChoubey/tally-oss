@@ -436,6 +436,39 @@ pub fn restore_backup(backup: &Path, target: &Path) -> Result<Restored, ApiError
     })
 }
 
+/// Restores the encrypted backup `backup` to a new company file at `target` (round s32): a backup
+/// of an encrypted company is encrypted too. `secret` is the vault password the company had when
+/// the backup was taken, or the recovery key. The restored file stays encrypted with the same
+/// password and recovery key, and its audit chain is verified. The backup is never changed, and
+/// `target` must not exist.
+///
+/// # Errors
+/// [`ApiError::Store`] with `StoreError::NotACompanyFile` when `backup` is not encrypted (see
+/// [`restore_backup`]), `StoreError::VaultRefused` for a wrong password or key,
+/// `StoreError::ChainBroken` when the audit chain does not verify, and `StoreError::Io` (kind
+/// `AlreadyExists`) when `target` exists; nothing is left at `target` on any error.
+pub fn restore_encrypted_backup(
+    backup: &Path,
+    target: &Path,
+    secret: ledgerly_store::VaultSecret<'_>,
+) -> Result<Restored, ApiError> {
+    let (store, verify) = ledgerly_store::backup::restore_vault_verified(backup, target, secret)?;
+    drop(store);
+    Ok(Restored {
+        path: target.to_owned(),
+        verify,
+    })
+}
+
+/// Whether the backup at `path` is encrypted, so restoring it needs a vault password or the
+/// recovery key ([`restore_encrypted_backup`]).
+///
+/// # Errors
+/// [`ApiError::Store`] when the file cannot be read.
+pub fn is_encrypted_backup(path: &Path) -> Result<bool, ApiError> {
+    Ok(ledgerly_store::is_vault_file(path)?)
+}
+
 /// Reads a stored number kept.
 fn parse_keep(text: &str) -> Option<u16> {
     text.parse::<u16>()

@@ -635,6 +635,7 @@ body.reduce-motion .skel{animation:none;background-image:none}
  {"id":"bank.empty","kind":"empty","hash":"screen=bank&state=empty","title":"Bank, no statement","description":"No statement imported for this account; import from CSV, XLSX or MT940."},
  {"id":"bank.import-error","kind":"error","hash":"screen=bank&state=import-error","title":"Bank, balance check failed","description":"Opening plus lines does not equal the closing balance in the file; the import is refused."},
  {"id":"bank.offline-ai","kind":"offline-ai","hash":"screen=bank&state=offline-ai","title":"Bank, AI off","description":"Only exact and rule matches; leftover lines wait for manual matching."},
+ {"id":"bank.create-voucher","kind":"happy","hash":"screen=bank&state=create-voucher","title":"Bank, voucher from a statement line","description":"Alt+C on a line the books do not have: a payment for a withdrawal or a receipt for a deposit, dated the line's date, with the ledger and narration to fill in; saving posts it and matches it to the line."},
  {"id":"bank.brs","kind":"happy","hash":"screen=bank&state=brs","title":"Bank reconciliation statement","description":"Balance as per books, each entry the bank has not cleared under its total, the balance as per bank, the statement's balance and the difference."},
  {"id":"bank.brs-exported","kind":"happy","hash":"screen=bank&state=brs-exported","title":"Bank reconciliation statement, exported","description":"Ctrl+E wrote the statement to a CSV or XLSX file; a note says where it went."},
  {"id":"masters.ledgers","kind":"happy","hash":"screen=masters&state=ledgers","title":"Masters, ledgers","description":"Ledgers by group with engine balances; filter as you type."},
@@ -669,9 +670,12 @@ body.reduce-motion .skel{animation:none;background-image:none}
  {"id":"backup.restore","kind":"happy","hash":"screen=backup&state=restore","title":"Restore a backup","description":"A backup is picked; restore writes a new company file at the path shown and never replaces a file that exists."},
  {"id":"backup.restored","kind":"happy","hash":"screen=backup&state=restored","title":"Backup restored","description":"The restored file is written and its audit chain verified (records, no gaps). The open company is unchanged."},
  {"id":"backup.restore-refused","kind":"validation-error","hash":"screen=backup&state=restore-refused","title":"Restore refused, broken chain","description":"The backup's audit chain is broken at a named record, so nothing is written and the target is left absent."},
+ {"id":"backup.restore-encrypted","kind":"happy","hash":"screen=backup&state=restore-encrypted","title":"Restore an encrypted backup","description":"The backup is encrypted, as its company is: its vault password or recovery key opens it, the audit chain is checked, and the restored file stays encrypted with the same password and recovery key."},
  {"id":"backup.upgraded","kind":"happy","hash":"screen=backup&state=upgraded","title":"Older company file upgraded on open","description":"Opened after an upgrade: the older version, the backup taken first, and what happened to Cash and Profit & Loss A/c; the change is in the audit trail."},
  {"id":"backup.updates-off","kind":"happy","hash":"screen=backup&state=updates-off","title":"Updates, off","description":"The update check is off by default. Check now is disabled; nothing is sent."},
  {"id":"backup.updates-available","kind":"happy","hash":"screen=backup&state=updates-available","title":"Updates, a newer release","description":"A newer release whose SHA256SUMS and GitHub file digests agree: each file with its SHA-256. Nothing is downloaded or installed."},
+ {"id":"backup.updates-file-matches","kind":"happy","hash":"screen=backup&state=updates-file-matches","title":"Updates, a downloaded file matches","description":"After a check found a newer release, C picks a downloaded file; its SHA-256 is the release's for that file name, so it is the release's file."},
+ {"id":"backup.updates-file-differs","kind":"validation-error","hash":"screen=backup&state=updates-file-differs","title":"Updates, a downloaded file does not match","description":"The picked file's SHA-256 is not the release's for its name: both are shown and it says not to run it."},
  {"id":"backup.updates-none","kind":"happy","hash":"screen=backup&state=updates-none","title":"Updates, up to date","description":"The latest release is this version."},
  {"id":"backup.updates-failed","kind":"validation-error","hash":"screen=backup&state=updates-failed","title":"Updates, could not check","description":"A refused or rate-limited request (403), a 404 or no network reads Could not check, with the reason."},
  {"id":"setup.done","kind":"happy","hash":"screen=setup&state=done","title":"Setup, done","description":"Company created; the first three things to do, each with its key."},
@@ -3546,7 +3550,7 @@ SCREENS.bank={title:'Bank reconciliation',default:'default',
   const lines=STMT.lines.filter(l=>st==='ai-suggestions'?BANK_MATCH[l.id].kind==='AiSuggested':st==='suggested-ledger'?String((BANK_MATCH[l.id].create||{}).dr).startsWith('NEW:'):true);
   const kindOf=l=>{const m=BANK_MATCH[l.id];if(acc[l.id])return 'Manual';if(m.kind==='AiSuggested'&&off)return 'Unmatched';return m.kind};
   const matched=STMT.lines.filter(l=>['Exact','Rule','Manual'].includes(kindOf(l))).length;
-  const selId=st==='suggested-ledger'?'L06':st==='ai-suggestions'?'L09':(lines.find(l=>kindOf(l)==='AiSuggested'||kindOf(l)==='Unmatched')||lines[0]).id;
+  const selId=st==='create-voucher'?'L05':st==='suggested-ledger'?'L06':st==='ai-suggestions'?'L09':(lines.find(l=>kindOf(l)==='AiSuggested'||kindOf(l)==='Unmatched')||lines[0]).id;
   const strip=`<div class="grid g4" style="margin-bottom:12px"><div class="kpi"><div class="lbl">Statement closing ${prov('doc','file')}</div><div class="fig"><small>₹</small>${inr(STMT.close)}</div><div class="foot">${STMT.file}</div></div><div class="kpi"><div class="lbl">Books balance ${prov('books','books')}</div><div class="fig"><small>₹</small>${inr(balances().saptagiri)}</div><div class="foot">21 Nov 2026</div></div><div class="kpi"><div class="lbl">Matched</div><div class="fig">${matched} <small>of ${STMT.lines.length}</small></div><div class="foot">Exact and Rule run first</div></div><div class="kpi"><div class="lbl">${off?'Waiting for you':'Suggestions to review'}</div><div class="fig">${STMT.lines.filter(l=>['AiSuggested','Unmatched'].includes(kindOf(l))).length}</div><div class="foot">${off?'AI is off: match by hand':'Y accepts, N rejects'}</div></div></div>`;
   const tabs=`<div class="tabs"><button aria-selected="${st==='default'||off}" data-go="${hashFor('bank','default',p.accepted?{accepted:p.accepted}:{})}">All lines</button><button aria-selected="${st==='ai-suggestions'}" data-go="${hashFor('bank','ai-suggestions')}">${ic('spark')}AI suggestions</button><button aria-selected="${st==='suggested-ledger'}" data-go="${hashFor('bank','suggested-ledger')}">Needs a new ledger</button></div>`;
   const table=`<div class="card"><table class="t" id="bk"><thead><tr><th>Date</th><th>Narration (as imported)</th><th class="num">Withdrawal</th><th class="num">Deposit</th><th>Match</th><th>Action</th></tr></thead><tbody>
@@ -3566,8 +3570,11 @@ SCREENS.bank={title:'Bank reconciliation',default:'default',
   return head+strip+tabs+`<div class="grid g-main" style="align-items:start">${table}<div id="bkside">${side}</div></div>`;
  },
  settle(){const s=$('#bk tr.sel');if(s)s.scrollIntoView({block:'center'})},
- mount(st,p){const t=$('#bk');if(t)t.addEventListener('click',e=>{const r=e.target.closest('tr[data-row]');if(!r)return;$$('#bk tr.sel').forEach(x=>x.classList.remove('sel'));r.classList.add('sel')})},
- key(k,e,st,p){if(isTyping())return false;
+ mount(st,p){const t=$('#bk');if(t)t.addEventListener('click',e=>{const r=e.target.closest('tr[data-row]');if(!r)return;$$('#bk tr.sel').forEach(x=>x.classList.remove('sel'));r.classList.add('sel')});
+  if(st==='create-voucher'){$('#overlay').innerHTML=`<div class="scrim">${bankVoucherDialog(STMT.lines.find(l=>l.id==='L05'))}</div>`}},
+ key(k,e,st,p){
+  if(st==='create-voucher'){if(k==='Escape'){go(hashFor('bank'));return true}if(k==='Ctrl+A'){go(hashFor('bank','default',{accepted:'L05'}),'bank-match-accept');toast('Payment PY/0319 saved and matched to the 16 Nov line.');return true}return false}
+  if(isTyping())return false;
   if(k==='J'||k==='ArrowDown'){listMove('#bk',1);return true}if(k==='K'||k==='ArrowUp'){listMove('#bk',-1);return true}
   const r=selRow('#bk');const id=r&&r.dataset.row;
   if(st==='suggested-ledger'){if(k==='Ctrl+A'||k==='Y'){go(hashFor('masters','suggested-ledger'),'screen-push');return true}if(k==='Alt+D'||k==='N'){toast('No ledger created. The two lines stay unmatched.');return true}}
@@ -3575,12 +3582,32 @@ SCREENS.bank={title:'Bank reconciliation',default:'default',
    if(k==='Y'||k==='Ctrl+A'){const acc=(p.accepted?p.accepted.split(','):[]).concat(id).join(',');go(hashFor('bank','default',{accepted:acc}),'bank-match-accept');toast(`Matched ${id}. Audit: AI suggestion accepted by Ananya K.`);return true}
    if(k==='N'||k==='Alt+D'){toast('Suggestion rejected. The line stays unmatched.');return true}
    if(k==='E'||k==='Enter'){go(hashFor(BANK_MATCH[id].create&&BANK_MATCH[id].create.type==='Receipt'?'receipt':'payment'),'screen-push');return true}}
-  if(k==='C'){go(hashFor('payment'),'screen-push');return true}
+  if(k==='Alt+C'&&id&&!BANK_MATCH[id].v&&!['Exact','Rule'].includes(BANK_MATCH[id].kind)){go(hashFor('bank','create-voucher'));return true}
   return false},
  cmd(c){if(c==='import')toast('Ctrl+O imports CSV, XLSX or MT940. A bank profile maps the columns once.')},
- back(st){return ['brs','brs-exported','ai-suggestions','suggested-ledger','import-error'].includes(st)?hashFor('bank'):hashFor('home')},
- keys(st){return st==='brs'||st==='brs-exported'?[['','Reconciliation statement'],['Ctrl+E','Export'],['Esc','Back']]:[['','Bank reconciliation'],['J / K','Move'],['Y','Accept suggestion'],['N','Reject'],['E','Edit'],['C','Create voucher'],['Esc','Back']]}
+ back(st){return ['brs','brs-exported','ai-suggestions','suggested-ledger','import-error','create-voucher'].includes(st)?hashFor('bank'):hashFor('home')},
+ keys(st){return st==='create-voucher'?[['','Voucher from bank line'],['Tab','Next field'],['Ctrl+A','Save'],['Esc','Back']]:st==='brs'||st==='brs-exported'?[['','Reconciliation statement'],['Ctrl+E','Export'],['Esc','Back']]:[['','Bank reconciliation'],['J / K','Move'],['Y','Accept suggestion'],['N','Reject'],['E','Edit'],['Alt+C','Create voucher'],['Esc','Back']]}
 };
+
+/* S32: a voucher from a statement line the books do not have. The product's reconciliation screen has
+   "C: Create Voucher" for an amount not reflected in the books, and after saving the line leaves that
+   section (help.tallysolutions.com/article/te9rel61/Banking/new_voucher_bank_reconciliation.htm, read
+   2026-12-06). Our key is Alt+C, the create key of every list in this app, since C changes account
+   here. What is filled in is our own design: the page names no fields. */
+function bankVoucherDialog(l){
+  const out=l.wd>0, amt=out?l.wd:l.dep, type=out?'Payment':'Receipt';
+  return `<div class="dialog" style="width:560px" role="dialog" aria-label="Voucher from bank line"><div class="card pad"><h2>${ic('plus')} Voucher from bank line</h2>
+   <p class="t2" style="margin:4px 0 12px">The books have nothing for this line. Saving posts the voucher and matches it to the line, with the line's date as the bank date.</p>
+   <table class="t" style="margin-bottom:12px"><tbody>
+    <tr><td class="t2">Statement line</td><td>${fmtDate(l.date)} · <span style="font-family:ui-monospace,monospace;font-size:12px">${esc(l.narr)}</span></td></tr>
+    <tr><td class="t2">${out?'Withdrawal':'Deposit'}</td><td class="num">${inr(amt)}</td></tr>
+    <tr><td class="t2">Voucher</td><td>${type}, dated ${fmtDate(l.date)}, ${out?'from':'into'} ${esc(LED[STMT.acct].name)}</td></tr></tbody></table>
+   <div style="display:flex;flex-direction:column;gap:10px">
+    <div class="fld"><label>${out?'Paid to':'Received from'} (ledger)</label><input value="Staff welfare" aria-label="Ledger" style="width:100%"><div class="meta">Not a cash or bank ledger: a transfer between accounts is a contra voucher.</div></div>
+    <div class="fld"><label>Narration</label><input value="${esc(l.narr)}" aria-label="Narration" style="width:100%"></div></div>
+   <p class="meta" style="margin-top:10px">A ledger that keeps bills takes the amount On Account; alter the voucher later to set it against a bill.</p>
+   <div class="actions" style="margin-top:10px"><button class="btn primary">Save ${kb('Ctrl+A')}</button><button class="btn" data-go="${hashFor('bank')}">Back ${kb('Esc')}</button></div></div></div>`;
+}
 
 /* ---------- masters ---------- */
 function gstinWith(base){for(const c of GC){if(gstinCheck(base+c).ok)return base+c}return base+'?'}
@@ -3752,8 +3779,11 @@ SCREENS.backup={title:'Backups and updates',default:'default',
   if(st==='backed-up')top=`<div class="note ok" role="status" style="margin-bottom:12px">${ic('check')}<span><b>Backup taken and checked.</b> ${esc(BK_DIR+'/'+BK_ROWS[0][2])}</span></div>`;
   if(st==='restored')top=`<div class="note ok" role="status" style="margin-bottom:12px">${ic('check')}<span><b>Restored to ${esc(BK_RESTORE_TO)}.</b> Audit chain verified: 412 records, no gaps. The open company is unchanged; open the restored file from Company setup.</span></div>`;
   if(st==='restore-refused')top=`<div class="note bad" role="alert" style="margin-bottom:12px">${ic('alert')}<span><b>Not restored.</b> The audit chain of this backup is broken at record 37, so it was not restored and nothing was written. Pick another backup.</span></div>`;
-  const rows=BK_ROWS.map((r,i)=>`<tr ${(st==='restore'||st==='restore-refused')&&i===1?'aria-selected="true" class="sel"':''}><td>${r[0]}</td><td>${badge(r[1],r[1]==='Manual'?'b-n':'b-ok')}</td><td class="t2" style="font-family:ui-monospace,monospace">${esc(r[2])}</td></tr>`).join('');
-  const restore=(st==='restore'||st==='restore-refused')?`<div class="card pad" style="margin-top:14px"><h2>${ic('history')} Restore ${esc(BK_ROWS[1][0])}</h2><p class="t2" style="margin:4px 0 10px">Restore writes a new company file and checks its audit chain. It never replaces a file that exists.</p><div class="vhead" style="padding:0;border:0"><div class="fld span2"><label>Restore to</label><input value="${esc(BK_RESTORE_TO)}"></div></div><div class="actions" style="margin-top:10px"><button class="btn primary" data-go="${hashFor('backup','restored')}">Restore ${kb('Ctrl+A')}</button><button class="btn" data-go="${hashFor('backup','default')}">Cancel ${kb('Esc')}</button></div></div>`:'';
+  const rows=BK_ROWS.map((r,i)=>`<tr ${(st==='restore'||st==='restore-refused'||st==='restore-encrypted')&&i===1?'aria-selected="true" class="sel"':''}><td>${r[0]}</td><td>${badge(r[1],r[1]==='Manual'?'b-n':'b-ok')}</td><td class="t2" style="font-family:ui-monospace,monospace">${esc(r[2])}</td></tr>`).join('');
+  /* s32: a backup of an encrypted company is encrypted too; its own vault password or recovery
+     key opens it, and the restored file keeps both (Ledgerly's vault, PARITY-GAPS "Backups"). */
+  const vaultFld=st==='restore-encrypted'?`<p class="t2" style="margin:10px 0 6px">${ic('lock')} This backup is encrypted, as the company is: it opens with the vault password the company had when it was taken, or the recovery key. The restored file stays encrypted with the same password and recovery key.</p><div class="vhead" style="padding:0;border:0"><div class="fld"><label>Open it with</label><div class="row" role="radiogroup" aria-label="Open it with"><button class="btn primary" role="radio" aria-checked="true">Vault password</button><button class="btn" role="radio" aria-checked="false">Recovery key</button></div></div><div class="fld span2"><label>Vault password</label><input type="password" value="" autocomplete="off" aria-label="Vault password" style="outline:2px solid var(--accent);border-color:var(--accent)"></div></div>`:'';
+  const restore=(st==='restore'||st==='restore-refused'||st==='restore-encrypted')?`<div class="card pad" style="margin-top:14px"><h2>${ic('history')} Restore ${esc(BK_ROWS[1][0])}</h2><p class="t2" style="margin:4px 0 10px">Restore writes a new company file and checks its audit chain. It never replaces a file that exists.</p><div class="vhead" style="padding:0;border:0"><div class="fld span2"><label>Restore to</label><input value="${esc(BK_RESTORE_TO)}"></div></div>${vaultFld}<div class="actions" style="margin-top:10px"><button class="btn primary" data-go="${hashFor('backup','restored')}">Restore ${kb('Ctrl+A')}</button><button class="btn" data-go="${hashFor('backup','default')}">Cancel ${kb('Esc')}</button></div></div>`:'';
   /* s32: Weekly or Monthly on chosen days or dates (help.tallysolutions.com/local-backup/, read 2026-12-06:
      "you can select multiple days of the week or multiple dates of the month"). */
   const bkFreq=st==='weekly-days'?'Weekly':st==='monthly-dates'?'Monthly':'Daily';
@@ -3772,12 +3802,13 @@ SCREENS.backup={title:'Backups and updates',default:'default',
  key(k,e,st){if(isTyping())return false;if(k==='1'){go(hashFor('backup','default'));return true}if(k==='2'){go(hashFor('backup','updates-off'));return true}
   if(k==='Alt+B'&&!st.startsWith('updates')){go(hashFor('backup','backed-up'));return true}
   if(k==='Enter'&&['default','backed-up'].includes(st)){go(hashFor('backup','restore'));return true}
-  if(k==='Ctrl+A'&&st==='restore'){go(hashFor('backup','restored'));return true}
+  if(k==='Ctrl+A'&&(st==='restore'||st==='restore-encrypted')){go(hashFor('backup','restored'));return true}
   if(k==='U'&&st.startsWith('updates')){go(hashFor('backup','updates-available'));return true}
+  if(k==='C'&&['updates-available','updates-file-matches','updates-file-differs'].includes(st)){go(hashFor('backup','updates-file-matches'));return true}
   if(k==='M'&&st.startsWith('updates')){go(hashFor('backup',st==='updates-reduced-motion'?'updates-off':'updates-reduced-motion'));return true}
   return false},
- back(st){return st==='restore'||st==='restore-refused'?hashFor('backup','default'):hashFor('home')},
- keys(st){return st.startsWith('updates')?[['','Updates'],['U','Check now'],['M','Reduce motion'],['1','Backup and restore'],['Esc','Back']]:[['','Backups and updates'],['Alt+B','Back up now'],['Enter','Restore selected'],['Ctrl+A',st==='restore'?'Restore':'Save settings'],['2','Updates'],['Esc','Back']]}
+ back(st){return st==='restore'||st==='restore-refused'||st==='restore-encrypted'?hashFor('backup','default'):hashFor('home')},
+ keys(st){return st.startsWith('updates')?[['','Updates'],['U','Check now'],...(['updates-available','updates-file-matches','updates-file-differs'].includes(st)?[['C','Check a downloaded file']]:[]),['M','Reduce motion'],['1','Backup and restore'],['Esc','Back']]:[['','Backups and updates'],['Alt+B','Back up now'],['Enter','Restore selected'],['Ctrl+A',st==='restore'||st==='restore-encrypted'?'Restore':'Save settings'],['2','Updates'],['Esc','Back']]}
 };
 function updatesPane(st){
   const on=st!=='updates-off'&&st!=='updates-reduced-motion';
@@ -3787,11 +3818,17 @@ function updatesPane(st){
   if(st==='updates-off'||st==='updates-reduced-motion')res=`<p class="t2" style="margin-top:12px">Turn this on to check. Nothing is sent until then.</p>`;
   if(st==='updates-none')res=`<div class="note ok" role="status" style="margin-top:12px">${ic('check')}<span><b>Ledgerly 1.0.0 is up to date.</b> The latest release is 1.0.0.</span></div>`;
   if(st==='updates-failed')res=`<div class="note warn" role="status" style="margin-top:12px">${ic('alert')}<span><b>Could not check for updates.</b> The server answered 403 (refused, or the hourly limit of the GitHub API was reached). Nothing else was tried; check again later.</span></div>`;
-  if(st==='updates-available')res=`<div class="note ok" role="status" style="margin-top:12px">${ic('info')}<span><b>Ledgerly 1.1.0 is available</b> (this is 1.0.0). Its checksums agree: the SHA256SUMS.txt file and GitHub's record of each file give the same SHA-256.</span></div>
+  /* s32: C picks a downloaded file and compares its SHA-256 with the release's for that name, as
+     `ledgerly check-update --compare` does. */
+  const avail=st==='updates-available'||st==='updates-file-matches'||st==='updates-file-differs';
+  const picked=st==='updates-file-matches'?`<div class="note ok" role="status" style="margin-top:10px">${ic('check')}<span><b>ledgerly-1.1.0-linux-x86_64.tar.gz matches the release.</b> Its SHA-256 is b2e101c1ba3f85481cb84aa4ebc93e33f07a0d02cd70625381aac13f03abea3c, the release's for that file.</span></div>`
+   :st==='updates-file-differs'?`<div class="note bad" role="alert" style="margin-top:10px">${ic('alert')}<span><b>ledgerly-1.1.0-linux-x86_64.tar.gz does not match the release. Do not run it.</b> Its SHA-256 is 9f0c3e5a7d21b4c68e0f1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f7; the release's is b2e101c1ba3f85481cb84aa4ebc93e33f07a0d02cd70625381aac13f03abea3c.</span></div>`:'';
+  if(avail)res=`<div class="note ok" role="status" style="margin-top:12px">${ic('info')}<span><b>Ledgerly 1.1.0 is available</b> (this is 1.0.0). Its checksums agree: the SHA256SUMS.txt file and GitHub's record of each file give the same SHA-256.</span></div>
    <table class="t" style="margin-top:10px"><thead><tr><th>File</th><th>SHA-256</th></tr></thead><tbody>
    <tr><td>ledgerly-1.1.0-windows-x86_64-setup.exe</td><td class="t2" style="font-family:ui-monospace,monospace">215b1d4de606ffe7973f1d37f70ba1154fa7ed9d295d14e3c2eb54e1a319b5d9</td></tr><tr><td>ledgerly-1.1.0-linux-x86_64.tar.gz</td><td class="t2" style="font-family:ui-monospace,monospace">b2e101c1ba3f85481cb84aa4ebc93e33f07a0d02cd70625381aac13f03abea3c</td></tr><tr><td>ledgerly_1.1.0_amd64.deb</td><td class="t2" style="font-family:ui-monospace,monospace">25dacd71c638066e234afe31dc5669adcee1d3f4c9780fc87bfec7565577b685</td></tr></tbody></table>
    <p style="margin-top:8px">Release page: https://github.com/DevanshChoubey/tally-oss/releases/tag/v1.1.0</p>
-   <p class="meta" style="margin-top:4px">Download the file for your computer from the release page, then compare its SHA-256 with the line above (or run <span style="font-family:ui-monospace,monospace">ledgerly check-update --compare &lt;file&gt;</span>). Ledgerly does not install it.</p>
+   <p class="meta" style="margin-top:4px">Download the file for your computer from the release page, then pick it here to compare its SHA-256 with the line above (or run <span style="font-family:ui-monospace,monospace">ledgerly check-update --compare &lt;file&gt;</span>). Ledgerly does not install it.</p>
+   <div class="actions" style="margin-top:8px"><button class="btn" data-go="${hashFor('backup','updates-file-matches')}">${ic('file')}Check a downloaded file ${kb('C')}</button></div>${picked}
 `;
   const rm=st==='updates-reduced-motion';
   const motion=`<div class="card pad" style="max-width:860px;margin-top:12px"><div class="row" style="gap:10px;align-items:center"><span class="switch" role="switch" aria-checked="${rm}" aria-label="Reduce motion"></span><b>Reduce motion</b> ${kb('M')}</div>

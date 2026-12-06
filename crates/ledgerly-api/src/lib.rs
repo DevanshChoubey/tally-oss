@@ -17,6 +17,7 @@ mod backup;
 mod balance;
 mod bank;
 mod bank_ai;
+mod bank_voucher;
 mod brs_statement;
 mod budgets;
 mod certificate;
@@ -95,11 +96,13 @@ pub use ask_books::{AskAnswer, default_report_params, default_report_period};
 pub use backup::{
     BACKUP_DATES_KEY, BACKUP_FOLDER_KEY, BACKUP_FREQUENCY_KEY, BACKUP_KEEP_KEY,
     BACKUP_WEEKDAYS_KEY, BackupDays, BackupFrequency, BackupSettings, BackupTaken, DEFAULT_KEEP,
-    MAX_KEEP, Restored, parse_backup_dates, restore_backup,
+    MAX_KEEP, Restored, is_encrypted_backup, parse_backup_dates, restore_backup,
+    restore_encrypted_backup,
 };
 pub use balance::BalanceChange;
 pub use bank::{BalanceRefusal, balance_refusal};
 pub use bank_ai::{AiBankMatch, BankAiAnswer};
+pub use bank_voucher::BankLineVoucher;
 pub use command::{Command, CommandResult, CreatedId, CurrencyCommand};
 pub use composition::{cmp08_text, composition_category_from_stored, composition_category_stored};
 pub use einvoice::{
