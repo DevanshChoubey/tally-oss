@@ -1699,12 +1699,24 @@ lists), <https://help.tallysolutions.com/data-security-faq/> (the auditor's righ
   add lines to it (the help names "Ledger Details from Multiple Rows" but does not describe it);
   amounts are unsigned with a Dr/Cr column, at most two decimals, never rounded; dates are date
   cells or `YYYY-MM-DD`, `DD-MM-YYYY`, `DD/MM/YYYY`; an existing ledger is an exception, not
-  altered; templates are saved for this company only.
+  altered; templates are saved for this company or, since round s32, for all companies.
 - **FIXED** sheet import of groups, stock items (with their opening stock) and inventory vouchers
   (receipt notes, delivery notes, rejections), from a named worksheet; a saved template can be
   deleted, which removes the mapping only.
-- **FIX** templates saved for all companies: they are saved for this company only.
-  Round s32 audit: our own feature, not a missing source; it waits for a round.
+- **FIXED (round s32)** templates saved for all companies. Save for (Alt+S) picks This company
+  (the company file, as before) or All companies: "All Companies: Saves the template in the
+  TallyPrime application folder"
+  (help.tallysolutions.com/getting-started-with-importing-data-into-tallyprime/, read 2026-12-06).
+  Here that is `sheet-templates.json` in the app's settings folder, listed by every company on the
+  computer; Alt+D deletes "for either All Companies or This Company" (the mapping templates page,
+  read 2026-12-06), whichever Save for names, and loading a template sets Save for to its own
+  scope. The two scopes are kept apart, so one name may be in each. Saving and deleting for all
+  companies are guarded as a company's template is (signed in; may alter the company settings).
+  The file's format is ours, not the product's `.tsf`. Our choice: the import FAQ says the same
+  template "can be used by different companies provided the excel file and sheet names are the
+  same"; that is read as a condition on using it, not on listing it, so every company lists every
+  template saved for all companies (`ledgerly-api/tests/s32_shared_templates.rs`,
+  `ledgerly-app/tests/s32_sheet_templates_all.rs`, mock `ca.sheet-all-companies`).
 - **DELIBERATE** the integrity certificate prints the verifier's result only (PASS or FAIL,
   events, head hash, checkpoints, problems) and no figure from the books, so it needs no sign-in.
 - **DELIBERATE** an encrypted company has a recovery key, printed once when the file is

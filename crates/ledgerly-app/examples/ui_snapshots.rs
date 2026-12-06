@@ -716,6 +716,9 @@ enum Fixture {
     /// The sample company with the saved template "Bank payments": the mock's
     /// `ca.sheet-delete-template`.
     GodavariTemplate,
+    /// As [`Fixture::GodavariTemplate`], with an empty settings folder of its own, where a
+    /// template is saved for all companies: the mock's `ca.sheet-all-companies` (round s32).
+    GodavariTemplateShared,
     /// The sample company with the unit `pcs`, the stock groups Pipes and Kits and the saved
     /// templates "Bank payments" and "Opening stock": the mock's `ca.sheet-stock-items`.
     GodavariStock,
@@ -813,7 +816,9 @@ impl Fixture {
                 drop(api.encrypt_company("vault-pass").unwrap());
                 Some(api)
             }
-            Fixture::GodavariTemplate => Some(godavari_templates_file(dir, false)),
+            Fixture::GodavariTemplate | Fixture::GodavariTemplateShared => {
+                Some(godavari_templates_file(dir, false))
+            }
             Fixture::GodavariStock => Some(godavari_templates_file(dir, true)),
             Fixture::Composition => Some(composition_file(dir, true)),
             Fixture::CompositionNoCategory => Some(composition_file(dir, false)),
@@ -959,6 +964,7 @@ impl Fixture {
                     | Fixture::GodavariLevel
                     | Fixture::GodavariEncrypted
                     | Fixture::GodavariTemplate
+                    | Fixture::GodavariTemplateShared
                     | Fixture::GodavariStock
                     | Fixture::Composition
                     | Fixture::CompositionNoCategory
@@ -1057,6 +1063,11 @@ impl Fixture {
             Fixture::GodavariAuditor => {
                 shell.app_ctx_mut().signed_in =
                     Some(signed("Kavya", ledgerly_api::security::AUDITOR));
+            }
+            Fixture::GodavariTemplateShared => {
+                let config = dir.join("templates-config");
+                let _removed = std::fs::remove_dir_all(&config);
+                shell.app_ctx_mut().recent_dir = Some(config);
             }
             Fixture::GodavariRecent => {
                 let config = dir.join("switch-config");
@@ -1368,6 +1379,21 @@ fn sheet_import_screen(_dir: &Path) -> Box<dyn ledgerly_app::Screen> {
         &["A", "B", "C", "D", "E", "F", "G", "H"],
     );
     Box::new(screen)
+}
+
+/// The payments mapping under the name "Monthly payments" (mock `ca.sheet-all-companies`).
+fn sheet_all_companies_screen(dir: &Path) -> Box<dyn ledgerly_app::Screen> {
+    // The sheet file of `ca.sheet-import` is written by its own screen maker; only the form's
+    // template name differs.
+    let _payments_sheet_written = sheet_import_screen(dir);
+    let mut sheet = ledgerly_app::screens::ca::SheetImportScreen::default();
+    sheet.fill(
+        ledgerly_app::screens::ca::SheetKind::Transactions,
+        "Monthly payments",
+        "~/Documents/may-payments.csv",
+        &["A", "B", "C", "D", "E", "F", "G", "H"],
+    );
+    Box::new(sheet)
 }
 
 /// Puts `screen` on top of the active tab.
@@ -8282,6 +8308,18 @@ fn s13_shots() -> Vec<Shot> {
             .push_screen(sheet_import_screen)
             .wait(6)
             .press(&[(Key::P, Modifiers::ALT)])
+            .wait(20)
+            .expect("Import from a spreadsheet", None),
+        // Round s32: Alt+S sets Save for to All companies and Ctrl+S saves "Monthly payments"
+        // in the settings folder, which every company lists.
+        shot("ca.sheet-all-companies", &[])
+            .on(Fixture::GodavariTemplateShared)
+            .push_screen(sheet_all_companies_screen)
+            .wait(6)
+            .press(&[(Key::P, Modifiers::ALT)])
+            .wait(20)
+            .press(&[(Key::S, Modifiers::ALT)])
+            .press(&[(Key::S, Modifiers::COMMAND)])
             .wait(20)
             .expect("Import from a spreadsheet", None),
         // The Items worksheet of a workbook as stock items, previewed.

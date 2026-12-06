@@ -71,6 +71,15 @@ pub enum ApiError {
         /// Why it could not be written.
         reason: String,
     },
+    /// The file of mapping templates saved for all companies (round s32) could not be read or
+    /// written, or is not a list of templates. Nothing was written over it.
+    #[error("the mapping templates for all companies in {} cannot be used: {reason}", path.display())]
+    SharedTemplates {
+        /// The file.
+        path: std::path::PathBuf,
+        /// Why.
+        reason: String,
+    },
     /// A GST computation failed: a rule pack is malformed, a master is missing or arithmetic
     /// overflowed.
     #[error(transparent)]

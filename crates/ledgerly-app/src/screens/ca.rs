@@ -14,6 +14,13 @@
 //!   <https://help.tallysolutions.com/how-to-manage-mapping-templates-for-importing-data/>, read
 //!   2026-11-28).
 //!
+//!   Save for (Alt+S, round s32, mock `ca.sheet-all-companies`): a template is saved for this
+//!   company, in the company file, or for all companies, in the app's settings folder, where every
+//!   company lists it ("All Companies: Saves the template in the TallyPrime application folder",
+//!   <https://help.tallysolutions.com/getting-started-with-importing-data-into-tallyprime/>, read
+//!   2026-12-06). Loading a template sets Save for to its own scope, so Ctrl+S and Alt+D act
+//!   where it was saved.
+//!
 //! Both compute nothing (rule C4): every count and reason comes from the API. Every word goes
 //! through the translations (`i18n::lit` and `i18n::tf`).
 
@@ -420,13 +427,35 @@ impl SheetKind {
     }
 }
 
+/// Where a mapping template is saved (Save for, Alt+S).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum TemplateScope {
+    /// In the company file, as an audited setting.
+    #[default]
+    ThisCompany,
+    /// In the app's settings folder on this computer, listed by every company.
+    AllCompanies,
+}
+
+impl TemplateScope {
+    /// The other scope (Alt+S).
+    #[must_use]
+    pub const fn toggled(self) -> Self {
+        match self {
+            Self::ThisCompany => Self::AllCompanies,
+            Self::AllCompanies => Self::ThisCompany,
+        }
+    }
+}
+
 /// What a background job gave back.
 #[derive(Debug)]
 enum SheetAnswer {
-    Templates(Vec<MappingTemplate>),
+    /// This company's templates, then those saved for all companies.
+    Templates(Vec<MappingTemplate>, Vec<MappingTemplate>),
     Preview(SheetPlan, Vec<String>, &'static [&'static str]),
     Imported(ledgerly_api::SheetImportSummary),
-    Saved(String),
+    Saved(String, TemplateScope),
     Deleted(String),
 }
 
@@ -441,6 +470,9 @@ pub struct SheetImportScreen {
     header_row: String,
     columns: Vec<String>,
     templates: Option<Vec<MappingTemplate>>,
+    /// The templates saved for all companies, read with this company's.
+    shared: Vec<MappingTemplate>,
+    save_for: TemplateScope,
     job: Option<Ticket<Result<SheetAnswer, String>>>,
     preview: Option<SheetPlan>,
     preview_heads: &'static [&'static str],
@@ -463,6 +495,8 @@ impl Default for SheetImportScreen {
             header_row: "1".to_owned(),
             columns: vec![String::new(); VOUCHER_FIELDS.len()],
             templates: None,
+            shared: Vec::new(),
+            save_for: TemplateScope::ThisCompany,
             job: None,
             preview: None,
             preview_heads: &[],
@@ -611,6 +645,53 @@ impl SheetImportScreen {
         self.templates
             .as_ref()
             .map_or_else(Vec::new, |ts| ts.iter().map(|t| t.name.clone()).collect())
+    }
+
+    /// The names of the templates saved for all companies, once read.
+    #[must_use]
+    pub fn shared_template_names(&self) -> Vec<String> {
+        self.shared.iter().map(|t| t.name.clone()).collect()
+    }
+
+    /// Where Ctrl+S saves and Alt+D deletes (Save for).
+    #[must_use]
+    pub fn save_for(&self) -> TemplateScope {
+        self.save_for
+    }
+
+    /// The last thing done, as the green note says it, if any.
+    #[must_use]
+    pub fn notice(&self) -> Option<&str> {
+        self.notice.as_deref()
+    }
+
+    /// The line under the mapping naming the saved templates of each scope, once they are read
+    /// (mock `ca.sheet-import`: "Saved for this company: … · for all companies: …").
+    #[must_use]
+    pub fn saved_line(&self) -> Option<String> {
+        let company = self.templates.as_ref()?;
+        let names = |list: &[MappingTemplate]| {
+            if list.is_empty() {
+                i18n::lit("none")
+            } else {
+                list.iter()
+                    .map(|t| t.name.as_str())
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            }
+        };
+        Some(i18n::tf(
+            "s32.ca.saved_scopes",
+            &[("company", &names(company)), ("all", &names(&self.shared))],
+        ))
+    }
+
+    /// The names saved in `scope`.
+    fn names_in(&self, scope: TemplateScope) -> Vec<String> {
+        match scope {
+            TemplateScope::ThisCompany => self.template_names(),
+            TemplateScope::AllCompanies => self.shared_template_names(),
+        }
     }
 
     /// Whether a job is running on the worker.
@@ -764,18 +845,38 @@ impl SheetImportScreen {
         self.columns = columns.into_iter().map(column_text).collect();
     }
 
-    /// Starts reading the saved templates.
+    /// Starts reading the saved templates: this company's, and those saved for all companies
+    /// in the app's settings folder (none when the app keeps no settings folder).
     fn read_templates(&mut self, ctx: &AppCtx) {
         let Some(worker) = ctx.api.as_ref() else {
             self.error = Some(i18n::lit("No company is open."));
             return;
         };
-        self.job = Some(worker.run(|api| {
-            api.mapping_templates()
-                .map_err(|e| i18n::tf("s23.ca.templates_unreadable", &[("error", &e.to_string())]))
-                .and_then(value)
-                .map(SheetAnswer::Templates)
+        let dir = ctx.recent_dir.clone();
+        self.job = Some(worker.run(move |api| {
+            let unreadable = |e: ledgerly_api::ApiError| {
+                i18n::tf("s23.ca.templates_unreadable", &[("error", &e.to_string())])
+            };
+            let own = api
+                .mapping_templates()
+                .map_err(unreadable)
+                .and_then(value)?;
+            let shared = match &dir {
+                Some(dir) => api
+                    .shared_mapping_templates(dir)
+                    .map_err(unreadable)
+                    .and_then(value)?,
+                None => Vec::new(),
+            };
+            Ok(SheetAnswer::Templates(own, shared))
         }));
+    }
+
+    /// The settings folder for a template saved for all companies, or the refusal to show.
+    fn settings_dir(ctx: &AppCtx) -> Result<std::path::PathBuf, String> {
+        ctx.recent_dir
+            .clone()
+            .ok_or_else(|| i18n::tf("s32.ca.no_settings_folder", &[]))
     }
 
     /// Starts the preview (Alt+P), the save (Ctrl+S) or the import (Enter).
@@ -789,6 +890,18 @@ impl SheetImportScreen {
                 self.error = Some(reason);
                 return;
             }
+        };
+        let scope = self.save_for;
+        let shared_dir = match (what, scope) {
+            (SheetJob::Save, TemplateScope::AllCompanies) => match Self::settings_dir(ctx) {
+                Ok(dir) => Some(dir),
+                Err(reason) => {
+                    self.error = Some(reason);
+                    return;
+                }
+            },
+            (SheetJob::Save, TemplateScope::ThisCompany)
+            | (SheetJob::Preview | SheetJob::Import, _) => None,
         };
         let file = crate::paths::expand(&self.file);
         if what != SheetJob::Save && file.as_os_str().is_empty() {
@@ -822,10 +935,14 @@ impl SheetImportScreen {
                     .map(SheetAnswer::Imported),
                 SheetJob::Save => {
                     let name = template.name.clone();
-                    api.save_mapping_template(&template)
+                    let saved = match &shared_dir {
+                        Some(dir) => api.save_shared_mapping_template(dir, &template),
+                        None => api.save_mapping_template(&template),
+                    };
+                    saved
                         .map_err(|e| i18n::tf("s23.ca.not_saved", &[("error", &e.to_string())]))
                         .and_then(value)
-                        .map(|()| SheetAnswer::Saved(name))
+                        .map(|()| SheetAnswer::Saved(name, scope))
                 }
             }
         }));
@@ -834,7 +951,7 @@ impl SheetImportScreen {
     /// Asks before deleting the saved template named in the form (Alt+D).
     fn ask_delete(&mut self) {
         let name = self.template.trim();
-        if self.template_names().iter().any(|n| n == name) {
+        if self.names_in(self.save_for).iter().any(|n| n == name) {
             self.error = None;
             self.confirm_delete = Some(name.to_owned());
             self.scroll_to_question = true;
@@ -848,15 +965,28 @@ impl SheetImportScreen {
         let Some(name) = self.confirm_delete.take() else {
             return;
         };
+        let shared_dir = match self.save_for {
+            TemplateScope::ThisCompany => None,
+            TemplateScope::AllCompanies => match Self::settings_dir(ctx) {
+                Ok(dir) => Some(dir),
+                Err(reason) => {
+                    self.error = Some(reason);
+                    return;
+                }
+            },
+        };
         let Some(worker) = ctx.api.as_ref() else {
             self.error = Some(i18n::lit("No company is open."));
             return;
         };
         self.job = Some(worker.run(move |api| {
-            api.delete_mapping_template(&name)
-                .map_err(|e| i18n::tf("s23.ca.not_deleted", &[("error", &e.to_string())]))
-                .and_then(value)
-                .map(|()| SheetAnswer::Deleted(name))
+            match &shared_dir {
+                Some(dir) => api.delete_shared_mapping_template(dir, &name),
+                None => api.delete_mapping_template(&name),
+            }
+            .map_err(|e| i18n::tf("s23.ca.not_deleted", &[("error", &e.to_string())]))
+            .and_then(value)
+            .map(|()| SheetAnswer::Deleted(name))
         }));
     }
 
@@ -866,13 +996,18 @@ impl SheetImportScreen {
         };
         self.job = None;
         match answer {
-            Ok(SheetAnswer::Templates(list)) => {
-                if self.template.is_empty()
-                    && let Some(first) = list.first()
-                {
-                    self.load_template(first);
+            Ok(SheetAnswer::Templates(list, shared)) => {
+                if self.template.is_empty() {
+                    if let Some(first) = list.first() {
+                        self.load_template(first);
+                        self.save_for = TemplateScope::ThisCompany;
+                    } else if let Some(first) = shared.first() {
+                        self.load_template(first);
+                        self.save_for = TemplateScope::AllCompanies;
+                    }
                 }
                 self.templates = Some(list);
+                self.shared = shared;
             }
             Ok(SheetAnswer::Preview(plan, sheets, heads)) => {
                 self.imported = None;
@@ -885,8 +1020,12 @@ impl SheetImportScreen {
                 self.preview = None;
                 self.imported = Some(summary);
             }
-            Ok(SheetAnswer::Saved(name)) => {
-                self.notice = Some(i18n::tf("s23.ca.saved", &[("name", &name)]));
+            Ok(SheetAnswer::Saved(name, scope)) => {
+                let key = match scope {
+                    TemplateScope::ThisCompany => "s23.ca.saved",
+                    TemplateScope::AllCompanies => "s32.ca.saved_all",
+                };
+                self.notice = Some(i18n::tf(key, &[("name", &name)]));
                 self.templates = None;
             }
             Ok(SheetAnswer::Deleted(name)) => {
@@ -926,6 +1065,28 @@ impl SheetImportScreen {
                 field(left, &i18n::lit("Worksheet"), &mut self.worksheet);
                 field(right, &i18n::lit("Header row"), &mut self.header_row);
             }
+        });
+        ui.add_space(8.0);
+        ui.horizontal_wrapped(|ui| {
+            ui.label(
+                RichText::new(i18n::lit("Save for"))
+                    .size(TEXT_META)
+                    .color(tokens(ui).text_3),
+            );
+            for (scope, words) in [
+                (TemplateScope::ThisCompany, "This company"),
+                (TemplateScope::AllCompanies, "All companies"),
+            ] {
+                let style = if self.save_for == scope {
+                    ButtonKind::Primary
+                } else {
+                    ButtonKind::Secondary
+                };
+                if button_icon(ui, None, &i18n::lit(words), None, style).clicked() {
+                    self.save_for = scope;
+                }
+            }
+            let _ = crate::ui::keycap::keycap(ui, "Alt+S");
         });
         let t = tokens(ui);
         if !self.worksheets.is_empty() {
@@ -1151,6 +1312,7 @@ pub enum SheetJob {
 enum SheetKey {
     Job(SheetJob),
     AskDelete,
+    SaveFor,
     Answer(bool),
 }
 
@@ -1181,6 +1343,7 @@ impl Screen for SheetImportScreen {
             KeyHint::new("Enter", tr.lit("Import")),
             KeyHint::new("Alt+P", tr.lit("Preview")),
             KeyHint::new("Ctrl+S", tr.lit("Save template")),
+            KeyHint::new("Alt+S", tr.lit("Save for")),
             KeyHint::new("Alt+D", tr.lit("Delete template")),
             KeyHint::new("Esc", tr.lit("Back")),
         ]
@@ -1215,6 +1378,8 @@ impl Screen for SheetImportScreen {
                 Some(SheetKey::Job(SheetJob::Save))
             } else if i.consume_key(Modifiers::ALT, Key::D) {
                 Some(SheetKey::AskDelete)
+            } else if i.consume_key(Modifiers::ALT, Key::S) {
+                Some(SheetKey::SaveFor)
             } else if i.consume_key(Modifiers::NONE, Key::Enter) {
                 Some(SheetKey::Job(SheetJob::Import))
             } else {
@@ -1242,19 +1407,10 @@ impl Screen for SheetImportScreen {
                         card(left, |ui| {
                             clicked = self.draw_mapping(ui);
                             answered = self.draw_confirm(ui);
-                            let names = self.template_names();
-                            if !names.is_empty() {
+                            if let Some(line) = self.saved_line() {
                                 ui.add_space(8.0);
                                 let t = tokens(ui);
-                                para(
-                                    ui,
-                                    &i18n::tf(
-                                        "s23.ca.saved_templates",
-                                        &[("names", &names.join(", "))],
-                                    ),
-                                    TEXT_META,
-                                    t.text_3,
-                                );
+                                para(ui, &line, TEXT_META, t.text_3);
                             }
                         });
                         card_flush(right, |ui| {
@@ -1290,6 +1446,7 @@ impl Screen for SheetImportScreen {
         match keyed {
             Some(SheetKey::Answer(yes)) => answered = Some(yes),
             Some(SheetKey::AskDelete) => self.ask_delete(),
+            Some(SheetKey::SaveFor) => self.save_for = self.save_for.toggled(),
             Some(SheetKey::Job(job)) => clicked = clicked.or(Some(job)),
             None => {}
         }
