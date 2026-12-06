@@ -491,6 +491,10 @@ body.reduce-motion .skel{animation:none;background-image:none}
  {"id":"sales-invoice.export","kind":"happy","hash":"screen=sales-invoice&state=export","title":"Sales invoice, export under LUT","description":"A sale to a buyer outside India through a sales ledger whose nature of transaction is Exports – LUT/Bond: the place of supply is outside India and not asked, the shipping bill and port are asked, the country comes from the party; under LUT no IGST is charged."},
  {"id":"sales-invoice.export-port-error","kind":"validation-error","hash":"screen=sales-invoice&state=export-port-error","title":"Sales invoice, export port code too long","description":"Round s32: the export's port code has seven characters. The GSTR-1 data capture page shows a port code of 6 characters and says the offline tool gives a validation error for a longer one, so Enter stays on the field and saving is refused, saying how many characters were typed."},
  {"id":"sales-invoice.alter","kind":"happy","hash":"screen=sales-invoice&state=alter","title":"Sales alteration","description":"Enter on SI/0412 in the day book: the saved item invoice opens on the invoice screen with its party, place, lines and narration. The number and the mode stay; the engine works the tax out again; Ctrl+A saves the change."},
+ {"id":"stock-journal.alter","kind":"happy","hash":"screen=stock-journal&state=alter","title":"Stock journal alteration","description":"Enter on SJ/0001 in the day book: the saved transfer opens with its Source and Destination lines and narration. The number stays; Ctrl+A saves the change, Esc goes back."},
+ {"id":"stock-note.alter","kind":"happy","hash":"screen=stock-note&state=alter","title":"Delivery note alteration","description":"Enter on a saved delivery note in the day book: its party, lines, tracking number and narration as saved. The number stays; Ctrl+A saves the change."},
+ {"id":"order.alter","kind":"happy","hash":"screen=order&state=alter","title":"Sales order alteration","description":"Enter on SO/0001 in the day book: its party, lines with their Order No. and Due on, and narration as saved. Ctrl+A saves the change."},
+ {"id":"physical-stock.alter","kind":"happy","hash":"screen=physical-stock&state=alter","title":"Physical stock alteration","description":"Enter on a saved physical stock voucher: the items, godowns and quantities counted, with the engine's book quantity on the date without this voucher. Ctrl+A saves the change."},
  {"id":"sales-invoice.tcs","kind":"happy","hash":"screen=sales-invoice&state=tcs","title":"Sales invoice with TCS","description":"A sale of scrap in the TCS company: Alt+T shows the engine's TCS working (provision, nature of goods, buyer and rate, the sale, tax) and the lines saving posts."},
  {"id":"purchase-bill.choose","kind":"empty","hash":"screen=purchase-bill&state=choose","title":"Bill photo, choose a file","description":"Ctrl+Alt+O: the path of a bill photo (PNG or JPEG) or PDF is typed; Enter reads it on this computer. Nothing is read or kept until then."},
  {"id":"purchase-bill.ledger-lines","kind":"validation-error","hash":"screen=purchase-bill&state=ledger-lines","title":"Bill photo, choose the purchase ledger","description":"What the bill reader reads today: the printed supplier, bill number, date, taxable value, tax and total, drafted as ledger lines with a box on the image for each. The taxable value names no purchase ledger, so the person chooses one; the engine checks the draft after every choice and its verdict is the check line. Item rows are not read yet."},
@@ -1551,7 +1555,7 @@ const isTyping=()=>{const e=document.activeElement;return e&&(e.tagName==='INPUT
 document.addEventListener('keydown',e=>{
   if(e.key==='Alt'||e.key==='Control'){if(!document.body.dataset.mod){document.body.dataset.mod=e.key==='Alt'?'Alt':'Ctrl';renderKeys([])}if(e.key==='Alt')e.preventDefault();return}
   const p=parseHash(); const def=SCREENS[p.screen]||SCREENS.home; const st=p.state||def.default;
-  const k=(e.ctrlKey||e.metaKey?'Ctrl+':'')+(e.altKey?'Alt+':'')+(e.shiftKey&&e.key.length>1?'Shift+':'')+(e.key.length===1?e.key.toUpperCase():e.key);
+  const k=(e.ctrlKey||e.metaKey?'Ctrl+':'')+(e.stockAltKey?'Alt+':'')+(e.shiftKey&&e.key.length>1?'Shift+':'')+(e.key.length===1?e.key.toUpperCase():e.key);
   const typing=isTyping();
   // palette first
   if(p.screen==='palette'){if(SCREENS.palette.key(k,e,p)!==false){e.preventDefault();return}}
@@ -2178,8 +2182,8 @@ SCREENS['sales-invoice']={title:'Sales invoice',default:'default',
      if(t.classList.contains('li-item')&&!t.value.trim()){$('#v-narr').focus();return}
      if(t.id==='v-narr'){go(hashFor('sales-invoice','save-confirm'));return}
      advance(t,e.shiftKey?-1:1)}
-   if(e.altKey&&e.key.toLowerCase()==='c'){e.preventDefault();e.stopPropagation();toast('Alt+C: create a master here. The form opens on top and returns with it selected.')}
-   if(e.altKey&&e.key.toLowerCase()==='r'&&t.id==='v-narr'){e.preventDefault();e.stopPropagation();t.value='Against PO SGT/PO/1123'}
+   if(e.stockAltKey&&e.key.toLowerCase()==='c'){e.preventDefault();e.stopPropagation();toast('Alt+C: create a master here. The form opens on top and returns with it selected.')}
+   if(e.stockAltKey&&e.key.toLowerCase()==='r'&&t.id==='v-narr'){e.preventDefault();e.stopPropagation();t.value='Against PO SGT/PO/1123'}
   });
   TA.quiet=true;
   if(st==='item-list'){TA.quiet=false;const it=$$('#lines .li-item').find(x=>!x.value);if(it){it.value='p';it.focus();taOpen(it,'item')}}
@@ -4426,12 +4430,21 @@ SCREENS.contra = {title:'Contra',default:'default',
    Room to Main Location, 4 x 5,400.00 = 21,600.00 on each side. Production: 2 rolls of lateral at 3,120.00 = 6,240.00 and
    4 nozzle sets at 395.00 = 1,580.00 consumed, 7,820.00 on the Source side; 1 drip kit produced at 7,820.00. Refusal: 4
    leave and 3 arrive; the engine refuses a stock discrepancy (crates/ledgerly-stock/src/journal.rs). */
+/* Round s33: a saved stock voucher opened with Enter in the day book, in alteration mode
+   (help.tallysolutions.com/edit-log-for-masters-transactions/, read 2026-12-06); Ctrl+A saves the change, the type and the
+   number stay, Esc goes back to the day book. */
+function stockAltHead(title,no,date){
+  return phead([['Home',hashFor('home')],['Day book',hashFor('day-book')],[`${title} alteration ${no}`]],`${title} alteration <span class="t2" style="font-weight:500">${no}</span>`,`Altering the saved voucher of ${date} · Ctrl+A saves the change; the number stays`,
+   `<button class="btn primary" data-cmd="save">${ic('save')}Save ${kb('Ctrl+A')}</button>`);
+}
+const STOCK_ALT_KEYS=(t)=>[['',t],['Enter','Next field'],['Ctrl+D','Delete line'],['Ctrl+A','Save'],['Esc','Back']];
+const stockAltKey=(k)=>{if(k==='Ctrl+A'||k==='Ctrl+S'){go(hashFor('day-book'));toast('Altered (mock).',true);return true}if(k==='Escape'){go(hashFor('day-book'));return true}return false};
 SCREENS['stock-journal'] = {title:'Stock journal',default:'default',
  render(st){
   if(st.startsWith('manufacture')) return mfgRender(st);
   if(st==='batch') return sjBatchRender();
   const kit=GODOWN_KIT, L=ITEM.lat16, N=ITEM.noz6;
-  const rows = st==='transfer'?{src:[[kit.name,'Store Room',4,kit.unit,kit.cost]],dst:[[kit.name,'Main Location',4,kit.unit,kit.cost]]}
+  const rows = st==='transfer'||st==='alter'?{src:[[kit.name,'Store Room',4,kit.unit,kit.cost]],dst:[[kit.name,'Main Location',4,kit.unit,kit.cost]]}
    : st==='production'?{src:[[L.name,'Main Location',2,L.unit,L.cost],[N.name,'Main Location',4,N.unit,N.cost]],dst:[[kit.name,'Main Location',1,kit.unit,R(7820)]]}
    : st==='validation-error'?{src:[[kit.name,'Store Room',4,kit.unit,kit.cost]],dst:[[kit.name,'Main Location',3,kit.unit,kit.cost]]}
    : {src:[],dst:[]};
@@ -4441,21 +4454,21 @@ SCREENS['stock-journal'] = {title:'Stock journal',default:'default',
     ${lines.map((l,i)=>`<tr><td class="n">${i+1}</td><td><input value="${esc(l[0])}" aria-label="Item"></td><td class="t2">${esc(l[1])}</td><td class="num" style="${bad&&side.startsWith('Destination')?'color:var(--bad)':''}">${l[2]} ${esc(l[3])}</td><td class="num">${inr(l[4])}</td><td class="num">${inr(l[2]*l[4])}</td></tr>`).join('')}
     <tr class="${first&&!lines.length?'active':''}"><td class="n">${lines.length+1}</td><td><input ${first&&!lines.length?'id="sj-first"':''} placeholder="Next item, or Enter on empty to end the list" aria-label="Item"></td><td></td><td></td><td></td><td></td></tr></tbody></table>
     <div class="taxrow" style="padding:6px 12px 10px"><span class="lab">Total ${prov('eng','engine')}</span><span class="num">${lines.length?inr(sum(lines)):''}</span></div></div>`;
-  const note = st==='transfer'?'The drip kits move to Main Location; the item\'s value is unchanged and no account changes.'
+  const note = st==='transfer'||st==='alter'?'The drip kits move to Main Location; the item\'s value is unchanged and no account changes.'
    : st==='production'?'The consumed items leave at their cost; the drip kit comes in at 7,820.00.':'A stock journal changes stock only, no account.';
-  return `${phead([['Home',hashFor('home')],['Stock journal']],`Stock journal <span class="t2" style="font-weight:500">SJ/0001</span>`,'Alt+F7 · stock moved between godowns, consumed or produced · no account changes',
+  return `${st==='alter'?stockAltHead('Stock journal','SJ/0001','21-11-2026'):phead([['Home',hashFor('home')],['Stock journal']],`Stock journal <span class="t2" style="font-weight:500">SJ/0001</span>`,'Alt+F7 · stock moved between godowns, consumed or produced · no account changes',
    `<button class="btn primary" data-cmd="save" ${st==='default'?'disabled':''}>${ic('save')}Save ${kb('Ctrl+A')}</button>`)}
   ${vsheetOpen(`<div class="fld"><label>Date ${kb('F2')}</label><div class="ro">21 Nov 2026</div></div>`)}
    ${table('Source (Consumption)',rows.src,true)}${table('Destination (Production)',rows.dst,false)}
-   <div class="vfoot"><div class="stack"><div class="fld"><label>Narration</label><input value="${st==='transfer'?'Kits moved to the shop floor':''}"></div>
+   <div class="vfoot"><div class="stack"><div class="fld"><label>Narration</label><input value="${st==='transfer'||st==='alter'?'Kits moved to the shop floor':''}"></div>
     ${bad?errNote([`Drip kit, 1 acre: the Source and Destination quantities of the item differ; the product records the difference as a stock discrepancy, whose value its pages do not give.`]):`<div class="meta">${note}</div>`}</div><div></div></div>
   </div>`;
  },
  mount(st){const i=st==='manufacture'?$('#mj-rate'):st==='manufacture-unsupported'?$('#mj-qty'):($('#sj-rate')||$('#sj-first')||$('.lines input'));i&&i.focus()},
- key(k){if(k==='Ctrl+A'||k==='Ctrl+S'){toast('SJ/0001 saved (mock).',true);return true}return false},
+ key(k,e,st){if(st==='alter')return stockAltKey(k);if(k==='Ctrl+A'||k==='Ctrl+S'){toast('SJ/0001 saved (mock).',true);return true}return false},
  cmd(c){if(c==='save')toast('Saved (mock).',true)},
- back(){return hashFor('home')},
- keys(){return [['','Stock journal'],['Enter','Next field'],['Ctrl+H','Use for Manufacturing Journal'],['Ctrl+D','Delete line'],['Ctrl+A','Save'],['Esc','Back']]}
+ back(st){return st==='alter'?hashFor('day-book'):hashFor('home')},
+ keys(st){if(st==='alter')return STOCK_ALT_KEYS('Stock journal alteration SJ/0001');return [['','Stock journal'],['Enter','Next field'],['Ctrl+H','Use for Manufacturing Journal'],['Ctrl+D','Delete line'],['Ctrl+A','Save'],['Esc','Back']]}
 };
 
 /* Stock journal by batch (round s27): the Stock Journal page
@@ -4569,6 +4582,10 @@ SCREENS.bom = {title:'Bill of materials',default:'default',
    that number; the notes already posted in the rejection, bills pending and invoice states were numbered DlvN/0001 and
    RN/0001 by hand (ui_snapshots `GodavariNotes`). The rejection's list leaves out the item, which the line names. */
 const STOCK_NOTE={
+ /* Round s33: DlvN/0001 (4 sets of the drip kit to Kisan Seva Kendra on 21 Nov, the bills pending sample) opened for
+    alteration: its own tracking number stays. */
+ alter:{t:'Delivery Note',no:'DlvN/0001',key:'Alt+F8',party:'ksk',track:'DlvN/0001',qty:4,rate:R(7200),
+   note:'The goods leave the godown. No account changes until a sales invoice is made against the tracking number.'},
  'delivery-note':{t:'Delivery Note',no:'1',key:'Alt+F8',party:'ksk',track:'1',qty:4,rate:R(7200),
    note:'The goods leave the godown. No account changes until a sales invoice is made against the tracking number.'},
  'receipt-note':{t:'Receipt Note',no:'1',key:'Alt+F9',party:'rupa',track:'1',qty:6,rate:R(5400),
@@ -4608,7 +4625,7 @@ SCREENS['stock-note'] = {title:'Delivery note',default:'delivery-note',
   const amt=n.qty!=null&&n.rate!=null?n.qty*n.rate:null;
   const list=n.list?`<div class="ta open" style="position:static;margin:4px 0 0;max-width:420px" role="listbox"><div class="opt hi" role="option">DlvN/0001 <span class="meta">· 4 ${esc(kit.unit)} pending · 21 Nov 2026</span></div><div class="opt" role="option">Not Applicable</div></div>`:'';
   const olist=n.orders?`<div class="ta open" style="position:absolute;left:8px;top:40px;margin:0" role="listbox"><div class="cap">Order numbers</div><div class="opt hi" role="option">SO/0001 <span class="meta">· 6 ${esc(kit.unit)} pending · due 30 Nov 2026</span></div><div class="opt" role="option">Not Applicable</div></div>`:'';
-  return `${phead([['Home',hashFor('home')],[n.t]],`${n.t} <span class="t2" style="font-weight:500">${n.no}</span>`,`${n.key} · goods moved under a tracking number · no account changes`,
+  return `${st==='alter'?stockAltHead(n.t,n.no,'21-11-2026'):phead([['Home',hashFor('home')],[n.t]],`${n.t} <span class="t2" style="font-weight:500">${n.no}</span>`,`${n.key} · goods moved under a tracking number · no account changes`,
    `<button class="btn primary" data-cmd="save" ${n.list||n.orders||n.batch==='pick'?'disabled':''}>${ic('save')}Save ${kb('Ctrl+A')}</button>`)}
   ${vsheetOpen(`<div class="fld"><label>Date ${kb('F2')}</label><div class="ro">21 Nov 2026</div></div><div class="fld span2"><label for="sn-party">Party</label><input id="sn-party" value="${esc(p.name)}" autocomplete="off"></div>`)}
    <table class="lines"><thead><tr><th class="n">#</th><th>Item</th>${n.orders||n.pre?`<th style="width:${n.pre?100:150}px">Order No.</th>`:''}<th style="width:${n.pre?100:150}px">Tracking No.</th>${n.batch?'<th style="width:150px">Batch</th><th style="width:130px">Mfg date</th>':`<th style="width:${n.pre?110:140}px">Godown</th>`}<th class="num" style="width:${n.pre?80:100}px">Quantity</th>${n.pre?'<th class="num" style="width:110px">Pre-Close Qty</th><th style="width:170px">Reason for Pre-Close</th>':''}<th class="num" style="width:${n.pre?90:120}px">Rate</th><th class="num" style="width:${n.pre?110:140}px">Amount</th></tr></thead><tbody>
@@ -4620,10 +4637,10 @@ SCREENS['stock-note'] = {title:'Delivery note',default:'delivery-note',
   </div>`;
  },
  mount(st){const i=$('#sn-pre')||$('#sn-batch')||$('#sn-order')||$('#sn-track')||$('#sn-party');i&&i.focus()},
- key(k){if(k==='Ctrl+A'||k==='Ctrl+S'){toast('Saved (mock).',true);return true}return false},
+ key(k,e,st){if(st==='alter')return stockAltKey(k);if(k==='Ctrl+A'||k==='Ctrl+S'){toast('Saved (mock).',true);return true}return false},
  cmd(c){if(c==='save')toast('Saved (mock).',true)},
- back(){return hashFor('home')},
- keys(){return [['','Note'],['Enter','Next field'],['Ctrl+D','Delete line'],['Ctrl+A','Save'],['Esc','Back']]}
+ back(st){return st==='alter'?hashFor('day-book'):hashFor('home')},
+ keys(st){if(st==='alter')return STOCK_ALT_KEYS('Delivery Note alteration DlvN/0001');return [['','Note'],['Enter','Next field'],['Ctrl+D','Delete line'],['Ctrl+A','Save'],['Esc','Back']]}
 };
 
 /* bills-pending (round s25): the tracking numbers whose notes are not yet fully billed. The Purchase Bills Pending page
@@ -4657,12 +4674,12 @@ SCREENS['bills-pending'] = {title:'Bills pending',default:'sales',
    batch, one line per batch, each with the engine's book for that batch (the page: "its godown and batch"). Hand check, the
    sample with BATCH_KIT and one godown: PB/0146 put 5 sets into KIT-2610 and 7 into KIT-2611 on 20 Nov, so the books on 21 Nov
    are 5 and 7; counts of 4 and 7 are a shortage of 1 in KIT-2610 and none in KIT-2611. */
-const PHYS={default:{lines:[]},counted:{lines:[[12,11]]},'validation-error':{lines:[[12,13]],bad:true},
+const PHYS={default:{lines:[]},counted:{lines:[[12,11]]},alter:{lines:[[12,11]]},'validation-error':{lines:[[12,13]],bad:true},
  batch:{lines:[[5,4,'KIT-2610'],[7,7,'KIT-2611']],batch:true}};
 SCREENS['physical-stock'] = {title:'Physical stock',default:'default',
  render(st){
   const n=PHYS[st]||PHYS.default; const kit=n.batch?BATCH_KIT:GODOWN_KIT; const empty=!n.lines.length;
-  return `${phead([['Home',hashFor('home')],['Physical Stock']],`Physical Stock <span class="t2" style="font-weight:500">1</span>`,'Ctrl+F7 · the quantity counted in each godown · the books are adjusted to the count',
+  return `${st==='alter'?stockAltHead('Physical Stock','1','21-11-2026'):phead([['Home',hashFor('home')],['Physical Stock']],`Physical Stock <span class="t2" style="font-weight:500">1</span>`,'Ctrl+F7 · the quantity counted in each godown · the books are adjusted to the count',
    `<button class="btn primary" data-cmd="save" ${empty?'disabled':''}>${ic('save')}Save ${kb('Ctrl+A')}</button>`)}
   ${vsheetOpen(`<div class="fld"><label>Date ${kb('F2')}</label><div class="ro">21 Nov 2026</div></div>`)}
    <table class="lines"><thead><tr><th class="n">#</th><th>Item</th><th style="width:170px">Godown</th>${n.batch?'<th style="width:150px">Batch</th>':''}<th class="num" style="width:130px">Book ${prov('eng','engine')}</th><th class="num" style="width:130px">Counted</th></tr></thead><tbody>
@@ -4673,10 +4690,10 @@ SCREENS['physical-stock'] = {title:'Physical stock',default:'default',
   </div>`;
  },
  mount(){const i=$('#ps-first')||$('.lines input');i&&i.focus()},
- key(k){if(k==='Ctrl+A'||k==='Ctrl+S'){toast('Saved (mock).',true);return true}return false},
+ key(k,e,st){if(st==='alter')return stockAltKey(k);if(k==='Ctrl+A'||k==='Ctrl+S'){toast('Saved (mock).',true);return true}return false},
  cmd(c){if(c==='save')toast('Saved (mock).',true)},
- back(){return hashFor('home')},
- keys(){return [['','Physical stock'],['Enter','Next field'],['Ctrl+D','Delete line'],['Ctrl+A','Save'],['Esc','Back']]}
+ back(st){return st==='alter'?hashFor('day-book'):hashFor('home')},
+ keys(st){if(st==='alter')return STOCK_ALT_KEYS('Physical Stock alteration 1');return [['','Physical stock'],['Enter','Next field'],['Ctrl+D','Delete line'],['Ctrl+A','Save'],['Esc','Back']]}
 };
 
 /* order (round s25): sales and purchase orders. The sales order page (help.tallysolutions.com/sales-order-tally/, read
@@ -4692,11 +4709,14 @@ const ORDER={
    note:'An order moves no stock and no account. It stays open until its goods are delivered or billed against the Order No.'},
  'purchase-order':{t:'Purchase Order',key:'Ctrl+F9',party:'rupa',no:'1',due:'28 Nov 2026',qty:8,rate:R(5400),
    note:'An order moves no stock and no account. It stays open until its goods are received or billed against the Order No.'},
- 'validation-error':{t:'Sales Order',key:'Ctrl+F8',party:'ksk',no:'SO/0001',due:'',qty:2,rate:R(7200),bad:true}};
+ 'validation-error':{t:'Sales Order',key:'Ctrl+F8',party:'ksk',no:'SO/0001',due:'',qty:2,rate:R(7200),bad:true},
+ /* Round s33: SO/0001 of 18 Nov (ORDER_OUT) opened for alteration; its lines, Order No. and Due on as saved. */
+ alter:{t:'Sales Order',key:'Ctrl+F8',party:'ksk',no:'SO/0001',due:'30 Nov 2026',qty:10,rate:R(7200),alt:true,
+   note:'An order moves no stock and no account. It stays open until its goods are delivered or billed against the Order No.'}};
 SCREENS['order'] = {title:'Sales order',default:'sales-order',
  render(st){
   const n=ORDER[st]||ORDER['sales-order']; const kit=GODOWN_KIT; const p=LED[n.party]; const amt=n.qty*n.rate;
-  return `${phead([['Home',hashFor('home')],[n.t]],`${n.t} <span class="t2" style="font-weight:500">1</span>`,`${n.key} · goods ordered · no stock or account changes`,
+  return `${n.alt?stockAltHead(n.t,n.no,'18-11-2026'):phead([['Home',hashFor('home')],[n.t]],`${n.t} <span class="t2" style="font-weight:500">1</span>`,`${n.key} · goods ordered · no stock or account changes`,
    `<button class="btn primary" data-cmd="save">${ic('save')}Save ${kb('Ctrl+A')}</button>`)}
   ${vsheetOpen(`<div class="fld"><label>Date ${kb('F2')}</label><div class="ro">21 Nov 2026</div></div><div class="fld span2"><label for="or-party">Party</label><input id="or-party" value="${esc(p.name)}" autocomplete="off"></div>`)}
    <table class="lines"><thead><tr><th class="n">#</th><th>Item</th><th style="width:150px">Order No.</th><th style="width:140px">Due on</th><th class="num" style="width:100px">Quantity</th><th class="num" style="width:120px">Rate</th><th class="num" style="width:140px">Amount</th></tr></thead><tbody>
@@ -4708,10 +4728,10 @@ SCREENS['order'] = {title:'Sales order',default:'sales-order',
   </div>`;
  },
  mount(){const i=$('#or-party');i&&i.focus()},
- key(k){if(k==='Ctrl+A'||k==='Ctrl+S'){toast('Saved (mock).',true);return true}return false},
+ key(k,e,st){if(st==='alter')return stockAltKey(k);if(k==='Ctrl+A'||k==='Ctrl+S'){toast('Saved (mock).',true);return true}return false},
  cmd(c){if(c==='save')toast('Saved (mock).',true)},
- back(){return hashFor('home')},
- keys(){return [['','Order'],['Enter','Next field'],['Ctrl+D','Delete line'],['Ctrl+A','Save'],['Esc','Back']]}
+ back(st){return st==='alter'?hashFor('day-book'):hashFor('home')},
+ keys(st){if(st==='alter')return STOCK_ALT_KEYS('Sales Order alteration SO/0001');return [['','Order'],['Enter','Next field'],['Ctrl+D','Delete line'],['Ctrl+A','Save'],['Esc','Back']]}
 };
 
 /* order-outstanding (round s25): the Sales Order Outstandings page (help.tallysolutions.com/sales-order-outstandings/, read

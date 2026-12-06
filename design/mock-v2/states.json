@@ -602,6 +602,34 @@
    "description": "Enter on SI/0412 in the day book: the saved item invoice opens on the invoice screen with its party, place, lines and narration. The number and the mode stay; the engine works the tax out again; Ctrl+A saves the change."
   },
   {
+   "id": "stock-journal.alter",
+   "kind": "happy",
+   "hash": "screen=stock-journal&state=alter",
+   "title": "Stock journal alteration",
+   "description": "Enter on SJ/0001 in the day book: the saved transfer opens with its Source and Destination lines and narration. The number stays; Ctrl+A saves the change, Esc goes back."
+  },
+  {
+   "id": "stock-note.alter",
+   "kind": "happy",
+   "hash": "screen=stock-note&state=alter",
+   "title": "Delivery note alteration",
+   "description": "Enter on a saved delivery note in the day book: its party, lines, tracking number and narration as saved. The number stays; Ctrl+A saves the change."
+  },
+  {
+   "id": "order.alter",
+   "kind": "happy",
+   "hash": "screen=order&state=alter",
+   "title": "Sales order alteration",
+   "description": "Enter on SO/0001 in the day book: its party, lines with their Order No. and Due on, and narration as saved. Ctrl+A saves the change."
+  },
+  {
+   "id": "physical-stock.alter",
+   "kind": "happy",
+   "hash": "screen=physical-stock&state=alter",
+   "title": "Physical stock alteration",
+   "description": "Enter on a saved physical stock voucher: the items, godowns and quantities counted, with the engine's book quantity on the date without this voucher. Ctrl+A saves the change."
+  },
+  {
    "id": "sales-invoice.tcs",
    "kind": "happy",
    "hash": "screen=sales-invoice&state=tcs",
