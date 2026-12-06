@@ -766,6 +766,7 @@ body.reduce-motion .skel{animation:none;background-image:none}
  {"id": "journal.default", "kind": "happy", "hash": "screen=journal&state=default", "title": "Journal, reclassify freight", "description": "JV/0033 moves freight paid from Purchases to Freight inward: debits and credits both 1,840.00."},
  {"id": "journal.save-ask", "kind": "happy", "hash": "screen=journal&state=save-ask", "title": "Journal, Save? after the narration", "description": "Enter on the narration asks Save? first: Enter again saves, Esc keeps editing with the keyboard in the narration. Ctrl+A saves at once."},
  {"id":"journal.number-taken","kind":"validation-error","hash":"screen=journal&state=number-taken","title":"Journal, the number was taken","description":"Another computer saved JV/0033 first: the voucher says its new number and is saved again."},
+ {"id":"journal.alter-tds","kind":"happy","hash":"screen=journal&state=alter-tds","title":"Journal alteration with TDS","description":"Enter on JV/0004, the contractor's November bill of the TDS sample: it opens like a new journal, Contract charges Dr and the contractor Cr at the bill's amount, without the TDS line saving added. Typed down to 20,000.00, the TDS card shows the engine's working again with this bill's saved 40,000.00 left out of the year: 90,000.00 to date, no tax. Ctrl+A saves under the same number; a bill whose tax was paid, or that a later bill to the party counted, opens for display with the reason."},
  {"id": "journal.alter", "kind": "happy", "hash": "screen=journal&state=alter", "title": "Journal alteration", "description": "Enter on JV/0032 in the day book: the saved journal opens on the entry screen with its date, lines and narration. The number stays; Ctrl+A saves the change, Esc goes back without asking while nothing changed."},
  {"id":"journal.discard-ask","kind":"happy","hash":"screen=journal&state=discard-ask","title":"Journal, discard question","description":"Esc on a changed voucher: discard it or keep editing. Every voucher screen asks the same."},
  {"id": "journal.validation-error", "kind": "validation-error", "hash": "screen=journal&state=validation-error", "title": "Journal, does not balance", "description": "Debits 1,840.00 against credits 1,480.00: the difference is shown and Save stays blocked."},
@@ -1430,9 +1431,9 @@ function renderShell(p,def,state){
   $('#top').innerHTML=`
    <span class="brand"><svg viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="6" fill="var(--accent)"/><path d="M8 6v11h9" stroke="var(--on-accent)" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M12 6.5h5M12 11h5" stroke="var(--on-accent)" stroke-width="2" stroke-linecap="round" opacity=".75"/></svg>Ledgerly</span>
    ${setup?`<span class="chip">${ic('building')}<b>New company</b></span>`:`
-   <button class="chip" data-cmd="company" title="Switch company (F3)"${unnamed?' aria-busy="true"':''}>${ic('building')}${unnamed?'<span class="skel" role="progressbar" aria-label="Loading the company name" style="display:inline-block;width:140px"></span>':noCompany?'<b>No company open</b>':`<b>${esc((p.screen==='gst'&&String(state).startsWith('cmp08')?COMP:p.screen==='tds'||(p.screen==='journal'&&state==='tds')||(p.screen==='sales-invoice'&&state==='tcs')?TDSCO:p.screen==='payroll'?PAYCO:(p.screen==='sales-invoice'||p.screen==='purchase')&&String(state).startsWith('no-gst')?PLAINCO:CO).short)}</b> FY ${CO.fy}`} ${kb('F3')}</button>
+   <button class="chip" data-cmd="company" title="Switch company (F3)"${unnamed?' aria-busy="true"':''}>${ic('building')}${unnamed?'<span class="skel" role="progressbar" aria-label="Loading the company name" style="display:inline-block;width:140px"></span>':noCompany?'<b>No company open</b>':`<b>${esc((p.screen==='gst'&&String(state).startsWith('cmp08')?COMP:p.screen==='tds'||(p.screen==='journal'&&(state==='tds'||state==='alter-tds'))||(p.screen==='sales-invoice'&&state==='tcs')?TDSCO:p.screen==='payroll'?PAYCO:(p.screen==='sales-invoice'||p.screen==='purchase')&&String(state).startsWith('no-gst')?PLAINCO:CO).short)}</b> FY ${CO.fy}`} ${kb('F3')}</button>
    <button class="chip" data-cmd="date" title="Change date or period (F2)">${ic('cal')}<b>Sat, 21 Nov 2026</b> ${kb('F2')}</button>
-   ${noCompany||unnamed||p.screen==='tds'||(p.screen==='journal'&&state==='tds')||(p.screen==='sales-invoice'&&state==='tcs')||((p.screen==='sales-invoice'||p.screen==='purchase')&&String(state).startsWith('no-gst'))?'':`<span class="chip lock" title="Period lock: no create, alter or delete on or before this date">${ic('lock')}Locked to ${p.screen==='receipt'&&state==='alter-reconciled'?'1 Apr 2026':fmtDate(CO.lock)}</span>`}`}
+   ${noCompany||unnamed||p.screen==='tds'||(p.screen==='journal'&&(state==='tds'||state==='alter-tds'))||(p.screen==='sales-invoice'&&state==='tcs')||((p.screen==='sales-invoice'||p.screen==='purchase')&&String(state).startsWith('no-gst'))?'':`<span class="chip lock" title="Period lock: no create, alter or delete on or before this date">${ic('lock')}Locked to ${p.screen==='receipt'&&state==='alter-reconciled'?'1 Apr 2026':fmtDate(CO.lock)}</span>`}`}
    <button class="chip search" data-cmd="palette" aria-label="Open command palette"><span>${ic('search')}Search, jump or type an entry</span><span>${kb('Ctrl+K')}</span></button>
    ${unnamed&&p.ai==='on'?`<button class="chip aichip" data-tier="off" data-go="${hashFor('ai-settings','local')}" title="AI and privacy" aria-busy="true">${ic('off')}<span class="skel" role="progressbar" aria-label="Loading the AI setting" style="display:inline-block;width:110px"></span></button>`:`<button class="chip aichip" data-tier="${tier}" data-go="${hashFor('ai-settings',tier==='off'?'off':tier)}" title="${esc(t.tip)}">${ic(t.icon)}${esc(t.label)}</button>`}
    <button class="iconbtn" data-cmd="theme" title="Theme: light, dark, high contrast (Ctrl+Shift+L)" aria-label="Switch theme">${ic(document.documentElement.dataset.theme==='light'?'sun':'contrast')}</button>
@@ -4366,9 +4367,40 @@ function journalAlter(){
      <div class="taxrow tot"><span class="lab">Difference ${prov('eng','engine')}</span><span class="num">${inr(0)}</span></div></div></div></div>
   </div>`;
 }
+/* journal.alter-tds (round s33): JV/0004 of the TDS sample (Deccan Civil Contractors, a firm with a PAN; Contract
+   charges 40,000.00 on 04-11-2026, "Crane bay foundation") opened with Enter in alteration mode
+   (help.tallysolutions.com/edit-log-for-masters-transactions/, read 2026-12-06). The product works TDS out on the
+   bill when it is saved (help.tallysolutions.com/tally/record-tds-on-expenses/, read 2026-11-29), so the draft opens
+   as the bill was typed: the TDS line saving added is not a line of the draft and the party is at the bill's amount.
+   Typed down to 20,000.00. Hand check (Income-tax Act 2025 s.393(1) Table Sl. 6(i), as cited in ledgerly-tds
+   pack.rs: tax when one sum is above 30,000.00 or the year's sums are above 1,00,000.00): the year's other bills to
+   the party are 45,000.00 (12-08-2026) and 25,000.00 (09-10-2026); this bill's saved 40,000.00 is left out, so the
+   year is 45,000 + 25,000 + 20,000 = 90,000.00, and 20,000.00 is not above 30,000.00: no tax. */
+function journalAlterTds(){
+  const line=(n,led,side,grp,amt,act)=>`<tr class="${act?'active':''}"><td class="n">${n}</td><td><input value="${esc(led)}" aria-label="Ledger"></td><td class="t2">${side}</td><td class="t2">${grp}</td><td><input class="num" value="${inr(amt)}" aria-label="Amount"></td></tr>`;
+  return `${phead([['Home',hashFor('home')],['Day book',hashFor('day-book')],['Journal alteration JV/0004']],`Journal alteration <span class="t2" style="font-weight:500">JV/0004</span>`,'Altering the saved voucher of 04-11-2026 · Ctrl+A saves the change; the number stays',
+   `<button class="btn primary" data-cmd="save">${ic('save')}Save ${kb('Ctrl+A')}</button>`)}
+  ${vsheetOpen(`<div class="fld"><label>Date ${kb('F2')}</label><div class="ro">4 Nov 2026</div></div>`)}
+   <table class="lines"><thead><tr><th class="n">#</th><th>Ledger</th><th style="width:60px">Dr / Cr</th><th>Group</th><th class="num" style="width:170px">Amount</th></tr></thead><tbody>
+    ${line(1,'Contract charges','Dr','Indirect Expenses',R(20000),true)}${line(2,'Deccan Civil Contractors','Cr','Sundry Creditors',R(20000))}
+    <tr><td class="n">3</td><td><input placeholder="Next ledger, or Enter on empty to finish" aria-label="Ledger"></td><td></td><td></td><td></td></tr></tbody></table>
+   <div class="vfoot"><div class="stack"><div class="fld"><label>Narration</label><input value="Crane bay foundation"></div>
+     <div class="card pad" style="margin:0"><h2>TDS ${prov('eng','engine')}</h2><table class="t"><tbody>
+      <tr><td class="t2">Provision</td><td>393(1) Sl. 6(i)</td></tr>
+      <tr><td class="t2">Nature of payment</td><td>Payments to contractors</td></tr>
+      <tr><td class="t2">Deductee</td><td>Firm, PAN given: 2%</td></tr>
+      <tr><td class="t2">This bill</td><td class="num">${inr(R(20000))}</td></tr>
+      <tr><td class="t2">Year to date</td><td class="num">${inr(R(90000))}</td></tr>
+      <tr class="total"><td>Tax</td><td class="num">${inr(0)}</td></tr></tbody></table>
+      <p class="meta" style="margin:8px 0 0">Not deducted: the bill is not above 30,000.00 and the year is not above 1,00,000.00. This bill's saved amount is left out of the year. Saving posts Deccan Civil Contractors Cr ${inr(R(20000))} with no TDS line.</p></div></div>
+    <div><div class="taxbox"><div class="taxrow"><span class="lab">Debit total</span><span class="num">${inr(R(20000))}</span></div><div class="taxrow"><span class="lab">Credit total</span><span class="num">${inr(R(20000))}</span></div>
+     <div class="taxrow tot"><span class="lab">Difference ${prov('eng','engine')}</span><span class="num">${inr(0)}</span></div></div></div></div>
+  </div>`;
+}
 SCREENS.journal = {title:'Journal',default:'default',
  render(st){
   if(st==='alter')return journalAlter();
+  if(st==='alter-tds')return journalAlterTds();
   if(st==='tds'||st==='tds-abroad')return tdsJournal(st==='tds-abroad');
   if(st==='forex-class')return forexClassJournal();
   if(st==='forex-class-pick')return forexClassPick();
@@ -4396,12 +4428,14 @@ SCREENS.journal = {title:'Journal',default:'default',
   if(st==='forex-class'){if(k==='Escape'){go(hashFor('journal','forex-class-pick'));return true}if(k==='Ctrl+A'){toast('JV/0034 saved (mock).',true);return true}if(k===' '){toast('Selects or clears the ledger on the cursor (mock).');return true}return listKeys('#fxc',k)}
   if(st==='save-ask'){if(k==='Enter'){toast('JV/0033 saved (mock).',true);return true}if(k==='Escape'){go(hashFor('journal','default'));return true}}
   if(st==='alter'){if(k==='Ctrl+A'||k==='Ctrl+S'){go(hashFor('day-book','altered'));return true}if(k==='Escape'){go(hashFor('day-book'));return true}return false}
+  if(st==='alter-tds'){if(k==='Ctrl+A'||k==='Ctrl+S'){go(hashFor('day-book'));toast('Altered Journal JV/0004 (mock).',true);return true}if(k==='Escape'){go(hashFor('day-book'));return true}if(k==='Alt+T'){toast('The TDS card is worked out again (mock).');return true}return false}
   if(k==='Ctrl+A'||k==='Ctrl+S'){toast('JV/0033 saved (mock).',true);return true}return false},
  cmd(c){if(c==='save')toast('Saved (mock).',true)},
  back(){return hashFor('home')},
  keys(st){if(st==='forex-class-pick')return [['','Journal, forex gain/loss class'],['J / K','Move'],['Enter','Choose the class'],['Esc','Back']];
   if(st==='forex-class')return [['','Journal, forex gain/loss class'],['J / K','Move'],['Space','Select or clear'],['Ctrl+A','Save'],['Esc','Back to the voucher class']];
   if(st==='save-ask')return [['','Journal'],['Enter','Save'],['Esc','Keep editing']];
+  if(st==='alter-tds')return [['','Journal alteration JV/0004'],['Enter','Next field'],['Alt+T','Work out TDS'],['Ctrl+D','Delete line'],['Ctrl+A','Save'],['Esc','Back']];
   if(st==='alter')return [['','Journal alteration JV/0032'],['Enter','Next field'],['Alt+C','Create ledger'],['Ctrl+D','Delete line'],['Ctrl+A','Save'],['Esc','Back']];
   return st==='tds'||st==='tds-abroad'?[['','Journal'],['Enter','Next field'],['Alt+T','Work out TDS'],['Alt+C','Create ledger'],['Ctrl+A','Save'],['Esc','Back']]:[['','Journal'],['Enter','Next field'],['Alt+C','Create ledger'],['Ctrl+A','Save'],['Esc','Back']]}
 };

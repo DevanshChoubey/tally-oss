@@ -1649,9 +1649,27 @@ Credit (`ledgerly_reports::print_text` places the engine's figures only).
   saved voucher like any other (help.tallysolutions.com/edit-log-for-masters-transactions/, read
   2026-12-06). It stays the display-only case of `tests/s32_voucher_alteration.rs` until built;
   buildable, after the stock FIX lines above.
-- **FIX** (round s32) alteration of the other kinds: payroll vouchers, vouchers with a TDS or TCS
-  line or amounts in a foreign currency, and a line on a second cost category open for display
-  only, saying why (`balance-sheet.voucher-display-only`). Each needs its entry screen to open a
+- **FIXED (round s33)** a posted payroll voucher opened for display only. Enter now opens it on
+  its own alteration screen (mock `payroll.voucher-alter`): the process, group, period and the
+  engine's journal are shown, and the voucher date, the payroll ledger and the narration are
+  altered, the fields the payroll auto-fill takes that a stored voucher keeps (the payroll voucher
+  help cited in `ledgerly-api` `payroll/vouchers.rs`, read 2026-11-30; alteration mode,
+  help.tallysolutions.com/edit-log-for-masters-transactions/, read 2026-12-06). The engine works
+  the pay out again for the same process, month and employees, leaving the voucher itself out of
+  what was posted before it; Ctrl+A sends `AlterVoucher` for the same id and number
+  (`Api::payroll_alteration`, `ledgerly-app/tests/s33_payroll_alteration.rs`).
+- **DELIBERATE (round s33)** a payroll voucher in alteration does not change its process, month,
+  employee group or employees, nor take typed amounts: every figure on it is the engine's, worked
+  from the masters, and changing what it pays is a new voucher after cancelling this one. A
+  voucher is refused, naming them, when another posted payroll voucher sharing an employee was
+  worked from it or it from them (a contribution of the same month, or a later month's salary,
+  whose income tax counts the tax deducted before it), and when the engine's pay for its stored
+  inputs is not the stored pay (masters, salary details or attendance changed since it was
+  posted): altering it would change figures nobody touched. The help does not say what happens to
+  processed salary when an earlier voucher is altered.
+- **FIX** (round s32) alteration of the other kinds: vouchers with a TDS or TCS line or amounts in
+  a foreign currency, and a line on a second cost category open for display only, saying why
+  (`balance-sheet.voucher-display-only`). Each needs its entry screen to open a
   stored voucher; buildable, not reached yet.
 - **FIXED (round s32)** the bill-wise panel of an alteration listed the open bills as they
   stood, which already counted this voucher's own settlement: a bill the voucher settled in full

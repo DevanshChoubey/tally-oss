@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Alter a posted payroll voucher** (round s33). Enter on a payroll voucher opens it for
+  alteration: its voucher date, payroll ledger and narration change, and the engine works the pay
+  out again for the same process, month and employees; Ctrl+A saves it under the same number. A
+  voucher another posted payroll voucher was worked from, or whose pay the engine no longer gives
+  for its stored inputs, is refused with the reason.
 - **Alter a cash sale** (round s33). A sale whose value was received in Cash, with the buyer as its
   party, opens on the invoice screen for alteration like any other invoice; the value stays on
   Cash, the tax is worked out again from the buyer.

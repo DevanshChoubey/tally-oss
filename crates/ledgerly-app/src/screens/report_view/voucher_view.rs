@@ -718,6 +718,10 @@ impl VoucherViewScreen {
             }
             AlterOn::Note => crate::screens::stock_note::StockNoteScreen::alter(books, self.id, fy)
                 .map(|o| o.map(|s| Box::new(s) as Box<dyn crate::Screen>)),
+            AlterOn::Payroll => Ok(crate::screens::payroll::PayrollAlterScreen::alter(
+                books, self.id, fy,
+            )
+            .map(|s| Box::new(s) as Box<dyn crate::Screen>)),
             AlterOn::PhysicalStock => {
                 crate::screens::physical_stock::PhysicalStockScreen::alter(books, self.id, fy)
                     .map(|o| o.map(|s| Box::new(s) as Box<dyn crate::Screen>))
@@ -1679,15 +1683,23 @@ enum AlterOn {
     Note,
     /// The physical stock screen (round s33).
     PhysicalStock,
+    /// The payroll voucher alteration screen: a journal posted from the payroll auto-fill
+    /// (round s33).
+    Payroll,
 }
 
 /// Where voucher `id` opens for alteration, by its type's base kind. A voucher or type that is
 /// missing goes to the entry screen, which names what is missing.
 fn alteration_screen_of(books: &ledgerly_model::Books, id: VoucherId) -> AlterOn {
     use ledgerly_model::BaseVoucherKind as B;
-    let base = books
-        .vouchers
-        .get(&id)
+    let voucher = books.vouchers.get(&id);
+    if voucher.is_some_and(|v| {
+        v.extra
+            .contains_key(ledgerly_api::payroll::vouchers::PAYROLL_KEY)
+    }) {
+        return AlterOn::Payroll;
+    }
+    let base = voucher
         .and_then(|v| books.masters.voucher_types.get(&v.type_id))
         .map(|t| t.base);
     match base {
