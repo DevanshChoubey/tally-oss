@@ -659,12 +659,18 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   its bank details; the walk-all-samples test stays
   (`ledgerly-api/tests/s32_payment_draft_bank.rs`, `s32_salary_tax_payment_bank.rs`, the app's
   `s25_tds_screen` and `s26_salary_tax_screen`, the CLI's `s25_tds_cli`).
-- **FIX** (app) the voucher entry screen gives bank details only to the account line of a
-  single-entry payment or receipt whose Mode is typed: a blank Mode on a bank ledger saves the
-  line with none, a contra between two banks or a journal line on a bank gets none, and there is
+- **FIXED (round s32)** (app) the voucher entry screen gave bank details only to the account line of
+  a single-entry payment or receipt whose Mode was typed: a blank Mode on a bank ledger saved the
+  line with none, a contra between two banks or a journal line on a bank got none, and there was
   no Inst No. or Inst date field. The product's Bank Allocations ask the transaction type, Inst
   No. and Inst date for each bank line (<https://help.tallysolutions.com/record-payment-transactions/>,
-  read 2026-12-06). Buildable; needs mock states first.
+  read 2026-12-06). A payment's or receipt's bank account now asks Mode, Inst No. and Inst date in
+  the head (mock `payment.bank-instrument`); any other line on a bank opens "Bank details for ..."
+  after its amount (mock `contra.bank-details`); a bank line with no transaction type is refused
+  on Enter and on save with the bank named (mock `payment.bank-no-mode`), as no page names a
+  default; a blank Inst No. or Inst date stays blank. An alteration loads and saves the three, and
+  a changed Inst No. on a reconciled line asks Retain or Remove
+  (`tests/s32_entry_bank_details.rs`).
 - **FIXED (round s32)** (app) the bank screen marked a line matched only when it was matched in
   the same session: opened again, every line showed as pending and the matcher offered the
   confirmed ones again. A load now reads the books' confirmed matches

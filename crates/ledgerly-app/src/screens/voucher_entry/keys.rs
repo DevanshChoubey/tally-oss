@@ -167,6 +167,8 @@ impl VoucherEntryScreen {
             self.close_bills();
         } else if self.cost_panel.is_some() {
             self.close_cost();
+        } else if self.bank_panel.is_some() {
+            self.close_bank();
         } else if self.confirm_discard {
             self.confirm_discard = false;
             self.switch_to = None;

@@ -32,6 +32,7 @@
 //! [`VoucherEntryScreen::set_balances`]; a ledger without one shows no balance, never zero.
 mod alter;
 mod amount;
+mod bank;
 mod bills;
 mod cost;
 mod create;
@@ -56,7 +57,7 @@ pub use cost::CostDraft;
 pub(crate) use create::check_new_ledger;
 pub use date::{EntryDateError, format_entry_date, parse_entry_date};
 pub use draft::{
-    Balance, BillDraft, DraftError, DraftRow, LedgerRef, MODES, UNASSIGNED_VOUCHER_ID,
+    Balance, BankText, BillDraft, DraftError, DraftRow, LedgerRef, MODES, UNASSIGNED_VOUCHER_ID,
     VoucherDraft, mode_label, parse_mode,
 };
 pub use forex::{ForexText, is_foreign_amount, parse_forex};
@@ -310,7 +311,8 @@ impl VoucherEntryScreen {
             || self.confirm_discard
             || self.asking_reconciled().is_some()
             || self.panel.is_some()
-            || self.cost_panel.is_some();
+            || self.cost_panel.is_some()
+            || self.bank_panel.is_some();
         if busy {
             return None;
         }

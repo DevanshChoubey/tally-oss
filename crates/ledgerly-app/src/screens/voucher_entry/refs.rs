@@ -379,6 +379,11 @@ impl VoucherEntryScreen {
             | Field::Ledger(_)
             | Field::Amount(_)
             | Field::Mode
+            | Field::InstNo
+            | Field::InstDate
+            | Field::BankMode(_)
+            | Field::BankInstNo(_)
+            | Field::BankInstDate(_)
             | Field::Bill(_)
             | Field::CostCentre(_)
             | Field::CostAmount(_)

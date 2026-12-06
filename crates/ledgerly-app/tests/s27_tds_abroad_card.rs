@@ -94,6 +94,7 @@ fn journal(name: &str, lines: &[(LedgerId, DrCr, &str)]) -> (VoucherEntryScreen,
             cost: Vec::new(),
             cost_done: false,
             refs: Vec::new(),
+            bank: ledgerly_app::screens::voucher_entry::BankText::default(),
         })
         .collect();
     let app = AppCtx {
