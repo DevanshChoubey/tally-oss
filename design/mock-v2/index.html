@@ -499,6 +499,7 @@ body.reduce-motion .skel{animation:none;background-image:none}
  {"id":"order.alter","kind":"happy","hash":"screen=order&state=alter","title":"Sales order alteration","description":"Enter on SO/0001 in the day book: its party, lines with their Order No. and Due on, and narration as saved. Ctrl+A saves the change."},
  {"id":"physical-stock.alter","kind":"happy","hash":"screen=physical-stock&state=alter","title":"Physical stock alteration","description":"Enter on a saved physical stock voucher: the items, godowns and quantities counted, with the engine's book quantity on the date without this voucher. Ctrl+A saves the change."},
  {"id":"sales-invoice.tcs","kind":"happy","hash":"screen=sales-invoice&state=tcs","title":"Sales invoice with TCS","description":"A sale of scrap in the TCS company: Alt+T shows the engine's TCS working (provision, nature of goods, buyer and rate, the sale, tax) and the lines saving posts."},
+ {"id":"sales-invoice.alter-tcs","kind":"happy","hash":"screen=sales-invoice&state=alter-tcs","title":"Sales alteration with TCS","description":"Enter on sale 1 of the TCS company, the scrap sale saved with TCS: it opens as typed, without the TCS line saving added. Scrap sales typed down to 40,000.00: the GST is worked out again (47,200.00), and the TCS card shows the engine's 2%, 944.00, collected when Ctrl+A saves under the same number."},
  {"id":"purchase-bill.choose","kind":"empty","hash":"screen=purchase-bill&state=choose","title":"Bill photo, choose a file","description":"Ctrl+Alt+O: the path of a bill photo (PNG or JPEG) or PDF is typed; Enter reads it on this computer. Nothing is read or kept until then."},
  {"id":"purchase-bill.ledger-lines","kind":"validation-error","hash":"screen=purchase-bill&state=ledger-lines","title":"Bill photo, choose the purchase ledger","description":"What the bill reader reads today: the printed supplier, bill number, date, taxable value, tax and total, drafted as ledger lines with a box on the image for each. The taxable value names no purchase ledger, so the person chooses one; the engine checks the draft after every choice and its verdict is the check line. Item rows are not read yet."},
  {"id":"purchase-bill.rejected","kind":"empty","hash":"screen=purchase-bill&state=rejected","title":"Bill photo, draft rejected","description":"Alt+D: the draft is rejected and nothing is posted; the rejection is in the AI activity log. Another bill can be read, or the bill typed."},
@@ -2046,10 +2047,17 @@ function batchPop(rows){const it=BATCH_KIT;const byName=Object.fromEntries(BATCH
    Hand check: TCS is collected on the amount payable by the buyer (1961 s.206C(1); 2025 s.394(1)(c)), which includes the GST
    (as s25_tds_voucher derives: 1,00,000 + IGST 18,000 = 1,18,000). Scrap, 2025 s.394(1) Table Sl. 4: 2%
    (incometaxindia.gov.in/income-tax-act-2025, read 2026-11-29, as crates/ledgerly-tds/src/pack.rs cites it):
-   2% x 59,000.00 = 1,180.00 credited to TCS payable; the buyer is debited 59,000.00 + 1,180.00 = 60,180.00. */
-function tcsSale(){
+   2% x 59,000.00 = 1,180.00 credited to TCS payable; the buyer is debited 59,000.00 + 1,180.00 = 60,180.00.
+   sales-invoice.alter-tcs (round s34): the same sale opened with Enter in alteration mode
+   (help.tallysolutions.com/edit-log-for-masters-transactions/, read 2026-12-06), as typed: the TCS line saving added is not a
+   line (the product works TCS out when the voucher is saved, help.tallysolutions.com/tcs-transactions-tally/, read
+   2026-11-29). Typed down to 40,000.00: CGST and SGST 9% = 3,600.00 each, 47,200.00; 2% x 47,200.00 = 944.00; the buyer is
+   debited 47,200.00 + 944.00 = 48,144.00. */
+function tcsSale(alt){
+  const amt=alt?R(40000):R(50000), half=alt?R(3600):R(4500), tot=amt+2*half, tcs=alt?R(944):R(1180);
   const nc=(l,v,b)=>`<div class="taxrow${b?' tot':''}"><span class="lab">${l}</span><span class="num">${inr(v)}</span></div>`;
-  return `${phead([['Home',hashFor('home')],['Sales invoice']],`Sales invoice <span class="t2" style="font-weight:500">1</span>`,'Accounting invoice · ledgers under Particulars; GST is worked out as you type',
+  return `${alt?phead([['Home',hashFor('home')],['Day book',hashFor('day-book')],['Sales alteration 1']],`Sales alteration <span class="t2" style="font-weight:500">1</span>`,'Altering the saved voucher of 21-11-2026 · Ctrl+A saves the change; the number stays',
+    `<button class="btn" data-cmd="more">More details ${kb('Ctrl+I')}</button><button class="btn primary" data-cmd="save">${ic('save')}Save ${kb('Ctrl+A')}</button>`):phead([['Home',hashFor('home')],['Sales invoice']],`Sales invoice <span class="t2" style="font-weight:500">1</span>`,'Accounting invoice · ledgers under Particulars; GST is worked out as you type',
     `<button class="btn" data-cmd="more">More details ${kb('Ctrl+I')}</button><button class="btn" data-cmd="mode" title="Change mode (Ctrl+H)">Accounting invoice ${kb('Ctrl+H')}</button><button class="btn primary" data-cmd="save">${ic('save')}Save ${kb('Ctrl+A')}</button>`)}
   ${vsheetOpen(`<div class="fld"><label>Date ${kb('F2')}</label><div class="ro">21 Nov 2026</div></div>
     <div class="fld span2"><label>Party</label><div class="ro">Mula Scrap Traders</div></div>
@@ -2058,7 +2066,7 @@ function tcsSale(){
     <div class="fld"><label>Buyer's order no.</label><input value=""></div>
     <div class="fld"><label>e-Invoice</label><div class="ro">Not applicable: B2C</div></div>`)}
    <table class="lines"><thead><tr><th class="n">#</th><th>Particulars</th><th style="width:170px" class="num">Amount</th><th style="width:60px" class="num">GST</th></tr></thead><tbody>
-    <tr><td class="n">1</td><td>Scrap sales</td><td class="num">50000</td><td class="num">18%</td></tr>
+    <tr><td class="n">1</td><td>Scrap sales</td><td class="num">${alt?'<input class="num" value="40000" aria-label="Amount" style="width:120px">':'50000'}</td><td class="num">18%</td></tr>
     <tr class="active"><td class="n">2</td><td><input placeholder="Ledger: type to search" aria-label="Ledger"></td><td></td><td></td></tr></tbody></table>
    <div class="vfoot"><div class="stack"><div class="fld"><label>Narration</label><input id="v-narr" value="Mild steel offcuts, November"></div>
      <div class="pos">${ic('info')}<span>Place of supply and your state are both Maharashtra (27). <b>Tax splits into CGST and SGST.</b> Rates come from the ledger masters and the rule pack.</span></div>
@@ -2066,11 +2074,11 @@ function tcsSale(){
       <tr><td class="t2">Provision</td><td>394(1) Sl. 4</td></tr>
       <tr><td class="t2">Nature of goods</td><td>Scrap</td></tr>
       <tr><td class="t2">Buyer</td><td>Company, PAN given: 2%</td></tr>
-      <tr><td class="t2">This sale</td><td class="num">${inr(R(59000))}</td></tr>
-      <tr class="total"><td>Tax</td><td class="num">${inr(R(1180))}</td></tr></tbody></table>
-      <p class="meta" style="margin:8px 0 0">Saving posts TCS payable Cr ${inr(R(1180))} and Mula Scrap Traders Dr ${inr(R(60180))}.</p></div></div>
-    <div><div class="taxbox">${nc('Taxable value',R(50000))}${nc('CGST 9% on 50,000.00',R(4500))}${nc('SGST 9%',R(4500))}${nc('Round off',0)}
-     <div class="taxrow tot"><span class="lab">Invoice total ${prov('eng','engine')}</span><span class="num">${inr(R(59000))}</span></div></div></div></div>
+      <tr><td class="t2">This sale</td><td class="num">${inr(tot)}</td></tr>
+      <tr class="total"><td>Tax</td><td class="num">${inr(tcs)}</td></tr></tbody></table>
+      <p class="meta" style="margin:8px 0 0">${alt?'Opened as typed: the TCS line saving added is not a line of the invoice. ':''}Saving posts TCS payable Cr ${inr(tcs)} and Mula Scrap Traders Dr ${inr(tot+tcs)}.</p></div></div>
+    <div><div class="taxbox">${nc('Taxable value',amt)}${nc(`CGST 9% on ${inr(amt)}`,half)}${nc('SGST 9%',half)}${nc('Round off',0)}
+     <div class="taxrow tot"><span class="lab">Invoice total ${prov('eng','engine')}</span><span class="num">${inr(tot)}</span></div></div></div></div>
   </div>`;
 }
 /* Round s27: a company without GST (help.tallysolutions.com/tally-prime/sales-process/sales-of-goods-services/, read 2026-11-30):
@@ -2131,7 +2139,8 @@ function plainInvoiceSheet(kind){
 SCREENS['sales-invoice']={title:'Sales invoice',default:'default',
  render(st){
   if(st==='as-voucher')return asVoucherSheet();
-  if(st==='tcs')return tcsSale();
+  if(st==='tcs')return tcsSale(false);
+  if(st==='alter-tcs')return tcsSale(true);
   if(st==='no-gst')return plainInvoiceSheet('sales');
   if(st==='no-gst-as-voucher')return plainAsVoucherSheet();
   /* The form while the company's masters load: its fields and item lines as blocks, no number yet. */
@@ -2175,7 +2184,7 @@ SCREENS['sales-invoice']={title:'Sales invoice',default:'default',
  },
  mount(st){
   if(st==='as-voucher'){const i=$('.lines tbody tr:last-child input');i&&i.focus();return}
-  if(st==='tcs'){const i=$('#v-narr');i&&i.focus();return}
+  if(st==='tcs'||st==='alter-tcs'){const i=$('#v-narr');i&&i.focus();return}
   if(st==='no-gst'||st==='no-gst-as-voucher'){const i=$('#plain-next');i&&i.focus();return}
   if(st==='loading')return;
   buildLines(); recalcInv(false);
@@ -2224,7 +2233,7 @@ SCREENS['sales-invoice']={title:'Sales invoice',default:'default',
   return false},
  cmd(c,el,p){const st=p&&p.state;if(c==='save'&&st==='alter'){go(hashFor('day-book','altered-invoice'));return}if(c==='save'&&st==='alter-cash'){go(hashFor('day-book'));toast('Altered Sales SI/0415 (mock).',true);return}if(c==='save'){go(hashFor('sales-invoice','saved'),'toast-in')}if(c==='nosave')go(hashFor('sales-invoice','default'));if(c==='mode'){modeList(st==='as-voucher'?2:0);return}if(c==='more')toast('Not drawn in this mock.')},
  back(st){return st==='save-confirm'?hashFor('sales-invoice'):st==='alter'||st==='alter-cash'?hashFor('day-book'):hashFor('home')},
- keys(st){return st==='alter'||st==='alter-cash'?[['',`Sales alteration ${st==='alter-cash'?'SI/0415':'SI/0412'}`],['Enter','Next field'],['Shift+Enter','Previous'],['Ctrl+D','Delete line'],['Ctrl+A','Save'],['Esc','Back']]:st==='save-confirm'?[['','Confirm save'],['Enter','Yes'],['Esc','No']]:st==='tcs'?[['','Sales invoice'],['Enter','Next field'],['Alt+T','Work out TDS or TCS'],['Ctrl+A','Save'],['Esc','Back']]:[['','Sales invoice'],['Enter','Next field'],['Shift+Enter','Previous'],['↑ ↓','List'],['Alt+C','Create master'],['Ctrl+D','Delete line'],['Ctrl+A','Save'],['Esc','Back']]}
+ keys(st){return st==='alter-tcs'?[['','Sales alteration 1'],['Enter','Next field'],['Alt+T','Work out TDS or TCS'],['Ctrl+A','Save'],['Esc','Back']]:st==='alter'||st==='alter-cash'?[['',`Sales alteration ${st==='alter-cash'?'SI/0415':'SI/0412'}`],['Enter','Next field'],['Shift+Enter','Previous'],['Ctrl+D','Delete line'],['Ctrl+A','Save'],['Esc','Back']]:st==='save-confirm'?[['','Confirm save'],['Enter','Yes'],['Esc','No']]:st==='tcs'?[['','Sales invoice'],['Enter','Next field'],['Alt+T','Work out TDS or TCS'],['Ctrl+A','Save'],['Esc','Back']]:[['','Sales invoice'],['Enter','Next field'],['Shift+Enter','Previous'],['↑ ↓','List'],['Alt+C','Create master'],['Ctrl+D','Delete line'],['Ctrl+A','Save'],['Esc','Back']]}
 };
 function buildLines(){
   const tb=$('#lines tbody');tb.innerHTML='';const errs=invErrors();

@@ -658,6 +658,13 @@
    "description": "A sale of scrap in the TCS company: Alt+T shows the engine's TCS working (provision, nature of goods, buyer and rate, the sale, tax) and the lines saving posts."
   },
   {
+   "id": "sales-invoice.alter-tcs",
+   "kind": "happy",
+   "hash": "screen=sales-invoice&state=alter-tcs",
+   "title": "Sales alteration with TCS",
+   "description": "Enter on sale 1 of the TCS company, the scrap sale saved with TCS: it opens as typed, without the TCS line saving added. Scrap sales typed down to 40,000.00: the GST is worked out again (47,200.00), and the TCS card shows the engine's 2%, 944.00, collected when Ctrl+A saves under the same number."
+  },
+  {
    "id": "purchase-bill.choose",
    "kind": "empty",
    "hash": "screen=purchase-bill&state=choose",
