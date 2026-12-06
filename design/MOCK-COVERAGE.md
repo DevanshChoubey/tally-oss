@@ -49,6 +49,7 @@ state and the mock does not; the reason is in the last column.
 | Bank account chooser | bank-chooser.default | Two accounts, balances from the engine |
 | Start screen with recent companies (cold.start-open-selected) | start.recent | |
 | Profit and loss, default and detailed | profit-and-loss.default, profit-and-loss.detailed | Trading account then profit and loss, groups (ledgers in detailed, Alt+F1); nett profit 16,96,569.70 equals the balance sheet's profit to date |
+| Profit and loss, Auto Column | profit-and-loss.auto-column, profit-and-loss.monthly, profit-and-loss.monthly-unsupported | Alt+N lists None, Monthly and Quarterly; each column is the report for its period alone, one figure per line; the sample company's refusal names the month. The app's capture of `.monthly` waits for a company whose profit and loss the engine computes (the sample's is refused, see PARITY-GAPS); the engine and screen are tested in `s39_monthly_columns.rs` and `s39_auto_column.rs`. |
 | Profit and loss, provisional stock | profit-and-loss.provisional | Pickaxe below zero on 19 Nov, back to 70; closing stock marked Provisional |
 | Print preview (Ctrl+P) | profit-and-loss.print-preview | The engine's own pages and a card with Save as PDF; paper printing is not built; the same preview serves every report and the invoice, which has no mock state |
 | PDF saved | profit-and-loss.print-saved | |

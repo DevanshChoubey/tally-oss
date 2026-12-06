@@ -309,8 +309,12 @@ fn flush(
 }
 
 /// The profit and loss as the two-sided account, or `None` when the report does not have the
-/// engine's trading and profit and loss totals.
+/// engine's trading and profit and loss totals or has more than one column (Auto Column prints
+/// as the engine laid it out, one printed column per period).
 fn profit_loss(report: &Report) -> Option<PrintText> {
+    if report.columns.len() > 1 {
+        return None;
+    }
     let has = |label: &str| report.rows.iter().any(|r| r.label == label);
     if !has("Trading total") || !has("Profit and loss total") {
         return None;

@@ -45,6 +45,11 @@ pub struct Figures {
 /// What the worker brings back for one period.
 #[derive(Debug)]
 struct GstAnswer {
+    /// The period the figures are for: the month asked for, or its quarter for a quarterly
+    /// filer.
+    period: Period,
+    /// How often the company files (monthly when it never chose).
+    filing: Result<ledgerly_api::GstFiling, String>,
     gstr1: Result<Outcome<Gstr1Return>, String>,
     hsn_split: Result<Outcome<HsnSplit>, String>,
     gstr3b: Result<Outcome<Gstr3bWorking>, String>,
@@ -93,8 +98,21 @@ pub(super) struct GstRun {
     op: Latest<OpDone>,
 }
 
-fn fetch(api: &Api, gstin: &Gstin, period: Period) -> GstAnswer {
+fn fetch(api: &Api, gstin: &Gstin, asked: Period) -> GstAnswer {
+    let filing = api
+        .gst_filing()
+        .map(|f| f.unwrap_or(ledgerly_api::GstFiling::Monthly))
+        .map_err(|e| e.to_string());
+    // A quarterly filer's return is the quarter the month asked for falls in (round s39).
+    let period = match filing {
+        Ok(ledgerly_api::GstFiling::Quarterly) => {
+            crate::shell::navigate::gst_quarter(asked.from()).unwrap_or(asked)
+        }
+        Ok(ledgerly_api::GstFiling::Monthly) | Err(_) => asked,
+    };
     GstAnswer {
+        period,
+        filing,
         gstr1: api.gstr1(gstin, period).map_err(|e| e.to_string()),
         hsn_split: api
             .gstr1_hsn_split(gstin, period)
@@ -427,8 +445,26 @@ impl GstScreen {
         });
     }
 
+    /// Takes the company's filing frequency and the period the answer is for: a quarterly
+    /// filer's month becomes its quarter (round s39).
+    fn apply_filing(&mut self, answer: &GstAnswer) {
+        match &answer.filing {
+            Ok(filing) => self.filing = *filing,
+            Err(message) => {
+                self.run.error = Some(format!("GST filing frequency: {message}"));
+            }
+        }
+        if let Some((gstin, asked)) = self.run.scope.clone()
+            && asked != answer.period
+        {
+            self.run.scope = Some((gstin, answer.period));
+            self.period_label = crate::shell::navigate::return_label(answer.period);
+        }
+    }
+
     fn apply_answer(&mut self, answer: GstAnswer) {
         self.run.error = None;
+        self.apply_filing(&answer);
         self.agreement = match (&answer.gstr1, &answer.gstr3b) {
             (Ok(Outcome::Value(ret)), Ok(Outcome::Value(working))) => {
                 Some(match ret.taxable_vs_gstr3b(working) {

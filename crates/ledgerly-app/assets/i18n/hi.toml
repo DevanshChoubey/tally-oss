@@ -3961,3 +3961,6 @@ name = "हिन्दी"
 "bank.voucher.key.next" = "अगला फ़ील्ड"  # unsourced
 "bank.voucher.no_ledger" = "वह लेजर लिखें जिसमें पैसा गया या जिससे आया।"  # unsourced
 "bank.voucher.saved" = "{voucher} सहेजा गया और विवरण पंक्ति {line} से मिलाया गया।"  # unsourced
+"lit.auto_column" = "स्वतः कॉलम"  # unsourced
+"gst.quarterly" = "त्रैमासिक"  # unsourced
+"gst.quarter_label" = "{first} से {last} {year}"  # unsourced

@@ -226,9 +226,17 @@ Classes:
 - **DELIBERATE** a Cess column on GSTR-3B, our own words under "What happens next", the period month
   picker (Alt+F2), the bucket filter on the tiles, and Export JSON disabled off GSTR-1: the engine
   works out cess and a figure is never dropped; the mock's sentences claim things the app does not do.
-- **FIX** "monthly" in the subtitle comes from the shell, which always opens one calendar month
-  (`gst_return_period`); telling a QRMP (quarterly) filer apart needs a filing-frequency field on
-  the registration, which the company model does not have.
+- **FIXED (round s39)** a quarterly (QRMP) filer's GST returns are quarters: the screen reads the
+  company's filing frequency (`Api::gst_filing`, set in setup or on the unpaid-bills screen) when
+  it loads, widens the month the shell opens to its quarter, lists the four quarters in the period
+  picker ("October to December 2026") and says "quarterly" in the subtitle (GST portal QRMP FAQ,
+  tutorial.gst.gov.in/userguide/returns/FAQs_change_profile.htm, read 2026-12-07: "both Form GSTR-1
+  and Form GSTR-3B will be required to be filed at quarterly frequency"; quarters April to June ...
+  January to March). Test `crates/ledgerly-app/tests/s39_gst_quarterly.rs`.
+  **NOT BUILT** a due date for a quarterly GSTR-1: the FAQ gives only the IFF's 13th, so no due date
+  is shown for a quarter. The Invoice Furnishing Facility for the first two months is not built.
+  Earlier text: "monthly" in the subtitle came from the shell, which always opens one calendar month
+  (`gst_return_period`).
   Round s32 audit: the source is public (CGST Rules, rule 61A; Notification 84/2020-Central Tax): a
   filing frequency on the registration and quarterly GSTR-1 and GSTR-3B periods are our own feature,
   not a missing source; it waits for a round.
@@ -881,8 +889,26 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   could not be shown without guessing one. Missing source: the product's rounding of class splits.
   Round s32 audit: Re-checked 2026-12-06: the cost centre class page (help.tallysolutions.com/cost-
   centre-class/) and a search of the help still give no rounding for a split.
-- **FIX** the reports' Monthly and Comparative columns, filters and other scenarios than Actual:
-  each is Unsupported with its reason.
+- **FIXED (round s39)** Auto Column on the profit and loss (mock `profit-and-loss.auto-column`,
+  `.monthly`, `.monthly-unsupported`): Alt+N lists None, Monthly and Quarterly
+  (help.tallysolutions.com/profit-and-loss-statement-tally/, read 2026-12-07: "Profit & Loss A/c >
+  Alt+N (Auto Column)", "Select Quarterly in the Auto Column field"). The engine runs the report once
+  per month or per quarter of the financial year, clipped to the period
+  (`ledgerly_reports::columns`, `params::quarter_periods`; tests `s39_monthly_columns.rs`,
+  `s14_print_text.rs`, app `s39_auto_column.rs`). Comparative periods go the same way in the engine.
+  Ours, because the page does not say what a column holds: each column is the report for its period
+  alone with its own opening and closing stock; the account is drawn and printed one figure per line
+  under each period (the two-sided form has room for one); a line worded by the sign reads both
+  wordings ("Net profit c/o / Net loss c/o") with Dr or Cr saying which; Enter on a row opens it over
+  the whole period in one column.
+  **DELIBERATE** a company whose opening stock is a Stock-in-Hand ledger's opening balance (the
+  sample company) has the months after the first refused, naming the month: such a ledger states the
+  stock only at the books' beginning, and taking item valuations for later months beside it could
+  count the stock twice.
+- **FIX** the other reports' Monthly and Comparative columns (balance sheet, trial balance, group
+  and ledger reports), the other Auto Column choices the page lists (daily, weekly, fortnightly,
+  stock valuation methods, member companies), filters and other scenarios than Actual: each is
+  Unsupported with its reason.
   Round s32 audit: our own feature, not a missing source; it waits for a round.
 - Built in s25 (app): the Cost Category Summary opens from the palette ("Cost Category Summary",
   mock `cost-centres.default`); Enter on a centre opens its break-up (`cost-centres.breakup`). On the

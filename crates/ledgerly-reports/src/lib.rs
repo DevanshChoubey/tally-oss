@@ -8,6 +8,7 @@ pub mod budget_columns;
 pub mod budgets;
 pub mod cash_flow;
 pub mod cheque_register;
+pub mod columns;
 pub mod cost_centres;
 pub mod drill;
 pub mod export;

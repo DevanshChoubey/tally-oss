@@ -640,6 +640,7 @@ body.reduce-motion .skel{animation:none;background-image:none}
  {"id":"day-book.altered","kind":"happy","hash":"screen=day-book&state=altered","title":"Day book, voucher altered","description":"After Ctrl+A on JV/0032 altered to 15,500.00: back in the day book, the row shows the new amount and the notice says the voucher was altered."},
 {"id":"day-book.altered-invoice","kind":"happy","hash":"screen=day-book&state=altered-invoice","title":"Day book, invoice altered","description":"After Ctrl+A on SI/0412 altered from 67 to 60 sets of nozzles: back in the day book on 14 Nov 2026, the row shows the new value and the notice says the invoice was altered."},
  {"id":"day-book.cancelled","kind":"happy","hash":"screen=day-book&state=cancelled","title":"Day book, voucher cancelled","description":"After Enter: PB/0144 keeps its number and has no amounts, and the notice says so and offers to open it."},
+ {"id":"gst.gstr1-quarterly","kind":"happy","hash":"screen=gst&state=gstr1-quarterly","title":"GSTR-1, a quarterly filer","description":"A company that files quarterly (QRMP): the return is the quarter, October to December, the subtitle says quarterly and no due date is shown."},
  {"id":"gst.gstr1","kind":"happy","hash":"screen=gst&state=gstr1","title":"GSTR-1, November","description":"Sections built from sales vouchers with exception buckets: Ready, Not relevant, Mismatch, Needs correction."},
  {"id":"gst.gstr1-correction","kind":"validation-error","hash":"screen=gst&state=gstr1-correction","title":"GSTR-1, needs correction","description":"An item with no HSN code holds back the HSN summary; drill to the master to fix."},
  {"id":"gst.gstr3b","kind":"happy","hash":"screen=gst&state=gstr3b","title":"GSTR-3B working, November","description":"Outward tax, ITC from accepted 2B records and engine set-off; books vs portal columns."},
@@ -809,6 +810,9 @@ body.reduce-motion .skel{animation:none;background-image:none}
  {"id":"lan.joined","kind":"happy","hash":"screen=lan&state=joined","title":"A company on another computer","description":"What a computer that opened a shared company sees under Several computers."},
  {"id": "profit-and-loss.default", "kind": "happy", "hash": "screen=profit-and-loss&state=default", "title": "Profit and loss", "description": "Trading account (opening stock, purchases, direct expenses, gross profit against sales and closing stock) then profit and loss, by group; net profit equals the balance sheet's profit to date."},
  {"id": "profit-and-loss.provisional", "kind": "error", "hash": "screen=profit-and-loss&state=provisional", "title": "Profit and loss, provisional stock", "description": "A quantity below zero makes the closing stock Provisional; the figure is kept and marked, with the reason and a way to fix it."},
+ {"id": "profit-and-loss.auto-column", "kind": "happy", "hash": "screen=profit-and-loss&state=auto-column", "title": "Profit and loss, Auto Column", "description": "Alt+N asks for the columns: None, Monthly or Quarterly; each column is the report for that period alone."},
+ {"id": "profit-and-loss.monthly", "kind": "happy", "hash": "screen=profit-and-loss&state=monthly", "title": "Profit and loss, monthly", "description": "One column per month, each the month's own trading and profit and loss figures, one figure per line; a line worded by the sign reads both wordings."},
+ {"id": "profit-and-loss.monthly-unsupported", "kind": "error", "hash": "screen=profit-and-loss&state=monthly-unsupported", "title": "Profit and loss, monthly refused", "description": "Opening stock held in a Stock-in-Hand ledger is not stated after the books begin, so the months after the first cannot be computed; the reason is said in words and no figure is shown, not even the single column the report showed before."},
  {"id": "profit-and-loss.detailed", "kind": "happy", "hash": "screen=profit-and-loss&state=detailed", "title": "Profit and loss, detailed", "description": "Alt+F1 shows the ledgers under each group of the trading account and the profit and loss account."},
  {"id": "profit-and-loss.print-preview", "kind": "happy", "hash": "screen=profit-and-loss&state=print-preview", "title": "Profit and loss, print preview", "description": "Ctrl+P shows the page as it will print, with Save as PDF; paper printing is not offered."},
  {"id": "profit-and-loss.print-saved", "kind": "happy", "hash": "screen=profit-and-loss&state=print-saved", "title": "Profit and loss, PDF saved", "description": "The PDF is written and the screen says where, with an Open file action."},
@@ -3603,8 +3607,13 @@ function unpaidScreen(st){
 }
 SCREENS.gst={title:'GST returns',default:'gstr1',
  render(st){if(st.startsWith('cmp08'))return cmp08Screen(st);if(st.startsWith('unpaid'))return unpaidScreen(st);
-  const per=st==='recon-locked'?'October 2026':'November 2026';
-  const head=phead([['Home',hashFor('home')],['GST returns']],'GST returns',`${CO.gstin} · Maharashtra · ${per} · monthly${st.startsWith('gstr1')?' · due 11 Dec 2026':''}`,
+  /* gstr1-quarterly (round s39): a quarterly (QRMP) filer. The GST portal's QRMP FAQ
+     (tutorial.gst.gov.in/userguide/returns/FAQs_change_profile.htm, read 2026-12-07): GSTR-1 and GSTR-3B are
+     filed quarterly, quarters April to June ... January to March. It gives no due date for the quarterly GSTR-1,
+     so none is shown. The sections are drawn as the month's (a layout state; the figures are the mock's). */
+  const quarterly=st==='gstr1-quarterly'; if(quarterly)st='gstr1';
+  const per=quarterly?'October to December 2026':st==='recon-locked'?'October 2026':'November 2026';
+  const head=phead([['Home',hashFor('home')],['GST returns']],'GST returns',`${CO.gstin} · Maharashtra · ${per} · ${quarterly?'quarterly':'monthly'}${st.startsWith('gstr1')&&!quarterly?' · due 11 Dec 2026':''}`,
    `<button class="btn" data-cmd="period">${ic('cal')}${per} ${kb('Alt+F2')}</button><button class="btn" data-cmd="export">${ic('upload')}Export JSON ${kb('Ctrl+E')}</button>`)+gstTabs(st);
   if(st.endsWith('not-loaded')||st.endsWith('unsupported')||st.endsWith('failed')) return head+gstNotReady(st);
   if(st==='gstr1'||st==='gstr1-correction'){const g=gstr1();const short=g.sections.find(s=>s.id.startsWith('hsn')&&s.bucket==='Needs correction')||{id:'',name:'',needs:[]};
@@ -5140,14 +5149,67 @@ function plRows(opt){
   const net=gp+iinc.amt-iexp.amt;
   return {open,purch,dexp,sales,close,gp,iexp,iinc,net,stock:st,provisional:st.provisional};
 }
+/* Auto Column (Alt+N), round s39. Source: https://help.tallysolutions.com/profit-and-loss-statement-tally/ (read
+   2026-12-07): "Profit & Loss A/c > Alt+N (Auto Column)" and "Select Quarterly in the Auto Column field". The page does
+   not say what a column holds. Ours: each column is the same report for that column's period alone (its own opening and
+   closing stock), one figure per line under each period, because the two-sided account has room for one figure per line.
+   A line worded by the sign reads both wordings when the columns differ ("Net profit c/o / Net loss c/o"); the Dr or Cr
+   beside each figure says which. Built: Monthly and Quarterly; None goes back to the single column.
+   A company whose opening stock is a Stock-in-Hand ledger's opening balance (this sample's "Opening stock" ledger) has
+   no stated opening stock after the books begin, so the engine refuses the months after the first and the report is
+   refused in words (state monthly-unsupported).
+   The monthly state is a what-if for a company whose opening stock comes from its stock items: 1 Aug to 20 Nov 2026,
+   the months the dated vouchers fall in. The ledgers' opening balances stand for what came before 1 Aug, so each month
+   holds only its own vouchers; stock is ITEMS' quantities moved by the vouchers up to the day, at cost (as
+   stockPosition). Every figure is computed at render time by plMonth. The dated vouchers are all in November, so
+   August to October show zero movement and the stock unchanged. Hand check, November: opening stock (ITEMS at cost)
+   16,98,852.00; purchases 1,64,000.00; sales 3,53,225.00; closing stock 14,25,539.00 (as the default state);
+   GP = 3,53,225.00 + 14,25,539.00 - 16,98,852.00 - 1,64,000.00 = -84,088.00 (a gross loss, Cr on its c/o line);
+   indirect expenses 55,193.30; net = -84,088.00 - 55,193.30 = -1,39,281.30; trading total 16,98,852.00 + 1,64,000.00
+   = 18,62,852.00; profit and loss total 55,193.30 + 84,088.00 = 1,39,281.30. */
+const PL_MONTHS=[['Aug 2026','20260801','20260831'],['Sep 2026','20260901','20260930'],['Oct 2026','20261001','20261031'],['Nov 2026','20261101','20261120']];
+function dkey(d){return d.split('-').reverse().join('')}
+function stockAt(end){const q=Object.fromEntries(ITEMS.map(i=>[i.id,i.qty]));
+  for(const v of VOUCHERS){if(dkey(v.date)>end)continue;
+    if(v.type==='Sales')for(const [it,n] of v.lines)q[it]-=n; else for(const [it,n] of v.stock||[])q[it]+=n}
+  return ITEMS.reduce((s,i)=>s+Math.max(q[i.id],0)*i.cost,0)}
+function plMonth(from,to){const b={};
+  for(const v of VOUCHERS){const k=dkey(v.date);if(k<from||k>to)continue;for(const [l,a] of postings(v))b[l]=(b[l]||0)+a}
+  const g=(gid,sign)=>LEDGERS.filter(l=>l.group===gid).reduce((s,l)=>s+sign*(b[l.id]||0),0);
+  const before=({'20260801':'20260731','20260901':'20260831','20261001':'20260930','20261101':'20261031'})[from];
+  const open=stockAt(before), close=stockAt(to), purch=g('purchacc',1), dexp=g('direxp',1), sales=g('salesacc',-1), iexp=g('indexp',1), iinc=g('indinc',-1);
+  const gp=sales+close-open-purch-dexp, net=gp+iinc-iexp;
+  return {open,purch,dexp,sales,close,gp,iexp,iinc,net}}
+function plAutoDialog(){ /* the same inline list as the day book's F4 (payList): None first, the cursor on what is shown */
+  return `<div style="display:flex;align-items:center;gap:8px;margin:0 0 10px">Auto Column<div><input type="text" aria-label="Auto Column" placeholder="None" style="width:260px">${payList('Auto Column',[['None'],['Monthly'],['Quarterly']],0)}</div></div>`}
+function plAutoColumn(st){
+  const head=phead([['Home',hashFor('home')],['Profit and loss',hashFor('profit-and-loss')],['Monthly']],'Profit and loss',
+    `From 1 Aug to 20 Nov 2026 · FY ${CO.fy} · by group · Monthly`,
+    `<button class="btn" data-go="${hashFor('profit-and-loss','auto-column')}">Auto Column ${kb('Alt+N')}</button><button class="btn" data-go="${hashFor('profit-and-loss')}">Detailed ${kb('Alt+F1')}</button>`);
+  const ms=PL_MONTHS.map(([l,f,t])=>({l,...plMonth(f,t)}));
+  const dc=(v,dr)=>{const side=(v>=0)===dr?'Dr':'Cr';return `${inr(Math.abs(v))} ${side}`};
+  const line=(label,f,cls)=>`<tr${cls?` class="${cls}"`:''}><td>${esc(label)}</td>${ms.map(m=>`<td class="num">${f(m)}</td>`).join('')}</tr>`;
+  const band=n=>`<tr><td colspan="${ms.length+1}" style="background:var(--surface-2);font-weight:600">${n}</td></tr>`;
+  const gpw=[...new Set(ms.map(m=>m.gp>=0?'Gross profit c/o':'Gross loss c/o'))].join(' / ');
+  const gbw=[...new Set(ms.map(m=>m.gp>=0?'Gross profit b/f':'Gross loss b/f'))].join(' / ');
+  const npw=[...new Set(ms.map(m=>m.net>=0?'Net profit c/o':'Net loss c/o'))].join(' / ');
+  const table=`<table class="t" id="pl-monthly"><thead><tr><th>Particulars</th>${ms.map(m=>`<th class="num" style="width:150px">${m.l}</th>`).join('')}</tr></thead><tbody>
+    ${band('Trading account')}${line('Opening stock',m=>dc(m.open,true))}${line('Purchase Accounts',m=>dc(m.purch,true))}${line('Direct Expenses',m=>dc(m.dexp,true))}
+    ${line('Sales Accounts',m=>dc(-m.sales,true))}${line('Closing stock',m=>dc(-m.close,true))}${line('Gross profit',m=>inr(m.gp),'total')}
+    ${line(gpw,m=>dc(m.gp,true))}${line('Trading total',m=>dc(m.open+m.purch+m.dexp+Math.max(m.gp,0),true),'total')}
+    ${band('Profit and loss account')}${line(gbw,m=>dc(-m.gp,true))}${line('Indirect Expenses',m=>dc(m.iexp,true))}${line('Indirect Incomes',m=>dc(-m.iinc,true))}
+    ${line('Net profit',m=>inr(m.net),'total')}${line(npw,m=>dc(m.net,true))}${line('Profit and loss total',m=>dc(m.iexp+Math.max(m.net,0)+Math.max(-m.gp,0),true),'total')}</tbody></table>`;
+  let body=`<div class="card" id="report-body">${table}</div>`;
+  return head+body}
 function plScreen(){
  return {title:'Profit and loss',default:'default',
  render(st){
   const d=plRows(st==='provisional'?{short:true}:{}); const detailed=st==='detailed';
   const crumbs=[['Home',hashFor('home')],['Profit and loss']];
-  const actions=`<button class="btn" data-go="${hashFor('profit-and-loss',detailed?'default':'detailed')}">${detailed?'Condensed':'Detailed'} ${kb('Alt+F1')}</button><button class="btn" data-go="${hashFor('profit-and-loss',st==='print-preview'?'default':'print-preview')}">${ic('upload')}Print preview ${kb('Ctrl+P')}</button><button class="btn" data-cmd="export">${ic('upload')}Export ${kb('Ctrl+E')}</button>`;
+  const actions=`<button class="btn" data-go="${hashFor('profit-and-loss','auto-column')}">Auto Column ${kb('Alt+N')}</button><button class="btn" data-go="${hashFor('profit-and-loss',detailed?'default':'detailed')}">${detailed?'Condensed':'Detailed'} ${kb('Alt+F1')}</button><button class="btn" data-go="${hashFor('profit-and-loss',st==='print-preview'?'default':'print-preview')}">${ic('upload')}Print preview ${kb('Ctrl+P')}</button><button class="btn" data-cmd="export">${ic('upload')}Export ${kb('Ctrl+E')}</button>`;
   const head=phead(crumbs,'Profit and loss',`From 1 Apr to 20 Nov 2026 · FY ${CO.fy} · ${detailed?'ledgers under each group':'by group'}`,actions);
   if(st==='loading') return reportLoading(head,'Loading Profit and loss');
+  if(st==='monthly') return plAutoColumn(st);
   const warn = st==='provisional'?`<div class="note warn" style="margin:12px 16px 0" role="alert">${ic('alert')}<div><b>Closing stock is Provisional.</b> Steel pickaxe 2.5 kg first went below zero on 19 Nov 2026 (−30 nos after SI/0416); a purchase on 20 Nov brought it back to 70. The stock engine keeps the figure and marks it Provisional. <button class="btn ghost" data-go="${hashFor('masters','items')}">Open stock items</button></div></div>`:'';
   const side=(items)=>items.flatMap(g=>[{n:g.name,a:g.amt,t:'g',prov:g.provisional},...(detailed?g.children.map(c=>({n:c.name,a:c.amt,t:'l'})):[])]);
   const cells=x=>x?`<td class="${x.t==='l'?'ind1':''}">${esc(x.n)}${x.prov?' '+badge('Provisional','b-warn','alert'):''}</td><td class="num ${x.t==='l'?'t2':''}">${inr(x.a)}</td>`:'<td></td><td></td>';
@@ -5177,13 +5239,15 @@ function plScreen(){
   if(st==='print-saved') return head+`<div class="note ok" role="status" style="margin-bottom:12px">${ic('check')}<span><b>PDF saved.</b> Profit and loss, 1 Apr to 20 Nov 2026 was written to the folder you chose. <button class="btn ghost" data-cmd="open-pdf">Open file</button></span></div><div class="card" id="report-body">${warn}${table}</div>`;
   if(st==='print-failed') return head+`<div class="note bad" role="alert" style="margin-bottom:12px">${ic('alert')}<span><b>The PDF was not saved.</b> The file is open in another program. Nothing was written. Close it, then press Ctrl+P again.</span></div><div class="card" id="report-body">${warn}${table}</div>`;
   if(st==='print-error') return head+`<div class="note bad" role="alert" style="margin-bottom:12px">${ic('alert')}<span><b>Profit and loss was not printed.</b> The company file could not be read for the PDF: the store is closed. Nothing was written. Open the company again, then press Ctrl+P.</span></div><div class="card" id="report-body">${warn}${table}</div>`;
+  if(st==='auto-column') return head+plAutoDialog()+`<div class="card" id="report-body">${table}</div>`;
+  if(st==='monthly-unsupported') return head+`<div class="note bad" role="alert" style="margin-bottom:12px">${ic('alert')}<span><b>Not supported yet.</b> profit and loss: opening stock after the books begin (May 2026) (the May 2026 column cannot be computed: a Stock-in-Hand ledger holds the stock on hand at 2026-04-01; the opening stock of a period starting 2026-05-01 is not stated by it).</span></div>`;
   if(st==='print-busy') return head+`<div class="note" role="status" style="margin-bottom:12px">${ic('clock')}<span><b>Preparing the PDF.</b> The preview opens when it is ready.</span></div><div class="card" id="report-body">${warn}${table}</div>`;
   return head+`<div class="card" id="report-body">${warn}${table}</div>`;
  },
- key(k,e,st){if(k==='Alt+F1'&&(st==='default'||st==='detailed')){go(hashFor('profit-and-loss',st==='detailed'?'default':'detailed'));return true}if(k==='Ctrl+P'){go(hashFor('profit-and-loss','print-preview'));return true}if(k==='Escape'&&st==='print-preview'){go(hashFor('profit-and-loss'));return true}return false},
+ key(k,e,st){if(k==='Alt+N'&&st!=='auto-column'){go(hashFor('profit-and-loss','auto-column'));return true}if(st==='auto-column'&&(k==='Enter'||k==='Escape')){go(hashFor('profit-and-loss'));return true}if(st==='auto-column'&&k==='ArrowDown'){go(hashFor('profit-and-loss','monthly'));return true}if(k==='Alt+F1'&&(st==='default'||st==='detailed')){go(hashFor('profit-and-loss',st==='detailed'?'default':'detailed'));return true}if(k==='Ctrl+P'){go(hashFor('profit-and-loss','print-preview'));return true}if(k==='Escape'&&st==='print-preview'){go(hashFor('profit-and-loss'));return true}return false},
  cmd(c){if(c==='pdf')go(hashFor('profit-and-loss','print-saved'));if(c==='open-pdf')toast('Opens in the PDF viewer on this computer.');if(c==='export')toast('Export writes CSV or XLSX from this screen (mock).')},
  back(){return hashFor('home')},
- keys(st){return st==='print-preview'?[['','Print preview'],['Ctrl+P','Save as PDF'],['Esc','Close']]:[['','Profit and loss'],['Alt+F1','Detailed'],['Ctrl+P','Print preview'],['Ctrl+E','Export'],['Esc','Back']]}
+ keys(st){if(st==='auto-column')return [['','Auto Column'],['Up/Down','Choose'],['Enter','Show'],['Esc','Cancel']];if(st==='monthly'||st==='monthly-unsupported')return [['','Profit and loss'],['Alt+F1','Detailed'],['Alt+N','Auto Column'],['Ctrl+P','Print preview'],['Ctrl+E','Export'],['Esc','Back']];return st==='print-preview'?[['','Print preview'],['Ctrl+P','Save as PDF'],['Esc','Close']]:[['','Profit and loss'],['Alt+F1','Detailed'],['Alt+N','Auto Column'],['Ctrl+P','Print preview'],['Ctrl+E','Export'],['Esc','Back']]}
  };
 }
 SCREENS['profit-and-loss'] = plScreen();

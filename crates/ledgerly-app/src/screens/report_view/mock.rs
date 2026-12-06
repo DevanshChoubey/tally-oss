@@ -518,6 +518,7 @@ impl Mock {
             ],
             Mock::ProfitLoss => vec![
                 ("Alt+F1", "Groups or ledgers"),
+                ("Alt+N", "Auto Column"),
                 ("Ctrl+P", "Print preview"),
                 ("Ctrl+E", "Export"),
                 ("Esc", "Back"),
@@ -979,7 +980,8 @@ fn flush_sides(
 /// and loss total` rows are the totals, and its `c/o` and `b/f` rows are the balancing lines, so
 /// this only places each line (rule C4). A provisional figure keeps its wrapper, so the screen draws
 /// the bare figure with a "Provisional" badge beside its label; the reason is the banner's (see [`pl_provisional_reasons`]). A report that
-/// does not have the engine's rows is returned as it came.
+/// does not have the engine's rows, or has more than one column (Auto Column), is returned as it
+/// came, so every period's figure stays in its own column.
 #[must_use]
 #[allow(
     clippy::too_many_lines,
@@ -987,7 +989,7 @@ fn flush_sides(
 )]
 pub(super) fn profit_loss(report: ViewReport) -> ViewReport {
     let has = |label: &str| report.rows.iter().any(|r| r.label == label);
-    if !has("Trading total") || !has("Profit and loss total") {
+    if report.columns.len() > 1 || !has("Trading total") || !has("Profit and loss total") {
         return report;
     }
     let mut out: Vec<ViewRow> = Vec::new();
@@ -1901,6 +1903,29 @@ mod tests {
 
     fn signed_total() -> ViewCell {
         ViewCell::Signed(Paise::new(3_700_000))
+    }
+
+    #[test]
+    fn a_profit_and_loss_with_monthly_columns_keeps_every_months_column() {
+        // provenance: derived (round s39 rule in `ledgerly_reports::columns`): the two-sided
+        // account has room for one figure per line, so a report of two months stays as the
+        // engine laid it out, each month's figure in its own column.
+        let rows: Vec<ViewRow> = hand_set_rows()
+            .into_iter()
+            .map(|mut r| {
+                let second = r.cells.first().cloned().unwrap_or(ViewCell::Empty);
+                r.cells.push(second);
+                r
+            })
+            .collect();
+        let report = base(
+            &["Apr 2026", "May 2026"],
+            rows,
+            vec![signed_total(), signed_total()],
+        );
+        let out = profit_loss(report.clone());
+        assert_eq!(out.columns, vec!["Apr 2026", "May 2026"]);
+        assert_eq!(out, report);
     }
 
     #[test]

@@ -10,10 +10,10 @@ use ledgerly_core::{Date, Outcome, Period, PeriodError, Unsupported};
 use ledgerly_model::{Books, StockItem, StockMove, ValuationMethod};
 use ledgerly_reports::audit::{audit_report, integrity_certificate};
 use ledgerly_reports::balance_sheet::balance_sheet;
+use ledgerly_reports::columns::profit_loss_columns;
 use ledgerly_reports::cost_centres::{cost_category_summary, cost_centre_breakup, ledger_breakup};
 use ledgerly_reports::ledger::{group_ledgers, group_summary, ledger_vouchers};
 use ledgerly_reports::outstanding::outstanding;
-use ledgerly_reports::profit_loss::profit_loss;
 use ledgerly_reports::registers::{day_book, register};
 use ledgerly_reports::stock_summary::stock_summary;
 use ledgerly_reports::trial_balance::trial_balance;
@@ -46,9 +46,18 @@ pub(crate) fn run(api: &Api, books: &Books, p: &ReportParams) -> Result<Outcome<
         ReportKind::TrialBalance => trial_balance(books, p)?,
         ReportKind::BalanceSheet => balance_sheet(books, p, &valuations_at(books, p.as_of))?,
         ReportKind::ProfitAndLoss => {
-            let opening = opening_valuations(books, p.period.from());
-            let closing = valuations_at(books, p.period.to());
-            profit_loss(books, p, &opening, &closing)?
+            // Monthly and Comparative run the report once per column (round s39). Columns that
+            // touch share a valuation: one column's closing is the next one's opening.
+            let mut last: Option<(Date, Outcome<Vec<StockValuation>>)> = None;
+            profit_loss_columns(books, p, |period| {
+                let opening = match (&last, period.from().previous_day()) {
+                    (Some((date, value)), Some(day)) if *date == day => value.clone(),
+                    _ => opening_valuations(books, period.from()),
+                };
+                let closing = valuations_at(books, period.to());
+                last = Some((period.to(), closing.clone()));
+                (opening, closing)
+            })?
         }
         ReportKind::GroupSummary(group) => group_summary(books, p, *group)?,
         ReportKind::GroupLedgers(group) => group_ledgers(books, p, *group)?,

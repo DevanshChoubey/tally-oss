@@ -557,6 +557,8 @@ pub struct GstScreen {
     year: Option<Period>,
     /// The GSTR-1 next due: the label of its period and the date.
     due: Option<(String, Date)>,
+    /// How often the company files; quarterly (QRMP) returns are quarters (round s39).
+    filing: ledgerly_api::GstFiling,
     /// The month highlighted in the open period picker, as an index into [`Self::months`].
     picker: Option<usize>,
     /// Figures of the GSTR-3B tab, from the worker.
@@ -644,6 +646,7 @@ impl GstScreen {
             agreement: None,
             year: None,
             due: None,
+            filing: ledgerly_api::GstFiling::Monthly,
             picker: None,
             figures3b: Figures::default(),
             lines3b: Vec::new(),
@@ -680,18 +683,27 @@ impl GstScreen {
     }
 
     #[must_use]
-    /// The line under the heading: the GSTIN, the state, the period and "monthly", joined by
-    /// middle dots as in the mock (index.html:1670). A part with no source is left out. Returns
-    /// are monthly because the shell opens one calendar month
-    /// ([`crate::shell::navigate::gst_return_period`]).
+    /// The line under the heading: the GSTIN, the state, the period and "monthly" (or
+    /// "quarterly" for a quarterly filer, round s39), joined by middle dots as in the mock
+    /// (index.html:1670). A part with no source is left out. The shell opens one calendar month
+    /// ([`crate::shell::navigate::gst_return_period`]); a quarterly filer's load widens it to the
+    /// quarter.
     pub fn subtitle(&self, _tr: &Tr) -> String {
-        self.subtitle_with("monthly")
+        self.subtitle_with(if self.filing == ledgerly_api::GstFiling::Quarterly {
+            "quarterly"
+        } else {
+            "monthly"
+        })
     }
 
     /// The subtitle in the words of `tr` (the period word is `gst.monthly`).
     #[must_use]
     pub fn subtitle_in(&self, tr: &Tr) -> String {
-        self.subtitle_with(&tr.t("gst.monthly"))
+        self.subtitle_with(&tr.t(if self.filing == ledgerly_api::GstFiling::Quarterly {
+            "gst.quarterly"
+        } else {
+            "gst.monthly"
+        }))
     }
 
     /// The subtitle with the period word `monthly` given by the caller.
@@ -877,6 +889,9 @@ impl GstScreen {
         let Some(year) = self.year else {
             return Vec::new();
         };
+        if self.filing == ledgerly_api::GstFiling::Quarterly {
+            return quarters_of(year);
+        }
         let (mut y, mut m) = (year.from().year(), year.from().month());
         let mut out = Vec::with_capacity(12);
         for _ in 0..12 {
@@ -1663,4 +1678,25 @@ impl Screen for GstScreen {
             (action, _) => action,
         }
     }
+}
+
+/// The calendar quarters of the financial year `year` (April to June, July to September, October
+/// to December, January to March; the GST portal's QRMP FAQ, read 2026-12-07).
+fn quarters_of(year: Period) -> Vec<Period> {
+    let mut out = Vec::with_capacity(4);
+    let mut from = year.from();
+    while from <= year.to() {
+        let quarter = crate::shell::navigate::gst_quarter(from);
+        match quarter {
+            Some(q) => {
+                out.push(q);
+                match q.to().next_day() {
+                    Some(next) => from = next,
+                    None => break,
+                }
+            }
+            None => break,
+        }
+    }
+    out
 }
