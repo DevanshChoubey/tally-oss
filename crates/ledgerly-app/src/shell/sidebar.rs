@@ -85,6 +85,7 @@ pub fn command_route(action: Action) -> CommandRoute {
         | Action::NewPhysicalStock
         | Action::NewSalesOrder
         | Action::NewPurchaseOrder
+        | Action::OtherVouchers
         | Action::Help => CommandRoute::Screen,
         Action::ChangePeriod
         | Action::SwitchCompany
@@ -181,8 +182,18 @@ fn run_screen(command: RunCommand, ctx: &AppCtx) -> Result<Box<dyn Screen>, NavE
     navigate::open_target(&PaletteTarget::Report(key.to_owned()), ctx)
 }
 
-/// The screen a command opens; [`NavError::NotNavigation`] for a command with no screen.
+/// The screen a command opens; [`NavError::NotNavigation`] for a command with no screen. A key
+/// that enters a kind with more than one active voucher type opens the list of them
+/// ([`navigate::kind_screen`], round s37).
 fn command_screen(action: Action, ctx: &AppCtx) -> Result<Box<dyn Screen>, NavError> {
+    match crate::permits::action_kind(action) {
+        Some(kind) => navigate::kind_screen(loaded(ctx)?, kind, || single_screen(action, ctx)),
+        None => single_screen(action, ctx),
+    }
+}
+
+/// The screen a command opens when its kind has one active type, as before round s37.
+fn single_screen(action: Action, ctx: &AppCtx) -> Result<Box<dyn Screen>, NavError> {
     match action {
         Action::NewSales => navigate::sales_screen(loaded(ctx)?, navigate::today()),
         Action::NewPurchase => invoice(ctx, BaseVoucherKind::Purchase),
@@ -200,6 +211,7 @@ fn command_screen(action: Action, ctx: &AppCtx) -> Result<Box<dyn Screen>, NavEr
         Action::NewPhysicalStock => physical_stock_screen(ctx),
         Action::NewSalesOrder => stock_note_screen(ctx, NoteKind::SalesOrder),
         Action::NewPurchaseOrder => stock_note_screen(ctx, NoteKind::PurchaseOrder),
+        Action::OtherVouchers => Ok(navigate::other_vouchers_screen(loaded(ctx)?)),
         Action::Help => {
             navigate::open_target(&PaletteTarget::Report(navigate::KEYS_KEY.to_owned()), ctx)
         }

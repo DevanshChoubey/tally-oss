@@ -544,6 +544,7 @@ impl Shell {
             | Action::NewPhysicalStock
             | Action::NewSalesOrder
             | Action::NewPurchaseOrder
+            | Action::OtherVouchers
             | Action::ChangePeriod
             | Action::SwitchCompany
             | Action::CompanyFeatures
@@ -1288,8 +1289,12 @@ impl Shell {
             Action::NewCreditNote,
             Action::NewDebitNote,
         ];
-        const ON_A_VOUCHER: [Action; 3] =
-            [Action::NewPayment, Action::NewReceipt, Action::NewSales];
+        const ON_A_VOUCHER: [Action; 4] = [
+            Action::NewPayment,
+            Action::NewReceipt,
+            Action::NewSales,
+            Action::OtherVouchers,
+        ];
         let import = self.import_key_cmd(ui);
         if self.app_ctx.api.is_none() || self.palette.is_open() {
             return import.into_iter().collect();
@@ -1575,6 +1580,7 @@ fn asked_name(target: &PaletteTarget) -> &str {
             Action::NewPhysicalStock => "Physical stock",
             Action::NewSalesOrder => "Sales order",
             Action::NewPurchaseOrder => "Purchase order",
+            Action::OtherVouchers => "Other vouchers",
             other @ (Action::ChangePeriod
             | Action::SwitchCompany
             | Action::CompanyFeatures

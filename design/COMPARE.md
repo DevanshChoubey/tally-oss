@@ -1,6 +1,6 @@
 # App against mock
 
-1410 app captures are paired with a mock capture of the same theme and state id. SSIM is 1 for identical images; lower is a bigger difference, and the list runs worst first.
+1416 app captures are paired with a mock capture of the same theme and state id. SSIM is 1 for identical images; lower is a bigger difference, and the list runs worst first.
 
 | Theme | State | SSIM |
 | --- | --- | --- |
@@ -507,6 +507,7 @@
 | dark | gst.recon-explain | 0.6658 |
 | dark | balance-sheet.voucher-irn-cancel | 0.6662 |
 | light | profit-and-loss.print-range-error | 0.6662 |
+| hc | voucher-type-pick.other | 0.6665 |
 | light | import.checking | 0.6671 |
 | dark | backup.backed-up | 0.6674 |
 | hc | funds-flow.default | 0.6676 |
@@ -688,6 +689,7 @@
 | dark | bom.validation-error | 0.7066 |
 | light | payroll.settings | 0.7069 |
 | light | funds-flow.default | 0.7070 |
+| light | voucher-type-pick.other | 0.7075 |
 | hc | payroll.employee-refused | 0.7077 |
 | dark | balance-sheet.voucher-audit-loading | 0.7083 |
 | dark | sales-invoice.saved | 0.7088 |
@@ -853,6 +855,7 @@
 | hc | ai.quick-entry.read-failed | 0.7410 |
 | light | purchase.reverse-charge-no-date | 0.7415 |
 | light | balance-sheet.group | 0.7416 |
+| dark | voucher-type-pick.other | 0.7420 |
 | hc | payroll.attendance-autofill | 0.7422 |
 | hc | payroll.attendance | 0.7423 |
 | hc | payroll.attendance-list | 0.7423 |
@@ -1311,6 +1314,7 @@
 | dark | security.encrypt | 0.8417 |
 | light | cheque-book.print-form | 0.8422 |
 | light | lan.on | 0.8423 |
+| hc | voucher-type-pick.sales | 0.8424 |
 | light | security.change-password | 0.8425 |
 | light | security.encrypt | 0.8426 |
 | light | ai.purchase-bill.error | 0.8428 |
@@ -1356,12 +1360,14 @@
 | light | start.recent | 0.8608 |
 | dark | hi.setup.welcome | 0.8610 |
 | hc | setup.rail | 0.8619 |
+| light | voucher-type-pick.sales | 0.8622 |
 | light | gst.gstr3b-not-loaded | 0.8623 |
 | light | gst.gstr1-not-loaded | 0.8627 |
 | dark | gst.gstr3b-not-loaded | 0.8637 |
 | dark | gst.gstr1-not-loaded | 0.8639 |
 | dark | payroll.not-maintained | 0.8641 |
 | light | lan.joined | 0.8645 |
+| dark | voucher-type-pick.sales | 0.8655 |
 | light | payroll.not-maintained | 0.8658 |
 | dark | review.empty | 0.8660 |
 | light | review.empty | 0.8660 |
@@ -7451,6 +7457,18 @@ SSIM 0.6662
 </tr>
 </table>
 
+## hc / voucher-type-pick.other
+
+SSIM 0.6665
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/hc/voucher-type-pick.other.webp" width="480" alt="mock hc voucher-type-pick.other"></td>
+<td><img src="app-captures/hc/voucher-type-pick.other.webp" width="480" alt="app hc voucher-type-pick.other"></td>
+</tr>
+</table>
+
 ## light / import.checking
 
 SSIM 0.6671
@@ -9623,6 +9641,18 @@ SSIM 0.7070
 </tr>
 </table>
 
+## light / voucher-type-pick.other
+
+SSIM 0.7075
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/light/voucher-type-pick.other.webp" width="480" alt="mock light voucher-type-pick.other"></td>
+<td><img src="app-captures/light/voucher-type-pick.other.webp" width="480" alt="app light voucher-type-pick.other"></td>
+</tr>
+</table>
+
 ## hc / payroll.employee-refused
 
 SSIM 0.7077
@@ -11600,6 +11630,18 @@ SSIM 0.7416
 <tr>
 <td><img src="mock-v2/captures/states/light/balance-sheet.group.webp" width="480" alt="mock light balance-sheet.group"></td>
 <td><img src="app-captures/light/balance-sheet.group.webp" width="480" alt="app light balance-sheet.group"></td>
+</tr>
+</table>
+
+## dark / voucher-type-pick.other
+
+SSIM 0.7420
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/dark/voucher-type-pick.other.webp" width="480" alt="mock dark voucher-type-pick.other"></td>
+<td><img src="app-captures/dark/voucher-type-pick.other.webp" width="480" alt="app dark voucher-type-pick.other"></td>
 </tr>
 </table>
 
@@ -17099,6 +17141,18 @@ SSIM 0.8423
 </tr>
 </table>
 
+## hc / voucher-type-pick.sales
+
+SSIM 0.8424
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/hc/voucher-type-pick.sales.webp" width="480" alt="mock hc voucher-type-pick.sales"></td>
+<td><img src="app-captures/hc/voucher-type-pick.sales.webp" width="480" alt="app hc voucher-type-pick.sales"></td>
+</tr>
+</table>
+
 ## light / security.change-password
 
 SSIM 0.8425
@@ -17639,6 +17693,18 @@ SSIM 0.8619
 </tr>
 </table>
 
+## light / voucher-type-pick.sales
+
+SSIM 0.8622
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/light/voucher-type-pick.sales.webp" width="480" alt="mock light voucher-type-pick.sales"></td>
+<td><img src="app-captures/light/voucher-type-pick.sales.webp" width="480" alt="app light voucher-type-pick.sales"></td>
+</tr>
+</table>
+
 ## light / gst.gstr3b-not-loaded
 
 SSIM 0.8623
@@ -17708,6 +17774,18 @@ SSIM 0.8645
 <tr>
 <td><img src="mock-v2/captures/states/light/lan.joined.webp" width="480" alt="mock light lan.joined"></td>
 <td><img src="app-captures/light/lan.joined.webp" width="480" alt="app light lan.joined"></td>
+</tr>
+</table>
+
+## dark / voucher-type-pick.sales
+
+SSIM 0.8655
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/dark/voucher-type-pick.sales.webp" width="480" alt="mock dark voucher-type-pick.sales"></td>
+<td><img src="app-captures/dark/voucher-type-pick.sales.webp" width="480" alt="app dark voucher-type-pick.sales"></td>
 </tr>
 </table>
 

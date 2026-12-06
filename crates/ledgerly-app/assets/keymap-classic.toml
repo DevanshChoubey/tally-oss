@@ -51,6 +51,9 @@ new-rejection-out = ["Ctrl+F5"]
 new-physical-stock = ["Ctrl+F7"]
 new-sales-order = ["Ctrl+F8"]
 new-purchase-order = ["Ctrl+F9"]
+# F10 Other Vouchers: "Create Voucher > press F10 (Other Vouchers) > type or select"
+# (help.tallysolutions.com/inventory-entry-tally/, read 2026-12-06), round s37.
+other-vouchers = ["F10"]
 
 # Context and screens.
 change-period = ["F2"]

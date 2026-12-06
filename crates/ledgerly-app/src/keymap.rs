@@ -101,6 +101,10 @@ pub enum Action {
     NewSalesOrder,
     /// Create a purchase order (round s25).
     NewPurchaseOrder,
+    /// F10, Other Vouchers: the list of every active voucher type to enter a new voucher in
+    /// ("Create Voucher > press F10 (Other Vouchers) > type or select", help.tallysolutions.com/
+    /// inventory-entry-tally/, read 2026-12-06; round s37).
+    OtherVouchers,
     /// Change the date or the report period.
     ChangePeriod,
     /// Switch or select the company.
@@ -177,6 +181,7 @@ impl Action {
         Action::NewPhysicalStock,
         Action::NewSalesOrder,
         Action::NewPurchaseOrder,
+        Action::OtherVouchers,
         Action::ChangePeriod,
         Action::SwitchCompany,
         Action::CompanyFeatures,
@@ -226,6 +231,7 @@ impl Action {
             Action::NewPhysicalStock => "new-physical-stock",
             Action::NewSalesOrder => "new-sales-order",
             Action::NewPurchaseOrder => "new-purchase-order",
+            Action::OtherVouchers => "other-vouchers",
             Action::ChangePeriod => "change-period",
             Action::SwitchCompany => "switch-company",
             Action::CompanyFeatures => "company-features",
@@ -282,6 +288,7 @@ impl Action {
             Action::NewPhysicalStock => "New physical stock",
             Action::NewSalesOrder => "New sales order",
             Action::NewPurchaseOrder => "New purchase order",
+            Action::OtherVouchers => "Other vouchers",
             Action::ChangePeriod => "Change date or period",
             Action::SwitchCompany => "Switch company",
             Action::CompanyFeatures => "Company features",

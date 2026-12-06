@@ -302,7 +302,7 @@ impl Screen for VoucherEntryScreen {
 /// Create Voucher > F5 (Payment)"
 /// (<https://help.tallysolutions.com/tally-prime/accounting/payments-and-receipts-tally/>, read
 /// 2026-12-01).
-const VOUCHER_KEYS: [Action; 16] = [
+const VOUCHER_KEYS: [Action; 17] = [
     Action::NewContra,
     Action::NewPayment,
     Action::NewReceipt,
@@ -319,6 +319,7 @@ const VOUCHER_KEYS: [Action; 16] = [
     Action::NewPhysicalStock,
     Action::NewSalesOrder,
     Action::NewPurchaseOrder,
+    Action::OtherVouchers,
 ];
 
 impl VoucherEntryScreen {

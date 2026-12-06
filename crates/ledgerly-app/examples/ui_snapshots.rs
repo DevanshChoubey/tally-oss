@@ -573,6 +573,9 @@ enum Fixture {
     GodavariPrintAfterSave,
     /// The sample company on the standard desktop keys: the mock's `keys.standard-in-use`.
     GodavariStandardKeys,
+    /// The sample company with a second Sales voucher type, "Cash Sales" (round s37): the mock's
+    /// `voucher-type-pick.sales` and `voucher-type-pick.other`.
+    GodavariTwoSalesTypes,
     /// The sample company with SI/0412's IRN recorded from the IRP response
     /// ([`sample_irn_response`]) and the invoice then re-dated 15 Nov, so its QR code no longer
     /// matches it: the mock's `balance-sheet.voucher-irn-mismatch`.
@@ -796,6 +799,7 @@ impl Fixture {
             Fixture::GodavariRcmMore => Some(godavari_rcm_more_file(dir)),
             Fixture::GodavariPrintAfterSave => Some(godavari_print_after_save_file(dir)),
             Fixture::GodavariStandardKeys => Some(godavari_standard_keys_file(dir)),
+            Fixture::GodavariTwoSalesTypes => Some(godavari_two_sales_types_file(dir)),
             Fixture::GodavariIrnMismatch => Some(godavari_irn_file(dir, false)),
             Fixture::GodavariIrnCancelled => Some(godavari_irn_file(dir, true)),
             Fixture::GodavariEInvoicing => Some(godavari_einvoicing_file(dir)),
@@ -956,6 +960,7 @@ impl Fixture {
                     | Fixture::GodavariRcmMore
                     | Fixture::GodavariPrintAfterSave
                     | Fixture::GodavariStandardKeys
+                    | Fixture::GodavariTwoSalesTypes
                     | Fixture::GodavariIrnMismatch
                     | Fixture::GodavariIrnCancelled
                     | Fixture::GodavariEInvoicing
@@ -1122,6 +1127,7 @@ impl Fixture {
             | Fixture::GodavariRcmMore
             | Fixture::GodavariPrintAfterSave
             | Fixture::GodavariStandardKeys
+            | Fixture::GodavariTwoSalesTypes
             | Fixture::GodavariShortStock
             | Fixture::GodavariGodowns
             | Fixture::GodavariFactory
@@ -1745,6 +1751,32 @@ fn godavari_standard_keys_file(dir: &Path) -> Api {
     match api.alter_company(&company) {
         Ok(ledgerly_core::Outcome::Value(())) => api,
         other => panic!("the preset was not stored: {other:?}"),
+    }
+}
+
+/// The sample company with a second Sales type, "Cash Sales", numbered CS/ (round s37).
+fn godavari_two_sales_types_file(dir: &Path) -> Api {
+    let mut api = godavari_company_file(dir);
+    let sales = match api.books() {
+        Ok(ledgerly_core::Outcome::Value(b)) => b
+            .masters
+            .voucher_types
+            .values()
+            .find(|t| t.base == ledgerly_model::BaseVoucherKind::Sales)
+            .unwrap()
+            .clone(),
+        other => panic!("no books: {other:?}"),
+    };
+    let mut cash = ledgerly_model::VoucherType {
+        id: ledgerly_core::VoucherTypeId(0),
+        name: "Cash Sales".to_owned(),
+        tally: None,
+        ..sales
+    };
+    "CS/".clone_into(&mut cash.numbering.prefix);
+    match api.execute(ledgerly_api::Command::CreateVoucherType(cash)) {
+        Ok(ledgerly_core::Outcome::Value(_)) => api,
+        other => panic!("the Cash Sales type was not created: {other:?}"),
     }
 }
 
@@ -6056,6 +6088,17 @@ fn light_shots() -> Vec<Shot> {
         shot("keys.standard", &[palette])
             .query("Keyboard map")
             .then(&[(Key::Enter, NONE), (Key::Num2, NONE)]),
+        // Round s37: the mock's `voucher-type-pick.sales`: F8 with two active Sales types lists
+        // them; and `voucher-type-pick.other`: F10 on the new invoice lists every active type.
+        shot("voucher-type-pick.sales", &[(Key::F8, NONE)])
+            .on(Fixture::GodavariTwoSalesTypes)
+            .expect("Select voucher type", Some("Sales")),
+        shot(
+            "voucher-type-pick.other",
+            &[(Key::F8, NONE), (Key::Enter, NONE), (Key::F10, NONE)],
+        )
+        .on(Fixture::GodavariTwoSalesTypes)
+        .expect("Other Vouchers", Some("Contra")),
         // The mock's `keys.standard-in-use` (round s35): a company on the standard keys, its tab.
         shot("keys.standard-in-use", &[palette])
             .on(Fixture::GodavariStandardKeys)

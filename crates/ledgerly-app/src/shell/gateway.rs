@@ -102,13 +102,21 @@ impl GatewayScreen {
     /// The screen `target` opens, or `None` with a notice saying why it opens nothing.
     fn open(&mut self, target: &HomeTarget, ctx: &AppCtx) -> Option<Box<dyn Screen>> {
         let opened = match target {
-            HomeTarget::SalesInvoice => {
-                books(ctx).and_then(|b| navigate::sales_screen(b, navigate::today()))
-            }
-            HomeTarget::Receipt => books(ctx)
-                .and_then(|b| entry_screen(b, BaseVoucherKind::Receipt, navigate::today())),
-            HomeTarget::Payment => books(ctx)
-                .and_then(|b| entry_screen(b, BaseVoucherKind::Payment, navigate::today())),
+            HomeTarget::SalesInvoice => books(ctx).and_then(|b| {
+                navigate::kind_screen(b, BaseVoucherKind::Sales, || {
+                    navigate::sales_screen(b, navigate::today())
+                })
+            }),
+            HomeTarget::Receipt => books(ctx).and_then(|b| {
+                navigate::kind_screen(b, BaseVoucherKind::Receipt, || {
+                    entry_screen(b, BaseVoucherKind::Receipt, navigate::today())
+                })
+            }),
+            HomeTarget::Payment => books(ctx).and_then(|b| {
+                navigate::kind_screen(b, BaseVoucherKind::Payment, || {
+                    entry_screen(b, BaseVoucherKind::Payment, navigate::today())
+                })
+            }),
             HomeTarget::BalanceSheet { .. } => navigate::open_report(ReportKind::BalanceSheet, ctx),
             HomeTarget::DayBook => navigate::open_report(ReportKind::DayBook, ctx),
             // A composition company files CMP-08, not GSTR-1 and GSTR-3B (CGST Act s.10).
@@ -127,7 +135,9 @@ impl GatewayScreen {
             // The bill reader is not built, so F9 opens the typed purchase form, as the sidebar's
             // Purchase row (F9) does.
             HomeTarget::PurchaseFromBill => books(ctx).and_then(|b| {
-                navigate::invoice_screen(b, BaseVoucherKind::Purchase, navigate::today())
+                navigate::kind_screen(b, BaseVoucherKind::Purchase, || {
+                    navigate::invoice_screen(b, BaseVoucherKind::Purchase, navigate::today())
+                })
             }),
             HomeTarget::DescribeTransaction => Err(not_yet("describing a transaction")),
             HomeTarget::PendingIms => Err(not_yet("the invoice management system list")),

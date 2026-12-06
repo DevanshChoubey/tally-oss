@@ -297,7 +297,8 @@ fn rebinding_round_trips_through_toml() {
     let mut km = classic();
     km.rebind(
         Action::Save,
-        vec![f(Key::S).with_ctrl().with_shift(), f(Key::F10)],
+        // F13: a key no preset binds (round s37 gave F10 to Other Vouchers).
+        vec![f(Key::S).with_ctrl().with_shift(), f(Key::F13)],
     )
     .unwrap();
     km.rebind(Action::NewPayment, vec![]).unwrap();
@@ -307,7 +308,7 @@ fn rebinding_round_trips_through_toml() {
         back.action_for(f(Key::S).with_ctrl().with_shift()),
         Some(Action::Save)
     );
-    assert_eq!(back.action_for(f(Key::F10)), Some(Action::Save));
+    assert_eq!(back.action_for(f(Key::F13)), Some(Action::Save));
     // The old Ctrl+A is free again and F5 is unbound.
     assert_eq!(back.action_for(f(Key::A).with_ctrl()), None);
     assert_eq!(back.chords(Action::NewPayment), []);
@@ -412,9 +413,10 @@ fn rebinding_to_a_taken_chord_fails_and_changes_nothing() {
 fn rebinding_an_action_to_its_own_chord_is_fine() {
     // provenance: derived — an action's own old chords are replaced, not a conflict.
     let mut km = classic();
-    km.rebind(Action::NewPayment, vec![f(Key::F5), f(Key::F10)])
+    // F13: a key no preset binds (round s37 gave F10 to Other Vouchers).
+    km.rebind(Action::NewPayment, vec![f(Key::F5), f(Key::F13)])
         .unwrap();
-    assert_eq!(km.action_for(f(Key::F10)), Some(Action::NewPayment));
+    assert_eq!(km.action_for(f(Key::F13)), Some(Action::NewPayment));
 }
 
 #[test]
@@ -530,11 +532,12 @@ fn consume_action_checks_only_that_action() {
 
 #[test]
 fn a_rebound_key_is_what_consume_reads() {
-    // provenance: derived — rebinding changes what a press means.
+    // provenance: derived — rebinding changes what a press means. F13 is a key no preset binds
+    // (round s37 gave F10 to Other Vouchers, so a rebind onto F10 is now a conflict).
     let mut km = classic();
-    km.rebind(Action::Save, vec![f(Key::F10)]).unwrap();
+    km.rebind(Action::Save, vec![f(Key::F13)]).unwrap();
     assert_eq!(
-        consumed(&km, press(Key::F10, Modifiers::NONE)),
+        consumed(&km, press(Key::F13, Modifiers::NONE)),
         Some(Action::Save)
     );
     assert_eq!(consumed(&km, press(Key::A, Modifiers::COMMAND)), None);

@@ -3129,6 +3129,20 @@
    "description": "T on a budget: the Trial Balance for the Period of Budget with the budget's Budget, Actuals and Budget Variance columns. Actuals is each row's closing balance; Indirect Expenses has its budgets only on ledgers under it, so its Budget and Variance are not shown and a note says why."
   },
   {
+   "id": "voucher-type-pick.sales",
+   "kind": "happy",
+   "hash": "screen=voucher-type-pick&state=sales",
+   "title": "Select voucher type, sales",
+   "description": "F8 when the company has more than one active Sales voucher type: the list of them to pick the one the new voucher is entered in."
+  },
+  {
+   "id": "voucher-type-pick.other",
+   "kind": "happy",
+   "hash": "screen=voucher-type-pick&state=other",
+   "title": "Other vouchers",
+   "description": "F10 on a voucher screen: every active voucher type, to type or select the one the new voucher is entered in."
+  },
+  {
    "id": "budget-list.default",
    "kind": "happy",
    "hash": "screen=budget-list&state=default",

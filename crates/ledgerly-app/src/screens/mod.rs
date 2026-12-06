@@ -54,4 +54,5 @@ pub mod tds;
 pub mod unpaid_bills;
 pub mod voucher_entry;
 pub mod voucher_sheet;
+pub mod voucher_type_pick;
 pub mod wire;
