@@ -44,6 +44,10 @@ fn notice_of(note: &VoucherNote, tr: &Tr) -> (String, Option<VoucherId>) {
             Some(v.id),
         ),
         VoucherNote::SavedUnread(id) => (tr.t("voucher.note.saved_unread"), Some(*id)),
+        VoucherNote::Altered(v) => (
+            tr.tf("voucher.note.altered", &[("voucher", &voucher_words(v))]),
+            Some(v.id),
+        ),
         VoucherNote::Cancelled(v) => (
             tr.tf("voucher.note.cancelled", &[("voucher", &voucher_words(v))]),
             Some(v.id),

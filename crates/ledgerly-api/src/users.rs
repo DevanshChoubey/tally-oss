@@ -276,6 +276,8 @@ fn needs(event: &Event) -> Vec<(Facility, Action, Option<Date>)> {
         Event::StatementImported(_)
         | Event::MatchConfirmed(_)
         | Event::BankStatementStored { .. } => vec![(Facility::Banking, Action::Create, None)],
+        // Taking back a confirmed match changes banking work already done.
+        Event::MatchRemoved(_) => vec![(Facility::Banking, Action::Alter, None)],
         // An IRN or e-way bill record is GST compliance work, as the IMS and filing records are.
         Event::Gstr2bImported { .. }
         | Event::ImsActionRecorded { .. }

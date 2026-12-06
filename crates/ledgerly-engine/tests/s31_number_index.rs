@@ -361,6 +361,7 @@ fn apply(b: &mut Books, index: &mut NumberIndex, events: &[Event]) {
             | Event::PeriodLocked { .. }
             | Event::StatementImported(_)
             | Event::MatchConfirmed(_)
+            | Event::MatchRemoved(_)
             | Event::AiProposalRecorded(_)
             | Event::BankStatementStored { .. }
             | Event::Gstr2bImported { .. }

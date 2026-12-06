@@ -116,6 +116,7 @@ pub(super) fn changes_of(rec: &AuditRecord) -> Result<Vec<Change>, ReportError> 
         | Event::AiActivityRecorded(_)
         | Event::EDocRecorded(_)
         | Event::MatchConfirmed(_)
+        | Event::MatchRemoved(_)
         | Event::AiProposalRecorded(_) => {}
     }
     Ok(out)

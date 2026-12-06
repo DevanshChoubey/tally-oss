@@ -46,6 +46,7 @@ fn stored_name(records: &[AuditRecord], user: UserId) -> Option<String> {
         | Event::PeriodLocked { .. }
         | Event::StatementImported(_)
         | Event::MatchConfirmed(_)
+        | Event::MatchRemoved(_)
         | Event::AiProposalRecorded(_)
         | Event::BankStatementStored { .. }
         | Event::Gstr2bImported { .. }
@@ -188,6 +189,7 @@ pub(crate) fn accepted_drafts(records: &[AuditRecord]) -> BTreeMap<VoucherId, Ai
             | Event::PeriodLocked { .. }
             | Event::StatementImported(_)
             | Event::MatchConfirmed(_)
+            | Event::MatchRemoved(_)
             | Event::AiProposalRecorded(_)
             | Event::BankStatementStored { .. }
             | Event::Gstr2bImported { .. }

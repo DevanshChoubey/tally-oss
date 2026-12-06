@@ -62,6 +62,10 @@ pub enum Event {
     StatementImported(BankStatementId),
     /// The user confirmed a bank match.
     MatchConfirmed(BankMatch),
+    /// A confirmed bank match was removed (round s32): an alteration cleared the bank date of the
+    /// matched voucher's bank lines, so its statement lines are unreconciled again. Holds the
+    /// match as it was confirmed.
+    MatchRemoved(BankMatch),
     /// An assistant proposal and the user's response.
     AiProposalRecorded(ProposalRecord),
     /// A bank statement file was imported and verified, with everything needed to rebuild it

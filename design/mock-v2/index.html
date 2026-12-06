@@ -614,6 +614,7 @@ body.reduce-motion .skel{animation:none;background-image:none}
  {"id":"day-book.delete-refused","kind":"error","hash":"screen=day-book&state=delete-refused","title":"Day book, a sale is not deleted","description":"Alt+D on a sales voucher: the engine refuses, so the question gives its reason and offers no Delete."},
  {"id":"day-book.type-list","kind":"happy","hash":"screen=day-book&state=type-list","title":"Day book, choosing a voucher type","description":"F4: the company's voucher types with All voucher types first. Typing filters the list, Enter chooses, Esc closes it."},
  {"id":"day-book.type","kind":"happy","hash":"screen=day-book&state=type","title":"Day book, one voucher type","description":"After F4 and Sales: only sales vouchers, and their total, which a list of mixed types does not have."},
+ {"id":"day-book.altered","kind":"happy","hash":"screen=day-book&state=altered","title":"Day book, voucher altered","description":"After Ctrl+A on JV/0032 altered to 15,500.00: back in the day book, the row shows the new amount and the notice says the voucher was altered."},
  {"id":"day-book.cancelled","kind":"happy","hash":"screen=day-book&state=cancelled","title":"Day book, voucher cancelled","description":"After Enter: PB/0144 keeps its number and has no amounts, and the notice says so and offers to open it."},
  {"id":"gst.gstr1","kind":"happy","hash":"screen=gst&state=gstr1","title":"GSTR-1, November","description":"Sections built from sales vouchers with exception buckets: Ready, Not relevant, Mismatch, Needs correction."},
  {"id":"gst.gstr1-correction","kind":"validation-error","hash":"screen=gst&state=gstr1-correction","title":"GSTR-1, needs correction","description":"An item with no HSN code holds back the HSN summary; drill to the master to fix."},
@@ -752,6 +753,7 @@ body.reduce-motion .skel{animation:none;background-image:none}
  {"id": "journal.default", "kind": "happy", "hash": "screen=journal&state=default", "title": "Journal, reclassify freight", "description": "JV/0033 moves freight paid from Purchases to Freight inward: debits and credits both 1,840.00."},
  {"id": "journal.save-ask", "kind": "happy", "hash": "screen=journal&state=save-ask", "title": "Journal, Save? after the narration", "description": "Enter on the narration asks Save? first: Enter again saves, Esc keeps editing with the keyboard in the narration. Ctrl+A saves at once."},
  {"id":"journal.number-taken","kind":"validation-error","hash":"screen=journal&state=number-taken","title":"Journal, the number was taken","description":"Another computer saved JV/0033 first: the voucher says its new number and is saved again."},
+ {"id": "journal.alter", "kind": "happy", "hash": "screen=journal&state=alter", "title": "Journal alteration", "description": "Enter on JV/0032 in the day book: the saved journal opens on the entry screen with its date, lines and narration. The number stays; Ctrl+A saves the change, Esc goes back without asking while nothing changed."},
  {"id":"journal.discard-ask","kind":"happy","hash":"screen=journal&state=discard-ask","title":"Journal, discard question","description":"Esc on a changed voucher: discard it or keep editing. Every voucher screen asks the same."},
  {"id": "journal.validation-error", "kind": "validation-error", "hash": "screen=journal&state=validation-error", "title": "Journal, does not balance", "description": "Debits 1,840.00 against credits 1,480.00: the difference is shown and Save stays blocked."},
  {"id": "journal.bill-wise", "kind": "happy", "hash": "screen=journal&state=bill-wise", "title": "Journal, bill-wise details", "description": "A journal books a Vardhaman Logistics bill: its credit line opens the bill-wise details with the party's open bills from the engine, and the bill is typed as a New Ref, VL/902 for 1,840.00, under Other references."},
@@ -783,6 +785,7 @@ body.reduce-motion .skel{animation:none;background-image:none}
  {"id": "stock-summary.default", "kind": "happy", "hash": "screen=stock-summary&state=default", "title": "Stock summary", "description": "Each item with quantity from the stock engine, cost and value; the total is the balance sheet's closing stock."},
  {"id": "stock-summary.provisional", "kind": "error", "hash": "screen=stock-summary&state=provisional", "title": "Stock summary, provisional item", "description": "Steel pickaxe went 30 nos below zero on 19 Nov and is back to 70: its value is kept and marked Provisional, and so is the total."},
  {"id": "cost-centres.default", "kind": "happy", "hash": "screen=cost-centres&state=default", "title": "Cost category summary", "description": "Each cost category with its centres and sub-centres: debit and credit of the allocations in the period and the closing balance, from the report engine."},
+ {"id": "cost-centres.ledger-breakup", "kind": "happy", "hash": "screen=cost-centres&state=ledger-breakup", "title": "Ledger break-up", "description": "The palette's Ledger Break-up row for Freight inward: each cost category with the centres the ledger was allocated to in the period."},
  {"id": "cost-centres.breakup", "kind": "happy", "hash": "screen=cost-centres&state=breakup", "title": "Cost centre break-up", "description": "Enter on Pune: the ledgers allocated to it, under their groups, with the centre's total."},
  {"id": "forex.default", "kind": "happy", "hash": "screen=forex&state=default", "title": "Unadjusted forex gain/loss", "description": "Each bill and ledger open in a foreign currency, with its foreign amount, its rate of exchange and the Forex Rate of the day, and the gain or loss the adjustment journal would take to the forex ledger, from the report engine."},
  {"id": "forex.ledger", "kind": "happy", "hash": "screen=forex&state=ledger", "title": "Ledger forex gain/loss statement", "description": "Enter on Gulf Agro Imports: the bills of one ledger with their foreign amount, rate of exchange, Forex Rate and gain or loss, from the report engine."},
@@ -3291,15 +3294,18 @@ SCREENS['balance-sheet']={title:'Balance sheet',default:'default',
    body=orderVoucher(st);
   } else {
    const v=VCH[vid]; const ps=postings(v);
+   /* S32: Enter opens a voucher in alteration mode (help.tallysolutions.com/edit-log-for-masters-transactions/, read
+      2026-12-06); one the accounting entry screen cannot hold opens here for display, and the Audit card says why in the
+      app's words. */
    body=`${edocNote(st,v)}${st==='voucher-einvoice-exported'?`<div class="note" role="status" style="margin-bottom:12px">${ic('info')}<span>Exported the e-invoice JSON (INV-01) to ~/Documents/e-invoice-SI-0412.json. Upload it on the government portal's bulk page; nothing is sent from here.</span></div>`:''}<div class="grid g-main"><div class="card" id="report-body"><div class="vhead"><div class="fld"><label>Type</label><div class="ro">${v.type}</div></div><div class="fld"><label>Number</label><div class="ro">${v.id}</div></div><div class="fld"><label>Date</label><div class="ro">${fmtDate(v.date)}</div></div><div class="fld"><label>Status</label><div class="ro">${badge('Posted','b-ok','check')}</div></div></div>
     ${v.lines?`<table class="t"><thead><tr><th>Item</th><th class="num">Qty</th><th class="num">Rate</th><th class="num">Amount</th></tr></thead><tbody>${v.lines.map(([it,q,r])=>`<tr><td>${esc(ITEM[it].name)}</td><td class="num">${q} ${ITEM[it].unit}</td><td class="num">${inr(r)}</td><td class="num">${inr(q*r)}</td></tr>`).join('')}</tbody></table>`:''}
     <table class="t" style="margin-top:8px"><thead><tr><th>Ledger posting ${prov('eng','engine')}</th><th class="num">Debit</th><th class="num">Credit</th></tr></thead><tbody>
     ${ps.map(([lid,a])=>`<tr><td>${esc(LED[lid].name)}</td><td class="num">${a>0?inr(a):''}</td><td class="num">${a<0?inr(-a):''}</td></tr>`).join('')}
     <tr class="total"><td>Total</td><td class="num">${inr(ps.filter(x=>x[1]>0).reduce((s,x)=>s+x[1],0))}</td><td class="num">${inr(-ps.filter(x=>x[1]<0).reduce((s,x)=>s+x[1],0))}</td></tr></tbody></table>
     ${st==='voucher-price-level'?`<p class="meta" style="padding:10px 16px">Price Level: Dealer</p>`:''}<p class="meta" style="padding:10px 16px">Narration: ${esc(v.narr||'none')}</p></div>
-    <div><div class="card pad"><h2>Audit</h2><ul class="t2" style="padding-left:18px;margin:0;display:grid;gap:6px"><li>Created ${fmtDate(v.date)} by ${esc(v.by)}${v.ai?` from an AI draft (${esc(v.ai)}), accepted with 0 edits`:', typed by hand'}.</li><li>Not altered since. ${v.date&&ddiff(v.date,CO.lock)<=0?'Period locked.':'Alter is allowed: the period is open.'}</li><li>Read-only here. ${kb('Ctrl+Enter')} alters, ${kb('Alt+X')} cancels with a reason.</li></ul></div>${v.type==='Sales'||v.type==='Credit note'?edocCard(st,v):''}</div></div></div>`;
+    <div><div class="card pad"><h2>Audit</h2><ul class="t2" style="padding-left:18px;margin:0;display:grid;gap:6px"><li>Created ${fmtDate(v.date)} by ${esc(v.by)}${v.ai?` from an AI draft (${esc(v.ai)}), accepted with 0 edits`:', typed by hand'}.</li><li>Not altered since. ${v.date&&ddiff(v.date,CO.lock)<=0?'Period locked.':'Alter is allowed: the period is open.'}</li><li>${['Sales','Purchase','Credit note','Debit note'].includes(v.type)?'Read-only here: sales, purchase and note vouchers carry party, GST and invoice details and are entered on the invoice screen.':'Read-only here.'}</li></ul></div>${v.type==='Sales'||v.type==='Credit note'?edocCard(st,v):''}</div></div></div>`;
   }
-  if(st==='voucher-audit-loading')body=body.replace(/(<h2>Audit<\/h2>)<ul class="t2"[^>]*>[\s\S]*?<\/ul>/,(m,h)=>h+skelLines('Loading Audit',3,[88,62,74])+`<p class="t2" style="margin:6px 0 0">Read-only here. Altering a voucher from a report is not available yet.</p>`);
+  if(st==='voucher-audit-loading')body=body.replace(/(<h2>Audit<\/h2>)<ul class="t2"[^>]*>[\s\S]*?<\/ul>/,(m,h)=>h+skelLines('Loading Audit',3,[88,62,74])+`<p class="t2" style="margin:6px 0 0">Read-only here: sales, purchase and note vouchers carry party, GST and invoice details and are entered on the invoice screen.</p>`);
   return head+body;
  },
  mount(){if(!$('#bs tr.sel[data-row]')){const r=$('#bs tr[data-row]');r&&r.classList.add('sel')}},
@@ -3347,7 +3353,7 @@ function orderVoucher(st){
     ${done?`<p class="meta" style="padding:10px 16px">Pre-closed: ${esc(kit.name)}, 6 ${esc(kit.unit)} on 21 Nov 2026 · Customer closed the season</p>`:''}
     <table class="t" style="margin-top:8px"><thead><tr><th>Ledger posting ${prov('eng','engine')}</th><th class="num">Debit</th><th class="num">Credit</th></tr></thead><tbody>
     <tr class="total"><td>Total</td><td class="num">${inr(0)}</td><td class="num">${inr(0)}</td></tr></tbody></table></div>
-    <div><div class="card pad"><h2>Audit</h2><ul class="t2" style="padding-left:18px;margin:0;display:grid;gap:6px"><li>Created 21 Nov 2026 by Ananya K., typed by hand.</li><li>${done?'Altered 21 Nov 2026 by Ananya K.':'Not altered since.'}</li><li>Read-only here. Altering a voucher from a report is not available yet.</li></ul></div>${card}</div></div>`;}
+    <div><div class="card pad"><h2>Audit</h2><ul class="t2" style="padding-left:18px;margin:0;display:grid;gap:6px"><li>Created 21 Nov 2026 by Ananya K., typed by hand.</li><li>${done?'Altered 21 Nov 2026 by Ananya K.':'Not altered since.'}</li><li>Read-only here: this voucher type holds stock or order lines, not accounting lines.</li></ul></div>${card}</div></div>`;}
 
 /* ---------- day book ---------- */
 function vParticulars(v){if(v.type==='Sales')return LED[v.party].name;const money=['cash','saptagiri','mulacur'];const d=v.dr[0][0];
@@ -3357,12 +3363,14 @@ SCREENS['day-book']={title:'Day book',default:'default',
   const day=st==='empty'?'21-11-2026':'20-11-2026', gone=st==='cancelled'?'PB/0144':null;
   /* s30 F-24: F4 lists one voucher type, with its total (help.tallysolutions.com/day-book-tally/, read 2026-12-05). */
   const one=st==='type'?'Sales':null, month=st==='month'||st==='type'||st==='type-list';
-  const list=month?VOUCHERS.filter(v=>!one||v.type===one):VOUCHERS.filter(v=>v.date===day);
+  /* S32: day-book.altered: JV/0032 altered from 15,333.00 to 15,500.00 on both lines. */
+  const VS=st==='altered'?VOUCHERS.map(v=>v.id==='JV/0032'?{...v,dr:[['dep',R(15500)]],cr:[['plant',R(15500)]]}:v):VOUCHERS;
+  const list=month?VS.filter(v=>!one||v.type===one):VS.filter(v=>v.date===day);
   const head=phead([['Home',hashFor('home')],['Day book']],'Day book',month?`${one?one+' · ':''}1 to 20 Nov 2026 · every voucher, in order`:`${fmtDate(day)} · ${kb('F2')} another date · ${kb('Alt+F2')} a period`,
    `<div class="tabs" style="margin:0;border:0"><button data-go="${hashFor('day-book','default')}" aria-selected="${!month}">Day</button><button data-go="${hashFor('day-book','month')}" aria-selected="${month}">November</button></div>`)+(st==='type-list'?`<div style="display:flex;align-items:center;gap:8px;margin:0 0 10px">Voucher type<div><input type="text" aria-label="Voucher type" placeholder="All voucher types" style="width:260px">${payList('Voucher type',[['All voucher types'],['Contra'],['Credit Note'],['Debit Note'],['Journal'],['Payment'],['Purchase'],['Receipt'],['Sales']],0)}</div></div>`:'');
   if(!list.length)return head+`<div class="card"><div class="empty">${ic('book')}<h2>No vouchers on ${fmtDate(day)} yet</h2><p>Start with a voucher key. Every voucher you save lands here, with who entered it.</p><div class="actions"><button class="btn" data-go="${hashFor('sales-invoice')}">Sales ${kb('F8')}</button><button class="btn" data-go="${hashFor('purchase-bill')}">Purchase ${kb('F9')}</button><button class="btn" data-go="${hashFor('payment')}">Payment ${kb('F5')}</button><button class="btn" data-go="${hashFor('receipt')}">Receipt ${kb('F6')}</button></div></div></div>`;
   return head+`<div class="card"><table class="t" id="db"><thead><tr><th>Date</th><th>Type</th><th>No.</th><th>Particulars</th><th class="num">Amount</th><th>Entered by</th><th>Origin</th></tr></thead><tbody>
-   ${list.map((v,i)=>`<tr data-row="${v.id}" data-go="${hashFor('balance-sheet','voucher',{v:v.id,l:v.party||v.dr[0][0],g:LED[v.party||v.dr[0][0]].group})}" class="${(st==='cancel-question'||st==='cancelled'?v.id==='PB/0144':i===0)?'sel':''}"><td>${fmtDate(v.date)}</td><td class="t2">${v.type}</td><td>${v.id}</td><td>${esc(vParticulars(v))}<div class="meta">${esc(v.narr||'')}</div></td><td class="num">${inr(v.id===gone?0:vTotal(v))}</td><td class="t2">${esc(v.by)}</td>
+   ${list.map((v,i)=>`<tr data-row="${v.id}" data-go="${hashFor('balance-sheet','voucher',{v:v.id,l:v.party||v.dr[0][0],g:LED[v.party||v.dr[0][0]].group})}" class="${(st==='cancel-question'||st==='cancelled'?v.id==='PB/0144':st==='altered'?v.id==='JV/0032':i===0)?'sel':''}"><td>${fmtDate(v.date)}</td><td class="t2">${v.type}</td><td>${v.id}</td><td>${esc(vParticulars(v))}<div class="meta">${esc(v.narr||'')}</div></td><td class="num">${inr(v.id===gone?0:vTotal(v))}</td><td class="t2">${esc(v.by)}</td>
     <td>${v.id===gone?'<span class="meta">Typed</span> '+badge('Cancelled','b-n'):v.ai?(v.ai==='Bank rule'?badge('Bank rule','b-n','check'):badge(v.ai+', accepted','b-ai','spark')):v.attach?badge('Image attached','b-n','file'):'<span class="meta">Typed</span>'}</td></tr>`).join('')}
    <tr class="total"><td colspan="4">${list.length} vouchers</td>${one?`<td class="num">${inr(list.reduce((n,v)=>n+vTotal(v),0))}</td><td colspan="2"></td>`:'<td colspan="3"></td>'}</tr></tbody></table></div>
    ${AI_IN_RELEASE?`<p class="meta">An AI badge means a person accepted an AI draft; the voucher itself is ordinary and the engine computed its figures. ${kb('Ctrl+I')} on a row shows the original proposal.</p>`:''}`;
@@ -3375,9 +3383,10 @@ SCREENS['day-book']={title:'Day book',default:'default',
   const ask=(h,b,yes)=>{$('#overlay').innerHTML=`<div class="scrim"><div class="dialog" role="dialog" aria-label="${h}"><h2>${h}</h2><p class="t2">${b}</p><div class="actions">${yes?`<button class="btn">Keep it ${kb('Esc')}</button><button class="btn danger">${yes} ${kb('Enter')}</button>`:`<button class="btn">Close ${kb('Esc')}</button>`}</div></div></div>`};
   if(st==='cancel-question')ask('Cancel this voucher?','Purchase PB/0144 · Nilgiri Steel Traders · ₹1,18,000.00. It stays in the books with its number and no amounts.','Cancel the voucher');
   if(st==='delete-refused')ask('Delete this voucher?','Vouchers in a sales or GST document series cannot be deleted; cancel the voucher instead.');
-  if(st==='cancelled')toast('Cancelled Purchase PB/0144 · Nilgiri Steel Traders · ₹1,18,000.00. It keeps its number.',true,FREEZE!=null)},
+  if(st==='cancelled')toast('Cancelled Purchase PB/0144 · Nilgiri Steel Traders · ₹1,18,000.00. It keeps its number.',true,FREEZE!=null);
+  if(st==='altered')toast('Altered Journal JV/0032 · ₹15,500.00',true,FREEZE!=null)},
  back(st){return hashFor(st==='cancel-question'||st==='delete-refused'?'day-book':'home')},
- keys(){return [['','Day book'],['J / K','Move'],['Enter','Open voucher'],['Alt+X','Cancel'],['Alt+D','Delete'],['F2','Date'],['F4','Voucher type'],['Esc','Back']]}
+ keys(){return [['','Day book'],['J / K','Move'],['Enter','Alter voucher'],['Ctrl+Enter','Display voucher'],['Alt+X','Cancel'],['Alt+D','Delete'],['F2','Date'],['F4','Voucher type'],['Esc','Back']]}
 };
 
 /* ---------- GST returns ---------- */
@@ -4266,8 +4275,27 @@ function forexClassJournal(){
      <div class="taxrow tot"><span class="lab">Difference ${prov('eng','engine')}</span><span class="num">${inr(0)}</span></div></div></div></div>
   </div>`;
 }
+/* journal.alter (round s32): JV/0032 of the day book opened with Enter, in alteration mode
+   (help.tallysolutions.com/edit-log-for-masters-transactions/, read 2026-12-06: "Open such master or voucher in
+   alteration mode"); Ctrl+A saves (day-book-tally, read 2026-12-06). The type does not change and the number stays.
+   The stored lines: Depreciation Dr 15,333.00, Plant and machinery Cr 15,333.00. */
+function journalAlter(){
+  const line=(i,led,side,amt)=>`<tr class="${i===0?'active':''}"><td class="n">${i+1}</td><td><input value="${esc(LED[led].name)}" aria-label="Ledger"></td><td class="t2">${side}</td><td class="t2">${esc(groupOf(LED[led].group).name)}</td><td><input class="num" value="${inr(amt)}" aria-label="Amount"></td></tr>`;
+  return `${phead([['Home',hashFor('home')],['Day book',hashFor('day-book')],['Journal alteration JV/0032']],`Journal alteration <span class="t2" style="font-weight:500">JV/0032</span>`,'Altering the saved voucher of 20-11-2026 · Ctrl+A saves the change; the number stays',
+   `<button class="btn primary" data-cmd="save">${ic('save')}Save ${kb('Ctrl+A')}</button>`)}
+  ${vsheetOpen(`<div class="fld"><label>Date ${kb('F2')}</label><div class="ro">20 Nov 2026</div></div>`)}
+   <table class="lines"><thead><tr><th class="n">#</th><th>Ledger</th><th style="width:60px">Dr / Cr</th><th>Group</th><th class="num" style="width:170px">Amount</th></tr></thead><tbody>
+    ${line(0,'dep','Dr',R(15333))}${line(1,'plant','Cr',R(15333))}
+    <tr><td class="n">3</td><td><input placeholder="Next ledger, or Enter on empty to finish" aria-label="Ledger"></td><td></td><td></td><td></td></tr></tbody></table>
+   <div class="vfoot"><div class="stack"><div class="fld"><label>Narration</label><input value="Monthly depreciation, November"></div>
+     <div class="meta">Debit and credit agree.</div></div>
+    <div><div class="taxbox"><div class="taxrow"><span class="lab">Debit total</span><span class="num">${inr(R(15333))}</span></div><div class="taxrow"><span class="lab">Credit total</span><span class="num">${inr(R(15333))}</span></div>
+     <div class="taxrow tot"><span class="lab">Difference ${prov('eng','engine')}</span><span class="num">${inr(0)}</span></div></div></div></div>
+  </div>`;
+}
 SCREENS.journal = {title:'Journal',default:'default',
  render(st){
+  if(st==='alter')return journalAlter();
   if(st==='tds'||st==='tds-abroad')return tdsJournal(st==='tds-abroad');
   if(st==='forex-class')return forexClassJournal();
   if(st==='forex-class-pick')return forexClassPick();
@@ -4294,12 +4322,14 @@ SCREENS.journal = {title:'Journal',default:'default',
  key(k,e,st){if(st==='forex-class-pick'){if(k==='Enter'){go(hashFor('journal','forex-class'));return true}return listKeys('#fxc',k)}
   if(st==='forex-class'){if(k==='Escape'){go(hashFor('journal','forex-class-pick'));return true}if(k==='Ctrl+A'){toast('JV/0034 saved (mock).',true);return true}if(k===' '){toast('Selects or clears the ledger on the cursor (mock).');return true}return listKeys('#fxc',k)}
   if(st==='save-ask'){if(k==='Enter'){toast('JV/0033 saved (mock).',true);return true}if(k==='Escape'){go(hashFor('journal','default'));return true}}
+  if(st==='alter'){if(k==='Ctrl+A'||k==='Ctrl+S'){go(hashFor('day-book','altered'));return true}if(k==='Escape'){go(hashFor('day-book'));return true}return false}
   if(k==='Ctrl+A'||k==='Ctrl+S'){toast('JV/0033 saved (mock).',true);return true}return false},
  cmd(c){if(c==='save')toast('Saved (mock).',true)},
  back(){return hashFor('home')},
  keys(st){if(st==='forex-class-pick')return [['','Journal, forex gain/loss class'],['J / K','Move'],['Enter','Choose the class'],['Esc','Back']];
   if(st==='forex-class')return [['','Journal, forex gain/loss class'],['J / K','Move'],['Space','Select or clear'],['Ctrl+A','Save'],['Esc','Back to the voucher class']];
   if(st==='save-ask')return [['','Journal'],['Enter','Save'],['Esc','Keep editing']];
+  if(st==='alter')return [['','Journal alteration JV/0032'],['Enter','Next field'],['Alt+C','Create ledger'],['Ctrl+D','Delete line'],['Ctrl+A','Save'],['Esc','Back']];
   return st==='tds'||st==='tds-abroad'?[['','Journal'],['Enter','Next field'],['Alt+T','Work out TDS'],['Alt+C','Create ledger'],['Ctrl+A','Save'],['Esc','Back']]:[['','Journal'],['Enter','Next field'],['Alt+C','Create ledger'],['Ctrl+A','Save'],['Esc','Back']]}
 };
 
@@ -5166,6 +5196,21 @@ function costCells(t){const net=t.dr-t.cr;return `<td class="num">${t.dr?inr(t.d
 SCREENS['cost-centres']={title:'Cost centres',default:'default',
  render(st){
   const cols=`<thead><tr><th>Particulars</th><th class="num">Debit</th><th class="num">Credit</th><th class="num">Closing Balance</th></tr></thead>`;
+  /* S32: Ledger Break-up, the product's Display > Cost Centres > Ledger Break-up (help.tallysolutions.com
+     cost-centre-or-profit-centre-tally, read 2026-11-29): one ledger's allocations by category and centre.
+     The palette lists one row per ledger with cost centres applicable. */
+  if(st==='ledger-breakup'){
+   const mine=COST_ALLOC.filter(a=>a.led==='freight');
+   let i=0;
+   const rows=(parent,depth)=>COST_CENTRES.filter(c=>c.parent===parent&&mine.some(a=>costUnder(c.id).includes(a.c))).sort((a,b)=>a.name.localeCompare(b.name)).map(c=>{
+    const t=costSides(mine.filter(a=>costUnder(c.id).includes(a.c)));const kids=COST_CENTRES.some(k=>k.parent===c.id);
+    return `<tr data-row="${i}" class="${i++,''}${kids?' sub':''}"><td style="padding-left:${12+16*depth}px">${esc(c.name)}</td>${costCells(t)}</tr>`+rows(c.id,depth+1)}).join('');
+   return `${phead([['Home',hashFor('home')],['Ledger break-up']],'Ledger Break-up: '+esc(LED.freight.name),'1 Apr to 20 Nov 2026 · the cost centres this ledger was allocated to; a centre includes its sub-centres')}
+    <div class="card" id="report-body"><table class="t" id="cc">${cols}<tbody>
+    <tr class="sel sub"><td>${esc(COST_CATS[0])}</td>${costCells(costSides(mine))}</tr>
+    ${rows(null,1)}</tbody></table></div>
+    <p class="meta">Cost-centre allocations of the vouchers in the period; a centre includes its sub-centres. Closing Balance is Debit less Credit.</p>`;
+  }
   if(st==='breakup'){
    const ids=costUnder('pune'); const mine=COST_ALLOC.filter(a=>ids.includes(a.c));
    const groups=[...new Set(mine.map(a=>LED[a.led].group))].sort((a,b)=>groupOf(a).name.localeCompare(groupOf(b).name));
@@ -5189,7 +5234,7 @@ SCREENS['cost-centres']={title:'Cost centres',default:'default',
  },
  key(k){return listKeys('#cc',k)},
  back(st){return st==='breakup'?hashFor('cost-centres'):hashFor('home')},
- keys(st){return st==='breakup'?[['','Pune'],['J / K','Move'],['Enter','Open'],['Esc','Back up'],['Alt+F1','Condensed or detailed'],['Ctrl+E','Export'],['F2','Period']]:[['','Cost centres'],['J / K','Move'],['Enter','Break-up'],['Esc','Back']]}
+ keys(st){return st==='ledger-breakup'?[['','Ledger break-up'],['J / K','Move'],['Alt+F1','Condensed or detailed'],['Ctrl+E','Export'],['F2','Period'],['Esc','Back']]:st==='breakup'?[['','Pune'],['J / K','Move'],['Enter','Open'],['Esc','Back up'],['Alt+F1','Condensed or detailed'],['Ctrl+E','Export'],['F2','Period']]:[['','Cost centres'],['J / K','Move'],['Enter','Break-up'],['Esc','Back']]}
 };
 
 /* cheque register (s25): one row per bank account with a cheque range or an issued cheque, as the report engine gives it

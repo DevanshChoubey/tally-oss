@@ -703,8 +703,10 @@ pub fn create_payroll_filed(path: &Path, clock: Clock) -> Result<Api, SampleErro
         )?;
         accept(
             &what,
-            api.execute(Command::PostVoucher(draft))
-                .map_err(api_step(&what))?,
+            api.execute(Command::PostVoucher(crate::load::with_bank_details(
+                draft, BANK,
+            )))
+            .map_err(api_step(&what))?,
         )?;
         accept(
             &what,

@@ -4708,6 +4708,11 @@ fn light_shots() -> Vec<Shot> {
         debtors_group("balance-sheet.group"),
         debtors_ledger("balance-sheet.ledger"),
         shot("day-book.default", &[(Key::D, NONE)]),
+        // Round s32: Enter on the day book's last voucher, JV/0032, opens it in alteration mode.
+        shot(
+            "journal.alter",
+            &[(Key::D, NONE), (Key::End, NONE), (Key::Enter, NONE)],
+        ),
         shot("gst.gstr1", &[(Key::G, NONE), (Key::Num1, NONE)]),
         // AI and privacy is reached from the palette. Release 1.0.0 has no AI (owner decision of
         // 2026-11-26): Off is selected, Local and Cloud are disabled, and key 1 is the only tier
@@ -6512,6 +6517,13 @@ fn light_shots() -> Vec<Shot> {
             .seek("Pune")
             .press(&[(Key::Enter, NONE)])
             .expect("Pune", None)
+            .on(Fixture::GodavariCost),
+        // Round s32: the palette's Ledger Break-up row for Freight inward.
+        shot("cost-centres.ledger-breakup", &[palette])
+            .query("Ledger Break-up: Freight")
+            .then(&[(Key::Enter, NONE)])
+            .wait(30)
+            .expect("Ledger Break-up: Freight inward", None)
             .on(Fixture::GodavariCost),
         shot("cheque-register.default", &[palette])
             .query("Cheque Register")

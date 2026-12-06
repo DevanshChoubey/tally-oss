@@ -279,6 +279,7 @@ fn imported_events_match_a_hand_derivation_of_the_fixture() {
             | Event::AiActivityRecorded(_)
             | Event::EDocRecorded(_)
             | Event::MatchConfirmed(_)
+            | Event::MatchRemoved(_)
             | Event::AiProposalRecorded(_) => None,
         })
         .collect();
@@ -309,6 +310,7 @@ fn imported_events_match_a_hand_derivation_of_the_fixture() {
             | Event::AiActivityRecorded(_)
             | Event::EDocRecorded(_)
             | Event::MatchConfirmed(_)
+            | Event::MatchRemoved(_)
             | Event::AiProposalRecorded(_) => None,
         })
         .collect();

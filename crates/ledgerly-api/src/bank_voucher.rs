@@ -48,6 +48,73 @@ pub struct BankLineVoucher {
 }
 
 impl Api {
+    /// The bank matches `cmd` takes back, or `Unsupported` when it would undo what a confirmed
+    /// bank match rests on.
+    ///
+    /// - An alteration that removes the bank date from every bank line of a matched voucher
+    ///   takes back each match naming it: the product, on saving an altered reconciled voucher,
+    ///   offers to remove the bank date, and for a voucher reconciled by linking "the
+    ///   reconciliation link with the bank transaction gets removed from the voucher"
+    ///   (help.tallysolutions.com/bank-status-during-voucher-entry/, read 2026-12-06). The
+    ///   caller commits a `MatchRemoved` for each with the alteration.
+    /// - An alteration that keeps a bank date while changing a bank line's ledger, amount or
+    ///   bank date, or drops the line, is `Unsupported`: the match set that bank date from a
+    ///   statement line of a fixed amount, so the reconciliation would count a cleared amount
+    ///   the bank never showed.
+    /// - Cancelling or deleting a matched voucher is `Unsupported`: that page says nothing of
+    ///   either, so Ledgerly keeps its own refusal.
+    ///
+    /// Any other command, or a voucher in no match, is `Value` of no matches.
+    ///
+    /// # Errors
+    /// [`ApiError::Store`] when the audit log cannot be read.
+    pub(crate) fn matched_voucher_guard(
+        &self,
+        cmd: &Command,
+        books: &Books,
+    ) -> Result<Outcome<Vec<BankMatch>>, ApiError> {
+        let (id, what, removes) = if let Command::AlterVoucher(v) = cmd {
+            let Some(before) = books.vouchers.get(&v.id) else {
+                return Ok(Outcome::Value(Vec::new()));
+            };
+            if cleared_lines(before) == cleared_lines(v) {
+                return Ok(Outcome::Value(Vec::new()));
+            }
+            (
+                v.id,
+                "altering a matched voucher's bank line",
+                cleared_lines(v).is_empty(),
+            )
+        } else if let Command::CancelVoucher(id) = cmd {
+            (*id, "cancelling a matched voucher", false)
+        } else if let Command::DeleteVoucher(id) = cmd {
+            (*id, "deleting a matched voucher", false)
+        } else {
+            return Ok(Outcome::Value(Vec::new()));
+        };
+        let journal = self.journal()?;
+        let matches: Vec<BankMatch> =
+            crate::bank_ai::live_matches(journal.iter().map(|r| &r.event))
+                .into_iter()
+                .filter(|m| m.vouchers.contains(&id))
+                .collect();
+        if matches.is_empty() || removes {
+            return Ok(Outcome::Value(matches));
+        }
+        let rows: Vec<String> = matches
+            .iter()
+            .flat_map(|m| m.statement_lines.iter().map(u32::to_string))
+            .collect();
+        Ok(Outcome::unsupported(
+            what,
+            format!(
+                "the voucher is matched to statement line {} at its bank date and amount; \
+                 the reconciliation would count an amount the bank never showed",
+                rows.join(", ")
+            ),
+        ))
+    }
+
     /// Posts a payment (for a withdrawal) or a receipt (for a deposit) for statement line
     /// `entry.row` of `statement`, dated the line's date, and matches it to the line as a manual
     /// match with the line's date as the bank date, in one commit.
@@ -281,4 +348,28 @@ fn match_with(
             .into_iter()
             .collect()
     }
+}
+
+/// The bank lines of `v` that carry a bank date, as (ledger, amount, bank date), sorted: what a
+/// confirmed match rests on.
+fn cleared_lines(v: &Voucher) -> Vec<(LedgerId, SignedAmount, Date)> {
+    let mut out: Vec<(LedgerId, SignedAmount, Date)> = v
+        .ledger_lines
+        .iter()
+        .filter_map(|l| {
+            l.bank
+                .as_ref()
+                .and_then(|b| b.bank_date)
+                .map(|d| (l.ledger, l.amount, d))
+        })
+        .collect();
+    out.sort_by_key(|(ledger, amount, date)| {
+        (
+            *ledger,
+            amount.side == ledgerly_core::DrCr::Dr,
+            amount.amount,
+            *date,
+        )
+    });
+    out
 }

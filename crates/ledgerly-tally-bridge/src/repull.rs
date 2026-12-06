@@ -251,6 +251,7 @@ fn coalesce(events: Vec<Event>) -> Result<Fresh, Unsupported> {
             | Event::DuplicateDismissed { .. }
             | Event::AiActivityRecorded(_)
             | Event::MatchConfirmed(_)
+            | Event::MatchRemoved(_)
             | Event::AiProposalRecorded(_)
             | Event::EDocRecorded(_)) => {
                 return Err(Unsupported {

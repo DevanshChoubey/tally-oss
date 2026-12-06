@@ -641,12 +641,45 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
 - **LATER (AI)** the mock's "Needs a new ledger" tab, E (edit) on a suggestion, and the ANNAPURNA
   CANTEEN and MEHTA AGRO suggestions that post a new voucher: they come from the assistant. The
   mock's tab strip has no reconciliation statement tab; the app keeps its own.
+- **FIX** (round s32, coordinator 2026-12-06) the API's payment drafts (`stat_payment_draft`,
+  `salary_tax_payment_draft`) make the bank line with no bank details, so a TDS, TCS or
+  salary-tax payment the user saves from the TDS or payroll screen can never be matched to a
+  statement. The product's Bank Allocations screen asks the Transaction Type (Cheque or e-Fund
+  Transfer) with the Inst No. and Inst Date
+  (<https://help.tallysolutions.com/record-payment-transactions/>, read 2026-12-06); the "Cheque by
+  default" seen in a search summary was not found on a fetched page, so no default is taken. Plan:
+  the drafts take the instrument (and number) the person chose; the TDS and payroll payment forms
+  ask for it, mock state first; the sample's workaround (`with_bank_details`) then goes, keeping
+  the walk-all-samples test. Buildable, not reached this round.
+- **FIXED (round s32)** (app) the bank screen marked a line matched only when it was matched in
+  the same session: opened again, every line showed as pending and the matcher offered the
+  confirmed ones again. A load now reads the books' confirmed matches
+  (`tests/s32_bank_line_voucher_screen.rs`).
+- **FIXED (round s32)** (engine data) a confirmed match set the bank date of the voucher's bank
+  lines, and an alteration could then change that line's amount or ledger, or cancel or delete the
+  voucher, with the match left standing: the reconciliation counted an amount the bank never
+  showed. The product's page on bank status during voucher entry
+  (help.tallysolutions.com/bank-status-during-voucher-entry/, read 2026-12-06) says that saving
+  an altered reconciled voucher offers to retain or remove the bank date, and that for a voucher
+  reconciled by linking "the reconciliation link with the bank transaction gets removed". So an
+  alteration that removes the bank date from the voucher's bank lines now takes the match back
+  in the same commit (a `MatchRemoved` event, shown in the audit trail as "Removed bank match"):
+  the statement line is pending again and the reconciliation shows the voucher unreconciled. An
+  alteration that keeps the bank date while changing the line's amount or ledger is refused with
+  the statement line named, and any other alteration saves
+  (`ledgerly-api/tests/s32_bank_line_voucher.rs`). DELIBERATE: cancelling or deleting a matched
+  voucher stays refused, as that page says nothing of either.
+- **FIX** (app) the alteration save does not yet ask Retain or Remove when a reconciled line's
+  amount, ledger or instrument changed, as the product does on that page; the API takes a removed
+  bank date, but the entry screen has no field to remove it. Buildable; needs a mock state first.
 - **FIXED (round s32)** (sample) every line of the sample on a bank ledger carries bank details:
   the five uncleared November lines had none, so accepting the matcher's suggestions for PY/0315,
   RC/0215, PY/0316 and CT/0021, and RC/0219, was refused ("the voucher has no bank line to
   match"). Each now names the instrument the statement's own words give (NEFT, or Other for
   BILLPAY and ATM WDL), and the loader refuses a bank line without details
-  (`ledgerly-sample/tests/s32_bank_details.rs`).
+  (`ledgerly-sample/tests/s32_bank_details.rs`). The other sample companies had the same gap:
+  the dollar contra (CT/0022) and the TDS and salary-tax payments, which the API's payment
+  drafts make with no bank details, now carry an Other instrument, not yet cleared.
 - **LATER (AI)** `bank.suggested-ledger` (a new ledger for unexplained lines).
 - **LATER (AI)** the cloud prompt for bank lines: the cloud provider refuses (`match_bank_line`'s
   default). A line whose read failed is not asked again with the same provider and model
@@ -824,12 +857,16 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   centres applicable opens its cost centres (`payment.cost-centres`): a centre and its part per row,
   Enter on an empty centre accepts, Esc goes back to the amount. The parts are saved under the line;
   the engine refuses them on save when they do not add up.
-- **FIX** in the app: the Ledger Break-up (CLI and API only; the report viewer has no ledger
-  picker for it), and more than one cost category on a line: the popup allocates to the company's
+- **FIXED (round s32)** the Ledger Break-up in the app (mock `cost-centres.ledger-breakup`): the
+  palette has one "Ledger Break-up: name" row per ledger with cost centres applicable, A to Z, and
+  each opens the engine's report in the report viewer (`tests/s32_ledger_breakup.rs`).
+  **DELIBERATE** the product asks for the ledger after Ledger Break-up is chosen; the palette is
+  the app's picker, as it is for each bank's reconciliation.
+- **FIX** in the app: more than one cost category on a line: the popup allocates to the company's
   first category (Primary Cost Category) and has no category list. The item invoice does not open
   cost centres; a line there is saved without them.
-  Round s32 audit: the engine has the Ledger Break-up; a picker for it and a category list are our
-  own feature, not a missing source; it waits for a round.
+  Round s32 audit: a category list is our own feature, not a missing source; it waits for a
+  round.
 
 ### Multiple currencies (round s26, engine, API, CLI and app)
 
@@ -1491,8 +1528,28 @@ Credit (`ledgerly_reports::print_text` places the engine's figures only).
   invoice) previews the voucher that screen saved last, headed the same ("Journal JV/0033", "Saved · date"),
   with the entry screen's own crumb; Esc returns to the empty next voucher (tests/s18_entry_print*.rs).
   Source: help.tallysolutions.com/print-documents/ and /print-invoices-reports/, read 2026-11-26.
-- **DELIBERATE** the product has no voucher alteration screen yet, so Ctrl+P prints only the voucher this
-  screen saved; unsaved lines get "Save the voucher first with Ctrl+A", a screen that saved nothing says so.
+- **FIXED (round s32), in part** voucher alteration: Enter on a voucher in the day book or the last
+  level of a report opens it in alteration mode, as the product does ("Press Enter to open the
+  transaction", help.tallysolutions.com/day-book-tally/; "Open such master or voucher in
+  alteration mode", /edit-log-for-masters-transactions/; both read 2026-12-06), and Ctrl+Enter
+  opens it for display (/keyboard-shortcuts-tally-prime/, read 2026-11-21). Contra, payment,
+  receipt, journal, memorandum and reversing journal vouchers open on the accounting entry screen
+  (mock state `journal.alter`) with their date, lines, bill references, cost centres and
+  narration; Ctrl+A sends `AlterVoucher` for the same id and the screen returns to the report with
+  "Altered ..." (`day-book.altered`). The type and number stay; everything the screen does not
+  edit is kept from the stored voucher, and an untouched save is the stored voucher exactly (checked
+  over every voucher of every sample company, `tests/s32_voucher_alteration.rs`). The engine's
+  refusals (period lock, bills settled by later vouchers, a matched bank line) are shown in its
+  words.
+- **FIX** (round s32) alteration of the other kinds: sales, purchase and note invoices, stock and
+  order vouchers, payroll vouchers, vouchers with a TDS or TCS line or amounts in a foreign
+  currency, and a line on a second cost category open for display only, saying why
+  (`balance-sheet.voucher-display-only`). Each needs its entry screen to open a stored voucher;
+  buildable, not reached this round.
+- **FIX** (round s32) the bill-wise panel of an alteration lists the open bills as they stand,
+  which already counts this voucher's own settlement: a bill the voucher settled in full is not
+  listed, though its Agst Ref is kept and saved unchanged.
+- **DELIBERATE** Ctrl+P on the entry screen prints only the voucher this screen saved; unsaved lines get "Save the voucher first with Ctrl+A", a screen that saved nothing says so.
   Printing a voucher opened from a list is the voucher view's Ctrl+P (above).
 - **DELIBERATE** Alt+P is not bound: the help page lists it as the Print menu (printer set-up), not as
   print-current (help.tallysolutions.com/print-invoices-reports/, read 2026-11-26).
@@ -2582,8 +2639,8 @@ the receipt note page (<https://help.tallysolutions.com/receipt-note/>) and the 
 - **DELIBERATE** the delivery note shows the pre-close cells on every line against an order,
   without an F12 option. No wrong-number risk: the cells only take what is typed.
 - **FIX** re-opening a pre-closed order from a screen: it is done by removing the
-  Pre-Close Quantity in an alteration, and there is no voucher alteration screen yet
-  (`AlterVoucher` through the API only).
+  Pre-Close Quantity in an alteration, and orders do not open for alteration yet (round s32
+  alters accounting vouchers only; `AlterVoucher` through the API for orders).
   Round s32 audit: a voucher alteration screen is our own feature, not a missing source; it waits
   for a round.
 - **NOT BUILT** the value of a pending order: the outstandings page

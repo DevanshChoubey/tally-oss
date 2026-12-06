@@ -2,7 +2,9 @@
 
 use std::collections::{BTreeMap, VecDeque};
 
-use ledgerly_core::{Date, FinancialYear, GroupId, LedgerId, Outcome, SignedAmount, VoucherTypeId};
+use ledgerly_core::{
+    Date, FinancialYear, GroupId, LedgerId, Outcome, SignedAmount, VoucherId, VoucherTypeId,
+};
 use ledgerly_model::{Books, Masters, Voucher};
 use thiserror::Error;
 
@@ -67,6 +69,21 @@ pub enum OpenError {
     /// The voucher type is switched off.
     #[error("voucher type '{0}' is not active; switch it on in its master first")]
     Inactive(String),
+    /// The voucher to alter is not in the books.
+    #[error("voucher {0:?} is not in the books")]
+    UnknownVoucher(VoucherId),
+}
+
+/// A saved voucher open for alteration (round s32): the voucher as stored, the draft it opened
+/// as, and whether the engine has taken the change.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) struct Alteration {
+    /// The voucher as the books hold it.
+    pub(super) stored: Voucher,
+    /// The draft as it opened: Esc leaves without asking while the draft is still this.
+    pub(super) opened: VoucherDraft,
+    /// The engine took the change; the screen closes on its next frame.
+    pub(super) saved: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -144,6 +161,8 @@ pub struct VoucherEntryScreen {
     pub(super) type_ahead: crate::ui::form::TypeAhead,
     /// The field that had the keyboard when the last frame drew it.
     pub(super) keyboard_on: Option<Field>,
+    /// The saved voucher being altered, when the screen alters one (round s32).
+    pub(super) alteration: Option<Box<Alteration>>,
 }
 
 /// The bill-wise details that are open: the line they belong to and whether the open bills have
@@ -213,7 +232,67 @@ impl VoucherEntryScreen {
             entry_print: crate::screens::entry_print::EntryPrint::default(),
             tds_card: super::tds_card::TdsCard::default(),
             forex_class: super::forex_class::ForexClass::default(),
+            alteration: None,
         }))
+    }
+
+    /// Opens saved voucher `id` for alteration (round s32; `alter.rs`): the draft holds its date,
+    /// narration and lines, and saving sends `AlterVoucher` for the same id.
+    ///
+    /// `Unsupported` when the entry screen does not enter the voucher's kind, or cannot hold the
+    /// voucher without losing something ([`super::alterable`] says why); the caller shows the
+    /// voucher for display instead.
+    ///
+    /// # Errors
+    /// [`OpenError`] when the voucher or its type is missing, or the type is inactive.
+    pub fn alter(
+        books: &Books,
+        id: VoucherId,
+        fy: FinancialYear,
+    ) -> Result<Outcome<Self>, OpenError> {
+        let stored = books
+            .vouchers
+            .get(&id)
+            .ok_or(OpenError::UnknownVoucher(id))?;
+        let mut screen = match Self::open(books, stored.type_id, fy, stored.date)? {
+            Outcome::Value(screen) => screen,
+            Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
+        };
+        let draft = match super::alterable(stored, screen.draft.kind, books) {
+            Outcome::Value(draft) => draft,
+            Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
+        };
+        screen.draft = draft.clone();
+        screen.alteration = Some(Box::new(Alteration {
+            stored: stored.clone(),
+            opened: draft,
+            saved: false,
+        }));
+        Ok(Outcome::Value(screen))
+    }
+
+    /// The saved voucher this screen alters, if it alters one.
+    #[must_use]
+    pub fn altering(&self) -> Option<&Voucher> {
+        self.alteration.as_ref().map(|a| &a.stored)
+    }
+
+    /// The voucher the draft makes: for an alteration, the stored voucher with the draft's date,
+    /// narration and lines ([`super::merged`]).
+    ///
+    /// # Errors
+    /// The errors of [`VoucherDraft::build_voucher`].
+    pub(super) fn build(
+        &self,
+        masters: &Masters,
+    ) -> Result<Outcome<Voucher>, super::draft::DraftError> {
+        let built = self
+            .draft
+            .build_voucher(masters, self.fy, self.books_begin)?;
+        Ok(match (built, &self.alteration) {
+            (Outcome::Value(v), Some(a)) => Outcome::Value(super::merged(&a.stored, v)),
+            (built, _) => built,
+        })
     }
 
     /// The pages the print preview shows, when it is open.

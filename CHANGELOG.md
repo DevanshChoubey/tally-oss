@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Ledger Break-up in the app** (round s32). The palette lists "Ledger Break-up: name" for each
+  ledger with cost centres; it shows the cost centres that ledger was allocated to.
 - **Voucher from a bank line** (round s32). On the bank screen, Alt+C on a statement line the
   books do not have opens a payment (for a withdrawal) or receipt (for a deposit) dated the line's
   date; type the ledger, and Ctrl+A saves it and matches it to the line at once.
@@ -367,9 +369,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **A saved voucher can be corrected** (round s32). Enter on a voucher in the day book or a report
+  opens a contra, payment, receipt, journal, memorandum or reversing journal on its entry screen
+  for alteration; Ctrl+A saves the change to the same voucher, which keeps its type and number.
+  Ctrl+Enter opens a voucher for display. Other kinds open for display and say why.
+- **The bank screen remembers matches** (round s32). A line confirmed in an earlier session showed
+  as pending again when the screen was opened; it now shows as matched.
+- **A voucher matched to a bank statement line keeps what the match rests on** (round s32).
+  Altering a matched voucher's bank line (its ledger, amount or bank date), or cancelling or
+  deleting the voucher, used to go through and leave the reconciliation counting an amount the
+  bank never showed. It is now refused, naming the statement line, unless the alteration also
+  removes the bank date: then the match is taken back in the same save, and the statement line
+  and the voucher are unreconciled again. Other changes, such as the narration, still save.
 - **The sample company's bank lines can be matched** (round s32). The five uncleared November
   lines on Saptagiri had no bank details, so accepting their suggestions on the bank screen was
-  refused; each now names its instrument (NEFT or other), as the statement shows it.
+  refused; each now names its instrument (NEFT or other), as the statement shows it. The dollar
+  contra and the TDS and salary-tax payments of the other sample companies had the same gap.
 - The 1.0.0 notes named backups, cost centres and godowns, and the README named e-way bill JSON,
   ahead of the code. They now say what works and what does not.
 - A company without GST could not save a sale or purchase invoice: the invoice screen asked a

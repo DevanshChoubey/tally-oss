@@ -122,6 +122,7 @@ pub(crate) fn last_import<'a>(
         | Event::PeriodLocked { .. }
         | Event::StatementImported(_)
         | Event::MatchConfirmed(_)
+        | Event::MatchRemoved(_)
         | Event::AiProposalRecorded(_)
         | Event::BankStatementStored { .. }
         | Event::Gstr2bImported { .. }
@@ -151,6 +152,7 @@ pub(crate) fn filed_on(records: &[AuditRecord], gstin: &Gstin, period: Period) -
         | Event::PeriodLocked { .. }
         | Event::StatementImported(_)
         | Event::MatchConfirmed(_)
+        | Event::MatchRemoved(_)
         | Event::AiProposalRecorded(_)
         | Event::BankStatementStored { .. }
         | Event::Gstr2bImported { .. }
@@ -278,6 +280,7 @@ impl Api {
                 | Event::PeriodLocked { .. }
                 | Event::StatementImported(_)
                 | Event::MatchConfirmed(_)
+                | Event::MatchRemoved(_)
                 | Event::AiProposalRecorded(_)
                 | Event::BankStatementStored { .. }
                 | Event::Gstr2bImported { .. }

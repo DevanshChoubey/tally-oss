@@ -309,10 +309,8 @@ impl Api {
         pairs.retain(|p| !dismissed.contains(&(p.first.id, p.second.id)));
         // The last confirmed match of each voucher names its statement line.
         let mut lines: BTreeMap<VoucherId, u32> = BTreeMap::new();
-        for r in records.iter() {
-            if let Event::MatchConfirmed(m) = &r.event
-                && let Some(line) = m.statement_lines.first()
-            {
+        for m in crate::bank_ai::live_matches(records.iter().map(|r| &r.event)) {
+            if let Some(line) = m.statement_lines.first() {
                 for id in &m.vouchers {
                     lines.insert(*id, *line);
                 }

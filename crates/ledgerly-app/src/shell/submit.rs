@@ -68,6 +68,8 @@ pub enum VoucherNote {
     /// A voucher was saved, and its facts could not be read back. The reason is not shown as a
     /// figure.
     SavedUnread(VoucherId),
+    /// A saved voucher was altered; the engine's facts after the change (round s32).
+    Altered(Box<SavedVoucher>),
     /// A saved voucher was cancelled; the engine's facts as they were before.
     Cancelled(Box<SavedVoucher>),
     /// A saved voucher was deleted; the engine's facts as they were before.
@@ -285,6 +287,33 @@ pub fn send_shown_voucher(
         }
         last
     })
+}
+
+/// Sends the alteration of a saved voucher (round s32): `AlterVoucher` for `voucher`, whose id is
+/// the stored voucher's. Tax at source is not worked out again: the entry screen does not open a
+/// voucher with a TDS or TCS line for alteration (`voucher_entry/alter.rs`).
+pub fn send_alteration(
+    worker: &ApiWorker,
+    voucher: ledgerly_model::Voucher,
+) -> Ticket<CommandReply> {
+    let id = voucher.id;
+    worker.run(
+        move |api| match api.execute(Command::AlterVoucher(voucher)) {
+            Ok(Outcome::Value(result)) => {
+                if result.receipt.is_some() {
+                    note_changed();
+                }
+                let note = match api.saved_voucher(id) {
+                    Ok(Outcome::Value(saved)) => VoucherNote::Altered(Box::new(saved)),
+                    Ok(Outcome::Unsupported(_)) | Err(_) => VoucherNote::SavedUnread(id),
+                };
+                note_voucher(note);
+                CommandReply::Booked(Box::new(result))
+            }
+            Ok(Outcome::Unsupported(unsupported)) => CommandReply::Unsupported(unsupported),
+            Err(e) => CommandReply::Failed(e.to_string()),
+        },
+    )
 }
 
 /// Checks a ticket without blocking. `None` while the command is still running.

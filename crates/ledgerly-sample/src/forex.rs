@@ -292,6 +292,8 @@ fn post_vouchers(
             amount: dollars(usd, 500, 82),
         }],
     )?;
+    let contra =
+        crate::load::with_bank_details(crate::load::with_bank_details(contra, account_id), bank);
     run(api, "dollar contra", Command::PostVoucher(contra))?;
     // $1,000 at 83 = 83,000.00.
     let amount = SignedAmount::dr(Paise::new(8_300_000));

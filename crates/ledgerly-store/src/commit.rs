@@ -412,7 +412,9 @@ fn project_event(conn: &Connection, seq: u64, event: &Event) -> Result<(), Store
         Event::VoucherCancelled { before } | Event::VoucherDeleted { before } => {
             project_vouchers(conn, seq, event, &[before.id])
         }
-        Event::MatchConfirmed(matched) => project_vouchers(conn, seq, event, &matched.vouchers),
+        Event::MatchConfirmed(matched) | Event::MatchRemoved(matched) => {
+            project_vouchers(conn, seq, event, &matched.vouchers)
+        }
         Event::SettingChanged { .. }
         | Event::PeriodLocked { .. }
         | Event::StatementImported(_)
