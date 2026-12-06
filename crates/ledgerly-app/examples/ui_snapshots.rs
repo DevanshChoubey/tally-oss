@@ -7532,6 +7532,21 @@ fn light_shots() -> Vec<Shot> {
         )
         .press(&[(Key::Enter, NONE)])
         .expect("Sales invoice", None),
+        // The mock's `sales-invoice.export-port-error` (round s32): the same export with a port
+        // code of seven characters; Enter on it stays on the field and says why.
+        shot("sales-invoice.export-port-error", &[(Key::F8, NONE)])
+            .on(Fixture::GodavariExport)
+            .type_text("Pacific")
+            .press(&[(Key::Enter, NONE)])
+            .type_text("Export sales")
+            .press(&[(Key::Enter, NONE), (Key::Enter, NONE)])
+            .type_text("4411207")
+            .press(&[(Key::Enter, NONE)])
+            .type_text("21-11-2026")
+            .press(&[(Key::Enter, NONE)])
+            .type_text("INNSA12")
+            .press(&[(Key::Enter, NONE)])
+            .expect("Sales invoice", None),
         // The mock's `sales-invoice.no-gst` (round s27, index.html `plainInvoiceSheet`): a company
         // without GST, so the head asks the party, the sales ledger and the buyer's order number
         // and draws no place of supply or GSTIN. Asha Stores, Sales, no order number, then 4 claw

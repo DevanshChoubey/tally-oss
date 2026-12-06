@@ -242,33 +242,21 @@
    "kind": "happy",
    "hash": "screen=balance-sheet&state=default",
    "title": "Balance sheet, smallest window",
-   "description": "The default state in the smallest window, 800 x 520: the sidebar is the rail, the actions are under the title.",
-   "viewport": {
-    "width": 800,
-    "height": 520
-   }
+   "description": "The default state in the smallest window, 800 x 520: the sidebar is the rail, the actions are under the title."
   },
   {
    "id": "small.home.default",
    "kind": "happy",
    "hash": "screen=home&state=default",
    "title": "Home, smallest window",
-   "description": "The default state in the smallest window, 800 x 520: the sidebar is the rail, the actions are under the title.",
-   "viewport": {
-    "width": 800,
-    "height": 520
-   }
+   "description": "The default state in the smallest window, 800 x 520: the sidebar is the rail, the actions are under the title."
   },
   {
    "id": "small.sales-invoice.default",
    "kind": "happy",
    "hash": "screen=sales-invoice&state=default",
    "title": "Sales invoice, smallest window",
-   "description": "The default state in the smallest window, 800 x 520: the sidebar is the rail, the actions are under the title.",
-   "viewport": {
-    "width": 800,
-    "height": 520
-   }
+   "description": "The default state in the smallest window, 800 x 520: the sidebar is the rail, the actions are under the title."
   },
   {
    "id": "hi.sales-invoice.default",
@@ -591,6 +579,13 @@
    "hash": "screen=sales-invoice&state=export",
    "title": "Sales invoice, export under LUT",
    "description": "A sale to a buyer outside India through a sales ledger whose nature of transaction is Exports – LUT/Bond: the place of supply is outside India and not asked, the shipping bill and port are asked, the country comes from the party; under LUT no IGST is charged."
+  },
+  {
+   "id": "sales-invoice.export-port-error",
+   "kind": "validation-error",
+   "hash": "screen=sales-invoice&state=export-port-error",
+   "title": "Sales invoice, export port code too long",
+   "description": "Round s32: the export's port code has seven characters. The GSTR-1 data capture page shows a port code of 6 characters and says the offline tool gives a validation error for a longer one, so Enter stays on the field and saving is refused, saying how many characters were typed."
   },
   {
    "id": "sales-invoice.tcs",
@@ -3048,6 +3043,13 @@
    "hash": "screen=ca&state=sheet-stock-items",
    "title": "Import stock items from a workbook",
    "description": "The Items worksheet of a workbook mapped as stock items, with a unit that does not exist listed as an exception."
+  },
+  {
+   "id": "ca.sheet-all-companies",
+   "kind": "happy",
+   "hash": "screen=ca&state=sheet-all-companies",
+   "title": "Mapping template saved for all companies",
+   "description": "Round s32: Alt+S sets Save for to All companies, and Ctrl+S saves the template on this computer, where every company lists it; a template saved for this company stays in the company file."
   },
   {
    "id": "ca.sheet-delete-template",

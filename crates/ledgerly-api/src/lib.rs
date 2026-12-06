@@ -143,6 +143,7 @@ pub use ledgerly_gst::recon2b::{
 };
 pub use ledgerly_gst::unpaid_bills::{BillStatus, UnpaidBill, UnpaidBillsWorking};
 pub use ledgerly_gst_formats::ewb::{TransMode, Transport as EwbTransport, VehicleType};
+pub use ledgerly_gst_formats::gstr1::PORT_CODE_MAX_CHARS;
 pub use ledgerly_model::edoc::{EwbCancelReason, EwbExtendReason, IrnCancelReason, IrnSource};
 pub use ledgerly_model::{AiActivity, AiActivityKind, AiFeature};
 pub use ledgerly_print::cheque::ChequeLayout;

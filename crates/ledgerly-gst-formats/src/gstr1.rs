@@ -32,6 +32,7 @@ mod b2c;
 mod emit;
 mod notes;
 mod other;
+pub use other::PORT_CODE_MAX_CHARS;
 
 use self::b2b::{b2b_json, b2ba_json, gstin_json};
 use self::b2c::{b2cl_json, b2cs_json};

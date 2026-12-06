@@ -19,6 +19,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   pair, and the audit trail lists the decision.
 - **How long a bank match has waited** (round s32). Home and the Review queue say "1 h ago" after
   each bank match, counted from when its statement was imported.
+- **Port code checked** (round s32). An export's port code longer than six characters is refused
+  on the invoice and in the GSTR-1 JSON, as the offline tool refuses it.
 
 - **Skeleton loading** (round s28). Every screen that waits on the books, a report, a list or the
   AI tier now draws grey blocks in the shape of what is coming (a table's header and rows, a

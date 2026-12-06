@@ -488,6 +488,7 @@ body.reduce-motion .skel{animation:none;background-image:none}
  {"id":"sales-invoice.save-confirm","kind":"happy","hash":"screen=sales-invoice&state=save-confirm","title":"Sales invoice, confirm save","description":"Enter on the last field asks to save; Ctrl+A saves from anywhere."},
  {"id":"sales-invoice.saved","kind":"happy","hash":"screen=sales-invoice&state=saved","title":"Sales invoice, saved","description":"A fresh invoice opens after saving, with a toast naming the voucher saved."},
  {"id":"sales-invoice.export","kind":"happy","hash":"screen=sales-invoice&state=export","title":"Sales invoice, export under LUT","description":"A sale to a buyer outside India through a sales ledger whose nature of transaction is Exports – LUT/Bond: the place of supply is outside India and not asked, the shipping bill and port are asked, the country comes from the party; under LUT no IGST is charged."},
+ {"id":"sales-invoice.export-port-error","kind":"validation-error","hash":"screen=sales-invoice&state=export-port-error","title":"Sales invoice, export port code too long","description":"Round s32: the export's port code has seven characters. The GSTR-1 data capture page shows a port code of 6 characters and says the offline tool gives a validation error for a longer one, so Enter stays on the field and saving is refused, saying how many characters were typed."},
  {"id":"sales-invoice.tcs","kind":"happy","hash":"screen=sales-invoice&state=tcs","title":"Sales invoice with TCS","description":"A sale of scrap in the TCS company: Alt+T shows the engine's TCS working (provision, nature of goods, buyer and rate, the sale, tax) and the lines saving posts."},
  {"id":"purchase-bill.choose","kind":"empty","hash":"screen=purchase-bill&state=choose","title":"Bill photo, choose a file","description":"Ctrl+Alt+O: the path of a bill photo (PNG or JPEG) or PDF is typed; Enter reads it on this computer. Nothing is read or kept until then."},
  {"id":"purchase-bill.ledger-lines","kind":"validation-error","hash":"screen=purchase-bill&state=ledger-lines","title":"Bill photo, choose the purchase ledger","description":"What the bill reader reads today: the printed supplier, bill number, date, taxable value, tax and total, drafted as ledger lines with a box on the image for each. The taxable value names no purchase ledger, so the person chooses one; the engine checks the draft after every choice and its verdict is the check line. Item rows are not read yet."},
@@ -839,6 +840,7 @@ body.reduce-motion .skel{animation:none;background-image:none}
 {"id": "security.encrypted", "kind": "happy", "hash": "screen=security&state=encrypted", "title": "Users and security, encrypted file", "description": "The users list of an encrypted company: Alt+V changes the vault password."},
 {"id": "security.vault-password", "kind": "happy", "hash": "screen=security&state=vault-password", "title": "Change the vault password", "description": "The new vault password, typed twice; the recovery key still opens the file."},
 {"id": "ca.sheet-stock-items", "kind": "happy", "hash": "screen=ca&state=sheet-stock-items", "title": "Import stock items from a workbook", "description": "The Items worksheet of a workbook mapped as stock items, with a unit that does not exist listed as an exception."},
+{"id": "ca.sheet-all-companies", "kind": "happy", "hash": "screen=ca&state=sheet-all-companies", "title": "Mapping template saved for all companies", "description": "Round s32: Alt+S sets Save for to All companies, and Ctrl+S saves the template on this computer, where every company lists it; a template saved for this company stays in the company file."},
 {"id": "ca.sheet-delete-template", "kind": "happy", "hash": "screen=ca&state=sheet-delete-template", "title": "Delete a mapping template?", "description": "Alt+D on a saved template asks before the mapping is deleted."},
 {"id": "start.switch", "kind": "happy", "hash": "screen=start&state=switch", "title": "Switch company (F3)", "description": "Every company in the data folder and the ones opened lately, A to Z, the open one marked; an encrypted file shows its file name; Enter opens the selected one."},
  {"id":"start.switch-empty","kind":"empty","hash":"screen=start&state=switch-empty","title":"Switch company, with no other","description":"F3 with no other company in the data folder: it says so and offers to create one or open a file."},
@@ -1895,7 +1897,12 @@ const INV_SEED={
     whatever the place (s.7(5)(a)) and no IGST is charged. The product takes the LUT choice from the sales ledger's
     nature of transaction, the country from the party, and the shipping bill and port with the sale's export details
     (help.tallysolutions.com/supplies-to-sez-gst/ and /generate-e-invoices-for-export-transactions/, read 2026-11-29). */
- export:{party:'pacific',date:'21-11-2026',ledger:'Export sales (LUT/Bond)',lines:[['lat16',25,R(3850)]],exp:{sb:'4411207',sbd:'21-11-2026',port:'INNSA1'}}};
+ export:{party:'pacific',date:'21-11-2026',ledger:'Export sales (LUT/Bond)',lines:[['lat16',25,R(3850)]],exp:{sb:'4411207',sbd:'21-11-2026',port:'INNSA1'}},
+ /* Round s32: the port code is "of 6 characters", and "If the length of Port Code is more than 6 characters, the offline
+    tool will display validation error" (the GSTR-1 data capture page,
+    help.tallysolutions.com/tally-prime/gstr-1/india-gst-data-capturing-in-gstr-1-e-return-tally/, read 2026-12-06). INNSA12
+    has seven: Enter on it stays on the field, before any item line, and says why; saving is refused the same way. */
+ 'export-port-error':{party:'pacific',date:'21-11-2026',ledger:'Export sales (LUT/Bond)',lines:[],exp:{sb:'4411207',sbd:'21-11-2026',port:'INNSA12'}}};
 /* The overseas buyer of the export state only: kept out of LEDGERS so no list or balance changes. */
 LED.pacific={id:'pacific',name:'Pacific Imports',group:'debtors',ob:0,gstin:'',st:null,overseas:true,city:'San Francisco',street:'200 Market Street',country:'United States of America'};
 let INV=null;
@@ -1905,6 +1912,8 @@ function invTotals(){const p=LED[INV.party];const r=computeInvoice(INV.lines.map
   return r}
 function invErrors(){const e=[];INV.lines.forEach((l,i)=>{if(!l.item&&l.text)e.push([i,'item',`Line ${i+1}: no item named "${l.text}". Pick one from the list or create it in Masters.`]);
   if(l.item&&!(l.qty>0))e.push([i,'qty',`Line ${i+1}: quantity is missing.`])});
+  const ex=(INV_SEED[INV.st]||{}).exp, port=ex?ex.port.trim():'';
+  if([...port].length>6)e.push([-1,'port',`Port code ${port.toUpperCase()} has ${[...port].length} characters; at most 6 (the GSTR-1 offline tool refuses a longer one).`]);
   if(ddiff(INV.date,CO.lock)<=0)e.push([-1,'date',`Date ${fmtDate(INV.date)} is on or before the lock date ${fmtDate(CO.lock)}. Choose a later date with F2, or ask the owner to move the lock.`]);
   return e}
 /* Change mode (Ctrl+H on a sales or purchase invoice) opens a list of the modes in the order the sales help page names them:
@@ -2130,6 +2139,7 @@ SCREENS['sales-invoice']={title:'Sales invoice',default:'default',
   TA.quiet=true;
   if(st==='item-list'){TA.quiet=false;const it=$$('#lines .li-item').find(x=>!x.value);if(it){it.value='p';it.focus();taOpen(it,'item')}}
   else if(st==='validation-error'){const e=$('#lines tr[data-i="1"] .li-qty');e&&e.focus()}
+  else if(st==='export-port-error'){const e=$('#v-port');e&&e.focus()}
   else if(st==='saved'||st==='default'||st==='gst-inter-state'||st==='b2c'||st==='export'||st==='price-level'){const f=$$('#lines .li-item').find(x=>!x.value);(st==='saved'?$('#v-party'):f||$('#v-party')).focus()}
   else if(st==='save-confirm'){$('#savebar .btn.ok').focus()}
   else if(st==='godown-allocation'||st==='batch-allocation'){const g=$('#alloc-next');g&&g.focus()}
@@ -5957,7 +5967,12 @@ SCREENS.ca={title:'For the auditor',default:'export',
   const map=items?[['Name','A'],['Under (stock group) (optional)','B'],['Unit','C'],['Opening quantity (optional)','D'],['Opening rate (optional)','E'],['Godown (optional)','']]
     :[['Date','A'],['Voucher type','B'],['Voucher number (optional)','C'],['Party (optional)','D'],['Ledger','E'],['Amount','F'],['Dr or Cr','G'],['Narration (optional)','H'],['Bill type (optional)',''],['Bill name (optional)','']];
   const kinds=['Vouchers','Ledgers','Groups','Stock items','Inventory vouchers'], on=items?'Stock items':'Vouchers';
-  const tmpl=items?'Opening stock':'Bank payments', file=items?'~/Documents/opening-stock.xlsx':'~/Documents/may-payments.csv', sheet=items?'Items':'';
+  /* Round s32, Save for: a mapping template is saved for All Companies ("Saves the template in the TallyPrime application
+     folder") or for This Company ("Saves the template at the company level, allowing access across different computers"):
+     help.tallysolutions.com/getting-started-with-importing-data-into-tallyprime/, read 2026-12-06. Here All companies is a file
+     in this computer's settings folder that every company lists; This company stays in the company file. */
+  const all=st==='sheet-all-companies';
+  const tmpl=items?'Opening stock':all?'Monthly payments':'Bank payments', file=items?'~/Documents/opening-stock.xlsx':'~/Documents/may-payments.csv', sheet=items?'Items':'';
   const prev=items?[['2','1/2 inch lateral','Pipes','pcs','100','12.50',''],['3','Garden tap','','pcs','','',''],['4','Drip kit','Kits','box','10','450.00','there is no unit \'box\'; create it first']]
     :[['2','01-05-2026','Payment','Rent','25,000.00','Dr',''],['3','','','Cash','25,000.00','Cr',''],['4','02-05-2026','Payment','Electricity','4,10.5','Dr','"4,10.5" is not an amount: use at most two decimals']];
   const ph=items?['Name','Group','Unit','Qty','Rate']:['Date','Type','Ledger','Amount','Dr/Cr'];
@@ -5965,10 +5980,12 @@ SCREENS.ca={title:'For the auditor',default:'export',
      <div class="actions" style="margin-bottom:10px">${kinds.map(k=>`<button class="btn${k===on?' primary':''}">${k}</button>`).join('')}</div>
      <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">${[['Template',tmpl],['File',file],['Worksheet',sheet,'First worksheet'],['Header row','1']].map(([l,v,ph])=>`<div class="fld"><label>${l}</label><input value="${esc(v)}" placeholder="${ph||''}"></div>`).join('')}</div>
      ${items?'<p class="meta" style="margin-top:6px">Worksheets in the file: Notes, Items</p>':''}
+     <div class="fld" style="margin-top:10px"><label>Save for ${kb('Alt+S')}</label><div class="actions"><button class="btn${all?'':' primary'}" aria-pressed="${!all}">This company</button><button class="btn${all?' primary':''}" aria-pressed="${all}">All companies</button></div></div>
      <table class="t" style="margin-top:12px"><thead><tr><th>Field</th><th>Column</th></tr></thead><tbody>${map.map(([f,c])=>`<tr><td>${f}</td><td class="t2">${c}</td></tr>`).join('')}</tbody></table>
      <div class="actions" style="margin-top:12px"><button class="btn primary">Import ${kb('Enter')}</button><button class="btn">Preview ${kb('Alt+P')}</button><button class="btn">Save template ${kb('Ctrl+S')}</button><button class="btn">Delete template ${kb('Alt+D')}</button></div>
      ${st==='sheet-delete-template'?`<div class="note warn" style="margin-top:12px" id="delete-bar" role="alertdialog">${ic('x')}<span style="flex:1"><b>Delete the template "Bank payments"?</b> Only the saved mapping goes; nothing imported with it changes.</span><button class="btn">Yes, delete ${kb('Enter')}</button><button class="btn">No ${kb('Esc')}</button></div>`:''}
-     <p class="meta" style="margin-top:8px">Saved templates: ${items?'Bank payments, Opening stock':'Bank payments'}</p></div>
+     ${all?impNote('ok','Saved "Monthly payments" for all companies: every company on this computer lists it.'):''}
+     <p class="meta" style="margin-top:8px">Saved for this company: ${items?'Bank payments, Opening stock':'Bank payments'} · for all companies: ${all?'Monthly payments':'none'}</p></div>
     <div class="card"><table class="t" id="preview"><thead><tr><th class="num">Row</th>${ph.map(h=>`<th${/Amount|Qty|Rate/.test(h)?' class="num"':''}>${h}</th>`).join('')}<th>Exception</th></tr></thead><tbody>
      ${prev.map(r=>`<tr${r[6]?' class="bad"':''}><td class="num">${r[0]}</td><td>${r[1]}</td><td>${r[2]}</td><td>${r[3]}</td><td class="num">${r[4]}</td><td${items?' class="num"':''}>${r[5]}</td><td class="t2">${esc(r[6])}</td></tr>`).join('')}
      <tr class="total"><td colspan="7">${items?'2 stock items ready, 1 exception.':'1 voucher ready, 1 exception.'} Nothing is imported until you press Import.</td></tr></tbody></table></div></div>`;
@@ -5976,7 +5993,7 @@ SCREENS.ca={title:'For the auditor',default:'export',
  key(k){return false},
  mount(st){const b=$('#delete-bar');if(b)b.scrollIntoView({block:'end'})},
  back(){return hashFor('home')},
- keys(st){if(st==='sheet-delete-template')return [['','Delete template?'],['Enter','Yes'],['Esc','No']];return st==='export'?[['','Export to XML'],['Enter','Export'],['Ctrl+O','Choose folder'],['Esc','Back']]:[['','Import from a spreadsheet'],['Enter','Import'],['Alt+P','Preview'],['Ctrl+S','Save template'],['Alt+D','Delete template'],['Esc','Back']]}
+ keys(st){if(st==='sheet-delete-template')return [['','Delete template?'],['Enter','Yes'],['Esc','No']];return st==='export'?[['','Export to XML'],['Enter','Export'],['Ctrl+O','Choose folder'],['Esc','Back']]:[['','Import from a spreadsheet'],['Enter','Import'],['Alt+P','Preview'],['Ctrl+S','Save template'],['Alt+S','Save for'],['Alt+D','Delete template'],['Esc','Back']]}
 };
 
 /* the tab strip (shell/chrome.rs): the open tabs, the active one underlined, New tab and Close tab at the right.

@@ -428,3 +428,44 @@ fn gstr1a_b2ba_carries_original_and_amended_invoice() {
     );
     assert_eq!(gstr1a_to_json(&r).unwrap(), expected);
 }
+
+// provenance: derived from the GSTR-1 data capture page
+// (help.tallysolutions.com/tally-prime/gstr-1/india-gst-data-capturing-in-gstr-1-e-return-tally/,
+// read 2026-12-06): the port code is "of 6 characters", and "If the length of Port Code is more
+// than 6 characters, the offline tool will display validation error". Round s32.
+#[test]
+fn a_port_code_longer_than_six_characters_is_refused_and_six_is_written() {
+    let export = |port: &str| {
+        let mut r = empty();
+        r.exp = vec![ExpGroup {
+            with_payment: false,
+            invoices: vec![ExpInvoice {
+                num: "EX-2".to_owned(),
+                date: date!(2025 - 10 - 20),
+                value: rupees(1_000),
+                port_code: Some(port.to_owned()),
+                shipping_bill: None,
+                items: vec![ExpItem {
+                    rate: rate(0),
+                    taxable: rupees(1_000),
+                    igst: Paise::ZERO,
+                    cess: Paise::ZERO,
+                }],
+            }],
+        }];
+        gstr1_to_json(&r)
+    };
+    match export("INNSA12") {
+        Err(FormatError::Field { field, reason }) => {
+            assert_eq!(field, "exp[0].inv[0].sbpcode");
+            assert_eq!(
+                reason,
+                "the port code INNSA12 has 7 characters; at most 6 (the offline tool refuses a \
+                 longer one)"
+            );
+        }
+        other => panic!("a 7-character port code must be refused: {other:?}"),
+    }
+    let six = export("INNSA1").unwrap();
+    assert!(six.contains(r#""sbpcode":"INNSA1""#), "{six}");
+}
