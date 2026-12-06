@@ -1,9 +1,10 @@
 //! Keyboard map (mock `keys.classic` and `keys.standard`): every action with its keys, grouped as
 //! the mock groups them.
 //!
-//! The keys in use are [`keymap::DEFAULT_PRESET`]. The shell owns its keymap and has no hook to
-//! replace it, so this screen cannot switch the keys. Its tabs choose which preset the map shows,
-//! for reference only, and the screen always says which preset is in use. Keys the mock lists
+//! The keys in use are the open company's preset (`Company::keyboard_preset`, round s35), or
+//! [`keymap::DEFAULT_PRESET`] when it names none. The tabs choose which preset the map shows; the
+//! Save key of the keys in use makes the shown preset the company's (mock `keys.standard`, then
+//! `keys.standard-in-use`). The shell and the entry screens follow the company's preset. Keys the mock lists
 //! that no [`Action`] exists for (Alt+R, Ctrl+H, Ctrl+J and the list and proposal keys)
 //! are not shown: nothing in the app can say what they do. A key one screen handles itself, the
 //! same in both presets, is shown as a [`ScreenKeyRow`] under its group when the map lists it:
@@ -256,6 +257,12 @@ fn group_ui(ui: &mut Ui, group: &KeyGroup, keymap: &Keymap, t: &Tokens) {
 pub struct KeymapScreen {
     /// The card rectangles of the last frame, in drawing order.
     cards: Vec<egui::Rect>,
+    /// The company's preset being stored, while the engine works.
+    saving: Option<crate::worker::Ticket<Result<(), String>>>,
+    /// What the last store said.
+    notice: Option<String>,
+    /// The key that uses the shown preset, when it is not the one in use.
+    use_key: Option<String>,
 }
 
 impl KeymapScreen {
@@ -264,6 +271,70 @@ impl KeymapScreen {
     #[must_use]
     pub fn card_rects(&self) -> &[egui::Rect] {
         &self.cards
+    }
+}
+
+impl KeymapScreen {
+    /// The line naming the keys in use; reads the Save key of those keys, which makes the shown
+    /// preset the open company's, and collects the engine's answer.
+    fn in_use(&mut self, ui: &Ui, ctx: &AppCtx, shown_name: &str) -> String {
+        self.collect();
+        self.use_key = None;
+        let Some(books) = ctx.books.as_ref() else {
+            return ctx.tr.t("keymap.no_company");
+        };
+        let now = keymap::company_preset(&books.company);
+        let mut line = ctx.tr.tf(
+            "keymap.in_use",
+            &[("now", &crate::i18n::lit(tab_label(now)))],
+        );
+        if now != shown_name
+            && let Ok(in_use) = keymap::preset(now)
+        {
+            self.use_key = in_use.shortcut_label(Action::Save);
+            if let Some(key) = &self.use_key {
+                line.push(' ');
+                line.push_str(&ctx.tr.tf("keymap.use_hint", &[("key", key)]));
+            }
+            let pressed = ui
+                .ctx()
+                .input_mut(|i| in_use.consume_action(i, Action::Save));
+            if pressed
+                && self.saving.is_none()
+                && let Some(worker) = ctx.api.as_ref()
+            {
+                let mut company = books.company.clone();
+                company.keyboard_preset = Some(shown_name.to_owned());
+                self.saving = Some(worker.run(move |api| match api.alter_company(&company) {
+                    Ok(ledgerly_core::Outcome::Value(())) => {
+                        crate::shell::submit::note_changed();
+                        Ok(())
+                    }
+                    Ok(ledgerly_core::Outcome::Unsupported(u)) => Err(u.reason),
+                    Err(e) => Err(e.to_string()),
+                }));
+            }
+        }
+        if let Some(notice) = &self.notice {
+            line.push(' ');
+            line.push_str(notice);
+        }
+        line
+    }
+
+    fn collect(&mut self) {
+        let Some(ticket) = self.saving.as_mut() else {
+            return;
+        };
+        self.notice = Some(match ticket.poll() {
+            crate::worker::Poll::Pending => return,
+            crate::worker::Poll::Ready(Ok(())) => crate::i18n::t("keymap.saved"),
+            crate::worker::Poll::Ready(Err(why)) => why,
+            crate::worker::Poll::Taken | crate::worker::Poll::Lost => {
+                crate::i18n::t("company.save_lost")
+            }
+        });
+        self.saving = None;
     }
 }
 
@@ -277,10 +348,14 @@ impl Screen for KeymapScreen {
     }
 
     fn keys(&self, tr: &Tr) -> Vec<KeyHint> {
-        vec![
+        let mut hints = vec![
             KeyHint::new("1", tr.t("keymap.classic")),
             KeyHint::new("2", tr.t("keymap.standard")),
-        ]
+        ];
+        if let Some(key) = &self.use_key {
+            hints.push(KeyHint::new(key, tr.t("keymap.use_these")));
+        }
+        hints
     }
 
     #[allow(
@@ -351,17 +426,8 @@ impl Screen for KeymapScreen {
         });
         // `p.meta` (index.html:1846): 12 point, the tertiary colour.
         crate::ui::para(ui, &note, TEXT_META, t.text_3);
-        ui.label(
-            RichText::new(ctx.tr.tf(
-                "keymap.in_use",
-                &[
-                    ("now", &crate::i18n::lit(tab_label(keymap::DEFAULT_PRESET))),
-                    ("shown", &crate::i18n::lit(tab_label(shown_name))),
-                ],
-            ))
-            .size(TEXT_META)
-            .color(t.text_3),
-        );
+        let in_use_line = self.in_use(ui, ctx, shown_name);
+        ui.label(RichText::new(in_use_line).size(TEXT_META).color(t.text_3));
         ui.add_space(SPACE_3);
 
         let groups = layout();

@@ -15,9 +15,9 @@ use ledgerly_core::{
 };
 use ledgerly_model::{
     Address, BankDetails, BillWiseConfig, Books, CostCategory, CostCentre, Features, Godown, Group,
-    GstClassification, Ledger, MasterSnapshot, Nature, NatureOfTransaction, PartyDetails,
-    RegistrationType, ReservedLedger, StandardCost, StockGroup, StockItem, TaxDetails,
-    TaxLedgerKind, Taxability, Unit, UnitKind, ValuationMethod, VoucherType,
+    GstClassification, Ledger, MasterSnapshot, Nature, NatureOfTransaction, NumberingMethod,
+    PartyDetails, RegistrationType, ReservedLedger, RestartPeriod, StandardCost, StockGroup,
+    StockItem, TaxDetails, TaxLedgerKind, Taxability, Unit, UnitKind, ValuationMethod, VoucherType,
 };
 
 use super::check::{check_unique, clean_labels, clean_name, creates_cycle, invalid};
@@ -195,16 +195,88 @@ impl Default for UnitDraft {
     }
 }
 
-/// A voucher type's alteration form (round s35). Only "Print voucher after saving" is edited:
-/// numbering rules and series have no verified behaviour yet, so the rest is shown, not changed,
-/// and a new voucher type is not made here.
+/// A voucher type's form (round s35 alteration, round s36 creation and numbering).
+///
+/// Creation is a Name and "Select type of voucher": "the new voucher type will inherit all the
+/// properties of the selected voucher type" (help.tallysolutions.com/voucher-types-tally/, read
+/// 2026-12-06), so [`VoucherTypeDraft::inherit`] copies the chosen type into the form. The
+/// numbering fields follow help.tallysolutions.com/use-voucher-numbering-methods/ (read
+/// 2026-12-06). Name and type of voucher are fixed once a type exists.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct VoucherTypeDraft {
-    /// The type as stored when the form opened, shown read-only.
-    pub stored: VoucherType,
+    /// The type the form starts from: the stored type when altering, the selected type of
+    /// voucher when creating (`None` until one is selected).
+    pub stored: Option<VoucherType>,
+    /// Name (typed when creating, shown when altering).
+    pub name: String,
+    /// Abbreviation.
+    pub abbreviation: String,
+    /// Method of voucher numbering.
+    pub method: NumberingMethod,
+    /// Prefix of automatic numbers.
+    pub prefix: String,
+    /// Suffix of automatic numbers.
+    pub suffix: String,
+    /// Width of the numerical part, as typed.
+    pub width: String,
+    /// When the automatic counter restarts.
+    pub restart: RestartPeriod,
     /// "Print voucher after saving": the print preview opens once a voucher of the type is saved
     /// (help.tallysolutions.com/voucher-types-tally/, read 2026-12-06).
     pub print_after_save: bool,
+}
+
+impl VoucherTypeDraft {
+    /// A form showing `t`: the stored type when altering, the selected type when creating.
+    #[must_use]
+    pub fn of(t: &VoucherType) -> Self {
+        Self {
+            stored: Some(t.clone()),
+            name: t.name.clone(),
+            abbreviation: t.abbreviation.clone(),
+            method: t.numbering.method,
+            prefix: t.numbering.prefix.clone(),
+            suffix: t.numbering.suffix.clone(),
+            width: t.numbering.width.to_string(),
+            restart: t.numbering.restart,
+            print_after_save: t.print_after_save,
+        }
+    }
+
+    /// An empty creation form: no name, no type of voucher selected yet.
+    #[must_use]
+    pub fn blank() -> Self {
+        Self {
+            stored: None,
+            name: String::new(),
+            abbreviation: String::new(),
+            method: NumberingMethod::Automatic,
+            prefix: String::new(),
+            suffix: String::new(),
+            width: String::new(),
+            restart: RestartPeriod::Never,
+            print_after_save: false,
+        }
+    }
+
+    /// Selects the type of voucher a new type is made from: its properties fill the form, the
+    /// typed name stays.
+    pub fn inherit(&mut self, parent: &VoucherType) {
+        let name = std::mem::take(&mut self.name);
+        *self = Self {
+            name,
+            ..Self::of(parent)
+        };
+    }
+
+    /// Whether the additional numbering rows (prefix, suffix, width, restart) apply.
+    #[must_use]
+    pub fn shows_numbering_details(&self) -> bool {
+        match self.method {
+            NumberingMethod::Automatic => true,
+            NumberingMethod::Manual | NumberingMethod::None => false,
+        }
+    }
 }
 
 /// A stock group, godown or cost category form: a name and an optional parent.
@@ -364,11 +436,9 @@ impl MasterDraft {
             MasterKind::CostCentre => {
                 Outcome::Value(MasterDraft::CostCentre(CostCentreDraft::default()))
             }
-            MasterKind::VoucherType => Outcome::unsupported(
-                "voucher type form",
-                "numbering rules and series have no verified behaviour yet, so voucher types \
-                 are listed but not edited here",
-            ),
+            MasterKind::VoucherType => {
+                Outcome::Value(MasterDraft::VoucherType(VoucherTypeDraft::blank()))
+            }
             MasterKind::Batch => Outcome::unsupported(
                 "batch form",
                 "batches are created from stock entry, not from this screen",
@@ -441,10 +511,7 @@ impl MasterDraft {
                 }))
             }
             MasterSnapshot::VoucherType(t) => {
-                Outcome::Value(MasterDraft::VoucherType(VoucherTypeDraft {
-                    stored: t.clone(),
-                    print_after_save: t.print_after_save,
-                }))
+                Outcome::Value(MasterDraft::VoucherType(VoucherTypeDraft::of(t)))
             }
             MasterSnapshot::Batch(_) => MasterDraft::blank(MasterKind::Batch),
             MasterSnapshot::Currency(_)
@@ -1147,33 +1214,71 @@ fn build_godown(
     }))
 }
 
-/// The stored type with only the option changed. The type is read from the books, not from the
-/// form, so nothing else the form showed can be saved over a newer copy.
+/// A voucher type from the form. Altering starts from the type as stored in the books (not the
+/// form's copy), so only the fields the form edits change; creating starts from the selected type
+/// of voucher, which the new type inherits (help.tallysolutions.com/voucher-types-tally/, read
+/// 2026-12-06), with id 0 for the API to assign and no link to the parent's imported record.
 fn build_voucher_type(
     d: &VoucherTypeDraft,
     books: &Books,
     editing: Option<VoucherTypeId>,
 ) -> Result<MasterSnapshot, MasterError> {
-    let Some(id) = editing else {
-        return Err(unsupported(
-            "voucher type form",
-            "numbering rules and series have no verified behaviour yet, so a voucher type is \
-             altered here but not created",
-        ));
+    let width = d
+        .width
+        .trim()
+        .parse::<u8>()
+        .ok()
+        .filter(|w| *w <= VOUCHER_NUMBER_WIDTH_MAX)
+        .ok_or_else(|| {
+            invalid(
+                "Width of numerical part",
+                format!("type a number of digits from 0 to {VOUCHER_NUMBER_WIDTH_MAX}"),
+            )
+        })?;
+    let mut vt = if let Some(id) = editing {
+        original(
+            books.masters.voucher_types.get(&id),
+            true,
+            MasterKind::VoucherType,
+        )?
+        .ok_or(MasterError::NotFound {
+            kind: MasterKind::VoucherType.label(),
+        })?
+        .clone()
+    } else {
+        let parent = d.stored.as_ref().ok_or_else(|| {
+            invalid(
+                "Select type of voucher",
+                "choose the type of voucher the new type is made from",
+            )
+        })?;
+        let name = clean_name("Name", &d.name)?;
+        check_unique(
+            &books.masters,
+            MasterKind::VoucherType,
+            None,
+            std::slice::from_ref(&name),
+        )?;
+        VoucherType {
+            id: VoucherTypeId(0),
+            name,
+            tally: None,
+            ..parent.clone()
+        }
     };
-    let stored = original(
-        books.masters.voucher_types.get(&id),
-        true,
-        MasterKind::VoucherType,
-    )?
-    .ok_or(MasterError::NotFound {
-        kind: MasterKind::VoucherType.label(),
-    })?;
-    Ok(MasterSnapshot::VoucherType(VoucherType {
-        print_after_save: d.print_after_save,
-        ..stored.clone()
-    }))
+    d.abbreviation.trim().clone_into(&mut vt.abbreviation);
+    vt.numbering.method = d.method;
+    vt.numbering.prefix.clone_from(&d.prefix);
+    vt.numbering.suffix.clone_from(&d.suffix);
+    vt.numbering.width = width;
+    vt.numbering.restart = d.restart;
+    vt.print_after_save = d.print_after_save;
+    Ok(MasterSnapshot::VoucherType(vt))
 }
+
+/// The widest numerical part the form accepts: a GST invoice number is at most 16 characters
+/// (CGST Rules 2017, rule 46(b)), and no other type needs more digits than that.
+const VOUCHER_NUMBER_WIDTH_MAX: u8 = 16;
 
 fn build_cost_category(
     d: &TreeDraft,

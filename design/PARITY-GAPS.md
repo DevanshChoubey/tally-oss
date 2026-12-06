@@ -1406,10 +1406,14 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
 
 ## Setup (`setup.*`)
 
-- **FIX** keyboard presets: nothing stores a preset per company, so every company uses the
-  classic keys. Since round s29 (UX review F-05) setup has no Keyboard step at all, in the mock and
-  the app; the step comes back when a preset can be stored (docs/interface-requests.md, S4).
-  Round s32 audit: our own feature, not a missing source; it waits for a round.
+- **FIXED (round s35)** keyboard presets per company: `Company::keyboard_preset` stores the
+  company's preset (none means classic, spec section 7). On the Keyboard map, the Save key of the
+  keys in use makes the shown tab the company's preset (mock `keys.standard`, then
+  `keys.standard-in-use`); the shell, voucher entry, item invoice and the stock screens follow it,
+  so a company on the standard keys saves with Ctrl+S and leaves Ctrl+A to text fields
+  (`tests/s35_keyboard_preset.rs`). A stored name no preset has is said in the shell, not guessed.
+  **FIX** setup's Keyboard step (removed in round s29, UX review F-05) is not back: a new company
+  starts on classic and changes on the Keyboard map. Rebinding single keys is not built either.
 - Fixed in s23: the Backup step stores its folder (empty means `Backups` beside the file) with a
   Daily schedule and 7 restorable versions, the defaults of help.tallysolutions.com/local-backup/
   (read 2026-11-27); the other choices are on Backups and updates.
@@ -1848,11 +1852,34 @@ Credit (`ledgerly_reports::print_text` places the engine's figures only).
   off), Masters alters a voucher type for this option (mock `masters.voucher-type-alter`), and both
   entry screens open the saved voucher's preview after Ctrl+A as Ctrl+P would
   (`tests/s35_print_after_save.rs`, `tests/s35_voucher_type_alter.rs`).
-  **DELIBERATE** the rest of the voucher-type form (numbering, series, the type's other options) is
-  shown, not edited, and a voucher type is still not created or deleted in Masters: numbering rules
-  have no verified behaviour, and a wrong series would give wrong voucher numbers. An accounting
-  invoice previews as "not printed" with the print crate's own reason (it has no item table to lay
-  out), so its type's option opens that answer.
+  **FIXED (round s36)** creating a voucher type and editing its numbering in Masters: a new type is
+  a Name and "Select type of voucher", and "the new voucher type will inherit all the properties of
+  the selected voucher type" (help.tallysolutions.com/voucher-types-tally/, read 2026-12-06), so the
+  form copies the selected type (without its imported-file link) and saves it as a new type
+  (Alt+C on Voucher types, mock `masters.voucher-type-create`). Alteration edits the abbreviation,
+  the Method of voucher numbering (Automatic, Manual, None), and for Automatic the prefix, suffix,
+  width of the numerical part and restart; the detail rows hide for Manual and None, which the
+  numbering page says have no additional numbering details
+  (help.tallysolutions.com/use-voucher-numbering-methods/, read 2026-12-06; mock
+  `masters.voucher-type-alter`, `masters.voucher-type-manual`). Name and type of voucher are fixed
+  once the type exists. Tests `tests/s36_voucher_type_create.rs`; the engine keeps rule 46(b) on a
+  sales-side type's prefix, suffix and width.
+  **NOT BUILT** deleting a voucher type: neither page says how a type is deleted or what happens to
+  its vouchers, and no other public page found does. Masters keeps refusing it with that reason.
+  **NOT BUILT** choosing a created type on the entry screens: each entry key opens the first active
+  type of its kind, and no public page found (voucher-types-tally, accounting-entry-tally, read
+  2026-12-06) says how the product offers a second type of the same kind when a voucher is recorded.
+  A created type's vouchers come from an import or the API until a source is found.
+  **FIX** the numbering page's other parts: Automatic (Manual Override), Multi-User Auto, Starting
+  Number, Prefill with zero, Prefix and Suffix Details by Applicable From date, Restart numbering's
+  Applicable From and Starting Number, "Prevent creating duplicate Voucher Nos", and the
+  Renumber Vouchers / Retain Original Voucher No. behaviour on insertion and deletion. Today a
+  deleted voucher never renumbers the others (as Retain), and a type's prefix applies from the day
+  it is changed (the allocator counts only numbers of the current format). The page gives no
+  periodicity choices for restart, so only the existing Never / each financial year / each month
+  are offered.
+  An accounting invoice previews as "not printed" with the print crate's own reason (it has no item
+  table to lay out), so its type's option opens that answer.
 
 ## Accessibility, themes, keys
 

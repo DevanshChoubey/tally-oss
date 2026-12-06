@@ -57,6 +57,7 @@ fn base() -> Books {
             entity_kind: EntityKind::Proprietorship,
             features: Features::default(),
             negative_stock: NegativeStockPolicy::Block,
+            keyboard_preset: None,
         },
         masters: Masters::default(),
         vouchers: BTreeMap::new().into(),

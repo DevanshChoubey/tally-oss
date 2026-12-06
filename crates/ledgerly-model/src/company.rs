@@ -32,6 +32,10 @@ pub struct Company {
     /// `None` means not set. Masters and invoice lines take precedence (see `ledgerly_gst::itc`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ineligible_itc_default: Option<bool>,
+    /// The keyboard preset this company uses, by its name (Ledgerly's own presets, spec section 7).
+    /// `None` means the default preset; a company stored before presets were kept reads `None`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub keyboard_preset: Option<String>,
 }
 
 /// A postal address.

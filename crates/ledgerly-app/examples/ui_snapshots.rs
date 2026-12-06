@@ -277,6 +277,7 @@ fn maharashtra_company(
         entity_kind: EntityKind::Company,
         features,
         negative_stock,
+        keyboard_preset: None,
     }
 }
 
@@ -566,9 +567,12 @@ enum Fixture {
     /// and a freight ledger not set, "Transport charges": the mock's
     /// `purchase.reverse-charge-item` and `purchase.reverse-charge-f12-yes`.
     GodavariRcmMore,
-    /// The sample company with its Journal type set to "Print voucher after saving": the mock's
-    /// `masters.voucher-type-alter`.
+    /// The sample company with its Journal type set to "Print voucher after saving", and its
+    /// Payment type numbered by hand: the mock's `masters.voucher-type-alter` and
+    /// `masters.voucher-type-manual`.
     GodavariPrintAfterSave,
+    /// The sample company on the standard desktop keys: the mock's `keys.standard-in-use`.
+    GodavariStandardKeys,
     /// The sample company with SI/0412's IRN recorded from the IRP response
     /// ([`sample_irn_response`]) and the invoice then re-dated 15 Nov, so its QR code no longer
     /// matches it: the mock's `balance-sheet.voucher-irn-mismatch`.
@@ -791,6 +795,7 @@ impl Fixture {
             Fixture::GodavariRcm => Some(godavari_rcm_file(dir)),
             Fixture::GodavariRcmMore => Some(godavari_rcm_more_file(dir)),
             Fixture::GodavariPrintAfterSave => Some(godavari_print_after_save_file(dir)),
+            Fixture::GodavariStandardKeys => Some(godavari_standard_keys_file(dir)),
             Fixture::GodavariIrnMismatch => Some(godavari_irn_file(dir, false)),
             Fixture::GodavariIrnCancelled => Some(godavari_irn_file(dir, true)),
             Fixture::GodavariEInvoicing => Some(godavari_einvoicing_file(dir)),
@@ -950,6 +955,7 @@ impl Fixture {
                     | Fixture::GodavariRcm
                     | Fixture::GodavariRcmMore
                     | Fixture::GodavariPrintAfterSave
+                    | Fixture::GodavariStandardKeys
                     | Fixture::GodavariIrnMismatch
                     | Fixture::GodavariIrnCancelled
                     | Fixture::GodavariEInvoicing
@@ -1115,6 +1121,7 @@ impl Fixture {
             | Fixture::GodavariRcm
             | Fixture::GodavariRcmMore
             | Fixture::GodavariPrintAfterSave
+            | Fixture::GodavariStandardKeys
             | Fixture::GodavariShortStock
             | Fixture::GodavariGodowns
             | Fixture::GodavariFactory
@@ -1707,8 +1714,37 @@ fn godavari_print_after_save_file(dir: &Path) -> Api {
     };
     journal.print_after_save = true;
     match api.execute(ledgerly_api::Command::AlterVoucherType(journal)) {
-        Ok(ledgerly_core::Outcome::Value(_)) => api,
+        Ok(ledgerly_core::Outcome::Value(_)) => {}
         other => panic!("the journal type was not altered: {other:?}"),
+    }
+    let mut payment = match api.books() {
+        Ok(ledgerly_core::Outcome::Value(b)) => b
+            .masters
+            .voucher_types
+            .values()
+            .find(|t| t.base == ledgerly_model::BaseVoucherKind::Payment)
+            .unwrap()
+            .clone(),
+        other => panic!("no books: {other:?}"),
+    };
+    payment.numbering.method = ledgerly_model::NumberingMethod::Manual;
+    match api.execute(ledgerly_api::Command::AlterVoucherType(payment)) {
+        Ok(ledgerly_core::Outcome::Value(_)) => api,
+        other => panic!("the payment type was not altered: {other:?}"),
+    }
+}
+
+/// The sample company whose keyboard preset is the standard desktop keys (round s35).
+fn godavari_standard_keys_file(dir: &Path) -> Api {
+    let mut api = godavari_company_file(dir);
+    let mut company = match api.books() {
+        Ok(ledgerly_core::Outcome::Value(b)) => b.company.clone(),
+        other => panic!("no books: {other:?}"),
+    };
+    company.keyboard_preset = Some("standard".to_owned());
+    match api.alter_company(&company) {
+        Ok(ledgerly_core::Outcome::Value(())) => api,
+        other => panic!("the preset was not stored: {other:?}"),
     }
 }
 
@@ -5969,6 +6005,26 @@ fn light_shots() -> Vec<Shot> {
         .seek("Journal")
         .press(&[(Key::Enter, Modifiers::COMMAND)])
         .expect_in("Masters", "Voucher type", "Journal"),
+        // Round s36: the mock's `masters.voucher-type-manual`: Payment, numbered by hand, altered;
+        // the prefix, suffix, width and restart rows are hidden.
+        shot(
+            "masters.voucher-type-manual",
+            &[(Key::M, NONE), (Key::ArrowRight, Modifiers::ALT)],
+        )
+        .on(Fixture::GodavariPrintAfterSave)
+        .seek("Payment")
+        .press(&[(Key::Enter, Modifiers::COMMAND)])
+        .expect_in("Masters", "Voucher type", "Payment"),
+        // Round s36: the mock's `masters.voucher-type-create`: Alt+C on Voucher types, the name
+        // typed, then Sales chosen as the type of voucher, which fills the rest from Sales.
+        shot("masters.voucher-type-create", &[(Key::M, NONE)])
+            .seek_by(Key::ArrowRight, Modifiers::ALT, "Contra")
+            .press(&[(Key::C, Modifiers::ALT)])
+            .type_text("Cash Sales")
+            .press(&[(Key::Enter, NONE)])
+            .type_text("Sales")
+            .press(&[(Key::Enter, NONE)])
+            .expect_bar("Masters", "Voucher type"),
         shot("masters.overseas-party", &[(Key::M, NONE)])
             .on(Fixture::GodavariExport)
             .seek("Pacific Imports")
@@ -5998,6 +6054,11 @@ fn light_shots() -> Vec<Shot> {
             .query("Keyboard map")
             .then(&[(Key::Enter, NONE)]),
         shot("keys.standard", &[palette])
+            .query("Keyboard map")
+            .then(&[(Key::Enter, NONE), (Key::Num2, NONE)]),
+        // The mock's `keys.standard-in-use` (round s35): a company on the standard keys, its tab.
+        shot("keys.standard-in-use", &[palette])
+            .on(Fixture::GodavariStandardKeys)
             .query("Keyboard map")
             .then(&[(Key::Enter, NONE), (Key::Num2, NONE)]),
         // SI/0418 to Shree Ganesh Traders as the mock's default shows: three lines, the buyer's

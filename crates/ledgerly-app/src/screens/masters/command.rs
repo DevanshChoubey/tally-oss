@@ -12,10 +12,10 @@ use ledgerly_model::MasterSnapshot;
 
 use super::{MasterKind, MasterRef, MasterRequest};
 
-/// Why voucher types cannot be created or deleted from this screen yet: numbering rules and series
-/// have no verified behaviour. An existing type is altered (its print-after-saving option).
+/// Why a voucher type is not deleted here: no public page documents deleting one (PARITY-GAPS
+/// NOT BUILT). Creating and altering are built (rounds s35, s36).
 const VOUCHER_TYPES_NOT_YET: &str =
-    "voucher types cannot be created or deleted from this screen yet";
+    "a voucher type is not deleted here: no public page documents deleting one";
 
 /// The command for `request`.
 ///
@@ -46,7 +46,7 @@ fn create_command(snapshot: MasterSnapshot) -> Result<Command, String> {
     Ok(match snapshot {
         MasterSnapshot::Group(g) => Command::CreateGroup(g),
         MasterSnapshot::Ledger(l) => Command::CreateLedger(l),
-        MasterSnapshot::VoucherType(_) => return Err(VOUCHER_TYPES_NOT_YET.to_owned()),
+        MasterSnapshot::VoucherType(t) => Command::CreateVoucherType(t),
         MasterSnapshot::Unit(u) => Command::CreateUnit(u),
         MasterSnapshot::StockGroup(g) => Command::CreateStockGroup(g),
         MasterSnapshot::StockItem(i) => Command::CreateStockItem(i),

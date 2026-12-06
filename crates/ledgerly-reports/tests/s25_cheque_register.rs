@@ -190,6 +190,7 @@ fn books(cheques: &[Chq]) -> Books {
             entity_kind: EntityKind::Proprietorship,
             features: Features::default(),
             negative_stock: NegativeStockPolicy::Block,
+            keyboard_preset: None,
         },
         masters: m,
         vouchers: cheques

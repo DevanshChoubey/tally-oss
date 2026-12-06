@@ -60,7 +60,7 @@ pub mod view;
 use crate::i18n::Tr;
 use egui::{Align, Key, Layout, Modifiers, RichText, Ui};
 use ledgerly_core::{Date, LedgerId, Outcome, Period, StockItemId, Unsupported};
-use ledgerly_model::{Books, Features, MasterSnapshot, Masters};
+use ledgerly_model::{Books, Features, MasterSnapshot, Masters, NumberingMethod};
 
 use command::command_for;
 use list::snapshot_name;
@@ -103,7 +103,7 @@ pub enum MasterKind {
     Group,
     /// Ledger.
     Ledger,
-    /// Voucher type (listed only).
+    /// Voucher type (created and altered; not deleted).
     VoucherType,
     /// Unit of measure.
     Unit,
@@ -805,6 +805,23 @@ impl MastersScreen {
             self.notice = Some(Notice::Error(e.text()));
         }
         result
+    }
+
+    /// The voucher type form's foot (mock states `masters.voucher-type-create`, `-manual` and
+    /// `-alter`): what a new type copies, what Manual numbering asks, or what printing after
+    /// saving does.
+    fn voucher_type_foot(&self, d: &VoucherTypeDraft, altering: bool) -> String {
+        if d.method == NumberingMethod::Manual {
+            return self.tr.t("masters.voucher_type.foot_manual");
+        }
+        match (&d.stored, altering) {
+            (Some(_), true) => self.tr.t("masters.voucher_type.foot"),
+            (Some(parent), false) => self.tr.tf(
+                "masters.voucher_type.foot_create",
+                &[("type", &parent.name)],
+            ),
+            (None, _) => self.tr.t("masters.voucher_type.foot_choose"),
+        }
     }
 
     fn require_list(&self) -> Result<(), MasterError> {
@@ -1591,7 +1608,13 @@ impl MastersScreen {
     fn draw_form_panel(&mut self, ui: &mut Ui, books: &Books) {
         let gstin_foot = self.tr.t("masters.note.gstin_foot");
         let unit_foot = self.tr.t("masters.note.unit_foot");
-        let voucher_type_foot = self.tr.t("masters.voucher_type.foot");
+        let voucher_type_foot = if let Mode::Form(form) = &self.mode
+            && let MasterDraft::VoucherType(d) = &form.draft
+        {
+            self.voucher_type_foot(d, form.editing.is_some())
+        } else {
+            String::new()
+        };
         let price_foot = self.tr.t("masters.note.standard_price_foot");
         let mut clicks = FormClicks::default();
         if let Mode::Form(form) = &mut self.mode {

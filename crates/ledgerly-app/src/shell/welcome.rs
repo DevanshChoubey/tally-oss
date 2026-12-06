@@ -354,6 +354,7 @@ pub fn company_from_form(name: &str, state: &str, fy_year: &str) -> Result<Compa
         entity_kind: EntityKind::Company,
         features: Features::default(),
         negative_stock: NegativeStockPolicy::Block,
+        keyboard_preset: None,
     })
 }
 
@@ -493,6 +494,7 @@ mod key_vault_tests {
             entity_kind: EntityKind::Company,
             features: Features::default(),
             negative_stock: NegativeStockPolicy::Block,
+            keyboard_preset: None,
         };
         let api =
             ledgerly_api::Api::create(&path, &company, Clock::Fixed(OffsetDateTime::UNIX_EPOCH))

@@ -167,6 +167,7 @@ fn company() -> Company {
         entity_kind: EntityKind::Proprietorship,
         features: Features::default(),
         negative_stock: NegativeStockPolicy::Warn,
+        keyboard_preset: None,
     }
 }
 
