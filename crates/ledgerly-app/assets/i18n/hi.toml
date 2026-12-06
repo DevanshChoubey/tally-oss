@@ -3852,3 +3852,25 @@ name = "हिन्दी"
 "updates.file.differs" = "{name} रिलीज़ से मेल नहीं खाती। इसे न चलाएँ। इसका SHA-256 {actual} है; रिलीज़ का {expected} है।"  # unsourced
 "updates.file.not_in_release" = "{name} रिलीज़ {tag} की फ़ाइल नहीं है। अपने रिलीज़ पेज से डाउनलोड की गई फ़ाइल चुनें।"  # unsourced
 "updates.file.unread" = "फ़ाइल पढ़ी नहीं जा सकी: {error}"  # unsourced
+
+# Round s32: a voucher from a statement line (mock bank.create-voucher)
+"bank.key.create_voucher" = "वाउचर बनाएँ"  # unsourced
+"bank.voucher.title" = "बैंक पंक्ति से वाउचर"  # unsourced
+"bank.voucher.intro" = "खातों में इस पंक्ति के लिए कुछ नहीं है। सहेजने पर वाउचर दर्ज होता है और इस पंक्ति से मिल जाता है; पंक्ति की तारीख बैंक तारीख बनती है।"  # unsourced
+"bank.voucher.line" = "विवरण पंक्ति"  # unsourced
+"bank.voucher.withdrawal" = "निकासी"  # unsourced
+"bank.voucher.deposit" = "जमा"  # unsourced
+"bank.voucher.voucher" = "वाउचर"  # unsourced
+"bank.voucher.payment_from" = "भुगतान, दिनांक {date}, {bank} से"  # unsourced
+"bank.voucher.receipt_into" = "प्राप्ति, दिनांक {date}, {bank} में"  # unsourced
+"bank.voucher.paid_to" = "किसे भुगतान (लेजर)"  # unsourced
+"bank.voucher.received_from" = "किससे प्राप्त (लेजर)"  # unsourced
+"bank.voucher.ledger_meta" = "नकद या बैंक लेजर नहीं: खातों के बीच अंतरण कॉन्ट्रा वाउचर है।"  # unsourced
+"bank.voucher.narration" = "विवरण"  # unsourced
+"bank.voucher.bills" = "बिल रखने वाला लेजर राशि ऑन अकाउंट लेता है; बाद में वाउचर बदलकर उसे किसी बिल से जोड़ें।"  # unsourced
+"bank.voucher.save" = "सहेजें"  # unsourced
+"bank.voucher.saving" = "सहेजा जा रहा है…"  # unsourced
+"bank.voucher.back" = "वापस"  # unsourced
+"bank.voucher.key.next" = "अगला फ़ील्ड"  # unsourced
+"bank.voucher.no_ledger" = "वह लेजर लिखें जिसमें पैसा गया या जिससे आया।"  # unsourced
+"bank.voucher.saved" = "{voucher} सहेजा गया और विवरण पंक्ति {line} से मिलाया गया।"  # unsourced

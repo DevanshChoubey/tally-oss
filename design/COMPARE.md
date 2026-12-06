@@ -1,6 +1,6 @@
 # App against mock
 
-1377 app captures are paired with a mock capture of the same theme and state id. SSIM is 1 for identical images; lower is a bigger difference, and the list runs worst first.
+1380 app captures are paired with a mock capture of the same theme and state id. SSIM is 1 for identical images; lower is a bigger difference, and the list runs worst first.
 
 | Theme | State | SSIM |
 | --- | --- | --- |
@@ -47,6 +47,7 @@
 | hc | backup.restore-refused | 0.5211 |
 | hc | import.refused | 0.5229 |
 | hc | gst.unpaid-bills-no-filing | 0.5230 |
+| hc | bank.create-voucher | 0.5267 |
 | hc | stock-summary.provisional | 0.5304 |
 | hc | home.nudge-open | 0.5305 |
 | hc | profit-and-loss.detailed | 0.5305 |
@@ -256,6 +257,7 @@
 | dark | backup.restore | 0.6129 |
 | dark | payroll.salary-tax-pay-loading | 0.6130 |
 | dark | backup.restore-refused | 0.6130 |
+| light | bank.create-voucher | 0.6140 |
 | hc | godown-summary.detailed | 0.6141 |
 | hc | ca.sheet-import | 0.6152 |
 | light | hi.masters.ledgers | 0.6152 |
@@ -321,6 +323,7 @@
 | light | backup.restore-encrypted | 0.6277 |
 | light | payroll.salary-challan | 0.6278 |
 | light | sales-invoice.period-locked | 0.6279 |
+| dark | bank.create-voucher | 0.6284 |
 | hc | payment.cost-centres | 0.6286 |
 | dark | ai.quick-entry.proposal | 0.6298 |
 | light | backup.updates-file-differs | 0.6300 |
@@ -1895,6 +1898,18 @@ SSIM 0.5230
 <tr>
 <td><img src="mock-v2/captures/states/hc/gst.unpaid-bills-no-filing.webp" width="480" alt="mock hc gst.unpaid-bills-no-filing"></td>
 <td><img src="app-captures/hc/gst.unpaid-bills-no-filing.webp" width="480" alt="app hc gst.unpaid-bills-no-filing"></td>
+</tr>
+</table>
+
+## hc / bank.create-voucher
+
+SSIM 0.5267
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/hc/bank.create-voucher.webp" width="480" alt="mock hc bank.create-voucher"></td>
+<td><img src="app-captures/hc/bank.create-voucher.webp" width="480" alt="app hc bank.create-voucher"></td>
 </tr>
 </table>
 
@@ -4406,6 +4421,18 @@ SSIM 0.6130
 </tr>
 </table>
 
+## light / bank.create-voucher
+
+SSIM 0.6140
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/light/bank.create-voucher.webp" width="480" alt="mock light bank.create-voucher"></td>
+<td><img src="app-captures/light/bank.create-voucher.webp" width="480" alt="app light bank.create-voucher"></td>
+</tr>
+</table>
+
 ## hc / godown-summary.detailed
 
 SSIM 0.6141
@@ -5183,6 +5210,18 @@ SSIM 0.6279
 <tr>
 <td><img src="mock-v2/captures/states/light/sales-invoice.period-locked.webp" width="480" alt="mock light sales-invoice.period-locked"></td>
 <td><img src="app-captures/light/sales-invoice.period-locked.webp" width="480" alt="app light sales-invoice.period-locked"></td>
+</tr>
+</table>
+
+## dark / bank.create-voucher
+
+SSIM 0.6284
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/dark/bank.create-voucher.webp" width="480" alt="mock dark bank.create-voucher"></td>
+<td><img src="app-captures/dark/bank.create-voucher.webp" width="480" alt="app dark bank.create-voucher"></td>
 </tr>
 </table>
 

@@ -6067,6 +6067,24 @@ fn light_shots() -> Vec<Shot> {
             .press(&[(Key::E, Modifiers::COMMAND)])
             .wait(90)
             .expect("Bank reconciliation: Saptagiri Commercial Bank A/c", None),
+        // Round s32: Alt+C on the ANNAPURNA CANTEEN line (the fifth, the mock's L05), which no
+        // voucher explains: the dialog for a payment from it, with the mock's ledger typed.
+        shot("bank.create-voucher", &[palette])
+            .query("Bank Reconciliation")
+            .then(&[(Key::Enter, NONE)])
+            .seek("Saptagiri Commercial Bank A/c")
+            .press(&[(Key::Enter, NONE)])
+            .wait(30)
+            .expect("Bank reconciliation: Saptagiri Commercial Bank A/c", None)
+            .press(&[
+                (Key::J, NONE),
+                (Key::J, NONE),
+                (Key::J, NONE),
+                (Key::J, NONE),
+            ])
+            .press(&[(Key::C, Modifiers::ALT)])
+            .wait(5)
+            .type_text("Staff welfare"),
         // Company setup (mock SCREENS.setup). The palette opens the wizard at Start; Enter goes on.
         // The true first launch: the shell as `main` builds it (`Shell::cold_start`), no company.
         shot("setup.welcome", &[]).on(Fixture::Cold),

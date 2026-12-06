@@ -635,6 +635,7 @@ body.reduce-motion .skel{animation:none;background-image:none}
  {"id":"bank.empty","kind":"empty","hash":"screen=bank&state=empty","title":"Bank, no statement","description":"No statement imported for this account; import from CSV, XLSX or MT940."},
  {"id":"bank.import-error","kind":"error","hash":"screen=bank&state=import-error","title":"Bank, balance check failed","description":"Opening plus lines does not equal the closing balance in the file; the import is refused."},
  {"id":"bank.offline-ai","kind":"offline-ai","hash":"screen=bank&state=offline-ai","title":"Bank, AI off","description":"Only exact and rule matches; leftover lines wait for manual matching."},
+ {"id":"bank.create-voucher","kind":"happy","hash":"screen=bank&state=create-voucher","title":"Bank, voucher from a statement line","description":"Alt+C on a line the books do not have: a payment for a withdrawal or a receipt for a deposit, dated the line's date, with the ledger and narration to fill in; saving posts it and matches it to the line."},
  {"id":"bank.brs","kind":"happy","hash":"screen=bank&state=brs","title":"Bank reconciliation statement","description":"Balance as per books, each entry the bank has not cleared under its total, the balance as per bank, the statement's balance and the difference."},
  {"id":"bank.brs-exported","kind":"happy","hash":"screen=bank&state=brs-exported","title":"Bank reconciliation statement, exported","description":"Ctrl+E wrote the statement to a CSV or XLSX file; a note says where it went."},
  {"id":"masters.ledgers","kind":"happy","hash":"screen=masters&state=ledgers","title":"Masters, ledgers","description":"Ledgers by group with engine balances; filter as you type."},
@@ -3549,7 +3550,7 @@ SCREENS.bank={title:'Bank reconciliation',default:'default',
   const lines=STMT.lines.filter(l=>st==='ai-suggestions'?BANK_MATCH[l.id].kind==='AiSuggested':st==='suggested-ledger'?String((BANK_MATCH[l.id].create||{}).dr).startsWith('NEW:'):true);
   const kindOf=l=>{const m=BANK_MATCH[l.id];if(acc[l.id])return 'Manual';if(m.kind==='AiSuggested'&&off)return 'Unmatched';return m.kind};
   const matched=STMT.lines.filter(l=>['Exact','Rule','Manual'].includes(kindOf(l))).length;
-  const selId=st==='suggested-ledger'?'L06':st==='ai-suggestions'?'L09':(lines.find(l=>kindOf(l)==='AiSuggested'||kindOf(l)==='Unmatched')||lines[0]).id;
+  const selId=st==='create-voucher'?'L05':st==='suggested-ledger'?'L06':st==='ai-suggestions'?'L09':(lines.find(l=>kindOf(l)==='AiSuggested'||kindOf(l)==='Unmatched')||lines[0]).id;
   const strip=`<div class="grid g4" style="margin-bottom:12px"><div class="kpi"><div class="lbl">Statement closing ${prov('doc','file')}</div><div class="fig"><small>₹</small>${inr(STMT.close)}</div><div class="foot">${STMT.file}</div></div><div class="kpi"><div class="lbl">Books balance ${prov('books','books')}</div><div class="fig"><small>₹</small>${inr(balances().saptagiri)}</div><div class="foot">21 Nov 2026</div></div><div class="kpi"><div class="lbl">Matched</div><div class="fig">${matched} <small>of ${STMT.lines.length}</small></div><div class="foot">Exact and Rule run first</div></div><div class="kpi"><div class="lbl">${off?'Waiting for you':'Suggestions to review'}</div><div class="fig">${STMT.lines.filter(l=>['AiSuggested','Unmatched'].includes(kindOf(l))).length}</div><div class="foot">${off?'AI is off: match by hand':'Y accepts, N rejects'}</div></div></div>`;
   const tabs=`<div class="tabs"><button aria-selected="${st==='default'||off}" data-go="${hashFor('bank','default',p.accepted?{accepted:p.accepted}:{})}">All lines</button><button aria-selected="${st==='ai-suggestions'}" data-go="${hashFor('bank','ai-suggestions')}">${ic('spark')}AI suggestions</button><button aria-selected="${st==='suggested-ledger'}" data-go="${hashFor('bank','suggested-ledger')}">Needs a new ledger</button></div>`;
   const table=`<div class="card"><table class="t" id="bk"><thead><tr><th>Date</th><th>Narration (as imported)</th><th class="num">Withdrawal</th><th class="num">Deposit</th><th>Match</th><th>Action</th></tr></thead><tbody>
@@ -3569,8 +3570,11 @@ SCREENS.bank={title:'Bank reconciliation',default:'default',
   return head+strip+tabs+`<div class="grid g-main" style="align-items:start">${table}<div id="bkside">${side}</div></div>`;
  },
  settle(){const s=$('#bk tr.sel');if(s)s.scrollIntoView({block:'center'})},
- mount(st,p){const t=$('#bk');if(t)t.addEventListener('click',e=>{const r=e.target.closest('tr[data-row]');if(!r)return;$$('#bk tr.sel').forEach(x=>x.classList.remove('sel'));r.classList.add('sel')})},
- key(k,e,st,p){if(isTyping())return false;
+ mount(st,p){const t=$('#bk');if(t)t.addEventListener('click',e=>{const r=e.target.closest('tr[data-row]');if(!r)return;$$('#bk tr.sel').forEach(x=>x.classList.remove('sel'));r.classList.add('sel')});
+  if(st==='create-voucher'){$('#overlay').innerHTML=`<div class="scrim">${bankVoucherDialog(STMT.lines.find(l=>l.id==='L05'))}</div>`}},
+ key(k,e,st,p){
+  if(st==='create-voucher'){if(k==='Escape'){go(hashFor('bank'));return true}if(k==='Ctrl+A'){go(hashFor('bank','default',{accepted:'L05'}),'bank-match-accept');toast('Payment PY/0319 saved and matched to the 16 Nov line.');return true}return false}
+  if(isTyping())return false;
   if(k==='J'||k==='ArrowDown'){listMove('#bk',1);return true}if(k==='K'||k==='ArrowUp'){listMove('#bk',-1);return true}
   const r=selRow('#bk');const id=r&&r.dataset.row;
   if(st==='suggested-ledger'){if(k==='Ctrl+A'||k==='Y'){go(hashFor('masters','suggested-ledger'),'screen-push');return true}if(k==='Alt+D'||k==='N'){toast('No ledger created. The two lines stay unmatched.');return true}}
@@ -3578,12 +3582,32 @@ SCREENS.bank={title:'Bank reconciliation',default:'default',
    if(k==='Y'||k==='Ctrl+A'){const acc=(p.accepted?p.accepted.split(','):[]).concat(id).join(',');go(hashFor('bank','default',{accepted:acc}),'bank-match-accept');toast(`Matched ${id}. Audit: AI suggestion accepted by Ananya K.`);return true}
    if(k==='N'||k==='Alt+D'){toast('Suggestion rejected. The line stays unmatched.');return true}
    if(k==='E'||k==='Enter'){go(hashFor(BANK_MATCH[id].create&&BANK_MATCH[id].create.type==='Receipt'?'receipt':'payment'),'screen-push');return true}}
-  if(k==='C'){go(hashFor('payment'),'screen-push');return true}
+  if(k==='Alt+C'&&id&&!BANK_MATCH[id].v&&!['Exact','Rule'].includes(BANK_MATCH[id].kind)){go(hashFor('bank','create-voucher'));return true}
   return false},
  cmd(c){if(c==='import')toast('Ctrl+O imports CSV, XLSX or MT940. A bank profile maps the columns once.')},
- back(st){return ['brs','brs-exported','ai-suggestions','suggested-ledger','import-error'].includes(st)?hashFor('bank'):hashFor('home')},
- keys(st){return st==='brs'||st==='brs-exported'?[['','Reconciliation statement'],['Ctrl+E','Export'],['Esc','Back']]:[['','Bank reconciliation'],['J / K','Move'],['Y','Accept suggestion'],['N','Reject'],['E','Edit'],['C','Create voucher'],['Esc','Back']]}
+ back(st){return ['brs','brs-exported','ai-suggestions','suggested-ledger','import-error','create-voucher'].includes(st)?hashFor('bank'):hashFor('home')},
+ keys(st){return st==='create-voucher'?[['','Voucher from bank line'],['Tab','Next field'],['Ctrl+A','Save'],['Esc','Back']]:st==='brs'||st==='brs-exported'?[['','Reconciliation statement'],['Ctrl+E','Export'],['Esc','Back']]:[['','Bank reconciliation'],['J / K','Move'],['Y','Accept suggestion'],['N','Reject'],['E','Edit'],['Alt+C','Create voucher'],['Esc','Back']]}
 };
+
+/* S32: a voucher from a statement line the books do not have. The product's reconciliation screen has
+   "C: Create Voucher" for an amount not reflected in the books, and after saving the line leaves that
+   section (help.tallysolutions.com/article/te9rel61/Banking/new_voucher_bank_reconciliation.htm, read
+   2026-12-06). Our key is Alt+C, the create key of every list in this app, since C changes account
+   here. What is filled in is our own design: the page names no fields. */
+function bankVoucherDialog(l){
+  const out=l.wd>0, amt=out?l.wd:l.dep, type=out?'Payment':'Receipt';
+  return `<div class="dialog" style="width:560px" role="dialog" aria-label="Voucher from bank line"><div class="card pad"><h2>${ic('plus')} Voucher from bank line</h2>
+   <p class="t2" style="margin:4px 0 12px">The books have nothing for this line. Saving posts the voucher and matches it to the line, with the line's date as the bank date.</p>
+   <table class="t" style="margin-bottom:12px"><tbody>
+    <tr><td class="t2">Statement line</td><td>${fmtDate(l.date)} · <span style="font-family:ui-monospace,monospace;font-size:12px">${esc(l.narr)}</span></td></tr>
+    <tr><td class="t2">${out?'Withdrawal':'Deposit'}</td><td class="num">${inr(amt)}</td></tr>
+    <tr><td class="t2">Voucher</td><td>${type}, dated ${fmtDate(l.date)}, ${out?'from':'into'} ${esc(LED[STMT.acct].name)}</td></tr></tbody></table>
+   <div style="display:flex;flex-direction:column;gap:10px">
+    <div class="fld"><label>${out?'Paid to':'Received from'} (ledger)</label><input value="Staff welfare" aria-label="Ledger" style="width:100%"><div class="meta">Not a cash or bank ledger: a transfer between accounts is a contra voucher.</div></div>
+    <div class="fld"><label>Narration</label><input value="${esc(l.narr)}" aria-label="Narration" style="width:100%"></div></div>
+   <p class="meta" style="margin-top:10px">A ledger that keeps bills takes the amount On Account; alter the voucher later to set it against a bill.</p>
+   <div class="actions" style="margin-top:10px"><button class="btn primary">Save ${kb('Ctrl+A')}</button><button class="btn" data-go="${hashFor('bank')}">Back ${kb('Esc')}</button></div></div></div>`;
+}
 
 /* ---------- masters ---------- */
 function gstinWith(base){for(const c of GC){if(gstinCheck(base+c).ok)return base+c}return base+'?'}

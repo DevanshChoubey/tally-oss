@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Voucher from a bank line** (round s32). On the bank screen, Alt+C on a statement line the
+  books do not have opens a payment (for a withdrawal) or receipt (for a deposit) dated the line's
+  date; type the ledger, and Ctrl+A saves it and matches it to the line at once.
 - **Check a downloaded file** (round s32). After a check finds a newer release, C on the Updates
   tab picks the downloaded file and says whether its SHA-256 is the release's.
 - **Restore an encrypted backup** (round s32). A backup of an encrypted company restores with

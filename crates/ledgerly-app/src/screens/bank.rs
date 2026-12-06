@@ -22,8 +22,9 @@
 //!   accepts a suggestion (Enter, or the Match button) or confirms a manual match. The screen
 //!   then records a [`BankMatch`], which the host collects with [`BankScreen::take_confirmed`].
 //! * Keys: Enter accepts the focused suggestion, S skips (and un-skips), J/K or the arrow keys
-//!   move, M opens a manual match, B switches to the statement, Esc closes a manual match and is
-//!   otherwise left to the shell (spec 7: Esc goes back).
+//!   move, M opens a manual match, B switches to the statement, Alt+C makes a voucher from a
+//!   waiting line with no suggestion (round s32, the `make` submodule), Esc closes a manual match
+//!   or that dialog and is otherwise left to the shell (spec 7: Esc goes back).
 //!
 //! Rule C4 (the UI never sums anything). The screen adds up nothing and compares no amounts: the
 //! statement lines, the suggestions, the open vouchers and the reconciliation statement are all
@@ -57,6 +58,7 @@ use crate::{AppCtx, Screen, ScreenAction};
 
 mod chooser;
 mod import;
+mod make;
 mod view;
 mod worker;
 
@@ -267,6 +269,17 @@ pub enum BankScreenError {
     /// A manual match needs at least one voucher chosen.
     #[error("choose at least one voucher for the manual match")]
     NoVoucherSelected,
+    /// A suggestion waits on the line, so a voucher is not made from it.
+    #[error(
+        "statement line {line_no} has a suggestion; accept it with Enter or set it aside with S before making a voucher from it"
+    )]
+    HasSuggestion {
+        /// The line number.
+        line_no: u32,
+    },
+    /// A voucher from a line needs the screen on the API worker.
+    #[error("a voucher from a statement line needs an open company")]
+    NotWorker,
     /// The voucher is not among the open vouchers.
     #[error("voucher {voucher:?} is not offered for a manual match")]
     UnknownVoucher {
@@ -396,6 +409,10 @@ pub struct BankScreen {
     rejected: Vec<u32>,
     /// What the engine reported about each assistant suggestion, by statement line, for its card.
     ai_facts: std::collections::BTreeMap<u32, AiFacts>,
+    /// The dialog for a voucher from a statement line (Alt+C), while open.
+    voucher: Option<make::VoucherDialog>,
+    /// What the last saved voucher said (the toast), and when it was first drawn.
+    said: Option<(String, Option<f64>)>,
 }
 
 /// What the engine reported about one of the assistant's suggestions, drawn on its card. Every
@@ -518,6 +535,8 @@ impl BankScreen {
             switch_requested: false,
             rejected: Vec::new(),
             ai_facts: std::collections::BTreeMap::new(),
+            voucher: None,
+            said: None,
         })
     }
 
@@ -1038,6 +1057,7 @@ pub fn key_hints(tab: Tab, tr: &Tr) -> Vec<KeyHint> {
             KeyHint::new("S", tr.t("bank.key.skip")),
             KeyHint::new("J / K", tr.t("keys.move")),
             KeyHint::new("M", tr.t("bank.key.match_by_hand")),
+            KeyHint::new("Alt+C", tr.t("bank.key.create_voucher")),
             KeyHint::new("B", tr.t("bank.key.statement")),
             KeyHint::new("Ctrl+O", tr.t("bank.key.import")),
         ],
@@ -1068,13 +1088,21 @@ impl Screen for BankScreen {
         Some(self.subtitle_text())
     }
 
-    fn keys(&self, _tr: &Tr) -> Vec<KeyHint> {
+    fn keys(&self, tr: &Tr) -> Vec<KeyHint> {
+        if self.voucher.is_some() {
+            return vec![
+                KeyHint::new("Tab", tr.t("bank.voucher.key.next")),
+                KeyHint::new("Ctrl+A", tr.t("bank.voucher.save")),
+                KeyHint::new("Esc", tr.t("bank.voucher.back")),
+            ];
+        }
         match self.tab {
             Tab::Matching => vec![
                 KeyHint::new("Enter", crate::i18n::lit("Match")),
                 KeyHint::new("S", crate::i18n::lit("Skip")),
                 KeyHint::new("J / K", crate::i18n::lit("Move")),
                 KeyHint::new("M", crate::i18n::lit("Match by hand")),
+                KeyHint::new("Alt+C", tr.t("bank.key.create_voucher")),
                 KeyHint::new("B", crate::i18n::lit("Reconciliation statement")),
                 KeyHint::new("Ctrl+O", crate::i18n::lit("Import statement")),
             ],

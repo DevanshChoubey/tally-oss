@@ -17,6 +17,7 @@ mod backup;
 mod balance;
 mod bank;
 mod bank_ai;
+mod bank_voucher;
 mod brs_statement;
 mod budgets;
 mod certificate;
@@ -101,6 +102,7 @@ pub use backup::{
 pub use balance::BalanceChange;
 pub use bank::{BalanceRefusal, balance_refusal};
 pub use bank_ai::{AiBankMatch, BankAiAnswer};
+pub use bank_voucher::BankLineVoucher;
 pub use command::{Command, CommandResult, CreatedId, CurrencyCommand};
 pub use composition::{cmp08_text, composition_category_from_stored, composition_category_stored};
 pub use einvoice::{

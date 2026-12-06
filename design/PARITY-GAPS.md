@@ -116,8 +116,10 @@ Classes:
   through the bill reader. The product has no attachment of its own (round s32: a search of
   help.tallysolutions.com on 2026-12-06 finds only its document reader, "Docs by Ira", which makes
   vouchers from documents).
-- **FIX** the voucher view's Audit card shows no bank rule: it waits on vouchers made from bank
-  lines (Bank reconciliation, below), our own feature.
+- **FIX** the voucher view's Audit card shows no bank rule: the mock's "Bank rule" is a voucher a
+  saved match rule posts from a line (its L07, "SMS ALERT" to Bank charges). Round s32 builds the
+  voucher from a line by hand (`Api::voucher_from_bank_line`); a rule suggestion is still not
+  offered on the bank screen, so no voucher comes from a rule yet.
 - **DELIBERATE** the capture company (Fictional Traders) is small, so its statement is shorter.
 
 ## Profit and loss and report tables (`profit-and-loss.*`, `trial-balance.*`, `outstanding.*`, `stock-summary.*`, `audit.*`)
@@ -624,14 +626,21 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   Ctrl+A accepts, N or Alt+D rejects (Enter and S still do, as on All lines). The capture's sample
   moves RC/0219 to 14 Nov so the KSK INDORE line (the mock's L09) is six days from it and left
   to the assistant (`s23_bank_ai_tab`).
-- **FIX** and **LATER (AI)** the mock's "Needs a new ledger" tab, E (edit) on a suggestion, and the
-  ANNAPURNA CANTEEN and MEHTA AGRO suggestions that post a new voucher: a voucher from a bank line
-  is refused. The mock's tab strip has no reconciliation statement tab; the app keeps its own.
-  Round s32 audit: a voucher made from a bank line is documented by the product (Alt+C, Create
-  Voucher, on the reconciliation screen, for an amount not in the books:
-  help.tallysolutions.com/article/te9rel61/Banking/new_voucher_bank_reconciliation.htm, found
-  2026-12-06), so it is our own feature to build (FIX); the new-ledger suggestions and the E edit
-  come from the assistant (LATER (AI)).
+- **FIXED (round s32)** a voucher from a bank line (mock `bank.create-voucher`). The product's
+  reconciliation screen has "C: Create Voucher" for a transaction under "Amount Not Reflected in
+  Company Books", and after saving the line leaves that section
+  (help.tallysolutions.com/article/te9rel61/Banking/new_voucher_bank_reconciliation.htm, read
+  2026-12-06). Alt+C on a waiting line with no suggestion opens the dialog; Ctrl+A posts a payment
+  (withdrawal) or receipt (deposit) dated the line's date and matches it to the line in the same
+  commit (`Api::voucher_from_bank_line`), so the reconciliation difference closes by the line.
+  **DELIBERATE** the key is Alt+C, the create key of the app's lists, because C changes account
+  here (above). **DELIBERATE** the page names no fields, so what is filled in is ours: the ledger
+  typed by name or alias, the narration from the line, the line's reference as the instrument
+  number, a bill-wise ledger On Account (as voucher entry), and a cash or bank ledger refused as a
+  contra. The product also offers a journal; ours makes a payment or receipt only.
+- **LATER (AI)** the mock's "Needs a new ledger" tab, E (edit) on a suggestion, and the ANNAPURNA
+  CANTEEN and MEHTA AGRO suggestions that post a new voucher: they come from the assistant. The
+  mock's tab strip has no reconciliation statement tab; the app keeps its own.
 - **FIX** (sample) the seed gives a bank line bank details only when it was cleared or names
   a cheque, and the engine confirms a match only through bank details, so the sample's uncleared
   NEFT receipts (RC/0219 among them) cannot be confirmed on the bank screen. The capture and the

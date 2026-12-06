@@ -103,7 +103,7 @@ pub(super) struct Run {
     ledger: LedgerId,
     as_of: Date,
     /// The statement and suggestions, and the reconciliation statement, are to be (re)loaded.
-    want_load: bool,
+    pub(super) want_load: bool,
     load: Latest<LoadAnswer>,
     brs: Latest<BrsAnswer>,
     confirm: Latest<ConfirmAnswer>,
@@ -122,7 +122,11 @@ pub(super) struct Run {
     /// The assistant's suggestions behind `BankScreen::suggestions`.
     ai: Vec<AiBankMatch>,
     /// Statement lines the user matched in this session; kept across a reload.
-    matched: BTreeSet<u32>,
+    pub(super) matched: BTreeSet<u32>,
+    /// The voucher from a statement line the worker is saving (round s32).
+    pub(super) make: Latest<super::make::MakeAnswer>,
+    /// A voucher from a statement line waiting to be sent to the worker.
+    pub(super) make_pending: Option<super::make::MakeRequest>,
 }
 
 impl Run {
@@ -181,6 +185,8 @@ impl BankScreen {
                 candidates: Vec::new(),
                 ai: Vec::new(),
                 matched: BTreeSet::new(),
+                make: Latest::default(),
+                make_pending: None,
             }),
             import_layout: import::DEFAULT_LAYOUT,
             import_notice: None,
@@ -191,6 +197,8 @@ impl BankScreen {
             switch_requested: false,
             rejected: Vec::new(),
             ai_facts: std::collections::BTreeMap::new(),
+            voucher: None,
+            said: None,
         }
     }
 
@@ -221,6 +229,8 @@ impl BankScreen {
                 || run.import_pending.is_some()
                 || run.export.is_pending()
                 || run.export_pending.is_some()
+                || run.make.is_pending()
+                || run.make_pending.is_some()
                 || !run.queue.is_empty()
         })
     }
@@ -239,6 +249,7 @@ impl BankScreen {
             return;
         };
         self.send_confirm(handle);
+        self.send_make(handle);
         self.send_import(handle);
         self.send_export(handle);
         self.send_load(handle);
@@ -278,6 +289,14 @@ impl BankScreen {
                 self.revert(matched);
             }
         }
+        let had_make = self
+            .run
+            .as_mut()
+            .is_some_and(|run| run.make_pending.take().is_some());
+        if had_make && let Some(d) = self.voucher.as_mut() {
+            d.saving = false;
+            d.error = Some("No company is open, so the voucher cannot be saved.".to_owned());
+        }
     }
 
     fn apply_answers(&mut self) {
@@ -303,6 +322,10 @@ impl BankScreen {
                 self.release_in_flight();
             }
             None => {}
+        }
+        let finished = self.run.as_mut().and_then(|run| run.make.poll());
+        if let Some(done) = finished {
+            self.apply_make(done);
         }
         let finished = self.run.as_mut().and_then(|run| run.export.poll());
         match finished {
@@ -711,7 +734,7 @@ impl BankScreen {
     }
 }
 
-const LOST: &str =
+pub(super) const LOST: &str =
     "the engine stopped before it answered; check the books and open the bank screen again";
 
 /// Reads the newest stored statement of `ledger`, the matcher's suggestions for it, and, when

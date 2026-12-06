@@ -1610,6 +1610,13 @@
    "description": "Only exact and rule matches; leftover lines wait for manual matching."
   },
   {
+   "id": "bank.create-voucher",
+   "kind": "happy",
+   "hash": "screen=bank&state=create-voucher",
+   "title": "Bank, voucher from a statement line",
+   "description": "Alt+C on a line the books do not have: a payment for a withdrawal or a receipt for a deposit, dated the line's date, with the ledger and narration to fill in; saving posts it and matches it to the line."
+  },
+  {
    "id": "bank.brs",
    "kind": "happy",
    "hash": "screen=bank&state=brs",
