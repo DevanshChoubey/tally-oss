@@ -595,6 +595,13 @@
    "description": "Round s32: the export's port code has seven characters. The GSTR-1 data capture page shows a port code of 6 characters and says the offline tool gives a validation error for a longer one, so Enter stays on the field and saving is refused, saying how many characters were typed."
   },
   {
+   "id": "sales-invoice.alter-cash",
+   "kind": "happy",
+   "hash": "screen=sales-invoice&state=alter-cash",
+   "title": "Cash sale alteration",
+   "description": "Enter on SI/0415, a counter sale paid in cash: the invoice opens for alteration with the buyer, its lines and narration. The amount was received in Cash, which stays as saved; the bill-wise panel is not shown, since cash keeps no bills. Ctrl+A saves the change."
+  },
+  {
    "id": "sales-invoice.alter",
    "kind": "happy",
    "hash": "screen=sales-invoice&state=alter",

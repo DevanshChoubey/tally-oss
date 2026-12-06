@@ -490,6 +490,7 @@ body.reduce-motion .skel{animation:none;background-image:none}
  {"id":"sales-invoice.saved","kind":"happy","hash":"screen=sales-invoice&state=saved","title":"Sales invoice, saved","description":"A fresh invoice opens after saving, with a toast naming the voucher saved."},
  {"id":"sales-invoice.export","kind":"happy","hash":"screen=sales-invoice&state=export","title":"Sales invoice, export under LUT","description":"A sale to a buyer outside India through a sales ledger whose nature of transaction is Exports – LUT/Bond: the place of supply is outside India and not asked, the shipping bill and port are asked, the country comes from the party; under LUT no IGST is charged."},
  {"id":"sales-invoice.export-port-error","kind":"validation-error","hash":"screen=sales-invoice&state=export-port-error","title":"Sales invoice, export port code too long","description":"Round s32: the export's port code has seven characters. The GSTR-1 data capture page shows a port code of 6 characters and says the offline tool gives a validation error for a longer one, so Enter stays on the field and saving is refused, saying how many characters were typed."},
+ {"id":"sales-invoice.alter-cash","kind":"happy","hash":"screen=sales-invoice&state=alter-cash","title":"Cash sale alteration","description":"Enter on SI/0415, a counter sale paid in cash: the invoice opens for alteration with the buyer, its lines and narration. The amount was received in Cash, which stays as saved; the bill-wise panel is not shown, since cash keeps no bills. Ctrl+A saves the change."},
  {"id":"sales-invoice.alter","kind":"happy","hash":"screen=sales-invoice&state=alter","title":"Sales alteration","description":"Enter on SI/0412 in the day book: the saved item invoice opens on the invoice screen with its party, place, lines and narration. The number and the mode stay; the engine works the tax out again; Ctrl+A saves the change."},
  {"id":"stock-journal.alter","kind":"happy","hash":"screen=stock-journal&state=alter","title":"Stock journal alteration","description":"Enter on SJ/0001 in the day book: the saved transfer opens with its Source and Destination lines and narration. The number stays; Ctrl+A saves the change, Esc goes back."},
  {"id":"stock-note.alter","kind":"happy","hash":"screen=stock-note&state=alter","title":"Delivery note alteration","description":"Enter on a saved delivery note in the day book: its party, lines, tracking number and narration as saved. The number stays; Ctrl+A saves the change."},
@@ -1906,6 +1907,13 @@ const INV_SEED={
     change the type from Item Invoice to Accounting Invoice is not provided in the voucher alteration mode", accounting FAQ,
     help.tallysolutions.com/tally-prime/accounting/accounting-faq/, read 2026-12-06), so no Ctrl+H button. */
  alter:{party:'sgt',date:'14-11-2026',lines:[['lat16',25,R(3850)],['noz6',67,R(505)]],no:'SI/0412'},
+ /* Round s33: SI/0415, a counter sale (crates/ledgerly-sample/assets/godavari.toml): 4 hand sprayers at 1,450.00 and 6 pickaxes
+    at 640.00 to the unregistered cash buyer on 18 Nov 2026, the amount received in Cash. The product takes Cash or a bank as the
+    Party A/c name of a cash sale, with the buyer in Party Details ("Select Cash or Bank for cash sales and the party name for
+    credit sales", help.tallysolutions.com/tally-prime/sales-process/sales-of-goods-services/, read 2026-12-06), and opens a
+    saved voucher in alteration mode (help.tallysolutions.com/edit-log-for-masters-transactions/, read 2026-12-06). The ledger
+    the amount was received in stays as saved; cash keeps no bills, so there is no bill-wise panel. */
+ 'alter-cash':{party:'cashsale',date:'18-11-2026',lines:[['spr16',4,R(1450)],['pick',6,R(640)]],no:'SI/0415',cash:'Cash'},
  /* Round s25: a company with a second godown, Store Room (GODOWNS below). Enter on the item opens Stock Item Allocations:
     godown and quantity per row, End of List on an empty godown, and the line's quantity is the sum
     (help.tallysolutions.com/tally/inventory-storage-using-godowns-locations-tally/ and the godowns FAQ, read 2026-11-29). */
@@ -2126,7 +2134,7 @@ SCREENS['sales-invoice']={title:'Sales invoice',default:'default',
   if(INV.lines.length<4&&st!=='validation-error')INV.lines.push({item:null,qty:null,rate:null,text:''});
   const p=LED[INV.party]; const locked=ddiff(INV.date,CO.lock)<=0;
   const gc=p.gstin?gstinCheck(p.gstin):null;
-  const alt=st==='alter';
+  const alt=st==='alter'||st==='alter-cash';
   return `${alt?phead([['Home',hashFor('home')],['Day book',hashFor('day-book')],[`Sales alteration ${INV.no}`]],`Sales alteration <span class="t2" style="font-weight:500">${INV.no}</span>`,`Altering the saved voucher of ${INV.date} · Ctrl+A saves the change; the number stays`,
     `<button class="btn" data-cmd="more">More details ${kb('Ctrl+I')}</button><button class="btn primary" data-cmd="save">${ic('save')}Save ${kb('Ctrl+A')}</button>`)
    :phead([['Home',hashFor('home')],['Sales invoice']],`Sales invoice <span class="t2" style="font-weight:500">${INV.no}</span>`,'Item invoice · GST is worked out as you type',
@@ -2135,7 +2143,8 @@ SCREENS['sales-invoice']={title:'Sales invoice',default:'default',
    ${locked?`<div class="lockbar">${ic('lock')}<span><b>Period locked.</b> ${fmtDate(INV.date)} is on or before ${fmtDate(CO.lock)}. You can look, but saving is blocked. Press ${kb('F2')} to change the date.</span></div>`:''}
    <div class="vhead">
     <div class="fld"><label>Date ${kb('F2')}</label><div class="ro">${fmtDate(INV.date)} ${locked?badge('Locked','b-bad','lock'):''}</div></div>
-    <div class="fld span2"><label for="v-party">Party</label><input id="v-party" class="flow" data-ta="party" value="${esc(p.name)}" autocomplete="off"><span class="hint" id="v-party-hint"></span></div>
+    ${s.cash?`<div class="fld"><label>Received in</label><div class="ro">${esc(s.cash)}<span class="t2">&nbsp;· as saved</span></div></div>`:''}
+    <div class="fld span2"><label for="v-party">${s.cash?'Buyer':'Party'}</label><input id="v-party" class="flow" data-ta="party" value="${esc(p.name)}" autocomplete="off"><span class="hint" id="v-party-hint"></span></div>
     ${p.overseas?'<div class="fld"><label>Place of supply</label><div class="ro">Outside India</div></div>':`<div class="fld"><label for="v-pos">Place of supply</label><input id="v-pos" class="flow" data-ta="pos" value="${p.st} ${STATES[p.st]}" autocomplete="off"></div>`}
     <div class="fld"><label>Party GSTIN</label><div class="ro" id="v-gstin">${p.gstin?`${p.gstin} ${gc.ok?badge('Check OK','b-ok','check'):badge('Invalid','b-bad','x')}`:p.overseas?'<span class="t2">Outside India: no GSTIN</span>':'<span class="t2">Unregistered (B2C)</span>'}</div></div>
     <div class="fld"><label>Sales ledger</label><div class="ro">${esc(s.ledger||'Sales')}</div></div>
@@ -2148,7 +2157,7 @@ SCREENS['sales-invoice']={title:'Sales invoice',default:'default',
    </div>
    <table class="lines" id="lines"><thead><tr><th class="n">#</th><th>Item</th><th style="width:70px">HSN</th><th style="width:90px" class="num">Qty</th><th style="width:60px">Unit</th><th style="width:120px" class="num">Rate</th>${s.disc?'<th style="width:64px" class="num">Disc %</th><th style="width:108px" class="num">Typed amount</th>':''}<th style="width:60px" class="num">GST</th><th style="width:140px" class="num">Amount</th></tr></thead><tbody></tbody></table>
    <div class="vfoot"><div class="stack">
-     <div class="fld"><label for="v-narr">Narration ${kb('Alt+R')} <span class="meta">recalls the last one for this party</span></label><input id="v-narr" class="flow" value="${st==='default'||st==='save-confirm'||st==='mode-list'?'Against PO SGT/PO/1131':st==='alter'?'Against PO SGT/PO/1123':''}"></div>
+     <div class="fld"><label for="v-narr">Narration ${kb('Alt+R')} <span class="meta">recalls the last one for this party</span></label><input id="v-narr" class="flow" value="${st==='default'||st==='save-confirm'||st==='mode-list'?'Against PO SGT/PO/1131':st==='alter'?'Against PO SGT/PO/1123':st==='alter-cash'?'Counter sale':''}"></div>
      <div id="v-errs"></div><div class="pos" id="v-pos-note"></div>${s.src?`<div class="meta">${esc(s.src)}</div>`:''}
      <div class="meta" id="v-after"></div></div>
     <div><div class="taxbox" id="taxbox"></div><div class="words" id="v-words"></div></div></div>
@@ -2189,7 +2198,7 @@ SCREENS['sales-invoice']={title:'Sales invoice',default:'default',
   if(st==='item-list'){TA.quiet=false;const it=$$('#lines .li-item').find(x=>!x.value);if(it){it.value='p';it.focus();taOpen(it,'item')}}
   else if(st==='validation-error'){const e=$('#lines tr[data-i="1"] .li-qty');e&&e.focus()}
   else if(st==='export-port-error'){const e=$('#v-port');e&&e.focus()}
-  else if(st==='alter'){const f=$('#lines .li-item');f&&f.focus()}
+  else if(st==='alter'||st==='alter-cash'){const f=$('#lines .li-item');f&&f.focus()}
   else if(st==='saved'||st==='default'||st==='gst-inter-state'||st==='b2c'||st==='export'||st==='price-level'){const f=$$('#lines .li-item').find(x=>!x.value);(st==='saved'?$('#v-party'):f||$('#v-party')).focus()}
   else if(st==='save-confirm'){$('#savebar .btn.ok').focus()}
   else if(st==='godown-allocation'||st==='batch-allocation'){const g=$('#alloc-next');g&&g.focus()}
@@ -2197,6 +2206,7 @@ SCREENS['sales-invoice']={title:'Sales invoice',default:'default',
   if(st==='mode-list')modeList(0);
  },
  key(k,e,st){
+  if(st==='alter-cash'){if(k==='Ctrl+A'||k==='Ctrl+S'){go(hashFor('day-book'));toast('Altered Sales SI/0415 (mock).',true);return true}if(k==='Escape'){go(hashFor('day-book'));return true}}
   if(st==='alter'){if(k==='Ctrl+A'||k==='Ctrl+S'){go(hashFor('day-book','altered-invoice'));return true}if(k==='Escape'){go(hashFor('day-book'));return true}
    if(k==='Ctrl+H'){toast('The mode of a saved invoice does not change in alteration.');return true}}
   if(k==='Ctrl+A'||k==='Ctrl+S'){if(invErrors().length){recalcInv(false);toast('Cannot save yet: fix the items marked in red.');return true}window.__lastInv={party:LED[INV.party].name,total:invTotals().total};go(hashFor('sales-invoice','saved'),'toast-in');return true}
@@ -2205,9 +2215,9 @@ SCREENS['sales-invoice']={title:'Sales invoice',default:'default',
   if(k==='Ctrl+H'){modeList(st==='as-voucher'?2:0);return true}
   if(k==='Ctrl+D'){const r=document.activeElement&&document.activeElement.closest('tr[data-i]');if(r){INV.lines.splice(+r.dataset.i,1);buildLines();recalcInv(true)}return true}
   return false},
- cmd(c,el,p){const st=p&&p.state;if(c==='save'&&st==='alter'){go(hashFor('day-book','altered-invoice'));return}if(c==='save'){go(hashFor('sales-invoice','saved'),'toast-in')}if(c==='nosave')go(hashFor('sales-invoice','default'));if(c==='mode'){modeList(st==='as-voucher'?2:0);return}if(c==='more')toast('Not drawn in this mock.')},
- back(st){return st==='save-confirm'?hashFor('sales-invoice'):st==='alter'?hashFor('day-book'):hashFor('home')},
- keys(st){return st==='alter'?[['','Sales alteration SI/0412'],['Enter','Next field'],['Shift+Enter','Previous'],['Ctrl+D','Delete line'],['Ctrl+A','Save'],['Esc','Back']]:st==='save-confirm'?[['','Confirm save'],['Enter','Yes'],['Esc','No']]:st==='tcs'?[['','Sales invoice'],['Enter','Next field'],['Alt+T','Work out TDS or TCS'],['Ctrl+A','Save'],['Esc','Back']]:[['','Sales invoice'],['Enter','Next field'],['Shift+Enter','Previous'],['↑ ↓','List'],['Alt+C','Create master'],['Ctrl+D','Delete line'],['Ctrl+A','Save'],['Esc','Back']]}
+ cmd(c,el,p){const st=p&&p.state;if(c==='save'&&st==='alter'){go(hashFor('day-book','altered-invoice'));return}if(c==='save'&&st==='alter-cash'){go(hashFor('day-book'));toast('Altered Sales SI/0415 (mock).',true);return}if(c==='save'){go(hashFor('sales-invoice','saved'),'toast-in')}if(c==='nosave')go(hashFor('sales-invoice','default'));if(c==='mode'){modeList(st==='as-voucher'?2:0);return}if(c==='more')toast('Not drawn in this mock.')},
+ back(st){return st==='save-confirm'?hashFor('sales-invoice'):st==='alter'||st==='alter-cash'?hashFor('day-book'):hashFor('home')},
+ keys(st){return st==='alter'||st==='alter-cash'?[['',`Sales alteration ${st==='alter-cash'?'SI/0415':'SI/0412'}`],['Enter','Next field'],['Shift+Enter','Previous'],['Ctrl+D','Delete line'],['Ctrl+A','Save'],['Esc','Back']]:st==='save-confirm'?[['','Confirm save'],['Enter','Yes'],['Esc','No']]:st==='tcs'?[['','Sales invoice'],['Enter','Next field'],['Alt+T','Work out TDS or TCS'],['Ctrl+A','Save'],['Esc','Back']]:[['','Sales invoice'],['Enter','Next field'],['Shift+Enter','Previous'],['↑ ↓','List'],['Alt+C','Create master'],['Ctrl+D','Delete line'],['Ctrl+A','Save'],['Esc','Back']]}
 };
 function buildLines(){
   const tb=$('#lines tbody');tb.innerHTML='';const errs=invErrors();
