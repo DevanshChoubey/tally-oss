@@ -1863,7 +1863,11 @@ Credit (`ledgerly_reports::print_text` places the engine's figures only).
   (help.tallysolutions.com/use-voucher-numbering-methods/, read 2026-12-06; mock
   `masters.voucher-type-alter`, `masters.voucher-type-manual`). Name and type of voucher are fixed
   once the type exists. Tests `tests/s36_voucher_type_create.rs`; the engine keeps rule 46(b) on a
-  sales-side type's prefix, suffix and width.
+  sales-side type's prefix, suffix and width, and refuses None for a GST company's Sales type: a tax
+  invoice is "serially numbered not exceeding sixteen characters" (CGST Rules 2017, rule 46(b), as
+  the CBIC sectoral FAQ, Food Processing Q10(vii), states it; read 2026-12-06). Credit and debit
+  notes are not held to it here: the rule 53 text could not be read this round (the CBIC rules
+  page failed its certificate check, the PDF has no text layer).
   **NOT BUILT** deleting a voucher type: neither page says how a type is deleted or what happens to
   its vouchers, and no other public page found does. Masters keeps refusing it with that reason.
   **NOT BUILT** choosing a created type on the entry screens: each entry key opens the first active

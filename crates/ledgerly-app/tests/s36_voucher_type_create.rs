@@ -247,3 +247,33 @@ fn a_created_type_numbers_its_vouchers_in_its_own_series() {
         .collect();
     assert_eq!(numbers, vec![Some("AJ/001".to_owned())]);
 }
+
+#[test]
+fn a_gst_company_s_sales_type_keeps_a_number() {
+    // derived: a tax invoice is "serially numbered not exceeding sixteen characters, in one or
+    // multiple series" (CGST Rules 2017, rule 46(b), as the CBIC sectoral FAQ, Food Processing
+    // Q10(vii), states it; read 2026-12-06), so the Sales type of a GST company cannot be set to
+    // no numbering, from Masters or a create; Manual stays allowed (each invoice is typed).
+    let (mut api, _path) = sample("s36_vt_sales_none.ledgerly");
+    let b = books(&api);
+    assert!(b.company.features.gst, "the sample is a GST company");
+    let mut sales = type_of(&b, BaseVoucherKind::Sales);
+    sales.numbering.method = NumberingMethod::None;
+    assert!(
+        api.execute(Command::AlterVoucherType(sales.clone()))
+            .is_err()
+    );
+    let copy = VoucherType {
+        id: VoucherTypeId(0),
+        name: "Counter Sales".to_owned(),
+        tally: None,
+        ..sales.clone()
+    };
+    assert!(api.execute(Command::CreateVoucherType(copy)).is_err());
+    sales.numbering.method = NumberingMethod::Manual;
+    let _altered = api
+        .execute(Command::AlterVoucherType(sales))
+        .unwrap()
+        .value()
+        .unwrap();
+}
