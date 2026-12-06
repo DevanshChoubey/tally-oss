@@ -720,3 +720,55 @@ fn a_bad_record_in_a_late_page_still_fails_the_load_naming_it() {
         "{opened:?}"
     );
 }
+
+/// Round s32: a removed match clears the bank date of every voucher it named, the one altered
+/// and the others with it, and the clearing holds when the books are loaded again. Seen failing:
+/// with the projection clearing only the first voucher named, the second kept its bank date.
+#[test]
+fn a_removed_match_clears_the_bank_date_of_every_voucher_it_named() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = new_store(dir.path());
+    let with_bank = |id: u64, day: u8| {
+        let mut v = two_line(id, date(2026, Month::April, day), 1_000);
+        v.ledger_lines[0].bank = Some(Box::new(BankAllocation {
+            instrument: InstrumentKind::Neft,
+            instrument_number: None,
+            instrument_date: None,
+            bank_date: None,
+            favouring: None,
+        }));
+        v
+    };
+    let matched = BankMatch {
+        statement: BankStatementId(1),
+        statement_lines: vec![1],
+        vouchers: vec![VoucherId(1), VoucherId(2)],
+        kind: MatchKind::Manual,
+        bank_date: date(2026, Month::April, 7),
+    };
+    store
+        .commit(
+            &[
+                Event::VoucherPosted(with_bank(1, 5)),
+                Event::VoucherPosted(with_bank(2, 6)),
+                Event::MatchConfirmed(matched.clone()),
+            ],
+            &meta(),
+        )
+        .unwrap();
+    store
+        .commit(&[Event::MatchRemoved(matched)], &meta())
+        .unwrap();
+    for books in [
+        store.load_books(None).unwrap(),
+        SqliteStore::open(&dir.path().join("books.ledgerly"))
+            .unwrap()
+            .load_books(None)
+            .unwrap(),
+    ] {
+        for id in [VoucherId(1), VoucherId(2)] {
+            let v = books.vouchers.get(&id).unwrap();
+            assert_eq!(v.ledger_lines[0].bank.as_ref().unwrap().bank_date, None);
+        }
+    }
+}

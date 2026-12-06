@@ -607,3 +607,82 @@ fn clearing_the_bank_date_alone_also_removes_the_match() {
         .collect();
     assert_eq!(left, vec![vec![7]]);
 }
+
+/// Once an alteration took a match back, the statement line is open again: the matcher offers
+/// it with the voucher, and confirming it sets the bank date again. Seen failing: with removed
+/// matches still counted as live, the matcher offered nothing.
+#[test]
+fn a_line_freed_by_an_alteration_can_be_matched_again() {
+    let (_dir, _path, mut api, statement) = setup();
+    confirm_exact(&mut api, statement);
+    let mut v = stored(&api, VoucherId(2));
+    for l in &mut v.ledger_lines {
+        if let Some(bank) = l.bank.as_mut() {
+            bank.bank_date = None;
+        }
+    }
+    committed(api.execute(Command::AlterVoucher(v)));
+    let Outcome::Value(candidates) = api.bank_suggestions(statement, &[]).unwrap() else {
+        panic!("suggestions")
+    };
+    let again: Vec<_> = candidates
+        .into_iter()
+        .filter(|c| c.kind == MatchKind::Exact)
+        .collect();
+    assert_eq!(again.len(), 1, "{again:?}");
+    assert_eq!(again[0].vouchers, vec![VoucherId(2)]);
+    committed(api.confirm_bank_match(statement, &again[0]));
+    let mut lines: Vec<Vec<u32>> = api
+        .bank_matches(statement)
+        .unwrap()
+        .into_iter()
+        .map(|m| m.statement_lines)
+        .collect();
+    lines.sort();
+    assert_eq!(lines, vec![vec![6], vec![7]]);
+    assert!(
+        stored(&api, VoucherId(2))
+            .ledger_lines
+            .iter()
+            .filter_map(|l| l.bank.as_ref())
+            .all(|b| b.bank_date.is_some())
+    );
+}
+
+/// The removed match is an audit record of its own: the edit log lists "Removed bank match" for
+/// the statement after the alteration (records are stamped on 1 January 1970 by the test clock).
+/// Seen failing: with the label changed to "Confirmed bank match", no row read "Removed".
+#[test]
+fn the_edit_log_lists_the_removed_match() {
+    let (_dir, _path, mut api, statement) = setup();
+    confirm_exact(&mut api, statement);
+    let mut v = stored(&api, VoucherId(2));
+    for l in &mut v.ledger_lines {
+        if let Some(bank) = l.bank.as_mut() {
+            bank.bank_date = None;
+        }
+    }
+    committed(api.execute(Command::AlterVoucher(v)));
+    let Outcome::Value(books) = api.books().unwrap() else {
+        panic!("books")
+    };
+    let mut p = ledgerly_api::default_report_params(
+        ledgerly_api::ReportKind::Audit(ledgerly_api::AuditReportKind::EditLog),
+        &books,
+    )
+    .unwrap();
+    p.period = ledgerly_core::Period::new(date!(1970 - 01 - 01), date!(1970 - 01 - 01)).unwrap();
+    let Outcome::Value(log) = api.report(&p).unwrap() else {
+        panic!("edit log")
+    };
+    let removed = log
+        .rows
+        .iter()
+        .filter(|r| {
+            r.cells
+                .iter()
+                .any(|c| *c == ledgerly_api::Cell::Text("Removed bank match".to_owned()))
+        })
+        .count();
+    assert_eq!(removed, 1);
+}
