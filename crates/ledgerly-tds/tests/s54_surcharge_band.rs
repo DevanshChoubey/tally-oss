@@ -52,7 +52,7 @@ fn input(
     NonResidentInput {
         date,
         deductee,
-        amount: rupees(10_00_000),
+        amount: rupees(1_000_000),
         pan_furnished: true,
         year_so_far,
         answers: past(band),
@@ -89,16 +89,16 @@ fn an_individual_over_50_lakh_up_to_1_crore_pays_10_per_cent_surcharge() {
         let i = input(
             day,
             DeducteeType::IndividualHuf,
-            rupees(45_00_000),
+            rupees(4_500_000),
             Some(SurchargeBand::Over50LakhTo1Crore),
         );
         assert_eq!(
             figures(&i),
             (
-                rupees(3_00_000),
+                rupees(300_000),
                 rupees(30_000),
                 rupees(13_200),
-                rupees(3_43_200)
+                rupees(343_200)
             ),
             "{day}"
         );
@@ -118,10 +118,10 @@ fn an_individual_over_1_crore_up_to_2_crore_pays_15_per_cent_surcharge() {
         assert_eq!(
             figures(&i),
             (
-                rupees(3_00_000),
+                rupees(300_000),
                 rupees(45_000),
                 rupees(13_800),
-                rupees(3_58_800)
+                rupees(358_800)
             ),
             "{day}"
         );
@@ -141,10 +141,10 @@ fn a_firm_past_1_crore_pays_12_per_cent_surcharge_in_every_band() {
             assert_eq!(
                 figures(&i),
                 (
-                    rupees(3_00_000),
+                    rupees(300_000),
                     rupees(36_000),
                     rupees(13_440),
-                    rupees(3_49_440)
+                    rupees(349_440)
                 ),
                 "{day} {band:?}"
             );
@@ -166,10 +166,10 @@ fn a_foreign_company_pays_2_per_cent_up_to_10_crore_and_5_per_cent_past_it() {
             assert_eq!(
                 figures(&i),
                 (
-                    rupees(3_50_000),
+                    rupees(350_000),
                     rupees(7_000),
                     rupees(14_280),
-                    rupees(3_71_280)
+                    rupees(371_280)
                 ),
                 "{day} {band:?}"
             );
@@ -183,10 +183,10 @@ fn a_foreign_company_pays_2_per_cent_up_to_10_crore_and_5_per_cent_past_it() {
         assert_eq!(
             figures(&i),
             (
-                rupees(3_50_000),
+                rupees(350_000),
                 rupees(17_500),
                 rupees(14_700),
-                rupees(3_82_200)
+                rupees(382_200)
             ),
             "{day}"
         );
@@ -246,7 +246,7 @@ fn the_books_past_the_band_s_top_are_refused() {
     let why = refused(&input(
         YEARS[1],
         DeducteeType::IndividualHuf,
-        rupees(95_00_000),
+        rupees(9_500_000),
         Some(SurchargeBand::Over50LakhTo1Crore),
     ));
     assert!(why.contains("books"), "{why}");
