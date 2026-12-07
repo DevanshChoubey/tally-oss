@@ -243,7 +243,7 @@ pub use sheet_import::{
 pub use tally_file_import::{
     BACKUP_FOLDER, FileImportSummary, ImportException, ImportNote, VoucherBehaviour, XmlImport,
 };
-pub use tally_import::{ImportSummary, TallyCompanies};
+pub use tally_import::{ImportSummary, PreparedImport, TallyCompanies};
 pub use tally_xml_export::{MASTERS_FILE, VOUCHERS_FILE, XmlExportSummary};
 pub use upgrade::{APP_VERSION_KEY, UpgradeReport};
 pub use voucher_audit::{ChangeKind, VoucherAudit, VoucherChange, VoucherDetail};

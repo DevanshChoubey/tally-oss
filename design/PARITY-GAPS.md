@@ -1605,14 +1605,15 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   uses, Enter (or Pull this company) hands the chosen company to the one-step import, and Enter after
   it imported runs the check against the other app as step 5, with its print. Esc on the choose step
   goes back to Detect; after a refused or failed pull, Esc goes back to the choice. Mock states
-  `import.wizard-detected`, `-pulling`, `-pulled` and `-reconcile` (round s45, changed in s46 to what
-  the one-step import does). Tests: `ledgerly-app/tests/s46_import_stepwise.rs`,
+  `import.wizard-detected`, `-pulling`, `-map`, `-pulled` and `-reconcile` (round s45, changed in s46). Tests: `ledgerly-app/tests/s46_import_stepwise.rs`,
   `ledgerly-api/tests/s46_tally_companies.rs`.
-- **FIX** the wizard's own map step before the commit (mock `import.wizard-map`): the API pulls, maps
-  and commits in one call (`Api::import_or_pull_again_tally_http`), so there is no item-by-item map
-  to confirm before anything is written; what was not imported is listed in the import's summary
-  after the commit. Missing: an API that maps without committing and returns one row per item, and a
-  commit of that mapped set that refuses if the books changed in between.
+- **FIXED (round s46)** the step-by-step import's map step: the chosen company is read and mapped
+  without writing (`Api::prepare_tally_import_http`), the map step shows the counts read by kind and
+  by voucher type, the changes the import writes and everything it leaves out (a warning does not
+  block; a refusal blocks and Import is disabled), Enter writes it (`Api::commit_prepared_import`,
+  refused when the books changed since the read), Esc goes back and writes nothing. Mock
+  `import.wizard-map`, `-map-refused`, `-pulled`; tests `s46_import_stepwise.rs` and
+  `w3_tally_import.rs` (prepared import). The one-step import is now the same read and write.
 - **FIX** progress counts and Cancel while the step-by-step pull runs (the s45 mock's per-part
   counts): the one-step import reports nothing until it finishes, and its HTTP call takes no cancel
   token. It commits as one change, so nothing is half written meanwhile.

@@ -607,3 +607,77 @@ fn a_company_whose_seed_types_were_stored_before_round_s37_still_takes_an_import
     let summary = committed(api.import_tally_with(&tally, "Test Traders", &CancelToken::new()));
     assert_eq!(summary.events, 8);
 }
+
+// ---- round s46: the step-by-step import's map step reads and maps without writing ----
+
+fn prepared(
+    out: Result<Outcome<ledgerly_api::PreparedImport>, ApiError>,
+) -> ledgerly_api::PreparedImport {
+    match out.unwrap() {
+        Outcome::Value(p) => p,
+        Outcome::Unsupported(u) => panic!("{u:?}"),
+    }
+}
+
+#[test]
+fn a_prepared_import_writes_nothing_until_it_is_committed() {
+    let (_dir, _path, mut api) = setup();
+    let tally = FakeTally::standard();
+    let p = prepared(api.prepare_tally_import_with(&tally, "Test Traders", &CancelToken::new()));
+    // provenance: derived, as in import_into_an_empty_company_matches_the_hand_trial_balance.
+    let preview = p.preview();
+    assert_eq!(preview.events, 8);
+    assert_eq!(preview.masters.get("ledger"), Some(&3));
+    assert_eq!(preview.vouchers.get("Journal"), Some(&2));
+    assert!(!preview.pulled_again);
+    assert_eq!(row_cells(&trial_balance(&api), "Rent"), None);
+    let summary = committed(api.commit_prepared_import(p));
+    assert_eq!(summary.events, 8);
+    assert_eq!(
+        row_cells(&trial_balance(&api), "Rent"),
+        Some(vec![
+            ReportCell::Amount(SignedAmount::dr(Paise::new(100_000))),
+            ReportCell::Empty
+        ])
+    );
+}
+
+#[test]
+fn a_prepared_import_is_refused_when_the_books_changed_before_its_commit() {
+    let (_dir, _path, mut api) = setup();
+    let tally = FakeTally::standard();
+    let first =
+        prepared(api.prepare_tally_import_with(&tally, "Test Traders", &CancelToken::new()));
+    let second =
+        prepared(api.prepare_tally_import_with(&tally, "Test Traders", &CancelToken::new()));
+    committed(api.commit_prepared_import(first));
+    let out = api.commit_prepared_import(second);
+    assert!(matches!(out, Ok(Outcome::Unsupported(_))), "{out:?}");
+    // provenance: derived: only the first commit's Rent, Dr 1,000.00.
+    assert_eq!(
+        row_cells(&trial_balance(&api), "Rent"),
+        Some(vec![
+            ReportCell::Amount(SignedAmount::dr(Paise::new(100_000))),
+            ReportCell::Empty
+        ])
+    );
+}
+
+#[test]
+fn a_refusal_is_known_at_the_map_step_before_anything_is_written() {
+    let (_dir, _path, mut api) = setup();
+    let mut tally = FakeTally::standard();
+    let with_stock = "<VOUCHER VCHTYPE=\"Journal\" ACTION=\"Create\"><GUID>v-stock</GUID>\
+         <ALTERID>9</ALTERID><DATE>20260410</DATE>\
+         <VOUCHERTYPENAME>Journal</VOUCHERTYPENAME><VOUCHERNUMBER>J-9</VOUCHERNUMBER>\
+         <ALLINVENTORYENTRIES.LIST><STOCKITEMNAME>Widget</STOCKITEMNAME>\
+         <ISDEEMEDPOSITIVE>No</ISDEEMEDPOSITIVE><AMOUNT>100.00</AMOUNT>\
+         </ALLINVENTORYENTRIES.LIST><ISCANCELLED>No</ISCANCELLED><ISOPTIONAL>No</ISOPTIONAL>\
+         <ISPOSTDATED>No</ISPOSTDATED><ISINVOICE>No</ISINVOICE></VOUCHER>";
+    tally.vouchers.push(("20260410", with_stock.to_owned()));
+    let out = api
+        .prepare_tally_import_with(&tally, "Test Traders", &CancelToken::new())
+        .unwrap();
+    assert!(matches!(out, Outcome::Unsupported(_)), "{out:?}");
+    assert_eq!(row_cells(&trial_balance(&api), "Cash"), None);
+}

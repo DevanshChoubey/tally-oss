@@ -515,12 +515,12 @@ impl ImportWizard {
 
     // ---- the hand-over to the one-step import ----
 
-    /// Hands the pull of the chosen company to the one-step import, which reads, maps and
-    /// commits it in one change (`Api::import_or_pull_again_tally_http`), and returns the
-    /// company's name for it. The wizard moves to the pull step and asks for no pull of its own:
-    /// the period is the import's (the books' beginning to the end of the current financial
-    /// year), not the years picked here, so no [`ImportRequest::Pull`] is pushed. The map step is
-    /// part of that one change.
+    /// Hands the pull of the chosen company to the host, which reads and maps it with the
+    /// import's own API (`Api::prepare_tally_import_http`) and writes it only after the map step
+    /// (`Api::commit_prepared_import`); returns the company's name for it. The wizard moves to the
+    /// pull step and asks for no pull of its own: the period is the import's (the books'
+    /// beginning to the end of the current financial year), not the years picked here, so no
+    /// [`ImportRequest::Pull`] is pushed.
     ///
     /// # Errors
     /// [`ImportError::WrongStep`] when not at the choose step; [`ImportError::NoCompany`] when no
@@ -541,13 +541,26 @@ impl ImportWizard {
         self.handed
     }
 
-    /// Back from a handed-over pull to the choice, for when the one-step import refused or
-    /// failed (it then wrote nothing). The host offers it only then.
+    /// The handed-over pull was read and mapped (`Api::prepare_tally_import_http`): the map
+    /// step shows what the import would write, and writes nothing yet.
     ///
     /// # Errors
     /// [`ImportError::WrongStep`] when the pull step is not a handed-over one.
-    pub fn hand_back(&mut self) -> Result<(), ImportError> {
+    pub fn hand_over_map(&mut self) -> Result<(), ImportError> {
         if self.step != Step::Pull || !self.handed {
+            return Err(self.wrong_step("show the mapping"));
+        }
+        self.step = Step::Map;
+        Ok(())
+    }
+
+    /// Back from a handed-over pull or map to the choice, for when nothing was written: the read
+    /// was refused or failed, or the user leaves the map. The host offers it only then.
+    ///
+    /// # Errors
+    /// [`ImportError::WrongStep`] when the step is not a handed-over pull or map.
+    pub fn hand_back(&mut self) -> Result<(), ImportError> {
+        if !matches!(self.step, Step::Pull | Step::Map) || !self.handed {
             return Err(self.wrong_step("go back"));
         }
         self.handed = false;
@@ -555,13 +568,14 @@ impl ImportWizard {
         Ok(())
     }
 
-    /// From a handed-over pull to the reconcile step, where the host runs the check against
-    /// the other app (`Api::check_tally_http`) in place of the wizard's own reconciliation.
+    /// From a handed-over map, once the import was written, to the reconcile step, where the
+    /// host runs the check against the other app (`Api::check_tally_http`) in place of the
+    /// wizard's own reconciliation.
     ///
     /// # Errors
-    /// [`ImportError::WrongStep`] when the pull step is not a handed-over one.
+    /// [`ImportError::WrongStep`] when the step is not a handed-over map.
     pub fn hand_over_reconcile(&mut self) -> Result<(), ImportError> {
-        if self.step != Step::Pull || !self.handed {
+        if self.step != Step::Map || !self.handed {
             return Err(self.wrong_step("check against the other app"));
         }
         self.step = Step::Reconcile;

@@ -26,7 +26,7 @@ use std::time::Duration;
 use egui::{Event, Key, Modifiers, RawInput};
 use ledgerly_api::Api;
 use ledgerly_app::screens::import::{
-    CheckState, DetectState, DirectState, ImportScreen, ImportWizard, Step,
+    CheckState, DetectState, ImportScreen, ImportWizard, Step, StepPull,
 };
 use ledgerly_app::worker::ApiWorker;
 use ledgerly_app::{AppCtx, Screen, ScreenAction};
@@ -294,17 +294,34 @@ fn esc_on_the_choose_step_goes_back_to_detect_and_stays_on_the_screen() {
 }
 
 #[test]
-fn enter_hands_the_chosen_company_to_the_one_step_import_then_enter_checks_it() {
+fn enter_reads_the_company_shows_the_map_then_enter_imports_and_enter_checks() {
     let (mut screen, mut app) = detected("s46_pull_and_check");
     frame(&mut screen, &mut app, key(Key::Enter));
     assert_eq!(screen.wizard().step(), Step::Pull);
     assert!(screen.wizard().handed_over());
-    assert_eq!(*screen.direct_state(), DirectState::Running);
-    wait(&mut screen, |s| *s.direct_state() != DirectState::Running);
-    let DirectState::Imported(summary) = screen.direct_state() else {
-        panic!("{:?}", screen.direct_state());
+    assert!(matches!(screen.step_pull(), StepPull::Reading));
+    wait(&mut screen, |s| !matches!(s.step_pull(), StepPull::Reading));
+    // The map step: read and mapped, nothing written yet.
+    assert_eq!(screen.wizard().step(), Step::Map);
+    let StepPull::Mapped(prepared) = screen.step_pull() else {
+        panic!("{:?}", screen.step_pull());
+    };
+    // derived: the loopback app's two groups, two ledgers and one voucher type, each a change.
+    assert_eq!(prepared.preview().events, 5);
+    assert_eq!(
+        keys(&screen),
+        [
+            ("Enter".to_owned(), "Import".to_owned()),
+            ("Esc".to_owned(), "Back".to_owned()),
+        ]
+    );
+    frame(&mut screen, &mut app, key(Key::Enter));
+    wait(&mut screen, |s| !matches!(s.step_pull(), StepPull::Writing));
+    let StepPull::Imported(summary) = screen.step_pull() else {
+        panic!("{:?}", screen.step_pull());
     };
     assert_eq!(summary.company, "Fictional Traders");
+    assert_eq!(summary.events, 5);
     assert_eq!(
         keys(&screen),
         [
@@ -320,6 +337,24 @@ fn enter_hands_the_chosen_company_to_the_one_step_import_then_enter_checks_it() 
         panic!("{:?}", screen.check_state());
     };
     assert_eq!(check.company, "Fictional Traders");
+}
+
+#[test]
+fn esc_on_the_map_goes_back_to_the_choice_and_writes_nothing() {
+    let (mut screen, mut app) = detected("s46_map_esc");
+    frame(&mut screen, &mut app, key(Key::Enter));
+    wait(&mut screen, |s| !matches!(s.step_pull(), StepPull::Reading));
+    assert_eq!(screen.wizard().step(), Step::Map);
+    frame(&mut screen, &mut app, key(Key::Escape));
+    assert_eq!(screen.wizard().step(), Step::ChooseCompany);
+    // Nothing was written, so the same company reads and maps again into the empty books.
+    frame(&mut screen, &mut app, key(Key::Enter));
+    wait(&mut screen, |s| !matches!(s.step_pull(), StepPull::Reading));
+    assert!(
+        matches!(screen.step_pull(), StepPull::Mapped(_)),
+        "{:?}",
+        screen.step_pull()
+    );
 }
 
 // ---- the wizard's hand-over, without a screen ----
@@ -366,6 +401,9 @@ fn the_check_follows_only_a_handed_over_pull() {
     assert!(w.hand_over_reconcile().is_err());
     w.select_company(0).unwrap();
     w.hand_over_pull().unwrap();
+    assert!(w.hand_over_reconcile().is_err());
+    w.hand_over_map().unwrap();
+    assert_eq!(w.step(), Step::Map);
     w.hand_over_reconcile().unwrap();
     assert_eq!(w.step(), Step::Reconcile);
     assert!(w.hand_over_reconcile().is_err());

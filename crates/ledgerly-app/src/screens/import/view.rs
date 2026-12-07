@@ -11,7 +11,7 @@ use ledgerly_core::{Date, DrCr, Outcome, Period, PeriodError, SignedAmount};
 use super::check::{CheckRun, CheckState};
 use super::direct::{DirectImport, DirectState};
 use super::file::{FileImport, FileImportState, FileKind, FilePress, draw_file, state_lines};
-use super::stepwise::Stepwise;
+use super::stepwise::{StepPull, Stepwise};
 use super::types::{
     DetectState, ImportError, ImportRequest, ImportSource, MapReport, MapState, MapStatus,
     PullProgress, PullStage, PullState, ReconReport, ReconSectionReport, ReconState, RowStatus,
@@ -19,6 +19,7 @@ use super::types::{
 };
 use super::wizard::ImportWizard;
 use crate::screens::report_view::date_text;
+use crate::screens::wire::unsupported_text;
 use crate::theme::{RADIUS_M, RADIUS_S, TEXT_BODY, TEXT_H2, TEXT_META, border_width};
 use crate::ui::badge::{BadgeKind, badge};
 use crate::ui::button::{ButtonKind, button, button_icon};
@@ -61,8 +62,10 @@ enum Click {
     StartPull,
     /// After a handed-over pull: run the check against the other app as step 5.
     ToCheck,
-    /// After a refused or failed handed-over pull: back to the choice.
+    /// Back from the read or the map to the choice.
     HandBack,
+    /// Enter on the map: write the import.
+    Write,
     /// Print the check shown at step 5.
     PrintCheck,
     Cancel,
@@ -235,22 +238,44 @@ impl ImportScreen {
         self.stepwise.period
     }
 
-    /// Enter on the choose step: the chosen company goes to the one-step import.
+    /// Enter on the choose step: the chosen company is read and mapped, writing nothing.
     fn pull_chosen(&mut self, worker: Option<&ApiWorker>) -> Result<(), ImportError> {
+        let host = self.direct.host.trim().to_owned();
+        let Ok(port) = self.direct.port.trim().parse::<u16>() else {
+            self.notice = Some(format!(
+                "\"{}\" is not a port number (1 to 65535)",
+                self.direct.port.trim()
+            ));
+            return Ok(());
+        };
         let company = self.wizard.hand_over_pull()?;
-        self.direct.company = company;
-        self.direct.start(worker);
+        // The check at step 5 reads the one-step form's company.
+        self.direct.company.clone_from(&company);
+        self.stepwise.read(worker, host, port, company);
         Ok(())
     }
 
-    /// Enter after a handed-over pull that imported: step 5, the check against the other app.
+    /// Enter after the import was written: step 5, the check against the other app.
     fn check_pulled(&mut self, worker: Option<&ApiWorker>) -> Result<(), ImportError> {
-        if !matches!(self.direct.state, DirectState::Imported(_)) {
+        if !matches!(self.stepwise.pull, StepPull::Imported(_)) {
             return Ok(());
         }
         self.wizard.hand_over_reconcile()?;
         self.start_check(worker);
         Ok(())
+    }
+
+    /// Back from the read or the map to the choice; nothing was written.
+    fn hand_back(&mut self) -> Result<(), ImportError> {
+        self.wizard.hand_back()?;
+        self.stepwise.pull = StepPull::Idle;
+        Ok(())
+    }
+
+    /// Where the handed-over read and write stand.
+    #[must_use]
+    pub fn step_pull(&self) -> &StepPull {
+        &self.stepwise.pull
     }
 
     /// Sets the form of the one-call import: host, port text and Tally company name.
@@ -353,7 +378,11 @@ impl ImportScreen {
             Click::Select(i) => self.wizard.select_company(i),
             Click::StartPull => self.pull_chosen(worker),
             Click::ToCheck => self.check_pulled(worker),
-            Click::HandBack => self.wizard.hand_back(),
+            Click::HandBack => self.hand_back(),
+            Click::Write => {
+                self.stepwise.write(worker);
+                Ok(())
+            }
             Click::PrintCheck => {
                 self.check.print(worker);
                 Ok(())
@@ -388,12 +417,17 @@ impl ImportScreen {
                 self.note_result(result);
                 return ScreenAction::Stay;
             }
-            Step::Pull if handed => match self.direct.state {
-                // The import commits as one change; the screen waits for it.
-                DirectState::Running => return ScreenAction::Stay,
-                DirectState::Imported(_) => return self.leave(),
-                DirectState::Idle | DirectState::Refused(_) | DirectState::Failed(_) => {
-                    let result = self.wizard.hand_back();
+            Step::Pull | Step::Map if handed => match self.stepwise.pull {
+                // The read and the write run to their end; the screen waits for them.
+                StepPull::Reading | StepPull::Writing => return ScreenAction::Stay,
+                StepPull::Imported(_) => return self.leave(),
+                StepPull::Idle
+                | StepPull::Mapped(_)
+                | StepPull::Refused(_)
+                | StepPull::Failed(_)
+                | StepPull::WriteRefused(_)
+                | StepPull::WriteFailed(_) => {
+                    let result = self.hand_back();
                     self.note_result(result);
                     return ScreenAction::Stay;
                 }
@@ -480,14 +514,24 @@ impl ImportScreen {
                     clicks.push(Click::StartPull);
                 }
             }
-            Step::Pull if handed => {
-                let imported = matches!(self.direct.state, DirectState::Imported(_));
-                if imported
+            Step::Map if handed => {
+                let enter = match self.stepwise.pull {
+                    StepPull::Mapped(_) => Some(Click::Write),
+                    StepPull::Imported(_) => Some(Click::ToCheck),
+                    StepPull::Idle
+                    | StepPull::Reading
+                    | StepPull::Refused(_)
+                    | StepPull::Failed(_)
+                    | StepPull::Writing
+                    | StepPull::WriteRefused(_)
+                    | StepPull::WriteFailed(_) => None,
+                };
+                if let Some(click) = enter
                     && ui
                         .ctx()
                         .input_mut(|i| i.consume_key(Modifiers::NONE, Key::Enter))
                 {
-                    clicks.push(Click::ToCheck);
+                    clicks.push(click);
                 }
             }
             Step::Reconcile if handed => {
@@ -510,12 +554,15 @@ impl ImportScreen {
         let handed = self.wizard.handed_over();
         match self.wizard.step() {
             Step::ChooseCompany => Some(tr.lit("Choose a company")),
-            Step::Pull if handed => Some(match self.direct.state {
-                DirectState::Imported(_) => tr.lit("Pulled"),
-                DirectState::Idle
-                | DirectState::Running
-                | DirectState::Refused(_)
-                | DirectState::Failed(_) => tr.t("import.key_bar_running"),
+            Step::Pull | Step::Map if handed => Some(match self.stepwise.pull {
+                StepPull::Imported(_) => tr.lit("Imported"),
+                StepPull::Mapped(_) | StepPull::WriteRefused(_) | StepPull::WriteFailed(_) => {
+                    tr.lit("Map")
+                }
+                StepPull::Writing => tr.t("import.key_bar_running"),
+                StepPull::Idle | StepPull::Reading | StepPull::Refused(_) | StepPull::Failed(_) => {
+                    tr.lit("Reading")
+                }
             }),
             Step::Reconcile if handed => Some(if self.check.state == CheckState::Running {
                 tr.t("import.check.key_bar_running")
@@ -536,14 +583,19 @@ impl ImportScreen {
                 KeyHint::new("Up/Down", tr.lit("Choose")),
                 KeyHint::new("Esc", tr.t("chrome.back")),
             ]),
-            Step::Pull if handed => Some(match self.direct.state {
-                DirectState::Idle | DirectState::Running => Vec::new(),
-                DirectState::Imported(_) => {
+            Step::Pull | Step::Map if handed => Some(match self.stepwise.pull {
+                StepPull::Idle | StepPull::Reading | StepPull::Writing => Vec::new(),
+                StepPull::Mapped(_) => vec![
+                    KeyHint::new("Enter", tr.lit("Import")),
+                    KeyHint::new("Esc", tr.t("chrome.back")),
+                ],
+                StepPull::Imported(_) => {
                     vec![KeyHint::new("Enter", tr.t("import.check.key")), esc_done]
                 }
-                DirectState::Refused(_) | DirectState::Failed(_) => {
-                    vec![KeyHint::new("Esc", tr.t("chrome.back"))]
-                }
+                StepPull::Refused(_)
+                | StepPull::Failed(_)
+                | StepPull::WriteRefused(_)
+                | StepPull::WriteFailed(_) => vec![KeyHint::new("Esc", tr.t("chrome.back"))],
             }),
             Step::Reconcile if handed => Some(match self.check.state {
                 CheckState::Running => Vec::new(),
@@ -584,8 +636,9 @@ impl ImportScreen {
                 Step::ChooseCompany => {
                     panel(ui, |ui| draw_choose(ui, &self.wizard, &self.stepwise, clicks));
                 }
-                Step::Pull if self.wizard.handed_over() => {
-                    panel(ui, |ui| draw_handed_pull(ui, &self.direct, clicks));
+                Step::Pull | Step::Map if self.wizard.handed_over() => {
+                    let company = self.direct.company.as_str();
+                    panel(ui, |ui| draw_handed_pull(ui, company, &self.stepwise.pull, clicks));
                 }
                 Step::Reconcile if self.wizard.handed_over() => {
                     panel(ui, |ui| draw_handed_check(ui, &self.check, clicks));
@@ -716,6 +769,23 @@ impl Screen for ImportScreen {
     }
 
     fn cursor_label(&self, ctx: &AppCtx) -> Option<String> {
+        if matches!(self.wizard.step(), Step::Pull | Step::Map) && self.wizard.handed_over() {
+            return Some(match &self.stepwise.pull {
+                StepPull::Imported(summary) => summary
+                    .to_string()
+                    .lines()
+                    .next()
+                    .unwrap_or_default()
+                    .to_owned(),
+                StepPull::Idle | StepPull::Reading => crate::i18n::lit("Reading and mapping..."),
+                StepPull::Writing => crate::i18n::lit("Importing..."),
+                StepPull::Mapped(_)
+                | StepPull::Refused(_)
+                | StepPull::Failed(_)
+                | StepPull::WriteRefused(_)
+                | StepPull::WriteFailed(_) => crate::i18n::lit("What the import writes"),
+            });
+        }
         if self.wizard.step() == Step::ChooseCompany {
             return self
                 .wizard
@@ -1268,70 +1338,204 @@ fn draw_choose(ui: &mut Ui, wizard: &ImportWizard, found: &Stepwise, clicks: &mu
     });
 }
 
-/// Step 3 as the mock's `import.wizard-pulling` and `import.wizard-pulled`: the one-step import
-/// running, then its own summary (or its refusal, with Back to the choice).
-fn draw_handed_pull(ui: &mut Ui, direct: &DirectImport, clicks: &mut Vec<Click>) {
-    let company = direct.company.as_str();
-    let pulled = matches!(direct.state, DirectState::Imported(_));
-    let title = if pulled {
-        "import.wizard.pulled"
-    } else {
-        "import.wizard.pulling"
-    };
-    heading(ui, &crate::i18n::tf(title, &[("company", company)]));
-    ui.add_space(6.0);
-    let kind_of = match &direct.state {
-        DirectState::Idle | DirectState::Running => NoteKind::Info,
-        DirectState::Imported(_) => NoteKind::Ok,
-        DirectState::Refused(_) | DirectState::Failed(_) => NoteKind::Bad,
-    };
-    if let Some(text) = direct.state.text() {
-        note(ui, kind_of, &text);
-    }
-    ui.add_space(10.0);
-    match direct.state {
-        DirectState::Idle | DirectState::Running => meta(
+/// Steps 3 and 4 as the mock's `import.wizard-pulling`, `-map`, `-map-refused` and `-pulled`: the
+/// read, then what the import writes (counts read by kind and voucher type, the changes, what is
+/// left out) with Import and Back, then the import's own summary with the check and Done. Every
+/// count is the API's (`PreparedImport::preview`).
+fn draw_handed_pull(ui: &mut Ui, company: &str, pull: &StepPull, clicks: &mut Vec<Click>) {
+    let back = |ui: &mut Ui, clicks: &mut Vec<Click>| {
+        if button(
             ui,
-            &crate::i18n::lit(
-                "The masters are read first, then the vouchers; they are mapped and committed as one change. Nothing is written to the books unless all of it is read and mapped.",
-            ),
-        ),
-        DirectState::Imported(_) => {
+            &crate::i18n::t("chrome.back"),
+            Some("Esc"),
+            ButtonKind::Secondary,
+        )
+        .clicked()
+        {
+            clicks.push(Click::HandBack);
+        }
+    };
+    match pull {
+        StepPull::Idle | StepPull::Reading => {
+            heading(
+                ui,
+                &crate::i18n::tf("import.wizard.reading", &[("company", company)]),
+            );
+            ui.add_space(6.0);
+            note(
+                ui,
+                NoteKind::Info,
+                &crate::i18n::lit("Reading and mapping..."),
+            );
+            ui.add_space(8.0);
+            meta(
+                ui,
+                &crate::i18n::lit(
+                    "The masters are read first, then the vouchers, and mapped. Nothing is written to the books yet.",
+                ),
+            );
+        }
+        StepPull::Refused(u) | StepPull::WriteRefused(u) => {
+            heading(ui, &crate::i18n::lit("What the import writes"));
+            ui.add_space(6.0);
+            note(
+                ui,
+                NoteKind::Bad,
+                &format!(
+                    "{} {}",
+                    crate::i18n::lit("Blocks the import."),
+                    unsupported_text(u)
+                ),
+            );
+            ui.add_space(12.0);
             ui.horizontal(|ui| {
-                if button(
+                kit_button(
                     ui,
-                    &crate::i18n::t("import.check.key"),
+                    &crate::i18n::lit("Import"),
                     Some("Enter"),
                     ButtonKind::Primary,
-                )
-                .clicked()
-                {
-                    clicks.push(Click::ToCheck);
-                }
-                if button(
-                    ui,
-                    &crate::i18n::lit("Done"),
-                    Some("Esc"),
-                    ButtonKind::Secondary,
-                )
-                .clicked()
-                {
-                    clicks.push(Click::Close);
-                }
+                    false,
+                );
+                back(ui, clicks);
             });
         }
-        DirectState::Refused(_) | DirectState::Failed(_) => {
-            if button(
-                ui,
-                &crate::i18n::t("chrome.back"),
-                Some("Esc"),
-                ButtonKind::Secondary,
-            )
-            .clicked()
-            {
-                clicks.push(Click::HandBack);
-            }
+        StepPull::Failed(message) | StepPull::WriteFailed(message) => {
+            heading(ui, &crate::i18n::lit("What the import writes"));
+            ui.add_space(6.0);
+            note(ui, NoteKind::Bad, &format!("Error: {message}"));
+            ui.add_space(12.0);
+            back(ui, clicks);
         }
+        StepPull::Mapped(prepared) => draw_prepared(ui, prepared, clicks),
+        StepPull::Writing => {
+            heading(ui, &crate::i18n::lit("What the import writes"));
+            ui.add_space(6.0);
+            note(ui, NoteKind::Info, &crate::i18n::lit("Importing..."));
+        }
+        StepPull::Imported(summary) => draw_imported(ui, company, summary, clicks),
+    }
+}
+
+/// After the write: the import's own summary, the check and Done.
+fn draw_imported(
+    ui: &mut Ui,
+    company: &str,
+    summary: &ledgerly_api::ImportSummary,
+    clicks: &mut Vec<Click>,
+) {
+    heading(
+        ui,
+        &crate::i18n::tf("import.wizard.imported", &[("company", company)]),
+    );
+    ui.add_space(6.0);
+    note(ui, NoteKind::Ok, &summary.to_string());
+    ui.add_space(12.0);
+    ui.horizontal(|ui| {
+        if button(
+            ui,
+            &crate::i18n::t("import.check.key"),
+            Some("Enter"),
+            ButtonKind::Primary,
+        )
+        .clicked()
+        {
+            clicks.push(Click::ToCheck);
+        }
+        if button(
+            ui,
+            &crate::i18n::lit("Done"),
+            Some("Esc"),
+            ButtonKind::Secondary,
+        )
+        .clicked()
+        {
+            clicks.push(Click::Close);
+        }
+    });
+}
+
+/// The map step's body: the counts read, the changes, what is left out, Import and Back.
+fn draw_prepared(ui: &mut Ui, prepared: &ledgerly_api::PreparedImport, clicks: &mut Vec<Click>) {
+    heading(ui, &crate::i18n::lit("What the import writes"));
+    ui.add_space(6.0);
+    let preview = prepared.preview();
+    let rows: Vec<(String, usize)> = preview
+        .masters
+        .iter()
+        .map(|(kind, n)| ((*kind).to_owned(), *n))
+        .chain(
+            preview
+                .vouchers
+                .iter()
+                .map(|(kind, n)| (format!("{kind} voucher"), *n)),
+        )
+        .collect();
+    count_table(ui, &rows);
+    ui.add_space(8.0);
+    let changes = crate::i18n::tf(
+        "import.wizard.changes",
+        &[("n", &preview.events.to_string())],
+    );
+    if preview.warnings.is_empty() {
+        note(
+            ui,
+            NoteKind::Ok,
+            &format!("{changes} {}", crate::i18n::lit("Nothing is left out.")),
+        );
+    } else {
+        let mut text = format!(
+            "{changes} {}",
+            crate::i18n::tf(
+                "import.wizard.left_out",
+                &[("n", &preview.warnings.len().to_string())]
+            )
+        );
+        for warning in &preview.warnings {
+            text.push_str("\n  ");
+            text.push_str(warning);
+        }
+        note(ui, NoteKind::Warn, &text);
+    }
+    ui.add_space(12.0);
+    ui.horizontal(|ui| {
+        if button(
+            ui,
+            &crate::i18n::lit("Import"),
+            Some("Enter"),
+            ButtonKind::Primary,
+        )
+        .clicked()
+        {
+            clicks.push(Click::Write);
+        }
+        if button(
+            ui,
+            &crate::i18n::t("chrome.back"),
+            Some("Esc"),
+            ButtonKind::Secondary,
+        )
+        .clicked()
+        {
+            clicks.push(Click::HandBack);
+        }
+    });
+}
+
+/// The counts read from the other app, one row per kind: its name and the count at the right.
+fn count_table(ui: &mut Ui, rows: &[(String, usize)]) {
+    let t = tokens(ui);
+    for (kind_name, n) in rows {
+        ui.horizontal(|ui| {
+            ui.label(
+                RichText::new(kind_name.as_str())
+                    .size(TEXT_BODY)
+                    .color(t.text),
+            );
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                ui.label(RichText::new(n.to_string()).size(TEXT_BODY).color(t.text));
+            });
+        });
+        ui.add_space(2.0);
     }
 }
 

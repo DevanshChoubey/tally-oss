@@ -776,9 +776,10 @@ body.reduce-motion .skel{animation:none;background-image:none}
 {"id":"import.print-preview","kind":"happy","hash":"screen=import&state=print-preview","title":"Check against the other app, print preview","description":"Ctrl+P on the check: every line of every year with ours, theirs and the result, then what is not compared, with the print settings and Save as PDF."},
 {"id":"import.failed","kind":"error","hash":"screen=import&state=failed","title":"Import, failed with a reason","description":"The other app could not be read; the error names the company, the host and port, and the cause. Nothing is written."},
 {"id":"import.wizard-detected","kind":"happy","hash":"screen=import&state=wizard-detected","title":"Step-by-step import, companies found","description":"Step 2 of 5: the running app at the host and port of the one-step form (localhost:9000) answered with two companies; the first is picked. The period is the books' own, from their start to the end of this financial year, and is not chosen. Enter pulls, Up and Down choose, Esc goes back to Detect."},
-{"id":"import.wizard-pulling","kind":"loading","hash":"screen=import&state=wizard-pulling","title":"Step-by-step import, pulling","description":"Step 3 of 5: the one-step import runs for the chosen company: it reads the masters, then the vouchers, maps them and commits them as one change. Nothing is written to the books unless all of it is read and mapped."},
-{"id":"import.wizard-pulled","kind":"happy","hash":"screen=import&state=wizard-pulled","title":"Step-by-step import, pulled","description":"Step 3 of 5, done: the import's own summary (what was read, what was not imported and why). Enter checks the books against the other app (step 5); Esc leaves."},
-{"id":"import.wizard-map","kind":"error","hash":"screen=import&state=wizard-map","title":"Step-by-step import, map with a blocking item","description":"Step 4 of 5: every item of the other app with what it maps to. One voucher type has no match and blocks the import (Continue disabled); a warning does not block."},
+{"id":"import.wizard-pulling","kind":"loading","hash":"screen=import&state=wizard-pulling","title":"Step-by-step import, reading","description":"Step 3 of 5: the chosen company is read from the other app (masters first, then vouchers) and mapped. Nothing is written to the books yet."},
+{"id":"import.wizard-pulled","kind":"happy","hash":"screen=import&state=wizard-pulled","title":"Step-by-step import, imported","description":"Step 4 of 5, done: Enter on the map wrote it as one change; the import's own summary. Enter checks the books against the other app (step 5); Esc leaves."},
+{"id":"import.wizard-map","kind":"happy","hash":"screen=import&state=wizard-map","title":"Step-by-step import, map","description":"Step 4 of 5: what was read, by kind and by voucher type, how many changes the import writes, and what it leaves out and why (a warning does not block). Enter imports; Esc goes back to the choice and writes nothing."},
+{"id":"import.wizard-map-refused","kind":"error","hash":"screen=import&state=wizard-map-refused","title":"Step-by-step import, map refused","description":"Step 4 of 5: the mapping refused the company (here a voucher with stock lines): it blocks the import, Import is disabled, nothing is written. Esc goes back."},
 {"id":"import.wizard-reconcile","kind":"happy","hash":"screen=import&state=wizard-reconcile","title":"Step-by-step import, reconciliation report","description":"Step 5 of 5: the check against the other app: for every financial year from the books' start, its own trial balance, ledger balances and stock quantities beside the books'. A difference shows both figures; what is not compared says why. Ctrl+P prints it."},
 {"id":"setup.new-tab","kind":"happy","hash":"screen=setup&state=welcome&tabs=2","title":"Cold start, new tab","description":"Ctrl+T with no company open opens a second Company setup tab; the tab strip shows both and New tab and Close tab."},
 {"id":"setup.rail","kind":"happy","hash":"screen=setup&state=welcome&rail=1","title":"Cold start, sidebar collapsed to the rail","description":"Ctrl+\\ folds the sidebar to its 60 px rail: icons only, labels hidden."},
@@ -6502,9 +6503,9 @@ const IMP_AGAIN=[`Pulled again from the other program's company "${IMP_CO}": 0 c
  "  voucher type 'Journal': numbering settings are not imported; numbers from the other program are kept as typed"].join('\n');
 const IMP_CHECK_STATES=['checking','checked','checked-clean','check-failed'];
 /* Round s46: the import's own summary (ImportSummary's Display) after the step-by-step pull. */
-const IMP_WIZ_SUMMARY=[`Imported from the other program's company "${IMP_CO}": 7 events committed.`,
+const IMP_WIZ_SUMMARY=[`Imported from the other program's company "${IMP_CO}": 6 events committed.`,
   'Vouchers were requested for 2026-04-01 to 2027-03-31 in 1 window(s). Vouchers dated outside that period are not in this import.',
-  'Read from the other program:','  2 group(s)','  2 ledger(s)','  1 voucher type(s)','No warnings.'].join('\n');
+  'Read from the other program:','  2 group(s)','  3 ledger(s)','  1 voucher type(s)','1 not imported:','  voucher type \'Journal\': numbering settings are not imported; numbers from the other program are kept as typed'].join('\n');
 /* the printed check (ledgerly-api check_page): a band per year and section, every line with both figures, then the
    notes; the Result column is the engine's words. */
 function printPaperCheck(){
@@ -6523,7 +6524,7 @@ function printPaperCheck(){
    reconciliation come from the engine and the other app's own report in the app; here they are
    illustrative. */
 function impWizard(st){
-  const at={'wizard-detected':1,'wizard-pulling':2,'wizard-pulled':2,'wizard-map':3,'wizard-reconcile':4}[st];
+  const at={'wizard-detected':1,'wizard-pulling':2,'wizard-map':3,'wizard-map-refused':3,'wizard-pulled':3,'wizard-reconcile':4}[st];
   const steps=`<ol style="display:flex;flex-wrap:wrap;gap:18px;list-style:none;padding:0;margin:0 0 14px" aria-label="Import steps">${IMP_STEPS.map((l,n)=>`<li class="${n===at?'':'t2'}" ${n===at?'aria-current="step"':''}><b>${n<at?ic('check'):n+1}</b> ${l}</li>`).join('')}</ol>`;
   const head=phead([['Home',hashFor('home')],['Import from another app',hashFor('import')],['Step by step']],'Import from another app','Step '+(at+1)+' of 5 · '+IMP_STEPS[at]+' · everything is read on this computer');
   let body='';
@@ -6535,21 +6536,26 @@ function impWizard(st){
      <div class="actions" style="margin-top:12px"><button class="btn primary" data-go="${hashFor('import','wizard-pulling')}">Pull this company ${kb('Enter')}</button><button class="btn" data-go="${hashFor('import')}">Back ${kb('Esc')}</button></div></div>`;
   }
   if(st==='wizard-pulling'){
-    body=`<div class="card pad"><h2>Pulling ${esc(IMP_CO)}</h2>
-     ${impNote('info','Importing...')}
-     <p class="meta" style="margin-top:8px">The masters are read first, then the vouchers; they are mapped and committed as one change. Nothing is written to the books unless all of it is read and mapped.</p></div>`;
-  }
-  if(st==='wizard-pulled'){
-    body=`<div class="card pad"><h2>Pulled ${esc(IMP_CO)}</h2>
-     ${impNote('ok',IMP_WIZ_SUMMARY)}
-     <div class="actions" style="margin-top:12px"><button class="btn primary" data-go="${hashFor('import','wizard-reconcile')}">Check against the other app ${kb('Enter')}</button><button class="btn" data-go="${hashFor('home')}">Done ${kb('Esc')}</button></div></div>`;
+    body=`<div class="card pad"><h2>Reading ${esc(IMP_CO)}</h2>
+     ${impNote('info','Reading and mapping...')}
+     <p class="meta" style="margin-top:8px">The masters are read first, then the vouchers, and mapped. Nothing is written to the books yet.</p></div>`;
   }
   if(st==='wizard-map'){
-    const rows=[['Group','Sundry Debtors','Sundry Debtors','ok','Same group'],['Ledger','Saptagiri Commercial Bank A/c','Saptagiri Commercial Bank A/c','ok','New ledger under Bank Accounts'],['Voucher type','Memorandum','','bad','No matching voucher type: blocks the import'],['Ledger field','UDF: Area code','kept unread','warn','Kept as it came; not used for any figure']];
-    body=`<div class="card pad"><h2>How the other app's items map to these books</h2>
-     <table class="t" style="margin-top:8px"><thead><tr><th>Kind</th><th>In the other app</th><th>In Ledgerly</th><th>Status</th></tr></thead><tbody>${rows.map(r=>`<tr><td>${r[0]}</td><td>${esc(r[1])}</td><td>${esc(r[2])||'—'}</td><td>${r[3]==='bad'?badge('Blocks','b-bad','x'):r[3]==='warn'?badge('Warning','b-warn','alert'):badge('Mapped','b-ok','check')} <span class="meta">${esc(r[4])}</span></td></tr>`).join('')}</tbody></table>
-     ${impNote('bad','1 item blocks the import: voucher type "Memorandum" has no match. 1 warning does not block.')}
-     <div class="actions" style="margin-top:12px"><button class="btn primary" disabled>Import and reconcile ${kb('Enter')}</button><button class="btn" data-go="${hashFor('import','wizard-detected')}">Back ${kb('Esc')}</button></div></div>`;
+    const rows=[['group','2'],['ledger','3'],['voucher type','1']];
+    body=`<div class="card pad"><h2>What the import writes</h2>
+     <table class="t" style="margin-top:8px"><thead><tr><th>Read from the other app</th><th class="num">Count</th></tr></thead><tbody>${rows.map(r=>`<tr><td>${r[0]}</td><td class="num">${r[1]}</td></tr>`).join('')}</tbody></table>
+     ${impNote('warn','6 changes are written as one change. 1 thing(s) are not imported (they do not block):\n  voucher type \'Journal\': numbering settings are not imported; numbers from the other program are kept as typed')}
+     <div class="actions" style="margin-top:12px"><button class="btn primary" data-go="${hashFor('import','wizard-pulled')}">Import ${kb('Enter')}</button><button class="btn" data-go="${hashFor('import','wizard-detected')}">Back ${kb('Esc')}</button></div></div>`;
+  }
+  if(st==='wizard-map-refused'){
+    body=`<div class="card pad"><h2>What the import writes</h2>
+     ${impNote('bad','Blocks the import. Not supported yet: Import: voucher \'J-9\' (a voucher with stock lines is not imported yet). Nothing was imported.')}
+     <div class="actions" style="margin-top:12px"><button class="btn primary" disabled>Import ${kb('Enter')}</button><button class="btn" data-go="${hashFor('import','wizard-detected')}">Back ${kb('Esc')}</button></div></div>`;
+  }
+  if(st==='wizard-pulled'){
+    body=`<div class="card pad"><h2>Imported ${esc(IMP_CO)}</h2>
+     ${impNote('ok',IMP_WIZ_SUMMARY)}
+     <div class="actions" style="margin-top:12px"><button class="btn primary" data-go="${hashFor('import','wizard-reconcile')}">Check against the other app ${kb('Enter')}</button><button class="btn" data-go="${hashFor('home')}">Done ${kb('Esc')}</button></div></div>`;
   }
   if(st==='wizard-reconcile'){
     body=`<div class="card pad"><h2>These books against the other app's own figures</h2>
@@ -6607,14 +6613,17 @@ SCREENS.import={title:'Import from another app',default:'default',
    + steps + noCoBlock + direct + fileCard + detect;
  },
  key(k,e,st){if(st==='wizard-detected'&&k==='Enter'){go(hashFor('import','wizard-pulling'));return true}
+  if(st==='wizard-map'&&k==='Enter'){go(hashFor('import','wizard-pulled'));return true}
   if(st==='wizard-pulled'&&k==='Enter'){go(hashFor('import','wizard-reconcile'));return true}
   if(st==='wizard-reconcile'&&k==='Ctrl+P'){go(hashFor('import','print-preview'));return true}
   if(k==='Alt+R'&&st!=='running'&&st!=='checking'&&st!=='no-company'){go(hashFor('import','checked'));return true}
   if(k==='Ctrl+P'&&(st==='checked'||st==='checked-clean')){go(hashFor('import','print-preview'));return true}return false},
  back(){return hashFor('setup','welcome')},
  keys(st){if(st==='wizard-detected')return [['','Choose a company'],['Enter','Pull this company'],['Up/Down','Choose'],['Esc','Back']];
-  if(st==='wizard-pulling')return [['','Importing']];
-  if(st==='wizard-pulled')return [['','Pulled'],['Enter','Check against the other app'],['Esc','Done']];
+  if(st==='wizard-pulling')return [['','Reading']];
+  if(st==='wizard-map')return [['','Map'],['Enter','Import'],['Esc','Back']];
+  if(st==='wizard-map-refused')return [['','Map'],['Esc','Back']];
+  if(st==='wizard-pulled')return [['','Imported'],['Enter','Check against the other app'],['Esc','Done']];
   if(st==='wizard-reconcile')return [['','Check against the other app'],['Ctrl+P','Print the check'],['Esc','Done']];
   if(st==='running')return [['','Importing'],['Esc','Back']];if(st==='checking')return [['','Checking'],['Esc','Back']];
   return [['','Import from another app'],['Enter',st.startsWith('file-')?'Import the file':'Import the company'],['Alt+R','Check against the other app'],...(st==='checked'||st==='checked-clean'?[['Ctrl+P','Print the check']]:[]),['Ctrl+O','Choose file'],['Esc','Back']]},

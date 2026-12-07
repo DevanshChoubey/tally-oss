@@ -1,6 +1,6 @@
 # App against mock
 
-1494 app captures are paired with a mock capture of the same theme and state id. SSIM is 1 for identical images; lower is a bigger difference, and the list runs worst first.
+1497 app captures are paired with a mock capture of the same theme and state id. SSIM is 1 for identical images; lower is a bigger difference, and the list runs worst first.
 
 | Theme | State | SSIM |
 | --- | --- | --- |
@@ -770,6 +770,7 @@
 | dark | balance-sheet.default | 0.7170 |
 | dark | payroll.pay-head-refused | 0.7172 |
 | hc | tds.return-abroad | 0.7172 |
+| hc | import.wizard-map | 0.7172 |
 | hc | physical-stock.batch | 0.7176 |
 | light | payment.overdraft | 0.7176 |
 | hc | contra.default | 0.7176 |
@@ -977,7 +978,6 @@
 | dark | stock-note.rejection-in | 0.7544 |
 | dark | stock-journal.multi-user | 0.7546 |
 | dark | currencies.default | 0.7549 |
-| hc | import.wizard-pulled | 0.7549 |
 | light | payroll.group-multi-create | 0.7550 |
 | dark | balance-sheet.voucher-preclosed | 0.7551 |
 | dark | gst.cmp08 | 0.7551 |
@@ -988,6 +988,7 @@
 | dark | payroll.group-multi-create | 0.7566 |
 | light | credit-note.default | 0.7571 |
 | light | ai.ask.unsupported | 0.7573 |
+| hc | import.wizard-pulled | 0.7575 |
 | light | stock-note.preclose | 0.7577 |
 | hc | tds.outstandings | 0.7578 |
 | dark | gst.recon-explain-asking | 0.7580 |
@@ -1203,6 +1204,7 @@
 | dark | journal.default | 0.7930 |
 | dark | receipt.alter-reconciled | 0.7933 |
 | dark | payroll.unit-create | 0.7938 |
+| dark | import.wizard-map | 0.7939 |
 | hc | security.off | 0.7940 |
 | light | setup.company-composition | 0.7942 |
 | dark | start.opening | 0.7946 |
@@ -1239,6 +1241,7 @@
 | light | masters.gstin-error | 0.7998 |
 | dark | masters.gstin-error | 0.8004 |
 | light | physical-stock.multi-user | 0.8005 |
+| light | import.wizard-map | 0.8008 |
 | dark | contra.validation-error | 0.8009 |
 | dark | batch-summary.default | 0.8012 |
 | dark | budgets.line-form | 0.8014 |
@@ -1283,7 +1286,6 @@
 | dark | security.recovery-key | 0.8101 |
 | dark | setup.company | 0.8106 |
 | light | budgets.removed | 0.8108 |
-| dark | import.wizard-pulled | 0.8111 |
 | dark | cheque-book.default | 0.8111 |
 | hc | profit-and-loss.monthly-unsupported | 0.8119 |
 | dark | audit.unsupported | 0.8121 |
@@ -1301,7 +1303,6 @@
 | light | audit.unsupported | 0.8140 |
 | light | payroll.not-set | 0.8141 |
 | light | ai.home.loading-unnamed | 0.8142 |
-| light | import.wizard-pulled | 0.8145 |
 | dark | payroll.features | 0.8149 |
 | light | bank.empty | 0.8149 |
 | hc | payment.create-ledger | 0.8149 |
@@ -1314,12 +1315,14 @@
 | light | gst.recon-locked | 0.8160 |
 | hc | bank-chooser.default | 0.8162 |
 | dark | journal.discard-ask | 0.8163 |
+| dark | import.wizard-pulled | 0.8163 |
 | dark | funds-flow.summary | 0.8170 |
 | hc | security.vault-password | 0.8170 |
 | hc | gst.recon-error | 0.8170 |
 | dark | cash-flow.summary | 0.8171 |
 | dark | masters.create-item | 0.8175 |
 | dark | security.user-alter | 0.8175 |
+| light | import.wizard-pulled | 0.8175 |
 | light | setup.gstin-error | 0.8179 |
 | dark | setup.features | 0.8179 |
 | light | cash-flow.summary | 0.8180 |
@@ -10691,6 +10694,18 @@ SSIM 0.7172
 </tr>
 </table>
 
+## hc / import.wizard-map
+
+SSIM 0.7172
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/hc/import.wizard-map.webp" width="480" alt="mock hc import.wizard-map"></td>
+<td><img src="app-captures/hc/import.wizard-map.webp" width="480" alt="app hc import.wizard-map"></td>
+</tr>
+</table>
+
 ## hc / physical-stock.batch
 
 SSIM 0.7176
@@ -13175,18 +13190,6 @@ SSIM 0.7549
 </tr>
 </table>
 
-## hc / import.wizard-pulled
-
-SSIM 0.7549
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/hc/import.wizard-pulled.webp" width="480" alt="mock hc import.wizard-pulled"></td>
-<td><img src="app-captures/hc/import.wizard-pulled.webp" width="480" alt="app hc import.wizard-pulled"></td>
-</tr>
-</table>
-
 ## light / payroll.group-multi-create
 
 SSIM 0.7550
@@ -13304,6 +13307,18 @@ SSIM 0.7573
 <tr>
 <td><img src="mock-v2/captures/states/light/ai.ask.unsupported.webp" width="480" alt="mock light ai.ask.unsupported"></td>
 <td><img src="app-captures/light/ai.ask.unsupported.webp" width="480" alt="app light ai.ask.unsupported"></td>
+</tr>
+</table>
+
+## hc / import.wizard-pulled
+
+SSIM 0.7575
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/hc/import.wizard-pulled.webp" width="480" alt="mock hc import.wizard-pulled"></td>
+<td><img src="app-captures/hc/import.wizard-pulled.webp" width="480" alt="app hc import.wizard-pulled"></td>
 </tr>
 </table>
 
@@ -15887,6 +15902,18 @@ SSIM 0.7938
 </tr>
 </table>
 
+## dark / import.wizard-map
+
+SSIM 0.7939
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/dark/import.wizard-map.webp" width="480" alt="mock dark import.wizard-map"></td>
+<td><img src="app-captures/dark/import.wizard-map.webp" width="480" alt="app dark import.wizard-map"></td>
+</tr>
+</table>
+
 ## hc / security.off
 
 SSIM 0.7940
@@ -16316,6 +16343,18 @@ SSIM 0.8005
 <tr>
 <td><img src="mock-v2/captures/states/light/physical-stock.multi-user.webp" width="480" alt="mock light physical-stock.multi-user"></td>
 <td><img src="app-captures/light/physical-stock.multi-user.webp" width="480" alt="app light physical-stock.multi-user"></td>
+</tr>
+</table>
+
+## light / import.wizard-map
+
+SSIM 0.8008
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/light/import.wizard-map.webp" width="480" alt="mock light import.wizard-map"></td>
+<td><img src="app-captures/light/import.wizard-map.webp" width="480" alt="app light import.wizard-map"></td>
 </tr>
 </table>
 
@@ -16847,18 +16886,6 @@ SSIM 0.8108
 </tr>
 </table>
 
-## dark / import.wizard-pulled
-
-SSIM 0.8111
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/dark/import.wizard-pulled.webp" width="480" alt="mock dark import.wizard-pulled"></td>
-<td><img src="app-captures/dark/import.wizard-pulled.webp" width="480" alt="app dark import.wizard-pulled"></td>
-</tr>
-</table>
-
 ## dark / cheque-book.default
 
 SSIM 0.8111
@@ -17063,18 +17090,6 @@ SSIM 0.8142
 </tr>
 </table>
 
-## light / import.wizard-pulled
-
-SSIM 0.8145
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/light/import.wizard-pulled.webp" width="480" alt="mock light import.wizard-pulled"></td>
-<td><img src="app-captures/light/import.wizard-pulled.webp" width="480" alt="app light import.wizard-pulled"></td>
-</tr>
-</table>
-
 ## dark / payroll.features
 
 SSIM 0.8149
@@ -17219,6 +17234,18 @@ SSIM 0.8163
 </tr>
 </table>
 
+## dark / import.wizard-pulled
+
+SSIM 0.8163
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/dark/import.wizard-pulled.webp" width="480" alt="mock dark import.wizard-pulled"></td>
+<td><img src="app-captures/dark/import.wizard-pulled.webp" width="480" alt="app dark import.wizard-pulled"></td>
+</tr>
+</table>
+
 ## dark / funds-flow.summary
 
 SSIM 0.8170
@@ -17288,6 +17315,18 @@ SSIM 0.8175
 <tr>
 <td><img src="mock-v2/captures/states/dark/security.user-alter.webp" width="480" alt="mock dark security.user-alter"></td>
 <td><img src="app-captures/dark/security.user-alter.webp" width="480" alt="app dark security.user-alter"></td>
+</tr>
+</table>
+
+## light / import.wizard-pulled
+
+SSIM 0.8175
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/light/import.wizard-pulled.webp" width="480" alt="mock light import.wizard-pulled"></td>
+<td><img src="app-captures/light/import.wizard-pulled.webp" width="480" alt="app light import.wizard-pulled"></td>
 </tr>
 </table>
 
@@ -19483,7 +19522,7 @@ SSIM 0.9103
 - `audit.failed`
 - `gst.gstr1-unsupported`
 - `import.wizard-pulling`
-- `import.wizard-map`
+- `import.wizard-map-refused`
 - `journal.alter-tds`
 - `contra.alter-forex`
 - `contra.bank-details`
@@ -19544,7 +19583,7 @@ SSIM 0.9103
 - `audit.failed`
 - `gst.gstr1-unsupported`
 - `import.wizard-pulling`
-- `import.wizard-map`
+- `import.wizard-map-refused`
 - `journal.alter-tds`
 - `contra.alter-forex`
 - `contra.bank-details`
@@ -19605,7 +19644,7 @@ SSIM 0.9103
 - `audit.failed`
 - `gst.gstr1-unsupported`
 - `import.wizard-pulling`
-- `import.wizard-map`
+- `import.wizard-map-refused`
 - `journal.alter-tds`
 - `contra.alter-forex`
 - `contra.bank-details`
