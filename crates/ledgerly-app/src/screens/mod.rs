@@ -28,6 +28,7 @@ pub mod item_invoice;
 pub mod keymap_map;
 pub mod lan;
 pub mod masters;
+pub(crate) mod number_box;
 pub mod order_outstanding;
 pub(crate) mod paid_from;
 pub mod payroll;

@@ -224,11 +224,7 @@ impl StockJournalScreen {
         }
         // In alteration the title names the type and number (mock `stock-journal.alter`).
         let title = crate::Screen::title(self, &tr);
-        let number = self
-            .extras
-            .number
-            .clone()
-            .filter(|_| self.alteration.is_none());
+        let number = self.number_heading();
         let subtitle = crate::Screen::subtitle(self, &tr);
         let save_key = self.keymap.shortcut_label(Action::Save);
         let mut events = Vec::new();
@@ -300,6 +296,7 @@ impl StockJournalScreen {
                     | MfgField::AddAmount(_),
                 )
                 | JournalField::Date
+                | JournalField::Number
                 | JournalField::Item(..)
                 | JournalField::BatchMfg(..)
                 | JournalField::BatchExpiry(..)
@@ -390,6 +387,7 @@ impl StockJournalScreen {
             }
             JournalField::AddAmount(_)
             | JournalField::Date
+            | JournalField::Number
             | JournalField::BatchMfg(..)
             | JournalField::BatchExpiry(..)
             | JournalField::Qty(..)
@@ -457,11 +455,36 @@ impl StockJournalScreen {
         ScreenAction::Stay
     }
 
-    /// The head: the date.
+    /// The head: the date, and the Voucher no. box of a Manual or Automatic (Manual Override)
+    /// type (round s40, mock `stock-journal.manual-override`).
     fn draw_date(&mut self, ui: &mut Ui, base: Id, cx: &mut Cx<'_>) {
+        let boxed = self.shows_number_box();
+        let hint = self.number_hint();
         sheet::head(ui, |ui, total| {
             sheet::head_row(ui, |ui| {
                 date_cell(ui, (total, base), cx, &mut self.draft.date_text, self.fy);
+                if boxed {
+                    sheet::fld(
+                        ui,
+                        total,
+                        1,
+                        |ui| sheet::caption(ui, &crate::i18n::lit("Voucher no."), None),
+                        |ui| {
+                            field(
+                                ui,
+                                cx,
+                                base.with("number"),
+                                JournalField::Number,
+                                &mut self.number.text,
+                                ("Voucher no.", ""),
+                                false,
+                            );
+                            if let Some(hint) = &hint {
+                                sheet::hint(ui, hint);
+                            }
+                        },
+                    );
+                }
             });
         });
     }
@@ -472,6 +495,7 @@ impl StockJournalScreen {
         let focused = match cx.focus {
             JournalField::AddLedger(i) | JournalField::AddAmount(i) => Some(i),
             JournalField::Date
+            | JournalField::Number
             | JournalField::Item(..)
             | JournalField::Godown(..)
             | JournalField::Batch(..)
@@ -617,6 +641,7 @@ impl StockJournalScreen {
             | JournalField::AddLedger(_)
             | JournalField::AddAmount(_)
             | JournalField::Date
+            | JournalField::Number
             | JournalField::Narration
             | JournalField::Mfg(_) => None,
         };

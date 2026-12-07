@@ -193,11 +193,7 @@ impl PhysicalStockScreen {
         }
         // In alteration the title names the type and number (mock `physical-stock.alter`).
         let title = crate::Screen::title(self, &tr);
-        let number = self
-            .extras
-            .number
-            .clone()
-            .filter(|_| self.alteration.is_none());
+        let number = self.number_heading();
         let subtitle = crate::Screen::subtitle(self, &tr);
         let save_key = self.keymap.shortcut_label(Action::Save);
         let mut events = Vec::new();
@@ -238,6 +234,7 @@ impl PhysicalStockScreen {
                 CountField::Godown(..) => "Godowns",
                 CountField::Batch(..) => "Batches",
                 CountField::Date
+                | CountField::Number
                 | CountField::Item(..)
                 | CountField::Counted(..)
                 | CountField::SpreadGodown(..)
@@ -309,6 +306,7 @@ impl PhysicalStockScreen {
                 }
             }
             CountField::Date
+            | CountField::Number
             | CountField::Counted(..)
             | CountField::SpreadGodown(..)
             | CountField::SpreadQty(..)
@@ -402,6 +400,30 @@ impl PhysicalStockScreen {
                         }
                     },
                 );
+                // Mock `physical-stock.manual-override` (round s40): the box beside the date.
+                if self.shows_number_box() {
+                    let hint = self.number_hint();
+                    sheet::fld(
+                        ui,
+                        total,
+                        1,
+                        |ui| sheet::caption(ui, &crate::i18n::lit("Voucher no."), None),
+                        |ui| {
+                            field(
+                                ui,
+                                cx,
+                                base.with("number"),
+                                CountField::Number,
+                                &mut self.number.text,
+                                ("Voucher no.", ""),
+                                false,
+                            );
+                            if let Some(hint) = &hint {
+                                sheet::hint(ui, hint);
+                            }
+                        },
+                    );
+                }
             });
         });
     }
@@ -422,7 +444,7 @@ impl PhysicalStockScreen {
             | CountField::Batch(i)
             | CountField::Counted(i) => Some((i, None)),
             CountField::SpreadGodown(i, k) | CountField::SpreadQty(i, k) => Some((i, Some(k))),
-            CountField::Date | CountField::Narration => None,
+            CountField::Date | CountField::Number | CountField::Narration => None,
         };
         // Each row, then its line's further godown allocations under it (round s34).
         let shown: Vec<(usize, Option<usize>)> = self

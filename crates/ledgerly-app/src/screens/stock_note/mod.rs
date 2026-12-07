@@ -37,13 +37,14 @@ use crate::worker::Poll;
 use egui::Ui;
 use ledgerly_api::{OrderOutstanding, TrackingPending as Pending, TrackingSide};
 use ledgerly_core::{Date, FinancialYear, Outcome, VoucherTypeId};
-use ledgerly_model::{Books, Masters};
+use ledgerly_model::{Books, Masters, NumberingMethod};
 
 use crate::i18n::Tr;
 use crate::keymap::{self, Action, Keymap};
 use crate::screen::KeyHint;
 use crate::screens::batch_line::{self, BatchChoice};
 use crate::screens::item_invoice::extras::Extras;
+use crate::screens::number_box::NumberBox;
 use crate::screens::stock_alter::{self, StockAlteration};
 use crate::screens::voucher_entry::{
     OpenError, PickerItem, format_entry_date, parse_entry_date, search_ledgers,
@@ -57,6 +58,8 @@ use crate::{AppCtx, Screen, ScreenAction};
 pub enum NoteField {
     /// The date.
     Date,
+    /// The Voucher no. box of a Manual or Automatic (Manual Override) type (round s40).
+    Number,
     /// The party.
     Party,
     /// The item of a row.
@@ -148,6 +151,8 @@ pub struct StockNoteScreen {
     orders_ticket: Option<(Date, OrdersTicket)>,
     /// The saved note or order this screen alters (round s33), with the draft it opened as.
     alteration: Option<Box<StockAlteration<NoteDraft>>>,
+    /// The Voucher no. box (round s40, the `number_box` module).
+    number: NumberBox,
 }
 
 impl std::fmt::Debug for StockNoteScreen {
@@ -193,13 +198,9 @@ impl StockNoteScreen {
                 format!("the company has no active {} voucher type", kind.title()),
             ));
         };
-        Ok(Outcome::Value(Self::for_type(
-            kind,
-            vt.id,
-            vt.name.clone(),
-            fy,
-            today,
-        )))
+        Ok(Outcome::Value(
+            Self::for_type(kind, vt.id, vt.name.clone(), fy, today).numbered(vt.numbering.method),
+        ))
     }
 
     /// A new note of `kind` of voucher type `type_id`, called `type_name`.
@@ -234,6 +235,7 @@ impl StockNoteScreen {
             orders: None,
             orders_ticket: None,
             alteration: None,
+            number: NumberBox::new(NumberingMethod::Automatic),
         }
     }
 
@@ -411,8 +413,11 @@ impl StockNoteScreen {
             .planned_batches(masters)
             .and_then(|batches| Ok((batches, self.draft.build(masters, self.fy)?)));
         match built {
-            Ok((batches, v)) => {
+            Ok((batches, mut v)) => {
                 self.new_batches = batches;
+                // A number typed in the box is the note's; an untouched prefill is left to the
+                // engine (round s40).
+                v.number = self.number.typed(self.alteration.is_some());
                 self.outbox = Some(match &self.alteration {
                     Some(a) => stock_alter::merged(&a.stored, &v),
                     None => v,
@@ -421,6 +426,52 @@ impl StockNoteScreen {
             }
             Err(e) => self.notice = Some(NoteNotice::Error(e.to_string())),
         }
+    }
+
+    /// Numbers the voucher as its type does (round s40): call with the type's numbering method.
+    #[must_use]
+    pub fn numbered(mut self, method: NumberingMethod) -> Self {
+        self.number = NumberBox::new(method);
+        if self.number.shows(false) && method == NumberingMethod::Manual {
+            self.focus = NoteField::Number;
+        }
+        self
+    }
+
+    /// Whether the head has a Voucher no. box: a new voucher of a Manual or Automatic (Manual
+    /// Override) type (help.tallysolutions.com/use-voucher-numbering-methods/, read 2026-12-07).
+    #[must_use]
+    pub fn shows_number_box(&self) -> bool {
+        self.number.shows(self.alteration.is_some())
+    }
+
+    /// The line under the Voucher no. box of an Automatic (Manual Override) type, naming the
+    /// prefilled number.
+    #[must_use]
+    pub fn number_hint(&self) -> Option<String> {
+        self.number.hint(&self.type_name, self.alteration.is_some())
+    }
+
+    /// The number the page heading shows for a new voucher: `N<Auto>` for Multi-user Auto, the
+    /// box's number for a type with the box, the engine's next number otherwise. `None` when
+    /// altering (the title names the number then).
+    #[must_use]
+    pub fn number_heading(&self) -> Option<String> {
+        if self.alteration.is_some() {
+            return None;
+        }
+        self.number.heading(self.extras.number.as_deref())
+    }
+
+    /// The Voucher no. box as typed.
+    #[must_use]
+    pub fn number_text(&self) -> &str {
+        &self.number.text
+    }
+
+    /// Types `text` into the Voucher no. box.
+    pub fn set_number_text(&mut self, text: &str) {
+        text.clone_into(&mut self.number.text);
     }
 
     /// The voucher the user asked to save, once.
@@ -450,6 +501,7 @@ impl StockNoteScreen {
                     self.draft.date_text.clone(),
                 );
                 self.extras.forget_number();
+                self.number.clear();
                 self.pending = None;
                 self.orders = None;
                 self.notice = Some(NoteNotice::Info(format!(
@@ -477,7 +529,8 @@ impl StockNoteScreen {
     pub fn submit(&mut self, masters: &Masters, field: NoteField) {
         self.focus = field;
         let next = match field {
-            NoteField::Date => NoteField::Party,
+            NoteField::Date if self.shows_number_box() => NoteField::Number,
+            NoteField::Date | NoteField::Number => NoteField::Party,
             NoteField::Party => {
                 if !self.pick_party(masters) {
                     return;
@@ -655,7 +708,7 @@ impl StockNoteScreen {
         if self.draft.kind.is_rejection() {
             return;
         }
-        let Some(number) = self.extras.number.clone() else {
+        let Some(number) = self.own_number() else {
             return;
         };
         let is_order = self.draft.kind.is_order();
@@ -888,7 +941,7 @@ impl StockNoteScreen {
                     });
                 }
             }
-        } else if let Some(number) = &self.extras.number {
+        } else if let Some(number) = &self.own_number() {
             out.push(Choice {
                 label: format!("{number}   \u{b7} New Number"),
                 value: number.clone(),
@@ -961,6 +1014,7 @@ impl StockNoteScreen {
                 Some(_) | None => Vec::new(),
             },
             NoteField::Date
+            | NoteField::Number
             | NoteField::Due(..)
             | NoteField::Mfg(..)
             | NoteField::Expiry(..)
@@ -1016,6 +1070,16 @@ impl StockNoteScreen {
         {
             crate::ui::skeleton::poll_repaint(ui.ctx());
         }
+        self.number
+            .prefill(self.extras.number.as_deref(), self.alteration.is_some());
+    }
+
+    /// The note's own number: the one typed in the Voucher no. box, else the engine's next
+    /// (round s40: a delivery note's own tracking number follows a typed number).
+    fn own_number(&self) -> Option<String> {
+        self.number
+            .typed(self.alteration.is_some())
+            .or_else(|| self.extras.number.clone())
     }
 
     /// Asks the engine for a rejection's bills pending list as on the note's date.
