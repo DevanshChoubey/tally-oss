@@ -5284,6 +5284,124 @@ fn light_shots() -> Vec<Shot> {
         .wait(10)
         .press(&[SELECT_ALL])
         .wait(10),
+        // Round s51: the mock's `payment.alter-double-entry`. PY/0305 (31 Oct 2026, two credit
+        // lines) opened from the day book in double entry mode; Rent typed 1,70,000 and Discount
+        // received 13,400. The lock is moved back to 1 Apr so 31 Oct is open.
+        shot(
+            "payment.alter-double-entry",
+            &[(Key::D, NONE), (Key::F2, Modifiers::ALT)],
+        )
+        .on(Fixture::GodavariEarlyLock)
+        .then(&[SELECT_ALL])
+        .type_text("31-10-2026")
+        .press(&[(Key::Tab, NONE), SELECT_ALL])
+        .type_text("31-10-2026")
+        .press(&[(Key::Enter, NONE)])
+        // The day's rows are named by their first ledger: JV/0029 and then PY/0305 both start
+        // with Purchases (the seed's order), so the row after the first Purchases is PY/0305.
+        .seek("Purchases")
+        .press(&[(Key::J, NONE), (Key::Enter, NONE)])
+        .wait(10)
+        .expect("Payment alteration PY/0305", None)
+        // The keyboard starts on line 1's ledger: seven Enters reach Rent's amount (line 4).
+        // Eleven more pass the bank line's amount and open its bank details (Transaction type),
+        // three pass Inst No. and Inst date and close it, the last reaches Discount received's
+        // amount (line 10).
+        .press(&[(Key::Enter, NONE); 7])
+        .press(&[(Key::Backspace, NONE); 16])
+        .type_text("170000")
+        .press(&[(Key::Enter, NONE); 15])
+        .press(&[(Key::Backspace, NONE); 16])
+        .type_text("13400")
+        .wait(10),
+        // Round s51: the mock's `order.alter`. SO/0001 (18 Nov) opened from the day book.
+        shot("order.alter", &[(Key::D, NONE), (Key::F2, Modifiers::ALT)])
+            .on(Fixture::GodavariOrders)
+            .then(&[SELECT_ALL])
+            .type_text("18-11-2026")
+            .press(&[(Key::Tab, NONE), SELECT_ALL])
+            .type_text("18-11-2026")
+            .press(&[(Key::Enter, NONE)])
+            // The day book names a row by its party.
+            .seek("Kisan Seva Kendra")
+            .press(&[(Key::Enter, NONE)])
+            .wait(10),
+        // Round s51: the mock's `stock-note.alter`. DlvN/0001 (21 Nov, against SO/0001) opened
+        // from the day book.
+        shot(
+            "stock-note.alter",
+            &[(Key::D, NONE), (Key::F2, Modifiers::ALT)],
+        )
+        .on(Fixture::GodavariOrders)
+        .then(&[SELECT_ALL])
+        .type_text("21-11-2026")
+        .press(&[(Key::Tab, NONE), SELECT_ALL])
+        .type_text("21-11-2026")
+        .press(&[(Key::Enter, NONE)])
+        .seek("Kisan Seva Kendra")
+        .press(&[(Key::Enter, NONE)])
+        .wait(10),
+        // Round s51: the mock's `stock-journal.alter`. The transfer of `stock-journal.transfer`
+        // (4 drip kits, Store Room to Main Location, 21 Nov) saved as SJ/0001, then opened from
+        // the day book.
+        journal_line(
+            journal_line(
+                shot("stock-journal.alter", &[(Key::F7, Modifiers::ALT)]),
+                "Drip kit",
+                "Store",
+                "4",
+                "5400",
+            )
+            .press(&[(Key::Enter, NONE)]),
+            "Drip kit",
+            "Main",
+            "4",
+            "5400",
+        )
+        .press(&[(Key::Enter, NONE)])
+        .type_text("Kits moved to the shop floor")
+        .press(&[(Key::A, Modifiers::COMMAND)])
+        // The save notice stays 6 s (TOAST_SECONDS); the alteration is shown after it.
+        .wait(420)
+        .press(&[(Key::Escape, NONE)])
+        .wait(10)
+        .press(&[(Key::D, NONE), (Key::F2, Modifiers::ALT)])
+        .press(&[SELECT_ALL])
+        .type_text("21-11-2026")
+        .press(&[(Key::Tab, NONE), SELECT_ALL])
+        .type_text("21-11-2026")
+        .press(&[(Key::Enter, NONE)])
+        // A stock journal has no party and no ledger line, so its day book row has no name.
+        .seek("")
+        .press(&[(Key::Enter, NONE)])
+        .wait(10)
+        .on(Fixture::GodavariGodowns),
+        // Round s51: the mock's `physical-stock.alter`. The count of `physical-stock.counted`
+        // (11 drip kits in the Store Room, 21 Nov) saved as PhyStk/0001, then opened from the day
+        // book.
+        shot("physical-stock.alter", &[(Key::F7, Modifiers::COMMAND)])
+            .type_text("Drip kit")
+            .press(&[(Key::Enter, NONE)])
+            .type_text("Store")
+            .press(&[(Key::Enter, NONE)])
+            .type_text("11")
+            .press(&[(Key::Enter, NONE)])
+            .wait(20)
+            .press(&[(Key::A, Modifiers::COMMAND)])
+            .wait(420)
+            .press(&[(Key::Escape, NONE)])
+            .wait(10)
+            .press(&[(Key::D, NONE), (Key::F2, Modifiers::ALT)])
+            .press(&[SELECT_ALL])
+            .type_text("21-11-2026")
+            .press(&[(Key::Tab, NONE), SELECT_ALL])
+            .type_text("21-11-2026")
+            .press(&[(Key::Enter, NONE)])
+            // A physical stock voucher has no party and no ledger line: its row has no name.
+            .seek("")
+            .press(&[(Key::Enter, NONE)])
+            .wait(10)
+            .on(Fixture::GodavariGodowns),
         shot("gst.gstr1", &[(Key::G, NONE), (Key::Num1, NONE)]),
         // The mock's `gst.gstr1-quarterly` (round s40): a quarterly filer's GSTR-1 is the quarter.
         shot("gst.gstr1-quarterly", &[(Key::G, NONE), (Key::Num1, NONE)])

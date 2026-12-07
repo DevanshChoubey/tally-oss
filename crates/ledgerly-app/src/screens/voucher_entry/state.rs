@@ -908,12 +908,14 @@ impl VoucherEntryScreen {
 
     /// The number the page heading shows: the next number, written `N<Auto>` for a Multi-user
     /// Auto type ("the voucher number appears as `1<Auto>`", same page), the box's number for a
-    /// type that has one, the stored number when altering.
+    /// type that has one; none when altering, whose title names the number.
     #[must_use]
     pub fn number_heading(&self) -> Option<String> {
         use ledgerly_model::NumberingMethod as M;
-        if let Some(a) = &self.alteration {
-            return a.stored.number.clone();
+        // An alteration's title already names its number ("Payment alteration PY/0305"), as
+        // the stock screens' do, so the heading draws no second one (round s51).
+        if self.alteration.is_some() {
+            return None;
         }
         match self.numbering {
             M::MultiUserAuto => self.extras.number.as_ref().map(|n| format!("{n}<Auto>")),
