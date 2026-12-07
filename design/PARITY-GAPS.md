@@ -4592,6 +4592,11 @@ end (`/proc/self/status`), and the peak is `time -v`'s maximum resident set, as 
   voucher, which only a smaller form for the vouchers held (lines, numbers and the rarely used
   fields packed together) or vouchers read from the file on demand can give. Either changes how
   some 270 places outside the tests read the vouchers; it was not started in this round.
+  Measured again in round s53 (2026-12-08, release `company_file` bench at 1,000,000 vouchers,
+  the company file written by a first run, then two clean runs with nothing else building):
+  peak 710 and 706 MB, 664 and 660 MB after open, open 1.26 s and 1.48 s. Unchanged since round
+  s32; still NOT MET. The smaller voucher form was not started: it changes how the vouchers are
+  read in some 270 places, and a slip there is a wrong figure.
 
 ## Round s51: alteration captures against the mock
 
@@ -4694,9 +4699,14 @@ beside the mock. What differs:
   `payment.alter-cost-categories`) the app drops the account's "balance now" line and the foot box,
   because it asks the engine about the voucher as it stands and the line's parts are not accepted
   yet; the mock keeps the line. The balance now does not depend on the line, so it can stay; to do.
-- **FIX** with the cost centres open the app shuts Save (the parts are not accepted), while the
-  mock's `payment.cost-centres` and `-alter-cost-categories` show it enabled. What Ctrl+A does in
-  a sub-form is not settled from a page yet; to read before changing either side.
+- **FIXED (round s53)** with the cost centres open the app shut the voucher's Save while the mock's
+  `payment.cost-centres` and `-alter-cost-categories` showed it enabled, and Ctrl+A in the popup
+  tried to save the whole voucher and was refused. The product's payment page: "Press Ctrl+A to
+  save the Cost Centre Allocations screen", then "Press Ctrl+A to save the Payment voucher"
+  (help.tallysolutions.com/allocate-payments-to-cost-centre/, read 2026-12-08). Ctrl+A in the
+  popup now accepts the parts and a second Ctrl+A saves the voucher
+  (`ledgerly-app/tests/s53_cost_ctrl_a.rs`); the mock shuts the voucher's Save while the popup is
+  open, as the app does.
 - **FIXED (round s53)** found in the new `stock-journal.alter-mfg` capture: a manufacturing journal
   open for alteration with a Source rate typed again kept Save shut, where the mock's
   `stock-journal.alter-mfg` and `-alter-mfg-additional` show it enabled. The gate asked the engine

@@ -2471,9 +2471,13 @@ function payScreen(kind){return {title:kind==='payment'?'Payment':'Receipt',defa
      whether or not they are filled (round s32, help.tallysolutions.com/record-payment-transactions/, read 2026-12-06),
      as the app's head does; blank ones show their placeholders. */
   const sign=kind==='payment'?-1:1, stored=s.alter?(s.storedTot??tot):0;
+  /* Round s53: with the cost centre allocations open, Ctrl+A saves that screen and a second Ctrl+A the voucher
+     ("Press Ctrl+A to save the Cost Centre Allocations screen", then "Press Ctrl+A to save the Payment voucher":
+     help.tallysolutions.com/allocate-payments-to-cost-centre/, read 2026-12-08), so the voucher's Save is shut. */
+  const popOpen=!!s.cost;
   const now=s.acct?b[s.acct]+sign*stored:0, after=now-sign*stored+sign*tot; const od=after<0;
   const bills=s.bills?openBills().filter(x=>x.led===s.bills):[];
-  return `${s.alter?phead([['Home',hashFor('home')],['Day book',hashFor('day-book')],[`${s.type} alteration ${s.no}`]],`${s.type} alteration <span class="t2" style="font-weight:500">${s.no}</span>`,`Altering the saved voucher of ${s.alter} · Ctrl+A saves the change; the number stays`,`<button class="btn primary" data-cmd="save">${ic('save')}Save ${kb('Ctrl+A')}</button>`):phead([['Home',hashFor('home')],[s.type]],`${s.type} <span class="t2" style="font-weight:500">${s.no}</span>`,`${kind==='payment'?'F5':'F6'} · single entry: pick the cash or bank account once, then the ledgers`,`<button class="btn primary" data-cmd="save">${ic('save')}Save ${kb('Ctrl+A')}</button>`)}
+  return `${s.alter?phead([['Home',hashFor('home')],['Day book',hashFor('day-book')],[`${s.type} alteration ${s.no}`]],`${s.type} alteration <span class="t2" style="font-weight:500">${s.no}</span>`,`Altering the saved voucher of ${s.alter} · Ctrl+A saves the change; the number stays`,`<button class="btn primary" data-cmd="save" ${popOpen?'disabled title="Ctrl+A saves the cost centre allocations first"':''}>${ic('save')}Save ${kb('Ctrl+A')}</button>`):phead([['Home',hashFor('home')],[s.type]],`${s.type} <span class="t2" style="font-weight:500">${s.no}</span>`,`${kind==='payment'?'F5':'F6'} · single entry: pick the cash or bank account once, then the ledgers`,`<button class="btn primary" data-cmd="save" ${popOpen?'disabled title="Ctrl+A saves the cost centre allocations first"':''}>${ic('save')}Save ${kb('Ctrl+A')}</button>`)}
    <div class="card vsheet"><div class="vhead">
     <div class="fld"><label>Date ${kb('F2')}</label><div class="ro">${s.date||'21 Nov 2026'}</div></div>
     <div class="fld span2"><label for="p-acct">Account</label>${s.acct?`<input id="p-acct" value="${esc(LED[s.acct].name)}"><span class="hint">${esc(LED[s.acct].acct||'')} · balance now ₹${inr(Math.abs(now))} ${now>=0?'Dr':'Cr'} (engine)</span>`:`<input id="p-acct" placeholder="Cash or bank ledger">`}</div>

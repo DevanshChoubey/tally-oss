@@ -130,8 +130,8 @@
 | dark | hi.import.file-transactions | 0.5705 |
 | hc | sales-invoice.as-voucher-cost-centres | 0.5707 |
 | hc | receipt.alter-reconciled | 0.5708 |
-| hc | payment.alter-cost-categories | 0.5711 |
 | hc | home.new-tab | 0.5711 |
+| hc | payment.alter-cost-categories | 0.5712 |
 | hc | import.check-failed | 0.5720 |
 | hc | masters.ledgers | 0.5721 |
 | hc | ai.ai-settings.cloud | 0.5721 |
@@ -231,7 +231,7 @@
 | dark | ai.purchase-bill.needs-review | 0.5965 |
 | hc | import.running | 0.5966 |
 | light | tds.statement-abroad | 0.5972 |
-| hc | payment.cost-centres | 0.5982 |
+| hc | payment.cost-centres | 0.5983 |
 | hc | balance-sheet.voucher-ewb-partb | 0.5988 |
 | hc | company.refused | 0.5990 |
 | dark | budget-columns.as-at-group | 0.5991 |
@@ -533,10 +533,10 @@
 | hc | stock-journal.manual-override | 0.6568 |
 | hc | import.wizard-pull-cancelling | 0.6570 |
 | dark | payroll.statutory | 0.6572 |
-| light | payment.alter-cost-categories | 0.6575 |
 | hc | purchase.default | 0.6575 |
 | dark | sales-invoice.default | 0.6579 |
 | hc | import.wizard-pulling | 0.6580 |
+| light | payment.alter-cost-categories | 0.6581 |
 | dark | tds.statement-written | 0.6587 |
 | dark | hi.sales-invoice.default | 0.6588 |
 | hc | palette.voucher | 0.6589 |
@@ -583,7 +583,7 @@
 | dark | home.ai-off | 0.6650 |
 | dark | home.default | 0.6650 |
 | hc | stock-journal.alter-alloc-rate | 0.6651 |
-| dark | payment.alter-cost-categories | 0.6652 |
+| dark | payment.alter-cost-categories | 0.6656 |
 | dark | backup.weekly-days | 0.6657 |
 | dark | gst.recon-explain | 0.6658 |
 | light | backup.weekly-days | 0.6663 |
@@ -662,22 +662,22 @@
 | light | security.level | 0.6826 |
 | hc | payroll.pick-employee | 0.6827 |
 | light | tds.return | 0.6828 |
-| light | payment.cost-centres | 0.6830 |
 | hc | stock-journal.batch | 0.6831 |
 | hc | contra.alter-forex | 0.6833 |
+| light | payment.cost-centres | 0.6835 |
 | light | hi.gst.gstr1 | 0.6835 |
 | dark | stock-journal.manufacture | 0.6836 |
 | light | company.refused | 0.6838 |
 | light | hi.home.default | 0.6839 |
 | hc | payroll.settings-new | 0.6842 |
 | light | balance-sheet.default | 0.6843 |
-| dark | payment.cost-centres | 0.6844 |
 | light | stock-journal.alter-alloc-rate | 0.6845 |
 | light | stock-journal.alter-godowns | 0.6845 |
 | light | keys.classic | 0.6846 |
 | light | price-list.validation-error | 0.6846 |
 | hc | purchase.reverse-charge-no-date | 0.6846 |
 | hc | payroll.settings | 0.6848 |
+| dark | payment.cost-centres | 0.6849 |
 | hc | order.validation-error | 0.6851 |
 | hc | payroll.employee-create | 0.6851 |
 | light | hi.balance-sheet.default | 0.6852 |
@@ -3108,18 +3108,6 @@ SSIM 0.5708
 </tr>
 </table>
 
-## hc / payment.alter-cost-categories
-
-SSIM 0.5711
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/hc/payment.alter-cost-categories.webp" width="480" alt="mock hc payment.alter-cost-categories"></td>
-<td><img src="app-captures/hc/payment.alter-cost-categories.webp" width="480" alt="app hc payment.alter-cost-categories"></td>
-</tr>
-</table>
-
 ## hc / home.new-tab
 
 SSIM 0.5711
@@ -3129,6 +3117,18 @@ SSIM 0.5711
 <tr>
 <td><img src="mock-v2/captures/states/hc/home.new-tab.webp" width="480" alt="mock hc home.new-tab"></td>
 <td><img src="app-captures/hc/home.new-tab.webp" width="480" alt="app hc home.new-tab"></td>
+</tr>
+</table>
+
+## hc / payment.alter-cost-categories
+
+SSIM 0.5712
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/hc/payment.alter-cost-categories.webp" width="480" alt="mock hc payment.alter-cost-categories"></td>
+<td><img src="app-captures/hc/payment.alter-cost-categories.webp" width="480" alt="app hc payment.alter-cost-categories"></td>
 </tr>
 </table>
 
@@ -4322,7 +4322,7 @@ SSIM 0.5972
 
 ## hc / payment.cost-centres
 
-SSIM 0.5982
+SSIM 0.5983
 
 <table>
 <tr><th>Mock</th><th>App</th></tr>
@@ -7944,18 +7944,6 @@ SSIM 0.6572
 </tr>
 </table>
 
-## light / payment.alter-cost-categories
-
-SSIM 0.6575
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/light/payment.alter-cost-categories.webp" width="480" alt="mock light payment.alter-cost-categories"></td>
-<td><img src="app-captures/light/payment.alter-cost-categories.webp" width="480" alt="app light payment.alter-cost-categories"></td>
-</tr>
-</table>
-
 ## hc / purchase.default
 
 SSIM 0.6575
@@ -7989,6 +7977,18 @@ SSIM 0.6580
 <tr>
 <td><img src="mock-v2/captures/states/hc/import.wizard-pulling.webp" width="480" alt="mock hc import.wizard-pulling"></td>
 <td><img src="app-captures/hc/import.wizard-pulling.webp" width="480" alt="app hc import.wizard-pulling"></td>
+</tr>
+</table>
+
+## light / payment.alter-cost-categories
+
+SSIM 0.6581
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/light/payment.alter-cost-categories.webp" width="480" alt="mock light payment.alter-cost-categories"></td>
+<td><img src="app-captures/light/payment.alter-cost-categories.webp" width="480" alt="app light payment.alter-cost-categories"></td>
 </tr>
 </table>
 
@@ -8546,7 +8546,7 @@ SSIM 0.6651
 
 ## dark / payment.alter-cost-categories
 
-SSIM 0.6652
+SSIM 0.6656
 
 <table>
 <tr><th>Mock</th><th>App</th></tr>
@@ -9492,18 +9492,6 @@ SSIM 0.6828
 </tr>
 </table>
 
-## light / payment.cost-centres
-
-SSIM 0.6830
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/light/payment.cost-centres.webp" width="480" alt="mock light payment.cost-centres"></td>
-<td><img src="app-captures/light/payment.cost-centres.webp" width="480" alt="app light payment.cost-centres"></td>
-</tr>
-</table>
-
 ## hc / stock-journal.batch
 
 SSIM 0.6831
@@ -9525,6 +9513,18 @@ SSIM 0.6833
 <tr>
 <td><img src="mock-v2/captures/states/hc/contra.alter-forex.webp" width="480" alt="mock hc contra.alter-forex"></td>
 <td><img src="app-captures/hc/contra.alter-forex.webp" width="480" alt="app hc contra.alter-forex"></td>
+</tr>
+</table>
+
+## light / payment.cost-centres
+
+SSIM 0.6835
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/light/payment.cost-centres.webp" width="480" alt="mock light payment.cost-centres"></td>
+<td><img src="app-captures/light/payment.cost-centres.webp" width="480" alt="app light payment.cost-centres"></td>
 </tr>
 </table>
 
@@ -9600,18 +9600,6 @@ SSIM 0.6843
 </tr>
 </table>
 
-## dark / payment.cost-centres
-
-SSIM 0.6844
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/dark/payment.cost-centres.webp" width="480" alt="mock dark payment.cost-centres"></td>
-<td><img src="app-captures/dark/payment.cost-centres.webp" width="480" alt="app dark payment.cost-centres"></td>
-</tr>
-</table>
-
 ## light / stock-journal.alter-alloc-rate
 
 SSIM 0.6845
@@ -9681,6 +9669,18 @@ SSIM 0.6848
 <tr>
 <td><img src="mock-v2/captures/states/hc/payroll.settings.webp" width="480" alt="mock hc payroll.settings"></td>
 <td><img src="app-captures/hc/payroll.settings.webp" width="480" alt="app hc payroll.settings"></td>
+</tr>
+</table>
+
+## dark / payment.cost-centres
+
+SSIM 0.6849
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/dark/payment.cost-centres.webp" width="480" alt="mock dark payment.cost-centres"></td>
+<td><img src="app-captures/dark/payment.cost-centres.webp" width="480" alt="app dark payment.cost-centres"></td>
 </tr>
 </table>
 
