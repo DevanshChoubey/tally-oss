@@ -660,3 +660,126 @@ fn daily_balance_sheet_and_group_drill_show_each_days_closing_balances() {
         [e.clone(), e.clone(), dr(10_000), e.clone(), dr(10_000), e]
     );
 }
+
+// Round s44: the Ledger Monthly Summary. The Accounting FAQ
+// (<https://help.tallysolutions.com/accounting-faq/>, read 2026-12-07): F6 (Monthly) on a ledger's
+// vouchers shows the monthly summary; the Cash/Bank Book page
+// (<https://help.tallysolutions.com/cash-bank-book-tally/>, read 2026-12-07): it shows the Debit and
+// Credit amounts and the closing balance of each month. Mock `balance-sheet.ledger-monthly`.
+
+fn cash_vouchers(period: Period) -> ReportParams {
+    let mut p = trial_balance(period);
+    p.kind = ReportKind::LedgerVouchers(CASH);
+    p
+}
+
+/// Draws `screen` with `key` pressed once and returns the screen its frames push.
+fn pushed_by(
+    screen: &mut ReportViewScreen,
+    app: &mut AppCtx,
+    key: (Key, Modifiers),
+) -> Option<Box<dyn Screen>> {
+    let ctx = egui::Context::default();
+    let mut first = Some(key);
+    for _ in 0..50 {
+        let events = first
+            .take()
+            .map(|(key, modifiers)| Event::Key {
+                key,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers,
+            })
+            .into_iter()
+            .collect();
+        let input = RawInput {
+            events,
+            ..RawInput::default()
+        };
+        let mut action = ScreenAction::Stay;
+        let out = ctx.run_ui(input, |ui| {
+            action = screen.ui(ui, app);
+        });
+        out.drop_without_applying_deltas();
+        if let ScreenAction::Push(next) = action {
+            return Some(next);
+        }
+    }
+    None
+}
+
+#[test]
+fn f6_on_a_ledgers_vouchers_opens_its_monthly_summary() {
+    let worker = ApiWorker::spawn(setup("s44_lms_f6.ledgerly")).unwrap();
+    let period = Period::new(date!(2026 - 04 - 01), date!(2026 - 05 - 31)).unwrap();
+    let mut screen = ReportViewScreen::worker(ReportSource::worker(cash_vouchers(period))).unwrap();
+    let mut app = AppCtx {
+        api: Some(worker),
+        ..AppCtx::default()
+    };
+    frames_until(&mut screen, &mut app, None, |s| !s.is_loading());
+    assert!(
+        screen
+            .keys(&ledgerly_app::i18n::Tr::default())
+            .iter()
+            .any(|k| k.keys == "F6"),
+        "the key bar offers F6"
+    );
+    let next = pushed_by(&mut screen, &mut app, (Key::F6, Modifiers::NONE));
+    let Some(next) = next else {
+        panic!("F6 opened nothing: {:?}", screen.notice());
+    };
+    let worker = app.api.take().unwrap();
+    assert_eq!(drilled_title(next, worker), "Ledger Monthly Summary: Cash");
+}
+
+#[test]
+fn the_monthly_summary_shows_each_months_debit_credit_and_closing() {
+    let worker = ApiWorker::spawn(setup("s44_lms_rows.ledgerly")).unwrap();
+    let period = Period::new(date!(2026 - 04 - 01), date!(2026 - 05 - 31)).unwrap();
+    let screen = ReportViewScreen::worker(ReportSource::worker(cash_vouchers(period))).unwrap();
+    let Some(mut monthly) = screen.monthly_summary() else {
+        panic!("no monthly summary of a ledger's vouchers");
+    };
+    settle(&mut monthly, &worker);
+    // provenance: derived. Cash opens at nil; April: sales of 10,000 in, closing Dr 10,000; May:
+    // rent of 3,000 out, closing 10,000 - 3,000 = Dr 7,000.
+    assert_eq!(
+        cells(&monthly, "Apr 2026"),
+        vec![dr(10_000), ViewCell::Empty, dr(10_000)]
+    );
+    assert_eq!(
+        cells(&monthly, "May 2026"),
+        vec![ViewCell::Empty, cr(3_000), dr(7_000)]
+    );
+}
+
+#[test]
+fn enter_on_a_month_of_the_summary_opens_that_months_vouchers() {
+    let worker = ApiWorker::spawn(setup("s44_lms_drill.ledgerly")).unwrap();
+    let period = Period::new(date!(2026 - 04 - 01), date!(2026 - 05 - 31)).unwrap();
+    let screen = ReportViewScreen::worker(ReportSource::worker(cash_vouchers(period))).unwrap();
+    let mut monthly = screen.monthly_summary().unwrap();
+    settle(&mut monthly, &worker);
+    // provenance: derived. May's row opens the ledger's vouchers for May alone, in one column,
+    // as at the month's end.
+    let at = (0..monthly.report().rows.len())
+        .find(|&i| monthly.report().rows[i].label == "May 2026")
+        .unwrap();
+    monthly.select(at);
+    let Some(Ok(params)) = monthly.selected_drill_params() else {
+        panic!("May opens no report");
+    };
+    assert_eq!(params.kind, ReportKind::LedgerVouchers(CASH));
+    assert_eq!(params.columns, ColumnSpec::Single);
+    assert_eq!(
+        (params.period, params.as_of),
+        (
+            Period::new(date!(2026 - 05 - 01), date!(2026 - 05 - 31)).unwrap(),
+            date!(2026 - 05 - 31)
+        )
+    );
+    let next = enter_on(&mut monthly, "May 2026", is_ledger);
+    assert_eq!(drilled_title(next, worker), "Cash");
+}

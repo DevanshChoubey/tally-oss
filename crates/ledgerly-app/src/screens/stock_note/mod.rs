@@ -21,15 +21,18 @@
 //! delivery or receipt note offers, on each row, the party's orders the engine lists as still
 //! pending for the row's item (`Api::order_outstanding`), or Not Applicable; the Order No. column
 //! shows only when the party has such an order. The engine refuses a line against an order of
-//! another party or item, and the screen shows its reason.
+//! another party or item, and the screen shows its reason. Round s44: the head's Order No(s) list
+//! picks the party's orders and fills a line per item pending on each (the `order_nos` module).
 
 mod alter;
 mod draft;
 mod draw;
+mod order_nos;
 
 pub use draft::{
     NOT_APPLICABLE, NoteDraft, NoteError, NoteKind, NoteRow, existing_batch, order_of, tracking_of,
 };
+pub use order_nos::END_OF_LIST;
 
 use crate::screens::create_on_top::{CreateOnTop, OnTop};
 use crate::worker::Poll;
@@ -62,6 +65,8 @@ pub enum NoteField {
     Number,
     /// The party.
     Party,
+    /// The Order No(s) list in the head of a delivery or receipt note (round s44).
+    OrderNos,
     /// The item of a row.
     Item(usize),
     /// The Order No. of a row: an order's own, or the order a note's row is against.
@@ -153,6 +158,8 @@ pub struct StockNoteScreen {
     alteration: Option<Box<StockAlteration<NoteDraft>>>,
     /// The Voucher no. box (round s40, the `number_box` module).
     number: NumberBox,
+    /// The orders picked under Order No(s) in the head (round s44).
+    order_nos: Vec<String>,
 }
 
 impl std::fmt::Debug for StockNoteScreen {
@@ -236,6 +243,7 @@ impl StockNoteScreen {
             orders_ticket: None,
             alteration: None,
             number: NumberBox::new(NumberingMethod::Automatic),
+            order_nos: Vec::new(),
         }
     }
 
@@ -282,6 +290,9 @@ impl StockNoteScreen {
         };
         let mut screen = Self::for_type(kind, vt.id, vt.name.clone(), fy, stored.date);
         screen.draft = draft.clone();
+        if kind.fulfils_orders() {
+            screen.order_nos = screen.stored_order_nos();
+        }
         screen.alteration = Some(Box::new(StockAlteration {
             stored: stored.clone(),
             opened: draft,
@@ -504,6 +515,7 @@ impl StockNoteScreen {
                 self.number.clear();
                 self.pending = None;
                 self.orders = None;
+                self.order_nos.clear();
                 self.notice = Some(NoteNotice::Info(format!(
                     "Saved. Next {}.",
                     self.draft.kind.title().to_lowercase()
@@ -531,12 +543,14 @@ impl StockNoteScreen {
         let next = match field {
             NoteField::Date if self.shows_number_box() => NoteField::Number,
             NoteField::Date | NoteField::Number => NoteField::Party,
-            NoteField::Party => {
-                if !self.pick_party(masters) {
-                    return;
-                }
-                NoteField::Item(0)
-            }
+            NoteField::Party => match self.after_party(masters) {
+                Some(next) => next,
+                None => return,
+            },
+            NoteField::OrderNos => match self.submit_order_nos(masters) {
+                Some(next) => next,
+                None => return,
+            },
             NoteField::Item(i) => {
                 if self.pick_item(masters, i) {
                     self.fill_own_number(i);
@@ -1013,6 +1027,7 @@ impl StockNoteScreen {
                     .collect(),
                 Some(_) | None => Vec::new(),
             },
+            NoteField::OrderNos => self.order_nos_labels(masters),
             NoteField::Date
             | NoteField::Number
             | NoteField::Due(..)

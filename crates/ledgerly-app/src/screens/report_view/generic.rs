@@ -148,7 +148,7 @@ pub fn column_spans(width: f32, kinds: &[ColumnKind]) -> Vec<(f32, f32)> {
     let mut all = Vec::with_capacity(kinds.len() + 1);
     all.push(ColumnKind::Text);
     all.extend_from_slice(kinds);
-    ordered_spans(width, &all, FIGURE_WIDTH, &[])
+    ordered_spans(width, &all, FIGURE_WIDTH, &[], FILL_MIN)
 }
 
 /// The left and right of each place in a line `width` wide, in the order given (the label's
@@ -157,18 +157,21 @@ pub fn column_spans(width: f32, kinds: &[ColumnKind]) -> Vec<(f32, f32)> {
 /// `letters` is how long each place's text is: the text places share their room in that
 /// proportion, as a browser lays out a table, so the free space goes to the names that need it
 /// (UX review F-17). Without it they share equally.
+/// `fill_min` is the least room each text place keeps before the figures take the rest:
+/// [`FILL_MIN`], or [`WIDE_LABEL`] in a table that scrolls sideways (round s44).
 fn ordered_spans(
     width: f32,
     kinds: &[ColumnKind],
     widest: f32,
     letters: &[f32],
+    fill_min: f32,
 ) -> Vec<(f32, f32)> {
     let figures = kinds.iter().filter(|k| **k == ColumnKind::Figure).count();
     let fills = kinds.len() - figures;
     let figure = if figures == 0 {
         0.0
     } else {
-        ((width - FILL_MIN * f32_of(fills)) / f32_of(figures))
+        ((width - fill_min * f32_of(fills)) / f32_of(figures))
             .clamp(FIGURE_MIN, widest.max(FIGURE_MIN))
     };
     let room = (width - figure * f32_of(figures)).max(0.0);
@@ -877,7 +880,13 @@ impl Columns {
                 FIGURE_WIDTH
             };
             let letters: Vec<f32> = order.iter().map(|p| letters_of(report, *p)).collect();
-            ordered_spans(width, &order_kinds, widest, &letters)
+            // A table that scrolls sideways keeps its label whole (mock `trial-balance.daily`).
+            let fill_min = if wide_width(report) > 0.0 {
+                WIDE_LABEL
+            } else {
+                FILL_MIN
+            };
+            ordered_spans(width, &order_kinds, widest, &letters, fill_min)
         };
         let mut label = (0.0, width);
         let mut cols = vec![None; kinds.len()];
@@ -1562,5 +1571,31 @@ mod s43_wide {
         assert!((wide_width(&report(30, figure.clone())) - 3_080.0).abs() < 0.5);
         assert!(wide_width(&report(1, figure)).abs() < 0.5);
         assert!(wide_width(&report(30, ViewCell::Text("x".to_owned()))).abs() < 0.5);
+    }
+
+    /// Round s44: a table that scrolls sideways keeps its label column at [`WIDE_LABEL`], as the
+    /// mock's `trial-balance.daily` keeps the ledger's name whole, rather than the narrowest fill.
+    #[test]
+    fn a_table_that_scrolls_sideways_keeps_its_label_wide() {
+        let figure = ViewCell::Signed(ledgerly_core::Paise::new(350_000_000));
+        let mut paired = report(60, figure.clone());
+        paired.columns = (1..=30)
+            .flat_map(|d| {
+                [
+                    format!("{d:02}-Apr-2026 Debit"),
+                    format!("{d:02}-Apr-2026 Credit"),
+                ]
+            })
+            .collect();
+        for wide in [report(30, figure), paired] {
+            let width = wide_width(&wide);
+            let cols = Columns::new(&wide, width);
+            let (from, to) = cols.label;
+            assert!(
+                to - from >= WIDE_LABEL - 0.5,
+                "label {} wide in a table {width} wide",
+                to - from
+            );
+        }
     }
 }

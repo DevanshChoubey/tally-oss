@@ -378,8 +378,12 @@ fn evaluate(
 /// forward-charge supplier: the id of a notified class its taxable lines match when the voucher
 /// posts no GST, so the supply may be under reverse charge and a forward-charge credit computed
 /// from the rates could be a wrong number. `None` when the voucher charges tax (the supplier's
-/// forward charge, see the module docs), when no line matches a class, or when `rules` has no
-/// `rcm.classes` entry on its date (a pack without the list; the caller must say so).
+/// forward charge, see the module docs) or when no line matches a class. When `rules` has no
+/// `rcm.classes` entry on its date but the pack lists classes on other dates (`pack_has_list`;
+/// before 18 July 2022 in the shipped pack), a voucher that posts no GST on a taxable line is
+/// `Unsupported` (round s44): whether it was under reverse charge is not known, and a credit
+/// computed from the rates could be one no supplier charged. A pack with no class list at all
+/// gives `None`, as before (the caller says so).
 ///
 /// `rules` is selected for the voucher's date: the class index only tells whether a class could
 /// apply, never the tax.
@@ -390,8 +394,9 @@ pub(crate) fn unmarked_class_match(
     v: &Voucher,
     masters: &Masters,
     rules: &RuleSet,
+    pack_has_list: bool,
 ) -> Result<Outcome<Option<String>>, GstError> {
-    if !rules.has(INDEX_ID) {
+    if !rules.has(INDEX_ID) && !pack_has_list {
         return Ok(Outcome::Value(None));
     }
     if supported!(charged_tax(v, masters)?).any {
@@ -404,10 +409,24 @@ pub(crate) fn unmarked_class_match(
     if taxable.is_empty() {
         return Ok(Outcome::Value(None));
     }
+    if !rules.has(INDEX_ID) {
+        return unsupported(
+            "an unmarked purchase that posts no GST",
+            format!(
+                "the rule pack has no reverse-charge class list on {}, so whether the purchase was under reverse charge is not known; mark it reverse charge or post the tax the supplier charged",
+                rules.date()
+            ),
+        );
+    }
     let classes = supported!(load_classes(rules)?);
     Ok(Outcome::Value(
         supported!(match_class(&taxable, &classes)).map(|c| c.id.clone()),
     ))
+}
+
+/// `true` when `pack` lists the reverse-charge classes on some date (round s44).
+pub(crate) fn pack_lists_classes(pack: &crate::pack::RulePack) -> bool {
+    pack.entries().iter().any(|e| e.id() == INDEX_ID)
 }
 
 /// `NotApplicable`, unless the user marked the voucher as reverse charge: then the mark and the

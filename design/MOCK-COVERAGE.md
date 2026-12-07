@@ -53,7 +53,7 @@ state and the mock does not; the reason is in the last column.
 | Trial balance, Auto Column (round s41) | trial-balance.auto-column, trial-balance.monthly | Alt+N lists None, Daily (round s43), Monthly and Quarterly; each column is the closing balances at its end in a Debit and Credit pair, a row nil in a month blank; two-line heading, sideways scroll (`report_view/auto_column.rs`) |
 | Balance sheet, Auto Column (round s41) | balance-sheet.auto-column, balance-sheet.monthly | One figure per row under each month, liabilities then assets; the profit and loss on the side its sign gives |
 | A group's drill, Auto Column (round s42) | balance-sheet.group-auto-column, balance-sheet.group-monthly | Alt+N on the group ledgers drill; Monthly or Quarterly shows the group summary's Debit and Credit pair per column, None brings the drill back; a ledger opened from it opens in one column |
-| A report with Daily columns (round s43): a column per day, scrolled sideways | MISSING | The list states show Daily; no mock state shows a Daily table yet (next round) |
+| A report with Daily columns (round s43): a column per day, scrolled sideways | trial-balance.daily | Round s44: a Debit and Credit pair per day headed 01-Aug-2026 and on, the card scrolled sideways |
 | Profit and loss, provisional stock | profit-and-loss.provisional | Pickaxe below zero on 19 Nov, back to 70; closing stock marked Provisional |
 | Print preview (Ctrl+P) | profit-and-loss.print-preview | The engine's own pages and a card with Save as PDF; paper printing is not built; the same preview serves every report and the invoice, which has no mock state |
 | PDF saved | profit-and-loss.print-saved | |
@@ -254,3 +254,10 @@ TallyPrime help (help.tallysolutions.com, pages fetched and body text extracted 
 
 Primary sources for the app's own behaviour: `crates/ledgerly-app/src/**` (the files named in
 each row above) and `crates/ledgerly-api/src/tally_import.rs`.
+
+## Round s44 (2026-12-07): Order No(s) in a note's head, Ledger Monthly Summary
+
+| App screen or state | Mock state | Status |
+|---|---|---|
+| Delivery or receipt note, Order No(s) list in the head: End of List, then the party's pending orders; a picked order fills a line per pending item | stock-note.order-nos | covered |
+| Ledger Monthly Summary: F6 on a ledger's vouchers; each month's Debit, Credit and Closing Balance after the opening; Enter opens a month | balance-sheet.ledger-monthly | covered |

@@ -828,7 +828,9 @@ body.reduce-motion .skel{animation:none;background-image:none}
  {"id": "profit-and-loss.print-failed", "kind": "error", "hash": "screen=profit-and-loss&state=print-failed", "title": "Profit and loss, PDF not saved", "description": "The file is open in another program: nothing is written, and the screen says so and how to retry."},
  {"id": "trial-balance.default", "kind": "happy", "hash": "screen=trial-balance&state=default", "title": "Trial balance", "description": "The sample company's ledgers with a balance, debit and credit columns totalling the same, checked by the engine."},
  {"id": "trial-balance.auto-column", "kind": "happy", "hash": "screen=trial-balance&state=auto-column", "title": "Trial balance, Auto Column", "description": "Alt+N asks for the columns: None, Daily, Monthly or Quarterly, the same list as the profit and loss's."},
+ {"id": "trial-balance.daily", "kind": "happy", "hash": "screen=trial-balance&state=daily", "title": "Trial balance, daily", "description": "Auto Column Daily: a Debit and a Credit column for each day of the period, headed by its date, each the closing balances at the day's end; more days than the card holds scroll sideways."},
  {"id": "trial-balance.monthly", "kind": "happy", "hash": "screen=trial-balance&state=monthly", "title": "Trial balance, monthly", "description": "A Debit and a Credit column for each month, each the closing balances at the month's end; a ledger with a balance in any month is listed, blank in the months it has none."},
+ {"id": "balance-sheet.ledger-monthly", "kind": "happy", "hash": "screen=balance-sheet&state=ledger-monthly", "title": "Ledger Monthly Summary", "description": "F6 on a ledger's vouchers: each month of the period with the Debit and Credit of its vouchers and the Closing Balance at its end, after the opening balance; Enter on a month opens its vouchers, Esc goes back."},
  {"id": "balance-sheet.group-auto-column", "kind": "happy", "hash": "screen=balance-sheet&state=group-auto-column&g=debtors", "title": "Group summary, Auto Column", "description": "Alt+N on the Sundry Debtors drill asks for the columns: None, Daily, Monthly or Quarterly, the same list as the balance sheet's."},
  {"id": "balance-sheet.group-monthly", "kind": "happy", "hash": "screen=balance-sheet&state=group-monthly&g=debtors", "title": "Group summary, monthly", "description": "Sundry Debtors with a Debit and a Credit column under each month, each the closing balance at the month's end; a ledger with a balance in any month is listed, blank in the months it is nil."},
  {"id": "balance-sheet.auto-column", "kind": "happy", "hash": "screen=balance-sheet&state=auto-column", "title": "Balance sheet, Auto Column", "description": "Alt+N asks for the columns: None, Daily, Monthly or Quarterly, the same list as the profit and loss's."},
@@ -944,6 +946,7 @@ body.reduce-motion .skel{animation:none;background-image:none}
 {"id": "order-outstanding.preclose", "kind": "happy", "hash": "screen=order-outstanding&state=preclose", "title": "Sales order outstandings, pre-close", "description": "Alt+W on SO/0001: the Pre-Close Quantity, set to the Nett Balance (6) by Alt+W again and changed to 2, and the Reason for Pre-Close; closed on the report's date."},
 {"id": "order-outstanding.preclosed", "kind": "happy", "hash": "screen=order-outstanding&state=preclosed", "title": "Sales order outstandings, pre-closed", "description": "SO/0001 after 2 sets were pre-closed: 10 ordered, 4 cleared, 2 pre-closed, Nett Balance 4, with the reason under the table."},
 {"id": "order-outstanding.purchase", "kind": "happy", "hash": "screen=order-outstanding&state=purchase", "title": "Purchase order outstandings", "description": "Purchase orders not yet fully received or billed: PO/0001, 8 drip kits from Rupa Polymers, none received."},
+{"id": "stock-note.order-nos", "kind": "happy", "hash": "screen=stock-note&state=order-nos", "title": "Delivery note, Order No(s) picked in the head", "description": "A party with a sales order pending: the head's Order No(s) list offers the party's orders from the engine; picking SO/0001 fills a line with each item still pending on it, its Order No. set."},
 {"id": "stock-note.against-order", "kind": "happy", "hash": "screen=stock-note&state=against-order", "title": "Delivery note, against a sales order", "description": "A party with a sales order pending: the line's Order No. list offers the party's orders with the item still pending, from the engine, with Not Applicable."},
 {"id": "stock-note.batch", "kind": "happy", "hash": "screen=stock-note&state=batch", "title": "Delivery note, an item kept in batches", "description": "The drip kit is kept in batches: the line asks its batch, and the list offers the item's batches with their Mfg dates."},
 {"id": "stock-note.preclose", "kind": "happy", "hash": "screen=stock-note&state=preclose", "title": "Delivery note, pre-closing the rest of the order", "description": "4 drip kits delivered against SO/0001, and the 2 not wanted pre-closed on the same line with the Reason for Pre-Close."},
@@ -3372,7 +3375,7 @@ SCREENS.payroll={title:'Payroll',default:'pay-sheet',
 };
 
 /* ---------- balance sheet with drill-down ---------- */
-const BS_LEVEL={default:0,detailed:0,provisional:0,loading:0,'auto-column':0,monthly:0,group:1,'group-auto-column':1,'group-monthly':1,ledger:2,voucher:3,'voucher-price-level':3,'voucher-preclose':3,'voucher-preclosed':3,'voucher-einvoice-exported':3,'voucher-irn-recorded':3,'voucher-irn-refused':3,'voucher-irn-mismatch':3,'voucher-irn-cancelled':3,'voucher-irn-type':3,'voucher-irn-cancel':3,'voucher-ewb-partb':3,'voucher-ewb-cancel':3,'voucher-ewb-extend':3};
+const BS_LEVEL={default:0,detailed:0,provisional:0,loading:0,'auto-column':0,monthly:0,group:1,'group-auto-column':1,'group-monthly':1,ledger:2,'ledger-monthly':2,voucher:3,'voucher-price-level':3,'voucher-preclose':3,'voucher-preclosed':3,'voucher-einvoice-exported':3,'voucher-irn-recorded':3,'voucher-irn-refused':3,'voucher-irn-mismatch':3,'voucher-irn-cancelled':3,'voucher-irn-type':3,'voucher-irn-cancel':3,'voucher-ewb-partb':3,'voucher-ewb-cancel':3,'voucher-ewb-extend':3};
 /* ---------- e-invoice and e-way bill card (S23) ---------- */
 function edocNote(st,v){
  if(st==='voucher-irn-recorded')return `<div class="note" role="status" style="margin-bottom:12px">${ic('info')}<span>Recorded the IRN of ${v.id} from ~/Documents/irn-response-SI-0412.json. The signed QR code names this invoice, its date and its value.</span></div>`;
@@ -3468,6 +3471,11 @@ function bsGroupMonthly(g){
     `<button class="btn" data-go="${hashFor('balance-sheet','group-auto-column',{g})}">Auto Column ${kb('Alt+N')}</button>`);
   return head+`<div class="card" id="report-body" style="overflow-x:auto"><table class="t" id="bs"><thead><tr><th rowspan="2">Ledger or group</th>${ms.map(m=>`<th class="num" colspan="2" style="text-align:center">${m.l}</th>`).join('')}</tr><tr>${ms.map(()=>'<th class="num" style="width:104px">Debit</th><th class="num" style="width:104px">Credit</th>').join('')}</tr></thead><tbody>${rows}<tr class="sub"><td>Net balance of ${esc(name)}</td>${net}</tr><tr class="total"><td>Total</td>${tot}</tr></tbody></table></div>
    <p class="meta">Each month is the closing balances at its end. A month where a row has no balance is blank.</p>`}
+/* The ledger's card beside its vouchers and its monthly summary (round s44: shared). */
+function bsLedgerCard(l){const L=LED[l]; const bills=openBills().filter(x=>x.led===l);
+  return `<div class="card pad"><h2>${esc(L.name)}</h2><table class="t"><tbody><tr><td class="t2">Group</td><td>${esc(groupOf(L.group).name)}</td></tr>${L.gstin!==undefined?`<tr><td class="t2">GSTIN</td><td>${L.gstin||'Unregistered'}</td></tr><tr><td class="t2">Credit days</td><td>${L.days??''}</td></tr>`:''}</tbody></table>
+    ${bills.length?`<h3 style="margin-top:12px">Open bills</h3><table class="t"><tbody>${bills.map(x=>`<tr><td>${x.ref}</td><td class="t2">${fmtDate(x.date)}</td><td class="num">${inr(x.open)}</td><td>${x.overdue>0?badge(x.overdue+' days overdue','b-warn'):badge('Not due','b-n')}</td></tr>`).join('')}</tbody></table>`:''}
+    <div class="actions" style="margin-top:12px"><button class="btn" data-go="${hashFor('masters','ledger-detail')}">Alter ledger ${kb('Ctrl+Enter')}</button></div></div>`}
 SCREENS['balance-sheet']={title:'Balance sheet',default:'default',
  render(st,p){
   if(st==='monthly')return bsMonthly();
@@ -3476,9 +3484,10 @@ SCREENS['balance-sheet']={title:'Balance sheet',default:'default',
   const crumbs=[['Home',hashFor('home')],['Balance sheet',hashFor('balance-sheet')]];
   if(BS_LEVEL[st]>=1)crumbs.push([groupOf(g).name,hashFor('balance-sheet','group',{g})]);
   if(BS_LEVEL[st]>=2)crumbs.push([LED[l].name,hashFor('balance-sheet','ledger',{g,l})]);
+  if(st==='ledger-monthly')crumbs.push(['Monthly summary']);
   if(BS_LEVEL[st]>=3)crumbs.push([vid]);
   const actions=`<button class="btn" data-go="${hashFor('balance-sheet','auto-column')}">Auto Column ${kb('Alt+N')}</button><button class="btn" data-go="${hashFor('balance-sheet',st==='detailed'?'default':'detailed')}">${st==='detailed'?'Condensed':'Detailed'} ${kb('Alt+F1')}</button><button class="btn" data-cmd="export">${ic('upload')}Export ${kb('Ctrl+E')}</button>`;
-  const head=phead(crumbs.length>2?crumbs:crumbs.slice(0,1).concat([['Balance sheet']]),BS_LEVEL[st]===0?'Balance sheet':BS_LEVEL[st]===1?groupOf(g).name:st==='ledger'?esc(LED[l].name):`Voucher ${esc(vid)}`,
+  const head=phead(crumbs.length>2?crumbs:crumbs.slice(0,1).concat([['Balance sheet']]),BS_LEVEL[st]===0?'Balance sheet':BS_LEVEL[st]===1?groupOf(g).name:st==='ledger'?esc(LED[l].name):st==='ledger-monthly'?`Ledger Monthly Summary: ${esc(LED[l].name)}`:`Voucher ${esc(vid)}`,
     `As at 20 Nov 2026 · FY ${CO.fy} · ${BS_LEVEL[st]===0?'Enter opens a row, Esc goes back up':'Enter goes deeper, Esc goes back up'}`,BS_LEVEL[st]===0?actions:BS_LEVEL[st]===1?`<button class="btn" data-go="${hashFor('balance-sheet','group-auto-column',{g})}">Auto Column ${kb('Alt+N')}</button>`:'');
   if(st==='loading')return reportLoading(head,'Loading Balance sheet');
   let body='';
@@ -3507,9 +3516,22 @@ SCREENS['balance-sheet']={title:'Balance sheet',default:'default',
     <tr class="sub"><td>1 Nov 2026</td><td colspan="5">Opening balance</td><td class="num">${inr(lv.ob)}</td></tr>
     ${lv.rows.map((r,i)=>`<tr data-row="${r.v.id}" data-go="${r.v.id==='SI/0412'?hashFor('sales-invoice','alter'):hashFor('balance-sheet','voucher',{g,l,v:r.v.id})}" data-tx="${r.v.id==='SI/0412'?'screen-push':'drill-down'}" class="${i===0?'sel':''}"><td>${fmtDate(r.v.date)}</td><td>${r.v.id}</td><td class="t2">${r.v.type}</td><td class="t2">${esc(r.v.narr||'')}</td><td class="num">${r.dr?inr(r.dr):''}</td><td class="num">${r.cr?inr(r.cr):''}</td><td class="num">${inr(r.run)}</td></tr>`).join('')}
     <tr class="total"><td colspan="6">Closing balance</td><td class="num">${inr(lv.close)}</td></tr></tbody></table></div>
-    <div class="card pad"><h2>${esc(L.name)}</h2><table class="t"><tbody><tr><td class="t2">Group</td><td>${esc(groupOf(L.group).name)}</td></tr>${L.gstin!==undefined?`<tr><td class="t2">GSTIN</td><td>${L.gstin||'Unregistered'}</td></tr><tr><td class="t2">Credit days</td><td>${L.days??''}</td></tr>`:''}</tbody></table>
-    ${bills.length?`<h3 style="margin-top:12px">Open bills</h3><table class="t"><tbody>${bills.map(x=>`<tr><td>${x.ref}</td><td class="t2">${fmtDate(x.date)}</td><td class="num">${inr(x.open)}</td><td>${x.overdue>0?badge(x.overdue+' days overdue','b-warn'):badge('Not due','b-n')}</td></tr>`).join('')}</tbody></table>`:''}
-    <div class="actions" style="margin-top:12px"><button class="btn" data-go="${hashFor('masters','ledger-detail')}">Alter ledger ${kb('Ctrl+Enter')}</button></div></div></div>`;
+    ${bsLedgerCard(l)}</div>`;
+  } else if(st==='ledger-monthly'){
+   /* Round s44, the Ledger Monthly Summary. The Cash/Bank Book page (help.tallysolutions.com/cash-bank-book-tally/, read
+      2026-12-07): drilling down from a ledger opens the Ledger Monthly Summary, which shows the Debit and Credit amounts of
+      the vouchers and the closing balance for each month of the period; the Accounting FAQ
+      (help.tallysolutions.com/accounting-faq/, read 2026-12-07): F6 (Monthly) on a ledger's vouchers shows the monthly
+      summary. Each month's Debit and Credit are its vouchers' sums and its Closing Balance the balance at its end, from
+      the engine (ledgerly_reports::ledger, ColumnSpec::Monthly); the Opening Balance row is the ledger vouchers report's
+      own, so the closings follow on from it. The mock's period is the ledger drill's, 1 to 20 Nov: one month. */
+   const lv=ledgerVouchers(l); const dr=lv.rows.reduce((a,r)=>a+r.dr,0), cr=lv.rows.reduce((a,r)=>a+r.cr,0);
+   body=`<div class="grid g-main"><div class="card" id="report-body"><table class="t" id="bs"><thead><tr><th>Particulars</th><th class="num" style="width:160px">Debit</th><th class="num" style="width:160px">Credit</th><th class="num" style="width:180px">Closing Balance</th></tr></thead><tbody>
+    <tr><td>Opening Balance</td><td></td><td></td><td class="num">${inr(lv.ob)}</td></tr>
+    <tr data-row="nov" data-go="${hashFor('balance-sheet','ledger',{g,l})}" data-tx="drill-down" class="sel"><td>Nov 2026</td><td class="num">${dr?inr(dr):''}</td><td class="num">${cr?inr(cr):''}</td><td class="num">${inr(lv.close)}</td></tr>
+    <tr class="total"><td>Total</td><td class="num">${inr(dr)}</td><td class="num">${inr(cr)}</td><td class="num">${inr(lv.close)}</td></tr></tbody></table>
+    <p class="meta" style="padding:10px 16px">Each month: the Debit and Credit of its vouchers and the balance at its end. Enter opens the month's vouchers; Esc goes back to them all.</p></div>
+    ${bsLedgerCard(l)}</div>`;
   } else if(st==='voucher-preclose'||st==='voucher-preclosed'){
    body=orderVoucher(st);
   } else {
@@ -3539,6 +3561,7 @@ SCREENS['balance-sheet']={title:'Balance sheet',default:'default',
   if(st==='group-auto-column'&&(k==='Enter'||k==='Escape')){go(hashFor('balance-sheet','group',{g:p.g}));return true}
   if(st==='group-auto-column'&&k==='ArrowDown'){go(hashFor('balance-sheet','group-monthly',{g:p.g}));return true}
   if(k==='Alt+N'&&BS_LEVEL[st]===1){go(hashFor('balance-sheet','group-auto-column',{g:p.g}));return true}
+  if(k==='F6'&&st==='ledger'){go(hashFor('balance-sheet','ledger-monthly',{g:p.g,l:p.l}));return true}
   if(k==='Ctrl+Enter'&&st==='ledger'){const r=selRow('#bs');if(r){go(hashFor('balance-sheet','voucher',{g:p.g,l:p.l,v:r.dataset.row}),'drill-down');return true}}
   if(k==='Alt+F1'&&BS_LEVEL[st]===0){go(hashFor('balance-sheet',st==='detailed'?'default':'detailed'));return true}
   if(k==='Alt+N'&&BS_LEVEL[st]===3&&String(p.v||'SI/0412').startsWith('SI/')){go(hashFor('balance-sheet','voucher-irn-recorded',{g:p.g,l:p.l,v:p.v||'SI/0412'}));return true}
@@ -3561,11 +3584,12 @@ SCREENS['balance-sheet']={title:'Balance sheet',default:'default',
  back(st,p){const g=p.g||'debtors',l=p.l||'sgt';
   if(BS_LEVEL[st]===1)return hashFor('balance-sheet','default',{sel:groupOf(g).name});
   if(st==='ledger')return hashFor('balance-sheet','group',{g});
+  if(st==='ledger-monthly')return hashFor('balance-sheet','ledger',{g,l});
   if(EDOC_FORM[st])return hashFor('balance-sheet',EDOC_FORM[st]==='rec'?'voucher-irn-recorded':'voucher',{g,l,v:p.v});
   if(st==='voucher'||BS_LEVEL[st]===3)return hashFor('balance-sheet','ledger',{g,l});
   return hashFor('home')},
  backTx(st){return BS_LEVEL[st]>0?'drill-up':'screen-pop'},
- keys(st){return st==='voucher-preclose'?[['','Pre-close order'],['Ctrl+A','Pre-close'],['Tab','Next field'],['Esc','Close']]:st==='loading'?[['','Computing'],['Esc','Cancel']]:EDOC_FORM[st]?[['','e-Invoice'],...(st==='voucher-irn-cancel'?[['Ctrl+E','Save request']]:st==='voucher-ewb-partb'?[['Ctrl+E','Save JSON']]:[]),...(st==='voucher-ewb-partb'?[]:[['Ctrl+A','Record']]),['Tab','Next field'],['Esc','Close']]:BS_LEVEL[st]===3?[['','Balance sheet'],['Alt+X','Cancel'],['Alt+D','Delete'],['Ctrl+P','Print'],['Esc','Back up']]:st==='auto-column'||st==='group-auto-column'?[['','Auto Column'],['Up/Down','Choose'],['Enter','Show'],['Esc','Cancel']]:[['','Balance sheet'],['J / K','Move'],['Enter','Drill in'],['Esc','Back up'],['Alt+F1','Detailed'],['Alt+N','Auto Column'],['Ctrl+E','Export'],['F2','Date']]}
+ keys(st){return st==='voucher-preclose'?[['','Pre-close order'],['Ctrl+A','Pre-close'],['Tab','Next field'],['Esc','Close']]:st==='loading'?[['','Computing'],['Esc','Cancel']]:EDOC_FORM[st]?[['','e-Invoice'],...(st==='voucher-irn-cancel'?[['Ctrl+E','Save request']]:st==='voucher-ewb-partb'?[['Ctrl+E','Save JSON']]:[]),...(st==='voucher-ewb-partb'?[]:[['Ctrl+A','Record']]),['Tab','Next field'],['Esc','Close']]:BS_LEVEL[st]===3?[['','Balance sheet'],['Alt+X','Cancel'],['Alt+D','Delete'],['Ctrl+P','Print'],['Esc','Back up']]:st==='auto-column'||st==='group-auto-column'?[['','Auto Column'],['Up/Down','Choose'],['Enter','Show'],['Esc','Cancel']]:[['','Balance sheet'],['J / K','Move'],['Enter','Drill in'],['Esc','Back up'],['Alt+F1','Detailed'],...(st==='ledger'?[['F6','Monthly']]:[]),['Alt+N','Auto Column'],['Ctrl+E','Export'],['F2','Date']]}
 };
 
 /* A saved sales order opened from the drill (round s27). The pre-close sales order page
@@ -4941,6 +4965,15 @@ const STOCK_NOTE={
     otherwise it is Not Applicable). The list is the party's orders with the item still pending in the engine's order
     outstandings (ORDER_OUT below): SO/0001, 10 ordered less 4 delivered on DlvN/0001 = 6 pending. The note's number is
     the engine's next number of the type, 1, as on the other notes (DlvN/0001 carries a number typed by hand). */
+ /* Round s44, Order No(s) in the head (the delivery note page, read 2026-12-07: under Order Details, select the sales order
+    number under Order No(s), and in the Stock Item Allocation screen the Order No. is prefilled along with the stock item
+    details; the receipt note page, read 2026-12-07, likewise for a purchase order). The list is the party's orders the
+    engine lists as pending (ORDER_OUT: SO/0001, 6 of the drip kit pending); End of List leaves it, and each order picked
+    adds a line for each item pending on it, with the order's number. Picking several is ours: neither page says how. The
+    quantity and rate are typed: the line shows no figure until they are. A line against an order takes a pre-close
+    (round s27), so the Pre-Close columns show. */
+ 'order-nos':{t:'Delivery Note',no:'1',key:'Alt+F8',party:'ksk',track:'1',qty:null,rate:null,heads:true,
+   note:'The goods leave the godown. No account changes until a sales invoice is made against the tracking number.'},
  'against-order':{t:'Delivery Note',no:'1',key:'Alt+F8',party:'ksk',track:'1',qty:null,rate:null,orders:true,
    note:'The goods leave the godown. No account changes until a sales invoice is made against the tracking number.'},
  /* Round s27, batches: an item kept in batches takes its batch on the line (delivery note page and sales with batches,
@@ -4966,18 +4999,19 @@ SCREENS['stock-note'] = {title:'Delivery note',default:'delivery-note',
   const amt=n.qty!=null&&n.rate!=null?n.qty*n.rate:null;
   const list=n.list?`<div class="ta open" style="position:static;margin:4px 0 0;max-width:420px" role="listbox"><div class="opt hi" role="option">DlvN/0001 <span class="meta">· 4 ${esc(kit.unit)} pending · 21 Nov 2026</span></div><div class="opt" role="option">Not Applicable</div></div>`:'';
   const olist=n.orders?`<div class="ta open" style="position:absolute;left:8px;top:40px;margin:0" role="listbox"><div class="cap">Order numbers</div><div class="opt hi" role="option">SO/0001 <span class="meta">· 6 ${esc(kit.unit)} pending · due 30 Nov 2026</span></div><div class="opt" role="option">Not Applicable</div></div>`:'';
+  const hlist=n.heads?`<div class="ta open" style="position:absolute;left:8px;top:58px;margin:0;min-width:320px" role="listbox"><div class="cap">Order numbers</div><div class="opt hi" role="option">End of List</div><div class="opt" role="option">SO/0001 <span class="meta">· picked · ${esc(kit.name)} 6 ${esc(kit.unit)} pending · due 30 Nov 2026</span></div></div>`:'';
   return `${st==='alter'?stockAltHead(n.t,n.no,'21-11-2026'):phead([['Home',hashFor('home')],[n.t]],`${n.t} <span class="t2" style="font-weight:500">${n.no}</span>`,`${n.key} · goods moved under a tracking number · no account changes`,
-   `<button class="btn primary" data-cmd="save" ${n.list||n.orders||n.batch==='pick'?'disabled':''}>${ic('save')}Save ${kb('Ctrl+A')}</button>`)}
-  ${vsheetOpen(`<div class="fld"><label>Date ${kb('F2')}</label><div class="ro">21 Nov 2026</div></div><div class="fld span2"><label for="sn-party">Party</label><input id="sn-party" value="${esc(p.name)}" autocomplete="off"></div>`)}
-   <table class="lines"><thead><tr><th class="n">#</th><th>Item</th>${n.orders||n.pre?`<th style="width:${n.pre?100:150}px">Order No.</th>`:''}<th style="width:${n.pre?100:150}px">Tracking No.</th>${n.batch?'<th style="width:150px">Batch</th><th style="width:130px">Mfg date</th>':`<th style="width:${n.pre?110:140}px">Godown</th>`}<th class="num" style="width:${n.pre?80:100}px">Quantity</th>${n.pre?'<th class="num" style="width:110px">Pre-Close Qty</th><th style="width:170px">Reason for Pre-Close</th>':''}<th class="num" style="width:${n.pre?90:120}px">Rate</th><th class="num" style="width:${n.pre?110:140}px">Amount</th></tr></thead><tbody>
-    <tr class="active"><td class="n">1</td><td><input value="${esc(kit.name)}" aria-label="Item"></td>${n.pre?'<td>SO/0001</td>':''}${n.orders?`<td style="position:relative"><input id="sn-order" value="" placeholder="Pick an Order No." aria-label="Order No.">${olist}</td>`:''}<td>${n.list?`<input id="sn-track" value="" placeholder="Pick a tracking number" aria-label="Tracking No.">${list}`:`<span style="${n.bad?'color:var(--bad)':''}">${esc(n.track)}</span>`}</td>${n.batch==='pick'?`<td style="position:relative"><input id="sn-batch" value="" placeholder="Pick a batch" aria-label="Batch">${bl}</td><td class="t2"></td>`:n.batch==='new'?`<td>KIT-2612 <span class="meta">· New Number</span></td><td>18 Nov 2026</td>`:`<td class="t2">${n.orders?'':'Store Room'}</td>`}<td class="num">${n.qty!=null?`${n.qty} ${esc(kit.unit)}`:''}</td>${n.pre?`<td class="num"><input id="sn-pre" value="2" aria-label="Pre-Close Qty" style="text-align:right"></td><td><input value="Rest not needed" aria-label="Reason for Pre-Close"></td>`:''}<td class="num">${n.rate!=null?inr(n.rate):''}</td><td class="num">${amt!=null?inr(amt):''}</td></tr>
-    <tr><td class="n">2</td><td><input placeholder="Next item, or Enter on empty to end the list" aria-label="Item"></td>${n.orders||n.pre?'<td></td>':''}${n.pre?'<td></td><td></td>':''}${n.batch?'<td></td>':''}<td></td><td></td><td></td><td></td><td></td></tr></tbody></table>
+   `<button class="btn primary" data-cmd="save" ${n.list||n.orders||n.heads||n.batch==='pick'?'disabled':''}>${ic('save')}Save ${kb('Ctrl+A')}</button>`)}
+  ${vsheetOpen(`<div class="fld"><label>Date ${kb('F2')}</label><div class="ro">21 Nov 2026</div></div><div class="fld span2"><label for="sn-party">Party</label><input id="sn-party" value="${esc(p.name)}" autocomplete="off"></div>${n.heads?`<div class="fld span2" style="position:relative"><label for="sn-orders">Order No(s)</label><input id="sn-orders" value="SO/0001" autocomplete="off">${hlist}</div>`:''}`)}
+   <table class="lines"><thead><tr><th class="n">#</th><th>Item</th>${n.orders||n.pre||n.heads?`<th style="width:${n.pre?100:150}px">Order No.</th>`:''}<th style="width:${n.pre?100:150}px">Tracking No.</th>${n.batch?'<th style="width:150px">Batch</th><th style="width:130px">Mfg date</th>':`<th style="width:${n.pre?110:140}px">Godown</th>`}<th class="num" style="width:${n.pre?80:100}px">Quantity</th>${n.pre||n.heads?'<th class="num" style="width:110px">Pre-Close Qty</th><th style="width:170px">Reason for Pre-Close</th>':''}<th class="num" style="width:${n.pre?90:120}px">Rate</th><th class="num" style="width:${n.pre?110:140}px">Amount</th></tr></thead><tbody>
+    <tr class="active"><td class="n">1</td><td><input value="${esc(kit.name)}" aria-label="Item"></td>${n.pre||n.heads?'<td>SO/0001</td>':''}${n.orders?`<td style="position:relative"><input id="sn-order" value="" placeholder="Pick an Order No." aria-label="Order No.">${olist}</td>`:''}<td>${n.list?`<input id="sn-track" value="" placeholder="Pick a tracking number" aria-label="Tracking No.">${list}`:`<span style="${n.bad?'color:var(--bad)':''}">${esc(n.track)}</span>`}</td>${n.batch==='pick'?`<td style="position:relative"><input id="sn-batch" value="" placeholder="Pick a batch" aria-label="Batch">${bl}</td><td class="t2"></td>`:n.batch==='new'?`<td>KIT-2612 <span class="meta">· New Number</span></td><td>18 Nov 2026</td>`:`<td class="t2">${n.orders||n.heads?'':'Store Room'}</td>`}<td class="num">${n.qty!=null?`${n.qty} ${esc(kit.unit)}`:''}</td>${n.pre?`<td class="num"><input id="sn-pre" value="2" aria-label="Pre-Close Qty" style="text-align:right"></td><td><input value="Rest not needed" aria-label="Reason for Pre-Close"></td>`:n.heads?'<td></td><td></td>':''}<td class="num">${n.rate!=null?inr(n.rate):''}</td><td class="num">${amt!=null?inr(amt):''}</td></tr>
+    <tr><td class="n">2</td><td><input placeholder="Next item, or Enter on empty to end the list" aria-label="Item"></td>${n.orders||n.pre||n.heads?'<td></td>':''}${n.pre||n.heads?'<td></td><td></td>':''}${n.batch?'<td></td>':''}<td></td><td></td><td></td><td></td><td></td></tr></tbody></table>
    <div class="vfoot"><div class="stack"><div class="fld"><label>Narration</label><input value=""></div>
     ${n.bad?errNote(['Not saved: inventory_lines: inventory line 1: tracking number DlvN/0001 is another party\'s (DlvN/0001 on 2026-11-21)']):`<div class="meta">${n.note}</div>`}</div>
     <div><div class="taxbox"><div class="taxrow tot"><span class="lab">Total ${prov('eng','engine')}</span><span class="num">${amt!=null?inr(amt):''}</span></div></div></div></div>
   </div>`;
  },
- mount(st){const i=$('#sn-pre')||$('#sn-batch')||$('#sn-order')||$('#sn-track')||$('#sn-party');i&&i.focus()},
+ mount(st){const i=$('#sn-orders')||$('#sn-pre')||$('#sn-batch')||$('#sn-order')||$('#sn-track')||$('#sn-party');i&&i.focus()},
  key(k,e,st){if(st==='alter')return stockAltKey(k);if(k==='Ctrl+A'||k==='Ctrl+S'){toast('Saved (mock).',true);return true}return false},
  cmd(c){if(c==='save')toast('Saved (mock).',true)},
  back(st){return st==='alter'?hashFor('day-book'):hashFor('home')},
@@ -5572,20 +5606,32 @@ function tbRows(bal,keepNil){
 function balancesAt(end){const b=Object.fromEntries(LEDGERS.map(l=>[l.id,l.ob]));
   for(const v of VOUCHERS){if(dkey(v.date)>end)continue;for(const [l,a] of postings(v))b[l]+=a}
   return b}
+/* Round s44, Daily (round s43 in the app: the Balance Sheet page, help.tallysolutions.com/balance-sheet-tally/, read
+   2026-12-07, "You can choose different time periods such as daily, weekly, monthly, quarterly, and so on"): a pair of
+   columns per day of the period, headed by its date as the engine labels a one-day column (01-Aug-2026), each the closing
+   balances at the day's end, as Monthly's are at the month's end. Same what-if period as Monthly (1 Aug to 20 Nov, 112
+   days); the card scrolls sideways (the app's generic.rs NARROW_FIGURE), so the first days show. */
+const MON3=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+function tbDays(){const out=[];const d=new Date(Date.UTC(2026,3,1));const end=Date.UTC(2026,10,20);
+  while(d.getTime()<=end){const y=d.getUTCFullYear(),m=d.getUTCMonth(),dd=d.getUTCDate();
+    out.push([`${String(dd).padStart(2,'0')}-${MON3[m]}-${y}`,'',`${y}${String(m+1).padStart(2,'0')}${String(dd).padStart(2,'0')}`]);
+    d.setUTCDate(dd+1)}
+  return out}
 function tbMonthly(st){
-  const ms=PL_MONTHS.map(([l,,t])=>({l,rows:tbRows(balancesAt(t),true)}));
+  const daily=st==='daily';
+  const ms=(daily?tbDays():PL_MONTHS).map(([l,,t])=>({l,rows:tbRows(balancesAt(t),true)}));
   const keep=ms[0].rows.map((_,i)=>ms.some(m=>m.rows[i][2]||m.rows[i][3]));
-  const head=phead([['Home',hashFor('home')],['Trial balance',hashFor('trial-balance')],['Monthly']],'Trial balance',
-    'As at 20 Nov 2026 · every ledger with a balance in any month · Monthly',
+  const head=phead([['Home',hashFor('home')],['Trial balance',hashFor('trial-balance')],[daily?'Daily':'Monthly']],'Trial balance',
+    daily?'As at 20 Nov 2026 · every ledger with a balance on any day · Daily':'As at 20 Nov 2026 · every ledger with a balance in any month · Monthly',
     `<button class="btn" data-go="${hashFor('trial-balance','auto-column')}">Auto Column ${kb('Alt+N')}</button>`);
   const cell=v=>`<td class="num">${v?inr(v):''}</td>`;
   const rows=ms[0].rows.map((r,i)=>keep[i]?`<tr data-row="${i}"><td>${esc(r[0])}</td>${ms.map(m=>cell(m.rows[i][2])+cell(m.rows[i][3])).join('')}</tr>`:'').join('');
   const tot=ms.map(m=>{const dr=m.rows.reduce((s,r)=>s+r[2],0),cr=m.rows.reduce((s,r)=>s+r[3],0);return `<td class="num">${inr(dr)}</td><td class="num">${inr(cr)}</td>`}).join('');
-  return head+`<div class="card" id="report-body" style="overflow-x:auto"><table class="t" id="tb"><thead><tr><th rowspan="2">Ledger</th>${ms.map(m=>`<th class="num" colspan="2" style="text-align:center">${m.l}</th>`).join('')}</tr><tr>${ms.map(()=>'<th class="num" style="width:104px">Debit</th><th class="num" style="width:104px">Credit</th>').join('')}</tr></thead><tbody>${rows}<tr class="total"><td>Total</td>${tot}</tr></tbody></table></div>
-   <p class="meta">Each month is the closing balances at its end. A month where a ledger has no balance is blank.</p>`}
+  return head+`<div class="card" id="report-body" style="overflow-x:auto"><table class="t" id="tb"><thead><tr><th rowspan="2"${daily?' style="min-width:240px"':''}>Ledger</th>${ms.map(m=>`<th class="num" colspan="2" style="text-align:center">${m.l}</th>`).join('')}</tr><tr>${ms.map(()=>'<th class="num" style="width:104px">Debit</th><th class="num" style="width:104px">Credit</th>').join('')}</tr></thead><tbody>${rows}<tr class="total"><td>Total</td>${tot}</tr></tbody></table></div>
+   <p class="meta">${daily?'Each day is the closing balances at its end. A day where a ledger has no balance is blank.':'Each month is the closing balances at its end. A month where a ledger has no balance is blank.'}</p>`}
 SCREENS['trial-balance'] = {title:'Trial balance',default:'default',
  render(st){
-  if(st==='monthly') return tbMonthly(st);
+  if(st==='monthly'||st==='daily') return tbMonthly(st);
   if(st==='loading') return reportLoading(phead([['Home',hashFor('home')],['Trial balance']],'Trial balance','As at 20 Nov 2026 · every ledger with a balance · Enter opens a ledger'),'Loading Trial balance');
   const rows=tbRows();
   const dr=rows.reduce((s,r)=>s+r[2],0), cr=rows.reduce((s,r)=>s+r[3],0);

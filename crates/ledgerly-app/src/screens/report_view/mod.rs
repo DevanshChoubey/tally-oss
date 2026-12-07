@@ -152,6 +152,8 @@ enum KeyCmd {
     /// F10 on the trial balance: Budget Variance, the List of Budgets
     /// (`help.tallysolutions.com/budgets/`, read 2026-11-30).
     BudgetVariance,
+    /// F6 on a ledger's vouchers: the Ledger Monthly Summary (round s44).
+    Monthly,
 }
 
 #[derive(Default)]
@@ -900,7 +902,7 @@ impl ReportViewScreen {
             ));
             return ScreenAction::Stay;
         };
-        match drill_params(&base, key) {
+        match drill_params(&base, key).and_then(|params| self.month_of(&base, params)) {
             Err(notice) => {
                 self.notice = Some(notice);
                 ScreenAction::Stay
@@ -914,6 +916,69 @@ impl ReportViewScreen {
                 }
             }
         }
+    }
+
+    /// The ledger of a ledger's vouchers in one column, which F6 opens the monthly summary of.
+    fn ledger_of_vouchers(&self) -> Option<ledgerly_core::LedgerId> {
+        let engine = &self.worker.as_ref()?.engine;
+        if let ReportKind::LedgerVouchers(ledger) = engine.kind
+            && engine.columns == ledgerly_api::ColumnSpec::Single
+        {
+            Some(ledger)
+        } else {
+            None
+        }
+    }
+
+    /// F6 (Monthly) on a ledger's vouchers: its Ledger Monthly Summary over the same period, each
+    /// month with its Debit, Credit and Closing Balance from the engine (round s44, mock
+    /// `balance-sheet.ledger-monthly`; the Accounting FAQ,
+    /// <https://help.tallysolutions.com/accounting-faq/>, read 2026-12-07: "Press F6 (Monthly) to
+    /// view the monthly summary"). `None` on any other report.
+    #[must_use]
+    pub fn monthly_summary(&self) -> Option<ReportViewScreen> {
+        self.ledger_of_vouchers()?;
+        let run = self.worker.as_ref()?;
+        let params = ReportParams {
+            columns: ledgerly_api::ColumnSpec::Monthly,
+            ..with_view(&run.engine, self.report.params, run.engine.as_of)
+        };
+        ReportViewScreen::worker(ReportSource::worker(params)).map(|s| self.drilled(s))
+    }
+
+    /// The report Enter on the cursor row opens in worker mode: `None` when the row opens nothing
+    /// or the screen has no worker. On a Ledger Monthly Summary a month opens the ledger's
+    /// vouchers for that month alone, as at its end (round s44).
+    #[must_use]
+    pub fn selected_drill_params(&self) -> Option<Result<ReportParams, Notice>> {
+        let key = self.shown().rows.get(self.selected)?.key.clone()?;
+        let run = self.worker.as_ref()?;
+        let base = with_view(&run.engine, self.report.params, run.engine.as_of);
+        Some(drill_params(&base, &key).and_then(|params| self.month_of(&base, params)))
+    }
+
+    /// `params` narrowed to the cursor's month when `base` is a Ledger Monthly Summary: its rows
+    /// are the opening balance, then one per month of the period, in order.
+    fn month_of(&self, base: &ReportParams, params: ReportParams) -> Result<ReportParams, Notice> {
+        if !(matches!(base.kind, ReportKind::LedgerVouchers(_))
+            && base.columns == ledgerly_api::ColumnSpec::Monthly)
+        {
+            return Ok(params);
+        }
+        let months = ledgerly_core::FinancialYear::containing(base.period.from())
+            .map_err(|e| e.to_string())
+            .and_then(|fy| ledgerly_api::month_periods(base.period, fy).map_err(|e| e.to_string()))
+            .map_err(Notice::Error)?;
+        let month = self
+            .selected
+            .checked_sub(1)
+            .and_then(|i| months.get(i))
+            .ok_or_else(|| Notice::Error("This row is not a month of the summary.".to_owned()))?;
+        Ok(ReportParams {
+            period: *month,
+            as_of: month.to(),
+            ..params
+        })
     }
 
     /// Whether the report takes Alt+N (Auto Column). help.tallysolutions.com/profit-and-loss-statement-tally/
@@ -1112,6 +1177,11 @@ impl ReportViewScreen {
             KeyCmd::Export => self.export_wanted = true,
             KeyCmd::Print => self.print_wanted = true,
             KeyCmd::BudgetVariance => self.budget_list_wanted = true,
+            KeyCmd::Monthly => {
+                if let Some(screen) = self.monthly_summary() {
+                    return ScreenAction::Push(Box::new(screen));
+                }
+            }
         }
         ScreenAction::Stay
     }
@@ -1853,7 +1923,13 @@ fn draw_sub_parts(ui: &mut Ui, parts: &[day_book::SubPart]) {
 /// arrows belong to the text fields. Alt+F1 comes first in the table because egui ignores extra
 /// Alt and Shift when it matches a plain key.
 /// `auto_column`: the report takes Alt+N ([`ReportViewScreen::has_auto_column`]).
-fn read_keys(ctx: &Context, editing: bool, look: Look, auto_column: bool) -> Vec<KeyCmd> {
+fn read_keys(
+    ctx: &Context,
+    editing: bool,
+    look: Look,
+    auto_column: bool,
+    monthly: bool,
+) -> Vec<KeyCmd> {
     let mut out = Vec::new();
     ctx.input_mut(|i| {
         if editing {
@@ -1898,6 +1974,9 @@ fn read_keys(ctx: &Context, editing: bool, look: Look, auto_column: bool) -> Vec
         }
         if auto_column && i.consume_key(Modifiers::ALT, Key::N) {
             out.push(KeyCmd::AutoColumn);
+        }
+        if monthly && i.consume_key(Modifiers::NONE, Key::F6) {
+            out.push(KeyCmd::Monthly);
         }
         for (modifiers, key, cmd) in table {
             if i.consume_key(modifiers, key) {
@@ -2090,6 +2169,11 @@ impl Screen for ReportViewScreen {
             ]
             .into_iter()
             // Mock `balance-sheet.group`'s key bar: Alt+N after Alt+F1 (round s42).
+            // Mock `balance-sheet.ledger`'s key bar: F6 Monthly after Alt+F1 (round s44).
+            .chain(
+                self.ledger_of_vouchers()
+                    .map(|_| KeyHint::new("F6", crate::i18n::lit("Monthly"))),
+            )
             .chain(
                 self.group_of_drill()
                     .map(|_| KeyHint::new("Alt+N", crate::i18n::lit("Auto Column"))),

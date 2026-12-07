@@ -2392,6 +2392,8 @@ window.HI={
 "All companies": "सभी कंपनियाँ",
 "Save for": "किसके लिए सहेजें",
 "This company": "यह कंपनी",
+"Order No(s)": "ऑर्डर नंबर (एक या अधिक)",
+"picked": "चुना गया",
 "Cloud, with your own key": "क्लाउड, अपनी कुंजी के साथ",
 "Better reading of poor photos. You confirm each document before it is sent; bank numbers, PAN and phone numbers are removed first.": "खराब फ़ोटो को बेहतर पढ़ता है। भेजने से पहले आप हर दस्तावेज़ की पुष्टि करते हैं; बैंक नंबर, PAN और फ़ोन नंबर पहले हटाए जाते हैं।",
 "You can see every AI event later in AI and privacy: what was read, by which model, and what you decided.": "बाद में AI और गोपनीयता में हर AI घटना देख सकते हैं: क्या पढ़ा गया, किस मॉडल से, और आपने क्या तय किया।",

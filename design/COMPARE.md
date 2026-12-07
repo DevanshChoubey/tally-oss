@@ -1,6 +1,6 @@
 # App against mock
 
-1476 app captures are paired with a mock capture of the same theme and state id. SSIM is 1 for identical images; lower is a bigger difference, and the list runs worst first.
+1485 app captures are paired with a mock capture of the same theme and state id. SSIM is 1 for identical images; lower is a bigger difference, and the list runs worst first.
 
 | Theme | State | SSIM |
 | --- | --- | --- |
@@ -23,11 +23,12 @@
 | hc | hi.import.file-missing-choice | 0.4770 |
 | hc | profit-and-loss.provisional | 0.4789 |
 | hc | audit.default | 0.4800 |
+| hc | trial-balance.daily | 0.4809 |
 | hc | hi.import.file-backed-up | 0.4816 |
 | hc | profit-and-loss.print-config | 0.4820 |
+| hc | trial-balance.monthly | 0.4864 |
 | hc | bank.ai-suggestions | 0.4897 |
 | hc | payroll.pay-head-list | 0.4900 |
-| hc | trial-balance.monthly | 0.4904 |
 | hc | day-book.month | 0.4919 |
 | hc | balance-sheet.provisional | 0.4929 |
 | light | balance-sheet.monthly | 0.4945 |
@@ -79,6 +80,7 @@
 | hc | sales-invoice.against-order | 0.5484 |
 | hc | budget-columns.as-at-group | 0.5488 |
 | hc | payroll.salary-refused | 0.5491 |
+| light | trial-balance.daily | 0.5497 |
 | hc | import.imported | 0.5499 |
 | hc | gst.gstr3b | 0.5501 |
 | hc | profit-and-loss.auto-column | 0.5529 |
@@ -151,6 +153,7 @@
 | hc | hi.masters.ledgers | 0.5822 |
 | hc | payroll.salary-copy | 0.5825 |
 | hc | hi.balance-sheet.default | 0.5825 |
+| dark | trial-balance.daily | 0.5828 |
 | light | budget-columns.as-at-group | 0.5830 |
 | hc | balance-sheet.voucher-irn-cancelled | 0.5832 |
 | hc | backup.backed-up | 0.5835 |
@@ -229,6 +232,7 @@
 | light | day-book.month | 0.6031 |
 | light | balance-sheet.provisional | 0.6032 |
 | dark | import.no-company | 0.6033 |
+| light | trial-balance.monthly | 0.6034 |
 | hc | balance-sheet.voucher | 0.6037 |
 | hc | gst.gstr1-quarterly | 0.6037 |
 | dark | payroll.form138 | 0.6038 |
@@ -260,7 +264,6 @@
 | light | import.failed | 0.6099 |
 | hc | audit.loading | 0.6100 |
 | dark | import.failed | 0.6102 |
-| light | trial-balance.monthly | 0.6104 |
 | light | ai.ai-settings.local-downloading | 0.6111 |
 | dark | gst.gstr3b | 0.6113 |
 | dark | gst.unpaid-bills-due | 0.6124 |
@@ -332,6 +335,7 @@
 | light | trial-balance.auto-column | 0.6260 |
 | light | tds.tcs-role | 0.6261 |
 | light | sales-invoice.forex-bills | 0.6261 |
+| dark | trial-balance.monthly | 0.6262 |
 | hc | gst.recon-explain | 0.6266 |
 | hc | hi.sales-invoice.default | 0.6268 |
 | hc | keys.classic | 0.6268 |
@@ -362,7 +366,6 @@
 | light | hi.import.file-missing-choice | 0.6327 |
 | light | ai.quick-entry.proposal | 0.6329 |
 | dark | ai.quick-entry.rejected | 0.6332 |
-| dark | trial-balance.monthly | 0.6333 |
 | dark | import.default | 0.6341 |
 | dark | ai.ai-settings.local | 0.6341 |
 | dark | sales-invoice.print-preview | 0.6343 |
@@ -431,6 +434,7 @@
 | dark | payroll.income-tax | 0.6456 |
 | dark | hi.masters.ledgers | 0.6459 |
 | hc | tds.details | 0.6460 |
+| hc | balance-sheet.ledger-monthly | 0.6461 |
 | hc | masters.item-standard-price | 0.6464 |
 | dark | sales-invoice.multi-user | 0.6464 |
 | dark | day-book.type-list | 0.6469 |
@@ -527,6 +531,8 @@
 | light | hi.sales-invoice.print-preview | 0.6654 |
 | dark | gst.recon-explain | 0.6658 |
 | hc | voucher-type-pick.other | 0.6665 |
+| hc | stock-note.against-order | 0.6668 |
+| hc | balance-sheet.ledger | 0.6668 |
 | light | import.checking | 0.6671 |
 | light | balance-sheet.voucher-price-level | 0.6674 |
 | dark | backup.backed-up | 0.6674 |
@@ -538,7 +544,6 @@
 | hc | cash-flow.default | 0.6681 |
 | hc | home.loading | 0.6683 |
 | light | keys.standard | 0.6685 |
-| hc | balance-sheet.ledger | 0.6685 |
 | hc | sales-invoice.saved | 0.6685 |
 | light | godown-summary.detailed | 0.6689 |
 | light | balance-sheet.voucher-ewb-extend | 0.6689 |
@@ -552,6 +557,7 @@
 | dark | import.running | 0.6708 |
 | light | gst.gstr1-correction | 0.6712 |
 | light | balance-sheet.voucher-ewb-partb | 0.6714 |
+| hc | stock-note.preclose | 0.6714 |
 | light | sales-invoice.b2c | 0.6717 |
 | hc | stock-note.manual-override | 0.6717 |
 | hc | sales-invoice.no-gst-as-voucher | 0.6721 |
@@ -635,6 +641,7 @@
 | dark | balance-sheet.voucher-irn-cancelled | 0.6876 |
 | hc | tds.challans | 0.6876 |
 | light | einvoice.default | 0.6882 |
+| hc | stock-note.order-nos | 0.6886 |
 | dark | hi.home.default | 0.6894 |
 | hc | journal.forex-class | 0.6895 |
 | light | home.auditor | 0.6896 |
@@ -682,13 +689,12 @@
 | hc | journal.number-taken | 0.6993 |
 | light | einvoice.settings | 0.6996 |
 | dark | company.changed | 0.6997 |
-| hc | stock-note.preclose | 0.6999 |
 | light | balance-sheet.voucher-audit-loading | 0.7002 |
 | dark | profit-and-loss.print-saved | 0.7003 |
 | hc | day-book.cancelled | 0.7006 |
 | light | stock-journal.validation-error | 0.7007 |
 | hc | purchase.reverse-charge-f12-no | 0.7011 |
-| hc | stock-note.receipt-note | 0.7012 |
+| hc | stock-note.receipt-note | 0.7011 |
 | dark | balance-sheet.voucher | 0.7013 |
 | hc | sales-invoice.create-item | 0.7014 |
 | light | ca.sheet-delete-template | 0.7018 |
@@ -710,7 +716,7 @@
 | dark | payroll.settings-view | 0.7038 |
 | hc | gst.cmp08 | 0.7038 |
 | hc | order.sales-order | 0.7038 |
-| hc | stock-note.rejection-out | 0.7039 |
+| hc | stock-note.rejection-out | 0.7040 |
 | light | payment.cost-centres | 0.7042 |
 | light | trial-balance.loading | 0.7046 |
 | dark | payment.cost-centres | 0.7047 |
@@ -774,6 +780,7 @@
 | light | payroll.pay-head-refused | 0.7191 |
 | hc | ai.quick-entry.not-installed | 0.7193 |
 | dark | balance-sheet.group-monthly | 0.7194 |
+| light | balance-sheet.ledger-monthly | 0.7194 |
 | light | journal.tds | 0.7200 |
 | light | tds.payment | 0.7200 |
 | dark | masters.items | 0.7200 |
@@ -793,6 +800,7 @@
 | hc | tds.payment | 0.7225 |
 | light | masters.items | 0.7227 |
 | light | masters.loading | 0.7228 |
+| dark | balance-sheet.ledger-monthly | 0.7231 |
 | dark | payment.bill-wise | 0.7232 |
 | light | purchase.reverse-charge-f12-yes | 0.7232 |
 | hc | tds.payment-no-mode | 0.7233 |
@@ -832,7 +840,6 @@
 | hc | masters.overseas-party | 0.7287 |
 | hc | cheque-book.removed | 0.7288 |
 | dark | price-list.default | 0.7288 |
-| hc | stock-note.against-order | 0.7289 |
 | light | debit-note.validation-error | 0.7291 |
 | light | credit-note.validation-error | 0.7295 |
 | dark | journal.tds | 0.7306 |
@@ -894,18 +901,18 @@
 | light | payroll.employee-refused | 0.7404 |
 | light | payroll.multi-create-refused | 0.7406 |
 | dark | tds.payment-no-mode | 0.7406 |
+| dark | balance-sheet.ledger | 0.7409 |
 | hc | budgets.removed | 0.7410 |
 | hc | ai.quick-entry.read-failed | 0.7410 |
+| light | balance-sheet.ledger | 0.7411 |
 | dark | balance-sheet.group | 0.7414 |
 | light | purchase.reverse-charge-no-date | 0.7415 |
 | dark | voucher-type-pick.other | 0.7420 |
 | hc | masters.voucher-type-create | 0.7421 |
 | hc | payroll.attendance-autofill | 0.7422 |
-| dark | balance-sheet.ledger | 0.7422 |
 | hc | payroll.attendance | 0.7423 |
 | hc | payroll.attendance-list | 0.7423 |
 | dark | balance-sheet.group-auto-column | 0.7423 |
-| light | balance-sheet.ledger | 0.7425 |
 | hc | ask.gate-reading | 0.7428 |
 | light | tds.loading | 0.7430 |
 | light | ai.purchase-bill.reading | 0.7432 |
@@ -952,6 +959,7 @@
 | light | gst.cmp08 | 0.7514 |
 | light | sales-invoice.create-item | 0.7518 |
 | dark | currencies.new | 0.7519 |
+| dark | stock-note.preclose | 0.7520 |
 | dark | security.encrypted | 0.7521 |
 | hc | home.empty | 0.7521 |
 | light | currencies.default | 0.7527 |
@@ -959,7 +967,9 @@
 | dark | stock-summary.loading | 0.7529 |
 | hc | currencies.adjust | 0.7529 |
 | light | currencies.new | 0.7531 |
+| dark | stock-note.against-order | 0.7533 |
 | hc | currencies.bills | 0.7537 |
+| light | stock-note.against-order | 0.7539 |
 | hc | payroll.process-dates | 0.7542 |
 | dark | stock-note.rejection-in | 0.7544 |
 | dark | stock-journal.multi-user | 0.7546 |
@@ -973,6 +983,7 @@
 | dark | payroll.group-multi-create | 0.7566 |
 | light | credit-note.default | 0.7571 |
 | light | ai.ask.unsupported | 0.7573 |
+| light | stock-note.preclose | 0.7577 |
 | hc | tds.outstandings | 0.7578 |
 | dark | gst.recon-explain-asking | 0.7580 |
 | light | purchase.reverse-charge-f12-no | 0.7583 |
@@ -980,9 +991,10 @@
 | dark | journal.manual-override | 0.7585 |
 | dark | stock-journal.default | 0.7587 |
 | dark | masters.overseas-party | 0.7590 |
-| light | stock-note.validation-error | 0.7593 |
+| light | stock-note.validation-error | 0.7594 |
 | dark | tds.challan-reconcile | 0.7607 |
 | hc | cost-centres.default | 0.7607 |
+| light | stock-note.order-nos | 0.7610 |
 | hc | ai.quick-entry.idle | 0.7611 |
 | light | debit-note.default | 0.7612 |
 | light | day-book.default | 0.7614 |
@@ -995,7 +1007,7 @@
 | hc | payroll.type-create | 0.7629 |
 | light | currencies.ledger | 0.7630 |
 | dark | ai.ask.unsupported | 0.7631 |
-| dark | stock-note.multi-user | 0.7636 |
+| dark | stock-note.multi-user | 0.7637 |
 | hc | company.loading | 0.7639 |
 | hc | godown-summary.default | 0.7641 |
 | light | order.validation-error | 0.7642 |
@@ -1003,9 +1015,9 @@
 | dark | tds.challans | 0.7643 |
 | light | payroll.pick-month | 0.7643 |
 | dark | ai.purchase-bill.rejected | 0.7644 |
+| light | stock-note.receipt-note | 0.7644 |
 | hc | payroll.unit-create | 0.7644 |
 | hc | tds.not-enabled | 0.7644 |
-| light | stock-note.receipt-note | 0.7645 |
 | dark | purchase.reverse-charge-f12-no | 0.7645 |
 | light | stock-note.multi-user | 0.7646 |
 | light | order.purchase-order | 0.7646 |
@@ -1013,12 +1025,12 @@
 | light | ai.purchase-bill.cloud-declined | 0.7648 |
 | dark | stock-note.receipt-note | 0.7649 |
 | dark | journal.forex-class | 0.7649 |
+| dark | stock-note.order-nos | 0.7650 |
 | dark | order.purchase-order | 0.7651 |
 | hc | setup.company-state-list | 0.7655 |
 | light | price-list.new-level | 0.7656 |
 | light | order.sales-order | 0.7657 |
 | hc | budget-variance.default | 0.7659 |
-| dark | stock-note.preclose | 0.7662 |
 | dark | order.sales-order | 0.7662 |
 | dark | order.validation-error | 0.7664 |
 | light | ai.quick-entry.not-installed | 0.7665 |
@@ -1030,7 +1042,6 @@
 | light | payment.account-list | 0.7670 |
 | dark | debit-note.default | 0.7671 |
 | light | payroll.employee-list | 0.7674 |
-| light | stock-note.preclose | 0.7674 |
 | light | journal.number-taken | 0.7674 |
 | dark | masters.ledger-detail | 0.7675 |
 | dark | stock-note.rejection-out | 0.7675 |
@@ -1039,15 +1050,14 @@
 | dark | ai.quick-entry.not-installed | 0.7676 |
 | light | physical-stock.batch | 0.7677 |
 | dark | stock-note.delivery-note | 0.7677 |
-| light | stock-note.rejection-out | 0.7680 |
-| light | stock-note.delivery-note | 0.7683 |
+| light | stock-note.rejection-out | 0.7679 |
 | light | tds.role | 0.7683 |
 | hc | cheque-book.range-form | 0.7683 |
-| light | stock-note.against-order | 0.7684 |
+| light | stock-note.delivery-note | 0.7683 |
 | hc | physical-stock.multi-user | 0.7685 |
 | dark | tds.loading | 0.7686 |
 | dark | payroll.employee-list | 0.7686 |
-| light | stock-note.batch | 0.7690 |
+| light | stock-note.batch | 0.7689 |
 | dark | currencies.voucher-class | 0.7692 |
 | light | tds.challan-reconcile | 0.7693 |
 | light | day-book.cancel-question | 0.7694 |
@@ -1061,7 +1071,6 @@
 | light | currencies.voucher-class | 0.7712 |
 | dark | masters.export-sales-ledger | 0.7712 |
 | dark | day-book.default | 0.7715 |
-| dark | stock-note.against-order | 0.7715 |
 | hc | masters.create-item-batches | 0.7719 |
 | light | contra.default | 0.7720 |
 | dark | cheque-book.layout-form | 0.7720 |
@@ -1709,6 +1718,18 @@ SSIM 0.4800
 </tr>
 </table>
 
+## hc / trial-balance.daily
+
+SSIM 0.4809
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/hc/trial-balance.daily.webp" width="480" alt="mock hc trial-balance.daily"></td>
+<td><img src="app-captures/hc/trial-balance.daily.webp" width="480" alt="app hc trial-balance.daily"></td>
+</tr>
+</table>
+
 ## hc / hi.import.file-backed-up
 
 SSIM 0.4816
@@ -1733,6 +1754,18 @@ SSIM 0.4820
 </tr>
 </table>
 
+## hc / trial-balance.monthly
+
+SSIM 0.4864
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/hc/trial-balance.monthly.webp" width="480" alt="mock hc trial-balance.monthly"></td>
+<td><img src="app-captures/hc/trial-balance.monthly.webp" width="480" alt="app hc trial-balance.monthly"></td>
+</tr>
+</table>
+
 ## hc / bank.ai-suggestions
 
 SSIM 0.4897
@@ -1754,18 +1787,6 @@ SSIM 0.4900
 <tr>
 <td><img src="mock-v2/captures/states/hc/payroll.pay-head-list.webp" width="480" alt="mock hc payroll.pay-head-list"></td>
 <td><img src="app-captures/hc/payroll.pay-head-list.webp" width="480" alt="app hc payroll.pay-head-list"></td>
-</tr>
-</table>
-
-## hc / trial-balance.monthly
-
-SSIM 0.4904
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/hc/trial-balance.monthly.webp" width="480" alt="mock hc trial-balance.monthly"></td>
-<td><img src="app-captures/hc/trial-balance.monthly.webp" width="480" alt="app hc trial-balance.monthly"></td>
 </tr>
 </table>
 
@@ -2378,6 +2399,18 @@ SSIM 0.5491
 <tr>
 <td><img src="mock-v2/captures/states/hc/payroll.salary-refused.webp" width="480" alt="mock hc payroll.salary-refused"></td>
 <td><img src="app-captures/hc/payroll.salary-refused.webp" width="480" alt="app hc payroll.salary-refused"></td>
+</tr>
+</table>
+
+## light / trial-balance.daily
+
+SSIM 0.5497
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/light/trial-balance.daily.webp" width="480" alt="mock light trial-balance.daily"></td>
+<td><img src="app-captures/light/trial-balance.daily.webp" width="480" alt="app light trial-balance.daily"></td>
 </tr>
 </table>
 
@@ -3242,6 +3275,18 @@ SSIM 0.5825
 <tr>
 <td><img src="mock-v2/captures/states/hc/hi.balance-sheet.default.webp" width="480" alt="mock hc hi.balance-sheet.default"></td>
 <td><img src="app-captures/hc/hi.balance-sheet.default.webp" width="480" alt="app hc hi.balance-sheet.default"></td>
+</tr>
+</table>
+
+## dark / trial-balance.daily
+
+SSIM 0.5828
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/dark/trial-balance.daily.webp" width="480" alt="mock dark trial-balance.daily"></td>
+<td><img src="app-captures/dark/trial-balance.daily.webp" width="480" alt="app dark trial-balance.daily"></td>
 </tr>
 </table>
 
@@ -4181,6 +4226,18 @@ SSIM 0.6033
 </tr>
 </table>
 
+## light / trial-balance.monthly
+
+SSIM 0.6034
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/light/trial-balance.monthly.webp" width="480" alt="mock light trial-balance.monthly"></td>
+<td><img src="app-captures/light/trial-balance.monthly.webp" width="480" alt="app light trial-balance.monthly"></td>
+</tr>
+</table>
+
 ## hc / balance-sheet.voucher
 
 SSIM 0.6037
@@ -4550,18 +4607,6 @@ SSIM 0.6102
 <tr>
 <td><img src="mock-v2/captures/states/dark/import.failed.webp" width="480" alt="mock dark import.failed"></td>
 <td><img src="app-captures/dark/import.failed.webp" width="480" alt="app dark import.failed"></td>
-</tr>
-</table>
-
-## light / trial-balance.monthly
-
-SSIM 0.6104
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/light/trial-balance.monthly.webp" width="480" alt="mock light trial-balance.monthly"></td>
-<td><img src="app-captures/light/trial-balance.monthly.webp" width="480" alt="app light trial-balance.monthly"></td>
 </tr>
 </table>
 
@@ -5417,6 +5462,18 @@ SSIM 0.6261
 </tr>
 </table>
 
+## dark / trial-balance.monthly
+
+SSIM 0.6262
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/dark/trial-balance.monthly.webp" width="480" alt="mock dark trial-balance.monthly"></td>
+<td><img src="app-captures/dark/trial-balance.monthly.webp" width="480" alt="app dark trial-balance.monthly"></td>
+</tr>
+</table>
+
 ## hc / gst.recon-explain
 
 SSIM 0.6266
@@ -5774,18 +5831,6 @@ SSIM 0.6332
 <tr>
 <td><img src="mock-v2/captures/states/dark/ai.quick-entry.rejected.webp" width="480" alt="mock dark ai.quick-entry.rejected"></td>
 <td><img src="app-captures/dark/ai.quick-entry.rejected.webp" width="480" alt="app dark ai.quick-entry.rejected"></td>
-</tr>
-</table>
-
-## dark / trial-balance.monthly
-
-SSIM 0.6333
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/dark/trial-balance.monthly.webp" width="480" alt="mock dark trial-balance.monthly"></td>
-<td><img src="app-captures/dark/trial-balance.monthly.webp" width="480" alt="app dark trial-balance.monthly"></td>
 </tr>
 </table>
 
@@ -6602,6 +6647,18 @@ SSIM 0.6460
 <tr>
 <td><img src="mock-v2/captures/states/hc/tds.details.webp" width="480" alt="mock hc tds.details"></td>
 <td><img src="app-captures/hc/tds.details.webp" width="480" alt="app hc tds.details"></td>
+</tr>
+</table>
+
+## hc / balance-sheet.ledger-monthly
+
+SSIM 0.6461
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/hc/balance-sheet.ledger-monthly.webp" width="480" alt="mock hc balance-sheet.ledger-monthly"></td>
+<td><img src="app-captures/hc/balance-sheet.ledger-monthly.webp" width="480" alt="app hc balance-sheet.ledger-monthly"></td>
 </tr>
 </table>
 
@@ -7757,6 +7814,30 @@ SSIM 0.6665
 </tr>
 </table>
 
+## hc / stock-note.against-order
+
+SSIM 0.6668
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/hc/stock-note.against-order.webp" width="480" alt="mock hc stock-note.against-order"></td>
+<td><img src="app-captures/hc/stock-note.against-order.webp" width="480" alt="app hc stock-note.against-order"></td>
+</tr>
+</table>
+
+## hc / balance-sheet.ledger
+
+SSIM 0.6668
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/hc/balance-sheet.ledger.webp" width="480" alt="mock hc balance-sheet.ledger"></td>
+<td><img src="app-captures/hc/balance-sheet.ledger.webp" width="480" alt="app hc balance-sheet.ledger"></td>
+</tr>
+</table>
+
 ## light / import.checking
 
 SSIM 0.6671
@@ -7886,18 +7967,6 @@ SSIM 0.6685
 <tr>
 <td><img src="mock-v2/captures/states/light/keys.standard.webp" width="480" alt="mock light keys.standard"></td>
 <td><img src="app-captures/light/keys.standard.webp" width="480" alt="app light keys.standard"></td>
-</tr>
-</table>
-
-## hc / balance-sheet.ledger
-
-SSIM 0.6685
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/hc/balance-sheet.ledger.webp" width="480" alt="mock hc balance-sheet.ledger"></td>
-<td><img src="app-captures/hc/balance-sheet.ledger.webp" width="480" alt="app hc balance-sheet.ledger"></td>
 </tr>
 </table>
 
@@ -8054,6 +8123,18 @@ SSIM 0.6714
 <tr>
 <td><img src="mock-v2/captures/states/light/balance-sheet.voucher-ewb-partb.webp" width="480" alt="mock light balance-sheet.voucher-ewb-partb"></td>
 <td><img src="app-captures/light/balance-sheet.voucher-ewb-partb.webp" width="480" alt="app light balance-sheet.voucher-ewb-partb"></td>
+</tr>
+</table>
+
+## hc / stock-note.preclose
+
+SSIM 0.6714
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/hc/stock-note.preclose.webp" width="480" alt="mock hc stock-note.preclose"></td>
+<td><img src="app-captures/hc/stock-note.preclose.webp" width="480" alt="app hc stock-note.preclose"></td>
 </tr>
 </table>
 
@@ -9053,6 +9134,18 @@ SSIM 0.6882
 </tr>
 </table>
 
+## hc / stock-note.order-nos
+
+SSIM 0.6886
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/hc/stock-note.order-nos.webp" width="480" alt="mock hc stock-note.order-nos"></td>
+<td><img src="app-captures/hc/stock-note.order-nos.webp" width="480" alt="app hc stock-note.order-nos"></td>
+</tr>
+</table>
+
 ## dark / hi.home.default
 
 SSIM 0.6894
@@ -9617,18 +9710,6 @@ SSIM 0.6997
 </tr>
 </table>
 
-## hc / stock-note.preclose
-
-SSIM 0.6999
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/hc/stock-note.preclose.webp" width="480" alt="mock hc stock-note.preclose"></td>
-<td><img src="app-captures/hc/stock-note.preclose.webp" width="480" alt="app hc stock-note.preclose"></td>
-</tr>
-</table>
-
 ## light / balance-sheet.voucher-audit-loading
 
 SSIM 0.7002
@@ -9691,7 +9772,7 @@ SSIM 0.7011
 
 ## hc / stock-note.receipt-note
 
-SSIM 0.7012
+SSIM 0.7011
 
 <table>
 <tr><th>Mock</th><th>App</th></tr>
@@ -9955,7 +10036,7 @@ SSIM 0.7038
 
 ## hc / stock-note.rejection-out
 
-SSIM 0.7039
+SSIM 0.7040
 
 <table>
 <tr><th>Mock</th><th>App</th></tr>
@@ -10721,6 +10802,18 @@ SSIM 0.7194
 </tr>
 </table>
 
+## light / balance-sheet.ledger-monthly
+
+SSIM 0.7194
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/light/balance-sheet.ledger-monthly.webp" width="480" alt="mock light balance-sheet.ledger-monthly"></td>
+<td><img src="app-captures/light/balance-sheet.ledger-monthly.webp" width="480" alt="app light balance-sheet.ledger-monthly"></td>
+</tr>
+</table>
+
 ## light / journal.tds
 
 SSIM 0.7200
@@ -10946,6 +11039,18 @@ SSIM 0.7228
 <tr>
 <td><img src="mock-v2/captures/states/light/masters.loading.webp" width="480" alt="mock light masters.loading"></td>
 <td><img src="app-captures/light/masters.loading.webp" width="480" alt="app light masters.loading"></td>
+</tr>
+</table>
+
+## dark / balance-sheet.ledger-monthly
+
+SSIM 0.7231
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/dark/balance-sheet.ledger-monthly.webp" width="480" alt="mock dark balance-sheet.ledger-monthly"></td>
+<td><img src="app-captures/dark/balance-sheet.ledger-monthly.webp" width="480" alt="app dark balance-sheet.ledger-monthly"></td>
 </tr>
 </table>
 
@@ -11414,18 +11519,6 @@ SSIM 0.7288
 <tr>
 <td><img src="mock-v2/captures/states/dark/price-list.default.webp" width="480" alt="mock dark price-list.default"></td>
 <td><img src="app-captures/dark/price-list.default.webp" width="480" alt="app dark price-list.default"></td>
-</tr>
-</table>
-
-## hc / stock-note.against-order
-
-SSIM 0.7289
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/hc/stock-note.against-order.webp" width="480" alt="mock hc stock-note.against-order"></td>
-<td><img src="app-captures/hc/stock-note.against-order.webp" width="480" alt="app hc stock-note.against-order"></td>
 </tr>
 </table>
 
@@ -12161,6 +12254,18 @@ SSIM 0.7406
 </tr>
 </table>
 
+## dark / balance-sheet.ledger
+
+SSIM 0.7409
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/dark/balance-sheet.ledger.webp" width="480" alt="mock dark balance-sheet.ledger"></td>
+<td><img src="app-captures/dark/balance-sheet.ledger.webp" width="480" alt="app dark balance-sheet.ledger"></td>
+</tr>
+</table>
+
 ## hc / budgets.removed
 
 SSIM 0.7410
@@ -12182,6 +12287,18 @@ SSIM 0.7410
 <tr>
 <td><img src="mock-v2/captures/states/hc/ai.quick-entry.read-failed.webp" width="480" alt="mock hc ai.quick-entry.read-failed"></td>
 <td><img src="app-captures/hc/ai.quick-entry.read-failed.webp" width="480" alt="app hc ai.quick-entry.read-failed"></td>
+</tr>
+</table>
+
+## light / balance-sheet.ledger
+
+SSIM 0.7411
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/light/balance-sheet.ledger.webp" width="480" alt="mock light balance-sheet.ledger"></td>
+<td><img src="app-captures/light/balance-sheet.ledger.webp" width="480" alt="app light balance-sheet.ledger"></td>
 </tr>
 </table>
 
@@ -12245,18 +12362,6 @@ SSIM 0.7422
 </tr>
 </table>
 
-## dark / balance-sheet.ledger
-
-SSIM 0.7422
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/dark/balance-sheet.ledger.webp" width="480" alt="mock dark balance-sheet.ledger"></td>
-<td><img src="app-captures/dark/balance-sheet.ledger.webp" width="480" alt="app dark balance-sheet.ledger"></td>
-</tr>
-</table>
-
 ## hc / payroll.attendance
 
 SSIM 0.7423
@@ -12290,18 +12395,6 @@ SSIM 0.7423
 <tr>
 <td><img src="mock-v2/captures/states/dark/balance-sheet.group-auto-column.webp" width="480" alt="mock dark balance-sheet.group-auto-column"></td>
 <td><img src="app-captures/dark/balance-sheet.group-auto-column.webp" width="480" alt="app dark balance-sheet.group-auto-column"></td>
-</tr>
-</table>
-
-## light / balance-sheet.ledger
-
-SSIM 0.7425
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/light/balance-sheet.ledger.webp" width="480" alt="mock light balance-sheet.ledger"></td>
-<td><img src="app-captures/light/balance-sheet.ledger.webp" width="480" alt="app light balance-sheet.ledger"></td>
 </tr>
 </table>
 
@@ -12857,6 +12950,18 @@ SSIM 0.7519
 </tr>
 </table>
 
+## dark / stock-note.preclose
+
+SSIM 0.7520
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/dark/stock-note.preclose.webp" width="480" alt="mock dark stock-note.preclose"></td>
+<td><img src="app-captures/dark/stock-note.preclose.webp" width="480" alt="app dark stock-note.preclose"></td>
+</tr>
+</table>
+
 ## dark / security.encrypted
 
 SSIM 0.7521
@@ -12941,6 +13046,18 @@ SSIM 0.7531
 </tr>
 </table>
 
+## dark / stock-note.against-order
+
+SSIM 0.7533
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/dark/stock-note.against-order.webp" width="480" alt="mock dark stock-note.against-order"></td>
+<td><img src="app-captures/dark/stock-note.against-order.webp" width="480" alt="app dark stock-note.against-order"></td>
+</tr>
+</table>
+
 ## hc / currencies.bills
 
 SSIM 0.7537
@@ -12950,6 +13067,18 @@ SSIM 0.7537
 <tr>
 <td><img src="mock-v2/captures/states/hc/currencies.bills.webp" width="480" alt="mock hc currencies.bills"></td>
 <td><img src="app-captures/hc/currencies.bills.webp" width="480" alt="app hc currencies.bills"></td>
+</tr>
+</table>
+
+## light / stock-note.against-order
+
+SSIM 0.7539
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/light/stock-note.against-order.webp" width="480" alt="mock light stock-note.against-order"></td>
+<td><img src="app-captures/light/stock-note.against-order.webp" width="480" alt="app light stock-note.against-order"></td>
 </tr>
 </table>
 
@@ -13109,6 +13238,18 @@ SSIM 0.7573
 </tr>
 </table>
 
+## light / stock-note.preclose
+
+SSIM 0.7577
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/light/stock-note.preclose.webp" width="480" alt="mock light stock-note.preclose"></td>
+<td><img src="app-captures/light/stock-note.preclose.webp" width="480" alt="app light stock-note.preclose"></td>
+</tr>
+</table>
+
 ## hc / tds.outstandings
 
 SSIM 0.7578
@@ -13195,7 +13336,7 @@ SSIM 0.7590
 
 ## light / stock-note.validation-error
 
-SSIM 0.7593
+SSIM 0.7594
 
 <table>
 <tr><th>Mock</th><th>App</th></tr>
@@ -13226,6 +13367,18 @@ SSIM 0.7607
 <tr>
 <td><img src="mock-v2/captures/states/hc/cost-centres.default.webp" width="480" alt="mock hc cost-centres.default"></td>
 <td><img src="app-captures/hc/cost-centres.default.webp" width="480" alt="app hc cost-centres.default"></td>
+</tr>
+</table>
+
+## light / stock-note.order-nos
+
+SSIM 0.7610
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/light/stock-note.order-nos.webp" width="480" alt="mock light stock-note.order-nos"></td>
+<td><img src="app-captures/light/stock-note.order-nos.webp" width="480" alt="app light stock-note.order-nos"></td>
 </tr>
 </table>
 
@@ -13375,7 +13528,7 @@ SSIM 0.7631
 
 ## dark / stock-note.multi-user
 
-SSIM 0.7636
+SSIM 0.7637
 
 <table>
 <tr><th>Mock</th><th>App</th></tr>
@@ -13469,6 +13622,18 @@ SSIM 0.7644
 </tr>
 </table>
 
+## light / stock-note.receipt-note
+
+SSIM 0.7644
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/light/stock-note.receipt-note.webp" width="480" alt="mock light stock-note.receipt-note"></td>
+<td><img src="app-captures/light/stock-note.receipt-note.webp" width="480" alt="app light stock-note.receipt-note"></td>
+</tr>
+</table>
+
 ## hc / payroll.unit-create
 
 SSIM 0.7644
@@ -13490,18 +13655,6 @@ SSIM 0.7644
 <tr>
 <td><img src="mock-v2/captures/states/hc/tds.not-enabled.webp" width="480" alt="mock hc tds.not-enabled"></td>
 <td><img src="app-captures/hc/tds.not-enabled.webp" width="480" alt="app hc tds.not-enabled"></td>
-</tr>
-</table>
-
-## light / stock-note.receipt-note
-
-SSIM 0.7645
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/light/stock-note.receipt-note.webp" width="480" alt="mock light stock-note.receipt-note"></td>
-<td><img src="app-captures/light/stock-note.receipt-note.webp" width="480" alt="app light stock-note.receipt-note"></td>
 </tr>
 </table>
 
@@ -13589,6 +13742,18 @@ SSIM 0.7649
 </tr>
 </table>
 
+## dark / stock-note.order-nos
+
+SSIM 0.7650
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/dark/stock-note.order-nos.webp" width="480" alt="mock dark stock-note.order-nos"></td>
+<td><img src="app-captures/dark/stock-note.order-nos.webp" width="480" alt="app dark stock-note.order-nos"></td>
+</tr>
+</table>
+
 ## dark / order.purchase-order
 
 SSIM 0.7651
@@ -13646,18 +13811,6 @@ SSIM 0.7659
 <tr>
 <td><img src="mock-v2/captures/states/hc/budget-variance.default.webp" width="480" alt="mock hc budget-variance.default"></td>
 <td><img src="app-captures/hc/budget-variance.default.webp" width="480" alt="app hc budget-variance.default"></td>
-</tr>
-</table>
-
-## dark / stock-note.preclose
-
-SSIM 0.7662
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/dark/stock-note.preclose.webp" width="480" alt="mock dark stock-note.preclose"></td>
-<td><img src="app-captures/dark/stock-note.preclose.webp" width="480" alt="app dark stock-note.preclose"></td>
 </tr>
 </table>
 
@@ -13793,18 +13946,6 @@ SSIM 0.7674
 </tr>
 </table>
 
-## light / stock-note.preclose
-
-SSIM 0.7674
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/light/stock-note.preclose.webp" width="480" alt="mock light stock-note.preclose"></td>
-<td><img src="app-captures/light/stock-note.preclose.webp" width="480" alt="app light stock-note.preclose"></td>
-</tr>
-</table>
-
 ## light / journal.number-taken
 
 SSIM 0.7674
@@ -13903,25 +14044,13 @@ SSIM 0.7677
 
 ## light / stock-note.rejection-out
 
-SSIM 0.7680
+SSIM 0.7679
 
 <table>
 <tr><th>Mock</th><th>App</th></tr>
 <tr>
 <td><img src="mock-v2/captures/states/light/stock-note.rejection-out.webp" width="480" alt="mock light stock-note.rejection-out"></td>
 <td><img src="app-captures/light/stock-note.rejection-out.webp" width="480" alt="app light stock-note.rejection-out"></td>
-</tr>
-</table>
-
-## light / stock-note.delivery-note
-
-SSIM 0.7683
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/light/stock-note.delivery-note.webp" width="480" alt="mock light stock-note.delivery-note"></td>
-<td><img src="app-captures/light/stock-note.delivery-note.webp" width="480" alt="app light stock-note.delivery-note"></td>
 </tr>
 </table>
 
@@ -13949,15 +14078,15 @@ SSIM 0.7683
 </tr>
 </table>
 
-## light / stock-note.against-order
+## light / stock-note.delivery-note
 
-SSIM 0.7684
+SSIM 0.7683
 
 <table>
 <tr><th>Mock</th><th>App</th></tr>
 <tr>
-<td><img src="mock-v2/captures/states/light/stock-note.against-order.webp" width="480" alt="mock light stock-note.against-order"></td>
-<td><img src="app-captures/light/stock-note.against-order.webp" width="480" alt="app light stock-note.against-order"></td>
+<td><img src="mock-v2/captures/states/light/stock-note.delivery-note.webp" width="480" alt="mock light stock-note.delivery-note"></td>
+<td><img src="app-captures/light/stock-note.delivery-note.webp" width="480" alt="app light stock-note.delivery-note"></td>
 </tr>
 </table>
 
@@ -13999,7 +14128,7 @@ SSIM 0.7686
 
 ## light / stock-note.batch
 
-SSIM 0.7690
+SSIM 0.7689
 
 <table>
 <tr><th>Mock</th><th>App</th></tr>
@@ -14162,18 +14291,6 @@ SSIM 0.7715
 <tr>
 <td><img src="mock-v2/captures/states/dark/day-book.default.webp" width="480" alt="mock dark day-book.default"></td>
 <td><img src="app-captures/dark/day-book.default.webp" width="480" alt="app dark day-book.default"></td>
-</tr>
-</table>
-
-## dark / stock-note.against-order
-
-SSIM 0.7715
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/dark/stock-note.against-order.webp" width="480" alt="mock dark stock-note.against-order"></td>
-<td><img src="app-captures/dark/stock-note.against-order.webp" width="480" alt="app dark stock-note.against-order"></td>
 </tr>
 </table>
 

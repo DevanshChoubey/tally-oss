@@ -1180,7 +1180,8 @@ fn route(scope: &Scope<'_>, v: &Voucher) -> Result<Outcome<Route>, GstError> {
     let Outcome::Value(rules) = scope.pack.for_time_of_supply(v.date) else {
         return Ok(Outcome::Value(Route::Forward));
     };
-    match unmarked_class_match(v, masters, &rules)? {
+    let pack_has_list = crate::rcm::pack_lists_classes(scope.pack);
+    match unmarked_class_match(v, masters, &rules, pack_has_list)? {
         Outcome::Value(Some(_)) => Ok(Outcome::Value(Route::Reverse)),
         Outcome::Value(None) => Ok(Outcome::Value(Route::Forward)),
         Outcome::Unsupported(u) => unsupported(u.what, format!("{}: {}", label(v), u.reason)),

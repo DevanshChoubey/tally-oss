@@ -448,7 +448,9 @@ fn comparative_filter_and_exceptions_are_unsupported() {
     let b = cash_books();
     let base = lv_params(CASH, date!(2026 - 04 - 01), date!(2026 - 04 - 30));
     let mut comparative = base.clone();
-    comparative.columns = ColumnSpec::Monthly;
+    // Round s44: Monthly is the Ledger Monthly Summary (tests below); comparative columns stay
+    // unsupported.
+    comparative.columns = ColumnSpec::Comparative(vec![base.period]);
     assert!(
         unsupported_what(ledger_vouchers(&b, &comparative, LedgerId(CASH))).contains("columns")
     );
@@ -677,4 +679,153 @@ fn group_ledgers_rolls_sub_groups_up() {
         amount(&r.rows[2].cells[4]),
         Some(SignedAmount::dr(rs(1_150)))
     );
+}
+
+// ---------------------------------------------------------------------------------------------
+// Round s44: the Ledger Monthly Summary (`ColumnSpec::Monthly` on ledger vouchers).
+//
+// Sources, read 2026-12-07: the Cash/Bank Book page
+// (<https://help.tallysolutions.com/cash-bank-book-tally/>): the Ledger Monthly Summary shows the
+// Debit and Credit amounts of the vouchers and the closing balance for each month of the period;
+// the Accounting FAQ (<https://help.tallysolutions.com/accounting-faq/>): F6 (Monthly) on a
+// ledger's vouchers shows the monthly summary. The Opening Balance row is ours, the ledger
+// vouchers report's own, so the closings follow on from it.
+
+/// [`cash_books`] and 15 May: Customer Two Dr, Cash Cr 1,500.
+fn cash_books_may() -> Books {
+    let mut b = cash_books();
+    regular(&mut b, 4, date!(2026 - 05 - 15), CUST2, CASH, rs(1_500));
+    b
+}
+
+fn monthly(b: &Books, from: Date, to: Date) -> Report {
+    let mut p = lv_params(CASH, from, to);
+    p.columns = ColumnSpec::Monthly;
+    lv(b, &p, CASH)
+}
+
+/// Row `i` as (label, debit, credit, closing).
+fn month_row(
+    r: &Report,
+    i: usize,
+) -> (
+    String,
+    Option<SignedAmount>,
+    Option<SignedAmount>,
+    Option<SignedAmount>,
+) {
+    let row = &r.rows[i];
+    (
+        row.label.clone(),
+        amount(&row.cells[0]),
+        amount(&row.cells[1]),
+        amount(&row.cells[2]),
+    )
+}
+
+#[test]
+fn ledger_monthly_summary_shows_each_months_debit_credit_and_closing() {
+    let r = monthly(
+        &cash_books_may(),
+        date!(2026 - 04 - 01),
+        date!(2026 - 05 - 31),
+    );
+    assert_eq!(
+        r.columns
+            .iter()
+            .map(|c| c.label.as_str())
+            .collect::<Vec<_>>(),
+        vec!["Debit", "Credit", "Closing Balance"]
+    );
+    // provenance: derived. Opening Dr 1,000. April: Dr 500 + 50 = 550, Cr 200, closing
+    // 1,000 + 550 - 200 = Dr 1,350. May: no debit, Cr 1,500, closing 1,350 - 1,500 = Cr 150.
+    assert_eq!(
+        (0..r.rows.len())
+            .map(|i| month_row(&r, i))
+            .collect::<Vec<_>>(),
+        vec![
+            (
+                "Opening Balance".to_owned(),
+                None,
+                None,
+                Some(SignedAmount::dr(rs(1_000)))
+            ),
+            (
+                "Apr 2026".to_owned(),
+                Some(SignedAmount::dr(rs(550))),
+                Some(SignedAmount::cr(rs(200))),
+                Some(SignedAmount::dr(rs(1_350)))
+            ),
+            (
+                "May 2026".to_owned(),
+                None,
+                Some(SignedAmount::cr(rs(1_500))),
+                Some(SignedAmount::cr(rs(150)))
+            ),
+        ]
+    );
+    // provenance: derived. Totals: Dr 550, Cr 200 + 1,500 = 1,700, closing Cr 150.
+    assert_eq!(
+        r.totals.iter().map(amount).collect::<Vec<_>>(),
+        vec![
+            Some(SignedAmount::dr(rs(550))),
+            Some(SignedAmount::cr(rs(1_700))),
+            Some(SignedAmount::cr(rs(150)))
+        ]
+    );
+    // Each month opens the ledger's vouchers.
+    assert_eq!(r.rows[1].key, Some(DrillKey::Ledger(LedgerId(CASH))));
+    assert_eq!(r.rows[0].key, None);
+}
+
+#[test]
+fn ledger_monthly_summary_clips_the_first_month_and_lists_a_quiet_month() {
+    let r = monthly(
+        &cash_books_may(),
+        date!(2026 - 04 - 10),
+        date!(2026 - 06 - 30),
+    );
+    // provenance: derived. Opening on 10 Apr: 1,000 + 500 (5 Apr) = Dr 1,500. 10 to 30 Apr:
+    // Dr 50, Cr 200, closing Dr 1,350. May: Cr 1,500, closing Cr 150. June: nothing, closing Cr
+    // 150.
+    assert_eq!(
+        (0..r.rows.len())
+            .map(|i| month_row(&r, i))
+            .collect::<Vec<_>>(),
+        vec![
+            (
+                "Opening Balance".to_owned(),
+                None,
+                None,
+                Some(SignedAmount::dr(rs(1_500)))
+            ),
+            (
+                "Apr 2026".to_owned(),
+                Some(SignedAmount::dr(rs(50))),
+                Some(SignedAmount::cr(rs(200))),
+                Some(SignedAmount::dr(rs(1_350)))
+            ),
+            (
+                "May 2026".to_owned(),
+                None,
+                Some(SignedAmount::cr(rs(1_500))),
+                Some(SignedAmount::cr(rs(150)))
+            ),
+            (
+                "Jun 2026".to_owned(),
+                None,
+                None,
+                Some(SignedAmount::cr(rs(150)))
+            ),
+        ]
+    );
+}
+
+#[test]
+fn ledger_monthly_summary_keeps_the_ledgers_refusals() {
+    let b = cash_books_may();
+    let mut p = lv_params(CASH, date!(2026 - 04 - 01), date!(2026 - 05 - 31));
+    p.columns = ColumnSpec::Monthly;
+    p.filter.voucher_types.push(VoucherTypeId(JOURNAL));
+    assert!(unsupported_what(ledger_vouchers(&b, &p, LedgerId(CASH))).contains("filters"));
 }

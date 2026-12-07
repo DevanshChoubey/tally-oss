@@ -3971,3 +3971,5 @@ name = "हिन्दी"
 "gst.quarterly" = "त्रैमासिक"  # unsourced
 "gst.quarter_label" = "{first} से {last} {year}"  # unsourced
 "entry.number_hint" = "पहले से भरा {number}। लिखा गया नंबर तब रखा जाता है जब किसी और {type} में वह न हो; अगला नंबर सबसे बड़े इस्तेमाल हुए नंबर के बाद भरा जाता है।"  # unsourced
+"s44.lit.order_nos" = "ऑर्डर नंबर (एक या अधिक)"  # unsourced
+"s44.lit.picked" = "चुना गया"  # unsourced

@@ -71,6 +71,19 @@ pub fn quarter_periods(period: Period, fy: FinancialYear) -> Result<Vec<Period>,
     Ok(out)
 }
 
+/// The months of `fy` that `period` touches, each clipped to `period`: the rows of the Ledger
+/// Monthly Summary (round s44), whose month Enter opens.
+///
+/// # Errors
+/// [`ReportError::Invalid`] when `period` is not inside `fy`; [`ReportError::Period`] at the edges
+/// of the supported calendar.
+pub fn month_periods(period: Period, fy: FinancialYear) -> Result<Vec<Period>, ReportError> {
+    Ok(monthly_columns(period, fy)?
+        .into_iter()
+        .filter_map(|c| c.period)
+        .collect())
+}
+
 /// Each day of `period`, in order: the Daily choice of Auto Column (round s43), laid out as a
 /// [`ColumnSpec::Comparative`] of these one-day periods.
 ///

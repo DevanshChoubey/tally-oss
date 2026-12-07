@@ -104,6 +104,7 @@ impl ReportViewScreen {
                 self.period_edit.is_some(),
                 self.look(),
                 self.has_auto_column(),
+                self.ledger_of_vouchers().is_some(),
             );
         }
         if ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {

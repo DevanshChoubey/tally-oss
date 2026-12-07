@@ -4937,6 +4937,11 @@ fn light_shots() -> Vec<Shot> {
             ])
             .wait(30),
         debtors_ledger("balance-sheet.ledger"),
+        // Round s44: F6 on the ledger's vouchers opens its Ledger Monthly Summary.
+        debtors_ledger("balance-sheet.ledger-monthly")
+            .press(&[(Key::F6, NONE)])
+            .wait(30)
+            .expect("Ledger Monthly Summary: Shree Ganesh Traders", None),
         shot("day-book.default", &[(Key::D, NONE)]),
         // Round s32: Enter on the day book's last voucher, JV/0032, opens it in alteration mode.
         shot(
@@ -6710,6 +6715,16 @@ fn light_shots() -> Vec<Shot> {
                 (Key::Enter, NONE),
             ])
             .expect_bar("Trial balance", "Trial balance"),
+        // Round s44: Daily, a Debit and Credit pair under each day of the period (the mock shows
+        // 1 Aug onwards of its what-if; the sample's period is the whole year), scrolled sideways.
+        shot("trial-balance.daily", &[palette])
+            .query("Trial Balance")
+            .then(&[(Key::Enter, NONE)])
+            .expect_bar("Trial balance", "Trial balance")
+            .press(&[(Key::N, Modifiers::ALT)])
+            .press(&[(Key::ArrowDown, NONE), (Key::Enter, NONE)])
+            .wait(60)
+            .expect_bar("Trial balance", "Trial balance"),
         shot("outstanding.receivables", &[palette])
             .query("Bills receivable")
             .then(&[(Key::Enter, NONE)])
@@ -7552,6 +7567,8 @@ fn light_shots() -> Vec<Shot> {
             .wait(20)
             .type_text("Kisan")
             .press(&[(Key::Enter, NONE)])
+            .wait(20)
+            .press(&[(Key::Enter, NONE)])
             .type_text("Drip kit")
             .press(&[(Key::Enter, NONE)])
             .wait(30)
@@ -7587,9 +7604,21 @@ fn light_shots() -> Vec<Shot> {
         .expect_bar("SO/0001", "Voucher SO/0001")
         .on(Fixture::GodavariOrders),
         // A second delivery note to the party: the Order No. list offers SO/0001, 6 still pending.
+        // Round s44: Enter on the party opens the head's Order No(s) list; End of List leaves it.
+        shot("stock-note.order-nos", &[(Key::F8, Modifiers::ALT)])
+            .wait(20)
+            .type_text("Kisan")
+            .press(&[(Key::Enter, NONE)])
+            .wait(20)
+            .press(&[(Key::ArrowDown, NONE), (Key::Enter, NONE)])
+            .wait(20)
+            .expect("Delivery Note", None)
+            .on(Fixture::GodavariOrders),
         shot("stock-note.against-order", &[(Key::F8, Modifiers::ALT)])
             .wait(20)
             .type_text("Kisan")
+            .press(&[(Key::Enter, NONE)])
+            .wait(20)
             .press(&[(Key::Enter, NONE)])
             .type_text("Drip kit")
             .press(&[(Key::Enter, NONE)])
