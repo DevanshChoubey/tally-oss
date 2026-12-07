@@ -3813,6 +3813,26 @@ rate.
     rule 37BC furnished" answer on a non-resident deductee (and the four details kept), the
     exception applied only for those five kinds of payment; the s.206AA sub-section (7) text and
     the 2025 Act's equivalent (and its rule) are still to be read. s.206AB (2024-25) not read.
+    Round s53 (law list item 6, read 2026-12-08 in the browser pane): s.206AA(7) is on the
+    site's later versions (wm.incometaxindia.gov.in/w/section-206aa-4 for 2013 onwards, -16 for
+    the Act as amended by the Finance Act 2025, -19 for 2026): "The provisions of this section
+    shall not apply to a non-resident, not being a company, or to a foreign company, in respect
+    of (i) payment of interest on long-term bonds as referred to in section 194LC; and (ii) any
+    other payment subject to such conditions as may be prescribed" (the conditions being r.37BC,
+    read in round s51). The 2025 Act's equivalent is s.397(2) (/w/section-397-6, Income-tax Act
+    2025 as in 2026): without a valid PAN, TDS at the higher of the provision's rate, the rates in
+    force, or 5% for Table Sl. No. 8(ii) or 8(v) of s.393(1) and 20% otherwise (clause (b)(i));
+    clause (c) keeps the same two non-resident exceptions (interest on long-term bonds of
+    s.393(2) Table Sl. Nos. 2 to 4, and any other payment on prescribed conditions); clause (e)
+    caps the rent of s.393(1) Sl. No. 2(i) at the last month's rent. The rule the 2025 Act
+    prescribes in place of r.37BC was not read, so from 1-4-2026 the exception cannot be built
+    yet. s.206AB as in force in 2024-25 (/w/section-206ab-3 and -4: Finance Acts 2024 (No. 1)
+    and (No. 2)) is the text already built (Round s32 line on specified persons): its proviso
+    leaves out a non-resident with no permanent establishment in India, and it was omitted by
+    the Finance Act 2025 w.e.f. 1-4-2025 (/w/section-206ab-5). Not built in this round: the
+    "rates in force" for a non-resident come from the Finance Act's First Schedule Part II (law
+    list items 4 and 5, not yet read), and s.206AA(1) compares them with 20%, so the
+    figure is not settled by what has been read; the line stays FIX.
   - **BUILT** Form 27Q (Form 144 under the 2025 Act): the quarter's s.195 rows go in their own
     return and statement file, never in Form 26Q or Form 140, chosen by the working stored on
     the voucher. A challan's row counts only that return's deductions. Layout from Protean's
