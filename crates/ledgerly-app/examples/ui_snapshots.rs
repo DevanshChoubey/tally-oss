@@ -4906,6 +4906,11 @@ fn light_shots() -> Vec<Shot> {
             .on(Fixture::Main),
         shot("palette.no-results", &[palette]).query("zzqx"),
         shot("balance-sheet.default", &[(Key::B, NONE)]),
+        // The mock's `balance-sheet.auto-column` and `.monthly` (round s41).
+        shot("balance-sheet.auto-column", &[(Key::B, NONE)]).press(&[(Key::N, Modifiers::ALT)]),
+        shot("balance-sheet.monthly", &[(Key::B, NONE)])
+            .press(&[(Key::N, Modifiers::ALT)])
+            .press(&[(Key::ArrowDown, NONE), (Key::Enter, NONE)]),
         shot(
             "balance-sheet.detailed",
             &[(Key::B, NONE), (Key::F1, Modifiers::ALT)],

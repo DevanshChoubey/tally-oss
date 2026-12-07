@@ -2961,6 +2961,20 @@
    "description": "A Debit and a Credit column for each month, each the closing balances at the month's end; a ledger with a balance in any month is listed, blank in the months it has none."
   },
   {
+   "id": "balance-sheet.auto-column",
+   "kind": "happy",
+   "hash": "screen=balance-sheet&state=auto-column",
+   "title": "Balance sheet, Auto Column",
+   "description": "Alt+N asks for the columns: None, Monthly or Quarterly, the same list as the profit and loss's."
+  },
+  {
+   "id": "balance-sheet.monthly",
+   "kind": "happy",
+   "hash": "screen=balance-sheet&state=monthly",
+   "title": "Balance sheet, monthly",
+   "description": "One figure per row under each month, each the balance sheet at the month's end; a row with a figure in any month is listed, blank in the months it is nil."
+  },
+  {
    "id": "outstanding.receivables",
    "kind": "happy",
    "hash": "screen=outstanding&state=receivables",

@@ -52,6 +52,10 @@ pub fn label_heading(report: &ViewReport) -> &'static str {
     let columns = &report.columns;
     if columns.first().is_some_and(|c| c == "GSTIN") {
         GROUP_LABEL_HEADING
+    } else if report.title == "Balance Sheet" && columns.first().is_some_and(|c| c != "Liabilities")
+    {
+        // `balance-sheet.monthly`: the months under "Equity and liabilities".
+        super::mock::SHEET_LIABILITIES
     } else if columns.first().is_some_and(|c| c == super::mock::TB_GROUP)
         || super::mock::is_paired(columns)
     {
@@ -96,6 +100,11 @@ pub fn column_kinds(report: &ViewReport) -> Vec<ColumnKind> {
             // The Cheque Register's counts are words to the engine but figures in the mock
             // (index.html `cheque-register.default`: every count column is `num`).
             if report.title == CHEQUE_REGISTER_TITLE {
+                return ColumnKind::Figure;
+            }
+            // The Auto Column balance sheet's figures are written as its sections write them
+            // (`mock::balance_sheet_months`), but sit at the right like figures.
+            if label_heading(report) == super::mock::SHEET_LIABILITIES {
                 return ColumnKind::Figure;
             }
             // The forex statement's foreign amounts and rates are words to the engine but

@@ -182,6 +182,10 @@ pub(super) fn mock_lines(
     view: &ViewReport,
 ) -> Option<ViewReport> {
     match &params.kind {
+        // Auto Column (round s41): one figure per row under each column.
+        ReportKind::BalanceSheet if mock::is_sheet_paired(&view.columns) => {
+            Some(mock::balance_sheet_months(view.clone()))
+        }
         ReportKind::TrialBalance | ReportKind::Outstanding { .. } => {
             // The mock lists ledgers and bills, which only the detailed report holds.
             let detailed = if view.params.detail == ViewDetail::Detailed {

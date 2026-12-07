@@ -244,8 +244,7 @@ fn cells(screen: &ReportViewScreen, label: &str) -> Vec<ViewCell> {
         .rows
         .iter()
         .find(|r| r.label == label)
-        .map(|r| r.cells.clone())
-        .unwrap_or_else(|| panic!("no row {label}"))
+        .map_or_else(|| panic!("no row {label}"), |r| r.cells.clone())
 }
 
 fn dr(rupees: i64) -> ViewCell {
@@ -301,4 +300,36 @@ fn alt_n_opens_the_auto_column_list_on_the_trial_balance() {
     frames_until(&mut screen, &mut app, Some((Key::N, Modifiers::ALT)), |s| {
         s.auto_column_list_open()
     });
+}
+
+#[test]
+fn monthly_balance_sheet_shows_each_months_sheet_with_the_profit_on_its_side() {
+    // provenance: derived. End of April: cash Dr 10,000, profit (sales) Cr 10,000 on the
+    // liabilities side. End of May: cash Dr 7,000, profit 10,000 - rent 3,000 = Cr 7,000.
+    let worker = ApiWorker::spawn(setup("s41_bs_monthly.ledgerly")).unwrap();
+    let period = Period::new(date!(2026 - 04 - 01), date!(2026 - 05 - 31)).unwrap();
+    let mut params = trial_balance(period);
+    params.kind = ReportKind::BalanceSheet;
+    let mut screen = ReportViewScreen::worker(ReportSource::worker(params)).unwrap();
+    settle(&mut screen, &worker);
+    screen.set_auto_columns(AutoColumns::Monthly);
+    settle(&mut screen, &worker);
+    assert_eq!(
+        screen.report().columns,
+        [
+            "Apr 2026 Liabilities",
+            "Apr 2026 Assets",
+            "May 2026 Liabilities",
+            "May 2026 Assets"
+        ]
+    );
+    let e = ViewCell::Empty;
+    assert_eq!(
+        cells(&screen, "Profit and Loss A/c"),
+        [cr(10_000), e.clone(), cr(7_000), e.clone()]
+    );
+    assert_eq!(
+        cells(&screen, "Cash"),
+        [e.clone(), dr(10_000), e, dr(7_000)]
+    );
 }

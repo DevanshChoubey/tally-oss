@@ -935,8 +935,17 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   merge_kept_rows}`; tests `s41_sheet_columns.rs`, app `s41_tb_auto_column.rs`). The table scrolls
   sideways when the pairs do not fit. The app capture shows the sample's whole year; the mock shows
   Aug to Nov of the profit and loss's what-if.
-- **FIX** the balance sheet's and the group reports' Monthly and Comparative columns, the ledger
-  reports', the other Auto Column choices the page lists (daily, weekly, fortnightly, stock
+- **FIXED (round s41)** Auto Column on the balance sheet (mock `balance-sheet.auto-column`,
+  `.monthly`), from the same Balance Sheet page (help.tallysolutions.com/balance-sheet-tally/, read
+  2026-12-07: "Alt+N (Auto Column)", "Monthly, Weekly, Fortnightly, and so on"; silent on what a
+  column holds). Ours: each column is the balance sheet at the column's end, the closing stock
+  valued that day; the rows are every row any column shows; the Profit and Loss A/c, which takes
+  its side from its sign, is listed on each side it stands on; a column where a row is nil is
+  blank. Every column is checked against the single report for its date and a column that
+  differs refuses the report, never shows (`ledgerly_reports::columns::balance_sheet_columns`;
+  tests `s41_balance_sheet_columns.rs`, app `s41_tb_auto_column.rs`). The app draws one figure per
+  row under each month, liabilities then assets, as the mock does.
+- **FIX** the group reports' Monthly and Comparative columns, the ledger reports', the other Auto Column choices the page lists (daily, weekly, fortnightly, stock
   valuation methods, member companies), filters and other scenarios than Actual: each is
   Unsupported with its reason.
   Round s32 audit: our own feature, not a missing source; it waits for a round.

@@ -218,6 +218,49 @@ pub fn balance_sheet(
     params: &ReportParams,
     closing_stock: &Outcome<Vec<StockValuation>>,
 ) -> Result<Outcome<Report>, ReportError> {
+    Ok(match sheet(books, params, closing_stock, None)? {
+        Outcome::Value((report, _)) => Outcome::Value(report),
+        Outcome::Unsupported(u) => Outcome::Unsupported(u),
+    })
+}
+
+/// [`balance_sheet`] with the rows it leaves out as nil kept, each flagged `true` where the single
+/// report shows it (round s41, Auto Column), so every column has the same rows in the same order
+/// (`crate::columns`). A row that takes its side from its sign (the profit, the opening
+/// difference, the forex difference) is built on both sides, shown on the one it stands on. With
+/// `stock_somewhere` the closing stock row stands where the Stock-in-Hand group does even in a
+/// column whose stock is nil, as it does in a column with stock; the caller checks every column
+/// against the single report, so a column this does not match is refused, never shown.
+pub(crate) fn balance_sheet_rows(
+    books: &Books,
+    params: &ReportParams,
+    closing_stock: &Outcome<Vec<StockValuation>>,
+    stock_somewhere: bool,
+) -> Result<Outcome<(Report, Vec<bool>)>, ReportError> {
+    sheet(books, params, closing_stock, Some(stock_somewhere))
+}
+
+/// The closing stock total `closing_stock` gives as of `as_of`, and whether it is a figure to show
+/// (not nil, or provisional): the test the single report makes before it lists the stock.
+pub(crate) fn stock_is_shown(
+    books: &Books,
+    closing_stock: &Outcome<Vec<StockValuation>>,
+    as_of: Date,
+) -> Result<bool, ReportError> {
+    Ok(match stock_total(books, closing_stock, as_of)? {
+        Outcome::Value(t) => !t.value.is_zero() || t.provisional.is_some(),
+        Outcome::Unsupported(_) => false,
+    })
+}
+
+/// `keep`: `None` builds the single report (every row flagged shown); `Some(stock_somewhere)`
+/// keeps the nil rows, as [`balance_sheet_rows`] says.
+fn sheet(
+    books: &Books,
+    params: &ReportParams,
+    closing_stock: &Outcome<Vec<StockValuation>>,
+    keep: Option<bool>,
+) -> Result<Outcome<(Report, Vec<bool>)>, ReportError> {
     check_kind(params)?;
     if let Some(unsupported) = unsupported_params(params) {
         return Ok(unsupported);
@@ -251,7 +294,18 @@ pub fn balance_sheet(
         params,
         &mut walked
     )?);
-    build_report(books, params, &walked, opening_net, &stock, held, forex)
+    build_report(
+        books,
+        params,
+        &walked,
+        Figures {
+            opening_net,
+            stock: &stock,
+            opening_stock: held,
+            forex_dr: forex,
+        },
+        keep,
+    )
 }
 
 fn check_kind(params: &ReportParams) -> Result<(), ReportError> {
@@ -282,7 +336,7 @@ fn check_kind(params: &ReportParams) -> Result<(), ReportError> {
 }
 
 /// Parameters this card does not compute.
-fn unsupported_params(params: &ReportParams) -> Option<Outcome<Report>> {
+fn unsupported_params<T>(params: &ReportParams) -> Option<Outcome<T>> {
     match &params.columns {
         ColumnSpec::Single => {}
         ColumnSpec::Comparative(_) | ColumnSpec::Monthly => {
@@ -333,7 +387,7 @@ pub(crate) fn under_stock_in_hand(books: &Books, group: Option<GroupId>) -> bool
 /// get for them (the item's value would also sit inside the closing valuation); the opening
 /// difference row would hide the error, so the report says `Unsupported` instead. The opening
 /// balance of a Stock-in-Hand ledger is the supported opening stock ([`stock_in_hand_opening`]).
-fn unsupported_stock_books(books: &Books) -> Option<Outcome<Report>> {
+fn unsupported_stock_books<T>(books: &Books) -> Option<Outcome<T>> {
     for item in books.masters.stock_items.values() {
         let valued = item
             .opening
@@ -633,12 +687,16 @@ struct Walker<'a> {
     stock: StockTotal,
     /// Whether the closing stock row was put where the Stock-in-Hand group stands.
     stock_placed: bool,
+    /// `Some`: keep nil rows, flagged not shown; `Some(true)`: also put the closing stock where the
+    /// Stock-in-Hand group stands when it is nil (see [`balance_sheet_rows`]).
+    keep: Option<bool>,
 }
 
 /// One group's roll-up.
 struct GroupOut {
     net: Paise,
-    rows: Vec<ReportRow>,
+    /// The rows, each with whether the single report shows it.
+    rows: Vec<(ReportRow, bool)>,
     shown: bool,
     /// Whether the net includes a provisional stock value.
     provisional: bool,
@@ -650,6 +708,7 @@ impl<'a> Walker<'a> {
         balances: &'a BTreeMap<LedgerId, Paise>,
         detail: Detail,
         stock: StockTotal,
+        keep: Option<bool>,
     ) -> Self {
         let mut children: BTreeMap<Option<GroupId>, Vec<&Group>> = BTreeMap::new();
         for g in books.masters.groups.values() {
@@ -676,6 +735,7 @@ impl<'a> Walker<'a> {
             placed: BTreeSet::new(),
             stock,
             stock_placed: false,
+            keep,
         }
     }
 
@@ -690,10 +750,11 @@ impl<'a> Walker<'a> {
             kind: RowKind::Item,
             cells: place(side, figure(self.stock.value, provisional)?),
         };
+        let shown = !self.stock.value.is_zero() || provisional.is_some();
         Ok(GroupOut {
             net: net.checked_add(self.stock.value)?,
-            rows: vec![row],
-            shown: true,
+            rows: vec![(row, shown)],
+            shown,
             provisional: provisional.is_some(),
         })
     }
@@ -715,18 +776,22 @@ impl<'a> Walker<'a> {
             self.placed.insert(l.id);
             let balance = self.balances.get(&l.id).copied().unwrap_or(Paise::ZERO);
             net = net.checked_add(balance)?;
-            if balance.is_zero() {
+            let nil = balance.is_zero();
+            if nil && self.keep.is_none() {
                 continue;
             }
-            shown = true;
+            shown |= !nil;
             if self.detailed {
-                body.push(ReportRow {
-                    key: Some(DrillKey::Ledger(l.id)),
-                    label: l.name.clone(),
-                    depth: depth.saturating_add(1),
-                    kind: RowKind::Ledger,
-                    cells: place(side, amount_cell(balance)?),
-                });
+                body.push((
+                    ReportRow {
+                        key: Some(DrillKey::Ledger(l.id)),
+                        label: l.name.clone(),
+                        depth: depth.saturating_add(1),
+                        kind: RowKind::Ledger,
+                        cells: place(side, amount_cell(balance)?),
+                    },
+                    !nil,
+                ));
             }
         }
         let subgroups = self
@@ -738,16 +803,16 @@ impl<'a> Walker<'a> {
             let out = self.group(sub, depth.saturating_add(1), side)?;
             net = net.checked_add(out.net)?;
             provisional |= out.provisional;
-            if out.shown {
-                shown = true;
-                if self.detailed {
-                    body.extend(out.rows);
-                }
+            shown |= out.shown;
+            if (out.shown || self.keep.is_some()) && self.detailed {
+                body.extend(out.rows);
             }
         }
         if group.reserved == Some(ReservedGroup::StockInHand)
             && !self.stock_placed
-            && (!self.stock.value.is_zero() || self.stock.provisional.is_some())
+            && (!self.stock.value.is_zero()
+                || self.stock.provisional.is_some()
+                || self.keep == Some(true))
         {
             return self.stock_group(net, depth, side);
         }
@@ -757,13 +822,16 @@ impl<'a> Walker<'a> {
         } else {
             None
         };
-        rows.push(ReportRow {
-            key: Some(DrillKey::Group(group.id)),
-            label: group.name.clone(),
-            depth,
-            kind: RowKind::Group,
-            cells: place(side, figure(net, reason)?),
-        });
+        rows.push((
+            ReportRow {
+                key: Some(DrillKey::Group(group.id)),
+                label: group.name.clone(),
+                depth,
+                kind: RowKind::Group,
+                cells: place(side, figure(net, reason)?),
+            },
+            shown,
+        ));
         rows.extend(body);
         Ok(GroupOut {
             net,
@@ -803,8 +871,8 @@ fn check_all_placed(books: &Books, placed: &BTreeSet<LedgerId>) -> Result<(), Re
 /// Rows and debit-positive nets of the statement being assembled.
 #[derive(Default)]
 struct Statement {
-    liability_rows: Vec<ReportRow>,
-    asset_rows: Vec<ReportRow>,
+    liability_rows: Vec<(ReportRow, bool)>,
+    asset_rows: Vec<(ReportRow, bool)>,
     liability_net: Paise,
     asset_net: Paise,
     /// Net of the income and expense ledgers (not part of either column).
@@ -838,13 +906,55 @@ impl Statement {
         match side {
             Side::Liabilities => {
                 self.liability_net = self.liability_net.checked_add(net_debit)?;
-                self.liability_rows.push(row);
+                self.liability_rows.push((row, true));
             }
             Side::Assets => {
                 self.asset_net = self.asset_net.checked_add(net_debit)?;
-                self.asset_rows.push(row);
+                self.asset_rows.push((row, true));
             }
         }
+        Ok(())
+    }
+
+    /// [`Statement::add_by_sign`] for a row kept when nil (see [`balance_sheet_rows`]): the row is
+    /// built on both sides, shown on the side its sign puts it on (on neither when nil), blank on
+    /// the other.
+    fn add_kept(
+        &mut self,
+        label: &str,
+        kind: RowKind,
+        net_debit: Paise,
+        cell: Cell,
+    ) -> Result<(), ReportError> {
+        let blank = |side| ReportRow {
+            key: None,
+            label: label.to_owned(),
+            depth: 0,
+            kind,
+            cells: place(side, Cell::Empty),
+        };
+        let (liability, asset) = if net_debit.is_zero() {
+            (
+                (blank(Side::Liabilities), false),
+                (blank(Side::Assets), false),
+            )
+        } else if net_debit.is_negative() {
+            self.liability_net = self.liability_net.checked_add(net_debit)?;
+            let row = ReportRow {
+                cells: place(Side::Liabilities, cell),
+                ..blank(Side::Liabilities)
+            };
+            ((row, true), (blank(Side::Assets), false))
+        } else {
+            self.asset_net = self.asset_net.checked_add(net_debit)?;
+            let row = ReportRow {
+                cells: place(Side::Assets, cell),
+                ..blank(Side::Assets)
+            };
+            ((blank(Side::Liabilities), false), (row, true))
+        };
+        self.liability_rows.push(liability);
+        self.asset_rows.push(asset);
         Ok(())
     }
 }
@@ -854,8 +964,9 @@ fn walk_primaries(
     balances: &BTreeMap<LedgerId, Paise>,
     detail: Detail,
     stock: &StockTotal,
+    keep: Option<bool>,
 ) -> Result<Outcome<Statement>, ReportError> {
-    let mut walker = Walker::new(books, balances, detail, stock.clone());
+    let mut walker = Walker::new(books, balances, detail, stock.clone(), keep);
     let mut primaries = walker.children.get(&None).cloned().unwrap_or_default();
     primaries.sort_by_key(|g| group_rank(g));
     let mut st = Statement::default();
@@ -869,13 +980,13 @@ fn walk_primaries(
         match role {
             Role::Liability => {
                 st.liability_net = st.liability_net.checked_add(out.net)?;
-                if out.shown {
+                if out.shown || keep.is_some() {
                     st.liability_rows.extend(out.rows);
                 }
             }
             Role::Asset => {
                 st.asset_net = st.asset_net.checked_add(out.net)?;
-                if out.shown {
+                if out.shown || keep.is_some() {
                     st.asset_rows.extend(out.rows);
                 }
             }
@@ -908,56 +1019,27 @@ fn walk_primaries(
     Ok(Outcome::Value(st))
 }
 
+/// The figures [`build_report`] adds beside the group tree.
+#[derive(Clone, Copy)]
+struct Figures<'a> {
+    opening_net: Paise,
+    stock: &'a StockTotal,
+    opening_stock: Paise,
+    forex_dr: Paise,
+}
+
 fn build_report(
     books: &Books,
     params: &ReportParams,
     balances: &BTreeMap<LedgerId, Paise>,
-    opening_net: Paise,
-    stock: &StockTotal,
-    opening_stock: Paise,
-    forex_dr: Paise,
-) -> Result<Outcome<Report>, ReportError> {
-    let mut st = supported!(walk_primaries(books, balances, params.detail, stock)?);
+    figures: Figures<'_>,
+    keep: Option<bool>,
+) -> Result<Outcome<(Report, Vec<bool>)>, ReportError> {
+    let stock = figures.stock;
+    let mut st = supported!(walk_primaries(books, balances, params.detail, stock, keep)?);
     let provisional = stock.provisional.as_deref();
 
-    // Cumulative profit as a debit-positive figure: income and expense net, less closing stock,
-    // plus the opening stock held on Stock-in-Hand ledgers.
-    let profit_dr = st
-        .profit_net
-        .checked_sub(stock.value)?
-        .checked_add(opening_stock)?;
-    if !profit_dr.is_zero() {
-        let cell = figure(profit_dr, provisional)?;
-        st.add_by_sign(PROFIT_LABEL, RowKind::Item, profit_dr, cell)?;
-    }
-    if !st.stock_placed && (!stock.value.is_zero() || provisional.is_some()) {
-        st.asset_net = st.asset_net.checked_add(stock.value)?;
-        st.asset_rows.push(ReportRow {
-            key: None,
-            label: STOCK_LABEL.to_owned(),
-            depth: 0,
-            kind: RowKind::Item,
-            cells: place(Side::Assets, figure(stock.value, provisional)?),
-        });
-    }
-    // Spec invariant 4: an unbalanced opening is shown as an explicit line on the short side.
-    if !opening_net.is_zero() {
-        let difference_dr = opening_net.checked_neg()?;
-        st.add_by_sign(
-            DIFFERENCE_LABEL,
-            RowKind::Difference,
-            difference_dr,
-            amount_cell(difference_dr)?,
-        )?;
-    }
-    if !forex_dr.is_zero() {
-        st.add_by_sign(
-            crate::forex::SHEET_LABEL,
-            RowKind::Difference,
-            forex_dr,
-            amount_cell(forex_dr)?,
-        )?;
-    }
+    add_figure_rows(&mut st, figures, keep)?;
     if st.liability_net.checked_add(st.asset_net)? != Paise::ZERO {
         return Err(ReportError::Invalid {
             field: "totals".to_owned(),
@@ -971,23 +1053,104 @@ fn build_report(
     ];
     let mut rows = st.liability_rows;
     rows.extend(st.asset_rows);
-    Ok(Outcome::Value(Report {
-        title: "Balance Sheet".to_owned(),
-        params: params.clone(),
-        columns: vec![
-            ColumnHeader {
-                label: "Liabilities".to_owned(),
-                period: None,
+    let (rows, shown): (Vec<ReportRow>, Vec<bool>) = rows.into_iter().unzip();
+    Ok(Outcome::Value((
+        Report {
+            title: "Balance Sheet".to_owned(),
+            params: params.clone(),
+            columns: vec![
+                ColumnHeader {
+                    label: "Liabilities".to_owned(),
+                    period: None,
+                },
+                ColumnHeader {
+                    label: "Assets".to_owned(),
+                    period: None,
+                },
+            ],
+            rows,
+            totals,
+            notes: report_notes(&params.scenario, params.as_of, provisional),
+        },
+        shown,
+    )))
+}
+
+/// The rows beside the group tree: the profit, the closing stock when no group holds it, the
+/// opening difference and the forex difference. `keep` as [`balance_sheet_rows`].
+fn add_figure_rows(
+    st: &mut Statement,
+    figures: Figures<'_>,
+    keep: Option<bool>,
+) -> Result<(), ReportError> {
+    let Figures {
+        opening_net,
+        stock,
+        opening_stock,
+        forex_dr,
+    } = figures;
+    let provisional = stock.provisional.as_deref();
+    // Cumulative profit as a debit-positive figure: income and expense net, less closing stock,
+    // plus the opening stock held on Stock-in-Hand ledgers.
+    let profit_dr = st
+        .profit_net
+        .checked_sub(stock.value)?
+        .checked_add(opening_stock)?;
+    if keep.is_some() {
+        let cell = figure(profit_dr, provisional)?;
+        st.add_kept(PROFIT_LABEL, RowKind::Item, profit_dr, cell)?;
+    } else if !profit_dr.is_zero() {
+        let cell = figure(profit_dr, provisional)?;
+        st.add_by_sign(PROFIT_LABEL, RowKind::Item, profit_dr, cell)?;
+    }
+    let stock_shown = !stock.value.is_zero() || provisional.is_some();
+    if !st.stock_placed && (stock_shown || keep.is_some()) {
+        st.asset_net = st.asset_net.checked_add(stock.value)?;
+        st.asset_rows.push((
+            ReportRow {
+                key: None,
+                label: STOCK_LABEL.to_owned(),
+                depth: 0,
+                kind: RowKind::Item,
+                cells: place(Side::Assets, figure(stock.value, provisional)?),
             },
-            ColumnHeader {
-                label: "Assets".to_owned(),
-                period: None,
-            },
-        ],
-        rows,
-        totals,
-        notes: report_notes(&params.scenario, params.as_of, provisional),
-    }))
+            stock_shown,
+        ));
+    }
+    // Spec invariant 4: an unbalanced opening is shown as an explicit line on the short side.
+    let difference_dr = opening_net.checked_neg()?;
+    if keep.is_some() {
+        st.add_kept(
+            DIFFERENCE_LABEL,
+            RowKind::Difference,
+            difference_dr,
+            amount_cell(difference_dr)?,
+        )?;
+        st.add_kept(
+            crate::forex::SHEET_LABEL,
+            RowKind::Difference,
+            forex_dr,
+            amount_cell(forex_dr)?,
+        )?;
+    } else {
+        if !opening_net.is_zero() {
+            st.add_by_sign(
+                DIFFERENCE_LABEL,
+                RowKind::Difference,
+                difference_dr,
+                amount_cell(difference_dr)?,
+            )?;
+        }
+        if !forex_dr.is_zero() {
+            st.add_by_sign(
+                crate::forex::SHEET_LABEL,
+                RowKind::Difference,
+                forex_dr,
+                amount_cell(forex_dr)?,
+            )?;
+        }
+    }
+    Ok(())
 }
 
 fn report_notes(scenario: &Scenario, as_of: Date, provisional: Option<&str>) -> Vec<String> {

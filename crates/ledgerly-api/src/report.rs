@@ -9,8 +9,9 @@
 use ledgerly_core::{Date, Outcome, Period, PeriodError, Unsupported};
 use ledgerly_model::{Books, StockItem, StockMove, ValuationMethod};
 use ledgerly_reports::audit::{audit_report, integrity_certificate};
-use ledgerly_reports::balance_sheet::balance_sheet;
-use ledgerly_reports::columns::{profit_loss_columns, trial_balance_columns};
+use ledgerly_reports::columns::{
+    balance_sheet_columns, profit_loss_columns, trial_balance_columns,
+};
 use ledgerly_reports::cost_centres::{cost_category_summary, cost_centre_breakup, ledger_breakup};
 use ledgerly_reports::ledger::{group_ledgers, group_summary, ledger_vouchers};
 use ledgerly_reports::outstanding::outstanding;
@@ -43,7 +44,9 @@ use crate::facade::Api;
 pub(crate) fn run(api: &Api, books: &Books, p: &ReportParams) -> Result<Outcome<Report>, ApiError> {
     let out = match &p.kind {
         ReportKind::TrialBalance => trial_balance_columns(books, p)?,
-        ReportKind::BalanceSheet => balance_sheet(books, p, &valuations_at(books, p.as_of))?,
+        ReportKind::BalanceSheet => {
+            balance_sheet_columns(books, p, |day| valuations_at(books, day))?
+        }
         ReportKind::ProfitAndLoss => {
             // Monthly and Comparative run the report once per column (round s39). Columns that
             // touch share a valuation: one column's closing is the next one's opening.

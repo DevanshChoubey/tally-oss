@@ -19,6 +19,7 @@
     clippy::expect_used,
     clippy::panic,
     clippy::indexing_slicing,
+    clippy::too_many_lines,
     reason = "test helpers outside #[test] functions; tests may unwrap and panic (engineering rules B2)"
 )]
 
