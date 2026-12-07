@@ -2530,6 +2530,8 @@ fn with_reader(mut api: Api, ready: bool, hold: bool) -> Api {
 /// Round s49: the print service of every capture is a stand-in in `out/print-service`, so the
 /// preview shows the mock's printers (`PRINTERS`: `Office_Laser`, the default, and `Accounts_Inkjet`)
 /// and Print reaches no real printer: its `lp` reads the job and answers with request 12.
+/// The stand-in is a shell script, so it is installed on Unix only (captures run on Linux).
+#[cfg(unix)]
 fn use_capture_printers(out: &Path) {
     use std::os::unix::fs::PermissionsExt as _;
     let dir = out.join("print-service");
@@ -2553,6 +2555,11 @@ fn use_capture_printers(out: &Path) {
         ledgerly_app::printer::Spooler::with_commands(lp, lpstat),
     ));
 }
+
+/// Elsewhere no stand-in is installed: captures are taken on Linux only, and on Windows the
+/// system has no print service of this kind, so the preview says so and nothing is printed.
+#[cfg(not(unix))]
+fn use_capture_printers(_out: &Path) {}
 
 fn use_capture_ocr(out: &Path) {
     ledgerly_app::ocr_setup::use_ocr_setup(ledgerly_app::ocr_setup::OcrSetup {
