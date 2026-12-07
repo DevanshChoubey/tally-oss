@@ -121,6 +121,7 @@ fn note_for_default_invoice(strip_buyer_pin: bool) -> Option<String> {
         company_file: None,
         recent_dir: None,
         reset_to_home: false,
+        books_serial: 0,
         opening: None,
         shared: None,
         joined: None,

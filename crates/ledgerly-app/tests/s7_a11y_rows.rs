@@ -214,6 +214,7 @@ fn a_masters_ledger_row_reads_its_cells_in_column_order() {
         company_file: None,
         recent_dir: None,
         reset_to_home: false,
+        books_serial: 0,
         opening: None,
         shared: None,
         joined: None,

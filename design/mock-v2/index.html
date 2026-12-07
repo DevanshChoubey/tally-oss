@@ -2379,8 +2379,14 @@ function recalcInv(flash){
   $('#v-pos-note').style.display=p.overseas?'none':'';
   $('#v-pos-note').innerHTML=p.overseas?'':`${ic('info')}<span>${res.inter?`Place of supply ${STATES[pos]} (${pos}), you are in Maharashtra (27). <b>IGST applies.</b>`:`Place of supply and your state are both Maharashtra (27). <b>Tax splits into CGST and SGST.</b>`} Rates come from the item masters and rule pack 2026.11.</span>`;
   $('#v-einv').innerHTML=(p.gstin||p.overseas)&&parseHash().state==='einvoice-not-ready'?`${badge('Not ready','b-warn','alert')} <span class="meta">the buyer ${esc(p.name)} has no PIN code (Pin is required)</span>`:(p.gstin||p.overseas)?`${badge('JSON ready (INV-01)','b-acc','file')}`:`<span class="t2">Not applicable: B2C</span>`;
-  const bal=balances()[INV.party]||0;
-  $('#v-after').innerHTML=INV.party==='cashsale'?'Cash sale: amount goes to Cash.':`${esc(p.name)}: balance now ₹${inr(Math.abs(bal))} ${bal>=0?'Dr':'Cr'}, after saving ₹${inr(Math.abs(bal+res.total))} Dr (engine).`;
+  /* Round s54: an alteration saves in the stored voucher's place (help.tallysolutions.com/edit-log-for-masters-transactions/,
+     read 2026-12-06), so "after saving" takes the stored voucher's own amount on the party off before adding the typed one;
+     both figures are on the voucher's date, as the engine's. SI/0412 untouched: 1,20,000.00 (SI/0372) - 80,000.00 (RC/0215)
+     + 1,53,500.00 = 1,93,500.00 Dr now, and 1,93,500.00 - 1,53,500.00 + 1,53,500.00 = 1,93,500.00 Dr after saving. */
+  const stored=String(INV.st).startsWith('alter')?VCH[INV.no]:null;
+  const bal=(stored?balancesAt(dkey(INV.date)):balances())[INV.party]||0;
+  const after=bal-(stored?postings(stored).filter(([l])=>l===INV.party).reduce((s,[,a])=>s+a,0):0)+res.total;
+  $('#v-after').innerHTML=INV.party==='cashsale'?'Cash sale: amount goes to Cash.':`${esc(p.name)}: balance now ₹${inr(Math.abs(bal))} ${bal>=0?'Dr':'Cr'}, after saving ₹${inr(Math.abs(after))} ${after>=0?'Dr':'Cr'} (engine).`;
   const errs=invErrors(); $('#v-errs').innerHTML=errs.length?`<div class="note bad" role="alert">${ic('alert')}<div><b>${errs.length} thing${errs.length>1?'s':''} to fix before saving</b>${errs.map(x=>`<div>${esc(x[2])}</div>`).join('')}</div></div>`:'';
   if(flash)$$('#taxbox .taxrow').forEach(r=>{r.classList.remove('flash');void r.offsetWidth;r.classList.add('flash')}); }
 
@@ -2940,8 +2946,13 @@ SCREENS.tds={title:'TDS and TCS',default:'outstandings',
      <p class="meta">For entries up to 31-3-2025: a party that did not file the preceding year's return in time, with TDS and TCS of ₹50,000 or more, is taxed at the higher rate. Its 2024-25 entries are refused until this is answered.</p>
      ${plist('Tax treaty rate claimed',['Not answered','No','Yes'],'Not answered')}
      ${plist("Year's sums within the first surcharge threshold",['Not answered','No','Yes'],'Not answered')}
+     ${/* Round s54: the band past the first threshold, Part II "Surcharge on income-tax" of the Finance (No. 2) Act 2024,
+          the Finance Act 2025 and the Finance Act 2026 (wm.incometaxindia.gov.in/w/first-schedule-101, -100, -104, read
+          2026-12-08): "the income or the aggregate of such incomes paid or likely to be paid and subject to the deduction".
+          Read only when the sums are not within the first threshold. */''}
+     ${plist("Year's sums past the first threshold",['Not answered','Over ₹50 lakh, up to ₹1 crore','Over ₹1 crore, up to ₹2 crore','Over ₹2 crore, up to ₹10 crore','Over ₹10 crore'],'Not answered')}
      <div id="tds-nr">${plist('Kind of income, party outside India (s.195)',['Not answered','Other income'],'Other income')}</div>
-     <p class="meta">Read only when the party's address is outside India: its entries are then deducted under s.195 (s.393(2) from 1-4-2026) and refused until these are answered. A treaty rate, or sums past ₹50 lakh (₹1 crore for a firm or company), are deducted by hand.</p></div>
+     <p class="meta">Read only when the party's address is outside India: its entries are then deducted under s.195 (s.393(2) from 1-4-2026) and refused until these are answered. A treaty rate is deducted by hand. Past the first threshold the band gives the surcharge: 10% or 15% for an individual or HUF up to ₹2 crore, 12% for a firm past ₹1 crore, 2% or 5% for a company; an individual past ₹2 crore, and any other payee past the threshold, are deducted by hand.</p></div>
      <p class="meta" style="margin-top:10px">The ledger's lower-deduction certificates are kept: none recorded.</p>
      <div class="actions" style="margin-top:10px"><button class="btn primary">Save ${kb('Ctrl+A')}</button><button class="btn">Cancel ${kb('Esc')}</button></div></div></div>`}
   if(st==='challans'||st==='challan-reconcile'){

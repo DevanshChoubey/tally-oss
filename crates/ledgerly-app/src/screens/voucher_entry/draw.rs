@@ -17,6 +17,7 @@ use super::display::{
 use super::draft::{Balance, DraftRow, LedgerRef, MODES, mode_label, parse_mode};
 use super::keys::{Asking, UiEvent, read_keys};
 use super::kind::EntryKind;
+use super::parse_entry_date;
 use super::search::PickerItem;
 use super::state::{Field, Notice, VoucherEntryScreen};
 use crate::keymap::Action;
@@ -310,7 +311,9 @@ impl VoucherEntryScreen {
 
     /// The line under the Account field (index.html:1394): the bank's masked account number, then
     /// "balance now ... (engine)": the host's balance for the ledger, else the engine's answer for
-    /// the voucher as it stands. `None` while neither is known, so no figure is ever guessed.
+    /// the voucher as it stands, else, while the voucher does not build (a line whose cost centres
+    /// are open), the engine's balance of the account on the date (round s54). `None` while none is
+    /// known, so no figure is ever guessed.
     fn account_hint(&self, masters: &Masters, held: Option<SignedAmount>) -> Option<String> {
         let id = match self.draft.rows.first()?.ledger.as_ref()? {
             LedgerRef::Chosen(id) => *id,
@@ -318,11 +321,18 @@ impl VoucherEntryScreen {
         };
         let now = if let Some(held) = held {
             format!("\u{20b9}{}", format_signed(held))
-        } else {
-            let (account, voucher) = self.balance_request(masters)?;
+        } else if let Some((account, voucher)) = self.balance_request(masters) {
             match self.extras.balance_for(account, &voucher)? {
                 BalanceShown::Change(change) => format_closing_signed(change.now),
                 BalanceShown::Missing(_) => return None,
+            }
+        } else {
+            let date = parse_entry_date(&self.draft.date_text, self.fy).ok()?;
+            match self.extras.now_shown()? {
+                (account, on, closing) if account == id && on == date => {
+                    format_closing_signed(closing)
+                }
+                _ => return None,
             }
         };
         let number = masters

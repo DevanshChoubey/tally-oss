@@ -187,6 +187,7 @@ fn abroad_2025() -> (tempfile::TempDir, Api) {
         income: Some(NonResidentIncome::OtherIncome),
         treaty_claimed: Some(false),
         within_surcharge_threshold: Some(true),
+        past_threshold: None,
     };
     assert_eq!(
         api.set_tds_non_resident(BUILDER, answers).unwrap(),

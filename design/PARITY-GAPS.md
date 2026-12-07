@@ -1985,7 +1985,8 @@ Credit (`ledgerly_reports::print_text` places the engine's figures only).
 - **DELIBERATE (round s33)** an invoice open for alteration shows no "balance now, after saving"
   line and asks no next number: the engine's balance after saving would count the stored invoice
   twice, and the number stays. (Round s53: the engine now answers for an alteration without the
-  stored voucher, so the balance part is a FIX line under "Round s51: alteration captures".) The Order No. its lines carry is kept and not picked again: the
+  stored voucher; round s54 shows the balance line, FIXED under "Round s51: alteration captures".
+  The next number is still not asked: the number stays.) The Order No. its lines carry is kept and not picked again: the
   engine's pending list already counts the invoice being altered, so picking from it would drop
   the Order No. from the lines this invoice billed in full.
 - **FIXED (round s33)** stock journals, delivery, receipt and rejection notes, sales and purchase
@@ -3791,11 +3792,40 @@ rate.
     dividends, capital gains, winnings, investment income): only "other income" is offered.
     Round s32 audit: the Act is public; the source is public and was not read; reading it and
     building this waits for a round.
-  - **FIX** surcharge above the first threshold (Rs 50 lakh; Rs 1 crore for a firm or a
-    foreign company): refused when answered so, or when the books' sums to the party in the
-    year pass it.
-    Round s32 audit: the Act is public; the source is public and was not read; reading it and
-    building this waits for a round.
+    Round s54 (law list item 4, read 2026-12-08, pages as in the surcharge line below; notes in
+    claude-tmp/s32-sources/s54-finance-act-2025-part-ii.md): all three Acts give, for a
+    non-resident other than a company, foreign-currency interest by Government or an Indian
+    concern 20%, royalty and fees for technical services (agreement approved, or book/software)
+    20%, dividend under the s.115A(1)(a)(A) proviso (2026: s.207(1) Sl. 2) 10%, other dividend
+    20%, a non-resident Indian's investment income 20%, winnings 30%, and for a foreign company the
+    same except royalty and FTS under agreements of before 1 April 1976 at 50%. Capital gains in
+    2024-25 split on the transfer date (before or from 23 July 2024: 111A 15/20%, 112 and 112A
+    10/12.5%, other LTCG 20/12.5%), 2025-26 and 2026-27 at 20% and 12.5%. Not built: each line
+    carries conditions (approval of the agreement, its date, the payer being Government or an
+    Indian concern), capital gains are taxed on the gain and not the sum paid, winnings fall under
+    s.194B/194BB/194BA and not s.195, and each new line needs its own Form 27Q / Form 144 section
+    and nature-of-remittance code (only "195"/"1057" and "99" were read, and the annexures are not
+    kept here). Reading the annexures is the next step for interest, royalty, FTS and dividend.
+  - **FIXED (round s54)** surcharge above the first threshold (Rs 50 lakh; Rs 1 crore for a firm
+    or a foreign company), where the text gives one rate for the band. Read 2026-12-08 in the
+    browser pane: Part II "Surcharge on income-tax" of the Finance (No. 2) Act 2024
+    (wm.incometaxindia.gov.in/w/first-schedule-101, site "Year 2024 (No. 2)"), the Finance Act
+    2025 (/w/first-schedule-100, "Year 2025"; confirmed by its Part I, for the assessment year
+    commencing 1 April 2025, company test on the previous year 2022-23) and the Finance Act 2026
+    (/w/first-schedule-104, "Year 2026"; Part II for s.393 of the 2025 Act, surcharge as a
+    table). The same in all three: on "the income or the aggregate of such incomes paid or likely
+    to be paid and subject to the deduction", 10% over Rs 50 lakh up to Rs 1 crore and 15% over
+    Rs 1 crore up to Rs 2 crore for an individual, HUF, AOP, BOI or artificial juridical person;
+    12% over Rs 1 crore for a firm; 2% over Rs 1 crore up to Rs 10 crore and 5% past it for a
+    foreign company; no marginal relief in Part II. The party answers the band (role form "Year's
+    sums past the first threshold", `tds ledger --surcharge-band`), read only when the sums are
+    not within the first threshold; an answer saved before has no band and stays refused. Still
+    refused, with the reason: an individual past Rs 2 crore (25%, 37% or 15% turn on the dividend
+    and capital gains part and on s.115BAC(1A) / 2026 s.202), any "Other" payee (a co-operative
+    society, 7% / 12%, or an AOP of companies only, 10% / 15%, cannot be told apart), a band below
+    a firm's or company's first threshold, and the books' year total past the band's top
+    (`ledgerly-tds/tests/s54_surcharge_band.rs`, `ledgerly-api/tests/s54_surcharge_band_compat.rs`,
+    `ledgerly-cli/tests/s54_surcharge_band_cli.rs`, `ledgerly-app/tests/s27_tds_non_resident_screen.rs`).
   - **FIX** a non-resident without a PAN (s.206AA and its non-resident exceptions), and a
     2024-25 specified person under s.206AB: each refused.
     Round s32 audit: the Act is public; the source is public and was not read; reading it and
@@ -4681,10 +4711,19 @@ beside the mock. What differs:
   and the entry screen asks it for an alteration: 6,08,640.00, the trial balance's once the
   alteration is saved (`ledgerly-sample/tests/s53_alter_balance.rs`, a full replay among them;
   `ledgerly-app/tests/s53_alter_balance_after.rs`).
-- **FIX** with that answer, the reason for the round s33 DELIBERATE line (an invoice open for
-  alteration shows no "balance now, after saving" line, because the engine counted the stored
-  invoice twice) is gone for the balance: the invoice screen could ask `balance_change_without`.
-  The mock's `sales-invoice.alter*` states show no such line yet; mock first.
+- **FIXED (round s54)** with that answer, the reason for the round s33 DELIBERATE line (an invoice
+  open for alteration shows no "balance now, after saving" line, because the engine counted the
+  stored invoice twice) is gone for the balance. The mock's `sales-invoice.alter` showed the line
+  with the stored invoice counted twice (1,93,500.00 now, 3,47,000.00 after); it now takes the
+  stored voucher's own amount off before adding the typed one, on the voucher's date (1,93,500.00
+  after, unchanged). The invoice screen asks `balance_change_without` for an alteration: SI/0412
+  untouched reads 1,93,500.00 Dr now and after; typed down to 60 nozzle sets, 1,89,329.00 Dr after
+  (`ledgerly-app/tests/s54_invoice_alter_balance.rs`, derived by hand from the sample).
+- **FIX (round s54)** a cash sale's balance line: the mock writes "Cash sale: amount goes to Cash."
+  where the app gives the engine's line for the buyer ledger ("Cash sale (unregistered): balance
+  now nil, after saving nil (engine).", `sales-invoice.alter-cash`). Both figures are right (the
+  buyer ledger carries nothing); the wording differs, for a new cash sale too. Which ledger the
+  product's balance line follows on a cash sale was not read; mock first once it is.
 - **FIXED (round s53, mock)** the mock's payment and receipt states on a bank account showed no Inst
   No. or Inst date unless one was filled, while the app's head asks both after the Mode of every
   bank account (round s32, help.tallysolutions.com/record-payment-transactions/, read 2026-12-06).
@@ -4695,10 +4734,20 @@ beside the mock. What differs:
   date"); they now pass the two blank, as the mock leaves them.
 - **FIXED (round s53, mock)** `sales-invoice.alter-forex` had a subtitle of its own; it now reads
   as every alteration's ("Ctrl+A saves the change; the number stays"), the app's.
-- **FIX** while the cost centres of a line are open (`payment.cost-centres`,
-  `payment.alter-cost-categories`) the app drops the account's "balance now" line and the foot box,
-  because it asks the engine about the voucher as it stands and the line's parts are not accepted
-  yet; the mock keeps the line. The balance now does not depend on the line, so it can stay; to do.
+- **FIXED (round s54)** while the cost centres of a line are open (`payment.cost-centres`,
+  `payment.alter-cost-categories`) the app dropped the account's "balance now" line, because it
+  asked the engine about the voucher as it stands and the line's parts are not accepted yet; the
+  mock keeps the line. The balance now does not depend on the lines: while the voucher does not
+  build, the screen asks `Api::balance_on` (the trial balance's closing balance of the account on
+  the voucher's date). The answer is kept for the account, the date and the books it was asked
+  over (`AppCtx::books_serial`, which the shell raises with every load), so books changed by a
+  save here or on another computer while the pop-up stays open are asked again; it is forgotten as
+  soon as the voucher builds (`ledgerly-sample/tests/s54_balance_on.rs`,
+  `ledgerly-app/tests/s54_cost_popup_balance.rs`: Saptagiri 7,27,524.50 Dr on 20 Nov, derived in
+  `s9_bank.rs`; 7,12,664.50 once a second 14,860.00 payment is saved). The bill-wise pop-up keeps
+  the line the same way (`payment.bill-wise` capture). The foot box ("Balance after") still waits for the voucher, as the mock hides it
+  under the popup. The same answer gives the line once the account is chosen and before the lines
+  build, as the mock's payment states show it whenever an account is chosen.
 - **FIXED (round s53)** with the cost centres open the app shut the voucher's Save while the mock's
   `payment.cost-centres` and `-alter-cost-categories` showed it enabled, and Ctrl+A in the popup
   tried to save the whole voucher and was refused. The product's payment page: "Press Ctrl+A to

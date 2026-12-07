@@ -214,6 +214,7 @@ fn frame(s: &mut VoucherEntryScreen, b: &Books) -> Vec<String> {
         company_file: None,
         recent_dir: None,
         reset_to_home: false,
+        books_serial: 0,
         opening: None,
         shared: None,
         joined: None,

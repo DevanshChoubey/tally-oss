@@ -200,6 +200,7 @@ fn bills_that_arrive_late_still_take_the_keyboard() {
         company_file: None,
         recent_dir: None,
         reset_to_home: false,
+        books_serial: 0,
         opening: None,
         shared: None,
         joined: None,

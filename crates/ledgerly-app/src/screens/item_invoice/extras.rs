@@ -3,7 +3,7 @@
 //! narration). Both come from the API through the worker; the screen shows the answers and adds
 //! nothing to them (rule C4).
 
-use ledgerly_api::{Api, BalanceChange, InvoicedAgainst, OpenBill};
+use ledgerly_api::{Api, BalanceChange, InvoicedAgainst, LedgerClosing, OpenBill};
 use ledgerly_core::{Date, LedgerId, Outcome, VoucherId, VoucherTypeId};
 use ledgerly_model::{BaseVoucherKind, Voucher};
 
@@ -14,6 +14,12 @@ type NumberReply = Result<Outcome<Option<String>>, String>;
 
 /// The worker's answer for the balance change.
 type BalanceReply = Result<Outcome<BalanceChange>, String>;
+
+/// The worker's answer for a ledger's balance on a date.
+type NowReply = Result<Outcome<LedgerClosing>, String>;
+
+/// A ledger, a date, and the books asked over ([`crate::AppCtx::books_serial`]).
+pub(crate) type NowKey = (LedgerId, Date, u64);
 
 /// The worker's answer for a ledger's open bills.
 type OpenReply = Result<Outcome<Vec<OpenBill>>, String>;
@@ -48,6 +54,14 @@ pub(crate) struct Extras {
     /// The balance answer.
     pub(crate) balance: Option<BalanceShown>,
     balance_ticket: Option<((LedgerId, Voucher), Ticket<BalanceReply>)>,
+    /// What the balance-on-a-date answer is for (round s54): the ledger, the date and the books
+    /// it was asked over ([`crate::AppCtx::books_serial`]).
+    now_for: Option<NowKey>,
+    /// That ledger's balance on that date, when the engine gave it.
+    now: Option<LedgerClosing>,
+    now_ticket: Option<(NowKey, Ticket<NowReply>)>,
+    /// What the screen last wanted the balance on a date for.
+    now_wanted: Option<NowKey>,
     /// What the open-bills answer is for.
     open_for: Option<(LedgerId, Date)>,
     /// The open bills of that ledger on that date, when the engine gave them.
@@ -175,6 +189,54 @@ impl Extras {
             self.balance_ticket = Some((key, ticket));
         }
         self.balance_ticket.is_some()
+    }
+
+    /// As [`Self::drive_number`] for `ledger`'s balance on `date` over the books as they are
+    /// ([`Api::balance_on`]), for a screen whose voucher does not build yet (round s54). `None` for
+    /// `want` forgets the answer and any request in flight, so the next time it is wanted it is
+    /// asked again over the books as they are then. Returns whether a request is in flight.
+    pub(crate) fn drive_now(&mut self, worker: &ApiWorker, want: Option<NowKey>) -> bool {
+        self.now_wanted = want;
+        let Some(key) = want else {
+            self.now_for = None;
+            self.now = None;
+            self.now_ticket = None;
+            return false;
+        };
+        if let Some((asked, mut ticket)) = self.now_ticket.take() {
+            match ticket.poll() {
+                Poll::Pending | Poll::Taken => self.now_ticket = Some((asked, ticket)),
+                Poll::Ready(reply) => {
+                    self.now = match reply {
+                        Ok(Outcome::Value(closing)) => Some(closing),
+                        Ok(Outcome::Unsupported(_)) | Err(_) => None,
+                    };
+                    self.now_for = Some(asked);
+                }
+                Poll::Lost => {
+                    self.now = None;
+                    self.now_for = Some(asked);
+                }
+            }
+        }
+        if self.now_ticket.is_none() && self.now_for != Some(key) {
+            let (ledger, date, _) = key;
+            let ticket = worker
+                .run(move |api: &mut Api| api.balance_on(ledger, date).map_err(|e| e.to_string()));
+            self.now_ticket = Some((key, ticket));
+        }
+        self.now_ticket.is_some()
+    }
+
+    /// The balance the engine gave for what the screen last wanted ([`Self::drive_now`]);
+    /// `None` while it is for another ledger, date or books, still asked, or not given.
+    pub(crate) fn now_shown(&self) -> Option<(LedgerId, Date, LedgerClosing)> {
+        let wanted = self.now_wanted?;
+        self.now_for
+            .filter(|_| self.now_ticket.is_none())
+            .filter(|held| *held == wanted)
+            .and(self.now)
+            .map(|closing| (wanted.0, wanted.1, closing))
     }
 
     /// As [`Self::drive_number`] for the bills of `ledger` open on `date`. `None` for `want`

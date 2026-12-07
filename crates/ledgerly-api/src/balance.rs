@@ -56,6 +56,24 @@ impl Api {
         self.change(ledger, voucher, Some(altering))
     }
 
+    /// `ledger`'s balance on `on` over the books as they are: the trial balance's, as
+    /// [`BalanceChange::now`] gives it for a voucher of that date. For a screen whose voucher does
+    /// not build yet (a line whose cost centres are still open), so the account's "balance now"
+    /// does not wait on the voucher (round s54).
+    ///
+    /// # Errors
+    /// As [`Api::balance_change`].
+    pub fn balance_on(
+        &self,
+        ledger: LedgerId,
+        on: Date,
+    ) -> Result<Outcome<LedgerClosing>, ApiError> {
+        match self.cached_books()? {
+            Outcome::Value(books) => ledger_balance(books, ledger, on),
+            Outcome::Unsupported(u) => Ok(Outcome::Unsupported(u)),
+        }
+    }
+
     /// The balance of `ledger` on `voucher`'s date now, and once `voucher` is saved: added as a
     /// new voucher, or in the place of the stored voucher `altering`.
     fn change(
