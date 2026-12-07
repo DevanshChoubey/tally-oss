@@ -625,3 +625,24 @@ fn a_port_code_of_seven_characters_is_refused_at_enter_and_at_save() {
     s.submit(&m);
     assert_eq!(s.focus(), Field::Item(0), "six characters are taken");
 }
+
+// provenance: observed, round s43. The e-invoice system's Port Codes master
+// (einvoice1.gst.gov.in/Others/MasterCodes, read 2026-12-07) lists INNSA1 as "Jawaharlal Nehru
+// (Nh" (cut short on the page); the export head shows the name under a listed code (mock
+// `sales-invoice.export`), and nothing under a code the master does not hold, which is still
+// taken as typed.
+#[test]
+fn a_listed_port_code_shows_its_ports_name() {
+    let (worker, books) = setup("port_name");
+    let mut screen = sales_screen(&books);
+    let m = books.masters.clone();
+    screen.set_party_text("pacific");
+    screen.submit(&m);
+    "innsa1".clone_into(&mut screen.draft_mut().export.port_code);
+    let mut app = app(books, worker);
+    let text = painted(&mut screen, &mut app);
+    assert!(text.contains("Jawaharlal Nehru (Nh\n"), "{text}");
+    "INZZZ9".clone_into(&mut screen.draft_mut().export.port_code);
+    let text = painted(&mut screen, &mut app);
+    assert!(!text.contains("Jawaharlal Nehru"), "{text}");
+}

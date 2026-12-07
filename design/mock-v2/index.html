@@ -488,7 +488,7 @@ body.reduce-motion .skel{animation:none;background-image:none}
  {"id":"sales-invoice.period-locked","kind":"period-locked","hash":"screen=sales-invoice&state=period-locked","title":"Sales invoice, period locked","description":"Date falls on or before the lock date 31 Oct 2026: saving is blocked and the reason is shown."},
  {"id":"sales-invoice.save-confirm","kind":"happy","hash":"screen=sales-invoice&state=save-confirm","title":"Sales invoice, confirm save","description":"Enter on the last field asks to save; Ctrl+A saves from anywhere."},
  {"id":"sales-invoice.saved","kind":"happy","hash":"screen=sales-invoice&state=saved","title":"Sales invoice, saved","description":"A fresh invoice opens after saving, with a toast naming the voucher saved."},
- {"id":"sales-invoice.export","kind":"happy","hash":"screen=sales-invoice&state=export","title":"Sales invoice, export under LUT","description":"A sale to a buyer outside India through a sales ledger whose nature of transaction is Exports – LUT/Bond: the place of supply is outside India and not asked, the shipping bill and port are asked, the country comes from the party; under LUT no IGST is charged."},
+ {"id":"sales-invoice.export","kind":"happy","hash":"screen=sales-invoice&state=export","title":"Sales invoice, export under LUT","description":"A sale to a buyer outside India through a sales ledger whose nature of transaction is Exports – LUT/Bond: the place of supply is outside India and not asked, the shipping bill and port are asked, the country comes from the party; under LUT no IGST is charged. Round s43: a port code the e-invoice Port Codes master lists shows its port's name under it."},
  {"id":"sales-invoice.export-port-error","kind":"validation-error","hash":"screen=sales-invoice&state=export-port-error","title":"Sales invoice, export port code too long","description":"Round s32: the export's port code has seven characters. The GSTR-1 data capture page shows a port code of 6 characters and says the offline tool gives a validation error for a longer one, so Enter stays on the field and saving is refused, saying how many characters were typed."},
  {"id":"sales-invoice.alter-cash","kind":"happy","hash":"screen=sales-invoice&state=alter-cash","title":"Cash sale alteration","description":"Enter on SI/0415, a counter sale paid in cash: the invoice opens for alteration with the buyer, its lines and narration. The amount was received in Cash, shown in the Received in box (round s34: another cash or bank ledger moves it, empty makes a credit sale); the bill-wise panel is not shown, since cash keeps no bills. Ctrl+A saves the change."},
  {"id":"sales-invoice.alter-cash-credit","kind":"happy","hash":"screen=sales-invoice&state=alter-cash-credit","title":"Cash sale altered to a credit sale","description":"SI/0415 opened with Enter, its Received in box emptied and Shree Ganesh Traders typed as the party: it becomes a credit sale to the party, with the same tax (both in Maharashtra) and the party's one New Ref bill, saved under the same number."},
@@ -819,7 +819,7 @@ body.reduce-motion .skel{animation:none;background-image:none}
  {"id":"lan.joined","kind":"happy","hash":"screen=lan&state=joined","title":"A company on another computer","description":"What a computer that opened a shared company sees under Several computers."},
  {"id": "profit-and-loss.default", "kind": "happy", "hash": "screen=profit-and-loss&state=default", "title": "Profit and loss", "description": "Trading account (opening stock, purchases, direct expenses, gross profit against sales and closing stock) then profit and loss, by group; net profit equals the balance sheet's profit to date."},
  {"id": "profit-and-loss.provisional", "kind": "error", "hash": "screen=profit-and-loss&state=provisional", "title": "Profit and loss, provisional stock", "description": "A quantity below zero makes the closing stock Provisional; the figure is kept and marked, with the reason and a way to fix it."},
- {"id": "profit-and-loss.auto-column", "kind": "happy", "hash": "screen=profit-and-loss&state=auto-column", "title": "Profit and loss, Auto Column", "description": "Alt+N asks for the columns: None, Monthly or Quarterly; each column is the report for that period alone."},
+ {"id": "profit-and-loss.auto-column", "kind": "happy", "hash": "screen=profit-and-loss&state=auto-column", "title": "Profit and loss, Auto Column", "description": "Alt+N asks for the columns: None, Daily, Monthly or Quarterly; each column is the report for that period alone."},
  {"id": "profit-and-loss.monthly", "kind": "happy", "hash": "screen=profit-and-loss&state=monthly", "title": "Profit and loss, monthly", "description": "One column per month, each the month's own trading and profit and loss figures, one figure per line; a line worded by the sign reads both wordings."},
  {"id": "profit-and-loss.monthly-unsupported", "kind": "error", "hash": "screen=profit-and-loss&state=monthly-unsupported", "title": "Profit and loss, monthly refused", "description": "Opening stock held in a Stock-in-Hand ledger is not stated after the books begin, so the months after the first cannot be computed; the reason is said in words and no figure is shown, not even the single column the report showed before."},
  {"id": "profit-and-loss.detailed", "kind": "happy", "hash": "screen=profit-and-loss&state=detailed", "title": "Profit and loss, detailed", "description": "Alt+F1 shows the ledgers under each group of the trading account and the profit and loss account."},
@@ -827,11 +827,11 @@ body.reduce-motion .skel{animation:none;background-image:none}
  {"id": "profit-and-loss.print-saved", "kind": "happy", "hash": "screen=profit-and-loss&state=print-saved", "title": "Profit and loss, PDF saved", "description": "The PDF is written and the screen says where, with an Open file action."},
  {"id": "profit-and-loss.print-failed", "kind": "error", "hash": "screen=profit-and-loss&state=print-failed", "title": "Profit and loss, PDF not saved", "description": "The file is open in another program: nothing is written, and the screen says so and how to retry."},
  {"id": "trial-balance.default", "kind": "happy", "hash": "screen=trial-balance&state=default", "title": "Trial balance", "description": "The sample company's ledgers with a balance, debit and credit columns totalling the same, checked by the engine."},
- {"id": "trial-balance.auto-column", "kind": "happy", "hash": "screen=trial-balance&state=auto-column", "title": "Trial balance, Auto Column", "description": "Alt+N asks for the columns: None, Monthly or Quarterly, the same list as the profit and loss's."},
+ {"id": "trial-balance.auto-column", "kind": "happy", "hash": "screen=trial-balance&state=auto-column", "title": "Trial balance, Auto Column", "description": "Alt+N asks for the columns: None, Daily, Monthly or Quarterly, the same list as the profit and loss's."},
  {"id": "trial-balance.monthly", "kind": "happy", "hash": "screen=trial-balance&state=monthly", "title": "Trial balance, monthly", "description": "A Debit and a Credit column for each month, each the closing balances at the month's end; a ledger with a balance in any month is listed, blank in the months it has none."},
- {"id": "balance-sheet.group-auto-column", "kind": "happy", "hash": "screen=balance-sheet&state=group-auto-column&g=debtors", "title": "Group summary, Auto Column", "description": "Alt+N on the Sundry Debtors drill asks for the columns: None, Monthly or Quarterly, the same list as the balance sheet's."},
+ {"id": "balance-sheet.group-auto-column", "kind": "happy", "hash": "screen=balance-sheet&state=group-auto-column&g=debtors", "title": "Group summary, Auto Column", "description": "Alt+N on the Sundry Debtors drill asks for the columns: None, Daily, Monthly or Quarterly, the same list as the balance sheet's."},
  {"id": "balance-sheet.group-monthly", "kind": "happy", "hash": "screen=balance-sheet&state=group-monthly&g=debtors", "title": "Group summary, monthly", "description": "Sundry Debtors with a Debit and a Credit column under each month, each the closing balance at the month's end; a ledger with a balance in any month is listed, blank in the months it is nil."},
- {"id": "balance-sheet.auto-column", "kind": "happy", "hash": "screen=balance-sheet&state=auto-column", "title": "Balance sheet, Auto Column", "description": "Alt+N asks for the columns: None, Monthly or Quarterly, the same list as the profit and loss's."},
+ {"id": "balance-sheet.auto-column", "kind": "happy", "hash": "screen=balance-sheet&state=auto-column", "title": "Balance sheet, Auto Column", "description": "Alt+N asks for the columns: None, Daily, Monthly or Quarterly, the same list as the profit and loss's."},
  {"id": "balance-sheet.monthly", "kind": "happy", "hash": "screen=balance-sheet&state=monthly", "title": "Balance sheet, monthly", "description": "One figure per row under each month, each the balance sheet at the month's end; a row with a figure in any month is listed, blank in the months it is nil."},
  {"id": "outstanding.receivables", "kind": "happy", "hash": "screen=outstanding&state=receivables", "title": "Bills receivable", "description": "Open customer bills with bill date, due date from credit days, open amount and overdue days."},
  {"id": "outstanding.payables", "kind": "happy", "hash": "screen=outstanding&state=payables", "title": "Bills payable", "description": "Open supplier bills, including the Kaveri and Nilgiri bills, with due dates and overdue days."},
@@ -977,6 +977,11 @@ body.reduce-motion .skel{animation:none;background-image:none}
 </script>
 <script src="hi.js"></script>
 <script>
+/* Round s43: a port code's name, from the e-invoice system's Port Codes master
+   (einvoice1.gst.gov.in/Others/MasterCodes, read 2026-12-07; spelling as the page has it). The app holds the whole
+   master (ledgerly-model port.rs); the mock needs the one code its export state shows. */
+const PORT_NAMES={INNSA1:'Jawaharlal Nehru (Nh'};
+
 let SCREENS;
 /* =====================================================================
    MOCK ENGINE. Stands in for ledgerly-engine / -gst / -bank / -reports.
@@ -2211,7 +2216,7 @@ SCREENS['sales-invoice']={title:'Sales invoice',default:'default',
     ${s.level?`<div class="fld span2"><label for="v-level">Price Level</label><input id="v-level" class="flow" value="${esc(s.level)}" autocomplete="off"><span class="hint">from ${esc(p.name)}'s ledger · Not Applicable takes the standard selling price</span></div>`:''}
     ${s.order?`<div class="fld span2"><label for="v-order">Order No.</label><input id="v-order" class="flow" value="${esc(s.order)}" autocomplete="off"><span class="hint">Drip kit, 1 acre: 6 set pending on ${esc(s.order)}, due 30 Nov 2026</span></div>`:''}
     ${s.track?`<div class="fld span2"><label for="v-track">Tracking No.</label><input id="v-track" class="flow" value="${esc(s.track)}" autocomplete="off"><span class="hint">4 set delivered on ${esc(s.track)}, not yet billed · the stock moved with the note</span></div>`:''}
-    ${s.exp?[['v-sb','Shipping bill no.',s.exp.sb],['v-sbd','Shipping bill date',s.exp.sbd],['v-port','Port code',s.exp.port]].map(([id,l,v])=>`<div class="fld"><label for="${id}">${l}</label><input id="${id}" class="flow" value="${esc(v)}" autocomplete="off"></div>`).join(''):''}
+    ${s.exp?[['v-sb','Shipping bill no.',s.exp.sb],['v-sbd','Shipping bill date',s.exp.sbd],['v-port','Port code',s.exp.port]].map(([id,l,v])=>`<div class="fld"><label for="${id}">${l}</label><input id="${id}" class="flow" value="${esc(v)}" autocomplete="off">${id==='v-port'&&PORT_NAMES[v.toUpperCase()]?`<span class="hint">${esc(PORT_NAMES[v.toUpperCase()])}</span>`:''}</div>`).join(''):''}
    </div>
    <table class="lines" id="lines"><thead><tr><th class="n">#</th><th>Item</th><th style="width:70px">HSN</th><th style="width:90px" class="num">Qty</th><th style="width:60px">Unit</th><th style="width:120px" class="num">Rate</th>${s.disc?'<th style="width:64px" class="num">Disc %</th><th style="width:108px" class="num">Typed amount</th>':''}<th style="width:60px" class="num">GST</th><th style="width:140px" class="num">Amount</th></tr></thead><tbody></tbody></table>
    <div class="vfoot"><div class="stack">
@@ -5228,6 +5233,9 @@ function plRows(opt){
    closing stock), one figure per line under each period, because the two-sided account has room for one figure per line.
    A line worded by the sign reads both wordings when the columns differ ("Net profit c/o / Net loss c/o"); the Dr or Cr
    beside each figure says which. Built: Monthly and Quarterly; None goes back to the single column.
+   Round s43: Daily, a column per day, from the Balance Sheet page (help.tallysolutions.com/balance-sheet-tally/, read
+   2026-12-07: "You can choose different time periods such as daily, weekly, monthly, quarterly, and so on"). Weekly,
+   fortnightly and the rest wait: no page read says where a week or a fortnight starts.
    A company whose opening stock is a Stock-in-Hand ledger's opening balance (this sample's "Opening stock" ledger) has
    no stated opening stock after the books begin, so the engine refuses the months after the first and the report is
    refused in words (state monthly-unsupported).
@@ -5254,7 +5262,7 @@ function plMonth(from,to){const b={};
   const gp=sales+close-open-purch-dexp, net=gp+iinc-iexp;
   return {open,purch,dexp,sales,close,gp,iexp,iinc,net}}
 function plAutoDialog(){ /* the same inline list as the day book's F4 (payList): None first, the cursor on what is shown */
-  return `<div style="display:flex;align-items:center;gap:8px;margin:0 0 10px">Auto Column<div><input type="text" aria-label="Auto Column" placeholder="None" style="width:260px">${payList('Auto Column',[['None'],['Monthly'],['Quarterly']],0)}</div></div>`}
+  return `<div style="display:flex;align-items:center;gap:8px;margin:0 0 10px">Auto Column<div><input type="text" aria-label="Auto Column" placeholder="None" style="width:260px">${payList('Auto Column',[['None'],['Daily'],['Monthly'],['Quarterly']],0)}</div></div>`}
 function plAutoColumn(st){
   const head=phead([['Home',hashFor('home')],['Profit and loss',hashFor('profit-and-loss')],['Monthly']],'Profit and loss',
     `From 1 Aug to 20 Nov 2026 · FY ${CO.fy} · by group · Monthly`,
@@ -5468,7 +5476,7 @@ addPrintPreview('sales-invoice',[['Home',hashFor('home')],['Sales invoice']],'Sa
      <div class="fld span2"><label for="v-party">Party</label><input id="v-party" class="flow" value="Gulf Agro Imports" autocomplete="off"></div>
      ${fld('Place of supply','Outside India')}${fld('Party GSTIN','<span class="t2">Outside India: no GSTIN</span>')}${fld('Sales ledger','Export sales (LUT/Bond)')}${inp("Buyer's order no.",'')}
      ${fld('e-Invoice',`${badge('Not ready','b-warn','alert')} <span class="meta">the buyer Gulf Agro Imports has one address line; the schema needs a street line and a place (Loc)</span>`)}
-     ${inp('Shipping bill no.','4411207')}${inp('Shipping bill date','18-11-2026')}${inp('Port code','INNSA1')}</div>
+     ${inp('Shipping bill no.','4411207')}${inp('Shipping bill date','18-11-2026')}<div class="fld"><label>Port code</label><input class="flow" value="INNSA1" aria-label="Port code" autocomplete="off"><span class="hint">${esc(PORT_NAMES.INNSA1)}</span></div></div>
     <table class="lines"><thead><tr><th class="n">#</th><th>Item</th><th style="width:70px">HSN</th><th style="width:90px" class="num">Qty</th><th style="width:60px">Unit</th><th style="width:120px" class="num">Rate</th><th style="width:60px" class="num">GST</th><th style="width:140px" class="num">Amount</th></tr></thead>
      <tbody><tr><td class="n">1</td><td><input class="flow" value="PVC ball valve 50 mm" aria-label="Item, line 1"></td><td class="t2">8481</td><td><input class="flow num" value="${q}" aria-label="Quantity, line 1"></td><td class="t2">nos</td><td><input class="flow num" value="$10 @ 82" aria-label="Rate, line 1"></td><td class="num t2">18%</td><td class="num">${inr0}</td></tr>
      <tr><td class="n">2</td><td><input class="flow" value="" aria-label="Item, line 2"></td><td></td><td></td><td></td><td></td><td></td><td></td></tr></tbody></table>

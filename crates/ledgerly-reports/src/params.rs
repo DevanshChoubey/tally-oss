@@ -10,7 +10,8 @@
 //!   clipped to the period. The period must lie inside the financial year, so a monthly report
 //!   never has more than 12 columns; a period reaching outside it is an error, not a silent clip.
 //!
-//! Labels: period columns read `01-Apr-2025 to 31-Mar-2026`; monthly columns read `Apr 2025`.
+//! Labels: period columns read `01-Apr-2025 to 31-Mar-2026` (a one-day comparative column reads
+//! `01-Apr-2025` alone); monthly columns read `Apr 2025`.
 
 use ledgerly_core::{FinancialYear, Period, PeriodError};
 use time::{Date, Month};
@@ -36,7 +37,7 @@ pub fn expand_columns(
                     reason: "a comparative report needs at least one period".to_owned(),
                 });
             }
-            Ok(periods.iter().copied().map(period_column).collect())
+            Ok(periods.iter().copied().map(comparative_column).collect())
         }
         ColumnSpec::Monthly => monthly_columns(params.period, fy),
     }
@@ -70,6 +71,23 @@ pub fn quarter_periods(period: Period, fy: FinancialYear) -> Result<Vec<Period>,
     Ok(out)
 }
 
+/// Each day of `period`, in order: the Daily choice of Auto Column (round s43), laid out as a
+/// [`ColumnSpec::Comparative`] of these one-day periods.
+///
+/// # Errors
+/// [`ReportError::Period`] at the edges of the supported calendar.
+pub fn day_periods(period: Period) -> Result<Vec<Period>, ReportError> {
+    let mut out = Vec::new();
+    let mut day = period.from();
+    loop {
+        out.push(Period::new(day, day)?);
+        if day >= period.to() {
+            return Ok(out);
+        }
+        day = day.next_day().ok_or(PeriodError::OutOfRange)?;
+    }
+}
+
 /// Whole months from the month of `start` to the month of `date`, `date` not before `start`.
 fn months_between(start: Date, date: Date) -> u32 {
     let years = u32::try_from(date.year().saturating_sub(start.year())).unwrap_or(0);
@@ -78,6 +96,19 @@ fn months_between(start: Date, date: Date) -> u32 {
         u32::from(u8::from(date.month())),
     );
     years.saturating_mul(12).saturating_add(b).saturating_sub(a)
+}
+
+/// A column of a comparative layout: a one-day column (the Daily choice, round s43) reads its
+/// date alone, a longer one as [`period_column`] does.
+fn comparative_column(period: Period) -> ColumnHeader {
+    if period.from() == period.to() {
+        ColumnHeader {
+            label: date_label(period.from()),
+            period: Some(period),
+        }
+    } else {
+        period_column(period)
+    }
 }
 
 fn period_column(period: Period) -> ColumnHeader {

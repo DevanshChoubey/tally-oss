@@ -891,7 +891,7 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   Round s32 audit: Re-checked 2026-12-06: the cost centre class page (help.tallysolutions.com/cost-
   centre-class/) and a search of the help still give no rounding for a split.
 - **FIXED (round s39)** Auto Column on the profit and loss (mock `profit-and-loss.auto-column`,
-  `.monthly`, `.monthly-unsupported`): Alt+N lists None, Monthly and Quarterly
+  `.monthly`, `.monthly-unsupported`): Alt+N lists None, Monthly and Quarterly (Daily added in round s43)
   (help.tallysolutions.com/profit-and-loss-statement-tally/, read 2026-12-07: "Profit & Loss A/c >
   Alt+N (Auto Column)", "Select Quarterly in the Auto Column field"). The engine runs the report once
   per month or per quarter of the financial year, clipped to the period
@@ -923,7 +923,7 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   the sample company, whose months are refused (`profit-and-loss.monthly-unsupported` is captured),
   and a fixture without its ledger opening would show other books than the mock's.
 - **FIXED (round s41)** Auto Column on the trial balance (mock `trial-balance.auto-column`,
-  `.monthly`): Alt+N lists None, Monthly and Quarterly, as on the profit and loss. Sources, read
+  `.monthly`): Alt+N lists None, Monthly and Quarterly (Daily added in round s43), as on the profit and loss. Sources, read
   2026-12-07: the Balance Sheet page (help.tallysolutions.com/balance-sheet-tally/) offers "Alt+N
   (Auto Column)" for "Monthly, Weekly, Fortnightly, and so on"; the Dashboard FAQ says "Closing
   Balance is a cumulative balance for each month". The Trial Balance page does not mention Auto
@@ -965,9 +965,41 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   `::enter_on_a_ledger_of_a_monthly_group_summary_opens_its_vouchers_in_one_column`.
 - **FIX** in the engine, the group ledgers report's Monthly and Comparative columns (the app's
   group drill shows the group summary's columns instead, see above, so a user never meets the
-  refusal there), the ledger reports' columns, the other Auto Column choices the page lists
-  (daily, weekly, fortnightly, stock valuation methods, member companies), filters and other
-  scenarios than Actual: each is Unsupported with its reason.
+  refusal there), the Auto Column choices Stock Valuation Methods and Member Companies (the
+  Balance Sheet page: "Select Stock Valuation Methods in the Auto Column field", "press Alt+N and
+  select Member Companies"), filters and other scenarios than Actual: each is Unsupported with its
+  reason.
+- **FIXED (round s43)** Auto Column's Daily choice on the profit and loss, trial balance, balance
+  sheet and a group's drill: a column per day of the period, each holding what that report's
+  Monthly column holds, headed by its date alone (`ledgerly_reports::params::day_periods`; tests
+  `s43_daily_columns.rs`, app `s41_tb_auto_column.rs::daily_trial_balance_shows_each_days_closing_balances`,
+  `::daily_columns_follow_a_new_period`, `::daily_balance_sheet_and_group_drill_show_each_days_closing_balances`
+  and `s39_auto_column.rs::daily_shows_each_day_of_the_period_alone`, each seen failing). Source,
+  read 2026-12-07: the Balance Sheet page (help.tallysolutions.com/balance-sheet-tally/): "You can
+  choose different time periods such as daily, weekly, monthly, quarterly, and so on". A day
+  bounds itself. No column limit: measured in round s43, the sample company's 234 days (1 April to
+  20 November 2026) as a Daily trial balance and a Daily balance sheet took 33 s of wall time for
+  six capture shots (both reports in three themes, debug build, app start included). A table of
+  figures alone in more columns than the card holds at 96 points scrolls sideways rather than
+  cutting its figures short (`generic.rs` `NARROW_FIGURE`, test `s43_wide`, seen failing). No
+  mock state shows a Daily table yet (MOCK-COVERAGE).
+- **NOT BUILT** Auto Column's Weekly, Fortnightly and 4 Week Month choices. The Balance Sheet
+  page and the Cash Flow page (help.tallysolutions.com/tally-prime/accounting-financial-reports/cash-flow-and-projection-report-tally/,
+  read 2026-12-07) name weekly and fortnightly columns, and the Tally.ERP 9 Group Outstandings
+  page (help.tallysolutions.com/docs/te9rel65/Reports/MIS_Reports/Group_Outstandings_Report.htm,
+  read 2026-12-07) adds 4 Week Month, but none says on which day a week or a fortnight starts, and
+  a column starting on another day than the product's would show other figures under the same
+  heading. Waits for a source (or an observation of the product).
+- **NOT BUILT** Auto Column's Half Yearly and Yearly choices on these reports. Only the Tally.ERP
+  9 Group Outstandings page (above) lists them, for outstandings; no TallyPrime page read lists
+  them for the trial balance, balance sheet or profit and loss (the Sales Register page, read
+  2026-12-07, does not mention Auto Column at all). Waits for a source.
+- **FIX** the ledger reports' columns: the Ledger Monthly Summary (a ledger's months, each with
+  the Debit and Credit of its vouchers and the Closing Balance; the Cash/Bank Book page,
+  help.tallysolutions.com/cash-bank-book-tally/, read 2026-12-07: it "displays the Debit and
+  Credit amounts of all the vouchers for the period", Alt+N Quarterly "displays the Closing
+  Balance of both the quarters side-by-side") is not built, so the ledger vouchers report has no
+  monthly view or columns. Our own feature; waits for a round.
   Round s32 audit: our own feature, not a missing source; it waits for a round.
 - Built in s25 (app): the Cost Category Summary opens from the palette ("Cost Category Summary",
   mock `cost-centres.default`); Enter on a centre opens its break-up (`cost-centres.breakup`). On the
@@ -2788,11 +2820,21 @@ Open, with the reason:
   or an import, naming the field (`ledgerly-app/tests/s23_export_invoice_screen.rs`,
   `ledgerly-gst-formats/tests/f1_gstr1_json.rs`, mock `sales-invoice.export-port-error`). A shorter
   code is taken: the page names only the longer case.
-- **FIX** the port is typed, not picked from the master's Port Codes list. The State field of
-  a party outside India is shown as for any party: no product page read says how the product
-  shows it, except the UAE's Emirates option (export e-invoice page), which is not built.
-  Round s32 audit: the list is the master's (our own feature, not a missing source); it waits for
-  a round.
+- **FIXED (round s43)** the Port Codes master: the e-invoice system's list
+  (einvoice1.gst.gov.in/Others/MasterCodes, read 2026-12-07, 1,063 rows) is transcribed in
+  `ledgerly-model` port.rs, checked against the page's table text by SHA-256, and the export head
+  shows the port's name under a listed code (mock `sales-invoice.export`; tests
+  `ledgerly-model/tests/s43_port.rs`, `s23_export_invoice_screen.rs::a_listed_port_code_shows_its_ports_name`,
+  seen failing). An unlisted code is taken as typed, with no name under it: no product page read
+  says a code outside the master is refused.
+- **FIX** picking the port from the Port Codes list on the export head: the code is still typed.
+  Round s43 finding, for the coordinator: no product page read shows a list to pick from; the
+  GSTR-1 data capture page (read 2026-12-07) says the code is "entered in the Statutory Details
+  screen", and the export e-invoice page (read 2026-12-07) names only the Port Code. The list is
+  ours to add (the master is in port.rs); it waits for a round.
+- **FIX** the State field of a party outside India is shown as for any party: no product page
+  read says how the product shows it, except the UAE's Emirates option (export e-invoice page),
+  which is not built.
 - **FIX** exports of services stay refused in the e-invoice, as voucher tax refuses them
   (s.13 and s.2(6) are not modelled).
   Round s32 audit: as for voucher tax above: the source is public and was not read; reading it and

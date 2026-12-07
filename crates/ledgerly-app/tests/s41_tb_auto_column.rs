@@ -547,3 +547,116 @@ fn enter_on_a_group_of_the_monthly_balance_sheet_opens_its_ledgers_in_one_column
     });
     assert_eq!(drilled_title(next, worker), "Current Assets");
 }
+
+#[test]
+fn daily_trial_balance_shows_each_days_closing_balances() {
+    // provenance: derived, round s43. Source for the choice: the Balance Sheet page's "You can
+    // choose different time periods such as daily, weekly, monthly, quarterly, and so on" (read
+    // 2026-12-07). 9 to 11 April: cash and sales nil on the 9th; the sale of 10,000 on the 10th
+    // gives cash Dr 10,000 and sales Cr 10,000 at the end of the 10th and of the 11th.
+    let worker = ApiWorker::spawn(setup("s43_tb_daily.ledgerly")).unwrap();
+    let period = Period::new(date!(2026 - 04 - 09), date!(2026 - 04 - 11)).unwrap();
+    let mut screen = ReportViewScreen::worker(ReportSource::worker(trial_balance(period))).unwrap();
+    settle(&mut screen, &worker);
+    screen.set_auto_columns(AutoColumns::Daily);
+    settle(&mut screen, &worker);
+    assert_eq!(
+        screen.report().columns,
+        [
+            "09-Apr-2026 Debit",
+            "09-Apr-2026 Credit",
+            "10-Apr-2026 Debit",
+            "10-Apr-2026 Credit",
+            "11-Apr-2026 Debit",
+            "11-Apr-2026 Credit"
+        ]
+    );
+    let e = ViewCell::Empty;
+    assert_eq!(
+        cells(&screen, "Cash"),
+        [
+            e.clone(),
+            e.clone(),
+            dr(10_000),
+            e.clone(),
+            dr(10_000),
+            e.clone()
+        ]
+    );
+    assert_eq!(
+        cells(&screen, "Sales"),
+        [e.clone(), e.clone(), e.clone(), cr(10_000), e, cr(10_000)]
+    );
+}
+
+#[test]
+fn daily_columns_follow_a_new_period() {
+    // provenance: derived, round s43. A new period has its own days, as quarters do (s39): 20
+    // and 21 May give two days, the rent of 3,000 paid on the 20th.
+    let worker = ApiWorker::spawn(setup("s43_tb_daily_period.ledgerly")).unwrap();
+    let period = Period::new(date!(2026 - 04 - 09), date!(2026 - 04 - 11)).unwrap();
+    let mut screen = ReportViewScreen::worker(ReportSource::worker(trial_balance(period))).unwrap();
+    settle(&mut screen, &worker);
+    screen.set_auto_columns(AutoColumns::Daily);
+    settle(&mut screen, &worker);
+    screen.set_period(Period::new(date!(2026 - 05 - 20), date!(2026 - 05 - 21)).unwrap());
+    settle(&mut screen, &worker);
+    assert_eq!(
+        screen.report().columns,
+        [
+            "20-May-2026 Debit",
+            "20-May-2026 Credit",
+            "21-May-2026 Debit",
+            "21-May-2026 Credit"
+        ]
+    );
+    let e = ViewCell::Empty;
+    assert_eq!(cells(&screen, "Rent"), [dr(3_000), e.clone(), dr(3_000), e]);
+}
+
+#[test]
+fn daily_balance_sheet_and_group_drill_show_each_days_closing_balances() {
+    // provenance: derived, round s43. 9 to 11 April: cash nil on the 9th, Dr 10,000 at the end
+    // of the 10th and the 11th (the sale on the 10th), on the balance sheet's assets side and in
+    // Cash-in-Hand's drill.
+    let worker = ApiWorker::spawn(setup("s43_bs_daily.ledgerly")).unwrap();
+    let period = Period::new(date!(2026 - 04 - 09), date!(2026 - 04 - 11)).unwrap();
+    let mut params = trial_balance(period);
+    params.kind = ReportKind::BalanceSheet;
+    let mut screen = ReportViewScreen::worker(ReportSource::worker(params.clone())).unwrap();
+    settle(&mut screen, &worker);
+    screen.set_auto_columns(AutoColumns::Daily);
+    settle(&mut screen, &worker);
+    assert_eq!(
+        screen.report().columns,
+        [
+            "09-Apr-2026 Liabilities",
+            "09-Apr-2026 Assets",
+            "10-Apr-2026 Liabilities",
+            "10-Apr-2026 Assets",
+            "11-Apr-2026 Liabilities",
+            "11-Apr-2026 Assets"
+        ]
+    );
+    let e = ViewCell::Empty;
+    assert_eq!(
+        cells(&screen, "Cash"),
+        [
+            e.clone(),
+            e.clone(),
+            e.clone(),
+            dr(10_000),
+            e.clone(),
+            dr(10_000)
+        ]
+    );
+    params.kind = ReportKind::GroupLedgers(group(ReservedGroup::CashInHand));
+    let mut drill = ReportViewScreen::worker(ReportSource::worker(params)).unwrap();
+    settle(&mut drill, &worker);
+    drill.set_auto_columns(AutoColumns::Daily);
+    settle(&mut drill, &worker);
+    assert_eq!(
+        cells(&drill, "Cash"),
+        [e.clone(), e.clone(), dr(10_000), e.clone(), dr(10_000), e]
+    );
+}
