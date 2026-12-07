@@ -355,6 +355,18 @@ fn fake_refused_server_port() -> &'static str {
     PORT.get_or_init(|| fake_server_mode(39421, "-10000.00", FakeMode::StockVoucher))
 }
 
+/// Round s48: the folder `einvoice.exported` writes to, set by `main`.
+static EINVOICE_OUT: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+
+/// Empties [`EINVOICE_OUT`], so each theme's `einvoice.exported` writes the same two files rather
+/// than finding the last theme's there.
+fn empty_einvoice_out(_: &mut ledgerly_app::AppCtx) {
+    if let Some(folder) = EINVOICE_OUT.get() {
+        let _ = std::fs::remove_dir_all(folder);
+        let _ = std::fs::create_dir_all(folder);
+    }
+}
+
 /// Round s47: a file exported from the other app (the import form, `TALLYMESSAGE` children) with
 /// the fake app's company and one journal, written once into the temporary folder; its path.
 fn fake_export_file_path() -> &'static str {
@@ -716,6 +728,9 @@ enum Fixture {
     /// The sample company with receipt RC/0219 moved to 14 Nov and the test provider naming it
     /// for the KSK INDORE line ([`godavari_bank_ai_file`]): the mock's `bank.ai-suggestions`.
     GodavariBankAi,
+    /// The sample company with the mock's two saved bank rules ([`godavari_bank_rules_file`]):
+    /// the mock's `bank.rules` and `bank.rule-voucher` (round s48).
+    GodavariBankRules,
     /// [`Fixture::GodavariAssistant`] with the capture's OCR reader ready, as when both model
     /// files are there and load: the mock's `ai.ai-settings.local-ready`.
     GodavariOcrReady,
@@ -945,6 +960,7 @@ impl Fixture {
             Fixture::GodavariCloudBill => Some(godavari_cloud_bill_file(dir)),
             Fixture::GodavariExplain => Some(godavari_explain_file(dir)),
             Fixture::GodavariBankAi => Some(godavari_bank_ai_file(dir)),
+            Fixture::GodavariBankRules => Some(godavari_bank_rules_file(dir)),
             Fixture::Main => Some(company_file(dir)),
             Fixture::New => Some(new_company_file(dir)),
             Fixture::Blank => Some(blank_company_file(dir)),
@@ -1123,6 +1139,7 @@ impl Fixture {
                     | Fixture::GodavariCloudBill
                     | Fixture::GodavariExplain
                     | Fixture::GodavariBankAi
+                    | Fixture::GodavariBankRules
                     | Fixture::GodavariOcrReady
                     | Fixture::GodavariOcrHeld
                     | Fixture::Main
@@ -1293,6 +1310,7 @@ impl Fixture {
             | Fixture::GodavariCloudBill
             | Fixture::GodavariExplain
             | Fixture::GodavariBankAi
+            | Fixture::GodavariBankRules
             | Fixture::GodavariOcrReady
             | Fixture::GodavariOcrHeld
             | Fixture::Main
@@ -2740,6 +2758,43 @@ const KSK_ROW: u32 = 23;
 /// days from the line and past the exact matcher's three, and given the NEFT bank details the
 /// seed leaves out of an uncleared line; the test provider names it for the line. The tier is
 /// this computer.
+/// The sample company with the mock's saved bank rules (`BANK_RULES` in
+/// `design/mock-v2/index.html`): 1, "SMS ALERT*" on a withdrawal to Bank charges; 2,
+/// "*CITY POWER*" on a withdrawal to Electricity.
+fn godavari_bank_rules_file(dir: &Path) -> Api {
+    use ledgerly_api::{LineDirection, MatchRule};
+    let mut api = godavari_company_file(dir);
+    let books = match api.books().unwrap() {
+        ledgerly_core::Outcome::Value(b) => b,
+        ledgerly_core::Outcome::Unsupported(u) => panic!("{u:?}"),
+    };
+    let named = |name: &str| {
+        books
+            .masters
+            .ledgers
+            .values()
+            .find(|l| l.name == name)
+            .unwrap()
+            .id
+    };
+    let rules = [
+        ("SMS ALERT*", named("Bank charges")),
+        ("*CITY POWER*", named("Electricity")),
+    ];
+    for (pattern, ledger) in rules {
+        let rule = MatchRule {
+            pattern: pattern.to_owned(),
+            ledger,
+            direction: Some(LineDirection::Withdrawal),
+        };
+        match api.add_bank_rule(&rule).unwrap() {
+            ledgerly_core::Outcome::Value(()) => {}
+            ledgerly_core::Outcome::Unsupported(u) => panic!("{u:?}"),
+        }
+    }
+    api
+}
+
 fn godavari_bank_ai_file(dir: &Path) -> Api {
     use ledgerly_api::{FixedAnswers, MatchSuggestion};
     use ledgerly_model::{BankAllocation, InstrumentKind};
@@ -6551,6 +6606,37 @@ fn light_shots() -> Vec<Shot> {
             .press(&[(Key::C, Modifiers::ALT)])
             .wait(5)
             .type_text("Staff welfare"),
+        // Round s48: Alt+C on the SMS ALERT line (the mock's L07), which saved rule 1 fits: the
+        // same dialog with Bank charges filled in from the rule.
+        shot("bank.rule-voucher", &[palette])
+            .query("Bank Reconciliation")
+            .then(&[(Key::Enter, NONE)])
+            .seek("Saptagiri Commercial Bank A/c")
+            .press(&[(Key::Enter, NONE)])
+            .wait(30)
+            .expect("Bank reconciliation: Saptagiri Commercial Bank A/c", None)
+            .press(&[
+                (Key::J, NONE),
+                (Key::J, NONE),
+                (Key::J, NONE),
+                (Key::J, NONE),
+                (Key::J, NONE),
+                (Key::J, NONE),
+            ])
+            .press(&[(Key::C, Modifiers::ALT)])
+            .wait(5)
+            .on(Fixture::GodavariBankRules),
+        // Round s48: Alt+R, the saved rules (the mock's two).
+        shot("bank.rules", &[palette])
+            .query("Bank Reconciliation")
+            .then(&[(Key::Enter, NONE)])
+            .seek("Saptagiri Commercial Bank A/c")
+            .press(&[(Key::Enter, NONE)])
+            .wait(30)
+            .expect("Bank reconciliation: Saptagiri Commercial Bank A/c", None)
+            .press(&[(Key::R, Modifiers::ALT)])
+            .wait(20)
+            .on(Fixture::GodavariBankRules),
         // Company setup (mock SCREENS.setup). The palette opens the wizard at Start; Enter goes on.
         // The true first launch: the shell as `main` builds it (`Shell::cold_start`), no company.
         shot("setup.welcome", &[]).on(Fixture::Cold),
@@ -6701,6 +6787,34 @@ fn light_shots() -> Vec<Shot> {
             .wait(30)
             .script_file(ScriptedFile::IrnBulkResult)
             .press(&[(Key::O, Modifiers::COMMAND)])
+            .wait(30)
+            .expect("e-Invoice", None),
+        // Round s48: Space marks SI/0401 and SI/0417 (the first and third pending rows), Ctrl+E
+        // opens the export card for the two.
+        shot("einvoice.export", &[palette])
+            .on(Fixture::GodavariEInvoicing)
+            .query("e-Invoice")
+            .then(&[(Key::Enter, NONE)])
+            .wait(30)
+            .press(&[(Key::Space, NONE)])
+            .press(&[(Key::J, NONE), (Key::J, NONE)])
+            .press(&[(Key::Space, NONE)])
+            .press(&[(Key::E, Modifiers::COMMAND)])
+            .expect_bar("e-Invoice", "Export for upload"),
+        // The same two exported to ~/Documents/e-invoice (emptied by `main` before the shots).
+        shot("einvoice.exported", &[palette])
+            .on(Fixture::GodavariEInvoicing)
+            .query("e-Invoice")
+            .then(&[(Key::Enter, NONE)])
+            .wait(30)
+            .press(&[(Key::Space, NONE)])
+            .press(&[(Key::J, NONE), (Key::J, NONE)])
+            .press(&[(Key::Space, NONE)])
+            .press(&[(Key::E, Modifiers::COMMAND)])
+            .press(&[(Key::End, NONE)])
+            .type_text("/e-invoice")
+            .app(empty_einvoice_out)
+            .press(&[(Key::A, Modifiers::COMMAND)])
             .wait(30)
             .expect("e-Invoice", None),
         // Ctrl+Enter opens the settings for editing.
@@ -10216,6 +10330,13 @@ fn main() -> eframe::Result<()> {
     // No image may show where the captures were taken: the output folder and its documents
     // folder show as ~/Documents/Ledgerly and ~/Documents.
     ledgerly_app::ui::capture::show_capture_paths(&out);
+    // Round s48: the folder `einvoice.exported` writes to (shown as ~/Documents/e-invoice), empty
+    // at the start of every run so each theme's shot writes the same two files.
+    let einvoice_out = out
+        .join(ledgerly_app::ui::capture::CAPTURE_DOCUMENTS)
+        .join("e-invoice");
+    let _ = EINVOICE_OUT.set(einvoice_out);
+    empty_einvoice_out(&mut ledgerly_app::AppCtx::default());
     use_capture_ocr(&out);
     let company = entries[0].company;
     let (shell, stage, held) = company.shell(&out);

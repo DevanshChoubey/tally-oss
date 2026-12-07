@@ -36,7 +36,14 @@
 //!   read as `ISREVERSECHARGEAPPLICABLE` inside `GSTDETAILS.LIST`, the export's spelling of the
 //!   other GST Details fields above; that spelling is derived, not observed in an export (pending
 //!   an observed capture). The books keep one undated flag, so dated entries that disagree are
-//!   refused; a ledger's GST details are not imported, so a ledger that says Yes is refused.
+//!   refused.
+//! - A ledger's GST details (round s48): the same page lists `GSTNatureofTransaction`,
+//!   `Taxability` and `IsReverseChargeApplicable` among the common GST Details fields (read
+//!   2026-12-07). They are read from the ledger's `GSTDETAILS.LIST` as for an item, with the
+//!   nature as `GSTNATUREOFTRANSACTION` holding the product's label (spelling derived, pending an
+//!   observed export). The books keep one undated classification per ledger, so only details that
+//!   agree on every date are imported (see [`ledger_gst`]); a ledger that says reverse charge Yes
+//!   with details that cannot be imported is refused.
 //! - Costing method: Average Cost "is the default costing method"
 //!   (<https://help.tallysolutions.com/costing-methods/>), so an item without `COSTINGMETHOD` is
 //!   valued at average cost; the names on that page are the values read.
@@ -62,8 +69,9 @@ use ledgerly_core::{
 use ledgerly_model::seed_godowns::MAIN_LOCATION;
 use ledgerly_model::{
     Address, BaseVoucherKind, Batch, CostAllocation, CostCategory, CostCentre, Godown,
-    GodownAllocation, GstHistory, InventoryLine, LedgerLine, Masters, OpeningStock, PartyDetails,
-    RegistrationType, StockGroup, StockItem, Taxability, Unit, UnitKind, ValuationMethod,
+    GodownAllocation, GstClassification, GstHistory, InventoryLine, LedgerLine, Masters,
+    NatureOfTransaction, OpeningStock, PartyDetails, RegistrationType, StockGroup, StockItem,
+    Taxability, Unit, UnitKind, ValuationMethod,
 };
 use ledgerly_tally_xml::masters::RawElement;
 use ledgerly_tally_xml::vouchers::{
@@ -637,24 +645,171 @@ pub(crate) fn reverse_charge_said(
     }
 }
 
-/// Refuses a ledger whose GST details say "Applicable for Reverse Charge" Yes: a ledger's GST
-/// details are not imported, so the mark would be lost and a purchase through the ledger taken as
-/// forward charge.
+/// The tag of the nature of transaction in a `GSTDETAILS.LIST` entry (module sources).
+const NATURE_TAG: &str = "GSTNATUREOFTRANSACTION";
+
+/// A ledger's GST details (round s48): its classification, and what was not imported, in words.
+///
+/// - "Applicable for Reverse Charge" as [`reverse_charge_said`];
+/// - the taxability and IGST rate when every `GSTDETAILS.LIST` entry gives the same Taxable
+///   taxability and rate (the books keep one undated classification per ledger, so a rate that
+///   changes on a date is not imported with either value); a taxable entry without its rate is
+///   left out with a note (the rate is not guessed);
+/// - the HSN/SAC from `HSNDETAILS.LIST` or `GSTDETAILS.LIST`;
+/// - the nature of transaction (`GSTNATUREOFTRANSACTION`) when every entry gives the same one the
+///   books know (System Inferred, Exports Taxable, Exports – LUT/Bond, Sales to SEZ – Taxable, Sales
+///   to SEZ – LUT/Bond); another nature is left out with a note, so a sale through the ledger asks
+///   the choice (IGST Act s.16(3)) rather than taking one.
+///
+/// A ledger whose details give no taxability (taken from its group), or dated ones that differ,
+/// has no classification here, with a note; such a ledger marked "Applicable for Reverse Charge"
+/// Yes is refused, since the mark lives in the classification and would be lost. Taxable details
+/// that do not say the flag are left out too, with a note: as for an item, a missing flag is never
+/// taken as No.
 ///
 /// # Errors
-/// [`MapError::Unsupported`] for such a ledger, and as [`reverse_charge_said`].
-pub(crate) fn refuse_ledger_reverse_charge(
+/// [`MapError::Unsupported`] and [`MapError::BadValue`] as above.
+pub(crate) fn ledger_gst(
     object: &str,
     extra: &[RawElement],
-) -> Result<(), MapError> {
-    match reverse_charge_said(object, extra)? {
-        Some(true) => Err(unsupported(
-            format!("{object} is set \"Applicable for Reverse Charge\" in its GST details"),
-            "a ledger's GST details are not imported yet, so the mark would be lost and a \
-             purchase through the ledger taken as forward charge; create the ledger here with its \
-             GST details instead (pending)",
-        )),
-        Some(false) | None => Ok(()),
+) -> Result<(Option<GstClassification>, Vec<String>), MapError> {
+    let reverse_charge = reverse_charge_said(object, extra)?;
+    let entries: Vec<&RawElement> = children(extra, "GSTDETAILS.LIST").collect();
+    let mut notes = Vec::new();
+    let mut said: Vec<(Option<String>, Option<Rate>)> = Vec::new();
+    for details in &entries {
+        let taxability = extra_text(&details.children, "TAXABILITY").map(clean);
+        let rate = igst_rate(object, details)?;
+        said.push((taxability, rate));
+    }
+    let agreed = agreed_details(&said, &mut notes);
+    let taxability = match agreed {
+        None => None,
+        Some((None, _)) => {
+            notes.push(
+                "its GST details are taken from its group, which is not imported: set the \
+                 ledger's GST details here"
+                    .to_owned(),
+            );
+            None
+        }
+        Some((Some(text), rate)) if text == "Taxable" => Some((Taxability::Taxable, rate)),
+        Some((Some(text), _)) => {
+            notes.push(format!(
+                "GST taxability '{text}' is not imported: set the ledger's GST details here"
+            ));
+            None
+        }
+    };
+    let Some((taxability, rate_percent)) = taxability else {
+        if reverse_charge == Some(true) {
+            return Err(unsupported(
+                format!("{object} is set \"Applicable for Reverse Charge\" in its GST details"),
+                "its taxability and rate cannot be imported (see the notes), and the mark is held \
+                 with them, so it would be lost and a purchase through the ledger taken as forward \
+                 charge; create the ledger here with its GST details instead",
+            ));
+        }
+        return Ok((None, notes));
+    };
+    // As for an item, a flag the details leave out is never taken as No; the mark lives in the
+    // classification, so the classification is left out with it.
+    let Some(reverse_charge) = reverse_charge else {
+        notes.push(
+            "its GST details do not say whether \"Applicable for Reverse Charge\" is Yes or No, \
+             so they are not imported: set the ledger's GST details here"
+                .to_owned(),
+        );
+        return Ok((None, notes));
+    };
+    let nature = ledger_nature(&entries, &mut notes);
+    Ok((
+        Some(GstClassification {
+            hsn: item_hsn(object, extra)?,
+            taxability,
+            rate_percent,
+            nature,
+            reverse_charge,
+        }),
+        notes,
+    ))
+}
+
+/// The one taxability and rate every dated entry gives; `None` with a note when an entry is
+/// taxable without its rate, or the entries differ.
+fn agreed_details(
+    said: &[(Option<String>, Option<Rate>)],
+    notes: &mut Vec<String>,
+) -> Option<(Option<String>, Option<Rate>)> {
+    match said.split_first() {
+        None => None,
+        // The rate is not guessed: the ledger comes in without its details (refused below only
+        // when it says reverse charge Yes).
+        Some(_)
+            if said
+                .iter()
+                .any(|(t, r)| t.as_deref() == Some("Taxable") && r.is_none()) =>
+        {
+            notes.push(
+                "its taxable GST details have no IGST rate, so they are not imported: set the \
+                 ledger's GST details here"
+                    .to_owned(),
+            );
+            None
+        }
+        Some((first, rest)) if rest.iter().all(|s| s == first) => Some(first.clone()),
+        Some(_) => {
+            notes.push(
+                "its dated GST details differ; the books keep one undated classification per \
+                 ledger, so none is imported: set the ledger's GST details here"
+                    .to_owned(),
+            );
+            None
+        }
+    }
+}
+
+/// The nature of transaction every entry gives, when the books know it; a note otherwise.
+fn ledger_nature(entries: &[&RawElement], notes: &mut Vec<String>) -> Option<NatureOfTransaction> {
+    let said: Vec<Option<String>> = entries
+        .iter()
+        .map(|d| extra_text(&d.children, NATURE_TAG).map(clean))
+        .collect();
+    let first = said.first().cloned().flatten();
+    if said.iter().any(|s| *s != first) {
+        notes.push(
+            "its dated GST details differ on the nature of transaction; none is imported"
+                .to_owned(),
+        );
+        return None;
+    }
+    let text = first?;
+    let nature = nature_of(&text);
+    if nature.is_none() {
+        notes.push(format!(
+            "nature of transaction '{text}' is not one the books know; it is not imported"
+        ));
+    }
+    nature
+}
+
+/// The nature of transaction named `text`, as the product labels it (any case; a dash may be a
+/// hyphen or an en dash, with any spacing around it).
+fn nature_of(text: &str) -> Option<NatureOfTransaction> {
+    let words: String = text
+        .replace('\u{2013}', "-")
+        .replace('-', " - ")
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .to_lowercase();
+    match words.as_str() {
+        "system inferred" => Some(NatureOfTransaction::SystemInferred),
+        "exports taxable" => Some(NatureOfTransaction::ExportsTaxable),
+        "exports - lut/bond" => Some(NatureOfTransaction::ExportsLutBond),
+        "sales to sez - taxable" => Some(NatureOfTransaction::SalesToSezTaxable),
+        "sales to sez - lut/bond" => Some(NatureOfTransaction::SalesToSezLutBond),
+        _ => None,
     }
 }
 

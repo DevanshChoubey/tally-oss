@@ -280,3 +280,12 @@ Coordinator ruling (2026-12-07): a table that scrolls sideways keeps the ledger'
 | Step-by-step import, step 4: the mapping refuses the company; Import disabled (round s46) | import.wizard-map-refused | built (round s47: app capture from a fake app with a voucher holding a stock line) |
 | Step-by-step import, step 4 done: the import's summary, Enter checks (round s46) | import.wizard-pulled | built |
 | Step-by-step import, step 5: the check against the other app, Ctrl+P prints (round s46) | import.wizard-reconcile | built |
+
+## Round s48
+
+| Behaviour | Mock state | App |
+|---|---|---|
+| Bank reconciliation, Alt+C on a line a saved rule fits: the voucher from the line with the rule's ledger filled in and the rule named | bank.rule-voucher | built (s48_bank_rules_screen; app capture) |
+| Bank reconciliation, Alt+R: the saved rules in order, a new rule (pattern, which lines, ledger), Ctrl+A adds, Alt+D removes | bank.rules | built (s48_bank_rules_screen; app capture) |
+| e-Invoice, Space marks pending invoices and Ctrl+E opens the export card (count, numbers, folder) | einvoice.export | built (s48_einvoice_export_screen; app capture) |
+| e-Invoice, Ctrl+A exports one JSON file per invoice to the folder and lists each file or why not | einvoice.exported | built (s48_einvoice_export_screen, s48_einvoice_bulk_export; app capture) |

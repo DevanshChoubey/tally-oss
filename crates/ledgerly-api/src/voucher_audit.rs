@@ -16,7 +16,7 @@
 use ledgerly_core::{Date, DrCr, EventSeq, OffsetDateTime, Outcome, Paise, VoucherId};
 use ledgerly_store::{AuditRecord, Event};
 
-use crate::day_book_meta::{Entry, EntryOrigin, accepted_drafts, entry};
+use crate::day_book_meta::{Entry, EntryOrigin, accepted_drafts, entry, rule_vouchers};
 use crate::error::ApiError;
 use crate::facade::Api;
 
@@ -168,6 +168,9 @@ pub(crate) fn audit_of(records: &[AuditRecord], id: VoucherId) -> Option<Voucher
     let (record, mut who_how) = posted?;
     if let Some(feature) = accepted_drafts(records).get(&id) {
         who_how.origin = EntryOrigin::AcceptedDraft(*feature);
+    }
+    if rule_vouchers(records).contains(&id) {
+        who_how.origin = EntryOrigin::BankRule;
     }
     Some(VoucherAudit {
         entered_by: who_how.by,

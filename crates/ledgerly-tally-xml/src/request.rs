@@ -42,10 +42,11 @@ const COMMON_FETCH: &str = "GUID, AlterID, Name, Parent";
 /// Ledger fields fetched in addition (names as in research 08 section 2.3 example b), with the
 /// party details the importer reads (S23), named as the tags of an exported ledger, and the GST
 /// Details aggregate (S24), whose "Applicable for Reverse Charge" the importer checks
-/// (<https://help.tallysolutions.com/what-are-the-changes-in-xml-tags/>, read 2026-11-29).
+/// (<https://help.tallysolutions.com/what-are-the-changes-in-xml-tags/>, read 2026-11-29), and
+/// (S48) the HSN details, as for a stock item, now that a ledger's GST details are imported.
 const LEDGER_FETCH: &str = "GUID, AlterID, Name, Parent, OpeningBalance, PartyGSTIN, \
 LedStateName, IncomeTaxNumber, Address.*, Pincode, CountryName, GSTRegistrationType, \
-IsBillWiseOn, IsCostCentresOn, GSTDetails.*";
+IsBillWiseOn, IsCostCentresOn, GSTDetails.*, HSNDetails.*";
 /// Stock item fields the importer reads (S23), named as the tags of an exported stock item
 /// ("Export Data from Tally Prime Using XML",
 /// <https://blog.ghanshyamdigital.com/how-to-use-xml-requests-for-exporting-data-from-tally-prime>,

@@ -14,7 +14,7 @@ use egui_extras::{Column, Size, StripBuilder, TableRow};
 
 use super::import;
 use super::{
-    BankScreen, BrsRow, BrsRowKind, BrsVerdict, Flow, LineState, LineStatus, PAGE_TITLE,
+    BankScreen, BrsRow, BrsRowKind, BrsVerdict, Flow, LineState, LineStatus, PAGE_TITLE, RuleHint,
     SettingsRequest, SuggestionView, Tab, brs_line_height, confidence_label_in, format_flow,
     format_line_date, kind_label_in, status_label_in,
 };
@@ -95,6 +95,8 @@ enum KeyCmd {
     Export,
     /// Alt+C: a voucher from the focused line (round s32).
     CreateVoucher,
+    /// Alt+R: the saved bank rules (round s48).
+    Rules,
     /// A: the AI suggestions tab, or back to all lines.
     AiTab,
     /// Y on an assistant's suggestion: accept it.
@@ -118,6 +120,9 @@ fn read_keys(ui: &Ui, manual_open: bool, statement_tab: bool, ai: AiKeys) -> Vec
     ui.input_mut(|i| {
         let none = egui::Modifiers::NONE;
         // Before the bare C below: a key with no modifiers also matches C pressed with Alt.
+        if !manual_open && i.consume_key(egui::Modifiers::ALT, egui::Key::R) {
+            out.push(KeyCmd::Rules);
+        }
         if !manual_open && i.consume_key(egui::Modifiers::ALT, egui::Key::C) {
             out.push(KeyCmd::CreateVoucher);
         }
@@ -182,14 +187,19 @@ fn suggestion_badge(kind: MatchKind) -> BadgeKind {
 fn match_badge(
     line: &LineState,
     suggestion: Option<&SuggestionView>,
+    rule: Option<&RuleHint>,
     tr: &Tr,
 ) -> (BadgeKind, String) {
     match line.status {
         LineStatus::Matched => (BadgeKind::Ok, status_label_in(line.status, tr)),
         LineStatus::Skipped => (BadgeKind::Neutral, status_label_in(line.status, tr)),
-        LineStatus::Pending => match suggestion {
-            Some(s) => (suggestion_badge(s.kind), kind_label_in(s.kind, tr)),
-            None => (BadgeKind::Warn, status_label_in(line.status, tr)),
+        LineStatus::Pending => match (suggestion, rule) {
+            (Some(s), _) => (suggestion_badge(s.kind), kind_label_in(s.kind, tr)),
+            (None, Some(_)) => (
+                suggestion_badge(MatchKind::Rule),
+                kind_label_in(MatchKind::Rule, tr),
+            ),
+            (None, None) => (BadgeKind::Warn, status_label_in(line.status, tr)),
         },
     }
 }
@@ -201,16 +211,22 @@ fn line_name(cells: &[&str]) -> String {
 }
 
 /// The action column of a statement line.
-fn action_text(line: &LineState, suggestion: Option<&SuggestionView>, tr: &Tr) -> String {
+fn action_text(
+    line: &LineState,
+    suggestion: Option<&SuggestionView>,
+    rule: Option<&RuleHint>,
+    tr: &Tr,
+) -> String {
     match line.status {
         LineStatus::Matched => tr.t("bank.action.matched_by_you"),
         LineStatus::Skipped => tr.t("bank.action.set_aside"),
-        LineStatus::Pending => match suggestion {
-            Some(s) => tr.tf(
+        LineStatus::Pending => match (suggestion, rule) {
+            (Some(s), _) => tr.tf(
                 "bank.action.matches",
                 &[("voucher", s.voucher_label.as_str())],
             ),
-            None => tr.t("bank.action.by_hand"),
+            (None, Some(hint)) => super::rules::action_words(hint, line.view.flow, tr),
+            (None, None) => tr.t("bank.action.by_hand"),
         },
     }
 }
@@ -245,12 +261,15 @@ fn text_cell(ui: &mut Ui, text: &str, muted: bool, place: CellPlace) {
 impl BankScreen {
     /// Draws the whole screen for one frame, and applies the keys and clicks it produced.
     pub(super) fn draw(&mut self, ui: &mut Ui) {
-        let dialog_open = self.voucher.is_some();
-        if dialog_open {
+        let dialog_open = self.voucher.is_some() || self.rules.is_some();
+        if self.rules.is_some() {
+            self.rules_keys(ui);
+        } else if self.voucher.is_some() {
             self.voucher_keys(ui);
         }
         self.draw_screen(ui, dialog_open);
         self.draw_voucher(ui);
+        self.draw_rules(ui);
         self.draw_said(ui.ctx());
     }
 
@@ -422,6 +441,7 @@ impl BankScreen {
                     let _ = self.open_voucher_dialog();
                 }
             }
+            KeyCmd::Rules => self.open_rules(),
         }
     }
 
@@ -722,6 +742,7 @@ impl BankScreen {
             return;
         };
         let suggestion = self.suggestion_for(line.view.line_no);
+        let rule = self.rule_hint(line.view.line_no);
         let selected = i == self.focus_index();
         row.set_selected(selected);
         let amount = format::amount(line.view.amount);
@@ -729,9 +750,9 @@ impl BankScreen {
             Flow::Out => (amount.as_str(), ""),
             Flow::In => ("", amount.as_str()),
         };
-        let (kind, text) = match_badge(line, suggestion, &self.tr);
+        let (kind, text) = match_badge(line, suggestion, rule, &self.tr);
         let date = format_line_date(line.view.date);
-        let action = action_text(line, suggestion, &self.tr);
+        let action = action_text(line, suggestion, rule, &self.tr);
         let pad = CellPlace::Left(table::CELL_PAD_X);
         let gap = crate::theme::SPACE_1;
         row.col(|ui| {
@@ -869,6 +890,16 @@ impl BankScreen {
                     events.push(UiEvent::Skip(index));
                 }
             });
+        } else if let Some(hint) = self.rule_hint(line.view.line_no) {
+            ui.horizontal(|ui| {
+                badge(
+                    ui,
+                    suggestion_badge(MatchKind::Rule),
+                    &kind_label_in(MatchKind::Rule, &self.tr),
+                );
+            });
+            ui.label(super::rules::action_words(hint, line.view.flow, &self.tr));
+            ui.weak(self.tr.t("bank.rules.never_posts"));
         } else {
             ui.weak(self.tr.t("bank.pending.no_suggestion"));
             let by_hand = self.tr.t("bank.key.match_by_hand");

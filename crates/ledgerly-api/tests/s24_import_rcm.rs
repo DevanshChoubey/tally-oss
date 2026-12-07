@@ -27,9 +27,10 @@ use std::path::{Path, PathBuf};
 use ledgerly_api::{
     Api, ApiError, Command, FileImportSummary, ImportSummary, MasterBehaviour, XmlImport,
 };
-use ledgerly_core::{CancelToken, Clock, CompanyId, Outcome, StateCode};
+use ledgerly_core::{CancelToken, Clock, CompanyId, Decimal, Outcome, Rate, StateCode};
 use ledgerly_model::{
-    Address, Books, Company, EntityKind, Features, NegativeStockPolicy, StockItem,
+    Address, Books, Company, EntityKind, Features, Ledger, NegativeStockPolicy, StockItem,
+    Taxability,
 };
 use ledgerly_tally_bridge::{TallyTransport, TransportError};
 use time::OffsetDateTime;
@@ -77,6 +78,15 @@ fn books(api: &Api) -> Books {
         Outcome::Value(b) => b,
         Outcome::Unsupported(u) => panic!("books unsupported: {u:?}"),
     }
+}
+
+fn ledger(b: &Books, name: &str) -> Ledger {
+    b.masters
+        .ledgers
+        .values()
+        .find(|l| l.name == name)
+        .unwrap_or_else(|| panic!("no ledger {name}"))
+        .clone()
 }
 
 fn item(b: &Books, name: &str) -> StockItem {
@@ -341,7 +351,7 @@ fn modify_with_new_data_takes_the_flag_the_file_says() {
 }
 
 #[test]
-fn a_file_ledger_whose_gst_details_say_reverse_charge_is_refused() {
+fn a_file_ledger_whose_gst_details_say_reverse_charge_is_imported_marked() {
     let (dir, mut api) = setup();
     let body = format!(
         "<LEDGER Action=\"Create\"><NAME>Legal Fees</NAME><PARENT>Indirect Expenses</PARENT>{}\
@@ -356,17 +366,22 @@ fn a_file_ledger_whose_gst_details_say_reverse_charge_is_refused() {
         MasterBehaviour::IgnoreDuplicates,
         &body,
     );
-    // derived: a ledger's GST details are not imported, so its Yes would be lost and a purchase
-    // through it taken as forward charge: that ledger is an exception. The No ledger loses
-    // nothing that marks a purchase, and is created.
-    assert_eq!((s.created, s.errors), (1, 1), "{s}");
-    assert_eq!(s.exceptions[0].object, "ledger 'Legal Fees'");
-    assert!(
-        s.exceptions[0]
-            .reason
-            .contains("Applicable for Reverse Charge"),
-        "{s}"
-    );
+    // derived (round s48): a ledger's GST details are imported (taxable, IGST 5% on the `Any`
+    // state, the one date they give), the Yes with them, so a purchase through Legal Fees is
+    // marked reverse charge; Rent's No is held as not applicable. Before s48 the Yes ledger was
+    // refused, since the details were not imported and the mark would have been lost.
+    assert_eq!((s.created, s.errors), (2, 0), "{s}");
+    let b = books(&api);
+    let gst = |name: &str| {
+        ledger(&b, name)
+            .gst
+            .unwrap_or_else(|| panic!("{name}: no GST"))
+    };
+    let legal = gst("Legal Fees");
+    assert!(legal.reverse_charge);
+    assert_eq!(legal.taxability, Taxability::Taxable);
+    assert_eq!(legal.rate_percent, Some(Rate(Decimal::from(5))));
+    assert!(!gst("Rent").reverse_charge);
 }
 
 // ------------------------------------------------------------------------------------------
@@ -522,7 +537,7 @@ fn a_pull_again_takes_no_when_the_export_says_no() {
 }
 
 #[test]
-fn the_live_pull_refuses_a_ledger_whose_gst_details_say_reverse_charge() {
+fn the_live_pull_reads_a_ledgers_reverse_charge_from_its_gst_details() {
     let (_dir, mut api) = live_setup();
     let export = Fake {
         ledgers: format!(
@@ -533,16 +548,13 @@ fn the_live_pull_refuses_a_ledger_whose_gst_details_say_reverse_charge() {
         ),
         stock_items: String::new(),
     };
-    match api.import_tally_with(&export, "Test Traders", &CancelToken::new()) {
-        // derived: the ledger's mark cannot be held, so the pull is refused, nothing written.
-        Ok(Outcome::Unsupported(u)) => {
-            assert!(u.what.contains("Legal Fees"), "{u:?}");
-            assert!(
-                u.reason.contains("Applicable for Reverse Charge")
-                    || u.what.contains("Applicable for Reverse Charge"),
-                "{u:?}"
-            );
-        }
-        other => panic!("expected a refusal, got {other:?}"),
-    }
+    committed(api.import_tally_with(&export, "Test Traders", &CancelToken::new()));
+    // derived (round s48): as the file import above, the details and their Yes are imported.
+    // Before s48 the pull was refused, since the mark could not be held.
+    let legal = ledger(&books(&api), "Legal Fees")
+        .gst
+        .expect("Legal Fees has GST details");
+    assert!(legal.reverse_charge);
+    assert_eq!(legal.taxability, Taxability::Taxable);
+    assert_eq!(legal.rate_percent, Some(Rate(Decimal::from(5))));
 }

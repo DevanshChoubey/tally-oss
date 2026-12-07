@@ -18,6 +18,7 @@ pub mod cmp08;
 pub(crate) mod create_on_top;
 pub mod currencies;
 pub mod einvoice;
+pub mod einvoice_export;
 pub mod entry_print;
 pub mod gate;
 pub mod godown_spread;

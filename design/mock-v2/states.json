@@ -1106,6 +1106,20 @@
    "description": "Ctrl+O read the IRP's bulk-generation result: each row says whether its IRN was recorded and why not; the recorded invoice moves to IRN Generated."
   },
   {
+   "id": "einvoice.export",
+   "kind": "happy",
+   "hash": "screen=einvoice&state=export",
+   "title": "e-Invoice report, offline export",
+   "description": "Space marks pending invoices; Ctrl+E asks to export the marked ones (all pending when none is marked), one e-invoice JSON file each, to a folder; Ctrl+A exports."
+  },
+  {
+   "id": "einvoice.exported",
+   "kind": "happy",
+   "hash": "screen=einvoice&state=exported",
+   "title": "e-Invoice report, exported",
+   "description": "The export wrote one JSON file per invoice that maps and lists any it could not write with the reason; the files go to the IRP's bulk upload page."
+  },
+  {
    "id": "einvoice.settings",
    "kind": "happy",
    "hash": "screen=einvoice&state=settings",
@@ -1853,6 +1867,20 @@
    "hash": "screen=bank&state=create-voucher",
    "title": "Bank, voucher from a statement line",
    "description": "Alt+C on a line the books do not have: a payment for a withdrawal or a receipt for a deposit, dated the line's date, with the ledger and narration to fill in; saving posts it and matches it to the line."
+  },
+  {
+   "id": "bank.rule-voucher",
+   "kind": "happy",
+   "hash": "screen=bank&state=rule-voucher",
+   "title": "Bank, voucher from a saved rule",
+   "description": "Alt+C on a line a saved rule fits: the voucher from a bank line, with the ledger filled from the rule. Saving with that ledger posts it and matches it to the line; the day book shows it as from a bank rule."
+  },
+  {
+   "id": "bank.rules",
+   "kind": "happy",
+   "hash": "screen=bank&state=rules",
+   "title": "Bank rules",
+   "description": "Alt+R: the saved rules in the order they are tried (narration pattern, withdrawals or deposits, ledger), and a new rule to add. A rule only suggests a ledger; each change is kept with the company and audited."
   },
   {
    "id": "bank.brs",

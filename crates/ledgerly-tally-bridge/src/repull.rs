@@ -12,8 +12,8 @@
 //!   a batch by item and name, as they carry no GUID) and that has not changed gives no event, so
 //!   the same export pulled twice commits nothing;
 //! - a changed one is altered in place and keeps its id. Fields the export does not carry keep
-//!   the company's value: a ledger's aliases, bank, tax and GST details, reserved role and
-//!   ineligible-credit flag; a voucher type's numbering and abbreviation; a unit's UQC; a stock
+//!   the company's value: a ledger's aliases, bank and tax details, GST details when the export
+//!   has none (round s48), reserved role and ineligible-credit flag; a voucher type's numbering and abbreviation; a unit's UQC; a stock
 //!   item's alternate unit, standard costs, HSN and GST history when the export has none, and its
 //!   "Applicable for Reverse Charge" when the export does not say it; a
 //!   voucher's series, dates of supply and payment, place of supply, reverse charge, reference
@@ -639,7 +639,9 @@ mod merge {
             },
             bank: base.bank.clone(),
             tax: base.tax,
-            gst: base.gst.clone(),
+            // Round s48: the export's GST details when it gives them (`stock::ledger_gst`), the
+            // company's otherwise.
+            gst: fresh.gst.clone().or_else(|| base.gst.clone()),
             reserved: base.reserved.or(fresh.reserved),
             ineligible_itc: base.ineligible_itc,
             ..fresh.clone()

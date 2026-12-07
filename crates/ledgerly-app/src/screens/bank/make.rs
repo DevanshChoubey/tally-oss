@@ -10,6 +10,10 @@
 //! line's date), the ledger to type and the narration, filled from the line. Ctrl+A saves through
 //! [`ledgerly_api::Api::voucher_from_bank_line`], which posts the voucher and matches it to the
 //! line in one commit; the line then shows as matched. Esc goes back with nothing saved.
+//!
+//! Round s48: on a line a saved bank rule fits, the dialog opens with the rule's ledger filled in
+//! and the rule named under it (mock `bank.rule-voucher`); the toast says when the API recorded the
+//! save as the rule's.
 
 use egui::{Area, Frame, Margin, Order, RichText, Sense, Stroke, Ui, pos2};
 use ledgerly_api::{Api, BankLineVoucher};
@@ -43,11 +47,13 @@ pub(super) struct VoucherDialog {
     /// The line's amount, as the statement gives it.
     amount: Paise,
     /// Money in (a receipt) or out (a payment).
-    flow: Flow,
+    pub(super) flow: Flow,
     /// The ledger name, as typed.
     pub(super) ledger: String,
     /// The narration, filled with the line's words.
     pub(super) narration: String,
+    /// The saved rule that filled the ledger, named under it (round s48).
+    pub(super) rule: Option<super::RuleHint>,
     /// Why the last save was refused, shown under the fields.
     pub(super) error: Option<String>,
     /// A save is running on the worker.
@@ -74,10 +80,13 @@ pub(super) struct MakeRequest {
     line_no: u32,
     ledger: String,
     narration: String,
+    /// The number of the rule that filled the ledger, if one did.
+    rule: Option<usize>,
 }
 
-/// The line, and the saved voucher's type and number in words or why it was not saved.
-pub(super) type MakeAnswer = (u32, Result<Outcome<String>, String>);
+/// The line, the rule that filled the ledger, and the saved voucher's type and number in words
+/// with whether its match is a rule match, or why it was not saved.
+pub(super) type MakeAnswer = (u32, Option<usize>, Result<Outcome<(String, bool)>, String>);
 
 impl BankScreen {
     /// Opens the dialog for a voucher from the focused line (Alt+C).
@@ -99,6 +108,7 @@ impl BankScreen {
         if self.suggestion_for(line_no).is_some() {
             return Err(BankScreenError::HasSuggestion { line_no });
         }
+        let rule = self.rule_hint(line_no).cloned();
         let Some(line) = self.lines.iter().find(|l| l.view.line_no == line_no) else {
             return Err(BankScreenError::UnknownLine { line_no });
         };
@@ -109,8 +119,12 @@ impl BankScreen {
             description: view.description.clone(),
             amount: view.amount,
             flow: view.flow,
-            ledger: String::new(),
+            ledger: rule
+                .as_ref()
+                .and_then(|r| r.ledger_name.clone())
+                .unwrap_or_default(),
             narration: view.description.trim().to_owned(),
+            rule,
             error: None,
             saving: false,
             focused: false,
@@ -179,6 +193,7 @@ impl BankScreen {
             line_no: d.line_no,
             ledger: d.ledger.trim().to_owned(),
             narration: d.narration.clone(),
+            rule: d.rule.as_ref().map(|r| r.rule),
         };
         if let Some(run) = self.run.as_mut() {
             run.make_pending = Some(request);
@@ -197,7 +212,7 @@ impl BankScreen {
             return;
         };
         run.make.start(handle, move |api| {
-            (request.line_no, make_voucher(api, &request))
+            (request.line_no, request.rule, make_voucher(api, &request))
         });
     }
 
@@ -211,9 +226,9 @@ impl BankScreen {
         };
         match done {
             Done::Lost => failed(self, super::worker::LOST.to_owned()),
-            Done::Ready((_, Err(text))) => failed(self, text),
-            Done::Ready((_, Ok(Outcome::Unsupported(u)))) => failed(self, unsupported_text(&u)),
-            Done::Ready((line_no, Ok(Outcome::Value(voucher)))) => {
+            Done::Ready((_, _, Err(text))) => failed(self, text),
+            Done::Ready((_, _, Ok(Outcome::Unsupported(u)))) => failed(self, unsupported_text(&u)),
+            Done::Ready((line_no, rule, Ok(Outcome::Value((voucher, by_rule))))) => {
                 self.voucher = None;
                 crate::shell::submit::note_changed();
                 for line in &mut self.lines {
@@ -225,13 +240,21 @@ impl BankScreen {
                     run.matched.insert(line_no);
                     run.want_load = true;
                 }
-                let text = self.tr.tf(
-                    "bank.voucher.saved",
-                    &[
-                        ("voucher", voucher.as_str()),
-                        ("line", &line_no.to_string()),
-                    ],
-                );
+                let line = line_no.to_string();
+                let text = match rule.filter(|_| by_rule) {
+                    Some(rule) => self.tr.tf(
+                        "bank.rules.saved",
+                        &[
+                            ("voucher", voucher.as_str()),
+                            ("rule", &rule.to_string()),
+                            ("line", &line),
+                        ],
+                    ),
+                    None => self.tr.tf(
+                        "bank.voucher.saved",
+                        &[("voucher", voucher.as_str()), ("line", &line)],
+                    ),
+                };
                 self.said = Some((text, None));
             }
         }
@@ -264,8 +287,8 @@ impl BankScreen {
 const SAID_SECONDS: f64 = 6.0;
 
 /// Finds the typed ledger by name or alias (any case) and saves the voucher. Returns the voucher's
-/// type and number in words.
-fn make_voucher(api: &mut Api, request: &MakeRequest) -> Result<Outcome<String>, String> {
+/// type and number in words, and whether the API recorded its match as a rule match.
+fn make_voucher(api: &mut Api, request: &MakeRequest) -> Result<Outcome<(String, bool)>, String> {
     let books = match api.books().map_err(|e| e.to_string())? {
         Outcome::Value(books) => books,
         Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
@@ -302,9 +325,15 @@ fn make_voucher(api: &mut Api, request: &MakeRequest) -> Result<Outcome<String>,
         .get(&posted.type_id)
         .map_or_else(String::new, |t| t.name.clone());
     let number = crate::ui::format::voucher_name(posted.number.as_deref(), posted.id.0);
-    Ok(Outcome::Value(
+    let by_rule = api
+        .bank_matches(request.statement)
+        .map_err(|e| e.to_string())?
+        .iter()
+        .any(|m| m.vouchers == [posted.id] && m.kind == ledgerly_model::MatchKind::Rule);
+    Ok(Outcome::Value((
         format!("{type_name} {number}").trim().to_owned(),
-    ))
+        by_rule,
+    )))
 }
 
 /// Draws the dialog over a scrim.
@@ -389,7 +418,11 @@ fn fields(ui: &mut Ui, d: &mut VoucherDialog, bank: &str, tr: &Tr) -> DialogChoi
         ledger.request_focus();
         d.focused = true;
     }
-    para(ui, &tr.t("bank.voucher.ledger_meta"), TEXT_META, t.text_3);
+    let meta = d.rule.as_ref().map_or_else(
+        || tr.t("bank.voucher.ledger_meta"),
+        |hint| super::rules::filled_note(hint, d.flow, tr),
+    );
+    para(ui, &meta, TEXT_META, t.text_3);
     ui.add_space(8.0);
     let narration_label = tr.t("bank.voucher.narration");
     para(ui, &narration_label, TEXT_META, t.text_2);

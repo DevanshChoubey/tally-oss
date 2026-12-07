@@ -116,10 +116,10 @@ Classes:
   through the bill reader. The product has no attachment of its own (round s32: a search of
   help.tallysolutions.com on 2026-12-06 finds only its document reader, "Docs by Ira", which makes
   vouchers from documents).
-- **FIX** the voucher view's Audit card shows no bank rule: the mock's "Bank rule" is a voucher a
-  saved match rule posts from a line (its L07, "SMS ALERT" to Bank charges). Round s32 builds the
-  voucher from a line by hand (`Api::voucher_from_bank_line`); a rule suggestion is still not
-  offered on the bank screen, so no voucher comes from a rule yet.
+- **FIXED (round s48)** the voucher view's Audit card names a voucher saved from a bank line with
+  a saved rule's ledger: "Created <date> by <user>, from a bank line by a saved rule." (the mock's
+  Audit card corrected in s48: it said "from an AI draft (Bank rule)"). See the bank
+  reconciliation section for the rules.
 - **DELIBERATE** the capture company (Fictional Traders) is small, so its statement is shorter.
 
 ## Profit and loss and report tables (`profit-and-loss.*`, `trial-balance.*`, `outstanding.*`, `stock-summary.*`, `audit.*`)
@@ -152,8 +152,10 @@ Classes:
   Origin cell is the mock's AI badge with the reader's words: "Plain-words draft, accepted", "Bill
   photo draft, accepted" (index.html day book, `v.ai + ', accepted'`); the voucher view says it came
   from an AI draft.
-- **LATER (AI)** and **FIX** no attachment or bank rule is stored on a voucher ("Image attached", "Bank rule" in
-  the mock). The Godavari capture fixture posts every voucher by hand, so `day-book.month` shows no
+- **LATER (AI)** no attachment is stored on a voucher ("Image attached" in the mock). **FIXED (round
+  s48)** a voucher saved from a statement line with the ledger a saved bank rule suggested shows
+  "Bank rule" as its Origin, a neutral badge as the mock draws it (its live match is a rule match;
+  `s48_bank_rules`, `day_book::origin_badge`). The Godavari capture fixture posts every voucher by hand, so `day-book.month` shows no
   AI badge where the mock has two (PY/0315, PB/0141); the badge is tested in
   `s21_ai_drafts::an_accepted_draft_shows_its_reader_as_the_day_book_origin` and the
   `day_book::origin_badge` unit test. Round s32 audit: an image comes only from the bill reader
@@ -323,13 +325,25 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   pull); one with no rate here (details from its stock group) is created with a note naming the
   flag, and prices nothing until its rate and flag are set; an item the company already holds
   keeps its own flag under Modify with New Data and a pull again.
-- **FIX** a ledger's GST details from the XML import or live pull (the ledger comes in
-  without them): a ledger whose GST details say "Applicable for Reverse Charge" Yes is refused (an
-  exception in the file import, the whole pull in the live pull), so its mark is never lost. Stock
-  group and account group GST details are not read either; an item or ledger whose GST details
-  come from its group has no rate here, and its tax is refused until it is set.
-  Round s32 audit: the tags are on the page the line names: our own feature, not a missing source;
-  it waits for a round.
+- **FIXED** (round s48) a ledger's GST details from the XML import and live pull. The same page
+  (help.tallysolutions.com/what-are-the-changes-in-xml-tags/, read 2026-12-07) lists
+  `GSTNatureofTransaction`, `Taxability` and `IsReverseChargeApplicable` among the common GST
+  Details a Ledger holds; they are read from the ledger's `GSTDETAILS.LIST` as for an item
+  (taxability, IGST rate on the `Any` state, HSN/SAC, "Applicable for Reverse Charge", and the
+  nature as `GSTNATUREOFTRANSACTION`, spellings derived, pending an observed export), for new
+  ledgers, under Modify with New Data and in a pull again (which keeps the company's details when
+  the export gives none) (`ledgerly-api/tests/s48_import_ledger_gst.rs`, `s24_import_rcm.rs`). A
+  ledger marked reverse charge Yes now comes in marked instead of being refused. As for an item,
+  a flag the details leave out is never taken as No: such a ledger comes in without its GST
+  details, with a note naming the flag. The live pull now fetches the ledger's `HSNDetails.*`
+  beside its `GSTDetails.*` (`ledgerly-tally-xml` request.rs).
+- **DELIBERATE** the books keep one undated GST classification per ledger, so a ledger whose
+  dated GST details differ comes in without them, with a note, rather than with a rate on the
+  wrong dates; one taken from its group, taxable without its IGST rate, or Exempt, Nil Rated or
+  Non-GST, also comes in without them, with a note (only Taxable with its rate is read, as for an item). Such a ledger marked
+  reverse charge Yes is still refused, so its mark is never lost. Stock group and account group
+  GST details are not read; an item or ledger whose GST details come from its group has no rate
+  here, and its tax is refused until it is set.
 - **FIX** the voucher's own reverse-charge override from the XML import or live pull
   (`GSTOvrdnIsRevChargeAppl` on the voucher's entries, same page): an imported voucher is not
   marked, and keeps the tax lines the other program wrote.
@@ -359,12 +373,13 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   supplies to an overseas or SEZ recipient stay Unsupported), the other natures the product lists
   for purchases and domestic sales, and the per-voucher override of the nature on the GST Rate and
   Related Details screen (help.tallysolutions.com/generate-e-invoices-for-export-transactions/).
-- **FIX** the nature of transaction is not read by the imports: the accounting product's XML
-  import, the spreadsheet import and the migration check create sales ledgers with no nature (a
-  sale through one then needs the choice, s.16(3)); set it on the ledger after the import. The XML
-  export leaves the whole GST classification out and lists it (`ledgerly-tally-bridge`
-  file_export.rs).
-  Round s32 audit: our own feature, not a missing source; it waits for a round.
+- **FIXED** (round s48) the accounting product's XML import and live pull read a ledger's nature
+  of transaction (above); a nature the books do not hold, or dated natures that differ, is left
+  out with a note, so a sale through the ledger asks the choice (s.16(3)).
+- **FIX** the spreadsheet import and the migration check still create sales ledgers with no
+  nature (a sale through one then needs the choice, s.16(3)); set it on the ledger after the
+  import. The XML export leaves the whole GST classification out and lists it
+  (`ledgerly-tally-bridge` file_export.rs).
 - Built in s23: the GSTR-1 6A row carries the port code and the shipping bill number and date the
   sale records (`export_port_code`, `export_shipping_bill_no`, `export_shipping_bill_date`), as the
   GSTN manual's 6A Exports tile takes them
@@ -669,6 +684,25 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   Ctrl+A accepts, N or Alt+D rejects (Enter and S still do, as on All lines). The capture's sample
   moves RC/0219 to 14 Nov so the KSK INDORE line (the mock's L09) is six days from it and left
   to the assistant (`s23_bank_ai_tab`).
+- **FIXED (round s48)** saved bank rules (mock `bank.rules`, `bank.rule-voucher`). The product's help
+  makes vouchers from statement lines one at a time (F7, the ledger chosen, reconciled on saving),
+  several at once with a ledger each or a Common Ledger (saved as optional), or one for several
+  lines (Alt+F7), and describes no saved rule (help.tallysolutions.com/auto-create-vouchers/, read
+  2026-12-07). **DELIBERATE** the rules are Ledgerly's own design and never post by themselves: a
+  rule (narration pattern over the whole description, case ignored, `*` for any run; withdrawals,
+  deposits or both; a ledger) is kept with the company as one audited setting; the first saved
+  rule that fits a line no voucher explains marks it Rule with "Create payment to <ledger>"; Alt+C
+  opens the voucher from the line with that ledger filled in; saved with it, the match is a rule
+  match and the day book says "Bank rule"; another ledger makes an ordinary voucher. Alt+R lists,
+  adds and removes rules; a cash or bank ledger, a missing ledger, a blank pattern or a repeated
+  pattern is refused (`Api::bank_rules`, `add_bank_rule`, `remove_bank_rule`,
+  `bank_rule_suggestions`; tests `s48_bank_rules`, `s48_bank_rules_screen`). The mock's L03 was a
+  "rule" match to an existing voucher, which the matcher never makes; it is now an exact match.
+  **DELIBERATE** a line a rule fits still counts under "Waiting for you" (the mock counts it as
+  matched): no voucher exists for it until the person saves one.
+  **FIX** the product's several-at-once creation (Multiple Voucher Creation, Common Ledger,
+  saved as optional) and the consolidated voucher (Alt+F7); the review queue lists exact
+  suggestions only, so a rule suggestion is taken on the bank screen.
 - **FIXED (round s32)** a voucher from a bank line (mock `bank.create-voucher`). The product's
   reconciliation screen has "C: Create Voucher" for a transaction under "Amount Not Reflected in
   Company Books", and after saving the line leaves that section
@@ -1319,10 +1353,26 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   file and says where in a note (the mock's `balance-sheet.voucher-einvoice-exported`); the key bar keeps
   the mock's generic "Ctrl+E Export". The export is covered by headless tests
   (`tests/s18_einvoice_export.rs`, and the sample's SI/0405 in `ledgerly-sample/tests/s18_einvoice_pins.rs`).
-- **FIX** the accounting product exports from a list of vouchers (Alt+Z, Send for e-Invoicing,
-  Offline Export, files split under 2 MB; read 2026-11-26): this build exports one voucher at a time.
-  Round s32 audit: the product documents it (page above): our own feature, not a missing source; it
-  waits for a round.
+- **FIXED (round s48)** export from a list: the e-Invoice screen marks invoices pending generation
+  with Space and Ctrl+E exports the marked ones (all pending when none is marked) to a typed folder,
+  Ctrl+A writes; the product lists the transactions "pending for generation", the user selects
+  some, Offline Export shows how many and saves the JSON files to a chosen folder
+  (help.tallysolutions.com/generate-e-invoice-offline-tallyhelp/, read 2026-12-07). An invoice not
+  pending (missing information, with an IRN, mismatched, cancelled) is left out with its reason and
+  the rest are written; a file already in the folder is kept (`ledgerly-api/tests/s48_einvoice_bulk_export.rs`,
+  `ledgerly-app/tests/s48_einvoice_export_screen.rs`, mock `einvoice.export`, `einvoice.exported`).
+- **DELIBERATE** one JSON file per invoice, named by its number (`/` and other characters made
+  `_`), with the same JSON as the single export: neither the product's page nor the IRP's bulk
+  generation page (einvoice6.gst.gov.in/content/kb/bulk-generation-cancellation/, read 2026-12-07)
+  gives the layout of a file holding several invoices (the IRP offers a "Sample JSON" download,
+  not fetched), and the two disagree on the size limit (product: split under 2 MB; IRP page: "should
+  not exceed 1MB"); one invoice is far under either. **NOT BUILT** several invoices in one file
+  (missing source: the bulk file's layout).
+- **NOT BUILT** the bulk cancellation file the product's list also exports: the IRP page names a
+  bulk cancellation JSON upload but not its layout (missing source); cancel an IRN with Alt+Q.
+- **FIX** the export is not recorded, so the e-Invoice report has no Exported section (the product
+  lists exported vouchers there, "For IRN generation", same page): an exported invoice stays under
+  Pending until its IRN is recorded (Ctrl+O or Alt+S).
 - **DELIBERATE** the sample GSTIN is synthetic and the rule pack reads "2026.1-slabs".
 - **DELIBERATE (round s32, was FIX)** the save toast has no Undo Ctrl+Z: the product keeps no undo
   of a saved voucher. It opens the previously saved one with Page Up, cancels it with Alt+X and
@@ -2903,8 +2953,8 @@ Open, with the reason:
   letters are not copied.
 - **NOT BUILT** the e-invoice report (the e-Invoice screen and `ledgerly edoc report`) has the five
   sections Missing/Invalid Information, Pending, Mismatch, IRN Generated and IRN Cancelled, and no
-  Uncertain, Rejected, Exported or User-Excluded section (Ledgerly records no upload attempt or
-  exclusion).
+  Uncertain, Rejected or User-Excluded section (Ledgerly records no upload attempt or exclusion);
+  the Exported section is a FIX (round s48, above).
 - **FIX** debit note (DBN) e-invoice JSON: a debit note in these books is the purchase-side
   document, and a debit note raised by the seller on a buyer is not computed by voucher tax.
   Round s32 audit: our own feature, not a missing source; it waits for a round.

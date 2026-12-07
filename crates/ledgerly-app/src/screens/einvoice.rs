@@ -16,7 +16,10 @@
 //!
 //! # What it does
 //!
-//! Enter opens the voucher on the cursor. Ctrl+O reads the IRP's bulk-generation result file
+//! Enter opens the voucher on the cursor. Space marks a pending invoice and Ctrl+E exports the
+//! marked ones (every pending one when none is marked) for the IRP's bulk upload, one JSON file
+//! each, to a folder ([`crate::screens::einvoice_export`], mock `einvoice.export` and
+//! `einvoice.exported`). Ctrl+O reads the IRP's bulk-generation result file
 //! (the bulk tool's CSV) and records each row's IRN ([`ledgerly_api::Api::import_irp_bulk`]); a
 //! table says what became of each row. Ctrl+Enter opens the two settings for editing; Ctrl+A
 //! saves both as audited setting changes and Esc closes the form. The report is read again after
@@ -24,14 +27,16 @@
 
 #![allow(clippy::float_arithmetic, reason = "layout in points")]
 
+use std::collections::BTreeSet;
 use std::path::PathBuf;
 
 use egui::{Key, Modifiers, Rect, RichText, Ui, pos2, vec2};
 use ledgerly_api::{Api, BulkOutcome, EInvoiceReport, EInvoiceRow, EInvoiceSection};
-use ledgerly_core::{Date, Outcome, Period};
+use ledgerly_core::{Date, Outcome, Period, VoucherId};
 
 use crate::i18n::{t, tf};
 use crate::screen::{AppCtx, KeyHint, Screen, ScreenAction};
+use crate::screens::einvoice_export::{self, ExportForm, ExportView, Exported};
 use crate::screens::home::draw::{split, title};
 use crate::screens::report_view::VoucherViewScreen;
 use crate::screens::report_view::parse_period_date;
@@ -149,6 +154,13 @@ pub struct EInvoiceScreen {
     bulk: Option<BulkView>,
     note: Option<(NoteKind, String)>,
     picker: Picker,
+    marked: BTreeSet<VoucherId>,
+    export: Option<ExportForm>,
+    export_focus: bool,
+    export_error: Option<String>,
+    export_job: Latest<Exported>,
+    export_shown: String,
+    exported: Option<ExportView>,
 }
 
 impl EInvoiceScreen {
@@ -170,6 +182,130 @@ impl EInvoiceScreen {
             bulk: None,
             note: None,
             picker: Picker(Box::new(open_csv_dialog)),
+            marked: BTreeSet::new(),
+            export: None,
+            export_focus: false,
+            export_error: None,
+            export_job: Latest::default(),
+            export_shown: String::new(),
+            exported: None,
+        }
+    }
+
+    /// The invoices marked for export, in the report's order.
+    #[must_use]
+    pub fn marked(&self) -> Vec<VoucherId> {
+        self.rows()
+            .iter()
+            .map(|r| r.voucher)
+            .filter(|v| self.marked.contains(v))
+            .collect()
+    }
+
+    /// The export card, while it is open.
+    #[must_use]
+    pub fn export_form(&self) -> Option<&ExportForm> {
+        self.export.as_ref()
+    }
+
+    /// The export card, for typing into it.
+    pub fn export_form_mut(&mut self) -> Option<&mut ExportForm> {
+        self.export.as_mut()
+    }
+
+    /// Why the export card's export did not run, when it did not.
+    #[must_use]
+    pub fn export_error(&self) -> Option<&str> {
+        self.export_error.as_deref()
+    }
+
+    /// The last export's table, when there was one.
+    #[must_use]
+    pub fn exported(&self) -> Option<&ExportView> {
+        self.exported.as_ref()
+    }
+
+    /// Space: marks or unmarks the invoice on the cursor, when it is pending generation.
+    fn toggle_mark(&mut self) {
+        let Some(row) = self.rows().get(self.selected) else {
+            return;
+        };
+        if row.section != EInvoiceSection::Pending {
+            self.note = Some((NoteKind::Warn, t("einvoice.export.not_pending")));
+            return;
+        }
+        let id = row.voucher;
+        if !self.marked.remove(&id) {
+            self.marked.insert(id);
+        }
+    }
+
+    /// Ctrl+E: opens the export card for the marked invoices, or every pending one.
+    fn open_export(&mut self) {
+        let marked = self.marked();
+        let pending: Vec<(VoucherId, String)> = self
+            .rows()
+            .iter()
+            .filter(|r| r.section == EInvoiceSection::Pending)
+            .filter(|r| marked.is_empty() || marked.contains(&r.voucher))
+            .map(|r| (r.voucher, r.number.clone()))
+            .collect();
+        if pending.is_empty() {
+            self.note = Some((NoteKind::Warn, t("einvoice.export.none")));
+            return;
+        }
+        let folder = self
+            .export
+            .as_ref()
+            .map_or_else(default_folder, |f| f.folder.clone());
+        let (ids, numbers) = pending.into_iter().unzip();
+        self.export = Some(ExportForm {
+            ids,
+            numbers,
+            folder,
+            marked: !marked.is_empty(),
+        });
+        self.form = None;
+        self.export_error = None;
+        self.export_focus = true;
+    }
+
+    fn start_export(&mut self, worker: &ApiWorker) {
+        let Some(form) = &self.export else {
+            return;
+        };
+        let typed = form.folder.trim();
+        if typed.is_empty() {
+            self.export_error = Some(t("einvoice.export.err.folder"));
+            return;
+        }
+        let folder = crate::ui::shown_path::typed_path(typed);
+        self.export_shown = shown_path(&folder);
+        let ids = form.ids.clone();
+        let (from, to) = (self.period.from(), self.period.to());
+        self.export_error = None;
+        self.export_job.start(worker, move |api: &mut Api| {
+            api.export_einvoices(from, to, &ids, &folder)
+                .map_err(|e| e.to_string())
+        });
+    }
+
+    fn finish_export(&mut self, done: Done<Exported>) {
+        match done {
+            Done::Lost => self.export_error = Some(t("einvoice.worker_stopped")),
+            Done::Ready(Err(why)) => {
+                self.export_error = Some(tf("einvoice.export.failed", &[("why", &why)]));
+            }
+            Done::Ready(Ok(Outcome::Unsupported(u))) => {
+                self.export_error = Some(tf("einvoice.export.failed", &[("why", &u.reason)]));
+            }
+            Done::Ready(Ok(Outcome::Value(rows))) => {
+                self.export = None;
+                self.marked.clear();
+                self.note = None;
+                self.bulk = None;
+                self.exported = Some(einvoice_export::export_view(&self.export_shown, &rows));
+            }
         }
     }
 
@@ -228,7 +364,10 @@ impl EInvoiceScreen {
     /// Whether a call is running.
     #[must_use]
     pub fn is_busy(&self) -> bool {
-        self.load.is_pending() || self.save_job.is_pending() || self.bulk_job.is_pending()
+        self.load.is_pending()
+            || self.save_job.is_pending()
+            || self.bulk_job.is_pending()
+            || self.export_job.is_pending()
     }
 
     fn start_load(&mut self, worker: &ApiWorker) {
@@ -270,6 +409,9 @@ impl EInvoiceScreen {
         if let Some(done) = self.bulk_job.poll() {
             self.finish_bulk(done);
             self.start_load(worker);
+        }
+        if let Some(done) = self.export_job.poll() {
+            self.finish_export(done);
         }
     }
 
@@ -404,6 +546,24 @@ impl EInvoiceScreen {
 
     /// Reads this frame's keys; returns the action they ask for.
     fn handle_keys(&mut self, ui: &mut Ui, worker: Option<&ApiWorker>) -> ScreenAction {
+        if self.export.is_some() {
+            let (export, close) = ui.input_mut(|i| {
+                (
+                    i.consume_key(Modifiers::COMMAND, Key::A),
+                    i.consume_key(Modifiers::NONE, Key::Escape),
+                )
+            });
+            if close {
+                self.export = None;
+                self.export_error = None;
+            } else if export
+                && !self.export_job.is_pending()
+                && let Some(w) = worker
+            {
+                self.start_export(w);
+            }
+            return ScreenAction::Stay;
+        }
         if self.form.is_some() {
             let (save, close) = ui.input_mut(|i| {
                 (
@@ -421,6 +581,18 @@ impl EInvoiceScreen {
         }
         if ui.ctx().text_edit_focused() {
             return ScreenAction::Stay;
+        }
+        let (export, mark) = ui.input_mut(|i| {
+            (
+                i.consume_key(Modifiers::COMMAND, Key::E),
+                i.consume_key(Modifiers::NONE, Key::Space),
+            )
+        });
+        if mark {
+            self.toggle_mark();
+        }
+        if export {
+            self.open_export();
         }
         let (alter, bulk, open, down, up) = ui.input_mut(|i| {
             (
@@ -476,7 +648,7 @@ impl EInvoiceScreen {
     /// The page head with its two buttons, and what a click on one starts.
     fn draw_head(&mut self, ui: &mut Ui, worker: Option<&ApiWorker>) {
         let sub = self.subtitle_text();
-        let (mut alter, mut bulk) = (false, false);
+        let (mut alter, mut bulk, mut export) = (false, false, false);
         page_head(ui, &t("einvoice.title"), Some(&sub), |ui| {
             alter = button(
                 ui,
@@ -493,12 +665,55 @@ impl EInvoiceScreen {
                 ButtonKind::Secondary,
             )
             .clicked();
+            // The head lays its buttons out from the right: the last one is drawn first, as the
+            // mock's "Export for upload".
+            export = button_icon(
+                ui,
+                Some(Icon::File),
+                &t("einvoice.btn.export"),
+                Some("Ctrl+E"),
+                ButtonKind::Secondary,
+            )
+            .clicked();
         });
         if alter {
             self.open_form();
         }
         if bulk && let Some(w) = worker {
             self.start_bulk(w);
+        }
+        if export {
+            self.open_export();
+        }
+    }
+
+    /// The export card and the last export's table, above the report.
+    fn draw_export(&mut self, ui: &mut Ui, worker: Option<&ApiWorker>) {
+        if let Some(form) = self.export.as_mut() {
+            let focus = std::mem::take(&mut self.export_focus);
+            let error = self.export_error.clone();
+            let mut clicked = (false, false);
+            card(ui, |ui| {
+                ui.set_min_width(ui.available_width());
+                clicked = einvoice_export::draw_form(ui, form, error.as_deref(), focus);
+            });
+            ui.add_space(12.0);
+            match clicked {
+                (_, true) => {
+                    self.export = None;
+                    self.export_error = None;
+                }
+                (true, false) if !self.export_job.is_pending() => {
+                    if let Some(w) = worker {
+                        self.start_export(w);
+                    }
+                }
+                _ => {}
+            }
+        }
+        if let Some(view) = &self.exported {
+            einvoice_export::draw_view(ui, view);
+            ui.add_space(12.0);
         }
     }
 
@@ -513,14 +728,16 @@ impl EInvoiceScreen {
             draw_bulk(ui, view);
             ui.add_space(12.0);
         }
+        self.draw_export(ui, worker);
         let state = self.state.clone();
+        let marked = self.marked.clone();
         let mut opened = None;
         let mut save_clicked = false;
         let mut close_clicked = false;
         let selected = self.selected;
         split(
             ui,
-            |ui| opened = draw_left(ui, &state, selected),
+            |ui| opened = draw_left(ui, &state, selected, &marked),
             |ui| {
                 card(ui, |ui| {
                     title(ui, &t("einvoice.settings.title"));
@@ -549,6 +766,18 @@ impl EInvoiceScreen {
         }
         action
     }
+}
+
+/// The folder the export card starts with: the Documents folder under the home folder, shown as
+/// `~/Documents` (the home folder itself when there is none).
+fn default_folder() -> String {
+    let home = crate::ui::shown_path::typed_path("~");
+    let documents = home.join("Documents");
+    shown_path(if documents.is_dir() {
+        &documents
+    } else {
+        &home
+    })
 }
 
 /// `d` as dd-mm-yyyy, the way the form takes it.
@@ -637,7 +866,12 @@ fn draw_bulk(ui: &mut Ui, view: &BulkView) {
 }
 
 /// Draws the report's sections and rows; returns the row clicked, when one was.
-fn draw_report(ui: &mut Ui, report: &EInvoiceReport, selected: usize) -> Option<usize> {
+fn draw_report(
+    ui: &mut Ui,
+    report: &EInvoiceReport,
+    selected: usize,
+    marked: &BTreeSet<VoucherId>,
+) -> Option<usize> {
     let head = [
         t("einvoice.col.date"),
         t("einvoice.col.number"),
@@ -666,7 +900,11 @@ fn draw_report(ui: &mut Ui, report: &EInvoiceReport, selected: usize) -> Option<
             .map(|(_, r)| {
                 vec![
                     mock_table::text_owned(crate::ui::format::date(r.date)),
-                    mock_table::text_owned(r.number.clone()),
+                    mock_table::text_owned(if marked.contains(&r.voucher) {
+                        format!("\u{2713} {}", r.number)
+                    } else {
+                        r.number.clone()
+                    }),
                     mock_table::text_owned(r.party.clone()),
                     mock_table::muted(r.doc_type),
                     mock_table::muted_owned(r.detail.clone()),
@@ -764,6 +1002,8 @@ fn draw_settings(ui: &mut Ui, state: &EInvoiceState) {
     );
     ui.add_space(8.0);
     let keys = [
+        ("Space", "einvoice.key.mark"),
+        ("Ctrl+E", "einvoice.key.export"),
         ("Ctrl+Enter", "einvoice.key.alter"),
         ("Ctrl+O", "einvoice.key.bulk"),
         ("Enter", "einvoice.key.open"),
@@ -852,7 +1092,9 @@ impl Screen for EInvoiceScreen {
     }
 
     fn key_bar_name(&self, _tr: &crate::i18n::Tr) -> String {
-        if self.form.is_some() {
+        if self.export.is_some() {
+            t("einvoice.export.title")
+        } else if self.form.is_some() {
             t("einvoice.settings.title")
         } else {
             t("einvoice.title")
@@ -860,6 +1102,12 @@ impl Screen for EInvoiceScreen {
     }
 
     fn keys(&self, _tr: &crate::i18n::Tr) -> Vec<KeyHint> {
+        if self.export.is_some() {
+            return vec![
+                KeyHint::new("Ctrl+A", t("einvoice.kb.export")),
+                KeyHint::new("Esc", t("einvoice.kb.close")),
+            ];
+        }
         if self.form.is_some() {
             return vec![
                 KeyHint::new("Ctrl+A", t("einvoice.kb.save")),
@@ -870,6 +1118,8 @@ impl Screen for EInvoiceScreen {
         vec![
             KeyHint::new("J / K", t("einvoice.kb.move")),
             KeyHint::new("Enter", t("einvoice.kb.open")),
+            KeyHint::new("Space", t("einvoice.kb.mark")),
+            KeyHint::new("Ctrl+E", t("einvoice.kb.export_for_upload")),
             KeyHint::new("Ctrl+O", t("einvoice.kb.bulk")),
             KeyHint::new("Ctrl+Enter", t("einvoice.kb.alter")),
         ]
@@ -903,7 +1153,12 @@ impl Screen for EInvoiceScreen {
 
 /// The left of the page: the report's sections, or the note saying why there are none. Returns
 /// the row Enter or a click opened.
-fn draw_left(ui: &mut Ui, state: &EInvoiceState, selected: usize) -> Option<usize> {
+fn draw_left(
+    ui: &mut Ui,
+    state: &EInvoiceState,
+    selected: usize,
+    marked: &BTreeSet<VoucherId>,
+) -> Option<usize> {
     let mut opened = None;
     match state {
         EInvoiceState::Loading => {
@@ -935,7 +1190,7 @@ fn draw_left(ui: &mut Ui, state: &EInvoiceState, selected: usize) -> Option<usiz
         } => {
             card_flush(ui, |ui| {
                 ui.set_min_width(ui.available_width());
-                opened = draw_report(ui, report, selected);
+                opened = draw_report(ui, report, selected, marked);
             });
         }
     }
