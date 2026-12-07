@@ -40,8 +40,10 @@ use ledgerly_model::{
 use ledgerly_store::{Actor, Event};
 use ledgerly_tally_bridge::discover::{BridgeError, list_companies};
 use ledgerly_tally_bridge::import::{
-    ImportCounts, ImportedTally, import_company, import_range, repull_company,
+    ImportCounts, ImportError, ImportedTally, import_company_watched, import_range,
+    repull_company_watched,
 };
+use ledgerly_tally_bridge::pull::{PullError, PullWatch};
 use ledgerly_tally_bridge::repull::holds_guids;
 use ledgerly_tally_bridge::transport::HttpTransport;
 use ledgerly_tally_bridge::{TallyTransport, TransportError};
@@ -173,10 +175,13 @@ impl PreparedImport {
 }
 
 impl Api {
-    /// Stub.
+    /// Reads and maps company `company` from the other program on `host` and `port`, writing
+    /// nothing: the import screen's map step. A first import into a new company, or a pull
+    /// again when these books were pulled from it before; [`PreparedImport::preview`] says what
+    /// [`Api::commit_prepared_import`] would write.
     ///
     /// # Errors
-    /// Stub.
+    /// As [`Api::prepare_tally_import_watched`].
     pub fn prepare_tally_import_http(
         &mut self,
         host: &str,
@@ -184,34 +189,75 @@ impl Api {
         company: &str,
     ) -> Result<Outcome<PreparedImport>, ApiError> {
         let transport = HttpTransport::new(host, port);
-        self.prepare_tally_import_with(&transport, company, &CancelToken::new())
+        self.prepare_tally_import_watched(
+            &transport,
+            company,
+            &CancelToken::new(),
+            &PullWatch::new(),
+        )
     }
 
-    /// Stub.
+    /// [`Api::prepare_tally_import_http`] with a cancel token and a watch (round s47): `watch`
+    /// holds the counts read so far while it runs, and a cancel stops the read between requests
+    /// ([`ApiError::is_cancelled_import`]). Nothing is written either way.
     ///
     /// # Errors
-    /// Stub.
+    /// As [`Api::prepare_tally_import_watched`].
+    pub fn prepare_tally_import_http_watched(
+        &mut self,
+        host: &str,
+        port: u16,
+        company: &str,
+        cancel: &CancelToken,
+        watch: &PullWatch,
+    ) -> Result<Outcome<PreparedImport>, ApiError> {
+        let transport = HttpTransport::new(host, port);
+        self.prepare_tally_import_watched(&transport, company, cancel, watch)
+    }
+
+    /// [`Api::prepare_tally_import_http`] over any transport, with a cancel token.
+    ///
+    /// # Errors
+    /// As [`Api::prepare_tally_import_watched`].
     pub fn prepare_tally_import_with(
         &mut self,
         transport: &dyn TallyTransport,
         company: &str,
         cancel: &CancelToken,
     ) -> Result<Outcome<PreparedImport>, ApiError> {
+        self.prepare_tally_import_watched(transport, company, cancel, &PullWatch::new())
+    }
+
+    /// Reads and maps `company` over any transport, writing nothing, keeping `watch` up to date.
+    ///
+    /// # Errors
+    /// [`ApiError::Import`] when the other program cannot be read, a reply is not its XML, or an
+    /// object cannot be mapped, and when `cancel` stops the read
+    /// ([`ApiError::is_cancelled_import`]); store errors from loading the books.
+    pub fn prepare_tally_import_watched(
+        &mut self,
+        transport: &dyn TallyTransport,
+        company: &str,
+        cancel: &CancelToken,
+        watch: &PullWatch,
+    ) -> Result<Outcome<PreparedImport>, ApiError> {
         let pulled = match self.loaded_books()? {
             Outcome::Value(books) => holds_guids(books),
             Outcome::Unsupported(refusal) => return Ok(Outcome::Unsupported(refusal)),
         };
         if pulled {
-            self.prepare_again(transport, company, cancel)
+            self.prepare_again(transport, company, cancel, watch)
         } else {
-            self.prepare_first(transport, company, cancel)
+            self.prepare_first(transport, company, cancel, watch)
         }
     }
 
-    /// Stub.
+    /// Writes a read and mapped import as one change, attributed to an import job; for a pull
+    /// again, a backup is taken first when there is anything to write. Refused, writing nothing,
+    /// when the books changed after the read.
     ///
     /// # Errors
-    /// Stub.
+    /// [`ApiError::Store`] when the backup or the commit fails (nothing is written then).
     pub fn commit_prepared_import(
         &mut self,
         prepared: PreparedImport,
@@ -336,7 +382,7 @@ impl Api {
         company: &str,
         cancel: &CancelToken,
     ) -> Result<Outcome<ImportSummary>, ApiError> {
-        match self.prepare_first(transport, company, cancel)? {
+        match self.prepare_first(transport, company, cancel, &PullWatch::new())? {
             Outcome::Value(prepared) => self.commit_prepared_import(prepared),
             Outcome::Unsupported(refusal) => Ok(Outcome::Unsupported(refusal)),
         }
@@ -368,7 +414,7 @@ impl Api {
         company: &str,
         cancel: &CancelToken,
     ) -> Result<Outcome<ImportSummary>, ApiError> {
-        match self.prepare_again(transport, company, cancel)? {
+        match self.prepare_again(transport, company, cancel, &PullWatch::new())? {
             Outcome::Value(prepared) => self.commit_prepared_import(prepared),
             Outcome::Unsupported(refusal) => Ok(Outcome::Unsupported(refusal)),
         }
@@ -419,6 +465,7 @@ impl Api {
         transport: &dyn TallyTransport,
         company: &str,
         cancel: &CancelToken,
+        watch: &PullWatch,
     ) -> Result<Outcome<PreparedImport>, ApiError> {
         let books_begin = match self.import_target()? {
             Outcome::Value(begin) => begin,
@@ -429,10 +476,11 @@ impl Api {
         let period = import_range(books_begin, today)?;
         self.guard_kept_here("import")?;
         let capture = self.capture_dir();
-        let mut imported = match import_company(transport, company, period, &capture, cancel)? {
-            Outcome::Value(imported) => imported,
-            Outcome::Unsupported(refusal) => return Ok(Outcome::Unsupported(refusal)),
-        };
+        let mut imported =
+            match import_company_watched(transport, company, period, &capture, cancel, watch)? {
+                Outcome::Value(imported) => imported,
+                Outcome::Unsupported(refusal) => return Ok(Outcome::Unsupported(refusal)),
+            };
         if self.holds_predefined_ledgers()? {
             imported.events = in_place_of_predefined(imported.events);
         }
@@ -452,6 +500,7 @@ impl Api {
         transport: &dyn TallyTransport,
         company: &str,
         cancel: &CancelToken,
+        watch: &PullWatch,
     ) -> Result<Outcome<PreparedImport>, ApiError> {
         let lock = self.lock();
         let base = match self.loaded_books()? {
@@ -472,11 +521,12 @@ impl Api {
         let period = import_range(base.company.books_begin, today)?;
         self.guard_kept_here("import")?;
         let capture = self.capture_dir();
-        let imported =
-            match repull_company(transport, company, period, &capture, cancel, &base, lock)? {
-                Outcome::Value(imported) => imported,
-                Outcome::Unsupported(refusal) => return Ok(Outcome::Unsupported(refusal)),
-            };
+        let imported = match repull_company_watched(
+            transport, company, period, &capture, cancel, &base, lock, watch,
+        )? {
+            Outcome::Value(imported) => imported,
+            Outcome::Unsupported(refusal) => return Ok(Outcome::Unsupported(refusal)),
+        };
         Ok(Outcome::Value(PreparedImport {
             company: company.to_owned(),
             period,
@@ -513,6 +563,13 @@ impl Api {
     }
 
     /// The folder for the raw Tally responses: `<company file>.tally-capture`, beside the file.
+    /// The folder beside the company file that keeps the other program's raw replies (the
+    /// company file's name with `.tally-capture` appended): what a cancelled read leaves.
+    #[must_use]
+    pub fn tally_capture_folder(&self) -> PathBuf {
+        self.capture_dir()
+    }
+
     pub(crate) fn capture_dir(&self) -> PathBuf {
         let path = self.store().path();
         let mut name: OsString = path
@@ -656,5 +713,17 @@ fn summary(company: &str, period: Period, imported: ImportedTally) -> ImportSumm
             .collect(),
         backup: None,
         pulled_again: false,
+    }
+}
+
+impl ApiError {
+    /// `true` when this is a read from the other program stopped by its cancel token (round
+    /// s47): nothing was written, and the screen says so rather than showing an error.
+    #[must_use]
+    pub fn is_cancelled_import(&self) -> bool {
+        matches!(
+            self,
+            ApiError::Import(ImportError::Pull(PullError::Cancelled { .. }))
+        )
     }
 }

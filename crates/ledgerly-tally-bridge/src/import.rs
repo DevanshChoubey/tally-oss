@@ -75,7 +75,7 @@ use thiserror::Error;
 
 use crate::TallyTransport;
 use crate::mapping::{MapError, map_onto, map_with_warnings};
-use crate::pull::{PullError, PullResult, pull};
+use crate::pull::{PullError, PullPlan, PullResult, PullWatch, pull_watched};
 use crate::repull::rebase;
 
 /// First day asked for when looking for vouchers before the books' beginning.
@@ -165,8 +165,33 @@ pub fn import_company(
     capture_dir: &Path,
     cancel: &CancelToken,
 ) -> Result<Outcome<ImportedTally>, ImportError> {
+    import_company_watched(t, company, range, capture_dir, cancel, &PullWatch::new())
+}
+
+/// [`import_company`] that keeps `watch` up to date while it reads (round s47): the counts of
+/// [`pull_watched`], then [`crate::pull::PullCounts::outside_checked`] once the check for
+/// vouchers outside the period is done.
+///
+/// # Errors
+/// As [`import_company`].
+pub fn import_company_watched(
+    t: &dyn TallyTransport,
+    company: &str,
+    range: Period,
+    capture_dir: &Path,
+    cancel: &CancelToken,
+    watch: &PullWatch,
+) -> Result<Outcome<ImportedTally>, ImportError> {
     let _span = tracing::info_span!("tally_import").entered();
-    let pulled = pull(t, company, range, capture_dir, cancel)?;
+    let pulled = pull_watched(
+        t,
+        company,
+        range,
+        capture_dir,
+        cancel,
+        PullPlan::default(),
+        watch,
+    )?;
     let (masters, openings) = match split_openings(&pulled.masters) {
         Ok(split) => split,
         Err(refusal) => return Ok(Outcome::Unsupported(refusal)),
@@ -202,6 +227,7 @@ pub fn import_company(
         capture_dir,
         cancel,
     )?);
+    watch.update(|counts| counts.outside_checked = true);
     Ok(Outcome::Value(ImportedTally {
         events,
         warnings,
@@ -224,8 +250,47 @@ pub fn repull_company(
     base: &Books,
     lock: Option<Date>,
 ) -> Result<Outcome<ImportedTally>, ImportError> {
+    repull_company_watched(
+        t,
+        company,
+        range,
+        capture_dir,
+        cancel,
+        base,
+        lock,
+        &PullWatch::new(),
+    )
+}
+
+/// [`repull_company`] that keeps `watch` up to date while it reads, as
+/// [`import_company_watched`] does.
+///
+/// # Errors
+/// As [`repull_company`].
+#[expect(
+    clippy::too_many_arguments,
+    reason = "repull_company's arguments and the watch; a struct would only rename them"
+)]
+pub fn repull_company_watched(
+    t: &dyn TallyTransport,
+    company: &str,
+    range: Period,
+    capture_dir: &Path,
+    cancel: &CancelToken,
+    base: &Books,
+    lock: Option<Date>,
+    watch: &PullWatch,
+) -> Result<Outcome<ImportedTally>, ImportError> {
     let _span = tracing::info_span!("tally_repull").entered();
-    let pulled = pull(t, company, range, capture_dir, cancel)?;
+    let pulled = pull_watched(
+        t,
+        company,
+        range,
+        capture_dir,
+        cancel,
+        PullPlan::default(),
+        watch,
+    )?;
     let (masters, openings) = match split_openings(&pulled.masters) {
         Ok(split) => split,
         Err(refusal) => return Ok(Outcome::Unsupported(refusal)),
@@ -262,6 +327,7 @@ pub fn repull_company(
         capture_dir,
         cancel,
     )?);
+    watch.update(|counts| counts.outside_checked = true);
     Ok(Outcome::Value(ImportedTally {
         events: rebased.events,
         warnings,

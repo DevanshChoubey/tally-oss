@@ -776,7 +776,9 @@ body.reduce-motion .skel{animation:none;background-image:none}
 {"id":"import.print-preview","kind":"happy","hash":"screen=import&state=print-preview","title":"Check against the other app, print preview","description":"Ctrl+P on the check: every line of every year with ours, theirs and the result, then what is not compared, with the print settings and Save as PDF."},
 {"id":"import.failed","kind":"error","hash":"screen=import&state=failed","title":"Import, failed with a reason","description":"The other app could not be read; the error names the company, the host and port, and the cause. Nothing is written."},
 {"id":"import.wizard-detected","kind":"happy","hash":"screen=import&state=wizard-detected","title":"Step-by-step import, companies found","description":"Step 2 of 5: the running app at the host and port of the one-step form (localhost:9000) answered with two companies; the first is picked. The period is the books' own, from their start to the end of this financial year, and is not chosen. Enter pulls, Up and Down choose, Esc goes back to Detect."},
-{"id":"import.wizard-pulling","kind":"loading","hash":"screen=import&state=wizard-pulling","title":"Step-by-step import, reading","description":"Step 3 of 5: the chosen company is read from the other app (masters first, then vouchers) and mapped. Nothing is written to the books yet."},
+{"id":"import.wizard-pulling","kind":"loading","hash":"screen=import&state=wizard-pulling","title":"Step-by-step import, reading","description":"Step 3 of 5: the chosen company is read from the other app, masters first (one row per kind, with the count read), then the vouchers in date windows (the vouchers read so far and the last date read), then the check for vouchers outside the period, and mapped. Nothing is written to the books yet. Esc cancels."},
+{"id":"import.wizard-pull-cancelling","kind":"loading","hash":"screen=import&state=wizard-pull-cancelling","title":"Step-by-step import, cancelling the read","description":"Step 3 of 5: Esc was pressed while reading. The request already sent finishes first (the read stops between requests); nothing is written to the books."},
+{"id":"import.wizard-pull-cancelled","kind":"empty","hash":"screen=import&state=wizard-pull-cancelled","title":"Step-by-step import, read cancelled","description":"Step 3 of 5: the read stopped. Nothing was written to the books; the other app's replies read so far stay in the capture folder beside the company file. Esc goes back to the choice."},
 {"id":"import.wizard-pulled","kind":"happy","hash":"screen=import&state=wizard-pulled","title":"Step-by-step import, imported","description":"Step 4 of 5, done: Enter on the map wrote it as one change; the import's own summary. Enter checks the books against the other app (step 5); Esc leaves."},
 {"id":"import.wizard-map","kind":"happy","hash":"screen=import&state=wizard-map","title":"Step-by-step import, map","description":"Step 4 of 5: what was read, by kind and by voucher type, how many changes the import writes, and what it leaves out and why (a warning does not block). Enter imports; Esc goes back to the choice and writes nothing."},
 {"id":"import.wizard-map-refused","kind":"error","hash":"screen=import&state=wizard-map-refused","title":"Step-by-step import, map refused","description":"Step 4 of 5: the mapping refused the company (here a voucher with stock lines): it blocks the import, Import is disabled, nothing is written. Esc goes back."},
@@ -6524,7 +6526,7 @@ function printPaperCheck(){
    reconciliation come from the engine and the other app's own report in the app; here they are
    illustrative. */
 function impWizard(st){
-  const at={'wizard-detected':1,'wizard-pulling':2,'wizard-map':3,'wizard-map-refused':3,'wizard-pulled':3,'wizard-reconcile':4}[st];
+  const at={'wizard-detected':1,'wizard-pulling':2,'wizard-pull-cancelling':2,'wizard-pull-cancelled':2,'wizard-map':3,'wizard-map-refused':3,'wizard-pulled':3,'wizard-reconcile':4}[st];
   const steps=`<ol style="display:flex;flex-wrap:wrap;gap:18px;list-style:none;padding:0;margin:0 0 14px" aria-label="Import steps">${IMP_STEPS.map((l,n)=>`<li class="${n===at?'':'t2'}" ${n===at?'aria-current="step"':''}><b>${n<at?ic('check'):n+1}</b> ${l}</li>`).join('')}</ol>`;
   const head=phead([['Home',hashFor('home')],['Import from another app',hashFor('import')],['Step by step']],'Import from another app','Step '+(at+1)+' of 5 · '+IMP_STEPS[at]+' · everything is read on this computer');
   let body='';
@@ -6535,10 +6537,21 @@ function impWizard(st){
      <p class="meta" style="margin-top:12px">Vouchers from 1 Apr 2026 to 31 Mar 2027: the books' own period, from their start to the end of this financial year.</p>
      <div class="actions" style="margin-top:12px"><button class="btn primary" data-go="${hashFor('import','wizard-pulling')}">Pull this company ${kb('Enter')}</button><button class="btn" data-go="${hashFor('import')}">Back ${kb('Esc')}</button></div></div>`;
   }
-  if(st==='wizard-pulling'){
+  if(st==='wizard-pulling'||st==='wizard-pull-cancelling'){
+    /* Round s47: one row per part, in the order the read takes them. Counts are what was read so
+       far; the read does not know a total before it ends, so no "of N" and no percentage. A part
+       whose reply raised warnings (stock categories are not read by the import) says how many. */
+    const rows=[['Groups','42','done'],['Ledgers','214','done'],['Units','6','done'],['Stock groups','4','done'],['Stock categories','0, 2 warning(s), listed at the map','done'],['Stock items','63','done'],['Godowns','2','done'],['Cost categories','1','done'],['Cost centres','3','done'],['Voucher types','18','done'],['Vouchers','1,204 in 3 date windows, through 30 Jun 2026','running'],['Vouchers outside the period','','waiting']];
+    const cancelling=st==='wizard-pull-cancelling';
     body=`<div class="card pad"><h2>Reading ${esc(IMP_CO)}</h2>
-     ${impNote('info','Reading and mapping...')}
-     <p class="meta" style="margin-top:8px">The masters are read first, then the vouchers, and mapped. Nothing is written to the books yet.</p></div>`;
+     <table class="t" style="margin-top:8px"><thead><tr><th>Part</th><th class="num">Read</th><th>State</th></tr></thead><tbody>${rows.map(r=>`<tr><td>${r[0]}</td><td class="num">${r[1]}</td><td>${r[2]==='done'?ic('check')+' Read':r[2]==='running'?'Reading...':'Waiting'}</td></tr>`).join('')}</tbody></table>
+     ${cancelling?impNote('info','Cancelling: the request already sent finishes first. Nothing is written to the books.'):impNote('info','Nothing is written to the books yet. Cancel stops the read and writes nothing.')}
+     <div class="actions" style="margin-top:12px"><button class="btn" ${cancelling?'disabled':`data-go="${hashFor('import','wizard-pull-cancelling')}"`}>Cancel ${kb('Esc')}</button></div></div>`;
+  }
+  if(st==='wizard-pull-cancelled'){
+    body=`<div class="card pad"><h2>Reading ${esc(IMP_CO)}</h2>
+     ${impNote('warn','Read cancelled. Nothing was written to the books. The other app\'s replies read so far stay in ~/Documents/Ledgerly/godavari-drip-pump-works.ledgerly.tally-capture.')}
+     <div class="actions" style="margin-top:12px"><button class="btn" data-go="${hashFor('import','wizard-detected')}">Back ${kb('Esc')}</button></div></div>`;
   }
   if(st==='wizard-map'){
     const rows=[['group','2'],['ledger','3'],['voucher type','1']];
@@ -6549,7 +6562,7 @@ function impWizard(st){
   }
   if(st==='wizard-map-refused'){
     body=`<div class="card pad"><h2>What the import writes</h2>
-     ${impNote('bad','Blocks the import. Not supported yet: Import: voucher \'J-9\' (a voucher with stock lines is not imported yet). Nothing was imported.')}
+     ${impNote('bad','Blocks the import. Not supported yet: Import: Journal voucher J-9 dated 2026-04-10 has inventory lines (the stock effect of this kind of voucher is not imported yet (pending). Nothing was imported.)')}
      <div class="actions" style="margin-top:12px"><button class="btn primary" disabled>Import ${kb('Enter')}</button><button class="btn" data-go="${hashFor('import','wizard-detected')}">Back ${kb('Esc')}</button></div></div>`;
   }
   if(st==='wizard-pulled'){
@@ -6620,7 +6633,9 @@ SCREENS.import={title:'Import from another app',default:'default',
   if(k==='Ctrl+P'&&(st==='checked'||st==='checked-clean')){go(hashFor('import','print-preview'));return true}return false},
  back(){return hashFor('setup','welcome')},
  keys(st){if(st==='wizard-detected')return [['','Choose a company'],['Enter','Pull this company'],['Up/Down','Choose'],['Esc','Back']];
-  if(st==='wizard-pulling')return [['','Reading']];
+  if(st==='wizard-pulling')return [['','Reading'],['Esc','Cancel']];
+  if(st==='wizard-pull-cancelling')return [['','Cancelling']];
+  if(st==='wizard-pull-cancelled')return [['','Read cancelled'],['Esc','Back']];
   if(st==='wizard-map')return [['','Map'],['Enter','Import'],['Esc','Back']];
   if(st==='wizard-map-refused')return [['','Map'],['Esc','Back']];
   if(st==='wizard-pulled')return [['','Imported'],['Enter','Check against the other app'],['Esc','Done']];

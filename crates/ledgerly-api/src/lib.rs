@@ -225,6 +225,7 @@ pub use ledgerly_engine::vouchers::DraftTotals;
 pub use ledgerly_tally_bridge::file_export::LeftOut;
 pub use ledgerly_tally_bridge::file_import::MasterBehaviour;
 pub use ledgerly_tally_bridge::migration_check::{FileCheck, MigrationCheck};
+pub use ledgerly_tally_bridge::pull::{MASTER_PARTS, PartCount, PullCounts, PullWatch};
 pub use maintenance::{VoucherCheck, verify_file};
 pub use nudges::{
     DUPLICATE_NARRATION_KEY, DUPLICATE_WINDOW_KEY, DuplicatePayment, DuplicateRule, Gstr1Due,

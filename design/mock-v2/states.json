@@ -2601,7 +2601,21 @@
    "kind": "loading",
    "hash": "screen=import&state=wizard-pulling",
    "title": "Step-by-step import, reading",
-   "description": "Step 3 of 5: the chosen company is read from the other app (masters first, then vouchers) and mapped. Nothing is written to the books yet."
+   "description": "Step 3 of 5: the chosen company is read from the other app, masters first (one row per kind, with the count read), then the vouchers in date windows (the vouchers read so far and the last date read), then the check for vouchers outside the period, and mapped. Nothing is written to the books yet. Esc cancels."
+  },
+  {
+   "id": "import.wizard-pull-cancelling",
+   "kind": "loading",
+   "hash": "screen=import&state=wizard-pull-cancelling",
+   "title": "Step-by-step import, cancelling the read",
+   "description": "Step 3 of 5: Esc was pressed while reading. The request already sent finishes first (the read stops between requests); nothing is written to the books."
+  },
+  {
+   "id": "import.wizard-pull-cancelled",
+   "kind": "empty",
+   "hash": "screen=import&state=wizard-pull-cancelled",
+   "title": "Step-by-step import, read cancelled",
+   "description": "Step 3 of 5: the read stopped. Nothing was written to the books; the other app's replies read so far stay in the capture folder beside the company file. Esc goes back to the choice."
   },
   {
    "id": "import.wizard-pulled",

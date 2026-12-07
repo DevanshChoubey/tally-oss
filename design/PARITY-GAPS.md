@@ -1614,9 +1614,19 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   refused when the books changed since the read), Esc goes back and writes nothing. Mock
   `import.wizard-map`, `-map-refused`, `-pulled`; tests `s46_import_stepwise.rs` and
   `w3_tally_import.rs` (prepared import). The one-step import is now the same read and write.
-- **FIX** progress counts and Cancel while the step-by-step pull runs (the s45 mock's per-part
-  counts): the one-step import reports nothing until it finishes, and its HTTP call takes no cancel
-  token. It commits as one change, so nothing is half written meanwhile.
+- **FIXED (round s47)** progress counts and Cancel while the step-by-step read runs: one row per
+  master part with the count read (and the warnings its reply raised: stock categories are not read
+  by the import), then the vouchers read so far in date windows and the last date read, then the
+  check for vouchers outside the period (`ledgerly_tally_bridge::pull::PullWatch`, filled by
+  `pull_watched`; `Api::prepare_tally_import_http_watched`). No total and no percentage: the read
+  does not know how much the other app holds until it ends, and a window refused for the voucher
+  limit is asked again in halves. Esc (or Cancel) stops the read between requests; the request
+  already sent finishes first (`import.wizard-pull-cancelling`), nothing is written, and the replies
+  read so far stay in the capture folder (`-pull-cancelled`). A read that ends after Esc with a map
+  is dropped. Leaving the screen cancels a read still running. Tests: `b2_pull.rs` (the_watch_*),
+  `w3_tally_import.rs` (watched read, cancelled read), `ledgerly-app/tests/s47_import_progress.rs`.
+  The one-step import still reports nothing until it finishes (it is the same read; its form has no
+  progress area in the mock).
 - **FIX** step by step from an exported XML file (`ImportSource::Export`): not read step by step; the
   XML file import on the same screen reads the file.
 - **DELIBERATE** the step-by-step pull offers no later first year: the period starts at the books'

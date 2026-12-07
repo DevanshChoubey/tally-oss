@@ -9,8 +9,11 @@
 //! reads and maps in one call, with no progress or per-item report (`design/PARITY-GAPS.md`).
 //! Such a request is answered with a failure that says so, never left waiting.
 
-use ledgerly_api::{ImportSummary, PreparedImport, TallyCompanies};
-use ledgerly_core::{Outcome, Period, Unsupported};
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use ledgerly_api::{ImportSummary, PreparedImport, PullCounts, PullWatch, TallyCompanies};
+use ledgerly_core::{CancelToken, Outcome, Period, Unsupported};
 
 use super::types::{DetectError, ImportRequest, ImportSource, Step};
 use super::wizard::ImportWizard;
@@ -27,8 +30,15 @@ pub enum StepPull {
     /// Nothing handed over.
     #[default]
     Idle,
-    /// The company is being read and mapped on the worker.
+    /// The company is being read and mapped on the worker; [`super::ImportScreen::read_counts`]
+    /// says what it has read so far.
     Reading,
+    /// Esc was pressed while reading: the request already sent finishes first, then the read
+    /// stops. Nothing is written.
+    Cancelling,
+    /// The read was cancelled; nothing was written. The other app's replies read so far stay in
+    /// this folder.
+    Cancelled(PathBuf),
     /// Read and mapped, nothing written: the map step.
     Mapped(Box<PreparedImport>),
     /// The read or the mapping refused the company; nothing was written.
@@ -45,11 +55,31 @@ pub enum StepPull {
     WriteFailed(String),
 }
 
+/// How a read ended, with the folder that keeps the other app's replies.
+#[derive(Debug)]
+struct ReadDone {
+    result: Result<Outcome<PreparedImport>, ReadFail>,
+    capture: PathBuf,
+}
+
+/// Why a read gave no map.
+#[derive(Debug)]
+enum ReadFail {
+    /// Its cancel token stopped it.
+    Cancelled,
+    /// It failed, with the reason to show.
+    Failed(String),
+}
+
 /// The running detect and what it found.
 #[derive(Debug, Default)]
 pub(super) struct Stepwise {
     latest: Latest<Result<Outcome<TallyCompanies>, String>>,
-    read: Latest<Result<Outcome<PreparedImport>, String>>,
+    read: Latest<ReadDone>,
+    /// The running read's cancel token, new for every read.
+    cancel: CancelToken,
+    /// The counts of the last read, shared with the worker while it reads.
+    watch: Option<Arc<PullWatch>>,
     write: Latest<Result<Outcome<ImportSummary>, String>>,
     /// The handed-over pull.
     pub(super) pull: StepPull,
@@ -127,12 +157,46 @@ impl Stepwise {
             return;
         };
         self.pull = StepPull::Reading;
+        self.cancel = CancelToken::new();
+        let cancel = self.cancel.clone();
+        let watch = Arc::new(PullWatch::new());
+        self.watch = Some(Arc::clone(&watch));
         self.read.start(worker, move |api| {
-            api.prepare_tally_import_http(&host, port, &company)
+            let result = api
+                .prepare_tally_import_http_watched(&host, port, &company, &cancel, &watch)
                 .map_err(|e| {
-                    format!("could not read \"{company}\" from the other app at {host}:{port}: {e}")
-                })
+                    if e.is_cancelled_import() {
+                        ReadFail::Cancelled
+                    } else {
+                        ReadFail::Failed(format!(
+                            "could not read \"{company}\" from the other app at {host}:{port}: {e}"
+                        ))
+                    }
+                });
+            ReadDone {
+                result,
+                capture: api.tally_capture_folder(),
+            }
         });
+    }
+
+    /// What the last read has read so far, while it runs and after it ended.
+    pub(super) fn counts(&self) -> Option<PullCounts> {
+        self.watch.as_ref().map(|w| w.counts())
+    }
+
+    /// Esc while reading: the read stops before its next request. Nothing else is stopped: the
+    /// write is one change and runs to its end.
+    pub(super) fn cancel_read(&mut self) {
+        if matches!(self.pull, StepPull::Reading) {
+            self.cancel.cancel();
+            self.pull = StepPull::Cancelling;
+        }
+    }
+
+    /// The screen is closing: a read still running stops before its next request.
+    pub(super) fn close(&mut self) {
+        self.cancel.cancel();
     }
 
     /// Writes the mapped import; nothing happens unless it is at the map step.
@@ -155,15 +219,39 @@ impl Stepwise {
     /// Takes a finished read or write, if there is one. A read that mapped moves the wizard to
     /// the map step.
     fn tick_pull(&mut self, wizard: &mut ImportWizard) {
+        let cancelling = matches!(self.pull, StepPull::Cancelling);
         match self.read.poll() {
             None => {}
-            Some(Done::Ready(Ok(Outcome::Value(prepared)))) => {
+            // A read that ends after Esc is dropped, whatever it found: the user asked to
+            // cancel, and nothing has been written.
+            Some(Done::Ready(ReadDone { capture, .. })) if cancelling => {
+                self.pull = StepPull::Cancelled(capture);
+            }
+            Some(Done::Ready(ReadDone {
+                result: Ok(Outcome::Value(prepared)),
+                ..
+            })) => {
                 if wizard.hand_over_map().is_ok() {
                     self.pull = StepPull::Mapped(Box::new(prepared));
                 }
             }
-            Some(Done::Ready(Ok(Outcome::Unsupported(u)))) => self.pull = StepPull::Refused(u),
-            Some(Done::Ready(Err(message))) => self.pull = StepPull::Failed(message),
+            Some(Done::Ready(ReadDone {
+                result: Ok(Outcome::Unsupported(u)),
+                ..
+            })) => {
+                // The mapping refused it: the map step (step 4) shows the refusal, as the mock's
+                // `import.wizard-map-refused`. A wizard that moved on keeps its step.
+                let _moved = wizard.hand_over_map();
+                self.pull = StepPull::Refused(u);
+            }
+            Some(Done::Ready(ReadDone {
+                result: Err(ReadFail::Cancelled),
+                capture,
+            })) => self.pull = StepPull::Cancelled(capture),
+            Some(Done::Ready(ReadDone {
+                result: Err(ReadFail::Failed(message)),
+                ..
+            })) => self.pull = StepPull::Failed(message),
             Some(Done::Lost) => {
                 self.pull = StepPull::Failed(
                     "the background worker stopped before the other app was read".to_owned(),

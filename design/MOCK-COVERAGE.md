@@ -269,8 +269,10 @@ Coordinator ruling (2026-12-07): a table that scrolls sideways keeps the ledger'
 | Behaviour | Mock state | App |
 |---|---|---|
 | Step-by-step import, step 2: companies found at the one-step form's host and port, the books' period shown (round s46) | import.wizard-detected | built (s46_import_stepwise) |
-| Step-by-step import, step 3: the chosen company is read and mapped, nothing written (round s46) | import.wizard-pulling | built; no app capture (the capture fixture that holds the worker would also hold the detect before it) |
+| Step-by-step import, step 3: the chosen company is read and mapped, nothing written; one row per part with the count read; Esc cancels (rounds s46, s47) | import.wizard-pulling | built (round s47: app capture from a fake app that holds its fourth voucher window) |
+| Step-by-step import, step 3: Esc while reading; the request already sent finishes first (round s47) | import.wizard-pull-cancelling | built |
+| Step-by-step import, step 3: the read cancelled; nothing written, the replies stay in the capture folder (round s47) | import.wizard-pull-cancelled | built |
 | Step-by-step import, step 4: counts read, changes, what is left out; Enter imports (round s46) | import.wizard-map | built (s46_import_stepwise) |
-| Step-by-step import, step 4: the mapping refuses the company; Import disabled (round s46) | import.wizard-map-refused | built; no app capture (the capture's fake app has no refused company) |
+| Step-by-step import, step 4: the mapping refuses the company; Import disabled (round s46) | import.wizard-map-refused | built (round s47: app capture from a fake app with a voucher holding a stock line) |
 | Step-by-step import, step 4 done: the import's summary, Enter checks (round s46) | import.wizard-pulled | built |
 | Step-by-step import, step 5: the check against the other app, Ctrl+P prints (round s46) | import.wizard-reconcile | built |

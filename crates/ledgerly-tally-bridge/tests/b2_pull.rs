@@ -18,9 +18,13 @@
 use std::cell::{Cell, RefCell};
 use std::fs;
 use std::path::Path;
+use std::sync::Arc;
 
 use ledgerly_core::{CancelToken, Date, Month, Period};
-use ledgerly_tally_bridge::pull::{MANIFEST_FILE, PullError, PullPlan, pull, pull_with_plan};
+use ledgerly_tally_bridge::pull::{
+    MANIFEST_FILE, MASTER_PARTS, PartCount, PullCounts, PullError, PullPlan, PullWatch, pull,
+    pull_watched, pull_with_plan,
+};
 use ledgerly_tally_bridge::{TallyTransport, TransportError};
 
 fn d(y: i32, m: Month, day: u8) -> Date {
@@ -95,6 +99,10 @@ struct FakeTally {
     voucher_override: Option<String>,
     /// Replaces the answer to every master request.
     master_override: Option<String>,
+    /// Round s47: a pull's watch, read before each voucher request is answered.
+    watch: Option<Arc<PullWatch>>,
+    /// What `watch` held at each voucher request, in order.
+    seen: RefCell<Vec<PullCounts>>,
 }
 
 impl FakeTally {
@@ -107,6 +115,8 @@ impl FakeTally {
             cancel_after: None,
             voucher_override: None,
             master_override: None,
+            watch: None,
+            seen: RefCell::new(Vec::new()),
         }
     }
 
@@ -125,6 +135,9 @@ impl FakeTally {
     fn answer_vouchers(&self, from: Date, to: Date) -> String {
         let calls = self.voucher_calls.get() + 1;
         self.voucher_calls.set(calls);
+        if let Some(watch) = &self.watch {
+            self.seen.borrow_mut().push(watch.counts());
+        }
         if let Some((n, token)) = &self.cancel_after
             && calls == *n
         {
@@ -652,4 +665,100 @@ fn a_new_pull_replaces_an_old_manifest() {
     assert!(matches!(err, PullError::Cancelled { .. }));
     let manifest = fs::read_to_string(dir.path().join(MANIFEST_FILE)).unwrap();
     assert!(!manifest.contains("stale"));
+}
+
+/// The ten master parts as read from the fake, which answers each with one master. derived: the
+/// masters parser reads nine kinds (`TallyMaster` has no stock category; the element is skipped
+/// with a warning), so Stock categories reads 0 with 1 warning.
+fn ten_parts_of_one() -> Vec<PartCount> {
+    MASTER_PARTS
+        .iter()
+        .map(|part| {
+            let skipped = *part == "Stock categories";
+            PartCount {
+                part,
+                read: usize::from(!skipped),
+                warnings: usize::from(skipped),
+            }
+        })
+        .collect()
+}
+
+#[test]
+fn the_watch_counts_only_what_the_pull_accepted() {
+    // Round s47. Same company as the oversized-window test: 8 days, 20 vouchers a day, limit 50,
+    // first window 4 days. provenance: derived — the 1..4 Apr window (80 vouchers) is refused and
+    // asked again in halves, so 4 windows of 2 days are accepted (not 5), holding 8 * 20 = 160
+    // vouchers, the last ending 8 Apr. The fake answers every master part with one master.
+    let dir = tempfile::tempdir().unwrap();
+    let fake = FakeTally::new(20);
+    let range = period(d(2026, Month::April, 1), d(2026, Month::April, 8));
+    let plan = PullPlan::new(4, 50).unwrap();
+    let watch = PullWatch::new();
+    let result = pull_watched(
+        &fake,
+        "Acme",
+        range,
+        dir.path(),
+        &CancelToken::new(),
+        plan,
+        &watch,
+    )
+    .unwrap();
+    let counts = watch.counts();
+    assert_eq!(counts.masters, ten_parts_of_one());
+    assert_eq!(counts.windows, 4);
+    assert_eq!(counts.vouchers, 160);
+    assert_eq!(counts.through, Some(d(2026, Month::April, 8)));
+    assert!(counts.vouchers_done);
+    // The import sets this one; a pull alone never does.
+    assert!(!counts.outside_checked);
+    // The watch agrees with the result it watched.
+    assert_eq!(counts.windows, result.batches.len());
+    assert_eq!(counts.vouchers, result.vouchers.len());
+}
+
+#[test]
+fn the_watch_shows_the_counts_while_the_pull_runs() {
+    // Round s47. A year in windows of 100 days, 1 voucher a day (the windows of
+    // `year_is_split_into_windows_of_the_planned_days`). provenance: derived — before the first
+    // voucher request every master part is read and no window; before the third, the first two
+    // windows (1 Apr to 9 Jul, 10 Jul to 17 Oct) are read: 100 + 100 = 200 vouchers through
+    // 17 Oct 2026, and the vouchers are not done.
+    let dir = tempfile::tempdir().unwrap();
+    let watch = Arc::new(PullWatch::new());
+    let mut fake = FakeTally::new(1);
+    fake.watch = Some(Arc::clone(&watch));
+    let range = period(d(2026, Month::April, 1), d(2027, Month::March, 31));
+    let plan = PullPlan::new(100, 5_000).unwrap();
+    pull_watched(
+        &fake,
+        "Acme",
+        range,
+        dir.path(),
+        &CancelToken::new(),
+        plan,
+        &watch,
+    )
+    .unwrap();
+    let seen = fake.seen.borrow();
+    assert_eq!(seen.len(), 4);
+    assert_eq!(
+        seen[0],
+        PullCounts {
+            masters: ten_parts_of_one(),
+            ..PullCounts::default()
+        }
+    );
+    assert_eq!(
+        seen[2],
+        PullCounts {
+            masters: ten_parts_of_one(),
+            windows: 2,
+            vouchers: 200,
+            through: Some(d(2026, Month::October, 17)),
+            vouchers_done: false,
+            outside_checked: false,
+        }
+    );
 }

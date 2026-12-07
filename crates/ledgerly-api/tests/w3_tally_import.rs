@@ -15,7 +15,9 @@
 use std::cell::Cell;
 use std::path::PathBuf;
 
-use ledgerly_api::{Api, ApiError, Command, ImportSummary};
+use ledgerly_api::{
+    Api, ApiError, Command, ImportSummary, MASTER_PARTS, PartCount, PullCounts, PullWatch,
+};
 use ledgerly_core::{
     CancelToken, Clock, CompanyId, Date, Outcome, Paise, Period, SignedAmount, StateCode,
 };
@@ -680,4 +682,121 @@ fn a_refusal_is_known_at_the_map_step_before_anything_is_written() {
         .unwrap();
     assert!(matches!(out, Outcome::Unsupported(_)), "{out:?}");
     assert_eq!(row_cells(&trial_balance(&api), "Cash"), None);
+}
+
+/// Round s47: the counts the standard fake's read holds, by master part. derived from
+/// `FakeTally::standard`: 2 groups, 3 ledgers, 1 voucher type and no other master.
+fn standard_parts() -> Vec<PartCount> {
+    MASTER_PARTS
+        .iter()
+        .map(|part| {
+            let n = match *part {
+                "Groups" => 2,
+                "Ledgers" => 3,
+                "Voucher types" => 1,
+                _ => 0,
+            };
+            PartCount {
+                part,
+                read: n,
+                warnings: 0,
+            }
+        })
+        .collect()
+}
+
+#[test]
+fn a_watched_read_counts_what_it_read_and_writes_nothing() {
+    // Round s47. provenance: derived — the period is 1 April 2026 to 31 March 2027 (365 days);
+    // the default 31-day windows give 11 * 31 = 341 days (to 7 March) and a 12th of 24 days, so
+    // 12 windows through 31 March 2027, holding the fake's 2 vouchers; then the check for
+    // vouchers outside the period.
+    let (_dir, _path, mut api) = setup();
+    let tally = FakeTally::standard();
+    let watch = PullWatch::new();
+    let p = prepared(api.prepare_tally_import_watched(
+        &tally,
+        "Test Traders",
+        &CancelToken::new(),
+        &watch,
+    ));
+    assert_eq!(
+        watch.counts(),
+        PullCounts {
+            masters: standard_parts(),
+            windows: 12,
+            vouchers: 2,
+            through: Some(date!(2027 - 03 - 31)),
+            vouchers_done: true,
+            outside_checked: true,
+        }
+    );
+    assert_eq!(p.preview().vouchers.get("Journal"), Some(&2));
+    assert_eq!(row_cells(&trial_balance(&api), "Rent"), None);
+}
+
+/// A transport that cancels `token` once its `n`th request is answered.
+struct CancelOn {
+    inner: FakeTally,
+    n: usize,
+    token: CancelToken,
+}
+
+impl TallyTransport for CancelOn {
+    fn post(&self, xml_request: &str) -> Result<String, TransportError> {
+        let out = self.inner.post(xml_request);
+        if self.inner.request_count() == self.n {
+            self.token.cancel();
+        }
+        out
+    }
+}
+
+#[test]
+fn a_cancelled_read_says_cancelled_keeps_its_counts_and_writes_nothing() {
+    // Round s47. provenance: derived — 10 master requests, then the windows 1 April to 1 May
+    // (v-1, 10 April) and 2 May to 1 June (none); the token is cancelled when the 12th request
+    // is answered, so the read stops before the 13th with 2 windows and 1 voucher through
+    // 1 June 2026.
+    let (_dir, _path, mut api) = setup();
+    let token = CancelToken::new();
+    let tally = CancelOn {
+        inner: FakeTally::standard(),
+        n: 12,
+        token: token.clone(),
+    };
+    let watch = PullWatch::new();
+    let out = api.prepare_tally_import_watched(&tally, "Test Traders", &token, &watch);
+    match out {
+        Err(e) => assert!(e.is_cancelled_import(), "{e:?}"),
+        Ok(other) => panic!("expected a cancelled read, got {other:?}"),
+    }
+    assert_eq!(tally.inner.request_count(), 12);
+    assert_eq!(
+        watch.counts(),
+        PullCounts {
+            masters: standard_parts(),
+            windows: 2,
+            vouchers: 1,
+            through: Some(date!(2026 - 06 - 01)),
+            vouchers_done: false,
+            outside_checked: false,
+        }
+    );
+    assert_eq!(row_cells(&trial_balance(&api), "Rent"), None);
+}
+
+#[test]
+fn only_a_cancel_is_a_cancelled_import() {
+    // Round s47: a read that fails for another reason is not shown as a cancel.
+    let (_dir, _path, mut api) = setup();
+    let err = api
+        .prepare_tally_import_watched(
+            &Down,
+            "Test Traders",
+            &CancelToken::new(),
+            &PullWatch::new(),
+        )
+        .unwrap_err();
+    assert!(!err.is_cancelled_import(), "{err:?}");
 }
