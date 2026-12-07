@@ -514,7 +514,8 @@ fn foreign_currency_refusal<T>(outside_india: bool) -> Result<Outcome<T>, ApiErr
             "Income-tax Rules, rule 207 values a sum in a foreign currency at the State Bank of \
              India's telegraphic transfer buying rate only for a deductee outside India or a unit \
              in an International Financial Services Centre; for this party the Rules read name no \
-             rate. Enter the voucher in rupees.",
+             rate, and taking tax in rupees off the party's amount in the foreign currency is not \
+             built either. Enter the voucher in rupees.",
         )
     }
 }

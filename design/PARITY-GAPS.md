@@ -3792,6 +3792,19 @@ rate.
     2024-25 specified person under s.206AB: each refused.
     Round s32 audit: the Act is public; the source is public and was not read; reading it and
     building this waits for a round.
+    Round s51 (law list item 6, read 2026-12-07 in the browser pane): 1961 s.206AA as the site
+    gives it (wm.incometaxindia.gov.in/w/section-206aa and /w/section-206aa-1) has sub-sections
+    (1) to (6) only: without a PAN, the higher of the Act's rate, the rates in force, or twenty
+    per cent; sub-section (7), the non-resident exception, is not on either page. Income-tax
+    Rules 1962 r.37BC (/w/rule-37bc): for a non-resident (not a company) or a foreign company
+    without a PAN, s.206AA does not apply to interest, royalty, fees for technical services,
+    dividend and payments on transfer of a capital asset if the deductee furnishes its name,
+    e-mail id and contact number, its address abroad, a tax residency certificate where its
+    country issues one, and its tax identification number there (r.37BC(1), (2)); nor to one
+    whom s.139A does not cover on account of r.114AAB (r.37BC(3)). To build: a "documents under
+    rule 37BC furnished" answer on a non-resident deductee (and the four details kept), the
+    exception applied only for those five kinds of payment; the s.206AA sub-section (7) text and
+    the 2025 Act's equivalent (and its rule) are still to be read. s.206AB (2024-25) not read.
   - **BUILT** Form 27Q (Form 144 under the 2025 Act): the quarter's s.195 rows go in their own
     return and statement file, never in Form 26Q or Form 140, chosen by the working stored on
     the voucher. A challan's row counts only that return's deductions. Layout from Protean's
@@ -3885,6 +3898,13 @@ rate.
   read 2026-12-07) shows the advance voucher (party in Particulars, the TDS tax ledger calculated)
   but says nothing about the later bill: whether it deducts again, or adjusts the advance. Building
   the deduction at the advance waits on that.
+  Round s51 (law list item 7, read 2026-12-07 in the browser pane, wm.incometaxindia.gov.in): the
+  same timing words are in 1961 s.194J(1) (/w/section-194j), s.194H (/w/section-194h-1) and
+  s.194A(1) (/w/section-194a), and in the Income-tax Act 2025 s.393(1)(c) (/w/section-393-6):
+  tax is deducted "at the time of credit of such income or sum to the account of the payee or at
+  the time of its payment ... whichever is earlier". None of them says how a later bill against an
+  advance already deducted on is treated; no CBDT circular on it was found. The line stays open
+  for that rule.
 - **Built (S27)** TCS at receipt on the sale of goods (1961 s.206C(1H),
   incometaxindia.gov.in/income-tax-act, read 2026-11-30), for receipts from 1-4-2024 to 31-3-2025: a buyer's role says whether its
   receipts collect TCS on the sale of goods, or whether the buyer deducts TDS on the goods
@@ -4544,3 +4564,34 @@ end (`/proc/self/status`), and the peak is `time -v`'s maximum resident set, as 
   voucher, which only a smaller form for the vouchers held (lines, numbers and the rarely used
   fields packed together) or vouchers read from the file on demand can give. Either changes how
   some 270 places outside the tests read the vouchers; it was not started in this round.
+
+## Round s51: alteration captures against the mock
+
+The alteration states captured in round s51 (`payment.alter-double-entry`, `order.alter`,
+`stock-note.alter`, `stock-journal.alter`, `physical-stock.alter`, three themes) were looked at
+beside the mock. What differs:
+
+- **FIXED (round s51)** the voucher and invoice screens drew an alteration's number twice
+  ("Payment alteration PY/0305 PY/0305"): the title holds it and the heading added the stored
+  number again. The heading now draws none when altering, as the stock screens already did
+  (`ledgerly-app/tests/s51_alter_heading.rs`).
+- **FIX** the mock draws an alteration's number as a lighter span after the title ("Payment
+  alteration" bold, "PY/0305" lighter); the app draws it bold inside the title on every
+  alteration screen.
+- **FIX** the double entry table of `payment.alter-double-entry` has a Group column in the app
+  (Purchase Accounts, Direct Expenses, ...); the mock's table has none.
+- **FIX** the stock journal is numbered "1" in the app (the sample's Stock Journal type has no
+  prefix) and `SJ/0001` in every mock stock-journal state; the app also titles it "Stock Journal"
+  where the mock writes "Stock journal". Either the mock follows the sample's numbering or the
+  sample's type gets the prefix; the sample decides.
+- **FIX** a stock journal line opened for alteration shows its rate as typed ("5400") where the
+  mock shows 5,400.00.
+- **FIX** the delivery note in the orders fixture is against SO/0001, so the app's alteration shows
+  Order No(s), the Pre-Close Qty and Reason columns and Tracking No. "Not Applicable"; the mock's
+  `stock-note.alter` is a note with a tracking number and none of those. The mock should show the
+  fixture's note.
+- The mock's `order.alter` date was 21 Nov while its heading said 18-11-2026 and the fixture's
+  SO/0001 is dated 18 Nov; the mock now says 18 Nov (round s51).
+- The mock captures' manifest was already stale at the start of round s51 (`capture.mjs --check`;
+  its source hash matched neither b8aab0a2 nor later): only the changed state was recaptured with
+  `--only`, which does not refresh the manifest.

@@ -70,6 +70,8 @@ fn a_deductee_in_india_is_told_the_rule_covers_only_parties_outside_india() {
         why.contains("International Financial Services Centre"),
         "{why}"
     );
+    // Even at a rate, taking tax in rupees off the party's foreign amount is not built.
+    assert!(why.contains("amount in the foreign currency"), "{why}");
 }
 
 // provenance: derived: rule 207(1) (module docs) gives the rate for a party outside India; the
