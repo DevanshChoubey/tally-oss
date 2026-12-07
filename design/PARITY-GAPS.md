@@ -1049,9 +1049,13 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   `::enter_on_a_month_of_the_summary_opens_that_months_vouchers` (seen failing:
   `s44-seen-failing/ledger-monthly-*.log`). The Opening Balance row is ours (the ledger vouchers
   report's own), so the closings follow on from a figure on the page; the pages name no total.
-- **FIX** (round s45) a name longer than the 240 px label column of a table that scrolls sideways
-  is cut with "..." in the app ("Mula Valley Co-op Bank, current ..." on `trial-balance.monthly`);
-  the mock wraps it onto a second line. The label column itself now matches the mock's 240 px.
+- **FIXED (round s47)** a name longer than the 240 px label column of a table that scrolls
+  sideways wraps onto more lines, as the mock's `trial-balance.monthly` wraps "Mula Valley Co-op
+  Bank, current account": its line grows by the mock's 19 px text line for each further line, and
+  the lines below follow it (`report_view/generic.rs`, `row_heights`; test
+  `w2_report_table_look::a_long_name_in_a_table_that_scrolls_sideways_wraps_onto_a_second_line`,
+  seen failing: `s47-seen-failing/app-wrap.txt`). A table that fits the card still cuts a long
+  label with "..." and shows it whole on hover, as before.
 - **FIX** the Ledger Monthly Summary's Auto Column (Quarterly closing balances side by side),
   Show Total Column and Show Closing Balance (F12), and Ctrl+F6 (Daily breakup), all named on the
   Cash/Bank Book page and the Accounting FAQ (read 2026-12-07): our own features, not built yet;
