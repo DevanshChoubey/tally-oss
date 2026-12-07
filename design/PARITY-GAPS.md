@@ -1600,6 +1600,9 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   Its hint says so: create the company first, then import a whole company from a running app or
   masters and vouchers from an XML file.
 - **FIX** the import screen's step-by-step path (the five-step wizard) is not connected.
+  Round s45: mock first. States `import.wizard-detected`, `-pulling`, `-map` and `-reconcile` show
+  steps 2 to 5 (three themes). The app's `ImportWizard` state machine exists, but nothing in the shell
+  takes its requests (`ImportScreen::take_requests`), so it is still not connected.
   Round s32 audit: our own feature, not a missing source; it waits for a round.
 - **FIXED (round s32)** F11 on the Features step: the step says "F11 changes this later." as the
   mock's step does, and F11 opens the open company's details with its Features card (round s30,

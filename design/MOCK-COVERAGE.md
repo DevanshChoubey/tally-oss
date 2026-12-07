@@ -263,3 +263,12 @@ each row above) and `crates/ledgerly-api/src/tally_import.rs`.
 | Ledger Monthly Summary: F6 on a ledger's vouchers; each month's Debit, Credit and Closing Balance after the opening; Enter opens a month | balance-sheet.ledger-monthly | covered |
 
 Coordinator ruling (2026-12-07): a table that scrolls sideways keeps the ledger's name whole. `trial-balance.monthly` and `balance-sheet.group-monthly` now give their label column `min-width:240px`, as `trial-balance.daily` does, instead of wrapping names; recaptured in three themes. `balance-sheet.monthly` and `profit-and-loss.monthly` fit the card and do not wrap, so they are unchanged.
+
+## Round s45
+
+| Behaviour | Mock state | App |
+|---|---|---|
+| Step-by-step import, step 2: companies found at localhost:9000, whole financial years picked | import.wizard-detected | not built (FIX: the wizard is not connected) |
+| Step-by-step import, step 3: masters then vouchers in batches, counts, Cancel | import.wizard-pulling | not built |
+| Step-by-step import, step 4: map report, an unmatched voucher type blocks, a warning does not | import.wizard-map | not built |
+| Step-by-step import, step 5: reconciliation, both figures shown, a section not compared says so | import.wizard-reconcile | not built |
