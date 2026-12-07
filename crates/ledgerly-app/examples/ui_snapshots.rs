@@ -4906,6 +4906,11 @@ fn light_shots() -> Vec<Shot> {
             .on(Fixture::Main),
         shot("palette.no-results", &[palette]).query("zzqx"),
         shot("balance-sheet.default", &[(Key::B, NONE)]),
+        // The mock's `balance-sheet.auto-column` and `.monthly` (round s41).
+        shot("balance-sheet.auto-column", &[(Key::B, NONE)]).press(&[(Key::N, Modifiers::ALT)]),
+        shot("balance-sheet.monthly", &[(Key::B, NONE)])
+            .press(&[(Key::N, Modifiers::ALT)])
+            .press(&[(Key::ArrowDown, NONE), (Key::Enter, NONE)]),
         shot(
             "balance-sheet.detailed",
             &[(Key::B, NONE), (Key::F1, Modifiers::ALT)],
@@ -6662,6 +6667,21 @@ fn light_shots() -> Vec<Shot> {
         shot("trial-balance.default", &[palette])
             .query("Trial Balance")
             .then(&[(Key::Enter, NONE)])
+            .expect_bar("Trial balance", "Trial balance"),
+        // The mock's `trial-balance.auto-column` and `.monthly` (round s41): Alt+N lists None,
+        // Monthly and Quarterly; Monthly sets a Debit and Credit pair under each month of the
+        // period (the mock shows Aug to Nov of a what-if; the sample's period is the whole year).
+        shot("trial-balance.auto-column", &[palette])
+            .query("Trial Balance")
+            .then(&[(Key::Enter, NONE)])
+            .expect_bar("Trial balance", "Trial balance")
+            .press(&[(Key::N, Modifiers::ALT)]),
+        shot("trial-balance.monthly", &[palette])
+            .query("Trial Balance")
+            .then(&[(Key::Enter, NONE)])
+            .expect_bar("Trial balance", "Trial balance")
+            .press(&[(Key::N, Modifiers::ALT)])
+            .press(&[(Key::ArrowDown, NONE), (Key::Enter, NONE)])
             .expect_bar("Trial balance", "Trial balance"),
         shot("outstanding.receivables", &[palette])
             .query("Bills receivable")

@@ -247,6 +247,26 @@ enum Look {
     Mock(mock::Mock),
 }
 
+/// The balance sheet's head buttons, right to left: the detail switch, then Auto Column (round
+/// s41, mock `balance-sheet.default`). Returns whether each was clicked.
+fn sheet_buttons(ui: &mut Ui, detail_switch: &str) -> (bool, bool) {
+    let toggle = button(
+        ui,
+        &crate::i18n::lit(detail_switch),
+        Some("Alt+F1"),
+        ButtonKind::Secondary,
+    )
+    .clicked();
+    let auto = button(
+        ui,
+        &crate::i18n::lit("Auto Column"),
+        Some("Alt+N"),
+        ButtonKind::Secondary,
+    )
+    .clicked();
+    (toggle, auto)
+}
+
 /// The look for an engine report kind. Every kind is listed, so a new kind fails to compile until
 /// it has a look.
 fn look_of(kind: &ReportKind) -> Look {
@@ -1125,6 +1145,7 @@ impl ReportViewScreen {
         let subtitle = self.subtitle(&crate::i18n::current());
         let detail_switch = self.detail_switch();
         let mut toggle = false;
+        let mut auto = false;
         let mut tab_clicked = None;
         let mut ends = HeadClicks::default();
         if look == Look::DayBook {
@@ -1159,19 +1180,16 @@ impl ReportViewScreen {
                     ends.draw(ui);
                 }
                 if look == Look::BalanceSheet {
-                    toggle = button(
-                        ui,
-                        &crate::i18n::lit(detail_switch),
-                        Some("Alt+F1"),
-                        ButtonKind::Secondary,
-                    )
-                    .clicked();
+                    (toggle, auto) = sheet_buttons(ui, detail_switch);
                 }
             });
         }
         self.take_head_clicks(ends);
         if toggle {
             self.toggle_detail();
+        }
+        if auto {
+            self.auto_column.wanted = true;
         }
         if let Some(tab) = tab_clicked
             && let Some(period) = day_book::period_of_tab(self.report.params.period, tab)
@@ -1280,6 +1298,13 @@ impl ReportViewScreen {
                             ui,
                             &crate::i18n::lit("Budget Variance"),
                             Some("F10"),
+                            ButtonKind::Secondary,
+                        )
+                        .clicked();
+                        auto = button(
+                            ui,
+                            &crate::i18n::lit("Auto Column"),
+                            Some("Alt+N"),
                             ButtonKind::Secondary,
                         )
                         .clicked();
@@ -1832,7 +1857,13 @@ fn read_keys(ctx: &Context, editing: bool, look: Look) -> Vec<KeyCmd> {
             out.push(KeyCmd::ChooseType);
         }
         // help.tallysolutions.com/profit-and-loss-statement-tally/: "Alt+N (Auto Column)".
-        if look == Look::Mock(mock::Mock::ProfitLoss) && i.consume_key(Modifiers::ALT, Key::N) {
+        // help.tallysolutions.com/balance-sheet-tally/: "Alt+N (Auto Column)" (round s41 on the
+        // trial balance).
+        if matches!(
+            look,
+            Look::Mock(mock::Mock::ProfitLoss | mock::Mock::Trial) | Look::BalanceSheet
+        ) && i.consume_key(Modifiers::ALT, Key::N)
+        {
             out.push(KeyCmd::AutoColumn);
         }
         for (modifiers, key, cmd) in table {
@@ -1904,7 +1935,14 @@ impl Screen for ReportViewScreen {
                     .worker
                     .as_ref()
                     .map_or(period.to(), |run| run.engine.as_of);
-                Some(balance::subtitle(as_of))
+                let sub = balance::subtitle(as_of);
+                Some(match self.auto_column.chosen {
+                    auto_column::AutoColumns::None => sub,
+                    other @ (auto_column::AutoColumns::Monthly
+                    | auto_column::AutoColumns::Quarterly) => {
+                        format!("{sub} · {}", crate::i18n::lit(other.label()))
+                    }
+                })
             }
             Look::DayBook => Some(day_book::subtitle(period)),
             Look::Mock(m) => {
@@ -1981,6 +2019,7 @@ impl Screen for ReportViewScreen {
                 KeyHint::new("Enter", crate::i18n::lit("Drill in")),
                 KeyHint::new("Esc", crate::i18n::lit("Back up")),
                 KeyHint::new("Alt+F1", crate::i18n::lit(self.detail_switch())),
+                KeyHint::new("Alt+N", crate::i18n::lit("Auto Column")),
                 KeyHint::new("Ctrl+E", crate::i18n::lit("Export")),
                 KeyHint::new("F2", crate::i18n::lit("Period")),
             ],

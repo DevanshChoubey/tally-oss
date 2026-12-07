@@ -37,14 +37,136 @@ pub(super) fn open_heading(receivable: bool) -> &'static str {
 /// Heading of the group column of the trial balance, which lists ledgers.
 pub(super) const TB_GROUP: &str = "Group";
 
+/// Whether `columns` are an Auto Column trial balance's (round s41): a "<column> Debit" and
+/// "<column> Credit" pair for each column, as `ledgerly_reports::columns::merge_kept_rows` names
+/// them.
+#[must_use]
+pub(super) fn is_paired(columns: &[String]) -> bool {
+    columns.len() >= 4
+        && columns.len().is_multiple_of(2)
+        && columns.chunks(2).all(|pair| match pair {
+            [debit, credit] => {
+                debit.strip_suffix(" Debit").is_some()
+                    && debit.strip_suffix(" Debit") == credit.strip_suffix(" Credit")
+            }
+            _ => false,
+        })
+}
+
+/// Whether `columns` are an Auto Column balance sheet's (round s41): a "<column> Liabilities" and
+/// "<column> Assets" pair for each column.
+#[must_use]
+pub(super) fn is_sheet_paired(columns: &[String]) -> bool {
+    columns.len() >= 4
+        && columns.len().is_multiple_of(2)
+        && columns.chunks(2).all(|pair| match pair {
+            [l, a] => {
+                l.strip_suffix(" Liabilities").is_some()
+                    && l.strip_suffix(" Liabilities") == a.strip_suffix(" Assets")
+            }
+            _ => false,
+        })
+}
+
+/// Heading of the label column of the Auto Column balance sheet (mock `balance-sheet.monthly`).
+pub(super) const SHEET_LIABILITIES: &str = "Equity and liabilities";
+
+/// The Auto Column balance sheet as the mock draws it (`balance-sheet.monthly`): one figure per
+/// row under each column, the liabilities, their total, then an `Assets` line, the assets and
+/// their total. The engine puts each row's figure in its side's column of the pair (the other is
+/// blank), so a row of the liabilities half reads the first of each pair and one of the assets
+/// half the second; each figure is written as the single statement writes it in its section (a
+/// figure on the section's usual side bare, any other with its side). Any other shape is returned
+/// as it came.
+#[must_use]
+pub(super) fn balance_sheet_months(report: ViewReport) -> ViewReport {
+    use super::balance::{Section, figure_in};
+    if !is_sheet_paired(&report.columns) {
+        return report;
+    }
+    let pick = |cells: &[ViewCell], section: Section| -> Vec<ViewCell> {
+        let at = match section {
+            Section::Liabilities => 0,
+            Section::Assets => 1,
+        };
+        cells
+            .iter()
+            .skip(at)
+            .step_by(2)
+            .map(|cell| match cell {
+                ViewCell::Empty => ViewCell::Empty,
+                // A cell the engine cannot compute keeps its reason.
+                ViewCell::Unsupported(u) => ViewCell::Unsupported(u.clone()),
+                other @ (ViewCell::Amount(_)
+                | ViewCell::Signed(_)
+                | ViewCell::Qty(_)
+                | ViewCell::Text(_)
+                | ViewCell::Date(_)
+                | ViewCell::Provisional { .. }) => ViewCell::Text(figure_in(other, section)),
+            })
+            .collect()
+    };
+    let months: Vec<String> = report
+        .columns
+        .iter()
+        .step_by(2)
+        .map(|c| c.strip_suffix(" Liabilities").unwrap_or(c).to_owned())
+        .collect();
+    let blank = vec![ViewCell::Empty; months.len()];
+    let mut liabilities = Vec::new();
+    let mut assets = Vec::new();
+    for row in &report.rows {
+        let on_liabilities = row.cells.iter().step_by(2).any(|c| *c != ViewCell::Empty);
+        let section = if on_liabilities {
+            Section::Liabilities
+        } else {
+            Section::Assets
+        };
+        let line = ViewRow {
+            cells: pick(&row.cells, section),
+            ..row.clone()
+        };
+        if on_liabilities {
+            liabilities.push(line);
+        } else {
+            assets.push(line);
+        }
+    }
+    let mut rows = liabilities;
+    rows.push(ViewRow {
+        key: None,
+        label: "Total".to_owned(),
+        depth: 0,
+        kind: ViewRowKind::Subtotal,
+        cells: pick(&report.totals, Section::Liabilities),
+    });
+    rows.push(ViewRow {
+        key: None,
+        label: "Assets".to_owned(),
+        depth: 0,
+        kind: ViewRowKind::Text,
+        cells: blank,
+    });
+    rows.extend(assets);
+    let totals = pick(&report.totals, Section::Assets);
+    ViewReport {
+        columns: months,
+        rows,
+        totals,
+        ..report
+    }
+}
+
 /// The trial balance as the mock draws it: one line per ledger, with the group it sits in. The
 /// engine's detailed report is a tree of groups and ledgers; the group lines are dropped and each
-/// ledger names its nearest group. Needs the detailed report; any other shape is returned as it
-/// came.
+/// ledger names its nearest group. With Auto Column (mock `trial-balance.monthly`) the ledgers keep
+/// every column's Debit and Credit pair and no group column. Needs the detailed report; any other
+/// shape is returned as it came.
 #[must_use]
 pub(super) fn trial_balance(report: ViewReport) -> ViewReport {
     let has_ledgers = report.rows.iter().any(|r| r.kind == ViewRowKind::Ledger);
-    if report.columns != ["Debit", "Credit"] || !has_ledgers {
+    let paired = is_paired(&report.columns);
+    if (report.columns != ["Debit", "Credit"] && !paired) || !has_ledgers {
         return report;
     }
     let mut groups: Vec<(u8, String)> = Vec::new();
@@ -55,6 +177,7 @@ pub(super) fn trial_balance(report: ViewReport) -> ViewReport {
                 groups.retain(|(d, _)| *d < row.depth);
                 groups.push((row.depth, row.label));
             }
+            ViewRowKind::Ledger if paired => rows.push(ViewRow { depth: 0, ..row }),
             ViewRowKind::Ledger => {
                 let group = groups
                     .iter()
@@ -76,6 +199,9 @@ pub(super) fn trial_balance(report: ViewReport) -> ViewReport {
             | ViewRowKind::Subtotal
             | ViewRowKind::Text => rows.push(row),
         }
+    }
+    if paired {
+        return ViewReport { rows, ..report };
     }
     let mut totals = report.totals;
     if !totals.is_empty() {
@@ -501,6 +627,7 @@ impl Mock {
             Mock::Trial => vec![
                 ("J / K", "Move"),
                 ("Enter", "Open ledger"),
+                ("Alt+N", "Auto Column"),
                 ("F10", "Budget Variance"),
                 ("Esc", "Back"),
             ],
@@ -1145,6 +1272,117 @@ mod tests {
     }
 
     #[test]
+    fn a_monthly_balance_sheet_reads_one_figure_per_month_under_each_section() {
+        // provenance: derived from design/mock-v2/index.html `balance-sheet.monthly`: the months
+        // as columns, the liabilities and their total, then Assets, the assets and their total;
+        // figures bare on the section's usual side.
+        let cr = |n: i64| ViewCell::Amount(SignedAmount::cr(Paise::new(n * 100)));
+        let dr = |n: i64| ViewCell::Amount(rs(n));
+        let e = ViewCell::Empty;
+        let t = |x: &str| ViewCell::Text(x.to_owned());
+        let report = base(
+            &[
+                "Apr 2026 Liabilities",
+                "Apr 2026 Assets",
+                "May 2026 Liabilities",
+                "May 2026 Assets",
+            ],
+            vec![
+                row(
+                    "Capital Account",
+                    0,
+                    ViewRowKind::Group,
+                    vec![cr(10), e.clone(), cr(10), e.clone()],
+                ),
+                row(
+                    "Profit and Loss A/c",
+                    0,
+                    ViewRowKind::Item,
+                    vec![cr(2), e.clone(), e.clone(), e.clone()],
+                ),
+                row(
+                    "Cash",
+                    0,
+                    ViewRowKind::Group,
+                    vec![e.clone(), dr(12), e.clone(), dr(9)],
+                ),
+                row(
+                    "Profit and Loss A/c",
+                    0,
+                    ViewRowKind::Item,
+                    vec![e.clone(), e.clone(), e.clone(), dr(1)],
+                ),
+            ],
+            vec![cr(12), dr(12), cr(10), dr(10)],
+        );
+        let out = balance_sheet_months(report);
+        assert_eq!(out.columns, ["Apr 2026", "May 2026"]);
+        let lines: Vec<(String, Vec<ViewCell>)> = out
+            .rows
+            .iter()
+            .map(|r| (r.label.clone(), r.cells.clone()))
+            .collect();
+        assert_eq!(
+            lines,
+            [
+                ("Capital Account".to_owned(), vec![t("10.00"), t("10.00")]),
+                ("Profit and Loss A/c".to_owned(), vec![t("2.00"), e.clone()]),
+                ("Total".to_owned(), vec![t("12.00"), t("10.00")]),
+                ("Assets".to_owned(), vec![e.clone(), e.clone()]),
+                ("Cash".to_owned(), vec![t("12.00"), t("9.00")]),
+                ("Profit and Loss A/c".to_owned(), vec![e.clone(), t("1.00")]),
+            ]
+        );
+        assert_eq!(out.totals, [t("12.00"), t("10.00")]);
+    }
+
+    #[test]
+    fn a_monthly_trial_balance_lists_ledgers_under_each_months_pair_without_a_group_column() {
+        // provenance: derived from design/mock-v2/index.html `trial-balance.monthly`: Ledger,
+        // then a Debit and a Credit column under each month; group lines are not listed.
+        let dr = |n: i64| ViewCell::Amount(rs(n));
+        let e = ViewCell::Empty;
+        let columns = [
+            "Apr 2026 Debit",
+            "Apr 2026 Credit",
+            "May 2026 Debit",
+            "May 2026 Credit",
+        ];
+        let report = base(
+            &columns,
+            vec![
+                row(
+                    "Current Assets",
+                    0,
+                    ViewRowKind::Group,
+                    vec![dr(7), e.clone(), dr(3), e.clone()],
+                ),
+                row(
+                    "Bank",
+                    1,
+                    ViewRowKind::Ledger,
+                    vec![dr(7), e.clone(), e.clone(), e.clone()],
+                ),
+                row(
+                    "Cash",
+                    1,
+                    ViewRowKind::Ledger,
+                    vec![e.clone(), e.clone(), dr(3), e.clone()],
+                ),
+            ],
+            vec![dr(7), e.clone(), dr(3), e.clone()],
+        );
+        let out = trial_balance(report);
+        assert_eq!(out.columns, columns);
+        let labels: Vec<&str> = out.rows.iter().map(|r| r.label.as_str()).collect();
+        assert_eq!(labels, ["Bank", "Cash"]);
+        assert_eq!(out.rows[1].cells, [e.clone(), e.clone(), dr(3), e.clone()]);
+        assert_eq!(out.totals.len(), 4);
+        assert!(is_paired(&out.columns));
+        assert!(!is_paired(&["Debit".to_owned(), "Credit".to_owned()]));
+    }
+
+    #[test]
     fn the_trial_balance_lists_ledgers_each_with_its_group() {
         // provenance: derived from design/mock-v2/index.html `trial-balance.default`: the columns
         // are Ledger, Group, Debit, Credit and a line is one ledger ("Ananya Kulkarni, capital"
@@ -1599,12 +1837,14 @@ mod tests {
             trial.subtitle(as_of, period, ViewDetail::Condensed),
             "As at 20 Nov 2026 \u{b7} every ledger with a balance \u{b7} Enter opens a ledger"
         );
-        // The mock's `trial-balance` keys: F10 is Budget Variance (help.tallysolutions.com/budgets/).
+        // The mock's `trial-balance` keys: F10 is Budget Variance (help.tallysolutions.com/budgets/);
+        // Alt+N is Auto Column (round s41, help.tallysolutions.com/balance-sheet-tally/).
         assert_eq!(
             trial.keys(),
             vec![
                 ("J / K", "Move"),
                 ("Enter", "Open ledger"),
+                ("Alt+N", "Auto Column"),
                 ("F10", "Budget Variance"),
                 ("Esc", "Back")
             ]

@@ -9,14 +9,14 @@
 use ledgerly_core::{Date, Outcome, Period, PeriodError, Unsupported};
 use ledgerly_model::{Books, StockItem, StockMove, ValuationMethod};
 use ledgerly_reports::audit::{audit_report, integrity_certificate};
-use ledgerly_reports::balance_sheet::balance_sheet;
-use ledgerly_reports::columns::profit_loss_columns;
+use ledgerly_reports::columns::{
+    balance_sheet_columns, group_summary_columns, profit_loss_columns, trial_balance_columns,
+};
 use ledgerly_reports::cost_centres::{cost_category_summary, cost_centre_breakup, ledger_breakup};
-use ledgerly_reports::ledger::{group_ledgers, group_summary, ledger_vouchers};
+use ledgerly_reports::ledger::{group_ledgers, ledger_vouchers};
 use ledgerly_reports::outstanding::outstanding;
 use ledgerly_reports::registers::{day_book, register};
 use ledgerly_reports::stock_summary::stock_summary;
-use ledgerly_reports::trial_balance::trial_balance;
 use ledgerly_reports::{
     AuditReportKind, ColumnSpec, Detail, Report, ReportKind, ReportParams, RowKind,
 };
@@ -43,8 +43,10 @@ use crate::facade::Api;
 /// cannot be read for an audit report or the day book.
 pub(crate) fn run(api: &Api, books: &Books, p: &ReportParams) -> Result<Outcome<Report>, ApiError> {
     let out = match &p.kind {
-        ReportKind::TrialBalance => trial_balance(books, p)?,
-        ReportKind::BalanceSheet => balance_sheet(books, p, &valuations_at(books, p.as_of))?,
+        ReportKind::TrialBalance => trial_balance_columns(books, p)?,
+        ReportKind::BalanceSheet => {
+            balance_sheet_columns(books, p, |day| valuations_at(books, day))?
+        }
         ReportKind::ProfitAndLoss => {
             // Monthly and Comparative run the report once per column (round s39). Columns that
             // touch share a valuation: one column's closing is the next one's opening.
@@ -59,7 +61,7 @@ pub(crate) fn run(api: &Api, books: &Books, p: &ReportParams) -> Result<Outcome<
                 (opening, closing)
             })?
         }
-        ReportKind::GroupSummary(group) => group_summary(books, p, *group)?,
+        ReportKind::GroupSummary(group) => group_summary_columns(books, p, *group)?,
         ReportKind::GroupLedgers(group) => group_ledgers(books, p, *group)?,
         ReportKind::LedgerVouchers(ledger) => ledger_vouchers(books, p, *ledger)?,
         ReportKind::DayBook => match day_book(books, p)? {

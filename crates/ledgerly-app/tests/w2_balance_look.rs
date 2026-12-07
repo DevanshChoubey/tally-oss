@@ -195,7 +195,8 @@ fn the_key_bar_reads_like_the_mocks() {
     // Alt+F1 names what it switches to, as the button does (index.html:1576: "Condensed" in the
     // detailed view). F2 keeps "Period": ours opens a from-to period editor, not a single date
     // (design/PARITY-GAPS.md). Ctrl+E Export comes before F2, as in the mock. Catches "Up /
-    // Down" and "Detailed or condensed".
+    // Down" and "Detailed or condensed". Round s41: Alt+N Auto Column after Alt+F1, as the mock's
+    // `balance-sheet.default` keys() now list it (help.tallysolutions.com/balance-sheet-tally/).
     let condensed = balance_screen(Detail::Condensed);
     assert_eq!(
         pairs(&condensed.keys(&ledgerly_app::i18n::Tr::default())),
@@ -204,6 +205,7 @@ fn the_key_bar_reads_like_the_mocks() {
             ("Enter", "Drill in"),
             ("Esc", "Back up"),
             ("Alt+F1", "Detailed"),
+            ("Alt+N", "Auto Column"),
             ("Ctrl+E", "Export"),
             ("F2", "Period"),
         ])
