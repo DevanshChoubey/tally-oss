@@ -1984,7 +1984,8 @@ Credit (`ledgerly_reports::print_text` places the engine's figures only).
   (`ledgerly-app/tests/s33_invoice_alteration.rs`).
 - **DELIBERATE (round s33)** an invoice open for alteration shows no "balance now, after saving"
   line and asks no next number: the engine's balance after saving would count the stored invoice
-  twice, and the number stays. The Order No. its lines carry is kept and not picked again: the
+  twice, and the number stays. (Round s53: the engine now answers for an alteration without the
+  stored voucher, so the balance part is a FIX line under "Round s51: alteration captures".) The Order No. its lines carry is kept and not picked again: the
   engine's pending list already counts the invoice being altered, so picking from it would drop
   the Order No. from the lines this invoice billed in full.
 - **FIXED (round s33)** stock journals, delivery, receipt and rejection notes, sales and purchase
@@ -4624,13 +4625,73 @@ beside the mock. What differs:
   `contra.alter-forex` (the forex sample's contra of 12 Nov, typed again as $500 @ 83: Transfer
   41,500.00, the mock's figure). Still without app captures, each needing a fixture: `payment.alter-cost-categories`, `sales-invoice.alter-forex` and
   `stock-journal.alter-godowns`, `-alloc-rate`, `-mfg`, `-mfg-additional`.
+- Round s53 captures (three themes) of those six, each on a fixture of its own in `ui_snapshots`:
+  `sales-invoice.alter-forex` (the export invoice of `sales-invoice.forex-bills` saved as SI/0419,
+  typed down to 8 valves: 6,560.00 and bills $50 and $30 @ 82, the mock's figures);
+  `payment.alter-cost-categories` (PY/0319 of 20 Nov on Pune 4,000, Nashik 2,500 and Ozar pump
+  house 6,500, Pune typed to 4,500 and Nashik to 2,000); `stock-journal.alter-godowns` (Store
+  Room 2 at 3,120.00 = 6,240.00, total 10,940.00), `-alloc-rate` (its own rate 3,000.00: 6,000.00,
+  total 10,700.00), `-mfg` (the lateral typed to 3,200: 15,960.00) and `-mfg-additional` (wages
+  950), each the mock's figure. The mock's stock journal alteration states are numbered as the app
+  numbers a stock journal (2, 3, 4), not SJ/0002 to SJ/0004. Remaining differences recorded below.
 - **FIXED (round s52)** found in the `contra.alter-forex` capture: the contra's foot box drew its
   total row's amount over a long label ("Saptagiri Commercial Bank A/c after"). An amount with no
   room beside its label now goes on the line under it (`ledgerly-app/tests/s52_foot_box_long_label.rs`).
-- **FIX** the same foot box: the mock's forex contra states (`contra.forex`, `contra.alter-forex`)
-  show only the Transfer row, while the app adds the credited account's balance after it, as the
-  mock's `contra.default` does for Cash. Either the mock's forex states gain the row or the reason
-  for leaving it out is written down; not decided in round s52.
+- **FIXED (round s53, mock)** the same foot box: the mock's forex contra states (`contra.forex`,
+  `contra.alter-forex`) showed only the Transfer row, while the app adds the credited account's
+  balance after it, as the mock's `contra.default` does for Cash. The mock's forex states now have
+  the row: the product shows a ledger's balance while a voucher is entered ("Show Current Balance of
+  Ledgers", help.tallysolutions.com/f12-configurations-in-txns/, read 2026-12-07; the page offers
+  "Show Balances as on Voucher date" as well, and names no default). The balance after saving is
+  ours, worked out on the voucher's date as every balance line of the entry screens is. The mock's
+  long total label puts its amount on the line under it, as the app does (`.taxrow.wrap`).
+  `contra.forex` is numbered CT/0023 in the mock, the forex sample's next contra (CT/0022 is the
+  sample's own, 12 Nov). Hand checks in the mock: 7,27,524.50 - 41,000.00 - 41,000.00 = 6,45,524.50
+  on 21 Nov; 6,50,140.00 - 41,500.00 = 6,08,640.00 for the alteration.
+- **FIXED (round s53)** found while settling the line above: a payment, receipt or contra open for
+  alteration showed its account's balance after saving with the stored voucher counted as well as
+  the typed one (`contra.alter-forex`: Saptagiri after 5,67,640.00 = 6,50,140.00 - 41,000.00 -
+  41,500.00). `Api::balance_change_without` puts the draft in the stored voucher's place, as saving
+  an alteration does (help.tallysolutions.com/edit-log-for-masters-transactions/, read 2026-12-06),
+  and the entry screen asks it for an alteration: 6,08,640.00, the trial balance's once the
+  alteration is saved (`ledgerly-sample/tests/s53_alter_balance.rs`, a full replay among them;
+  `ledgerly-app/tests/s53_alter_balance_after.rs`).
+- **FIX** with that answer, the reason for the round s33 DELIBERATE line (an invoice open for
+  alteration shows no "balance now, after saving" line, because the engine counted the stored
+  invoice twice) is gone for the balance: the invoice screen could ask `balance_change_without`.
+  The mock's `sales-invoice.alter*` states show no such line yet; mock first.
+- **FIXED (round s53, mock)** the mock's payment and receipt states on a bank account showed no Inst
+  No. or Inst date unless one was filled, while the app's head asks both after the Mode of every
+  bank account (round s32, help.tallysolutions.com/record-payment-transactions/, read 2026-12-06).
+  The mock now shows them, blank with their placeholders.
+- **FIXED (round s53, capture)** the app captures `payment.default`, `payment.cost-centres`,
+  `payment.bill-wise`, `payment.overdraft` and `receipt.default` typed the first ledger and the
+  rest into Inst No. and Inst date (`payment.cost-centres`: "6500Pune4000Nashik2500 is not a
+  date"); they now pass the two blank, as the mock leaves them.
+- **FIXED (round s53, mock)** `sales-invoice.alter-forex` had a subtitle of its own; it now reads
+  as every alteration's ("Ctrl+A saves the change; the number stays"), the app's.
+- **FIX** while the cost centres of a line are open (`payment.cost-centres`,
+  `payment.alter-cost-categories`) the app drops the account's "balance now" line and the foot box,
+  because it asks the engine about the voucher as it stands and the line's parts are not accepted
+  yet; the mock keeps the line. The balance now does not depend on the line, so it can stay; to do.
+- **FIX** with the cost centres open the app shuts Save (the parts are not accepted), while the
+  mock's `payment.cost-centres` and `-alter-cost-categories` show it enabled. What Ctrl+A does in
+  a sub-form is not settled from a page yet; to read before changing either side.
+- **FIXED (round s53)** found in the new `stock-journal.alter-mfg` capture: a manufacturing journal
+  open for alteration with a Source rate typed again kept Save shut, where the mock's
+  `stock-journal.alter-mfg` and `-alter-mfg-additional` show it enabled. The gate asked the engine
+  about the inputs with the Destination not yet worked out ("Lateral offcut holds 0.00 but its % of
+  Cost Allocation (5%) of the Effective Cost 15960.00 is 798.00"), while Ctrl+A has the engine work
+  the journal out first (round s34). The gate now asks about the engine's working, as the save posts
+  it (`ledgerly-app/tests/s53_alter_mfg_shown.rs`).
+- **FIXED (round s53)** in the same captures: the Destination rates of a manufacturing journal in
+  alteration read `7429` and `391` and its additional cost `800`, beside Source rates written
+  `3,120.00`; they now read as the mock writes a figure not being typed (`7,429.00`, `800.00`). The
+  foot carries the mock's note for a manufacturing journal.
+- **FIXED (round s53, capture)** the app captures `contra.default` and `contra.forex` typed the next
+  text into the bank details that open after a bank line's amount (round s32): "CashCash deposited
+  into the Saptagiri account" stood in the Transaction type. The capture now types Other there and
+  passes Inst No. and Inst date, as the mock's `contra.bank-details` does.
 - Round s52: a full `node capture.mjs` refresh made the mock captures current (`--check` passes).
 - The mock captures' manifest was already stale at the start of round s51 (`capture.mjs --check`;
   its source hash matched neither b8aab0a2 nor later): only the changed state was recaptured with

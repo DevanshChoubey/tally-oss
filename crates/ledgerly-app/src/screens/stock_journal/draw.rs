@@ -289,7 +289,21 @@ impl StockJournalScreen {
                             }
                         }
                     }
-                    let note = self.mfg_note(masters);
+                    // A manufacturing journal in alteration says what it is (round s53, mock
+                    // `stock-journal.alter-mfg`).
+                    let note = self.mfg_note(masters).or_else(|| {
+                        self.draft.worked_out.then(|| {
+                            (
+                                false,
+                                crate::i18n::lit(
+                                    "A manufacturing journal: each co-product, by-product or \
+                                     scrap line takes its % of the cost and the primary item the \
+                                     rest. The engine works the Destination out again when \
+                                     Ctrl+A saves; until then its figures show as a dash.",
+                                ),
+                            )
+                        })
+                    });
                     let batches = [JournalSide::Source, JournalSide::Destination]
                         .iter()
                         .flat_map(|&side| self.draft.rows(side))
@@ -587,8 +601,11 @@ impl StockJournalScreen {
                     .iter()
                     .filter(|l| l.refs.side == Some(JournalSide::Destination))
                     .map(|l| {
+                        // Written as the mock writes a rate not being typed, `7,429.00` (round
+                        // s53; the source rates beside it are grouped since round s52).
+                        let rate = crate::screens::stock_alter::decimal_text(l.rate.0);
                         (
-                            crate::screens::stock_alter::decimal_text(l.rate.0),
+                            crate::ui::format::grouped_text(&rate).unwrap_or(rate),
                             format_inr(l.amount),
                         )
                     })

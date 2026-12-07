@@ -286,6 +286,9 @@ table.lines input.num{text-align:right}
 .taxrow{display:flex;justify-content:space-between;padding:6px 12px;font-size:var(--t-body)}
 .taxrow.tot{font-weight:700;font-size:var(--t-h2);border-top:var(--bw) solid var(--text-2);background:var(--surface-2)}
 .taxrow .lab{display:flex;gap:6px;align-items:center;color:var(--text-2)}
+/* Round s52/s53: a total whose label leaves its amount no room puts the amount under the label,
+   right-aligned (the app's voucher_sheet::taxbox). */
+.taxrow.wrap{flex-wrap:wrap}.taxrow.wrap .lab{flex-basis:100%;flex-wrap:wrap}.taxrow.wrap .num{margin-left:auto}
 .pos{display:flex;gap:8px;align-items:center;font-size:var(--t-meta);padding:8px 12px;border-radius:var(--r-s);background:var(--surface-2);border:var(--bw) solid var(--border);color:var(--text-2)}
 .words{font-size:var(--t-meta);color:var(--text-2);margin-top:8px}
 .flash{animation:flash var(--dur-emph) var(--ease-out)}
@@ -499,10 +502,10 @@ body.reduce-motion .skel{animation:none;background-image:none}
  {"id":"stock-journal.alter","kind":"happy","hash":"screen=stock-journal&state=alter","title":"Stock journal alteration","description":"Enter on Stock Journal 1 in the day book: the saved transfer opens with its Source and Destination lines and narration. The number stays; Ctrl+A saves the change, Esc goes back."},
  {"id":"stock-journal.manual-override","kind":"happy","hash":"screen=stock-journal&state=manual-override","title":"Stock journal, number typed over the prefilled one","description":"Automatic (Manual Override): the next number is prefilled in the Voucher no. box and another can be typed; a typed number is kept if no other voucher of the type has it."},
  {"id":"stock-journal.multi-user","kind":"happy","hash":"screen=stock-journal&state=multi-user","title":"Stock journal, Multi-user Auto","description":"Multi-user Auto: the heading shows the next number with <Auto> until the voucher is saved; the save takes the next free number."},
- {"id":"stock-journal.alter-godowns","kind":"happy","hash":"screen=stock-journal&state=alter-godowns","title":"Stock journal alteration, a line on two godowns","description":"Enter on SJ/0002, a production whose Source line of Lateral 16 mm roll was taken from two godowns: the line opens with its first godown on the row and each further godown on an allocation row under it (no number, the item not repeated), each with its own quantity at the line's rate. Store Room is typed from 1 to 2 rolls; the line becomes 3 rolls, 9,360.00. Ctrl+A saves the line with both allocations under the same number."},
- {"id":"stock-journal.alter-alloc-rate","kind":"happy","hash":"screen=stock-journal&state=alter-alloc-rate","title":"Stock journal allocation at its own rate","description":"SJ/0002 with its Store Room allocation saved at its own rate: 2 rolls at 3,000.00 = 6,000.00 under line 1 at 3,120.00. The allocation's Rate box holds its own rate (empty takes the line's, shown greyed); the Source totals 10,700.00."},
- {"id":"stock-journal.alter-mfg","kind":"happy","hash":"screen=stock-journal&state=alter-mfg","title":"Stock journal alteration, a manufacturing journal with scrap","description":"Enter on SJ/0003, a manufacturing journal saved with a scrap line taking 5% of the cost: it opens on the stock journal with a % of Cost column on the Destination. The lateral's rate is typed from 3,120.00 to 3,200.00: the Source amount is worked from what was typed, and the Destination's amounts and rates show as worked out by the engine on saving, since the scrap's 5% and the kit's rest change with the cost. Ctrl+A works them out and saves under the same number."},
- {"id":"stock-journal.alter-mfg-additional","kind":"happy","hash":"screen=stock-journal&state=alter-mfg-additional","title":"Stock journal alteration, a manufacturing journal with an additional cost","description":"Enter on SJ/0004, a manufacturing journal saved with Manufacturing wages of 800.00 as an additional cost: it opens on the stock journal with an Additional Cost table between the Source and the Destination, each row a ledger and an amount, and the Destination worked out by the engine on saving. The wages are typed from 800.00 to 950.00; the Destination shows a dash until Ctrl+A works it out again and saves under the same number."},
+ {"id":"stock-journal.alter-godowns","kind":"happy","hash":"screen=stock-journal&state=alter-godowns","title":"Stock journal alteration, a line on two godowns","description":"Enter on Stock Journal 2, a production whose Source line of Lateral 16 mm roll was taken from two godowns: the line opens with its first godown on the row and each further godown on an allocation row under it (no number, the item not repeated), each with its own quantity at the line's rate. Store Room is typed from 1 to 2 rolls; the line becomes 3 rolls, 9,360.00. Ctrl+A saves the line with both allocations under the same number."},
+ {"id":"stock-journal.alter-alloc-rate","kind":"happy","hash":"screen=stock-journal&state=alter-alloc-rate","title":"Stock journal allocation at its own rate","description":"Stock Journal 2 with its Store Room allocation saved at its own rate: 2 rolls at 3,000.00 = 6,000.00 under line 1 at 3,120.00. The allocation's Rate box holds its own rate (empty takes the line's, shown greyed); the Source totals 10,700.00."},
+ {"id":"stock-journal.alter-mfg","kind":"happy","hash":"screen=stock-journal&state=alter-mfg","title":"Stock journal alteration, a manufacturing journal with scrap","description":"Enter on Stock Journal 3, a manufacturing journal saved with a scrap line taking 5% of the cost: it opens on the stock journal with a % of Cost column on the Destination. The lateral's rate is typed from 3,120.00 to 3,200.00: the Source amount is worked from what was typed, and the Destination's amounts and rates show as worked out by the engine on saving, since the scrap's 5% and the kit's rest change with the cost. Ctrl+A works them out and saves under the same number."},
+ {"id":"stock-journal.alter-mfg-additional","kind":"happy","hash":"screen=stock-journal&state=alter-mfg-additional","title":"Stock journal alteration, a manufacturing journal with an additional cost","description":"Enter on Stock Journal 4, a manufacturing journal saved with Manufacturing wages of 800.00 as an additional cost: it opens on the stock journal with an Additional Cost table between the Source and the Destination, each row a ledger and an amount, and the Destination worked out by the engine on saving. The wages are typed from 800.00 to 950.00; the Destination shows a dash until Ctrl+A works it out again and saves under the same number."},
  {"id":"stock-note.alter","kind":"happy","hash":"screen=stock-note&state=alter","title":"Delivery note alteration","description":"Enter on a saved delivery note in the day book: its party, lines, tracking number and narration as saved. The number stays; Ctrl+A saves the change."},
  {"id":"stock-note.manual-override","kind":"happy","hash":"screen=stock-note&state=manual-override","title":"Delivery note, number typed over the prefilled one","description":"Automatic (Manual Override): the next number is prefilled in the Voucher no. box and another can be typed; a typed number is kept if no other voucher of the type has it."},
  {"id":"stock-note.multi-user","kind":"happy","hash":"screen=stock-note&state=multi-user","title":"Delivery note, Multi-user Auto","description":"Multi-user Auto: the heading shows the next number with <Auto> until the voucher is saved; the save takes the next free number."},
@@ -819,7 +822,7 @@ body.reduce-motion .skel{animation:none;background-image:none}
  {"id":"contra.alter-forex","kind":"happy","hash":"screen=contra&state=alter-forex","title":"Contra alteration in dollars","description":"Enter on CT/0022 of the forex sample: the contra opens with the Dollar Account's amount as it was typed, $500 @ 82. The rate typed again as 83 makes it worth 41,500.00, and the Saptagiri line is typed to match. Ctrl+A saves under the same number with the dollar amount and its new rate."},
  {"id": "contra.default", "kind": "happy", "hash": "screen=contra&state=default", "title": "Contra, cash to bank", "description": "CT/0022: 30,000.00 cash paid into the Saptagiri account; the cash balance after saving comes from the engine."},
  {"id": "contra.bank-details", "kind": "happy", "hash": "screen=contra&state=bank-details", "title": "Contra, bank details", "description": "Enter on the amount of a bank line opens its Bank Allocations: transaction type, Inst No. and Inst date (help.tallysolutions.com/record-payment-transactions/, read 2026-12-06)."},
- {"id": "contra.forex", "kind": "happy", "hash": "screen=contra&state=forex", "title": "Contra, dollars into the Dollar Account", "description": "$500 bought at 82 into the Dollar Account, kept in USD: the amount is typed with its symbol and rate, and the line is worth 41,000.00, from Saptagiri Commercial Bank A/c."},
+ {"id": "contra.forex", "kind": "happy", "hash": "screen=contra&state=forex", "title": "Contra, dollars into the Dollar Account", "description": "CT/0023: $500 bought at 82 into the Dollar Account, kept in USD: the amount is typed with its symbol and rate, and the line is worth 41,000.00, from Saptagiri Commercial Bank A/c; the bank's balance after saving comes from the engine."},
  {"id": "contra.validation-error", "kind": "validation-error", "hash": "screen=contra&state=validation-error", "title": "Contra, no account and zero amount", "description": "Neither account is picked and the amount is zero: both errors shown, Save blocked."},
  {"id": "bank-chooser.default", "kind": "happy", "hash": "screen=bank-chooser&state=default", "title": "Choose bank account", "description": "Two bank accounts: balances per books and whether a statement is imported, with Enter to open the one selected."},
  {"id": "start.recent", "kind": "happy", "hash": "screen=start&state=recent", "title": "Start, recent companies", "description": "The app opens with the recent company list (Godavari) and the create, import and open actions."},
@@ -2461,14 +2464,21 @@ function payDoubleAlter(fresh){
 }
 function payScreen(kind){return {title:kind==='payment'?'Payment':'Receipt',default:'default',
  render(st){if(st==='alter-double-entry')return payDoubleAlter(false);if(st==='double-entry'&&kind==='payment')return payDoubleAlter(true);const s=PAY_SEED[kind+'.'+st]||PAY_SEED[kind+'.default'];const b=balances();const tot=s.lines.reduce((a,l)=>a+l[1],0);
-  const now=s.acct?b[s.acct]:0, after=kind==='payment'?now-tot:now+tot; const od=after<0;
+  /* Round s53: a saved voucher open for alteration (s.alter) is in the books already, so the balance now counts it (its
+     stored total, s.storedTot, or the lines' when unchanged) and the balance after has the typed lines in its place
+     (Api::balance_change_without). PY/0319: 7,27,524.50 - 6,500.00 = 7,21,024.50 now and after. */
+  /* Round s53: every account of these states is a bank, and a bank account asks Inst No. and Inst date after the Mode
+     whether or not they are filled (round s32, help.tallysolutions.com/record-payment-transactions/, read 2026-12-06),
+     as the app's head does; blank ones show their placeholders. */
+  const sign=kind==='payment'?-1:1, stored=s.alter?(s.storedTot??tot):0;
+  const now=s.acct?b[s.acct]+sign*stored:0, after=now-sign*stored+sign*tot; const od=after<0;
   const bills=s.bills?openBills().filter(x=>x.led===s.bills):[];
   return `${s.alter?phead([['Home',hashFor('home')],['Day book',hashFor('day-book')],[`${s.type} alteration ${s.no}`]],`${s.type} alteration <span class="t2" style="font-weight:500">${s.no}</span>`,`Altering the saved voucher of ${s.alter} · Ctrl+A saves the change; the number stays`,`<button class="btn primary" data-cmd="save">${ic('save')}Save ${kb('Ctrl+A')}</button>`):phead([['Home',hashFor('home')],[s.type]],`${s.type} <span class="t2" style="font-weight:500">${s.no}</span>`,`${kind==='payment'?'F5':'F6'} · single entry: pick the cash or bank account once, then the ledgers`,`<button class="btn primary" data-cmd="save">${ic('save')}Save ${kb('Ctrl+A')}</button>`)}
    <div class="card vsheet"><div class="vhead">
     <div class="fld"><label>Date ${kb('F2')}</label><div class="ro">${s.date||'21 Nov 2026'}</div></div>
     <div class="fld span2"><label for="p-acct">Account</label>${s.acct?`<input id="p-acct" value="${esc(LED[s.acct].name)}"><span class="hint">${esc(LED[s.acct].acct||'')} · balance now ₹${inr(Math.abs(now))} ${now>=0?'Dr':'Cr'} (engine)</span>`:`<input id="p-acct" placeholder="Cash or bank ledger">`}</div>
     <div class="fld"><label>Mode</label>${s.noMode?`<input aria-label="Mode" value="" placeholder="NEFT, UPI, cheque" style="border-color:var(--bad)">`:`<div class="ro">${s.mode||(st==='overdraft'?'RTGS':'NEFT / UPI')}</div>`}</div>
-    ${s.instNo!==undefined||s.noMode?`<div class="fld"><label>Inst No.</label><input aria-label="Inst No." value="${esc(s.instNo||'')}" placeholder="Cheque or UTR number"></div><div class="fld"><label>Inst date</label><input aria-label="Inst date" value="${esc(s.instDate||'')}" placeholder="dd-mm-yyyy"></div>`:''}</div>
+    ${s.acct||s.noMode?`<div class="fld"><label>Inst No.</label><input aria-label="Inst No." value="${esc(s.instNo||'')}" placeholder="Cheque or UTR number"></div><div class="fld"><label>Inst date</label><input aria-label="Inst date" value="${esc(s.instDate||'')}" placeholder="dd-mm-yyyy"></div>`:''}</div>
    <table class="lines"><thead><tr><th class="n">#</th><th>Particulars</th><th>Group</th><th style="width:170px" class="num">Amount</th></tr></thead><tbody>
     ${s.lines.map((l,i)=>`<tr class="${i===0?'active':''}"><td class="n">${i+1}</td><td><input value="${esc(LED[l[0]].name)}" aria-label="Ledger"></td><td class="t2">${esc(groupOf(LED[l[0]].group).name)}</td><td><input class="num" value="${inr(l[1])}" aria-label="Amount"></td></tr>`).join('')}
     <tr><td class="n">${s.lines.length+1}</td><td><input placeholder="Next ledger, or Enter on empty to finish" aria-label="Ledger"></td><td></td><td></td></tr></tbody></table>
@@ -4787,16 +4797,22 @@ SCREENS.journal = {title:'Journal',default:'default',
 /* contra.forex (round s26): dollars bought into the Dollar Account (kept in USD) of the forex sample
    (crates/ledgerly-sample/src/forex.rs). The amount is typed with the currency symbol and then the rate
    of exchange (help.tallysolutions.com/tally-prime/accounting/currency-in-tallyprime-faq/, read
-   2026-11-30: "$602.34 @ INR 74.16"); the line is worth amount x rate. Hand check: $500 x 82 = 41,000.00. */
+   2026-11-30: "$602.34 @ INR 74.16"); the line is worth amount x rate. Hand check: $500 x 82 = 41,000.00.
+   Round s53: the forex sample already holds CT/0022 (12 Nov), so this new contra is CT/0023. The foot box adds the
+   credited account's balance after saving, as contra.default does for Cash: the product shows a ledger's balance while
+   a voucher is entered ("Show Current Balance of Ledgers", help.tallysolutions.com/f12-configurations-in-txns/, read
+   2026-12-07); the figure is the engine's on the voucher's date. Hand check: Saptagiri on 21 Nov in the sample
+   7,27,524.50 (balances()), less the forex sample's CT/0022 41,000.00 = 6,86,524.50, less this contra's 41,000.00 =
+   6,45,524.50. */
 function forexContra(){
-  return `${phead([['Home',hashFor('home')],['Contra']],`Contra <span class="t2" style="font-weight:500">CT/0022</span>`,'F4 · cash and bank transfers · every line has its own Dr or Cr',
+  return `${phead([['Home',hashFor('home')],['Contra']],`Contra <span class="t2" style="font-weight:500">CT/0023</span>`,'F4 · cash and bank transfers · every line has its own Dr or Cr',
    `<button class="btn primary" data-cmd="save">${ic('save')}Save ${kb('Ctrl+A')}</button>`)}
   ${vsheetOpen(`<div class="fld"><label>Date ${kb('F2')}</label><div class="ro">21 Nov 2026</div></div>`)}
    <table class="lines"><thead><tr><th class="n">#</th><th>Account</th><th style="width:60px">Dr / Cr</th><th>Group</th><th class="num" style="width:170px">Amount</th></tr></thead><tbody>
     <tr><td class="n">1</td><td>Dollar Account</td><td class="t2">Dr</td><td class="t2">Bank Accounts</td><td class="num">$500 @ 82</td></tr>
     <tr><td class="n">2</td><td>Saptagiri Commercial Bank A/c</td><td class="t2">Cr</td><td class="t2">Bank Accounts</td><td class="num">${inr(R(41000))}</td></tr></tbody></table>
    <div class="vfoot"><div class="stack"><div class="fld"><label>Narration</label><input value="Dollars for the Gulf Agro order"></div><div class="meta">An amount in a foreign currency is typed with its symbol and rate: $500 @ 82 is worth 500 x 82.</div></div>
-    <div><div class="taxbox"><div class="taxrow"><span class="lab">Transfer</span><span class="num">${inr(R(41000))}</span></div></div></div></div>
+    <div><div class="taxbox"><div class="taxrow"><span class="lab">Transfer</span><span class="num">${inr(R(41000))}</span></div><div class="taxrow tot wrap"><span class="lab">Saptagiri Commercial Bank A/c after ${prov('eng','engine')}</span><span class="num">${inr(balances().saptagiri-R(41000)-R(41000))}</span></div></div></div></div>
   </div>`;
 }
 /* contra.alter-forex (round s33): CT/0022 of the forex sample (12-11-2026: Dollar Account Dr $500 at 82 = 41,000.00, from
@@ -4804,7 +4820,10 @@ function forexContra(){
    (help.tallysolutions.com/edit-log-for-masters-transactions/, read 2026-12-06). Its foreign amount opens as it is typed
    on a new voucher, with the symbol and the rate (the currency FAQ,
    help.tallysolutions.com/tally-prime/accounting/currency-in-tallyprime-faq/, read 2026-11-30). The rate typed again:
-   $500 @ 83 = 500 x 83 = 41,500.00; the Saptagiri line typed to 41,500.00. */
+   $500 @ 83 = 500 x 83 = 41,500.00; the Saptagiri line typed to 41,500.00.
+   Round s53: the foot box adds Saptagiri's balance after saving (see contra.forex), the altered contra in the stored
+   one's place on its date. Hand check: Saptagiri on 12 Nov before CT/0022, 6,50,140.00 (balancesAt; the seed's
+   6,10,000.00 on 31 Oct - 25,000.00 + 80,000.00 - 14,860.00), less 41,500.00 = 6,08,640.00. */
 function contraAlterForex(){
   return `${phead([['Home',hashFor('home')],['Day book',hashFor('day-book')],['Contra alteration CT/0022']],`Contra alteration <span class="t2" style="font-weight:500">CT/0022</span>`,'Altering the saved voucher of 12-11-2026 · Ctrl+A saves the change; the number stays',
    `<button class="btn primary" data-cmd="save">${ic('save')}Save ${kb('Ctrl+A')}</button>`)}
@@ -4814,7 +4833,7 @@ function contraAlterForex(){
     <tr><td class="n">2</td><td><input value="Saptagiri Commercial Bank A/c" aria-label="Account"></td><td class="t2">Cr</td><td class="t2">Bank Accounts</td><td><input class="num" value="${inr(R(41500))}" aria-label="Amount"></td></tr>
     <tr><td class="n">3</td><td><input placeholder="Next account, or Enter on empty to finish" aria-label="Account"></td><td></td><td></td><td></td></tr></tbody></table>
    <div class="vfoot"><div class="stack"><div class="fld"><label>Narration</label><input value=""></div><div class="meta">Opened as typed: $500 @ 82. $500 @ 83 is worth 500 x 83 = ${inr(R(41500))}. Debit and credit agree.</div></div>
-    <div><div class="taxbox"><div class="taxrow"><span class="lab">Transfer</span><span class="num">${inr(R(41500))}</span></div></div></div></div>
+    <div><div class="taxbox"><div class="taxrow"><span class="lab">Transfer</span><span class="num">${inr(R(41500))}</span></div><div class="taxrow tot wrap"><span class="lab">Saptagiri Commercial Bank A/c after ${prov('eng','engine')}</span><span class="num">${inr(balancesAt(dkey('12-11-2026')).saptagiri-R(41500))}</span></div></div></div></div>
   </div>`;
 }
 SCREENS.contra = {title:'Contra',default:'default',
@@ -4837,7 +4856,7 @@ SCREENS.contra = {title:'Contra',default:'default',
   </div>${bankPop}`;
  },
  mount(){const i=$('.lines input');i&&i.focus()},
- key(k,e,st){if(st==='alter-forex'){if(k==='Ctrl+A'||k==='Ctrl+S'){go(hashFor('day-book'));toast('Altered Contra CT/0022 (mock).',true);return true}if(k==='Escape'){go(hashFor('day-book'));return true}return false}if(k==='Ctrl+A'||k==='Ctrl+S'){toast('CT/0022 saved (mock).',true);return true}return false},
+ key(k,e,st){if(st==='alter-forex'){if(k==='Ctrl+A'||k==='Ctrl+S'){go(hashFor('day-book'));toast('Altered Contra CT/0022 (mock).',true);return true}if(k==='Escape'){go(hashFor('day-book'));return true}return false}if(k==='Ctrl+A'||k==='Ctrl+S'){toast(`${st==='forex'?'CT/0023':'CT/0022'} saved (mock).`,true);return true}return false},
  cmd(c){if(c==='save')toast('Saved (mock).',true)},
  back(st){return st==='alter-forex'?hashFor('day-book'):hashFor('home')},
  keys(st){if(st==='alter-forex')return [['','Contra alteration CT/0022'],['Enter','Next field'],['Ctrl+D','Delete line'],['Ctrl+A','Save'],['Esc','Back']];if(st==='bank-details')return [['','Bank details'],['Enter','Next field'],['Esc','Close']];return [['','Contra'],['Enter','Next field'],['Alt+C','Create account'],['Ctrl+A','Save'],['Esc','Back']]}
@@ -4861,8 +4880,9 @@ const STOCK_ALT_KEYS=(t)=>[['',t],['Enter','Next field'],['Ctrl+D','Delete line'
 const stockAltKey=(k)=>{if(k==='Ctrl+A'||k==='Ctrl+S'){go(hashFor('day-book'));toast('Altered (mock).',true);return true}if(k==='Escape'){go(hashFor('day-book'));return true}return false};
 /* Round s52: the stock journal is named and numbered as the sample's type is: the predefined type's name, Stock Journal,
    and the bare counter, 1 (the sample gives prefixes only to the accounting types, crates/ledgerly-sample/src/load.rs
-   SERIES), as this mock's notes, orders and physical stock already were. SJ/0002 to SJ/0004 of the alteration states
-   below wait for their app fixtures (round s52 queue). */
+   SERIES), as this mock's notes, orders and physical stock already were. Round s53: the alteration states
+   below are journals 2 to 4 of the app's fixture GodavariStockAlter (journal 1 there moves 2 rolls of lateral to the Store
+   Room), numbered 2, 3 and 4 as the sample's type numbers them. */
 SCREENS['stock-journal'] = {title:'Stock journal',default:'default',
  render(st){
   if(st.startsWith('manufacture')) return mfgRender(st);
@@ -4872,7 +4892,7 @@ SCREENS['stock-journal'] = {title:'Stock journal',default:'default',
      godowns, each with its quantity (Stock Item Allocations, help.tallysolutions.com/tally/inventory-storage-using-godowns-locations-tally/
      and the godowns FAQ, help.tallysolutions.com/tally-prime/godowns-locations/godowns-locations-faq-tally/, read 2026-11-29),
      and alters a saved voucher in alteration mode (help.tallysolutions.com/edit-log-for-masters-transactions/, read
-     2026-12-06). SJ/0002: Lateral 16 mm roll, Main Location 1 + Store Room 2 (typed from 1) at 3,120.00: 3 x 3,120.00 =
+     2026-12-06). journal 2: Lateral 16 mm roll, Main Location 1 + Store Room 2 (typed from 1) at 3,120.00: 3 x 3,120.00 =
      9,360.00; Nozzle set 4 x 395.00 = 1,580.00; Source 10,940.00. Destination: Drip kit 1 at 7,820.00 as saved. A row marked
      sub is an allocation of the line above it: no number, the item not repeated; its Rate box is empty for the line's rate
      (shown greyed) or holds its own rate, as each Stock Item Allocations row has its own rate and amount (the godowns pages
@@ -4881,11 +4901,11 @@ SCREENS['stock-journal'] = {title:'Stock journal',default:'default',
   /* Round s34, stock-journal.alter-mfg: a manufacturing journal with a co-product, by-product or scrap line, altered. The
      product alters a saved manufacturing journal like any voucher (help.tallysolutions.com/manufacturing-journal/, read
      2026-11-29, and help.tallysolutions.com/edit-log-for-masters-transactions/, read 2026-12-06); a co-product, by-product or
-     scrap line's Amount = Effective Cost x % of Cost Allocation and the primary item takes the rest (release 6.3 page). SJ/0003
+     scrap line's Amount = Effective Cost x % of Cost Allocation and the primary item takes the rest (release 6.3 page). journal 3
      as saved: 4 rolls x 3,120.00 = 12,480.00 and 8 sets x 395.00 = 3,160.00, Effective Cost 15,640.00; offcut 2 kg at 5% =
      782.00, rate 391.00; kit 2 sets 14,858.00, rate 7,429.00. Typed: the lateral's rate 3,200.00, so 4 x 3,200.00 = 12,800.00;
      the Destination is the engine's again on saving, so its figures show as a dash until then. */
-  /* Round s34, stock-journal.alter-mfg-additional: the same journal saved as SJ/0004 with Manufacturing wages of 800.00
+  /* Round s34, stock-journal.alter-mfg-additional: the same journal saved as journal 4 with Manufacturing wages of 800.00
      as an additional cost (the value "will be added to the stock item cost", release 6.5 page, as cited in the model's
      AdditionalCost). The wages are typed to 950.00; the Effective Cost is the components plus the wages, worked out by the
      engine on saving, so the Destination shows a dash until then. */
@@ -4903,8 +4923,12 @@ SCREENS['stock-journal'] = {title:'Stock journal',default:'default',
     <div class="taxrow" style="padding:6px 12px 10px"><span class="lab">Total ${prov('eng','engine')}</span><span class="num t2">—</span></div></div>`;
    const sa=addl?`<div class="card" style="margin-bottom:12px"><h3 style="padding:10px 12px 0">Additional Cost</h3><table class="lines"><thead><tr><th class="n">#</th><th>Ledger</th><th class="num" style="width:150px">Amount</th></tr></thead><tbody>
     <tr class="active"><td class="n">1</td><td><input value="Manufacturing wages" aria-label="Ledger"></td><td class="num"><input id="sj-add" value="950" aria-label="Amount" style="text-align:right;width:100px"></td></tr>
-    <tr><td class="n">2</td><td><input placeholder="Next ledger, or Enter on empty to end the list" aria-label="Ledger"></td><td></td></tr></tbody></table></div>`:'';
-   return `${stockAltHead('Stock journal',addl?'SJ/0004':'SJ/0003','21-11-2026')}
+    <tr><td class="n">2</td><td><input placeholder="Next ledger, or Enter on empty to end the list" aria-label="Ledger"></td><td></td></tr></tbody></table></div>`
+    /* Round s53: a manufacturing journal saved with no additional cost still has the Additional Cost table, empty, as
+       the manufacturing journal itself has (mfgRender) and the app draws it. */
+    :`<div class="card" style="margin-bottom:12px"><h3 style="padding:10px 12px 0">Additional Cost</h3><table class="lines"><thead><tr><th class="n">#</th><th>Ledger</th><th class="num" style="width:150px">Amount</th></tr></thead><tbody>
+    <tr><td class="n">1</td><td><input placeholder="Next ledger, or Enter on empty to end the list" aria-label="Ledger"></td><td></td></tr></tbody></table></div>`;
+   return `${stockAltHead('Stock Journal',addl?'4':'3','21-11-2026')}
   ${vsheetOpen(`<div class="fld"><label>Date ${kb('F2')}</label><div class="ro">21 Nov 2026</div></div>`)}
    ${s1}${sa}${s2}
    <div class="vfoot"><div class="stack"><div class="fld"><label>Narration</label><input value="Two kits by BOM Standard"></div>
@@ -4916,7 +4940,7 @@ SCREENS['stock-journal'] = {title:'Stock journal',default:'default',
     ${lines.map(l=>{const sub=l[5]==='sub';if(!sub)n++;return sub?`<tr class="active"><td class="n"></td><td class="t2" style="padding-left:24px">allocation of line ${n}</td><td><input value="${esc(l[1])}" aria-label="Godown"></td><td class="num"><input id="sj-alloc" value="${l[2]}" aria-label="Quantity" style="text-align:right;width:60px"> ${esc(l[3])}</td><td class="num"><input aria-label="Rate" value="${l[6]?inr(l[6]):''}" placeholder="${inr(l[4])}" style="text-align:right;width:100px"></td><td class="num">${inr(l[2]*(l[6]||l[4]))}</td></tr>`:`<tr><td class="n">${n}</td><td><input value="${esc(l[0])}" aria-label="Item"></td><td class="t2">${esc(l[1])}</td><td class="num">${l[2]} ${esc(l[3])}</td><td class="num">${inr(l[4])}</td><td class="num">${inr(l[2]*l[4])}</td></tr>`}).join('')}
     <tr><td class="n">${n+1}</td><td><input placeholder="Next item, or Enter on empty to end the list" aria-label="Item"></td><td></td><td></td><td></td><td></td></tr></tbody></table>
     <div class="taxrow" style="padding:6px 12px 10px"><span class="lab">Total ${prov('eng','engine')}</span><span class="num">${inr(sum(lines))}</span></div></div>`};
-   return `${stockAltHead('Stock journal','SJ/0002','21-11-2026')}
+   return `${stockAltHead('Stock Journal','2','21-11-2026')}
   ${vsheetOpen(`<div class="fld"><label>Date ${kb('F2')}</label><div class="ro">21 Nov 2026</div></div>`)}
    ${tb('Source (Consumption)',r.src)}${tb('Destination (Production)',r.dst)}
    <div class="vfoot"><div class="stack"><div class="fld"><label>Narration</label><input value="Kit assembled for Sangli"></div>
@@ -4946,7 +4970,7 @@ SCREENS['stock-journal'] = {title:'Stock journal',default:'default',
  key(k,e,st){if(st==='alter'||st==='alter-godowns'||st==='alter-alloc-rate'||st==='alter-mfg'||st==='alter-mfg-additional')return stockAltKey(k);if(k==='Ctrl+A'||k==='Ctrl+S'){toast('Stock Journal 1 saved (mock).',true);return true}return false},
  cmd(c){if(c==='save')toast('Saved (mock).',true)},
  back(st){return st==='alter'||st==='alter-godowns'||st==='alter-alloc-rate'||st==='alter-mfg'||st==='alter-mfg-additional'?hashFor('day-book'):hashFor('home')},
- keys(st){if(st==='alter')return STOCK_ALT_KEYS('Stock Journal alteration 1');if(st==='alter-alloc-rate')return STOCK_ALT_KEYS('Stock journal alteration SJ/0002');if(st==='alter-mfg')return STOCK_ALT_KEYS('Stock journal alteration SJ/0003');if(st==='alter-mfg-additional')return STOCK_ALT_KEYS('Stock journal alteration SJ/0004');if(st==='alter-godowns')return STOCK_ALT_KEYS('Stock journal alteration SJ/0002');return [['','Stock journal'],['Enter','Next field'],['Ctrl+H','Use for Manufacturing Journal'],['Ctrl+D','Delete line'],['Ctrl+A','Save'],['Esc','Back']]}
+ keys(st){if(st==='alter')return STOCK_ALT_KEYS('Stock Journal alteration 1');if(st==='alter-alloc-rate')return STOCK_ALT_KEYS('Stock Journal alteration 2');if(st==='alter-mfg')return STOCK_ALT_KEYS('Stock Journal alteration 3');if(st==='alter-mfg-additional')return STOCK_ALT_KEYS('Stock Journal alteration 4');if(st==='alter-godowns')return STOCK_ALT_KEYS('Stock Journal alteration 2');return [['','Stock journal'],['Enter','Next field'],['Ctrl+H','Use for Manufacturing Journal'],['Ctrl+D','Delete line'],['Ctrl+A','Save'],['Esc','Back']]}
 };
 
 /* Stock journal by batch (round s27): the Stock Journal page
@@ -5624,7 +5648,7 @@ addPrintPreview('sales-invoice',[['Home',hashFor('home')],['Sales invoice']],'Sa
     const fld=(l,v)=>`<div class="fld"><label>${l}</label><div class="ro">${v}</div></div>`;
     const inp=(l,v)=>`<div class="fld"><label>${l}</label><input class="flow" value="${esc(v)}" aria-label="${l}" autocomplete="off"></div>`;
     const bill=(n,v)=>`<div class="vhead" style="grid-template-columns:1fr 2fr 1fr;padding-top:0">${inp('Type','New Ref')}${inp('Name',n)}<div class="fld"><label>Amount</label><input class="flow num" value="${esc(v)}" aria-label="Bill amount" autocomplete="off"></div></div>`;
-    return `${alt?phead([['Home',hashFor('home')],['Day book',hashFor('day-book')],['Sales alteration SI/0419']],`Sales alteration <span class="t2" style="font-weight:500">SI/0419</span>`,'Altering the saved voucher of 21-11-2026 · each rate and bill opens as typed, with its symbol and rate of exchange',
+    return `${alt?phead([['Home',hashFor('home')],['Day book',hashFor('day-book')],['Sales alteration SI/0419']],`Sales alteration <span class="t2" style="font-weight:500">SI/0419</span>`,'Altering the saved voucher of 21-11-2026 · Ctrl+A saves the change; the number stays',
      `<button class="btn" data-cmd="more">More details ${kb('Ctrl+I')}</button><button class="btn primary" data-cmd="save">${ic('save')}Save ${kb('Ctrl+A')}</button>`):phead([['Home',hashFor('home')],['Sales invoice']],`Sales invoice <span class="t2" style="font-weight:500">SI/0419</span>`,'Item invoice · GST is worked out as you type',
      `<button class="btn" data-cmd="mode" title="Change mode (Ctrl+H)">Item invoice ${kb('Ctrl+H')}</button><button class="btn" data-cmd="more">More details ${kb('Ctrl+I')}</button><button class="btn primary" data-cmd="save">${ic('save')}Save ${kb('Ctrl+A')}</button>`)}
     <div class="card vsheet" id="sheet"><div class="vhead">

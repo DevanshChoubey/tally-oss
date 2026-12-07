@@ -724,15 +724,29 @@ pub(super) fn cost_rows(
                     );
                 }
                 _amount => {
-                    field(
-                        ui,
-                        cx,
-                        base.with((key, "amount", r)),
-                        amount_at(r),
-                        &mut row.amount_text,
-                        (&format!("Amount, row {n}"), ""),
-                        true,
-                    );
+                    // Not being typed, the amount is written as the mock writes it, `800.00`
+                    // (round s53); the row keeps the typed text, which the parser reads.
+                    let at = amount_at(r);
+                    match crate::ui::format::grouped_text(&row.amount_text) {
+                        Some(mut copy) if cx.focus != at => field(
+                            ui,
+                            cx,
+                            base.with((key, "amount", r)),
+                            at,
+                            &mut copy,
+                            (&format!("Amount, row {n}"), ""),
+                            true,
+                        ),
+                        Some(_) | None => field(
+                            ui,
+                            cx,
+                            base.with((key, "amount", r)),
+                            at,
+                            &mut row.amount_text,
+                            (&format!("Amount, row {n}"), ""),
+                            true,
+                        ),
+                    };
                 }
             }
         },

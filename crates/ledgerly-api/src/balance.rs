@@ -7,7 +7,7 @@
 //! [`LedgerClosing::Nil`], worked out by the trial balance's computation, never a zero assumed from
 //! a missing row; only a ledger that is not in the books gives `Unsupported`.
 
-use ledgerly_core::{Date, LedgerId, Outcome, Period, VoucherId};
+use ledgerly_core::{Date, LedgerId, Outcome, Period, Unsupported, VoucherId};
 use ledgerly_model::{Books, Posting, Scenario, Voucher};
 use ledgerly_reports::trial_balance::{LedgerClosing, ledger_closing};
 use ledgerly_reports::{ColumnSpec, Detail, ReportError, ReportFilter, ReportKind, ReportParams};
@@ -37,6 +37,33 @@ impl Api {
         ledger: LedgerId,
         voucher: &Voucher,
     ) -> Result<Outcome<BalanceChange>, ApiError> {
+        self.change(ledger, voucher, None)
+    }
+
+    /// As [`Api::balance_change`] for `voucher` opened for alteration as the stored voucher
+    /// `altering`: `after` is the balance once `voucher` takes the stored one's place, so the
+    /// stored voucher is not counted twice. `now` is over the books as they are, the stored
+    /// voucher included.
+    ///
+    /// # Errors
+    /// As [`Api::balance_change`].
+    pub fn balance_change_without(
+        &self,
+        ledger: LedgerId,
+        voucher: &Voucher,
+        altering: VoucherId,
+    ) -> Result<Outcome<BalanceChange>, ApiError> {
+        self.change(ledger, voucher, Some(altering))
+    }
+
+    /// The balance of `ledger` on `voucher`'s date now, and once `voucher` is saved: added as a
+    /// new voucher, or in the place of the stored voucher `altering`.
+    fn change(
+        &self,
+        ledger: LedgerId,
+        voucher: &Voucher,
+        altering: Option<VoucherId>,
+    ) -> Result<Outcome<BalanceChange>, ApiError> {
         let books = match self.cached_books()? {
             Outcome::Value(books) => books,
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
@@ -47,15 +74,33 @@ impl Api {
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
         };
         let mut with = books.clone();
-        let next = with
-            .vouchers
-            .keys()
-            .map(|id| id.0)
-            .max()
-            .unwrap_or(0)
-            .saturating_add(1);
         let mut draft = voucher.clone();
-        draft.id = VoucherId(next);
+        if let Some(stored) = altering {
+            if with.vouchers.remove(&stored).is_none() {
+                return Ok(Outcome::Unsupported(Unsupported {
+                    what: "the balance after saving an alteration".to_owned(),
+                    reason: format!("voucher {} is not in the books", stored.0),
+                }));
+            }
+            // The stored voucher's postings go, so only the draft in its place is counted.
+            let kept: Vec<Posting> = with
+                .postings
+                .take_range(..)
+                .into_iter()
+                .filter(|p| p.voucher != stored)
+                .collect();
+            with.postings.insert_at(0, kept);
+            draft.id = stored;
+        } else {
+            draft.id = VoucherId(
+                with.vouchers
+                    .keys()
+                    .map(|id| id.0)
+                    .max()
+                    .unwrap_or(0)
+                    .saturating_add(1),
+            );
+        }
         for line in &draft.ledger_lines {
             with.postings.push(Posting {
                 voucher: draft.id,

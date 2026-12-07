@@ -976,7 +976,14 @@ impl StockJournalScreen {
             .planned_batches(&books.masters)
             .is_ok_and(|batches| !batches.is_empty());
         let worker = ctx.api.as_ref().filter(|_| !new_batches);
-        if self.extras.gate.drive(worker, draft) {
+        // A manufacturing journal in alteration is worked out again on saving (round s34), so
+        // the engine is asked about its working, not the inputs with the stored Destination.
+        let asking = if self.alteration.is_some() && self.draft.worked_out {
+            self.extras.gate.drive_manufactured(worker, draft)
+        } else {
+            self.extras.gate.drive(worker, draft)
+        };
+        if asking {
             crate::ui::skeleton::poll_repaint(ui.ctx());
         }
     }
