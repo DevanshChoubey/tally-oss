@@ -3,7 +3,7 @@
 //! the band is answered (never mapped to a band).
 //!
 //! Provenance: the stored shape is the JSON `serde_json` wrote for `NonResidentAnswers` before
-//! round s54 (`income`, `treaty_claimed`, `within_surcharge_threshold`; snake_case income name),
+//! round s54 (`income`, `treaty_claimed`, `within_surcharge_threshold`; `snake_case` income name),
 //! as `ledgerly-api/src/tds/masters.rs` keeps a deductee role.
 
 #![allow(

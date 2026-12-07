@@ -511,26 +511,26 @@ pub(crate) struct LedgerArgs {
 pub(crate) enum SurchargeBandFlag {
     /// Over Rs 50 lakh, up to Rs 1 crore.
     #[value(name = "50l-1cr")]
-    Over50LakhTo1Crore,
+    Past50Lakh,
     /// Over Rs 1 crore, up to Rs 2 crore.
     #[value(name = "1cr-2cr")]
-    Over1CroreTo2Crore,
+    Past1Crore,
     /// Over Rs 2 crore, up to Rs 10 crore.
     #[value(name = "2cr-10cr")]
-    Over2CroreTo10Crore,
+    Past2Crore,
     /// Over Rs 10 crore.
     #[value(name = "over-10cr")]
-    Over10Crore,
+    Past10Crore,
 }
 
 impl SurchargeBandFlag {
     /// The engine's band.
     const fn band(self) -> SurchargeBand {
         match self {
-            Self::Over50LakhTo1Crore => SurchargeBand::Over50LakhTo1Crore,
-            Self::Over1CroreTo2Crore => SurchargeBand::Over1CroreTo2Crore,
-            Self::Over2CroreTo10Crore => SurchargeBand::Over2CroreTo10Crore,
-            Self::Over10Crore => SurchargeBand::Over10Crore,
+            Self::Past50Lakh => SurchargeBand::Over50LakhTo1Crore,
+            Self::Past1Crore => SurchargeBand::Over1CroreTo2Crore,
+            Self::Past2Crore => SurchargeBand::Over2CroreTo10Crore,
+            Self::Past10Crore => SurchargeBand::Over10Crore,
         }
     }
 }
