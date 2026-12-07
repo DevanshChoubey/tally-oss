@@ -654,7 +654,7 @@ const NATURE_TAG: &str = "GSTNATUREOFTRANSACTION";
 /// - the taxability and IGST rate when every `GSTDETAILS.LIST` entry gives the same Taxable
 ///   taxability and rate (the books keep one undated classification per ledger, so a rate that
 ///   changes on a date is not imported with either value); a taxable entry without its rate is
-///   refused, as for an item;
+///   left out with a note (the rate is not guessed);
 /// - the HSN/SAC from `HSNDETAILS.LIST` or `GSTDETAILS.LIST`;
 /// - the nature of transaction (`GSTNATUREOFTRANSACTION`) when every entry gives the same one the
 ///   books know (System Inferred, Exports Taxable, Exports – LUT/Bond, Sales to SEZ – Taxable, Sales
@@ -680,26 +680,9 @@ pub(crate) fn ledger_gst(
     for details in &entries {
         let taxability = extra_text(&details.children, "TAXABILITY").map(clean);
         let rate = igst_rate(object, details)?;
-        if taxability.as_deref() == Some("Taxable") && rate.is_none() {
-            return Err(unsupported(
-                format!("{object}: its taxable GST details have no IGST rate"),
-                "the rate is not guessed",
-            ));
-        }
         said.push((taxability, rate));
     }
-    let agreed = match said.split_first() {
-        None => None,
-        Some((first, rest)) if rest.iter().all(|s| s == first) => Some(first.clone()),
-        Some(_) => {
-            notes.push(
-                "its dated GST details differ; the books keep one undated classification per \
-                 ledger, so none is imported: set the ledger's GST details here"
-                    .to_owned(),
-            );
-            None
-        }
-    };
+    let agreed = agreed_details(&said, &mut notes);
     let taxability = match agreed {
         None => None,
         Some((None, _)) => {
@@ -750,6 +733,40 @@ pub(crate) fn ledger_gst(
         }),
         notes,
     ))
+}
+
+/// The one taxability and rate every dated entry gives; `None` with a note when an entry is
+/// taxable without its rate, or the entries differ.
+fn agreed_details(
+    said: &[(Option<String>, Option<Rate>)],
+    notes: &mut Vec<String>,
+) -> Option<(Option<String>, Option<Rate>)> {
+    match said.split_first() {
+        None => None,
+        // The rate is not guessed: the ledger comes in without its details (refused below only
+        // when it says reverse charge Yes).
+        Some(_)
+            if said
+                .iter()
+                .any(|(t, r)| t.as_deref() == Some("Taxable") && r.is_none()) =>
+        {
+            notes.push(
+                "its taxable GST details have no IGST rate, so they are not imported: set the \
+                 ledger's GST details here"
+                    .to_owned(),
+            );
+            None
+        }
+        Some((first, rest)) if rest.iter().all(|s| s == first) => Some(first.clone()),
+        Some(_) => {
+            notes.push(
+                "its dated GST details differ; the books keep one undated classification per \
+                 ledger, so none is imported: set the ledger's GST details here"
+                    .to_owned(),
+            );
+            None
+        }
+    }
 }
 
 /// The nature of transaction every entry gives, when the books know it; a note otherwise.

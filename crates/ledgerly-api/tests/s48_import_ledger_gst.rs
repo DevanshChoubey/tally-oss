@@ -436,3 +436,55 @@ fn a_pull_again_keeps_the_ledgers_gst_details_when_the_export_gives_none() {
     let got = ledger(&books(&api), "Freight").gst.expect("GST details");
     assert_eq!(got.rate_percent, Some(Rate(Decimal::from(12))));
 }
+
+#[test]
+fn a_file_ledger_whose_taxable_details_have_no_rate_is_created_with_a_note() {
+    let (dir, mut api) = setup();
+    let s = import_file(
+        &mut api,
+        dir.path(),
+        MasterBehaviour::IgnoreDuplicates,
+        &file_ledger(
+            "Freight",
+            "Indirect Expenses",
+            &details("20260401", "Taxable", "", NO),
+        ),
+    );
+    // derived: the rate is not guessed, so the details are left out; the ledger itself is an
+    // everyday one, so it is created (not refused) with a note.
+    assert_eq!((s.created, s.errors), (1, 0), "{s}");
+    assert_eq!(ledger(&books(&api), "Freight").gst, None);
+    let n = notes(&s, "ledger 'Freight'");
+    assert!(n.iter().any(|t| t.contains("no IGST rate")), "{n:?}");
+}
+
+#[test]
+fn the_live_pull_takes_a_ledger_whose_taxable_details_have_no_rate_with_a_warning() {
+    let (_dir, mut api) = live_setup();
+    let export = live_ledger(&details("20260401", "Taxable", "", NO));
+    let summary = committed(api.import_tally_with(&export, "Test Traders", &CancelToken::new()));
+    // derived: as above; the pull is not refused for it.
+    assert_eq!(ledger(&books(&api), "Freight").gst, None);
+    assert!(
+        summary.warnings.iter().any(|w| w.contains("no IGST rate")),
+        "{:?}",
+        summary.warnings
+    );
+}
+
+#[test]
+fn a_file_ledger_marked_reverse_charge_whose_taxable_details_have_no_rate_is_refused() {
+    let (dir, mut api) = setup();
+    let s = import_file(
+        &mut api,
+        dir.path(),
+        MasterBehaviour::IgnoreDuplicates,
+        &file_ledger(
+            "Legal Fees",
+            "Indirect Expenses",
+            &details("20260401", "Taxable", "", YES),
+        ),
+    );
+    // derived: the Yes would be lost with the details, so the ledger is an exception.
+    assert_eq!((s.created, s.errors), (0, 1), "{s}");
+}

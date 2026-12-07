@@ -335,11 +335,12 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   the export gives none) (`ledgerly-api/tests/s48_import_ledger_gst.rs`, `s24_import_rcm.rs`). A
   ledger marked reverse charge Yes now comes in marked instead of being refused. As for an item,
   a flag the details leave out is never taken as No: such a ledger comes in without its GST
-  details, with a note naming the flag.
+  details, with a note naming the flag. The live pull now fetches the ledger's `HSNDetails.*`
+  beside its `GSTDetails.*` (`ledgerly-tally-xml` request.rs).
 - **DELIBERATE** the books keep one undated GST classification per ledger, so a ledger whose
   dated GST details differ comes in without them, with a note, rather than with a rate on the
-  wrong dates; one taken from its group, or Exempt, Nil Rated or Non-GST, also comes in without
-  them, with a note (only Taxable with its rate is read, as for an item). Such a ledger marked
+  wrong dates; one taken from its group, taxable without its IGST rate, or Exempt, Nil Rated or
+  Non-GST, also comes in without them, with a note (only Taxable with its rate is read, as for an item). Such a ledger marked
   reverse charge Yes is still refused, so its mark is never lost. Stock group and account group
   GST details are not read; an item or ledger whose GST details come from its group has no rate
   here, and its tax is refused until it is set.
