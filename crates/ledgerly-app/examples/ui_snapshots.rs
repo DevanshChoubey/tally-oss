@@ -642,6 +642,11 @@ enum Fixture {
     /// `backup.restore-encrypted`. Capture-only: an encrypted company's backups are encrypted, and
     /// the restore pane asks for the secret by the backup, not by the open company.
     GodavariEncryptedBackup,
+    /// The sample company, in a folder of its own, whose backup folder holds the mock's backups
+    /// (round s49, [`godavari_scheduled_backups_file`]): a full scheduled backup, two scheduled
+    /// backups of changes only and a manual backup, at the mock's times (`BK_ROWS`). The mock's
+    /// `backup.default` and `backup.restore`.
+    GodavariScheduledBackups,
     /// The sample company with the PIN code removed from Shree Ganesh Traders' address, the buyer
     /// of the mock's `sales-invoice.einvoice-not-ready` ("A registered buyer whose address has no
     /// PIN code"). Capture-only: the sample's own seed holds the PIN.
@@ -908,6 +913,7 @@ impl Fixture {
             }
             Fixture::GodavariNo2b => Some(godavari_no_2b_file(dir)),
             Fixture::GodavariEncryptedBackup => Some(godavari_encrypted_backup_file(dir)),
+            Fixture::GodavariScheduledBackups => Some(godavari_scheduled_backups_file(dir)),
             Fixture::GodavariBuyerNoPin => Some(godavari_buyer_no_pin_file(dir)),
             Fixture::GodavariEarlyLock => Some(godavari_early_lock_file(dir)),
             Fixture::GodavariExport => Some(godavari_export_file(dir)),
@@ -1107,6 +1113,7 @@ impl Fixture {
                     Fixture::Godavari
                     | Fixture::GodavariNo2b
                     | Fixture::GodavariEncryptedBackup
+                    | Fixture::GodavariScheduledBackups
                     | Fixture::GodavariBuyerNoPin
                     | Fixture::GodavariEarlyLock
                     | Fixture::GodavariExport
@@ -1281,6 +1288,7 @@ impl Fixture {
             | Fixture::GodavariHeld
             | Fixture::GodavariNo2b
             | Fixture::GodavariEncryptedBackup
+            | Fixture::GodavariScheduledBackups
             | Fixture::GodavariBuyerNoPin
             | Fixture::GodavariEarlyLock
             | Fixture::GodavariExport
@@ -2344,6 +2352,36 @@ fn godavari_encrypted_backup_file(dir: &Path) -> Api {
     let _backup = encrypted.back_up_into(&folder).unwrap();
     drop(encrypted);
     let _removed = std::fs::remove_dir_all(&scratch);
+    api
+}
+
+/// The sample company in `dir/scheduled-backups`, its backup folder emptied and then given the
+/// mock's backups (`BK_ROWS`, round s49): with a daily schedule and the incremental method (the
+/// default), a full scheduled backup on 19 Nov 2026 at 03:35 UTC, backups of changes only on
+/// 20 Nov at 03:42 and 21 Nov at 04:01, and a manual backup on 21 Nov at 10:30.
+fn godavari_scheduled_backups_file(dir: &Path) -> Api {
+    use time::macros::datetime;
+    let own = dir.join("scheduled-backups");
+    let mut api = godavari_company_file(&own);
+    let folder = api.default_backup_folder();
+    let _removed = std::fs::remove_dir_all(&folder);
+    api.set_backup_settings(&ledgerly_api::BackupSettings {
+        folder: None,
+        frequency: ledgerly_api::BackupFrequency::Daily,
+        keep: ledgerly_api::DEFAULT_KEEP,
+    })
+    .unwrap();
+    for at in [
+        datetime!(2026-11-19 03:35 UTC),
+        datetime!(2026-11-20 03:42 UTC),
+        datetime!(2026-11-21 04:01 UTC),
+    ] {
+        api.set_clock(Clock::Fixed(at));
+        let _taken = api.run_scheduled_backup().unwrap().unwrap();
+    }
+    api.set_clock(Clock::Fixed(datetime!(2026-11-21 10:30 UTC)));
+    let _manual = api.back_up_now().unwrap();
+    api.set_clock(sample_clock());
     api
 }
 
@@ -5163,7 +5201,9 @@ fn light_shots() -> Vec<Shot> {
         // Backups and updates (round s23), reached from the palette. Alt+B backs up into
         // Backups beside the capture file; Enter opens the restore pane for the newest backup;
         // 2 is the Updates tab, off as it is by default.
+        // Round s49: on the mock's backups (a full one, two of changes only, a manual one).
         shot("backup.default", &[palette])
+            .on(Fixture::GodavariScheduledBackups)
             .query("Backups and updates")
             .then(&[(Key::Enter, NONE)])
             .wait(60)
@@ -5193,12 +5233,14 @@ fn light_shots() -> Vec<Shot> {
             .press(&[(Key::B, Modifiers::ALT)])
             .wait(120)
             .expect("Backups and updates", None),
+        // Round s49: the mock restores its second row, the newest backup of changes only, and
+        // names the full backup it reads.
         shot("backup.restore", &[palette])
+            .on(Fixture::GodavariScheduledBackups)
             .query("Backups and updates")
             .then(&[(Key::Enter, NONE)])
             .wait(60)
-            .press(&[(Key::B, Modifiers::ALT)])
-            .wait(120)
+            .press(&[(Key::ArrowDown, NONE)])
             .press(&[(Key::Enter, NONE)])
             .wait(10)
             .expect("Backups and updates", None),

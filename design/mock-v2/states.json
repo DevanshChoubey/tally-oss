@@ -2111,7 +2111,7 @@
    "kind": "happy",
    "hash": "screen=backup&state=default",
    "title": "Backups and updates",
-   "description": "Backup folder, scheduled backup (Daily) and restorable versions (7), stored with the company; Back up now (Alt+B); the backups in the folder, newest first."
+   "description": "Backup folder, scheduled backup (Daily), method of backup (Incremental, the default) and restorable versions (7), stored with the company; scheduled backups after the first full one hold only the changes; Back up now (Alt+B); the backups in the folder, newest first."
   },
   {
    "id": "backup.weekly-days",
@@ -2139,7 +2139,7 @@
    "kind": "happy",
    "hash": "screen=backup&state=restore",
    "title": "Restore a backup",
-   "description": "A backup is picked; restore writes a new company file at the path shown and never replaces a file that exists."
+   "description": "A backup is picked; restore writes a new company file at the path shown and never replaces a file that exists. A backup of changes only is restored from the full backup it builds on and the changes after it."
   },
   {
    "id": "backup.restored",

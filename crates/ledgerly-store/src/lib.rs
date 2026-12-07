@@ -105,4 +105,8 @@ pub enum StoreError {
     /// program since this one opened it. The message says which, and never holds a secret.
     #[error("{0}")]
     VaultRefused(String),
+    /// A backup of changes only (round s49) cannot be restored: a backup it builds on is missing
+    /// or does not fit it. The message names the file.
+    #[error("the backup cannot be restored: {0}")]
+    BackupChain(String),
 }

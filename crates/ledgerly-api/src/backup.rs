@@ -16,8 +16,14 @@
 //! - The schedule runs when the app opens or closes a company and the backup is due (one day,
 //!   seven days or one calendar month after the last scheduled backup). TallyPrime's schedules
 //!   run at a set time "even when TallyPrime is closed"; Ledgerly runs no background service.
-//! - There is no "Once" frequency (it needs a set time) and no incremental method: every backup is
-//!   a whole, verified copy.
+//! - There is no "Once" frequency (it needs a set time).
+//! - Round s49: the method of a scheduled backup is Incremental (the default) or Full ("Incremental
+//!   (default, recommended): Takes a full backup once, and only backs up changes made since the
+//!   last backup.", the local-backup page, read 2026-12-07). How the changes are kept is Ledgerly's
+//!   own: a `-changes-` file building on the scheduled backup before it, restored back to the
+//!   full one it builds on and checked; a new full is taken when the chain reaches the number of
+//!   versions kept, and a full goes only with its changes. An encrypted company's backups are
+//!   always full. Manual backups are always full.
 //! - Round s32: a Weekly schedule may name days of the week and a Monthly one dates of the month
 //!   ("For Weekly or Monthly schedules, you can select multiple days of the week or multiple dates
 //!   of the month as needed", the local-backup page, read 2026-12-06). The backup is then due once
@@ -34,7 +40,8 @@ use std::path::{Path, PathBuf};
 
 use ledgerly_core::Clock;
 use ledgerly_store::backup::{
-    BackupFile, BackupKind, list_backups, prune_scheduled, restore_verified, write_backup,
+    BackupFile, BackupKind, BackupMethod, list_backups, prune_scheduled, restore_verified,
+    write_backup, write_scheduled_backup,
 };
 use ledgerly_store::verify::VerifyReport;
 
@@ -55,6 +62,27 @@ pub const BACKUP_WEEKDAYS_KEY: &str = "backup.weekdays";
 /// The setting key of the dates of the month a monthly backup runs on (`1,15`; empty for one month
 /// after the last).
 pub const BACKUP_DATES_KEY: &str = "backup.dates";
+
+/// The setting key of the method of a scheduled backup (`incremental` or `full`; none stored is
+/// incremental, the product's default).
+pub const BACKUP_METHOD_KEY: &str = "backup.method";
+
+/// The stored word of a method of backup.
+#[must_use]
+pub fn backup_method_word(method: BackupMethod) -> &'static str {
+    match method {
+        BackupMethod::Incremental => "incremental",
+        BackupMethod::Full => "full",
+    }
+}
+
+/// The method a stored word names, or `None` for a word this build does not know.
+#[must_use]
+pub fn backup_method_from_word(word: &str) -> Option<BackupMethod> {
+    [BackupMethod::Incremental, BackupMethod::Full]
+        .into_iter()
+        .find(|m| backup_method_word(*m) == word)
+}
 
 /// TallyPrime's default "No. of Restorable Versions".
 pub const DEFAULT_KEEP: u16 = 7;
@@ -250,6 +278,32 @@ impl Api {
         Ok(())
     }
 
+    /// The stored method of a scheduled backup (round s49): [`BackupMethod::Incremental`] when
+    /// none was stored, the product's default ("Incremental (default, recommended)",
+    /// <https://help.tallysolutions.com/local-backup/>, read 2026-12-07).
+    ///
+    /// # Errors
+    /// [`ApiError::Store`] when the audit log cannot be read; [`ApiError::BackupSetting`] when the
+    /// stored word is not one this build reads (it is never guessed).
+    pub fn backup_method(&self) -> Result<BackupMethod, ApiError> {
+        match self.setting(BACKUP_METHOD_KEY)? {
+            None => Ok(BackupMethod::Incremental),
+            Some(word) => backup_method_from_word(&word).ok_or_else(|| ApiError::BackupSetting {
+                key: BACKUP_METHOD_KEY,
+                value: word.clone(),
+                reason: "this build does not know that method of backup".to_owned(),
+            }),
+        }
+    }
+
+    /// Stores the method of a scheduled backup, as one audited setting change.
+    ///
+    /// # Errors
+    /// [`ApiError::Store`] when the change cannot be written.
+    pub fn set_backup_method(&mut self, method: BackupMethod) -> Result<(), ApiError> {
+        self.change_setting(BACKUP_METHOD_KEY, backup_method_word(method))
+    }
+
     /// The stored days of a weekly schedule and dates of a monthly one; none when never stored.
     ///
     /// # Errors
@@ -389,7 +443,7 @@ impl Api {
             .unwrap_or_else(|| self.default_backup_folder());
         let last = list_backups(&folder, self.store().path())?
             .into_iter()
-            .find(|b| b.kind == BackupKind::Scheduled);
+            .find(|b| b.kind != BackupKind::Manual);
         let days = self.backup_days()?;
         Ok(is_due(
             settings.frequency,
@@ -413,7 +467,9 @@ impl Api {
         let folder = settings
             .folder
             .unwrap_or_else(|| self.default_backup_folder());
-        let path = write_backup(self.store(), &folder, self.clock(), BackupKind::Scheduled)?;
+        let method = self.backup_method()?;
+        let path =
+            write_scheduled_backup(self.store(), &folder, self.clock(), method, settings.keep)?;
         let removed = prune_scheduled(&folder, self.store().path(), settings.keep)?;
         Ok(Some(BackupTaken { path, removed }))
     }
@@ -458,6 +514,17 @@ pub fn restore_encrypted_backup(
         path: target.to_owned(),
         verify,
     })
+}
+
+/// The files restoring the backup at `path` reads, in order (round s49): for a scheduled backup of
+/// changes only, the full backup it builds on first and then each backup of changes up to it; for
+/// any other backup, the backup alone.
+///
+/// # Errors
+/// [`ApiError::Store`] with `StoreError::BackupChain` naming the file when a backup it builds on
+/// is missing, or when a file cannot be read.
+pub fn backup_chain(path: &Path) -> Result<Vec<PathBuf>, ApiError> {
+    Ok(ledgerly_store::backup::backup_chain(path)?)
 }
 
 /// Whether the backup at `path` is encrypted, so restoring it needs a vault password or the

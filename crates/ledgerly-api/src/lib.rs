@@ -99,10 +99,10 @@ pub use ai_settings::{
 };
 pub use ask_books::{AskAnswer, default_report_params, default_report_period};
 pub use backup::{
-    BACKUP_DATES_KEY, BACKUP_FOLDER_KEY, BACKUP_FREQUENCY_KEY, BACKUP_KEEP_KEY,
+    BACKUP_DATES_KEY, BACKUP_FOLDER_KEY, BACKUP_FREQUENCY_KEY, BACKUP_KEEP_KEY, BACKUP_METHOD_KEY,
     BACKUP_WEEKDAYS_KEY, BackupDays, BackupFrequency, BackupSettings, BackupTaken, DEFAULT_KEEP,
-    MAX_KEEP, Restored, is_encrypted_backup, parse_backup_dates, restore_backup,
-    restore_encrypted_backup,
+    MAX_KEEP, Restored, backup_chain, backup_method_from_word, backup_method_word,
+    is_encrypted_backup, parse_backup_dates, restore_backup, restore_encrypted_backup,
 };
 pub use balance::BalanceChange;
 pub use bank::{BalanceRefusal, balance_refusal};
@@ -212,7 +212,9 @@ pub use ledgerly_reports::{
     ReportFilter, ReportKind, ReportParams, ReportRow, RowKind,
 };
 pub use ledgerly_store::StoreError;
-pub use ledgerly_store::backup::{BackupFile, BackupKind, RebuildOutcome, RebuildReport};
+pub use ledgerly_store::backup::{
+    BackupFile, BackupKind, BackupMethod, RebuildOutcome, RebuildReport,
+};
 pub use ledgerly_store::verify::{ChainProblem, VerifyReport};
 pub use ledgerly_store::{RecoveryKey, VaultSecret, is_vault_file};
 

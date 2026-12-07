@@ -721,6 +721,21 @@ pub enum BackupKind {
     Manual,
     /// Taken by the backup schedule. Rotation keeps the newest ones.
     Scheduled,
+    /// Taken by the schedule with the incremental method (round s49): only the changes since the
+    /// scheduled backup before it. Restoring it reads that backup, and the ones it builds on, back
+    /// to a full one.
+    Changes,
+}
+
+/// How a scheduled backup is taken (round s49; TallyPrime's "Method of Backup",
+/// <https://help.tallysolutions.com/local-backup/>, read 2026-12-07).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BackupMethod {
+    /// "Takes a full backup once, and only backs up changes made since the last backup." The
+    /// product's default.
+    Incremental,
+    /// "Takes a complete backup every time."
+    Full,
 }
 
 /// One backup of a company found in a folder.
@@ -753,13 +768,18 @@ pub fn write_backup(
     clock: Clock,
     kind: BackupKind,
 ) -> Result<PathBuf, StoreError> {
+    if kind == BackupKind::Changes {
+        return Err(StoreError::Encoding(
+            "a backup of changes only is written by write_scheduled_backup".to_owned(),
+        ));
+    }
     std::fs::create_dir_all(dir).map_err(|source| io_error(dir, source))?;
     let stem = company_stem(store.path());
     let stamp = utc_stamp(clock);
     for sequence in 0..=MAX_SEQUENCE {
         let name = versioned_name(&stem, kind, &stamp, sequence);
         let path = dir.join(&name);
-        if path.exists() || with_suffix(&path, PARTIAL_SUFFIX).exists() {
+        if name_taken(dir, &stem, kind, &stamp, sequence) {
             continue;
         }
         match write_verified(store, &path) {
@@ -825,6 +845,10 @@ pub fn list_backups(dir: &Path, company_file: &Path) -> Result<Vec<BackupFile>, 
 /// <https://help.tallysolutions.com/local-backup/>, read 2026-11-27). Manual backups are never
 /// removed. Returns the removed files, oldest first.
 ///
+/// Round s49: scheduled backups of changes count as versions too, and a full backup is removed
+/// only together with its changes, once none of the newest `keep` versions builds on it (see
+/// [`write_scheduled_backup`]).
+///
 /// # Errors
 /// [`StoreError::Encoding`] when `keep` is 0 (that would remove the backup just taken);
 /// [`StoreError::Io`] when the folder cannot be read or a file cannot be removed.
@@ -838,12 +862,28 @@ pub fn prune_scheduled(
             "the number of backups to keep must be at least 1".to_owned(),
         ));
     }
-    let scheduled: Vec<BackupFile> = list_backups(dir, company_file)?
-        .into_iter()
-        .filter(|f| f.kind == BackupKind::Scheduled)
-        .collect();
+    let versions = scheduled_versions(dir, company_file)?;
+    // Round s49: a kept backup of changes needs every backup it builds on, back to its full one;
+    // those stay too. A kept version whose chain does not resolve keeps everything older.
+    let mut needed: Vec<PathBuf> = Vec::new();
+    let mut keep_all_older_than: Option<usize> = None;
+    for (index, kept) in versions.iter().take(usize::from(keep)).enumerate() {
+        needed.push(kept.path.clone());
+        if kept.kind == BackupKind::Changes {
+            match resolve_chain(&versions, index) {
+                Ok(chain) => needed.extend(chain.into_iter().map(|link| link.path)),
+                Err(e) => {
+                    tracing::warn!(error = %e, "a kept backup of changes does not resolve");
+                    keep_all_older_than = Some(index);
+                }
+            }
+        }
+    }
     let mut removed = Vec::new();
-    for old in scheduled.iter().skip(usize::from(keep)).rev() {
+    for (index, old) in versions.iter().enumerate().skip(usize::from(keep)).rev() {
+        if needed.contains(&old.path) || keep_all_older_than.is_some_and(|i| index > i) {
+            continue;
+        }
         remove_if_present(&old.path)?;
         removed.push(old.path.clone());
     }
@@ -854,13 +894,22 @@ pub fn prune_scheduled(
 /// audit-chain verifier (card S3) on the restored file. A restored file whose chain or
 /// checkpoints do not verify is removed again and the restore is refused.
 ///
+/// Round s49: `backup` may be a scheduled backup of changes only. The full backup it builds on and
+/// every backup of changes between are found in the same folder, each is checked, and the
+/// changes are applied in order to a copy of the full one; the result is what a full backup taken
+/// at the same moment holds.
+///
 /// # Errors
 /// As [`restore_from`]; [`StoreError::ChainBroken`] naming the first bad sequence number when the
-/// restored file does not verify (nothing is left at `target`).
+/// restored file does not verify (nothing is left at `target`); [`StoreError::BackupChain`]
+/// naming the file when a backup it builds on is missing or does not fit.
 pub fn restore_verified(
     backup: &Path,
     target: &Path,
 ) -> Result<(SqliteStore, crate::verify::VerifyReport), StoreError> {
+    if is_changes_file(backup) {
+        return restore_changes(backup, target);
+    }
     let restored = restore_from(backup, target)?;
     let report = match crate::verify::verify_chain(&restored) {
         Ok(report) => report,
@@ -963,6 +1012,7 @@ fn kind_word(kind: BackupKind) -> &'static str {
     match kind {
         BackupKind::Manual => "backup",
         BackupKind::Scheduled => "scheduled",
+        BackupKind::Changes => "changes",
     }
 }
 
@@ -981,6 +1031,8 @@ fn parse_backup_name(stem: &str, name: &str) -> Option<(BackupKind, time::Offset
     let rest = rest.strip_suffix(EXTENSION)?.strip_suffix('.')?;
     let (kind, rest) = if let Some(r) = rest.strip_prefix("backup-") {
         (BackupKind::Manual, r)
+    } else if let Some(r) = rest.strip_prefix("changes-") {
+        (BackupKind::Changes, r)
     } else {
         (BackupKind::Scheduled, rest.strip_prefix("scheduled-")?)
     };
@@ -1031,4 +1083,665 @@ fn write_verified(store: &SqliteStore, final_path: &Path) -> Result<(), StoreErr
     std::fs::rename(&partial, final_path).map_err(|source| io_error(final_path, source))?;
     tracing::info!(path = %final_path.display(), "backup written");
     Ok(())
+}
+
+// ---------------------------------------------------------------------------------------------
+// Round s49: incremental scheduled backups
+// ---------------------------------------------------------------------------------------------
+//
+// TallyPrime's "Method of Backup" (<https://help.tallysolutions.com/local-backup/>, read
+// 2026-12-07): "Incremental (default, recommended): Takes a full backup once, and only backs up
+// changes made since the last backup." The page does not say how the changes are kept, so the
+// file layout, the chain and its rotation below are Ledgerly's own.
+//
+// A backup of changes is a SQLite file named `<stem>-changes-<stamp>.ledgerly` with its own
+// application id, so it never opens as a company file. It holds:
+// - `changes`: one row naming the company file's stem, the newest record of the backup it builds
+//   on (`base_seq`, `base_hash`), its own newest record (`head_seq`, `head_hash`) and the company
+//   schema version;
+// - `events`: the records after the base, byte for byte;
+// - `meta` and `checkpoints`: the whole tables, which change in place (password hashes, the
+//   company record, the table switch, the checkpoint of a day).
+// The tables kept beside the log (masters, vouchers, postings) are rebuilt from the records on
+// restore, as the commit path builds them.
+
+/// The application id of a backup of changes (ASCII "LDGC").
+const CHANGES_APPLICATION_ID: i64 = 0x4C44_4743;
+/// The layout version of a backup of changes, in its `user_version`.
+const CHANGES_FORMAT: i64 = 1;
+/// The tables of a company file this build knows; a file with any other table is backed up full.
+const KNOWN_TABLES: [&str; 7] = [
+    "checkpoints",
+    "events",
+    "masters",
+    "meta",
+    "postings",
+    "stock_moves",
+    "vouchers",
+];
+
+/// Writes the scheduled backup of `store` into `dir`, by the method of backup, and returns its
+/// path.
+///
+/// With [`BackupMethod::Incremental`] a backup of changes only (named
+/// `<stem>-changes-<stamp>.ledgerly`) is written when the newest scheduled backup in `dir` can be
+/// built on; otherwise, and always with [`BackupMethod::Full`], a full scheduled backup is written
+/// as [`write_backup`] writes it. A full one is taken instead of changes when:
+/// - there is no scheduled backup of this company in `dir`, or the newest one does not restore
+///   back to a full one (a link missing or unreadable);
+/// - the newest one, with the backups it builds on, already makes `keep` files, so rotation can
+///   remove old chains (with `keep` 1 every backup is full);
+/// - the company's log does not continue the newest backup's (another file of the same name, or
+///   one restored from an older backup);
+/// - the tables kept beside the log were switched on since, or the file holds a table this build
+///   does not know;
+/// - the company is encrypted: its changes are never written to a plain file.
+///
+/// The backup of changes is written through a `.partial` file and checked before it is kept: its
+/// records continue the base record by record (each hash recomputed) and end at the company's
+/// newest record.
+///
+/// # Errors
+/// As [`write_backup`]; [`StoreError::ChainBroken`] when a written record does not verify.
+pub fn write_scheduled_backup(
+    store: &SqliteStore,
+    dir: &Path,
+    clock: Clock,
+    method: BackupMethod,
+    keep: u16,
+) -> Result<PathBuf, StoreError> {
+    if method == BackupMethod::Incremental
+        && keep > 1
+        && !store.is_vault()
+        && let Some(base) = changes_base(store, dir, keep)?
+    {
+        std::fs::create_dir_all(dir).map_err(|source| io_error(dir, source))?;
+        let stem = company_stem(store.path());
+        let stamp = utc_stamp(clock);
+        for sequence in 0..=MAX_SEQUENCE {
+            if name_taken(dir, &stem, BackupKind::Changes, &stamp, sequence) {
+                continue;
+            }
+            let path = dir.join(versioned_name(&stem, BackupKind::Changes, &stamp, sequence));
+            let partial = with_suffix(&path, PARTIAL_SUFFIX);
+            let written = write_changes(store, &partial, &stem, &base).and_then(|done| {
+                if done {
+                    check_changes_file(&partial, &base).map(|_| true)
+                } else {
+                    Ok(false)
+                }
+            });
+            return match written {
+                Ok(true) => {
+                    std::fs::rename(&partial, &path).map_err(|source| io_error(&path, source))?;
+                    tracing::info!(path = %path.display(), "backup of changes written");
+                    Ok(path)
+                }
+                Ok(false) => {
+                    remove_if_present(&partial)?;
+                    write_backup(store, dir, clock, BackupKind::Scheduled)
+                }
+                Err(e) => {
+                    if let Err(cleanup) = remove_if_present(&partial) {
+                        tracing::warn!(error = %cleanup, "could not remove partial backup");
+                    }
+                    Err(e)
+                }
+            };
+        }
+        return Err(io_error(
+            dir,
+            std::io::Error::new(
+                std::io::ErrorKind::AlreadyExists,
+                format!("more than {MAX_SEQUENCE} backups in one second"),
+            ),
+        ));
+    }
+    write_backup(store, dir, clock, BackupKind::Scheduled)
+}
+
+/// The newest record a backup holds, and whether the tables beside the log were maintained.
+#[derive(Debug, Clone)]
+struct Link {
+    path: PathBuf,
+    /// `None` for a full backup; the base record for a backup of changes.
+    base: Option<(i64, [u8; 32])>,
+    head: (i64, [u8; 32]),
+    projections: bool,
+}
+
+/// Whether two names were made in the same second with the same `_N` for the same kind of
+/// version: a scheduled full and a backup of changes share the numbers, so their order is plain.
+fn name_taken(dir: &Path, stem: &str, kind: BackupKind, stamp: &str, sequence: u32) -> bool {
+    let kinds: &[BackupKind] = match kind {
+        BackupKind::Manual => &[BackupKind::Manual],
+        BackupKind::Scheduled | BackupKind::Changes => {
+            &[BackupKind::Scheduled, BackupKind::Changes]
+        }
+    };
+    kinds.iter().any(|k| {
+        let path = dir.join(versioned_name(stem, *k, stamp, sequence));
+        path.exists() || with_suffix(&path, PARTIAL_SUFFIX).exists()
+    })
+}
+
+/// The scheduled versions (full and changes) of `company_file` in `dir`, newest first.
+fn scheduled_versions(dir: &Path, company_file: &Path) -> Result<Vec<BackupFile>, StoreError> {
+    Ok(list_backups(dir, company_file)?
+        .into_iter()
+        .filter(|b| b.kind != BackupKind::Manual)
+        .collect())
+}
+
+/// Reads what a scheduled version holds, without changing it.
+fn read_link(file: &BackupFile) -> Result<Link, StoreError> {
+    let conn = open_read_only(&file.path)?;
+    match file.kind {
+        BackupKind::Changes => {
+            let header = read_changes_header(&conn, &file.path)?;
+            Ok(Link {
+                path: file.path.clone(),
+                base: Some(header.base),
+                head: header.head,
+                projections: flag_in(&conn)?,
+            })
+        }
+        BackupKind::Scheduled | BackupKind::Manual => {
+            crate::schema::read_version(&conn, &file.path)?;
+            Ok(Link {
+                path: file.path.clone(),
+                base: None,
+                head: chain_head(&conn)?.unwrap_or((0, crate::commit::GENESIS_HASH)),
+                projections: flag_in(&conn)?,
+            })
+        }
+    }
+}
+
+/// Whether the `meta` table of `conn` says the tables beside the log are maintained.
+fn flag_in(conn: &Connection) -> Result<bool, StoreError> {
+    crate::commit::projections_enabled(conn)
+}
+
+/// The header row of a backup of changes.
+struct ChangesHeader {
+    stem: String,
+    base: (i64, [u8; 32]),
+    head: (i64, [u8; 32]),
+    schema_version: i64,
+}
+
+fn read_changes_header(conn: &Connection, path: &Path) -> Result<ChangesHeader, StoreError> {
+    let not_changes = || StoreError::NotACompanyFile(path.display().to_string());
+    if application_id(conn)? != CHANGES_APPLICATION_ID {
+        return Err(not_changes());
+    }
+    let format: i64 = conn.pragma_query_value(None, "user_version", |r| r.get(0))?;
+    if format != CHANGES_FORMAT {
+        return Err(StoreError::BackupChain(format!(
+            "{} was written by another version of Ledgerly (layout {format})",
+            path.display()
+        )));
+    }
+    Ok(conn.query_row(
+        "SELECT stem, base_seq, base_hash, head_seq, head_hash, schema_version FROM changes",
+        [],
+        |r| {
+            Ok(ChangesHeader {
+                stem: r.get(0)?,
+                base: (r.get(1)?, r.get(2)?),
+                head: (r.get(3)?, r.get(4)?),
+                schema_version: r.get(5)?,
+            })
+        },
+    )?)
+}
+
+/// Whether `path` is a backup of changes (by its application id). Anything unreadable is not;
+/// the ordinary restore then says what it is.
+fn is_changes_file(path: &Path) -> bool {
+    if !path.is_file() || crate::vault::is_vault_file(path).unwrap_or(true) {
+        return false;
+    }
+    open_read_only(path)
+        .and_then(|conn| application_id(&conn))
+        .is_ok_and(|id| id == CHANGES_APPLICATION_ID)
+}
+
+/// The chain of `versions[index]`, a backup of changes: the full backup it builds on first, then
+/// every backup of changes in order, ending with it. Each link is the newest older scheduled
+/// version whose newest record is the base of the next.
+fn resolve_chain(versions: &[BackupFile], index: usize) -> Result<Vec<Link>, StoreError> {
+    let Some(start) = versions.get(index) else {
+        return Err(StoreError::BackupChain("no such backup".to_owned()));
+    };
+    let mut chain = vec![read_link(start)?];
+    let mut at = index;
+    while let Some(current) = chain.last() {
+        let Some(base) = current.base else {
+            break;
+        };
+        let current_name = file_name_of(&current.path);
+        let mut found = None;
+        for (older, file) in versions.iter().enumerate().skip(at + 1) {
+            if let Ok(link) = read_link(file)
+                && link.head == base
+            {
+                found = Some((older, link));
+                break;
+            }
+        }
+        let Some((older, link)) = found else {
+            return Err(StoreError::BackupChain(format!(
+                "{current_name} holds only the changes after record {}, and the scheduled \
+                 backup it builds on is not in the folder",
+                base.0
+            )));
+        };
+        at = older;
+        chain.push(link);
+    }
+    chain.reverse();
+    Ok(chain)
+}
+
+fn file_name_of(path: &Path) -> String {
+    path.file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("the backup")
+        .to_owned()
+}
+
+/// The newest scheduled version a backup of changes can build on now, or `None` when a full one
+/// is to be taken (see [`write_scheduled_backup`]).
+fn changes_base(store: &SqliteStore, dir: &Path, keep: u16) -> Result<Option<Link>, StoreError> {
+    let versions = scheduled_versions(dir, store.path())?;
+    let Some(newest) = versions.first() else {
+        return Ok(None);
+    };
+    let chain = match newest.kind {
+        BackupKind::Changes => match resolve_chain(&versions, 0) {
+            Ok(chain) => chain,
+            Err(e) => {
+                tracing::warn!(error = %e, "the newest backup does not restore; taking a full one");
+                return Ok(None);
+            }
+        },
+        BackupKind::Scheduled | BackupKind::Manual => match read_link(newest) {
+            Ok(link) => vec![link],
+            Err(e) => {
+                tracing::warn!(error = %e, "the newest backup cannot be read; taking a full one");
+                return Ok(None);
+            }
+        },
+    };
+    if chain.len() >= usize::from(keep) {
+        return Ok(None);
+    }
+    Ok(chain.into_iter().last())
+}
+
+/// Writes the changes of `store` after `base` to `partial`. `Ok(false)` when the company file
+/// does not fit `base` (its log does not continue it, the table switch differs, or it holds a
+/// table this build does not know): a full backup is taken then.
+fn write_changes(
+    store: &SqliteStore,
+    partial: &Path,
+    stem: &str,
+    base: &Link,
+) -> Result<bool, StoreError> {
+    remove_if_present(partial)?;
+    let partial_str = partial.to_str().ok_or_else(|| {
+        StoreError::Encoding(format!(
+            "backup path {} is not valid UTF-8",
+            partial.display()
+        ))
+    })?;
+    // The company file's connection may not create files, so the empty file is made first; SQLite
+    // takes an empty file as a new database.
+    drop(
+        std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(partial)
+            .map_err(|source| io_error(partial, source))?,
+    );
+    let conn = &store.conn;
+    conn.execute("ATTACH DATABASE ?1 AS changes_out", [partial_str])?;
+    let written = fill_changes(conn, stem, base);
+    let detached = conn.execute("DETACH DATABASE changes_out", []);
+    let done = written?;
+    detached?;
+    Ok(done)
+}
+
+fn fill_changes(conn: &Connection, stem: &str, base: &Link) -> Result<bool, StoreError> {
+    conn.pragma_update(
+        Some("changes_out"),
+        "application_id",
+        CHANGES_APPLICATION_ID,
+    )?;
+    conn.pragma_update(Some("changes_out"), "user_version", CHANGES_FORMAT)?;
+    // One transaction: every table is read from the same moment of the company file.
+    conn.execute_batch("BEGIN")?;
+    let filled = fill_changes_in_transaction(conn, stem, base);
+    match filled {
+        Ok(true) => {
+            conn.execute_batch("COMMIT")?;
+            Ok(true)
+        }
+        Ok(false) => {
+            conn.execute_batch("ROLLBACK")?;
+            Ok(false)
+        }
+        Err(e) => {
+            if let Err(rollback) = conn.execute_batch("ROLLBACK") {
+                tracing::warn!(error = %rollback, "could not roll back the backup of changes");
+            }
+            Err(e)
+        }
+    }
+}
+
+fn fill_changes_in_transaction(
+    conn: &Connection,
+    stem: &str,
+    base: &Link,
+) -> Result<bool, StoreError> {
+    let tables: Vec<String> = conn
+        .prepare("SELECT name FROM main.sqlite_master WHERE type = 'table'")?
+        .query_map([], |r| r.get(0))?
+        .collect::<Result<_, _>>()?;
+    if tables.iter().any(|t| !KNOWN_TABLES.contains(&t.as_str())) {
+        return Ok(false);
+    }
+    if crate::commit::projections_enabled(conn)? != base.projections {
+        return Ok(false);
+    }
+    let (base_seq, base_hash) = base.head;
+    if base_seq > 0 {
+        let at_base: Option<[u8; 32]> = conn
+            .query_row(
+                "SELECT hash FROM main.events WHERE seq = ?1",
+                [base_seq],
+                |r| r.get(0),
+            )
+            .optional()?;
+        if at_base != Some(base_hash) {
+            return Ok(false);
+        }
+    }
+    let head = chain_head(conn)?.unwrap_or((0, crate::commit::GENESIS_HASH));
+    if head.0 < base_seq {
+        return Ok(false);
+    }
+    let schema_version: i64 =
+        conn.pragma_query_value(Some("main"), "user_version", |r| r.get(0))?;
+    conn.execute_batch(
+        "CREATE TABLE changes_out.changes (
+             stem TEXT NOT NULL, base_seq INTEGER NOT NULL, base_hash BLOB NOT NULL,
+             head_seq INTEGER NOT NULL, head_hash BLOB NOT NULL, schema_version INTEGER NOT NULL
+         ) STRICT;
+         CREATE TABLE changes_out.events (
+             seq INTEGER PRIMARY KEY NOT NULL, prev_hash BLOB NOT NULL, hash BLOB NOT NULL,
+             meta BLOB NOT NULL, event BLOB NOT NULL
+         ) STRICT;
+         CREATE TABLE changes_out.meta (key TEXT PRIMARY KEY NOT NULL, value BLOB NOT NULL) STRICT;
+         CREATE TABLE changes_out.checkpoints (
+             day TEXT PRIMARY KEY NOT NULL, seq INTEGER NOT NULL, hash BLOB NOT NULL
+         ) STRICT;",
+    )?;
+    conn.execute(
+        "INSERT INTO changes_out.events SELECT seq, prev_hash, hash, meta, event \
+         FROM main.events WHERE seq > ?1",
+        [base_seq],
+    )?;
+    conn.execute(
+        "INSERT INTO changes_out.meta SELECT key, value FROM main.meta",
+        [],
+    )?;
+    conn.execute(
+        "INSERT INTO changes_out.checkpoints SELECT day, seq, hash FROM main.checkpoints",
+        [],
+    )?;
+    conn.execute(
+        "INSERT INTO changes_out.changes VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+        rusqlite::params![stem, base_seq, base_hash, head.0, head.1, schema_version],
+    )?;
+    Ok(true)
+}
+
+/// Checks a written backup of changes against `base`: SQLite's integrity check, its header, and
+/// its records, which must continue `base` one by one with every hash recomputed and end at the
+/// header's newest record. Returns the header.
+fn check_changes_file(path: &Path, base: &Link) -> Result<ChangesHeader, StoreError> {
+    check_integrity(path)?;
+    let conn = open_read_only(path)?;
+    let header = read_changes_header(&conn, path)?;
+    if header.base != base.head {
+        return Err(StoreError::BackupChain(format!(
+            "{} does not build on the backup before it",
+            file_name_of(path)
+        )));
+    }
+    for_each_change(&conn, &header, path, |_, _| Ok(()))?;
+    Ok(header)
+}
+
+/// Walks the records of a backup of changes in order, checking that each continues the one
+/// before (sequence and hash, the hash recomputed) from the header's base to its head, and hands
+/// each to `each` with its decoded event.
+fn for_each_change(
+    conn: &Connection,
+    header: &ChangesHeader,
+    path: &Path,
+    mut each: impl FnMut(&crate::commit::RawRecord, &crate::Event) -> Result<(), StoreError>,
+) -> Result<(), StoreError> {
+    let mut stmt =
+        conn.prepare("SELECT seq, prev_hash, hash, meta, event FROM events ORDER BY seq ASC")?;
+    let mut rows = stmt.query([])?;
+    let (mut seq, mut hash) = header.base;
+    while let Some(row) = rows.next()? {
+        let raw = crate::commit::RawRecord {
+            seq: row.get(0)?,
+            prev_hash: row.get(1)?,
+            hash: row.get(2)?,
+            meta: row.get(3)?,
+            event: row.get(4)?,
+        };
+        let expected = seq
+            .checked_add(1)
+            .ok_or_else(|| StoreError::Encoding("event sequence number overflow".to_owned()))?;
+        if raw.seq != expected || raw.prev_hash != hash {
+            return Err(StoreError::BackupChain(format!(
+                "{} does not continue record {seq} at record {}",
+                file_name_of(path),
+                raw.seq
+            )));
+        }
+        let record = crate::commit::decode_record(&raw)?;
+        let recomputed =
+            crate::commit::record_hash(record.seq, &record.prev_hash, &record.meta, &record.event)?;
+        if recomputed != raw.hash {
+            return Err(StoreError::ChainBroken(record.seq));
+        }
+        each(&raw, &record.event)?;
+        (seq, hash) = (raw.seq, raw.hash);
+    }
+    if (seq, hash) != header.head {
+        return Err(StoreError::BackupChain(format!(
+            "{} ends at record {seq}, but says it ends at record {}",
+            file_name_of(path),
+            header.head.0
+        )));
+    }
+    Ok(())
+}
+
+/// Restores the backup of changes `backup` to a new company file at `target` (see
+/// [`restore_verified`]). Nothing is left at `target` on any error.
+fn restore_changes(
+    backup: &Path,
+    target: &Path,
+) -> Result<(SqliteStore, crate::verify::VerifyReport), StoreError> {
+    let chain = chain_for(backup)?;
+    let Some((full, changes)) = chain.split_first() else {
+        return Err(StoreError::BackupChain("no backup to restore".to_owned()));
+    };
+    let mut restored = restore_from(&full.path, target)?;
+    let applied = changes
+        .iter()
+        .try_for_each(|link| apply_changes(&mut restored, link))
+        .and_then(|()| finish_restore(&restored, changes.last().map_or(full.head, |l| l.head)));
+    match applied {
+        Ok(report) => Ok((restored, report)),
+        Err(e) => {
+            drop(restored);
+            remove_company_files(target);
+            Err(e)
+        }
+    }
+}
+
+/// The files restoring `backup` reads, in the order they are read: for a scheduled backup of
+/// changes only (round s49), the full backup it builds on first, then each backup of changes up to
+/// `backup`; for any other backup, `backup` alone. Nothing is changed.
+///
+/// # Errors
+/// [`StoreError::BackupChain`] naming the file when a backup it builds on is not in its folder;
+/// [`StoreError::Sqlite`] or [`StoreError::Io`] when a file cannot be read.
+pub fn backup_chain(backup: &Path) -> Result<Vec<PathBuf>, StoreError> {
+    if !is_changes_file(backup) {
+        return Ok(vec![backup.to_path_buf()]);
+    }
+    Ok(chain_for(backup)?
+        .into_iter()
+        .map(|link| link.path)
+        .collect())
+}
+
+/// The chain of the backup of changes `backup`, read from its folder.
+fn chain_for(backup: &Path) -> Result<Vec<Link>, StoreError> {
+    let dir = backup.parent().unwrap_or_else(|| Path::new("."));
+    let header = {
+        let conn = open_read_only(backup)?;
+        read_changes_header(&conn, backup)?
+    };
+    let company_file = PathBuf::from(format!("{}.{EXTENSION}", header.stem));
+    let versions = scheduled_versions(dir, &company_file)?;
+    let index = versions
+        .iter()
+        .position(|v| v.path.file_name() == backup.file_name())
+        .ok_or_else(|| {
+            StoreError::BackupChain(format!(
+                "{} is not named as a scheduled backup of {}",
+                file_name_of(backup),
+                header.stem
+            ))
+        })?;
+    resolve_chain(&versions, index)
+}
+
+/// Applies one backup of changes to the restored file, in one transaction.
+fn apply_changes(restored: &mut SqliteStore, link: &Link) -> Result<(), StoreError> {
+    check_integrity(&link.path)?;
+    let source = open_read_only(&link.path)?;
+    let header = read_changes_header(&source, &link.path)?;
+    if header.schema_version != i64::from(crate::schema::SCHEMA_VERSION) {
+        return Err(StoreError::BackupChain(format!(
+            "{} was taken of a company file of schema version {}",
+            file_name_of(&link.path),
+            header.schema_version
+        )));
+    }
+    let tx = restored.conn.transaction()?;
+    let head = chain_head(&tx)?.unwrap_or((0, crate::commit::GENESIS_HASH));
+    if head != header.base {
+        return Err(StoreError::BackupChain(format!(
+            "{} does not build on the backup before it",
+            file_name_of(&link.path)
+        )));
+    }
+    let project = crate::commit::projections_enabled(&tx)?;
+    if project != flag_in(&source)? {
+        return Err(StoreError::BackupChain(format!(
+            "{} does not fit the backup before it",
+            file_name_of(&link.path)
+        )));
+    }
+    {
+        let mut insert = tx.prepare(
+            "INSERT INTO events(seq, prev_hash, hash, meta, event) VALUES (?1, ?2, ?3, ?4, ?5)",
+        )?;
+        for_each_change(&source, &header, &link.path, |raw, event| {
+            insert.execute(rusqlite::params![
+                raw.seq,
+                raw.prev_hash,
+                raw.hash,
+                raw.meta,
+                raw.event
+            ])?;
+            if project {
+                let seq = u64::try_from(raw.seq)
+                    .map_err(|_| StoreError::Encoding("negative event sequence".to_owned()))?;
+                crate::commit::project_event(&tx, seq, event)?;
+            }
+            Ok(())
+        })?;
+    }
+    tx.execute("DELETE FROM checkpoints", [])?;
+    tx.execute("DELETE FROM meta", [])?;
+    {
+        let mut read = source.prepare("SELECT key, value FROM meta")?;
+        let mut rows = read.query([])?;
+        while let Some(row) = rows.next()? {
+            let key: String = row.get(0)?;
+            let value: Vec<u8> = row.get(1)?;
+            tx.execute(
+                "INSERT INTO meta(key, value) VALUES (?1, ?2)",
+                rusqlite::params![key, value],
+            )?;
+        }
+        let mut read = source.prepare("SELECT day, seq, hash FROM checkpoints")?;
+        let mut rows = read.query([])?;
+        while let Some(row) = rows.next()? {
+            let day: String = row.get(0)?;
+            let seq: i64 = row.get(1)?;
+            let hash: Vec<u8> = row.get(2)?;
+            tx.execute(
+                "INSERT INTO checkpoints(day, seq, hash) VALUES (?1, ?2, ?3)",
+                rusqlite::params![day, seq, hash],
+            )?;
+        }
+    }
+    tx.commit()?;
+    Ok(())
+}
+
+/// The last checks of a restore from changes: the newest record is the one the newest backup
+/// recorded, the audit chain verifies, and the tables beside the log agree with a replay of it.
+fn finish_restore(
+    restored: &SqliteStore,
+    head: (i64, [u8; 32]),
+) -> Result<crate::verify::VerifyReport, StoreError> {
+    let now = chain_head(&restored.conn)?.unwrap_or((0, crate::commit::GENESIS_HASH));
+    if now != head {
+        return Err(StoreError::BackupChain(format!(
+            "the restored file ends at record {}, but the backup at record {}",
+            now.0, head.0
+        )));
+    }
+    let report = crate::verify::verify_chain(restored)?;
+    if let Some(seq) = report.first_broken_seq() {
+        return Err(StoreError::ChainBroken(seq));
+    }
+    if crate::commit::projections_enabled(&restored.conn)? {
+        let rebuild = rebuild_projections_and_compare(restored)?;
+        if !rebuild.is_match() {
+            return Err(StoreError::BackupChain(
+                "the tables kept beside the log do not agree with it after the restore".to_owned(),
+            ));
+        }
+    }
+    Ok(report)
 }

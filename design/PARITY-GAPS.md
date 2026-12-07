@@ -1759,9 +1759,30 @@ Sources (read 2026-11-27): help.tallysolutions.com `local-backup`, `restore-back
   the rule the monthly schedule already uses for one month after 31 January; the page does not say.
 - **DELIBERATE** the schedule's "Time": it runs when the company is opened or closed, not at a
   time of day (no background service, above).
-- **FIX** incremental backups: the same page says the default method takes "a full backup once"
-  and then only the changes. Every Ledgerly backup is a full, checked copy. Our own work on a
-  public source; it waits for a round.
+- **FIXED (round s49)** incremental backups: "Incremental (default, recommended): Takes a full
+  backup once, and only backs up changes made since the last backup." and "Full: Takes a complete
+  backup every time." (help.tallysolutions.com/local-backup/, read 2026-12-07). The Backups screen
+  has "Method of backup", Incremental by default, or Full (audited setting `backup.method`); the
+  list shows a backup of changes as "Changes only", and restoring it names the full backup it reads
+  (mocks `backup.default`, `backup.restore`). A version of changes restores to exactly what a full
+  backup taken at that moment holds, every table row for row, checked
+  (`ledgerly-store/tests/s49_incremental_backup.rs`, `ledgerly-api/tests/s49_backup_method.rs`,
+  `ledgerly-app/tests/s49_backup_method_screen.rs`).
+- **DELIBERATE** how the changes are kept (the page does not say): a `<stem>-changes-<stamp>.ledgerly`
+  file that is not a company file, holding the records after the scheduled backup before it byte
+  for byte, with the password hashes, company record and checkpoints as they stand; restore finds
+  the full backup and every backup of changes between in the same folder, checks each record's
+  hash, and refuses by name, leaving nothing, when one is missing or damaged. The tables beside the
+  log are rebuilt from the records and compared with a replay.
+- **DELIBERATE** rotation with changes (the page says only how many versions are kept): a full
+  backup is removed only together with its changes, once none of the newest "No. of Restorable
+  Versions" builds on it, and a new full backup is taken when a chain has that many files, so up to
+  twice the number less one can be on disk for a while. With 1 version kept every backup is full.
+- **DELIBERATE** a full backup is taken instead of changes when the company's log does not continue
+  the last scheduled backup (another file of the same name, or one restored from an older backup),
+  when the last one does not restore, or when the tables beside the log were switched on since.
+- **DELIBERATE** an encrypted company's scheduled backups are always full and encrypted: its changes
+  are never written to a plain file. Manual backups are always full.
 - **DELIBERATE** restore never replaces a file (the product offers Replace on restore): it writes a
   new file after checking the audit chain, and the open company is left as it is.
 - **DELIBERATE** the backup before an upgrade on open is always taken (the product's migration asks,
