@@ -3850,7 +3850,11 @@ rate.
     only the 20% floor, so the figure is the one with a PAN whichever applies. The working is marked
     (`without_pan`), the row reads PANNOTAVBL with the basis "no PAN", and the statement file asks
     the payee's address, e-mail, phone and tax number abroad for remark C, which are not recorded, so
-    it is refused, as before. A new Part II line below 20% is refused without a PAN until its floor is
+    it is refused (the Form 27Q / Form 144 files are refused for their rate field in any case).
+    Not read in round s55: whether such a row, whose rate is not raised by s.206AA, takes remark C
+    ("higher rate", `reason_code`) in the file formats; settle it from Protean's formats before any
+    file refusal is lifted. Stored workings of before round s55 read with no mark
+    (`ledgerly-api/tests/s55_without_pan_compat.rs`). A new Part II line below 20% is refused without a PAN until its floor is
     worked (`ledgerly-tds/tests/s55_non_resident_no_pan.rs`, `ledgerly-api/tests/s55_non_resident_no_pan.rs`).
   - **FIX** a 2024-25 specified person under s.206AB on a sum to a non-resident: refused.
     Round s32 audit: the Act is public; the source is public and was not read; reading it and
