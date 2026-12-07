@@ -760,6 +760,7 @@ impl Shell {
         match reply {
             BooksReply::Loaded(books) => {
                 self.app_ctx.books = Some(*books);
+                self.app_ctx.books_serial = self.app_ctx.books_serial.wrapping_add(1);
                 self.books_problem = None;
                 self.follow_company_keys();
             }

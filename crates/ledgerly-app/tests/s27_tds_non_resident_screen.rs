@@ -147,10 +147,14 @@ fn open(s: &mut TdsScreen, app: &mut AppCtx, tcs: bool, ledger: &str) -> Vec<Str
     settle(s, app, &events)
 }
 
+// Round s54: the hint names the surcharge bands now worked out (was: "A treaty rate, or sums
+// past ₹50 lakh (₹1 crore for a firm or company), are deducted by hand.").
 const HINT: &str = "Read only when the party's address is outside India: its entries are then \
                     deducted under s.195 (s.393(2) from 1-4-2026) and refused until these are \
-                    answered. A treaty rate, or sums past ₹50 lakh (₹1 crore for a firm or \
-                    company), are deducted by hand.";
+                    answered. A treaty rate is deducted by hand. Past the first threshold the \
+                    band gives the surcharge: 10% or 15% for an individual or HUF up to ₹2 \
+                    crore, 12% for a firm past ₹1 crore, 2% or 5% for a company; an individual \
+                    past ₹2 crore, and any other payee past the threshold, are deducted by hand.";
 
 #[test]
 fn a_deductees_answers_for_a_party_outside_india_are_asked_and_saved() {
@@ -171,6 +175,7 @@ fn a_deductees_answers_for_a_party_outside_india_are_asked_and_saved() {
         income: Some(NonResidentIncome::OtherIncome),
         treaty_claimed: Some(false),
         within_surcharge_threshold: Some(true),
+        past_threshold: None,
     };
     let f = s.role_form_mut().unwrap();
     assert_eq!(f.pick.non_resident, NonResidentAnswers::default());
@@ -191,5 +196,33 @@ fn a_deductees_answers_for_a_party_outside_india_are_asked_and_saved() {
     assert_eq!(
         third.role_form().unwrap().pick.non_resident,
         NonResidentAnswers::default()
+    );
+}
+
+/// Round s54: the band past the first surcharge threshold is asked on the same form and kept
+/// (rates in `ledgerly-tds/tests/s54_surcharge_band.rs`).
+#[test]
+fn the_band_past_the_first_threshold_is_asked_and_saved() {
+    use ledgerly_api::tds::rules::{NonResidentAnswers, NonResidentIncome, SurchargeBand};
+    let mut app = app(file("s54_surcharge_band.ledgerly"));
+    let mut s = TdsScreen::new(date!(2026 - 11 - 21));
+    let painted = open(&mut s, &mut app, false, "Deccan Civil Contractors");
+    for text in ["Year's sums past the first threshold", "Not answered"] {
+        assert!(has(&painted, text), "no \"{text}\" in {painted:?}");
+    }
+    let answered = NonResidentAnswers {
+        income: Some(NonResidentIncome::OtherIncome),
+        treaty_claimed: Some(false),
+        within_surcharge_threshold: Some(false),
+        past_threshold: Some(SurchargeBand::Over1CroreTo2Crore),
+    };
+    s.role_form_mut().unwrap().pick.non_resident = answered;
+    settle(&mut s, &mut app, &[ctrl(Key::A)]);
+    let mut again = TdsScreen::new(date!(2026 - 11 - 21));
+    let painted = open(&mut again, &mut app, false, "Deccan Civil Contractors");
+    assert_eq!(again.role_form().unwrap().pick.non_resident, answered);
+    assert!(
+        has(&painted, "Over ₹1 crore, up to ₹2 crore"),
+        "{painted:?}"
     );
 }

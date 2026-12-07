@@ -9,6 +9,7 @@ use ledgerly_api::tds::payment::PendingDeduction;
 use ledgerly_api::tds::reports::{OutstandingRow, ReturnData};
 use ledgerly_api::tds::rules::{
     DeducteeType, DeductorOffice, DeductorStatus, NonResidentAnswers, NonResidentIncome, Regime,
+    SurchargeBand,
 };
 use ledgerly_core::{Date, DrCr, Outcome, Paise};
 
@@ -1989,6 +1990,35 @@ fn non_resident_lists(ui: &mut Ui, tr: &Tr, now: NonResidentAnswers, clicked: &m
     {
         clicked.push(Cmd::SetNonResident(NonResidentAnswers {
             within_surcharge_threshold: *a,
+            ..now
+        }));
+    }
+    // Round s54: the band past the first threshold, which gives the surcharge rate.
+    ui.add_space(10.0);
+    let bands = [
+        None,
+        Some(SurchargeBand::Over50LakhTo1Crore),
+        Some(SurchargeBand::Over1CroreTo2Crore),
+        Some(SurchargeBand::Over2CroreTo10Crore),
+        Some(SurchargeBand::Over10Crore),
+    ];
+    let band_names = [
+        tr.t("tds.details.buyer_unanswered"),
+        tr.t("tds.role.nr_band_50l"),
+        tr.t("tds.role.nr_band_1cr"),
+        tr.t("tds.role.nr_band_2cr"),
+        tr.t("tds.role.nr_band_10cr"),
+    ];
+    let band_names: Vec<&str> = band_names.iter().map(String::as_str).collect();
+    let at = bands
+        .iter()
+        .position(|b| *b == now.past_threshold)
+        .unwrap_or(0);
+    if let Some(i) = plist(ui, &tr.t("tds.role.nr_band"), &band_names, at)
+        && let Some(b) = bands.get(i)
+    {
+        clicked.push(Cmd::SetNonResident(NonResidentAnswers {
+            past_threshold: *b,
             ..now
         }));
     }

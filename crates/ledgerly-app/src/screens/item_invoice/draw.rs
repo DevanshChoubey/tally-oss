@@ -3223,18 +3223,14 @@ impl ItemInvoiceScreen {
         let (Some(worker), Some(books)) = (ctx.api.as_ref(), ctx.books.as_ref()) else {
             return;
         };
-        // An alteration keeps its number, and the party's balance "after saving" would count the
-        // stored invoice twice: neither is asked (round s33).
+        // An alteration keeps its number, so none is asked (round s33). Its party balance is asked
+        // with the stored invoice replaced (`extras.altering`, round s54), not counted twice.
         let altering = self.alteration.is_some();
         let date = parse_entry_date(&self.draft.date_text, self.fy).ok();
         let want = date.map(|d| (self.draft.type_id, d)).filter(|_| !altering);
         let number_busy = self.extras.drive_number(worker, want);
         self.prefill_number();
-        let balance_want = self
-            .draft
-            .party
-            .zip(self.computed_voucher(&books.masters))
-            .filter(|_| !altering);
+        let balance_want = self.draft.party.zip(self.computed_voucher(&books.masters));
         let balance_busy = self.extras.drive_balance(worker, balance_want);
         let invoiced_busy = self.extras.drive_invoiced(worker, self.invoiced_key());
         if number_busy || balance_busy || invoiced_busy {

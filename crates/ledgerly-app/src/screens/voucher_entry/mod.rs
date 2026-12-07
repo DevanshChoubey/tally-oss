@@ -461,6 +461,17 @@ impl VoucherEntryScreen {
             .drive_number(worker, date.map(|d| (self.draft.type_id, d)));
         self.prefill_number();
         let want = self.balance_request(&books.masters);
+        // Round s54: while the voucher does not build (a line whose cost centres are still open),
+        // the account's balance now is asked on its own; it does not depend on the lines. Once the
+        // voucher builds this answer is forgotten, so it is asked afresh the next time.
+        let now_want = if want.is_none() && self.draft.is_single_entry() {
+            self.balance_account()
+                .zip(parse_entry_date(&self.draft.date_text, self.fy).ok())
+                .map(|(account, date)| (account, date, ctx.books_serial))
+        } else {
+            None
+        };
+        let now_busy = self.extras.drive_now(worker, now_want);
         let balance_busy = self.extras.drive_balance(worker, want);
         let open = self.open_bills_request();
         let open_busy = self.extras.drive_open_bills(worker, open);
@@ -470,7 +481,7 @@ impl VoucherEntryScreen {
         };
         let tds_busy = self.tds_card.drive(worker, draft);
         self.offer_bills();
-        if number_busy || balance_busy || open_busy || tds_busy {
+        if number_busy || balance_busy || now_busy || open_busy || tds_busy {
             crate::ui::skeleton::poll_repaint(ui.ctx());
         }
     }
@@ -495,6 +506,20 @@ impl VoucherEntryScreen {
         &self,
         masters: &ledgerly_model::Masters,
     ) -> Option<(ledgerly_core::LedgerId, ledgerly_model::Voucher)> {
+        let account = self.balance_account()?;
+        match self
+            .draft
+            .build_voucher(masters, self.fy, self.books_begin)
+            .ok()?
+        {
+            ledgerly_core::Outcome::Value(v) => Some((account, v)),
+            ledgerly_core::Outcome::Unsupported(_) => None,
+        }
+    }
+
+    /// The account the balance box is about: for a single-entry voucher the account line, for a
+    /// contra the credited account; `None` until it is chosen.
+    pub(super) fn balance_account(&self) -> Option<ledgerly_core::LedgerId> {
         let account_row = if self.draft.is_single_entry() {
             self.draft.rows.first()?
         } else if self.draft.kind == EntryKind::Contra {
@@ -505,17 +530,9 @@ impl VoucherEntryScreen {
         } else {
             return None;
         };
-        let account = match account_row.ledger {
-            Some(LedgerRef::Chosen(id)) => id,
-            Some(LedgerRef::Pending(_)) | None => return None,
-        };
-        match self
-            .draft
-            .build_voucher(masters, self.fy, self.books_begin)
-            .ok()?
-        {
-            ledgerly_core::Outcome::Value(v) => Some((account, v)),
-            ledgerly_core::Outcome::Unsupported(_) => None,
+        match account_row.ledger {
+            Some(LedgerRef::Chosen(id)) => Some(id),
+            Some(LedgerRef::Pending(_)) | None => None,
         }
     }
 }

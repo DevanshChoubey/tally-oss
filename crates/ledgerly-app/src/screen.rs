@@ -153,6 +153,10 @@ pub struct AppCtx {
     /// The open company's books, when one is open. The company name and financial year come from
     /// here.
     pub books: Option<Books>,
+    /// How many times the shell has handed in books (round s54): it goes up with every load, so a
+    /// screen that keeps an engine answer about the books as they were can tell that they changed
+    /// (a save here or on another computer) and ask again.
+    pub books_serial: u64,
     /// The worker that runs every `ledgerly-api` call off the UI thread, when a company file is
     /// open. Wave 2 wiring (W6, W7) moves screens from `books` to this.
     pub api: Option<crate::worker::ApiWorker>,

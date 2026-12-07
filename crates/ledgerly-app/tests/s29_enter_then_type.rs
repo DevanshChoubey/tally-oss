@@ -223,6 +223,7 @@ fn app(b: &Books) -> AppCtx {
     AppCtx {
         tr: ledgerly_app::i18n::Tr::default(),
         books: Some(b.clone()),
+        books_serial: 0,
         api: None,
         lock_date: None,
         ai_tier: None,

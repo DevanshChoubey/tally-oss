@@ -36,7 +36,7 @@ pub use due::{DeductorOffice, deposit_due_date};
 pub use error::TdsError;
 pub use nature::{DeducteeType, DeductorStatus, PayeeAge, TcsNature, TdsNature};
 pub use non_resident::{
-    NonResidentAnswers, NonResidentIncome, NonResidentInput, NonResidentWorking,
+    NonResidentAnswers, NonResidentIncome, NonResidentInput, NonResidentWorking, SurchargeBand,
     deduct_non_resident,
 };
 pub use pack::{

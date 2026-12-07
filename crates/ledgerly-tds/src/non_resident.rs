@@ -2,8 +2,9 @@
 //! Income-tax Act 2025 s.393(2) Table Sl. 17.
 //!
 //! Only the line the books and the party's answers settle is built: "the whole of the other
-//! income" of Part II of the First Schedule to the Finance Act of the year, for a payee within
-//! the first surcharge threshold, with no treaty claimed and a PAN furnished. Everything else is
+//! income" of Part II of the First Schedule to the Finance Act of the year, with the surcharge
+//! the party's answers settle (within the first threshold, or a band past it that the text gives
+//! one rate for), no treaty claimed and a PAN furnished. Everything else is
 //! [`Outcome::Unsupported`].
 
 use ledgerly_core::{Date, Decimal, Outcome, Paise, Rate, RoundingRule, money_ops::percent_of};
@@ -24,6 +25,21 @@ pub enum NonResidentIncome {
     OtherIncome,
 }
 
+/// The band of the sums paid or likely to be paid to the payee in the year and subject to the
+/// deduction, past the first surcharge threshold (Part II, "Surcharge on income-tax").
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SurchargeBand {
+    /// Over Rs 50 lakh, up to Rs 1 crore.
+    Over50LakhTo1Crore,
+    /// Over Rs 1 crore, up to Rs 2 crore.
+    Over1CroreTo2Crore,
+    /// Over Rs 2 crore, up to Rs 10 crore.
+    Over2CroreTo10Crore,
+    /// Over Rs 10 crore.
+    Over10Crore,
+}
+
 /// The party's answers to the facts the books do not hold.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct NonResidentAnswers {
@@ -34,6 +50,10 @@ pub struct NonResidentAnswers {
     /// Whether the sums paid or likely to be paid to the payee in the year, and subject to
     /// the deduction, stay within the first surcharge threshold for its kind.
     pub within_surcharge_threshold: Option<bool>,
+    /// When they do not stay within it, the band they fall in (round s54); `None` when not
+    /// answered. Absent in answers saved before it was asked.
+    #[serde(default)]
+    pub past_threshold: Option<SurchargeBand>,
 }
 
 /// One sum to a non-resident.
@@ -93,7 +113,8 @@ const CESS_PERCENT: i64 = 4;
 /// on any other income of a foreign company (item 2(b)(xiv)), the same in 2024-25, 2025-26 and
 /// 2026-27. Surcharge is nil while the year's sums stay within fifty lakh rupees (an individual,
 /// HUF or any other person) or one crore rupees (a firm or a foreign company); beyond that it is
-/// refused. Cess is 4% of tax and surcharge. Each amount rounds half up to the paisa.
+/// the rate of the band the party answered ([`SurchargeBand`]), where the text settles it, and
+/// refused otherwise. Cess is 4% of tax and surcharge. Each amount rounds half up to the paisa.
 ///
 /// # Errors
 ///
@@ -187,7 +208,7 @@ pub fn deduct_non_resident(
         DeducteeType::Firm | DeducteeType::Company => Paise::new(10_000_000 * 100),
     };
     let year_total = input.year_so_far.checked_add(input.amount)?;
-    match a.within_surcharge_threshold {
+    let surcharge_rate = match a.within_surcharge_threshold {
         None => {
             return Ok(Outcome::unsupported(
                 format!("{provision}: surcharge"),
@@ -196,21 +217,19 @@ pub fn deduct_non_resident(
                  threshold.",
             ));
         }
-        Some(false) => {
-            return Ok(Outcome::unsupported(
-                format!("{provision}: surcharge past the first threshold"),
-                "Surcharge rates above the first threshold are not worked out; deduct by hand.",
-            ));
-        }
+        Some(false) => match surcharge_past_threshold(provision, input, year_total) {
+            Outcome::Value(rate) => rate,
+            Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
+        },
         Some(true) if year_total > threshold => {
             return Ok(Outcome::unsupported(
                 format!("{provision}: surcharge past the first threshold"),
                 "The books already show more than the first surcharge threshold paid to this \
-                 payee this year; surcharge above it is not worked out.",
+                 payee this year; answer the band past it in the party's TDS details.",
             ));
         }
-        Some(true) => {}
-    }
+        Some(true) => Rate(Decimal::from(0)),
+    };
     let rate = match (income, input.deductee) {
         (
             NonResidentIncome::OtherIncome,
@@ -219,7 +238,7 @@ pub fn deduct_non_resident(
         (NonResidentIncome::OtherIncome, DeducteeType::Company) => Rate(Decimal::from(35)),
     };
     let income_tax = percent_of(input.amount, rate, RoundingRule::HalfUpToPaise)?;
-    let surcharge = Paise::new(0);
+    let surcharge = percent_of(income_tax, surcharge_rate, RoundingRule::HalfUpToPaise)?;
     let cess = percent_of(
         income_tax.checked_add(surcharge)?,
         Rate(Decimal::from(CESS_PERCENT)),
@@ -236,4 +255,90 @@ pub fn deduct_non_resident(
         cess,
         total,
     }))
+}
+
+/// The surcharge rate when the year's sums to the payee are past its first threshold, from the
+/// band the party answered (Part II, "Surcharge on income-tax", of the Finance (No. 2) Act 2024,
+/// the Finance Act 2025 and the Finance Act 2026, the same in all three; read 2026-12-08 at
+/// wm.incometaxindia.gov.in/w/first-schedule-101, -100 and -104):
+///
+/// - an individual, HUF, AOP, BOI or artificial juridical person: 10% over Rs 50 lakh up to
+///   Rs 1 crore, 15% over Rs 1 crore up to Rs 2 crore (dividends and capital gains included in
+///   both); past Rs 2 crore the rate turns on the dividend and capital gains part and on
+///   s.115BAC(1A) (2026: s.202): refused;
+/// - a firm: 12% over Rs 1 crore;
+/// - a company other than a domestic company: 2% over Rs 1 crore up to Rs 10 crore, 5% past it;
+/// - any other payee (a co-operative society, or an AOP of companies only, whose bands differ):
+///   refused.
+///
+/// A band below the payee's first threshold contradicts the answer that the sums are past it, and
+/// the books' own year total past the band's top contradicts the band: both refused.
+fn surcharge_past_threshold(
+    provision: &str,
+    input: &NonResidentInput,
+    year_total: Paise,
+) -> Outcome<Rate> {
+    let Some(band) = input.answers.past_threshold else {
+        return Outcome::unsupported(
+            format!("{provision}: surcharge band"),
+            "The sums to the payee are past the first surcharge threshold. Answer in the party's \
+             TDS details which band the year's sums paid or likely to be paid fall in.",
+        );
+    };
+    let crore = |n: i64| Paise::new(n * 10_000_000 * 100);
+    let top = match band {
+        SurchargeBand::Over50LakhTo1Crore => Some(crore(1)),
+        SurchargeBand::Over1CroreTo2Crore => Some(crore(2)),
+        SurchargeBand::Over2CroreTo10Crore => Some(crore(10)),
+        SurchargeBand::Over10Crore => None,
+    };
+    if let Some(top) = top
+        && year_total > top
+    {
+        return Outcome::unsupported(
+            format!("{provision}: surcharge band"),
+            "The books already show more paid to this payee this year than the top of the band \
+             answered; correct the band in the party's TDS details.",
+        );
+    }
+    let percent = match (input.deductee, band) {
+        (DeducteeType::IndividualHuf, SurchargeBand::Over50LakhTo1Crore) => 10,
+        (DeducteeType::IndividualHuf, SurchargeBand::Over1CroreTo2Crore) => 15,
+        (
+            DeducteeType::IndividualHuf,
+            SurchargeBand::Over2CroreTo10Crore | SurchargeBand::Over10Crore,
+        ) => {
+            return Outcome::unsupported(
+                format!("{provision}: surcharge past 2 crore rupees"),
+                "Past 2 crore rupees an individual's surcharge turns on the dividend and capital \
+                 gains part of the sums and on whether the new tax regime applies; deduct by hand.",
+            );
+        }
+        (DeducteeType::Firm | DeducteeType::Company, SurchargeBand::Over50LakhTo1Crore) => {
+            return Outcome::unsupported(
+                format!("{provision}: surcharge band"),
+                "A firm or a company pays no surcharge up to 1 crore rupees, its first threshold; \
+                 answer that the year's sums stay within the first threshold, or correct the band.",
+            );
+        }
+        (
+            DeducteeType::Firm,
+            SurchargeBand::Over1CroreTo2Crore
+            | SurchargeBand::Over2CroreTo10Crore
+            | SurchargeBand::Over10Crore,
+        ) => 12,
+        (
+            DeducteeType::Company,
+            SurchargeBand::Over1CroreTo2Crore | SurchargeBand::Over2CroreTo10Crore,
+        ) => 2,
+        (DeducteeType::Company, SurchargeBand::Over10Crore) => 5,
+        (DeducteeType::Other, _) => {
+            return Outcome::unsupported(
+                format!("{provision}: surcharge past the first threshold"),
+                "Another kind of payee may be a co-operative society or an association of \
+                 companies only, whose surcharge bands differ; deduct by hand.",
+            );
+        }
+    };
+    Outcome::Value(Rate(Decimal::from(percent)))
 }

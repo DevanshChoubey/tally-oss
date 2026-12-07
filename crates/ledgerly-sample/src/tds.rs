@@ -526,6 +526,7 @@ pub fn create_tds_abroad(path: &Path, clock: Clock) -> Result<Api, SampleError> 
                 income: Some(NonResidentIncome::OtherIncome),
                 treaty_claimed: Some(false),
                 within_surcharge_threshold: Some(true),
+                past_threshold: None,
             },
         )
         .map_err(api_step("answers for a party outside India"))?,
@@ -600,6 +601,7 @@ fn abroad_firm(api: &mut Api) -> Result<(), SampleError> {
             income: Some(NonResidentIncome::OtherIncome),
             treaty_claimed: Some(false),
             within_surcharge_threshold: Some(true),
+            past_threshold: None,
         },
     };
     accept(

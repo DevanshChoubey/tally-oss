@@ -227,6 +227,7 @@ fn ctrl_h_on_the_screen_opens_the_mode_list_and_a_pick_changes_the_mode() {
     let mut app = AppCtx {
         tr: ledgerly_app::i18n::Tr::default(),
         books: Some(books.clone()),
+        books_serial: 0,
         api: None,
         lock_date: None,
         ai_tier: None,
@@ -241,6 +242,7 @@ fn ctrl_h_on_the_screen_opens_the_mode_list_and_a_pick_changes_the_mode() {
     let label_ctx = AppCtx {
         tr: ledgerly_app::i18n::Tr::default(),
         books: None,
+        books_serial: 0,
         api: None,
         lock_date: None,
         ai_tier: None,

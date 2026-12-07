@@ -185,6 +185,7 @@ fn the_invoice_asks_the_engine_for_the_pending_list() {
         company_file: None,
         recent_dir: None,
         reset_to_home: false,
+        books_serial: 0,
         opening: None,
         shared: None,
         joined: None,

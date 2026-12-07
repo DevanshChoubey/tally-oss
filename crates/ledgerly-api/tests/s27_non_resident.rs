@@ -121,6 +121,7 @@ fn answered() -> NonResidentAnswers {
         income: Some(NonResidentIncome::OtherIncome),
         treaty_claimed: Some(false),
         within_surcharge_threshold: Some(true),
+        past_threshold: None,
     }
 }
 

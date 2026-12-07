@@ -117,6 +117,7 @@ fn abroad_paid(on: time::Date, paid: time::Date) -> (tempfile::TempDir, Api) {
                 income: Some(NonResidentIncome::OtherIncome),
                 treaty_claimed: Some(false),
                 within_surcharge_threshold: Some(true),
+                past_threshold: None,
             },
         )
         .unwrap(),
@@ -249,6 +250,7 @@ fn a_shared_challan_counts_only_each_returns_rows() {
                 income: Some(NonResidentIncome::OtherIncome),
                 treaty_claimed: Some(false),
                 within_surcharge_threshold: Some(true),
+                past_threshold: None,
             },
         )
         .unwrap(),

@@ -21,7 +21,8 @@ use ledgerly_api::tds::payment::{ChallanDetails, ChequeDetails};
 use ledgerly_api::tds::reports::{Outstandings, ReturnData};
 use ledgerly_api::tds::rules::{
     DeducteeType, DeductionStatus, DeductorOffice, DeductorStatus, LowerCertificate,
-    NonResidentAnswers, NonResidentIncome, PayeeAge, RateBasis, TcsNature, TcsStatus, TdsNature,
+    NonResidentAnswers, NonResidentIncome, PayeeAge, RateBasis, SurchargeBand, TcsNature,
+    TcsStatus, TdsNature,
 };
 use ledgerly_api::tds::statement::{ChallanSplit, StatementOptions};
 use ledgerly_api::tds::voucher::{stored_tcs_working, stored_tds_working};
@@ -498,6 +499,50 @@ pub(crate) struct LedgerArgs {
     /// Kept as stored when not given.
     #[arg(long, value_enum)]
     within_surcharge_threshold: Option<YesNo>,
+    /// For a deductee outside India whose year's sums are not within the first threshold: the
+    /// band they fall in, which gives the surcharge rate (Part II of the Finance Act of the
+    /// year). Kept as stored when not given.
+    #[arg(long, value_enum)]
+    surcharge_band: Option<SurchargeBandFlag>,
+}
+
+/// The band of a non-resident's year's sums past the first surcharge threshold.
+#[derive(Debug, Clone, Copy, ValueEnum)]
+pub(crate) enum SurchargeBandFlag {
+    /// Over Rs 50 lakh, up to Rs 1 crore.
+    #[value(name = "50l-1cr")]
+    Over50LakhTo1Crore,
+    /// Over Rs 1 crore, up to Rs 2 crore.
+    #[value(name = "1cr-2cr")]
+    Over1CroreTo2Crore,
+    /// Over Rs 2 crore, up to Rs 10 crore.
+    #[value(name = "2cr-10cr")]
+    Over2CroreTo10Crore,
+    /// Over Rs 10 crore.
+    #[value(name = "over-10cr")]
+    Over10Crore,
+}
+
+impl SurchargeBandFlag {
+    /// The engine's band.
+    const fn band(self) -> SurchargeBand {
+        match self {
+            Self::Over50LakhTo1Crore => SurchargeBand::Over50LakhTo1Crore,
+            Self::Over1CroreTo2Crore => SurchargeBand::Over1CroreTo2Crore,
+            Self::Over2CroreTo10Crore => SurchargeBand::Over2CroreTo10Crore,
+            Self::Over10Crore => SurchargeBand::Over10Crore,
+        }
+    }
+}
+
+/// The band as `tds ledgers` prints it and `--surcharge-band` takes it.
+const fn band_code(band: SurchargeBand) -> &'static str {
+    match band {
+        SurchargeBand::Over50LakhTo1Crore => "50l-1cr",
+        SurchargeBand::Over1CroreTo2Crore => "1cr-2cr",
+        SurchargeBand::Over2CroreTo10Crore => "2cr-10cr",
+        SurchargeBand::Over10Crore => "over-10cr",
+    }
 }
 
 /// The kind of income a sum to a non-resident is.
@@ -1001,6 +1046,9 @@ fn deductee_role(
     if let Some(w) = a.within_surcharge_threshold {
         non_resident.within_surcharge_threshold = Some(w.yes());
     }
+    if let Some(b) = a.surcharge_band {
+        non_resident.past_threshold = Some(b.band());
+    }
     let age = match a.age.as_deref().map(payee_age) {
         None => stored_age,
         Some(Ok(age)) => age,
@@ -1041,11 +1089,12 @@ fn non_resident_flags(a: &LedgerArgs) -> bool {
     a.non_resident_income.is_some()
         || a.treaty_claimed.is_some()
         || a.within_surcharge_threshold.is_some()
+        || a.surcharge_band.is_some()
 }
 
 /// The flags for a party outside India, as a refusal names them.
 const NON_RESIDENT_FLAGS: &str =
-    "--non-resident-income, --treaty-claimed and --within-surcharge-threshold";
+    "--non-resident-income, --treaty-claimed, --within-surcharge-threshold and --surcharge-band";
 
 fn buyer_answers(a: &LedgerArgs) -> Result<Option<(i32, bool)>, ExitCode> {
     let buyer = matches!(a.role, RoleFlag::Buyer);
@@ -1271,6 +1320,9 @@ fn print_non_resident(name: &str, a: NonResidentAnswers) {
     }
     if let Some(w) = a.within_surcharge_threshold {
         println!("{name}\twithin surcharge threshold\t{}", yes_no(w));
+    }
+    if let Some(b) = a.past_threshold {
+        println!("{name}\tsurcharge band\t{}", band_code(b));
     }
 }
 
