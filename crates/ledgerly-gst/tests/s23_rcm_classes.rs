@@ -45,6 +45,7 @@ const CAB: LedgerId = LedgerId(23);
 const CAB_FIVE: LedgerId = LedgerId(24);
 const SHOP_RENT: LedgerId = LedgerId(25);
 const HOUSE_RENT: LedgerId = LedgerId(26);
+const GTA_TWELVE: LedgerId = LedgerId(27);
 const UNREG: LedgerId = LedgerId(30);
 const REG: LedgerId = LedgerId(31);
 const CGST_IN: LedgerId = LedgerId(40);
@@ -156,6 +157,7 @@ fn masters() -> Masters {
         service(CAB_FIVE, "996601", 5),
         service(SHOP_RENT, "997212", 18),
         service(HOUSE_RENT, "997211", 18),
+        service(GTA_TWELVE, "996791", 12),
     ] {
         m.ledgers.insert(l.id, l);
     }
@@ -494,9 +496,10 @@ fn an_unregistered_suppliers_invoice_that_carries_tax_is_unsupported() {
 
 #[test]
 fn dates_before_the_index_starts_are_unsupported() {
-    // The index starts on 18.7.2022, when 05/2022-CT(R) came into force.
+    // The index starts on 1.10.2019, when 22/2019-CT(R) came into force (round s45; it started on
+    // 18.7.2022 before).
     let v = purchase(
-        date!(2022 - 07 - 17),
+        date!(2019 - 09 - 30),
         UNREG,
         vec![line(GTA, 1_000_000)],
         false,
@@ -505,8 +508,10 @@ fn dates_before_the_index_starts_are_unsupported() {
     assert!(why.contains("rcm.classes"), "{why}");
 }
 
+/// Every occurrence is replaced (round s45: once the pack held entries before 18 July 2022, the
+/// first occurrence could be in an entry not in force on the test's date).
 fn bad_pack(from: &str, to: &str) -> String {
-    let text = RCM.replacen(from, to, 1);
+    let text = RCM.replace(from, to);
     assert_ne!(text, RCM, "the replacement must change the pack");
     text
 }
@@ -541,4 +546,88 @@ fn unknown_tokens_and_a_blank_declaration_are_pack_errors() {
         let got = reverse_charge_for_company(&v, &masters(), &rules, &company(EntityKind::Company));
         assert!(got.is_err(), "expected a pack error, got {got:?}");
     }
+}
+
+// ---- Round s45: the classes before 18 July 2022 ----
+//
+// Provenance: derived. Read on 2026-12-07: 13/2017-CT(R) as published 28.6.2017 (sl.1 column (2)
+// "goods transport agency (GTA) in respect of transportation of goods by road to-" a registered
+// person, among others); 22/2017-CT(R) of 22.8.2017 inserts ", who has not paid central tax at the
+// rate of 6%," after "goods transport agency (GTA)" (22/2017-IT(R): "integrated tax at the rate of
+// 12%"); 05/2022-CT(R) and 05/2022-IT(R) omit those words and add the forward-charge proviso from
+// 18.7.2022, and insert sl.5AA (renting of residential dwelling) from the same day. Their notes name
+// 29/2019-CT(R) and 28/2019-IT(R) of 31.12.2019 as the amendments before them.
+
+const JUN_2021: Date = date!(2021 - 06 - 15);
+
+#[test]
+fn before_18_july_2022_a_gta_invoice_charging_12_percent_is_forward_charge() {
+    // "who has not paid central tax at the rate of 6%": a GTA whose invoice charges 6% CGST and
+    // 6% SGST is outside sl.1. 10,000 x 6% = 600 CGST and 600 SGST.
+    let v = purchase(
+        JUN_2021,
+        REG,
+        vec![
+            line(GTA_TWELVE, 1_000_000),
+            line(CGST_IN, 60_000),
+            line(SGST_IN, 60_000),
+        ],
+        false,
+    );
+    assert_eq!(
+        not_applicable(&v, EntityKind::Company),
+        NoRcmReason::SupplierChargedTax
+    );
+}
+
+#[test]
+fn before_18_july_2022_a_gta_invoice_charging_5_percent_is_still_reverse_charge() {
+    // A GTA that has not paid central tax at 6% is in sl.1 whatever its invoice says, so tax on
+    // its invoice at 2.5% + 2.5% contradicts the notification (the 05/2022 proviso, which lets any
+    // rate opt out, is not yet in force).
+    let v = purchase(
+        JUN_2021,
+        REG,
+        vec![
+            line(GTA, 1_000_000),
+            line(CGST_IN, 25_000),
+            line(SGST_IN, 25_000),
+        ],
+        false,
+    );
+    let why = unsupported(&v, EntityKind::Company);
+    assert!(why.contains("reverse charge class `gta`"), "{why}");
+}
+
+#[test]
+fn renting_a_residential_dwelling_before_18_july_2022_is_not_reverse_charge() {
+    // sl.5AA was inserted by 05/2022-CT(R) from 18.7.2022; on 15.6.2021 no class lists 997211.
+    let v = purchase(JUN_2021, REG, vec![line(HOUSE_RENT, 5_000_000)], false);
+    assert_eq!(
+        not_applicable(&v, EntityKind::Company),
+        NoRcmReason::NotNotified
+    );
+}
+
+#[test]
+fn renting_a_cab_from_1_october_2019_reads_as_clarified_by_circular_130() {
+    // sl.15 from 1.10.2019 (22/2019-CT(R)); 29/2019-CT(R) of 31.12.2019 substituted it, and
+    // Circular No. 130/49/2019-GST para 6 says that amendment is clarificatory and applies to
+    // 1.10.2019 to 31.12.2019 as well. The class is in the list on 1.10.2019: an invoice at 18%
+    // (10,000 x 9% = 900 CGST and 900 SGST) is not the notified 12%, but the supplier's own invoice
+    // charges tax and the voucher is unmarked, so the books record a forward-charge supply.
+    let v = purchase(
+        date!(2019 - 10 - 01),
+        REG,
+        vec![
+            line(CAB, 1_000_000),
+            line(CGST_IN, 90_000),
+            line(SGST_IN, 90_000),
+        ],
+        false,
+    );
+    assert_eq!(
+        not_applicable(&v, EntityKind::Company),
+        NoRcmReason::SupplierChargedTax
+    );
 }

@@ -249,12 +249,23 @@ Classes:
 Sources for this section are cited in `crates/ledgerly-gst/packs/rcm.toml` and the module docs;
 notifications were read on CBIC's tax information portal on 2026-11-27.
 
-- **FIX** reverse charge before 18 July 2022: the class index of `packs/rcm.toml` starts the day
-  05/2022-CT(R) came into force (GTA forward-charge option, sl.5AA). Earlier purchases are
-  Unsupported; the earlier text of sl.1 ("who has not paid central tax at the rate of 6%") and s.9(4)
-  (Notifications 8/2017, 38/2017, 10/2018, 12/2018, 22/2018-CT(R)) were not read.
-  Round s32 audit: the source is public and was not read; reading it and building this waits for a
-  round.
+- **FIXED (round s45)** reverse charge from 1 October 2019 to 17 July 2022: the class index of
+  `packs/rcm.toml` now starts on 1.10.2019 (22/2019-CT(R)). sl.1 before 18.7.2022 reads "GTA, who has
+  not paid central tax at the rate of 6%" (22/2017-CT(R); IT: 12%), so a GTA invoice at 12% is forward
+  charge and one at another rate is Unsupported; sl.5AA (residential dwelling) is absent before
+  18.7.2022; sl.15 reads as clarified by 29/2019-CT(R) from 1.10.2019 (Circular No. 130/49/2019-GST
+  para 6). Read 2026-12-07 on CBIC's and the GST Council's sites (URLs in the pack header). Tests:
+  `s23_rcm_classes.rs` "before_18_july_2022_*", `renting_a_*_before_18_july_2022_*`,
+  `renting_a_cab_from_1_october_2019_*`.
+- **FIX** reverse charge before 1 October 2019: earlier purchases are Unsupported. Public, not yet read:
+  the notifications under the original s.9(4) (every supply by an unregistered supplier to a
+  registered person, until 31.1.2019), the amendments of 13/2017-CT(R) before 22/2019 (29/2018-CT(R),
+  05/2019-CT(R)) and the IT(R) twins; 21/2019-IT(R) and 28/2019-IT(R) gave 404 on CBIC's links, so
+  IGST from 1.10.2019 to 30.12.2019 rests on their CT twins and Circular 130. s.9(4) from 1.10.2019
+  was read (CBIC's CGST Act s.9, 2026-12-07): substituted from 1.2.2019 by s.4 of Act 31 of 2018 to
+  reach only notified classes of registered persons, so a non-notified purchase from an
+  unregistered supplier is not under reverse charge from 1.10.2019. Charging nothing before
+  1.2.2019 would be a wrong number, so earlier dates stay Unsupported until read and built.
 - **DELIBERATE** reverse-charge classes whose supply the books cannot identify: 13/2017-CT(R) sl.5 and
   5A (government services, any SAC), 5B and 5C (TDR, FSI and long-term lease to a promoter), 6
   (director's services: no SAC), 7 (insurance agent: SAC 997161 also covers brokers), 8 (recovery
@@ -453,11 +464,26 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   rounded, so a share that is not a whole number of paise is `Unsupported`.
   Round s32 audit: neither rule gives a rounding, and any rounding chosen here could differ from the
   officer's by a paisa.
-- **FIX** Rule 37 for invoices before 1 October 2022 (the earlier text was not read), re-availing
-  under Rule 37(2), s.16(6) after a revoked cancellation, the Rule 42(1)(i) proviso (no turnover),
-  Rule 42(2)'s annual recomputation, and the real-estate formulas of Rules 42(3)-(6) and 43(2)-(5).
-  Round s32 audit: the source is public and was not read; reading it and building this waits for a
-  round.
+- **DELIBERATE (round s45, was FIX)** Rule 37 for invoices whose 180 days end before 1 October 2022
+  (invoices up to 3 April 2022): the earlier text
+  (GST Council's consolidated CGST Rules as amended up to 1.6.2021,
+  gstcouncil.gov.in/sites/default/files/2024-04/01062021-cgst-rules-2017-part-a-rules.pdf, read
+  2026-12-07) has the details furnished "in FORM GSTR-2 for the month immediately following the
+  period of one hundred and eighty days", and r.37(2) adds the credit to the output tax liability
+  "for the month in which the details are furnished". The books hold no GSTR-2 filing, so the month
+  (and the table) would be a guess: `Unsupported`, naming GSTR-2 (test
+  `before_1_october_2022_rule_37_waits_on_form_gstr_2_so_it_stays_unsupported`).
+- **FIX** Rule 37 for invoices of 4 April to 30 September 2022, whose 180 days end after the
+  substitution of 1.10.2022: neither text read says which governs (26/2022-CT's amendment of
+  Rule 37(1), read 2026-12-07, has no transition words; 19/2022-CT, the substitution, was not read). `Unsupported` saying so (test
+  `an_invoice_whose_180_days_straddle_1_october_2022_says_which_text_governs_is_not_settled`); a
+  CBIC circular or the transition text would settle it.
+- **FIX** re-availing under Rule 37(2) after a later payment.
+- **FIX** s.16(6), the extended limit after a revoked cancellation of registration (a
+  registration's history is not an input yet).
+- **FIX** the Rule 42(1)(i) proviso (no turnover in the period: E/F of the last period with one).
+- **FIX** Rule 42(2)'s annual recomputation.
+- **FIX** the real-estate formulas of Rules 42(3)-(6) and 43(2)-(5).
 - **NOT BUILT** Rule 43(1)(g) Te: the formula uses 'Tr', whose defining clause (f) was omitted from
   1 April 2020 (Notification 16/2020-CT); the text read defines it nowhere else, so Te is `Unsupported`.
 
@@ -1023,6 +1049,9 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   `::enter_on_a_month_of_the_summary_opens_that_months_vouchers` (seen failing:
   `s44-seen-failing/ledger-monthly-*.log`). The Opening Balance row is ours (the ledger vouchers
   report's own), so the closings follow on from a figure on the page; the pages name no total.
+- **FIX** (round s45) a name longer than the 240 px label column of a table that scrolls sideways
+  is cut with "..." in the app ("Mula Valley Co-op Bank, current ..." on `trial-balance.monthly`);
+  the mock wraps it onto a second line. The label column itself now matches the mock's 240 px.
 - **FIX** the Ledger Monthly Summary's Auto Column (Quarterly closing balances side by side),
   Show Total Column and Show Closing Balance (F12), and Ctrl+F6 (Daily breakup), all named on the
   Cash/Bank Book page and the Accounting FAQ (read 2026-12-07): our own features, not built yet;
@@ -1038,14 +1067,10 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   each opens the engine's report in the report viewer (`tests/s32_ledger_breakup.rs`).
   **DELIBERATE** the product asks for the ledger after Ledger Break-up is chosen; the palette is
   the app's picker, as it is for each bank's reconciliation.
-- **FIX** in the app: more than one cost category on a line: the popup allocates to the company's
-  first category (Primary Cost Category) and has no category list. The item invoice does not open
-  cost centres; a line there is saved without them.
-  Round s32 audit: a category list is our own feature, not a missing source; it waits for a
-  round.
-  Round s34: the popup's Cost category box is typed and picked from the categories (the FIXED
-  line of round s34 under the alteration lines, mock `payment.cost-category-pick`); the item
-  invoice part of this line stays.
+- **FIX** in the app: the item invoice does not open cost centres; a line there is saved without
+  them. (Round s45 check: the rest of this line was stale. More than one cost category on a line
+  is built: the popup's Cost category box is typed and picked, round s34, mock
+  `payment.cost-category-pick`, `voucher_entry/cost.rs`.)
 
 ### Multiple currencies (round s26, engine, API, CLI and app)
 
@@ -1342,7 +1367,7 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   five rows (one per feature); the others appear as rounds C-F record them. The Output column says
   "Draft purchase" without the mock's line count, and the Input column shows "(hash 9f3c…)" where
   the mock says "(image hash 9f3c…e1)".
-- **FIX** (s21, `s21-k-sheet-1.png`) `ai.ai-settings.cloud-edit`: Ctrl+Enter on the cloud panel
+- **FIXED** (round s45 check: built, found in the code; was labelled FIX) (s21, `s21-k-sheet-1.png`) `ai.ai-settings.cloud-edit`: Ctrl+Enter on the cloud panel
   opens the provider/key form (mock state added first): request format, endpoint or base URL, a
   model per feature, and a masked key field that is never filled back from the vault. Ctrl+A saves
   (the provider as audited settings, the key to the vault only), Alt+D deletes the key, Esc closes
@@ -1356,7 +1381,7 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   `claude-haiku-5-5`; the cloud panel shows the model each feature is sent to. The cloud panel's
   rows are now Format, Requests go to, Bill reading, Plain words, Other features (mock changed
   first); the fixture's chat endpoint is a base URL.
-- **FIX** (s21, `s21-ocr-sheet-1.png`) `ai.ai-settings.local`, `.local-downloading`,
+- **FIXED** (round s45 check: built, found in the code; was labelled FIX) (s21, `s21-ocr-sheet-1.png`) `ai.ai-settings.local`, `.local-downloading`,
   `.local-ready`, `.local-download-failed` (mock states added first): the Reader row is the
   attached ocrs reader's state. With its model files not there it says which and offers "Download
   the OCR models" (a button, pressed by a click or, after Tab, by Space; both are tested). It runs off the
@@ -1408,7 +1433,7 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   activity log. With no provider (this build) the box is off and "No local model can run." offers F5/F6.
 - **LATER (AI)** `ai.quick-entry.hinglish`: the reader drafts no account from "NEFT", no bill reference
   ("SI/0401 ke against") and no date from a bank line, so the state is not captured.
-- **FIX** (s21 follow-up, `s21-qe-sheet-1.png`) `ai.quick-entry.proposal`: the account's balance box
+- **FIXED** (round s45 check: built, found in the code; was labelled FIX) (s21 follow-up, `s21-qe-sheet-1.png`) `ai.quick-entry.proposal`: the account's balance box
   ("<ledger> now" and "After (engine)", both from the trial balance through `Api::balance_change`;
   the capture's Saptagiri figures, 7,27,524.50 and 7,02,524.50, are the engine's and equal the
   mock's), the narration in a field, the lock-date check line ("21 Nov 2026 is after the lock
@@ -1441,7 +1466,7 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
 - **LATER (AI)** `ai.quick-entry.loading`: Esc does not cancel the read; the key bar lists the idle
   keys. The "Try" sentences of the `ai=on` mock are the two the reader drafts (the Mehta Agro one
   needs a bill reference, which the assistant never proposes; the mock was changed first). Hindi words for the new lines are unsourced.
-- **FIX** (round E) `ai.ask.idle`, `.result`, `.unsupported` and `.failed` are built on Ask your
+- **FIXED** (round s45 check: built, found in the code; was labelled FIX) (round E) `ai.ask.idle`, `.result`, `.unsupported` and `.failed` are built on Ask your
   books with the assistant (mock states added first; `s21-e-sheet-1/2`). `Api::ask_books` runs the
   question through the gate, checks the provider's `ReportQuery` against the question (dates and
   ledger names it states), resolves it to an engine report (a ledger's vouchers need exactly one
@@ -1460,7 +1485,7 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
 - **LATER (AI)** `ask.low-confidence`: a `ReportQuery` has no confidence and no second reading.
 - **LATER (AI)** the lead words "Unsupported." and "Not read." are not bold in the app's note, and
   the provider chips in the card head are plain text, as on the plain-words card.
-- **FIX** (round G, coordinator 2026-11-27) an ask the engine cannot run is logged as its own AI
+- **FIXED** (round s45 check: built, found in the code; was labelled FIX) (round G, coordinator 2026-11-27) an ask the engine cannot run is logged as its own AI
   event kind, `NotRun` (log text "Not run: ..."), and a report engine error after the provider
   answered is logged as `NotRun` before the error is returned (it went back unlogged before).
   Entries written before keep their bytes and record hash and still read as `ReadFailed`
@@ -1490,7 +1515,7 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   names the two model files and their fixed URLs (from the ocrs 0.14.0 crate's
   `examples/download-models.sh`), says Not installed while they are missing or do not load, and
   downloads only on request, keeping a file only when its SHA-256 matches. Nothing was downloaded.
-- **FIX** (owner allowed one fetch, 2026-11-27) the OCR model checksums are recorded: the SHA-256
+- **FIXED** (round s45 check: built, found in the code; was labelled FIX) (owner allowed one fetch, 2026-11-27) the OCR model checksums are recorded: the SHA-256
   of the two files the coordinator fetched from the fixed URLs (2,499,479 and 9,713,177 bytes). A
   download keeps a file only when its hash is that one, and stops at the first that differs.
 - **DELIBERATE** (coordinator, 2026-11-27) ocrs gives no confidence, so every value it reads
@@ -1502,7 +1527,7 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   characters, empty lines left out). Checked once by hand with the owner-fetched models on
   2026-11-27: a bill drawn in the reader's `Label value` layout came back line for line and the
   reader drafted the drawn values (fixture `ledgerly-assist/tests/fixtures/ocrs/bill-left.*`).
-- **FIX** (round G) `ai.purchase-bill.needs-review` is built (mock state first; capture fixture
+- **FIXED** (round s45 check: built, found in the code; was labelled FIX) (round G) `ai.purchase-bill.needs-review` is built (mock state first; capture fixture
   `GodavariBillOcrs`, the bill fixture at the needs-review confidence; `s21-review-sheet-1/2`).
   Each value read by ocrs is tagged "needs review" with a Confirm button until confirmed, then
   "you confirmed"; the check counts the values still waiting and Accept stays blocked on them. A
@@ -1513,7 +1538,7 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
 - **LATER (AI)** a bill whose amounts are printed right-aligned, apart from their labels: ocrs
   returns the labels and the amounts as separate lines (fixture `bill-right.*`, observed), and the
   reader reads `Label value` on one line only, so it reads no amount from such a bill.
-- **FIX** (round D) `ai.purchase-bill.choose`, `.reading`, `.ledger-lines`, `.rejected` and
+- **FIXED** (round s45 check: built, found in the code; was labelled FIX) (round D) `ai.purchase-bill.choose`, `.reading`, `.ledger-lines`, `.rejected` and
   `.error` are built on the bill photo screen with the assistant (mock states added first;
   `s21-d-sheet-1/2`). The photo is drawn with a box and label on each value the reader took; the
   taxable line has a ledger list the person chooses from (`DraftEdits::line_ledgers`, logged as a
@@ -2264,7 +2289,7 @@ Credit (`ledgerly_reports::print_text` places the engine's figures only).
 - Fixed in s22: the Hindi mock keeps keycaps as written ("Enter", not translated), as the app does.
 - Fixed in s22: Alt+O while the import screen is open goes back to the file form (scrolls to it and
   gives the path the keyboard) instead of opening a second import screen.
-- **FIX** (s21) bill reading moved from Alt+O to Ctrl+Alt+O in mock and app, so Alt+O is Import on
+- **FIXED** (round s45 check: built, found in the code; was labelled FIX) (s21) bill reading moved from Alt+O to Ctrl+Alt+O in mock and app, so Alt+O is Import on
   every screen, the purchase form included. Checked against
   help.tallysolutions.com/keyboard-shortcuts-tally-prime/ (read 2026-11-27, page updated
   2026-09-24): every Alt+letter is bound on some screen there (Alt+O is the Import menu), and the
@@ -3577,15 +3602,25 @@ rate.
 - **DELIBERATE** a virtual digital asset under the 2025 Act paid by an individual or HUF within
   the turnover limit is refused: Sl. 12(a) of s.393(4) gives Rs 50,000 for a payer within the
   limit and with no business income, joining the two by neither "and" nor "or".
-- **FIX** TDS on an advance or at payment (the party debited): only the deduction at
+- **DELIBERATE (round s45, was FIX)** TDS on an advance or at payment (the party debited): only the deduction at
   credit on a purchase or journal is worked out. Several natures in one voucher, and TDS on an
   item invoice, are refused (`Unsupported`), not split. The product's help shows the advance
   payment itself (help.tallysolutions.com/docs/te9rel65/Tax_India/tds/tds-on-advance-payment.htm
   and /tally-prime/india-tds/tds-transactions-tally/, read 2026-11-30) but not how the later bill
   against that advance is treated; deducting on the advance without that rule would deduct twice
   when the bill is entered.
-  Round s32 audit: the Act is public; the source is public and was not read; reading it and building
-  this waits for a round.
+  Round s45: the charging words read (1961 Act s.194C(1) as it stands,
+  wm.incometaxindia.gov.in/w/section-194c, read 2026-12-07 in the browser pane): tax is deducted
+  "at the time of credit of such sum to the account of the contractor or at the time of payment
+  thereof ..., whichever is earlier", once on the sum (the 2025 Act's words were not read). So the
+  later bill's deduction depends on which part of its credit the advance already covered, and the
+  books tie a bill to an advance only through an optional bill-wise reference (a party may have
+  bill-wise off, or the advance may be left On Account); the product's help does not say how the
+  bill is treated. Deducting at the advance without that link would deduct twice or miss the bill.
+  What the engine does: a payment that debits the party with no nature-of-payment line (the usual
+  advance, party Dr and bank Cr) works out no TDS, and the deduction is made on the later bill's
+  credit (the amount is right, its date is the bill's); a voucher with a nature-of-payment line
+  whose party is debited is `Unsupported` ("TDS where the party is debited").
 - **Built (S27)** TCS at receipt on the sale of goods (1961 s.206C(1H),
   incometaxindia.gov.in/income-tax-act, read 2026-11-30), for receipts from 1-4-2024 to 31-3-2025: a buyer's role says whether its
   receipts collect TCS on the sale of goods, or whether the buyer deducts TDS on the goods

@@ -3469,7 +3469,7 @@ function bsGroupMonthly(g){
   const head=phead([['Home',hashFor('home')],['Balance sheet',hashFor('balance-sheet')],[name,hashFor('balance-sheet','group',{g})],['Monthly']],name,
     'As at 20 Nov 2026 · FY '+CO.fy+' · Enter goes deeper, Esc goes back up · Monthly',
     `<button class="btn" data-go="${hashFor('balance-sheet','group-auto-column',{g})}">Auto Column ${kb('Alt+N')}</button>`);
-  return head+`<div class="card" id="report-body" style="overflow-x:auto"><table class="t" id="bs"><thead><tr><th rowspan="2">Ledger or group</th>${ms.map(m=>`<th class="num" colspan="2" style="text-align:center">${m.l}</th>`).join('')}</tr><tr>${ms.map(()=>'<th class="num" style="width:104px">Debit</th><th class="num" style="width:104px">Credit</th>').join('')}</tr></thead><tbody>${rows}<tr class="sub"><td>Net balance of ${esc(name)}</td>${net}</tr><tr class="total"><td>Total</td>${tot}</tr></tbody></table></div>
+  return head+`<div class="card" id="report-body" style="overflow-x:auto"><table class="t" id="bs"><thead><tr><th rowspan="2" style="min-width:240px">Ledger or group</th>${ms.map(m=>`<th class="num" colspan="2" style="text-align:center">${m.l}</th>`).join('')}</tr><tr>${ms.map(()=>'<th class="num" style="width:104px">Debit</th><th class="num" style="width:104px">Credit</th>').join('')}</tr></thead><tbody>${rows}<tr class="sub"><td>Net balance of ${esc(name)}</td>${net}</tr><tr class="total"><td>Total</td>${tot}</tr></tbody></table></div>
    <p class="meta">Each month is the closing balances at its end. A month where a row has no balance is blank.</p>`}
 /* The ledger's card beside its vouchers and its monthly summary (round s44: shared). */
 function bsLedgerCard(l){const L=LED[l]; const bills=openBills().filter(x=>x.led===l);
@@ -5627,7 +5627,7 @@ function tbMonthly(st){
   const cell=v=>`<td class="num">${v?inr(v):''}</td>`;
   const rows=ms[0].rows.map((r,i)=>keep[i]?`<tr data-row="${i}"><td>${esc(r[0])}</td>${ms.map(m=>cell(m.rows[i][2])+cell(m.rows[i][3])).join('')}</tr>`:'').join('');
   const tot=ms.map(m=>{const dr=m.rows.reduce((s,r)=>s+r[2],0),cr=m.rows.reduce((s,r)=>s+r[3],0);return `<td class="num">${inr(dr)}</td><td class="num">${inr(cr)}</td>`}).join('');
-  return head+`<div class="card" id="report-body" style="overflow-x:auto"><table class="t" id="tb"><thead><tr><th rowspan="2"${daily?' style="min-width:240px"':''}>Ledger</th>${ms.map(m=>`<th class="num" colspan="2" style="text-align:center">${m.l}</th>`).join('')}</tr><tr>${ms.map(()=>'<th class="num" style="width:104px">Debit</th><th class="num" style="width:104px">Credit</th>').join('')}</tr></thead><tbody>${rows}<tr class="total"><td>Total</td>${tot}</tr></tbody></table></div>
+  return head+`<div class="card" id="report-body" style="overflow-x:auto"><table class="t" id="tb"><thead><tr><th rowspan="2" style="min-width:240px">Ledger</th>${ms.map(m=>`<th class="num" colspan="2" style="text-align:center">${m.l}</th>`).join('')}</tr><tr>${ms.map(()=>'<th class="num" style="width:104px">Debit</th><th class="num" style="width:104px">Credit</th>').join('')}</tr></thead><tbody>${rows}<tr class="total"><td>Total</td>${tot}</tr></tbody></table></div>
    <p class="meta">${daily?'Each day is the closing balances at its end. A day where a ledger has no balance is blank.':'Each month is the closing balances at its end. A month where a ledger has no balance is blank.'}</p>`}
 SCREENS['trial-balance'] = {title:'Trial balance',default:'default',
  render(st){

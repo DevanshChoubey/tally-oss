@@ -580,14 +580,15 @@ fn an_undecided_reverse_charge_credit_leaves_table_4_unsupported() {
 #[test]
 fn an_unmarked_purchase_without_tax_before_the_class_list_is_unsupported() {
     // provenance: derived, round s44. The rule pack lists the reverse-charge classes from
-    // 18 July 2022 (05/2022-CT(R)); before then it cannot tell whether a registered GTA's invoice
-    // that charges no tax was under reverse charge (sl.1 before that notification was not read).
+    // 1 October 2019 (22/2019-CT(R); round s45, it was 18 July 2022); before then it cannot tell
+    // whether a registered GTA's invoice that charges no tax was under reverse charge (the
+    // amendments before 22/2019 were not read).
     // The forward path would compute a 4(A)(5) credit of 250.00 + 250.00 that no supplier charged,
     // so the working is Unsupported rather than that figure.
     let v = purchase(
         1,
-        date!(2022 - 07 - 10),
-        Some(date!(2022 - 07 - 10)),
+        date!(2019 - 09 - 10),
+        Some(date!(2019 - 09 - 10)),
         REG,
         vec![line(GTA, 1_000_000)],
         false,
@@ -607,10 +608,10 @@ fn an_unmarked_purchase_without_tax_before_the_class_list_is_unsupported() {
         .merge(&load_pack(RCM).unwrap())
         .unwrap();
     let mut b = books(vec![v]);
-    b.company.fy_start = date!(2022 - 04 - 01);
-    b.company.books_begin = date!(2022 - 04 - 01);
-    let july = Period::new(date!(2022 - 07 - 01), date!(2022 - 07 - 31)).unwrap();
-    match build_gstr3b(&b, &gstin(), july, &pack, None).unwrap() {
+    b.company.fy_start = date!(2019 - 04 - 01);
+    b.company.books_begin = date!(2019 - 04 - 01);
+    let september = Period::new(date!(2019 - 09 - 01), date!(2019 - 09 - 30)).unwrap();
+    match build_gstr3b(&b, &gstin(), september, &pack, None).unwrap() {
         Outcome::Unsupported(u) => assert!(u.reason.contains("reverse-charge class"), "{u:?}"),
         Outcome::Value(w) => panic!("expected Unsupported, got 4(A)(5) {:?}", w.itc_all_other),
     }

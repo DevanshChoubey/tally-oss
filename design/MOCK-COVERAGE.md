@@ -261,3 +261,5 @@ each row above) and `crates/ledgerly-api/src/tally_import.rs`.
 |---|---|---|
 | Delivery or receipt note, Order No(s) list in the head: End of List, then the party's pending orders; a picked order fills a line per pending item | stock-note.order-nos | covered |
 | Ledger Monthly Summary: F6 on a ledger's vouchers; each month's Debit, Credit and Closing Balance after the opening; Enter opens a month | balance-sheet.ledger-monthly | covered |
+
+Coordinator ruling (2026-12-07): a table that scrolls sideways keeps the ledger's name whole. `trial-balance.monthly` and `balance-sheet.group-monthly` now give their label column `min-width:240px`, as `trial-balance.daily` does, instead of wrapping names; recaptured in three themes. `balance-sheet.monthly` and `profit-and-loss.monthly` fit the card and do not wrap, so they are unchanged.

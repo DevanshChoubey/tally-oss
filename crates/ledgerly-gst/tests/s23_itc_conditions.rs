@@ -337,8 +337,8 @@ fn amounts_deemed_paid_reduce_the_unpaid_value() {
 
 #[test]
 fn an_invoice_before_the_substituted_rule_37_is_unsupported() {
-    // provenance: derived — Rule 37(1) was substituted w.e.f. 01.10.2022; the earlier text was
-    // not read.
+    // provenance: derived — Rule 37(1) was substituted w.e.f. 01.10.2022; the earlier text needs a
+    // GSTR-2 filing the books do not hold (round s45, the next test).
     assert!(matches!(
         rule37_reversal(
             &unpaid(date!(2022 - 09 - 30), 11_800_000, igst(1_800_000)),
@@ -347,6 +347,41 @@ fn an_invoice_before_the_substituted_rule_37_is_unsupported() {
         .unwrap(),
         Outcome::Unsupported(_)
     ));
+}
+
+#[test]
+fn before_1_october_2022_rule_37_waits_on_form_gstr_2_so_it_stays_unsupported() {
+    // provenance: derived, round s45. Rule 37 before 1.10.2022 (GST Council's consolidated CGST
+    // Rules as amended up to 1.6.2021, read 2026-12-07): the details are furnished "in FORM GSTR-2
+    // for the month immediately following the period of one hundred and eighty days", and the
+    // credit "shall be added to the output tax liability ... for the month in which the details
+    // are furnished" (r.37(2)). The month depends on a GSTR-2 filing the books do not hold.
+    // An invoice of 1.3.2022: its 180 days end on 28.8.2022, before the substituted rule.
+    match rule37_reversal(
+        &unpaid(date!(2022 - 03 - 01), 11_800_000, igst(1_800_000)),
+        ReturnCycle::Monthly,
+    )
+    .unwrap()
+    {
+        Outcome::Unsupported(u) => assert!(u.reason.contains("FORM GSTR-2"), "{u:?}"),
+        Outcome::Value(v) => panic!("expected Unsupported, got {v:?}"),
+    }
+}
+
+#[test]
+fn an_invoice_whose_180_days_straddle_1_october_2022_says_which_text_governs_is_not_settled() {
+    // provenance: derived, round s45. An invoice of 30.9.2022: its 180 days end on 29.3.2023,
+    // after Rule 37(1) was substituted (1.10.2022), but the supply was before it. Neither text
+    // read says which one governs such an invoice.
+    match rule37_reversal(
+        &unpaid(date!(2022 - 09 - 30), 11_800_000, igst(1_800_000)),
+        ReturnCycle::Monthly,
+    )
+    .unwrap()
+    {
+        Outcome::Unsupported(u) => assert!(u.reason.contains("which text governs"), "{u:?}"),
+        Outcome::Value(v) => panic!("expected Unsupported, got {v:?}"),
+    }
 }
 
 #[test]
