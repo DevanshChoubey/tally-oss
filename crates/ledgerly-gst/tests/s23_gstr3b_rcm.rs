@@ -576,3 +576,42 @@ fn an_undecided_reverse_charge_credit_leaves_table_4_unsupported() {
     let w = working(vec![v], january());
     assert!(matches!(w.itc_table_4, Outcome::Unsupported(_)));
 }
+
+#[test]
+fn an_unmarked_purchase_without_tax_before_the_class_list_is_unsupported() {
+    // provenance: derived, round s44. The rule pack lists the reverse-charge classes from
+    // 18 July 2022 (05/2022-CT(R)); before then it cannot tell whether a registered GTA's invoice
+    // that charges no tax was under reverse charge (sl.1 before that notification was not read).
+    // The forward path would compute a 4(A)(5) credit of 250.00 + 250.00 that no supplier charged,
+    // so the working is Unsupported rather than that figure.
+    let v = purchase(
+        1,
+        date!(2022 - 07 - 10),
+        Some(date!(2022 - 07 - 10)),
+        REG,
+        vec![line(GTA, 1_000_000)],
+        false,
+    );
+    // The shipped slabs before 22 September 2025 are pending, so a pack whose 5% slab of that
+    // time is verified stands in for one that has the rates but no class list.
+    let slabs = SLABS.replacen(
+        "pending = true",
+        "legal_ref = \"a test stand-in for a verified slab\"",
+        2,
+    );
+    assert_ne!(slabs, SLABS, "the 5% slab must be made verified");
+    let pack = load_pack(&slabs)
+        .unwrap()
+        .merge(&load_pack(RULES).unwrap())
+        .unwrap()
+        .merge(&load_pack(RCM).unwrap())
+        .unwrap();
+    let mut b = books(vec![v]);
+    b.company.fy_start = date!(2022 - 04 - 01);
+    b.company.books_begin = date!(2022 - 04 - 01);
+    let july = Period::new(date!(2022 - 07 - 01), date!(2022 - 07 - 31)).unwrap();
+    match build_gstr3b(&b, &gstin(), july, &pack, None).unwrap() {
+        Outcome::Unsupported(u) => assert!(u.reason.contains("reverse-charge class"), "{u:?}"),
+        Outcome::Value(w) => panic!("expected Unsupported, got 4(A)(5) {:?}", w.itc_all_other),
+    }
+}

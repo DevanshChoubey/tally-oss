@@ -202,7 +202,7 @@ pub use ledgerly_reports::analysis::{
 };
 pub use ledgerly_reports::budget_columns::UNSHOWN as BUDGET_UNSHOWN;
 pub use ledgerly_reports::outstanding::days_overdue;
-pub use ledgerly_reports::params::{day_periods, quarter_periods};
+pub use ledgerly_reports::params::{day_periods, month_periods, quarter_periods};
 pub use ledgerly_reports::{
     AuditReportKind, Cell, ColumnHeader, ColumnSpec, Detail, DrillKey, ForexReport, Report,
     ReportFilter, ReportKind, ReportParams, ReportRow, RowKind,

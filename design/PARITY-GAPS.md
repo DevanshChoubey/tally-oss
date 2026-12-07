@@ -401,9 +401,15 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   Act, 2024); without it 3.1(d) and 4(A)(3) are `Unsupported` when the voucher is dated in the
   period or the 61 days before it. The commencement date of s.13(3)(c) was not read, so the engine
   does not work the date out itself.
-- **FIX** when the pack has no `rcm.classes` entry on a purchase's date (before 18 July 2022), an
-  unmarked purchase from a registered supplier that posts no GST still gets a 4(A)(5) credit
-  computed from its rates, as before this round.
+- **FIXED (round s44)** when the pack has no `rcm.classes` entry on a purchase's date but lists
+  the classes on other dates (before 18 July 2022 in the shipped pack), an unmarked purchase that
+  posts no GST on a taxable line makes GSTR-3B `Unsupported`, naming the voucher, instead of a
+  4(A)(5) credit computed from its rates (`rcm.rs` `unmarked_class_match`; test
+  `s23_gstr3b_rcm.rs::an_unmarked_purchase_without_tax_before_the_class_list_is_unsupported`, seen
+  failing: `s44-seen-failing/rcm-before-index.log`). With the shipped packs the rates before
+  22 September 2025 are pending, so such a purchase was already `Unsupported` on its rate; the
+  guard holds for a pack with verified earlier rates. A pack with no class list at all is
+  unchanged (the forward path decides).
 - **DELIBERATE** a recipient that is an LLP for a class naming a body corporate (sl.15), or a trust,
   society or HUF for a class naming a body corporate or firm: whether either is a "body corporate"
   under Companies Act s.2(11) is not settled from the sources read, so it is Unsupported.
@@ -981,26 +987,42 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   20 November 2026) as a Daily trial balance and a Daily balance sheet took 33 s of wall time for
   six capture shots (both reports in three themes, debug build, app start included). A table of
   figures alone in more columns than the card holds at 96 points scrolls sideways rather than
-  cutting its figures short (`generic.rs` `NARROW_FIGURE`, test `s43_wide`, seen failing). No
-  mock state shows a Daily table yet (MOCK-COVERAGE).
+  cutting its figures short (`generic.rs` `NARROW_FIGURE`, test `s43_wide`, seen failing). Mock
+  state `trial-balance.daily` (round s44) shows a Daily table.
 - **NOT BUILT** Auto Column's Weekly, Fortnightly and 4 Week Month choices. The Balance Sheet
   page and the Cash Flow page (help.tallysolutions.com/tally-prime/accounting-financial-reports/cash-flow-and-projection-report-tally/,
   read 2026-12-07) name weekly and fortnightly columns, and the Tally.ERP 9 Group Outstandings
   page (help.tallysolutions.com/docs/te9rel65/Reports/MIS_Reports/Group_Outstandings_Report.htm,
   read 2026-12-07) adds 4 Week Month, but none says on which day a week or a fortnight starts, and
   a column starting on another day than the product's would show other figures under the same
-  heading. Waits for a source (or an observation of the product).
+  heading. Waits for a source (or an observation of the product). Round s44: the TDL reference's
+  Auto Column page (help.tallysolutions.com/article/DeveloperReference/tdlreference/reports_printing_and_validation.htm,
+  read 2026-12-07) lists the periodicities "Month", "3 Month", "6 Month" and "Year" in its sample
+  and sets each column's From and To dates "based on the Periodicity Method", but names no week
+  or fortnight periodicity and does not say on which day one starts; still NOT BUILT.
 - **NOT BUILT** Auto Column's Half Yearly and Yearly choices on these reports. Only the Tally.ERP
   9 Group Outstandings page (above) lists them, for outstandings; no TallyPrime page read lists
   them for the trial balance, balance sheet or profit and loss (the Sales Register page, read
   2026-12-07, does not mention Auto Column at all). Waits for a source.
-- **FIX** the ledger reports' columns: the Ledger Monthly Summary (a ledger's months, each with
-  the Debit and Credit of its vouchers and the Closing Balance; the Cash/Bank Book page,
-  help.tallysolutions.com/cash-bank-book-tally/, read 2026-12-07: it "displays the Debit and
-  Credit amounts of all the vouchers for the period", Alt+N Quarterly "displays the Closing
-  Balance of both the quarters side-by-side") is not built, so the ledger vouchers report has no
-  monthly view or columns. Our own feature; waits for a round.
-  Round s32 audit: our own feature, not a missing source; it waits for a round.
+- **FIXED (round s44)** the Ledger Monthly Summary (mock `balance-sheet.ledger-monthly`): F6 on
+  a ledger's vouchers opens it over the same period: an Opening Balance row, then each month with
+  the Debit and Credit of its vouchers and the Closing Balance at its end, the first and last
+  month clipped to the period; Enter on a month opens the ledger's vouchers for that month alone.
+  Sources, read 2026-12-07: the Cash/Bank Book page (help.tallysolutions.com/cash-bank-book-tally/):
+  drilling down from a ledger opens the Ledger Monthly Summary, with the Debit and Credit amounts
+  of the vouchers and the closing balance of each month; the Accounting FAQ
+  (help.tallysolutions.com/accounting-faq/): "Press F6 (Monthly) to view the monthly summary".
+  Engine `ledgerly_reports::ledger` (`ColumnSpec::Monthly` on ledger vouchers), tests
+  `ledgerly-reports/tests/rp5_ledger.rs::ledger_monthly_summary_*` and app
+  `s41_tb_auto_column.rs::f6_on_a_ledgers_vouchers_opens_its_monthly_summary`,
+  `::the_monthly_summary_shows_each_months_debit_credit_and_closing`,
+  `::enter_on_a_month_of_the_summary_opens_that_months_vouchers` (seen failing:
+  `s44-seen-failing/ledger-monthly-*.log`). The Opening Balance row is ours (the ledger vouchers
+  report's own), so the closings follow on from a figure on the page; the pages name no total.
+- **FIX** the Ledger Monthly Summary's Auto Column (Quarterly closing balances side by side),
+  Show Total Column and Show Closing Balance (F12), and Ctrl+F6 (Daily breakup), all named on the
+  Cash/Bank Book page and the Accounting FAQ (read 2026-12-07): our own features, not built yet;
+  so is opening it from the Cash/Bank Summary.
 - Built in s25 (app): the Cost Category Summary opens from the palette ("Cost Category Summary",
   mock `cost-centres.default`); Enter on a centre opens its break-up (`cost-centres.breakup`). On the
   voucher entry screen (payment, receipt, contra, journal), Enter on the amount of a ledger with cost

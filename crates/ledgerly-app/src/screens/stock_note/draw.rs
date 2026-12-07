@@ -589,30 +589,35 @@ impl StockNoteScreen {
                     },
                 );
             });
-            // Round s44, mock `stock-note.order-nos`: the orders picked, on a row of their own.
-            if self.shows_order_nos() {
-                sheet::head_row(ui, |ui| {
-                    sheet::fld(
+            self.draw_order_nos(ui, total, base, cx);
+        });
+    }
+
+    /// Round s44, mock `stock-note.order-nos`: the orders picked, on a head row of their own.
+    fn draw_order_nos(&self, ui: &mut Ui, total: f32, base: Id, cx: &mut Cx<'_>) {
+        if !self.shows_order_nos() {
+            return;
+        }
+        sheet::head_row(ui, |ui| {
+            sheet::fld(
+                ui,
+                total,
+                2,
+                |ui| sheet::caption(ui, &crate::i18n::lit("Order No(s)"), None),
+                |ui| {
+                    // The box shows the picks; they change only through the list.
+                    let mut shown = self.order_nos().join(", ");
+                    field(
                         ui,
-                        total,
-                        2,
-                        |ui| sheet::caption(ui, &crate::i18n::lit("Order No(s)"), None),
-                        |ui| {
-                            // The box shows the picks; they change only through the list.
-                            let mut shown = self.order_nos.join(", ");
-                            field(
-                                ui,
-                                cx,
-                                base.with("order-nos"),
-                                NoteField::OrderNos,
-                                &mut shown,
-                                ("Order No(s)", "End of List"),
-                                false,
-                            );
-                        },
+                        cx,
+                        base.with("order-nos"),
+                        NoteField::OrderNos,
+                        &mut shown,
+                        ("Order No(s)", "End of List"),
+                        false,
                     );
-                });
-            }
+                },
+            );
         });
     }
 

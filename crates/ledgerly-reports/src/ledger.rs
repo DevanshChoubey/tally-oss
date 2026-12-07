@@ -18,6 +18,12 @@
 //! voucher. The voucher number is empty when the voucher record is not in `books.vouchers` or has
 //! no number yet. `params.as_of` and `params.detail` play no part: the period decides the rows.
 //!
+//! # Ledger Monthly Summary (round s44)
+//!
+//! `ColumnSpec::Monthly` on ledger vouchers: columns Debit, Credit, Closing Balance; an `Opening
+//! Balance` row, then one row per month of the period with its postings' Debit and Credit sums and
+//! the balance at its end (see `build_monthly_summary`).
+//!
 //! # Group summary
 //!
 //! Columns: Debit, Credit. One row per direct sub-group (rolled up through its whole subtree) and
@@ -29,9 +35,10 @@
 //!
 //! # Unsupported (never guessed)
 //!
-//! Comparative and monthly columns, filters, `exceptions_only`, a named scenario over memorandum
-//! or reversing-journal postings, and the reserved Profit and Loss ledger (its balance folds in
-//! prior-year profit at query time, spec 6.1, which no card computes yet).
+//! Comparative columns (and monthly columns on the group summary), filters, `exceptions_only`, a
+//! named scenario over memorandum or reversing-journal postings, and the reserved Profit and Loss
+//! ledger (its balance folds in prior-year profit at query time, spec 6.1, which no card computes
+//! yet).
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -301,7 +308,17 @@ pub fn ledger_vouchers(
         .ok_or_else(|| ReportError::NotFound {
             what: format!("ledger {}", ledger.0),
         })?;
-    if let Some(unsupported) = unsupported_params(params, LEDGER_NAME) {
+    // Round s44: Monthly is the Ledger Monthly Summary; the other parameters are checked as for
+    // the single column.
+    let monthly = params.columns == ColumnSpec::Monthly;
+    let checked = if monthly {
+        let mut single = params.clone();
+        single.columns = ColumnSpec::Single;
+        unsupported_params(&single, LEDGER_NAME)
+    } else {
+        unsupported_params(params, LEDGER_NAME)
+    };
+    if let Some(unsupported) = checked {
         return Ok(unsupported);
     }
     if is_profit_and_loss(master) {
@@ -325,7 +342,100 @@ pub fn ledger_vouchers(
     };
     // Stable sort: lines of one voucher keep their stored order.
     included.sort_by_key(|i| (i.posting.date, i.posting.voucher));
+    if monthly {
+        return build_monthly_summary(books, params, master, &included).map(Outcome::Value);
+    }
     build_ledger_report(books, params, master, &included).map(Outcome::Value)
+}
+
+/// The Ledger Monthly Summary (round s44): an `Opening Balance` row as in the ledger vouchers
+/// report, then one row per month of the period (the first and last clipped to it), each with the
+/// Debit and Credit sums of the month's postings and the balance at its end. Totals: the period's
+/// Debit and Credit sums and the closing balance. A month row drills to the ledger.
+///
+/// Sources, read 2026-12-07: the Cash/Bank Book page
+/// (<https://help.tallysolutions.com/cash-bank-book-tally/>): the summary shows the Debit and
+/// Credit amounts of the vouchers and the closing balance for each month; the Accounting FAQ
+/// (<https://help.tallysolutions.com/accounting-faq/>): F6 (Monthly) on a ledger's vouchers.
+fn build_monthly_summary(
+    books: &Books,
+    params: &ReportParams,
+    master: &Ledger,
+    included: &[Included<'_>],
+) -> Result<Report, ReportError> {
+    let fy = ledgerly_core::FinancialYear::containing(params.period.from())?;
+    let months = crate::params::expand_columns(params, fy)?;
+    let from = params.period.from();
+    let mut balance = signed_amount(master.opening, "opening")?;
+    let mut rest = included.iter().peekable();
+    while let Some(item) = rest.next_if(|i| i.posting.date < from) {
+        balance = balance.checked_add(item.signed)?;
+    }
+    let side_cell = |amount: Paise, side: DrCr| {
+        if amount == Paise::ZERO {
+            Cell::Empty
+        } else {
+            Cell::Amount(SignedAmount { amount, side })
+        }
+    };
+    let mut rows = vec![ReportRow {
+        key: None,
+        label: "Opening Balance".to_string(),
+        depth: 0,
+        kind: RowKind::Text,
+        cells: vec![
+            Cell::Empty,
+            Cell::Empty,
+            Cell::Amount(SignedAmount::from_signed(balance)?),
+        ],
+    }];
+    let mut dr_total = Paise::ZERO;
+    let mut cr_total = Paise::ZERO;
+    for month in months {
+        let Some(period) = month.period else {
+            return Err(ReportError::Invalid {
+                field: "columns".to_string(),
+                reason: format!("month {} has no period", month.label),
+            });
+        };
+        let mut dr = Paise::ZERO;
+        let mut cr = Paise::ZERO;
+        while let Some(item) = rest.next_if(|i| i.posting.date <= period.to()) {
+            balance = balance.checked_add(item.signed)?;
+            match item.posting.amount.side {
+                DrCr::Dr => dr = dr.checked_add(item.posting.amount.amount)?,
+                DrCr::Cr => cr = cr.checked_add(item.posting.amount.amount)?,
+            }
+        }
+        dr_total = dr_total.checked_add(dr)?;
+        cr_total = cr_total.checked_add(cr)?;
+        rows.push(ReportRow {
+            key: Some(DrillKey::Ledger(master.id)),
+            label: month.label,
+            depth: 0,
+            kind: RowKind::Ledger,
+            cells: vec![
+                side_cell(dr, DrCr::Dr),
+                side_cell(cr, DrCr::Cr),
+                Cell::Amount(SignedAmount::from_signed(balance)?),
+            ],
+        });
+    }
+    Ok(Report {
+        title: format!("Ledger Monthly Summary: {}", master.name),
+        params: params.clone(),
+        columns: ["Debit", "Credit", "Closing Balance"]
+            .into_iter()
+            .map(column)
+            .collect(),
+        rows,
+        totals: vec![
+            Cell::Amount(SignedAmount::dr(dr_total)),
+            Cell::Amount(SignedAmount::cr(cr_total)),
+            Cell::Amount(SignedAmount::from_signed(balance)?),
+        ],
+        notes: ledger_notes(books, params),
+    })
 }
 
 fn build_ledger_report(

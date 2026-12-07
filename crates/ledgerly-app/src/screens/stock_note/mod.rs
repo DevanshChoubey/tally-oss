@@ -543,16 +543,10 @@ impl StockNoteScreen {
         let next = match field {
             NoteField::Date if self.shows_number_box() => NoteField::Number,
             NoteField::Date | NoteField::Number => NoteField::Party,
-            NoteField::Party => {
-                if !self.pick_party(masters) {
-                    return;
-                }
-                if self.shows_order_nos() {
-                    NoteField::OrderNos
-                } else {
-                    NoteField::Item(0)
-                }
-            }
+            NoteField::Party => match self.after_party(masters) {
+                Some(next) => next,
+                None => return,
+            },
             NoteField::OrderNos => match self.submit_order_nos(masters) {
                 Some(next) => next,
                 None => return,

@@ -2961,11 +2961,25 @@
    "description": "Alt+N asks for the columns: None, Daily, Monthly or Quarterly, the same list as the profit and loss's."
   },
   {
+   "id": "trial-balance.daily",
+   "kind": "happy",
+   "hash": "screen=trial-balance&state=daily",
+   "title": "Trial balance, daily",
+   "description": "Auto Column Daily: a Debit and a Credit column for each day of the period, headed by its date, each the closing balances at the day's end; more days than the card holds scroll sideways."
+  },
+  {
    "id": "trial-balance.monthly",
    "kind": "happy",
    "hash": "screen=trial-balance&state=monthly",
    "title": "Trial balance, monthly",
    "description": "A Debit and a Credit column for each month, each the closing balances at the month's end; a ledger with a balance in any month is listed, blank in the months it has none."
+  },
+  {
+   "id": "balance-sheet.ledger-monthly",
+   "kind": "happy",
+   "hash": "screen=balance-sheet&state=ledger-monthly",
+   "title": "Ledger Monthly Summary",
+   "description": "F6 on a ledger's vouchers: each month of the period with the Debit and Credit of its vouchers and the Closing Balance at its end, after the opening balance; Enter on a month opens its vouchers, Esc goes back."
   },
   {
    "id": "balance-sheet.group-auto-column",

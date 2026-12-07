@@ -205,7 +205,7 @@ fn unpicking_an_order_removes_its_untouched_lines_and_keeps_typed_ones() {
     note.draft.rows[1].qty_text = "3".to_owned();
     // Enter on SO/1 again unpicks it.
     note.pick_listed(&books.masters, 1);
-    assert!(note.order_nos().is_empty());
+    assert_eq!(note.order_nos(), Vec::<String>::new());
     // The sprayer line had nothing typed and goes; the nozzle line has a quantity and stays.
     let rows = &note.draft.rows;
     assert_eq!(rows.len(), 2, "{rows:?}");
@@ -222,7 +222,7 @@ fn a_new_party_forgets_the_picked_orders_and_their_untouched_lines() {
     note.pick_listed(&books.masters, 1);
     assert_eq!(note.draft.rows.len(), 3, "two lines filled from SO/1");
     note.forget_party();
-    assert!(note.order_nos().is_empty());
+    assert_eq!(note.order_nos(), Vec::<String>::new());
     assert_eq!(note.draft.rows.len(), 1);
     assert!(note.draft.rows[0].is_blank());
 }

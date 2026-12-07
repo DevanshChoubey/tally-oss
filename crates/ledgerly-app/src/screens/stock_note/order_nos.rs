@@ -123,6 +123,19 @@ impl StockNoteScreen {
             .collect()
     }
 
+    /// Enter on the party: picks it, then the Order No(s) list when the head shows it, otherwise
+    /// the first line. `None` when no party is picked.
+    pub(super) fn after_party(&mut self, masters: &Masters) -> Option<NoteField> {
+        if !self.pick_party(masters) {
+            return None;
+        }
+        Some(if self.shows_order_nos() {
+            NoteField::OrderNos
+        } else {
+            NoteField::Item(0)
+        })
+    }
+
     /// Enter on the list: End of List goes to the first line; an order is picked or unpicked and
     /// the list stays. `None` when there is nothing to pick.
     pub(super) fn submit_order_nos(&mut self, masters: &Masters) -> Option<NoteField> {
