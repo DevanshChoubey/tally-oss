@@ -219,11 +219,22 @@ pub fn rule37_reversal(
         inv.invoice_date
     );
     if inv.invoice_date < RULE_37_FROM {
+        // The 180th day (see below) decides which text the reversal falls under.
+        let ends_before = inv
+            .invoice_date
+            .checked_add(Duration::days(RULE_37_DAYS))
+            .is_some_and(|end| end < RULE_37_FROM);
         return Ok(Outcome::unsupported(
             what,
-            "before 1 October 2022, Rule 37(1) had the details furnished in FORM GSTR-2 and \
-             r.37(2) added the credit to the output tax liability of the month they were \
-             furnished; the books hold no GSTR-2 filing, so the month is not known",
+            if ends_before {
+                "before 1 October 2022, Rule 37(1) had the details furnished in FORM GSTR-2 and \
+                 r.37(2) added the credit to the output tax liability of the month they were \
+                 furnished; the books hold no GSTR-2 filing, so the month is not known"
+            } else {
+                "the invoice is before 1 October 2022 and its 180 days end after it; which text \
+                 governs the reversal, Rule 37 before or after its substitution, is not settled \
+                 by the texts read"
+            },
         ));
     }
     // "Within a period of one hundred and eighty days from the date of issue of invoice"

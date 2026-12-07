@@ -101,10 +101,16 @@
 # goods, waste and scrap from the government: "Any Chapter") and sl.7 (Priority Sector Lending
 # Certificates: "Any Chapter"), which no HSN prefix can express; s.9(4) (Notification No.
 # 7/2019-CT(R), promoters); and every date before 1 October 2019: the index starts on the day
-# 22/2019-CT(R) came into force, so earlier dates are Unsupported. Not read for those dates:
-# 8/2017-CT(R) and 38/2017-CT(R) (s.9(4) purchases from unregistered suppliers, 1.7.2017 to
-# 12.10.2017 and the exemption after), 29/2018-CT(R) (1.1.2019), 05/2019-CT(R) (1.4.2019), and their
-# IT(R) twins.
+# 22/2019-CT(R) came into force, so earlier dates are Unsupported. Not read for those dates: the
+# notifications under the original s.9(4) (every purchase from an unregistered supplier) and the
+# amendments of 13/2017-CT(R) before 22/2019 (29/2018-CT(R), 05/2019-CT(R)), and their IT(R) twins.
+#
+# s.9(4) from 1.10.2019 (CGST Act s.9 on CBIC's tax information portal, read 2026-12-07 in the
+# browser pane): substituted by s.4 of the CGST (Amendment) Act, 2018 (No. 31 of 2018), "Brought into
+# force w.e.f. 01st February, 2019". The substituted text reaches only "a class of registered persons"
+# notified for "specified categories" received from an unregistered supplier; the original text
+# (every supply by an unregistered supplier to a registered person) no longer applies on or after
+# 1.2.2019. The notified class (7/2019-CT(R), promoters) is not built, as from 18.7.2022.
 #
 # Round s45, read on 2026-12-07 (WebFetch, pdftotext on the copies fetched):
 #   13/2017-CT(R) as published 28.6.2017 <https://cbic-gst.gov.in/hindi/pdf/central-tax-rate/Notification13-CGST.pdf>;

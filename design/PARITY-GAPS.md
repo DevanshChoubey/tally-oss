@@ -258,11 +258,14 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   `s23_rcm_classes.rs` "before_18_july_2022_*", `renting_a_*_before_18_july_2022_*`,
   `renting_a_cab_from_1_october_2019_*`.
 - **FIX** reverse charge before 1 October 2019: earlier purchases are Unsupported. Public, not yet read:
-  8/2017-CT(R) (s.9(4): purchases from unregistered suppliers above Rs 5,000 a day, 1.7.2017 to
-  12.10.2017), 38/2017-CT(R) and its extensions, 29/2018-CT(R) (1.1.2019), 05/2019-CT(R) (1.4.2019),
-  and the IT(R) twins; 21/2019-IT(R) and 28/2019-IT(R) gave 404 on CBIC's links (their CT twins were
-  read). Charging nothing in the s.9(4) window would be a wrong number, so it stays Unsupported until
-  these are read and built.
+  the notifications under the original s.9(4) (every supply by an unregistered supplier to a
+  registered person, until 31.1.2019), the amendments of 13/2017-CT(R) before 22/2019 (29/2018-CT(R),
+  05/2019-CT(R)) and the IT(R) twins; 21/2019-IT(R) and 28/2019-IT(R) gave 404 on CBIC's links, so
+  IGST from 1.10.2019 to 30.12.2019 rests on their CT twins and Circular 130. s.9(4) from 1.10.2019
+  was read (CBIC's CGST Act s.9, 2026-12-07): substituted from 1.2.2019 by s.4 of Act 31 of 2018 to
+  reach only notified classes of registered persons, so a non-notified purchase from an
+  unregistered supplier is not under reverse charge from 1.10.2019. Charging nothing before
+  1.2.2019 would be a wrong number, so earlier dates stay Unsupported until read and built.
 - **DELIBERATE** reverse-charge classes whose supply the books cannot identify: 13/2017-CT(R) sl.5 and
   5A (government services, any SAC), 5B and 5C (TDR, FSI and long-term lease to a promoter), 6
   (director's services: no SAC), 7 (insurance agent: SAC 997161 also covers brokers), 8 (recovery
@@ -461,7 +464,8 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   rounded, so a share that is not a whole number of paise is `Unsupported`.
   Round s32 audit: neither rule gives a rounding, and any rounding chosen here could differ from the
   officer's by a paisa.
-- **DELIBERATE (round s45, was FIX)** Rule 37 for invoices before 1 October 2022: the earlier text
+- **DELIBERATE (round s45, was FIX)** Rule 37 for invoices whose 180 days end before 1 October 2022
+  (invoices up to 3 April 2022): the earlier text
   (GST Council's consolidated CGST Rules as amended up to 1.6.2021,
   gstcouncil.gov.in/sites/default/files/2024-04/01062021-cgst-rules-2017-part-a-rules.pdf, read
   2026-12-07) has the details furnished "in FORM GSTR-2 for the month immediately following the
@@ -469,6 +473,11 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   "for the month in which the details are furnished". The books hold no GSTR-2 filing, so the month
   (and the table) would be a guess: `Unsupported`, naming GSTR-2 (test
   `before_1_october_2022_rule_37_waits_on_form_gstr_2_so_it_stays_unsupported`).
+- **FIX** Rule 37 for invoices of 4 April to 30 September 2022, whose 180 days end after the
+  substitution of 1.10.2022: neither text read says which governs (26/2022-CT's amendment of
+  Rule 37(1), read 2026-12-07, has no transition words; 19/2022-CT, the substitution, was not read). `Unsupported` saying so (test
+  `an_invoice_whose_180_days_straddle_1_october_2022_says_which_text_governs_is_not_settled`); a
+  CBIC circular or the transition text would settle it.
 - **FIX** re-availing under Rule 37(2) after a later payment.
 - **FIX** s.16(6), the extended limit after a revoked cancellation of registration (a
   registration's history is not an input yet).
@@ -1040,6 +1049,9 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   `::enter_on_a_month_of_the_summary_opens_that_months_vouchers` (seen failing:
   `s44-seen-failing/ledger-monthly-*.log`). The Opening Balance row is ours (the ledger vouchers
   report's own), so the closings follow on from a figure on the page; the pages name no total.
+- **FIX** (round s45) a name longer than the 240 px label column of a table that scrolls sideways
+  is cut with "..." in the app ("Mula Valley Co-op Bank, current ..." on `trial-balance.monthly`);
+  the mock wraps it onto a second line. The label column itself now matches the mock's 240 px.
 - **FIX** the Ledger Monthly Summary's Auto Column (Quarterly closing balances side by side),
   Show Total Column and Show Closing Balance (F12), and Ctrl+F6 (Daily breakup), all named on the
   Cash/Bank Book page and the Accounting FAQ (read 2026-12-07): our own features, not built yet;
@@ -3597,14 +3609,18 @@ rate.
   and /tally-prime/india-tds/tds-transactions-tally/, read 2026-11-30) but not how the later bill
   against that advance is treated; deducting on the advance without that rule would deduct twice
   when the bill is entered.
-  Round s45: the charging words read (1961 Act s.194C(1), incometaxindia.gov.in/w/section-194c-37,
-  read 2026-12-07 in the browser pane): tax is deducted "at the time of credit of such sum to the
-  account of the contractor or at the time of payment thereof ..., whichever is earlier", once on
-  the sum. So the later bill's deduction depends on which part of its credit the advance already
-  covered. The books tie a bill to an advance only through an optional bill-wise reference (a
-  party may have bill-wise off, or the advance may be left On Account), and the product's help does
-  not say how the bill is treated. Deducting at the advance without that link would deduct twice
-  (or miss the bill), a wrong number, so an advance stays `Unsupported` with this reason.
+  Round s45: the charging words read (1961 Act s.194C(1) as it stands,
+  wm.incometaxindia.gov.in/w/section-194c, read 2026-12-07 in the browser pane): tax is deducted
+  "at the time of credit of such sum to the account of the contractor or at the time of payment
+  thereof ..., whichever is earlier", once on the sum (the 2025 Act's words were not read). So the
+  later bill's deduction depends on which part of its credit the advance already covered, and the
+  books tie a bill to an advance only through an optional bill-wise reference (a party may have
+  bill-wise off, or the advance may be left On Account); the product's help does not say how the
+  bill is treated. Deducting at the advance without that link would deduct twice or miss the bill.
+  What the engine does: a payment that debits the party with no nature-of-payment line (the usual
+  advance, party Dr and bank Cr) works out no TDS, and the deduction is made on the later bill's
+  credit (the amount is right, its date is the bill's); a voucher with a nature-of-payment line
+  whose party is debited is `Unsupported` ("TDS where the party is debited").
 - **Built (S27)** TCS at receipt on the sale of goods (1961 s.206C(1H),
   incometaxindia.gov.in/income-tax-act, read 2026-11-30), for receipts from 1-4-2024 to 31-3-2025: a buyer's role says whether its
   receipts collect TCS on the sale of goods, or whether the buyer deducts TDS on the goods
