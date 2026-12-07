@@ -158,3 +158,58 @@ fn a_payment_that_settles_a_deductees_bill_is_unchanged() {
         Outcome::Value(v)
     );
 }
+
+// Coordinator ruling (2026-12-07, second): only the part of a payment beyond the party's credit
+// balance on its date is an advance. provenance: derived — s.194C: the journal of 1.8.2025 credits
+// 35,000 less 2% (700.00) = 34,300.00 to the builder, deducted at that credit.
+
+fn on_account_payment(id: u64, rupees: i64) -> ledgerly_model::Voucher {
+    let mut party = line(BUILDER, SignedAmount::dr(rs(rupees)));
+    party.bills = vec![ledgerly_model::BillAllocation {
+        kind: ledgerly_model::BillRefKind::OnAccount,
+        name: String::new(),
+        due_date: None,
+        credit_days: None,
+        amount: SignedAmount::dr(rs(rupees)),
+    }]
+    .into();
+    voucher(
+        id,
+        BaseVoucherKind::Payment,
+        date!(2025 - 08 - 10),
+        vec![party, line(BANK, SignedAmount::cr(rs(rupees)))],
+    )
+}
+
+#[test]
+fn an_on_account_payment_within_the_partys_credit_balance_is_not_an_advance() {
+    let (_dir, mut api) = tds_file();
+    let bill = applied(
+        &api,
+        journal(1, date!(2025 - 08 - 01), CONTRACT, BUILDER, 35_000),
+    );
+    post(&mut api, bill);
+    let v = on_account_payment(2, 34_300);
+    assert_eq!(
+        api.apply_tax_at_source(v.clone()).unwrap(),
+        Outcome::Value(v)
+    );
+}
+
+#[test]
+fn an_on_account_payment_beyond_the_partys_credit_balance_is_refused_as_an_advance() {
+    // 34,301.00 paid against a credit balance of 34,300.00: 1.00 is paid in advance.
+    let (_dir, mut api) = tds_file();
+    let bill = applied(
+        &api,
+        journal(1, date!(2025 - 08 - 01), CONTRACT, BUILDER, 35_000),
+    );
+    post(&mut api, bill);
+    match api
+        .apply_tax_at_source(on_account_payment(2, 34_301))
+        .unwrap()
+    {
+        Outcome::Unsupported(u) => assert!(u.what.contains("advance"), "{u:?}"),
+        Outcome::Value(v) => panic!("expected Unsupported, got {v:?}"),
+    }
+}

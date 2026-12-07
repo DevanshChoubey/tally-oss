@@ -3620,12 +3620,14 @@ rate.
   books tie a bill to an advance only through an optional bill-wise reference (a party may have
   bill-wise off, or the advance may be left On Account); the product's help does not say how the
   bill is treated. Deducting at the advance without that link would deduct twice or miss the bill.
-  What the engine does (round s45, coordinator ruling): a payment voucher that debits a deductee
-  party with no nature-of-payment line and some part not against an existing bill (no bill
-  allocation, or an Advance, On Account or New Ref part) is `Unsupported` ("TDS on an advance
-  payment"), since the deduction would fall on its date; a payment that settles the party's bill
-  (Agst Ref) is unchanged (tests in `s25_tds_save.rs`, seen failing:
-  `s45-seen-failing/tds-advance.log`). A voucher with a nature-of-payment line whose party is
+  What the engine does (round s45, coordinator rulings): a payment voucher that debits a deductee
+  party with no nature-of-payment line, with some part not against an existing bill (no bill
+  allocation, or an Advance, On Account or New Ref part), and for more than the party's credit
+  balance before it, is `Unsupported` ("TDS on an advance payment"): that excess is a true advance,
+  whose deduction would fall on its date. Paying off credit already in the books, by any
+  allocation, is unchanged, and so is a payment wholly against bills (Agst Ref). Tests in
+  `s25_tds_save.rs`, seen failing: `s45-seen-failing/tds-advance.log` and
+  `tds-advance-balance.log`. A voucher with a nature-of-payment line whose party is
   debited stays `Unsupported` ("TDS where the party is debited"). The product's page on TDS on
   advance payments (help.tallysolutions.com/tally/tds-on-advance-payments/, updated 18 Nov 2026,
   read 2026-12-07) shows the advance voucher (party in Particulars, the TDS tax ledger calculated)
