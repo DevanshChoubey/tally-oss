@@ -111,13 +111,21 @@ impl Wizard {
 }
 
 #[test]
-fn with_the_release_switch_off_setup_has_five_steps() {
+fn with_the_release_switch_off_setup_has_six_steps() {
+    // Round s42: the Keyboard step is back between Features and Backup (mock `setupSteps()`),
+    // now that a company keeps its preset.
     set_ai_enabled(false);
     let keys: Vec<&str> = Step::flow().into_iter().map(Step::key).collect();
-    assert_eq!(keys, ["welcome", "company", "features", "backup", "done"]);
-    // derived: Back and Continue walk the same five, Features straight to Backup.
-    assert_eq!(Step::Features.next(), Some(Step::Backup));
-    assert_eq!(Step::Backup.back(), Some(Step::Features));
+    assert_eq!(
+        keys,
+        [
+            "welcome", "company", "features", "keyboard", "backup", "done"
+        ]
+    );
+    // derived: Back and Continue walk the same six, Features to Keyboard to Backup.
+    assert_eq!(Step::Features.next(), Some(Step::Keyboard));
+    assert_eq!(Step::Keyboard.next(), Some(Step::Backup));
+    assert_eq!(Step::Backup.back(), Some(Step::Keyboard));
     assert_eq!(Step::Ai.position(), None, "the AI step is not in the flow");
 }
 
@@ -129,7 +137,9 @@ fn the_ai_step_comes_back_with_the_release_switch() {
     let keys: Vec<&str> = Step::flow().into_iter().map(Step::key).collect();
     assert_eq!(
         keys,
-        ["welcome", "company", "features", "ai", "backup", "done"]
+        [
+            "welcome", "company", "features", "keyboard", "ai", "backup", "done"
+        ]
     );
 }
 
@@ -181,21 +191,21 @@ fn company_script() -> Vec<Event> {
 }
 
 #[test]
-fn the_key_bar_counts_five_steps_and_no_step_shows_internal_words() {
+fn the_key_bar_counts_six_steps_and_no_step_shows_internal_words() {
     set_ai_enabled(false);
     let mut w = Wizard::new();
     let mut seen = w.frame(vec![]);
     seen.extend(w.frame(vec![]));
-    assert_eq!(w.bar_name(), "Setup, step 1 of 5");
+    assert_eq!(w.bar_name(), "Setup, step 1 of 6");
     for e in company_script() {
         seen.extend(w.frame(vec![e]));
     }
     seen.extend(w.frame(vec![]));
-    assert_eq!(w.bar_name(), "Setup, step 2 of 5");
+    assert_eq!(w.bar_name(), "Setup, step 2 of 6");
     w.frame(vec![enter()]);
     w.frame(vec![]);
     let features = w.frame(vec![]);
-    assert_eq!(w.bar_name(), "Setup, step 3 of 5");
+    assert_eq!(w.bar_name(), "Setup, step 3 of 6");
     let features_text = features.join("\n");
     assert!(
         !features_text.contains("e-Invoice JSON"),
@@ -205,21 +215,25 @@ fn the_key_bar_counts_five_steps_and_no_step_shows_internal_words() {
         !features_text.contains("Multiple currencies"),
         "the currencies row is still drawn"
     );
-    // The rail names five steps: no keyboard step and no AI step.
+    // The rail names six steps: the Keyboard step (round s42) and no AI step.
     assert!(
-        !features_text.contains("Keyboard"),
-        "the rail still has a Keyboard step"
+        features_text.contains("Keyboard"),
+        "the rail has no Keyboard step"
     );
     assert!(
         !features_text.contains("AI and privacy"),
         "the rail still has an AI step"
     );
     seen.extend(features);
-    // Enter on Features goes straight to Backup.
+    // Enter on Features goes to Keyboard, then to Backup.
     w.frame(vec![enter()]);
     w.frame(vec![]);
     seen.extend(w.frame(vec![]));
-    assert_eq!(w.bar_name(), "Setup, step 4 of 5");
+    assert_eq!(w.bar_name(), "Setup, step 4 of 6");
+    w.frame(vec![enter()]);
+    w.frame(vec![]);
+    seen.extend(w.frame(vec![]));
+    assert_eq!(w.bar_name(), "Setup, step 5 of 6");
     let all = seen.join("\n");
     for word in INTERNAL {
         assert!(!all.contains(word), "setup shows {word:?}:\n{all}");
@@ -243,7 +257,7 @@ fn the_company_step_waits_for_a_type() {
         );
         let events = if matches!(&e, Event::Text(t) if t == "Partnership") {
             vec![]
-        } else if enter && w.bar_name() == "Setup, step 2 of 5" {
+        } else if enter && w.bar_name() == "Setup, step 2 of 6" {
             vec![tab()]
         } else {
             vec![e]
@@ -252,7 +266,7 @@ fn the_company_step_waits_for_a_type() {
     }
     w.frame(vec![enter()]);
     let shown = w.frame(vec![]).join("\n");
-    assert_eq!(w.bar_name(), "Setup, step 2 of 5");
+    assert_eq!(w.bar_name(), "Setup, step 2 of 6");
     assert!(shown.contains("Choose\u{2026}"), "Type is empty: {shown}");
 }
 
@@ -274,7 +288,7 @@ fn the_features_step_says_f11_changes_them_later() {
     w.frame(vec![enter()]);
     w.frame(vec![]);
     let features = w.frame(vec![]);
-    assert_eq!(w.bar_name(), "Setup, step 3 of 5");
+    assert_eq!(w.bar_name(), "Setup, step 3 of 6");
     assert!(features.iter().any(|t| t == "F11"), "{features:?}");
     assert!(
         features.iter().any(|t| t.contains("changes this later.")),

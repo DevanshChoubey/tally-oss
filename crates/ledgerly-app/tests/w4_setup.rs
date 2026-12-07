@@ -53,7 +53,13 @@ fn the_steps_come_in_the_mocks_order_and_navigate_both_ways() {
         ids.push(s.key());
         step = s.next();
     }
-    assert_eq!(ids, ["welcome", "company", "features", "backup", "done"]);
+    // Round s42: the Keyboard step is back after Features (mock `setupSteps()`).
+    assert_eq!(
+        ids,
+        [
+            "welcome", "company", "features", "keyboard", "backup", "done"
+        ]
+    );
     // derived: walking Back from Done visits the same steps in reverse.
     let mut back = Vec::new();
     let mut step = Some(Step::Done);
@@ -246,7 +252,9 @@ fn no_step_of_the_flow_asks_for_a_choice_it_cannot_save() {
     // UX review F-05 (round s29): the keyboard step, whose choice was never stored, is no longer
     // a step, and the AI step is out of the flow while the release has no AI. Before round s29
     // this test pinned the keyboard step's "not saved" notice; with the step gone it pins the
-    // stronger rule that no step in the flow is one that cannot save. The AI step, when the
+    // stronger rule that no step in the flow is one that cannot save. Round s42: the keyboard
+    // step is back, now that its choice is stored (`Company::keyboard_preset`, tested in
+    // `s5_setup_look.rs`). The AI step, when the
     // release carries it, saves its tier through `Api::set_ai_tier`; `ai_notice` covers the one
     // choice the engine refuses (tested below).
     ledgerly_app::release::set_ai_enabled(false);
@@ -256,6 +264,7 @@ fn no_step_of_the_flow_asks_for_a_choice_it_cannot_save() {
             Step::Welcome,
             Step::Company,
             Step::Features,
+            Step::Keyboard,
             Step::Backup,
             Step::Done
         ]

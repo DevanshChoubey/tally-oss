@@ -6451,10 +6451,11 @@ fn light_shots() -> Vec<Shot> {
             .press(&[(Key::Tab, NONE), (Key::Tab, NONE)])
             .type_text("Mah"),
         setup_shot("setup.features", 1),
-        // Round s29 (UX review F-05): no keyboard step, and no AI step while the release carries
-        // no AI, so Backup is one Enter after Features.
-        setup_shot("setup.backup", 2),
-        setup_shot("setup.done", 3),
+        // Round s42: the Keyboard step is back after Features (no AI step while the release
+        // carries no AI), so Backup is two Enters after Features.
+        setup_shot("setup.keyboard", 2),
+        setup_shot("setup.backup", 3),
+        setup_shot("setup.done", 4),
         // The sample imports a statement for Saptagiri only, so the second row of the chooser (Mula
         // Valley Co-op Bank) is an account with no statement: the empty state
         // (index.html:434 "No statement imported for this account").
@@ -6606,14 +6607,14 @@ fn light_shots() -> Vec<Shot> {
         setup_shot("setup.gstin-error", 0)
             .click_named("State")
             .click_named_scrolling("24 Gujarat", "01 Jammu and Kashmir")
-            .expect_bar("Company setup", "Setup, step 2 of 5"),
+            .expect_bar("Company setup", "Setup, step 2 of 6"),
         // The company step with Registration type set to Composition by clicks (no key opens the
         // list): the CMP-02 category, Manufacturer first, replaces the GST filing choice
         // (index.html setup.company-composition).
         setup_shot("setup.company-composition", 0)
             .click_named("Registration type")
             .click_named("Composition")
-            .expect_bar("Company setup", "Setup, step 2 of 5"),
+            .expect_bar("Company setup", "Setup, step 2 of 6"),
         // A company with masters and no voucher: Home as it opens (index.html home.empty).
         shot("home.empty", &[]).on(Fixture::New),
         // The worker is held, so the first refresh of the tiles never answers: the skeleton.

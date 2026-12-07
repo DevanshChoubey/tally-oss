@@ -216,7 +216,7 @@ impl Wizard {
         read_probe::<T>(&self.ctx, name).unwrap_or_else(|| panic!("no layout probe named {name}"))
     }
 
-    /// Frames until the background create has finished and Done (step 5 of 5) is on screen.
+    /// Frames until the background create has finished and Done (step 6 of 6) is on screen.
     ///
     /// The wait is bounded by wall-clock time, not by a count of frames: creating the company file
     /// is real disk work (a sqlite file, with fsync) that takes 0.15 s alone but more than the old
@@ -224,13 +224,13 @@ impl Wizard {
     /// share the disk and the cores. That run failed at 8.975 s with the wizard still on step 6.
     fn wait_for_done(&mut self) {
         let deadline = Instant::now() + CREATE_DEADLINE;
-        while self.bar_name() != "Setup, step 5 of 5" && Instant::now() < deadline {
+        while self.bar_name() != "Setup, step 6 of 6" && Instant::now() < deadline {
             std::thread::sleep(Duration::from_millis(2));
             self.frame(vec![]);
         }
         assert_eq!(
             self.bar_name(),
-            "Setup, step 5 of 5",
+            "Setup, step 6 of 6",
             "the company was not created"
         );
     }
@@ -287,10 +287,10 @@ fn company_script(file: &str) -> Vec<Event> {
 fn the_key_bar_names_the_step_and_lists_enter_esc_and_tab() {
     let mut w = Wizard::new();
     // index.html:1891: [['','Setup, step N of M'],['Enter','Continue'],['Esc','Back'],
-    // ['Tab','Next field']]. Start is step 1 of the 5 setupSteps() while the release carries no
-    // AI (round s29, UX review F-05: no keyboard step, no AI step).
+    // ['Tab','Next field']]. Start is step 1 of the 6 setupSteps() while the release carries no
+    // AI (round s29, UX review F-05: no AI step; round s42: the keyboard step is back).
     let expected = vec![
-        KeyHint::new("", "Setup, step 1 of 5"),
+        KeyHint::new("", "Setup, step 1 of 6"),
         KeyHint::new("Enter", "Continue"),
         KeyHint::new("Esc", "Back"),
         KeyHint::new("Tab", "Next field"),
@@ -300,11 +300,11 @@ fn the_key_bar_names_the_step_and_lists_enter_esc_and_tab() {
     // (index.html:913, renderKeys), so the name must come from there too.
     assert_eq!(
         w.screen.key_bar_name(&ledgerly_app::i18n::Tr::default()),
-        "Setup, step 1 of 5"
+        "Setup, step 1 of 6"
     );
     w.script(vec![key(Key::Enter)]);
     // Company is the second of the STEPS (index.html:1855).
-    assert_eq!(w.bar_name(), "Setup, step 2 of 5");
+    assert_eq!(w.bar_name(), "Setup, step 2 of 6");
 }
 
 #[test]
@@ -494,17 +494,18 @@ fn the_capture_script_reaches_done_where_launch_cards_and_go_to_home_are_drawn()
     w.script(vec![key(Key::Enter)]);
     assert_eq!(
         w.bar_name(),
-        "Setup, step 3 of 5",
+        "Setup, step 3 of 6",
         "the capture script stops short"
     );
-    // Features, then Backup's Finish creates the company (round s29: no keyboard or AI step).
-    w.script(vec![key(Key::Enter), key(Key::Enter)]);
+    // Features, Keyboard, then Backup's Finish creates the company (round s42: the keyboard step
+    // is back; no AI step).
+    w.script(vec![key(Key::Enter), key(Key::Enter), key(Key::Enter)]);
     w.wait_for_done();
     let painted = w.script(vec![]);
     let t = light();
 
     // index.html:1860: on Done every earlier step is passed.
-    for i in 0..4 {
+    for i in 0..5 {
         let marker: Rect = w.probe(&format!("setup.rail.marker.{i}"));
         let (fill, _) = painted.marker(marker).expect("no marker");
         assert_eq!(fill, t.ok, "step {i} is not drawn as passed on Done");
@@ -556,11 +557,11 @@ fn the_capture_script_reaches_done_where_launch_cards_and_go_to_home_are_drawn()
     );
     // The card is as tall as its taller column. On Done that is the rail (derived from
     // index.html:334-336: 18 + 5 rows of 8 + 22 + 8 + 18 = 226, plus the two border points;
-    // five rows since round s29 removed the keyboard and AI steps; the mock's light capture of
-    // setup.done measures the card from y 79 to y 308), not the page.
+    // round s42: six rows, the keyboard step back, one more 38-point row, so 264 plus the border;
+    // the mock's light capture of setup.done measures the card from y 79 to y 343), not the page.
     let card: Rect = w.probe("setup.card");
     assert!(
-        (card.height() - 228.0).abs() < 4.0,
+        (card.height() - 266.0).abs() < 4.0,
         "the card is {} tall",
         card.height()
     );
@@ -579,8 +580,13 @@ fn on_done_m_opens_masters_as_its_launch_card_says() {
     let path = fresh_path("s5_setup_keys.ledgerly");
     let mut w = Wizard::new();
     w.script(company_script(path.to_str().unwrap()));
-    // Company, Features, then Backup's Finish (round s29: no keyboard or AI step).
-    w.script(vec![key(Key::Enter), key(Key::Enter), key(Key::Enter)]);
+    // Company, Features, Keyboard, then Backup's Finish (round s42: the keyboard step is back).
+    w.script(vec![
+        key(Key::Enter),
+        key(Key::Enter),
+        key(Key::Enter),
+        key(Key::Enter),
+    ]);
     w.wait_for_done();
     // index.html:1889: on Done, M opens the masters (`m={M:hashFor('masters','ledgers'),..}`).
     let (_, action) = w.frame(vec![key(Key::M)]);
@@ -631,7 +637,7 @@ fn the_state_hint_sits_under_state_and_the_gstin_keeps_its_own() {
     // (setup.hint.gstin_blank) where the GSTIN label starts.
     let mut w = Wizard::new();
     let painted = w.script(vec![key(Key::Enter)]);
-    assert_eq!(w.bar_name(), "Setup, step 2 of 5");
+    assert_eq!(w.bar_name(), "Setup, step 2 of 6");
     let state = text_rect(&painted, "State");
     let gstin = text_rect(&painted, "GSTIN");
     let state_hint = text_rect(&painted, "Choose the state.");
@@ -680,4 +686,33 @@ fn a_disabled_continue_says_why_beside_it() {
         painted.texts_in(reason),
         ["Choose the state the company is in."]
     );
+}
+
+/// Round s42: the Keyboard step (mock `setup.keyboard`) offers the two presets, Down moves to the
+/// standard desktop keys, and the new company is created on the preset chosen
+/// (`Company::keyboard_preset`, round s35), so it opens on those keys. Ledgerly's own feature
+/// (spec section 7); provenance: derived from the mock's step.
+#[test]
+fn the_keyboard_step_creates_the_company_on_the_preset_chosen() {
+    let path = fresh_path("s42_setup_keys.ledgerly");
+    let mut w = Wizard::new();
+    w.script(company_script(path.to_str().unwrap()));
+    // Company, then Features: the Keyboard step is the fourth.
+    let painted = w.script(vec![key(Key::Enter), key(Key::Enter)]);
+    assert_eq!(w.bar_name(), "Setup, step 4 of 6");
+    for title in ["Classic accountant keys", "Standard desktop keys"] {
+        assert!(
+            painted.texts.iter().any(|(text, _, _)| text == title),
+            "the step has no {title} card"
+        );
+    }
+    assert_eq!(w.screen.preset(), "classic", "classic is chosen at first");
+    w.script(vec![key(Key::ArrowDown)]);
+    assert_eq!(w.screen.preset(), "standard");
+    // Keyboard, then Backup's Finish.
+    w.script(vec![key(Key::Enter), key(Key::Enter)]);
+    w.wait_for_done();
+    let api = ledgerly_api::Api::open(&path).unwrap();
+    let books = api.books().unwrap().value().unwrap().clone();
+    assert_eq!(books.company.keyboard_preset.as_deref(), Some("standard"));
 }
