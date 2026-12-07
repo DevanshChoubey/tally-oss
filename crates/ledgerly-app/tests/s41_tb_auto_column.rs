@@ -21,9 +21,9 @@ use ledgerly_api::{
     Api, ApiError, ColumnSpec, Command, Detail, ReportFilter, ReportKind, ReportParams,
 };
 use ledgerly_app::screens::report_view::auto_column::AutoColumns;
-use ledgerly_app::screens::report_view::{ReportSource, ReportViewScreen, ViewCell};
+use ledgerly_app::screens::report_view::{ReportSource, ReportViewScreen, ViewCell, ViewKey};
 use ledgerly_app::worker::ApiWorker;
-use ledgerly_app::{AppCtx, Screen};
+use ledgerly_app::{AppCtx, Screen, ScreenAction};
 use ledgerly_core::{
     Clock, CompanyId, Date, GroupId, LedgerId, Outcome, Paise, Period, SignedAmount, StateCode,
     VoucherId,
@@ -423,4 +423,127 @@ fn a_groups_drill_shows_its_group_summarys_columns_and_none_brings_it_back() {
     screen.set_auto_columns(AutoColumns::None);
     settle(&mut screen, &worker);
     assert_eq!(screen.report().columns, single);
+}
+
+/// Selects the row on show labelled `label` whose key `wanted` accepts, and presses Enter on it.
+fn enter_on(
+    screen: &mut ReportViewScreen,
+    label: &str,
+    wanted: impl Fn(&ViewKey) -> bool,
+) -> Box<dyn Screen> {
+    // The rows on show (the mock layouts redraw the engine's rows), walked with the cursor.
+    let found = (0..500).find(|&i| {
+        screen.select(i);
+        screen.selected() == i
+            && screen
+                .selected_row()
+                .is_some_and(|r| r.label == label && r.key.as_ref().is_some_and(&wanted))
+    });
+    let Some(index) = found else {
+        let shown: Vec<_> = (0..500)
+            .map_while(|i| {
+                screen.select(i);
+                (screen.selected() == i).then(|| screen.selected_row().cloned())
+            })
+            .collect();
+        panic!("no row {label} on show: {shown:?}");
+    };
+    screen.select(index);
+    match screen.drill() {
+        ScreenAction::Push(next) => next,
+        ScreenAction::Stay | ScreenAction::Replace(_) | ScreenAction::Pop => {
+            panic!("the drill opened nothing: {:?}", screen.notice())
+        }
+    }
+}
+
+/// Draws a drilled screen for a bounded number of frames, until its report has arrived; its
+/// title then. A drill whose report never arrives (an `Unsupported` answer) keeps the pending
+/// title, "Report".
+fn drilled_title(mut screen: Box<dyn Screen>, worker: ApiWorker) -> String {
+    let mut app = AppCtx {
+        api: Some(worker),
+        ..AppCtx::default()
+    };
+    let ctx = egui::Context::default();
+    let tr = ledgerly_app::i18n::Tr::default();
+    let mut title = screen.title(&tr);
+    for _ in 0..600 {
+        let out = ctx.run_ui(RawInput::default(), |ui| {
+            let _stay = screen.ui(ui, &mut app);
+        });
+        out.drop_without_applying_deltas();
+        title = screen.title(&tr);
+        if title != "Report" {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    title
+}
+
+fn is_ledger(key: &ViewKey) -> bool {
+    matches!(key, ViewKey::Ledger(_))
+}
+
+#[test]
+fn enter_on_a_ledger_of_the_monthly_trial_balance_opens_its_vouchers_in_one_column() {
+    // provenance: derived, round s43. The ledger report has no columns, so a ledger opened from
+    // a report with Auto Column opens in one column (remote.rs `drill_params`); before round s42
+    // the drill passed Monthly on and the engine answered Unsupported, so the report never came.
+    // A drill level reads as the name drilled (`drill_title`): "Cash".
+    let worker = ApiWorker::spawn(setup("s43_tb_monthly_drill.ledgerly")).unwrap();
+    let period = Period::new(date!(2026 - 04 - 01), date!(2026 - 05 - 31)).unwrap();
+    let mut screen = ReportViewScreen::worker(ReportSource::worker(trial_balance(period))).unwrap();
+    settle(&mut screen, &worker);
+    screen.set_auto_columns(AutoColumns::Monthly);
+    settle(&mut screen, &worker);
+    let next = enter_on(&mut screen, "Cash", is_ledger);
+    assert_eq!(drilled_title(next, worker), "Cash");
+}
+
+#[test]
+fn enter_on_a_ledger_of_the_monthly_balance_sheet_opens_its_vouchers_in_one_column() {
+    // provenance: derived, round s43, as the trial balance test above.
+    let worker = ApiWorker::spawn(setup("s43_bs_monthly_drill.ledgerly")).unwrap();
+    let period = Period::new(date!(2026 - 04 - 01), date!(2026 - 05 - 31)).unwrap();
+    let mut params = trial_balance(period);
+    params.kind = ReportKind::BalanceSheet;
+    let mut screen = ReportViewScreen::worker(ReportSource::worker(params)).unwrap();
+    settle(&mut screen, &worker);
+    screen.set_auto_columns(AutoColumns::Monthly);
+    settle(&mut screen, &worker);
+    let next = enter_on(&mut screen, "Cash", is_ledger);
+    assert_eq!(drilled_title(next, worker), "Cash");
+}
+
+#[test]
+fn enter_on_a_ledger_of_a_monthly_group_summary_opens_its_vouchers_in_one_column() {
+    // provenance: derived, round s43 (mock `balance-sheet.group-monthly`: a group's drill with
+    // Auto Column); a ledger opened from it opens in one column, titled by its name.
+    let worker = ApiWorker::spawn(setup("s43_group_monthly_drill.ledgerly")).unwrap();
+    let mut screen = ReportViewScreen::worker(ReportSource::worker(cash_group_summary())).unwrap();
+    settle(&mut screen, &worker);
+    screen.set_auto_columns(AutoColumns::Monthly);
+    settle(&mut screen, &worker);
+    let next = enter_on(&mut screen, "Cash", is_ledger);
+    assert_eq!(drilled_title(next, worker), "Cash");
+}
+
+#[test]
+fn enter_on_a_group_of_the_monthly_balance_sheet_opens_its_ledgers_in_one_column() {
+    // provenance: derived, round s43. The group ledgers report has no columns either, so a group
+    // opened from a report with Auto Column opens in one column, titled by the group's name.
+    let worker = ApiWorker::spawn(setup("s43_bs_monthly_group_drill.ledgerly")).unwrap();
+    let period = Period::new(date!(2026 - 04 - 01), date!(2026 - 05 - 31)).unwrap();
+    let mut params = trial_balance(period);
+    params.kind = ReportKind::BalanceSheet;
+    let mut screen = ReportViewScreen::worker(ReportSource::worker(params)).unwrap();
+    settle(&mut screen, &worker);
+    screen.set_auto_columns(AutoColumns::Monthly);
+    settle(&mut screen, &worker);
+    let next = enter_on(&mut screen, "Current Assets", |k| {
+        matches!(k, ViewKey::Group(_))
+    });
+    assert_eq!(drilled_title(next, worker), "Current Assets");
 }

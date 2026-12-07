@@ -953,11 +953,21 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   `.group-monthly`): the head's Auto Column button and the key bar name it, as the mock does. The
   drill is the group ledgers report (GSTIN, Opening, Debit, Credit, Closing), which has no columns;
   with Monthly or Quarterly it shows the group summary's columns above (one level down, a Debit and
-  Credit pair per column), and None brings the group ledgers back. A ledger opened from it opens in
-  one column (`tests/s41_tb_auto_column.rs`).
-- **FIX** the group ledgers report's Monthly and Comparative columns, the ledger reports', the other Auto Column choices the page lists (daily, weekly, fortnightly, stock
-  valuation methods, member companies), filters and other scenarios than Actual: each is
-  Unsupported with its reason.
+  Credit pair per column), and None brings the group ledgers back
+  (`s41_tb_auto_column.rs::a_groups_drill_shows_its_group_summarys_columns_and_none_brings_it_back`).
+  Ours (the pages are silent): a ledger or group opened from any report with Auto Column (the
+  trial balance, the balance sheet, a group's drill) opens in one column, since the ledger and
+  group ledgers reports have no columns; before round s42 the trial balance's and balance sheet's
+  drills passed Monthly on and the engine refused them. Tests (round s43, each seen failing with
+  the one-column line reverted): `s41_tb_auto_column.rs::enter_on_a_ledger_of_the_monthly_trial_balance_opens_its_vouchers_in_one_column`,
+  `::enter_on_a_ledger_of_the_monthly_balance_sheet_opens_its_vouchers_in_one_column`,
+  `::enter_on_a_group_of_the_monthly_balance_sheet_opens_its_ledgers_in_one_column` and
+  `::enter_on_a_ledger_of_a_monthly_group_summary_opens_its_vouchers_in_one_column`.
+- **FIX** in the engine, the group ledgers report's Monthly and Comparative columns (the app's
+  group drill shows the group summary's columns instead, see above, so a user never meets the
+  refusal there), the ledger reports' columns, the other Auto Column choices the page lists
+  (daily, weekly, fortnightly, stock valuation methods, member companies), filters and other
+  scenarios than Actual: each is Unsupported with its reason.
   Round s32 audit: our own feature, not a missing source; it waits for a round.
 - Built in s25 (app): the Cost Category Summary opens from the palette ("Cost Category Summary",
   mock `cost-centres.default`); Enter on a centre opens its break-up (`cost-centres.breakup`). On the
