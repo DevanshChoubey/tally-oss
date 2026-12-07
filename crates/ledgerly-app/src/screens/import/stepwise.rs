@@ -5,8 +5,13 @@
 //! (`Api::commit_prepared_import`); the reconcile step is the check against the other app
 //! ([`super::check`]); see [`super::ImportWizard::hand_over_pull`].
 //!
+//! The live read runs with a [`PullWatch`] (per-part counts while it runs) and a cancel token
+//! (Esc while reading, round s47). An exported XML file (round s47) is found by its name
+//! (`Api::find_in_export_file`) and read and mapped in one go (`Api::prepare_tally_export_file`),
+//! with no counts, no cancel and no check afterwards.
+//!
 //! The wizard's own pull, map, commit and reconcile requests are not run here: the import's API
-//! reads and maps in one call, with no progress or per-item report (`design/PARITY-GAPS.md`).
+//! reads and maps in one call, with no per-item report (`design/PARITY-GAPS.md`).
 //! Such a request is answered with a failure that says so, never left waiting.
 
 use std::path::PathBuf;
@@ -80,6 +85,8 @@ pub(super) struct Stepwise {
     cancel: CancelToken,
     /// The counts of the last read, shared with the worker while it reads.
     watch: Option<Arc<PullWatch>>,
+    /// The last read was of an exported file (round s47): no counts, no cancel, no check.
+    pub(super) from_file: bool,
     write: Latest<Result<Outcome<ImportSummary>, String>>,
     /// The handed-over pull.
     pub(super) pull: StepPull,
@@ -114,13 +121,19 @@ impl Stepwise {
                         )))
                     }
                 }
+                // Round s47: the offline path (spec 6.7 step 5).
                 ImportRequest::Detect {
-                    source: ImportSource::Export(_),
-                } => wizard.detect_result(Err(DetectError::Other(
-                    "reading an exported file step by step is not available yet; use the XML \
-                     file import above"
-                        .to_owned(),
-                ))),
+                    source: ImportSource::Export(path),
+                } => {
+                    if let Some(worker) = worker {
+                        self.start_file(worker, path);
+                        Ok(())
+                    } else {
+                        wizard.detect_result(Err(DetectError::Other(
+                            "no company file is open to import into".to_owned(),
+                        )))
+                    }
+                }
                 ImportRequest::Pull { .. } => wizard.pull_failed(NOT_RUN.to_owned()),
                 ImportRequest::Map { .. } => wizard.map_failed(NOT_RUN.to_owned()),
                 ImportRequest::Commit { .. } => wizard.commit_failed(NOT_RUN.to_owned()),
@@ -136,6 +149,40 @@ impl Stepwise {
             api.find_tally_companies_http(&host, port).map_err(|e| {
                 format!("could not list the companies of the other app at {host}:{port}: {e}")
             })
+        });
+    }
+
+    /// The detect of an exported file: the file, by its name, with the period.
+    fn start_file(&mut self, worker: &ApiWorker, path: PathBuf) {
+        self.period = None;
+        self.asked = crate::ui::shown_path::shown_path(&path);
+        self.latest.start(worker, move |api| {
+            api.find_in_export_file(&path)
+                .map_err(|e| format!("could not open the exported file {}: {e}", path.display()))
+        });
+    }
+
+    /// Reads and maps the exported file at `path`, writing nothing. A file is read in one go,
+    /// so there is nothing to count or cancel half way.
+    pub(super) fn read_file(&mut self, worker: Option<&ApiWorker>, path: PathBuf) {
+        let Some(worker) = worker else {
+            self.pull = StepPull::Failed("no company file is open to import into".to_owned());
+            return;
+        };
+        self.pull = StepPull::Reading;
+        self.from_file = true;
+        self.watch = None;
+        self.read.start(worker, move |api| {
+            let result = api.prepare_tally_export_file(&path).map_err(|e| {
+                ReadFail::Failed(format!(
+                    "could not read the exported file {}: {e}",
+                    path.display()
+                ))
+            });
+            ReadDone {
+                result,
+                capture: api.tally_capture_folder(),
+            }
         });
     }
 
@@ -157,6 +204,7 @@ impl Stepwise {
             return;
         };
         self.pull = StepPull::Reading;
+        self.from_file = false;
         self.cancel = CancelToken::new();
         let cancel = self.cancel.clone();
         let watch = Arc::new(PullWatch::new());
@@ -188,7 +236,7 @@ impl Stepwise {
     /// Esc while reading: the read stops before its next request. Nothing else is stopped: the
     /// write is one change and runs to its end.
     pub(super) fn cancel_read(&mut self) {
-        if matches!(self.pull, StepPull::Reading) {
+        if matches!(self.pull, StepPull::Reading) && !self.from_file {
             self.cancel.cancel();
             self.pull = StepPull::Cancelling;
         }

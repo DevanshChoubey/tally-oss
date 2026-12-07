@@ -2597,6 +2597,27 @@
    "description": "Step 2 of 5: the running app at the host and port of the one-step form (localhost:9000) answered with two companies; the first is picked. The period is the books' own, from their start to the end of this financial year, and is not chosen. Enter pulls, Up and Down choose, Esc goes back to Detect."
   },
   {
+   "id": "import.wizard-file-chosen",
+   "kind": "happy",
+   "hash": "screen=import&state=wizard-file-chosen",
+   "title": "Step-by-step import from a file, chosen",
+   "description": "Step 2 of 5: Read exported file named the file; it is listed by its file name with the period the import uses (the books' own). Enter reads it; Esc goes back."
+  },
+  {
+   "id": "import.wizard-file-reading",
+   "kind": "loading",
+   "hash": "screen=import&state=wizard-file-reading",
+   "title": "Step-by-step import from a file, reading",
+   "description": "Step 3 of 5: the file is read and mapped in one go on this computer, with the parsers and the mapping of the running-app path. Nothing is written yet."
+  },
+  {
+   "id": "import.wizard-file-imported",
+   "kind": "happy",
+   "hash": "screen=import&state=wizard-file-imported",
+   "title": "Step-by-step import from a file, imported",
+   "description": "Step 4 of 5, done: the file's import written as one change. There is no other app to check against here: when it runs, Check against the other app on the import screen compares it. Esc leaves."
+  },
+  {
    "id": "import.wizard-pulling",
    "kind": "loading",
    "hash": "screen=import&state=wizard-pulling",

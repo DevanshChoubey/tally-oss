@@ -1627,8 +1627,21 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   `w3_tally_import.rs` (watched read, cancelled read), `ledgerly-app/tests/s47_import_progress.rs`.
   The one-step import still reports nothing until it finishes (it is the same read; its form has no
   progress area in the mock).
-- **FIX** step by step from an exported XML file (`ImportSource::Export`): not read step by step; the
-  XML file import on the same screen reads the file.
+- **FIXED (round s47)** step by step from an exported XML file (spec 6.7 step 5, the offline path):
+  Read exported file lists the file by its name with the import period (`Api::find_in_export_file`),
+  Enter reads and maps it writing nothing (`Api::prepare_tally_export_file`, through
+  `ledgerly_tally_bridge::import::import_export_file` / `repull_export_file`: the live pull's parsers
+  and mapping, so the same company live and as a file gives the same events), the map step and
+  Enter write it as one change. The live rules hold: a first import only into a new, empty company,
+  a pull again matched by GUID with a backup first; vouchers outside the period are left out and
+  named. A file is read in one go, so it shows no per-part counts and has no Cancel; there is no
+  running app to check against afterwards (the mock's `import.wizard-file-imported` says so). A
+  file holding both non-zero openings and vouchers warns that its openings are taken as given: the
+  export screen's "Export closing balance as opening balance" (help.tallysolutions.com/export-data-in-tally/,
+  read 2026-12-07) is not recorded in the file, and with Yes they would count twice. Tests:
+  `ledgerly-tally-bridge/tests/w3_import.rs` (file), `ledgerly-api/tests/w3_tally_import.rs`
+  (exported file), `ledgerly-app/tests/s47_import_file.rs`. Mock `import.wizard-file-chosen`,
+  `-file-reading`, `-file-imported`.
 - **DELIBERATE** the step-by-step pull offers no later first year: the period starts at the books'
   beginning (`import_range`), as the one-step import's does. The other app's opening balances come
   as at its own start, so vouchers from a later year alone would leave the earlier years' movements

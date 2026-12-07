@@ -240,8 +240,30 @@ impl ImportScreen {
         self.stepwise.period
     }
 
+    /// Sets the step-by-step path's exported file field.
+    pub fn set_export_path(&mut self, path: &str) {
+        path.clone_into(&mut self.export_path);
+    }
+
+    /// Read exported file: the file named in the field is listed to choose (round s47, the
+    /// offline path of spec 6.7 step 5), as [`ImportScreen::look_for_app`] lists a running app's
+    /// companies.
+    pub fn read_export_file(&mut self, worker: Option<&ApiWorker>) {
+        let result = self.open_export();
+        self.note_result(result);
+        let host = self.direct.host.trim().to_owned();
+        self.stepwise.run(&mut self.wizard, worker, &host);
+    }
+
     /// Enter on the choose step: the chosen company is read and mapped, writing nothing.
     fn pull_chosen(&mut self, worker: Option<&ApiWorker>) -> Result<(), ImportError> {
+        if let ImportSource::Export(path) = self.wizard.source() {
+            let path = path.clone();
+            let file = self.wizard.hand_over_pull()?;
+            self.direct.company.clone_from(&file);
+            self.stepwise.read_file(worker, path);
+            return Ok(());
+        }
         let host = self.direct.host.trim().to_owned();
         let Ok(port) = self.direct.port.trim().parse::<u16>() else {
             self.notice = Some(format!(
@@ -259,7 +281,8 @@ impl ImportScreen {
 
     /// Enter after the import was written: step 5, the check against the other app.
     fn check_pulled(&mut self, worker: Option<&ApiWorker>) -> Result<(), ImportError> {
-        if !matches!(self.stepwise.pull, StepPull::Imported(_)) {
+        // A file has no running app to check against (the mock's `import.wizard-file-imported`).
+        if !matches!(self.stepwise.pull, StepPull::Imported(_)) || self.stepwise.from_file {
             return Ok(());
         }
         self.wizard.hand_over_reconcile()?;
@@ -383,7 +406,10 @@ impl ImportScreen {
                 self.look_for_app(worker);
                 return ScreenAction::Stay;
             }
-            Click::OpenExport => self.open_export(),
+            Click::OpenExport => {
+                self.read_export_file(worker);
+                return ScreenAction::Stay;
+            }
             Click::Select(i) => self.wizard.select_company(i),
             Click::StartPull => self.pull_chosen(worker),
             Click::ToCheck => self.check_pulled(worker),
@@ -466,6 +492,11 @@ impl ImportScreen {
 }
 
 impl ImportScreen {
+    /// The step-by-step source is an exported file.
+    fn is_file(&self) -> bool {
+        matches!(self.wizard.source(), ImportSource::Export(_))
+    }
+
     /// Enter imports (the file while the file form is where the user works, else the one-step
     /// import), Ctrl+O chooses the file, Alt+R checks the books against the other app and Ctrl+P
     /// prints the check shown. None of them acts while the check's print preview is open.
@@ -538,8 +569,9 @@ impl ImportScreen {
             Step::Map if handed => {
                 let enter = match self.stepwise.pull {
                     StepPull::Mapped(_) => Some(Click::Write),
-                    StepPull::Imported(_) => Some(Click::ToCheck),
-                    StepPull::Idle
+                    StepPull::Imported(_) if !self.stepwise.from_file => Some(Click::ToCheck),
+                    StepPull::Imported(_)
+                    | StepPull::Idle
                     | StepPull::Reading
                     | StepPull::Cancelling
                     | StepPull::Cancelled(_)
@@ -603,22 +635,31 @@ impl ImportScreen {
         let esc_done = KeyHint::new("Esc", tr.lit("Done"));
         match self.wizard.step() {
             Step::ChooseCompany => Some(vec![
-                KeyHint::new("Enter", tr.lit("Pull this company")),
+                KeyHint::new(
+                    "Enter",
+                    tr.lit(if self.is_file() {
+                        "Read this file"
+                    } else {
+                        "Pull this company"
+                    }),
+                ),
                 KeyHint::new("Up/Down", tr.lit("Choose")),
                 KeyHint::new("Esc", tr.t("chrome.back")),
             ]),
             Step::Pull | Step::Map if handed => Some(match self.stepwise.pull {
+                StepPull::Reading if self.stepwise.from_file => Vec::new(),
                 StepPull::Reading => vec![KeyHint::new("Esc", tr.lit("Cancel"))],
                 StepPull::Idle | StepPull::Cancelling | StepPull::Writing => Vec::new(),
-                StepPull::Cancelled(_) => vec![KeyHint::new("Esc", tr.t("chrome.back"))],
                 StepPull::Mapped(_) => vec![
                     KeyHint::new("Enter", tr.lit("Import")),
                     KeyHint::new("Esc", tr.t("chrome.back")),
                 ],
+                StepPull::Imported(_) if self.stepwise.from_file => vec![esc_done],
                 StepPull::Imported(_) => {
                     vec![KeyHint::new("Enter", tr.t("import.check.key")), esc_done]
                 }
-                StepPull::Refused(_)
+                StepPull::Cancelled(_)
+                | StepPull::Refused(_)
                 | StepPull::Failed(_)
                 | StepPull::WriteRefused(_)
                 | StepPull::WriteFailed(_) => vec![KeyHint::new("Esc", tr.t("chrome.back"))],
@@ -665,8 +706,16 @@ impl ImportScreen {
                 Step::Pull | Step::Map if self.wizard.handed_over() => {
                     let company = self.direct.company.as_str();
                     let counts = self.stepwise.counts().unwrap_or_default();
+                    let from_file = self.stepwise.from_file;
                     panel(ui, |ui| {
-                        draw_handed_pull(ui, company, &self.stepwise.pull, &counts, clicks);
+                        draw_handed_pull(
+                            ui,
+                            company,
+                            &self.stepwise.pull,
+                            &counts,
+                            from_file,
+                            clicks,
+                        );
                     });
                 }
                 Step::Reconcile if self.wizard.handed_over() => {
@@ -1052,14 +1101,13 @@ fn draw_detect(
             ui,
             &crate::i18n::lit("Uses the host and port of the one-step form above."),
         );
-        // The one-step import reads over HTTP only, so the exported file is not read step by
-        // step yet; the XML file import above reads it.
+        // Round s47: the offline path (spec 6.7 step 5), the mock's `import.wizard-file-chosen`.
         labelled_field(
             ui,
             &crate::i18n::lit("Exported XML file"),
             export_path,
             &crate::i18n::lit("path of the exported file"),
-            false,
+            can_look,
         );
         ui.add_space(8.0);
         if kit_button(
@@ -1067,16 +1115,14 @@ fn draw_detect(
             &crate::i18n::lit("Read exported file"),
             None,
             ButtonKind::Secondary,
-            false,
+            usable && !export_path.trim().is_empty(),
         ) {
             clicks.push(Click::OpenExport);
         }
-        ui.add_space(10.0);
-        note(
+        meta(
             ui,
-            NoteKind::Info,
             &crate::i18n::lit(
-                "Step by step from an exported file is not available yet: use the XML file import above.",
+                "A file the other app exported with its masters and vouchers (a transactions export with its dependent masters), read with the same rules as a running app.",
             ),
         );
         match wizard.detect_state() {
@@ -1321,10 +1367,13 @@ fn nav(
 /// uses (the books' own, not chosen; see `design/PARITY-GAPS.md`), Pull
 /// this company and Back.
 fn draw_choose(ui: &mut Ui, wizard: &ImportWizard, found: &Stepwise, clicks: &mut Vec<Click>) {
-    heading(
-        ui,
-        &crate::i18n::tf("import.wizard.companies_at", &[("at", &found.asked)]),
-    );
+    let file = matches!(wizard.source(), ImportSource::Export(_));
+    let key = if file {
+        "import.wizard.in_file"
+    } else {
+        "import.wizard.companies_at"
+    };
+    heading(ui, &crate::i18n::tf(key, &[("at", &found.asked)]));
     ui.add_space(6.0);
     for (i, name) in wizard.companies().iter().enumerate() {
         if choice_row(ui, name.as_str(), wizard.selected() == Some(i)).clicked() {
@@ -1349,7 +1398,11 @@ fn draw_choose(ui: &mut Ui, wizard: &ImportWizard, found: &Stepwise, clicks: &mu
     ui.horizontal(|ui| {
         if kit_button(
             ui,
-            &crate::i18n::lit("Pull this company"),
+            &crate::i18n::lit(if file {
+                "Read this file"
+            } else {
+                "Pull this company"
+            }),
             Some("Enter"),
             ButtonKind::Primary,
             wizard.selected().is_some(),
@@ -1369,6 +1422,66 @@ fn draw_choose(ui: &mut Ui, wizard: &ImportWizard, found: &Stepwise, clicks: &mu
     });
 }
 
+/// The read while it runs (the mock's `import.wizard-pulling` and `-pull-cancelling`), or a file
+/// being read and mapped in one go (`import.wizard-file-reading`, round s47).
+fn draw_reading(
+    ui: &mut Ui,
+    company: &str,
+    pull: &StepPull,
+    counts: &ledgerly_api::PullCounts,
+    from_file: bool,
+    clicks: &mut Vec<Click>,
+) {
+    // Round s47: a file is read and mapped in one go (the mock's `import.wizard-file-reading`).
+    if from_file {
+        heading(
+            ui,
+            &crate::i18n::tf("import.wizard.reading", &[("company", company)]),
+        );
+        ui.add_space(6.0);
+        note(
+            ui,
+            NoteKind::Info,
+            &crate::i18n::lit("Reading and mapping..."),
+        );
+        ui.add_space(8.0);
+        meta(
+            ui,
+            &crate::i18n::lit(
+                "The file is read and mapped in one go. Nothing is written to the books yet.",
+            ),
+        );
+        return;
+    }
+    let cancelling = matches!(pull, StepPull::Cancelling);
+    heading(
+        ui,
+        &crate::i18n::tf("import.wizard.reading", &[("company", company)]),
+    );
+    ui.add_space(6.0);
+    read_table(ui, counts);
+    ui.add_space(8.0);
+    note(
+        ui,
+        NoteKind::Info,
+        &crate::i18n::lit(if cancelling {
+            "Cancelling: the request already sent finishes first. Nothing is written to the books."
+        } else {
+            "Nothing is written to the books yet. Cancel stops the read and writes nothing."
+        }),
+    );
+    ui.add_space(12.0);
+    if kit_button(
+        ui,
+        &crate::i18n::lit("Cancel"),
+        Some("Esc"),
+        ButtonKind::Secondary,
+        !cancelling,
+    ) {
+        clicks.push(Click::CancelRead);
+    }
+}
+
 /// Steps 3 and 4 as the mock's `import.wizard-pulling`, `-map`, `-map-refused` and `-pulled`: the
 /// read, then what the import writes (counts read by kind and voucher type, the changes, what is
 /// left out) with Import and Back, then the import's own summary with the check and Done. Every
@@ -1378,6 +1491,7 @@ fn draw_handed_pull(
     company: &str,
     pull: &StepPull,
     counts: &ledgerly_api::PullCounts,
+    from_file: bool,
     clicks: &mut Vec<Click>,
 ) {
     let back = |ui: &mut Ui, clicks: &mut Vec<Click>| {
@@ -1394,33 +1508,7 @@ fn draw_handed_pull(
     };
     match pull {
         StepPull::Idle | StepPull::Reading | StepPull::Cancelling => {
-            let cancelling = matches!(pull, StepPull::Cancelling);
-            heading(
-                ui,
-                &crate::i18n::tf("import.wizard.reading", &[("company", company)]),
-            );
-            ui.add_space(6.0);
-            read_table(ui, counts);
-            ui.add_space(8.0);
-            note(
-                ui,
-                NoteKind::Info,
-                &crate::i18n::lit(if cancelling {
-                    "Cancelling: the request already sent finishes first. Nothing is written to the books."
-                } else {
-                    "Nothing is written to the books yet. Cancel stops the read and writes nothing."
-                }),
-            );
-            ui.add_space(12.0);
-            if kit_button(
-                ui,
-                &crate::i18n::lit("Cancel"),
-                Some("Esc"),
-                ButtonKind::Secondary,
-                !cancelling,
-            ) {
-                clicks.push(Click::CancelRead);
-            }
+            draw_reading(ui, company, pull, counts, from_file, clicks);
         }
         StepPull::Cancelled(capture) => {
             heading(
@@ -1476,7 +1564,7 @@ fn draw_handed_pull(
             ui.add_space(6.0);
             note(ui, NoteKind::Info, &crate::i18n::lit("Importing..."));
         }
-        StepPull::Imported(summary) => draw_imported(ui, company, summary, clicks),
+        StepPull::Imported(summary) => draw_imported(ui, company, summary, from_file, clicks),
     }
 }
 
@@ -1565,6 +1653,7 @@ fn draw_imported(
     ui: &mut Ui,
     company: &str,
     summary: &ledgerly_api::ImportSummary,
+    from_file: bool,
     clicks: &mut Vec<Click>,
 ) {
     heading(
@@ -1573,15 +1662,25 @@ fn draw_imported(
     );
     ui.add_space(6.0);
     note(ui, NoteKind::Ok, &summary.to_string());
+    if from_file {
+        ui.add_space(8.0);
+        meta(
+            ui,
+            &crate::i18n::lit(
+                "There is no other app to check against here. When it runs, Check against the other app on the import screen compares the books with its own figures.",
+            ),
+        );
+    }
     ui.add_space(12.0);
     ui.horizontal(|ui| {
-        if button(
-            ui,
-            &crate::i18n::t("import.check.key"),
-            Some("Enter"),
-            ButtonKind::Primary,
-        )
-        .clicked()
+        if !from_file
+            && button(
+                ui,
+                &crate::i18n::t("import.check.key"),
+                Some("Enter"),
+                ButtonKind::Primary,
+            )
+            .clicked()
         {
             clicks.push(Click::ToCheck);
         }

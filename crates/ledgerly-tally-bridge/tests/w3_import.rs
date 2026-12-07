@@ -19,7 +19,9 @@ use ledgerly_core::{CancelToken, Date, Month, Outcome, Period, VoucherTypeId};
 use ledgerly_model::seed_voucher_types::default_voucher_types;
 use ledgerly_model::{BaseVoucherKind, MasterSnapshot};
 use ledgerly_store::Event;
-use ledgerly_tally_bridge::import::{ImportError, import_company, import_range};
+use ledgerly_tally_bridge::import::{
+    ImportError, import_company, import_export_file, import_range,
+};
 use ledgerly_tally_bridge::pull::{MANIFEST_FILE, PullError};
 use ledgerly_tally_bridge::{TallyTransport, TransportError};
 
@@ -431,4 +433,154 @@ fn raw_responses_are_captured_beside_the_import() {
     // the accepted files.
     assert!(dir.path().join(MANIFEST_FILE).is_file());
     assert!(dir.path().join("masters-02-ledgers.xml").is_file());
+}
+
+// ---- Round s47: the offline path (spec 6.7 step 5), read with the same parsers ----
+
+/// The fixture company as one exported file in the import form: masters and vouchers as
+/// `TALLYMESSAGE` children (the form of the help's sample, <https://help.tallysolutions.com/sample-xml/>,
+/// read 2026-11-27), with `extra` vouchers after the two journals.
+fn export_file(extra: &str) -> String {
+    let vouchers: String = two_journals().into_iter().map(|(_, xml)| xml).collect();
+    format!(
+        "<ENVELOPE><HEADER><TALLYREQUEST>Import Data</TALLYREQUEST></HEADER><BODY><IMPORTDATA>\
+         <REQUESTDESC><REPORTNAME>All Masters</REPORTNAME></REQUESTDESC><REQUESTDATA>\
+         <TALLYMESSAGE>{}{}{}</TALLYMESSAGE><TALLYMESSAGE>{vouchers}{extra}</TALLYMESSAGE>\
+         </REQUESTDATA></IMPORTDATA></BODY></ENVELOPE>",
+        groups_xml(),
+        ledgers_xml(),
+        voucher_types_xml()
+    )
+}
+
+#[test]
+fn an_exported_file_maps_to_the_same_events_as_the_live_pull() {
+    // The same company served live and written as a file: the file goes through the same
+    // mapping, so the events are equal (derived: both hold the same masters and vouchers).
+    let dir = tmp();
+    let live = match import_company(
+        &FakeTally::standard(),
+        "Test Traders",
+        period(),
+        dir.path(),
+        &CancelToken::new(),
+    )
+    .unwrap()
+    {
+        Outcome::Value(imported) => imported,
+        Outcome::Unsupported(u) => panic!("{u:?}"),
+    };
+    let file = match import_export_file(export_file("").as_bytes(), "books.xml", period()).unwrap()
+    {
+        Outcome::Value(imported) => imported,
+        Outcome::Unsupported(u) => panic!("{u:?}"),
+    };
+    assert_eq!(file.events, live.events);
+    assert_eq!(file.counts.masters, live.counts.masters);
+    assert_eq!(file.counts.vouchers, live.counts.vouchers);
+    // One file, read as one window.
+    assert_eq!(file.counts.voucher_windows, 1);
+    // The mapping's own warnings are the same; the live pull's check outside the period found
+    // nothing.
+    assert_eq!(file.warnings, live.warnings);
+}
+
+#[test]
+fn a_voucher_outside_the_period_in_a_file_is_left_out_and_named() {
+    // derived: the period is 1 April 2026 to 31 March 2027, so a journal dated 1 March 2026 is
+    // before it, and one dated 2 April 2027 after it; both are left out, as the live pull leaves
+    // out what it finds outside the period, and the events are those of the file without them.
+    let before = journal(
+        "v-0",
+        "20260301",
+        "J-0",
+        &[("Rent", "Yes", "-50.00"), ("Cash", "No", "50.00")],
+    );
+    let after = journal(
+        "v-9",
+        "20270402",
+        "J-9",
+        &[("Rent", "Yes", "-70.00"), ("Cash", "No", "70.00")],
+    );
+    let with = match import_export_file(
+        export_file(&format!("{before}{after}")).as_bytes(),
+        "books.xml",
+        period(),
+    )
+    .unwrap()
+    {
+        Outcome::Value(imported) => imported,
+        Outcome::Unsupported(u) => panic!("{u:?}"),
+    };
+    let without =
+        match import_export_file(export_file("").as_bytes(), "books.xml", period()).unwrap() {
+            Outcome::Value(imported) => imported,
+            Outcome::Unsupported(u) => panic!("{u:?}"),
+        };
+    assert_eq!(with.events, without.events);
+    let messages: Vec<String> = with
+        .warnings
+        .iter()
+        .filter(|w| w.place.starts_with("vouchers dated"))
+        .map(|w| format!("{}: {}", w.place, w.message))
+        .collect();
+    assert_eq!(
+        messages,
+        [
+            "vouchers dated before the import period: 1 voucher(s) dated 2026-03-01 to 2026-03-01 \
+             are outside the import period 2026-04-01 to 2027-03-31 and were not imported",
+            "vouchers dated after the import period: 1 voucher(s) dated 2027-04-02 to 2027-04-02 \
+             are outside the import period 2026-04-01 to 2027-03-31 and were not imported",
+        ]
+    );
+}
+
+#[test]
+fn a_file_that_is_not_the_other_programs_xml_is_an_error_naming_it() {
+    let out = import_export_file(b"not xml at all", "books.xml", period());
+    match out {
+        Err(ImportError::Pull(
+            PullError::Masters { file, .. } | PullError::Vouchers { file, .. },
+        )) => {
+            assert_eq!(file, "books.xml");
+        }
+        other => panic!("expected a read error naming the file, got {other:?}"),
+    }
+}
+
+#[test]
+fn a_file_with_openings_and_vouchers_says_how_the_openings_are_taken() {
+    // The export option "Export closing balance as opening balance" is not in the file
+    // (https://help.tallysolutions.com/export-data-in-tally/, read 2026-12-07), so a file with
+    // both says how its openings are taken; one with openings and no vouchers does not.
+    let with_opening = export_file("").replace(
+        "<OPENINGBALANCE>0</OPENINGBALANCE></LEDGER>",
+        "<OPENINGBALANCE>-250.00</OPENINGBALANCE></LEDGER>",
+    );
+    assert_ne!(with_opening, export_file(""));
+    let opened = match import_export_file(with_opening.as_bytes(), "books.xml", period()).unwrap() {
+        Outcome::Value(imported) => imported,
+        Outcome::Unsupported(u) => panic!("{u:?}"),
+    };
+    let places: Vec<&str> = opened.warnings.iter().map(|w| w.place.as_str()).collect();
+    assert!(places.contains(&"opening balances"), "{places:?}");
+    let note = opened
+        .warnings
+        .iter()
+        .find(|w| w.place == "opening balances" && w.message.contains("Export closing balance"))
+        .expect("the note on how openings are taken");
+    assert!(note.message.contains("set to No"), "{}", note.message);
+    let plain = match import_export_file(export_file("").as_bytes(), "books.xml", period()).unwrap()
+    {
+        Outcome::Value(imported) => imported,
+        Outcome::Unsupported(u) => panic!("{u:?}"),
+    };
+    assert!(
+        plain
+            .warnings
+            .iter()
+            .all(|w| !w.message.contains("Export closing balance")),
+        "{:?}",
+        plain.warnings
+    );
 }

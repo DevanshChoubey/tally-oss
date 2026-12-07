@@ -355,6 +355,36 @@ fn fake_refused_server_port() -> &'static str {
     PORT.get_or_init(|| fake_server_mode(39421, "-10000.00", FakeMode::StockVoucher))
 }
 
+/// Round s47: a file exported from the other app (the import form, `TALLYMESSAGE` children) with
+/// the fake app's company and one journal, written once into the temporary folder; its path.
+fn fake_export_file_path() -> &'static str {
+    static PATH: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    PATH.get_or_init(|| {
+        // Under the capture's home folder, so the screen shows `~/Documents/...` as the mock does.
+        let documents = std::path::Path::new(SETUP_HOME).join("Documents");
+        let _ = std::fs::create_dir_all(&documents);
+        let path = std::fs::canonicalize(&documents)
+            .unwrap_or(documents)
+            .join("godavari-transactions.xml");
+        let text = "<ENVELOPE><HEADER><TALLYREQUEST>Import Data</TALLYREQUEST></HEADER><BODY>\
+            <IMPORTDATA><REQUESTDATA><TALLYMESSAGE>\
+            <GROUP NAME=\"Current Assets\"><GUID>g-ca</GUID><ALTERID>1</ALTERID><NAME>Current Assets</NAME></GROUP>\
+            <GROUP NAME=\"Cash-in-Hand\"><GUID>g-cih</GUID><ALTERID>2</ALTERID><NAME>Cash-in-Hand</NAME><PARENT>Current Assets</PARENT></GROUP>\
+            <LEDGER NAME=\"Cash\"><GUID>l-c</GUID><ALTERID>3</ALTERID><NAME>Cash</NAME><PARENT>Cash-in-Hand</PARENT><OPENINGBALANCE>0</OPENINGBALANCE></LEDGER>\
+            <LEDGER NAME=\"Capital\"><GUID>l-k</GUID><ALTERID>3</ALTERID><NAME>Capital</NAME><PARENT>Capital Account</PARENT><OPENINGBALANCE>0</OPENINGBALANCE></LEDGER>\
+            <VOUCHERTYPE NAME=\"Journal\"><GUID>vt-j</GUID><ALTERID>4</ALTERID><NAME>Journal</NAME></VOUCHERTYPE>\
+            </TALLYMESSAGE><TALLYMESSAGE>\
+            <VOUCHER VCHTYPE=\"Journal\" ACTION=\"Create\"><GUID>v-1</GUID><ALTERID>9</ALTERID><DATE>20260615</DATE>\
+            <VOUCHERTYPENAME>Journal</VOUCHERTYPENAME><VOUCHERNUMBER>J-1</VOUCHERNUMBER>\
+            <ALLLEDGERENTRIES.LIST><LEDGERNAME>Cash</LEDGERNAME><ISDEEMEDPOSITIVE>Yes</ISDEEMEDPOSITIVE><AMOUNT>-500.00</AMOUNT></ALLLEDGERENTRIES.LIST>\
+            <ALLLEDGERENTRIES.LIST><LEDGERNAME>Capital</LEDGERNAME><ISDEEMEDPOSITIVE>No</ISDEEMEDPOSITIVE><AMOUNT>500.00</AMOUNT></ALLLEDGERENTRIES.LIST>\
+            <ISCANCELLED>No</ISCANCELLED><ISOPTIONAL>No</ISOPTIONAL><ISPOSTDATED>No</ISPOSTDATED><ISINVOICE>No</ISINVOICE></VOUCHER>\
+            </TALLYMESSAGE></REQUESTDATA></IMPORTDATA></BODY></ENVELOPE>";
+        std::fs::write(&path, text).unwrap();
+        path.display().to_string()
+    })
+}
+
 /// How a fake other app answers beyond its plain company.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum FakeMode {
@@ -8953,6 +8983,31 @@ fn s13_shots() -> Vec<Shot> {
             .press(&[(Key::Enter, NONE)])
             .wait(60)
             .expect_in("Import from another app", "Map", "What the import writes"),
+        // Round s47: step by step from an exported file.
+        shot("import.wizard-file-chosen", &[palette])
+            .query("Import from another app")
+            .then(&[(Key::Enter, NONE)])
+            .on(Fixture::Blank)
+            .click_named_scrolling("Exported XML file", "XML file")
+            .type_text(fake_export_file_path())
+            .click_named_scrolling("Read exported file", "XML file")
+            .wait(60)
+            .expect_in("Import from another app", "Choose a company", "godavari-transactions.xml"),
+        shot("import.wizard-file-imported", &[palette])
+            .query("Import from another app")
+            .then(&[(Key::Enter, NONE)])
+            .on(Fixture::Blank)
+            .click_named_scrolling("Exported XML file", "XML file")
+            .type_text(fake_export_file_path())
+            .click_named_scrolling("Read exported file", "XML file")
+            .wait(60)
+            .expect_in("Import from another app", "Choose a company", "godavari-transactions.xml")
+            .press(&[(Key::Enter, NONE)])
+            .wait(60)
+            .expect_in("Import from another app", "Map", "What the import writes")
+            .press(&[(Key::Enter, NONE)])
+            .wait(60)
+            .expect_bar("Import from another app", "Imported"),
         shot("import.wizard-pulled", &[palette])
             .query("Import from another app")
             .then(&[(Key::Enter, NONE)])

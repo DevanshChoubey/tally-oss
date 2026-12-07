@@ -269,6 +269,9 @@ Coordinator ruling (2026-12-07): a table that scrolls sideways keeps the ledger'
 | Behaviour | Mock state | App |
 |---|---|---|
 | Step-by-step import, step 2: companies found at the one-step form's host and port, the books' period shown (round s46) | import.wizard-detected | built (s46_import_stepwise) |
+| Step-by-step import from an exported file, step 2: the file by its name with the period (round s47) | import.wizard-file-chosen | built |
+| Step-by-step import from an exported file, step 3: read and mapped in one go (round s47) | import.wizard-file-reading | built; no app capture (the read of a small file ends before a frame is drawn) |
+| Step-by-step import from an exported file, done: no other app to check against (round s47) | import.wizard-file-imported | built |
 | Step-by-step import, step 3: the chosen company is read and mapped, nothing written; one row per part with the count read; Esc cancels (rounds s46, s47) | import.wizard-pulling | built (round s47: app capture from a fake app that holds its fourth voucher window) |
 | Step-by-step import, step 3: Esc while reading; the request already sent finishes first (round s47) | import.wizard-pull-cancelling | built |
 | Step-by-step import, step 3: the read cancelled; nothing written, the replies stay in the capture folder (round s47) | import.wizard-pull-cancelled | built |

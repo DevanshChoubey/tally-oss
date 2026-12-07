@@ -776,6 +776,9 @@ body.reduce-motion .skel{animation:none;background-image:none}
 {"id":"import.print-preview","kind":"happy","hash":"screen=import&state=print-preview","title":"Check against the other app, print preview","description":"Ctrl+P on the check: every line of every year with ours, theirs and the result, then what is not compared, with the print settings and Save as PDF."},
 {"id":"import.failed","kind":"error","hash":"screen=import&state=failed","title":"Import, failed with a reason","description":"The other app could not be read; the error names the company, the host and port, and the cause. Nothing is written."},
 {"id":"import.wizard-detected","kind":"happy","hash":"screen=import&state=wizard-detected","title":"Step-by-step import, companies found","description":"Step 2 of 5: the running app at the host and port of the one-step form (localhost:9000) answered with two companies; the first is picked. The period is the books' own, from their start to the end of this financial year, and is not chosen. Enter pulls, Up and Down choose, Esc goes back to Detect."},
+{"id":"import.wizard-file-chosen","kind":"happy","hash":"screen=import&state=wizard-file-chosen","title":"Step-by-step import from a file, chosen","description":"Step 2 of 5: Read exported file named the file; it is listed by its file name with the period the import uses (the books' own). Enter reads it; Esc goes back."},
+{"id":"import.wizard-file-reading","kind":"loading","hash":"screen=import&state=wizard-file-reading","title":"Step-by-step import from a file, reading","description":"Step 3 of 5: the file is read and mapped in one go on this computer, with the parsers and the mapping of the running-app path. Nothing is written yet."},
+{"id":"import.wizard-file-imported","kind":"happy","hash":"screen=import&state=wizard-file-imported","title":"Step-by-step import from a file, imported","description":"Step 4 of 5, done: the file's import written as one change. There is no other app to check against here: when it runs, Check against the other app on the import screen compares it. Esc leaves."},
 {"id":"import.wizard-pulling","kind":"loading","hash":"screen=import&state=wizard-pulling","title":"Step-by-step import, reading","description":"Step 3 of 5: the chosen company is read from the other app, masters first (one row per kind, with the count read), then the vouchers in date windows (the vouchers read so far and the last date read), then the check for vouchers outside the period, and mapped. Nothing is written to the books yet. Esc cancels."},
 {"id":"import.wizard-pull-cancelling","kind":"loading","hash":"screen=import&state=wizard-pull-cancelling","title":"Step-by-step import, cancelling the read","description":"Step 3 of 5: Esc was pressed while reading. The request already sent finishes first (the read stops between requests); nothing is written to the books."},
 {"id":"import.wizard-pull-cancelled","kind":"empty","hash":"screen=import&state=wizard-pull-cancelled","title":"Step-by-step import, read cancelled","description":"Step 3 of 5: the read stopped. Nothing was written to the books; the other app's replies read so far stay in the capture folder beside the company file. Esc goes back to the choice."},
@@ -6526,7 +6529,7 @@ function printPaperCheck(){
    reconciliation come from the engine and the other app's own report in the app; here they are
    illustrative. */
 function impWizard(st){
-  const at={'wizard-detected':1,'wizard-pulling':2,'wizard-pull-cancelling':2,'wizard-pull-cancelled':2,'wizard-map':3,'wizard-map-refused':3,'wizard-pulled':3,'wizard-reconcile':4}[st];
+  const at={'wizard-detected':1,'wizard-file-chosen':1,'wizard-file-reading':2,'wizard-file-imported':3,'wizard-pulling':2,'wizard-pull-cancelling':2,'wizard-pull-cancelled':2,'wizard-map':3,'wizard-map-refused':3,'wizard-pulled':3,'wizard-reconcile':4}[st];
   const steps=`<ol style="display:flex;flex-wrap:wrap;gap:18px;list-style:none;padding:0;margin:0 0 14px" aria-label="Import steps">${IMP_STEPS.map((l,n)=>`<li class="${n===at?'':'t2'}" ${n===at?'aria-current="step"':''}><b>${n<at?ic('check'):n+1}</b> ${l}</li>`).join('')}</ol>`;
   const head=phead([['Home',hashFor('home')],['Import from another app',hashFor('import')],['Step by step']],'Import from another app','Step '+(at+1)+' of 5 · '+IMP_STEPS[at]+' · everything is read on this computer');
   let body='';
@@ -6536,6 +6539,25 @@ function impWizard(st){
      <table class="t" style="margin-top:8px"><thead><tr><th>Company</th></tr></thead><tbody>${cos.map((c,i)=>`<tr class="${i===0?'sel':''}" data-row="${i}"><td>${esc(c)}</td></tr>`).join('')}</tbody></table>
      <p class="meta" style="margin-top:12px">Vouchers from 1 Apr 2026 to 31 Mar 2027: the books' own period, from their start to the end of this financial year.</p>
      <div class="actions" style="margin-top:12px"><button class="btn primary" data-go="${hashFor('import','wizard-pulling')}">Pull this company ${kb('Enter')}</button><button class="btn" data-go="${hashFor('import')}">Back ${kb('Esc')}</button></div></div>`;
+  }
+  /* Round s47: step by step from an exported file (spec 6.7 step 5). */
+  const IMP_FILE='godavari-transactions.xml';
+  if(st==='wizard-file-chosen'){
+    body=`<div class="card pad"><h2>In the file ~/Documents/${IMP_FILE}</h2>
+     <table class="t" style="margin-top:8px"><thead><tr><th>File</th></tr></thead><tbody><tr class="sel" data-row="0"><td>${esc(IMP_FILE)}</td></tr></tbody></table>
+     <p class="meta" style="margin-top:12px">Vouchers from 1 Apr 2026 to 31 Mar 2027: the books' own period, from their start to the end of this financial year.</p>
+     <div class="actions" style="margin-top:12px"><button class="btn primary" data-go="${hashFor('import','wizard-file-reading')}">Read this file ${kb('Enter')}</button><button class="btn" data-go="${hashFor('import')}">Back ${kb('Esc')}</button></div></div>`;
+  }
+  if(st==='wizard-file-reading'){
+    body=`<div class="card pad"><h2>Reading ${esc(IMP_FILE)}</h2>
+     ${impNote('info','Reading and mapping...')}
+     <p class="meta" style="margin-top:8px">The file is read and mapped in one go. Nothing is written to the books yet.</p></div>`;
+  }
+  if(st==='wizard-file-imported'){
+    body=`<div class="card pad"><h2>Imported ${esc(IMP_FILE)}</h2>
+     ${impNote('ok','Imported from the file "'+IMP_FILE+'" exported from the other program: 6 changes committed.\nVouchers of 2026-04-01 to 2027-03-31 were read from the file. Vouchers dated outside that period are not in this import.')}
+     <p class="meta" style="margin-top:8px">There is no other app to check against here. When it runs, Check against the other app on the import screen compares the books with its own figures.</p>
+     <div class="actions" style="margin-top:12px"><button class="btn" data-go="${hashFor('home')}">Done ${kb('Esc')}</button></div></div>`;
   }
   if(st==='wizard-pulling'||st==='wizard-pull-cancelling'){
     /* Round s47: one row per part, in the order the read takes them. Counts are what was read so
@@ -6618,14 +6640,15 @@ SCREENS.import={title:'Import from another app',default:'default',
   const detect = `<div class="card pad" style="margin-top:12px"><h2>Step by step, with a report</h2><p class="meta">Ledgerly looks for a running app on this computer, port 9000, or reads an XML file exported from your previous accounting app. Nothing is sent anywhere else.</p>
     <div class="actions" style="margin-top:10px"><button class="btn" ${noCo||running||checking?'disabled':''} data-go="${hashFor('import','wizard-detected')}">Look for a running app</button></div>
     <p class="meta" style="margin-top:6px">Uses the host and port of the one-step form above.</p>
-    <div class="fld" style="margin-top:12px"><label>Exported XML file</label><input placeholder="path of the exported file" disabled></div>
-    <div class="actions" style="margin-top:8px"><button class="btn" disabled>Read exported file</button></div>
-    ${impNote('info','Step by step from an exported file is not available yet: use the XML file import above.')}</div>`;
+    <div class="fld" style="margin-top:12px"><label>Exported XML file</label><input placeholder="path of the exported file" ${dis}></div>
+    <div class="actions" style="margin-top:8px"><button class="btn" ${noCo||running||checking?'disabled':''} data-go="${hashFor('import','wizard-file-chosen')}">Read exported file</button></div>
+    <p class="meta" style="margin-top:6px">A file the other app exported with its masters and vouchers (a transactions export with its dependent masters), read with the same rules as a running app.</p></div>`;
   const steps=`<ol style="display:flex;flex-wrap:wrap;gap:18px;list-style:none;padding:0;margin:0 0 14px" aria-label="Import steps">${IMP_STEPS.map((l,n)=>`<li class="${n===0?'':'t2'}" ${n===0?'aria-current="step"':''}><b>${n+1}</b> ${l}</li>`).join('')}</ol>`;
   return phead([['Home',hashFor('home')],['Import from another app']],'Import from another app','Bring your masters and vouchers in from another accounting app. Everything is read on this computer, and a report shows what moved.')
    + steps + noCoBlock + direct + fileCard + detect;
  },
  key(k,e,st){if(st==='wizard-detected'&&k==='Enter'){go(hashFor('import','wizard-pulling'));return true}
+  if(st==='wizard-file-chosen'&&k==='Enter'){go(hashFor('import','wizard-file-reading'));return true}
   if(st==='wizard-map'&&k==='Enter'){go(hashFor('import','wizard-pulled'));return true}
   if(st==='wizard-pulled'&&k==='Enter'){go(hashFor('import','wizard-reconcile'));return true}
   if(st==='wizard-reconcile'&&k==='Ctrl+P'){go(hashFor('import','print-preview'));return true}
@@ -6633,6 +6656,9 @@ SCREENS.import={title:'Import from another app',default:'default',
   if(k==='Ctrl+P'&&(st==='checked'||st==='checked-clean')){go(hashFor('import','print-preview'));return true}return false},
  back(){return hashFor('setup','welcome')},
  keys(st){if(st==='wizard-detected')return [['','Choose a company'],['Enter','Pull this company'],['Up/Down','Choose'],['Esc','Back']];
+  if(st==='wizard-file-chosen')return [['','Choose a company'],['Enter','Read this file'],['Esc','Back']];
+  if(st==='wizard-file-reading')return [['','Reading']];
+  if(st==='wizard-file-imported')return [['','Imported'],['Esc','Done']];
   if(st==='wizard-pulling')return [['','Reading'],['Esc','Cancel']];
   if(st==='wizard-pull-cancelling')return [['','Cancelling']];
   if(st==='wizard-pull-cancelled')return [['','Read cancelled'],['Esc','Back']];
