@@ -359,7 +359,7 @@ impl StockNoteScreen {
             let caption = match self.focus {
                 NoteField::Party => "Ledgers",
                 NoteField::Tracking(..) => "Tracking numbers",
-                NoteField::Order(..) => "Order numbers",
+                NoteField::Order(..) | NoteField::OrderNos => "Order numbers",
                 NoteField::Godown(..) => "Godowns",
                 NoteField::Batch(..) => "Batches",
                 NoteField::Date
@@ -426,7 +426,7 @@ impl StockNoteScreen {
     fn forget_picks(&mut self) {
         self.pick = 0;
         match self.focus {
-            NoteField::Party => self.draft.party = None,
+            NoteField::Party => self.forget_party(),
             NoteField::Item(i) => {
                 if let Some(row) = self.draft.rows.get_mut(i) {
                     row.item = None;
@@ -444,6 +444,7 @@ impl StockNoteScreen {
             }
             NoteField::Date
             | NoteField::Number
+            | NoteField::OrderNos
             | NoteField::Order(..)
             | NoteField::Due(..)
             | NoteField::Tracking(..)
@@ -588,6 +589,30 @@ impl StockNoteScreen {
                     },
                 );
             });
+            // Round s44, mock `stock-note.order-nos`: the orders picked, on a row of their own.
+            if self.shows_order_nos() {
+                sheet::head_row(ui, |ui| {
+                    sheet::fld(
+                        ui,
+                        total,
+                        2,
+                        |ui| sheet::caption(ui, &crate::i18n::lit("Order No(s)"), None),
+                        |ui| {
+                            // The box shows the picks; they change only through the list.
+                            let mut shown = self.order_nos.join(", ");
+                            field(
+                                ui,
+                                cx,
+                                base.with("order-nos"),
+                                NoteField::OrderNos,
+                                &mut shown,
+                                ("Order No(s)", "End of List"),
+                                false,
+                            );
+                        },
+                    );
+                });
+            }
         });
     }
 
@@ -666,7 +691,11 @@ impl StockNoteScreen {
             NoteField::SpreadGodown(i, k)
             | NoteField::SpreadQty(i, k)
             | NoteField::SpreadRate(i, k) => Some((i, Some(k))),
-            NoteField::Date | NoteField::Number | NoteField::Party | NoteField::Narration => None,
+            NoteField::Date
+            | NoteField::Number
+            | NoteField::Party
+            | NoteField::OrderNos
+            | NoteField::Narration => None,
         };
         // Each row, then its line's further godown allocations under it (round s34).
         let shown: Vec<(usize, Option<usize>)> = self

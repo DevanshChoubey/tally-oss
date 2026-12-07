@@ -254,3 +254,9 @@ TallyPrime help (help.tallysolutions.com, pages fetched and body text extracted 
 
 Primary sources for the app's own behaviour: `crates/ledgerly-app/src/**` (the files named in
 each row above) and `crates/ledgerly-api/src/tally_import.rs`.
+
+## Round s44 (2026-12-07): Order No(s) in a note's head
+
+| App screen or state | Mock state | Status |
+|---|---|---|
+| Delivery or receipt note, Order No(s) list in the head: End of List, then the party's pending orders; a picked order fills a line per pending item | stock-note.order-nos | covered |

@@ -2827,11 +2827,11 @@ Open, with the reason:
   `ledgerly-model/tests/s43_port.rs`, `s23_export_invoice_screen.rs::a_listed_port_code_shows_its_ports_name`,
   seen failing). An unlisted code is taken as typed, with no name under it: no product page read
   says a code outside the master is refused.
-- **FIX** picking the port from the Port Codes list on the export head: the code is still typed.
-  Round s43 finding, for the coordinator: no product page read shows a list to pick from; the
-  GSTR-1 data capture page (read 2026-12-07) says the code is "entered in the Statutory Details
-  screen", and the export e-invoice page (read 2026-12-07) names only the Port Code. The list is
-  ours to add (the master is in port.rs); it waits for a round.
+- **NOT BUILT** picking the port from the Port Codes list on the export head: the code is typed.
+  No product page read shows a port list to pick from: the GSTR-1 data capture page (read
+  2026-12-07) says the code is entered in the Statutory Details screen, and the export e-invoice
+  page (read 2026-12-07) names only the Port Code (coordinator ruling, round s44). The port's
+  name under a listed code stays as built (the FIXED line above).
 - **FIX** the State field of a party outside India is shown as for any party: no product page
   read says how the product shows it, except the UAE's Emirates option (export e-invoice page),
   which is not built.
@@ -3220,13 +3220,24 @@ the receipt note page (<https://help.tallysolutions.com/receipt-note/>) and the 
   the other lines carry none. The sales order page's per-item Order No. on the invoice is not
   offered. The box sits on one row with its pending hint beside it; the mock puts the hint under
   a wider box.
-- **FIX** the delivery note page's "Order No(s)" list in the note's head, which picks several
-  orders at once: each line picks its own order instead. The delivery note
-  (<https://help.tallysolutions.com/delivery-note/>) and receipt note
-  (<https://help.tallysolutions.com/receipt-note/>) pages, checked 2026-12-01, prefill the lines
-  from the order picked there; neither says how several orders are picked.
-  Round s32 audit: the page documents the list: our own feature, not a missing source; it waits for
-  a round.
+- **FIXED (round s44)** the Order No(s) list in a delivery or receipt note's head (mock
+  `stock-note.order-nos`). The delivery note (<https://help.tallysolutions.com/delivery-note/>)
+  and receipt note (<https://help.tallysolutions.com/receipt-note/>) pages, read again 2026-12-07:
+  the order is selected under Order No(s) in the party details, and the lines' stock item details
+  and Order No. are then prefilled. Enter on a party with an order the engine lists as pending
+  opens the list: End of List, then the party's pending orders. Enter on an order picks it and
+  adds a line for each item the engine lists as pending on it, with its Order No. and the
+  tracking number a typed line takes; Enter on it again unpicks it and drops its lines with
+  nothing typed; a new party does the same for every pick. An alteration shows the stored lines'
+  orders and keeps them. The per-line pick stays. Tests `ledgerly-app/tests/s44_order_nos.rs`
+  (seen failing: `s44-seen-failing/order-nos-stubbed.log`, `order-nos-mutated-forget-and-skip.log`).
+- **DIFFERENT** how several orders are picked under Order No(s): neither page says, so each Enter
+  on an order picks or unpicks it and End of List leaves the list (our choice).
+- **NOT BUILT** the quantity and rate on a line filled from Order No(s): they stay to be typed.
+  The receipt note page (read 2026-12-07) says the quantity and rate are filled from the purchase
+  order, but not whether the ordered or the pending quantity is meant, nor which rate when the
+  order holds the item at two rates; the engine's order outstandings carry no rate. Waits for a
+  source (or an observation of the product).
 
 ### Price levels and price lists (round s25, engine, API and CLI)
 

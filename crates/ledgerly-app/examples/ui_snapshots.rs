@@ -7552,6 +7552,8 @@ fn light_shots() -> Vec<Shot> {
             .wait(20)
             .type_text("Kisan")
             .press(&[(Key::Enter, NONE)])
+            .wait(20)
+            .press(&[(Key::Enter, NONE)])
             .type_text("Drip kit")
             .press(&[(Key::Enter, NONE)])
             .wait(30)
@@ -7587,9 +7589,21 @@ fn light_shots() -> Vec<Shot> {
         .expect_bar("SO/0001", "Voucher SO/0001")
         .on(Fixture::GodavariOrders),
         // A second delivery note to the party: the Order No. list offers SO/0001, 6 still pending.
+        // Round s44: Enter on the party opens the head's Order No(s) list; End of List leaves it.
+        shot("stock-note.order-nos", &[(Key::F8, Modifiers::ALT)])
+            .wait(20)
+            .type_text("Kisan")
+            .press(&[(Key::Enter, NONE)])
+            .wait(20)
+            .press(&[(Key::ArrowDown, NONE), (Key::Enter, NONE)])
+            .wait(20)
+            .expect("Delivery Note", None)
+            .on(Fixture::GodavariOrders),
         shot("stock-note.against-order", &[(Key::F8, Modifiers::ALT)])
             .wait(20)
             .type_text("Kisan")
+            .press(&[(Key::Enter, NONE)])
+            .wait(20)
             .press(&[(Key::Enter, NONE)])
             .type_text("Drip kit")
             .press(&[(Key::Enter, NONE)])
