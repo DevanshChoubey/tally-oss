@@ -3633,6 +3633,13 @@
    "description": "A company with two godowns: Enter on the item opens Stock Item Allocations, one godown and its quantity per row; Enter on an empty godown ends the list and the line takes the total quantity."
   },
   {
+   "id": "sales-invoice.cost-centres",
+   "kind": "happy",
+   "hash": "screen=sales-invoice&state=cost-centres",
+   "title": "Sales invoice, cost centres of an item line",
+   "description": "The sales ledger takes cost centres: Enter on a line's amount opens Cost centres for that line's value, a centre and its part per row, as the voucher entry screen does. Enter on an empty centre accepts. The parts are kept with the line, and the Sales line the invoice posts takes the centres of all its lines."
+  },
+  {
    "id": "godown-summary.default",
    "kind": "happy",
    "hash": "screen=godown-summary&state=default",

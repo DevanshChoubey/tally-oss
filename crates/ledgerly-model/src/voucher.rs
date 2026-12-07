@@ -280,6 +280,13 @@ pub struct LineRefs {
     /// order no longer counts it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub preclose: Option<Preclose>,
+    /// The cost centres of an item invoice line's value (round s47): the Cost Centre
+    /// Allocations of the line's sales or purchase ledger, made for the item after the ledger is
+    /// chosen (<https://help.tallysolutions.com/tally-prime/sales-process/salesperson-details-collection-commission-tally/>,
+    /// read 2026-12-07). In each category the parts add up to the line's amount; the ledger line
+    /// the invoice posts takes the parts of all its lines. Empty on every line stored before.
+    #[serde(default, skip_serializing_if = "ThinVec::is_empty")]
+    pub cost: ThinVec<CostAllocation>,
 }
 
 impl LineRefs {
@@ -292,6 +299,7 @@ impl LineRefs {
             && self.due.is_none()
             && self.cost_allocation.is_none()
             && self.preclose.is_none()
+            && self.cost.is_empty()
     }
 }
 

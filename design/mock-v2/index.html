@@ -924,6 +924,7 @@ body.reduce-motion .skel{animation:none;background-image:none}
 {"id": "start.switch", "kind": "happy", "hash": "screen=start&state=switch", "title": "Switch company (F3)", "description": "Every company in the data folder and the ones opened lately, A to Z, the open one marked; an encrypted file shows its file name; Enter opens the selected one."},
  {"id":"start.switch-empty","kind":"empty","hash":"screen=start&state=switch-empty","title":"Switch company, with no other","description":"F3 with no other company in the data folder: it says so and offers to create one or open a file."},
 {"id": "sales-invoice.godown-allocation", "kind": "happy", "hash": "screen=sales-invoice&state=godown-allocation", "title": "Sales invoice, Stock Item Allocations", "description": "A company with two godowns: Enter on the item opens Stock Item Allocations, one godown and its quantity per row; Enter on an empty godown ends the list and the line takes the total quantity."},
+{"id": "sales-invoice.cost-centres", "kind": "happy", "hash": "screen=sales-invoice&state=cost-centres", "title": "Sales invoice, cost centres of an item line", "description": "The sales ledger takes cost centres: Enter on a line's amount opens Cost centres for that line's value, a centre and its part per row, as the voucher entry screen does. Enter on an empty centre accepts. The parts are kept with the line, and the Sales line the invoice posts takes the centres of all its lines."},
 {"id": "godown-summary.default", "kind": "happy", "hash": "screen=godown-summary&state=default", "title": "Godown summary", "description": "Closing stock in each godown from the stock engine: quantity only where the godown's items share a unit, value always; the total is the stock summary's."},
 {"id": "godown-summary.detailed", "kind": "happy", "hash": "screen=godown-summary&state=detailed", "title": "Godown summary, detailed", "description": "Alt+F1: the items under each godown with their closing quantity, unit, rate and value."},
 {"id": "sales-invoice.batch-allocation", "kind": "happy", "hash": "screen=sales-invoice&state=batch-allocation", "title": "Sales invoice, batch allocation", "description": "An item kept in batches: Enter on the item opens Stock Item Allocations with the batch, its manufacturing date and the quantity per row; an existing batch shows its own date, and the list offers the item's batches and New Number."},
@@ -1986,6 +1987,11 @@ const INV_SEED={
  /* Round s25: a company with a second godown, Store Room (GODOWNS below). Enter on the item opens Stock Item Allocations:
     godown and quantity per row, End of List on an empty godown, and the line's quantity is the sum
     (help.tallysolutions.com/tally/inventory-storage-using-godowns-locations-tally/ and the godowns FAQ, read 2026-11-29). */
+ /* Round s47: the sales ledger has cost centres applicable. Enter on the amount of a line opens its Cost Centre
+    Allocations, as the sales page's item invoice does after the sales ledger is chosen for the item
+    (help.tallysolutions.com/tally-prime/sales-process/salesperson-details-collection-commission-tally/, read 2026-12-07):
+    67 x 505.00 = 33,835.00, split 20,000.00 to Pune and 13,835.00 to Nashik. */
+ 'cost-centres':{party:'sgt',date:'21-11-2026',lines:[['lat16',25,R(3850)],['noz6',67,R(505)]],itemCost:['noz6',R(33835),[['Pune',R(20000)],['Nashik',R(13835)]]]},
  'godown-allocation':{party:'sgt',date:'21-11-2026',lines:[['lat16',25,R(3850)],['noz6',67,R(505)],['spr16',null,null]],alloc:[['Main Location',30]]},
  /* Round s25: an item kept in batches with the date of manufacturing tracked (BATCH_KIT below), in a company with one godown.
     Enter on the item opens Stock Item Allocations: "Select an active Batch or create a New Number", the Mfg Dt. and the
@@ -2085,6 +2091,15 @@ function asVoucherSheet(){
      <div class="taxrow tot"><span class="lab">Invoice total ${prov('eng','engine')}</span><span class="num">${inr(inv.total)}</span></div></div></div></div></div>`;
 }
 /* Stock Item Allocations (round s25): the rows typed so far, then an empty row with the godown list open. */
+/* Cost centres of an item line (round s47): the popup of payment.cost-centres for the line's value. */
+function itemCostPop([id,amt,rows]){const it=ITEM[id];
+  return `<div class="pop" style="right:40px;top:250px;width:460px" role="dialog" aria-label="Cost centres"><div class="spread"><h3>Cost centres for Sales, ${esc(it.name)}</h3>${kb('Esc')}</div>
+   <p class="meta" style="margin:4px 0 8px">Opened because the sales or purchase ledger takes cost centres. The parts must add up to the line, ${inr(amt)}. Enter on an empty centre accepts.</p>
+   <div class="fld" style="margin-bottom:8px"><label>Cost category</label><input value="${esc(COST_CATS[0])}" aria-label="Cost category"></div>
+   <table class="t"><thead><tr><th>Cost centre</th><th class="num">Amount</th></tr></thead><tbody>
+   ${rows.map(c=>`<tr class="sel"><td>${esc(c[0])}</td><td class="num">${inr(c[1])}</td></tr>`).join('')}
+   <tr><td><input class="flow" id="cost-next" value="" aria-label="Cost centre"></td><td></td></tr></tbody></table>
+   <p class="meta" style="margin-top:6px;color:var(--text-3)">Next centre, or Enter on empty to finish.</p></div>`}
 function allocPop(rows){const it=ITEM.spr16;
   return `<div class="pop" style="right:40px;top:250px;width:480px" role="dialog" aria-label="Stock Item Allocations"><div class="spread"><h3>Stock Item Allocations for ${esc(it.name)}</h3>${kb('Esc')}</div>
    <p class="meta" style="margin:4px 0 8px">The godowns this line's stock goes to or comes from, with the quantity in each. Their quantities make the line's quantity.</p>
@@ -2239,6 +2254,7 @@ SCREENS['sales-invoice']={title:'Sales invoice',default:'default',
      <div class="meta" id="v-after"></div></div>
     <div><div class="taxbox" id="taxbox"></div><div class="words" id="v-words"></div></div></div>
    ${s.alloc?allocPop(s.alloc):''}
+   ${s.itemCost?itemCostPop(s.itemCost):''}
    ${s.batchAlloc?batchPop(s.batchAlloc):''}
    ${st==='save-confirm'?`<div class="note ok" style="margin:0 16px 16px" id="savebar" role="alertdialog">${ic('save')}<span style="flex:1"><b>Save ${INV.no}?</b> Saving checks it again, posts it and records it in the audit log in one step.</span><button class="btn ok" data-cmd="save">Yes ${kb('Enter')}</button><button class="btn" data-cmd="nosave">No ${kb('Esc')}</button></div>`:''}
   </div>`;
@@ -2281,6 +2297,7 @@ SCREENS['sales-invoice']={title:'Sales invoice',default:'default',
   else if(st==='saved'||st==='default'||st==='gst-inter-state'||st==='b2c'||st==='export'||st==='price-level'){const f=$$('#lines .li-item').find(x=>!x.value);(st==='saved'?$('#v-party'):f||$('#v-party')).focus()}
   else if(st==='save-confirm'){$('#savebar .btn.ok').focus()}
   else if(st==='godown-allocation'||st==='batch-allocation'){const g=$('#alloc-next');g&&g.focus()}
+  else if(st==='cost-centres'){const g=$('#cost-next');g&&g.focus()}
   TA.quiet=false;
   if(st==='mode-list')modeList(0);
  },

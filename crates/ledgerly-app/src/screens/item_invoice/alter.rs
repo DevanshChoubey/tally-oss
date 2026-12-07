@@ -294,6 +294,7 @@ fn row_of(
         qty_text: decimal_text(qty),
         rate_text: decimal_text(rate),
         discount_text: discount.map_or_else(String::new, decimal_text),
+        cost: cost_parts(l, masters),
         ..InvoiceRow::default()
     };
     if let Some(f) = forex {
@@ -353,11 +354,30 @@ fn row_of(
     Ok(row)
 }
 
-/// `true` when `refs` carries nothing but a tracking number and an order number.
+/// The cost centres of stored line `l`, by name with their parts (round s47). A part in a
+/// category the screen does not allocate to is put back in its own, so the screen's voucher
+/// differs and the alteration is refused as changing what nobody touched (`faithful`).
+fn cost_parts(l: &InventoryLine, masters: &Masters) -> Vec<super::CostPart> {
+    l.refs
+        .cost
+        .iter()
+        .map(|a| super::CostPart {
+            centre_text: masters
+                .cost_centres
+                .get(&a.centre)
+                .map_or_else(String::new, |c| c.name.clone()),
+            amount_text: plain(a.amount),
+        })
+        .collect()
+}
+
+/// `true` when `refs` carries nothing but a tracking number, an order number and cost centres
+/// (round s47).
 fn only_tracking_and_order(refs: &ledgerly_model::LineRefs) -> bool {
     let bare = ledgerly_model::LineRefs {
         tracking: refs.tracking.clone(),
         order: refs.order.clone(),
+        cost: refs.cost.clone(),
         ..ledgerly_model::LineRefs::default()
     };
     &bare == refs

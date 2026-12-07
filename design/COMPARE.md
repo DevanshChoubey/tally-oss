@@ -1,6 +1,6 @@
 # App against mock
 
-1515 app captures are paired with a mock capture of the same theme and state id. SSIM is 1 for identical images; lower is a bigger difference, and the list runs worst first.
+1518 app captures are paired with a mock capture of the same theme and state id. SSIM is 1 for identical images; lower is a bigger difference, and the list runs worst first.
 
 | Theme | State | SSIM |
 | --- | --- | --- |
@@ -111,6 +111,7 @@
 | hc | ai.purchase-bill.reading | 0.5660 |
 | hc | ai.quick-entry.proposal | 0.5661 |
 | dark | small.balance-sheet.default | 0.5673 |
+| hc | sales-invoice.cost-centres | 0.5674 |
 | hc | home.host-lost | 0.5701 |
 | dark | hi.import.file-transactions | 0.5701 |
 | hc | profit-and-loss.print-failed | 0.5704 |
@@ -426,10 +427,12 @@
 | hc | stock-journal.validation-error | 0.6449 |
 | dark | sales-invoice.validation-error | 0.6449 |
 | hc | debit-note.validation-error | 0.6451 |
+| dark | sales-invoice.cost-centres | 0.6452 |
 | light | stock-summary.provisional | 0.6452 |
 | dark | home.host-lost | 0.6454 |
 | dark | sales-invoice.manual-override | 0.6455 |
 | dark | ai.ai-settings.cloud-edit | 0.6455 |
+| light | sales-invoice.cost-centres | 0.6456 |
 | hc | balance-sheet.ledger-monthly | 0.6456 |
 | dark | payroll.income-tax | 0.6456 |
 | dark | hi.masters.ledgers | 0.6459 |
@@ -2801,6 +2804,18 @@ SSIM 0.5673
 <tr>
 <td><img src="mock-v2/captures/states/dark/small.balance-sheet.default.webp" width="480" alt="mock dark small.balance-sheet.default"></td>
 <td><img src="app-captures/dark/small.balance-sheet.default.webp" width="480" alt="app dark small.balance-sheet.default"></td>
+</tr>
+</table>
+
+## hc / sales-invoice.cost-centres
+
+SSIM 0.5674
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/hc/sales-invoice.cost-centres.webp" width="480" alt="mock hc sales-invoice.cost-centres"></td>
+<td><img src="app-captures/hc/sales-invoice.cost-centres.webp" width="480" alt="app hc sales-invoice.cost-centres"></td>
 </tr>
 </table>
 
@@ -6584,6 +6599,18 @@ SSIM 0.6451
 </tr>
 </table>
 
+## dark / sales-invoice.cost-centres
+
+SSIM 0.6452
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/dark/sales-invoice.cost-centres.webp" width="480" alt="mock dark sales-invoice.cost-centres"></td>
+<td><img src="app-captures/dark/sales-invoice.cost-centres.webp" width="480" alt="app dark sales-invoice.cost-centres"></td>
+</tr>
+</table>
+
 ## light / stock-summary.provisional
 
 SSIM 0.6452
@@ -6629,6 +6656,18 @@ SSIM 0.6455
 <tr>
 <td><img src="mock-v2/captures/states/dark/ai.ai-settings.cloud-edit.webp" width="480" alt="mock dark ai.ai-settings.cloud-edit"></td>
 <td><img src="app-captures/dark/ai.ai-settings.cloud-edit.webp" width="480" alt="app dark ai.ai-settings.cloud-edit"></td>
+</tr>
+</table>
+
+## light / sales-invoice.cost-centres
+
+SSIM 0.6456
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/light/sales-invoice.cost-centres.webp" width="480" alt="mock light sales-invoice.cost-centres"></td>
+<td><img src="app-captures/light/sales-invoice.cost-centres.webp" width="480" alt="app light sales-invoice.cost-centres"></td>
 </tr>
 </table>
 

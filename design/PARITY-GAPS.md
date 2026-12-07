@@ -1067,10 +1067,27 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   each opens the engine's report in the report viewer (`tests/s32_ledger_breakup.rs`).
   **DELIBERATE** the product asks for the ledger after Ledger Break-up is chosen; the palette is
   the app's picker, as it is for each bank's reconciliation.
-- **FIX** in the app: the item invoice does not open cost centres; a line there is saved without
-  them. (Round s45 check: the rest of this line was stale. More than one cost category on a line
-  is built: the popup's Cost category box is typed and picked, round s34, mock
-  `payment.cost-category-pick`, `voucher_entry/cost.rs`.)
+- **FIXED (round s47)** the item invoice opens cost centres: when the sales or purchase ledger has
+  cost centres applicable, Enter at the end of a stock line opens Cost centres for that line's
+  value (mock `sales-invoice.cost-centres`), with the voucher entry popup's rules (a centre and its
+  part per row, the first part offered the line and each next one what is left, Enter on an empty
+  centre accepts, at least one part, Esc back to the line). The item invoice's Cost Centre
+  Allocations are made for each item after its sales ledger
+  (help.tallysolutions.com/tally-prime/sales-process/salesperson-details-collection-commission-tally/,
+  read 2026-12-07). The parts are kept with the line (`LineRefs::cost`, checked like a ledger
+  line's: each category adds up to the item line), and the sales line the invoice posts takes the
+  parts of all its lines, centre by centre (`ledgerly-api` `item_ledger_cost`, for GST and
+  no-GST invoices), so the cost centre reports read them. Item lines on one ledger that are
+  allocated in a category and others that are not are refused by name (the posted line cannot
+  carry part of itself); the screen never makes such an invoice, since every line on a ledger
+  that takes cost centres is allocated. An alteration opens the parts as typed. Tests:
+  `ledgerly-model/tests/s25_cost_allocations.rs` (item lines), `ledgerly-api/tests/s47_item_cost.rs`,
+  `ledgerly-app/tests/u5_item_invoice.rs` (cost centres).
+- **FIX** the item invoice's popup allocates in the company's first cost category only; the voucher
+  entry popup's Cost category box (round s34) is not on it, so a company with more than one
+  category cannot allocate an item line in another category there.
+- **FIX** the accounting-invoice mode of the invoice screen (particulars) saves its ledgers without
+  cost centres; the voucher entry screen allocates them.
 
 ### Multiple currencies (round s26, engine, API, CLI and app)
 

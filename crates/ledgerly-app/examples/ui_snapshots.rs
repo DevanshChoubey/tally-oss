@@ -782,6 +782,9 @@ enum Fixture {
     /// ([`ledgerly_sample::cost_centres::create_with_cost_centres`]): the mock's
     /// `cost-centres.*` and `payment.cost-centres`.
     GodavariCost,
+    /// [`Fixture::GodavariCost`] with the Sales ledger taking cost centres (round s47): the mock's
+    /// `sales-invoice.cost-centres`.
+    GodavariSalesCost,
     /// The sample company with the dollar, a Standard Rate of 84 on the sample's today, a Dollar
     /// Account and a bill of Gulf Agro Imports in dollars
     /// ([`ledgerly_sample::forex::create_with_forex`]): the mock's `forex.default`.
@@ -997,6 +1000,26 @@ impl Fixture {
                         .unwrap(),
                 )
             }
+            Fixture::GodavariSalesCost => {
+                let path = dir.join("snapshot-sales-cost.ledgerly");
+                let _removed = std::fs::remove_file(&path);
+                let mut api =
+                    ledgerly_sample::cost_centres::create_with_cost_centres(&path, sample_clock())
+                        .unwrap();
+                let ledgerly_core::Outcome::Value(books) = api.books().unwrap() else {
+                    panic!("the sample's books are not readable");
+                };
+                let mut sales = books
+                    .masters
+                    .ledgers
+                    .values()
+                    .find(|l| l.name == "Sales")
+                    .cloned()
+                    .unwrap();
+                sales.cost_centres_applicable = true;
+                run(&mut api, Command::AlterLedger(sales));
+                Some(api)
+            }
             Fixture::GodavariForex => {
                 let path = dir.join("snapshot-forex.ledgerly");
                 let _removed = std::fs::remove_file(&path);
@@ -1131,6 +1154,7 @@ impl Fixture {
                     | Fixture::PayrollStatutoryOff
                     | Fixture::GodavariMonthly
                     | Fixture::GodavariCost
+                    | Fixture::GodavariSalesCost
                     | Fixture::GodavariForex
                     | Fixture::GodavariForexExport
                     | Fixture::GodavariForexClass
@@ -1293,6 +1317,7 @@ impl Fixture {
             | Fixture::PayrollStatutoryOff
             | Fixture::GodavariMonthly
             | Fixture::GodavariCost
+            | Fixture::GodavariSalesCost
             | Fixture::GodavariForex
             | Fixture::GodavariForexExport
             | Fixture::GodavariForexClass
@@ -6843,6 +6868,31 @@ fn light_shots() -> Vec<Shot> {
         .press(&[(Key::Enter, NONE)])
         .expect("Sales invoice", None)
         .on(Fixture::GodavariGodowns),
+        // Round s47: the mock's `sales-invoice.cost-centres`. The Sales ledger takes cost centres:
+        // the end of each line opens its cost centres. The first line goes all to Pune; the
+        // second is split 20,000.00 to Pune and what is left to Nashik, and the keyboard is on
+        // the empty third centre.
+        invoice_line(
+            invoice_line(
+                godavari_invoice("sales-invoice.cost-centres", "Shree Ganesh", "27", ""),
+                "Drip lateral",
+                "25",
+                "3850",
+            )
+            .type_text("Pune")
+            .press(&[(Key::Enter, NONE), (Key::Enter, NONE), (Key::Enter, NONE)]),
+            "Brass nozzle",
+            "67",
+            "505",
+        )
+        .type_text("Pune")
+        .press(&[(Key::Enter, NONE), (Key::A, Modifiers::COMMAND)])
+        .type_text("20000")
+        .press(&[(Key::Enter, NONE)])
+        .type_text("Nashik")
+        .press(&[(Key::Enter, NONE), (Key::Enter, NONE)])
+        .expect("Sales invoice", None)
+        .on(Fixture::GodavariSalesCost),
         // Round s25: the mock's `sales-invoice.batch-allocation`. The drip kit is kept in batches:
         // its line opens Stock Item Allocations on the batch; "2610" picks KIT-2610, whose date
         // is its own, so the keyboard goes to the quantity; 3, and the second row is empty with

@@ -1969,3 +1969,155 @@ fn the_key_bar_asks_confirm_save_with_yes_and_no() {
         ]
     );
 }
+
+// ---- round s47: cost centres of an item line ------------------------------------------------
+// Source: help.tallysolutions.com/tally-prime/sales-process/salesperson-details-collection-commission-tally/
+// (read 2026-12-07): in an item invoice the sales ledger with cost centres applicable takes Cost
+// Centre Allocations for the item's value. Mock `sales-invoice.cost-centres`.
+
+const PUNE: ledgerly_core::CostCentreId = ledgerly_core::CostCentreId(31);
+const NASHIK: ledgerly_core::CostCentreId = ledgerly_core::CostCentreId(32);
+const PRIMARY: ledgerly_core::CostCategoryId = ledgerly_core::CostCategoryId(1);
+
+/// The test books with the sales ledger taking cost centres, in Primary Cost Category with Pune
+/// and Nashik.
+fn with_cost_centres() -> Books {
+    let mut b = books();
+    b.masters
+        .ledgers
+        .get_mut(&SALES)
+        .unwrap()
+        .cost_centres_applicable = true;
+    b.masters.cost_categories.insert(
+        PRIMARY,
+        ledgerly_model::CostCategory {
+            id: PRIMARY,
+            name: "Primary Cost Category".to_owned(),
+        },
+    );
+    for (id, name) in [(PUNE, "Pune"), (NASHIK, "Nashik")] {
+        b.masters.cost_centres.insert(
+            id,
+            ledgerly_model::CostCentre {
+                id,
+                name: name.to_owned(),
+                category: PRIMARY,
+                parent: None,
+            },
+        );
+    }
+    b
+}
+
+/// The head of the filled sale, then 10 of the item at 100.00, with Enter up to the rate.
+fn head_and_line(s: &mut ItemInvoiceScreen, m: &Masters) {
+    s.set_party_text("sharma");
+    s.submit(m);
+    s.draft_mut().place_text = "27".to_owned();
+    s.submit(m);
+    s.set_account_text("sales");
+    s.submit(m);
+    s.submit(m);
+    assert_eq!(s.focus(), Field::Item(0));
+    s.set_item_text(0, "widget");
+    s.submit(m);
+    assert_eq!(s.focus(), Field::Qty(0));
+    s.draft_mut().rows[0].qty_text = "10".to_owned();
+    s.submit(m);
+    assert_eq!(s.focus(), Field::Rate(0));
+    s.draft_mut().rows[0].rate_text = "100".to_owned();
+}
+
+#[test]
+fn enter_at_the_end_of_a_line_opens_its_cost_centres_and_the_parts_go_with_the_line() {
+    let b = with_cost_centres();
+    let m = &b.masters;
+    let mut s = open(&b, T_SALES);
+    head_and_line(&mut s, m);
+    s.submit(m);
+    let panel = s
+        .cost_panel()
+        .expect("the cost centres open at the end of the line");
+    assert_eq!(
+        (panel.line, panel.at),
+        (0, ledgerly_app::screens::item_invoice::CostBox::Centre(0))
+    );
+    s.set_cost_centre_text(0, "pune");
+    s.submit(m);
+    // provenance: derived. The line is 10 x 100.00 = 1,000.00; with no part yet, the first part
+    // is offered the whole line.
+    assert_eq!(s.draft().rows[0].cost[0].amount_text, "1000.00");
+    s.set_cost_amount_text(0, "600");
+    s.submit(m);
+    s.set_cost_centre_text(1, "nashik");
+    s.submit(m);
+    // provenance: derived, 1,000.00 - 600.00 = 400.00 left for the second part.
+    assert_eq!(s.draft().rows[0].cost[1].amount_text, "400.00");
+    s.submit(m);
+    // Enter on the empty third centre accepts: the popup closes and the next line is typed.
+    s.submit(m);
+    assert!(s.cost_panel().is_none());
+    assert_eq!(s.focus(), Field::Item(1));
+    let voucher = s.draft().build_voucher(m, fy()).unwrap();
+    assert_eq!(
+        voucher.inventory_lines[0].refs.cost.to_vec(),
+        vec![
+            ledgerly_model::CostAllocation {
+                category: PRIMARY,
+                centre: PUNE,
+                amount: rupees(600),
+            },
+            ledgerly_model::CostAllocation {
+                category: PRIMARY,
+                centre: NASHIK,
+                amount: rupees(400),
+            },
+        ]
+    );
+}
+
+#[test]
+fn the_cost_centres_take_at_least_one_part_and_known_names() {
+    let b = with_cost_centres();
+    let m = &b.masters;
+    let mut s = open(&b, T_SALES);
+    head_and_line(&mut s, m);
+    s.submit(m);
+    // Enter on the empty first centre: the line must go to at least one centre.
+    s.submit(m);
+    assert!(s.cost_panel().is_some());
+    assert!(
+        s.error_text()
+            .unwrap_or_default()
+            .contains("at least one cost centre"),
+        "{:?}",
+        s.error_text()
+    );
+    s.set_cost_centre_text(0, "mumbai");
+    s.submit(m);
+    assert!(
+        s.error_text()
+            .unwrap_or_default()
+            .contains("No cost centre 'mumbai'"),
+        "{:?}",
+        s.error_text()
+    );
+    // The name is cleared and Esc goes back to the line; the line was not given its centres, so
+    // it is not built.
+    s.set_cost_centre_text(0, "");
+    s.close_cost();
+    assert!(s.cost_panel().is_none());
+    let err = s.draft().build_voucher(m, fy()).unwrap_err();
+    assert!(err.to_string().contains("cost centres"), "{err}");
+}
+
+#[test]
+fn a_ledger_without_cost_centres_goes_on_to_the_next_line() {
+    let b = books();
+    let m = &b.masters;
+    let mut s = open(&b, T_SALES);
+    head_and_line(&mut s, m);
+    s.submit(m);
+    assert!(s.cost_panel().is_none());
+    assert_eq!(s.focus(), Field::Item(1));
+}

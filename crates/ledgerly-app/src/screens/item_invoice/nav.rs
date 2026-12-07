@@ -236,6 +236,10 @@ impl ItemInvoiceScreen {
     /// Enter: checks the field that has the keyboard and moves on.
     pub fn submit(&mut self, masters: &Masters) {
         self.notice = None;
+        if self.cost.is_some() {
+            self.submit_cost(masters);
+            return;
+        }
         if self.alloc.is_some() {
             if let Step::Goto(field) = self.submit_alloc(masters) {
                 self.move_to(field);
@@ -256,7 +260,12 @@ impl ItemInvoiceScreen {
                 self.open_allocation(masters, i)
             }
             Field::Qty(i) | Field::Rate(i) | Field::Discount(i) | Field::Amount(i) => {
-                self.submit_cell(i)
+                match self.submit_cell(i) {
+                    // Round s47: the end of a line opens its cost centres when the ledger
+                    // takes them.
+                    Step::Next if self.focus == self.line_end(i) => self.open_cost(masters, i),
+                    step @ (Step::Next | Step::Stay | Step::Goto(_)) => step,
+                }
             }
             Field::Ledger(i) => self.submit_particular(masters, i),
             Field::LedgerAmount(i) => self.submit_particular_amount(masters, i),

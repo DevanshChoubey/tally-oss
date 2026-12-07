@@ -62,6 +62,7 @@ mod alloc_panel;
 mod allocation;
 mod alter;
 mod compute;
+mod cost;
 mod create;
 mod draft;
 mod draw;
@@ -101,6 +102,7 @@ pub use self::allocation::{
     AllocColumn, AllocPanel, AllocRow, BatchHit, GodownHit, alloc_columns, asks_allocations,
     asks_godowns, planned_batches, search_batches, search_godowns,
 };
+pub use self::cost::{CostBox, CostPanel, CostPart};
 pub use self::draft::{
     BillRow, InvoiceDraft, InvoiceRow, ListedFill, OrderPick, ParticularRow, PriceKey,
 };
@@ -743,6 +745,8 @@ pub struct ItemInvoiceScreen {
     marked: bool,
     /// The open Stock Item Allocations panel, if any (the `allocation` module).
     alloc: Option<allocation::AllocPanel>,
+    /// The open cost centres popup of a stock line, if any (round s47, the `cost` module).
+    cost: Option<cost::CostPanel>,
     /// The engine's bills pending list, for the Tracking No. (the `tracking` module).
     tracking: tracking::TrackingState,
     /// The engine's order outstandings, for the Order No. (the `order` module).
@@ -866,6 +870,7 @@ impl ItemInvoiceScreen {
             einvoice: EInvoiceState::Unknown,
             zero_rated: None,
             alloc: None,
+            cost: None,
             tracking: tracking::TrackingState::default(),
             order: order::OrderState::default(),
             prices: price::PriceState::default(),

@@ -205,6 +205,7 @@ the round's tests; their app captures and COMPARE scores are not taken yet (see 
 | App screen or state | Mock state | Status |
 |---|---|---|
 | Item invoice alteration (Enter on an invoice) | sales-invoice.alter, day-book.altered-invoice | covered |
+| Sales invoice, cost centres of an item line when the sales ledger takes them (round s47) | sales-invoice.cost-centres | covered (app capture) |
 | Cash sale alteration: received in Cash, buyer as party | sales-invoice.alter-cash | covered |
 | Stock journal, delivery/receipt/rejection note, order and physical stock alteration | stock-journal.alter, stock-note.alter, order.alter, physical-stock.alter | covered |
 | Payroll voucher alteration (date, payroll ledger, narration; the engine's journal) | payroll.voucher-alter | covered |

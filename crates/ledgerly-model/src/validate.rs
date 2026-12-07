@@ -18,6 +18,7 @@
 //!    ledger (invariant 2);
 //! 6. cost-centre allocations name a centre of the category they are in, are not negative, and
 //!    in each category add up to the line (round s25; the XML import's rule, `CostSumMismatch`).
+//!    An item line's own allocations add up to the item line (round s47).
 //!
 //! What needs the store and belongs to the engine: an `Against` reference naming a bill of an
 //! earlier voucher, that bill being open, and over-settlement.
@@ -31,7 +32,9 @@ use crate::company::Company;
 use crate::error::VoucherError;
 use crate::ledger::Ledger;
 use crate::masters::Masters;
-use crate::voucher::{BillAllocation, BillRefKind, LedgerLine, Voucher, VoucherStatus};
+use crate::voucher::{
+    BillAllocation, BillRefKind, CostAllocation, LedgerLine, Voucher, VoucherStatus,
+};
 use crate::voucher_type::BaseVoucherKind;
 
 /// Checks the invariants that need no store.
@@ -369,55 +372,80 @@ fn check_against_ledgers(v: &Voucher) -> Result<(), VoucherError> {
 
 /// The cost-centre allocations of each line: every centre exists and belongs to the category the
 /// allocation names, no amount is negative, and within each category the allocations add up to
-/// the line exactly.
+/// the line exactly. An item line's own allocations (round s47, `LineRefs::cost`) are checked
+/// against the item line's amount the same way.
 fn check_cost(v: &Voucher, masters: &Masters) -> Result<(), VoucherError> {
     for (index, line) in v.ledger_lines.iter().enumerate() {
-        if line.cost.is_empty() {
-            continue;
+        check_parts(
+            &format!("line {} cost centres", index.saturating_add(1)),
+            &line.cost,
+            line.amount.amount,
+            masters,
+        )?;
+    }
+    for (index, line) in v.inventory_lines.iter().enumerate() {
+        check_parts(
+            &format!("inventory line {} cost centres", index.saturating_add(1)),
+            &line.refs.cost,
+            line.amount,
+            masters,
+        )?;
+    }
+    Ok(())
+}
+
+/// The cost allocations `cost` of a line of `amount`, refused under `field`.
+fn check_parts(
+    field: &str,
+    cost: &[CostAllocation],
+    amount: Paise,
+    masters: &Masters,
+) -> Result<(), VoucherError> {
+    if cost.is_empty() {
+        return Ok(());
+    }
+    let refuse = |reason: String| VoucherError::Invalid {
+        field: field.to_owned(),
+        reason,
+    };
+    let mut totals: BTreeMap<CostCategoryId, Paise> = BTreeMap::new();
+    for a in cost {
+        let category = masters
+            .cost_categories
+            .get(&a.category)
+            .ok_or_else(|| refuse(format!("no cost category has id {}", a.category.0)))?;
+        let centre = masters
+            .cost_centres
+            .get(&a.centre)
+            .ok_or_else(|| refuse(format!("no cost centre has id {}", a.centre.0)))?;
+        if centre.category != a.category {
+            return Err(refuse(format!(
+                "cost centre '{}' is not in the cost category '{}'; allocate it in its own \
+                 category",
+                centre.name, category.name
+            )));
         }
-        let refuse = |reason: String| VoucherError::Invalid {
-            field: format!("line {} cost centres", index.saturating_add(1)),
-            reason,
-        };
-        let mut totals: BTreeMap<CostCategoryId, Paise> = BTreeMap::new();
-        for a in &line.cost {
-            let category = masters
+        if a.amount.is_negative() {
+            return Err(refuse(format!(
+                "the allocation to '{}' is negative",
+                centre.name
+            )));
+        }
+        let total = totals.entry(a.category).or_insert(Paise::ZERO);
+        *total = total.checked_add(a.amount)?;
+    }
+    for (id, allocated) in totals {
+        if allocated != amount {
+            let name = masters
                 .cost_categories
-                .get(&a.category)
-                .ok_or_else(|| refuse(format!("no cost category has id {}", a.category.0)))?;
-            let centre = masters
-                .cost_centres
-                .get(&a.centre)
-                .ok_or_else(|| refuse(format!("no cost centre has id {}", a.centre.0)))?;
-            if centre.category != a.category {
-                return Err(refuse(format!(
-                    "cost centre '{}' is not in the cost category '{}'; allocate it in its own \
-                     category",
-                    centre.name, category.name
-                )));
-            }
-            if a.amount.is_negative() {
-                return Err(refuse(format!(
-                    "the allocation to '{}' is negative",
-                    centre.name
-                )));
-            }
-            let total = totals.entry(a.category).or_insert(Paise::ZERO);
-            *total = total.checked_add(a.amount)?;
-        }
-        for (id, allocated) in totals {
-            if allocated != line.amount.amount {
-                let name = masters
-                    .cost_categories
-                    .get(&id)
-                    .map_or_else(String::new, |c| c.name.clone());
-                return Err(refuse(format!(
-                    "the allocations in '{name}' total {}, the line is {}; allocate the whole \
-                     amount",
-                    format_inr(allocated),
-                    format_inr(line.amount.amount)
-                )));
-            }
+                .get(&id)
+                .map_or_else(String::new, |c| c.name.clone());
+            return Err(refuse(format!(
+                "the allocations in '{name}' total {}, the line is {}; allocate the whole \
+                 amount",
+                format_inr(allocated),
+                format_inr(amount)
+            )));
         }
     }
     Ok(())

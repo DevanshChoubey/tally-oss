@@ -254,3 +254,82 @@ fn a_negative_allocation_is_refused() {
     ]);
     invalid_cost(validate_voucher(&v, &masters(), &company()));
 }
+
+// Round s47: the cost centres of an item invoice line, kept with the line (`LineRefs::cost`).
+// Source: help.tallysolutions.com/tally-prime/sales-process/salesperson-details-collection-commission-tally/
+// (read 2026-12-07): in an item invoice the sales ledger is chosen for the item, and its Cost
+// Centre Allocations take the item's value. The parts of a category add up to the line, as on a
+// ledger line above.
+
+/// The journal above with one item line of 1,000.00 to Travel carrying `cost`.
+fn with_item(cost: Vec<CostAllocation>) -> Voucher {
+    let mut v = journal(vec![]);
+    v.inventory_lines = vec![ledgerly_model::InventoryLine {
+        item: ledgerly_core::StockItemId(1),
+        qty: ledgerly_core::Qty(rust_decimal::Decimal::from(4)),
+        unit: ledgerly_core::UnitId(1),
+        rate: ledgerly_core::Rate(rust_decimal::Decimal::from(250)),
+        discount_percent: None,
+        amount: Paise::new(100_000),
+        ledger: Some(TRAVEL),
+        godowns: vec![],
+        refs: ledgerly_model::LineRefs {
+            cost: cost.into(),
+            ..ledgerly_model::LineRefs::default()
+        },
+    }]
+    .into();
+    v
+}
+
+fn invalid_item_cost(r: Result<(), VoucherError>) -> String {
+    match r {
+        Err(VoucherError::Invalid { field, reason })
+            if field == "inventory line 1 cost centres" =>
+        {
+            reason
+        }
+        other => panic!("expected a cost centre refusal on inventory line 1, got {other:?}"),
+    }
+}
+
+#[test]
+fn an_item_line_allocated_in_full_is_accepted() {
+    // derived: 60,000 + 40,000 = 1,00,000 paise, the line's amount.
+    let v = with_item(vec![
+        alloc(PRIMARY, PUNE, 60_000),
+        alloc(PRIMARY, NASHIK, 40_000),
+    ]);
+    assert_eq!(validate_voucher(&v, &masters(), &company()), Ok(()));
+}
+
+#[test]
+fn an_item_line_allocated_short_is_refused() {
+    // derived: 60,000 paise allocated of a 1,00,000 paise line.
+    let v = with_item(vec![alloc(PRIMARY, PUNE, 60_000)]);
+    let reason = invalid_item_cost(validate_voucher(&v, &masters(), &company()));
+    assert!(
+        reason.contains("Primary Cost Category")
+            && reason.contains("600.00")
+            && reason.contains("1,000.00"),
+        "{reason}"
+    );
+}
+
+#[test]
+fn an_item_line_centre_of_another_category_is_refused() {
+    let v = with_item(vec![alloc(PRIMARY, DRIP, 100_000)]);
+    let reason = invalid_item_cost(validate_voucher(&v, &masters(), &company()));
+    assert!(reason.contains("Drip project"), "{reason}");
+}
+
+#[test]
+fn an_item_line_cost_is_kept_in_the_stored_form() {
+    let v = with_item(vec![alloc(PRIMARY, PUNE, 100_000)]);
+    let text = serde_json::to_string(&v).unwrap();
+    let back: Voucher = serde_json::from_str(&text).unwrap();
+    assert_eq!(back, v);
+    // An item line with no cost and no other reference stores no "refs", as before round s47.
+    let plain = serde_json::to_value(&with_item(vec![]).inventory_lines[0]).unwrap();
+    assert!(plain.get("refs").is_none(), "{plain}");
+}
