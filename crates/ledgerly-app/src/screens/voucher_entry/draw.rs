@@ -913,8 +913,7 @@ impl VoucherEntryScreen {
             items = self.picker_items(masters);
             categories = self.cost_category_labels(masters);
         }
-        let title = self.page_title(tr);
-        let number = self.number_heading();
+        let (title, number) = self.heading(tr);
         let subtitle = self.subtitle(tr);
         let save_key = self.keymap.shortcut_label(Action::Save);
         if self.confirm_discard {

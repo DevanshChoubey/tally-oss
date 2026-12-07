@@ -5260,6 +5260,65 @@ fn light_shots() -> Vec<Shot> {
         .seek("Shree Ganesh Traders")
         .press(&[(Key::Enter, NONE)])
         .wait(10),
+        // Round s52: the mock's `day-book.altered-invoice`. SI/0412 opened as in
+        // `sales-invoice.alter`, its second line (the nozzles) typed from 67 to 60 and saved with
+        // Ctrl+A: back on the day book of 14 Nov with the notice. The keyboard starts on the
+        // party; Place, Account, Reference, line 1's Item, Qty and Rate and line 2's Item come
+        // before the nozzles' Qty (eight Enters). The quantity
+        // is cleared with Backspace: Ctrl+A is Save on this screen.
+        shot(
+            "day-book.altered-invoice",
+            &[(Key::D, NONE), (Key::F2, Modifiers::ALT)],
+        )
+        .then(&[SELECT_ALL])
+        .type_text("14-11-2026")
+        .press(&[(Key::Tab, NONE), SELECT_ALL])
+        .type_text("14-11-2026")
+        .press(&[(Key::Enter, NONE)])
+        .seek("Shree Ganesh Traders")
+        .press(&[(Key::Enter, NONE)])
+        .wait(10)
+        .expect("Sales alteration SI/0412", None)
+        .press(&[(Key::Enter, NONE); 8])
+        .press(&[(Key::Backspace, NONE); 4])
+        .type_text("60")
+        .press(&[(Key::Enter, NONE)])
+        .wait(20)
+        .press(&[(Key::A, Modifiers::COMMAND)])
+        .wait(40)
+        .expect("Day book", None),
+        // Round s52: the mock's `sales-invoice.alter-cash`. SI/0415, the counter sale of 18 Nov
+        // received in Cash, opened from the day book.
+        shot(
+            "sales-invoice.alter-cash",
+            &[(Key::D, NONE), (Key::F2, Modifiers::ALT)],
+        )
+        .then(&[SELECT_ALL])
+        .type_text("18-11-2026")
+        .press(&[(Key::Tab, NONE), SELECT_ALL])
+        .type_text("18-11-2026")
+        .press(&[(Key::Enter, NONE)])
+        .seek("Cash sale (unregistered)")
+        .press(&[(Key::Enter, NONE)])
+        .wait(10)
+        .expect("Sales alteration SI/0415", None),
+        // Round s52: the mock's `payroll.voucher-alter`. Journal 7, the Office salary for
+        // October 2026 (31 Oct), opened from the day book: it is the date's first row, before
+        // journal 8, the Factory's October salary.
+        shot(
+            "payroll.voucher-alter",
+            &[(Key::D, NONE), (Key::F2, Modifiers::ALT)],
+        )
+        .on(Fixture::Payroll)
+        .then(&[SELECT_ALL])
+        .type_text("31-10-2026")
+        .press(&[(Key::Tab, NONE), SELECT_ALL])
+        .type_text("31-10-2026")
+        .press(&[(Key::Enter, NONE)])
+        .wait(10)
+        .press(&[(Key::Enter, NONE)])
+        .wait(20)
+        .expect("Payroll voucher alteration 7", None),
         // s32: the mock's `receipt.alter-reconciled`. RC/0208 (reconciled with the bank on
         // 2 May 2026) opened from the day book, its sales amount changed from 10,20,000 to
         // 10,02,000 on the third Enter, and saved: the save asks to remove or retain the bank date.
@@ -5326,21 +5385,24 @@ fn light_shots() -> Vec<Shot> {
             .seek("Kisan Seva Kendra")
             .press(&[(Key::Enter, NONE)])
             .wait(10),
-        // Round s51: the mock's `stock-note.alter`. DlvN/0001 (21 Nov, against SO/0001) opened
-        // from the day book.
+        // Round s51: the mock's `stock-note.alter`. DlvN/0001 (21 Nov, its own tracking number)
+        // opened from the day book. Round s52: on the notes fixture, the bills pending sample the
+        // mock's state names (STOCK_NOTE.alter), not the orders fixture's note against SO/0001.
         shot(
             "stock-note.alter",
             &[(Key::D, NONE), (Key::F2, Modifiers::ALT)],
         )
-        .on(Fixture::GodavariOrders)
+        .on(Fixture::GodavariNotes)
         .then(&[SELECT_ALL])
         .type_text("21-11-2026")
         .press(&[(Key::Tab, NONE), SELECT_ALL])
         .type_text("21-11-2026")
         .press(&[(Key::Enter, NONE)])
+        // 21 Nov holds DlvN/0001 (Kisan Seva Kendra) and RN/0001 (Rupa Polymers).
         .seek("Kisan Seva Kendra")
         .press(&[(Key::Enter, NONE)])
-        .wait(10),
+        .wait(10)
+        .expect("Delivery Note alteration DlvN/0001", None),
         // Round s51: the mock's `stock-journal.alter`. The transfer of `stock-journal.transfer`
         // (4 drip kits, Store Room to Main Location, 21 Nov) saved as SJ/0001, then opened from
         // the day book.
@@ -9139,6 +9201,46 @@ fn light_shots() -> Vec<Shot> {
             .press(&[(Key::T, Modifiers::ALT)])
             .wait(60)
             .expect("Journal", None),
+        // Round s52: the mock's `journal.alter-tds`. The bill of `journal.tds` saved with its TDS
+        // (Ctrl+A), then opened from the day book of 21 Nov: the keyboard starts on line 1's
+        // ledger; both amounts are typed down to 10,000 and the TDS card works the tax out again
+        // with the saved bill left out of the year.
+        shot("journal.alter-tds", &[(Key::F7, NONE)])
+            .on(Fixture::Tds)
+            .type_text("Contract charges")
+            .press(&[(Key::Enter, NONE)])
+            .type_text("20000")
+            .press(&[(Key::Enter, NONE)])
+            .type_text("Deccan Civil")
+            .press(&[(Key::Enter, NONE), (Key::Enter, NONE)])
+            .type_text("Shed repairs, November bill")
+            .press(&[(Key::T, Modifiers::ALT)])
+            .wait(60)
+            .press(&[(Key::A, Modifiers::COMMAND)])
+            // The save notice stays 6 s (TOAST_SECONDS); the alteration is shown after it.
+            .wait(420)
+            .press(&[(Key::Escape, NONE)])
+            .wait(10)
+            .press(&[(Key::D, NONE), (Key::F2, Modifiers::ALT)])
+            .press(&[SELECT_ALL])
+            .type_text("21-11-2026")
+            .press(&[(Key::Tab, NONE), SELECT_ALL])
+            .type_text("21-11-2026")
+            .press(&[(Key::Enter, NONE)])
+            .seek("Contract charges")
+            .press(&[(Key::Enter, NONE)])
+            .wait(10)
+            .expect("Journal alteration JV/0005", None)
+            .press(&[(Key::Enter, NONE)])
+            .press(&[(Key::Backspace, NONE); 16])
+            .type_text("10000")
+            .press(&[(Key::Enter, NONE), (Key::Enter, NONE)])
+            .press(&[(Key::Backspace, NONE); 16])
+            .type_text("10000")
+            // The card is open already: a bill saved with its tax opens with the working shown
+            // (Alt+T would close it). Enter leaves the amount for the next line.
+            .press(&[(Key::Enter, NONE)])
+            .wait(120),
         // S27: the same bill with Deccan Civil Contractors' address in the United Arab Emirates
         // and its answers given: Alt+T shows the s.195 (2025 s.393(2) Sl. 17) working.
         shot("journal.tds-abroad", &[(Key::F7, NONE)])

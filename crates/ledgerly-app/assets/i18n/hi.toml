@@ -3863,6 +3863,7 @@ name = "हिन्दी"
 "voucher.note.saved" = "{voucher} सहेजा गया"  # unsourced
 "voucher.note.altered" = "{voucher} बदला गया"  # unsourced
 "voucher.alter.title" = "{type} बदलाव {number}"  # unsourced
+"voucher.alter.head" = "{type} बदलाव"  # unsourced
 "voucher.alter.reconciled_what" = "मिलान किए गए वाउचर में बदलाव"  # unsourced
 "voucher.alter.reconciled" = "वाउचर का बैंक से {date} को मिलान हो चुका है, और उसका बैंक लेजर बदला है: रखी गई बैंक तारीख उसी बैंक लेजर पर रहती है; उसे हटाएँ"  # unsourced
 "voucher.alter.locked" = "खाते {date} तक लॉक हैं, और उस तारीख या उससे पहले का वाउचर बदला नहीं जा सकता"  # unsourced

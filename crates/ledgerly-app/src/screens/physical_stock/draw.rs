@@ -192,8 +192,7 @@ impl PhysicalStockScreen {
             return ScreenAction::Pop;
         }
         // In alteration the title names the type and number (mock `physical-stock.alter`).
-        let title = crate::Screen::title(self, &tr);
-        let number = self.number_heading();
+        let (title, number) = self.heading(&tr);
         let subtitle = crate::Screen::subtitle(self, &tr);
         let save_key = self.keymap.shortcut_label(Action::Save);
         let mut events = Vec::new();

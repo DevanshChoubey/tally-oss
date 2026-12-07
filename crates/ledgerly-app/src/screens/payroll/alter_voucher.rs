@@ -235,9 +235,9 @@ impl PayrollAlterScreen {
             self.save();
         }
         let gate = self.gate(masters);
-        let title = self.title(tr);
+        let (title, number) = self.heading(tr);
         let subtitle = self.subtitle(tr);
-        page_head_numbered(ui, &title, None, subtitle.as_deref(), |ui| {
+        page_head_numbered(ui, &title, number.as_deref(), subtitle.as_deref(), |ui| {
             if save_button(ui, &gate, Some("Ctrl+A")) {
                 self.save();
             }
@@ -373,6 +373,19 @@ fn boxed(ui: &mut Ui, total: f32, (id, caption): (Id, &str), text: &mut String) 
             );
         },
     );
+}
+
+impl PayrollAlterScreen {
+    /// The page head's bold "Payroll voucher alteration" and the voucher's number after it in the
+    /// lighter span (mock `payroll.voucher-alter`, round s52).
+    #[must_use]
+    pub fn heading(&self, tr: &Tr) -> (String, Option<String>) {
+        crate::ui::page_head::alteration_head(
+            tr,
+            &tr.lit("Payroll voucher"),
+            self.stored.number.as_deref(),
+        )
+    }
 }
 
 impl Screen for PayrollAlterScreen {

@@ -496,7 +496,7 @@ body.reduce-motion .skel{animation:none;background-image:none}
  {"id":"sales-invoice.alter","kind":"happy","hash":"screen=sales-invoice&state=alter","title":"Sales alteration","description":"Enter on SI/0412 in the day book or a ledger: the saved item invoice opens on the invoice screen with its party, place, lines and narration. The number and the mode stay; the engine works the tax out again; Ctrl+A saves the change."},
  {"id":"sales-invoice.manual-override","kind":"happy","hash":"screen=sales-invoice&state=manual-override","title":"Sales invoice, number typed over the prefilled one","description":"Automatic (Manual Override): the next number is prefilled in the Voucher no. box and another can be typed; a typed number is kept if no other voucher of the type has it."},
  {"id":"sales-invoice.multi-user","kind":"happy","hash":"screen=sales-invoice&state=multi-user","title":"Sales invoice, Multi-user Auto","description":"Multi-user Auto: the heading shows the next number with <Auto> until the voucher is saved; the save takes the next free number."},
- {"id":"stock-journal.alter","kind":"happy","hash":"screen=stock-journal&state=alter","title":"Stock journal alteration","description":"Enter on SJ/0001 in the day book: the saved transfer opens with its Source and Destination lines and narration. The number stays; Ctrl+A saves the change, Esc goes back."},
+ {"id":"stock-journal.alter","kind":"happy","hash":"screen=stock-journal&state=alter","title":"Stock journal alteration","description":"Enter on Stock Journal 1 in the day book: the saved transfer opens with its Source and Destination lines and narration. The number stays; Ctrl+A saves the change, Esc goes back."},
  {"id":"stock-journal.manual-override","kind":"happy","hash":"screen=stock-journal&state=manual-override","title":"Stock journal, number typed over the prefilled one","description":"Automatic (Manual Override): the next number is prefilled in the Voucher no. box and another can be typed; a typed number is kept if no other voucher of the type has it."},
  {"id":"stock-journal.multi-user","kind":"happy","hash":"screen=stock-journal&state=multi-user","title":"Stock journal, Multi-user Auto","description":"Multi-user Auto: the heading shows the next number with <Auto> until the voucher is saved; the save takes the next free number."},
  {"id":"stock-journal.alter-godowns","kind":"happy","hash":"screen=stock-journal&state=alter-godowns","title":"Stock journal alteration, a line on two godowns","description":"Enter on SJ/0002, a production whose Source line of Lateral 16 mm roll was taken from two godowns: the line opens with its first godown on the row and each further godown on an allocation row under it (no number, the item not repeated), each with its own quantity at the line's rate. Store Room is typed from 1 to 2 rolls; the line becomes 3 rolls, 9,360.00. Ctrl+A saves the line with both allocations under the same number."},
@@ -2439,7 +2439,10 @@ function billPop(led,word,rows,refs){
    inward 34,000.00, Salaries 14,10,000.00, Rent 1,75,000.00, Electricity 81,540.00, Bank charges 6,820.00, Staff welfare
    38,600.00, Interest on term loan 61,250.00 (47,62,548.00); Cr Saptagiri Commercial Bank A/c 47,44,148.00, Discount
    received 18,400.00 (47,62,548.00). Typed: Rent 1,70,000.00 and Discount received 13,400.00; both totals 47,57,548.00. The
-   bank line, reconciled on 2 Nov 2026, is not touched, so no bank date question. */
+   bank line, reconciled on 2 Nov 2026, is not touched, so no bank date question.
+   Round s52: the table takes the Group column, as the mock's other double entry tables (journal, contra, the journal's
+   TDS states) and its single entry payment table have it; the app's double entry table draws it. This is the mock made
+   consistent with itself, not a reading of the product's pages. */
 function payDoubleAlter(fresh){
   const L=fresh?[['Rent','Dr',R(50000)],['Saptagiri Commercial Bank A/c','Cr',R(45000)],['Cash','Cr',R(5000)]]:[['Purchases','Dr',R(2955338)],['Freight inward','Dr',R(34000)],['Salaries','Dr',R(1410000)],['Rent','Dr',R(170000)],['Electricity','Dr',R(81540)],['Bank charges','Dr',R(6820)],['Staff welfare','Dr',R(38600)],['Interest on term loan','Dr',R(61250)],['Saptagiri Commercial Bank A/c','Cr',R(4744148)],['Discount received','Cr',R(13400)]];
   const dr=L.filter(l=>l[1]==='Dr').reduce((a,l)=>a+l[2],0), cr=L.filter(l=>l[1]==='Cr').reduce((a,l)=>a+l[2],0);
@@ -2447,9 +2450,9 @@ function payDoubleAlter(fresh){
    `<button class="btn" data-cmd="mode" title="Single entry (Ctrl+H)">Double entry ${kb('Ctrl+H')}</button><button class="btn primary" data-cmd="save">${ic('save')}Save ${kb('Ctrl+A')}</button>`):phead([['Home',hashFor('home')],['Day book',hashFor('day-book')],['Payment alteration PY/0305']],`Payment alteration <span class="t2" style="font-weight:500">PY/0305</span>`,'Altering the saved voucher of 31-10-2026 · double entry mode: each ledger its own Dr or Cr line · Ctrl+A saves the change; the number stays',
    `<button class="btn primary" data-cmd="save">${ic('save')}Save ${kb('Ctrl+A')}</button>`)}
   ${vsheetOpen(`<div class="fld"><label>Date ${kb('F2')}</label><div class="ro">${fresh?'21 Nov 2026':'31 Oct 2026'}</div></div>`)}
-   <table class="lines"><thead><tr><th class="n">#</th><th>Ledger</th><th style="width:60px">Dr / Cr</th><th class="num" style="width:170px">Amount</th></tr></thead><tbody>
-    ${L.map((l,i)=>`<tr class="${i===(fresh?2:3)?'active':''}"><td class="n">${i+1}</td><td><input value="${esc(l[0])}" aria-label="Ledger"></td><td class="t2">${l[1]}</td><td><input class="num" value="${inr(l[2])}" aria-label="Amount"></td></tr>`).join('')}
-    <tr><td class="n">${L.length+1}</td><td><input placeholder="Next ledger, or Enter on empty to finish" aria-label="Ledger"></td><td></td><td></td></tr></tbody></table>
+   <table class="lines"><thead><tr><th class="n">#</th><th>Ledger</th><th style="width:60px">Dr / Cr</th><th>Group</th><th class="num" style="width:170px">Amount</th></tr></thead><tbody>
+    ${L.map((l,i)=>`<tr class="${i===(fresh?2:3)?'active':''}"><td class="n">${i+1}</td><td><input value="${esc(l[0])}" aria-label="Ledger"></td><td class="t2">${l[1]}</td><td class="t2">${esc(groupOf(LEDGERS.find(x=>x.name===l[0]).group).name)}</td><td><input class="num" value="${inr(l[2])}" aria-label="Amount"></td></tr>`).join('')}
+    <tr><td class="n">${L.length+1}</td><td><input placeholder="Next ledger, or Enter on empty to finish" aria-label="Ledger"></td><td></td><td></td><td></td></tr></tbody></table>
    <div class="vfoot"><div class="stack"><div class="fld"><label>Narration</label><input value="${fresh?'November rent, paid part from the bank and part in cash':'April to October running costs, summary (invented history)'}"></div>
      <div class="meta">${fresh?'Ctrl+H switched the payment to double entry mode: each line takes its own Dr or Cr and its amount. Debit and credit agree.':'Saved with two credit lines, so it opens in double entry mode. Debit and credit agree.'}</div></div>
     <div><div class="taxbox"><div class="taxrow"><span class="lab">Debit total</span><span class="num">${inr(dr)}</span></div><div class="taxrow"><span class="lab">Credit total</span><span class="num">${inr(cr)}</span></div>
@@ -4856,6 +4859,10 @@ function stockAltHead(title,no,date){
 }
 const STOCK_ALT_KEYS=(t)=>[['',t],['Enter','Next field'],['Ctrl+D','Delete line'],['Ctrl+A','Save'],['Esc','Back']];
 const stockAltKey=(k)=>{if(k==='Ctrl+A'||k==='Ctrl+S'){go(hashFor('day-book'));toast('Altered (mock).',true);return true}if(k==='Escape'){go(hashFor('day-book'));return true}return false};
+/* Round s52: the stock journal is named and numbered as the sample's type is: the predefined type's name, Stock Journal,
+   and the bare counter, 1 (the sample gives prefixes only to the accounting types, crates/ledgerly-sample/src/load.rs
+   SERIES), as this mock's notes, orders and physical stock already were. SJ/0002 to SJ/0004 of the alteration states
+   below wait for their app fixtures (round s52 queue). */
 SCREENS['stock-journal'] = {title:'Stock journal',default:'default',
  render(st){
   if(st.startsWith('manufacture')) return mfgRender(st);
@@ -4927,7 +4934,7 @@ SCREENS['stock-journal'] = {title:'Stock journal',default:'default',
     <div class="taxrow" style="padding:6px 12px 10px"><span class="lab">Total ${prov('eng','engine')}</span><span class="num">${lines.length?inr(sum(lines)):''}</span></div></div>`;
   const note = st==='transfer'||st==='alter'?'The drip kits move to Main Location; the item\'s value is unchanged and no account changes.'
    : st==='production'?'The consumed items leave at their cost; the drip kit comes in at 7,820.00.':'A stock journal changes stock only, no account.';
-  return `${st==='alter'?stockAltHead('Stock journal','SJ/0001','21-11-2026'):phead([['Home',hashFor('home')],['Stock journal']],`Stock journal <span class="t2" style="font-weight:500">SJ/0001</span>`,'Alt+F7 · stock moved between godowns, consumed or produced · no account changes',
+  return `${st==='alter'?stockAltHead('Stock Journal','1','21-11-2026'):phead([['Home',hashFor('home')],['Stock Journal']],`Stock Journal <span class="t2" style="font-weight:500">1</span>`,'Alt+F7 · stock moved between godowns, consumed or produced · no account changes',
    `<button class="btn primary" data-cmd="save" ${st==='default'?'disabled':''}>${ic('save')}Save ${kb('Ctrl+A')}</button>`)}
   ${vsheetOpen(`<div class="fld"><label>Date ${kb('F2')}</label><div class="ro">21 Nov 2026</div></div>`)}
    ${table('Source (Consumption)',rows.src,true)}${table('Destination (Production)',rows.dst,false)}
@@ -4936,10 +4943,10 @@ SCREENS['stock-journal'] = {title:'Stock journal',default:'default',
   </div>`;
  },
  mount(st){const i=st==='alter-mfg-additional'?$('#sj-add'):st==='alter-mfg'?$('#sj-rate'):(st==='alter-godowns'||st==='alter-alloc-rate')?$('#sj-alloc'):st==='manufacture'?$('#mj-rate'):st==='manufacture-unsupported'?$('#mj-qty'):($('#sj-rate')||$('#sj-first')||$('.lines input'));i&&i.focus()},
- key(k,e,st){if(st==='alter'||st==='alter-godowns'||st==='alter-alloc-rate'||st==='alter-mfg'||st==='alter-mfg-additional')return stockAltKey(k);if(k==='Ctrl+A'||k==='Ctrl+S'){toast('SJ/0001 saved (mock).',true);return true}return false},
+ key(k,e,st){if(st==='alter'||st==='alter-godowns'||st==='alter-alloc-rate'||st==='alter-mfg'||st==='alter-mfg-additional')return stockAltKey(k);if(k==='Ctrl+A'||k==='Ctrl+S'){toast('Stock Journal 1 saved (mock).',true);return true}return false},
  cmd(c){if(c==='save')toast('Saved (mock).',true)},
  back(st){return st==='alter'||st==='alter-godowns'||st==='alter-alloc-rate'||st==='alter-mfg'||st==='alter-mfg-additional'?hashFor('day-book'):hashFor('home')},
- keys(st){if(st==='alter')return STOCK_ALT_KEYS('Stock journal alteration SJ/0001');if(st==='alter-alloc-rate')return STOCK_ALT_KEYS('Stock journal alteration SJ/0002');if(st==='alter-mfg')return STOCK_ALT_KEYS('Stock journal alteration SJ/0003');if(st==='alter-mfg-additional')return STOCK_ALT_KEYS('Stock journal alteration SJ/0004');if(st==='alter-godowns')return STOCK_ALT_KEYS('Stock journal alteration SJ/0002');return [['','Stock journal'],['Enter','Next field'],['Ctrl+H','Use for Manufacturing Journal'],['Ctrl+D','Delete line'],['Ctrl+A','Save'],['Esc','Back']]}
+ keys(st){if(st==='alter')return STOCK_ALT_KEYS('Stock Journal alteration 1');if(st==='alter-alloc-rate')return STOCK_ALT_KEYS('Stock journal alteration SJ/0002');if(st==='alter-mfg')return STOCK_ALT_KEYS('Stock journal alteration SJ/0003');if(st==='alter-mfg-additional')return STOCK_ALT_KEYS('Stock journal alteration SJ/0004');if(st==='alter-godowns')return STOCK_ALT_KEYS('Stock journal alteration SJ/0002');return [['','Stock journal'],['Enter','Next field'],['Ctrl+H','Use for Manufacturing Journal'],['Ctrl+D','Delete line'],['Ctrl+A','Save'],['Esc','Back']]}
 };
 
 /* Stock journal by batch (round s27): the Stock Journal page
@@ -4958,7 +4965,7 @@ function sjBatchRender(){
     <div class="taxrow" style="padding:6px 12px 10px"><span class="lab">Total ${prov('eng','engine')}</span><span class="num">${inr(amt)}</span></div></div>`;
   const src=`<tr><td class="n">1</td><td><input value="${esc(kit.name)}" aria-label="Item"></td><td class="t2">KIT-2610</td><td class="t2">${fmtDate(kit.batches[0].mfg)}</td><td class="num">3 ${esc(kit.unit)}</td><td class="num">${inr(kit.cost)}</td><td class="num">${inr(amt)}</td></tr>`;
   const dst=`<tr class="active"><td class="n">1</td><td><input value="${esc(kit.name)}" aria-label="Item"></td><td>KIT-2612 <span class="meta">· New Number</span></td><td>21-11-2026</td><td class="num">3 ${esc(kit.unit)}</td><td><input id="sj-rate" class="num" value="5400" aria-label="Rate"></td><td class="num">${inr(amt)}</td></tr>`;
-  return `${phead([['Home',hashFor('home')],['Stock journal']],`Stock journal <span class="t2" style="font-weight:500">SJ/0001</span>`,'Alt+F7 · stock moved between godowns, consumed or produced · no account changes',
+  return `${phead([['Home',hashFor('home')],['Stock Journal']],`Stock Journal <span class="t2" style="font-weight:500">1</span>`,'Alt+F7 · stock moved between godowns, consumed or produced · no account changes',
    `<button class="btn primary" data-cmd="save">${ic('save')}Save ${kb('Ctrl+A')}</button>`)}
   ${vsheetOpen(`<div class="fld"><label>Date ${kb('F2')}</label><div class="ro">21 Nov 2026</div></div>`)}
    ${card('Source (Consumption)',src)}${card('Destination (Production)',dst)}
@@ -4987,7 +4994,7 @@ function mfgRender(st){
   const v=x=>bad?'':x;
   const tot=(lab,val)=>`<div class="taxrow tot"><span class="lab">${lab} ${prov('eng','engine')}</span><span class="num">${bad?'—':inr(val)}</span></div>`;
   const right=(inner)=>`<div style="display:flex;justify-content:flex-end;padding:6px 12px 10px"><div class="taxbox" style="width:340px">${inner}</div></div>`;
-  return `${phead([['Home',hashFor('home')],['Stock journal']],`Stock journal <span class="t2" style="font-weight:500">SJ/0001</span>`,'Ctrl+H · Use for Manufacturing Journal · the BOM fills the components; the engine works out the cost of what is made',
+  return `${phead([['Home',hashFor('home')],['Stock Journal']],`Stock Journal <span class="t2" style="font-weight:500">1</span>`,'Ctrl+H · Use for Manufacturing Journal · the BOM fills the components; the engine works out the cost of what is made',
    `<button class="btn primary" data-cmd="save" ${bad?'disabled':''}>${ic('save')}Save ${kb('Ctrl+A')}</button>`)}
   ${vsheetOpen(`<div class="fld"><label>Date ${kb('F2')}</label><div class="ro">21 Nov 2026</div></div>
    <div class="fld span2"><label for="mj-item">Name of Product</label><input id="mj-item" value="${esc(kit.name)}"></div>
@@ -5644,7 +5651,7 @@ addPrintPreview('sales-invoice',[['Home',hashFor('home')],['Sales invoice']],'Sa
    Multi-user Auto on the item invoice, stock journal, delivery note and physical stock, as on the journal (round s38): the
    override prefills the automated number in a Voucher no. box that can be typed over ("The next voucher number that
    appears prefilled will be 22"); Multi-user Auto shows "1<Auto>" in the heading until the voucher is saved. */
-  const NUM={'sales-invoice':['SI/0418','SI/0425','Sales'],'stock-journal':['SJ/0001','SJ/0007','Stock Journal'],
+  const NUM={'sales-invoice':['SI/0418','SI/0425','Sales'],'stock-journal':['1','SJ/0007','Stock Journal'],
    'stock-note':['1','4','Delivery Note'],'physical-stock':['1','3','Physical Stock']};
   for(const [scr,[no,typed,ty]] of Object.entries(NUM)){
    const S=SCREENS[scr], render=S.render, keys=S.keys, mount=S.mount, key=S.key;

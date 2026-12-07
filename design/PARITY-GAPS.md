@@ -4582,23 +4582,48 @@ beside the mock. What differs:
   ("Payment alteration PY/0305 PY/0305"): the title holds it and the heading added the stored
   number again. The heading now draws none when altering, as the stock screens already did
   (`ledgerly-app/tests/s51_alter_heading.rs`).
-- **FIX** the mock draws an alteration's number as a lighter span after the title ("Payment
-  alteration" bold, "PY/0305" lighter); the app draws it bold inside the title on every
-  alteration screen.
-- **FIX** the double entry table of `payment.alter-double-entry` has a Group column in the app
-  (Purchase Accounts, Direct Expenses, ...); the mock's table has none.
-- **FIX** the stock journal is numbered "1" in the app (the sample's Stock Journal type has no
-  prefix) and `SJ/0001` in every mock stock-journal state; the app also titles it "Stock Journal"
-  where the mock writes "Stock journal". Either the mock follows the sample's numbering or the
-  sample's type gets the prefix; the sample decides.
-- **FIX** a stock journal line opened for alteration shows its rate as typed ("5400") where the
-  mock shows 5,400.00.
-- **FIX** the delivery note in the orders fixture is against SO/0001, so the app's alteration shows
-  Order No(s), the Pre-Close Qty and Reason columns and Tracking No. "Not Applicable"; the mock's
-  `stock-note.alter` is a note with a tracking number and none of those. The mock should show the
-  fixture's note.
+- **FIXED (round s52)** the mock draws an alteration's number as a lighter span after the title
+  ("Payment alteration" bold, "PY/0305" lighter); the app drew it bold inside the title on every
+  alteration screen. The head is now "{type} alteration" and the number in the lighter span on the
+  voucher, invoice, stock journal, note, physical stock and payroll alterations; the breadcrumb and
+  key bar keep the whole name, as the mock's do (`ledgerly-app/tests/s52_alter_number_span.rs`).
+- **FIXED (round s52, mock)** the double entry table of `payment.alter-double-entry` has a Group
+  column in the app (Purchase Accounts, Direct Expenses, ...); the mock's table had none. Every other
+  double entry table of the mock (journal, contra, the journal's TDS states) and its single entry
+  payment table have the column, so the mock's `payDoubleAlter` (also `payment.double-entry`) now
+  draws it, each ledger's group from the mock's ledger data. This makes the mock consistent with
+  itself; it is not a reading of the product's pages.
+- **FIXED (round s52, mock)** the stock journal is numbered "1" in the app (the sample's Stock
+  Journal type has no prefix) and was `SJ/0001` in the mock's stock-journal states; the app titles it
+  "Stock Journal" where the mock wrote "Stock journal". The sample decides: its `SERIES`
+  (`ledgerly-sample/src/load.rs`) prefixes only the accounting types, and the mock's notes, orders
+  and physical stock already used the bare counter and the type's name. The mock's new stock journal,
+  `stock-journal.alter` and the numbering states now read "Stock Journal 1" (`Prefilled 1`).
+  SJ/0002 to SJ/0004 of `stock-journal.alter-godowns`, `-alloc-rate`, `-mfg` and `-mfg-additional`
+  are set when those states get their app fixtures.
+- **FIXED (round s52)** a stock journal line opened for alteration showed its rate as typed
+  ("5400") where the mock shows 5,400.00. The stock journal's and the note's rate boxes (and an
+  allocation's own rate) now show the rate grouped with two decimals unless the keyboard is on them,
+  as the invoice's already did; the draft keeps the plain text the parser reads
+  (`ledgerly-app/tests/s52_alter_rate_shown.rs`).
+- **FIXED (round s52, capture)** the delivery note in the orders fixture is against SO/0001, so the
+  app's alteration showed Order No(s), the Pre-Close Qty and Reason columns and Tracking No. "Not
+  Applicable"; the mock's `stock-note.alter` is a note with its own tracking number. The mock's state
+  names the bills pending sample (its `STOCK_NOTE.alter` comment), which is the notes fixture
+  (`GodavariNotes`, DlvN/0001 with tracking DlvN/0001), so the capture now runs on that fixture
+  instead of changing the mock.
 - The mock's `order.alter` date was 21 Nov while its heading said 18-11-2026 and the fixture's
   SO/0001 is dated 18 Nov; the mock now says 18 Nov (round s51).
+- Round s52 captures (three themes): every alteration state again (the number span), the stock journal
+  and note states (the grouped rate), and four alteration states that had none:
+  `day-book.altered-invoice` (SI/0412's nozzles typed from 67 to 60 and saved: 1,49,329.00, by hand
+  (25 x 3,850.00 + 60 x 505.00) x 1.18 = 1,26,550.00 x 1.18 = 1,49,329.00, the notice "Altered Sales
+  SI/0412"), `sales-invoice.alter-cash` (SI/0415 received in Cash) and `payroll.voucher-alter`
+  (journal 7), and `journal.alter-tds` (the bill of `journal.tds` saved, reopened and typed down to
+  10,000.00: the card shows 1,20,000.00 to date and tax 200.00, the mock's figures). Still without
+  app captures, each needing a fixture: `contra.alter-forex`, `payment.alter-cost-categories`, `sales-invoice.alter-forex` and
+  `stock-journal.alter-godowns`, `-alloc-rate`, `-mfg`, `-mfg-additional`.
+- Round s52: a full `node capture.mjs` refresh made the mock captures current (`--check` passes).
 - The mock captures' manifest was already stale at the start of round s51 (`capture.mjs --check`;
   its source hash matched neither b8aab0a2 nor later): only the changed state was recaptured with
   `--only`, which does not refresh the manifest.

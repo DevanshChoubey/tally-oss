@@ -463,6 +463,21 @@ impl StockNoteScreen {
         self.number.hint(&self.type_name, self.alteration.is_some())
     }
 
+    /// The page head's bold title and the number drawn after it in the lighter span. An
+    /// alteration's head is "{type} alteration" and its number (mock `stock-note.alter`, round s52); a new
+    /// voucher's is the title and [`Self::number_heading`].
+    #[must_use]
+    pub fn heading(&self, tr: &crate::i18n::Tr) -> (String, Option<String>) {
+        match &self.alteration {
+            Some(a) => crate::ui::page_head::alteration_head(
+                tr,
+                &tr.lit(&self.type_name),
+                a.stored.number.as_deref(),
+            ),
+            None => (crate::Screen::page_title(self, tr), self.number_heading()),
+        }
+    }
+
     /// The number the page heading shows for a new voucher: `N<Auto>` for Multi-user Auto, the
     /// box's number for a type with the box, the engine's next number otherwise. `None` when
     /// altering (the title names the number then).

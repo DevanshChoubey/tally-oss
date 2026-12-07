@@ -204,12 +204,12 @@ the round's tests; their app captures and COMPARE scores are not taken yet (see 
 
 | App screen or state | Mock state | Status |
 |---|---|---|
-| Item invoice alteration (Enter on an invoice) | sales-invoice.alter, day-book.altered-invoice | covered |
+| Item invoice alteration (Enter on an invoice) | sales-invoice.alter, day-book.altered-invoice | covered (round s52: day-book.altered-invoice app capture, three themes) |
 | Sales invoice, cost centres of an item line when the sales ledger takes them (round s47) | sales-invoice.cost-centres | covered (app capture) |
-| Cash sale alteration: received in Cash, buyer as party | sales-invoice.alter-cash | covered |
+| Cash sale alteration: received in Cash, buyer as party | sales-invoice.alter-cash | covered (round s52: app capture, three themes) |
 | Stock journal, delivery/receipt/rejection note, order and physical stock alteration | stock-journal.alter, stock-note.alter, order.alter, physical-stock.alter | covered (round s51: app captures, three themes) |
-| Payroll voucher alteration (date, payroll ledger, narration; the engine's journal) | payroll.voucher-alter | covered |
-| Voucher with TDS alteration: opened as typed, the TDS card worked out again | journal.alter-tds | covered |
+| Payroll voucher alteration (date, payroll ledger, narration; the engine's journal) | payroll.voucher-alter | covered (round s52: app capture, three themes) |
+| Voucher with TDS alteration: opened as typed, the TDS card worked out again | journal.alter-tds | covered (round s52: app capture, three themes) |
 | Voucher in a foreign currency alteration: amounts as typed ($500 @ 82) | contra.alter-forex | covered |
 | Voucher on two cost categories alteration: parts with their categories | payment.alter-cost-categories | covered |
 | A voucher that opens for display only, with the reason | balance-sheet.voucher (the Audit card says why) | covered |

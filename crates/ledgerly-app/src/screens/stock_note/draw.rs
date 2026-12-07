@@ -126,6 +126,25 @@ struct Cx<'a> {
     anchor: &'a mut Option<Rect>,
 }
 
+/// A rate box: the typed text while the keyboard is on it, otherwise the rate as the mock writes
+/// one that is not being typed, `5,400.00` (`grouped_text`: commas and padded decimals, the digits
+/// unchanged; round s52, mock `stock-journal.alter` and `stock-note.alter`). The draft keeps the
+/// typed text, which the parser reads.
+fn rate_field(
+    ui: &mut Ui,
+    cx: &mut Cx<'_>,
+    id: Id,
+    at: NoteField,
+    text: &mut String,
+    (name, hint): (&str, &str),
+) -> egui::Response {
+    let hint = crate::ui::format::grouped_text(hint).unwrap_or_else(|| hint.to_owned());
+    match crate::ui::format::grouped_text(text) {
+        Some(mut copy) if cx.focus != at => field(ui, cx, id, at, &mut copy, (name, &hint), true),
+        Some(_) | None => field(ui, cx, id, at, text, (name, &hint), true),
+    }
+}
+
 /// One text box of the sheet.
 fn field(
     ui: &mut Ui,
@@ -227,14 +246,13 @@ fn spread_cell(
         }
         // The allocation's own rate (round s34): empty reads the line's rate, shown as the hint.
         Cell::Rate => {
-            field(
+            rate_field(
                 ui,
                 cx,
                 id("spread-rate"),
                 NoteField::SpreadRate(r, k),
                 &mut a.rate_text,
                 ("Rate", &rate),
-                true,
             );
         }
         Cell::Amount => cell_text(
@@ -318,8 +336,7 @@ impl StockNoteScreen {
             return ScreenAction::Pop;
         }
         // In alteration the title names the type and number (mock `stock-note.alter`).
-        let title = crate::Screen::title(self, &tr);
-        let number = self.number_heading();
+        let (title, number) = self.heading(&tr);
         let subtitle = crate::Screen::subtitle(self, &tr);
         let save_key = self.keymap.shortcut_label(Action::Save);
         let mut events = Vec::new();
@@ -954,14 +971,13 @@ impl StockNoteScreen {
                         }
                     }
                     Cell::Rate => {
-                        field(
+                        rate_field(
                             ui,
                             cx,
                             id("rate"),
                             NoteField::Rate(r),
                             &mut row.rate_text,
                             ("Rate", ""),
-                            true,
                         );
                     }
                     Cell::Amount => cell_text(ui, amounts.get(r).map_or("", String::as_str)),
