@@ -126,6 +126,27 @@ enum Stripped {
     ForeignOnDutyLine,
 }
 
+impl Stripped {
+    /// The refusal `apply_tds` or `apply_tcs` gives (`tax` is "TDS" or "TCS"), or `None` when
+    /// done.
+    fn refusal<T>(self, tax: &str) -> Option<Outcome<T>> {
+        match self {
+            Self::Done => None,
+            Self::CannotRework => Some(Outcome::unsupported(
+                format!("{tax} line that cannot be re-worked"),
+                format!("Remove the {tax} line by hand and apply {tax} again."),
+            )),
+            Self::ForeignOnDutyLine => Some(Outcome::unsupported(
+                format!("{tax} line in a foreign currency"),
+                format!(
+                    "The {tax} line holds an amount in a foreign currency, so it cannot be worked \
+                     again; remove the {tax} line by hand and apply {tax} again."
+                ),
+            )),
+        }
+    }
+}
+
 /// Removes lines on duty ledgers and gives their credit back to the line at `party`.
 fn strip_duty_lines(
     voucher: &mut Voucher,
@@ -626,21 +647,10 @@ impl Api {
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
         };
         let is_duty = |l: LedgerId| matches!(roles.get(&l), Some(TdsLedgerRole::Duty { .. }));
-        match strip_duty_lines(&mut voucher, &is_duty, shape.party_index, DrCr::Cr)? {
-            Stripped::Done => {}
-            Stripped::CannotRework => {
-                return unsupported(
-                    "TDS line that cannot be re-worked",
-                    "Remove the TDS line by hand and apply TDS again.",
-                );
-            }
-            Stripped::ForeignOnDutyLine => {
-                return unsupported(
-                    "TDS line in a foreign currency",
-                    "The TDS line holds an amount in a foreign currency, so it cannot be worked \
-                     again; remove the TDS line by hand and apply TDS again.",
-                );
-            }
+        if let Some(refused) =
+            strip_duty_lines(&mut voucher, &is_duty, shape.party_index, DrCr::Cr)?.refusal("TDS")
+        {
+            return Ok(refused);
         }
         let working = match self.tds_working(&voucher)? {
             Outcome::Value(Some(w)) => w,
@@ -813,21 +823,10 @@ impl Api {
         // On a sale the buyer is debited with the tax; on a receipt, the cash or bank ledger.
         let (raised_index, raised) = shape.bank.unwrap_or((shape.party_index, shape.party));
         let raised_before = voucher.ledger_lines.get(raised_index).map(|l| l.amount);
-        match strip_duty_lines(&mut voucher, &is_duty, raised_index, DrCr::Dr)? {
-            Stripped::Done => {}
-            Stripped::CannotRework => {
-                return unsupported(
-                    "TCS line that cannot be re-worked",
-                    "Remove the TCS line by hand and apply TCS again.",
-                );
-            }
-            Stripped::ForeignOnDutyLine => {
-                return unsupported(
-                    "TCS line in a foreign currency",
-                    "The TCS line holds an amount in a foreign currency, so it cannot be worked \
-                     again; remove the TCS line by hand and apply TCS again.",
-                );
-            }
+        if let Some(refused) =
+            strip_duty_lines(&mut voucher, &is_duty, raised_index, DrCr::Dr)?.refusal("TCS")
+        {
+            return Ok(refused);
         }
         let working = match self.tcs_working(&voucher)? {
             Outcome::Value(Some(w)) => w,

@@ -1367,10 +1367,11 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   file and says where in a note (the mock's `balance-sheet.voucher-einvoice-exported`); the key bar keeps
   the mock's generic "Ctrl+E Export". The export is covered by headless tests
   (`tests/s18_einvoice_export.rs`, and the sample's SI/0405 in `ledgerly-sample/tests/s18_einvoice_pins.rs`).
-- **FIX** (round s50) the voucher view's Ctrl+E writes the single invoice object, while the IRP's
+- **FIXED (round s51)** the voucher view's Ctrl+E wrote the single invoice object, while the IRP's
   bulk upload page takes the NIC's bulk layout, a JSON array (`EINVOICE_SCHEMA.xlsx`, "Sample
-  JSON"); the e-Invoice list's export already writes the array. The single file should be a
-  one-element array, or say that it is for the API and point to the list's export for upload.
+  JSON"); the e-Invoice list's export already wrote the array. The file is now a one-element array,
+  the same layout (`ledgerly-app/tests/s18_einvoice_export.rs`). The command line's export
+  (`ledgerly-cli`) still writes the object, for the API.
 - **FIXED (round s48)** export from a list: the e-Invoice screen marks invoices pending generation
   with Space and Ctrl+E exports the marked ones (all pending when none is marked) to a typed folder,
   Ctrl+A writes; the product lists the transactions "pending for generation", the user selects

@@ -14,7 +14,8 @@
 #![allow(
     clippy::unwrap_used,
     clippy::panic,
-    reason = "test code: rule B2 lets tests unwrap and panic"
+    clippy::indexing_slicing,
+    reason = "test code: rule B2 lets tests unwrap, index and panic"
 )]
 
 mod s25_tds_fixture;
