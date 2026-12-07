@@ -469,17 +469,33 @@ fn non_resident_working(
     }))
 }
 
-/// TDS on a voucher with amounts in a foreign currency (round s50): Income-tax Rules, rule 207(1)
-/// and (3)(b) (incometaxindia.gov.in/w/rule-207-1, read 2026-12-07) value income payable in
-/// foreign currency at the State Bank of India's telegraphic transfer buying rate on the date tax
-/// is to be deducted. The books keep no such rate, and the voucher's own rate may differ from it.
-fn foreign_currency_refusal<T>() -> Result<Outcome<T>, ApiError> {
-    unsupported(
-        "TDS on amounts in a foreign currency",
-        "Income-tax Rules, rule 207 works the deduction on the rupee value at the State Bank of \
-         India's telegraphic transfer buying rate on the date tax is to be deducted; keeping that \
-         rate is not built yet. Enter the voucher in rupees.",
-    )
+/// TDS on a voucher with amounts in a foreign currency. Income-tax Rules, rule 207
+/// (incometaxindia.gov.in/w/rule-207-1, read 2026-12-07 by rounds s49 and s51): sub-rule (1)
+/// values income payable in foreign currency at the State Bank of India's telegraphic transfer
+/// buying rate on the date tax is to be deducted (the last published rate where none is published
+/// that day); sub-rule (2) applies it only to income payable to an assessee outside India, or to
+/// or by a unit in an International Financial Services Centre. For a deductee in India the rule
+/// names no rate (round s51). For one outside India the rate is kept beside the rate of exchange
+/// (round s50), but how the party's foreign amount falls once tax in rupees is taken off it is
+/// not in the product's TDS pages (read 2026-12-07 by round s50) and is not built.
+fn foreign_currency_refusal<T>(outside_india: bool) -> Result<Outcome<T>, ApiError> {
+    if outside_india {
+        unsupported(
+            "TDS on amounts in a foreign currency",
+            "Income-tax Rules, rule 207 works the deduction on the rupee value at the State Bank \
+             of India's telegraphic transfer buying rate on the date tax is to be deducted (kept \
+             on the Rates of exchange card); taking the tax in rupees off the party's amount in \
+             the foreign currency is not built yet. Enter the voucher in rupees.",
+        )
+    } else {
+        unsupported(
+            "TDS on amounts in a foreign currency",
+            "Income-tax Rules, rule 207 values a sum in a foreign currency at the State Bank of \
+             India's telegraphic transfer buying rate only for a deductee outside India or a unit \
+             in an International Financial Services Centre; for this party the Rules read name no \
+             rate. Enter the voucher in rupees.",
+        )
+    }
 }
 
 fn books_or<T>(api: &Api) -> Result<Result<Books, Outcome<T>>, ApiError> {
@@ -506,9 +522,6 @@ impl Api {
             Outcome::Value(None) => return Ok(Outcome::Value(None)),
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
         };
-        if !voucher.forex.is_empty() {
-            return foreign_currency_refusal();
-        }
         let Some(deductor) = self.deductor_details(TaxKind::Tds)? else {
             return unsupported(
                 "TDS not enabled",
@@ -533,8 +546,11 @@ impl Api {
             .is_some_and(|p| p.pan.is_some());
         // The buyer answer is kept per financial year, by its first calendar year.
         let year = FinancialYear::containing(voucher.date).map_err(ledgerly_tds::TdsError::from)?;
+        let in_foreign_currency = !voucher.forex.is_empty();
         match residence(&books, shape.party) {
+            Residence::India if in_foreign_currency => return foreign_currency_refusal(false),
             Residence::India => {}
+            Residence::Outside if in_foreign_currency => return foreign_currency_refusal(true),
             Residence::Outside => {
                 let facts = NonResidentFacts {
                     deductee: *deductee,

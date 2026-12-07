@@ -2171,7 +2171,7 @@ Credit (`ledgerly_reports::print_text` places the engine's figures only).
   part typed under another takes the category of the part above. The engine still checks that each
   category's parts add up to the line (`ledgerly-app/tests/s33_cost_category_alteration.rs`).
   Item 1's alteration slices are all built.
-- **FIX** (round s33) a voucher with both TDS or TCS and amounts in a foreign currency (a sum to a
+- **DELIBERATE** (round s51; FIX from round s33) a voucher with both TDS or TCS and amounts in a foreign currency (a sum to a
   non-resident paid in a foreign currency, which the product deducts on) opens for display only,
   "not built yet": the as-typed opening and the foreign amounts typed back are not combined.
   Round s34 finding: the missing piece is in the engine, not the screen. Its TDS and TCS working
@@ -2219,6 +2219,20 @@ Credit (`ledgerly_reports::print_text` places the engine's figures only).
   kept its dollar figure as typed), are refused with their own reason; a re-save with the same TCS
   keeps the line as entered (`ledgerly-api/tests/s51_tcs_forex.rs`, unit tests in
   `ledgerly-api/src/tds/voucher.rs`).
+  Round s51 (steps 3 and 4, decided): rule 207 read in full (incometaxindia.gov.in/w/rule-207-1,
+  and rule 206 at /w/rule-206-1, both read 2026-12-07 in the browser pane). Sub-rule (2) applies
+  the TT buying rate only to income payable to an assessee outside India, or to or by a unit in an
+  International Financial Services Centre; sub-rule (1) allows the last published rate where none
+  is published on the deduction date, which the books cannot tell apart from a rate the user did
+  not type. The deduction could be worked at the kept TT rate, but posting it needs the party's
+  foreign amount once tax in rupees comes off it, and neither the rules nor the product's TDS pages
+  (read by round s50) give that figure: any posting would invent a foreign balance. So the voucher
+  stays refused (DELIBERATE: building it would put a figure without a source in the books), now
+  with a reason for each case: a deductee in India (the rule names no rate) and one outside India
+  (the rate is kept, the foreign amount's fall is not built)
+  (`ledgerly-api/tests/s51_tds_forex_reasons.rs`). The 1962 Rules' rule for vouchers before
+  1-4-2026 was not read (incometaxindia.gov.in/w/rule-26 is a different rule); the refusal covers
+  those dates too. Reopen when a source for the party's foreign amount after TDS is found.
 - **DELIBERATE** (round s50) a rate of exchange also holds a TT buying rate (for TDS), the State
   Bank of India's telegraphic transfer buying rate for the date that rule 207 works TDS at; it is
   Ledgerly's own field beside the product's Std, Selling and Buying Rates
