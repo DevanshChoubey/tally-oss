@@ -776,7 +776,12 @@ body.reduce-motion .skel{animation:none;background-image:none}
 {"id":"import.print-preview","kind":"happy","hash":"screen=import&state=print-preview","title":"Check against the other app, print preview","description":"Ctrl+P on the check: every line of every year with ours, theirs and the result, then what is not compared, with the print settings and Save as PDF."},
 {"id":"import.failed","kind":"error","hash":"screen=import&state=failed","title":"Import, failed with a reason","description":"The other app could not be read; the error names the company, the host and port, and the cause. Nothing is written."},
 {"id":"import.wizard-detected","kind":"happy","hash":"screen=import&state=wizard-detected","title":"Step-by-step import, companies found","description":"Step 2 of 5: the running app at the host and port of the one-step form (localhost:9000) answered with two companies; the first is picked. The period is the books' own, from their start to the end of this financial year, and is not chosen. Enter pulls, Up and Down choose, Esc goes back to Detect."},
-{"id":"import.wizard-pulling","kind":"loading","hash":"screen=import&state=wizard-pulling","title":"Step-by-step import, reading","description":"Step 3 of 5: the chosen company is read from the other app (masters first, then vouchers) and mapped. Nothing is written to the books yet."},
+{"id":"import.wizard-file-chosen","kind":"happy","hash":"screen=import&state=wizard-file-chosen","title":"Step-by-step import from a file, chosen","description":"Step 2 of 5: Read exported file named the file; it is listed by its file name with the period the import uses (the books' own). Enter reads it; Esc goes back."},
+{"id":"import.wizard-file-reading","kind":"loading","hash":"screen=import&state=wizard-file-reading","title":"Step-by-step import from a file, reading","description":"Step 3 of 5: the file is read and mapped in one go on this computer, with the parsers and the mapping of the running-app path. Nothing is written yet."},
+{"id":"import.wizard-file-imported","kind":"happy","hash":"screen=import&state=wizard-file-imported","title":"Step-by-step import from a file, imported","description":"Step 4 of 5, done: the file's import written as one change. There is no other app to check against here: when it runs, Check against the other app on the import screen compares it. Esc leaves."},
+{"id":"import.wizard-pulling","kind":"loading","hash":"screen=import&state=wizard-pulling","title":"Step-by-step import, reading","description":"Step 3 of 5: the chosen company is read from the other app, masters first (one row per kind, with the count read), then the vouchers in date windows (the vouchers read so far and the last date read), then the check for vouchers outside the period, and mapped. Nothing is written to the books yet. Esc cancels."},
+{"id":"import.wizard-pull-cancelling","kind":"loading","hash":"screen=import&state=wizard-pull-cancelling","title":"Step-by-step import, cancelling the read","description":"Step 3 of 5: Esc was pressed while reading. The request already sent finishes first (the read stops between requests); nothing is written to the books."},
+{"id":"import.wizard-pull-cancelled","kind":"empty","hash":"screen=import&state=wizard-pull-cancelled","title":"Step-by-step import, read cancelled","description":"Step 3 of 5: the read stopped. Nothing was written to the books; the other app's replies read so far stay in the capture folder beside the company file. Esc goes back to the choice."},
 {"id":"import.wizard-pulled","kind":"happy","hash":"screen=import&state=wizard-pulled","title":"Step-by-step import, imported","description":"Step 4 of 5, done: Enter on the map wrote it as one change; the import's own summary. Enter checks the books against the other app (step 5); Esc leaves."},
 {"id":"import.wizard-map","kind":"happy","hash":"screen=import&state=wizard-map","title":"Step-by-step import, map","description":"Step 4 of 5: what was read, by kind and by voucher type, how many changes the import writes, and what it leaves out and why (a warning does not block). Enter imports; Esc goes back to the choice and writes nothing."},
 {"id":"import.wizard-map-refused","kind":"error","hash":"screen=import&state=wizard-map-refused","title":"Step-by-step import, map refused","description":"Step 4 of 5: the mapping refused the company (here a voucher with stock lines): it blocks the import, Import is disabled, nothing is written. Esc goes back."},
@@ -919,6 +924,7 @@ body.reduce-motion .skel{animation:none;background-image:none}
 {"id": "start.switch", "kind": "happy", "hash": "screen=start&state=switch", "title": "Switch company (F3)", "description": "Every company in the data folder and the ones opened lately, A to Z, the open one marked; an encrypted file shows its file name; Enter opens the selected one."},
  {"id":"start.switch-empty","kind":"empty","hash":"screen=start&state=switch-empty","title":"Switch company, with no other","description":"F3 with no other company in the data folder: it says so and offers to create one or open a file."},
 {"id": "sales-invoice.godown-allocation", "kind": "happy", "hash": "screen=sales-invoice&state=godown-allocation", "title": "Sales invoice, Stock Item Allocations", "description": "A company with two godowns: Enter on the item opens Stock Item Allocations, one godown and its quantity per row; Enter on an empty godown ends the list and the line takes the total quantity."},
+{"id": "sales-invoice.cost-centres", "kind": "happy", "hash": "screen=sales-invoice&state=cost-centres", "title": "Sales invoice, cost centres of an item line", "description": "The sales ledger takes cost centres: Enter on a line's amount opens Cost centres for that line's value, a centre and its part per row, as the voucher entry screen does. Enter on an empty centre accepts. The parts are kept with the line, and the Sales line the invoice posts takes the centres of all its lines."},
 {"id": "godown-summary.default", "kind": "happy", "hash": "screen=godown-summary&state=default", "title": "Godown summary", "description": "Closing stock in each godown from the stock engine: quantity only where the godown's items share a unit, value always; the total is the stock summary's."},
 {"id": "godown-summary.detailed", "kind": "happy", "hash": "screen=godown-summary&state=detailed", "title": "Godown summary, detailed", "description": "Alt+F1: the items under each godown with their closing quantity, unit, rate and value."},
 {"id": "sales-invoice.batch-allocation", "kind": "happy", "hash": "screen=sales-invoice&state=batch-allocation", "title": "Sales invoice, batch allocation", "description": "An item kept in batches: Enter on the item opens Stock Item Allocations with the batch, its manufacturing date and the quantity per row; an existing batch shows its own date, and the list offers the item's batches and New Number."},
@@ -1981,6 +1987,11 @@ const INV_SEED={
  /* Round s25: a company with a second godown, Store Room (GODOWNS below). Enter on the item opens Stock Item Allocations:
     godown and quantity per row, End of List on an empty godown, and the line's quantity is the sum
     (help.tallysolutions.com/tally/inventory-storage-using-godowns-locations-tally/ and the godowns FAQ, read 2026-11-29). */
+ /* Round s47: the sales ledger has cost centres applicable. Enter on the amount of a line opens its Cost Centre
+    Allocations, as the sales page's item invoice does after the sales ledger is chosen for the item
+    (help.tallysolutions.com/tally-prime/sales-process/salesperson-details-collection-commission-tally/, read 2026-12-07):
+    67 x 505.00 = 33,835.00, split 20,000.00 to Pune and 13,835.00 to Nashik. */
+ 'cost-centres':{party:'sgt',date:'21-11-2026',lines:[['lat16',25,R(3850)],['noz6',67,R(505)]],itemCost:['noz6',R(33835),[['Pune',R(20000)],['Nashik',R(13835)]]]},
  'godown-allocation':{party:'sgt',date:'21-11-2026',lines:[['lat16',25,R(3850)],['noz6',67,R(505)],['spr16',null,null]],alloc:[['Main Location',30]]},
  /* Round s25: an item kept in batches with the date of manufacturing tracked (BATCH_KIT below), in a company with one godown.
     Enter on the item opens Stock Item Allocations: "Select an active Batch or create a New Number", the Mfg Dt. and the
@@ -2080,6 +2091,15 @@ function asVoucherSheet(){
      <div class="taxrow tot"><span class="lab">Invoice total ${prov('eng','engine')}</span><span class="num">${inr(inv.total)}</span></div></div></div></div></div>`;
 }
 /* Stock Item Allocations (round s25): the rows typed so far, then an empty row with the godown list open. */
+/* Cost centres of an item line (round s47): the popup of payment.cost-centres for the line's value. */
+function itemCostPop([id,amt,rows]){const it=ITEM[id];
+  return `<div class="pop" style="right:40px;top:250px;width:460px" role="dialog" aria-label="Cost centres"><div class="spread"><h3>Cost centres for Sales, ${esc(it.name)}</h3>${kb('Esc')}</div>
+   <p class="meta" style="margin:4px 0 8px">Opened because the sales or purchase ledger takes cost centres. The parts must add up to the line, ${inr(amt)}. Enter on an empty centre accepts.</p>
+   <div class="fld" style="margin-bottom:8px"><label>Cost category</label><input value="${esc(COST_CATS[0])}" aria-label="Cost category"></div>
+   <table class="t"><thead><tr><th>Cost centre</th><th class="num">Amount</th></tr></thead><tbody>
+   ${rows.map(c=>`<tr class="sel"><td>${esc(c[0])}</td><td class="num">${inr(c[1])}</td></tr>`).join('')}
+   <tr><td><input class="flow" id="cost-next" value="" aria-label="Cost centre"></td><td></td></tr></tbody></table>
+   <p class="meta" style="margin-top:6px;color:var(--text-3)">Next centre, or Enter on empty to finish.</p></div>`}
 function allocPop(rows){const it=ITEM.spr16;
   return `<div class="pop" style="right:40px;top:250px;width:480px" role="dialog" aria-label="Stock Item Allocations"><div class="spread"><h3>Stock Item Allocations for ${esc(it.name)}</h3>${kb('Esc')}</div>
    <p class="meta" style="margin:4px 0 8px">The godowns this line's stock goes to or comes from, with the quantity in each. Their quantities make the line's quantity.</p>
@@ -2234,6 +2254,7 @@ SCREENS['sales-invoice']={title:'Sales invoice',default:'default',
      <div class="meta" id="v-after"></div></div>
     <div><div class="taxbox" id="taxbox"></div><div class="words" id="v-words"></div></div></div>
    ${s.alloc?allocPop(s.alloc):''}
+   ${s.itemCost?itemCostPop(s.itemCost):''}
    ${s.batchAlloc?batchPop(s.batchAlloc):''}
    ${st==='save-confirm'?`<div class="note ok" style="margin:0 16px 16px" id="savebar" role="alertdialog">${ic('save')}<span style="flex:1"><b>Save ${INV.no}?</b> Saving checks it again, posts it and records it in the audit log in one step.</span><button class="btn ok" data-cmd="save">Yes ${kb('Enter')}</button><button class="btn" data-cmd="nosave">No ${kb('Esc')}</button></div>`:''}
   </div>`;
@@ -2276,6 +2297,7 @@ SCREENS['sales-invoice']={title:'Sales invoice',default:'default',
   else if(st==='saved'||st==='default'||st==='gst-inter-state'||st==='b2c'||st==='export'||st==='price-level'){const f=$$('#lines .li-item').find(x=>!x.value);(st==='saved'?$('#v-party'):f||$('#v-party')).focus()}
   else if(st==='save-confirm'){$('#savebar .btn.ok').focus()}
   else if(st==='godown-allocation'||st==='batch-allocation'){const g=$('#alloc-next');g&&g.focus()}
+  else if(st==='cost-centres'){const g=$('#cost-next');g&&g.focus()}
   TA.quiet=false;
   if(st==='mode-list')modeList(0);
  },
@@ -6524,7 +6546,7 @@ function printPaperCheck(){
    reconciliation come from the engine and the other app's own report in the app; here they are
    illustrative. */
 function impWizard(st){
-  const at={'wizard-detected':1,'wizard-pulling':2,'wizard-map':3,'wizard-map-refused':3,'wizard-pulled':3,'wizard-reconcile':4}[st];
+  const at={'wizard-detected':1,'wizard-file-chosen':1,'wizard-file-reading':2,'wizard-file-imported':3,'wizard-pulling':2,'wizard-pull-cancelling':2,'wizard-pull-cancelled':2,'wizard-map':3,'wizard-map-refused':3,'wizard-pulled':3,'wizard-reconcile':4}[st];
   const steps=`<ol style="display:flex;flex-wrap:wrap;gap:18px;list-style:none;padding:0;margin:0 0 14px" aria-label="Import steps">${IMP_STEPS.map((l,n)=>`<li class="${n===at?'':'t2'}" ${n===at?'aria-current="step"':''}><b>${n<at?ic('check'):n+1}</b> ${l}</li>`).join('')}</ol>`;
   const head=phead([['Home',hashFor('home')],['Import from another app',hashFor('import')],['Step by step']],'Import from another app','Step '+(at+1)+' of 5 · '+IMP_STEPS[at]+' · everything is read on this computer');
   let body='';
@@ -6535,10 +6557,40 @@ function impWizard(st){
      <p class="meta" style="margin-top:12px">Vouchers from 1 Apr 2026 to 31 Mar 2027: the books' own period, from their start to the end of this financial year.</p>
      <div class="actions" style="margin-top:12px"><button class="btn primary" data-go="${hashFor('import','wizard-pulling')}">Pull this company ${kb('Enter')}</button><button class="btn" data-go="${hashFor('import')}">Back ${kb('Esc')}</button></div></div>`;
   }
-  if(st==='wizard-pulling'){
-    body=`<div class="card pad"><h2>Reading ${esc(IMP_CO)}</h2>
+  /* Round s47: step by step from an exported file (spec 6.7 step 5). */
+  const IMP_FILE='godavari-transactions.xml';
+  if(st==='wizard-file-chosen'){
+    body=`<div class="card pad"><h2>In the file ~/Documents/${IMP_FILE}</h2>
+     <table class="t" style="margin-top:8px"><thead><tr><th>File</th></tr></thead><tbody><tr class="sel" data-row="0"><td>${esc(IMP_FILE)}</td></tr></tbody></table>
+     <p class="meta" style="margin-top:12px">Vouchers from 1 Apr 2026 to 31 Mar 2027: the books' own period, from their start to the end of this financial year.</p>
+     <div class="actions" style="margin-top:12px"><button class="btn primary" data-go="${hashFor('import','wizard-file-reading')}">Read this file ${kb('Enter')}</button><button class="btn" data-go="${hashFor('import')}">Back ${kb('Esc')}</button></div></div>`;
+  }
+  if(st==='wizard-file-reading'){
+    body=`<div class="card pad"><h2>Reading ${esc(IMP_FILE)}</h2>
      ${impNote('info','Reading and mapping...')}
-     <p class="meta" style="margin-top:8px">The masters are read first, then the vouchers, and mapped. Nothing is written to the books yet.</p></div>`;
+     <p class="meta" style="margin-top:8px">The file is read and mapped in one go. Nothing is written to the books yet.</p></div>`;
+  }
+  if(st==='wizard-file-imported'){
+    body=`<div class="card pad"><h2>Imported ${esc(IMP_FILE)}</h2>
+     ${impNote('ok','Imported from the file "'+IMP_FILE+'" exported from the other program: 6 changes committed.\nVouchers of 2026-04-01 to 2027-03-31 were read from the file. Vouchers dated outside that period are not in this import.')}
+     <p class="meta" style="margin-top:8px">There is no other app to check against here. When it runs, Check against the other app on the import screen compares the books with its own figures.</p>
+     <div class="actions" style="margin-top:12px"><button class="btn" data-go="${hashFor('home')}">Done ${kb('Esc')}</button></div></div>`;
+  }
+  if(st==='wizard-pulling'||st==='wizard-pull-cancelling'){
+    /* Round s47: one row per part, in the order the read takes them. Counts are what was read so
+       far; the read does not know a total before it ends, so no "of N" and no percentage. A part
+       whose reply raised warnings (stock categories are not read by the import) says how many. */
+    const rows=[['Groups','42','done'],['Ledgers','214','done'],['Units','6','done'],['Stock groups','4','done'],['Stock categories','0, 2 warning(s), listed at the map','done'],['Stock items','63','done'],['Godowns','2','done'],['Cost categories','1','done'],['Cost centres','3','done'],['Voucher types','18','done'],['Vouchers','1,204 in 3 date windows, through 30 Jun 2026','running'],['Vouchers outside the period','','waiting']];
+    const cancelling=st==='wizard-pull-cancelling';
+    body=`<div class="card pad"><h2>Reading ${esc(IMP_CO)}</h2>
+     <table class="t" style="margin-top:8px"><thead><tr><th>Part</th><th class="num">Read</th><th>State</th></tr></thead><tbody>${rows.map(r=>`<tr><td>${r[0]}</td><td class="num">${r[1]}</td><td>${r[2]==='done'?ic('check')+' Read':r[2]==='running'?'Reading...':'Waiting'}</td></tr>`).join('')}</tbody></table>
+     ${cancelling?impNote('info','Cancelling: the request already sent finishes first. Nothing is written to the books.'):impNote('info','Nothing is written to the books yet. Cancel stops the read and writes nothing.')}
+     <div class="actions" style="margin-top:12px"><button class="btn" ${cancelling?'disabled':`data-go="${hashFor('import','wizard-pull-cancelling')}"`}>Cancel ${kb('Esc')}</button></div></div>`;
+  }
+  if(st==='wizard-pull-cancelled'){
+    body=`<div class="card pad"><h2>Reading ${esc(IMP_CO)}</h2>
+     ${impNote('warn','Read cancelled. Nothing was written to the books. The other app\'s replies read so far stay in ~/Documents/Ledgerly/godavari-drip-pump-works.ledgerly.tally-capture.')}
+     <div class="actions" style="margin-top:12px"><button class="btn" data-go="${hashFor('import','wizard-detected')}">Back ${kb('Esc')}</button></div></div>`;
   }
   if(st==='wizard-map'){
     const rows=[['group','2'],['ledger','3'],['voucher type','1']];
@@ -6549,7 +6601,7 @@ function impWizard(st){
   }
   if(st==='wizard-map-refused'){
     body=`<div class="card pad"><h2>What the import writes</h2>
-     ${impNote('bad','Blocks the import. Not supported yet: Import: voucher \'J-9\' (a voucher with stock lines is not imported yet). Nothing was imported.')}
+     ${impNote('bad','Blocks the import. Not supported yet: Import: Journal voucher J-9 dated 2026-04-10 has inventory lines (the stock effect of this kind of voucher is not imported yet (pending). Nothing was imported.)')}
      <div class="actions" style="margin-top:12px"><button class="btn primary" disabled>Import ${kb('Enter')}</button><button class="btn" data-go="${hashFor('import','wizard-detected')}">Back ${kb('Esc')}</button></div></div>`;
   }
   if(st==='wizard-pulled'){
@@ -6605,14 +6657,15 @@ SCREENS.import={title:'Import from another app',default:'default',
   const detect = `<div class="card pad" style="margin-top:12px"><h2>Step by step, with a report</h2><p class="meta">Ledgerly looks for a running app on this computer, port 9000, or reads an XML file exported from your previous accounting app. Nothing is sent anywhere else.</p>
     <div class="actions" style="margin-top:10px"><button class="btn" ${noCo||running||checking?'disabled':''} data-go="${hashFor('import','wizard-detected')}">Look for a running app</button></div>
     <p class="meta" style="margin-top:6px">Uses the host and port of the one-step form above.</p>
-    <div class="fld" style="margin-top:12px"><label>Exported XML file</label><input placeholder="path of the exported file" disabled></div>
-    <div class="actions" style="margin-top:8px"><button class="btn" disabled>Read exported file</button></div>
-    ${impNote('info','Step by step from an exported file is not available yet: use the XML file import above.')}</div>`;
+    <div class="fld" style="margin-top:12px"><label>Exported XML file</label><input placeholder="path of the exported file" ${dis}></div>
+    <div class="actions" style="margin-top:8px"><button class="btn" ${noCo||running||checking?'disabled':''} data-go="${hashFor('import','wizard-file-chosen')}">Read exported file</button></div>
+    <p class="meta" style="margin-top:6px">A file the other app exported with its masters and vouchers (a transactions export with its dependent masters), read with the same rules as a running app.</p></div>`;
   const steps=`<ol style="display:flex;flex-wrap:wrap;gap:18px;list-style:none;padding:0;margin:0 0 14px" aria-label="Import steps">${IMP_STEPS.map((l,n)=>`<li class="${n===0?'':'t2'}" ${n===0?'aria-current="step"':''}><b>${n+1}</b> ${l}</li>`).join('')}</ol>`;
   return phead([['Home',hashFor('home')],['Import from another app']],'Import from another app','Bring your masters and vouchers in from another accounting app. Everything is read on this computer, and a report shows what moved.')
    + steps + noCoBlock + direct + fileCard + detect;
  },
  key(k,e,st){if(st==='wizard-detected'&&k==='Enter'){go(hashFor('import','wizard-pulling'));return true}
+  if(st==='wizard-file-chosen'&&k==='Enter'){go(hashFor('import','wizard-file-reading'));return true}
   if(st==='wizard-map'&&k==='Enter'){go(hashFor('import','wizard-pulled'));return true}
   if(st==='wizard-pulled'&&k==='Enter'){go(hashFor('import','wizard-reconcile'));return true}
   if(st==='wizard-reconcile'&&k==='Ctrl+P'){go(hashFor('import','print-preview'));return true}
@@ -6620,7 +6673,12 @@ SCREENS.import={title:'Import from another app',default:'default',
   if(k==='Ctrl+P'&&(st==='checked'||st==='checked-clean')){go(hashFor('import','print-preview'));return true}return false},
  back(){return hashFor('setup','welcome')},
  keys(st){if(st==='wizard-detected')return [['','Choose a company'],['Enter','Pull this company'],['Up/Down','Choose'],['Esc','Back']];
-  if(st==='wizard-pulling')return [['','Reading']];
+  if(st==='wizard-file-chosen')return [['','Choose a company'],['Enter','Read this file'],['Esc','Back']];
+  if(st==='wizard-file-reading')return [['','Reading']];
+  if(st==='wizard-file-imported')return [['','Imported'],['Esc','Done']];
+  if(st==='wizard-pulling')return [['','Reading'],['Esc','Cancel']];
+  if(st==='wizard-pull-cancelling')return [['','Cancelling']];
+  if(st==='wizard-pull-cancelled')return [['','Read cancelled'],['Esc','Back']];
   if(st==='wizard-map')return [['','Map'],['Enter','Import'],['Esc','Back']];
   if(st==='wizard-map-refused')return [['','Map'],['Esc','Back']];
   if(st==='wizard-pulled')return [['','Imported'],['Enter','Check against the other app'],['Esc','Done']];

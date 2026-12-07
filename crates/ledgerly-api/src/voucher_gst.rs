@@ -51,8 +51,8 @@ use ledgerly_gst::compute::{GstBreakup, LineTax, compute_voucher_tax};
 use ledgerly_gst::pack::{RulePack, load_pack};
 use ledgerly_gst::rcm::RcmPayable;
 use ledgerly_model::{
-    BaseVoucherKind, BillAllocation, BillRefKind, Books, ForexAmount, GstLine, LedgerLine,
-    NumberingMethod, ReservedLedger, StoredGst, TaxLedgerKind, Voucher, VoucherMode,
+    BaseVoucherKind, BillAllocation, BillRefKind, Books, CostAllocation, ForexAmount, GstLine,
+    LedgerLine, NumberingMethod, ReservedLedger, StoredGst, TaxLedgerKind, Voucher, VoucherMode,
 };
 
 use crate::error::ApiError;
@@ -910,7 +910,12 @@ pub(crate) fn build_invoice(
     party_line.bills = party_bills.into();
     let mut lines = vec![party_line];
     for (ledger, amount) in accounts {
-        lines.push(line(ledger, SignedAmount { amount, side }));
+        let mut account = line(ledger, SignedAmount { amount, side });
+        match item_ledger_cost(books, v, ledger, amount)? {
+            Outcome::Value(cost) => account.cost = cost.into(),
+            Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
+        }
+        lines.push(account);
     }
     for tax_line in &stored.lines {
         lines.push(line(
@@ -1045,6 +1050,74 @@ pub(crate) fn item_accounts(v: &Voucher) -> Result<Outcome<Vec<(LedgerId, Paise)
         *sum = sum.checked_add(inventory.amount)?;
     }
     Ok(Outcome::Value(accounts.into_iter().collect()))
+}
+
+/// The cost centres of the `ledger` line, of `amount`, that item invoice `v` posts (round s47):
+/// the parts of its item lines on that ledger (`LineRefs::cost`, the Cost Centre Allocations each
+/// item's sales or purchase ledger takes; help.tallysolutions.com/tally-prime/sales-process/salesperson-details-collection-commission-tally/,
+/// read 2026-12-07), added up centre by centre. None for any other voucher.
+///
+/// `Unsupported` when the parts of a category do not add up to the line: some item lines on the
+/// ledger are allocated in it and others are not, and the line cannot carry only part of itself.
+pub(crate) fn item_ledger_cost(
+    books: &Books,
+    v: &Voucher,
+    ledger: LedgerId,
+    amount: Paise,
+) -> Result<Outcome<Vec<CostAllocation>>, GstError> {
+    if v.mode != VoucherMode::ItemInvoice {
+        return Ok(Outcome::Value(Vec::new()));
+    }
+    let mut parts: BTreeMap<(ledgerly_core::CostCategoryId, ledgerly_core::CostCentreId), Paise> =
+        BTreeMap::new();
+    let mut by_category: BTreeMap<ledgerly_core::CostCategoryId, Paise> = BTreeMap::new();
+    for item in v
+        .inventory_lines
+        .iter()
+        .filter(|l| l.ledger == Some(ledger))
+    {
+        for a in &item.refs.cost {
+            let sum = parts.entry((a.category, a.centre)).or_insert(Paise::ZERO);
+            *sum = sum.checked_add(a.amount)?;
+            let total = by_category.entry(a.category).or_insert(Paise::ZERO);
+            *total = total.checked_add(a.amount)?;
+        }
+    }
+    for (category, total) in &by_category {
+        if *total != amount {
+            let name = |id: LedgerId| {
+                books
+                    .masters
+                    .ledgers
+                    .get(&id)
+                    .map_or_else(|| format!("ledger {}", id.0), |l| l.name.clone())
+            };
+            let category = books.masters.cost_categories.get(category).map_or_else(
+                || format!("cost category {}", category.0),
+                |c| c.name.clone(),
+            );
+            return Ok(Outcome::unsupported(
+                format!("cost centres of the line on '{}'", name(ledger)),
+                format!(
+                    "the item lines posting to it are allocated Rs {} in '{category}' and the line \
+                     is Rs {}; give every item line posting to it its cost centres in \
+                     '{category}', or none",
+                    total.to_rupees(),
+                    amount.to_rupees()
+                ),
+            ));
+        }
+    }
+    Ok(Outcome::Value(
+        parts
+            .into_iter()
+            .map(|((category, centre), amount)| CostAllocation {
+                category,
+                centre,
+                amount,
+            })
+            .collect(),
+    ))
 }
 
 /// The particulars of an accounting invoice, as typed, in order. Each must be on the tax side,

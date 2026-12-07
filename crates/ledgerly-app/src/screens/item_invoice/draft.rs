@@ -38,6 +38,9 @@ pub struct InvoiceRow {
     /// What the engine last gave for this line's rate and discount (round s25, the `price`
     /// module); `None` until it was asked. A rate the user typed is never replaced.
     pub listed: Option<ListedFill>,
+    /// The line's cost centres as typed (round s47, the `cost` module), when the sales or
+    /// purchase ledger takes them.
+    pub cost: Vec<super::CostPart>,
 }
 
 /// What the engine gave for a line ([`ledgerly_api::Api::price_for`]), and the text it put in the
@@ -890,6 +893,19 @@ impl InvoiceDraft {
                             target: ForexTarget::Item(at),
                             amount,
                         });
+                    }
+                    // Round s47: the line's cost centres, when its ledger takes them. A line
+                    // being typed (lenient) shows its tax without them.
+                    let takes_cost = masters
+                        .ledgers
+                        .get(&account)
+                        .is_some_and(|l| l.cost_centres_applicable);
+                    if takes_cost {
+                        match super::cost::line_cost(masters, row, index.saturating_add(1)) {
+                            Ok(cost) => line.refs.cost = cost.into(),
+                            Err(_) if lenient => {}
+                            Err(e) => return Err(e),
+                        }
                     }
                     line.refs.tracking.clone_from(&self.tracking);
                     if let Some(pick) = self.order.as_ref().filter(|p| p.items.contains(&line.item))

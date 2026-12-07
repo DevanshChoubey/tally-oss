@@ -15,7 +15,10 @@
 use std::cell::Cell;
 use std::path::PathBuf;
 
-use ledgerly_api::{Api, ApiError, Command, ImportSummary};
+use ledgerly_api::{
+    Api, ApiError, Command, ImportSummary, MASTER_PARTS, PartCount, PullCounts, PullWatch,
+    TallyCompanies,
+};
 use ledgerly_core::{
     CancelToken, Clock, CompanyId, Date, Outcome, Paise, Period, SignedAmount, StateCode,
 };
@@ -680,4 +683,217 @@ fn a_refusal_is_known_at_the_map_step_before_anything_is_written() {
         .unwrap();
     assert!(matches!(out, Outcome::Unsupported(_)), "{out:?}");
     assert_eq!(row_cells(&trial_balance(&api), "Cash"), None);
+}
+
+/// Round s47: the counts the standard fake's read holds, by master part. derived from
+/// `FakeTally::standard`: 2 groups, 3 ledgers, 1 voucher type and no other master.
+fn standard_parts() -> Vec<PartCount> {
+    MASTER_PARTS
+        .iter()
+        .map(|part| {
+            let n = match *part {
+                "Groups" => 2,
+                "Ledgers" => 3,
+                "Voucher types" => 1,
+                _ => 0,
+            };
+            PartCount {
+                part,
+                read: n,
+                warnings: 0,
+            }
+        })
+        .collect()
+}
+
+#[test]
+fn a_watched_read_counts_what_it_read_and_writes_nothing() {
+    // Round s47. provenance: derived — the period is 1 April 2026 to 31 March 2027 (365 days);
+    // the default 31-day windows give 11 * 31 = 341 days (to 7 March) and a 12th of 24 days, so
+    // 12 windows through 31 March 2027, holding the fake's 2 vouchers; then the check for
+    // vouchers outside the period.
+    let (_dir, _path, mut api) = setup();
+    let tally = FakeTally::standard();
+    let watch = PullWatch::new();
+    let p = prepared(api.prepare_tally_import_watched(
+        &tally,
+        "Test Traders",
+        &CancelToken::new(),
+        &watch,
+    ));
+    assert_eq!(
+        watch.counts(),
+        PullCounts {
+            masters: standard_parts(),
+            windows: 12,
+            vouchers: 2,
+            through: Some(date!(2027 - 03 - 31)),
+            vouchers_done: true,
+            outside_checked: true,
+        }
+    );
+    assert_eq!(p.preview().vouchers.get("Journal"), Some(&2));
+    assert_eq!(row_cells(&trial_balance(&api), "Rent"), None);
+}
+
+/// A transport that cancels `token` once its `n`th request is answered.
+struct CancelOn {
+    inner: FakeTally,
+    n: usize,
+    token: CancelToken,
+}
+
+impl TallyTransport for CancelOn {
+    fn post(&self, xml_request: &str) -> Result<String, TransportError> {
+        let out = self.inner.post(xml_request);
+        if self.inner.request_count() == self.n {
+            self.token.cancel();
+        }
+        out
+    }
+}
+
+#[test]
+fn a_cancelled_read_says_cancelled_keeps_its_counts_and_writes_nothing() {
+    // Round s47. provenance: derived — 10 master requests, then the windows 1 April to 1 May
+    // (v-1, 10 April) and 2 May to 1 June (none); the token is cancelled when the 12th request
+    // is answered, so the read stops before the 13th with 2 windows and 1 voucher through
+    // 1 June 2026.
+    let (_dir, _path, mut api) = setup();
+    let token = CancelToken::new();
+    let tally = CancelOn {
+        inner: FakeTally::standard(),
+        n: 12,
+        token: token.clone(),
+    };
+    let watch = PullWatch::new();
+    let out = api.prepare_tally_import_watched(&tally, "Test Traders", &token, &watch);
+    match out {
+        Err(e) => assert!(e.is_cancelled_import(), "{e:?}"),
+        Ok(other) => panic!("expected a cancelled read, got {other:?}"),
+    }
+    assert_eq!(tally.inner.request_count(), 12);
+    assert_eq!(
+        watch.counts(),
+        PullCounts {
+            masters: standard_parts(),
+            windows: 2,
+            vouchers: 1,
+            through: Some(date!(2026 - 06 - 01)),
+            vouchers_done: false,
+            outside_checked: false,
+        }
+    );
+    assert_eq!(row_cells(&trial_balance(&api), "Rent"), None);
+}
+
+#[test]
+fn only_a_cancel_is_a_cancelled_import() {
+    // Round s47: a read that fails for another reason is not shown as a cancel.
+    let (_dir, _path, mut api) = setup();
+    let err = api
+        .prepare_tally_import_watched(
+            &Down,
+            "Test Traders",
+            &CancelToken::new(),
+            &PullWatch::new(),
+        )
+        .unwrap_err();
+    assert!(!err.is_cancelled_import(), "{err:?}");
+}
+
+// ---- Round s47: step by step from an exported file (spec 6.7 step 5) ----
+
+/// The standard fake's company written as one exported file in the import form (`TALLYMESSAGE`
+/// children, the shape of <https://help.tallysolutions.com/sample-xml/>, read 2026-11-27).
+fn standard_export(dir: &std::path::Path) -> PathBuf {
+    let tally = FakeTally::standard();
+    let masters: String = tally.masters.iter().map(|(_, xml)| xml.as_str()).collect();
+    let vouchers: String = tally.vouchers.iter().map(|(_, xml)| xml.as_str()).collect();
+    let text = format!(
+        "<ENVELOPE><HEADER><TALLYREQUEST>Import Data</TALLYREQUEST></HEADER><BODY><IMPORTDATA>\
+         <REQUESTDATA><TALLYMESSAGE>{masters}</TALLYMESSAGE><TALLYMESSAGE>{vouchers}\
+         </TALLYMESSAGE></REQUESTDATA></IMPORTDATA></BODY></ENVELOPE>"
+    );
+    let path = dir.join("Test Traders export.xml");
+    std::fs::write(&path, text).unwrap();
+    path
+}
+
+#[test]
+fn an_exported_file_is_found_by_its_name_with_the_import_period() {
+    let (dir, _path, mut api) = setup();
+    let file = standard_export(dir.path());
+    let found = api.find_in_export_file(&file).unwrap();
+    // derived: books from 1 April 2026, today 21 November 2026, so to 31 March 2027.
+    assert_eq!(
+        found,
+        Outcome::Value(TallyCompanies::Listed {
+            names: vec!["Test Traders export.xml".to_owned()],
+            period: Period::new(date!(2026 - 04 - 01), date!(2027 - 03 - 31)).unwrap(),
+        })
+    );
+    let missing = api.find_in_export_file(&dir.path().join("no such file.xml"));
+    assert!(
+        matches!(missing, Err(ApiError::FileImport { .. })),
+        "{missing:?}"
+    );
+}
+
+#[test]
+fn an_exported_file_reads_maps_and_writes_as_the_live_import_does() {
+    let (dir, _path, mut api) = setup();
+    let file = standard_export(dir.path());
+    let p = prepared(api.prepare_tally_export_file(&file));
+    // provenance: derived, as in import_into_an_empty_company_matches_the_hand_trial_balance:
+    // the same company, so the same 8 changes, 3 ledgers and 2 journals.
+    let preview = p.preview();
+    assert_eq!(preview.company, "Test Traders export.xml");
+    assert!(preview.from_file);
+    assert!(
+        preview
+            .to_string()
+            .starts_with("Imported from the file \"Test Traders export.xml\" exported from the other program: 8 changes committed."),
+        "{preview}"
+    );
+    assert_eq!(preview.events, 8);
+    assert_eq!(preview.masters.get("ledger"), Some(&3));
+    assert_eq!(preview.vouchers.get("Journal"), Some(&2));
+    assert_eq!(row_cells(&trial_balance(&api), "Rent"), None);
+    committed(api.commit_prepared_import(p));
+    // derived: Rent Dr 1,000.00 and Cash Cr 500.00, the hand trial balance of the fixture.
+    assert_eq!(
+        row_cells(&trial_balance(&api), "Rent"),
+        Some(vec![
+            ReportCell::Amount(SignedAmount::dr(Paise::new(100_000))),
+            ReportCell::Empty
+        ])
+    );
+    assert_eq!(
+        row_cells(&trial_balance(&api), "Cash"),
+        Some(vec![
+            ReportCell::Empty,
+            ReportCell::Amount(SignedAmount::cr(Paise::new(50_000)))
+        ])
+    );
+}
+
+#[test]
+fn a_file_that_is_not_xml_changes_nothing_in_books_pulled_before() {
+    let (dir, _path, mut api) = setup();
+    let file = standard_export(dir.path());
+    let first = prepared(api.prepare_tally_export_file(&file));
+    committed(api.commit_prepared_import(first));
+    std::fs::write(&file, "not the other program's XML").unwrap();
+    // The books now hold the import's GUIDs, so the file is read as a pull again; a file that is
+    // not XML is an error, and nothing changes.
+    let out = api.prepare_tally_export_file(&file);
+    assert!(matches!(out, Err(ApiError::Import(_))), "{out:?}");
+    assert_eq!(
+        row_cells(&trial_balance(&api), "Rent"),
+        Some(vec![
+            ReportCell::Amount(SignedAmount::dr(Paise::new(100_000))),
+            ReportCell::Empty
+        ])
+    );
 }

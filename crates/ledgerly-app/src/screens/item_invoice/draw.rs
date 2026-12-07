@@ -2500,7 +2500,7 @@ impl ItemInvoiceScreen {
         // While a save is out the form stays on screen but takes no keys.
         let busy = self.posting.is_some();
         let mut labels = self.list_rows(masters);
-        let (any_key, pop) = if busy || self.alloc.is_some() {
+        let (any_key, pop) = if busy || self.alloc.is_some() || self.cost.is_some() {
             (false, false)
         } else {
             self.run_keys(ui, masters, &labels)
@@ -2608,10 +2608,14 @@ impl ItemInvoiceScreen {
 
         let mut events = Vec::new();
         let mut anchor = None;
-        let enabled =
-            !self.confirm_discard && self.mode_list.is_none() && self.alloc.is_none() && !busy;
+        let enabled = !self.confirm_discard
+            && self.mode_list.is_none()
+            && self.alloc.is_none()
+            && self.cost.is_none()
+            && !busy;
         let (focus, pick) = (self.focus, self.pick_index);
-        let want = (self.focus_pending && self.alloc.is_none()).then_some(self.focus);
+        let want = (self.focus_pending && self.alloc.is_none() && self.cost.is_none())
+            .then_some(self.focus);
         ui.add_enabled_ui(enabled, |ui| {
             let mut cx = Cx {
                 want,
@@ -2675,7 +2679,7 @@ impl ItemInvoiceScreen {
                 events.push(UiEvent::Pick(j));
             }
         }
-        self.focus_pending &= self.alloc.is_some();
+        self.focus_pending &= self.alloc.is_some() || self.cost.is_some();
         self.keyboard_on = events.iter().find_map(|e| match e {
             UiEvent::Focus(field) => Some(*field),
             UiEvent::Typed(_) | UiEvent::Submit { .. } | UiEvent::Pick(_) => None,
@@ -2695,6 +2699,7 @@ impl ItemInvoiceScreen {
             None => {}
         }
         self.draw_allocation(ui, masters);
+        self.draw_cost(ui, masters);
         if any_key || self.focus_pending {
             ui.ctx().request_repaint();
         }
@@ -2990,6 +2995,7 @@ impl Screen for ItemInvoiceScreen {
             || self.mode_list.is_some()
             || self.create.is_some()
             || self.alloc.is_some()
+            || self.cost.is_some()
             || self.entry_print.preview().is_some();
         if self.type_ahead.lost_keyboard(ui.ctx(), on_top) {
             self.focus_pending = true;

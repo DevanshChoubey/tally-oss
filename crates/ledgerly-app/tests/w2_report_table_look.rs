@@ -202,3 +202,46 @@ fn text_columns_share_the_width_left_with_the_label() {
         ]
     );
 }
+
+// ---- round s47: a long name in a table that scrolls sideways wraps --------------------------
+
+/// A table of figures alone in six month columns (it scrolls sideways, as the mock's
+/// `trial-balance.monthly`), its first ledger named past the 240 px label column.
+fn wide_with_long_name() -> ViewReport {
+    let months = ["Apr", "May", "Jun", "Jul", "Aug", "Sep"];
+    let mut r = report(3, false);
+    r.columns = months.iter().map(|m| (*m).to_owned()).collect();
+    for row in &mut r.rows {
+        row.cells = months
+            .iter()
+            .map(|_| ViewCell::Amount(SignedAmount::dr(Paise::new(1_250_000))))
+            .collect();
+    }
+    "Mula Valley Co-op Bank, current account 0012 3456"
+        .clone_into(&mut r.rows.first_mut().unwrap().label);
+    r
+}
+
+#[test]
+fn a_long_name_in_a_table_that_scrolls_sideways_wraps_onto_a_second_line() {
+    // provenance: derived from the mock (index.html: the label column's `min-width:240px`, and a
+    // `td` that wraps its text, 7 + 19 + 7 + 1 px rule = 34 for one line): the name is wider
+    // than 240 px less the padding, so it takes a second line of 19 px: 34 + 19 = 53.
+    let ctx = egui::Context::default();
+    let mut screen = ReportViewScreen::new(wide_with_long_name(), host_source()).unwrap();
+    frame(&ctx, &mut screen, None);
+    frame(&ctx, &mut screen, None);
+    let first = screen
+        .selected_line_rect()
+        .expect("the selected line was drawn");
+    assert!((first.height() - 53.0).abs() < 0.01, "{first:?}");
+    // The next line starts where the tall one ends, at the one-line height.
+    frame(&ctx, &mut screen, Some(Key::ArrowDown));
+    frame(&ctx, &mut screen, None);
+    let second = screen.selected_line_rect().unwrap();
+    assert!(
+        (second.top() - first.bottom()).abs() < 0.01,
+        "{first:?} {second:?}"
+    );
+    assert!((second.height() - 34.0).abs() < 0.01, "{second:?}");
+}

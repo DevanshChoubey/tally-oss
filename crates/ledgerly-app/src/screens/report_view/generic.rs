@@ -733,18 +733,28 @@ fn draw_rows(
             let top = ui.max_rect().top();
             let left = ui.max_rect().left();
             let width = ui.max_rect().width();
-            ui.set_height(T_ROW_HEIGHT * f32_of(count));
+            let heights = row_heights(ui, report, cols, width);
+            let mut offsets = Vec::with_capacity(count.saturating_add(1));
+            let mut sum = 0.0;
+            offsets.push(sum);
+            for h in &heights {
+                sum += h;
+                offsets.push(sum);
+            }
+            ui.set_height(sum);
             let line = |i: usize| {
                 Rect::from_min_size(
-                    pos2(left, top + T_ROW_HEIGHT * f32_of(i)),
-                    vec2(width, T_ROW_HEIGHT),
+                    pos2(left, top + offsets.get(i).copied().unwrap_or(sum)),
+                    vec2(width, heights.get(i).copied().unwrap_or(T_ROW_HEIGHT)),
                 )
             };
             if scroll_to_selected && selected < count {
                 ui.scroll_to_rect(line(selected), None);
             }
-            let first = row_at(viewport.min.y);
-            let end = row_at(viewport.max.y).saturating_add(1).min(count);
+            let first = row_at(&offsets, viewport.min.y);
+            let end = row_at(&offsets, viewport.max.y)
+                .saturating_add(1)
+                .min(count);
             for (i, row) in report.rows.iter().enumerate().take(end).skip(first) {
                 let rect = line(i);
                 let response = ui.interact(rect, ui.scope_id().with(("line", i)), Sense::click());
@@ -775,15 +785,65 @@ fn draw_rows(
     drawn
 }
 
-/// The row whose line holds `y` points below the first line's top.
-fn row_at(y: f32) -> usize {
-    #[expect(
-        clippy::cast_possible_truncation,
-        clippy::cast_sign_loss,
-        reason = "the value is floored and at least 0; Rust's float-to-int cast saturates"
-    )]
-    let row = (y.max(0.0) / T_ROW_HEIGHT).floor() as usize;
-    row
+/// The row whose line holds `y` points below the first line's top, from the lines' tops
+/// `offsets` (one more than the rows: the last is the bottom of the last line).
+fn row_at(offsets: &[f32], y: f32) -> usize {
+    offsets
+        .partition_point(|top| *top <= y.max(0.0))
+        .saturating_sub(1)
+}
+
+/// The mock's line of body text: 13 px at line-height 1.45, drawn on whole points.
+const TEXT_LINE: f32 = 19.0;
+
+/// The height of each row's line: one line, or one more [`TEXT_LINE`] for each further line of a
+/// label that wraps (round s47, [`Columns::wrap_label`]).
+fn row_heights(ui: &Ui, report: &ViewReport, cols: &Columns, width: f32) -> Vec<f32> {
+    let line = Rect::from_min_size(pos2(0.0, 0.0), vec2(width, T_ROW_HEIGHT));
+    report
+        .rows
+        .iter()
+        .map(|row| {
+            let font = row_font(ui, line_is_emphasised(&report.columns, row.kind));
+            wrapped_label(ui, cols, line, row, &font).map_or(T_ROW_HEIGHT, |g| {
+                T_ROW_HEIGHT + TEXT_LINE * f32_of(g.rows.len().saturating_sub(1))
+            })
+        })
+        .collect()
+}
+
+/// The font of a row's text: semibold for an emphasised row.
+fn row_font(ui: &Ui, sub: bool) -> egui::FontId {
+    if sub {
+        bold_font(ui, TEXT_BODY)
+    } else {
+        egui::FontId::proportional(TEXT_BODY)
+    }
+}
+
+/// The label of `row` laid out on more lines, when its table wraps labels and the label is too
+/// long for its column on one line; `None` otherwise.
+fn wrapped_label(
+    ui: &Ui,
+    cols: &Columns,
+    line: Rect,
+    row: &ViewRow,
+    font: &egui::FontId,
+) -> Option<std::sync::Arc<egui::Galley>> {
+    if !cols.wrap_label {
+        return None;
+    }
+    let label = row_label(row);
+    let room =
+        (cols.label_of(line, row).width() - table::indent(row.depth) - table::CELL_PAD_X).max(40.0);
+    let t = tokens(ui);
+    let one = ui
+        .painter()
+        .layout_no_wrap(label.clone(), font.clone(), t.text);
+    if one.size().x <= room {
+        return None;
+    }
+    Some(ui.painter().layout(label, font.clone(), t.text, room))
 }
 
 /// A count as points.
@@ -852,6 +912,9 @@ struct Columns {
     /// For each report column, its span and how its cells sit; `None` when it is not drawn (see
     /// [`repeats_label`]).
     cols: Vec<Option<((f32, f32), CellPlace)>>,
+    /// Whether a label too long for its column wraps onto more lines (round s47): in a table
+    /// that scrolls sideways, as the mock's `trial-balance.monthly` wraps a long ledger name.
+    wrap_label: bool,
 }
 
 impl Columns {
@@ -909,6 +972,7 @@ impl Columns {
             label,
             wide_label,
             cols,
+            wrap_label: wide_width(report) > 0.0 && !is_ledger_report(report),
         }
     }
 
@@ -993,26 +1057,35 @@ fn paint_line(
 ) {
     let t = tokens(ui);
     table::paint_row(ui, rect, state);
-    let font = if state.sub {
-        bold_font(ui, TEXT_BODY)
-    } else {
-        egui::FontId::proportional(TEXT_BODY)
-    };
+    let font = row_font(ui, state.sub);
     let label = row_label(row);
-    table::paint_cell_text(
-        ui,
-        cols.label_of(rect, row),
-        1.0,
-        &label,
-        font.clone(),
-        t.text,
-        CellPlace::Left(table::indent(row.depth)),
-    );
-    let label_end = table::indent(row.depth)
-        + ui.painter()
-            .layout_no_wrap(label.clone(), font.clone(), t.text)
-            .size()
-            .x;
+    let label_rect = cols.label_of(rect, row);
+    let label_end = if let Some(galley) = wrapped_label(ui, cols, rect, row, &font) {
+        // Round s47: the long label on its lines, from the top padding of a one-line row.
+        let end = table::indent(row.depth) + galley.size().x;
+        let y = rect.top() + (T_ROW_HEIGHT - 1.0 - TEXT_LINE) / 2.0;
+        ui.painter().with_clip_rect(label_rect).galley(
+            pos2(label_rect.left() + table::indent(row.depth), y),
+            galley,
+            t.text,
+        );
+        end
+    } else {
+        table::paint_cell_text(
+            ui,
+            label_rect,
+            1.0,
+            &label,
+            font.clone(),
+            t.text,
+            CellPlace::Left(table::indent(row.depth)),
+        );
+        table::indent(row.depth)
+            + ui.painter()
+                .layout_no_wrap(label.clone(), font.clone(), t.text)
+                .size()
+                .x
+    };
     let particulars = match row.cells.get(1) {
         Some(ViewCell::Text(text)) => Some(text.as_str()),
         Some(_) | None => None,

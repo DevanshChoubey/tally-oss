@@ -57,7 +57,7 @@
 //! import, and the caller shows the period so the user can see it.
 
 use std::collections::BTreeMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use std::str::FromStr;
 
@@ -68,14 +68,16 @@ use ledgerly_core::{
 use ledgerly_model::seed_voucher_types::default_voucher_types;
 use ledgerly_model::{Books, MasterSnapshot, VoucherType};
 use ledgerly_store::Event;
-use ledgerly_tally_xml::masters::TallyMaster;
+use ledgerly_tally_xml::masters::{TallyMaster, decode_xml_bytes, parse_masters_text};
 use ledgerly_tally_xml::request::try_vouchers_request;
-use ledgerly_tally_xml::vouchers::parse_vouchers_xml;
+use ledgerly_tally_xml::vouchers::{TVoucher, parse_vouchers_xml};
 use thiserror::Error;
 
 use crate::TallyTransport;
 use crate::mapping::{MapError, map_onto, map_with_warnings};
-use crate::pull::{PullError, PullResult, pull};
+use crate::pull::{
+    PullError, PullPlan, PullResult, PullWarning, PullWatch, VoucherBatch, pull_watched,
+};
 use crate::repull::rebase;
 
 /// First day asked for when looking for vouchers before the books' beginning.
@@ -165,8 +167,197 @@ pub fn import_company(
     capture_dir: &Path,
     cancel: &CancelToken,
 ) -> Result<Outcome<ImportedTally>, ImportError> {
+    import_company_watched(t, company, range, capture_dir, cancel, &PullWatch::new())
+}
+
+/// [`import_company`] that keeps `watch` up to date while it reads (round s47): the counts of
+/// [`pull_watched`], then [`crate::pull::PullCounts::outside_checked`] once the check for
+/// vouchers outside the period is done.
+///
+/// # Errors
+/// As [`import_company`].
+pub fn import_company_watched(
+    t: &dyn TallyTransport,
+    company: &str,
+    range: Period,
+    capture_dir: &Path,
+    cancel: &CancelToken,
+    watch: &PullWatch,
+) -> Result<Outcome<ImportedTally>, ImportError> {
     let _span = tracing::info_span!("tally_import").entered();
-    let pulled = pull(t, company, range, capture_dir, cancel)?;
+    let pulled = pull_watched(
+        t,
+        company,
+        range,
+        capture_dir,
+        cancel,
+        PullPlan::default(),
+        watch,
+    )?;
+    let mut imported = match map_first(&pulled)? {
+        Outcome::Value(imported) => imported,
+        Outcome::Unsupported(refusal) => return Ok(Outcome::Unsupported(refusal)),
+    };
+    imported.warnings.extend(probe_outside_period(
+        t,
+        company,
+        range,
+        capture_dir,
+        cancel,
+    )?);
+    watch.update(|counts| counts.outside_checked = true);
+    Ok(Outcome::Value(imported))
+}
+
+/// Reads and maps a file exported from the other program (spec 6.7 step 5, the offline path)
+/// for a first import, with the parsers and the mapping of the live pull: the same events as
+/// [`import_company`] for the same masters and vouchers. `file` names the file in warnings and
+/// errors. Vouchers dated outside `range` are left out and named in a warning, as the live
+/// pull's check outside the period does.
+///
+/// # Errors
+/// [`ImportError::Pull`] with [`PullError::Masters`] or [`PullError::Vouchers`] when the file is
+/// not the other program's XML; [`ImportError::Map`] as for [`import_company`].
+pub fn import_export_file(
+    bytes: &[u8],
+    file: &str,
+    range: Period,
+) -> Result<Outcome<ImportedTally>, ImportError> {
+    let (pulled, outside) = read_export(bytes, file, range)?;
+    let mut imported = match map_first(&pulled)? {
+        Outcome::Value(imported) => imported,
+        Outcome::Unsupported(refusal) => return Ok(Outcome::Unsupported(refusal)),
+    };
+    imported.warnings.extend(outside);
+    imported.warnings.extend(openings_with_vouchers(&pulled));
+    Ok(Outcome::Value(imported))
+}
+
+/// [`import_export_file`] for books pulled before: mapped over `base` as [`repull_company`] does.
+///
+/// # Errors
+/// As [`import_export_file`].
+pub fn repull_export_file(
+    bytes: &[u8],
+    file: &str,
+    range: Period,
+    base: &Books,
+    lock: Option<Date>,
+) -> Result<Outcome<ImportedTally>, ImportError> {
+    let (pulled, outside) = read_export(bytes, file, range)?;
+    let mut imported = match map_again(&pulled, base, lock)? {
+        Outcome::Value(imported) => imported,
+        Outcome::Unsupported(refusal) => return Ok(Outcome::Unsupported(refusal)),
+    };
+    imported.warnings.extend(outside);
+    imported.warnings.extend(openings_with_vouchers(&pulled));
+    Ok(Outcome::Value(imported))
+}
+
+/// A file's export options are not in the file. The masters export can write each ledger's
+/// closing balance as its opening ("Export closing balance as opening balance",
+/// <https://help.tallysolutions.com/export-data-in-tally/>, read 2026-12-07); with the vouchers of
+/// the same period also in the books, they would then count twice. So a file holding both
+/// non-zero openings and vouchers says how the openings are taken.
+fn openings_with_vouchers(pulled: &PullResult) -> Option<ImportWarning> {
+    let openings = split_openings(&pulled.masters).ok()?.1;
+    if openings.is_empty() || pulled.vouchers.is_empty() {
+        return None;
+    }
+    Some(ImportWarning {
+        place: "opening balances".to_owned(),
+        message: format!(
+            "{} ledger opening balance(s) are taken as the file gives them, as at the books' \
+             beginning. If the file was exported with \"Export closing balance as opening \
+             balance\" set to Yes, they are closing balances and its vouchers would count twice: \
+             export it again with that option set to No",
+            openings.len()
+        ),
+    })
+}
+
+/// An exported file read as one pull: its masters, its vouchers within `range` as one window,
+/// the parsers' warnings, and a warning for the vouchers before and after `range`.
+fn read_export(
+    bytes: &[u8],
+    file: &str,
+    range: Period,
+) -> Result<(PullResult, Vec<ImportWarning>), ImportError> {
+    let text = decode_xml_bytes(bytes).map_err(|error| PullError::Masters {
+        file: file.to_owned(),
+        error,
+    })?;
+    let masters = parse_masters_text(&text).map_err(|e| PullError::Masters {
+        file: file.to_owned(),
+        error: e.error,
+    })?;
+    let (vouchers, voucher_warnings) =
+        parse_vouchers_xml(&text).map_err(|error| PullError::Vouchers {
+            file: file.to_owned(),
+            error,
+        })?;
+    let (inside, outside): (Vec<TVoucher>, Vec<TVoucher>) =
+        vouchers.into_iter().partition(|v| range.contains(v.date));
+    let mut warnings = Vec::new();
+    for (which, left) in [
+        (
+            "before",
+            outside
+                .iter()
+                .filter(|v| v.date < range.from())
+                .collect::<Vec<_>>(),
+        ),
+        (
+            "after",
+            outside.iter().filter(|v| v.date > range.to()).collect(),
+        ),
+    ] {
+        let (Some(first), Some(last)) = (
+            left.iter().map(|v| v.date).min(),
+            left.iter().map(|v| v.date).max(),
+        ) else {
+            continue;
+        };
+        warnings.push(ImportWarning {
+            place: format!("vouchers dated {which} the import period"),
+            message: format!(
+                "{} voucher(s) dated {first} to {last} are outside the import period {} to {} \
+                 and were not imported",
+                left.len(),
+                range.from(),
+                range.to()
+            ),
+        });
+    }
+    let parser_warnings = masters
+        .warnings
+        .into_iter()
+        .chain(voucher_warnings)
+        .map(|warning| PullWarning {
+            file: file.to_owned(),
+            warning,
+        })
+        .collect();
+    let pulled = PullResult {
+        company: file.to_owned(),
+        range,
+        masters: masters.masters,
+        master_files: vec![file.to_owned()],
+        batches: vec![VoucherBatch {
+            window: range,
+            file: file.to_owned(),
+            count: inside.len(),
+        }],
+        vouchers: inside,
+        warnings: parser_warnings,
+        manifest: PathBuf::from(file),
+    };
+    Ok((pulled, warnings))
+}
+
+/// The mapping half of a first import: the pulled masters and vouchers mapped, the openings set,
+/// the voucher types aligned, with the pull's, the mapping's and the openings' warnings.
+fn map_first(pulled: &PullResult) -> Result<Outcome<ImportedTally>, ImportError> {
     let (masters, openings) = match split_openings(&pulled.masters) {
         Ok(split) => split,
         Err(refusal) => return Ok(Outcome::Unsupported(refusal)),
@@ -189,23 +380,16 @@ pub fn import_company(
         Ok(events) => events,
         Err(refusal) => return Ok(Outcome::Unsupported(refusal)),
     };
-    let mut warnings = pull_warnings(&pulled);
+    let mut warnings = pull_warnings(pulled);
     warnings.extend(mapped.warnings.into_iter().map(|w| ImportWarning {
         place: w.object,
         message: w.message,
     }));
     warnings.extend(opening_warnings);
-    warnings.extend(probe_outside_period(
-        t,
-        company,
-        range,
-        capture_dir,
-        cancel,
-    )?);
     Ok(Outcome::Value(ImportedTally {
         events,
         warnings,
-        counts: count(&pulled),
+        counts: count(pulled),
     }))
 }
 
@@ -224,8 +408,69 @@ pub fn repull_company(
     base: &Books,
     lock: Option<Date>,
 ) -> Result<Outcome<ImportedTally>, ImportError> {
+    repull_company_watched(
+        t,
+        company,
+        range,
+        capture_dir,
+        cancel,
+        base,
+        lock,
+        &PullWatch::new(),
+    )
+}
+
+/// [`repull_company`] that keeps `watch` up to date while it reads, as
+/// [`import_company_watched`] does.
+///
+/// # Errors
+/// As [`repull_company`].
+#[expect(
+    clippy::too_many_arguments,
+    reason = "repull_company's arguments and the watch; a struct would only rename them"
+)]
+pub fn repull_company_watched(
+    t: &dyn TallyTransport,
+    company: &str,
+    range: Period,
+    capture_dir: &Path,
+    cancel: &CancelToken,
+    base: &Books,
+    lock: Option<Date>,
+    watch: &PullWatch,
+) -> Result<Outcome<ImportedTally>, ImportError> {
     let _span = tracing::info_span!("tally_repull").entered();
-    let pulled = pull(t, company, range, capture_dir, cancel)?;
+    let pulled = pull_watched(
+        t,
+        company,
+        range,
+        capture_dir,
+        cancel,
+        PullPlan::default(),
+        watch,
+    )?;
+    let mut imported = match map_again(&pulled, base, lock)? {
+        Outcome::Value(imported) => imported,
+        Outcome::Unsupported(refusal) => return Ok(Outcome::Unsupported(refusal)),
+    };
+    imported.warnings.extend(probe_outside_period(
+        t,
+        company,
+        range,
+        capture_dir,
+        cancel,
+    )?);
+    watch.update(|counts| counts.outside_checked = true);
+    Ok(Outcome::Value(imported))
+}
+
+/// The mapping half of a pull again: the pulled masters and vouchers mapped over `base` and
+/// compared with it, with the warnings.
+fn map_again(
+    pulled: &PullResult,
+    base: &Books,
+    lock: Option<Date>,
+) -> Result<Outcome<ImportedTally>, ImportError> {
     let (masters, openings) = match split_openings(&pulled.masters) {
         Ok(split) => split,
         Err(refusal) => return Ok(Outcome::Unsupported(refusal)),
@@ -248,24 +493,17 @@ pub fn repull_company(
         Ok(rebased) => rebased,
         Err(refusal) => return Ok(Outcome::Unsupported(refusal)),
     };
-    let mut warnings = pull_warnings(&pulled);
+    let mut warnings = pull_warnings(pulled);
     warnings.extend(mapped.warnings.into_iter().map(|w| ImportWarning {
         place: w.object,
         message: w.message,
     }));
     warnings.extend(opening_warnings);
     warnings.extend(rebased.warnings);
-    warnings.extend(probe_outside_period(
-        t,
-        company,
-        range,
-        capture_dir,
-        cancel,
-    )?);
     Ok(Outcome::Value(ImportedTally {
         events: rebased.events,
         warnings,
-        counts: count(&pulled),
+        counts: count(pulled),
     }))
 }
 

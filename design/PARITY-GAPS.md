@@ -1049,9 +1049,13 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   `::enter_on_a_month_of_the_summary_opens_that_months_vouchers` (seen failing:
   `s44-seen-failing/ledger-monthly-*.log`). The Opening Balance row is ours (the ledger vouchers
   report's own), so the closings follow on from a figure on the page; the pages name no total.
-- **FIX** (round s45) a name longer than the 240 px label column of a table that scrolls sideways
-  is cut with "..." in the app ("Mula Valley Co-op Bank, current ..." on `trial-balance.monthly`);
-  the mock wraps it onto a second line. The label column itself now matches the mock's 240 px.
+- **FIXED (round s47)** a name longer than the 240 px label column of a table that scrolls
+  sideways wraps onto more lines, as the mock's `trial-balance.monthly` wraps "Mula Valley Co-op
+  Bank, current account": its line grows by the mock's 19 px text line for each further line, and
+  the lines below follow it (`report_view/generic.rs`, `row_heights`; test
+  `w2_report_table_look::a_long_name_in_a_table_that_scrolls_sideways_wraps_onto_a_second_line`,
+  seen failing: `s47-seen-failing/app-wrap.txt`). A table that fits the card still cuts a long
+  label with "..." and shows it whole on hover, as before.
 - **FIX** the Ledger Monthly Summary's Auto Column (Quarterly closing balances side by side),
   Show Total Column and Show Closing Balance (F12), and Ctrl+F6 (Daily breakup), all named on the
   Cash/Bank Book page and the Accounting FAQ (read 2026-12-07): our own features, not built yet;
@@ -1067,10 +1071,27 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   each opens the engine's report in the report viewer (`tests/s32_ledger_breakup.rs`).
   **DELIBERATE** the product asks for the ledger after Ledger Break-up is chosen; the palette is
   the app's picker, as it is for each bank's reconciliation.
-- **FIX** in the app: the item invoice does not open cost centres; a line there is saved without
-  them. (Round s45 check: the rest of this line was stale. More than one cost category on a line
-  is built: the popup's Cost category box is typed and picked, round s34, mock
-  `payment.cost-category-pick`, `voucher_entry/cost.rs`.)
+- **FIXED (round s47)** the item invoice opens cost centres: when the sales or purchase ledger has
+  cost centres applicable, Enter at the end of a stock line opens Cost centres for that line's
+  value (mock `sales-invoice.cost-centres`), with the voucher entry popup's rules (a centre and its
+  part per row, the first part offered the line and each next one what is left, Enter on an empty
+  centre accepts, at least one part, Esc back to the line). The item invoice's Cost Centre
+  Allocations are made for each item after its sales ledger
+  (help.tallysolutions.com/tally-prime/sales-process/salesperson-details-collection-commission-tally/,
+  read 2026-12-07). The parts are kept with the line (`LineRefs::cost`, checked like a ledger
+  line's: each category adds up to the item line), and the sales line the invoice posts takes the
+  parts of all its lines, centre by centre (`ledgerly-api` `item_ledger_cost`, for GST and
+  no-GST invoices), so the cost centre reports read them. Item lines on one ledger that are
+  allocated in a category and others that are not are refused by name (the posted line cannot
+  carry part of itself); the screen never makes such an invoice, since every line on a ledger
+  that takes cost centres is allocated. An alteration opens the parts as typed. Tests:
+  `ledgerly-model/tests/s25_cost_allocations.rs` (item lines), `ledgerly-api/tests/s47_item_cost.rs`,
+  `ledgerly-app/tests/u5_item_invoice.rs` (cost centres).
+- **FIX** the item invoice's popup allocates in the company's first cost category only; the voucher
+  entry popup's Cost category box (round s34) is not on it, so a company with more than one
+  category cannot allocate an item line in another category there.
+- **FIX** the accounting-invoice mode of the invoice screen (particulars) saves its ledgers without
+  cost centres; the voucher entry screen allocates them.
 
 ### Multiple currencies (round s26, engine, API, CLI and app)
 
@@ -1614,11 +1635,34 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   refused when the books changed since the read), Esc goes back and writes nothing. Mock
   `import.wizard-map`, `-map-refused`, `-pulled`; tests `s46_import_stepwise.rs` and
   `w3_tally_import.rs` (prepared import). The one-step import is now the same read and write.
-- **FIX** progress counts and Cancel while the step-by-step pull runs (the s45 mock's per-part
-  counts): the one-step import reports nothing until it finishes, and its HTTP call takes no cancel
-  token. It commits as one change, so nothing is half written meanwhile.
-- **FIX** step by step from an exported XML file (`ImportSource::Export`): not read step by step; the
-  XML file import on the same screen reads the file.
+- **FIXED (round s47)** progress counts and Cancel while the step-by-step read runs: one row per
+  master part with the count read (and the warnings its reply raised: stock categories are not read
+  by the import), then the vouchers read so far in date windows and the last date read, then the
+  check for vouchers outside the period (`ledgerly_tally_bridge::pull::PullWatch`, filled by
+  `pull_watched`; `Api::prepare_tally_import_http_watched`). No total and no percentage: the read
+  does not know how much the other app holds until it ends, and a window refused for the voucher
+  limit is asked again in halves. Esc (or Cancel) stops the read between requests; the request
+  already sent finishes first (`import.wizard-pull-cancelling`), nothing is written, and the replies
+  read so far stay in the capture folder (`-pull-cancelled`). A read that ends after Esc with a map
+  is dropped. Leaving the screen cancels a read still running. Tests: `b2_pull.rs` (the_watch_*),
+  `w3_tally_import.rs` (watched read, cancelled read), `ledgerly-app/tests/s47_import_progress.rs`.
+  The one-step import still reports nothing until it finishes (it is the same read; its form has no
+  progress area in the mock).
+- **FIXED (round s47)** step by step from an exported XML file (spec 6.7 step 5, the offline path):
+  Read exported file lists the file by its name with the import period (`Api::find_in_export_file`),
+  Enter reads and maps it writing nothing (`Api::prepare_tally_export_file`, through
+  `ledgerly_tally_bridge::import::import_export_file` / `repull_export_file`: the live pull's parsers
+  and mapping, so the same company live and as a file gives the same events), the map step and
+  Enter write it as one change. The live rules hold: a first import only into a new, empty company,
+  a pull again matched by GUID with a backup first; vouchers outside the period are left out and
+  named. A file is read in one go, so it shows no per-part counts and has no Cancel; there is no
+  running app to check against afterwards (the mock's `import.wizard-file-imported` says so). A
+  file holding both non-zero openings and vouchers warns that its openings are taken as given: the
+  export screen's "Export closing balance as opening balance" (help.tallysolutions.com/export-data-in-tally/,
+  read 2026-12-07) is not recorded in the file, and with Yes they would count twice. Tests:
+  `ledgerly-tally-bridge/tests/w3_import.rs` (file), `ledgerly-api/tests/w3_tally_import.rs`
+  (exported file), `ledgerly-app/tests/s47_import_file.rs`. Mock `import.wizard-file-chosen`,
+  `-file-reading`, `-file-imported`.
 - **DELIBERATE** the step-by-step pull offers no later first year: the period starts at the books'
   beginning (`import_range`), as the one-step import's does. The other app's opening balances come
   as at its own start, so vouchers from a later year alone would leave the earlier years' movements

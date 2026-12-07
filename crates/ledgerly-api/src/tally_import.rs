@@ -40,8 +40,10 @@ use ledgerly_model::{
 use ledgerly_store::{Actor, Event};
 use ledgerly_tally_bridge::discover::{BridgeError, list_companies};
 use ledgerly_tally_bridge::import::{
-    ImportCounts, ImportedTally, import_company, import_range, repull_company,
+    ImportCounts, ImportError, ImportedTally, import_company_watched, import_export_file,
+    import_range, repull_company_watched, repull_export_file,
 };
+use ledgerly_tally_bridge::pull::{PullError, PullWatch};
 use ledgerly_tally_bridge::repull::holds_guids;
 use ledgerly_tally_bridge::transport::HttpTransport;
 use ledgerly_tally_bridge::{TallyTransport, TransportError};
@@ -74,11 +76,26 @@ pub struct ImportSummary {
     pub backup: Option<PathBuf>,
     /// `true` for a pull again into books pulled before, `false` for a first import.
     pub pulled_again: bool,
+    /// `true` when it was read from a file exported from the other program (round s47):
+    /// `company` is then the file's name.
+    pub from_file: bool,
 }
 
 impl fmt::Display for ImportSummary {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        if self.pulled_again {
+        if self.from_file {
+            writeln!(
+                f,
+                "{} from the file \"{}\" exported from the other program: {} changes committed.",
+                if self.pulled_again {
+                    "Pulled again"
+                } else {
+                    "Imported"
+                },
+                self.company,
+                self.events
+            )?;
+        } else if self.pulled_again {
             writeln!(
                 f,
                 "Pulled again from the other program's company \"{}\": {} changes committed. \
@@ -95,14 +112,24 @@ impl fmt::Display for ImportSummary {
         if let Some(backup) = &self.backup {
             writeln!(f, "A backup was taken first: {}", backup.display())?;
         }
-        writeln!(
-            f,
-            "Vouchers were requested for {} to {} in {} window(s). \
-             Vouchers dated outside that period are not in this import.",
-            self.period.from(),
-            self.period.to(),
-            self.voucher_windows
-        )?;
+        if self.from_file {
+            writeln!(
+                f,
+                "Vouchers of {} to {} were read from the file. \
+                 Vouchers dated outside that period are not in this import.",
+                self.period.from(),
+                self.period.to()
+            )?;
+        } else {
+            writeln!(
+                f,
+                "Vouchers were requested for {} to {} in {} window(s). \
+                 Vouchers dated outside that period are not in this import.",
+                self.period.from(),
+                self.period.to(),
+                self.voucher_windows
+            )?;
+        }
         writeln!(f, "Read from the other program:")?;
         for (kind, count) in &self.masters {
             writeln!(f, "  {count} {kind}(s)")?;
@@ -157,6 +184,7 @@ pub struct PreparedImport {
     period: Period,
     imported: ImportedTally,
     pulled_again: bool,
+    from_file: bool,
     at: ledgerly_store::shared::Head,
 }
 
@@ -168,15 +196,19 @@ impl PreparedImport {
     pub fn preview(&self) -> ImportSummary {
         let mut out = summary(&self.company, self.period, self.imported.clone());
         out.pulled_again = self.pulled_again;
+        out.from_file = self.from_file;
         out
     }
 }
 
 impl Api {
-    /// Stub.
+    /// Reads and maps company `company` from the other program on `host` and `port`, writing
+    /// nothing: the import screen's map step. A first import into a new company, or a pull
+    /// again when these books were pulled from it before; [`PreparedImport::preview`] says what
+    /// [`Api::commit_prepared_import`] would write.
     ///
     /// # Errors
-    /// Stub.
+    /// As [`Api::prepare_tally_import_watched`].
     pub fn prepare_tally_import_http(
         &mut self,
         host: &str,
@@ -184,34 +216,75 @@ impl Api {
         company: &str,
     ) -> Result<Outcome<PreparedImport>, ApiError> {
         let transport = HttpTransport::new(host, port);
-        self.prepare_tally_import_with(&transport, company, &CancelToken::new())
+        self.prepare_tally_import_watched(
+            &transport,
+            company,
+            &CancelToken::new(),
+            &PullWatch::new(),
+        )
     }
 
-    /// Stub.
+    /// [`Api::prepare_tally_import_http`] with a cancel token and a watch (round s47): `watch`
+    /// holds the counts read so far while it runs, and a cancel stops the read between requests
+    /// ([`ApiError::is_cancelled_import`]). Nothing is written either way.
     ///
     /// # Errors
-    /// Stub.
+    /// As [`Api::prepare_tally_import_watched`].
+    pub fn prepare_tally_import_http_watched(
+        &mut self,
+        host: &str,
+        port: u16,
+        company: &str,
+        cancel: &CancelToken,
+        watch: &PullWatch,
+    ) -> Result<Outcome<PreparedImport>, ApiError> {
+        let transport = HttpTransport::new(host, port);
+        self.prepare_tally_import_watched(&transport, company, cancel, watch)
+    }
+
+    /// [`Api::prepare_tally_import_http`] over any transport, with a cancel token.
+    ///
+    /// # Errors
+    /// As [`Api::prepare_tally_import_watched`].
     pub fn prepare_tally_import_with(
         &mut self,
         transport: &dyn TallyTransport,
         company: &str,
         cancel: &CancelToken,
     ) -> Result<Outcome<PreparedImport>, ApiError> {
+        self.prepare_tally_import_watched(transport, company, cancel, &PullWatch::new())
+    }
+
+    /// Reads and maps `company` over any transport, writing nothing, keeping `watch` up to date.
+    ///
+    /// # Errors
+    /// [`ApiError::Import`] when the other program cannot be read, a reply is not its XML, or an
+    /// object cannot be mapped, and when `cancel` stops the read
+    /// ([`ApiError::is_cancelled_import`]); store errors from loading the books.
+    pub fn prepare_tally_import_watched(
+        &mut self,
+        transport: &dyn TallyTransport,
+        company: &str,
+        cancel: &CancelToken,
+        watch: &PullWatch,
+    ) -> Result<Outcome<PreparedImport>, ApiError> {
         let pulled = match self.loaded_books()? {
             Outcome::Value(books) => holds_guids(books),
             Outcome::Unsupported(refusal) => return Ok(Outcome::Unsupported(refusal)),
         };
         if pulled {
-            self.prepare_again(transport, company, cancel)
+            self.prepare_again(transport, company, cancel, watch)
         } else {
-            self.prepare_first(transport, company, cancel)
+            self.prepare_first(transport, company, cancel, watch)
         }
     }
 
-    /// Stub.
+    /// Writes a read and mapped import as one change, attributed to an import job; for a pull
+    /// again, a backup is taken first when there is anything to write. Refused, writing nothing,
+    /// when the books changed after the read.
     ///
     /// # Errors
-    /// Stub.
+    /// [`ApiError::Store`] when the backup or the commit fails (nothing is written then).
     pub fn commit_prepared_import(
         &mut self,
         prepared: PreparedImport,
@@ -230,6 +303,7 @@ impl Api {
             period,
             imported,
             pulled_again,
+            from_file,
             at: _,
         } = prepared;
         let mut backup = None;
@@ -247,7 +321,110 @@ impl Api {
         let mut out = summary(&company, period, imported);
         out.backup = backup;
         out.pulled_again = pulled_again;
+        out.from_file = from_file;
         Ok(Outcome::Value(out))
+    }
+
+    /// The step-by-step path's detect for a file exported from the other program (spec 6.7 step
+    /// 5, round s47): the file, named by its file name, as the one thing to choose, with the
+    /// period an import into these books asks for. The file is only checked to be readable here;
+    /// [`Api::prepare_tally_export_file`] reads it.
+    ///
+    /// # Errors
+    /// [`ApiError::FileImport`] when the file cannot be opened; [`ApiError::Import`] when the
+    /// period cannot be formed; store errors from loading the books.
+    pub fn find_in_export_file(
+        &mut self,
+        path: &Path,
+    ) -> Result<Outcome<TallyCompanies>, ApiError> {
+        let today = self.clock().now().date();
+        let books_begin = match self.loaded_books()? {
+            Outcome::Value(books) => books.company.books_begin,
+            Outcome::Unsupported(refusal) => return Ok(Outcome::Unsupported(refusal)),
+        };
+        let period = import_range(books_begin, today)?;
+        std::fs::File::open(path).map_err(|e| ApiError::FileImport {
+            path: path.to_owned(),
+            reason: e.to_string(),
+        })?;
+        Ok(Outcome::Value(TallyCompanies::Listed {
+            names: vec![export_label(path)],
+            period,
+        }))
+    }
+
+    /// Reads and maps a file exported from the other program (masters and vouchers in its XML,
+    /// for one: a transactions export with its dependent masters), writing nothing: the map step
+    /// of the step-by-step path from a file (round s47). The same parsers, mapping and rules as
+    /// [`Api::prepare_tally_import_http`]: a first import goes only into a new, empty company, and
+    /// books pulled before are matched by GUID; vouchers outside the import period are left out
+    /// and named. [`Api::commit_prepared_import`] writes it.
+    ///
+    /// # Errors
+    /// [`ApiError::FileImport`] when the file cannot be read; [`ApiError::Import`] when it is not
+    /// the other program's XML or an object cannot be mapped; store errors.
+    pub fn prepare_tally_export_file(
+        &mut self,
+        path: &Path,
+    ) -> Result<Outcome<PreparedImport>, ApiError> {
+        let label = export_label(path);
+        let pulled = match self.loaded_books()? {
+            Outcome::Value(books) => holds_guids(books),
+            Outcome::Unsupported(refusal) => return Ok(Outcome::Unsupported(refusal)),
+        };
+        let read = |path: &Path| {
+            std::fs::read(path).map_err(|e| ApiError::FileImport {
+                path: path.to_owned(),
+                reason: e.to_string(),
+            })
+        };
+        let today = self.clock().now().date();
+        if pulled {
+            let lock = self.lock();
+            let base = match self.loaded_books()? {
+                Outcome::Value(books) => books.clone(),
+                Outcome::Unsupported(refusal) => return Ok(Outcome::Unsupported(refusal)),
+            };
+            let at = self.store().head()?;
+            let period = import_range(base.company.books_begin, today)?;
+            self.guard_kept_here("import")?;
+            let bytes = read(path)?;
+            let imported = match repull_export_file(&bytes, &label, period, &base, lock)? {
+                Outcome::Value(imported) => imported,
+                Outcome::Unsupported(refusal) => return Ok(Outcome::Unsupported(refusal)),
+            };
+            return Ok(Outcome::Value(PreparedImport {
+                company: label,
+                period,
+                imported,
+                pulled_again: true,
+                from_file: true,
+                at,
+            }));
+        }
+        let books_begin = match self.import_target()? {
+            Outcome::Value(begin) => begin,
+            Outcome::Unsupported(refusal) => return Ok(Outcome::Unsupported(refusal)),
+        };
+        let at = self.store().head()?;
+        let period = import_range(books_begin, today)?;
+        self.guard_kept_here("import")?;
+        let bytes = read(path)?;
+        let mut imported = match import_export_file(&bytes, &label, period)? {
+            Outcome::Value(imported) => imported,
+            Outcome::Unsupported(refusal) => return Ok(Outcome::Unsupported(refusal)),
+        };
+        if self.holds_predefined_ledgers()? {
+            imported.events = in_place_of_predefined(imported.events);
+        }
+        Ok(Outcome::Value(PreparedImport {
+            company: label,
+            period,
+            imported,
+            pulled_again: false,
+            from_file: true,
+            at,
+        }))
     }
 
     /// Lists the companies the other program running at `host:port` has loaded, with the period
@@ -336,7 +513,7 @@ impl Api {
         company: &str,
         cancel: &CancelToken,
     ) -> Result<Outcome<ImportSummary>, ApiError> {
-        match self.prepare_first(transport, company, cancel)? {
+        match self.prepare_first(transport, company, cancel, &PullWatch::new())? {
             Outcome::Value(prepared) => self.commit_prepared_import(prepared),
             Outcome::Unsupported(refusal) => Ok(Outcome::Unsupported(refusal)),
         }
@@ -368,7 +545,7 @@ impl Api {
         company: &str,
         cancel: &CancelToken,
     ) -> Result<Outcome<ImportSummary>, ApiError> {
-        match self.prepare_again(transport, company, cancel)? {
+        match self.prepare_again(transport, company, cancel, &PullWatch::new())? {
             Outcome::Value(prepared) => self.commit_prepared_import(prepared),
             Outcome::Unsupported(refusal) => Ok(Outcome::Unsupported(refusal)),
         }
@@ -419,6 +596,7 @@ impl Api {
         transport: &dyn TallyTransport,
         company: &str,
         cancel: &CancelToken,
+        watch: &PullWatch,
     ) -> Result<Outcome<PreparedImport>, ApiError> {
         let books_begin = match self.import_target()? {
             Outcome::Value(begin) => begin,
@@ -429,10 +607,11 @@ impl Api {
         let period = import_range(books_begin, today)?;
         self.guard_kept_here("import")?;
         let capture = self.capture_dir();
-        let mut imported = match import_company(transport, company, period, &capture, cancel)? {
-            Outcome::Value(imported) => imported,
-            Outcome::Unsupported(refusal) => return Ok(Outcome::Unsupported(refusal)),
-        };
+        let mut imported =
+            match import_company_watched(transport, company, period, &capture, cancel, watch)? {
+                Outcome::Value(imported) => imported,
+                Outcome::Unsupported(refusal) => return Ok(Outcome::Unsupported(refusal)),
+            };
         if self.holds_predefined_ledgers()? {
             imported.events = in_place_of_predefined(imported.events);
         }
@@ -441,6 +620,7 @@ impl Api {
             period,
             imported,
             pulled_again: false,
+            from_file: false,
             at,
         }))
     }
@@ -452,6 +632,7 @@ impl Api {
         transport: &dyn TallyTransport,
         company: &str,
         cancel: &CancelToken,
+        watch: &PullWatch,
     ) -> Result<Outcome<PreparedImport>, ApiError> {
         let lock = self.lock();
         let base = match self.loaded_books()? {
@@ -472,16 +653,18 @@ impl Api {
         let period = import_range(base.company.books_begin, today)?;
         self.guard_kept_here("import")?;
         let capture = self.capture_dir();
-        let imported =
-            match repull_company(transport, company, period, &capture, cancel, &base, lock)? {
-                Outcome::Value(imported) => imported,
-                Outcome::Unsupported(refusal) => return Ok(Outcome::Unsupported(refusal)),
-            };
+        let imported = match repull_company_watched(
+            transport, company, period, &capture, cancel, &base, lock, watch,
+        )? {
+            Outcome::Value(imported) => imported,
+            Outcome::Unsupported(refusal) => return Ok(Outcome::Unsupported(refusal)),
+        };
         Ok(Outcome::Value(PreparedImport {
             company: company.to_owned(),
             period,
             imported,
             pulled_again: true,
+            from_file: false,
             at,
         }))
     }
@@ -513,6 +696,13 @@ impl Api {
     }
 
     /// The folder for the raw Tally responses: `<company file>.tally-capture`, beside the file.
+    /// The folder beside the company file that keeps the other program's raw replies (the
+    /// company file's name with `.tally-capture` appended): what a cancelled read leaves.
+    #[must_use]
+    pub fn tally_capture_folder(&self) -> PathBuf {
+        self.capture_dir()
+    }
+
     pub(crate) fn capture_dir(&self) -> PathBuf {
         let path = self.store().path();
         let mut name: OsString = path
@@ -656,5 +846,26 @@ fn summary(company: &str, period: Period, imported: ImportedTally) -> ImportSumm
             .collect(),
         backup: None,
         pulled_again: false,
+        from_file: false,
     }
+}
+
+impl ApiError {
+    /// `true` when this is a read from the other program stopped by its cancel token (round
+    /// s47): nothing was written, and the screen says so rather than showing an error.
+    #[must_use]
+    pub fn is_cancelled_import(&self) -> bool {
+        matches!(
+            self,
+            ApiError::Import(ImportError::Pull(PullError::Cancelled { .. }))
+        )
+    }
+}
+
+/// How an exported file is named on the screen and in the summary: its file name.
+fn export_label(path: &Path) -> String {
+    path.file_name().map_or_else(
+        || path.display().to_string(),
+        |name| name.to_string_lossy().into_owned(),
+    )
 }

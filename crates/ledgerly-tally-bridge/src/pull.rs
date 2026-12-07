@@ -53,6 +53,7 @@
 use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, PoisonError};
 
 use ledgerly_core::{CancelToken, Date, Period};
 use ledgerly_tally_xml::masters::{TallyMaster, parse_masters_text};
@@ -271,6 +272,99 @@ pub enum PullError {
     },
 }
 
+/// What a running pull has read so far, for a screen to show while it runs (round s47). Every
+/// figure is a count of what the pull itself has accepted: the pull does not know how much the
+/// other program holds before it ends, so there is no total.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct PullCounts {
+    /// Master collections read, in the order read.
+    pub masters: Vec<PartCount>,
+    /// Voucher date windows accepted (a window refused for the voucher limit and asked again in
+    /// halves is not counted).
+    pub windows: usize,
+    /// Vouchers in the accepted windows.
+    pub vouchers: usize,
+    /// The last day of the last accepted window: vouchers up to it are read.
+    pub through: Option<Date>,
+    /// Every voucher window of the period is read.
+    pub vouchers_done: bool,
+    /// The import's check for vouchers outside the period is done
+    /// ([`crate::import::import_company_watched`] sets it).
+    pub outside_checked: bool,
+}
+
+/// One master collection read.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PartCount {
+    /// The part's name (see [`MASTER_PARTS`]).
+    pub part: &'static str,
+    /// Masters read from it.
+    pub read: usize,
+    /// Warnings its reply raised: an element the parser does not read (a stock category, for
+    /// one) or a character it dropped. Each is listed with the import's warnings.
+    pub warnings: usize,
+}
+
+/// The names of the master parts, in the order a pull reads them (spec 6.7 step 2).
+pub const MASTER_PARTS: [&str; 10] = [
+    "Groups",
+    "Ledgers",
+    "Units",
+    "Stock groups",
+    "Stock categories",
+    "Stock items",
+    "Godowns",
+    "Cost categories",
+    "Cost centres",
+    "Voucher types",
+];
+
+/// The part name of one master collection, as in [`MASTER_PARTS`].
+fn part_name(kind: MasterCollection) -> &'static str {
+    match kind {
+        MasterCollection::Groups => "Groups",
+        MasterCollection::Ledgers => "Ledgers",
+        MasterCollection::Units => "Units",
+        MasterCollection::StockGroups => "Stock groups",
+        MasterCollection::StockCategories => "Stock categories",
+        MasterCollection::StockItems => "Stock items",
+        MasterCollection::Godowns => "Godowns",
+        MasterCollection::CostCategories => "Cost categories",
+        MasterCollection::CostCentres => "Cost centres",
+        MasterCollection::VoucherTypes => "Voucher types",
+    }
+}
+
+/// A pull's counts, shared between the thread that runs the pull and a screen that reads them
+/// ([`pull_watched`]). Reading never waits on a request.
+#[derive(Debug, Default)]
+pub struct PullWatch {
+    counts: Mutex<PullCounts>,
+}
+
+impl PullWatch {
+    /// A watch with nothing read.
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// What has been read so far.
+    #[must_use]
+    pub fn counts(&self) -> PullCounts {
+        self.counts
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
+
+    /// Changes the counts. A panic elsewhere while the lock was held leaves plain counts, so a
+    /// poisoned lock is still read and written.
+    pub(crate) fn update(&self, change: impl FnOnce(&mut PullCounts)) {
+        change(&mut self.counts.lock().unwrap_or_else(PoisonError::into_inner));
+    }
+}
+
 /// Pulls masters and vouchers for `company` with the default [`PullPlan`].
 ///
 /// # Errors
@@ -300,12 +394,38 @@ pub fn pull_with_plan(
     cancel: &CancelToken,
     plan: PullPlan,
 ) -> Result<PullResult, PullError> {
+    pull_watched(
+        t,
+        company,
+        range,
+        capture_dir,
+        cancel,
+        plan,
+        &PullWatch::new(),
+    )
+}
+
+/// [`pull_with_plan`] that keeps `watch` up to date as each collection and voucher window is
+/// accepted (round s47), so a screen can show the counts while the pull runs.
+///
+/// # Errors
+/// As [`pull`].
+pub fn pull_watched(
+    t: &dyn TallyTransport,
+    company: &str,
+    range: Period,
+    capture_dir: &Path,
+    cancel: &CancelToken,
+    plan: PullPlan,
+    watch: &PullWatch,
+) -> Result<PullResult, PullError> {
     validate_company(company)?;
     let mut puller = Puller {
         t,
         company,
         cancel,
         capture: Capture::open(capture_dir)?,
+        watch,
     };
     let mut result = PullResult {
         company: company.to_owned(),
@@ -350,6 +470,7 @@ struct Puller<'a> {
     company: &'a str,
     cancel: &'a CancelToken,
     capture: Capture,
+    watch: &'a PullWatch,
 }
 
 impl Puller<'_> {
@@ -384,6 +505,7 @@ impl Puller<'_> {
                 error: e.error,
             })?;
             let count = parsed.masters.len();
+            let warned = parsed.warnings.len();
             result
                 .warnings
                 .extend(parsed.warnings.into_iter().map(|warning| PullWarning {
@@ -393,6 +515,13 @@ impl Puller<'_> {
             result.masters.extend(parsed.masters);
             self.capture.record(format!("masters\t{file}\t{count}"))?;
             result.master_files.push(file.to_owned());
+            self.watch.update(|counts| {
+                counts.masters.push(PartCount {
+                    part: part_name(kind),
+                    read: count,
+                    warnings: warned,
+                });
+            });
         }
         Ok(())
     }
@@ -411,7 +540,15 @@ impl Puller<'_> {
             let window = Period::new(cursor, end).map_err(|_| PullError::DateRange)?;
             match self.fetch_window(window, plan, result)? {
                 WindowOutcome::Accepted => {
-                    if end >= range.to() {
+                    let (windows, vouchers) = (result.batches.len(), result.vouchers.len());
+                    let done = end >= range.to();
+                    self.watch.update(|counts| {
+                        counts.windows = windows;
+                        counts.vouchers = vouchers;
+                        counts.through = Some(end);
+                        counts.vouchers_done = done;
+                    });
+                    if done {
                         return Ok(());
                     }
                     cursor = end.next_day().ok_or(PullError::DateRange)?;

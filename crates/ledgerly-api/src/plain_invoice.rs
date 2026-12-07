@@ -113,13 +113,18 @@ fn plain_invoice(
     party_line.bills = party_bills.into();
     let mut lines = vec![party_line];
     for (ledger, amount) in &accounts {
-        lines.push(line(
+        let mut account = line(
             *ledger,
             SignedAmount {
                 amount: *amount,
                 side,
             },
-        ));
+        );
+        match crate::voucher_gst::item_ledger_cost(books, v, *ledger, *amount)? {
+            Outcome::Value(cost) => account.cost = cost.into(),
+            Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
+        }
+        lines.push(account);
     }
     Ok(
         forex(v, &lines, &accounts, bills)?.map(|forex| PlainInvoice {

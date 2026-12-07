@@ -5,12 +5,20 @@
 //! (`Api::commit_prepared_import`); the reconcile step is the check against the other app
 //! ([`super::check`]); see [`super::ImportWizard::hand_over_pull`].
 //!
+//! The live read runs with a [`PullWatch`] (per-part counts while it runs) and a cancel token
+//! (Esc while reading, round s47). An exported XML file (round s47) is found by its name
+//! (`Api::find_in_export_file`) and read and mapped in one go (`Api::prepare_tally_export_file`),
+//! with no counts, no cancel and no check afterwards.
+//!
 //! The wizard's own pull, map, commit and reconcile requests are not run here: the import's API
-//! reads and maps in one call, with no progress or per-item report (`design/PARITY-GAPS.md`).
+//! reads and maps in one call, with no per-item report (`design/PARITY-GAPS.md`).
 //! Such a request is answered with a failure that says so, never left waiting.
 
-use ledgerly_api::{ImportSummary, PreparedImport, TallyCompanies};
-use ledgerly_core::{Outcome, Period, Unsupported};
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use ledgerly_api::{ImportSummary, PreparedImport, PullCounts, PullWatch, TallyCompanies};
+use ledgerly_core::{CancelToken, Outcome, Period, Unsupported};
 
 use super::types::{DetectError, ImportRequest, ImportSource, Step};
 use super::wizard::ImportWizard;
@@ -27,8 +35,15 @@ pub enum StepPull {
     /// Nothing handed over.
     #[default]
     Idle,
-    /// The company is being read and mapped on the worker.
+    /// The company is being read and mapped on the worker; [`super::ImportScreen::read_counts`]
+    /// says what it has read so far.
     Reading,
+    /// Esc was pressed while reading: the request already sent finishes first, then the read
+    /// stops. Nothing is written.
+    Cancelling,
+    /// The read was cancelled; nothing was written. The other app's replies read so far stay in
+    /// this folder.
+    Cancelled(PathBuf),
     /// Read and mapped, nothing written: the map step.
     Mapped(Box<PreparedImport>),
     /// The read or the mapping refused the company; nothing was written.
@@ -45,11 +60,33 @@ pub enum StepPull {
     WriteFailed(String),
 }
 
+/// How a read ended, with the folder that keeps the other app's replies.
+#[derive(Debug)]
+struct ReadDone {
+    result: Result<Outcome<PreparedImport>, ReadFail>,
+    capture: PathBuf,
+}
+
+/// Why a read gave no map.
+#[derive(Debug)]
+enum ReadFail {
+    /// Its cancel token stopped it.
+    Cancelled,
+    /// It failed, with the reason to show.
+    Failed(String),
+}
+
 /// The running detect and what it found.
 #[derive(Debug, Default)]
 pub(super) struct Stepwise {
     latest: Latest<Result<Outcome<TallyCompanies>, String>>,
-    read: Latest<Result<Outcome<PreparedImport>, String>>,
+    read: Latest<ReadDone>,
+    /// The running read's cancel token, new for every read.
+    cancel: CancelToken,
+    /// The counts of the last read, shared with the worker while it reads.
+    watch: Option<Arc<PullWatch>>,
+    /// The last read was of an exported file (round s47): no counts, no cancel, no check.
+    pub(super) from_file: bool,
     write: Latest<Result<Outcome<ImportSummary>, String>>,
     /// The handed-over pull.
     pub(super) pull: StepPull,
@@ -84,13 +121,19 @@ impl Stepwise {
                         )))
                     }
                 }
+                // Round s47: the offline path (spec 6.7 step 5).
                 ImportRequest::Detect {
-                    source: ImportSource::Export(_),
-                } => wizard.detect_result(Err(DetectError::Other(
-                    "reading an exported file step by step is not available yet; use the XML \
-                     file import above"
-                        .to_owned(),
-                ))),
+                    source: ImportSource::Export(path),
+                } => {
+                    if let Some(worker) = worker {
+                        self.start_file(worker, path);
+                        Ok(())
+                    } else {
+                        wizard.detect_result(Err(DetectError::Other(
+                            "no company file is open to import into".to_owned(),
+                        )))
+                    }
+                }
                 ImportRequest::Pull { .. } => wizard.pull_failed(NOT_RUN.to_owned()),
                 ImportRequest::Map { .. } => wizard.map_failed(NOT_RUN.to_owned()),
                 ImportRequest::Commit { .. } => wizard.commit_failed(NOT_RUN.to_owned()),
@@ -106,6 +149,40 @@ impl Stepwise {
             api.find_tally_companies_http(&host, port).map_err(|e| {
                 format!("could not list the companies of the other app at {host}:{port}: {e}")
             })
+        });
+    }
+
+    /// The detect of an exported file: the file, by its name, with the period.
+    fn start_file(&mut self, worker: &ApiWorker, path: PathBuf) {
+        self.period = None;
+        self.asked = crate::ui::shown_path::shown_path(&path);
+        self.latest.start(worker, move |api| {
+            api.find_in_export_file(&path)
+                .map_err(|e| format!("could not open the exported file {}: {e}", path.display()))
+        });
+    }
+
+    /// Reads and maps the exported file at `path`, writing nothing. A file is read in one go,
+    /// so there is nothing to count or cancel half way.
+    pub(super) fn read_file(&mut self, worker: Option<&ApiWorker>, path: PathBuf) {
+        let Some(worker) = worker else {
+            self.pull = StepPull::Failed("no company file is open to import into".to_owned());
+            return;
+        };
+        self.pull = StepPull::Reading;
+        self.from_file = true;
+        self.watch = None;
+        self.read.start(worker, move |api| {
+            let result = api.prepare_tally_export_file(&path).map_err(|e| {
+                ReadFail::Failed(format!(
+                    "could not read the exported file {}: {e}",
+                    path.display()
+                ))
+            });
+            ReadDone {
+                result,
+                capture: api.tally_capture_folder(),
+            }
         });
     }
 
@@ -127,12 +204,47 @@ impl Stepwise {
             return;
         };
         self.pull = StepPull::Reading;
+        self.from_file = false;
+        self.cancel = CancelToken::new();
+        let cancel = self.cancel.clone();
+        let watch = Arc::new(PullWatch::new());
+        self.watch = Some(Arc::clone(&watch));
         self.read.start(worker, move |api| {
-            api.prepare_tally_import_http(&host, port, &company)
+            let result = api
+                .prepare_tally_import_http_watched(&host, port, &company, &cancel, &watch)
                 .map_err(|e| {
-                    format!("could not read \"{company}\" from the other app at {host}:{port}: {e}")
-                })
+                    if e.is_cancelled_import() {
+                        ReadFail::Cancelled
+                    } else {
+                        ReadFail::Failed(format!(
+                            "could not read \"{company}\" from the other app at {host}:{port}: {e}"
+                        ))
+                    }
+                });
+            ReadDone {
+                result,
+                capture: api.tally_capture_folder(),
+            }
         });
+    }
+
+    /// What the last read has read so far, while it runs and after it ended.
+    pub(super) fn counts(&self) -> Option<PullCounts> {
+        self.watch.as_ref().map(|w| w.counts())
+    }
+
+    /// Esc while reading: the read stops before its next request. Nothing else is stopped: the
+    /// write is one change and runs to its end.
+    pub(super) fn cancel_read(&mut self) {
+        if matches!(self.pull, StepPull::Reading) && !self.from_file {
+            self.cancel.cancel();
+            self.pull = StepPull::Cancelling;
+        }
+    }
+
+    /// The screen is closing: a read still running stops before its next request.
+    pub(super) fn close(&mut self) {
+        self.cancel.cancel();
     }
 
     /// Writes the mapped import; nothing happens unless it is at the map step.
@@ -155,15 +267,39 @@ impl Stepwise {
     /// Takes a finished read or write, if there is one. A read that mapped moves the wizard to
     /// the map step.
     fn tick_pull(&mut self, wizard: &mut ImportWizard) {
+        let cancelling = matches!(self.pull, StepPull::Cancelling);
         match self.read.poll() {
             None => {}
-            Some(Done::Ready(Ok(Outcome::Value(prepared)))) => {
+            // A read that ends after Esc is dropped, whatever it found: the user asked to
+            // cancel, and nothing has been written.
+            Some(Done::Ready(ReadDone { capture, .. })) if cancelling => {
+                self.pull = StepPull::Cancelled(capture);
+            }
+            Some(Done::Ready(ReadDone {
+                result: Ok(Outcome::Value(prepared)),
+                ..
+            })) => {
                 if wizard.hand_over_map().is_ok() {
                     self.pull = StepPull::Mapped(Box::new(prepared));
                 }
             }
-            Some(Done::Ready(Ok(Outcome::Unsupported(u)))) => self.pull = StepPull::Refused(u),
-            Some(Done::Ready(Err(message))) => self.pull = StepPull::Failed(message),
+            Some(Done::Ready(ReadDone {
+                result: Ok(Outcome::Unsupported(u)),
+                ..
+            })) => {
+                // The mapping refused it: the map step (step 4) shows the refusal, as the mock's
+                // `import.wizard-map-refused`. A wizard that moved on keeps its step.
+                let _moved = wizard.hand_over_map();
+                self.pull = StepPull::Refused(u);
+            }
+            Some(Done::Ready(ReadDone {
+                result: Err(ReadFail::Cancelled),
+                capture,
+            })) => self.pull = StepPull::Cancelled(capture),
+            Some(Done::Ready(ReadDone {
+                result: Err(ReadFail::Failed(message)),
+                ..
+            })) => self.pull = StepPull::Failed(message),
             Some(Done::Lost) => {
                 self.pull = StepPull::Failed(
                     "the background worker stopped before the other app was read".to_owned(),

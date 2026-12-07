@@ -339,6 +339,60 @@ fn fake_differing_server_port() -> &'static str {
     PORT.get_or_init(|| fake_server(39418, "-9500.00"))
 }
 
+/// Round s47: as [`fake_import_server_port`], holding the fourth voucher window for 3 seconds,
+/// so the step-by-step read is captured half way (`import.wizard-pulling`, `-pull-cancelling`)
+/// and a cancel then ends (`-pull-cancelled`).
+fn fake_holding_server_port() -> &'static str {
+    static PORT: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    PORT.get_or_init(|| fake_server_mode(39420, "-10000.00", FakeMode::HoldFourthWindow))
+}
+
+/// Round s47: as [`fake_import_server_port`], with a journal holding a stock line, which the
+/// import refuses (`import.wizard-map-refused`; the refusal of
+/// `w3_tally_import.rs::a_refusal_is_known_at_the_map_step_before_anything_is_written`).
+fn fake_refused_server_port() -> &'static str {
+    static PORT: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    PORT.get_or_init(|| fake_server_mode(39421, "-10000.00", FakeMode::StockVoucher))
+}
+
+/// Round s47: a file exported from the other app (the import form, `TALLYMESSAGE` children) with
+/// the fake app's company and one journal, written once into the temporary folder; its path.
+fn fake_export_file_path() -> &'static str {
+    static PATH: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    PATH.get_or_init(|| {
+        // Under the capture's home folder, so the screen shows `~/Documents/...` as the mock does.
+        let documents = std::path::Path::new(SETUP_HOME).join("Documents");
+        let _ = std::fs::create_dir_all(&documents);
+        let path = std::fs::canonicalize(&documents)
+            .unwrap_or(documents)
+            .join("godavari-transactions.xml");
+        let text = "<ENVELOPE><HEADER><TALLYREQUEST>Import Data</TALLYREQUEST></HEADER><BODY>\
+            <IMPORTDATA><REQUESTDATA><TALLYMESSAGE>\
+            <GROUP NAME=\"Current Assets\"><GUID>g-ca</GUID><ALTERID>1</ALTERID><NAME>Current Assets</NAME></GROUP>\
+            <GROUP NAME=\"Cash-in-Hand\"><GUID>g-cih</GUID><ALTERID>2</ALTERID><NAME>Cash-in-Hand</NAME><PARENT>Current Assets</PARENT></GROUP>\
+            <LEDGER NAME=\"Cash\"><GUID>l-c</GUID><ALTERID>3</ALTERID><NAME>Cash</NAME><PARENT>Cash-in-Hand</PARENT><OPENINGBALANCE>0</OPENINGBALANCE></LEDGER>\
+            <LEDGER NAME=\"Capital\"><GUID>l-k</GUID><ALTERID>3</ALTERID><NAME>Capital</NAME><PARENT>Capital Account</PARENT><OPENINGBALANCE>0</OPENINGBALANCE></LEDGER>\
+            <VOUCHERTYPE NAME=\"Journal\"><GUID>vt-j</GUID><ALTERID>4</ALTERID><NAME>Journal</NAME></VOUCHERTYPE>\
+            </TALLYMESSAGE><TALLYMESSAGE>\
+            <VOUCHER VCHTYPE=\"Journal\" ACTION=\"Create\"><GUID>v-1</GUID><ALTERID>9</ALTERID><DATE>20260615</DATE>\
+            <VOUCHERTYPENAME>Journal</VOUCHERTYPENAME><VOUCHERNUMBER>J-1</VOUCHERNUMBER>\
+            <ALLLEDGERENTRIES.LIST><LEDGERNAME>Cash</LEDGERNAME><ISDEEMEDPOSITIVE>Yes</ISDEEMEDPOSITIVE><AMOUNT>-500.00</AMOUNT></ALLLEDGERENTRIES.LIST>\
+            <ALLLEDGERENTRIES.LIST><LEDGERNAME>Capital</LEDGERNAME><ISDEEMEDPOSITIVE>No</ISDEEMEDPOSITIVE><AMOUNT>500.00</AMOUNT></ALLLEDGERENTRIES.LIST>\
+            <ISCANCELLED>No</ISCANCELLED><ISOPTIONAL>No</ISOPTIONAL><ISPOSTDATED>No</ISPOSTDATED><ISINVOICE>No</ISINVOICE></VOUCHER>\
+            </TALLYMESSAGE></REQUESTDATA></IMPORTDATA></BODY></ENVELOPE>";
+        std::fs::write(&path, text).unwrap();
+        path.display().to_string()
+    })
+}
+
+/// How a fake other app answers beyond its plain company.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum FakeMode {
+    Plain,
+    HoldFourthWindow,
+    StockVoucher,
+}
+
 /// One check row of the "Trial Balance" report as the help's sample-xml page writes it (read
 /// 2026-11-28): the name, then the closing debit (negative) and credit, empty for nothing.
 fn fake_tb_row(name: &str, debit: &str, credit: &str) -> String {
@@ -349,8 +403,9 @@ fn fake_tb_row(name: &str, debit: &str, credit: &str) -> String {
     )
 }
 
-/// The fake other app's answer to `request`, with `cash` as Cash's closing balance.
-fn fake_answer(request: &str, cash: &str) -> String {
+/// The fake other app's answer to `request`, with `cash` as Cash's closing balance; `stock`
+/// adds a journal with a stock line dated 10 April 2026 to the first voucher window.
+fn fake_answer(request: &str, cash: &str, stock: bool) -> String {
     if request.contains("<ID>Trial Balance</ID>") {
         return format!(
             "<ENVELOPE>{}{}</ENVELOPE>",
@@ -366,7 +421,17 @@ fn fake_answer(request: &str, cash: &str) -> String {
     let inner = if request.contains("<ID>LedgerlyLedgerClosing</ID>") {
         closings.as_str()
     } else if request.contains("SVFROMDATE") {
-        ""
+        if stock && request.contains("<SVFROMDATE>20260401</SVFROMDATE>") {
+            "<VOUCHER VCHTYPE=\"Journal\" ACTION=\"Create\"><GUID>v-stock</GUID>\
+             <ALTERID>9</ALTERID><DATE>20260410</DATE>\
+             <VOUCHERTYPENAME>Journal</VOUCHERTYPENAME><VOUCHERNUMBER>J-9</VOUCHERNUMBER>\
+             <ALLINVENTORYENTRIES.LIST><STOCKITEMNAME>Widget</STOCKITEMNAME>\
+             <ISDEEMEDPOSITIVE>No</ISDEEMEDPOSITIVE><AMOUNT>100.00</AMOUNT>\
+             </ALLINVENTORYENTRIES.LIST><ISCANCELLED>No</ISCANCELLED><ISOPTIONAL>No</ISOPTIONAL>\
+             <ISPOSTDATED>No</ISPOSTDATED><ISINVOICE>No</ISINVOICE></VOUCHER>"
+        } else {
+            ""
+        }
     } else if request.contains("<ID>LedgerlyGroups</ID>") {
         "<GROUP NAME=\"Current Assets\"><GUID>g-ca</GUID><ALTERID>1</ALTERID><NAME>Current Assets</NAME></GROUP>\
          <GROUP NAME=\"Cash-in-Hand\"><GUID>g-cih</GUID><ALTERID>2</ALTERID><NAME>Cash-in-Hand</NAME><PARENT>Current Assets</PARENT></GROUP>"
@@ -391,6 +456,11 @@ fn fake_answer(request: &str, cash: &str) -> String {
 /// Starts the fake other app on `fixed` when it is free (so the capture is the same on every
 /// run), else on any port; returns the port as text.
 fn fake_server(fixed: u16, cash: &'static str) -> String {
+    fake_server_mode(fixed, cash, FakeMode::Plain)
+}
+
+/// As [`fake_server`], answering as `mode` says.
+fn fake_server_mode(fixed: u16, cash: &'static str, mode: FakeMode) -> String {
     use std::io::{Read, Write};
     use std::net::TcpListener;
     let listener = TcpListener::bind(("127.0.0.1", fixed))
@@ -422,7 +492,15 @@ fn fake_server(fixed: u16, cash: &'static str) -> String {
                     }
                 }
             }
-            let body = fake_answer(&String::from_utf8_lossy(&raw), cash);
+            let request = String::from_utf8_lossy(&raw).into_owned();
+            // The fourth window of the books' period (1 Apr 2026 in windows of 31 days: 1 Apr,
+            // 2 May, 2 Jun, 3 Jul) is held on every read.
+            if mode == FakeMode::HoldFourthWindow
+                && request.contains("<SVFROMDATE>20260703</SVFROMDATE>")
+            {
+                std::thread::sleep(std::time::Duration::from_secs(3));
+            }
+            let body = fake_answer(&request, cash, mode == FakeMode::StockVoucher);
             let reply = format!(
                 "HTTP/1.1 200 OK\r\nContent-Type: text/xml\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
                 body.len()
@@ -704,6 +782,9 @@ enum Fixture {
     /// ([`ledgerly_sample::cost_centres::create_with_cost_centres`]): the mock's
     /// `cost-centres.*` and `payment.cost-centres`.
     GodavariCost,
+    /// [`Fixture::GodavariCost`] with the Sales ledger taking cost centres (round s47): the mock's
+    /// `sales-invoice.cost-centres`.
+    GodavariSalesCost,
     /// The sample company with the dollar, a Standard Rate of 84 on the sample's today, a Dollar
     /// Account and a bill of Gulf Agro Imports in dollars
     /// ([`ledgerly_sample::forex::create_with_forex`]): the mock's `forex.default`.
@@ -919,6 +1000,26 @@ impl Fixture {
                         .unwrap(),
                 )
             }
+            Fixture::GodavariSalesCost => {
+                let path = dir.join("snapshot-sales-cost.ledgerly");
+                let _removed = std::fs::remove_file(&path);
+                let mut api =
+                    ledgerly_sample::cost_centres::create_with_cost_centres(&path, sample_clock())
+                        .unwrap();
+                let ledgerly_core::Outcome::Value(books) = api.books().unwrap() else {
+                    panic!("the sample's books are not readable");
+                };
+                let mut sales = books
+                    .masters
+                    .ledgers
+                    .values()
+                    .find(|l| l.name == "Sales")
+                    .cloned()
+                    .unwrap();
+                sales.cost_centres_applicable = true;
+                run(&mut api, Command::AlterLedger(sales));
+                Some(api)
+            }
             Fixture::GodavariForex => {
                 let path = dir.join("snapshot-forex.ledgerly");
                 let _removed = std::fs::remove_file(&path);
@@ -1053,6 +1154,7 @@ impl Fixture {
                     | Fixture::PayrollStatutoryOff
                     | Fixture::GodavariMonthly
                     | Fixture::GodavariCost
+                    | Fixture::GodavariSalesCost
                     | Fixture::GodavariForex
                     | Fixture::GodavariForexExport
                     | Fixture::GodavariForexClass
@@ -1215,6 +1317,7 @@ impl Fixture {
             | Fixture::PayrollStatutoryOff
             | Fixture::GodavariMonthly
             | Fixture::GodavariCost
+            | Fixture::GodavariSalesCost
             | Fixture::GodavariForex
             | Fixture::GodavariForexExport
             | Fixture::GodavariForexClass
@@ -6765,6 +6868,31 @@ fn light_shots() -> Vec<Shot> {
         .press(&[(Key::Enter, NONE)])
         .expect("Sales invoice", None)
         .on(Fixture::GodavariGodowns),
+        // Round s47: the mock's `sales-invoice.cost-centres`. The Sales ledger takes cost centres:
+        // the end of each line opens its cost centres. The first line goes all to Pune; the
+        // second is split 20,000.00 to Pune and what is left to Nashik, and the keyboard is on
+        // the empty third centre.
+        invoice_line(
+            invoice_line(
+                godavari_invoice("sales-invoice.cost-centres", "Shree Ganesh", "27", ""),
+                "Drip lateral",
+                "25",
+                "3850",
+            )
+            .type_text("Pune")
+            .press(&[(Key::Enter, NONE), (Key::Enter, NONE), (Key::Enter, NONE)]),
+            "Brass nozzle",
+            "67",
+            "505",
+        )
+        .type_text("Pune")
+        .press(&[(Key::Enter, NONE), (Key::A, Modifiers::COMMAND)])
+        .type_text("20000")
+        .press(&[(Key::Enter, NONE)])
+        .type_text("Nashik")
+        .press(&[(Key::Enter, NONE), (Key::Enter, NONE)])
+        .expect("Sales invoice", None)
+        .on(Fixture::GodavariSalesCost),
         // Round s25: the mock's `sales-invoice.batch-allocation`. The drip kit is kept in batches:
         // its line opens Stock Item Allocations on the batch; "2610" picks KIT-2610, whose date
         // is its own, so the keyboard goes to the quantity; 3, and the second row is empty with
@@ -8835,6 +8963,101 @@ fn s13_shots() -> Vec<Shot> {
             .press(&[(Key::Enter, NONE)])
             .wait(60)
             .expect_in("Import from another app", "Map", "What the import writes"),
+        // Round s47: the read half way (held at its fourth voucher window), cancelling and
+        // cancelled; and a company the map refuses.
+        shot("import.wizard-pulling", &[palette])
+            .query("Import from another app")
+            .then(&[(Key::Enter, NONE)])
+            .on(Fixture::Blank)
+            .click_named("Host")
+            .press(&[(Key::A, Modifiers::COMMAND)])
+            .type_text("127.0.0.1")
+            .click_named("Port")
+            .press(&[(Key::A, Modifiers::COMMAND)])
+            .type_text(fake_holding_server_port())
+            .click_named_scrolling("Look for a running app", "XML file")
+            .wait(60)
+            .expect_in("Import from another app", "Choose a company", "Godavari Drip & Pump Works")
+            .press(&[(Key::Enter, NONE)])
+            .expect_in("Import from another app", "Reading", "Reading and mapping...")
+            .wait(40),
+        shot("import.wizard-pull-cancelling", &[palette])
+            .query("Import from another app")
+            .then(&[(Key::Enter, NONE)])
+            .on(Fixture::Blank)
+            .click_named("Host")
+            .press(&[(Key::A, Modifiers::COMMAND)])
+            .type_text("127.0.0.1")
+            .click_named("Port")
+            .press(&[(Key::A, Modifiers::COMMAND)])
+            .type_text(fake_holding_server_port())
+            .click_named_scrolling("Look for a running app", "XML file")
+            .wait(60)
+            .expect_in("Import from another app", "Choose a company", "Godavari Drip & Pump Works")
+            .press(&[(Key::Enter, NONE)])
+            .expect_in("Import from another app", "Reading", "Reading and mapping...")
+            .wait(40)
+            .press(&[(Key::Escape, NONE)])
+            .expect_in("Import from another app", "Cancelling", "Cancelling"),
+        shot("import.wizard-pull-cancelled", &[palette])
+            .query("Import from another app")
+            .then(&[(Key::Enter, NONE)])
+            .on(Fixture::Blank)
+            .click_named("Host")
+            .press(&[(Key::A, Modifiers::COMMAND)])
+            .type_text("127.0.0.1")
+            .click_named("Port")
+            .press(&[(Key::A, Modifiers::COMMAND)])
+            .type_text(fake_holding_server_port())
+            .click_named_scrolling("Look for a running app", "XML file")
+            .wait(60)
+            .expect_in("Import from another app", "Choose a company", "Godavari Drip & Pump Works")
+            .press(&[(Key::Enter, NONE)])
+            .expect_in("Import from another app", "Reading", "Reading and mapping...")
+            .wait(40)
+            .press(&[(Key::Escape, NONE)])
+            .expect_in("Import from another app", "Read cancelled", "Read cancelled"),
+        shot("import.wizard-map-refused", &[palette])
+            .query("Import from another app")
+            .then(&[(Key::Enter, NONE)])
+            .on(Fixture::Blank)
+            .click_named("Host")
+            .press(&[(Key::A, Modifiers::COMMAND)])
+            .type_text("127.0.0.1")
+            .click_named("Port")
+            .press(&[(Key::A, Modifiers::COMMAND)])
+            .type_text(fake_refused_server_port())
+            .click_named_scrolling("Look for a running app", "XML file")
+            .wait(60)
+            .expect_in("Import from another app", "Choose a company", "Godavari Drip & Pump Works")
+            .press(&[(Key::Enter, NONE)])
+            .wait(60)
+            .expect_in("Import from another app", "Map", "What the import writes"),
+        // Round s47: step by step from an exported file.
+        shot("import.wizard-file-chosen", &[palette])
+            .query("Import from another app")
+            .then(&[(Key::Enter, NONE)])
+            .on(Fixture::Blank)
+            .click_named_scrolling("Exported XML file", "XML file")
+            .type_text(fake_export_file_path())
+            .click_named_scrolling("Read exported file", "XML file")
+            .wait(60)
+            .expect_in("Import from another app", "Choose a company", "godavari-transactions.xml"),
+        shot("import.wizard-file-imported", &[palette])
+            .query("Import from another app")
+            .then(&[(Key::Enter, NONE)])
+            .on(Fixture::Blank)
+            .click_named_scrolling("Exported XML file", "XML file")
+            .type_text(fake_export_file_path())
+            .click_named_scrolling("Read exported file", "XML file")
+            .wait(60)
+            .expect_in("Import from another app", "Choose a company", "godavari-transactions.xml")
+            .press(&[(Key::Enter, NONE)])
+            .wait(60)
+            .expect_in("Import from another app", "Map", "What the import writes")
+            .press(&[(Key::Enter, NONE)])
+            .wait(60)
+            .expect_bar("Import from another app", "Imported"),
         shot("import.wizard-pulled", &[palette])
             .query("Import from another app")
             .then(&[(Key::Enter, NONE)])
