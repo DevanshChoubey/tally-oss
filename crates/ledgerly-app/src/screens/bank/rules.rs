@@ -6,7 +6,7 @@
 //! describes no saved rule (<https://help.tallysolutions.com/auto-create-vouchers/>, read
 //! 2026-12-07), so the rules are Ledgerly's own design (`ledgerly_api::Api::bank_rules`):
 //!
-//! - a waiting line a saved rule fits shows the Rule badge and "Create payment to <ledger>";
+//! - a waiting line a saved rule fits shows the Rule badge and "Create payment to \<ledger\>";
 //! - Alt+C on it opens the voucher from the line with the rule's ledger filled in and a note
 //!   naming the rule; saving goes through `Api::voucher_from_bank_line` as before, and the API
 //!   records a rule match when the ledger is still the rule's;
