@@ -649,13 +649,17 @@ fn paint_particulars(ui: &Ui, rect: Rect, label: &str, narration: &str) {
 
 /// The badge the Origin cell draws for `origin` (the facade's [`EntryOrigin::label`]), with its
 /// words in the current language: an accepted draft is an AI badge (an accept the log does not
-/// tie to a feature reads "AI draft, accepted"), an import a neutral one. `None` is meta text.
+/// tie to a feature reads "AI draft, accepted"), an import or a voucher from a bank rule a neutral
+/// one. `None` is meta text.
 fn origin_badge(origin: &str) -> Option<(BadgeKind, String)> {
     if origin == EntryOrigin::AiDraft.label() {
         return Some((BadgeKind::Ai, crate::i18n::lit("AI draft, accepted")));
     }
     if origin == EntryOrigin::Imported.label() {
         return Some((BadgeKind::Neutral, crate::i18n::lit("Imported")));
+    }
+    if origin == EntryOrigin::BankRule.label() {
+        return Some((BadgeKind::Neutral, crate::i18n::lit("Bank rule")));
     }
     AiFeature::ALL
         .into_iter()
@@ -834,6 +838,16 @@ mod a11y_names {
             Some((BadgeKind::Neutral, "Imported".to_owned()))
         );
         assert_eq!(origin_badge("Typed"), None);
+    }
+
+    #[test]
+    fn a_voucher_from_a_bank_rule_is_a_neutral_bank_rule_badge() {
+        // provenance: the mock's day book Origin cell (index.html, `day-book` render) draws
+        // `badge('Bank rule','b-n','check')` for `v.ai==='Bank rule'` (round s48).
+        assert_eq!(
+            origin_badge("Bank rule"),
+            Some((BadgeKind::Neutral, "Bank rule".to_owned()))
+        );
     }
 }
 

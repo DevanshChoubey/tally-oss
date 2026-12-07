@@ -226,6 +226,9 @@ pub fn audit_lines(detail: &VoucherDetail) -> Vec<String> {
             sentence(format!("Created {day} from an AI draft, accepted by {by}"))
         }
         EntryOrigin::Imported => format!("Created {day} by {by}, through an import."),
+        EntryOrigin::BankRule => {
+            format!("Created {day} by {by}, from a bank line by a saved rule.")
+        }
     };
     let mut lines = vec![created];
     if audit.changes.is_empty() {

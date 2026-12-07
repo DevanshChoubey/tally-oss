@@ -27,8 +27,11 @@
 //! words, and accepting it goes to `Api::accept_bank_ai_match`; skipping its line rejects it
 //! (`Api::reject_ai_draft`). Both are logged in the AI activity log by the API.
 //!
-//! Limits, stated rather than guessed: a rule suggestion has no voucher yet, so it is not offered;
-//! a manual match is not sent to the API (it only confirms a match the matcher lists), so the
+//! A saved rule's suggestion has no voucher yet, so it is not a match to accept: the load reads
+//! them with `Api::bank_rule_suggestions` and the line offers the voucher filled from the rule
+//! (Alt+C, round s48, the `rules` submodule).
+//!
+//! Limits, stated rather than guessed: a manual match is not sent to the API (it only confirms a match the matcher lists), so the
 //! manual list is empty in this mode; the statement shown is the newest stored one of the ledger.
 
 use std::collections::{BTreeSet, VecDeque};
@@ -60,6 +63,8 @@ pub(super) struct Loaded {
     vouchers: VoucherFacts,
     /// The statement lines the books hold as matched (`Api::bank_matches`), from any session.
     stored_matched: BTreeSet<u32>,
+    /// The saved rules' suggestions (`Api::bank_rule_suggestions`, round s48).
+    rules: Vec<ledgerly_api::BankRuleSuggestion>,
 }
 
 /// What a queued write does.
@@ -130,6 +135,10 @@ pub(super) struct Run {
     pub(super) make: Latest<super::make::MakeAnswer>,
     /// A voucher from a statement line waiting to be sent to the worker.
     pub(super) make_pending: Option<super::make::MakeRequest>,
+    /// The saved rules' read or change the worker is running (round s48).
+    pub(super) rules_job: Latest<super::rules::RulesAnswer>,
+    /// A read or change of the saved rules waiting to be sent to the worker.
+    pub(super) rules_pending: Option<super::rules::RulesRequest>,
 }
 
 impl Run {
@@ -190,6 +199,8 @@ impl BankScreen {
                 matched: BTreeSet::new(),
                 make: Latest::default(),
                 make_pending: None,
+                rules_job: Latest::default(),
+                rules_pending: None,
             }),
             import_layout: import::DEFAULT_LAYOUT,
             import_notice: None,
@@ -201,6 +212,8 @@ impl BankScreen {
             rejected: Vec::new(),
             ai_facts: std::collections::BTreeMap::new(),
             voucher: None,
+            rule_hints: std::collections::BTreeMap::new(),
+            rules: None,
             said: None,
         }
     }
@@ -234,6 +247,8 @@ impl BankScreen {
                 || run.export_pending.is_some()
                 || run.make.is_pending()
                 || run.make_pending.is_some()
+                || run.rules_job.is_pending()
+                || run.rules_pending.is_some()
                 || !run.queue.is_empty()
         })
     }
@@ -253,6 +268,7 @@ impl BankScreen {
         };
         self.send_confirm(handle);
         self.send_make(handle);
+        self.send_rules(handle);
         self.send_import(handle);
         self.send_export(handle);
         self.send_load(handle);
@@ -330,6 +346,10 @@ impl BankScreen {
         if let Some(done) = finished {
             self.apply_make(done);
         }
+        let finished = self.run.as_mut().and_then(|run| run.rules_job.poll());
+        if let Some(done) = finished {
+            self.apply_rules(done);
+        }
         let finished = self.run.as_mut().and_then(|run| run.export.poll());
         match finished {
             Some(Done::Ready((path, answer))) => self.apply_export(&path, answer),
@@ -371,6 +391,7 @@ impl BankScreen {
                 self.lines.clear();
                 self.suggestions.clear();
                 self.used_vouchers.clear();
+                self.rule_hints.clear();
                 if let Some(run) = self.run.as_mut() {
                     run.candidates.clear();
                     run.ai.clear();
@@ -409,6 +430,7 @@ impl BankScreen {
         self.used_vouchers.clear();
         self.suggestions.clear();
         self.notice = None;
+        self.rule_hints = super::rules::hints_of(&loaded.rules);
         let mut kept = Vec::new();
         for candidate in loaded.candidates {
             // A rule suggestion has no voucher to match yet; only Exact candidates are offered.
@@ -788,6 +810,10 @@ fn load_statement(api: &mut ledgerly_api::Api, ledger: LedgerId, ask_ai: bool) -
     let mut named: Vec<VoucherId> = ai.iter().map(|m| m.voucher).collect();
     named.extend(candidates.iter().flat_map(|c| c.vouchers.iter().copied()));
     let vouchers = api.voucher_facts(&named).map_err(|e| e.to_string())?;
+    let rules = match api.bank_rule_suggestions(id).map_err(|e| e.to_string())? {
+        Outcome::Value(rules) => rules,
+        Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
+    };
     let stored_matched = api
         .bank_matches(id)
         .map_err(|e| e.to_string())?
@@ -801,6 +827,7 @@ fn load_statement(api: &mut ledgerly_api::Api, ledger: LedgerId, ask_ai: bool) -
         ai,
         vouchers,
         stored_matched,
+        rules,
     })))
 }
 

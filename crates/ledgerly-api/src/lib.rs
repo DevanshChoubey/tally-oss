@@ -17,6 +17,7 @@ mod backup;
 mod balance;
 mod bank;
 mod bank_ai;
+mod bank_rules;
 mod bank_voucher;
 mod brs_statement;
 mod budgets;
@@ -169,6 +170,7 @@ pub use users::{ADMINISTRATOR, UserAccount};
 // Report types the app names when it builds and reads reports (card W7). The app depends on this
 // crate only, so the report model is re-exported here instead of adding a manifest dependency.
 pub use as_voucher::is_gst_tax_ledger;
+pub use bank_rules::BankRuleSuggestion;
 pub use brs_statement::{BrsLine, BrsStatement};
 pub use certificate::{CERTIFICATE_TITLE, print_integrity_certificate};
 pub use company_vault::{open_vault, verify_vault_file};

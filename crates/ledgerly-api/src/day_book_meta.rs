@@ -11,14 +11,16 @@
 //! * `Origin` is `Typed` for a user, `AI draft` for the assistant (a person accepted the draft)
 //!   and `Imported` for an import job.
 //!
-//! What the log does not record is not shown: no attachment is stored with a voucher, and no bank
-//! rule posts one, so `Image attached` and `Bank rule` (both in the mock) are never produced, and
-//! which kind of AI draft a voucher came from is not kept.
+//! `Origin` is `Bank rule` for a voucher saved from a statement line with the ledger a saved bank
+//! rule suggested: its live match is a rule match (round s48, `crate::bank_rules`).
+//!
+//! What the log does not record is not shown: no attachment is stored with a voucher, so
+//! `Image attached` (in the mock) is never produced.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use ledgerly_core::{UserId, VoucherId};
-use ledgerly_model::{AiActivityKind, AiFeature, Books};
+use ledgerly_model::{AiActivityKind, AiFeature, Books, MatchKind};
 use ledgerly_reports::{Cell, ColumnHeader, DrillKey, Report};
 use ledgerly_store::{Actor, AuditRecord, Event};
 
@@ -111,6 +113,8 @@ pub enum EntryOrigin {
     AcceptedDraft(AiFeature),
     /// An import job posted it.
     Imported,
+    /// A person saved it from a statement line with the ledger a saved bank rule suggested.
+    BankRule,
 }
 
 impl EntryOrigin {
@@ -128,6 +132,7 @@ impl EntryOrigin {
                 AiFeature::Gstr2bExplanation => "GSTR-2B explanation, accepted",
             },
             Self::Imported => "Imported",
+            Self::BankRule => "Bank rule",
         }
     }
 }
@@ -201,10 +206,21 @@ pub(crate) fn accepted_drafts(records: &[AuditRecord]) -> BTreeMap<VoucherId, Ai
         .collect()
 }
 
+/// The vouchers a live rule match names: each was saved from a statement line with the ledger a
+/// saved bank rule suggested (`Api::voucher_from_bank_line`), the only way a rule match is made.
+pub(crate) fn rule_vouchers(records: &[AuditRecord]) -> BTreeSet<VoucherId> {
+    crate::bank_ai::live_matches(records.iter().map(|r| &r.event))
+        .into_iter()
+        .filter(|m| m.kind == MatchKind::Rule)
+        .flat_map(|m| m.vouchers)
+        .collect()
+}
+
 /// Who entered each voucher whose `VoucherPosted` record is in `records`, and how: from its first
 /// such record, with an accepted assistant draft named.
 pub(crate) fn entered(records: &[AuditRecord]) -> BTreeMap<VoucherId, Entry> {
     let accepted = accepted_drafts(records);
+    let by_rule = rule_vouchers(records);
     let mut posted: BTreeMap<VoucherId, Entry> = BTreeMap::new();
     for record in records {
         if let Event::VoucherPosted(v) = &record.event {
@@ -212,6 +228,9 @@ pub(crate) fn entered(records: &[AuditRecord]) -> BTreeMap<VoucherId, Entry> {
                 let mut e = entry(records, &record.meta.actor);
                 if let Some(feature) = accepted.get(&v.id) {
                     e.origin = EntryOrigin::AcceptedDraft(*feature);
+                }
+                if by_rule.contains(&v.id) {
+                    e.origin = EntryOrigin::BankRule;
                 }
                 e
             });

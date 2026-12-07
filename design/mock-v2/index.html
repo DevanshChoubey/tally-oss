@@ -670,6 +670,8 @@ body.reduce-motion .skel{animation:none;background-image:none}
  {"id":"bank.import-error","kind":"error","hash":"screen=bank&state=import-error","title":"Bank, balance check failed","description":"Opening plus lines does not equal the closing balance in the file; the import is refused."},
  {"id":"bank.offline-ai","kind":"offline-ai","hash":"screen=bank&state=offline-ai","title":"Bank, AI off","description":"Only exact and rule matches; leftover lines wait for manual matching."},
  {"id":"bank.create-voucher","kind":"happy","hash":"screen=bank&state=create-voucher","title":"Bank, voucher from a statement line","description":"Alt+C on a line the books do not have: a payment for a withdrawal or a receipt for a deposit, dated the line's date, with the ledger and narration to fill in; saving posts it and matches it to the line."},
+ {"id":"bank.rule-voucher","kind":"happy","hash":"screen=bank&state=rule-voucher","title":"Bank, voucher from a saved rule","description":"Alt+C on a line a saved rule fits: the voucher from a bank line, with the ledger filled from the rule. Saving with that ledger posts it and matches it to the line; the day book shows it as from a bank rule."},
+ {"id":"bank.rules","kind":"happy","hash":"screen=bank&state=rules","title":"Bank rules","description":"Alt+R: the saved rules in the order they are tried (narration pattern, withdrawals or deposits, ledger), and a new rule to add. A rule only suggests a ledger; each change is kept with the company and audited."},
  {"id":"bank.brs","kind":"happy","hash":"screen=bank&state=brs","title":"Bank reconciliation statement","description":"Balance as per books, each entry the bank has not cleared under its total, the balance as per bank, the statement's balance and the difference."},
  {"id":"bank.brs-exported","kind":"happy","hash":"screen=bank&state=brs-exported","title":"Bank reconciliation statement, exported","description":"Ctrl+E wrote the statement to a CSV or XLSX file; a note says where it went."},
  {"id":"masters.ledgers","kind":"happy","hash":"screen=masters&state=ledgers","title":"Masters, ledgers","description":"Ledgers by group with engine balances; filter as you type."},
@@ -1319,11 +1321,11 @@ STMT.close = STMT.lines.reduce((s,l)=>s+l.dep-l.wd,STMT.open); // closing balanc
 const BANK_MATCH = {
  L01:{kind:'Exact',v:'PY/0315',why:'Amount, date and payee match'},
  L02:{kind:'Exact',v:'RC/0215',why:'Amount, date and UTR in narration match'},
- L03:{kind:'Rule',v:'PY/0316',why:'Your rule: "CITY POWER" goes to Electricity'},
+ L03:{kind:'Exact',v:'PY/0316',why:'Amount and date match'},
  L04:{kind:'Exact',v:'CT/0021',why:'Amount and date match a contra withdrawal'},
  L05:{kind:'AiSuggested',create:{type:'Payment',dr:'welfare'},conf:3,why:'Earlier ANNAPURNA CANTEEN payments were posted to Staff welfare'},
  L06:{kind:'AiSuggested',create:{type:'Payment',dr:'NEW:Printing and stationery'},conf:2,why:'No ledger fits; 2 lines from QUICKPRINT XEROX look like printing costs'},
- L07:{kind:'Rule',create:{type:'Payment',dr:'bankch'},why:'Your rule: "SMS ALERT" goes to Bank charges'},
+ L07:{kind:'Rule',create:{type:'Payment',dr:'bankch'},why:'Your rule 1: "SMS ALERT*" on a withdrawal goes to Bank charges'},
  L08:{kind:'AiSuggested',create:{type:'Receipt',cr:'mai',against:'SI/0401'},conf:2,why:'MEHTA AGRO IND looks like Mehta Agro Industries, which has bill SI/0401 open'},
  L11:{kind:'AiSuggested',create:{type:'Payment',dr:'NEW:Printing and stationery'},conf:2,why:'Same payee as the 17 Nov line'},
  L09:{kind:'AiSuggested',v:'RC/0219',conf:2,why:'KSK is the alias of Kisan Seva Kendra (Indore); amount equals receipt RC/0219'},
@@ -3576,7 +3578,7 @@ SCREENS['balance-sheet']={title:'Balance sheet',default:'default',
     ${ps.map(([lid,a])=>`<tr><td>${esc(LED[lid].name)}</td><td class="num">${a>0?inr(a):''}</td><td class="num">${a<0?inr(-a):''}</td></tr>`).join('')}
     <tr class="total"><td>Total</td><td class="num">${inr(ps.filter(x=>x[1]>0).reduce((s,x)=>s+x[1],0))}</td><td class="num">${inr(-ps.filter(x=>x[1]<0).reduce((s,x)=>s+x[1],0))}</td></tr></tbody></table>
     ${st==='voucher-price-level'?`<p class="meta" style="padding:10px 16px">Price Level: Dealer</p>`:''}<p class="meta" style="padding:10px 16px">Narration: ${esc(v.narr||'none')}</p></div>
-    <div><div class="card pad"><h2>Audit</h2><ul class="t2" style="padding-left:18px;margin:0;display:grid;gap:6px"><li>Created ${fmtDate(v.date)} by ${esc(v.by)}${v.ai?` from an AI draft (${esc(v.ai)}), accepted with 0 edits`:', typed by hand'}.</li><li>Not altered since. ${v.date&&ddiff(v.date,CO.lock)<=0?'Period locked.':'Alter is allowed: the period is open.'}</li><li>Read-only here.</li></ul></div>${v.type==='Sales'||v.type==='Credit note'?edocCard(st,v):''}</div></div></div>`;
+    <div><div class="card pad"><h2>Audit</h2><ul class="t2" style="padding-left:18px;margin:0;display:grid;gap:6px"><li>Created ${fmtDate(v.date)} by ${esc(v.by)}${v.ai==='Bank rule'?', from a bank line by a saved rule':v.ai?` from an AI draft (${esc(v.ai)}), accepted with 0 edits`:', typed by hand'}.</li><li>Not altered since. ${v.date&&ddiff(v.date,CO.lock)<=0?'Period locked.':'Alter is allowed: the period is open.'}</li><li>Read-only here.</li></ul></div>${v.type==='Sales'||v.type==='Credit note'?edocCard(st,v):''}</div></div></div>`;
   }
   if(st==='voucher-audit-loading')body=body.replace(/(<h2>Audit<\/h2>)<ul class="t2"[^>]*>[\s\S]*?<\/ul>/,(m,h)=>h+skelLines('Loading Audit',3,[88,62,74])+`<p class="t2" style="margin:6px 0 0">Read-only here.</p>`);
   return head+body;
@@ -3849,7 +3851,7 @@ SCREENS.bank={title:'Bank reconciliation',default:'default',
   const lines=STMT.lines.filter(l=>st==='ai-suggestions'?BANK_MATCH[l.id].kind==='AiSuggested':st==='suggested-ledger'?String((BANK_MATCH[l.id].create||{}).dr).startsWith('NEW:'):true);
   const kindOf=l=>{const m=BANK_MATCH[l.id];if(acc[l.id])return 'Manual';if(m.kind==='AiSuggested'&&off)return 'Unmatched';return m.kind};
   const matched=STMT.lines.filter(l=>['Exact','Rule','Manual'].includes(kindOf(l))).length;
-  const selId=st==='create-voucher'?'L05':st==='suggested-ledger'?'L06':st==='ai-suggestions'?'L09':(lines.find(l=>kindOf(l)==='AiSuggested'||kindOf(l)==='Unmatched')||lines[0]).id;
+  const selId=st==='create-voucher'?'L05':st==='rule-voucher'?'L07':st==='suggested-ledger'?'L06':st==='ai-suggestions'?'L09':(lines.find(l=>kindOf(l)==='AiSuggested'||kindOf(l)==='Unmatched')||lines[0]).id;
   const strip=`<div class="grid g4" style="margin-bottom:12px"><div class="kpi"><div class="lbl">Statement closing ${prov('doc','file')}</div><div class="fig"><small>₹</small>${inr(STMT.close)}</div><div class="foot">${STMT.file}</div></div><div class="kpi"><div class="lbl">Books balance ${prov('books','books')}</div><div class="fig"><small>₹</small>${inr(balances().saptagiri)}</div><div class="foot">21 Nov 2026</div></div><div class="kpi"><div class="lbl">Matched</div><div class="fig">${matched} <small>of ${STMT.lines.length}</small></div><div class="foot">Exact and Rule run first</div></div><div class="kpi"><div class="lbl">${off?'Waiting for you':'Suggestions to review'}</div><div class="fig">${STMT.lines.filter(l=>['AiSuggested','Unmatched'].includes(kindOf(l))).length}</div><div class="foot">${off?'AI is off: match by hand':'Y accepts, N rejects'}</div></div></div>`;
   const tabs=`<div class="tabs"><button aria-selected="${st==='default'||off}" data-go="${hashFor('bank','default',p.accepted?{accepted:p.accepted}:{})}">All lines</button><button aria-selected="${st==='ai-suggestions'}" data-go="${hashFor('bank','ai-suggestions')}">${ic('spark')}AI suggestions</button><button aria-selected="${st==='suggested-ledger'}" data-go="${hashFor('bank','suggested-ledger')}">Needs a new ledger</button></div>`;
   const table=`<div class="card"><table class="t" id="bk"><thead><tr><th>Date</th><th>Narration (as imported)</th><th class="num">Withdrawal</th><th class="num">Deposit</th><th>Match</th><th>Action</th></tr></thead><tbody>
@@ -3865,14 +3867,18 @@ SCREENS.bank={title:'Bank reconciliation',default:'default',
     side=proposal({kind:m.v?'Bank match':'Voucher from bank line',by:'bank matching',src:[srcChip('bank',l.narr),srcChip('cpu','Local model')],conf:m.conf,acceptLabel:'Accept match',
      body:`<p><b>${esc(bankAction(m))}</b></p><p class="t2">${esc(m.why)}.</p>${v?`<table class="t" style="margin-top:8px"><tbody><tr><td class="t2">Bank line</td><td class="num">${inr(l.dep||l.wd)}</td></tr><tr><td class="t2">${v.id} (${fmtDate(v.date)})</td><td class="num">${inr(vTotal(v))}</td></tr></tbody></table>`:''}`,
      checks:v?[[vTotal(v)===(l.dep||l.wd)?'ok':'bad',`Amounts ${vTotal(v)===(l.dep||l.wd)?'are equal':'differ'} (engine).`],['ok',`${v.id} is not matched to any other line.`],['ok',`Dates are ${Math.abs(ddiff(l.date,v.date))} days apart.`]]:[['ok','The draft voucher balances (engine).'],['info','It is posted only when you accept.']],why:'Y accepts · N rejects · E edits'});}
-   else side=`<div class="card pad"><h2>${esc(l.narr)}</h2><p>${badge(KIND_B[kindOf(l)][0],KIND_B[kindOf(l)][1])} ${esc(m.why||'')}</p><p class="meta" style="margin-top:6px">Exact and Rule matches come from engine code and your saved rules, not from AI.</p></div>`}
+   else side=`<div class="card pad"><h2>${esc(l.narr)}</h2><p>${badge(KIND_B[kindOf(l)][0],KIND_B[kindOf(l)][1])} ${esc(m.why||'')}</p><p class="meta" style="margin-top:6px">Exact and Rule matches come from engine code and your saved rules, not from AI.</p>${m.kind==='Rule'&&m.create?`<p class="meta" style="margin-top:6px">A rule never posts by itself: ${kb('Alt+C')} opens the voucher filled from the rule, and you save it.</p>`:''}</div>`}
   return head+strip+tabs+`<div class="grid g-main" style="align-items:start">${table}<div id="bkside">${side}</div></div>`;
  },
  settle(){const s=$('#bk tr.sel');if(s)s.scrollIntoView({block:'center'})},
  mount(st,p){const t=$('#bk');if(t)t.addEventListener('click',e=>{const r=e.target.closest('tr[data-row]');if(!r)return;$$('#bk tr.sel').forEach(x=>x.classList.remove('sel'));r.classList.add('sel')});
-  if(st==='create-voucher'){$('#overlay').innerHTML=`<div class="scrim">${bankVoucherDialog(STMT.lines.find(l=>l.id==='L05'))}</div>`}},
+  if(st==='create-voucher'){$('#overlay').innerHTML=`<div class="scrim">${bankVoucherDialog(STMT.lines.find(l=>l.id==='L05'))}</div>`}
+  if(st==='rule-voucher'){$('#overlay').innerHTML=`<div class="scrim">${bankVoucherDialog(STMT.lines.find(l=>l.id==='L07'),BANK_RULES[0])}</div>`}
+  if(st==='rules'){$('#overlay').innerHTML=`<div class="scrim">${bankRulesDialog()}</div>`}},
  key(k,e,st,p){
   if(st==='create-voucher'){if(k==='Escape'){go(hashFor('bank'));return true}if(k==='Ctrl+A'){go(hashFor('bank','default',{accepted:'L05'}),'bank-match-accept');toast('Payment PY/0319 saved and matched to the 16 Nov line.');return true}return false}
+  if(st==='rule-voucher'){if(k==='Escape'){go(hashFor('bank'));return true}if(k==='Ctrl+A'){go(hashFor('bank','default',{accepted:'L07'}),'bank-match-accept');toast('Payment PY/0319 saved from rule 1 and matched to the 18 Nov line.');return true}return false}
+  if(st==='rules'){if(k==='Escape'){go(hashFor('bank'));return true}if(k==='Ctrl+A'){toast('Rule 3 saved. It is tried after rules 1 and 2.');return true}if(k==='Alt+D'){toast('Rule 1 removed. Vouchers it filled keep their ledger.');return true}return false}
   if(isTyping())return false;
   if(k==='J'||k==='ArrowDown'){listMove('#bk',1);return true}if(k==='K'||k==='ArrowUp'){listMove('#bk',-1);return true}
   const r=selRow('#bk');const id=r&&r.dataset.row;
@@ -3881,11 +3887,13 @@ SCREENS.bank={title:'Bank reconciliation',default:'default',
    if(k==='Y'||k==='Ctrl+A'){const acc=(p.accepted?p.accepted.split(','):[]).concat(id).join(',');go(hashFor('bank','default',{accepted:acc}),'bank-match-accept');toast(`Matched ${id}. Audit: AI suggestion accepted by Ananya K.`);return true}
    if(k==='N'||k==='Alt+D'){toast('Suggestion rejected. The line stays unmatched.');return true}
    if(k==='E'||k==='Enter'){go(hashFor(BANK_MATCH[id].create&&BANK_MATCH[id].create.type==='Receipt'?'receipt':'payment'),'screen-push');return true}}
+  if(k==='Alt+C'&&id&&BANK_MATCH[id].kind==='Rule'&&BANK_MATCH[id].create){go(hashFor('bank','rule-voucher'));return true}
   if(k==='Alt+C'&&id&&!BANK_MATCH[id].v&&!['Exact','Rule'].includes(BANK_MATCH[id].kind)){go(hashFor('bank','create-voucher'));return true}
+  if(k==='Alt+R'){go(hashFor('bank','rules'));return true}
   return false},
  cmd(c){if(c==='import')toast('Ctrl+O imports CSV, XLSX or MT940. A bank profile maps the columns once.')},
- back(st){return ['brs','brs-exported','ai-suggestions','suggested-ledger','import-error','create-voucher'].includes(st)?hashFor('bank'):hashFor('home')},
- keys(st){return st==='create-voucher'?[['','Voucher from bank line'],['Tab','Next field'],['Ctrl+A','Save'],['Esc','Back']]:st==='brs'||st==='brs-exported'?[['','Reconciliation statement'],['Ctrl+E','Export'],['Esc','Back']]:[['','Bank reconciliation'],['J / K','Move'],['Y','Accept suggestion'],['N','Reject'],['E','Edit'],['Alt+C','Create voucher'],['Esc','Back']]}
+ back(st){return ['brs','brs-exported','ai-suggestions','suggested-ledger','import-error','create-voucher','rule-voucher','rules'].includes(st)?hashFor('bank'):hashFor('home')},
+ keys(st){return st==='rules'?[['','Bank rules'],['Tab','Next field'],['Ctrl+A','Add rule'],['Alt+D','Remove rule'],['Esc','Back']]:st==='create-voucher'||st==='rule-voucher'?[['','Voucher from bank line'],['Tab','Next field'],['Ctrl+A','Save'],['Esc','Back']]:st==='brs'||st==='brs-exported'?[['','Reconciliation statement'],['Ctrl+E','Export'],['Esc','Back']]:[['','Bank reconciliation'],['J / K','Move'],['Y','Accept suggestion'],['N','Reject'],['E','Edit'],['Alt+C','Create voucher'],['Alt+R','Rules'],['Esc','Back']]}
 };
 
 /* S32: a voucher from a statement line the books do not have. The product's reconciliation screen has
@@ -3893,7 +3901,7 @@ SCREENS.bank={title:'Bank reconciliation',default:'default',
    section (help.tallysolutions.com/article/te9rel61/Banking/new_voucher_bank_reconciliation.htm, read
    2026-12-06). Our key is Alt+C, the create key of every list in this app, since C changes account
    here. What is filled in is our own design: the page names no fields. */
-function bankVoucherDialog(l){
+function bankVoucherDialog(l,rule){
   const out=l.wd>0, amt=out?l.wd:l.dep, type=out?'Payment':'Receipt';
   return `<div class="dialog" style="width:560px" role="dialog" aria-label="Voucher from bank line"><div class="card pad"><h2>${ic('plus')} Voucher from bank line</h2>
    <p class="t2" style="margin:4px 0 12px">The books have nothing for this line. Saving posts the voucher and matches it to the line, with the line's date as the bank date.</p>
@@ -3902,10 +3910,29 @@ function bankVoucherDialog(l){
     <tr><td class="t2">${out?'Withdrawal':'Deposit'}</td><td class="num">${inr(amt)}</td></tr>
     <tr><td class="t2">Voucher</td><td>${type}, dated ${fmtDate(l.date)}, ${out?'from':'into'} ${esc(LED[STMT.acct].name)}</td></tr></tbody></table>
    <div style="display:flex;flex-direction:column;gap:10px">
-    <div class="fld"><label>${out?'Paid to':'Received from'} (ledger)</label><input value="Staff welfare" aria-label="Ledger" style="width:100%"><div class="meta">Not a cash or bank ledger: a transfer between accounts is a contra voucher.</div></div>
+    <div class="fld"><label>${out?'Paid to':'Received from'} (ledger)</label><input value="${rule?esc(LED[rule.led].name):'Staff welfare'}" aria-label="Ledger" style="width:100%"><div class="meta">${rule?`Filled from rule ${rule.n}: "${esc(rule.pat)}" on a ${rule.dir==='Deposits'?'deposit':'withdrawal'}. Saved with this ledger, the day book shows the voucher as from a bank rule; with another ledger it is an ordinary voucher from the line.`:'Not a cash or bank ledger: a transfer between accounts is a contra voucher.'}</div></div>
     <div class="fld"><label>Narration</label><input value="${esc(l.narr)}" aria-label="Narration" style="width:100%"></div></div>
    <p class="meta" style="margin-top:10px">A ledger that keeps bills takes the amount On Account; alter the voucher later to set it against a bill.</p>
    <div class="actions" style="margin-top:10px"><button class="btn primary">Save ${kb('Ctrl+A')}</button><button class="btn" data-go="${hashFor('bank')}">Back ${kb('Esc')}</button></div></div></div>`;
+}
+
+/* S48: saved bank rules. The accounting product's help describes making vouchers from statement
+   lines (help.tallysolutions.com/auto-create-vouchers/, read 2026-12-07: one at a time with F7,
+   several with a ledger each or a Common Ledger, saved as optional) and no saved rule, so the rules
+   are Ledgerly's own design: a rule only fills the ledger of a voucher you save from one line. */
+const BANK_RULES=[{n:1,pat:'SMS ALERT*',dir:'Withdrawals',led:'bankch'},{n:2,pat:'*CITY POWER*',dir:'Withdrawals',led:'elec'}];
+function bankRulesDialog(){
+  return `<div class="dialog" style="width:640px" role="dialog" aria-label="Bank rules"><div class="card pad"><h2>${ic('check')} Bank rules</h2>
+   <p class="t2" style="margin:4px 0 12px">A rule suggests a ledger for a statement line that no voucher explains. It never posts by itself: ${kb('Alt+C')} on the line opens the voucher filled from the rule, and you save it.</p>
+   <table class="t" id="br" style="margin-bottom:12px"><thead><tr><th class="num">#</th><th>Narration pattern</th><th>Applies to</th><th>Ledger</th></tr></thead><tbody>
+    ${BANK_RULES.map((r,i)=>`<tr class="${i===0?'sel':''}"><td class="num">${r.n}</td><td style="font-family:ui-monospace,monospace;font-size:12px">${esc(r.pat)}</td><td>${r.dir}</td><td>${esc(LED[r.led].name)}</td></tr>`).join('')}</tbody></table>
+   <h3 style="margin:0 0 8px">New rule</h3>
+   <div style="display:flex;flex-direction:column;gap:10px">
+    <div class="fld"><label>Narration pattern</label><input value="" placeholder="e.g. NEFT*RENT*" aria-label="Narration pattern" style="width:100%"><div class="meta">The whole narration must fit. * stands for any run of characters; case is ignored.</div></div>
+    <div class="fld"><label>Applies to</label><div class="row" role="radiogroup" aria-label="Applies to"><button class="btn primary" role="radio" aria-checked="true">Withdrawals and deposits</button><button class="btn" role="radio" aria-checked="false">Withdrawals</button><button class="btn" role="radio" aria-checked="false">Deposits</button></div></div>
+    <div class="fld"><label>Ledger</label><input value="" aria-label="Ledger" style="width:100%"><div class="meta">Not a cash or bank ledger: a transfer between accounts is a contra voucher.</div></div></div>
+   <p class="meta" style="margin-top:10px">Rules are tried in this order; the first that fits a line is the one suggested. Each change is kept with the company and audited.</p>
+   <div class="actions" style="margin-top:10px"><button class="btn primary">Add rule ${kb('Ctrl+A')}</button><button class="btn">Remove rule ${kb('Alt+D')}</button><button class="btn" data-go="${hashFor('bank')}">Back ${kb('Esc')}</button></div></div></div>`;
 }
 
 /* ---------- masters ---------- */

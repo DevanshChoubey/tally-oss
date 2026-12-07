@@ -116,10 +116,10 @@ Classes:
   through the bill reader. The product has no attachment of its own (round s32: a search of
   help.tallysolutions.com on 2026-12-06 finds only its document reader, "Docs by Ira", which makes
   vouchers from documents).
-- **FIX** the voucher view's Audit card shows no bank rule: the mock's "Bank rule" is a voucher a
-  saved match rule posts from a line (its L07, "SMS ALERT" to Bank charges). Round s32 builds the
-  voucher from a line by hand (`Api::voucher_from_bank_line`); a rule suggestion is still not
-  offered on the bank screen, so no voucher comes from a rule yet.
+- **FIXED (round s48)** the voucher view's Audit card names a voucher saved from a bank line with
+  a saved rule's ledger: "Created <date> by <user>, from a bank line by a saved rule." (the mock's
+  Audit card corrected in s48: it said "from an AI draft (Bank rule)"). See the bank
+  reconciliation section for the rules.
 - **DELIBERATE** the capture company (Fictional Traders) is small, so its statement is shorter.
 
 ## Profit and loss and report tables (`profit-and-loss.*`, `trial-balance.*`, `outstanding.*`, `stock-summary.*`, `audit.*`)
@@ -152,8 +152,10 @@ Classes:
   Origin cell is the mock's AI badge with the reader's words: "Plain-words draft, accepted", "Bill
   photo draft, accepted" (index.html day book, `v.ai + ', accepted'`); the voucher view says it came
   from an AI draft.
-- **LATER (AI)** and **FIX** no attachment or bank rule is stored on a voucher ("Image attached", "Bank rule" in
-  the mock). The Godavari capture fixture posts every voucher by hand, so `day-book.month` shows no
+- **LATER (AI)** no attachment is stored on a voucher ("Image attached" in the mock). **FIXED (round
+  s48)** a voucher saved from a statement line with the ledger a saved bank rule suggested shows
+  "Bank rule" as its Origin, a neutral badge as the mock draws it (its live match is a rule match;
+  `s48_bank_rules`, `day_book::origin_badge`). The Godavari capture fixture posts every voucher by hand, so `day-book.month` shows no
   AI badge where the mock has two (PY/0315, PB/0141); the badge is tested in
   `s21_ai_drafts::an_accepted_draft_shows_its_reader_as_the_day_book_origin` and the
   `day_book::origin_badge` unit test. Round s32 audit: an image comes only from the bill reader
@@ -669,6 +671,25 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   Ctrl+A accepts, N or Alt+D rejects (Enter and S still do, as on All lines). The capture's sample
   moves RC/0219 to 14 Nov so the KSK INDORE line (the mock's L09) is six days from it and left
   to the assistant (`s23_bank_ai_tab`).
+- **FIXED (round s48)** saved bank rules (mock `bank.rules`, `bank.rule-voucher`). The product's help
+  makes vouchers from statement lines one at a time (F7, the ledger chosen, reconciled on saving),
+  several at once with a ledger each or a Common Ledger (saved as optional), or one for several
+  lines (Alt+F7), and describes no saved rule (help.tallysolutions.com/auto-create-vouchers/, read
+  2026-12-07). **DELIBERATE** the rules are Ledgerly's own design and never post by themselves: a
+  rule (narration pattern over the whole description, case ignored, `*` for any run; withdrawals,
+  deposits or both; a ledger) is kept with the company as one audited setting; the first saved
+  rule that fits a line no voucher explains marks it Rule with "Create payment to <ledger>"; Alt+C
+  opens the voucher from the line with that ledger filled in; saved with it, the match is a rule
+  match and the day book says "Bank rule"; another ledger makes an ordinary voucher. Alt+R lists,
+  adds and removes rules; a cash or bank ledger, a missing ledger, a blank pattern or a repeated
+  pattern is refused (`Api::bank_rules`, `add_bank_rule`, `remove_bank_rule`,
+  `bank_rule_suggestions`; tests `s48_bank_rules`, `s48_bank_rules_screen`). The mock's L03 was a
+  "rule" match to an existing voucher, which the matcher never makes; it is now an exact match.
+  **DELIBERATE** a line a rule fits still counts under "Waiting for you" (the mock counts it as
+  matched): no voucher exists for it until the person saves one.
+  **FIX** the product's several-at-once creation (Multiple Voucher Creation, Common Ledger,
+  saved as optional) and the consolidated voucher (Alt+F7); the review queue lists exact
+  suggestions only, so a rule suggestion is taken on the bank screen.
 - **FIXED (round s32)** a voucher from a bank line (mock `bank.create-voucher`). The product's
   reconciliation screen has "C: Create Voucher" for a transaction under "Amount Not Reflected in
   Company Books", and after saving the line leaves that section

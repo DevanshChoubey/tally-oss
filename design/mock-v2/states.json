@@ -1855,6 +1855,20 @@
    "description": "Alt+C on a line the books do not have: a payment for a withdrawal or a receipt for a deposit, dated the line's date, with the ledger and narration to fill in; saving posts it and matches it to the line."
   },
   {
+   "id": "bank.rule-voucher",
+   "kind": "happy",
+   "hash": "screen=bank&state=rule-voucher",
+   "title": "Bank, voucher from a saved rule",
+   "description": "Alt+C on a line a saved rule fits: the voucher from a bank line, with the ledger filled from the rule. Saving with that ledger posts it and matches it to the line; the day book shows it as from a bank rule."
+  },
+  {
+   "id": "bank.rules",
+   "kind": "happy",
+   "hash": "screen=bank&state=rules",
+   "title": "Bank rules",
+   "description": "Alt+R: the saved rules in the order they are tried (narration pattern, withdrawals or deposits, ledger), and a new rule to add. A rule only suggests a ledger; each change is kept with the company and audited."
+  },
+  {
    "id": "bank.brs",
    "kind": "happy",
    "hash": "screen=bank&state=brs",

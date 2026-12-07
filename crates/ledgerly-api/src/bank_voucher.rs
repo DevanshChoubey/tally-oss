@@ -15,7 +15,8 @@
 //!   typed;
 //! - the chosen ledger may not be a cash or bank ledger: a transfer between accounts is a contra.
 //!
-//! The voucher and its match to the line (a manual match, the line's date as the bank date) are
+//! The voucher and its match to the line (a manual match, or a rule match when a saved bank rule
+//! suggests that ledger for the line, round s48; the line's date as the bank date) are
 //! one commit, so the books never hold the voucher without its match.
 
 use ledgerly_bank::matcher::{LineDirection, line_flow};
@@ -116,8 +117,10 @@ impl Api {
     }
 
     /// Posts a payment (for a withdrawal) or a receipt (for a deposit) for statement line
-    /// `entry.row` of `statement`, dated the line's date, and matches it to the line as a manual
-    /// match with the line's date as the bank date, in one commit.
+    /// `entry.row` of `statement`, dated the line's date, and matches it to the line with the
+    /// line's date as the bank date, in one commit. The match is a rule match when the saved bank
+    /// rules suggest `entry.ledger` for the line now ([`Api::bank_suggestions_with_saved_rules`]),
+    /// otherwise a manual one.
     ///
     /// `Unsupported`, with nothing written, when the statement has no such line, the line moves
     /// no money or is already matched, the ledger does not exist or is a cash or bank ledger, or
@@ -205,10 +208,11 @@ impl Api {
                 (entry.ledger, bill_wise),
             ),
         );
+        let kind = self.bank_line_match_kind(statement, entry.row, entry.ledger)?;
         self.execute_with(
             Command::PostVoucher(voucher),
             None,
-            match_with(statement, entry.row, line.date),
+            match_with(statement, entry.row, line.date, kind),
         )
     }
 }
@@ -319,12 +323,14 @@ fn regular_voucher(
     }
 }
 
-/// The extra event for the commit that posts the voucher: its match to statement line `row`, a
-/// manual match with `bank_date` as the bank date.
+/// The extra event for the commit that posts the voucher: its match to statement line `row`, of
+/// `kind` (manual, or a rule match when a saved rule suggested the ledger), with `bank_date` as the
+/// bank date.
 fn match_with(
     statement: BankStatementId,
     row: u32,
     bank_date: Date,
+    kind: MatchKind,
 ) -> impl Fn(&[Event]) -> Vec<Event> {
     move |events| {
         events
@@ -341,7 +347,7 @@ fn match_with(
                     statement,
                     statement_lines: vec![row],
                     vouchers: vec![id],
-                    kind: MatchKind::Manual,
+                    kind,
                     bank_date,
                 })
             })

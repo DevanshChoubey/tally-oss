@@ -23,8 +23,9 @@
 //!   then records a [`BankMatch`], which the host collects with [`BankScreen::take_confirmed`].
 //! * Keys: Enter accepts the focused suggestion, S skips (and un-skips), J/K or the arrow keys
 //!   move, M opens a manual match, B switches to the statement, Alt+C makes a voucher from a
-//!   waiting line with no suggestion (round s32, the `make` submodule), Esc closes a manual match
-//!   or that dialog and is otherwise left to the shell (spec 7: Esc goes back).
+//!   waiting line with no suggestion (round s32, the `make` submodule), Alt+R opens the saved bank
+//!   rules (round s48, the `rules` submodule), Esc closes a manual match or a dialog and is
+//!   otherwise left to the shell (spec 7: Esc goes back).
 //!
 //! Rule C4 (the UI never sums anything). The screen adds up nothing and compares no amounts: the
 //! statement lines, the suggestions, the open vouchers and the reconciliation statement are all
@@ -59,10 +60,12 @@ use crate::{AppCtx, Screen, ScreenAction};
 mod chooser;
 mod import;
 mod make;
+mod rules;
 mod view;
 mod worker;
 
 pub use chooser::{BankChoice, BankChooserScreen, ChooserRow, Statement};
+pub use rules::{RuleDirection, RuleHint};
 
 /// The page title of the screen, shown in the page head.
 pub const PAGE_TITLE: &str = "Bank reconciliation";
@@ -411,6 +414,10 @@ pub struct BankScreen {
     ai_facts: std::collections::BTreeMap<u32, AiFacts>,
     /// The dialog for a voucher from a statement line (Alt+C), while open.
     voucher: Option<make::VoucherDialog>,
+    /// The saved rules' suggestions, by statement line (round s48).
+    rule_hints: std::collections::BTreeMap<u32, rules::RuleHint>,
+    /// The saved rules (Alt+R), while open.
+    rules: Option<rules::RulesDialog>,
     /// What the last saved voucher said (the toast), and when it was first drawn.
     said: Option<(String, Option<f64>)>,
 }
@@ -536,6 +543,8 @@ impl BankScreen {
             rejected: Vec::new(),
             ai_facts: std::collections::BTreeMap::new(),
             voucher: None,
+            rule_hints: std::collections::BTreeMap::new(),
+            rules: None,
             said: None,
         })
     }
@@ -1089,6 +1098,14 @@ impl Screen for BankScreen {
     }
 
     fn keys(&self, tr: &Tr) -> Vec<KeyHint> {
+        if self.rules.is_some() {
+            return vec![
+                KeyHint::new("Tab", tr.t("bank.voucher.key.next")),
+                KeyHint::new("Ctrl+A", tr.t("bank.rules.add")),
+                KeyHint::new("Alt+D", tr.t("bank.rules.remove")),
+                KeyHint::new("Esc", tr.t("bank.voucher.back")),
+            ];
+        }
         if self.voucher.is_some() {
             return vec![
                 KeyHint::new("Tab", tr.t("bank.voucher.key.next")),
@@ -1103,6 +1120,7 @@ impl Screen for BankScreen {
                 KeyHint::new("J / K", crate::i18n::lit("Move")),
                 KeyHint::new("M", crate::i18n::lit("Match by hand")),
                 KeyHint::new("Alt+C", tr.t("bank.key.create_voucher")),
+                KeyHint::new("Alt+R", tr.t("bank.rules.key")),
                 KeyHint::new("B", crate::i18n::lit("Reconciliation statement")),
                 KeyHint::new("Ctrl+O", crate::i18n::lit("Import statement")),
             ],
