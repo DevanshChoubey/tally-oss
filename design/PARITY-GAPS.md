@@ -1380,10 +1380,25 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   generation page (einvoice6.gst.gov.in/content/kb/bulk-generation-cancellation/, read 2026-12-07)
   gives the layout of a file holding several invoices (the IRP offers a "Sample JSON" download,
   not fetched), and the two disagree on the size limit (product: split under 2 MB; IRP page: "should
-  not exceed 1MB"); one invoice is far under either. **NOT BUILT** several invoices in one file
-  (missing source: the bulk file's layout).
-- **NOT BUILT** the bulk cancellation file the product's list also exports: the IRP page names a
-  bulk cancellation JSON upload but not its layout (missing source); cancel an IRN with Alt+Q.
+  not exceed 1MB"); one invoice is far under either. **FIX** several invoices in one file: the
+  source is now read (round s49, files from einvoice1.gst.gov.in/Documents/, read 2026-12-07, as
+  data): `EINVOICE_SCHEMA.xlsx`, sheet "Schema" is titled "E-Invoice Bulk JSON Schema" and gives one
+  invoice object (required Version, TranDtls, DocDtls, SellerDtls, BuyerDtls, ItemList, ValDtls),
+  and sheet "Sample JSON" wraps that object in a JSON array (`[{ "Version":"1.1", ... }]`); the
+  NIC bulk tool manual (`UserManual_BulkE_invoiceGenerationtool.pdf` v1.01, p. 15) says the
+  prepared file contains "details of the multiple invoices" and must be "not more than 2MB". So a
+  bulk file is an array of the single export's objects; the size limit still disagrees with the
+  IRP page's 1 MB, so files would be split to stay under 1 MB, which meets both. Not built yet:
+  queued (round s50), with the per-invoice files kept until then.
+- **FIX** the bulk cancellation file the product's list also exports: the layout is now read
+  (round s49): `EINVOICE_CANCEL_SCHEMA.xlsx`, sheet "Schema", "E-Invoice Bulk Cancel Schema": an
+  object with `Version` (string, 4 to 10 characters) and `Canceldtls`, an array of objects with
+  `Irn` (64 characters), `CnlRsn` and `CnlRem`, `Irn` and `CnlRsn` required; sheet "E-Invoice
+  Attributes": CnlRsn String(1), CnlRem String(100) optional, Version sample "1.01"; sheet "Master
+  Codes": 1 Duplicate, 2 Data Entry Mistake; sheet "Validations": no cancel beyond 24 hours, nor
+  with an active e-way bill, nor by anyone but the supplier. The manual (p. 19) gives the upload's
+  limit, 2 MB. Not built yet: queued (round s50); cancel an IRN with Alt+Q meanwhile. The Version
+  to write is only a sample value ("1.01"), not a rule: the build must say so or find the rule.
 - **FIX** the export is not recorded, so the e-Invoice report has no Exported section (the product
   lists exported vouchers there, "For IRN generation", same page): an exported invoice stays under
   Pending until its IRN is recorded (Ctrl+O or Alt+S).
