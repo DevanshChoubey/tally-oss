@@ -85,6 +85,7 @@ fn forex_company(name: &str) -> Api {
             standard: Some(Rate(Decimal::from(84))),
             selling: None,
             buying: None,
+            tt_buying: None,
         }],
     }));
     assert!(matches!(out, Ok(Outcome::Value(_))), "{out:?}");

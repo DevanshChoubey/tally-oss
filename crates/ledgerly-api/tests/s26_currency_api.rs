@@ -59,6 +59,7 @@ fn a_currency_with_rates_and_a_ledger_kept_in_it_survive_reopening() {
             standard: Some(rate("74.16")),
             selling: Some(rate("74")),
             buying: Some(rate("74.50")),
+            tt_buying: None,
         }],
     })));
     let bank = LedgerId(90);
@@ -100,6 +101,7 @@ fn a_currency_with_rates_and_a_ledger_kept_in_it_survive_reopening() {
             standard: Some(rate("74.16")),
             selling: Some(rate("74")),
             buying: Some(rate("74.50")),
+            tt_buying: None,
         }]
     );
     assert_eq!(books.masters.ledger_currencies[&bank], entry);
@@ -394,6 +396,7 @@ fn an_opening_at_a_rate_other_than_the_masters_on_the_day_before_the_books_begin
             standard: Some(rate("74.16")),
             selling: Some(rate("74")),
             buying: Some(rate("74.50")),
+            tt_buying: None,
         }],
     })));
     let other = attempt(&mut api);

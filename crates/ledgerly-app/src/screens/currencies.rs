@@ -199,6 +199,8 @@ pub struct RatesForm {
     pub selling: String,
     /// Buying Rate.
     pub buying: String,
+    /// The TT buying rate TDS is worked at (round s50; Income-tax Rules, rule 207).
+    pub tt_buying: String,
 }
 
 /// The ledger currency form's typed text.
@@ -558,8 +560,10 @@ impl CurrenciesScreen {
         let standard = rate(&f.standard, "currencies.new.std")?;
         let selling = rate(&f.selling, "currencies.new.selling")?;
         let buying = rate(&f.buying, "currencies.new.buying")?;
+        let tt_buying = rate(&f.tt_buying, "currencies.new.tt_buying")?;
         let symbol = f.currency.trim().to_owned();
-        let removed = standard.is_none() && selling.is_none() && buying.is_none();
+        let removed =
+            standard.is_none() && selling.is_none() && buying.is_none() && tt_buying.is_none();
         self.job.start(worker, move |api: &mut Api| {
             let result = currency_by_symbol(api, &symbol).and_then(|c| {
                 refusal(api.execute(Command::Currency(CurrencyCommand::SetRates {
@@ -569,6 +573,7 @@ impl CurrenciesScreen {
                         standard,
                         selling,
                         buying,
+                        tt_buying,
                     }],
                 })))
             });
@@ -1494,7 +1499,7 @@ fn draw_new_fields(ui: &mut Ui, f: &mut NewForm, heading: &str, focus: bool) {
 /// The rates of exchange form's fields.
 fn draw_rates_fields(ui: &mut Ui, f: &mut RatesForm, focus: bool) {
     title(ui, &t("currencies.rates.title"));
-    let fields: [(&mut String, &str, &str); 5] = [
+    let fields: [(&mut String, &str, &str); 6] = [
         (
             &mut f.currency,
             "currencies.rates.currency",
@@ -1511,6 +1516,11 @@ fn draw_rates_fields(ui: &mut Ui, f: &mut RatesForm, focus: bool) {
             &mut f.buying,
             "currencies.new.buying",
             "currencies.hint.may_be_empty",
+        ),
+        (
+            &mut f.tt_buying,
+            "currencies.new.tt_buying",
+            "currencies.hint.tt_buying",
         ),
     ];
     for (at, (text, label, hint)) in fields.into_iter().enumerate() {

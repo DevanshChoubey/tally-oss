@@ -177,6 +177,7 @@ fn rates_for_a_date_replace_that_dates_entry_and_keep_date_order() {
         standard: Some(rate(standard)),
         selling: Some(rate("75.50")),
         buying: None,
+        tt_buying: None,
     };
     let got = events(set_rates_of_exchange(
         date!(2021 - 05 - 05),
@@ -220,6 +221,7 @@ fn rates_for_a_date_replace_that_dates_entry_and_keep_date_order() {
         standard: None,
         selling: None,
         buying: None,
+        tt_buying: None,
     };
     let removed = events(set_rates_of_exchange(date!(2021 - 05 - 05), &[clear], &b2));
     let Event::MasterAltered {

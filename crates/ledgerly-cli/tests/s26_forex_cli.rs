@@ -84,6 +84,7 @@ fn books_file() -> (tempfile::TempDir, PathBuf) {
             standard: Some(rate("75")),
             selling: None,
             buying: None,
+            tt_buying: None,
         }],
     })));
     let dollar_bank = plain(USD_BANK, "Dollar Bank", ReservedGroup::BankAccounts);

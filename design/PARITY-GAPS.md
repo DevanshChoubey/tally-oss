@@ -2212,6 +2212,13 @@ Credit (`ledgerly_reports::print_text` places the engine's figures only).
   foreign amounts' line positions when TDS lines are taken off (`strip_duty_lines`); TDS on the
   gross foreign amount at the latest TT buying rate on or before the deduction date (refused when
   there is none), the year's earlier forex sums valued the same way; then the posting and screen.
+- **DELIBERATE** (round s50) a rate of exchange also holds a TT buying rate (for TDS), the State
+  Bank of India's telegraphic transfer buying rate for the date that rule 207 works TDS at; it is
+  Ledgerly's own field beside the product's Std, Selling and Buying Rates
+  (help.tallysolutions.com/set-up-forex-rates/, read 2026-11-30), none of which is said to be that
+  rate. Typed on the Rates of exchange card (mock `currencies.rates`); a record written before it
+  keeps its bytes (`ledgerly-store/tests/s50_tt_rate_compat.rs`, `ledgerly-api/tests/s50_tt_buying_rate.rs`).
+  TDS does not read it yet (the FIX line above).
 - **FIXED (round s34)** a voucher with a stock line in a foreign currency (an item rate typed with
   the currency symbol, help.tallysolutions.com/create-and-print-a-sales-invoice-with-foreign-currency/)
   opened for display only: the invoice screen's alteration refused any invoice with amounts in a

@@ -784,6 +784,7 @@
 | light | balance-sheet.group-monthly | 0.7117 |
 | light | payment.bill-wise | 0.7120 |
 | dark | payroll.employee-multi-create | 0.7123 |
+| hc | currencies.rates | 0.7124 |
 | dark | stock-journal.transfer | 0.7133 |
 | hc | payroll.master-in-use | 0.7135 |
 | dark | stock-journal.production | 0.7143 |
@@ -904,7 +905,6 @@
 | hc | setup.new-tab | 0.7331 |
 | dark | palette.voucher | 0.7332 |
 | dark | day-book.cancelled | 0.7334 |
-| hc | currencies.rates | 0.7334 |
 | dark | gst.recon | 0.7335 |
 | light | balance-sheet.voucher-preclose | 0.7335 |
 | hc | cheque-book.layout-form | 0.7336 |
@@ -979,6 +979,7 @@
 | hc | ai.purchase-bill.cloud-declined | 0.7482 |
 | light | stock-journal.default | 0.7486 |
 | light | currencies.alter | 0.7487 |
+| dark | currencies.rates | 0.7489 |
 | hc | audit.integrity | 0.7489 |
 | light | stock-note.manual-override | 0.7489 |
 | hc | ai.ask.idle | 0.7495 |
@@ -987,6 +988,7 @@
 | light | security.users | 0.7498 |
 | dark | sales-invoice.create-item | 0.7500 |
 | dark | outstanding.loading | 0.7501 |
+| light | currencies.rates | 0.7502 |
 | hc | payroll.pay-sheet | 0.7503 |
 | dark | import.wizard-reconcile | 0.7504 |
 | dark | purchase.reverse-charge-no-date | 0.7504 |
@@ -1080,7 +1082,6 @@
 | light | ai.quick-entry.not-installed | 0.7665 |
 | dark | ai.purchase-bill.cloud-declined | 0.7665 |
 | light | journal.forex-class | 0.7667 |
-| dark | currencies.rates | 0.7668 |
 | light | masters.overseas-party | 0.7669 |
 | light | cheque-book.layout-form | 0.7669 |
 | light | payment.account-list | 0.7670 |
@@ -1106,7 +1107,6 @@
 | light | tds.challan-reconcile | 0.7693 |
 | light | day-book.cancel-question | 0.7694 |
 | hc | physical-stock.default | 0.7696 |
-| light | currencies.rates | 0.7698 |
 | dark | payroll.attendance | 0.7700 |
 | dark | payroll.attendance-list | 0.7700 |
 | light | payroll.attendance | 0.7701 |
@@ -10908,6 +10908,18 @@ SSIM 0.7123
 </tr>
 </table>
 
+## hc / currencies.rates
+
+SSIM 0.7124
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/hc/currencies.rates.webp" width="480" alt="mock hc currencies.rates"></td>
+<td><img src="app-captures/hc/currencies.rates.webp" width="480" alt="app hc currencies.rates"></td>
+</tr>
+</table>
+
 ## dark / stock-journal.transfer
 
 SSIM 0.7133
@@ -12348,18 +12360,6 @@ SSIM 0.7334
 </tr>
 </table>
 
-## hc / currencies.rates
-
-SSIM 0.7334
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/hc/currencies.rates.webp" width="480" alt="mock hc currencies.rates"></td>
-<td><img src="app-captures/hc/currencies.rates.webp" width="480" alt="app hc currencies.rates"></td>
-</tr>
-</table>
-
 ## dark / gst.recon
 
 SSIM 0.7335
@@ -13248,6 +13248,18 @@ SSIM 0.7487
 </tr>
 </table>
 
+## dark / currencies.rates
+
+SSIM 0.7489
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/dark/currencies.rates.webp" width="480" alt="mock dark currencies.rates"></td>
+<td><img src="app-captures/dark/currencies.rates.webp" width="480" alt="app dark currencies.rates"></td>
+</tr>
+</table>
+
 ## hc / audit.integrity
 
 SSIM 0.7489
@@ -13341,6 +13353,18 @@ SSIM 0.7501
 <tr>
 <td><img src="mock-v2/captures/states/dark/outstanding.loading.webp" width="480" alt="mock dark outstanding.loading"></td>
 <td><img src="app-captures/dark/outstanding.loading.webp" width="480" alt="app dark outstanding.loading"></td>
+</tr>
+</table>
+
+## light / currencies.rates
+
+SSIM 0.7502
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/light/currencies.rates.webp" width="480" alt="mock light currencies.rates"></td>
+<td><img src="app-captures/light/currencies.rates.webp" width="480" alt="app light currencies.rates"></td>
 </tr>
 </table>
 
@@ -14460,18 +14484,6 @@ SSIM 0.7667
 </tr>
 </table>
 
-## dark / currencies.rates
-
-SSIM 0.7668
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/dark/currencies.rates.webp" width="480" alt="mock dark currencies.rates"></td>
-<td><img src="app-captures/dark/currencies.rates.webp" width="480" alt="app dark currencies.rates"></td>
-</tr>
-</table>
-
 ## light / masters.overseas-party
 
 SSIM 0.7669
@@ -14769,18 +14781,6 @@ SSIM 0.7696
 <tr>
 <td><img src="mock-v2/captures/states/hc/physical-stock.default.webp" width="480" alt="mock hc physical-stock.default"></td>
 <td><img src="app-captures/hc/physical-stock.default.webp" width="480" alt="app hc physical-stock.default"></td>
-</tr>
-</table>
-
-## light / currencies.rates
-
-SSIM 0.7698
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/light/currencies.rates.webp" width="480" alt="mock light currencies.rates"></td>
-<td><img src="app-captures/light/currencies.rates.webp" width="480" alt="app light currencies.rates"></td>
 </tr>
 </table>
 

@@ -3287,7 +3287,7 @@
    "kind": "happy",
    "hash": "screen=currencies&state=rates",
    "title": "Currencies, rates of exchange",
-   "description": "Ctrl+Enter: the Std, Selling and Buying Rates of the currency on the cursor for a date."
+   "description": "Ctrl+Enter: the Std, Selling and Buying Rates of the currency on the cursor for a date, and the TT buying rate TDS on a sum in it is worked at (rule 207)."
   },
   {
    "id": "currencies.ledger",

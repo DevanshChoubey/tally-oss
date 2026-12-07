@@ -227,6 +227,7 @@ pub fn create_with_forex(path: &Path, clock: Clock) -> Result<Api, SampleError> 
                 standard: Some(Rate(Decimal::from(84))),
                 selling: None,
                 buying: None,
+                tt_buying: None,
             }],
         }),
     )?;

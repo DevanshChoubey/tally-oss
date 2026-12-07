@@ -1792,6 +1792,7 @@ fn godavari_forex_class_file(dir: &Path) -> Api {
                 standard: Some(Rate(Decimal::from(84))),
                 selling: None,
                 buying: None,
+                tt_buying: None,
             }],
         }),
         Command::Currency(ledgerly_api::CurrencyCommand::SetVoucherClasses {
