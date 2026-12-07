@@ -1837,12 +1837,14 @@ mod tests {
             trial.subtitle(as_of, period, ViewDetail::Condensed),
             "As at 20 Nov 2026 \u{b7} every ledger with a balance \u{b7} Enter opens a ledger"
         );
-        // The mock's `trial-balance` keys: F10 is Budget Variance (help.tallysolutions.com/budgets/).
+        // The mock's `trial-balance` keys: F10 is Budget Variance (help.tallysolutions.com/budgets/);
+        // Alt+N is Auto Column (round s41, help.tallysolutions.com/balance-sheet-tally/).
         assert_eq!(
             trial.keys(),
             vec![
                 ("J / K", "Move"),
                 ("Enter", "Open ledger"),
+                ("Alt+N", "Auto Column"),
                 ("F10", "Budget Variance"),
                 ("Esc", "Back")
             ]

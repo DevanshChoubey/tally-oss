@@ -15,11 +15,12 @@
 //! - a column that cannot be computed makes the whole report `Unsupported`, naming the column;
 //! - the notes are every column's notes, each once, in the order first seen.
 
-use ledgerly_core::{Date, FinancialYear, Outcome, Period, Unsupported};
+use ledgerly_core::{Date, FinancialYear, GroupId, Outcome, Period, Unsupported};
 use ledgerly_model::Books;
 use ledgerly_stock::StockValuation;
 
 use crate::balance_sheet::{balance_sheet, balance_sheet_rows, stock_is_shown};
+use crate::ledger::{group_summary, group_summary_rows};
 use crate::params::expand_columns;
 use crate::profit_loss::profit_loss;
 use crate::trial_balance::{columns_note, trial_balance, trial_balance_rows};
@@ -479,4 +480,62 @@ fn agrees(single: &Report, (report, shown): &KeptRows) -> bool {
         && rows.iter().zip(&single.rows).all(|(a, b)| *a == b)
         && report.totals == single.totals
         && report.columns == single.columns
+}
+
+/// The group summary with the columns of `params.columns` (round s41): [`ColumnSpec::Single`] is
+/// [`group_summary`] itself; `Monthly` and `Comparative` run it once per column, as of the
+/// column's last day, each with its Debit and Credit pair, and set the columns side by side with
+/// [`merge_kept_rows`]. Ours, as [`trial_balance_columns`] (the product's pages are silent on
+/// what a column holds): closing balances at the column's end; a row nil in a column is blank
+/// there. Every column is checked against the single report for its date, as
+/// [`balance_sheet_columns`] does.
+///
+/// # Errors
+/// As [`group_summary`] and [`expand_columns`]; [`ReportError::Invalid`] when a column has no
+/// period.
+pub fn group_summary_columns(
+    books: &Books,
+    params: &ReportParams,
+    group: GroupId,
+) -> Result<Outcome<Report>, ReportError> {
+    let headers = match &params.columns {
+        ColumnSpec::Single => return group_summary(books, params, group),
+        ColumnSpec::Monthly | ColumnSpec::Comparative(_) => {
+            expand_columns(params, FinancialYear::containing(params.period.from())?)?
+        }
+    };
+    let mut parts = Vec::with_capacity(headers.len());
+    for header in &headers {
+        let period = column_period(header)?;
+        let one = ReportParams {
+            period,
+            as_of: period.to(),
+            columns: ColumnSpec::Single,
+            ..params.clone()
+        };
+        let single = group_summary(books, &one, group)?;
+        let kept = group_summary_rows(books, &one, group)?;
+        parts.push(match (single, kept) {
+            (Outcome::Value(single), Outcome::Value(kept)) => {
+                if !agrees(&single, &kept) {
+                    return Ok(misaligned(&header.label));
+                }
+                Outcome::Value(kept)
+            }
+            (Outcome::Unsupported(u), _) | (_, Outcome::Unsupported(u)) => Outcome::Unsupported(u),
+        });
+    }
+    Ok(match merge_kept_rows(params, &headers, parts)? {
+        Outcome::Value(mut report) => {
+            let mut notes: Vec<String> = report
+                .notes
+                .into_iter()
+                .filter(|n| !n.starts_with("Closing balances as of "))
+                .collect();
+            notes.push("Closing balances as of each column's last day.".to_owned());
+            report.notes = notes;
+            Outcome::Value(report)
+        }
+        refused @ Outcome::Unsupported(_) => refused,
+    })
 }

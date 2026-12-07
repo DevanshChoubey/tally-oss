@@ -945,7 +945,12 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   differs refuses the report, never shows (`ledgerly_reports::columns::balance_sheet_columns`;
   tests `s41_balance_sheet_columns.rs`, app `s41_tb_auto_column.rs`). The app draws one figure per
   row under each month, liabilities then assets, as the mock does.
-- **FIX** the group reports' Monthly and Comparative columns, the ledger reports', the other Auto Column choices the page lists (daily, weekly, fortnightly, stock
+- Round s41: the group summary's Monthly and Comparative columns are built in the engine and the
+  API (`ledgerly_reports::columns::group_summary_columns`, test `s41_sheet_columns.rs`): each column
+  the closing balances one level down at the column's end in its Debit and Credit pair, checked
+  against the single report as the balance sheet's are. **FIX** the app has no Alt+N on the group
+  summary yet: it waits for a mock state.
+- **FIX** the group ledgers report's Monthly and Comparative columns, the ledger reports', the other Auto Column choices the page lists (daily, weekly, fortnightly, stock
   valuation methods, member companies), filters and other scenarios than Actual: each is
   Unsupported with its reason.
   Round s32 audit: our own feature, not a missing source; it waits for a round.

@@ -34,7 +34,7 @@ use ledgerly_model::{
     NegativeStockPolicy, NumberingConfig, NumberingMethod, Posting, RestartPeriod, Scenario,
     VoucherStatus, VoucherType,
 };
-use ledgerly_reports::columns::trial_balance_columns;
+use ledgerly_reports::columns::{group_summary_columns, trial_balance_columns};
 use ledgerly_reports::trial_balance::trial_balance;
 use ledgerly_reports::{
     Cell, ColumnSpec, Detail, DrillKey, Report, ReportFilter, ReportKind, ReportParams, ReportRow,
@@ -352,4 +352,34 @@ fn the_note_says_each_columns_balances_are_as_of_its_last_day() {
         monthly().notes,
         ["Scenario: Actual. Balances as of each column's last day."]
     );
+}
+
+#[test]
+fn a_monthly_group_summary_lists_each_months_closing_balances_one_level_down() {
+    // provenance: derived (header): Current Assets holds Cash (Dr 7,000 at the end of April,
+    // Dr 9,000 at the end of May), Bank (Dr 3,000, then nil) and Petty Cash (never moves). The
+    // net balance is 10,000 then 9,000, and nothing is on the credit side.
+    let mut p = params(ColumnSpec::Monthly);
+    p.kind = ReportKind::GroupSummary(GroupId(ASSETS_G));
+    let r = group_summary_columns(&books(), &p, GroupId(ASSETS_G))
+        .unwrap()
+        .value()
+        .expect("the monthly group summary is computed");
+    let lines: Vec<(&str, Vec<Cell>)> = r
+        .rows
+        .iter()
+        .map(|x| (x.label.as_str(), x.cells.clone()))
+        .collect();
+    assert_eq!(
+        lines,
+        [
+            ("Cash", vec![dr(7_000), E, dr(9_000), E]),
+            ("Bank", vec![dr(3_000), E, E, E]),
+            (
+                "Net balance of Current Assets",
+                vec![dr(10_000), E, dr(9_000), E]
+            ),
+        ]
+    );
+    assert_eq!(r.totals, [dr(10_000), cr(0), dr(9_000), cr(0)]);
 }

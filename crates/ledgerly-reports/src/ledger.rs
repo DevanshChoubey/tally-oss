@@ -182,7 +182,7 @@ fn wrong_kind(engine: &str) -> ReportError {
 }
 
 /// Parameters this card does not compute.
-fn unsupported_params(params: &ReportParams, report: &str) -> Option<Outcome<Report>> {
+fn unsupported_params<T>(params: &ReportParams, report: &str) -> Option<Outcome<T>> {
     match &params.columns {
         ColumnSpec::Single => {}
         ColumnSpec::Comparative(_) | ColumnSpec::Monthly => {
@@ -213,14 +213,14 @@ fn unsupported_params(params: &ReportParams, report: &str) -> Option<Outcome<Rep
     None
 }
 
-fn unsupported_scenario(report: &str) -> Outcome<Report> {
+fn unsupported_scenario<T>(report: &str) -> Outcome<T> {
     Outcome::unsupported(
         format!("{report}: memorandum or reversing journal vouchers in a named scenario"),
         "no rule defines whether a named scenario includes them; use the actual scenario",
     )
 }
 
-fn unsupported_profit_and_loss(report: &str) -> Outcome<Report> {
+fn unsupported_profit_and_loss<T>(report: &str) -> Outcome<T> {
     Outcome::unsupported(
         format!("{report}: the Profit and Loss ledger"),
         "its balance folds in prior-year profit at query time, which is not computed yet",
@@ -506,6 +506,28 @@ pub fn group_summary(
     params: &ReportParams,
     group: GroupId,
 ) -> Result<Outcome<Report>, ReportError> {
+    Ok(match summary(books, params, group, false)? {
+        Outcome::Value((report, _)) => Outcome::Value(report),
+        Outcome::Unsupported(u) => Outcome::Unsupported(u),
+    })
+}
+
+/// [`group_summary`] with the rows it leaves out as nil kept, each flagged `true` where the
+/// single report shows it (round s41, Auto Column; see `crate::columns`).
+pub(crate) fn group_summary_rows(
+    books: &Books,
+    params: &ReportParams,
+    group: GroupId,
+) -> Result<Outcome<(Report, Vec<bool>)>, ReportError> {
+    summary(books, params, group, true)
+}
+
+fn summary(
+    books: &Books,
+    params: &ReportParams,
+    group: GroupId,
+    keep_nil: bool,
+) -> Result<Outcome<(Report, Vec<bool>)>, ReportError> {
     if params.kind != ReportKind::GroupSummary(group) {
         return Err(wrong_kind("the group summary engine"));
     }
@@ -561,6 +583,7 @@ pub fn group_summary(
         group,
         &members,
         &balances,
+        keep_nil,
     )
     .map(Outcome::Value)
 }
@@ -592,9 +615,11 @@ fn build_group_report(
     group: GroupId,
     members: &[&Ledger],
     balances: &BTreeMap<LedgerId, Paise>,
-) -> Result<Report, ReportError> {
+    keep_nil: bool,
+) -> Result<(Report, Vec<bool>), ReportError> {
     let balance_of = |id: LedgerId| balances.get(&id).copied().unwrap_or(Paise::ZERO);
-    let mut shown: Vec<(ReportRow, Paise)> = Vec::new();
+    // Each row with its balance and whether the single report shows it.
+    let mut shown: Vec<(ReportRow, Paise, bool)> = Vec::new();
     let mut net = Paise::ZERO;
 
     for child in books
@@ -615,37 +640,41 @@ fn build_group_report(
             any = any || !b.is_zero();
         }
         net = net.checked_add(child_net)?;
-        if any {
+        if any || keep_nil {
             let row = summary_row(
                 DrillKey::Group(child.id),
                 &child.name,
                 RowKind::Group,
                 child_net,
             )?;
-            shown.push((row, child_net));
+            shown.push((row, child_net, any));
         }
     }
     for l in members.iter().filter(|l| l.group == Some(group)) {
         let b = balance_of(l.id);
         net = net.checked_add(b)?;
-        if !b.is_zero() {
+        if !b.is_zero() || keep_nil {
             shown.push((
                 summary_row(DrillKey::Ledger(l.id), &l.name, RowKind::Ledger, b)?,
                 b,
+                !b.is_zero(),
             ));
         }
     }
     let mut dr_total = Paise::ZERO;
     let mut cr_total = Paise::ZERO;
     let mut rows = Vec::with_capacity(shown.len().saturating_add(1));
-    for (row, b) in shown {
+    let mut flags = Vec::with_capacity(shown.len().saturating_add(1));
+    for (row, b, on) in shown {
         if b.is_negative() {
             cr_total = cr_total.checked_add(b.checked_neg()?)?;
         } else {
             dr_total = dr_total.checked_add(b)?;
         }
         rows.push(row);
+        flags.push(on);
     }
+    flags.push(true);
     rows.push(ReportRow {
         key: None,
         label: format!("Net balance of {group_name}"),
@@ -653,7 +682,7 @@ fn build_group_report(
         kind: RowKind::Subtotal,
         cells: balance_cells(net)?,
     });
-    Ok(Report {
+    let report = Report {
         title: format!("Group Summary: {group_name}"),
         params: params.clone(),
         columns: vec![column("Debit"), column("Credit")],
@@ -666,7 +695,8 @@ fn build_group_report(
             scenario_note(&params.scenario),
             format!("Closing balances as of {}.", params.as_of),
         ],
-    })
+    };
+    Ok((report, flags))
 }
 
 fn summary_row(
