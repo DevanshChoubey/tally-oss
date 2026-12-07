@@ -14,8 +14,16 @@ impl VoucherEntryScreen {
 
     /// Ctrl+A / Ctrl+S: checks the draft and, when it passes, leaves the voucher for the host in
     /// [`VoucherEntryScreen::take_save_request`]. The draft stays on screen until the host calls
-    /// [`VoucherEntryScreen::confirm_saved`].
+    /// [`VoucherEntryScreen::confirm_saved`]. With a line's cost centres open it accepts them
+    /// instead, as the product's Ctrl+A does there.
     pub fn save(&mut self, masters: &Masters) {
+        // Ctrl+A in the cost centre allocations saves that screen; a second Ctrl+A saves the
+        // voucher ("Press Ctrl+A to save the Cost Centre Allocations screen", then "Press Ctrl+A
+        // to save the Payment voucher": help.tallysolutions.com/allocate-payments-to-cost-centre/,
+        // read 2026-12-08).
+        if self.cost_panel.is_some() {
+            return self.accept_cost(masters);
+        }
         if let Some(date) = self.reconciled_question(masters)
             && let Some(a) = self.alteration.as_mut()
         {

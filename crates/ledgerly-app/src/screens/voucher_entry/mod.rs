@@ -367,14 +367,37 @@ impl VoucherEntryScreen {
         }
     }
 
-    /// The voucher type's name for the title and the sidebar: a type still called by its built-in
-    /// English name is shown in the language of `tr`; a name the user chose is shown as typed.
-    fn shown_type_name(&self, tr: &Tr) -> String {
-        let name = if self.type_name == self.draft.kind.label_in(&Tr::default()) {
+    /// The voucher type's name as shown: the kind's own label in the language when the type is
+    /// the kind's default, the type's name otherwise.
+    fn type_label(&self, tr: &Tr) -> String {
+        if self.type_name == self.draft.kind.label_in(&Tr::default()) {
             self.draft.kind.label_in(tr)
         } else {
             self.type_name.clone()
-        };
+        }
+    }
+
+    /// The page head's bold title and the number drawn after it in the lighter span. An
+    /// alteration's head is "{type} alteration" and its number (mock `payment.alter-double-entry`,
+    /// round s52); a new voucher's is the page title and [`Self::number_heading`].
+    #[must_use]
+    pub fn heading(&self, tr: &Tr) -> (String, Option<String>) {
+        match &self.alteration {
+            Some(a) if self.entry_print.page_title().is_none() => {
+                crate::ui::page_head::alteration_head(
+                    tr,
+                    &self.type_label(tr),
+                    a.stored.number.as_deref(),
+                )
+            }
+            _ => (crate::Screen::page_title(self, tr), self.number_heading()),
+        }
+    }
+
+    /// The voucher type's name for the title and the sidebar: a type still called by its built-in
+    /// English name is shown in the language of `tr`; a name the user chose is shown as typed.
+    fn shown_type_name(&self, tr: &Tr) -> String {
+        let name = self.type_label(tr);
         match &self.alteration {
             Some(a) => tr.tf(
                 "voucher.alter.title",

@@ -98,6 +98,26 @@ impl SaveGate {
         worker: Option<&ApiWorker>,
         draft: Result<Voucher, String>,
     ) -> bool {
+        self.drive_by(worker, draft, check)
+    }
+
+    /// As [`Self::drive`] for the inputs of a manufacturing journal in alteration, which Ctrl+A
+    /// has the engine work out before it saves (round s34): the engine's working is what is
+    /// asked about, as the save will post it (round s53).
+    pub(crate) fn drive_manufactured(
+        &mut self,
+        worker: Option<&ApiWorker>,
+        draft: Result<Voucher, String>,
+    ) -> bool {
+        self.drive_by(worker, draft, check_manufactured)
+    }
+
+    fn drive_by(
+        &mut self,
+        worker: Option<&ApiWorker>,
+        draft: Result<Voucher, String>,
+        job: fn(&Api, Voucher) -> Gate,
+    ) -> bool {
         if let Some((asked, at, mut ticket)) = self.ticket.take() {
             match ticket.poll() {
                 Poll::Pending | Poll::Taken => self.ticket = Some((asked, at, ticket)),
@@ -132,7 +152,7 @@ impl SaveGate {
             .is_some_and(|(v, at)| *v == voucher && *at == now);
         if !answered && self.ticket.is_none() {
             let asked = voucher.clone();
-            let ticket = worker.run(move |api| check(api, voucher));
+            let ticket = worker.run(move |api| job(api, voucher));
             self.ticket = Some((asked, now, ticket));
         }
         self.ticket.is_some()
@@ -153,6 +173,20 @@ fn check(api: &Api, voucher: Voucher) -> Gate {
             SaveVerdict::Refused(why) => Gate::Shut(why),
             SaveVerdict::Unsupported(u) => Gate::Shut(unsupported_text(&u)),
         },
+        Err(e) => Gate::Shut(e.to_string()),
+    }
+}
+
+/// Whether the engine would take the journal it works out of the inputs `inputs`, as the save of
+/// a manufacturing journal in alteration posts it.
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "the gate's job signature, shared with `check`, which consumes the voucher"
+)]
+fn check_manufactured(api: &Api, inputs: Voucher) -> Gate {
+    match api.manufacture(&inputs) {
+        Ok(Outcome::Value(m)) => check(api, m.voucher),
+        Ok(Outcome::Unsupported(u)) => Gate::Shut(unsupported_text(&u)),
         Err(e) => Gate::Shut(e.to_string()),
     }
 }

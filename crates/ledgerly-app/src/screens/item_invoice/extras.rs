@@ -162,9 +162,15 @@ impl Extras {
         };
         if self.balance_ticket.is_none() && self.balance_for.as_ref() != Some(&key) {
             let (party, voucher) = key.clone();
+            // An alteration's draft takes the stored voucher's place (round s53: counted twice
+            // before, the contra's "after" took both the stored and the typed amount off).
+            let altering = self.altering;
             let ticket = worker.run(move |api: &mut Api| {
-                api.balance_change(party, &voucher)
-                    .map_err(|e| e.to_string())
+                match altering {
+                    Some(stored) => api.balance_change_without(party, &voucher, stored),
+                    None => api.balance_change(party, &voucher),
+                }
+                .map_err(|e| e.to_string())
             });
             self.balance_ticket = Some((key, ticket));
         }

@@ -2543,7 +2543,7 @@ impl ItemInvoiceScreen {
             (true, InvoiceMode::Accounting) => tr.lit("Accounting mode"),
             (_, InvoiceMode::AsVoucher) => tr.lit("As voucher"),
         };
-        let number = self.number_heading();
+        let (title, number) = self.heading(tr);
         let save_key = self.keymap.shortcut_label(crate::keymap::Action::Save);
         let gate = if locked.is_none() && !busy && self.save_enabled(masters) {
             self.extras.gate.shown().clone()
@@ -2555,7 +2555,7 @@ impl ItemInvoiceScreen {
         };
         page_head_numbered(
             ui,
-            &self.page_title(tr),
+            &title,
             number.as_deref(),
             Some(subtitle.as_str()),
             |ui| {

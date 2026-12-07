@@ -628,6 +628,18 @@ enum Fixture {
     /// offcut as scrap at 5%, all in the Main Location. The mock's `bom.*` and
     /// `stock-journal.manufacture*` (index.html `MFG_OFFCUT`).
     GodavariFactory,
+    /// [`Fixture::GodavariFactory`] with four stock journals of 21 Nov (round s53,
+    /// [`godavari_stock_alter_file`]): a transfer, a kit made with its lateral line on two
+    /// godowns, and two manufacturing journals with scrap, the second with an additional cost.
+    /// The mock's `stock-journal.alter-godowns`, `-alter-mfg` and `-alter-mfg-additional`.
+    GodavariStockAlter,
+    /// [`Fixture::GodavariStockAlter`] with the Store Room allocation of journal 2 saved at its
+    /// own rate: the mock's `stock-journal.alter-alloc-rate`.
+    GodavariStockAlterRate,
+    /// The cost centres sample with the Projects category and PY/0319 allocated to both
+    /// categories (round s53, [`godavari_cost_paid_file`]): the mock's
+    /// `payment.alter-cost-categories`.
+    GodavariCostPaid,
     /// The sample company with its API worker held ([`ApiWorker::hold`]): the books are given to
     /// the shell up front, so the title bar and the side rail are as in any shot, and every
     /// figure a screen asks the worker for stays "loading" for the whole shot. This is how
@@ -954,6 +966,9 @@ impl Fixture {
             Fixture::GodavariShortStock => Some(godavari_short_stock_file(dir)),
             Fixture::GodavariGodowns => Some(godavari_godowns_file(dir)),
             Fixture::GodavariFactory => Some(godavari_factory_file(dir)),
+            Fixture::GodavariStockAlter => Some(godavari_stock_alter_file(dir, false)),
+            Fixture::GodavariStockAlterRate => Some(godavari_stock_alter_file(dir, true)),
+            Fixture::GodavariCostPaid => Some(godavari_cost_paid_file(dir)),
             Fixture::GodavariBatches => Some(godavari_batches_file(dir)),
             Fixture::GodavariNotes => Some(godavari_notes_file(dir)),
             Fixture::GodavariOrders => Some(godavari_orders_file(dir)),
@@ -1167,6 +1182,9 @@ impl Fixture {
                     | Fixture::GodavariShortStock
                     | Fixture::GodavariGodowns
                     | Fixture::GodavariFactory
+                    | Fixture::GodavariStockAlter
+                    | Fixture::GodavariStockAlterRate
+                    | Fixture::GodavariCostPaid
                     | Fixture::GodavariBatches
                     | Fixture::GodavariNotes
                     | Fixture::GodavariOrders
@@ -1341,6 +1359,9 @@ impl Fixture {
             | Fixture::GodavariShortStock
             | Fixture::GodavariGodowns
             | Fixture::GodavariFactory
+            | Fixture::GodavariStockAlter
+            | Fixture::GodavariStockAlterRate
+            | Fixture::GodavariCostPaid
             | Fixture::GodavariBatches
             | Fixture::GodavariNotes
             | Fixture::GodavariOrders
@@ -3322,6 +3343,264 @@ fn manufacture(shot: Shot, qty: &'static str, wages: &'static str) -> Shot {
         .wait(40)
 }
 
+/// [`Fixture::GodavariStockAlter`] and [`Fixture::GodavariStockAlterRate`] (round s53):
+/// [`godavari_factory_file`] with four stock journals of 21 Nov 2026, built by the stock journal
+/// screen's own draft and numbered by the engine (the bare counter the sample's type takes):
+///
+/// 1. 2 rolls of lateral moved from the Main Location to the Store Room at 3,120.00;
+/// 2. the kit made by hand (the mock's `stock-journal.alter-godowns` / `-alter-alloc-rate`): the
+///    lateral taken from the Main Location (1 roll, 3,120.00) and the Store Room (1 roll at the
+///    line's rate, or with `own_rate` 2 rolls at 3,000.00 = 6,000.00), 4 nozzle sets at 395.00 =
+///    1,580.00, 1 kit into the Main Location at 7,820.00;
+/// 3. a manufacturing journal worked out by the engine (the mock's `stock-journal.alter-mfg`):
+///    4 rolls at 3,120.00 and 8 nozzle sets at 395.00 consumed, 2 kits made and 2 kg of offcut as
+///    scrap at 5% of the cost;
+/// 4. the same with Manufacturing wages of 800.00 as an additional cost (the mock's
+///    `stock-journal.alter-mfg-additional`).
+fn godavari_stock_alter_file(dir: &Path, own_rate: bool) -> Api {
+    use ledgerly_app::screens::stock_journal::{JournalRow, StockJournalScreen};
+    let mut api = godavari_factory_file(dir);
+    let fy = ledgerly_core::FinancialYear::april(2026).unwrap();
+    let books_of = |api: &Api| match api.books() {
+        Ok(ledgerly_core::Outcome::Value(b)) => b,
+        other => panic!("no books: {other:?}"),
+    };
+    let row = |books: &ledgerly_model::Books, item: &str, godown: &str, qty: &str, rate: &str| {
+        let item = books
+            .masters
+            .stock_items
+            .values()
+            .find(|i| i.name.starts_with(item))
+            .unwrap();
+        let godown = books
+            .masters
+            .godowns
+            .values()
+            .find(|g| g.name == godown)
+            .unwrap();
+        JournalRow {
+            item: Some(item.id),
+            item_text: item.name.clone(),
+            godown: Some(godown.id),
+            godown_text: godown.name.clone(),
+            qty_text: qty.to_owned(),
+            rate_text: rate.to_owned(),
+            ..JournalRow::default()
+        }
+    };
+    let screen = |books: &ledgerly_model::Books| match StockJournalScreen::open(
+        books,
+        fy,
+        date!(2026 - 11 - 21),
+    ) {
+        Ok(ledgerly_core::Outcome::Value(s)) => s,
+        other => panic!("no stock journal screen: {other:?}"),
+    };
+    // 1. The transfer that puts 2 rolls in the Store Room.
+    let books = books_of(&api);
+    let mut s = screen(&books);
+    s.draft.source[0] = row(&books, "Drip lateral", "Main Location", "2", "3120");
+    s.draft.destination[0] = row(&books, "Drip lateral", "Store Room", "2", "3120");
+    s.draft.narration.push_str("Laterals to the store room");
+    s.draft.keep_tails();
+    run(
+        &mut api,
+        Command::PostVoucher(s.draft.build(&books.masters, fy).unwrap()),
+    );
+    // 2. The kit made by hand, its lateral line on two godowns.
+    let books = books_of(&api);
+    let mut s = screen(&books);
+    s.draft.source[0] = row(&books, "Drip lateral", "Main Location", "1", "3120");
+    s.draft
+        .source
+        .push(row(&books, "Brass nozzle", "Main Location", "4", "395"));
+    s.draft.destination[0] = row(&books, "Drip kit", "Main Location", "1", "7820");
+    s.draft.narration.push_str("Kit assembled for Sangli");
+    s.draft.keep_tails();
+    let mut v = s.draft.build(&books.masters, fy).unwrap();
+    let store = books
+        .masters
+        .godowns
+        .values()
+        .find(|g| g.name == "Store Room")
+        .unwrap()
+        .id;
+    let mut lines = v.inventory_lines.to_vec();
+    // provenance: derived. Main Location 1 x 3,120.00 = 312000 paise; the Store Room 1 x
+    // 3,120.00 = 312000 paise, or 2 x 3,000.00 = 600000 paise at its own rate.
+    let (room_qty, room_amount) = if own_rate { (2, 600_000) } else { (1, 312_000) };
+    let main = lines[0].godowns[0];
+    let mut room = main;
+    room.godown = store;
+    room.qty = ledgerly_core::Qty(Decimal::from(room_qty));
+    room.amount = ledgerly_core::Paise::new(room_amount);
+    lines[0].qty = ledgerly_core::Qty(Decimal::from(1 + room_qty));
+    lines[0].amount = ledgerly_core::Paise::new(312_000 + room_amount);
+    lines[0].godowns = vec![main, room];
+    v.inventory_lines = lines.into();
+    run(&mut api, Command::PostVoucher(v));
+    // 3 and 4. The manufacturing journals, worked out by the engine.
+    for wages in [None, Some(80_000)] {
+        let books = books_of(&api);
+        let mut s = screen(&books);
+        s.draft.source[0] = row(&books, "Drip lateral", "Main Location", "4", "3120");
+        s.draft
+            .source
+            .push(row(&books, "Brass nozzle", "Main Location", "8", "395"));
+        s.draft.destination[0] = row(&books, "Drip kit", "Main Location", "2", "0");
+        s.draft
+            .destination
+            .push(row(&books, "Lateral offcut", "Main Location", "2", "0"));
+        s.draft.narration.push_str("Two kits by BOM Standard");
+        s.draft.keep_tails();
+        let mut v = s.draft.build(&books.masters, fy).unwrap();
+        let mut lines = v.inventory_lines.to_vec();
+        let scrap = lines.len() - 1;
+        lines[scrap].refs.cost_allocation = Some(Rate(Decimal::from(5)));
+        v.inventory_lines = lines.into();
+        if let Some(paise) = wages {
+            let ledger = books
+                .masters
+                .ledgers
+                .values()
+                .find(|l| l.name == "Manufacturing wages")
+                .unwrap()
+                .id;
+            v.additional_costs = vec![ledgerly_model::AdditionalCost {
+                ledger,
+                amount: ledgerly_core::Paise::new(paise),
+            }]
+            .into();
+        }
+        let worked = match api.manufacture(&v) {
+            Ok(ledgerly_core::Outcome::Value(m)) => m.voucher,
+            other => panic!("the engine did not work the journal out: {other:?}"),
+        };
+        run(&mut api, Command::PostVoucher(worked));
+    }
+    api
+}
+
+/// [`Fixture::GodavariCostPaid`] (round s53): the cost centres sample with a second cost
+/// category, Projects, and its centre Ozar pump house, and PY/0319 of 20 Nov 2026: Freight
+/// inward 6,500.00 paid from Saptagiri Commercial Bank A/c by NEFT, allocated in parallel to
+/// Primary Cost Category (Pune 4,000.00, Nashik 2,500.00) and Projects (Ozar pump house
+/// 6,500.00). The mock's `payment.alter-cost-categories`.
+fn godavari_cost_paid_file(dir: &Path) -> Api {
+    let path = dir.join("snapshot-cost-paid.ledgerly");
+    let _removed = std::fs::remove_file(&path);
+    let mut api =
+        ledgerly_sample::cost_centres::create_with_cost_centres(&path, sample_clock()).unwrap();
+    let projects = ledgerly_core::CostCategoryId(902);
+    let ozar = ledgerly_core::CostCentreId(912);
+    run(
+        &mut api,
+        Command::CreateCostCategory(ledgerly_model::CostCategory {
+            id: projects,
+            name: "Projects".to_owned(),
+        }),
+    );
+    run(
+        &mut api,
+        Command::CreateCostCentre(ledgerly_model::CostCentre {
+            id: ozar,
+            name: "Ozar pump house".to_owned(),
+            category: projects,
+            parent: None,
+        }),
+    );
+    let books = match api.books() {
+        Ok(ledgerly_core::Outcome::Value(b)) => b,
+        other => panic!("no books: {other:?}"),
+    };
+    let ledger = |name: &str| {
+        books
+            .masters
+            .ledgers
+            .values()
+            .find(|l| l.name == name)
+            .unwrap()
+            .id
+    };
+    let centre = |name: &str| {
+        books
+            .masters
+            .cost_centres
+            .values()
+            .find(|c| c.name == name)
+            .unwrap()
+    };
+    let part = |name: &str, rupees: i64| {
+        let c = centre(name);
+        ledgerly_model::CostAllocation {
+            category: c.category,
+            centre: c.id,
+            amount: ledgerly_core::Paise::new(rupees * 100),
+        }
+    };
+    let type_id = books
+        .masters
+        .voucher_types
+        .values()
+        .find(|t| t.base == ledgerly_model::BaseVoucherKind::Payment)
+        .unwrap()
+        .id;
+    let freight = LedgerLine {
+        ledger: ledger("Freight inward"),
+        amount: ledgerly_core::SignedAmount::dr(ledgerly_core::Paise::new(650_000)),
+        bills: Vec::new().into(),
+        cost: vec![
+            part("Pune", 4_000),
+            part("Nashik", 2_500),
+            part("Ozar pump house", 6_500),
+        ]
+        .into(),
+        bank: None,
+        ineligible_itc: None,
+    };
+    let bank = LedgerLine {
+        ledger: ledger("Saptagiri Commercial Bank A/c"),
+        amount: ledgerly_core::SignedAmount::cr(ledgerly_core::Paise::new(650_000)),
+        bills: Vec::new().into(),
+        cost: Vec::new().into(),
+        bank: Some(Box::new(ledgerly_model::BankAllocation {
+            instrument: ledgerly_model::InstrumentKind::Neft,
+            instrument_number: None,
+            instrument_date: None,
+            bank_date: None,
+            favouring: None,
+        })),
+        ineligible_itc: None,
+    };
+    let v = Voucher {
+        id: VoucherId(books.vouchers.keys().map(|k| k.0).max().unwrap() + 1),
+        type_id,
+        number: None,
+        series: None,
+        date: date!(2026 - 11 - 20),
+        supply_date: None,
+        payment_date: None,
+        status: ledgerly_model::VoucherStatus::Regular,
+        mode: ledgerly_model::VoucherMode::AsVoucher,
+        party: None,
+        place_of_supply: None,
+        reverse_charge: false,
+        reference: None,
+        reference_date: None,
+        narration: "Freight, Vardhaman Logistics, LR 4471".to_owned(),
+        ledger_lines: vec![freight, bank],
+        inventory_lines: Vec::new().into(),
+        gst: None,
+        tally: None,
+        extra: BTreeMap::new(),
+        price_level: None,
+        forex: Vec::new().into(),
+        additional_costs: Vec::new().into(),
+    };
+    run(&mut api, Command::PostVoucher(v));
+    api
+}
+
 /// [`Fixture::GodavariNotes`]: [`godavari_godowns_file`] with DlvN/0001 (Kisan Seva Kendra, 4
 /// sets of the drip kit at 7,200.00 from the Store Room) and RN/0001 (Rupa Polymers, 6 sets at
 /// 5,400.00 into the Store Room), both of 21 Nov, built by the note screen's own draft.
@@ -5260,6 +5539,65 @@ fn light_shots() -> Vec<Shot> {
         .seek("Shree Ganesh Traders")
         .press(&[(Key::Enter, NONE)])
         .wait(10),
+        // Round s52: the mock's `day-book.altered-invoice`. SI/0412 opened as in
+        // `sales-invoice.alter`, its second line (the nozzles) typed from 67 to 60 and saved with
+        // Ctrl+A: back on the day book of 14 Nov with the notice. The keyboard starts on the
+        // party; Place, Account, Reference, line 1's Item, Qty and Rate and line 2's Item come
+        // before the nozzles' Qty (eight Enters). The quantity
+        // is cleared with Backspace: Ctrl+A is Save on this screen.
+        shot(
+            "day-book.altered-invoice",
+            &[(Key::D, NONE), (Key::F2, Modifiers::ALT)],
+        )
+        .then(&[SELECT_ALL])
+        .type_text("14-11-2026")
+        .press(&[(Key::Tab, NONE), SELECT_ALL])
+        .type_text("14-11-2026")
+        .press(&[(Key::Enter, NONE)])
+        .seek("Shree Ganesh Traders")
+        .press(&[(Key::Enter, NONE)])
+        .wait(10)
+        .expect("Sales alteration SI/0412", None)
+        .press(&[(Key::Enter, NONE); 8])
+        .press(&[(Key::Backspace, NONE); 4])
+        .type_text("60")
+        .press(&[(Key::Enter, NONE)])
+        .wait(20)
+        .press(&[(Key::A, Modifiers::COMMAND)])
+        .wait(40)
+        .expect("Day book", None),
+        // Round s52: the mock's `sales-invoice.alter-cash`. SI/0415, the counter sale of 18 Nov
+        // received in Cash, opened from the day book.
+        shot(
+            "sales-invoice.alter-cash",
+            &[(Key::D, NONE), (Key::F2, Modifiers::ALT)],
+        )
+        .then(&[SELECT_ALL])
+        .type_text("18-11-2026")
+        .press(&[(Key::Tab, NONE), SELECT_ALL])
+        .type_text("18-11-2026")
+        .press(&[(Key::Enter, NONE)])
+        .seek("Cash sale (unregistered)")
+        .press(&[(Key::Enter, NONE)])
+        .wait(10)
+        .expect("Sales alteration SI/0415", None),
+        // Round s52: the mock's `payroll.voucher-alter`. Journal 7, the Office salary for
+        // October 2026 (31 Oct), opened from the day book: it is the date's first row, before
+        // journal 8, the Factory's October salary.
+        shot(
+            "payroll.voucher-alter",
+            &[(Key::D, NONE), (Key::F2, Modifiers::ALT)],
+        )
+        .on(Fixture::Payroll)
+        .then(&[SELECT_ALL])
+        .type_text("31-10-2026")
+        .press(&[(Key::Tab, NONE), SELECT_ALL])
+        .type_text("31-10-2026")
+        .press(&[(Key::Enter, NONE)])
+        .wait(10)
+        .press(&[(Key::Enter, NONE)])
+        .wait(20)
+        .expect("Payroll voucher alteration 7", None),
         // s32: the mock's `receipt.alter-reconciled`. RC/0208 (reconciled with the bank on
         // 2 May 2026) opened from the day book, its sales amount changed from 10,20,000 to
         // 10,02,000 on the third Enter, and saved: the save asks to remove or retain the bank date.
@@ -5326,21 +5664,24 @@ fn light_shots() -> Vec<Shot> {
             .seek("Kisan Seva Kendra")
             .press(&[(Key::Enter, NONE)])
             .wait(10),
-        // Round s51: the mock's `stock-note.alter`. DlvN/0001 (21 Nov, against SO/0001) opened
-        // from the day book.
+        // Round s51: the mock's `stock-note.alter`. DlvN/0001 (21 Nov, its own tracking number)
+        // opened from the day book. Round s52: on the notes fixture, the bills pending sample the
+        // mock's state names (STOCK_NOTE.alter), not the orders fixture's note against SO/0001.
         shot(
             "stock-note.alter",
             &[(Key::D, NONE), (Key::F2, Modifiers::ALT)],
         )
-        .on(Fixture::GodavariOrders)
+        .on(Fixture::GodavariNotes)
         .then(&[SELECT_ALL])
         .type_text("21-11-2026")
         .press(&[(Key::Tab, NONE), SELECT_ALL])
         .type_text("21-11-2026")
         .press(&[(Key::Enter, NONE)])
+        // 21 Nov holds DlvN/0001 (Kisan Seva Kendra) and RN/0001 (Rupa Polymers).
         .seek("Kisan Seva Kendra")
         .press(&[(Key::Enter, NONE)])
-        .wait(10),
+        .wait(10)
+        .expect("Delivery Note alteration DlvN/0001", None),
         // Round s51: the mock's `stock-journal.alter`. The transfer of `stock-journal.transfer`
         // (4 drip kits, Store Room to Main Location, 21 Nov) saved as SJ/0001, then opened from
         // the day book.
@@ -6730,7 +7071,9 @@ fn light_shots() -> Vec<Shot> {
             .type_text("Saptagiri")
             .press(&[(Key::Enter, NONE)])
             .type_text("NEFT")
-            .press(&[(Key::Enter, NONE)])
+            // Round s53: a bank account asks Inst No. and Inst date after the Mode (round s32);
+            // the mock leaves them blank.
+            .press(&[(Key::Enter, NONE); 3])
             .type_text("Mehta")
             .press(&[(Key::Enter, NONE)])
             .type_text("100000")
@@ -6740,7 +7083,9 @@ fn light_shots() -> Vec<Shot> {
             .type_text("Saptagiri")
             .press(&[(Key::Enter, NONE)])
             .type_text("NEFT")
-            .press(&[(Key::Enter, NONE)])
+            // Round s53: a bank account asks Inst No. and Inst date after the Mode (round s32);
+            // the mock leaves them blank.
+            .press(&[(Key::Enter, NONE); 3])
             .type_text("Freight inward")
             .press(&[(Key::Enter, NONE)])
             .type_text("6500")
@@ -6757,7 +7102,9 @@ fn light_shots() -> Vec<Shot> {
             .type_text("Saptagiri")
             .press(&[(Key::Enter, NONE)])
             .type_text("NEFT")
-            .press(&[(Key::Enter, NONE)])
+            // Round s53: a bank account asks Inst No. and Inst date after the Mode (round s32);
+            // the mock leaves them blank.
+            .press(&[(Key::Enter, NONE); 3])
             .type_text("Freight inward")
             .press(&[(Key::Enter, NONE)])
             .type_text("6500")
@@ -6780,7 +7127,9 @@ fn light_shots() -> Vec<Shot> {
             .type_text("Saptagiri")
             .press(&[(Key::Enter, NONE)])
             .type_text("NEFT")
-            .press(&[(Key::Enter, NONE)])
+            // Round s53: a bank account asks Inst No. and Inst date after the Mode (round s32);
+            // the mock leaves them blank.
+            .press(&[(Key::Enter, NONE); 3])
             .type_text("Vardhaman")
             .press(&[(Key::Enter, NONE)])
             .type_text("150000")
@@ -6792,7 +7141,9 @@ fn light_shots() -> Vec<Shot> {
             .type_text("Mulacur")
             .press(&[(Key::Enter, NONE)])
             .type_text("RTGS")
-            .press(&[(Key::Enter, NONE)])
+            // Round s53: a bank account asks Inst No. and Inst date after the Mode (round s32);
+            // the mock leaves them blank.
+            .press(&[(Key::Enter, NONE); 3])
             .type_text("Nilgiri")
             .press(&[(Key::Enter, NONE)])
             .type_text("250000")
@@ -7515,6 +7866,214 @@ fn light_shots() -> Vec<Shot> {
             .then(&[(Key::Enter, NONE)])
             .expect_bar("Cheque register", "Cheque register")
             .on(Fixture::GodavariCheques),
+        // Round s52: the mock's `contra.alter-forex`. The forex sample's contra of 12 Nov (the
+        // Dollar Account Dr $500 at 82 from Saptagiri) opened from the day book; the keyboard starts
+        // on line 1's ledger. The dollar amount is typed again at 83 and Saptagiri's line to match.
+        shot(
+            "contra.alter-forex",
+            &[(Key::D, NONE), (Key::F2, Modifiers::ALT)],
+        )
+        .on(Fixture::GodavariForex)
+        .then(&[SELECT_ALL])
+        .type_text("12-11-2026")
+        .press(&[(Key::Tab, NONE), SELECT_ALL])
+        .type_text("12-11-2026")
+        .press(&[(Key::Enter, NONE)])
+        // The day book names the contra's row by its first ledger.
+        .seek("Dollar Account")
+        .press(&[(Key::Enter, NONE)])
+        .wait(20)
+        .expect("Contra alteration CT/0022", None)
+        .press(&[(Key::Enter, NONE)])
+        .press(&[(Key::Backspace, NONE); 20])
+        .type_text("$500 @ 83")
+        .press(&[(Key::Enter, NONE), (Key::Enter, NONE)])
+        .press(&[(Key::Backspace, NONE); 20])
+        .type_text("41500")
+        .wait(20),
+        // Round s53: the mock's `sales-invoice.alter-forex`. The export invoice of
+        // `sales-invoice.forex-bills` (10 valves at $10 @ 82, bills $60 and $40 @ 82) saved as
+        // SI/0419, then opened from the day book of 21 Nov.
+        invoice_line(
+            shot("sales-invoice.alter-forex", &[(Key::F8, NONE)])
+                .on(Fixture::GodavariForexExport)
+                .type_text("Gulf Agro")
+                .press(&[(Key::Enter, NONE)])
+                .type_text("Export sales (LUT")
+                .press(&[(Key::Enter, NONE), (Key::Enter, NONE)])
+                .type_text("4411207")
+                .press(&[(Key::Enter, NONE)])
+                .type_text("18-11-2026")
+                .press(&[(Key::Enter, NONE)])
+                .type_text("INNSA1")
+                .press(&[(Key::Enter, NONE)]),
+            "PVC ball valve 50",
+            "10",
+            "$10 @ 82",
+        )
+        .press(&[(Key::I, Modifiers::COMMAND)])
+        .type_text("New Ref")
+        .press(&[(Key::Enter, NONE)])
+        .type_text("GA/0419-1")
+        .press(&[(Key::Enter, NONE)])
+        .type_text("$60 @ 82")
+        .press(&[(Key::Enter, NONE)])
+        .type_text("New Ref")
+        .press(&[(Key::Enter, NONE)])
+        .type_text("GA/0419-2")
+        .press(&[(Key::Enter, NONE)])
+        .type_text("$40 @ 82")
+        .wait(60)
+        .press(&[(Key::A, Modifiers::COMMAND)])
+        .wait(420)
+        .press(&[(Key::Escape, NONE)])
+        .wait(10)
+        .press(&[(Key::D, NONE), (Key::F2, Modifiers::ALT)])
+        .press(&[SELECT_ALL])
+        .type_text("21-11-2026")
+        .press(&[(Key::Tab, NONE), SELECT_ALL])
+        .type_text("21-11-2026")
+        .press(&[(Key::Enter, NONE)])
+        .seek("Gulf Agro Imports")
+        .press(&[(Key::Enter, NONE)])
+        .wait(20)
+        .expect("Sales alteration SI/0419", None)
+        // The keyboard starts on the party: Place, Account, Reference, the shipping bill's
+        // number, date and port, and line 1's item come before its quantity (seven Enters).
+        .press(&[(Key::Enter, NONE); 7])
+        .press(&[(Key::Backspace, NONE); 6])
+        .type_text("8")
+        // Ctrl+I opens the bills on the first one's type: its name, then its amount.
+        .press(&[(Key::I, Modifiers::COMMAND)])
+        .press(&[(Key::Enter, NONE), (Key::Enter, NONE)])
+        .press(&[(Key::Backspace, NONE); 12])
+        .type_text("$50 @ 82")
+        .press(&[(Key::Enter, NONE); 3])
+        .press(&[(Key::Backspace, NONE); 12])
+        .type_text("$30 @ 82")
+        .wait(40),
+        // Round s53: the mock's `stock-journal.alter-godowns`. Journal 2 of the fixture (the kit
+        // made with its lateral line on two godowns) opened from the day book of 21 Nov: journal
+        // 1 is the transfer, the first row with no name.
+        shot(
+            "stock-journal.alter-godowns",
+            &[(Key::D, NONE), (Key::F2, Modifiers::ALT)],
+        )
+        .on(Fixture::GodavariStockAlter)
+        .then(&[SELECT_ALL])
+        .type_text("21-11-2026")
+        .press(&[(Key::Tab, NONE), SELECT_ALL])
+        .type_text("21-11-2026")
+        .press(&[(Key::Enter, NONE)])
+        .seek("")
+        .press(&[(Key::J, NONE), (Key::Enter, NONE)])
+        .wait(10)
+        .expect("Stock Journal alteration 2", None)
+        // The keyboard starts on line 1's item: its godown, quantity and rate, then the Store
+        // Room allocation's godown and quantity (five Enters); typed from 1 to 2.
+        .press(&[(Key::Enter, NONE); 5])
+        .press(&[(Key::Backspace, NONE); 6])
+        .type_text("2")
+        .wait(20),
+        // Round s53: the mock's `stock-journal.alter-alloc-rate`: journal 2 with its Store Room
+        // allocation saved at its own rate.
+        shot(
+            "stock-journal.alter-alloc-rate",
+            &[(Key::D, NONE), (Key::F2, Modifiers::ALT)],
+        )
+        .on(Fixture::GodavariStockAlterRate)
+        .then(&[SELECT_ALL])
+        .type_text("21-11-2026")
+        .press(&[(Key::Tab, NONE), SELECT_ALL])
+        .type_text("21-11-2026")
+        .press(&[(Key::Enter, NONE)])
+        .seek("")
+        .press(&[(Key::J, NONE), (Key::Enter, NONE)])
+        .wait(10)
+        .expect("Stock Journal alteration 2", None)
+        // On the Store Room allocation's quantity, as the mock (five Enters).
+        .press(&[(Key::Enter, NONE); 5])
+        .wait(20),
+        // Round s53: the mock's `stock-journal.alter-mfg`: journal 3, the manufacturing journal
+        // with scrap.
+        shot(
+            "stock-journal.alter-mfg",
+            &[(Key::D, NONE), (Key::F2, Modifiers::ALT)],
+        )
+        .on(Fixture::GodavariStockAlter)
+        .then(&[SELECT_ALL])
+        .type_text("21-11-2026")
+        .press(&[(Key::Tab, NONE), SELECT_ALL])
+        .type_text("21-11-2026")
+        .press(&[(Key::Enter, NONE)])
+        .seek("")
+        .press(&[(Key::J, NONE), (Key::J, NONE), (Key::Enter, NONE)])
+        .wait(10)
+        .expect("Stock Journal alteration 3", None)
+        // The lateral's rate (three Enters: godown, quantity, rate) typed from 3,120.00 to 3,200.
+        .press(&[(Key::Enter, NONE); 3])
+        .press(&[(Key::Backspace, NONE); 10])
+        .type_text("3200")
+        .wait(20),
+        // Round s53: the mock's `stock-journal.alter-mfg-additional`: journal 4, with the wages.
+        shot(
+            "stock-journal.alter-mfg-additional",
+            &[(Key::D, NONE), (Key::F2, Modifiers::ALT)],
+        )
+        .on(Fixture::GodavariStockAlter)
+        .then(&[SELECT_ALL])
+        .type_text("21-11-2026")
+        .press(&[(Key::Tab, NONE), SELECT_ALL])
+        .type_text("21-11-2026")
+        .press(&[(Key::Enter, NONE)])
+        .seek("")
+        .press(&[
+            (Key::J, NONE),
+            (Key::J, NONE),
+            (Key::J, NONE),
+            (Key::Enter, NONE),
+        ])
+        .wait(10)
+        .expect("Stock Journal alteration 4", None)
+        // The lateral's rate typed to 3,200 as in `stock-journal.alter-mfg`, then seven Enters
+        // (the rate, the nozzles' item, godown, quantity and rate, the empty third item, the
+        // wages' ledger) reach the wages' amount, typed from 800.00 to 950.
+        .press(&[(Key::Enter, NONE); 3])
+        .press(&[(Key::Backspace, NONE); 10])
+        .type_text("3200")
+        .press(&[(Key::Enter, NONE); 7])
+        .press(&[(Key::Backspace, NONE); 10])
+        .type_text("950")
+        .wait(20),
+        // Round s53: the mock's `payment.alter-cost-categories`: PY/0319 of 20 Nov opened from the
+        // day book, named by its first ledger.
+        shot(
+            "payment.alter-cost-categories",
+            &[(Key::D, NONE), (Key::F2, Modifiers::ALT)],
+        )
+        .on(Fixture::GodavariCostPaid)
+        .then(&[SELECT_ALL])
+        .type_text("20-11-2026")
+        .press(&[(Key::Tab, NONE), SELECT_ALL])
+        .type_text("20-11-2026")
+        .press(&[(Key::Enter, NONE)])
+        .seek("Freight inward")
+        .press(&[(Key::Enter, NONE)])
+        .wait(10)
+        .expect("Payment alteration PY/0319", None)
+        // The keyboard starts on the account: Mode, Inst No., Inst date, Freight inward and its
+        // amount (five Enters), and Enter on the amount opens the cost centres on the Cost
+        // category box. Enter keeps the category and goes to Pune, Enter again to its amount;
+        // Enter on that amount goes to Nashik, Enter again to its amount.
+        .press(&[(Key::Enter, NONE); 6])
+        .wait(10)
+        .press(&[(Key::Enter, NONE), (Key::Enter, NONE)])
+        .press(&[(Key::Backspace, NONE); 10])
+        .type_text("4500")
+        .press(&[(Key::Enter, NONE), (Key::Enter, NONE)])
+        .press(&[(Key::Backspace, NONE); 10])
+        .type_text("2000")
+        .wait(20),
         // Unadjusted Forex Gain/Loss (s26): the mock's `forex.default`.
         shot("forex.default", &[palette])
             .query("Unadjusted Forex Gain/Loss")
@@ -9139,6 +9698,46 @@ fn light_shots() -> Vec<Shot> {
             .press(&[(Key::T, Modifiers::ALT)])
             .wait(60)
             .expect("Journal", None),
+        // Round s52: the mock's `journal.alter-tds`. The bill of `journal.tds` saved with its TDS
+        // (Ctrl+A), then opened from the day book of 21 Nov: the keyboard starts on line 1's
+        // ledger; both amounts are typed down to 10,000 and the TDS card works the tax out again
+        // with the saved bill left out of the year.
+        shot("journal.alter-tds", &[(Key::F7, NONE)])
+            .on(Fixture::Tds)
+            .type_text("Contract charges")
+            .press(&[(Key::Enter, NONE)])
+            .type_text("20000")
+            .press(&[(Key::Enter, NONE)])
+            .type_text("Deccan Civil")
+            .press(&[(Key::Enter, NONE), (Key::Enter, NONE)])
+            .type_text("Shed repairs, November bill")
+            .press(&[(Key::T, Modifiers::ALT)])
+            .wait(60)
+            .press(&[(Key::A, Modifiers::COMMAND)])
+            // The save notice stays 6 s (TOAST_SECONDS); the alteration is shown after it.
+            .wait(420)
+            .press(&[(Key::Escape, NONE)])
+            .wait(10)
+            .press(&[(Key::D, NONE), (Key::F2, Modifiers::ALT)])
+            .press(&[SELECT_ALL])
+            .type_text("21-11-2026")
+            .press(&[(Key::Tab, NONE), SELECT_ALL])
+            .type_text("21-11-2026")
+            .press(&[(Key::Enter, NONE)])
+            .seek("Contract charges")
+            .press(&[(Key::Enter, NONE)])
+            .wait(10)
+            .expect("Journal alteration JV/0005", None)
+            .press(&[(Key::Enter, NONE)])
+            .press(&[(Key::Backspace, NONE); 16])
+            .type_text("10000")
+            .press(&[(Key::Enter, NONE), (Key::Enter, NONE)])
+            .press(&[(Key::Backspace, NONE); 16])
+            .type_text("10000")
+            // The card is open already: a bill saved with its tax opens with the working shown
+            // (Alt+T would close it). Enter leaves the amount for the next line.
+            .press(&[(Key::Enter, NONE)])
+            .wait(120),
         // S27: the same bill with Deccan Civil Contractors' address in the United Arab Emirates
         // and its answers given: Alt+T shows the s.195 (2025 s.393(2) Sl. 17) working.
         shot("journal.tds-abroad", &[(Key::F7, NONE)])
@@ -9220,7 +9819,11 @@ fn light_shots() -> Vec<Shot> {
             .type_text("Saptagiri")
             .press(&[(Key::Enter, NONE)])
             .type_text("30000")
+            // Round s53: Enter on a bank line's amount opens its bank details (round s32); a
+            // cash deposit slip has no number, so the type is Other (mock `contra.bank-details`).
             .press(&[(Key::Enter, NONE)])
+            .type_text("Other")
+            .press(&[(Key::Enter, NONE), (Key::Enter, NONE), (Key::Enter, NONE)])
             .type_text("Cash")
             .press(&[(Key::Enter, NONE), (Key::Enter, NONE)])
             .type_text("Cash deposited into the Saptagiri account")
@@ -9234,6 +9837,10 @@ fn light_shots() -> Vec<Shot> {
             .press(&[(Key::Enter, NONE)])
             .type_text("Saptagiri")
             .press(&[(Key::Enter, NONE), (Key::Enter, NONE)])
+            // Round s53: Saptagiri is a bank with bank details, so Enter on its amount opens them
+            // (round s32); the Dollar Account has none and asks nothing.
+            .type_text("Other")
+            .press(&[(Key::Enter, NONE), (Key::Enter, NONE), (Key::Enter, NONE)])
             .type_text("Dollars for the Gulf Agro order")
             .expect("Contra", None),
         // The mock's `contra.validation-error`: nothing picked, nothing typed, Ctrl+A.

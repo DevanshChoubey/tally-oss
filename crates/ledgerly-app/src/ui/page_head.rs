@@ -66,6 +66,22 @@ pub fn page_head_numbered(
     )
 }
 
+/// The page head of a saved voucher opened for alteration: the bold "{type} alteration" and
+/// the voucher's number after it in the lighter span, as the mock draws every alteration head
+/// (`stockAltHead` and `payDoubleAlter`, index.html: `Payment alteration <span class="t2">PY/0305</span>`).
+/// The breadcrumb and the key bar keep the whole "{type} alteration {number}".
+#[must_use]
+pub fn alteration_head(
+    tr: &crate::i18n::Tr,
+    type_name: &str,
+    number: Option<&str>,
+) -> (String, Option<String>) {
+    (
+        tr.tf("voucher.alter.head", &[("type", type_name)]),
+        number.map(str::to_owned),
+    )
+}
+
 /// The title of a page head: the bold text and an optional number after it.
 struct Title<'a> {
     text: &'a str,

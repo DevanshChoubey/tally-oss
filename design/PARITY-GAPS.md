@@ -1984,7 +1984,8 @@ Credit (`ledgerly_reports::print_text` places the engine's figures only).
   (`ledgerly-app/tests/s33_invoice_alteration.rs`).
 - **DELIBERATE (round s33)** an invoice open for alteration shows no "balance now, after saving"
   line and asks no next number: the engine's balance after saving would count the stored invoice
-  twice, and the number stays. The Order No. its lines carry is kept and not picked again: the
+  twice, and the number stays. (Round s53: the engine now answers for an alteration without the
+  stored voucher, so the balance part is a FIX line under "Round s51: alteration captures".) The Order No. its lines carry is kept and not picked again: the
   engine's pending list already counts the invoice being altered, so picking from it would drop
   the Order No. from the lines this invoice billed in full.
 - **FIXED (round s33)** stock journals, delivery, receipt and rejection notes, sales and purchase
@@ -3812,6 +3813,26 @@ rate.
     rule 37BC furnished" answer on a non-resident deductee (and the four details kept), the
     exception applied only for those five kinds of payment; the s.206AA sub-section (7) text and
     the 2025 Act's equivalent (and its rule) are still to be read. s.206AB (2024-25) not read.
+    Round s53 (law list item 6, read 2026-12-08 in the browser pane): s.206AA(7) is on the
+    site's later versions (wm.incometaxindia.gov.in/w/section-206aa-4 for 2013 onwards, -16 for
+    the Act as amended by the Finance Act 2025, -19 for 2026): "The provisions of this section
+    shall not apply to a non-resident, not being a company, or to a foreign company, in respect
+    of (i) payment of interest on long-term bonds as referred to in section 194LC; and (ii) any
+    other payment subject to such conditions as may be prescribed" (the conditions being r.37BC,
+    read in round s51). The 2025 Act's equivalent is s.397(2) (/w/section-397-6, Income-tax Act
+    2025 as in 2026): without a valid PAN, TDS at the higher of the provision's rate, the rates in
+    force, or 5% for Table Sl. No. 8(ii) or 8(v) of s.393(1) and 20% otherwise (clause (b)(i));
+    clause (c) keeps the same two non-resident exceptions (interest on long-term bonds of
+    s.393(2) Table Sl. Nos. 2 to 4, and any other payment on prescribed conditions); clause (e)
+    caps the rent of s.393(1) Sl. No. 2(i) at the last month's rent. The rule the 2025 Act
+    prescribes in place of r.37BC was not read, so from 1-4-2026 the exception cannot be built
+    yet. s.206AB as in force in 2024-25 (/w/section-206ab-3 and -4: Finance Acts 2024 (No. 1)
+    and (No. 2)) is the text already built (Round s32 line on specified persons): its proviso
+    leaves out a non-resident with no permanent establishment in India, and it was omitted by
+    the Finance Act 2025 w.e.f. 1-4-2025 (/w/section-206ab-5). Not built in this round: the
+    "rates in force" for a non-resident come from the Finance Act's First Schedule Part II (law
+    list items 4 and 5, not yet read), and s.206AA(1) compares them with 20%, so the
+    figure is not settled by what has been read; the line stays FIX.
   - **BUILT** Form 27Q (Form 144 under the 2025 Act): the quarter's s.195 rows go in their own
     return and statement file, never in Form 26Q or Form 140, chosen by the working stored on
     the voucher. A challan's row counts only that return's deductions. Layout from Protean's
@@ -4571,6 +4592,11 @@ end (`/proc/self/status`), and the peak is `time -v`'s maximum resident set, as 
   voucher, which only a smaller form for the vouchers held (lines, numbers and the rarely used
   fields packed together) or vouchers read from the file on demand can give. Either changes how
   some 270 places outside the tests read the vouchers; it was not started in this round.
+  Measured again in round s53 (2026-12-08, release `company_file` bench at 1,000,000 vouchers,
+  the company file written by a first run, then two clean runs with nothing else building):
+  peak 710 and 706 MB, 664 and 660 MB after open, open 1.26 s and 1.48 s. Unchanged since round
+  s32; still NOT MET. The smaller voucher form was not started: it changes how the vouchers are
+  read in some 270 places, and a slip there is a wrong figure.
 
 ## Round s51: alteration captures against the mock
 
@@ -4582,23 +4608,121 @@ beside the mock. What differs:
   ("Payment alteration PY/0305 PY/0305"): the title holds it and the heading added the stored
   number again. The heading now draws none when altering, as the stock screens already did
   (`ledgerly-app/tests/s51_alter_heading.rs`).
-- **FIX** the mock draws an alteration's number as a lighter span after the title ("Payment
-  alteration" bold, "PY/0305" lighter); the app draws it bold inside the title on every
-  alteration screen.
-- **FIX** the double entry table of `payment.alter-double-entry` has a Group column in the app
-  (Purchase Accounts, Direct Expenses, ...); the mock's table has none.
-- **FIX** the stock journal is numbered "1" in the app (the sample's Stock Journal type has no
-  prefix) and `SJ/0001` in every mock stock-journal state; the app also titles it "Stock Journal"
-  where the mock writes "Stock journal". Either the mock follows the sample's numbering or the
-  sample's type gets the prefix; the sample decides.
-- **FIX** a stock journal line opened for alteration shows its rate as typed ("5400") where the
-  mock shows 5,400.00.
-- **FIX** the delivery note in the orders fixture is against SO/0001, so the app's alteration shows
-  Order No(s), the Pre-Close Qty and Reason columns and Tracking No. "Not Applicable"; the mock's
-  `stock-note.alter` is a note with a tracking number and none of those. The mock should show the
-  fixture's note.
+- **FIXED (round s52)** the mock draws an alteration's number as a lighter span after the title
+  ("Payment alteration" bold, "PY/0305" lighter); the app drew it bold inside the title on every
+  alteration screen. The head is now "{type} alteration" and the number in the lighter span on the
+  voucher, invoice, stock journal, note, physical stock and payroll alterations; the breadcrumb and
+  key bar keep the whole name, as the mock's do (`ledgerly-app/tests/s52_alter_number_span.rs`).
+- **FIXED (round s52, mock)** the double entry table of `payment.alter-double-entry` has a Group
+  column in the app (Purchase Accounts, Direct Expenses, ...); the mock's table had none. Every other
+  double entry table of the mock (journal, contra, the journal's TDS states) and its single entry
+  payment table have the column, so the mock's `payDoubleAlter` (also `payment.double-entry`) now
+  draws it, each ledger's group from the mock's ledger data. This makes the mock consistent with
+  itself; it is not a reading of the product's pages.
+- **FIXED (round s52, mock)** the stock journal is numbered "1" in the app (the sample's Stock
+  Journal type has no prefix) and was `SJ/0001` in the mock's stock-journal states; the app titles it
+  "Stock Journal" where the mock wrote "Stock journal". The sample decides: its `SERIES`
+  (`ledgerly-sample/src/load.rs`) prefixes only the accounting types, and the mock's notes, orders
+  and physical stock already used the bare counter and the type's name. The mock's new stock journal,
+  `stock-journal.alter` and the numbering states now read "Stock Journal 1" (`Prefilled 1`).
+  SJ/0002 to SJ/0004 of `stock-journal.alter-godowns`, `-alloc-rate`, `-mfg` and `-mfg-additional`
+  are set when those states get their app fixtures.
+- **FIXED (round s52)** a stock journal line opened for alteration showed its rate as typed
+  ("5400") where the mock shows 5,400.00. The stock journal's and the note's rate boxes (and an
+  allocation's own rate) now show the rate grouped with two decimals unless the keyboard is on them,
+  as the invoice's already did; the draft keeps the plain text the parser reads
+  (`ledgerly-app/tests/s52_alter_rate_shown.rs`).
+- **FIXED (round s52, capture)** the delivery note in the orders fixture is against SO/0001, so the
+  app's alteration showed Order No(s), the Pre-Close Qty and Reason columns and Tracking No. "Not
+  Applicable"; the mock's `stock-note.alter` is a note with its own tracking number. The mock's state
+  names the bills pending sample (its `STOCK_NOTE.alter` comment), which is the notes fixture
+  (`GodavariNotes`, DlvN/0001 with tracking DlvN/0001), so the capture now runs on that fixture
+  instead of changing the mock.
 - The mock's `order.alter` date was 21 Nov while its heading said 18-11-2026 and the fixture's
   SO/0001 is dated 18 Nov; the mock now says 18 Nov (round s51).
+- Round s52 captures (three themes): every alteration state again (the number span), the stock journal
+  and note states (the grouped rate), and four alteration states that had none:
+  `day-book.altered-invoice` (SI/0412's nozzles typed from 67 to 60 and saved: 1,49,329.00, by hand
+  (25 x 3,850.00 + 60 x 505.00) x 1.18 = 1,26,550.00 x 1.18 = 1,49,329.00, the notice "Altered Sales
+  SI/0412"), `sales-invoice.alter-cash` (SI/0415 received in Cash) and `payroll.voucher-alter`
+  (journal 7), and `journal.alter-tds` (the bill of `journal.tds` saved, reopened and typed down to
+  10,000.00: the card shows 1,20,000.00 to date and tax 200.00, the mock's figures), and
+  `contra.alter-forex` (the forex sample's contra of 12 Nov, typed again as $500 @ 83: Transfer
+  41,500.00, the mock's figure). Still without app captures, each needing a fixture: `payment.alter-cost-categories`, `sales-invoice.alter-forex` and
+  `stock-journal.alter-godowns`, `-alloc-rate`, `-mfg`, `-mfg-additional`.
+- Round s53 captures (three themes) of those six, each on a fixture of its own in `ui_snapshots`:
+  `sales-invoice.alter-forex` (the export invoice of `sales-invoice.forex-bills` saved as SI/0419,
+  typed down to 8 valves: 6,560.00 and bills $50 and $30 @ 82, the mock's figures);
+  `payment.alter-cost-categories` (PY/0319 of 20 Nov on Pune 4,000, Nashik 2,500 and Ozar pump
+  house 6,500, Pune typed to 4,500 and Nashik to 2,000); `stock-journal.alter-godowns` (Store
+  Room 2 at 3,120.00 = 6,240.00, total 10,940.00), `-alloc-rate` (its own rate 3,000.00: 6,000.00,
+  total 10,700.00), `-mfg` (the lateral typed to 3,200: 15,960.00) and `-mfg-additional` (wages
+  950), each the mock's figure. The mock's stock journal alteration states are numbered as the app
+  numbers a stock journal (2, 3, 4), not SJ/0002 to SJ/0004. Remaining differences recorded below.
+- **FIXED (round s52)** found in the `contra.alter-forex` capture: the contra's foot box drew its
+  total row's amount over a long label ("Saptagiri Commercial Bank A/c after"). An amount with no
+  room beside its label now goes on the line under it (`ledgerly-app/tests/s52_foot_box_long_label.rs`).
+- **FIXED (round s53, mock)** the same foot box: the mock's forex contra states (`contra.forex`,
+  `contra.alter-forex`) showed only the Transfer row, while the app adds the credited account's
+  balance after it, as the mock's `contra.default` does for Cash. The mock's forex states now have
+  the row: the product shows a ledger's balance while a voucher is entered ("Show Current Balance of
+  Ledgers", help.tallysolutions.com/f12-configurations-in-txns/, read 2026-12-07; the page offers
+  "Show Balances as on Voucher date" as well, and names no default). The balance after saving is
+  ours, worked out on the voucher's date as every balance line of the entry screens is. The mock's
+  long total label puts its amount on the line under it, as the app does (`.taxrow.wrap`).
+  `contra.forex` is numbered CT/0023 in the mock, the forex sample's next contra (CT/0022 is the
+  sample's own, 12 Nov). Hand checks in the mock: 7,27,524.50 - 41,000.00 - 41,000.00 = 6,45,524.50
+  on 21 Nov; 6,50,140.00 - 41,500.00 = 6,08,640.00 for the alteration.
+- **FIXED (round s53)** found while settling the line above: a payment, receipt or contra open for
+  alteration showed its account's balance after saving with the stored voucher counted as well as
+  the typed one (`contra.alter-forex`: Saptagiri after 5,67,640.00 = 6,50,140.00 - 41,000.00 -
+  41,500.00). `Api::balance_change_without` puts the draft in the stored voucher's place, as saving
+  an alteration does (help.tallysolutions.com/edit-log-for-masters-transactions/, read 2026-12-06),
+  and the entry screen asks it for an alteration: 6,08,640.00, the trial balance's once the
+  alteration is saved (`ledgerly-sample/tests/s53_alter_balance.rs`, a full replay among them;
+  `ledgerly-app/tests/s53_alter_balance_after.rs`).
+- **FIX** with that answer, the reason for the round s33 DELIBERATE line (an invoice open for
+  alteration shows no "balance now, after saving" line, because the engine counted the stored
+  invoice twice) is gone for the balance: the invoice screen could ask `balance_change_without`.
+  The mock's `sales-invoice.alter*` states show no such line yet; mock first.
+- **FIXED (round s53, mock)** the mock's payment and receipt states on a bank account showed no Inst
+  No. or Inst date unless one was filled, while the app's head asks both after the Mode of every
+  bank account (round s32, help.tallysolutions.com/record-payment-transactions/, read 2026-12-06).
+  The mock now shows them, blank with their placeholders.
+- **FIXED (round s53, capture)** the app captures `payment.default`, `payment.cost-centres`,
+  `payment.bill-wise`, `payment.overdraft`, `payment.create-ledger` and `receipt.default` typed the first ledger and the
+  rest into Inst No. and Inst date (`payment.cost-centres`: "6500Pune4000Nashik2500 is not a
+  date"); they now pass the two blank, as the mock leaves them.
+- **FIXED (round s53, mock)** `sales-invoice.alter-forex` had a subtitle of its own; it now reads
+  as every alteration's ("Ctrl+A saves the change; the number stays"), the app's.
+- **FIX** while the cost centres of a line are open (`payment.cost-centres`,
+  `payment.alter-cost-categories`) the app drops the account's "balance now" line and the foot box,
+  because it asks the engine about the voucher as it stands and the line's parts are not accepted
+  yet; the mock keeps the line. The balance now does not depend on the line, so it can stay; to do.
+- **FIXED (round s53)** with the cost centres open the app shut the voucher's Save while the mock's
+  `payment.cost-centres` and `-alter-cost-categories` showed it enabled, and Ctrl+A in the popup
+  tried to save the whole voucher and was refused. The product's payment page: "Press Ctrl+A to
+  save the Cost Centre Allocations screen", then "Press Ctrl+A to save the Payment voucher"
+  (help.tallysolutions.com/allocate-payments-to-cost-centre/, read 2026-12-08). Ctrl+A in the
+  popup now accepts the parts and a second Ctrl+A saves the voucher
+  (`ledgerly-app/tests/s53_cost_ctrl_a.rs`); the mock shuts the voucher's Save while the popup is
+  open, as the app does.
+- **FIXED (round s53)** found in the new `stock-journal.alter-mfg` capture: a manufacturing journal
+  open for alteration with a Source rate typed again kept Save shut, where the mock's
+  `stock-journal.alter-mfg` and `-alter-mfg-additional` show it enabled. The gate asked the engine
+  about the inputs with the Destination not yet worked out ("Lateral offcut holds 0.00 but its % of
+  Cost Allocation (5%) of the Effective Cost 15960.00 is 798.00"), while Ctrl+A has the engine work
+  the journal out first (round s34). The gate now asks about the engine's working, as the save posts
+  it (`ledgerly-app/tests/s53_alter_mfg_shown.rs`).
+- **FIXED (round s53)** in the same captures: the Destination rates of a manufacturing journal in
+  alteration read `7429` and `391` and its additional cost `800`, beside Source rates written
+  `3,120.00`; they now read as the mock writes a figure not being typed (`7,429.00`, `800.00`). The
+  foot carries the mock's note for a manufacturing journal.
+- **FIXED (round s53, capture)** the app captures `contra.default` and `contra.forex` typed the next
+  text into the bank details that open after a bank line's amount (round s32): "CashCash deposited
+  into the Saptagiri account" stood in the Transaction type. The capture now types Other there and
+  passes Inst No. and Inst date, as the mock's `contra.bank-details` does.
+- Round s52: a full `node capture.mjs` refresh made the mock captures current (`--check` passes).
 - The mock captures' manifest was already stale at the start of round s51 (`capture.mjs --check`;
   its source hash matched neither b8aab0a2 nor later): only the changed state was recaptured with
   `--only`, which does not refresh the manifest.

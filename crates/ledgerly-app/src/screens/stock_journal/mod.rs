@@ -496,6 +496,21 @@ impl StockJournalScreen {
         self.number.hint(&self.type_name, self.alteration.is_some())
     }
 
+    /// The page head's bold title and the number drawn after it in the lighter span. An
+    /// alteration's head is "{type} alteration" and its number (mock `stock-journal.alter`, round s52); a new
+    /// voucher's is the title and [`Self::number_heading`].
+    #[must_use]
+    pub fn heading(&self, tr: &crate::i18n::Tr) -> (String, Option<String>) {
+        match &self.alteration {
+            Some(a) => crate::ui::page_head::alteration_head(
+                tr,
+                &tr.lit(&self.type_name),
+                a.stored.number.as_deref(),
+            ),
+            None => (crate::Screen::page_title(self, tr), self.number_heading()),
+        }
+    }
+
     /// The number the page heading shows for a new voucher: `N<Auto>` for Multi-user Auto, the
     /// box's number for a type with the box, the engine's next number otherwise. `None` when
     /// altering (the title names the number then).
@@ -961,7 +976,14 @@ impl StockJournalScreen {
             .planned_batches(&books.masters)
             .is_ok_and(|batches| !batches.is_empty());
         let worker = ctx.api.as_ref().filter(|_| !new_batches);
-        if self.extras.gate.drive(worker, draft) {
+        // A manufacturing journal in alteration is worked out again on saving (round s34), so
+        // the engine is asked about its working, not the inputs with the stored Destination.
+        let asking = if self.alteration.is_some() && self.draft.worked_out {
+            self.extras.gate.drive_manufactured(worker, draft)
+        } else {
+            self.extras.gate.drive(worker, draft)
+        };
+        if asking {
             crate::ui::skeleton::poll_repaint(ui.ctx());
         }
     }

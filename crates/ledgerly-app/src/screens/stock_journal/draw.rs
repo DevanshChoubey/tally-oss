@@ -179,20 +179,38 @@ fn spread_cell(
         // The allocation's own rate (round s34, mock `stock-journal.alter-alloc-rate`): empty
         // reads the line's rate, shown as the box's hint.
         Cell::Rate => {
-            field(
+            rate_field(
                 ui,
                 cx,
                 id("spread-rate"),
                 JournalField::SpreadRate(side, r, k),
                 &mut a.rate_text,
                 ("Rate", &rate),
-                true,
             );
         }
         Cell::Amount => cell_text(
             ui,
             &crate::screens::godown_spread::spread_amount_text(a, &rate),
         ),
+    }
+}
+
+/// A rate box: the typed text while the keyboard is on it, otherwise the rate as the mock writes
+/// one that is not being typed, `5,400.00` (`grouped_text`: commas and padded decimals, the digits
+/// unchanged; round s52, mock `stock-journal.alter` and `stock-note.alter`). The draft keeps the
+/// typed text, which the parser reads.
+fn rate_field(
+    ui: &mut Ui,
+    cx: &mut Cx<'_>,
+    id: Id,
+    at: JournalField,
+    text: &mut String,
+    (name, hint): (&str, &str),
+) -> egui::Response {
+    let hint = crate::ui::format::grouped_text(hint).unwrap_or_else(|| hint.to_owned());
+    match crate::ui::format::grouped_text(text) {
+        Some(mut copy) if cx.focus != at => field(ui, cx, id, at, &mut copy, (name, &hint), true),
+        Some(_) | None => field(ui, cx, id, at, text, (name, &hint), true),
     }
 }
 
@@ -223,8 +241,7 @@ impl StockJournalScreen {
             return ScreenAction::Pop;
         }
         // In alteration the title names the type and number (mock `stock-journal.alter`).
-        let title = crate::Screen::title(self, &tr);
-        let number = self.number_heading();
+        let (title, number) = self.heading(&tr);
         let subtitle = crate::Screen::subtitle(self, &tr);
         let save_key = self.keymap.shortcut_label(Action::Save);
         let mut events = Vec::new();
@@ -272,7 +289,21 @@ impl StockJournalScreen {
                             }
                         }
                     }
-                    let note = self.mfg_note(masters);
+                    // A manufacturing journal in alteration says what it is (round s53, mock
+                    // `stock-journal.alter-mfg`).
+                    let note = self.mfg_note(masters).or_else(|| {
+                        self.draft.worked_out.then(|| {
+                            (
+                                false,
+                                crate::i18n::lit(
+                                    "A manufacturing journal: each co-product, by-product or \
+                                     scrap line takes its % of the cost and the primary item the \
+                                     rest. The engine works the Destination out again when \
+                                     Ctrl+A saves; until then its figures show as a dash.",
+                                ),
+                            )
+                        })
+                    });
                     let batches = [JournalSide::Source, JournalSide::Destination]
                         .iter()
                         .flat_map(|&side| self.draft.rows(side))
@@ -570,8 +601,11 @@ impl StockJournalScreen {
                     .iter()
                     .filter(|l| l.refs.side == Some(JournalSide::Destination))
                     .map(|l| {
+                        // Written as the mock writes a rate not being typed, `7,429.00` (round
+                        // s53; the source rates beside it are grouped since round s52).
+                        let rate = crate::screens::stock_alter::decimal_text(l.rate.0);
                         (
-                            crate::screens::stock_alter::decimal_text(l.rate.0),
+                            crate::ui::format::grouped_text(&rate).unwrap_or(rate),
                             format_inr(l.amount),
                         )
                     })
@@ -825,14 +859,13 @@ impl StockJournalScreen {
                         }
                     }
                     Cell::Rate => {
-                        field(
+                        rate_field(
                             ui,
                             cx,
                             id("rate"),
                             JournalField::Rate(side, r),
                             &mut row.rate_text,
                             ("Rate", ""),
-                            true,
                         );
                     }
                     Cell::Cost => {

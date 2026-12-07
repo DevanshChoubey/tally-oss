@@ -556,6 +556,10 @@ pub struct Total<'a> {
     pub bad: bool,
 }
 
+/// The room the provenance tag takes after a total's label, with its gap: its widest word,
+/// "engine", at the tag's caption size and padding.
+const TAG_ROOM: f32 = 64.0;
+
 /// The tax box (`.taxbox`): `rows` as (label, amount), then the `total` row when there is one.
 pub fn taxbox(ui: &mut Ui, rows: &[(String, String)], total: Option<&Total<'_>>) {
     let t = tokens(ui);
@@ -577,17 +581,42 @@ pub fn taxbox(ui: &mut Ui, rows: &[(String, String)], total: Option<&Total<'_>>)
                     .fill(t.surface_2)
                     .inner_margin(Margin::symmetric(12, 6))
                     .show(ui, |ui| {
-                        ui.set_width(width - 24.0);
+                        let inner = width - 24.0;
+                        ui.set_width(inner);
+                        let ink = if total.bad { t.bad } else { t.text };
+                        // A label too long to share the row with its amount (a contra naming
+                        // "Saptagiri Commercial Bank A/c after", round s52) puts the amount on
+                        // the line under it, so the two never overlap.
+                        let measure = |text: &str| {
+                            ui.painter()
+                                .layout_no_wrap(text.to_owned(), h2.clone(), t.text)
+                                .size()
+                                .x
+                        };
+                        let tag_room = if total.tag.is_some() { TAG_ROOM } else { 0.0 };
+                        let value_w = measure(total.value);
+                        let fits = measure(total.label) + tag_room + value_w + 16.0 <= inner;
                         ui.horizontal(|ui| {
                             ui.label(RichText::new(total.label).font(h2.clone()).color(t.text));
                             if let Some(tag) = total.tag {
                                 prov(ui, tag);
                             }
-                            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                                let ink = if total.bad { t.bad } else { t.text };
+                            if fits {
+                                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                                    ui.label(
+                                        RichText::new(total.value).font(h2.clone()).color(ink),
+                                    );
+                                });
+                            }
+                        });
+                        if !fits {
+                            // Right-aligned by its own width: a right-to-left layout here would
+                            // centre it in all the height the foot leaves below.
+                            ui.horizontal(|ui| {
+                                ui.add_space((inner - value_w).max(0.0));
                                 ui.label(RichText::new(total.value).font(h2).color(ink));
                             });
-                        });
+                        }
                     });
                 let r = shown.response.rect;
                 ui.painter()
