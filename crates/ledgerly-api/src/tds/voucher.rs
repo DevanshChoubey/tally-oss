@@ -20,8 +20,12 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use ledgerly_core::{DrCr, FinancialYear, LedgerId, Outcome, Paise, SignedAmount, VoucherId};
-use ledgerly_model::{BaseVoucherKind, Books, LedgerLine, Voucher, VoucherStatus};
+use ledgerly_core::{
+    DrCr, FinancialYear, LedgerId, Outcome, Paise, SignedAmount, Unsupported, VoucherId,
+};
+use ledgerly_model::{
+    BaseVoucherKind, Books, ForexTarget, LedgerLine, LineForex, Voucher, VoucherStatus,
+};
 use ledgerly_tds::{
     DeducteeType, DeductionStatus, EarlierCredit, NonResidentAnswers, NonResidentInput, RateBasis,
     ReceiptTcsInput, TcsInput, TcsNature, TcsWorking, TdsInput, TdsNature, TdsWorking, collect_tcs,
@@ -85,19 +89,56 @@ fn unsupported<T>(what: &str, reason: impl Into<String>) -> Result<Outcome<T>, A
     Ok(Outcome::unsupported(what, reason))
 }
 
+/// A voucher's foreign amounts after its ledger lines were cut down to `kept` (the old positions
+/// of the lines left, in order): each line and bill target moves to its line's new position;
+/// item targets stay. `None` when a line taken off holds a foreign amount, which would otherwise
+/// be left pointing at whatever line moved into its place.
+fn remap_forex(forex: &[LineForex], kept: &[usize]) -> Option<Vec<LineForex>> {
+    let new_line = |old: u32| -> Option<u32> {
+        let at = kept
+            .iter()
+            .position(|&k| u32::try_from(k).ok() == Some(old))?;
+        u32::try_from(at).ok()
+    };
+    forex
+        .iter()
+        .map(|f| {
+            let target = match f.target {
+                ForexTarget::Line(i) => ForexTarget::Line(new_line(i)?),
+                ForexTarget::Bill(i, b) => ForexTarget::Bill(new_line(i)?, b),
+                ForexTarget::Item(i) => ForexTarget::Item(i),
+            };
+            Some(LineForex {
+                target,
+                amount: f.amount,
+            })
+        })
+        .collect()
+}
+
+/// What taking the duty lines off a voucher came to.
+enum Stripped {
+    /// Done (or nothing to take off).
+    Done,
+    /// A duty line is a debit, or the party line has several bills or would turn negative.
+    CannotRework,
+    /// A duty line holds an amount in a foreign currency.
+    ForeignOnDutyLine,
+}
+
 /// Removes lines on duty ledgers and gives their credit back to the line at `party`.
 fn strip_duty_lines(
     voucher: &mut Voucher,
     is_duty: &dyn Fn(LedgerId) -> bool,
     party: usize,
     party_side: DrCr,
-) -> Result<bool, ApiError> {
+) -> Result<Stripped, ApiError> {
     let mut stripped = Paise::ZERO;
     let mut kept = Vec::new();
     for (i, line) in voucher.ledger_lines.iter().enumerate() {
         if i != party && is_duty(line.ledger) {
             if line.amount.side != DrCr::Cr {
-                return Ok(false);
+                return Ok(Stripped::CannotRework);
             }
             stripped = stripped
                 .checked_add(line.amount.amount)
@@ -107,15 +148,19 @@ fn strip_duty_lines(
         }
     }
     if stripped.is_zero() {
-        return Ok(true);
+        return Ok(Stripped::Done);
     }
+    let Some(forex) = remap_forex(&voucher.forex, &kept) else {
+        return Ok(Stripped::ForeignOnDutyLine);
+    };
     let new_party_index = kept.iter().position(|&i| i == party);
     voucher.ledger_lines = kept
         .iter()
         .filter_map(|&i| voucher.ledger_lines.get(i).cloned())
         .collect();
+    voucher.forex = forex.into();
     let Some(p) = new_party_index.and_then(|i| voucher.ledger_lines.get_mut(i)) else {
-        return Ok(false);
+        return Ok(Stripped::CannotRework);
     };
     // A TDS credit came off the party's credit; a TCS credit was added to the buyer's debit.
     let delta = match party_side {
@@ -124,7 +169,11 @@ fn strip_duty_lines(
             .checked_neg()
             .map_err(ledgerly_tds::TdsError::from)?,
     };
-    shift_party(p, delta)
+    Ok(if shift_party(p, delta)? {
+        Stripped::Done
+    } else {
+        Stripped::CannotRework
+    })
 }
 
 /// Adds `delta` to the party line's amount on its own side (negative lowers it), and to its one
@@ -150,6 +199,38 @@ fn shift_party(line: &mut LedgerLine, delta: Paise) -> Result<bool, ApiError> {
             .map_err(ledgerly_tds::TdsError::from)?;
     }
     Ok(true)
+}
+
+/// The refusal when TCS has changed the rupee amount of the line it raises (the buyer, or the cash
+/// or bank line of a receipt) and that line or one of its bills holds an amount in a foreign
+/// currency (round s51): the tax is worked in rupees, and how the foreign amount moves with it
+/// is not built, so the foreign amount would be left stale (and the voucher refused later by the
+/// engine's foreign currency check with a reason about the rate). A voucher whose raised line is
+/// back at its rupee amount (a re-save with the same tax) keeps its foreign amount as entered.
+fn foreign_raised_line_moved(
+    voucher: &Voucher,
+    raised: LedgerId,
+    before: Option<SignedAmount>,
+) -> Option<Unsupported> {
+    let at = voucher
+        .ledger_lines
+        .iter()
+        .position(|l| l.ledger == raised)?;
+    let line = voucher.ledger_lines.get(at)?;
+    if Some(line.amount) == before {
+        return None;
+    }
+    let at = u32::try_from(at).ok()?;
+    let foreign = voucher.forex.iter().any(|f| match f.target {
+        ForexTarget::Line(i) | ForexTarget::Bill(i, _) => i == at,
+        ForexTarget::Item(_) => false,
+    });
+    foreign.then(|| Unsupported {
+        what: "TCS on an amount in a foreign currency".to_owned(),
+        reason: "TCS is worked and added in rupees, and how the amount in the foreign currency \
+                 on the same line moves with it is not built; enter the sale in rupees."
+            .to_owned(),
+    })
 }
 
 /// TDS facts read off a voucher.
@@ -529,11 +610,21 @@ impl Api {
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
         };
         let is_duty = |l: LedgerId| matches!(roles.get(&l), Some(TdsLedgerRole::Duty { .. }));
-        if !strip_duty_lines(&mut voucher, &is_duty, shape.party_index, DrCr::Cr)? {
-            return unsupported(
-                "TDS line that cannot be re-worked",
-                "Remove the TDS line by hand and apply TDS again.",
-            );
+        match strip_duty_lines(&mut voucher, &is_duty, shape.party_index, DrCr::Cr)? {
+            Stripped::Done => {}
+            Stripped::CannotRework => {
+                return unsupported(
+                    "TDS line that cannot be re-worked",
+                    "Remove the TDS line by hand and apply TDS again.",
+                );
+            }
+            Stripped::ForeignOnDutyLine => {
+                return unsupported(
+                    "TDS line in a foreign currency",
+                    "The TDS line holds an amount in a foreign currency, so it cannot be worked \
+                     again; remove the TDS line by hand and apply TDS again.",
+                );
+            }
         }
         let working = match self.tds_working(&voucher)? {
             Outcome::Value(Some(w)) => w,
@@ -705,15 +796,29 @@ impl Api {
         let is_duty = |l: LedgerId| matches!(roles.get(&l), Some(TcsLedgerRole::Duty { .. }));
         // On a sale the buyer is debited with the tax; on a receipt, the cash or bank ledger.
         let (raised_index, raised) = shape.bank.unwrap_or((shape.party_index, shape.party));
-        if !strip_duty_lines(&mut voucher, &is_duty, raised_index, DrCr::Dr)? {
-            return unsupported(
-                "TCS line that cannot be re-worked",
-                "Remove the TCS line by hand and apply TCS again.",
-            );
+        let raised_before = voucher.ledger_lines.get(raised_index).map(|l| l.amount);
+        match strip_duty_lines(&mut voucher, &is_duty, raised_index, DrCr::Dr)? {
+            Stripped::Done => {}
+            Stripped::CannotRework => {
+                return unsupported(
+                    "TCS line that cannot be re-worked",
+                    "Remove the TCS line by hand and apply TCS again.",
+                );
+            }
+            Stripped::ForeignOnDutyLine => {
+                return unsupported(
+                    "TCS line in a foreign currency",
+                    "The TCS line holds an amount in a foreign currency, so it cannot be worked \
+                     again; remove the TCS line by hand and apply TCS again.",
+                );
+            }
         }
         let working = match self.tcs_working(&voucher)? {
             Outcome::Value(Some(w)) => w,
-            Outcome::Value(None) => return Ok(Outcome::Value(voucher)),
+            Outcome::Value(None) => {
+                return Ok(foreign_raised_line_moved(&voucher, raised, raised_before)
+                    .map_or(Outcome::Value(voucher), Outcome::Unsupported));
+            }
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
         };
         if !working.tax.is_zero() {
@@ -744,6 +849,9 @@ impl Api {
                 bank: None,
                 ineligible_itc: None,
             });
+        }
+        if let Some(u) = foreign_raised_line_moved(&voucher, raised, raised_before) {
+            return Ok(Outcome::Unsupported(u));
         }
         voucher
             .extra
@@ -1086,4 +1194,58 @@ fn json<T: serde::Serialize>(value: &T) -> Result<String, ApiError> {
         key: TDS_WORKING_KEY.to_owned(),
         value: e.to_string(),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used, reason = "test code: rule B2 lets tests unwrap")]
+
+    use super::remap_forex;
+    use ledgerly_core::{CurrencyId, Decimal, Rate};
+    use ledgerly_model::{ForexAmount, ForexTarget, LineForex};
+
+    fn at(target: ForexTarget) -> LineForex {
+        LineForex {
+            target,
+            amount: ForexAmount {
+                currency: CurrencyId(1),
+                amount: Decimal::new(1000, 0),
+                rate: Rate(Decimal::new(83, 0)),
+            },
+        }
+    }
+
+    // provenance: derived: lines 0, 1, 2, 3 with line 1 taken off leave old lines 0, 2, 3 at new
+    // positions 0, 1, 2; a foreign amount on old line 2 (and its bill 0) now belongs to line 1,
+    // one on old line 3 to line 2; an item target is not a ledger line and keeps its position.
+    #[test]
+    fn foreign_amounts_follow_their_lines_when_a_line_before_them_is_taken_off() {
+        let forex = [
+            at(ForexTarget::Line(2)),
+            at(ForexTarget::Bill(2, 0)),
+            at(ForexTarget::Line(3)),
+            at(ForexTarget::Item(1)),
+            at(ForexTarget::Line(0)),
+        ];
+        let moved = remap_forex(&forex, &[0, 2, 3]).unwrap();
+        let targets: Vec<ForexTarget> = moved.iter().map(|f| f.target).collect();
+        assert_eq!(
+            targets,
+            vec![
+                ForexTarget::Line(1),
+                ForexTarget::Bill(1, 0),
+                ForexTarget::Line(2),
+                ForexTarget::Item(1),
+                ForexTarget::Line(0),
+            ]
+        );
+    }
+
+    // provenance: derived: a foreign amount on the line taken off (old line 1) has no line left
+    // to belong to, so the voucher cannot be re-worked; the same for a bill on that line.
+    #[test]
+    fn a_foreign_amount_on_a_line_taken_off_refuses() {
+        assert_eq!(remap_forex(&[at(ForexTarget::Line(1))], &[0, 2]), None);
+        assert_eq!(remap_forex(&[at(ForexTarget::Bill(1, 0))], &[0, 2]), None);
+    }
 }

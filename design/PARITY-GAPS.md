@@ -2212,6 +2212,13 @@ Credit (`ledgerly_reports::print_text` places the engine's figures only).
   foreign amounts' line positions when TDS lines are taken off (`strip_duty_lines`); TDS on the
   gross foreign amount at the latest TT buying rate on or before the deduction date (refused when
   there is none), the year's earlier forex sums valued the same way; then the posting and screen.
+  Round s51 (step 2): when TDS or TCS lines are taken off to be worked again, the voucher's
+  foreign amounts now follow their lines' new positions (before, a dollar figure stayed at its old
+  position and fell on whatever line moved there); a foreign amount on the TDS or TCS line itself,
+  and TCS that changes the rupee amount of a line held in a foreign currency (the buyer's, which
+  kept its dollar figure as typed), are refused with their own reason; a re-save with the same TCS
+  keeps the line as entered (`ledgerly-api/tests/s51_tcs_forex.rs`, unit tests in
+  `ledgerly-api/src/tds/voucher.rs`).
 - **DELIBERATE** (round s50) a rate of exchange also holds a TT buying rate (for TDS), the State
   Bank of India's telegraphic transfer buying rate for the date that rule 207 works TDS at; it is
   Ledgerly's own field beside the product's Std, Selling and Buying Rates
