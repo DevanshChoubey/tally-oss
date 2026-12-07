@@ -428,11 +428,12 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   s.16(4) limit is 30 November after its financial year, shown with "or the annual return if
   furnished earlier", because the books do not record the annual return's date. Sources: CGST
   Act s.16 and CGST Rules Rule 37 on the CBIC tax information portal, read 2026-11-27.
-- **FIX** an app capture of the mock's `gst.unpaid-bills-due`: the capture harness runs on
-  the sample's fixed day, 21 Nov 2026, before any 180th day. The due rows are checked by
-  `s23_unpaid_bills_screen` (`after_the_180_days_each_row_shows_its_reversal`, 15 Jun 2027) instead.
-  Round s32 audit: the capture harness can hold a later day: our own feature, not a missing source;
-  it waits for a round.
+- **FIXED (round s30, line corrected round s44)** an app capture of the mock's
+  `gst.unpaid-bills-due`: the shot in `examples/s30/mod.rs` pushes the unpaid bills screen on
+  15 Jun 2027 over the monthly-filing sample, and its capture has been in
+  `design/app-captures/*/gst.unpaid-bills-due.webp` since 29fb30ae; this line was left as FIX.
+  Recaptured round s44: the rows match the mock's. Its breadcrumb is "Home > Unpaid bills",
+  without the mock's "GST returns" step, as the screen is put on the stack directly.
 - **FIX** the 180-day reversal and the s.16(4)/(5) limit as GSTR-3B table 4(B)(2) and 4(D)
   rows, and the common-credit attribution (Rules 42, 43) as 4(B)(1) rows: the engine works Rules
   42 and 43 out (`ledgerly_gst::itc_conditions`), engine-only, but the books hold no T1-T4 split
@@ -988,7 +989,10 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   six capture shots (both reports in three themes, debug build, app start included). A table of
   figures alone in more columns than the card holds at 96 points scrolls sideways rather than
   cutting its figures short (`generic.rs` `NARROW_FIGURE`, test `s43_wide`, seen failing). Mock
-  state `trial-balance.daily` (round s44) shows a Daily table.
+  state `trial-balance.daily` (round s44) shows a Daily table; a table that scrolls sideways keeps its
+  label column at 200 px so a ledger's name stays whole, as the mock's does (`generic.rs`
+  `ordered_spans` `fill_min`, test `s43_wide::a_table_that_scrolls_sideways_keeps_its_label_wide`,
+  seen failing: `s44-seen-failing/wide-label.log`).
 - **NOT BUILT** Auto Column's Weekly, Fortnightly and 4 Week Month choices. The Balance Sheet
   page and the Cash Flow page (help.tallysolutions.com/tally-prime/accounting-financial-reports/cash-flow-and-projection-report-tally/,
   read 2026-12-07) name weekly and fortnightly columns, and the Tally.ERP 9 Group Outstandings
