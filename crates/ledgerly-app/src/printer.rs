@@ -35,6 +35,38 @@ pub fn configured() -> Option<Spooler> {
     CONFIGURED.get().cloned().unwrap_or_else(Spooler::system)
 }
 
+/// Why the print service gave no answer (round s50). Only [`PrintServiceError::Said`] holds
+/// text that is not ours: the service's own words, when it ran and answered. The rest are put
+/// into words by [`PrintServiceError::words`] in the language of the screen that shows them, on
+/// its own thread (the service is asked on a file thread, which draws nothing).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PrintServiceError {
+    /// This system has no print service Ledgerly can ask (Windows).
+    NoSystem,
+    /// The service's program is not installed (not found on the search path).
+    NotInstalled,
+    /// The service's program was found but could not be started.
+    NotStarted,
+    /// The service stopped before it answered.
+    Lost,
+    /// The service ran and refused, in its own words.
+    Said(String),
+}
+
+impl PrintServiceError {
+    /// The words to show, in the current language ([`crate::i18n::current`]).
+    #[must_use]
+    pub fn words(&self) -> String {
+        match self {
+            Self::NoSystem => crate::i18n::t("print.device.no_system"),
+            Self::NotInstalled => crate::i18n::t("print.device.not_installed"),
+            Self::NotStarted => crate::i18n::t("print.device.not_started"),
+            Self::Lost => crate::i18n::t("print.device.lost"),
+            Self::Said(said) => said.clone(),
+        }
+    }
+}
+
 /// The printers a print service offers.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Printers {
@@ -75,8 +107,8 @@ impl Spooler {
     /// The printers the service offers, the default first.
     ///
     /// # Errors
-    /// The words to show when the service cannot be asked (not installed, or not running).
-    pub fn printers(&self) -> Result<Printers, String> {
+    /// Why the service could not be asked (not installed, or not running).
+    pub fn printers(&self) -> Result<Printers, PrintServiceError> {
         let listed = run(&self.lpstat, &["-e"], None)?;
         // `lpstat -d` answers "no system default destination" with success; a failure here
         // only means there is no default to put first.
@@ -91,7 +123,12 @@ impl Spooler {
     ///
     /// # Errors
     /// The service's own words when it refused the job, or why it could not be asked.
-    pub fn send(&self, printer: &str, title: &str, pdf: &[u8]) -> Result<Option<String>, String> {
+    pub fn send(
+        &self,
+        printer: &str,
+        title: &str,
+        pdf: &[u8],
+    ) -> Result<Option<String>, PrintServiceError> {
         let args = send_args(printer, title);
         let args: Vec<&str> = args.iter().map(String::as_str).collect();
         let out = run(&self.lp, &args, Some(pdf))?;
@@ -155,8 +192,13 @@ fn order(mut names: Vec<String>, default: Option<String>) -> Printers {
 }
 
 /// Runs `program` with `args` (and `input` on its standard input) and returns what it wrote, or
-/// its own words when it failed.
-fn run(program: &PathBuf, args: &[&str], input: Option<&[u8]>) -> Result<String, String> {
+/// its own words when it failed. The operating system's errors are never shown: they are in
+/// English whatever the screen's language.
+fn run(
+    program: &PathBuf,
+    args: &[&str],
+    input: Option<&[u8]>,
+) -> Result<String, PrintServiceError> {
     let mut child = Command::new(program)
         .args(args)
         .env("LC_ALL", "C")
@@ -169,30 +211,32 @@ fn run(program: &PathBuf, args: &[&str], input: Option<&[u8]>) -> Result<String,
         .stderr(Stdio::piped())
         .spawn()
         .map_err(|e| {
-            crate::i18n::tf(
-                "print.device.no_service",
-                &[
-                    ("program", &program.display().to_string()),
-                    ("error", &e.to_string()),
-                ],
-            )
+            if e.kind() == std::io::ErrorKind::NotFound {
+                PrintServiceError::NotInstalled
+            } else {
+                PrintServiceError::NotStarted
+            }
         })?;
     if let Some(bytes) = input
         && let Some(mut stdin) = child.stdin.take()
     {
-        stdin.write_all(bytes).map_err(|e| e.to_string())?;
+        stdin
+            .write_all(bytes)
+            .map_err(|_e| PrintServiceError::Lost)?;
     }
-    let out = child.wait_with_output().map_err(|e| e.to_string())?;
+    let out = child
+        .wait_with_output()
+        .map_err(|_e| PrintServiceError::Lost)?;
     let stdout = String::from_utf8_lossy(&out.stdout).into_owned();
     if out.status.success() {
         Ok(stdout)
     } else {
         let said = String::from_utf8_lossy(&out.stderr).trim().to_owned();
-        Err(if said.is_empty() {
+        Err(PrintServiceError::Said(if said.is_empty() {
             stdout.trim().to_owned()
         } else {
             said
-        })
+        }))
     }
 }
 
@@ -230,5 +274,19 @@ mod tests {
             Some("Office_Laser".to_owned()),
         );
         assert_eq!(printers.names, vec!["Office_Laser", "Accounts_Inkjet"]);
+    }
+
+    // provenance: derived: a program that is not on the disk is a service not installed.
+    #[test]
+    fn a_program_that_is_not_there_is_a_service_not_installed() {
+        let missing = Spooler::with_commands(
+            PathBuf::from("/nonexistent-ledgerly/lp"),
+            PathBuf::from("/nonexistent-ledgerly/lpstat"),
+        );
+        assert_eq!(missing.printers(), Err(PrintServiceError::NotInstalled));
+        assert_eq!(
+            missing.send("Office_Laser", "t", b"%PDF"),
+            Err(PrintServiceError::NotInstalled)
+        );
     }
 }

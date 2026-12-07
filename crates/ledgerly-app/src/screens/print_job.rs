@@ -17,7 +17,7 @@ use std::sync::mpsc::{Receiver, TryRecvError};
 use ledgerly_api::{Api, PrintSetup, PrintedDocument};
 use ledgerly_core::Outcome;
 
-use crate::printer::{Printers, Spooler};
+use crate::printer::{PrintServiceError, Printers, Spooler};
 use crate::screens::print_preview::{self, PreviewAction, PrintForm, PrinterState};
 use crate::screens::report_view::{Notice, export_file_name};
 use crate::screens::wire::{Done, Latest, unsupported_text};
@@ -122,7 +122,7 @@ fn write_pdf(path: &Path, bytes: &[u8]) -> Result<(), String> {
 
 /// What a send to a printer answers: the printer and the request the service gave, or the
 /// service's own words when it refused.
-type SendAnswer = Result<(String, Option<String>), String>;
+type SendAnswer = Result<(String, Option<String>), PrintServiceError>;
 
 /// The print service side of a job (round s49): the service, its printers, a job being sent.
 #[derive(Default)]
@@ -130,9 +130,10 @@ struct Device {
     /// The print service; `None` where there is none to ask.
     spooler: Option<Spooler>,
     /// The printers being asked for.
-    listing: Option<Receiver<Result<Printers, String>>>,
+    /// (The file thread's own error is never set: the service's answer is the inner result.)
+    listing: Option<Receiver<Result<Result<Printers, PrintServiceError>, String>>>,
     /// A job being sent.
-    sending: Option<Receiver<SendAnswer>>,
+    sending: Option<Receiver<Result<SendAnswer, String>>>,
     /// Print was asked for in the preview; the job starts on the next tick.
     wanted: bool,
 }
@@ -417,7 +418,7 @@ impl PrintJob {
         if let Some(outcome) = self.device.sending.as_ref().map(Receiver::try_recv) {
             return Some(match outcome {
                 Err(TryRecvError::Empty) => None,
-                Ok(Ok((printer, request))) => {
+                Ok(Ok(Ok((printer, request)))) => {
                     self.device.sending = None;
                     Some(Notice::Info(match request {
                         Some(request) => crate::i18n::tf(
@@ -434,14 +435,14 @@ impl PrintJob {
                         ),
                     }))
                 }
-                Ok(Err(said)) => {
+                Ok(Ok(Err(said))) => {
                     self.device.sending = None;
                     Some(Notice::Error(crate::i18n::tf(
                         "print.device.failed",
-                        &[("title", &self.title), ("said", &said)],
+                        &[("title", &self.title), ("said", &said.words())],
                     )))
                 }
-                Err(TryRecvError::Disconnected) => {
+                Ok(Err(_)) | Err(TryRecvError::Disconnected) => {
                     self.device.sending = None;
                     Some(Notice::Error(crate::i18n::t("print.file_thread_lost")))
                 }
@@ -455,17 +456,20 @@ impl PrintJob {
             let title = self.title.clone();
             return Some(
                 match spawn_file_job(move || {
-                    spooler
+                    Ok(spooler
                         .send(&printer, &title, &doc.pdf)
-                        .map(|request| (printer, request))
+                        .map(|request| (printer, request)))
                 }) {
                     Ok(rx) => {
                         self.device.sending = Some(rx);
                         None
                     }
-                    Err(e) => Some(Notice::Error(crate::i18n::tf(
+                    Err(_not_started) => Some(Notice::Error(crate::i18n::tf(
                         "print.device.failed",
-                        &[("title", &self.title), ("said", &e)],
+                        &[
+                            ("title", &self.title),
+                            ("said", &PrintServiceError::NotStarted.words()),
+                        ],
                     ))),
                 },
             );
@@ -478,8 +482,8 @@ impl PrintJob {
         if let Some(rx) = self.device.listing.as_ref() {
             let answer = match rx.try_recv() {
                 Err(TryRecvError::Empty) => return,
-                Ok(answer) => answer,
-                Err(TryRecvError::Disconnected) => Err(crate::i18n::t("print.file_thread_lost")),
+                Ok(Ok(answer)) => answer,
+                Ok(Err(_)) | Err(TryRecvError::Disconnected) => Err(PrintServiceError::Lost),
             };
             self.device.listing = None;
             match answer {
@@ -495,12 +499,14 @@ impl PrintJob {
             return;
         }
         let Some(spooler) = self.device.spooler.clone() else {
-            self.form.printers = PrinterState::NoService(crate::i18n::t("print.device.no_system"));
+            self.form.printers = PrinterState::NoService(PrintServiceError::NoSystem);
             return;
         };
-        match spawn_file_job(move || spooler.printers()) {
+        match spawn_file_job(move || Ok(spooler.printers())) {
             Ok(rx) => self.device.listing = Some(rx),
-            Err(e) => self.form.printers = PrinterState::NoService(e),
+            Err(_not_started) => {
+                self.form.printers = PrinterState::NoService(PrintServiceError::NotStarted);
+            }
         }
     }
 
@@ -545,16 +551,17 @@ pub fn viewer_command_for(os: &str, path: &Path) -> (String, Vec<String>) {
 /// A message when the viewer cannot be started (for example, no viewer is installed).
 pub fn open_in_viewer(path: &Path) -> Result<(), String> {
     let (program, args) = viewer_command(path);
-    std::process::Command::new(&program)
-        .args(&args)
+    open_with(&program, &args)
+}
+
+/// Starts `program` with `args` without waiting. The operating system's error is not shown: it
+/// is in English whatever the screen's language (round s50).
+fn open_with(program: &str, args: &[String]) -> Result<(), String> {
+    std::process::Command::new(program)
+        .args(args)
         .spawn()
         .map(|_child| ())
-        .map_err(|e| {
-            crate::i18n::tf(
-                "print.open_failed",
-                &[("program", &program), ("error", &e.to_string())],
-            )
-        })
+        .map_err(|_e| crate::i18n::t("print.open_failed"))
 }
 
 #[cfg(test)]
@@ -663,5 +670,16 @@ mod tests {
         let (program, args) = viewer_command_for("windows", path);
         assert_eq!(program, "explorer.exe");
         assert_eq!(args, vec![r"C:\Books\Q1 & Q2.pdf".to_owned()]);
+    }
+
+    // Round s50: the operating system's error is in English whatever the screen's language, so
+    // a viewer that cannot be started is said in our own words only.
+    // provenance: derived: the catalog's own words (assets/i18n/en.toml).
+    #[test]
+    fn a_viewer_that_cannot_be_started_is_said_in_our_own_words() {
+        let why = open_with("/nonexistent-ledgerly/xdg-open", &["a.pdf".to_owned()]).unwrap_err();
+        assert_eq!(why, crate::i18n::t("print.open_failed"));
+        assert!(!why.contains("os error"), "{why}");
+        assert!(!why.contains("nonexistent"), "{why}");
     }
 }

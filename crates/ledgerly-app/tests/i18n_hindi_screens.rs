@@ -427,6 +427,15 @@ fn key(k: egui::Key, modifiers: egui::Modifiers) -> egui::Event {
 /// key bar around them. Every text the shell paints on the way is collected.
 fn walk_shell(code: &str) -> (Vec<Drawn>, BTreeSet<String>) {
     use egui::{Key, Modifiers};
+    // Round s50: the print preview asks the print service; the walk must not depend on whether
+    // this machine has one (CI runners have no CUPS). A service whose programs are not installed
+    // is used on every machine, so the preview always shows that case, in the walk's language.
+    let _first = ledgerly_app::printer::use_for_this_process(Some(
+        ledgerly_app::printer::Spooler::with_commands(
+            std::path::PathBuf::from("/nonexistent-ledgerly/lp"),
+            std::path::PathBuf::from("/nonexistent-ledgerly/lpstat"),
+        ),
+    ));
     let api = sample("i18n_hindi_walk");
     let books = match api.books() {
         Ok(Outcome::Value(b)) => b,

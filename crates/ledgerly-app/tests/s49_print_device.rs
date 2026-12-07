@@ -287,5 +287,32 @@ fn with_no_print_service_the_card_says_why() {
         &ctx,
         "Printing on paper needs the system's print service, which could not be asked:",
     );
-    assert!(text.contains("could not be run"), "{text}");
+    // Round s50 changed this assertion (it was `contains("could not be run")`, our English
+    // wrapper around the operating system's error): a missing service is now our own message.
+    assert!(
+        text.contains("the system's print service is not installed on this computer"),
+        "{text}"
+    );
+}
+
+// Round s50 (CI failure on runners without CUPS): the print service is asked on a file thread,
+// which drew our own English wrapper ("lpstat could not be run (No such file or directory (os
+// error 2))") into a Hindi screen. A print service that is not installed is our own message,
+// in the language of the screen, with no operating-system text.
+// provenance: derived: the words are the catalog's own (assets/i18n/hi.toml).
+#[test]
+fn a_print_service_that_is_not_installed_is_said_in_the_screens_language() {
+    let dir = dir("not-installed-hi");
+    let worker = worker(&dir);
+    let ctx = egui::Context::default();
+    let hi = ledgerly_app::i18n::Catalog::builtin().unwrap().tr("hi");
+    ledgerly_app::i18n::set_current(&hi);
+    let missing = Spooler::with_commands(dir.join("no-lp"), dir.join("no-lpstat"));
+    let mut job = PrintJob::with_picker(Box::new(|_| None)).with_spooler(Some(missing));
+    let words = hi.t("print.device.not_installed");
+    let text = open_preview(&mut job, &worker, &ctx, &words);
+    ledgerly_app::i18n::set_current(&ledgerly_app::i18n::Tr::default());
+    assert!(!text.contains("could not be run"), "{text}");
+    assert!(!text.contains("os error"), "{text}");
+    assert!(!text.contains("no-lpstat"), "{text}");
 }

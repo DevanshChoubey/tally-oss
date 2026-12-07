@@ -60,8 +60,8 @@ pub enum PrinterState {
     Asking,
     /// The printers it offers (none when no printer is set up).
     Found(crate::printer::Printers),
-    /// It could not be asked, and why.
-    NoService(String),
+    /// It could not be asked, and why (put into words when drawn, in the screen's language).
+    NoService(crate::printer::PrintServiceError),
 }
 
 /// The settings as typed in the card: text the user edits, read into a [`PrintSetup`] only when
@@ -497,7 +497,7 @@ fn draw_side(
         let note = match &form.printers {
             PrinterState::Found(p) if !p.names.is_empty() => crate::i18n::t("print.device.note"),
             PrinterState::NoService(why) => {
-                crate::i18n::tf("print.device.note_no_service", &[("why", why)])
+                crate::i18n::tf("print.device.note_no_service", &[("why", &why.words())])
             }
             PrinterState::Asking | PrinterState::Found(_) => {
                 crate::i18n::t("print.device.note_none")
