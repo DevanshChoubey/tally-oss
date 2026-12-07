@@ -100,9 +100,49 @@
 # sl.5 (lottery: no tariff entry), sl.6 (used vehicles, seized and confiscated goods, old and used
 # goods, waste and scrap from the government: "Any Chapter") and sl.7 (Priority Sector Lending
 # Certificates: "Any Chapter"), which no HSN prefix can express; s.9(4) (Notification No.
-# 7/2019-CT(R), promoters); and every date before 18 July 2022: the index starts on the day
-# 05/2022-CT(R) came into force, so earlier dates are Unsupported.
+# 7/2019-CT(R), promoters); and every date before 1 October 2019: the index starts on the day
+# 22/2019-CT(R) came into force, so earlier dates are Unsupported. Not read for those dates:
+# 8/2017-CT(R) and 38/2017-CT(R) (s.9(4) purchases from unregistered suppliers, 1.7.2017 to
+# 12.10.2017 and the exemption after), 29/2018-CT(R) (1.1.2019), 05/2019-CT(R) (1.4.2019), and their
+# IT(R) twins.
+#
+# Round s45, read on 2026-12-07 (WebFetch, pdftotext on the copies fetched):
+#   13/2017-CT(R) as published 28.6.2017 <https://cbic-gst.gov.in/hindi/pdf/central-tax-rate/Notification13-CGST.pdf>;
+#   22/2017-CT(R) 22.8.2017 <https://cbic-gst.gov.in/hindi/pdf/central-tax-rate/Notification22-CGST.pdf>
+#     and 22/2017-IT(R) <https://cbic-gst.gov.in/hindi/pdf/integrated-tax-rate/Notification22-IGST-rate.pdf>:
+#     sl.1 (IT sl.2) column (2) gains ", who has not paid central tax at the rate of 6%," (IT: "integrated
+#     tax at the rate of 12%"); no commencement clause;
+#   22/2019-CT(R) 30.9.2019, from 1.10.2019 <https://gstcouncil.gov.in/sites/default/files/2024-05/download_2024-05-17t162508.123.pdf>:
+#     substitutes sl.9, inserts sl.9A, sl.15 (renting of a motor vehicle, supplier "paying central tax
+#     at the rate of 2.5%") and sl.16; its note names 5/2019-CT(R) as the amendment before it;
+#   29/2019-CT(R) 31.12.2019 <https://gstcouncil.gov.in/sites/default/files/2024-05/download_2024-05-17t162836.534.pdf>:
+#     substitutes sl.15 only; Circular No. 130/49/2019-GST of 31.12.2019, para 6
+#     <https://gstcouncil.gov.in/sites/default/files/2024-06/circular-cgst-130-new.pdf>: the
+#     amendment is clarificatory and applies to 1.10.2019 to 31.12.2019 as well;
+#   05/2022-CT(R) <https://cbic-gst.gov.in/pdf/central-tax-rate/05_2022-ctr-eng.pdf> and 05/2022-IT(R)
+#     <https://cbic-gst.gov.in/pdf/integrated-tax-rate/05-2022-itr-eng.pdf>, from 18.7.2022: omit the
+#     6% (12%) words, add the forward-charge proviso, amend sl.5 (IT sl.6), insert sl.5AA (IT sl.6AA);
+#     their notes name 29/2019-CT(R) and 28/2019-IT(R) (31.12.2019) as the amendments before them.
+#   So from 1.10.2019 to 17.7.2022 the built classes read as from 18.7.2022, except sl.1 (the 6%
+#   words, no proviso) and sl.5AA (absent). 28/2019-IT(R) and 21/2019-IT(R) themselves could not be
+#   opened (404 on CBIC's links); their CT twins were read and the circular speaks of GST.
 version = "2026.1-rcm"
+
+[[entry]]
+id = "rcm.classes"
+effective_from = "2019-10-01"
+effective_to = "2021-09-30"
+legal_ref = "Notification No. 13/2017-CT(R) and 10/2017-IT(R) as amended up to 22/2019-CT(R) and 21/2019-IT(R) (29/2019-CT(R) and 28/2019-IT(R) clarificatory, Circular No. 130/49/2019-GST); Notification No. 4/2017-CT(R) and 4/2017-IT(R) as amended up to 11/2018"
+[entry.params]
+ids = "gta,legal,arbitral,sponsorship,security,motor_vehicle_rental,cashew,bidi_leaves,tobacco_leaves,silk_yarn,raw_cotton"
+
+[[entry]]
+id = "rcm.classes"
+effective_from = "2021-10-01"
+effective_to = "2022-07-17"
+legal_ref = "Notification No. 13/2017-CT(R) and 10/2017-IT(R) as amended up to 29/2019-CT(R) and 28/2019-IT(R); Notification No. 4/2017-CT(R) and 4/2017-IT(R) as amended up to 10/2021"
+[entry.params]
+ids = "gta,legal,arbitral,sponsorship,security,motor_vehicle_rental,cashew,bidi_leaves,tobacco_leaves,mint_oils,silk_yarn,raw_cotton"
 
 [[entry]]
 id = "rcm.classes"
@@ -133,6 +173,20 @@ ids = "gta,legal,arbitral,sponsorship,security,motor_vehicle_rental,residential_
 # The second proviso (05/2022, from 18.7.2022): not where the supplier is registered, has opted to
 # pay tax under forward charge and issues a tax invoice charging tax with the Annexure III
 # declaration. The books show that by the tax on the supplier's invoice (`forward_charge = any_tax`).
+# Before 18.7.2022 (22/2017-CT(R) and 22/2017-IT(R), from 22.8.2017): "goods transport agency (GTA),
+# who has not paid central tax at the rate of 6%" (IT: "integrated tax at the rate of 12%"). A GTA
+# invoice charging 12% in all is outside the entry; one charging any other rate is not.
+[[entry]]
+id = "rcm.class.gta"
+effective_from = "2019-10-01"
+effective_to = "2022-07-17"
+legal_ref = "Notification No. 13/2017-CT(R) sl.1 and 10/2017-IT(R) sl.2, as amended by 22/2017-CT(R) and 22/2017-IT(R) (\"who has not paid central tax at the rate of 6%\")"
+[entry.params]
+hsn_prefixes = "996791"
+supplier = "any"
+recipient = "registered"
+forward_charge = "rate:12"
+
 [[entry]]
 id = "rcm.class.gta"
 effective_from = "2022-07-18"
@@ -149,7 +203,7 @@ forward_charge = "any_tax"
 # entity. Who the supplier is cannot be read from the books.
 [[entry]]
 id = "rcm.class.legal"
-effective_from = "2022-07-18"
+effective_from = "2019-10-01"
 legal_ref = "Notification No. 13/2017-CT(R) sl.2 and 10/2017-IT(R) sl.3, as corrected by the corrigenda of 25 September 2017"
 [entry.params]
 hsn_prefixes = "998211,998212,998213,998214,998216"
@@ -159,7 +213,7 @@ requires = "the supplier is an individual advocate (including a senior advocate)
 
 [[entry]]
 id = "rcm.class.arbitral"
-effective_from = "2022-07-18"
+effective_from = "2019-10-01"
 legal_ref = "Notification No. 13/2017-CT(R) sl.3 and 10/2017-IT(R) sl.4"
 [entry.params]
 hsn_prefixes = "998215"
@@ -172,7 +226,7 @@ requires = "the supplier is an arbitral tribunal"
 # An LLP is a partnership firm for this notification (Explanation (e), inserted by 22/2017).
 [[entry]]
 id = "rcm.class.sponsorship"
-effective_from = "2022-07-18"
+effective_from = "2019-10-01"
 effective_to = "2025-01-15"
 legal_ref = "Notification No. 13/2017-CT(R) sl.4 and 10/2017-IT(R) sl.5"
 [entry.params]
@@ -195,7 +249,7 @@ requires = "the supplier is not a body corporate"
 # only for s.51 and composition recipients; the engine charges neither.
 [[entry]]
 id = "rcm.class.security"
-effective_from = "2022-07-18"
+effective_from = "2019-10-01"
 legal_ref = "Notification No. 13/2017-CT(R) sl.14 and 10/2017-IT(R) sl.16, inserted by 29/2018-CT(R) and 30/2018-IT(R) from 1 January 2019"
 [entry.params]
 hsn_prefixes = "998525"
@@ -210,9 +264,9 @@ requires = "the service is the supply of security personnel and the supplier is 
 # 12% IGST).
 [[entry]]
 id = "rcm.class.motor_vehicle_rental"
-effective_from = "2022-07-18"
+effective_from = "2019-10-01"
 effective_to = "2026-10-31"
-legal_ref = "Notification No. 13/2017-CT(R) sl.15 and 10/2017-IT(R) sl.17, as substituted by 29/2019-CT(R) and 28/2019-IT(R)"
+legal_ref = "Notification No. 13/2017-CT(R) sl.15 and 10/2017-IT(R) sl.17, as substituted by 29/2019-CT(R) and 28/2019-IT(R) (from 1 October 2019 by Circular No. 130/49/2019-GST, para 6)"
 [entry.params]
 hsn_prefixes = "996601"
 supplier = "any"

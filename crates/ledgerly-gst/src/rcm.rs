@@ -380,7 +380,7 @@ fn evaluate(
 /// from the rates could be a wrong number. `None` when the voucher charges tax (the supplier's
 /// forward charge, see the module docs) or when no line matches a class. When `rules` has no
 /// `rcm.classes` entry on its date but the pack lists classes on other dates (`pack_has_list`;
-/// before 18 July 2022 in the shipped pack), a voucher that posts no GST on a taxable line is
+/// before 1 October 2019 in the shipped pack), a voucher that posts no GST on a taxable line is
 /// `Unsupported` (round s44): whether it was under reverse charge is not known, and a credit
 /// computed from the rates could be one no supplier charged. A pack with no class list at all
 /// gives `None`, as before (the caller says so).

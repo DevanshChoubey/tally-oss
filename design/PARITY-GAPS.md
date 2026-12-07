@@ -249,12 +249,20 @@ Classes:
 Sources for this section are cited in `crates/ledgerly-gst/packs/rcm.toml` and the module docs;
 notifications were read on CBIC's tax information portal on 2026-11-27.
 
-- **FIX** reverse charge before 18 July 2022: the class index of `packs/rcm.toml` starts the day
-  05/2022-CT(R) came into force (GTA forward-charge option, sl.5AA). Earlier purchases are
-  Unsupported; the earlier text of sl.1 ("who has not paid central tax at the rate of 6%") and s.9(4)
-  (Notifications 8/2017, 38/2017, 10/2018, 12/2018, 22/2018-CT(R)) were not read.
-  Round s32 audit: the source is public and was not read; reading it and building this waits for a
-  round.
+- **FIXED (round s45)** reverse charge from 1 October 2019 to 17 July 2022: the class index of
+  `packs/rcm.toml` now starts on 1.10.2019 (22/2019-CT(R)). sl.1 before 18.7.2022 reads "GTA, who has
+  not paid central tax at the rate of 6%" (22/2017-CT(R); IT: 12%), so a GTA invoice at 12% is forward
+  charge and one at another rate is Unsupported; sl.5AA (residential dwelling) is absent before
+  18.7.2022; sl.15 reads as clarified by 29/2019-CT(R) from 1.10.2019 (Circular No. 130/49/2019-GST
+  para 6). Read 2026-12-07 on CBIC's and the GST Council's sites (URLs in the pack header). Tests:
+  `s23_rcm_classes.rs` "before_18_july_2022_*", `renting_a_*_before_18_july_2022_*`,
+  `renting_a_cab_from_1_october_2019_*`.
+- **FIX** reverse charge before 1 October 2019: earlier purchases are Unsupported. Public, not yet read:
+  8/2017-CT(R) (s.9(4): purchases from unregistered suppliers above Rs 5,000 a day, 1.7.2017 to
+  12.10.2017), 38/2017-CT(R) and its extensions, 29/2018-CT(R) (1.1.2019), 05/2019-CT(R) (1.4.2019),
+  and the IT(R) twins; 21/2019-IT(R) and 28/2019-IT(R) gave 404 on CBIC's links (their CT twins were
+  read). Charging nothing in the s.9(4) window would be a wrong number, so it stays Unsupported until
+  these are read and built.
 - **DELIBERATE** reverse-charge classes whose supply the books cannot identify: 13/2017-CT(R) sl.5 and
   5A (government services, any SAC), 5B and 5C (TDR, FSI and long-term lease to a promoter), 6
   (director's services: no SAC), 7 (insurance agent: SAC 997161 also covers brokers), 8 (recovery

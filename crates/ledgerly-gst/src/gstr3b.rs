@@ -113,7 +113,7 @@
 //! purchase of the period, decided or not, is listed in [`Gstr3bWorking::reverse_charge_purchases`].
 //!
 //! When the pack has no `rcm.classes` entry on a purchase's date (the bundled list starts on
-//! 18 July 2022), an unmarked purchase from a registered supplier is taken as forward charge.
+//! 1 October 2019), an unmarked purchase that posts no GST on a taxable line is `Unsupported` (round s44).
 //!
 //! # Not decided (the result is `Unsupported`)
 //!
