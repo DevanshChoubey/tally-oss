@@ -818,6 +818,7 @@ impl Screen for ImportScreen {
         if self.check.preview_open() {
             // index.html:2547, the preview's key bar.
             return vec![
+                KeyHint::new("P", tr.lit("Print")),
                 KeyHint::new("Ctrl+P", tr.lit("Save as PDF")),
                 KeyHint::new("Esc", tr.lit("Close")),
             ];

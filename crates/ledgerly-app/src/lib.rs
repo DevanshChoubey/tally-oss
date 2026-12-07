@@ -16,6 +16,7 @@ pub mod open_company;
 pub mod palette;
 pub mod paths;
 pub mod permits;
+pub mod printer;
 pub mod recent;
 pub mod release;
 pub mod screens;

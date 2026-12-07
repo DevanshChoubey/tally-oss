@@ -150,6 +150,9 @@ pub struct ParticularRow {
     pub ledger_text: String,
     /// The amount, in rupees.
     pub amount_text: String,
+    /// The line's cost centres as typed (round s49, the `cost` module), when its ledger takes
+    /// them.
+    pub cost: Vec<super::CostPart>,
 }
 
 impl ParticularRow {
@@ -854,11 +857,26 @@ impl InvoiceDraft {
             let ledger = row
                 .ledger
                 .ok_or(InvoiceError::Missing { field: "a ledger" })?;
+            // Round s49: the particular's cost centres, when its ledger takes them. A line being
+            // typed (lenient) shows its tax without them.
+            let takes_cost = masters
+                .ledgers
+                .get(&ledger)
+                .is_some_and(|l| l.cost_centres_applicable);
+            let cost = if takes_cost {
+                match super::cost::line_cost(masters, &row.cost, index.saturating_add(1), true) {
+                    Ok(cost) => cost,
+                    Err(_) if lenient => Vec::new(),
+                    Err(e) => return Err(e),
+                }
+            } else {
+                Vec::new()
+            };
             lines.push(LedgerLine {
                 ledger,
                 amount: SignedAmount { amount, side },
                 bills: Vec::new().into(),
-                cost: Vec::new().into(),
+                cost: cost.into(),
                 bank: None,
                 ineligible_itc: None,
             });
@@ -901,7 +919,12 @@ impl InvoiceDraft {
                         .get(&account)
                         .is_some_and(|l| l.cost_centres_applicable);
                     if takes_cost {
-                        match super::cost::line_cost(masters, row, index.saturating_add(1)) {
+                        match super::cost::line_cost(
+                            masters,
+                            &row.cost,
+                            index.saturating_add(1),
+                            false,
+                        ) {
                             Ok(cost) => line.refs.cost = cost.into(),
                             Err(_) if lenient => {}
                             Err(e) => return Err(e),

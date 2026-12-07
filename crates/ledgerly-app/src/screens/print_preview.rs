@@ -49,6 +49,19 @@ pub enum PreviewAction {
     Update,
     /// Close the preview (Esc or the button).
     Close,
+    /// Send the pages to the chosen printer (P or the button; round s49).
+    Print,
+}
+
+/// What the print service said about its printers (round s49).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PrinterState {
+    /// The service is being asked.
+    Asking,
+    /// The printers it offers (none when no printer is set up).
+    Found(crate::printer::Printers),
+    /// It could not be asked, and why.
+    NoService(String),
 }
 
 /// The settings as typed in the card: text the user edits, read into a [`PrintSetup`] only when
@@ -66,6 +79,10 @@ pub struct PrintForm {
     /// "Show base & foreign currency for total": `None` when the document has no amount in a
     /// foreign currency, so the switch is not shown; else whether it is on (off at first).
     pub base_and_foreign_total: Option<bool>,
+    /// The printers the system offers (round s49).
+    pub printers: PrinterState,
+    /// The printer chosen in the card: the default at first.
+    pub printer: Option<String>,
 }
 
 impl Default for PrintForm {
@@ -76,6 +93,8 @@ impl Default for PrintForm {
             first_page: "1".to_owned(),
             pages: String::new(),
             base_and_foreign_total: None,
+            printers: PrinterState::Asking,
+            printer: None,
         }
     }
 }
@@ -153,11 +172,15 @@ pub fn draw_busy(ui: &mut Ui) {
     ui.add_space(12.0);
 }
 
-/// The keys of the preview this frame: Ctrl+P saves, Enter updates, Esc closes.
+/// The keys of the preview this frame: Ctrl+P saves, P prints when no field of the card is being
+/// typed in, Enter updates, Esc closes.
 fn read_keys(ui: &Ui) -> PreviewAction {
+    let typing = ui.ctx().egui_wants_keyboard_input();
     ui.ctx().input_mut(|i| {
         if i.consume_key(Modifiers::COMMAND, Key::P) {
             PreviewAction::Save
+        } else if !typing && i.consume_key(Modifiers::NONE, Key::P) {
+            PreviewAction::Print
         } else if i.consume_key(Modifiers::NONE, Key::Enter) {
             PreviewAction::Update
         } else if i.consume_key(Modifiers::NONE, Key::Escape) {
@@ -431,12 +454,15 @@ fn draw_side(
         } else {
             doc.pages.len().to_string()
         };
+        let printer_words = match &form.printers {
+            PrinterState::Asking => crate::i18n::t("print.device.asking"),
+            PrinterState::Found(p) if p.names.is_empty() => crate::i18n::t("print.device.none"),
+            PrinterState::Found(_) => String::new(),
+            PrinterState::NoService(_) => crate::i18n::t("print.device.none"),
+        };
         for (label, value) in [
             (crate::i18n::lit("Pages"), shown),
-            (
-                crate::i18n::lit("Destination"),
-                crate::i18n::lit("PDF file"),
-            ),
+            (crate::i18n::t("print.device.printer"), printer_words),
         ] {
             // One row of the mock's `table.t`: the caption, the value and a hairline under it.
             ui.allocate_ui_with_layout(
@@ -453,7 +479,13 @@ fn draw_side(
                             ui.label(para_text(&label, TEXT_BODY, t.text_2));
                         },
                     );
-                    ui.label(para_text(&value, TEXT_BODY, t.text));
+                    if value.is_empty()
+                        && let PrinterState::Found(found) = &form.printers
+                    {
+                        draw_printer_choice(ui, found, &mut form.printer);
+                    } else {
+                        ui.label(para_text(&value, TEXT_BODY, t.text));
+                    }
                 },
             );
             let y = ui.cursor().min.y;
@@ -462,14 +494,16 @@ fn draw_side(
                 .hline(x0..=x0 + inner, y, Stroke::new(1.0, t.border));
         }
         ui.add_space(8.0);
-        para(
-            ui,
-            &crate::i18n::lit(
-                "Paper printing is not built yet. The PDF is written to a folder you choose.",
-            ),
-            TEXT_META,
-            t.text_3,
-        );
+        let note = match &form.printers {
+            PrinterState::Found(p) if !p.names.is_empty() => crate::i18n::t("print.device.note"),
+            PrinterState::NoService(why) => {
+                crate::i18n::tf("print.device.note_no_service", &[("why", why)])
+            }
+            PrinterState::Asking | PrinterState::Found(_) => {
+                crate::i18n::t("print.device.note_none")
+            }
+        };
+        para(ui, &note, TEXT_META, t.text_3);
         ui.add_space(10.0);
         // The mock's `.actions`: the buttons wrap when the card is too narrow for all three.
         ui.horizontal_wrapped(|ui| {
@@ -483,12 +517,28 @@ fn draw_side(
             {
                 action = PreviewAction::Update;
             }
+            let can_print = form.printer.is_some();
+            if ui
+                .add_enabled_ui(can_print, |ui| {
+                    button_icon(
+                        ui,
+                        Some(Icon::File),
+                        &crate::i18n::t("print.device.print"),
+                        Some("P"),
+                        ButtonKind::Primary,
+                    )
+                })
+                .inner
+                .clicked()
+            {
+                action = PreviewAction::Print;
+            }
             if button_icon(
                 ui,
                 Some(Icon::Upload),
                 &crate::i18n::lit("Save as PDF"),
                 Some("Ctrl+P"),
-                ButtonKind::Primary,
+                ButtonKind::Secondary,
             )
             .on_hover_cursor(CursorIcon::PointingHand)
             .clicked()
@@ -508,6 +558,31 @@ fn draw_side(
         });
     });
     action
+}
+
+/// The printer chooser: the queue names, the default marked (mock `printerCell`).
+fn draw_printer_choice(ui: &mut Ui, found: &crate::printer::Printers, chosen: &mut Option<String>) {
+    let label = |name: &str| {
+        if found.default.as_deref() == Some(name) {
+            crate::i18n::tf("print.device.default", &[("name", name)])
+        } else {
+            name.to_owned()
+        }
+    };
+    let shown = chosen.as_deref().map_or_else(String::new, label);
+    egui::ComboBox::from_id_salt("print-printer")
+        .selected_text(shown)
+        .width(150.0)
+        .show_ui(ui, |ui| {
+            for name in &found.names {
+                if ui
+                    .selectable_label(chosen.as_deref() == Some(name), label(name))
+                    .clicked()
+                {
+                    *chosen = Some(name.clone());
+                }
+            }
+        });
 }
 
 #[cfg(test)]

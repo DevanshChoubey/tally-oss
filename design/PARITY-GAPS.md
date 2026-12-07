@@ -933,7 +933,8 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   none is stored; every field empty clears it.
 - **NOT BUILT** the built-in bank formats (no source gives their dimensions), the cheque
   alignment (Horizontal, Vertical-Centre, Vertical-Left, Vertical-Right) and the company name on
-  the cheque; printing goes to a PDF only (see "no printing to a device").
+  the cheque; the cheque prints to a PDF only (round s49 sends report and voucher previews to a
+  printer; the cheque form has no preview card yet).
 - **NOT BUILT** the Blank column and marking a leaf blank or cancelled without a voucher: no page
   read gives the fields such a mark keeps. Also not built: drilling from a register row to its
   cheques, and the cheque status view.
@@ -1121,11 +1122,24 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   that takes cost centres is allocated. An alteration opens the parts as typed. Tests:
   `ledgerly-model/tests/s25_cost_allocations.rs` (item lines), `ledgerly-api/tests/s47_item_cost.rs`,
   `ledgerly-app/tests/u5_item_invoice.rs` (cost centres).
-- **FIX** the item invoice's popup allocates in the company's first cost category only; the voucher
-  entry popup's Cost category box (round s34) is not on it, so a company with more than one
-  category cannot allocate an item line in another category there.
-- **FIX** the accounting-invoice mode of the invoice screen (particulars) saves its ledgers without
-  cost centres; the voucher entry screen allocates them.
+- **FIXED (round s49)** the item invoice's popup has the Cost category box: with more than one
+  category it opens on the box, typed and picked from the categories matching what is typed, then
+  the centres of the category chosen (help.tallysolutions.com/allocate-payments-to-cost-centre/,
+  "Record Transactions Using Cost Category for Parallel Allocation", read 2026-12-06), as the
+  voucher entry popup since round s34; Shift+Enter from a part's centre goes back to the box for
+  that part, so a line is allocated in parallel, each category's parts adding up to the line (the
+  first part of a category is offered the whole line). A saved line opens for alteration with each
+  part's category (before, a part outside the first category was refused). Mock
+  `sales-invoice.cost-category-pick`; `ledgerly-app/tests/u5_item_invoice.rs` (round s49 section).
+- **FIXED (round s49)** the particulars of an accounting invoice and of an invoice as voucher take
+  cost centres: Enter on the amount of a particular whose ledger has cost centres applicable opens
+  Cost centres for that ledger, the same popup as an item line's (Cost category box with more than
+  one category, at least one part, the first part offered the line), as the cost allocation opens
+  on accepting the amount (help.tallysolutions.com/tally-prime/financial-controlling/cost-centre-or-profit-centre-tally/,
+  read 2026-11-29). The engine posts the parts on the particular's line, with GST and without
+  (`ledgerly-api` `account_cost`), and an alteration opens them as saved (before, such an invoice
+  was refused for alteration). Mock `sales-invoice.as-voucher-cost-centres`;
+  `ledgerly-app/tests/s49_particular_cost.rs`, `ledgerly-api/tests/s49_particular_cost.rs`.
 
 ### Multiple currencies (round s26, engine, API, CLI and app)
 
@@ -1829,12 +1843,12 @@ Credit (`ledgerly_reports::print_text` places the engine's figures only).
   range that selects no page of the document, or a setting that is not a number, is said under the
   field and the preview keeps its last good pages (`profit-and-loss.print-range-error`). Pages are
   numbered from the first page number and a range selects by the printed number.
-- **DELIBERATE** the settings the engine cannot produce are not drawn: printer choice, margins,
-  Type of Copy and Show Page Number (the page number always prints) and "Set Preview as Default"
-  (there is no stored preference to set). The help page lists them; they come with printing to a
-  device.
+- **DELIBERATE** the settings the engine cannot produce are not drawn: margins, Type of Copy and
+  Show Page Number (the page number always prints) and "Set Preview as Default" (there is no stored
+  preference to set). The printer is chosen in the card since round s49.
 - **DELIBERATE** Copies repeats the kept pages in the one PDF, in order; the card says "1, in 2
-  copies". The help page's copies go to the printer; there is no printer.
+  copies". Round s49: Print sends that same PDF as one job, so the printer prints the copies one
+  after another (no copies option is given to the print service).
 - **MATCHES** the day book and the payment, receipt, journal, contra and purchase vouchers print
   through the page renderer (`day-book.print-preview`, `journal.print-preview`). The help pages
   give no layout for them, so they follow the screen: the day book prints the shown period with
@@ -1843,10 +1857,25 @@ Credit (`ledgerly_reports::print_text` places the engine's figures only).
   voucher prints "<Type> Voucher" with its ledger lines as Particulars, Debit and Credit, an items
   band for item lines, the total, and Reference and Narration. The mock has one state for each
   family; `journal.print-preview` stands for payment, receipt, contra and purchase too.
-- **FIX** printing to a device; a voucher of any other
-  kind than sales, credit note, debit note, payment, receipt, journal, contra and purchase
-  (memorandum, optional and cancelled vouchers answer Unsupported with the reason).
-  Round s32 audit: our own feature, not a missing source; it waits for a round.
+- **FIXED (round s49)** printing to a device: "In the Print Configuration screen, select
+  Printer." and "Press P (Print) to print the invoice." (help.tallysolutions.com/print-invoices-reports/,
+  read 2026-12-07). The print preview's card has a Printer row (the system's print queues, the
+  default first and marked) and Print (P, when no field of the card is being typed in; Ctrl+P stays
+  Save as PDF). The pages are sent as the preview rendered them, through CUPS (`lp -d <printer> -t
+  <title> -`, the queues from `lpstat -e` and `lpstat -d`; man pages lp(1), lpstat(1), CUPS
+  2022-05-02, read 2026-12-07), off the screen's thread. The notice says "Sent to the printer" with
+  the request the service gave, or the service's own words when it refused; with no printer set up,
+  or no print service, Print is off and the card says why. Mocks `profit-and-loss.print-preview`,
+  `.print-sent`, `.print-send-failed`, `.print-no-printer`; `ledgerly-app/tests/s49_print_device.rs`.
+- **DELIBERATE** "Sent to the printer", never "printed": the print service queues the job and its
+  own queue says when it is printed.
+- **FIX** printing to a device on Windows: there is no `lp` to ask, so the card says to save the PDF
+  and print it from its viewer. Sending a PDF to a chosen Windows printer needs a PDF renderer we do
+  not have.
+- **FIX** a voucher of any other kind than sales, credit note, debit note, payment, receipt, journal,
+  contra and purchase (memorandum, optional and cancelled vouchers answer Unsupported with the
+  reason). The help page says an optional voucher "will get printed as a Proforma Invoice"
+  (help.tallysolutions.com/print-invoices-reports/, read 2026-12-07); it waits for a round.
 - **DELIBERATE** an invoice with several HSN codes prints one tax-summary row for each code and rate:
   the screen's engine answer groups the lines by the item's HSN and rate, sums the unrounded heads
   and rounds once, and the print refuses (Unsupported) when an item has no code or the grouped rows
@@ -2887,8 +2916,8 @@ Seen in the release binary under a nested X server with an empty config and data
   2026-11-20). The mock has no print state. Ours saves a PDF to a file chosen in a save dialog,
   and an "Open PDF" button then opens it in the system's PDF viewer (xdg-open, open or start).
   That viewer is the preview until an in-app preview exists.
-- **gap: no printing to a device.** Ours writes PDF files only. The Alt+P > Configuration
-  printer and paper setup is not built.
+- **gap closed (round s49): printing to a device** from the print preview (Printer row, P), on
+  Linux and macOS through CUPS; see the print section above. Windows still saves the PDF only.
 - **gap: some reports cannot be printed.** Trial balance, balance sheet, profit and loss, day book
   and ledger vouchers print (`Api::print_report`, `ledgerly-print::pdf::render_report`). Other
   reports (group summary, registers, outstanding, stock summary, audit) say "not supported" with

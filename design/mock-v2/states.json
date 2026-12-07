@@ -3035,7 +3035,28 @@
    "kind": "happy",
    "hash": "screen=profit-and-loss&state=print-preview",
    "title": "Profit and loss, print preview",
-   "description": "Ctrl+P shows the page as it will print, with Save as PDF; paper printing is not offered."
+   "description": "Ctrl+P shows the page as it will print, with the printer (the system's default first), Print (P) and Save as PDF (Ctrl+P)."
+  },
+  {
+   "id": "profit-and-loss.print-sent",
+   "kind": "happy",
+   "hash": "screen=profit-and-loss&state=print-sent",
+   "title": "Profit and loss, sent to the printer",
+   "description": "P in the preview sent the pages, copies included, to the chosen printer as one job; the request the print service gave is shown."
+  },
+  {
+   "id": "profit-and-loss.print-send-failed",
+   "kind": "error",
+   "hash": "screen=profit-and-loss&state=print-send-failed",
+   "title": "Profit and loss, not sent to the printer",
+   "description": "The print service refused the job; its own words are shown, and Save as PDF still works."
+  },
+  {
+   "id": "profit-and-loss.print-no-printer",
+   "kind": "empty",
+   "hash": "screen=profit-and-loss&state=print-no-printer",
+   "title": "Profit and loss, print preview with no printer",
+   "description": "No printer is set up on this computer (or no print service): Print is off and Save as PDF writes the pages."
   },
   {
    "id": "profit-and-loss.print-saved",
@@ -3659,6 +3680,20 @@
    "hash": "screen=sales-invoice&state=godown-allocation",
    "title": "Sales invoice, Stock Item Allocations",
    "description": "A company with two godowns: Enter on the item opens Stock Item Allocations, one godown and its quantity per row; Enter on an empty godown ends the list and the line takes the total quantity."
+  },
+  {
+   "id": "sales-invoice.as-voucher-cost-centres",
+   "kind": "happy",
+   "hash": "screen=sales-invoice&state=as-voucher-cost-centres",
+   "title": "Sales invoice as voucher, cost centres of a ledger line",
+   "description": "As voucher (and an accounting invoice, whose particulars are ledgers too): the Sales ledger takes cost centres, so Enter on its amount opens Cost centres for Sales, the popup of payment.cost-centres. 1,30,085.00 is split 80,000.00 to Pune and 50,085.00 to Nashik; Enter on the empty centre accepts and goes on to the next line. The parts are posted with the Sales line."
+  },
+  {
+   "id": "sales-invoice.cost-category-pick",
+   "kind": "happy",
+   "hash": "screen=sales-invoice&state=cost-category-pick",
+   "title": "Sales invoice, choosing the cost category of an item line",
+   "description": "In a company with two cost categories (Primary Cost Category and Projects), Enter on a line's amount opens its cost centres on the Cost category box, as the payment's popup does: Proj is typed and the list shows the categories that match; Enter takes Projects and goes to its first centre. Shift+Enter from a part's centre goes back to the box for that part, so a line can be allocated in more than one category."
   },
   {
    "id": "sales-invoice.cost-centres",

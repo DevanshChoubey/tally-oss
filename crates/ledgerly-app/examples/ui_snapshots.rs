@@ -805,6 +805,9 @@ enum Fixture {
     /// [`Fixture::GodavariCost`] with the Sales ledger taking cost centres (round s47): the mock's
     /// `sales-invoice.cost-centres`.
     GodavariSalesCost,
+    /// [`Fixture::GodavariSalesCost`] with a second cost category, Projects, and its centre Ozar
+    /// pump house (round s49): the mock's `sales-invoice.cost-category-pick`.
+    GodavariSalesCostProjects,
     /// The sample company with the dollar, a Standard Rate of 84 on the sample's today, a Dollar
     /// Account and a bill of Gulf Agro Imports in dollars
     /// ([`ledgerly_sample::forex::create_with_forex`]): the mock's `forex.default`.
@@ -1022,8 +1025,13 @@ impl Fixture {
                         .unwrap(),
                 )
             }
-            Fixture::GodavariSalesCost => {
-                let path = dir.join("snapshot-sales-cost.ledgerly");
+            Fixture::GodavariSalesCost | Fixture::GodavariSalesCostProjects => {
+                let projects = self == Fixture::GodavariSalesCostProjects;
+                let path = dir.join(if projects {
+                    "snapshot-sales-cost-projects.ledgerly"
+                } else {
+                    "snapshot-sales-cost.ledgerly"
+                });
                 let _removed = std::fs::remove_file(&path);
                 let mut api =
                     ledgerly_sample::cost_centres::create_with_cost_centres(&path, sample_clock())
@@ -1040,6 +1048,25 @@ impl Fixture {
                     .unwrap();
                 sales.cost_centres_applicable = true;
                 run(&mut api, Command::AlterLedger(sales));
+                if projects {
+                    let category = ledgerly_core::CostCategoryId(902);
+                    run(
+                        &mut api,
+                        Command::CreateCostCategory(ledgerly_model::CostCategory {
+                            id: category,
+                            name: "Projects".to_owned(),
+                        }),
+                    );
+                    run(
+                        &mut api,
+                        Command::CreateCostCentre(ledgerly_model::CostCentre {
+                            id: ledgerly_core::CostCentreId(912),
+                            name: "Ozar pump house".to_owned(),
+                            category,
+                            parent: None,
+                        }),
+                    );
+                }
                 Some(api)
             }
             Fixture::GodavariForex => {
@@ -1179,6 +1206,7 @@ impl Fixture {
                     | Fixture::GodavariMonthly
                     | Fixture::GodavariCost
                     | Fixture::GodavariSalesCost
+                    | Fixture::GodavariSalesCostProjects
                     | Fixture::GodavariForex
                     | Fixture::GodavariForexExport
                     | Fixture::GodavariForexClass
@@ -1344,6 +1372,7 @@ impl Fixture {
             | Fixture::GodavariMonthly
             | Fixture::GodavariCost
             | Fixture::GodavariSalesCost
+            | Fixture::GodavariSalesCostProjects
             | Fixture::GodavariForex
             | Fixture::GodavariForexExport
             | Fixture::GodavariForexClass
@@ -2463,6 +2492,33 @@ fn with_reader(mut api: Api, ready: bool, hold: bool) -> Api {
 
 /// Registers the capture's OCR setup: its reader and fetcher over a folder under the output
 /// folder, never the user's.
+/// Round s49: the print service of every capture is a stand-in in `out/print-service`, so the
+/// preview shows the mock's printers (`PRINTERS`: `Office_Laser`, the default, and `Accounts_Inkjet`)
+/// and Print reaches no real printer: its `lp` reads the job and answers with request 12.
+fn use_capture_printers(out: &Path) {
+    use std::os::unix::fs::PermissionsExt as _;
+    let dir = out.join("print-service");
+    std::fs::create_dir_all(&dir).unwrap();
+    let write = |name: &str, body: &str| {
+        let path = dir.join(name);
+        std::fs::write(&path, format!("#!/bin/sh\n{body}\n")).unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+        path
+    };
+    let lpstat = write(
+        "lpstat",
+        "case \"$1\" in -e) printf 'Accounts_Inkjet\\nOffice_Laser\\n' ;; \
+         -d) echo 'system default destination: Office_Laser' ;; esac",
+    );
+    let lp = write(
+        "lp",
+        "cat > /dev/null\necho \"request id is $2-12 (1 file(s))\"",
+    );
+    let _first = ledgerly_app::printer::use_for_this_process(Some(
+        ledgerly_app::printer::Spooler::with_commands(lp, lpstat),
+    ));
+}
+
 fn use_capture_ocr(out: &Path) {
     ledgerly_app::ocr_setup::use_ocr_setup(ledgerly_app::ocr_setup::OcrSetup {
         dir: out.join("ocr-models-capture"),
@@ -6480,6 +6536,34 @@ fn light_shots() -> Vec<Shot> {
             .press(&[(Key::Enter, NONE), (Key::Enter, NONE), (Key::Enter, NONE)])
             .type_text(SI_NARRATION)
             .expect("Sales invoice", None),
+        // Round s49: the mock's `sales-invoice.as-voucher-cost-centres`. The Sales ledger takes
+        // cost centres, so Enter on its amount opens them: Pune 80,000.00, then Nashik offered
+        // what is left, 50,085.00, and the keyboard on the empty third centre.
+        shot("sales-invoice.as-voucher-cost-centres", &[(Key::F8, NONE)])
+            .on(Fixture::GodavariSalesCost)
+            .press(&[
+                (Key::H, Modifiers::COMMAND),
+                (Key::ArrowDown, NONE),
+                (Key::ArrowDown, NONE),
+                (Key::Enter, NONE),
+            ])
+            .type_text("Shree Ganesh")
+            .press(&[(Key::Enter, NONE)])
+            .type_text("27")
+            .press(&[(Key::Enter, NONE)])
+            .type_text("SGT/PO/1131")
+            .press(&[(Key::Enter, NONE)])
+            .type_text("Sales")
+            .press(&[(Key::Enter, NONE)])
+            .type_text("130085")
+            .press(&[(Key::Enter, NONE)])
+            .type_text("Pune")
+            .press(&[(Key::Enter, NONE), (Key::A, Modifiers::COMMAND)])
+            .type_text("80000")
+            .press(&[(Key::Enter, NONE)])
+            .type_text("Nashik")
+            .press(&[(Key::Enter, NONE), (Key::Enter, NONE)])
+            .expect("Sales invoice", None),
         // The mock's receipt: 1,00,000 from Mehta Agro into the Saptagiri account. Mehta tracks
         // bills, so the bill-wise popup opens on the amount, as the mock draws it.
         shot("receipt.default", &[(Key::F6, NONE)])
@@ -7049,6 +7133,26 @@ fn light_shots() -> Vec<Shot> {
         .press(&[(Key::Enter, NONE), (Key::Enter, NONE)])
         .expect("Sales invoice", None)
         .on(Fixture::GodavariSalesCost),
+        // Round s49: the mock's `sales-invoice.cost-category-pick`. With two cost categories the
+        // popup opens on the Cost category box: the first line keeps Primary Cost Category (Enter
+        // on the untouched box) and goes all to Pune; on the second, Proj is typed in the box.
+        invoice_line(
+            invoice_line(
+                godavari_invoice("sales-invoice.cost-category-pick", "Shree Ganesh", "27", ""),
+                "Drip lateral",
+                "25",
+                "3850",
+            )
+            .press(&[(Key::Enter, NONE)])
+            .type_text("Pune")
+            .press(&[(Key::Enter, NONE), (Key::Enter, NONE), (Key::Enter, NONE)]),
+            "Brass nozzle",
+            "67",
+            "505",
+        )
+        .type_text("Proj")
+        .expect("Sales invoice", None)
+        .on(Fixture::GodavariSalesCostProjects),
         // Round s25: the mock's `sales-invoice.batch-allocation`. The drip kit is kept in batches:
         // its line opens Stock Item Allocations on the batch; "2610" picks KIT-2610, whose date
         // is its own, so the keyboard goes to the quantity; 3, and the second row is empty with
@@ -9563,7 +9667,20 @@ fn s13_shots() -> Vec<Shot> {
             .then(&[(Key::Enter, NONE)])
             .expect_bar("Profit and loss", "Profit and loss")
             .press(&[(Key::P, Modifiers::COMMAND)])
-            .expect_bar("Profit and loss", "Print preview"),
+            .expect_bar("Profit and loss", "Print preview")
+            .wait(20),
+        // Round s49: P in the preview sends the pages to the default printer (the capture's
+        // stand-in print service answers with request 12).
+        shot("profit-and-loss.print-sent", &[palette])
+            .query("Profit and Loss")
+            .then(&[(Key::Enter, NONE)])
+            .expect_bar("Profit and loss", "Profit and loss")
+            .press(&[(Key::P, Modifiers::COMMAND)])
+            .expect_bar("Profit and loss", "Print preview")
+            .wait(20)
+            .press(&[(Key::P, NONE)])
+            .wait(60)
+            .expect_bar("Profit and loss", "Profit and loss"),
         // The worker is held once the report is up, so the PDF stays "preparing".
         shot("profit-and-loss.print-busy", &[palette])
             .query("Profit and Loss")
@@ -10380,6 +10497,7 @@ fn main() -> eframe::Result<()> {
     let _ = EINVOICE_OUT.set(einvoice_out);
     empty_einvoice_out(&mut ledgerly_app::AppCtx::default());
     use_capture_ocr(&out);
+    use_capture_printers(&out);
     let company = entries[0].company;
     let (shell, stage, held) = company.shell(&out);
     let app = Snapshots {

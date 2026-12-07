@@ -747,6 +747,10 @@ pub struct ItemInvoiceScreen {
     alloc: Option<allocation::AllocPanel>,
     /// The open cost centres popup of a stock line, if any (round s47, the `cost` module).
     cost: Option<cost::CostPanel>,
+    /// What is typed in the popup's Cost category box, `None` while untouched (round s49).
+    cost_typed: Option<String>,
+    /// The highlighted row of the Cost category box's list (round s49).
+    cost_pick: usize,
     /// The engine's bills pending list, for the Tracking No. (the `tracking` module).
     tracking: tracking::TrackingState,
     /// The engine's order outstandings, for the Order No. (the `order` module).
@@ -871,6 +875,8 @@ impl ItemInvoiceScreen {
             zero_rated: None,
             alloc: None,
             cost: None,
+            cost_typed: None,
+            cost_pick: 0,
             tracking: tracking::TrackingState::default(),
             order: order::OrderState::default(),
             prices: price::PriceState::default(),

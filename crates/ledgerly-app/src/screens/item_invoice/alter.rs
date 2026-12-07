@@ -294,7 +294,7 @@ fn row_of(
         qty_text: decimal_text(qty),
         rate_text: decimal_text(rate),
         discount_text: discount.map_or_else(String::new, decimal_text),
-        cost: cost_parts(l, masters),
+        cost: cost_parts(&l.refs.cost, masters),
         ..InvoiceRow::default()
     };
     if let Some(f) = forex {
@@ -354,14 +354,12 @@ fn row_of(
     Ok(row)
 }
 
-/// The cost centres of stored line `l`, by name with their parts (round s47). A part in a
-/// category the screen does not allocate to is put back in its own, so the screen's voucher
-/// differs and the alteration is refused as changing what nobody touched (`faithful`).
-fn cost_parts(l: &InventoryLine, masters: &Masters) -> Vec<super::CostPart> {
-    l.refs
-        .cost
-        .iter()
+/// The cost centres `cost` of a stored line, by name with their parts, each in its own category
+/// (round s47; the category kept since round s49, so a line allocated in parallel opens as saved).
+fn cost_parts(cost: &[ledgerly_model::CostAllocation], masters: &Masters) -> Vec<super::CostPart> {
+    cost.iter()
         .map(|a| super::CostPart {
+            category: Some(a.category),
             centre_text: masters
                 .cost_centres
                 .get(&a.centre)
@@ -427,9 +425,10 @@ fn particulars(draft: &mut InvoiceDraft, v: &Voucher, masters: &Masters) -> Resu
                 ledger.name
             ));
         }
-        if !line.bills.is_empty() || !line.cost.is_empty() || line.bank.is_some() {
+        // Round s49: a particular holds its cost centres.
+        if !line.bills.is_empty() || line.bank.is_some() {
             return Err(format!(
-                "the line on '{}' carries bills, cost centres or bank details, which the invoice screen's particulars do not hold",
+                "the line on '{}' carries bills or bank details, which the invoice screen's particulars do not hold",
                 ledger.name
             ));
         }
@@ -437,6 +436,7 @@ fn particulars(draft: &mut InvoiceDraft, v: &Voucher, masters: &Masters) -> Resu
             ledger: Some(line.ledger),
             ledger_text: ledger.name.clone(),
             amount_text: plain(line.amount.amount),
+            cost: cost_parts(&line.cost, masters),
         });
     }
     if rows.is_empty() {

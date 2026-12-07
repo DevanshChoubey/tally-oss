@@ -6,7 +6,8 @@
 //! thread, as Export's does, and writes the preview's own bytes on a file thread
 //! (`shell::spawn_file_job`), so the window never waits on the disk. The UI lays nothing out.
 //!
-//! Printing to a device is not built: see `design/PARITY-GAPS.md`.
+//! Round s49: P in the preview sends the previewed PDF, as rendered, to the printer chosen in the
+//! card, through the system's print service ([`crate::printer`]), on a file thread.
 
 use std::fmt;
 use std::path::{Path, PathBuf};
@@ -16,7 +17,8 @@ use std::sync::mpsc::{Receiver, TryRecvError};
 use ledgerly_api::{Api, PrintSetup, PrintedDocument};
 use ledgerly_core::Outcome;
 
-use crate::screens::print_preview::{self, PreviewAction, PrintForm};
+use crate::printer::{Printers, Spooler};
+use crate::screens::print_preview::{self, PreviewAction, PrintForm, PrinterState};
 use crate::screens::report_view::{Notice, export_file_name};
 use crate::screens::wire::{Done, Latest, unsupported_text};
 use crate::shell::spawn_file_job;
@@ -118,6 +120,23 @@ fn write_pdf(path: &Path, bytes: &[u8]) -> Result<(), String> {
     })
 }
 
+/// What a send to a printer answers: the printer and the request the service gave, or the
+/// service's own words when it refused.
+type SendAnswer = Result<(String, Option<String>), String>;
+
+/// The print service side of a job (round s49): the service, its printers, a job being sent.
+#[derive(Default)]
+struct Device {
+    /// The print service; `None` where there is none to ask.
+    spooler: Option<Spooler>,
+    /// The printers being asked for.
+    listing: Option<Receiver<Result<Printers, String>>>,
+    /// A job being sent.
+    sending: Option<Receiver<SendAnswer>>,
+    /// Print was asked for in the preview; the job starts on the next tick.
+    wanted: bool,
+}
+
 /// One print at a time for a screen: the render on the worker, the preview, then the save.
 pub struct PrintJob {
     title: String,
@@ -140,6 +159,8 @@ pub struct PrintJob {
     update_wanted: bool,
     /// The running render replaces an open preview rather than opening one.
     updating: bool,
+    /// Printing to a device.
+    device: Device,
 }
 
 impl fmt::Debug for PrintJob {
@@ -153,7 +174,7 @@ impl fmt::Debug for PrintJob {
 
 impl Default for PrintJob {
     fn default() -> Self {
-        Self::with_picker(Box::new(save_pdf_dialog))
+        Self::with_picker(Box::new(save_pdf_dialog)).with_spooler(crate::printer::configured())
     }
 }
 
@@ -174,7 +195,16 @@ impl PrintJob {
             setup_error: None,
             update_wanted: false,
             updating: false,
+            device: Device::default(),
         }
+    }
+
+    /// The same job asking `spooler` for printers and sending to it (`None`: no print service).
+    /// A job made with [`PrintJob::with_picker`] has none, so tests never reach a printer.
+    #[must_use]
+    pub fn with_spooler(mut self, spooler: Option<Spooler>) -> Self {
+        self.device.spooler = spooler;
+        self
     }
 
     /// The settings as typed in the preview's card.
@@ -192,6 +222,7 @@ impl PrintJob {
         match action {
             PreviewAction::Save => self.request_save(),
             PreviewAction::Close => self.close_preview(),
+            PreviewAction::Print => self.device.wanted = self.form.printer.is_some(),
             PreviewAction::Update => self.update_wanted = true,
             PreviewAction::None => {}
         }
@@ -247,8 +278,16 @@ impl PrintJob {
     pub fn close_preview(&mut self) {
         self.preview = None;
         self.save_wanted = false;
+        self.device.wanted = false;
         self.updating = false;
         self.setup_error = None;
+    }
+
+    /// Asks to send the previewed pages to the printer chosen in the card (P in the preview, or
+    /// its Print button): the job starts on the next [`PrintJob::tick`]. Nothing happens when no
+    /// printer is chosen.
+    pub fn request_print(&mut self) {
+        self.device.wanted = self.preview.is_some() && self.form.printer.is_some();
     }
 
     /// Asks to save the previewed PDF (Ctrl+P in the preview, or its Save as PDF button): the
@@ -281,7 +320,7 @@ impl PrintJob {
     /// `true` while a PDF is being rendered or written.
     #[must_use]
     pub fn is_busy(&self) -> bool {
-        self.render.is_pending() || self.writing.is_some()
+        self.render.is_pending() || self.writing.is_some() || self.device.sending.is_some()
     }
 
     /// Starts `job` on the worker for the report or voucher titled `title`. A print already
@@ -296,6 +335,7 @@ impl PrintJob {
         self.close_preview();
         title.clone_into(&mut self.title);
         self.form = PrintForm::default();
+        self.device.listing = None;
         let job: Arc<PrintFn> = Arc::new(job);
         self.job = Some(Arc::clone(&job));
         let setup = PrintSetup::default();
@@ -308,6 +348,10 @@ impl PrintJob {
     /// opens the save dialog and starts the write of the previewed bytes; when a write
     /// finishes, says where it went. Returns the notice to show, if any.
     pub fn tick(&mut self) -> Option<Notice> {
+        self.tick_printers();
+        if let Some(notice) = self.tick_device() {
+            return notice;
+        }
         if let Some(outcome) = self.writing.as_ref().map(Receiver::try_recv) {
             match outcome {
                 Err(TryRecvError::Empty) => {}
@@ -359,6 +403,104 @@ impl PrintJob {
                 "print.lost",
                 &[("title", &self.title)],
             ))),
+        }
+    }
+
+    /// Moves a print to a device on: takes the service's answer to a job being sent, or starts
+    /// the send Print asked for. `Some(notice)` ends the tick with that notice (`None` inside:
+    /// nothing to say yet); `None`: nothing to do here.
+    #[allow(
+        clippy::option_option,
+        reason = "outer: whether the device ends the tick; inner: the notice it ends with"
+    )]
+    fn tick_device(&mut self) -> Option<Option<Notice>> {
+        if let Some(outcome) = self.device.sending.as_ref().map(Receiver::try_recv) {
+            return Some(match outcome {
+                Err(TryRecvError::Empty) => None,
+                Ok(Ok((printer, request))) => {
+                    self.device.sending = None;
+                    Some(Notice::Info(match request {
+                        Some(request) => crate::i18n::tf(
+                            "print.device.sent",
+                            &[
+                                ("title", &self.title),
+                                ("printer", &printer),
+                                ("request", &request),
+                            ],
+                        ),
+                        None => crate::i18n::tf(
+                            "print.device.sent_no_request",
+                            &[("title", &self.title), ("printer", &printer)],
+                        ),
+                    }))
+                }
+                Ok(Err(said)) => {
+                    self.device.sending = None;
+                    Some(Notice::Error(crate::i18n::tf(
+                        "print.device.failed",
+                        &[("title", &self.title), ("said", &said)],
+                    )))
+                }
+                Err(TryRecvError::Disconnected) => {
+                    self.device.sending = None;
+                    Some(Notice::Error(crate::i18n::t("print.file_thread_lost")))
+                }
+            });
+        }
+        if std::mem::take(&mut self.device.wanted)
+            && let (Some(printer), Some(spooler)) =
+                (self.form.printer.clone(), self.device.spooler.clone())
+            && let Some(doc) = self.preview.take()
+        {
+            let title = self.title.clone();
+            return Some(
+                match spawn_file_job(move || {
+                    spooler
+                        .send(&printer, &title, &doc.pdf)
+                        .map(|request| (printer, request))
+                }) {
+                    Ok(rx) => {
+                        self.device.sending = Some(rx);
+                        None
+                    }
+                    Err(e) => Some(Notice::Error(crate::i18n::tf(
+                        "print.device.failed",
+                        &[("title", &self.title), ("said", &e)],
+                    ))),
+                },
+            );
+        }
+        None
+    }
+
+    /// Asks the print service for its printers once a preview is open, and takes its answer.
+    fn tick_printers(&mut self) {
+        if let Some(rx) = self.device.listing.as_ref() {
+            let answer = match rx.try_recv() {
+                Err(TryRecvError::Empty) => return,
+                Ok(answer) => answer,
+                Err(TryRecvError::Disconnected) => Err(crate::i18n::t("print.file_thread_lost")),
+            };
+            self.device.listing = None;
+            match answer {
+                Ok(found) => {
+                    self.form.printer = found.names.first().cloned();
+                    self.form.printers = PrinterState::Found(found);
+                }
+                Err(why) => self.form.printers = PrinterState::NoService(why),
+            }
+            return;
+        }
+        if self.preview.is_none() || self.form.printers != PrinterState::Asking {
+            return;
+        }
+        let Some(spooler) = self.device.spooler.clone() else {
+            self.form.printers = PrinterState::NoService(crate::i18n::t("print.device.no_system"));
+            return;
+        };
+        match spawn_file_job(move || spooler.printers()) {
+            Ok(rx) => self.device.listing = Some(rx),
+            Err(e) => self.form.printers = PrinterState::NoService(e),
         }
     }
 

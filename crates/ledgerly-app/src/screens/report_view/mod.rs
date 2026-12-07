@@ -2129,6 +2129,7 @@ impl Screen for ReportViewScreen {
         if self.print.preview().is_some() {
             // index.html:2272: the preview's key bar.
             return vec![
+                KeyHint::new("P", crate::i18n::lit("Print")),
                 KeyHint::new("Ctrl+P", crate::i18n::lit("Save as PDF")),
                 KeyHint::new("Esc", crate::i18n::lit("Close")),
             ];

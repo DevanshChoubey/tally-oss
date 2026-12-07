@@ -328,7 +328,8 @@ fn keys(screen: &ImportScreen) -> Vec<(String, String)> {
 #[test]
 fn alt_r_checks_ctrl_p_prints_and_the_preview_keeps_enter_and_esc_to_itself() {
     // provenance: the mock's `import.checked` key bar (Enter, Alt+R, Ctrl+P, Ctrl+O, Esc) and its
-    // `import.print-preview` (Ctrl+P Save as PDF, Esc Close), design/mock-v2/index.html.
+    // `import.print-preview` (P Print, Ctrl+P Save as PDF, Esc Close; P since round s49),
+    // design/mock-v2/index.html.
     let worker = new_company("s23_check_keys");
     let port = serve("-9500.00");
     let mut screen = ImportScreen::new(date!(2026 - 11 - 21)).unwrap();
@@ -364,6 +365,7 @@ fn alt_r_checks_ctrl_p_prints_and_the_preview_keeps_enter_and_esc_to_itself() {
     assert_eq!(
         keys(&screen),
         [
+            ("P".to_owned(), "Print".to_owned()),
             ("Ctrl+P".to_owned(), "Save as PDF".to_owned()),
             ("Esc".to_owned(), "Close".to_owned()),
         ]

@@ -2121,3 +2121,164 @@ fn a_ledger_without_cost_centres_goes_on_to_the_next_line() {
     assert!(s.cost_panel().is_none());
     assert_eq!(s.focus(), Field::Item(1));
 }
+
+// ---- round s49: the Cost category box of an item line's cost centres --------------------------
+// The allocation selects the Cost Category, then its centres and the amount of each
+// (help.tallysolutions.com/allocate-payments-to-cost-centre/, "Record Transactions Using Cost
+// Category for Parallel Allocation", read 2026-12-06), as the voucher entry screen's popup does
+// since round s34. Mock `sales-invoice.cost-category-pick`.
+
+const PROJECTS: ledgerly_core::CostCategoryId = ledgerly_core::CostCategoryId(2);
+const OZAR: ledgerly_core::CostCentreId = ledgerly_core::CostCentreId(33);
+
+/// [`with_cost_centres`] with a second category, Projects, and its centre Ozar pump house.
+fn with_two_cost_categories() -> Books {
+    let mut b = with_cost_centres();
+    b.masters.cost_categories.insert(
+        PROJECTS,
+        ledgerly_model::CostCategory {
+            id: PROJECTS,
+            name: "Projects".to_owned(),
+        },
+    );
+    b.masters.cost_centres.insert(
+        OZAR,
+        ledgerly_model::CostCentre {
+            id: OZAR,
+            name: "Ozar pump house".to_owned(),
+            category: PROJECTS,
+            parent: None,
+        },
+    );
+    b
+}
+
+#[test]
+fn with_two_categories_the_item_line_s_cost_centres_open_on_the_cost_category_box() {
+    use ledgerly_app::screens::item_invoice::CostBox;
+    let b = with_two_cost_categories();
+    let m = &b.masters;
+    let mut s = open(&b, T_SALES);
+    head_and_line(&mut s, m);
+    s.submit(m);
+    let panel = s.cost_panel().expect("the cost centres open");
+    assert_eq!(panel.at, CostBox::Category(0));
+    s.set_cost_category_text("proj");
+    assert_eq!(s.cost_category_labels(m), vec!["Projects".to_owned()]);
+    s.submit(m);
+    assert_eq!(s.cost_panel().unwrap().at, CostBox::Centre(0));
+    s.set_cost_centre_text(0, "ozar pump house");
+    s.submit(m);
+    // provenance: derived. The line is 10 x 100.00 = 1,000.00, all offered to the first part.
+    assert_eq!(s.draft().rows[0].cost[0].amount_text, "1000.00");
+    s.submit(m);
+    s.submit(m);
+    assert!(s.cost_panel().is_none());
+    let voucher = s.draft().build_voucher(m, fy()).unwrap();
+    assert_eq!(
+        voucher.inventory_lines[0].refs.cost.to_vec(),
+        vec![ledgerly_model::CostAllocation {
+            category: PROJECTS,
+            centre: OZAR,
+            amount: rupees(1000),
+        }]
+    );
+}
+
+#[test]
+fn a_centre_of_another_category_is_not_taken_in_the_category_chosen() {
+    let b = with_two_cost_categories();
+    let m = &b.masters;
+    let mut s = open(&b, T_SALES);
+    head_and_line(&mut s, m);
+    s.submit(m);
+    s.set_cost_category_text("proj");
+    s.submit(m);
+    s.set_cost_centre_text(0, "pune");
+    s.submit(m);
+    assert!(
+        s.error_text()
+            .unwrap_or_default()
+            .contains("No cost centre 'pune' in Projects"),
+        "{:?}",
+        s.error_text()
+    );
+}
+
+#[test]
+fn an_item_line_is_allocated_in_parallel_and_shift_enter_goes_back_to_the_category() {
+    use ledgerly_app::screens::item_invoice::CostBox;
+    let b = with_two_cost_categories();
+    let m = &b.masters;
+    let mut s = open(&b, T_SALES);
+    head_and_line(&mut s, m);
+    s.submit(m);
+    // Untouched, the box keeps the company's first category.
+    s.submit(m);
+    s.set_cost_centre_text(0, "pune");
+    s.submit(m);
+    s.submit(m);
+    // The second part's centre; Shift+Enter goes back to the Cost category box for it.
+    assert_eq!(s.cost_panel().unwrap().at, CostBox::Centre(1));
+    s.cost_back(m);
+    assert_eq!(s.cost_panel().unwrap().at, CostBox::Category(1));
+    s.set_cost_category_text("Projects");
+    s.submit(m);
+    s.set_cost_centre_text(1, "Ozar pump house");
+    s.submit(m);
+    // provenance: derived. Projects has no part yet, so its first part is offered the whole line,
+    // 1,000.00 (each category's parts add up to the line).
+    assert_eq!(s.draft().rows[0].cost[1].amount_text, "1000.00");
+    s.submit(m);
+    s.submit(m);
+    assert!(s.cost_panel().is_none());
+    let voucher = s.draft().build_voucher(m, fy()).unwrap();
+    assert_eq!(
+        voucher.inventory_lines[0].refs.cost.to_vec(),
+        vec![
+            ledgerly_model::CostAllocation {
+                category: PRIMARY,
+                centre: PUNE,
+                amount: rupees(1000),
+            },
+            ledgerly_model::CostAllocation {
+                category: PROJECTS,
+                centre: OZAR,
+                amount: rupees(1000),
+            },
+        ]
+    );
+}
+
+#[test]
+fn a_saved_item_line_in_two_categories_opens_for_alteration_with_each_part_s_category() {
+    let b = with_two_cost_categories();
+    let m = &b.masters;
+    let mut s = open(&b, T_SALES);
+    head_and_line(&mut s, m);
+    s.submit(m);
+    s.set_cost_category_text("proj");
+    s.submit(m);
+    s.set_cost_centre_text(0, "ozar pump house");
+    s.submit(m);
+    s.submit(m);
+    s.submit(m);
+    let mut saved = s.draft().build_voucher(m, fy()).unwrap();
+    saved.id = ledgerly_core::VoucherId(900);
+    // The postings the engine makes for it stand in here (no tax in this test): the party Dr
+    // 1,000.00, Sales Cr 1,000.00 with the line's part (provenance: derived, 10 x 100.00).
+    let mut sales = line(SALES, SignedAmount::cr(rupees(1000)));
+    sales.cost = saved.inventory_lines[0].refs.cost.clone();
+    saved.ledger_lines = vec![line(SHARMA, SignedAmount::dr(rupees(1000))), sales];
+    let mut books = b.clone();
+    books.vouchers.insert(saved.id, saved.clone());
+    let altered = match ItemInvoiceScreen::alter(&books, saved.id, fy()).unwrap() {
+        Outcome::Value(screen) => screen,
+        Outcome::Unsupported(u) => panic!("{u:?}"),
+    };
+    let built = altered.draft().build_voucher(&books.masters, fy()).unwrap();
+    assert_eq!(
+        built.inventory_lines[0].refs.cost.to_vec(),
+        saved.inventory_lines[0].refs.cost.to_vec()
+    );
+}

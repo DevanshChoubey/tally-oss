@@ -2903,6 +2903,7 @@ impl Screen for ItemInvoiceScreen {
         if self.entry_print.preview().is_some() {
             // index.html:2272: the preview's key bar.
             return vec![
+                KeyHint::new("P", tr.lit("Print")),
                 KeyHint::new("Ctrl+P", tr.lit("Save as PDF")),
                 KeyHint::new("Esc", tr.lit("Close")),
             ];
