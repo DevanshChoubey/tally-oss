@@ -3602,7 +3602,7 @@ rate.
 - **DELIBERATE** a virtual digital asset under the 2025 Act paid by an individual or HUF within
   the turnover limit is refused: Sl. 12(a) of s.393(4) gives Rs 50,000 for a payer within the
   limit and with no business income, joining the two by neither "and" nor "or".
-- **DELIBERATE (round s45, was FIX)** TDS on an advance or at payment (the party debited): only the deduction at
+- **FIX** (coordinator ruling 2026-12-07, was DELIBERATE) TDS on an advance or at payment (the party debited): only the deduction at
   credit on a purchase or journal is worked out. Several natures in one voucher, and TDS on an
   item invoice, are refused (`Unsupported`), not split. The product's help shows the advance
   payment itself (help.tallysolutions.com/docs/te9rel65/Tax_India/tds/tds-on-advance-payment.htm
@@ -3617,10 +3617,17 @@ rate.
   books tie a bill to an advance only through an optional bill-wise reference (a party may have
   bill-wise off, or the advance may be left On Account); the product's help does not say how the
   bill is treated. Deducting at the advance without that link would deduct twice or miss the bill.
-  What the engine does: a payment that debits the party with no nature-of-payment line (the usual
-  advance, party Dr and bank Cr) works out no TDS, and the deduction is made on the later bill's
-  credit (the amount is right, its date is the bill's); a voucher with a nature-of-payment line
-  whose party is debited is `Unsupported` ("TDS where the party is debited").
+  What the engine does (round s45, coordinator ruling): a payment voucher that debits a deductee
+  party with no nature-of-payment line and some part not against an existing bill (no bill
+  allocation, or an Advance, On Account or New Ref part) is `Unsupported` ("TDS on an advance
+  payment"), since the deduction would fall on its date; a payment that settles the party's bill
+  (Agst Ref) is unchanged (tests in `s25_tds_save.rs`, seen failing:
+  `s45-seen-failing/tds-advance.log`). A voucher with a nature-of-payment line whose party is
+  debited stays `Unsupported` ("TDS where the party is debited"). The product's page on TDS on
+  advance payments (help.tallysolutions.com/tally/tds-on-advance-payments/, updated 18 Nov 2026,
+  read 2026-12-07) shows the advance voucher (party in Particulars, the TDS tax ledger calculated)
+  but says nothing about the later bill: whether it deducts again, or adjusts the advance. Building
+  the deduction at the advance waits on that.
 - **Built (S27)** TCS at receipt on the sale of goods (1961 s.206C(1H),
   incometaxindia.gov.in/income-tax-act, read 2026-11-30), for receipts from 1-4-2024 to 31-3-2025: a buyer's role says whether its
   receipts collect TCS on the sale of goods, or whether the buyer deducts TDS on the goods

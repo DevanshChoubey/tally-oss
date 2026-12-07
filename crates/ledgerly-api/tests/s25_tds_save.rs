@@ -104,3 +104,57 @@ fn item_line(ledger: LedgerId) -> InventoryLine {
         refs: ledgerly_model::LineRefs::default(),
     }
 }
+
+// ---- Round s45 (coordinator ruling 2026-12-07): TDS on an advance ----
+//
+// provenance: derived. Income-tax Act 1961 s.194C(1) as it stands (wm.incometaxindia.gov.in/w/
+// section-194c, read 2026-12-07): tax is deducted "at the time of credit of such sum to the account
+// of the contractor or at the time of payment thereof ..., whichever is earlier". A payment to the
+// contractor before any bill is credited is the earlier event, so the deduction falls on it.
+
+fn payment_to_builder(bills: Vec<ledgerly_model::BillAllocation>) -> ledgerly_model::Voucher {
+    let mut party = line(BUILDER, SignedAmount::dr(rs(50_000)));
+    party.bills = bills.into();
+    voucher(
+        1,
+        BaseVoucherKind::Payment,
+        date!(2025 - 08 - 01),
+        vec![party, line(BANK, SignedAmount::cr(rs(50_000)))],
+    )
+}
+
+fn bill(kind: ledgerly_model::BillRefKind) -> ledgerly_model::BillAllocation {
+    ledgerly_model::BillAllocation {
+        kind,
+        name: "B-1".to_owned(),
+        due_date: None,
+        credit_days: None,
+        amount: SignedAmount::dr(rs(50_000)),
+    }
+}
+
+#[test]
+fn a_payment_to_a_deductee_with_no_bill_against_it_is_refused_as_an_advance() {
+    let (_dir, api) = tds_file();
+    for bills in [
+        Vec::new(),
+        vec![bill(ledgerly_model::BillRefKind::Advance)],
+        vec![bill(ledgerly_model::BillRefKind::OnAccount)],
+    ] {
+        match api.apply_tax_at_source(payment_to_builder(bills)).unwrap() {
+            Outcome::Unsupported(u) => assert!(u.what.contains("advance"), "{u:?}"),
+            Outcome::Value(v) => panic!("expected Unsupported, got {v:?}"),
+        }
+    }
+}
+
+#[test]
+fn a_payment_that_settles_a_deductees_bill_is_unchanged() {
+    // The bill's credit was the earlier event: its TDS was deducted there.
+    let (_dir, api) = tds_file();
+    let v = payment_to_builder(vec![bill(ledgerly_model::BillRefKind::Against)]);
+    assert_eq!(
+        api.apply_tax_at_source(v.clone()).unwrap(),
+        Outcome::Value(v)
+    );
+}

@@ -493,6 +493,20 @@ impl Api {
         let shape = match tds_shape(&voucher, &roles)? {
             Outcome::Value(Some(s)) => s,
             Outcome::Value(None) => {
+                let advance = match self.pays_a_deductee_in_advance(&voucher, &roles)? {
+                    Outcome::Value(a) => a,
+                    Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
+                };
+                if advance {
+                    return unsupported(
+                        "TDS on an advance payment",
+                        "The Income-tax Act deducts at credit or payment, whichever is earlier, so \
+                         a payment to a deductee before the bill carries the deduction; the \
+                         deduction at an advance and its adjustment on the later bill are not \
+                         built. Allocate the payment against the party's bill, or record it \
+                         after the bill.",
+                    );
+                }
                 voucher.extra.remove(TDS_WORKING_KEY);
                 return Ok(Outcome::Value(voucher));
             }
@@ -802,6 +816,37 @@ struct TcsShape {
 
 /// The third proviso to 1961 s.206C(1H) (Act 7 of 2025): no TCS at receipt from this date.
 const SALE_OF_GOODS_OMITTED: time::Date = time::macros::date!(2025 - 04 - 01);
+
+impl Api {
+    /// Whether `v` is a payment voucher that debits a deductee party with some part not against
+    /// an existing bill (no bill allocation, or an Advance, On Account or New Ref part): an
+    /// advance, on which s.194C(1) ("whichever is earlier") puts the deduction (round s45).
+    fn pays_a_deductee_in_advance(
+        &self,
+        v: &Voucher,
+        roles: &BTreeMap<LedgerId, TdsLedgerRole>,
+    ) -> Result<Outcome<bool>, ApiError> {
+        let advance = v.ledger_lines.iter().any(|l| {
+            matches!(roles.get(&l.ledger), Some(TdsLedgerRole::Deductee { .. }))
+                && l.amount.side == DrCr::Dr
+                && (l.bills.is_empty()
+                    || l.bills
+                        .iter()
+                        .any(|b| b.kind != ledgerly_model::BillRefKind::Against))
+        });
+        if !advance {
+            return Ok(Outcome::Value(false));
+        }
+        let books = match books_or(self)? {
+            Ok(b) => b,
+            Err(o) => return Ok(o),
+        };
+        Ok(Outcome::Value(
+            books.masters.voucher_types.get(&v.type_id).map(|t| t.base)
+                == Some(BaseVoucherKind::Payment),
+        ))
+    }
+}
 
 fn is_receipt(books: &Books, v: &Voucher) -> bool {
     books.masters.voucher_types.get(&v.type_id).map(|t| t.base) == Some(BaseVoucherKind::Receipt)
