@@ -18,10 +18,11 @@ use time::Month;
 
 /// One step of the wizard, in the order the mock's step rail draws them (index.html:1855).
 ///
-/// Release 1.0.0 has no keyboard presets and no AI assistant, so the wizard has no keyboard step,
-/// and the AI step is part of the flow only while [`crate::release::ai_enabled`] says so (UX
-/// review F-05, round s29). With the release switch off the flow is Start, Company, Features,
-/// Backup, Done.
+/// Release 1.0.0 has no AI assistant, so the AI step is part of the flow only while
+/// [`crate::release::ai_enabled`] says so (UX review F-05, round s29). The keyboard step, removed
+/// in round s29 because its choice was not stored, is back since a company keeps its preset
+/// (`Company::keyboard_preset`, round s35; round s42, mock `setup.keyboard`). With the release
+/// switch off the flow is Start, Company, Features, Keyboard, Backup, Done.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Step {
     /// Welcome: create, import, open or try the sample.
@@ -30,6 +31,8 @@ pub enum Step {
     Company,
     /// The features the company uses.
     Features,
+    /// The keys the company uses: classic or standard (round s42).
+    Keyboard,
     /// AI and privacy; in the flow only when the release carries the assistant.
     Ai,
     /// Backups.
@@ -43,7 +46,7 @@ impl Step {
     /// while the release switch is off ([`crate::release::ai_enabled`]).
     #[must_use]
     pub fn flow() -> Vec<Step> {
-        let mut steps = vec![Step::Welcome, Step::Company, Step::Features];
+        let mut steps = vec![Step::Welcome, Step::Company, Step::Features, Step::Keyboard];
         if crate::release::ai_enabled() {
             steps.push(Step::Ai);
         }
@@ -65,6 +68,7 @@ impl Step {
             Step::Welcome => "welcome",
             Step::Company => "company",
             Step::Features => "features",
+            Step::Keyboard => "keyboard",
             Step::Ai => "ai",
             Step::Backup => "backup",
             Step::Done => "done",

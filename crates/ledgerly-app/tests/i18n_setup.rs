@@ -57,6 +57,7 @@ fn every_step_name_on_the_rail_comes_from_the_hindi_file() {
         Step::Welcome,
         Step::Company,
         Step::Features,
+        Step::Keyboard,
         Step::Ai,
         Step::Backup,
         Step::Done,

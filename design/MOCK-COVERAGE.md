@@ -28,7 +28,7 @@ state and the mock does not; the reason is in the last column.
 | Masters (ledgers, party detail, items, create ledger, GSTIN error, suggested ledger) | masters.* (7) | covered |
 | Review queue (default, empty) | review.* (2) | covered |
 | Keyboard map (classic, standard) | keys.* (2) | covered |
-| Company setup (welcome, company, GSTIN error, features, backup, done; the keyboard and AI steps were removed in round s29, UX review F-05). Also the first-run start with no recent companies | setup.* (6) | covered. setup.welcome is the no-recent start |
+| Company setup (welcome, company, GSTIN error, features, keyboard, backup, done; the keyboard and AI steps were removed in round s29, UX review F-05, and the keyboard step came back in round s42). Also the first-run start with no recent companies | setup.welcome, .company, .gstin-error, .features, .keyboard, .backup, .done | covered. setup.welcome is the no-recent start; setup.keyboard (round s42) picks classic or standard keys, stored with the new company (`screens/setup.rs` `Step::Keyboard`) |
 | AI and privacy (local, cloud, off) | ai-settings.* (3) | covered |
 | Balance sheet loading, provisional | balance-sheet.loading, balance-sheet.provisional | covered |
 
@@ -50,6 +50,9 @@ state and the mock does not; the reason is in the last column.
 | Start screen with recent companies (cold.start-open-selected) | start.recent | |
 | Profit and loss, default and detailed | profit-and-loss.default, profit-and-loss.detailed | Trading account then profit and loss, groups (ledgers in detailed, Alt+F1); nett profit 16,96,569.70 equals the balance sheet's profit to date |
 | Profit and loss, Auto Column | profit-and-loss.auto-column, profit-and-loss.monthly, profit-and-loss.monthly-unsupported | Alt+N lists None, Monthly and Quarterly; each column is the report for its period alone, one figure per line; the sample company's refusal names the month. The app's capture of `.monthly` waits for a company whose profit and loss the engine computes (the sample's is refused, see PARITY-GAPS); the engine and screen are tested in `s39_monthly_columns.rs` and `s39_auto_column.rs`. |
+| Trial balance, Auto Column (round s41) | trial-balance.auto-column, trial-balance.monthly | Alt+N lists None, Monthly and Quarterly; each column is the closing balances at its end in a Debit and Credit pair, a row nil in a month blank; two-line heading, sideways scroll (`report_view/auto_column.rs`) |
+| Balance sheet, Auto Column (round s41) | balance-sheet.auto-column, balance-sheet.monthly | One figure per row under each month, liabilities then assets; the profit and loss on the side its sign gives |
+| A group's drill, Auto Column (round s42) | balance-sheet.group-auto-column, balance-sheet.group-monthly | Alt+N on the group ledgers drill; Monthly or Quarterly shows the group summary's Debit and Credit pair per column, None brings the drill back; a ledger opened from it opens in one column |
 | Profit and loss, provisional stock | profit-and-loss.provisional | Pickaxe below zero on 19 Nov, back to 70; closing stock marked Provisional |
 | Print preview (Ctrl+P) | profit-and-loss.print-preview | The engine's own pages and a card with Save as PDF; paper printing is not built; the same preview serves every report and the invoice, which has no mock state |
 | PDF saved | profit-and-loss.print-saved | |

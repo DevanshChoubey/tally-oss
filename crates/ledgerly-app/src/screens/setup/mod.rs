@@ -4,8 +4,9 @@
 //! This file draws the steps and runs them. Creating the company file runs on a background
 //! thread, as the welcome screen does, and the new company then replaces the open one.
 //!
-//! Release 1.0.0 has no keyboard presets and no AI, so the wizard has no keyboard step and shows
-//! the AI step only when the release switch carries the assistant (UX review F-05). The backup step's
+//! Release 1.0.0 has no AI, so the wizard shows the AI step only when the release switch carries
+//! the assistant (UX review F-05). The keyboard step's preset is stored with the new company
+//! (round s42, `Company::keyboard_preset`). The backup step's
 //! folder, daily schedule and 7 restorable versions are stored with the new company (round s23).
 //! The AI tier is stored with the new company, except the cloud tier, which the engine refuses
 //! (see `design/PARITY-GAPS.md`).
@@ -134,6 +135,9 @@ pub struct SetupScreen {
     features: Features,
     /// The AI tier the user picked, stored with the new company ([`form::create_company`]).
     ai: AiTier,
+    /// The keyboard preset the user picked on the Keyboard step, stored with the new company
+    /// (`Company::keyboard_preset`, round s42).
+    preset: &'static str,
     /// How often GST returns are filed, stored with the new company.
     filing: GstFiling,
     /// Regular or composition registration ("Set Up GST Details in Company",
@@ -332,6 +336,7 @@ impl SetupScreen {
             books_begin: long_date(fy_start),
             features: default_features(),
             ai: AiTier::Off,
+            preset: crate::keymap::DEFAULT_PRESET,
             filing: GstFiling::Monthly,
             registration: form::Registration::Regular,
             category: CompositionCategory::Manufacturer,
@@ -446,7 +451,7 @@ impl SetupScreen {
                 self.block_notice = false;
                 self.step = Step::Features;
             }
-            Step::Features | Step::Ai => {
+            Step::Features | Step::Keyboard | Step::Ai => {
                 if let Some(next) = self.step.next() {
                     self.step = next;
                 }
@@ -552,7 +557,11 @@ impl SetupScreen {
                 form::Registration::Regular => Ok(company),
                 form::Registration::Composition => form::as_composition(company),
             }) {
-            Ok(company) => company,
+            // The Keyboard step's preset is kept with the company (round s42).
+            Ok(company) => ledgerly_model::Company {
+                keyboard_preset: Some(self.preset.to_owned()),
+                ..company
+            },
             Err(reason) => {
                 self.notice = Some(reason);
                 return;
@@ -752,14 +761,44 @@ impl SetupScreen {
                 crate::i18n::t("setup.key.continue"),
                 self.company_block().is_none(),
             ),
-            Step::Features | Step::Ai => (crate::i18n::t("setup.key.continue"), true),
+            Step::Features | Step::Keyboard | Step::Ai => {
+                (crate::i18n::t("setup.key.continue"), true)
+            }
             Step::Backup => (crate::i18n::t("setup.nav.finish"), self.job.is_none()),
             Step::Done => (crate::i18n::t("setup.nav.go_home"), true),
         }
     }
 
-    /// The arrow keys on the Start step move the choice between the cards that can be chosen.
+    /// The keyboard preset chosen on the Keyboard step.
+    #[must_use]
+    pub fn preset(&self) -> &'static str {
+        self.preset
+    }
+
+    /// The arrow keys on the Start step move the choice between the cards that can be chosen; on
+    /// the Keyboard step Up and Down move between the presets (mock `setup.keyboard`).
     fn take_start_keys(&mut self, ui: &mut egui::Ui) {
+        if self.step == Step::Keyboard && !ui.ctx().text_edit_focused() {
+            let at = crate::keymap::PRESET_NAMES
+                .iter()
+                .position(|n| *n == self.preset)
+                .unwrap_or(0);
+            let to = if pressed_key(ui, Key::ArrowDown) {
+                at.saturating_add(1)
+            } else if pressed_key(ui, Key::ArrowUp) {
+                at.saturating_sub(1)
+            } else {
+                return;
+            };
+            if let Some(name) = crate::keymap::PRESET_NAMES.get(to) {
+                self.preset = name;
+            }
+            ui.input_mut(|i| {
+                i.events
+                    .retain(|e| !is_key_event(e, Key::ArrowDown) && !is_key_event(e, Key::ArrowUp));
+            });
+            return;
+        }
         if self.step != Step::Welcome || ui.ctx().text_edit_focused() {
             return;
         }
@@ -1225,6 +1264,50 @@ impl SetupScreen {
         );
         if let Some(notice) = ai_notice(self.ai) {
             step_text(ui, &notice);
+        }
+    }
+
+    /// The Keyboard step (mock `setup.keyboard`, round s42): classic accountant keys or standard
+    /// desktop keys, stored with the new company; the Keyboard map changes it later.
+    fn draw_keyboard(&mut self, ui: &mut egui::Ui) {
+        pane_head(
+            ui,
+            &crate::i18n::t("setup.keys.title"),
+            &crate::i18n::t("setup.keys.lead"),
+        );
+        ui.horizontal(|ui| {
+            crate::ui::keycap::keycap(ui, "?");
+            para(
+                ui,
+                &crate::i18n::t("setup.keys.later"),
+                TEXT_BODY,
+                tokens(ui).text_2,
+            );
+        });
+        ui.add_space(12.0);
+        let cards = [
+            OptionCard::new(
+                Icon::Kbd,
+                crate::i18n::lit("Classic accountant keys"),
+                crate::i18n::t("setup.keys.classic_hint"),
+            ),
+            OptionCard::new(
+                Icon::Kbd,
+                crate::i18n::lit("Standard desktop keys"),
+                crate::i18n::t("setup.keys.standard_hint"),
+            ),
+        ];
+        let cards = cards
+            .into_iter()
+            .zip(crate::keymap::PRESET_NAMES)
+            .map(|(card, name)| card.selected(self.preset == name))
+            .collect::<Vec<_>>();
+        let drawn = option_grid(ui, egui::Id::unique("setup-keys"), 2, &cards);
+        for (n, (card, name)) in drawn.iter().zip(crate::keymap::PRESET_NAMES).enumerate() {
+            record_probe(ui, &format!("setup.option.{n}"), card.card);
+            if card.response.clicked() {
+                self.preset = name;
+            }
         }
     }
 
@@ -1974,6 +2057,7 @@ impl SetupScreen {
             Step::Welcome => self.draw_welcome(ui),
             Step::Company => self.draw_company(ui),
             Step::Features => self.draw_features(ui),
+            Step::Keyboard => self.draw_keyboard(ui),
             Step::Ai => self.draw_ai(ui),
             Step::Backup => self.draw_backup(ui),
             Step::Done => {

@@ -2037,6 +2037,13 @@
    "description": "Inventory, GST, bank reconciliation, e-invoice JSON: each explained in one line."
   },
   {
+   "id": "setup.keyboard",
+   "kind": "happy",
+   "hash": "screen=setup&state=keyboard",
+   "title": "Setup, keys",
+   "description": "Classic accountant keys or standard desktop keys for the new company; Up/Down chooses, Enter goes on. The choice is kept with the company; the Keyboard map changes it later."
+  },
+  {
    "id": "setup.backup",
    "kind": "happy",
    "hash": "screen=setup&state=backup",
