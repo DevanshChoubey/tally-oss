@@ -52,6 +52,7 @@
 mod check;
 mod direct;
 mod file;
+mod stepwise;
 mod types;
 mod view;
 mod wizard;
@@ -59,6 +60,7 @@ mod wizard;
 pub use check::CheckState;
 pub use direct::DirectState;
 pub use file::{FileImportState, FileKind, state_lines, summary_line};
+pub use stepwise::StepPull;
 pub use types::*;
 pub use view::{ImportScreen, format_signed_amount};
 pub use wizard::ImportWizard;

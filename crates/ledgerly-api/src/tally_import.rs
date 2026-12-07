@@ -38,12 +38,13 @@ use ledgerly_model::{
     Books, Godown, Group, Ledger, MasterSnapshot, ReservedGroup, ReservedLedger, VoucherType,
 };
 use ledgerly_store::{Actor, Event};
-use ledgerly_tally_bridge::TallyTransport;
+use ledgerly_tally_bridge::discover::{BridgeError, list_companies};
 use ledgerly_tally_bridge::import::{
     ImportCounts, ImportedTally, import_company, import_range, repull_company,
 };
 use ledgerly_tally_bridge::repull::holds_guids;
 use ledgerly_tally_bridge::transport::HttpTransport;
+use ledgerly_tally_bridge::{TallyTransport, TransportError};
 
 use crate::ApiError;
 use crate::facade::Api;
@@ -126,7 +127,182 @@ impl fmt::Display for ImportSummary {
     }
 }
 
+/// What looking for the other program on a host and port found: the import screen's
+/// step-by-step path ([`Api::find_tally_companies_http`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum TallyCompanies {
+    /// The program answered. `names` are its loaded companies, in the order it gave them (empty
+    /// when it has none loaded); `period` is the voucher period an import into these books asks
+    /// for: from the books' beginning to the end of the financial year that holds today, as
+    /// [`Api::import_tally_http`] uses.
+    Listed {
+        /// The companies' names.
+        names: Vec<String>,
+        /// The voucher period of an import into these books.
+        period: Period,
+    },
+    /// Nothing is listening on the port: the program is not running, or its HTTP server is off.
+    NotRunning {
+        /// The port that was tried.
+        port: u16,
+    },
+}
+
+/// A pull read and mapped from the other program, not yet written: the import screen's map
+/// step ([`Api::prepare_tally_import_with`]). [`Api::commit_prepared_import`] writes it, and only
+/// while the books stand where they stood when it was read.
+#[derive(Debug, Clone)]
+pub struct PreparedImport {
+    company: String,
+    period: Period,
+    imported: ImportedTally,
+    pulled_again: bool,
+    at: ledgerly_store::shared::Head,
+}
+
+impl PreparedImport {
+    /// What the commit would write, for the map step to show: the counts read, by kind and by
+    /// voucher type, the number of changes, and everything that would not be imported. Its
+    /// `backup` is `None`: a backup is taken only by the commit.
+    #[must_use]
+    pub fn preview(&self) -> ImportSummary {
+        let mut out = summary(&self.company, self.period, self.imported.clone());
+        out.pulled_again = self.pulled_again;
+        out
+    }
+}
+
 impl Api {
+    /// Stub.
+    ///
+    /// # Errors
+    /// Stub.
+    pub fn prepare_tally_import_http(
+        &mut self,
+        host: &str,
+        port: u16,
+        company: &str,
+    ) -> Result<Outcome<PreparedImport>, ApiError> {
+        let transport = HttpTransport::new(host, port);
+        self.prepare_tally_import_with(&transport, company, &CancelToken::new())
+    }
+
+    /// Stub.
+    ///
+    /// # Errors
+    /// Stub.
+    pub fn prepare_tally_import_with(
+        &mut self,
+        transport: &dyn TallyTransport,
+        company: &str,
+        cancel: &CancelToken,
+    ) -> Result<Outcome<PreparedImport>, ApiError> {
+        let pulled = match self.loaded_books()? {
+            Outcome::Value(books) => holds_guids(books),
+            Outcome::Unsupported(refusal) => return Ok(Outcome::Unsupported(refusal)),
+        };
+        if pulled {
+            self.prepare_again(transport, company, cancel)
+        } else {
+            self.prepare_first(transport, company, cancel)
+        }
+    }
+
+    /// Stub.
+    ///
+    /// # Errors
+    /// Stub.
+    pub fn commit_prepared_import(
+        &mut self,
+        prepared: PreparedImport,
+    ) -> Result<Outcome<ImportSummary>, ApiError> {
+        if self.store().head()? != prepared.at {
+            return Ok(Outcome::Unsupported(Unsupported {
+                what: "Import from the other program".to_owned(),
+                reason: "the books changed after the other program was read; read it again. \
+                         Nothing was imported"
+                    .to_owned(),
+            }));
+        }
+        let today = self.clock().now().date();
+        let PreparedImport {
+            company,
+            period,
+            imported,
+            pulled_again,
+            at: _,
+        } = prepared;
+        let mut backup = None;
+        if pulled_again && !imported.events.is_empty() {
+            let folder = self
+                .store()
+                .path()
+                .parent()
+                .unwrap_or_else(|| Path::new("."))
+                .join(BACKUP_FOLDER);
+            backup = Some(self.backup_to(&folder)?);
+        }
+        let actor = import_actor(self.actor(), today);
+        self.commit_as(&imported.events, &actor)?;
+        let mut out = summary(&company, period, imported);
+        out.backup = backup;
+        out.pulled_again = pulled_again;
+        Ok(Outcome::Value(out))
+    }
+
+    /// Lists the companies the other program running at `host:port` has loaded, with the period
+    /// an import into these books would ask for. Nothing is written.
+    ///
+    /// # Errors
+    /// As [`Api::find_tally_companies_with`].
+    pub fn find_tally_companies_http(
+        &mut self,
+        host: &str,
+        port: u16,
+    ) -> Result<Outcome<TallyCompanies>, ApiError> {
+        let transport = HttpTransport::new(host, port);
+        self.find_tally_companies_with(&transport)
+    }
+
+    /// [`Api::find_tally_companies_http`] over any transport.
+    ///
+    /// # Errors
+    /// [`ApiError::Detect`] when the program answers with an HTTP error or a reply that cannot be
+    /// read; [`ApiError::Import`] when the period cannot be formed; store errors from loading the
+    /// books.
+    pub fn find_tally_companies_with(
+        &mut self,
+        transport: &dyn TallyTransport,
+    ) -> Result<Outcome<TallyCompanies>, ApiError> {
+        let today = self.clock().now().date();
+        let books_begin = match self.loaded_books()? {
+            Outcome::Value(books) => books.company.books_begin,
+            Outcome::Unsupported(refusal) => return Ok(Outcome::Unsupported(refusal)),
+        };
+        let period = import_range(books_begin, today)?;
+        match list_companies(transport) {
+            Ok(names) => Ok(Outcome::Value(TallyCompanies::Listed { names, period })),
+            Err(BridgeError::Transport(TransportError::TallyNotRunning { port })) => {
+                Ok(Outcome::Value(TallyCompanies::NotRunning { port }))
+            }
+            Err(
+                e @ (BridgeError::Transport(
+                    TransportError::Http { .. }
+                    | TransportError::Timeout { .. }
+                    | TransportError::Io(_),
+                )
+                | BridgeError::Xml(_)
+                | BridgeError::MalformedResponse { .. }
+                | BridgeError::UnexpectedResponse { .. }
+                | BridgeError::TallyReported { .. }
+                | BridgeError::Cancelled
+                | BridgeError::Io { .. }
+                | BridgeError::Pull(_)
+                | BridgeError::Report { .. }),
+            ) => Err(ApiError::Detect(e)),
+        }
+    }
+
     /// Imports the whole voucher history of Tally company `company`, read from Tally on
     /// `host` and `port` (Tally's HTTP server, port 9000 by default).
     ///
@@ -160,25 +336,10 @@ impl Api {
         company: &str,
         cancel: &CancelToken,
     ) -> Result<Outcome<ImportSummary>, ApiError> {
-        let books_begin = match self.import_target()? {
-            Outcome::Value(begin) => begin,
-            Outcome::Unsupported(refusal) => return Ok(Outcome::Unsupported(refusal)),
-        };
-        let today = self.clock().now().date();
-        let period = import_range(books_begin, today)?;
-        self.guard_kept_here("import")?;
-        let capture = self.capture_dir();
-        let imported = match import_company(transport, company, period, &capture, cancel)? {
-            Outcome::Value(imported) => imported,
-            Outcome::Unsupported(refusal) => return Ok(Outcome::Unsupported(refusal)),
-        };
-        let mut imported = imported;
-        if self.holds_predefined_ledgers()? {
-            imported.events = in_place_of_predefined(imported.events);
+        match self.prepare_first(transport, company, cancel)? {
+            Outcome::Value(prepared) => self.commit_prepared_import(prepared),
+            Outcome::Unsupported(refusal) => Ok(Outcome::Unsupported(refusal)),
         }
-        let actor = import_actor(self.actor(), today);
-        self.commit_as(&imported.events, &actor)?;
-        Ok(Outcome::Value(summary(company, period, imported)))
     }
 
     /// Pulls company `company` again from the other program on `host` and `port` into these
@@ -207,45 +368,10 @@ impl Api {
         company: &str,
         cancel: &CancelToken,
     ) -> Result<Outcome<ImportSummary>, ApiError> {
-        let lock = self.lock();
-        let base = match self.loaded_books()? {
-            Outcome::Value(books) => books.clone(),
-            Outcome::Unsupported(refusal) => return Ok(Outcome::Unsupported(refusal)),
-        };
-        if !holds_guids(&base) {
-            return Ok(Outcome::Unsupported(Unsupported {
-                what: "Pull again from the other program".to_owned(),
-                reason: "these books were never pulled from the other program (nothing in them \
-                         carries its GUID), so there is nothing to match the export to. Import \
-                         into a new company instead. Nothing was imported"
-                    .to_owned(),
-            }));
+        match self.prepare_again(transport, company, cancel)? {
+            Outcome::Value(prepared) => self.commit_prepared_import(prepared),
+            Outcome::Unsupported(refusal) => Ok(Outcome::Unsupported(refusal)),
         }
-        let today = self.clock().now().date();
-        let period = import_range(base.company.books_begin, today)?;
-        self.guard_kept_here("import")?;
-        let capture = self.capture_dir();
-        let imported =
-            match repull_company(transport, company, period, &capture, cancel, &base, lock)? {
-                Outcome::Value(imported) => imported,
-                Outcome::Unsupported(refusal) => return Ok(Outcome::Unsupported(refusal)),
-            };
-        let mut backup = None;
-        if !imported.events.is_empty() {
-            let folder = self
-                .store()
-                .path()
-                .parent()
-                .unwrap_or_else(|| Path::new("."))
-                .join(BACKUP_FOLDER);
-            backup = Some(self.backup_to(&folder)?);
-            let actor = import_actor(self.actor(), today);
-            self.commit_as(&imported.events, &actor)?;
-        }
-        let mut out = summary(company, period, imported);
-        out.backup = backup;
-        out.pulled_again = true;
-        Ok(Outcome::Value(out))
     }
 
     /// Pulls `company` again when these books were pulled from the other program before (they
@@ -286,6 +412,80 @@ impl Api {
     }
 
     /// The beginning of the books, when the company is empty enough to import into.
+    /// Reads and maps a first import into a new company (see [`Api::import_tally_with`]),
+    /// writing nothing.
+    fn prepare_first(
+        &mut self,
+        transport: &dyn TallyTransport,
+        company: &str,
+        cancel: &CancelToken,
+    ) -> Result<Outcome<PreparedImport>, ApiError> {
+        let books_begin = match self.import_target()? {
+            Outcome::Value(begin) => begin,
+            Outcome::Unsupported(refusal) => return Ok(Outcome::Unsupported(refusal)),
+        };
+        let at = self.store().head()?;
+        let today = self.clock().now().date();
+        let period = import_range(books_begin, today)?;
+        self.guard_kept_here("import")?;
+        let capture = self.capture_dir();
+        let mut imported = match import_company(transport, company, period, &capture, cancel)? {
+            Outcome::Value(imported) => imported,
+            Outcome::Unsupported(refusal) => return Ok(Outcome::Unsupported(refusal)),
+        };
+        if self.holds_predefined_ledgers()? {
+            imported.events = in_place_of_predefined(imported.events);
+        }
+        Ok(Outcome::Value(PreparedImport {
+            company: company.to_owned(),
+            period,
+            imported,
+            pulled_again: false,
+            at,
+        }))
+    }
+
+    /// Reads and maps a pull again into books pulled before (see [`Api::repull_tally_with`]),
+    /// writing nothing.
+    fn prepare_again(
+        &mut self,
+        transport: &dyn TallyTransport,
+        company: &str,
+        cancel: &CancelToken,
+    ) -> Result<Outcome<PreparedImport>, ApiError> {
+        let lock = self.lock();
+        let base = match self.loaded_books()? {
+            Outcome::Value(books) => books.clone(),
+            Outcome::Unsupported(refusal) => return Ok(Outcome::Unsupported(refusal)),
+        };
+        if !holds_guids(&base) {
+            return Ok(Outcome::Unsupported(Unsupported {
+                what: "Pull again from the other program".to_owned(),
+                reason: "these books were never pulled from the other program (nothing in them \
+                         carries its GUID), so there is nothing to match the export to. Import \
+                         into a new company instead. Nothing was imported"
+                    .to_owned(),
+            }));
+        }
+        let at = self.store().head()?;
+        let today = self.clock().now().date();
+        let period = import_range(base.company.books_begin, today)?;
+        self.guard_kept_here("import")?;
+        let capture = self.capture_dir();
+        let imported =
+            match repull_company(transport, company, period, &capture, cancel, &base, lock)? {
+                Outcome::Value(imported) => imported,
+                Outcome::Unsupported(refusal) => return Ok(Outcome::Unsupported(refusal)),
+            };
+        Ok(Outcome::Value(PreparedImport {
+            company: company.to_owned(),
+            period,
+            imported,
+            pulled_again: true,
+            at,
+        }))
+    }
+
     fn import_target(&mut self) -> Result<Outcome<Date>, ApiError> {
         let locked = self.lock().is_some();
         let books = match self.loaded_books()? {

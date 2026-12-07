@@ -53,6 +53,11 @@ pub enum ApiError {
     /// cancel). Nothing was committed.
     #[error(transparent)]
     Import(#[from] ledgerly_tally_bridge::import::ImportError),
+    /// Looking for the other program's companies did not finish: it answered with an HTTP error
+    /// or something that cannot be read, or the connection failed for another reason than the
+    /// program not running (that is [`crate::TallyCompanies::NotRunning`]).
+    #[error(transparent)]
+    Detect(#[from] ledgerly_tally_bridge::discover::BridgeError),
     /// An XML file to import could not be read, or is not an XML document of masters or
     /// vouchers. Nothing was imported.
     #[error("cannot import {}: {reason}", path.display())]

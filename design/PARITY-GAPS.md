@@ -1599,11 +1599,32 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   so nothing can finish wrongly.
   Its hint says so: create the company first, then import a whole company from a running app or
   masters and vouchers from an XML file.
-- **FIX** the import screen's step-by-step path (the five-step wizard) is not connected.
-  Round s45: mock first. States `import.wizard-detected`, `-pulling`, `-map` and `-reconcile` show
-  steps 2 to 5 (three themes). The app's `ImportWizard` state machine exists, but nothing in the shell
-  takes its requests (`ImportScreen::take_requests`), so it is still not connected.
-  Round s32 audit: our own feature, not a missing source; it waits for a round.
+- **FIXED (round s46)** the import screen's step-by-step path is connected. "Look for a running app"
+  lists the companies of the app at the one-step form's host and port (`Api::find_tally_companies_http`;
+  nothing listening says the port), the choose step picks the first and shows the period the import
+  uses, Enter (or Pull this company) hands the chosen company to the one-step import, and Enter after
+  it imported runs the check against the other app as step 5, with its print. Esc on the choose step
+  goes back to Detect; after a refused or failed pull, Esc goes back to the choice. Mock states
+  `import.wizard-detected`, `-pulling`, `-map`, `-pulled` and `-reconcile` (round s45, changed in s46). Tests: `ledgerly-app/tests/s46_import_stepwise.rs`,
+  `ledgerly-api/tests/s46_tally_companies.rs`.
+- **FIXED (round s46)** the step-by-step import's map step: the chosen company is read and mapped
+  without writing (`Api::prepare_tally_import_http`), the map step shows the counts read by kind and
+  by voucher type, the changes the import writes and everything it leaves out (a warning does not
+  block; a refusal blocks and Import is disabled), Enter writes it (`Api::commit_prepared_import`,
+  refused when the books changed since the read), Esc goes back and writes nothing. Mock
+  `import.wizard-map`, `-map-refused`, `-pulled`; tests `s46_import_stepwise.rs` and
+  `w3_tally_import.rs` (prepared import). The one-step import is now the same read and write.
+- **FIX** progress counts and Cancel while the step-by-step pull runs (the s45 mock's per-part
+  counts): the one-step import reports nothing until it finishes, and its HTTP call takes no cancel
+  token. It commits as one change, so nothing is half written meanwhile.
+- **FIX** step by step from an exported XML file (`ImportSource::Export`): not read step by step; the
+  XML file import on the same screen reads the file.
+- **DELIBERATE** the step-by-step pull offers no later first year: the period starts at the books'
+  beginning (`import_range`), as the one-step import's does. The other app's opening balances come
+  as at its own start, so vouchers from a later year alone would leave the earlier years' movements
+  out of every balance.
+- **FIX** the step-by-step pull offers no earlier last year: the period always runs to the end of the
+  current financial year; the one-step import takes no period.
 - **FIXED (round s32)** F11 on the Features step: the step says "F11 changes this later." as the
   mock's step does, and F11 opens the open company's details with its Features card (round s30,
   `tests/s30_company_details.rs`; the product's F11 Features,
@@ -2384,9 +2405,9 @@ Credit (`ledgerly_reports::print_text` places the engine's figures only).
   stock (they are listed as not compared): the help does not say what the option writes for them.
   The import screen has no file check; it is on the command line only. An exported Trial Balance
   report file is not used: its layout as a file is not documented.
-- **FIX** the import screen's step-by-step wizard (choose, map, reconcile) is still not
-  connected; the check after a pull takes the place of its reconcile step.
-  Round s32 audit: our own feature, not a missing source; it waits for a round.
+- **FIXED (round s46)** the import screen's step-by-step wizard: choose a company and the check as
+  its reconcile step are connected (see the import screen's lines above). Its own map step before
+  the commit stays FIX there.
 
 ## Users, security and the CA workflow (`security.*`, `ca.*`, card s23)
 

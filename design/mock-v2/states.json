@@ -2594,28 +2594,42 @@
    "kind": "happy",
    "hash": "screen=import&state=wizard-detected",
    "title": "Step-by-step import, companies found",
-   "description": "Step 2 of 5: the running app at localhost:9000 answered with two companies; the first is picked and the financial years to pull are chosen (whole years only). Enter pulls, Esc goes back to Detect."
+   "description": "Step 2 of 5: the running app at the host and port of the one-step form (localhost:9000) answered with two companies; the first is picked. The period is the books' own, from their start to the end of this financial year, and is not chosen. Enter pulls, Up and Down choose, Esc goes back to Detect."
   },
   {
    "id": "import.wizard-pulling",
    "kind": "loading",
    "hash": "screen=import&state=wizard-pulling",
-   "title": "Step-by-step import, pulling",
-   "description": "Step 3 of 5: masters first in dependency order, then vouchers in batches, with counts and Cancel (Esc). Nothing is in the books yet; a cancelled pull leaves nothing imported."
+   "title": "Step-by-step import, reading",
+   "description": "Step 3 of 5: the chosen company is read from the other app (masters first, then vouchers) and mapped. Nothing is written to the books yet."
+  },
+  {
+   "id": "import.wizard-pulled",
+   "kind": "happy",
+   "hash": "screen=import&state=wizard-pulled",
+   "title": "Step-by-step import, imported",
+   "description": "Step 4 of 5, done: Enter on the map wrote it as one change; the import's own summary. Enter checks the books against the other app (step 5); Esc leaves."
   },
   {
    "id": "import.wizard-map",
-   "kind": "error",
+   "kind": "happy",
    "hash": "screen=import&state=wizard-map",
-   "title": "Step-by-step import, map with a blocking item",
-   "description": "Step 4 of 5: every item of the other app with what it maps to. One voucher type has no match and blocks the import (Continue disabled); a warning does not block."
+   "title": "Step-by-step import, map",
+   "description": "Step 4 of 5: what was read, by kind and by voucher type, how many changes the import writes, and what it leaves out and why (a warning does not block). Enter imports; Esc goes back to the choice and writes nothing."
+  },
+  {
+   "id": "import.wizard-map-refused",
+   "kind": "error",
+   "hash": "screen=import&state=wizard-map-refused",
+   "title": "Step-by-step import, map refused",
+   "description": "Step 4 of 5: the mapping refused the company (here a voucher with stock lines): it blocks the import, Import is disabled, nothing is written. Esc goes back."
   },
   {
    "id": "import.wizard-reconcile",
    "kind": "happy",
    "hash": "screen=import&state=wizard-reconcile",
    "title": "Step-by-step import, reconciliation report",
-   "description": "Step 5 of 5: each section's figure in these books beside the other app's own report. A difference shows both figures, never a computed gap; a section that could not be compared says so."
+   "description": "Step 5 of 5: the check against the other app: for every financial year from the books' start, its own trial balance, ledger balances and stock quantities beside the books'. A difference shows both figures; what is not compared says why. Ctrl+P prints it."
   },
   {
    "id": "setup.new-tab",
