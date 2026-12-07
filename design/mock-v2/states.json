@@ -2590,6 +2590,34 @@
    "description": "The other app could not be read; the error names the company, the host and port, and the cause. Nothing is written."
   },
   {
+   "id": "import.wizard-detected",
+   "kind": "happy",
+   "hash": "screen=import&state=wizard-detected",
+   "title": "Step-by-step import, companies found",
+   "description": "Step 2 of 5: the running app at localhost:9000 answered with two companies; the first is picked and the financial years to pull are chosen (whole years only). Enter pulls, Esc goes back to Detect."
+  },
+  {
+   "id": "import.wizard-pulling",
+   "kind": "loading",
+   "hash": "screen=import&state=wizard-pulling",
+   "title": "Step-by-step import, pulling",
+   "description": "Step 3 of 5: masters first in dependency order, then vouchers in batches, with counts and Cancel (Esc). Nothing is in the books yet; a cancelled pull leaves nothing imported."
+  },
+  {
+   "id": "import.wizard-map",
+   "kind": "error",
+   "hash": "screen=import&state=wizard-map",
+   "title": "Step-by-step import, map with a blocking item",
+   "description": "Step 4 of 5: every item of the other app with what it maps to. One voucher type has no match and blocks the import (Continue disabled); a warning does not block."
+  },
+  {
+   "id": "import.wizard-reconcile",
+   "kind": "happy",
+   "hash": "screen=import&state=wizard-reconcile",
+   "title": "Step-by-step import, reconciliation report",
+   "description": "Step 5 of 5: each section's figure in these books beside the other app's own report. A difference shows both figures, never a computed gap; a section that could not be compared says so."
+  },
+  {
    "id": "setup.new-tab",
    "kind": "happy",
    "hash": "screen=setup&state=welcome&tabs=2",

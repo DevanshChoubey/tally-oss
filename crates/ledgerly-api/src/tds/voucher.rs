@@ -493,6 +493,20 @@ impl Api {
         let shape = match tds_shape(&voucher, &roles)? {
             Outcome::Value(Some(s)) => s,
             Outcome::Value(None) => {
+                let advance = match self.pays_a_deductee_in_advance(&voucher, &roles)? {
+                    Outcome::Value(a) => a,
+                    Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
+                };
+                if advance {
+                    return unsupported(
+                        "TDS on an advance payment",
+                        "The Income-tax Act deducts at credit or payment, whichever is earlier, so \
+                         a payment to a deductee before the bill carries the deduction; the \
+                         deduction at an advance and its adjustment on the later bill are not \
+                         built. Allocate the payment against the party's bill, or record it \
+                         after the bill.",
+                    );
+                }
                 voucher.extra.remove(TDS_WORKING_KEY);
                 return Ok(Outcome::Value(voucher));
             }
@@ -802,6 +816,83 @@ struct TcsShape {
 
 /// The third proviso to 1961 s.206C(1H) (Act 7 of 2025): no TCS at receipt from this date.
 const SALE_OF_GOODS_OMITTED: time::Date = time::macros::date!(2025 - 04 - 01);
+
+impl Api {
+    /// Whether `v` is a payment voucher that pays a deductee party in advance (round s45,
+    /// coordinator rulings of 2026-12-07): a part of its debit to the party that is not against an
+    /// existing bill (no allocation, or an Advance, On Account or New Ref part) and exceeds the
+    /// party's credit balance before the voucher. Paying off credit already in the books (whose
+    /// TDS was deducted at that credit) is not an advance; s.194C(1) puts the deduction on the
+    /// earlier of credit and payment.
+    fn pays_a_deductee_in_advance(
+        &self,
+        v: &Voucher,
+        roles: &BTreeMap<LedgerId, TdsLedgerRole>,
+    ) -> Result<Outcome<bool>, ApiError> {
+        let party = v.ledger_lines.iter().find(|l| {
+            matches!(roles.get(&l.ledger), Some(TdsLedgerRole::Deductee { .. }))
+                && l.amount.side == DrCr::Dr
+                && (l.bills.is_empty()
+                    || l.bills
+                        .iter()
+                        .any(|b| b.kind != ledgerly_model::BillRefKind::Against))
+        });
+        let Some(party) = party else {
+            return Ok(Outcome::Value(false));
+        };
+        let books = match books_or(self)? {
+            Ok(b) => b,
+            Err(o) => return Ok(o),
+        };
+        if books.masters.voucher_types.get(&v.type_id).map(|t| t.base)
+            != Some(BaseVoucherKind::Payment)
+        {
+            return Ok(Outcome::Value(false));
+        }
+        let paid: Paise = v
+            .ledger_lines
+            .iter()
+            .filter(|l| l.ledger == party.ledger && l.amount.side == DrCr::Dr)
+            .try_fold(Paise::ZERO, |t, l| t.checked_add(l.amount.amount))
+            .map_err(ledgerly_tds::TdsError::from)?;
+        let credit = credit_balance_before(&books, v, party.ledger)?;
+        Ok(Outcome::Value(paid > credit))
+    }
+}
+
+/// The party's credit balance before `current` (its opening, then every counted voucher dated
+/// before it, or on its date and entered before it); a debit balance is negative.
+fn credit_balance_before(
+    books: &Books,
+    current: &Voucher,
+    party: LedgerId,
+) -> Result<Paise, ApiError> {
+    let order = |v: &Voucher| (v.date, if v.id.0 == 0 { u64::MAX } else { v.id.0 });
+    let signed = |a: &SignedAmount| -> Result<Paise, ApiError> {
+        Ok(if a.side == DrCr::Cr {
+            a.amount
+        } else {
+            Paise::ZERO
+                .checked_sub(a.amount)
+                .map_err(ledgerly_tds::TdsError::from)?
+        })
+    };
+    let mut total = match books.masters.ledgers.get(&party) {
+        Some(l) => signed(&l.opening)?,
+        None => Paise::ZERO,
+    };
+    for v in books.vouchers.values() {
+        if !counts(v) || v.id == current.id || order(v) >= order(current) {
+            continue;
+        }
+        for line in v.ledger_lines.iter().filter(|l| l.ledger == party) {
+            total = total
+                .checked_add(signed(&line.amount)?)
+                .map_err(ledgerly_tds::TdsError::from)?;
+        }
+    }
+    Ok(total)
+}
 
 fn is_receipt(books: &Books, v: &Voucher) -> bool {
     books.masters.voucher_types.get(&v.type_id).map(|t| t.base) == Some(BaseVoucherKind::Receipt)
