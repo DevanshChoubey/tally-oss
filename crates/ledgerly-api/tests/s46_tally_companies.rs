@@ -111,7 +111,10 @@ fn a_program_that_is_not_running_names_the_port() {
 fn an_http_error_is_an_error_not_an_empty_list() {
     let (_dir, mut api) = setup();
     let t = answering(Err(TransportError::Http { status: 500 }));
-    let err = api.find_tally_companies_with(&t).unwrap_err();
-    assert!(matches!(err, ApiError::Detect(_)), "{err:?}");
-    assert!(err.to_string().contains("500"), "{err}");
+    let found = api.find_tally_companies_with(&t);
+    assert!(matches!(found, Err(ApiError::Detect(_))), "{found:?}");
+    assert!(
+        found.is_err_and(|e| e.to_string().contains("500")),
+        "the error names the HTTP status"
+    );
 }

@@ -269,7 +269,7 @@ Coordinator ruling (2026-12-07): a table that scrolls sideways keeps the ledger'
 | Behaviour | Mock state | App |
 |---|---|---|
 | Step-by-step import, step 2: companies found at the one-step form's host and port, the books' period shown (round s46) | import.wizard-detected | built (s46_import_stepwise) |
-| Step-by-step import, step 3: the one-step import runs for the chosen company (round s46) | import.wizard-pulling | built |
+| Step-by-step import, step 3: the one-step import runs for the chosen company (round s46) | import.wizard-pulling | built; no app capture (the capture fixture that holds the worker would also hold the detect before it) |
 | Step-by-step import, step 3 done: the import's summary, Enter checks (round s46) | import.wizard-pulled | built |
 | Step-by-step import, step 4: map report, an unmatched voucher type blocks, a warning does not | import.wizard-map | not built (FIX: the API maps and commits in one call) |
 | Step-by-step import, step 5: the check against the other app, Ctrl+P prints (round s46) | import.wizard-reconcile | built |

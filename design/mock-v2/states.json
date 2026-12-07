@@ -2601,7 +2601,7 @@
    "kind": "loading",
    "hash": "screen=import&state=wizard-pulling",
    "title": "Step-by-step import, pulling",
-   "description": "Step 3 of 5: the one-step import runs for the chosen company: it reads the masters, then the vouchers, maps them and commits them as one change. Nothing is written unless all of it is read and mapped."
+   "description": "Step 3 of 5: the one-step import runs for the chosen company: it reads the masters, then the vouchers, maps them and commits them as one change. Nothing is written to the books unless all of it is read and mapped."
   },
   {
    "id": "import.wizard-pulled",

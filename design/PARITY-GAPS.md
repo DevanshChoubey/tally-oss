@@ -1618,10 +1618,12 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   token. It commits as one change, so nothing is half written meanwhile.
 - **FIX** step by step from an exported XML file (`ImportSource::Export`): not read step by step; the
   XML file import on the same screen reads the file.
-- **DELIBERATE** the step-by-step pull offers no choice of years: the period is the books' own, from
-  their beginning to the end of the current financial year (`import_range`), as the one-step import
-  uses. Vouchers from a later year alone would leave the earlier years' movements out of every
-  balance, so the opening balances of the chosen years would be wrong.
+- **DELIBERATE** the step-by-step pull offers no later first year: the period starts at the books'
+  beginning (`import_range`), as the one-step import's does. The other app's opening balances come
+  as at its own start, so vouchers from a later year alone would leave the earlier years' movements
+  out of every balance.
+- **FIX** the step-by-step pull offers no earlier last year: the period always runs to the end of the
+  current financial year; the one-step import takes no period.
 - **FIXED (round s32)** F11 on the Features step: the step says "F11 changes this later." as the
   mock's step does, and F11 opens the open company's details with its Features card (round s30,
   `tests/s30_company_details.rs`; the product's F11 Features,

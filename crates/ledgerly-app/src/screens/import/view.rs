@@ -563,23 +563,32 @@ impl ImportScreen {
         let width = ui.available_width().min(COLUMN_MAX_WIDTH);
         ui.vertical(|ui| {
             ui.set_max_width(width);
-            page_head(
-                ui,
-                &crate::i18n::lit("Import from another app"),
-                Some(&crate::i18n::lit("Bring your masters and vouchers in from another accounting app. Everything is read on this computer, and a report shows what moved.")),
-                |_| {},
-            );
+            let sub = if self.wizard.step() == Step::Detect {
+                crate::i18n::lit("Bring your masters and vouchers in from another accounting app. Everything is read on this computer, and a report shows what moved.")
+            } else {
+                // The mock's `import.wizard-*` heads: "Step N of 5 · <step> · ...".
+                crate::i18n::tf(
+                    "import.wizard.sub",
+                    &[
+                        ("n", &step_number(self.wizard.step()).to_string()),
+                        ("step", &crate::i18n::lit(self.wizard.step().label())),
+                    ],
+                )
+            };
+            page_head(ui, &crate::i18n::lit("Import from another app"), Some(&sub), |_| {});
             ui.set_width(ui.available_width());
             draw_steps(ui, &self.wizard);
             ui.add_space(14.0);
             match self.wizard.step() {
                 Step::Detect => self.detect_step(ui, ctx, clicks),
-                Step::ChooseCompany => draw_choose(ui, &self.wizard, &self.stepwise, clicks),
+                Step::ChooseCompany => {
+                    panel(ui, |ui| draw_choose(ui, &self.wizard, &self.stepwise, clicks));
+                }
                 Step::Pull if self.wizard.handed_over() => {
-                    draw_handed_pull(ui, &self.direct, clicks);
+                    panel(ui, |ui| draw_handed_pull(ui, &self.direct, clicks));
                 }
                 Step::Reconcile if self.wizard.handed_over() => {
-                    draw_handed_check(ui, &self.check, clicks);
+                    panel(ui, |ui| draw_handed_check(ui, &self.check, clicks));
                 }
                 Step::Pull => draw_pull(ui, &self.wizard, clicks),
                 Step::Map => draw_map(ui, &self.wizard, clicks),
@@ -783,14 +792,25 @@ fn draw_steps(ui: &mut Ui, wizard: &ImportWizard) {
     let mut x = rect.left();
     for (i, step) in Step::ALL.iter().enumerate() {
         let current = *step == wizard.step();
+        let done = step_number(*step) < step_number(wizard.step());
         let ink = if current { t.text } else { t.text_2 };
-        let number = ui.painter().text(
-            egui::pos2(x, rect.center().y),
-            egui::Align2::LEFT_CENTER,
-            step_number(*step).to_string(),
-            bold_font(ui, TEXT_BODY),
-            ink,
-        );
+        // A finished step shows a check mark in place of its number (mock `import.wizard-*`).
+        let number = if done {
+            let r = egui::Rect::from_min_size(
+                egui::pos2(x, rect.center().y - 7.0),
+                egui::vec2(14.0, 14.0),
+            );
+            crate::ui::icon::paint(ui.painter(), r, Icon::Check, ink);
+            r
+        } else {
+            ui.painter().text(
+                egui::pos2(x, rect.center().y),
+                egui::Align2::LEFT_CENTER,
+                step_number(*step).to_string(),
+                bold_font(ui, TEXT_BODY),
+                ink,
+            )
+        };
         let label = ui.painter().text(
             egui::pos2(number.right() + 4.0, rect.center().y),
             egui::Align2::LEFT_CENTER,
@@ -1099,13 +1119,7 @@ fn draw_check(ui: &mut Ui, check: &CheckRun) -> bool {
         return false;
     };
     ui.add_space(10.0);
-    let kind_of = match &check.state {
-        CheckState::Checked(c) if c.is_green() => NoteKind::Ok,
-        CheckState::Checked(_) => NoteKind::Warn,
-        CheckState::Failed(_) | CheckState::Refused(_) => NoteKind::Bad,
-        CheckState::Idle | CheckState::Running => NoteKind::Info,
-    };
-    note(ui, kind_of, &text);
+    note(ui, check_kind(&check.state), &text);
     let mut print = false;
     if matches!(check.state, CheckState::Checked(_)) {
         ui.add_space(8.0);
@@ -1117,6 +1131,22 @@ fn draw_check(ui: &mut Ui, check: &CheckRun) -> bool {
         )
         .clicked();
     }
+    draw_print_notice(ui, check);
+    print
+}
+
+/// How the check's text is shown: good only when it found no difference anywhere.
+fn check_kind(state: &CheckState) -> NoteKind {
+    match state {
+        CheckState::Checked(c) if c.is_green() => NoteKind::Ok,
+        CheckState::Checked(_) => NoteKind::Warn,
+        CheckState::Failed(_) | CheckState::Refused(_) => NoteKind::Bad,
+        CheckState::Idle | CheckState::Running => NoteKind::Info,
+    }
+}
+
+/// What the print of the check said last, under it.
+fn draw_print_notice(ui: &mut Ui, check: &CheckRun) {
     match &check.notice {
         Some(crate::screens::report_view::Notice::Info(said)) => {
             ui.add_space(8.0);
@@ -1128,7 +1158,6 @@ fn draw_check(ui: &mut Ui, check: &CheckRun) -> bool {
         }
         None => {}
     }
-    print
 }
 
 /// One company of the list: a row that shows the accent when chosen.
@@ -1188,7 +1217,7 @@ fn nav(
 }
 
 /// Step 2 as the mock's `import.wizard-detected`: the companies found, the period the import
-/// uses (the books' own, not chosen: a later start would leave the opening balances wrong), Pull
+/// uses (the books' own, not chosen; see `design/PARITY-GAPS.md`), Pull
 /// this company and Back.
 fn draw_choose(ui: &mut Ui, wizard: &ImportWizard, found: &Stepwise, clicks: &mut Vec<Click>) {
     heading(
@@ -1264,7 +1293,7 @@ fn draw_handed_pull(ui: &mut Ui, direct: &DirectImport, clicks: &mut Vec<Click>)
         DirectState::Idle | DirectState::Running => meta(
             ui,
             &crate::i18n::lit(
-                "The masters are read first, then the vouchers; they are mapped and committed as one change. Nothing is written unless all of it is read and mapped.",
+                "The masters are read first, then the vouchers; they are mapped and committed as one change. Nothing is written to the books unless all of it is read and mapped.",
             ),
         ),
         DirectState::Imported(_) => {
@@ -1313,21 +1342,37 @@ fn draw_handed_check(ui: &mut Ui, check: &CheckRun, clicks: &mut Vec<Click>) {
         ui,
         &crate::i18n::lit("These books against the other app's own figures"),
     );
-    if draw_check(ui, check) {
-        clicks.push(Click::PrintCheck);
+    if let Some(text) = check.state.text() {
+        ui.add_space(6.0);
+        note(ui, check_kind(&check.state), &text);
     }
-    ui.add_space(10.0);
-    if check.state != CheckState::Running
-        && button(
-            ui,
-            &crate::i18n::lit("Done"),
-            Some("Esc"),
-            ButtonKind::Secondary,
-        )
-        .clicked()
-    {
-        clicks.push(Click::Close);
+    ui.add_space(12.0);
+    if check.state != CheckState::Running {
+        ui.horizontal(|ui| {
+            if matches!(check.state, CheckState::Checked(_))
+                && button(
+                    ui,
+                    &crate::i18n::t("import.check.print"),
+                    Some("Ctrl+P"),
+                    ButtonKind::Secondary,
+                )
+                .clicked()
+            {
+                clicks.push(Click::PrintCheck);
+            }
+            if button(
+                ui,
+                &crate::i18n::lit("Done"),
+                Some("Esc"),
+                ButtonKind::Secondary,
+            )
+            .clicked()
+            {
+                clicks.push(Click::Close);
+            }
+        });
     }
+    draw_print_notice(ui, check);
 }
 
 fn draw_pull(ui: &mut Ui, wizard: &ImportWizard, clicks: &mut Vec<Click>) {

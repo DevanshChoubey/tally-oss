@@ -776,7 +776,7 @@ body.reduce-motion .skel{animation:none;background-image:none}
 {"id":"import.print-preview","kind":"happy","hash":"screen=import&state=print-preview","title":"Check against the other app, print preview","description":"Ctrl+P on the check: every line of every year with ours, theirs and the result, then what is not compared, with the print settings and Save as PDF."},
 {"id":"import.failed","kind":"error","hash":"screen=import&state=failed","title":"Import, failed with a reason","description":"The other app could not be read; the error names the company, the host and port, and the cause. Nothing is written."},
 {"id":"import.wizard-detected","kind":"happy","hash":"screen=import&state=wizard-detected","title":"Step-by-step import, companies found","description":"Step 2 of 5: the running app at the host and port of the one-step form (localhost:9000) answered with two companies; the first is picked. The period is the books' own, from their start to the end of this financial year, and is not chosen. Enter pulls, Up and Down choose, Esc goes back to Detect."},
-{"id":"import.wizard-pulling","kind":"loading","hash":"screen=import&state=wizard-pulling","title":"Step-by-step import, pulling","description":"Step 3 of 5: the one-step import runs for the chosen company: it reads the masters, then the vouchers, maps them and commits them as one change. Nothing is written unless all of it is read and mapped."},
+{"id":"import.wizard-pulling","kind":"loading","hash":"screen=import&state=wizard-pulling","title":"Step-by-step import, pulling","description":"Step 3 of 5: the one-step import runs for the chosen company: it reads the masters, then the vouchers, maps them and commits them as one change. Nothing is written to the books unless all of it is read and mapped."},
 {"id":"import.wizard-pulled","kind":"happy","hash":"screen=import&state=wizard-pulled","title":"Step-by-step import, pulled","description":"Step 3 of 5, done: the import's own summary (what was read, what was not imported and why). Enter checks the books against the other app (step 5); Esc leaves."},
 {"id":"import.wizard-map","kind":"error","hash":"screen=import&state=wizard-map","title":"Step-by-step import, map with a blocking item","description":"Step 4 of 5: every item of the other app with what it maps to. One voucher type has no match and blocks the import (Continue disabled); a warning does not block."},
 {"id":"import.wizard-reconcile","kind":"happy","hash":"screen=import&state=wizard-reconcile","title":"Step-by-step import, reconciliation report","description":"Step 5 of 5: the check against the other app: for every financial year from the books' start, its own trial balance, ledger balances and stock quantities beside the books'. A difference shows both figures; what is not compared says why. Ctrl+P prints it."},
@@ -6531,13 +6531,13 @@ function impWizard(st){
     const cos=['Godavari Drip & Pump Works','Godavari Drip (old books)'];
     body=`<div class="card pad"><h2>Companies in the running app at localhost:9000</h2>
      <table class="t" style="margin-top:8px"><thead><tr><th>Company</th></tr></thead><tbody>${cos.map((c,i)=>`<tr class="${i===0?'sel':''}" data-row="${i}"><td>${esc(c)}</td></tr>`).join('')}</tbody></table>
-     <p class="meta" style="margin-top:12px">Vouchers from 1 Apr 2026 to 31 Mar 2027: from the start of these books to the end of this financial year. The period is the books' own, so the opening balances stay right.</p>
+     <p class="meta" style="margin-top:12px">Vouchers from 1 Apr 2026 to 31 Mar 2027: the books' own period, from their start to the end of this financial year.</p>
      <div class="actions" style="margin-top:12px"><button class="btn primary" data-go="${hashFor('import','wizard-pulling')}">Pull this company ${kb('Enter')}</button><button class="btn" data-go="${hashFor('import')}">Back ${kb('Esc')}</button></div></div>`;
   }
   if(st==='wizard-pulling'){
     body=`<div class="card pad"><h2>Pulling ${esc(IMP_CO)}</h2>
      ${impNote('info','Importing...')}
-     <p class="meta" style="margin-top:8px">The masters are read first, then the vouchers; they are mapped and committed as one change. Nothing is written unless all of it is read and mapped.</p></div>`;
+     <p class="meta" style="margin-top:8px">The masters are read first, then the vouchers; they are mapped and committed as one change. Nothing is written to the books unless all of it is read and mapped.</p></div>`;
   }
   if(st==='wizard-pulled'){
     body=`<div class="card pad"><h2>Pulled ${esc(IMP_CO)}</h2>
