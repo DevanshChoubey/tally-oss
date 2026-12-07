@@ -867,10 +867,11 @@ pub fn prune_scheduled(
     // those stay too. A kept version whose chain does not resolve keeps everything older.
     let mut needed: Vec<PathBuf> = Vec::new();
     let mut keep_all_older_than: Option<usize> = None;
+    let mut links = Links::new(&versions);
     for (index, kept) in versions.iter().take(usize::from(keep)).enumerate() {
         needed.push(kept.path.clone());
         if kept.kind == BackupKind::Changes {
-            match resolve_chain(&versions, index) {
+            match resolve_chain(&mut links, index) {
                 Ok(chain) => needed.extend(chain.into_iter().map(|link| link.path)),
                 Err(e) => {
                     tracing::warn!(error = %e, "a kept backup of changes does not resolve");
@@ -1153,7 +1154,7 @@ pub fn write_scheduled_backup(
     if method == BackupMethod::Incremental
         && keep > 1
         && !store.is_vault()
-        && let Some(base) = changes_base(store, dir, keep)?
+        && let Some(base) = changes_base(store, dir, keep, clock)?
     {
         std::fs::create_dir_all(dir).map_err(|source| io_error(dir, source))?;
         let stem = company_stem(store.path());
@@ -1311,11 +1312,8 @@ fn is_changes_file(path: &Path) -> bool {
 /// The chain of `versions[index]`, a backup of changes: the full backup it builds on first, then
 /// every backup of changes in order, ending with it. Each link is the newest older scheduled
 /// version whose newest record is the base of the next.
-fn resolve_chain(versions: &[BackupFile], index: usize) -> Result<Vec<Link>, StoreError> {
-    let Some(start) = versions.get(index) else {
-        return Err(StoreError::BackupChain("no such backup".to_owned()));
-    };
-    let mut chain = vec![read_link(start)?];
+fn resolve_chain(links: &mut Links<'_>, index: usize) -> Result<Vec<Link>, StoreError> {
+    let mut chain = vec![links.get(index)?];
     let mut at = index;
     while let Some(current) = chain.last() {
         let Some(base) = current.base else {
@@ -1323,8 +1321,8 @@ fn resolve_chain(versions: &[BackupFile], index: usize) -> Result<Vec<Link>, Sto
         };
         let current_name = file_name_of(&current.path);
         let mut found = None;
-        for (older, file) in versions.iter().enumerate().skip(at + 1) {
-            if let Ok(link) = read_link(file)
+        for older in at + 1..links.versions.len() {
+            if let Ok(link) = links.get(older)
                 && link.head == base
             {
                 found = Some((older, link));
@@ -1345,6 +1343,32 @@ fn resolve_chain(versions: &[BackupFile], index: usize) -> Result<Vec<Link>, Sto
     Ok(chain)
 }
 
+/// The scheduled versions of a folder, each read at most once however many chains pass it.
+struct Links<'a> {
+    versions: &'a [BackupFile],
+    read: Vec<Option<Result<Link, String>>>,
+}
+
+impl<'a> Links<'a> {
+    fn new(versions: &'a [BackupFile]) -> Self {
+        Self {
+            versions,
+            read: vec![None; versions.len()],
+        }
+    }
+
+    /// The version at `index`, read the first time it is asked for.
+    fn get(&mut self, index: usize) -> Result<Link, StoreError> {
+        let (Some(file), Some(slot)) = (self.versions.get(index), self.read.get_mut(index)) else {
+            return Err(StoreError::BackupChain("no such backup".to_owned()));
+        };
+        let read = slot.get_or_insert_with(|| read_link(file).map_err(|e| e.to_string()));
+        read.clone().map_err(|e| {
+            StoreError::BackupChain(format!("{} cannot be read: {e}", file_name_of(&file.path)))
+        })
+    }
+}
+
 fn file_name_of(path: &Path) -> String {
     path.file_name()
         .and_then(|n| n.to_str())
@@ -1354,13 +1378,24 @@ fn file_name_of(path: &Path) -> String {
 
 /// The newest scheduled version a backup of changes can build on now, or `None` when a full one
 /// is to be taken (see [`write_scheduled_backup`]).
-fn changes_base(store: &SqliteStore, dir: &Path, keep: u16) -> Result<Option<Link>, StoreError> {
+fn changes_base(
+    store: &SqliteStore,
+    dir: &Path,
+    keep: u16,
+    clock: Clock,
+) -> Result<Option<Link>, StoreError> {
     let versions = scheduled_versions(dir, store.path())?;
     let Some(newest) = versions.first() else {
         return Ok(None);
     };
+    // The changes must sort after the backup they build on (by the time in the name), or the
+    // chain could not be found again; a clock set back takes a full one.
+    let now = parse_stamp(&utc_stamp(clock));
+    if now.is_none_or(|now| now < newest.taken_at) {
+        return Ok(None);
+    }
     let chain = match newest.kind {
-        BackupKind::Changes => match resolve_chain(&versions, 0) {
+        BackupKind::Changes => match resolve_chain(&mut Links::new(&versions), 0) {
             Ok(chain) => chain,
             Err(e) => {
                 tracing::warn!(error = %e, "the newest backup does not restore; taking a full one");
@@ -1639,7 +1674,7 @@ fn chain_for(backup: &Path) -> Result<Vec<Link>, StoreError> {
                 header.stem
             ))
         })?;
-    resolve_chain(&versions, index)
+    resolve_chain(&mut Links::new(&versions), index)
 }
 
 /// Applies one backup of changes to the restored file, in one transaction.

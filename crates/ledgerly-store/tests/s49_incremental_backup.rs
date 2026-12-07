@@ -455,7 +455,13 @@ fn a_full_is_taken_when_the_company_log_does_not_continue_the_last_backup() {
     let mut other =
         SqliteStore::create(&elsewhere.join("books.ledgerly"), &company(), day(0)).unwrap();
     other.enable_projections().unwrap();
-    other.commit(&[group(5, "Other")], &meta()).unwrap();
+    // As long as the backed-up log and longer, so only the records' hashes tell them apart.
+    other
+        .commit(
+            &[group(5, "Other"), group(6, "Another"), group(7, "A third")],
+            &meta(),
+        )
+        .unwrap();
     let path = write_scheduled_backup(&other, &to, day(2), BackupMethod::Incremental, 7).unwrap();
     assert!(name(&path).contains("-scheduled-"));
 }
@@ -472,5 +478,17 @@ fn a_full_is_taken_when_the_tables_beside_the_log_were_switched_on_since() {
     write_scheduled_backup(&store, &to, day(1), BackupMethod::Incremental, 7).unwrap();
     store.enable_projections().unwrap();
     let path = write_scheduled_backup(&store, &to, day(2), BackupMethod::Incremental, 7).unwrap();
+    assert!(name(&path).contains("-scheduled-"));
+}
+
+#[test]
+fn a_full_is_taken_when_the_clock_is_behind_the_last_backup() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = populated(dir.path());
+    let to = dir.path().join("backups");
+    write_scheduled_backup(&store, &to, day(5), BackupMethod::Incremental, 7).unwrap();
+    post(&mut store, 2, 11);
+    // Changes stamped before the backup they build on could not be found again.
+    let path = write_scheduled_backup(&store, &to, day(4), BackupMethod::Incremental, 7).unwrap();
     assert!(name(&path).contains("-scheduled-"));
 }

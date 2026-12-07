@@ -167,6 +167,25 @@ fn an_encrypted_company_is_always_backed_up_in_full() {
 }
 
 #[test]
+fn a_company_encrypted_after_a_plain_backup_never_writes_its_changes_in_plain() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut api = new_company(dir.path());
+    daily(&mut api);
+    api.set_clock(at(datetime!(2026-11-21 11:00 UTC)));
+    let plain = api.run_scheduled_backup().unwrap().unwrap();
+    assert!(!ledgerly_api::is_encrypted_backup(&plain.path).unwrap());
+    let _key = api.encrypt_company("vault-pass").unwrap();
+    change_something(&mut api, vec![4]);
+    api.set_clock(at(datetime!(2026-11-22 11:00 UTC)));
+    let second = api.run_scheduled_backup().unwrap().unwrap();
+    assert_eq!(
+        name(&second.path),
+        "traders-scheduled-20261122T110000Z.ledgerly"
+    );
+    assert!(ledgerly_api::is_encrypted_backup(&second.path).unwrap());
+}
+
+#[test]
 fn the_stored_words_are_incremental_and_full_and_no_other_is_read() {
     assert_eq!(backup_method_word(BackupMethod::Incremental), "incremental");
     assert_eq!(backup_method_word(BackupMethod::Full), "full");

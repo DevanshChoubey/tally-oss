@@ -38,9 +38,9 @@
 | hc | ratio-analysis.default | 0.4984 |
 | hc | tds.tcs-role | 0.5009 |
 | hc | import.checked | 0.5016 |
+| hc | backup.restore-refused | 0.5025 |
 | hc | profit-and-loss.detailed | 0.5045 |
 | dark | profit-and-loss.print-config | 0.5059 |
-| hc | backup.restore-refused | 0.5075 |
 | hc | masters.loading | 0.5085 |
 | hc | ai.ai-settings.local-downloading | 0.5113 |
 | hc | day-book.type-list | 0.5118 |
@@ -58,10 +58,10 @@
 | hc | bank.rule-voucher | 0.5236 |
 | hc | trial-balance.default | 0.5255 |
 | hc | bank.create-voucher | 0.5267 |
+| hc | backup.restored | 0.5297 |
 | hc | bank.rules | 0.5303 |
 | hc | stock-summary.provisional | 0.5304 |
 | hc | home.nudge-open | 0.5305 |
-| hc | backup.restored | 0.5309 |
 | hc | einvoice.bulk-imported | 0.5311 |
 | hc | einvoice.export | 0.5314 |
 | hc | balance-sheet.detailed | 0.5321 |
@@ -114,8 +114,8 @@
 | hc | balance-sheet.voucher-irn-type | 0.5656 |
 | hc | ai.purchase-bill.reading | 0.5660 |
 | hc | ai.quick-entry.proposal | 0.5661 |
+| hc | backup.restore | 0.5673 |
 | dark | small.balance-sheet.default | 0.5673 |
-| hc | backup.restore | 0.5685 |
 | hc | home.host-lost | 0.5701 |
 | dark | hi.import.file-transactions | 0.5701 |
 | hc | profit-and-loss.print-failed | 0.5704 |
@@ -138,7 +138,7 @@
 | hc | home.gst-unsupported | 0.5759 |
 | hc | profit-and-loss.print-saved | 0.5761 |
 | hc | balance-sheet.voucher-irn-cancel | 0.5764 |
-| hc | backup.restore-encrypted | 0.5768 |
+| hc | backup.restore-encrypted | 0.5769 |
 | hc | sales-invoice.tcs | 0.5774 |
 | dark | import.checked-clean | 0.5775 |
 | dark | import.checked | 0.5778 |
@@ -288,10 +288,10 @@
 | light | bank.create-voucher | 0.6140 |
 | hc | godown-summary.detailed | 0.6141 |
 | dark | backup.upgraded | 0.6143 |
-| dark | backup.restore-refused | 0.6146 |
 | hc | profit-and-loss.loading | 0.6148 |
 | hc | ca.sheet-import | 0.6151 |
 | light | hi.masters.ledgers | 0.6152 |
+| dark | backup.restore-refused | 0.6152 |
 | hc | tds.statement | 0.6153 |
 | light | import.pulled-again | 0.6153 |
 | hc | masters.no-match | 0.6154 |
@@ -350,9 +350,9 @@
 | light | sales-invoice.forex-bills | 0.6261 |
 | hc | gst.recon-explain | 0.6266 |
 | hc | hi.sales-invoice.default | 0.6268 |
-| dark | backup.restored | 0.6268 |
 | hc | keys.classic | 0.6268 |
 | hc | sales-invoice.default | 0.6268 |
+| light | backup.restore | 0.6271 |
 | light | sales-invoice.batch-allocation | 0.6272 |
 | hc | hi.home.default | 0.6275 |
 | hc | stock-summary.loading | 0.6276 |
@@ -360,14 +360,14 @@
 | light | payroll.salary-challan | 0.6278 |
 | light | sales-invoice.period-locked | 0.6279 |
 | light | bank.rule-voucher | 0.6279 |
-| light | backup.restore | 0.6281 |
 | dark | bank.create-voucher | 0.6284 |
 | hc | payment.cost-centres | 0.6286 |
+| dark | backup.restore | 0.6293 |
+| dark | backup.restored | 0.6295 |
 | dark | ai.quick-entry.proposal | 0.6298 |
 | light | backup.updates-file-differs | 0.6300 |
 | dark | balance-sheet.provisional | 0.6302 |
 | hc | outstanding.loading | 0.6302 |
-| dark | backup.restore | 0.6303 |
 | dark | bank.rule-voucher | 0.6306 |
 | hc | sales-invoice.export | 0.6309 |
 | light | sales-invoice.against-order | 0.6311 |
@@ -380,7 +380,7 @@
 | light | sales-invoice.multi-user | 0.6322 |
 | hc | payroll.pay-head-pt | 0.6324 |
 | light | ai.quick-entry.rejected | 0.6325 |
-| light | backup.restore-refused | 0.6327 |
+| light | backup.restore-refused | 0.6329 |
 | light | ai.quick-entry.proposal | 0.6329 |
 | dark | ai.quick-entry.rejected | 0.6332 |
 | dark | import.default | 0.6341 |
@@ -416,10 +416,10 @@
 | light | profit-and-loss.print-busy | 0.6396 |
 | dark | sales-invoice.einvoice-not-ready | 0.6396 |
 | dark | budget-columns.group | 0.6396 |
-| dark | backup.restore-encrypted | 0.6398 |
+| dark | backup.restore-encrypted | 0.6397 |
 | dark | sales-invoice.item-list | 0.6400 |
+| light | backup.restored | 0.6404 |
 | light | import.check-failed | 0.6406 |
-| light | backup.restored | 0.6408 |
 | dark | budget-columns.as-at | 0.6409 |
 | dark | budget-columns.trial-balance | 0.6411 |
 | dark | hi.sales-invoice.print-preview | 0.6412 |
@@ -439,10 +439,10 @@
 | dark | sales-invoice.cost-centres | 0.6449 |
 | hc | stock-journal.validation-error | 0.6449 |
 | dark | sales-invoice.validation-error | 0.6449 |
+| light | backup.restore-encrypted | 0.6450 |
 | hc | debit-note.validation-error | 0.6451 |
 | light | stock-summary.provisional | 0.6452 |
 | light | sales-invoice.cost-centres | 0.6453 |
-| light | backup.restore-encrypted | 0.6453 |
 | dark | home.host-lost | 0.6454 |
 | dark | sales-invoice.manual-override | 0.6455 |
 | dark | ai.ai-settings.cloud-edit | 0.6455 |
@@ -1943,6 +1943,18 @@ SSIM 0.5016
 </tr>
 </table>
 
+## hc / backup.restore-refused
+
+SSIM 0.5025
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/hc/backup.restore-refused.webp" width="480" alt="mock hc backup.restore-refused"></td>
+<td><img src="app-captures/hc/backup.restore-refused.webp" width="480" alt="app hc backup.restore-refused"></td>
+</tr>
+</table>
+
 ## hc / profit-and-loss.detailed
 
 SSIM 0.5045
@@ -1964,18 +1976,6 @@ SSIM 0.5059
 <tr>
 <td><img src="mock-v2/captures/states/dark/profit-and-loss.print-config.webp" width="480" alt="mock dark profit-and-loss.print-config"></td>
 <td><img src="app-captures/dark/profit-and-loss.print-config.webp" width="480" alt="app dark profit-and-loss.print-config"></td>
-</tr>
-</table>
-
-## hc / backup.restore-refused
-
-SSIM 0.5075
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/hc/backup.restore-refused.webp" width="480" alt="mock hc backup.restore-refused"></td>
-<td><img src="app-captures/hc/backup.restore-refused.webp" width="480" alt="app hc backup.restore-refused"></td>
 </tr>
 </table>
 
@@ -2183,6 +2183,18 @@ SSIM 0.5267
 </tr>
 </table>
 
+## hc / backup.restored
+
+SSIM 0.5297
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/hc/backup.restored.webp" width="480" alt="mock hc backup.restored"></td>
+<td><img src="app-captures/hc/backup.restored.webp" width="480" alt="app hc backup.restored"></td>
+</tr>
+</table>
+
 ## hc / bank.rules
 
 SSIM 0.5303
@@ -2216,18 +2228,6 @@ SSIM 0.5305
 <tr>
 <td><img src="mock-v2/captures/states/hc/home.nudge-open.webp" width="480" alt="mock hc home.nudge-open"></td>
 <td><img src="app-captures/hc/home.nudge-open.webp" width="480" alt="app hc home.nudge-open"></td>
-</tr>
-</table>
-
-## hc / backup.restored
-
-SSIM 0.5309
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/hc/backup.restored.webp" width="480" alt="mock hc backup.restored"></td>
-<td><img src="app-captures/hc/backup.restored.webp" width="480" alt="app hc backup.restored"></td>
 </tr>
 </table>
 
@@ -2855,6 +2855,18 @@ SSIM 0.5661
 </tr>
 </table>
 
+## hc / backup.restore
+
+SSIM 0.5673
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/hc/backup.restore.webp" width="480" alt="mock hc backup.restore"></td>
+<td><img src="app-captures/hc/backup.restore.webp" width="480" alt="app hc backup.restore"></td>
+</tr>
+</table>
+
 ## dark / small.balance-sheet.default
 
 SSIM 0.5673
@@ -2864,18 +2876,6 @@ SSIM 0.5673
 <tr>
 <td><img src="mock-v2/captures/states/dark/small.balance-sheet.default.webp" width="480" alt="mock dark small.balance-sheet.default"></td>
 <td><img src="app-captures/dark/small.balance-sheet.default.webp" width="480" alt="app dark small.balance-sheet.default"></td>
-</tr>
-</table>
-
-## hc / backup.restore
-
-SSIM 0.5685
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/hc/backup.restore.webp" width="480" alt="mock hc backup.restore"></td>
-<td><img src="app-captures/hc/backup.restore.webp" width="480" alt="app hc backup.restore"></td>
 </tr>
 </table>
 
@@ -3145,7 +3145,7 @@ SSIM 0.5764
 
 ## hc / backup.restore-encrypted
 
-SSIM 0.5768
+SSIM 0.5769
 
 <table>
 <tr><th>Mock</th><th>App</th></tr>
@@ -4943,18 +4943,6 @@ SSIM 0.6143
 </tr>
 </table>
 
-## dark / backup.restore-refused
-
-SSIM 0.6146
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/dark/backup.restore-refused.webp" width="480" alt="mock dark backup.restore-refused"></td>
-<td><img src="app-captures/dark/backup.restore-refused.webp" width="480" alt="app dark backup.restore-refused"></td>
-</tr>
-</table>
-
 ## hc / profit-and-loss.loading
 
 SSIM 0.6148
@@ -4988,6 +4976,18 @@ SSIM 0.6152
 <tr>
 <td><img src="mock-v2/captures/states/light/hi.masters.ledgers.webp" width="480" alt="mock light hi.masters.ledgers"></td>
 <td><img src="app-captures/light/hi.masters.ledgers.webp" width="480" alt="app light hi.masters.ledgers"></td>
+</tr>
+</table>
+
+## dark / backup.restore-refused
+
+SSIM 0.6152
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/dark/backup.restore-refused.webp" width="480" alt="mock dark backup.restore-refused"></td>
+<td><img src="app-captures/dark/backup.restore-refused.webp" width="480" alt="app dark backup.restore-refused"></td>
 </tr>
 </table>
 
@@ -5687,18 +5687,6 @@ SSIM 0.6268
 </tr>
 </table>
 
-## dark / backup.restored
-
-SSIM 0.6268
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/dark/backup.restored.webp" width="480" alt="mock dark backup.restored"></td>
-<td><img src="app-captures/dark/backup.restored.webp" width="480" alt="app dark backup.restored"></td>
-</tr>
-</table>
-
 ## hc / keys.classic
 
 SSIM 0.6268
@@ -5720,6 +5708,18 @@ SSIM 0.6268
 <tr>
 <td><img src="mock-v2/captures/states/hc/sales-invoice.default.webp" width="480" alt="mock hc sales-invoice.default"></td>
 <td><img src="app-captures/hc/sales-invoice.default.webp" width="480" alt="app hc sales-invoice.default"></td>
+</tr>
+</table>
+
+## light / backup.restore
+
+SSIM 0.6271
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/light/backup.restore.webp" width="480" alt="mock light backup.restore"></td>
+<td><img src="app-captures/light/backup.restore.webp" width="480" alt="app light backup.restore"></td>
 </tr>
 </table>
 
@@ -5807,18 +5807,6 @@ SSIM 0.6279
 </tr>
 </table>
 
-## light / backup.restore
-
-SSIM 0.6281
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/light/backup.restore.webp" width="480" alt="mock light backup.restore"></td>
-<td><img src="app-captures/light/backup.restore.webp" width="480" alt="app light backup.restore"></td>
-</tr>
-</table>
-
 ## dark / bank.create-voucher
 
 SSIM 0.6284
@@ -5840,6 +5828,30 @@ SSIM 0.6286
 <tr>
 <td><img src="mock-v2/captures/states/hc/payment.cost-centres.webp" width="480" alt="mock hc payment.cost-centres"></td>
 <td><img src="app-captures/hc/payment.cost-centres.webp" width="480" alt="app hc payment.cost-centres"></td>
+</tr>
+</table>
+
+## dark / backup.restore
+
+SSIM 0.6293
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/dark/backup.restore.webp" width="480" alt="mock dark backup.restore"></td>
+<td><img src="app-captures/dark/backup.restore.webp" width="480" alt="app dark backup.restore"></td>
+</tr>
+</table>
+
+## dark / backup.restored
+
+SSIM 0.6295
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/dark/backup.restored.webp" width="480" alt="mock dark backup.restored"></td>
+<td><img src="app-captures/dark/backup.restored.webp" width="480" alt="app dark backup.restored"></td>
 </tr>
 </table>
 
@@ -5888,18 +5900,6 @@ SSIM 0.6302
 <tr>
 <td><img src="mock-v2/captures/states/hc/outstanding.loading.webp" width="480" alt="mock hc outstanding.loading"></td>
 <td><img src="app-captures/hc/outstanding.loading.webp" width="480" alt="app hc outstanding.loading"></td>
-</tr>
-</table>
-
-## dark / backup.restore
-
-SSIM 0.6303
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/dark/backup.restore.webp" width="480" alt="mock dark backup.restore"></td>
-<td><img src="app-captures/dark/backup.restore.webp" width="480" alt="app dark backup.restore"></td>
 </tr>
 </table>
 
@@ -6049,7 +6049,7 @@ SSIM 0.6325
 
 ## light / backup.restore-refused
 
-SSIM 0.6327
+SSIM 0.6329
 
 <table>
 <tr><th>Mock</th><th>App</th></tr>
@@ -6481,7 +6481,7 @@ SSIM 0.6396
 
 ## dark / backup.restore-encrypted
 
-SSIM 0.6398
+SSIM 0.6397
 
 <table>
 <tr><th>Mock</th><th>App</th></tr>
@@ -6503,6 +6503,18 @@ SSIM 0.6400
 </tr>
 </table>
 
+## light / backup.restored
+
+SSIM 0.6404
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/light/backup.restored.webp" width="480" alt="mock light backup.restored"></td>
+<td><img src="app-captures/light/backup.restored.webp" width="480" alt="app light backup.restored"></td>
+</tr>
+</table>
+
 ## light / import.check-failed
 
 SSIM 0.6406
@@ -6512,18 +6524,6 @@ SSIM 0.6406
 <tr>
 <td><img src="mock-v2/captures/states/light/import.check-failed.webp" width="480" alt="mock light import.check-failed"></td>
 <td><img src="app-captures/light/import.check-failed.webp" width="480" alt="app light import.check-failed"></td>
-</tr>
-</table>
-
-## light / backup.restored
-
-SSIM 0.6408
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/light/backup.restored.webp" width="480" alt="mock light backup.restored"></td>
-<td><img src="app-captures/light/backup.restored.webp" width="480" alt="app light backup.restored"></td>
 </tr>
 </table>
 
@@ -6755,6 +6755,18 @@ SSIM 0.6449
 </tr>
 </table>
 
+## light / backup.restore-encrypted
+
+SSIM 0.6450
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/light/backup.restore-encrypted.webp" width="480" alt="mock light backup.restore-encrypted"></td>
+<td><img src="app-captures/light/backup.restore-encrypted.webp" width="480" alt="app light backup.restore-encrypted"></td>
+</tr>
+</table>
+
 ## hc / debit-note.validation-error
 
 SSIM 0.6451
@@ -6788,18 +6800,6 @@ SSIM 0.6453
 <tr>
 <td><img src="mock-v2/captures/states/light/sales-invoice.cost-centres.webp" width="480" alt="mock light sales-invoice.cost-centres"></td>
 <td><img src="app-captures/light/sales-invoice.cost-centres.webp" width="480" alt="app light sales-invoice.cost-centres"></td>
-</tr>
-</table>
-
-## light / backup.restore-encrypted
-
-SSIM 0.6453
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/light/backup.restore-encrypted.webp" width="480" alt="mock light backup.restore-encrypted"></td>
-<td><img src="app-captures/light/backup.restore-encrypted.webp" width="480" alt="app light backup.restore-encrypted"></td>
 </tr>
 </table>
 
