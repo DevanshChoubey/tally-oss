@@ -493,7 +493,7 @@ body.reduce-motion .skel{animation:none;background-image:none}
  {"id":"sales-invoice.alter-cash","kind":"happy","hash":"screen=sales-invoice&state=alter-cash","title":"Cash sale alteration","description":"Enter on SI/0415, a counter sale paid in cash: the invoice opens for alteration with the buyer, its lines and narration. The amount was received in Cash, shown in the Received in box (round s34: another cash or bank ledger moves it, empty makes a credit sale); the bill-wise panel is not shown, since cash keeps no bills. Ctrl+A saves the change."},
  {"id":"sales-invoice.alter-cash-credit","kind":"happy","hash":"screen=sales-invoice&state=alter-cash-credit","title":"Cash sale altered to a credit sale","description":"SI/0415 opened with Enter, its Received in box emptied and Shree Ganesh Traders typed as the party: it becomes a credit sale to the party, with the same tax (both in Maharashtra) and the party's one New Ref bill, saved under the same number."},
  {"id":"sales-invoice.cash-buyer","kind":"happy","hash":"screen=sales-invoice&state=cash-buyer","title":"New cash sale with a buyer","description":"A new sale with Cash typed as the Party A/c name: Cash moves to the Received in box, and the box beside it, now Buyer, takes the counter buyer (Party Details). Enter on the buyer box left as Cash makes Cash the party, as before."},
- {"id":"sales-invoice.alter","kind":"happy","hash":"screen=sales-invoice&state=alter","title":"Sales alteration","description":"Enter on SI/0412 in the day book: the saved item invoice opens on the invoice screen with its party, place, lines and narration. The number and the mode stay; the engine works the tax out again; Ctrl+A saves the change."},
+ {"id":"sales-invoice.alter","kind":"happy","hash":"screen=sales-invoice&state=alter","title":"Sales alteration","description":"Enter on SI/0412 in the day book or a ledger: the saved item invoice opens on the invoice screen with its party, place, lines and narration. The number and the mode stay; the engine works the tax out again; Ctrl+A saves the change."},
  {"id":"sales-invoice.manual-override","kind":"happy","hash":"screen=sales-invoice&state=manual-override","title":"Sales invoice, number typed over the prefilled one","description":"Automatic (Manual Override): the next number is prefilled in the Voucher no. box and another can be typed; a typed number is kept if no other voucher of the type has it."},
  {"id":"sales-invoice.multi-user","kind":"happy","hash":"screen=sales-invoice&state=multi-user","title":"Sales invoice, Multi-user Auto","description":"Multi-user Auto: the heading shows the next number with <Auto> until the voucher is saved; the save takes the next free number."},
  {"id":"stock-journal.alter","kind":"happy","hash":"screen=stock-journal&state=alter","title":"Stock journal alteration","description":"Enter on SJ/0001 in the day book: the saved transfer opens with its Source and Destination lines and narration. The number stays; Ctrl+A saves the change, Esc goes back."},
@@ -635,7 +635,7 @@ body.reduce-motion .skel{animation:none;background-image:none}
  {"id":"journal.tds-abroad","kind":"happy","hash":"screen=journal&state=tds-abroad","title":"Journal with TDS, party outside India","description":"The same contractor's bill with the party's address in the United Arab Emirates and its answers given (other income, no treaty rate, within the first surcharge threshold): Alt+T shows the engine's working under s.393(2) Table Sl. 17 (s.195 before 1-4-2026), the kind of income in place of the nature of payment, income-tax, surcharge and cess, and the lines saving posts."},
 {"id":"journal.forex-class-pick","kind":"happy","hash":"screen=journal&state=forex-class-pick","title":"Journal, choosing the voucher class","description":"F7 on a Journal type with a class for forex gain/loss adjustments asks for the voucher class first: Not Applicable or Forex Gain Or Loss, the cursor on the class."},
 {"id":"journal.forex-class","kind":"happy","hash":"screen=journal&state=forex-class","title":"Journal in the forex gain/loss class","description":"F7 with the class Forex Gain Or Loss: the ledgers with a forex gain or loss on 21 Nov 2026, each with the engine's amount; the Dollar Account is not selected and Gulf Agro Imports is, so saving posts Gulf Agro Imports Dr 1,000.00 and Forex Gain/Loss Cr 1,000.00."},
- {"id":"balance-sheet.voucher","kind":"happy","hash":"screen=balance-sheet&state=voucher","title":"Balance sheet, voucher","description":"Voucher SI/0412 read-only, with its audit line."},
+ {"id":"balance-sheet.voucher","kind":"happy","hash":"screen=balance-sheet&state=voucher","title":"Balance sheet, voucher","description":"Ctrl+Enter on SI/0412 in the ledger: the voucher read-only, with its audit line. Enter on the same row opens it for alteration (sales-invoice.alter)."},
  {"id":"balance-sheet.loading","kind":"loading","hash":"screen=balance-sheet&state=loading","title":"Balance sheet, computing","description":"Report is computing; cancellable; the last result is never shown as current."},
  {"id":"balance-sheet.provisional","kind":"error","hash":"screen=balance-sheet&state=provisional","title":"Balance sheet, provisional stock","description":"Negative stock makes closing stock Provisional; the figure is marked and explained, never silently used."},
  {"id":"day-book.default","kind":"happy","hash":"screen=day-book&state=default","title":"Day book","description":"Vouchers for 20 Nov 2026, with who entered them and whether a draft came from AI."},
@@ -828,6 +828,8 @@ body.reduce-motion .skel{animation:none;background-image:none}
  {"id": "trial-balance.default", "kind": "happy", "hash": "screen=trial-balance&state=default", "title": "Trial balance", "description": "The sample company's ledgers with a balance, debit and credit columns totalling the same, checked by the engine."},
  {"id": "trial-balance.auto-column", "kind": "happy", "hash": "screen=trial-balance&state=auto-column", "title": "Trial balance, Auto Column", "description": "Alt+N asks for the columns: None, Monthly or Quarterly, the same list as the profit and loss's."},
  {"id": "trial-balance.monthly", "kind": "happy", "hash": "screen=trial-balance&state=monthly", "title": "Trial balance, monthly", "description": "A Debit and a Credit column for each month, each the closing balances at the month's end; a ledger with a balance in any month is listed, blank in the months it has none."},
+ {"id": "balance-sheet.group-auto-column", "kind": "happy", "hash": "screen=balance-sheet&state=group-auto-column&g=debtors", "title": "Group summary, Auto Column", "description": "Alt+N on the Sundry Debtors drill asks for the columns: None, Monthly or Quarterly, the same list as the balance sheet's."},
+ {"id": "balance-sheet.group-monthly", "kind": "happy", "hash": "screen=balance-sheet&state=group-monthly&g=debtors", "title": "Group summary, monthly", "description": "Sundry Debtors with a Debit and a Credit column under each month, each the closing balance at the month's end; a ledger with a balance in any month is listed, blank in the months it is nil."},
  {"id": "balance-sheet.auto-column", "kind": "happy", "hash": "screen=balance-sheet&state=auto-column", "title": "Balance sheet, Auto Column", "description": "Alt+N asks for the columns: None, Monthly or Quarterly, the same list as the profit and loss's."},
  {"id": "balance-sheet.monthly", "kind": "happy", "hash": "screen=balance-sheet&state=monthly", "title": "Balance sheet, monthly", "description": "One figure per row under each month, each the balance sheet at the month's end; a row with a figure in any month is listed, blank in the months it is nil."},
  {"id": "outstanding.receivables", "kind": "happy", "hash": "screen=outstanding&state=receivables", "title": "Bills receivable", "description": "Open customer bills with bill date, due date from credit days, open amount and overdue days."},
@@ -3364,7 +3366,7 @@ SCREENS.payroll={title:'Payroll',default:'pay-sheet',
 };
 
 /* ---------- balance sheet with drill-down ---------- */
-const BS_LEVEL={default:0,detailed:0,provisional:0,loading:0,'auto-column':0,monthly:0,group:1,ledger:2,voucher:3,'voucher-price-level':3,'voucher-preclose':3,'voucher-preclosed':3,'voucher-einvoice-exported':3,'voucher-irn-recorded':3,'voucher-irn-refused':3,'voucher-irn-mismatch':3,'voucher-irn-cancelled':3,'voucher-irn-type':3,'voucher-irn-cancel':3,'voucher-ewb-partb':3,'voucher-ewb-cancel':3,'voucher-ewb-extend':3};
+const BS_LEVEL={default:0,detailed:0,provisional:0,loading:0,'auto-column':0,monthly:0,group:1,'group-auto-column':1,'group-monthly':1,ledger:2,voucher:3,'voucher-price-level':3,'voucher-preclose':3,'voucher-preclosed':3,'voucher-einvoice-exported':3,'voucher-irn-recorded':3,'voucher-irn-refused':3,'voucher-irn-mismatch':3,'voucher-irn-cancelled':3,'voucher-irn-type':3,'voucher-irn-cancel':3,'voucher-ewb-partb':3,'voucher-ewb-cancel':3,'voucher-ewb-extend':3};
 /* ---------- e-invoice and e-way bill card (S23) ---------- */
 function edocNote(st,v){
  if(st==='voucher-irn-recorded')return `<div class="note" role="status" style="margin-bottom:12px">${ic('info')}<span>Recorded the IRN of ${v.id} from ~/Documents/irn-response-SI-0412.json. The signed QR code names this invoice, its date and its value.</span></div>`;
@@ -3439,17 +3441,39 @@ function bsMonthly(){
   return head+`<div class="card" id="report-body"><table class="t" id="bs"><thead><tr><th>Equity and liabilities</th>${th}</tr></thead><tbody>${lines('liab')}<tr class="total"><td>Total</td>${ms.map(m=>`<td class="num">${inr(m.bs.L)}</td>`).join('')}</tr></tbody>
     <thead><tr><th style="padding-top:18px">Assets</th>${ms.map(()=>'<th></th>').join('')}</tr></thead><tbody>${lines('assets')}<tr class="total"><td>Total</td>${ms.map(m=>`<td class="num">${inr(m.bs.A)}</td>`).join('')}</tr></tbody></table></div>
     <p class="meta">Each month is the balance sheet at its end. A month where a row is nil is blank.</p>`}
+/* S42: Auto Column on a group's drill, the Group Summary (help.tallysolutions.com/balance-sheet-tally/, read 2026-12-07:
+   "Alt+N (Auto Column)", "Monthly, Weekly, Fortnightly, and so on"; silent on what a column holds). Ours, as the trial
+   balance's: each month the closing balance one level down at its end, in its Debit and Credit pair; a row with a balance
+   in any month is listed, blank in the months it is nil (ledgerly_reports::columns::group_summary_columns). The drill
+   itself is the group ledgers report, which has no columns; its Auto Column shows the group summary's, one level down. */
+function bsGroupMonthly(g){
+  const name=groupOf(g).name;
+  const ms=PL_MONTHS.map(([l,,t])=>{const bs=balanceSheet({end:t});const inA=findNode(bs.assets,g);const n=inA||findNode(bs.liab,g);
+    return {l,dr:!!inA,kids:Object.fromEntries((n?n.children:[]).map(c=>[c.id,c.amt])),names:(n?n.children:[]).map(c=>[c.id,c.name])}});
+  const ids=[];const nm={};ms.forEach(m=>m.names.forEach(([id,x])=>{if(!(id in nm)){ids.push(id);nm[id]=x}}));
+  const pair=(m,id)=>{const a=m.kids[id]||0;const debit=(a>=0)===m.dr;return a?(debit?[Math.abs(a),0]:[0,Math.abs(a)]):[0,0]};
+  const cell=v=>`<td class="num">${v?inr(v):''}</td>`;
+  const rows=ids.filter(id=>ms.some(m=>m.kids[id])).map((id,i)=>`<tr data-row="${id}" class="${i===0?'sel':''}"><td>${esc(nm[id])}</td>${ms.map(m=>{const [d,c]=pair(m,id);return cell(d)+cell(c)}).join('')}</tr>`).join('');
+  const sums=ms.map(m=>{let d=0,c=0;ids.forEach(id=>{const [x,y]=pair(m,id);d+=x;c+=y});return [d,c]});
+  const net=sums.map(([d,c])=>d>=c?cell(d-c)+cell(0):cell(0)+cell(c-d)).join('');
+  const tot=sums.map(([d,c])=>`<td class="num">${inr(d)}</td><td class="num">${inr(c)}</td>`).join('');
+  const head=phead([['Home',hashFor('home')],['Balance sheet',hashFor('balance-sheet')],[name,hashFor('balance-sheet','group',{g})],['Monthly']],name,
+    'As at 20 Nov 2026 · FY '+CO.fy+' · Enter goes deeper, Esc goes back up · Monthly',
+    `<button class="btn" data-go="${hashFor('balance-sheet','group-auto-column',{g})}">Auto Column ${kb('Alt+N')}</button>`);
+  return head+`<div class="card" id="report-body" style="overflow-x:auto"><table class="t" id="bs"><thead><tr><th rowspan="2">Ledger or group</th>${ms.map(m=>`<th class="num" colspan="2" style="text-align:center">${m.l}</th>`).join('')}</tr><tr>${ms.map(()=>'<th class="num" style="width:104px">Debit</th><th class="num" style="width:104px">Credit</th>').join('')}</tr></thead><tbody>${rows}<tr class="sub"><td>Net balance of ${esc(name)}</td>${net}</tr><tr class="total"><td>Total</td>${tot}</tr></tbody></table></div>
+   <p class="meta">Each month is the closing balances at its end. A month where a row has no balance is blank.</p>`}
 SCREENS['balance-sheet']={title:'Balance sheet',default:'default',
  render(st,p){
   if(st==='monthly')return bsMonthly();
+  if(st==='group-monthly')return bsGroupMonthly(p.g||'debtors');
   const g=p.g||'debtors', l=p.l||'sgt', vid=p.v||'SI/0412';
   const crumbs=[['Home',hashFor('home')],['Balance sheet',hashFor('balance-sheet')]];
   if(BS_LEVEL[st]>=1)crumbs.push([groupOf(g).name,hashFor('balance-sheet','group',{g})]);
   if(BS_LEVEL[st]>=2)crumbs.push([LED[l].name,hashFor('balance-sheet','ledger',{g,l})]);
   if(BS_LEVEL[st]>=3)crumbs.push([vid]);
   const actions=`<button class="btn" data-go="${hashFor('balance-sheet','auto-column')}">Auto Column ${kb('Alt+N')}</button><button class="btn" data-go="${hashFor('balance-sheet',st==='detailed'?'default':'detailed')}">${st==='detailed'?'Condensed':'Detailed'} ${kb('Alt+F1')}</button><button class="btn" data-cmd="export">${ic('upload')}Export ${kb('Ctrl+E')}</button>`;
-  const head=phead(crumbs.length>2?crumbs:crumbs.slice(0,1).concat([['Balance sheet']]),BS_LEVEL[st]===0?'Balance sheet':st==='group'?groupOf(g).name:st==='ledger'?esc(LED[l].name):`Voucher ${esc(vid)}`,
-    `As at 20 Nov 2026 · FY ${CO.fy} · ${BS_LEVEL[st]===0?'Enter opens a row, Esc goes back up':'Enter goes deeper, Esc goes back up'}`,BS_LEVEL[st]===0?actions:'');
+  const head=phead(crumbs.length>2?crumbs:crumbs.slice(0,1).concat([['Balance sheet']]),BS_LEVEL[st]===0?'Balance sheet':BS_LEVEL[st]===1?groupOf(g).name:st==='ledger'?esc(LED[l].name):`Voucher ${esc(vid)}`,
+    `As at 20 Nov 2026 · FY ${CO.fy} · ${BS_LEVEL[st]===0?'Enter opens a row, Esc goes back up':'Enter goes deeper, Esc goes back up'}`,BS_LEVEL[st]===0?actions:BS_LEVEL[st]===1?`<button class="btn" data-go="${hashFor('balance-sheet','group-auto-column',{g})}">Auto Column ${kb('Alt+N')}</button>`:'');
   if(st==='loading')return reportLoading(head,'Loading Balance sheet');
   let body='';
   if(BS_LEVEL[st]===0){
@@ -3464,10 +3488,10 @@ SCREENS['balance-sheet']={title:'Balance sheet',default:'default',
     <table class="t" id="bs"><thead><tr><th>Equity and liabilities</th><th class="num" style="width:200px">₹</th></tr></thead><tbody>${rows(bs.liab,0)}<tr class="total"><td>Total</td><td class="num">${inr(bs.L)}</td></tr></tbody>
     <thead><tr><th style="padding-top:18px">Assets</th><th></th></tr></thead><tbody>${rows(bs.assets,0)}<tr class="total"><td>Total</td><td class="num">${inr(bs.A)}</td></tr></tbody></table>
     <div class="spread" style="padding:10px 16px"><span class="${bs.agree?'':'t2'}">${bs.agree?badge('Both sides agree','b-ok','check'):badge('Sides differ','b-bad','x')} <span class="meta">Difference ${inr(bs.L-bs.A)} · checked by the engine on every render</span></span><span class="meta">Profit to date ${inr(bs.profit)} includes closing stock ${inr(bs.stock.value)} (stock engine, average cost)</span></div></div>`;
-  } else if(st==='group'){
+  } else if(st==='group'||st==='group-auto-column'){
    const bs=balanceSheet(); const n=findNode([...bs.liab,...bs.assets],g); const b=balances();
    const leds=LEDGERS.filter(x=>x.group===g);
-   body=`<div class="card" id="report-body"><table class="t" id="bs"><thead><tr><th>Ledger or group</th><th>GSTIN</th><th class="num">Opening (1 Nov)</th><th class="num">Debit</th><th class="num">Credit</th><th class="num">Closing</th></tr></thead><tbody>
+   body=`${st==='group-auto-column'?plAutoDialog():''}<div class="card" id="report-body"><table class="t" id="bs"><thead><tr><th>Ledger or group</th><th>GSTIN</th><th class="num">Opening (1 Nov)</th><th class="num">Debit</th><th class="num">Credit</th><th class="num">Closing</th></tr></thead><tbody>
     ${n.children.map((c,i)=>{const sel=i===0?'sel':'';if(c.kind!=='ledger'||!LED[c.id]){const go2=c.kind==='group'&&c.id!=='stock'?hashFor('balance-sheet','group',{g:c.id}):hashFor('masters','items');return `<tr data-row="${c.id}" data-go="${go2}" data-tx="drill-down" class="${sel} sub"><td>${esc(c.name)}</td><td class="t2">${c.kind==='group'?'Group':'Stock engine'}</td><td></td><td></td><td></td><td class="num">${inr(c.amt)}</td></tr>`}
      const x=LED[c.id];const lv=ledgerVouchers(x.id);const sign=c.amt===b[x.id]?1:-1;const dr=lv.rows.reduce((s,r)=>s+r.dr,0),cr=lv.rows.reduce((s,r)=>s+r.cr,0);return `<tr data-row="${x.id}" data-go="${hashFor('balance-sheet','ledger',{g:x.group,l:x.id})}" data-tx="drill-down" class="${sel}"><td>${esc(x.name)}</td><td class="t2">${x.gstin||'none'}</td><td class="num">${inr(sign*x.ob)}</td><td class="num">${dr?inr(dr):''}</td><td class="num">${cr?inr(cr):''}</td><td class="num">${inr(c.amt)}</td></tr>`}).join('')}
     <tr class="total"><td colspan="5">Group total, same as the balance sheet row</td><td class="num">${inr(n.amt)}</td></tr></tbody></table></div>`;
@@ -3475,7 +3499,7 @@ SCREENS['balance-sheet']={title:'Balance sheet',default:'default',
    const lv=ledgerVouchers(l); const L=LED[l]; const bills=openBills().filter(x=>x.led===l);
    body=`<div class="grid g-main"><div class="card" id="report-body"><table class="t" id="bs"><thead><tr><th>Date</th><th>Voucher</th><th>Type</th><th>Narration</th><th class="num">Debit</th><th class="num">Credit</th><th class="num">Balance</th></tr></thead><tbody>
     <tr class="sub"><td>1 Nov 2026</td><td colspan="5">Opening balance</td><td class="num">${inr(lv.ob)}</td></tr>
-    ${lv.rows.map((r,i)=>`<tr data-row="${r.v.id}" data-go="${hashFor('balance-sheet','voucher',{g,l,v:r.v.id})}" data-tx="drill-down" class="${i===0?'sel':''}"><td>${fmtDate(r.v.date)}</td><td>${r.v.id}</td><td class="t2">${r.v.type}</td><td class="t2">${esc(r.v.narr||'')}</td><td class="num">${r.dr?inr(r.dr):''}</td><td class="num">${r.cr?inr(r.cr):''}</td><td class="num">${inr(r.run)}</td></tr>`).join('')}
+    ${lv.rows.map((r,i)=>`<tr data-row="${r.v.id}" data-go="${r.v.id==='SI/0412'?hashFor('sales-invoice','alter'):hashFor('balance-sheet','voucher',{g,l,v:r.v.id})}" data-tx="${r.v.id==='SI/0412'?'screen-push':'drill-down'}" class="${i===0?'sel':''}"><td>${fmtDate(r.v.date)}</td><td>${r.v.id}</td><td class="t2">${r.v.type}</td><td class="t2">${esc(r.v.narr||'')}</td><td class="num">${r.dr?inr(r.dr):''}</td><td class="num">${r.cr?inr(r.cr):''}</td><td class="num">${inr(r.run)}</td></tr>`).join('')}
     <tr class="total"><td colspan="6">Closing balance</td><td class="num">${inr(lv.close)}</td></tr></tbody></table></div>
     <div class="card pad"><h2>${esc(L.name)}</h2><table class="t"><tbody><tr><td class="t2">Group</td><td>${esc(groupOf(L.group).name)}</td></tr>${L.gstin!==undefined?`<tr><td class="t2">GSTIN</td><td>${L.gstin||'Unregistered'}</td></tr><tr><td class="t2">Credit days</td><td>${L.days??''}</td></tr>`:''}</tbody></table>
     ${bills.length?`<h3 style="margin-top:12px">Open bills</h3><table class="t"><tbody>${bills.map(x=>`<tr><td>${x.ref}</td><td class="t2">${fmtDate(x.date)}</td><td class="num">${inr(x.open)}</td><td>${x.overdue>0?badge(x.overdue+' days overdue','b-warn'):badge('Not due','b-n')}</td></tr>`).join('')}</tbody></table>`:''}
@@ -3485,17 +3509,20 @@ SCREENS['balance-sheet']={title:'Balance sheet',default:'default',
   } else {
    const v=VCH[vid]; const ps=postings(v);
    /* S32: Enter opens a voucher in alteration mode (help.tallysolutions.com/edit-log-for-masters-transactions/, read
-      2026-12-06); one the accounting entry screen cannot hold opens here for display, and the Audit card says why in the
-      app's words. */
+      2026-12-06); one no entry screen can hold opens here for display, and the Audit card says why in the app's words.
+      S42: Ctrl+Enter on a voucher row opens it here for display ("To drill-down and open a voucher for display",
+      help.tallysolutions.com/keyboard-shortcuts-tally-prime/, Reports, read 2026-12-07), also in a ledger drill, where
+      Ctrl+Enter elsewhere alters the ledger. SI/0412's Enter opens sales-invoice.alter; the mock has no alteration state
+      for the ledger's other vouchers, so their Enter still shows them here. */
    body=`${edocNote(st,v)}${st==='voucher-einvoice-exported'?`<div class="note" role="status" style="margin-bottom:12px">${ic('info')}<span>Exported the e-invoice JSON (INV-01) to ~/Documents/e-invoice-SI-0412.json. Upload it on the government portal's bulk page; nothing is sent from here.</span></div>`:''}<div class="grid g-main"><div class="card" id="report-body"><div class="vhead"><div class="fld"><label>Type</label><div class="ro">${v.type}</div></div><div class="fld"><label>Number</label><div class="ro">${v.id}</div></div><div class="fld"><label>Date</label><div class="ro">${fmtDate(v.date)}</div></div><div class="fld"><label>Status</label><div class="ro">${badge('Posted','b-ok','check')}</div></div></div>
     ${v.lines?`<table class="t"><thead><tr><th>Item</th><th class="num">Qty</th><th class="num">Rate</th><th class="num">Amount</th></tr></thead><tbody>${v.lines.map(([it,q,r])=>`<tr><td>${esc(ITEM[it].name)}</td><td class="num">${q} ${ITEM[it].unit}</td><td class="num">${inr(r)}</td><td class="num">${inr(q*r)}</td></tr>`).join('')}</tbody></table>`:''}
     <table class="t" style="margin-top:8px"><thead><tr><th>Ledger posting ${prov('eng','engine')}</th><th class="num">Debit</th><th class="num">Credit</th></tr></thead><tbody>
     ${ps.map(([lid,a])=>`<tr><td>${esc(LED[lid].name)}</td><td class="num">${a>0?inr(a):''}</td><td class="num">${a<0?inr(-a):''}</td></tr>`).join('')}
     <tr class="total"><td>Total</td><td class="num">${inr(ps.filter(x=>x[1]>0).reduce((s,x)=>s+x[1],0))}</td><td class="num">${inr(-ps.filter(x=>x[1]<0).reduce((s,x)=>s+x[1],0))}</td></tr></tbody></table>
     ${st==='voucher-price-level'?`<p class="meta" style="padding:10px 16px">Price Level: Dealer</p>`:''}<p class="meta" style="padding:10px 16px">Narration: ${esc(v.narr||'none')}</p></div>
-    <div><div class="card pad"><h2>Audit</h2><ul class="t2" style="padding-left:18px;margin:0;display:grid;gap:6px"><li>Created ${fmtDate(v.date)} by ${esc(v.by)}${v.ai?` from an AI draft (${esc(v.ai)}), accepted with 0 edits`:', typed by hand'}.</li><li>Not altered since. ${v.date&&ddiff(v.date,CO.lock)<=0?'Period locked.':'Alter is allowed: the period is open.'}</li><li>${['Sales','Purchase','Credit note','Debit note'].includes(v.type)?'Read-only here: sales, purchase and note vouchers carry party, GST and invoice details and are entered on the invoice screen.':'Read-only here.'}</li></ul></div>${v.type==='Sales'||v.type==='Credit note'?edocCard(st,v):''}</div></div></div>`;
+    <div><div class="card pad"><h2>Audit</h2><ul class="t2" style="padding-left:18px;margin:0;display:grid;gap:6px"><li>Created ${fmtDate(v.date)} by ${esc(v.by)}${v.ai?` from an AI draft (${esc(v.ai)}), accepted with 0 edits`:', typed by hand'}.</li><li>Not altered since. ${v.date&&ddiff(v.date,CO.lock)<=0?'Period locked.':'Alter is allowed: the period is open.'}</li><li>Read-only here.</li></ul></div>${v.type==='Sales'||v.type==='Credit note'?edocCard(st,v):''}</div></div></div>`;
   }
-  if(st==='voucher-audit-loading')body=body.replace(/(<h2>Audit<\/h2>)<ul class="t2"[^>]*>[\s\S]*?<\/ul>/,(m,h)=>h+skelLines('Loading Audit',3,[88,62,74])+`<p class="t2" style="margin:6px 0 0">Read-only here: sales, purchase and note vouchers carry party, GST and invoice details and are entered on the invoice screen.</p>`);
+  if(st==='voucher-audit-loading')body=body.replace(/(<h2>Audit<\/h2>)<ul class="t2"[^>]*>[\s\S]*?<\/ul>/,(m,h)=>h+skelLines('Loading Audit',3,[88,62,74])+`<p class="t2" style="margin:6px 0 0">Read-only here.</p>`);
   return head+body;
  },
  mount(){if(!$('#bs tr.sel[data-row]')){const r=$('#bs tr[data-row]');r&&r.classList.add('sel')}},
@@ -3503,6 +3530,10 @@ SCREENS['balance-sheet']={title:'Balance sheet',default:'default',
   if(st==='auto-column'&&(k==='Enter'||k==='Escape')){go(hashFor('balance-sheet'));return true}
   if(st==='auto-column'&&k==='ArrowDown'){go(hashFor('balance-sheet','monthly'));return true}
   if(k==='Alt+N'&&BS_LEVEL[st]===0){go(hashFor('balance-sheet','auto-column'));return true}
+  if(st==='group-auto-column'&&(k==='Enter'||k==='Escape')){go(hashFor('balance-sheet','group',{g:p.g}));return true}
+  if(st==='group-auto-column'&&k==='ArrowDown'){go(hashFor('balance-sheet','group-monthly',{g:p.g}));return true}
+  if(k==='Alt+N'&&BS_LEVEL[st]===1){go(hashFor('balance-sheet','group-auto-column',{g:p.g}));return true}
+  if(k==='Ctrl+Enter'&&st==='ledger'){const r=selRow('#bs');if(r){go(hashFor('balance-sheet','voucher',{g:p.g,l:p.l,v:r.dataset.row}),'drill-down');return true}}
   if(k==='Alt+F1'&&BS_LEVEL[st]===0){go(hashFor('balance-sheet',st==='detailed'?'default':'detailed'));return true}
   if(k==='Alt+N'&&BS_LEVEL[st]===3&&String(p.v||'SI/0412').startsWith('SI/')){go(hashFor('balance-sheet','voucher-irn-recorded',{g:p.g,l:p.l,v:p.v||'SI/0412'}));return true}
   if(st==='voucher-preclose'){const to=(x)=>go(hashFor('balance-sheet',x,{g:p.g,l:p.l,v:'SO/0001'}));if(k==='Ctrl+A'){to('voucher-preclosed');return true}if(k==='Escape'){go(hashFor('balance-sheet','ledger',{g:p.g,l:p.l}));return true}return false}
@@ -3522,13 +3553,13 @@ SCREENS['balance-sheet']={title:'Balance sheet',default:'default',
   return listKeys('#bs',k)},
  cmd(c){if(c==='export')toast('Export: PDF, XLSX or CSV of exactly what is on screen (mock).')},
  back(st,p){const g=p.g||'debtors',l=p.l||'sgt';
-  if(st==='group')return hashFor('balance-sheet','default',{sel:groupOf(g).name});
+  if(BS_LEVEL[st]===1)return hashFor('balance-sheet','default',{sel:groupOf(g).name});
   if(st==='ledger')return hashFor('balance-sheet','group',{g});
   if(EDOC_FORM[st])return hashFor('balance-sheet',EDOC_FORM[st]==='rec'?'voucher-irn-recorded':'voucher',{g,l,v:p.v});
   if(st==='voucher'||BS_LEVEL[st]===3)return hashFor('balance-sheet','ledger',{g,l});
   return hashFor('home')},
  backTx(st){return BS_LEVEL[st]>0?'drill-up':'screen-pop'},
- keys(st){return st==='voucher-preclose'?[['','Pre-close order'],['Ctrl+A','Pre-close'],['Tab','Next field'],['Esc','Close']]:st==='loading'?[['','Computing'],['Esc','Cancel']]:EDOC_FORM[st]?[['','e-Invoice'],...(st==='voucher-irn-cancel'?[['Ctrl+E','Save request']]:st==='voucher-ewb-partb'?[['Ctrl+E','Save JSON']]:[]),...(st==='voucher-ewb-partb'?[]:[['Ctrl+A','Record']]),['Tab','Next field'],['Esc','Close']]:BS_LEVEL[st]===3?[['','Balance sheet'],['Alt+X','Cancel'],['Alt+D','Delete'],['Ctrl+P','Print'],['Esc','Back up']]:st==='auto-column'?[['','Auto Column'],['Up/Down','Choose'],['Enter','Show'],['Esc','Cancel']]:[['','Balance sheet'],['J / K','Move'],['Enter','Drill in'],['Esc','Back up'],['Alt+F1','Detailed'],['Alt+N','Auto Column'],['Ctrl+E','Export'],['F2','Date']]}
+ keys(st){return st==='voucher-preclose'?[['','Pre-close order'],['Ctrl+A','Pre-close'],['Tab','Next field'],['Esc','Close']]:st==='loading'?[['','Computing'],['Esc','Cancel']]:EDOC_FORM[st]?[['','e-Invoice'],...(st==='voucher-irn-cancel'?[['Ctrl+E','Save request']]:st==='voucher-ewb-partb'?[['Ctrl+E','Save JSON']]:[]),...(st==='voucher-ewb-partb'?[]:[['Ctrl+A','Record']]),['Tab','Next field'],['Esc','Close']]:BS_LEVEL[st]===3?[['','Balance sheet'],['Alt+X','Cancel'],['Alt+D','Delete'],['Ctrl+P','Print'],['Esc','Back up']]:st==='auto-column'||st==='group-auto-column'?[['','Auto Column'],['Up/Down','Choose'],['Enter','Show'],['Esc','Cancel']]:[['','Balance sheet'],['J / K','Move'],['Enter','Drill in'],['Esc','Back up'],['Alt+F1','Detailed'],['Alt+N','Auto Column'],['Ctrl+E','Export'],['F2','Date']]}
 };
 
 /* A saved sales order opened from the drill (round s27). The pre-close sales order page

@@ -8,8 +8,8 @@
 //! on the columns shown now.
 
 use egui::Ui;
-use ledgerly_api::ColumnSpec;
-use ledgerly_core::{FinancialYear, Period};
+use ledgerly_api::{ColumnSpec, ReportKind};
+use ledgerly_core::{FinancialYear, GroupId, Period};
 
 use super::{ReportViewScreen, pending_report};
 use crate::i18n;
@@ -66,6 +66,9 @@ pub(super) struct AutoColumn {
     focus_pending: bool,
     /// The columns shown.
     pub(super) chosen: AutoColumns,
+    /// A group ledgers drill shown as its group summary while columns are chosen (round s42):
+    /// None brings the group ledgers back.
+    pub(super) group_ledgers: Option<GroupId>,
 }
 
 impl AutoColumn {
@@ -146,6 +149,23 @@ impl ReportViewScreen {
                 self.fail(reason);
                 return;
             }
+        }
+        // Round s42: a group's drill is the group ledgers report (GSTIN, opening, movements and
+        // closing of every ledger under it), which has no columns; its Auto Column shows the group
+        // summary's (mock `balance-sheet.group-monthly`): each column the closing balances one
+        // level down at the column's end, in its Debit and Credit pair. None brings the group
+        // ledgers back.
+        if let ReportKind::GroupLedgers(g) = run.engine.kind
+            && columns != AutoColumns::None
+        {
+            self.auto_column.group_ledgers = Some(g);
+            run.engine.kind = ReportKind::GroupSummary(g);
+        } else if let ReportKind::GroupSummary(g) = run.engine.kind
+            && columns == AutoColumns::None
+            && self.auto_column.group_ledgers == Some(g)
+        {
+            self.auto_column.group_ledgers = None;
+            run.engine.kind = ReportKind::GroupLedgers(g);
         }
         self.auto_column.chosen = columns;
         self.report = pending_report(params);

@@ -88,7 +88,13 @@ pub(super) fn drill_params(base: &ReportParams, key: &ViewKey) -> Result<ReportP
     };
     // From a profit and loss with Auto Column, a row opens over the whole period in one column
     // (round s39, ours: the page does not say; the group and ledger reports have no columns).
-    let columns = if base.kind == ReportKind::ProfitAndLoss {
+    // Round s42: so does a ledger or group opened from any report with Auto Column (the group
+    // summary of a group's drill), since the group ledgers and ledger reports have no columns.
+    let columns = if base.kind == ReportKind::ProfitAndLoss
+        || matches!(
+            kind,
+            ReportKind::GroupLedgers(_) | ReportKind::LedgerVouchers(_)
+        ) {
         ledgerly_api::ColumnSpec::Single
     } else {
         base.columns.clone()

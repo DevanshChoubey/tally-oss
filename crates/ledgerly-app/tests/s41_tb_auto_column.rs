@@ -333,3 +333,94 @@ fn monthly_balance_sheet_shows_each_months_sheet_with_the_profit_on_its_side() {
         [e.clone(), dr(10_000), e, dr(7_000)]
     );
 }
+
+/// The Group Summary of Cash-in-Hand over April and May.
+fn cash_group_summary() -> ReportParams {
+    let period = Period::new(date!(2026 - 04 - 01), date!(2026 - 05 - 31)).unwrap();
+    let mut params = trial_balance(period);
+    params.kind = ReportKind::GroupSummary(group(ReservedGroup::CashInHand));
+    params
+}
+
+#[test]
+fn alt_n_opens_the_auto_column_list_on_a_group_summary() {
+    // provenance: round s42, the Balance Sheet page's "Alt+N (Auto Column)"
+    // (help.tallysolutions.com/balance-sheet-tally/, read 2026-12-07); the list is the mock's
+    // `balance-sheet.group-auto-column`, on the Sundry Debtors drill (a Group Summary).
+    let mut app = AppCtx {
+        api: Some(ApiWorker::spawn(setup("s42_group_alt_n.ledgerly")).unwrap()),
+        ..AppCtx::default()
+    };
+    let mut screen = ReportViewScreen::worker(ReportSource::worker(cash_group_summary())).unwrap();
+    frames_until(&mut screen, &mut app, None, |s| !s.is_loading());
+    assert!(
+        screen
+            .keys(&ledgerly_app::i18n::Tr::default())
+            .iter()
+            .any(|k| k.keys == "Alt+N" && k.label == "Auto Column"),
+        "the key bar names Alt+N, as the mock's group states do"
+    );
+    frames_until(&mut screen, &mut app, Some((Key::N, Modifiers::ALT)), |s| {
+        s.auto_column_list_open()
+    });
+}
+
+#[test]
+fn monthly_group_summary_shows_each_months_closing_balances() {
+    // provenance: derived, round s42 (mock `balance-sheet.group-monthly`). Cash is the only
+    // ledger under Cash-in-Hand: Dr 10,000 at the end of April, 10,000 - 3,000 = Dr 7,000 at the
+    // end of May.
+    let worker = ApiWorker::spawn(setup("s42_group_monthly.ledgerly")).unwrap();
+    let mut screen = ReportViewScreen::worker(ReportSource::worker(cash_group_summary())).unwrap();
+    settle(&mut screen, &worker);
+    screen.set_auto_columns(AutoColumns::Monthly);
+    settle(&mut screen, &worker);
+    assert_eq!(
+        screen.report().columns,
+        [
+            "Apr 2026 Debit",
+            "Apr 2026 Credit",
+            "May 2026 Debit",
+            "May 2026 Credit"
+        ]
+    );
+    let e = ViewCell::Empty;
+    assert_eq!(
+        cells(&screen, "Cash"),
+        [dr(10_000), e.clone(), dr(7_000), e]
+    );
+}
+
+#[test]
+fn a_groups_drill_shows_its_group_summarys_columns_and_none_brings_it_back() {
+    // provenance: derived, round s42. A group's drill is the group ledgers report (GSTIN,
+    // Opening, Debit, Credit, Closing); Auto Column shows the group summary's columns (mock
+    // `balance-sheet.group-monthly`), and None brings the drill back. Cash: Dr 10,000 at the end
+    // of April, Dr 7,000 at the end of May.
+    let worker = ApiWorker::spawn(setup("s42_group_ledgers_monthly.ledgerly")).unwrap();
+    let mut params = cash_group_summary();
+    params.kind = ReportKind::GroupLedgers(group(ReservedGroup::CashInHand));
+    let mut screen = ReportViewScreen::worker(ReportSource::worker(params)).unwrap();
+    settle(&mut screen, &worker);
+    let single = screen.report().columns.clone();
+    assert_eq!(single, ["GSTIN", "Opening", "Debit", "Credit", "Closing"]);
+    screen.set_auto_columns(AutoColumns::Monthly);
+    settle(&mut screen, &worker);
+    assert_eq!(
+        screen.report().columns,
+        [
+            "Apr 2026 Debit",
+            "Apr 2026 Credit",
+            "May 2026 Debit",
+            "May 2026 Credit"
+        ]
+    );
+    let e = ViewCell::Empty;
+    assert_eq!(
+        cells(&screen, "Cash"),
+        [dr(10_000), e.clone(), dr(7_000), e]
+    );
+    screen.set_auto_columns(AutoColumns::None);
+    settle(&mut screen, &worker);
+    assert_eq!(screen.report().columns, single);
+}
