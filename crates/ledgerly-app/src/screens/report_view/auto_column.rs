@@ -24,6 +24,9 @@ pub enum AutoColumns {
     /// One column for the report's period.
     #[default]
     None,
+    /// A column for each day (round s43: the Balance Sheet page's "daily, weekly, monthly,
+    /// quarterly").
+    Daily,
     /// A column for each month.
     Monthly,
     /// A column for each quarter of the financial year.
@@ -36,18 +39,23 @@ impl AutoColumns {
     pub fn label(self) -> &'static str {
         match self {
             AutoColumns::None => "None",
+            AutoColumns::Daily => "Daily",
             AutoColumns::Monthly => "Monthly",
             AutoColumns::Quarterly => "Quarterly",
         }
     }
 
-    /// The engine's columns for `period`: quarters are the financial year's, clipped to it.
+    /// The engine's columns for `period`: days are the period's; quarters are the financial year's,
+    /// clipped to it.
     ///
     /// # Errors
     /// The reason in words when `period` does not lie inside one financial year.
     pub fn spec(self, period: Period) -> Result<ColumnSpec, String> {
         match self {
             AutoColumns::None => Ok(ColumnSpec::Single),
+            AutoColumns::Daily => ledgerly_api::day_periods(period)
+                .map(ColumnSpec::Comparative)
+                .map_err(|e| e.to_string()),
             AutoColumns::Monthly => Ok(ColumnSpec::Monthly),
             AutoColumns::Quarterly => FinancialYear::containing(period.from())
                 .map_err(|e| e.to_string())
@@ -90,6 +98,7 @@ impl AutoColumn {
         self.list = Some(
             [
                 AutoColumns::None,
+                AutoColumns::Daily,
                 AutoColumns::Monthly,
                 AutoColumns::Quarterly,
             ]

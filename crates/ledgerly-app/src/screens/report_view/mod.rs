@@ -555,9 +555,13 @@ impl ReportViewScreen {
         } else {
             view.period.to()
         };
-        // Quarters follow the period: a new period has its own (round s39).
-        if self.auto_column.chosen == auto_column::AutoColumns::Quarterly {
-            match auto_column::AutoColumns::Quarterly.spec(view.period) {
+        // Quarters and days follow the period: a new period has its own (rounds s39, s43).
+        let chosen = self.auto_column.chosen;
+        if matches!(
+            chosen,
+            auto_column::AutoColumns::Quarterly | auto_column::AutoColumns::Daily
+        ) {
+            match chosen.spec(view.period) {
                 Ok(spec) => run.engine.columns = spec,
                 Err(reason) => {
                     self.fail(reason);
@@ -1967,7 +1971,8 @@ impl Screen for ReportViewScreen {
                 let sub = balance::subtitle(as_of);
                 Some(match self.auto_column.chosen {
                     auto_column::AutoColumns::None => sub,
-                    other @ (auto_column::AutoColumns::Monthly
+                    other @ (auto_column::AutoColumns::Daily
+                    | auto_column::AutoColumns::Monthly
                     | auto_column::AutoColumns::Quarterly) => {
                         format!("{sub} · {}", crate::i18n::lit(other.label()))
                     }
@@ -1986,7 +1991,8 @@ impl Screen for ReportViewScreen {
                 // Mock `profit-and-loss.monthly`: "... · by group · Monthly".
                 Some(match self.auto_column.chosen {
                     auto_column::AutoColumns::None => sub,
-                    other @ (auto_column::AutoColumns::Monthly
+                    other @ (auto_column::AutoColumns::Daily
+                    | auto_column::AutoColumns::Monthly
                     | auto_column::AutoColumns::Quarterly) => {
                         format!("{sub} · {}", crate::i18n::lit(other.label()))
                     }
@@ -2001,7 +2007,8 @@ impl Screen for ReportViewScreen {
                 // Mock `balance-sheet.group-monthly`: "... · Monthly" (round s42).
                 Some(match self.auto_column.chosen {
                     auto_column::AutoColumns::None => sub,
-                    other @ (auto_column::AutoColumns::Monthly
+                    other @ (auto_column::AutoColumns::Daily
+                    | auto_column::AutoColumns::Monthly
                     | auto_column::AutoColumns::Quarterly) => {
                         format!("{sub} · {}", crate::i18n::lit(other.label()))
                     }

@@ -4912,7 +4912,11 @@ fn light_shots() -> Vec<Shot> {
         shot("balance-sheet.auto-column", &[(Key::B, NONE)]).press(&[(Key::N, Modifiers::ALT)]),
         shot("balance-sheet.monthly", &[(Key::B, NONE)])
             .press(&[(Key::N, Modifiers::ALT)])
-            .press(&[(Key::ArrowDown, NONE), (Key::Enter, NONE)]),
+            .press(&[
+                (Key::ArrowDown, NONE),
+                (Key::ArrowDown, NONE),
+                (Key::Enter, NONE),
+            ]),
         shot(
             "balance-sheet.detailed",
             &[(Key::B, NONE), (Key::F1, Modifiers::ALT)],
@@ -4926,7 +4930,11 @@ fn light_shots() -> Vec<Shot> {
         debtors_group("balance-sheet.group-auto-column").press(&[(Key::N, Modifiers::ALT)]),
         debtors_group("balance-sheet.group-monthly")
             .press(&[(Key::N, Modifiers::ALT)])
-            .press(&[(Key::ArrowDown, NONE), (Key::Enter, NONE)])
+            .press(&[
+                (Key::ArrowDown, NONE),
+                (Key::ArrowDown, NONE),
+                (Key::Enter, NONE),
+            ])
             .wait(30),
         debtors_ledger("balance-sheet.ledger"),
         shot("day-book.default", &[(Key::D, NONE)]),
@@ -6659,8 +6667,8 @@ fn light_shots() -> Vec<Shot> {
             .then(&[(Key::Enter, NONE)])
             .expect_bar("Profit and loss", "Profit and loss")
             .on(Fixture::GodavariShortStock),
-        // The mock's `profit-and-loss.auto-column` (round s39): Alt+N lists None, Monthly and
-        // Quarterly over the report.
+        // The mock's `profit-and-loss.auto-column` (round s39): Alt+N lists None, Daily, Monthly
+        // and Quarterly over the report (Daily since round s43).
         shot("profit-and-loss.auto-column", &[palette])
             .query("Profit and Loss")
             .then(&[(Key::Enter, NONE)])
@@ -6673,14 +6681,18 @@ fn light_shots() -> Vec<Shot> {
             .then(&[(Key::Enter, NONE)])
             .expect_bar("Profit and loss", "Profit and loss")
             .press(&[(Key::N, Modifiers::ALT)])
-            .press(&[(Key::ArrowDown, NONE), (Key::Enter, NONE)])
+            .press(&[
+                (Key::ArrowDown, NONE),
+                (Key::ArrowDown, NONE),
+                (Key::Enter, NONE),
+            ])
             .expect_bar("Profit and loss", "Profit and loss"),
         shot("trial-balance.default", &[palette])
             .query("Trial Balance")
             .then(&[(Key::Enter, NONE)])
             .expect_bar("Trial balance", "Trial balance"),
         // The mock's `trial-balance.auto-column` and `.monthly` (round s41): Alt+N lists None,
-        // Monthly and Quarterly; Monthly sets a Debit and Credit pair under each month of the
+        // Daily, Monthly and Quarterly; Monthly sets a Debit and Credit pair under each month of the
         // period (the mock shows Aug to Nov of a what-if; the sample's period is the whole year).
         shot("trial-balance.auto-column", &[palette])
             .query("Trial Balance")
@@ -6692,7 +6704,11 @@ fn light_shots() -> Vec<Shot> {
             .then(&[(Key::Enter, NONE)])
             .expect_bar("Trial balance", "Trial balance")
             .press(&[(Key::N, Modifiers::ALT)])
-            .press(&[(Key::ArrowDown, NONE), (Key::Enter, NONE)])
+            .press(&[
+                (Key::ArrowDown, NONE),
+                (Key::ArrowDown, NONE),
+                (Key::Enter, NONE),
+            ])
             .expect_bar("Trial balance", "Trial balance"),
         shot("outstanding.receivables", &[palette])
             .query("Bills receivable")

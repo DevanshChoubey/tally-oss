@@ -1232,6 +1232,15 @@ impl ItemInvoiceScreen {
                             |ui| {
                                 let s = spec(id, name, Field::Export(field), hint);
                                 text_field(ui, cx, &s, self.draft.export.text_mut(field), BOXED);
+                                // Round s43 (mock `sales-invoice.export`): a code the e-invoice
+                                // Port Codes master lists shows its port's name under it.
+                                if field == ExportField::PortCode
+                                    && let Some(port) = ledgerly_model::port::port_name(
+                                        &self.draft.export.port_code,
+                                    )
+                                {
+                                    sheet::hint(ui, port);
+                                }
                             },
                         );
                         note_field(name, shown.response.rect);

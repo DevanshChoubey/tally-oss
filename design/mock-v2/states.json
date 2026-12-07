@@ -585,7 +585,7 @@
    "kind": "happy",
    "hash": "screen=sales-invoice&state=export",
    "title": "Sales invoice, export under LUT",
-   "description": "A sale to a buyer outside India through a sales ledger whose nature of transaction is Exports – LUT/Bond: the place of supply is outside India and not asked, the shipping bill and port are asked, the country comes from the party; under LUT no IGST is charged."
+   "description": "A sale to a buyer outside India through a sales ledger whose nature of transaction is Exports – LUT/Bond: the place of supply is outside India and not asked, the shipping bill and port are asked, the country comes from the party; under LUT no IGST is charged. Round s43: a port code the e-invoice Port Codes master lists shows its port's name under it."
   },
   {
    "id": "sales-invoice.export-port-error",
@@ -2902,7 +2902,7 @@
    "kind": "happy",
    "hash": "screen=profit-and-loss&state=auto-column",
    "title": "Profit and loss, Auto Column",
-   "description": "Alt+N asks for the columns: None, Monthly or Quarterly; each column is the report for that period alone."
+   "description": "Alt+N asks for the columns: None, Daily, Monthly or Quarterly; each column is the report for that period alone."
   },
   {
    "id": "profit-and-loss.monthly",
@@ -2958,7 +2958,7 @@
    "kind": "happy",
    "hash": "screen=trial-balance&state=auto-column",
    "title": "Trial balance, Auto Column",
-   "description": "Alt+N asks for the columns: None, Monthly or Quarterly, the same list as the profit and loss's."
+   "description": "Alt+N asks for the columns: None, Daily, Monthly or Quarterly, the same list as the profit and loss's."
   },
   {
    "id": "trial-balance.monthly",
@@ -2972,7 +2972,7 @@
    "kind": "happy",
    "hash": "screen=balance-sheet&state=group-auto-column&g=debtors",
    "title": "Group summary, Auto Column",
-   "description": "Alt+N on the Sundry Debtors drill asks for the columns: None, Monthly or Quarterly, the same list as the balance sheet's."
+   "description": "Alt+N on the Sundry Debtors drill asks for the columns: None, Daily, Monthly or Quarterly, the same list as the balance sheet's."
   },
   {
    "id": "balance-sheet.group-monthly",
@@ -2986,7 +2986,7 @@
    "kind": "happy",
    "hash": "screen=balance-sheet&state=auto-column",
    "title": "Balance sheet, Auto Column",
-   "description": "Alt+N asks for the columns: None, Monthly or Quarterly, the same list as the profit and loss's."
+   "description": "Alt+N asks for the columns: None, Daily, Monthly or Quarterly, the same list as the profit and loss's."
   },
   {
    "id": "balance-sheet.monthly",
