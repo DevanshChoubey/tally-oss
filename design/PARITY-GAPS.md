@@ -2154,6 +2154,20 @@ Credit (`ledgerly_reports::print_text` places the engine's figures only).
   `check_entry`), so a party in a foreign currency with TDS taken off its rupee amount is never
   stored; TDS on a sum to a non-resident in a foreign currency, which the product deducts, cannot be
   posted today. That engine gap is the item; the alteration follows it.
+  Round s49 finding, before building it: the law fixes the rupee value TDS is worked on for income
+  payable in foreign currency to an assessee outside India: "the rate of exchange for calculation
+  of the value in rupees shall be the telegraphic transfer buying rate of such currency as on the
+  date on which such tax is required to be deducted", the State Bank of India's rate, or the last
+  one published (Income-tax Rules, rule 207(1) and (3)(b), incometaxindia.gov.in/w/rule-207-1,
+  read 2026-12-07; rule 206 is the general conversion rule). The product's help on TDS for
+  non-residents (help.tallysolutions.com/docs/te9rel49/Tax_Deducted_at_Source/TDS_on_Payments_made_to_Non_Residents.htm,
+  read 2026-12-07) works in rupees only and says nothing of a foreign amount. The books hold the
+  rates of exchange the user keeps (standard, selling, buying) and the rate typed on a line, none of
+  which is marked as that bank's telegraphic transfer buying rate on the deduction date; working TDS
+  on the voucher's own rate would put a figure on the wrong rate whenever they differ. So the
+  engine piece needs that rate first (kept per currency and date, and named as such), then TDS on
+  the rupee value at it; how the party's foreign amount then falls is not in the product's docs
+  either and needs its own decision. Until then the voucher stays refused, with the reason.
 - **FIXED (round s34)** a voucher with a stock line in a foreign currency (an item rate typed with
   the currency symbol, help.tallysolutions.com/create-and-print-a-sales-invoice-with-foreign-currency/)
   opened for display only: the invoice screen's alteration refused any invoice with amounts in a
