@@ -23,14 +23,14 @@
 | hc | hi.import.file-missing-choice | 0.4770 |
 | hc | profit-and-loss.provisional | 0.4789 |
 | hc | audit.default | 0.4800 |
-| hc | trial-balance.daily | 0.4809 |
 | hc | hi.import.file-backed-up | 0.4816 |
 | hc | profit-and-loss.print-config | 0.4820 |
-| hc | trial-balance.monthly | 0.4864 |
 | hc | bank.ai-suggestions | 0.4897 |
 | hc | payroll.pay-head-list | 0.4900 |
 | hc | day-book.month | 0.4919 |
+| hc | trial-balance.monthly | 0.4925 |
 | hc | balance-sheet.provisional | 0.4929 |
+| hc | trial-balance.daily | 0.4930 |
 | light | balance-sheet.monthly | 0.4945 |
 | hc | import.checked-clean | 0.4958 |
 | hc | bank.default | 0.4982 |
@@ -80,7 +80,6 @@
 | hc | sales-invoice.against-order | 0.5484 |
 | hc | budget-columns.as-at-group | 0.5488 |
 | hc | payroll.salary-refused | 0.5491 |
-| light | trial-balance.daily | 0.5497 |
 | hc | import.imported | 0.5499 |
 | hc | gst.gstr3b | 0.5501 |
 | hc | profit-and-loss.auto-column | 0.5529 |
@@ -103,6 +102,8 @@
 | dark | profit-and-loss.print-preview | 0.5605 |
 | dark | import.file-masters | 0.5608 |
 | light | import.file-transactions | 0.5608 |
+| light | trial-balance.monthly | 0.5616 |
+| light | trial-balance.daily | 0.5619 |
 | hc | profit-and-loss.print-preview | 0.5638 |
 | hc | backup.updates-available | 0.5656 |
 | hc | balance-sheet.voucher-irn-type | 0.5656 |
@@ -153,7 +154,6 @@
 | hc | hi.masters.ledgers | 0.5822 |
 | hc | payroll.salary-copy | 0.5825 |
 | hc | hi.balance-sheet.default | 0.5825 |
-| dark | trial-balance.daily | 0.5828 |
 | light | budget-columns.as-at-group | 0.5830 |
 | hc | balance-sheet.voucher-irn-cancelled | 0.5832 |
 | hc | backup.backed-up | 0.5835 |
@@ -193,7 +193,9 @@
 | light | ratio-analysis.default | 0.5942 |
 | light | payroll.salary-tax-pay | 0.5943 |
 | hc | ai.ask.result | 0.5943 |
+| dark | trial-balance.monthly | 0.5945 |
 | light | payroll.salary-tax-pay-no-mode | 0.5948 |
+| dark | trial-balance.daily | 0.5950 |
 | hc | home.theme-menu | 0.5950 |
 | light | payroll.form138-refused | 0.5956 |
 | hc | ai.quick-entry.unknown-ledger | 0.5956 |
@@ -232,7 +234,6 @@
 | light | day-book.month | 0.6031 |
 | light | balance-sheet.provisional | 0.6032 |
 | dark | import.no-company | 0.6033 |
-| light | trial-balance.monthly | 0.6034 |
 | hc | balance-sheet.voucher | 0.6037 |
 | hc | gst.gstr1-quarterly | 0.6037 |
 | dark | payroll.form138 | 0.6038 |
@@ -332,10 +333,9 @@
 | light | sales-invoice.godown-allocation | 0.6254 |
 | dark | ai.purchase-bill.ledger-lines | 0.6254 |
 | light | profit-and-loss.provisional | 0.6258 |
-| light | trial-balance.auto-column | 0.6260 |
+| light | trial-balance.auto-column | 0.6259 |
 | light | tds.tcs-role | 0.6261 |
 | light | sales-invoice.forex-bills | 0.6261 |
-| dark | trial-balance.monthly | 0.6262 |
 | hc | gst.recon-explain | 0.6266 |
 | hc | hi.sales-invoice.default | 0.6268 |
 | hc | keys.classic | 0.6268 |
@@ -385,7 +385,6 @@
 | hc | sales-invoice.print-preview | 0.6363 |
 | dark | review.default | 0.6364 |
 | dark | masters.ledgers | 0.6370 |
-| hc | balance-sheet.group-monthly | 0.6370 |
 | dark | ai.ai-settings.local-download-failed | 0.6372 |
 | hc | ca.sheet-delete-template | 0.6374 |
 | dark | sales-invoice.forex-bills | 0.6375 |
@@ -431,10 +430,11 @@
 | dark | home.host-lost | 0.6454 |
 | dark | sales-invoice.manual-override | 0.6455 |
 | dark | ai.ai-settings.cloud-edit | 0.6455 |
+| hc | balance-sheet.ledger-monthly | 0.6456 |
 | dark | payroll.income-tax | 0.6456 |
 | dark | hi.masters.ledgers | 0.6459 |
 | hc | tds.details | 0.6460 |
-| hc | balance-sheet.ledger-monthly | 0.6461 |
+| hc | balance-sheet.group-monthly | 0.6461 |
 | hc | masters.item-standard-price | 0.6464 |
 | dark | sales-invoice.multi-user | 0.6464 |
 | dark | day-book.type-list | 0.6469 |
@@ -445,8 +445,8 @@
 | hc | stock-journal.transfer | 0.6485 |
 | light | payroll.income-tax | 0.6486 |
 | dark | sales-invoice.mode-list | 0.6496 |
-| light | balance-sheet.voucher-irn-type | 0.6497 |
 | dark | trial-balance.auto-column | 0.6497 |
+| light | balance-sheet.voucher-irn-type | 0.6497 |
 | light | balance-sheet.voucher-ewb-cancel | 0.6499 |
 | light | sales-invoice.alter | 0.6505 |
 | light | ai.ask.result | 0.6505 |
@@ -748,12 +748,12 @@
 | light | payroll.employee-multi-create | 0.7113 |
 | dark | payroll.pay-head-attendance | 0.7114 |
 | hc | currencies.alter | 0.7117 |
+| light | balance-sheet.group-monthly | 0.7117 |
 | light | payment.bill-wise | 0.7120 |
 | dark | payroll.employee-multi-create | 0.7123 |
 | dark | sales-invoice.print-forex | 0.7126 |
 | dark | stock-journal.transfer | 0.7133 |
 | hc | payroll.master-in-use | 0.7135 |
-| light | balance-sheet.group-monthly | 0.7136 |
 | dark | stock-journal.production | 0.7143 |
 | light | day-book.print-preview | 0.7143 |
 | dark | tds.payment | 0.7143 |
@@ -775,12 +775,12 @@
 | dark | cash-flow.default | 0.7178 |
 | light | stock-summary.loading | 0.7179 |
 | light | ai.purchase-bill.cloud-reading | 0.7181 |
+| dark | balance-sheet.group-monthly | 0.7187 |
+| light | balance-sheet.ledger-monthly | 0.7187 |
 | hc | receipt.alter-reconciled | 0.7189 |
 | dark | hi.balance-sheet.default | 0.7189 |
 | light | payroll.pay-head-refused | 0.7191 |
 | hc | ai.quick-entry.not-installed | 0.7193 |
-| dark | balance-sheet.group-monthly | 0.7194 |
-| light | balance-sheet.ledger-monthly | 0.7194 |
 | light | journal.tds | 0.7200 |
 | light | tds.payment | 0.7200 |
 | dark | masters.items | 0.7200 |
@@ -797,10 +797,10 @@
 | dark | receipt.default | 0.7216 |
 | light | security.off-confirm | 0.7220 |
 | dark | payroll.employee-create | 0.7224 |
+| dark | balance-sheet.ledger-monthly | 0.7224 |
 | hc | tds.payment | 0.7225 |
 | light | masters.items | 0.7227 |
 | light | masters.loading | 0.7228 |
-| dark | balance-sheet.ledger-monthly | 0.7231 |
 | dark | payment.bill-wise | 0.7232 |
 | light | purchase.reverse-charge-f12-yes | 0.7232 |
 | hc | tds.payment-no-mode | 0.7233 |
@@ -910,9 +910,9 @@
 | dark | voucher-type-pick.other | 0.7420 |
 | hc | masters.voucher-type-create | 0.7421 |
 | hc | payroll.attendance-autofill | 0.7422 |
+| dark | balance-sheet.group-auto-column | 0.7423 |
 | hc | payroll.attendance | 0.7423 |
 | hc | payroll.attendance-list | 0.7423 |
-| dark | balance-sheet.group-auto-column | 0.7423 |
 | hc | ask.gate-reading | 0.7428 |
 | light | tds.loading | 0.7430 |
 | light | ai.purchase-bill.reading | 0.7432 |
@@ -1718,18 +1718,6 @@ SSIM 0.4800
 </tr>
 </table>
 
-## hc / trial-balance.daily
-
-SSIM 0.4809
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/hc/trial-balance.daily.webp" width="480" alt="mock hc trial-balance.daily"></td>
-<td><img src="app-captures/hc/trial-balance.daily.webp" width="480" alt="app hc trial-balance.daily"></td>
-</tr>
-</table>
-
 ## hc / hi.import.file-backed-up
 
 SSIM 0.4816
@@ -1751,18 +1739,6 @@ SSIM 0.4820
 <tr>
 <td><img src="mock-v2/captures/states/hc/profit-and-loss.print-config.webp" width="480" alt="mock hc profit-and-loss.print-config"></td>
 <td><img src="app-captures/hc/profit-and-loss.print-config.webp" width="480" alt="app hc profit-and-loss.print-config"></td>
-</tr>
-</table>
-
-## hc / trial-balance.monthly
-
-SSIM 0.4864
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/hc/trial-balance.monthly.webp" width="480" alt="mock hc trial-balance.monthly"></td>
-<td><img src="app-captures/hc/trial-balance.monthly.webp" width="480" alt="app hc trial-balance.monthly"></td>
 </tr>
 </table>
 
@@ -1802,6 +1778,18 @@ SSIM 0.4919
 </tr>
 </table>
 
+## hc / trial-balance.monthly
+
+SSIM 0.4925
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/hc/trial-balance.monthly.webp" width="480" alt="mock hc trial-balance.monthly"></td>
+<td><img src="app-captures/hc/trial-balance.monthly.webp" width="480" alt="app hc trial-balance.monthly"></td>
+</tr>
+</table>
+
 ## hc / balance-sheet.provisional
 
 SSIM 0.4929
@@ -1811,6 +1799,18 @@ SSIM 0.4929
 <tr>
 <td><img src="mock-v2/captures/states/hc/balance-sheet.provisional.webp" width="480" alt="mock hc balance-sheet.provisional"></td>
 <td><img src="app-captures/hc/balance-sheet.provisional.webp" width="480" alt="app hc balance-sheet.provisional"></td>
+</tr>
+</table>
+
+## hc / trial-balance.daily
+
+SSIM 0.4930
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/hc/trial-balance.daily.webp" width="480" alt="mock hc trial-balance.daily"></td>
+<td><img src="app-captures/hc/trial-balance.daily.webp" width="480" alt="app hc trial-balance.daily"></td>
 </tr>
 </table>
 
@@ -2402,18 +2402,6 @@ SSIM 0.5491
 </tr>
 </table>
 
-## light / trial-balance.daily
-
-SSIM 0.5497
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/light/trial-balance.daily.webp" width="480" alt="mock light trial-balance.daily"></td>
-<td><img src="app-captures/light/trial-balance.daily.webp" width="480" alt="app light trial-balance.daily"></td>
-</tr>
-</table>
-
 ## hc / import.imported
 
 SSIM 0.5499
@@ -2675,6 +2663,30 @@ SSIM 0.5608
 <tr>
 <td><img src="mock-v2/captures/states/light/import.file-transactions.webp" width="480" alt="mock light import.file-transactions"></td>
 <td><img src="app-captures/light/import.file-transactions.webp" width="480" alt="app light import.file-transactions"></td>
+</tr>
+</table>
+
+## light / trial-balance.monthly
+
+SSIM 0.5616
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/light/trial-balance.monthly.webp" width="480" alt="mock light trial-balance.monthly"></td>
+<td><img src="app-captures/light/trial-balance.monthly.webp" width="480" alt="app light trial-balance.monthly"></td>
+</tr>
+</table>
+
+## light / trial-balance.daily
+
+SSIM 0.5619
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/light/trial-balance.daily.webp" width="480" alt="mock light trial-balance.daily"></td>
+<td><img src="app-captures/light/trial-balance.daily.webp" width="480" alt="app light trial-balance.daily"></td>
 </tr>
 </table>
 
@@ -3278,18 +3290,6 @@ SSIM 0.5825
 </tr>
 </table>
 
-## dark / trial-balance.daily
-
-SSIM 0.5828
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/dark/trial-balance.daily.webp" width="480" alt="mock dark trial-balance.daily"></td>
-<td><img src="app-captures/dark/trial-balance.daily.webp" width="480" alt="app dark trial-balance.daily"></td>
-</tr>
-</table>
-
 ## light / budget-columns.as-at-group
 
 SSIM 0.5830
@@ -3758,6 +3758,18 @@ SSIM 0.5943
 </tr>
 </table>
 
+## dark / trial-balance.monthly
+
+SSIM 0.5945
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/dark/trial-balance.monthly.webp" width="480" alt="mock dark trial-balance.monthly"></td>
+<td><img src="app-captures/dark/trial-balance.monthly.webp" width="480" alt="app dark trial-balance.monthly"></td>
+</tr>
+</table>
+
 ## light / payroll.salary-tax-pay-no-mode
 
 SSIM 0.5948
@@ -3767,6 +3779,18 @@ SSIM 0.5948
 <tr>
 <td><img src="mock-v2/captures/states/light/payroll.salary-tax-pay-no-mode.webp" width="480" alt="mock light payroll.salary-tax-pay-no-mode"></td>
 <td><img src="app-captures/light/payroll.salary-tax-pay-no-mode.webp" width="480" alt="app light payroll.salary-tax-pay-no-mode"></td>
+</tr>
+</table>
+
+## dark / trial-balance.daily
+
+SSIM 0.5950
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/dark/trial-balance.daily.webp" width="480" alt="mock dark trial-balance.daily"></td>
+<td><img src="app-captures/dark/trial-balance.daily.webp" width="480" alt="app dark trial-balance.daily"></td>
 </tr>
 </table>
 
@@ -4223,18 +4247,6 @@ SSIM 0.6033
 <tr>
 <td><img src="mock-v2/captures/states/dark/import.no-company.webp" width="480" alt="mock dark import.no-company"></td>
 <td><img src="app-captures/dark/import.no-company.webp" width="480" alt="app dark import.no-company"></td>
-</tr>
-</table>
-
-## light / trial-balance.monthly
-
-SSIM 0.6034
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/light/trial-balance.monthly.webp" width="480" alt="mock light trial-balance.monthly"></td>
-<td><img src="app-captures/light/trial-balance.monthly.webp" width="480" alt="app light trial-balance.monthly"></td>
 </tr>
 </table>
 
@@ -5428,7 +5440,7 @@ SSIM 0.6258
 
 ## light / trial-balance.auto-column
 
-SSIM 0.6260
+SSIM 0.6259
 
 <table>
 <tr><th>Mock</th><th>App</th></tr>
@@ -5459,18 +5471,6 @@ SSIM 0.6261
 <tr>
 <td><img src="mock-v2/captures/states/light/sales-invoice.forex-bills.webp" width="480" alt="mock light sales-invoice.forex-bills"></td>
 <td><img src="app-captures/light/sales-invoice.forex-bills.webp" width="480" alt="app light sales-invoice.forex-bills"></td>
-</tr>
-</table>
-
-## dark / trial-balance.monthly
-
-SSIM 0.6262
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/dark/trial-balance.monthly.webp" width="480" alt="mock dark trial-balance.monthly"></td>
-<td><img src="app-captures/dark/trial-balance.monthly.webp" width="480" alt="app dark trial-balance.monthly"></td>
 </tr>
 </table>
 
@@ -6062,18 +6062,6 @@ SSIM 0.6370
 </tr>
 </table>
 
-## hc / balance-sheet.group-monthly
-
-SSIM 0.6370
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/hc/balance-sheet.group-monthly.webp" width="480" alt="mock hc balance-sheet.group-monthly"></td>
-<td><img src="app-captures/hc/balance-sheet.group-monthly.webp" width="480" alt="app hc balance-sheet.group-monthly"></td>
-</tr>
-</table>
-
 ## dark / ai.ai-settings.local-download-failed
 
 SSIM 0.6372
@@ -6614,6 +6602,18 @@ SSIM 0.6455
 </tr>
 </table>
 
+## hc / balance-sheet.ledger-monthly
+
+SSIM 0.6456
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/hc/balance-sheet.ledger-monthly.webp" width="480" alt="mock hc balance-sheet.ledger-monthly"></td>
+<td><img src="app-captures/hc/balance-sheet.ledger-monthly.webp" width="480" alt="app hc balance-sheet.ledger-monthly"></td>
+</tr>
+</table>
+
 ## dark / payroll.income-tax
 
 SSIM 0.6456
@@ -6650,15 +6650,15 @@ SSIM 0.6460
 </tr>
 </table>
 
-## hc / balance-sheet.ledger-monthly
+## hc / balance-sheet.group-monthly
 
 SSIM 0.6461
 
 <table>
 <tr><th>Mock</th><th>App</th></tr>
 <tr>
-<td><img src="mock-v2/captures/states/hc/balance-sheet.ledger-monthly.webp" width="480" alt="mock hc balance-sheet.ledger-monthly"></td>
-<td><img src="app-captures/hc/balance-sheet.ledger-monthly.webp" width="480" alt="app hc balance-sheet.ledger-monthly"></td>
+<td><img src="mock-v2/captures/states/hc/balance-sheet.group-monthly.webp" width="480" alt="mock hc balance-sheet.group-monthly"></td>
+<td><img src="app-captures/hc/balance-sheet.group-monthly.webp" width="480" alt="app hc balance-sheet.group-monthly"></td>
 </tr>
 </table>
 
@@ -6782,18 +6782,6 @@ SSIM 0.6496
 </tr>
 </table>
 
-## light / balance-sheet.voucher-irn-type
-
-SSIM 0.6497
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/light/balance-sheet.voucher-irn-type.webp" width="480" alt="mock light balance-sheet.voucher-irn-type"></td>
-<td><img src="app-captures/light/balance-sheet.voucher-irn-type.webp" width="480" alt="app light balance-sheet.voucher-irn-type"></td>
-</tr>
-</table>
-
 ## dark / trial-balance.auto-column
 
 SSIM 0.6497
@@ -6803,6 +6791,18 @@ SSIM 0.6497
 <tr>
 <td><img src="mock-v2/captures/states/dark/trial-balance.auto-column.webp" width="480" alt="mock dark trial-balance.auto-column"></td>
 <td><img src="app-captures/dark/trial-balance.auto-column.webp" width="480" alt="app dark trial-balance.auto-column"></td>
+</tr>
+</table>
+
+## light / balance-sheet.voucher-irn-type
+
+SSIM 0.6497
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/light/balance-sheet.voucher-irn-type.webp" width="480" alt="mock light balance-sheet.voucher-irn-type"></td>
+<td><img src="app-captures/light/balance-sheet.voucher-irn-type.webp" width="480" alt="app light balance-sheet.voucher-irn-type"></td>
 </tr>
 </table>
 
@@ -10418,6 +10418,18 @@ SSIM 0.7117
 </tr>
 </table>
 
+## light / balance-sheet.group-monthly
+
+SSIM 0.7117
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/light/balance-sheet.group-monthly.webp" width="480" alt="mock light balance-sheet.group-monthly"></td>
+<td><img src="app-captures/light/balance-sheet.group-monthly.webp" width="480" alt="app light balance-sheet.group-monthly"></td>
+</tr>
+</table>
+
 ## light / payment.bill-wise
 
 SSIM 0.7120
@@ -10475,18 +10487,6 @@ SSIM 0.7135
 <tr>
 <td><img src="mock-v2/captures/states/hc/payroll.master-in-use.webp" width="480" alt="mock hc payroll.master-in-use"></td>
 <td><img src="app-captures/hc/payroll.master-in-use.webp" width="480" alt="app hc payroll.master-in-use"></td>
-</tr>
-</table>
-
-## light / balance-sheet.group-monthly
-
-SSIM 0.7136
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/light/balance-sheet.group-monthly.webp" width="480" alt="mock light balance-sheet.group-monthly"></td>
-<td><img src="app-captures/light/balance-sheet.group-monthly.webp" width="480" alt="app light balance-sheet.group-monthly"></td>
 </tr>
 </table>
 
@@ -10742,6 +10742,30 @@ SSIM 0.7181
 </tr>
 </table>
 
+## dark / balance-sheet.group-monthly
+
+SSIM 0.7187
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/dark/balance-sheet.group-monthly.webp" width="480" alt="mock dark balance-sheet.group-monthly"></td>
+<td><img src="app-captures/dark/balance-sheet.group-monthly.webp" width="480" alt="app dark balance-sheet.group-monthly"></td>
+</tr>
+</table>
+
+## light / balance-sheet.ledger-monthly
+
+SSIM 0.7187
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/light/balance-sheet.ledger-monthly.webp" width="480" alt="mock light balance-sheet.ledger-monthly"></td>
+<td><img src="app-captures/light/balance-sheet.ledger-monthly.webp" width="480" alt="app light balance-sheet.ledger-monthly"></td>
+</tr>
+</table>
+
 ## hc / receipt.alter-reconciled
 
 SSIM 0.7189
@@ -10787,30 +10811,6 @@ SSIM 0.7193
 <tr>
 <td><img src="mock-v2/captures/states/hc/ai.quick-entry.not-installed.webp" width="480" alt="mock hc ai.quick-entry.not-installed"></td>
 <td><img src="app-captures/hc/ai.quick-entry.not-installed.webp" width="480" alt="app hc ai.quick-entry.not-installed"></td>
-</tr>
-</table>
-
-## dark / balance-sheet.group-monthly
-
-SSIM 0.7194
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/dark/balance-sheet.group-monthly.webp" width="480" alt="mock dark balance-sheet.group-monthly"></td>
-<td><img src="app-captures/dark/balance-sheet.group-monthly.webp" width="480" alt="app dark balance-sheet.group-monthly"></td>
-</tr>
-</table>
-
-## light / balance-sheet.ledger-monthly
-
-SSIM 0.7194
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/light/balance-sheet.ledger-monthly.webp" width="480" alt="mock light balance-sheet.ledger-monthly"></td>
-<td><img src="app-captures/light/balance-sheet.ledger-monthly.webp" width="480" alt="app light balance-sheet.ledger-monthly"></td>
 </tr>
 </table>
 
@@ -11006,6 +11006,18 @@ SSIM 0.7224
 </tr>
 </table>
 
+## dark / balance-sheet.ledger-monthly
+
+SSIM 0.7224
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/dark/balance-sheet.ledger-monthly.webp" width="480" alt="mock dark balance-sheet.ledger-monthly"></td>
+<td><img src="app-captures/dark/balance-sheet.ledger-monthly.webp" width="480" alt="app dark balance-sheet.ledger-monthly"></td>
+</tr>
+</table>
+
 ## hc / tds.payment
 
 SSIM 0.7225
@@ -11039,18 +11051,6 @@ SSIM 0.7228
 <tr>
 <td><img src="mock-v2/captures/states/light/masters.loading.webp" width="480" alt="mock light masters.loading"></td>
 <td><img src="app-captures/light/masters.loading.webp" width="480" alt="app light masters.loading"></td>
-</tr>
-</table>
-
-## dark / balance-sheet.ledger-monthly
-
-SSIM 0.7231
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/dark/balance-sheet.ledger-monthly.webp" width="480" alt="mock dark balance-sheet.ledger-monthly"></td>
-<td><img src="app-captures/dark/balance-sheet.ledger-monthly.webp" width="480" alt="app dark balance-sheet.ledger-monthly"></td>
 </tr>
 </table>
 
@@ -12362,6 +12362,18 @@ SSIM 0.7422
 </tr>
 </table>
 
+## dark / balance-sheet.group-auto-column
+
+SSIM 0.7423
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/dark/balance-sheet.group-auto-column.webp" width="480" alt="mock dark balance-sheet.group-auto-column"></td>
+<td><img src="app-captures/dark/balance-sheet.group-auto-column.webp" width="480" alt="app dark balance-sheet.group-auto-column"></td>
+</tr>
+</table>
+
 ## hc / payroll.attendance
 
 SSIM 0.7423
@@ -12383,18 +12395,6 @@ SSIM 0.7423
 <tr>
 <td><img src="mock-v2/captures/states/hc/payroll.attendance-list.webp" width="480" alt="mock hc payroll.attendance-list"></td>
 <td><img src="app-captures/hc/payroll.attendance-list.webp" width="480" alt="app hc payroll.attendance-list"></td>
-</tr>
-</table>
-
-## dark / balance-sheet.group-auto-column
-
-SSIM 0.7423
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/dark/balance-sheet.group-auto-column.webp" width="480" alt="mock dark balance-sheet.group-auto-column"></td>
-<td><img src="app-captures/dark/balance-sheet.group-auto-column.webp" width="480" alt="app dark balance-sheet.group-auto-column"></td>
 </tr>
 </table>
 

@@ -601,8 +601,8 @@ pub(super) fn draw(
     drawn
 }
 
-/// Width of the label column of a table that scrolls sideways.
-const WIDE_LABEL: f32 = 200.0;
+/// Width of the label column of a table that scrolls sideways: the mock's `min-width:240px`.
+const WIDE_LABEL: f32 = 240.0;
 /// Width of each figure column of a table that scrolls sideways.
 const WIDE_FIGURE: f32 = 116.0;
 
@@ -1565,10 +1565,12 @@ mod s43_wide {
         }
     }
 
+    /// 30 figure columns of 96 px after the 240 px label (round s45: the mock's `min-width:240px`;
+    /// 3,080 when the label was 200 px).
     #[test]
     fn many_columns_of_figures_scroll_sideways() {
         let figure = ViewCell::Signed(ledgerly_core::Paise::new(350_000_000));
-        assert!((wide_width(&report(30, figure.clone())) - 3_080.0).abs() < 0.5);
+        assert!((wide_width(&report(30, figure.clone())) - 3_120.0).abs() < 0.5);
         assert!(wide_width(&report(1, figure)).abs() < 0.5);
         assert!(wide_width(&report(30, ViewCell::Text("x".to_owned()))).abs() < 0.5);
     }
@@ -1597,5 +1599,18 @@ mod s43_wide {
                 to - from
             );
         }
+    }
+
+    /// Round s45 (coordinator ruling 2026-12-07): the mock's monthly and daily tables give their
+    /// label column `min-width:240px` (`design/mock-v2/index.html`, `tbMonthly`, `bsGroupMonthly`),
+    /// so a name such as "Saptagiri Commercial Bank A/c" stays whole.
+    #[test]
+    fn a_table_that_scrolls_sideways_keeps_the_mocks_240_px_label() {
+        let figure = ViewCell::Signed(ledgerly_core::Paise::new(350_000_000));
+        let wide = report(24, figure);
+        let width = wide_width(&wide);
+        let cols = Columns::new(&wide, width);
+        let (from, to) = cols.label;
+        assert!(to - from >= 239.5, "label {} wide", to - from);
     }
 }
