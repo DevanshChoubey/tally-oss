@@ -31,6 +31,7 @@ mod composition;
 mod day_book_meta;
 mod deleted_names;
 mod einvoice;
+mod einvoice_export;
 mod einvoice_irn;
 mod einvoice_report;
 mod error;
@@ -113,6 +114,7 @@ pub use einvoice::{
     EXPORT_COUNTRY_CODE_KEY, EXPORT_PORT_CODE_KEY, EXPORT_SHIPPING_BILL_DATE_KEY,
     EXPORT_SHIPPING_BILL_NO_KEY,
 };
+pub use einvoice_export::{EInvoiceExportResult, EInvoiceExportRow};
 pub use einvoice_irn::{
     BulkOutcome, EDocStatus, EwbStatus, IrpAnswer, IrpParseError, ist_time, parse_irp_response,
 };

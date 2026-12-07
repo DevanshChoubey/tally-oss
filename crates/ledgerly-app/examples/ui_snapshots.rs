@@ -355,6 +355,18 @@ fn fake_refused_server_port() -> &'static str {
     PORT.get_or_init(|| fake_server_mode(39421, "-10000.00", FakeMode::StockVoucher))
 }
 
+/// Round s48: the folder `einvoice.exported` writes to, set by `main`.
+static EINVOICE_OUT: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+
+/// Empties [`EINVOICE_OUT`], so each theme's `einvoice.exported` writes the same two files rather
+/// than finding the last theme's there.
+fn empty_einvoice_out(_: &mut ledgerly_app::AppCtx) {
+    if let Some(folder) = EINVOICE_OUT.get() {
+        let _ = std::fs::remove_dir_all(folder);
+        let _ = std::fs::create_dir_all(folder);
+    }
+}
+
 /// Round s47: a file exported from the other app (the import form, `TALLYMESSAGE` children) with
 /// the fake app's company and one journal, written once into the temporary folder; its path.
 fn fake_export_file_path() -> &'static str {
@@ -6777,6 +6789,34 @@ fn light_shots() -> Vec<Shot> {
             .press(&[(Key::O, Modifiers::COMMAND)])
             .wait(30)
             .expect("e-Invoice", None),
+        // Round s48: Space marks SI/0401 and SI/0417 (the first and third pending rows), Ctrl+E
+        // opens the export card for the two.
+        shot("einvoice.export", &[palette])
+            .on(Fixture::GodavariEInvoicing)
+            .query("e-Invoice")
+            .then(&[(Key::Enter, NONE)])
+            .wait(30)
+            .press(&[(Key::Space, NONE)])
+            .press(&[(Key::J, NONE), (Key::J, NONE)])
+            .press(&[(Key::Space, NONE)])
+            .press(&[(Key::E, Modifiers::COMMAND)])
+            .expect_bar("e-Invoice", "Export for upload"),
+        // The same two exported to ~/Documents/e-invoice (emptied by `main` before the shots).
+        shot("einvoice.exported", &[palette])
+            .on(Fixture::GodavariEInvoicing)
+            .query("e-Invoice")
+            .then(&[(Key::Enter, NONE)])
+            .wait(30)
+            .press(&[(Key::Space, NONE)])
+            .press(&[(Key::J, NONE), (Key::J, NONE)])
+            .press(&[(Key::Space, NONE)])
+            .press(&[(Key::E, Modifiers::COMMAND)])
+            .press(&[(Key::End, NONE)])
+            .type_text("/e-invoice")
+            .app(empty_einvoice_out)
+            .press(&[(Key::A, Modifiers::COMMAND)])
+            .wait(30)
+            .expect("e-Invoice", None),
         // Ctrl+Enter opens the settings for editing.
         shot("einvoice.settings", &[palette])
             .on(Fixture::GodavariEInvoicing)
@@ -10290,6 +10330,13 @@ fn main() -> eframe::Result<()> {
     // No image may show where the captures were taken: the output folder and its documents
     // folder show as ~/Documents/Ledgerly and ~/Documents.
     ledgerly_app::ui::capture::show_capture_paths(&out);
+    // Round s48: the folder `einvoice.exported` writes to (shown as ~/Documents/e-invoice), empty
+    // at the start of every run so each theme's shot writes the same two files.
+    let einvoice_out = out
+        .join(ledgerly_app::ui::capture::CAPTURE_DOCUMENTS)
+        .join("e-invoice");
+    let _ = EINVOICE_OUT.set(einvoice_out);
+    empty_einvoice_out(&mut ledgerly_app::AppCtx::default());
     use_capture_ocr(&out);
     let company = entries[0].company;
     let (shell, stage, held) = company.shell(&out);

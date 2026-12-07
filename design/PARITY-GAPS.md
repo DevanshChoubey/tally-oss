@@ -1353,10 +1353,26 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   file and says where in a note (the mock's `balance-sheet.voucher-einvoice-exported`); the key bar keeps
   the mock's generic "Ctrl+E Export". The export is covered by headless tests
   (`tests/s18_einvoice_export.rs`, and the sample's SI/0405 in `ledgerly-sample/tests/s18_einvoice_pins.rs`).
-- **FIX** the accounting product exports from a list of vouchers (Alt+Z, Send for e-Invoicing,
-  Offline Export, files split under 2 MB; read 2026-11-26): this build exports one voucher at a time.
-  Round s32 audit: the product documents it (page above): our own feature, not a missing source; it
-  waits for a round.
+- **FIXED (round s48)** export from a list: the e-Invoice screen marks invoices pending generation
+  with Space and Ctrl+E exports the marked ones (all pending when none is marked) to a typed folder,
+  Ctrl+A writes; the product lists the transactions "pending for generation", the user selects
+  some, Offline Export shows how many and saves the JSON files to a chosen folder
+  (help.tallysolutions.com/generate-e-invoice-offline-tallyhelp/, read 2026-12-07). An invoice not
+  pending (missing information, with an IRN, mismatched, cancelled) is left out with its reason and
+  the rest are written; a file already in the folder is kept (`ledgerly-api/tests/s48_einvoice_bulk_export.rs`,
+  `ledgerly-app/tests/s48_einvoice_export_screen.rs`, mock `einvoice.export`, `einvoice.exported`).
+- **DELIBERATE** one JSON file per invoice, named by its number (`/` and other characters made
+  `_`), with the same JSON as the single export: neither the product's page nor the IRP's bulk
+  generation page (einvoice6.gst.gov.in/content/kb/bulk-generation-cancellation/, read 2026-12-07)
+  gives the layout of a file holding several invoices (the IRP offers a "Sample JSON" download,
+  not fetched), and the two disagree on the size limit (product: split under 2 MB; IRP page: "should
+  not exceed 1MB"); one invoice is far under either. **NOT BUILT** several invoices in one file
+  (missing source: the bulk file's layout).
+- **NOT BUILT** the bulk cancellation file the product's list also exports: the IRP page names a
+  bulk cancellation JSON upload but not its layout (missing source); cancel an IRN with Alt+Q.
+- **FIX** the export is not recorded, so the e-Invoice report has no Exported section (the product
+  lists exported vouchers there, "For IRN generation", same page): an exported invoice stays under
+  Pending until its IRN is recorded (Ctrl+O or Alt+S).
 - **DELIBERATE** the sample GSTIN is synthetic and the rule pack reads "2026.1-slabs".
 - **DELIBERATE (round s32, was FIX)** the save toast has no Undo Ctrl+Z: the product keeps no undo
   of a saved voucher. It opens the previously saved one with Page Up, cancels it with Alt+X and
@@ -2937,8 +2953,8 @@ Open, with the reason:
   letters are not copied.
 - **NOT BUILT** the e-invoice report (the e-Invoice screen and `ledgerly edoc report`) has the five
   sections Missing/Invalid Information, Pending, Mismatch, IRN Generated and IRN Cancelled, and no
-  Uncertain, Rejected, Exported or User-Excluded section (Ledgerly records no upload attempt or
-  exclusion).
+  Uncertain, Rejected or User-Excluded section (Ledgerly records no upload attempt or exclusion);
+  the Exported section is a FIX (round s48, above).
 - **FIX** debit note (DBN) e-invoice JSON: a debit note in these books is the purchase-side
   document, and a debit note raised by the seller on a buyer is not computed by voucher tax.
   Round s32 audit: our own feature, not a missing source; it waits for a round.

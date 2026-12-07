@@ -1106,6 +1106,20 @@
    "description": "Ctrl+O read the IRP's bulk-generation result: each row says whether its IRN was recorded and why not; the recorded invoice moves to IRN Generated."
   },
   {
+   "id": "einvoice.export",
+   "kind": "happy",
+   "hash": "screen=einvoice&state=export",
+   "title": "e-Invoice report, offline export",
+   "description": "Space marks pending invoices; Ctrl+E asks to export the marked ones (all pending when none is marked), one e-invoice JSON file each, to a folder; Ctrl+A exports."
+  },
+  {
+   "id": "einvoice.exported",
+   "kind": "happy",
+   "hash": "screen=einvoice&state=exported",
+   "title": "e-Invoice report, exported",
+   "description": "The export wrote one JSON file per invoice that maps and lists any it could not write with the reason; the files go to the IRP's bulk upload page."
+  },
+  {
    "id": "einvoice.settings",
    "kind": "happy",
    "hash": "screen=einvoice&state=settings",

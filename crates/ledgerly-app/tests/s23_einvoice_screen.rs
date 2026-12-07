@@ -332,7 +332,11 @@ fn esc_closes_the_settings_form_and_does_not_leave_the_screen() {
     // The Esc was the screen's: nothing is left for the shell to go back with.
     let tr = ledgerly_app::i18n::Tr::default();
     let keys: Vec<String> = screen.keys(&tr).into_iter().map(|k| k.keys).collect();
-    assert_eq!(keys, ["J / K", "Enter", "Ctrl+O", "Ctrl+Enter"]);
+    // Round s48: the mock's key bar gained Space (mark) and Ctrl+E (export for upload).
+    assert_eq!(
+        keys,
+        ["J / K", "Enter", "Space", "Ctrl+E", "Ctrl+O", "Ctrl+Enter"]
+    );
 }
 
 #[test]

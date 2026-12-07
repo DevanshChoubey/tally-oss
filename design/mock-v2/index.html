@@ -563,6 +563,8 @@ body.reduce-motion .skel{animation:none;background-image:none}
  {"id":"einvoice.default","kind":"happy","hash":"screen=einvoice&state=default","title":"e-Invoice report","description":"The period's sales invoices and credit notes in e-invoicing scope, by section: missing information, pending, mismatch with QR code, IRN generated, IRN cancelled; the company's e-invoicing date and UPI address beside them."},
  {"id":"einvoice.not-set","kind":"empty","hash":"screen=einvoice&state=not-set","title":"e-Invoice report, no e-invoicing date","description":"The company has no e-invoicing date, so no section is shown and the screen says how to set it."},
  {"id":"einvoice.bulk-imported","kind":"happy","hash":"screen=einvoice&state=bulk-imported","title":"e-Invoice report, bulk result recorded","description":"Ctrl+O read the IRP's bulk-generation result: each row says whether its IRN was recorded and why not; the recorded invoice moves to IRN Generated."},
+ {"id":"einvoice.export","kind":"happy","hash":"screen=einvoice&state=export","title":"e-Invoice report, offline export","description":"Space marks pending invoices; Ctrl+E asks to export the marked ones (all pending when none is marked), one e-invoice JSON file each, to a folder; Ctrl+A exports."},
+ {"id":"einvoice.exported","kind":"happy","hash":"screen=einvoice&state=exported","title":"e-Invoice report, exported","description":"The export wrote one JSON file per invoice that maps and lists any it could not write with the reason; the files go to the IRP's bulk upload page."},
  {"id":"einvoice.settings","kind":"happy","hash":"screen=einvoice&state=settings","title":"e-Invoice report, settings","description":"Ctrl+Enter opens the e-invoicing date and the UPI address for editing; Ctrl+A saves both as audited setting changes."},
  {"id":"tds.outstandings","kind":"happy","hash":"screen=tds&state=outstandings","title":"TDS outstandings","description":"Tax deducted and not yet paid on 21 Nov 2026, with the due date by Rules 2026 r.218 and the days late; by provision under the Income-tax Act 2025 s.393(1)."},
  {"id":"tds.payment","kind":"happy","hash":"screen=tds&state=payment","title":"TDS stat payment","description":"The payment of September's pending deduction with NEFT typed as the transaction type: each duty ledger debited by the engine, the bank credited with its bank allocation (transaction type, Inst No., Inst date), and the challan's BSR code, number and date to fill."},
@@ -2702,33 +2704,44 @@ const EINV_SECTIONS=['Missing/Invalid Information','Pending for Exchange with e-
 SCREENS.einvoice={title:'e-Invoice',default:'default',
  render(st){
   const head=phead([['Home',hashFor('home')],['e-Invoice']],'e-Invoice',st==='not-set'?'Sales invoices and credit notes · 1 Nov 2026 to 30 Nov 2026':'Sales invoices and credit notes from 1 Nov 2026 to 30 Nov 2026 · e-invoicing from 1 Nov 2026',
-   `<button class="btn" data-go="${hashFor('einvoice','bulk-imported')}">${ic('upload')}Record bulk result ${kb('Ctrl+O')}</button><button class="btn" data-go="${hashFor('einvoice','settings')}">Alter ${kb('Ctrl+Enter')}</button>`);
+   `<button class="btn" data-go="${hashFor('einvoice','export')}">${ic('file')}Export for upload ${kb('Ctrl+E')}</button><button class="btn" data-go="${hashFor('einvoice','bulk-imported')}">${ic('upload')}Record bulk result ${kb('Ctrl+O')}</button><button class="btn" data-go="${hashFor('einvoice','settings')}">Alter ${kb('Ctrl+Enter')}</button>`);
   const set=st==='not-set'?null:'1 Nov 2026';
   const settings=st==='settings'?`<div class="card pad"><h2>e-Invoicing settings</h2><div style="display:grid;gap:10px;margin-top:8px">
      <div class="fld"><label>e-Invoicing applicable from</label><input aria-label="e-Invoicing applicable from" value="01-11-2026"><span class="hint">dd-mm-yyyy; empty clears it</span></div>
      <div class="fld"><label>UPI address</label><input aria-label="UPI address" value=""><span class="hint">Prints a UPI payment QR code on the company's invoices; empty clears it</span></div></div>
      <div class="actions" style="margin-top:10px"><button class="btn primary">Save ${kb('Ctrl+A')}</button><button class="btn" data-go="${hashFor('einvoice')}">Close ${kb('Esc')}</button></div></div>`
    :`<div class="card pad"><h2>e-Invoicing settings</h2><table class="t"><tbody><tr><td class="t2">e-Invoicing applicable from</td><td>${set||'Not set'}</td></tr><tr><td class="t2">UPI address</td><td>Not set</td></tr></tbody></table>
-     <table class="t" style="margin-top:8px"><tbody><tr><td style="width:1%;white-space:nowrap">${kb('Ctrl+Enter')}</td><td class="t2">Alter the e-invoicing date and the UPI address</td></tr><tr><td style="width:1%;white-space:nowrap">${kb('Ctrl+O')}</td><td class="t2">Record the IRP's bulk result file</td></tr><tr><td style="width:1%;white-space:nowrap">${kb('Enter')}</td><td class="t2">Open the voucher</td></tr></tbody></table></div>`;
+     <table class="t" style="margin-top:8px"><tbody><tr><td style="width:1%;white-space:nowrap">${kb('Space')}</td><td class="t2">Mark a pending invoice for export</td></tr><tr><td style="width:1%;white-space:nowrap">${kb('Ctrl+E')}</td><td class="t2">Export the marked invoices (all pending when none is marked) for the IRP's bulk upload</td></tr><tr><td style="width:1%;white-space:nowrap">${kb('Ctrl+Enter')}</td><td class="t2">Alter the e-invoicing date and the UPI address</td></tr><tr><td style="width:1%;white-space:nowrap">${kb('Ctrl+O')}</td><td class="t2">Record the IRP's bulk result file</td></tr><tr><td style="width:1%;white-space:nowrap">${kb('Enter')}</td><td class="t2">Open the voucher</td></tr></tbody></table></div>`;
   if(st==='not-set')return head+`<div class="grid g-main"><div><div class="note warn" role="alert">${ic('alert')}<span>Not shown: set the date e-invoicing is applicable from for the company first (Company GST details). ${kb('Ctrl+Enter')} sets it.</span></div></div>${settings}</div>`;
   const note=st==='bulk-imported'?`<div class="note" role="status" style="margin-bottom:12px">${ic('info')}<div><b>Read the IRP's bulk result ~/Documents/bulk-irn-result.csv: 1 recorded, 1 not recorded.</b>
     <table class="t" style="margin-top:8px"><thead><tr><th class="num">Row</th><th>Document No.</th><th>Result</th></tr></thead><tbody><tr><td class="num">2</td><td>SI/0401</td><td>Recorded</td></tr><tr><td class="num">3</td><td>SI/0499</td><td>Not recorded: no sales invoice SI/0499 in the books</td></tr></tbody></table></div></div>`:'';
+  const marked=st==='export'?['SI/0401','SI/0417']:[];
+  const exportCard=st==='export'?`<div class="card pad" role="dialog" aria-label="Export for upload" style="margin-bottom:12px"><h2>Export for upload</h2>
+    <p class="t2" style="margin:6px 0 10px">2 marked invoices pending generation (SI/0401, SI/0417), one e-invoice JSON file each, named by the invoice number. Upload them on the IRP's bulk upload page, then record its result with ${kb('Ctrl+O')}.</p>
+    <div class="fld"><label>Folder</label><input aria-label="Folder" value="~/Documents"><span class="hint">The folder must exist; a file already there is not overwritten</span></div>
+    <div class="actions" style="margin-top:10px"><button class="btn primary" data-go="${hashFor('einvoice','exported')}">Export ${kb('Ctrl+A')}</button><button class="btn" data-go="${hashFor('einvoice')}">Close ${kb('Esc')}</button></div></div>`:'';
+  const exportedNote=st==='exported'?`<div class="note" role="status" style="margin-bottom:12px">${ic('info')}<div><b>Exported 2 e-invoices to ~/Documents/e-invoice for the IRP's bulk upload.</b>
+    <table class="t" style="margin-top:8px"><thead><tr><th>Number</th><th>Result</th></tr></thead><tbody><tr><td>SI/0401</td><td>SI_0401.json</td></tr><tr><td>SI/0417</td><td>SI_0417.json</td></tr></tbody></table></div></div>`:'';
   const rows=EINV_ROWS.map(([sec,list])=>st==='bulk-imported'&&sec.startsWith('Pending')?[sec,list.filter(r=>r[1]!=='SI/0401')]:st==='bulk-imported'&&sec==='IRN Generated'?[sec,[['02-11-2026','SI/0401','Mehta Agro Industries','INV','1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f1a2b']].concat(list)]:[sec,list]);
   const by=Object.fromEntries(rows);
   let first=true;
-  const body=EINV_SECTIONS.map(sec=>{const list=by[sec]||[];return `<tr class="sub"><td colspan="4">${sec}</td><td class="num">${list.length}</td></tr>`+list.map(([d,n,party,ty,det])=>{const sel=first?'sel':'';first=false;return `<tr data-row="${n}" class="${sel}" data-go="${hashFor('balance-sheet',n==='SI/0412'?'voucher-irn-recorded':'voucher',{v:n})}"><td>${fmtDate(d)}</td><td>${n}</td><td>${esc(party)}</td><td class="t2">${ty}</td><td class="t2" style="word-break:break-all">${det}</td></tr>`}).join('')}).join('');
-  return head+note+`<div class="grid g-main"><div class="card" id="report-body"><table class="t" id="ei"><thead><tr><th>Date</th><th>Number</th><th>Party</th><th>Type</th><th>IRN or reason</th></tr></thead><tbody>${body}</tbody></table>
+  const body=EINV_SECTIONS.map(sec=>{const list=by[sec]||[];return `<tr class="sub"><td colspan="4">${sec}</td><td class="num">${list.length}</td></tr>`+list.map(([d,n,party,ty,det])=>{const sel=first?'sel':'';first=false;return `<tr data-row="${n}" class="${sel}" data-go="${hashFor('balance-sheet',n==='SI/0412'?'voucher-irn-recorded':'voucher',{v:n})}"><td>${fmtDate(d)}</td><td>${marked.includes(n)?'✓ ':''}${n}</td><td>${esc(party)}</td><td class="t2">${ty}</td><td class="t2" style="word-break:break-all">${det}</td></tr>`}).join('')}).join('');
+  return head+note+exportCard+exportedNote+`<div class="grid g-main"><div class="card" id="report-body"><table class="t" id="ei"><thead><tr><th>Date</th><th>Number</th><th>Party</th><th>Type</th><th>IRN or reason</th></tr></thead><tbody>${body}</tbody></table>
    <p class="meta" style="padding:10px 16px">1 sale not in e-invoicing scope (to an unregistered buyer) is not listed.</p></div>${settings}</div>`;
  },
  mount(){if(!$('#ei tr.sel[data-row]')){const r=$('#ei tr[data-row]');r&&r.classList.add('sel')}},
  key(k,e,st){
+  if(st==='export'&&k==='Ctrl+A'){go(hashFor('einvoice','exported'));return true}
+  if(st==='export'&&k==='Escape'){go(hashFor('einvoice'));return true}
+  if(k==='Ctrl+E'){go(hashFor('einvoice','export'));return true}
+  if(k==='Space'){toast('Marks the pending invoice on the cursor for export (mock).');return true}
   if(k==='Ctrl+O'){go(hashFor('einvoice','bulk-imported'));return true}
   if(k==='Ctrl+Enter'){go(hashFor('einvoice','settings'));return true}
   if(st==='settings'&&k==='Escape'){go(hashFor('einvoice'));return true}
   if(st==='settings'&&k==='Ctrl+A'){toast('Saves both settings through the engine, as audited setting changes (mock).');return true}
   return listKeys('#ei',k)},
  back(st){return st==='settings'?hashFor('einvoice'):hashFor('home')},
- keys(st){return st==='settings'?[['','e-Invoicing settings'],['Ctrl+A','Save'],['Tab','Next field'],['Esc','Close']]:[['','e-Invoice'],['J / K','Move'],['Enter','Open voucher'],['Ctrl+O','Record bulk result'],['Ctrl+Enter','Alter settings'],['Esc','Back']]}
+ keys(st){return st==='settings'?[['','e-Invoicing settings'],['Ctrl+A','Save'],['Tab','Next field'],['Esc','Close']]:st==='export'?[['','Export for upload'],['Ctrl+A','Export'],['Esc','Close']]:[['','e-Invoice'],['J / K','Move'],['Enter','Open voucher'],['Space','Mark'],['Ctrl+E','Export for upload'],['Ctrl+O','Record bulk result'],['Ctrl+Enter','Alter settings'],['Esc','Back']]}
 };
 
 /* ---------- TDS and TCS (card s25) ----------
