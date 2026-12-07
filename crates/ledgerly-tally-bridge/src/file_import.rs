@@ -57,9 +57,9 @@ use ledgerly_core::{
 };
 use ledgerly_model::{
     Batch, BillAllocation, BillRefKind, BillWiseConfig, Books, CostCategory, CostCentre, Godown,
-    Group, Ledger, LedgerLine, Masters, NumberingConfig, NumberingMethod, ReservedGroup,
-    ReservedLedger, RestartPeriod, StockGroup, StockItem, Unit, Voucher, VoucherMode,
-    VoucherStatus, VoucherType,
+    Group, GstClassification, Ledger, LedgerLine, Masters, NumberingConfig, NumberingMethod,
+    ReservedGroup, ReservedLedger, RestartPeriod, StockGroup, StockItem, Unit, Voucher,
+    VoucherMode, VoucherStatus, VoucherType,
 };
 pub use ledgerly_tally_xml::masters::{ImportMaster, ImportMasterKind};
 use ledgerly_tally_xml::masters::{RawElement, decode_xml_bytes, parse_import_masters_bytes};
@@ -688,8 +688,8 @@ const LEDGER_FIELDS: [&str; 4] = [
     "RESERVEDNAME",
 ];
 
-/// The fields a new ledger reads: [`LEDGER_FIELDS`] and the party details.
-const LEDGER_CONSUMED: [&str; 11] = [
+/// The fields a new ledger reads: [`LEDGER_FIELDS`], the party details and the GST details.
+const LEDGER_CONSUMED: [&str; 13] = [
     LEDGER_FIELDS[0],
     LEDGER_FIELDS[1],
     LEDGER_FIELDS[2],
@@ -701,6 +701,8 @@ const LEDGER_CONSUMED: [&str; 11] = [
     stock::PARTY_FIELDS[4],
     stock::PARTY_FIELDS[5],
     stock::PARTY_FIELDS[6],
+    "GSTDETAILS.LIST",
+    "HSNDETAILS.LIST",
 ];
 
 fn ledger_step(
@@ -709,7 +711,7 @@ fn ledger_step(
     behaviour: MasterBehaviour,
     object: &str,
 ) -> Result<MasterPlan, Exception> {
-    stock::refuse_ledger_reverse_charge(object, &m.extra).map_err(|e| from_map(object, &e))?;
+    let (gst, gst_notes) = stock::ledger_gst(object, &m.extra).map_err(|e| from_map(object, &e))?;
     let file_opening = opening(object, &m.extra)?;
     let bill_wise =
         element_flag(object, &m.extra, "ISBILLWISEON").map_err(|e| from_map(object, &e))?;
@@ -726,6 +728,7 @@ fn ledger_step(
             stock::party_details(object, &m.extra).map_err(|e| from_map(object, &e))?;
         let mut notes = dropped(m, &LEDGER_CONSUMED);
         notes.append(&mut party_notes);
+        notes.extend(gst_notes);
         let bill_wise = bill_wise.unwrap_or_else(|| under_parties(masters, group));
         return Ok(MasterPlan {
             step: MasterStep::CreateLedger(Ledger {
@@ -742,7 +745,7 @@ fn ledger_step(
                 party,
                 bank: None,
                 tax: None,
-                gst: None,
+                gst,
                 reserved: None,
                 tally: tally_ref(m.guid.as_deref(), m.alter_id),
             }),
@@ -759,6 +762,8 @@ fn ledger_step(
             opening: file_opening,
             bill_wise,
             cost_centres,
+            gst,
+            gst_notes,
         },
     )
 }
@@ -804,11 +809,13 @@ fn under_parties(masters: &Masters, group: GroupId) -> bool {
 }
 
 /// What the file says about a ledger.
-#[derive(Clone, Copy)]
 struct LedgerFile {
     opening: Option<SignedAmount>,
     bill_wise: Option<bool>,
     cost_centres: Option<bool>,
+    /// Its GST details (`stock::ledger_gst`), and what of them was not imported.
+    gst: Option<GstClassification>,
+    gst_notes: Vec<String>,
 }
 
 #[allow(
@@ -827,6 +834,8 @@ fn existing_ledger_step(
         opening: file_opening,
         bill_wise,
         cost_centres,
+        gst,
+        gst_notes,
     } = file;
     let ignore = |why: &str| {
         Ok(MasterPlan {
@@ -885,6 +894,9 @@ fn existing_ledger_step(
             if let Some(on) = cost_centres {
                 after.cost_centres_applicable = on;
             }
+            if gst.is_some() {
+                after.gst = gst;
+            }
             let (party, mut notes) =
                 stock::party_details(object, &m.extra).map_err(|e| from_map(object, &e))?;
             if let Some(mut p) = party {
@@ -903,6 +915,7 @@ fn existing_ledger_step(
                 dropped: {
                     let mut all = dropped(m, &LEDGER_CONSUMED);
                     all.append(&mut notes);
+                    all.extend(gst_notes);
                     all
                 },
             })

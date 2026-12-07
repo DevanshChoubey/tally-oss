@@ -325,13 +325,24 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   pull); one with no rate here (details from its stock group) is created with a note naming the
   flag, and prices nothing until its rate and flag are set; an item the company already holds
   keeps its own flag under Modify with New Data and a pull again.
-- **FIX** a ledger's GST details from the XML import or live pull (the ledger comes in
-  without them): a ledger whose GST details say "Applicable for Reverse Charge" Yes is refused (an
-  exception in the file import, the whole pull in the live pull), so its mark is never lost. Stock
-  group and account group GST details are not read either; an item or ledger whose GST details
-  come from its group has no rate here, and its tax is refused until it is set.
-  Round s32 audit: the tags are on the page the line names: our own feature, not a missing source;
-  it waits for a round.
+- **FIXED** (round s48) a ledger's GST details from the XML import and live pull. The same page
+  (help.tallysolutions.com/what-are-the-changes-in-xml-tags/, read 2026-12-07) lists
+  `GSTNatureofTransaction`, `Taxability` and `IsReverseChargeApplicable` among the common GST
+  Details a Ledger holds; they are read from the ledger's `GSTDETAILS.LIST` as for an item
+  (taxability, IGST rate on the `Any` state, HSN/SAC, "Applicable for Reverse Charge", and the
+  nature as `GSTNATUREOFTRANSACTION`, spellings derived, pending an observed export), for new
+  ledgers, under Modify with New Data and in a pull again (which keeps the company's details when
+  the export gives none) (`ledgerly-api/tests/s48_import_ledger_gst.rs`, `s24_import_rcm.rs`). A
+  ledger marked reverse charge Yes now comes in marked instead of being refused. As for an item,
+  a flag the details leave out is never taken as No: such a ledger comes in without its GST
+  details, with a note naming the flag.
+- **DELIBERATE** the books keep one undated GST classification per ledger, so a ledger whose
+  dated GST details differ comes in without them, with a note, rather than with a rate on the
+  wrong dates; one taken from its group, or Exempt, Nil Rated or Non-GST, also comes in without
+  them, with a note (only Taxable with its rate is read, as for an item). Such a ledger marked
+  reverse charge Yes is still refused, so its mark is never lost. Stock group and account group
+  GST details are not read; an item or ledger whose GST details come from its group has no rate
+  here, and its tax is refused until it is set.
 - **FIX** the voucher's own reverse-charge override from the XML import or live pull
   (`GSTOvrdnIsRevChargeAppl` on the voucher's entries, same page): an imported voucher is not
   marked, and keeps the tax lines the other program wrote.
@@ -361,12 +372,13 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   supplies to an overseas or SEZ recipient stay Unsupported), the other natures the product lists
   for purchases and domestic sales, and the per-voucher override of the nature on the GST Rate and
   Related Details screen (help.tallysolutions.com/generate-e-invoices-for-export-transactions/).
-- **FIX** the nature of transaction is not read by the imports: the accounting product's XML
-  import, the spreadsheet import and the migration check create sales ledgers with no nature (a
-  sale through one then needs the choice, s.16(3)); set it on the ledger after the import. The XML
-  export leaves the whole GST classification out and lists it (`ledgerly-tally-bridge`
-  file_export.rs).
-  Round s32 audit: our own feature, not a missing source; it waits for a round.
+- **FIXED** (round s48) the accounting product's XML import and live pull read a ledger's nature
+  of transaction (above); a nature the books do not hold, or dated natures that differ, is left
+  out with a note, so a sale through the ledger asks the choice (s.16(3)).
+- **FIX** the spreadsheet import and the migration check still create sales ledgers with no
+  nature (a sale through one then needs the choice, s.16(3)); set it on the ledger after the
+  import. The XML export leaves the whole GST classification out and lists it
+  (`ledgerly-tally-bridge` file_export.rs).
 - Built in s23: the GSTR-1 6A row carries the port code and the shipping bill number and date the
   sale records (`export_port_code`, `export_shipping_bill_no`, `export_shipping_bill_date`), as the
   GSTN manual's 6A Exports tile takes them

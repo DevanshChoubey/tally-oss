@@ -793,7 +793,7 @@ impl State {
             });
         }
         check_opening_is_zero(&object, &rec.extra)?;
-        stock::refuse_ledger_reverse_charge(&object, &rec.extra)?;
+        let (gst, gst_notes) = stock::ledger_gst(&object, &rec.extra)?;
         let bill_wise = element_flag(&object, &rec.extra, "ISBILLWISEON")?
             .unwrap_or(false)
             .then_some(BillWiseConfig {
@@ -826,9 +826,11 @@ impl State {
                 stock::PARTY_FIELDS[4],
                 stock::PARTY_FIELDS[5],
                 stock::PARTY_FIELDS[6],
+                "GSTDETAILS.LIST",
+                "HSNDETAILS.LIST",
             ],
         );
-        for note in party_notes {
+        for note in party_notes.into_iter().chain(gst_notes) {
             self.warn(&object, note);
         }
         let ledger = Ledger {
@@ -843,7 +845,7 @@ impl State {
             party,
             bank: None,
             tax: None,
-            gst: None,
+            gst,
             reserved,
             tally: Some(rec.tally_ref.clone()),
         };
