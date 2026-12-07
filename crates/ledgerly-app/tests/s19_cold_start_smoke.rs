@@ -130,8 +130,9 @@ fn a_fresh_install_reaches_the_welcome_and_creates_a_company_with_ai_off() {
     // default under Documents), the step's last field.
     keys(&ctx, &mut shell, &[Key::Tab; 5]);
     // Enter on the last field continues (round s29, UX review F-04; Tab stays inside the form),
-    // then Features, then Backup's Finish (release 1.0.0 has no keyboard or AI step, F-05).
-    keys(&ctx, &mut shell, &[Key::Enter; 3]);
+    // then Features, Keyboard (round s42: the step is back, its preset stored) and Backup's
+    // Finish (release 1.0.0 has no AI step, F-05).
+    keys(&ctx, &mut shell, &[Key::Enter; 4]);
 
     let deadline = Instant::now() + Duration::from_secs(120);
     let docs = home.join("Documents").join("Ledgerly");

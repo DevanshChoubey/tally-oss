@@ -4,8 +4,9 @@
 //! This file draws the steps and runs them. Creating the company file runs on a background
 //! thread, as the welcome screen does, and the new company then replaces the open one.
 //!
-//! Release 1.0.0 has no keyboard presets and no AI, so the wizard has no keyboard step and shows
-//! the AI step only when the release switch carries the assistant (UX review F-05). The backup step's
+//! Release 1.0.0 has no AI, so the wizard shows the AI step only when the release switch carries
+//! the assistant (UX review F-05). The keyboard step's preset is stored with the new company
+//! (round s42, `Company::keyboard_preset`). The backup step's
 //! folder, daily schedule and 7 restorable versions are stored with the new company (round s23).
 //! The AI tier is stored with the new company, except the cloud tier, which the engine refuses
 //! (see `design/PARITY-GAPS.md`).
