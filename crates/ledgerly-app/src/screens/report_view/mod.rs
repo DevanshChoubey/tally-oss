@@ -57,7 +57,7 @@ use std::path::PathBuf;
 
 use egui::{Align, Context, Key, Layout, Modifiers, Rect, Ui};
 use ledgerly_api::{Detail, ExportFormat, ReportKind, ReportParams};
-use ledgerly_core::{Outcome, Period};
+use ledgerly_core::{GroupId, Outcome, Period};
 
 use crate::screen::KeyHint;
 use crate::screens::print_job::PrintJob;
@@ -912,20 +912,45 @@ impl ReportViewScreen {
         }
     }
 
-    /// Ctrl+Enter on a voucher row of a report with no ledger beside it opens the voucher for
-    /// display, not alteration ("To drill-down and open a voucher for display",
-    /// <https://help.tallysolutions.com/keyboard-shortcuts-tally-prime/>, read 2026-11-21; round
-    /// s32). Beside a ledger, Ctrl+Enter alters the ledger.
-    fn read_display_key(&mut self, ui: &Ui) {
-        let on_voucher = matches!(
+    /// Whether the report takes Alt+N (Auto Column). help.tallysolutions.com/profit-and-loss-statement-tally/
+    /// and help.tallysolutions.com/balance-sheet-tally/: "Alt+N (Auto Column)" (round s39 on the
+    /// profit and loss, s41 on the trial balance and balance sheet, s42 on a group's drill).
+    pub(super) fn has_auto_column(&self) -> bool {
+        matches!(
+            self.look(),
+            Look::Mock(mock::Mock::ProfitLoss | mock::Mock::Trial) | Look::BalanceSheet
+        ) || self.group_of_drill().is_some()
+    }
+
+    /// The group of a group summary or group ledgers report (a group's drill), whose Auto Column
+    /// shows the group summary's columns (round s42, mock `balance-sheet.group-monthly`).
+    pub(super) fn group_of_drill(&self) -> Option<GroupId> {
+        let kind = &self.worker.as_ref()?.engine.kind;
+        if let ReportKind::GroupSummary(g) | ReportKind::GroupLedgers(g) = kind {
+            Some(*g)
+        } else {
+            None
+        }
+    }
+
+    /// Whether the cursor row is a voucher.
+    fn on_voucher(&self) -> bool {
+        matches!(
             self.shown()
                 .rows
                 .get(self.selected)
                 .and_then(|r| r.key.as_ref()),
             Some(ViewKey::Voucher(_))
-        );
-        if self.side.ledger().is_none()
-            && on_voucher
+        )
+    }
+
+    /// Ctrl+Enter on a voucher row opens the voucher for display, not alteration ("To drill-down
+    /// and open a voucher for display", <https://help.tallysolutions.com/keyboard-shortcuts-tally-prime/>,
+    /// read 2026-11-21; round s32). Round s42: also beside a ledger, read 2026-12-07 on the same
+    /// page, whose row "To alter a master ... from drill-down of a report" is for a master; beside
+    /// a ledger, Ctrl+Enter off a voucher row alters the ledger.
+    fn read_display_key(&mut self, ui: &Ui) {
+        if self.on_voucher()
             && ui
                 .ctx()
                 .input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::Enter))
@@ -1174,6 +1199,7 @@ impl ReportViewScreen {
             // index.html:1577: a drill level (a group, a ledger) has no action buttons; its keys
             // still offer Ctrl+E (index.html:1634).
             let drill_level = self.is_drill_level();
+            let group_drill = self.group_of_drill().is_some();
             page_head(ui, &title, subtitle.as_deref(), |ui| {
                 // index.html:1576: the detail switch, then the actions every report ends with.
                 if !drill_level {
@@ -1181,6 +1207,15 @@ impl ReportViewScreen {
                 }
                 if look == Look::BalanceSheet {
                     (toggle, auto) = sheet_buttons(ui, detail_switch);
+                } else if group_drill {
+                    // Mock `balance-sheet.group`: Auto Column in the head (round s42).
+                    auto = button(
+                        ui,
+                        &crate::i18n::lit("Auto Column"),
+                        Some("Alt+N"),
+                        ButtonKind::Secondary,
+                    )
+                    .clicked();
                 }
             });
         }
@@ -1813,7 +1848,8 @@ fn draw_sub_parts(ui: &mut Ui, parts: &[day_book::SubPart]) {
 /// Reads this frame's keys. While the period editor is open only Enter and Esc count, so the
 /// arrows belong to the text fields. Alt+F1 comes first in the table because egui ignores extra
 /// Alt and Shift when it matches a plain key.
-fn read_keys(ctx: &Context, editing: bool, look: Look) -> Vec<KeyCmd> {
+/// `auto_column`: the report takes Alt+N ([`ReportViewScreen::has_auto_column`]).
+fn read_keys(ctx: &Context, editing: bool, look: Look, auto_column: bool) -> Vec<KeyCmd> {
     let mut out = Vec::new();
     ctx.input_mut(|i| {
         if editing {
@@ -1856,14 +1892,7 @@ fn read_keys(ctx: &Context, editing: bool, look: Look) -> Vec<KeyCmd> {
         if look == Look::DayBook && i.consume_key(Modifiers::NONE, Key::F4) {
             out.push(KeyCmd::ChooseType);
         }
-        // help.tallysolutions.com/profit-and-loss-statement-tally/: "Alt+N (Auto Column)".
-        // help.tallysolutions.com/balance-sheet-tally/: "Alt+N (Auto Column)" (round s41 on the
-        // trial balance).
-        if matches!(
-            look,
-            Look::Mock(mock::Mock::ProfitLoss | mock::Mock::Trial) | Look::BalanceSheet
-        ) && i.consume_key(Modifiers::ALT, Key::N)
-        {
+        if auto_column && i.consume_key(Modifiers::ALT, Key::N) {
             out.push(KeyCmd::AutoColumn);
         }
         for (modifiers, key, cmd) in table {
@@ -1968,7 +1997,15 @@ impl Screen for ReportViewScreen {
                     .worker
                     .as_ref()
                     .map_or(period.to(), |run| run.engine.as_of);
-                Some(balance::drill_subtitle(as_of))
+                let sub = balance::drill_subtitle(as_of);
+                // Mock `balance-sheet.group-monthly`: "... · Monthly" (round s42).
+                Some(match self.auto_column.chosen {
+                    auto_column::AutoColumns::None => sub,
+                    other @ (auto_column::AutoColumns::Monthly
+                    | auto_column::AutoColumns::Quarterly) => {
+                        format!("{sub} · {}", crate::i18n::lit(other.label()))
+                    }
+                })
             }
             Look::Generic => Some(format!(
                 "{}  |  {}",
@@ -2043,9 +2080,18 @@ impl Screen for ReportViewScreen {
                 KeyHint::new("Enter", crate::i18n::lit("Open")),
                 KeyHint::new("Esc", crate::i18n::lit("Back up")),
                 KeyHint::new("Alt+F1", crate::i18n::lit("Condensed or detailed")),
+            ]
+            .into_iter()
+            // Mock `balance-sheet.group`'s key bar: Alt+N after Alt+F1 (round s42).
+            .chain(
+                self.group_of_drill()
+                    .map(|_| KeyHint::new("Alt+N", crate::i18n::lit("Auto Column"))),
+            )
+            .chain([
                 KeyHint::new("Ctrl+E", crate::i18n::lit("Export")),
                 KeyHint::new("F2", crate::i18n::lit("Period")),
-            ],
+            ])
+            .collect(),
         }
     }
 
@@ -2056,8 +2102,10 @@ impl Screen for ReportViewScreen {
         self.types.open(ctx.books.as_ref());
         self.auto_column.open();
         let mut action = ScreenAction::Stay;
-        // Ctrl+Enter alters the ledger (index.html:1620); taken before the table reads Enter.
+        // Ctrl+Enter alters the ledger (index.html:1620) when the cursor is not on a voucher;
+        // taken before the table reads Enter. On a voucher it opens it for display.
         if self.side.ledger().is_some()
+            && !self.on_voucher()
             && ui
                 .ctx()
                 .input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::Enter))

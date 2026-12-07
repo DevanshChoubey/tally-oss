@@ -99,7 +99,12 @@ impl ReportViewScreen {
     /// closes it and leaves the report as it was.
     pub(super) fn take_keys(&mut self, ctx: &egui::Context) -> Vec<KeyCmd> {
         if !self.types.is_open() && !self.auto_column.is_open() {
-            return read_keys(ctx, self.period_edit.is_some(), self.look());
+            return read_keys(
+                ctx,
+                self.period_edit.is_some(),
+                self.look(),
+                self.has_auto_column(),
+            );
         }
         if ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
             self.types.list = None;

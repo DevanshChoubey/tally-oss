@@ -620,7 +620,7 @@
    "kind": "happy",
    "hash": "screen=sales-invoice&state=alter",
    "title": "Sales alteration",
-   "description": "Enter on SI/0412 in the day book: the saved item invoice opens on the invoice screen with its party, place, lines and narration. The number and the mode stay; the engine works the tax out again; Ctrl+A saves the change."
+   "description": "Enter on SI/0412 in the day book or a ledger: the saved item invoice opens on the invoice screen with its party, place, lines and narration. The number and the mode stay; the engine works the tax out again; Ctrl+A saves the change."
   },
   {
    "id": "sales-invoice.manual-override",
@@ -1614,7 +1614,7 @@
    "kind": "happy",
    "hash": "screen=balance-sheet&state=voucher",
    "title": "Balance sheet, voucher",
-   "description": "Voucher SI/0412 read-only, with its audit line."
+   "description": "Ctrl+Enter on SI/0412 in the ledger: the voucher read-only, with its audit line. Enter on the same row opens it for alteration (sales-invoice.alter)."
   },
   {
    "id": "balance-sheet.loading",
@@ -2959,6 +2959,20 @@
    "hash": "screen=trial-balance&state=monthly",
    "title": "Trial balance, monthly",
    "description": "A Debit and a Credit column for each month, each the closing balances at the month's end; a ledger with a balance in any month is listed, blank in the months it has none."
+  },
+  {
+   "id": "balance-sheet.group-auto-column",
+   "kind": "happy",
+   "hash": "screen=balance-sheet&state=group-auto-column&g=debtors",
+   "title": "Group summary, Auto Column",
+   "description": "Alt+N on the Sundry Debtors drill asks for the columns: None, Monthly or Quarterly, the same list as the balance sheet's."
+  },
+  {
+   "id": "balance-sheet.group-monthly",
+   "kind": "happy",
+   "hash": "screen=balance-sheet&state=group-monthly&g=debtors",
+   "title": "Group summary, monthly",
+   "description": "Sundry Debtors with a Debit and a Credit column under each month, each the closing balance at the month's end; a ledger with a balance in any month is listed, blank in the months it is nil."
   },
   {
    "id": "balance-sheet.auto-column",

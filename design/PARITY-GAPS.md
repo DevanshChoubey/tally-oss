@@ -948,8 +948,13 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
 - Round s41: the group summary's Monthly and Comparative columns are built in the engine and the
   API (`ledgerly_reports::columns::group_summary_columns`, test `s41_sheet_columns.rs`): each column
   the closing balances one level down at the column's end in its Debit and Credit pair, checked
-  against the single report as the balance sheet's are. **FIX** the app has no Alt+N on the group
-  summary yet: it waits for a mock state.
+  against the single report as the balance sheet's are.
+- **FIXED (round s42)** Alt+N on a group's drill (mock `balance-sheet.group-auto-column`,
+  `.group-monthly`): the head's Auto Column button and the key bar name it, as the mock does. The
+  drill is the group ledgers report (GSTIN, Opening, Debit, Credit, Closing), which has no columns;
+  with Monthly or Quarterly it shows the group summary's columns above (one level down, a Debit and
+  Credit pair per column), and None brings the group ledgers back. A ledger opened from it opens in
+  one column (`tests/s41_tb_auto_column.rs`).
 - **FIX** the group ledgers report's Monthly and Comparative columns, the ledger reports', the other Auto Column choices the page lists (daily, weekly, fortnightly, stock
   valuation methods, member companies), filters and other scenarios than Actual: each is
   Unsupported with its reason.
@@ -1651,6 +1656,14 @@ Credit (`ledgerly_reports::print_text` places the engine's figures only).
   over every voucher of every sample company, `tests/s32_voucher_alteration.rs`). The engine's
   refusals (period lock, bills settled by later vouchers, a matched bank line) are shown in its
   words.
+- **FIXED (round s42)** Ctrl+Enter on a voucher row of a ledger drill opens the voucher for
+  display, as on every other report. It used to alter the ledger there, so the drill had no way
+  to the read-only voucher (mock `balance-sheet.voucher`, its e-invoice card and pre-close form),
+  since Enter alters. The shortcuts page has two Ctrl+Enter rows under Reports, "To drill-down and
+  open a voucher for display" and "To alter a master during voucher entry or from drill-down of a
+  report" (help.tallysolutions.com/keyboard-shortcuts-tally-prime/, read 2026-12-07); on a voucher
+  row the first applies. Off a voucher row, and by its button, the side card's Alter ledger keeps
+  Ctrl+Enter (`tests/s32_report_enter_alter.rs`).
 - **DELIBERATE (round s32)** a voucher dated on or before the lock date opens for display only
   when opened with Enter, the Audit card saying "the books are locked to {date}, and a voucher
   dated on or before it cannot be altered", so nobody types into a voucher the engine will not

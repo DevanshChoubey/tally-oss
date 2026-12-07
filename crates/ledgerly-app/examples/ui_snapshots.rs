@@ -3523,7 +3523,7 @@ fn preclose_order(shot: Shot) -> Shot {
         .press(&[(Key::Enter, NONE)])
         .wait(20)
         .seek("Kisan Seva Kendra")
-        .press(&[(Key::Enter, NONE)])
+        .press(&[(Key::Enter, Modifiers::COMMAND)])
         .wait(20)
         .expect("SO/0001", None)
         .press(&[(Key::W, Modifiers::ALT)])
@@ -4306,10 +4306,12 @@ fn debtors_ledger(state: &'static str) -> Shot {
 const DEBTORS_VOUCHER_ROW: &str = "SI/0412";
 
 /// The voucher drill under [`debtors_ledger`] (the mock's `balance-sheet.voucher`): SI/0412.
+/// Ctrl+Enter opens the voucher for display (mock `balance-sheet.voucher`); Enter would open it for
+/// alteration on the invoice screen (`sales-invoice.alter`, round s42).
 fn debtors_voucher(state: &'static str) -> Shot {
     debtors_ledger(state)
         .seek(DEBTORS_VOUCHER_ROW)
-        .press(&[(Key::Enter, NONE)])
+        .press(&[(Key::Enter, Modifiers::COMMAND)])
         .expect("SI/0412", None)
 }
 
@@ -4919,6 +4921,13 @@ fn light_shots() -> Vec<Shot> {
         // its first ledger (index.html:1600). Current Assets is the fourth line of the capture
         // company's condensed statement and Sundry Debtors the third line of its summary.
         debtors_group("balance-sheet.group"),
+        // The mock's `balance-sheet.group-auto-column` and `.group-monthly` (round s42): Alt+N on
+        // the drill; Monthly shows the group summary's Debit and Credit pair under each month.
+        debtors_group("balance-sheet.group-auto-column").press(&[(Key::N, Modifiers::ALT)]),
+        debtors_group("balance-sheet.group-monthly")
+            .press(&[(Key::N, Modifiers::ALT)])
+            .press(&[(Key::ArrowDown, NONE), (Key::Enter, NONE)])
+            .wait(30),
         debtors_ledger("balance-sheet.ledger"),
         shot("day-book.default", &[(Key::D, NONE)]),
         // Round s32: Enter on the day book's last voucher, JV/0032, opens it in alteration mode.
@@ -6475,7 +6484,8 @@ fn light_shots() -> Vec<Shot> {
         .press(&[(Key::Tab, NONE), SELECT_ALL])
         .type_text("20-11-2026")
         .press(&[(Key::Enter, NONE)]),
-        // From the ledger drill (balance-sheet.ledger), Enter opens the voucher on the cursor row.
+        // From the ledger drill (balance-sheet.ledger), Ctrl+Enter opens the voucher on the cursor
+        // row for display.
         debtors_voucher("balance-sheet.voucher"),
         // SI/0412 saved on the Dealer price level: the view shows the level above the narration.
         debtors_voucher("balance-sheet.voucher-price-level").on(Fixture::GodavariPricedVoucher),
@@ -6927,7 +6937,7 @@ fn light_shots() -> Vec<Shot> {
         shot("sales-invoice.print-forex", &[(Key::D, NONE)])
             .expect("Day book", None)
             .seek("Gulf Agro Imports")
-            .press(&[(Key::Enter, NONE)])
+            .press(&[(Key::Enter, Modifiers::COMMAND)])
             .expect("SI/0418", None)
             .press(&[(Key::P, Modifiers::COMMAND)])
             .wait(60)
@@ -9122,7 +9132,7 @@ fn s13_shots() -> Vec<Shot> {
         .type_text("20-11-2026")
         .press(&[(Key::Enter, NONE)])
         .seek_by(Key::K, NONE, "Shree Ganesh Traders")
-        .press(&[(Key::Enter, NONE)])
+        .press(&[(Key::Enter, Modifiers::COMMAND)])
         .expect("SI/0412", None)
         .press(&[(Key::P, Modifiers::COMMAND)])
         .wait(60)
@@ -9135,7 +9145,7 @@ fn s13_shots() -> Vec<Shot> {
         shot("journal.print-preview", &[(Key::D, NONE)])
             .expect("Day book", None)
             .seek("Depreciation")
-            .press(&[(Key::Enter, NONE)])
+            .press(&[(Key::Enter, Modifiers::COMMAND)])
             .expect("JV/0032", None)
             .press(&[(Key::P, Modifiers::COMMAND)])
             .wait(60)
@@ -9221,7 +9231,7 @@ fn s13_shots() -> Vec<Shot> {
         debtors_ledger("balance-sheet.voucher-audit-loading")
             .seek(DEBTORS_VOUCHER_ROW)
             .hold_worker()
-            .press(&[(Key::Enter, NONE)])
+            .press(&[(Key::Enter, Modifiers::COMMAND)])
             .wait(30)
             .expect("SI/0412", None),
         // The tier is read behind the hold: the gate's skeleton where its note will be.

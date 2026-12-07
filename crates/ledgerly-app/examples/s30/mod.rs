@@ -142,7 +142,8 @@ fn vouchers() -> Vec<Shot> {
             .on(Fixture::GodavariEInvoicing)
             .expect("Day book", None)
             .seek("Patil Hardware Stores")
-            .press(&[(Key::Enter, NONE)])
+            // Ctrl+Enter opens it for display; Enter would alter it on the invoice screen.
+            .press(&[(Key::Enter, Modifiers::COMMAND)])
             .wait(30)
             .script_save(SaveTarget::Writable)
             .press(&[(Key::E, Modifiers::COMMAND)])
