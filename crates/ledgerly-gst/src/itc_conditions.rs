@@ -43,6 +43,11 @@
 //!   recomputation of Rule 42(2), the real-estate formulas of Rules 42(3)-(6) and 43(2)-(5), and
 //!   Rule 43's Te (Tr is undefined in the text read) are `Unsupported`.
 //! * **Re-availing** under Rule 37(2) after a later payment is not worked out.
+//! * **Rule 37 before 1.10.2022** (read 2026-12-07 in the GST Council's consolidated CGST Rules as
+//!   amended up to 1.6.2021): the details went "in FORM GSTR-2 for the month immediately
+//!   following the period of one hundred and eighty days", and r.37(2) added the credit to the
+//!   output tax liability "for the month in which the details are furnished". That month is a
+//!   filing the books do not record, so the reversal is `Unsupported`.
 
 use crate::GstError;
 use crate::gstr3b::Gstr3bTaxAmounts;
@@ -216,7 +221,9 @@ pub fn rule37_reversal(
     if inv.invoice_date < RULE_37_FROM {
         return Ok(Outcome::unsupported(
             what,
-            "Rule 37(1) was substituted from 1 October 2022; the earlier text was not read",
+            "before 1 October 2022, Rule 37(1) had the details furnished in FORM GSTR-2 and \
+             r.37(2) added the credit to the output tax liability of the month they were \
+             furnished; the books hold no GSTR-2 filing, so the month is not known",
         ));
     }
     // "Within a period of one hundred and eighty days from the date of issue of invoice"
