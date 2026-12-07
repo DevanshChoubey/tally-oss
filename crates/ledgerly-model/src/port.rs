@@ -9,7 +9,7 @@
 //! not hold is still taken as typed, because no product page read says it is refused.
 
 /// The Port Codes master: (code, port name), in the page's order.
-pub const PORTS: [(&str, &str); 1063] = [
+pub static PORTS: [(&str, &str); 1063] = [
     ("INABG1", "Alibag"),
     ("INACH1", "Achra"),
     ("INADA6", "Ahmedabad Adalaj"),

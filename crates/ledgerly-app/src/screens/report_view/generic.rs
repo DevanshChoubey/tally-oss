@@ -603,14 +603,38 @@ const WIDE_LABEL: f32 = 200.0;
 /// Width of each figure column of a table that scrolls sideways.
 const WIDE_FIGURE: f32 = 116.0;
 
+/// Narrowest column a table of figures alone keeps before it scrolls sideways (round s43): wide
+/// enough for a figure in crores, "1,06,71,500.00", as the monthly balance sheet draws it.
+const NARROW_FIGURE: f32 = 96.0;
+
 /// The width a report needs to keep its figures whole: an Auto Column trial balance (round s41)
-/// needs a label and every figure at [`WIDE_FIGURE`]; any other report fits the card (0).
+/// needs a label and every figure at [`WIDE_FIGURE`]; a table of figures alone in several columns
+/// (an Auto Column balance sheet or profit and loss, round s43: a Daily one has a column a day)
+/// needs a label and every figure at [`NARROW_FIGURE`]; any other report fits the card (0).
 fn wide_width(report: &ViewReport) -> f32 {
     if super::mock::is_paired(&report.columns) {
         WIDE_LABEL + WIDE_FIGURE * f32_of(report.columns.len())
+    } else if report.columns.len() > 1 && figures_only(report) {
+        WIDE_LABEL + NARROW_FIGURE * f32_of(report.columns.len())
     } else {
         0.0
     }
+}
+
+/// Whether every cell of every row is a figure or empty, and some cell is a figure.
+fn figures_only(report: &ViewReport) -> bool {
+    let mut any = false;
+    for cell in report.rows.iter().flat_map(|r| r.cells.iter()) {
+        match cell {
+            ViewCell::Empty => {}
+            ViewCell::Amount(_)
+            | ViewCell::Signed(_)
+            | ViewCell::Provisional { .. }
+            | ViewCell::Unsupported(_) => any = true,
+            ViewCell::Qty(_) | ViewCell::Text(_) | ViewCell::Date(_) => return false,
+        }
+    }
+    any
 }
 
 /// The integrity certificate's facts as (what, value) lines, the engine's cells as written: each
@@ -1489,5 +1513,54 @@ mod name_room {
         // The three figure columns take 170 points each.
         let cols = Columns::new(&report, 960.0 - 3.0 * 170.0);
         assert!(cols.label.1 >= 195.0, "{:?}", cols.label);
+    }
+}
+
+#[cfg(test)]
+mod s43_wide {
+    //! Round s43: a table of figures alone in many columns (a Daily balance sheet, a column a
+    //! day) scrolls sideways rather than cutting its figures short.
+    //!
+    //! provenance: derived. 30 columns at 96 points and a 200-point label need 3,080 points; a
+    //! table with a text cell, or of one column, fits the card as before (0).
+    #![allow(
+        clippy::unwrap_used,
+        reason = "test code: the fixture is known to build"
+    )]
+
+    use super::*;
+    use crate::screens::report_view::{ReportToken, ViewDetail, ViewParams, ViewRow, ViewRowKind};
+
+    fn report(columns: usize, cell: ViewCell) -> ViewReport {
+        ViewReport {
+            token: ReportToken("t".to_owned()),
+            title: "Balance Sheet".to_owned(),
+            params: ViewParams {
+                period: ledgerly_core::Period::new(
+                    time::macros::date!(2026 - 04 - 01),
+                    time::macros::date!(2026 - 04 - 30),
+                )
+                .unwrap(),
+                detail: ViewDetail::Condensed,
+            },
+            columns: (1..=columns).map(|d| format!("{d:02}-Apr-2026")).collect(),
+            rows: vec![ViewRow {
+                key: None,
+                label: "Cash".to_owned(),
+                depth: 0,
+                kind: ViewRowKind::Ledger,
+                cells: vec![cell; columns],
+            }],
+            totals: Vec::new(),
+            notes: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn many_columns_of_figures_scroll_sideways() {
+        let figure = ViewCell::Signed(ledgerly_core::Paise::new(350_000_000));
+        assert!((wide_width(&report(30, figure.clone())) - 3_080.0).abs() < 0.5);
+        assert!(wide_width(&report(1, figure)).abs() < 0.5);
+        assert!(wide_width(&report(30, ViewCell::Text("x".to_owned()))).abs() < 0.5);
     }
 }

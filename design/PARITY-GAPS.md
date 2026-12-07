@@ -972,11 +972,17 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
 - **FIXED (round s43)** Auto Column's Daily choice on the profit and loss, trial balance, balance
   sheet and a group's drill: a column per day of the period, each holding what that report's
   Monthly column holds, headed by its date alone (`ledgerly_reports::params::day_periods`; tests
-  `s43_daily_columns.rs`, app `s41_tb_auto_column.rs::daily_trial_balance_shows_each_days_closing_balances`
-  and `::daily_columns_follow_a_new_period`, seen failing). Source, read 2026-12-07: the Balance
-  Sheet page (help.tallysolutions.com/balance-sheet-tally/): "You can choose different time
-  periods such as daily, weekly, monthly, quarterly, and so on". A day bounds itself. No column
-  limit: a year is 365 columns, computed on the worker and scrolled sideways.
+  `s43_daily_columns.rs`, app `s41_tb_auto_column.rs::daily_trial_balance_shows_each_days_closing_balances`,
+  `::daily_columns_follow_a_new_period`, `::daily_balance_sheet_and_group_drill_show_each_days_closing_balances`
+  and `s39_auto_column.rs::daily_shows_each_day_of_the_period_alone`, each seen failing). Source,
+  read 2026-12-07: the Balance Sheet page (help.tallysolutions.com/balance-sheet-tally/): "You can
+  choose different time periods such as daily, weekly, monthly, quarterly, and so on". A day
+  bounds itself. No column limit: measured in round s43, the sample company's 234 days (1 April to
+  20 November 2026) as a Daily trial balance and a Daily balance sheet took 33 s of wall time for
+  six capture shots (both reports in three themes, debug build, app start included). A table of
+  figures alone in more columns than the card holds at 96 points scrolls sideways rather than
+  cutting its figures short (`generic.rs` `NARROW_FIGURE`, test `s43_wide`, seen failing). No
+  mock state shows a Daily table yet (MOCK-COVERAGE).
 - **NOT BUILT** Auto Column's Weekly, Fortnightly and 4 Week Month choices. The Balance Sheet
   page and the Cash Flow page (help.tallysolutions.com/tally-prime/accounting-financial-reports/cash-flow-and-projection-report-tally/,
   read 2026-12-07) name weekly and fortnightly columns, and the Tally.ERP 9 Group Outstandings
@@ -2819,10 +2825,13 @@ Open, with the reason:
   `ledgerly-model` port.rs, checked against the page's table text by SHA-256, and the export head
   shows the port's name under a listed code (mock `sales-invoice.export`; tests
   `ledgerly-model/tests/s43_port.rs`, `s23_export_invoice_screen.rs::a_listed_port_code_shows_its_ports_name`,
-  seen failing). The code is still typed: the product's pages read say it is "entered" (the
-  GSTR-1 data capture page's "Port Code of 6 characters entered in the Statutory Details screen")
-  and none shows a list to pick from, nor that a code outside the master is refused, so an
-  unlisted code is taken as typed, with no name under it.
+  seen failing). An unlisted code is taken as typed, with no name under it: no product page read
+  says a code outside the master is refused.
+- **FIX** picking the port from the Port Codes list on the export head: the code is still typed.
+  Round s43 finding, for the coordinator: no product page read shows a list to pick from; the
+  GSTR-1 data capture page (read 2026-12-07) says the code is "entered in the Statutory Details
+  screen", and the export e-invoice page (read 2026-12-07) names only the Port Code. The list is
+  ours to add (the master is in port.rs); it waits for a round.
 - **FIX** the State field of a party outside India is shown as for any party: no product page
   read says how the product shows it, except the UAE's Emirates option (export e-invoice page),
   which is not built.

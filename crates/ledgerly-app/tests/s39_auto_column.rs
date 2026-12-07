@@ -311,3 +311,19 @@ fn alt_n_opens_the_auto_column_list_and_esc_leaves_the_report_as_it_was() {
     assert_eq!(screen.auto_columns(), AutoColumns::None);
     assert_eq!(screen.report().columns.len(), 1);
 }
+
+#[test]
+fn daily_shows_each_day_of_the_period_alone() {
+    // provenance: derived, round s43 (Daily: the Balance Sheet page's "daily, weekly, monthly,
+    // quarterly", read 2026-12-07). 10 and 11 April: the sale of 10,000 on the 10th is that
+    // day's profit; the 11th has no voucher, so nil.
+    let worker = ApiWorker::spawn(setup("s43_pl_daily.ledgerly")).unwrap();
+    let period = Period::new(date!(2026 - 04 - 10), date!(2026 - 04 - 11)).unwrap();
+    let mut screen =
+        ReportViewScreen::worker(ReportSource::worker(profit_and_loss(period))).unwrap();
+    settle(&mut screen, &worker);
+    screen.set_auto_columns(AutoColumns::Daily);
+    settle(&mut screen, &worker);
+    assert_eq!(screen.report().columns, ["10-Apr-2026", "11-Apr-2026"]);
+    assert_eq!(net_profit(&screen), [signed(10_000), signed(0)]);
+}

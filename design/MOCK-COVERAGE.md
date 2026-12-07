@@ -53,6 +53,7 @@ state and the mock does not; the reason is in the last column.
 | Trial balance, Auto Column (round s41) | trial-balance.auto-column, trial-balance.monthly | Alt+N lists None, Daily (round s43), Monthly and Quarterly; each column is the closing balances at its end in a Debit and Credit pair, a row nil in a month blank; two-line heading, sideways scroll (`report_view/auto_column.rs`) |
 | Balance sheet, Auto Column (round s41) | balance-sheet.auto-column, balance-sheet.monthly | One figure per row under each month, liabilities then assets; the profit and loss on the side its sign gives |
 | A group's drill, Auto Column (round s42) | balance-sheet.group-auto-column, balance-sheet.group-monthly | Alt+N on the group ledgers drill; Monthly or Quarterly shows the group summary's Debit and Credit pair per column, None brings the drill back; a ledger opened from it opens in one column |
+| A report with Daily columns (round s43): a column per day, scrolled sideways | MISSING | The list states show Daily; no mock state shows a Daily table yet (next round) |
 | Profit and loss, provisional stock | profit-and-loss.provisional | Pickaxe below zero on 19 Nov, back to 70; closing stock marked Provisional |
 | Print preview (Ctrl+P) | profit-and-loss.print-preview | The engine's own pages and a card with Save as PDF; paper printing is not built; the same preview serves every report and the invoice, which has no mock state |
 | PDF saved | profit-and-loss.print-saved | |

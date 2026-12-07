@@ -613,3 +613,50 @@ fn daily_columns_follow_a_new_period() {
     let e = ViewCell::Empty;
     assert_eq!(cells(&screen, "Rent"), [dr(3_000), e.clone(), dr(3_000), e]);
 }
+
+#[test]
+fn daily_balance_sheet_and_group_drill_show_each_days_closing_balances() {
+    // provenance: derived, round s43. 9 to 11 April: cash nil on the 9th, Dr 10,000 at the end
+    // of the 10th and the 11th (the sale on the 10th), on the balance sheet's assets side and in
+    // Cash-in-Hand's drill.
+    let worker = ApiWorker::spawn(setup("s43_bs_daily.ledgerly")).unwrap();
+    let period = Period::new(date!(2026 - 04 - 09), date!(2026 - 04 - 11)).unwrap();
+    let mut params = trial_balance(period);
+    params.kind = ReportKind::BalanceSheet;
+    let mut screen = ReportViewScreen::worker(ReportSource::worker(params.clone())).unwrap();
+    settle(&mut screen, &worker);
+    screen.set_auto_columns(AutoColumns::Daily);
+    settle(&mut screen, &worker);
+    assert_eq!(
+        screen.report().columns,
+        [
+            "09-Apr-2026 Liabilities",
+            "09-Apr-2026 Assets",
+            "10-Apr-2026 Liabilities",
+            "10-Apr-2026 Assets",
+            "11-Apr-2026 Liabilities",
+            "11-Apr-2026 Assets"
+        ]
+    );
+    let e = ViewCell::Empty;
+    assert_eq!(
+        cells(&screen, "Cash"),
+        [
+            e.clone(),
+            e.clone(),
+            e.clone(),
+            dr(10_000),
+            e.clone(),
+            dr(10_000)
+        ]
+    );
+    params.kind = ReportKind::GroupLedgers(group(ReservedGroup::CashInHand));
+    let mut drill = ReportViewScreen::worker(ReportSource::worker(params)).unwrap();
+    settle(&mut drill, &worker);
+    drill.set_auto_columns(AutoColumns::Daily);
+    settle(&mut drill, &worker);
+    assert_eq!(
+        cells(&drill, "Cash"),
+        [e.clone(), e.clone(), dr(10_000), e.clone(), dr(10_000), e]
+    );
+}
