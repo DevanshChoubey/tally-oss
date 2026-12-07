@@ -3779,6 +3779,13 @@ rate.
     no treaty table was read.
     Round s32 audit: the treaties are public (incometaxindia.gov.in); the source is public and was
     not read; reading it and building this waits for a round.
+    Round s51 (law list item 3, part): 1961 s.90(2) and s.90A(2) read (wm.incometaxindia.gov.in
+    /w/section-90 and /w/section-90a, 2026-12-07, browser pane): where an agreement applies to the
+    assessee, "the provisions of this Act shall apply to the extent they are more beneficial to
+    that assessee", so the deduction is at the lower of the Act's rate and the treaty's, which
+    needs each treaty's article. The articles (Dividends, Interest, Royalties/FTS, Other income
+    for the eight countries on the list) and the 2025 Act s.159 page (the site's /w/section-159
+    pages did not show it under the 2025 Act) were not read in round s51.
   - **FIX** the other Part II lines (interest, royalty, fees for technical services,
     dividends, capital gains, winnings, investment income): only "other income" is offered.
     Round s32 audit: the Act is public; the source is public and was not read; reading it and
