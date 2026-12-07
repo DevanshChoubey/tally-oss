@@ -2127,10 +2127,20 @@ impl ItemInvoiceScreen {
         }
     }
 
+    /// The ledger whose balance the line under the narration shows: the Party A/c name's, which
+    /// on a cash sale is the cash or bank ledger it is received in, not the buyer of Party
+    /// Details (round s55: "the account balance of the party ledger just below the Party A/c
+    /// name field", <https://help.tallysolutions.com/f12-configurations-in-txns/>, and "Select
+    /// Cash or Bank for cash sales", <https://help.tallysolutions.com/sales-of-goods-services/>,
+    /// both read 2026-12-08).
+    pub(super) fn balance_ledger(&self) -> Option<LedgerId> {
+        self.draft.received_in.or(self.draft.party)
+    }
+
     /// The line under the narration: the party's balance now and after saving, the engine's.
     fn balance_line(&self, ui: &mut Ui, masters: &Masters) {
         let t = tokens(ui);
-        let (Some(party), Some(voucher)) = (self.draft.party, self.computed_voucher(masters))
+        let (Some(party), Some(voucher)) = (self.balance_ledger(), self.computed_voucher(masters))
         else {
             return;
         };
@@ -3230,7 +3240,9 @@ impl ItemInvoiceScreen {
         let want = date.map(|d| (self.draft.type_id, d)).filter(|_| !altering);
         let number_busy = self.extras.drive_number(worker, want);
         self.prefill_number();
-        let balance_want = self.draft.party.zip(self.computed_voucher(&books.masters));
+        let balance_want = self
+            .balance_ledger()
+            .zip(self.computed_voucher(&books.masters));
         let balance_busy = self.extras.drive_balance(worker, balance_want);
         let invoiced_busy = self.extras.drive_invoiced(worker, self.invoiced_key());
         if number_busy || balance_busy || invoiced_busy {
