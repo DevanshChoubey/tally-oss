@@ -123,7 +123,9 @@ fn vouchers() -> Vec<Shot> {
             .type_text("Saptagiri")
             .press(&[(Key::Enter, NONE)])
             .type_text("NEFT")
-            .press(&[(Key::Enter, NONE)])
+            // Round s53: a bank account asks Inst No. and Inst date after the Mode (round s32);
+            // the mock leaves them blank.
+            .press(&[(Key::Enter, NONE); 3])
             .type_text("Vijaya Electricals")
             .press(&[(Key::C, Modifiers::ALT)])
             .wait(10)

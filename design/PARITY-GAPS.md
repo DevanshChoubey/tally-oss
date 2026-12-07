@@ -4685,7 +4685,7 @@ beside the mock. What differs:
   bank account (round s32, help.tallysolutions.com/record-payment-transactions/, read 2026-12-06).
   The mock now shows them, blank with their placeholders.
 - **FIXED (round s53, capture)** the app captures `payment.default`, `payment.cost-centres`,
-  `payment.bill-wise`, `payment.overdraft` and `receipt.default` typed the first ledger and the
+  `payment.bill-wise`, `payment.overdraft`, `payment.create-ledger` and `receipt.default` typed the first ledger and the
   rest into Inst No. and Inst date (`payment.cost-centres`: "6500Pune4000Nashik2500 is not a
   date"); they now pass the two blank, as the mock leaves them.
 - **FIXED (round s53, mock)** `sales-invoice.alter-forex` had a subtitle of its own; it now reads

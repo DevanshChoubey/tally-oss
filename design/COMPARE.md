@@ -1157,7 +1157,6 @@
 | dark | masters.rcm-service-ledger | 0.7703 |
 | light | currencies.voucher-class | 0.7712 |
 | dark | masters.export-sales-ledger | 0.7712 |
-| hc | payment.create-ledger | 0.7714 |
 | dark | day-book.default | 0.7715 |
 | hc | masters.create-item-batches | 0.7719 |
 | light | contra.default | 0.7720 |
@@ -1312,7 +1311,6 @@
 | dark | einvoice.not-set | 0.7964 |
 | dark | ai.quick-entry.idle | 0.7964 |
 | light | budget-variance.default | 0.7965 |
-| dark | payment.create-ledger | 0.7965 |
 | light | home.loading | 0.7966 |
 | hc | start.switch | 0.7967 |
 | light | batch-summary.default | 0.7971 |
@@ -1332,7 +1330,6 @@
 | dark | contra.validation-error | 0.8009 |
 | dark | batch-summary.default | 0.8012 |
 | dark | budgets.line-form | 0.8014 |
-| light | payment.create-ledger | 0.8015 |
 | dark | ask.gate-reading | 0.8016 |
 | hc | payroll.statutory-off | 0.8018 |
 | dark | masters.create-ledger | 0.8021 |
@@ -1397,6 +1394,7 @@
 | light | payroll.not-set | 0.8141 |
 | light | ai.home.loading-unnamed | 0.8142 |
 | dark | payroll.features | 0.8149 |
+| hc | payment.create-ledger | 0.8149 |
 | light | lan.stop-ask | 0.8150 |
 | dark | gst.recon-locked | 0.8151 |
 | light | bank.empty | 0.8152 |
@@ -1488,6 +1486,8 @@
 | light | ai.purchase-bill.error | 0.8428 |
 | hc | voucher-type-pick.sales | 0.8434 |
 | dark | cheque-book.print-form | 0.8436 |
+| light | payment.create-ledger | 0.8439 |
+| dark | payment.create-ledger | 0.8441 |
 | hc | review.empty | 0.8442 |
 | dark | gst.recon-error | 0.8448 |
 | hc | security.unlock-wrong | 0.8450 |
@@ -15432,18 +15432,6 @@ SSIM 0.7712
 </tr>
 </table>
 
-## hc / payment.create-ledger
-
-SSIM 0.7714
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/hc/payment.create-ledger.webp" width="480" alt="mock hc payment.create-ledger"></td>
-<td><img src="app-captures/hc/payment.create-ledger.webp" width="480" alt="app hc payment.create-ledger"></td>
-</tr>
-</table>
-
 ## dark / day-book.default
 
 SSIM 0.7715
@@ -17292,18 +17280,6 @@ SSIM 0.7965
 </tr>
 </table>
 
-## dark / payment.create-ledger
-
-SSIM 0.7965
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/dark/payment.create-ledger.webp" width="480" alt="mock dark payment.create-ledger"></td>
-<td><img src="app-captures/dark/payment.create-ledger.webp" width="480" alt="app dark payment.create-ledger"></td>
-</tr>
-</table>
-
 ## light / home.loading
 
 SSIM 0.7966
@@ -17529,18 +17505,6 @@ SSIM 0.8014
 <tr>
 <td><img src="mock-v2/captures/states/dark/budgets.line-form.webp" width="480" alt="mock dark budgets.line-form"></td>
 <td><img src="app-captures/dark/budgets.line-form.webp" width="480" alt="app dark budgets.line-form"></td>
-</tr>
-</table>
-
-## light / payment.create-ledger
-
-SSIM 0.8015
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/light/payment.create-ledger.webp" width="480" alt="mock light payment.create-ledger"></td>
-<td><img src="app-captures/light/payment.create-ledger.webp" width="480" alt="app light payment.create-ledger"></td>
 </tr>
 </table>
 
@@ -18309,6 +18273,18 @@ SSIM 0.8149
 <tr>
 <td><img src="mock-v2/captures/states/dark/payroll.features.webp" width="480" alt="mock dark payroll.features"></td>
 <td><img src="app-captures/dark/payroll.features.webp" width="480" alt="app dark payroll.features"></td>
+</tr>
+</table>
+
+## hc / payment.create-ledger
+
+SSIM 0.8149
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/hc/payment.create-ledger.webp" width="480" alt="mock hc payment.create-ledger"></td>
+<td><img src="app-captures/hc/payment.create-ledger.webp" width="480" alt="app hc payment.create-ledger"></td>
 </tr>
 </table>
 
@@ -19401,6 +19377,30 @@ SSIM 0.8436
 <tr>
 <td><img src="mock-v2/captures/states/dark/cheque-book.print-form.webp" width="480" alt="mock dark cheque-book.print-form"></td>
 <td><img src="app-captures/dark/cheque-book.print-form.webp" width="480" alt="app dark cheque-book.print-form"></td>
+</tr>
+</table>
+
+## light / payment.create-ledger
+
+SSIM 0.8439
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/light/payment.create-ledger.webp" width="480" alt="mock light payment.create-ledger"></td>
+<td><img src="app-captures/light/payment.create-ledger.webp" width="480" alt="app light payment.create-ledger"></td>
+</tr>
+</table>
+
+## dark / payment.create-ledger
+
+SSIM 0.8441
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/dark/payment.create-ledger.webp" width="480" alt="mock dark payment.create-ledger"></td>
+<td><img src="app-captures/dark/payment.create-ledger.webp" width="480" alt="app dark payment.create-ledger"></td>
 </tr>
 </table>
 
