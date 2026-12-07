@@ -4620,9 +4620,17 @@ beside the mock. What differs:
   (25 x 3,850.00 + 60 x 505.00) x 1.18 = 1,26,550.00 x 1.18 = 1,49,329.00, the notice "Altered Sales
   SI/0412"), `sales-invoice.alter-cash` (SI/0415 received in Cash) and `payroll.voucher-alter`
   (journal 7), and `journal.alter-tds` (the bill of `journal.tds` saved, reopened and typed down to
-  10,000.00: the card shows 1,20,000.00 to date and tax 200.00, the mock's figures). Still without
-  app captures, each needing a fixture: `contra.alter-forex`, `payment.alter-cost-categories`, `sales-invoice.alter-forex` and
+  10,000.00: the card shows 1,20,000.00 to date and tax 200.00, the mock's figures), and
+  `contra.alter-forex` (the forex sample's contra of 12 Nov, typed again as $500 @ 83: Transfer
+  41,500.00, the mock's figure). Still without app captures, each needing a fixture: `payment.alter-cost-categories`, `sales-invoice.alter-forex` and
   `stock-journal.alter-godowns`, `-alloc-rate`, `-mfg`, `-mfg-additional`.
+- **FIXED (round s52)** found in the `contra.alter-forex` capture: the contra's foot box drew its
+  total row's amount over a long label ("Saptagiri Commercial Bank A/c after"). An amount with no
+  room beside its label now goes on the line under it (`ledgerly-app/tests/s52_foot_box_long_label.rs`).
+- **FIX** the same foot box: the mock's forex contra states (`contra.forex`, `contra.alter-forex`)
+  show only the Transfer row, while the app adds the credited account's balance after it, as the
+  mock's `contra.default` does for Cash. Either the mock's forex states gain the row or the reason
+  for leaving it out is written down; not decided in round s52.
 - Round s52: a full `node capture.mjs` refresh made the mock captures current (`--check` passes).
 - The mock captures' manifest was already stale at the start of round s51 (`capture.mjs --check`;
   its source hash matched neither b8aab0a2 nor later): only the changed state was recaptured with

@@ -7577,6 +7577,31 @@ fn light_shots() -> Vec<Shot> {
             .then(&[(Key::Enter, NONE)])
             .expect_bar("Cheque register", "Cheque register")
             .on(Fixture::GodavariCheques),
+        // Round s52: the mock's `contra.alter-forex`. The forex sample's contra of 12 Nov (the
+        // Dollar Account Dr $500 at 82 from Saptagiri) opened from the day book; the keyboard starts
+        // on line 1's ledger. The dollar amount is typed again at 83 and Saptagiri's line to match.
+        shot(
+            "contra.alter-forex",
+            &[(Key::D, NONE), (Key::F2, Modifiers::ALT)],
+        )
+        .on(Fixture::GodavariForex)
+        .then(&[SELECT_ALL])
+        .type_text("12-11-2026")
+        .press(&[(Key::Tab, NONE), SELECT_ALL])
+        .type_text("12-11-2026")
+        .press(&[(Key::Enter, NONE)])
+        // The day book names the contra's row by its first ledger.
+        .seek("Dollar Account")
+        .press(&[(Key::Enter, NONE)])
+        .wait(20)
+        .expect("Contra alteration CT/0022", None)
+        .press(&[(Key::Enter, NONE)])
+        .press(&[(Key::Backspace, NONE); 20])
+        .type_text("$500 @ 83")
+        .press(&[(Key::Enter, NONE), (Key::Enter, NONE)])
+        .press(&[(Key::Backspace, NONE); 20])
+        .type_text("41500")
+        .wait(20),
         // Unadjusted Forex Gain/Loss (s26): the mock's `forex.default`.
         shot("forex.default", &[palette])
             .query("Unadjusted Forex Gain/Loss")

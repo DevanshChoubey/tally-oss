@@ -210,7 +210,7 @@ the round's tests; their app captures and COMPARE scores are not taken yet (see 
 | Stock journal, delivery/receipt/rejection note, order and physical stock alteration | stock-journal.alter, stock-note.alter, order.alter, physical-stock.alter | covered (round s51: app captures, three themes) |
 | Payroll voucher alteration (date, payroll ledger, narration; the engine's journal) | payroll.voucher-alter | covered (round s52: app capture, three themes) |
 | Voucher with TDS alteration: opened as typed, the TDS card worked out again | journal.alter-tds | covered (round s52: app capture, three themes) |
-| Voucher in a foreign currency alteration: amounts as typed ($500 @ 82) | contra.alter-forex | covered |
+| Voucher in a foreign currency alteration: amounts as typed ($500 @ 82) | contra.alter-forex | covered (round s52: app capture, three themes) |
 | Voucher on two cost categories alteration: parts with their categories | payment.alter-cost-categories | covered |
 | A voucher that opens for display only, with the reason | balance-sheet.voucher (the Audit card says why) | covered |
 | Payment with two credit lines altered in double entry mode (PY/0305, round s34) | payment.alter-double-entry | covered (round s51: app capture, three themes, lock moved back to 1 Apr) |
