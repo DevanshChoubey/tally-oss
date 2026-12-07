@@ -388,6 +388,19 @@ fn non_resident_working(
     }))
 }
 
+/// TDS on a voucher with amounts in a foreign currency (round s50): Income-tax Rules, rule 207(1)
+/// and (3)(b) (incometaxindia.gov.in/w/rule-207-1, read 2026-12-07) value income payable in
+/// foreign currency at the State Bank of India's telegraphic transfer buying rate on the date tax
+/// is to be deducted. The books keep no such rate, and the voucher's own rate may differ from it.
+fn foreign_currency_refusal<T>() -> Result<Outcome<T>, ApiError> {
+    unsupported(
+        "TDS on amounts in a foreign currency",
+        "Income-tax Rules, rule 207 works the deduction on the rupee value at the State Bank of \
+         India's telegraphic transfer buying rate on the date tax is to be deducted; keeping that \
+         rate is not built yet. Enter the voucher in rupees.",
+    )
+}
+
 fn books_or<T>(api: &Api) -> Result<Result<Books, Outcome<T>>, ApiError> {
     Ok(match api.books()? {
         Outcome::Value(b) => Ok(b),
@@ -412,6 +425,9 @@ impl Api {
             Outcome::Value(None) => return Ok(Outcome::Value(None)),
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
         };
+        if !voucher.forex.is_empty() {
+            return foreign_currency_refusal();
+        }
         let Some(deductor) = self.deductor_details(TaxKind::Tds)? else {
             return unsupported(
                 "TDS not enabled",

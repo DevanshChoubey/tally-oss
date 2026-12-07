@@ -407,10 +407,12 @@ fn write_new_all(paths: &[PathBuf], contents: &[String]) -> Result<Option<String
 mod tests {
     #![allow(
         clippy::indexing_slicing,
-        reason = "test code: rule B2 lets tests index"
+        clippy::unwrap_used,
+        reason = "test code: rule B2 lets tests index and unwrap"
     )]
 
-    use super::pack;
+    use super::{EInvoiceExportResult, Pending, pack, write_files};
+    use ledgerly_core::VoucherId;
 
     // provenance: derived: wrapper 2 bytes ("[" and "]"), limit 10. "aaa" alone is 5 bytes;
     // with "bbb" 5 + 1 + 3 = 9 <= 10, still the first file; with "cc" 9 + 1 + 2 = 12 > 10, so
@@ -432,5 +434,43 @@ mod tests {
     #[test]
     fn a_body_exactly_at_the_limit_fits() {
         assert_eq!(pack(&["12345678".to_owned()], 2, 10), vec![Some(0)]);
+    }
+
+    // provenance: derived: wrapper "[" + "]" (2 bytes), limit 12. "AAAA" (4) and "BBBB" (4) make
+    // 2 + 4 + 1 + 4 = 11, the first file; "CCCC" would make 16, so it starts the second file;
+    // "DDDDDDDDDDDD" (12) alone is 14 > 12, not written; the row with no body keeps its reason.
+    #[test]
+    fn rows_go_into_the_files_they_were_packed_into() {
+        let dir = tempfile::tempdir().unwrap();
+        let row = |n: u64, body: Result<&str, &str>| Pending {
+            voucher: VoucherId(n),
+            number: format!("N{n}"),
+            body: body.map(str::to_owned).map_err(str::to_owned),
+        };
+        let rows = vec![
+            row(1, Ok("AAAA")),
+            row(2, Err("not pending")),
+            row(3, Ok("BBBB")),
+            row(4, Ok("CCCC")),
+            row(5, Ok("DDDDDDDDDDDD")),
+        ];
+        let got = write_files(dir.path(), "t", ("[", "]"), rows, 12).unwrap();
+        let first = dir.path().join("t-1.json");
+        let second = dir.path().join("t-2.json");
+        assert_eq!(got[0].result, EInvoiceExportResult::Written(first.clone()));
+        assert_eq!(
+            got[1].result,
+            EInvoiceExportResult::NotWritten("not pending".to_owned())
+        );
+        assert_eq!(got[2].result, EInvoiceExportResult::Written(first.clone()));
+        assert_eq!(got[3].result, EInvoiceExportResult::Written(second.clone()));
+        assert!(
+            matches!(&got[4].result, EInvoiceExportResult::NotWritten(why) if why.contains("12 bytes")),
+            "{:?}",
+            got[4].result
+        );
+        assert_eq!(std::fs::read_to_string(first).unwrap(), "[AAAA,BBBB]");
+        assert_eq!(std::fs::read_to_string(second).unwrap(), "[CCCC]");
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 2);
     }
 }
