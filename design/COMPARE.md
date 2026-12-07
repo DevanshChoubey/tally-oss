@@ -1,6 +1,6 @@
 # App against mock
 
-1537 app captures are paired with a mock capture of the same theme and state id. SSIM is 1 for identical images; lower is a bigger difference, and the list runs worst first.
+1543 app captures are paired with a mock capture of the same theme and state id. SSIM is 1 for identical images; lower is a bigger difference, and the list runs worst first.
 
 | Theme | State | SSIM |
 | --- | --- | --- |
@@ -40,8 +40,10 @@
 | hc | tds.tcs-role | 0.5009 |
 | hc | import.checked | 0.5016 |
 | hc | backup.restore-refused | 0.5025 |
+| hc | einvoice.exported-cancel | 0.5041 |
 | hc | profit-and-loss.detailed | 0.5045 |
 | hc | masters.loading | 0.5085 |
+| hc | einvoice.exported | 0.5091 |
 | hc | ai.ai-settings.local-downloading | 0.5113 |
 | hc | day-book.type-list | 0.5118 |
 | hc | ai.ai-settings.local-ready | 0.5123 |
@@ -52,7 +54,7 @@
 | hc | import.no-company | 0.5167 |
 | dark | balance-sheet.monthly | 0.5170 |
 | hc | hi.bank.default | 0.5170 |
-| hc | einvoice.exported | 0.5197 |
+| hc | einvoice.export | 0.5219 |
 | hc | import.refused | 0.5228 |
 | hc | gst.unpaid-bills-no-filing | 0.5230 |
 | hc | bank.rule-voucher | 0.5236 |
@@ -63,9 +65,9 @@
 | hc | stock-summary.provisional | 0.5304 |
 | hc | home.nudge-open | 0.5305 |
 | hc | einvoice.bulk-imported | 0.5311 |
-| hc | einvoice.export | 0.5314 |
 | hc | balance-sheet.detailed | 0.5321 |
 | hc | sales-invoice.as-voucher | 0.5323 |
+| hc | einvoice.export-cancel | 0.5340 |
 | hc | backup.upgraded | 0.5345 |
 | dark | profit-and-loss.print-range-error | 0.5358 |
 | hc | ai.review.default | 0.5360 |
@@ -168,6 +170,7 @@
 | hc | ai.quick-entry.accepted | 0.5850 |
 | light | ai.review.default | 0.5859 |
 | hc | balance-sheet.voucher-price-level | 0.5859 |
+| light | einvoice.exported-cancel | 0.5865 |
 | dark | bank.ai-suggestions | 0.5865 |
 | dark | import.file-imported | 0.5869 |
 | hc | purchase.validation-error | 0.5871 |
@@ -207,6 +210,7 @@
 | hc | home.theme-menu | 0.5950 |
 | light | payroll.form138-refused | 0.5956 |
 | hc | ai.quick-entry.unknown-ledger | 0.5956 |
+| light | einvoice.exported | 0.5959 |
 | hc | tds.tcs-details | 0.5959 |
 | dark | payroll.pay-head-list | 0.5960 |
 | dark | bank.default | 0.5962 |
@@ -235,7 +239,6 @@
 | dark | tds.statement-refused | 0.6012 |
 | light | sales-invoice.price-level | 0.6014 |
 | dark | payroll.salary-tax-pay-no-mode | 0.6016 |
-| light | einvoice.exported | 0.6021 |
 | hc | payroll.form138-written | 0.6021 |
 | dark | tds.statement-27q | 0.6025 |
 | hc | payroll.statutory | 0.6028 |
@@ -247,6 +250,8 @@
 | hc | gst.gstr1-quarterly | 0.6037 |
 | dark | payroll.form138 | 0.6038 |
 | hc | sales-invoice.multi-user | 0.6043 |
+| dark | einvoice.exported-cancel | 0.6045 |
+| light | einvoice.export-cancel | 0.6046 |
 | hc | sales-invoice.period-locked | 0.6046 |
 | hc | gst.gstr1 | 0.6046 |
 | dark | payroll.salary-tax-pay-loading | 0.6057 |
@@ -265,6 +270,7 @@
 | dark | sales-invoice.price-level | 0.6078 |
 | hc | ca.sheet-all-companies | 0.6080 |
 | light | payroll.salary-refused | 0.6081 |
+| light | einvoice.export | 0.6085 |
 | light | sales-invoice.save-confirm | 0.6087 |
 | dark | hi.import.file-error | 0.6095 |
 | hc | einvoice.default | 0.6098 |
@@ -280,11 +286,11 @@
 | dark | gst.unpaid-bills-due | 0.6124 |
 | dark | hi.bank.default | 0.6124 |
 | light | ai.ai-settings.local-ready | 0.6125 |
+| dark | einvoice.export-cancel | 0.6125 |
 | dark | payroll.salary-copy | 0.6126 |
 | light | home.nudge-open | 0.6129 |
 | dark | gst.unpaid-bills | 0.6129 |
 | hc | keys.standard | 0.6131 |
-| light | einvoice.export | 0.6131 |
 | dark | import.file-missing-choice | 0.6133 |
 | light | hi.bank.default | 0.6135 |
 | dark | day-book.print-preview | 0.6135 |
@@ -309,9 +315,11 @@
 | hc | backup.weekly-days | 0.6176 |
 | hc | keys.standard-in-use | 0.6180 |
 | light | ai.purchase-bill.ledger-lines | 0.6183 |
+| dark | einvoice.exported | 0.6185 |
 | dark | import.pulled-again | 0.6191 |
 | dark | bank.rules | 0.6192 |
 | light | import.no-company | 0.6192 |
+| dark | einvoice.export | 0.6194 |
 | light | sales-invoice.as-voucher | 0.6197 |
 | hc | sales-invoice.export-port-error | 0.6200 |
 | dark | payroll.salary-edit | 0.6203 |
@@ -341,8 +349,6 @@
 | hc | ca.export | 0.6244 |
 | light | ai.ai-settings.local-download-failed | 0.6244 |
 | hc | bank.brs | 0.6245 |
-| dark | einvoice.exported | 0.6245 |
-| dark | einvoice.export | 0.6246 |
 | hc | backup.monthly-dates | 0.6248 |
 | light | sales-invoice.tracking | 0.6249 |
 | dark | sales-invoice.batch-allocation | 0.6250 |
@@ -1974,6 +1980,18 @@ SSIM 0.5025
 </tr>
 </table>
 
+## hc / einvoice.exported-cancel
+
+SSIM 0.5041
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/hc/einvoice.exported-cancel.webp" width="480" alt="mock hc einvoice.exported-cancel"></td>
+<td><img src="app-captures/hc/einvoice.exported-cancel.webp" width="480" alt="app hc einvoice.exported-cancel"></td>
+</tr>
+</table>
+
 ## hc / profit-and-loss.detailed
 
 SSIM 0.5045
@@ -1995,6 +2013,18 @@ SSIM 0.5085
 <tr>
 <td><img src="mock-v2/captures/states/hc/masters.loading.webp" width="480" alt="mock hc masters.loading"></td>
 <td><img src="app-captures/hc/masters.loading.webp" width="480" alt="app hc masters.loading"></td>
+</tr>
+</table>
+
+## hc / einvoice.exported
+
+SSIM 0.5091
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/hc/einvoice.exported.webp" width="480" alt="mock hc einvoice.exported"></td>
+<td><img src="app-captures/hc/einvoice.exported.webp" width="480" alt="app hc einvoice.exported"></td>
 </tr>
 </table>
 
@@ -2118,15 +2148,15 @@ SSIM 0.5170
 </tr>
 </table>
 
-## hc / einvoice.exported
+## hc / einvoice.export
 
-SSIM 0.5197
+SSIM 0.5219
 
 <table>
 <tr><th>Mock</th><th>App</th></tr>
 <tr>
-<td><img src="mock-v2/captures/states/hc/einvoice.exported.webp" width="480" alt="mock hc einvoice.exported"></td>
-<td><img src="app-captures/hc/einvoice.exported.webp" width="480" alt="app hc einvoice.exported"></td>
+<td><img src="mock-v2/captures/states/hc/einvoice.export.webp" width="480" alt="mock hc einvoice.export"></td>
+<td><img src="app-captures/hc/einvoice.export.webp" width="480" alt="app hc einvoice.export"></td>
 </tr>
 </table>
 
@@ -2250,18 +2280,6 @@ SSIM 0.5311
 </tr>
 </table>
 
-## hc / einvoice.export
-
-SSIM 0.5314
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/hc/einvoice.export.webp" width="480" alt="mock hc einvoice.export"></td>
-<td><img src="app-captures/hc/einvoice.export.webp" width="480" alt="app hc einvoice.export"></td>
-</tr>
-</table>
-
 ## hc / balance-sheet.detailed
 
 SSIM 0.5321
@@ -2283,6 +2301,18 @@ SSIM 0.5323
 <tr>
 <td><img src="mock-v2/captures/states/hc/sales-invoice.as-voucher.webp" width="480" alt="mock hc sales-invoice.as-voucher"></td>
 <td><img src="app-captures/hc/sales-invoice.as-voucher.webp" width="480" alt="app hc sales-invoice.as-voucher"></td>
+</tr>
+</table>
+
+## hc / einvoice.export-cancel
+
+SSIM 0.5340
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/hc/einvoice.export-cancel.webp" width="480" alt="mock hc einvoice.export-cancel"></td>
+<td><img src="app-captures/hc/einvoice.export-cancel.webp" width="480" alt="app hc einvoice.export-cancel"></td>
 </tr>
 </table>
 
@@ -3510,6 +3540,18 @@ SSIM 0.5859
 </tr>
 </table>
 
+## light / einvoice.exported-cancel
+
+SSIM 0.5865
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/light/einvoice.exported-cancel.webp" width="480" alt="mock light einvoice.exported-cancel"></td>
+<td><img src="app-captures/light/einvoice.exported-cancel.webp" width="480" alt="app light einvoice.exported-cancel"></td>
+</tr>
+</table>
+
 ## dark / bank.ai-suggestions
 
 SSIM 0.5865
@@ -3978,6 +4020,18 @@ SSIM 0.5956
 </tr>
 </table>
 
+## light / einvoice.exported
+
+SSIM 0.5959
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/light/einvoice.exported.webp" width="480" alt="mock light einvoice.exported"></td>
+<td><img src="app-captures/light/einvoice.exported.webp" width="480" alt="app light einvoice.exported"></td>
+</tr>
+</table>
+
 ## hc / tds.tcs-details
 
 SSIM 0.5959
@@ -4314,18 +4368,6 @@ SSIM 0.6016
 </tr>
 </table>
 
-## light / einvoice.exported
-
-SSIM 0.6021
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/light/einvoice.exported.webp" width="480" alt="mock light einvoice.exported"></td>
-<td><img src="app-captures/light/einvoice.exported.webp" width="480" alt="app light einvoice.exported"></td>
-</tr>
-</table>
-
 ## hc / payroll.form138-written
 
 SSIM 0.6021
@@ -4455,6 +4497,30 @@ SSIM 0.6043
 <tr>
 <td><img src="mock-v2/captures/states/hc/sales-invoice.multi-user.webp" width="480" alt="mock hc sales-invoice.multi-user"></td>
 <td><img src="app-captures/hc/sales-invoice.multi-user.webp" width="480" alt="app hc sales-invoice.multi-user"></td>
+</tr>
+</table>
+
+## dark / einvoice.exported-cancel
+
+SSIM 0.6045
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/dark/einvoice.exported-cancel.webp" width="480" alt="mock dark einvoice.exported-cancel"></td>
+<td><img src="app-captures/dark/einvoice.exported-cancel.webp" width="480" alt="app dark einvoice.exported-cancel"></td>
+</tr>
+</table>
+
+## light / einvoice.export-cancel
+
+SSIM 0.6046
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/light/einvoice.export-cancel.webp" width="480" alt="mock light einvoice.export-cancel"></td>
+<td><img src="app-captures/light/einvoice.export-cancel.webp" width="480" alt="app light einvoice.export-cancel"></td>
 </tr>
 </table>
 
@@ -4674,6 +4740,18 @@ SSIM 0.6081
 </tr>
 </table>
 
+## light / einvoice.export
+
+SSIM 0.6085
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/light/einvoice.export.webp" width="480" alt="mock light einvoice.export"></td>
+<td><img src="app-captures/light/einvoice.export.webp" width="480" alt="app light einvoice.export"></td>
+</tr>
+</table>
+
 ## light / sales-invoice.save-confirm
 
 SSIM 0.6087
@@ -4854,6 +4932,18 @@ SSIM 0.6125
 </tr>
 </table>
 
+## dark / einvoice.export-cancel
+
+SSIM 0.6125
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/dark/einvoice.export-cancel.webp" width="480" alt="mock dark einvoice.export-cancel"></td>
+<td><img src="app-captures/dark/einvoice.export-cancel.webp" width="480" alt="app dark einvoice.export-cancel"></td>
+</tr>
+</table>
+
 ## dark / payroll.salary-copy
 
 SSIM 0.6126
@@ -4899,18 +4989,6 @@ SSIM 0.6131
 <tr>
 <td><img src="mock-v2/captures/states/hc/keys.standard.webp" width="480" alt="mock hc keys.standard"></td>
 <td><img src="app-captures/hc/keys.standard.webp" width="480" alt="app hc keys.standard"></td>
-</tr>
-</table>
-
-## light / einvoice.export
-
-SSIM 0.6131
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/light/einvoice.export.webp" width="480" alt="mock light einvoice.export"></td>
-<td><img src="app-captures/light/einvoice.export.webp" width="480" alt="app light einvoice.export"></td>
 </tr>
 </table>
 
@@ -5202,6 +5280,18 @@ SSIM 0.6183
 </tr>
 </table>
 
+## dark / einvoice.exported
+
+SSIM 0.6185
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/dark/einvoice.exported.webp" width="480" alt="mock dark einvoice.exported"></td>
+<td><img src="app-captures/dark/einvoice.exported.webp" width="480" alt="app dark einvoice.exported"></td>
+</tr>
+</table>
+
 ## dark / import.pulled-again
 
 SSIM 0.6191
@@ -5235,6 +5325,18 @@ SSIM 0.6192
 <tr>
 <td><img src="mock-v2/captures/states/light/import.no-company.webp" width="480" alt="mock light import.no-company"></td>
 <td><img src="app-captures/light/import.no-company.webp" width="480" alt="app light import.no-company"></td>
+</tr>
+</table>
+
+## dark / einvoice.export
+
+SSIM 0.6194
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/dark/einvoice.export.webp" width="480" alt="mock dark einvoice.export"></td>
+<td><img src="app-captures/dark/einvoice.export.webp" width="480" alt="app dark einvoice.export"></td>
 </tr>
 </table>
 
@@ -5583,30 +5685,6 @@ SSIM 0.6245
 <tr>
 <td><img src="mock-v2/captures/states/hc/bank.brs.webp" width="480" alt="mock hc bank.brs"></td>
 <td><img src="app-captures/hc/bank.brs.webp" width="480" alt="app hc bank.brs"></td>
-</tr>
-</table>
-
-## dark / einvoice.exported
-
-SSIM 0.6245
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/dark/einvoice.exported.webp" width="480" alt="mock dark einvoice.exported"></td>
-<td><img src="app-captures/dark/einvoice.exported.webp" width="480" alt="app dark einvoice.exported"></td>
-</tr>
-</table>
-
-## dark / einvoice.export
-
-SSIM 0.6246
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/dark/einvoice.export.webp" width="480" alt="mock dark einvoice.export"></td>
-<td><img src="app-captures/dark/einvoice.export.webp" width="480" alt="app dark einvoice.export"></td>
 </tr>
 </table>
 

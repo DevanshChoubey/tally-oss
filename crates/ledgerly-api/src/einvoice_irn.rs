@@ -855,7 +855,7 @@ impl Api {
     }
 
     /// Why the IRN of `id` cannot be cancelled now, or the IRN and the time.
-    fn cancel_check(
+    pub(crate) fn cancel_check(
         &self,
         id: VoucherId,
         remark: &str,

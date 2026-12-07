@@ -1375,30 +1375,43 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   pending (missing information, with an IRN, mismatched, cancelled) is left out with its reason and
   the rest are written; a file already in the folder is kept (`ledgerly-api/tests/s48_einvoice_bulk_export.rs`,
   `ledgerly-app/tests/s48_einvoice_export_screen.rs`, mock `einvoice.export`, `einvoice.exported`).
-- **DELIBERATE** one JSON file per invoice, named by its number (`/` and other characters made
-  `_`), with the same JSON as the single export: neither the product's page nor the IRP's bulk
-  generation page (einvoice6.gst.gov.in/content/kb/bulk-generation-cancellation/, read 2026-12-07)
-  gives the layout of a file holding several invoices (the IRP offers a "Sample JSON" download,
-  not fetched), and the two disagree on the size limit (product: split under 2 MB; IRP page: "should
-  not exceed 1MB"); one invoice is far under either. **FIX** several invoices in one file: the
-  source is now read (round s49, files from einvoice1.gst.gov.in/Documents/, read 2026-12-07, as
-  data): `EINVOICE_SCHEMA.xlsx`, sheet "Schema" is titled "E-Invoice Bulk JSON Schema" and gives one
-  invoice object (required Version, TranDtls, DocDtls, SellerDtls, BuyerDtls, ItemList, ValDtls),
-  and sheet "Sample JSON" wraps that object in a JSON array (`[{ "Version":"1.1", ... }]`); the
-  NIC bulk tool manual (`UserManual_BulkE_invoiceGenerationtool.pdf` v1.01, p. 15) says the
-  prepared file contains "details of the multiple invoices" and must be "not more than 2MB". So a
-  bulk file is an array of the single export's objects; the size limit still disagrees with the
-  IRP page's 1 MB, so files would be split to stay under 1 MB, which meets both. Not built yet:
-  queued (round s50), with the per-invoice files kept until then.
-- **FIX** the bulk cancellation file the product's list also exports: the layout is now read
-  (round s49): `EINVOICE_CANCEL_SCHEMA.xlsx`, sheet "Schema", "E-Invoice Bulk Cancel Schema": an
-  object with `Version` (string, 4 to 10 characters) and `Canceldtls`, an array of objects with
-  `Irn` (64 characters), `CnlRsn` and `CnlRem`, `Irn` and `CnlRsn` required; sheet "E-Invoice
-  Attributes": CnlRsn String(1), CnlRem String(100) optional, Version sample "1.01"; sheet "Master
-  Codes": 1 Duplicate, 2 Data Entry Mistake; sheet "Validations": no cancel beyond 24 hours, nor
-  with an active e-way bill, nor by anyone but the supplier. The manual (p. 19) gives the upload's
-  limit, 2 MB. Not built yet: queued (round s50); cancel an IRN with Alt+Q meanwhile. The Version
-  to write is only a sample value ("1.01"), not a rule: the build must say so or find the rule.
+- **FIXED (round s50)** several invoices in one file: the export writes the invoices pending
+  generation into one JSON array file, each element the single export's object; the NIC's
+  `EINVOICE_SCHEMA.xlsx` (files from einvoice1.gst.gov.in/Documents/, read 2026-12-07 as data),
+  sheet "Sample JSON", wraps the invoice object in a JSON array (`[{ "Version":"1.1", ... }]`),
+  and the bulk tool manual (`UserManual_BulkE_invoiceGenerationtool.pdf` v1.01, p. 15) says the
+  prepared file holds "details of the multiple invoices" (`ledgerly-api/tests/s48_einvoice_bulk_export.rs`,
+  `ledgerly-app/tests/s48_einvoice_export_screen.rs`, mock `einvoice.export`, `einvoice.exported`).
+  The s48 per-invoice files (`SI_0002.json`) are gone; those tests' assertions changed with it.
+- **DELIBERATE** a file holds at most 1,000,000 bytes and the next invoices go into a new one; an
+  invoice over that alone is not written, with the reason. The product splits "under 2 MB"
+  (help.tallysolutions.com/generate-e-invoice-offline-tallyhelp/, read 2026-12-07) and the manual
+  allows 2 MB (pp. 15, 19), but the IRP's page says a file "should not exceed 1MB"
+  (einvoice6.gst.gov.in/content/kb/bulk-generation-cancellation/, read 2026-12-07); 1,000,000
+  bytes meets every reading. The file names are Ledgerly's own: `e-invoices-` or `irn-cancel-`,
+  the export's time (`YYYYMMDD-HHMMSS`, India time) and the file's number; when one is already in
+  the folder, nothing of the export is written.
+- **FIXED (round s50)** the bulk cancellation file: Space also marks an invoice with an IRN (IRN
+  Generated, or a mismatch with its QR code), Ctrl+E lines the marked ones up for cancellation
+  beside the invoices pending generation, as the product's Send for e-Invoicing lists the
+  transactions "pending for generation and cancellation" and Offline Export counts both (same page;
+  help.tallysolutions.com/cancel-irn-e-invoice-offline-tallyhelp/, read 2026-12-07: the file goes to
+  e-Invoice > Bulk IRN Cancel). The card asks the reason and a remark. The file is the NIC's
+  `EINVOICE_CANCEL_SCHEMA.xlsx`, sheet "Schema" ("E-Invoice Bulk Cancel Schema"):
+  `{"Version", "Canceldtls":[{"Irn","CnlRsn","CnlRem"}]}`; `CnlRem` is optional (sheet "E-Invoice
+  Attributes", 0..1) and left out when empty; the reasons are 1 Duplicate and 2 Data Entry Mistake
+  only (sheet "Master Codes"; "Validations" 4), so 3 and 4 are refused for this file. An IRN past
+  24 hours or with an active e-way bill ("Validations" 1 and 3) is left out with the reason.
+  Writing the file records nothing: the cancellation is recorded on the voucher (Alt+Q) once the
+  IRP has done it (`ledgerly-api/tests/s50_irn_bulk_cancel.rs`,
+  `ledgerly-app/tests/s50_einvoice_cancel_export.rs`, mock `einvoice.export-cancel`,
+  `einvoice.exported-cancel`). The workbook's "Sample JSON" sheet shows one bare request without
+  `Version` or `Canceldtls`: that is the single request, not the bulk file.
+- **DELIBERATE** the bulk cancel file's `Version` is `"1.01"`, the Attributes sheet's sample data:
+  the only value the NIC gives, not a rule it states (the Schema sheet's minLength 4 also rules out
+  the generation file's `"1.1"`). Which rows Space marks for cancellation is Ledgerly's own: the
+  product's pending-cancellation list comes from vouchers cancelled in it, which these books keep
+  as recorded events instead; with nothing marked, Ctrl+E never lines up a cancellation.
 - **FIX** the export is not recorded, so the e-Invoice report has no Exported section (the product
   lists exported vouchers there, "For IRN generation", same page): an exported invoice stays under
   Pending until its IRN is recorded (Ctrl+O or Alt+S).

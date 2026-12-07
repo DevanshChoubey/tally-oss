@@ -288,4 +288,6 @@ Coordinator ruling (2026-12-07): a table that scrolls sideways keeps the ledger'
 | Bank reconciliation, Alt+C on a line a saved rule fits: the voucher from the line with the rule's ledger filled in and the rule named | bank.rule-voucher | built (s48_bank_rules_screen; app capture) |
 | Bank reconciliation, Alt+R: the saved rules in order, a new rule (pattern, which lines, ledger), Ctrl+A adds, Alt+D removes | bank.rules | built (s48_bank_rules_screen; app capture) |
 | e-Invoice, Space marks pending invoices and Ctrl+E opens the export card (count, numbers, folder) | einvoice.export | built (s48_einvoice_export_screen; app capture) |
-| e-Invoice, Ctrl+A exports one JSON file per invoice to the folder and lists each file or why not | einvoice.exported | built (s48_einvoice_export_screen, s48_einvoice_bulk_export; app capture) |
+| e-Invoice, Ctrl+A exports the invoices into one JSON array file (split at 1,000,000 bytes) and lists each file or why not | einvoice.exported | built (s48_einvoice_export_screen, s48_einvoice_bulk_export; app capture) |
+| e-Invoice, a pending invoice and an IRN marked: the card lines up generation and cancellation, with the cancel reason (1 or 2) and remark | einvoice.export-cancel | built (s50_einvoice_cancel_export; app capture) |
+| e-Invoice, Ctrl+A writes the generation file and the IRP's bulk cancel file; nothing is recorded | einvoice.exported-cancel | built (s50_einvoice_cancel_export, s50_irn_bulk_cancel; app capture) |

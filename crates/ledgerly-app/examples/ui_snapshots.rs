@@ -703,6 +703,11 @@ enum Fixture {
     /// from the IRP response ([`sample_irn_response`]): the mock's `einvoice.default` and
     /// `einvoice.settings` (index.html, the e-Invoice screen's comment).
     GodavariEInvoicing,
+    /// [`Fixture::GodavariEInvoicing`] with SI/0417's IRN recorded by hand at 09:12 IST on the
+    /// sample's today, within 24 hours of the capture clock, so it can be exported for the IRP's
+    /// bulk cancellation (round s50): the mock's `einvoice.export-cancel` and
+    /// `einvoice.exported-cancel`.
+    GodavariEInvoicingCancel,
     /// The sample company with the assistant attached (later release): the fixed-answers test
     /// provider, never a real model, and one bill-photo draft stored as the bill reader would
     /// store it ([`godavari_assistant_file`]). Shown only on shots taken with [`Shot::ai_on`].
@@ -945,6 +950,7 @@ impl Fixture {
             Fixture::GodavariIrnMismatch => Some(godavari_irn_file(dir, false)),
             Fixture::GodavariIrnCancelled => Some(godavari_irn_file(dir, true)),
             Fixture::GodavariEInvoicing => Some(godavari_einvoicing_file(dir)),
+            Fixture::GodavariEInvoicingCancel => Some(godavari_einvoicing_cancel_file(dir)),
             Fixture::GodavariShortStock => Some(godavari_short_stock_file(dir)),
             Fixture::GodavariGodowns => Some(godavari_godowns_file(dir)),
             Fixture::GodavariFactory => Some(godavari_factory_file(dir)),
@@ -1157,6 +1163,7 @@ impl Fixture {
                     | Fixture::GodavariIrnMismatch
                     | Fixture::GodavariIrnCancelled
                     | Fixture::GodavariEInvoicing
+                    | Fixture::GodavariEInvoicingCancel
                     | Fixture::GodavariShortStock
                     | Fixture::GodavariGodowns
                     | Fixture::GodavariFactory
@@ -1313,6 +1320,7 @@ impl Fixture {
             | Fixture::GodavariIrnMismatch
             | Fixture::GodavariIrnCancelled
             | Fixture::GodavariEInvoicing
+            | Fixture::GodavariEInvoicingCancel
             | Fixture::GodavariHeld
             | Fixture::GodavariNo2b
             | Fixture::GodavariEncryptedBackup
@@ -2302,6 +2310,32 @@ fn godavari_einvoicing_file(dir: &Path) -> Api {
     match api.set_einvoice_applicable_from(Some(time::macros::date!(2026 - 11 - 01))) {
         Ok(ledgerly_core::Outcome::Value(())) => {}
         other => panic!("the e-invoicing date was not set: {other:?}"),
+    }
+    api
+}
+
+/// [`Fixture::GodavariEInvoicingCancel`]: SI/0417's IRN (a fixture value) recorded by hand,
+/// acknowledged at 09:12 IST on the sample's today; the capture clock is 10:00 IST.
+fn godavari_einvoicing_cancel_file(dir: &Path) -> Api {
+    let mut api = godavari_einvoicing_file(dir);
+    let id = match api.einvoice_voucher("INV", "SI/0417") {
+        Ok(ledgerly_core::Outcome::Value(id)) => id,
+        other => panic!("SI/0417 is not in the sample: {other:?}"),
+    };
+    let ist = time::UtcOffset::from_hms(5, 30, 0).unwrap();
+    let ack = ledgerly_sample::today()
+        .unwrap()
+        .with_hms(9, 12, 0)
+        .unwrap()
+        .assume_offset(ist);
+    match api.record_irn_manual(
+        id,
+        "4b1f0c9e2d7a6b5c8e3f1a0d9c2b7e6f5a4d3c2b1a0f9e8d7c6b5a4f3e2d1c0b",
+        112_610_000_002_399,
+        ack,
+    ) {
+        Ok(ledgerly_core::Outcome::Value(())) => {}
+        other => panic!("SI/0417's IRN was not recorded: {other:?}"),
     }
     api
 }
@@ -6938,6 +6972,34 @@ fn light_shots() -> Vec<Shot> {
             .press(&[(Key::Space, NONE)])
             .press(&[(Key::E, Modifiers::COMMAND)])
             .press(&[(Key::End, NONE)])
+            .type_text("/e-invoice")
+            .app(empty_einvoice_out)
+            .press(&[(Key::A, Modifiers::COMMAND)])
+            .wait(30)
+            .expect("e-Invoice", None),
+        // Round s50: Space marks SI/0405 (pending) and SI/0417 (its IRN recorded at 09:12 today),
+        // Ctrl+E lines up one for generation and one for cancellation, with the reason and remark.
+        shot("einvoice.export-cancel", &[palette])
+            .on(Fixture::GodavariEInvoicingCancel)
+            .query("e-Invoice")
+            .then(&[(Key::Enter, NONE)])
+            .wait(30)
+            .press(&[(Key::J, NONE), (Key::Space, NONE)])
+            .press(&[(Key::J, NONE), (Key::J, NONE), (Key::Space, NONE)])
+            .press(&[(Key::E, Modifiers::COMMAND)])
+            .type_text("Entered twice")
+            .expect_bar("e-Invoice", "Export for upload"),
+        // The two exported to ~/Documents/e-invoice: the generation file and the bulk cancel file.
+        shot("einvoice.exported-cancel", &[palette])
+            .on(Fixture::GodavariEInvoicingCancel)
+            .query("e-Invoice")
+            .then(&[(Key::Enter, NONE)])
+            .wait(30)
+            .press(&[(Key::J, NONE), (Key::Space, NONE)])
+            .press(&[(Key::J, NONE), (Key::J, NONE), (Key::Space, NONE)])
+            .press(&[(Key::E, Modifiers::COMMAND)])
+            .type_text("Entered twice")
+            .press(&[(Key::Tab, NONE), (Key::End, NONE)])
             .type_text("/e-invoice")
             .app(empty_einvoice_out)
             .press(&[(Key::A, Modifiers::COMMAND)])

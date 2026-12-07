@@ -1110,14 +1110,28 @@
    "kind": "happy",
    "hash": "screen=einvoice&state=export",
    "title": "e-Invoice report, offline export",
-   "description": "Space marks pending invoices; Ctrl+E asks to export the marked ones (all pending when none is marked), one e-invoice JSON file each, to a folder; Ctrl+A exports."
+   "description": "Space marks pending invoices (and IRNs to cancel); Ctrl+E asks to export the marked ones (all pending generation when none is marked) to a folder, all in one JSON array file for the IRP's bulk upload (a new file after each 1,000,000 bytes); Ctrl+A exports."
   },
   {
    "id": "einvoice.exported",
    "kind": "happy",
    "hash": "screen=einvoice&state=exported",
    "title": "e-Invoice report, exported",
-   "description": "The export wrote one JSON file per invoice that maps and lists any it could not write with the reason; the files go to the IRP's bulk upload page."
+   "description": "The export wrote the invoices that map into one JSON array file (the NIC's bulk layout) and lists any it could not write with the reason; the file goes to the IRP's bulk upload page."
+  },
+  {
+   "id": "einvoice.export-cancel",
+   "kind": "happy",
+   "hash": "screen=einvoice&state=export-cancel",
+   "title": "e-Invoice report, offline export with a cancellation",
+   "description": "Space marked SI/0405, pending, and SI/0417, whose IRN was recorded at 09:12 today: the card lines up one for IRN generation and one for cancellation, and asks the cancel reason (1 Duplicate or 2 Data Entry Mistake, the bulk file's only codes) and an optional remark of up to 100 characters."
+  },
+  {
+   "id": "einvoice.exported-cancel",
+   "kind": "happy",
+   "hash": "screen=einvoice&state=exported-cancel",
+   "title": "e-Invoice report, exported with a cancellation",
+   "description": "The export wrote the generation file and the IRP's bulk cancel file ({Version, Canceldtls}); the IRN is cancelled in the books only when it is recorded after the IRP has cancelled it."
   },
   {
    "id": "einvoice.settings",

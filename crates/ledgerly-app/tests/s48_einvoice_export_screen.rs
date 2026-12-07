@@ -7,8 +7,9 @@
 //! folder; <https://help.tallysolutions.com/generate-e-invoice-offline-tallyhelp/>, read
 //! 2026-12-07); the words and keys are the mock's `einvoice.export` and `einvoice.exported`
 //! (design/mock-v2/index.html). The fixture's SI/0001 and SI/0002 are October sales to a
-//! registered buyer with no IRN: both pending. A file is named by the number with `/` made `_`
-//! (`ledgerly-api` `einvoice_export.rs`).
+//! registered buyer with no IRN: both pending. Round s50: the invoices go into one JSON array file
+//! named by the export's time (`ledgerly-api` `einvoice_export.rs`, the NIC's bulk layout), so the
+//! clock is fixed at 7 Oct 2026 10:15:00 IST.
 
 #![allow(
     clippy::unwrap_used,
@@ -81,6 +82,9 @@ fn opened_with(
 fn opened() -> (tempfile::TempDir, EInvoiceScreen, AppCtx, egui::Context) {
     opened_with(|api, _| {
         ok(api.set_einvoice_applicable_from(Some(date!(2026 - 04 - 01))));
+        api.set_clock(ledgerly_core::Clock::Fixed(time::macros::datetime!(
+            2026-10-07 10:15:00 +05:30
+        )));
     })
 }
 
@@ -149,15 +153,18 @@ fn ctrl_e_with_nothing_marked_exports_every_pending_invoice() {
     );
     assert!(screen.export_form().is_none());
     let view = screen.exported().unwrap();
+    // Round s50 changed these assertions (they were `SI_0001.json` and `SI_0002.json`, a file
+    // each): both invoices are in the export's one bulk file (module docs).
+    let name = "e-invoices-20261007-101500-1.json";
     assert_eq!(
         view.rows,
         vec![
-            ("SI/0001".to_owned(), "SI_0001.json".to_owned()),
-            ("SI/0002".to_owned(), "SI_0002.json".to_owned()),
+            ("SI/0001".to_owned(), name.to_owned()),
+            ("SI/0002".to_owned(), name.to_owned()),
         ]
     );
-    assert!(folder.join("SI_0001.json").is_file());
-    assert!(folder.join("SI_0002.json").is_file());
+    assert!(folder.join(name).is_file());
+    assert_eq!(std::fs::read_dir(&folder).unwrap().count(), 1);
 }
 
 #[test]

@@ -31,7 +31,9 @@ use std::collections::BTreeSet;
 use std::path::PathBuf;
 
 use egui::{Key, Modifiers, Rect, RichText, Ui, pos2, vec2};
-use ledgerly_api::{Api, BulkOutcome, EInvoiceReport, EInvoiceRow, EInvoiceSection};
+use ledgerly_api::{
+    Api, BulkOutcome, EInvoiceReport, EInvoiceRow, EInvoiceSection, IrnCancelReason,
+};
 use ledgerly_core::{Date, Outcome, Period, VoucherId};
 
 use crate::i18n::{t, tf};
@@ -225,12 +227,19 @@ impl EInvoiceScreen {
         self.exported.as_ref()
     }
 
-    /// Space: marks or unmarks the invoice on the cursor, when it is pending generation.
+    /// Space: marks or unmarks the invoice on the cursor, when it is pending generation or has
+    /// an IRN to cancel (IRN Generated, or a mismatch with its QR code; round s50).
     fn toggle_mark(&mut self) {
         let Some(row) = self.rows().get(self.selected) else {
             return;
         };
-        if row.section != EInvoiceSection::Pending {
+        let markable = match row.section {
+            EInvoiceSection::Pending
+            | EInvoiceSection::IrnGenerated
+            | EInvoiceSection::Mismatch => true,
+            EInvoiceSection::MissingInformation | EInvoiceSection::IrnCancelled => false,
+        };
+        if !markable {
             self.note = Some((NoteKind::Warn, t("einvoice.export.not_pending")));
             return;
         }
@@ -240,7 +249,8 @@ impl EInvoiceScreen {
         }
     }
 
-    /// Ctrl+E: opens the export card for the marked invoices, or every pending one.
+    /// Ctrl+E: opens the export card for the marked invoices, or every pending one; marked
+    /// invoices with an IRN are lined up for cancellation (never when none is marked).
     fn open_export(&mut self) {
         let marked = self.marked();
         let pending: Vec<(VoucherId, String)> = self
@@ -250,7 +260,19 @@ impl EInvoiceScreen {
             .filter(|r| marked.is_empty() || marked.contains(&r.voucher))
             .map(|r| (r.voucher, r.number.clone()))
             .collect();
-        if pending.is_empty() {
+        let cancels: Vec<(VoucherId, String)> = self
+            .rows()
+            .iter()
+            .filter(|r| {
+                matches!(
+                    r.section,
+                    EInvoiceSection::IrnGenerated | EInvoiceSection::Mismatch
+                )
+            })
+            .filter(|r| marked.contains(&r.voucher))
+            .map(|r| (r.voucher, r.number.clone()))
+            .collect();
+        if pending.is_empty() && cancels.is_empty() {
             self.note = Some((NoteKind::Warn, t("einvoice.export.none")));
             return;
         }
@@ -259,11 +281,20 @@ impl EInvoiceScreen {
             .as_ref()
             .map_or_else(default_folder, |f| f.folder.clone());
         let (ids, numbers) = pending.into_iter().unzip();
+        let (cancels, cancel_numbers) = cancels.into_iter().unzip();
+        let (reason, remark) = self.export.as_ref().map_or_else(
+            || (IrnCancelReason::Duplicate, String::new()),
+            |f| (f.reason, f.remark.clone()),
+        );
         self.export = Some(ExportForm {
             ids,
             numbers,
             folder,
             marked: !marked.is_empty(),
+            cancels,
+            cancel_numbers,
+            reason,
+            remark,
         });
         self.form = None;
         self.export_error = None;
@@ -282,11 +313,30 @@ impl EInvoiceScreen {
         let folder = crate::ui::shown_path::typed_path(typed);
         self.export_shown = shown_path(&folder);
         let ids = form.ids.clone();
+        let cancels = form.cancels.clone();
+        let (reason, remark) = (form.reason, form.remark.trim().to_owned());
         let (from, to) = (self.period.from(), self.period.to());
         self.export_error = None;
         self.export_job.start(worker, move |api: &mut Api| {
-            api.export_einvoices(from, to, &ids, &folder)
-                .map_err(|e| e.to_string())
+            let generated = if ids.is_empty() {
+                Vec::new()
+            } else {
+                match api.export_einvoices(from, to, &ids, &folder) {
+                    Err(e) => return Err(e.to_string()),
+                    Ok(Outcome::Unsupported(u)) => return Ok(Outcome::Unsupported(u)),
+                    Ok(Outcome::Value(rows)) => rows,
+                }
+            };
+            let cancelled = if cancels.is_empty() {
+                Vec::new()
+            } else {
+                match api.export_irn_cancellations(from, to, &cancels, reason, &remark, &folder) {
+                    Err(e) => return Err(e.to_string()),
+                    Ok(Outcome::Unsupported(u)) => return Ok(Outcome::Unsupported(u)),
+                    Ok(Outcome::Value(rows)) => rows,
+                }
+            };
+            Ok(Outcome::Value((generated, cancelled)))
         });
     }
 
@@ -299,12 +349,16 @@ impl EInvoiceScreen {
             Done::Ready(Ok(Outcome::Unsupported(u))) => {
                 self.export_error = Some(tf("einvoice.export.failed", &[("why", &u.reason)]));
             }
-            Done::Ready(Ok(Outcome::Value(rows))) => {
+            Done::Ready(Ok(Outcome::Value((generated, cancelled)))) => {
                 self.export = None;
                 self.marked.clear();
                 self.note = None;
                 self.bulk = None;
-                self.exported = Some(einvoice_export::export_view(&self.export_shown, &rows));
+                self.exported = Some(einvoice_export::export_view(
+                    &self.export_shown,
+                    &generated,
+                    &cancelled,
+                ));
             }
         }
     }

@@ -1,26 +1,46 @@
 //! E-invoices exported for the IRP's bulk upload (round s48), from the e-Invoice report's list of
-//! invoices pending generation.
+//! invoices pending generation, and IRNs exported for the IRP's bulk cancellation (round s50).
 //!
 //! The accounting product's offline export
 //! (<https://help.tallysolutions.com/generate-e-invoice-offline-tallyhelp/>, read 2026-12-07):
-//! Send for e-Invoicing lists the transactions "pending for generation", the user selects some,
-//! Offline Export shows how many are queued, and the JSON files are saved to a chosen folder; the
-//! user uploads them on the IRP. The IRP's bulk generation page
-//! (<https://einvoice6.gst.gov.in/content/kb/bulk-generation-cancellation/>, read 2026-12-07) takes
-//! "valid JSON" files of at most 1 MB. Neither page gives the layout of a file holding several
-//! invoices, so each invoice is written to its own file with the JSON of [`Api::einvoice_json`]
-//! (one invoice is far under 1 MB). The file name is Ledgerly's own: the voucher number with every
-//! character but letters, digits and `-` made `_`, then `.json`.
+//! Send for e-Invoicing lists the transactions "pending for generation and cancellation", the
+//! user selects some, Offline Export shows how many are lined up for IRN generation and
+//! cancellation, and the JSON files are saved to a chosen folder; the user uploads them on the IRP
+//! (e-Invoice > Bulk Upload, and e-Invoice > Bulk IRN Cancel:
+//! <https://help.tallysolutions.com/cancel-irn-e-invoice-offline-tallyhelp/>, read 2026-12-07).
 //!
-//! Only an invoice the report lists as pending generation is written; any other is left out with
-//! the reason, and the rest are still written. A file already in the folder is never overwritten.
-//! Nothing is sent anywhere, and the export is not recorded in the books.
+//! The layouts are the NIC's (files from einvoice1.gst.gov.in/Documents/, read 2026-12-07 as data):
+//! - generation: `EINVOICE_SCHEMA.xlsx`, sheet "Sample JSON", is a JSON array of invoice objects,
+//!   each the single export's object ([`Api::einvoice_json`]); the bulk tool manual
+//!   (`UserManual_BulkE_invoiceGenerationtool.pdf` v1.01, p. 15) says the file holds "details of
+//!   the multiple invoices";
+//! - cancellation: `EINVOICE_CANCEL_SCHEMA.xlsx`, sheet "Schema" ("E-Invoice Bulk Cancel
+//!   Schema"), an object with `Version` and `Canceldtls`, an array of `{Irn, CnlRsn, CnlRem}`;
+//!   `CnlRem` is optional (sheet "E-Invoice Attributes", 0..1) and left out when empty; the reason
+//!   codes are 1 Duplicate and 2 Data Entry Mistake only (sheet "Master Codes", and "Validations"
+//!   4). `Version` is written as `"1.01"`, the Attributes sheet's sample data: the only value the
+//!   NIC gives, not a rule it states. (That workbook's "Sample JSON" sheet shows the single
+//!   request, without the wrapper.)
+//!
+//! Size: the product splits its files under 2 MB, the manual allows 2 MB an upload (pp. 15, 19), and
+//! the IRP's page (<https://einvoice6.gst.gov.in/content/kb/bulk-generation-cancellation/>, read
+//! 2026-12-07) says a file "should not exceed 1MB". A file here holds at most 1,000,000 bytes,
+//! which meets every reading; an invoice over that alone is not written.
+//!
+//! File names are Ledgerly's own: `e-invoices-` or `irn-cancel-`, the export's time
+//! (`YYYYMMDD-HHMMSS`, India time), and the file's number from 1. A file already in the folder is
+//! never overwritten: then nothing of that export is written. Only an invoice the report lists as
+//! pending generation is exported for generation, and only one with an IRN the IRP still cancels
+//! (24 hours, no active e-way bill: [`Api::irn_cancel_json`]) for cancellation; any other is left
+//! out with the reason. Nothing is sent anywhere, and nothing is recorded in the books.
 
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
 use ledgerly_core::{Date, Outcome, VoucherId};
+use ledgerly_model::edoc::IrnCancelReason;
 
+use crate::einvoice_irn::IST;
 use crate::einvoice_report::EInvoiceSection;
 use crate::error::ApiError;
 use crate::facade::Api;
@@ -45,24 +65,50 @@ pub struct EInvoiceExportRow {
     pub result: EInvoiceExportResult,
 }
 
-/// The file name of voucher number `number` (module docs).
-fn file_name(number: &str) -> String {
-    let stem: String = number
-        .chars()
-        .map(|c| {
-            if c.is_ascii_alphanumeric() || c == '-' {
-                c
-            } else {
-                '_'
+/// The most bytes a file holds (module docs).
+const FILE_LIMIT: usize = 1_000_000;
+
+/// The bulk cancel file's `Version` (module docs).
+const CANCEL_VERSION: &str = "1.01";
+
+/// The file each of `bodies` goes into, from 0, when files are `overhead` bytes of wrapper plus the
+/// bodies joined by `,` and hold at most `limit` bytes; `None` for a body too big alone.
+fn pack(bodies: &[String], overhead: usize, limit: usize) -> Vec<Option<usize>> {
+    let mut out = Vec::with_capacity(bodies.len());
+    let mut file: usize = 0;
+    let mut size: Option<usize> = None;
+    for body in bodies {
+        let alone = overhead.saturating_add(body.len());
+        if alone > limit {
+            out.push(None);
+            continue;
+        }
+        size = match size {
+            None => Some(alone),
+            Some(now) if now.saturating_add(1).saturating_add(body.len()) <= limit => {
+                Some(now.saturating_add(1).saturating_add(body.len()))
             }
-        })
-        .collect();
-    format!("{stem}.json")
+            Some(_) => {
+                file = file.saturating_add(1);
+                Some(alone)
+            }
+        };
+        out.push(Some(file));
+    }
+    out
+}
+
+/// One row on its way into a file: its voucher, number and body, or why it is left out.
+struct Pending {
+    voucher: VoucherId,
+    number: String,
+    body: Result<String, String>,
 }
 
 impl Api {
     /// Writes the e-invoice JSON of each voucher of `ids` the e-invoice report of `from` to `to`
-    /// lists as pending generation to its own file in `folder`, in the order given (module docs).
+    /// lists as pending generation into the bulk files of an export to `folder`, in the order
+    /// given (module docs).
     ///
     /// `Unsupported` when `folder` is not an existing folder, or as [`Api::einvoice_report`].
     ///
@@ -86,16 +132,13 @@ impl Api {
             Outcome::Value(r) => r,
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
         };
-        let mut out = Vec::with_capacity(ids.len());
+        let mut rows = Vec::with_capacity(ids.len());
         for &id in ids {
             let Some(row) = report.rows.iter().find(|r| r.voucher == id) else {
-                let number = self.voucher_number_or_id(id)?;
-                out.push(EInvoiceExportRow {
+                rows.push(Pending {
                     voucher: id,
-                    number,
-                    result: EInvoiceExportResult::NotWritten(
-                        "it is not an e-invoice of the period's report".to_owned(),
-                    ),
+                    number: self.voucher_number_or_id(id)?,
+                    body: Err("it is not an e-invoice of the period's report".to_owned()),
                 });
                 continue;
             };
@@ -109,20 +152,134 @@ impl Api {
                 EInvoiceSection::IrnGenerated => Some("it already has an IRN".to_owned()),
                 EInvoiceSection::IrnCancelled => Some("its IRN was cancelled".to_owned()),
             };
-            let result = match not_pending {
-                Some(why) => EInvoiceExportResult::NotWritten(why),
+            let body = match not_pending {
+                Some(why) => Err(why),
                 None => match self.einvoice_json(id)? {
-                    Outcome::Unsupported(u) => EInvoiceExportResult::NotWritten(u.reason),
-                    Outcome::Value(json) => write_new(&folder.join(file_name(&row.number)), &json)?,
+                    Outcome::Unsupported(u) => Err(u.reason),
+                    Outcome::Value(json) => Ok(json),
                 },
             };
-            out.push(EInvoiceExportRow {
+            rows.push(Pending {
                 voucher: id,
                 number: row.number.clone(),
-                result,
+                body,
             });
         }
-        Ok(Outcome::Value(out))
+        let stamp = self.export_stamp();
+        write_files(
+            folder,
+            &format!("e-invoices-{stamp}"),
+            ("[", "]"),
+            rows,
+            FILE_LIMIT,
+        )
+        .map(Outcome::Value)
+    }
+
+    /// Writes the IRP's bulk cancel request for each voucher of `ids` whose IRN the IRP still
+    /// cancels, with `reason` and `remark`, into the cancel files of an export to `folder`, in the
+    /// order given (module docs). Nothing is recorded: [`Api::record_irn_cancelled`] does that
+    /// once the IRP has cancelled the IRN.
+    ///
+    /// `Unsupported` when `folder` is not an existing folder, when `reason` is not one of the bulk
+    /// file's codes (1 Duplicate, 2 Data Entry Mistake), or as [`Api::einvoice_report`].
+    ///
+    /// # Errors
+    /// [`ApiError::FileExport`] when a file cannot be written for another reason than one already
+    /// being there, plus the errors of [`Api::einvoice_report`].
+    pub fn export_irn_cancellations(
+        &self,
+        from: Date,
+        to: Date,
+        ids: &[VoucherId],
+        reason: IrnCancelReason,
+        remark: &str,
+        folder: &Path,
+    ) -> Result<Outcome<Vec<EInvoiceExportRow>>, ApiError> {
+        match reason {
+            IrnCancelReason::Duplicate | IrnCancelReason::DataEntryMistake => {}
+            IrnCancelReason::OrderCancelled | IrnCancelReason::Others => {
+                return Ok(Outcome::unsupported(
+                    "IRN bulk cancellation",
+                    format!(
+                        "the IRP's bulk cancel file takes the reasons 1 Duplicate and 2 Data Entry \
+                         Mistake only, not {} {}",
+                        reason.code(),
+                        reason.label()
+                    ),
+                ));
+            }
+        }
+        if !folder.is_dir() {
+            return Ok(Outcome::unsupported(
+                "IRN bulk cancellation",
+                format!("the folder {} does not exist", folder.display()),
+            ));
+        }
+        let report = match self.einvoice_report(from, to)? {
+            Outcome::Value(r) => r,
+            Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
+        };
+        let mut rows = Vec::with_capacity(ids.len());
+        for &id in ids {
+            let Some(row) = report.rows.iter().find(|r| r.voucher == id) else {
+                rows.push(Pending {
+                    voucher: id,
+                    number: self.voucher_number_or_id(id)?,
+                    body: Err("it is not an e-invoice of the period's report".to_owned()),
+                });
+                continue;
+            };
+            let body = match row.section {
+                EInvoiceSection::Pending | EInvoiceSection::MissingInformation => {
+                    Err("it has no IRN to cancel".to_owned())
+                }
+                EInvoiceSection::IrnCancelled => Err("its IRN was cancelled".to_owned()),
+                EInvoiceSection::IrnGenerated | EInvoiceSection::Mismatch => {
+                    match self.cancel_check(id, remark)? {
+                        Err(why) => Err(why),
+                        Ok((irn, _)) => {
+                            let mut one = serde_json::Map::new();
+                            one.insert("Irn".to_owned(), irn.into());
+                            one.insert("CnlRsn".to_owned(), reason.code().into());
+                            if !remark.is_empty() {
+                                one.insert("CnlRem".to_owned(), remark.into());
+                            }
+                            Ok(serde_json::Value::Object(one).to_string())
+                        }
+                    }
+                }
+            };
+            rows.push(Pending {
+                voucher: id,
+                number: row.number.clone(),
+                body,
+            });
+        }
+        let stamp = self.export_stamp();
+        let open = format!(r#"{{"Version":"{CANCEL_VERSION}","Canceldtls":["#);
+        write_files(
+            folder,
+            &format!("irn-cancel-{stamp}"),
+            (&open, "]}"),
+            rows,
+            FILE_LIMIT,
+        )
+        .map(Outcome::Value)
+    }
+
+    /// The export's time for file names, India time (module docs).
+    fn export_stamp(&self) -> String {
+        let t = self.clock_now().to_offset(IST);
+        format!(
+            "{:04}{:02}{:02}-{:02}{:02}{:02}",
+            t.year(),
+            u8::from(t.month()),
+            t.day(),
+            t.hour(),
+            t.minute(),
+            t.second()
+        )
     }
 
     /// The number of voucher `id`, or its id in words when it has none.
@@ -139,35 +296,141 @@ impl Api {
     }
 }
 
-/// Writes `json` to `path`, which must not exist yet.
-fn write_new(path: &Path, json: &str) -> Result<EInvoiceExportResult, ApiError> {
-    let failed = |e: std::io::Error| ApiError::FileExport {
-        path: path.to_owned(),
-        reason: e.to_string(),
-    };
-    let mut file = match std::fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(path)
-    {
-        Ok(f) => f,
-        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
-            return Ok(EInvoiceExportResult::NotWritten(format!(
-                "a file named {} is already in the folder; it is kept",
-                path.file_name()
-                    .map_or_else(String::new, |n| n.to_string_lossy().into_owned())
-            )));
+/// Writes the bodies of `rows` into files `<stem>-<n>.json` in `folder`, each `wrap.0`, the
+/// bodies joined by `,`, then `wrap.1`, of at most `limit` bytes; every file or none (module docs).
+fn write_files(
+    folder: &Path,
+    stem: &str,
+    wrap: (&str, &str),
+    rows: Vec<Pending>,
+    limit: usize,
+) -> Result<Vec<EInvoiceExportRow>, ApiError> {
+    let bodies: Vec<String> = rows
+        .iter()
+        .filter_map(|r| r.body.as_ref().ok().cloned())
+        .collect();
+    let places = pack(&bodies, wrap.0.len().saturating_add(wrap.1.len()), limit);
+    let count = places
+        .iter()
+        .flatten()
+        .max()
+        .map_or(0, |n| n.saturating_add(1));
+    let mut files: Vec<Vec<&str>> = vec![Vec::new(); count];
+    for (body, place) in bodies.iter().zip(&places) {
+        if let Some(file) = place.and_then(|n| files.get_mut(n)) {
+            file.push(body);
         }
-        Err(e) => return Err(failed(e)),
-    };
-    if let Err(e) = file
-        .write_all(json.as_bytes())
-        .and_then(|()| file.sync_all())
-    {
-        // No half-written file is left for the upload (best effort: the error says what failed).
-        drop(file);
-        let _removed = std::fs::remove_file(path);
-        return Err(failed(e));
     }
-    Ok(EInvoiceExportResult::Written(path.to_owned()))
+    let paths: Vec<PathBuf> = (1..=count)
+        .map(|n| folder.join(format!("{stem}-{n}.json")))
+        .collect();
+    let contents: Vec<String> = files
+        .iter()
+        .map(|f| format!("{}{}{}", wrap.0, f.join(","), wrap.1))
+        .collect();
+    let kept = write_new_all(&paths, &contents)?;
+    let mut places = places.into_iter();
+    Ok(rows
+        .into_iter()
+        .map(|r| {
+            let result = match r.body {
+                Err(why) => EInvoiceExportResult::NotWritten(why),
+                Ok(_) => match (places.next().flatten(), &kept) {
+                    (None, _) => EInvoiceExportResult::NotWritten(format!(
+                        "its JSON is larger than the {limit} bytes the IRP takes in one file"
+                    )),
+                    (Some(_), Some(why)) => EInvoiceExportResult::NotWritten(why.clone()),
+                    (Some(n), None) => paths.get(n).map_or_else(
+                        || EInvoiceExportResult::NotWritten("no file".to_owned()),
+                        |p| EInvoiceExportResult::Written(p.clone()),
+                    ),
+                },
+            };
+            EInvoiceExportRow {
+                voucher: r.voucher,
+                number: r.number,
+                result,
+            }
+        })
+        .collect())
+}
+
+/// Writes each of `contents` to its path of `paths`, none of which may exist yet. When one does,
+/// those already written are removed and the reason is returned; `None` when all were written.
+fn write_new_all(paths: &[PathBuf], contents: &[String]) -> Result<Option<String>, ApiError> {
+    let mut done: Vec<&PathBuf> = Vec::with_capacity(paths.len());
+    let undo = |done: &[&PathBuf]| {
+        for path in done {
+            // Best effort: no part of an export is left for the upload.
+            let _removed = std::fs::remove_file(path);
+        }
+    };
+    for (path, json) in paths.iter().zip(contents) {
+        let failed = |e: std::io::Error| ApiError::FileExport {
+            path: path.clone(),
+            reason: e.to_string(),
+        };
+        let mut file = match std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(path)
+        {
+            Ok(f) => f,
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
+                undo(&done);
+                return Ok(Some(format!(
+                    "a file named {} is already in the folder; it is kept, and nothing was written",
+                    path.file_name()
+                        .map_or_else(String::new, |n| n.to_string_lossy().into_owned())
+                )));
+            }
+            Err(e) => {
+                undo(&done);
+                return Err(failed(e));
+            }
+        };
+        if let Err(e) = file
+            .write_all(json.as_bytes())
+            .and_then(|()| file.sync_all())
+        {
+            drop(file);
+            done.push(path);
+            undo(&done);
+            return Err(failed(e));
+        }
+        done.push(path);
+    }
+    Ok(None)
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(
+        clippy::indexing_slicing,
+        reason = "test code: rule B2 lets tests index"
+    )]
+
+    use super::pack;
+
+    // provenance: derived: wrapper 2 bytes ("[" and "]"), limit 10. "aaa" alone is 5 bytes;
+    // with "bbb" 5 + 1 + 3 = 9 <= 10, still the first file; with "cc" 9 + 1 + 2 = 12 > 10, so
+    // the second file; "dddddddddd" alone is 12 > 10, too big; "e" joins the second file
+    // (2 + 2 + 1 + 1 = 6).
+    #[test]
+    fn bodies_are_packed_in_order_under_the_limit() {
+        let bodies: Vec<String> = ["aaa", "bbb", "cc", "dddddddddd", "e"]
+            .iter()
+            .map(|s| (*s).to_owned())
+            .collect();
+        assert_eq!(
+            pack(&bodies, 2, 10),
+            vec![Some(0), Some(0), Some(1), None, Some(1)]
+        );
+    }
+
+    // provenance: derived: a body that exactly fills the limit (2 + 8 = 10) fits alone.
+    #[test]
+    fn a_body_exactly_at_the_limit_fits() {
+        assert_eq!(pack(&["12345678".to_owned()], 2, 10), vec![Some(0)]);
+    }
 }
