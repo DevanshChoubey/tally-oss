@@ -22,8 +22,8 @@ use egui::{Key, Modifiers, Ui};
 use ledgerly_api::StoreError;
 use ledgerly_api::update_check::{FileCheck, UpdateCheck, UpdateChecker};
 use ledgerly_api::{
-    ApiError, BackupDays, BackupFile, BackupFrequency, BackupKind, BackupSettings, MAX_KEEP,
-    PredefinedStep, Restored, parse_backup_dates,
+    ApiError, BackupDays, BackupFile, BackupFrequency, BackupKind, BackupMethod, BackupSettings,
+    MAX_KEEP, PredefinedStep, Restored, parse_backup_dates,
 };
 use ledgerly_model::ReservedLedger;
 
@@ -67,6 +67,11 @@ struct Loaded {
     backups: Vec<BackupFile>,
     /// Whether each backup is encrypted, in the order of `backups` (round s32).
     encrypted: Vec<bool>,
+    /// The stored method of a scheduled backup (round s49).
+    method: BackupMethod,
+    /// For each backup of changes only, the full backup restoring it reads, or why it cannot be
+    /// restored; `None` for any other backup. In the order of `backups` (round s49).
+    builds_on: Vec<Option<Result<PathBuf, String>>>,
 }
 
 /// What opens an encrypted backup: "Open it with" (round s32, mock `backup.restore-encrypted`).
@@ -98,6 +103,8 @@ pub struct BackupScreen {
     load: Option<Ticket<Result<Loaded, String>>>,
     folder: String,
     frequency: BackupFrequency,
+    /// The method of a scheduled backup (round s49).
+    method: BackupMethod,
     /// The days chosen for a weekly schedule, in the week's order (round s32).
     weekdays: Vec<time::Weekday>,
     /// The dates typed for a monthly schedule, as typed (round s32).
@@ -168,6 +175,7 @@ impl BackupScreen {
             load: None,
             folder: String::new(),
             frequency: BackupFrequency::Off,
+            method: BackupMethod::Incremental,
             weekdays: Vec::new(),
             dates: String::new(),
             versions: String::new(),
@@ -265,6 +273,17 @@ impl BackupScreen {
         self.folder = text.into();
     }
 
+    /// Chooses the method of a scheduled backup, as clicking it does (round s49).
+    pub fn set_method(&mut self, method: BackupMethod) {
+        self.method = method;
+    }
+
+    /// The method of a scheduled backup shown.
+    #[must_use]
+    pub fn method(&self) -> BackupMethod {
+        self.method
+    }
+
     /// Chooses the scheduled backup frequency, as clicking it does.
     pub fn set_frequency(&mut self, frequency: BackupFrequency) {
         self.frequency = frequency;
@@ -314,7 +333,23 @@ impl BackupScreen {
         self.load = Some(worker.run(|api| {
             let settings = api.backup_settings().map_err(|e| e.to_string())?;
             let days = api.backup_days().map_err(|e| e.to_string())?;
+            let method = api.backup_method().map_err(|e| e.to_string())?;
             let backups = api.backups().map_err(|e| e.to_string())?;
+            let builds_on = backups
+                .iter()
+                .map(|b| {
+                    (b.kind == BackupKind::Changes).then(|| {
+                        ledgerly_api::backup_chain(&b.path)
+                            .map_err(|e| e.to_string())
+                            .and_then(|chain| {
+                                chain
+                                    .into_iter()
+                                    .next()
+                                    .ok_or_else(|| "no full backup".to_owned())
+                            })
+                    })
+                })
+                .collect();
             let encrypted = backups
                 .iter()
                 .map(|b| ledgerly_api::is_encrypted_backup(&b.path))
@@ -327,6 +362,8 @@ impl BackupScreen {
                 company_file: api.company_file().to_path_buf(),
                 backups,
                 encrypted,
+                method,
+                builds_on,
             })
         }));
     }
@@ -348,6 +385,7 @@ impl BackupScreen {
                             .as_ref()
                             .map_or_else(String::new, |f| crate::ui::shown_path::shown_path(f));
                         self.frequency = loaded.settings.frequency;
+                        self.method = loaded.method;
                         self.weekdays.clone_from(&loaded.days.weekdays);
                         self.weekdays.sort_by_key(|d| d.number_days_from_monday());
                         self.dates = loaded
@@ -458,6 +496,7 @@ impl BackupScreen {
             frequency: self.frequency,
             keep,
         };
+        let method = self.method;
         let Some(worker) = ctx.api.as_ref() else {
             return;
         };
@@ -465,6 +504,7 @@ impl BackupScreen {
             Done::Saved(
                 api.set_backup_settings(&settings)
                     .and_then(|()| api.set_backup_days(&days))
+                    .and_then(|()| api.set_backup_method(method))
                     .map_err(|e| e.to_string()),
             )
         }));
@@ -821,6 +861,22 @@ impl BackupScreen {
                         }
                     });
                     self.draw_days(ui, tr);
+                    // Round s49: the method of backup (mock `backup.default`).
+                    ui.add_space(8.0);
+                    para(ui, &tr.t("backup.field.method"), TEXT_META, t.text_2);
+                    ui.horizontal(|ui| {
+                        for method in [BackupMethod::Incremental, BackupMethod::Full] {
+                            let kind = if method == self.method {
+                                ButtonKind::Primary
+                            } else {
+                                ButtonKind::Secondary
+                            };
+                            if button(ui, &tr.t(method_key(method)), None, kind).clicked() {
+                                self.method = method;
+                            }
+                        }
+                    });
+                    para(ui, &tr.t("backup.method_hint"), TEXT_META, t.text_2);
                     ui.add_space(8.0);
                     para(ui, &tr.t("backup.field.versions"), TEXT_META, t.text_2);
                     crate::ui::a11y::text_edit(
@@ -906,7 +962,7 @@ impl BackupScreen {
                         .collect();
                     let (_, rects) = mock_table::table_rows(
                         ui,
-                        &[Width::Fixed(150.0), Width::Fixed(96.0), Width::Rest],
+                        &[Width::Fixed(150.0), Width::Fixed(124.0), Width::Rest],
                         Some(&head),
                         cells,
                         Some(self.selected),
@@ -955,6 +1011,33 @@ impl BackupScreen {
                     &tr.tf("backup.restore_title", &[("taken", &taken)]),
                 );
                 para(ui, &tr.t("backup.restore_lead"), TEXT_META, t.text_2);
+                // Round s49: a backup of changes names the full backup restoring it reads.
+                match loaded.builds_on.get(self.selected) {
+                    Some(Some(Ok(full))) => {
+                        let taken = loaded
+                            .backups
+                            .iter()
+                            .find(|b| &b.path == full)
+                            .map_or_else(|| crate::ui::shown_path::shown_path(full), taken_text);
+                        ui.add_space(4.0);
+                        para(
+                            ui,
+                            &tr.tf("backup.restore_changes", &[("taken", &taken)]),
+                            TEXT_META,
+                            t.text_2,
+                        );
+                    }
+                    Some(Some(Err(reason))) => {
+                        ui.add_space(4.0);
+                        para(
+                            ui,
+                            &tr.tf("backup.restore_changes_broken", &[("reason", reason)]),
+                            TEXT_META,
+                            t.bad,
+                        );
+                    }
+                    Some(None) | None => {}
+                }
                 ui.add_space(8.0);
                 para(ui, &tr.t("backup.field.restore_to"), TEXT_META, t.text_2);
                 crate::ui::a11y::text_edit(
@@ -1341,7 +1424,7 @@ fn frequency_key(frequency: BackupFrequency) -> &'static str {
 fn kind_badge(kind: BackupKind) -> BadgeKind {
     match kind {
         BackupKind::Manual => BadgeKind::Neutral,
-        BackupKind::Scheduled => BadgeKind::Ok,
+        BackupKind::Scheduled | BackupKind::Changes => BadgeKind::Ok,
     }
 }
 
@@ -1349,6 +1432,14 @@ fn kind_key(kind: BackupKind) -> &'static str {
     match kind {
         BackupKind::Manual => "backup.kind.manual",
         BackupKind::Scheduled => "backup.kind.scheduled",
+        BackupKind::Changes => "backup.kind.changes",
+    }
+}
+
+fn method_key(method: BackupMethod) -> &'static str {
+    match method {
+        BackupMethod::Incremental => "backup.method.incremental",
+        BackupMethod::Full => "backup.method.full",
     }
 }
 

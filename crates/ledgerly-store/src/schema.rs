@@ -145,7 +145,8 @@ impl SqliteStore {
             | StoreError::ChainBroken(_)
             | StoreError::NotBuilt(_)
             | StoreError::Encrypted(_)
-            | StoreError::VaultRefused(_) => e,
+            | StoreError::VaultRefused(_)
+            | StoreError::BackupChain(_) => e,
         })?;
         Ok(())
     }

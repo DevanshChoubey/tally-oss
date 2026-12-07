@@ -33,7 +33,7 @@ pub const GENESIS_HASH: [u8; 32] = [0; 32];
 pub const COMPANY_RECORD_KEY: &str = "company.record";
 
 /// Key in `meta` that marks a file whose projection tables are maintained by `commit`.
-const PROJECTION_FLAG: &str = "projections";
+pub(crate) const PROJECTION_FLAG: &str = "projections";
 
 /// Events read per query while projections are built from the log.
 const PAGE: usize = 1000;
@@ -229,10 +229,14 @@ pub fn record_hash(
 pub(crate) struct RawRecord {
     /// The sequence number as stored.
     pub(crate) seq: i64,
-    prev_hash: [u8; 32],
-    hash: [u8; 32],
-    meta: Vec<u8>,
-    event: Vec<u8>,
+    /// The hash of the record before.
+    pub(crate) prev_hash: [u8; 32],
+    /// This record's hash.
+    pub(crate) hash: [u8; 32],
+    /// The audit metadata, CBOR.
+    pub(crate) meta: Vec<u8>,
+    /// The event, CBOR.
+    pub(crate) event: Vec<u8>,
 }
 
 pub(crate) fn decode_record(raw: &RawRecord) -> Result<AuditRecord, StoreError> {
@@ -370,7 +374,7 @@ fn id_sql(id: u64) -> Result<i64, StoreError> {
 }
 
 /// Applies one event to the projection rows, with the same rules as the replay in [`crate::load`].
-fn project_event(conn: &Connection, seq: u64, event: &Event) -> Result<(), StoreError> {
+pub(crate) fn project_event(conn: &Connection, seq: u64, event: &Event) -> Result<(), StoreError> {
     match event {
         Event::MasterCreated(snapshot) => {
             let (kind, id) = master_key(snapshot);

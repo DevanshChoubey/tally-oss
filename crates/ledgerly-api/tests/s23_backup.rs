@@ -184,9 +184,22 @@ fn the_daily_schedule_runs_once_a_day_and_keeps_the_number_set() {
     assert_eq!(second.removed, Vec::<PathBuf>::new());
     api.set_clock(at(datetime!(2026-11-23 11:00 UTC)));
     let third = api.run_scheduled_backup().unwrap().unwrap();
-    // Keep 2: the first scheduled backup goes; the manual one stays.
-    assert_eq!(third.removed, vec![first.path.clone()]);
+    // Round s49: the default method is Incremental (help.tallysolutions.com/local-backup/, read
+    // 2026-12-07), so the second backup holds the changes since the first, and the first, a
+    // full one, is needed to restore it. Keep 2: nothing goes yet (the chain of two makes the
+    // third a full one).
+    assert_eq!(third.removed, Vec::<PathBuf>::new());
+    assert!(first.path.exists());
+    api.set_clock(at(datetime!(2026-11-24 11:00 UTC)));
+    let fourth = api.run_scheduled_backup().unwrap().unwrap();
+    // The newest two are the third (full) and the fourth (its changes): the first and second
+    // go together, oldest first; the manual one stays.
+    assert_eq!(
+        fourth.removed,
+        vec![first.path.clone(), second.path.clone()]
+    );
     assert!(!first.path.exists());
+    assert!(third.path.exists());
     assert!(manual.exists());
 }
 

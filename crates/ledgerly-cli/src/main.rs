@@ -718,6 +718,7 @@ fn backup(args: &BackupArgs) -> anyhow::Result<ExitCode> {
             let kind = match b.kind {
                 BackupKind::Manual => "manual",
                 BackupKind::Scheduled => "scheduled",
+                BackupKind::Changes => "scheduled, changes only",
             };
             println!("{}  {kind}  {}", b.taken_at, b.path.display());
         }
