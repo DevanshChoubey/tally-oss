@@ -374,6 +374,10 @@ fn fake_answer(request: &str, cash: &str) -> String {
         "<LEDGER NAME=\"Cash\"><GUID>l-c</GUID><ALTERID>3</ALTERID><NAME>Cash</NAME><PARENT>Cash-in-Hand</PARENT><OPENINGBALANCE>-10000.00</OPENINGBALANCE></LEDGER>\
          <LEDGER NAME=\"Rent\"><GUID>l-r</GUID><ALTERID>3</ALTERID><NAME>Rent</NAME><PARENT>Indirect Expenses</PARENT><OPENINGBALANCE>0</OPENINGBALANCE></LEDGER>\
          <LEDGER NAME=\"Capital\"><GUID>l-k</GUID><ALTERID>3</ALTERID><NAME>Capital</NAME><PARENT>Capital Account</PARENT><OPENINGBALANCE>10000.00</OPENINGBALANCE></LEDGER>"
+    } else if request.contains("<ID>LedgerlyCompanies</ID>") {
+        // Round s46: the list of companies the step-by-step import asks for.
+        "<COMPANY NAME=\"Godavari Drip &amp; Pump Works\"><NAME TYPE=\"String\">Godavari Drip &amp; Pump Works</NAME></COMPANY>\
+         <COMPANY NAME=\"Godavari Drip (old books)\"><NAME TYPE=\"String\">Godavari Drip (old books)</NAME></COMPANY>"
     } else if request.contains("<ID>LedgerlyVoucherTypes</ID>") {
         "<VOUCHERTYPE NAME=\"Journal\"><GUID>vt-j</GUID><ALTERID>4</ALTERID><NAME>Journal</NAME></VOUCHERTYPE>"
     } else {
@@ -8800,6 +8804,56 @@ fn s13_shots() -> Vec<Shot> {
             .press(&[(Key::Enter, NONE)])
             .wait(60)
             .expect_in("Import from another app", "Import from another app", "Pulled again from the other program's company \"Godavari Drip & Pump Works\": 0 changes committed. Only what differs from the books is changed."),
+        // Round s46: the step-by-step path against the fake app: its companies, the pull handed
+        // to the one-step import, and the check as step 5.
+        shot("import.wizard-detected", &[palette])
+            .query("Import from another app")
+            .then(&[(Key::Enter, NONE)])
+            .on(Fixture::Blank)
+            .click_named("Host")
+            .press(&[(Key::A, Modifiers::COMMAND)])
+            .type_text("127.0.0.1")
+            .click_named("Port")
+            .press(&[(Key::A, Modifiers::COMMAND)])
+            .type_text(fake_differing_server_port())
+            .click_named_scrolling("Look for a running app", "XML file")
+            .wait(60)
+            .expect_in("Import from another app", "Choose a company", "Godavari Drip & Pump Works"),
+        shot("import.wizard-pulled", &[palette])
+            .query("Import from another app")
+            .then(&[(Key::Enter, NONE)])
+            .on(Fixture::Blank)
+            .click_named("Host")
+            .press(&[(Key::A, Modifiers::COMMAND)])
+            .type_text("127.0.0.1")
+            .click_named("Port")
+            .press(&[(Key::A, Modifiers::COMMAND)])
+            .type_text(fake_differing_server_port())
+            .click_named_scrolling("Look for a running app", "XML file")
+            .wait(60)
+            .expect_in("Import from another app", "Choose a company", "Godavari Drip & Pump Works")
+            .press(&[(Key::Enter, NONE)])
+            .wait(60)
+            .expect_in("Import from another app", "Pulled", "Imported from the other program's company \"Godavari Drip & Pump Works\": 6 events committed."),
+        shot("import.wizard-reconcile", &[palette])
+            .query("Import from another app")
+            .then(&[(Key::Enter, NONE)])
+            .on(Fixture::Blank)
+            .click_named("Host")
+            .press(&[(Key::A, Modifiers::COMMAND)])
+            .type_text("127.0.0.1")
+            .click_named("Port")
+            .press(&[(Key::A, Modifiers::COMMAND)])
+            .type_text(fake_differing_server_port())
+            .click_named_scrolling("Look for a running app", "XML file")
+            .wait(60)
+            .expect_in("Import from another app", "Choose a company", "Godavari Drip & Pump Works")
+            .press(&[(Key::Enter, NONE)])
+            .wait(60)
+            .expect_in("Import from another app", "Pulled", "Imported from the other program's company \"Godavari Drip & Pump Works\": 6 events committed.")
+            .press(&[(Key::Enter, NONE)])
+            .wait(60)
+            .expect_in("Import from another app", "Check against the other app", "Check against the other program: Godavari Drip & Pump Works"),
         // S23: Alt+R with the worker held: the check never answers.
         shot("import.checking", &[palette])
             .query("Import from another app")

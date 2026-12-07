@@ -1599,11 +1599,29 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   so nothing can finish wrongly.
   Its hint says so: create the company first, then import a whole company from a running app or
   masters and vouchers from an XML file.
-- **FIX** the import screen's step-by-step path (the five-step wizard) is not connected.
-  Round s45: mock first. States `import.wizard-detected`, `-pulling`, `-map` and `-reconcile` show
-  steps 2 to 5 (three themes). The app's `ImportWizard` state machine exists, but nothing in the shell
-  takes its requests (`ImportScreen::take_requests`), so it is still not connected.
-  Round s32 audit: our own feature, not a missing source; it waits for a round.
+- **FIXED (round s46)** the import screen's step-by-step path is connected. "Look for a running app"
+  lists the companies of the app at the one-step form's host and port (`Api::find_tally_companies_http`;
+  nothing listening says the port), the choose step picks the first and shows the period the import
+  uses, Enter (or Pull this company) hands the chosen company to the one-step import, and Enter after
+  it imported runs the check against the other app as step 5, with its print. Esc on the choose step
+  goes back to Detect; after a refused or failed pull, Esc goes back to the choice. Mock states
+  `import.wizard-detected`, `-pulling`, `-pulled` and `-reconcile` (round s45, changed in s46 to what
+  the one-step import does). Tests: `ledgerly-app/tests/s46_import_stepwise.rs`,
+  `ledgerly-api/tests/s46_tally_companies.rs`.
+- **FIX** the wizard's own map step before the commit (mock `import.wizard-map`): the API pulls, maps
+  and commits in one call (`Api::import_or_pull_again_tally_http`), so there is no item-by-item map
+  to confirm before anything is written; what was not imported is listed in the import's summary
+  after the commit. Missing: an API that maps without committing and returns one row per item, and a
+  commit of that mapped set that refuses if the books changed in between.
+- **FIX** progress counts and Cancel while the step-by-step pull runs (the s45 mock's per-part
+  counts): the one-step import reports nothing until it finishes, and its HTTP call takes no cancel
+  token. It commits as one change, so nothing is half written meanwhile.
+- **FIX** step by step from an exported XML file (`ImportSource::Export`): not read step by step; the
+  XML file import on the same screen reads the file.
+- **DELIBERATE** the step-by-step pull offers no choice of years: the period is the books' own, from
+  their beginning to the end of the current financial year (`import_range`), as the one-step import
+  uses. Vouchers from a later year alone would leave the earlier years' movements out of every
+  balance, so the opening balances of the chosen years would be wrong.
 - **FIXED (round s32)** F11 on the Features step: the step says "F11 changes this later." as the
   mock's step does, and F11 opens the open company's details with its Features card (round s30,
   `tests/s30_company_details.rs`; the product's F11 Features,
@@ -2384,9 +2402,9 @@ Credit (`ledgerly_reports::print_text` places the engine's figures only).
   stock (they are listed as not compared): the help does not say what the option writes for them.
   The import screen has no file check; it is on the command line only. An exported Trial Balance
   report file is not used: its layout as a file is not documented.
-- **FIX** the import screen's step-by-step wizard (choose, map, reconcile) is still not
-  connected; the check after a pull takes the place of its reconcile step.
-  Round s32 audit: our own feature, not a missing source; it waits for a round.
+- **FIXED (round s46)** the import screen's step-by-step wizard: choose a company and the check as
+  its reconcile step are connected (see the import screen's lines above). Its own map step before
+  the commit stays FIX there.
 
 ## Users, security and the CA workflow (`security.*`, `ca.*`, card s23)
 

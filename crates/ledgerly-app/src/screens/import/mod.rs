@@ -52,6 +52,7 @@
 mod check;
 mod direct;
 mod file;
+mod stepwise;
 mod types;
 mod view;
 mod wizard;

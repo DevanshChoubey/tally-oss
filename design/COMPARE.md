@@ -1,30 +1,30 @@
 # App against mock
 
-1485 app captures are paired with a mock capture of the same theme and state id. SSIM is 1 for identical images; lower is a bigger difference, and the list runs worst first.
+1494 app captures are paired with a mock capture of the same theme and state id. SSIM is 1 for identical images; lower is a bigger difference, and the list runs worst first.
 
 | Theme | State | SSIM |
 | --- | --- | --- |
 | hc | small.balance-sheet.default | 0.4105 |
+| hc | import.file-overwritten | 0.4178 |
 | hc | balance-sheet.monthly | 0.4193 |
-| hc | import.file-error | 0.4196 |
-| hc | hi.import.file-overwritten | 0.4229 |
-| hc | import.file-overwritten | 0.4250 |
-| hc | import.file-transactions | 0.4306 |
-| hc | hi.import.file-error | 0.4312 |
-| hc | import.file-masters | 0.4372 |
-| hc | import.file-imported | 0.4449 |
-| hc | hi.import.file-masters | 0.4494 |
-| hc | hi.import.file-transactions | 0.4513 |
+| hc | import.file-backed-up | 0.4207 |
+| hc | hi.import.file-overwritten | 0.4292 |
+| hc | import.file-imported | 0.4292 |
+| hc | import.file-transactions | 0.4355 |
+| hc | import.file-error | 0.4372 |
+| hc | hi.import.file-imported | 0.4395 |
+| hc | import.file-missing-choice | 0.4410 |
 | hc | small.sales-invoice.default | 0.4525 |
-| hc | import.file-missing-choice | 0.4559 |
-| hc | import.file-backed-up | 0.4574 |
-| hc | hi.import.file-imported | 0.4654 |
+| hc | hi.import.file-backed-up | 0.4534 |
+| hc | hi.import.file-transactions | 0.4563 |
+| hc | import.file-masters | 0.4565 |
+| hc | hi.import.file-masters | 0.4712 |
 | hc | sales-invoice.save-confirm | 0.4756 |
-| hc | hi.import.file-missing-choice | 0.4770 |
+| hc | hi.import.file-error | 0.4783 |
 | hc | profit-and-loss.provisional | 0.4789 |
 | hc | audit.default | 0.4800 |
-| hc | hi.import.file-backed-up | 0.4816 |
 | hc | profit-and-loss.print-config | 0.4820 |
+| hc | hi.import.file-missing-choice | 0.4876 |
 | hc | bank.ai-suggestions | 0.4897 |
 | hc | payroll.pay-head-list | 0.4900 |
 | hc | day-book.month | 0.4919 |
@@ -37,7 +37,7 @@
 | hc | bank.offline-ai | 0.4982 |
 | hc | ratio-analysis.default | 0.4984 |
 | hc | tds.tcs-role | 0.5009 |
-| hc | import.checked | 0.5015 |
+| hc | import.checked | 0.5016 |
 | hc | profit-and-loss.detailed | 0.5045 |
 | dark | profit-and-loss.print-config | 0.5059 |
 | hc | masters.loading | 0.5085 |
@@ -45,7 +45,7 @@
 | hc | day-book.type-list | 0.5118 |
 | hc | ai.ai-settings.local-ready | 0.5123 |
 | hc | sales-invoice.price-level | 0.5130 |
-| hc | import.failed | 0.5147 |
+| hc | import.failed | 0.5146 |
 | hc | backup.updates-file-differs | 0.5156 |
 | hc | backup.updates-file-matches | 0.5159 |
 | hc | import.no-company | 0.5167 |
@@ -53,7 +53,7 @@
 | hc | hi.bank.default | 0.5173 |
 | hc | backup.restore | 0.5174 |
 | hc | backup.restore-refused | 0.5211 |
-| hc | import.refused | 0.5229 |
+| hc | import.refused | 0.5228 |
 | hc | gst.unpaid-bills-no-filing | 0.5230 |
 | hc | trial-balance.default | 0.5255 |
 | hc | bank.create-voucher | 0.5267 |
@@ -83,13 +83,13 @@
 | hc | import.imported | 0.5499 |
 | hc | gst.gstr3b | 0.5501 |
 | hc | profit-and-loss.auto-column | 0.5529 |
-| dark | import.file-transactions | 0.5530 |
 | hc | balance-sheet.voucher-irn-recorded | 0.5532 |
 | hc | balance-sheet.loading | 0.5535 |
 | dark | small.sales-invoice.default | 0.5550 |
 | hc | balance-sheet.voucher-irn-refused | 0.5555 |
 | hc | profit-and-loss.print-range-error | 0.5555 |
 | dark | profit-and-loss.print-range-error | 0.5555 |
+| dark | import.file-transactions | 0.5557 |
 | hc | balance-sheet.voucher-irn-mismatch | 0.5558 |
 | hc | balance-sheet.auto-column | 0.5560 |
 | hc | gst.unpaid-bills-due | 0.5570 |
@@ -97,26 +97,24 @@
 | hc | payroll.form138-refused | 0.5574 |
 | hc | sales-invoice.manual-override | 0.5575 |
 | hc | gst.unpaid-bills | 0.5580 |
+| dark | import.file-masters | 0.5582 |
 | hc | budget-columns.as-at | 0.5584 |
 | hc | budget-columns.trial-balance | 0.5586 |
 | dark | profit-and-loss.print-preview | 0.5605 |
-| dark | import.file-masters | 0.5608 |
-| light | import.file-transactions | 0.5608 |
 | light | trial-balance.monthly | 0.5616 |
 | light | trial-balance.daily | 0.5619 |
+| light | import.file-transactions | 0.5635 |
 | hc | profit-and-loss.print-preview | 0.5638 |
+| light | import.file-masters | 0.5654 |
 | hc | backup.updates-available | 0.5656 |
 | hc | balance-sheet.voucher-irn-type | 0.5656 |
 | hc | ai.purchase-bill.reading | 0.5660 |
 | hc | ai.quick-entry.proposal | 0.5661 |
 | dark | small.balance-sheet.default | 0.5673 |
-| light | import.file-masters | 0.5679 |
-| dark | hi.import.file-transactions | 0.5683 |
-| light | import.file-error | 0.5688 |
 | hc | home.host-lost | 0.5701 |
+| dark | hi.import.file-transactions | 0.5701 |
 | hc | profit-and-loss.print-failed | 0.5704 |
 | hc | balance-sheet.voucher-einvoice-exported | 0.5705 |
-| dark | import.file-error | 0.5705 |
 | hc | home.new-tab | 0.5711 |
 | hc | import.check-failed | 0.5720 |
 | hc | masters.ledgers | 0.5721 |
@@ -124,51 +122,51 @@
 | hc | profit-and-loss.print-busy | 0.5725 |
 | hc | ai.quick-entry.rejected | 0.5726 |
 | hc | import.default | 0.5729 |
-| dark | import.file-backed-up | 0.5742 |
+| dark | import.file-backed-up | 0.5739 |
 | hc | backup.restore-encrypted | 0.5742 |
+| light | import.file-error | 0.5743 |
 | light | payroll.pay-head-list | 0.5743 |
 | hc | import.port-error | 0.5743 |
 | hc | balance-sheet.default | 0.5753 |
 | hc | ai.purchase-bill.ledger-lines | 0.5756 |
+| dark | import.file-overwritten | 0.5758 |
 | hc | import.validation-error | 0.5759 |
-| light | hi.import.file-transactions | 0.5759 |
 | hc | home.gst-unsupported | 0.5759 |
 | hc | profit-and-loss.print-saved | 0.5761 |
-| dark | import.file-overwritten | 0.5762 |
 | hc | balance-sheet.voucher-irn-cancel | 0.5764 |
-| dark | import.file-imported | 0.5767 |
 | hc | sales-invoice.tcs | 0.5774 |
 | dark | import.checked-clean | 0.5775 |
 | dark | import.checked | 0.5778 |
 | hc | payroll.form138 | 0.5779 |
+| light | hi.import.file-transactions | 0.5780 |
 | hc | ai.ai-settings.local | 0.5781 |
+| light | import.file-overwritten | 0.5782 |
 | light | import.checked-clean | 0.5785 |
-| light | import.file-backed-up | 0.5787 |
 | light | audit.default | 0.5795 |
-| light | import.file-overwritten | 0.5797 |
+| dark | import.file-error | 0.5795 |
 | hc | trial-balance.loading | 0.5809 |
 | light | gst.unpaid-bills-no-filing | 0.5811 |
 | hc | budget-columns.group | 0.5819 |
 | hc | review.default | 0.5820 |
-| dark | hi.import.file-masters | 0.5821 |
 | hc | hi.masters.ledgers | 0.5822 |
 | hc | payroll.salary-copy | 0.5825 |
 | hc | hi.balance-sheet.default | 0.5825 |
 | light | budget-columns.as-at-group | 0.5830 |
 | hc | balance-sheet.voucher-irn-cancelled | 0.5832 |
 | hc | backup.backed-up | 0.5835 |
-| light | import.file-imported | 0.5835 |
 | hc | stock-journal.manufacture | 0.5844 |
+| light | import.file-backed-up | 0.5845 |
+| dark | hi.import.file-masters | 0.5845 |
 | light | import.checked | 0.5848 |
 | hc | ai.quick-entry.accepted | 0.5850 |
 | light | ai.review.default | 0.5859 |
 | hc | balance-sheet.voucher-price-level | 0.5859 |
+| dark | import.file-imported | 0.5869 |
 | hc | purchase.validation-error | 0.5871 |
 | dark | bank.ai-suggestions | 0.5875 |
 | hc | sales-invoice.item-list | 0.5877 |
 | hc | payroll.settings-view | 0.5887 |
 | hc | payroll.salary-tax-pay | 0.5899 |
-| light | hi.import.file-masters | 0.5902 |
 | hc | balance-sheet.voucher-ewb-cancel | 0.5902 |
 | dark | ai.review.default | 0.5904 |
 | hc | payroll.salary-tax-pay-no-mode | 0.5909 |
@@ -178,22 +176,21 @@
 | light | ai.purchase-bill.needs-review | 0.5914 |
 | light | payroll.salary-copy | 0.5916 |
 | hc | small.home.default | 0.5917 |
+| dark | hi.import.file-backed-up | 0.5918 |
 | hc | stock-journal.manufacture-unsupported | 0.5918 |
 | dark | payroll.form138-refused | 0.5919 |
 | dark | gst.unpaid-bills-no-filing | 0.5921 |
 | hc | balance-sheet.voucher-ewb-extend | 0.5922 |
 | hc | payroll.salary-tax-pay-loading | 0.5923 |
-| light | import.file-missing-choice | 0.5924 |
-| dark | hi.import.file-backed-up | 0.5924 |
 | hc | gst.gstr1-correction | 0.5928 |
+| light | hi.import.file-masters | 0.5928 |
 | hc | bom.validation-error | 0.5930 |
-| light | hi.import.file-overwritten | 0.5931 |
-| dark | hi.import.file-overwritten | 0.5936 |
 | hc | import.checking | 0.5941 |
 | light | ratio-analysis.default | 0.5942 |
 | light | payroll.salary-tax-pay | 0.5943 |
 | hc | ai.ask.result | 0.5943 |
 | dark | trial-balance.monthly | 0.5945 |
+| light | import.file-imported | 0.5946 |
 | light | payroll.salary-tax-pay-no-mode | 0.5948 |
 | dark | trial-balance.daily | 0.5950 |
 | hc | home.theme-menu | 0.5950 |
@@ -206,6 +203,7 @@
 | light | bank.default | 0.5961 |
 | light | bank.offline-ai | 0.5961 |
 | light | payroll.salary-tax-pay-loading | 0.5963 |
+| light | import.file-missing-choice | 0.5965 |
 | dark | ai.purchase-bill.needs-review | 0.5965 |
 | hc | import.running | 0.5966 |
 | light | tds.statement-abroad | 0.5972 |
@@ -219,20 +217,20 @@
 | light | payroll.form138 | 0.5997 |
 | hc | home.ai-off | 0.5999 |
 | hc | home.default | 0.5999 |
-| light | hi.import.file-backed-up | 0.5999 |
 | dark | import.print-preview | 0.6005 |
+| light | hi.import.file-backed-up | 0.6009 |
 | dark | payroll.salary-tax-pay | 0.6010 |
 | light | gst.gstr3b | 0.6011 |
 | hc | sales-invoice.validation-error | 0.6011 |
 | dark | tds.statement-refused | 0.6012 |
 | light | sales-invoice.price-level | 0.6014 |
-| dark | hi.import.file-error | 0.6014 |
 | dark | payroll.salary-tax-pay-no-mode | 0.6016 |
 | hc | payroll.form138-written | 0.6021 |
 | dark | tds.statement-27q | 0.6025 |
 | hc | payroll.statutory | 0.6028 |
 | light | day-book.month | 0.6031 |
 | light | balance-sheet.provisional | 0.6032 |
+| dark | hi.import.file-overwritten | 0.6033 |
 | dark | import.no-company | 0.6033 |
 | hc | balance-sheet.voucher | 0.6037 |
 | hc | gst.gstr1-quarterly | 0.6037 |
@@ -249,24 +247,25 @@
 | light | gst.unpaid-bills | 0.6063 |
 | dark | tds.statement-abroad | 0.6063 |
 | light | masters.ledgers | 0.6065 |
+| light | hi.import.file-overwritten | 0.6067 |
 | light | tds.statement-27q | 0.6070 |
-| dark | hi.import.file-imported | 0.6070 |
 | light | hi.bank.default | 0.6072 |
 | hc | security.level | 0.6072 |
-| light | hi.import.file-error | 0.6074 |
+| dark | hi.import.file-imported | 0.6076 |
 | dark | sales-invoice.price-level | 0.6078 |
 | hc | ca.sheet-all-companies | 0.6080 |
 | light | payroll.salary-refused | 0.6081 |
 | dark | hi.bank.default | 0.6086 |
 | light | sales-invoice.save-confirm | 0.6087 |
 | light | import.print-preview | 0.6092 |
-| dark | import.file-missing-choice | 0.6097 |
+| dark | hi.import.file-error | 0.6095 |
+| light | import.failed | 0.6098 |
 | hc | payroll.salary-challan | 0.6098 |
-| light | import.failed | 0.6099 |
 | hc | audit.loading | 0.6100 |
 | dark | import.failed | 0.6102 |
 | light | ai.ai-settings.local-downloading | 0.6111 |
 | dark | gst.gstr3b | 0.6113 |
+| light | hi.import.file-error | 0.6120 |
 | dark | gst.unpaid-bills-due | 0.6124 |
 | light | bank.ai-suggestions | 0.6124 |
 | light | ai.ai-settings.local-ready | 0.6125 |
@@ -276,6 +275,7 @@
 | dark | backup.restore | 0.6129 |
 | dark | backup.restore-refused | 0.6130 |
 | hc | keys.standard | 0.6131 |
+| dark | import.file-missing-choice | 0.6133 |
 | light | bank.create-voucher | 0.6140 |
 | hc | godown-summary.detailed | 0.6141 |
 | hc | profit-and-loss.loading | 0.6148 |
@@ -285,12 +285,12 @@
 | light | import.pulled-again | 0.6153 |
 | hc | masters.no-match | 0.6154 |
 | light | tds.statement-refused | 0.6160 |
-| light | hi.import.file-imported | 0.6160 |
 | dark | day-book.month | 0.6162 |
-| dark | import.refused | 0.6166 |
+| light | hi.import.file-imported | 0.6165 |
+| dark | import.refused | 0.6165 |
 | dark | payroll.salary-refused | 0.6166 |
+| light | import.refused | 0.6166 |
 | hc | hi.gst.gstr1 | 0.6166 |
-| light | import.refused | 0.6167 |
 | hc | keys.standard-in-use | 0.6180 |
 | light | ai.purchase-bill.ledger-lines | 0.6183 |
 | dark | import.pulled-again | 0.6191 |
@@ -359,11 +359,11 @@
 | dark | sales-invoice.as-voucher | 0.6312 |
 | dark | payroll.salary-challan | 0.6317 |
 | dark | day-book.print-preview | 0.6319 |
+| light | hi.import.file-missing-choice | 0.6321 |
 | hc | backup.weekly-days | 0.6322 |
 | light | sales-invoice.multi-user | 0.6322 |
 | hc | payroll.pay-head-pt | 0.6324 |
 | light | ai.quick-entry.rejected | 0.6325 |
-| light | hi.import.file-missing-choice | 0.6327 |
 | light | ai.quick-entry.proposal | 0.6329 |
 | dark | ai.quick-entry.rejected | 0.6332 |
 | dark | import.default | 0.6341 |
@@ -396,14 +396,14 @@
 | dark | payroll.form138-written | 0.6382 |
 | dark | sales-invoice.against-order | 0.6388 |
 | light | hi.sales-invoice.default | 0.6390 |
-| hc | company.changed | 0.6392 |
 | light | import.imported | 0.6392 |
+| hc | company.changed | 0.6392 |
+| dark | import.check-failed | 0.6395 |
 | light | profit-and-loss.print-busy | 0.6396 |
-| dark | import.check-failed | 0.6396 |
 | dark | sales-invoice.einvoice-not-ready | 0.6396 |
 | dark | budget-columns.group | 0.6396 |
 | dark | sales-invoice.item-list | 0.6400 |
-| light | import.check-failed | 0.6407 |
+| light | import.check-failed | 0.6406 |
 | dark | budget-columns.as-at | 0.6409 |
 | dark | budget-columns.trial-balance | 0.6411 |
 | dark | hi.sales-invoice.print-preview | 0.6412 |
@@ -419,7 +419,7 @@
 | light | payroll.form138-written | 0.6429 |
 | light | tds.tcs-details | 0.6431 |
 | hc | credit-note.validation-error | 0.6433 |
-| dark | hi.import.file-missing-choice | 0.6443 |
+| dark | hi.import.file-missing-choice | 0.6435 |
 | dark | backup.restored | 0.6446 |
 | light | home.host-lost | 0.6447 |
 | dark | stock-summary.provisional | 0.6447 |
@@ -461,6 +461,7 @@
 | dark | bank.brs-exported | 0.6523 |
 | light | payroll.statutory | 0.6527 |
 | dark | home.new-tab | 0.6529 |
+| hc | import.wizard-reconcile | 0.6530 |
 | light | sales-invoice.tcs | 0.6532 |
 | hc | ai.purchase-bill.cloud-reading | 0.6533 |
 | hc | start.opening | 0.6536 |
@@ -554,7 +555,7 @@
 | light | ai.quick-entry.unknown-ledger | 0.6701 |
 | hc | palette.default | 0.6702 |
 | light | bank.brs | 0.6702 |
-| dark | import.running | 0.6708 |
+| dark | import.running | 0.6709 |
 | light | gst.gstr1-correction | 0.6712 |
 | light | balance-sheet.voucher-ewb-partb | 0.6714 |
 | hc | stock-note.preclose | 0.6714 |
@@ -690,6 +691,7 @@
 | light | einvoice.settings | 0.6996 |
 | dark | company.changed | 0.6997 |
 | light | balance-sheet.voucher-audit-loading | 0.7002 |
+| dark | import.wizard-reconcile | 0.7003 |
 | dark | profit-and-loss.print-saved | 0.7003 |
 | hc | day-book.cancelled | 0.7006 |
 | light | stock-journal.validation-error | 0.7007 |
@@ -724,6 +726,7 @@
 | hc | payroll.group-multi-create | 0.7049 |
 | light | payroll.pay-head-attendance | 0.7051 |
 | light | stock-journal.batch | 0.7057 |
+| light | import.wizard-reconcile | 0.7062 |
 | light | purchase.validation-error | 0.7065 |
 | dark | bom.validation-error | 0.7066 |
 | light | payroll.settings | 0.7069 |
@@ -781,6 +784,7 @@
 | dark | hi.balance-sheet.default | 0.7189 |
 | light | payroll.pay-head-refused | 0.7191 |
 | hc | ai.quick-entry.not-installed | 0.7193 |
+| hc | import.wizard-detected | 0.7197 |
 | light | journal.tds | 0.7200 |
 | light | tds.payment | 0.7200 |
 | dark | masters.items | 0.7200 |
@@ -915,6 +919,7 @@
 | hc | payroll.attendance-list | 0.7423 |
 | hc | ask.gate-reading | 0.7428 |
 | light | tds.loading | 0.7430 |
+| hc | import.wizard-pulled | 0.7431 |
 | light | ai.purchase-bill.reading | 0.7432 |
 | light | security.encrypted | 0.7433 |
 | light | payroll.attendance-refused | 0.7433 |
@@ -1092,6 +1097,7 @@
 | dark | payroll.process-dates | 0.7751 |
 | hc | payroll.group-create | 0.7751 |
 | dark | payroll.attendance-autofill | 0.7752 |
+| dark | import.wizard-detected | 0.7752 |
 | light | hi.payment.account-list | 0.7752 |
 | light | masters.ledger-detail | 0.7754 |
 | hc | budgets.default | 0.7756 |
@@ -1145,6 +1151,7 @@
 | hc | cheque-book.empty | 0.7844 |
 | light | audit.integrity | 0.7846 |
 | hc | cost-centres.breakup | 0.7847 |
+| light | import.wizard-detected | 0.7850 |
 | dark | forex.default | 0.7852 |
 | dark | backup.updates-failed | 0.7853 |
 | dark | currencies.bills | 0.7853 |
@@ -1223,11 +1230,13 @@
 | hc | security.user-new | 0.7977 |
 | dark | cheque-book.range-form | 0.7979 |
 | light | payroll.masters | 0.7983 |
+| dark | import.wizard-pulled | 0.7984 |
 | light | budgets.line-form | 0.7985 |
 | hc | einvoice.not-set | 0.7985 |
 | dark | budget-variance.default | 0.7988 |
 | dark | payroll.masters | 0.7988 |
 | dark | journal.alter | 0.7992 |
+| light | import.wizard-pulled | 0.7994 |
 | light | home.empty | 0.7994 |
 | light | masters.gstin-error | 0.7998 |
 | dark | masters.gstin-error | 0.8004 |
@@ -1502,6 +1511,18 @@ SSIM 0.4105
 </tr>
 </table>
 
+## hc / import.file-overwritten
+
+SSIM 0.4178
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/hc/import.file-overwritten.webp" width="480" alt="mock hc import.file-overwritten"></td>
+<td><img src="app-captures/hc/import.file-overwritten.webp" width="480" alt="app hc import.file-overwritten"></td>
+</tr>
+</table>
+
 ## hc / balance-sheet.monthly
 
 SSIM 0.4193
@@ -1514,21 +1535,21 @@ SSIM 0.4193
 </tr>
 </table>
 
-## hc / import.file-error
+## hc / import.file-backed-up
 
-SSIM 0.4196
+SSIM 0.4207
 
 <table>
 <tr><th>Mock</th><th>App</th></tr>
 <tr>
-<td><img src="mock-v2/captures/states/hc/import.file-error.webp" width="480" alt="mock hc import.file-error"></td>
-<td><img src="app-captures/hc/import.file-error.webp" width="480" alt="app hc import.file-error"></td>
+<td><img src="mock-v2/captures/states/hc/import.file-backed-up.webp" width="480" alt="mock hc import.file-backed-up"></td>
+<td><img src="app-captures/hc/import.file-backed-up.webp" width="480" alt="app hc import.file-backed-up"></td>
 </tr>
 </table>
 
 ## hc / hi.import.file-overwritten
 
-SSIM 0.4229
+SSIM 0.4292
 
 <table>
 <tr><th>Mock</th><th>App</th></tr>
@@ -1538,57 +1559,9 @@ SSIM 0.4229
 </tr>
 </table>
 
-## hc / import.file-overwritten
-
-SSIM 0.4250
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/hc/import.file-overwritten.webp" width="480" alt="mock hc import.file-overwritten"></td>
-<td><img src="app-captures/hc/import.file-overwritten.webp" width="480" alt="app hc import.file-overwritten"></td>
-</tr>
-</table>
-
-## hc / import.file-transactions
-
-SSIM 0.4306
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/hc/import.file-transactions.webp" width="480" alt="mock hc import.file-transactions"></td>
-<td><img src="app-captures/hc/import.file-transactions.webp" width="480" alt="app hc import.file-transactions"></td>
-</tr>
-</table>
-
-## hc / hi.import.file-error
-
-SSIM 0.4312
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/hc/hi.import.file-error.webp" width="480" alt="mock hc hi.import.file-error"></td>
-<td><img src="app-captures/hc/hi.import.file-error.webp" width="480" alt="app hc hi.import.file-error"></td>
-</tr>
-</table>
-
-## hc / import.file-masters
-
-SSIM 0.4372
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/hc/import.file-masters.webp" width="480" alt="mock hc import.file-masters"></td>
-<td><img src="app-captures/hc/import.file-masters.webp" width="480" alt="app hc import.file-masters"></td>
-</tr>
-</table>
-
 ## hc / import.file-imported
 
-SSIM 0.4449
+SSIM 0.4292
 
 <table>
 <tr><th>Mock</th><th>App</th></tr>
@@ -1598,27 +1571,51 @@ SSIM 0.4449
 </tr>
 </table>
 
-## hc / hi.import.file-masters
+## hc / import.file-transactions
 
-SSIM 0.4494
+SSIM 0.4355
 
 <table>
 <tr><th>Mock</th><th>App</th></tr>
 <tr>
-<td><img src="mock-v2/captures/states/hc/hi.import.file-masters.webp" width="480" alt="mock hc hi.import.file-masters"></td>
-<td><img src="app-captures/hc/hi.import.file-masters.webp" width="480" alt="app hc hi.import.file-masters"></td>
+<td><img src="mock-v2/captures/states/hc/import.file-transactions.webp" width="480" alt="mock hc import.file-transactions"></td>
+<td><img src="app-captures/hc/import.file-transactions.webp" width="480" alt="app hc import.file-transactions"></td>
 </tr>
 </table>
 
-## hc / hi.import.file-transactions
+## hc / import.file-error
 
-SSIM 0.4513
+SSIM 0.4372
 
 <table>
 <tr><th>Mock</th><th>App</th></tr>
 <tr>
-<td><img src="mock-v2/captures/states/hc/hi.import.file-transactions.webp" width="480" alt="mock hc hi.import.file-transactions"></td>
-<td><img src="app-captures/hc/hi.import.file-transactions.webp" width="480" alt="app hc hi.import.file-transactions"></td>
+<td><img src="mock-v2/captures/states/hc/import.file-error.webp" width="480" alt="mock hc import.file-error"></td>
+<td><img src="app-captures/hc/import.file-error.webp" width="480" alt="app hc import.file-error"></td>
+</tr>
+</table>
+
+## hc / hi.import.file-imported
+
+SSIM 0.4395
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/hc/hi.import.file-imported.webp" width="480" alt="mock hc hi.import.file-imported"></td>
+<td><img src="app-captures/hc/hi.import.file-imported.webp" width="480" alt="app hc hi.import.file-imported"></td>
+</tr>
+</table>
+
+## hc / import.file-missing-choice
+
+SSIM 0.4410
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/hc/import.file-missing-choice.webp" width="480" alt="mock hc import.file-missing-choice"></td>
+<td><img src="app-captures/hc/import.file-missing-choice.webp" width="480" alt="app hc import.file-missing-choice"></td>
 </tr>
 </table>
 
@@ -1634,39 +1631,51 @@ SSIM 0.4525
 </tr>
 </table>
 
-## hc / import.file-missing-choice
+## hc / hi.import.file-backed-up
 
-SSIM 0.4559
+SSIM 0.4534
 
 <table>
 <tr><th>Mock</th><th>App</th></tr>
 <tr>
-<td><img src="mock-v2/captures/states/hc/import.file-missing-choice.webp" width="480" alt="mock hc import.file-missing-choice"></td>
-<td><img src="app-captures/hc/import.file-missing-choice.webp" width="480" alt="app hc import.file-missing-choice"></td>
+<td><img src="mock-v2/captures/states/hc/hi.import.file-backed-up.webp" width="480" alt="mock hc hi.import.file-backed-up"></td>
+<td><img src="app-captures/hc/hi.import.file-backed-up.webp" width="480" alt="app hc hi.import.file-backed-up"></td>
 </tr>
 </table>
 
-## hc / import.file-backed-up
+## hc / hi.import.file-transactions
 
-SSIM 0.4574
+SSIM 0.4563
 
 <table>
 <tr><th>Mock</th><th>App</th></tr>
 <tr>
-<td><img src="mock-v2/captures/states/hc/import.file-backed-up.webp" width="480" alt="mock hc import.file-backed-up"></td>
-<td><img src="app-captures/hc/import.file-backed-up.webp" width="480" alt="app hc import.file-backed-up"></td>
+<td><img src="mock-v2/captures/states/hc/hi.import.file-transactions.webp" width="480" alt="mock hc hi.import.file-transactions"></td>
+<td><img src="app-captures/hc/hi.import.file-transactions.webp" width="480" alt="app hc hi.import.file-transactions"></td>
 </tr>
 </table>
 
-## hc / hi.import.file-imported
+## hc / import.file-masters
 
-SSIM 0.4654
+SSIM 0.4565
 
 <table>
 <tr><th>Mock</th><th>App</th></tr>
 <tr>
-<td><img src="mock-v2/captures/states/hc/hi.import.file-imported.webp" width="480" alt="mock hc hi.import.file-imported"></td>
-<td><img src="app-captures/hc/hi.import.file-imported.webp" width="480" alt="app hc hi.import.file-imported"></td>
+<td><img src="mock-v2/captures/states/hc/import.file-masters.webp" width="480" alt="mock hc import.file-masters"></td>
+<td><img src="app-captures/hc/import.file-masters.webp" width="480" alt="app hc import.file-masters"></td>
+</tr>
+</table>
+
+## hc / hi.import.file-masters
+
+SSIM 0.4712
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/hc/hi.import.file-masters.webp" width="480" alt="mock hc hi.import.file-masters"></td>
+<td><img src="app-captures/hc/hi.import.file-masters.webp" width="480" alt="app hc hi.import.file-masters"></td>
 </tr>
 </table>
 
@@ -1682,15 +1691,15 @@ SSIM 0.4756
 </tr>
 </table>
 
-## hc / hi.import.file-missing-choice
+## hc / hi.import.file-error
 
-SSIM 0.4770
+SSIM 0.4783
 
 <table>
 <tr><th>Mock</th><th>App</th></tr>
 <tr>
-<td><img src="mock-v2/captures/states/hc/hi.import.file-missing-choice.webp" width="480" alt="mock hc hi.import.file-missing-choice"></td>
-<td><img src="app-captures/hc/hi.import.file-missing-choice.webp" width="480" alt="app hc hi.import.file-missing-choice"></td>
+<td><img src="mock-v2/captures/states/hc/hi.import.file-error.webp" width="480" alt="mock hc hi.import.file-error"></td>
+<td><img src="app-captures/hc/hi.import.file-error.webp" width="480" alt="app hc hi.import.file-error"></td>
 </tr>
 </table>
 
@@ -1718,18 +1727,6 @@ SSIM 0.4800
 </tr>
 </table>
 
-## hc / hi.import.file-backed-up
-
-SSIM 0.4816
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/hc/hi.import.file-backed-up.webp" width="480" alt="mock hc hi.import.file-backed-up"></td>
-<td><img src="app-captures/hc/hi.import.file-backed-up.webp" width="480" alt="app hc hi.import.file-backed-up"></td>
-</tr>
-</table>
-
 ## hc / profit-and-loss.print-config
 
 SSIM 0.4820
@@ -1739,6 +1736,18 @@ SSIM 0.4820
 <tr>
 <td><img src="mock-v2/captures/states/hc/profit-and-loss.print-config.webp" width="480" alt="mock hc profit-and-loss.print-config"></td>
 <td><img src="app-captures/hc/profit-and-loss.print-config.webp" width="480" alt="app hc profit-and-loss.print-config"></td>
+</tr>
+</table>
+
+## hc / hi.import.file-missing-choice
+
+SSIM 0.4876
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/hc/hi.import.file-missing-choice.webp" width="480" alt="mock hc hi.import.file-missing-choice"></td>
+<td><img src="app-captures/hc/hi.import.file-missing-choice.webp" width="480" alt="app hc hi.import.file-missing-choice"></td>
 </tr>
 </table>
 
@@ -1888,7 +1897,7 @@ SSIM 0.5009
 
 ## hc / import.checked
 
-SSIM 0.5015
+SSIM 0.5016
 
 <table>
 <tr><th>Mock</th><th>App</th></tr>
@@ -1984,7 +1993,7 @@ SSIM 0.5130
 
 ## hc / import.failed
 
-SSIM 0.5147
+SSIM 0.5146
 
 <table>
 <tr><th>Mock</th><th>App</th></tr>
@@ -2080,7 +2089,7 @@ SSIM 0.5211
 
 ## hc / import.refused
 
-SSIM 0.5229
+SSIM 0.5228
 
 <table>
 <tr><th>Mock</th><th>App</th></tr>
@@ -2438,18 +2447,6 @@ SSIM 0.5529
 </tr>
 </table>
 
-## dark / import.file-transactions
-
-SSIM 0.5530
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/dark/import.file-transactions.webp" width="480" alt="mock dark import.file-transactions"></td>
-<td><img src="app-captures/dark/import.file-transactions.webp" width="480" alt="app dark import.file-transactions"></td>
-</tr>
-</table>
-
 ## hc / balance-sheet.voucher-irn-recorded
 
 SSIM 0.5532
@@ -2519,6 +2516,18 @@ SSIM 0.5555
 <tr>
 <td><img src="mock-v2/captures/states/dark/profit-and-loss.print-range-error.webp" width="480" alt="mock dark profit-and-loss.print-range-error"></td>
 <td><img src="app-captures/dark/profit-and-loss.print-range-error.webp" width="480" alt="app dark profit-and-loss.print-range-error"></td>
+</tr>
+</table>
+
+## dark / import.file-transactions
+
+SSIM 0.5557
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/dark/import.file-transactions.webp" width="480" alt="mock dark import.file-transactions"></td>
+<td><img src="app-captures/dark/import.file-transactions.webp" width="480" alt="app dark import.file-transactions"></td>
 </tr>
 </table>
 
@@ -2606,6 +2615,18 @@ SSIM 0.5580
 </tr>
 </table>
 
+## dark / import.file-masters
+
+SSIM 0.5582
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/dark/import.file-masters.webp" width="480" alt="mock dark import.file-masters"></td>
+<td><img src="app-captures/dark/import.file-masters.webp" width="480" alt="app dark import.file-masters"></td>
+</tr>
+</table>
+
 ## hc / budget-columns.as-at
 
 SSIM 0.5584
@@ -2642,30 +2663,6 @@ SSIM 0.5605
 </tr>
 </table>
 
-## dark / import.file-masters
-
-SSIM 0.5608
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/dark/import.file-masters.webp" width="480" alt="mock dark import.file-masters"></td>
-<td><img src="app-captures/dark/import.file-masters.webp" width="480" alt="app dark import.file-masters"></td>
-</tr>
-</table>
-
-## light / import.file-transactions
-
-SSIM 0.5608
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/light/import.file-transactions.webp" width="480" alt="mock light import.file-transactions"></td>
-<td><img src="app-captures/light/import.file-transactions.webp" width="480" alt="app light import.file-transactions"></td>
-</tr>
-</table>
-
 ## light / trial-balance.monthly
 
 SSIM 0.5616
@@ -2690,6 +2687,18 @@ SSIM 0.5619
 </tr>
 </table>
 
+## light / import.file-transactions
+
+SSIM 0.5635
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/light/import.file-transactions.webp" width="480" alt="mock light import.file-transactions"></td>
+<td><img src="app-captures/light/import.file-transactions.webp" width="480" alt="app light import.file-transactions"></td>
+</tr>
+</table>
+
 ## hc / profit-and-loss.print-preview
 
 SSIM 0.5638
@@ -2699,6 +2708,18 @@ SSIM 0.5638
 <tr>
 <td><img src="mock-v2/captures/states/hc/profit-and-loss.print-preview.webp" width="480" alt="mock hc profit-and-loss.print-preview"></td>
 <td><img src="app-captures/hc/profit-and-loss.print-preview.webp" width="480" alt="app hc profit-and-loss.print-preview"></td>
+</tr>
+</table>
+
+## light / import.file-masters
+
+SSIM 0.5654
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/light/import.file-masters.webp" width="480" alt="mock light import.file-masters"></td>
+<td><img src="app-captures/light/import.file-masters.webp" width="480" alt="app light import.file-masters"></td>
 </tr>
 </table>
 
@@ -2762,42 +2783,6 @@ SSIM 0.5673
 </tr>
 </table>
 
-## light / import.file-masters
-
-SSIM 0.5679
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/light/import.file-masters.webp" width="480" alt="mock light import.file-masters"></td>
-<td><img src="app-captures/light/import.file-masters.webp" width="480" alt="app light import.file-masters"></td>
-</tr>
-</table>
-
-## dark / hi.import.file-transactions
-
-SSIM 0.5683
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/dark/hi.import.file-transactions.webp" width="480" alt="mock dark hi.import.file-transactions"></td>
-<td><img src="app-captures/dark/hi.import.file-transactions.webp" width="480" alt="app dark hi.import.file-transactions"></td>
-</tr>
-</table>
-
-## light / import.file-error
-
-SSIM 0.5688
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/light/import.file-error.webp" width="480" alt="mock light import.file-error"></td>
-<td><img src="app-captures/light/import.file-error.webp" width="480" alt="app light import.file-error"></td>
-</tr>
-</table>
-
 ## hc / home.host-lost
 
 SSIM 0.5701
@@ -2807,6 +2792,18 @@ SSIM 0.5701
 <tr>
 <td><img src="mock-v2/captures/states/hc/home.host-lost.webp" width="480" alt="mock hc home.host-lost"></td>
 <td><img src="app-captures/hc/home.host-lost.webp" width="480" alt="app hc home.host-lost"></td>
+</tr>
+</table>
+
+## dark / hi.import.file-transactions
+
+SSIM 0.5701
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/dark/hi.import.file-transactions.webp" width="480" alt="mock dark hi.import.file-transactions"></td>
+<td><img src="app-captures/dark/hi.import.file-transactions.webp" width="480" alt="app dark hi.import.file-transactions"></td>
 </tr>
 </table>
 
@@ -2831,18 +2828,6 @@ SSIM 0.5705
 <tr>
 <td><img src="mock-v2/captures/states/hc/balance-sheet.voucher-einvoice-exported.webp" width="480" alt="mock hc balance-sheet.voucher-einvoice-exported"></td>
 <td><img src="app-captures/hc/balance-sheet.voucher-einvoice-exported.webp" width="480" alt="app hc balance-sheet.voucher-einvoice-exported"></td>
-</tr>
-</table>
-
-## dark / import.file-error
-
-SSIM 0.5705
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/dark/import.file-error.webp" width="480" alt="mock dark import.file-error"></td>
-<td><img src="app-captures/dark/import.file-error.webp" width="480" alt="app dark import.file-error"></td>
 </tr>
 </table>
 
@@ -2932,7 +2917,7 @@ SSIM 0.5729
 
 ## dark / import.file-backed-up
 
-SSIM 0.5742
+SSIM 0.5739
 
 <table>
 <tr><th>Mock</th><th>App</th></tr>
@@ -2951,6 +2936,18 @@ SSIM 0.5742
 <tr>
 <td><img src="mock-v2/captures/states/hc/backup.restore-encrypted.webp" width="480" alt="mock hc backup.restore-encrypted"></td>
 <td><img src="app-captures/hc/backup.restore-encrypted.webp" width="480" alt="app hc backup.restore-encrypted"></td>
+</tr>
+</table>
+
+## light / import.file-error
+
+SSIM 0.5743
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/light/import.file-error.webp" width="480" alt="mock light import.file-error"></td>
+<td><img src="app-captures/light/import.file-error.webp" width="480" alt="app light import.file-error"></td>
 </tr>
 </table>
 
@@ -3002,6 +2999,18 @@ SSIM 0.5756
 </tr>
 </table>
 
+## dark / import.file-overwritten
+
+SSIM 0.5758
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/dark/import.file-overwritten.webp" width="480" alt="mock dark import.file-overwritten"></td>
+<td><img src="app-captures/dark/import.file-overwritten.webp" width="480" alt="app dark import.file-overwritten"></td>
+</tr>
+</table>
+
 ## hc / import.validation-error
 
 SSIM 0.5759
@@ -3011,18 +3020,6 @@ SSIM 0.5759
 <tr>
 <td><img src="mock-v2/captures/states/hc/import.validation-error.webp" width="480" alt="mock hc import.validation-error"></td>
 <td><img src="app-captures/hc/import.validation-error.webp" width="480" alt="app hc import.validation-error"></td>
-</tr>
-</table>
-
-## light / hi.import.file-transactions
-
-SSIM 0.5759
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/light/hi.import.file-transactions.webp" width="480" alt="mock light hi.import.file-transactions"></td>
-<td><img src="app-captures/light/hi.import.file-transactions.webp" width="480" alt="app light hi.import.file-transactions"></td>
 </tr>
 </table>
 
@@ -3050,18 +3047,6 @@ SSIM 0.5761
 </tr>
 </table>
 
-## dark / import.file-overwritten
-
-SSIM 0.5762
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/dark/import.file-overwritten.webp" width="480" alt="mock dark import.file-overwritten"></td>
-<td><img src="app-captures/dark/import.file-overwritten.webp" width="480" alt="app dark import.file-overwritten"></td>
-</tr>
-</table>
-
 ## hc / balance-sheet.voucher-irn-cancel
 
 SSIM 0.5764
@@ -3071,18 +3056,6 @@ SSIM 0.5764
 <tr>
 <td><img src="mock-v2/captures/states/hc/balance-sheet.voucher-irn-cancel.webp" width="480" alt="mock hc balance-sheet.voucher-irn-cancel"></td>
 <td><img src="app-captures/hc/balance-sheet.voucher-irn-cancel.webp" width="480" alt="app hc balance-sheet.voucher-irn-cancel"></td>
-</tr>
-</table>
-
-## dark / import.file-imported
-
-SSIM 0.5767
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/dark/import.file-imported.webp" width="480" alt="mock dark import.file-imported"></td>
-<td><img src="app-captures/dark/import.file-imported.webp" width="480" alt="app dark import.file-imported"></td>
 </tr>
 </table>
 
@@ -3134,6 +3107,18 @@ SSIM 0.5779
 </tr>
 </table>
 
+## light / hi.import.file-transactions
+
+SSIM 0.5780
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/light/hi.import.file-transactions.webp" width="480" alt="mock light hi.import.file-transactions"></td>
+<td><img src="app-captures/light/hi.import.file-transactions.webp" width="480" alt="app light hi.import.file-transactions"></td>
+</tr>
+</table>
+
 ## hc / ai.ai-settings.local
 
 SSIM 0.5781
@@ -3143,6 +3128,18 @@ SSIM 0.5781
 <tr>
 <td><img src="mock-v2/captures/states/hc/ai.ai-settings.local.webp" width="480" alt="mock hc ai.ai-settings.local"></td>
 <td><img src="app-captures/hc/ai.ai-settings.local.webp" width="480" alt="app hc ai.ai-settings.local"></td>
+</tr>
+</table>
+
+## light / import.file-overwritten
+
+SSIM 0.5782
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/light/import.file-overwritten.webp" width="480" alt="mock light import.file-overwritten"></td>
+<td><img src="app-captures/light/import.file-overwritten.webp" width="480" alt="app light import.file-overwritten"></td>
 </tr>
 </table>
 
@@ -3158,18 +3155,6 @@ SSIM 0.5785
 </tr>
 </table>
 
-## light / import.file-backed-up
-
-SSIM 0.5787
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/light/import.file-backed-up.webp" width="480" alt="mock light import.file-backed-up"></td>
-<td><img src="app-captures/light/import.file-backed-up.webp" width="480" alt="app light import.file-backed-up"></td>
-</tr>
-</table>
-
 ## light / audit.default
 
 SSIM 0.5795
@@ -3182,15 +3167,15 @@ SSIM 0.5795
 </tr>
 </table>
 
-## light / import.file-overwritten
+## dark / import.file-error
 
-SSIM 0.5797
+SSIM 0.5795
 
 <table>
 <tr><th>Mock</th><th>App</th></tr>
 <tr>
-<td><img src="mock-v2/captures/states/light/import.file-overwritten.webp" width="480" alt="mock light import.file-overwritten"></td>
-<td><img src="app-captures/light/import.file-overwritten.webp" width="480" alt="app light import.file-overwritten"></td>
+<td><img src="mock-v2/captures/states/dark/import.file-error.webp" width="480" alt="mock dark import.file-error"></td>
+<td><img src="app-captures/dark/import.file-error.webp" width="480" alt="app dark import.file-error"></td>
 </tr>
 </table>
 
@@ -3239,18 +3224,6 @@ SSIM 0.5820
 <tr>
 <td><img src="mock-v2/captures/states/hc/review.default.webp" width="480" alt="mock hc review.default"></td>
 <td><img src="app-captures/hc/review.default.webp" width="480" alt="app hc review.default"></td>
-</tr>
-</table>
-
-## dark / hi.import.file-masters
-
-SSIM 0.5821
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/dark/hi.import.file-masters.webp" width="480" alt="mock dark hi.import.file-masters"></td>
-<td><img src="app-captures/dark/hi.import.file-masters.webp" width="480" alt="app dark hi.import.file-masters"></td>
 </tr>
 </table>
 
@@ -3326,18 +3299,6 @@ SSIM 0.5835
 </tr>
 </table>
 
-## light / import.file-imported
-
-SSIM 0.5835
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/light/import.file-imported.webp" width="480" alt="mock light import.file-imported"></td>
-<td><img src="app-captures/light/import.file-imported.webp" width="480" alt="app light import.file-imported"></td>
-</tr>
-</table>
-
 ## hc / stock-journal.manufacture
 
 SSIM 0.5844
@@ -3347,6 +3308,30 @@ SSIM 0.5844
 <tr>
 <td><img src="mock-v2/captures/states/hc/stock-journal.manufacture.webp" width="480" alt="mock hc stock-journal.manufacture"></td>
 <td><img src="app-captures/hc/stock-journal.manufacture.webp" width="480" alt="app hc stock-journal.manufacture"></td>
+</tr>
+</table>
+
+## light / import.file-backed-up
+
+SSIM 0.5845
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/light/import.file-backed-up.webp" width="480" alt="mock light import.file-backed-up"></td>
+<td><img src="app-captures/light/import.file-backed-up.webp" width="480" alt="app light import.file-backed-up"></td>
+</tr>
+</table>
+
+## dark / hi.import.file-masters
+
+SSIM 0.5845
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/dark/hi.import.file-masters.webp" width="480" alt="mock dark hi.import.file-masters"></td>
+<td><img src="app-captures/dark/hi.import.file-masters.webp" width="480" alt="app dark hi.import.file-masters"></td>
 </tr>
 </table>
 
@@ -3395,6 +3380,18 @@ SSIM 0.5859
 <tr>
 <td><img src="mock-v2/captures/states/hc/balance-sheet.voucher-price-level.webp" width="480" alt="mock hc balance-sheet.voucher-price-level"></td>
 <td><img src="app-captures/hc/balance-sheet.voucher-price-level.webp" width="480" alt="app hc balance-sheet.voucher-price-level"></td>
+</tr>
+</table>
+
+## dark / import.file-imported
+
+SSIM 0.5869
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/dark/import.file-imported.webp" width="480" alt="mock dark import.file-imported"></td>
+<td><img src="app-captures/dark/import.file-imported.webp" width="480" alt="app dark import.file-imported"></td>
 </tr>
 </table>
 
@@ -3455,18 +3452,6 @@ SSIM 0.5899
 <tr>
 <td><img src="mock-v2/captures/states/hc/payroll.salary-tax-pay.webp" width="480" alt="mock hc payroll.salary-tax-pay"></td>
 <td><img src="app-captures/hc/payroll.salary-tax-pay.webp" width="480" alt="app hc payroll.salary-tax-pay"></td>
-</tr>
-</table>
-
-## light / hi.import.file-masters
-
-SSIM 0.5902
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/light/hi.import.file-masters.webp" width="480" alt="mock light hi.import.file-masters"></td>
-<td><img src="app-captures/light/hi.import.file-masters.webp" width="480" alt="app light hi.import.file-masters"></td>
 </tr>
 </table>
 
@@ -3578,6 +3563,18 @@ SSIM 0.5917
 </tr>
 </table>
 
+## dark / hi.import.file-backed-up
+
+SSIM 0.5918
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/dark/hi.import.file-backed-up.webp" width="480" alt="mock dark hi.import.file-backed-up"></td>
+<td><img src="app-captures/dark/hi.import.file-backed-up.webp" width="480" alt="app dark hi.import.file-backed-up"></td>
+</tr>
+</table>
+
 ## hc / stock-journal.manufacture-unsupported
 
 SSIM 0.5918
@@ -3638,30 +3635,6 @@ SSIM 0.5923
 </tr>
 </table>
 
-## light / import.file-missing-choice
-
-SSIM 0.5924
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/light/import.file-missing-choice.webp" width="480" alt="mock light import.file-missing-choice"></td>
-<td><img src="app-captures/light/import.file-missing-choice.webp" width="480" alt="app light import.file-missing-choice"></td>
-</tr>
-</table>
-
-## dark / hi.import.file-backed-up
-
-SSIM 0.5924
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/dark/hi.import.file-backed-up.webp" width="480" alt="mock dark hi.import.file-backed-up"></td>
-<td><img src="app-captures/dark/hi.import.file-backed-up.webp" width="480" alt="app dark hi.import.file-backed-up"></td>
-</tr>
-</table>
-
 ## hc / gst.gstr1-correction
 
 SSIM 0.5928
@@ -3674,6 +3647,18 @@ SSIM 0.5928
 </tr>
 </table>
 
+## light / hi.import.file-masters
+
+SSIM 0.5928
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/light/hi.import.file-masters.webp" width="480" alt="mock light hi.import.file-masters"></td>
+<td><img src="app-captures/light/hi.import.file-masters.webp" width="480" alt="app light hi.import.file-masters"></td>
+</tr>
+</table>
+
 ## hc / bom.validation-error
 
 SSIM 0.5930
@@ -3683,30 +3668,6 @@ SSIM 0.5930
 <tr>
 <td><img src="mock-v2/captures/states/hc/bom.validation-error.webp" width="480" alt="mock hc bom.validation-error"></td>
 <td><img src="app-captures/hc/bom.validation-error.webp" width="480" alt="app hc bom.validation-error"></td>
-</tr>
-</table>
-
-## light / hi.import.file-overwritten
-
-SSIM 0.5931
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/light/hi.import.file-overwritten.webp" width="480" alt="mock light hi.import.file-overwritten"></td>
-<td><img src="app-captures/light/hi.import.file-overwritten.webp" width="480" alt="app light hi.import.file-overwritten"></td>
-</tr>
-</table>
-
-## dark / hi.import.file-overwritten
-
-SSIM 0.5936
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/dark/hi.import.file-overwritten.webp" width="480" alt="mock dark hi.import.file-overwritten"></td>
-<td><img src="app-captures/dark/hi.import.file-overwritten.webp" width="480" alt="app dark hi.import.file-overwritten"></td>
 </tr>
 </table>
 
@@ -3767,6 +3728,18 @@ SSIM 0.5945
 <tr>
 <td><img src="mock-v2/captures/states/dark/trial-balance.monthly.webp" width="480" alt="mock dark trial-balance.monthly"></td>
 <td><img src="app-captures/dark/trial-balance.monthly.webp" width="480" alt="app dark trial-balance.monthly"></td>
+</tr>
+</table>
+
+## light / import.file-imported
+
+SSIM 0.5946
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/light/import.file-imported.webp" width="480" alt="mock light import.file-imported"></td>
+<td><img src="app-captures/light/import.file-imported.webp" width="480" alt="app light import.file-imported"></td>
 </tr>
 </table>
 
@@ -3911,6 +3884,18 @@ SSIM 0.5963
 <tr>
 <td><img src="mock-v2/captures/states/light/payroll.salary-tax-pay-loading.webp" width="480" alt="mock light payroll.salary-tax-pay-loading"></td>
 <td><img src="app-captures/light/payroll.salary-tax-pay-loading.webp" width="480" alt="app light payroll.salary-tax-pay-loading"></td>
+</tr>
+</table>
+
+## light / import.file-missing-choice
+
+SSIM 0.5965
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/light/import.file-missing-choice.webp" width="480" alt="mock light import.file-missing-choice"></td>
+<td><img src="app-captures/light/import.file-missing-choice.webp" width="480" alt="app light import.file-missing-choice"></td>
 </tr>
 </table>
 
@@ -4070,18 +4055,6 @@ SSIM 0.5999
 </tr>
 </table>
 
-## light / hi.import.file-backed-up
-
-SSIM 0.5999
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/light/hi.import.file-backed-up.webp" width="480" alt="mock light hi.import.file-backed-up"></td>
-<td><img src="app-captures/light/hi.import.file-backed-up.webp" width="480" alt="app light hi.import.file-backed-up"></td>
-</tr>
-</table>
-
 ## dark / import.print-preview
 
 SSIM 0.6005
@@ -4091,6 +4064,18 @@ SSIM 0.6005
 <tr>
 <td><img src="mock-v2/captures/states/dark/import.print-preview.webp" width="480" alt="mock dark import.print-preview"></td>
 <td><img src="app-captures/dark/import.print-preview.webp" width="480" alt="app dark import.print-preview"></td>
+</tr>
+</table>
+
+## light / hi.import.file-backed-up
+
+SSIM 0.6009
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/light/hi.import.file-backed-up.webp" width="480" alt="mock light hi.import.file-backed-up"></td>
+<td><img src="app-captures/light/hi.import.file-backed-up.webp" width="480" alt="app light hi.import.file-backed-up"></td>
 </tr>
 </table>
 
@@ -4151,18 +4136,6 @@ SSIM 0.6014
 <tr>
 <td><img src="mock-v2/captures/states/light/sales-invoice.price-level.webp" width="480" alt="mock light sales-invoice.price-level"></td>
 <td><img src="app-captures/light/sales-invoice.price-level.webp" width="480" alt="app light sales-invoice.price-level"></td>
-</tr>
-</table>
-
-## dark / hi.import.file-error
-
-SSIM 0.6014
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/dark/hi.import.file-error.webp" width="480" alt="mock dark hi.import.file-error"></td>
-<td><img src="app-captures/dark/hi.import.file-error.webp" width="480" alt="app dark hi.import.file-error"></td>
 </tr>
 </table>
 
@@ -4235,6 +4208,18 @@ SSIM 0.6032
 <tr>
 <td><img src="mock-v2/captures/states/light/balance-sheet.provisional.webp" width="480" alt="mock light balance-sheet.provisional"></td>
 <td><img src="app-captures/light/balance-sheet.provisional.webp" width="480" alt="app light balance-sheet.provisional"></td>
+</tr>
+</table>
+
+## dark / hi.import.file-overwritten
+
+SSIM 0.6033
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/dark/hi.import.file-overwritten.webp" width="480" alt="mock dark hi.import.file-overwritten"></td>
+<td><img src="app-captures/dark/hi.import.file-overwritten.webp" width="480" alt="app dark hi.import.file-overwritten"></td>
 </tr>
 </table>
 
@@ -4430,6 +4415,18 @@ SSIM 0.6065
 </tr>
 </table>
 
+## light / hi.import.file-overwritten
+
+SSIM 0.6067
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/light/hi.import.file-overwritten.webp" width="480" alt="mock light hi.import.file-overwritten"></td>
+<td><img src="app-captures/light/hi.import.file-overwritten.webp" width="480" alt="app light hi.import.file-overwritten"></td>
+</tr>
+</table>
+
 ## light / tds.statement-27q
 
 SSIM 0.6070
@@ -4439,18 +4436,6 @@ SSIM 0.6070
 <tr>
 <td><img src="mock-v2/captures/states/light/tds.statement-27q.webp" width="480" alt="mock light tds.statement-27q"></td>
 <td><img src="app-captures/light/tds.statement-27q.webp" width="480" alt="app light tds.statement-27q"></td>
-</tr>
-</table>
-
-## dark / hi.import.file-imported
-
-SSIM 0.6070
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/dark/hi.import.file-imported.webp" width="480" alt="mock dark hi.import.file-imported"></td>
-<td><img src="app-captures/dark/hi.import.file-imported.webp" width="480" alt="app dark hi.import.file-imported"></td>
 </tr>
 </table>
 
@@ -4478,15 +4463,15 @@ SSIM 0.6072
 </tr>
 </table>
 
-## light / hi.import.file-error
+## dark / hi.import.file-imported
 
-SSIM 0.6074
+SSIM 0.6076
 
 <table>
 <tr><th>Mock</th><th>App</th></tr>
 <tr>
-<td><img src="mock-v2/captures/states/light/hi.import.file-error.webp" width="480" alt="mock light hi.import.file-error"></td>
-<td><img src="app-captures/light/hi.import.file-error.webp" width="480" alt="app light hi.import.file-error"></td>
+<td><img src="mock-v2/captures/states/dark/hi.import.file-imported.webp" width="480" alt="mock dark hi.import.file-imported"></td>
+<td><img src="app-captures/dark/hi.import.file-imported.webp" width="480" alt="app dark hi.import.file-imported"></td>
 </tr>
 </table>
 
@@ -4562,15 +4547,27 @@ SSIM 0.6092
 </tr>
 </table>
 
-## dark / import.file-missing-choice
+## dark / hi.import.file-error
 
-SSIM 0.6097
+SSIM 0.6095
 
 <table>
 <tr><th>Mock</th><th>App</th></tr>
 <tr>
-<td><img src="mock-v2/captures/states/dark/import.file-missing-choice.webp" width="480" alt="mock dark import.file-missing-choice"></td>
-<td><img src="app-captures/dark/import.file-missing-choice.webp" width="480" alt="app dark import.file-missing-choice"></td>
+<td><img src="mock-v2/captures/states/dark/hi.import.file-error.webp" width="480" alt="mock dark hi.import.file-error"></td>
+<td><img src="app-captures/dark/hi.import.file-error.webp" width="480" alt="app dark hi.import.file-error"></td>
+</tr>
+</table>
+
+## light / import.failed
+
+SSIM 0.6098
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/light/import.failed.webp" width="480" alt="mock light import.failed"></td>
+<td><img src="app-captures/light/import.failed.webp" width="480" alt="app light import.failed"></td>
 </tr>
 </table>
 
@@ -4583,18 +4580,6 @@ SSIM 0.6098
 <tr>
 <td><img src="mock-v2/captures/states/hc/payroll.salary-challan.webp" width="480" alt="mock hc payroll.salary-challan"></td>
 <td><img src="app-captures/hc/payroll.salary-challan.webp" width="480" alt="app hc payroll.salary-challan"></td>
-</tr>
-</table>
-
-## light / import.failed
-
-SSIM 0.6099
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/light/import.failed.webp" width="480" alt="mock light import.failed"></td>
-<td><img src="app-captures/light/import.failed.webp" width="480" alt="app light import.failed"></td>
 </tr>
 </table>
 
@@ -4643,6 +4628,18 @@ SSIM 0.6113
 <tr>
 <td><img src="mock-v2/captures/states/dark/gst.gstr3b.webp" width="480" alt="mock dark gst.gstr3b"></td>
 <td><img src="app-captures/dark/gst.gstr3b.webp" width="480" alt="app dark gst.gstr3b"></td>
+</tr>
+</table>
+
+## light / hi.import.file-error
+
+SSIM 0.6120
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/light/hi.import.file-error.webp" width="480" alt="mock light hi.import.file-error"></td>
+<td><img src="app-captures/light/hi.import.file-error.webp" width="480" alt="app light hi.import.file-error"></td>
 </tr>
 </table>
 
@@ -4754,6 +4751,18 @@ SSIM 0.6131
 </tr>
 </table>
 
+## dark / import.file-missing-choice
+
+SSIM 0.6133
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/dark/import.file-missing-choice.webp" width="480" alt="mock dark import.file-missing-choice"></td>
+<td><img src="app-captures/dark/import.file-missing-choice.webp" width="480" alt="app dark import.file-missing-choice"></td>
+</tr>
+</table>
+
 ## light / bank.create-voucher
 
 SSIM 0.6140
@@ -4862,18 +4871,6 @@ SSIM 0.6160
 </tr>
 </table>
 
-## light / hi.import.file-imported
-
-SSIM 0.6160
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/light/hi.import.file-imported.webp" width="480" alt="mock light hi.import.file-imported"></td>
-<td><img src="app-captures/light/hi.import.file-imported.webp" width="480" alt="app light hi.import.file-imported"></td>
-</tr>
-</table>
-
 ## dark / day-book.month
 
 SSIM 0.6162
@@ -4886,9 +4883,21 @@ SSIM 0.6162
 </tr>
 </table>
 
+## light / hi.import.file-imported
+
+SSIM 0.6165
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/light/hi.import.file-imported.webp" width="480" alt="mock light hi.import.file-imported"></td>
+<td><img src="app-captures/light/hi.import.file-imported.webp" width="480" alt="app light hi.import.file-imported"></td>
+</tr>
+</table>
+
 ## dark / import.refused
 
-SSIM 0.6166
+SSIM 0.6165
 
 <table>
 <tr><th>Mock</th><th>App</th></tr>
@@ -4910,6 +4919,18 @@ SSIM 0.6166
 </tr>
 </table>
 
+## light / import.refused
+
+SSIM 0.6166
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/light/import.refused.webp" width="480" alt="mock light import.refused"></td>
+<td><img src="app-captures/light/import.refused.webp" width="480" alt="app light import.refused"></td>
+</tr>
+</table>
+
 ## hc / hi.gst.gstr1
 
 SSIM 0.6166
@@ -4919,18 +4940,6 @@ SSIM 0.6166
 <tr>
 <td><img src="mock-v2/captures/states/hc/hi.gst.gstr1.webp" width="480" alt="mock hc hi.gst.gstr1"></td>
 <td><img src="app-captures/hc/hi.gst.gstr1.webp" width="480" alt="app hc hi.gst.gstr1"></td>
-</tr>
-</table>
-
-## light / import.refused
-
-SSIM 0.6167
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/light/import.refused.webp" width="480" alt="mock light import.refused"></td>
-<td><img src="app-captures/light/import.refused.webp" width="480" alt="app light import.refused"></td>
 </tr>
 </table>
 
@@ -5750,6 +5759,18 @@ SSIM 0.6319
 </tr>
 </table>
 
+## light / hi.import.file-missing-choice
+
+SSIM 0.6321
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/light/hi.import.file-missing-choice.webp" width="480" alt="mock light hi.import.file-missing-choice"></td>
+<td><img src="app-captures/light/hi.import.file-missing-choice.webp" width="480" alt="app light hi.import.file-missing-choice"></td>
+</tr>
+</table>
+
 ## hc / backup.weekly-days
 
 SSIM 0.6322
@@ -5795,18 +5816,6 @@ SSIM 0.6325
 <tr>
 <td><img src="mock-v2/captures/states/light/ai.quick-entry.rejected.webp" width="480" alt="mock light ai.quick-entry.rejected"></td>
 <td><img src="app-captures/light/ai.quick-entry.rejected.webp" width="480" alt="app light ai.quick-entry.rejected"></td>
-</tr>
-</table>
-
-## light / hi.import.file-missing-choice
-
-SSIM 0.6327
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/light/hi.import.file-missing-choice.webp" width="480" alt="mock light hi.import.file-missing-choice"></td>
-<td><img src="app-captures/light/hi.import.file-missing-choice.webp" width="480" alt="app light hi.import.file-missing-choice"></td>
 </tr>
 </table>
 
@@ -6194,18 +6203,6 @@ SSIM 0.6390
 </tr>
 </table>
 
-## hc / company.changed
-
-SSIM 0.6392
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/hc/company.changed.webp" width="480" alt="mock hc company.changed"></td>
-<td><img src="app-captures/hc/company.changed.webp" width="480" alt="app hc company.changed"></td>
-</tr>
-</table>
-
 ## light / import.imported
 
 SSIM 0.6392
@@ -6218,6 +6215,30 @@ SSIM 0.6392
 </tr>
 </table>
 
+## hc / company.changed
+
+SSIM 0.6392
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/hc/company.changed.webp" width="480" alt="mock hc company.changed"></td>
+<td><img src="app-captures/hc/company.changed.webp" width="480" alt="app hc company.changed"></td>
+</tr>
+</table>
+
+## dark / import.check-failed
+
+SSIM 0.6395
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/dark/import.check-failed.webp" width="480" alt="mock dark import.check-failed"></td>
+<td><img src="app-captures/dark/import.check-failed.webp" width="480" alt="app dark import.check-failed"></td>
+</tr>
+</table>
+
 ## light / profit-and-loss.print-busy
 
 SSIM 0.6396
@@ -6227,18 +6248,6 @@ SSIM 0.6396
 <tr>
 <td><img src="mock-v2/captures/states/light/profit-and-loss.print-busy.webp" width="480" alt="mock light profit-and-loss.print-busy"></td>
 <td><img src="app-captures/light/profit-and-loss.print-busy.webp" width="480" alt="app light profit-and-loss.print-busy"></td>
-</tr>
-</table>
-
-## dark / import.check-failed
-
-SSIM 0.6396
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/dark/import.check-failed.webp" width="480" alt="mock dark import.check-failed"></td>
-<td><img src="app-captures/dark/import.check-failed.webp" width="480" alt="app dark import.check-failed"></td>
 </tr>
 </table>
 
@@ -6280,7 +6289,7 @@ SSIM 0.6400
 
 ## light / import.check-failed
 
-SSIM 0.6407
+SSIM 0.6406
 
 <table>
 <tr><th>Mock</th><th>App</th></tr>
@@ -6472,7 +6481,7 @@ SSIM 0.6433
 
 ## dark / hi.import.file-missing-choice
 
-SSIM 0.6443
+SSIM 0.6435
 
 <table>
 <tr><th>Mock</th><th>App</th></tr>
@@ -6971,6 +6980,18 @@ SSIM 0.6529
 <tr>
 <td><img src="mock-v2/captures/states/dark/home.new-tab.webp" width="480" alt="mock dark home.new-tab"></td>
 <td><img src="app-captures/dark/home.new-tab.webp" width="480" alt="app dark home.new-tab"></td>
+</tr>
+</table>
+
+## hc / import.wizard-reconcile
+
+SSIM 0.6530
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/hc/import.wizard-reconcile.webp" width="480" alt="mock hc import.wizard-reconcile"></td>
+<td><img src="app-captures/hc/import.wizard-reconcile.webp" width="480" alt="app hc import.wizard-reconcile"></td>
 </tr>
 </table>
 
@@ -8092,7 +8113,7 @@ SSIM 0.6702
 
 ## dark / import.running
 
-SSIM 0.6708
+SSIM 0.6709
 
 <table>
 <tr><th>Mock</th><th>App</th></tr>
@@ -9722,6 +9743,18 @@ SSIM 0.7002
 </tr>
 </table>
 
+## dark / import.wizard-reconcile
+
+SSIM 0.7003
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/dark/import.wizard-reconcile.webp" width="480" alt="mock dark import.wizard-reconcile"></td>
+<td><img src="app-captures/dark/import.wizard-reconcile.webp" width="480" alt="app dark import.wizard-reconcile"></td>
+</tr>
+</table>
+
 ## dark / profit-and-loss.print-saved
 
 SSIM 0.7003
@@ -10127,6 +10160,18 @@ SSIM 0.7057
 <tr>
 <td><img src="mock-v2/captures/states/light/stock-journal.batch.webp" width="480" alt="mock light stock-journal.batch"></td>
 <td><img src="app-captures/light/stock-journal.batch.webp" width="480" alt="app light stock-journal.batch"></td>
+</tr>
+</table>
+
+## light / import.wizard-reconcile
+
+SSIM 0.7062
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/light/import.wizard-reconcile.webp" width="480" alt="mock light import.wizard-reconcile"></td>
+<td><img src="app-captures/light/import.wizard-reconcile.webp" width="480" alt="app light import.wizard-reconcile"></td>
 </tr>
 </table>
 
@@ -10811,6 +10856,18 @@ SSIM 0.7193
 <tr>
 <td><img src="mock-v2/captures/states/hc/ai.quick-entry.not-installed.webp" width="480" alt="mock hc ai.quick-entry.not-installed"></td>
 <td><img src="app-captures/hc/ai.quick-entry.not-installed.webp" width="480" alt="app hc ai.quick-entry.not-installed"></td>
+</tr>
+</table>
+
+## hc / import.wizard-detected
+
+SSIM 0.7197
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/hc/import.wizard-detected.webp" width="480" alt="mock hc import.wizard-detected"></td>
+<td><img src="app-captures/hc/import.wizard-detected.webp" width="480" alt="app hc import.wizard-detected"></td>
 </tr>
 </table>
 
@@ -12419,6 +12476,18 @@ SSIM 0.7430
 <tr>
 <td><img src="mock-v2/captures/states/light/tds.loading.webp" width="480" alt="mock light tds.loading"></td>
 <td><img src="app-captures/light/tds.loading.webp" width="480" alt="app light tds.loading"></td>
+</tr>
+</table>
+
+## hc / import.wizard-pulled
+
+SSIM 0.7431
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/hc/import.wizard-pulled.webp" width="480" alt="mock hc import.wizard-pulled"></td>
+<td><img src="app-captures/hc/import.wizard-pulled.webp" width="480" alt="app hc import.wizard-pulled"></td>
 </tr>
 </table>
 
@@ -14546,6 +14615,18 @@ SSIM 0.7752
 </tr>
 </table>
 
+## dark / import.wizard-detected
+
+SSIM 0.7752
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/dark/import.wizard-detected.webp" width="480" alt="mock dark import.wizard-detected"></td>
+<td><img src="app-captures/dark/import.wizard-detected.webp" width="480" alt="app dark import.wizard-detected"></td>
+</tr>
+</table>
+
 ## light / hi.payment.account-list
 
 SSIM 0.7752
@@ -15179,6 +15260,18 @@ SSIM 0.7847
 <tr>
 <td><img src="mock-v2/captures/states/hc/cost-centres.breakup.webp" width="480" alt="mock hc cost-centres.breakup"></td>
 <td><img src="app-captures/hc/cost-centres.breakup.webp" width="480" alt="app hc cost-centres.breakup"></td>
+</tr>
+</table>
+
+## light / import.wizard-detected
+
+SSIM 0.7850
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/light/import.wizard-detected.webp" width="480" alt="mock light import.wizard-detected"></td>
+<td><img src="app-captures/light/import.wizard-detected.webp" width="480" alt="app light import.wizard-detected"></td>
 </tr>
 </table>
 
@@ -16118,6 +16211,18 @@ SSIM 0.7983
 </tr>
 </table>
 
+## dark / import.wizard-pulled
+
+SSIM 0.7984
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/dark/import.wizard-pulled.webp" width="480" alt="mock dark import.wizard-pulled"></td>
+<td><img src="app-captures/dark/import.wizard-pulled.webp" width="480" alt="app dark import.wizard-pulled"></td>
+</tr>
+</table>
+
 ## light / budgets.line-form
 
 SSIM 0.7985
@@ -16175,6 +16280,18 @@ SSIM 0.7992
 <tr>
 <td><img src="mock-v2/captures/states/dark/journal.alter.webp" width="480" alt="mock dark journal.alter"></td>
 <td><img src="app-captures/dark/journal.alter.webp" width="480" alt="app dark journal.alter"></td>
+</tr>
+</table>
+
+## light / import.wizard-pulled
+
+SSIM 0.7994
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/light/import.wizard-pulled.webp" width="480" alt="mock light import.wizard-pulled"></td>
+<td><img src="app-captures/light/import.wizard-pulled.webp" width="480" alt="app light import.wizard-pulled"></td>
 </tr>
 </table>
 
@@ -19312,7 +19429,7 @@ SSIM 0.9103
 
 ## Mock states with no app capture yet
 
-### light (56)
+### light (58)
 
 - `ai.ask.loading`
 - `ask.result`
@@ -19365,13 +19482,15 @@ SSIM 0.9103
 - `gst.gstr1-failed`
 - `audit.failed`
 - `gst.gstr1-unsupported`
+- `import.wizard-pulling`
+- `import.wizard-map`
 - `journal.alter-tds`
 - `contra.alter-forex`
 - `contra.bank-details`
 - `profit-and-loss.monthly`
 - `ca.sheet-bank-no-type`
 
-### dark (56)
+### dark (58)
 
 - `ai.ask.loading`
 - `ask.result`
@@ -19424,13 +19543,15 @@ SSIM 0.9103
 - `gst.gstr1-failed`
 - `audit.failed`
 - `gst.gstr1-unsupported`
+- `import.wizard-pulling`
+- `import.wizard-map`
 - `journal.alter-tds`
 - `contra.alter-forex`
 - `contra.bank-details`
 - `profit-and-loss.monthly`
 - `ca.sheet-bank-no-type`
 
-### hc (56)
+### hc (58)
 
 - `ai.ask.loading`
 - `ask.result`
@@ -19483,6 +19604,8 @@ SSIM 0.9103
 - `gst.gstr1-failed`
 - `audit.failed`
 - `gst.gstr1-unsupported`
+- `import.wizard-pulling`
+- `import.wizard-map`
 - `journal.alter-tds`
 - `contra.alter-forex`
 - `contra.bank-details`

@@ -38,12 +38,13 @@ use ledgerly_model::{
     Books, Godown, Group, Ledger, MasterSnapshot, ReservedGroup, ReservedLedger, VoucherType,
 };
 use ledgerly_store::{Actor, Event};
-use ledgerly_tally_bridge::TallyTransport;
+use ledgerly_tally_bridge::discover::{BridgeError, list_companies};
 use ledgerly_tally_bridge::import::{
     ImportCounts, ImportedTally, import_company, import_range, repull_company,
 };
 use ledgerly_tally_bridge::repull::holds_guids;
 use ledgerly_tally_bridge::transport::HttpTransport;
+use ledgerly_tally_bridge::{TallyTransport, TransportError};
 
 use crate::ApiError;
 use crate::facade::Api;
@@ -126,7 +127,81 @@ impl fmt::Display for ImportSummary {
     }
 }
 
+/// What looking for the other program on a host and port found: the import screen's
+/// step-by-step path ([`Api::find_tally_companies_http`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum TallyCompanies {
+    /// The program answered. `names` are its loaded companies, in the order it gave them (empty
+    /// when it has none loaded); `period` is the voucher period an import into these books asks
+    /// for: from the books' beginning to the end of the financial year that holds today, as
+    /// [`Api::import_tally_http`] uses.
+    Listed {
+        /// The companies' names.
+        names: Vec<String>,
+        /// The voucher period of an import into these books.
+        period: Period,
+    },
+    /// Nothing is listening on the port: the program is not running, or its HTTP server is off.
+    NotRunning {
+        /// The port that was tried.
+        port: u16,
+    },
+}
+
 impl Api {
+    /// Lists the companies the other program running at `host:port` has loaded, with the period
+    /// an import into these books would ask for. Nothing is written.
+    ///
+    /// # Errors
+    /// As [`Api::find_tally_companies_with`].
+    pub fn find_tally_companies_http(
+        &mut self,
+        host: &str,
+        port: u16,
+    ) -> Result<Outcome<TallyCompanies>, ApiError> {
+        let transport = HttpTransport::new(host, port);
+        self.find_tally_companies_with(&transport)
+    }
+
+    /// [`Api::find_tally_companies_http`] over any transport.
+    ///
+    /// # Errors
+    /// [`ApiError::Detect`] when the program answers with an HTTP error or a reply that cannot be
+    /// read; [`ApiError::Import`] when the period cannot be formed; store errors from loading the
+    /// books.
+    pub fn find_tally_companies_with(
+        &mut self,
+        transport: &dyn TallyTransport,
+    ) -> Result<Outcome<TallyCompanies>, ApiError> {
+        let today = self.clock().now().date();
+        let books_begin = match self.loaded_books()? {
+            Outcome::Value(books) => books.company.books_begin,
+            Outcome::Unsupported(refusal) => return Ok(Outcome::Unsupported(refusal)),
+        };
+        let period = import_range(books_begin, today)?;
+        match list_companies(transport) {
+            Ok(names) => Ok(Outcome::Value(TallyCompanies::Listed { names, period })),
+            Err(BridgeError::Transport(TransportError::TallyNotRunning { port })) => {
+                Ok(Outcome::Value(TallyCompanies::NotRunning { port }))
+            }
+            Err(
+                e @ (BridgeError::Transport(
+                    TransportError::Http { .. }
+                    | TransportError::Timeout { .. }
+                    | TransportError::Io(_),
+                )
+                | BridgeError::Xml(_)
+                | BridgeError::MalformedResponse { .. }
+                | BridgeError::UnexpectedResponse { .. }
+                | BridgeError::TallyReported { .. }
+                | BridgeError::Cancelled
+                | BridgeError::Io { .. }
+                | BridgeError::Pull(_)
+                | BridgeError::Report { .. }),
+            ) => Err(ApiError::Detect(e)),
+        }
+    }
+
     /// Imports the whole voucher history of Tally company `company`, read from Tally on
     /// `host` and `port` (Tally's HTTP server, port 9000 by default).
     ///
