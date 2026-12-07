@@ -24,7 +24,7 @@ use ledgerly_core::{Date, DrCr, FinancialYear, LedgerId, Outcome, VoucherId};
 use ledgerly_model::{Books, Voucher};
 
 use super::{
-    TCS_WORKING_KEY, TDS_WORKING_KEY, books_or, counts, is_receipt, stored_tcs_working,
+    Stripped, TCS_WORKING_KEY, TDS_WORKING_KEY, books_or, counts, is_receipt, stored_tcs_working,
     stored_tds_working, strip_duty_lines, tcs_shape, tds_shape,
 };
 use crate::error::ApiError;
@@ -107,11 +107,20 @@ impl Api {
         match tds_shape(&v, &tds)? {
             Outcome::Value(Some(shape)) => {
                 let is_duty = |l: LedgerId| matches!(tds.get(&l), Some(TdsLedgerRole::Duty { .. }));
-                if !strip_duty_lines(&mut v, &is_duty, shape.party_index, DrCr::Cr)? {
-                    return Ok(Outcome::unsupported(
-                        WHAT,
-                        "the TDS line cannot be taken back off the party's credit",
-                    ));
+                match strip_duty_lines(&mut v, &is_duty, shape.party_index, DrCr::Cr)? {
+                    Stripped::Done => {}
+                    Stripped::CannotRework => {
+                        return Ok(Outcome::unsupported(
+                            WHAT,
+                            "the TDS line cannot be taken back off the party's credit",
+                        ));
+                    }
+                    Stripped::ForeignOnDutyLine => {
+                        return Ok(Outcome::unsupported(
+                            WHAT,
+                            "the TDS line holds an amount in a foreign currency",
+                        ));
+                    }
                 }
             }
             Outcome::Value(None) => {}
@@ -123,11 +132,20 @@ impl Api {
             Outcome::Value(Some(shape)) => {
                 let is_duty = |l: LedgerId| matches!(tcs.get(&l), Some(TcsLedgerRole::Duty { .. }));
                 let (raised, _) = shape.bank.unwrap_or((shape.party_index, shape.party));
-                if !strip_duty_lines(&mut v, &is_duty, raised, DrCr::Dr)? {
-                    return Ok(Outcome::unsupported(
-                        WHAT,
-                        "the TCS line cannot be taken back off the debit it was added to",
-                    ));
+                match strip_duty_lines(&mut v, &is_duty, raised, DrCr::Dr)? {
+                    Stripped::Done => {}
+                    Stripped::CannotRework => {
+                        return Ok(Outcome::unsupported(
+                            WHAT,
+                            "the TCS line cannot be taken back off the debit it was added to",
+                        ));
+                    }
+                    Stripped::ForeignOnDutyLine => {
+                        return Ok(Outcome::unsupported(
+                            WHAT,
+                            "the TCS line holds an amount in a foreign currency",
+                        ));
+                    }
                 }
             }
             Outcome::Value(None) => {}

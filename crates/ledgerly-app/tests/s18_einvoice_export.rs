@@ -376,4 +376,10 @@ fn ctrl_e_on_a_saved_sales_invoice_writes_its_json_and_says_where() {
     assert!(json.contains("\"Typ\":\"INV\""), "{json}");
     assert!(json.contains("\"TotInvVal\":11800.00"), "{json}");
     assert!(json.contains("\"CgstAmt\":900.00"), "{json}");
+    // Round s51: the portal's bulk upload takes the NIC bulk layout, a JSON array of invoice
+    // objects (`EINVOICE_SCHEMA.xlsx`, sheet "Sample JSON", read 2026-12-07 by round s50), so the
+    // one invoice is written as a one-element array, as the e-Invoice list's export writes it.
+    assert!(json.starts_with("[{\"Version\":"), "{json}");
+    assert!(json.ends_with("}]"), "{json}");
+    assert_eq!(json.matches("\"DocDtls\"").count(), 1, "{json}");
 }

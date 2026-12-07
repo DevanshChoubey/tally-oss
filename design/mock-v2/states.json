@@ -1110,14 +1110,28 @@
    "kind": "happy",
    "hash": "screen=einvoice&state=export",
    "title": "e-Invoice report, offline export",
-   "description": "Space marks pending invoices; Ctrl+E asks to export the marked ones (all pending when none is marked), one e-invoice JSON file each, to a folder; Ctrl+A exports."
+   "description": "Space marks pending invoices (and IRNs to cancel); Ctrl+E asks to export the marked ones (all pending generation when none is marked) to a folder, all in one JSON array file for the IRP's bulk upload (a new file after each 1,000,000 bytes); Ctrl+A exports."
   },
   {
    "id": "einvoice.exported",
    "kind": "happy",
    "hash": "screen=einvoice&state=exported",
    "title": "e-Invoice report, exported",
-   "description": "The export wrote one JSON file per invoice that maps and lists any it could not write with the reason; the files go to the IRP's bulk upload page."
+   "description": "The export wrote the invoices that map into one JSON array file (the NIC's bulk layout) and lists any it could not write with the reason; the file goes to the IRP's bulk upload page."
+  },
+  {
+   "id": "einvoice.export-cancel",
+   "kind": "happy",
+   "hash": "screen=einvoice&state=export-cancel",
+   "title": "e-Invoice report, offline export with a cancellation",
+   "description": "Space marked SI/0405, pending, and SI/0417, whose IRN was recorded at 09:12 today: the card lines up one for IRN generation and one for cancellation, and asks the cancel reason (1 Duplicate or 2 Data Entry Mistake, the bulk file's only codes) and an optional remark of up to 100 characters."
+  },
+  {
+   "id": "einvoice.exported-cancel",
+   "kind": "happy",
+   "hash": "screen=einvoice&state=exported-cancel",
+   "title": "e-Invoice report, exported with a cancellation",
+   "description": "The export wrote the generation file and the IRP's bulk cancel file ({Version, Canceldtls}); the IRN is cancelled in the books only when it is recorded after the IRP has cancelled it."
   },
   {
    "id": "einvoice.settings",
@@ -3035,7 +3049,28 @@
    "kind": "happy",
    "hash": "screen=profit-and-loss&state=print-preview",
    "title": "Profit and loss, print preview",
-   "description": "Ctrl+P shows the page as it will print, with Save as PDF; paper printing is not offered."
+   "description": "Ctrl+P shows the page as it will print, with the printer (the system's default first), Print (P) and Save as PDF (Ctrl+P)."
+  },
+  {
+   "id": "profit-and-loss.print-sent",
+   "kind": "happy",
+   "hash": "screen=profit-and-loss&state=print-sent",
+   "title": "Profit and loss, sent to the printer",
+   "description": "P in the preview sent the pages, copies included, to the chosen printer as one job; the request the print service gave is shown."
+  },
+  {
+   "id": "profit-and-loss.print-send-failed",
+   "kind": "error",
+   "hash": "screen=profit-and-loss&state=print-send-failed",
+   "title": "Profit and loss, not sent to the printer",
+   "description": "The print service refused the job; its own words are shown, and Save as PDF still works."
+  },
+  {
+   "id": "profit-and-loss.print-no-printer",
+   "kind": "empty",
+   "hash": "screen=profit-and-loss&state=print-no-printer",
+   "title": "Profit and loss, print preview with no printer",
+   "description": "No printer is set up on this computer (or no print service): Print is off and Save as PDF writes the pages."
   },
   {
    "id": "profit-and-loss.print-saved",
@@ -3252,7 +3287,7 @@
    "kind": "happy",
    "hash": "screen=currencies&state=rates",
    "title": "Currencies, rates of exchange",
-   "description": "Ctrl+Enter: the Std, Selling and Buying Rates of the currency on the cursor for a date."
+   "description": "Ctrl+Enter: the Std, Selling and Buying Rates of the currency on the cursor for a date, and the TT buying rate TDS on a sum in it is worked at (rule 207)."
   },
   {
    "id": "currencies.ledger",
@@ -3659,6 +3694,20 @@
    "hash": "screen=sales-invoice&state=godown-allocation",
    "title": "Sales invoice, Stock Item Allocations",
    "description": "A company with two godowns: Enter on the item opens Stock Item Allocations, one godown and its quantity per row; Enter on an empty godown ends the list and the line takes the total quantity."
+  },
+  {
+   "id": "sales-invoice.as-voucher-cost-centres",
+   "kind": "happy",
+   "hash": "screen=sales-invoice&state=as-voucher-cost-centres",
+   "title": "Sales invoice as voucher, cost centres of a ledger line",
+   "description": "As voucher (and an accounting invoice, whose particulars are ledgers too): the Sales ledger takes cost centres, so Enter on its amount opens Cost centres for Sales, the popup of payment.cost-centres. 1,30,085.00 is split 80,000.00 to Pune and 50,085.00 to Nashik; Enter on the empty centre accepts and goes on to the next line. The parts are posted with the Sales line."
+  },
+  {
+   "id": "sales-invoice.cost-category-pick",
+   "kind": "happy",
+   "hash": "screen=sales-invoice&state=cost-category-pick",
+   "title": "Sales invoice, choosing the cost category of an item line",
+   "description": "In a company with two cost categories (Primary Cost Category and Projects), Enter on a line's amount opens its cost centres on the Cost category box, as the payment's popup does: Proj is typed and the list shows the categories that match; Enter takes Projects and goes to its first centre. Shift+Enter from a part's centre goes back to the box for that part, so a line can be allocated in more than one category."
   },
   {
    "id": "sales-invoice.cost-centres",

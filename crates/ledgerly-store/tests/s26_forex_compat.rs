@@ -155,6 +155,7 @@ fn a_currency_and_a_ledger_currency_round_trip_through_the_record() {
             standard: Some(Rate(Decimal::new(7416, 2))),
             selling: None,
             buying: None,
+            tt_buying: None,
         }],
         tally: None,
     };

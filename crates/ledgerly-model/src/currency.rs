@@ -73,6 +73,12 @@ pub struct RateOfExchange {
     pub selling: Option<Rate>,
     /// Buying rate (the buying Specified Rate): used when foreign currency is paid.
     pub buying: Option<Rate>,
+    /// The State Bank of India's telegraphic transfer buying rate for the date (round s50), which
+    /// TDS on income payable in this currency is worked at (Income-tax Rules, rule 207(1) and
+    /// (3)(b), incometaxindia.gov.in/w/rule-207-1, read 2026-12-07). Ledgerly's own field: none of
+    /// the product's three rates is said to be it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tt_buying: Option<Rate>,
 }
 
 /// An amount in a foreign currency, with the rate it was taken into the books at.

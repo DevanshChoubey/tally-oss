@@ -520,8 +520,8 @@ impl VoucherViewScreen {
         self.export_note.as_ref()
     }
 
-    /// Takes the e-invoice JSON when the worker has made it, asks where to save it, writes it and
-    /// says where it went. A voucher that cannot be an e-invoice says why; nothing is written.
+    /// Takes the e-invoice JSON when the worker has made it, asks where to save it, writes it (as
+    /// a one-element array, the bulk upload's layout) and says where it went. A voucher that cannot be an e-invoice says why; nothing is written.
     fn tick_export(&mut self) {
         let Some(ticket) = self.export.as_mut() else {
             return;
@@ -542,7 +542,10 @@ impl VoucherViewScreen {
                 match (self.export_picker.0)(&format!("e-invoice-{number}.json")) {
                     // A cancelled dialog writes nothing and says nothing.
                     None => return,
-                    Some(path) => match std::fs::write(&path, json) {
+                    // The portal's bulk upload takes the NIC bulk layout, a JSON array of
+                    // invoice objects (`EINVOICE_SCHEMA.xlsx`, sheet "Sample JSON"), as the
+                    // e-Invoice list's export writes it: one invoice is a one-element array.
+                    Some(path) => match std::fs::write(&path, format!("[{json}]")) {
                         Ok(()) => Notice::Info(crate::i18n::tf(
                             "voucher_view.exported",
                             &[("path", &crate::ui::shown_path::shown_path(&path))],
@@ -1613,6 +1616,7 @@ impl Screen for VoucherViewScreen {
         if self.print.preview().is_some() {
             // index.html:2272: the preview's key bar.
             return vec![
+                KeyHint::new("P", crate::i18n::lit("Print")),
                 KeyHint::new("Ctrl+P", crate::i18n::lit("Save as PDF")),
                 KeyHint::new("Esc", crate::i18n::lit("Close")),
             ];

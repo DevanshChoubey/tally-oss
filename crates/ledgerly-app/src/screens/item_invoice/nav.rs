@@ -268,7 +268,11 @@ impl ItemInvoiceScreen {
                 }
             }
             Field::Ledger(i) => self.submit_particular(masters, i),
-            Field::LedgerAmount(i) => self.submit_particular_amount(masters, i),
+            Field::LedgerAmount(i) => match self.submit_particular_amount(masters, i) {
+                // Round s49: a particular whose ledger takes cost centres opens them.
+                Step::Next => self.open_particular_cost(masters, i),
+                step @ (Step::Stay | Step::Goto(_)) => step,
+            },
             Field::Number | Field::Reference | Field::BillName(_) => Step::Next,
             Field::BillKind(i) => self.submit_bill_kind(i),
             Field::BillAmount(i) => self.submit_bill_amount(masters, i),

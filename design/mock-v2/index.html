@@ -563,8 +563,10 @@ body.reduce-motion .skel{animation:none;background-image:none}
  {"id":"einvoice.default","kind":"happy","hash":"screen=einvoice&state=default","title":"e-Invoice report","description":"The period's sales invoices and credit notes in e-invoicing scope, by section: missing information, pending, mismatch with QR code, IRN generated, IRN cancelled; the company's e-invoicing date and UPI address beside them."},
  {"id":"einvoice.not-set","kind":"empty","hash":"screen=einvoice&state=not-set","title":"e-Invoice report, no e-invoicing date","description":"The company has no e-invoicing date, so no section is shown and the screen says how to set it."},
  {"id":"einvoice.bulk-imported","kind":"happy","hash":"screen=einvoice&state=bulk-imported","title":"e-Invoice report, bulk result recorded","description":"Ctrl+O read the IRP's bulk-generation result: each row says whether its IRN was recorded and why not; the recorded invoice moves to IRN Generated."},
- {"id":"einvoice.export","kind":"happy","hash":"screen=einvoice&state=export","title":"e-Invoice report, offline export","description":"Space marks pending invoices; Ctrl+E asks to export the marked ones (all pending when none is marked), one e-invoice JSON file each, to a folder; Ctrl+A exports."},
- {"id":"einvoice.exported","kind":"happy","hash":"screen=einvoice&state=exported","title":"e-Invoice report, exported","description":"The export wrote one JSON file per invoice that maps and lists any it could not write with the reason; the files go to the IRP's bulk upload page."},
+ {"id":"einvoice.export","kind":"happy","hash":"screen=einvoice&state=export","title":"e-Invoice report, offline export","description":"Space marks pending invoices (and IRNs to cancel); Ctrl+E asks to export the marked ones (all pending generation when none is marked) to a folder, all in one JSON array file for the IRP's bulk upload (a new file after each 1,000,000 bytes); Ctrl+A exports."},
+ {"id":"einvoice.exported","kind":"happy","hash":"screen=einvoice&state=exported","title":"e-Invoice report, exported","description":"The export wrote the invoices that map into one JSON array file (the NIC's bulk layout) and lists any it could not write with the reason; the file goes to the IRP's bulk upload page."},
+{"id":"einvoice.export-cancel","kind":"happy","hash":"screen=einvoice&state=export-cancel","title":"e-Invoice report, offline export with a cancellation","description":"Space marked SI/0405, pending, and SI/0417, whose IRN was recorded at 09:12 today: the card lines up one for IRN generation and one for cancellation, and asks the cancel reason (1 Duplicate or 2 Data Entry Mistake, the bulk file's only codes) and an optional remark of up to 100 characters."},
+{"id":"einvoice.exported-cancel","kind":"happy","hash":"screen=einvoice&state=exported-cancel","title":"e-Invoice report, exported with a cancellation","description":"The export wrote the generation file and the IRP's bulk cancel file ({Version, Canceldtls}); the IRN is cancelled in the books only when it is recorded after the IRP has cancelled it."},
  {"id":"einvoice.settings","kind":"happy","hash":"screen=einvoice&state=settings","title":"e-Invoice report, settings","description":"Ctrl+Enter opens the e-invoicing date and the UPI address for editing; Ctrl+A saves both as audited setting changes."},
  {"id":"tds.outstandings","kind":"happy","hash":"screen=tds&state=outstandings","title":"TDS outstandings","description":"Tax deducted and not yet paid on 21 Nov 2026, with the due date by Rules 2026 r.218 and the days late; by provision under the Income-tax Act 2025 s.393(1)."},
  {"id":"tds.payment","kind":"happy","hash":"screen=tds&state=payment","title":"TDS stat payment","description":"The payment of September's pending deduction with NEFT typed as the transaction type: each duty ledger debited by the engine, the bank credited with its bank allocation (transaction type, Inst No., Inst date), and the challan's BSR code, number and date to fill."},
@@ -838,7 +840,10 @@ body.reduce-motion .skel{animation:none;background-image:none}
  {"id": "profit-and-loss.monthly", "kind": "happy", "hash": "screen=profit-and-loss&state=monthly", "title": "Profit and loss, monthly", "description": "One column per month, each the month's own trading and profit and loss figures, one figure per line; a line worded by the sign reads both wordings."},
  {"id": "profit-and-loss.monthly-unsupported", "kind": "error", "hash": "screen=profit-and-loss&state=monthly-unsupported", "title": "Profit and loss, monthly refused", "description": "Opening stock held in a Stock-in-Hand ledger is not stated after the books begin, so the months after the first cannot be computed; the reason is said in words and no figure is shown, not even the single column the report showed before."},
  {"id": "profit-and-loss.detailed", "kind": "happy", "hash": "screen=profit-and-loss&state=detailed", "title": "Profit and loss, detailed", "description": "Alt+F1 shows the ledgers under each group of the trading account and the profit and loss account."},
- {"id": "profit-and-loss.print-preview", "kind": "happy", "hash": "screen=profit-and-loss&state=print-preview", "title": "Profit and loss, print preview", "description": "Ctrl+P shows the page as it will print, with Save as PDF; paper printing is not offered."},
+ {"id": "profit-and-loss.print-preview", "kind": "happy", "hash": "screen=profit-and-loss&state=print-preview", "title": "Profit and loss, print preview", "description": "Ctrl+P shows the page as it will print, with the printer (the system's default first), Print (P) and Save as PDF (Ctrl+P)."},
+ {"id": "profit-and-loss.print-sent", "kind": "happy", "hash": "screen=profit-and-loss&state=print-sent", "title": "Profit and loss, sent to the printer", "description": "P in the preview sent the pages, copies included, to the chosen printer as one job; the request the print service gave is shown."},
+ {"id": "profit-and-loss.print-send-failed", "kind": "error", "hash": "screen=profit-and-loss&state=print-send-failed", "title": "Profit and loss, not sent to the printer", "description": "The print service refused the job; its own words are shown, and Save as PDF still works."},
+ {"id": "profit-and-loss.print-no-printer", "kind": "empty", "hash": "screen=profit-and-loss&state=print-no-printer", "title": "Profit and loss, print preview with no printer", "description": "No printer is set up on this computer (or no print service): Print is off and Save as PDF writes the pages."},
  {"id": "profit-and-loss.print-saved", "kind": "happy", "hash": "screen=profit-and-loss&state=print-saved", "title": "Profit and loss, PDF saved", "description": "The PDF is written and the screen says where, with an Open file action."},
  {"id": "profit-and-loss.print-failed", "kind": "error", "hash": "screen=profit-and-loss&state=print-failed", "title": "Profit and loss, PDF not saved", "description": "The file is open in another program: nothing is written, and the screen says so and how to retry."},
  {"id": "trial-balance.default", "kind": "happy", "hash": "screen=trial-balance&state=default", "title": "Trial balance", "description": "The sample company's ledgers with a balance, debit and credit columns totalling the same, checked by the engine."},
@@ -869,7 +874,7 @@ body.reduce-motion .skel{animation:none;background-image:none}
  {"id": "funds-flow.summary", "kind": "happy", "hash": "screen=funds-flow&state=summary", "title": "Funds flow, summary of a month", "description": "One month's sources and applications of funds: the nett profit or loss and the balance sheet groups that moved, and the funds flow."},
  {"id": "currencies.default", "kind": "happy", "hash": "screen=currencies&state=default", "title": "Currencies", "description": "The company's foreign currencies with the Std Rate in force, and the ledgers kept in a currency."},
  {"id": "currencies.new", "kind": "happy", "hash": "screen=currencies&state=new", "title": "Currencies, new currency", "description": "Alt+C: the nine fields of a currency, empty, in the order the currency master gives them."},
- {"id": "currencies.rates", "kind": "happy", "hash": "screen=currencies&state=rates", "title": "Currencies, rates of exchange", "description": "Ctrl+Enter: the Std, Selling and Buying Rates of the currency on the cursor for a date."},
+ {"id": "currencies.rates", "kind": "happy", "hash": "screen=currencies&state=rates", "title": "Currencies, rates of exchange", "description": "Ctrl+Enter: the Std, Selling and Buying Rates of the currency on the cursor for a date, and the TT buying rate TDS on a sum in it is worked at (rule 207)."},
  {"id": "currencies.ledger", "kind": "happy", "hash": "screen=currencies&state=ledger", "title": "Currencies, keep a ledger in a currency", "description": "Alt+L: a ledger, the currency it is kept in and its opening balance in that currency with the rate."},
  {"id": "currencies.alter", "kind": "happy", "hash": "screen=currencies&state=alter", "title": "Currencies, alter a currency", "description": "Enter on USD: its nine fields as the master has them; Ctrl+A saves the change and Alt+D deletes the currency, refused while a transaction, an opening balance or a master uses it."},
  {"id": "currencies.adjust", "kind": "happy", "hash": "screen=currencies&state=adjust", "title": "Currencies, forex gain/loss adjustment", "description": "Alt+J: the date and the forex gain/loss ledger of the journal that moves the unadjusted forex gain or loss; the engine drafts it from the statement."},
@@ -928,6 +933,8 @@ body.reduce-motion .skel{animation:none;background-image:none}
 {"id": "start.switch", "kind": "happy", "hash": "screen=start&state=switch", "title": "Switch company (F3)", "description": "Every company in the data folder and the ones opened lately, A to Z, the open one marked; an encrypted file shows its file name; Enter opens the selected one."},
  {"id":"start.switch-empty","kind":"empty","hash":"screen=start&state=switch-empty","title":"Switch company, with no other","description":"F3 with no other company in the data folder: it says so and offers to create one or open a file."},
 {"id": "sales-invoice.godown-allocation", "kind": "happy", "hash": "screen=sales-invoice&state=godown-allocation", "title": "Sales invoice, Stock Item Allocations", "description": "A company with two godowns: Enter on the item opens Stock Item Allocations, one godown and its quantity per row; Enter on an empty godown ends the list and the line takes the total quantity."},
+{"id": "sales-invoice.as-voucher-cost-centres", "kind": "happy", "hash": "screen=sales-invoice&state=as-voucher-cost-centres", "title": "Sales invoice as voucher, cost centres of a ledger line", "description": "As voucher (and an accounting invoice, whose particulars are ledgers too): the Sales ledger takes cost centres, so Enter on its amount opens Cost centres for Sales, the popup of payment.cost-centres. 1,30,085.00 is split 80,000.00 to Pune and 50,085.00 to Nashik; Enter on the empty centre accepts and goes on to the next line. The parts are posted with the Sales line."},
+{"id": "sales-invoice.cost-category-pick", "kind": "happy", "hash": "screen=sales-invoice&state=cost-category-pick", "title": "Sales invoice, choosing the cost category of an item line", "description": "In a company with two cost categories (Primary Cost Category and Projects), Enter on a line's amount opens its cost centres on the Cost category box, as the payment's popup does: Proj is typed and the list shows the categories that match; Enter takes Projects and goes to its first centre. Shift+Enter from a part's centre goes back to the box for that part, so a line can be allocated in more than one category."},
 {"id": "sales-invoice.cost-centres", "kind": "happy", "hash": "screen=sales-invoice&state=cost-centres", "title": "Sales invoice, cost centres of an item line", "description": "The sales ledger takes cost centres: Enter on a line's amount opens Cost centres for that line's value, a centre and its part per row, as the voucher entry screen does. Enter on an empty centre accepts. The parts are kept with the line, and the Sales line the invoice posts takes the centres of all its lines."},
 {"id": "godown-summary.default", "kind": "happy", "hash": "screen=godown-summary&state=default", "title": "Godown summary", "description": "Closing stock in each godown from the stock engine: quantity only where the godown's items share a unit, value always; the total is the stock summary's."},
 {"id": "godown-summary.detailed", "kind": "happy", "hash": "screen=godown-summary&state=detailed", "title": "Godown summary, detailed", "description": "Alt+F1: the items under each godown with their closing quantity, unit, rate and value."},
@@ -1996,6 +2003,10 @@ const INV_SEED={
     (help.tallysolutions.com/tally-prime/sales-process/salesperson-details-collection-commission-tally/, read 2026-12-07):
     67 x 505.00 = 33,835.00, split 20,000.00 to Pune and 13,835.00 to Nashik. */
  'cost-centres':{party:'sgt',date:'21-11-2026',lines:[['lat16',25,R(3850)],['noz6',67,R(505)]],itemCost:['noz6',R(33835),[['Pune',R(20000)],['Nashik',R(13835)]]]},
+ /* Round s49: the company of payment.cost-category-pick (Primary Cost Category and Projects). The allocation selects
+    the Cost Category, then its centres and amounts (help.tallysolutions.com/allocate-payments-to-cost-centre/, "Record
+    Transactions Using Cost Category for Parallel Allocation", read 2026-12-06): the item line's popup opens on the box. */
+ 'cost-category-pick':{party:'sgt',date:'21-11-2026',lines:[['lat16',25,R(3850)],['noz6',67,R(505)]],itemCost:['noz6',R(33835),[]],catPick:'Proj'},
  'godown-allocation':{party:'sgt',date:'21-11-2026',lines:[['lat16',25,R(3850)],['noz6',67,R(505)],['spr16',null,null]],alloc:[['Main Location',30]]},
  /* Round s25: an item kept in batches with the date of manufacturing tracked (BATCH_KIT below), in a company with one godown.
     Enter on the item opens Stock Item Allocations: "Select an active Batch or create a New Number", the Mfg Dt. and the
@@ -2072,10 +2083,21 @@ function modePick(i){taClose();const m=MODES[i];if(m[2]==='accounting'){toast('A
    Maharashtra (27) like the company, so CGST 9% = 11,707.65 and SGST 9% = 11,707.65; gross 1,53,500.30; round off -0.30; the party is
    debited 1,53,500.00, the round-off ledger 0.30. The pages show By and To instead of Dr and Cr; ours says Dr and Cr, which the same pages
    offer as an option. */
-function asVoucherSheet(){
+/* Round s49: the cost centres of a particular (as voucher or accounting invoice): on a ledger with cost centres
+   applicable, accepting the amount opens the cost allocation for that ledger
+   (help.tallysolutions.com/tally-prime/financial-controlling/cost-centre-or-profit-centre-tally/, read 2026-11-29). */
+function ledgerCostPop(name,amt,rows){
+  return `<div class="pop" style="right:40px;top:250px;width:460px" role="dialog" aria-label="Cost centres"><div class="spread"><h3>Cost centres for ${esc(name)}</h3>${kb('Esc')}</div>
+   <p class="meta" style="margin:4px 0 8px">Opened because this ledger takes cost centres. The parts must add up to the line, ${inr(amt)}. Enter on an empty centre accepts.</p>
+   <div class="fld" style="margin-bottom:8px"><label>Cost category</label><input value="${esc(COST_CATS[0])}" aria-label="Cost category"></div>
+   <table class="t"><thead><tr><th>Cost centre</th><th class="num">Amount</th></tr></thead><tbody>
+   ${rows.map(c=>`<tr class="sel"><td>${esc(c[0])}</td><td class="num">${inr(c[1])}</td></tr>`).join('')}
+   <tr><td><input class="flow" id="cost-next" value="" aria-label="Cost centre"></td><td></td></tr></tbody></table>
+   <p class="meta" style="margin-top:6px;color:var(--text-3)">Next centre, or Enter on empty to finish.</p></div>`}
+function asVoucherSheet(cost){
   const inv=computeInvoice([{item:'lat16',qty:25,rate:R(3850)},{item:'noz6',qty:67,rate:R(505)}],LED.sgt.st);const p=LED.sgt;
   const rows=[['sgt','Dr',inv.total],['sales','Cr',inv.taxable],['cgstout','Cr',inv.cgst],['sgstout','Cr',inv.sgst],['roundoff','Dr',-inv.ro]];
-  const body=rows.map(([l,side,amt],i)=>`<tr class="${i===0?'active':''}"><td class="n">${i+1}</td><td>${esc(LED[l].name)}</td><td class="t2">${side}</td><td class="num">${inr(amt)} ${prov('eng','')}</td></tr>`).join('');
+  const body=rows.map(([l,side,amt],i)=>`<tr class="${i===(cost?1:0)?'active':''}"><td class="n">${i+1}</td><td>${esc(LED[l].name)}</td><td class="t2">${side}</td><td class="num">${inr(amt)} ${prov('eng','')}</td></tr>`).join('');
   return `${phead([['Home',hashFor('home')],['Sales invoice']],`Sales invoice <span class="t2" style="font-weight:500">SI/0418</span>`,'As voucher mode · ledger lines · GST is worked out as you type',
     `<button class="btn" data-cmd="mode" title="Change mode (Ctrl+H)">As voucher ${kb('Ctrl+H')}</button><button class="btn" data-cmd="more">More details ${kb('Ctrl+I')}</button><button class="btn primary" data-cmd="save">${ic('save')}Save ${kb('Ctrl+A')}</button>`)}
   <div class="card vsheet" id="sheet"><div class="vhead">
@@ -2092,14 +2114,14 @@ function asVoucherSheet(){
     <div><div class="taxbox"><div class="taxrow"><span class="lab">Taxable value</span><span class="num">${inr(inv.taxable)}</span></div>
      <div class="taxrow"><span class="lab">CGST 9%</span><span class="num">${inr(inv.cgst)}</span></div><div class="taxrow"><span class="lab">SGST 9%</span><span class="num">${inr(inv.sgst)}</span></div>
      <div class="taxrow"><span class="lab">Round off</span><span class="num">${inr(inv.ro)}</span></div>
-     <div class="taxrow tot"><span class="lab">Invoice total ${prov('eng','engine')}</span><span class="num">${inr(inv.total)}</span></div></div></div></div></div>`;
+     <div class="taxrow tot"><span class="lab">Invoice total ${prov('eng','engine')}</span><span class="num">${inr(inv.total)}</span></div></div></div></div></div>${cost?ledgerCostPop(LED.sales.name,inv.taxable,[['Pune',R(80000)],['Nashik',inv.taxable-R(80000)]]):''}`;
 }
 /* Stock Item Allocations (round s25): the rows typed so far, then an empty row with the godown list open. */
 /* Cost centres of an item line (round s47): the popup of payment.cost-centres for the line's value. */
-function itemCostPop([id,amt,rows]){const it=ITEM[id];
+function itemCostPop([id,amt,rows],catPick){const it=ITEM[id];
   return `<div class="pop" style="right:40px;top:250px;width:460px" role="dialog" aria-label="Cost centres"><div class="spread"><h3>Cost centres for Sales, ${esc(it.name)}</h3>${kb('Esc')}</div>
    <p class="meta" style="margin:4px 0 8px">Opened because the sales or purchase ledger takes cost centres. The parts must add up to the line, ${inr(amt)}. Enter on an empty centre accepts.</p>
-   <div class="fld" style="margin-bottom:8px"><label>Cost category</label><input value="${esc(COST_CATS[0])}" aria-label="Cost category"></div>
+   ${catPick!==undefined?(()=>{const cats=['Primary Cost Category','Projects'],hit=cats.filter(c=>c.toLowerCase().includes(catPick.toLowerCase()));return `<div class="fld" style="margin-bottom:8px"><label>Cost category</label><input id="cost-cat" value="${esc(catPick)}" aria-label="Cost category"><div class="ta" style="display:block;position:static;margin-top:4px;min-width:0"><div class="cap">Cost categories · ${hit.length} of ${cats.length}</div>${hit.map((c,i)=>`<div class="opt ${i===0?'hi':''}"><span>${esc(c)}</span></div>`).join('')}</div></div>`})():`<div class="fld" style="margin-bottom:8px"><label>Cost category</label><input value="${esc(COST_CATS[0])}" aria-label="Cost category"></div>`}
    <table class="t"><thead><tr><th>Cost centre</th><th class="num">Amount</th></tr></thead><tbody>
    ${rows.map(c=>`<tr class="sel"><td>${esc(c[0])}</td><td class="num">${inr(c[1])}</td></tr>`).join('')}
    <tr><td><input class="flow" id="cost-next" value="" aria-label="Cost centre"></td><td></td></tr></tbody></table>
@@ -2219,6 +2241,7 @@ function plainInvoiceSheet(kind){
 SCREENS['sales-invoice']={title:'Sales invoice',default:'default',
  render(st){
   if(st==='as-voucher')return asVoucherSheet();
+  if(st==='as-voucher-cost-centres')return asVoucherSheet(true);
   if(st==='tcs')return tcsSale(false);
   if(st==='alter-tcs')return tcsSale(true);
   if(st==='no-gst')return plainInvoiceSheet('sales');
@@ -2258,13 +2281,14 @@ SCREENS['sales-invoice']={title:'Sales invoice',default:'default',
      <div class="meta" id="v-after"></div></div>
     <div><div class="taxbox" id="taxbox"></div><div class="words" id="v-words"></div></div></div>
    ${s.alloc?allocPop(s.alloc):''}
-   ${s.itemCost?itemCostPop(s.itemCost):''}
+   ${s.itemCost?itemCostPop(s.itemCost,s.catPick):''}
    ${s.batchAlloc?batchPop(s.batchAlloc):''}
    ${st==='save-confirm'?`<div class="note ok" style="margin:0 16px 16px" id="savebar" role="alertdialog">${ic('save')}<span style="flex:1"><b>Save ${INV.no}?</b> Saving checks it again, posts it and records it in the audit log in one step.</span><button class="btn ok" data-cmd="save">Yes ${kb('Enter')}</button><button class="btn" data-cmd="nosave">No ${kb('Esc')}</button></div>`:''}
   </div>`;
  },
  mount(st){
   if(st==='as-voucher'){const i=$('.lines tbody tr:last-child input');i&&i.focus();return}
+  if(st==='as-voucher-cost-centres'){const g=$('#cost-next');g&&g.focus();return}
   if(st==='tcs'||st==='alter-tcs'){const i=$('#v-narr');i&&i.focus();return}
   if(st==='no-gst'||st==='no-gst-as-voucher'){const i=$('#plain-next');i&&i.focus();return}
   if(st==='loading')return;
@@ -2302,6 +2326,7 @@ SCREENS['sales-invoice']={title:'Sales invoice',default:'default',
   else if(st==='save-confirm'){$('#savebar .btn.ok').focus()}
   else if(st==='godown-allocation'||st==='batch-allocation'){const g=$('#alloc-next');g&&g.focus()}
   else if(st==='cost-centres'){const g=$('#cost-next');g&&g.focus()}
+  else if(st==='cost-category-pick'){const g=$('#cost-cat');g&&g.focus()}
   TA.quiet=false;
   if(st==='mode-list')modeList(0);
  },
@@ -2711,18 +2736,29 @@ SCREENS.einvoice={title:'e-Invoice',default:'default',
      <div class="fld"><label>UPI address</label><input aria-label="UPI address" value=""><span class="hint">Prints a UPI payment QR code on the company's invoices; empty clears it</span></div></div>
      <div class="actions" style="margin-top:10px"><button class="btn primary">Save ${kb('Ctrl+A')}</button><button class="btn" data-go="${hashFor('einvoice')}">Close ${kb('Esc')}</button></div></div>`
    :`<div class="card pad"><h2>e-Invoicing settings</h2><table class="t"><tbody><tr><td class="t2">e-Invoicing applicable from</td><td>${set||'Not set'}</td></tr><tr><td class="t2">UPI address</td><td>Not set</td></tr></tbody></table>
-     <table class="t" style="margin-top:8px"><tbody><tr><td style="width:1%;white-space:nowrap">${kb('Space')}</td><td class="t2">Mark a pending invoice for export</td></tr><tr><td style="width:1%;white-space:nowrap">${kb('Ctrl+E')}</td><td class="t2">Export the marked invoices (all pending when none is marked) for the IRP's bulk upload</td></tr><tr><td style="width:1%;white-space:nowrap">${kb('Ctrl+Enter')}</td><td class="t2">Alter the e-invoicing date and the UPI address</td></tr><tr><td style="width:1%;white-space:nowrap">${kb('Ctrl+O')}</td><td class="t2">Record the IRP's bulk result file</td></tr><tr><td style="width:1%;white-space:nowrap">${kb('Enter')}</td><td class="t2">Open the voucher</td></tr></tbody></table></div>`;
+     <table class="t" style="margin-top:8px"><tbody><tr><td style="width:1%;white-space:nowrap">${kb('Space')}</td><td class="t2">Mark a pending invoice, or an IRN to cancel, for export</td></tr><tr><td style="width:1%;white-space:nowrap">${kb('Ctrl+E')}</td><td class="t2">Export the marked invoices (all pending generation when none is marked) for the IRP's bulk upload and bulk cancellation</td></tr><tr><td style="width:1%;white-space:nowrap">${kb('Ctrl+Enter')}</td><td class="t2">Alter the e-invoicing date and the UPI address</td></tr><tr><td style="width:1%;white-space:nowrap">${kb('Ctrl+O')}</td><td class="t2">Record the IRP's bulk result file</td></tr><tr><td style="width:1%;white-space:nowrap">${kb('Enter')}</td><td class="t2">Open the voucher</td></tr></tbody></table></div>`;
   if(st==='not-set')return head+`<div class="grid g-main"><div><div class="note warn" role="alert">${ic('alert')}<span>Not shown: set the date e-invoicing is applicable from for the company first (Company GST details). ${kb('Ctrl+Enter')} sets it.</span></div></div>${settings}</div>`;
   const note=st==='bulk-imported'?`<div class="note" role="status" style="margin-bottom:12px">${ic('info')}<div><b>Read the IRP's bulk result ~/Documents/bulk-irn-result.csv: 1 recorded, 1 not recorded.</b>
     <table class="t" style="margin-top:8px"><thead><tr><th class="num">Row</th><th>Document No.</th><th>Result</th></tr></thead><tbody><tr><td class="num">2</td><td>SI/0401</td><td>Recorded</td></tr><tr><td class="num">3</td><td>SI/0499</td><td>Not recorded: no sales invoice SI/0499 in the books</td></tr></tbody></table></div></div>`:'';
-  const marked=st==='export'?['SI/0401','SI/0417']:[];
-  const exportCard=st==='export'?`<div class="card pad" role="dialog" aria-label="Export for upload" style="margin-bottom:12px"><h2>Export for upload</h2>
-    <p class="t2" style="margin:6px 0 10px">2 marked invoices pending generation (SI/0401, SI/0417), one e-invoice JSON file each, named by the invoice number. Upload them on the IRP's bulk upload page, then record its result with ${kb('Ctrl+O')}.</p>
-    <div class="fld"><label>Folder</label><input aria-label="Folder" value="~/Documents"><span class="hint">The folder must exist; a file already there is not overwritten</span></div>
-    <div class="actions" style="margin-top:10px"><button class="btn primary" data-go="${hashFor('einvoice','exported')}">Export ${kb('Ctrl+A')}</button><button class="btn" data-go="${hashFor('einvoice')}">Close ${kb('Esc')}</button></div></div>`:'';
+  /* s50: the bulk files are the NIC's layouts (EINVOICE_SCHEMA.xlsx "Sample JSON": an array of invoices;
+     EINVOICE_CANCEL_SCHEMA.xlsx "Schema": {Version, Canceldtls:[{Irn, CnlRsn, CnlRem}]}, Master Codes 1 and 2),
+     and the product's Send for e-Invoicing lines up generation and cancellation together
+     (help.tallysolutions.com/generate-e-invoice-offline-tallyhelp/, read 2026-12-07). */
+  const marked=st==='export'?['SI/0401','SI/0417']:st==='export-cancel'?['SI/0405','SI/0417']:[];
+  const exportWhat=st==='export-cancel'?`1 marked invoices pending generation (SI/0405) and 1 IRNs for cancellation (SI/0417). The invoices go into one JSON array file and the cancellations into the IRP's bulk cancel file, each split after 1,000,000 bytes. Upload them on the IRP's Bulk Upload and Bulk IRN Cancel pages, then record the results.`:`2 marked invoices pending generation (SI/0401, SI/0417), in one JSON array file (a new file after each 1,000,000 bytes). Upload it on the IRP's bulk upload page, then record its result with ${kb('Ctrl+O')}.`;
+  const cancelFields=st==='export-cancel'?`<div class="fld"><label>Cancel reason</label><select aria-label="Cancel reason"><option selected>1 Duplicate</option><option>2 Data Entry Mistake</option></select><span class="hint">The bulk cancel file takes these two reasons only</span></div>
+    <div class="fld"><label>Remark</label><input aria-label="Remark" value="Entered twice"><span class="hint">Up to 100 characters; may be empty</span></div>`:'';
+  const exportCard=st==='export'||st==='export-cancel'?`<div class="card pad" role="dialog" aria-label="Export for upload" style="margin-bottom:12px"><h2>Export for upload</h2>
+    <p class="t2" style="margin:6px 0 10px">${exportWhat}</p>
+    ${cancelFields}<div class="fld"><label>Folder</label><input aria-label="Folder" value="~/Documents"><span class="hint">The folder must exist; a file already there is not overwritten</span></div>
+    <div class="actions" style="margin-top:10px"><button class="btn primary" data-go="${hashFor('einvoice',st==='export-cancel'?'exported-cancel':'exported')}">Export ${kb('Ctrl+A')}</button><button class="btn" data-go="${hashFor('einvoice')}">Close ${kb('Esc')}</button></div></div>`:'';
   const exportedNote=st==='exported'?`<div class="note" role="status" style="margin-bottom:12px">${ic('info')}<div><b>Exported 2 e-invoices to ~/Documents/e-invoice for the IRP's bulk upload.</b>
-    <table class="t" style="margin-top:8px"><thead><tr><th>Number</th><th>Result</th></tr></thead><tbody><tr><td>SI/0401</td><td>SI_0401.json</td></tr><tr><td>SI/0417</td><td>SI_0417.json</td></tr></tbody></table></div></div>`:'';
-  const rows=EINV_ROWS.map(([sec,list])=>st==='bulk-imported'&&sec.startsWith('Pending')?[sec,list.filter(r=>r[1]!=='SI/0401')]:st==='bulk-imported'&&sec==='IRN Generated'?[sec,[['02-11-2026','SI/0401','Mehta Agro Industries','INV','1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f1a2b']].concat(list)]:[sec,list]);
+    <table class="t" style="margin-top:8px"><thead><tr><th>Number</th><th>Result</th></tr></thead><tbody><tr><td>SI/0401</td><td>e-invoices-20261121-100000-1.json</td></tr><tr><td>SI/0417</td><td>e-invoices-20261121-100000-1.json</td></tr></tbody></table></div></div>`
+   :st==='exported-cancel'?`<div class="note" role="status" style="margin-bottom:12px">${ic('info')}<div><b>Exported 1 e-invoices and 1 IRN cancellations to ~/Documents/e-invoice for the IRP's bulk upload and Bulk IRN Cancel.</b>
+    <table class="t" style="margin-top:8px"><thead><tr><th>Number</th><th>Result</th></tr></thead><tbody><tr><td>SI/0405</td><td>e-invoices-20261121-100000-1.json</td></tr><tr><td>SI/0417</td><td>irn-cancel-20261121-100000-1.json</td></tr></tbody></table>
+    <p class="meta" style="margin-top:6px">An IRN stays in IRN Generated until its cancellation is recorded on the voucher, once the IRP has cancelled it.</p></div></div>`:'';
+  const cancelSt=st==='export-cancel'||st==='exported-cancel';
+  const rows=EINV_ROWS.map(([sec,list])=>cancelSt&&sec.startsWith('Pending')?[sec,list.filter(r=>r[1]!=='SI/0417')]:cancelSt&&sec==='IRN Generated'?[sec,list.concat([['20-11-2026','SI/0417','Patil Hardware Stores','INV','4b1f0c9e2d7a6b5c8e3f1a0d9c2b7e6f5a4d3c2b1a0f9e8d7c6b5a4f3e2d1c0b']])]:st==='bulk-imported'&&sec.startsWith('Pending')?[sec,list.filter(r=>r[1]!=='SI/0401')]:st==='bulk-imported'&&sec==='IRN Generated'?[sec,[['02-11-2026','SI/0401','Mehta Agro Industries','INV','1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f1a2b']].concat(list)]:[sec,list]);
   const by=Object.fromEntries(rows);
   let first=true;
   const body=EINV_SECTIONS.map(sec=>{const list=by[sec]||[];return `<tr class="sub"><td colspan="4">${sec}</td><td class="num">${list.length}</td></tr>`+list.map(([d,n,party,ty,det])=>{const sel=first?'sel':'';first=false;return `<tr data-row="${n}" class="${sel}" data-go="${hashFor('balance-sheet',n==='SI/0412'?'voucher-irn-recorded':'voucher',{v:n})}"><td>${fmtDate(d)}</td><td>${marked.includes(n)?'✓ ':''}${n}</td><td>${esc(party)}</td><td class="t2">${ty}</td><td class="t2" style="word-break:break-all">${det}</td></tr>`}).join('')}).join('');
@@ -2732,16 +2768,17 @@ SCREENS.einvoice={title:'e-Invoice',default:'default',
  mount(){if(!$('#ei tr.sel[data-row]')){const r=$('#ei tr[data-row]');r&&r.classList.add('sel')}},
  key(k,e,st){
   if(st==='export'&&k==='Ctrl+A'){go(hashFor('einvoice','exported'));return true}
-  if(st==='export'&&k==='Escape'){go(hashFor('einvoice'));return true}
+  if(st==='export-cancel'&&k==='Ctrl+A'){go(hashFor('einvoice','exported-cancel'));return true}
+  if((st==='export'||st==='export-cancel')&&k==='Escape'){go(hashFor('einvoice'));return true}
   if(k==='Ctrl+E'){go(hashFor('einvoice','export'));return true}
-  if(k==='Space'){toast('Marks the pending invoice on the cursor for export (mock).');return true}
+  if(k==='Space'){toast('Marks the invoice on the cursor for export: pending generation, or an IRN to cancel (mock).');return true}
   if(k==='Ctrl+O'){go(hashFor('einvoice','bulk-imported'));return true}
   if(k==='Ctrl+Enter'){go(hashFor('einvoice','settings'));return true}
   if(st==='settings'&&k==='Escape'){go(hashFor('einvoice'));return true}
   if(st==='settings'&&k==='Ctrl+A'){toast('Saves both settings through the engine, as audited setting changes (mock).');return true}
   return listKeys('#ei',k)},
  back(st){return st==='settings'?hashFor('einvoice'):hashFor('home')},
- keys(st){return st==='settings'?[['','e-Invoicing settings'],['Ctrl+A','Save'],['Tab','Next field'],['Esc','Close']]:st==='export'?[['','Export for upload'],['Ctrl+A','Export'],['Esc','Close']]:[['','e-Invoice'],['J / K','Move'],['Enter','Open voucher'],['Space','Mark'],['Ctrl+E','Export for upload'],['Ctrl+O','Record bulk result'],['Ctrl+Enter','Alter settings'],['Esc','Back']]}
+ keys(st){return st==='settings'?[['','e-Invoicing settings'],['Ctrl+A','Save'],['Tab','Next field'],['Esc','Close']]:st==='export'||st==='export-cancel'?[['','Export for upload'],['Ctrl+A','Export'],['Esc','Close']]:[['','e-Invoice'],['J / K','Move'],['Enter','Open voucher'],['Space','Mark'],['Ctrl+E','Export for upload'],['Ctrl+O','Record bulk result'],['Ctrl+Enter','Alter settings'],['Esc','Back']]}
 };
 
 /* ---------- TDS and TCS (card s25) ----------
@@ -5162,7 +5199,7 @@ SCREENS['order'] = {title:'Sales order',default:'sales-order',
   const n=ORDER[st]||ORDER['sales-order']; const kit=GODOWN_KIT; const p=LED[n.party]; const amt=n.qty*n.rate;
   return `${n.alt?stockAltHead(n.t,n.no,'18-11-2026'):phead([['Home',hashFor('home')],[n.t]],`${n.t} <span class="t2" style="font-weight:500">1</span>`,`${n.key} · goods ordered · no stock or account changes`,
    `<button class="btn primary" data-cmd="save">${ic('save')}Save ${kb('Ctrl+A')}</button>`)}
-  ${vsheetOpen(`<div class="fld"><label>Date ${kb('F2')}</label><div class="ro">21 Nov 2026</div></div><div class="fld span2"><label for="or-party">Party</label><input id="or-party" value="${esc(p.name)}" autocomplete="off"></div>`)}
+  ${vsheetOpen(`<div class="fld"><label>Date ${kb('F2')}</label><div class="ro">${n.alt?'18 Nov 2026':'21 Nov 2026'}</div></div><div class="fld span2"><label for="or-party">Party</label><input id="or-party" value="${esc(p.name)}" autocomplete="off"></div>`)}
    <table class="lines"><thead><tr><th class="n">#</th><th>Item</th><th style="width:150px">Order No.</th><th style="width:140px">Due on</th><th class="num" style="width:100px">Quantity</th><th class="num" style="width:120px">Rate</th><th class="num" style="width:140px">Amount</th></tr></thead><tbody>
     <tr class="active"><td class="n">1</td><td><input value="${esc(kit.name)}" aria-label="Item"></td><td><span style="${n.bad?'color:var(--bad)':''}">${esc(n.no)}</span></td><td class="t2">${esc(n.due)}</td><td class="num">${n.qty} ${esc(kit.unit)}</td><td class="num">${inr(n.rate)}</td><td class="num">${inr(amt)}</td></tr>
     <tr><td class="n">2</td><td><input placeholder="Next item, or Enter on empty to end the list" aria-label="Item"></td><td></td><td></td><td></td><td></td><td></td></tr></tbody></table>
@@ -5412,14 +5449,16 @@ function plScreen(){
      ${band('Trading account')}${section(tL,tR,trTot)}</tbody><tbody>${band('Profit and loss account')}${section(pL,pR,plTot)}</tbody></table>
      <div class="spread" style="padding:10px 16px"><span>${badge(d.net>=0?'Profit':'Loss','b-ok','check')} <b style="margin-left:8px">Net ${d.net>=0?'profit':'loss'} ${inr(Math.abs(d.net))}</b></span><span class="meta">Equals "Profit to date" on the balance sheet, checked by the engine</span></div>`;
   let card;
-  if(st==='print-preview'){
+  if(st==='print-preview'||st==='print-no-printer'){
     card=`<div style="display:grid;grid-template-columns:1fr 280px;gap:16px;align-items:start">
      <div class="card" style="background:#fff;color:#1c1b19;padding:24px 32px;min-height:460px"><h2 style="margin:0;color:#1c1b19">Godavari Drip &amp; Pump Works</h2><div style="color:#4a4741">Profit and loss, 1 Apr to 20 Nov 2026</div><div style="margin-top:14px">${table.replace(/class="t"/,'class="t" style="color:#1c1b19"')}</div></div>
-     <div class="card pad"><h2>Print preview</h2><table class="t"><tbody><tr><td class="t2">Paper</td><td>A4, portrait</td></tr><tr><td class="t2">Pages</td><td>1</td></tr><tr><td class="t2">Destination</td><td>PDF file</td></tr></tbody></table>
-      <p class="meta">Paper printing is not built yet. The PDF is written to a folder you choose.</p>
-      <div class="actions"><button class="btn primary" data-cmd="pdf">${ic('upload')}Save as PDF ${kb('Ctrl+P')}</button><button class="btn" data-go="${hashFor('profit-and-loss')}">Close ${kb('Esc')}</button></div></div></div>`;
+     <div class="card pad"><h2>Print preview</h2><table class="t"><tbody><tr><td class="t2">Paper</td><td>A4, portrait</td></tr><tr><td class="t2">Pages</td><td>1</td></tr><tr><td class="t2">Printer</td><td>${printerCell(st==='print-no-printer'?'none':'')}</td></tr></tbody></table>
+      <p class="meta">${printerNote(st==='print-no-printer'?'none':'')}</p>
+      <div class="actions"><button class="btn primary" data-go="${hashFor('profit-and-loss','print-sent')}" ${st==='print-no-printer'?'disabled':''}>${ic('file')}Print ${kb('P')}</button><button class="btn" data-cmd="pdf">${ic('upload')}Save as PDF ${kb('Ctrl+P')}</button><button class="btn" data-go="${hashFor('profit-and-loss')}">Close ${kb('Esc')}</button></div></div></div>`;
     return head+card;
   }
+  if(st==='print-sent') return head+`<div class="note ok" role="status" style="margin-bottom:12px">${ic('check')}<span><b>Sent to the printer.</b> Profit and loss, 1 Apr to 20 Nov 2026 went to Office_Laser as request Office_Laser-12. The printer's own queue shows when it is printed.</span></div><div class="card" id="report-body">${warn}${table}</div>`;
+  if(st==='print-send-failed') return head+`<div class="note bad" role="alert" style="margin-bottom:12px">${ic('alert')}<span><b>Profit and loss was not sent to the printer.</b> The print service said: lp: The printer or class does not exist. Choose another printer, or Save as PDF.</span></div><div class="card" id="report-body">${warn}${table}</div>`;
   if(st==='print-saved') return head+`<div class="note ok" role="status" style="margin-bottom:12px">${ic('check')}<span><b>PDF saved.</b> Profit and loss, 1 Apr to 20 Nov 2026 was written to the folder you chose. <button class="btn ghost" data-cmd="open-pdf">Open file</button></span></div><div class="card" id="report-body">${warn}${table}</div>`;
   if(st==='print-failed') return head+`<div class="note bad" role="alert" style="margin-bottom:12px">${ic('alert')}<span><b>The PDF was not saved.</b> The file is open in another program. Nothing was written. Close it, then press Ctrl+P again.</span></div><div class="card" id="report-body">${warn}${table}</div>`;
   if(st==='print-error') return head+`<div class="note bad" role="alert" style="margin-bottom:12px">${ic('alert')}<span><b>Profit and loss was not printed.</b> The company file could not be read for the PDF: the store is closed. Nothing was written. Open the company again, then press Ctrl+P.</span></div><div class="card" id="report-body">${warn}${table}</div>`;
@@ -5428,10 +5467,10 @@ function plScreen(){
   if(st==='print-busy') return head+`<div class="note" role="status" style="margin-bottom:12px">${ic('clock')}<span><b>Preparing the PDF.</b> The preview opens when it is ready.</span></div><div class="card" id="report-body">${warn}${table}</div>`;
   return head+`<div class="card" id="report-body">${warn}${table}</div>`;
  },
- key(k,e,st){if(k==='Alt+N'&&st!=='auto-column'){go(hashFor('profit-and-loss','auto-column'));return true}if(st==='auto-column'&&(k==='Enter'||k==='Escape')){go(hashFor('profit-and-loss'));return true}if(st==='auto-column'&&k==='ArrowDown'){go(hashFor('profit-and-loss','monthly'));return true}if(k==='Alt+F1'&&(st==='default'||st==='detailed')){go(hashFor('profit-and-loss',st==='detailed'?'default':'detailed'));return true}if(k==='Ctrl+P'){go(hashFor('profit-and-loss','print-preview'));return true}if(k==='Escape'&&st==='print-preview'){go(hashFor('profit-and-loss'));return true}return false},
+ key(k,e,st){if(k==='Alt+N'&&st!=='auto-column'){go(hashFor('profit-and-loss','auto-column'));return true}if(st==='auto-column'&&(k==='Enter'||k==='Escape')){go(hashFor('profit-and-loss'));return true}if(st==='auto-column'&&k==='ArrowDown'){go(hashFor('profit-and-loss','monthly'));return true}if(k==='Alt+F1'&&(st==='default'||st==='detailed')){go(hashFor('profit-and-loss',st==='detailed'?'default':'detailed'));return true}if(k==='Ctrl+P'){go(hashFor('profit-and-loss','print-preview'));return true}if(k==='Escape'&&(st==='print-preview'||st==='print-no-printer')){go(hashFor('profit-and-loss'));return true}if(k==='P'&&st==='print-preview'){go(hashFor('profit-and-loss','print-sent'));return true}return false},
  cmd(c){if(c==='pdf')go(hashFor('profit-and-loss','print-saved'));if(c==='open-pdf')toast('Opens in the PDF viewer on this computer.');if(c==='export')toast('Export writes CSV or XLSX from this screen (mock).')},
  back(){return hashFor('home')},
- keys(st){if(st==='auto-column')return [['','Auto Column'],['Up/Down','Choose'],['Enter','Show'],['Esc','Cancel']];if(st==='monthly'||st==='monthly-unsupported')return [['','Profit and loss'],['Alt+F1','Detailed'],['Alt+N','Auto Column'],['Ctrl+P','Print preview'],['Ctrl+E','Export'],['Esc','Back']];return st==='print-preview'?[['','Print preview'],['Ctrl+P','Save as PDF'],['Esc','Close']]:[['','Profit and loss'],['Alt+F1','Detailed'],['Alt+N','Auto Column'],['Ctrl+P','Print preview'],['Ctrl+E','Export'],['Esc','Back']]}
+ keys(st){if(st==='auto-column')return [['','Auto Column'],['Up/Down','Choose'],['Enter','Show'],['Esc','Cancel']];if(st==='monthly'||st==='monthly-unsupported')return [['','Profit and loss'],['Alt+F1','Detailed'],['Alt+N','Auto Column'],['Ctrl+P','Print preview'],['Ctrl+E','Export'],['Esc','Back']];return st==='print-preview'?PRINT_KEYS:[['','Profit and loss'],['Alt+F1','Detailed'],['Alt+N','Auto Column'],['Ctrl+P','Print preview'],['Ctrl+E','Export'],['Esc','Back']]}
  };
 }
 SCREENS['profit-and-loss'] = plScreen();
@@ -5442,6 +5481,13 @@ SCREENS['profit-and-loss'] = plScreen();
    copies, page range and first page number are set on the card beside the page; nothing here is
    drawn that the print engine cannot honour (no printer choice, no margins, no "Set Preview as
    Default": the preview always opens, because paper printing is not built). */
+/* s49: printing to a device. "In the Print Configuration screen, select Printer." and "Press P (Print)
+   to print the invoice." (help.tallysolutions.com/print-invoices-reports/, read 2026-12-07). The
+   printers are the system's print queues (CUPS: lpstat -e, the default from lpstat -d); Print sends
+   the pages shown, copies included, as one job (lp -d <printer>). */
+const PRINTERS=['Office_Laser','Accounts_Inkjet'];
+function printerCell(which){return which==='none'?'None set up':`<select aria-label="Printer" style="max-width:150px">${PRINTERS.map((n,i)=>`<option${i===0?' selected':''}>${n}${i===0?' (default)':''}</option>`).join('')}</select>`}
+function printerNote(which){return which==='none'?'No printer is set up on this computer. Save as PDF writes the pages to a folder you choose.':'Print sends these pages, with their copies, to the printer. Save as PDF writes them to a folder you choose.'}
 function printPanel(o){
   const a5=o.size==='A5', err=o.err;
   const tab=(n,sel)=>`<button data-cmd="paper" aria-selected="${sel}">${n}</button>`;
@@ -5449,20 +5495,20 @@ function printPanel(o){
   return `<div class="card pad"><h2>Print preview</h2>
    <div style="display:grid;gap:8px;margin:8px 0">
     <div class="fld"><label>Paper</label><div class="tabs" style="margin:0;border:0">${tab('A4',!a5)}${tab('A5',a5)}</div></div>
-    <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">${field('Copies',o.copies,'',null,'In the PDF, one after another')}${field('First page number',o.first,'',null,'The next pages count up from it')}</div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">${field('Copies',o.copies,'',null,'One after another, in the PDF and on paper')}${field('First page number',o.first,'',null,'The next pages count up from it')}</div>
     ${field('Pages to print',o.range,'All',err?'The pages to print ('+o.range+') select no page: the document has pages 1 to '+o.pages+'.':null,'Pages and ranges, such as 1, 3-5')}
     ${o.forex===undefined?'':`<div class="row" style="gap:10px;align-items:center"><span class="switch" role="switch" aria-checked="${o.forex}" aria-label="Show base and foreign currency for total"></span><span>Show base &amp; foreign currency for total</span></div>`}
    </div>
-   <table class="t"><tbody><tr><td class="t2">Pages</td><td>${o.shown}</td></tr><tr><td class="t2">Destination</td><td>PDF file</td></tr></tbody></table>
-   <p class="meta">Paper printing is not built yet. The PDF is written to a folder you choose.</p>
-   <div class="actions"><button class="btn" data-cmd="update">Update preview ${kb('Enter')}</button><button class="btn primary" data-cmd="pdf">${ic('upload')}Save as PDF ${kb('Ctrl+P')}</button><button class="btn" data-go="${o.close}">Close ${kb('Esc')}</button></div></div>`;
+   <table class="t"><tbody><tr><td class="t2">Pages</td><td>${o.shown}</td></tr><tr><td class="t2">Printer</td><td>${printerCell(o.printers)}</td></tr></tbody></table>
+   <p class="meta">${printerNote(o.printers)}</p>
+   <div class="actions"><button class="btn" data-cmd="update">Update preview ${kb('Enter')}</button><button class="btn primary" data-cmd="send" ${o.printers==='none'?'disabled':''}>${ic('file')}Print ${kb('P')}</button><button class="btn" data-cmd="pdf">${ic('upload')}Save as PDF ${kb('Ctrl+P')}</button><button class="btn" data-go="${o.close}">Close ${kb('Esc')}</button></div></div>`;
 }
 function printLayout(paperHtml,panelOpts){
   const a5=panelOpts.size==='A5';
   return `<div style="display:grid;grid-template-columns:1fr 280px;gap:16px;align-items:start">
    <div class="card" style="background:#fff;color:#1c1b19;padding:24px 32px;min-height:460px;${a5?'max-width:420px;font-size:11px;':''}">${a5?'<style>.a5 .t th,.a5 .t td{padding:6px 4px;font-size:11px}</style>':''}<div class="${a5?'a5':''}">${paperHtml}</div></div>${printPanel(panelOpts)}</div>`;
 }
-const PRINT_KEYS=[['','Print preview'],['Ctrl+P','Save as PDF'],['Esc','Close']];
+const PRINT_KEYS=[['','Print preview'],['P','Print'],['Ctrl+P','Save as PDF'],['Esc','Close']];
 function paperHead(title,sub){return `<h2 style="margin:0;color:#1c1b19">${esc(CO.name)}</h2><div style="color:#4a4741">${title}${sub?', '+sub:''}</div>`}
 function ptable(heads,rows,aligns){return `<table class="t" style="color:#1c1b19;margin-top:14px"><thead><tr>${heads.map((h,i)=>`<th class="${aligns[i]==='r'?'num':''}">${h}</th>`).join('')}</tr></thead><tbody>${rows.map(r=>`<tr class="${r.total?'total':''}">${r.c.map((c,i)=>`<td class="${aligns[i]==='r'?'num':''}">${c}</td>`).join('')}</tr>`).join('')}</tbody></table>`}
 const PRINT_DEFAULT={size:'A4',copies:1,range:'',first:1,pages:1,shown:1,err:false};
@@ -6334,7 +6380,10 @@ SCREENS['cheque-book']={title:'Cheque books',default:'default',
    representing amount after decimal and No. of decimal places for amounts in words, in that order
    (help.tallysolutions.com/create-alter-or-delete-currencies/, read 2026-11-30; the page gives no defaults, so the
    form starts empty). Rates of exchange are given for a date: Std Rate, Selling Rate and Buying Rate
-   (help.tallysolutions.com/set-up-forex-rates/, read 2026-11-30). A ledger is kept in a currency (the currency FAQ);
+   (help.tallysolutions.com/set-up-forex-rates/, read 2026-11-30). Round s50: the TT buying rate is Ledgerly's own
+   field: Income-tax Rules rule 207(1) and (3)(b) (incometaxindia.gov.in/w/rule-207-1, read 2026-12-07) work TDS on
+   income payable in foreign currency at the State Bank of India's telegraphic transfer buying rate on the date tax is
+   to be deducted, which none of the product's three rates is said to be. A ledger is kept in a currency (the currency FAQ);
    with an opening balance, that balance is typed in the currency with its rate. The words, layout and keys are ours.
    The company is the forex sample (crates/ledgerly-sample/src/forex.rs): $ USD, 2 decimal places, a Standard Rate of
    84 on 20 Nov 2026 and no selling or buying rate; the Dollar Account is kept in USD with no opening balance. */
@@ -6380,7 +6429,8 @@ SCREENS.currencies={title:'Currencies',default:'default',
      ${fld('Word representing amount after decimal','','For example Cent')}${fld('No. of decimal places for amounts in words','','No more than the decimal places')}</div>${actions()}</div>`;
   else if(st==='rates')right=`<div class="card pad"><h2>Rates of exchange</h2><div style="display:grid;gap:10px;margin-top:8px">
      ${fld('Currency','$','The currency, by symbol')}${fld('Date','','The day the rates apply from, for example 20-11-2026')}
-     ${fld('Std Rate','','Rupees for one unit')}${fld('Selling Rate','','May be empty')}${fld('Buying Rate','','May be empty')}</div>${actions()}</div>`;
+     ${fld('Std Rate','','Rupees for one unit')}${fld('Selling Rate','','May be empty')}${fld('Buying Rate','','May be empty')}
+     ${fld('TT buying rate (for TDS)','','The State Bank of India\'s telegraphic transfer buying rate for the date, which TDS on a sum in this currency is worked at (Income-tax Rules, rule 207); may be empty')}</div>${actions()}</div>`;
   else if(st==='ledger')right=`<div class="card pad"><h2>Keep a ledger in a currency</h2><div style="display:grid;gap:10px;margin-top:8px">
      ${fld('Ledger','','The ledger, by name; no vouchers may post to it yet')}${fld('Currency','$','The currency, by symbol')}
      ${fld('Opening balance in the currency','','For example $100 @ 80; empty for none')}${fld('Dr or Cr','Dr','The side of the opening balance')}</div>${actions()}</div>`;

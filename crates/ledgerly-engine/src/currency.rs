@@ -67,7 +67,11 @@ fn check_rates(rates: &[RateOfExchange]) -> Result<(), EngineError> {
         }
     }
     for r in rates {
-        if r.standard.is_none() && r.selling.is_none() && r.buying.is_none() {
+        if r.standard.is_none()
+            && r.selling.is_none()
+            && r.buying.is_none()
+            && r.tt_buying.is_none()
+        {
             return Err(invalid(
                 "rates of exchange",
                 format!(
@@ -79,6 +83,7 @@ fn check_rates(rates: &[RateOfExchange]) -> Result<(), EngineError> {
         check_rate("standard rate", r.standard, r.date)?;
         check_rate("selling rate", r.selling, r.date)?;
         check_rate("buying rate", r.buying, r.date)?;
+        check_rate("TT buying rate", r.tt_buying, r.date)?;
     }
     Ok(())
 }
@@ -262,6 +267,9 @@ pub struct DatedRates {
     pub selling: Option<Rate>,
     /// Buying rate, or blank.
     pub buying: Option<Rate>,
+    /// The State Bank of India's telegraphic transfer buying rate TDS is worked at (round s50;
+    /// Income-tax Rules, rule 207), or blank.
+    pub tt_buying: Option<Rate>,
 }
 
 /// Save the rates of exchange of several currencies for one date: each currency's entry for
@@ -294,7 +302,11 @@ pub fn set_rates_of_exchange(
                 })?;
         let mut after = before.clone();
         after.rates.retain(|e| e.date != date);
-        if r.standard.is_some() || r.selling.is_some() || r.buying.is_some() {
+        if r.standard.is_some()
+            || r.selling.is_some()
+            || r.buying.is_some()
+            || r.tt_buying.is_some()
+        {
             let at = after.rates.partition_point(|e| e.date < date);
             after.rates.insert(
                 at,
@@ -303,6 +315,7 @@ pub fn set_rates_of_exchange(
                     standard: r.standard,
                     selling: r.selling,
                     buying: r.buying,
+                    tt_buying: r.tt_buying,
                 },
             );
         }

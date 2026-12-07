@@ -207,12 +207,13 @@ the round's tests; their app captures and COMPARE scores are not taken yet (see 
 | Item invoice alteration (Enter on an invoice) | sales-invoice.alter, day-book.altered-invoice | covered |
 | Sales invoice, cost centres of an item line when the sales ledger takes them (round s47) | sales-invoice.cost-centres | covered (app capture) |
 | Cash sale alteration: received in Cash, buyer as party | sales-invoice.alter-cash | covered |
-| Stock journal, delivery/receipt/rejection note, order and physical stock alteration | stock-journal.alter, stock-note.alter, order.alter, physical-stock.alter | covered |
+| Stock journal, delivery/receipt/rejection note, order and physical stock alteration | stock-journal.alter, stock-note.alter, order.alter, physical-stock.alter | covered (round s51: app captures, three themes) |
 | Payroll voucher alteration (date, payroll ledger, narration; the engine's journal) | payroll.voucher-alter | covered |
 | Voucher with TDS alteration: opened as typed, the TDS card worked out again | journal.alter-tds | covered |
 | Voucher in a foreign currency alteration: amounts as typed ($500 @ 82) | contra.alter-forex | covered |
 | Voucher on two cost categories alteration: parts with their categories | payment.alter-cost-categories | covered |
 | A voucher that opens for display only, with the reason | balance-sheet.voucher (the Audit card says why) | covered |
+| Payment with two credit lines altered in double entry mode (PY/0305, round s34) | payment.alter-double-entry | covered (round s51: app capture, three themes, lock moved back to 1 Apr) |
 
 ## Round s37 (2026-12-06): choosing the voucher type on entry
 
@@ -288,4 +289,6 @@ Coordinator ruling (2026-12-07): a table that scrolls sideways keeps the ledger'
 | Bank reconciliation, Alt+C on a line a saved rule fits: the voucher from the line with the rule's ledger filled in and the rule named | bank.rule-voucher | built (s48_bank_rules_screen; app capture) |
 | Bank reconciliation, Alt+R: the saved rules in order, a new rule (pattern, which lines, ledger), Ctrl+A adds, Alt+D removes | bank.rules | built (s48_bank_rules_screen; app capture) |
 | e-Invoice, Space marks pending invoices and Ctrl+E opens the export card (count, numbers, folder) | einvoice.export | built (s48_einvoice_export_screen; app capture) |
-| e-Invoice, Ctrl+A exports one JSON file per invoice to the folder and lists each file or why not | einvoice.exported | built (s48_einvoice_export_screen, s48_einvoice_bulk_export; app capture) |
+| e-Invoice, Ctrl+A exports the invoices into one JSON array file (split at 1,000,000 bytes) and lists each file or why not | einvoice.exported | built (s48_einvoice_export_screen, s48_einvoice_bulk_export; app capture) |
+| e-Invoice, a pending invoice and an IRN marked: the card lines up generation and cancellation, with the cancel reason (1 or 2) and remark | einvoice.export-cancel | built (s50_einvoice_cancel_export; app capture) |
+| e-Invoice, Ctrl+A writes the generation file and the IRP's bulk cancel file; nothing is recorded | einvoice.exported-cancel | built (s50_einvoice_cancel_export, s50_irn_bulk_cancel; app capture) |

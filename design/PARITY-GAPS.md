@@ -933,7 +933,8 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   none is stored; every field empty clears it.
 - **NOT BUILT** the built-in bank formats (no source gives their dimensions), the cheque
   alignment (Horizontal, Vertical-Centre, Vertical-Left, Vertical-Right) and the company name on
-  the cheque; printing goes to a PDF only (see "no printing to a device").
+  the cheque; the cheque prints to a PDF only (round s49 sends report and voucher previews to a
+  printer; the cheque form has no preview card yet).
 - **NOT BUILT** the Blank column and marking a leaf blank or cancelled without a voucher: no page
   read gives the fields such a mark keeps. Also not built: drilling from a register row to its
   cheques, and the cheque status view.
@@ -1121,11 +1122,24 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   that takes cost centres is allocated. An alteration opens the parts as typed. Tests:
   `ledgerly-model/tests/s25_cost_allocations.rs` (item lines), `ledgerly-api/tests/s47_item_cost.rs`,
   `ledgerly-app/tests/u5_item_invoice.rs` (cost centres).
-- **FIX** the item invoice's popup allocates in the company's first cost category only; the voucher
-  entry popup's Cost category box (round s34) is not on it, so a company with more than one
-  category cannot allocate an item line in another category there.
-- **FIX** the accounting-invoice mode of the invoice screen (particulars) saves its ledgers without
-  cost centres; the voucher entry screen allocates them.
+- **FIXED (round s49)** the item invoice's popup has the Cost category box: with more than one
+  category it opens on the box, typed and picked from the categories matching what is typed, then
+  the centres of the category chosen (help.tallysolutions.com/allocate-payments-to-cost-centre/,
+  "Record Transactions Using Cost Category for Parallel Allocation", read 2026-12-06), as the
+  voucher entry popup since round s34; Shift+Enter from a part's centre goes back to the box for
+  that part, so a line is allocated in parallel, each category's parts adding up to the line (the
+  first part of a category is offered the whole line). A saved line opens for alteration with each
+  part's category (before, a part outside the first category was refused). Mock
+  `sales-invoice.cost-category-pick`; `ledgerly-app/tests/u5_item_invoice.rs` (round s49 section).
+- **FIXED (round s49)** the particulars of an accounting invoice and of an invoice as voucher take
+  cost centres: Enter on the amount of a particular whose ledger has cost centres applicable opens
+  Cost centres for that ledger, the same popup as an item line's (Cost category box with more than
+  one category, at least one part, the first part offered the line), as the cost allocation opens
+  on accepting the amount (help.tallysolutions.com/tally-prime/financial-controlling/cost-centre-or-profit-centre-tally/,
+  read 2026-11-29). The engine posts the parts on the particular's line, with GST and without
+  (`ledgerly-api` `account_cost`), and an alteration opens them as saved (before, such an invoice
+  was refused for alteration). Mock `sales-invoice.as-voucher-cost-centres`;
+  `ledgerly-app/tests/s49_particular_cost.rs`, `ledgerly-api/tests/s49_particular_cost.rs`.
 
 ### Multiple currencies (round s26, engine, API, CLI and app)
 
@@ -1353,6 +1367,11 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   file and says where in a note (the mock's `balance-sheet.voucher-einvoice-exported`); the key bar keeps
   the mock's generic "Ctrl+E Export". The export is covered by headless tests
   (`tests/s18_einvoice_export.rs`, and the sample's SI/0405 in `ledgerly-sample/tests/s18_einvoice_pins.rs`).
+- **FIXED (round s51)** the voucher view's Ctrl+E wrote the single invoice object, while the IRP's
+  bulk upload page takes the NIC's bulk layout, a JSON array (`EINVOICE_SCHEMA.xlsx`, "Sample
+  JSON"); the e-Invoice list's export already wrote the array. The file is now a one-element array,
+  the same layout (`ledgerly-app/tests/s18_einvoice_export.rs`). The command line's export
+  (`ledgerly-cli`) still writes the object, for the API.
 - **FIXED (round s48)** export from a list: the e-Invoice screen marks invoices pending generation
   with Space and Ctrl+E exports the marked ones (all pending when none is marked) to a typed folder,
   Ctrl+A writes; the product lists the transactions "pending for generation", the user selects
@@ -1361,15 +1380,43 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   pending (missing information, with an IRN, mismatched, cancelled) is left out with its reason and
   the rest are written; a file already in the folder is kept (`ledgerly-api/tests/s48_einvoice_bulk_export.rs`,
   `ledgerly-app/tests/s48_einvoice_export_screen.rs`, mock `einvoice.export`, `einvoice.exported`).
-- **DELIBERATE** one JSON file per invoice, named by its number (`/` and other characters made
-  `_`), with the same JSON as the single export: neither the product's page nor the IRP's bulk
-  generation page (einvoice6.gst.gov.in/content/kb/bulk-generation-cancellation/, read 2026-12-07)
-  gives the layout of a file holding several invoices (the IRP offers a "Sample JSON" download,
-  not fetched), and the two disagree on the size limit (product: split under 2 MB; IRP page: "should
-  not exceed 1MB"); one invoice is far under either. **NOT BUILT** several invoices in one file
-  (missing source: the bulk file's layout).
-- **NOT BUILT** the bulk cancellation file the product's list also exports: the IRP page names a
-  bulk cancellation JSON upload but not its layout (missing source); cancel an IRN with Alt+Q.
+- **FIXED (round s50)** several invoices in one file: the export writes the invoices pending
+  generation into one JSON array file, each element the single export's object; the NIC's
+  `EINVOICE_SCHEMA.xlsx` (files from einvoice1.gst.gov.in/Documents/, read 2026-12-07 as data),
+  sheet "Sample JSON", wraps the invoice object in a JSON array (`[{ "Version":"1.1", ... }]`),
+  and the bulk tool manual (`UserManual_BulkE_invoiceGenerationtool.pdf` v1.01, p. 15) says the
+  prepared file holds "details of the multiple invoices" (`ledgerly-api/tests/s48_einvoice_bulk_export.rs`,
+  `ledgerly-app/tests/s48_einvoice_export_screen.rs`, mock `einvoice.export`, `einvoice.exported`).
+  The s48 per-invoice files (`SI_0002.json`) are gone; those tests' assertions changed with it.
+- **DELIBERATE** a file holds at most 1,000,000 bytes and the next invoices go into a new one; an
+  invoice over that alone is not written, with the reason. The product splits "under 2 MB"
+  (help.tallysolutions.com/generate-e-invoice-offline-tallyhelp/, read 2026-12-07) and the manual
+  allows 2 MB (pp. 15, 19), but the IRP's page says a file "should not exceed 1MB"
+  (einvoice6.gst.gov.in/content/kb/bulk-generation-cancellation/, read 2026-12-07); 1,000,000
+  bytes meets every reading. The file names are Ledgerly's own: `e-invoices-` or `irn-cancel-`,
+  the export's time (`YYYYMMDD-HHMMSS`, India time) and the file's number; when one is already in
+  the folder, nothing of the export is written.
+- **FIXED (round s50)** the bulk cancellation file: Space also marks an invoice with an IRN (IRN
+  Generated, or a mismatch with its QR code), Ctrl+E lines the marked ones up for cancellation
+  beside the invoices pending generation, as the product's Send for e-Invoicing lists the
+  transactions "pending for generation and cancellation" and Offline Export counts both (same page;
+  help.tallysolutions.com/cancel-irn-e-invoice-offline-tallyhelp/, read 2026-12-07: the file goes to
+  e-Invoice > Bulk IRN Cancel). The card asks the reason and a remark. The file is the NIC's
+  `EINVOICE_CANCEL_SCHEMA.xlsx`, sheet "Schema" ("E-Invoice Bulk Cancel Schema"):
+  `{"Version", "Canceldtls":[{"Irn","CnlRsn","CnlRem"}]}`; `CnlRem` is optional (sheet "E-Invoice
+  Attributes", 0..1) and left out when empty; the reasons are 1 Duplicate and 2 Data Entry Mistake
+  only (sheet "Master Codes"; "Validations" 4), so 3 and 4 are refused for this file. An IRN past
+  24 hours or with an active e-way bill ("Validations" 1 and 3) is left out with the reason.
+  Writing the file records nothing: the cancellation is recorded on the voucher (Alt+Q) once the
+  IRP has done it (`ledgerly-api/tests/s50_irn_bulk_cancel.rs`,
+  `ledgerly-app/tests/s50_einvoice_cancel_export.rs`, mock `einvoice.export-cancel`,
+  `einvoice.exported-cancel`). The workbook's "Sample JSON" sheet shows one bare request without
+  `Version` or `Canceldtls`: that is the single request, not the bulk file.
+- **DELIBERATE** the bulk cancel file's `Version` is `"1.01"`, the Attributes sheet's sample data:
+  the only value the NIC gives, not a rule it states (the Schema sheet's minLength 4 also rules out
+  the generation file's `"1.1"`). Which rows Space marks for cancellation is Ledgerly's own: the
+  product's pending-cancellation list comes from vouchers cancelled in it, which these books keep
+  as recorded events instead; with nothing marked, Ctrl+E never lines up a cancellation.
 - **FIX** the export is not recorded, so the e-Invoice report has no Exported section (the product
   lists exported vouchers there, "For IRN generation", same page): an exported invoice stays under
   Pending until its IRN is recorded (Ctrl+O or Alt+S).
@@ -1829,12 +1876,12 @@ Credit (`ledgerly_reports::print_text` places the engine's figures only).
   range that selects no page of the document, or a setting that is not a number, is said under the
   field and the preview keeps its last good pages (`profit-and-loss.print-range-error`). Pages are
   numbered from the first page number and a range selects by the printed number.
-- **DELIBERATE** the settings the engine cannot produce are not drawn: printer choice, margins,
-  Type of Copy and Show Page Number (the page number always prints) and "Set Preview as Default"
-  (there is no stored preference to set). The help page lists them; they come with printing to a
-  device.
+- **DELIBERATE** the settings the engine cannot produce are not drawn: margins, Type of Copy and
+  Show Page Number (the page number always prints) and "Set Preview as Default" (there is no stored
+  preference to set). The printer is chosen in the card since round s49.
 - **DELIBERATE** Copies repeats the kept pages in the one PDF, in order; the card says "1, in 2
-  copies". The help page's copies go to the printer; there is no printer.
+  copies". Round s49: Print sends that same PDF as one job, so the printer prints the copies one
+  after another (no copies option is given to the print service).
 - **MATCHES** the day book and the payment, receipt, journal, contra and purchase vouchers print
   through the page renderer (`day-book.print-preview`, `journal.print-preview`). The help pages
   give no layout for them, so they follow the screen: the day book prints the shown period with
@@ -1843,10 +1890,25 @@ Credit (`ledgerly_reports::print_text` places the engine's figures only).
   voucher prints "<Type> Voucher" with its ledger lines as Particulars, Debit and Credit, an items
   band for item lines, the total, and Reference and Narration. The mock has one state for each
   family; `journal.print-preview` stands for payment, receipt, contra and purchase too.
-- **FIX** printing to a device; a voucher of any other
-  kind than sales, credit note, debit note, payment, receipt, journal, contra and purchase
-  (memorandum, optional and cancelled vouchers answer Unsupported with the reason).
-  Round s32 audit: our own feature, not a missing source; it waits for a round.
+- **FIXED (round s49)** printing to a device: "In the Print Configuration screen, select
+  Printer." and "Press P (Print) to print the invoice." (help.tallysolutions.com/print-invoices-reports/,
+  read 2026-12-07). The print preview's card has a Printer row (the system's print queues, the
+  default first and marked) and Print (P, when no field of the card is being typed in; Ctrl+P stays
+  Save as PDF). The pages are sent as the preview rendered them, through CUPS (`lp -d <printer> -t
+  <title> -`, the queues from `lpstat -e` and `lpstat -d`; man pages lp(1), lpstat(1), CUPS
+  2022-05-02, read 2026-12-07), off the screen's thread. The notice says "Sent to the printer" with
+  the request the service gave, or the service's own words when it refused; with no printer set up,
+  or no print service, Print is off and the card says why. Mocks `profit-and-loss.print-preview`,
+  `.print-sent`, `.print-send-failed`, `.print-no-printer`; `ledgerly-app/tests/s49_print_device.rs`.
+- **DELIBERATE** "Sent to the printer", never "printed": the print service queues the job and its
+  own queue says when it is printed.
+- **FIX** printing to a device on Windows: there is no `lp` to ask, so the card says to save the PDF
+  and print it from its viewer. Sending a PDF to a chosen Windows printer needs a PDF renderer we do
+  not have.
+- **FIX** a voucher of any other kind than sales, credit note, debit note, payment, receipt, journal,
+  contra and purchase (memorandum, optional and cancelled vouchers answer Unsupported with the
+  reason). The help page says an optional voucher "will get printed as a Proforma Invoice"
+  (help.tallysolutions.com/print-invoices-reports/, read 2026-12-07); it waits for a round.
 - **DELIBERATE** an invoice with several HSN codes prints one tax-summary row for each code and rate:
   the screen's engine answer groups the lines by the item's HSN and rate, sums the unrounded heads
   and rounds once, and the print refuses (Unsupported) when an item has no code or the grouped rows
@@ -2110,7 +2172,7 @@ Credit (`ledgerly_reports::print_text` places the engine's figures only).
   part typed under another takes the category of the part above. The engine still checks that each
   category's parts add up to the line (`ledgerly-app/tests/s33_cost_category_alteration.rs`).
   Item 1's alteration slices are all built.
-- **FIX** (round s33) a voucher with both TDS or TCS and amounts in a foreign currency (a sum to a
+- **DELIBERATE** (round s51; FIX from round s33) a voucher with both TDS or TCS and amounts in a foreign currency (a sum to a
   non-resident paid in a foreign currency, which the product deducts on) opens for display only,
   "not built yet": the as-typed opening and the foreign amounts typed back are not combined.
   Round s34 finding: the missing piece is in the engine, not the screen. Its TDS and TCS working
@@ -2125,6 +2187,60 @@ Credit (`ledgerly_reports::print_text` places the engine's figures only).
   `check_entry`), so a party in a foreign currency with TDS taken off its rupee amount is never
   stored; TDS on a sum to a non-resident in a foreign currency, which the product deducts, cannot be
   posted today. That engine gap is the item; the alteration follows it.
+  Round s49 finding, before building it: the law fixes the rupee value TDS is worked on for income
+  payable in foreign currency to an assessee outside India: "the rate of exchange for calculation
+  of the value in rupees shall be the telegraphic transfer buying rate of such currency as on the
+  date on which such tax is required to be deducted", the State Bank of India's rate, or the last
+  one published (Income-tax Rules, rule 207(1) and (3)(b), incometaxindia.gov.in/w/rule-207-1,
+  read 2026-12-07; rule 206 is the general conversion rule). The product's help on TDS for
+  non-residents (help.tallysolutions.com/docs/te9rel49/Tax_Deducted_at_Source/TDS_on_Payments_made_to_Non_Residents.htm,
+  read 2026-12-07) works in rupees only and says nothing of a foreign amount. The books hold the
+  rates of exchange the user keeps (standard, selling, buying) and the rate typed on a line, none of
+  which is marked as that bank's telegraphic transfer buying rate on the deduction date; working TDS
+  on the voucher's own rate would put a figure on the wrong rate whenever they differ. So the
+  engine piece needs that rate first (kept per currency and date, and named as such), then TDS on
+  the rupee value at it; how the party's foreign amount then falls is not in the product's docs
+  either and needs its own decision. Until then the voucher stays refused, with the reason.
+  Round s50: the refusal now comes from the TDS working itself, with rule 207's reason, for any
+  voucher holding a foreign amount (`ledgerly-api/tests/s50_tds_forex_guard.rs`); before, TDS was
+  applied to the rupee amount with the party's foreign amount left as typed, and only the engine's
+  forex check refused the voucher, with a reason about the rate. The product's TDS pages read
+  2026-12-07 (help.tallysolutions.com/tds-faq-tally/, /tds-under-37bc/, and a search of its help
+  for TDS with a foreign currency) show no worked foreign-currency bill with TDS, so how the party's
+  foreign amount falls stays a Ledgerly decision to make (DELIBERATE when built). Plan, in order:
+  a TT buying rate kept per currency and date (a new optional field of the rate of exchange: the
+  events are CBOR maps, so an absent field keeps old records' bytes), mock first; moving the
+  foreign amounts' line positions when TDS lines are taken off (`strip_duty_lines`); TDS on the
+  gross foreign amount at the latest TT buying rate on or before the deduction date (refused when
+  there is none), the year's earlier forex sums valued the same way; then the posting and screen.
+  Round s51 (step 2): when TDS or TCS lines are taken off to be worked again, the voucher's
+  foreign amounts now follow their lines' new positions (before, a dollar figure stayed at its old
+  position and fell on whatever line moved there); a foreign amount on the TDS or TCS line itself,
+  and TCS that changes the rupee amount of a line held in a foreign currency (the buyer's, which
+  kept its dollar figure as typed), are refused with their own reason; a re-save with the same TCS
+  keeps the line as entered (`ledgerly-api/tests/s51_tcs_forex.rs`, unit tests in
+  `ledgerly-api/src/tds/voucher.rs`).
+  Round s51 (steps 3 and 4, decided): rule 207 read in full (incometaxindia.gov.in/w/rule-207-1,
+  and rule 206 at /w/rule-206-1, both read 2026-12-07 in the browser pane). Sub-rule (2) applies
+  the TT buying rate only to income payable to an assessee outside India, or to or by a unit in an
+  International Financial Services Centre; sub-rule (1) allows the last published rate where none
+  is published on the deduction date, which the books cannot tell apart from a rate the user did
+  not type. The deduction could be worked at the kept TT rate, but posting it needs the party's
+  foreign amount once tax in rupees comes off it, and neither the rules nor the product's TDS pages
+  (read by round s50) give that figure: any posting would invent a foreign balance. So the voucher
+  stays refused (DELIBERATE: building it would put a figure without a source in the books), now
+  with a reason for each case: a deductee in India (the rule names no rate) and one outside India
+  (the rate is kept, the foreign amount's fall is not built)
+  (`ledgerly-api/tests/s51_tds_forex_reasons.rs`). The 1962 Rules' rule for vouchers before
+  1-4-2026 was not read (incometaxindia.gov.in/w/rule-26 is a different rule); the refusal covers
+  those dates too. Reopen when a source for the party's foreign amount after TDS is found.
+- **DELIBERATE** (round s50) a rate of exchange also holds a TT buying rate (for TDS), the State
+  Bank of India's telegraphic transfer buying rate for the date that rule 207 works TDS at; it is
+  Ledgerly's own field beside the product's Std, Selling and Buying Rates
+  (help.tallysolutions.com/set-up-forex-rates/, read 2026-11-30), none of which is said to be that
+  rate. Typed on the Rates of exchange card (mock `currencies.rates`); a record written before it
+  keeps its bytes (`ledgerly-store/tests/s50_tt_rate_compat.rs`, `ledgerly-api/tests/s50_tt_buying_rate.rs`).
+  TDS does not read it yet (the FIX line above).
 - **FIXED (round s34)** a voucher with a stock line in a foreign currency (an item rate typed with
   the currency symbol, help.tallysolutions.com/create-and-print-a-sales-invoice-with-foreign-currency/)
   opened for display only: the invoice screen's alteration refused any invoice with amounts in a
@@ -2887,8 +3003,8 @@ Seen in the release binary under a nested X server with an empty config and data
   2026-11-20). The mock has no print state. Ours saves a PDF to a file chosen in a save dialog,
   and an "Open PDF" button then opens it in the system's PDF viewer (xdg-open, open or start).
   That viewer is the preview until an in-app preview exists.
-- **gap: no printing to a device.** Ours writes PDF files only. The Alt+P > Configuration
-  printer and paper setup is not built.
+- **gap closed (round s49): printing to a device** from the print preview (Printer row, P), on
+  Linux and macOS through CUPS; see the print section above. Windows still saves the PDF only.
 - **gap: some reports cannot be printed.** Trial balance, balance sheet, profit and loss, day book
   and ledger vouchers print (`Api::print_report`, `ledgerly-print::pdf::render_report`). Other
   reports (group summary, registers, outstanding, stock summary, audit) say "not supported" with
@@ -3663,6 +3779,13 @@ rate.
     no treaty table was read.
     Round s32 audit: the treaties are public (incometaxindia.gov.in); the source is public and was
     not read; reading it and building this waits for a round.
+    Round s51 (law list item 3, part): 1961 s.90(2) and s.90A(2) read (wm.incometaxindia.gov.in
+    /w/section-90 and /w/section-90a, 2026-12-07, browser pane): where an agreement applies to the
+    assessee, "the provisions of this Act shall apply to the extent they are more beneficial to
+    that assessee", so the deduction is at the lower of the Act's rate and the treaty's, which
+    needs each treaty's article. The articles (Dividends, Interest, Royalties/FTS, Other income
+    for the eight countries on the list) and the 2025 Act s.159 page (the site's /w/section-159
+    pages did not show it under the 2025 Act) were not read in round s51.
   - **FIX** the other Part II lines (interest, royalty, fees for technical services,
     dividends, capital gains, winnings, investment income): only "other income" is offered.
     Round s32 audit: the Act is public; the source is public and was not read; reading it and
@@ -3676,6 +3799,19 @@ rate.
     2024-25 specified person under s.206AB: each refused.
     Round s32 audit: the Act is public; the source is public and was not read; reading it and
     building this waits for a round.
+    Round s51 (law list item 6, read 2026-12-07 in the browser pane): 1961 s.206AA as the site
+    gives it (wm.incometaxindia.gov.in/w/section-206aa and /w/section-206aa-1) has sub-sections
+    (1) to (6) only: without a PAN, the higher of the Act's rate, the rates in force, or twenty
+    per cent; sub-section (7), the non-resident exception, is not on either page. Income-tax
+    Rules 1962 r.37BC (/w/rule-37bc): for a non-resident (not a company) or a foreign company
+    without a PAN, s.206AA does not apply to interest, royalty, fees for technical services,
+    dividend and payments on transfer of a capital asset if the deductee furnishes its name,
+    e-mail id and contact number, its address abroad, a tax residency certificate where its
+    country issues one, and its tax identification number there (r.37BC(1), (2)); nor to one
+    whom s.139A does not cover on account of r.114AAB (r.37BC(3)). To build: a "documents under
+    rule 37BC furnished" answer on a non-resident deductee (and the four details kept), the
+    exception applied only for those five kinds of payment; the s.206AA sub-section (7) text and
+    the 2025 Act's equivalent (and its rule) are still to be read. s.206AB (2024-25) not read.
   - **BUILT** Form 27Q (Form 144 under the 2025 Act): the quarter's s.195 rows go in their own
     return and statement file, never in Form 26Q or Form 140, chosen by the working stored on
     the voucher. A challan's row counts only that return's deductions. Layout from Protean's
@@ -3769,6 +3905,13 @@ rate.
   read 2026-12-07) shows the advance voucher (party in Particulars, the TDS tax ledger calculated)
   but says nothing about the later bill: whether it deducts again, or adjusts the advance. Building
   the deduction at the advance waits on that.
+  Round s51 (law list item 7, read 2026-12-07 in the browser pane, wm.incometaxindia.gov.in): the
+  same timing words are in 1961 s.194J(1) (/w/section-194j), s.194H (/w/section-194h-1) and
+  s.194A(1) (/w/section-194a), and in the Income-tax Act 2025 s.393(1)(c) (/w/section-393-6):
+  tax is deducted "at the time of credit of such income or sum to the account of the payee or at
+  the time of its payment ... whichever is earlier". None of them says how a later bill against an
+  advance already deducted on is treated; no CBDT circular on it was found. The line stays open
+  for that rule.
 - **Built (S27)** TCS at receipt on the sale of goods (1961 s.206C(1H),
   incometaxindia.gov.in/income-tax-act, read 2026-11-30), for receipts from 1-4-2024 to 31-3-2025: a buyer's role says whether its
   receipts collect TCS on the sale of goods, or whether the buyer deducts TDS on the goods
@@ -4428,3 +4571,34 @@ end (`/proc/self/status`), and the peak is `time -v`'s maximum resident set, as 
   voucher, which only a smaller form for the vouchers held (lines, numbers and the rarely used
   fields packed together) or vouchers read from the file on demand can give. Either changes how
   some 270 places outside the tests read the vouchers; it was not started in this round.
+
+## Round s51: alteration captures against the mock
+
+The alteration states captured in round s51 (`payment.alter-double-entry`, `order.alter`,
+`stock-note.alter`, `stock-journal.alter`, `physical-stock.alter`, three themes) were looked at
+beside the mock. What differs:
+
+- **FIXED (round s51)** the voucher and invoice screens drew an alteration's number twice
+  ("Payment alteration PY/0305 PY/0305"): the title holds it and the heading added the stored
+  number again. The heading now draws none when altering, as the stock screens already did
+  (`ledgerly-app/tests/s51_alter_heading.rs`).
+- **FIX** the mock draws an alteration's number as a lighter span after the title ("Payment
+  alteration" bold, "PY/0305" lighter); the app draws it bold inside the title on every
+  alteration screen.
+- **FIX** the double entry table of `payment.alter-double-entry` has a Group column in the app
+  (Purchase Accounts, Direct Expenses, ...); the mock's table has none.
+- **FIX** the stock journal is numbered "1" in the app (the sample's Stock Journal type has no
+  prefix) and `SJ/0001` in every mock stock-journal state; the app also titles it "Stock Journal"
+  where the mock writes "Stock journal". Either the mock follows the sample's numbering or the
+  sample's type gets the prefix; the sample decides.
+- **FIX** a stock journal line opened for alteration shows its rate as typed ("5400") where the
+  mock shows 5,400.00.
+- **FIX** the delivery note in the orders fixture is against SO/0001, so the app's alteration shows
+  Order No(s), the Pre-Close Qty and Reason columns and Tracking No. "Not Applicable"; the mock's
+  `stock-note.alter` is a note with a tracking number and none of those. The mock should show the
+  fixture's note.
+- The mock's `order.alter` date was 21 Nov while its heading said 18-11-2026 and the fixture's
+  SO/0001 is dated 18 Nov; the mock now says 18 Nov (round s51).
+- The mock captures' manifest was already stale at the start of round s51 (`capture.mjs --check`;
+  its source hash matched neither b8aab0a2 nor later): only the changed state was recaptured with
+  `--only`, which does not refresh the manifest.

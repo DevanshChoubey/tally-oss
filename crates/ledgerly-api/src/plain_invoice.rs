@@ -112,7 +112,7 @@ fn plain_invoice(
     );
     party_line.bills = party_bills.into();
     let mut lines = vec![party_line];
-    for (ledger, amount) in &accounts {
+    for (index, (ledger, amount)) in accounts.iter().enumerate() {
         let mut account = line(
             *ledger,
             SignedAmount {
@@ -120,7 +120,7 @@ fn plain_invoice(
                 side,
             },
         );
-        match crate::voucher_gst::item_ledger_cost(books, v, *ledger, *amount)? {
+        match crate::voucher_gst::account_cost(books, v, index, *ledger, *amount)? {
             Outcome::Value(cost) => account.cost = cost.into(),
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
         }

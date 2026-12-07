@@ -6,10 +6,15 @@
 //! Offline Export shows how many are queued, and the JSON files are saved to a chosen folder for
 //! upload on the IRP. The IRP's bulk generation page
 //! (<https://einvoice6.gst.gov.in/content/kb/bulk-generation-cancellation/>, read 2026-12-07)
-//! takes "valid JSON" files of at most 1 MB. Neither page gives the layout of a file holding
-//! several invoices, so each invoice is its own file, the same JSON the single export writes
-//! (`Api::einvoice_json`); the file name is Ledgerly's own (the number, `/` and other characters
-//! a file name cannot hold made `_`).
+//! takes "valid JSON" files of at most 1 MB.
+//!
+//! Round s50: the layout of a file holding several invoices is the NIC's own (files from
+//! einvoice1.gst.gov.in/Documents/, read 2026-12-07 as data): `EINVOICE_SCHEMA.xlsx`, sheet
+//! "Sample JSON", is a JSON array of invoice objects (`[{ "Version":"1.1", ... }]`), and the NIC
+//! bulk tool manual (`UserManual_BulkE_invoiceGenerationtool.pdf` v1.01, p. 15) says the prepared
+//! file holds "details of the multiple invoices". So the pending invoices go into one array file
+//! (split at 1,000,000 bytes), each element the single export's JSON (`Api::einvoice_json`). The
+//! file name is Ledgerly's own: `e-invoices-` and the export's time, then the file's number.
 //!
 //! Every company and figure here is a fictional fixture; expected values are `derived`, with the
 //! working in each test.
@@ -34,6 +39,10 @@ const IRN: &str = "11f8ef701fe294d4a14aad0b12457e62775d0fdc41a0acf05b74fbb2ddc47
 /// address line (missing information), and SI/0005 pending.
 fn books() -> (tempfile::TempDir, Api, [VoucherId; 4]) {
     let (dir, mut api) = company_file();
+    // Round s50: the export's file name carries its time, so the clock is fixed.
+    api.set_clock(ledgerly_core::Clock::Fixed(
+        datetime!(2026-10-07 10:15:00 +05:30),
+    ));
     let mut short = party(
         LedgerId(13),
         "Short Address",
@@ -75,33 +84,47 @@ fn export(
         .collect()
 }
 
+// Round s50 changed this test (it was `each_pending_invoice_is_written_to_its_own_file`, one
+// `SI_0002.json` and one `SI_0005.json`): the NIC's bulk layout is now read (module docs), so the
+// invoices go into one array file.
 #[test]
-fn each_pending_invoice_is_written_to_its_own_file() {
+fn the_pending_invoices_are_written_to_one_bulk_file() {
     let (dir, api, [_, pending, _, other]) = books();
     let folder = dir.path().join("out");
     std::fs::create_dir(&folder).unwrap();
     let got = export(&api, &[pending, other], &folder);
-    // derived: both are pending generation and map, so each is written, named by its number
-    // with `/` made `_`, holding exactly the single export's JSON.
+    // derived: both are pending generation and map, and two invoices are far under 1,000,000
+    // bytes, so both go into the export's first file, named by the clock (7 Oct 2026 10:15:00
+    // IST); the file is a JSON array (EINVOICE_SCHEMA.xlsx, "Sample JSON") whose elements are the
+    // invoices in the order given, each the single export's object.
+    let file = folder.join("e-invoices-20261007-101500-1.json");
     assert_eq!(
         got,
         vec![
             (
                 "SI/0002".to_owned(),
-                EInvoiceExportResult::Written(folder.join("SI_0002.json"))
+                EInvoiceExportResult::Written(file.clone())
             ),
             (
                 "SI/0005".to_owned(),
-                EInvoiceExportResult::Written(folder.join("SI_0005.json"))
+                EInvoiceExportResult::Written(file.clone())
             ),
         ]
     );
-    for (id, name) in [(pending, "SI_0002.json"), (other, "SI_0005.json")] {
+    let written: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
+    let serde_json::Value::Array(items) = written else {
+        panic!("not an array: {written}");
+    };
+    assert_eq!(items.len(), 2);
+    for (item, id) in items.iter().zip([pending, other]) {
         let Outcome::Value(json) = api.einvoice_json(id).unwrap() else {
-            panic!("{name} does not map");
+            panic!("{id:?} does not map");
         };
-        assert_eq!(std::fs::read_to_string(folder.join(name)).unwrap(), json);
+        let one: serde_json::Value = serde_json::from_str(&json).unwrap();
+        assert_eq!(item, &one);
     }
+    assert_eq!(std::fs::read_dir(&folder).unwrap().count(), 1);
 }
 
 #[test]
@@ -122,12 +145,13 @@ fn an_invoice_not_pending_is_left_out_with_its_reason_and_the_rest_written() {
         EInvoiceExportResult::NotWritten(why) => assert!(why.contains("address"), "{why}"),
         other @ EInvoiceExportResult::Written(_) => panic!("SI/0003: {other:?}"),
     }
-    assert_eq!(
-        got[2].1,
-        EInvoiceExportResult::Written(folder.join("SI_0002.json"))
-    );
-    assert!(!folder.join("SI_0001.json").exists());
-    assert!(!folder.join("SI_0003.json").exists());
+    // Round s50 changed this assertion (it was `SI_0002.json`): the bulk file (module docs).
+    let file = folder.join("e-invoices-20261007-101500-1.json");
+    assert_eq!(got[2].1, EInvoiceExportResult::Written(file.clone()));
+    let written: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
+    assert_eq!(written.as_array().map(Vec::len), Some(1));
+    assert_eq!(std::fs::read_dir(&folder).unwrap().count(), 1);
 }
 
 #[test]
@@ -135,9 +159,11 @@ fn a_file_already_in_the_folder_is_not_overwritten() {
     let (dir, api, [_, pending, _, _]) = books();
     let folder = dir.path().join("out");
     std::fs::create_dir(&folder).unwrap();
-    std::fs::write(folder.join("SI_0002.json"), "kept").unwrap();
+    // Round s50 changed this file's name (it was `SI_0002.json`): the bulk file (module docs).
+    std::fs::write(folder.join("e-invoices-20261007-101500-1.json"), "kept").unwrap();
     let got = export(&api, &[pending], &folder);
-    // derived: the file there may be another export the user has not uploaded yet: it is kept.
+    // derived: the file there may be another export the user has not uploaded yet: it is kept,
+    // and nothing of this export is written.
     match &got[0].1 {
         EInvoiceExportResult::NotWritten(why) => {
             assert!(why.contains("already"), "{why}");
@@ -145,9 +171,10 @@ fn a_file_already_in_the_folder_is_not_overwritten() {
         other @ EInvoiceExportResult::Written(_) => panic!("{other:?}"),
     }
     assert_eq!(
-        std::fs::read_to_string(folder.join("SI_0002.json")).unwrap(),
+        std::fs::read_to_string(folder.join("e-invoices-20261007-101500-1.json")).unwrap(),
         "kept"
     );
+    assert_eq!(std::fs::read_dir(&folder).unwrap().count(), 1);
 }
 
 #[test]

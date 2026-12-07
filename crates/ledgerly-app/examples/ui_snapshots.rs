@@ -703,6 +703,11 @@ enum Fixture {
     /// from the IRP response ([`sample_irn_response`]): the mock's `einvoice.default` and
     /// `einvoice.settings` (index.html, the e-Invoice screen's comment).
     GodavariEInvoicing,
+    /// [`Fixture::GodavariEInvoicing`] with SI/0417's IRN recorded by hand at 09:12 IST on the
+    /// sample's today, within 24 hours of the capture clock, so it can be exported for the IRP's
+    /// bulk cancellation (round s50): the mock's `einvoice.export-cancel` and
+    /// `einvoice.exported-cancel`.
+    GodavariEInvoicingCancel,
     /// The sample company with the assistant attached (later release): the fixed-answers test
     /// provider, never a real model, and one bill-photo draft stored as the bill reader would
     /// store it ([`godavari_assistant_file`]). Shown only on shots taken with [`Shot::ai_on`].
@@ -805,6 +810,9 @@ enum Fixture {
     /// [`Fixture::GodavariCost`] with the Sales ledger taking cost centres (round s47): the mock's
     /// `sales-invoice.cost-centres`.
     GodavariSalesCost,
+    /// [`Fixture::GodavariSalesCost`] with a second cost category, Projects, and its centre Ozar
+    /// pump house (round s49): the mock's `sales-invoice.cost-category-pick`.
+    GodavariSalesCostProjects,
     /// The sample company with the dollar, a Standard Rate of 84 on the sample's today, a Dollar
     /// Account and a bill of Gulf Agro Imports in dollars
     /// ([`ledgerly_sample::forex::create_with_forex`]): the mock's `forex.default`.
@@ -942,6 +950,7 @@ impl Fixture {
             Fixture::GodavariIrnMismatch => Some(godavari_irn_file(dir, false)),
             Fixture::GodavariIrnCancelled => Some(godavari_irn_file(dir, true)),
             Fixture::GodavariEInvoicing => Some(godavari_einvoicing_file(dir)),
+            Fixture::GodavariEInvoicingCancel => Some(godavari_einvoicing_cancel_file(dir)),
             Fixture::GodavariShortStock => Some(godavari_short_stock_file(dir)),
             Fixture::GodavariGodowns => Some(godavari_godowns_file(dir)),
             Fixture::GodavariFactory => Some(godavari_factory_file(dir)),
@@ -1022,8 +1031,13 @@ impl Fixture {
                         .unwrap(),
                 )
             }
-            Fixture::GodavariSalesCost => {
-                let path = dir.join("snapshot-sales-cost.ledgerly");
+            Fixture::GodavariSalesCost | Fixture::GodavariSalesCostProjects => {
+                let projects = self == Fixture::GodavariSalesCostProjects;
+                let path = dir.join(if projects {
+                    "snapshot-sales-cost-projects.ledgerly"
+                } else {
+                    "snapshot-sales-cost.ledgerly"
+                });
                 let _removed = std::fs::remove_file(&path);
                 let mut api =
                     ledgerly_sample::cost_centres::create_with_cost_centres(&path, sample_clock())
@@ -1040,6 +1054,25 @@ impl Fixture {
                     .unwrap();
                 sales.cost_centres_applicable = true;
                 run(&mut api, Command::AlterLedger(sales));
+                if projects {
+                    let category = ledgerly_core::CostCategoryId(902);
+                    run(
+                        &mut api,
+                        Command::CreateCostCategory(ledgerly_model::CostCategory {
+                            id: category,
+                            name: "Projects".to_owned(),
+                        }),
+                    );
+                    run(
+                        &mut api,
+                        Command::CreateCostCentre(ledgerly_model::CostCentre {
+                            id: ledgerly_core::CostCentreId(912),
+                            name: "Ozar pump house".to_owned(),
+                            category,
+                            parent: None,
+                        }),
+                    );
+                }
                 Some(api)
             }
             Fixture::GodavariForex => {
@@ -1130,6 +1163,7 @@ impl Fixture {
                     | Fixture::GodavariIrnMismatch
                     | Fixture::GodavariIrnCancelled
                     | Fixture::GodavariEInvoicing
+                    | Fixture::GodavariEInvoicingCancel
                     | Fixture::GodavariShortStock
                     | Fixture::GodavariGodowns
                     | Fixture::GodavariFactory
@@ -1179,6 +1213,7 @@ impl Fixture {
                     | Fixture::GodavariMonthly
                     | Fixture::GodavariCost
                     | Fixture::GodavariSalesCost
+                    | Fixture::GodavariSalesCostProjects
                     | Fixture::GodavariForex
                     | Fixture::GodavariForexExport
                     | Fixture::GodavariForexClass
@@ -1285,6 +1320,7 @@ impl Fixture {
             | Fixture::GodavariIrnMismatch
             | Fixture::GodavariIrnCancelled
             | Fixture::GodavariEInvoicing
+            | Fixture::GodavariEInvoicingCancel
             | Fixture::GodavariHeld
             | Fixture::GodavariNo2b
             | Fixture::GodavariEncryptedBackup
@@ -1344,6 +1380,7 @@ impl Fixture {
             | Fixture::GodavariMonthly
             | Fixture::GodavariCost
             | Fixture::GodavariSalesCost
+            | Fixture::GodavariSalesCostProjects
             | Fixture::GodavariForex
             | Fixture::GodavariForexExport
             | Fixture::GodavariForexClass
@@ -1755,6 +1792,7 @@ fn godavari_forex_class_file(dir: &Path) -> Api {
                 standard: Some(Rate(Decimal::from(84))),
                 selling: None,
                 buying: None,
+                tt_buying: None,
             }],
         }),
         Command::Currency(ledgerly_api::CurrencyCommand::SetVoucherClasses {
@@ -2277,6 +2315,32 @@ fn godavari_einvoicing_file(dir: &Path) -> Api {
     api
 }
 
+/// [`Fixture::GodavariEInvoicingCancel`]: SI/0417's IRN (a fixture value) recorded by hand,
+/// acknowledged at 09:12 IST on the sample's today; the capture clock is 10:00 IST.
+fn godavari_einvoicing_cancel_file(dir: &Path) -> Api {
+    let mut api = godavari_einvoicing_file(dir);
+    let id = match api.einvoice_voucher("INV", "SI/0417") {
+        Ok(ledgerly_core::Outcome::Value(id)) => id,
+        other => panic!("SI/0417 is not in the sample: {other:?}"),
+    };
+    let ist = time::UtcOffset::from_hms(5, 30, 0).unwrap();
+    let ack = ledgerly_sample::today()
+        .unwrap()
+        .with_hms(9, 12, 0)
+        .unwrap()
+        .assume_offset(ist);
+    match api.record_irn_manual(
+        id,
+        "4b1f0c9e2d7a6b5c8e3f1a0d9c2b7e6f5a4d3c2b1a0f9e8d7c6b5a4f3e2d1c0b",
+        112_610_000_002_399,
+        ack,
+    ) {
+        Ok(ledgerly_core::Outcome::Value(())) => {}
+        other => panic!("SI/0417's IRN was not recorded: {other:?}"),
+    }
+    api
+}
+
 /// The sample company with no 2B file, no IMS action and no filing recorded.
 /// The composition sample in `dir`, with its Manufacturer category when `category`.
 fn composition_file(dir: &Path, category: bool) -> Api {
@@ -2463,6 +2527,40 @@ fn with_reader(mut api: Api, ready: bool, hold: bool) -> Api {
 
 /// Registers the capture's OCR setup: its reader and fetcher over a folder under the output
 /// folder, never the user's.
+/// Round s49: the print service of every capture is a stand-in in `out/print-service`, so the
+/// preview shows the mock's printers (`PRINTERS`: `Office_Laser`, the default, and `Accounts_Inkjet`)
+/// and Print reaches no real printer: its `lp` reads the job and answers with request 12.
+/// The stand-in is a shell script, so it is installed on Unix only (captures run on Linux).
+#[cfg(unix)]
+fn use_capture_printers(out: &Path) {
+    use std::os::unix::fs::PermissionsExt as _;
+    let dir = out.join("print-service");
+    std::fs::create_dir_all(&dir).unwrap();
+    let write = |name: &str, body: &str| {
+        let path = dir.join(name);
+        std::fs::write(&path, format!("#!/bin/sh\n{body}\n")).unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+        path
+    };
+    let lpstat = write(
+        "lpstat",
+        "case \"$1\" in -e) printf 'Accounts_Inkjet\\nOffice_Laser\\n' ;; \
+         -d) echo 'system default destination: Office_Laser' ;; esac",
+    );
+    let lp = write(
+        "lp",
+        "cat > /dev/null\necho \"request id is $2-12 (1 file(s))\"",
+    );
+    let _first = ledgerly_app::printer::use_for_this_process(Some(
+        ledgerly_app::printer::Spooler::with_commands(lp, lpstat),
+    ));
+}
+
+/// Elsewhere no stand-in is installed: captures are taken on Linux only, and on Windows the
+/// system has no print service of this kind, so the preview says so and nothing is printed.
+#[cfg(not(unix))]
+fn use_capture_printers(_out: &Path) {}
+
 fn use_capture_ocr(out: &Path) {
     ledgerly_app::ocr_setup::use_ocr_setup(ledgerly_app::ocr_setup::OcrSetup {
         dir: out.join("ocr-models-capture"),
@@ -5186,6 +5284,124 @@ fn light_shots() -> Vec<Shot> {
         .wait(10)
         .press(&[SELECT_ALL])
         .wait(10),
+        // Round s51: the mock's `payment.alter-double-entry`. PY/0305 (31 Oct 2026, two credit
+        // lines) opened from the day book in double entry mode; Rent typed 1,70,000 and Discount
+        // received 13,400. The lock is moved back to 1 Apr so 31 Oct is open.
+        shot(
+            "payment.alter-double-entry",
+            &[(Key::D, NONE), (Key::F2, Modifiers::ALT)],
+        )
+        .on(Fixture::GodavariEarlyLock)
+        .then(&[SELECT_ALL])
+        .type_text("31-10-2026")
+        .press(&[(Key::Tab, NONE), SELECT_ALL])
+        .type_text("31-10-2026")
+        .press(&[(Key::Enter, NONE)])
+        // The day's rows are named by their first ledger: JV/0029 and then PY/0305 both start
+        // with Purchases (the seed's order), so the row after the first Purchases is PY/0305.
+        .seek("Purchases")
+        .press(&[(Key::J, NONE), (Key::Enter, NONE)])
+        .wait(10)
+        .expect("Payment alteration PY/0305", None)
+        // The keyboard starts on line 1's ledger: seven Enters reach Rent's amount (line 4).
+        // Eleven more pass the bank line's amount and open its bank details (Transaction type),
+        // three pass Inst No. and Inst date and close it, the last reaches Discount received's
+        // amount (line 10).
+        .press(&[(Key::Enter, NONE); 7])
+        .press(&[(Key::Backspace, NONE); 16])
+        .type_text("170000")
+        .press(&[(Key::Enter, NONE); 15])
+        .press(&[(Key::Backspace, NONE); 16])
+        .type_text("13400")
+        .wait(10),
+        // Round s51: the mock's `order.alter`. SO/0001 (18 Nov) opened from the day book.
+        shot("order.alter", &[(Key::D, NONE), (Key::F2, Modifiers::ALT)])
+            .on(Fixture::GodavariOrders)
+            .then(&[SELECT_ALL])
+            .type_text("18-11-2026")
+            .press(&[(Key::Tab, NONE), SELECT_ALL])
+            .type_text("18-11-2026")
+            .press(&[(Key::Enter, NONE)])
+            // The day book names a row by its party.
+            .seek("Kisan Seva Kendra")
+            .press(&[(Key::Enter, NONE)])
+            .wait(10),
+        // Round s51: the mock's `stock-note.alter`. DlvN/0001 (21 Nov, against SO/0001) opened
+        // from the day book.
+        shot(
+            "stock-note.alter",
+            &[(Key::D, NONE), (Key::F2, Modifiers::ALT)],
+        )
+        .on(Fixture::GodavariOrders)
+        .then(&[SELECT_ALL])
+        .type_text("21-11-2026")
+        .press(&[(Key::Tab, NONE), SELECT_ALL])
+        .type_text("21-11-2026")
+        .press(&[(Key::Enter, NONE)])
+        .seek("Kisan Seva Kendra")
+        .press(&[(Key::Enter, NONE)])
+        .wait(10),
+        // Round s51: the mock's `stock-journal.alter`. The transfer of `stock-journal.transfer`
+        // (4 drip kits, Store Room to Main Location, 21 Nov) saved as SJ/0001, then opened from
+        // the day book.
+        journal_line(
+            journal_line(
+                shot("stock-journal.alter", &[(Key::F7, Modifiers::ALT)]),
+                "Drip kit",
+                "Store",
+                "4",
+                "5400",
+            )
+            .press(&[(Key::Enter, NONE)]),
+            "Drip kit",
+            "Main",
+            "4",
+            "5400",
+        )
+        .press(&[(Key::Enter, NONE)])
+        .type_text("Kits moved to the shop floor")
+        .press(&[(Key::A, Modifiers::COMMAND)])
+        // The save notice stays 6 s (TOAST_SECONDS); the alteration is shown after it.
+        .wait(420)
+        .press(&[(Key::Escape, NONE)])
+        .wait(10)
+        .press(&[(Key::D, NONE), (Key::F2, Modifiers::ALT)])
+        .press(&[SELECT_ALL])
+        .type_text("21-11-2026")
+        .press(&[(Key::Tab, NONE), SELECT_ALL])
+        .type_text("21-11-2026")
+        .press(&[(Key::Enter, NONE)])
+        // A stock journal has no party and no ledger line, so its day book row has no name.
+        .seek("")
+        .press(&[(Key::Enter, NONE)])
+        .wait(10)
+        .on(Fixture::GodavariGodowns),
+        // Round s51: the mock's `physical-stock.alter`. The count of `physical-stock.counted`
+        // (11 drip kits in the Store Room, 21 Nov) saved as PhyStk/0001, then opened from the day
+        // book.
+        shot("physical-stock.alter", &[(Key::F7, Modifiers::COMMAND)])
+            .type_text("Drip kit")
+            .press(&[(Key::Enter, NONE)])
+            .type_text("Store")
+            .press(&[(Key::Enter, NONE)])
+            .type_text("11")
+            .press(&[(Key::Enter, NONE)])
+            .wait(20)
+            .press(&[(Key::A, Modifiers::COMMAND)])
+            .wait(420)
+            .press(&[(Key::Escape, NONE)])
+            .wait(10)
+            .press(&[(Key::D, NONE), (Key::F2, Modifiers::ALT)])
+            .press(&[SELECT_ALL])
+            .type_text("21-11-2026")
+            .press(&[(Key::Tab, NONE), SELECT_ALL])
+            .type_text("21-11-2026")
+            .press(&[(Key::Enter, NONE)])
+            // A physical stock voucher has no party and no ledger line: its row has no name.
+            .seek("")
+            .press(&[(Key::Enter, NONE)])
+            .wait(10)
+            .on(Fixture::GodavariGodowns),
         shot("gst.gstr1", &[(Key::G, NONE), (Key::Num1, NONE)]),
         // The mock's `gst.gstr1-quarterly` (round s40): a quarterly filer's GSTR-1 is the quarter.
         shot("gst.gstr1-quarterly", &[(Key::G, NONE), (Key::Num1, NONE)])
@@ -6480,6 +6696,34 @@ fn light_shots() -> Vec<Shot> {
             .press(&[(Key::Enter, NONE), (Key::Enter, NONE), (Key::Enter, NONE)])
             .type_text(SI_NARRATION)
             .expect("Sales invoice", None),
+        // Round s49: the mock's `sales-invoice.as-voucher-cost-centres`. The Sales ledger takes
+        // cost centres, so Enter on its amount opens them: Pune 80,000.00, then Nashik offered
+        // what is left, 50,085.00, and the keyboard on the empty third centre.
+        shot("sales-invoice.as-voucher-cost-centres", &[(Key::F8, NONE)])
+            .on(Fixture::GodavariSalesCost)
+            .press(&[
+                (Key::H, Modifiers::COMMAND),
+                (Key::ArrowDown, NONE),
+                (Key::ArrowDown, NONE),
+                (Key::Enter, NONE),
+            ])
+            .type_text("Shree Ganesh")
+            .press(&[(Key::Enter, NONE)])
+            .type_text("27")
+            .press(&[(Key::Enter, NONE)])
+            .type_text("SGT/PO/1131")
+            .press(&[(Key::Enter, NONE)])
+            .type_text("Sales")
+            .press(&[(Key::Enter, NONE)])
+            .type_text("130085")
+            .press(&[(Key::Enter, NONE)])
+            .type_text("Pune")
+            .press(&[(Key::Enter, NONE), (Key::A, Modifiers::COMMAND)])
+            .type_text("80000")
+            .press(&[(Key::Enter, NONE)])
+            .type_text("Nashik")
+            .press(&[(Key::Enter, NONE), (Key::Enter, NONE)])
+            .expect("Sales invoice", None),
         // The mock's receipt: 1,00,000 from Mehta Agro into the Saptagiri account. Mehta tracks
         // bills, so the bill-wise popup opens on the amount, as the mock draws it.
         shot("receipt.default", &[(Key::F6, NONE)])
@@ -6859,6 +7103,34 @@ fn light_shots() -> Vec<Shot> {
             .press(&[(Key::A, Modifiers::COMMAND)])
             .wait(30)
             .expect("e-Invoice", None),
+        // Round s50: Space marks SI/0405 (pending) and SI/0417 (its IRN recorded at 09:12 today),
+        // Ctrl+E lines up one for generation and one for cancellation, with the reason and remark.
+        shot("einvoice.export-cancel", &[palette])
+            .on(Fixture::GodavariEInvoicingCancel)
+            .query("e-Invoice")
+            .then(&[(Key::Enter, NONE)])
+            .wait(30)
+            .press(&[(Key::J, NONE), (Key::Space, NONE)])
+            .press(&[(Key::J, NONE), (Key::J, NONE), (Key::Space, NONE)])
+            .press(&[(Key::E, Modifiers::COMMAND)])
+            .type_text("Entered twice")
+            .expect_bar("e-Invoice", "Export for upload"),
+        // The two exported to ~/Documents/e-invoice: the generation file and the bulk cancel file.
+        shot("einvoice.exported-cancel", &[palette])
+            .on(Fixture::GodavariEInvoicingCancel)
+            .query("e-Invoice")
+            .then(&[(Key::Enter, NONE)])
+            .wait(30)
+            .press(&[(Key::J, NONE), (Key::Space, NONE)])
+            .press(&[(Key::J, NONE), (Key::J, NONE), (Key::Space, NONE)])
+            .press(&[(Key::E, Modifiers::COMMAND)])
+            .type_text("Entered twice")
+            .press(&[(Key::Tab, NONE), (Key::End, NONE)])
+            .type_text("/e-invoice")
+            .app(empty_einvoice_out)
+            .press(&[(Key::A, Modifiers::COMMAND)])
+            .wait(30)
+            .expect("e-Invoice", None),
         // Ctrl+Enter opens the settings for editing.
         shot("einvoice.settings", &[palette])
             .on(Fixture::GodavariEInvoicing)
@@ -7049,6 +7321,26 @@ fn light_shots() -> Vec<Shot> {
         .press(&[(Key::Enter, NONE), (Key::Enter, NONE)])
         .expect("Sales invoice", None)
         .on(Fixture::GodavariSalesCost),
+        // Round s49: the mock's `sales-invoice.cost-category-pick`. With two cost categories the
+        // popup opens on the Cost category box: the first line keeps Primary Cost Category (Enter
+        // on the untouched box) and goes all to Pune; on the second, Proj is typed in the box.
+        invoice_line(
+            invoice_line(
+                godavari_invoice("sales-invoice.cost-category-pick", "Shree Ganesh", "27", ""),
+                "Drip lateral",
+                "25",
+                "3850",
+            )
+            .press(&[(Key::Enter, NONE)])
+            .type_text("Pune")
+            .press(&[(Key::Enter, NONE), (Key::Enter, NONE), (Key::Enter, NONE)]),
+            "Brass nozzle",
+            "67",
+            "505",
+        )
+        .type_text("Proj")
+        .expect("Sales invoice", None)
+        .on(Fixture::GodavariSalesCostProjects),
         // Round s25: the mock's `sales-invoice.batch-allocation`. The drip kit is kept in batches:
         // its line opens Stock Item Allocations on the batch; "2610" picks KIT-2610, whose date
         // is its own, so the keyboard goes to the quantity; 3, and the second row is empty with
@@ -9563,7 +9855,20 @@ fn s13_shots() -> Vec<Shot> {
             .then(&[(Key::Enter, NONE)])
             .expect_bar("Profit and loss", "Profit and loss")
             .press(&[(Key::P, Modifiers::COMMAND)])
-            .expect_bar("Profit and loss", "Print preview"),
+            .expect_bar("Profit and loss", "Print preview")
+            .wait(20),
+        // Round s49: P in the preview sends the pages to the default printer (the capture's
+        // stand-in print service answers with request 12).
+        shot("profit-and-loss.print-sent", &[palette])
+            .query("Profit and Loss")
+            .then(&[(Key::Enter, NONE)])
+            .expect_bar("Profit and loss", "Profit and loss")
+            .press(&[(Key::P, Modifiers::COMMAND)])
+            .expect_bar("Profit and loss", "Print preview")
+            .wait(20)
+            .press(&[(Key::P, NONE)])
+            .wait(60)
+            .expect_bar("Profit and loss", "Profit and loss"),
         // The worker is held once the report is up, so the PDF stays "preparing".
         shot("profit-and-loss.print-busy", &[palette])
             .query("Profit and Loss")
@@ -10380,6 +10685,7 @@ fn main() -> eframe::Result<()> {
     let _ = EINVOICE_OUT.set(einvoice_out);
     empty_einvoice_out(&mut ledgerly_app::AppCtx::default());
     use_capture_ocr(&out);
+    use_capture_printers(&out);
     let company = entries[0].company;
     let (shell, stage, held) = company.shell(&out);
     let app = Snapshots {

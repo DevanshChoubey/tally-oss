@@ -747,6 +747,10 @@ pub struct ItemInvoiceScreen {
     alloc: Option<allocation::AllocPanel>,
     /// The open cost centres popup of a stock line, if any (round s47, the `cost` module).
     cost: Option<cost::CostPanel>,
+    /// What is typed in the popup's Cost category box, `None` while untouched (round s49).
+    cost_typed: Option<String>,
+    /// The highlighted row of the Cost category box's list (round s49).
+    cost_pick: usize,
     /// The engine's bills pending list, for the Tracking No. (the `tracking` module).
     tracking: tracking::TrackingState,
     /// The engine's order outstandings, for the Order No. (the `order` module).
@@ -871,6 +875,8 @@ impl ItemInvoiceScreen {
             zero_rated: None,
             alloc: None,
             cost: None,
+            cost_typed: None,
+            cost_pick: 0,
             tracking: tracking::TrackingState::default(),
             order: order::OrderState::default(),
             prices: price::PriceState::default(),
@@ -1033,12 +1039,14 @@ impl ItemInvoiceScreen {
 
     /// The number the page heading shows: the next number, written `N<Auto>` for a Multi-user
     /// Auto type ("the voucher number appears as `1<Auto>`", same page), the box's number for a
-    /// type that has one, the stored number when altering.
+    /// type that has one; none when altering, whose title names the number.
     #[must_use]
     pub fn number_heading(&self) -> Option<String> {
         use NumberingMethod as M;
-        if let Some(a) = &self.alteration {
-            return a.stored.number.clone();
+        // An alteration's title already names its number ("Payment alteration PY/0305"), as
+        // the stock screens' do, so the heading draws no second one (round s51).
+        if self.alteration.is_some() {
+            return None;
         }
         match self.numbering {
             M::MultiUserAuto => self.extras.number.as_ref().map(|n| format!("{n}<Auto>")),

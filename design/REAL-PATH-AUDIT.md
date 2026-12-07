@@ -77,3 +77,11 @@ All 24 audit shots were taken again from a cold start (`capture.sh --audit`, Xep
 bus) at commit 8833b48b. Three images changed by a few pixels (`cold.gst-g`, `cold.palette`,
 `cold.quick-entry`); each was looked at and shows the same screen and words as before. No new
 problem was found.
+
+## Round s51 rerun (2026-12-07)
+
+All 24 audit shots were taken again from a cold start (`capture.sh --audit`, Xephyr, no session
+bus) at commit f6268260. A first run, made while a build was running beside it, lost the
+"needs a company" toasts on nine shots (the toast's six seconds ran out before the shot); the run
+again on an idle machine matched the committed images except `cold.purchase-bill`, whose one change
+is the text cursor (2 by 22 pixels), so it was left as it was. No new problem was found.

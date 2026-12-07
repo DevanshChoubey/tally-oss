@@ -100,6 +100,7 @@ pub(crate) fn rates(
         standard: standard.map(rate),
         selling: selling.map(rate),
         buying: buying.map(rate),
+        tt_buying: None,
     }
 }
 

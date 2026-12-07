@@ -909,9 +909,9 @@ pub(crate) fn build_invoice(
     );
     party_line.bills = party_bills.into();
     let mut lines = vec![party_line];
-    for (ledger, amount) in accounts {
+    for (index, (ledger, amount)) in accounts.into_iter().enumerate() {
         let mut account = line(ledger, SignedAmount { amount, side });
-        match item_ledger_cost(books, v, ledger, amount)? {
+        match account_cost(books, v, index, ledger, amount)? {
             Outcome::Value(cost) => account.cost = cost.into(),
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
         }
@@ -1050,6 +1050,35 @@ pub(crate) fn item_accounts(v: &Voucher) -> Result<Outcome<Vec<(LedgerId, Paise)
         *sum = sum.checked_add(inventory.amount)?;
     }
     Ok(Outcome::Value(accounts.into_iter().collect()))
+}
+
+/// The cost centres of account line `index` of invoice `v`, on `ledger` for `amount`: an item
+/// invoice's are its item lines' ([`item_ledger_cost`]); an accounting invoice's (or an
+/// as-voucher entry's) particular keeps the cost centres typed on it (round s49), as any ledger
+/// line with cost centres applicable takes them
+/// (help.tallysolutions.com/tally-prime/financial-controlling/cost-centre-or-profit-centre-tally/,
+/// read 2026-11-29). The engine checks on posting that each category adds up to the line.
+///
+/// The accounts of an accounting invoice are its particulars in typed order, one for one.
+///
+/// # Errors
+/// As [`item_ledger_cost`].
+pub(crate) fn account_cost(
+    books: &Books,
+    v: &Voucher,
+    index: usize,
+    ledger: LedgerId,
+    amount: Paise,
+) -> Result<Outcome<Vec<CostAllocation>>, GstError> {
+    match v.mode {
+        VoucherMode::ItemInvoice => item_ledger_cost(books, v, ledger, amount),
+        VoucherMode::AccountingInvoice | VoucherMode::AsVoucher => Ok(Outcome::Value(
+            v.ledger_lines
+                .get(index)
+                .filter(|l| l.ledger == ledger)
+                .map_or_else(Vec::new, |l| l.cost.to_vec()),
+        )),
+    }
 }
 
 /// The cost centres of the `ledger` line, of `amount`, that item invoice `v` posts (round s47):
