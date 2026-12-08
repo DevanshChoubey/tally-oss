@@ -5019,7 +5019,7 @@ end (`/proc/self/status`), and the peak is `time -v`'s maximum resident set, as 
   the same day with this change (two runs; load average 10): 1,000,000 vouchers peak 707 and
   710 MB, 662 and 664 MB after open; open 1.40 s on the quiet run (1.90 s on a busy one); save
   7.0 ms; reports 63 to 74 ms. `s32_voucher_size.rs` holds the new bounds, derived from the types.
-- **NOT MET** memory at 1,000,000 vouchers, 710 MB against 500 MB (815 MB before the lists above). What a two-line voucher of the
+- **MET (round s65)** memory at 1,000,000 vouchers: peak 490 to 497 MB against 500 MB in four of four runs (see the round s65 entries below; before round s65 it read: NOT MET, 710 MB against 500 MB, 815 MB before the lists above). What a two-line voucher of the
   bench held before the lists above (each now about two words less per list): the voucher itself (320 bytes with its key), its two lines (about
   190 bytes with the allocator's header), its number (32), two postings (96) and its share of the
   number index and the trail (about 60 bytes). Reaching 500 MB needs about 200 bytes less per
@@ -5121,14 +5121,30 @@ end (`/proc/self/status`), and the peak is `time -v`'s maximum resident set, as 
   | lines as a boxed slice | 419 MB | 478 MB | 531 and 524 MB |
   | number index from counters | 419 MB | 443 MB | 516 and 515 MB |
   | number index without a voucher list | 419 MB | 435 MB | 507 and 508 MB |
+  | a ledger line of 48 bytes (below) | 403 MB | 419 MB | 490, 497, 494 and 492 MB |
 
-  Open took 1.07 s to 1.25 s throughout. Still NOT MET (about 508 MB against 500 MB); the peak is
-  now the memory held after open (493 MB resident) and at the end (502 MB), not the work of
-  opening. What the live heap after open holds (419 MB): the vouchers in their lists 152 MB (144
-  bytes and the id each), their ledger lines 112 MB (one block of two 56-byte lines per voucher,
-  128 MB in the allocator), the postings 96 MB (48 bytes each), the number index 30 MB, the trail
-  16 MB and the numbers' text 9 MB (32 MB in the allocator, which takes 32 bytes for each short
-  text).
+  A ledger line's bank details and invoice-level input-credit choice are held together behind one
+  pointer, null while both are empty (`LedgerLine::rare`): the one-byte choice padded every line
+  from 48 bytes to 56, and a line now takes 48 (`s65_voucher_size.rs`). A bank line holds its
+  details inside that block (72 bytes requested where the details alone were 64; both are an
+  80-byte block in the allocator), so it takes no more room; no screen sets the choice, so only
+  an imported line that carries it pays for a block it did not have. The stored and debug forms
+  are unchanged (`ledgerly-store/tests/s65_line_rare_stored_form.rs`, observed on the tree before).
+  Replaying a cancellation no longer makes an empty block for a cancelled voucher.
+
+  **MET:** the peak resident set is 490 to 497 MB in four of four runs, the worst 3 MB under the
+  target, with a spread of 7 MB between runs. Unit: `time -v` reports kilobytes (490,192 to
+  497,128 kB); this table, like every earlier round's, reads them as thousands, and the spec
+  (section 8, "Memory < 500 MB") does not say which megabyte. In MiB the peak is 479 to 486; in
+  millions of bytes (kB read as 1,024 bytes) it is 502 to 509 MB, 2 to 9 MB over. Open took 1.07
+  s to 1.25 s throughout. The peak is now the memory held after open (476 to 483 MB resident)
+  and at the end (484 to 491 MB). What the live heap after open holds (403 MB): the vouchers in
+  their lists 152 MB (144 bytes and the id each), their ledger lines 96 MB (one block of two
+  48-byte lines per voucher, 112 MB in the allocator), the postings 96 MB (48 bytes each), the
+  number index 30 MB, the trail 16 MB and the numbers' text 9 MB (32 MB in the allocator, which
+  takes 32 bytes for each short text). Not built, should more room be wanted: the voucher id is
+  held twice, as the map's key and in the voucher (8 MB), and each short number text takes a
+  32-byte block for about 10 bytes.
 
 ## Round s51: alteration captures against the mock
 
