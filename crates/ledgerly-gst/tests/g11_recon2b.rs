@@ -155,7 +155,7 @@ fn purchase(id: u64, party: LedgerId, reference: &str, igst: i64) -> Voucher {
         reference: Some(reference.into()),
         reference_date: Some(date!(2026 - 10 - 15)),
         narration: Box::default(),
-        ledger_lines: vec![],
+        ledger_lines: vec![].into(),
         inventory_lines: vec![].into(),
         gst: Some(Box::new(StoredGst {
             pack_version: "test".to_owned(),

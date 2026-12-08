@@ -108,7 +108,8 @@ fn voucher(id: u64, paise: i64) -> Voucher {
         ledger_lines: vec![
             line(10, SignedAmount::dr(Paise::new(paise))),
             line(20, SignedAmount::cr(Paise::new(paise))),
-        ],
+        ]
+        .into(),
         inventory_lines: Vec::new().into(),
         gst: None,
         tally: None,

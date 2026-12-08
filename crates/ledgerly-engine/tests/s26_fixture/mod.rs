@@ -260,7 +260,7 @@ pub(crate) fn voucher(
         reference: None,
         reference_date: None,
         narration: Box::default(),
-        ledger_lines: lines,
+        ledger_lines: lines.into(),
         inventory_lines: Vec::new().into(),
         gst: None,
         tally: None,

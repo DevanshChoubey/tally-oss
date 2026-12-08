@@ -104,7 +104,7 @@ fn an_accounting_invoice_posts_the_cost_centres_of_its_particular() {
         services[0].cost.to_vec(),
         vec![part(RAVI, 6_000), part(MEERA, 4_000)]
     );
-    v.ledger_lines = built.ledger_lines;
+    v.ledger_lines = built.ledger_lines.into();
     v.gst = Some(Box::new(built.stored));
     v.number = Some("S/1".to_owned().into());
     v.id = VoucherId(2);

@@ -254,7 +254,7 @@ fn base_voucher(mode: VoucherMode, place: Option<u8>) -> Voucher {
         reference: None,
         reference_date: None,
         narration: Box::default(),
-        ledger_lines: vec![],
+        ledger_lines: vec![].into(),
         inventory_lines: vec![].into(),
         gst: None,
         tally: None,
@@ -573,7 +573,8 @@ fn accounting_invoice_uses_the_ledger_rate() {
                 cost: vec![].into(),
                 bank: None,
             },
-        ],
+        ]
+        .into(),
         ..base_voucher(VoucherMode::AccountingInvoice, Some(KARNATAKA))
     };
     let b = value(&v, &m, &company_in(KARNATAKA));
@@ -678,7 +679,8 @@ fn unsupported_situations_are_reported_not_guessed() {
             bills: vec![].into(),
             cost: vec![].into(),
             bank: None,
-        }],
+        }]
+        .into(),
         ..ok.clone()
     };
     assert_unsupported(&with_cess, &m, &company);
@@ -851,7 +853,8 @@ fn more_unsupported_branches_are_reported_not_guessed() {
         ledger_lines: vec![
             classified_line(SALES_LEDGER, SignedAmount::cr(Paise::new(100_000))),
             classified_line(SALES_LEDGER, SignedAmount::dr(Paise::new(50_000))),
-        ],
+        ]
+        .into(),
         ..base_voucher(VoucherMode::AccountingInvoice, Some(KARNATAKA))
     };
     assert_unsupported(&both_sides, &m, &company);
@@ -862,7 +865,8 @@ fn more_unsupported_branches_are_reported_not_guessed() {
         ledger_lines: vec![classified_line(
             SALES_LEDGER,
             SignedAmount::cr(Paise::new(50_000)),
-        )],
+        )]
+        .into(),
         ..item_voucher(Some(KARNATAKA), &[1_000_000])
     };
     assert_unsupported(&freight, &m, &company);
@@ -1319,7 +1323,7 @@ fn a_supply_under_lut_that_posts_igst_is_unsupported() {
     // an IGST amount contradicts its own option; neither figure is chosen.
     let m = zero_rated_masters();
     let mut v = to_party(SEZ_PARTY, Some(KARNATAKA), Some("under_lut"));
-    v.ledger_lines.push(LedgerLine {
+    v.push_ledger_line(LedgerLine {
         ineligible_itc: None,
         ledger: IGST_LEDGER,
         amount: SignedAmount::cr(Paise::new(180_000)),

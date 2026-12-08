@@ -723,7 +723,7 @@ impl Api {
                 "Split the bill allocation by hand.",
             );
         }
-        voucher.ledger_lines.push(LedgerLine {
+        voucher.push_ledger_line(LedgerLine {
             ledger: duty,
             amount: SignedAmount::cr(working.total_tax),
             bills: Vec::new().into(),
@@ -895,7 +895,7 @@ impl Api {
                     "Split the bill allocation by hand.",
                 );
             }
-            voucher.ledger_lines.push(LedgerLine {
+            voucher.push_ledger_line(LedgerLine {
                 ledger: duty,
                 amount: SignedAmount::cr(working.tax),
                 bills: Vec::new().into(),

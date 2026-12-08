@@ -119,7 +119,8 @@ fn voucher_using(ledger: LedgerId) -> Voucher {
             bills: Vec::new().into(),
             cost: Vec::new().into(),
             bank: None,
-        }],
+        }]
+        .into(),
         inventory_lines: Vec::new().into(),
         gst: None,
         tally: None,

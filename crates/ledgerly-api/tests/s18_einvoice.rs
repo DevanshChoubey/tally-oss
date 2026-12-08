@@ -276,7 +276,7 @@ fn invoice(
         reference: None,
         reference_date: None,
         narration: Box::default(),
-        ledger_lines: lines,
+        ledger_lines: lines.into(),
         inventory_lines: Vec::new().into(),
         gst: None,
         tally: None,
@@ -321,7 +321,7 @@ fn item_sale(party: LedgerId, pos: Option<u8>, qty: i64, amount: i64) -> Voucher
 fn save(api: &mut Api, draft: Voucher) -> VoucherId {
     let built = ok(api.invoice_gst(&draft));
     let mut v = draft;
-    v.ledger_lines = built.ledger_lines;
+    v.ledger_lines = built.ledger_lines.into();
     v.gst = Some(Box::new(built.stored));
     v.number = Some("SI/0001".to_owned().into());
     let posted = ok(api.execute(Command::PostVoucher(v))).posted.unwrap();

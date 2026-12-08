@@ -121,7 +121,8 @@ fn payment(id: u64, on: Date, rupees: i64) -> Voucher {
         ledger_lines: vec![
             line(RENT, SignedAmount::dr(paise)),
             line(CASH, SignedAmount::cr(paise)),
-        ],
+        ]
+        .into(),
         inventory_lines: Vec::new().into(),
         gst: None,
         tally: None,

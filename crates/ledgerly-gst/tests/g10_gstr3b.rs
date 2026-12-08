@@ -302,7 +302,7 @@ fn voucher(id: u64, type_id: VoucherTypeId, mode: VoucherMode, on: Date) -> Vouc
         reference: None,
         reference_date: None,
         narration: Box::default(),
-        ledger_lines: vec![],
+        ledger_lines: vec![].into(),
         inventory_lines: vec![].into(),
         gst: None,
         tally: None,
@@ -363,7 +363,7 @@ fn ledger_sale(id: u64, on: Date, place: u8, lines: &[(LedgerId, i64)]) -> Vouch
 fn ledger_purchase(id: u64, on: Date, supplier: LedgerId, ledger: LedgerId, paise: i64) -> Voucher {
     Voucher {
         party: Some(supplier),
-        ledger_lines: vec![line(ledger, paise, false)],
+        ledger_lines: vec![line(ledger, paise, false)].into(),
         ..voucher(id, PURCHASE_TYPE, VoucherMode::AccountingInvoice, on)
     }
 }
@@ -418,7 +418,7 @@ fn january_books() -> Books {
     // Eligible item-invoice purchase, inter-state supplier.
     let p13 = Voucher {
         party: Some(SUPPLIER_MH),
-        ledger_lines: vec![line(PURCHASE_ITEM, 2_000_050, false)],
+        ledger_lines: vec![line(PURCHASE_ITEM, 2_000_050, false)].into(),
         inventory_lines: vec![inv_line(2_000_050, PURCHASE_ITEM)].into(),
         ..voucher(13, PURCHASE_TYPE, VoucherMode::ItemInvoice, jan)
     };
@@ -689,7 +689,7 @@ fn a_credit_note_in_the_period_is_unsupported() {
     // checked against the Act text, so the working must not guess: Unsupported.
     let note = Voucher {
         party: Some(CUSTOMER),
-        ledger_lines: vec![line(SALES18, 100_000, false)],
+        ledger_lines: vec![line(SALES18, 100_000, false)].into(),
         ..voucher(
             20,
             CREDIT_NOTE_TYPE,
@@ -705,7 +705,7 @@ fn a_credit_note_outside_the_period_does_not_matter() {
     // provenance: derived — a credit note dated in February is not in the January working.
     let note = Voucher {
         party: Some(CUSTOMER),
-        ledger_lines: vec![line(SALES18, 100_000, false)],
+        ledger_lines: vec![line(SALES18, 100_000, false)].into(),
         ..voucher(
             20,
             CREDIT_NOTE_TYPE,
@@ -731,7 +731,7 @@ fn an_advance_receipt_in_the_period_is_unsupported() {
     });
     let receipt = Voucher {
         party: Some(CUSTOMER),
-        ledger_lines: vec![advance],
+        ledger_lines: vec![advance].into(),
         ..voucher(
             21,
             RECEIPT_TYPE,
@@ -756,7 +756,7 @@ fn a_receipt_without_an_advance_is_ignored() {
     });
     let receipt = Voucher {
         party: Some(CUSTOMER),
-        ledger_lines: vec![against],
+        ledger_lines: vec![against].into(),
         ..voucher(
             21,
             RECEIPT_TYPE,
@@ -1273,7 +1273,7 @@ fn eligible_and_marked_lines_on_one_invoice_whose_rounding_splits_leave_table_4_
     let mut v = ledger_purchase(16, jan, SUPPLIER_KA, PURCHASE18, 25);
     let mut marked = line(PURCHASE18, 25, false);
     marked.ineligible_itc = Some(true);
-    v.ledger_lines.push(marked);
+    v.push_ledger_line(marked);
     let w = value(&books_with(vec![v]), None);
     assert_eq!(w.itc_all_other, amounts(0, 2, 2));
     assert!(matches!(w.itc_table_4, Outcome::Unsupported(_)));
@@ -1292,7 +1292,7 @@ fn the_portal_4_a_5_is_compared_with_each_invoices_tax_rounded_once_even_when_ta
     let mut v = ledger_purchase(16, jan, SUPPLIER_KA, PURCHASE18, 25);
     let mut marked = line(PURCHASE18, 25, false);
     marked.ineligible_itc = Some(true);
-    v.ledger_lines.push(marked);
+    v.push_ledger_line(marked);
     let portal = Gstr3bPortalValues {
         outward_taxable_value: Paise::ZERO,
         outward_tax: Gstr3bTaxAmounts::default(),

@@ -277,7 +277,8 @@ fn purchase(party: LedgerId, expense: LedgerId) -> Voucher {
             line(expense, 1_000_000),
             line(CGST, 90_000),
             line(party, 1_180_000),
-        ],
+        ]
+        .into(),
         inventory_lines: vec![].into(),
         gst: None,
         tally: None,

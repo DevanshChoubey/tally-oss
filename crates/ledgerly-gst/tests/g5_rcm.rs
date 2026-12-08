@@ -323,7 +323,7 @@ fn purchase(party: LedgerId, place: Option<u8>, lines: Vec<LedgerLine>) -> Vouch
         reference: None,
         reference_date: None,
         narration: Box::default(),
-        ledger_lines: lines,
+        ledger_lines: lines.into(),
         inventory_lines: vec![].into(),
         gst: None,
         tally: None,

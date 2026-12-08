@@ -230,7 +230,7 @@ fn purchase(on: Date, party: LedgerId, lines: Vec<LedgerLine>, marked: bool) -> 
         reference: None,
         reference_date: None,
         narration: Box::default(),
-        ledger_lines: lines,
+        ledger_lines: lines.into(),
         inventory_lines: vec![].into(),
         gst: None,
         tally: None,

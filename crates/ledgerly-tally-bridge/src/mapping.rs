@@ -1343,7 +1343,7 @@ impl State {
             reference: None,
             reference_date: None,
             narration: v.narration.clone().unwrap_or_default().into(),
-            ledger_lines,
+            ledger_lines: ledger_lines.into(),
             inventory_lines: stock.inventory.into(),
             gst: None,
             tally: (crate::file_import::tally_ref(Some(guid), v.alter_id)).map(Box::new),

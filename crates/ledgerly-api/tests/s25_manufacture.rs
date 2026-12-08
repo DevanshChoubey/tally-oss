@@ -128,7 +128,7 @@ fn purchase(api: &mut ledgerly_api::Api, id: u64, on: Date, qty: i64, amount: i6
     }]
     .into();
     let built = ok(api.invoice_gst(&draft));
-    draft.ledger_lines = built.ledger_lines;
+    draft.ledger_lines = built.ledger_lines.into();
     draft.gst = Some(Box::new(built.stored));
     draft.number = Some(format!("P/{id}").into());
     draft.date = on;
@@ -248,7 +248,7 @@ fn journal(id: u64, on: Date, lines: Vec<InventoryLine>) -> Voucher {
         reference: None,
         reference_date: None,
         narration: Box::default(),
-        ledger_lines: Vec::new(),
+        ledger_lines: Vec::new().into(),
         inventory_lines: lines.into(),
         gst: None,
         tally: None,
@@ -559,7 +559,7 @@ fn an_additional_cost_is_added_to_the_effective_cost_and_shared_by_the_allocatio
         .values()
         .find(|v| v.number.as_deref() == Some("MJ/3"))
         .unwrap();
-    assert_eq!(posted.ledger_lines, Vec::new());
+    assert_eq!(posted.ledger_lines, Vec::new().into());
     assert_eq!(posted.rare.additional_costs.len(), 1);
 }
 

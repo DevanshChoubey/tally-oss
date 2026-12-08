@@ -166,7 +166,8 @@ fn journal(cost: Vec<CostAllocation>) -> Voucher {
         ledger_lines: vec![
             line(TRAVEL, SignedAmount::dr(Paise::new(100_000)), cost.into()),
             line(CASH, SignedAmount::cr(Paise::new(100_000)), vec![].into()),
-        ],
+        ]
+        .into(),
         inventory_lines: vec![].into(),
         gst: None,
         tally: None,

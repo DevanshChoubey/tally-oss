@@ -202,7 +202,7 @@ fn voucher(
         reference: None,
         reference_date: None,
         narration: Box::default(),
-        ledger_lines: vec![],
+        ledger_lines: vec![].into(),
         inventory_lines: lines.into(),
         gst: None,
         tally: None,

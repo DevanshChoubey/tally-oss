@@ -138,7 +138,8 @@ fn books_file() -> (tempfile::TempDir, PathBuf) {
         ledger_lines: vec![
             line(USD_BANK, SignedAmount::dr(Paise::new(800_000))),
             line(BANK, SignedAmount::cr(Paise::new(800_000))),
-        ],
+        ]
+        .into(),
         inventory_lines: Vec::new().into(),
         gst: None,
         tally: None,

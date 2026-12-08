@@ -310,7 +310,7 @@ fn regular_voucher(
         reference: None,
         reference_date: None,
         narration: narration.into(),
-        ledger_lines,
+        ledger_lines: ledger_lines.into(),
         inventory_lines: Vec::new().into(),
         gst: None,
         tally: None,

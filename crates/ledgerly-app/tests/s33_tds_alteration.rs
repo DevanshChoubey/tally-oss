@@ -240,7 +240,8 @@ fn post_bill(api: &mut Api, rupees: i64) -> VoucherId {
         ledger_lines: vec![
             line(CONTRACT_CHARGES, SignedAmount::dr(rs(rupees))),
             line(CONTRACTOR, SignedAmount::cr(rs(rupees))),
-        ],
+        ]
+        .into(),
         inventory_lines: Vec::new().into(),
         gst: None,
         tally: None,
@@ -369,7 +370,7 @@ fn journal_with(api: &Api, date: time::Date, lines: Vec<ledgerly_model::LedgerLi
         reference: None,
         reference_date: None,
         narration: Box::default(),
-        ledger_lines: lines,
+        ledger_lines: lines.into(),
         inventory_lines: Vec::new().into(),
         gst: None,
         tally: None,

@@ -416,7 +416,8 @@ fn voucher(
         ledger_lines: vec![
             line(dr, SignedAmount::dr(amount)),
             line(cr, SignedAmount::cr(amount)),
-        ],
+        ]
+        .into(),
         inventory_lines: Vec::new().into(),
         gst: None,
         tally: None,

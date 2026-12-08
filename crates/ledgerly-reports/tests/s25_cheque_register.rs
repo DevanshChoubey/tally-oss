@@ -144,7 +144,8 @@ fn voucher(c: &Chq) -> Voucher {
                     favouring: None,
                 })),
             },
-        ],
+        ]
+        .into(),
         inventory_lines: vec![].into(),
         gst: None,
         tally: None,

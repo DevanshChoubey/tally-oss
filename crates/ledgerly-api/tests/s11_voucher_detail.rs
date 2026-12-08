@@ -97,7 +97,8 @@ fn payment(id: u64, on: Date, narration: &str) -> Voucher {
             line(RENT, SignedAmount::dr(Paise::new(60_000))),
             line(RENT, SignedAmount::dr(Paise::new(40_000))),
             line(CASH, SignedAmount::cr(Paise::new(100_000))),
-        ],
+        ]
+        .into(),
         inventory_lines: Vec::new().into(),
         gst: None,
         tally: None,

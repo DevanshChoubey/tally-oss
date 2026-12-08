@@ -115,7 +115,7 @@ fn voucher(id: u64, on: Date, lines: Vec<LedgerLine>) -> Voucher {
         reference: None,
         reference_date: None,
         narration: Box::default(),
-        ledger_lines: lines,
+        ledger_lines: lines.into(),
         inventory_lines: Vec::new().into(),
         gst: None,
         tally: None,
@@ -281,7 +281,7 @@ fn cancelled_voucher_has_zero_postings_but_is_listed() {
     // Number is kept; amounts are removed.
     assert_eq!(cancelled.number.as_deref(), Some("V1"));
     assert_eq!(
-        cancelled.ledger_lines,
+        *cancelled.ledger_lines,
         [] as [ledgerly_model::LedgerLine; 0]
     );
     assert!(books.postings.iter().all(|p| p.voucher != VoucherId(1)));
@@ -648,7 +648,7 @@ fn many_pages(n: u64) -> (Vec<Event>, BTreeMap<VoucherId, Voucher>) {
         let before = held.get(&VoucherId(id)).unwrap().clone();
         let mut cancelled = before.clone();
         cancelled.status = VoucherStatus::Cancelled;
-        cancelled.ledger_lines.clear();
+        cancelled.ledger_lines = Box::default();
         held.insert(VoucherId(id), cancelled);
         events.push(Event::VoucherCancelled { before });
     }

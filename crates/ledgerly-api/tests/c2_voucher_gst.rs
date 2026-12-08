@@ -293,7 +293,7 @@ fn invoice(
         reference: None,
         reference_date: None,
         narration: Box::default(),
-        ledger_lines: lines,
+        ledger_lines: lines.into(),
         inventory_lines: Vec::new().into(),
         gst: None,
         tally: None,
@@ -412,7 +412,7 @@ fn intra_state_item_invoice_posts_with_its_gst_block() {
     assert_eq!(built.stored.round_off, Paise::ZERO);
 
     let mut v = draft;
-    v.ledger_lines = built.ledger_lines;
+    v.ledger_lines = built.ledger_lines.into();
     v.gst = Some(Box::new(built.stored));
     let result = ok(api.execute(Command::PostVoucher(v)));
     let posted = result.posted.unwrap();
@@ -461,7 +461,7 @@ fn inter_state_item_invoice_posts_with_igst() {
         ]
     );
     let mut v = draft;
-    v.ledger_lines = built.ledger_lines;
+    v.ledger_lines = built.ledger_lines.into();
     let posted = ok(api.execute(Command::PostVoucher(v))).posted.unwrap();
     let stored = posted.gst.unwrap();
     assert_eq!(stored.lines.len(), 1);
@@ -490,7 +490,7 @@ fn an_invoice_with_a_round_off_is_unsupported_not_guessed() {
 fn an_invoice_that_already_has_lines_is_unsupported() {
     let (_dir, api) = company_file();
     let mut v = item_sale(KA_BUYER, Some(29), 10, 1_000_000);
-    v.ledger_lines = vec![dr(KA_BUYER, 1)];
+    v.ledger_lines = vec![dr(KA_BUYER, 1)].into();
     assert!(matches!(
         api.invoice_gst(&v).unwrap(),
         Outcome::Unsupported(_)
@@ -513,7 +513,8 @@ fn a_typed_tax_line_that_disagrees_with_the_engine_is_refused() {
         cr(SALES, 1_000_000),
         cr(CGST, 80_000),
         cr(SGST, 90_000),
-    ];
+    ]
+    .into();
     let reason = engine_refusal(api.execute(Command::PostVoucher(v)));
     assert!(reason.contains("CGST"), "{reason}");
     assert!(reason.contains("800.00"), "{reason}");
@@ -531,7 +532,8 @@ fn cgst_and_sgst_on_an_inter_state_sale_are_refused() {
         cr(SALES, 1_000_000),
         cr(CGST, 90_000),
         cr(SGST, 90_000),
-    ];
+    ]
+    .into();
     let reason = engine_refusal(api.execute(Command::PostVoucher(v)));
     assert!(reason.contains("CGST"), "{reason}");
     assert!(reason.contains("0.00"), "{reason}");
@@ -549,7 +551,8 @@ fn tax_on_the_wrong_side_is_refused() {
         dr(CGST, 90_000),
         cr(SALES, 1_180_000),
         cr(SGST, 90_000),
-    ];
+    ]
+    .into();
     let reason = engine_refusal(api.execute(Command::PostVoucher(v)));
     assert!(reason.contains("wrong side"), "{reason}");
 }
@@ -575,7 +578,8 @@ fn a_correct_purchase_posts_and_stores_the_block() {
         dr(CGST, 360_000),
         dr(SGST, 360_000),
         cr(SUPPLIER, 4_720_000),
-    ];
+    ]
+    .into();
     let posted = ok(api.execute(Command::PostVoucher(v))).posted.unwrap();
     let stored = posted.gst.unwrap();
     assert_eq!(stored.lines.len(), 2);
@@ -599,7 +603,8 @@ fn gstr3b_with_a_purchase_names_the_missing_itc_entry() {
             dr(CGST, 360_000),
             dr(SGST, 360_000),
             cr(SUPPLIER, 4_720_000),
-        ],
+        ]
+        .into(),
         ..invoice(
             BaseVoucherKind::Purchase,
             VoucherMode::ItemInvoice,
@@ -677,7 +682,7 @@ fn an_accounting_invoice_gets_its_party_and_tax_lines_from_the_engine() {
         ]
     );
     let mut v = draft;
-    v.ledger_lines = built.ledger_lines;
+    v.ledger_lines = built.ledger_lines.into();
     v.gst = Some(Box::new(built.stored));
     let result = ok(api.execute(Command::PostVoucher(v)));
     assert!(result.posted.unwrap().gst.is_some());

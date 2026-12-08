@@ -125,7 +125,8 @@ fn journal(b: &Books, type_id: Option<VoucherTypeId>, a: LedgerId, c: LedgerId) 
         ledger_lines: vec![
             line(a, SignedAmount::dr(Paise::new(10_000))),
             line(c, SignedAmount::cr(Paise::new(10_000))),
-        ],
+        ]
+        .into(),
         inventory_lines: Vec::new().into(),
         gst: None,
         tally: None,

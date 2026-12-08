@@ -187,8 +187,7 @@ fn without_tds_enabled_the_working_is_unsupported() {
 fn two_natures_in_one_voucher_are_unsupported() {
     let (_dir, api) = tds_file();
     let mut v = journal(1, date!(2025 - 08 - 01), CONTRACT, BUILDER, 35_000);
-    v.ledger_lines
-        .push(line(PROFESSIONAL, SignedAmount::dr(rs(1_000))));
+    v.push_ledger_line(line(PROFESSIONAL, SignedAmount::dr(rs(1_000))));
     v.ledger_lines[1].amount = SignedAmount::cr(rs(36_000));
     assert!(api.apply_tds(v).unwrap().is_unsupported());
 }

@@ -2,7 +2,8 @@
 //! fields, price level, additional costs and foreign currency amounts) are held together behind
 //! one pointer, null while all are empty, so every voucher in the books is that much smaller
 //! (spec section 8, memory < 500 MB at 1,000,000 vouchers). The stored form is unchanged
-//! (`ledgerly-store/tests/s65_voucher_rare_stored_form.rs`).
+//! (`ledgerly-store/tests/s65_voucher_rare_stored_form.rs`). Its accounting lines are then held
+//! as a boxed slice (two words) instead of a `Vec` (three), stored as a list as before.
 //!
 //! provenance: derived. Round s64's bound (`s64_voucher_size.rs`, itself derived from the size
 //! measured at 2338059a) less the room the seven fields took in line, plus the one pointer, worked
@@ -36,6 +37,21 @@ fn a_voucher_holds_its_rarely_used_fields_behind_one_pointer() {
         + size_of::<ExtraFields>()
         + 2 * size_of::<ThinVec<u8>>();
     let bound = s64_bound() - in_line + size_of::<usize>();
+    assert!(
+        size_of::<Voucher>() <= bound,
+        "a voucher takes {} bytes in line; at most {bound} expected",
+        size_of::<Voucher>()
+    );
+}
+
+#[test]
+fn a_voucher_holds_its_accounting_lines_in_two_words() {
+    let in_line = 2 * size_of::<Option<Box<str>>>()
+        + 2 * size_of::<Option<Date>>()
+        + size_of::<ExtraFields>()
+        + 2 * size_of::<ThinVec<u8>>();
+    let lines = size_of::<Vec<u8>>() - size_of::<Box<[u8]>>();
+    let bound = s64_bound() - in_line + size_of::<usize>() - lines;
     assert!(
         size_of::<Voucher>() <= bound,
         "a voucher takes {} bytes in line; at most {bound} expected",

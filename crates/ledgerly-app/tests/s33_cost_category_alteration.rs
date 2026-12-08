@@ -116,7 +116,8 @@ fn freight_journal(books: &Books) -> Voucher {
                 ],
             ),
             line(named("Cash"), SignedAmount::cr(rs(6_500)), Vec::new()),
-        ],
+        ]
+        .into(),
         inventory_lines: Vec::new().into(),
         gst: None,
         tally: None,

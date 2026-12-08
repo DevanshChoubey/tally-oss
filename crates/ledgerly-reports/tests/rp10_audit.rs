@@ -97,7 +97,7 @@ fn voucher(id: u64, type_id: u64, on: Date, narration: &str) -> Voucher {
         reference: None,
         reference_date: None,
         narration: narration.to_owned().into(),
-        ledger_lines: vec![],
+        ledger_lines: vec![].into(),
         inventory_lines: vec![].into(),
         gst: None,
         tally: None,
@@ -272,9 +272,9 @@ fn alter_of_an_amount_shows_rupees_and_side_not_raw_paise() {
         bank: None,
     };
     let mut before = voucher(1, 1, date!(2026 - 04 - 10), "n");
-    before.ledger_lines = vec![line(10_000)];
+    before.ledger_lines = vec![line(10_000)].into();
     let mut after = before.clone();
-    after.ledger_lines = vec![line(25_050)];
+    after.ledger_lines = vec![line(25_050)].into();
     let records = [rec(1, Event::VoucherAltered { before, after })];
     let r = run(&records, AuditReportKind::DeletedAltered);
     assert_eq!(

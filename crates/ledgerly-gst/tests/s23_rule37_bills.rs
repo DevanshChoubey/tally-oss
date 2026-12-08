@@ -50,7 +50,7 @@ fn voucher(id: u64, on: Date) -> Voucher {
         reference: Some("INV-1".into()),
         reference_date: None,
         narration: Box::default(),
-        ledger_lines: vec![],
+        ledger_lines: vec![].into(),
         inventory_lines: vec![].into(),
         gst: None,
         tally: None,
@@ -91,7 +91,8 @@ fn purchase() -> Voucher {
             vec![bill(BillRefKind::New, "INV-1", total)],
         ),
         line(PURCHASES, SignedAmount::dr(Paise::new(118_000)), vec![]),
-    ];
+    ]
+    .into();
     v
 }
 
@@ -102,7 +103,8 @@ fn payment(id: u64, on: Date, kind: BillRefKind, name: &str, paise: i64) -> Vouc
     v.ledger_lines = vec![
         line(SUPPLIER, amount, vec![bill(kind, name, amount)]),
         line(BANK, SignedAmount::cr(Paise::new(paise)), vec![]),
-    ];
+    ]
+    .into();
     v
 }
 

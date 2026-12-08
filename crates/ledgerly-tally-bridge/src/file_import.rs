@@ -1074,7 +1074,7 @@ pub fn voucher_step(v: &TVoucher, books: &Books, id: VoucherId) -> Result<Vouche
             reference: None,
             reference_date: None,
             narration: v.narration.clone().unwrap_or_default().into(),
-            ledger_lines,
+            ledger_lines: ledger_lines.into(),
             inventory_lines: stock.inventory.into(),
             gst: None,
             tally: (tally_ref(v.guid.as_deref(), v.alter_id)).map(Box::new),

@@ -124,7 +124,8 @@ fn payment(
         ledger_lines: vec![
             line(to, SignedAmount::dr(rs(rupees))),
             line(CASH, SignedAmount::cr(rs(rupees))),
-        ],
+        ]
+        .into(),
         inventory_lines: Vec::new().into(),
         gst: None,
         tally: None,

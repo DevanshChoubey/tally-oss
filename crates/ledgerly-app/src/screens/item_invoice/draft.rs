@@ -787,7 +787,7 @@ impl InvoiceDraft {
             reference: nonblank(&self.reference_text).map(Into::into),
             reference_date,
             narration: self.narration.trim().to_owned().into(),
-            ledger_lines,
+            ledger_lines: ledger_lines.into(),
             inventory_lines: inventory_lines.into(),
             gst: None,
             tally: None,

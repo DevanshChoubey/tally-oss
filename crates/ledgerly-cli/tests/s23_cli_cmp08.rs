@@ -131,7 +131,8 @@ fn sale(id: u64, on: Date, paise: i64) -> Voucher {
         ledger_lines: vec![
             line(CUSTOMER, SignedAmount::dr(Paise::new(paise))),
             line(SALES, SignedAmount::cr(Paise::new(paise))),
-        ],
+        ]
+        .into(),
         inventory_lines: Vec::new().into(),
         gst: None,
         tally: None,

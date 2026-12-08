@@ -312,7 +312,7 @@ fn voucher(id: u64, type_id: VoucherTypeId, number: &str, party: LedgerId, pos: 
         reference: None,
         reference_date: None,
         narration: Box::default(),
-        ledger_lines: vec![],
+        ledger_lines: vec![].into(),
         inventory_lines: vec![].into(),
         gst: None,
         tally: None,

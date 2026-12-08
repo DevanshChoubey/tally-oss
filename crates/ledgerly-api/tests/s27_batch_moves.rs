@@ -88,7 +88,7 @@ fn voucher(
         reference: None,
         reference_date: None,
         narration: Box::default(),
-        ledger_lines: Vec::new(),
+        ledger_lines: Vec::new().into(),
         inventory_lines: lines.into(),
         gst: None,
         tally: None,
@@ -128,7 +128,7 @@ fn company() -> (tempfile::TempDir, ledgerly_api::Api) {
     bought.ledger = Some(PURCHASE);
     draft.inventory_lines = vec![bought].into();
     let built = ok(api.invoice_gst(&draft));
-    draft.ledger_lines = built.ledger_lines;
+    draft.ledger_lines = built.ledger_lines.into();
     draft.gst = Some(Box::new(built.stored));
     draft.number = Some("P/1".to_owned().into());
     draft.date = date!(2026 - 05 - 01);

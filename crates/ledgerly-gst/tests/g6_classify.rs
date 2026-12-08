@@ -248,7 +248,7 @@ fn base_voucher(mode: VoucherMode, party: LedgerId) -> Voucher {
         reference: None,
         reference_date: None,
         narration: Box::default(),
-        ledger_lines: vec![],
+        ledger_lines: vec![].into(),
         inventory_lines: vec![].into(),
         gst: None,
         tally: None,
@@ -296,7 +296,7 @@ fn ledger_line(ledger: LedgerId, paise: i64) -> LedgerLine {
 
 fn accounting_voucher(party: LedgerId, ledger: LedgerId) -> Voucher {
     Voucher {
-        ledger_lines: vec![ledger_line(ledger, 1_000_000)],
+        ledger_lines: vec![ledger_line(ledger, 1_000_000)].into(),
         ..base_voucher(VoucherMode::AccountingInvoice, party)
     }
 }
@@ -448,7 +448,8 @@ fn receipt_voucher(bills: Vec<BillAllocation>, party_line_side_cr: bool) -> Vouc
                 cost: vec![].into(),
                 bank: None,
             },
-        ],
+        ]
+        .into(),
         ..base_voucher(VoucherMode::AsVoucher, PARTY)
     }
 }
@@ -542,13 +543,13 @@ fn under_lut_with_igst_posted_is_unsupported() {
     // payment of IGST, so a voucher marked `under_lut` that posts IGST contradicts itself.
     let m = sales(taxable18(), None);
     let mut v = with_option(accounting_voucher(SEZ_PARTY, SALES_LEDGER), "under_lut");
-    v.ledger_lines.push(ledger_line(IGST_LEDGER, 180_000));
+    v.push_ledger_line(ledger_line(IGST_LEDGER, 180_000));
     assert_unsupported(&v, 0, &m);
     // the same voucher marked with_payment is consistent: IGST was paid (s.16(3)(b))
     let v = with_option(
         {
             let mut v = accounting_voucher(SEZ_PARTY, SALES_LEDGER);
-            v.ledger_lines.push(ledger_line(IGST_LEDGER, 180_000));
+            v.push_ledger_line(ledger_line(IGST_LEDGER, 180_000));
             v
         },
         "with_payment",

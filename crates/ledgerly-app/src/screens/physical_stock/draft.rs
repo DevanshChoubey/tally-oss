@@ -227,7 +227,7 @@ impl CountDraft {
             reference: None,
             reference_date: None,
             narration: self.narration.trim().to_owned().into(),
-            ledger_lines: Vec::new(),
+            ledger_lines: Vec::new().into(),
             inventory_lines: lines.into(),
             gst: None,
             tally: None,

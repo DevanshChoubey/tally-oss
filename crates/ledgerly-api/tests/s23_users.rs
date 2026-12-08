@@ -128,7 +128,8 @@ fn payment(id: u64, on: Date, rupees: i64) -> Voucher {
         ledger_lines: vec![
             line(RENT, SignedAmount::dr(paise)),
             line(CASH, SignedAmount::cr(paise)),
-        ],
+        ]
+        .into(),
         inventory_lines: Vec::new().into(),
         gst: None,
         tally: None,
@@ -372,7 +373,8 @@ fn a_level_restricts_one_voucher_type_and_one_report() {
     r.ledger_lines = vec![
         line(CASH, SignedAmount::dr(Paise::new(10_000))),
         line(RENT, SignedAmount::cr(Paise::new(10_000))),
-    ];
+    ]
+    .into();
     value(api.execute(Command::PostVoucher(r)));
     assert!(matches!(
         api.report(&params(ReportKind::ProfitAndLoss)),

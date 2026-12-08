@@ -39,8 +39,9 @@ pub struct Voucher {
     pub reference_date: Option<Date>,
     /// Narration.
     pub narration: Box<str>,
-    /// Accounting lines.
-    pub ledger_lines: Vec<LedgerLine>,
+    /// Accounting lines. Held as a boxed slice, two words, instead of a `Vec`, three (round s65);
+    /// change them by building a new list (`Vec::from(..)`, then `.into()`).
+    pub ledger_lines: Box<[LedgerLine]>,
     /// Inventory lines. A list that takes a pointer's room, and no memory while empty (round s32);
     /// stored as a list, as before.
     pub inventory_lines: ThinVec<InventoryLine>,
@@ -53,6 +54,16 @@ pub struct Voucher {
     /// The rarely used fields: series, supply and payment dates, unknown imported fields, price
     /// level, additional costs and foreign currency amounts (round s65).
     pub rare: VoucherRare,
+}
+
+impl Voucher {
+    /// Adds an accounting line at the end. The lines are a boxed slice (round s65), so this
+    /// builds the longer list and boxes it again.
+    pub fn push_ledger_line(&mut self, line: LedgerLine) {
+        let mut lines = std::mem::take(&mut self.ledger_lines).into_vec();
+        lines.push(line);
+        self.ledger_lines = lines.into_boxed_slice();
+    }
 }
 
 /// A voucher's stored form, read: every field in its old place (round s65).
@@ -150,7 +161,7 @@ impl From<VoucherIn> for Voucher {
             reference: v.reference,
             reference_date: v.reference_date,
             narration: v.narration,
-            ledger_lines: v.ledger_lines,
+            ledger_lines: v.ledger_lines.into_boxed_slice(),
             inventory_lines: v.inventory_lines,
             gst: v.gst,
             tally: v.tally,

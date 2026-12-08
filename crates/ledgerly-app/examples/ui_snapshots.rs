@@ -181,7 +181,7 @@ fn voucher(id: u64, kind: BaseVoucherKind, on: Date, lines: Vec<LedgerLine>) -> 
         reference: None,
         reference_date: None,
         narration: Box::default(),
-        ledger_lines: lines,
+        ledger_lines: lines.into(),
         inventory_lines: Vec::new().into(),
         gst: None,
         tally: None,
@@ -1918,7 +1918,7 @@ fn godavari_forex_export_file(dir: &Path) -> Api {
     };
     // As the screen saves it (`with_engine_lines`): the engine's lines and their foreign amounts
     // beside the stock lines' own.
-    voucher.ledger_lines = gst.ledger_lines;
+    voucher.ledger_lines = gst.ledger_lines.into();
     voucher
         .rare
         .forex
@@ -3069,7 +3069,7 @@ fn godavari_short_stock_file(dir: &Path) -> Api {
             .iter()
             .find(|l| !l.bills.is_empty())
             .map(|l| l.bills.clone());
-        v.ledger_lines.clear();
+        v.ledger_lines = Box::default();
         v.gst = None;
         v.inventory_lines.retain(|l| l.item == pick);
         for line in &mut v.inventory_lines {
@@ -3084,7 +3084,7 @@ fn godavari_short_stock_file(dir: &Path) -> Api {
         }
         match api.invoice_gst(&v) {
             Ok(ledgerly_core::Outcome::Value(built)) => {
-                v.ledger_lines = built.ledger_lines;
+                v.ledger_lines = built.ledger_lines.into();
                 v.gst = Some(Box::new(built.stored));
                 // A bill-wise party opens the bill for the whole party line.
                 if let (Some(mut bills), Some(first)) = (party_bills, v.ledger_lines.first_mut()) {
@@ -3183,7 +3183,7 @@ fn godavari_godowns_file(dir: &Path) -> Api {
         .iter()
         .find(|l| !l.bills.is_empty())
         .map(|l| l.bills.clone());
-    v.ledger_lines.clear();
+    v.ledger_lines = Box::default();
     v.gst = None;
     v.inventory_lines.truncate(1);
     for line in &mut v.inventory_lines {
@@ -3204,7 +3204,7 @@ fn godavari_godowns_file(dir: &Path) -> Api {
     }
     match api.invoice_gst(&v) {
         Ok(ledgerly_core::Outcome::Value(built)) => {
-            v.ledger_lines = built.ledger_lines;
+            v.ledger_lines = built.ledger_lines.into();
             v.gst = Some(Box::new(built.stored));
             if let (Some(mut bills), Some(first)) = (party_bills, v.ledger_lines.first_mut()) {
                 for b in &mut bills {
@@ -3581,7 +3581,7 @@ fn godavari_cost_paid_file(dir: &Path) -> Api {
         reference: None,
         reference_date: None,
         narration: "Freight, Vardhaman Logistics, LR 4471".to_owned().into(),
-        ledger_lines: vec![freight, bank],
+        ledger_lines: vec![freight, bank].into(),
         inventory_lines: Vec::new().into(),
         gst: None,
         tally: None,
@@ -3957,7 +3957,7 @@ fn godavari_batches_file(dir: &Path) -> Api {
         .iter()
         .find(|l| !l.bills.is_empty())
         .map(|l| l.bills.clone());
-    v.ledger_lines.clear();
+    v.ledger_lines = Box::default();
     v.gst = None;
     v.inventory_lines.truncate(1);
     for line in &mut v.inventory_lines {
@@ -3981,7 +3981,7 @@ fn godavari_batches_file(dir: &Path) -> Api {
     }
     match api.invoice_gst(&v) {
         Ok(ledgerly_core::Outcome::Value(built)) => {
-            v.ledger_lines = built.ledger_lines;
+            v.ledger_lines = built.ledger_lines.into();
             v.gst = Some(Box::new(built.stored));
             if let (Some(mut bills), Some(first)) = (party_bills, v.ledger_lines.first_mut()) {
                 for b in &mut bills {

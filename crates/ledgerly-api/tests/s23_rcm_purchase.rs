@@ -285,7 +285,7 @@ fn invoice(
         reference: None,
         reference_date: None,
         narration: Box::default(),
-        ledger_lines: lines,
+        ledger_lines: lines.into(),
         inventory_lines: Vec::new().into(),
         gst: None,
         tally: None,
@@ -502,7 +502,7 @@ fn the_posted_purchase_is_in_table_3_1_d() {
     rcm_masters(&mut api);
     let mut v = rcm_purchase(GTA, 1_000_000);
     let gst = ok(api.invoice_gst(&v));
-    v.ledger_lines = gst.ledger_lines;
+    v.ledger_lines = gst.ledger_lines.into();
     v.gst = Some(Box::new(gst.stored));
     let posted = ok(api.execute(Command::PostVoucher(v))).posted.unwrap().id;
     let period = Period::new(date!(2026 - 10 - 01), date!(2026 - 10 - 31)).unwrap();

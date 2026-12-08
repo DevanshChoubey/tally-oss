@@ -143,7 +143,7 @@ fn receipt() -> Voucher {
         reference: None,
         reference_date: None,
         narration: Box::default(),
-        ledger_lines: vec![bank_line, party_line],
+        ledger_lines: vec![bank_line, party_line].into(),
         inventory_lines: Vec::new().into(),
         gst: None,
         tally: None,

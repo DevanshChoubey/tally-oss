@@ -151,7 +151,7 @@ fn purchase(id: u64, reference: &str, on: time::Date, taxable: i64, igst: i64) -
         reference: Some(reference.into()),
         reference_date: None,
         narration: Box::default(),
-        ledger_lines: vec![],
+        ledger_lines: vec![].into(),
         inventory_lines: vec![].into(),
         gst: Some(Box::new(StoredGst {
             pack_version: "test".to_owned(),

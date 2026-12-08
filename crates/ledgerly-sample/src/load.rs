@@ -547,7 +547,7 @@ fn blank_voucher(id: u64, v: &VoucherSeed, date: Date) -> Result<Voucher, Sample
         reference: v.reference.as_deref().map(Into::into),
         reference_date: v.reference.as_ref().map(|_| date),
         narration: v.narration.clone().into(),
-        ledger_lines: Vec::new(),
+        ledger_lines: Vec::new().into(),
         inventory_lines: Vec::new().into(),
         gst: None,
         tally: None,
@@ -773,13 +773,13 @@ fn build_voucher(api: &Api, keys: &Keys, id: u64, v: &VoucherSeed) -> Result<Vou
     let mut out = blank_voucher(id, v, date)?;
     match v.mode {
         ModeSeed::Plain => {
-            out.ledger_lines = typed_lines(keys, v, date)?;
+            out.ledger_lines = typed_lines(keys, v, date)?.into();
         }
         ModeSeed::Invoice => {
             out.mode = VoucherMode::AccountingInvoice;
             out.party = Some(party_of(keys, &field, v)?.id);
             out.place_of_supply = Some(place(keys, v, &field)?);
-            out.ledger_lines = typed_lines(keys, v, date)?;
+            out.ledger_lines = typed_lines(keys, v, date)?.into();
         }
         ModeSeed::Items => {
             let party = party_of(keys, &field, v)?;
@@ -833,7 +833,7 @@ fn build_voucher(api: &Api, keys: &Keys, id: u64, v: &VoucherSeed) -> Result<Vou
                 (target.id, party_line),
                 vec![particular],
             )?;
-            out.ledger_lines = lines;
+            out.ledger_lines = lines.into();
         }
         ModeSeed::Taxed => {
             let party = party_of(keys, &field, v)?;
@@ -841,7 +841,7 @@ fn build_voucher(api: &Api, keys: &Keys, id: u64, v: &VoucherSeed) -> Result<Vou
             out.party = Some(party.id);
             out.place_of_supply = Some(place(keys, v, &field)?);
             let particulars = typed_lines(keys, v, date)?;
-            out.ledger_lines.clone_from(&particulars);
+            out.ledger_lines = particulars.clone().into();
             let name = v.reference.as_deref().unwrap_or(&v.number);
             let party_line = party_bill(party, name).map(|b| LedgerLine {
                 ineligible_itc: None,
@@ -852,7 +852,7 @@ fn build_voucher(api: &Api, keys: &Keys, id: u64, v: &VoucherSeed) -> Result<Vou
                 bank: None,
             });
             out.ledger_lines =
-                taxed_lines(api, keys, &out, kind, (party.id, party_line), particulars)?;
+                taxed_lines(api, keys, &out, kind, (party.id, party_line), particulars)?.into();
         }
     }
     Ok(out)

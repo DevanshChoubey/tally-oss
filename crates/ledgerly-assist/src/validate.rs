@@ -514,7 +514,7 @@ fn build_voucher(
         reference: reference.map(Into::into),
         reference_date: None,
         narration: d.narration.clone().into(),
-        ledger_lines,
+        ledger_lines: ledger_lines.into(),
         inventory_lines: Vec::new().into(),
         gst: None,
         tally: None,

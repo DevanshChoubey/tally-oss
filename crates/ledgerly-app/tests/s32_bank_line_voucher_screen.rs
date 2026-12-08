@@ -140,7 +140,8 @@ fn receipt() -> Voucher {
         ledger_lines: vec![
             line(BANK, SignedAmount::dr(Paise::new(50_000))),
             line(CUSTOMER, SignedAmount::cr(Paise::new(50_000))),
-        ],
+        ]
+        .into(),
         inventory_lines: Vec::new().into(),
         gst: None,
         tally: None,

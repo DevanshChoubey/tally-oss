@@ -234,7 +234,8 @@ fn receipt(name: &str, rupees_paise: i64, fx: ForexAmount) -> Voucher {
                 bank: None,
                 ineligible_itc: None,
             },
-        ],
+        ]
+        .into(),
         inventory_lines: Vec::new().into(),
         gst: None,
         tally: None,

@@ -110,7 +110,7 @@ fn voucher_with(id: u64, day: u8, bank: LedgerLine, counter: LedgerLine) -> Vouc
         reference: None,
         reference_date: None,
         narration: Box::default(),
-        ledger_lines: vec![bank, counter],
+        ledger_lines: vec![bank, counter].into(),
         inventory_lines: Vec::new().into(),
         gst: None,
         tally: None,

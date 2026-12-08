@@ -411,7 +411,7 @@ impl Api {
             reference: None,
             reference_date: None,
             narration: format!("Income tax on salary paid for {from} to {to}").into(),
-            ledger_lines: lines,
+            ledger_lines: lines.into(),
             inventory_lines: Vec::new().into(),
             gst: None,
             tally: None,

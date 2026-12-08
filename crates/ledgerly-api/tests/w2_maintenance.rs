@@ -135,7 +135,8 @@ fn payment(id: u64, on: Date, rupees: i64) -> Voucher {
         ledger_lines: vec![
             line(RENT, SignedAmount::dr(paise)),
             line(CASH, SignedAmount::cr(paise)),
-        ],
+        ]
+        .into(),
         inventory_lines: Vec::new().into(),
         gst: None,
         tally: None,
@@ -351,7 +352,8 @@ fn check_voucher_refuses_an_unknown_ledger() {
     draft.ledger_lines = vec![
         line(LedgerId(999), SignedAmount::dr(Paise::new(100_000))),
         line(CASH, SignedAmount::cr(Paise::new(100_000))),
-    ];
+    ]
+    .into();
     // Derived: a line that names a ledger which does not exist is refused by the engine.
     assert!(matches!(api.check_voucher(draft), Err(ApiError::Engine(_))));
 }

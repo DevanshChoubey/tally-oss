@@ -629,7 +629,7 @@ fn the_filled_invoice_becomes_an_item_invoice_voucher_without_accounting_or_gst(
     assert_eq!(l.ledger, Some(SALES));
     assert_eq!(l.discount_percent, None);
     // The tax engine owns these.
-    assert_eq!(v.ledger_lines, [] as [ledgerly_model::LedgerLine; 0]);
+    assert_eq!(*v.ledger_lines, [] as [ledgerly_model::LedgerLine; 0]);
     assert!(v.gst.is_none());
 }
 
@@ -926,7 +926,7 @@ fn save_hands_the_host_the_voucher_with_the_engines_lines_and_gst() {
     assert!(s.take_save_request().is_none());
     // The accounting lines and stored GST are exactly the engine's; the rest is the request.
     let block = block_for_10000();
-    assert_eq!(v.ledger_lines, block.ledger_lines);
+    assert_eq!(v.ledger_lines, block.ledger_lines.into());
     assert_eq!(v.gst, (block.stored).map(Box::new));
     assert_eq!(v.inventory_lines, requested.inventory_lines);
     assert_eq!(v.party, requested.party);
@@ -2278,7 +2278,7 @@ fn a_saved_item_line_in_two_categories_opens_for_alteration_with_each_part_s_cat
     // 1,000.00, Sales Cr 1,000.00 with the line's part (provenance: derived, 10 x 100.00).
     let mut sales = line(SALES, SignedAmount::cr(rupees(1000)));
     sales.cost = saved.inventory_lines[0].refs.cost.clone();
-    saved.ledger_lines = vec![line(SHARMA, SignedAmount::dr(rupees(1000))), sales];
+    saved.ledger_lines = vec![line(SHARMA, SignedAmount::dr(rupees(1000))), sales].into();
     let mut books = b.clone();
     books.vouchers.insert(saved.id, saved.clone());
     let altered = match ItemInvoiceScreen::alter(&books, saved.id, fy()).unwrap() {

@@ -485,7 +485,7 @@ fn recheck_settlements(
 pub fn cancelled_form(before: &Voucher) -> Voucher {
     let mut after = before.clone();
     after.status = VoucherStatus::Cancelled;
-    after.ledger_lines = Vec::new();
+    after.ledger_lines = Vec::new().into();
     after.inventory_lines = Vec::new().into();
     after.gst = None;
     after.rare.forex = Vec::new().into();

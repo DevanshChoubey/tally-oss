@@ -140,7 +140,7 @@ fn journal(
         reference: None,
         reference_date: None,
         narration: Box::default(),
-        ledger_lines: vec![line(ledger, this, cost), line(cash, other, Vec::new())],
+        ledger_lines: vec![line(ledger, this, cost), line(cash, other, Vec::new())].into(),
         inventory_lines: Vec::new().into(),
         gst: None,
         tally: None,

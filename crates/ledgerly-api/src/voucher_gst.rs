@@ -960,7 +960,7 @@ pub(crate) fn build_invoice(
     };
     let rate_rows = rate_rows(&breakup)?;
     let with_lines = Voucher {
-        ledger_lines: lines.clone(),
+        ledger_lines: lines.clone().into(),
         ..v.clone()
     };
     let eligible_itc = crate::itc_draft::eligible_itc(books, &with_lines, &breakup)?;

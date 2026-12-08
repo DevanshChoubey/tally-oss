@@ -184,7 +184,8 @@ fn company_file() -> tempfile::TempDir {
                 ],
             ),
             line(CASH, SignedAmount::cr(Paise::new(100_000)), Vec::new()),
-        ],
+        ]
+        .into(),
         inventory_lines: Vec::new().into(),
         gst: None,
         tally: None,

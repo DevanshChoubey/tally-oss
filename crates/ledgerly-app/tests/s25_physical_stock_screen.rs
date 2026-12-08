@@ -150,7 +150,7 @@ fn a_count_builds_a_physical_stock_voucher_of_the_counted_quantity() {
     assert_eq!(v.id.0, 0);
     assert_eq!(v.number, None);
     assert_eq!(v.party, None);
-    assert_eq!(v.ledger_lines, [] as [ledgerly_model::LedgerLine; 0]);
+    assert_eq!(*v.ledger_lines, [] as [ledgerly_model::LedgerLine; 0]);
     assert_eq!(v.date, date!(2026 - 11 - 23));
     let line = &v.inventory_lines[0];
     // provenance: derived. The line's quantity, and its godown's, is the quantity counted.

@@ -74,7 +74,8 @@ fn plain() -> Voucher {
         ledger_lines: vec![
             line(2, SignedAmount::dr(Paise::new(1_486_000))),
             line(1, SignedAmount::cr(Paise::new(1_486_000))),
-        ],
+        ]
+        .into(),
         inventory_lines: Vec::new().into(),
         gst: None,
         tally: None,
@@ -109,7 +110,7 @@ fn full() -> Voucher {
         favouring: None,
     })
     .map(Into::into);
-    v.ledger_lines = vec![party, bank];
+    v.ledger_lines = vec![party, bank].into();
     v.place_of_supply = Some(StateCode::new(29).unwrap());
     v.gst = Some(StoredGst {
         pack_version: "test".to_owned(),

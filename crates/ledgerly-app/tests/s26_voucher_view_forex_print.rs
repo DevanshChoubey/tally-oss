@@ -124,7 +124,7 @@ fn export_invoice() -> (Api, VoucherId) {
     let Ok(Outcome::Value(gst)) = api.invoice_gst_with_bills(&v, &bills) else {
         panic!("the export invoice's tax is computed");
     };
-    v.ledger_lines = gst.ledger_lines;
+    v.ledger_lines = gst.ledger_lines.into();
     v.rare
         .forex
         .retain(|f| matches!(f.target, ForexTarget::Item(_)));

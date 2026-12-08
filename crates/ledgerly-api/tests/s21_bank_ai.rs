@@ -152,7 +152,7 @@ fn voucher(id: u64, kind: BaseVoucherKind, on: Date, lines: Vec<LedgerLine>) -> 
         reference: None,
         reference_date: None,
         narration: Box::default(),
-        ledger_lines: lines,
+        ledger_lines: lines.into(),
         inventory_lines: Vec::new().into(),
         gst: None,
         tally: None,
@@ -461,7 +461,8 @@ fn accepting_after_the_voucher_changed_is_refused_by_the_engine() {
     altered.ledger_lines = vec![
         line(BANK, SignedAmount::dr(Paise::new(49_900))),
         line(CUSTOMER, SignedAmount::cr(Paise::new(49_900))),
-    ];
+    ]
+    .into();
     committed(api.execute(Command::AlterVoucher(altered)));
     match api
         .accept_bank_ai_match(statement, matches[0].draft)

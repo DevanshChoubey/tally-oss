@@ -229,7 +229,7 @@ fn voucher(
         reference: None,
         reference_date: None,
         narration: Box::default(),
-        ledger_lines: lines,
+        ledger_lines: lines.into(),
         inventory_lines: Vec::new().into(),
         gst: None,
         tally: None,
@@ -637,7 +637,7 @@ fn cancel_keeps_the_number_and_drops_the_amounts() {
     let after = cancelled_form(&stored);
     assert_eq!(after.status, VoucherStatus::Cancelled);
     assert_eq!(after.number.as_deref(), Some("PAY-001"));
-    assert_eq!(after.ledger_lines, [] as [ledgerly_model::LedgerLine; 0]);
+    assert_eq!(*after.ledger_lines, [] as [ledgerly_model::LedgerLine; 0]);
     assert_eq!(
         after.inventory_lines,
         [] as [ledgerly_model::InventoryLine; 0]

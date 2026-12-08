@@ -165,7 +165,7 @@ fn voucher(id: u64, number: &str, on: Date, lines: Vec<LedgerLine>) -> Voucher {
         reference: None,
         reference_date: None,
         narration: Box::default(),
-        ledger_lines: lines,
+        ledger_lines: lines.into(),
         inventory_lines: vec![].into(),
         gst: None,
         tally: None,

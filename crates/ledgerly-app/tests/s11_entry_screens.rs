@@ -130,7 +130,8 @@ fn journal(id: u64, on: Date, cash: Paise) -> Voucher {
         ledger_lines: vec![
             line(CASH, SignedAmount::dr(cash)),
             line(CAPITAL, SignedAmount::cr(cash)),
-        ],
+        ]
+        .into(),
         inventory_lines: Vec::new().into(),
         gst: None,
         tally: None,

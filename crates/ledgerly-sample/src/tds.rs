@@ -291,7 +291,8 @@ fn journal(
         ledger_lines: vec![
             line(expense, SignedAmount::dr(amount)),
             line(party, SignedAmount::cr(amount)),
-        ],
+        ]
+        .into(),
         inventory_lines: Vec::new().into(),
         gst: None,
         tally: None,

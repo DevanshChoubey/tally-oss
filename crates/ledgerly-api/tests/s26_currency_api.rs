@@ -342,7 +342,8 @@ fn dollar_contra(
         ledger_lines: vec![
             line(usd_bank, SignedAmount::dr(Paise::new(800_000))),
             line(bank, SignedAmount::cr(Paise::new(800_000))),
-        ],
+        ]
+        .into(),
         inventory_lines: Vec::new().into(),
         gst: None,
         tally: None,

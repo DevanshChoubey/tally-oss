@@ -137,7 +137,7 @@ fn journal(id: u64, on: Date, status: VoucherStatus, lines: Vec<LedgerLine>) -> 
         reference: None,
         reference_date: None,
         narration: Box::default(),
-        ledger_lines: lines,
+        ledger_lines: lines.into(),
         inventory_lines: Vec::new().into(),
         gst: None,
         tally: None,

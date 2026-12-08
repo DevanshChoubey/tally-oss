@@ -209,7 +209,7 @@ fn voucher(inventory: Vec<InventoryLine>, ledger: Vec<LedgerLine>) -> Voucher {
         reference: None,
         reference_date: None,
         narration: Box::default(),
-        ledger_lines: ledger,
+        ledger_lines: ledger.into(),
         inventory_lines: inventory.into(),
         gst: None,
         tally: None,

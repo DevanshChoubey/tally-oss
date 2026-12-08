@@ -475,7 +475,7 @@ pub(super) fn itc_line_text(block: &GstBlock) -> Option<(String, String)> {
 /// stored as an accounting invoice: the engine's lines are the whole voucher then, and the GST
 /// returns read that mode.
 pub(super) fn with_engine_lines(mut voucher: Voucher, block: &GstBlock) -> Voucher {
-    voucher.ledger_lines.clone_from(&block.ledger_lines);
+    voucher.ledger_lines = block.ledger_lines.clone().into();
     // The stock lines keep their own foreign amounts; the engine's lines take the engine's.
     voucher
         .rare

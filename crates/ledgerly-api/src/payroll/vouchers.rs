@@ -905,7 +905,7 @@ fn journal(
             fill.from.year()
         )
         .into(),
-        ledger_lines: lines,
+        ledger_lines: lines.into(),
         inventory_lines: Vec::new().into(),
         gst: None,
         tally: None,

@@ -170,7 +170,7 @@ fn note_voucher(
         reference: None,
         reference_date: None,
         narration: narration.to_owned().into(),
-        ledger_lines: Vec::new(),
+        ledger_lines: Vec::new().into(),
         inventory_lines: inventory_lines.into(),
         gst: None,
         tally: None,

@@ -268,7 +268,7 @@ fn voucher(id: u64, type_id: u64, on: Date, lines: Vec<InventoryLine>) -> Vouche
         reference: None,
         reference_date: None,
         narration: Box::default(),
-        ledger_lines: Vec::new(),
+        ledger_lines: Vec::new().into(),
         inventory_lines: lines.into(),
         gst: None,
         tally: None,

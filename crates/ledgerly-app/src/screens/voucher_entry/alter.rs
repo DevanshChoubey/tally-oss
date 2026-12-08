@@ -365,7 +365,7 @@ pub fn merged(stored: &Voucher, built: Voucher) -> Voucher {
     let mut out = stored.clone();
     out.date = built.date;
     out.narration = built.narration;
-    let (mut lines, from) = in_stored_order(&stored.ledger_lines, built.ledger_lines);
+    let (mut lines, from) = in_stored_order(&stored.ledger_lines, built.ledger_lines.into_vec());
     // Where each of the draft's bills went, line by line in the new order: a line whose bills are
     // the stored ones takes them in the stored order.
     let mut bill_places: Vec<Option<Vec<usize>>> = vec![None; lines.len()];
@@ -401,7 +401,7 @@ pub fn merged(stored: &Voucher, built: Voucher) -> Voucher {
             line.cost.clone_from(&before.cost);
         }
     }
-    out.ledger_lines = lines;
+    out.ledger_lines = lines.into();
     out.rare.forex =
         forex_in_order(&stored.rare.forex, &built.rare.forex, &from, &bill_places).into();
     out

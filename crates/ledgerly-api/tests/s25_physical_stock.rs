@@ -101,7 +101,7 @@ fn invoice_on(
     )]
     .into();
     let built = ok(api.invoice_gst(&draft));
-    draft.ledger_lines = built.ledger_lines;
+    draft.ledger_lines = built.ledger_lines.into();
     draft.gst = Some(Box::new(built.stored));
     draft.number = Some(format!("V/{id}").into());
     draft.date = on;
@@ -124,7 +124,7 @@ fn physical(id: u64, on: Date, lines: Vec<InventoryLine>) -> Voucher {
         reference: None,
         reference_date: None,
         narration: Box::default(),
-        ledger_lines: Vec::new(),
+        ledger_lines: Vec::new().into(),
         inventory_lines: lines.into(),
         gst: None,
         tally: None,

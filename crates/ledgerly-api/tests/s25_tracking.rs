@@ -123,7 +123,7 @@ fn note(
         reference: None,
         reference_date: None,
         narration: Box::default(),
-        ledger_lines: Vec::new(),
+        ledger_lines: Vec::new().into(),
         inventory_lines: vec![line(qty, rupees, None, tracking)].into(),
         gst: None,
         tally: None,
@@ -148,7 +148,7 @@ fn bill(
     let mut draft = invoice(base, VoucherMode::ItemInvoice, party, Some(29), Vec::new());
     draft.inventory_lines = vec![line(qty, rupees, Some(ledger), tracking)].into();
     let built = ok(api.invoice_gst(&draft));
-    draft.ledger_lines = built.ledger_lines;
+    draft.ledger_lines = built.ledger_lines.into();
     draft.gst = Some(Box::new(built.stored));
     draft.number = Some(format!("V/{id}").into());
     draft.date = on;

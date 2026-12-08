@@ -133,7 +133,8 @@ fn payment(
         ledger_lines: vec![
             line(to, SignedAmount::dr(rs(rupees))),
             line(CASH, SignedAmount::cr(rs(rupees))),
-        ],
+        ]
+        .into(),
         inventory_lines: Vec::new().into(),
         gst: None,
         tally: None,
@@ -477,7 +478,8 @@ fn payments_settling_different_bills_are_not_flagged() {
                 .into(),
                 ..line(SUPPLIER, SignedAmount::cr(rs(2_000)))
             },
-        ];
+        ]
+        .into();
         v
     };
     let mut first = payment(

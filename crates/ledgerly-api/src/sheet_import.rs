@@ -1032,7 +1032,7 @@ fn head_of(row: &[Cell], cols: &VoucherCols, books: &Books) -> Result<Voucher, S
         reference: None,
         reference_date: None,
         narration: opt_cell(row, cols.narration).into(),
-        ledger_lines: Vec::new(),
+        ledger_lines: Vec::new().into(),
         inventory_lines: Vec::new().into(),
         gst: None,
         tally: None,
@@ -1093,7 +1093,9 @@ fn plan_vouchers(
         };
         if let Ok(v) = state {
             match line_of(row, at, &cols, books, &mut plan.notes) {
-                Ok(line) => v.ledger_lines.push(line),
+                Ok(line) => {
+                    v.push_ledger_line(line);
+                }
                 Err(reason) => {
                     let reason = if at == *first {
                         reason
