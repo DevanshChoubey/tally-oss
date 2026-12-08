@@ -120,7 +120,7 @@ fn payment(
     Voucher {
         id: VoucherId(id),
         type_id,
-        number: Some(number.to_owned()),
+        number: Some(number.to_owned().into()),
         series: None,
         date: on,
         supply_date: None,

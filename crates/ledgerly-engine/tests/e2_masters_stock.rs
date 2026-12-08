@@ -198,7 +198,7 @@ fn voucher(inventory: Vec<InventoryLine>, ledger: Vec<LedgerLine>) -> Voucher {
     Voucher {
         id: VoucherId(1),
         type_id: VoucherTypeId(1),
-        number: Some("1".to_owned()),
+        number: Some("1".to_owned().into()),
         series: None,
         date: date!(2025 - 05 - 01),
         supply_date: None,

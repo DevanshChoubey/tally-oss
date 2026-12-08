@@ -131,7 +131,9 @@ fn kind_of(masters: &Masters, v: &Voucher) -> Result<BaseVoucherKind, StockError
 }
 
 fn label(v: &Voucher) -> String {
-    v.number.clone().unwrap_or_else(|| format!("id {}", v.id.0))
+    v.number
+        .as_deref()
+        .map_or_else(|| format!("id {}", v.id.0), str::to_owned)
 }
 
 /// The regular order vouchers of the books with their side, by order number, skipping `skip`.

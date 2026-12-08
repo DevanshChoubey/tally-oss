@@ -161,7 +161,7 @@ fn voucher(
     Voucher {
         id: VoucherId(id),
         type_id,
-        number: Some(format!("{id}")),
+        number: Some(format!("{id}").into()),
         series: None,
         date: on,
         supply_date: None,

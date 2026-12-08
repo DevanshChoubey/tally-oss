@@ -105,7 +105,7 @@ fn voucher(id: u64, date: Date, status: VoucherStatus, line: LedgerLine) -> Vouc
     Voucher {
         id: VoucherId(id),
         type_id: VoucherTypeId(1),
-        number: Some(id.to_string()),
+        number: Some(id.to_string().into()),
         series: None,
         date,
         supply_date: None,

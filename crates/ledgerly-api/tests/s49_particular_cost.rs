@@ -106,7 +106,7 @@ fn an_accounting_invoice_posts_the_cost_centres_of_its_particular() {
     );
     v.ledger_lines = built.ledger_lines;
     v.gst = Some(Box::new(built.stored));
-    v.number = Some("S/1".to_owned());
+    v.number = Some("S/1".to_owned().into());
     v.id = VoucherId(2);
     ok(api.execute(Command::PostVoucher(v)));
 }

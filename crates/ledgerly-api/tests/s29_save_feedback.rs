@@ -249,7 +249,7 @@ fn the_notice_gives_the_type_the_number_and_the_day_book_amount() {
     .unwrap();
     let saved = api.saved_voucher(posted.id).unwrap().value().unwrap();
     assert_eq!(saved.type_name, "Payment");
-    assert_eq!(saved.number, posted.number);
+    assert_eq!(saved.number.as_deref(), posted.number.as_deref());
     assert!(saved.number.is_some());
     assert_eq!(saved.amount, Outcome::Value(Paise::new(100_000)));
     assert_eq!(saved.cancel, VoucherAction::Allowed);
@@ -268,7 +268,7 @@ fn a_cancelled_voucher_keeps_its_number_has_no_amount_and_cannot_be_cancelled_ag
     .unwrap();
     value(api.execute(Command::CancelVoucher(posted.id)));
     let saved = api.saved_voucher(posted.id).unwrap().value().unwrap();
-    assert_eq!(saved.number, posted.number);
+    assert_eq!(saved.number.as_deref(), posted.number.as_deref());
     assert_eq!(saved.amount, Outcome::Value(Paise::ZERO));
     assert!(matches!(saved.cancel, VoucherAction::Refused(_)));
 }

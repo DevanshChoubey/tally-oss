@@ -291,7 +291,7 @@ impl Api {
         Ok(books
             .vouchers
             .get(&id)
-            .and_then(|v| v.number.clone())
+            .and_then(|v| v.number.as_deref().map(str::to_owned))
             .unwrap_or_else(|| format!("voucher {}", id.0)))
     }
 }

@@ -184,8 +184,8 @@ pub(super) fn pending_in(
 }
 
 /// A payment's name: its number, else its voucher id.
-pub(super) fn payment_label(number: Option<&String>, id: VoucherId) -> String {
-    number.cloned().unwrap_or_else(|| id.0.to_string())
+pub(super) fn payment_label(number: Option<&str>, id: VoucherId) -> String {
+    number.map_or_else(|| id.0.to_string(), str::to_owned)
 }
 
 /// Rupees typed with at most two places, as paise; `None` for anything else, a negative
@@ -366,7 +366,7 @@ impl SalaryTaxTab {
                     let c = &p.challan;
                     self.mode = Mode::Challan(ChallanForm {
                         payment: p.payment,
-                        label: payment_label(p.number.as_ref(), p.payment),
+                        label: payment_label(p.number.as_deref(), p.payment),
                         bsr: c.bsr_code.clone().unwrap_or_default(),
                         number: c.challan_number.clone().unwrap_or_default(),
                         date: c.challan_date.map_or_default(date_text),
@@ -670,7 +670,7 @@ fn post(api: &mut Api, request: &PayRequest) -> Result<(String, Paise), String> 
     let posted = result
         .posted
         .ok_or_else(|| "the engine did not return the posted voucher".to_owned())?;
-    let number = payment_label(posted.number.as_ref(), posted.id);
+    let number = payment_label(posted.number.as_deref(), posted.id);
     let paid = posted
         .ledger_lines
         .iter()

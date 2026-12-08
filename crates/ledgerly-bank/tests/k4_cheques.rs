@@ -154,7 +154,7 @@ fn voucher(id: u64, number: &str, on: Date, lines: Vec<LedgerLine>) -> Voucher {
     Voucher {
         id: VoucherId(id),
         type_id: VoucherTypeId(3),
-        number: Some(number.to_string()),
+        number: Some(number.to_string().into()),
         series: None,
         date: on,
         supply_date: None,

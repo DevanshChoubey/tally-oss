@@ -218,7 +218,7 @@ fn voucher(
     Voucher {
         id: VoucherId(id),
         type_id,
-        number: number.map(str::to_string),
+        number: number.map(Into::into),
         series: None,
         date,
         supply_date: None,
@@ -329,7 +329,7 @@ fn valid_payment_posts_one_voucher_posted_with_allocated_number() {
     let books = empty_books(false);
     let v = payment(1, date!(2026 - 05 - 10), None, 500);
     let mut expected = v.clone();
-    expected.number = Some("PAY-001".to_string());
+    expected.number = Some("PAY-001".to_string().into());
     let out = events(post_voucher(v, &books).unwrap());
     assert_eq!(out, vec![Event::VoucherPosted(expected)]);
 }
@@ -580,7 +580,7 @@ fn renumbering_a_sales_invoice_errors() {
     let stored = invoice(1, date!(2026 - 07 - 10), "INV-1", 1000);
     let books = with(empty_books(false), vec![stored.clone()]);
     let mut changed = stored;
-    changed.number = Some("INV-9".to_string());
+    changed.number = Some("INV-9".to_string().into());
     let e = alter_voucher(changed, &books).unwrap_err();
     assert!(matches!(e, EngineError::Invalid { .. }), "{e:?}");
 }
@@ -593,10 +593,10 @@ fn renumbering_a_payment_to_a_free_number_is_allowed_but_not_to_a_used_one() {
     let b = payment(2, date!(2026 - 07 - 11), Some("PAY-002"), 700);
     let books = with(empty_books(false), vec![a.clone(), b]);
     let mut free = a.clone();
-    free.number = Some("PAY-009".to_string());
+    free.number = Some("PAY-009".to_string().into());
     assert!(alter_voucher(free, &books).is_ok());
     let mut used = a;
-    used.number = Some("PAY-002".to_string());
+    used.number = Some("PAY-002".to_string().into());
     let e = alter_voucher(used, &books).unwrap_err();
     assert!(matches!(e, EngineError::Duplicate { .. }), "{e:?}");
 }

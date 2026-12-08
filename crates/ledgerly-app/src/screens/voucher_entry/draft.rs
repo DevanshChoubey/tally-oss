@@ -690,7 +690,7 @@ impl VoucherDraft {
         Voucher {
             id: UNASSIGNED_VOUCHER_ID,
             type_id: self.type_id,
-            number: self.typed_number(),
+            number: self.typed_number().map(Into::into),
             series: None,
             date,
             supply_date: None,

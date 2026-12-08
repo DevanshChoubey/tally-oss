@@ -119,7 +119,7 @@ fn invoice_on(
     let built = ok(api.invoice_gst(&draft));
     draft.ledger_lines = built.ledger_lines;
     draft.gst = Some(Box::new(built.stored));
-    draft.number = Some(format!("V/{id}"));
+    draft.number = Some(format!("V/{id}").into());
     draft.date = on;
     draft.id = VoucherId(id);
     api.execute(Command::PostVoucher(draft))
@@ -129,7 +129,7 @@ fn stock_journal(id: u64, on: Date, lines: Vec<InventoryLine>) -> Voucher {
     Voucher {
         id: VoucherId(id),
         type_id: vtype(BaseVoucherKind::StockJournal),
-        number: Some(format!("SJ/{id}")),
+        number: Some(format!("SJ/{id}").into()),
         series: None,
         date: on,
         supply_date: None,
@@ -470,7 +470,7 @@ fn every_stock_journal_line_has_a_side_and_no_other_line_does() {
     let built = ok(api.invoice_gst(&draft));
     draft.ledger_lines = built.ledger_lines;
     draft.gst = Some(Box::new(built.stored));
-    draft.number = Some("V/10".to_owned());
+    draft.number = Some("V/10".to_owned().into());
     draft.id = VoucherId(10);
     let reason = refusal(api.execute(Command::PostVoucher(draft)));
     assert!(
@@ -565,7 +565,7 @@ fn a_batch_moved_to_another_godown_keeps_its_quantity_and_the_item_its_value() {
     let built = ok(api.invoice_gst(&draft));
     draft.ledger_lines = built.ledger_lines;
     draft.gst = Some(Box::new(built.stored));
-    draft.number = Some("V/5".to_owned());
+    draft.number = Some("V/5".to_owned().into());
     draft.date = date!(2026 - 08 - 02);
     draft.id = VoucherId(5);
     ok(api.execute(Command::PostVoucher(draft)));

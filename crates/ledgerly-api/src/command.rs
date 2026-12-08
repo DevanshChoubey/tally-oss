@@ -656,7 +656,10 @@ fn check_journals_after_alter(it: &StockItem, books: &Books) -> Result<(), Engin
             continue;
         }
         if let Err(e) = ledgerly_stock::journal::check_entry(v, &masters) {
-            let number = v.number.clone().unwrap_or_else(|| format!("id {}", v.id.0));
+            let number = v
+                .number
+                .as_deref()
+                .map_or_else(|| format!("id {}", v.id.0), str::to_owned);
             return Err(EngineError::Invalid {
                 field: "stock item".to_owned(),
                 reason: format!(

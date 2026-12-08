@@ -136,8 +136,9 @@ fn a_bill_a_later_bill_to_the_party_counted_is_refused_naming_it() {
         .get(&VoucherId(5))
         .unwrap()
         .number
-        .clone()
-        .unwrap();
+        .as_deref()
+        .unwrap()
+        .to_owned();
     match api.tax_at_source_alteration(VoucherId(4)).unwrap() {
         Outcome::Unsupported(u) => assert!(u.reason.contains(&later), "{}", u.reason),
         Outcome::Value(_) => panic!("a bill a later bill counted opened for alteration"),
@@ -278,7 +279,7 @@ fn enter_on_a_bill_with_tds_opens_it_as_typed_and_ctrl_a_works_the_tax_out_again
         amount_on(saved, TDS_ON_CONTRACTS),
         Some(SignedAmount::cr(rs(400)))
     );
-    let number = saved.number.clone().unwrap();
+    let number = saved.number.as_deref().unwrap().to_owned();
     let mut view = VoucherViewScreen::new(id).for_alteration();
     let Some(screen) = hand_over(&mut view, &mut app) else {
         panic!("display only: {:?}", view.display_only())
@@ -341,8 +342,9 @@ fn enter_on_a_bill_a_later_bill_counted_shows_it_for_display_and_says_why() {
         .get(&VoucherId(5))
         .unwrap()
         .number
-        .clone()
-        .unwrap();
+        .as_deref()
+        .unwrap()
+        .to_owned();
     let mut view = VoucherViewScreen::new(VoucherId(4)).for_alteration();
     assert!(hand_over(&mut view, &mut app).is_none());
     let why = view.display_only().unwrap();
@@ -495,8 +497,9 @@ fn enter_on_the_sample_s_own_bill_saved_in_an_invoice_mode_opens_it_as_typed() {
         .get(&VoucherId(5))
         .unwrap()
         .number
-        .clone()
-        .unwrap();
+        .as_deref()
+        .unwrap()
+        .to_owned();
     let mut view = VoucherViewScreen::new(VoucherId(5)).for_alteration();
     let screen = hand_over(&mut view, &mut app)
         .unwrap_or_else(|| panic!("display only: {:?}", view.display_only()));

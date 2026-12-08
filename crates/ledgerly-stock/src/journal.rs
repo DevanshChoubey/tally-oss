@@ -212,7 +212,10 @@ pub fn valuation_moves(books: &Books, through: Date) -> ValuationMoves {
         let Some(v) = books.vouchers.get(voucher) else {
             continue;
         };
-        let number = v.number.clone().unwrap_or_else(|| format!("{}", voucher.0));
+        let number = v
+            .number
+            .as_deref()
+            .map_or_else(|| format!("{}", voucher.0), str::to_owned);
         let reason = match books.masters.stock_items.get(item) {
             None => Some(format!(
                 "stock journal {number} names an item the masters do not hold"

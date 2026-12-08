@@ -536,7 +536,7 @@ fn blank_voucher(id: u64, v: &VoucherSeed, date: Date) -> Result<Voucher, Sample
     Ok(Voucher {
         id: VoucherId(id),
         type_id: type_of(kind)?,
-        number: Some(v.number.clone()),
+        number: Some(v.number.clone().into()),
         series: None,
         date,
         supply_date: None,

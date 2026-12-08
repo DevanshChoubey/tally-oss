@@ -290,7 +290,7 @@ fn voucher(id: u64, type_id: VoucherTypeId, number: &str, party: LedgerId, pos: 
     Voucher {
         id: VoucherId(id),
         type_id,
-        number: Some(number.to_owned()),
+        number: Some(number.to_owned().into()),
         series: None,
         date: date!(2025 - 10 - 15),
         supply_date: None,

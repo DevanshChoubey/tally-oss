@@ -59,7 +59,7 @@ fn every_bank_line_of_the_sample_has_bank_details() {
                 .iter()
                 .any(|l| is_bank(&books, l.ledger) && l.bank.is_none())
         })
-        .map(|v| v.number.clone().unwrap_or_default())
+        .map(|v| v.number.as_deref().unwrap_or_default().to_owned())
         .collect();
     assert_eq!(missing, Vec::<String>::new());
 }

@@ -146,7 +146,7 @@ fn purchase(id: u64, party: LedgerId, reference: &str, igst: i64) -> Voucher {
     Voucher {
         id: VoucherId(id),
         type_id: PURCHASE,
-        number: Some(format!("P{id}")),
+        number: Some(format!("P{id}").into()),
         series: None,
         date: date!(2026 - 10 - 20),
         supply_date: None,

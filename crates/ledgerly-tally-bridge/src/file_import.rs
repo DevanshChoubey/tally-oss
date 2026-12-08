@@ -1059,7 +1059,7 @@ pub fn voucher_step(v: &TVoucher, books: &Books, id: VoucherId) -> Result<Vouche
         voucher: Voucher {
             id,
             type_id: vt.id,
-            number,
+            number: number.map(Into::into),
             series: None,
             date: v.date,
             supply_date: None,

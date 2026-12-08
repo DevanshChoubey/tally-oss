@@ -684,7 +684,7 @@ pub(crate) fn posted_payroll(books: &Books) -> Result<Vec<PostedPayroll>, ApiErr
         if let Some(record) = stored_payroll(v)? {
             out.push(PostedPayroll {
                 voucher: v.id,
-                number: v.number.clone(),
+                number: v.number.as_deref().map(str::to_owned),
                 date: v.date,
                 record,
             });

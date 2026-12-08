@@ -263,7 +263,7 @@ fn purchase(party: LedgerId, expense: LedgerId) -> Voucher {
     Voucher {
         id: VoucherId(1),
         type_id: VoucherTypeId(1),
-        number: Some("1".to_owned()),
+        number: Some("1".to_owned().into()),
         series: None,
         date: purchase_date(),
         supply_date: None,

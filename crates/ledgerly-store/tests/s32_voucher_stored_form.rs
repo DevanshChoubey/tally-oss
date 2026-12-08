@@ -62,7 +62,7 @@ fn plain() -> Voucher {
     Voucher {
         id: VoucherId(1),
         type_id: VoucherTypeId(5),
-        number: Some("PY/1".to_owned()),
+        number: Some("PY/1".to_owned().into()),
         series: None,
         date: date(12),
         supply_date: None,

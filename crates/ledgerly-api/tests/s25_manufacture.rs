@@ -132,7 +132,7 @@ fn purchase(api: &mut ledgerly_api::Api, id: u64, on: Date, qty: i64, amount: i6
     let built = ok(api.invoice_gst(&draft));
     draft.ledger_lines = built.ledger_lines;
     draft.gst = Some(Box::new(built.stored));
-    draft.number = Some(format!("P/{id}"));
+    draft.number = Some(format!("P/{id}").into());
     draft.date = on;
     draft.id = VoucherId(id);
     ok(api.execute(Command::PostVoucher(draft)));
@@ -239,7 +239,7 @@ fn journal(id: u64, on: Date, lines: Vec<InventoryLine>) -> Voucher {
     Voucher {
         id: VoucherId(id),
         type_id: vtype(BaseVoucherKind::StockJournal),
-        number: Some(format!("MJ/{id}")),
+        number: Some(format!("MJ/{id}").into()),
         series: None,
         date: on,
         supply_date: None,

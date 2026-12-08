@@ -258,7 +258,7 @@ fn voucher(id: u64, type_id: u64, on: Date, lines: Vec<InventoryLine>) -> Vouche
     Voucher {
         id: VoucherId(id),
         type_id: VoucherTypeId(type_id),
-        number: Some(format!("V{id}")),
+        number: Some(format!("V{id}").into()),
         series: None,
         date: on,
         supply_date: None,

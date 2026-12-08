@@ -298,7 +298,7 @@ impl Api {
             Outcome::Value(books) => vouchers
                 .iter()
                 .filter_map(|id| books.vouchers.get(id))
-                .map(|v| (v.id, (v.number.clone(), v.date)))
+                .map(|v| (v.id, (v.number.as_deref().map(str::to_owned), v.date)))
                 .collect(),
             Outcome::Unsupported(_) => VoucherFacts::new(),
         })

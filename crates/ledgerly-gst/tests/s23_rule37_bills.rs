@@ -41,7 +41,7 @@ fn voucher(id: u64, on: Date) -> Voucher {
     Voucher {
         id: VoucherId(id),
         type_id: VoucherTypeId(1),
-        number: Some(id.to_string()),
+        number: Some(id.to_string().into()),
         series: None,
         date: on,
         supply_date: None,

@@ -191,7 +191,11 @@ fn count_cheques(
                 continue;
             }
             let c = banks.entry(line.ledger).or_default();
-            let which = || v.number.clone().unwrap_or_else(|| format!("id {}", v.id.0));
+            let which = || {
+                v.number
+                    .as_deref()
+                    .map_or_else(|| format!("id {}", v.id.0), str::to_owned)
+            };
             match bank.instrument_number.as_deref().map(|n| (n, leaf(n))) {
                 Some((_, Some(n))) => {
                     c.used.insert(n);

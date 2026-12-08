@@ -135,7 +135,10 @@ pub(super) fn draft_of(v: &Voucher, books: &Books, manual_number: bool) -> Outco
     let mut draft =
         InvoiceDraft::new(v.type_id, kind, manual_number, format_entry_date(v.date)).in_mode(mode);
     draft.gst_enabled = books.company.features.gst;
-    draft.number_text = v.number.clone().unwrap_or_default();
+    v.number
+        .as_deref()
+        .unwrap_or_default()
+        .clone_into(&mut draft.number_text);
     draft.party = Some(party);
     draft.party_text.clone_from(&party_ledger.name);
     draft.place_text = v.place_of_supply.map_or_else(String::new, place_label);
@@ -601,7 +604,7 @@ pub(super) fn merged(stored: &Voucher, computed: Voucher) -> Voucher {
     // A New Ref left without a name takes the voucher's number, as a new invoice's does when it
     // is posted (`ledgerly_engine` `name_default_bills`); the alteration keeps the stored number,
     // so it is named here (round s34: a cash sale altered to a credit sale has its first bill).
-    if let Some(number) = out.number.clone() {
+    if let Some(number) = out.number.as_deref().map(str::to_owned) {
         for bill in out.ledger_lines.iter_mut().flat_map(|l| l.bills.iter_mut()) {
             if bill.kind == BillRefKind::New && bill.name.trim().is_empty() {
                 bill.name.clone_from(&number);

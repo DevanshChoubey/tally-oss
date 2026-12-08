@@ -293,13 +293,8 @@ fn assign_number(
             | NumberingMethod::MultiUserAuto,
             false,
         ) => {
-            v.number = Some(next_number_with(
-                vt,
-                v.series.as_deref(),
-                v.date,
-                books,
-                numbers,
-            )?);
+            v.number =
+                Some(next_number_with(vt, v.series.as_deref(), v.date, books, numbers)?.into());
             true
         }
         (NumberingMethod::Manual, false) => {
@@ -339,7 +334,7 @@ fn name_default_bills(mut v: Voucher) -> Result<Voucher, EngineError> {
     for line in &mut v.ledger_lines {
         for bill in &mut line.bills {
             if bill.kind == BillRefKind::New && bill.name.trim().is_empty() {
-                bill.name = number.clone().ok_or_else(|| {
+                bill.name = number.as_deref().map(str::to_owned).ok_or_else(|| {
                     invalid(
                         "bill name",
                         "a new bill reference has no name and this voucher has no number to name it by; type a name",

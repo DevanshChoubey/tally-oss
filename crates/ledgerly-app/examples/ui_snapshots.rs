@@ -3066,7 +3066,7 @@ fn godavari_short_stock_file(dir: &Path) -> Api {
             .cloned()
             .unwrap();
         v.id = VoucherId(id);
-        v.number = Some(number.to_owned());
+        v.number = Some(number.to_owned().into());
         v.date = on;
         v.supply_date = None;
         let party_bills = v
@@ -3179,7 +3179,7 @@ fn godavari_godowns_file(dir: &Path) -> Api {
         .cloned()
         .unwrap();
     v.id = VoucherId(books.vouchers.keys().map(|k| k.0).max().unwrap() + 1);
-    v.number = Some("PB/0146".to_owned());
+    v.number = Some("PB/0146".to_owned().into());
     v.reference = Some("RP/5466".into());
     v.date = date!(2026 - 11 - 20);
     v.supply_date = None;
@@ -3664,7 +3664,7 @@ fn godavari_notes_file(dir: &Path) -> Api {
         };
         let mut v = note.draft.build(&books.masters, fy).unwrap();
         v.id = VoucherId(books.vouchers.keys().map(|k| k.0).max().unwrap() + 1);
-        v.number = Some(number.to_owned());
+        v.number = Some(number.to_owned().into());
         run(&mut api, Command::PostVoucher(v));
     }
     api
@@ -3757,7 +3757,7 @@ fn godavari_orders_file(dir: &Path) -> Api {
         };
         let mut v = note.draft.build(&books.masters, fy).unwrap();
         v.id = VoucherId(books.vouchers.keys().map(|k| k.0).max().unwrap() + 1);
-        v.number = Some(number.to_owned());
+        v.number = Some(number.to_owned().into());
         run(&mut api, Command::PostVoucher(v));
     }
     api
@@ -3959,7 +3959,7 @@ fn godavari_batches_file(dir: &Path) -> Api {
         .cloned()
         .unwrap();
     v.id = VoucherId(books.vouchers.keys().map(|k| k.0).max().unwrap() + 1);
-    v.number = Some("PB/0146".to_owned());
+    v.number = Some("PB/0146".to_owned().into());
     v.reference = Some("RP/5466".into());
     v.date = date!(2026 - 11 - 20);
     v.supply_date = None;

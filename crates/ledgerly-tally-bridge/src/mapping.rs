@@ -1328,7 +1328,7 @@ impl State {
         let voucher = Voucher {
             id,
             type_id,
-            number: v.number.clone(),
+            number: v.number.clone().map(Into::into),
             series: None,
             date: v.date,
             supply_date: None,

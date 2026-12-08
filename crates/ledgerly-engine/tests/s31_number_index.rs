@@ -204,7 +204,7 @@ fn voucher(
     Voucher {
         id: VoucherId(id),
         type_id,
-        number: number.map(str::to_string),
+        number: number.map(str::to_string).map(Into::into),
         series: None,
         date,
         supply_date: None,
@@ -407,7 +407,7 @@ proptest! {
                     let mut v = payment(next_id, day(*d), None, 10);
                     next_id += 1;
                     v.type_id = ty;
-                    v.number = number(&b, ty, n);
+                    v.number = number(&b, ty, n).map(Into::into);
                     if ty == T_YEARLY {
                         v.series = Some(if *series { "A" } else { "B" }.into());
                     }
@@ -424,7 +424,7 @@ proptest! {
                     let mut v = b.vouchers.get(&ids[pick % ids.len()]).unwrap().clone();
                     v.date = day(*d);
                     if let Some(given) = number(&b, v.type_id, n) {
-                        v.number = Some(given);
+                        v.number = Some(given.into());
                     }
                     let read = alter_voucher_with_lock(v.clone(), &b, None);
                     let indexed = alter_voucher_indexed(v, &b, None, &index);

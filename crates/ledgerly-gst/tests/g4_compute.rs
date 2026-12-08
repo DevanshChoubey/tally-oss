@@ -244,7 +244,7 @@ fn base_voucher(mode: VoucherMode, place: Option<u8>) -> Voucher {
     Voucher {
         id: VoucherId(1),
         type_id: VoucherTypeId(1),
-        number: Some("1".to_owned()),
+        number: Some("1".to_owned().into()),
         series: None,
         date: date!(2026 - 01 - 15),
         supply_date: None,

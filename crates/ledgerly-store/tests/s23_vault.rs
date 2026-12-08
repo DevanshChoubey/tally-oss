@@ -95,7 +95,7 @@ fn voucher(id: u64, paise: i64) -> Voucher {
     Voucher {
         id: VoucherId(id),
         type_id: VoucherTypeId(1),
-        number: Some(format!("V{id}")),
+        number: Some(format!("V{id}").into()),
         series: None,
         date: date(2026, Month::May, 10),
         supply_date: None,

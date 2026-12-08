@@ -285,9 +285,10 @@ impl Api {
             ));
         }
         let voucher_number = match (row.voucher, self.books()?) {
-            (Some(id), Outcome::Value(books)) => {
-                books.vouchers.get(&id).and_then(|v| v.number.clone())
-            }
+            (Some(id), Outcome::Value(books)) => books
+                .vouchers
+                .get(&id)
+                .and_then(|v| v.number.as_deref().map(str::to_owned)),
             (None, _) | (Some(_), Outcome::Unsupported(_)) => None,
         };
         Ok(ExplanationView::Current(Box::new(ExplanationFigures {

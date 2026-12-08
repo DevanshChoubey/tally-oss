@@ -309,7 +309,7 @@ fn purchase(party: LedgerId, place: Option<u8>, lines: Vec<LedgerLine>) -> Vouch
     Voucher {
         id: VoucherId(1),
         type_id: VoucherTypeId(1),
-        number: Some("1".to_owned()),
+        number: Some("1".to_owned().into()),
         series: None,
         date: date!(2026 - 01 - 15),
         supply_date: Some(date!(2026 - 01 - 15)),

@@ -208,7 +208,9 @@ fn collect(books: &Books, params: &ReportParams) -> Result<Outcome<Vec<Counted>>
 }
 
 fn label(v: &Voucher) -> String {
-    v.number.clone().unwrap_or_else(|| format!("id {}", v.id.0))
+    v.number
+        .as_deref()
+        .map_or_else(|| format!("id {}", v.id.0), str::to_owned)
 }
 
 /// The centre and every centre above it (its parents), nearest first. Stops at a cycle.

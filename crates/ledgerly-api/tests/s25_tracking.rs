@@ -114,7 +114,7 @@ fn note(
     Voucher {
         id: VoucherId(id),
         type_id: vtype(base),
-        number: Some(format!("N/{id}")),
+        number: Some(format!("N/{id}").into()),
         series: None,
         date: on,
         supply_date: None,
@@ -158,7 +158,7 @@ fn bill(
     let built = ok(api.invoice_gst(&draft));
     draft.ledger_lines = built.ledger_lines;
     draft.gst = Some(Box::new(built.stored));
-    draft.number = Some(format!("V/{id}"));
+    draft.number = Some(format!("V/{id}").into());
     draft.date = on;
     draft.id = VoucherId(id);
     api.execute(Command::PostVoucher(draft))

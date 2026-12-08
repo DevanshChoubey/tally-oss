@@ -388,7 +388,7 @@ fn adjusted(books: &Books, as_of: Date) -> Books {
     };
     // The draft has no number; the fixture's journal is numbered by hand, as the entry screen
     // would ask.
-    v.number = Some("99".to_owned());
+    v.number = Some("99".to_owned().into());
     posts(v, books)
 }
 

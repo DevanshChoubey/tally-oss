@@ -172,7 +172,10 @@ pub(super) fn paid_card(ui: &mut Ui, data: &PayrollData, cursor: usize, tr: &Tr)
                             let or_dash = |v: Option<String>| v.unwrap_or_else(|| DASH.to_owned());
                             let complete = c.is_complete();
                             vec![
-                                mock_table::text_owned(payment_label(p.number.as_ref(), p.payment)),
+                                mock_table::text_owned(payment_label(
+                                    p.number.as_deref(),
+                                    p.payment,
+                                )),
                                 mock_table::text_owned(day(p.date, tr)),
                                 num_text(amount(p.amount)),
                                 num_text(if complete {

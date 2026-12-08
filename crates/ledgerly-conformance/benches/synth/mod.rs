@@ -451,12 +451,15 @@ fn generated_voucher(shape: Shape, index: u64, dates: &[Date]) -> Result<Voucher
         (dr, cr, amount),
     );
     let counter = (index / KINDS).saturating_add(1);
-    v.number = Some(format!(
-        "{}{:0>width$}",
-        kind.prefix(),
-        counter,
-        width = usize::from(NUMBER_WIDTH)
-    ));
+    v.number = Some(
+        format!(
+            "{}{:0>width$}",
+            kind.prefix(),
+            counter,
+            width = usize::from(NUMBER_WIDTH)
+        )
+        .into(),
+    );
     Ok(v)
 }
 

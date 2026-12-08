@@ -330,7 +330,7 @@ fn save(api: &mut Api, draft: Voucher) -> VoucherId {
     let mut v = draft;
     v.ledger_lines = built.ledger_lines;
     v.gst = Some(Box::new(built.stored));
-    v.number = Some("SI/0001".to_owned());
+    v.number = Some("SI/0001".to_owned().into());
     let posted = ok(api.execute(Command::PostVoucher(v))).posted.unwrap();
     posted.id
 }

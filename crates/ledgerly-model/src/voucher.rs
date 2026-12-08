@@ -15,7 +15,7 @@ pub struct Voucher {
     /// Voucher type.
     pub type_id: VoucherTypeId,
     /// Number, once allocated.
-    pub number: Option<String>,
+    pub number: Option<Box<str>>,
     /// Numbering series, when the type has several.
     pub series: Option<Box<str>>,
     /// Voucher date.

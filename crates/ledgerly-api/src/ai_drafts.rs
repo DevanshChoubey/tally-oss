@@ -655,7 +655,7 @@ impl Api {
                                 books
                                     .as_ref()
                                     .and_then(|b| b.vouchers.get(&id))
-                                    .and_then(|v| v.number.clone())
+                                    .and_then(|v| v.number.as_deref().map(str::to_owned))
                                     .unwrap_or_else(|| id.0.to_string())
                             });
                             Some(AiDecision::Accepted(number))

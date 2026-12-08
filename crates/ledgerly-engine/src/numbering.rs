@@ -248,7 +248,7 @@ pub(crate) fn renumbered_on_delete(
             )));
         }
         let mut after = v.clone();
-        after.number = Some(written(counter - 1));
+        after.number = Some(written(counter - 1).into());
         moved.push((counter, v.clone(), after));
     }
     // In counter order (round s38): applied one after another, each voucher moves to the number

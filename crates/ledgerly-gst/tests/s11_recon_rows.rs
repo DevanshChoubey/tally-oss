@@ -142,7 +142,7 @@ fn purchase(id: u64, reference: &str, on: time::Date, taxable: i64, igst: i64) -
     Voucher {
         id: VoucherId(id),
         type_id: PURCHASE,
-        number: Some(format!("P{id}")),
+        number: Some(format!("P{id}").into()),
         series: None,
         date: on,
         supply_date: None,

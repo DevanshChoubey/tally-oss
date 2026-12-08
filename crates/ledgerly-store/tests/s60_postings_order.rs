@@ -82,7 +82,7 @@ fn voucher(id: u64, on: Date, status: VoucherStatus, lines: Vec<LedgerLine>) -> 
     Voucher {
         id: VoucherId(id),
         type_id: VoucherTypeId(1 + id % 3),
-        number: Some(format!("V{id}")),
+        number: Some(format!("V{id}").into()),
         series: None,
         date: on,
         supply_date: None,

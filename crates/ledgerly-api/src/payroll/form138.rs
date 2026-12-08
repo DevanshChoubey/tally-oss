@@ -507,7 +507,7 @@ impl Api {
             }
             out.push(SalaryTaxPayment {
                 payment: v.id,
-                number: v.number.clone(),
+                number: v.number.as_deref().map(str::to_owned),
                 date: v.date,
                 amount,
                 challan,

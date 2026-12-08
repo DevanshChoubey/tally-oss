@@ -249,7 +249,7 @@ pub(crate) fn voucher(
     Voucher {
         id: VoucherId(id),
         type_id,
-        number: Some(id.to_string()),
+        number: Some(id.to_string().into()),
         series: None,
         date,
         supply_date: None,

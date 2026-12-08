@@ -239,7 +239,7 @@ fn the_engine_refusal_of_another_party_s_number_is_the_reason_shown() {
     // Posted straight to the API, which takes the id as given (the worker's voucher save
     // assigns one); the rejection below then keeps id 0.
     v.id = ledgerly_core::VoucherId(books.vouchers.keys().map(|k| k.0).max().unwrap() + 1);
-    v.number = Some("DlvN/0001".to_owned());
+    v.number = Some("DlvN/0001".to_owned().into());
     assert!(matches!(
         api.execute(Command::PostVoucher(v)).unwrap(),
         Outcome::Value(_)

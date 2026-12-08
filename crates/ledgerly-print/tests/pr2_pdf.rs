@@ -276,7 +276,7 @@ fn voucher(posted: Paise, items: Vec<InventoryLine>, gst: &StoredGst, pos: u8) -
     Voucher {
         id: VoucherId(1),
         type_id: VoucherTypeId(1),
-        number: Some("INV/26-27/0001".to_owned()),
+        number: Some("INV/26-27/0001".to_owned().into()),
         series: None,
         date: date(2026, Month::April, 10),
         supply_date: None,

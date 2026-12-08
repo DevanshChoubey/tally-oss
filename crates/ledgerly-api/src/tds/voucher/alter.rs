@@ -265,5 +265,7 @@ fn paid_by(books: &Books, stored: &Voucher) -> Option<String> {
 
 /// How a voucher is named in a refusal: its number, else its id.
 fn name_of(v: &Voucher) -> String {
-    v.number.clone().unwrap_or_else(|| format!("id {}", v.id.0))
+    v.number
+        .as_deref()
+        .map_or_else(|| format!("id {}", v.id.0), str::to_owned)
 }

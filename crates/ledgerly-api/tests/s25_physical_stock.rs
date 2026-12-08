@@ -105,7 +105,7 @@ fn invoice_on(
     let built = ok(api.invoice_gst(&draft));
     draft.ledger_lines = built.ledger_lines;
     draft.gst = Some(Box::new(built.stored));
-    draft.number = Some(format!("V/{id}"));
+    draft.number = Some(format!("V/{id}").into());
     draft.date = on;
     draft.id = VoucherId(id);
     api.execute(Command::PostVoucher(draft))
@@ -115,7 +115,7 @@ fn physical(id: u64, on: Date, lines: Vec<InventoryLine>) -> Voucher {
     Voucher {
         id: VoucherId(id),
         type_id: vtype(BaseVoucherKind::PhysicalStock),
-        number: Some(format!("PS/{id}")),
+        number: Some(format!("PS/{id}").into()),
         series: None,
         date: on,
         supply_date: None,

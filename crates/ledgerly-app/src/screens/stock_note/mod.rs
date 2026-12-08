@@ -428,7 +428,7 @@ impl StockNoteScreen {
                 self.new_batches = batches;
                 // A number typed in the box is the note's; an untouched prefill is left to the
                 // engine (round s40).
-                v.number = self.number.typed(self.alteration.is_some());
+                v.number = self.number.typed(self.alteration.is_some()).map(Into::into);
                 self.outbox = Some(match &self.alteration {
                     Some(a) => stock_alter::merged(&a.stored, &v),
                     None => v,

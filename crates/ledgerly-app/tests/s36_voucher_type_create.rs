@@ -243,7 +243,7 @@ fn a_created_type_numbers_its_vouchers_in_its_own_series() {
         .vouchers
         .values()
         .filter(|v| v.type_id == new_type.id)
-        .map(|v| v.number.clone())
+        .map(|v| v.number.as_deref().map(str::to_owned))
         .collect();
     assert_eq!(numbers, vec![Some("AJ/001".to_owned())]);
 }

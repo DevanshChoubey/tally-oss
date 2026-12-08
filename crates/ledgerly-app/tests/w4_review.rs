@@ -194,7 +194,7 @@ fn setup_with(name: &str, with_proposal: bool, number: Option<&str>) -> Api {
     ))));
     if with_proposal {
         let mut receipt = receipt();
-        receipt.number = number.map(str::to_owned);
+        receipt.number = number.map(str::to_owned).map(Into::into);
         ok(api.execute(Command::PostVoucher(receipt)));
         match api
             .import_bank_statement(STATEMENT.as_bytes(), "generic-mt940", BANK)

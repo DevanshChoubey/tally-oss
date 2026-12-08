@@ -105,7 +105,7 @@ fn show_prints_what_the_api_reports() {
 fn cancel_by_type_and_number_keeps_the_number_and_zeroes_the_amount() {
     let (_dir, file) = company();
     let (v, type_name) = a_payment(&file);
-    let number = v.number.clone().unwrap();
+    let number = v.number.as_deref().unwrap().to_owned();
     let run = ledgerly(&[
         "voucher",
         "cancel",

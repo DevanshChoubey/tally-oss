@@ -293,7 +293,7 @@ fn voucher(id: u64, type_id: VoucherTypeId, mode: VoucherMode, on: Date) -> Vouc
     Voucher {
         id: VoucherId(id),
         type_id,
-        number: Some(id.to_string()),
+        number: Some(id.to_string().into()),
         series: None,
         date: on,
         supply_date: None,

@@ -211,7 +211,7 @@ fn name_the_vouchers(b: &mut Books) {
     for (v, ty, number) in [(1, 1, "SI/0001"), (2, 2, "PB/0001")] {
         if let Some(x) = b.vouchers.get_mut(&VoucherId(v)) {
             x.type_id = VoucherTypeId(ty);
-            x.number = Some(number.to_owned());
+            x.number = Some(number.to_owned().into());
         }
     }
     b.masters.units.insert(
