@@ -300,3 +300,9 @@ Coordinator ruling (2026-12-07): a table that scrolls sideways keeps the ledger'
 | App screen or state | Mock state | Status |
 |---|---|---|
 | Daily Breakup of Ledger: Ctrl+F6 on a month of the Ledger Monthly Summary (or on the ledger's vouchers); each day's Debit, Credit and Closing Balance after the opening; Enter opens a day | balance-sheet.ledger-daily | built (s41_tb_auto_column, rp5_ledger; app capture) |
+| Ledger Monthly Summary, Auto Column: Alt+N lists None (the months) and Quarterly | balance-sheet.ledger-monthly-auto-column | built (s41_tb_auto_column; app capture) |
+| Ledger Monthly Summary, Quarterly: the Closing Balance at each quarter's end, side by side | balance-sheet.ledger-quarterly | built (s41_tb_auto_column, rp5_ledger; app capture) |
+| Ledger Monthly Summary, F12 Show Total Column (No or Yes) | balance-sheet.ledger-quarterly-configure | built (s41_tb_auto_column; app capture) |
+| Ledger Monthly Summary, Quarterly with the Total column (the total of the quarters' closing balances) | balance-sheet.ledger-quarterly-total | built (s41_tb_auto_column, rp5_ledger; app capture) |
+| Daily Breakup, F12 Show Highest Balance & Lowest Balance (No or Yes) | balance-sheet.ledger-daily-configure | built (s41_tb_auto_column; app capture) |
+| Daily Breakup with the highest and lowest balance, every tied day named | balance-sheet.ledger-daily-highlow | built (s41_tb_auto_column, rp5_ledger; app capture) |

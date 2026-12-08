@@ -90,21 +90,30 @@ impl AutoColumn {
         self.list = None;
     }
 
-    /// Opens the list if Alt+N asked for it.
-    pub(super) fn open(&mut self) {
+    /// Opens the list if Alt+N asked for it. On a ledger's summary (`ledger`, round s57) the
+    /// list is None (the months) and Quarterly, the one choice the Cash/Bank Book page names
+    /// (<https://help.tallysolutions.com/cash-bank-book-tally/>, read 2026-12-08: "Press Alt+N
+    /// (Auto Column) and select Quarterly").
+    pub(super) fn open(&mut self, ledger: bool) {
         if !std::mem::take(&mut self.wanted) {
             return;
         }
-        self.list = Some(
-            [
+        let choices: &[AutoColumns] = if ledger {
+            &[AutoColumns::None, AutoColumns::Quarterly]
+        } else {
+            &[
                 AutoColumns::None,
                 AutoColumns::Daily,
                 AutoColumns::Monthly,
                 AutoColumns::Quarterly,
             ]
-            .into_iter()
-            .map(|c| PickOption::new(c, i18n::lit(c.label())))
-            .collect(),
+        };
+        self.list = Some(
+            choices
+                .iter()
+                .copied()
+                .map(|c| PickOption::new(c, i18n::lit(c.label())))
+                .collect(),
         );
         self.focus_pending = true;
     }
@@ -139,6 +148,15 @@ impl ReportViewScreen {
         self.auto_column.is_open()
     }
 
+    /// The choices of the open Alt+N list, in order; empty when it is closed.
+    #[must_use]
+    pub fn auto_column_choices(&self) -> Vec<AutoColumns> {
+        self.auto_column
+            .list
+            .as_ref()
+            .map_or_else(Vec::new, |list| list.iter().map(|o| o.value).collect())
+    }
+
     /// The columns Auto Column shows.
     #[must_use]
     pub fn auto_columns(&self) -> AutoColumns {
@@ -152,7 +170,24 @@ impl ReportViewScreen {
         let Some(run) = self.worker.as_mut() else {
             return;
         };
-        match columns.spec(run.engine.period) {
+        // Round s57: on a ledger's summary None is the months and Quarterly the period's
+        // quarters; the list offers nothing else there.
+        let ledger = matches!(
+            super::ledger_layout(&run.engine),
+            Some(super::LedgerLayout::Monthly | super::LedgerLayout::Quarterly)
+        );
+        let spec = match columns {
+            AutoColumns::None if ledger => Ok(ColumnSpec::Monthly),
+            AutoColumns::Daily | AutoColumns::Monthly if ledger => Err(format!(
+                "a ledger's summary has no {} columns",
+                columns.label()
+            )),
+            AutoColumns::None
+            | AutoColumns::Daily
+            | AutoColumns::Monthly
+            | AutoColumns::Quarterly => columns.spec(run.engine.period),
+        };
+        match spec {
             Ok(spec) => run.engine.columns = spec,
             Err(reason) => {
                 self.fail(reason);
@@ -177,6 +212,8 @@ impl ReportViewScreen {
             run.engine.kind = ReportKind::GroupLedgers(g);
         }
         self.auto_column.chosen = columns;
+        // Choosing closes the list, as choosing in it does.
+        self.auto_column.close();
         self.report = pending_report(params);
         self.lines = None;
         self.selected = 0;

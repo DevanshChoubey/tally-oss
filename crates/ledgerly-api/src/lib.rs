@@ -205,6 +205,7 @@ pub use ledgerly_reports::analysis::{
     AnalysisDrill, AnalysisKind, drill_params as analysis_drill_params,
 };
 pub use ledgerly_reports::budget_columns::UNSHOWN as BUDGET_UNSHOWN;
+pub use ledgerly_reports::ledger::{BalanceExtreme, BalanceExtremes, highest_and_lowest};
 pub use ledgerly_reports::outstanding::days_overdue;
 pub use ledgerly_reports::params::{day_periods, month_periods, quarter_periods};
 pub use ledgerly_reports::{

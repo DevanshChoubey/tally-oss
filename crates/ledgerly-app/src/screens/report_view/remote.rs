@@ -149,7 +149,10 @@ fn ledger_drill(from: &ReportKind, ledger: ledgerly_core::LedgerId) -> ReportKin
 pub(super) fn run_report(
     api: &Api,
     params: &ReportParams,
-) -> Result<Outcome<ViewReport>, ViewError> {
+) -> (
+    Result<Outcome<ViewReport>, ViewError>,
+    Option<Outcome<ledgerly_api::BalanceExtremes>>,
+) {
     // The balance sheet's default view lists each group with its sub-groups (the mock's
     // `balanceSheet()` view), which is neither of the engine's levels: the engine's `Condensed` is
     // primary groups only. So the screen asks for `Detailed` and drops the ledger rows below.
@@ -163,17 +166,27 @@ pub(super) fn run_report(
         params.clone()
     };
     match api.report(&asked) {
-        Err(e) => Err(ViewError::Source {
-            message: e.to_string(),
-        }),
-        Ok(Outcome::Unsupported(u)) => Ok(Outcome::Unsupported(u)),
+        Err(e) => (
+            Err(ViewError::Source {
+                message: e.to_string(),
+            }),
+            None,
+        ),
+        Ok(Outcome::Unsupported(u)) => (Ok(Outcome::Unsupported(u)), None),
         Ok(Outcome::Value(report)) => {
             let mut view = view_report(&report);
             if groups_only {
                 view.rows = groups_and_sub_groups(view.rows);
                 view.params.detail = ViewDetail::Condensed;
             }
-            Ok(Outcome::Value(view))
+            // Round s57: a ledger's daily breakup brings its highest and lowest balance, from
+            // this very report, so they can never belong to other days.
+            let extremes = matches!(report.params.kind, ReportKind::LedgerVouchers(_)).then(|| {
+                ledgerly_api::highest_and_lowest(&report).unwrap_or_else(|e| {
+                    Outcome::unsupported("highest and lowest balance", e.to_string())
+                })
+            });
+            (Ok(Outcome::Value(view)), extremes)
         }
     }
 }

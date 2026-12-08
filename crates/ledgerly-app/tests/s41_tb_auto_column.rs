@@ -990,3 +990,230 @@ fn the_daily_breakup_follows_a_new_period_twice() {
     );
     assert_eq!(daily.crumb(&tr), "Daily breakup");
 }
+
+// Round s57: the Ledger Monthly Summary's Auto Column (Quarterly) with Show Total Column, and the
+// Daily Breakup's Show Highest Balance & Lowest Balance. The Cash/Bank Book page
+// (<https://help.tallysolutions.com/cash-bank-book-tally/>, read 2026-12-08): "Press Alt+N (Auto
+// Column) and select Quarterly"; the summary "displays the Closing Balance of both the quarters
+// side-by-side"; "Set the Show Total Column to Yes if you want the total of Closing Balances to
+// appear"; on the Daily Breakup of Ledger, F12 "Show Highest Balance & Lowest Balance". Mock states
+// `balance-sheet.ledger-monthly-auto-column`, `.ledger-quarterly`, `.ledger-quarterly-configure`,
+// `.ledger-quarterly-total`, `.ledger-daily-configure`, `.ledger-daily-highlow`.
+
+fn shown_cells(screen: &ReportViewScreen, label: &str) -> Vec<ViewCell> {
+    screen
+        .shown_report()
+        .rows
+        .iter()
+        .find(|r| r.label == label)
+        .map_or_else(|| panic!("no row {label}"), |r| r.cells.clone())
+}
+
+fn has_key(screen: &ReportViewScreen, keys: &str) -> bool {
+    screen
+        .keys(&ledgerly_app::i18n::Tr::default())
+        .iter()
+        .any(|k| k.keys == keys)
+}
+
+/// The cash summary from April to July (two quarters: April to June, and July).
+fn summary_to_july(worker: &ApiWorker) -> ReportViewScreen {
+    let period = Period::new(date!(2026 - 04 - 01), date!(2026 - 07 - 31)).unwrap();
+    let screen = ReportViewScreen::worker(ReportSource::worker(cash_vouchers(period))).unwrap();
+    let mut monthly = screen.monthly_summary().unwrap();
+    settle(&mut monthly, worker);
+    monthly
+}
+
+#[test]
+fn quarterly_on_the_monthly_summary_shows_each_quarters_closing_and_the_total_when_set() {
+    let worker = ApiWorker::spawn(setup("s57_quarterly.ledgerly")).unwrap();
+    let mut monthly = summary_to_july(&worker);
+    assert!(
+        has_key(&monthly, "Alt+N"),
+        "the summary's key bar offers Alt+N"
+    );
+    monthly.set_auto_columns(AutoColumns::Quarterly);
+    settle(&mut monthly, &worker);
+    // provenance: derived. Cash: April Dr 10,000, 20 May rent of 3,000 out: Dr 7,000 at 30 June
+    // and still Dr 7,000 at 31 July. The Total column waits for Show Total Column.
+    assert_eq!(
+        monthly.shown_report().columns,
+        ["01-Apr-2026 to 30-Jun-2026", "01-Jul-2026 to 31-Jul-2026"]
+    );
+    assert_eq!(
+        shown_cells(&monthly, "Closing Balance"),
+        vec![dr(7_000), dr(7_000)]
+    );
+    assert!(has_key(&monthly, "F12"), "the quarterly summary offers F12");
+    monthly.set_show_total_column(true);
+    // provenance: derived. The total of the closing balances, as the page words it: 7,000 + 7,000.
+    assert_eq!(
+        monthly.shown_report().columns.last().map(String::as_str),
+        Some("Total")
+    );
+    assert_eq!(
+        shown_cells(&monthly, "Closing Balance"),
+        vec![dr(7_000), dr(7_000), dr(14_000)]
+    );
+    // Enter on the row opens the ledger's vouchers over the whole period in one column.
+    monthly.select(0);
+    let Some(Ok(params)) = monthly.selected_drill_params() else {
+        panic!("the closing balance opens no report");
+    };
+    assert_eq!(
+        (params.kind, params.columns),
+        (ReportKind::LedgerVouchers(CASH), ColumnSpec::Single)
+    );
+    // None brings the months back.
+    monthly.set_auto_columns(AutoColumns::None);
+    settle(&mut monthly, &worker);
+    assert_eq!(
+        cells(&monthly, "May 2026"),
+        vec![ViewCell::Empty, cr(3_000), dr(7_000)]
+    );
+    assert!(
+        !has_key(&monthly, "F12"),
+        "the months have nothing to configure"
+    );
+}
+
+#[test]
+fn alt_n_on_the_summary_lists_none_and_quarterly_and_f12_opens_the_option() {
+    let worker = ApiWorker::spawn(setup("s57_quarterly_keys.ledgerly")).unwrap();
+    let mut monthly = summary_to_july(&worker);
+    let mut app = AppCtx {
+        api: Some(worker),
+        ..AppCtx::default()
+    };
+    frames_until(
+        &mut monthly,
+        &mut app,
+        Some((Key::N, Modifiers::ALT)),
+        ReportViewScreen::auto_column_list_open,
+    );
+    assert_eq!(
+        monthly.auto_column_choices(),
+        vec![AutoColumns::None, AutoColumns::Quarterly]
+    );
+    let worker = app.api.take().unwrap();
+    monthly.set_auto_columns(AutoColumns::Quarterly);
+    settle(&mut monthly, &worker);
+    let mut app = AppCtx {
+        api: Some(worker),
+        ..AppCtx::default()
+    };
+    frames_until(
+        &mut monthly,
+        &mut app,
+        Some((Key::F12, Modifiers::NONE)),
+        ReportViewScreen::configure_list_open,
+    );
+    assert_eq!(monthly.configure_option(), Some("Show Total Column"));
+}
+
+#[test]
+fn the_daily_breakup_shows_the_highest_and_lowest_balance_when_set() {
+    let worker = ApiWorker::spawn(setup("s57_highlow.ledgerly")).unwrap();
+    let monthly = summary_on(&worker, "May 2026");
+    let mut daily = monthly.daily_breakup().unwrap();
+    settle(&mut daily, &worker);
+    assert!(has_key(&daily, "F12"), "the breakup offers F12");
+    let labels = |s: &ReportViewScreen| -> Vec<String> {
+        s.shown_report()
+            .rows
+            .iter()
+            .map(|r| r.label.clone())
+            .collect()
+    };
+    assert!(
+        !labels(&daily).iter().any(|l| l.starts_with("Highest")),
+        "off until set"
+    );
+    daily.set_show_highest_lowest(true);
+    // provenance: derived. Closings: 1 to 19 May Dr 10,000; 20 to 31 May Dr 7,000 (rent paid on
+    // the 20th). Every day of a tie is named.
+    let all = labels(&daily);
+    let highest = all
+        .iter()
+        .find(|l| l.starts_with("Highest Balance"))
+        .unwrap();
+    let lowest = all
+        .iter()
+        .find(|l| l.starts_with("Lowest Balance"))
+        .unwrap();
+    assert!(
+        highest.starts_with("Highest Balance · 01-May-2026, 02-May-2026"),
+        "{highest}"
+    );
+    assert!(highest.ends_with("19-May-2026"), "{highest}");
+    assert_eq!(highest.matches("-May-2026").count(), 19, "{highest}");
+    assert!(
+        lowest.starts_with("Lowest Balance · 20-May-2026,"),
+        "{lowest}"
+    );
+    assert!(lowest.ends_with("31-May-2026"), "{lowest}");
+    assert_eq!(
+        shown_cells(&daily, highest),
+        vec![ViewCell::Empty, ViewCell::Empty, dr(10_000)]
+    );
+    assert_eq!(
+        shown_cells(&daily, lowest),
+        vec![ViewCell::Empty, ViewCell::Empty, dr(7_000)]
+    );
+    // The engine's own report is untouched: the rows are added for the screen.
+    assert_eq!(daily.report().rows.len(), 32);
+}
+
+#[test]
+fn the_highest_and_lowest_follow_a_new_period_and_never_show_over_another() {
+    // provenance: derived. After F2 to 20 to 22 May every day closes on Dr 7,000, so both name
+    // all three days. While the new days are on their way the old ones stay on screen, and a
+    // highest or lowest shown then names only days the table shows.
+    let worker = ApiWorker::spawn(setup("s57_highlow_f2.ledgerly")).unwrap();
+    let monthly = summary_on(&worker, "May 2026");
+    let mut daily = monthly.daily_breakup().unwrap();
+    settle(&mut daily, &worker);
+    daily.set_show_highest_lowest(true);
+    daily.set_period(Period::new(date!(2026 - 05 - 20), date!(2026 - 05 - 22)).unwrap());
+    let named_days_are_shown = |s: &ReportViewScreen| {
+        let rows = &s.shown_report().rows;
+        rows.iter()
+            .filter_map(|r| {
+                r.label
+                    .strip_prefix("Highest Balance · ")
+                    .or_else(|| r.label.strip_prefix("Lowest Balance · "))
+            })
+            .flat_map(|days| days.split(", "))
+            .all(|day| rows.iter().any(|r| r.label == day))
+    };
+    assert!(
+        named_days_are_shown(&daily),
+        "while the new days are on their way"
+    );
+    settle(&mut daily, &worker);
+    assert!(named_days_are_shown(&daily), "once they arrive");
+    let days = "20-May-2026, 21-May-2026, 22-May-2026";
+    assert_eq!(
+        shown_cells(&daily, &format!("Highest Balance · {days}")),
+        vec![ViewCell::Empty, ViewCell::Empty, dr(7_000)]
+    );
+    assert_eq!(
+        shown_cells(&daily, &format!("Lowest Balance · {days}")),
+        vec![ViewCell::Empty, ViewCell::Empty, dr(7_000)]
+    );
+}
+
+#[test]
+fn the_quarterly_summary_reads_as_the_mocks_crumb() {
+    // provenance: derived, round s57: the mock's `balance-sheet.ledger-quarterly` keeps the
+    // summary's crumb, "Monthly summary".
+    let worker = ApiWorker::spawn(setup("s57_quarterly_crumb.ledgerly")).unwrap();
+    let mut monthly = summary_to_july(&worker);
+    monthly.set_auto_columns(AutoColumns::Quarterly);
+    settle(&mut monthly, &worker);
+    assert_eq!(
+        monthly.crumb(&ledgerly_app::i18n::Tr::default()),
+        "Monthly summary"
+    );
+}

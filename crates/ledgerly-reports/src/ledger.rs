@@ -318,8 +318,10 @@ pub fn ledger_vouchers(
     // day of the period, in order, is the Daily Breakup of Ledger. The other parameters are
     // checked as for the single column.
     let daily = is_daily_breakup(params)?;
+    // Round s57: the period's own quarters, in order, are the summary's Auto Column (Quarterly).
+    let quarterly = !daily && is_quarterly(params)?;
     let monthly = params.columns == ColumnSpec::Monthly || daily;
-    let checked = if monthly {
+    let checked = if monthly || quarterly {
         let mut single = params.clone();
         single.columns = ColumnSpec::Single;
         unsupported_params(&single, LEDGER_NAME)
@@ -350,10 +352,165 @@ pub fn ledger_vouchers(
     };
     // Stable sort: lines of one voucher keep their stored order.
     included.sort_by_key(|i| (i.posting.date, i.posting.voucher));
+    if quarterly {
+        return build_quarterly_summary(books, params, master, &included).map(Outcome::Value);
+    }
     if monthly {
         return build_monthly_summary(books, params, master, &included, daily).map(Outcome::Value);
     }
     build_ledger_report(books, params, master, &included).map(Outcome::Value)
+}
+
+/// One end of a Daily Breakup's balances: the balance and every day that closed on it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BalanceExtreme {
+    /// The day's closing balance.
+    pub balance: SignedAmount,
+    /// Every day of the breakup that closed on this balance, in date order.
+    pub days: Vec<Date>,
+}
+
+/// The highest and lowest closing balance of a Daily Breakup of Ledger (round s57).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BalanceExtremes {
+    /// The highest day's closing balance (a debit ranks above a credit).
+    pub highest: BalanceExtreme,
+    /// The lowest day's closing balance.
+    pub lowest: BalanceExtreme,
+}
+
+/// F12 "Show Highest Balance & Lowest Balance" on the Daily Breakup of Ledger (round s57): the
+/// highest and the lowest of its days' closing balances, each with every day that closed on it.
+///
+/// Source, read 2026-12-08: the Cash/Bank Book page
+/// (<https://help.tallysolutions.com/cash-bank-book-tally/>), "Daily Breakup of Ledgers": set
+/// "Show Highest Balance & Lowest Balance to Yes, to see the highest or lowest cash balance
+/// recorded in the month". The page does not say how balances rank or which day a tie names; ours:
+/// balances rank by their signed value, a debit above a credit (a credit cash balance is a negative
+/// one, shown in red), and every day of a tie is named. The opening balance is not a day of the
+/// breakup and takes no part. The figures are read from `report`, the engine's own breakup, so they
+/// can never belong to other days than the ones it shows.
+///
+/// # Errors
+/// [`ReportError::Invalid`] when `report` does not hold one row per day of its period after the
+/// opening balance, or a day's closing balance is not an amount; [`ReportError::Money`] on
+/// overflow. Any report but a Daily Breakup of Ledger is `Unsupported`.
+pub fn highest_and_lowest(report: &Report) -> Result<Outcome<BalanceExtremes>, ReportError> {
+    let what = "highest and lowest balance";
+    if !matches!(report.params.kind, ReportKind::LedgerVouchers(_))
+        || !is_daily_breakup(&report.params)?
+    {
+        return Ok(Outcome::unsupported(
+            what,
+            "shown on the Daily Breakup of Ledger only",
+        ));
+    }
+    let days = crate::params::day_periods(report.params.period)?;
+    let invalid = |reason: &str| ReportError::Invalid {
+        field: "report".to_string(),
+        reason: reason.to_string(),
+    };
+    let day_rows = report
+        .rows
+        .get(1..)
+        .filter(|rows| rows.len() == days.len())
+        .ok_or_else(|| invalid("the breakup does not hold one row per day of its period"))?;
+    let mut highest: Option<(Paise, Vec<Date>)> = None;
+    let mut lowest: Option<(Paise, Vec<Date>)> = None;
+    for (row, day) in day_rows.iter().zip(&days) {
+        let Some(Cell::Amount(closing)) = row.cells.get(2) else {
+            return Err(invalid("a day's closing balance is not an amount"));
+        };
+        let value = closing.to_signed()?;
+        for (slot, better) in [
+            (&mut highest, std::cmp::Ordering::Greater),
+            (&mut lowest, std::cmp::Ordering::Less),
+        ] {
+            match slot {
+                Some((best, named)) if value == *best => named.push(day.from()),
+                Some((best, _)) if value.cmp(best) != better => {}
+                Some(_) | None => *slot = Some((value, vec![day.from()])),
+            }
+        }
+    }
+    let extreme = |slot: Option<(Paise, Vec<Date>)>| -> Result<BalanceExtreme, ReportError> {
+        let (value, days) = slot.ok_or_else(|| invalid("the breakup has no day"))?;
+        Ok(BalanceExtreme {
+            balance: SignedAmount::from_signed(value)?,
+            days,
+        })
+    };
+    Ok(Outcome::Value(BalanceExtremes {
+        highest: extreme(highest)?,
+        lowest: extreme(lowest)?,
+    }))
+}
+
+/// Whether `params` asks for the Ledger Monthly Summary's Auto Column, Quarterly (round s57): a
+/// comparative layout whose periods are exactly the quarters of the financial year that the period
+/// touches, clipped to it, in order ([`crate::params::quarter_periods`]).
+fn is_quarterly(params: &ReportParams) -> Result<bool, ReportError> {
+    let ColumnSpec::Comparative(periods) = &params.columns else {
+        return Ok(false);
+    };
+    let fy = ledgerly_core::FinancialYear::containing(params.period.from())?;
+    Ok(*periods == crate::params::quarter_periods(params.period, fy)?)
+}
+
+/// The Ledger Monthly Summary with Auto Column, Quarterly (round s57): one column per quarter of
+/// the period holding the ledger's closing balance at the quarter's end, side by side, then a
+/// `Total` column, the total of those closing balances. One row, `Closing Balance`, which opens
+/// the ledger's vouchers.
+///
+/// Source, read 2026-12-08: the Cash/Bank Book page
+/// (<https://help.tallysolutions.com/cash-bank-book-tally/>), "Compare Data Using Cash/Bank
+/// Book": in the Ledger Monthly Summary "Press Alt+N (Auto Column) and select Quarterly"; "Set the
+/// Show Total Column to Yes if you want the total of Closing Balances to appear in the report";
+/// the screen "displays the Closing Balance of both the quarters side-by-side". The page names no
+/// other row; the total is the sum the page names, whatever a sum of balances means to the reader.
+/// The screen shows the `Total` column only when Show Total Column is Yes.
+fn build_quarterly_summary(
+    books: &Books,
+    params: &ReportParams,
+    master: &Ledger,
+    included: &[Included<'_>],
+) -> Result<Report, ReportError> {
+    let fy = ledgerly_core::FinancialYear::containing(params.period.from())?;
+    let quarters = crate::params::expand_columns(params, fy)?;
+    let mut balance = signed_amount(master.opening, "opening")?;
+    let mut rest = included.iter().peekable();
+    let mut cells = Vec::new();
+    let mut total = Paise::ZERO;
+    for quarter in &quarters {
+        let Some(period) = quarter.period else {
+            return Err(ReportError::Invalid {
+                field: "columns".to_string(),
+                reason: format!("quarter {} has no period", quarter.label),
+            });
+        };
+        while let Some(item) = rest.next_if(|i| i.posting.date <= period.to()) {
+            balance = balance.checked_add(item.signed)?;
+        }
+        total = total.checked_add(balance)?;
+        cells.push(Cell::Amount(SignedAmount::from_signed(balance)?));
+    }
+    cells.push(Cell::Amount(SignedAmount::from_signed(total)?));
+    let mut columns = quarters;
+    columns.push(column("Total"));
+    Ok(Report {
+        title: format!("Ledger Monthly Summary: {}", master.name),
+        params: params.clone(),
+        columns,
+        rows: vec![ReportRow {
+            key: Some(DrillKey::Ledger(master.id)),
+            label: "Closing Balance".to_string(),
+            depth: 0,
+            kind: RowKind::Ledger,
+            cells,
+        }],
+        totals: Vec::new(),
+        notes: ledger_notes(books, params),
+    })
 }
 
 /// Whether `params` asks for the Daily Breakup of Ledger (round s56): a comparative layout whose
