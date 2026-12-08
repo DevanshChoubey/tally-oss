@@ -771,8 +771,8 @@ impl Api {
             DeductorOffice::Government => {
                 return Ok(refused(
                     WHAT,
-                    "a government office's statement needs its AIN, ministry and book-entry \
-                     details, which are not recorded",
+                    "Form 138 of a Government office is not built: its Government fields and \
+                     its section code for Government employees were not read",
                 ));
             }
         }

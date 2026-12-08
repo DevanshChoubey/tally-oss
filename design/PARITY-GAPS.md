@@ -4424,9 +4424,42 @@ rate.
   is resident and which opted out of the new tax regime) are asked, none chosen until answered.
   The file is not validated here: it is to be checked with the file validation utility before
   filing. Form 16A is not built.
-- **FIX** the statement file of a government office (its AIN, ministry and book-entry
-  details are not recorded), of a non-resident collectee (Form 27EQ's non-resident fields), and
+- **FIXED (round s62)** the statement file of a Government office, Forms 26Q, 27Q, 27EQ and
+  144 (mock `tds.details-government`, `tds.challan-book-entry`): the TDS and TCS details record
+  its Annexure 4 category (Central or State Government, statutory body, autonomous body or local
+  authority of either), the State of a State one (field 54, Annexure 5, the same codes as
+  Annexure 1), the Annexure 3 ministry code and, for 99, its name (57, 58), PAO and DDO codes
+  (55, 56) and registration numbers (60, 61), and the AIN of its PAO, TO or CDDO (68). The file
+  writes each only where the format's rule column allows it, and refuses what the category
+  needs and lacks: PAO and DDO codes for the Central Government; the ministry for the Central
+  Government and its statutory and autonomous bodies (and none for a State Government, "for
+  other deductor type no value should be provided"); the State for a State category; the AIN
+  for a Central or State Government office depositing by book entry. An office depositing by
+  book entry (the s61 answer "without an income-tax challan") enters its transfer voucher on
+  the challan form: the Form 24G receipt number goes in challan field 16 (Form 144: 15), the
+  DDO serial number in 14 (Form 144: 17) and not the bank challan number (12), By Book entry
+  "Y" (37; Form 144 mode "B", 13) and no minor head (40: "mandatory ... if the deposit of tax
+  is through challan"; Form 144 23 "as marked on challan"). Form 144 has fillers where the
+  others have the PAO and DDO fields, so they are not written there. Sources: Protean file
+  formats Form 26Q v7.8, 27Q v7.5, 27EQ v6.9 and Form No. 144 v1.2 (tinpan.proteantech.in/
+  downloads/e-tds/, read 2026-12-08). Tests: `ledgerly-tds/tests/s62_government_statement.rs`,
+  `ledgerly-api/tests/s62_government_statement.rs`, `ledgerly-app/tests/
+  s62_government_statement_screen.rs`, `ledgerly-cli/tests/s62_government_statement_cli.rs`.
+- **NOT BUILT** the statement file of a Government office in Forms 140 and 143 (tax year
+  2026-27 on) and its Form 138: the Government fields of those formats were not read (their
+  sheets are not on file this round), so the file is refused rather than written from the
+  older forms' layout. Form 138 also needs its section code for Government employees.
+- **FIX** the statement file of a non-resident collectee (Form 27EQ's non-resident fields) and
   a correction statement: each is refused. Form 27Q and Form 144 are built (above).
+  Round s63: a wrong value is closed. The row builder wrote every TCS collectee as resident, so a
+  buyer whose address names another country was filed with 27EQ field 31 (and Form 143 field 11)
+  "N". A TCS row now takes its collectee's residence from the buyer's address as the file is
+  made (the TCS working keeps none): outside India is refused with the buyer's name, since field
+  32 (permanent establishment in India, mandatory with "Y") is not recorded; a country not on
+  the list is refused; India or no country stays "N". The collectees' confirmation does not
+  override the address. Recording the permanent-establishment answer and writing "Y" stays FIX
+  (`ledgerly-api/tests/s63_tcs_collectee_abroad.rs`; 27EQ v6.9 `File Format_R` rows 193-194,
+  tinpan.proteantech.in/downloads/e-tds/eTDS-download-regular.html, read 2026-12-08).
   Round s32 audit: the fields are in the file formats; recording them is our own feature, not a
   missing source; it waits for a round.
 - **NOT BUILT** a director's remuneration row in Form 26Q: Annexure 2 of the 26Q sheet

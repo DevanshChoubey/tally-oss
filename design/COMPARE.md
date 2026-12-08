@@ -1,6 +1,6 @@
 # App against mock
 
-1618 app captures are paired with a mock capture of the same theme and state id. SSIM is 1 for identical images; lower is a bigger difference, and the list runs worst first.
+1621 app captures are paired with a mock capture of the same theme and state id. SSIM is 1 for identical images; lower is a bigger difference, and the list runs worst first.
 
 | Theme | State | SSIM |
 | --- | --- | --- |
@@ -968,6 +968,7 @@
 | light | sales-invoice.no-gst-as-voucher | 0.7340 |
 | dark | purchase.reverse-charge-f12-yes | 0.7342 |
 | light | balance-sheet.group-auto-column | 0.7343 |
+| hc | tds.challan-book-entry | 0.7344 |
 | dark | payroll.attendance-voucher | 0.7345 |
 | hc | masters.ledger-detail | 0.7347 |
 | dark | payment.default | 0.7349 |
@@ -1097,6 +1098,7 @@
 | dark | stock-journal.multi-user | 0.7586 |
 | dark | masters.overseas-party | 0.7590 |
 | light | stock-note.validation-error | 0.7591 |
+| dark | tds.challan-book-entry | 0.7593 |
 | dark | stock-journal.default | 0.7601 |
 | dark | stock-note.alter | 0.7603 |
 | hc | cost-centres.default | 0.7607 |
@@ -1130,6 +1132,7 @@
 | light | order.purchase-order | 0.7646 |
 | dark | stock-note.receipt-note | 0.7646 |
 | hc | forex.ledger | 0.7647 |
+| light | tds.challan-book-entry | 0.7648 |
 | light | ai.purchase-bill.cloud-declined | 0.7648 |
 | dark | order.purchase-order | 0.7651 |
 | dark | stock-note.order-nos | 0.7651 |
@@ -13191,6 +13194,18 @@ SSIM 0.7343
 </tr>
 </table>
 
+## hc / tds.challan-book-entry
+
+SSIM 0.7344
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/hc/tds.challan-book-entry.webp" width="480" alt="mock hc tds.challan-book-entry"></td>
+<td><img src="app-captures/hc/tds.challan-book-entry.webp" width="480" alt="app hc tds.challan-book-entry"></td>
+</tr>
+</table>
+
 ## dark / payroll.attendance-voucher
 
 SSIM 0.7345
@@ -14739,6 +14754,18 @@ SSIM 0.7591
 </tr>
 </table>
 
+## dark / tds.challan-book-entry
+
+SSIM 0.7593
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/dark/tds.challan-book-entry.webp" width="480" alt="mock dark tds.challan-book-entry"></td>
+<td><img src="app-captures/dark/tds.challan-book-entry.webp" width="480" alt="app dark tds.challan-book-entry"></td>
+</tr>
+</table>
+
 ## dark / stock-journal.default
 
 SSIM 0.7601
@@ -15132,6 +15159,18 @@ SSIM 0.7647
 <tr>
 <td><img src="mock-v2/captures/states/hc/forex.ledger.webp" width="480" alt="mock hc forex.ledger"></td>
 <td><img src="app-captures/hc/forex.ledger.webp" width="480" alt="app hc forex.ledger"></td>
+</tr>
+</table>
+
+## light / tds.challan-book-entry
+
+SSIM 0.7648
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/light/tds.challan-book-entry.webp" width="480" alt="mock light tds.challan-book-entry"></td>
+<td><img src="app-captures/light/tds.challan-book-entry.webp" width="480" alt="app light tds.challan-book-entry"></td>
 </tr>
 </table>
 

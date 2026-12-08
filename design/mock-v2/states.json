@@ -1222,7 +1222,7 @@
    "kind": "happy",
    "hash": "screen=tds&state=details-government",
    "title": "TDS details of a Government office",
-   "description": "The TDS details with the office set to Government: how the office deposits the tax is asked (not answered, without an income-tax challan, or with one). Without a challan the tax is due the same day it is deducted or collected; with one, within seven days after the month, March included (r.30(1), r.37CA(1), r.218(1)). Until answered, due dates are not worked out."
+   "description": "The TDS details with the office set to Government: how the office deposits the tax is asked (not answered, without an income-tax challan, or with one). Without a challan the tax is due the same day it is deducted or collected; with one, within seven days after the month, March included (r.30(1), r.37CA(1), r.218(1)). Until answered, due dates are not worked out. For the statement file the office also gives its category (Central or State Government, a statutory body, an autonomous body or a local authority of either), the State of a State one, its ministry code, PAO and DDO codes and registration numbers, and the AIN of its PAO, TO or CDDO; a statement is refused while one the file needs is missing."
   },
   {
    "id": "tds.not-enabled",
@@ -1236,7 +1236,7 @@
    "kind": "happy",
    "hash": "screen=tds&state=role",
    "title": "TDS role of a ledger",
-   "description": "Enter on a ledger of the Company and ledgers tab: its TDS role and the deductee type or nature of payment, chosen from lists, and for a deductee its age (not recorded, a date of birth, or not an individual) whether it was a specified person under s.206AB in 2024-25 and, asked apart, in 2023-24 (each not answered, no or yes), and the answers read for a party whose address is outside India (s.195): whether a treaty rate is claimed, whether the year's sums stay within the first surcharge threshold and the kind of income (here Other income just chosen, not yet saved); Ctrl+A saves it, keeping the ledger's lower-deduction certificates."
+   "description": "Enter on a ledger of the Company and ledgers tab: its TDS role and the deductee type or nature of payment, chosen from lists, and for a deductee its age (not recorded, a date of birth, or not an individual) whether it was a specified person in 2024-25 under s.206AB (not answered, no or yes), and the answers read for a party whose address is outside India (s.195): whether a treaty rate is claimed, whether the year's sums stay within the first surcharge threshold and the kind of income (here Other income just chosen, not yet saved); Ctrl+A saves it, keeping the ledger's lower-deduction certificates."
   },
   {
    "id": "tds.role-specified",
@@ -1257,7 +1257,7 @@
    "kind": "happy",
    "hash": "screen=tds&state=tcs-role",
    "title": "TCS role of a ledger",
-   "description": "Enter on Mula Scrap Traders in the TCS details: its TCS role and collectee type, and whether its receipts collect TCS on the sale of goods (not applicable, collect at receipt, or the buyer deducts TDS), and whether it was a specified person under s.206CCA in 2024-25 and, asked apart, in 2023-24 (each not answered, no or yes); Ctrl+A saves it, keeping the declaration and lower-collection certificates."
+   "description": "Enter on Mula Scrap Traders in the TCS details: its TCS role and collectee type, and whether its receipts collect TCS on the sale of goods (not applicable, collect at receipt, or the buyer deducts TDS), and whether it was a specified person in 2024-25 under s.206CCA (not answered, no or yes); Ctrl+A saves it, keeping the declaration and lower-collection certificates."
   },
   {
    "id": "tds.challans",
@@ -1272,6 +1272,13 @@
    "hash": "screen=tds&state=challan-reconcile",
    "title": "TDS challan details of a payment",
    "description": "Enter on a pending payment: its BSR code, challan number and date, and the cheque or demand draft when paid by one; Alt+R reconciles."
+  },
+  {
+   "id": "tds.challan-book-entry",
+   "kind": "happy",
+   "hash": "screen=tds&state=challan-book-entry",
+   "title": "TDS book entry of a Government office",
+   "description": "Enter on a pending payment of a Government office that deposits without an income-tax challan: the transfer voucher's Form 24G receipt number and DDO serial number from the Accounts Officer, and its date, in place of the bank's BSR code, challan number and date; Alt+R reconciles. The statement file writes them as a book entry."
   },
   {
    "id": "payroll.pay-sheet",

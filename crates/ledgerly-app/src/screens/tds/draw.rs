@@ -7,6 +7,7 @@ use ledgerly_api::tds::TaxKind;
 use ledgerly_api::tds::masters::ReceiptCollection;
 use ledgerly_api::tds::payment::PendingDeduction;
 use ledgerly_api::tds::reports::{OutstandingRow, ReturnData};
+use ledgerly_api::tds::rules::statement::GovernmentCategory;
 use ledgerly_api::tds::rules::{
     DeducteeType, DeductorOffice, DeductorStatus, NonResidentAnswers, NonResidentIncome, Regime,
     SurchargeBand,
@@ -1626,6 +1627,11 @@ impl TdsScreen {
                     );
                 },
             );
+            // Round s62: what the statement file of a Government office adds (batch header
+            // fields 54 to 61 and 68; mock `tds.details-government`).
+            if d.office == DeductorOffice::Government {
+                government_fields(ui, &tr, &mut d.government, clicked);
+            }
             ui.add_space(12.0);
             if button(
                 ui,
@@ -1911,7 +1917,7 @@ impl TdsScreen {
             },
             |ui| {
                 if self.challan_form.is_some() {
-                    self.challan_card(ui, &mut clicked);
+                    self.challan_card(ui, data, &mut clicked);
                 } else {
                     card(ui, |ui| {
                         title(ui, &tr.t("tds.chl.title"));
@@ -1931,10 +1937,36 @@ impl TdsScreen {
     }
 
     /// The challan form of a payment (mock `tds.challan-reconcile`).
-    fn challan_card(&mut self, ui: &mut Ui, clicked: &mut Vec<Cmd>) {
+    #[allow(
+        clippy::too_many_lines,
+        reason = "the challan form or the book-entry form, in the mock's order"
+    )]
+    fn challan_card(&mut self, ui: &mut Ui, shown: &TdsData, clicked: &mut Vec<Cmd>) {
         let tr = self.tr.clone();
+        // From the details being drawn: the screen's own feed is lent out while it draws.
+        let book_entry = super::is_book_entry(&shown.details);
         let Some(f) = &mut self.challan_form else {
             return;
+        };
+        // Round s62: a Government office that deposits by book entry quotes its transfer
+        // voucher, the Form 24G receipt number and DDO serial number from the Accounts Officer
+        // (mock `tds.challan-book-entry`).
+        let (title_key, bsr, bsr_hint, number, date) = if book_entry {
+            (
+                "tds.chl.book_title",
+                "tds.chl.receipt",
+                "tds.chl.receipt_hint",
+                "tds.chl.ddo_serial",
+                "tds.chl.voucher_date",
+            )
+        } else {
+            (
+                "tds.chl.form_title",
+                "tds.bsr",
+                "tds.chl.bsr_hint",
+                "tds.challan_no",
+                "tds.challan_date",
+            )
         };
         if f.focus {
             // The form opens with the keyboard in the BSR code, as Enter on a payment is followed
@@ -1943,50 +1975,66 @@ impl TdsScreen {
             f.focus = false;
         }
         card(ui, |ui| {
-            title(ui, &tr.tf("tds.chl.form_title", &[("payment", &f.label)]));
+            title(ui, &tr.tf(title_key, &[("payment", &f.label)]));
             ui.add_space(8.0);
             pair(
                 ui,
                 |ui| {
-                    field(ui, &tr.t("tds.bsr"), "chl-bsr", &mut f.bsr, "");
+                    field(ui, &tr.t(bsr), "chl-bsr", &mut f.bsr, "");
                     ui.add_space(4.0);
-                    para(ui, &tr.t("tds.chl.bsr_hint"), TEXT_META, tokens(ui).text_3);
+                    para(ui, &tr.t(bsr_hint), TEXT_META, tokens(ui).text_3);
                 },
-                |ui| field(ui, &tr.t("tds.challan_no"), "chl-no", &mut f.number, ""),
+                |ui| {
+                    field(ui, &tr.t(number), "chl-no", &mut f.number, "");
+                    if book_entry {
+                        ui.add_space(4.0);
+                        para(
+                            ui,
+                            &tr.t("tds.chl.ddo_serial_hint"),
+                            TEXT_META,
+                            tokens(ui).text_3,
+                        );
+                    }
+                },
             );
             ui.add_space(8.0);
             pair(
                 ui,
                 |ui| {
-                    field(ui, &tr.t("tds.challan_date"), "chl-date", &mut f.date, "");
+                    field(ui, &tr.t(date), "chl-date", &mut f.date, "");
                     ui.add_space(4.0);
                     para(ui, &tr.t("tds.chl.date_hint"), TEXT_META, tokens(ui).text_3);
                 },
                 |_| {},
             );
-            ui.add_space(8.0);
-            pair(
-                ui,
-                |ui| {
-                    field(ui, &tr.t("tds.chl.cheque"), "chl-cheque", &mut f.cheque, "");
-                    ui.add_space(4.0);
-                    para(
-                        ui,
-                        &tr.t("tds.chl.cheque_hint"),
-                        TEXT_META,
-                        tokens(ui).text_3,
-                    );
-                },
-                |ui| {
-                    field(
-                        ui,
-                        &tr.t("tds.chl.cheque_date"),
-                        "chl-cheque-date",
-                        &mut f.cheque_date,
-                        "",
-                    );
-                },
-            );
+            if book_entry {
+                ui.add_space(8.0);
+                para(ui, &tr.t("tds.chl.book_note"), TEXT_META, tokens(ui).text_3);
+            } else {
+                ui.add_space(8.0);
+                pair(
+                    ui,
+                    |ui| {
+                        field(ui, &tr.t("tds.chl.cheque"), "chl-cheque", &mut f.cheque, "");
+                        ui.add_space(4.0);
+                        para(
+                            ui,
+                            &tr.t("tds.chl.cheque_hint"),
+                            TEXT_META,
+                            tokens(ui).text_3,
+                        );
+                    },
+                    |ui| {
+                        field(
+                            ui,
+                            &tr.t("tds.chl.cheque_date"),
+                            "chl-cheque-date",
+                            &mut f.cheque_date,
+                            "",
+                        );
+                    },
+                );
+            }
             ui.add_space(12.0);
             ui.horizontal(|ui| {
                 if button(
@@ -2125,6 +2173,119 @@ fn non_resident_lists(ui: &mut Ui, tr: &Tr, now: NonResidentAnswers, clicked: &m
     }
     ui.add_space(4.0);
     para(ui, &tr.t("tds.role.nr_hint"), TEXT_META, tokens(ui).text_3);
+}
+
+/// A Government office's statement fields: its category (a list whose first choice is "Not
+/// answered"), the State of a State one, its ministry, PAO and DDO codes and registration
+/// numbers, and its AIN, each typed (round s62).
+#[allow(
+    clippy::too_many_lines,
+    reason = "the Government statement fields, in the mock's order"
+)]
+fn government_fields(ui: &mut Ui, tr: &Tr, g: &mut super::GovernmentForm, clicked: &mut Vec<Cmd>) {
+    ui.add_space(10.0);
+    let categories: Vec<Option<GovernmentCategory>> = std::iter::once(None)
+        .chain(GovernmentCategory::ALL.into_iter().map(Some))
+        .collect();
+    let names: Vec<String> = categories
+        .iter()
+        .map(|c| match c {
+            None => tr.t("tds.details.buyer_unanswered"),
+            Some(GovernmentCategory::Central) => tr.t("tds.gov.central"),
+            Some(GovernmentCategory::State) => tr.t("tds.gov.state"),
+            Some(GovernmentCategory::StatutoryCentral) => tr.t("tds.gov.statutory_central"),
+            Some(GovernmentCategory::StatutoryState) => tr.t("tds.gov.statutory_state"),
+            Some(GovernmentCategory::AutonomousCentral) => tr.t("tds.gov.autonomous_central"),
+            Some(GovernmentCategory::AutonomousState) => tr.t("tds.gov.autonomous_state"),
+            Some(GovernmentCategory::LocalCentral) => tr.t("tds.gov.local_central"),
+            Some(GovernmentCategory::LocalState) => tr.t("tds.gov.local_state"),
+        })
+        .collect();
+    let names: Vec<&str> = names.iter().map(String::as_str).collect();
+    let at = categories
+        .iter()
+        .position(|c| *c == g.category)
+        .unwrap_or(0);
+    if let Some(i) = plist(ui, &tr.t("tds.gov.category"), &names, at)
+        && let Some(c) = categories.get(i)
+    {
+        clicked.push(Cmd::SetGovernmentCategory(*c));
+    }
+    ui.add_space(8.0);
+    let state = super::typed_state(&g.state);
+    pair(
+        ui,
+        |ui| {
+            field(
+                ui,
+                &tr.t("tds.gov.state_code"),
+                "gov-state",
+                &mut g.state,
+                "",
+            );
+            ui.add_space(4.0);
+            let hint = match state {
+                Ok(Some(s)) => s.name().to_owned(),
+                Ok(None) | Err(()) => tr.t("tds.gov.state_hint"),
+            };
+            para(ui, &hint, TEXT_META, tokens(ui).text_3);
+        },
+        |ui| {
+            field(
+                ui,
+                &tr.t("tds.gov.ministry"),
+                "gov-ministry",
+                &mut g.ministry,
+                "",
+            );
+            ui.add_space(4.0);
+            para(
+                ui,
+                &tr.t("tds.gov.ministry_hint"),
+                TEXT_META,
+                tokens(ui).text_3,
+            );
+        },
+    );
+    ui.add_space(8.0);
+    field(
+        ui,
+        &tr.t("tds.gov.ministry_other"),
+        "gov-ministry-other",
+        &mut g.ministry_other,
+        "",
+    );
+    for (left, left_id, right, right_id, a, b) in [
+        (
+            "tds.gov.pao_code",
+            "gov-pao",
+            "tds.gov.pao_registration",
+            "gov-pao-reg",
+            &mut g.pao_code,
+            &mut g.pao_registration,
+        ),
+        (
+            "tds.gov.ddo_code",
+            "gov-ddo",
+            "tds.gov.ddo_registration",
+            "gov-ddo-reg",
+            &mut g.ddo_code,
+            &mut g.ddo_registration,
+        ),
+    ] {
+        ui.add_space(8.0);
+        pair(
+            ui,
+            |ui| field(ui, &tr.t(left), left_id, a, ""),
+            |ui| field(ui, &tr.t(right), right_id, b, ""),
+        );
+    }
+    ui.add_space(8.0);
+    field(ui, &tr.t("tds.gov.ain"), "gov-ain", &mut g.ain, "");
+    ui.add_space(4.0);
+    para(ui, &tr.t("tds.gov.ain_hint"), TEXT_META, tokens(ui).text_3);
+    ui.add_space(4.0);
+    para(ui, &tr.t("tds.gov.needs"), TEXT_META, tokens(ui).text_3);
 }
 
 /// Room the statement card's title and first field take, in points.

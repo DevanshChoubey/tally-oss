@@ -14,11 +14,12 @@ use anyhow::{Context, anyhow};
 use clap::{Args, Subcommand, ValueEnum};
 use ledgerly_api::tds::TaxKind;
 use ledgerly_api::tds::masters::{
-    DeductorDetails, DeductorIncomeTax, GoodsCertificate, NatureCertificate, ReceiptCollection,
-    StatementContact, TcsLedgerRole, TdsLedgerRole,
+    DeductorDetails, DeductorIncomeTax, GoodsCertificate, GovernmentDetails, NatureCertificate,
+    ReceiptCollection, StatementContact, TcsLedgerRole, TdsLedgerRole,
 };
 use ledgerly_api::tds::payment::{ChallanDetails, ChequeDetails};
 use ledgerly_api::tds::reports::{Outstandings, ReturnData};
+use ledgerly_api::tds::rules::statement::GovernmentCategory;
 use ledgerly_api::tds::rules::{
     DeducteeType, DeductionStatus, DeductorOffice, DeductorStatus, LowerCertificate,
     NonResidentAnswers, NonResidentIncome, PayeeAge, RateBasis, SurchargeBand, TcsNature,
@@ -186,6 +187,123 @@ pub(crate) struct DeductorArgs {
     contact: ContactArgs,
     #[command(flatten)]
     income_tax: IncomeTaxArgs,
+    #[command(flatten)]
+    government: GovernmentArgs,
+}
+
+/// A Government office's category (Annexure 4 of the statement file formats).
+#[derive(Debug, Clone, Copy, ValueEnum)]
+pub(crate) enum GovernmentCategoryFlag {
+    /// Central Government (A).
+    Central,
+    /// State Government (S).
+    State,
+    /// Statutory body of the Central Government (D).
+    StatutoryCentral,
+    /// Statutory body of a State Government (E).
+    StatutoryState,
+    /// Autonomous body of the Central Government (G).
+    AutonomousCentral,
+    /// Autonomous body of a State Government (H).
+    AutonomousState,
+    /// Local authority of the Central Government (L).
+    LocalCentral,
+    /// Local authority of a State Government (N).
+    LocalState,
+}
+
+impl GovernmentCategoryFlag {
+    const fn category(self) -> GovernmentCategory {
+        match self {
+            GovernmentCategoryFlag::Central => GovernmentCategory::Central,
+            GovernmentCategoryFlag::State => GovernmentCategory::State,
+            GovernmentCategoryFlag::StatutoryCentral => GovernmentCategory::StatutoryCentral,
+            GovernmentCategoryFlag::StatutoryState => GovernmentCategory::StatutoryState,
+            GovernmentCategoryFlag::AutonomousCentral => GovernmentCategory::AutonomousCentral,
+            GovernmentCategoryFlag::AutonomousState => GovernmentCategory::AutonomousState,
+            GovernmentCategoryFlag::LocalCentral => GovernmentCategory::LocalCentral,
+            GovernmentCategoryFlag::LocalState => GovernmentCategory::LocalState,
+        }
+    }
+}
+
+/// What the statement file of a Government office adds (round s62); each given flag replaces
+/// what is stored.
+#[derive(Debug, Args)]
+pub(crate) struct GovernmentArgs {
+    /// The office's category, for the statement file.
+    #[arg(long, value_enum)]
+    government_category: Option<GovernmentCategoryFlag>,
+    /// The State of a State Government office, statutory body, autonomous body or local
+    /// authority, by its two-digit GST state code.
+    #[arg(long)]
+    government_state: Option<u8>,
+    /// The ministry code of the file formats' Annexure 3, such as 46 for Railways.
+    #[arg(long)]
+    ministry: Option<String>,
+    /// The ministry's name, for code 99 (Others).
+    #[arg(long)]
+    ministry_other: Option<String>,
+    /// PAO code.
+    #[arg(long)]
+    pao_code: Option<String>,
+    /// PAO registration number.
+    #[arg(long)]
+    pao_registration: Option<String>,
+    /// DDO code.
+    #[arg(long)]
+    ddo_code: Option<String>,
+    /// DDO registration number.
+    #[arg(long)]
+    ddo_registration: Option<String>,
+    /// Accounts Office Identification Number of the PAO, TO or CDDO.
+    #[arg(long)]
+    ain: Option<String>,
+}
+
+impl GovernmentArgs {
+    fn any(&self) -> bool {
+        self.government_category.is_some()
+            || self.government_state.is_some()
+            || [
+                &self.ministry,
+                &self.ministry_other,
+                &self.pao_code,
+                &self.pao_registration,
+                &self.ddo_code,
+                &self.ddo_registration,
+                &self.ain,
+            ]
+            .iter()
+            .any(|v| v.is_some())
+    }
+
+    /// `g` with the given flags applied; refused when the State is not a GST state code.
+    fn apply(&self, g: &mut GovernmentDetails) -> Result<(), ExitCode> {
+        if let Some(c) = self.government_category {
+            g.category = Some(c.category());
+        }
+        if let Some(code) = self.government_state {
+            let Ok(state) = StateCode::new(code) else {
+                return Err(refuse("Government state", "not a GST state code"));
+            };
+            g.state = Some(state);
+        }
+        for (slot, v) in [
+            (&mut g.ministry, &self.ministry),
+            (&mut g.ministry_other, &self.ministry_other),
+            (&mut g.pao_code, &self.pao_code),
+            (&mut g.pao_registration, &self.pao_registration),
+            (&mut g.ddo_code, &self.ddo_code),
+            (&mut g.ddo_registration, &self.ddo_registration),
+            (&mut g.ain, &self.ain),
+        ] {
+            if let Some(v) = v {
+                v.trim().clone_into(slot);
+            }
+        }
+        Ok(())
+    }
 }
 
 /// The deductor's other income tax details; each given flag replaces what is stored.
@@ -226,6 +344,7 @@ impl IncomeTaxArgs {
 /// The yes/no answers of `tds deductor`, checked against the tax they belong to.
 struct DeductorAnswers<'a> {
     income_tax: &'a IncomeTaxArgs,
+    government: &'a GovernmentArgs,
     bank: Option<bool>,
     government_challan: Option<bool>,
     buyer: Option<(i32, bool)>,
@@ -235,13 +354,15 @@ struct DeductorAnswers<'a> {
 impl DeductorAnswers<'_> {
     fn any(&self) -> bool {
         self.income_tax.any()
+            || self.government.any()
             || self.bank.is_some()
             || self.government_challan.is_some()
             || self.buyer.is_some()
             || self.seller.is_some()
     }
 
-    fn apply(&self, details: &mut DeductorDetails) {
+    fn apply(&self, details: &mut DeductorDetails) -> Result<(), ExitCode> {
+        self.government.apply(&mut details.government)?;
         self.income_tax.apply(&mut details.income_tax);
         if let Some((year, answer)) = self.buyer {
             details.buyer_years.insert(year, answer);
@@ -255,6 +376,7 @@ impl DeductorAnswers<'_> {
         if let Some(challan) = self.government_challan {
             details.government_challan = Some(challan);
         }
+        Ok(())
     }
 }
 
@@ -290,11 +412,47 @@ fn deductor_answers(a: &DeductorArgs, kind: TaxKind) -> Result<DeductorAnswers<'
     }
     Ok(DeductorAnswers {
         income_tax: &a.income_tax,
+        government: &a.government,
         bank: a.bank.map(YesNo::yes),
         government_challan: a.government_challan.map(YesNo::yes),
         buyer,
         seller,
     })
+}
+
+/// A Government office's statement fields, one per line, each "not given" while empty.
+fn print_government(g: &GovernmentDetails) {
+    let category = g.category.map_or("not answered", |c| match c {
+        GovernmentCategory::Central => "Central Government",
+        GovernmentCategory::State => "State Government",
+        GovernmentCategory::StatutoryCentral => "statutory body (Central Govt.)",
+        GovernmentCategory::StatutoryState => "statutory body (State Govt.)",
+        GovernmentCategory::AutonomousCentral => "autonomous body (Central Govt.)",
+        GovernmentCategory::AutonomousState => "autonomous body (State Govt.)",
+        GovernmentCategory::LocalCentral => "local authority (Central Govt.)",
+        GovernmentCategory::LocalState => "local authority (State Govt.)",
+    });
+    println!("government category\t{category}");
+    let state = g
+        .state
+        .map_or_else(|| "not given".to_owned(), |s| s.name().to_owned());
+    println!("government state\t{state}");
+    for (label, v) in [
+        ("ministry code", &g.ministry),
+        ("ministry name (others)", &g.ministry_other),
+        ("PAO code", &g.pao_code),
+        ("PAO registration number", &g.pao_registration),
+        ("DDO code", &g.ddo_code),
+        ("DDO registration number", &g.ddo_registration),
+        ("AIN", &g.ain),
+    ] {
+        let v = if v.is_empty() {
+            "not given"
+        } else {
+            v.as_str()
+        };
+        println!("{label}\t{v}");
+    }
 }
 
 /// The statement contact details; each given flag replaces what is stored.
@@ -813,6 +971,10 @@ fn ledger_name(books: &Books, id: LedgerId) -> String {
         .map_or_else(|| format!("ledger {}", id.0), |l| l.name.clone())
 }
 
+#[allow(
+    clippy::too_many_lines,
+    reason = "the deductor answers in the order the help lists them, then the Government details"
+)]
 fn deductor(a: &DeductorArgs) -> anyhow::Result<ExitCode> {
     let kind = a.tax.kind();
     let any_flag = a.tan.is_some()
@@ -845,7 +1007,9 @@ fn deductor(a: &DeductorArgs) -> anyhow::Result<ExitCode> {
         if let Err(code) = a.contact.apply(&mut details.statement) {
             return Ok(code);
         }
-        answers.apply(&mut details);
+        if let Err(code) = answers.apply(&mut details) {
+            return Ok(code);
+        }
         take!(api.set_deductor_details(kind, Some(&details))?);
         println!("{} details saved", kind.label());
         return Ok(ExitCode::SUCCESS);
@@ -861,14 +1025,15 @@ fn deductor(a: &DeductorArgs) -> anyhow::Result<ExitCode> {
     let Some(status) = DeductorStatus::from_code(status) else {
         return Ok(refuse("Deductor status", "not a known status code"));
     };
-    let (contact, buyer_years, seller_years, bank, government_challan, income_tax) = stored
-        .map_or_else(Default::default, |d| {
+    let (contact, buyer_years, seller_years, bank, government_challan, government, income_tax) =
+        stored.map_or_else(Default::default, |d| {
             (
                 d.statement,
                 d.buyer_years,
                 d.seller_years,
                 d.bank,
                 d.government_challan,
+                d.government,
                 d.income_tax,
             )
         });
@@ -883,12 +1048,15 @@ fn deductor(a: &DeductorArgs) -> anyhow::Result<ExitCode> {
         statement: contact,
         bank,
         government_challan,
+        government,
         income_tax,
     };
     if let Err(code) = a.contact.apply(&mut details.statement) {
         return Ok(code);
     }
-    answers.apply(&mut details);
+    if let Err(code) = answers.apply(&mut details) {
+        return Ok(code);
+    }
     take!(api.set_deductor_details(kind, Some(&details))?);
     println!("{} details saved", kind.label());
     Ok(ExitCode::SUCCESS)
@@ -920,6 +1088,7 @@ fn show_deductor(api: &Api, kind: TaxKind) -> anyhow::Result<()> {
                     Some(false) => "without an income-tax challan",
                 };
                 println!("government office deposits\t{how}");
+                print_government(&d.government);
             }
             println!("responsible person\t{}", d.responsible_name);
             println!("designation\t{}", d.responsible_designation);

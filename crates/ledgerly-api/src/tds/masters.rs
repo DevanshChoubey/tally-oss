@@ -15,7 +15,7 @@ use ledgerly_model::TaxLedgerKind;
 use ledgerly_store::Event;
 use ledgerly_tds::{
     DeducteeType, DeductorOffice, DeductorStatus, LowerCertificate, NonResidentAnswers, PayeeAge,
-    TcsNature, TdsNature,
+    TcsNature, TdsNature, statement::GovernmentCategory,
 };
 use serde::{Deserialize, Serialize};
 
@@ -27,6 +27,33 @@ use crate::facade::Api;
 pub const TDS_DEDUCTOR_KEY: &str = "tds.deductor";
 /// Setting key of the company's TCS collector details.
 pub const TCS_COLLECTOR_KEY: &str = "tcs.collector";
+/// What the statement file of a Government office adds to the batch header (Forms 26Q, 27Q and
+/// 27EQ fields 54 to 61 and 68, Form 144 fields 54, 57, 58 and 68; tinpan.proteantech.in file
+/// formats). Each is as typed; the statement refuses what its category needs and lacks.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct GovernmentDetails {
+    /// Annexure 4 category; `None` while not answered.
+    pub category: Option<GovernmentCategory>,
+    /// The State of a State Government office, statutory body, autonomous body or local
+    /// authority.
+    pub state: Option<StateCode>,
+    /// Annexure 3 ministry code, such as 46 for Railways; empty when not given.
+    pub ministry: String,
+    /// The ministry's name for code 99 (Others).
+    pub ministry_other: String,
+    /// PAO code.
+    pub pao_code: String,
+    /// PAO registration number.
+    pub pao_registration: String,
+    /// DDO code.
+    pub ddo_code: String,
+    /// DDO registration number.
+    pub ddo_registration: String,
+    /// Accounts Office Identification Number of the PAO, TO or CDDO.
+    pub ain: String,
+}
+
 /// Prefix of a ledger's TDS role setting (`tds.ledger.<ledger id>`).
 pub const TDS_LEDGER_PREFIX: &str = "tds.ledger.";
 /// Prefix of a ledger's TCS role setting (`tcs.ledger.<ledger id>`).
@@ -66,6 +93,10 @@ pub struct DeductorDetails {
     /// answered, and in details saved before it was asked; not read for other offices.
     #[serde(default)]
     pub government_challan: Option<bool>,
+    /// An office of the Government: what its quarterly statement file adds (empty in details
+    /// saved before it was asked, and not read for other offices).
+    #[serde(default)]
+    pub government: GovernmentDetails,
     /// For each financial year, by its first calendar year, whether the company is a seller for
     /// TCS on the sale of goods: its turnover from business exceeded ten crore rupees in the
     /// preceding year (1961 s.206C(1H) Explanation (b)). A year not listed is not answered.

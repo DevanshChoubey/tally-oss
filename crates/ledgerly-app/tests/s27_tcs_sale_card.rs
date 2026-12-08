@@ -279,6 +279,7 @@ fn tcs_on_sales(api: &mut ledgerly_api::Api, books: &ledgerly_model::Books) {
         buyer_years: std::collections::BTreeMap::new(),
         bank: false,
         government_challan: None,
+        government: ledgerly_api::tds::masters::GovernmentDetails::default(),
         statement: Box::default(),
         seller_years: std::collections::BTreeMap::new(),
         income_tax: DeductorIncomeTax::default(),
