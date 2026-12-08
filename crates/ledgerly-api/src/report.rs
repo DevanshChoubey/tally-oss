@@ -10,10 +10,11 @@ use ledgerly_core::{Date, Outcome, Period, PeriodError, Unsupported};
 use ledgerly_model::{Books, StockItem, StockMove, ValuationMethod};
 use ledgerly_reports::audit::{audit_report, integrity_certificate};
 use ledgerly_reports::columns::{
-    balance_sheet_columns, group_summary_columns, profit_loss_columns, trial_balance_columns,
+    balance_sheet_columns, group_ledgers_columns, group_summary_columns, profit_loss_columns,
+    trial_balance_columns,
 };
 use ledgerly_reports::cost_centres::{cost_category_summary, cost_centre_breakup, ledger_breakup};
-use ledgerly_reports::ledger::{group_ledgers, ledger_vouchers};
+use ledgerly_reports::ledger::ledger_vouchers;
 use ledgerly_reports::outstanding::outstanding;
 use ledgerly_reports::registers::{day_book, register};
 use ledgerly_reports::stock_summary::stock_summary;
@@ -62,7 +63,7 @@ pub(crate) fn run(api: &Api, books: &Books, p: &ReportParams) -> Result<Outcome<
             })?
         }
         ReportKind::GroupSummary(group) => group_summary_columns(books, p, *group)?,
-        ReportKind::GroupLedgers(group) => group_ledgers(books, p, *group)?,
+        ReportKind::GroupLedgers(group) => group_ledgers_columns(books, p, *group)?,
         ReportKind::LedgerVouchers(ledger) => ledger_vouchers(books, p, *ledger)?,
         ReportKind::DayBook => match day_book(books, p)? {
             Outcome::Value(report) if p.columns == ColumnSpec::Single => {

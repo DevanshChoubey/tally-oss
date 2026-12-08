@@ -1097,13 +1097,17 @@ fn movements(
 
 /// The rows of the group ledgers report (its direct sub-groups, then its own ledgers) and the
 /// sum of every figure over them.
+/// With `keep_nil`, a sub-group with nothing in any figure is kept too; beside each row is
+/// whether the report shows it.
 fn group_rows(
     books: &Books,
     group: GroupId,
     members: &[&Ledger],
     lines: &BTreeMap<LedgerId, Movement>,
-) -> Result<(Vec<ReportRow>, Movement), ReportError> {
+    keep_nil: bool,
+) -> Result<(Vec<ReportRow>, Vec<bool>, Movement), ReportError> {
     let mut rows = Vec::new();
+    let mut shown = Vec::new();
     let mut total = Movement::default();
     for child in books
         .masters
@@ -1124,7 +1128,7 @@ fn group_rows(
             && sum.debit.is_zero()
             && sum.credit.is_zero()
             && sum.closing.is_zero();
-        if !quiet {
+        if !quiet || keep_nil {
             rows.push(ReportRow {
                 key: Some(DrillKey::Group(child.id)),
                 label: child.name.clone(),
@@ -1132,6 +1136,7 @@ fn group_rows(
                 kind: RowKind::Group,
                 cells: movement_cells(Cell::Empty, sum)?,
             });
+            shown.push(!quiet);
         }
     }
     for l in members.iter().filter(|l| l.group == Some(group)) {
@@ -1149,8 +1154,9 @@ fn group_rows(
             kind: RowKind::Ledger,
             cells: movement_cells(gstin, m)?,
         });
+        shown.push(true);
     }
-    Ok((rows, total))
+    Ok((rows, shown, total))
 }
 
 /// The ledgers directly in `group` and its direct sub-groups (rolled up), each with the balance
@@ -1168,6 +1174,29 @@ pub fn group_ledgers(
     params: &ReportParams,
     group: GroupId,
 ) -> Result<Outcome<Report>, ReportError> {
+    Ok(ledgers_of_group(books, params, group, false)?.map(|(report, _)| report))
+}
+
+/// [`group_ledgers`] with every row it could show (round s58): a sub-group with nothing in any
+/// figure is kept too, and beside each row is whether [`group_ledgers`] shows it, for setting
+/// columns side by side ([`crate::columns::group_ledgers_columns`]).
+///
+/// # Errors
+/// As [`group_ledgers`].
+pub fn group_ledgers_rows(
+    books: &Books,
+    params: &ReportParams,
+    group: GroupId,
+) -> Result<Outcome<(Report, Vec<bool>)>, ReportError> {
+    ledgers_of_group(books, params, group, true)
+}
+
+fn ledgers_of_group(
+    books: &Books,
+    params: &ReportParams,
+    group: GroupId,
+    keep_nil: bool,
+) -> Result<Outcome<(Report, Vec<bool>)>, ReportError> {
     if params.kind != ReportKind::GroupLedgers(group) {
         return Err(wrong_kind("the group ledgers engine"));
     }
@@ -1209,7 +1238,8 @@ pub fn group_ledgers(
     };
     let from = params.period.from();
     let lines = movements(&members, &included, from)?;
-    let (mut rows, total) = group_rows(books, group, &members, &lines)?;
+    let (mut rows, mut shown, total) = group_rows(books, group, &members, &lines, keep_nil)?;
+    shown.push(true);
     rows.push(ReportRow {
         key: None,
         label: format!("Total of {}", master.name),
@@ -1223,21 +1253,24 @@ pub fn group_ledgers(
             side_cell(total.closing)?,
         ],
     });
-    Ok(Outcome::Value(Report {
-        title: format!("Group Ledgers: {}", master.name),
-        params: params.clone(),
-        columns: ["GSTIN", "Opening", "Debit", "Credit", "Closing"]
-            .into_iter()
-            .map(column)
-            .collect(),
-        rows,
-        totals: vec![],
-        notes: vec![
-            scenario_note(&params.scenario),
-            format!(
-                "Opening is the balance at {}; Debit and Credit are posted from then to {}.",
-                from, params.as_of
-            ),
-        ],
-    }))
+    Ok(Outcome::Value((
+        Report {
+            title: format!("Group Ledgers: {}", master.name),
+            params: params.clone(),
+            columns: ["GSTIN", "Opening", "Debit", "Credit", "Closing"]
+                .into_iter()
+                .map(column)
+                .collect(),
+            rows,
+            totals: vec![],
+            notes: vec![
+                scenario_note(&params.scenario),
+                format!(
+                    "Opening is the balance at {}; Debit and Credit are posted from then to {}.",
+                    from, params.as_of
+                ),
+            ],
+        },
+        shown,
+    )))
 }

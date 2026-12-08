@@ -1037,9 +1037,18 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   `::enter_on_a_ledger_of_the_monthly_balance_sheet_opens_its_vouchers_in_one_column`,
   `::enter_on_a_group_of_the_monthly_balance_sheet_opens_its_ledgers_in_one_column` and
   `::enter_on_a_ledger_of_a_monthly_group_summary_opens_its_vouchers_in_one_column`.
-- **FIX** in the engine, the group ledgers report's Monthly and Comparative columns (the app's
-  group drill shows the group summary's columns instead, see above, so a user never meets the
-  refusal there), the Auto Column choices Stock Valuation Methods and Member Companies (the
+- **FIXED (round s58)** in the engine, the group ledgers report's Monthly and Comparative columns:
+  each column repeats the report's own columns (GSTIN, Opening, Debit, Credit, Closing) for its
+  period, opening on its first day and closing on its last; a sub-group nil in a column is blank
+  there (`ledgerly_reports::columns::group_ledgers_columns`, through `Api::report`). Source, read
+  2026-12-08: the How to Use Reports page (<https://help.tallysolutions.com/working-with-reports/>):
+  "Press Alt+N (Auto Column) to repeat the columns of the current report". Ours, the page being
+  silent: GSTIN repeats with the other columns, as the page's words say. The app's group drill
+  keeps showing the group summary's columns (round s42, above). Tests (seen failing, logs in
+  `s58-seen-failing/`): `rp5_ledger.rs::monthly_group_ledgers_repeat_opening_debit_credit_and_closing_per_month`,
+  `::monthly_group_ledgers_chain_and_agree_with_the_single_report`,
+  `ledgerly-api/tests/s58_group_ledgers_columns.rs`.
+- **FIX** in the engine, the Auto Column choices Stock Valuation Methods and Member Companies (the
   Balance Sheet page: "Select Stock Valuation Methods in the Auto Column field", "press Alt+N and
   select Member Companies"), filters and other scenarios than Actual: each is Unsupported with its
   reason.
