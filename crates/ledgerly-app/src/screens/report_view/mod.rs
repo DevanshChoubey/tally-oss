@@ -990,7 +990,7 @@ impl ReportViewScreen {
         }))
     }
 
-    /// Ctrl+F6 (Daily): the Daily Breakup of Ledger that [`Self::daily_params`] names, each day
+    /// Ctrl+F6 (Daily): the Daily Breakup of Ledger of the cursor's month or the shown period, each day
     /// with its Debit, Credit and Closing Balance from the engine. `None` on any other report or
     /// on a row that is not a month.
     #[must_use]
