@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Reverse charge from 22 August 2017 to 30 September 2019** (round s66): the classes in force on
+  each date (GTA, legal, arbitral tribunal, sponsorship, security from 1.1.2019 and the notified
+  goods). Before 1.2.2019 a purchase from an unregistered supplier that no class lists is refused
+  with its reason; earlier dates stay refused.
+
 - **Statement file of a Government office in Forms 140 and 143** (round s66), as Form 144's: the
   category, State, ministry and AIN, and a book adjustment's Form 24G receipt and DDO serial
   numbers. Form 138 of a Government office is still refused.

@@ -259,15 +259,29 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   para 6). Read 2026-12-07 on CBIC's and the GST Council's sites (URLs in the pack header). Tests:
   `s23_rcm_classes.rs` "before_18_july_2022_*", `renting_a_*_before_18_july_2022_*`,
   `renting_a_cab_from_1_october_2019_*`.
-- **FIX** reverse charge before 1 October 2019: earlier purchases are Unsupported. Public, not yet read:
-  the notifications under the original s.9(4) (every supply by an unregistered supplier to a
-  registered person, until 31.1.2019), the amendments of 13/2017-CT(R) before 22/2019 (29/2018-CT(R),
-  05/2019-CT(R)) and the IT(R) twins; 21/2019-IT(R) and 28/2019-IT(R) gave 404 on CBIC's links, so
-  IGST from 1.10.2019 to 30.12.2019 rests on their CT twins and Circular 130. s.9(4) from 1.10.2019
-  was read (CBIC's CGST Act s.9, 2026-12-07): substituted from 1.2.2019 by s.4 of Act 31 of 2018 to
-  reach only notified classes of registered persons, so a non-notified purchase from an
-  unregistered supplier is not under reverse charge from 1.10.2019. Charging nothing before
-  1.2.2019 would be a wrong number, so earlier dates stay Unsupported until read and built.
+- **FIXED (round s66)** reverse charge from 22 August 2017 to 30 September 2019: the class index
+  of `packs/rcm.toml` starts on 22.8.2017, when 22/2017-CT(R) gave sl.1 its 6% words and made an
+  LLP a partnership firm (Explanation (e)). The built classes read on each date as the
+  notifications then stood: GTA, legal (before the corrigendum of 25.9.2017 an individual
+  advocate's representational services or a firm of advocates' legal services, which the mark
+  declares), arbitral tribunal, sponsorship and the goods of 4/2017-CT(R) from 22.8.2017; raw
+  cotton from 15.11.2017 (43/2017-CT(R)); security services from 1.1.2019 (29/2018-CT(R)); no cab
+  rental before 1.10.2019 (22/2019-CT(R)). The classes added in that time that the books cannot
+  identify (sl.5A, 10, 11, 12, 13, 5B and 5C) are as in the DELIBERATE line below. From 1.2.2019
+  a purchase from an unregistered supplier that no class lists is not reverse charge (s.9(4) as
+  substituted by Act 31 of 2018). Read 2026-12-09 in the GST Council's copies of 13/2017-CT(R) and
+  its corrigendum, 22/2017, 33/2017, 3/2018, 15/2018, 29/2018 and 05/2019-CT(R), 8/2017-CT(R) with
+  38/2017, 10/2018, 12/2018 and 22/2018-CT(R), and 7/2019-CT(R) (gstcouncil.gov.in; the list and
+  what each says are in the pack header). Tests: `s23_rcm_classes.rs` from
+  `before_1_february_2019_*` on.
+- **NOT BUILT** reverse charge before 22 August 2017, and from then to 31 January 2019 a purchase
+  from an unregistered supplier that no class lists: each is Unsupported with its reason. Before
+  1.2.2019 the original s.9(4) put every such purchase under reverse charge. 8/2017-CT(R) exempts
+  the central tax on intra-State ones (up to Rs 5,000 a day from all unregistered suppliers until
+  12.10.2017, then without a limit until 30.9.2019), but the State tax exemptions (each State's
+  own notification) and the integrated tax one (IGST Act s.5(4)) were not read, and charging the
+  central tax alone would be a wrong number. Before 22.8.2017 sl.1 had no 6% words and an LLP was
+  not yet a partnership firm for sponsorship.
 - **DELIBERATE** reverse-charge classes whose supply the books cannot identify: 13/2017-CT(R) sl.5 and
   5A (government services, any SAC), 5B and 5C (TDR, FSI and long-term lease to a promoter), 6
   (director's services: no SAC), 7 (insurance agent: SAC 997161 also covers brokers), 8 (recovery

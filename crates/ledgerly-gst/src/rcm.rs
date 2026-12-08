@@ -30,6 +30,8 @@
 //! legal_ref = "..."
 //! [entry.params]
 //! ids = "gta,legal"                  # comma separated class ids in force
+//! unregistered_supplier = "..."      # optional: why a purchase from an unregistered supplier
+//!                                    # that no class lists is not worked out on these dates
 //!
 //! [[entry]]
 //! id = "rcm.class.gta"               # "rcm.class." followed by an id listed in the index
@@ -92,8 +94,10 @@
 //! overseas or UIN holder (import of services is IGST Act s.5(3), not handled), a supplier of
 //! unknown or ambiguous state, a missing place of supply, vouchers posting to a cess ledger, taxable
 //! lines without an HSN/SAC, lines of different classes or a mix of notified and non-notified
-//! lines, a taxable rate with no verified pack slab, and a voucher marked as reverse charge for
-//! which no notified class matches (the user's mark and the pack disagree).
+//! lines, a taxable rate with no verified pack slab, a voucher marked as reverse charge for
+//! which no notified class matches (the user's mark and the pack disagree), and, on a date whose
+//! class list carries `unregistered_supplier` (before 1 February 2019, the original s.9(4)), a
+//! purchase from an unregistered supplier that no class lists.
 //!
 //! The ITC part is limited to timing: see [`RcmItc`]. Whether the credit is eligible at all
 //! (s.17(5), personal use) is card G7's decision.
@@ -343,6 +347,11 @@ fn evaluate(
     }
     let classes = supported!(load_classes(rules)?);
     let Some(class) = supported!(match_class(&taxable, &classes)) else {
+        if !supplier.registered
+            && let Some(reason) = supported!(unregistered_supplier(rules))
+        {
+            return unsupported("a purchase from an unregistered supplier", reason);
+        }
         return Ok(not_applicable(v, NoRcmReason::NotNotified));
     };
     if class.unregistered_only && supplier.registered {
@@ -935,6 +944,17 @@ fn decide_charge(
             ),
         ),
     }
+}
+
+/// Why a purchase from an unregistered supplier that no class lists is not worked out on the rule
+/// set's date (the index's `unregistered_supplier` parameter: the original CGST Act s.9(4), before
+/// 1 February 2019; round s66); `None` when the index has no such parameter.
+fn unregistered_supplier(rules: &RuleSet) -> Outcome<Option<String>> {
+    let index = match rules.get(INDEX_ID) {
+        Outcome::Value(e) => e,
+        Outcome::Unsupported(u) => return Outcome::Unsupported(u),
+    };
+    Outcome::Value(index.params().get("unregistered_supplier").cloned())
 }
 
 fn csv(text: &str) -> Vec<&str> {
