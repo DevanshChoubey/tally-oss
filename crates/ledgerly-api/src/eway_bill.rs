@@ -42,6 +42,37 @@ use crate::facade::Api;
 /// The longest an e-way bill can be extended to, from its generation.
 const MAX_VALIDITY_DAYS: i64 = 360;
 
+/// The first day of 14-digit e-way bill numbers, 1 January 2027 at 00:00 IST.
+const FOURTEEN_DIGITS_FROM: OffsetDateTime = time::macros::datetime!(2027-01-01 00:00 +05:30);
+
+/// Whether `ewb_no` has the shape of an e-way bill number generated at `generated_at`: 12
+/// digits on any date, 14 digits for a bill generated on or after 1 January 2027 (IST). GSTN's
+/// advisory of 4 November 2026 revises the number from 12 digits to 14 "with effect from 1
+/// January 2027" (<https://docs.ewaybillgst.gov.in/Documents/ewb_no_14digits_advisory.pdf>, read
+/// 2026-12-08); bills generated before keep their 12-digit numbers.
+///
+/// # Errors
+/// The reason, for any other length or a 14-digit number dated before the change.
+pub(crate) fn ewb_number_check(ewb_no: u64, generated_at: OffsetDateTime) -> Result<(), String> {
+    if (100_000_000_000..=999_999_999_999).contains(&ewb_no) {
+        return Ok(());
+    }
+    if (10_000_000_000_000..=99_999_999_999_999).contains(&ewb_no) {
+        return if generated_at >= FOURTEEN_DIGITS_FROM {
+            Ok(())
+        } else {
+            Err(format!(
+                "{ewb_no} has 14 digits, but e-way bill numbers have 14 digits only from 1 \
+                 January 2027 (GSTN advisory of 4 November 2026) and this bill was generated \
+                 before"
+            ))
+        };
+    }
+    Err(format!(
+        "{ewb_no} is not a 12-digit e-way bill number (or a 14-digit one from 1 January 2027)"
+    ))
+}
+
 /// What the e-way bill system answered to a Generate request.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EwbAnswer {
@@ -321,11 +352,8 @@ impl Api {
         if !self.voucher_exists(id)? {
             return Err(ApiError::UnknownVoucher { id: id.0 });
         }
-        if !(100_000_000_000..=999_999_999_999).contains(&answer.ewb_no) {
-            return Ok(Outcome::unsupported(
-                "recording the e-way bill",
-                format!("{} is not a 12-digit e-way bill number", answer.ewb_no),
-            ));
+        if let Err(why) = ewb_number_check(answer.ewb_no, answer.generated_at) {
+            return Ok(Outcome::unsupported("recording the e-way bill", why));
         }
         let status = self.edoc_events_of(id)?;
         if let Some(have) = status.active_ewb() {

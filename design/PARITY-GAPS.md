@@ -496,7 +496,13 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
 - **FIX** re-availing under Rule 37(2) after a later payment.
 - **FIX** s.16(6), the extended limit after a revoked cancellation of registration (a
   registration's history is not an input yet).
-- **FIX** the Rule 42(1)(i) proviso (no turnover in the period: E/F of the last period with one).
+- **FIXED (round s59)** in the engine, the Rule 42(1)(i) second proviso: with no turnover in the
+  period, E/F is taken from "the last tax period for which the details of such turnover are
+  available, previous to the month" (CGST Rules 2017 r.42, taxinformation.cbic.gov.in, read
+  2026-12-08), given as that period's E and F (`CommonCreditInputs::last_period_turnover`); without
+  it, or with a period that has no turnover, it stays `Unsupported`. No report calls Rule 42 yet,
+  as before. Test (seen failing, `s59-seen-failing/gst-rule42-proviso.txt`):
+  `s23_itc_conditions.rs::rule_42_with_no_turnover_takes_e_and_f_of_the_last_period_with_turnover`.
 - **FIX** Rule 42(2)'s annual recomputation.
 - **FIX** the real-estate formulas of Rules 42(3)-(6) and 43(2)-(5).
 - **NOT BUILT** Rule 43(1)(g) Te: the formula uses 'Tr', whose defining clause (f) was omitted from
@@ -3294,6 +3300,41 @@ Open, with the reason:
   supply and sub-supply type ("Document type is validated against the supply and sub supply
   type", Generate page above), whose matrix (the master codes page) was not read in round s58; the
   sub type would be the user's answer, never a default.
+  Round s59 (read 2026-12-08 in the browser pane): the matrix is public at
+  <https://docs.ewaybillgst.gov.in/apidocs/sub-docType-mapping.html> ("Validating the Supply Type
+  with Document Type"; outward Job Work, SKD/CKD/Lots, Recipient not known, For own Use, Exhibition
+  or fairs, Line Sales and Others take a Delivery Challan; Recipient not known, For own Use,
+  Exhibition or fairs and Line Sales go from Self to Self) and the codes at
+  <https://docs.ewaybillgst.gov.in/apidocs/master-codes-list.html> (sub supply type 1 Supply to 12
+  Exhibition or Fairs; document type CHL Delivery Challan, OTH Others; the round s58 URL under
+  `version1.03/` was 404). The matrix does not settle the product's route: outward Supply takes
+  only a Tax Invoice or a Bill of Supply, and a Delivery Challan goes only with Job Work,
+  SKD/CKD/Lots, Recipient not known, For own Use, Exhibition or fairs, Line Sales or Others, so
+  neither page says which sub type the product's branch-transfer note (a Delivery Note with a
+  sales ledger and tax ledgers) takes, nor what taxable value and tax amounts a challan for a
+  movement that is not a supply carries. Voucher tax also does not compute a delivery note's
+  tax. Building it needs a text that settles both; never a default sub type.
+- **NOT BUILT** (round s59) transport mode 6, Metro Rail, added to the e-way bill system on
+  21/11/2026 (master codes page above; release notes,
+  <https://docs.ewaybillgst.gov.in/apidocs/release-notes.html>, read 2026-12-08): the fields it
+  requires are in the GSTN advisory, a PDF (`Documents/ewb_metrorail_advisory.pdf` on the same
+  site) not opened without the user's yes, so the mode is not offered.
+  Round s59, the advisory read (2026-12-08, with the user's yes; dated 20 November 2026): Metro
+  Rail is a mode under Notification 05/2026-Central Tax (effective 1 November 2026, Rule 138(2A)),
+  the Transport Document Number is mandatory with it, and it is live for web users but for API
+  users only in the sandbox ("The availability of the facility in the API Production environment
+  will be communicated separately"). The advisory does not say whether the JSON upload this app
+  writes counts as web or API, so mode 6 stays not offered.
+- **FIXED (round s59)** 14-digit e-way bill numbers: GSTN's advisory "Revision in E-Way Bill and
+  Consolidated E-Way Bill Numbering Formats w.e.f. 1 January 2027" of 4 November 2026
+  (<https://docs.ewaybillgst.gov.in/Documents/ewb_no_14digits_advisory.pdf>, read 2026-12-08 with
+  the user's yes) takes the number from 12 digits to 14 "with effect from 1 January 2027". A number
+  typed in, or in the IRP's answer with an IRN (`EwbNo`), records when it has 12 digits (any date)
+  or 14 digits for a bill generated on or after 1 January 2027 IST; anything else is refused with
+  its reason and nothing is stored (the whole IRP answer, in that case). Consolidated e-way bills
+  are not built. Tests (seen failing, `s59-seen-failing/api-ewb-14-digits-2027.txt`,
+  `api-irp-ewb-14-digits.txt`): `s23_eway_bill.rs::a_14_digit_e_way_bill_number_records_from_1_january_2027`,
+  `s23_irn.rs::the_irp_answers_e_way_bill_number_follows_the_1_january_2027_change`.
 - **NOT BUILT** an extension's remaining distance is not checked against the original distance (the
   distance is not stored with the e-way bill record), and the bulk e-way bill JSON's `version`
   value is unverified against a public source.
@@ -3954,15 +3995,51 @@ rate.
     1057 (Form 144 Annexure 2 row 261) for every kind; nature of remittance 27Q Annexure 8 rows
     437-446 (dividend 16, fees for technical services 21, interest 27, royalty 49), Form 144
     Annexure 9 under 1057 rows 546-558 (interest 27, royalty 49 or 75 before 1976, fees 21 or 74
-    before 1976, the proviso dividend 16). Form 144's code for other dividend stays refused: the
-    annexure codes dividends by the serial of s.207(1)'s table (73 for Sl. No. 1, 16 for Sl. No.
-    2) and s.207 of the 2025 Act was not read. The file itself is still refused for every
+    before 1976, the proviso dividend 16). Form 144's code for other dividend: the annexure codes
+    dividends by the serial of s.207(1)'s table (73 for Sl. No. 1, 16 for Sl. No. 2); round s59
+    read s.207 (incometaxindia.gov.in, Income-tax Act 2025 as amended by the Finance Act 2026,
+    section 207, 2026-12-08): Sl. No. 1 is "Dividend [other than dividends specified against
+    serial number 2]" at 20% and Sl. No. 2 the dividend from a unit in an International Financial
+    Services Centre at 10%, so other dividend is coded 73 (row 547), test
+    `s58_non_resident_lines.rs::form_144_codes_other_dividend_as_the_first_serial_of_s207_table`. The file itself is still refused for every
     non-resident row (the rate field, DELIBERATE below). Role form (mock `tds.role`), voucher TDS
     card, `tds ledger --non-resident-income`. Tests (seen failing, `s58-seen-failing/`):
     `ledgerly-tds/tests/s58_non_resident_lines.rs`,
     `s27_tds_non_resident_screen.rs::the_kinds_of_income_worked_out_are_offered_and_a_royalty_answer_is_saved`.
-  - **FIX** the remaining Part II lines (capital gains, winnings, investment income): only "other
-    income" and the lines above are offered.
+  - **FIXED (round s59)** a non-resident Indian's investment income: Part II item 1(b)(i)(A), 20%
+    in 2024-25, 2025-26 and 2026-27 (the Finance Acts read in round s54, below), for an
+    individual payee only (refused for a firm, a company or any other payee: Part II has the line
+    only for a non-resident Indian). Definitions read 2026-12-08 in the browser pane: the 2025
+    Act s.212 (incometaxindia.gov.in, Income-tax Act 2025 as amended by the Finance Act 2026,
+    section 212): "investment income" is any income derived from a foreign exchange asset (shares
+    in an Indian company, debentures of or deposits with an Indian public company, Central
+    Government securities, acquired in convertible foreign exchange); a "non-resident Indian" is
+    an individual, not a resident, who is a citizen of India or a person of Indian origin. For
+    2024-25 and 2025-26 the 1961 Act s.115C (wm.incometaxindia.gov.in/w/section-115c, read
+    2026-12-08) defines them in the same words, investment income leaving out dividends referred
+    to in s.115-O. The
+    option's name says so, and choosing it is the user's answer. Without a PAN the rate is the
+    higher of 20% and 20%. Codes: 27Q section 195, nature of remittance 28 (Annexure 8 row 440);
+    Form 144 section 1057, nature 28 (Annexure 9 row 549). Mock `tds.role` (option and hint),
+    role form, voucher TDS card, `tds ledger --non-resident-income investment-income`. Tests
+    (seen failing, `s59-seen-failing/`): `ledgerly-tds/tests/s59_non_resident_investment_income.rs`,
+    `s27_tds_non_resident_screen.rs::a_non_resident_indians_investment_income_is_offered_and_saved`.
+  - **DELIBERATE (round s59, was FIX)** capital gains on a sum to a non-resident: Part II's rates
+    (round s54, below) apply to the gain, and the books hold only the sum paid, not the cost or
+    the holding period; 2024-25 also splits on the transfer date (before or from 23 July 2024),
+    the s.112A line applies only past Rs 1,25,000 of gains in the year, and the Form 27Q / Form
+    144 nature codes (27Q Annexure 8 rows 441-451: 31, 66-72; Form 144 Annexure 9 rows 541-545
+    and 550-554: 66-70) turn on which section the gain falls under. A figure worked on the sum
+    paid would be wrong, so it stays refused: deduct by hand.
+  - **FIX** winnings (lotteries, crossword puzzles, card games, horse races, online games) of a
+    non-resident: these are deducted under 1961 s.194B, s.194BB and s.194BA (Form 27Q section
+    codes 94B, 4BB and 9BA, Annexure 2 rows 285-289; 2025 Act s.393(3) Table Sl. 1 to 3, Form
+    144 codes 1058, 1060 and 1062, Annexure 2 rows 262-266), not s.195, and none of them is built
+    for any payee; Part II gives 30% (round s54). Neither Annexure 8 nor Annexure 9 gives them a
+    nature of remittance code. Building them needs those sections' own texts (the threshold,
+    winnings in kind, net winnings from online games), not read yet.
+    Earlier wording: the remaining Part II lines (capital gains, winnings, investment income):
+    only "other income" and the lines above are offered.
     Round s32 audit: the Act is public; the source is public and was not read; reading it and
     building this waits for a round.
     Round s54 (law list item 4, read 2026-12-08, pages as in the surcharge line below; notes in
@@ -4049,6 +4126,15 @@ rate.
     "rates in force" for a non-resident come from the Finance Act's First Schedule Part II (law
     list items 4 and 5, not yet read), and s.206AA(1) compares them with 20%, so the
     figure is not settled by what has been read; the line stays FIX.
+    Round s59 (read 2026-12-08 in the browser pane, wm.incometaxindia.gov.in/w/section-206ab-4,
+    the site's 2024 text; -5 shows it omitted by the Finance Act 2025 w.e.f. 1-4-2025): s.206AB(1)
+    deducts "at the higher of" twice the rate in the relevant provision, "twice the rate or rates
+    in force", or 5%; (2) takes the higher of that and s.206AA; (3) a specified person has not
+    furnished the return of the preceding year with TDS and TCS of Rs 50,000 or more, not including
+    "a non-resident who does not have a permanent establishment in India". Not built: s.195 deducts
+    at the rates in force, which Part II gives as income-tax increased by surcharge with cess on
+    both, and the section does not say whether "twice" doubles the income-tax rate alone or the
+    whole of it; either choice could be a wrong figure, so it stays refused.
   - **BUILT** Form 27Q (Form 144 under the 2025 Act): the quarter's s.195 rows go in their own
     return and statement file, never in Form 26Q or Form 140, chosen by the working stored on
     the voucher. A challan's row counts only that return's deductions. Layout from Protean's

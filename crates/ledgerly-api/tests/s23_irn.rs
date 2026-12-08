@@ -348,3 +348,40 @@ fn a_user_whose_level_disallows_gst_return_work_cannot_record_an_irn() {
     ));
     assert!(ok(api.edoc_status(id)).irn.is_some());
 }
+
+// provenance: derived: GSTN's advisory of 4 November 2026
+// (<https://docs.ewaybillgst.gov.in/Documents/ewb_no_14digits_advisory.pdf>, read 2026-12-08):
+// e-way bill numbers go from 12 to 14 digits "with effect from 1 January 2027". The e-way bill in
+// the IRP's answer is checked as a typed one: a 14-digit number generated before that day is
+// refused with the IRN and nothing is stored; one generated from it is recorded; 13 digits is
+// neither; 12 digits records (test above).
+#[test]
+fn the_irp_answers_e_way_bill_number_follows_the_1_january_2027_change() {
+    let (_dir, mut api) = company_file();
+    let id = sold(&mut api);
+    let signed = qr("SI/0001", "11800");
+    let with = |no: &str, dt: &str| {
+        response(&signed, true).replace("191008688443", no).replace(
+            r#""EwbDt":"2026-10-05 15:18:00""#,
+            &format!(r#""EwbDt":"{dt}""#),
+        )
+    };
+    for (no, dt, needle) in [
+        ("19100868844321", "2026-12-31 23:59:00", "1 January 2027"),
+        ("1910086884432", "2027-01-01 10:00:00", "14-digit"),
+    ] {
+        let why = unsupported(api.record_irn(id, &answer(&with(no, dt)), IrnSource::ApiResponse));
+        assert!(why.contains(needle), "{no}: {why}");
+        let status = ok(api.edoc_status(id));
+        assert!(status.irn.is_none() && status.ewb.is_none(), "{no}");
+    }
+    ok(api.record_irn(
+        id,
+        &answer(&with("19100868844321", "2027-01-01 10:00:00")),
+        IrnSource::ApiResponse,
+    ));
+    assert_eq!(
+        ok(api.edoc_status(id)).ewb.unwrap().ewb_no,
+        19_100_868_844_321
+    );
+}

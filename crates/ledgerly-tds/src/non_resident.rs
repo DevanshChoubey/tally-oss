@@ -3,8 +3,9 @@
 //!
 //! Only the lines the books and the party's answers settle are built: "the whole of the other
 //! income" of Part II of the First Schedule to the Finance Act of the year, and from round s58
-//! interest in foreign currency, royalty, fees for technical services and dividends (see
-//! [`NonResidentIncome`]), with the surcharge
+//! interest in foreign currency, royalty, fees for technical services and dividends, and from
+//! round s59 a non-resident Indian's investment income (see [`NonResidentIncome`]), with the
+//! surcharge
 //! the party's answers settle (within the first threshold, or a band past it that the text gives
 //! one rate for), no treaty claimed, with or without a PAN (round s55). Everything else is
 //! [`Outcome::Unsupported`].
@@ -45,9 +46,17 @@ pub enum NonResidentIncome {
     /// 1 April 1976: a foreign company's item 2(b)(vii)(A), 50%.
     TechnicalServicesAgreementBefore1976,
     /// Dividend referred to in the proviso to 1961 s.115A(1)(a)(A) (2025 Act s.207(1) Table
-    /// Sl. 2): items 1(b)(i)(M), 1(b)(ii)(L), 2(b)(xii), 10%.
+    /// Sl. 2, a dividend received from a unit in an International Financial Services Centre):
+    /// items 1(b)(i)(M), 1(b)(ii)(L), 2(b)(xii), 10%.
     DividendProviso,
-    /// Any other dividend: items 1(b)(i)(N), 1(b)(ii)(M), 2(b)(xiii), 20%.
+    /// Investment income of a non-resident Indian (1961 Chapter XII-A; 2025 Act s.212): any income
+    /// derived from a foreign exchange asset (shares in an Indian company, debentures of or
+    /// deposits with an Indian public company, or Central Government securities, acquired in
+    /// convertible foreign exchange), of an individual, not a resident, who is a citizen of India
+    /// or a person of Indian origin: item 1(b)(i)(A), 20%. No line for any other payee.
+    InvestmentIncome,
+    /// Any other dividend (2025 Act s.207(1) Table Sl. 1): items 1(b)(i)(N), 1(b)(ii)(M),
+    /// 2(b)(xiii), 20%.
     OtherDividend,
 }
 
@@ -189,8 +198,9 @@ pub fn deduct_non_resident(
             format!(
                 "A sum to a party outside India is deducted under s.{provision}. Answer in the \
                  party's TDS details which kind of income the sum is; other income, interest in \
-                 foreign currency, royalty, fees for technical services and dividends are \
-                 worked out (capital gains, winnings and investment income are not)."
+                 foreign currency, royalty, fees for technical services, dividends and a \
+                 non-resident Indian's investment income are worked out (capital gains and \
+                 winnings are not)."
             ),
         ));
     };
@@ -281,6 +291,20 @@ pub fn deduct_non_resident(
             _,
         ) => Rate(Decimal::from(20)),
         (NonResidentIncome::DividendProviso, _) => Rate(Decimal::from(10)),
+        (NonResidentIncome::InvestmentIncome, DeducteeType::IndividualHuf) => {
+            Rate(Decimal::from(20))
+        }
+        (
+            NonResidentIncome::InvestmentIncome,
+            DeducteeType::Firm | DeducteeType::Company | DeducteeType::Other,
+        ) => {
+            return Ok(Outcome::unsupported(
+                format!("{provision}: investment income of a payee that is not an individual"),
+                "Part II has an investment income line only for a non-resident Indian, an \
+                 individual who is a citizen of India or a person of Indian origin; correct the \
+                 kind of income or the payee's kind.",
+            ));
+        }
         (
             NonResidentIncome::RoyaltyAgreementBefore1976
             | NonResidentIncome::TechnicalServicesAgreementBefore1976,

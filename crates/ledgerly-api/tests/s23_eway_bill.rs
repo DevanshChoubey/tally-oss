@@ -201,3 +201,41 @@ fn part_b_goes_into_the_e_invoice_or_the_e_way_bill_json() {
         }
     }
 }
+
+// provenance: derived: GSTN's advisory "Revision in E-Way Bill and Consolidated E-Way Bill
+// Numbering Formats w.e.f. 1 January 2027" of 4 November 2026
+// (<https://docs.ewaybillgst.gov.in/Documents/ewb_no_14digits_advisory.pdf>, read 2026-12-08): the
+// e-way bill number goes from 12 digits to 14 "with effect from 1 January 2027". A 14-digit
+// number generated before that day (IST) is refused naming the date; one generated from it is
+// recorded; 12-digit numbers keep recording, before and after; 13 digits is neither.
+#[test]
+fn a_14_digit_e_way_bill_number_records_from_1_january_2027() {
+    let (_dir, mut api) = company_file();
+    let id = sold(&mut api);
+    let mut a = parse_ewb_response(RESPONSE).unwrap();
+    a.ewb_no = 19_100_868_844_321;
+    a.generated_at = datetime!(2026-12-31 23:59:00 +05:30);
+    a.valid_until = None;
+    let why = unsupported(api.record_ewb(id, &a));
+    assert!(why.contains("1 January 2027"), "{why}");
+    assert!(ok(api.edoc_status(id)).ewb.is_none());
+    a.ewb_no = 1_910_086_884_432;
+    a.generated_at = datetime!(2027-01-01 00:00:00 +05:30);
+    let why = unsupported(api.record_ewb(id, &a));
+    assert!(why.contains("14-digit"), "{why}");
+    a.ewb_no = 19_100_868_844_321;
+    ok(api.record_ewb(id, &a));
+    assert_eq!(
+        ok(api.edoc_status(id)).ewb.unwrap().ewb_no,
+        19_100_868_844_321
+    );
+    let (_dir2, mut api2) = company_file();
+    let other = sold(&mut api2);
+    a.ewb_no = 191_008_688_443;
+    a.generated_at = datetime!(2027-01-02 10:00:00 +05:30);
+    ok(api2.record_ewb(other, &a));
+    assert_eq!(
+        ok(api2.edoc_status(other)).ewb.unwrap().ewb_no,
+        191_008_688_443
+    );
+}
