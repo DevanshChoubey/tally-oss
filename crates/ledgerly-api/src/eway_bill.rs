@@ -321,6 +321,20 @@ impl Api {
         if !self.voucher_exists(id)? {
             return Err(ApiError::UnknownVoucher { id: id.0 });
         }
+        if (10_000_000_000_000..=99_999_999_999_999).contains(&answer.ewb_no) {
+            // The release notes (<https://docs.ewaybillgst.gov.in/apidocs/release-notes.html>,
+            // read 2026-12-08) announce 14-digit numbers on 21/11/2026 but only in the sandbox;
+            // the date the live system issues them is not on the page.
+            return Ok(Outcome::unsupported(
+                "recording the e-way bill",
+                format!(
+                    "{} has 14 digits: the e-way bill system announced 14-digit numbers on \
+                     21/11/2026 for its sandbox, and the date its live system issues them has \
+                     not been read, so it is not recorded",
+                    answer.ewb_no
+                ),
+            ));
+        }
         if !(100_000_000_000..=999_999_999_999).contains(&answer.ewb_no) {
             return Ok(Outcome::unsupported(
                 "recording the e-way bill",

@@ -3294,6 +3294,27 @@ Open, with the reason:
   supply and sub-supply type ("Document type is validated against the supply and sub supply
   type", Generate page above), whose matrix (the master codes page) was not read in round s58; the
   sub type would be the user's answer, never a default.
+  Round s59 (read 2026-12-08 in the browser pane): the matrix is public at
+  <https://docs.ewaybillgst.gov.in/apidocs/sub-docType-mapping.html> ("Validating the Supply Type
+  with Document Type"; outward Job Work, SKD/CKD/Lots, Recipient not known, For own Use, Exhibition
+  or fairs, Line Sales and Others take a Delivery Challan; Recipient not known, For own Use,
+  Exhibition or fairs and Line Sales go from Self to Self) and the codes at
+  <https://docs.ewaybillgst.gov.in/apidocs/master-codes-list.html> (sub supply type 1 Supply to 12
+  Exhibition or Fairs; document type CHL Delivery Challan, OTH Others; the round s58 URL under
+  `version1.03/` was 404). What remains is our own: voucher tax does not compute a delivery note's
+  tax, which the e-way bill's taxable value and tax amounts need.
+- **NOT BUILT** (round s59) transport mode 6, Metro Rail, added to the e-way bill system on
+  21/11/2026 (master codes page above; release notes,
+  <https://docs.ewaybillgst.gov.in/apidocs/release-notes.html>, read 2026-12-08): the fields it
+  requires are in the GSTN advisory, a PDF (`Documents/ewb_metrorail_advisory.pdf` on the same
+  site) not opened without the user's yes, so the mode is not offered.
+- **NOT BUILT** (round s59) recording a 14-digit e-way bill number typed in or read from the
+  portal's answer: the release notes (above, "Updates (21/11/2026)") say the number "is now
+  increased to 14 digits" and that the change is available in the sandbox APIs, but give no date
+  from which the live system issues them; the GSTN advisory (`Documents/ewb_no_14digits_advisory.pdf`)
+  is a PDF not opened without the user's yes. A 14-digit number is refused with that reason;
+  12-digit numbers record as before. Test (seen failing, `s59-seen-failing/api-ewb-14-digits.txt`):
+  `s23_eway_bill.rs::a_14_digit_e_way_bill_number_is_refused_until_its_date_is_read`.
 - **NOT BUILT** an extension's remaining distance is not checked against the original distance (the
   distance is not stored with the e-way bill record), and the bulk e-way bill JSON's `version`
   value is unverified against a public source.

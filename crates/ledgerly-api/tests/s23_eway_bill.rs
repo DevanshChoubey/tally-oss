@@ -201,3 +201,22 @@ fn part_b_goes_into_the_e_invoice_or_the_e_way_bill_json() {
         }
     }
 }
+
+// provenance: derived: the e-way bill system's release notes
+// (<https://docs.ewaybillgst.gov.in/apidocs/release-notes.html>, read 2026-12-08), "Updates
+// (21/11/2026)": "The E-Way Bill number is now increased to 14 digits ... These changes are now
+// available in the (E-Way Bill 2 & E -Invoice 2) Sandbox APIs". The page gives no date from which
+// the live system issues 14-digit numbers, so a 14-digit number is refused with that reason rather
+// than recorded against an unread date; 12-digit numbers stay recorded (test above).
+#[test]
+fn a_14_digit_e_way_bill_number_is_refused_until_its_date_is_read() {
+    let (_dir, mut api) = company_file();
+    let id = sold(&mut api);
+    let mut a = parse_ewb_response(RESPONSE).unwrap();
+    a.ewb_no = 19_100_868_844_321;
+    let why = unsupported(api.record_ewb(id, &a));
+    assert!(why.contains("14 digits"), "{why}");
+    assert!(why.contains("21/11/2026"), "{why}");
+    assert!(why.contains("sandbox"), "{why}");
+    assert!(ok(api.edoc_status(id)).ewb.is_none());
+}
