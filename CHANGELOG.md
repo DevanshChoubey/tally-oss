@@ -429,6 +429,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Screen readers hear each list of the TDS role form as one group named by its caption**
+  (round s62), so the four lists that share "No" and "Yes" are told apart; the capture tool
+  uses the same names to click an option inside its list (`tds.role-specified` is captured).
+  The stat payment captures type the transaction type before posting, as the screen now asks.
 - **The 180 days of Rule 37 are counted from the day after the invoice** (round s32), as the
   General Clauses Act s.9 reads "from": a payment on the 180th day is in time, and every invoice
   now gets its reversal period instead of some being unsupported.

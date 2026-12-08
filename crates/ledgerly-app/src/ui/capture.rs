@@ -85,15 +85,46 @@ const START_INSET: f32 = 12.0;
 /// # Errors
 /// [`FindError::NotFound`] when none has that name and [`FindError::Ambiguous`] when several do.
 pub fn find_named(rects: &[NamedRect], name: &str) -> Result<egui::Pos2, FindError> {
-    let mut hits = rects.iter().filter(|r| r.name == name);
+    one_named(rects.iter(), name).map(|r| r.rect.center())
+}
+
+/// The point at the middle of the one option named `option` inside the one list named `list`:
+/// for a form whose lists share their option names (two lists of "No" and "Yes"). A list is a
+/// group the screen names for screen readers (a radio group under its caption), and an option is
+/// in it when its middle is inside the group's area.
+///
+/// # Errors
+/// [`FindError::NotFound`] or [`FindError::Ambiguous`] for the list as [`find_named`] gives them,
+/// and the same for the option among the widgets inside that list.
+pub fn find_named_in(
+    rects: &[NamedRect],
+    list: &str,
+    option: &str,
+) -> Result<egui::Pos2, FindError> {
+    let group = one_named(rects.iter(), list)?;
+    one_named(
+        rects
+            .iter()
+            .filter(|r| r.name != list && group.rect.contains(r.rect.center())),
+        option,
+    )
+    .map(|r| r.rect.center())
+}
+
+/// The one widget among `rects` named `name`.
+fn one_named<'a>(
+    rects: impl Iterator<Item = &'a NamedRect> + Clone,
+    name: &str,
+) -> Result<&'a NamedRect, FindError> {
+    let mut hits = rects.clone().filter(|r| r.name == name);
     match (hits.next(), hits.next()) {
-        (Some(only), None) => Ok(only.rect.center()),
+        (Some(only), None) => Ok(only),
         (Some(_), Some(_)) => Err(FindError::Ambiguous {
             name: name.to_owned(),
-            count: rects.iter().filter(|r| r.name == name).count(),
+            count: rects.filter(|r| r.name == name).count(),
         }),
         (None, _) => {
-            let mut known: Vec<String> = rects.iter().map(|r| r.name.clone()).collect();
+            let mut known: Vec<String> = rects.map(|r| r.name.clone()).collect();
             known.sort();
             known.dedup();
             Err(FindError::NotFound {
