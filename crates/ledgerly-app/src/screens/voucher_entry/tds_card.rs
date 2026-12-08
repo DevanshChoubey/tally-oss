@@ -369,6 +369,7 @@ fn draw_working(ui: &mut Ui, tr: &Tr, w: &TdsWorking, posted: &[Posted]) {
                     }
                     NonResidentIncome::DividendProviso => tr.t("tds.role.nr_dividend_proviso"),
                     NonResidentIncome::OtherDividend => tr.t("tds.role.nr_other_dividend"),
+                    NonResidentIncome::InvestmentIncome => tr.t("tds.role.nr_investment_income"),
                 },
             ),
             tr.t("voucher.tds.outside_india"),

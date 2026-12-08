@@ -1956,8 +1956,8 @@ impl TdsScreen {
 }
 
 /// The kinds of income a party outside India can be answered with, and their names
-/// (round s58: the Part II lines worked out).
-fn income_choices(tr: &Tr) -> ([Option<NonResidentIncome>; 9], [String; 9]) {
+/// (round s58: the Part II lines worked out; round s59: a non-resident Indian's investment income).
+fn income_choices(tr: &Tr) -> ([Option<NonResidentIncome>; 10], [String; 10]) {
     let incomes = [
         None,
         Some(NonResidentIncome::OtherIncome),
@@ -1968,6 +1968,7 @@ fn income_choices(tr: &Tr) -> ([Option<NonResidentIncome>; 9], [String; 9]) {
         Some(NonResidentIncome::TechnicalServicesAgreementBefore1976),
         Some(NonResidentIncome::DividendProviso),
         Some(NonResidentIncome::OtherDividend),
+        Some(NonResidentIncome::InvestmentIncome),
     ];
     let names = [
         tr.t("tds.details.buyer_unanswered"),
@@ -1979,6 +1980,7 @@ fn income_choices(tr: &Tr) -> ([Option<NonResidentIncome>; 9], [String; 9]) {
         tr.t("tds.role.nr_fts_1976"),
         tr.t("tds.role.nr_dividend_proviso"),
         tr.t("tds.role.nr_other_dividend"),
+        tr.t("tds.role.nr_investment_income"),
     ];
     (incomes, names)
 }

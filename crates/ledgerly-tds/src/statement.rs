@@ -1328,7 +1328,8 @@ pub fn non_resident_section_code(
 /// downloaded 2026-12-08): interest 27; royalty 49 (Form 144: 75 under an agreement of before
 /// 1 April 1976); fees for technical services 21 (Form 144: 74 likewise); dividend 16 (Form 144:
 /// 16 for s.207(1) Table Sl. No. 2, the dividend under the proviso, from a unit in an
-/// International Financial Services Centre; 73 for Sl. No. 1, any other dividend, row 547). The
+/// International Financial Services Centre; 73 for Sl. No. 1, any other dividend, row 547);
+/// investment income 28 (27Q Annexure 8 row 440; Form 144 Annexure 9 row 549). The
 /// serials are those of the 2025 Act s.207(1) Table as amended by the Finance Act 2026
 /// (incometaxindia.gov.in, read 2026-12-08).
 #[must_use]
@@ -1358,6 +1359,9 @@ pub fn remittance_code(form: StatementForm, income: NonResidentIncome) -> Outcom
         (StatementForm::Form27Q | StatementForm::Form144, NonResidentIncome::DividendProviso)
         | (StatementForm::Form27Q, NonResidentIncome::OtherDividend) => Outcome::Value("16"),
         (StatementForm::Form144, NonResidentIncome::OtherDividend) => Outcome::Value("73"),
+        (StatementForm::Form27Q | StatementForm::Form144, NonResidentIncome::InvestmentIncome) => {
+            Outcome::Value("28")
+        }
         (
             StatementForm::Form26Q
             | StatementForm::Form27EQ

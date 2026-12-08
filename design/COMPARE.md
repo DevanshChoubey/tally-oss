@@ -846,7 +846,6 @@
 | dark | stock-journal.production | 0.7150 |
 | hc | payroll.employee-list | 0.7151 |
 | light | stock-summary.default | 0.7154 |
-| hc | tds.role | 0.7157 |
 | light | price-list.default | 0.7158 |
 | dark | stock-journal.validation-error | 0.7159 |
 | hc | currencies.new | 0.7166 |
@@ -865,6 +864,7 @@
 | light | payroll.pay-head-refused | 0.7191 |
 | hc | journal.multi-user | 0.7192 |
 | hc | ai.quick-entry.not-installed | 0.7193 |
+| hc | tds.role | 0.7198 |
 | light | journal.tds | 0.7200 |
 | light | tds.payment | 0.7200 |
 | dark | masters.items | 0.7200 |
@@ -976,7 +976,6 @@
 | hc | currencies.voucher-class | 0.7363 |
 | dark | journal.tds-abroad | 0.7369 |
 | light | day-book.type | 0.7371 |
-| dark | tds.role | 0.7372 |
 | hc | physical-stock.manual-override | 0.7373 |
 | dark | payroll.employee-refused | 0.7375 |
 | dark | palette.no-results | 0.7379 |
@@ -1029,6 +1028,7 @@
 | light | balance-sheet.voucher-preclosed | 0.7482 |
 | hc | backup.updates-none | 0.7482 |
 | hc | ai.purchase-bill.cloud-declined | 0.7482 |
+| dark | tds.role | 0.7483 |
 | light | stock-journal.multi-user | 0.7485 |
 | light | currencies.alter | 0.7487 |
 | dark | currencies.rates | 0.7489 |
@@ -1175,7 +1175,6 @@
 | hc | masters.create-item-batches | 0.7719 |
 | light | contra.default | 0.7720 |
 | dark | stock-note.batch | 0.7720 |
-| light | tds.role | 0.7720 |
 | dark | cheque-book.layout-form | 0.7720 |
 | light | payroll.attendance-autofill | 0.7724 |
 | light | cheque-book.printed | 0.7725 |
@@ -1212,6 +1211,7 @@
 | hc | forex.default | 0.7777 |
 | light | day-book.delete-refused | 0.7778 |
 | dark | balance-sheet.ledger-quarterly-configure | 0.7779 |
+| light | tds.role | 0.7779 |
 | hc | forex.receivables | 0.7780 |
 | light | tds.challans | 0.7781 |
 | dark | payroll.features-refused | 0.7784 |
@@ -11721,18 +11721,6 @@ SSIM 0.7154
 </tr>
 </table>
 
-## hc / tds.role
-
-SSIM 0.7157
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/hc/tds.role.webp" width="480" alt="mock hc tds.role"></td>
-<td><img src="app-captures/hc/tds.role.webp" width="480" alt="app hc tds.role"></td>
-</tr>
-</table>
-
 ## light / price-list.default
 
 SSIM 0.7158
@@ -11946,6 +11934,18 @@ SSIM 0.7193
 <tr>
 <td><img src="mock-v2/captures/states/hc/ai.quick-entry.not-installed.webp" width="480" alt="mock hc ai.quick-entry.not-installed"></td>
 <td><img src="app-captures/hc/ai.quick-entry.not-installed.webp" width="480" alt="app hc ai.quick-entry.not-installed"></td>
+</tr>
+</table>
+
+## hc / tds.role
+
+SSIM 0.7198
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/hc/tds.role.webp" width="480" alt="mock hc tds.role"></td>
+<td><img src="app-captures/hc/tds.role.webp" width="480" alt="app hc tds.role"></td>
 </tr>
 </table>
 
@@ -13281,18 +13281,6 @@ SSIM 0.7371
 </tr>
 </table>
 
-## dark / tds.role
-
-SSIM 0.7372
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/dark/tds.role.webp" width="480" alt="mock dark tds.role"></td>
-<td><img src="app-captures/dark/tds.role.webp" width="480" alt="app dark tds.role"></td>
-</tr>
-</table>
-
 ## hc / physical-stock.manual-override
 
 SSIM 0.7373
@@ -13914,6 +13902,18 @@ SSIM 0.7482
 <tr>
 <td><img src="mock-v2/captures/states/hc/ai.purchase-bill.cloud-declined.webp" width="480" alt="mock hc ai.purchase-bill.cloud-declined"></td>
 <td><img src="app-captures/hc/ai.purchase-bill.cloud-declined.webp" width="480" alt="app hc ai.purchase-bill.cloud-declined"></td>
+</tr>
+</table>
+
+## dark / tds.role
+
+SSIM 0.7483
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/dark/tds.role.webp" width="480" alt="mock dark tds.role"></td>
+<td><img src="app-captures/dark/tds.role.webp" width="480" alt="app dark tds.role"></td>
 </tr>
 </table>
 
@@ -15669,18 +15669,6 @@ SSIM 0.7720
 </tr>
 </table>
 
-## light / tds.role
-
-SSIM 0.7720
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/light/tds.role.webp" width="480" alt="mock light tds.role"></td>
-<td><img src="app-captures/light/tds.role.webp" width="480" alt="app light tds.role"></td>
-</tr>
-</table>
-
 ## dark / cheque-book.layout-form
 
 SSIM 0.7720
@@ -16110,6 +16098,18 @@ SSIM 0.7779
 <tr>
 <td><img src="mock-v2/captures/states/dark/balance-sheet.ledger-quarterly-configure.webp" width="480" alt="mock dark balance-sheet.ledger-quarterly-configure"></td>
 <td><img src="app-captures/dark/balance-sheet.ledger-quarterly-configure.webp" width="480" alt="app dark balance-sheet.ledger-quarterly-configure"></td>
+</tr>
+</table>
+
+## light / tds.role
+
+SSIM 0.7779
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/light/tds.role.webp" width="480" alt="mock light tds.role"></td>
+<td><img src="app-captures/light/tds.role.webp" width="480" alt="app light tds.role"></td>
 </tr>
 </table>
 

@@ -566,6 +566,9 @@ pub(crate) enum NonResidentIncomeFlag {
     DividendProviso,
     /// Any other dividend (20%).
     OtherDividend,
+    /// Investment income of a non-resident Indian: income from a foreign exchange asset of an
+    /// individual citizen of India or person of Indian origin (20%).
+    InvestmentIncome,
 }
 
 /// A buyer's receipts and TCS on the sale of goods.
@@ -1066,6 +1069,7 @@ fn deductee_role(
             }
             NonResidentIncomeFlag::DividendProviso => NonResidentIncome::DividendProviso,
             NonResidentIncomeFlag::OtherDividend => NonResidentIncome::OtherDividend,
+            NonResidentIncomeFlag::InvestmentIncome => NonResidentIncome::InvestmentIncome,
         });
     }
     if let Some(t) = a.treaty_claimed {
@@ -1341,6 +1345,7 @@ const fn income_code(income: NonResidentIncome) -> &'static str {
         NonResidentIncome::TechnicalServicesAgreementBefore1976 => "technical_services_before1976",
         NonResidentIncome::DividendProviso => "dividend_proviso",
         NonResidentIncome::OtherDividend => "other_dividend",
+        NonResidentIncome::InvestmentIncome => "investment_income",
     }
 }
 

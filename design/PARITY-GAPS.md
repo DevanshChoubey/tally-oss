@@ -3965,8 +3965,37 @@ rate.
     card, `tds ledger --non-resident-income`. Tests (seen failing, `s58-seen-failing/`):
     `ledgerly-tds/tests/s58_non_resident_lines.rs`,
     `s27_tds_non_resident_screen.rs::the_kinds_of_income_worked_out_are_offered_and_a_royalty_answer_is_saved`.
-  - **FIX** the remaining Part II lines (capital gains, winnings, investment income): only "other
-    income" and the lines above are offered.
+  - **FIXED (round s59)** a non-resident Indian's investment income: Part II item 1(b)(i)(A), 20%
+    in 2024-25, 2025-26 and 2026-27 (the Finance Acts read in round s54, below), for an
+    individual payee only (refused for a firm, a company or any other payee: Part II has the line
+    only for a non-resident Indian). Definitions read 2026-12-08 in the browser pane: the 2025
+    Act s.212 (incometaxindia.gov.in, Income-tax Act 2025 as amended by the Finance Act 2026,
+    section 212): "investment income" is any income derived from a foreign exchange asset (shares
+    in an Indian company, debentures of or deposits with an Indian public company, Central
+    Government securities, acquired in convertible foreign exchange); a "non-resident Indian" is
+    an individual, not a resident, who is a citizen of India or a person of Indian origin. The
+    option's name says so, and choosing it is the user's answer. Without a PAN the rate is the
+    higher of 20% and 20%. Codes: 27Q section 195, nature of remittance 28 (Annexure 8 row 440);
+    Form 144 section 1057, nature 28 (Annexure 9 row 549). Mock `tds.role` (option and hint),
+    role form, voucher TDS card, `tds ledger --non-resident-income investment-income`. Tests
+    (seen failing, `s59-seen-failing/`): `ledgerly-tds/tests/s59_non_resident_investment_income.rs`,
+    `s27_tds_non_resident_screen.rs::a_non_resident_indians_investment_income_is_offered_and_saved`.
+  - **DELIBERATE (round s59, was FIX)** capital gains on a sum to a non-resident: Part II's rates
+    (round s54, below) apply to the gain, and the books hold only the sum paid, not the cost or
+    the holding period; 2024-25 also splits on the transfer date (before or from 23 July 2024),
+    the s.112A line applies only past Rs 1,25,000 of gains in the year, and the Form 27Q / Form
+    144 nature codes (27Q Annexure 8 rows 441-451: 31, 66-72; Form 144 Annexure 9 rows 541-545
+    and 550-554: 66-70) turn on which section the gain falls under. A figure worked on the sum
+    paid would be wrong, so it stays refused: deduct by hand.
+  - **FIX** winnings (lotteries, crossword puzzles, card games, horse races, online games) of a
+    non-resident: these are deducted under 1961 s.194B, s.194BB and s.194BA (Form 27Q section
+    codes 94B, 4BB and 9BA, Annexure 2 rows 285-289; 2025 Act s.393(3) Table Sl. 1 to 3, Form
+    144 codes 1058, 1060 and 1062, Annexure 2 rows 262-266), not s.195, and none of them is built
+    for any payee; Part II gives 30% (round s54). Neither Annexure 8 nor Annexure 9 gives them a
+    nature of remittance code. Building them needs those sections' own texts (the threshold,
+    winnings in kind, net winnings from online games), not read yet.
+    Earlier wording: the remaining Part II lines (capital gains, winnings, investment income):
+    only "other income" and the lines above are offered.
     Round s32 audit: the Act is public; the source is public and was not read; reading it and
     building this waits for a round.
     Round s54 (law list item 4, read 2026-12-08, pages as in the surcharge line below; notes in
