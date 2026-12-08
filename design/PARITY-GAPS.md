@@ -185,11 +185,11 @@ Classes:
 - **FIX** set-off starts from the month's liability and the credit the user accepted in IMS;
   the electronic credit ledger's opening balance and earlier periods are not modelled, and credit
   that is only deemed accepted is treated as not used (rule `pending observed`: IMS no-action
-  handling). Rule 86B (the 1% cash rule) returns Unsupported. Reverse-charge tax, the cess source
-  and interest or late fee are not worked out.
+  handling). Rule 86B (the 1% cash rule) returns Unsupported. The cess source and interest or late
+  fee are not worked out (reverse-charge tax is, round s66: see table 6.1 below).
   Round s32 audit: each part is our own feature, not a missing source; it waits for a round. The
   electronic credit ledger's opening balance needs the balance the portal shows, entered by the
-  user; Rule 86B's exceptions, reverse-charge tax, cess and interest have public texts. Claiming
+  user; Rule 86B's exceptions, cess and interest have public texts. Claiming
   only the accepted credit stays a product policy: the GSTN IMS FAQ
   (tutorial.gst.gov.in/userguide/returns/FAQ_IMS_Dashboard.htm, FAQ 10, read 2026-12-06) now
   confirms that a record with "No Action" is deemed accepted when GSTR-2B is generated, which is how
@@ -435,9 +435,18 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   to automated clients, and developer.gst.gov.in's returns page lists no GSTR-3B API detail
   (2026-11-28). Only third-party API pages carry the keys, and those are not a source. The export
   is the tab-separated text of `ledgerly export gstr3b`.
-- **NOT BUILT** table 6.1 (payment of tax) for a period with reverse-charge purchases: their tax
-  is paid in cash (s.49(4) with s.2(82)) and their credit may be in the 2B file as reverse-charge
-  documents, whose IMS handling was not read; the payment stays `Unsupported` for such a period.
+- **FIXED (round s66)** table 6.1 (payment of tax) for a period with reverse-charge purchases: the
+  3.1(d) tax is its own row, paid in cash only (s.49(4) with s.2(82)), each head rounded (s.170),
+  and the 4(A)(3) credit joins the accepted credit in the set-off. Reverse-charge records are not
+  part of IMS (GSTN "FAQs on IMS Dashboard" FAQ 8 and 17,
+  tutorial.gst.gov.in/userguide/returns/FAQ_IMS_Dashboard.htm, read 2026-12-09), so a 2B record
+  marked `rev` "Y" counts as neither accepted nor no-action credit, and one whose file does not
+  say refuses the payment. A period whose 3.1(d) or 4(A)(3) cannot be worked out is refused with
+  that table's reason. Home's GST cash payable includes the row. Tests:
+  `ledgerly-sample/tests/s66_payment_reverse_charge.rs`, `ledgerly-app/tests/s16_gst_3b.rs`; mock
+  `gst.gstr3b` (the row, nil in November).
+- **FIX** the 2B and IMS tab still offers Accept, Reject and Pending on a record marked reverse
+  charge, which IMS does not hold (FAQ 8 and 17 above); the payment ignores the action.
 - **FIX** the self-invoice (s.31(3)(f), Rule 46 particulars) and payment voucher (s.31(3)(g),
   Rule 52) as documents: the engine says which is due and the Rule 47A last day
   (`ledgerly_gst::rcm_documents`), engine-only; no voucher type, numbering or print exists. A

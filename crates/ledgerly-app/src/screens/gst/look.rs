@@ -328,7 +328,8 @@ const BOOKS_ROW: &str = "In your books";
 
 /// The table with the payment of tax (table 6.1) the engine worked out: under "4 Eligible ITC"
 /// the credit accepted in IMS and the credit with no action yet (shown apart, not used), then
-/// "6.1 Payment of tax" with what is left after the accepted credit and the cash payable. When
+/// "6.1 Payment of tax" with what is left after the accepted and reverse-charge (4(A)(3)) credit,
+/// the reverse-charge tax of 3.1(d) (cash only) and the cash payable, both rows added. When
 /// the engine has no payment (`Unsupported`), the table is the working's own rows alone; the
 /// reason is [`payment_note`].
 #[must_use]
@@ -370,19 +371,37 @@ pub fn gstr3b_lines_with_payment(
         source: "engine set-off",
     });
     lines.push(ind(
-        "Left after using accepted credit",
+        "Left after using accepted and reverse-charge credit",
         None,
         p.set_off.left_to_pay,
     ));
-    // The cash total is the four heads added; an overflow leaves the line out (no wrong number).
-    if let Ok(total) = p.set_off.cash_total() {
+    // Round s66: the 3.1(d) tax is paid in cash only (s.49(4) with s.2(82)), its own row.
+    lines.push(ind(
+        "Reverse charge 3.1(d), in cash only",
+        Some("purchase vouchers"),
+        p.reverse_charge_cash,
+    ));
+    // The cash total is every head of both rows added; an overflow leaves the line out (no
+    // wrong number).
+    let by_head = sum_heads(p.set_off.cash_payable, p.reverse_charge_cash);
+    if let (Ok(total), Some(by_head)) = (p.cash_total(), by_head) {
         lines.push(Line3b::Total {
             label: "Payable in cash, rounded to rupees",
             taxable: total,
-            tax: heads(p.set_off.cash_payable),
+            tax: heads(by_head),
         });
     }
     lines
+}
+
+/// The heads of `a` and `b` added, `None` on overflow.
+fn sum_heads(a: Gstr3bTaxAmounts, b: Gstr3bTaxAmounts) -> Option<Gstr3bTaxAmounts> {
+    Some(Gstr3bTaxAmounts {
+        integrated: a.integrated.checked_add(b.integrated).ok()?,
+        central: a.central.checked_add(b.central).ok()?,
+        state_ut: a.state_ut.checked_add(b.state_ut).ok()?,
+        cess: a.cess.checked_add(b.cess).ok()?,
+    })
 }
 
 /// The line under the table when the engine has no payment of tax to show, `None` when it has.

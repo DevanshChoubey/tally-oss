@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **GSTR-3B payment of tax with reverse-charge purchases** (round s66): a month with purchases
+  under reverse charge now shows table 6.1. Their tax (3.1(d)) is a row of its own, paid in cash
+  only, and their credit (4(A)(3)) is used with the credit accepted in IMS. Reverse-charge records
+  in the 2B file are not part of IMS and are left out of the accepted and no-action credit. The
+  Home tile's GST cash payable includes it.
 - **Reverse charge from 22 August 2017 to 30 September 2019** (round s66): the classes in force on
   each date (GTA, legal, arbitral tribunal, sponsorship, security from 1.1.2019 and the notified
   goods). Before 1.2.2019 a purchase from an unregistered supplier that no class lists is refused
