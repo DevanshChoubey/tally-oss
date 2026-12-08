@@ -5091,6 +5091,44 @@ end (`/proc/self/status`), and the peak is `time -v`'s maximum resident set, as 
   saves 8 MB; a ledger line of 48 bytes would save 16 MB (the one-byte input-credit choice
   after the amount pads the line to 56); the rest needs the lines held in the voucher's own
   block or the rarely used fields packed together, which changes how some 350 places read them.
+- **BUILT (round s65)** a voucher's rarely used fields (series, supply and payment dates, unknown
+  imported fields, price level, additional costs and foreign currency amounts) are held together
+  behind one pointer, null while all are empty (`Voucher::rare`), and its accounting lines as a
+  boxed slice (two words) instead of a `Vec` (three): a voucher takes 144 bytes in line (208
+  before; `ledgerly-model/tests/s65_voucher_size.rs`). The stored form and the debug form are
+  unchanged: each field is still written, read and printed under its own name in its old place
+  (`ledgerly-store/tests/s65_voucher_rare_stored_form.rs` holds the record hashes and the debug
+  form observed on the tree before the change). The reference number and date, the GST, the place
+  of supply and the Tally identity stay where they were: they are on every purchase, GST invoice
+  or imported voucher, and packing them would make real books bigger. A voucher with any of the
+  seven rare fields set holds the whole set (64 bytes, 80 in the allocator) where it held 64 bytes
+  in line, so an imported voucher with unknown fields or one in a foreign currency is about 24
+  bytes larger than before and every other voucher 64 bytes smaller. The number index, built on
+  several threads when the books open, held one 48-byte entry per numbered voucher and a list of
+  every voucher while it counted; each thread now keeps only the counters (8 bytes each) and walks
+  its own share of the books, and the index built is the same (`s31_number_index.rs`). Every
+  figure is the same: the bench's trial balance, balance sheet, profit and loss, day book, postings
+  and vouchers at open and at the end, and every save, were digested at each step and match the
+  baseline (31 digests). Measured 2026-12-08 and 2026-12-09 (release `company_file` bench at
+  1,000,000 vouchers on a new company file written by a first run of the baseline build, with a
+  counting allocator in a local copy of the bench, never committed; two runs of each build, load
+  average 5 to 20 from other users' processes):
+
+  | Build | Live heap after open | Peak live heap | Peak resident set |
+  |---|---|---|---|
+  | c2323fd4 (before) | 483 MB | 542 MB | 589 and 587 MB |
+  | rare fields behind one pointer | 427 MB | 486 MB | 534 and 536 MB |
+  | lines as a boxed slice | 419 MB | 478 MB | 531 and 524 MB |
+  | number index from counters | 419 MB | 443 MB | 516 and 515 MB |
+  | number index without a voucher list | 419 MB | 435 MB | 507 and 508 MB |
+
+  Open took 1.07 s to 1.25 s throughout. Still NOT MET (about 508 MB against 500 MB); the peak is
+  now the memory held after open (493 MB resident) and at the end (502 MB), not the work of
+  opening. What the live heap after open holds (419 MB): the vouchers in their lists 152 MB (144
+  bytes and the id each), their ledger lines 112 MB (one block of two 56-byte lines per voucher,
+  128 MB in the allocator), the postings 96 MB (48 bytes each), the number index 30 MB, the trail
+  16 MB and the numbers' text 9 MB (32 MB in the allocator, which takes 32 bytes for each short
+  text).
 
 ## Round s51: alteration captures against the mock
 
