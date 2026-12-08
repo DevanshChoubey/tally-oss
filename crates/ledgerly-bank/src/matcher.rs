@@ -311,7 +311,7 @@ fn entry_for(v: &Voucher, bank: LedgerId) -> Option<Entry> {
         return None;
     }
     if let Some(r) = &v.reference {
-        refs.push(r.clone());
+        refs.push(String::from(&**r));
     }
     let (direction, amount) = if net.is_negative() {
         (LineDirection::Withdrawal, net.checked_neg().ok()?)

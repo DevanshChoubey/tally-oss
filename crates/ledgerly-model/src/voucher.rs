@@ -19,7 +19,7 @@ pub struct Voucher {
     /// Number, once allocated.
     pub number: Option<String>,
     /// Numbering series, when the type has several.
-    pub series: Option<String>,
+    pub series: Option<Box<str>>,
     /// Voucher date.
     pub date: Date,
     /// Date the goods or services were supplied, when different (GST time of supply).
@@ -37,7 +37,7 @@ pub struct Voucher {
     /// Whether tax is payable under reverse charge.
     pub reverse_charge: bool,
     /// Supplier's or other external reference number.
-    pub reference: Option<String>,
+    pub reference: Option<Box<str>>,
     /// Date of the external reference.
     pub reference_date: Option<Date>,
     /// Narration.
@@ -59,7 +59,7 @@ pub struct Voucher {
     /// <https://help.tallysolutions.com/sales-with-price-list/>, read 2026-11-29), kept so the
     /// invoice shows it and an alteration keeps it. Absent in records written before it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub price_level: Option<String>,
+    pub price_level: Option<Box<str>>,
     /// The additional costs of a manufacturing journal (round s25). Absent in records written
     /// before it.
     #[serde(default, skip_serializing_if = "ThinVec::is_empty")]

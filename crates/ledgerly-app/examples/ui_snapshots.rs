@@ -3180,7 +3180,7 @@ fn godavari_godowns_file(dir: &Path) -> Api {
         .unwrap();
     v.id = VoucherId(books.vouchers.keys().map(|k| k.0).max().unwrap() + 1);
     v.number = Some("PB/0146".to_owned());
-    v.reference = Some("RP/5466".to_owned());
+    v.reference = Some("RP/5466".into());
     v.date = date!(2026 - 11 - 20);
     v.supply_date = None;
     let party_bills = v
@@ -3879,7 +3879,7 @@ fn godavari_priced_voucher_file(dir: &Path) -> Api {
         .find(|v| v.number.as_deref() == Some("SI/0412"))
         .unwrap()
         .clone();
-    voucher.price_level = Some("Dealer".to_owned());
+    voucher.price_level = Some("Dealer".into());
     run(&mut api, Command::AlterVoucher(voucher));
     api
 }
@@ -3960,7 +3960,7 @@ fn godavari_batches_file(dir: &Path) -> Api {
         .unwrap();
     v.id = VoucherId(books.vouchers.keys().map(|k| k.0).max().unwrap() + 1);
     v.number = Some("PB/0146".to_owned());
-    v.reference = Some("RP/5466".to_owned());
+    v.reference = Some("RP/5466".into());
     v.date = date!(2026 - 11 - 20);
     v.supply_date = None;
     let party_bills = v

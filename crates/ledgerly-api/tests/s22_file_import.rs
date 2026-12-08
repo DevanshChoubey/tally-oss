@@ -649,7 +649,7 @@ fn with_overwrite_on_the_voucher_keeps_its_price_level() {
     );
     import(&mut api, overwrite, &first);
     let mut v = vouchers(&api)[0].clone();
-    v.price_level = Some("Wholesale".to_owned());
+    v.price_level = Some("Wholesale".into());
     match api.execute(ledgerly_api::Command::AlterVoucher(v)).unwrap() {
         Outcome::Value(_) => {}
         Outcome::Unsupported(u) => panic!("{u:?}"),

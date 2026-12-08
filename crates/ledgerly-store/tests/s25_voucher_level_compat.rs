@@ -99,7 +99,7 @@ fn an_old_voucher_record_decodes_with_no_price_level() {
 #[test]
 fn a_voucher_keeps_its_price_level_through_the_record() {
     let v = Voucher {
-        price_level: Some("Wholesale".to_owned()),
+        price_level: Some("Wholesale".into()),
         ..sale()
     };
     let event = Event::VoucherPosted(v);

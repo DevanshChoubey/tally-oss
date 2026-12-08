@@ -515,7 +515,7 @@ fn build_voucher(
         party,
         place_of_supply: place,
         reverse_charge: false,
-        reference,
+        reference: reference.map(Into::into),
         reference_date: None,
         narration: d.narration.clone(),
         ledger_lines,

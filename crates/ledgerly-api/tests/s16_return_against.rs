@@ -394,7 +394,7 @@ fn a_debit_note_is_told_its_bills_quantity() {
     let (_dir, mut api) = company_file();
     let mut v = Voucher {
         inventory_lines: (items(40, 4_000_000, PURCHASE)).into(),
-        reference: Some("NST/1150".to_owned()),
+        reference: Some("NST/1150".into()),
         ..invoice(
             BaseVoucherKind::Purchase,
             VoucherMode::ItemInvoice,

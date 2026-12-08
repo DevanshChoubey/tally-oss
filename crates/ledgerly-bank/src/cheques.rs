@@ -351,7 +351,7 @@ pub fn bounce_proposal(
         party: voucher.party,
         place_of_supply: None,
         reverse_charge: false,
-        reference: voucher.number.clone(),
+        reference: voucher.number.as_deref().map(Into::into),
         reference_date: Some(voucher.date),
         narration: format!("Cheque {cheque_no} dishonoured: reversal of voucher {voucher_no}"),
         ledger_lines: lines,

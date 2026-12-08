@@ -51,7 +51,7 @@ fn voucher(id: u64, on: Date) -> Voucher {
         party: Some(SUPPLIER),
         place_of_supply: None,
         reverse_charge: false,
-        reference: Some("INV-1".to_owned()),
+        reference: Some("INV-1".into()),
         reference_date: None,
         narration: String::new(),
         ledger_lines: vec![],

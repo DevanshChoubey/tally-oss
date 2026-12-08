@@ -350,7 +350,7 @@ fn a_credit_note_maps_with_document_type_crn_and_its_invoice() {
         10,
         1_000_000,
     );
-    note.reference = Some("SI/0001".to_owned());
+    note.reference = Some("SI/0001".into());
     note.id = VoucherId(2);
     let id = save_note(&mut api, "CN/0001", note);
     let json = ok(api.einvoice_json(id));

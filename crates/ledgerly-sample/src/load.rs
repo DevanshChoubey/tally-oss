@@ -546,7 +546,7 @@ fn blank_voucher(id: u64, v: &VoucherSeed, date: Date) -> Result<Voucher, Sample
         party: None,
         place_of_supply: None,
         reverse_charge: false,
-        reference: v.reference.clone(),
+        reference: v.reference.as_deref().map(Into::into),
         reference_date: v.reference.as_ref().map(|_| date),
         narration: v.narration.clone(),
         ledger_lines: Vec::new(),
