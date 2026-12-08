@@ -20,7 +20,7 @@ use ledgerly_model::Books;
 use ledgerly_stock::StockValuation;
 
 use crate::balance_sheet::{balance_sheet, balance_sheet_rows, stock_is_shown};
-use crate::ledger::{group_summary, group_summary_rows};
+use crate::ledger::{group_ledgers, group_ledgers_rows, group_summary, group_summary_rows};
 use crate::params::expand_columns;
 use crate::profit_loss::profit_loss;
 use crate::trial_balance::{columns_note, trial_balance, trial_balance_rows};
@@ -480,6 +480,62 @@ fn agrees(single: &Report, (report, shown): &KeptRows) -> bool {
         && rows.iter().zip(&single.rows).all(|(a, b)| *a == b)
         && report.totals == single.totals
         && report.columns == single.columns
+}
+
+/// The group ledgers report with the columns of `params.columns` (round s58):
+/// [`ColumnSpec::Single`] is [`group_ledgers`] itself; `Monthly` and `Comparative` run it once per
+/// column, for the column's period and as of its last day, and set the columns side by side with
+/// [`merge_kept_rows`]. Each column repeats the report's own columns (GSTIN, Opening, Debit,
+/// Credit, Closing), as the product's How to Use Reports page says Auto Column does ("repeat the
+/// columns of the current report", read 2026-12-08); so a column opens at the balance on its
+/// first day and closes at its last. A sub-group nil in a column is blank there. Every column is
+/// checked against the single report for its period, as [`group_summary_columns`] does.
+///
+/// # Errors
+/// As [`group_ledgers`] and [`expand_columns`]; [`ReportError::Invalid`] when a column has no
+/// period.
+pub fn group_ledgers_columns(
+    books: &Books,
+    params: &ReportParams,
+    group: GroupId,
+) -> Result<Outcome<Report>, ReportError> {
+    let headers = match &params.columns {
+        ColumnSpec::Single => return group_ledgers(books, params, group),
+        ColumnSpec::Monthly | ColumnSpec::Comparative(_) => {
+            expand_columns(params, FinancialYear::containing(params.period.from())?)?
+        }
+    };
+    let mut parts = Vec::with_capacity(headers.len());
+    for header in &headers {
+        let period = column_period(header)?;
+        let one = ReportParams {
+            period,
+            as_of: period.to(),
+            columns: ColumnSpec::Single,
+            ..params.clone()
+        };
+        let single = group_ledgers(books, &one, group)?;
+        let kept = group_ledgers_rows(books, &one, group)?;
+        parts.push(match (single, kept) {
+            (Outcome::Value(single), Outcome::Value((mut report, shown))) => {
+                if !agrees(&single, &(report.clone(), shown.clone())) {
+                    return Ok(misaligned(&header.label));
+                }
+                // The report has no totals line (its total is the Subtotal row); the merge wants
+                // one cell per column, so each column gets blanks, taken off again below.
+                report.totals = vec![Cell::Empty; report.columns.len()];
+                Outcome::Value((report, shown))
+            }
+            (Outcome::Unsupported(u), _) | (_, Outcome::Unsupported(u)) => Outcome::Unsupported(u),
+        });
+    }
+    Ok(match merge_kept_rows(params, &headers, parts)? {
+        Outcome::Value(mut report) => {
+            report.totals = Vec::new();
+            Outcome::Value(report)
+        }
+        refused @ Outcome::Unsupported(_) => refused,
+    })
 }
 
 /// The group summary with the columns of `params.columns` (round s41): [`ColumnSpec::Single`] is

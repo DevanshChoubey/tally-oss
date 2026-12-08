@@ -1063,3 +1063,128 @@ fn highest_and_lowest_are_refused_on_any_report_but_a_daily_breakup() {
         Outcome::Value(x) => panic!("answered on a monthly summary: {x:?}"),
     }
 }
+
+// ---------------------------------------------------------------------------------------------
+// Round s58: the group ledgers report with Auto Column.
+//
+// Source, read 2026-12-08: the product's How to Use Reports page
+// (<https://help.tallysolutions.com/working-with-reports/>): "Press Alt+N (Auto Column) to repeat
+// the columns of the current report based on the selected option." So each Monthly or
+// Comparative column repeats the report's own columns (GSTIN, Opening, Debit, Credit, Closing)
+// for that column's period.
+
+fn gl_columns(b: &Books, p: &ReportParams, group: u64) -> Report {
+    match ledgerly_reports::columns::group_ledgers_columns(b, p, GroupId(group)).unwrap() {
+        Outcome::Value(r) => r,
+        Outcome::Unsupported(u) => panic!("unexpectedly unsupported: {u:?}"),
+    }
+}
+
+#[test]
+fn monthly_group_ledgers_repeat_opening_debit_credit_and_closing_per_month() {
+    // provenance: derived — group 4 (Sundry Debtors), April and May 2026, cash_books_may():
+    //   April (1 to 30 Apr): Customer One opens at the master's Dr 100; voucher 1 (5 Apr) Cr 500,
+    //   voucher 2 (10 Apr) Dr 200: debit 200, credit 500, closing 100 - 500 + 200 = 200 Cr.
+    //   Customer Two: nil, no movement, nil. Total closing 200 Cr.
+    //   May (1 to 31 May): Customer One opens at April's 200 Cr, no movement, closes 200 Cr.
+    //   Customer Two opens nil; voucher 4 (15 May) Dr 1,500: debit 1,500, closing 1,500 Dr.
+    //   Total closing 1,500 Dr - 200 Cr = 1,300 Dr.
+    let b = cash_books_may();
+    let mut p = params(
+        ReportKind::GroupLedgers(GroupId(4)),
+        date!(2026 - 04 - 01),
+        date!(2026 - 05 - 31),
+    );
+    p.columns = ColumnSpec::Monthly;
+    let r = gl_columns(&b, &p, 4);
+    let heads: Vec<&str> = r.columns.iter().map(|c| c.label.as_str()).collect();
+    assert_eq!(
+        heads,
+        [
+            "Apr 2026 GSTIN",
+            "Apr 2026 Opening",
+            "Apr 2026 Debit",
+            "Apr 2026 Credit",
+            "Apr 2026 Closing",
+            "May 2026 GSTIN",
+            "May 2026 Opening",
+            "May 2026 Debit",
+            "May 2026 Credit",
+            "May 2026 Closing",
+        ]
+    );
+    assert_eq!(r.rows.len(), 3);
+    let one = &r.rows[0];
+    assert_eq!(one.label, "Customer One");
+    assert_eq!(amount(&one.cells[1]), Some(SignedAmount::dr(rs(100))));
+    assert_eq!(amount(&one.cells[2]), Some(SignedAmount::dr(rs(200))));
+    assert_eq!(amount(&one.cells[3]), Some(SignedAmount::cr(rs(500))));
+    assert_eq!(amount(&one.cells[4]), Some(SignedAmount::cr(rs(200))));
+    assert_eq!(amount(&one.cells[6]), Some(SignedAmount::cr(rs(200))));
+    assert_eq!(amount(&one.cells[7]), None);
+    assert_eq!(amount(&one.cells[8]), None);
+    assert_eq!(amount(&one.cells[9]), Some(SignedAmount::cr(rs(200))));
+    let two = &r.rows[1];
+    assert_eq!(two.label, "Customer Two");
+    assert_eq!(amount(&two.cells[6]), Some(SignedAmount::dr(Paise::ZERO)));
+    assert_eq!(amount(&two.cells[7]), Some(SignedAmount::dr(rs(1_500))));
+    assert_eq!(amount(&two.cells[9]), Some(SignedAmount::dr(rs(1_500))));
+    assert_eq!(r.rows[2].kind, RowKind::Subtotal);
+    assert_eq!(amount(&r.rows[2].cells[4]), Some(SignedAmount::cr(rs(200))));
+    assert_eq!(
+        amount(&r.rows[2].cells[9]),
+        Some(SignedAmount::dr(rs(1_300)))
+    );
+}
+
+#[test]
+fn monthly_group_ledgers_chain_and_agree_with_the_single_report() {
+    // provenance: derived — the chain the columns must keep, whatever the figures: each month
+    // opens at the previous month's closing; the months' debits and credits add up to the whole
+    // period's; the last month's closing is the whole period's closing (group 2, which rolls up
+    // Cash-in-Hand and Sundry Debtors, April and May of cash_books_may()).
+    let b = cash_books_may();
+    let single = params(
+        ReportKind::GroupLedgers(GroupId(2)),
+        date!(2026 - 04 - 01),
+        date!(2026 - 05 - 31),
+    );
+    let whole = gl(&b, &single, 2);
+    let mut p = single.clone();
+    p.columns = ColumnSpec::Monthly;
+    let r = gl_columns(&b, &p, 2);
+    assert_eq!(r.rows.len(), whole.rows.len());
+    let signed = |c: &Cell| amount(c).map_or(0, |a| a.to_signed().unwrap().get());
+    for (row, single_row) in r.rows.iter().zip(&whole.rows) {
+        assert_eq!(row.label, single_row.label);
+        if row.kind != RowKind::Subtotal {
+            assert_eq!(
+                signed(&row.cells[6]),
+                signed(&row.cells[4]),
+                "{}",
+                row.label
+            );
+            for (col, other) in [(2, 7), (3, 8)] {
+                assert_eq!(
+                    signed(&row.cells[col]) + signed(&row.cells[other]),
+                    signed(&single_row.cells[col]),
+                    "{} column {col}",
+                    row.label
+                );
+            }
+            assert_eq!(signed(&row.cells[1]), signed(&single_row.cells[1]));
+        }
+        assert_eq!(signed(&row.cells[9]), signed(&single_row.cells[4]));
+    }
+}
+
+#[test]
+fn single_column_group_ledgers_through_the_columns_entry_is_the_report_itself() {
+    let b = cash_books();
+    let p = params(
+        ReportKind::GroupLedgers(GroupId(4)),
+        date!(2026 - 04 - 10),
+        date!(2026 - 04 - 30),
+    );
+    assert_eq!(gl_columns(&b, &p, 4), gl(&b, &p, 4));
+}
