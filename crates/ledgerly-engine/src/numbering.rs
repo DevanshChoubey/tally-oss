@@ -125,7 +125,7 @@ fn in_scope(
     key: PeriodKey,
     books: &Books,
 ) -> Result<bool, EngineError> {
-    if v.type_id != vt.id || v.series.as_deref() != series {
+    if v.type_id != vt.id || v.rare.series.as_deref() != series {
         return Ok(false);
     }
     Ok(period_key(vt.numbering.restart, v.date, books)? == key)
@@ -229,7 +229,7 @@ pub(crate) fn renumbered_on_delete(
     let key = period_key(cfg.restart, deleted.date, books)?;
     let mut moved = Vec::new();
     for v in books.vouchers.values() {
-        if v.id == deleted.id || !in_scope(v, vt, deleted.series.as_deref(), key, books)? {
+        if v.id == deleted.id || !in_scope(v, vt, deleted.rare.series.as_deref(), key, books)? {
             continue;
         }
         let Some(have) = v.number.as_deref() else {
@@ -465,8 +465,10 @@ fn read_numbers<'a>(vouchers: &[&'a Voucher], books: &Books, fy_start: Date) -> 
         let Some(number) = v.number.as_deref() else {
             continue;
         };
-        read.hashes
-            .push((number_hash(v.type_id, v.series.as_deref(), number), v.id));
+        read.hashes.push((
+            number_hash(v.type_id, v.rare.series.as_deref(), number),
+            v.id,
+        ));
         let Some(vt) = books.masters.voucher_types.get(&v.type_id) else {
             read.unread.push(v.type_id);
             continue;
@@ -484,7 +486,7 @@ fn read_numbers<'a>(vouchers: &[&'a Voucher], books: &Books, fy_start: Date) -> 
             Err(_) => None,
         };
         read.scoped
-            .push((v.type_id, v.series.as_deref(), period_of(key), counter));
+            .push((v.type_id, v.rare.series.as_deref(), period_of(key), counter));
     }
     read
 }
@@ -663,7 +665,10 @@ impl NumberIndex {
         let Some(number) = v.number.as_deref() else {
             return;
         };
-        let hashed = (number_hash(v.type_id, v.series.as_deref(), number), v.id);
+        let hashed = (
+            number_hash(v.type_id, v.rare.series.as_deref(), number),
+            v.id,
+        );
         if add {
             self.numbers.insert(hashed);
         } else if !self.numbers.remove(&hashed) {
@@ -698,7 +703,7 @@ impl NumberIndex {
             self.unread.insert(v.type_id);
             return;
         };
-        let scope = ScopeKey::new(v.type_id, v.series.as_deref(), key);
+        let scope = ScopeKey::new(v.type_id, v.rare.series.as_deref(), key);
         match counter_of(number, &format.prefix, &format.suffix) {
             Ok(None) => {}
             Ok(Some(counter)) => {

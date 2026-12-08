@@ -20,7 +20,6 @@
     reason = "test code: rule B2 lets tests unwrap and panic"
 )]
 
-use std::collections::BTreeMap;
 use std::fs;
 use std::path::PathBuf;
 
@@ -303,10 +302,8 @@ fn voucher(id: u64, type_id: VoucherTypeId, number: &str, party: LedgerId, pos: 
         id: VoucherId(id),
         type_id,
         number: Some(number.to_owned().into()),
-        series: None,
+        rare: ledgerly_model::VoucherRare::new(),
         date: date!(2026 - 01 - 15),
-        supply_date: None,
-        payment_date: None,
         status: VoucherStatus::Regular,
         mode: VoucherMode::ItemInvoice,
         party: Some(party),
@@ -319,10 +316,6 @@ fn voucher(id: u64, type_id: VoucherTypeId, number: &str, party: LedgerId, pos: 
         inventory_lines: vec![].into(),
         gst: None,
         tally: None,
-        extra: BTreeMap::new().into(),
-        price_level: None,
-        forex: Vec::new().into(),
-        additional_costs: Vec::new().into(),
     }
 }
 
@@ -805,15 +798,21 @@ fn a_sale_is_reported_in_the_period_of_its_time_of_supply_not_its_voucher_date()
     // Old code selected by voucher date, so V1 was in January and V2 in February, and the same
     // invoice could sit in GSTR-1 for one month and GSTR-3B for the other. The invoice date on the
     // return stays the voucher date.
-    let v1 = Voucher {
-        date: date!(2026 - 01 - 31),
-        supply_date: Some(date!(2026 - 02 - 01)),
-        ..sale(1, "INV-1", REGISTERED, GUJARAT, &[1_000_000])
+    let v1 = {
+        let mut v = Voucher {
+            date: date!(2026 - 01 - 31),
+            ..sale(1, "INV-1", REGISTERED, GUJARAT, &[1_000_000])
+        };
+        v.rare.supply_date = Some(date!(2026 - 02 - 01));
+        v
     };
-    let v2 = Voucher {
-        date: date!(2026 - 02 - 03),
-        supply_date: Some(date!(2026 - 01 - 31)),
-        ..sale(2, "INV-2", REGISTERED, GUJARAT, &[1_000_000])
+    let v2 = {
+        let mut v = Voucher {
+            date: date!(2026 - 02 - 03),
+            ..sale(2, "INV-2", REGISTERED, GUJARAT, &[1_000_000])
+        };
+        v.rare.supply_date = Some(date!(2026 - 01 - 31));
+        v
     };
     let b = books(vec![v1, v2]);
 
@@ -982,7 +981,7 @@ fn zero_rated_sale(id: u64, number: &str, party: LedgerId, option: &str) -> Vouc
     if party == OVERSEAS {
         v.place_of_supply = None;
     }
-    v.extra.insert(
+    v.rare.extra.insert(
         ledgerly_gst::classify::SUPPLY_OPTION_KEY.to_owned(),
         option.to_owned(),
     );
@@ -1055,15 +1054,15 @@ fn an_export_carries_the_port_code_and_shipping_bill_the_sale_records() {
     // and the shipping bill (number and date) of an export invoice. The sale records them under
     // the `Voucher::extra` keys the e-invoice reads; the row carries them as typed.
     let mut v = zero_rated_sale(1, "EXP-1", OVERSEAS, "under_lut");
-    v.extra.insert(
+    v.rare.extra.insert(
         ledgerly_gst::classify::EXPORT_SHIPPING_BILL_NO_KEY.to_owned(),
         "4411207".to_owned(),
     );
-    v.extra.insert(
+    v.rare.extra.insert(
         ledgerly_gst::classify::EXPORT_SHIPPING_BILL_DATE_KEY.to_owned(),
         "2026-01-12".to_owned(),
     );
-    v.extra.insert(
+    v.rare.extra.insert(
         ledgerly_gst::classify::EXPORT_PORT_CODE_KEY.to_owned(),
         "INNSA1".to_owned(),
     );
@@ -1082,7 +1081,7 @@ fn a_shipping_bill_number_without_its_date_needs_correction() {
     // provenance: derived. The tile takes the shipping bill as a number and a date; one without
     // the other is not a shipping bill, so the invoice is listed, never placed with half of it.
     let mut v = zero_rated_sale(1, "EXP-1", OVERSEAS, "under_lut");
-    v.extra.insert(
+    v.rare.extra.insert(
         ledgerly_gst::classify::EXPORT_SHIPPING_BILL_NO_KEY.to_owned(),
         "4411207".to_owned(),
     );
@@ -1118,7 +1117,7 @@ fn zero_rated_credit_notes_and_uin_sales_need_correction() {
     // shape). Each is listed, never placed.
     let mut sez_note = voucher(2, CREDIT_NOTE, "CN-1", SEZ_UNIT, GUJARAT);
     sez_note.inventory_lines = vec![inv_line(100_000)].into();
-    sez_note.extra.insert(
+    sez_note.rare.extra.insert(
         ledgerly_gst::classify::SUPPLY_OPTION_KEY.to_owned(),
         "under_lut".to_owned(),
     );

@@ -537,10 +537,8 @@ fn blank_voucher(id: u64, v: &VoucherSeed, date: Date) -> Result<Voucher, Sample
         id: VoucherId(id),
         type_id: type_of(kind)?,
         number: Some(v.number.clone().into()),
-        series: None,
+        rare: ledgerly_model::VoucherRare::new(),
         date,
-        supply_date: None,
-        payment_date: None,
         status: VoucherStatus::Regular,
         mode: VoucherMode::AsVoucher,
         party: None,
@@ -553,10 +551,6 @@ fn blank_voucher(id: u64, v: &VoucherSeed, date: Date) -> Result<Voucher, Sample
         inventory_lines: Vec::new().into(),
         gst: None,
         tally: None,
-        extra: BTreeMap::new().into(),
-        price_level: None,
-        forex: Vec::new().into(),
-        additional_costs: Vec::new().into(),
     })
 }
 

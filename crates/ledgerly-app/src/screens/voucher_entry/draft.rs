@@ -1,7 +1,5 @@
 //! The draft of a voucher being entered: text as typed, and its conversion to a voucher.
 
-use std::collections::BTreeMap;
-
 use ledgerly_core::{
     Date, DrCr, FinancialYear, LedgerId, MoneyError, Outcome, Paise, SignedAmount, VoucherId,
     VoucherTypeId,
@@ -489,7 +487,7 @@ impl VoucherDraft {
         let rows: Vec<(usize, &DraftRow)> = self.built_rows().collect();
         let forex = super::forex::forex_of(masters, &rows, &lines, self.is_single_entry())?;
         let mut voucher = self.voucher_with(date, lines);
-        voucher.forex = forex.into();
+        voucher.rare.forex = forex.into();
         Ok(Outcome::Value(voucher))
     }
 
@@ -691,10 +689,8 @@ impl VoucherDraft {
             id: UNASSIGNED_VOUCHER_ID,
             type_id: self.type_id,
             number: self.typed_number().map(Into::into),
-            series: None,
+            rare: ledgerly_model::VoucherRare::new(),
             date,
-            supply_date: None,
-            payment_date: None,
             status: VoucherStatus::Regular,
             mode: VoucherMode::AsVoucher,
             party: None,
@@ -707,10 +703,6 @@ impl VoucherDraft {
             inventory_lines: Vec::new().into(),
             gst: None,
             tally: None,
-            extra: BTreeMap::new().into(),
-            price_level: None,
-            forex: Vec::new().into(),
-            additional_costs: Vec::new().into(),
         }
     }
 }

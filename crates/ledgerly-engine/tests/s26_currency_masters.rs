@@ -258,7 +258,7 @@ fn the_rate_in_force_is_the_latest_on_or_before_the_date() {
 fn a_currency_a_voucher_or_ledger_uses_is_not_deleted() {
     let b = books_with_usd(Vec::new());
     let mut v = voucher(1, T_SALES, date!(2021 - 05 - 02), Vec::new());
-    v.forex.push(on_line(0, fx("100", "90")));
+    v.rare.forex.push(on_line(0, fx("100", "90")));
     let used = with_voucher(b.clone(), v);
     assert!(matches!(
         delete_currency(USD, &used),

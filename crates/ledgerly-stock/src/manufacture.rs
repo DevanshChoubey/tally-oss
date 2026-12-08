@@ -297,7 +297,7 @@ pub fn fill(
 /// it carries an additional cost.
 #[must_use]
 pub fn is_manufacturing(v: &Voucher) -> bool {
-    !v.additional_costs.is_empty()
+    !v.rare.additional_costs.is_empty()
         || v.inventory_lines
             .iter()
             .any(|l| l.refs.cost_allocation.is_some())
@@ -311,7 +311,7 @@ pub fn is_manufacturing(v: &Voucher) -> bool {
 fn additional_cost(v: &Voucher, masters: &Masters) -> Result<Paise, StockError> {
     const FIELD: &str = "additional cost";
     let mut total = Paise::ZERO;
-    for a in &v.additional_costs {
+    for a in &v.rare.additional_costs {
         if !masters.ledgers.contains_key(&a.ledger) {
             return Err(invalid(
                 FIELD,
@@ -845,10 +845,12 @@ fn journal(
         id: VoucherId(0),
         type_id,
         number: None,
-        series: None,
+        rare: ledgerly_model::RareFields {
+            additional_costs: additional_costs.into(),
+            ..ledgerly_model::RareFields::EMPTY
+        }
+        .into(),
         date,
-        supply_date: None,
-        payment_date: None,
         status: VoucherStatus::Regular,
         mode: VoucherMode::ItemInvoice,
         party: None,
@@ -861,10 +863,6 @@ fn journal(
         inventory_lines: inventory_lines.into(),
         gst: None,
         tally: None,
-        extra: BTreeMap::new().into(),
-        price_level: None,
-        forex: Vec::new().into(),
-        additional_costs: additional_costs.into(),
     }
 }
 

@@ -13,8 +13,6 @@
     reason = "test code: rule B2 lets tests unwrap and panic"
 )]
 
-use std::collections::BTreeMap;
-
 use ledgerly_bank::matcher::{
     Candidate, DATE_TOLERANCE_DAYS, LineDirection, MatchRule, pattern_matches, suggest_matches,
 };
@@ -102,10 +100,8 @@ fn voucher_with(id: u64, day: u8, bank: LedgerLine, counter: LedgerLine) -> Vouc
         id: VoucherId(id),
         type_id: VoucherTypeId(1),
         number: None,
-        series: None,
+        rare: ledgerly_model::VoucherRare::new(),
         date: d(day),
-        supply_date: None,
-        payment_date: None,
         status: VoucherStatus::Regular,
         mode: VoucherMode::AsVoucher,
         party: None,
@@ -118,10 +114,6 @@ fn voucher_with(id: u64, day: u8, bank: LedgerLine, counter: LedgerLine) -> Vouc
         inventory_lines: Vec::new().into(),
         gst: None,
         tally: None,
-        extra: BTreeMap::new().into(),
-        price_level: None,
-        forex: Vec::new().into(),
-        additional_costs: Vec::new().into(),
     }
 }
 

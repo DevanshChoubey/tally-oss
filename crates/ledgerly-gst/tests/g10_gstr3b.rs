@@ -18,8 +18,6 @@
     reason = "test code: rule B2 lets tests unwrap and panic"
 )]
 
-use std::collections::BTreeMap;
-
 use ledgerly_core::{
     CompanyId, Date, Decimal, GroupId, Gstin, Hsn, LedgerId, Outcome, Paise, Period, Qty, Rate,
     SignedAmount, StateCode, StockItemId, UnitId, VoucherId, VoucherTypeId, gstin_check_character,
@@ -294,10 +292,8 @@ fn voucher(id: u64, type_id: VoucherTypeId, mode: VoucherMode, on: Date) -> Vouc
         id: VoucherId(id),
         type_id,
         number: Some(id.to_string().into()),
-        series: None,
+        rare: ledgerly_model::VoucherRare::new(),
         date: on,
-        supply_date: None,
-        payment_date: None,
         status: VoucherStatus::Regular,
         mode,
         party: None,
@@ -310,10 +306,6 @@ fn voucher(id: u64, type_id: VoucherTypeId, mode: VoucherMode, on: Date) -> Vouc
         inventory_lines: vec![].into(),
         gst: None,
         tally: None,
-        extra: BTreeMap::new().into(),
-        price_level: None,
-        forex: Vec::new().into(),
-        additional_costs: Vec::new().into(),
     }
 }
 
@@ -410,14 +402,16 @@ fn january_books() -> Books {
         ..item_sale(5, jan, KARNATAKA, &[8_000_000])
     };
     // Voucher date in January, supply date in February: time of supply is in February.
-    let s6 = Voucher {
-        supply_date: Some(date!(2026 - 02 - 01)),
-        ..ledger_sale(6, date!(2026 - 01 - 31), KARNATAKA, &[(SALES18, 9_000_000)])
+    let s6 = {
+        let mut v = ledger_sale(6, date!(2026 - 01 - 31), KARNATAKA, &[(SALES18, 9_000_000)]);
+        v.rare.supply_date = Some(date!(2026 - 02 - 01));
+        v
     };
     // Voucher date in February, supply date in January: time of supply is in January.
-    let s7 = Voucher {
-        supply_date: Some(date!(2026 - 01 - 31)),
-        ..ledger_sale(7, date!(2026 - 02 - 03), KARNATAKA, &[(SALES18, 100_000)])
+    let s7 = {
+        let mut v = ledger_sale(7, date!(2026 - 02 - 03), KARNATAKA, &[(SALES18, 100_000)]);
+        v.rare.supply_date = Some(date!(2026 - 01 - 31));
+        v
     };
     // Eligible accounting-invoice purchase, intra-state.
     let p11 = ledger_purchase(11, jan, SUPPLIER_KA, PURCHASE18, 5_000_000);
@@ -800,9 +794,10 @@ fn a_supply_to_an_sez_party_is_unsupported() {
 fn a_payment_dated_before_the_invoice_without_a_supply_date_is_unsupported() {
     // provenance: pending — the time of supply moves with an earlier payment (CGST Act s.12/s.13),
     // which card G12 will decide; until then the period of the supply is unknown.
-    let sale = Voucher {
-        payment_date: Some(date!(2025 - 12 - 20)),
-        ..item_sale(32, date!(2026 - 01 - 15), KARNATAKA, &[100_000])
+    let sale = {
+        let mut v = item_sale(32, date!(2026 - 01 - 15), KARNATAKA, &[100_000]);
+        v.rare.payment_date = Some(date!(2025 - 12 - 20));
+        v
     };
     // The payment is in December and the invoice in January: January's working cannot place it.
     assert_unsupported(&books_with(vec![sale]));
@@ -927,7 +922,7 @@ fn a_deemed_export_is_in_3_1_a() {
     // export of 1,000.00 at 18% to the regular customer in Karnataka: 1,000.00 x 9% = 90.00 CGST
     // and 90.00 SGST (CGST Act s.9; the recipient's refund route does not change the tax).
     let mut s = ledger_sale(31, date!(2026 - 01 - 20), KARNATAKA, &[(SALES18, 100_000)]);
-    s.extra.insert(
+    s.rare.extra.insert(
         ledgerly_gst::classify::SUPPLY_OPTION_KEY.to_owned(),
         "deemed_export".to_owned(),
     );
@@ -981,7 +976,7 @@ fn zero_rated_sale(id: u64, party: LedgerId, option: &str) -> Voucher {
     if party == OVERSEAS_CUSTOMER {
         s.place_of_supply = None;
     }
-    s.extra.insert(
+    s.rare.extra.insert(
         ledgerly_gst::classify::SUPPLY_OPTION_KEY.to_owned(),
         option.to_owned(),
     );

@@ -119,7 +119,7 @@ pub fn forex_rate(books: &Books, currency: CurrencyId, date: Date) -> Outcome<Ra
     let voucher_in_currency = books
         .vouchers
         .values()
-        .any(|v| v.date <= date && v.forex.iter().any(|f| f.amount.currency == currency));
+        .any(|v| v.date <= date && v.rare.forex.iter().any(|f| f.amount.currency == currency));
     if voucher_in_currency {
         return Outcome::unsupported(
             "forex rate",
@@ -643,10 +643,12 @@ pub fn forex_adjustment_of(
         id,
         type_id: voucher_type,
         number: None,
-        series: None,
+        rare: ledgerly_model::RareFields {
+            forex: forex.into(),
+            ..ledgerly_model::RareFields::EMPTY
+        }
+        .into(),
         date: as_of,
-        supply_date: None,
-        payment_date: None,
         status: VoucherStatus::Regular,
         mode: VoucherMode::AsVoucher,
         party: None,
@@ -659,10 +661,6 @@ pub fn forex_adjustment_of(
         inventory_lines: Vec::new().into(),
         gst: None,
         tally: None,
-        extra: BTreeMap::new().into(),
-        price_level: None,
-        forex: forex.into(),
-        additional_costs: Vec::new().into(),
     })))
 }
 

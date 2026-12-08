@@ -18,7 +18,6 @@
     reason = "test code: rule B2 lets tests unwrap and panic"
 )]
 
-use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
@@ -97,10 +96,8 @@ fn journal(id: u64, on: Date) -> Voucher {
         id: VoucherId(id),
         type_id,
         number: None,
-        series: None,
+        rare: ledgerly_model::VoucherRare::new(),
         date: on,
-        supply_date: None,
-        payment_date: None,
         status: VoucherStatus::Regular,
         mode: VoucherMode::AsVoucher,
         party: None,
@@ -116,10 +113,6 @@ fn journal(id: u64, on: Date) -> Voucher {
         inventory_lines: Vec::new().into(),
         gst: None,
         tally: None,
-        extra: BTreeMap::new().into(),
-        price_level: None,
-        forex: Vec::new().into(),
-        additional_costs: Vec::new().into(),
     }
 }
 

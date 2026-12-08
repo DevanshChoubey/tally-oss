@@ -20,7 +20,6 @@
 //! A contra and a journal, so the sample's next sales, payment and receipt numbers stay as they
 //! are.
 
-use std::collections::BTreeMap;
 use std::path::Path;
 
 use ledgerly_api::{Api, Command, CreatedId, CurrencyCommand, DatedRates};
@@ -164,10 +163,12 @@ fn voucher(
         id: VoucherId(0),
         type_id,
         number: None,
-        series: None,
+        rare: ledgerly_model::RareFields {
+            forex: forex.into(),
+            ..ledgerly_model::RareFields::EMPTY
+        }
+        .into(),
         date: on,
-        supply_date: None,
-        payment_date: None,
         status: VoucherStatus::Regular,
         mode: VoucherMode::AsVoucher,
         party: None,
@@ -180,10 +181,6 @@ fn voucher(
         inventory_lines: Vec::new().into(),
         gst: None,
         tally: None,
-        extra: BTreeMap::new().into(),
-        price_level: None,
-        forex: forex.into(),
-        additional_costs: Vec::new().into(),
     })
 }
 

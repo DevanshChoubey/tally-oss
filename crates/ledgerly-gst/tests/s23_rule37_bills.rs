@@ -13,8 +13,6 @@
     reason = "test code: rule B2 lets tests unwrap and panic"
 )]
 
-use std::collections::BTreeMap;
-
 use ledgerly_core::{LedgerId, Outcome, Paise, SignedAmount, VoucherId, VoucherTypeId};
 use ledgerly_gst::gstr3b::Gstr3bTaxAmounts;
 use ledgerly_gst::itc_conditions::{UnpaidInvoice, unpaid_invoice_from_bills};
@@ -42,10 +40,8 @@ fn voucher(id: u64, on: Date) -> Voucher {
         id: VoucherId(id),
         type_id: VoucherTypeId(1),
         number: Some(id.to_string().into()),
-        series: None,
+        rare: ledgerly_model::VoucherRare::new(),
         date: on,
-        supply_date: None,
-        payment_date: None,
         status: VoucherStatus::Regular,
         mode: VoucherMode::AsVoucher,
         party: Some(SUPPLIER),
@@ -58,10 +54,6 @@ fn voucher(id: u64, on: Date) -> Voucher {
         inventory_lines: vec![].into(),
         gst: None,
         tally: None,
-        extra: BTreeMap::new().into(),
-        price_level: None,
-        forex: Vec::new().into(),
-        additional_costs: Vec::new().into(),
     }
 }
 

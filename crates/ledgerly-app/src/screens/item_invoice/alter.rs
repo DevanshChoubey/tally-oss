@@ -97,11 +97,14 @@ fn refusal(v: &Voucher) -> Option<&'static str> {
             "the invoice names no party, which the invoice screen needs",
         ),
         (
-            !v.additional_costs.is_empty(),
+            !v.rare.additional_costs.is_empty(),
             "the invoice carries additional costs, which the invoice screen does not show",
         ),
         (
-            v.extra.keys().any(|k| !EXPORT_KEYS.contains(&k.as_str())),
+            v.rare
+                .extra
+                .keys()
+                .any(|k| !EXPORT_KEYS.contains(&k.as_str())),
             "the invoice carries details another screen made (export, tax or import), which the invoice screen does not show",
         ),
     ];
@@ -148,10 +151,13 @@ pub(super) fn draft_of(v: &Voucher, books: &Books, manual_number: bool) -> Outco
         .clone_into(&mut draft.reference_text);
     draft.reference_date_text = v.reference_date.map_or_else(String::new, format_entry_date);
     (*v.narration).clone_into(&mut draft.narration);
-    draft.price_level = v.price_level.as_deref().map(str::to_owned);
+    draft.price_level = v.rare.price_level.as_deref().map(str::to_owned);
     // F12 is a purchase's own mark; it is set only when the stored voucher differs from what its
     // lines' masters say.
-    draft.supply_date_text = v.supply_date.map_or_else(String::new, format_entry_date);
+    draft.supply_date_text = v
+        .rare
+        .supply_date
+        .map_or_else(String::new, format_entry_date);
     draft.received_in = match received_in(v, masters, kind) {
         Ok(r) => r,
         Err(why) => return Outcome::unsupported(WHAT, why),
@@ -512,10 +518,14 @@ fn received_in(
 
 /// Fills the export details of a sale from its stored keys (round s34), as typed.
 fn export_of(draft: &mut InvoiceDraft, v: &Voucher) -> Result<(), String> {
-    let get = |key: &str| v.extra.get(key).cloned().unwrap_or_default();
+    let get = |key: &str| v.rare.extra.get(key).cloned().unwrap_or_default();
     draft.export.shipping_bill_no = get(ledgerly_api::EXPORT_SHIPPING_BILL_NO_KEY);
     draft.export.port_code = get(ledgerly_api::EXPORT_PORT_CODE_KEY);
-    if let Some(iso) = v.extra.get(ledgerly_api::EXPORT_SHIPPING_BILL_DATE_KEY) {
+    if let Some(iso) = v
+        .rare
+        .extra
+        .get(ledgerly_api::EXPORT_SHIPPING_BILL_DATE_KEY)
+    {
         let format = time::macros::format_description!("[year]-[month]-[day]");
         let date = time::Date::parse(iso, &format)
             .map_err(|_| format!("the shipping bill date '{iso}' is not a date"))?;
@@ -585,10 +595,10 @@ fn plain(amount: Paise) -> String {
 /// The voucher an alteration of `stored` sends, from `computed` (the draft's voucher with the
 /// engine's lines): what the draft holds from `computed`, everything else as stored.
 #[must_use]
-pub(super) fn merged(stored: &Voucher, computed: Voucher) -> Voucher {
+pub(super) fn merged(stored: &Voucher, mut computed: Voucher) -> Voucher {
     let mut out = stored.clone();
     out.date = computed.date;
-    out.supply_date = computed.supply_date;
+    out.rare.supply_date = computed.rare.supply_date;
     out.party = computed.party;
     out.place_of_supply = computed.place_of_supply;
     out.reverse_charge = computed.reverse_charge;
@@ -598,9 +608,10 @@ pub(super) fn merged(stored: &Voucher, computed: Voucher) -> Voucher {
     out.ledger_lines = computed.ledger_lines;
     out.inventory_lines = computed.inventory_lines;
     out.gst = computed.gst;
-    out.extra = computed.extra;
-    out.price_level = computed.price_level;
-    out.forex = computed.forex;
+    out.rare.extra = std::mem::take(&mut computed.rare.extra);
+    out.rare.price_level = computed.rare.price_level.take();
+    out.rare.forex = std::mem::take(&mut computed.rare.forex);
+    out.rare.shrink();
     // A New Ref left without a name takes the voucher's number, as a new invoice's does when it
     // is posted (`ledgerly_engine` `name_default_bills`); the alteration keeps the stored number,
     // so it is named here (round s34: a cash sale altered to a credit sale has its first bill).

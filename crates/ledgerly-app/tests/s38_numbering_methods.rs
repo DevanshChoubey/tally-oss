@@ -90,7 +90,7 @@ fn draft(api: &Api, id: VoucherTypeId, number: Option<&str>) -> Voucher {
     v.id = VoucherId(0);
     v.type_id = id;
     v.number = number.map(Into::into);
-    v.series = None;
+    v.rare.series = None;
     v
 }
 

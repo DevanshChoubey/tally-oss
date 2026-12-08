@@ -739,11 +739,14 @@ fn voucher_steps(
             // An automatic number is the books' own; the overwrite keeps it.
             if voucher.number.is_none() {
                 voucher.number.clone_from(&existing.number);
-                voucher.series.clone_from(&existing.series);
+                voucher.rare.series.clone_from(&existing.rare.series);
             }
             // The file's Price Level is not read (round s25), so the one saved here is kept.
-            if voucher.price_level.is_none() {
-                voucher.price_level.clone_from(&existing.price_level);
+            if voucher.rare.price_level.is_none() {
+                voucher
+                    .rare
+                    .price_level
+                    .clone_from(&existing.rare.price_level);
             }
             (Staged::AlterVoucher(voucher), Applied::Altered)
         }

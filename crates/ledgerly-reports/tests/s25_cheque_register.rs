@@ -21,8 +21,6 @@
     reason = "test code: rule B2 lets tests unwrap and panic"
 )]
 
-use std::collections::BTreeMap;
-
 use ledgerly_core::{
     CompanyId, Date, GroupId, LedgerId, Outcome, Paise, Period, SignedAmount, StateCode, VoucherId,
     VoucherTypeId,
@@ -113,10 +111,8 @@ fn voucher(c: &Chq) -> Voucher {
         id: VoucherId(c.id),
         type_id: VoucherTypeId(1),
         number: Some(format!("P-{}", c.id).into()),
-        series: None,
+        rare: ledgerly_model::VoucherRare::new(),
         date: c.on,
-        supply_date: None,
-        payment_date: None,
         status: c.status,
         mode: VoucherMode::AsVoucher,
         party: Some(SUPPLIER),
@@ -152,10 +148,6 @@ fn voucher(c: &Chq) -> Voucher {
         inventory_lines: vec![].into(),
         gst: None,
         tally: None,
-        extra: BTreeMap::new().into(),
-        price_level: None,
-        forex: Vec::new().into(),
-        additional_costs: Vec::new().into(),
     }
 }
 

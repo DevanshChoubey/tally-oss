@@ -18,7 +18,6 @@
     reason = "test code: rule B2 lets tests unwrap and panic"
 )]
 
-use std::collections::BTreeMap;
 use std::fmt::Debug;
 
 use ledgerly_api::{Api, ApiError, Bucket, BucketedVoucher, Command, Gstr1Return, RulePack};
@@ -324,10 +323,8 @@ fn voucher(
         id: VoucherId(id),
         type_id: vtype(base),
         number: None,
-        series: None,
+        rare: ledgerly_model::VoucherRare::new(),
         date: on,
-        supply_date: None,
-        payment_date: None,
         status: VoucherStatus::Regular,
         mode: VoucherMode::AccountingInvoice,
         party: Some(party),
@@ -340,10 +337,6 @@ fn voucher(
         inventory_lines: Vec::new().into(),
         gst: None,
         tally: None,
-        extra: BTreeMap::new().into(),
-        price_level: None,
-        forex: Vec::new().into(),
-        additional_costs: Vec::new().into(),
     }
 }
 

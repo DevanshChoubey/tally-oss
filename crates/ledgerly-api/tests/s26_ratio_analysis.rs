@@ -16,8 +16,6 @@
 
 mod s23_fixture;
 
-use std::collections::BTreeMap;
-
 use ledgerly_api::Command;
 use ledgerly_core::{LedgerId, Outcome, Paise, Period, SignedAmount, VoucherId};
 use ledgerly_model::{
@@ -47,10 +45,8 @@ fn voucher(id: u64, base: BaseVoucherKind, lines: Vec<LedgerLine>) -> Voucher {
         id: VoucherId(id),
         type_id: vtype(base),
         number: Some(format!("{id}").into()),
-        series: None,
+        rare: ledgerly_model::VoucherRare::new(),
         date: date!(2026 - 06 - 15),
-        supply_date: None,
-        payment_date: None,
         status: VoucherStatus::Regular,
         mode: VoucherMode::AsVoucher,
         party: None,
@@ -63,10 +59,6 @@ fn voucher(id: u64, base: BaseVoucherKind, lines: Vec<LedgerLine>) -> Voucher {
         inventory_lines: Vec::new().into(),
         gst: None,
         tally: None,
-        extra: BTreeMap::new().into(),
-        price_level: None,
-        additional_costs: Vec::new().into(),
-        forex: Vec::new().into(),
     }
 }
 

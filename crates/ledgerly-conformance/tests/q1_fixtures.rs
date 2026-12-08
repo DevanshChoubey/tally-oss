@@ -228,13 +228,13 @@ fn rate_change_vouchers_straddle_22_september_2025() {
     let b = books_small();
     let a = &b.vouchers.get(&VoucherId(17)).unwrap();
     assert_eq!(a.date, date(Month::September, 23));
-    assert_eq!(a.supply_date, Some(date(Month::September, 21)));
+    assert_eq!(a.rare.supply_date, Some(date(Month::September, 21)));
     let c = &b.vouchers.get(&VoucherId(18)).unwrap();
     assert_eq!(c.date, date(Month::September, 23));
-    assert!(c.supply_date.is_none() || c.supply_date == Some(date(Month::September, 23)));
+    assert!(c.rare.supply_date.is_none() || c.rare.supply_date == Some(date(Month::September, 23)));
     for v in [a, c] {
         assert!(v.gst.is_none());
-        assert!(v.payment_date.is_none());
+        assert!(v.rare.payment_date.is_none());
     }
 }
 

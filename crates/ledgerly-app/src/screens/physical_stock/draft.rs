@@ -10,7 +10,6 @@
 //! each row names one batch that exists, since a count is of stock the books hold.
 
 use crate::screens::godown_spread::SpreadAlloc;
-use std::collections::BTreeMap;
 
 use ledgerly_core::{
     BatchId, Date, FinancialYear, GodownId, Paise, Qty, Rate, StockItemId, VoucherTypeId,
@@ -218,10 +217,8 @@ impl CountDraft {
             id: UNASSIGNED_VOUCHER_ID,
             type_id: self.type_id,
             number: None,
-            series: None,
+            rare: ledgerly_model::VoucherRare::new(),
             date,
-            supply_date: None,
-            payment_date: None,
             status: VoucherStatus::Regular,
             mode: VoucherMode::ItemInvoice,
             party: None,
@@ -234,10 +231,6 @@ impl CountDraft {
             inventory_lines: lines.into(),
             gst: None,
             tally: None,
-            extra: BTreeMap::new().into(),
-            price_level: None,
-            forex: Vec::new().into(),
-            additional_costs: Vec::new().into(),
         })
     }
 }

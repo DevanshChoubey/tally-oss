@@ -98,10 +98,8 @@ fn voucher(id: u64, status: VoucherStatus, lines: Vec<LedgerLine>) -> Voucher {
         id: VoucherId(id),
         type_id: VoucherTypeId(1),
         number: None,
-        series: None,
+        rare: ledgerly_model::VoucherRare::new(),
         date: date!(2025 - 05 - 10),
-        supply_date: None,
-        payment_date: None,
         status,
         mode: VoucherMode::AsVoucher,
         party: None,
@@ -114,10 +112,6 @@ fn voucher(id: u64, status: VoucherStatus, lines: Vec<LedgerLine>) -> Voucher {
         inventory_lines: Vec::new().into(),
         gst: None,
         tally: None,
-        extra: BTreeMap::new().into(),
-        price_level: None,
-        forex: Vec::new().into(),
-        additional_costs: Vec::new().into(),
     }
 }
 

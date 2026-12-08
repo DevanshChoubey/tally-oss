@@ -132,8 +132,8 @@ fn salary_tax_is_paid_by_its_own_challan_apart_from_the_non_salary_payments() {
         lines,
         vec![(TDS, DrCr::Dr, rs(27_734)), (BANK, DrCr::Cr, rs(27_734))]
     );
-    assert!(draft.extra.contains_key(SALARY_CHALLAN_KEY));
-    assert!(!draft.extra.contains_key("tds.challan"));
+    assert!(draft.rare.extra.contains_key(SALARY_CHALLAN_KEY));
+    assert!(!draft.rare.extra.contains_key("tds.challan"));
     value(api.execute(Command::PostVoucher(draft)));
     assert_eq!(value(api.pending_salary_tax()), vec![]);
     assert_eq!(value(api.stat_payments(TaxKind::Tds)), vec![]);

@@ -29,7 +29,7 @@
 
 mod s30;
 
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::VecDeque;
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -171,10 +171,8 @@ fn voucher(id: u64, kind: BaseVoucherKind, on: Date, lines: Vec<LedgerLine>) -> 
         id: VoucherId(id),
         type_id: type_of(kind),
         number: None,
-        series: None,
+        rare: ledgerly_model::VoucherRare::new(),
         date: on,
-        supply_date: None,
-        payment_date: None,
         status: VoucherStatus::Regular,
         mode: VoucherMode::AsVoucher,
         party: None,
@@ -187,10 +185,6 @@ fn voucher(id: u64, kind: BaseVoucherKind, on: Date, lines: Vec<LedgerLine>) -> 
         inventory_lines: Vec::new().into(),
         gst: None,
         tally: None,
-        extra: BTreeMap::new().into(),
-        price_level: None,
-        forex: Vec::new().into(),
-        additional_costs: Vec::new().into(),
     }
 }
 
@@ -1926,9 +1920,10 @@ fn godavari_forex_export_file(dir: &Path) -> Api {
     // beside the stock lines' own.
     voucher.ledger_lines = gst.ledger_lines;
     voucher
+        .rare
         .forex
         .retain(|f| matches!(f.target, ledgerly_model::ForexTarget::Item(_)));
-    voucher.forex.extend(gst.forex);
+    voucher.rare.forex.extend(gst.forex);
     voucher.gst = Some(Box::new(gst.stored));
     match api.execute(Command::PostVoucher(voucher)) {
         Ok(ledgerly_core::Outcome::Value(_)) => {}
@@ -3068,7 +3063,7 @@ fn godavari_short_stock_file(dir: &Path) -> Api {
         v.id = VoucherId(id);
         v.number = Some(number.to_owned().into());
         v.date = on;
-        v.supply_date = None;
+        v.rare.supply_date = None;
         let party_bills = v
             .ledger_lines
             .iter()
@@ -3182,7 +3177,7 @@ fn godavari_godowns_file(dir: &Path) -> Api {
     v.number = Some("PB/0146".to_owned().into());
     v.reference = Some("RP/5466".into());
     v.date = date!(2026 - 11 - 20);
-    v.supply_date = None;
+    v.rare.supply_date = None;
     let party_bills = v
         .ledger_lines
         .iter()
@@ -3466,7 +3461,7 @@ fn godavari_stock_alter_file(dir: &Path, own_rate: bool) -> Api {
                 .find(|l| l.name == "Manufacturing wages")
                 .unwrap()
                 .id;
-            v.additional_costs = vec![ledgerly_model::AdditionalCost {
+            v.rare.additional_costs = vec![ledgerly_model::AdditionalCost {
                 ledger,
                 amount: ledgerly_core::Paise::new(paise),
             }]
@@ -3576,10 +3571,8 @@ fn godavari_cost_paid_file(dir: &Path) -> Api {
         id: VoucherId(books.vouchers.keys().map(|k| k.0).max().unwrap() + 1),
         type_id,
         number: None,
-        series: None,
+        rare: ledgerly_model::VoucherRare::new(),
         date: date!(2026 - 11 - 20),
-        supply_date: None,
-        payment_date: None,
         status: ledgerly_model::VoucherStatus::Regular,
         mode: ledgerly_model::VoucherMode::AsVoucher,
         party: None,
@@ -3592,10 +3585,6 @@ fn godavari_cost_paid_file(dir: &Path) -> Api {
         inventory_lines: Vec::new().into(),
         gst: None,
         tally: None,
-        extra: BTreeMap::new().into(),
-        price_level: None,
-        forex: Vec::new().into(),
-        additional_costs: Vec::new().into(),
     };
     run(&mut api, Command::PostVoucher(v));
     api
@@ -3879,7 +3868,7 @@ fn godavari_priced_voucher_file(dir: &Path) -> Api {
         .find(|v| v.number.as_deref() == Some("SI/0412"))
         .unwrap()
         .clone();
-    voucher.price_level = Some("Dealer".into());
+    voucher.rare.price_level = Some("Dealer".into());
     run(&mut api, Command::AlterVoucher(voucher));
     api
 }
@@ -3962,7 +3951,7 @@ fn godavari_batches_file(dir: &Path) -> Api {
     v.number = Some("PB/0146".to_owned().into());
     v.reference = Some("RP/5466".into());
     v.date = date!(2026 - 11 - 20);
-    v.supply_date = None;
+    v.rare.supply_date = None;
     let party_bills = v
         .ledger_lines
         .iter()

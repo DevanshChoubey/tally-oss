@@ -91,7 +91,7 @@ fn post_one(api: &mut Api, id: VoucherTypeId) {
     v.id = VoucherId(0);
     v.type_id = id;
     v.number = None;
-    v.series = None;
+    v.rare.series = None;
     let _posted = api
         .execute(Command::PostVoucher(v))
         .unwrap()

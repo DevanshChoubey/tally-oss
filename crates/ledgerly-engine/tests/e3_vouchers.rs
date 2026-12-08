@@ -219,10 +219,8 @@ fn voucher(
         id: VoucherId(id),
         type_id,
         number: number.map(Into::into),
-        series: None,
+        rare: ledgerly_model::VoucherRare::new(),
         date,
-        supply_date: None,
-        payment_date: None,
         status: VoucherStatus::Regular,
         mode: VoucherMode::AsVoucher,
         party: None,
@@ -235,10 +233,6 @@ fn voucher(
         inventory_lines: Vec::new().into(),
         gst: None,
         tally: None,
-        extra: BTreeMap::new().into(),
-        price_level: None,
-        forex: Vec::new().into(),
-        additional_costs: Vec::new().into(),
     }
 }
 
@@ -952,7 +946,7 @@ fn unknown_series_errors_not_found_and_missing_series_errors_invalid() {
     t.numbering.method = NumberingMethod::Manual;
     t.numbering.series = vec!["A".to_string(), "B".to_string()];
     let mut unknown = payment(1, date!(2026 - 05 - 10), Some("X1"), 500);
-    unknown.series = Some("C".into());
+    unknown.rare.series = Some("C".into());
     let e = post_voucher(unknown, &books).unwrap_err();
     assert!(matches!(e, EngineError::NotFound { .. }), "{e:?}");
     let missing = payment(1, date!(2026 - 05 - 10), Some("X1"), 500);
@@ -962,7 +956,7 @@ fn unknown_series_errors_not_found_and_missing_series_errors_invalid() {
         "{e:?}"
     );
     let mut ok = payment(1, date!(2026 - 05 - 10), Some("X1"), 500);
-    ok.series = Some("A".into());
+    ok.rare.series = Some("A".into());
     assert!(post_voucher(ok, &books).is_ok());
 }
 

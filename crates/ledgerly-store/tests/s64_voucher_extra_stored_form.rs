@@ -59,10 +59,8 @@ fn plain() -> Voucher {
         id: VoucherId(1),
         type_id: VoucherTypeId(5),
         number: Some("PY/1".to_owned()).map(Into::into),
-        series: None,
+        rare: ledgerly_model::VoucherRare::new(),
         date: date(12),
-        supply_date: None,
-        payment_date: None,
         status: VoucherStatus::Regular,
         mode: VoucherMode::AsVoucher,
         party: None,
@@ -79,10 +77,6 @@ fn plain() -> Voucher {
         inventory_lines: Vec::new().into(),
         gst: None,
         tally: None,
-        extra: Default::default(),
-        price_level: None,
-        additional_costs: Vec::new().into(),
-        forex: Vec::new().into(),
     }
 }
 
@@ -90,7 +84,7 @@ fn plain() -> Voucher {
 fn with_extra() -> Voucher {
     let mut v = plain();
     v.id = VoucherId(2);
-    v.extra = [
+    v.rare.extra = [
         (
             "PERSISTEDVIEW".to_owned(),
             "Accounting Voucher View".to_owned(),
@@ -136,6 +130,6 @@ fn a_stored_voucher_reads_back_unchanged_with_and_without_unknown_fields() {
         ciborium::into_writer(&v, &mut bytes).unwrap();
         let back: Voucher = ciborium::from_reader(bytes.as_slice()).unwrap();
         assert_eq!(back, v);
-        assert_eq!(back.extra.len(), v.extra.len());
+        assert_eq!(back.rare.extra.len(), v.rare.extra.len());
     }
 }

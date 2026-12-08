@@ -15,7 +15,6 @@
     reason = "test code: rule B2 lets tests unwrap and panic"
 )]
 
-use std::collections::BTreeMap;
 use std::fmt::Debug;
 use std::path::Path;
 
@@ -149,10 +148,8 @@ fn voucher(
         id: VoucherId(u64::from(number.bytes().map(u32::from).sum::<u32>())),
         type_id: vtype(base),
         number: Some(number.to_owned().into()),
-        series: None,
+        rare: ledgerly_model::VoucherRare::new(),
         date,
-        supply_date: None,
-        payment_date: None,
         status,
         mode: VoucherMode::AsVoucher,
         party: None,
@@ -165,10 +162,6 @@ fn voucher(
         inventory_lines: Vec::new().into(),
         gst: None,
         tally: None,
-        extra: BTreeMap::new().into(),
-        price_level: None,
-        forex: Vec::new().into(),
-        additional_costs: Vec::new().into(),
     }
 }
 
@@ -359,7 +352,7 @@ fn by_name(b: &Books, imported: bool) -> (Vec<String>, Vec<String>, Vec<String>)
                 v.date,
                 b.masters.voucher_types[&v.type_id].name,
                 if imported {
-                    v.extra.get("VOUCHERNUMBER").cloned()
+                    v.rare.extra.get("VOUCHERNUMBER").cloned()
                 } else {
                     v.number.as_deref().map(str::to_owned)
                 },

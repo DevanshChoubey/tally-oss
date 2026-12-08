@@ -221,7 +221,8 @@ fn plain_line(ledger: LedgerId, amount: SignedAmount) -> LedgerLine {
 /// # Errors
 /// [`ApiError::BadSetting`] when the record cannot be read.
 pub fn stored_payroll(v: &Voucher) -> Result<Option<PayrollRecord>, ApiError> {
-    v.extra
+    v.rare
+        .extra
         .get(PAYROLL_KEY)
         .map(|text| parse(PAYROLL_KEY, text))
         .transpose()
@@ -884,10 +885,12 @@ fn journal(
         id: fill.id,
         type_id,
         number: None,
-        series: None,
+        rare: ledgerly_model::RareFields {
+            extra: extra.into(),
+            ..ledgerly_model::RareFields::EMPTY
+        }
+        .into(),
         date: fill.date,
-        supply_date: None,
-        payment_date: None,
         status: VoucherStatus::Regular,
         mode: VoucherMode::AsVoucher,
         party: None,
@@ -906,9 +909,5 @@ fn journal(
         inventory_lines: Vec::new().into(),
         gst: None,
         tally: None,
-        extra: extra.into(),
-        price_level: None,
-        forex: Vec::new().into(),
-        additional_costs: Vec::new().into(),
     }
 }

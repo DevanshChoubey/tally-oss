@@ -50,7 +50,7 @@ fn sale_with_tcs_line_first(forex: Vec<LineForex>) -> Voucher {
         ],
     );
     v.party = Some(SCRAP_BUYER);
-    v.forex = forex.into();
+    v.rare.forex = forex.into();
     v
 }
 
@@ -72,9 +72,9 @@ fn a_foreign_amount_stays_on_its_line_when_the_tcs_line_before_it_is_worked_agai
         Outcome::Value(v) => v,
         Outcome::Unsupported(u) => panic!("{u:?}"),
     };
-    assert_eq!(out.forex.len(), 1, "{:?}", out.forex);
+    assert_eq!(out.rare.forex.len(), 1, "{:?}", out.rare.forex);
     assert_eq!(
-        the_line_of(&out, out.forex[0].target),
+        the_line_of(&out, out.rare.forex[0].target),
         SCRAP_SALES,
         "{out:?}"
     );
@@ -92,7 +92,7 @@ fn a_foreign_amount_on_the_tcs_line_is_refused_with_its_own_reason() {
             assert!(u.reason.contains("foreign currency"), "{u:?}");
             assert!(u.reason.contains("TCS line"), "{u:?}");
         }
-        Outcome::Value(v) => panic!("TCS worked again: {:?} {:?}", v.ledger_lines, v.forex),
+        Outcome::Value(v) => panic!("TCS worked again: {:?} {:?}", v.ledger_lines, v.rare.forex),
     }
 }
 
@@ -113,10 +113,10 @@ fn tcs_on_a_buyer_held_in_a_foreign_currency_is_refused() {
         ],
     );
     v.party = Some(SCRAP_BUYER);
-    v.forex = vec![dollars(ForexTarget::Line(0), Decimal::new(1180, 0))].into();
+    v.rare.forex = vec![dollars(ForexTarget::Line(0), Decimal::new(1180, 0))].into();
     match api.apply_tcs(v).unwrap() {
         Outcome::Unsupported(u) => assert!(u.reason.contains("foreign currency"), "{u:?}"),
-        Outcome::Value(v) => panic!("TCS applied: {:?} {:?}", v.ledger_lines, v.forex),
+        Outcome::Value(v) => panic!("TCS applied: {:?} {:?}", v.ledger_lines, v.rare.forex),
     }
 }
 
@@ -138,6 +138,6 @@ fn a_buyer_in_dollars_already_carrying_the_same_tcs_is_left_as_it_was() {
         amount_on(&out, SCRAP_BUYER),
         Some(SignedAmount::dr(rs(119_180)))
     );
-    assert_eq!(the_line_of(&out, out.forex[0].target), SCRAP_BUYER);
-    assert_eq!(out.forex[0].amount.amount, Decimal::new(119_180, 2));
+    assert_eq!(the_line_of(&out, out.rare.forex[0].target), SCRAP_BUYER);
+    assert_eq!(out.rare.forex[0].amount.amount, Decimal::new(119_180, 2));
 }

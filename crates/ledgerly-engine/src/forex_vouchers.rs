@@ -168,7 +168,7 @@ fn check_line_bills(v: &Voucher, i: u32, line: &LedgerLine) -> Result<(), Engine
 /// Returns `Unsupported` when a base value is exactly half a paisa or too large.
 pub fn check_voucher_forex(v: &Voucher, books: &Books) -> Result<Outcome<()>, EngineError> {
     let mut seen = BTreeSet::new();
-    for entry in &v.forex {
+    for entry in &v.rare.forex {
         if !seen.insert(entry.target) {
             return Err(invalid(format!(
                 "{:?} has two foreign amounts",

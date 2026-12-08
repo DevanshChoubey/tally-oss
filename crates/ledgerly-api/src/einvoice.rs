@@ -345,7 +345,7 @@ fn supply_type_of(
         // e-invoice supply type.
         return Ok(Outcome::Value(SupplyType::B2b));
     }
-    let tos = v.supply_date.unwrap_or(v.date);
+    let tos = v.rare.supply_date.unwrap_or(v.date);
     let rules = match pack.for_time_of_supply(tos) {
         Outcome::Value(rules) => rules,
         Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
@@ -412,7 +412,8 @@ fn export_details(
     supply_type: SupplyType,
 ) -> Result<Option<ExportDetails>, String> {
     let get = |key: &str| {
-        v.extra
+        v.rare
+            .extra
             .get(key)
             .map(|t| t.trim().to_owned())
             .filter(|t| !t.is_empty())

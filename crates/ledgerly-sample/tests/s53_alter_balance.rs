@@ -72,7 +72,7 @@ fn at_83(stored: &Voucher) -> Voucher {
     let mut v = stored.clone();
     v.ledger_lines[0].amount = SignedAmount::dr(Paise::new(4_150_000));
     v.ledger_lines[1].amount = SignedAmount::cr(Paise::new(4_150_000));
-    v.forex[0].amount.rate = Rate(Decimal::from(83));
+    v.rare.forex[0].amount.rate = Rate(Decimal::from(83));
     v
 }
 

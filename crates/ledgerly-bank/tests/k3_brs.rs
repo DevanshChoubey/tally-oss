@@ -10,8 +10,6 @@
     reason = "test code: rule B2 lets tests unwrap and panic"
 )]
 
-use std::collections::BTreeMap;
-
 use ledgerly_bank::BankError;
 use ledgerly_bank::brs::{Brs, brs};
 use ledgerly_bank::statement::{BankStatement, check_statement};
@@ -106,10 +104,8 @@ fn voucher(id: u64, date: Date, status: VoucherStatus, line: LedgerLine) -> Vouc
         id: VoucherId(id),
         type_id: VoucherTypeId(1),
         number: Some(id.to_string().into()),
-        series: None,
+        rare: ledgerly_model::VoucherRare::new(),
         date,
-        supply_date: None,
-        payment_date: None,
         status,
         mode: VoucherMode::AsVoucher,
         party: None,
@@ -122,10 +118,6 @@ fn voucher(id: u64, date: Date, status: VoucherStatus, line: LedgerLine) -> Vouc
         inventory_lines: Vec::new().into(),
         gst: None,
         tally: None,
-        extra: BTreeMap::new().into(),
-        price_level: None,
-        forex: Vec::new().into(),
-        additional_costs: Vec::new().into(),
     }
 }
 

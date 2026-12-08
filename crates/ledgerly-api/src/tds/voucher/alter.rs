@@ -126,7 +126,7 @@ impl Api {
             Outcome::Value(None) => {}
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
         }
-        v.extra.remove(TDS_WORKING_KEY);
+        v.rare.extra.remove(TDS_WORKING_KEY);
         let tcs = self.tcs_ledger_roles()?;
         match tcs_shape(&v, &tcs, books)? {
             Outcome::Value(Some(shape)) => {
@@ -151,7 +151,7 @@ impl Api {
             Outcome::Value(None) => {}
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
         }
-        v.extra.remove(TCS_WORKING_KEY);
+        v.rare.extra.remove(TCS_WORKING_KEY);
         Ok(Outcome::Value(v))
     }
 

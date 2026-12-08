@@ -315,7 +315,7 @@ fn evaluate(
     company: Option<&Company>,
 ) -> Result<Outcome<RcmLiability>, GstError> {
     supported!(check_scope(v, masters)?);
-    let Some(tos) = v.supply_date else {
+    let Some(tos) = v.rare.supply_date else {
         return unsupported(
             "time of supply under reverse charge",
             "set the supply date: under reverse charge it follows s.12(3) and s.13(3) and cannot be taken from the voucher date",

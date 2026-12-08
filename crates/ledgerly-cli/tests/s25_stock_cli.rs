@@ -25,7 +25,6 @@
 #[path = "../../ledgerly-api/tests/s23_fixture/mod.rs"]
 mod s23_fixture;
 
-use std::collections::BTreeMap;
 use std::process::{Command as Process, Output};
 
 use ledgerly_api::Command;
@@ -99,10 +98,8 @@ fn note(
         id: VoucherId(id),
         type_id: vtype(base),
         number: Some(format!("N/{id}").into()),
-        series: None,
+        rare: ledgerly_model::VoucherRare::new(),
         date: on,
-        supply_date: None,
-        payment_date: None,
         status: VoucherStatus::Regular,
         mode: VoucherMode::ItemInvoice,
         party: Some(party),
@@ -115,10 +112,6 @@ fn note(
         inventory_lines: vec![line(qty, rupees, tracking)].into(),
         gst: None,
         tally: None,
-        extra: BTreeMap::new().into(),
-        price_level: None,
-        forex: Vec::new().into(),
-        additional_costs: Vec::new().into(),
     }
 }
 

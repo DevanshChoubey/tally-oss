@@ -114,10 +114,8 @@ mod tests {
             id: VoucherId(id),
             type_id: VoucherTypeId(1),
             number: Some(format!("V{id}").into()),
-            series: None,
+            rare: ledgerly_model::VoucherRare::new(),
             date: Date::from_calendar_date(2026, Month::May, 1).unwrap(),
-            supply_date: None,
-            payment_date: None,
             status: VoucherStatus::Regular,
             mode: VoucherMode::AsVoucher,
             party: None,
@@ -133,10 +131,6 @@ mod tests {
             inventory_lines: Vec::new().into(),
             gst: None,
             tally: None,
-            extra: BTreeMap::new().into(),
-            price_level: None,
-            forex: Vec::new().into(),
-            additional_costs: Vec::new().into(),
         }
     }
 

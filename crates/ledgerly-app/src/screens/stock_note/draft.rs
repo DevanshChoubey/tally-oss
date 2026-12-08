@@ -19,8 +19,6 @@
 //! new batch number, created when the note is saved with the dates typed for it; goods going out
 //! name a batch that exists. One row is one batch: a line from two batches is two rows.
 
-use std::collections::BTreeMap;
-
 use ledgerly_core::{
     BatchId, Date, FinancialYear, GodownId, LedgerId, Paise, Qty, Rate, StockItemId, VoucherTypeId,
 };
@@ -413,10 +411,8 @@ impl NoteDraft {
             id: UNASSIGNED_VOUCHER_ID,
             type_id: self.type_id,
             number: None,
-            series: None,
+            rare: ledgerly_model::VoucherRare::new(),
             date,
-            supply_date: None,
-            payment_date: None,
             status: VoucherStatus::Regular,
             mode: VoucherMode::ItemInvoice,
             party: Some(party),
@@ -429,10 +425,6 @@ impl NoteDraft {
             inventory_lines: lines.into(),
             gst: None,
             tally: None,
-            extra: BTreeMap::new().into(),
-            price_level: None,
-            forex: Vec::new().into(),
-            additional_costs: Vec::new().into(),
         })
     }
 }

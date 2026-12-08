@@ -33,8 +33,6 @@
 
 mod s23_fixture;
 
-use std::collections::BTreeMap;
-
 use ledgerly_api::{ApiError, BomFill, Command};
 use ledgerly_core::{
     Decimal, GodownId, Outcome, Paise, Period, Qty, Rate, SignedAmount, StockItemId, VoucherId,
@@ -240,10 +238,8 @@ fn journal(id: u64, on: Date, lines: Vec<InventoryLine>) -> Voucher {
         id: VoucherId(id),
         type_id: vtype(BaseVoucherKind::StockJournal),
         number: Some(format!("MJ/{id}").into()),
-        series: None,
+        rare: ledgerly_model::VoucherRare::new(),
         date: on,
-        supply_date: None,
-        payment_date: None,
         status: VoucherStatus::Regular,
         mode: VoucherMode::ItemInvoice,
         party: None,
@@ -256,10 +252,6 @@ fn journal(id: u64, on: Date, lines: Vec<InventoryLine>) -> Voucher {
         inventory_lines: lines.into(),
         gst: None,
         tally: None,
-        extra: BTreeMap::new().into(),
-        price_level: None,
-        forex: Vec::new().into(),
-        additional_costs: Vec::new().into(),
     }
 }
 
@@ -523,7 +515,7 @@ fn factory_with_wages() -> (tempfile::TempDir, ledgerly_api::Api) {
 }
 
 fn with_wages(mut v: Voucher, rupees_: i64) -> Voucher {
-    v.additional_costs = vec![ledgerly_model::AdditionalCost {
+    v.rare.additional_costs = vec![ledgerly_model::AdditionalCost {
         ledger: WAGES,
         amount: rupees(rupees_),
     }]
@@ -568,7 +560,7 @@ fn an_additional_cost_is_added_to_the_effective_cost_and_shared_by_the_allocatio
         .find(|v| v.number.as_deref() == Some("MJ/3"))
         .unwrap();
     assert_eq!(posted.ledger_lines, Vec::new());
-    assert_eq!(posted.additional_costs.len(), 1);
+    assert_eq!(posted.rare.additional_costs.len(), 1);
 }
 
 #[test]
@@ -593,11 +585,11 @@ fn an_additional_cost_needs_a_manufacturing_journal_a_ledger_and_an_amount() {
         panic!("worked out");
     };
     let mut no_amount = made.voucher.clone();
-    no_amount.additional_costs[0].amount = Paise::ZERO;
+    no_amount.rare.additional_costs[0].amount = Paise::ZERO;
     let text = refusal(api.execute(Command::PostVoucher(no_amount)));
     assert!(text.contains("additional cost"), "{text}");
     let mut nowhere = made.voucher.clone();
-    nowhere.additional_costs[0].ledger = ledgerly_core::LedgerId(99);
+    nowhere.rare.additional_costs[0].ledger = ledgerly_core::LedgerId(99);
     let text = refusal(api.execute(Command::PostVoucher(nowhere)));
     assert!(text.contains("99"), "{text}");
     // A plain stock journal (no line takes an allocation and none is the primary item of a

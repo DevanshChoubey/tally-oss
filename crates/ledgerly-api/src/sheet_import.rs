@@ -1022,10 +1022,8 @@ fn head_of(row: &[Cell], cols: &VoucherCols, books: &Books) -> Result<Voucher, S
         id: VoucherId(0),
         type_id: vt.id,
         number: (!number.is_empty()).then_some(number.into()),
-        series: None,
+        rare: ledgerly_model::VoucherRare::new(),
         date,
-        supply_date: None,
-        payment_date: None,
         status: VoucherStatus::Regular,
         mode: VoucherMode::AsVoucher,
         party,
@@ -1038,10 +1036,6 @@ fn head_of(row: &[Cell], cols: &VoucherCols, books: &Books) -> Result<Voucher, S
         inventory_lines: Vec::new().into(),
         gst: None,
         tally: None,
-        extra: BTreeMap::new().into(),
-        price_level: None,
-        forex: Vec::new().into(),
-        additional_costs: Vec::new().into(),
     })
 }
 

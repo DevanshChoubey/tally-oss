@@ -277,10 +277,8 @@ fn voucher(posted: Paise, items: Vec<InventoryLine>, gst: &StoredGst, pos: u8) -
         id: VoucherId(1),
         type_id: VoucherTypeId(1),
         number: Some("INV/26-27/0001".to_owned().into()),
-        series: None,
+        rare: ledgerly_model::VoucherRare::new(),
         date: date(2026, Month::April, 10),
-        supply_date: None,
-        payment_date: None,
         status: VoucherStatus::Regular,
         mode: VoucherMode::ItemInvoice,
         party: Some(LedgerId(PARTY)),
@@ -300,10 +298,6 @@ fn voucher(posted: Paise, items: Vec<InventoryLine>, gst: &StoredGst, pos: u8) -
         inventory_lines: items.into(),
         gst: Some(Box::new(gst.clone())),
         tally: None,
-        extra: BTreeMap::new().into(),
-        price_level: None,
-        forex: Vec::new().into(),
-        additional_costs: Vec::new().into(),
     }
 }
 

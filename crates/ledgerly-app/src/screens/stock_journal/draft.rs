@@ -12,8 +12,6 @@
 //! exists; the Destination may name a new batch number, created when the journal is saved
 //! ([`crate::screens::batch_line`]).
 
-use std::collections::BTreeMap;
-
 use ledgerly_core::{
     BatchId, Date, Decimal, FinancialYear, GodownId, Paise, Qty, Rate, RoundingRule, StockItemId,
     VoucherTypeId, round_rupees_to_paise,
@@ -293,10 +291,12 @@ impl JournalDraft {
             id: UNASSIGNED_VOUCHER_ID,
             type_id: self.type_id,
             number: None,
-            series: None,
+            rare: ledgerly_model::RareFields {
+                additional_costs: additional.into(),
+                ..ledgerly_model::RareFields::EMPTY
+            }
+            .into(),
             date,
-            supply_date: None,
-            payment_date: None,
             status: VoucherStatus::Regular,
             mode: VoucherMode::ItemInvoice,
             party: None,
@@ -309,10 +309,6 @@ impl JournalDraft {
             inventory_lines: lines.into(),
             gst: None,
             tally: None,
-            extra: BTreeMap::new().into(),
-            price_level: None,
-            forex: Vec::new().into(),
-            additional_costs: additional.into(),
         })
     }
 }

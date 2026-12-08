@@ -20,8 +20,6 @@
 
 mod s23_fixture;
 
-use std::collections::BTreeMap;
-
 use ledgerly_api::{ApiError, Command};
 use ledgerly_core::{
     Decimal, GodownId, LedgerId, Outcome, Paise, Period, Qty, Rate, SignedAmount, StockItemId,
@@ -130,10 +128,8 @@ fn stock_journal(id: u64, on: Date, lines: Vec<InventoryLine>) -> Voucher {
         id: VoucherId(id),
         type_id: vtype(BaseVoucherKind::StockJournal),
         number: Some(format!("SJ/{id}").into()),
-        series: None,
+        rare: ledgerly_model::VoucherRare::new(),
         date: on,
-        supply_date: None,
-        payment_date: None,
         status: VoucherStatus::Regular,
         mode: VoucherMode::ItemInvoice,
         party: None,
@@ -146,10 +142,6 @@ fn stock_journal(id: u64, on: Date, lines: Vec<InventoryLine>) -> Voucher {
         inventory_lines: lines.into(),
         gst: None,
         tally: None,
-        extra: BTreeMap::new().into(),
-        price_level: None,
-        forex: Vec::new().into(),
-        additional_costs: Vec::new().into(),
     }
 }
 

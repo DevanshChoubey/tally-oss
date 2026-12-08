@@ -299,7 +299,7 @@ fn transactions_need_their_masters_and_the_rest_are_exceptions() {
     assert_eq!(&*v.narration, "Part payment");
     // The Receipt type numbers automatically, so the file's number is kept aside.
     assert_eq!(
-        v.extra.get("VOUCHERNUMBER").map(String::as_str),
+        v.rare.extra.get("VOUCHERNUMBER").map(String::as_str),
         Some("R-7")
     );
     assert_eq!(v.ledger_lines.len(), 2);
@@ -649,7 +649,7 @@ fn with_overwrite_on_the_voucher_keeps_its_price_level() {
     );
     import(&mut api, overwrite, &first);
     let mut v = vouchers(&api)[0].clone();
-    v.price_level = Some("Wholesale".into());
+    v.rare.price_level = Some("Wholesale".into());
     match api.execute(ledgerly_api::Command::AlterVoucher(v)).unwrap() {
         Outcome::Value(_) => {}
         Outcome::Unsupported(u) => panic!("{u:?}"),
@@ -664,7 +664,7 @@ fn with_overwrite_on_the_voucher_keeps_its_price_level() {
     let after = vouchers(&api);
     // derived: the file changes the narration and names no level.
     assert_eq!(&*after[0].narration, "second");
-    assert_eq!(after[0].price_level.as_deref(), Some("Wholesale"));
+    assert_eq!(after[0].rare.price_level.as_deref(), Some("Wholesale"));
 }
 
 #[test]

@@ -1064,7 +1064,7 @@ fn manufactured_with_cost(api: &mut Api) -> VoucherId {
         .find(|l| l.name == "Freight inward")
         .unwrap()
         .id;
-    v.additional_costs = vec![ledgerly_model::AdditionalCost {
+    v.rare.additional_costs = vec![ledgerly_model::AdditionalCost {
         ledger: freight,
         amount: Paise::new(50_000),
     }]
@@ -1129,7 +1129,7 @@ fn an_additional_cost_altered_is_worked_out_again_by_the_engine() {
     let after = worker_books(&app);
     let v = after.vouchers.get(&id).unwrap();
     assert_eq!(v.number, books.vouchers.get(&id).unwrap().number);
-    assert_eq!(v.additional_costs[0].amount, Paise::new(80_000));
+    assert_eq!(v.rare.additional_costs[0].amount, Paise::new(80_000));
     // provenance: derived. Components 2,160.00 plus 800.00 freight: Effective Cost 2,960.00;
     // scrap 10% = 296.00 (29600 paise); the primary item the rest, 2,664.00 (266400 paise).
     let amounts: Vec<Paise> = v.inventory_lines.iter().map(|l| l.amount).collect();

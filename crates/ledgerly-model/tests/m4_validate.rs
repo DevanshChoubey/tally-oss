@@ -8,7 +8,6 @@
 
 #[cfg(test)]
 mod tests {
-    use std::collections::BTreeMap;
 
     use ledgerly_core::{
         CompanyId, DrCr, GroupId, LedgerId, Paise, SignedAmount, StateCode, VoucherId,
@@ -138,10 +137,8 @@ mod tests {
             id: VoucherId(1),
             type_id,
             number: None,
-            series: None,
+            rare: ledgerly_model::VoucherRare::new(),
             date: date!(2026 - 06 - 15),
-            supply_date: None,
-            payment_date: None,
             status: VoucherStatus::Regular,
             mode: VoucherMode::AccountingInvoice,
             party: Some(DEBTORS),
@@ -154,10 +151,6 @@ mod tests {
             inventory_lines: vec![].into(),
             gst: None,
             tally: None,
-            extra: BTreeMap::new().into(),
-            price_level: None,
-            forex: Vec::new().into(),
-            additional_costs: Vec::new().into(),
         }
     }
 

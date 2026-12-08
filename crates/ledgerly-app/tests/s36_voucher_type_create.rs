@@ -232,7 +232,7 @@ fn a_created_type_numbers_its_vouchers_in_its_own_series() {
     v.id = VoucherId(0);
     v.type_id = new_type.id;
     v.number = None;
-    v.series = None;
+    v.rare.series = None;
     let _posted = api
         .execute(Command::PostVoucher(v))
         .unwrap()

@@ -908,7 +908,7 @@ fn the_invoice_s_price_level_is_saved_shown_and_kept() {
     let fy = FinancialYear::april(2026).unwrap();
     let voucher = s.draft().build_voucher(&books.masters, fy).unwrap();
     // provenance: derived. The level picked on the invoice (Retail over the party's Dealer).
-    assert_eq!(voucher.price_level.as_deref(), Some("Retail"));
+    assert_eq!(voucher.rare.price_level.as_deref(), Some("Retail"));
     let id = on_worker(&app, move |api| {
         match api.execute(Command::PostVoucher(voucher)).unwrap() {
             Outcome::Value(c) => c.posted.unwrap().id,
@@ -918,7 +918,7 @@ fn the_invoice_s_price_level_is_saved_shown_and_kept() {
     let books = books_now(&app);
     // provenance: derived. The posted voucher keeps the level it was saved with.
     assert_eq!(
-        books.vouchers.get(&id).unwrap().price_level.as_deref(),
+        books.vouchers.get(&id).unwrap().rare.price_level.as_deref(),
         Some("Retail")
     );
     let view = ledgerly_app::screens::report_view::voucher_view(&books, id).unwrap();
@@ -935,7 +935,7 @@ fn the_invoice_s_price_level_is_saved_shown_and_kept() {
     let books = books_now(&app);
     // provenance: derived. Nothing in the alteration names a level, so it is kept.
     assert_eq!(
-        books.vouchers.get(&id).unwrap().price_level.as_deref(),
+        books.vouchers.get(&id).unwrap().rare.price_level.as_deref(),
         Some("Retail")
     );
     assert_eq!(&*books.vouchers.get(&id).unwrap().narration, "Altered");
@@ -958,5 +958,5 @@ fn a_purchase_voucher_saves_no_price_level() {
     let fy = FinancialYear::april(2026).unwrap();
     let voucher = s.draft().build_voucher(&books.masters, fy).unwrap();
     // provenance: derived. Price lists are selling rates; a purchase names no level.
-    assert_eq!(voucher.price_level, None);
+    assert_eq!(voucher.rare.price_level, None);
 }

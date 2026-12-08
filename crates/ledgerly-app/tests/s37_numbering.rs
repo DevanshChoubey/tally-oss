@@ -82,7 +82,7 @@ fn first_number(name: &str, width: u8, start: u64, prefill: bool) -> String {
     v.id = VoucherId(0);
     v.type_id = id;
     v.number = None;
-    v.series = None;
+    v.rare.series = None;
     let _posted = api
         .execute(Command::PostVoucher(v))
         .unwrap()

@@ -15,8 +15,6 @@
     reason = "test code: rule B2 lets tests unwrap and panic"
 )]
 
-use std::collections::BTreeMap;
-
 use ledgerly_core::{
     CompanyId, Date, Decimal, GroupId, Gstin, Hsn, LedgerId, Outcome, Paise, Rate, SignedAmount,
     StateCode, VoucherId, VoucherTypeId,
@@ -206,10 +204,12 @@ fn purchase(on: Date, party: LedgerId, lines: Vec<LedgerLine>, marked: bool) -> 
         id: VoucherId(1),
         type_id: VoucherTypeId(1),
         number: Some("1".to_owned().into()),
-        series: None,
+        rare: ledgerly_model::RareFields {
+            supply_date: Some(on),
+            ..ledgerly_model::RareFields::EMPTY
+        }
+        .into(),
         date: on,
-        supply_date: Some(on),
-        payment_date: None,
         status: VoucherStatus::Regular,
         mode: VoucherMode::AccountingInvoice,
         party: Some(party),
@@ -222,15 +222,11 @@ fn purchase(on: Date, party: LedgerId, lines: Vec<LedgerLine>, marked: bool) -> 
         inventory_lines: vec![].into(),
         gst: None,
         tally: None,
-        extra: BTreeMap::new().into(),
-        price_level: None,
-        forex: Vec::new().into(),
-        additional_costs: Vec::new().into(),
     }
 }
 
 fn run(v: &Voucher, kind: EntityKind) -> Outcome<RcmLiability> {
-    let on = v.supply_date.unwrap();
+    let on = v.rare.supply_date.unwrap();
     let rules = match pack().for_time_of_supply(on) {
         Outcome::Value(r) => r,
         Outcome::Unsupported(u) => return Outcome::Unsupported(u),

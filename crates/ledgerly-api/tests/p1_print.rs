@@ -12,7 +12,6 @@
     reason = "test code: rule B2 lets tests unwrap and panic"
 )]
 
-use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use ledgerly_api::{Api, ApiError, Command, CommandResult};
@@ -109,10 +108,8 @@ fn payment(id: u64, on: Date, rupees: i64) -> Voucher {
         id: VoucherId(id),
         type_id: payment_type(),
         number: None,
-        series: None,
+        rare: ledgerly_model::VoucherRare::new(),
         date: on,
-        supply_date: None,
-        payment_date: None,
         status: VoucherStatus::Regular,
         mode: VoucherMode::AsVoucher,
         party: None,
@@ -128,10 +125,6 @@ fn payment(id: u64, on: Date, rupees: i64) -> Voucher {
         inventory_lines: Vec::new().into(),
         gst: None,
         tally: None,
-        extra: BTreeMap::new().into(),
-        price_level: None,
-        forex: Vec::new().into(),
-        additional_costs: Vec::new().into(),
     }
 }
 

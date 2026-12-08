@@ -315,7 +315,7 @@ pub fn voucher_view(books: &Books, id: VoucherId) -> Result<VoucherView, Voucher
         status: status_text(voucher.status),
         party,
         narration: voucher.narration.to_string(),
-        price_level: voucher.price_level.as_deref().map(str::to_owned),
+        price_level: voucher.rare.price_level.as_deref().map(str::to_owned),
         lines,
         items,
     })
@@ -1797,7 +1797,8 @@ fn alteration_screen_of(books: &ledgerly_model::Books, id: VoucherId) -> AlterOn
     use ledgerly_model::BaseVoucherKind as B;
     let voucher = books.vouchers.get(&id);
     if voucher.is_some_and(|v| {
-        v.extra
+        v.rare
+            .extra
             .contains_key(ledgerly_api::payroll::vouchers::PAYROLL_KEY)
     }) {
         return AlterOn::Payroll;

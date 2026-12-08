@@ -205,10 +205,8 @@ fn voucher(
         id: VoucherId(id),
         type_id,
         number: number.map(str::to_string).map(Into::into),
-        series: None,
+        rare: ledgerly_model::VoucherRare::new(),
         date,
-        supply_date: None,
-        payment_date: None,
         status: VoucherStatus::Regular,
         mode: VoucherMode::AsVoucher,
         party: None,
@@ -221,10 +219,6 @@ fn voucher(
         inventory_lines: Vec::new().into(),
         gst: None,
         tally: None,
-        extra: BTreeMap::new().into(),
-        price_level: None,
-        forex: Vec::new().into(),
-        additional_costs: Vec::new().into(),
     }
 }
 
@@ -409,7 +403,7 @@ proptest! {
                     v.type_id = ty;
                     v.number = number(&b, ty, n).map(Into::into);
                     if ty == T_YEARLY {
-                        v.series = Some(if *series { "A" } else { "B" }.into());
+                        v.rare.series = Some(if *series { "A" } else { "B" }.into());
                     }
                     let read = post_voucher_with_lock(v.clone(), &b, None);
                     let indexed = post_voucher_indexed(v, &b, None, &index);

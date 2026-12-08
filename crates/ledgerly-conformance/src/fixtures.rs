@@ -669,10 +669,8 @@ fn base(
         id: VoucherId(id),
         type_id,
         number: Some(number.to_owned().into()),
-        series: None,
+        rare: ledgerly_model::VoucherRare::new(),
         date: on,
-        supply_date: None,
-        payment_date: None,
         status: VoucherStatus::Regular,
         mode: VoucherMode::AsVoucher,
         party,
@@ -685,10 +683,6 @@ fn base(
         inventory_lines: Vec::new().into(),
         gst: None,
         tally: None,
-        extra: BTreeMap::new().into(),
-        price_level: None,
-        forex: Vec::new().into(),
-        additional_costs: Vec::new().into(),
     }
 }
 
@@ -1200,7 +1194,7 @@ fn rate_change_sale(id: u64, number: &str, supply_date: Option<Date>) -> Voucher
         "Rate-change fixture: tax lines left to the rule pack",
     );
     v.mode = VoucherMode::AccountingInvoice;
-    v.supply_date = supply_date;
+    v.rare.supply_date = supply_date;
     v.ledger_lines = vec![
         billed(LEDGER_SHREE_GANESH, dr(10_000), BillRefKind::New, number),
         plain(LEDGER_SALES_LOCAL, cr(10_000)),

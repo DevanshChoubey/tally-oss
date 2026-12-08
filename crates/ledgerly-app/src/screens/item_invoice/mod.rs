@@ -478,9 +478,10 @@ pub(super) fn with_engine_lines(mut voucher: Voucher, block: &GstBlock) -> Vouch
     voucher.ledger_lines.clone_from(&block.ledger_lines);
     // The stock lines keep their own foreign amounts; the engine's lines take the engine's.
     voucher
+        .rare
         .forex
         .retain(|f| matches!(f.target, ledgerly_model::ForexTarget::Item(_)));
-    voucher.forex.extend(block.forex.iter().copied());
+    voucher.rare.forex.extend(block.forex.iter().copied());
     voucher.gst = block.stored.clone().map(Box::new);
     match voucher.mode {
         VoucherMode::AsVoucher => voucher.mode = VoucherMode::AccountingInvoice,

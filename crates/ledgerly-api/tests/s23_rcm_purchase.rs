@@ -16,7 +16,6 @@
     reason = "test code: rule B2 lets tests unwrap and panic; the shared fixture has helpers some files do not use"
 )]
 
-use std::collections::BTreeMap;
 use std::fmt::Debug;
 
 use ledgerly_api::{Api, ApiError, Command};
@@ -276,10 +275,8 @@ fn invoice(
         id: VoucherId(1),
         type_id: vtype(base),
         number: None,
-        series: None,
+        rare: ledgerly_model::VoucherRare::new(),
         date: date!(2026 - 10 - 05),
-        supply_date: None,
-        payment_date: None,
         status: VoucherStatus::Regular,
         mode,
         party: Some(party),
@@ -292,10 +289,6 @@ fn invoice(
         inventory_lines: Vec::new().into(),
         gst: None,
         tally: None,
-        extra: BTreeMap::new().into(),
-        price_level: None,
-        forex: Vec::new().into(),
-        additional_costs: Vec::new().into(),
     }
 }
 
@@ -378,16 +371,19 @@ fn rcm_masters(api: &mut Api) {
 /// An accounting-invoice purchase from the transporter through `ledger` for `paise`, marked reverse
 /// charge, supplied on 5 Oct 2026.
 fn rcm_purchase(ledger: LedgerId, paise: i64) -> Voucher {
-    Voucher {
-        reverse_charge: true,
-        supply_date: Some(date!(2026 - 10 - 05)),
-        ..invoice(
-            BaseVoucherKind::Purchase,
-            VoucherMode::AccountingInvoice,
-            TRANSPORTER,
-            Some(29),
-            vec![dr(ledger, paise)],
-        )
+    {
+        let mut v = Voucher {
+            reverse_charge: true,
+            ..invoice(
+                BaseVoucherKind::Purchase,
+                VoucherMode::AccountingInvoice,
+                TRANSPORTER,
+                Some(29),
+                vec![dr(ledger, paise)],
+            )
+        };
+        v.rare.supply_date = Some(date!(2026 - 10 - 05));
+        v
     }
 }
 
@@ -434,7 +430,7 @@ fn a_marked_purchase_without_a_supply_date_is_refused() {
     let (_dir, mut api) = company_file();
     rcm_masters(&mut api);
     let mut v = rcm_purchase(GTA, 1_000_000);
-    v.supply_date = None;
+    v.rare.supply_date = None;
     assert!(refusal(api.invoice_gst(&v)).contains("supply date"));
 }
 

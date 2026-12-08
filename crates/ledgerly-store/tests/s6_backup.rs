@@ -23,7 +23,6 @@
     reason = "test code: rule B2 lets tests unwrap and panic"
 )]
 
-use std::collections::BTreeMap;
 use std::path::Path;
 
 use ledgerly_core::{
@@ -123,10 +122,8 @@ fn two_line(id: u64, on: Date, paise: i64) -> Voucher {
         id: VoucherId(id),
         type_id: VoucherTypeId(1),
         number: Some(format!("V{id}").into()),
-        series: None,
+        rare: ledgerly_model::VoucherRare::new(),
         date: on,
-        supply_date: None,
-        payment_date: None,
         status: VoucherStatus::Regular,
         mode: VoucherMode::AsVoucher,
         party: None,
@@ -142,10 +139,6 @@ fn two_line(id: u64, on: Date, paise: i64) -> Voucher {
         inventory_lines: Vec::new().into(),
         gst: None,
         tally: None,
-        extra: BTreeMap::new().into(),
-        price_level: None,
-        forex: Vec::new().into(),
-        additional_costs: Vec::new().into(),
     }
 }
 

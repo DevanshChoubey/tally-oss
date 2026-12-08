@@ -54,8 +54,6 @@
 
 mod s23_fixture;
 
-use std::collections::BTreeMap;
-
 use ledgerly_api::{ApiError, Command, TrackingSide};
 use ledgerly_core::{
     Decimal, GodownId, LedgerId, Outcome, Paise, Period, Qty, Rate, SignedAmount, VoucherId,
@@ -115,10 +113,8 @@ fn note(
         id: VoucherId(id),
         type_id: vtype(base),
         number: Some(format!("N/{id}").into()),
-        series: None,
+        rare: ledgerly_model::VoucherRare::new(),
         date: on,
-        supply_date: None,
-        payment_date: None,
         status: VoucherStatus::Regular,
         mode: VoucherMode::ItemInvoice,
         party: Some(party),
@@ -131,10 +127,6 @@ fn note(
         inventory_lines: vec![line(qty, rupees, None, tracking)].into(),
         gst: None,
         tally: None,
-        extra: BTreeMap::new().into(),
-        price_level: None,
-        forex: Vec::new().into(),
-        additional_costs: Vec::new().into(),
     }
 }
 

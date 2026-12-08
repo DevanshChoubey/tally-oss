@@ -14,7 +14,6 @@
 //!
 //! Journals, not payments, so the next payment and receipt numbers of the sample stay as they are.
 
-use std::collections::BTreeMap;
 use std::path::Path;
 
 use ledgerly_api::{Api, Command};
@@ -131,10 +130,8 @@ fn journal(
         id: VoucherId(id),
         type_id,
         number: None,
-        series: None,
+        rare: ledgerly_model::VoucherRare::new(),
         date: on,
-        supply_date: None,
-        payment_date: None,
         status: VoucherStatus::Regular,
         mode: VoucherMode::AccountingInvoice,
         party: None,
@@ -147,10 +144,6 @@ fn journal(
         inventory_lines: Vec::new().into(),
         gst: None,
         tally: None,
-        extra: BTreeMap::new().into(),
-        price_level: None,
-        forex: Vec::new().into(),
-        additional_costs: Vec::new().into(),
     })
 }
 

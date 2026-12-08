@@ -361,7 +361,7 @@ impl VoucherEntryScreen {
         }
         // Foreign amounts are typed back as text (round s33): the untouched draft must give the
         // stored voucher back exactly, or the voucher opens for display, saying why.
-        if !stored.forex.is_empty() {
+        if !stored.rare.forex.is_empty() {
             const WHAT: &str = "altering this voucher on the entry screen";
             if typed != stored {
                 return Ok(Outcome::unsupported(

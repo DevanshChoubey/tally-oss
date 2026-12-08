@@ -212,7 +212,7 @@ fn the_salary_voucher_debits_earnings_credits_deductions_and_the_net_and_posts()
     assert_eq!(line(v, CANTEEN), (DrCr::Cr, rs(350)));
     assert_eq!(line(v, SALARY_PAYABLE), (DrCr::Cr, rs(84_850)));
     assert_eq!(v.ledger_lines.len(), 5);
-    assert_eq!(v.forex.len(), 0);
+    assert_eq!(v.rare.forex.len(), 0);
     let ravi = draft
         .record
         .workings

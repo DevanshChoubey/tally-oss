@@ -11,8 +11,6 @@
     reason = "test code: rule B2 lets tests unwrap and panic"
 )]
 
-use std::collections::BTreeMap;
-
 use ledgerly_core::{
     CurrencyId, Date, Decimal, EventSeq, LedgerId, Month, OffsetDateTime, Rate, UserId, VoucherId,
     VoucherTypeId,
@@ -57,10 +55,8 @@ fn sale() -> Voucher {
         id: VoucherId(7),
         type_id: VoucherTypeId(3),
         number: Some("1".to_owned().into()),
-        series: None,
+        rare: ledgerly_model::VoucherRare::new(),
         date: Date::from_calendar_date(2026, Month::May, 1).unwrap(),
-        supply_date: None,
-        payment_date: None,
         status: VoucherStatus::Regular,
         mode: VoucherMode::ItemInvoice,
         party: Some(LedgerId(40)),
@@ -73,10 +69,6 @@ fn sale() -> Voucher {
         inventory_lines: Vec::new().into(),
         gst: None,
         tally: None,
-        extra: BTreeMap::new().into(),
-        price_level: None,
-        additional_costs: Vec::new().into(),
-        forex: Vec::new().into(),
     }
 }
 
@@ -102,7 +94,7 @@ fn an_old_voucher_record_decodes_with_no_foreign_amount() {
     let Event::VoucherPosted(v) = &event else {
         panic!("expected a voucher, got {event:?}");
     };
-    assert_eq!(v.forex, Vec::new());
+    assert_eq!(v.rare.forex, Vec::new());
     assert_eq!(cbor(&event), unhex(OLD_VOUCHER_CBOR));
 }
 
@@ -116,8 +108,9 @@ fn usd() -> ForexAmount {
 
 #[test]
 fn a_voucher_keeps_its_foreign_amounts_through_the_record() {
-    let v = Voucher {
-        forex: vec![
+    let v = {
+        let mut v = sale();
+        v.rare.forex = vec![
             LineForex {
                 target: ForexTarget::Line(0),
                 amount: usd(),
@@ -127,8 +120,8 @@ fn a_voucher_keeps_its_foreign_amounts_through_the_record() {
                 amount: usd(),
             },
         ]
-        .into(),
-        ..sale()
+        .into();
+        v
     };
     let event = Event::VoucherPosted(v);
     let bytes = cbor(&event);

@@ -91,7 +91,7 @@ fn a_bill_with_tds_opens_as_typed_and_saves_back_unchanged() {
         amount_on(&draft, CONTRACT_CHARGES),
         Some(SignedAmount::dr(rs(40_000)))
     );
-    assert!(!draft.extra.contains_key(TDS_WORKING_KEY));
+    assert!(!draft.rare.extra.contains_key(TDS_WORKING_KEY));
     assert_eq!(applied(&api, draft), stored);
 }
 
@@ -227,10 +227,8 @@ fn post_bill(api: &mut Api, rupees: i64) -> VoucherId {
         id: VoucherId(0),
         type_id,
         number: None,
-        series: None,
+        rare: ledgerly_model::VoucherRare::new(),
         date: time::macros::date!(2026 - 11 - 21),
-        supply_date: None,
-        payment_date: None,
         status: ledgerly_model::VoucherStatus::Regular,
         mode: ledgerly_model::VoucherMode::AsVoucher,
         party: None,
@@ -246,10 +244,6 @@ fn post_bill(api: &mut Api, rupees: i64) -> VoucherId {
         inventory_lines: Vec::new().into(),
         gst: None,
         tally: None,
-        extra: std::collections::BTreeMap::new().into(),
-        price_level: None,
-        forex: Vec::new().into(),
-        additional_costs: Vec::new().into(),
     };
     let Outcome::Value(v) = api.apply_tax_at_source(v).unwrap() else {
         panic!("the bill's TDS is worked out")
@@ -365,10 +359,8 @@ fn journal_with(api: &Api, date: time::Date, lines: Vec<ledgerly_model::LedgerLi
         id: VoucherId(0),
         type_id,
         number: None,
-        series: None,
+        rare: ledgerly_model::VoucherRare::new(),
         date,
-        supply_date: None,
-        payment_date: None,
         status: ledgerly_model::VoucherStatus::Regular,
         mode: ledgerly_model::VoucherMode::AsVoucher,
         party: None,
@@ -381,10 +373,6 @@ fn journal_with(api: &Api, date: time::Date, lines: Vec<ledgerly_model::LedgerLi
         inventory_lines: Vec::new().into(),
         gst: None,
         tally: None,
-        extra: std::collections::BTreeMap::new().into(),
-        price_level: None,
-        forex: Vec::new().into(),
-        additional_costs: Vec::new().into(),
     }
 }
 

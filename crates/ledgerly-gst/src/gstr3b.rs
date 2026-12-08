@@ -734,7 +734,7 @@ pub(crate) fn check_registration(
 /// The time of supply taken from the voucher: its `supply_date`, else its date. A payment dated
 /// before the invoice can move the time of supply, which this module does not decide.
 fn time_of_supply(v: &Voucher) -> Outcome<Date> {
-    match (v.supply_date, v.payment_date) {
+    match (v.rare.supply_date, v.rare.payment_date) {
         (Some(d), Some(_) | None) => Outcome::Value(d),
         (None, Some(p)) if p < v.date => Outcome::unsupported(
             "time of supply with a payment dated before the invoice",
@@ -747,8 +747,8 @@ fn time_of_supply(v: &Voucher) -> Outcome<Date> {
 /// `true` when any of the voucher's dates falls in the period.
 fn touches_period(v: &Voucher, period: Period) -> bool {
     period.contains(v.date)
-        || v.supply_date.is_some_and(|d| period.contains(d))
-        || v.payment_date.is_some_and(|d| period.contains(d))
+        || v.rare.supply_date.is_some_and(|d| period.contains(d))
+        || v.rare.payment_date.is_some_and(|d| period.contains(d))
 }
 
 fn add_voucher(
@@ -1165,8 +1165,8 @@ fn route(scope: &Scope<'_>, v: &Voucher) -> Result<Outcome<Route>, GstError> {
     // The class check guards the forward credit of 4(A)(5), which counts only purchases dated in
     // the period, and a supply the user dated in it; an unmarked purchase from a registered
     // supplier with neither date in the period is in no table of it.
-    let in_period =
-        scope.period.contains(v.date) || v.supply_date.is_some_and(|d| scope.period.contains(d));
+    let in_period = scope.period.contains(v.date)
+        || v.rare.supply_date.is_some_and(|d| scope.period.contains(d));
     if !in_period {
         return Ok(Outcome::Value(Route::Forward));
     }
@@ -1257,7 +1257,9 @@ fn composition_rc_voucher(scope: &Scope<'_>, v: &Voucher) -> Result<Outcome<()>,
     }
     let may_be_rc = v.reverse_charge
         || touches_period(v, period)
-        || (v.supply_date.is_none() && v.date >= lookback_start(period) && v.date <= period.to());
+        || (v.rare.supply_date.is_none()
+            && v.date >= lookback_start(period)
+            && v.date <= period.to());
     if !may_be_rc {
         return Ok(Outcome::Value(()));
     }
@@ -1291,7 +1293,8 @@ fn composition_rc_voucher(scope: &Scope<'_>, v: &Voucher) -> Result<Outcome<()>,
 /// period entered as plain lines, or with no rule set or no class list on its date.
 fn composition_forward_checked(scope: &Scope<'_>, v: &Voucher) -> Result<Outcome<()>, GstError> {
     let period = scope.period;
-    let in_period = period.contains(v.date) || v.supply_date.is_some_and(|d| period.contains(d));
+    let in_period =
+        period.contains(v.date) || v.rare.supply_date.is_some_and(|d| period.contains(d));
     if !in_period {
         return Ok(Outcome::Value(()));
     }
@@ -1323,9 +1326,9 @@ fn composition_forward_checked(scope: &Scope<'_>, v: &Voucher) -> Result<Outcome
 fn composition_rc_payable(scope: &Scope<'_>, v: &Voucher) -> Result<Outcome<()>, GstError> {
     let (period, pack) = (scope.period, scope.pack);
     let masters = &scope.books.masters;
-    let Some(tos) = v.supply_date else {
+    let Some(tos) = v.rare.supply_date else {
         let in_window = v.date >= lookback_start(period) && v.date <= period.to();
-        if in_window || v.payment_date.is_some_and(|d| period.contains(d)) {
+        if in_window || v.rare.payment_date.is_some_and(|d| period.contains(d)) {
             return unsupported(
                 "time of supply under reverse charge",
                 format!(
@@ -1386,7 +1389,9 @@ fn add_purchase(
     let period = scope.period;
     let may_be_rc = v.reverse_charge
         || touches_period(v, period)
-        || (v.supply_date.is_none() && v.date >= lookback_start(period) && v.date <= period.to());
+        || (v.rare.supply_date.is_none()
+            && v.date >= lookback_start(period)
+            && v.date <= period.to());
     if !may_be_rc {
         return Ok(Outcome::Value(()));
     }
@@ -1413,7 +1418,7 @@ fn rc_unsupported(slot: &mut Option<Unsupported>, u: Unsupported) {
 /// makes both tables `Unsupported`.
 fn no_supply_date(v: &Voucher, period: Period, totals: &mut Totals) {
     let in_window = v.date >= lookback_start(period) && v.date <= period.to();
-    if in_window || v.payment_date.is_some_and(|d| period.contains(d)) {
+    if in_window || v.rare.payment_date.is_some_and(|d| period.contains(d)) {
         totals.reverse_charge_purchases.push(v.id);
         rc_unsupported(
             &mut totals.rc_unsupported,
@@ -1434,7 +1439,7 @@ fn add_reverse_charge(
     totals: &mut Totals,
 ) -> Result<Outcome<()>, GstError> {
     let period = scope.period;
-    let Some(tos) = v.supply_date else {
+    let Some(tos) = v.rare.supply_date else {
         no_supply_date(v, period, totals);
         return Ok(Outcome::Value(()));
     };

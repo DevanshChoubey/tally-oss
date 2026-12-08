@@ -6,9 +6,14 @@ use serde::{Deserialize, Serialize};
 
 use crate::ledger::TaxLedgerKind;
 use crate::thin_vec::ThinVec;
+use crate::voucher_rare::{RareFields, VoucherRare};
 
 /// A voucher (transaction).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+///
+/// Its rarely used fields are held together in `rare`, behind one pointer (round s65). The stored
+/// form and the debug form are the same as before: every field under its own name, in the order
+/// of the list below, the rare fields in their old places.
+#[derive(Clone, PartialEq, Eq)]
 pub struct Voucher {
     /// Identifier.
     pub id: VoucherId,
@@ -16,14 +21,8 @@ pub struct Voucher {
     pub type_id: VoucherTypeId,
     /// Number, once allocated.
     pub number: Option<Box<str>>,
-    /// Numbering series, when the type has several.
-    pub series: Option<Box<str>>,
     /// Voucher date.
     pub date: Date,
-    /// Date the goods or services were supplied, when different (GST time of supply).
-    pub supply_date: Option<Date>,
-    /// Date payment was received or made, when known (GST time of supply).
-    pub payment_date: Option<Date>,
     /// Status.
     pub status: VoucherStatus,
     /// Entry mode.
@@ -51,21 +50,190 @@ pub struct Voucher {
     pub gst: Option<Box<StoredGst>>,
     /// Identity in Tally, when imported. Held behind a pointer, as `gst` is.
     pub tally: Option<Box<TallyRef>>,
-    /// Unknown imported fields, kept unchanged (rule A9).
-    pub extra: crate::extra_fields::ExtraFields,
-    /// The Price Level selected on a sales voucher (round s25; the sales with price list page,
-    /// <https://help.tallysolutions.com/sales-with-price-list/>, read 2026-11-29), kept so the
-    /// invoice shows it and an alteration keeps it. Absent in records written before it.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub price_level: Option<Box<str>>,
-    /// The additional costs of a manufacturing journal (round s25). Absent in records written
-    /// before it.
-    #[serde(default, skip_serializing_if = "ThinVec::is_empty")]
-    pub additional_costs: ThinVec<AdditionalCost>,
-    /// The amounts entered in a foreign currency, each with its rate (round s26). Absent in
-    /// records written before it, and in every voucher kept wholly in the company's currency.
-    #[serde(default, skip_serializing_if = "ThinVec::is_empty")]
-    pub forex: ThinVec<crate::currency::LineForex>,
+    /// The rarely used fields: series, supply and payment dates, unknown imported fields, price
+    /// level, additional costs and foreign currency amounts (round s65).
+    pub rare: VoucherRare,
+}
+
+/// A voucher's stored form, read: every field in its old place (round s65).
+#[derive(Deserialize)]
+struct VoucherIn {
+    id: VoucherId,
+    type_id: VoucherTypeId,
+    number: Option<Box<str>>,
+    series: Option<Box<str>>,
+    date: Date,
+    supply_date: Option<Date>,
+    payment_date: Option<Date>,
+    status: VoucherStatus,
+    mode: VoucherMode,
+    party: Option<LedgerId>,
+    place_of_supply: Option<StateCode>,
+    reverse_charge: bool,
+    reference: Option<Box<str>>,
+    reference_date: Option<Date>,
+    narration: Box<str>,
+    ledger_lines: Vec<LedgerLine>,
+    inventory_lines: ThinVec<InventoryLine>,
+    gst: Option<Box<StoredGst>>,
+    tally: Option<Box<TallyRef>>,
+    extra: crate::extra_fields::ExtraFields,
+    #[serde(default)]
+    price_level: Option<Box<str>>,
+    #[serde(default)]
+    additional_costs: ThinVec<AdditionalCost>,
+    #[serde(default)]
+    forex: ThinVec<crate::currency::LineForex>,
+}
+
+/// A voucher's stored form, written: every field in its old place (round s65). The price level,
+/// additional costs and foreign currency amounts are left out while empty, as before.
+#[derive(Serialize)]
+struct VoucherOut<'a> {
+    id: &'a VoucherId,
+    type_id: &'a VoucherTypeId,
+    number: &'a Option<Box<str>>,
+    series: &'a Option<Box<str>>,
+    date: &'a Date,
+    supply_date: &'a Option<Date>,
+    payment_date: &'a Option<Date>,
+    status: &'a VoucherStatus,
+    mode: &'a VoucherMode,
+    party: &'a Option<LedgerId>,
+    place_of_supply: &'a Option<StateCode>,
+    reverse_charge: &'a bool,
+    reference: &'a Option<Box<str>>,
+    reference_date: &'a Option<Date>,
+    narration: &'a str,
+    ledger_lines: &'a [LedgerLine],
+    inventory_lines: &'a ThinVec<InventoryLine>,
+    gst: &'a Option<Box<StoredGst>>,
+    tally: &'a Option<Box<TallyRef>>,
+    extra: &'a crate::extra_fields::ExtraFields,
+    #[serde(skip_serializing_if = "is_none_ref")]
+    price_level: &'a Option<Box<str>>,
+    #[serde(skip_serializing_if = "is_empty_ref")]
+    additional_costs: &'a ThinVec<AdditionalCost>,
+    #[serde(skip_serializing_if = "is_empty_ref")]
+    forex: &'a ThinVec<crate::currency::LineForex>,
+}
+
+#[allow(
+    clippy::ref_option_ref,
+    clippy::trivially_copy_pass_by_ref,
+    reason = "serde's skip_serializing_if passes a reference to the field, itself a reference"
+)]
+fn is_none_ref(v: &&Option<Box<str>>) -> bool {
+    v.is_none()
+}
+
+#[allow(
+    clippy::trivially_copy_pass_by_ref,
+    reason = "serde's skip_serializing_if passes a reference to the field, itself a reference"
+)]
+fn is_empty_ref<T>(v: &&ThinVec<T>) -> bool {
+    v.is_empty()
+}
+
+impl From<VoucherIn> for Voucher {
+    fn from(v: VoucherIn) -> Self {
+        Voucher {
+            id: v.id,
+            type_id: v.type_id,
+            number: v.number,
+            date: v.date,
+            status: v.status,
+            mode: v.mode,
+            party: v.party,
+            place_of_supply: v.place_of_supply,
+            reverse_charge: v.reverse_charge,
+            reference: v.reference,
+            reference_date: v.reference_date,
+            narration: v.narration,
+            ledger_lines: v.ledger_lines,
+            inventory_lines: v.inventory_lines,
+            gst: v.gst,
+            tally: v.tally,
+            rare: VoucherRare::from(RareFields {
+                series: v.series,
+                supply_date: v.supply_date,
+                payment_date: v.payment_date,
+                extra: v.extra,
+                price_level: v.price_level,
+                additional_costs: v.additional_costs,
+                forex: v.forex,
+            }),
+        }
+    }
+}
+
+impl Serialize for Voucher {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let rare = self.rare.fields();
+        VoucherOut {
+            id: &self.id,
+            type_id: &self.type_id,
+            number: &self.number,
+            series: &rare.series,
+            date: &self.date,
+            supply_date: &rare.supply_date,
+            payment_date: &rare.payment_date,
+            status: &self.status,
+            mode: &self.mode,
+            party: &self.party,
+            place_of_supply: &self.place_of_supply,
+            reverse_charge: &self.reverse_charge,
+            reference: &self.reference,
+            reference_date: &self.reference_date,
+            narration: &self.narration,
+            ledger_lines: &self.ledger_lines,
+            inventory_lines: &self.inventory_lines,
+            gst: &self.gst,
+            tally: &self.tally,
+            extra: &rare.extra,
+            price_level: &rare.price_level,
+            additional_costs: &rare.additional_costs,
+            forex: &rare.forex,
+        }
+        .serialize(serializer)
+    }
+}
+
+impl<'de> Deserialize<'de> for Voucher {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        VoucherIn::deserialize(deserializer).map(Voucher::from)
+    }
+}
+
+impl std::fmt::Debug for Voucher {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let rare = self.rare.fields();
+        f.debug_struct("Voucher")
+            .field("id", &self.id)
+            .field("type_id", &self.type_id)
+            .field("number", &self.number)
+            .field("series", &rare.series)
+            .field("date", &self.date)
+            .field("supply_date", &rare.supply_date)
+            .field("payment_date", &rare.payment_date)
+            .field("status", &self.status)
+            .field("mode", &self.mode)
+            .field("party", &self.party)
+            .field("place_of_supply", &self.place_of_supply)
+            .field("reverse_charge", &self.reverse_charge)
+            .field("reference", &self.reference)
+            .field("reference_date", &self.reference_date)
+            .field("narration", &self.narration)
+            .field("ledger_lines", &self.ledger_lines)
+            .field("inventory_lines", &self.inventory_lines)
+            .field("gst", &self.gst)
+            .field("tally", &self.tally)
+            .field("extra", &rare.extra)
+            .field("price_level", &rare.price_level)
+            .field("additional_costs", &rare.additional_costs)
+            .field("forex", &rare.forex)
+            .finish()
+    }
 }
 
 /// An additional cost of manufacture (round s25): a value added to the Effective Cost of a

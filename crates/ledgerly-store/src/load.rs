@@ -342,7 +342,7 @@ impl Replay {
         voucher.ledger_lines.clear();
         voucher.inventory_lines.clear();
         voucher.gst = None;
-        voucher.forex.clear();
+        voucher.rare.forex.clear();
         Ok(())
     }
 

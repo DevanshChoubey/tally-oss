@@ -761,10 +761,24 @@ impl InvoiceDraft {
             id: UNASSIGNED_VOUCHER_ID,
             type_id: self.type_id,
             number: self.typed_number().map(Into::into),
-            series: None,
+            rare: ledgerly_model::RareFields {
+                supply_date,
+                extra: extra.into(),
+                // The Price Level is a sales invoice's (the sales with price list page); kept on
+                // the voucher so it shows when the voucher is opened and an alteration keeps it.
+                price_level: match self.kind {
+                    InvoiceKind::Sales => self.price_level.as_deref().map(Into::into),
+                    InvoiceKind::Purchase | InvoiceKind::CreditNote | InvoiceKind::DebitNote => {
+                        None
+                    }
+                },
+                // The stock lines priced in a foreign currency; the engine adds the party's when
+                // it builds the accounting lines.
+                forex: forex.into(),
+                ..ledgerly_model::RareFields::EMPTY
+            }
+            .into(),
             date,
-            supply_date,
-            payment_date: None,
             status: VoucherStatus::Regular,
             mode,
             party: Some(party),
@@ -777,17 +791,6 @@ impl InvoiceDraft {
             inventory_lines: inventory_lines.into(),
             gst: None,
             tally: None,
-            extra: extra.into(),
-            // The Price Level is a sales invoice's (the sales with price list page); kept on the
-            // voucher so it shows when the voucher is opened and an alteration keeps it.
-            price_level: match self.kind {
-                InvoiceKind::Sales => self.price_level.as_deref().map(Into::into),
-                InvoiceKind::Purchase | InvoiceKind::CreditNote | InvoiceKind::DebitNote => None,
-            },
-            // The stock lines priced in a foreign currency; the engine adds the party's when it
-            // builds the accounting lines.
-            forex: forex.into(),
-            additional_costs: Vec::new().into(),
         })
     }
 

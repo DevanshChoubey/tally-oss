@@ -14,8 +14,6 @@
     reason = "test code: rule B2 lets tests unwrap and panic"
 )]
 
-use std::collections::BTreeMap;
-
 use ledgerly_core::{
     CompanyId, CostCategoryId, CostCentreId, GroupId, LedgerId, Paise, SignedAmount, StateCode,
     VoucherId, VoucherTypeId,
@@ -155,10 +153,8 @@ fn journal(cost: Vec<CostAllocation>) -> Voucher {
         id: VoucherId(1),
         type_id: JOURNAL,
         number: None,
-        series: None,
+        rare: ledgerly_model::VoucherRare::new(),
         date: date!(2026 - 06 - 10),
-        supply_date: None,
-        payment_date: None,
         status: VoucherStatus::Regular,
         mode: VoucherMode::AccountingInvoice,
         party: None,
@@ -174,10 +170,6 @@ fn journal(cost: Vec<CostAllocation>) -> Voucher {
         inventory_lines: vec![].into(),
         gst: None,
         tally: None,
-        extra: BTreeMap::new().into(),
-        price_level: None,
-        forex: Vec::new().into(),
-        additional_costs: Vec::new().into(),
     }
 }
 

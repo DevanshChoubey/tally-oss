@@ -827,7 +827,7 @@ pub fn has_forex_bills(books: &Books, ledger: LedgerId) -> bool {
         .is_some_and(|o| o.bills.iter().any(|b| b.forex.is_some()));
     opening
         || books.vouchers.values().any(|v| {
-            v.forex.iter().any(|f| match f.target {
+            v.rare.forex.iter().any(|f| match f.target {
                 ForexTarget::Bill(i, _) => v
                     .ledger_lines
                     .get(i as usize)

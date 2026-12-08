@@ -152,7 +152,7 @@ fn manufactured(api: &mut Api, wages: Option<i64>) -> VoucherId {
             .find(|l| l.name == "Manufacturing wages")
             .unwrap()
             .id;
-        v.additional_costs = vec![ledgerly_model::AdditionalCost {
+        v.rare.additional_costs = vec![ledgerly_model::AdditionalCost {
             ledger,
             amount: Paise::new(paise),
         }]

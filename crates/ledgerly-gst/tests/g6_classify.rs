@@ -15,7 +15,6 @@
     reason = "test code: rule B2 lets tests unwrap and panic"
 )]
 
-use std::collections::BTreeMap;
 use std::fs;
 use std::path::PathBuf;
 
@@ -239,10 +238,8 @@ fn base_voucher(mode: VoucherMode, party: LedgerId) -> Voucher {
         id: VoucherId(1),
         type_id: VoucherTypeId(1),
         number: Some("1".to_owned().into()),
-        series: None,
+        rare: ledgerly_model::VoucherRare::new(),
         date: date!(2026 - 01 - 15),
-        supply_date: None,
-        payment_date: None,
         status: VoucherStatus::Regular,
         mode,
         party: Some(party),
@@ -255,10 +252,6 @@ fn base_voucher(mode: VoucherMode, party: LedgerId) -> Voucher {
         inventory_lines: vec![].into(),
         gst: None,
         tally: None,
-        extra: BTreeMap::new().into(),
-        price_level: None,
-        forex: Vec::new().into(),
-        additional_costs: Vec::new().into(),
     }
 }
 
@@ -284,7 +277,8 @@ fn item_voucher(party: LedgerId) -> Voucher {
 }
 
 fn with_option(mut v: Voucher, option: &str) -> Voucher {
-    v.extra
+    v.rare
+        .extra
         .insert(SUPPLY_OPTION_KEY.to_owned(), option.to_owned());
     v
 }
@@ -308,7 +302,7 @@ fn accounting_voucher(party: LedgerId, ledger: LedgerId) -> Voucher {
 }
 
 fn run(v: &Voucher, line: usize, m: &Masters) -> Result<Outcome<SupplyKind>, GstError> {
-    let tos = v.supply_date.unwrap_or(v.date);
+    let tos = v.rare.supply_date.unwrap_or(v.date);
     classify_line(v, line, m, &rules_on(tos))
 }
 
@@ -647,10 +641,10 @@ fn payment_before_invoice_without_supply_date_is_unsupported() {
     // precedes the invoice; this card does not decide it (card G12 does).
     let m = sales(taxable18(), Some("8501"));
     let mut v = item_voucher(PARTY);
-    v.payment_date = Some(date!(2026 - 01 - 10));
+    v.rare.payment_date = Some(date!(2026 - 01 - 10));
     assert_unsupported(&v, 0, &m);
     // with an explicit supply date the classification proceeds
-    v.supply_date = Some(date!(2026 - 01 - 15));
+    v.rare.supply_date = Some(date!(2026 - 01 - 15));
     assert_eq!(kind(&v, 0, &m), SupplyKind::Taxable);
 }
 

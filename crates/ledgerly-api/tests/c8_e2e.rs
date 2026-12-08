@@ -46,7 +46,7 @@
     reason = "test code: rule B2 lets tests unwrap and panic"
 )]
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 use std::path::PathBuf;
 
 use ledgerly_api::{
@@ -480,10 +480,8 @@ fn plain_voucher(id: u64, kind: BaseVoucherKind, on: Date, lines: Vec<LedgerLine
         id: VoucherId(id),
         type_id: type_of(kind),
         number: None,
-        series: None,
+        rare: ledgerly_model::VoucherRare::new(),
         date: on,
-        supply_date: None,
-        payment_date: None,
         status: VoucherStatus::Regular,
         mode: VoucherMode::AsVoucher,
         party: None,
@@ -496,10 +494,6 @@ fn plain_voucher(id: u64, kind: BaseVoucherKind, on: Date, lines: Vec<LedgerLine
         inventory_lines: Vec::new().into(),
         gst: None,
         tally: None,
-        extra: BTreeMap::new().into(),
-        price_level: None,
-        forex: Vec::new().into(),
-        additional_costs: Vec::new().into(),
     }
 }
 

@@ -52,6 +52,7 @@ pub const TCS_WORKING_KEY: &str = "tcs.working";
 /// The TDS working stored with a voucher, if any; `Err` holds the text that could not be read.
 pub fn stored_tds_working(voucher: &Voucher) -> Option<Result<TdsWorking, String>> {
     voucher
+        .rare
         .extra
         .get(TDS_WORKING_KEY)
         .map(|s| serde_json::from_str(s).map_err(|_| s.clone()))
@@ -60,6 +61,7 @@ pub fn stored_tds_working(voucher: &Voucher) -> Option<Result<TdsWorking, String
 /// The TCS working stored with a voucher, if any; `Err` holds the text that could not be read.
 pub fn stored_tcs_working(voucher: &Voucher) -> Option<Result<TcsWorking, String>> {
     voucher
+        .rare
         .extra
         .get(TCS_WORKING_KEY)
         .map(|s| serde_json::from_str(s).map_err(|_| s.clone()))
@@ -171,7 +173,7 @@ fn strip_duty_lines(
     if stripped.is_zero() {
         return Ok(Stripped::Done);
     }
-    let Some(forex) = remap_forex(&voucher.forex, &kept) else {
+    let Some(forex) = remap_forex(&voucher.rare.forex, &kept) else {
         return Ok(Stripped::ForeignOnDutyLine);
     };
     let new_party_index = kept.iter().position(|&i| i == party);
@@ -179,7 +181,7 @@ fn strip_duty_lines(
         .iter()
         .filter_map(|&i| voucher.ledger_lines.get(i).cloned())
         .collect();
-    voucher.forex = forex.into();
+    voucher.rare.forex = forex.into();
     let Some(p) = new_party_index.and_then(|i| voucher.ledger_lines.get_mut(i)) else {
         return Ok(Stripped::CannotRework);
     };
@@ -242,7 +244,7 @@ fn foreign_raised_line_moved(
         return None;
     }
     let at = u32::try_from(at).ok()?;
-    let foreign = voucher.forex.iter().any(|f| match f.target {
+    let foreign = voucher.rare.forex.iter().any(|f| match f.target {
         ForexTarget::Line(i) | ForexTarget::Bill(i, _) => i == at,
         ForexTarget::Item(_) => false,
     });
@@ -598,7 +600,7 @@ impl Api {
             .is_some_and(|p| p.pan.is_some());
         // The buyer answer is kept per financial year, by its first calendar year.
         let year = FinancialYear::containing(voucher.date).map_err(ledgerly_tds::TdsError::from)?;
-        let in_foreign_currency = !voucher.forex.is_empty();
+        let in_foreign_currency = !voucher.rare.forex.is_empty();
         match residence(&books, shape.party) {
             Residence::India if in_foreign_currency => return foreign_currency_refusal(false),
             Residence::India => {}
@@ -672,7 +674,7 @@ impl Api {
                          after the bill.",
                     );
                 }
-                voucher.extra.remove(TDS_WORKING_KEY);
+                voucher.rare.extra.remove(TDS_WORKING_KEY);
                 return Ok(Outcome::Value(voucher));
             }
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
@@ -690,6 +692,7 @@ impl Api {
         };
         if working.total_tax.is_zero() {
             voucher
+                .rare
                 .extra
                 .insert(TDS_WORKING_KEY.to_owned(), json(&working)?);
             return Ok(Outcome::Value(voucher));
@@ -729,6 +732,7 @@ impl Api {
             ineligible_itc: None,
         });
         voucher
+            .rare
             .extra
             .insert(TDS_WORKING_KEY.to_owned(), json(&working)?);
         Ok(Outcome::Value(voucher))
@@ -837,7 +841,7 @@ impl Api {
         let shape = match tcs_shape(&voucher, &roles, &books)? {
             Outcome::Value(Some(s)) => s,
             Outcome::Value(None) => {
-                voucher.extra.remove(TCS_WORKING_KEY);
+                voucher.rare.extra.remove(TCS_WORKING_KEY);
                 return Ok(Outcome::Value(voucher));
             }
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
@@ -848,7 +852,7 @@ impl Api {
             match self.tcs_working(&voucher)? {
                 Outcome::Value(Some(_)) => {}
                 Outcome::Value(None) => {
-                    voucher.extra.remove(TCS_WORKING_KEY);
+                    voucher.rare.extra.remove(TCS_WORKING_KEY);
                     return Ok(Outcome::Value(voucher));
                 }
                 Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
@@ -904,6 +908,7 @@ impl Api {
             return Ok(Outcome::Unsupported(u));
         }
         voucher
+            .rare
             .extra
             .insert(TCS_WORKING_KEY.to_owned(), json(&working)?);
         Ok(Outcome::Value(voucher))

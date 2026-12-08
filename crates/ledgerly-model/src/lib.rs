@@ -15,6 +15,7 @@ mod opening_bills;
 mod records;
 mod voucher;
 mod voucher_class;
+pub mod voucher_rare;
 mod voucher_type;
 
 pub mod country;
@@ -59,6 +60,7 @@ pub use voucher::{
     Voucher, VoucherMode, VoucherStatus,
 };
 pub use voucher_class::{VoucherClass, VoucherClasses};
+pub use voucher_rare::{RareFields, VoucherRare};
 pub use voucher_type::{
     BaseVoucherKind, NumberingConfig, NumberingMethod, Renumbering, RestartPeriod, VoucherType,
 };

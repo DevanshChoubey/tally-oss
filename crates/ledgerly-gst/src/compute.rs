@@ -591,7 +591,7 @@ fn check_scope(
 /// The time of supply taken from the voucher: its `supply_date`, else its date. A payment dated
 /// before the invoice can move the time of supply, which this module does not decide.
 fn time_of_supply(v: &Voucher) -> Outcome<Date> {
-    match (v.supply_date, v.payment_date) {
+    match (v.rare.supply_date, v.rare.payment_date) {
         (Some(d), Some(_) | None) => Outcome::Value(d),
         (None, Some(p)) if p < v.date => Outcome::unsupported(
             "time of supply with a payment dated before the invoice",
@@ -664,7 +664,7 @@ fn recipient_rule(v: &Voucher, masters: &Masters) -> Result<Outcome<RecipientRul
         RegistrationType::Sez | RegistrationType::Overseas => RecipientRule::ZeroRated,
     };
     if rule == RecipientRule::Domestic
-        && let Some(option) = v.extra.get(SUPPLY_OPTION_KEY)
+        && let Some(option) = v.rare.extra.get(SUPPLY_OPTION_KEY)
         && matches!(option.trim(), "with_payment" | "under_lut")
     {
         return unsupported(
