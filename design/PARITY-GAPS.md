@@ -440,13 +440,18 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   and the 4(A)(3) credit joins the accepted credit in the set-off. Reverse-charge records are not
   part of IMS (GSTN "FAQs on IMS Dashboard" FAQ 8 and 17,
   tutorial.gst.gov.in/userguide/returns/FAQ_IMS_Dashboard.htm, read 2026-12-09), so a 2B record
-  marked `rev` "Y" counts as neither accepted nor no-action credit, and one whose file does not
-  say refuses the payment. A period whose 3.1(d) or 4(A)(3) cannot be worked out is refused with
+  marked `rev` "Y" counts as neither accepted nor no-action credit, and an accepted one whose file
+  does not say refuses the payment (with no action it is shown apart, as it is never used). Each
+  row's cash is rounded to the rupee on its own (s.170): the GSTN manual "Create and Submit
+  GSTR-3B" (tutorial.gst.gov.in/userguide/returns/Create_and_Submit_GSTR3B.htm, read 2026-12-09)
+  keeps "Net Tax Payable - Reverse charge" apart from "Other than reverse charge" and says reverse
+  charge liabilities "can be paid off only through balance available in the cash ledger". A period whose 3.1(d) or 4(A)(3) cannot be worked out is refused with
   that table's reason. Home's GST cash payable includes the row. Tests:
   `ledgerly-sample/tests/s66_payment_reverse_charge.rs`, `ledgerly-app/tests/s16_gst_3b.rs`; mock
   `gst.gstr3b` (the row, nil in November).
 - **FIX** the 2B and IMS tab still offers Accept, Reject and Pending on a record marked reverse
-  charge, which IMS does not hold (FAQ 8 and 17 above); the payment ignores the action.
+  charge, which IMS does not hold (FAQ 8 and 17 above); the payment ignores the action, but the
+  tab's and Home's no-action count (`ims_no_action_count`) still counts such a record.
 - **FIX** the self-invoice (s.31(3)(f), Rule 46 particulars) and payment voucher (s.31(3)(g),
   Rule 52) as documents: the engine says which is due and the Rule 47A last day
   (`ledgerly_gst::rcm_documents`), engine-only; no voucher type, numbering or print exists. A

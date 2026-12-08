@@ -24,7 +24,8 @@
 //!   read 2026-12-09), so the books' 4(A)(3) is the credit claimed for them, on the footing of
 //!   [`ledgerly_gst::gstr3b`] (Rule 36(1)(b), the tax paid with the same return). For the same
 //!   reason a 2B document marked reverse charge (`rev` "Y") is neither accepted nor "no action"
-//!   credit here, and a document whose file does not say (`rev` absent) refuses the payment.
+//!   credit here; an accepted document whose file does not say (`rev` absent) refuses the
+//!   payment, and one with no action is shown apart as any other (it is never used).
 //! * The set-off is [`ledgerly_gst::setoff::set_off`] (CGST Act s.49(5), s.49A, Rule 88A, s.170).
 //!
 //! # What is `Unsupported`
@@ -68,7 +69,8 @@ pub struct Gstr3bPayment {
     pub liability: Gstr3bTaxAmounts,
     /// Credit the books could claim, table 4(A)(5), by head.
     pub credit_in_books: Gstr3bTaxAmounts,
-    /// Credit of the 2B documents the user accepted in IMS, by head. This is the credit used.
+    /// Credit of the 2B documents the user accepted in IMS, by head. It is used, with
+    /// [`Gstr3bPayment::credit_reverse_charge`].
     pub credit_accepted: Gstr3bTaxAmounts,
     /// Credit of the 2B documents with no IMS action, by head: deemed accepted when 2B is
     /// generated. Shown apart; not used.
@@ -164,18 +166,20 @@ fn tally_ims(
         };
         // Reverse-charge records are not part of IMS (GSTN IMS FAQ 8 and 17); their credit is
         // the books' 4(A)(3).
-        match doc.reverse_charge {
-            Some(true) => continue,
-            Some(false) => {}
-            None => {
+        // A document whose file does not say: credit from it is not used (an accepted one
+        // refuses the payment); with no action it is shown apart as before, as it is never used.
+        match (doc.reverse_charge, row.action) {
+            (Some(true), _) => continue,
+            (None, Some(ImsAction::Accept)) => {
                 return Ok(unsupported(
                     "GSTR-3B payment of tax",
                     format!(
-                        "2B document {} does not say whether it is under reverse charge, so whether it is part of IMS is not known",
+                        "accepted 2B document {} does not say whether it is under reverse charge, so whether it is part of IMS is not known",
                         doc.number
                     ),
                 ));
             }
+            (Some(false) | None, _) => {}
         }
         match row.action {
             Some(ImsAction::Accept) => {
@@ -244,7 +248,8 @@ fn month_of(day: ledgerly_core::Date) -> Option<Period> {
 /// What Home shows of GST for one month: the cash payable and the IMS count.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HomeGst {
-    /// The tax payable in cash for the month (GSTR-3B 6.1, after the credit accepted in IMS).
+    /// The tax payable in cash for the month (GSTR-3B 6.1: after the credit accepted in IMS and the
+    /// reverse-charge credit, with the reverse-charge tax in cash).
     pub cash_payable: Outcome<Paise>,
     /// How many 2B records have no IMS action; `None` when there is no 2B file or the return
     /// was marked filed.

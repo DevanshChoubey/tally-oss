@@ -224,3 +224,71 @@ fn a_2b_record_under_reverse_charge_is_not_counted_as_ims_credit() {
     assert_eq!(p.no_action_documents, 3);
     assert_eq!(p.cash_total().unwrap(), paise(39_498, 0));
 }
+
+#[test]
+fn an_accepted_2b_record_that_does_not_say_whether_it_is_reverse_charge_is_refused() {
+    // provenance: derived. Whether a record is part of IMS depends on its reverse-charge flag
+    // (FAQ 8 and 17); an accepted record without "rev" cannot be counted either way.
+    let (_d, mut api) = sample();
+    let json = include_str!("../assets/gstr2b-nov-2026.json");
+    let mut doc: serde_json::Value = serde_json::from_str(json).unwrap();
+    let ctin = format!(
+        "24ZZZZZ0005Z1Z{}",
+        ledgerly_core::gstin_check_character("24ZZZZZ0005Z1Z").unwrap()
+    );
+    let unsaid = serde_json::json!({
+        "ctin": ctin, "trdnm": "Sabarmati Roadways", "supprd": "112026",
+        "inv": [{"inum": "SR/78", "typ": "R", "dt": "12-11-2026", "val": 12000, "pos": "27",
+                 "itcavl": "Y",
+                 "items": [{"num": 1, "rt": 5, "txval": 12000, "igst": 600, "cgst": 0,
+                            "sgst": 0, "cess": 0}]}]
+    });
+    doc["data"]["docdata"]["b2b"]
+        .as_array_mut()
+        .unwrap()
+        .push(unsaid);
+    let text = serde_json::to_string(&doc).unwrap();
+    value(api.import_gstr2b(&gstin(), november(), "gstr2b-nov-2026-unsaid.json", &text));
+    api.set_ims_action(&gstin(), november(), &ctin, "SR/78", ImsAction::Accept)
+        .unwrap();
+    match api.gstr3b_payment(&gstin(), november()).unwrap() {
+        Outcome::Unsupported(u) => assert!(
+            u.reason
+                .contains("does not say whether it is under reverse charge"),
+            "{}",
+            u.reason
+        ),
+        Outcome::Value(p) => panic!("expected a refusal, got {p:?}"),
+    }
+}
+
+#[test]
+fn a_2b_record_with_no_action_that_does_not_say_whether_it_is_reverse_charge_is_shown_apart() {
+    // provenance: derived. Credit of a record with no IMS action is never used in the payment,
+    // so not knowing whether it is part of IMS changes no figure the payment uses: the cash
+    // stays at the figure of `a_2b_record_under_reverse_charge_is_not_counted_as_ims_credit`
+    // and the record is counted as no action, as any other.
+    let (_d, mut api) = sample();
+    let json = include_str!("../assets/gstr2b-nov-2026.json");
+    let mut doc: serde_json::Value = serde_json::from_str(json).unwrap();
+    let ctin = format!(
+        "24ZZZZZ0005Z1Z{}",
+        ledgerly_core::gstin_check_character("24ZZZZZ0005Z1Z").unwrap()
+    );
+    let unsaid = serde_json::json!({
+        "ctin": ctin, "trdnm": "Sabarmati Roadways", "supprd": "112026",
+        "inv": [{"inum": "SR/79", "typ": "R", "dt": "12-11-2026", "val": 12000, "pos": "27",
+                 "itcavl": "Y",
+                 "items": [{"num": 1, "rt": 5, "txval": 12000, "igst": 600, "cgst": 0,
+                            "sgst": 0, "cess": 0}]}]
+    });
+    doc["data"]["docdata"]["b2b"]
+        .as_array_mut()
+        .unwrap()
+        .push(unsaid);
+    let text = serde_json::to_string(&doc).unwrap();
+    value(api.import_gstr2b(&gstin(), november(), "gstr2b-nov-2026-unsaid.json", &text));
+    let p = value(api.gstr3b_payment(&gstin(), november()));
+    assert_eq!(p.no_action_documents, 4);
+    assert_eq!(p.cash_total().unwrap(), paise(39_498, 0));
+}
