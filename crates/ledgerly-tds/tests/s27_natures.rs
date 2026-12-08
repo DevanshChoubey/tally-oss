@@ -474,9 +474,10 @@ fn interest_to_an_individual_is_taxed_at_10_percent_and_rs_10000_is_below_the_li
 #[test]
 fn interest_outside_the_years_read_is_unsupported() {
     // provenance: derived — the rate is "rates in force", set by each year's Finance Act. Read:
-    // Finance Act 2024 (No. 1) and (No. 2) for 2024-25, Finance Act 2025 for 2025-26 and
-    // Finance Act 2026 for 2026-27. Before 1-4-2024 and from 1-4-2027 none was read.
-    for date in [date!(2024 - 03 - 31), date!(2027 - 04 - 01)] {
+    // Finance Act 2023 for 2023-24 (round s60; this test used 31-3-2024 before), Finance Act 2024
+    // (No. 1) and (No. 2) for 2024-25, Finance Act 2025 for 2025-26 and Finance Act 2026 for
+    // 2026-27. Before 1-4-2023 and from 1-4-2027 none was read.
+    for date in [date!(2023 - 03 - 31), date!(2027 - 04 - 01)] {
         let out = deduct_tds(&input(
             date,
             TdsNature::Interest,
@@ -741,18 +742,21 @@ fn a_payee_born_on_1_april_sixty_years_before_the_year_ends_is_unsupported() {
 }
 
 #[test]
-fn every_nature_in_2023_24_is_unsupported_and_says_the_year_is_not_covered() {
-    // provenance: derived — Ledgerly's TDS rule versions start with 2024-25 (coordinator ruling of
-    // 2026-12-06: 2023-24 is built last); a date in 2023-24 must never take 2024-25 figures.
+fn every_nature_in_2023_24_takes_the_2023_text_never_a_2024_25_one() {
+    // provenance: derived — a date in 2023-24 must never take 2024-25 figures. Until round s60
+    // every nature was refused in 2023-24 (coordinator ruling of 2026-12-06: 2023-24 is built
+    // last); round s60 built TDS on the resident natures from each section's 2023 text, so the
+    // TDS half now asserts that each 2023-24 working cites a 2023 source, and the TCS half, not
+    // built for 2023-24, is unchanged.
     for nature in TdsNature::ALL {
         for date in [date!(2023 - 04 - 01), date!(2024 - 03 - 31)] {
-            match deduct_tds(&input(date, nature, DeducteeType::Company, rs(1_000_000))) {
-                Ok(Outcome::Unsupported(u)) => assert!(
-                    u.reason.contains("2024-25"),
+            match ledgerly_tds::pack::tds_rule(nature, date) {
+                Outcome::Value(rule) => assert!(
+                    rule.citation.contains("2023") && rule.to == Some(date!(2024 - 03 - 31)),
                     "{nature:?} on {date}: {}",
-                    u.reason
+                    rule.citation
                 ),
-                other => panic!("{nature:?} on {date}: {other:?}"),
+                Outcome::Unsupported(u) => panic!("{nature:?} on {date}: {u:?}"),
             }
         }
     }

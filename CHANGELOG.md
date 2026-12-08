@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **TDS for financial year 2023-24** (round s60). Deductions on payments to residents dated
+  1 April 2023 to 31 March 2024 are worked out for every nature (contractors, commission,
+  professional and technical fees, director's fees, business perquisites, virtual digital assets,
+  purchase of goods and interest), with the no-PAN and non-filer rates and the deposit dates, each
+  from the Act's 2023 text. TCS, TDS to non-residents and the quarterly statements for 2023-24 are
+  still refused, with the reason.
+
 - **Alter a saved voucher allocated to several cost categories** (round s33). Its cost parts open
   with their categories, shown beside each part; typed again, each keeps its category.
 - **Alter a saved voucher in a foreign currency** (round s33). Its foreign amounts open as they

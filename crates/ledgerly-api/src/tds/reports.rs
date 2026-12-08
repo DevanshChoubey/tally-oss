@@ -255,6 +255,10 @@ impl Api {
             Outcome::Value(r) => r,
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
         };
+        // The statement file formats in force for 2023-24 were not read.
+        if let Some(refused) = ledgerly_tds::from_2024_25(from, "Quarterly statement for 2023-24") {
+            return Ok(refused);
+        }
         let form = match (tax, regime, abroad) {
             (TaxKind::Tds, Regime::Act1961, false) => "Form 26Q",
             (TaxKind::Tds, Regime::Act2025, false) => "Form 140",

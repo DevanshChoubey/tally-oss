@@ -3925,21 +3925,31 @@ rate.
   deducting from voucher amounts or dates risks a wrong figure either way. The rent before
   1-4-2025 is not sourced (the page shows only the substituted text), and a payer within the
   turnover limit falls under 194-IB / Sl. 2(i), which Form 140 lists no code for.
-- **FIX** interest before 1-4-2024 and from 1-4-2027: the rate is the rates in force,
-  and the Finance Acts for those years were not read (Ledgerly's rule versions start with
-  2024-25).
-  Round s32: for 2023-24 the text is now read: s.194A as amended by the Finance Act 2023 (the
-  same Rs 40,000 / Rs 50,000 / Rs 5,000 limits as 2024-25) and the Finance Act 2023 First
-  Schedule Part II items 1(a)(i) and 2(a)(i), 10% (incometaxindia.gov.in, read 2026-12-06; saved
-  under claude-tmp/s32-sources/). It is not built: every TDS path starts at 2024-25
-  (`regime_for`), so one nature cannot be opened for 2023-24 without the due dates, statement
-  versions and s.206AB of that year. From 1-4-2027 there is no text yet: the Finance Act 2027 is
-  not enacted (checked 2026-12-06).
-  Order (coordinator ruling, 2026-12-06): 2023-24 TDS is built last, after every other FIX line
-  of the round, reading that year's due dates, statement versions and s.206AB on
-  incometaxindia.gov.in. Until then every 2023-24 TDS and TCS path stays `Unsupported` with the
-  reason that the rule versions start with 2024-25, never 2024-25 figures
-  (`ledgerly-tds/tests/s27_natures.rs`).
+- **FIX** interest from 1-4-2027: the rate is the rates in force, and the Finance Act 2027 is not
+  enacted (checked 2026-12-06).
+- **FIXED (round s60)** TDS in financial year 2023-24 on payments to residents, for every nature
+  of the pack (194C, 194H, 194J(1)(a), (b) and (ba), 194R, 194S, 194Q and 194A), with s.206AA,
+  s.206AB and the deposit dates. Each section was read as it stood in 2023 (the site keeps one
+  text per year: wm.incometaxindia.gov.in/w/section-194c-51, -194h-31, -194j-27, -194r-1,
+  -194s-1, -194q-2, -206aa-13 and -206ab-2, each marked "Year 2023", read 2026-12-08 in the
+  browser pane); s.194A as amended by the Finance Act 2023 and that Act's First Schedule Part II
+  items 1(a)(i) and 2(a)(i), 10% (incometaxindia.gov.in, read 2026-12-06 in round s32). Every
+  figure is the same as the first 2024-25 version: 194H 5% with Rs 15,000, 194J Rs 30,000 a
+  clause, 194A Rs 40,000 / Rs 50,000 / Rs 5,000; the 2023 and 2024 texts of s.206AB differ only in
+  their footnotes. Income-tax Rules r.30(2) gives the deposit dates; its footnotes
+  (wm.incometaxindia.gov.in/w/rule-30-7) show sub-rule (2) last amended in 2016. Each 2023-24
+  version cites its own 2023 text and ends on 31-3-2024, so no 2024-25 version reaches back
+  (`ledgerly-tds/tests/s60_fy_2023_24.rs`; `s27_natures.rs` now asserts that every nature in
+  2023-24 takes a 2023 text).
+- **FIX** TCS, TDS on a sum to a non-resident and the quarterly statements (Forms 26Q, 27Q, 27EQ)
+  for 2023-24 are refused: their 2023-24 texts (s.206C and r.37CA, the Finance Act 2023 Part II
+  rates with surcharge for non-residents, and the file formats in force for 2023-24 statements)
+  were not read in round s60. The refusal names 2024-25 as where those start.
+- **FIX** the TDS role form asks whether a deductee was a specified person (s.206AB) only for
+  2024-25. The answer is kept per financial year and a 2023-24 voucher reads the 2023-24 answer,
+  so in the app a 2023-24 deduction is refused until that year is answered, which only the
+  command line can do (`ledgerly tds ... --non-filer`, with the year). The form needs a year
+  choice, mock first.
 - **DELIBERATE** the interest exemptions of s.194A(3)(iii) to (v) and s.393(4) Table Sl. 7
   (interest to a bank, a financial corporation, LIC, UTI or an insurer, by a firm to its partner,
   by a co-operative society to its member) are not asked: such a ledger must not be given the

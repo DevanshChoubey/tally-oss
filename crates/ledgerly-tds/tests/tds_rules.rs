@@ -11,7 +11,8 @@
 //! - C2 certificate used without a PAN: `certificate_without_pan_is_unsupported`.
 //! - C3 shared Sl. 6(iii) threshold check off:
 //!   `professional_and_technical_together_over_the_2025_limit_is_unsupported`.
-//! - C4 regime guard off, versions from 2023-04-01: `dates_before_2024_25_are_unsupported`.
+//! - C4 regime guard off, versions from 2023-04-01: `dates_before_2024_25_are_unsupported`
+//!   (round s60: 2023-24 is built, so its date moved to 31-3-2023, before the first version).
 //! - C5 other forest produce under 1961 from 2024-04-01: `other_forest_produce_before_2025_26_is_unsupported`.
 
 #![allow(clippy::panic, reason = "a test fails by panicking")]
@@ -461,9 +462,10 @@ fn individual_deductor_within_turnover_limit_need_not_deduct() {
 
 #[test]
 fn dates_before_2024_25_are_unsupported() {
-    // provenance: derived — Ledgerly's rule versions start on 1-4-2024.
+    // provenance: derived — Ledgerly's rule versions start on 1-4-2023 since round s60 (they
+    // started on 1-4-2024, the date this test used before 2023-24 was built).
     assert!(unsupported(&input(
-        date!(2024 - 03 - 31),
+        date!(2023 - 03 - 31),
         TdsNature::Commission,
         DeducteeType::Company,
         rs(50_000)

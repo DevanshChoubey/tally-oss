@@ -1,5 +1,8 @@
 //! Effective-dated TDS and TCS rule versions, each citing its source.
 //!
+//! Financial year 2023-24 (round s60): each section as it stood in 2023 on
+//! wm.incometaxindia.gov.in, read 2026-12-08; the citations name each page.
+//!
 //! Sources, all read 2026-11-29:
 //! * Income-tax Act 1961, as amended, at <https://incometaxindia.gov.in/income-tax-act>:
 //!   ss.194C, 194H, 194J, 206AA, 206C and 206CC, with the footnotes giving each amendment's
@@ -13,7 +16,7 @@ use serde::Serialize;
 use time::macros::date;
 
 use crate::nature::{DeducteeType, TcsNature, TdsNature};
-use crate::regime::{Regime, regime_for};
+use crate::regime::{Regime, from_2024_25, regime_for};
 
 /// One version of the TDS rule for a nature of payment.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -154,6 +157,45 @@ fn rupees(r: i64) -> Paise {
 const LAST_1961: Date = date!(2026 - 03 - 31);
 const FY24_START: Date = date!(2024 - 04 - 01);
 const FY25_START: Date = date!(2025 - 04 - 01);
+
+// Financial year 2023-24 (round s60): the Income-tax Act 1961 as it stood in 2023, each section's
+// "Year 2023" text on wm.incometaxindia.gov.in, read 2026-12-08 in the browser pane.
+const FY23_START: Date = date!(2023 - 04 - 01);
+const FY23_END: Date = date!(2024 - 03 - 31);
+const C23_194C: &str = "Income-tax Act 1961 s.194C as in 2023 (wm.incometaxindia.gov.in/w/\
+     section-194c-51, read 2026-12-08): (1) 1% individual/HUF, 2% others; (5) and its proviso: no \
+     deduction on a sum not above Rs 30,000 unless the year's sums exceed Rs 1,00,000; s.206AA(1) \
+     (section-206aa-13): 20% without PAN.";
+const C23_194H: &str = "Income-tax Act 1961 s.194H as in 2023 (wm.incometaxindia.gov.in/w/\
+     section-194h-31, read 2026-12-08): five per cent; proviso: no deduction while the year's sums \
+     do not exceed Rs 15,000; s.206AA(1) (section-206aa-13): 20% without PAN.";
+const C23_194J: &str = "Income-tax Act 1961 s.194J(1) as in 2023 (wm.incometaxindia.gov.in/w/\
+     section-194j-27, read 2026-12-08): two per cent on fees for technical services, ten per cent \
+     in other cases; proviso (B): Rs 30,000 a year for each clause; s.206AA(1) \
+     (section-206aa-13): 20% without PAN.";
+const C23_194J_BA: &str = "Income-tax Act 1961 s.194J(1)(ba) as in 2023 \
+     (wm.incometaxindia.gov.in/w/section-194j-27, read 2026-12-08): ten per cent on remuneration, \
+     fees or commission to a director other than salary; proviso (B) sets no limit for it; \
+     s.206AA(1) (section-206aa-13): 20% without PAN.";
+const C23_194R: &str = "Income-tax Act 1961 s.194R(1) as in 2023 (wm.incometaxindia.gov.in/w/\
+     section-194r-1, read 2026-12-08): ten per cent of the value or aggregate of value; second \
+     proviso: not where the year's value does not exceed Rs 20,000; third proviso: not for an \
+     individual or HUF within the turnover limit; s.206AA(1) (section-206aa-13): 20% without PAN.";
+const C23_194S: &str = "Income-tax Act 1961 s.194S as in 2023 (wm.incometaxindia.gov.in/w/\
+     section-194s-1, read 2026-12-08): (1) one per cent of the sum; (3) none where the year's \
+     consideration does not exceed Rs 50,000 when payable by a specified person or Rs 10,000 when \
+     payable by any other person; s.206AA(1) (section-206aa-13): 20% without PAN.";
+const C23_194Q: &str = "Income-tax Act 1961 s.194Q(1) as in 2023 (wm.incometaxindia.gov.in/w/\
+     section-194q-2, read 2026-12-08): a buyer (turnover above ten crore rupees in the preceding \
+     year) deducts 0.1 per cent of the sum exceeding fifty lakh rupees; s.206AA(1) second proviso \
+     (section-206aa-13): 5% without PAN.";
+const C23_194A: &str = "Income-tax Act 1961 s.194A as amended by the Finance Act 2023 \
+     (incometaxindia.gov.in/income-tax-act, read 2026-12-06): (1) rates in force; (3)(i): no \
+     deduction while the year's interest does not exceed Rs 40,000 where the payer is a banking \
+     company, co-operative bank or post office (Rs 50,000 for a senior citizen) and Rs 5,000 in \
+     any other case; s.206AA(1) (section-206aa-13): 20% without PAN. Rates in force for 2023-24: \
+     Finance Act 2023 First Schedule Part II items 1(a)(i) and 2(a)(i): 10% \
+     (incometaxindia.gov.in/finance-acts, read 2026-12-06).";
 
 const C194C: &str = "Income-tax Act 1961 s.194C(1): 1% individual/HUF, 2% others; s.194C(5) and \
      its proviso: no deduction on a sum not above Rs 30,000 unless the year's sums exceed \
@@ -297,6 +339,141 @@ pub fn tds_rules() -> Vec<TdsRule> {
 
     let r2025 = crate::regime::ACT_2025_START;
     vec![
+        rule(
+            Contractor,
+            Act1961,
+            "194C",
+            C23_194C,
+            FY23_START,
+            Some(FY23_END),
+            pct(1, 0),
+            pct(2, 0),
+            Some(rupees(30_000)),
+            Some(rupees(100_000)),
+            None,
+        ),
+        rule(
+            Commission,
+            Act1961,
+            "194H",
+            C23_194H,
+            FY23_START,
+            Some(FY23_END),
+            pct(5, 0),
+            pct(5, 0),
+            None,
+            Some(rupees(15_000)),
+            None,
+        ),
+        rule(
+            ProfessionalFees,
+            Act1961,
+            "194J(1)(a)",
+            C23_194J,
+            FY23_START,
+            Some(FY23_END),
+            pct(10, 0),
+            pct(10, 0),
+            None,
+            Some(rupees(30_000)),
+            None,
+        ),
+        rule(
+            TechnicalFees,
+            Act1961,
+            "194J(1)(b)",
+            C23_194J,
+            FY23_START,
+            Some(FY23_END),
+            pct(2, 0),
+            pct(2, 0),
+            None,
+            Some(rupees(30_000)),
+            None,
+        ),
+        rule(
+            DirectorRemuneration,
+            Act1961,
+            "194J(1)(ba)",
+            C23_194J_BA,
+            FY23_START,
+            Some(FY23_END),
+            pct(10, 0),
+            pct(10, 0),
+            None,
+            None,
+            None,
+        ),
+        rule(
+            Perquisite,
+            Act1961,
+            "194R",
+            C23_194R,
+            FY23_START,
+            Some(FY23_END),
+            pct(10, 0),
+            pct(10, 0),
+            None,
+            Some(rupees(20_000)),
+            None,
+        ),
+        TdsRule {
+            payer: PayerRule::AnyPerson {
+                within_limit: WithinLimit::Aggregate(rupees(50_000)),
+            },
+            ..rule(
+                VirtualDigitalAsset,
+                Act1961,
+                "194S",
+                C23_194S,
+                FY23_START,
+                Some(FY23_END),
+                pct(1, 0),
+                pct(1, 0),
+                None,
+                Some(rupees(10_000)),
+                None,
+            )
+        },
+        TdsRule {
+            payer: PayerRule::Buyer,
+            base: TaxBase::ExcessOver(rupees(5_000_000)),
+            no_pan_rate: pct(5, 0),
+            ..rule(
+                PurchaseOfGoods,
+                Act1961,
+                "194Q",
+                C23_194Q,
+                FY23_START,
+                Some(FY23_END),
+                pct(1, 1),
+                pct(1, 1),
+                None,
+                None,
+                None,
+            )
+        },
+        TdsRule {
+            payer: PayerRule::Interest(BankInterest {
+                senior_limit: rupees(50_000),
+                senior_section: S194A,
+                other_limit: rupees(40_000),
+                other_section: S194A,
+            }),
+            ..rule(
+                Interest,
+                Act1961,
+                S194A,
+                C23_194A,
+                FY23_START,
+                Some(FY23_END),
+                pct(10, 0),
+                pct(10, 0),
+                None,
+                Some(rupees(5_000)),
+                None,
+            )
+        },
         rule(
             Contractor,
             Act1961,
@@ -904,6 +1081,10 @@ pub fn tcs_rules() -> Vec<TcsRule> {
 /// The TCS rule version for `nature` on `date`.
 pub fn tcs_rule(nature: TcsNature, date: Date) -> Outcome<TcsRule> {
     regime_for(date).and_then(|_| {
+        if let Some(refused) = from_2024_25(date, &format!("TCS on {} in 2023-24", nature.label()))
+        {
+            return refused;
+        }
         match tcs_rules()
             .into_iter()
             .find(|r| r.nature == nature && r.applies_on(date))
