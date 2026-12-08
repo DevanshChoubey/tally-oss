@@ -97,7 +97,8 @@
 //! lines, a taxable rate with no verified pack slab, a voucher marked as reverse charge for
 //! which no notified class matches (the user's mark and the pack disagree), and, on a date whose
 //! class list carries `unregistered_supplier` (before 1 February 2019, the original s.9(4)), a
-//! purchase from an unregistered supplier that no class lists.
+//! purchase from an unregistered supplier that no class lists, or that a class lists for other
+//! recipients than the company.
 //!
 //! The ITC part is limited to timing: see [`RcmItc`]. Whether the credit is eligible at all
 //! (s.17(5), personal use) is card G7's decision.
@@ -366,6 +367,13 @@ fn evaluate(
         );
     };
     if !supported!(recipient_covered(class, company)) {
+        // Outside the class's recipients, the original s.9(4) (before 1.2.2019) still reached
+        // an unregistered supplier's supply to a registered person.
+        if !supplier.registered
+            && let Some(reason) = supported!(unregistered_supplier(rules))
+        {
+            return unsupported("a purchase from an unregistered supplier", reason);
+        }
         return Ok(not_applicable(v, NoRcmReason::RecipientNotCovered));
     }
     let charged = supported!(charged_tax(v, masters)?);

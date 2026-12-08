@@ -143,3 +143,26 @@ fn a_central_government_office_by_book_entry_files_form_140() {
         ["B", "2400118", "00061", "05062026", ""]
     );
 }
+
+#[test]
+fn form_140_does_not_ask_a_central_office_for_pao_and_ddo_codes() {
+    // Form 140 has no PAO or DDO field, so an office that never entered them still files it.
+    let government = GovernmentDetails {
+        pao_code: String::new(),
+        ddo_code: String::new(),
+        ..central()
+    };
+    let (_dir, api) = paid_file(&details(government, Some(false)));
+    let f = match api
+        .statement_file(TaxKind::Tds, 2026, 1, &options())
+        .unwrap()
+    {
+        Outcome::Value(f) => f,
+        Outcome::Unsupported(u) => panic!("{u:?}"),
+    };
+    let lines: Vec<&str> = f.text.split("\r\n").collect();
+    assert_eq!(
+        fields(lines[1], &[32, 55, 56, 57, 68]),
+        ["A", "", "", "46", "1000234"]
+    );
+}

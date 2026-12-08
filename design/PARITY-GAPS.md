@@ -275,12 +275,14 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   what each says are in the pack header). Tests: `s23_rcm_classes.rs` from
   `before_1_february_2019_*` on.
 - **NOT BUILT** reverse charge before 22 August 2017, and from then to 31 January 2019 a purchase
-  from an unregistered supplier that no class lists: each is Unsupported with its reason. Before
-  1.2.2019 the original s.9(4) put every such purchase under reverse charge. 8/2017-CT(R) exempts
+  from an unregistered supplier that no class lists (or that a class lists for other recipients
+  than the company): each is Unsupported with its reason. Before 1.2.2019 the original s.9(4) put every such purchase under reverse charge. 8/2017-CT(R) exempts
   the central tax on intra-State ones (up to Rs 5,000 a day from all unregistered suppliers until
   12.10.2017, then without a limit until 30.9.2019), but the State tax exemptions (each State's
   own notification) and the integrated tax one (IGST Act s.5(4)) were not read, and charging the
-  central tax alone would be a wrong number. Before 22.8.2017 sl.1 had no 6% words and an LLP was
+  central tax alone would be a wrong number. Integrated tax in 22.8.2017 to 30.9.2019 rests on the
+  CT(R) texts: 34/2017, 3/2018, 16/2018, 30/2018 and 05/2019-IT(R) were not read (30/2018-IT(R)
+  is the one a built class, security services, depends on). Before 22.8.2017 sl.1 had no 6% words and an LLP was
   not yet a partnership firm for sponsorship.
 - **DELIBERATE** reverse-charge classes whose supply the books cannot identify: 13/2017-CT(R) sl.5 and
   5A (government services, any SAC), 5B and 5C (TDR, FSI and long-term lease to a promoter), 6
