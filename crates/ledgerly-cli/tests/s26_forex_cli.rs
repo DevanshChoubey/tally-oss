@@ -132,7 +132,7 @@ fn books_file() -> (tempfile::TempDir, PathBuf) {
         inventory_lines: Vec::new().into(),
         gst: None,
         tally: None,
-        extra: std::collections::BTreeMap::new(),
+        extra: std::collections::BTreeMap::new().into(),
         price_level: None,
         forex: vec![LineForex {
             target: ForexTarget::Line(0),

@@ -169,7 +169,7 @@ fn purchase(id: u64, reference: &str, on: time::Date, taxable: i64, igst: i64) -
             round_off: Paise::ZERO,
         })),
         tally: None,
-        extra: BTreeMap::new(),
+        extra: BTreeMap::new().into(),
         price_level: None,
         forex: Vec::new().into(),
         additional_costs: Vec::new().into(),

@@ -118,7 +118,7 @@ fn voucher_with(id: u64, day: u8, bank: LedgerLine, counter: LedgerLine) -> Vouc
         inventory_lines: Vec::new().into(),
         gst: None,
         tally: None,
-        extra: BTreeMap::new(),
+        extra: BTreeMap::new().into(),
         price_level: None,
         forex: Vec::new().into(),
         additional_costs: Vec::new().into(),

@@ -309,7 +309,7 @@ impl JournalDraft {
             inventory_lines: lines.into(),
             gst: None,
             tally: None,
-            extra: BTreeMap::new(),
+            extra: BTreeMap::new().into(),
             price_level: None,
             forex: Vec::new().into(),
             additional_costs: additional.into(),

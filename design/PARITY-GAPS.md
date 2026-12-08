@@ -5067,6 +5067,17 @@ end (`/proc/self/status`), and the peak is `time -v`'s maximum resident set, as 
   processes ran throughout, so the times say little and the peaks move by about 15 MB between
   runs of the same build): before, peak 642 and 656 MB, 604 and 618 MB after open; after, peak
   626 and 616 MB, 588 and 578 MB after open. Still NOT MET.
+- **BUILT (round s64)** a voucher's unknown imported fields (rule A9) are held behind one
+  pointer, null while there are none, instead of a map held in line (three words): a voucher
+  takes 216 bytes in line (232 before; `ledgerly-model/tests/s64_voucher_size.rs`). The stored
+  form is unchanged, `{}` when there are none (`ledgerly-store/tests/s64_voucher_extra_stored_form.rs`).
+  Every figure is the same: the bench's trial balance, balance sheet, profit and loss, day book,
+  postings and vouchers at open and at the end, and every save, were digested before and after
+  and match (31 digests). Measured 2026-12-08 (release `company_file` bench at 1,000,000
+  vouchers with a counting allocator in a local copy of the bench, never committed; two runs of
+  each build; load average 12 to 13 from other users' processes): the live heap after open went
+  from 507 MB to 491 MB in both runs; the peak resident set moved within its noise (614 and 617
+  MB before, 603 and 618 MB after). Still NOT MET.
 
 ## Round s51: alteration captures against the mock
 

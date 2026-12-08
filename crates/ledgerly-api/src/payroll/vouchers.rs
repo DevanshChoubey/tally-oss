@@ -906,7 +906,7 @@ fn journal(
         inventory_lines: Vec::new().into(),
         gst: None,
         tally: None,
-        extra,
+        extra: extra.into(),
         price_level: None,
         forex: Vec::new().into(),
         additional_costs: Vec::new().into(),

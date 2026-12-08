@@ -171,7 +171,7 @@ fn voucher(id: u64, number: &str, on: Date, lines: Vec<LedgerLine>) -> Voucher {
         inventory_lines: vec![].into(),
         gst: None,
         tally: None,
-        extra: BTreeMap::new(),
+        extra: BTreeMap::new().into(),
         price_level: None,
         forex: Vec::new().into(),
         additional_costs: Vec::new().into(),
