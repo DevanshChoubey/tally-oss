@@ -342,7 +342,12 @@ impl Replay {
         voucher.ledger_lines = Box::default();
         voucher.inventory_lines.clear();
         voucher.gst = None;
-        voucher.rare.forex.clear();
+        // Only a voucher that has foreign amounts is changed here, so a cancelled voucher without
+        // them holds no rare fields' block (round s65).
+        if !voucher.rare.forex.is_empty() {
+            voucher.rare.forex.clear();
+            voucher.rare.shrink();
+        }
         Ok(())
     }
 

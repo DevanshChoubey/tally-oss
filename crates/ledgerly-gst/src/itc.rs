@@ -19,7 +19,7 @@
 //!
 //! 1. Supplier and voucher checks (below). They decide first, as no tax is claimable from them.
 //! 2. An explicit setting decides. The first of these that is set wins, and `Some(false)` counts:
-//!    * the invoice line's own setting ([`LedgerLine::ineligible_itc`]);
+//!    * the invoice line's own setting (`ineligible_itc` in [`LedgerLine::rare`]);
 //!    * the masters. For a line with inventory posted to its ledger, the stock item, then its stock
 //!      group chain upward; the purchase ledger, then its group chain upward. A set value stops the
 //!      walk. A loop in a parent chain is `Unsupported`; a missing parent is [`GstError::NotFound`].
