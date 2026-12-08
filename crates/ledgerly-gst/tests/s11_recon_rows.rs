@@ -152,7 +152,7 @@ fn purchase(id: u64, reference: &str, on: time::Date, taxable: i64, igst: i64) -
         party: Some(PARTY_A),
         place_of_supply: None,
         reverse_charge: false,
-        reference: Some(reference.to_owned()),
+        reference: Some(reference.into()),
         reference_date: None,
         narration: String::new(),
         ledger_lines: vec![],

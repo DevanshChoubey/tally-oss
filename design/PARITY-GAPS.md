@@ -3925,21 +3925,60 @@ rate.
   deducting from voucher amounts or dates risks a wrong figure either way. The rent before
   1-4-2025 is not sourced (the page shows only the substituted text), and a payer within the
   turnover limit falls under 194-IB / Sl. 2(i), which Form 140 lists no code for.
-- **FIX** interest before 1-4-2024 and from 1-4-2027: the rate is the rates in force,
-  and the Finance Acts for those years were not read (Ledgerly's rule versions start with
-  2024-25).
-  Round s32: for 2023-24 the text is now read: s.194A as amended by the Finance Act 2023 (the
-  same Rs 40,000 / Rs 50,000 / Rs 5,000 limits as 2024-25) and the Finance Act 2023 First
-  Schedule Part II items 1(a)(i) and 2(a)(i), 10% (incometaxindia.gov.in, read 2026-12-06; saved
-  under claude-tmp/s32-sources/). It is not built: every TDS path starts at 2024-25
-  (`regime_for`), so one nature cannot be opened for 2023-24 without the due dates, statement
-  versions and s.206AB of that year. From 1-4-2027 there is no text yet: the Finance Act 2027 is
-  not enacted (checked 2026-12-06).
-  Order (coordinator ruling, 2026-12-06): 2023-24 TDS is built last, after every other FIX line
-  of the round, reading that year's due dates, statement versions and s.206AB on
-  incometaxindia.gov.in. Until then every 2023-24 TDS and TCS path stays `Unsupported` with the
-  reason that the rule versions start with 2024-25, never 2024-25 figures
-  (`ledgerly-tds/tests/s27_natures.rs`).
+- **FIX** interest from 1-4-2027: the rate is the rates in force, and the Finance Act 2027 is not
+  enacted (checked 2026-12-06).
+- **FIXED (round s60)** TDS in financial year 2023-24 on payments to residents, for every nature
+  of the pack (194C, 194H, 194J(1)(a), (b) and (ba), 194R, 194S, 194Q and 194A), with s.206AA,
+  s.206AB and the deposit dates. Each section was read as it stood in 2023 (the site keeps one
+  text per year: wm.incometaxindia.gov.in/w/section-194c-51, -194h-31, -194j-27, -194r-1,
+  -194s-1, -194q-2, -206aa-13 and -206ab-2, each marked "Year 2023", read 2026-12-08 in the
+  browser pane); s.194A as amended by the Finance Act 2023 and that Act's First Schedule Part II
+  items 1(a)(i) and 2(a)(i), 10% (incometaxindia.gov.in, read 2026-12-06 in round s32), and its
+  2023 text, section-194a-56, read 2026-12-08. Every
+  figure is the same as the first 2024-25 version: 194H 5% with Rs 15,000, 194J Rs 30,000 a
+  clause, 194A Rs 40,000 / Rs 50,000 / Rs 5,000; the 2023 and 2024 texts of s.206AB differ only in
+  their footnotes. Income-tax Rules r.30(2) gives the deposit dates; its footnotes
+  (wm.incometaxindia.gov.in/w/rule-30-7) show sub-rule (2) last amended in 2016. Each 2023-24
+  version cites its own 2023 text and ends on 31-3-2024, so no 2024-25 version reaches back
+  (`ledgerly-tds/tests/s60_fy_2023_24.rs`; `s27_natures.rs` now asserts that every nature in
+  2023-24 takes a 2023 text; `ledgerly-api/tests/s60_tds_2023_24.rs` works a 2023-24 contract
+  through the API with the party's 2023-24 s.206AB answer). A later Act can reach back into a year, so each 2023 text was also
+  compared, line by line, with both 2024 texts (Finance Act 2024 and Finance (No. 2) Act 2024):
+  the first is the same for every one of these sections, 194A included; the second differs only where its
+  footnotes give 1-10-2024 (194C's "work", 194H's rate), in 194R's clarifying Explanation 2 and in
+  wording that sets no figure. The only changes reaching back into 2023-24 are in s.206C(1G)
+  (Act No. 8 of 2024, w.r.e.f. 1-7-2023 and 1-10-2023), which the pack does not cover.
+- **FIXED (round s61)** TCS in financial year 2023-24, for every nature of the pack (s.206C(1)
+  (i) to (vii), (1C) and (1H)), with s.206CC, s.206CCA and the deposit dates. Read 2026-12-08 in
+  the browser pane on wm.incometaxindia.gov.in: s.206C "Year 2023" (section-206c-33): liquor 1%,
+  tendu leaves 5%, timber under a forest lease, timber by other mode and (v) any other forest
+  produce 2.5% each, scrap and minerals 1%; (1C) 2% each; (1H) 0.1% above Rs 50 lakh, first
+  proviso 1% without PAN; (9) names only (1) and (1C), so a certificate on a 2023-24 receipt stays
+  refused (the 1-10-2024 date in `collect.rs` holds). s.206CC (section-206cc-5) and s.206CCA
+  (section-206cca-2): twice the rate or 5%, not above 20%. r.37CA(2) (rule-37ca): one week from
+  the end of the month, no March exception; its footnotes show the last amendment in 2020. The
+  amendments that reach back into 2023-24 (Act No. 8 of 2024, footnotes 82b and 82c of
+  section-206c-34, w.r.e.f. 1-7-2023 and 1-10-2023) are all in s.206C(1G) (remittances under the
+  Liberalised Remittance Scheme and overseas tour packages), which the pack does not cover in any
+  year (see below). s.206C(1)(v), other forest produce, reads 2.5% in both 2024 texts too
+  (section-206c-34 and -35), so the nature, refused before 1-4-2025 as "not sourced", now collects
+  2.5% in 2023-24 and 2024-25 (`ledgerly-tds/tests/s61_tcs_fy_2023_24.rs`,
+  `ledgerly-api/tests/s61_tcs_2023_24.rs`: a 2023-24 sale or receipt reads the buyer's and the
+  company's 2023-24 answers, never 2024-25's).
+- **NOT BUILT** TCS under s.206C(1G) (an authorised dealer's remittances under the Liberalised
+  Remittance Scheme, a seller of overseas tour programme packages), any year: no nature for it
+  in the pack. Its 2023-24 text was amended back to 1-7-2023 by Act No. 8 of 2024 (the rates
+  between 1-7-2023 and 30-9-2023 are those of 1-4-2023, proviso 82c), so building it needs the
+  dated versions.
+- **FIX** TDS on a sum to a non-resident and the quarterly statements (Forms 26Q, 27Q, 27EQ) for
+  2023-24 are refused: their 2023-24 texts (the Finance Act 2023 Part II rates with surcharge for
+  non-residents, and the file formats in force for 2023-24 statements) were not read in round s60.
+  The refusal names 2024-25 as where those start.
+- **FIX** the TDS role form asks whether a deductee was a specified person (s.206AB) only for
+  2024-25. The answer is kept per financial year and a 2023-24 voucher reads the 2023-24 answer,
+  so in the app a 2023-24 deduction is refused until that year is answered, which only the
+  command line can do (`ledgerly tds ... --non-filer`, with the year). The form needs a year
+  choice, mock first.
 - **DELIBERATE** the interest exemptions of s.194A(3)(iii) to (v) and s.393(4) Table Sl. 7
   (interest to a bank, a financial corporation, LIC, UTI or an insurer, by a firm to its partner,
   by a co-operative society to its member) are not asked: such a ledger must not be given the
@@ -4899,6 +4938,32 @@ end (`/proc/self/status`), and the peak is `time -v`'s maximum resident set, as 
   peak 710 and 706 MB, 664 and 660 MB after open, open 1.26 s and 1.48 s. Unchanged since round
   s32; still NOT MET. The smaller voucher form was not started: it changes how the vouchers are
   read in some 270 places, and a slip there is a wrong figure.
+- **BUILT (round s60)** opening a large company no longer holds its postings and voucher numbers
+  twice. Measured with a counting allocator in a local copy of the bench (never committed), the
+  end of opening held 104 MB more than the books keep: the postings three times over (each
+  thread's run, the joined list with its sort buffer, and the parts cut from it) and the number
+  index's per-thread reads beside a merged copy. The postings are now taken day by day in id
+  order straight into their parts (`ledgerly-store/tests/s60_postings_order.rs` checks the order
+  and the voucher named on a negative line against the rules worked out in the test), the number
+  index merges each thread's sorted reads as it goes, and rows cut from a list give its room
+  back as they are cut. A voucher's series, external reference and price level are held as a
+  boxed `str` (two words) instead of a `String` (three): a voucher takes 240 bytes in line (264
+  before; `ledgerly-model/tests/s60_voucher_size.rs`). The stored form is unchanged.
+  Every figure is the same: the bench's trial balance, balance sheet, profit and loss, day book,
+  postings, vouchers and the 21 saved vouchers were digested before and after and match.
+  Measured 2026-12-08 (release `company_file` bench at 1,000,000 vouchers, the company file
+  written by a first run, clean builds of acd719f5 and of eba02a32, each run alone; the load
+  average was 6 to 9 from other users' processes throughout, which moves the times, not the
+  memory): before, peak 710 and 706 MB, 665 and 661 MB after open, open 1.15 s and 1.13 s;
+  after, peak 616, 628, 618 and 626 MB, 578 to 590 MB after open, open 1.05 s to 1.54 s (1.05 s
+  twice on the quietest pair). Still NOT MET (about 620 MB against 500 MB). What is left,
+  from the live heap after open (515 MB): the vouchers themselves 248 MB, their ledger lines
+  112 MB (128 MB with the allocator's headers), the postings 96 MB, the number index 32 MB, the
+  trail 16 MB and the numbers' text 10 MB (32 MB in the allocator); the allocator keeps about
+  70 MB more resident than is live (`MALLOC_TRIM_THRESHOLD_=0` gave 586 MB after open before
+  this round's work, but setting it from the program needs `unsafe` or another allocator, a new
+  dependency). The rest needs the voucher number and the ledger lines held in a smaller form,
+  which changes how some 350 places read them; not started.
 
 ## Round s51: alteration captures against the mock
 

@@ -185,9 +185,10 @@ fn receipts_from_1_april_2025_collect_nothing() {
 }
 
 #[test]
-fn receipts_before_2024_25_are_unsupported() {
-    // provenance: derived — Ledgerly's rule versions start with 2024-25.
-    let i = receipt(date!(2024 - 03 - 31), 5_000_000, 1_000_000);
+fn receipts_before_2023_24_are_unsupported() {
+    // provenance: derived — Ledgerly's rule versions start with 2023-24 since round s61 (this
+    // test used 31-3-2024, the day before 2024-25, while TCS started with 2024-25).
+    let i = receipt(date!(2023 - 03 - 31), 5_000_000, 1_000_000);
     assert!(matches!(
         collect_tcs_on_receipt(&i),
         Ok(Outcome::Unsupported(_))

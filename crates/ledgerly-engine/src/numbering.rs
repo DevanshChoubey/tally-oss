@@ -489,6 +489,47 @@ fn read_numbers<'a>(vouchers: &[&'a Voucher], books: &Books, fy_start: Date) -> 
     read
 }
 
+/// The entries of one scope met so far while [`NumberIndex::build`] merges the threads' reads.
+struct ScopeCount<'a> {
+    key: (VoucherTypeId, Option<&'a str>, (i32, u8)),
+    /// How many numbers of the scope have a counter too long to read.
+    too_long: u32,
+    /// Each counter with how many vouchers use it, in counter order.
+    counts: Vec<(u64, u32)>,
+}
+
+impl ScopeCount<'_> {
+    /// Counts one entry; the entries come sorted, those too long to read first.
+    fn count(&mut self, counter: Option<u64>) {
+        let Some(counter) = counter else {
+            self.too_long = self.too_long.saturating_add(1);
+            return;
+        };
+        match self.counts.last_mut() {
+            Some((last, n)) if *last == counter => *n = n.saturating_add(1),
+            Some(_) | None => self.counts.push((counter, 1)),
+        }
+    }
+}
+
+/// The items of `runs`, each sorted, in sorted order.
+fn merged<T: Ord + Copy>(runs: &[Vec<T>]) -> impl Iterator<Item = T> + '_ {
+    let mut heads: Vec<std::slice::Iter<'_, T>> = runs.iter().map(|run| run.iter()).collect();
+    std::iter::from_fn(move || {
+        let mut best: Option<(usize, T)> = None;
+        for (i, head) in heads.iter().enumerate() {
+            if let Some(&item) = head.as_slice().first()
+                && best.is_none_or(|(_, b)| item < b)
+            {
+                best = Some((i, item));
+            }
+        }
+        let (i, item) = best?;
+        heads.get_mut(i).and_then(Iterator::next);
+        Some(item)
+    })
+}
+
 /// The hash a number is kept under: of its type, series and text.
 fn number_hash(type_id: VoucherTypeId, series: Option<&str>, number: &str) -> u64 {
     use std::hash::{Hash, Hasher};
@@ -513,7 +554,14 @@ impl NumberIndex {
         let parts: Vec<Read<'_>> = std::thread::scope(|scope| {
             let running: Vec<_> = vouchers
                 .chunks(size)
-                .map(|chunk| scope.spawn(move || read_numbers(chunk, books, fy_start)))
+                .map(|chunk| {
+                    scope.spawn(move || {
+                        let mut read = read_numbers(chunk, books, fy_start);
+                        read.hashes.sort_unstable();
+                        read.scoped.sort_unstable();
+                        read
+                    })
+                })
                 .collect();
             running
                 .into_iter()
@@ -524,8 +572,11 @@ impl NumberIndex {
             fy_start: Some(fy_start),
             ..NumberIndex::default()
         };
-        let mut hashes = Vec::with_capacity(vouchers.len());
-        let mut scoped = Vec::with_capacity(vouchers.len());
+        // Each thread's numbers and scopes come sorted; they are merged as they are read, so no
+        // second list of every voucher's numbers is held beside the threads' own (round s60:
+        // memory at 1,000,000 vouchers). The scopes, the larger, are let go first.
+        let mut hash_runs = Vec::with_capacity(parts.len());
+        let mut scope_runs = Vec::with_capacity(parts.len());
         for part in parts {
             if part.failed {
                 // A thread stopped: every type is read from the books.
@@ -534,8 +585,8 @@ impl NumberIndex {
                     .extend(books.masters.voucher_types.keys().copied());
                 index.unread.extend(vouchers.iter().map(|v| v.type_id));
             }
-            hashes.extend(part.hashes);
-            scoped.extend(part.scoped);
+            hash_runs.push(part.hashes);
+            scope_runs.push(part.scoped);
             index.unread.extend(part.unread);
             for (type_id, count) in part.formats {
                 let Some(vt) = books.masters.voucher_types.get(&type_id) else {
@@ -548,41 +599,50 @@ impl NumberIndex {
                 entry.1 = entry.1.saturating_add(count);
             }
         }
-        hashes.sort_unstable();
-        index.numbers = hashes.into_iter().collect();
-        scoped.sort_unstable();
         // Sorted, the entries of one scope are together, and its counters in order.
-        let mut rest = scoped.as_slice();
-        while let Some(&(type_id, series, period, _)) = rest.first() {
-            let end = rest
-                .iter()
-                .position(|e| (e.0, e.1, e.2) != (type_id, series, period))
-                .unwrap_or(rest.len());
-            let (same, after) = rest.split_at(end);
-            rest = after;
-            let scope = ScopeKey {
-                type_id,
-                series: series.map(str::to_owned),
-                period,
-            };
-            let too_long = same.iter().take_while(|e| e.3.is_none()).count();
-            if too_long > 0 {
-                index
-                    .too_long
-                    .insert(scope.clone(), u32::try_from(too_long).unwrap_or(u32::MAX));
-            }
-            let mut counts: Vec<(u64, u32)> = Vec::new();
-            for counter in same.iter().filter_map(|e| e.3) {
-                match counts.last_mut() {
-                    Some((last, n)) if *last == counter => *n = n.saturating_add(1),
-                    Some(_) | None => counts.push((counter, 1)),
+        let mut scope: Option<ScopeCount<'_>> = None;
+        for (type_id, series, period, counter) in merged(&scope_runs) {
+            let key = (type_id, series, period);
+            if scope.as_ref().is_none_or(|s| s.key != key) {
+                if let Some(done) = scope.take() {
+                    index.add_scope(done);
                 }
+                scope = Some(ScopeCount {
+                    key,
+                    too_long: 0,
+                    counts: Vec::new(),
+                });
             }
-            if !counts.is_empty() {
-                index.counters.insert(scope, counts.into_iter().collect());
+            if let Some(s) = scope.as_mut() {
+                s.count(counter);
             }
         }
+        if let Some(done) = scope.take() {
+            index.add_scope(done);
+        }
+        drop(scope_runs);
+        let mut hashes = Vec::with_capacity(hash_runs.iter().map(Vec::len).sum());
+        hashes.extend(merged(&hash_runs));
+        drop(hash_runs);
+        index.numbers = hashes.into_iter().collect();
         index
+    }
+
+    /// Keeps what [`NumberIndex::build`] counted for one scope.
+    fn add_scope(&mut self, done: ScopeCount<'_>) {
+        let (type_id, series, period) = done.key;
+        let scope = ScopeKey {
+            type_id,
+            series: series.map(str::to_owned),
+            period,
+        };
+        if done.too_long > 0 {
+            self.too_long.insert(scope.clone(), done.too_long);
+        }
+        if !done.counts.is_empty() {
+            self.counters
+                .insert(scope, done.counts.into_iter().collect());
+        }
     }
 
     /// Adds voucher `v`, as it is now in `books`.

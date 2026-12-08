@@ -418,7 +418,7 @@ fn what_the_form_cannot_carry_is_listed_not_dropped() {
             line(SALES, DrCr::Cr, 5_000, Vec::new()),
         ],
     );
-    v.reference = Some("PO-77".to_owned());
+    v.reference = Some("PO-77".into());
     v.party = Some(KIRAN);
     ok(a.execute(Command::PostVoucher(v)));
     let out = dir.path().join("export");

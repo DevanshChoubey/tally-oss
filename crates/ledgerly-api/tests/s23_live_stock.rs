@@ -1471,7 +1471,7 @@ fn a_pull_again_keeps_a_voucher_s_price_level() {
     committed(api.import_tally_with(&first, "Test Traders", &CancelToken::new()));
     let pulled = books(&api);
     let mut voucher = pulled.vouchers.values().next().unwrap().clone();
-    voucher.price_level = Some("Wholesale".to_owned());
+    voucher.price_level = Some("Wholesale".into());
     match api.execute(Command::AlterVoucher(voucher)).unwrap() {
         Outcome::Value(_) => {}
         Outcome::Unsupported(u) => panic!("{u:?}"),

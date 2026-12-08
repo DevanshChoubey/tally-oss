@@ -1,5 +1,8 @@
 //! Effective-dated TDS and TCS rule versions, each citing its source.
 //!
+//! Financial year 2023-24 (round s60): each section as it stood in 2023 on
+//! wm.incometaxindia.gov.in, read 2026-12-08; the citations name each page.
+//!
 //! Sources, all read 2026-11-29:
 //! * Income-tax Act 1961, as amended, at <https://incometaxindia.gov.in/income-tax-act>:
 //!   ss.194C, 194H, 194J, 206AA, 206C and 206CC, with the footnotes giving each amendment's
@@ -155,6 +158,45 @@ const LAST_1961: Date = date!(2026 - 03 - 31);
 const FY24_START: Date = date!(2024 - 04 - 01);
 const FY25_START: Date = date!(2025 - 04 - 01);
 
+// Financial year 2023-24 (round s60): the Income-tax Act 1961 as it stood in 2023, each section's
+// "Year 2023" text on wm.incometaxindia.gov.in, read 2026-12-08 in the browser pane.
+const FY23_START: Date = date!(2023 - 04 - 01);
+const FY23_END: Date = date!(2024 - 03 - 31);
+const C23_194C: &str = "Income-tax Act 1961 s.194C as in 2023 (wm.incometaxindia.gov.in/w/\
+     section-194c-51, read 2026-12-08): (1) 1% individual/HUF, 2% others; (5) and its proviso: no \
+     deduction on a sum not above Rs 30,000 unless the year's sums exceed Rs 1,00,000; s.206AA(1) \
+     (section-206aa-13): 20% without PAN.";
+const C23_194H: &str = "Income-tax Act 1961 s.194H as in 2023 (wm.incometaxindia.gov.in/w/\
+     section-194h-31, read 2026-12-08): five per cent; proviso: no deduction while the year's sums \
+     do not exceed Rs 15,000; s.206AA(1) (section-206aa-13): 20% without PAN.";
+const C23_194J: &str = "Income-tax Act 1961 s.194J(1) as in 2023 (wm.incometaxindia.gov.in/w/\
+     section-194j-27, read 2026-12-08): two per cent on fees for technical services, ten per cent \
+     in other cases; proviso (B): Rs 30,000 a year for each clause; s.206AA(1) \
+     (section-206aa-13): 20% without PAN.";
+const C23_194J_BA: &str = "Income-tax Act 1961 s.194J(1)(ba) as in 2023 \
+     (wm.incometaxindia.gov.in/w/section-194j-27, read 2026-12-08): ten per cent on remuneration, \
+     fees or commission to a director other than salary; proviso (B) sets no limit for it; \
+     s.206AA(1) (section-206aa-13): 20% without PAN.";
+const C23_194R: &str = "Income-tax Act 1961 s.194R(1) as in 2023 (wm.incometaxindia.gov.in/w/\
+     section-194r-1, read 2026-12-08): ten per cent of the value or aggregate of value; second \
+     proviso: not where the year's value does not exceed Rs 20,000; third proviso: not for an \
+     individual or HUF within the turnover limit; s.206AA(1) (section-206aa-13): 20% without PAN.";
+const C23_194S: &str = "Income-tax Act 1961 s.194S as in 2023 (wm.incometaxindia.gov.in/w/\
+     section-194s-1, read 2026-12-08): (1) one per cent of the sum; (3) none where the year's \
+     consideration does not exceed Rs 50,000 when payable by a specified person or Rs 10,000 when \
+     payable by any other person; s.206AA(1) (section-206aa-13): 20% without PAN.";
+const C23_194Q: &str = "Income-tax Act 1961 s.194Q(1) as in 2023 (wm.incometaxindia.gov.in/w/\
+     section-194q-2, read 2026-12-08): a buyer (turnover above ten crore rupees in the preceding \
+     year) deducts 0.1 per cent of the sum exceeding fifty lakh rupees; s.206AA(1) second proviso \
+     (section-206aa-13): 5% without PAN.";
+const C23_194A: &str = "Income-tax Act 1961 s.194A as amended by the Finance Act 2023 \
+     (incometaxindia.gov.in/income-tax-act, read 2026-12-06): (1) rates in force; (3)(i): no \
+     deduction while the year's interest does not exceed Rs 40,000 where the payer is a banking \
+     company, co-operative bank or post office (Rs 50,000 for a senior citizen) and Rs 5,000 in \
+     any other case; s.206AA(1) (section-206aa-13): 20% without PAN. Rates in force for 2023-24: \
+     Finance Act 2023 First Schedule Part II items 1(a)(i) and 2(a)(i): 10% \
+     (incometaxindia.gov.in/finance-acts, read 2026-12-06).";
+
 const C194C: &str = "Income-tax Act 1961 s.194C(1): 1% individual/HUF, 2% others; s.194C(5) and \
      its proviso: no deduction on a sum not above Rs 30,000 unless the year's sums exceed \
      Rs 1,00,000; s.206AA(1)(iii): 20% without PAN (incometaxindia.gov.in/income-tax-act, read \
@@ -297,6 +339,141 @@ pub fn tds_rules() -> Vec<TdsRule> {
 
     let r2025 = crate::regime::ACT_2025_START;
     vec![
+        rule(
+            Contractor,
+            Act1961,
+            "194C",
+            C23_194C,
+            FY23_START,
+            Some(FY23_END),
+            pct(1, 0),
+            pct(2, 0),
+            Some(rupees(30_000)),
+            Some(rupees(100_000)),
+            None,
+        ),
+        rule(
+            Commission,
+            Act1961,
+            "194H",
+            C23_194H,
+            FY23_START,
+            Some(FY23_END),
+            pct(5, 0),
+            pct(5, 0),
+            None,
+            Some(rupees(15_000)),
+            None,
+        ),
+        rule(
+            ProfessionalFees,
+            Act1961,
+            "194J(1)(a)",
+            C23_194J,
+            FY23_START,
+            Some(FY23_END),
+            pct(10, 0),
+            pct(10, 0),
+            None,
+            Some(rupees(30_000)),
+            None,
+        ),
+        rule(
+            TechnicalFees,
+            Act1961,
+            "194J(1)(b)",
+            C23_194J,
+            FY23_START,
+            Some(FY23_END),
+            pct(2, 0),
+            pct(2, 0),
+            None,
+            Some(rupees(30_000)),
+            None,
+        ),
+        rule(
+            DirectorRemuneration,
+            Act1961,
+            "194J(1)(ba)",
+            C23_194J_BA,
+            FY23_START,
+            Some(FY23_END),
+            pct(10, 0),
+            pct(10, 0),
+            None,
+            None,
+            None,
+        ),
+        rule(
+            Perquisite,
+            Act1961,
+            "194R",
+            C23_194R,
+            FY23_START,
+            Some(FY23_END),
+            pct(10, 0),
+            pct(10, 0),
+            None,
+            Some(rupees(20_000)),
+            None,
+        ),
+        TdsRule {
+            payer: PayerRule::AnyPerson {
+                within_limit: WithinLimit::Aggregate(rupees(50_000)),
+            },
+            ..rule(
+                VirtualDigitalAsset,
+                Act1961,
+                "194S",
+                C23_194S,
+                FY23_START,
+                Some(FY23_END),
+                pct(1, 0),
+                pct(1, 0),
+                None,
+                Some(rupees(10_000)),
+                None,
+            )
+        },
+        TdsRule {
+            payer: PayerRule::Buyer,
+            base: TaxBase::ExcessOver(rupees(5_000_000)),
+            no_pan_rate: pct(5, 0),
+            ..rule(
+                PurchaseOfGoods,
+                Act1961,
+                "194Q",
+                C23_194Q,
+                FY23_START,
+                Some(FY23_END),
+                pct(1, 1),
+                pct(1, 1),
+                None,
+                None,
+                None,
+            )
+        },
+        TdsRule {
+            payer: PayerRule::Interest(BankInterest {
+                senior_limit: rupees(50_000),
+                senior_section: S194A,
+                other_limit: rupees(40_000),
+                other_section: S194A,
+            }),
+            ..rule(
+                Interest,
+                Act1961,
+                S194A,
+                C23_194A,
+                FY23_START,
+                Some(FY23_END),
+                pct(10, 0),
+                pct(10, 0),
+                None,
+                Some(rupees(5_000)),
+                None,
+            )
+        },
         rule(
             Contractor,
             Act1961,
@@ -698,7 +875,7 @@ pub fn tcs_rules() -> Vec<TcsRule> {
         rate,
     };
     let till_fy25 = Some(date!(2025 - 03 - 31));
-    vec![
+    let mut rules = vec![
         rule(
             Liquor,
             Act1961,
@@ -898,6 +1075,74 @@ pub fn tcs_rules() -> Vec<TcsRule> {
             till_fy25,
             pct(1, 1),
         ),
+        rule(
+            OtherForestProduceLease,
+            Act1961,
+            "206C(1)(v)",
+            C24_206C_1V,
+            FY24_START,
+            till_fy25,
+            pct(25, 1),
+        ),
+    ];
+    rules.extend(tcs_rules_2023_24());
+    rules
+}
+
+// Financial year 2023-24 (round s61): s.206C as it stood in 2023.
+const C23_206C_1: &str = "Income-tax Act 1961 s.206C(1) as in 2023 (wm.incometaxindia.gov.in/w/\
+     section-206c-33, read 2026-12-08): (i) liquor 1%, (ii) tendu leaves 5%, (iii) timber under a \
+     forest lease, (iv) timber by any other mode and (v) any other forest produce not being timber \
+     or tendu leaves 2.5% each, (vi) scrap 1%, (vii) coal, lignite or iron ore 1%; s.206CC \
+     (section-206cc-5): without PAN the higher of twice the rate or 5%, not above 20%.";
+const C23_206C_1C: &str = "Income-tax Act 1961 s.206C(1C) as in 2023 (wm.incometaxindia.gov.in/w/\
+     section-206c-33, read 2026-12-08): parking lot, toll plaza, mining and quarrying 2% each; \
+     s.206CC (section-206cc-5): without PAN the higher of twice the rate or 5%, not above 20%.";
+const C23_206C_1H: &str = "Income-tax Act 1961 s.206C(1H) as in 2023 (wm.incometaxindia.gov.in/w/\
+     section-206c-33, read 2026-12-08): a seller receiving consideration for goods above Rs 50 \
+     lakh in the year collects at receipt 0.1 per cent of the consideration exceeding Rs 50 lakh; \
+     first proviso, without PAN or Aadhaar s.206CC(1)(ii) reads one per cent; second proviso, not \
+     where the buyer has deducted TDS on the goods; s.206C(9) names only sub-sections (1) and \
+     (1C).";
+const C24_206C_1V: &str = "Income-tax Act 1961 s.206C(1) Table (v) as in 2024 \
+     (wm.incometaxindia.gov.in/w/section-206c-34 and -35, the Finance Act 2024 and Finance (No. 2) \
+     Act 2024 texts, read 2026-12-08): any other forest produce not being timber or tendu leaves \
+     2.5% (omitted by Act 7 of 2025 from 1-4-2025, when (iii) took in other forest produce under a \
+     forest lease); s.206CC: without PAN the higher of twice the rate or 5%, not above 20%.";
+
+/// The TCS rule versions of financial year 2023-24, each citing the 2023 text and ending on
+/// 31 March 2024.
+fn tcs_rules_2023_24() -> Vec<TcsRule> {
+    use TcsNature::{
+        Liquor, Minerals, MiningQuarrying, OtherForestProduceLease, ParkingLot, SaleOfGoods, Scrap,
+        TenduLeaves, TimberForestLease, TimberOther, TollPlaza,
+    };
+    let rule = |nature, section, citation, rate| TcsRule {
+        nature,
+        regime: Regime::Act1961,
+        section,
+        citation,
+        from: FY23_START,
+        to: Some(FY23_END),
+        rate,
+    };
+    vec![
+        rule(Liquor, "206C(1)(i)", C23_206C_1, pct(1, 0)),
+        rule(TenduLeaves, "206C(1)(ii)", C23_206C_1, pct(5, 0)),
+        rule(TimberForestLease, "206C(1)(iii)", C23_206C_1, pct(25, 1)),
+        rule(TimberOther, "206C(1)(iv)", C23_206C_1, pct(25, 1)),
+        rule(
+            OtherForestProduceLease,
+            "206C(1)(v)",
+            C23_206C_1,
+            pct(25, 1),
+        ),
+        rule(Scrap, "206C(1)(vi)", C23_206C_1, pct(1, 0)),
+        rule(Minerals, "206C(1)(vii)", C23_206C_1, pct(1, 0)),
+        rule(ParkingLot, "206C(1C)", C23_206C_1C, pct(2, 0)),
+        rule(TollPlaza, "206C(1C)", C23_206C_1C, pct(2, 0)),
+        rule(MiningQuarrying, "206C(1C)", C23_206C_1C, pct(2, 0)),
+        rule(SaleOfGoods, "206C(1H)", C23_206C_1H, pct(1, 1)),
     ]
 }
 
@@ -911,9 +1156,7 @@ pub fn tcs_rule(nature: TcsNature, date: Date) -> Outcome<TcsRule> {
             Some(rule) => Outcome::Value(rule),
             None => Outcome::unsupported(
                 format!("TCS on {} on {date}", nature.label()),
-                "Ledgerly has no rule version for this nature on this date (other forest \
-                 produce before 1 April 2025 fell under the omitted s.206C(1)(v), whose text \
-                 was not sourced).",
+                "Ledgerly has no rule version for this nature on this date.",
             ),
         }
     })

@@ -2,12 +2,15 @@
 //!
 //! * TDS under the 1961 Act: Income-tax Rules 1962 r.30(2) (incometaxindia.gov.in/income-tax-rules,
 //!   read 2026-11-29): on or before 30 April for sums credited or paid in March, otherwise within
-//!   seven days from the end of the month of deduction.
+//!   seven days from the end of the month of deduction. The same in 2023-24: the rule's own
+//!   footnotes (wm.incometaxindia.gov.in/w/rule-30-7, read 2026-12-08) show sub-rule (2) last
+//!   amended by the IT (Eleventh Amdt.) Rules 2016; later amendments add other sub-rules.
 //! * TDS and TCS under the 2025 Act: Income-tax Rules 2026 r.218(2)
 //!   (incometaxindia.gov.in/income-tax-rule-2026, read 2026-11-29): the same pattern.
 //! * TCS under the 1961 Act: Income-tax Rules 1962 r.37CA(2) (incometaxindia.gov.in/income-tax-rules,
 //!   read 2026-11-30): "within one week from the last day of the month in which the collection
-//!   is made", with no March exception.
+//!   is made", with no March exception. The same in 2023-24: the rule's footnotes
+//!   (wm.incometaxindia.gov.in/w/rule-37ca, read 2026-12-08) show its last amendment in 2020.
 //! * Government offices (r.30(1) / r.218(1)) are not supported.
 
 use ledgerly_core::{Date, Month, Outcome};

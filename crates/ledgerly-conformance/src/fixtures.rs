@@ -814,7 +814,7 @@ fn trade(t: &Trade) -> Voucher {
     );
     v.mode = VoucherMode::ItemInvoice;
     v.reference = match t.side {
-        Side::Buy => Some(t.bill.to_owned()),
+        Side::Buy => Some(t.bill.into()),
         Side::Sell => None,
     };
     v.ledger_lines = lines;

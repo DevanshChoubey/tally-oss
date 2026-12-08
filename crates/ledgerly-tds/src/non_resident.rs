@@ -16,7 +16,7 @@ use serde::{Deserialize, Serialize};
 use crate::deduct::NON_FILER_OMITTED;
 use crate::error::TdsError;
 use crate::nature::DeducteeType;
-use crate::regime::{Regime, regime_for};
+use crate::regime::{Regime, from_2024_25, regime_for};
 
 /// The kind of income a sum to a non-resident is, as a line of Part II of the First Schedule.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -180,6 +180,12 @@ pub fn deduct_non_resident(
         Outcome::Value(r) => r,
         Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
     };
+    if let Some(refused) = from_2024_25(
+        input.date,
+        "TDS on a sum to a non-resident before 1 April 2024",
+    ) {
+        return Ok(refused);
+    }
     if input.date > READ_UNTIL {
         return Ok(Outcome::unsupported(
             "TDS on a sum to a non-resident in 2027-28 or later",

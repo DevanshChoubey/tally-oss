@@ -43,4 +43,6 @@ pub use pack::{
     BankInterest, PayerRule, TaxBase, TcsRule, TdsRule, WithinLimit, tcs_rule, tcs_rules, tds_rule,
     tds_rules,
 };
-pub use regime::{ACT_2025_START, Regime, SUPPORTED_FROM, regime_for};
+pub use regime::{
+    ACT_2025_START, FY_2024_25_START, Regime, SUPPORTED_FROM, from_2024_25, regime_for,
+};

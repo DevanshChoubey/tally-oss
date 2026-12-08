@@ -94,7 +94,7 @@ fn voucher(
         id: VoucherId(id),
         type_id,
         number: Some(number.to_string()),
-        series: series.map(str::to_string),
+        series: series.map(Into::into),
         date,
         supply_date: None,
         payment_date: None,

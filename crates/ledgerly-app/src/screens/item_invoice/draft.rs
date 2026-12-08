@@ -770,7 +770,7 @@ impl InvoiceDraft {
             party: Some(party),
             place_of_supply: place,
             reverse_charge,
-            reference: nonblank(&self.reference_text),
+            reference: nonblank(&self.reference_text).map(Into::into),
             reference_date,
             narration: self.narration.trim().to_owned(),
             ledger_lines,
@@ -781,7 +781,7 @@ impl InvoiceDraft {
             // The Price Level is a sales invoice's (the sales with price list page); kept on the
             // voucher so it shows when the voucher is opened and an alteration keeps it.
             price_level: match self.kind {
-                InvoiceKind::Sales => self.price_level.clone(),
+                InvoiceKind::Sales => self.price_level.as_deref().map(Into::into),
                 InvoiceKind::Purchase | InvoiceKind::CreditNote | InvoiceKind::DebitNote => None,
             },
             // The stock lines priced in a foreign currency; the engine adds the party's when it

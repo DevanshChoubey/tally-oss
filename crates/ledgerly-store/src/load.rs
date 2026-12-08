@@ -400,7 +400,7 @@ impl Replay {
         if let Some(p) = period {
             vouchers.retain(|_, v| p.contains(v.date));
         }
-        let postings = Rows::from(sorted_postings(&vouchers)?);
+        let postings = sorted_postings(&vouchers)?;
         // Actual stock only: optional movements are carried for scenarios, not counted here.
         let stock_moves: Rows<_> = carried
             .into_iter()
@@ -418,70 +418,70 @@ impl Replay {
 
 /// The postings of `vouchers`, sorted by `(date, voucher)`, the lines of one voucher in line order.
 ///
-/// Worked out on several threads for a large company: each sorts the postings of its share of the
-/// vouchers (taken in id order), and the shares are joined in order and sorted again. Both sorts
-/// keep the order of equal keys, so the list is the one a single pass and one sort give, and the
-/// first voucher in id order whose postings cannot be made is the one named.
-fn sorted_postings(vouchers: &SharedMap<VoucherId, Voucher>) -> Result<Vec<Posting>, StoreError> {
-    let all: Vec<&Voucher> = vouchers.values().collect();
-    let threads = std::thread::available_parallelism()
-        .map_or(1, std::num::NonZeroUsize::get)
-        .clamp(1, 8);
-    let size = all.len().div_ceil(threads).max(1);
-    let runs: Vec<Result<Vec<Posting>, String>> = std::thread::scope(|scope| {
-        let running: Vec<_> = all
-            .chunks(size)
-            .map(|share| {
-                scope.spawn(move || {
-                    let mut out = Vec::with_capacity(share.len().saturating_mul(2));
-                    for voucher in share {
-                        postings_of(voucher, &mut out)?;
-                    }
-                    out.sort_by_key(|p| (p.date, p.voucher));
-                    Ok(out)
-                })
-            })
-            .collect();
-        running
-            .into_iter()
-            .map(|t| {
-                t.join()
-                    .unwrap_or_else(|_| Err("the postings could not be worked out".to_owned()))
-            })
-            .collect()
-    });
-    let mut postings = Vec::new();
-    for run in runs {
-        postings.extend(run.map_err(StoreError::Encoding)?);
+/// The vouchers are first checked in id order, so the first voucher in id order whose postings
+/// cannot be made is the one named. They are then taken day by day, in id order within a day:
+/// a voucher's id is its own, so this is the order a stable sort of every posting by `(date,
+/// voucher)` gives. The postings go straight into the parts of [`Rows`], so no list of every
+/// posting is held beside them while it is sorted (round s60: memory at 1,000,000 vouchers).
+fn sorted_postings(vouchers: &SharedMap<VoucherId, Voucher>) -> Result<Rows<Posting>, StoreError> {
+    for voucher in vouchers.values() {
+        check_lines(voucher).map_err(StoreError::Encoding)?;
     }
-    // Stable sort: the lines of one voucher keep their line order.
-    postings.sort_by_key(|p| (p.date, p.voucher));
-    Ok(postings)
+    let mut by_day: BTreeMap<Date, Vec<&Voucher>> = BTreeMap::new();
+    for voucher in vouchers.values() {
+        by_day.entry(voucher.date).or_default().push(voucher);
+    }
+    Ok(by_day.into_values().flatten().flat_map(postings).collect())
 }
 
 /// Appends the postings of `voucher`: none when it is cancelled, otherwise one per ledger line.
 pub(crate) fn postings_of(voucher: &Voucher, out: &mut Vec<Posting>) -> Result<(), String> {
-    match voucher.status {
-        VoucherStatus::Cancelled => return Ok(()),
-        VoucherStatus::Regular | VoucherStatus::Optional | VoucherStatus::PostDated => {}
+    check_lines(voucher)?;
+    out.extend(postings(voucher));
+    Ok(())
+}
+
+/// Whether a voucher of this status has postings: a cancelled one keeps its number and has none.
+fn has_postings(status: VoucherStatus) -> bool {
+    match status {
+        VoucherStatus::Cancelled => false,
+        VoucherStatus::Regular | VoucherStatus::Optional | VoucherStatus::PostDated => true,
     }
-    for line in &voucher.ledger_lines {
-        if line.amount.amount.is_negative() {
-            return Err(format!(
-                "voucher {:?} has a ledger line with a negative amount",
-                voucher.id
-            ));
-        }
-        out.push(Posting {
-            voucher: voucher.id,
-            date: voucher.date,
-            ledger: line.ledger,
-            amount: line.amount,
-            status: voucher.status,
-            type_id: voucher.type_id,
-        });
+}
+
+/// Refuses a voucher with postings whose ledger line has a negative amount.
+fn check_lines(voucher: &Voucher) -> Result<(), String> {
+    if !has_postings(voucher.status) {
+        return Ok(());
+    }
+    if voucher
+        .ledger_lines
+        .iter()
+        .any(|line| line.amount.amount.is_negative())
+    {
+        return Err(format!(
+            "voucher {:?} has a ledger line with a negative amount",
+            voucher.id
+        ));
     }
     Ok(())
+}
+
+/// The postings of a voucher [`check_lines`] accepts, in line order.
+fn postings(voucher: &Voucher) -> impl Iterator<Item = Posting> + '_ {
+    let lines = if has_postings(voucher.status) {
+        voucher.ledger_lines.as_slice()
+    } else {
+        &[]
+    };
+    lines.iter().map(move |line| Posting {
+        voucher: voucher.id,
+        date: voucher.date,
+        ledger: line.ledger,
+        amount: line.amount,
+        status: voucher.status,
+        type_id: voucher.type_id,
+    })
 }
 
 /// What an event does to one stored item.

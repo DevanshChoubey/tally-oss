@@ -9,6 +9,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **TDS for financial year 2023-24** (round s60). Deductions on payments to residents dated
+  1 April 2023 to 31 March 2024 are worked out for every nature (contractors, commission,
+  professional and technical fees, director's fees, business perquisites, virtual digital assets,
+  purchase of goods and interest), with the no-PAN and non-filer rates and the deposit dates, each
+  from the Act's 2023 text. TCS, TDS to non-residents and the quarterly statements for 2023-24 are
+  still refused, with the reason.
+- **TCS for financial year 2023-24** (round s61). Sales of liquor, tendu leaves, timber, other
+  forest produce, scrap and minerals, parking lot, toll plaza and mine leases, and receipts on the
+  sale of goods above Rs 50 lakh, dated 1 April 2023 to 31 March 2024, collect at the rates of
+  s.206C as it stood in 2023, with the no-PAN and specified-person rates and the deposit dates.
+  Other forest produce now collects 2.5% in 2024-25 too (s.206C(1)(v), refused before).
+
 - **Alter a saved voucher allocated to several cost categories** (round s33). Its cost parts open
   with their categories, shown beside each part; typed again, each keeps its category.
 - **Alter a saved voucher in a foreign currency** (round s33). Its foreign amounts open as they
@@ -370,6 +382,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   UPI address (Ctrl+Enter). Commands: `ledgerly edoc`.
 
 ### Changed
+
+- **Less memory when a large company opens** (round s60). Opening no longer holds the postings
+  and voucher numbers twice while it sorts them, and a voucher's series, reference and price level
+  take less room: a company of 1,000,000 vouchers peaks at about 620 MB, down from 710 MB. The
+  target, 500 MB, is not met yet.
 
 - **Less memory for large companies** (round s32). A voucher's GST record, its identity from the
   other program, a line's bank details and the lists most vouchers leave empty (bill and cost

@@ -275,7 +275,7 @@ fn row(
     UnpaidBill {
         voucher: v.id,
         supplier: v.party,
-        invoice: v.reference.clone(),
+        invoice: v.reference.as_deref().map(str::to_owned),
         invoice_date,
         payable,
         credit,

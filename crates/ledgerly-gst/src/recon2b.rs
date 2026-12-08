@@ -280,7 +280,7 @@ fn book_docs(books: &Books) -> Result<(Vec<BookDoc>, Vec<BookDoc>), GstError> {
             kind: vt.base,
             supplier: gstin.as_str().to_owned(),
             norm: v.reference.as_deref().and_then(normalise),
-            number: v.reference.clone(),
+            number: v.reference.as_deref().map(str::to_owned),
             date: v.reference_date.unwrap_or(v.date),
             taxable: voucher_taxable(v)?,
             tax: voucher_tax(v)?,

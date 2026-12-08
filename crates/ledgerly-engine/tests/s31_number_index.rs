@@ -409,7 +409,7 @@ proptest! {
                     v.type_id = ty;
                     v.number = number(&b, ty, n);
                     if ty == T_YEARLY {
-                        v.series = Some(if *series { "A" } else { "B" }.to_owned());
+                        v.series = Some(if *series { "A" } else { "B" }.into());
                     }
                     let read = post_voucher_with_lock(v.clone(), &b, None);
                     let indexed = post_voucher_indexed(v, &b, None, &index);

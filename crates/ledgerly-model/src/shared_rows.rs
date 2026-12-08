@@ -21,21 +21,44 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer};
 /// Items per part when a collection is built; a part that grows past twice this is split.
 pub const CHUNK: usize = 512;
 
-/// Splits `items` into parts of [`CHUNK`] items.
-fn chunked<T>(items: Vec<T>) -> Vec<Arc<Vec<T>>> {
+/// Splits `items` into parts of [`CHUNK`] items, the last part holding the rest.
+///
+/// The parts are cut from the end, and the list they are cut from gives back its room as it
+/// shrinks, so the items are not held twice over while they are split (round s60: memory at
+/// 1,000,000 vouchers). Each part holds no spare room.
+fn chunked<T>(mut items: Vec<T>) -> Vec<Arc<Vec<T>>> {
     let mut parts = Vec::with_capacity(items.len().div_ceil(CHUNK));
-    let mut part = Vec::with_capacity(CHUNK.min(items.len()));
-    for item in items {
-        part.push(item);
-        if part.len() == CHUNK {
-            parts.push(Arc::new(std::mem::replace(
-                &mut part,
-                Vec::with_capacity(CHUNK),
-            )));
+    while !items.is_empty() {
+        let rest = items.len() % CHUNK;
+        let size = if rest == 0 { CHUNK } else { rest };
+        let at = items.len().saturating_sub(size);
+        parts.push(Arc::new(items.split_off(at)));
+        // Give the room back once a quarter of it is unused: each item is moved at most a few
+        // times where the allocator copies on shrinking, and none where it does not.
+        if items.capacity().saturating_sub(items.len()) >= items.capacity() / 4 {
+            items.shrink_to_fit();
         }
     }
-    if !part.is_empty() {
+    parts.reverse();
+    parts
+}
+
+/// Parts of [`CHUNK`] items taken from `items` as they come, the last part holding the rest.
+/// Nothing beyond the part being filled is held, so a collection is never held twice over.
+fn chunked_from<T>(items: impl IntoIterator<Item = T>) -> Vec<Arc<Vec<T>>> {
+    let mut items = items.into_iter();
+    let mut parts = Vec::new();
+    loop {
+        let mut part: Vec<T> = items.by_ref().take(CHUNK).collect();
+        if part.is_empty() {
+            break;
+        }
+        let full = part.len() == CHUNK;
+        part.shrink_to_fit();
         parts.push(Arc::new(part));
+        if !full {
+            break;
+        }
     }
     parts
 }
@@ -383,7 +406,13 @@ impl<T> From<Vec<T>> for Rows<T> {
 
 impl<T> FromIterator<T> for Rows<T> {
     fn from_iter<I: IntoIterator<Item = T>>(items: I) -> Self {
-        Rows::from(items.into_iter().collect::<Vec<T>>())
+        let mut rows = Rows {
+            parts: chunked_from(items),
+            starts: Vec::new(),
+            len: 0,
+        };
+        rows.reindex();
+        rows
     }
 }
 

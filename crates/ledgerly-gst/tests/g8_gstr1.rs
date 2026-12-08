@@ -1156,7 +1156,7 @@ fn zero_rated_credit_notes_and_uin_sales_need_correction() {
 fn ur_note(id: u64, number: &str, pos: u8, amount: i64, reference: Option<&str>) -> Voucher {
     let mut n = voucher(id, CREDIT_NOTE, number, UNREGISTERED, pos);
     n.inventory_lines = vec![inv_line(amount)].into();
-    n.reference = reference.map(str::to_owned);
+    n.reference = reference.map(Into::into);
     n
 }
 
