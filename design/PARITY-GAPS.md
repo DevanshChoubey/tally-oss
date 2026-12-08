@@ -4126,6 +4126,15 @@ rate.
     "rates in force" for a non-resident come from the Finance Act's First Schedule Part II (law
     list items 4 and 5, not yet read), and s.206AA(1) compares them with 20%, so the
     figure is not settled by what has been read; the line stays FIX.
+    Round s59 (read 2026-12-08 in the browser pane, wm.incometaxindia.gov.in/w/section-206ab-4,
+    the site's 2024 text; -5 shows it omitted by the Finance Act 2025 w.e.f. 1-4-2025): s.206AB(1)
+    deducts "at the higher of" twice the rate in the relevant provision, "twice the rate or rates
+    in force", or 5%; (2) takes the higher of that and s.206AA; (3) a specified person has not
+    furnished the return of the preceding year with TDS and TCS of Rs 50,000 or more, not including
+    "a non-resident who does not have a permanent establishment in India". Not built: s.195 deducts
+    at the rates in force, which Part II gives as income-tax increased by surcharge with cess on
+    both, and the section does not say whether "twice" doubles the income-tax rate alone or the
+    whole of it; either choice could be a wrong figure, so it stays refused.
   - **BUILT** Form 27Q (Form 144 under the 2025 Act): the quarter's s.195 rows go in their own
     return and statement file, never in Form 26Q or Form 140, chosen by the working stored on
     the voucher. A challan's row counts only that return's deductions. Layout from Protean's
