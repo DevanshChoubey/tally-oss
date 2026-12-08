@@ -463,7 +463,11 @@ impl Read<'_> {
 }
 
 /// [`NumberIndex::note`] of each of `vouchers`, in the form [`NumberIndex::build`] merges.
-fn read_numbers<'a>(vouchers: &[&'a Voucher], books: &Books, fy_start: Date) -> Read<'a> {
+fn read_numbers<'a>(
+    vouchers: impl ExactSizeIterator<Item = &'a Voucher>,
+    books: &Books,
+    fy_start: Date,
+) -> Read<'a> {
     let mut read = Read {
         hashes: Vec::with_capacity(vouchers.len()),
         formats: BTreeMap::new(),
@@ -560,17 +564,20 @@ impl NumberIndex {
     #[must_use]
     pub fn build(books: &Books) -> Self {
         let fy_start = books.company.fy_start;
-        let vouchers: Vec<&Voucher> = books.vouchers.values().collect();
+        let count = books.vouchers.len();
         let threads = std::thread::available_parallelism()
             .map_or(1, std::num::NonZeroUsize::get)
             .clamp(1, 8);
-        let size = vouchers.len().div_ceil(threads).max(1);
+        let size = count.div_ceil(threads).max(1);
+        // Each thread walks its own share of the books' vouchers; no list of every voucher is
+        // held beside them (round s65: memory at 1,000,000 vouchers).
         let parts: Vec<Read<'_>> = std::thread::scope(|scope| {
-            let running: Vec<_> = vouchers
-                .chunks(size)
-                .map(|chunk| {
+            let running: Vec<_> = (0..count)
+                .step_by(size)
+                .map(|start| {
                     scope.spawn(move || {
-                        let mut read = read_numbers(chunk, books, fy_start);
+                        let share = books.vouchers.values().skip(start).take(size);
+                        let mut read = read_numbers(share, books, fy_start);
                         read.hashes.sort_unstable();
                         for scope in read.scopes.values_mut() {
                             scope.counters.sort_unstable();
@@ -600,7 +607,9 @@ impl NumberIndex {
                 index
                     .unread
                     .extend(books.masters.voucher_types.keys().copied());
-                index.unread.extend(vouchers.iter().map(|v| v.type_id));
+                index
+                    .unread
+                    .extend(books.vouchers.values().map(|v| v.type_id));
             }
             hash_runs.push(part.hashes);
             for (key, read) in part.scopes {
