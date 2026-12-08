@@ -4460,6 +4460,21 @@ rate.
   override the address. Recording the permanent-establishment answer and writing "Y" stays FIX
   (`ledgerly-api/tests/s63_tcs_collectee_abroad.rs`; 27EQ v6.9 `File Format_R` rows 193-194,
   tinpan.proteantech.in/downloads/e-tds/eTDS-download-regular.html, read 2026-12-08).
+  Nothing else in the 27EQ collectee record turns on field 31 (fields 1-53 and Annexure 8 read).
+  The product pages read (help.tallysolutions.com/create-tcs-masters/, /form-27eq/,
+  /configure-specified-person-higher-tax-rate-under-section-206cca/ and
+  /tcs-changes-in-budget-2020-tally/, read 2026-12-08) show no permanent-establishment field; the
+  product carries residence in the buyer type ("Individual/HUF-Resident"), not the address. How
+  the product records the answer for field 32 was not found, so writing "Y" waits for that.
+  Also found: 1961 s.206CCA(3)'s proviso (wm.incometaxindia.gov.in/w/section-206cca-2, read
+  2026-12-08) leaves out of "specified person" a non-resident without a permanent establishment
+  in India. Coordinator ruling 2026-12-08: **FIXED (round s63)** a buyer whose address is
+  outside India (or names a country not on the list) answered "specified person: Yes" for a
+  year before 2025-26 is refused TCS (`Unsupported`, "TCS at the s.206CCA rate on a buyer
+  outside India"), as TDS refuses s.206AB on a sum to a non-resident; it was collected at the
+  higher rate as answered. The role form's hint says so (mock `tds.tcs-role` and `tds.role`).
+  Answered "No", it is collected at the rate; a buyer in India answered "Yes" at the higher rate
+  (`ledgerly-api/tests/s63_tcs_specified_abroad.rs`).
   Round s32 audit: the fields are in the file formats; recording them is our own feature, not a
   missing source; it waits for a round.
 - **NOT BUILT** a director's remuneration row in Form 26Q: Annexure 2 of the 26Q sheet

@@ -764,6 +764,25 @@ impl Api {
             .map(|c| c.certificate.clone());
         // The s.206CCA answer is kept per financial year, by its first calendar year.
         let year = FinancialYear::containing(voucher.date).map_err(ledgerly_tds::TdsError::from)?;
+        // 1961 s.206CCA(3)'s proviso (as substituted from 1-4-2023; the section is omitted from
+        // 1-4-2025) leaves out of "specified person" a non-resident without a permanent
+        // establishment in India, which the books do not record (round s63, coordinator ruling).
+        if voucher.date < SALE_OF_GOODS_OMITTED
+            && non_filer_years.get(&year.start.year()) == Some(&true)
+        {
+            match residence(&books, shape.party) {
+                Residence::India => {}
+                Residence::Outside | Residence::Unlisted(_) => {
+                    return unsupported(
+                        "TCS at the s.206CCA rate on a buyer outside India",
+                        "The buyer's address is not in India, and a party outside India is a \
+                         specified person under s.206CCA only if it has a permanent \
+                         establishment in India, which is not recorded. Collect by hand, or \
+                         correct the address if the buyer is in India.",
+                    );
+                }
+            }
+        }
         if shape.bank.is_some() {
             let Some(details) = self.deductor_details(TaxKind::Tcs)? else {
                 return unsupported("TCS not enabled", "Enable TCS for the company.");
