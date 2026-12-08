@@ -575,15 +575,15 @@ fn an_undecided_reverse_charge_credit_leaves_table_4_unsupported() {
 #[test]
 fn an_unmarked_purchase_without_tax_before_the_class_list_is_unsupported() {
     // provenance: derived, round s44. The rule pack lists the reverse-charge classes from
-    // 1 October 2019 (22/2019-CT(R); round s45, it was 18 July 2022); before then it cannot tell
-    // whether a registered GTA's invoice that charges no tax was under reverse charge (the
-    // amendments before 22/2019 were not read).
+    // 22 August 2017 (22/2017-CT(R); round s66, it was 1 October 2019 from round s45 and 18 July
+    // 2022 before); before then it cannot tell whether a registered GTA's invoice that charges no
+    // tax was under reverse charge (sl.1 had no 6% words yet).
     // The forward path would compute a 4(A)(5) credit of 250.00 + 250.00 that no supplier charged,
     // so the working is Unsupported rather than that figure.
     let v = purchase(
         1,
-        date!(2019 - 09 - 10),
-        Some(date!(2019 - 09 - 10)),
+        date!(2017 - 08 - 10),
+        Some(date!(2017 - 08 - 10)),
         REG,
         vec![line(GTA, 1_000_000)],
         false,
@@ -603,10 +603,10 @@ fn an_unmarked_purchase_without_tax_before_the_class_list_is_unsupported() {
         .merge(&load_pack(RCM).unwrap())
         .unwrap();
     let mut b = books(vec![v]);
-    b.company.fy_start = date!(2019 - 04 - 01);
-    b.company.books_begin = date!(2019 - 04 - 01);
-    let september = Period::new(date!(2019 - 09 - 01), date!(2019 - 09 - 30)).unwrap();
-    match build_gstr3b(&b, &gstin(), september, &pack, None).unwrap() {
+    b.company.fy_start = date!(2017 - 04 - 01);
+    b.company.books_begin = date!(2017 - 07 - 01);
+    let august = Period::new(date!(2017 - 08 - 01), date!(2017 - 08 - 31)).unwrap();
+    match build_gstr3b(&b, &gstin(), august, &pack, None).unwrap() {
         Outcome::Unsupported(u) => assert!(u.reason.contains("reverse-charge class"), "{u:?}"),
         Outcome::Value(w) => panic!("expected Unsupported, got 4(A)(5) {:?}", w.itc_all_other),
     }

@@ -491,10 +491,10 @@ fn an_unregistered_suppliers_invoice_that_carries_tax_is_unsupported() {
 
 #[test]
 fn dates_before_the_index_starts_are_unsupported() {
-    // The index starts on 1.10.2019, when 22/2019-CT(R) came into force (round s45; it started on
-    // 18.7.2022 before).
+    // The index starts on 22.8.2017, when 22/2017-CT(R) was published (round s66; it started on
+    // 1.10.2019 in round s45 and on 18.7.2022 before).
     let v = purchase(
-        date!(2019 - 09 - 30),
+        date!(2017 - 08 - 21),
         UNREG,
         vec![line(GTA, 1_000_000)],
         false,
@@ -624,5 +624,223 @@ fn renting_a_cab_from_1_october_2019_reads_as_clarified_by_circular_130() {
     assert_eq!(
         not_applicable(&v, EntityKind::Company),
         NoRcmReason::SupplierChargedTax
+    );
+}
+
+// Round s66: reverse charge from 22 August 2017 to 30 September 2019. Provenance: derived from
+// Notification No. 13/2017-CT(R) as published and amended by 22/2017, 33/2017, 3/2018, 15/2018,
+// 29/2018 and 05/2019-CT(R), its corrigendum of 25.9.2017, 8/2017-CT(R) as amended by 38/2017,
+// 10/2018, 12/2018 and 22/2018-CT(R), and CGST Act s.9(4) as substituted from 1.2.2019 (the GST
+// Council's copies, read 2026-12-09; sources in `packs/rcm.toml`).
+
+const JUN_2018: Date = date!(2018 - 06 - 15);
+const MAR_2019: Date = date!(2019 - 03 - 15);
+
+#[test]
+fn before_1_february_2019_an_unregistered_suppliers_unlisted_supply_is_unsupported() {
+    // The original s.9(4) put every taxable supply by an unregistered supplier to a registered
+    // person under reverse charge; 8/2017-CT(R) exempts only the central tax, and the State tax
+    // and integrated tax exemptions were not read. Renting a dwelling (997211) is in no class on
+    // 15.6.2018.
+    let v = purchase(JUN_2018, UNREG, vec![line(HOUSE_RENT, 5_000_000)], false);
+    let why = unsupported(&v, EntityKind::Company);
+    assert!(why.contains("s.9(4)"), "{why}");
+    assert!(why.contains("unregistered supplier"), "{why}");
+}
+
+#[test]
+fn from_1_february_2019_an_unregistered_suppliers_unlisted_supply_is_not_reverse_charge() {
+    // s.9(4) as substituted from 1.2.2019 by Act 31 of 2018 reaches only notified classes of
+    // registered persons (7/2019-CT(R): promoters).
+    let v = purchase(MAR_2019, UNREG, vec![line(HOUSE_RENT, 5_000_000)], false);
+    assert_eq!(
+        not_applicable(&v, EntityKind::Company),
+        NoRcmReason::NotNotified
+    );
+}
+
+#[test]
+fn in_2018_a_gta_invoice_charging_12_percent_is_forward_charge() {
+    // sl.1 with the words of 22/2017-CT(R) (from 22.8.2017): "who has not paid central tax at the
+    // rate of 6%". 10,000 x 6% = 600 CGST and 600 SGST.
+    let v = purchase(
+        JUN_2018,
+        REG,
+        vec![
+            line(GTA_TWELVE, 1_000_000),
+            line(CGST_IN, 60_000),
+            line(SGST_IN, 60_000),
+        ],
+        false,
+    );
+    assert_eq!(
+        not_applicable(&v, EntityKind::Company),
+        NoRcmReason::SupplierChargedTax
+    );
+}
+
+#[test]
+fn in_2018_a_gta_invoice_charging_5_percent_is_still_reverse_charge() {
+    // As from 1.10.2019 to 17.7.2022: a GTA that has not paid central tax at 6% is in sl.1.
+    let v = purchase(
+        JUN_2018,
+        REG,
+        vec![
+            line(GTA, 1_000_000),
+            line(CGST_IN, 25_000),
+            line(SGST_IN, 25_000),
+        ],
+        false,
+    );
+    let why = unsupported(&v, EntityKind::Company);
+    assert!(why.contains("reverse charge class `gta`"), "{why}");
+}
+
+#[test]
+fn a_gta_supply_from_an_unregistered_supplier_in_2018_is_the_class_not_s_9_4() {
+    // sl.1 lists GTA whoever supplies it: the class decides, not the unread s.9(4) exemptions.
+    // The tax itself waits on the 5% slab of 2018, which the shipped rates pack marks pending.
+    let v = purchase(JUN_2018, UNREG, vec![line(GTA, 1_000_000)], false);
+    let why = unsupported(&v, EntityKind::Company);
+    assert!(!why.contains("s.9(4)"), "{why}");
+    assert!(why.contains("pending"), "{why}");
+}
+
+#[test]
+fn security_services_are_listed_from_1_january_2019() {
+    // sl.14, inserted by 29/2018-CT(R) from 1.1.2019. On 15.6.2018 SAC 998525 is in no class, so
+    // a registered supplier's untaxed invoice for it is not reverse charge; on 15.3.2019 it is the
+    // class, which needs the user's mark (a body corporate supplier is outside it).
+    let mut m = masters();
+    let guards = service(LedgerId(28), "998525", 18);
+    m.ledgers.insert(guards.id, guards);
+    let run_on = |on: Date| {
+        let v = purchase(on, REG, vec![line(LedgerId(28), 1_000_000)], false);
+        let rules = match pack().for_time_of_supply(on) {
+            Outcome::Value(r) => r,
+            Outcome::Unsupported(u) => panic!("{u:?}"),
+        };
+        reverse_charge_for_company(&v, &m, &rules, &company(EntityKind::Company)).unwrap()
+    };
+    assert!(
+        matches!(
+            run_on(JUN_2018),
+            Outcome::Value(RcmLiability::NotApplicable(NoRcmReason::NotNotified))
+        ),
+        "{:?}",
+        run_on(JUN_2018)
+    );
+    match run_on(MAR_2019) {
+        Outcome::Unsupported(u) => assert!(u.reason.contains("security personnel"), "{u:?}"),
+        other @ Outcome::Value(_) => panic!("expected the class's declaration, got {other:?}"),
+    }
+}
+
+#[test]
+fn legal_services_before_25_september_2017_read_as_first_published() {
+    // Before the corrigendum of 25.9.2017, sl.2 reached an individual advocate's representational
+    // services and a firm of advocates' legal services; the mark declares which.
+    let v = purchase(
+        date!(2017 - 09 - 10),
+        REG,
+        vec![line(LEGAL, 1_000_000)],
+        false,
+    );
+    let why = unsupported(&v, EntityKind::Company);
+    assert!(why.contains("representational services"), "{why}");
+    let v = purchase(
+        date!(2017 - 09 - 25),
+        REG,
+        vec![line(LEGAL, 1_000_000)],
+        false,
+    );
+    let why = unsupported(&v, EntityKind::Company);
+    assert!(!why.contains("representational services"), "{why}");
+    assert!(why.contains("firm of advocates"), "{why}");
+}
+
+#[test]
+fn before_1_february_2019_a_listed_supply_to_a_recipient_outside_the_class_is_still_s_9_4() {
+    // sl.4 (sponsorship) reaches a body corporate or partnership firm only, so a proprietor is
+    // outside the class; but the original s.9(4) still put an unregistered supplier's taxable
+    // supply to any registered person under reverse charge, so the answer is not "not covered".
+    let v = purchase(JUN_2018, UNREG, vec![line(SPONSOR, 1_000_000)], false);
+    let why = unsupported(&v, EntityKind::Proprietorship);
+    assert!(why.contains("s.9(4)"), "{why}");
+    // A registered sponsor is outside s.9(4): the class's recipient test alone decides.
+    let v = purchase(JUN_2018, REG, vec![line(SPONSOR, 1_000_000)], false);
+    assert_eq!(
+        not_applicable(&v, EntityKind::Proprietorship),
+        NoRcmReason::RecipientNotCovered
+    );
+    // From 1.2.2019 the substituted s.9(4) no longer reaches it.
+    let v = purchase(MAR_2019, UNREG, vec![line(SPONSOR, 1_000_000)], false);
+    assert_eq!(
+        not_applicable(&v, EntityKind::Proprietorship),
+        NoRcmReason::RecipientNotCovered
+    );
+}
+
+#[test]
+fn the_original_s_9_4_ends_on_31_january_2019() {
+    let v = purchase(
+        date!(2019 - 01 - 31),
+        UNREG,
+        vec![line(HOUSE_RENT, 5_000_000)],
+        false,
+    );
+    let why = unsupported(&v, EntityKind::Company);
+    assert!(why.contains("s.9(4)"), "{why}");
+    let v = purchase(
+        date!(2019 - 02 - 01),
+        UNREG,
+        vec![line(HOUSE_RENT, 5_000_000)],
+        false,
+    );
+    assert_eq!(
+        not_applicable(&v, EntityKind::Company),
+        NoRcmReason::NotNotified
+    );
+}
+
+#[test]
+fn security_services_join_the_list_on_1_january_2019_not_before() {
+    let mut m = masters();
+    let guards = service(LedgerId(28), "998525", 18);
+    m.ledgers.insert(guards.id, guards);
+    let run_on = |on: Date| {
+        let v = purchase(on, REG, vec![line(LedgerId(28), 1_000_000)], false);
+        let rules = match pack().for_time_of_supply(on) {
+            Outcome::Value(r) => r,
+            Outcome::Unsupported(u) => panic!("{u:?}"),
+        };
+        reverse_charge_for_company(&v, &m, &rules, &company(EntityKind::Company)).unwrap()
+    };
+    let before = run_on(date!(2018 - 12 - 31));
+    assert!(
+        matches!(
+            before,
+            Outcome::Value(RcmLiability::NotApplicable(NoRcmReason::NotNotified))
+        ),
+        "{before:?}"
+    );
+    match run_on(date!(2019 - 01 - 01)) {
+        Outcome::Unsupported(u) => assert!(u.reason.contains("security personnel"), "{u:?}"),
+        other @ Outcome::Value(_) => panic!("expected the class's declaration, got {other:?}"),
+    }
+}
+
+#[test]
+fn a_cab_hired_on_30_september_2019_is_not_yet_a_class() {
+    // sl.15 (renting a motor vehicle) was inserted by 22/2019-CT(R) from 1.10.2019.
+    let v = purchase(
+        date!(2019 - 09 - 30),
+        UNREG,
+        vec![line(CAB_FIVE, 1_000_000)],
+        false,
+    );
+    assert_eq!(
+        not_applicable(&v, EntityKind::Company),
+        NoRcmReason::NotNotified
     );
 }

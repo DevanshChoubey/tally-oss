@@ -259,15 +259,31 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   para 6). Read 2026-12-07 on CBIC's and the GST Council's sites (URLs in the pack header). Tests:
   `s23_rcm_classes.rs` "before_18_july_2022_*", `renting_a_*_before_18_july_2022_*`,
   `renting_a_cab_from_1_october_2019_*`.
-- **FIX** reverse charge before 1 October 2019: earlier purchases are Unsupported. Public, not yet read:
-  the notifications under the original s.9(4) (every supply by an unregistered supplier to a
-  registered person, until 31.1.2019), the amendments of 13/2017-CT(R) before 22/2019 (29/2018-CT(R),
-  05/2019-CT(R)) and the IT(R) twins; 21/2019-IT(R) and 28/2019-IT(R) gave 404 on CBIC's links, so
-  IGST from 1.10.2019 to 30.12.2019 rests on their CT twins and Circular 130. s.9(4) from 1.10.2019
-  was read (CBIC's CGST Act s.9, 2026-12-07): substituted from 1.2.2019 by s.4 of Act 31 of 2018 to
-  reach only notified classes of registered persons, so a non-notified purchase from an
-  unregistered supplier is not under reverse charge from 1.10.2019. Charging nothing before
-  1.2.2019 would be a wrong number, so earlier dates stay Unsupported until read and built.
+- **FIXED (round s66)** reverse charge from 22 August 2017 to 30 September 2019: the class index
+  of `packs/rcm.toml` starts on 22.8.2017, when 22/2017-CT(R) gave sl.1 its 6% words and made an
+  LLP a partnership firm (Explanation (e)). The built classes read on each date as the
+  notifications then stood: GTA, legal (before the corrigendum of 25.9.2017 an individual
+  advocate's representational services or a firm of advocates' legal services, which the mark
+  declares), arbitral tribunal, sponsorship and the goods of 4/2017-CT(R) from 22.8.2017; raw
+  cotton from 15.11.2017 (43/2017-CT(R)); security services from 1.1.2019 (29/2018-CT(R)); no cab
+  rental before 1.10.2019 (22/2019-CT(R)). The classes added in that time that the books cannot
+  identify (sl.5A, 10, 11, 12, 13, 5B and 5C) are as in the DELIBERATE line below. From 1.2.2019
+  a purchase from an unregistered supplier that no class lists is not reverse charge (s.9(4) as
+  substituted by Act 31 of 2018). Read 2026-12-09 in the GST Council's copies of 13/2017-CT(R) and
+  its corrigendum, 22/2017, 33/2017, 3/2018, 15/2018, 29/2018 and 05/2019-CT(R), 8/2017-CT(R) with
+  38/2017, 10/2018, 12/2018 and 22/2018-CT(R), and 7/2019-CT(R) (gstcouncil.gov.in; the list and
+  what each says are in the pack header). Integrated tax: 34/2017, 3/2018, 16/2018, 30/2018 and
+  05/2019-IT(R) read 2026-12-09 (CBIC's tax information portal and cbic-gst.gov.in); each reads as
+  its CT(R) twin, and 30/2018-IT(R) sl.16 (security services) has the words of 29/2018-CT(R) sl.14.
+  Tests: `s23_rcm_classes.rs` from `before_1_february_2019_*` on.
+- **NOT BUILT** reverse charge before 22 August 2017, and from then to 31 January 2019 a purchase
+  from an unregistered supplier that no class lists (or that a class lists for other recipients
+  than the company): each is Unsupported with its reason. Before 1.2.2019 the original s.9(4) put every such purchase under reverse charge. 8/2017-CT(R) exempts
+  the central tax on intra-State ones (up to Rs 5,000 a day from all unregistered suppliers until
+  12.10.2017, then without a limit until 30.9.2019), but the State tax exemptions (each State's
+  own notification) and the integrated tax one (IGST Act s.5(4)) were not read, and charging the
+  central tax alone would be a wrong number. Before 22.8.2017 sl.1 had no 6% words and an LLP was
+  not yet a partnership firm for sponsorship.
 - **DELIBERATE** reverse-charge classes whose supply the books cannot identify: 13/2017-CT(R) sl.5 and
   5A (government services, any SAC), 5B and 5C (TDR, FSI and long-term lease to a promoter), 6
   (director's services: no SAC), 7 (insurance agent: SAC 997161 also covers brokers), 8 (recovery
@@ -4451,10 +4467,30 @@ rate.
   downloads/e-tds/, read 2026-12-08). Tests: `ledgerly-tds/tests/s62_government_statement.rs`,
   `ledgerly-api/tests/s62_government_statement.rs`, `ledgerly-app/tests/
   s62_government_statement_screen.rs`, `ledgerly-cli/tests/s62_government_statement_cli.rs`.
-- **NOT BUILT** the statement file of a Government office in Forms 140 and 143 (tax year
-  2026-27 on) and its Form 138: the Government fields of those formats were not read (their
-  sheets are not on file this round), so the file is refused rather than written from the
-  older forms' layout. Form 138 also needs its section code for Government employees.
+- **FIXED (round s66)** the statement file of a Government office in Forms 140 and 143 (tax year
+  2026-27 on), written as Form 144's: batch header field 32 the Annexure 4 category, 54 the
+  Annexure 5 State of a State category, 57 and 58 the Annexure 3 ministry (mandatory for a
+  Central Government office, statutory body or autonomous body; none for a State Government) and
+  68 the AIN of a Central or State Government office depositing by book adjustment. Fields 55,
+  56, 60 and 61 are fillers in these forms, so the PAO and DDO codes and registration numbers are
+  neither written nor asked for (the TDS details' note says so; mock `tds.details-government`).
+  A book adjustment writes challan field 13 "B", the Form 24G receipt number in 15, the DDO
+  serial number in 17 and no minor head in 23; a challan writes "C" and minor head 200. Noted
+  from the sheets: field 68's remark still reads "value in the field no. 37 of challan/ transfer
+  voucher details is Y", words kept from Form 26Q (these challan records have 30 fields; the mode
+  is field 13). Protean's sample files (140RQ1.txt and 143.txt) are each a State Government (S,
+  State 04) by book adjustment with challan field 17 empty, and the Form 143 sample has no AIN;
+  field 17 is marked optional but "Applicable to both Govt and Non Govt, Non-Nil statements" and
+  field 68 is "Mandatory" for these offices, so both are asked, as for Form 144 (round s62). The
+  section codes that field 13 ties to mode C (1059, 1034, 1038, 1061: benefits and winnings in
+  kind, virtual digital assets) are never written. Sources: Protean's "File Format for Form
+  Number 140 Q1 to Q4 Version 1.2" and "... 143 ..." (sheets titled Version 1.1) and the sample
+  files, linked from <https://tinpan.proteantech.in/downloads/e-tds/eTDS-download-regular.html>,
+  read 2026-12-09. Tests: `ledgerly-tds/tests/s66_government_statement_act_2025.rs`,
+  `ledgerly-api/tests/s66_government_statement_act_2025.rs`.
+- **NOT BUILT** the statement file of a Government office in Form 138: its Government fields
+  and the section code for Government employees were not read, so the file is refused
+  (`s62_government_statement.rs` `the_government_fields_of_form_138_are_not_written`).
 - **FIX** the statement file of a non-resident collectee (Form 27EQ's non-resident fields) and
   a correction statement: each is refused. Form 27Q and Form 144 are built (above).
   Round s63: a wrong value is closed. The row builder wrote every TCS collectee as resident, so a
@@ -5025,7 +5061,7 @@ end (`/proc/self/status`), and the peak is `time -v`'s maximum resident set, as 
   the same day with this change (two runs; load average 10): 1,000,000 vouchers peak 707 and
   710 MB, 662 and 664 MB after open; open 1.40 s on the quiet run (1.90 s on a busy one); save
   7.0 ms; reports 63 to 74 ms. `s32_voucher_size.rs` holds the new bounds, derived from the types.
-- **NOT MET** memory at 1,000,000 vouchers: peak 502 to 509 MB (10^6 bytes; 479 to 486 MiB) against 500 MB (10^6 bytes, coordinator ruling 2026-12-09) in round s65 (see the round s65 entries below). Before round s65 it was 727 MB (10^6 bytes; 693 MiB), and 835 MB (10^6 bytes) before the lists above; earlier rounds wrote these as 710 and 815 MB, reading `time -v`'s kilobytes (1,024 bytes) as thousands of bytes, and every earlier peak resident figure in this file was read the same way (multiply by 1.024 for 10^6 bytes). What a two-line voucher of the
+- **MET (round s66)** memory at 1,000,000 vouchers: peak 477 to 478 MB (10^6 bytes; 455 to 456 MiB) against 500 MB (10^6 bytes, coordinator ruling 2026-12-09) in five of five runs (see the round s66 entry below); 502 to 509 MB (10^6 bytes; 479 to 486 MiB) after round s65. Before round s65 it was 727 MB (10^6 bytes; 693 MiB), and 835 MB (10^6 bytes) before the lists above; earlier rounds wrote these as 710 and 815 MB, reading `time -v`'s kilobytes (1,024 bytes) as thousands of bytes, and every earlier peak resident figure in this file was read the same way (multiply by 1.024 for 10^6 bytes). What a two-line voucher of the
   bench held before the lists above (each now about two words less per list): the voucher itself (320 bytes with its key), its two lines (about
   190 bytes with the allocator's header), its number (32), two postings (96) and its share of the
   number index and the trail (about 60 bytes). Reaching 500 MB needs about 200 bytes less per
@@ -5153,6 +5189,32 @@ end (`/proc/self/status`), and the peak is `time -v`'s maximum resident set, as 
   takes 32 bytes for each short text). Not built, should more room be wanted: the voucher id is
   held twice, as the map's key and in the voucher (8 MB), and each short number text takes a
   32-byte block for about 10 bytes.
+- **BUILT (round s66)** opening holds less memory beside the books. The log is read in pages of
+  500 records instead of 2,000: a decoded page is one block, given back once the page is applied,
+  among the blocks of the vouchers decoded on the same thread, so a large page left large gaps
+  that the program kept after opening (about 3.5 MB on each of eight decoding threads, by glibc's
+  `malloc_stats` in a local copy of the bench). And the number index keeps the numbers in 16 sets
+  by the top bits of their hash, made one at a time from the threads' sorted runs, each run giving
+  up its share as soon as a set is made; one set of every number held a list of all of them (and a
+  sorting buffer) beside the set it built, about 14 MB above the index at the end of opening. The
+  index is the same (`s31_number_index.rs` compares it with one kept voucher by voucher), and every
+  figure is the same: the 31 digests of the bench match the baseline. Measured 2026-12-09 (release
+  `company_file` bench at 1,000,000 vouchers, counting allocator in a local copy of the bench,
+  never committed; load average 5 to 9 from other users' processes). All figures are in 10^6
+  bytes; the peak resident set is `time -v`'s maximum in kilobytes of 1,024 bytes, and the
+  bench's own peak (the kernel's high-water mark, read at the end) is shown after it:
+
+  | Build | Live heap after open | Peak live heap | Resident after open | Peak resident set | Open |
+  |---|---|---|---|---|---|
+  | 0a89b351 (before) | 403 MB | 419 MB | 490 MB | 505 and 503 MB | 1.06 to 1.11 s |
+  | pages of 500 records | 403 MB | 419 MB | 470 MB | 485 MB in two runs | 1.02 to 1.05 s |
+  | and the numbers in 16 sets | 403 MB | 406 MB | 471 MB | 476.5 to 477.0 MB in five runs (bench: 477.7 to 478.3 MB) | 1.01 to 1.17 s |
+
+  Pages of 200, 100 and 50 records held 484, 478 and 474 MB at their peak but opened in up to
+  1.37 s; fewer glibc arenas (`MALLOC_ARENA_MAX`, an environment setting, tried only to find the
+  cause) held 491 to 512 MB with 2 to 8 arenas and opened in up to 2.0 s. Joining per-thread sets with
+  `BTreeSet::append` removed the peak too but left the set's nodes less full (11 MB more after
+  open), so it was not kept.
 
 ## Round s51: alteration captures against the mock
 

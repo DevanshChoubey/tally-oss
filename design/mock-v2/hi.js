@@ -2679,7 +2679,7 @@ window.HI={
 "Ministry code": "मंत्रालय कोड",
 "As the file formats list them, such as 46 for Railways": "जैसे फ़ाइल प्रारूपों में सूचीबद्ध हैं, जैसे रेलवे के लिए 46",
 "Ministry name, for code 99 (Others)": "मंत्रालय का नाम, कोड 99 (अन्य) के लिए",
-"The statement file needs the category; the PAO and DDO codes for the Central Government; the ministry for a Central Government office, statutory body or autonomous body; the State for a State one.": "विवरण फ़ाइल को श्रेणी चाहिए; केंद्र सरकार के लिए PAO और DDO कोड; केंद्र सरकार के कार्यालय, सांविधिक निकाय या स्वायत्त निकाय के लिए मंत्रालय; राज्य वाले के लिए राज्य।",
+"The statement file needs the category; the PAO and DDO codes for the Central Government in Forms 26Q, 27Q and 27EQ (Forms 140, 143 and 144 have no field for them); the ministry for a Central Government office, statutory body or autonomous body; the State for a State one.": "विवरण फ़ाइल को श्रेणी चाहिए; फ़ॉर्म 26Q, 27Q और 27EQ में केंद्र सरकार के लिए PAO और DDO कोड (फ़ॉर्म 140, 143 और 144 में इनका कोई फ़ील्ड नहीं है); केंद्र सरकार के कार्यालय, सांविधिक निकाय या स्वायत्त निकाय के लिए मंत्रालय; राज्य वाले के लिए राज्य।",
 "PAO code": "PAO कोड",
 "PAO registration number": "PAO पंजीकरण संख्या",
 "State Government": "राज्य सरकार",

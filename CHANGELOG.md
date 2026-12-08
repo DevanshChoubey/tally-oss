@@ -9,6 +9,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Reverse charge from 22 August 2017 to 30 September 2019** (round s66): the classes in force on
+  each date (GTA, legal, arbitral tribunal, sponsorship, security from 1.1.2019 and the notified
+  goods). Before 1.2.2019 a purchase from an unregistered supplier that no class lists is refused
+  with its reason; earlier dates stay refused.
+
+- **Statement file of a Government office in Forms 140 and 143** (round s66), as Form 144's: the
+  category, State, ministry and AIN, and a book adjustment's Form 24G receipt and DDO serial
+  numbers. Form 138 of a Government office is still refused.
+
 - **The statement file of a Government office** (round s62), Forms 26Q, 27Q, 27EQ and 144: the
   TDS and TCS details record its category, State, ministry, PAO and DDO codes and registration
   numbers and AIN, and an office that deposits by book entry enters its transfer voucher's
@@ -404,6 +413,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   UPI address (Ctrl+Enter). Commands: `ledgerly edoc`.
 
 ### Changed
+
+- **Less memory when a large company opens** (round s66). The log is read in smaller pages and
+  the number index is made in parts: a company of 1,000,000 vouchers peaks at 477 to 478 MB
+  (10^6 bytes; 455 to 456 MiB), within the 500 MB (10^6 bytes) target, down from 502 to 509 MB.
 
 - **Less memory for large companies** (round s65). A voucher's rarely used fields and a ledger
   line's bank details are held only when present, a voucher's lines take one block, and the

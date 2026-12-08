@@ -379,7 +379,77 @@ pub struct NumberIndex {
     /// How many numbers of each scope have a counter too long to read.
     too_long: BTreeMap<ScopeKey, u32>,
     /// Every numbered voucher, under a hash of its type, series and number.
-    numbers: BTreeSet<(u64, VoucherId)>,
+    numbers: NumberSet,
+}
+
+/// Parts of [`NumberSet`]: a hash's top four bits choose its part.
+const NUMBER_PARTS: usize = 16;
+
+/// Every numbered voucher under its number's hash, held in [`NUMBER_PARTS`] sets by the hash's top
+/// bits, so that [`NumberIndex::build`] makes one part at a time from the threads' sorted runs and
+/// lets go of each run's share as it goes: making one set of every number at once would hold a list
+/// of all of them beside it (round s66: memory at 1,000,000 vouchers).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+struct NumberSet {
+    parts: [BTreeSet<(u64, VoucherId)>; NUMBER_PARTS],
+}
+
+impl NumberSet {
+    /// The part a hash is kept in.
+    fn part(h: u64) -> usize {
+        usize::try_from(h >> 60).unwrap_or(0)
+    }
+
+    /// The lowest hash of part `p`.
+    fn lowest(p: usize) -> u64 {
+        u64::try_from(p).map_or(u64::MAX, |p| p << 60)
+    }
+
+    fn insert(&mut self, entry: (u64, VoucherId)) {
+        if let Some(part) = self.parts.get_mut(Self::part(entry.0)) {
+            part.insert(entry);
+        }
+    }
+
+    fn remove(&mut self, entry: &(u64, VoucherId)) -> bool {
+        self.parts
+            .get_mut(Self::part(entry.0))
+            .is_some_and(|part| part.remove(entry))
+    }
+
+    /// The vouchers kept under hash `h`.
+    fn under(&self, h: u64) -> impl Iterator<Item = VoucherId> + '_ {
+        self.parts
+            .get(Self::part(h))
+            .into_iter()
+            .flat_map(move |part| part.range((h, VoucherId(0))..=(h, VoucherId(u64::MAX))))
+            .map(|(_, id)| *id)
+    }
+
+    /// The set of every entry of `runs`, each sorted. The parts are made from the highest down;
+    /// each run gives up its share of a part (its tail) as soon as the part is made.
+    fn from_sorted_runs(mut runs: Vec<Vec<(u64, VoucherId)>>) -> Self {
+        let mut set = NumberSet::default();
+        for (p, part) in set.parts.iter_mut().enumerate().rev() {
+            let lowest = Self::lowest(p);
+            let starts: Vec<usize> = runs
+                .iter()
+                .map(|run| run.partition_point(|(h, _)| *h < lowest))
+                .collect();
+            let count = runs
+                .iter()
+                .zip(&starts)
+                .map(|(run, start)| run.len().saturating_sub(*start))
+                .sum();
+            let mut entries = Vec::with_capacity(count);
+            for (run, start) in runs.iter_mut().zip(starts) {
+                entries.extend(run.drain(start..));
+                run.shrink_to_fit();
+            }
+            *part = entries.into_iter().collect();
+        }
+        set
+    }
 }
 
 /// What a counter is read with.
@@ -596,9 +666,10 @@ impl NumberIndex {
             fy_start: Some(fy_start),
             ..NumberIndex::default()
         };
-        // Each thread's numbers and scopes come sorted; they are merged as they are read, so no
-        // second list of every voucher's numbers is held beside the threads' own (round s60:
-        // memory at 1,000,000 vouchers). The scopes, the larger, are let go first.
+        // Each thread's numbers and scopes come sorted; the scopes are merged as they are read
+        // and the numbers taken part by part (`NumberSet`), so no second list of every voucher's
+        // numbers is held beside the threads' own (rounds s60 and s66: memory at 1,000,000
+        // vouchers). The scopes, the larger, are let go first.
         let mut hash_runs = Vec::with_capacity(parts.len());
         let mut scope_reads: BTreeMap<ScopeId<'_>, Vec<ScopeRead>> = BTreeMap::new();
         for part in parts {
@@ -646,10 +717,7 @@ impl NumberIndex {
             drop(runs);
             index.add_scope(scope);
         }
-        let mut hashes = Vec::with_capacity(hash_runs.iter().map(Vec::len).sum());
-        hashes.extend(merged(&hash_runs));
-        drop(hash_runs);
-        index.numbers = hashes.into_iter().collect();
+        index.numbers = NumberSet::from_sorted_runs(hash_runs);
         index
     }
 
@@ -801,8 +869,6 @@ impl NumberIndex {
         number: &str,
     ) -> impl Iterator<Item = VoucherId> + '_ {
         let h = number_hash(type_id, series, number);
-        self.numbers
-            .range((h, VoucherId(0))..=(h, VoucherId(u64::MAX)))
-            .map(|(_, id)| *id)
+        self.numbers.under(h)
     }
 }

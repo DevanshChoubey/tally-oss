@@ -100,10 +100,43 @@
 # sl.5 (lottery: no tariff entry), sl.6 (used vehicles, seized and confiscated goods, old and used
 # goods, waste and scrap from the government: "Any Chapter") and sl.7 (Priority Sector Lending
 # Certificates: "Any Chapter"), which no HSN prefix can express; s.9(4) (Notification No.
-# 7/2019-CT(R), promoters); and every date before 1 October 2019: the index starts on the day
-# 22/2019-CT(R) came into force, so earlier dates are Unsupported. Not read for those dates: the
-# notifications under the original s.9(4) (every purchase from an unregistered supplier) and the
-# amendments of 13/2017-CT(R) before 22/2019 (29/2018-CT(R), 05/2019-CT(R)), and their IT(R) twins.
+# 7/2019-CT(R), promoters); and every date before 22 August 2017: the index starts on the day
+# 22/2017-CT(R) was published (its 6% words in sl.1 and Explanation (e), an LLP is a partnership
+# firm), so earlier dates are Unsupported. From 22.8.2017 to 31.1.2019 a purchase from an
+# unregistered supplier that no class lists is Unsupported (`unregistered_supplier`): the
+# exemptions from State tax and integrated tax under the original s.9(4) were not read.
+#
+# Round s66, read 2026-12-09 (pdftotext -layout on the GST Council's copies, linked from
+# <https://gstcouncil.gov.in/sites/default/files/2024-05/>; the 13/2017 original is download_8_0.pdf):
+#   13/2017-CT(R) as published and its corrigendum of 25.9.2017 (sl.2 read as above from that day;
+#     before it, "an individual advocate including a senior advocate by way of representational
+#     services before any court, tribunal or authority ... or by a firm of advocates, by way of
+#     legal services, to a business entity");
+#   22/2017-CT(R) 22.8.2017 (sl.1 6% words; Explanation (e) LLP), no commencement clause;
+#   33/2017-CT(R) 13.10.2017 (sl.10 RBI Overseeing Committee); 3/2018-CT(R) 25.1.2018 (sl.5A
+#     government renting to a registered person; Explanation (f)); 15/2018-CT(R) from 27.7.2018
+#     (sl.11 DSAs; Explanation (g)); 29/2018-CT(R) from 1.1.2019 (GTA first proviso; sl.12, 13 and
+#     14 security services; Explanation (h)); 05/2019-CT(R) from 1.4.2019 (sl.5B, 5C): each note
+#     names the one before it, back to 13/2017 itself;
+#   8/2017-CT(R) 28.6.2017 (s.11 exemption of the central tax under s.9(4) on intra-State supplies
+#     from unregistered suppliers, not where the day's aggregate exceeds Rs 5,000), 38/2017-CT(R)
+#     13.10.2017 (proviso omitted; till 31.3.2018), 10/2018, 12/2018 and 22/2018-CT(R) (till
+#     30.6.2018, 30.9.2018, 30.9.2019); 7/2019-CT(R) from 1.4.2019 (s.9(4) promoters, not built).
+#   The goods entries before 1.10.2019 are those of 4/2017-CT(R) and 43/2017-CT(R) cited above.
+#   Integrated tax: 10/2017-IT(R) (read 2026-11-27) and 22/2017-IT(R) (round s45), and, read
+#   2026-12-09 in the browser pane, the amendments between them and 21/2019-IT(R), each naming the
+#   one before it: 34/2017-IT(R) 13.10.2017 (cbic-gst.gov.in/hindi/pdf/integrated-tax-rate/
+#   notfctn-34-igst-rate-english.pdf: IT sl.12, Overseeing Committee members to the RBI; no
+#   commencement clause), and on CBIC's tax information portal
+#   (taxinformation.cbic.gov.in/view-pdf/<id>/ENG/Notifications) 3/2018-IT(R) 25.1.2018 (id 1001145:
+#   IT sl.6A, government renting to a registered person; Explanation (f)), 16/2018-IT(R) from
+#   27.7.2018 (id 1001132: IT sl.13, DSAs; Explanation (g)), 30/2018-IT(R) from 1.1.2019 (id
+#   1001117: the GTA proviso for recipients registered only under s.51; IT sl.14 and 15; IT sl.16
+#   security services, "Any person other than a body corporate" to "A registered person, located
+#   in the taxable territory", not to a recipient registered only under s.51 or paying tax under
+#   s.10; Explanation (h)) and 05/2019-IT(R) from 1.4.2019 (id 1001109: IT sl.6B, 6C; Explanation
+#   (i) to (n)). Each reads as its CT(R) twin one or two serial numbers later; the only one a built
+#   class depends on, 30/2018-IT(R) sl.16, has the words of 29/2018-CT(R) sl.14 (`security` below).
 #
 # s.9(4) from 1.10.2019 (CGST Act s.9 on CBIC's tax information portal, read 2026-12-07 in the
 # browser pane): substituted by s.4 of the CGST (Amendment) Act, 2018 (No. 31 of 2018), "Brought into
@@ -133,6 +166,45 @@
 #   words, no proviso) and sl.5AA (absent). 28/2019-IT(R) and 21/2019-IT(R) themselves could not be
 #   opened (404 on CBIC's links); their CT twins were read and the circular speaks of GST.
 version = "2026.1-rcm"
+
+# Round s66: the class list from 22.8.2017 to 30.9.2019 (sources in the "Round s66" block of the
+# header). Before 1.2.2019 the original s.9(4) put every taxable supply by an unregistered supplier
+# to a registered person under reverse charge; `unregistered_supplier` holds why such a purchase that
+# no class lists is not worked out on those dates.
+[[entry]]
+id = "rcm.classes"
+effective_from = "2017-08-22"
+effective_to = "2017-11-14"
+legal_ref = "Notification No. 13/2017-CT(R) and 10/2017-IT(R) as amended up to 22/2017-CT(R) and 22/2017-IT(R) (corrigenda of 25.9.2017; 33/2017-CT(R) adds sl.10 from 13.10.2017, not built); Notification No. 4/2017-CT(R) and 4/2017-IT(R) as published; CGST Act s.9(4) as enacted"
+[entry.params]
+ids = "gta,legal,arbitral,sponsorship,cashew,bidi_leaves,tobacco_leaves,silk_yarn"
+unregistered_supplier = "before 1 February 2019 the original CGST Act s.9(4) puts a taxable supply by an unregistered supplier to a registered person under reverse charge. Notification No. 8/2017-CT(R) exempts the central tax on intra-State supplies (up to Rs 5,000 a day from all unregistered suppliers until 12.10.2017, without a limit from 13.10.2017 by 38/2017-CT(R)), but the State tax and integrated tax exemptions were not read, so the tax on this purchase is not worked out"
+
+[[entry]]
+id = "rcm.classes"
+effective_from = "2017-11-15"
+effective_to = "2018-12-31"
+legal_ref = "Notification No. 13/2017-CT(R) and 10/2017-IT(R) as amended up to 15/2018-CT(R) and 16/2018-IT(R) (3/2018 sl.5A and 15/2018 sl.11 not built); Notification No. 4/2017-CT(R) and 4/2017-IT(R) as amended up to 11/2018 (43/2017-CT(R) sl.4A from 15.11.2017); CGST Act s.9(4) as enacted"
+[entry.params]
+ids = "gta,legal,arbitral,sponsorship,cashew,bidi_leaves,tobacco_leaves,silk_yarn,raw_cotton"
+unregistered_supplier = "before 1 February 2019 the original CGST Act s.9(4) puts a taxable supply by an unregistered supplier to a registered person under reverse charge. Notification No. 8/2017-CT(R) as amended by 38/2017-CT(R) exempts the central tax on intra-State supplies until 30.9.2019 (10/2018, 12/2018 and 22/2018-CT(R)), but the State tax and integrated tax exemptions were not read, so the tax on this purchase is not worked out"
+
+[[entry]]
+id = "rcm.classes"
+effective_from = "2019-01-01"
+effective_to = "2019-01-31"
+legal_ref = "Notification No. 13/2017-CT(R) and 10/2017-IT(R) as amended up to 29/2018-CT(R) and 30/2018-IT(R) (sl.12 and 13 not built); Notification No. 4/2017-CT(R) and 4/2017-IT(R) as amended up to 11/2018; CGST Act s.9(4) as enacted"
+[entry.params]
+ids = "gta,legal,arbitral,sponsorship,security,cashew,bidi_leaves,tobacco_leaves,silk_yarn,raw_cotton"
+unregistered_supplier = "before 1 February 2019 the original CGST Act s.9(4) puts a taxable supply by an unregistered supplier to a registered person under reverse charge. Notification No. 8/2017-CT(R) as amended by 38/2017-CT(R) exempts the central tax on intra-State supplies until 30.9.2019 (10/2018, 12/2018 and 22/2018-CT(R)), but the State tax and integrated tax exemptions were not read, so the tax on this purchase is not worked out"
+
+[[entry]]
+id = "rcm.classes"
+effective_from = "2019-02-01"
+effective_to = "2019-09-30"
+legal_ref = "Notification No. 13/2017-CT(R) and 10/2017-IT(R) as amended up to 05/2019-CT(R) and 05/2019-IT(R) (5B and 5C not built); Notification No. 4/2017-CT(R) and 4/2017-IT(R) as amended up to 11/2018; CGST Act s.9(4) as substituted from 1.2.2019 by Act 31 of 2018 (7/2019-CT(R), promoters, not built)"
+[entry.params]
+ids = "gta,legal,arbitral,sponsorship,security,cashew,bidi_leaves,tobacco_leaves,silk_yarn,raw_cotton"
 
 [[entry]]
 id = "rcm.classes"
@@ -184,7 +256,7 @@ ids = "gta,legal,arbitral,sponsorship,security,motor_vehicle_rental,residential_
 # invoice charging 12% in all is outside the entry; one charging any other rate is not.
 [[entry]]
 id = "rcm.class.gta"
-effective_from = "2019-10-01"
+effective_from = "2017-08-22"
 effective_to = "2022-07-17"
 legal_ref = "Notification No. 13/2017-CT(R) sl.1 and 10/2017-IT(R) sl.2, as amended by 22/2017-CT(R) and 22/2017-IT(R) (\"who has not paid central tax at the rate of 6%\")"
 [entry.params]
@@ -209,7 +281,18 @@ forward_charge = "any_tax"
 # entity. Who the supplier is cannot be read from the books.
 [[entry]]
 id = "rcm.class.legal"
-effective_from = "2019-10-01"
+effective_from = "2017-08-22"
+effective_to = "2017-09-24"
+legal_ref = "Notification No. 13/2017-CT(R) sl.2 and 10/2017-IT(R) sl.3, as published on 28 June 2017 (before the corrigenda of 25 September 2017)"
+[entry.params]
+hsn_prefixes = "998211,998212,998213,998214,998216"
+supplier = "any"
+recipient = "registered"
+requires = "the supplier is an individual advocate (including a senior advocate) supplying representational services before a court, tribunal or authority, or a firm of advocates supplying legal services"
+
+[[entry]]
+id = "rcm.class.legal"
+effective_from = "2017-09-25"
 legal_ref = "Notification No. 13/2017-CT(R) sl.2 and 10/2017-IT(R) sl.3, as corrected by the corrigenda of 25 September 2017"
 [entry.params]
 hsn_prefixes = "998211,998212,998213,998214,998216"
@@ -219,7 +302,7 @@ requires = "the supplier is an individual advocate (including a senior advocate)
 
 [[entry]]
 id = "rcm.class.arbitral"
-effective_from = "2019-10-01"
+effective_from = "2017-08-22"
 legal_ref = "Notification No. 13/2017-CT(R) sl.3 and 10/2017-IT(R) sl.4"
 [entry.params]
 hsn_prefixes = "998215"
@@ -232,7 +315,7 @@ requires = "the supplier is an arbitral tribunal"
 # An LLP is a partnership firm for this notification (Explanation (e), inserted by 22/2017).
 [[entry]]
 id = "rcm.class.sponsorship"
-effective_from = "2019-10-01"
+effective_from = "2017-08-22"
 effective_to = "2025-01-15"
 legal_ref = "Notification No. 13/2017-CT(R) sl.4 and 10/2017-IT(R) sl.5"
 [entry.params]
@@ -255,7 +338,7 @@ requires = "the supplier is not a body corporate"
 # only for s.51 and composition recipients; the engine charges neither.
 [[entry]]
 id = "rcm.class.security"
-effective_from = "2019-10-01"
+effective_from = "2019-01-01"
 legal_ref = "Notification No. 13/2017-CT(R) sl.14 and 10/2017-IT(R) sl.16, inserted by 29/2018-CT(R) and 30/2018-IT(R) from 1 January 2019"
 [entry.params]
 hsn_prefixes = "998525"

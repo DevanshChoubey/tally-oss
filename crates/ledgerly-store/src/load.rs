@@ -145,7 +145,12 @@ pub(crate) fn load_all(
 }
 
 /// Records read from the file per page while loading. The pages are decoded on other threads.
-const LOAD_PAGE: usize = 2000;
+///
+/// A decoded page is one block of memory, given back once the page is applied, between the
+/// vouchers' own blocks that stay: a smaller page leaves smaller gaps that the program still
+/// holds after opening. At 1,000,000 vouchers 500 holds about 19 MB less than 2,000 at its peak,
+/// and opens as fast (round s66).
+const LOAD_PAGE: usize = 500;
 
 /// Pages read ahead of the slowest decoder, per decoding thread: bounds the memory a load takes
 /// beyond the books.
