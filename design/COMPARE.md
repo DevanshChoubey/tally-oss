@@ -1,6 +1,6 @@
 # App against mock
 
-1612 app captures are paired with a mock capture of the same theme and state id. SSIM is 1 for identical images; lower is a bigger difference, and the list runs worst first.
+1615 app captures are paired with a mock capture of the same theme and state id. SSIM is 1 for identical images; lower is a bigger difference, and the list runs worst first.
 
 | Theme | State | SSIM |
 | --- | --- | --- |
@@ -500,6 +500,7 @@
 | dark | sales-invoice.cost-category-pick | 0.6496 |
 | dark | trial-balance.auto-column | 0.6497 |
 | light | balance-sheet.voucher-irn-type | 0.6497 |
+| hc | tds.details-government | 0.6499 |
 | hc | sales-invoice.export | 0.6499 |
 | light | balance-sheet.voucher-ewb-cancel | 0.6499 |
 | light | ai.ask.result | 0.6505 |
@@ -639,6 +640,7 @@
 | dark | profit-and-loss.print-failed | 0.6743 |
 | light | ca.sheet-import | 0.6745 |
 | light | ca.sheet-all-companies | 0.6746 |
+| light | tds.details-government | 0.6749 |
 | dark | bank.brs | 0.6751 |
 | light | gst.gstr1 | 0.6751 |
 | hc | import.wizard-file-imported | 0.6754 |
@@ -654,6 +656,7 @@
 | dark | trial-balance.default | 0.6788 |
 | hc | purchase.reverse-charge-f12-yes | 0.6788 |
 | dark | profit-and-loss.detailed | 0.6792 |
+| dark | tds.details-government | 0.6793 |
 | hc | purchase.reverse-charge | 0.6795 |
 | dark | tds.return | 0.6798 |
 | hc | stock-note.rejection-in | 0.6799 |
@@ -7569,6 +7572,18 @@ SSIM 0.6497
 </tr>
 </table>
 
+## hc / tds.details-government
+
+SSIM 0.6499
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/hc/tds.details-government.webp" width="480" alt="mock hc tds.details-government"></td>
+<td><img src="app-captures/hc/tds.details-government.webp" width="480" alt="app hc tds.details-government"></td>
+</tr>
+</table>
+
 ## hc / sales-invoice.export
 
 SSIM 0.6499
@@ -9237,6 +9252,18 @@ SSIM 0.6746
 </tr>
 </table>
 
+## light / tds.details-government
+
+SSIM 0.6749
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/light/tds.details-government.webp" width="480" alt="mock light tds.details-government"></td>
+<td><img src="app-captures/light/tds.details-government.webp" width="480" alt="app light tds.details-government"></td>
+</tr>
+</table>
+
 ## dark / bank.brs
 
 SSIM 0.6751
@@ -9414,6 +9441,18 @@ SSIM 0.6792
 <tr>
 <td><img src="mock-v2/captures/states/dark/profit-and-loss.detailed.webp" width="480" alt="mock dark profit-and-loss.detailed"></td>
 <td><img src="app-captures/dark/profit-and-loss.detailed.webp" width="480" alt="app dark profit-and-loss.detailed"></td>
+</tr>
+</table>
+
+## dark / tds.details-government
+
+SSIM 0.6793
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/dark/tds.details-government.webp" width="480" alt="mock dark tds.details-government"></td>
+<td><img src="app-captures/dark/tds.details-government.webp" width="480" alt="app dark tds.details-government"></td>
 </tr>
 </table>
 

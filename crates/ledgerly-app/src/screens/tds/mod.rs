@@ -188,6 +188,9 @@ pub struct DetailsForm {
     /// TCS: whether the company is a seller for TCS on the sale of goods in the current
     /// financial year; `None` while not answered.
     pub seller: Option<bool>,
+    /// A Government office: whether it deposits with an income-tax challan (`Some(true)`) or
+    /// without one (`Some(false)`); `None` while not answered.
+    pub government_challan: Option<bool>,
 }
 
 impl Default for DetailsForm {
@@ -215,6 +218,7 @@ impl Default for DetailsForm {
             buyer: None,
             bank: false,
             seller: None,
+            government_challan: None,
         }
     }
 }
@@ -249,6 +253,7 @@ impl DetailsForm {
             buyer: year.and_then(|y| d.buyer_years.get(&y).copied()),
             bank: d.bank,
             seller: year.and_then(|y| d.seller_years.get(&y).copied()),
+            government_challan: d.government_challan,
         }
     }
 }
@@ -478,6 +483,8 @@ enum Cmd {
     SetBank(bool),
     /// A seller answer was clicked (`None`: not answered).
     SetSeller(Option<bool>),
+    /// A Government office's deposit answer was clicked (`None`: not answered).
+    SetGovernmentChallan(Option<bool>),
     /// A buyer's answer for TCS at receipt was clicked on the role form.
     SetSaleOfGoods(ReceiptCollection),
     /// The role form's specified-person answer for 2024-25.
@@ -859,6 +866,7 @@ impl TdsScreen {
             | Cmd::SetBuyer(_)
             | Cmd::SetBank(_)
             | Cmd::SetSeller(_)
+            | Cmd::SetGovernmentChallan(_)
             | Cmd::SetSaleOfGoods(_)
             | Cmd::SetNonFiler(_)
             | Cmd::SetNonFiler2023(_)
@@ -1027,6 +1035,7 @@ impl TdsScreen {
             | Cmd::SetBuyer(_)
             | Cmd::SetBank(_)
             | Cmd::SetSeller(_)
+            | Cmd::SetGovernmentChallan(_)
             | Cmd::SetSaleOfGoods(_)
             | Cmd::SetNonFiler(_)
             | Cmd::SetNonFiler2023(_)
@@ -1070,6 +1079,7 @@ impl TdsScreen {
             Cmd::SetBuyer(buyer) => self.details.buyer = buyer,
             Cmd::SetBank(bank) => self.details.bank = bank,
             Cmd::SetSeller(seller) => self.details.seller = seller,
+            Cmd::SetGovernmentChallan(challan) => self.details.government_challan = challan,
             Cmd::SetSaleOfGoods(collection) => {
                 if let Some(f) = &mut self.role_form {
                     f.pick.sale_of_goods = collection;
@@ -1447,6 +1457,10 @@ impl TdsScreen {
             statement: Box::new(contact),
             // TCS does not ask; a bank's answer is kept for TDS only.
             bank: self.tax == TaxKind::Tds && d.bank,
+            // Asked only of a Government office.
+            government_challan: (d.office == DeductorOffice::Government)
+                .then_some(d.government_challan)
+                .flatten(),
 
             seller_years,
             income_tax: DeductorIncomeTax {

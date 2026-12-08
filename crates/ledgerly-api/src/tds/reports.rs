@@ -279,7 +279,13 @@ impl Api {
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
         };
         let map = duty_map(self, tax)?;
-        let all = deductions(&books, &map, tax, details.office)?;
+        let all = deductions(
+            &books,
+            &map,
+            tax,
+            details.office,
+            details.government_challan,
+        )?;
         let in_quarter = |d: Date| d >= from && d <= to;
 
         // Challans and what they cover.

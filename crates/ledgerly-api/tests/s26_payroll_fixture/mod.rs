@@ -414,6 +414,7 @@ pub fn tds_details() -> DeductorDetails {
         responsible_designation: "Director".to_owned(),
         buyer_years: BTreeMap::new(),
         bank: false,
+        government_challan: None,
         seller_years: BTreeMap::new(),
         income_tax: DeductorIncomeTax::default(),
         statement: Box::new(StatementContact {

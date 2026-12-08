@@ -338,6 +338,7 @@ fn payroll_deductor() -> DeductorDetails {
         buyer_years: std::collections::BTreeMap::new(),
         seller_years: std::collections::BTreeMap::new(),
         bank: false,
+        government_challan: None,
         income_tax: DeductorIncomeTax::default(),
     }
 }

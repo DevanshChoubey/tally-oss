@@ -658,6 +658,7 @@ fn deductor() -> Result<DeductorDetails, SampleError> {
         responsible_designation: "Director".to_owned(),
         buyer_years: BTreeMap::new(),
         bank: false,
+        government_challan: None,
         seller_years: BTreeMap::new(),
         statement: Box::new(StatementContact {
             branch: String::new(),

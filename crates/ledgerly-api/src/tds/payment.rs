@@ -12,7 +12,7 @@ use std::collections::BTreeMap;
 
 use ledgerly_core::{Date, DrCr, LedgerId, Outcome, Paise, SignedAmount, VoucherId};
 use ledgerly_model::{BaseVoucherKind, Books, LedgerLine, Voucher, VoucherMode, VoucherStatus};
-use ledgerly_tds::deposit_due_date;
+use ledgerly_tds::{DeductorOffice, deposit_due_date, government_deposit_due_date};
 use serde::{Deserialize, Serialize};
 
 use super::TaxKind;
@@ -184,12 +184,35 @@ pub(crate) fn duty_map(api: &Api, tax: TaxKind) -> Result<DutyMap, ApiError> {
     Ok(DutyMap { duty, party })
 }
 
+/// The last day to deposit tax deducted or collected on `date`: an office of the Government by
+/// how it deposits (Income-tax Rules 1962 r.30(1) and r.37CA(1); Rules 2026 r.218(1)), refused
+/// while that is not answered; any other office by [`deposit_due_date`].
+fn due_date(
+    date: Date,
+    tcs: bool,
+    office: DeductorOffice,
+    government_challan: Option<bool>,
+) -> Result<Outcome<Date>, ledgerly_tds::TdsError> {
+    match (office, government_challan) {
+        (DeductorOffice::Government, Some(challan)) => {
+            government_deposit_due_date(date, tcs, challan)
+        }
+        (DeductorOffice::Government, None) => Ok(Outcome::unsupported(
+            "Deposit due date for a Government office",
+            "answer in the details whether the office deposits with an income-tax challan or \
+             without one (by book entry)",
+        )),
+        (DeductorOffice::Other, _) => deposit_due_date(date, tcs, office),
+    }
+}
+
 /// Every deduction with what is still pending on it, in date order.
 pub(crate) fn deductions(
     books: &Books,
     map: &DutyMap,
     tax: TaxKind,
-    office: ledgerly_tds::DeductorOffice,
+    office: DeductorOffice,
+    government_challan: Option<bool>,
 ) -> Result<Vec<PendingDeduction>, ApiError> {
     let mut paid: BTreeMap<(VoucherId, LedgerId), Paise> = BTreeMap::new();
     for v in books.vouchers.values().filter(|v| counts(v)) {
@@ -252,7 +275,12 @@ pub(crate) fn deductions(
                 section: section.clone(),
                 deducted: line.amount.amount,
                 pending,
-                due: deposit_due_date(v.date, matches!(tax, TaxKind::Tcs), office)?,
+                due: due_date(
+                    v.date,
+                    matches!(tax, TaxKind::Tcs),
+                    office,
+                    government_challan,
+                )?,
             });
         }
     }
@@ -280,10 +308,16 @@ impl Api {
         };
         let map = duty_map(self, tax)?;
         Ok(Outcome::Value(
-            deductions(&books, &map, tax, details.office)?
-                .into_iter()
-                .filter(|d| !d.pending.is_zero())
-                .collect(),
+            deductions(
+                &books,
+                &map,
+                tax,
+                details.office,
+                details.government_challan,
+            )?
+            .into_iter()
+            .filter(|d| !d.pending.is_zero())
+            .collect(),
         ))
     }
 

@@ -6040,6 +6040,17 @@ fn light_shots() -> Vec<Shot> {
             .press(&[(Key::Num4, NONE)])
             .wait(10)
             .expect("TDS and TCS", None),
+        // Round s61: the office set to Government asks how it deposits the tax.
+        shot("tds.details-government", &[palette])
+            .on(Fixture::Tds)
+            .query("TDS and TCS")
+            .then(&[(Key::Enter, NONE)])
+            .wait(30)
+            .press(&[(Key::Num4, NONE)])
+            .wait(10)
+            .click_named("Government")
+            .wait(10)
+            .expect("TDS and TCS", None),
         // S27: Enter on the fourth ledger by name (Deccan Civil Contractors) opens its role form.
         shot("tds.role", &[palette])
             .on(Fixture::Tds)

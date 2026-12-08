@@ -71,6 +71,7 @@ fn full_details() -> DeductorDetails {
     DeductorDetails {
         buyer_years: BTreeMap::new(),
         bank: false,
+        government_challan: None,
         statement: Box::new(StatementContact {
             branch: "Pune works".to_owned(),
             email: "accounts@fictional.example".to_owned(),

@@ -32,7 +32,7 @@ pub use deduct::{
     CatchUp, DeductionStatus, EarlierCredit, LowerCertificate, RateBasis, TdsInput, TdsWorking,
     deduct_tds,
 };
-pub use due::{DeductorOffice, deposit_due_date};
+pub use due::{DeductorOffice, deposit_due_date, government_deposit_due_date};
 pub use error::TdsError;
 pub use nature::{DeducteeType, DeductorStatus, PayeeAge, TcsNature, TdsNature};
 pub use non_resident::{

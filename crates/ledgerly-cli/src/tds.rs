@@ -169,6 +169,11 @@ pub(crate) struct DeductorArgs {
     /// its own limits for TDS on interest (TDS only).
     #[arg(long, value_enum)]
     bank: Option<YesNo>,
+    /// A Government office: whether it deposits the tax with an income-tax challan (`yes`) or
+    /// without one, by book entry (`no`); due the same day without one, or seven days after the
+    /// month with one (r.30(1), r.37CA(1), r.218(1)).
+    #[arg(long, value_enum)]
+    government_challan: Option<YesNo>,
     /// The financial year, by its first calendar year (2024 for 2024-25), that `--seller`
     /// answers for (TCS only).
     #[arg(long, requires = "seller")]
@@ -222,6 +227,7 @@ impl IncomeTaxArgs {
 struct DeductorAnswers<'a> {
     income_tax: &'a IncomeTaxArgs,
     bank: Option<bool>,
+    government_challan: Option<bool>,
     buyer: Option<(i32, bool)>,
     seller: Option<(i32, bool)>,
 }
@@ -230,6 +236,7 @@ impl DeductorAnswers<'_> {
     fn any(&self) -> bool {
         self.income_tax.any()
             || self.bank.is_some()
+            || self.government_challan.is_some()
             || self.buyer.is_some()
             || self.seller.is_some()
     }
@@ -244,6 +251,9 @@ impl DeductorAnswers<'_> {
         }
         if let Some(bank) = self.bank {
             details.bank = bank;
+        }
+        if let Some(challan) = self.government_challan {
+            details.government_challan = Some(challan);
         }
     }
 }
@@ -281,6 +291,7 @@ fn deductor_answers(a: &DeductorArgs, kind: TaxKind) -> Result<DeductorAnswers<'
     Ok(DeductorAnswers {
         income_tax: &a.income_tax,
         bank: a.bank.map(YesNo::yes),
+        government_challan: a.government_challan.map(YesNo::yes),
         buyer,
         seller,
     })
@@ -850,29 +861,28 @@ fn deductor(a: &DeductorArgs) -> anyhow::Result<ExitCode> {
     let Some(status) = DeductorStatus::from_code(status) else {
         return Ok(refuse("Deductor status", "not a known status code"));
     };
-    let (contact, buyer_years, seller_years, bank, income_tax) =
-        stored.map_or_else(Default::default, |d| {
+    let (contact, buyer_years, seller_years, bank, government_challan, income_tax) = stored
+        .map_or_else(Default::default, |d| {
             (
                 d.statement,
                 d.buyer_years,
                 d.seller_years,
                 d.bank,
+                d.government_challan,
                 d.income_tax,
             )
         });
     let mut details = DeductorDetails {
         tan: tan.clone(),
         status,
-        office: match office {
-            OfficeFlag::Government => DeductorOffice::Government,
-            OfficeFlag::Other => DeductorOffice::Other,
-        },
+        office: office.office(),
         responsible_name: name.clone(),
         responsible_designation: a.designation.clone().unwrap_or_default(),
         buyer_years,
         seller_years,
         statement: contact,
         bank,
+        government_challan,
         income_tax,
     };
     if let Err(code) = a.contact.apply(&mut details.statement) {
@@ -884,6 +894,16 @@ fn deductor(a: &DeductorArgs) -> anyhow::Result<ExitCode> {
     Ok(ExitCode::SUCCESS)
 }
 
+impl OfficeFlag {
+    /// The office the flag names.
+    const fn office(self) -> DeductorOffice {
+        match self {
+            Self::Government => DeductorOffice::Government,
+            Self::Other => DeductorOffice::Other,
+        }
+    }
+}
+
 /// Prints the company's stored details for `kind`.
 fn show_deductor(api: &Api, kind: TaxKind) -> anyhow::Result<()> {
     match api.deductor_details(kind)? {
@@ -893,6 +913,14 @@ fn show_deductor(api: &Api, kind: TaxKind) -> anyhow::Result<()> {
             println!("TAN\t{}", d.tan);
             println!("status\t{}", d.status.code());
             println!("office\t{}", office_code(d.office));
+            if d.office == DeductorOffice::Government {
+                let how = match d.government_challan {
+                    None => "not answered",
+                    Some(true) => "with an income-tax challan",
+                    Some(false) => "without an income-tax challan",
+                };
+                println!("government office deposits\t{how}");
+            }
             println!("responsible person\t{}", d.responsible_name);
             println!("designation\t{}", d.responsible_designation);
             print_income_tax(&d.income_tax);

@@ -23,6 +23,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **TDS to non-residents for financial year 2023-24** (round s61). Sums to a party outside India
   dated 1 April 2023 to 31 March 2024 are deducted at the Finance Act 2023 rates (a foreign
   company's other income 40%), with surcharge and cess, and the Form 27Q return lists them.
+- **Deposit due date of a Government office** (round s61). The TDS and TCS details ask a
+  Government office whether it deposits with an income-tax challan or without one (by book
+  entry); without one the tax is due the same day, with one seven days after the month, March
+  included (r.30(1), r.37CA(1), r.218(1)). Command: `ledgerly tds deductor --government-challan`.
 - **Quarterly statements for financial year 2023-24** (round s61). The Form 26Q and Form 27EQ
   returns and statement files of a 2023-24 quarter are built: Protean's file formats (26Q version
   7.8, 27EQ version 6.9) take any year from 2007-08, and the codes a 2023-24 row takes (remarks U

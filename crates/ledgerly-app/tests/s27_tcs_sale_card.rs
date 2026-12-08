@@ -278,6 +278,7 @@ fn tcs_on_sales(api: &mut ledgerly_api::Api, books: &ledgerly_model::Books) {
         responsible_designation: "Director".to_owned(),
         buyer_years: std::collections::BTreeMap::new(),
         bank: false,
+        government_challan: None,
         statement: Box::default(),
         seller_years: std::collections::BTreeMap::new(),
         income_tax: DeductorIncomeTax::default(),

@@ -153,6 +153,7 @@ pub fn deductor() -> DeductorDetails {
         responsible_designation: "Director".to_owned(),
         buyer_years: std::collections::BTreeMap::new(),
         bank: false,
+        government_challan: None,
         seller_years: BTreeMap::new(),
         statement: Box::default(),
         income_tax: DeductorIncomeTax::default(),
