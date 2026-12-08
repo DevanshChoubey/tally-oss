@@ -207,12 +207,11 @@ fn rupees(r: i64) -> Paise {
 /// CGST = 10,000 x 9% = 900.00; SGST = 900.00; no round-off; invoice total = 11,800.00.
 fn block_for_10000() -> GstBlock {
     let ledger_line = |ledger, amount| ledgerly_model::LedgerLine {
-        ineligible_itc: None,
+        rare: ledgerly_model::LineRare::new(),
         ledger,
         amount,
         bills: Vec::new().into(),
         cost: Vec::new().into(),
-        bank: None,
     };
     GstBlock {
         pack_version: "test-pack".to_owned(),

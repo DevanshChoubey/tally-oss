@@ -115,7 +115,7 @@ fn ledger(id: LedgerId, name: &str, group: GroupId, opening: SignedAmount) -> Le
 
 fn line(ledger: LedgerId, side: DrCr, paise: i64, bills: Vec<BillAllocation>) -> LedgerLine {
     LedgerLine {
-        ineligible_itc: None,
+        rare: ledgerly_model::LineRare::new(),
         ledger,
         amount: SignedAmount {
             amount: Paise::new(paise),
@@ -123,7 +123,6 @@ fn line(ledger: LedgerId, side: DrCr, paise: i64, bills: Vec<BillAllocation>) ->
         },
         bills: bills.into(),
         cost: Vec::new().into(),
-        bank: None,
     }
 }
 

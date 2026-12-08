@@ -48,7 +48,7 @@ fn the_salary_tax_payment_carries_the_chosen_transaction_type() {
     let line = v.ledger_lines.iter().find(|l| l.ledger == BANK).unwrap();
     assert_eq!(line.amount.amount, rs(13_867));
     assert_eq!(
-        line.bank.as_deref(),
+        line.rare.bank.as_ref(),
         Some(&BankAllocation {
             instrument: InstrumentKind::Rtgs,
             instrument_number: Some("SBIN526157".to_owned()),

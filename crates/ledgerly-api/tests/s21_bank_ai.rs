@@ -122,18 +122,21 @@ fn master(id: LedgerId, name: &str, group: GroupId, bank: Option<BankDetails>) -
 
 fn line(ledger: LedgerId, amount: SignedAmount) -> LedgerLine {
     LedgerLine {
-        ineligible_itc: None,
+        rare: ledgerly_model::LineRareFields {
+            bank: (ledger == BANK).then_some(BankAllocation {
+                instrument: InstrumentKind::Neft,
+                instrument_number: None,
+                instrument_date: None,
+                bank_date: None,
+                favouring: None,
+            }),
+            ..ledgerly_model::LineRareFields::EMPTY
+        }
+        .into(),
         ledger,
         amount,
         bills: Vec::new().into(),
         cost: Vec::new().into(),
-        bank: (ledger == BANK).then_some(Box::new(BankAllocation {
-            instrument: InstrumentKind::Neft,
-            instrument_number: None,
-            instrument_date: None,
-            bank_date: None,
-            favouring: None,
-        })),
     }
 }
 
@@ -390,7 +393,7 @@ fn accepting_records_an_ai_suggested_match_and_the_accept() {
         .ledger_lines
         .iter()
         .find(|l| l.ledger == BANK)
-        .and_then(|l| l.bank.as_ref())
+        .and_then(|l| l.rare.bank.as_ref())
         .and_then(|b| b.bank_date);
     assert_eq!(cleared, Some(date!(2026 - 04 - 26)));
     let confirmed = api.bank_matches(statement).unwrap();
@@ -441,7 +444,7 @@ fn a_rejected_suggestion_is_not_asked_again() {
         .ledger_lines
         .iter()
         .find(|l| l.ledger == BANK)
-        .and_then(|l| l.bank.as_ref())
+        .and_then(|l| l.rare.bank.as_ref())
         .and_then(|b| b.bank_date);
     assert_eq!(cleared, None, "a rejected suggestion clears nothing");
 }

@@ -57,7 +57,7 @@ fn every_bank_line_of_the_sample_has_bank_details() {
         .filter(|v| {
             v.ledger_lines
                 .iter()
-                .any(|l| is_bank(&books, l.ledger) && l.bank.is_none())
+                .any(|l| is_bank(&books, l.ledger) && l.rare.bank.is_none())
         })
         .map(|v| v.number.as_deref().unwrap_or_default().to_owned())
         .collect();
@@ -78,7 +78,7 @@ fn the_november_lines_name_the_instrument_the_statement_shows() {
             .ledger_lines
             .iter()
             .find(|l| is_bank(&books, l.ledger))
-            .and_then(|l| l.bank.as_deref())
+            .and_then(|l| l.rare.bank.as_ref())
             .unwrap();
         (bank.instrument, bank.bank_date)
     };
@@ -181,7 +181,7 @@ fn every_sample_company_s_bank_lines_have_bank_details() {
         for v in books.vouchers.values() {
             if v.ledger_lines
                 .iter()
-                .any(|l| is_bank(&books, l.ledger) && l.bank.is_none())
+                .any(|l| is_bank(&books, l.ledger) && l.rare.bank.is_none())
             {
                 missing.push(format!("{name}: {}", v.number.clone().unwrap_or_default()));
             }

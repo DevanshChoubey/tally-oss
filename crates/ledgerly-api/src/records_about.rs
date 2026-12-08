@@ -103,12 +103,11 @@ mod tests {
 
     fn voucher(id: u64, paise: i64) -> Voucher {
         let line = |ledger, amount| LedgerLine {
-            ineligible_itc: None,
+            rare: ledgerly_model::LineRare::new(),
             ledger: LedgerId(ledger),
             amount,
             bills: Vec::new().into(),
             cost: Vec::new().into(),
-            bank: None,
         };
         Voucher {
             id: VoucherId(id),

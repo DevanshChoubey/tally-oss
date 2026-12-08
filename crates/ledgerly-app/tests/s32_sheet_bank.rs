@@ -123,7 +123,7 @@ fn a_sheet_bank_line_needs_its_transaction_type_and_keeps_its_inst_no_and_date()
         .iter()
         .map(|(row, v)| {
             let line = v.ledger_lines.iter().find(|l| l.ledger == bank).unwrap();
-            (*row, line.bank.as_deref().cloned().unwrap())
+            (*row, line.rare.bank.clone().unwrap())
         })
         .collect();
     assert_eq!(details.len(), 2);

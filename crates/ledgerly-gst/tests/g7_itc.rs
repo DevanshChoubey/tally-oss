@@ -253,8 +253,7 @@ fn line(ledger: LedgerId, paise: i64) -> LedgerLine {
         amount: SignedAmount::dr(Paise::new(paise)),
         bills: vec![].into(),
         cost: vec![].into(),
-        bank: None,
-        ineligible_itc: None,
+        rare: ledgerly_model::LineRare::new(),
     }
 }
 
@@ -795,13 +794,13 @@ fn the_invoice_line_overrides_the_masters() {
         inventory_lines: vec![inv_line(ITEM, BY_ITEM)].into(),
         ..purchase(PARTY, BY_ITEM)
     };
-    v.ledger_lines[0].ineligible_itc = Some(false);
+    v.ledger_lines[0].rare.ineligible_itc = Some(false);
     assert_eq!(
         explicit(&v, 0, &company(None), &m),
         ItcEligibility::Eligible
     );
     let mut office = purchase(PARTY, OFFICE);
-    office.ledger_lines[0].ineligible_itc = Some(true);
+    office.ledger_lines[0].rare.ineligible_itc = Some(true);
     assert!(is_ineligible(&explicit(
         &office,
         0,

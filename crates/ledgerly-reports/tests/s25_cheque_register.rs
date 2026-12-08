@@ -123,26 +123,28 @@ fn voucher(c: &Chq) -> Voucher {
         narration: Box::default(),
         ledger_lines: vec![
             LedgerLine {
-                ineligible_itc: None,
+                rare: ledgerly_model::LineRare::new(),
                 ledger: SUPPLIER,
                 amount: other_amt,
                 bills: vec![].into(),
                 cost: vec![].into(),
-                bank: None,
             },
             LedgerLine {
-                ineligible_itc: None,
+                rare: ledgerly_model::LineRareFields {
+                    bank: Some(BankAllocation {
+                        instrument: c.instrument,
+                        instrument_number: Some(c.number.to_owned()),
+                        instrument_date: Some(c.on),
+                        bank_date: c.cleared,
+                        favouring: None,
+                    }),
+                    ..ledgerly_model::LineRareFields::EMPTY
+                }
+                .into(),
                 ledger: c.bank,
                 amount: bank_amt,
                 bills: vec![].into(),
                 cost: vec![].into(),
-                bank: Some(Box::new(BankAllocation {
-                    instrument: c.instrument,
-                    instrument_number: Some(c.number.to_owned()),
-                    instrument_date: Some(c.on),
-                    bank_date: c.cleared,
-                    favouring: None,
-                })),
             },
         ]
         .into(),
@@ -332,7 +334,7 @@ fn a_cheque_with_no_number_leaves_the_available_count_unknown() {
     ];
     let mut b = books(&cheques);
     let v = b.vouchers.get_mut(&VoucherId(2)).unwrap();
-    v.ledger_lines[1].bank.as_mut().unwrap().instrument_number = None;
+    v.ledger_lines[1].rare.bank_mut().unwrap().instrument_number = None;
     let r = value(cheque_register(&b, &params(), &alpha_range()).unwrap());
     let alpha = row(&r, "Alpha Bank");
     let Cell::Unsupported(u) = &alpha[0] else {

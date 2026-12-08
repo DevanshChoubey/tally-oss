@@ -728,8 +728,7 @@ impl Api {
             amount: SignedAmount::cr(working.total_tax),
             bills: Vec::new().into(),
             cost: Vec::new().into(),
-            bank: None,
-            ineligible_itc: None,
+            rare: ledgerly_model::LineRare::new(),
         });
         voucher
             .rare
@@ -900,8 +899,7 @@ impl Api {
                 amount: SignedAmount::cr(working.tax),
                 bills: Vec::new().into(),
                 cost: Vec::new().into(),
-                bank: None,
-                ineligible_itc: None,
+                rare: ledgerly_model::LineRare::new(),
             });
         }
         if let Some(u) = foreign_raised_line_moved(&voucher, raised, raised_before) {

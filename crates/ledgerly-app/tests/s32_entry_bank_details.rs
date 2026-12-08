@@ -87,7 +87,7 @@ fn bank_of(v: &Voucher, ledger: LedgerId) -> ledgerly_model::BankAllocation {
     v.ledger_lines
         .iter()
         .find(|l| l.ledger == ledger)
-        .and_then(|l| l.bank.as_deref())
+        .and_then(|l| l.rare.bank.as_ref())
         .cloned()
         .unwrap_or_else(|| panic!("no bank details on the line: {v:?}"))
 }
@@ -248,7 +248,7 @@ fn a_contra_line_on_a_bank_asks_its_bank_details_after_the_amount() {
         .iter()
         .find(|l| l.amount.side == DrCr::Dr)
         .unwrap();
-    assert!(cash.bank.is_none());
+    assert!(cash.rare.bank.is_none());
 }
 
 /// Enter on a blank transaction type in the bank details is refused with the bank named, and a

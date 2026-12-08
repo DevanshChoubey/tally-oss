@@ -101,12 +101,11 @@ fn group(id: u64, name: &str) -> Group {
 
 fn line(ledger: u64, amount: SignedAmount) -> LedgerLine {
     LedgerLine {
-        ineligible_itc: None,
+        rare: ledgerly_model::LineRare::new(),
         ledger: LedgerId(ledger),
         amount,
         bills: Vec::new().into(),
         cost: Vec::new().into(),
-        bank: None,
     }
 }
 

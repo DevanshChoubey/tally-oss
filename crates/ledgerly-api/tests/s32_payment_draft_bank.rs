@@ -71,13 +71,13 @@ fn a_payment_from_a_bank_ledger_carries_the_chosen_transaction_type() {
         bank_date: None,
         favouring: None,
     };
-    assert_eq!(bank_line.bank.as_deref(), Some(&wanted));
+    assert_eq!(bank_line.rare.bank.as_ref(), Some(&wanted));
     // Only the bank line has bank details.
     assert!(
         v.ledger_lines
             .iter()
             .filter(|l| l.ledger != BANK)
-            .all(|l| l.bank.is_none())
+            .all(|l| l.rare.bank.is_none())
     );
     // The posted voucher keeps them.
     assert!(matches!(
@@ -94,7 +94,7 @@ fn a_payment_from_a_bank_ledger_carries_the_chosen_transaction_type() {
         .iter()
         .find(|l| l.ledger == BANK)
         .unwrap();
-    assert_eq!(line.bank.as_deref(), Some(&wanted));
+    assert_eq!(line.rare.bank.as_ref(), Some(&wanted));
 }
 
 #[test]
@@ -116,7 +116,7 @@ fn a_ledger_outside_the_bank_groups_takes_no_transaction_type() {
     let Outcome::Value(v) = draft(&api, &PaidFrom::ledger(BUILDER)) else {
         panic!("expected a draft");
     };
-    assert!(v.ledger_lines.iter().all(|l| l.bank.is_none()));
+    assert!(v.ledger_lines.iter().all(|l| l.rare.bank.is_none()));
 }
 
 #[test]
@@ -134,7 +134,7 @@ fn a_cheque_keeps_its_number_and_date() {
         .ledger_lines
         .iter()
         .find(|l| l.ledger == BANK)
-        .and_then(|l| l.bank.as_deref())
+        .and_then(|l| l.rare.bank.as_ref())
         .unwrap();
     assert_eq!(bank.instrument, InstrumentKind::Cheque);
     assert_eq!(bank.instrument_number.as_deref(), Some("000117"));
@@ -172,7 +172,7 @@ fn a_ledger_with_bank_details_outside_the_bank_groups_takes_a_transaction_type()
         .find(|l| l.ledger == ledgerly_core::LedgerId(41))
         .unwrap();
     assert_eq!(
-        line.bank.as_ref().map(|b| b.instrument),
+        line.rare.bank.as_ref().map(|b| b.instrument),
         Some(InstrumentKind::Neft)
     );
 }

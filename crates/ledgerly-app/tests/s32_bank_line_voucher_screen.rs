@@ -103,18 +103,21 @@ fn ledger(id: LedgerId, name: &str, kind: ReservedGroup, bank: Option<BankDetail
 
 fn line(ledger: LedgerId, amount: SignedAmount) -> LedgerLine {
     LedgerLine {
-        ineligible_itc: None,
+        rare: ledgerly_model::LineRareFields {
+            bank: (ledger == BANK).then_some(BankAllocation {
+                instrument: InstrumentKind::Neft,
+                instrument_number: None,
+                instrument_date: None,
+                bank_date: None,
+                favouring: None,
+            }),
+            ..ledgerly_model::LineRareFields::EMPTY
+        }
+        .into(),
         ledger,
         amount,
         bills: Vec::new().into(),
         cost: Vec::new().into(),
-        bank: (ledger == BANK).then_some(Box::new(BankAllocation {
-            instrument: InstrumentKind::Neft,
-            instrument_number: None,
-            instrument_date: None,
-            bank_date: None,
-            favouring: None,
-        })),
     }
 }
 

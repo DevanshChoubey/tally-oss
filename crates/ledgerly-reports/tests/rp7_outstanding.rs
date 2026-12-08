@@ -240,12 +240,11 @@ fn alloc(
 
 fn line(ledger: LedgerId, amount: SignedAmount, bills: Vec<BillAllocation>) -> LedgerLine {
     LedgerLine {
-        ineligible_itc: None,
+        rare: ledgerly_model::LineRare::new(),
         ledger,
         amount,
         bills: bills.into(),
         cost: vec![].into(),
-        bank: None,
     }
 }
 

@@ -558,20 +558,18 @@ fn accounting_invoice_uses_the_ledger_rate() {
     let v = Voucher {
         ledger_lines: vec![
             LedgerLine {
-                ineligible_itc: None,
+                rare: ledgerly_model::LineRare::new(),
                 ledger: PARTY,
                 amount: SignedAmount::dr(Paise::new(105_000)),
                 bills: vec![].into(),
                 cost: vec![].into(),
-                bank: None,
             },
             LedgerLine {
-                ineligible_itc: None,
+                rare: ledgerly_model::LineRare::new(),
                 ledger: SALES_LEDGER,
                 amount: SignedAmount::cr(Paise::new(100_000)),
                 bills: vec![].into(),
                 cost: vec![].into(),
-                bank: None,
             },
         ]
         .into(),
@@ -673,12 +671,11 @@ fn unsupported_situations_are_reported_not_guessed() {
 
     let with_cess = Voucher {
         ledger_lines: vec![LedgerLine {
-            ineligible_itc: None,
+            rare: ledgerly_model::LineRare::new(),
             ledger: CESS_LEDGER,
             amount: SignedAmount::cr(Paise::new(100)),
             bills: vec![].into(),
             cost: vec![].into(),
-            bank: None,
         }]
         .into(),
         ..ok.clone()
@@ -696,12 +693,11 @@ fn history_at(from: Date, percent: &str) -> GstHistory {
 
 fn classified_line(ledger: LedgerId, amount: SignedAmount) -> LedgerLine {
     LedgerLine {
-        ineligible_itc: None,
+        rare: ledgerly_model::LineRare::new(),
         ledger,
         amount,
         bills: vec![].into(),
         cost: vec![].into(),
-        bank: None,
     }
 }
 
@@ -1324,12 +1320,11 @@ fn a_supply_under_lut_that_posts_igst_is_unsupported() {
     let m = zero_rated_masters();
     let mut v = to_party(SEZ_PARTY, Some(KARNATAKA), Some("under_lut"));
     v.push_ledger_line(LedgerLine {
-        ineligible_itc: None,
+        rare: ledgerly_model::LineRare::new(),
         ledger: IGST_LEDGER,
         amount: SignedAmount::cr(Paise::new(180_000)),
         bills: vec![].into(),
         cost: vec![].into(),
-        bank: None,
     });
     assert_unsupported(&v, &m, &company_in(KARNATAKA));
 }

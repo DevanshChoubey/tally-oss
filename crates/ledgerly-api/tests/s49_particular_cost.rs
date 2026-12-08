@@ -81,8 +81,7 @@ fn an_accounting_invoice_posts_the_cost_centres_of_its_particular() {
         },
         bills: Vec::new().into(),
         cost: vec![part(RAVI, 6_000), part(MEERA, 4_000)].into(),
-        bank: None,
-        ineligible_itc: None,
+        rare: ledgerly_model::LineRare::new(),
     };
     let mut v = invoice(
         BaseVoucherKind::Sales,

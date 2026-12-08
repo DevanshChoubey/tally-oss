@@ -132,12 +132,11 @@ fn empty_books() -> Books {
 
 fn line(ledger: u64, amount: SignedAmount) -> LedgerLine {
     LedgerLine {
-        ineligible_itc: None,
+        rare: ledgerly_model::LineRare::new(),
         ledger: LedgerId(ledger),
         amount,
         bills: vec![].into(),
         cost: vec![].into(),
-        bank: None,
     }
 }
 

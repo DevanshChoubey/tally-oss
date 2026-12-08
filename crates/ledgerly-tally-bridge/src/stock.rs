@@ -1409,7 +1409,7 @@ pub(crate) fn voucher_stock(
                     ));
                 }
                 out.ledger_lines.push(LedgerLine {
-                    ineligible_itc: None,
+                    rare: ledgerly_model::LineRare::new(),
                     ledger: id,
                     amount: ledgerly_core::SignedAmount {
                         amount: alloc.amount,
@@ -1417,7 +1417,6 @@ pub(crate) fn voucher_stock(
                     },
                     bills: Vec::new().into(),
                     cost: cost.into(),
-                    bank: None,
                 });
                 Some(id)
             }

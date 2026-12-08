@@ -61,7 +61,8 @@ fn cheque_of(
         .iter()
         .filter(|l| {
             l.amount.side == DrCr::Cr
-                && l.bank
+                && l.rare
+                    .bank
                     .as_ref()
                     .is_some_and(|b| b.instrument == InstrumentKind::Cheque)
                 && is_bank(books, l.ledger)
@@ -80,7 +81,7 @@ fn cheque_of(
             ));
         }
     };
-    let Some(bank) = line.bank.as_ref() else {
+    let Some(bank) = line.rare.bank.as_ref() else {
         return Ok(Err("the cheque line has no bank details".to_owned()));
     };
     let Some(date) = bank.instrument_date else {

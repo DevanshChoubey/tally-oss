@@ -1377,7 +1377,7 @@ impl State {
             );
         }
         Ok(LedgerLine {
-            ineligible_itc: None,
+            rare: ledgerly_model::LineRare::new(),
             ledger,
             amount: SignedAmount {
                 amount: entry.amount,
@@ -1385,7 +1385,6 @@ impl State {
             },
             bills: bills.into(),
             cost: cost.into(),
-            bank: None,
         })
     }
 

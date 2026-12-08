@@ -113,12 +113,11 @@ mod tests {
 
     fn line(ledger: LedgerId, amount: SignedAmount) -> LedgerLine {
         LedgerLine {
-            ineligible_itc: None,
+            rare: ledgerly_model::LineRare::new(),
             ledger,
             amount,
             bills: vec![].into(),
             cost: vec![].into(),
-            bank: None,
         }
     }
 

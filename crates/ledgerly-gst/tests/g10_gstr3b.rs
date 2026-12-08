@@ -312,7 +312,7 @@ fn voucher(id: u64, type_id: VoucherTypeId, mode: VoucherMode, on: Date) -> Vouc
 fn line(ledger: LedgerId, paise: i64, credit: bool) -> LedgerLine {
     let amount = Paise::new(paise);
     LedgerLine {
-        ineligible_itc: None,
+        rare: ledgerly_model::LineRare::new(),
         ledger,
         amount: if credit {
             SignedAmount::cr(amount)
@@ -321,7 +321,6 @@ fn line(ledger: LedgerId, paise: i64, credit: bool) -> LedgerLine {
         },
         bills: vec![].into(),
         cost: vec![].into(),
-        bank: None,
     }
 }
 
@@ -1208,7 +1207,7 @@ fn table_5_splits_exempt_nil_and_non_gst_purchases_into_inter_and_intra_state() 
 fn marked_books() -> Books {
     let jan = date!(2026 - 01 - 15);
     let mut marked = ledger_purchase(16, jan, SUPPLIER_KA, PURCHASE18, 1_000_000);
-    marked.ledger_lines.first_mut().unwrap().ineligible_itc = Some(true);
+    marked.ledger_lines.first_mut().unwrap().rare.ineligible_itc = Some(true);
     books_with(vec![
         ledger_purchase(11, jan, SUPPLIER_KA, PURCHASE18, 5_000_000),
         marked,
@@ -1272,7 +1271,7 @@ fn eligible_and_marked_lines_on_one_invoice_whose_rounding_splits_leave_table_4_
     let jan = date!(2026 - 01 - 15);
     let mut v = ledger_purchase(16, jan, SUPPLIER_KA, PURCHASE18, 25);
     let mut marked = line(PURCHASE18, 25, false);
-    marked.ineligible_itc = Some(true);
+    marked.rare.ineligible_itc = Some(true);
     v.push_ledger_line(marked);
     let w = value(&books_with(vec![v]), None);
     assert_eq!(w.itc_all_other, amounts(0, 2, 2));
@@ -1291,7 +1290,7 @@ fn the_portal_4_a_5_is_compared_with_each_invoices_tax_rounded_once_even_when_ta
     let jan = date!(2026 - 01 - 15);
     let mut v = ledger_purchase(16, jan, SUPPLIER_KA, PURCHASE18, 25);
     let mut marked = line(PURCHASE18, 25, false);
-    marked.ineligible_itc = Some(true);
+    marked.rare.ineligible_itc = Some(true);
     v.push_ledger_line(marked);
     let portal = Gstr3bPortalValues {
         outward_taxable_value: Paise::ZERO,

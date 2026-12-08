@@ -540,7 +540,7 @@ fn pay_by_cheque_records_the_cheque_on_the_bank_line() {
         .find(|l| l.ledger == BANK)
         .unwrap()
         .clone();
-    let bank = line.bank.unwrap();
+    let bank = line.rare.bank.clone().unwrap();
     assert_eq!(bank.instrument, ledgerly_model::InstrumentKind::Cheque);
     assert_eq!(bank.instrument_number.as_deref(), Some("000117"));
     assert_eq!(bank.instrument_date, Some(date!(2025 - 09 - 04)));

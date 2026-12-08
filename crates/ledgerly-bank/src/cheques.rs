@@ -157,7 +157,7 @@ pub fn check_leaf(book: &ChequeBook, number: &str, books: &Books) -> Result<(), 
             if line.ledger != book.bank || line.amount.side != DrCr::Cr {
                 continue;
             }
-            let Some(bank) = &line.bank else {
+            let Some(bank) = &line.rare.bank else {
                 continue;
             };
             if bank.instrument != InstrumentKind::Cheque {
@@ -215,7 +215,7 @@ fn reverse_bill(bill: &BillAllocation) -> BillAllocation {
 
 fn reverse_line(line: &LedgerLine) -> LedgerLine {
     LedgerLine {
-        ineligible_itc: None,
+        rare: ledgerly_model::LineRare::new(),
         ledger: line.ledger,
         amount: SignedAmount {
             amount: line.amount.amount,
@@ -223,18 +223,16 @@ fn reverse_line(line: &LedgerLine) -> LedgerLine {
         },
         bills: line.bills.iter().map(reverse_bill).collect(),
         cost: line.cost.clone(),
-        bank: None,
     }
 }
 
 fn plain_line(ledger: LedgerId, amount: SignedAmount) -> LedgerLine {
     LedgerLine {
-        ineligible_itc: None,
+        rare: ledgerly_model::LineRare::new(),
         ledger,
         amount,
         bills: Vec::new().into(),
         cost: Vec::new().into(),
-        bank: None,
     }
 }
 
@@ -278,7 +276,8 @@ fn validate_original(voucher: &Voucher, charges: Paise, date: Date) -> Result<()
 /// The one cheque line of `voucher`.
 fn single_cheque_line(voucher: &Voucher) -> Result<&LedgerLine, BankError> {
     let mut cheque_lines = voucher.ledger_lines.iter().filter(|l| {
-        l.bank
+        l.rare
+            .bank
             .as_ref()
             .is_some_and(|b| b.instrument == InstrumentKind::Cheque)
     });
@@ -332,6 +331,7 @@ pub fn bounce_proposal(
     }
 
     let cheque_no = bank_line
+        .rare
         .bank
         .as_ref()
         .and_then(|b| b.instrument_number.as_deref())

@@ -356,7 +356,7 @@ impl Replay {
             for allocation in voucher
                 .ledger_lines
                 .iter_mut()
-                .filter_map(|line| line.bank.as_mut())
+                .filter_map(|line| line.rare.bank_mut())
             {
                 allocation.bank_date = Some(matched.bank_date);
                 bank_lines = bank_lines.saturating_add(1);
@@ -380,7 +380,7 @@ impl Replay {
             for allocation in voucher
                 .ledger_lines
                 .iter_mut()
-                .filter_map(|line| line.bank.as_mut())
+                .filter_map(|line| line.rare.bank_mut())
             {
                 allocation.bank_date = None;
             }

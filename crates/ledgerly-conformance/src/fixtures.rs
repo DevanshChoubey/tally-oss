@@ -688,12 +688,11 @@ fn base(
 
 fn plain(ledger: LedgerId, amount: SignedAmount) -> LedgerLine {
     LedgerLine {
-        ineligible_itc: None,
+        rare: ledgerly_model::LineRare::new(),
         ledger,
         amount,
         bills: Vec::new().into(),
         cost: Vec::new().into(),
-        bank: None,
     }
 }
 
@@ -718,13 +717,13 @@ fn on_bank(
     on: Date,
 ) -> LedgerLine {
     let mut l = plain(ledger, amount);
-    l.bank = Some(Box::new(BankAllocation {
+    l.rare.bank = Some(BankAllocation {
         instrument: how,
         instrument_number: Some(number.to_owned()),
         instrument_date: Some(on),
         bank_date: None,
         favouring: None,
-    }));
+    });
     l
 }
 

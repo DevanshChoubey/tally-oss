@@ -92,12 +92,11 @@ fn ledger(id: LedgerId, name: &str, kind: ReservedGroup) -> Ledger {
 
 fn line(ledger: LedgerId, amount: SignedAmount) -> LedgerLine {
     LedgerLine {
-        ineligible_itc: None,
+        rare: ledgerly_model::LineRare::new(),
         ledger,
         amount,
         bills: Vec::new().into(),
         cost: Vec::new().into(),
-        bank: None,
     }
 }
 
@@ -622,13 +621,13 @@ fn a_payment_matched_to_a_statement_carries_its_bank_date() {
     );
     for l in &mut first.ledger_lines {
         if l.amount.side == ledgerly_core::DrCr::Cr {
-            l.bank = Some(Box::new(ledgerly_model::BankAllocation {
+            l.rare.bank = Some(ledgerly_model::BankAllocation {
                 instrument: ledgerly_model::InstrumentKind::Neft,
                 instrument_number: None,
                 instrument_date: None,
                 bank_date: Some(date!(2026 - 11 - 02)),
                 favouring: None,
-            }));
+            });
         }
     }
     let second = payment(
@@ -675,13 +674,13 @@ fn a_payment_matched_to_a_statement_line_carries_the_line_number() {
     );
     for l in &mut second.ledger_lines {
         if l.amount.side == ledgerly_core::DrCr::Cr {
-            l.bank = Some(Box::new(ledgerly_model::BankAllocation {
+            l.rare.bank = Some(ledgerly_model::BankAllocation {
                 instrument: ledgerly_model::InstrumentKind::Neft,
                 instrument_number: None,
                 instrument_date: None,
                 bank_date: None,
                 favouring: None,
-            }));
+            });
         }
     }
     let mut api = books("s9_nudge_bankline.ledgerly", vec![first, second]);

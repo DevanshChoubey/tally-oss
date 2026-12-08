@@ -197,7 +197,7 @@ pub use ledgerly_gst::rcm::RcmPayable;
 pub use ledgerly_gst::setoff::SetOff;
 pub use ledgerly_model::{
     AdditionalCost, Address, BomLineKind, Books, Company, EntityKind, Features, JournalSide,
-    NegativeStockPolicy, RareFields, Voucher, VoucherRare,
+    LineRare, LineRareFields, NegativeStockPolicy, RareFields, Voucher, VoucherRare,
 };
 pub use ledgerly_print::pdf::{EDOC_QR_BOX, PageItem, PageLayout, PrintedDocument};
 pub use ledgerly_print::setup::{MAX_COPIES, PageSelection, Paper, PrintSetup};

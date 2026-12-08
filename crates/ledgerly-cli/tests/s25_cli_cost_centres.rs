@@ -100,12 +100,11 @@ fn company() -> Company {
 
 fn line(ledger: LedgerId, amount: SignedAmount, cost: Vec<CostAllocation>) -> LedgerLine {
     LedgerLine {
-        ineligible_itc: None,
+        rare: ledgerly_model::LineRare::new(),
         ledger,
         amount,
         bills: Vec::new().into(),
         cost: cost.into(),
-        bank: None,
     }
 }
 

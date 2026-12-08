@@ -98,26 +98,28 @@ fn receipt() -> Voucher {
         .unwrap()
         .id;
     let bank_line = LedgerLine {
-        ineligible_itc: None,
+        rare: ledgerly_model::LineRareFields {
+            bank: Some(BankAllocation {
+                instrument: InstrumentKind::Neft,
+                instrument_number: None,
+                instrument_date: None,
+                bank_date: None,
+                favouring: None,
+            }),
+            ..ledgerly_model::LineRareFields::EMPTY
+        }
+        .into(),
         ledger: BANK,
         amount: SignedAmount::dr(Paise::new(50_000)),
         bills: Vec::new().into(),
         cost: Vec::new().into(),
-        bank: Some(Box::new(BankAllocation {
-            instrument: InstrumentKind::Neft,
-            instrument_number: None,
-            instrument_date: None,
-            bank_date: None,
-            favouring: None,
-        })),
     };
     let party_line = LedgerLine {
-        ineligible_itc: None,
+        rare: ledgerly_model::LineRare::new(),
         ledger: CUSTOMER,
         amount: SignedAmount::cr(Paise::new(50_000)),
         bills: Vec::new().into(),
         cost: Vec::new().into(),
-        bank: None,
     };
     Voucher {
         id: VoucherId(1),

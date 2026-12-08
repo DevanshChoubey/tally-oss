@@ -709,7 +709,7 @@ fn confirm_bank_match(
         let allocations: Vec<_> = voucher
             .ledger_lines
             .iter()
-            .filter_map(|line| line.bank.as_ref())
+            .filter_map(|line| line.rare.bank.as_ref())
             .collect();
         if allocations.is_empty() {
             return Err(EngineError::Invalid {

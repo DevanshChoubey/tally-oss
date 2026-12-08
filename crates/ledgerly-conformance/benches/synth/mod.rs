@@ -392,12 +392,11 @@ fn voucher(
 ) -> Voucher {
     let (dr, cr, amount) = lines;
     let line = |ledger, side: SignedAmount| LedgerLine {
-        ineligible_itc: None,
+        rare: ledgerly_model::LineRare::new(),
         ledger,
         amount: side,
         bills: Vec::new().into(),
         cost: Vec::new().into(),
-        bank: None,
     };
     Voucher {
         id: VoucherId(id),

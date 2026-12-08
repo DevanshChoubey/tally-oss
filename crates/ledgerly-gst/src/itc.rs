@@ -368,7 +368,7 @@ fn effective_flag(
     company: &Company,
     masters: &Masters,
 ) -> Result<Outcome<Option<bool>>, GstError> {
-    if let Some(flag) = ledger_line.ineligible_itc {
+    if let Some(flag) = ledger_line.rare.ineligible_itc {
         return value(Some(flag));
     }
     let master = supported!(master_flag(v, ledger, masters)?);

@@ -313,12 +313,11 @@ fn dollar_contra(
 ) -> ledgerly_model::Voucher {
     use ledgerly_model::{BaseVoucherKind, LedgerLine, Voucher};
     let line = |ledger, amount| LedgerLine {
-        ineligible_itc: None,
+        rare: ledgerly_model::LineRare::new(),
         ledger,
         amount,
         bills: Vec::new().into(),
         cost: Vec::new().into(),
-        bank: None,
     };
     // derived: $100 at 80 = 8,000.00.
     Voucher {

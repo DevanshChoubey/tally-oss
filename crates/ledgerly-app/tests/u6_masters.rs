@@ -113,12 +113,11 @@ fn voucher_using(ledger: LedgerId) -> Voucher {
         reference_date: None,
         narration: Box::default(),
         ledger_lines: vec![LedgerLine {
-            ineligible_itc: None,
+            rare: ledgerly_model::LineRare::new(),
             ledger,
             amount: SignedAmount::dr(Paise::new(100)),
             bills: Vec::new().into(),
             cost: Vec::new().into(),
-            bank: None,
         }]
         .into(),
         inventory_lines: Vec::new().into(),

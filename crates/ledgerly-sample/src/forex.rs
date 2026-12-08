@@ -128,12 +128,11 @@ fn created_ledger(api: &mut Api, ledger: Ledger) -> Result<LedgerId, SampleError
 
 fn line(ledger: LedgerId, amount: SignedAmount, bills: Vec<BillAllocation>) -> LedgerLine {
     LedgerLine {
-        ineligible_itc: None,
+        rare: ledgerly_model::LineRare::new(),
         ledger,
         amount,
         bills: bills.into(),
         cost: Vec::new().into(),
-        bank: None,
     }
 }
 
@@ -331,12 +330,12 @@ fn post_vouchers(
 /// for, not yet cleared (round s32: the engine matches a voucher to the bank only through them).
 fn by_transfer(mut l: LedgerLine) -> LedgerLine {
     use ledgerly_model::{BankAllocation, InstrumentKind};
-    l.bank = Some(Box::new(BankAllocation {
+    l.rare.bank = Some(BankAllocation {
         instrument: InstrumentKind::Other,
         instrument_number: None,
         instrument_date: None,
         bank_date: None,
         favouring: None,
-    }));
+    });
     l
 }

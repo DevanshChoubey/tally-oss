@@ -880,8 +880,7 @@ impl InvoiceDraft {
                 amount: SignedAmount { amount, side },
                 bills: Vec::new().into(),
                 cost: cost.into(),
-                bank: None,
-                ineligible_itc: None,
+                rare: ledgerly_model::LineRare::new(),
             });
         }
         if lines.is_empty() {

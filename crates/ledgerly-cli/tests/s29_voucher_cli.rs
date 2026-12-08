@@ -146,7 +146,7 @@ fn check_totals_a_voucher_and_says_whether_it_can_be_saved() {
     for l in &mut v.ledger_lines {
         l.bills.clear();
         l.cost.clear();
-        l.bank = None;
+        l.rare.bank = None;
     }
     let json = dir.path().join("v.json");
     std::fs::write(&json, serde_json::to_string(&v).unwrap()).unwrap();

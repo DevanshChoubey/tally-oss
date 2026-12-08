@@ -216,8 +216,7 @@ fn receipt(name: &str, rupees_paise: i64, fx: ForexAmount) -> Voucher {
                 amount: SignedAmount::dr(Paise::new(rupees_paise)),
                 bills: Vec::new().into(),
                 cost: Vec::new().into(),
-                bank: None,
-                ineligible_itc: None,
+                rare: ledgerly_model::LineRare::new(),
             },
             LedgerLine {
                 ledger: PARTY,
@@ -231,8 +230,7 @@ fn receipt(name: &str, rupees_paise: i64, fx: ForexAmount) -> Voucher {
                 }]
                 .into(),
                 cost: Vec::new().into(),
-                bank: None,
-                ineligible_itc: None,
+                rare: ledgerly_model::LineRare::new(),
             },
         ]
         .into(),

@@ -50,8 +50,7 @@ fn line(ledger: u64, amount: SignedAmount) -> LedgerLine {
         amount,
         bills: Vec::new().into(),
         cost: Vec::new().into(),
-        bank: None,
-        ineligible_itc: None,
+        rare: ledgerly_model::LineRare::new(),
     }
 }
 
@@ -102,14 +101,13 @@ fn full() -> Voucher {
     }]
     .into();
     let mut bank = line(1, SignedAmount::cr(Paise::new(1_486_000)));
-    bank.bank = Some(BankAllocation {
+    bank.rare.bank = Some(BankAllocation {
         instrument: InstrumentKind::Neft,
         instrument_number: Some("N123".to_owned()),
         instrument_date: Some(date(12)),
         bank_date: Some(date(13)),
         favouring: None,
-    })
-    .map(Into::into);
+    });
     v.ledger_lines = vec![party, bank].into();
     v.place_of_supply = Some(StateCode::new(29).unwrap());
     v.gst = Some(StoredGst {

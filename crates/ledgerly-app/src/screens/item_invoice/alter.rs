@@ -438,7 +438,7 @@ fn particulars(draft: &mut InvoiceDraft, v: &Voucher, masters: &Masters) -> Resu
             ));
         }
         // Round s49: a particular holds its cost centres.
-        if !line.bills.is_empty() || line.bank.is_some() {
+        if !line.bills.is_empty() || line.rare.bank.is_some() {
             return Err(format!(
                 "the line on '{}' carries bills or bank details, which the invoice screen's particulars do not hold",
                 ledger.name
@@ -509,7 +509,7 @@ fn received_in(
     let Some(ledger) = masters.ledgers.get(&line.ledger) else {
         return Err(no_party_line.to_owned());
     };
-    let plain_line = line.bills.is_empty() && line.cost.is_empty() && line.bank.is_none();
+    let plain_line = line.bills.is_empty() && line.cost.is_empty() && line.rare.bank.is_none();
     if !plain_line || !crate::screens::voucher_entry::is_cash_or_bank(masters, ledger) {
         return Err(no_party_line.to_owned());
     }
