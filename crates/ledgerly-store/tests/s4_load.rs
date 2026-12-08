@@ -83,12 +83,11 @@ fn meta() -> AuditMeta {
 
 fn line(ledger: u64, amount: SignedAmount) -> LedgerLine {
     LedgerLine {
-        ineligible_itc: None,
+        rare: ledgerly_model::LineRare::new(),
         ledger: LedgerId(ledger),
         amount,
         bills: Vec::new().into(),
         cost: Vec::new().into(),
-        bank: None,
     }
 }
 
@@ -385,13 +384,13 @@ fn confirmed_match_sets_bank_date_on_bank_lines_only() {
     let dir = tempfile::tempdir().unwrap();
     let mut store = new_store(dir.path());
     let mut v = two_line(1, date(2026, Month::April, 5), 1_000);
-    v.ledger_lines[0].bank = Some(Box::new(BankAllocation {
+    v.ledger_lines[0].rare.bank = Some(BankAllocation {
         instrument: InstrumentKind::Neft,
         instrument_number: None,
         instrument_date: None,
         bank_date: None,
         favouring: None,
-    }));
+    });
     let matched = BankMatch {
         statement: BankStatementId(1),
         statement_lines: vec![1],
@@ -407,9 +406,9 @@ fn confirmed_match_sets_bank_date_on_bank_lines_only() {
         .unwrap();
     let books = store.load_books(None).unwrap();
     let loaded = books.vouchers.get(&VoucherId(1)).unwrap();
-    let bank = loaded.ledger_lines[0].bank.as_ref().unwrap();
+    let bank = loaded.ledger_lines[0].rare.bank.as_ref().unwrap();
     assert_eq!(bank.bank_date, Some(date(2026, Month::April, 7)));
-    assert!(loaded.ledger_lines[1].bank.is_none());
+    assert!(loaded.ledger_lines[1].rare.bank.is_none());
 }
 
 #[test]
@@ -725,13 +724,13 @@ fn a_removed_match_clears_the_bank_date_of_every_voucher_it_named() {
     let mut store = new_store(dir.path());
     let with_bank = |id: u64, day: u8| {
         let mut v = two_line(id, date(2026, Month::April, day), 1_000);
-        v.ledger_lines[0].bank = Some(Box::new(BankAllocation {
+        v.ledger_lines[0].rare.bank = Some(BankAllocation {
             instrument: InstrumentKind::Neft,
             instrument_number: None,
             instrument_date: None,
             bank_date: None,
             favouring: None,
-        }));
+        });
         v
     };
     let matched = BankMatch {
@@ -763,7 +762,10 @@ fn a_removed_match_clears_the_bank_date_of_every_voucher_it_named() {
     ] {
         for id in [VoucherId(1), VoucherId(2)] {
             let v = books.vouchers.get(&id).unwrap();
-            assert_eq!(v.ledger_lines[0].bank.as_ref().unwrap().bank_date, None);
+            assert_eq!(
+                v.ledger_lines[0].rare.bank.as_ref().unwrap().bank_date,
+                None
+            );
         }
     }
 }

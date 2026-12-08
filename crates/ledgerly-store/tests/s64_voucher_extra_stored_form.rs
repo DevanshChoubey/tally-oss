@@ -48,8 +48,7 @@ fn line(ledger: u64, amount: SignedAmount) -> LedgerLine {
         amount,
         bills: Vec::new().into(),
         cost: Vec::new().into(),
-        bank: None,
-        ineligible_itc: None,
+        rare: ledgerly_model::LineRare::new(),
     }
 }
 

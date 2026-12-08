@@ -349,6 +349,12 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   marked, and keeps the tax lines the other program wrote.
   Round s32 audit: the tag is named above: our own feature, not a missing source; it waits for a
   round.
+  Round s65: not built. Two product pages name the tag, both read 2026-12-09: the XML tags page
+  (help.tallysolutions.com/what-are-the-changes-in-xml-tags/) lists it under the voucher's
+  inventory and ledger entries with the type String, and the GST schema page
+  (help.tallysolutions.com/gst-schema/) lists it by name alone among the voucher's methods.
+  Neither says which values it takes or what each means. Reading it would mean guessing its
+  values, so the voucher stays unmarked as above until a page gives them.
 - **DELIBERATE** the spreadsheet import has no column for a purchase's reverse-charge mark or
   supply date, so a purchase through a ledger set "Applicable for Reverse Charge" is an exception
   ("enter it on the purchase screen"), never saved unmarked. A stock item from a sheet has no GST
@@ -5019,7 +5025,7 @@ end (`/proc/self/status`), and the peak is `time -v`'s maximum resident set, as 
   the same day with this change (two runs; load average 10): 1,000,000 vouchers peak 707 and
   710 MB, 662 and 664 MB after open; open 1.40 s on the quiet run (1.90 s on a busy one); save
   7.0 ms; reports 63 to 74 ms. `s32_voucher_size.rs` holds the new bounds, derived from the types.
-- **NOT MET** memory at 1,000,000 vouchers, 710 MB against 500 MB (815 MB before the lists above). What a two-line voucher of the
+- **NOT MET** memory at 1,000,000 vouchers: peak 502 to 509 MB (10^6 bytes; 479 to 486 MiB) against 500 MB (10^6 bytes, coordinator ruling 2026-12-09) in round s65 (see the round s65 entries below). Before round s65 it was 727 MB (10^6 bytes; 693 MiB), and 835 MB (10^6 bytes) before the lists above; earlier rounds wrote these as 710 and 815 MB, reading `time -v`'s kilobytes (1,024 bytes) as thousands of bytes, and every earlier peak resident figure in this file was read the same way (multiply by 1.024 for 10^6 bytes). What a two-line voucher of the
   bench held before the lists above (each now about two words less per list): the voucher itself (320 bytes with its key), its two lines (about
   190 bytes with the allocator's header), its number (32), two postings (96) and its share of the
   number index and the trail (about 60 bytes). Reaching 500 MB needs about 200 bytes less per
@@ -5114,21 +5120,39 @@ end (`/proc/self/status`), and the peak is `time -v`'s maximum resident set, as 
   counting allocator in a local copy of the bench, never committed; two runs of each build, load
   average 5 to 20 from other users' processes):
 
+  All figures in this table are in 10^6 bytes; the peak resident set is `time -v`'s maximum in
+  kilobytes of 1,024 bytes, shown in 10^6 bytes with MiB after it.
+
   | Build | Live heap after open | Peak live heap | Peak resident set |
   |---|---|---|---|
-  | c2323fd4 (before) | 483 MB | 542 MB | 589 and 587 MB |
-  | rare fields behind one pointer | 427 MB | 486 MB | 534 and 536 MB |
-  | lines as a boxed slice | 419 MB | 478 MB | 531 and 524 MB |
-  | number index from counters | 419 MB | 443 MB | 516 and 515 MB |
-  | number index without a voucher list | 419 MB | 435 MB | 507 and 508 MB |
+  | c2323fd4 (before) | 483 MB | 542 MB | 603 and 601 MB (575 and 573 MiB) |
+  | rare fields behind one pointer | 427 MB | 486 MB | 547 and 549 MB (522 and 524 MiB) |
+  | lines as a boxed slice | 419 MB | 478 MB | 543 and 536 MB (518 and 512 MiB) |
+  | number index from counters | 419 MB | 443 MB | 528 and 528 MB (504 and 503 MiB) |
+  | number index without a voucher list | 419 MB | 435 MB | 519 and 521 MB (495 and 496 MiB) |
+  | a ledger line of 48 bytes (below) | 403 MB | 419 MB | 502, 509, 506 and 504 MB (479, 486, 483 and 481 MiB) |
 
-  Open took 1.07 s to 1.25 s throughout. Still NOT MET (about 508 MB against 500 MB); the peak is
-  now the memory held after open (493 MB resident) and at the end (502 MB), not the work of
-  opening. What the live heap after open holds (419 MB): the vouchers in their lists 152 MB (144
-  bytes and the id each), their ledger lines 112 MB (one block of two 56-byte lines per voucher,
-  128 MB in the allocator), the postings 96 MB (48 bytes each), the number index 30 MB, the trail
-  16 MB and the numbers' text 9 MB (32 MB in the allocator, which takes 32 bytes for each short
-  text).
+  A ledger line's bank details and invoice-level input-credit choice are held together behind one
+  pointer, null while both are empty (`LedgerLine::rare`): the one-byte choice padded every line
+  from 48 bytes to 56, and a line now takes 48 (`s65_voucher_size.rs`). A bank line holds its
+  details inside that block (72 bytes requested where the details alone were 64; both are an
+  80-byte block in the allocator), so it takes no more room; no screen sets the choice, so only
+  an imported line that carries it pays for a block it did not have. The stored and debug forms
+  are unchanged (`ledgerly-store/tests/s65_line_rare_stored_form.rs`, observed on the tree before).
+  Replaying a cancellation no longer makes an empty block for a cancelled voucher.
+
+  **Still NOT MET:** the peak resident set is 502 to 509 MB (10^6 bytes; 479 to 486 MiB) in four
+  of four runs, 2 to 9 MB over the target, with a spread of 7 MB between runs (`time -v`: 490,192
+  to 497,128 kB of 1,024 bytes). The spec (section 8, "Memory < 500 MB") is read in 10^6 bytes
+  (coordinator ruling 2026-12-09). Open took 1.07
+  s to 1.25 s throughout. The peak is now the memory held after open (476 to 483 MB resident)
+  and at the end (484 to 491 MB). What the live heap after open holds (403 MB): the vouchers in
+  their lists 152 MB (144 bytes and the id each), their ledger lines 96 MB (one block of two
+  48-byte lines per voucher, 112 MB in the allocator), the postings 96 MB (48 bytes each), the
+  number index 30 MB, the trail 16 MB and the numbers' text 9 MB (32 MB in the allocator, which
+  takes 32 bytes for each short text). Not built, should more room be wanted: the voucher id is
+  held twice, as the map's key and in the voucher (8 MB), and each short number text takes a
+  32-byte block for about 10 bytes.
 
 ## Round s51: alteration captures against the mock
 

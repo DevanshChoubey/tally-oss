@@ -213,12 +213,11 @@ fn masters() -> Masters {
 
 fn line(ledger: LedgerId, paise: i64) -> LedgerLine {
     LedgerLine {
-        ineligible_itc: None,
+        rare: ledgerly_model::LineRare::new(),
         ledger,
         amount: SignedAmount::dr(Paise::new(paise)),
         bills: vec![].into(),
         cost: vec![].into(),
-        bank: None,
     }
 }
 
@@ -539,7 +538,7 @@ fn reverse_charge_credit_marked_ineligible_is_in_4_a_3_and_reversed_in_4_b_1() {
     //   Legal 50,000.00 at 18%: 4,500.00 + 4,500.00, marked (450,000 paise each).
     //   4(A)(3) = 475,000 each; 4(B)(1) = 450,000 each; 4(C) = 25,000 each.
     let mut fee = legal(2);
-    fee.ledger_lines.first_mut().unwrap().ineligible_itc = Some(true);
+    fee.ledger_lines.first_mut().unwrap().rare.ineligible_itc = Some(true);
     let w = working(vec![gta(1), fee], january());
     let Outcome::Value(itc) = &w.itc_reverse_charge else {
         panic!("4(A)(3) should be worked out: {:?}", w.itc_reverse_charge)

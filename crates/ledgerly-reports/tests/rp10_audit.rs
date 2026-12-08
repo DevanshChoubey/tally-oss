@@ -264,12 +264,11 @@ fn alter_of_an_amount_shows_rupees_and_side_not_raw_paise() {
     // rupee); both lines are debits. Only the line amount differs, so one field is listed, as
     // an amount with its side.
     let line = |paise: i64| LedgerLine {
-        ineligible_itc: None,
+        rare: ledgerly_model::LineRare::new(),
         ledger: LedgerId(1),
         amount: SignedAmount::dr(Paise::new(paise)),
         bills: vec![].into(),
         cost: vec![].into(),
-        bank: None,
     };
     let mut before = voucher(1, 1, date!(2026 - 04 - 10), "n");
     before.ledger_lines = vec![line(10_000)].into();

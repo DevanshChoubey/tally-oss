@@ -69,29 +69,31 @@ fn bank_line(
     cleared: Option<Date>,
 ) -> LedgerLine {
     LedgerLine {
-        ineligible_itc: None,
+        rare: ledgerly_model::LineRareFields {
+            bank: Some(BankAllocation {
+                instrument: InstrumentKind::Neft,
+                instrument_number: instrument_number.map(str::to_string),
+                instrument_date: None,
+                bank_date: cleared,
+                favouring: None,
+            }),
+            ..ledgerly_model::LineRareFields::EMPTY
+        }
+        .into(),
         ledger: BANK,
         amount,
         bills: Vec::new().into(),
         cost: Vec::new().into(),
-        bank: Some(Box::new(BankAllocation {
-            instrument: InstrumentKind::Neft,
-            instrument_number: instrument_number.map(str::to_string),
-            instrument_date: None,
-            bank_date: cleared,
-            favouring: None,
-        })),
     }
 }
 
 fn plain_line(ledger: LedgerId, amount: SignedAmount) -> LedgerLine {
     LedgerLine {
-        ineligible_itc: None,
+        rare: ledgerly_model::LineRare::new(),
         ledger,
         amount,
         bills: Vec::new().into(),
         cost: Vec::new().into(),
-        bank: None,
     }
 }
 
@@ -387,7 +389,7 @@ fn suggestions_never_change_the_books_or_confirm_anything() {
     }
     for v in all.vouchers.values() {
         for l in &v.ledger_lines {
-            assert!(l.bank.as_ref().is_none_or(|b| b.bank_date.is_none()));
+            assert!(l.rare.bank.as_ref().is_none_or(|b| b.bank_date.is_none()));
         }
     }
 }

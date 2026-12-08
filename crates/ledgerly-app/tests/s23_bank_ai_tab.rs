@@ -60,13 +60,13 @@ fn sample(dir: &std::path::Path, tier: AiTier) -> (Api, LedgerId) {
     // here changes nothing and keeps the test independent of the seed.
     for line in &mut receipt.ledger_lines {
         if line.ledger == bank {
-            line.bank = Some(Box::new(BankAllocation {
+            line.rare.bank = Some(BankAllocation {
                 instrument: InstrumentKind::Neft,
                 instrument_number: None,
                 instrument_date: None,
                 bank_date: None,
                 favouring: None,
-            }));
+            });
         }
     }
     let rc: VoucherId = receipt.id;

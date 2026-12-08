@@ -146,12 +146,11 @@ fn ledgers() -> Vec<Ledger> {
 
 fn line(ledger: LedgerId, amount: SignedAmount) -> LedgerLine {
     LedgerLine {
-        ineligible_itc: None,
+        rare: ledgerly_model::LineRare::new(),
         ledger,
         amount,
         bills: Vec::new().into(),
         cost: Vec::new().into(),
-        bank: None,
     }
 }
 

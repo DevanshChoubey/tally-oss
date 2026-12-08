@@ -409,12 +409,12 @@ fn reconciled(books: &Books) -> (VoucherId, ledgerly_core::LedgerId, time::Date)
             let line = v
                 .ledger_lines
                 .iter()
-                .find(|l| l.bank.as_ref().is_some_and(|b| b.bank_date.is_some()))?;
+                .find(|l| l.rare.bank.as_ref().is_some_and(|b| b.bank_date.is_some()))?;
             let opens = matches!(
                 VoucherEntryScreen::alter(books, v.id, fy()),
                 Ok(Outcome::Value(_))
             );
-            let date = line.bank.as_ref()?.bank_date?;
+            let date = line.rare.bank.as_ref()?.bank_date?;
             opens.then_some((v.id, line.ledger, date))
         })
         .unwrap_or_else(|| {
@@ -439,7 +439,7 @@ fn a_reconciled_voucher_s_bank_date_is_never_dropped_by_the_entry_screen() {
         .ledger_lines
         .iter()
         .find(|l| l.ledger == bank)
-        .and_then(|l| l.bank.as_deref())
+        .and_then(|l| l.rare.bank.as_ref())
         .unwrap();
     let other = if then.instrument == ledgerly_model::InstrumentKind::Rtgs {
         ledgerly_model::InstrumentKind::Imps
@@ -456,7 +456,7 @@ fn a_reconciled_voucher_s_bank_date_is_never_dropped_by_the_entry_screen() {
         .ledger_lines
         .iter()
         .find(|l| l.ledger == bank)
-        .and_then(|l| l.bank.as_deref())
+        .and_then(|l| l.rare.bank.as_ref())
         .unwrap();
     assert_eq!(now.instrument, other);
     assert_eq!(now.bank_date, Some(date));
@@ -550,7 +550,7 @@ fn saving_an_altered_reconciled_voucher_asks_to_remove_or_retain_the_bank_date()
     let bank_dates = |v: &ledgerly_model::Voucher| -> Vec<Option<time::Date>> {
         v.ledger_lines
             .iter()
-            .filter_map(|l| l.bank.as_ref().map(|b| b.bank_date))
+            .filter_map(|l| l.rare.bank.as_ref().map(|b| b.bank_date))
             .collect()
     };
     assert_eq!(bank_dates(b.vouchers.get(&id).unwrap()), vec![cleared]);
@@ -660,11 +660,11 @@ fn a_new_mode_keeps_a_reconciled_line_s_instrument_number_without_asking() {
     let line = voucher
         .ledger_lines
         .iter_mut()
-        .find(|l| l.bank.is_some())
+        .find(|l| l.rare.bank.is_some())
         .unwrap();
     let bank = line.ledger;
-    line.bank.as_mut().unwrap().instrument_number = Some("UTR 0208".to_owned());
-    let then = line.bank.as_deref().cloned();
+    line.rare.bank_mut().unwrap().instrument_number = Some("UTR 0208".to_owned());
+    let then = line.rare.bank.clone();
     let then = then.unwrap();
     let other = if then.instrument == ledgerly_model::InstrumentKind::Rtgs {
         ledgerly_model::InstrumentKind::Imps
@@ -682,7 +682,7 @@ fn a_new_mode_keeps_a_reconciled_line_s_instrument_number_without_asking() {
         .ledger_lines
         .iter()
         .find(|l| l.ledger == bank)
-        .and_then(|l| l.bank.as_deref())
+        .and_then(|l| l.rare.bank.as_ref())
         .unwrap();
     assert_eq!(now.instrument, other);
     assert_eq!(now.instrument_number, then.instrument_number);
@@ -753,7 +753,7 @@ fn an_altered_reconciled_voucher_answered_remove_saves_unreconciled() {
     let bank = saved
         .ledger_lines
         .iter()
-        .find_map(|l| l.bank.as_deref().map(|k| (l.amount, k.bank_date)))
+        .find_map(|l| l.rare.bank.as_ref().map(|k| (l.amount, k.bank_date)))
         .unwrap();
     assert_eq!(bank, (SignedAmount::dr(Paise::new(100_200_000)), None));
 }
@@ -808,7 +808,7 @@ fn the_answer_to_the_reconciled_question_holds_for_one_save_only() {
     let kept: Vec<_> = sent
         .ledger_lines
         .iter()
-        .filter_map(|l| l.bank.as_ref().map(|k| k.bank_date))
+        .filter_map(|l| l.rare.bank.as_ref().map(|k| k.bank_date))
         .collect();
     assert_eq!(kept, vec![Some(time::macros::date!(2026 - 05 - 02))]);
 }
@@ -886,10 +886,11 @@ fn a_confirmed_match_is_taken_back_when_its_altered_voucher_is_saved_with_remove
     assert!(!matched(&api), "the match is taken back");
     let saved = books(&api).vouchers.get(&id).cloned().unwrap();
     assert!(
-        saved
-            .ledger_lines
-            .iter()
-            .all(|l| l.bank.as_ref().is_none_or(|k| k.bank_date.is_none()))
+        saved.ledger_lines.iter().all(|l| l
+            .rare
+            .bank
+            .as_ref()
+            .is_none_or(|k| k.bank_date.is_none()))
     );
 }
 

@@ -131,18 +131,21 @@ fn master(id: LedgerId, name: &str, group: GroupId, bank: Option<BankDetails>) -
 
 fn line(ledger: LedgerId, amount: SignedAmount) -> LedgerLine {
     LedgerLine {
-        ineligible_itc: None,
+        rare: ledgerly_model::LineRareFields {
+            bank: (ledger == BANK).then_some(BankAllocation {
+                instrument: InstrumentKind::Neft,
+                instrument_number: None,
+                instrument_date: None,
+                bank_date: None,
+                favouring: None,
+            }),
+            ..ledgerly_model::LineRareFields::EMPTY
+        }
+        .into(),
         ledger,
         amount,
         bills: Vec::new().into(),
         cost: Vec::new().into(),
-        bank: (ledger == BANK).then_some(Box::new(BankAllocation {
-            instrument: InstrumentKind::Neft,
-            instrument_number: None,
-            instrument_date: None,
-            bank_date: None,
-            favouring: None,
-        })),
     }
 }
 
@@ -330,7 +333,7 @@ fn a_withdrawal_posts_a_payment_on_the_line_date_and_matches_it_in_the_same_comm
         .ledger_lines
         .iter()
         .find(|l| l.ledger == BANK)
-        .and_then(|l| l.bank.as_ref())
+        .and_then(|l| l.rare.bank.as_ref())
         .unwrap();
     assert_eq!(bank.bank_date, Some(date!(2026 - 04 - 28)), "cleared");
 }
@@ -545,7 +548,7 @@ fn clearing_the_bank_date_in_an_alteration_removes_the_match_in_the_same_commit(
     let mut v = stored(&api, VoucherId(1));
     for l in &mut v.ledger_lines {
         l.amount.amount = Paise::new(60_000);
-        if let Some(bank) = l.bank.as_mut() {
+        if let Some(bank) = l.rare.bank_mut() {
             bank.bank_date = None;
         }
     }
@@ -565,10 +568,11 @@ fn clearing_the_bank_date_in_an_alteration_removes_the_match_in_the_same_commit(
         SignedAmount::dr(Paise::new(60_000))
     );
     assert!(
-        after
-            .ledger_lines
-            .iter()
-            .all(|l| l.bank.as_ref().is_none_or(|b| b.bank_date.is_none()))
+        after.ledger_lines.iter().all(|l| l
+            .rare
+            .bank
+            .as_ref()
+            .is_none_or(|b| b.bank_date.is_none()))
     );
     // The removed match stays removed when the file is opened again.
     drop(api);
@@ -588,7 +592,7 @@ fn clearing_the_bank_date_alone_also_removes_the_match() {
     confirm_exact(&mut api, statement);
     let mut v = stored(&api, VoucherId(2));
     for l in &mut v.ledger_lines {
-        if let Some(bank) = l.bank.as_mut() {
+        if let Some(bank) = l.rare.bank_mut() {
             bank.bank_date = None;
         }
     }
@@ -611,7 +615,7 @@ fn a_line_freed_by_an_alteration_can_be_matched_again() {
     confirm_exact(&mut api, statement);
     let mut v = stored(&api, VoucherId(2));
     for l in &mut v.ledger_lines {
-        if let Some(bank) = l.bank.as_mut() {
+        if let Some(bank) = l.rare.bank_mut() {
             bank.bank_date = None;
         }
     }
@@ -638,7 +642,7 @@ fn a_line_freed_by_an_alteration_can_be_matched_again() {
         stored(&api, VoucherId(2))
             .ledger_lines
             .iter()
-            .filter_map(|l| l.bank.as_ref())
+            .filter_map(|l| l.rare.bank.as_ref())
             .all(|b| b.bank_date.is_some())
     );
 }
@@ -652,7 +656,7 @@ fn the_edit_log_lists_the_removed_match() {
     confirm_exact(&mut api, statement);
     let mut v = stored(&api, VoucherId(2));
     for l in &mut v.ledger_lines {
-        if let Some(bank) = l.bank.as_mut() {
+        if let Some(bank) = l.rare.bank_mut() {
             bank.bank_date = None;
         }
     }

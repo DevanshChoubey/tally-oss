@@ -10,7 +10,7 @@ use ledgerly_model::validate::LineTotals;
 
 fn line(ledger: u64, paise: i64, side: DrCr) -> LedgerLine {
     LedgerLine {
-        ineligible_itc: None,
+        rare: ledgerly_model::LineRare::new(),
         ledger: LedgerId(ledger),
         amount: SignedAmount {
             amount: Paise::new(paise),
@@ -18,7 +18,6 @@ fn line(ledger: u64, paise: i64, side: DrCr) -> LedgerLine {
         },
         bills: Vec::new().into(),
         cost: Vec::new().into(),
-        bank: None,
     }
 }
 

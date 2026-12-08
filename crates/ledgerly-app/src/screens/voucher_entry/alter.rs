@@ -66,7 +66,7 @@ pub fn alterable(v: &Voucher, kind: EntryKind, books: &Books) -> Outcome<Voucher
         let Some(account) = v.ledger_lines.iter().find(|l| l.amount.side == side) else {
             return Outcome::unsupported(WHAT, "the voucher has no cash or bank account line");
         };
-        if let Some(bank) = &account.bank {
+        if let Some(bank) = &account.rare.bank {
             let text = bank_text(bank);
             mode_text = text.mode;
             inst_no_text = text.inst_no;
@@ -210,7 +210,7 @@ fn refusal(v: &Voucher, kind: EntryKind, masters: &Masters) -> Option<String> {
                 ledger.name
             ));
         }
-        if line.ineligible_itc.is_some() {
+        if line.rare.ineligible_itc.is_some() {
             return Some("a line carries ineligible input tax credit".to_owned());
         }
         // Each part opens with its category (round s33); one not in the masters cannot be shown.
@@ -279,7 +279,7 @@ fn row_of(l: &LedgerLine, masters: &Masters, (v, at): (&Voucher, usize)) -> Draf
         .ledgers
         .get(&l.ledger)
         .is_some_and(|m| m.bank.is_some());
-    if let Some(bank) = l.bank.as_ref().filter(|_| bank_ledger) {
+    if let Some(bank) = l.rare.bank.as_ref().filter(|_| bank_ledger) {
         row.bank = bank_text(bank);
     }
     if !l.bills.is_empty() {
@@ -376,10 +376,10 @@ pub fn merged(stored: &Voucher, built: Voucher) -> Voucher {
         if before.ledger != line.ledger {
             continue;
         }
-        match (line.bank.as_mut(), &before.bank) {
+        match (line.rare.bank_mut(), &before.rare.bank) {
             // A line the draft gives no bank details (its ledger is not a bank account) keeps
             // the stored ones.
-            (None, Some(_)) => line.bank.clone_from(&before.bank),
+            (None, Some(_)) => line.rare.bank.clone_from(&before.rare.bank),
             // The transaction type, Inst No. and Inst date are the draft's; the bank date and the
             // favouring, which the screen does not edit, stay. The product asks Retain or Remove
             // only when the amount or instrument number changes
@@ -494,12 +494,13 @@ pub enum BankDateChoice {
 /// number, or is gone: the change the product asks about on saving.
 pub(super) fn reconciled_change(stored: &Voucher, merged: &Voucher) -> Option<ledgerly_core::Date> {
     stored.ledger_lines.iter().find_map(|before| {
-        let then = before.bank.as_ref()?;
+        let then = before.rare.bank.as_ref()?;
         let date = then.bank_date?;
         let same = merged.ledger_lines.iter().any(|l| {
             l.ledger == before.ledger
                 && l.amount == before.amount
-                && l.bank
+                && l.rare
+                    .bank
                     .as_ref()
                     .is_some_and(|b| b.instrument_number == then.instrument_number)
         });
@@ -515,7 +516,7 @@ pub(super) fn with_bank_choice(
     choice: BankDateChoice,
 ) -> Voucher {
     for line in &mut merged.ledger_lines {
-        let Some(bank) = line.bank.as_mut() else {
+        let Some(bank) = line.rare.bank_mut() else {
             continue;
         };
         bank.bank_date = match choice {
@@ -524,7 +525,7 @@ pub(super) fn with_bank_choice(
                 .ledger_lines
                 .iter()
                 .find(|b| b.ledger == line.ledger)
-                .and_then(|b| b.bank.as_ref())
+                .and_then(|b| b.rare.bank.as_ref())
                 .and_then(|b| b.bank_date),
         };
     }
@@ -539,9 +540,13 @@ pub(super) fn with_bank_choice(
 /// ledger on the line, say) is refused rather than saved unreconciled.
 pub(super) fn dropped_bank_date(stored: &Voucher, merged: &Voucher) -> Option<ledgerly_core::Date> {
     stored.ledger_lines.iter().find_map(|before| {
-        let date = before.bank.as_ref()?.bank_date?;
+        let date = before.rare.bank.as_ref()?.bank_date?;
         let kept = merged.ledger_lines.iter().any(|l| {
-            l.ledger == before.ledger && l.bank.as_ref().is_some_and(|b| b.bank_date == Some(date))
+            l.ledger == before.ledger
+                && l.rare
+                    .bank
+                    .as_ref()
+                    .is_some_and(|b| b.bank_date == Some(date))
         });
         (!kept).then_some(date)
     })

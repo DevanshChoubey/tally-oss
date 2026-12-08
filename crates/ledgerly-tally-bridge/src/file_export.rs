@@ -260,7 +260,7 @@ fn ledger_entry(name: &str, line: &LedgerLine, lost: &mut Vec<&'static str>) -> 
     if !line.cost.is_empty() {
         lost.push("cost-centre allocations");
     }
-    if line.bank.is_some() {
+    if line.rare.bank.is_some() {
         lost.push("bank allocations");
     }
     if line

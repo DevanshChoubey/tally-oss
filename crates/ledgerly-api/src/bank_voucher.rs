@@ -250,18 +250,21 @@ fn lines(
         LineDirection::Deposit => (SignedAmount::dr(amount), SignedAmount::cr(amount)),
     };
     let bank_line = LedgerLine {
-        ineligible_itc: None,
+        rare: ledgerly_model::LineRareFields {
+            bank: Some(BankAllocation {
+                instrument: InstrumentKind::Other,
+                instrument_number: reference,
+                instrument_date: None,
+                bank_date: None,
+                favouring: None,
+            }),
+            ..ledgerly_model::LineRareFields::EMPTY
+        }
+        .into(),
         ledger: bank,
         amount: bank_side,
         bills: Vec::new().into(),
         cost: Vec::new().into(),
-        bank: Some(Box::new(BankAllocation {
-            instrument: InstrumentKind::Other,
-            instrument_number: reference,
-            instrument_date: None,
-            bank_date: None,
-            favouring: None,
-        })),
     };
     let bills = if bill_wise {
         vec![BillAllocation {
@@ -275,12 +278,11 @@ fn lines(
         Vec::new()
     };
     let other_line = LedgerLine {
-        ineligible_itc: None,
+        rare: ledgerly_model::LineRare::new(),
         ledger,
         amount: other_side,
         bills: bills.into(),
         cost: Vec::new().into(),
-        bank: None,
     };
     match direction {
         LineDirection::Withdrawal => vec![other_line, bank_line],
@@ -357,7 +359,8 @@ fn cleared_lines(v: &Voucher) -> Vec<(LedgerId, SignedAmount, Date)> {
         .ledger_lines
         .iter()
         .filter_map(|l| {
-            l.bank
+            l.rare
+                .bank
                 .as_ref()
                 .and_then(|b| b.bank_date)
                 .map(|d| (l.ledger, l.amount, d))

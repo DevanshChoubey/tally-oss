@@ -245,7 +245,7 @@ fn inv_line(
 
 fn cost_line(category_id: u64, centre_id: u64) -> LedgerLine {
     LedgerLine {
-        ineligible_itc: None,
+        rare: ledgerly_model::LineRare::new(),
         ledger: LedgerId(1),
         amount: SignedAmount {
             side: DrCr::Dr,
@@ -258,7 +258,6 @@ fn cost_line(category_id: u64, centre_id: u64) -> LedgerLine {
             amount: Paise::new(1000),
         }]
         .into(),
-        bank: None,
     }
 }
 

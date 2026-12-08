@@ -234,12 +234,11 @@ fn masters() -> Masters {
 
 fn dr(ledger: LedgerId, paise: i64) -> LedgerLine {
     LedgerLine {
-        ineligible_itc: None,
+        rare: ledgerly_model::LineRare::new(),
         ledger,
         amount: SignedAmount::dr(Paise::new(paise)),
         bills: vec![].into(),
         cost: vec![].into(),
-        bank: None,
     }
 }
 

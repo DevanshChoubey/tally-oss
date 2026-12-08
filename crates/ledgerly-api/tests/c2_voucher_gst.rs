@@ -249,7 +249,7 @@ fn ok<T: Debug>(out: Result<Outcome<T>, ApiError>) -> T {
 
 fn line(ledger: LedgerId, side: DrCr, paise: i64) -> LedgerLine {
     LedgerLine {
-        ineligible_itc: None,
+        rare: ledgerly_model::LineRare::new(),
         ledger,
         amount: SignedAmount {
             amount: Paise::new(paise),
@@ -257,7 +257,6 @@ fn line(ledger: LedgerId, side: DrCr, paise: i64) -> LedgerLine {
         },
         bills: Vec::new().into(),
         cost: Vec::new().into(),
-        bank: None,
     }
 }
 

@@ -169,30 +169,32 @@ fn master(
 /// A line on an ordinary ledger, with no bank allocation.
 fn plain(ledger: LedgerId, amount: SignedAmount) -> LedgerLine {
     LedgerLine {
-        ineligible_itc: None,
+        rare: ledgerly_model::LineRare::new(),
         ledger,
         amount,
         bills: Vec::new().into(),
         cost: Vec::new().into(),
-        bank: None,
     }
 }
 
 /// A line on the bank ledger, with a bank allocation that no bank date has been set on.
 fn bank_side(amount: SignedAmount) -> LedgerLine {
     LedgerLine {
-        ineligible_itc: None,
+        rare: ledgerly_model::LineRareFields {
+            bank: Some(BankAllocation {
+                instrument: InstrumentKind::Neft,
+                instrument_number: None,
+                instrument_date: None,
+                bank_date: None,
+                favouring: None,
+            }),
+            ..ledgerly_model::LineRareFields::EMPTY
+        }
+        .into(),
         ledger: BANK,
         amount,
         bills: Vec::new().into(),
         cost: Vec::new().into(),
-        bank: Some(Box::new(BankAllocation {
-            instrument: InstrumentKind::Neft,
-            instrument_number: None,
-            instrument_date: None,
-            bank_date: None,
-            favouring: None,
-        })),
     }
 }
 

@@ -183,7 +183,9 @@ fn count_cheques(
     }
     for v in books.vouchers.values() {
         for line in &v.ledger_lines {
-            let Some(bank) = &line.bank else { continue };
+            let Some(bank) = &line.rare.bank else {
+                continue;
+            };
             let issued = line.amount.side == DrCr::Cr
                 && bank.instrument == InstrumentKind::Cheque
                 && is_bank(books, line.ledger);

@@ -141,12 +141,15 @@ fn cheque_alloc(number: Option<&str>) -> BankAllocation {
 
 fn line(ledger: u64, amount: SignedAmount, bank: Option<BankAllocation>) -> LedgerLine {
     LedgerLine {
-        ineligible_itc: None,
+        rare: ledgerly_model::LineRareFields {
+            bank,
+            ..ledgerly_model::LineRareFields::EMPTY
+        }
+        .into(),
         ledger: LedgerId(ledger),
         amount,
         bills: vec![].into(),
         cost: vec![].into(),
-        bank: bank.map(Box::new),
     }
 }
 
@@ -292,13 +295,13 @@ fn received_cheque_with_same_number_does_not_count() {
 fn non_cheque_instrument_with_same_number_does_not_count() {
     // provenance: derived - a NEFT reference is not a cheque leaf.
     let mut v = payment(1, BANK, "123451");
-    v.ledger_lines[1].bank = Some(Box::new(BankAllocation {
+    v.ledger_lines[1].rare.bank = Some(BankAllocation {
         instrument: InstrumentKind::Neft,
         instrument_number: Some("123451".to_string()),
         instrument_date: None,
         bank_date: None,
         favouring: None,
-    }));
+    });
     let books = books_with(vec![v]);
     assert_eq!(check_leaf(&book(), "123451", &books), Ok(()));
 }
@@ -515,7 +518,7 @@ fn bounce_does_not_copy_the_cheque_instrument() {
     let mut p = bounce_proposal(&v, rs(100), LedgerId(CHARGES), date!(2026 - 05 - 09)).unwrap();
     p.id = VoucherId(8);
     p.status = VoucherStatus::Regular;
-    assert!(p.ledger_lines.iter().all(|l| l.bank.is_none()));
+    assert!(p.ledger_lines.iter().all(|l| l.rare.bank.is_none()));
     let b = ChequeBook::new(LedgerId(BANK), 654_300, 654_399, date!(2026 - 04 - 01)).unwrap();
     let books = books_with(vec![v, p]);
     assert_eq!(check_leaf(&b, "654321", &books), Ok(()));
@@ -683,27 +686,27 @@ fn bounce_rejects_a_date_before_the_voucher() {
 fn bounce_rejects_no_cheque_line_and_two_cheque_lines() {
     // provenance: derived - the reversal is anchored on exactly one cheque line.
     let mut none = receipt();
-    none.ledger_lines[0].bank = None;
+    none.ledger_lines[0].rare.bank = None;
     invalid_field(
         bounce_proposal(&none, rs(1), LedgerId(CHARGES), date!(2026 - 05 - 09)),
         "voucher",
     );
 
     let mut neft = receipt();
-    neft.ledger_lines[0].bank = Some(Box::new(BankAllocation {
+    neft.ledger_lines[0].rare.bank = Some(BankAllocation {
         instrument: InstrumentKind::Neft,
         instrument_number: None,
         instrument_date: None,
         bank_date: None,
         favouring: None,
-    }));
+    });
     invalid_field(
         bounce_proposal(&neft, rs(1), LedgerId(CHARGES), date!(2026 - 05 - 09)),
         "voucher",
     );
 
     let mut two = receipt();
-    two.ledger_lines[1].bank = Some(Box::new(cheque_alloc(Some("1"))));
+    two.ledger_lines[1].rare.bank = Some(cheque_alloc(Some("1")));
     invalid_field(
         bounce_proposal(&two, rs(1), LedgerId(CHARGES), date!(2026 - 05 - 09)),
         "voucher",

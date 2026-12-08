@@ -989,12 +989,15 @@ fn line_of(
         Vec::new()
     };
     Ok(LedgerLine {
-        ineligible_itc: None,
+        rare: ledgerly_model::LineRareFields {
+            bank: bank_of(row, cols, ledger)?,
+            ..ledgerly_model::LineRareFields::EMPTY
+        }
+        .into(),
         ledger: ledger.id,
         amount,
         bills: bills.into(),
         cost: Vec::new().into(),
-        bank: bank_of(row, cols, ledger)?.map(Box::new),
     })
 }
 

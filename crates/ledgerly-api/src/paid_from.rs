@@ -62,13 +62,13 @@ impl PaidFrom {
         // and payroll forms list the banks paid from.
         let bank = ledger.bank.is_some() || crate::cheque_print::is_bank(books, self.ledger);
         let allocation = match (&self.instrument, bank) {
-            (Some(i), true) => Some(Box::new(BankAllocation {
+            (Some(i), true) => Some(BankAllocation {
                 instrument: i.kind,
                 instrument_number: i.number.clone(),
                 instrument_date: i.date,
                 bank_date: None,
                 favouring: None,
-            })),
+            }),
             (None, false) => None,
             (None, true) => {
                 return Err(
@@ -89,8 +89,11 @@ impl PaidFrom {
             amount,
             bills: Vec::new().into(),
             cost: Vec::new().into(),
-            bank: allocation,
-            ineligible_itc: None,
+            rare: ledgerly_model::LineRareFields {
+                bank: allocation,
+                ..ledgerly_model::LineRareFields::EMPTY
+            }
+            .into(),
         })
     }
 }

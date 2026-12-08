@@ -288,12 +288,11 @@ fn voucher(posted: Paise, items: Vec<InventoryLine>, gst: &StoredGst, pos: u8) -
         reference_date: None,
         narration: Box::default(),
         ledger_lines: vec![LedgerLine {
-            ineligible_itc: None,
+            rare: ledgerly_model::LineRare::new(),
             ledger: LedgerId(PARTY),
             amount: SignedAmount::dr(posted),
             bills: vec![].into(),
             cost: vec![].into(),
-            bank: None,
         }]
         .into(),
         inventory_lines: items.into(),
@@ -716,21 +715,19 @@ fn long_text_wraps_without_losing_words() {
 /// Two lines of one tax row each, with the party posting split into a debit and a credit.
 fn party_lines(debit: Paise, credit: Option<Paise>) -> Vec<LedgerLine> {
     let mut lines = vec![LedgerLine {
-        ineligible_itc: None,
+        rare: ledgerly_model::LineRare::new(),
         ledger: LedgerId(PARTY),
         amount: SignedAmount::dr(debit),
         bills: vec![].into(),
         cost: vec![].into(),
-        bank: None,
     }];
     if let Some(c) = credit {
         lines.push(LedgerLine {
-            ineligible_itc: None,
+            rare: ledgerly_model::LineRare::new(),
             ledger: LedgerId(PARTY),
             amount: SignedAmount::cr(c),
             bills: vec![].into(),
             cost: vec![].into(),
-            bank: None,
         });
     }
     lines

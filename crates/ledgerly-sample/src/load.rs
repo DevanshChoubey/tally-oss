@@ -597,12 +597,15 @@ fn typed_line(
     };
     let bank = bank_details(info, field, l, date, cleared)?;
     Ok(LedgerLine {
-        ineligible_itc: None,
+        rare: ledgerly_model::LineRareFields {
+            bank,
+            ..ledgerly_model::LineRareFields::EMPTY
+        }
+        .into(),
         ledger: info.id,
         amount,
         bills: bills.into(),
         cost: Vec::new().into(),
-        bank: bank.map(Box::new),
     })
 }
 
@@ -703,12 +706,11 @@ fn taxed_lines(
         }
     };
     let plain = |ledger: LedgerId, amount: SignedAmount| LedgerLine {
-        ineligible_itc: None,
+        rare: ledgerly_model::LineRare::new(),
         ledger,
         amount,
         bills: Vec::new().into(),
         cost: Vec::new().into(),
-        bank: None,
     };
     let total = breakup
         .total_before_round_off
@@ -800,7 +802,7 @@ fn build_voucher(api: &Api, keys: &Keys, id: u64, v: &VoucherSeed) -> Result<Vou
                     .map_err(|e| value_error(&field, e.to_string()))?;
             }
             let particular = LedgerLine {
-                ineligible_itc: None,
+                rare: ledgerly_model::LineRare::new(),
                 ledger: account,
                 amount: if matches!(kind, BaseVoucherKind::Purchase) {
                     SignedAmount::dr(total_paise)
@@ -809,7 +811,6 @@ fn build_voucher(api: &Api, keys: &Keys, id: u64, v: &VoucherSeed) -> Result<Vou
                 },
                 bills: Vec::new().into(),
                 cost: Vec::new().into(),
-                bank: None,
             };
             let (target, bill) = if let Some(cash) = &v.paid_to {
                 (keys.ledger(&field, cash)?, None)
@@ -818,12 +819,11 @@ fn build_voucher(api: &Api, keys: &Keys, id: u64, v: &VoucherSeed) -> Result<Vou
                 (party, party_bill(party, name))
             };
             let party_line = bill.map(|b| LedgerLine {
-                ineligible_itc: None,
+                rare: ledgerly_model::LineRare::new(),
                 ledger: target.id,
                 amount: b.amount,
                 bills: vec![b].into(),
                 cost: Vec::new().into(),
-                bank: None,
             });
             let lines = taxed_lines(
                 api,
@@ -844,12 +844,11 @@ fn build_voucher(api: &Api, keys: &Keys, id: u64, v: &VoucherSeed) -> Result<Vou
             out.ledger_lines = particulars.clone().into();
             let name = v.reference.as_deref().unwrap_or(&v.number);
             let party_line = party_bill(party, name).map(|b| LedgerLine {
-                ineligible_itc: None,
+                rare: ledgerly_model::LineRare::new(),
                 ledger: party.id,
                 amount: b.amount,
                 bills: vec![b].into(),
                 cost: Vec::new().into(),
-                bank: None,
             });
             out.ledger_lines =
                 taxed_lines(api, keys, &out, kind, (party.id, party_line), particulars)?.into();

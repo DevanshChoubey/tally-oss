@@ -446,12 +446,11 @@ fn build_lines(d: &VoucherDraft, books: &Books, threshold: u16) -> Step<Vec<Ledg
             DrCr::Cr => SignedAmount::cr(*amount),
         };
         lines.push(LedgerLine {
-            ineligible_itc: None,
+            rare: ledgerly_model::LineRare::new(),
             ledger: id,
             amount: signed,
             bills: Vec::new().into(),
             cost: Vec::new().into(),
-            bank: None,
         });
     }
     Ok(lines)

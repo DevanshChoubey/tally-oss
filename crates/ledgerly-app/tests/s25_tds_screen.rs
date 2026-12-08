@@ -269,9 +269,7 @@ fn bank_allocation(app: &AppCtx, number: &'static str) -> Option<ledgerly_model:
             .find(|v| v.number.as_deref() == Some(number))
             .unwrap()
             .clone();
-        v.ledger_lines
-            .iter()
-            .find_map(|l| l.bank.as_deref().cloned())
+        v.ledger_lines.iter().find_map(|l| l.rare.bank.clone())
     });
     loop {
         match ticket.poll() {

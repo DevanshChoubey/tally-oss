@@ -128,12 +128,11 @@ fn tax(id: LedgerId, name: &str, kind: TaxLedgerKind) -> Ledger {
 
 fn line(ledger: LedgerId, amount: SignedAmount) -> LedgerLine {
     LedgerLine {
-        ineligible_itc: None,
+        rare: ledgerly_model::LineRare::new(),
         ledger,
         amount,
         bills: Vec::new().into(),
         cost: Vec::new().into(),
-        bank: None,
     }
 }
 
@@ -2971,13 +2970,13 @@ fn godavari_bank_ai_file(dir: &Path) -> Api {
     receipt.date = date!(2026 - 11 - 14);
     for line in &mut receipt.ledger_lines {
         if line.ledger == bank {
-            line.bank = Some(Box::new(BankAllocation {
+            line.rare.bank = Some(BankAllocation {
                 instrument: InstrumentKind::Neft,
                 instrument_number: None,
                 instrument_date: None,
                 bank_date: None,
                 favouring: None,
-            }));
+            });
         }
     }
     let rc = receipt.id;
@@ -3550,22 +3549,24 @@ fn godavari_cost_paid_file(dir: &Path) -> Api {
             part("Ozar pump house", 6_500),
         ]
         .into(),
-        bank: None,
-        ineligible_itc: None,
+        rare: ledgerly_model::LineRare::new(),
     };
     let bank = LedgerLine {
         ledger: ledger("Saptagiri Commercial Bank A/c"),
         amount: ledgerly_core::SignedAmount::cr(ledgerly_core::Paise::new(650_000)),
         bills: Vec::new().into(),
         cost: Vec::new().into(),
-        bank: Some(Box::new(ledgerly_model::BankAllocation {
-            instrument: ledgerly_model::InstrumentKind::Neft,
-            instrument_number: None,
-            instrument_date: None,
-            bank_date: None,
-            favouring: None,
-        })),
-        ineligible_itc: None,
+        rare: ledgerly_model::LineRareFields {
+            bank: Some(ledgerly_model::BankAllocation {
+                instrument: ledgerly_model::InstrumentKind::Neft,
+                instrument_number: None,
+                instrument_date: None,
+                bank_date: None,
+                favouring: None,
+            }),
+            ..ledgerly_model::LineRareFields::EMPTY
+        }
+        .into(),
     };
     let v = Voucher {
         id: VoucherId(books.vouchers.keys().map(|k| k.0).max().unwrap() + 1),

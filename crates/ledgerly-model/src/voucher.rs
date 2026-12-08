@@ -5,6 +5,7 @@ use ledgerly_core::{
 use serde::{Deserialize, Serialize};
 
 use crate::ledger::TaxLedgerKind;
+use crate::line_rare::{LineRare, LineRareFields};
 use crate::thin_vec::ThinVec;
 use crate::voucher_rare::{RareFields, VoucherRare};
 
@@ -292,7 +293,11 @@ pub enum VoucherMode {
 }
 
 /// One accounting line.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+///
+/// Its bank details and input-credit choice are held together in `rare`, behind one pointer
+/// (round s65). The stored form and the debug form are the same as before: every field under its
+/// own name, in the order of the list below, the rare fields in their old places.
+#[derive(Clone, PartialEq, Eq)]
 pub struct LedgerLine {
     /// Ledger.
     pub ledger: LedgerId,
@@ -303,13 +308,92 @@ pub struct LedgerLine {
     pub bills: ThinVec<BillAllocation>,
     /// Cost centre allocations, held as `bills` is.
     pub cost: ThinVec<CostAllocation>,
-    /// Bank instrument details on bank lines. Held behind a pointer, so a line without them takes
-    /// a pointer's room (round s32); the stored form is the same as a value held in line.
-    pub bank: Option<Box<BankAllocation>>,
-    /// Invoice-level "ineligible for input credit" for this line, as the user set it on the
-    /// invoice. `None` means the master value applies. Only purchase lines use it.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub ineligible_itc: Option<bool>,
+    /// The bank instrument details and the invoice-level input-credit choice (round s65).
+    pub rare: LineRare,
+}
+
+/// A ledger line's stored form, read: every field in its old place (round s65).
+#[derive(Deserialize)]
+struct LineIn {
+    ledger: LedgerId,
+    amount: SignedAmount,
+    bills: ThinVec<BillAllocation>,
+    cost: ThinVec<CostAllocation>,
+    bank: Option<BankAllocation>,
+    #[serde(default)]
+    ineligible_itc: Option<bool>,
+}
+
+/// A ledger line's stored form, written: every field in its old place (round s65). The
+/// input-credit choice is left out while unset, as before.
+#[derive(Serialize)]
+struct LineOut<'a> {
+    ledger: &'a LedgerId,
+    amount: &'a SignedAmount,
+    bills: &'a ThinVec<BillAllocation>,
+    cost: &'a ThinVec<CostAllocation>,
+    bank: &'a Option<BankAllocation>,
+    #[serde(skip_serializing_if = "is_unset_ref")]
+    ineligible_itc: &'a Option<bool>,
+}
+
+#[allow(
+    clippy::ref_option_ref,
+    clippy::trivially_copy_pass_by_ref,
+    reason = "serde's skip_serializing_if passes a reference to the field, itself a reference"
+)]
+fn is_unset_ref(v: &&Option<bool>) -> bool {
+    v.is_none()
+}
+
+impl From<LineIn> for LedgerLine {
+    fn from(l: LineIn) -> Self {
+        LedgerLine {
+            ledger: l.ledger,
+            amount: l.amount,
+            bills: l.bills,
+            cost: l.cost,
+            rare: LineRare::from(LineRareFields {
+                bank: l.bank,
+                ineligible_itc: l.ineligible_itc,
+            }),
+        }
+    }
+}
+
+impl Serialize for LedgerLine {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let rare = self.rare.fields();
+        LineOut {
+            ledger: &self.ledger,
+            amount: &self.amount,
+            bills: &self.bills,
+            cost: &self.cost,
+            bank: &rare.bank,
+            ineligible_itc: &rare.ineligible_itc,
+        }
+        .serialize(serializer)
+    }
+}
+
+impl<'de> Deserialize<'de> for LedgerLine {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        LineIn::deserialize(deserializer).map(LedgerLine::from)
+    }
+}
+
+impl std::fmt::Debug for LedgerLine {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let rare = self.rare.fields();
+        f.debug_struct("LedgerLine")
+            .field("ledger", &self.ledger)
+            .field("amount", &self.amount)
+            .field("bills", &self.bills)
+            .field("cost", &self.cost)
+            .field("bank", &rare.bank)
+            .field("ineligible_itc", &rare.ineligible_itc)
+            .finish()
+    }
 }
 
 /// A bill reference on a line.

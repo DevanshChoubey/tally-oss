@@ -342,7 +342,12 @@ impl Replay {
         voucher.ledger_lines = Box::default();
         voucher.inventory_lines.clear();
         voucher.gst = None;
-        voucher.rare.forex.clear();
+        // Only a voucher that has foreign amounts is changed here, so a cancelled voucher without
+        // them holds no rare fields' block (round s65).
+        if !voucher.rare.forex.is_empty() {
+            voucher.rare.forex.clear();
+            voucher.rare.shrink();
+        }
         Ok(())
     }
 
@@ -356,7 +361,7 @@ impl Replay {
             for allocation in voucher
                 .ledger_lines
                 .iter_mut()
-                .filter_map(|line| line.bank.as_mut())
+                .filter_map(|line| line.rare.bank_mut())
             {
                 allocation.bank_date = Some(matched.bank_date);
                 bank_lines = bank_lines.saturating_add(1);
@@ -380,7 +385,7 @@ impl Replay {
             for allocation in voucher
                 .ledger_lines
                 .iter_mut()
-                .filter_map(|line| line.bank.as_mut())
+                .filter_map(|line| line.rare.bank_mut())
             {
                 allocation.bank_date = None;
             }

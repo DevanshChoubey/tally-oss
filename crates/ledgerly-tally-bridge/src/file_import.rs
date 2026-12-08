@@ -1144,13 +1144,12 @@ fn lines(
             }
         };
         out.push(LedgerLine {
-            ineligible_itc: None,
+            rare: ledgerly_model::LineRare::new(),
             ledger,
             amount,
             bills: bills.into(),
             cost: (stock::line_cost(label, entry, masters).map_err(|e| from_map(label, &e))?)
                 .into(),
-            bank: None,
         });
     }
     Ok((out, dropped))

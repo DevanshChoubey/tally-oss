@@ -562,7 +562,11 @@ impl VoucherDraft {
             Vec::new()
         };
         Ok(Outcome::Value(LedgerLine {
-            ineligible_itc: None,
+            rare: ledgerly_model::LineRareFields {
+                bank: self.bank_allocation(ledger, fy, index, row)?,
+                ..ledgerly_model::LineRareFields::EMPTY
+            }
+            .into(),
             ledger: id,
             amount: SignedAmount {
                 amount,
@@ -574,7 +578,6 @@ impl VoucherDraft {
             } else {
                 Vec::new().into()
             },
-            bank: (self.bank_allocation(ledger, fy, index, row)?).map(Box::new),
         }))
     }
 

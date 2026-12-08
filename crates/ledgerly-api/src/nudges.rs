@@ -516,7 +516,7 @@ fn payment_ref(voucher: &Voucher, lock: Option<Date>) -> PaymentRef {
             .ledger_lines
             .iter()
             .filter(|l| l.amount.side == DrCr::Cr)
-            .find_map(|l| l.bank.as_ref().and_then(|b| b.bank_date)),
+            .find_map(|l| l.rare.bank.as_ref().and_then(|b| b.bank_date)),
         statement_line: None,
     }
 }

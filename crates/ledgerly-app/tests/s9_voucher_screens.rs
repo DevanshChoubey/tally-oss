@@ -275,7 +275,7 @@ fn the_mode_follows_a_bank_account_and_is_kept_on_its_line() {
     else {
         panic!("builds");
     };
-    let bank = v.ledger_lines[0].bank.as_ref().unwrap();
+    let bank = v.ledger_lines[0].rare.bank.as_ref().unwrap();
     assert_eq!(bank.instrument, ledgerly_model::InstrumentKind::Neft);
 }
 

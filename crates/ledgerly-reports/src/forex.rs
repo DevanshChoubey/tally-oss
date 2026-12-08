@@ -666,12 +666,11 @@ pub fn forex_adjustment_of(
 
 fn line(ledger: LedgerId, amount: SignedAmount, bills: Vec<BillAllocation>) -> LedgerLine {
     LedgerLine {
-        ineligible_itc: None,
+        rare: ledgerly_model::LineRare::new(),
         ledger,
         amount,
         bills: bills.into(),
         cost: Vec::new().into(),
-        bank: None,
     }
 }
 

@@ -439,11 +439,11 @@ fn the_salary_tax_payment_asks_the_transaction_type_and_records_it() {
             panic!("books")
         };
         // The payment just posted holds the largest voucher id.
-        books.vouchers.values().max_by_key(|v| v.id).and_then(|v| {
-            v.ledger_lines
-                .iter()
-                .find_map(|l| l.bank.as_deref().cloned())
-        })
+        books
+            .vouchers
+            .values()
+            .max_by_key(|v| v.id)
+            .and_then(|v| v.ledger_lines.iter().find_map(|l| l.rare.bank.clone()))
     });
     let bank = loop {
         match ticket.poll() {

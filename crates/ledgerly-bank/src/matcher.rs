@@ -297,7 +297,7 @@ fn entry_for(v: &Voucher, bank: LedgerId) -> Option<Entry> {
     let mut on_bank = false;
     for line in v.ledger_lines.iter().filter(|l| l.ledger == bank) {
         on_bank = true;
-        if let Some(alloc) = &line.bank {
+        if let Some(alloc) = &line.rare.bank {
             if alloc.bank_date.is_some() {
                 return None;
             }

@@ -260,15 +260,19 @@ fn uncleared_items(books: &Books, ledger: LedgerId, as_of: Date) -> Result<Items
         }
         for line in voucher.ledger_lines.iter().filter(|l| l.ledger == ledger) {
             items.lines_total = items.lines_total.checked_add(line.amount.to_signed()?)?;
-            let bank_date = line.bank.as_ref().and_then(|b| b.bank_date);
+            let bank_date = line.rare.bank.as_ref().and_then(|b| b.bank_date);
             if bank_date.is_some_and(|d| d <= as_of) {
                 continue;
             }
             let item = BrsItem {
                 voucher: voucher.id,
                 date: voucher.date,
-                instrument_number: line.bank.as_ref().and_then(|b| b.instrument_number.clone()),
-                instrument_date: line.bank.as_ref().and_then(|b| b.instrument_date),
+                instrument_number: line
+                    .rare
+                    .bank
+                    .as_ref()
+                    .and_then(|b| b.instrument_number.clone()),
+                instrument_date: line.rare.bank.as_ref().and_then(|b| b.instrument_date),
                 bank_date,
                 amount: line.amount.amount,
             };

@@ -66,25 +66,27 @@ fn bank_line(
     with_allocation: bool,
 ) -> LedgerLine {
     LedgerLine {
-        ineligible_itc: None,
+        rare: ledgerly_model::LineRareFields {
+            bank: (with_allocation.then(|| BankAllocation {
+                instrument: InstrumentKind::Cheque,
+                instrument_number: number.map(str::to_owned),
+                instrument_date: None,
+                bank_date,
+                favouring: None,
+            })),
+            ..ledgerly_model::LineRareFields::EMPTY
+        }
+        .into(),
         ledger: BANK,
         amount,
         bills: Vec::new().into(),
         cost: Vec::new().into(),
-        bank: (with_allocation.then(|| BankAllocation {
-            instrument: InstrumentKind::Cheque,
-            instrument_number: number.map(str::to_owned),
-            instrument_date: None,
-            bank_date,
-            favouring: None,
-        }))
-        .map(Box::new),
     }
 }
 
 fn counter_line(amount: SignedAmount) -> LedgerLine {
     LedgerLine {
-        ineligible_itc: None,
+        rare: ledgerly_model::LineRare::new(),
         ledger: PARTY,
         amount: if amount.side == ledgerly_core::DrCr::Dr {
             SignedAmount::cr(amount.amount)
@@ -93,7 +95,6 @@ fn counter_line(amount: SignedAmount) -> LedgerLine {
         },
         bills: Vec::new().into(),
         cost: Vec::new().into(),
-        bank: None,
     }
 }
 

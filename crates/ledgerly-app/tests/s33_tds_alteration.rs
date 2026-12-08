@@ -220,8 +220,7 @@ fn post_bill(api: &mut Api, rupees: i64) -> VoucherId {
         amount,
         bills: Vec::new().into(),
         cost: Vec::new().into(),
-        bank: None,
-        ineligible_itc: None,
+        rare: ledgerly_model::LineRare::new(),
     };
     let v = Voucher {
         id: VoucherId(0),
@@ -383,8 +382,7 @@ fn plain_line(ledger: ledgerly_core::LedgerId, amount: SignedAmount) -> ledgerly
         amount,
         bills: Vec::new().into(),
         cost: Vec::new().into(),
-        bank: None,
-        ineligible_itc: None,
+        rare: ledgerly_model::LineRare::new(),
     }
 }
 

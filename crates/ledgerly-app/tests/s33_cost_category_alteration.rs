@@ -88,8 +88,7 @@ fn freight_journal(books: &Books) -> Voucher {
         amount,
         bills: Vec::new().into(),
         cost: cost.into(),
-        bank: None,
-        ineligible_itc: None,
+        rare: ledgerly_model::LineRare::new(),
     };
     Voucher {
         id: VoucherId(0),

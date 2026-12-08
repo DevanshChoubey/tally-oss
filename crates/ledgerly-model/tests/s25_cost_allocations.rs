@@ -142,12 +142,11 @@ fn alloc(category: CostCategoryId, centre: CostCentreId, paise: i64) -> CostAllo
 /// A journal of Travel Dr 1,000.00 / Cash Cr 1,000.00 with `cost` on the Travel line.
 fn journal(cost: Vec<CostAllocation>) -> Voucher {
     let line = |ledger, amount, cost| LedgerLine {
-        ineligible_itc: None,
+        rare: ledgerly_model::LineRare::new(),
         ledger,
         amount,
         bills: vec![].into(),
         cost,
-        bank: None,
     };
     Voucher {
         id: VoucherId(1),

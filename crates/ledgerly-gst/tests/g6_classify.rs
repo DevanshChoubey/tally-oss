@@ -285,12 +285,11 @@ fn with_option(mut v: Voucher, option: &str) -> Voucher {
 
 fn ledger_line(ledger: LedgerId, paise: i64) -> LedgerLine {
     LedgerLine {
-        ineligible_itc: None,
+        rare: ledgerly_model::LineRare::new(),
         ledger,
         amount: SignedAmount::cr(Paise::new(paise)),
         bills: vec![].into(),
         cost: vec![].into(),
-        bank: None,
     }
 }
 
@@ -433,20 +432,18 @@ fn receipt_voucher(bills: Vec<BillAllocation>, party_line_side_cr: bool) -> Vouc
     Voucher {
         ledger_lines: vec![
             LedgerLine {
-                ineligible_itc: None,
+                rare: ledgerly_model::LineRare::new(),
                 ledger: BANK,
                 amount: SignedAmount::dr(Paise::new(500_000)),
                 bills: vec![].into(),
                 cost: vec![].into(),
-                bank: None,
             },
             LedgerLine {
-                ineligible_itc: None,
+                rare: ledgerly_model::LineRare::new(),
                 ledger: PARTY,
                 amount,
                 bills: bills.into(),
                 cost: vec![].into(),
-                bank: None,
             },
         ]
         .into(),

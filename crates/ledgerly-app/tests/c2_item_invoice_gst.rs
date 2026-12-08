@@ -319,12 +319,11 @@ fn the_screen_gets_its_tax_block_from_the_worker_and_accept_posts() {
         .collect();
     assert_eq!(heads, vec![("CGST", rupees(900)), ("SGST", rupees(900))]);
     let line = |ledger, side, amount| LedgerLine {
-        ineligible_itc: None,
+        rare: ledgerly_model::LineRare::new(),
         ledger,
         amount: SignedAmount { amount, side },
         bills: Vec::new().into(),
         cost: Vec::new().into(),
-        bank: None,
     };
     assert_eq!(
         block.ledger_lines,
