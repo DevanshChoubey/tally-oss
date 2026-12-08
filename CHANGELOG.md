@@ -461,6 +461,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **A 2B record under reverse charge takes no IMS action** (round s66). Reverse-charge records are
+  not part of IMS, but the 2B and IMS tab offered Accept, Reject and Pending on one and counted it
+  as having no action, on the tab and on Home. The row is now compared with the books as before,
+  shows "Reverse charge: not part of IMS", offers no action and is not counted.
 - **A TCS statement never files a buyer outside India as resident** (round s63). Every Form 27EQ
   and Form 143 row was written as resident; a buyer whose address names another country is now
   refused with its name, because the file then asks whether it has a permanent establishment in

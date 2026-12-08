@@ -4434,6 +4434,9 @@ enum ScriptedFile {
     /// The sample's November 2B file with another company's GSTIN as its recipient, so the engine
     /// refuses it (the mock's `recon-error`).
     TwoBForAnotherGstin,
+    /// The sample's November 2B file with one more record, SR/77 from a GTA in Gujarat marked
+    /// reverse charge (the mock's `gst.recon-reverse-charge`).
+    TwoBWithReverseChargeRecord,
     /// The fictional masters file of `tests/s22_import_file.rs`: two new ledgers and one whose
     /// group is in neither the company nor the file (the mock's `import.file-imported`).
     LedgersFromOldApp,
@@ -4482,6 +4485,27 @@ impl ScriptedFile {
                 );
                 let path = dir.join("gstr2b-nov-2026-other.json");
                 std::fs::write(&path, other).unwrap();
+                path
+            }
+            ScriptedFile::TwoBWithReverseChargeRecord => {
+                let mut doc: serde_json::Value =
+                    serde_json::from_str(ledgerly_sample::GSTR2B_NOVEMBER).unwrap();
+                let ctin = format!(
+                    "24ZZZZZ0005Z1Z{}",
+                    gstin_check_character("24ZZZZZ0005Z1Z").unwrap()
+                );
+                doc["data"]["docdata"]["b2b"]
+                    .as_array_mut()
+                    .unwrap()
+                    .push(serde_json::json!({
+                        "ctin": ctin, "trdnm": "Sabarmati Roadways", "supprd": "112026",
+                        "inv": [{"inum": "SR/77", "typ": "R", "dt": "12-11-2026", "val": 12600,
+                                 "pos": "27", "rev": "Y", "itcavl": "Y",
+                                 "items": [{"num": 1, "rt": 5, "txval": 12000, "igst": 600,
+                                            "cgst": 0, "sgst": 0, "cess": 0}]}]
+                    }));
+                let path = dir.join("gstr2b-nov-2026-rcm.json");
+                std::fs::write(&path, serde_json::to_string(&doc).unwrap()).unwrap();
                 path
             }
             ScriptedFile::LedgersFromOldApp => {
@@ -7059,6 +7083,18 @@ fn light_shots() -> Vec<Shot> {
             .press(&[(Key::Enter, NONE)])
             .seek("KP/2205")
             .expect("GST returns", Some("KP/2205")),
+        // Round s66: the sample's 2B file again with SR/77 under reverse charge (Ctrl+O). The
+        // actions already recorded stay; SR/77 takes none (GSTN IMS FAQ 8 and 17).
+        shot(
+            "gst.recon-reverse-charge",
+            &[(Key::G, NONE), (Key::Num3, NONE)],
+        )
+        .expect("GST returns", None)
+        .script_file(ScriptedFile::TwoBWithReverseChargeRecord)
+        .press(&[(Key::O, Modifiers::COMMAND)])
+        .wait(60)
+        .seek("SR/77")
+        .expect("GST returns", Some("SR/77")),
         shot("masters.ledgers", &[(Key::M, NONE)]),
         // The export state's sales ledger and buyer, altered as the party detail is: the nature
         // of transaction in the GST details, and the party's Country.

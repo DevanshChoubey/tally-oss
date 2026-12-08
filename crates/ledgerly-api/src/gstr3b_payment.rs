@@ -90,7 +90,9 @@ pub struct Gstr3bPayment {
 
 impl Gstr3bPayment {
     /// Everything payable in cash: the set-off's cash and the reverse-charge tax, the heads
-    /// added.
+    /// added. Each cell (a head's other-than-reverse-charge or reverse-charge figure) is rounded
+    /// on its own (s.170), as the portal shows them as separate cells; this is the sum of the
+    /// rounded cells, not a challan amount.
     ///
     /// # Errors
     /// [`ApiError`] on overflow.
@@ -165,10 +167,12 @@ fn tally_ims(
             continue;
         };
         // Reverse-charge records are not part of IMS (GSTN IMS FAQ 8 and 17); their credit is
-        // the books' 4(A)(3).
+        // the books' 4(A)(3). An action on one is refused when recorded, but a company file
+        // written before that refusal can still hold one, so it is skipped here too.
         // A document whose file does not say: credit from it is not used (an accepted one
         // refuses the payment); with no action it is shown apart as before, as it is never used.
-        match (doc.reverse_charge, row.action) {
+        // The no-action count below is the one `Gstr2bRow::awaits_ims_action` gives Home.
+        match (row.reverse_charge, row.action) {
             (Some(true), _) => continue,
             (None, Some(ImsAction::Accept)) => {
                 return Ok(unsupported(
@@ -249,7 +253,8 @@ fn month_of(day: ledgerly_core::Date) -> Option<Period> {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HomeGst {
     /// The tax payable in cash for the month (GSTR-3B 6.1: after the credit accepted in IMS and the
-    /// reverse-charge credit, with the reverse-charge tax in cash).
+    /// reverse-charge credit, with the reverse-charge tax in cash): [`Gstr3bPayment::cash_total`],
+    /// the sum of the rounded cells, not a challan amount.
     pub cash_payable: Outcome<Paise>,
     /// How many 2B records have no IMS action; `None` when there is no 2B file or the return
     /// was marked filed.
@@ -376,7 +381,8 @@ impl Api {
         }))
     }
 
-    /// How many documents of the period's 2B file have no IMS action, `None` when there is no
+    /// How many documents of the period's 2B file that are part of IMS have no IMS action (a
+    /// document marked reverse charge is not, GSTN IMS FAQ 8 and 17), `None` when there is no
     /// file or GSTR-3B for the period was marked filed (then the actions are final).
     ///
     /// # Errors
@@ -393,7 +399,7 @@ impl Api {
         if rec.file_name.is_none() || rec.filed_on.is_some() {
             return Ok(Outcome::Value(None));
         }
-        let count = rec.rows.iter().filter(|r| r.action.is_none()).count();
+        let count = rec.rows.iter().filter(|r| r.awaits_ims_action()).count();
         Ok(Outcome::Value(Some(count)))
     }
 }

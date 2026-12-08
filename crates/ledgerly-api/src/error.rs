@@ -189,6 +189,17 @@ pub enum ApiError {
         /// The document number.
         doc_number: String,
     },
+    /// The 2B document is marked reverse charge, and reverse-charge records are not part of IMS
+    /// (GSTN IMS FAQ 8 and 17), so no IMS action can be taken on it. Nothing was recorded.
+    #[error(
+        "2B document {doc_number} from {supplier_gstin} is under reverse charge, which is not part of IMS, so it takes no IMS action"
+    )]
+    ImsReverseChargeRecord {
+        /// The supplier's GSTIN.
+        supplier_gstin: String,
+        /// The document number.
+        doc_number: String,
+    },
     /// The AI activity log could not be written to the chosen file.
     #[error("the AI activity log could not be written to {}: {source}", path.display())]
     AiLogWrite {

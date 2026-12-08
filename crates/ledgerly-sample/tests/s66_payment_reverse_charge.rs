@@ -171,7 +171,14 @@ fn reverse_charge_tax_is_paid_in_cash_and_its_credit_joins_the_set_off() {
     // IGST credit pays IGST: 20,370.00 - 11,520.00 = 8,850.00 left. CGST credit pays CGST:
     // 15,323.65 - 250.25 = 15,073.40; SGST likewise 15,073.40. s.170: 8,850.00, 15,073.00,
     // 15,073.00. 3.1(d) in cash, each head rounded: 250.25 -> 250.00 CGST and SGST.
-    // Total cash 8,850 + 15,073 + 15,073 + 250 + 250 = 39,496.00.
+    // Each of these is its own cell: the GSTN user manual "Create and Submit GSTR-3B"
+    // (tutorial.gst.gov.in/userguide/returns/Create_and_Submit_GSTR3B.htm, read 2026-12-09)
+    // shows, for each tax head, "Net Tax Payable - Reverse charge and supplies made u/s 9(5)"
+    // beside "Net Tax Payable - Other than reverse charge", and says reverse charge liabilities
+    // "can be paid off only through balance available in the cash ledger". Rounding (s.170) is
+    // per cell; the page says nothing of rounding across the two cells of a head.
+    // The total shown is the sum of the rounded cells, not a challan amount:
+    // 8,850 + 15,073 + 15,073 + 250 + 250 = 39,496.00.
     let (_d, mut api) = sample();
     with_gta_purchase(&mut api);
     let p = value(api.gstr3b_payment(&gstin(), november()));
@@ -194,9 +201,10 @@ fn reverse_charge_tax_is_paid_in_cash_and_its_credit_joins_the_set_off() {
 #[test]
 fn a_2b_record_under_reverse_charge_is_not_counted_as_ims_credit() {
     // provenance: derived. The sample's 2B file with one more record, from a registered GTA in
-    // Gujarat marked reverse charge ("rev": "Y"), IGST 600.00, accepted by the user. It is not
-    // part of IMS, so neither the accepted credit (still KP/2231's IGST 11,520.00) nor the
-    // no-action count (still 3) changes, and the cash stays 39,498.00 (s16_payment.rs).
+    // Gujarat marked reverse charge ("rev": "Y"), IGST 600.00. It is not part of IMS, so the user
+    // cannot accept it (round s66, second change: the action is refused), and neither the
+    // accepted credit (still KP/2231's IGST 11,520.00) nor the no-action count (still 3) changes,
+    // and the cash stays 39,498.00 (s16_payment.rs).
     let (_d, mut api) = sample();
     let json = include_str!("../assets/gstr2b-nov-2026.json");
     let mut doc: serde_json::Value = serde_json::from_str(json).unwrap();
@@ -217,8 +225,10 @@ fn a_2b_record_under_reverse_charge_is_not_counted_as_ims_credit() {
         .push(rcm);
     let text = serde_json::to_string(&doc).unwrap();
     value(api.import_gstr2b(&gstin(), november(), "gstr2b-nov-2026-rcm.json", &text));
-    api.set_ims_action(&gstin(), november(), &ctin, "SR/77", ImsAction::Accept)
-        .unwrap();
+    assert!(matches!(
+        api.set_ims_action(&gstin(), november(), &ctin, "SR/77", ImsAction::Accept),
+        Err(ledgerly_api::ApiError::ImsReverseChargeRecord { .. })
+    ));
     let p = value(api.gstr3b_payment(&gstin(), november()));
     assert_eq!(p.credit_accepted.integrated, paise(11_520, 0));
     assert_eq!(p.no_action_documents, 3);
@@ -291,4 +301,72 @@ fn a_2b_record_with_no_action_that_does_not_say_whether_it_is_reverse_charge_is_
     let p = value(api.gstr3b_payment(&gstin(), november()));
     assert_eq!(p.no_action_documents, 4);
     assert_eq!(p.cash_total().unwrap(), paise(39_498, 0));
+}
+
+/// The sample's 2B file with one more record, SR/77 from a registered GTA in Gujarat marked
+/// reverse charge ("rev": "Y"), IGST 600.00, imported for November. Returns the GTA's GSTIN.
+fn import_with_reverse_charge_record(api: &mut Api) -> String {
+    let json = include_str!("../assets/gstr2b-nov-2026.json");
+    let mut doc: serde_json::Value = serde_json::from_str(json).unwrap();
+    let ctin = format!(
+        "24ZZZZZ0005Z1Z{}",
+        ledgerly_core::gstin_check_character("24ZZZZZ0005Z1Z").unwrap()
+    );
+    let rcm = serde_json::json!({
+        "ctin": ctin, "trdnm": "Sabarmati Roadways", "supprd": "112026",
+        "inv": [{"inum": "SR/77", "typ": "R", "dt": "12-11-2026", "val": 12000, "pos": "27",
+                 "rev": "Y", "itcavl": "Y",
+                 "items": [{"num": 1, "rt": 5, "txval": 12000, "igst": 600, "cgst": 0,
+                            "sgst": 0, "cess": 0}]}]
+    });
+    doc["data"]["docdata"]["b2b"]
+        .as_array_mut()
+        .unwrap()
+        .push(rcm);
+    let text = serde_json::to_string(&doc).unwrap();
+    value(api.import_gstr2b(&gstin(), november(), "gstr2b-nov-2026-rcm.json", &text));
+    ctin
+}
+
+#[test]
+fn home_s_no_action_count_leaves_out_a_reverse_charge_record() {
+    // provenance: derived. GSTN IMS FAQ 8 and 17: a record under reverse charge is not part of
+    // IMS, so it has no IMS action to take. The sample's 2B file has 3 records with no action
+    // (s16_payment.rs); SR/77 adds none. Home's count and the payment's count agree.
+    let (_d, mut api) = sample();
+    import_with_reverse_charge_record(&mut api);
+    let p = value(api.gstr3b_payment(&gstin(), november()));
+    assert_eq!(p.no_action_documents, 3);
+    assert_eq!(
+        value(api.ims_no_action_count(&gstin(), november())),
+        Some(3)
+    );
+    // The record is still compared with the books (it flows to 2B), marked as outside IMS.
+    let rec = value(api.gstr2b_reconciliation(&gstin(), november()));
+    let row = rec.rows.iter().find(|r| r.doc_number == "SR/77").unwrap();
+    assert_eq!(row.reverse_charge, Some(true));
+    assert!(!row.in_ims());
+    assert!(
+        rec.rows
+            .iter()
+            .filter(|r| r.doc_number != "SR/77")
+            .all(ledgerly_api::Gstr2bRow::in_ims)
+    );
+}
+
+#[test]
+fn no_ims_action_can_be_recorded_on_a_reverse_charge_record() {
+    // provenance: derived. GSTN IMS FAQ 8 and 17: RCM records are not part of IMS. Accept,
+    // Reject and Pending are all refused and nothing is recorded.
+    let (_d, mut api) = sample();
+    let ctin = import_with_reverse_charge_record(&mut api);
+    for action in [ImsAction::Accept, ImsAction::Reject, ImsAction::Pending] {
+        assert!(
+            matches!(
+                api.set_ims_action(&gstin(), november(), &ctin, "SR/77", action),
+                Err(ledgerly_api::ApiError::ImsReverseChargeRecord { .. })
+            ),
+            "{action:?} was recorded"
+        );
+    }
 }

@@ -1855,6 +1855,13 @@
    "description": "GSTR-3B for October is filed, so IMS actions for October are final and read-only."
   },
   {
+   "id": "gst.recon-reverse-charge",
+   "kind": "happy",
+   "hash": "screen=gst&state=recon-reverse-charge",
+   "title": "2B record under reverse charge",
+   "description": "The 2B file has a record marked reverse charge (SR/77, a GTA). Reverse-charge records are not part of IMS (GSTN IMS FAQ 8 and 17): the row is still compared with the books, but shows Reverse charge in place of an IMS action, offers no Accept, Reject or Pending, and is not counted as no action."
+  },
+  {
    "id": "bank.default",
    "kind": "happy",
    "hash": "screen=bank&state=default",

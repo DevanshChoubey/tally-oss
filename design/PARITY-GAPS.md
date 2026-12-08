@@ -449,9 +449,13 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   that table's reason. Home's GST cash payable includes the row. Tests:
   `ledgerly-sample/tests/s66_payment_reverse_charge.rs`, `ledgerly-app/tests/s16_gst_3b.rs`; mock
   `gst.gstr3b` (the row, nil in November).
-- **FIX** the 2B and IMS tab still offers Accept, Reject and Pending on a record marked reverse
-  charge, which IMS does not hold (FAQ 8 and 17 above); the payment ignores the action, but the
-  tab's and Home's no-action count (`ims_no_action_count`) still counts such a record.
+- **FIXED** (round s66) a 2B record marked reverse charge, which IMS does not hold (FAQ 8 and 17
+  above), is still compared with the books but takes no IMS action: the 2B and IMS tab shows
+  "Reverse charge: not part of IMS" in place of the action and offers no Accept, Reject or
+  Pending; the engine refuses an action on it (`ApiError::ImsReverseChargeRecord`); it is not
+  open and not counted as no action on the tab or Home (`Gstr2bRow::awaits_ims_action`). TallyPrime's
+  IMS help pages (read 2026-12-09) say nothing of reverse-charge records. Mock and app
+  `gst.recon-reverse-charge`.
 - **FIX** the self-invoice (s.31(3)(f), Rule 46 particulars) and payment voucher (s.31(3)(g),
   Rule 52) as documents: the engine says which is due and the Rule 47A last day
   (`ledgerly_gst::rcm_documents`), engine-only; no voucher type, numbering or print exists. A

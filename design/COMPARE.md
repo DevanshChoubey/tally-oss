@@ -1,6 +1,6 @@
 # App against mock
 
-1621 app captures are paired with a mock capture of the same theme and state id. SSIM is 1 for identical images; lower is a bigger difference, and the list runs worst first.
+1624 app captures are paired with a mock capture of the same theme and state id. SSIM is 1 for identical images; lower is a bigger difference, and the list runs worst first.
 
 | Theme | State | SSIM |
 | --- | --- | --- |
@@ -243,6 +243,7 @@
 | hc | price-list.validation-error | 0.5992 |
 | light | payroll.salary-edit | 0.5995 |
 | light | payroll.form138 | 0.5997 |
+| dark | gst.gstr3b | 0.5998 |
 | hc | home.ai-off | 0.5999 |
 | hc | home.default | 0.5999 |
 | light | hi.import.file-backed-up | 0.6009 |
@@ -273,7 +274,6 @@
 | light | gst.unpaid-bills | 0.6063 |
 | dark | tds.statement-abroad | 0.6063 |
 | light | hi.import.file-overwritten | 0.6065 |
-| dark | gst.gstr3b | 0.6065 |
 | light | masters.ledgers | 0.6065 |
 | light | tds.statement-27q | 0.6070 |
 | hc | security.level | 0.6072 |
@@ -747,6 +747,7 @@
 | hc | stock-summary.default | 0.6936 |
 | hc | balance-sheet.voucher-preclosed | 0.6937 |
 | hc | palette.commands | 0.6938 |
+| hc | gst.recon-reverse-charge | 0.6945 |
 | dark | ca.export | 0.6945 |
 | dark | stock-journal.manufacture-unsupported | 0.6946 |
 | hc | credit-note.default | 0.6946 |
@@ -909,6 +910,7 @@
 | light | journal.tds-abroad | 0.7250 |
 | dark | balance-sheet.loading | 0.7250 |
 | hc | payment.account-list | 0.7253 |
+| light | gst.recon-reverse-charge | 0.7254 |
 | dark | ai.purchase-bill.cloud-send | 0.7255 |
 | hc | order-outstanding.preclose | 0.7258 |
 | hc | journal.manual-override | 0.7258 |
@@ -938,6 +940,7 @@
 | light | stock-journal.manual-override | 0.7303 |
 | dark | journal.tds | 0.7306 |
 | dark | security.off-confirm | 0.7306 |
+| dark | gst.recon-reverse-charge | 0.7307 |
 | hc | day-book.cancel-question | 0.7308 |
 | dark | sales-invoice.no-gst | 0.7310 |
 | dark | payroll.pick-employee | 0.7313 |
@@ -4494,6 +4497,18 @@ SSIM 0.5997
 </tr>
 </table>
 
+## dark / gst.gstr3b
+
+SSIM 0.5998
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/dark/gst.gstr3b.webp" width="480" alt="mock dark gst.gstr3b"></td>
+<td><img src="app-captures/dark/gst.gstr3b.webp" width="480" alt="app dark gst.gstr3b"></td>
+</tr>
+</table>
+
 ## hc / home.ai-off
 
 SSIM 0.5999
@@ -4851,18 +4866,6 @@ SSIM 0.6065
 <tr>
 <td><img src="mock-v2/captures/states/light/hi.import.file-overwritten.webp" width="480" alt="mock light hi.import.file-overwritten"></td>
 <td><img src="app-captures/light/hi.import.file-overwritten.webp" width="480" alt="app light hi.import.file-overwritten"></td>
-</tr>
-</table>
-
-## dark / gst.gstr3b
-
-SSIM 0.6065
-
-<table>
-<tr><th>Mock</th><th>App</th></tr>
-<tr>
-<td><img src="mock-v2/captures/states/dark/gst.gstr3b.webp" width="480" alt="mock dark gst.gstr3b"></td>
-<td><img src="app-captures/dark/gst.gstr3b.webp" width="480" alt="app dark gst.gstr3b"></td>
 </tr>
 </table>
 
@@ -10542,6 +10545,18 @@ SSIM 0.6938
 </tr>
 </table>
 
+## hc / gst.recon-reverse-charge
+
+SSIM 0.6945
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/hc/gst.recon-reverse-charge.webp" width="480" alt="mock hc gst.recon-reverse-charge"></td>
+<td><img src="app-captures/hc/gst.recon-reverse-charge.webp" width="480" alt="app hc gst.recon-reverse-charge"></td>
+</tr>
+</table>
+
 ## dark / ca.export
 
 SSIM 0.6945
@@ -12486,6 +12501,18 @@ SSIM 0.7253
 </tr>
 </table>
 
+## light / gst.recon-reverse-charge
+
+SSIM 0.7254
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/light/gst.recon-reverse-charge.webp" width="480" alt="mock light gst.recon-reverse-charge"></td>
+<td><img src="app-captures/light/gst.recon-reverse-charge.webp" width="480" alt="app light gst.recon-reverse-charge"></td>
+</tr>
+</table>
+
 ## dark / ai.purchase-bill.cloud-send
 
 SSIM 0.7255
@@ -12831,6 +12858,18 @@ SSIM 0.7306
 <tr>
 <td><img src="mock-v2/captures/states/dark/security.off-confirm.webp" width="480" alt="mock dark security.off-confirm"></td>
 <td><img src="app-captures/dark/security.off-confirm.webp" width="480" alt="app dark security.off-confirm"></td>
+</tr>
+</table>
+
+## dark / gst.recon-reverse-charge
+
+SSIM 0.7307
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/dark/gst.recon-reverse-charge.webp" width="480" alt="mock dark gst.recon-reverse-charge"></td>
+<td><img src="app-captures/dark/gst.recon-reverse-charge.webp" width="480" alt="app dark gst.recon-reverse-charge"></td>
 </tr>
 </table>
 
