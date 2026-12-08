@@ -1222,7 +1222,7 @@
    "kind": "happy",
    "hash": "screen=tds&state=details-government",
    "title": "TDS details of a Government office",
-   "description": "The TDS details with the office set to Government: how the office deposits the tax is asked (not answered, without an income-tax challan, or with one). Without a challan the tax is due the same day it is deducted or collected; with one, within seven days after the month, March included (r.30(1), r.37CA(1), r.218(1)). Until answered, due dates are not worked out. For the statement file the office also gives its category (Central or State Government, a statutory body, an autonomous body or a local authority of either), the State of a State one, its ministry code, PAO and DDO codes and registration numbers, and the AIN of its PAO, TO or CDDO; a statement is refused while one the file needs is missing."
+   "description": "The TDS details with the office set to Government: how the office deposits the tax is asked (not answered, without an income-tax challan, or with one). Without a challan the tax is due the same day it is deducted or collected; with one, within seven days after the month, March included (r.30(1), r.37CA(1), r.218(1)). Until answered, due dates are not worked out. For the statement file the office also gives its category (Central or State Government, a statutory body, an autonomous body or a local authority of either), the State of a State one, its ministry code, PAO and DDO codes and registration numbers (written in Forms 26Q, 27Q and 27EQ only), and the AIN of its PAO, TO or CDDO; a statement is refused while one the file needs is missing."
   },
   {
    "id": "tds.not-enabled",

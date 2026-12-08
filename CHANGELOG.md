@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Statement file of a Government office in Forms 140 and 143** (round s66), as Form 144's: the
+  category, State, ministry and AIN, and a book adjustment's Form 24G receipt and DDO serial
+  numbers. Form 138 of a Government office is still refused.
+
 - **The statement file of a Government office** (round s62), Forms 26Q, 27Q, 27EQ and 144: the
   TDS and TCS details record its category, State, ministry, PAO and DDO codes and registration
   numbers and AIN, and an office that deposits by book entry enters its transfer voucher's

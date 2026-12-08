@@ -320,21 +320,17 @@ fn a_government_office_by_book_entry_needs_the_receipt_and_serial_numbers() {
 }
 
 #[test]
-fn the_government_fields_of_forms_140_and_143_are_not_written() {
-    // Their formats were not read for these fields, so the file is refused, never written
-    // without them.
+fn the_government_fields_of_form_138_are_not_written() {
+    // Round s66 built Forms 140 and 143 (`s66_government_statement_act_2025.rs`). Form 138's
+    // Government fields and its section code for Government employees were not read, so the
+    // file is refused, never written without them.
     let d = date!(2026 - 05 - 10);
-    for (form, section) in [
-        (StatementForm::Form140, "1024"),
-        (StatementForm::Form143, "1073"),
-    ] {
-        let h = header(form, 2026, central_book_entry());
-        let reason = refusal(&h, &[challan(vec![row(section, d)], 200_000, d)]);
-        assert!(
-            reason.contains(&format!("Form {}", form.number())),
-            "{reason}"
-        );
-    }
+    let h = header(StatementForm::Form138, 2026, central_book_entry());
+    let reason = refusal(&h, &[challan(vec![row("1001", d)], 200_000, d)]);
+    assert!(
+        reason.contains("the Government fields of Form 138"),
+        "{reason}"
+    );
 }
 
 #[test]

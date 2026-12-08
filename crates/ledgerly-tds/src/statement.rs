@@ -298,8 +298,8 @@ pub fn is_ministry_code(code: &str) -> bool {
 }
 
 /// What a Government deductor's batch header adds (Forms 26Q, 27Q and 27EQ fields 54 to 61 and
-/// 68; Form 144 fields 54, 57, 58 and 68, its PAO and DDO fields being fillers), and how it
-/// deposits the tax.
+/// 68; Forms 140, 143 and 144 fields 54, 57, 58 and 68, their PAO and DDO fields being
+/// fillers), and how it deposits the tax.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GovernmentHeader {
     /// Annexure 4 category.
@@ -761,19 +761,18 @@ fn check(h: &StatementHeader, challans: &[StatementChallan]) -> Result<(), Outco
 }
 
 /// A Government deductor's batch header fields against its category (Forms 26Q, 27Q and 27EQ
-/// version 7.8, 7.5 and 6.9 and Form 144 version 1.2, batch header fields 54 to 61 and 68).
+/// version 7.8, 7.5 and 6.9, and Forms 140, 143 and 144 version 1.2: batch header fields 54 to
+/// 61 and 68, of which Forms 140, 143 and 144 have fillers for 55, 56, 60 and 61).
 fn check_government(form: StatementForm, g: &GovernmentHeader) -> Result<(), Outcome<String>> {
     let pao_ddo = match form {
         StatementForm::Form26Q | StatementForm::Form27Q | StatementForm::Form27EQ => true,
-        StatementForm::Form144 => false,
-        StatementForm::Form140 | StatementForm::Form143 | StatementForm::Form138 => {
+        StatementForm::Form140 | StatementForm::Form143 | StatementForm::Form144 => false,
+        StatementForm::Form138 => {
             return Err(Outcome::unsupported(
                 "Statement file",
-                format!(
-                    "the statement file of a Government office is built for Forms 26Q, 27Q, \
-                     27EQ and 144; the Government fields of Form {} were not read",
-                    form.number()
-                ),
+                "the statement file of a Government office is built for Forms 26Q, 27Q, 27EQ, \
+                 140, 143 and 144; the Government fields of Form 138 and its section code for \
+                 Government employees were not read",
             ));
         }
     };

@@ -4451,10 +4451,30 @@ rate.
   downloads/e-tds/, read 2026-12-08). Tests: `ledgerly-tds/tests/s62_government_statement.rs`,
   `ledgerly-api/tests/s62_government_statement.rs`, `ledgerly-app/tests/
   s62_government_statement_screen.rs`, `ledgerly-cli/tests/s62_government_statement_cli.rs`.
-- **NOT BUILT** the statement file of a Government office in Forms 140 and 143 (tax year
-  2026-27 on) and its Form 138: the Government fields of those formats were not read (their
-  sheets are not on file this round), so the file is refused rather than written from the
-  older forms' layout. Form 138 also needs its section code for Government employees.
+- **FIXED (round s66)** the statement file of a Government office in Forms 140 and 143 (tax year
+  2026-27 on), written as Form 144's: batch header field 32 the Annexure 4 category, 54 the
+  Annexure 5 State of a State category, 57 and 58 the Annexure 3 ministry (mandatory for a
+  Central Government office, statutory body or autonomous body; none for a State Government) and
+  68 the AIN of a Central or State Government office depositing by book adjustment. Fields 55,
+  56, 60 and 61 are fillers in these forms, so the PAO and DDO codes and registration numbers are
+  neither written nor asked for (the TDS details' note says so; mock `tds.details-government`).
+  A book adjustment writes challan field 13 "B", the Form 24G receipt number in 15, the DDO
+  serial number in 17 and no minor head in 23; a challan writes "C" and minor head 200. Noted
+  from the sheets: field 68's remark still reads "value in the field no. 37 of challan/ transfer
+  voucher details is Y", words kept from Form 26Q (these challan records have 30 fields; the mode
+  is field 13). Protean's sample files (140RQ1.txt and 143.txt) are each a State Government (S,
+  State 04) by book adjustment with challan field 17 empty, and the Form 143 sample has no AIN;
+  field 17 is marked optional but "Applicable to both Govt and Non Govt, Non-Nil statements" and
+  field 68 is "Mandatory" for these offices, so both are asked, as for Form 144 (round s62). The
+  section codes that field 13 ties to mode C (1059, 1034, 1038, 1061: benefits and winnings in
+  kind, virtual digital assets) are never written. Sources: Protean's "File Format for Form
+  Number 140 Q1 to Q4 Version 1.2" and "... 143 ..." (sheets titled Version 1.1) and the sample
+  files, linked from <https://tinpan.proteantech.in/downloads/e-tds/eTDS-download-regular.html>,
+  read 2026-12-09. Tests: `ledgerly-tds/tests/s66_government_statement_act_2025.rs`,
+  `ledgerly-api/tests/s66_government_statement_act_2025.rs`.
+- **NOT BUILT** the statement file of a Government office in Form 138: its Government fields
+  and the section code for Government employees were not read, so the file is refused
+  (`s62_government_statement.rs` `the_government_fields_of_form_138_are_not_written`).
 - **FIX** the statement file of a non-resident collectee (Form 27EQ's non-resident fields) and
   a correction statement: each is refused. Form 27Q and Form 144 are built (above).
   Round s63: a wrong value is closed. The row builder wrote every TCS collectee as resident, so a
