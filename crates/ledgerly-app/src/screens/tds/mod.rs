@@ -482,6 +482,8 @@ enum Cmd {
     SetSaleOfGoods(ReceiptCollection),
     /// The role form's specified-person answer for 2024-25.
     SetNonFiler(Option<bool>),
+    /// The role form's specified-person answer for 2023-24.
+    SetNonFiler2023(Option<bool>),
     /// The role form's answers for a party outside India, with one of them changed.
     SetNonResident(NonResidentAnswers),
     /// An age kind of the role form was clicked.
@@ -859,6 +861,7 @@ impl TdsScreen {
             | Cmd::SetSeller(_)
             | Cmd::SetSaleOfGoods(_)
             | Cmd::SetNonFiler(_)
+            | Cmd::SetNonFiler2023(_)
             | Cmd::SetNonResident(_)
             | Cmd::SetAge(_)
             | Cmd::Up(_)
@@ -1026,6 +1029,7 @@ impl TdsScreen {
             | Cmd::SetSeller(_)
             | Cmd::SetSaleOfGoods(_)
             | Cmd::SetNonFiler(_)
+            | Cmd::SetNonFiler2023(_)
             | Cmd::SetNonResident(_)
             | Cmd::SetAge(_) => self.set_field(cmd),
             Cmd::Save => match self.tab {
@@ -1074,6 +1078,11 @@ impl TdsScreen {
             Cmd::SetNonFiler(answer) => {
                 if let Some(f) = &mut self.role_form {
                     f.pick.non_filer = answer;
+                }
+            }
+            Cmd::SetNonFiler2023(answer) => {
+                if let Some(f) = &mut self.role_form {
+                    f.pick.non_filer_2023_24 = answer;
                 }
             }
             Cmd::SetNonResident(answers) => {

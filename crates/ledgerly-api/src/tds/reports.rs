@@ -255,10 +255,11 @@ impl Api {
             Outcome::Value(r) => r,
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
         };
-        // The statement file formats in force for 2023-24 were not read.
-        if let Some(refused) = ledgerly_tds::from_2024_25(from, "Quarterly statement for 2023-24") {
-            return Ok(refused);
-        }
+        // 2023-24 (round s61): Protean's file formats for Forms 26Q (v7.8), 27Q (v7.5) and 27EQ
+        // (v6.9), sheet "File Format_R", take a statement for any financial year from 2007-08,
+        // and the codes a 2023-24 row takes carry no later "applicable from"
+        // (tinpan.proteantech.in/downloads/e-tds/, read 2026-12-08). `regime_for` refuses a
+        // quarter before 2023-24.
         let form = match (tax, regime, abroad) {
             (TaxKind::Tds, Regime::Act1961, false) => "Form 26Q",
             (TaxKind::Tds, Regime::Act2025, false) => "Form 140",

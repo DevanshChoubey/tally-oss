@@ -183,13 +183,15 @@ fn the_books_past_the_threshold_override_an_answer_that_they_stay_within_it() {
 
 #[test]
 fn dates_outside_the_read_finance_acts_are_refused() {
+    // Round s61 read the Finance Act 2023, so the early date moved from 31-3-2024 to 31-3-2023,
+    // before Ledgerly's first rule version.
     let early = input(
-        date!(2024 - 03 - 31),
+        date!(2023 - 03 - 31),
         DeducteeType::IndividualHuf,
         rupees(1_000),
     );
     assert!(
-        refused(&early).contains("before 1 April 2024"),
+        refused(&early).contains("before 1 April 2023"),
         "{}",
         refused(&early)
     );

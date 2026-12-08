@@ -16,7 +16,7 @@ use serde::{Deserialize, Serialize};
 use crate::deduct::NON_FILER_OMITTED;
 use crate::error::TdsError;
 use crate::nature::DeducteeType;
-use crate::regime::{Regime, from_2024_25, regime_for};
+use crate::regime::{FY_2024_25_START, Regime, regime_for};
 
 /// The kind of income a sum to a non-resident is, as a line of Part II of the First Schedule.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -107,7 +107,7 @@ pub struct NonResidentInput {
     pub year_so_far: Paise,
     /// The party's answers.
     pub answers: NonResidentAnswers,
-    /// For 2024-25, whether the payee is a specified person under 1961 s.206AB (for a
+    /// For 2023-24 or 2024-25, whether the payee is a specified person under 1961 s.206AB (for a
     /// non-resident, only one with a permanent establishment in India); `None` when not
     /// answered. Not read from 1 April 2025, when s.206AB was omitted.
     pub non_filer: Option<bool>,
@@ -142,8 +142,9 @@ pub struct NonResidentWorking {
 /// Last day a read Finance Act gives Part II rates for (Finance Act 2026: tax year 2026-27).
 const READ_UNTIL: Date = time::macros::date!(2027 - 03 - 31);
 
-/// Health and Education Cess on income-tax and surcharge (Finance (No. 2) Act 2024 s.2(12);
-/// Finance Act 2025 s.2(12); Finance Act 2026 s.3(16)).
+/// Health and Education Cess on income-tax and surcharge (Finance Act 2023 s.2(12), read
+/// 2026-12-08 at incometaxindia.gov.in/finance-acts; Finance (No. 2) Act 2024 s.2(12); Finance
+/// Act 2025 s.2(12); Finance Act 2026 s.3(16)).
 const CESS_PERCENT: i64 = 4;
 
 /// The least rate without a PAN on a sum to a non-resident other than under s.393(1) Sl. 8(ii)
@@ -154,8 +155,10 @@ const NO_PAN_FLOOR_PERCENT: i64 = 20;
 ///
 /// The rate is Part II of the First Schedule to the Finance Act of the year: 30% on the whole of
 /// the other income of a person other than a company (items 1(b)(i)(O) and 1(b)(ii)(N)) and 35%
-/// on any other income of a foreign company (item 2(b)(xiv)), and for the lines of round s58 the
-/// rate each [`NonResidentIncome`] variant names, the same in 2024-25, 2025-26 and 2026-27. Surcharge is nil while the year's sums stay within fifty lakh rupees (an individual,
+/// on any other income of a foreign company (item 2(b)(xiv); 40% in 2023-24 under the Finance
+/// Act 2023, wm.incometaxindia.gov.in/w/first-schedule-102, read 2026-12-08), and for the lines
+/// of round s58 the rate each [`NonResidentIncome`] variant names, the same in 2023-24, 2024-25,
+/// 2025-26 and 2026-27. Surcharge is nil while the year's sums stay within fifty lakh rupees (an individual,
 /// HUF or any other person) or one crore rupees (a firm or a foreign company); beyond that it is
 /// the rate of the band the party answered ([`SurchargeBand`]), where the text settles it, and
 /// refused otherwise. Cess is 4% of tax and surcharge. Each amount rounds half up to the paisa.
@@ -180,12 +183,6 @@ pub fn deduct_non_resident(
         Outcome::Value(r) => r,
         Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
     };
-    if let Some(refused) = from_2024_25(
-        input.date,
-        "TDS on a sum to a non-resident before 1 April 2024",
-    ) {
-        return Ok(refused);
-    }
     if input.date > READ_UNTIL {
         return Ok(Outcome::unsupported(
             "TDS on a sum to a non-resident in 2027-28 or later",
@@ -253,7 +250,8 @@ pub fn deduct_non_resident(
     // the dividend under the proviso, 10%, is below it and is refused below. The
     // non-resident exceptions (s.206AA(7), s.397(2)(c)) lift only the 20% floor, so whether
     // one applies does not change the figure (wm.incometaxindia.gov.in/w/section-206aa-16 and
-    // /w/section-397-6, read 2026-12-08). A new line below 20% must compare with it here.
+    // /w/section-397-6, read 2026-12-08; for 2023-24 s.206AA as in 2023, section-206aa-13, read
+    // 2026-12-08 in round s60, sets the same 20%). A new line below 20% must compare with it here.
     let without_pan = !input.pan_furnished;
     // First surcharge threshold for the payee's kind (Part II, "Surcharge on income-tax").
     let threshold = match input.deductee {
@@ -288,7 +286,14 @@ pub fn deduct_non_resident(
             NonResidentIncome::OtherIncome,
             DeducteeType::IndividualHuf | DeducteeType::Firm | DeducteeType::Other,
         ) => Rate(Decimal::from(30)),
-        (NonResidentIncome::OtherIncome, DeducteeType::Company) => Rate(Decimal::from(35)),
+        // Finance Act 2023 Part II item 2(b)(xiv): 40% for 2023-24; 35% from 2024-25.
+        (NonResidentIncome::OtherIncome, DeducteeType::Company) => {
+            Rate(Decimal::from(if input.date < FY_2024_25_START {
+                40
+            } else {
+                35
+            }))
+        }
         (
             NonResidentIncome::ForeignCurrencyInterest
             | NonResidentIncome::Royalty
@@ -358,9 +363,9 @@ pub fn deduct_non_resident(
 }
 
 /// The surcharge rate when the year's sums to the payee are past its first threshold, from the
-/// band the party answered (Part II, "Surcharge on income-tax", of the Finance (No. 2) Act 2024,
-/// the Finance Act 2025 and the Finance Act 2026, the same in all three; read 2026-12-08 at
-/// wm.incometaxindia.gov.in/w/first-schedule-101, -100 and -104):
+/// band the party answered (Part II, "Surcharge on income-tax", of the Finance Act 2023, the
+/// Finance (No. 2) Act 2024, the Finance Act 2025 and the Finance Act 2026, the same in all four;
+/// read 2026-12-08 at wm.incometaxindia.gov.in/w/first-schedule-102, -101, -100 and -104):
 ///
 /// - an individual, HUF, AOP, BOI or artificial juridical person: 10% over Rs 50 lakh up to
 ///   Rs 1 crore, 15% over Rs 1 crore up to Rs 2 crore (dividends and capital gains included in

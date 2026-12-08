@@ -64,12 +64,19 @@ fn the_answer_for_2024_25_is_not_read_for_2023_24() {
     assert!(matches!(working(&api), Outcome::Unsupported(_)));
 }
 
+/// Round s61 opened the 2023-24 statements (Protean's Form 26Q format v7.8 takes any year from
+/// 2007-08; `s61_statements_2023_24.rs`): this assertion moved from Q2 of 2023-24, refused until
+/// then, to Q4 of 2022-23, the last quarter before Ledgerly's rules start.
 #[test]
-fn the_2023_24_statement_is_refused() {
+fn a_statement_before_2023_24_is_refused() {
     let (_dir, api) = file();
     assert!(
-        api.quarterly_return(TaxKind::Tds, 2023, 2)
+        api.quarterly_return(TaxKind::Tds, 2022, 4)
             .unwrap()
             .is_unsupported()
     );
+    assert!(matches!(
+        api.quarterly_return(TaxKind::Tds, 2023, 2).unwrap(),
+        Outcome::Value(_)
+    ));
 }
