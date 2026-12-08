@@ -1414,6 +1414,34 @@ impl TdsScreen {
             {
                 clicked.push(Cmd::SetOffice(*office));
             }
+            // Round s61: how a Government office deposits sets its due date (Income-tax Rules
+            // 1962 r.30(1) and r.37CA(1); Rules 2026 r.218(1)); mock `tds.details-government`.
+            if d.office == DeductorOffice::Government {
+                ui.add_space(8.0);
+                let answers = [None, Some(false), Some(true)];
+                let names = [
+                    tr.t("tds.details.government_unanswered"),
+                    tr.t("tds.details.government_without_challan"),
+                    tr.t("tds.details.government_with_challan"),
+                ];
+                let names: Vec<&str> = names.iter().map(String::as_str).collect();
+                let at = answers
+                    .iter()
+                    .position(|a| *a == d.government_challan)
+                    .unwrap_or(0);
+                if let Some(i) = plist(ui, &tr.t("tds.details.government_deposit"), &names, at)
+                    && let Some(answer) = answers.get(i)
+                {
+                    clicked.push(Cmd::SetGovernmentChallan(*answer));
+                }
+                ui.add_space(4.0);
+                para(
+                    ui,
+                    &tr.t("tds.details.government_deposit_hint"),
+                    TEXT_META,
+                    tokens(ui).text_3,
+                );
+            }
             ui.add_space(8.0);
             field(ui, &tr.t("tds.details.person"), "person", &mut d.name, "");
             ui.add_space(8.0);

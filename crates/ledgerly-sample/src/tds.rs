@@ -234,6 +234,7 @@ fn deductor() -> Result<DeductorDetails, SampleError> {
         responsible_designation: "Director".to_owned(),
         buyer_years: std::collections::BTreeMap::new(),
         bank: false,
+        government_challan: None,
         seller_years: BTreeMap::new(),
         statement: Box::new(StatementContact {
             branch: "Chakan works".to_owned(),

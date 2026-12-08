@@ -4388,11 +4388,20 @@ rate.
 - TCS collected under the 1961 Act is due within one week from the last day of the month, March
   included (Income-tax Rules 1962 r.37CA(2), incometaxindia.gov.in/income-tax-rules, read
   2026-11-30).
-- **FIX** the deposit due date of a Government office (r.30(1), r.37CA(1), r.218(1): the
-  same day without a challan, or by book entry): the books do not record which way the office
-  pays, so it is shown as not worked out.
-  Round s32 audit: which way the office pays is a field the books do not keep: our own feature, not
-  a missing source; it waits for a round.
+- **FIXED (round s61)** the deposit due date of a Government office. The TDS and TCS details of
+  a Government office ask how it deposits (mock `tds.details-government`; `ledgerly tds deductor
+  --government-challan yes|no`): without an income-tax challan (by book entry) the tax is due the
+  day it is deducted or collected; with a challan, seven days from the end of the month, March
+  included. Income-tax Rules 1962 r.30(1) (wm.incometaxindia.gov.in/w/rule-30-7) and r.37CA(1)
+  (wm.incometaxindia.gov.in/w/rule-37ca), Rules 2026 r.218(1)
+  (incometaxindia.gov.in/income-tax-rule-2026), read 2026-12-08: clause (a) the same day where
+  the tax is paid without an income-tax challan, clause (b) within seven days from the end of
+  the month where it is paid with one, with no March exception. While not
+  answered, the due date is not worked out (`ledgerly-tds/tests/s61_government_deposit.rs`,
+  `ledgerly-api/tests/s61_government_deposit.rs`, `ledgerly-app/tests/
+  s61_government_deposit_screen.rs`, `ledgerly-cli/tests/s61_government_deposit_cli.rs`). The
+  answer is one per office, as the details record the office: an office that pays some sums each
+  way answers for the way it uses.
 - The statement file for the file validation utility (S27): `Api::statement_file`,
   `ledgerly tds statement` and Ctrl+E on the Quarterly return tab (mock `tds.statement`,
   `tds.statement-refused`, `tds.statement-written`) write the quarter's file: FH, BH, then each

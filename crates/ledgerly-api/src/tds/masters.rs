@@ -60,6 +60,12 @@ pub struct DeductorDetails {
     /// s.393(1) Table Sl. 5(ii)). Absent in details saved before it was asked: not a bank.
     #[serde(default)]
     pub bank: bool,
+    /// An office of the Government: whether it deposits the tax with an income-tax challan
+    /// (`Some(true)`) or without one, by book entry (`Some(false)`), which sets the due date
+    /// (Income-tax Rules 1962 r.30(1) and r.37CA(1); Rules 2026 r.218(1)). `None` while not
+    /// answered, and in details saved before it was asked; not read for other offices.
+    #[serde(default)]
+    pub government_challan: Option<bool>,
     /// For each financial year, by its first calendar year, whether the company is a seller for
     /// TCS on the sale of goods: its turnover from business exceeded ten crore rupees in the
     /// preceding year (1961 s.206C(1H) Explanation (b)). A year not listed is not answered.
