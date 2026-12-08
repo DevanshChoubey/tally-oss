@@ -57,6 +57,14 @@ pub trait Screen {
         self.title(tr)
     }
 
+    /// The screen's entry in the breadcrumb trail. Defaults to [`Screen::title`]; a report the
+    /// mock names more shortly in the trail says so (round s56: a ledger's Ledger Monthly Summary
+    /// reads "Monthly summary" and its Daily Breakup "Daily breakup", as the mock's
+    /// `balance-sheet.ledger-monthly` and `.ledger-daily` crumbs do).
+    fn crumb(&self, tr: &Tr) -> String {
+        self.title(tr)
+    }
+
     /// Whether the shell draws the breadcrumbs above this screen when it is not the root.
     /// Defaults to `true`; the setup wizard, drawn as one card with no crumbs in the mock
     /// (index.html `SCREENS.setup`), says `false`.

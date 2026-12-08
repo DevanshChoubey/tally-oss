@@ -13,8 +13,8 @@
 //! [`PrintError::Unsupported`], never a blank or a guess:
 //!
 //! * a character no built-in font has;
-//! * a voucher that is not a sales invoice, credit note or debit note, or is optional or
-//!   cancelled;
+//! * a voucher that is not a sales invoice, credit note or debit note, is cancelled, or is an
+//!   optional credit or debit note (an optional sale prints as a Proforma Invoice, round s56);
 //! * a company with several GSTINs or a composition registration;
 //! * item or tax tables that cannot be tied to the stored GST (stored GST lines carry no HSN, and
 //!   item lines carry no tax rate, so an HSN or rate column is printed only when one code or one
@@ -48,6 +48,10 @@ mod data {
     #[derive(Debug, Clone, Copy, PartialEq, Eq)]
     pub(super) enum DocKind {
         TaxInvoice,
+        /// An optional sale (round s56): help.tallysolutions.com/print-invoices-reports/, read
+        /// 2026-12-08: "If the voucher is marked as optional, then it will get printed as a
+        /// Proforma Invoice."
+        ProformaInvoice,
         CreditNote,
         DebitNote,
     }
@@ -56,6 +60,7 @@ mod data {
         fn title(self) -> &'static str {
             match self {
                 Self::TaxInvoice => "Tax Invoice",
+                Self::ProformaInvoice => "Proforma Invoice",
                 Self::CreditNote => "Credit Note",
                 Self::DebitNote => "Debit Note",
             }
@@ -63,7 +68,7 @@ mod data {
 
         fn number_label(self) -> &'static str {
             match self {
-                Self::TaxInvoice => "Invoice No",
+                Self::TaxInvoice | Self::ProformaInvoice => "Invoice No",
                 Self::CreditNote => "Credit Note No",
                 Self::DebitNote => "Debit Note No",
             }
@@ -331,13 +336,8 @@ mod data {
                 kind: DocKind::TaxInvoice,
             };
             match v.status {
-                VoucherStatus::Regular | VoucherStatus::PostDated => {}
-                VoucherStatus::Optional => {
-                    return Err(unsupported(format!(
-                        "{}: an optional voucher is not in the books and is not printed",
-                        inv.label()
-                    )));
-                }
+                // An optional sale prints as a Proforma Invoice (`doc_kind`).
+                VoucherStatus::Regular | VoucherStatus::PostDated | VoucherStatus::Optional => {}
                 VoucherStatus::Cancelled => {
                     return Err(unsupported(format!(
                         "{}: a cancelled voucher is not printed",
@@ -420,7 +420,16 @@ mod data {
                         self.label()
                     ))
                 })?;
+            let optional = self.v.status == VoucherStatus::Optional;
             match vt.base {
+                BaseVoucherKind::Sales if optional => Ok(DocKind::ProformaInvoice),
+                BaseVoucherKind::CreditNote | BaseVoucherKind::DebitNote if optional => {
+                    Err(unsupported(format!(
+                        "{}: an optional credit or debit note is not in the books and is not \
+                         printed; only an optional sale prints, as a Proforma Invoice",
+                        self.label()
+                    )))
+                }
                 BaseVoucherKind::Sales => Ok(DocKind::TaxInvoice),
                 BaseVoucherKind::CreditNote => Ok(DocKind::CreditNote),
                 BaseVoucherKind::DebitNote => Ok(DocKind::DebitNote),

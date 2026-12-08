@@ -154,6 +154,9 @@ enum KeyCmd {
     BudgetVariance,
     /// F6 on a ledger's vouchers: the Ledger Monthly Summary (round s44).
     Monthly,
+    /// Ctrl+F6 on a ledger's vouchers or a month of its summary: the Daily Breakup of Ledger
+    /// (round s56).
+    Daily,
 }
 
 #[derive(Default)]
@@ -557,6 +560,18 @@ impl ReportViewScreen {
         } else {
             view.period.to()
         };
+        // A daily breakup's days follow the period too (round s56).
+        if breakup_periods(&run.engine).is_some()
+            && matches!(run.engine.columns, ledgerly_api::ColumnSpec::Comparative(_))
+        {
+            match ledgerly_api::day_periods(view.period) {
+                Ok(days) => run.engine.columns = ledgerly_api::ColumnSpec::Comparative(days),
+                Err(e) => {
+                    self.fail(e.to_string());
+                    return;
+                }
+            }
+        }
         // Quarters and days follow the period: a new period has its own (rounds s39, s43).
         let chosen = self.auto_column.chosen;
         if matches!(
@@ -946,6 +961,44 @@ impl ReportViewScreen {
         ReportViewScreen::worker(ReportSource::worker(params)).map(|s| self.drilled(s))
     }
 
+    /// The parameters Ctrl+F6 (Daily) opens: the Daily Breakup of Ledger of a ledger's vouchers
+    /// over their period, or of the cursor's month on its Ledger Monthly Summary (round s56, mock
+    /// `balance-sheet.ledger-daily`). The Cash/Bank Book page
+    /// (<https://help.tallysolutions.com/cash-bank-book-tally/>, read 2026-12-08), "Daily Breakup
+    /// of Ledgers": "drill down to the required month", then "Press Ctrl+F6 (Daily) to view the
+    /// Daily Breakup of the Ledger". `None` on any other report.
+    fn daily_params(&self) -> Option<Result<ReportParams, Notice>> {
+        let run = self.worker.as_ref()?;
+        let base = with_view(&run.engine, self.report.params, run.engine.as_of);
+        let month = if self.ledger_of_vouchers().is_some() {
+            Ok(base)
+        } else if matches!(base.kind, ReportKind::LedgerVouchers(_))
+            && base.columns == ledgerly_api::ColumnSpec::Monthly
+        {
+            self.month_of(&base, base.clone())
+        } else {
+            return None;
+        };
+        Some(month.and_then(|month| {
+            let days = ledgerly_api::day_periods(month.period)
+                .map_err(|e| Notice::Error(e.to_string()))?;
+            Ok(ReportParams {
+                columns: ledgerly_api::ColumnSpec::Comparative(days),
+                as_of: month.period.to(),
+                ..month
+            })
+        }))
+    }
+
+    /// Ctrl+F6 (Daily): the Daily Breakup of Ledger that [`Self::daily_params`] names, each day
+    /// with its Debit, Credit and Closing Balance from the engine. `None` on any other report or
+    /// on a row that is not a month.
+    #[must_use]
+    pub fn daily_breakup(&self) -> Option<ReportViewScreen> {
+        let params = self.daily_params()?.ok()?;
+        ReportViewScreen::worker(ReportSource::worker(params)).map(|s| self.drilled(s))
+    }
+
     /// The report Enter on the cursor row opens in worker mode: `None` when the row opens nothing
     /// or the screen has no worker. On a Ledger Monthly Summary a month opens the ledger's
     /// vouchers for that month alone, as at its end (round s44).
@@ -957,18 +1010,14 @@ impl ReportViewScreen {
         Some(drill_params(&base, &key).and_then(|params| self.month_of(&base, params)))
     }
 
-    /// `params` narrowed to the cursor's month when `base` is a Ledger Monthly Summary: its rows
-    /// are the opening balance, then one per month of the period, in order.
+    /// `params` narrowed to the cursor's month when `base` is a Ledger Monthly Summary, or to the
+    /// cursor's day when it is a Daily Breakup of Ledger (round s56): their rows are the opening
+    /// balance, then one per month or day of the period, in order.
     fn month_of(&self, base: &ReportParams, params: ReportParams) -> Result<ReportParams, Notice> {
-        if !(matches!(base.kind, ReportKind::LedgerVouchers(_))
-            && base.columns == ledgerly_api::ColumnSpec::Monthly)
-        {
+        let Some(months) = breakup_periods(base) else {
             return Ok(params);
-        }
-        let months = ledgerly_core::FinancialYear::containing(base.period.from())
-            .map_err(|e| e.to_string())
-            .and_then(|fy| ledgerly_api::month_periods(base.period, fy).map_err(|e| e.to_string()))
-            .map_err(Notice::Error)?;
+        };
+        let months = months.map_err(Notice::Error)?;
         let month = self
             .selected
             .checked_sub(1)
@@ -979,6 +1028,16 @@ impl ReportViewScreen {
             as_of: month.to(),
             ..params
         })
+    }
+
+    /// Whether the report takes Ctrl+F6 (Daily): a ledger's vouchers in one column, or its Ledger
+    /// Monthly Summary (round s56).
+    pub(super) fn has_daily(&self) -> bool {
+        self.ledger_of_vouchers().is_some()
+            || self.worker.as_ref().is_some_and(|run| {
+                matches!(run.engine.kind, ReportKind::LedgerVouchers(_))
+                    && run.engine.columns == ledgerly_api::ColumnSpec::Monthly
+            })
     }
 
     /// Whether the report takes Alt+N (Auto Column). help.tallysolutions.com/profit-and-loss-statement-tally/
@@ -1182,6 +1241,14 @@ impl ReportViewScreen {
                     return ScreenAction::Push(Box::new(screen));
                 }
             }
+            KeyCmd::Daily => match self.daily_params() {
+                Some(Err(notice)) => self.notice = Some(notice),
+                Some(Ok(_)) | None => {
+                    if let Some(screen) = self.daily_breakup() {
+                        return ScreenAction::Push(Box::new(screen));
+                    }
+                }
+            },
         }
         ScreenAction::Stay
     }
@@ -1923,13 +1990,44 @@ fn draw_sub_parts(ui: &mut Ui, parts: &[day_book::SubPart]) {
 /// arrows belong to the text fields. Alt+F1 comes first in the table because egui ignores extra
 /// Alt and Shift when it matches a plain key.
 /// `auto_column`: the report takes Alt+N ([`ReportViewScreen::has_auto_column`]).
+/// The rows after the opening balance of a ledger's Ledger Monthly Summary (its months) or Daily
+/// Breakup of Ledger (its days, round s56): `None` for any other report, the reason in words
+/// when the period's months cannot be laid out.
+fn breakup_periods(params: &ReportParams) -> Option<Result<Vec<ledgerly_core::Period>, String>> {
+    if !matches!(params.kind, ReportKind::LedgerVouchers(_)) {
+        return None;
+    }
+    match &params.columns {
+        ledgerly_api::ColumnSpec::Monthly => Some(
+            ledgerly_core::FinancialYear::containing(params.period.from())
+                .map_err(|e| e.to_string())
+                .and_then(|fy| {
+                    ledgerly_api::month_periods(params.period, fy).map_err(|e| e.to_string())
+                }),
+        ),
+        ledgerly_api::ColumnSpec::Comparative(days) => {
+            let wanted = ledgerly_api::day_periods(params.period).ok()?;
+            (*days == wanted).then_some(Ok(wanted))
+        }
+        ledgerly_api::ColumnSpec::Single => None,
+    }
+}
+
+/// The ledger keys a report takes: F6 (Monthly, round s44) and Ctrl+F6 (Daily, round s56).
+#[derive(Debug, Clone, Copy)]
+pub(super) struct LedgerKeys {
+    pub(super) monthly: bool,
+    pub(super) daily: bool,
+}
+
 fn read_keys(
     ctx: &Context,
     editing: bool,
     look: Look,
     auto_column: bool,
-    monthly: bool,
+    ledger: LedgerKeys,
 ) -> Vec<KeyCmd> {
+    let LedgerKeys { monthly, daily } = ledger;
     let mut out = Vec::new();
     ctx.input_mut(|i| {
         if editing {
@@ -1974,6 +2072,10 @@ fn read_keys(
         }
         if auto_column && i.consume_key(Modifiers::ALT, Key::N) {
             out.push(KeyCmd::AutoColumn);
+        }
+        // Ctrl+F6 before F6 (round s56).
+        if daily && i.consume_key(Modifiers::COMMAND, Key::F6) {
+            out.push(KeyCmd::Daily);
         }
         if monthly && i.consume_key(Modifiers::NONE, Key::F6) {
             out.push(KeyCmd::Monthly);
@@ -2027,6 +2129,25 @@ impl Screen for ReportViewScreen {
             Look::BalanceSheet | Look::DayBook => self.page_title(tr),
             Look::Mock(m) => tr.lit(m.crumb()),
             Look::Generic => self.generic_title(),
+        }
+    }
+
+    fn crumb(&self, tr: &crate::i18n::Tr) -> String {
+        // Round s56: the mock's crumbs for a ledger's summary and breakup
+        // (`balance-sheet.ledger-monthly`, `.ledger-daily`).
+        match self.worker.as_ref().map(|run| &run.engine.columns) {
+            Some(ledgerly_api::ColumnSpec::Monthly) if self.has_daily() => {
+                tr.lit("Monthly summary")
+            }
+            Some(ledgerly_api::ColumnSpec::Comparative(_))
+                if self
+                    .worker
+                    .as_ref()
+                    .is_some_and(|run| breakup_periods(&run.engine).is_some()) =>
+            {
+                tr.lit("Daily breakup")
+            }
+            Some(_) | None => self.title(tr),
         }
     }
 
@@ -2174,6 +2295,11 @@ impl Screen for ReportViewScreen {
             .chain(
                 self.ledger_of_vouchers()
                     .map(|_| KeyHint::new("F6", crate::i18n::lit("Monthly"))),
+            )
+            // Mock `balance-sheet.ledger` and `.ledger-monthly`: Ctrl+F6 Daily (round s56).
+            .chain(
+                self.has_daily()
+                    .then(|| KeyHint::new("Ctrl+F6", crate::i18n::lit("Daily"))),
             )
             .chain(
                 self.group_of_drill()

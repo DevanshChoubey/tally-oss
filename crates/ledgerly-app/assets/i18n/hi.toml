@@ -4107,3 +4107,5 @@ name = "हिन्दी"
 "bank.rules.never_posts" = "नियम स्वयं कुछ पोस्ट नहीं करता: Alt+C नियम से भरा वाउचर खोलता है, और आप उसे सहेजते हैं।"  # unsourced
 "bank.rules.saved" = "{voucher} नियम {rule} से सहेजा गया और विवरण पंक्ति {line} से मिलाया गया।"  # unsourced
 "lit.bank_rule" = "बैंक नियम"  # unsourced
+"lit.monthly_summary" = "मासिक सारांश"  # unsourced
+"lit.daily_breakup" = "दैनिक ब्योरा"  # unsourced

@@ -829,3 +829,107 @@ fn ledger_monthly_summary_keeps_the_ledgers_refusals() {
     p.filter.voucher_types.push(VoucherTypeId(JOURNAL));
     assert!(unsupported_what(ledger_vouchers(&b, &p, LedgerId(CASH))).contains("filters"));
 }
+
+// ---------------------------------------------------------------------------------------------
+// Round s56: the Daily Breakup of Ledger (`ColumnSpec::Comparative` of each day of the period on
+// ledger vouchers).
+//
+// Source, read 2026-12-08: the Cash/Bank Book page
+// (<https://help.tallysolutions.com/cash-bank-book-tally/>), "Daily Breakup of Ledgers": select the
+// Cash ledger, drill down to the required month and "Press Ctrl+F6 (Daily) to view the Daily
+// Breakup of the Ledger"; it shows the balances of the selected month. The page names no columns:
+// the Debit, Credit and Closing Balance columns are the Ledger Monthly Summary's, carried over.
+
+fn daily_params(from: Date, to: Date, days: Vec<Period>) -> ReportParams {
+    let mut p = lv_params(CASH, from, to);
+    p.columns = ColumnSpec::Comparative(days);
+    p
+}
+
+fn days(from: Date, to: Date) -> Vec<Period> {
+    let mut out = Vec::new();
+    let mut d = from;
+    while d <= to {
+        out.push(Period::new(d, d).unwrap());
+        d = d.next_day().unwrap();
+    }
+    out
+}
+
+#[test]
+fn daily_breakup_shows_each_days_debit_credit_and_closing() {
+    let (from, to) = (date!(2026 - 04 - 04), date!(2026 - 04 - 10));
+    let p = daily_params(from, to, days(from, to));
+    let r = match ledger_vouchers(&cash_books(), &p, LedgerId(CASH)).unwrap() {
+        Outcome::Value(r) => r,
+        Outcome::Unsupported(u) => panic!("the daily breakup was refused: {u:?}"),
+    };
+    assert_eq!(r.title, "Daily Breakup of Ledger: Cash");
+    assert_eq!(
+        r.columns
+            .iter()
+            .map(|c| c.label.as_str())
+            .collect::<Vec<_>>(),
+        vec!["Debit", "Credit", "Closing Balance"]
+    );
+    // provenance: derived. Opening on 4 Apr: Dr 1,000 (nothing before). 5 Apr: Dr 500, closing
+    // Dr 1,500. 6 to 9 Apr: nothing, closing Dr 1,500. 10 Apr: Cr 200, closing 1,500 - 200 =
+    // Dr 1,300. Every day of the period is a row, a quiet day too.
+    let dr = |n| Some(SignedAmount::dr(rs(n)));
+    let quiet = |label: &str| (label.to_owned(), None, None, dr(1_500));
+    assert_eq!(
+        (0..r.rows.len())
+            .map(|i| month_row(&r, i))
+            .collect::<Vec<_>>(),
+        vec![
+            ("Opening Balance".to_owned(), None, None, dr(1_000)),
+            ("04-Apr-2026".to_owned(), None, None, dr(1_000)),
+            ("05-Apr-2026".to_owned(), dr(500), None, dr(1_500)),
+            quiet("06-Apr-2026"),
+            quiet("07-Apr-2026"),
+            quiet("08-Apr-2026"),
+            quiet("09-Apr-2026"),
+            (
+                "10-Apr-2026".to_owned(),
+                None,
+                Some(SignedAmount::cr(rs(200))),
+                dr(1_300)
+            ),
+        ]
+    );
+    // provenance: derived. Totals: Dr 500, Cr 200, closing Dr 1,300.
+    assert_eq!(
+        r.totals.iter().map(amount).collect::<Vec<_>>(),
+        vec![dr(500), Some(SignedAmount::cr(rs(200))), dr(1_300)]
+    );
+    // Each day opens the ledger's vouchers.
+    assert_eq!(r.rows[2].key, Some(DrillKey::Ledger(LedgerId(CASH))));
+}
+
+#[test]
+fn daily_breakup_refuses_days_that_do_not_cover_the_period_in_order() {
+    // provenance: derived. A posting goes in the row whose day holds it; days with a gap, out of
+    // order, short of the period or longer than a day would put one on the wrong row, so they are
+    // refused, never laid out.
+    let (from, to) = (date!(2026 - 04 - 04), date!(2026 - 04 - 10));
+    let all = days(from, to);
+    let mut gap = all.clone();
+    gap.remove(2);
+    let mut reversed = all.clone();
+    reversed.reverse();
+    let short = all[..6].to_vec();
+    let mut longer = all.clone();
+    longer[0] = Period::new(date!(2026 - 04 - 03), date!(2026 - 04 - 04)).unwrap();
+    for (case, list) in [
+        ("gap", gap),
+        ("reversed", reversed),
+        ("short", short),
+        ("longer", longer),
+    ] {
+        let p = daily_params(from, to, list);
+        match ledger_vouchers(&cash_books(), &p, LedgerId(CASH)).unwrap() {
+            Outcome::Unsupported(u) => assert!(u.what.contains("columns"), "{case}: {u:?}"),
+            Outcome::Value(r) => panic!("{case}: laid out as {:?}", r.title),
+        }
+    }
+}
