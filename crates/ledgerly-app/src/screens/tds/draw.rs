@@ -167,37 +167,45 @@ fn plist(ui: &mut Ui, label: &str, options: &[&str], chosen: usize) -> Option<us
             .show(ui, |ui| {
                 ui.set_min_width(ui.available_width());
                 ui.spacing_mut().item_spacing.y = 2.0;
-                for (i, option) in options.iter().enumerate() {
-                    let (rect, response) =
-                        ui.allocate_exact_size(vec2(ui.available_width(), 28.0), Sense::click());
-                    let on = i == chosen;
-                    if on {
-                        ui.painter().rect_filled(rect, RADIUS_XS, t.accent_soft);
+                // A screen reader hears the options as one radio group named by the caption;
+                // the capture tool finds an option inside its list by that name (round s62).
+                let group = egui::UiBuilder::new()
+                    .accessibility_role(egui::accesskit::Role::RadioGroup)
+                    .accessibility_label(label);
+                ui.scope_builder(group, |ui| {
+                    ui.spacing_mut().item_spacing.y = 2.0;
+                    for (i, option) in options.iter().enumerate() {
+                        let (rect, response) = ui
+                            .allocate_exact_size(vec2(ui.available_width(), 28.0), Sense::click());
+                        let on = i == chosen;
+                        if on {
+                            ui.painter().rect_filled(rect, RADIUS_XS, t.accent_soft);
+                        }
+                        let (font, ink) = if on {
+                            (bold_font(ui, TEXT_BODY), t.accent_ink)
+                        } else {
+                            (egui::FontId::proportional(TEXT_BODY), t.text)
+                        };
+                        ui.painter().text(
+                            pos2(rect.left() + 8.0, rect.center().y),
+                            Align2::LEFT_CENTER,
+                            *option,
+                            font,
+                            ink,
+                        );
+                        // A screen reader hears each option as a radio button, chosen or not.
+                        crate::ui::a11y::name_selected(
+                            ui,
+                            &response,
+                            egui::Role::RadioButton,
+                            on,
+                            option,
+                        );
+                        if response.clicked() {
+                            clicked = Some(i);
+                        }
                     }
-                    let (font, ink) = if on {
-                        (bold_font(ui, TEXT_BODY), t.accent_ink)
-                    } else {
-                        (egui::FontId::proportional(TEXT_BODY), t.text)
-                    };
-                    ui.painter().text(
-                        pos2(rect.left() + 8.0, rect.center().y),
-                        Align2::LEFT_CENTER,
-                        *option,
-                        font,
-                        ink,
-                    );
-                    // A screen reader hears each option as a radio button, chosen or not.
-                    crate::ui::a11y::name_selected(
-                        ui,
-                        &response,
-                        egui::Role::RadioButton,
-                        on,
-                        option,
-                    );
-                    if response.clicked() {
-                        clicked = Some(i);
-                    }
-                }
+                });
             });
     });
     clicked

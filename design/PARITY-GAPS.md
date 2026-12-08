@@ -4011,9 +4011,10 @@ rate.
   answered and never takes the 2024-25 answer (`ledgerly-app/tests/
   s60_tds_non_filer_2023_24_screen.rs`). s.206AB and s.206CCA as in 2023: section-206ab-2 and
   section-206cca-2 (wm.incometaxindia.gov.in, read 2026-12-08).
-  `tds.role-specified` has no app capture (COMPARE lists it): the capture driver clicks an
-  option by its name, and the two specified-person lists both have "No" and "Yes"; the screen
-  test above checks that state's answer instead.
+  `tds.role-specified` is captured since round s62: each list of the form is a radio group
+  named by its caption for screen readers, and the capture driver clicks "Yes" inside the list
+  "Specified person in 2023-24 (s.206AB)" (`ledgerly_app::ui::capture::find_named_in`; tests
+  `s62_capture_in_list.rs` and `s62_role_form_click_in_list.rs`).
 - **DELIBERATE** the interest exemptions of s.194A(3)(iii) to (v) and s.393(4) Table Sl. 7
   (interest to a bank, a financial corporation, LIC, UTI or an insurer, by a firm to its partner,
   by a co-operative society to its member) are not asked: such a ledger must not be given the

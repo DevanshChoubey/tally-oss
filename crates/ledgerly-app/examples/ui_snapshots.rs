@@ -4312,6 +4312,12 @@ enum Inject {
     /// name; nothing is clicked. For a form whose lists share their option names (the TCS role
     /// form's two specified-person lists), where no one name picks the last list.
     ScrollUntilShown(&'static str, usize, &'static str),
+    /// As `ClickNamedScrolling` for the option named by the second string inside the list named
+    /// by the first (an AccessKit radio group named by its caption,
+    /// [`ledgerly_app::ui::capture::find_named_in`]), the wheel turned over the widget named by
+    /// the third: for a form whose lists share their option names (the TDS role form's "Yes" in
+    /// the 2023-24 specified-person list, round s62).
+    ClickNamedInScrolling(&'static str, &'static str, &'static str),
     /// As `ClickNamed`, near the left end of the widget, for one whose middle a popup covers.
     ClickNamedStart(&'static str),
     /// The wheel turned up over the widget with this name until the screen is at its top again
@@ -4742,6 +4748,19 @@ impl Shot {
     /// `visible` is on screen (see [`Inject::ClickNamedScrolling`]).
     fn click_named_scrolling(mut self, name: &'static str, visible: &'static str) -> Self {
         self.after.push(Inject::ClickNamedScrolling(name, visible));
+        self
+    }
+
+    /// The same shot with a click on the option `option` of the list `list` on a scrolling
+    /// form, in which the widget `visible` is on screen (see [`Inject::ClickNamedInScrolling`]).
+    fn click_named_in_scrolling(
+        mut self,
+        list: &'static str,
+        option: &'static str,
+        visible: &'static str,
+    ) -> Self {
+        self.after
+            .push(Inject::ClickNamedInScrolling(list, option, visible));
         self
     }
 
@@ -6008,9 +6027,14 @@ fn light_shots() -> Vec<Shot> {
             .wait(30)
             .press(&[(Key::Num2, NONE)])
             .wait(30)
+            // The payment from the bank needs its transaction type before it posts (round s32).
+            .click_named("Transaction type")
+            .type_text("NEFT")
+            .wait(60)
             .press(&[(Key::A, Modifiers::COMMAND)])
             .wait(60)
-            .press(&[(Key::Num5, NONE)])
+            // The transaction type keeps the keyboard, so the tab is clicked, not keyed.
+            .click_named("Challans")
             .wait(30)
             .press(&[(Key::Enter, NONE)])
             .wait(10)
@@ -6070,6 +6094,29 @@ fn light_shots() -> Vec<Shot> {
             // them; "Other income" is the one option no other list of the form has.
             .click_named_scrolling("Other income", "Not an individual")
             .expect("TDS and TCS", None),
+        // Round s62: the same form with Yes chosen in the 2023-24 specified-person list, by its
+        // list's name: the 2024-25, treaty and surcharge lists also have "Yes".
+        shot("tds.role-specified", &[palette])
+            .on(Fixture::Tds)
+            .query("TDS and TCS")
+            .then(&[(Key::Enter, NONE)])
+            .wait(30)
+            .press(&[(Key::Num4, NONE)])
+            .wait(10)
+            .press(&[
+                (Key::ArrowDown, NONE),
+                (Key::ArrowDown, NONE),
+                (Key::ArrowDown, NONE),
+                (Key::Enter, NONE),
+            ])
+            .wait(10)
+            .click_named_in_scrolling(
+                "Specified person in 2023-24 (s.206AB)",
+                "Yes",
+                "Not an individual",
+            )
+            .wait(10)
+            .expect("TDS and TCS", None),
         // S27: T in the TCS variant of the sample shows the TCS details, with the seller answer.
         shot("tds.tcs-details", &[palette])
             .on(Fixture::TdsTcs)
@@ -6112,9 +6159,14 @@ fn light_shots() -> Vec<Shot> {
             .wait(30)
             .press(&[(Key::Num2, NONE)])
             .wait(30)
+            // The payment from the bank needs its transaction type before it posts (round s32).
+            .click_named("Transaction type")
+            .type_text("NEFT")
+            .wait(60)
             .press(&[(Key::A, Modifiers::COMMAND)])
             .wait(60)
-            .press(&[(Key::Num5, NONE)])
+            // The transaction type keeps the keyboard, so the tab is clicked, not keyed.
+            .click_named("Challans")
             .wait(30)
             .expect("TDS and TCS", None),
         shot("tds.challan-reconcile", &[palette])
@@ -6124,9 +6176,14 @@ fn light_shots() -> Vec<Shot> {
             .wait(30)
             .press(&[(Key::Num2, NONE)])
             .wait(30)
+            // The payment from the bank needs its transaction type before it posts (round s32).
+            .click_named("Transaction type")
+            .type_text("NEFT")
+            .wait(60)
             .press(&[(Key::A, Modifiers::COMMAND)])
             .wait(60)
-            .press(&[(Key::Num5, NONE)])
+            // The transaction type keeps the keyboard, so the tab is clicked, not keyed.
+            .click_named("Challans")
             .wait(30)
             .press(&[(Key::Enter, NONE)])
             .wait(10)
@@ -10908,10 +10965,23 @@ impl Snapshots {
         at_start: bool,
         raw_input: &mut egui::RawInput,
     ) {
-        let found = if at_start {
-            ledgerly_app::ui::capture::find_named_start(&self.named, name)
-        } else {
-            ledgerly_app::ui::capture::find_named(&self.named, name)
+        self.click_named_in_step(None, name, scroll_over, at_start, raw_input);
+    }
+
+    /// As `click_named_step`, for the widget `name` inside the list `list` when one is given
+    /// ([`ledgerly_app::ui::capture::find_named_in`]).
+    fn click_named_in_step(
+        &mut self,
+        list: Option<&'static str>,
+        name: &'static str,
+        scroll_over: Option<&'static str>,
+        at_start: bool,
+        raw_input: &mut egui::RawInput,
+    ) {
+        let found = match list {
+            Some(list) => ledgerly_app::ui::capture::find_named_in(&self.named, list, name),
+            None if at_start => ledgerly_app::ui::capture::find_named_start(&self.named, name),
+            None => ledgerly_app::ui::capture::find_named(&self.named, name),
         };
         match found {
             Ok(pos) => {
@@ -11134,6 +11204,10 @@ impl eframe::App for Snapshots {
                 self.click_named_step(name, Some(visible), false, raw_input);
                 return;
             }
+            Some(Inject::ClickNamedInScrolling(list, name, visible)) => {
+                self.click_named_in_step(Some(list), name, Some(visible), false, raw_input);
+                return;
+            }
             Some(Inject::ClickNamedStart(name)) => {
                 self.click_named_step(name, None, true, raw_input);
                 return;
@@ -11158,6 +11232,7 @@ impl eframe::App for Snapshots {
                 | Inject::ClickNamed(_)
                 | Inject::ClickNamedStart(_)
                 | Inject::ClickNamedScrolling(..)
+                | Inject::ClickNamedInScrolling(..)
                 | Inject::ScrollUntilShown(..)
                 | Inject::WheelToTop(_) => 0,
                 Inject::HoldWorker
@@ -11197,6 +11272,7 @@ impl eframe::App for Snapshots {
                 | Inject::ClickNamed(_)
                 | Inject::ClickNamedStart(_)
                 | Inject::ClickNamedScrolling(..)
+                | Inject::ClickNamedInScrolling(..)
                 | Inject::ScrollUntilShown(..)
                 | Inject::WheelToTop(_) => {}
                 Inject::App(change) => change(self.shell.app_ctx_mut()),
