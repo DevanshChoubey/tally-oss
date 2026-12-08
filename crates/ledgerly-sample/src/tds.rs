@@ -289,7 +289,7 @@ fn journal(
         reverse_charge: false,
         reference: None,
         reference_date: None,
-        narration: narration.to_owned(),
+        narration: narration.to_owned().into(),
         ledger_lines: vec![
             line(expense, SignedAmount::dr(amount)),
             line(party, SignedAmount::cr(amount)),

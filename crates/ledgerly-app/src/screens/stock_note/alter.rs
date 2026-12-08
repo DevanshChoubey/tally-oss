@@ -105,7 +105,7 @@ pub(super) fn draft_of(
         }
         draft.rows.push(row);
     }
-    draft.narration.clone_from(&v.narration);
+    (*v.narration).clone_into(&mut draft.narration);
     draft.keep_tail();
     Ok(draft)
 }

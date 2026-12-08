@@ -1071,7 +1071,7 @@ pub fn voucher_step(v: &TVoucher, books: &Books, id: VoucherId) -> Result<Vouche
             reverse_charge: false,
             reference: None,
             reference_date: None,
-            narration: v.narration.clone().unwrap_or_default(),
+            narration: v.narration.clone().unwrap_or_default().into(),
             ledger_lines,
             inventory_lines: stock.inventory.into(),
             gst: None,

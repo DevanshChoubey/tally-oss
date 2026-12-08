@@ -144,7 +144,7 @@ pub(super) fn draft_of(v: &Voucher, books: &Books, manual_number: bool) -> Outco
         .unwrap_or_default()
         .clone_into(&mut draft.reference_text);
     draft.reference_date_text = v.reference_date.map_or_else(String::new, format_entry_date);
-    draft.narration.clone_from(&v.narration);
+    (*v.narration).clone_into(&mut draft.narration);
     draft.price_level = v.price_level.as_deref().map(str::to_owned);
     // F12 is a purchase's own mark; it is set only when the stored voucher differs from what its
     // lines' masters say.

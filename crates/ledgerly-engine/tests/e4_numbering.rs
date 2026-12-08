@@ -105,7 +105,7 @@ fn voucher(
         reverse_charge: false,
         reference: None,
         reference_date: None,
-        narration: String::new(),
+        narration: Box::default(),
         ledger_lines: Vec::new(),
         inventory_lines: Vec::new().into(),
         gst: None,

@@ -230,7 +230,7 @@ fn voucher(
         reverse_charge: false,
         reference: None,
         reference_date: None,
-        narration: String::new(),
+        narration: Box::default(),
         ledger_lines: lines,
         inventory_lines: Vec::new().into(),
         gst: None,
@@ -479,7 +479,7 @@ fn altering_voucher_inside_locked_period_errors_period_locked() {
     let stored = payment(1, date!(2026 - 06 - 15), Some("PAY-001"), 500);
     let books = with(empty_books(false), vec![stored.clone()]);
     let mut changed = stored;
-    changed.narration = "corrected".to_string();
+    changed.narration = "corrected".to_string().into();
     let e = alter_voucher_with_lock(changed, &books, Some(date!(2026 - 06 - 30))).unwrap_err();
     assert_eq!(
         e,
@@ -513,7 +513,7 @@ fn altering_open_voucher_returns_before_and_after() {
     let stored = payment(1, date!(2026 - 07 - 10), Some("PAY-001"), 500);
     let books = with(empty_books(false), vec![stored.clone()]);
     let mut changed = stored.clone();
-    changed.narration = "March rent".to_string();
+    changed.narration = "March rent".to_string().into();
     let out = events(alter_voucher(changed.clone(), &books).unwrap());
     assert_eq!(
         out,

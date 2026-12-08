@@ -314,7 +314,7 @@ pub fn voucher_view(books: &Books, id: VoucherId) -> Result<VoucherView, Voucher
         date: voucher.date,
         status: status_text(voucher.status),
         party,
-        narration: voucher.narration.clone(),
+        narration: voucher.narration.to_string(),
         price_level: voucher.price_level.as_deref().map(str::to_owned),
         lines,
         items,

@@ -95,7 +95,7 @@ fn payment(id: u64, on: Date, narration: &str) -> Voucher {
         reverse_charge: false,
         reference: None,
         reference_date: None,
-        narration: narration.to_owned(),
+        narration: narration.to_owned().into(),
         ledger_lines: vec![
             line(RENT, SignedAmount::dr(paise)),
             line(CASH, SignedAmount::cr(paise)),

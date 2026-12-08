@@ -122,7 +122,7 @@ fn payment(id: u64, on: Date, rupees: i64) -> Voucher {
         reverse_charge: false,
         reference: None,
         reference_date: None,
-        narration: String::new(),
+        narration: Box::default(),
         ledger_lines: vec![
             line(RENT, SignedAmount::dr(paise)),
             line(CASH, SignedAmount::cr(paise)),

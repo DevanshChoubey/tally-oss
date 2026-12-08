@@ -96,7 +96,7 @@ fn payment(id: u64, on: Date, narration: &str) -> Voucher {
         reverse_charge: false,
         reference: None,
         reference_date: None,
-        narration: narration.to_owned(),
+        narration: narration.to_owned().into(),
         ledger_lines: vec![
             line(RENT, SignedAmount::dr(Paise::new(60_000))),
             line(RENT, SignedAmount::dr(Paise::new(40_000))),
@@ -232,7 +232,7 @@ fn an_alteration_and_the_lock_are_reported() {
         .get(&VoucherId(1))
         .unwrap()
         .clone();
-    altered.narration = "Corrected".to_owned();
+    altered.narration = "Corrected".to_owned().into();
     api.execute(Command::AlterVoucher(altered)).unwrap();
     api.execute(Command::LockPeriod(date!(2026 - 11 - 15)))
         .unwrap();

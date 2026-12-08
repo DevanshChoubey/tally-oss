@@ -125,7 +125,7 @@ fn journal(b: &Books, type_id: Option<VoucherTypeId>, a: LedgerId, c: LedgerId) 
         reverse_charge: false,
         reference: None,
         reference_date: None,
-        narration: String::new(),
+        narration: Box::default(),
         ledger_lines: vec![
             line(a, SignedAmount::dr(Paise::new(10_000))),
             line(c, SignedAmount::cr(Paise::new(10_000))),
@@ -244,7 +244,7 @@ fn a_voucher_posted_after_the_highest_one_was_deleted_is_saved_and_survives_a_re
     }
     let b = books(&api);
     let mut again = journal(&b, None, cash(&b), supplier);
-    again.narration = "after the delete".to_owned();
+    again.narration = "after the delete".to_owned().into();
     let id = match api.execute(Command::PostVoucher(again)).unwrap() {
         Outcome::Value(r) => r.posted.unwrap().id,
         Outcome::Unsupported(u) => panic!("{u:?}"),
@@ -258,7 +258,7 @@ fn a_voucher_posted_after_the_highest_one_was_deleted_is_saved_and_survives_a_re
         vec![VoucherId(1), VoucherId(2)]
     );
     assert_eq!(
-        b.vouchers.get(&VoucherId(2)).unwrap().narration,
+        b.vouchers.get(&VoucherId(2)).unwrap().narration.as_ref(),
         "after the delete"
     );
 }

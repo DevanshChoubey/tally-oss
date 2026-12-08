@@ -610,7 +610,7 @@ fn payment_draft_with_matching_total_becomes_a_voucher() {
     let v = ok(check_in(&payment_draft(), &b, None));
     assert_eq!(v.type_id, PAYMENT_TYPE);
     assert_eq!(v.mode, VoucherMode::AsVoucher);
-    assert_eq!(v.narration, "March rent");
+    assert_eq!(&*v.narration, "March rent");
     assert_eq!(v.place_of_supply, None);
 }
 

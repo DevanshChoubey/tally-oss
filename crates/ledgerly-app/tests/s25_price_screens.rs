@@ -925,7 +925,7 @@ fn the_invoice_s_price_level_is_saved_shown_and_kept() {
     assert_eq!(view.price_level.as_deref(), Some("Retail"));
     // An alteration of something else (the narration) keeps the level.
     let mut altered = books.vouchers.get(&id).unwrap().clone();
-    "Altered".clone_into(&mut altered.narration);
+    altered.narration = "Altered".into();
     on_worker(&app, move |api| {
         match api.execute(Command::AlterVoucher(altered)).unwrap() {
             Outcome::Value(_) => {}
@@ -938,7 +938,7 @@ fn the_invoice_s_price_level_is_saved_shown_and_kept() {
         books.vouchers.get(&id).unwrap().price_level.as_deref(),
         Some("Retail")
     );
-    assert_eq!(books.vouchers.get(&id).unwrap().narration, "Altered");
+    assert_eq!(&*books.vouchers.get(&id).unwrap().narration, "Altered");
 }
 
 /// A purchase invoice has no Price Level, so its voucher saves none. Checked by mutation: with

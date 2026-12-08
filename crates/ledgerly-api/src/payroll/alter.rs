@@ -143,7 +143,7 @@ impl Api {
 fn kept(stored: &Voucher, draft: &Voucher, narration: &str) -> Voucher {
     let mut v = stored.clone();
     v.date = draft.date;
-    narration.clone_into(&mut v.narration);
+    v.narration = narration.into();
     v.ledger_lines.clone_from(&draft.ledger_lines);
     v.extra.clone_from(&draft.extra);
     v

@@ -83,7 +83,7 @@ impl PayrollAlterScreen {
             fy,
             date_text: format_entry_date(stored.date),
             ledger_text: ledger.name.clone(),
-            narration: stored.narration.clone(),
+            narration: stored.narration.to_string(),
             stored: stored.clone(),
             record,
             answer: None,

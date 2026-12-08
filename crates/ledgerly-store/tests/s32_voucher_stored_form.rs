@@ -74,7 +74,7 @@ fn plain() -> Voucher {
         reverse_charge: false,
         reference: None,
         reference_date: None,
-        narration: "City Power".to_owned(),
+        narration: "City Power".to_owned().into(),
         ledger_lines: vec![
             line(2, SignedAmount::dr(Paise::new(1_486_000))),
             line(1, SignedAmount::cr(Paise::new(1_486_000))),

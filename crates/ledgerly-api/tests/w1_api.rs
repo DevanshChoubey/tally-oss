@@ -124,7 +124,7 @@ fn payment(id: u64, on: Date, rupees: i64) -> Voucher {
         reverse_charge: false,
         reference: None,
         reference_date: None,
-        narration: String::new(),
+        narration: Box::default(),
         ledger_lines: vec![
             line(RENT, SignedAmount::dr(paise)),
             line(CASH, SignedAmount::cr(paise)),
@@ -317,7 +317,7 @@ fn period_lock_refuses_on_or_before_lock_and_allows_after() {
 
     // Alter, cancel and delete a voucher dated before the lock: refused.
     let mut altered = early.clone();
-    altered.narration = "edited".to_owned();
+    altered.narration = "edited".to_owned().into();
     expect_locked(api.execute(Command::AlterVoucher(altered)), lock);
     expect_locked(api.execute(Command::CancelVoucher(VoucherId(1))), lock);
     expect_locked(api.execute(Command::DeleteVoucher(VoucherId(1))), lock);
@@ -327,7 +327,7 @@ fn period_lock_refuses_on_or_before_lock_and_allows_after() {
         .posted
         .unwrap();
     let mut after_altered = after.clone();
-    after_altered.narration = "edited".to_owned();
+    after_altered.narration = "edited".to_owned().into();
     assert!(
         value(api.execute(Command::AlterVoucher(after_altered)))
             .receipt

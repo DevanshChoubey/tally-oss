@@ -5057,6 +5057,16 @@ end (`/proc/self/status`), and the peak is `time -v`'s maximum resident set, as 
   this round's work, but setting it from the program needs `unsafe` or another allocator, a new
   dependency). The rest needs the voucher number and the ledger lines held in a smaller form,
   which changes how some 350 places read them; not started.
+- **BUILT (round s63)** a voucher's narration is held as a boxed `str` (two words) instead of a
+  `String` (three): a voucher takes 232 bytes in line (240 before;
+  `ledgerly-model/tests/s63_voucher_size.rs`). The stored form is unchanged. Every figure is the
+  same: the bench's trial balance, balance sheet, profit and loss and all 1,000,021 vouchers
+  (the 21 saved by the run included) were digested before and after and match. Measured
+  2026-12-08 (release `company_file` bench at 1,000,000 vouchers, the company file written by a
+  first run, then two runs of each build one after the other; other builds and other users'
+  processes ran throughout, so the times say little and the peaks move by about 15 MB between
+  runs of the same build): before, peak 642 and 656 MB, 604 and 618 MB after open; after, peak
+  626 and 616 MB, 588 and 578 MB after open. Still NOT MET.
 
 ## Round s51: alteration captures against the mock
 

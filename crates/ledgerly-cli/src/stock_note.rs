@@ -171,7 +171,7 @@ fn note_voucher(
         reverse_charge: false,
         reference: None,
         reference_date: None,
-        narration: narration.to_owned(),
+        narration: narration.to_owned().into(),
         ledger_lines: Vec::new(),
         inventory_lines: inventory_lines.into(),
         gst: None,

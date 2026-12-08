@@ -353,7 +353,8 @@ pub fn bounce_proposal(
         reverse_charge: false,
         reference: voucher.number.as_deref().map(Into::into),
         reference_date: Some(voucher.date),
-        narration: format!("Cheque {cheque_no} dishonoured: reversal of voucher {voucher_no}"),
+        narration: format!("Cheque {cheque_no} dishonoured: reversal of voucher {voucher_no}")
+            .into(),
         ledger_lines: lines,
         inventory_lines: Vec::new().into(),
         gst: None,

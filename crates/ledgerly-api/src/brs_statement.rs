@@ -69,7 +69,7 @@ fn line_of(books: &Books, bank: LedgerId, item: &BrsItem) -> BrsLine {
         }
     }
     let particulars = if names.is_empty() {
-        voucher.map_or_else(String::new, |v| v.narration.clone())
+        voucher.map_or_else(String::new, |v| v.narration.to_string())
     } else {
         names.join(", ")
     };

@@ -98,7 +98,7 @@ fn voucher(id: u64, type_id: u64, on: Date, narration: &str) -> Voucher {
         reverse_charge: false,
         reference: None,
         reference_date: None,
-        narration: narration.to_owned(),
+        narration: narration.to_owned().into(),
         ledger_lines: vec![],
         inventory_lines: vec![].into(),
         gst: None,
@@ -231,7 +231,7 @@ fn alter_shows_before_and_after_of_the_changed_field_only() {
     // is listed, with the old and new text.
     let before = voucher(1, 1, date!(2026 - 04 - 10), "Rent April");
     let mut after = before.clone();
-    after.narration = "Rent for April".to_owned();
+    after.narration = "Rent for April".to_owned().into();
     let records = [
         rec(1, Event::VoucherPosted(before.clone())),
         rec(2, Event::VoucherAltered { before, after }),
@@ -252,7 +252,7 @@ fn alter_of_two_fields_lists_both_in_field_name_order_with_dates_readable() {
     let before = voucher(1, 1, date!(2026 - 04 - 10), "Rent April");
     let mut after = before.clone();
     after.date = date!(2026 - 04 - 11);
-    after.narration = "Rent on 11th".to_owned();
+    after.narration = "Rent on 11th".to_owned().into();
     let records = [rec(1, Event::VoucherAltered { before, after })];
     let r = run(&records, AuditReportKind::DeletedAltered);
     assert_eq!(
@@ -550,7 +550,7 @@ fn edits_after_lock_uses_the_lock_in_force_when_the_event_was_recorded() {
     // seq 8 alters a 15 Mar voucher after the lock moved to 10 Mar: 15 > 10: not listed.
     let v15 = voucher(1, 1, date!(2026 - 03 - 15), "n");
     let mut v15b = v15.clone();
-    v15b.narration = "changed".to_owned();
+    v15b.narration = "changed".to_owned().into();
     let records = [
         rec(1, Event::VoucherPosted(v15.clone())),
         rec(

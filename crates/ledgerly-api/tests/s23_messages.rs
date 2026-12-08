@@ -125,7 +125,7 @@ fn journal(b: &Books, type_id: Option<VoucherTypeId>, a: LedgerId, c: LedgerId) 
         reverse_charge: false,
         reference: None,
         reference_date: None,
-        narration: String::new(),
+        narration: Box::default(),
         ledger_lines: vec![
             line(a, SignedAmount::dr(Paise::new(10_000))),
             line(c, SignedAmount::cr(Paise::new(10_000))),

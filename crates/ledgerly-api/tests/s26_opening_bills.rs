@@ -199,7 +199,7 @@ fn receipt(name: &str, rupees_paise: i64, fx: ForexAmount) -> Voucher {
         reverse_charge: false,
         reference: None,
         reference_date: None,
-        narration: String::new(),
+        narration: Box::default(),
         ledger_lines: vec![
             LedgerLine {
                 ledger: BANK,

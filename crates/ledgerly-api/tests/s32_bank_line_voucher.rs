@@ -163,7 +163,7 @@ fn voucher(id: u64, kind: BaseVoucherKind, on: Date, lines: Vec<LedgerLine>) -> 
         reverse_charge: false,
         reference: None,
         reference_date: None,
-        narration: String::new(),
+        narration: Box::default(),
         ledger_lines: lines,
         inventory_lines: Vec::new().into(),
         gst: None,
@@ -304,7 +304,7 @@ fn a_withdrawal_posts_a_payment_on_the_line_date_and_matches_it_in_the_same_comm
     let posted = result.posted.clone().unwrap();
     assert_eq!(posted.type_id, voucher_type(BaseVoucherKind::Payment));
     assert_eq!(posted.date, date!(2026 - 04 - 28));
-    assert_eq!(posted.narration, "BANK CHARGES");
+    assert_eq!(&*posted.narration, "BANK CHARGES");
     assert_eq!(posted.status, VoucherStatus::Regular);
     let sides: Vec<(LedgerId, SignedAmount)> = posted
         .ledger_lines
@@ -351,7 +351,7 @@ fn a_deposit_posts_a_receipt_into_the_bank() {
     let posted = result.posted.unwrap();
     assert_eq!(posted.type_id, voucher_type(BaseVoucherKind::Receipt));
     assert_eq!(posted.date, date!(2026 - 04 - 28));
-    assert_eq!(posted.narration, "Interest for April");
+    assert_eq!(&*posted.narration, "Interest for April");
     let sides: Vec<(LedgerId, SignedAmount)> = posted
         .ledger_lines
         .iter()
@@ -499,10 +499,10 @@ fn altering_the_narration_of_a_matched_voucher_is_taken() {
     let (_dir, _path, mut api, statement) = setup();
     confirm_exact(&mut api, statement);
     let mut v = stored(&api, VoucherId(1));
-    v.narration = "Received from Customer A".to_owned();
+    v.narration = "Received from Customer A".to_owned().into();
     committed(api.execute(Command::AlterVoucher(v)));
     assert_eq!(
-        stored(&api, VoucherId(1)).narration,
+        stored(&api, VoucherId(1)).narration.as_ref(),
         "Received from Customer A"
     );
 }

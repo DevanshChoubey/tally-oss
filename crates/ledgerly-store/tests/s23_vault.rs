@@ -107,7 +107,7 @@ fn voucher(id: u64, paise: i64) -> Voucher {
         reverse_charge: false,
         reference: None,
         reference_date: None,
-        narration: "Narration Plainly Visible Unique".to_owned(),
+        narration: "Narration Plainly Visible Unique".to_owned().into(),
         ledger_lines: vec![
             line(10, SignedAmount::dr(Paise::new(paise))),
             line(20, SignedAmount::cr(Paise::new(paise))),

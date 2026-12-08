@@ -160,7 +160,7 @@ fn voucher(
         reverse_charge: false,
         reference: None,
         reference_date: None,
-        narration: format!("voucher {number}"),
+        narration: format!("voucher {number}").into(),
         ledger_lines: lines,
         inventory_lines: Vec::new().into(),
         gst: None,

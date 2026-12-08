@@ -134,7 +134,7 @@ fn two_line(id: u64, on: Date, paise: i64) -> Voucher {
         reverse_charge: false,
         reference: None,
         reference_date: None,
-        narration: String::new(),
+        narration: Box::default(),
         ledger_lines: vec![
             line(10, SignedAmount::dr(Paise::new(paise))),
             line(20, SignedAmount::cr(Paise::new(paise))),
@@ -498,7 +498,7 @@ fn a_changed_stored_voucher_is_a_mismatch() {
     fill_matching_projections(store.path());
     // Hand change: the stored snapshot of voucher 2 carries a narration the log does not have.
     let mut changed = two_line(2, date(2026, Month::May, 11), 2_500);
-    changed.narration = "edited outside the log".to_owned();
+    changed.narration = "edited outside the log".to_owned().into();
     Connection::open(store.path())
         .unwrap()
         .execute(

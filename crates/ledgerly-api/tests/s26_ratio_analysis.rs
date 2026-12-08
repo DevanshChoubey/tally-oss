@@ -58,7 +58,7 @@ fn voucher(id: u64, base: BaseVoucherKind, lines: Vec<LedgerLine>) -> Voucher {
         reverse_charge: false,
         reference: None,
         reference_date: None,
-        narration: String::new(),
+        narration: Box::default(),
         ledger_lines: lines,
         inventory_lines: Vec::new().into(),
         gst: None,

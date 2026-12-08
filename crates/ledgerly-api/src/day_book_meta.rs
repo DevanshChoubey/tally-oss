@@ -274,7 +274,7 @@ pub(crate) fn annotate(records: &[AuditRecord], books: &Books, mut report: Repor
         let narration = books
             .vouchers
             .get(id)
-            .map_or(Cell::Empty, |v| Cell::Text(v.narration.clone()));
+            .map_or(Cell::Empty, |v| Cell::Text(v.narration.to_string()));
         let (by, origin) = match posted.get(id) {
             Some(e) => (
                 Cell::Text(e.by.clone()),

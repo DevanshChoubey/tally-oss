@@ -321,7 +321,7 @@ fn purchase(party: LedgerId, place: Option<u8>, lines: Vec<LedgerLine>) -> Vouch
         reverse_charge: false,
         reference: None,
         reference_date: None,
-        narration: String::new(),
+        narration: Box::default(),
         ledger_lines: lines,
         inventory_lines: vec![].into(),
         gst: None,

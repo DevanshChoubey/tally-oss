@@ -856,7 +856,7 @@ fn journal(
         reverse_charge: false,
         reference: None,
         reference_date: None,
-        narration: String::new(),
+        narration: Box::default(),
         ledger_lines: Vec::new(),
         inventory_lines: inventory_lines.into(),
         gst: None,

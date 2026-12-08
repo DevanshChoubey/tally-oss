@@ -3285,7 +3285,7 @@ impl ItemInvoiceScreen {
                         && !v.narration.trim().is_empty()
                 })
                 .max_by_key(|v| (v.date, v.id))
-                .map(|v| v.narration.clone())
+                .map(|v| v.narration.to_string())
         });
         self.last_narration = Some((party, text));
     }

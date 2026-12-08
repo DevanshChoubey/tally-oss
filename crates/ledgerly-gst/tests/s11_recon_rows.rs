@@ -154,7 +154,7 @@ fn purchase(id: u64, reference: &str, on: time::Date, taxable: i64, igst: i64) -
         reverse_charge: false,
         reference: Some(reference.into()),
         reference_date: None,
-        narration: String::new(),
+        narration: Box::default(),
         ledger_lines: vec![],
         inventory_lines: vec![].into(),
         gst: Some(Box::new(StoredGst {

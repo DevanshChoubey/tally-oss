@@ -90,7 +90,7 @@ pub(super) fn draft_of(v: &Voucher, masters: &Masters) -> Result<JournalDraft, S
             JournalSide::Destination => draft.destination.push(row),
         }
     }
-    draft.narration.clone_from(&v.narration);
+    (*v.narration).clone_into(&mut draft.narration);
     draft.keep_tails();
     Ok(draft)
 }

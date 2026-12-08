@@ -642,7 +642,7 @@ fn sales_voucher_maps_with_lines_bills_and_identity() {
         v.date,
         Date::from_calendar_date(2026, Month::November, 15).unwrap()
     );
-    assert_eq!(v.narration, "Bolts & nuts");
+    assert_eq!(&*v.narration, "Bolts & nuts");
     assert_eq!(v.status, VoucherStatus::Regular);
     assert_eq!(v.mode, VoucherMode::AsVoucher);
     assert_eq!(v.tally, Some(Box::new(tref("guid-v1", 42))));

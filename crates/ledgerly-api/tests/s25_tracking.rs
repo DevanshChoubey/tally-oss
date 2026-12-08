@@ -126,7 +126,7 @@ fn note(
         reverse_charge: false,
         reference: None,
         reference_date: None,
-        narration: String::new(),
+        narration: Box::default(),
         ledger_lines: Vec::new(),
         inventory_lines: vec![line(qty, rupees, None, tracking)].into(),
         gst: None,

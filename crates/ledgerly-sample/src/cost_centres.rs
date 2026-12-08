@@ -142,7 +142,7 @@ fn journal(
         reverse_charge: false,
         reference: None,
         reference_date: None,
-        narration: String::new(),
+        narration: Box::default(),
         ledger_lines: vec![line(ledger, this, cost), line(cash, other, Vec::new())],
         inventory_lines: Vec::new().into(),
         gst: None,

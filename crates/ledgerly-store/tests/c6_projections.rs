@@ -128,7 +128,7 @@ fn two_line(id: u64, on: Date, paise: i64) -> Voucher {
         reverse_charge: false,
         reference: None,
         reference_date: None,
-        narration: String::new(),
+        narration: Box::default(),
         ledger_lines: vec![
             line(10, SignedAmount::dr(Paise::new(paise))),
             line(20, SignedAmount::cr(Paise::new(paise))),
@@ -186,7 +186,7 @@ fn fifty_events() -> Vec<Event> {
         let day = u8::try_from(id % 28 + 1).unwrap();
         let before = two_line(id, d(day), i64::try_from(id).unwrap() * 100);
         let mut after = two_line(id, d(day), 9_000 + i64::try_from(id).unwrap());
-        "corrected".clone_into(&mut after.narration);
+        after.narration = "corrected".into();
         events.push(Event::VoucherAltered { before, after });
     }
     events.push(Event::VoucherCancelled {
@@ -293,7 +293,7 @@ fn a_tampered_voucher_snapshot_and_a_removed_master_are_reported() {
     store.enable_projections().unwrap();
     committed_in_batches(&mut store, &fifty_events());
     let mut changed = two_line(2, d(3), 200);
-    changed.narration = "edited outside the log".to_owned();
+    changed.narration = "edited outside the log".to_owned().into();
     let conn = Connection::open(store.path()).unwrap();
     conn.execute(
         "UPDATE vouchers SET snapshot = ?1 WHERE id = 2",

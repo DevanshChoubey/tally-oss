@@ -141,7 +141,7 @@ fn stock_journal(id: u64, on: Date, lines: Vec<InventoryLine>) -> Voucher {
         reverse_charge: false,
         reference: None,
         reference_date: None,
-        narration: String::new(),
+        narration: Box::default(),
         ledger_lines: Vec::new(),
         inventory_lines: lines.into(),
         gst: None,
