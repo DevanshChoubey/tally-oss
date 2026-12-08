@@ -21,9 +21,9 @@
 //! - Income-tax Rules 1962 r.30(2) (wm.incometaxindia.gov.in/w/rule-30-7; its last amendment of
 //!   sub-rule (2) is of 2016): 30 April for March, otherwise seven days from the end of the month.
 //!
-//! Every figure below is the sum times the rate, worked out by hand. TCS, TDS on a sum to a
+//! Every figure below is the sum times the rate, worked out by hand. TDS on a sum to a
 //! non-resident and the quarterly statements of 2023-24 are not built: their 2023-24 texts were
-//! not read, so they stay refused.
+//! not read, so they stay refused. (TCS was refused here too until round s61 built it.)
 
 #![allow(clippy::panic, reason = "a test fails by panicking")]
 
@@ -217,15 +217,16 @@ fn tds_deducted_in_2023_24_is_due_by_rule_30() {
 
 #[test]
 fn what_2023_24_does_not_cover_is_refused_with_its_reason() {
-    // TCS: the 2023-24 texts of s.206C were not read.
+    // TCS for 2023-24 was refused here until round s61 built it (`s61_tcs_fy_2023_24.rs`); before
+    // 2023-24 it stays refused.
     for nature in TcsNature::ALL {
-        match ledgerly_tds::pack::tcs_rule(nature, date!(2023 - 06 - 30)) {
-            Outcome::Unsupported(u) => assert!(u.reason.contains("2024-25"), "{}", u.reason),
+        match ledgerly_tds::pack::tcs_rule(nature, date!(2023 - 03 - 31)) {
+            Outcome::Unsupported(u) => assert!(u.reason.contains("2023-24"), "{}", u.reason),
             Outcome::Value(r) => panic!("{nature:?}: {r:?}"),
         }
     }
     assert!(matches!(
-        deposit_due_date(date!(2023 - 06 - 30), true, DeductorOffice::Other),
+        deposit_due_date(date!(2023 - 03 - 31), true, DeductorOffice::Other),
         Ok(Outcome::Unsupported(_))
     ));
     // Before 2023-24 nothing is built.

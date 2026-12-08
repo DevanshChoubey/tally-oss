@@ -573,10 +573,12 @@ fn manufacturing_declaration_covers_goods_not_licences() {
 }
 
 #[test]
-fn other_forest_produce_before_2025_26_is_unsupported() {
-    // provenance: derived — the old s.206C(1)(v) was omitted from 1-4-2025 and its text was not sourced.
+fn other_forest_produce_before_2023_24_is_unsupported() {
+    // provenance: derived — the old s.206C(1)(v) was omitted from 1-4-2025. Round s61 read its
+    // 2023 and 2024 texts (2.5%, `s61_tcs_fy_2023_24.rs`), so this test, which used 1-6-2024
+    // while the text was not sourced, now uses a date before Ledgerly's first rule version.
     let i = tcs(
-        date!(2024 - 06 - 01),
+        date!(2023 - 03 - 31),
         TcsNature::OtherForestProduceLease,
         rs(100_000),
     );

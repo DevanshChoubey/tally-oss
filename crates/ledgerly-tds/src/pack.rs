@@ -16,7 +16,7 @@ use serde::Serialize;
 use time::macros::date;
 
 use crate::nature::{DeducteeType, TcsNature, TdsNature};
-use crate::regime::{Regime, from_2024_25, regime_for};
+use crate::regime::{Regime, regime_for};
 
 /// One version of the TDS rule for a nature of payment.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -875,7 +875,7 @@ pub fn tcs_rules() -> Vec<TcsRule> {
         rate,
     };
     let till_fy25 = Some(date!(2025 - 03 - 31));
-    vec![
+    let mut rules = vec![
         rule(
             Liquor,
             Act1961,
@@ -1075,16 +1075,80 @@ pub fn tcs_rules() -> Vec<TcsRule> {
             till_fy25,
             pct(1, 1),
         ),
+        rule(
+            OtherForestProduceLease,
+            Act1961,
+            "206C(1)(v)",
+            C24_206C_1V,
+            FY24_START,
+            till_fy25,
+            pct(25, 1),
+        ),
+    ];
+    rules.extend(tcs_rules_2023_24());
+    rules
+}
+
+// Financial year 2023-24 (round s61): s.206C as it stood in 2023.
+const C23_206C_1: &str = "Income-tax Act 1961 s.206C(1) as in 2023 (wm.incometaxindia.gov.in/w/\
+     section-206c-33, read 2026-12-08): (i) liquor 1%, (ii) tendu leaves 5%, (iii) timber under a \
+     forest lease, (iv) timber by any other mode and (v) any other forest produce not being timber \
+     or tendu leaves 2.5% each, (vi) scrap 1%, (vii) coal, lignite or iron ore 1%; s.206CC \
+     (section-206cc-5): without PAN the higher of twice the rate or 5%, not above 20%.";
+const C23_206C_1C: &str = "Income-tax Act 1961 s.206C(1C) as in 2023 (wm.incometaxindia.gov.in/w/\
+     section-206c-33, read 2026-12-08): parking lot, toll plaza, mining and quarrying 2% each; \
+     s.206CC (section-206cc-5): without PAN the higher of twice the rate or 5%, not above 20%.";
+const C23_206C_1H: &str = "Income-tax Act 1961 s.206C(1H) as in 2023 (wm.incometaxindia.gov.in/w/\
+     section-206c-33, read 2026-12-08): a seller receiving consideration for goods above Rs 50 \
+     lakh in the year collects at receipt 0.1 per cent of the consideration exceeding Rs 50 lakh; \
+     first proviso, without PAN or Aadhaar s.206CC(1)(ii) reads one per cent; second proviso, not \
+     where the buyer has deducted TDS on the goods; s.206C(9) names only sub-sections (1) and \
+     (1C).";
+const C24_206C_1V: &str = "Income-tax Act 1961 s.206C(1) Table (v) as in 2024 \
+     (wm.incometaxindia.gov.in/w/section-206c-34 and -35, the Finance Act 2024 and Finance (No. 2) \
+     Act 2024 texts, read 2026-12-08): any other forest produce not being timber or tendu leaves \
+     2.5% (omitted by Act 7 of 2025 from 1-4-2025, when (iii) took in other forest produce under a \
+     forest lease); s.206CC: without PAN the higher of twice the rate or 5%, not above 20%.";
+
+/// The TCS rule versions of financial year 2023-24, each citing the 2023 text and ending on
+/// 31 March 2024.
+fn tcs_rules_2023_24() -> Vec<TcsRule> {
+    use TcsNature::{
+        Liquor, Minerals, MiningQuarrying, OtherForestProduceLease, ParkingLot, SaleOfGoods, Scrap,
+        TenduLeaves, TimberForestLease, TimberOther, TollPlaza,
+    };
+    let rule = |nature, section, citation, rate| TcsRule {
+        nature,
+        regime: Regime::Act1961,
+        section,
+        citation,
+        from: FY23_START,
+        to: Some(FY23_END),
+        rate,
+    };
+    vec![
+        rule(Liquor, "206C(1)(i)", C23_206C_1, pct(1, 0)),
+        rule(TenduLeaves, "206C(1)(ii)", C23_206C_1, pct(5, 0)),
+        rule(TimberForestLease, "206C(1)(iii)", C23_206C_1, pct(25, 1)),
+        rule(TimberOther, "206C(1)(iv)", C23_206C_1, pct(25, 1)),
+        rule(
+            OtherForestProduceLease,
+            "206C(1)(v)",
+            C23_206C_1,
+            pct(25, 1),
+        ),
+        rule(Scrap, "206C(1)(vi)", C23_206C_1, pct(1, 0)),
+        rule(Minerals, "206C(1)(vii)", C23_206C_1, pct(1, 0)),
+        rule(ParkingLot, "206C(1C)", C23_206C_1C, pct(2, 0)),
+        rule(TollPlaza, "206C(1C)", C23_206C_1C, pct(2, 0)),
+        rule(MiningQuarrying, "206C(1C)", C23_206C_1C, pct(2, 0)),
+        rule(SaleOfGoods, "206C(1H)", C23_206C_1H, pct(1, 1)),
     ]
 }
 
 /// The TCS rule version for `nature` on `date`.
 pub fn tcs_rule(nature: TcsNature, date: Date) -> Outcome<TcsRule> {
     regime_for(date).and_then(|_| {
-        if let Some(refused) = from_2024_25(date, &format!("TCS on {} in 2023-24", nature.label()))
-        {
-            return refused;
-        }
         match tcs_rules()
             .into_iter()
             .find(|r| r.nature == nature && r.applies_on(date))
@@ -1092,9 +1156,7 @@ pub fn tcs_rule(nature: TcsNature, date: Date) -> Outcome<TcsRule> {
             Some(rule) => Outcome::Value(rule),
             None => Outcome::unsupported(
                 format!("TCS on {} on {date}", nature.label()),
-                "Ledgerly has no rule version for this nature on this date (other forest \
-                 produce before 1 April 2025 fell under the omitted s.206C(1)(v), whose text \
-                 was not sourced).",
+                "Ledgerly has no rule version for this nature on this date.",
             ),
         }
     })

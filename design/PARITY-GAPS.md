@@ -3948,15 +3948,32 @@ rate.
   footnotes give 1-10-2024 (194C's "work", 194H's rate), in 194R's clarifying Explanation 2 and in
   wording that sets no figure. The only changes reaching back into 2023-24 are in s.206C(1G)
   (Act No. 8 of 2024, w.r.e.f. 1-7-2023 and 1-10-2023), which the pack does not cover.
-- **FIX** TCS, TDS on a sum to a non-resident and the quarterly statements (Forms 26Q, 27Q, 27EQ)
-  for 2023-24 are refused: their 2023-24 texts (s.206C and r.37CA, the Finance Act 2023 Part II
-  rates with surcharge for non-residents, and the file formats in force for 2023-24 statements)
-  were not read in round s60. The refusal names 2024-25 as where those start.
-  For TCS the texts were then compared (read 2026-12-08): s.206C(1), (1C) and (1H) as in 2023
-  (section-206c-33) read as in 2024 apart from line wrapping, and s.206CC and s.206CCA as in 2023
-  (section-206cc-5, -206cca-2) equal the 2024 texts. Still to do before TCS opens for 2023-24:
-  r.37CA's footnotes for the deposit date, and the dated rules in `collect.rs` (the receipt
-  certificates from 1-10-2024 and the sale of goods), checked for a 2023-24 date.
+- **FIXED (round s61)** TCS in financial year 2023-24, for every nature of the pack (s.206C(1)
+  (i) to (vii), (1C) and (1H)), with s.206CC, s.206CCA and the deposit dates. Read 2026-12-08 in
+  the browser pane on wm.incometaxindia.gov.in: s.206C "Year 2023" (section-206c-33): liquor 1%,
+  tendu leaves 5%, timber under a forest lease, timber by other mode and (v) any other forest
+  produce 2.5% each, scrap and minerals 1%; (1C) 2% each; (1H) 0.1% above Rs 50 lakh, first
+  proviso 1% without PAN; (9) names only (1) and (1C), so a certificate on a 2023-24 receipt stays
+  refused (the 1-10-2024 date in `collect.rs` holds). s.206CC (section-206cc-5) and s.206CCA
+  (section-206cca-2): twice the rate or 5%, not above 20%. r.37CA(2) (rule-37ca): one week from
+  the end of the month, no March exception; its footnotes show the last amendment in 2020. The
+  amendments that reach back into 2023-24 (Act No. 8 of 2024, footnotes 82b and 82c of
+  section-206c-34, w.r.e.f. 1-7-2023 and 1-10-2023) are all in s.206C(1G) (remittances under the
+  Liberalised Remittance Scheme and overseas tour packages), which the pack does not cover in any
+  year (see below). s.206C(1)(v), other forest produce, reads 2.5% in both 2024 texts too
+  (section-206c-34 and -35), so the nature, refused before 1-4-2025 as "not sourced", now collects
+  2.5% in 2023-24 and 2024-25 (`ledgerly-tds/tests/s61_tcs_fy_2023_24.rs`,
+  `ledgerly-api/tests/s61_tcs_2023_24.rs`: a 2023-24 sale or receipt reads the buyer's and the
+  company's 2023-24 answers, never 2024-25's).
+- **NOT BUILT** TCS under s.206C(1G) (an authorised dealer's remittances under the Liberalised
+  Remittance Scheme, a seller of overseas tour programme packages), any year: no nature for it
+  in the pack. Its 2023-24 text was amended back to 1-7-2023 by Act No. 8 of 2024 (the rates
+  between 1-7-2023 and 30-9-2023 are those of 1-4-2023, proviso 82c), so building it needs the
+  dated versions.
+- **FIX** TDS on a sum to a non-resident and the quarterly statements (Forms 26Q, 27Q, 27EQ) for
+  2023-24 are refused: their 2023-24 texts (the Finance Act 2023 Part II rates with surcharge for
+  non-residents, and the file formats in force for 2023-24 statements) were not read in round s60.
+  The refusal names 2024-25 as where those start.
 - **FIX** the TDS role form asks whether a deductee was a specified person (s.206AB) only for
   2024-25. The answer is kept per financial year and a 2023-24 voucher reads the 2023-24 answer,
   so in the app a 2023-24 deduction is refused until that year is answered, which only the
