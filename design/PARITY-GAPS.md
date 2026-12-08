@@ -3940,11 +3940,21 @@ rate.
   (wm.incometaxindia.gov.in/w/rule-30-7) show sub-rule (2) last amended in 2016. Each 2023-24
   version cites its own 2023 text and ends on 31-3-2024, so no 2024-25 version reaches back
   (`ledgerly-tds/tests/s60_fy_2023_24.rs`; `s27_natures.rs` now asserts that every nature in
-  2023-24 takes a 2023 text).
+  2023-24 takes a 2023 text). A later Act can reach back into a year, so each 2023 text was also
+  compared, line by line, with both 2024 texts (Finance Act 2024 and Finance (No. 2) Act 2024):
+  the first is the same for every one of these sections; the second differs only where its
+  footnotes give 1-10-2024 (194C's "work", 194H's rate), in 194R's clarifying Explanation 2 and in
+  wording that sets no figure. The only changes reaching back into 2023-24 are in s.206C(1G)
+  (Act No. 8 of 2024, w.r.e.f. 1-7-2023 and 1-10-2023), which the pack does not cover.
 - **FIX** TCS, TDS on a sum to a non-resident and the quarterly statements (Forms 26Q, 27Q, 27EQ)
   for 2023-24 are refused: their 2023-24 texts (s.206C and r.37CA, the Finance Act 2023 Part II
   rates with surcharge for non-residents, and the file formats in force for 2023-24 statements)
   were not read in round s60. The refusal names 2024-25 as where those start.
+  For TCS the texts were then compared (read 2026-12-08): s.206C(1), (1C) and (1H) as in 2023
+  (section-206c-33) read as in 2024 apart from line wrapping, and s.206CC and s.206CCA as in 2023
+  (section-206cc-5, -206cca-2) equal the 2024 texts. Still to do before TCS opens for 2023-24:
+  r.37CA's footnotes for the deposit date, and the dated rules in `collect.rs` (the receipt
+  certificates from 1-10-2024 and the sale of goods), checked for a 2023-24 date.
 - **FIX** the TDS role form asks whether a deductee was a specified person (s.206AB) only for
   2024-25. The answer is kept per financial year and a 2023-24 voucher reads the 2023-24 answer,
   so in the app a 2023-24 deduction is refused until that year is answered, which only the
@@ -4927,7 +4937,7 @@ end (`/proc/self/status`), and the peak is `time -v`'s maximum resident set, as 
   average was 6 to 9 from other users' processes throughout, which moves the times, not the
   memory): before, peak 710 and 706 MB, 665 and 661 MB after open, open 1.15 s and 1.13 s;
   after, peak 616, 628, 618 and 626 MB, 578 to 590 MB after open, open 1.05 s to 1.54 s (1.05 s
-  twice on the quietest pair). Still **NOT MET** (about 620 MB against 500 MB). What is left,
+  twice on the quietest pair). Still NOT MET (about 620 MB against 500 MB). What is left,
   from the live heap after open (515 MB): the vouchers themselves 248 MB, their ledger lines
   112 MB (128 MB with the allocator's headers), the postings 96 MB, the number index 32 MB, the
   trail 16 MB and the numbers' text 10 MB (32 MB in the allocator); the allocator keeps about
