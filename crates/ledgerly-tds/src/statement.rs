@@ -1327,7 +1327,10 @@ pub fn non_resident_section_code(
 /// 144 version 1.1, sheet `FIleformat_R`, Annexure 9 rows 546-559; tinpan.proteantech.in,
 /// downloaded 2026-12-08): interest 27; royalty 49 (Form 144: 75 under an agreement of before
 /// 1 April 1976); fees for technical services 21 (Form 144: 74 likewise); dividend 16 (Form 144:
-/// 16 for s.207(1) Table Sl. No. 2, the dividend under the proviso).
+/// 16 for s.207(1) Table Sl. No. 2, the dividend under the proviso, from a unit in an
+/// International Financial Services Centre; 73 for Sl. No. 1, any other dividend, row 547). The
+/// serials are those of the 2025 Act s.207(1) Table as amended by the Finance Act 2026
+/// (incometaxindia.gov.in, read 2026-12-08).
 #[must_use]
 pub fn remittance_code(form: StatementForm, income: NonResidentIncome) -> Outcome<&'static str> {
     match (form, income) {
@@ -1354,12 +1357,7 @@ pub fn remittance_code(form: StatementForm, income: NonResidentIncome) -> Outcom
         }
         (StatementForm::Form27Q | StatementForm::Form144, NonResidentIncome::DividendProviso)
         | (StatementForm::Form27Q, NonResidentIncome::OtherDividend) => Outcome::Value("16"),
-        (StatementForm::Form144, NonResidentIncome::OtherDividend) => Outcome::unsupported(
-            "Nature of remittance",
-            "Form 144 Annexure 9 codes a dividend by its serial number in the table of the 2025 \
-             Act s.207(1) (73 for Sl. No. 1, 16 for Sl. No. 2); s.207 has not been read, so \
-             whether other dividend is Sl. No. 1 is not settled; enter this row by hand",
-        ),
+        (StatementForm::Form144, NonResidentIncome::OtherDividend) => Outcome::Value("73"),
         (
             StatementForm::Form26Q
             | StatementForm::Form27EQ

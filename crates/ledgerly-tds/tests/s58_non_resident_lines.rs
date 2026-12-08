@@ -256,12 +256,15 @@ fn the_nature_of_remittance_codes_are_the_annexures() {
 }
 
 #[test]
-fn form_144_does_not_guess_the_code_of_other_dividend() {
-    // Derived: Annexure 9 under 1057 gives 73 for a dividend in s.207(1) Table Sl. 1 and 16 for
-    // Sl. 2; Part II's "other dividend" is the dividend not in Sl. 2, and s.207 was not read, so
-    // whether it is Sl. 1 is not settled.
-    match remittance_code(StatementForm::Form144, NonResidentIncome::OtherDividend) {
-        Outcome::Unsupported(u) => assert!(u.reason.contains("207"), "{}", u.reason),
-        Outcome::Value(v) => panic!("expected a refusal, got {v}"),
-    }
+fn form_144_codes_other_dividend_as_the_first_serial_of_s207_table() {
+    // Derived: the 2025 Act s.207(1) Table (incometaxindia.gov.in, Income-tax Act 2025 as
+    // amended by the Finance Act 2026, section 207, read 2026-12-08) has Sl. No. 1 "Dividend
+    // [other than dividends specified against serial number 2]" at 20% and Sl. No. 2 the dividend
+    // from a unit in an International Financial Services Centre at 10%. Part II's "other
+    // dividend" (20%) is therefore Sl. No. 1, which Form No. 144 (27Q) version 1.1, sheet
+    // "FIleformat_R", Annexure 9 under section code 1057 (row 547) codes "73".
+    assert_eq!(
+        remittance_code(StatementForm::Form144, NonResidentIncome::OtherDividend),
+        Outcome::Value("73")
+    );
 }

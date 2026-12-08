@@ -45,9 +45,11 @@ pub enum NonResidentIncome {
     /// 1 April 1976: a foreign company's item 2(b)(vii)(A), 50%.
     TechnicalServicesAgreementBefore1976,
     /// Dividend referred to in the proviso to 1961 s.115A(1)(a)(A) (2025 Act s.207(1) Table
-    /// Sl. 2): items 1(b)(i)(M), 1(b)(ii)(L), 2(b)(xii), 10%.
+    /// Sl. 2, a dividend received from a unit in an International Financial Services Centre):
+    /// items 1(b)(i)(M), 1(b)(ii)(L), 2(b)(xii), 10%.
     DividendProviso,
-    /// Any other dividend: items 1(b)(i)(N), 1(b)(ii)(M), 2(b)(xiii), 20%.
+    /// Any other dividend (2025 Act s.207(1) Table Sl. 1): items 1(b)(i)(N), 1(b)(ii)(M),
+    /// 2(b)(xiii), 20%.
     OtherDividend,
 }
 

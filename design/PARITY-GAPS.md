@@ -3954,9 +3954,13 @@ rate.
     1057 (Form 144 Annexure 2 row 261) for every kind; nature of remittance 27Q Annexure 8 rows
     437-446 (dividend 16, fees for technical services 21, interest 27, royalty 49), Form 144
     Annexure 9 under 1057 rows 546-558 (interest 27, royalty 49 or 75 before 1976, fees 21 or 74
-    before 1976, the proviso dividend 16). Form 144's code for other dividend stays refused: the
-    annexure codes dividends by the serial of s.207(1)'s table (73 for Sl. No. 1, 16 for Sl. No.
-    2) and s.207 of the 2025 Act was not read. The file itself is still refused for every
+    before 1976, the proviso dividend 16). Form 144's code for other dividend: the annexure codes
+    dividends by the serial of s.207(1)'s table (73 for Sl. No. 1, 16 for Sl. No. 2); round s59
+    read s.207 (incometaxindia.gov.in, Income-tax Act 2025 as amended by the Finance Act 2026,
+    section 207, 2026-12-08): Sl. No. 1 is "Dividend [other than dividends specified against
+    serial number 2]" at 20% and Sl. No. 2 the dividend from a unit in an International Financial
+    Services Centre at 10%, so other dividend is coded 73 (row 547), test
+    `s58_non_resident_lines.rs::form_144_codes_other_dividend_as_the_first_serial_of_s207_table`. The file itself is still refused for every
     non-resident row (the rate field, DELIBERATE below). Role form (mock `tds.role`), voucher TDS
     card, `tds ledger --non-resident-income`. Tests (seen failing, `s58-seen-failing/`):
     `ledgerly-tds/tests/s58_non_resident_lines.rs`,
