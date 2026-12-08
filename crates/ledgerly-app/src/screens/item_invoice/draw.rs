@@ -2137,6 +2137,17 @@ impl ItemInvoiceScreen {
         self.draft.received_in.or(self.draft.party)
     }
 
+    /// Whether the balance line may be asked for and shown: always on a new invoice; on an
+    /// alteration only once the opened draft was checked to give the stored invoice back (round
+    /// s56). While the check runs, or when it refuses the alteration, an "after saving" figure
+    /// would be for an invoice that cannot be saved (the sample's SI/0372 showed 1,41,600.00 Dr
+    /// after saving against 1,20,000.00 Dr now, untouched).
+    pub(super) fn balance_checked(&self) -> bool {
+        self.alteration
+            .as_ref()
+            .is_none_or(|a| matches!(a.faithful, Some(Ok(()))))
+    }
+
     /// The line under the narration: the party's balance now and after saving, the engine's.
     fn balance_line(&self, ui: &mut Ui, masters: &Masters) {
         let t = tokens(ui);
@@ -2144,6 +2155,9 @@ impl ItemInvoiceScreen {
         else {
             return;
         };
+        if !self.balance_checked() {
+            return;
+        }
         let name = masters.ledgers.get(&party).map_or("", |l| l.name.as_str());
         match self.extras.balance_for(party, &voucher) {
             Some(BalanceShown::Change(change)) => {
@@ -3242,7 +3256,8 @@ impl ItemInvoiceScreen {
         self.prefill_number();
         let balance_want = self
             .balance_ledger()
-            .zip(self.computed_voucher(&books.masters));
+            .zip(self.computed_voucher(&books.masters))
+            .filter(|_| self.balance_checked());
         let balance_busy = self.extras.drive_balance(worker, balance_want);
         let invoiced_busy = self.extras.drive_invoiced(worker, self.invoiced_key());
         if number_busy || balance_busy || invoiced_busy {

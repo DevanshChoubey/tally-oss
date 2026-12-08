@@ -952,3 +952,41 @@ fn the_summary_and_breakup_read_as_the_mocks_crumbs() {
     );
     assert_eq!(monthly.title(&tr), "Ledger Monthly Summary: Cash");
 }
+
+#[test]
+fn the_daily_breakup_follows_a_new_period_twice() {
+    // provenance: derived, round s56. F2 on the breakup brings the new period's days, and a
+    // second change does too: 19 to 20 May, then 20 to 22 May (rent of 3,000 paid on the 20th,
+    // Cash Dr 10,000 before it, Dr 7,000 after). The crumb stays "Daily breakup".
+    let worker = ApiWorker::spawn(setup("s56_daily_f2.ledgerly")).unwrap();
+    let monthly = summary_on(&worker, "May 2026");
+    let mut daily = monthly.daily_breakup().unwrap();
+    settle(&mut daily, &worker);
+    let tr = ledgerly_app::i18n::Tr::default();
+    let labels = |s: &ReportViewScreen| -> Vec<String> {
+        s.report().rows.iter().map(|r| r.label.clone()).collect()
+    };
+    daily.set_period(Period::new(date!(2026 - 05 - 19), date!(2026 - 05 - 20)).unwrap());
+    settle(&mut daily, &worker);
+    assert_eq!(
+        labels(&daily),
+        ["Opening Balance", "19-May-2026", "20-May-2026"]
+    );
+    daily.set_period(Period::new(date!(2026 - 05 - 20), date!(2026 - 05 - 22)).unwrap());
+    settle(&mut daily, &worker);
+    assert_eq!(
+        labels(&daily),
+        [
+            "Opening Balance",
+            "20-May-2026",
+            "21-May-2026",
+            "22-May-2026"
+        ]
+    );
+    let e = ViewCell::Empty;
+    assert_eq!(
+        cells(&daily, "20-May-2026"),
+        vec![e.clone(), cr(3_000), dr(7_000)]
+    );
+    assert_eq!(daily.crumb(&tr), "Daily breakup");
+}
