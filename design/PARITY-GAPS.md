@@ -5025,7 +5025,7 @@ end (`/proc/self/status`), and the peak is `time -v`'s maximum resident set, as 
   the same day with this change (two runs; load average 10): 1,000,000 vouchers peak 707 and
   710 MB, 662 and 664 MB after open; open 1.40 s on the quiet run (1.90 s on a busy one); save
   7.0 ms; reports 63 to 74 ms. `s32_voucher_size.rs` holds the new bounds, derived from the types.
-- **NOT MET** memory at 1,000,000 vouchers: peak 502 to 509 MB (10^6 bytes; 479 to 486 MiB) against 500 MB (10^6 bytes, coordinator ruling 2026-12-09) in round s65 (see the round s65 entries below). Before round s65 it was 727 MB (10^6 bytes; 693 MiB), and 835 MB (10^6 bytes) before the lists above; earlier rounds wrote these as 710 and 815 MB, reading `time -v`'s kilobytes (1,024 bytes) as thousands of bytes, and every earlier peak resident figure in this file was read the same way (multiply by 1.024 for 10^6 bytes). What a two-line voucher of the
+- **MET (round s66)** memory at 1,000,000 vouchers: peak 477 to 478 MB (10^6 bytes; 455 to 456 MiB) against 500 MB (10^6 bytes, coordinator ruling 2026-12-09) in five of five runs (see the round s66 entry below); 502 to 509 MB (10^6 bytes; 479 to 486 MiB) after round s65. Before round s65 it was 727 MB (10^6 bytes; 693 MiB), and 835 MB (10^6 bytes) before the lists above; earlier rounds wrote these as 710 and 815 MB, reading `time -v`'s kilobytes (1,024 bytes) as thousands of bytes, and every earlier peak resident figure in this file was read the same way (multiply by 1.024 for 10^6 bytes). What a two-line voucher of the
   bench held before the lists above (each now about two words less per list): the voucher itself (320 bytes with its key), its two lines (about
   190 bytes with the allocator's header), its number (32), two postings (96) and its share of the
   number index and the trail (about 60 bytes). Reaching 500 MB needs about 200 bytes less per
@@ -5153,6 +5153,32 @@ end (`/proc/self/status`), and the peak is `time -v`'s maximum resident set, as 
   takes 32 bytes for each short text). Not built, should more room be wanted: the voucher id is
   held twice, as the map's key and in the voucher (8 MB), and each short number text takes a
   32-byte block for about 10 bytes.
+- **BUILT (round s66)** opening holds less memory beside the books. The log is read in pages of
+  500 records instead of 2,000: a decoded page is one block, given back once the page is applied,
+  among the blocks of the vouchers decoded on the same thread, so a large page left large gaps
+  that the program kept after opening (about 3.5 MB on each of eight decoding threads, by glibc's
+  `malloc_stats` in a local copy of the bench). And the number index keeps the numbers in 16 sets
+  by the top bits of their hash, made one at a time from the threads' sorted runs, each run giving
+  up its share as soon as a set is made; one set of every number held a list of all of them (and a
+  sorting buffer) beside the set it built, about 14 MB above the index at the end of opening. The
+  index is the same (`s31_number_index.rs` compares it with one kept voucher by voucher), and every
+  figure is the same: the 31 digests of the bench match the baseline. Measured 2026-12-09 (release
+  `company_file` bench at 1,000,000 vouchers, counting allocator in a local copy of the bench,
+  never committed; load average 5 to 9 from other users' processes). All figures are in 10^6
+  bytes; the peak resident set is `time -v`'s maximum in kilobytes of 1,024 bytes, and the
+  bench's own peak (the kernel's high-water mark, read at the end) is shown after it:
+
+  | Build | Live heap after open | Peak live heap | Resident after open | Peak resident set | Open |
+  |---|---|---|---|---|---|
+  | 0a89b351 (before) | 403 MB | 419 MB | 490 MB | 505 and 503 MB | 1.06 to 1.11 s |
+  | pages of 500 records | 403 MB | 419 MB | 470 MB | 485 MB in two runs | 1.02 to 1.05 s |
+  | and the numbers in 16 sets | 403 MB | 406 MB | 471 MB | 476.5 to 477.0 MB in five runs (bench: 477.7 to 478.3 MB) | 1.01 to 1.17 s |
+
+  Pages of 200, 100 and 50 records held 484, 478 and 474 MB at their peak but opened in up to
+  1.37 s; fewer glibc arenas (`MALLOC_ARENA_MAX`, an environment setting, tried only to find the
+  cause) held 491 to 512 MB with 2 to 8 arenas and opened in up to 2.0 s. Joining per-thread sets with
+  `BTreeSet::append` removed the peak too but left the set's nodes less full (11 MB more after
+  open), so it was not kept.
 
 ## Round s51: alteration captures against the mock
 

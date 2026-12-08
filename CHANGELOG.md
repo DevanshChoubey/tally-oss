@@ -405,6 +405,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Less memory when a large company opens** (round s66). The log is read in smaller pages and
+  the number index is made in parts: a company of 1,000,000 vouchers peaks at 477 to 478 MB
+  (10^6 bytes; 455 to 456 MiB), within the 500 MB (10^6 bytes) target, down from 502 to 509 MB.
+
 - **Less memory for large companies** (round s65). A voucher's rarely used fields and a ledger
   line's bank details are held only when present, a voucher's lines take one block, and the
   number index no longer lists every voucher while it is built: a company of 1,000,000 vouchers
