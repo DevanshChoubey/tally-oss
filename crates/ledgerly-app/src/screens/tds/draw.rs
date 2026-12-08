@@ -1955,6 +1955,34 @@ impl TdsScreen {
     }
 }
 
+/// The kinds of income a party outside India can be answered with, and their names
+/// (round s58: the Part II lines worked out).
+fn income_choices(tr: &Tr) -> ([Option<NonResidentIncome>; 9], [String; 9]) {
+    let incomes = [
+        None,
+        Some(NonResidentIncome::OtherIncome),
+        Some(NonResidentIncome::ForeignCurrencyInterest),
+        Some(NonResidentIncome::Royalty),
+        Some(NonResidentIncome::RoyaltyAgreementBefore1976),
+        Some(NonResidentIncome::TechnicalServices),
+        Some(NonResidentIncome::TechnicalServicesAgreementBefore1976),
+        Some(NonResidentIncome::DividendProviso),
+        Some(NonResidentIncome::OtherDividend),
+    ];
+    let names = [
+        tr.t("tds.details.buyer_unanswered"),
+        tr.t("tds.role.nr_other_income"),
+        tr.t("tds.role.nr_fc_interest"),
+        tr.t("tds.role.nr_royalty"),
+        tr.t("tds.role.nr_royalty_1976"),
+        tr.t("tds.role.nr_fts"),
+        tr.t("tds.role.nr_fts_1976"),
+        tr.t("tds.role.nr_dividend_proviso"),
+        tr.t("tds.role.nr_other_dividend"),
+    ];
+    (incomes, names)
+}
+
 /// The deductee's three answers for a party outside India (s.195), each a list whose first
 /// choice is "Not answered"; a click sends the answers with that one changed. The kind of income
 /// is last, as the mock has it: its "Other income" is the one option no other list of the form
@@ -2023,11 +2051,7 @@ fn non_resident_lists(ui: &mut Ui, tr: &Tr, now: NonResidentAnswers, clicked: &m
         }));
     }
     ui.add_space(10.0);
-    let incomes = [None, Some(NonResidentIncome::OtherIncome)];
-    let names = [
-        tr.t("tds.details.buyer_unanswered"),
-        tr.t("tds.role.nr_other_income"),
-    ];
+    let (incomes, names) = income_choices(tr);
     let names: Vec<&str> = names.iter().map(String::as_str).collect();
     let at = incomes.iter().position(|a| *a == now.income).unwrap_or(0);
     if let Some(i) = plist(ui, &tr.t("tds.role.nr_income"), &names, at)

@@ -358,6 +358,17 @@ fn draw_working(ui: &mut Ui, tr: &Tr, w: &TdsWorking, posted: &[Posted]) {
                 tr.t("voucher.tds.kind_of_income"),
                 match nr.income {
                     NonResidentIncome::OtherIncome => tr.t("voucher.tds.other_income"),
+                    NonResidentIncome::ForeignCurrencyInterest => tr.t("tds.role.nr_fc_interest"),
+                    NonResidentIncome::Royalty => tr.t("tds.role.nr_royalty"),
+                    NonResidentIncome::RoyaltyAgreementBefore1976 => {
+                        tr.t("tds.role.nr_royalty_1976")
+                    }
+                    NonResidentIncome::TechnicalServices => tr.t("tds.role.nr_fts"),
+                    NonResidentIncome::TechnicalServicesAgreementBefore1976 => {
+                        tr.t("tds.role.nr_fts_1976")
+                    }
+                    NonResidentIncome::DividendProviso => tr.t("tds.role.nr_dividend_proviso"),
+                    NonResidentIncome::OtherDividend => tr.t("tds.role.nr_other_dividend"),
                 },
             ),
             tr.t("voucher.tds.outside_india"),

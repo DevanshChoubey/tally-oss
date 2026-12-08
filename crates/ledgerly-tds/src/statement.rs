@@ -1296,8 +1296,8 @@ pub fn tds_section_code(
     Outcome::Value(code)
 }
 
-/// The section code of a row to a non-resident: Form 27Q Annexure 2 "195" for s.195, Form 144
-/// Annexure 2 "1057" for s.393(2) [Table: Sl. No. 17] ("any interest ... or any other sum
+/// The section code of a row to a non-resident, whatever its kind of income: Form 27Q Annexure 2
+/// "195" for s.195, Form 144 Annexure 2 "1057" for s.393(2) [Table: Sl. No. 17] ("any interest ... or any other sum
 /// chargeable ... not being income chargeable under the head Salaries").
 #[must_use]
 pub fn non_resident_section_code(
@@ -1305,8 +1305,8 @@ pub fn non_resident_section_code(
     income: NonResidentIncome,
 ) -> Outcome<&'static str> {
     match (form, income) {
-        (StatementForm::Form27Q, NonResidentIncome::OtherIncome) => Outcome::Value("195"),
-        (StatementForm::Form144, NonResidentIncome::OtherIncome) => Outcome::Value("1057"),
+        (StatementForm::Form27Q, _) => Outcome::Value("195"),
+        (StatementForm::Form144, _) => Outcome::Value("1057"),
         (
             StatementForm::Form26Q
             | StatementForm::Form27EQ
@@ -1322,13 +1322,44 @@ pub fn non_resident_section_code(
 }
 
 /// The nature of remittance code of a row to a non-resident: Form 27Q Annexure 8 and Form 144
-/// Annexure 9 (under section code 1057) both give "99", "Other income".
+/// Annexure 9 (under section code 1057) both give "99", "Other income". Round s58, from the
+/// file formats (Form 27Q version 7.5, sheet `File Format_R`, Annexure 8 rows 437-449; Form No.
+/// 144 version 1.1, sheet `FIleformat_R`, Annexure 9 rows 546-559; tinpan.proteantech.in,
+/// downloaded 2026-12-08): interest 27; royalty 49 (Form 144: 75 under an agreement of before
+/// 1 April 1976); fees for technical services 21 (Form 144: 74 likewise); dividend 16 (Form 144:
+/// 16 for s.207(1) Table Sl. No. 2, the dividend under the proviso).
 #[must_use]
 pub fn remittance_code(form: StatementForm, income: NonResidentIncome) -> Outcome<&'static str> {
     match (form, income) {
         (StatementForm::Form27Q | StatementForm::Form144, NonResidentIncome::OtherIncome) => {
             Outcome::Value("99")
         }
+        (
+            StatementForm::Form27Q | StatementForm::Form144,
+            NonResidentIncome::ForeignCurrencyInterest,
+        ) => Outcome::Value("27"),
+        (StatementForm::Form27Q | StatementForm::Form144, NonResidentIncome::Royalty)
+        | (StatementForm::Form27Q, NonResidentIncome::RoyaltyAgreementBefore1976) => {
+            Outcome::Value("49")
+        }
+        (StatementForm::Form144, NonResidentIncome::RoyaltyAgreementBefore1976) => {
+            Outcome::Value("75")
+        }
+        (StatementForm::Form27Q | StatementForm::Form144, NonResidentIncome::TechnicalServices)
+        | (StatementForm::Form27Q, NonResidentIncome::TechnicalServicesAgreementBefore1976) => {
+            Outcome::Value("21")
+        }
+        (StatementForm::Form144, NonResidentIncome::TechnicalServicesAgreementBefore1976) => {
+            Outcome::Value("74")
+        }
+        (StatementForm::Form27Q | StatementForm::Form144, NonResidentIncome::DividendProviso)
+        | (StatementForm::Form27Q, NonResidentIncome::OtherDividend) => Outcome::Value("16"),
+        (StatementForm::Form144, NonResidentIncome::OtherDividend) => Outcome::unsupported(
+            "Nature of remittance",
+            "Form 144 Annexure 9 codes a dividend by its serial number in the table of the 2025 \
+             Act s.207(1) (73 for Sl. No. 1, 16 for Sl. No. 2); s.207 has not been read, so \
+             whether other dividend is Sl. No. 1 is not settled; enter this row by hand",
+        ),
         (
             StatementForm::Form26Q
             | StatementForm::Form27EQ

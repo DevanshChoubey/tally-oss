@@ -1,8 +1,10 @@
 //! Tax deducted on a sum paid to a non-resident: 1961 s.195, and from 1 April 2026 the
 //! Income-tax Act 2025 s.393(2) Table Sl. 17.
 //!
-//! Only the line the books and the party's answers settle is built: "the whole of the other
-//! income" of Part II of the First Schedule to the Finance Act of the year, with the surcharge
+//! Only the lines the books and the party's answers settle are built: "the whole of the other
+//! income" of Part II of the First Schedule to the Finance Act of the year, and from round s58
+//! interest in foreign currency, royalty, fees for technical services and dividends (see
+//! [`NonResidentIncome`]), with the surcharge
 //! the party's answers settle (within the first threshold, or a band past it that the text gives
 //! one rate for), no treaty claimed, with or without a PAN (round s55). Everything else is
 //! [`Outcome::Unsupported`].
@@ -23,6 +25,30 @@ pub enum NonResidentIncome {
     /// dividend, capital gains, winnings or investment income: Part II item 1(b)(i)(O) and
     /// 1(b)(ii)(N) "the whole of the other income", item 2(b)(xiv) "any other income".
     OtherIncome,
+    /// Interest payable by Government or an Indian concern on money borrowed or debt incurred in
+    /// foreign currency, other than interest under 1961 s.194LB or s.194LC (2025 Act s.393(2)
+    /// Table Sl. 2 to 5): Part II items 1(b)(i)(F), 1(b)(ii)(A), 2(b)(iv), 20%.
+    ForeignCurrencyInterest,
+    /// Royalty payable by Government or an Indian concern for a copyright in a book or for
+    /// computer software (1961 s.115A(1A) provisos; 2025 Act s.207(3)), or under an agreement
+    /// approved by the Central Government or under the industrial policy, the agreement made
+    /// after 31 March 1976: items 1(b)(i)(G)-(H), 1(b)(ii)(B)-(C), 2(b)(v), 2(b)(vi)(B), 20%.
+    Royalty,
+    /// Royalty as [`NonResidentIncome::Royalty`] under an agreement made after 31 March 1961 but
+    /// before 1 April 1976: a foreign company's item 2(b)(vi)(A), 50%.
+    RoyaltyAgreementBefore1976,
+    /// Fees for technical services payable by Government or an Indian concern under an agreement
+    /// approved as for royalty, made after 31 March 1976: items 1(b)(i)(I), 1(b)(ii)(D),
+    /// 2(b)(vii)(B), 20%.
+    TechnicalServices,
+    /// Fees for technical services under an agreement made after 29 February 1964 but before
+    /// 1 April 1976: a foreign company's item 2(b)(vii)(A), 50%.
+    TechnicalServicesAgreementBefore1976,
+    /// Dividend referred to in the proviso to 1961 s.115A(1)(a)(A) (2025 Act s.207(1) Table
+    /// Sl. 2): items 1(b)(i)(M), 1(b)(ii)(L), 2(b)(xii), 10%.
+    DividendProviso,
+    /// Any other dividend: items 1(b)(i)(N), 1(b)(ii)(M), 2(b)(xiii), 20%.
+    OtherDividend,
 }
 
 /// The band of the sums paid or likely to be paid to the payee in the year and subject to the
@@ -119,8 +145,8 @@ const NO_PAN_FLOOR_PERCENT: i64 = 20;
 ///
 /// The rate is Part II of the First Schedule to the Finance Act of the year: 30% on the whole of
 /// the other income of a person other than a company (items 1(b)(i)(O) and 1(b)(ii)(N)) and 35%
-/// on any other income of a foreign company (item 2(b)(xiv)), the same in 2024-25, 2025-26 and
-/// 2026-27. Surcharge is nil while the year's sums stay within fifty lakh rupees (an individual,
+/// on any other income of a foreign company (item 2(b)(xiv)), and for the lines of round s58 the
+/// rate each [`NonResidentIncome`] variant names, the same in 2024-25, 2025-26 and 2026-27. Surcharge is nil while the year's sums stay within fifty lakh rupees (an individual,
 /// HUF or any other person) or one crore rupees (a firm or a foreign company); beyond that it is
 /// the rate of the band the party answered ([`SurchargeBand`]), where the text settles it, and
 /// refused otherwise. Cess is 4% of tax and surcharge. Each amount rounds half up to the paisa.
@@ -162,9 +188,9 @@ pub fn deduct_non_resident(
             format!("{provision}: the kind of income"),
             format!(
                 "A sum to a party outside India is deducted under s.{provision}. Answer in the \
-                 party's TDS details which kind of income the sum is; only other income (none \
-                 of interest, royalty, fees for technical services, dividend, capital gains, \
-                 winnings or investment income) is worked out."
+                 party's TDS details which kind of income the sum is; other income, interest in \
+                 foreign currency, royalty, fees for technical services and dividends are \
+                 worked out (capital gains, winnings and investment income are not)."
             ),
         ));
     };
@@ -206,8 +232,9 @@ pub fn deduct_non_resident(
     }
     // Without a PAN, 1961 s.206AA(1) (2025 Act s.397(2)(b)(i)) deducts at the higher of the
     // provision's rate, the rates in force and 20% (5% only for s.393(1) Sl. 8(ii) and 8(v)).
-    // s.195 deducts at the rates in force, and the only line built, other income, is 30% or 35%
-    // before surcharge and cess: always above 20%, so the rate is the rate in force. The
+    // s.195 deducts at the rates in force: other income 30% or 35%, interest, royalty, fees for
+    // technical services and other dividend 20%, and the pre-1976 agreements 50%, none below 20%;
+    // the dividend under the proviso, 10%, is below it and is refused below. The
     // non-resident exceptions (s.206AA(7), s.397(2)(c)) lift only the 20% floor, so whether
     // one applies does not change the figure (wm.incometaxindia.gov.in/w/section-206aa-16 and
     // /w/section-397-6, read 2026-12-08). A new line below 20% must compare with it here.
@@ -246,6 +273,31 @@ pub fn deduct_non_resident(
             DeducteeType::IndividualHuf | DeducteeType::Firm | DeducteeType::Other,
         ) => Rate(Decimal::from(30)),
         (NonResidentIncome::OtherIncome, DeducteeType::Company) => Rate(Decimal::from(35)),
+        (
+            NonResidentIncome::ForeignCurrencyInterest
+            | NonResidentIncome::Royalty
+            | NonResidentIncome::TechnicalServices
+            | NonResidentIncome::OtherDividend,
+            _,
+        ) => Rate(Decimal::from(20)),
+        (NonResidentIncome::DividendProviso, _) => Rate(Decimal::from(10)),
+        (
+            NonResidentIncome::RoyaltyAgreementBefore1976
+            | NonResidentIncome::TechnicalServicesAgreementBefore1976,
+            DeducteeType::Company,
+        ) => Rate(Decimal::from(50)),
+        (
+            NonResidentIncome::RoyaltyAgreementBefore1976
+            | NonResidentIncome::TechnicalServicesAgreementBefore1976,
+            DeducteeType::IndividualHuf | DeducteeType::Firm | DeducteeType::Other,
+        ) => {
+            return Ok(Outcome::unsupported(
+                format!("{provision}: an agreement made before 1 April 1976"),
+                "Part II splits royalty and fees for technical services by the agreement's date \
+                 (before 1 April 1976) only for a foreign company; for any other payee the line \
+                 read does not name such an agreement, so the rate is not worked out.",
+            ));
+        }
     };
     if without_pan && rate.0 < Decimal::from(NO_PAN_FLOOR_PERCENT) {
         return Ok(Outcome::unsupported(
