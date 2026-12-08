@@ -16,7 +16,6 @@
     reason = "test code: rule B2 lets tests unwrap and panic; the shared fixture has helpers some files do not use"
 )]
 
-use std::collections::BTreeMap;
 use std::fmt::Debug;
 
 use ledgerly_api::{Api, ApiError, Command};
@@ -275,10 +274,8 @@ fn invoice(
         id: VoucherId(1),
         type_id: vtype(base),
         number: None,
-        series: None,
+        rare: ledgerly_model::VoucherRare::new(),
         date: date!(2026 - 10 - 05),
-        supply_date: None,
-        payment_date: None,
         status: VoucherStatus::Regular,
         mode,
         party: Some(party),
@@ -287,14 +284,10 @@ fn invoice(
         reference: None,
         reference_date: None,
         narration: Box::default(),
-        ledger_lines: lines,
+        ledger_lines: lines.into(),
         inventory_lines: Vec::new().into(),
         gst: None,
         tally: None,
-        extra: BTreeMap::new().into(),
-        price_level: None,
-        forex: Vec::new().into(),
-        additional_costs: Vec::new().into(),
     }
 }
 
@@ -339,7 +332,7 @@ fn post_sale(api: &mut Api, qty: i64) -> Voucher {
     let built = ok(api.invoice_gst(&draft));
     let mut v = draft;
     v.date = date!(2026 - 11 - 14);
-    v.ledger_lines = built.ledger_lines;
+    v.ledger_lines = built.ledger_lines.into();
     v.gst = Some(Box::new(built.stored));
     ok(api.execute(Command::PostVoucher(v))).posted.unwrap()
 }
@@ -410,7 +403,8 @@ fn a_debit_note_is_told_its_bills_quantity() {
         dr(CGST, 360_000),
         dr(SGST, 360_000),
         cr(SUPPLIER, 4_720_000),
-    ];
+    ]
+    .into();
     ok(api.execute(Command::PostVoucher(v)));
     let got = ok(api.invoiced_against(Kind::DebitNote, SUPPLIER, "NST/1150"));
     assert_eq!(got.date, date!(2026 - 10 - 15));

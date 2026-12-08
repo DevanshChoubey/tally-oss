@@ -30,7 +30,6 @@
     reason = "test code: rule B2 lets tests unwrap and panic"
 )]
 
-use std::collections::BTreeMap;
 use std::fmt::Debug;
 
 use ledgerly_api::{Api, ApiError, Command};
@@ -279,10 +278,8 @@ fn invoice(
         id: VoucherId(1),
         type_id: vtype(base),
         number: None,
-        series: None,
+        rare: ledgerly_model::VoucherRare::new(),
         date: date!(2026 - 10 - 05),
-        supply_date: None,
-        payment_date: None,
         status: VoucherStatus::Regular,
         mode,
         party: Some(party),
@@ -291,14 +288,10 @@ fn invoice(
         reference: None,
         reference_date: None,
         narration: Box::default(),
-        ledger_lines: lines,
+        ledger_lines: lines.into(),
         inventory_lines: Vec::new().into(),
         gst: None,
         tally: None,
-        extra: BTreeMap::new().into(),
-        price_level: None,
-        forex: Vec::new().into(),
-        additional_costs: Vec::new().into(),
     }
 }
 
@@ -339,7 +332,7 @@ fn note_of(
 fn save_note(api: &mut Api, number: &str, draft: Voucher) -> VoucherId {
     let built = ok(api.invoice_gst(&draft));
     let mut v = draft;
-    v.ledger_lines = built.ledger_lines;
+    v.ledger_lines = built.ledger_lines.into();
     v.gst = Some(Box::new(built.stored));
     v.number = Some(number.to_owned().into());
     let posted = ok(api.execute(Command::PostVoucher(v))).posted.unwrap();
@@ -393,7 +386,8 @@ fn books() -> (tempfile::TempDir, Api) {
 /// A sale of 10 Widgets for Rs 10,000.00 to `party` with the s.16(3) `option`.
 fn sale(party: LedgerId, pos: Option<u8>, option: &str) -> Voucher {
     let mut v = note_of(BaseVoucherKind::Sales, party, pos, 10, 1_000_000);
-    v.extra
+    v.rare
+        .extra
         .insert("gst_supply_option".to_owned(), option.to_owned());
     v
 }
@@ -487,7 +481,7 @@ fn the_shipping_bill_port_and_country_go_in_exp_dtls() {
         ("export_port_code", "INMAA1"),
         ("export_country_code", "US"),
     ] {
-        v.extra.insert(k.to_owned(), val.to_owned());
+        v.rare.extra.insert(k.to_owned(), val.to_owned());
     }
     let id = save_note(&mut api, "EX/0003", v);
     let v = json_of(&api, id);
@@ -542,7 +536,8 @@ fn a_country_named_in_words_sends_no_country_code() {
 fn a_shipping_bill_without_its_date_and_port_is_refused() {
     let (_dir, mut api) = books();
     let mut v = sale(OVERSEAS, None, "under_lut");
-    v.extra
+    v.rare
+        .extra
         .insert("export_shipping_bill_no".to_owned(), "1234567".to_owned());
     let id = save_note(&mut api, "EX/0004", v);
     let why = refused(&api, id);
@@ -561,7 +556,7 @@ fn an_unreadable_shipping_bill_date_is_refused() {
         ("export_shipping_bill_date", "7 Oct"),
         ("export_port_code", "INMAA1"),
     ] {
-        v.extra.insert(k.to_owned(), val.to_owned());
+        v.rare.extra.insert(k.to_owned(), val.to_owned());
     }
     let id = save_note(&mut api, "EX/0005", v);
     let why = refused(&api, id);
@@ -574,7 +569,8 @@ fn an_unreadable_shipping_bill_date_is_refused() {
 fn export_details_on_a_supply_to_an_sez_are_refused() {
     let (_dir, mut api) = books();
     let mut v = sale(SEZ_UNIT, Some(27), "under_lut");
-    v.extra
+    v.rare
+        .extra
         .insert("export_country_code".to_owned(), "US".to_owned());
     let id = save_note(&mut api, "SZ/0003", v);
     let why = refused(&api, id);

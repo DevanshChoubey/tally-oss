@@ -277,10 +277,8 @@ fn voucher(posted: Paise, items: Vec<InventoryLine>, gst: &StoredGst, pos: u8) -
         id: VoucherId(1),
         type_id: VoucherTypeId(1),
         number: Some("INV/26-27/0001".to_owned().into()),
-        series: None,
+        rare: ledgerly_model::VoucherRare::new(),
         date: date(2026, Month::April, 10),
-        supply_date: None,
-        payment_date: None,
         status: VoucherStatus::Regular,
         mode: VoucherMode::ItemInvoice,
         party: Some(LedgerId(PARTY)),
@@ -296,14 +294,11 @@ fn voucher(posted: Paise, items: Vec<InventoryLine>, gst: &StoredGst, pos: u8) -
             bills: vec![].into(),
             cost: vec![].into(),
             bank: None,
-        }],
+        }]
+        .into(),
         inventory_lines: items.into(),
         gst: Some(Box::new(gst.clone())),
         tally: None,
-        extra: BTreeMap::new().into(),
-        price_level: None,
-        forex: Vec::new().into(),
-        additional_costs: Vec::new().into(),
     }
 }
 
@@ -748,7 +743,7 @@ fn balanced_debit_and_credit_to_the_party_are_not_the_invoice_total() {
     // 11,800.00, which printed as the total.
     let b = default_books();
     let (mut v, gst) = igst_sale();
-    v.ledger_lines = party_lines(rs(5_900), Some(rs(5_900)));
+    v.ledger_lines = party_lines(rs(5_900), Some(rs(5_900))).into();
     let PrintError::Render { reason } = err(render_invoice(&template(FULL), &v, &b, &gst)) else {
         panic!("expected a render error");
     };
@@ -761,7 +756,7 @@ fn a_credit_posting_to_the_party_is_not_the_debit_the_total_needs() {
     // minus 11,800.00 once sides are counted. It is not the debit the total needs.
     let b = default_books();
     let (mut v, gst) = igst_sale();
-    v.ledger_lines = party_lines(rs(11_800), None);
+    v.ledger_lines = party_lines(rs(11_800), None).into();
     v.ledger_lines[0].amount = SignedAmount::cr(rs(11_800));
     let PrintError::Render { reason } = err(render_invoice(&template(FULL), &v, &b, &gst)) else {
         panic!("expected a render error");

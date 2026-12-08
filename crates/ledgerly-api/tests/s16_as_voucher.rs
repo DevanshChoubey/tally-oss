@@ -31,7 +31,6 @@
     reason = "test code: rule B2 lets tests unwrap and panic; the shared fixture has helpers some files do not use"
 )]
 
-use std::collections::BTreeMap;
 use std::fmt::Debug;
 
 use ledgerly_api::{Api, ApiError, Command};
@@ -292,10 +291,8 @@ fn invoice(
         id: VoucherId(1),
         type_id: vtype(base),
         number: None,
-        series: None,
+        rare: ledgerly_model::VoucherRare::new(),
         date: date!(2026 - 10 - 05),
-        supply_date: None,
-        payment_date: None,
         status: VoucherStatus::Regular,
         mode,
         party: Some(party),
@@ -304,14 +301,10 @@ fn invoice(
         reference: None,
         reference_date: None,
         narration: Box::default(),
-        ledger_lines: lines,
+        ledger_lines: lines.into(),
         inventory_lines: Vec::new().into(),
         gst: None,
         tally: None,
-        extra: BTreeMap::new().into(),
-        price_level: None,
-        forex: Vec::new().into(),
-        additional_costs: Vec::new().into(),
     }
 }
 
@@ -577,7 +570,7 @@ fn gstr3b_does_not_silently_drop_a_posted_as_voucher_sale() {
     );
     let built = ok(api.invoice_gst(&draft));
     let mut v = draft;
-    v.ledger_lines = built.ledger_lines;
+    v.ledger_lines = built.ledger_lines.into();
     ok(api.execute(Command::PostVoucher(v)));
     let slabs = load_pack(include_str!("../../ledgerly-gst/packs/rates-slabs.toml")).unwrap();
     let period = Period::new(date!(2026 - 10 - 01), date!(2026 - 10 - 31)).unwrap();

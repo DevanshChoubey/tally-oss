@@ -6,7 +6,6 @@
 //! through the API like the main sample, so every figure on screen is the engine's. The GSTIN
 //! uses the fake PAN pattern `ZZZZZ####Z`, with its check character worked out.
 
-use std::collections::BTreeMap;
 use std::path::Path;
 
 use ledgerly_api::{Api, Command, CompositionCategory};
@@ -186,10 +185,8 @@ fn voucher(
         id: VoucherId(id),
         type_id: voucher_type(base)?,
         number: None,
-        series: None,
+        rare: ledgerly_model::VoucherRare::new(),
         date: on,
-        supply_date: None,
-        payment_date: None,
         status: VoucherStatus::Regular,
         mode: VoucherMode::AccountingInvoice,
         party: Some(COUNTER),
@@ -198,14 +195,10 @@ fn voucher(
         reference: None,
         reference_date: None,
         narration: Box::default(),
-        ledger_lines: lines,
+        ledger_lines: lines.into(),
         inventory_lines: Vec::new().into(),
         gst: None,
         tally: None,
-        extra: BTreeMap::new().into(),
-        price_level: None,
-        forex: Vec::new().into(),
-        additional_costs: Vec::new().into(),
     })
 }
 

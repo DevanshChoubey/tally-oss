@@ -240,7 +240,7 @@ fn voucher_details_lost(v: &Voucher) -> Vec<&'static str> {
     if v.gst.is_some() {
         lost.push("GST details (the tax amounts are on the ledger lines)");
     }
-    if v.supply_date.is_some() || v.payment_date.is_some() {
+    if v.rare.supply_date.is_some() || v.rare.payment_date.is_some() {
         lost.push("supply or payment date");
     }
     if v.reference.is_some() || v.reference_date.is_some() {
@@ -249,7 +249,7 @@ fn voucher_details_lost(v: &Voucher) -> Vec<&'static str> {
     if v.place_of_supply.is_some() || v.reverse_charge {
         lost.push("place of supply or reverse charge");
     }
-    if !v.forex.is_empty() {
+    if !v.rare.forex.is_empty() {
         lost.push("amounts in a foreign currency (the base amounts are on the ledger lines)");
     }
     lost

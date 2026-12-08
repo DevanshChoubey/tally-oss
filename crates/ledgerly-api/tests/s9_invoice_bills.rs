@@ -24,7 +24,6 @@
     reason = "test code: rule B2 lets tests unwrap and panic"
 )]
 
-use std::collections::BTreeMap;
 use std::fmt::Debug;
 
 use ledgerly_api::{Api, ApiError, Command, LedgerClosing, PartyBill};
@@ -284,10 +283,8 @@ fn invoice(
         id: VoucherId(1),
         type_id: vtype(base),
         number: None,
-        series: None,
+        rare: ledgerly_model::VoucherRare::new(),
         date: date!(2026 - 10 - 05),
-        supply_date: None,
-        payment_date: None,
         status: VoucherStatus::Regular,
         mode,
         party: Some(party),
@@ -296,14 +293,10 @@ fn invoice(
         reference: None,
         reference_date: None,
         narration: Box::default(),
-        ledger_lines: lines,
+        ledger_lines: lines.into(),
         inventory_lines: Vec::new().into(),
         gst: None,
         tally: None,
-        extra: BTreeMap::new().into(),
-        price_level: None,
-        forex: Vec::new().into(),
-        additional_costs: Vec::new().into(),
     }
 }
 
@@ -419,7 +412,7 @@ fn an_invoice_with_a_round_off_posts() {
     let (_dir, mut api) = billed_file(true);
     let mut v = item_sale(KA_BUYER, Some(29), 1, 10_001);
     let built = ok(api.invoice_gst(&v));
-    v.ledger_lines = built.ledger_lines;
+    v.ledger_lines = built.ledger_lines.into();
     v.gst = Some(Box::new(built.stored));
     let posted = ok(api.execute(Command::PostVoucher(v))).posted.unwrap();
     assert_eq!(posted.gst.unwrap().round_off, Paise::new(-1));
@@ -454,7 +447,7 @@ fn posting_names_the_default_bill_by_the_voucher_number() {
     let (_dir, mut api) = billed_file(true);
     let mut v = item_sale(BILLED, Some(29), 10, 1_000_000);
     let built = ok(api.invoice_gst(&v));
-    v.ledger_lines = built.ledger_lines;
+    v.ledger_lines = built.ledger_lines.into();
     v.gst = Some(Box::new(built.stored));
     let posted = ok(api.execute(Command::PostVoucher(v))).posted.unwrap();
     let number = posted.number.as_deref().unwrap().to_owned();
@@ -571,7 +564,7 @@ fn the_next_voucher_number_follows_the_books() {
     };
     let mut v = item_sale(KA_BUYER, Some(29), 10, 1_000_000);
     let built = ok(api.invoice_gst(&v));
-    v.ledger_lines = built.ledger_lines;
+    v.ledger_lines = built.ledger_lines.into();
     v.gst = Some(Box::new(built.stored));
     let posted = ok(api.execute(Command::PostVoucher(v))).posted.unwrap();
     assert_eq!(posted.number.as_deref(), Some(first.as_str()));
@@ -638,7 +631,7 @@ fn an_invoice_settles_an_advance_and_opens_the_rest() {
     ];
     let mut v = item_sale(BILLED, Some(29), 10, 1_000_000);
     let built = ok(api.invoice_gst_with_bills(&v, &refs));
-    v.ledger_lines = built.ledger_lines;
+    v.ledger_lines = built.ledger_lines.into();
     v.gst = Some(Box::new(built.stored));
     let posted = ok(api.execute(Command::PostVoucher(v))).posted.unwrap();
     let bills = &posted.ledger_lines[0].bills;
@@ -658,7 +651,7 @@ fn the_balance_after_a_draft_is_the_trial_balances() {
         let mut v = item_sale(KA_BUYER, Some(29), 10, 1_000_000);
         v.id = VoucherId(id);
         let built = ok(api.invoice_gst(&v));
-        v.ledger_lines = built.ledger_lines;
+        v.ledger_lines = built.ledger_lines.into();
         v.gst = Some(Box::new(built.stored));
         v
     };
@@ -688,7 +681,7 @@ fn a_party_with_no_balance_yet_is_nil_now() {
     let (_dir, api) = billed_file(true);
     let mut v = item_sale(KA_BUYER, Some(29), 10, 1_000_000);
     let built = ok(api.invoice_gst(&v));
-    v.ledger_lines = built.ledger_lines;
+    v.ledger_lines = built.ledger_lines.into();
     let change = ok(api.balance_change(KA_BUYER, &v));
     assert_eq!(change.now, LedgerClosing::Nil);
     assert_eq!(
@@ -704,7 +697,7 @@ fn a_ledger_not_in_the_books_gives_unsupported() {
     let (_dir, api) = billed_file(true);
     let mut v = item_sale(KA_BUYER, Some(29), 10, 1_000_000);
     let built = ok(api.invoice_gst(&v));
-    v.ledger_lines = built.ledger_lines;
+    v.ledger_lines = built.ledger_lines.into();
     let (what, reason) = unsupported_what(api.balance_change(LedgerId(999), &v));
     assert!(what.contains("balance"), "{what}");
     assert!(!reason.contains("999"), "{reason}");
@@ -794,7 +787,7 @@ fn a_voucher_type_with_a_prefix_and_width_numbers_its_vouchers_with_them() {
     assert_eq!(first, "SI/0001");
     let mut v = item_sale(KA_BUYER, Some(29), 10, 1_000_000);
     let built = ok(api.invoice_gst(&v));
-    v.ledger_lines = built.ledger_lines;
+    v.ledger_lines = built.ledger_lines.into();
     v.gst = Some(Box::new(built.stored));
     let posted = ok(api.execute(Command::PostVoucher(v))).posted.unwrap();
     assert_eq!(posted.number.as_deref(), Some("SI/0001"));
@@ -832,7 +825,7 @@ fn the_open_bills_of_a_party_are_those_its_invoices_opened() {
     let (_dir, mut api) = billed_file(true);
     let mut v = item_sale(BILLED, Some(29), 10, 1_000_000);
     let built = ok(api.invoice_gst(&v));
-    v.ledger_lines = built.ledger_lines;
+    v.ledger_lines = built.ledger_lines.into();
     v.gst = Some(Box::new(built.stored));
     let posted = ok(api.execute(Command::PostVoucher(v))).posted.unwrap();
     let number = posted.number.as_deref().unwrap().to_owned();

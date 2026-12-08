@@ -119,9 +119,11 @@ pub fn alterable(v: &Voucher, kind: EntryKind, books: &Books) -> Outcome<Voucher
 /// [`ledgerly_api::Api::tax_at_source_alteration`] (round s33).
 #[must_use]
 pub fn carries_tax_at_source(v: &Voucher, masters: &Masters) -> bool {
-    v.extra
+    v.rare
+        .extra
         .contains_key(ledgerly_api::tds::voucher::TDS_WORKING_KEY)
-        || v.extra
+        || v.rare
+            .extra
             .contains_key(ledgerly_api::tds::voucher::TCS_WORKING_KEY)
         || v.ledger_lines.iter().any(|l| {
             masters
@@ -168,21 +170,22 @@ fn refusal(v: &Voucher, kind: EntryKind, masters: &Masters) -> Option<String> {
             "the voucher carries GST details worked out from its lines",
         ),
         (
-            v.forex.iter().any(|f| f.amount.is_adjustment()),
+            v.rare.forex.iter().any(|f| f.amount.is_adjustment()),
             "the voucher is a forex gain or loss adjustment, whose amounts the engine works out; it is entered again in its voucher class, not altered line by line",
         ),
         (
-            v.forex
+            v.rare
+                .forex
                 .iter()
                 .any(|f| matches!(f.target, ForexTarget::Item(_))),
             "the voucher has a stock line in a foreign currency, which the entry screen does not hold",
         ),
         (
-            !v.additional_costs.is_empty(),
+            !v.rare.additional_costs.is_empty(),
             "the voucher carries additional costs",
         ),
         (
-            !v.extra.is_empty(),
+            !v.rare.extra.is_empty(),
             "the voucher carries details another screen made (payroll, tax or import), which the entry screen does not show",
         ),
     ];
@@ -362,7 +365,7 @@ pub fn merged(stored: &Voucher, built: Voucher) -> Voucher {
     let mut out = stored.clone();
     out.date = built.date;
     out.narration = built.narration;
-    let (mut lines, from) = in_stored_order(&stored.ledger_lines, built.ledger_lines);
+    let (mut lines, from) = in_stored_order(&stored.ledger_lines, built.ledger_lines.into_vec());
     // Where each of the draft's bills went, line by line in the new order: a line whose bills are
     // the stored ones takes them in the stored order.
     let mut bill_places: Vec<Option<Vec<usize>>> = vec![None; lines.len()];
@@ -398,8 +401,9 @@ pub fn merged(stored: &Voucher, built: Voucher) -> Voucher {
             line.cost.clone_from(&before.cost);
         }
     }
-    out.ledger_lines = lines;
-    out.forex = forex_in_order(&stored.forex, &built.forex, &from, &bill_places).into();
+    out.ledger_lines = lines.into();
+    out.rare.forex =
+        forex_in_order(&stored.rare.forex, &built.rare.forex, &from, &bill_places).into();
     out
 }
 

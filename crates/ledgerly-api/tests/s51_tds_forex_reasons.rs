@@ -39,7 +39,7 @@ fn living_in(api: &mut Api, party: LedgerId, country: &str) {
 /// A contract bill of USD 1,000 at 83 (Rs 83,000) crediting the builder in dollars.
 fn dollar_bill() -> Voucher {
     let mut v = journal(1, date!(2026 - 06 - 10), CONTRACT, BUILDER, 83_000);
-    v.forex = vec![LineForex {
+    v.rare.forex = vec![LineForex {
         target: ForexTarget::Line(1),
         amount: ForexAmount {
             currency: CurrencyId(1),

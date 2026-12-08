@@ -18,8 +18,6 @@
               ran unchanged on the tree of 2338059a"
 )]
 
-use std::collections::BTreeMap;
-
 use ledgerly_core::{
     CostCategoryId, CostCentreId, CurrencyId, Date, Decimal, EventSeq, LedgerId, Month,
     OffsetDateTime, Paise, Rate, SignedAmount, StateCode, TallyRef, UserId, VoucherId,
@@ -63,10 +61,8 @@ fn plain() -> Voucher {
         id: VoucherId(1),
         type_id: VoucherTypeId(5),
         number: Some("PY/1".to_owned().into()),
-        series: None,
+        rare: ledgerly_model::VoucherRare::new(),
         date: date(12),
-        supply_date: None,
-        payment_date: None,
         status: VoucherStatus::Regular,
         mode: VoucherMode::AsVoucher,
         party: None,
@@ -78,14 +74,11 @@ fn plain() -> Voucher {
         ledger_lines: vec![
             line(2, SignedAmount::dr(Paise::new(1_486_000))),
             line(1, SignedAmount::cr(Paise::new(1_486_000))),
-        ],
+        ]
+        .into(),
         inventory_lines: Vec::new().into(),
         gst: None,
         tally: None,
-        extra: BTreeMap::new().into(),
-        price_level: None,
-        additional_costs: Vec::new().into(),
-        forex: Vec::new().into(),
     }
 }
 
@@ -117,7 +110,7 @@ fn full() -> Voucher {
         favouring: None,
     })
     .map(Into::into);
-    v.ledger_lines = vec![party, bank];
+    v.ledger_lines = vec![party, bank].into();
     v.place_of_supply = Some(StateCode::new(29).unwrap());
     v.gst = Some(StoredGst {
         pack_version: "test".to_owned(),
@@ -136,7 +129,7 @@ fn full() -> Voucher {
         alter_id: Some(7),
     })
     .map(Into::into);
-    v.forex = vec![LineForex {
+    v.rare.forex = vec![LineForex {
         target: ForexTarget::Line(0),
         amount: ForexAmount {
             currency: CurrencyId(2),

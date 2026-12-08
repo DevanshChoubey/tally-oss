@@ -19,8 +19,6 @@
     reason = "test code: rule B2 lets tests unwrap and panic"
 )]
 
-use std::collections::BTreeMap;
-
 use ledgerly_core::{
     CompanyId, Date, Decimal, GroupId, Gstin, Hsn, LedgerId, Outcome, Paise, Period, Rate,
     SignedAmount, StateCode, VoucherId, VoucherTypeId,
@@ -237,10 +235,12 @@ fn purchase(
         id: VoucherId(id),
         type_id: VoucherTypeId(1),
         number: Some(id.to_string().into()),
-        series: None,
+        rare: ledgerly_model::RareFields {
+            supply_date: supplied,
+            ..ledgerly_model::RareFields::EMPTY
+        }
+        .into(),
         date: on,
-        supply_date: supplied,
-        payment_date: None,
         status: VoucherStatus::Regular,
         mode: VoucherMode::AccountingInvoice,
         party: Some(party),
@@ -249,14 +249,10 @@ fn purchase(
         reference: None,
         reference_date: None,
         narration: Box::default(),
-        ledger_lines: lines,
+        ledger_lines: lines.into(),
         inventory_lines: vec![].into(),
         gst: None,
         tally: None,
-        extra: BTreeMap::new().into(),
-        price_level: None,
-        forex: Vec::new().into(),
-        additional_costs: Vec::new().into(),
     }
 }
 
@@ -467,7 +463,7 @@ fn a_reverse_charge_purchase_without_a_supply_date_leaves_the_forward_tables_wor
     // supply is unknown, so 3.1(d) and 4(A)(3) are Unsupported. 3.1(a) and 4(A)(5) do not depend
     // on it: paper's 1,800.00 + 1,800.00 is still shown.
     let mut v = gta(1);
-    v.supply_date = None;
+    v.rare.supply_date = None;
     let w = working(vec![v, paper(3)], january());
     assert!(matches!(w.inward_reverse_charge, Outcome::Unsupported(_)));
     assert!(matches!(w.itc_reverse_charge, Outcome::Unsupported(_)));

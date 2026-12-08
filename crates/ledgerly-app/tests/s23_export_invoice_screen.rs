@@ -396,6 +396,7 @@ fn under_lut_the_engine_charges_no_igst_and_the_sale_carries_the_export_keys() {
     let v = screen.draft().build_voucher(&masters, fy).unwrap();
     assert_eq!(v.place_of_supply, None);
     let keys: Vec<(&str, &str)> = v
+        .rare
         .extra
         .iter()
         .map(|(k, v)| (k.as_str(), v.as_str()))
@@ -432,7 +433,10 @@ fn under_lut_the_engine_charges_no_igst_and_the_sale_carries_the_export_keys() {
         assert!(start.elapsed() < Duration::from_secs(10), "timed out");
         std::thread::sleep(Duration::from_millis(5));
     };
-    assert_eq!(saved.extra, v.extra, "the saved sale keeps the keys");
+    assert_eq!(
+        saved.rare.extra, v.rare.extra,
+        "the saved sale keeps the keys"
+    );
     // The e-invoice reads the keys the screen wrote: an export without payment (EXPWOP) and its
     // ExpDtls, the shipping bill date as dd/mm/yyyy (e-invoice schema, cited in einvoice.rs), and
     // the party's country.
@@ -619,7 +623,7 @@ fn a_port_code_of_seven_characters_is_refused_at_enter_and_at_save() {
     let fy = FinancialYear::april(2026).unwrap();
     match s.draft().build_voucher(&m, fy) {
         Err(e) => assert_eq!(format!("{e}"), said),
-        Ok(v) => panic!("a seven-character port code was built: {:?}", v.extra),
+        Ok(v) => panic!("a seven-character port code was built: {:?}", v.rare.extra),
     }
     " innsa1 ".clone_into(&mut s.draft_mut().export.port_code);
     s.submit(&m);

@@ -669,10 +669,8 @@ fn base(
         id: VoucherId(id),
         type_id,
         number: Some(number.to_owned().into()),
-        series: None,
+        rare: ledgerly_model::VoucherRare::new(),
         date: on,
-        supply_date: None,
-        payment_date: None,
         status: VoucherStatus::Regular,
         mode: VoucherMode::AsVoucher,
         party,
@@ -681,14 +679,10 @@ fn base(
         reference: None,
         reference_date: None,
         narration: narration.to_owned().into(),
-        ledger_lines: Vec::new(),
+        ledger_lines: Vec::new().into(),
         inventory_lines: Vec::new().into(),
         gst: None,
         tally: None,
-        extra: BTreeMap::new().into(),
-        price_level: None,
-        forex: Vec::new().into(),
-        additional_costs: Vec::new().into(),
     }
 }
 
@@ -817,7 +811,7 @@ fn trade(t: &Trade) -> Voucher {
         Side::Buy => Some(t.bill.into()),
         Side::Sell => None,
     };
-    v.ledger_lines = lines;
+    v.ledger_lines = lines.into();
     v.inventory_lines = vec![stock_line(
         t.item,
         t.unit,
@@ -963,7 +957,7 @@ fn gst_sale(
     );
     v.mode = VoucherMode::ItemInvoice;
     v.place_of_supply = Some(place_of_supply);
-    v.ledger_lines = lines;
+    v.ledger_lines = lines.into();
     v.inventory_lines = vec![stock_line(
         ITEM_WIDGET_A,
         UNIT_PCS,
@@ -989,7 +983,8 @@ fn cash_and_bank_vouchers() -> Vec<Voucher> {
     opening.ledger_lines = vec![
         plain(LEDGER_CASH, dr(100_000)),
         plain(LEDGER_CAPITAL, cr(100_000)),
-    ];
+    ]
+    .into();
 
     let mut cash_receipt = base(
         13,
@@ -1007,7 +1002,8 @@ fn cash_and_bank_vouchers() -> Vec<Voucher> {
             BillRefKind::OnAccount,
             "On account",
         ),
-    ];
+    ]
+    .into();
 
     vec![
         opening,
@@ -1045,7 +1041,8 @@ fn receipt_against_v7() -> Voucher {
             BillRefKind::Against,
             "INV/25-26/0003",
         ),
-    ];
+    ]
+    .into();
     v
 }
 
@@ -1069,7 +1066,8 @@ fn rent_by_cheque() -> Voucher {
             "000101",
             on,
         ),
-    ];
+    ]
+    .into();
     v
 }
 
@@ -1087,7 +1085,8 @@ fn cash_deposit() -> Voucher {
     v.ledger_lines = vec![
         on_bank(LEDGER_HDFC, dr(5_000), InstrumentKind::Other, "DEP0001", on),
         plain(LEDGER_CASH, cr(5_000)),
-    ];
+    ]
+    .into();
     v
 }
 
@@ -1105,7 +1104,8 @@ fn supplier_payment() -> Voucher {
     v.ledger_lines = vec![
         billed(LEDGER_COASTAL, dr(650), BillRefKind::Against, "CS/2025/041"),
         on_bank(LEDGER_HDFC, cr(650), InstrumentKind::Neft, "NEFT0002", on),
-    ];
+    ]
+    .into();
     v
 }
 
@@ -1129,7 +1129,8 @@ fn year_end_rent() -> Voucher {
             "NEFT0003",
             on,
         ),
-    ];
+    ]
+    .into();
     v
 }
 
@@ -1152,7 +1153,8 @@ fn special_vouchers() -> Vec<Voucher> {
             BillRefKind::Against,
             "INV/25-26/0005",
         ),
-    ];
+    ]
+    .into();
 
     // A cancelled voucher keeps its number and has no amounts.
     let mut cancelled = base(
@@ -1176,7 +1178,8 @@ fn special_vouchers() -> Vec<Voucher> {
         "Optional: possible rent revision",
     );
     optional.status = VoucherStatus::Optional;
-    optional.ledger_lines = vec![plain(LEDGER_RENT, dr(1_000)), plain(LEDGER_CASH, cr(1_000))];
+    optional.ledger_lines =
+        vec![plain(LEDGER_RENT, dr(1_000)), plain(LEDGER_CASH, cr(1_000))].into();
 
     vec![
         credit_note,
@@ -1200,11 +1203,12 @@ fn rate_change_sale(id: u64, number: &str, supply_date: Option<Date>) -> Voucher
         "Rate-change fixture: tax lines left to the rule pack",
     );
     v.mode = VoucherMode::AccountingInvoice;
-    v.supply_date = supply_date;
+    v.rare.supply_date = supply_date;
     v.ledger_lines = vec![
         billed(LEDGER_SHREE_GANESH, dr(10_000), BillRefKind::New, number),
         plain(LEDGER_SALES_LOCAL, cr(10_000)),
-    ];
+    ]
+    .into();
     v
 }
 

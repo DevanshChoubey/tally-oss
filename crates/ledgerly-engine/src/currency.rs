@@ -151,7 +151,7 @@ fn check_currency(c: &Currency, books: &Books) -> Result<(), EngineError> {
 
 /// Whether a voucher uses `id`: a line or a bill allocation in that currency.
 pub(crate) fn voucher_uses(v: &Voucher, id: CurrencyId) -> bool {
-    v.forex.iter().any(|f| f.amount.currency == id)
+    v.rare.forex.iter().any(|f| f.amount.currency == id)
 }
 
 /// The first master that uses `id`, named for the user.

@@ -125,7 +125,7 @@ fn in_scope(
     key: PeriodKey,
     books: &Books,
 ) -> Result<bool, EngineError> {
-    if v.type_id != vt.id || v.series.as_deref() != series {
+    if v.type_id != vt.id || v.rare.series.as_deref() != series {
         return Ok(false);
     }
     Ok(period_key(vt.numbering.restart, v.date, books)? == key)
@@ -229,7 +229,7 @@ pub(crate) fn renumbered_on_delete(
     let key = period_key(cfg.restart, deleted.date, books)?;
     let mut moved = Vec::new();
     for v in books.vouchers.values() {
-        if v.id == deleted.id || !in_scope(v, vt, deleted.series.as_deref(), key, books)? {
+        if v.id == deleted.id || !in_scope(v, vt, deleted.rare.series.as_deref(), key, books)? {
             continue;
         }
         let Some(have) = v.number.as_deref() else {
@@ -427,8 +427,18 @@ fn period_of(key: PeriodKey) -> (i32, u8) {
     }
 }
 
-/// A voucher's type, series, period, and its counter (`None`: too long to read).
-type Scoped<'a> = (VoucherTypeId, Option<&'a str>, (i32, u8), Option<u64>);
+/// A numbering scope: a voucher type, series and period.
+type ScopeId<'a> = (VoucherTypeId, Option<&'a str>, (i32, u8));
+
+/// What one thread read of one scope: how many counters were too long to read, and the others,
+/// sorted. Only the counters are kept per voucher, eight bytes each, so the threads' reads take a
+/// sixth of the room a list of every voucher's scope and counter took (round s65: memory at
+/// 1,000,000 vouchers).
+#[derive(Default)]
+struct ScopeRead {
+    too_long: u32,
+    counters: Vec<u64>,
+}
 
 /// What one thread of [`NumberIndex::build`] read from its share of the vouchers.
 struct Read<'a> {
@@ -436,7 +446,7 @@ struct Read<'a> {
     /// How many numbered vouchers of each known type were read.
     formats: BTreeMap<VoucherTypeId, u64>,
     unread: Vec<VoucherTypeId>,
-    scoped: Vec<Scoped<'a>>,
+    scopes: BTreeMap<ScopeId<'a>, ScopeRead>,
     failed: bool,
 }
 
@@ -446,27 +456,33 @@ impl Read<'_> {
             hashes: Vec::new(),
             formats: BTreeMap::new(),
             unread: Vec::new(),
-            scoped: Vec::new(),
+            scopes: BTreeMap::new(),
             failed: true,
         }
     }
 }
 
 /// [`NumberIndex::note`] of each of `vouchers`, in the form [`NumberIndex::build`] merges.
-fn read_numbers<'a>(vouchers: &[&'a Voucher], books: &Books, fy_start: Date) -> Read<'a> {
+fn read_numbers<'a>(
+    vouchers: impl ExactSizeIterator<Item = &'a Voucher>,
+    books: &Books,
+    fy_start: Date,
+) -> Read<'a> {
     let mut read = Read {
         hashes: Vec::with_capacity(vouchers.len()),
         formats: BTreeMap::new(),
         unread: Vec::new(),
-        scoped: Vec::with_capacity(vouchers.len()),
+        scopes: BTreeMap::new(),
         failed: false,
     };
     for v in vouchers {
         let Some(number) = v.number.as_deref() else {
             continue;
         };
-        read.hashes
-            .push((number_hash(v.type_id, v.series.as_deref(), number), v.id));
+        read.hashes.push((
+            number_hash(v.type_id, v.rare.series.as_deref(), number),
+            v.id,
+        ));
         let Some(vt) = books.masters.voucher_types.get(&v.type_id) else {
             read.unread.push(v.type_id);
             continue;
@@ -483,15 +499,21 @@ fn read_numbers<'a>(vouchers: &[&'a Voucher], books: &Books, fy_start: Date) -> 
             Ok(Some(c)) => Some(c),
             Err(_) => None,
         };
-        read.scoped
-            .push((v.type_id, v.series.as_deref(), period_of(key), counter));
+        let scope = read
+            .scopes
+            .entry((v.type_id, v.rare.series.as_deref(), period_of(key)))
+            .or_default();
+        match counter {
+            Some(c) => scope.counters.push(c),
+            None => scope.too_long = scope.too_long.saturating_add(1),
+        }
     }
     read
 }
 
 /// The entries of one scope met so far while [`NumberIndex::build`] merges the threads' reads.
 struct ScopeCount<'a> {
-    key: (VoucherTypeId, Option<&'a str>, (i32, u8)),
+    key: ScopeId<'a>,
     /// How many numbers of the scope have a counter too long to read.
     too_long: u32,
     /// Each counter with how many vouchers use it, in counter order.
@@ -499,12 +521,8 @@ struct ScopeCount<'a> {
 }
 
 impl ScopeCount<'_> {
-    /// Counts one entry; the entries come sorted, those too long to read first.
-    fn count(&mut self, counter: Option<u64>) {
-        let Some(counter) = counter else {
-            self.too_long = self.too_long.saturating_add(1);
-            return;
-        };
+    /// Counts one counter; the counters come sorted.
+    fn count(&mut self, counter: u64) {
         match self.counts.last_mut() {
             Some((last, n)) if *last == counter => *n = n.saturating_add(1),
             Some(_) | None => self.counts.push((counter, 1)),
@@ -546,19 +564,25 @@ impl NumberIndex {
     #[must_use]
     pub fn build(books: &Books) -> Self {
         let fy_start = books.company.fy_start;
-        let vouchers: Vec<&Voucher> = books.vouchers.values().collect();
+        let count = books.vouchers.len();
         let threads = std::thread::available_parallelism()
             .map_or(1, std::num::NonZeroUsize::get)
             .clamp(1, 8);
-        let size = vouchers.len().div_ceil(threads).max(1);
+        let size = count.div_ceil(threads).max(1);
+        // Each thread walks its own share of the books' vouchers; no list of every voucher is
+        // held beside them (round s65: memory at 1,000,000 vouchers).
         let parts: Vec<Read<'_>> = std::thread::scope(|scope| {
-            let running: Vec<_> = vouchers
-                .chunks(size)
-                .map(|chunk| {
+            let running: Vec<_> = (0..count)
+                .step_by(size)
+                .map(|start| {
                     scope.spawn(move || {
-                        let mut read = read_numbers(chunk, books, fy_start);
+                        let share = books.vouchers.values().skip(start).take(size);
+                        let mut read = read_numbers(share, books, fy_start);
                         read.hashes.sort_unstable();
-                        read.scoped.sort_unstable();
+                        for scope in read.scopes.values_mut() {
+                            scope.counters.sort_unstable();
+                            scope.counters.shrink_to_fit();
+                        }
                         read
                     })
                 })
@@ -576,17 +600,21 @@ impl NumberIndex {
         // second list of every voucher's numbers is held beside the threads' own (round s60:
         // memory at 1,000,000 vouchers). The scopes, the larger, are let go first.
         let mut hash_runs = Vec::with_capacity(parts.len());
-        let mut scope_runs = Vec::with_capacity(parts.len());
+        let mut scope_reads: BTreeMap<ScopeId<'_>, Vec<ScopeRead>> = BTreeMap::new();
         for part in parts {
             if part.failed {
                 // A thread stopped: every type is read from the books.
                 index
                     .unread
                     .extend(books.masters.voucher_types.keys().copied());
-                index.unread.extend(vouchers.iter().map(|v| v.type_id));
+                index
+                    .unread
+                    .extend(books.vouchers.values().map(|v| v.type_id));
             }
             hash_runs.push(part.hashes);
-            scope_runs.push(part.scoped);
+            for (key, read) in part.scopes {
+                scope_reads.entry(key).or_default().push(read);
+            }
             index.unread.extend(part.unread);
             for (type_id, count) in part.formats {
                 let Some(vt) = books.masters.voucher_types.get(&type_id) else {
@@ -599,28 +627,25 @@ impl NumberIndex {
                 entry.1 = entry.1.saturating_add(count);
             }
         }
-        // Sorted, the entries of one scope are together, and its counters in order.
-        let mut scope: Option<ScopeCount<'_>> = None;
-        for (type_id, series, period, counter) in merged(&scope_runs) {
-            let key = (type_id, series, period);
-            if scope.as_ref().is_none_or(|s| s.key != key) {
-                if let Some(done) = scope.take() {
-                    index.add_scope(done);
-                }
-                scope = Some(ScopeCount {
-                    key,
-                    too_long: 0,
-                    counts: Vec::new(),
-                });
+        // Each scope's counters come sorted from each thread; they are merged as they are read,
+        // so no second list of them is held beside the threads' own. The scopes are let go one by
+        // one, before the numbers are merged.
+        for (key, reads) in scope_reads {
+            let too_long = reads
+                .iter()
+                .fold(0_u32, |n, r| n.saturating_add(r.too_long));
+            let runs: Vec<Vec<u64>> = reads.into_iter().map(|r| r.counters).collect();
+            let mut scope = ScopeCount {
+                key,
+                too_long,
+                counts: Vec::new(),
+            };
+            for counter in merged(&runs) {
+                scope.count(counter);
             }
-            if let Some(s) = scope.as_mut() {
-                s.count(counter);
-            }
+            drop(runs);
+            index.add_scope(scope);
         }
-        if let Some(done) = scope.take() {
-            index.add_scope(done);
-        }
-        drop(scope_runs);
         let mut hashes = Vec::with_capacity(hash_runs.iter().map(Vec::len).sum());
         hashes.extend(merged(&hash_runs));
         drop(hash_runs);
@@ -663,7 +688,10 @@ impl NumberIndex {
         let Some(number) = v.number.as_deref() else {
             return;
         };
-        let hashed = (number_hash(v.type_id, v.series.as_deref(), number), v.id);
+        let hashed = (
+            number_hash(v.type_id, v.rare.series.as_deref(), number),
+            v.id,
+        );
         if add {
             self.numbers.insert(hashed);
         } else if !self.numbers.remove(&hashed) {
@@ -698,7 +726,7 @@ impl NumberIndex {
             self.unread.insert(v.type_id);
             return;
         };
-        let scope = ScopeKey::new(v.type_id, v.series.as_deref(), key);
+        let scope = ScopeKey::new(v.type_id, v.rare.series.as_deref(), key);
         match counter_of(number, &format.prefix, &format.suffix) {
             Ok(None) => {}
             Ok(Some(counter)) => {

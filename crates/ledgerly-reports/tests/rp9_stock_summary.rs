@@ -104,10 +104,8 @@ fn voucher(id: u64, on: Date) -> Voucher {
         id: VoucherId(id),
         type_id: VoucherTypeId(1),
         number: None,
-        series: None,
+        rare: ledgerly_model::VoucherRare::new(),
         date: on,
-        supply_date: None,
-        payment_date: None,
         status: VoucherStatus::Regular,
         mode: VoucherMode::ItemInvoice,
         party: None,
@@ -116,14 +114,10 @@ fn voucher(id: u64, on: Date) -> Voucher {
         reference: None,
         reference_date: None,
         narration: Box::default(),
-        ledger_lines: vec![],
+        ledger_lines: vec![].into(),
         inventory_lines: vec![].into(),
         gst: None,
         tally: None,
-        extra: BTreeMap::new().into(),
-        price_level: None,
-        forex: Vec::new().into(),
-        additional_costs: Vec::new().into(),
     }
 }
 

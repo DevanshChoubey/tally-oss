@@ -17,7 +17,6 @@
     reason = "integration-test helpers outside #[test] fns may panic on a broken fixture"
 )]
 
-use std::collections::BTreeMap;
 use std::fs;
 use std::path::PathBuf;
 
@@ -245,10 +244,8 @@ fn base_voucher(mode: VoucherMode, place: Option<u8>) -> Voucher {
         id: VoucherId(1),
         type_id: VoucherTypeId(1),
         number: Some("1".to_owned().into()),
-        series: None,
+        rare: ledgerly_model::VoucherRare::new(),
         date: date!(2026 - 01 - 15),
-        supply_date: None,
-        payment_date: None,
         status: VoucherStatus::Regular,
         mode,
         party: Some(PARTY),
@@ -257,14 +254,10 @@ fn base_voucher(mode: VoucherMode, place: Option<u8>) -> Voucher {
         reference: None,
         reference_date: None,
         narration: Box::default(),
-        ledger_lines: vec![],
+        ledger_lines: vec![].into(),
         inventory_lines: vec![].into(),
         gst: None,
         tally: None,
-        extra: BTreeMap::new().into(),
-        price_level: None,
-        forex: Vec::new().into(),
-        additional_costs: Vec::new().into(),
     }
 }
 
@@ -290,7 +283,7 @@ fn item_voucher(place: Option<u8>, amounts: &[i64]) -> Voucher {
 }
 
 fn compute(v: &Voucher, m: &Masters, company: &Company) -> Result<Outcome<GstBreakup>, GstError> {
-    let tos = v.supply_date.unwrap_or(v.date);
+    let tos = v.rare.supply_date.unwrap_or(v.date);
     compute_voucher_tax(v, m, &rules_on(tos), company)
 }
 
@@ -476,7 +469,7 @@ fn rate_is_chosen_by_time_of_supply_not_voucher_date() {
     let m = masters(BaseVoucherKind::Sales, hist);
     let mut v = item_voucher(Some(KARNATAKA), &[100_000]);
     v.date = date!(2025 - 09 - 20);
-    v.supply_date = Some(date!(2025 - 09 - 22));
+    v.rare.supply_date = Some(date!(2025 - 09 - 22));
     let b = value(&v, &m, &company_in(KARNATAKA));
     assert_eq!(b.totals.cgst, Paise::new(9_000));
     assert_eq!(b.totals.sgst, Paise::new(9_000));
@@ -580,7 +573,8 @@ fn accounting_invoice_uses_the_ledger_rate() {
                 cost: vec![].into(),
                 bank: None,
             },
-        ],
+        ]
+        .into(),
         ..base_voucher(VoucherMode::AccountingInvoice, Some(KARNATAKA))
     };
     let b = value(&v, &m, &company_in(KARNATAKA));
@@ -653,9 +647,10 @@ fn unsupported_situations_are_reported_not_guessed() {
     };
     assert_unsupported(&sez, &m, &company);
 
-    let early_payment = Voucher {
-        payment_date: Some(date!(2026 - 01 - 10)),
-        ..ok.clone()
+    let early_payment = {
+        let mut v = ok.clone();
+        v.rare.payment_date = Some(date!(2026 - 01 - 10));
+        v
     };
     assert_unsupported(&early_payment, &m, &company);
 
@@ -684,7 +679,8 @@ fn unsupported_situations_are_reported_not_guessed() {
             bills: vec![].into(),
             cost: vec![].into(),
             bank: None,
-        }],
+        }]
+        .into(),
         ..ok.clone()
     };
     assert_unsupported(&with_cess, &m, &company);
@@ -857,7 +853,8 @@ fn more_unsupported_branches_are_reported_not_guessed() {
         ledger_lines: vec![
             classified_line(SALES_LEDGER, SignedAmount::cr(Paise::new(100_000))),
             classified_line(SALES_LEDGER, SignedAmount::dr(Paise::new(50_000))),
-        ],
+        ]
+        .into(),
         ..base_voucher(VoucherMode::AccountingInvoice, Some(KARNATAKA))
     };
     assert_unsupported(&both_sides, &m, &company);
@@ -868,7 +865,8 @@ fn more_unsupported_branches_are_reported_not_guessed() {
         ledger_lines: vec![classified_line(
             SALES_LEDGER,
             SignedAmount::cr(Paise::new(50_000)),
-        )],
+        )]
+        .into(),
         ..item_voucher(Some(KARNATAKA), &[1_000_000])
     };
     assert_unsupported(&freight, &m, &company);
@@ -935,9 +933,10 @@ fn payment_after_invoice_does_not_change_time_of_supply() {
     // provenance: derived — a payment dated after the invoice cannot make the supply earlier
     // (CGST s.12(2)(a): earlier of invoice date and payment date), so the voucher date stands.
     let m = masters(BaseVoucherKind::Sales, eighteen_from_gst2());
-    let v = Voucher {
-        payment_date: Some(date!(2026 - 02 - 01)),
-        ..item_voucher(Some(KARNATAKA), &[1_000_000])
+    let v = {
+        let mut v = item_voucher(Some(KARNATAKA), &[1_000_000]);
+        v.rare.payment_date = Some(date!(2026 - 02 - 01));
+        v
     };
     let b = value(&v, &m, &company_in(KARNATAKA));
     assert_eq!(b.totals.cgst, Paise::new(90_000));
@@ -1199,7 +1198,7 @@ fn to_party(party: LedgerId, place: Option<u8>, option: Option<&str>) -> Voucher
         ..item_voucher(place, &[1_000_000])
     };
     if let Some(o) = option {
-        v.extra.insert(
+        v.rare.extra.insert(
             ledgerly_gst::classify::SUPPLY_OPTION_KEY.to_owned(),
             o.to_owned(),
         );
@@ -1324,7 +1323,7 @@ fn a_supply_under_lut_that_posts_igst_is_unsupported() {
     // an IGST amount contradicts its own option; neither figure is chosen.
     let m = zero_rated_masters();
     let mut v = to_party(SEZ_PARTY, Some(KARNATAKA), Some("under_lut"));
-    v.ledger_lines.push(LedgerLine {
+    v.push_ledger_line(LedgerLine {
         ineligible_itc: None,
         ledger: IGST_LEDGER,
         amount: SignedAmount::cr(Paise::new(180_000)),

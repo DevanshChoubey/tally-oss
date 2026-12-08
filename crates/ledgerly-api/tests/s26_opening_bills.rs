@@ -19,8 +19,6 @@
 
 mod s23_fixture;
 
-use std::collections::BTreeMap;
-
 use ledgerly_api::{Api, ApiError, Command, CreatedId, CurrencyCommand};
 use ledgerly_core::{
     CurrencyId, Date, Decimal, LedgerId, Outcome, Paise, Rate, SignedAmount, VoucherId,
@@ -188,10 +186,22 @@ fn receipt(name: &str, rupees_paise: i64, fx: ForexAmount) -> Voucher {
         id: VoucherId(0),
         type_id: vtype(BaseVoucherKind::Journal),
         number: None,
-        series: None,
+        rare: ledgerly_model::RareFields {
+            forex: vec![
+                LineForex {
+                    target: ForexTarget::Line(1),
+                    amount: fx,
+                },
+                LineForex {
+                    target: ForexTarget::Bill(1, 0),
+                    amount: fx,
+                },
+            ]
+            .into(),
+            ..ledgerly_model::RareFields::EMPTY
+        }
+        .into(),
         date: date!(2026 - 04 - 10),
-        supply_date: None,
-        payment_date: None,
         status: VoucherStatus::Regular,
         mode: VoucherMode::AsVoucher,
         party: None,
@@ -224,24 +234,11 @@ fn receipt(name: &str, rupees_paise: i64, fx: ForexAmount) -> Voucher {
                 bank: None,
                 ineligible_itc: None,
             },
-        ],
+        ]
+        .into(),
         inventory_lines: Vec::new().into(),
         gst: None,
         tally: None,
-        extra: BTreeMap::new().into(),
-        price_level: None,
-        forex: vec![
-            LineForex {
-                target: ForexTarget::Line(1),
-                amount: fx,
-            },
-            LineForex {
-                target: ForexTarget::Bill(1, 0),
-                amount: fx,
-            },
-        ]
-        .into(),
-        additional_costs: Vec::new().into(),
     }
 }
 

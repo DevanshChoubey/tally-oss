@@ -313,7 +313,7 @@ pub(crate) fn compute_for(
     v: &Voucher,
     pack: &RulePack,
 ) -> Result<Outcome<GstBreakup>, GstError> {
-    let tos = v.supply_date.unwrap_or(v.date);
+    let tos = v.rare.supply_date.unwrap_or(v.date);
     let rules = match pack.for_time_of_supply(tos) {
         Outcome::Value(rules) => rules,
         Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
@@ -745,7 +745,7 @@ fn reverse_charge_invoice(
     let pack = crate::gst::bundled_pack()?;
     // Without a supply date the module refuses before it reads the rules; the voucher date only
     // selects a rule set for that refusal.
-    let tos = v.supply_date.unwrap_or(v.date);
+    let tos = v.rare.supply_date.unwrap_or(v.date);
     let rules = match pack.for_time_of_supply(tos) {
         Outcome::Value(rules) => rules,
         Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
@@ -960,7 +960,7 @@ pub(crate) fn build_invoice(
     };
     let rate_rows = rate_rows(&breakup)?;
     let with_lines = Voucher {
-        ledger_lines: lines.clone(),
+        ledger_lines: lines.clone().into(),
         ..v.clone()
     };
     let eligible_itc = crate::itc_draft::eligible_itc(books, &with_lines, &breakup)?;

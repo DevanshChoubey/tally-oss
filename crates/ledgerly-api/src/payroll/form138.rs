@@ -170,6 +170,7 @@ fn sub(a: Paise, b: Paise) -> Result<Paise, ApiError> {
 /// Reads a payment's salary challan; `Err` holds the text that could not be read.
 pub fn stored_salary_challan(voucher: &Voucher) -> Option<Result<SalaryChallan, String>> {
     voucher
+        .rare
         .extra
         .get(SALARY_CHALLAN_KEY)
         .map(|s| serde_json::from_str(s).map_err(|_| s.clone()))
@@ -396,10 +397,12 @@ impl Api {
             id,
             type_id,
             number: None,
-            series: None,
+            rare: ledgerly_model::RareFields {
+                extra: extra.into(),
+                ..ledgerly_model::RareFields::EMPTY
+            }
+            .into(),
             date,
-            supply_date: None,
-            payment_date: None,
             status: VoucherStatus::Regular,
             mode: VoucherMode::AsVoucher,
             party: None,
@@ -408,14 +411,10 @@ impl Api {
             reference: None,
             reference_date: None,
             narration: format!("Income tax on salary paid for {from} to {to}").into(),
-            ledger_lines: lines,
+            ledger_lines: lines.into(),
             inventory_lines: Vec::new().into(),
             gst: None,
             tally: None,
-            extra: extra.into(),
-            price_level: None,
-            forex: Vec::new().into(),
-            additional_costs: Vec::new().into(),
         }))
     }
 
@@ -472,7 +471,8 @@ impl Api {
         challan.challan_date = Some(details.challan_date);
         challan.interest = details.interest;
         challan.fee = details.fee;
-        v.extra
+        v.rare
+            .extra
             .insert(SALARY_CHALLAN_KEY.to_owned(), challan_json(&challan)?);
         Ok(self.execute(Command::AlterVoucher(v))?.map(|_| ()))
     }

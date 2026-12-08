@@ -118,7 +118,7 @@ fn split(books: &Books, v: &Voucher) -> Outcome<Parts> {
     }
     let accounting = Voucher {
         mode: VoucherMode::AccountingInvoice,
-        ledger_lines: particulars,
+        ledger_lines: particulars.into(),
         ..v.clone()
     };
     Outcome::Value(Parts {

@@ -76,7 +76,7 @@ fn company() -> (tempfile::TempDir, String) {
     }]
     .into();
     let built = ok(api.invoice_gst(&draft));
-    draft.ledger_lines = built.ledger_lines;
+    draft.ledger_lines = built.ledger_lines.into();
     draft.gst = Some(Box::new(built.stored));
     draft.number = Some("V/1".to_owned().into());
     draft.date = date!(2026 - 05 - 01);

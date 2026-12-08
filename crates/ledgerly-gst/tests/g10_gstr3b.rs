@@ -18,8 +18,6 @@
     reason = "test code: rule B2 lets tests unwrap and panic"
 )]
 
-use std::collections::BTreeMap;
-
 use ledgerly_core::{
     CompanyId, Date, Decimal, GroupId, Gstin, Hsn, LedgerId, Outcome, Paise, Period, Qty, Rate,
     SignedAmount, StateCode, StockItemId, UnitId, VoucherId, VoucherTypeId, gstin_check_character,
@@ -294,10 +292,8 @@ fn voucher(id: u64, type_id: VoucherTypeId, mode: VoucherMode, on: Date) -> Vouc
         id: VoucherId(id),
         type_id,
         number: Some(id.to_string().into()),
-        series: None,
+        rare: ledgerly_model::VoucherRare::new(),
         date: on,
-        supply_date: None,
-        payment_date: None,
         status: VoucherStatus::Regular,
         mode,
         party: None,
@@ -306,14 +302,10 @@ fn voucher(id: u64, type_id: VoucherTypeId, mode: VoucherMode, on: Date) -> Vouc
         reference: None,
         reference_date: None,
         narration: Box::default(),
-        ledger_lines: vec![],
+        ledger_lines: vec![].into(),
         inventory_lines: vec![].into(),
         gst: None,
         tally: None,
-        extra: BTreeMap::new().into(),
-        price_level: None,
-        forex: Vec::new().into(),
-        additional_costs: Vec::new().into(),
     }
 }
 
@@ -371,7 +363,7 @@ fn ledger_sale(id: u64, on: Date, place: u8, lines: &[(LedgerId, i64)]) -> Vouch
 fn ledger_purchase(id: u64, on: Date, supplier: LedgerId, ledger: LedgerId, paise: i64) -> Voucher {
     Voucher {
         party: Some(supplier),
-        ledger_lines: vec![line(ledger, paise, false)],
+        ledger_lines: vec![line(ledger, paise, false)].into(),
         ..voucher(id, PURCHASE_TYPE, VoucherMode::AccountingInvoice, on)
     }
 }
@@ -410,21 +402,23 @@ fn january_books() -> Books {
         ..item_sale(5, jan, KARNATAKA, &[8_000_000])
     };
     // Voucher date in January, supply date in February: time of supply is in February.
-    let s6 = Voucher {
-        supply_date: Some(date!(2026 - 02 - 01)),
-        ..ledger_sale(6, date!(2026 - 01 - 31), KARNATAKA, &[(SALES18, 9_000_000)])
+    let s6 = {
+        let mut v = ledger_sale(6, date!(2026 - 01 - 31), KARNATAKA, &[(SALES18, 9_000_000)]);
+        v.rare.supply_date = Some(date!(2026 - 02 - 01));
+        v
     };
     // Voucher date in February, supply date in January: time of supply is in January.
-    let s7 = Voucher {
-        supply_date: Some(date!(2026 - 01 - 31)),
-        ..ledger_sale(7, date!(2026 - 02 - 03), KARNATAKA, &[(SALES18, 100_000)])
+    let s7 = {
+        let mut v = ledger_sale(7, date!(2026 - 02 - 03), KARNATAKA, &[(SALES18, 100_000)]);
+        v.rare.supply_date = Some(date!(2026 - 01 - 31));
+        v
     };
     // Eligible accounting-invoice purchase, intra-state.
     let p11 = ledger_purchase(11, jan, SUPPLIER_KA, PURCHASE18, 5_000_000);
     // Eligible item-invoice purchase, inter-state supplier.
     let p13 = Voucher {
         party: Some(SUPPLIER_MH),
-        ledger_lines: vec![line(PURCHASE_ITEM, 2_000_050, false)],
+        ledger_lines: vec![line(PURCHASE_ITEM, 2_000_050, false)].into(),
         inventory_lines: vec![inv_line(2_000_050, PURCHASE_ITEM)].into(),
         ..voucher(13, PURCHASE_TYPE, VoucherMode::ItemInvoice, jan)
     };
@@ -695,7 +689,7 @@ fn a_credit_note_in_the_period_is_unsupported() {
     // checked against the Act text, so the working must not guess: Unsupported.
     let note = Voucher {
         party: Some(CUSTOMER),
-        ledger_lines: vec![line(SALES18, 100_000, false)],
+        ledger_lines: vec![line(SALES18, 100_000, false)].into(),
         ..voucher(
             20,
             CREDIT_NOTE_TYPE,
@@ -711,7 +705,7 @@ fn a_credit_note_outside_the_period_does_not_matter() {
     // provenance: derived — a credit note dated in February is not in the January working.
     let note = Voucher {
         party: Some(CUSTOMER),
-        ledger_lines: vec![line(SALES18, 100_000, false)],
+        ledger_lines: vec![line(SALES18, 100_000, false)].into(),
         ..voucher(
             20,
             CREDIT_NOTE_TYPE,
@@ -737,7 +731,7 @@ fn an_advance_receipt_in_the_period_is_unsupported() {
     });
     let receipt = Voucher {
         party: Some(CUSTOMER),
-        ledger_lines: vec![advance],
+        ledger_lines: vec![advance].into(),
         ..voucher(
             21,
             RECEIPT_TYPE,
@@ -762,7 +756,7 @@ fn a_receipt_without_an_advance_is_ignored() {
     });
     let receipt = Voucher {
         party: Some(CUSTOMER),
-        ledger_lines: vec![against],
+        ledger_lines: vec![against].into(),
         ..voucher(
             21,
             RECEIPT_TYPE,
@@ -800,9 +794,10 @@ fn a_supply_to_an_sez_party_is_unsupported() {
 fn a_payment_dated_before_the_invoice_without_a_supply_date_is_unsupported() {
     // provenance: pending — the time of supply moves with an earlier payment (CGST Act s.12/s.13),
     // which card G12 will decide; until then the period of the supply is unknown.
-    let sale = Voucher {
-        payment_date: Some(date!(2025 - 12 - 20)),
-        ..item_sale(32, date!(2026 - 01 - 15), KARNATAKA, &[100_000])
+    let sale = {
+        let mut v = item_sale(32, date!(2026 - 01 - 15), KARNATAKA, &[100_000]);
+        v.rare.payment_date = Some(date!(2025 - 12 - 20));
+        v
     };
     // The payment is in December and the invoice in January: January's working cannot place it.
     assert_unsupported(&books_with(vec![sale]));
@@ -927,7 +922,7 @@ fn a_deemed_export_is_in_3_1_a() {
     // export of 1,000.00 at 18% to the regular customer in Karnataka: 1,000.00 x 9% = 90.00 CGST
     // and 90.00 SGST (CGST Act s.9; the recipient's refund route does not change the tax).
     let mut s = ledger_sale(31, date!(2026 - 01 - 20), KARNATAKA, &[(SALES18, 100_000)]);
-    s.extra.insert(
+    s.rare.extra.insert(
         ledgerly_gst::classify::SUPPLY_OPTION_KEY.to_owned(),
         "deemed_export".to_owned(),
     );
@@ -981,7 +976,7 @@ fn zero_rated_sale(id: u64, party: LedgerId, option: &str) -> Voucher {
     if party == OVERSEAS_CUSTOMER {
         s.place_of_supply = None;
     }
-    s.extra.insert(
+    s.rare.extra.insert(
         ledgerly_gst::classify::SUPPLY_OPTION_KEY.to_owned(),
         option.to_owned(),
     );
@@ -1278,7 +1273,7 @@ fn eligible_and_marked_lines_on_one_invoice_whose_rounding_splits_leave_table_4_
     let mut v = ledger_purchase(16, jan, SUPPLIER_KA, PURCHASE18, 25);
     let mut marked = line(PURCHASE18, 25, false);
     marked.ineligible_itc = Some(true);
-    v.ledger_lines.push(marked);
+    v.push_ledger_line(marked);
     let w = value(&books_with(vec![v]), None);
     assert_eq!(w.itc_all_other, amounts(0, 2, 2));
     assert!(matches!(w.itc_table_4, Outcome::Unsupported(_)));
@@ -1297,7 +1292,7 @@ fn the_portal_4_a_5_is_compared_with_each_invoices_tax_rounded_once_even_when_ta
     let mut v = ledger_purchase(16, jan, SUPPLIER_KA, PURCHASE18, 25);
     let mut marked = line(PURCHASE18, 25, false);
     marked.ineligible_itc = Some(true);
-    v.ledger_lines.push(marked);
+    v.push_ledger_line(marked);
     let portal = Gstr3bPortalValues {
         outward_taxable_value: Paise::ZERO,
         outward_tax: Gstr3bTaxAmounts::default(),

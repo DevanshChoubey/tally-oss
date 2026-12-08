@@ -13,7 +13,6 @@
     reason = "test code: rule B2 lets tests unwrap and panic"
 )]
 
-use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
@@ -109,10 +108,8 @@ fn payment(id: u64, number: &str, on: Date) -> Voucher {
         id: VoucherId(id),
         type_id,
         number: Some(number.to_owned().into()),
-        series: None,
+        rare: ledgerly_model::VoucherRare::new(),
         date: on,
-        supply_date: None,
-        payment_date: None,
         status: VoucherStatus::Regular,
         mode: VoucherMode::AsVoucher,
         party: None,
@@ -124,14 +121,11 @@ fn payment(id: u64, number: &str, on: Date) -> Voucher {
         ledger_lines: vec![
             line(POWER, SignedAmount::dr(rs(14_860))),
             line(CASH, SignedAmount::cr(rs(14_860))),
-        ],
+        ]
+        .into(),
         inventory_lines: Vec::new().into(),
         gst: None,
         tally: None,
-        extra: BTreeMap::new().into(),
-        price_level: None,
-        forex: Vec::new().into(),
-        additional_costs: Vec::new().into(),
     }
 }
 

@@ -136,10 +136,8 @@ fn journal(id: u64, on: Date, lines: Vec<LedgerLine>) -> Voucher {
         id: VoucherId(id),
         type_id,
         number: None,
-        series: None,
+        rare: ledgerly_model::VoucherRare::new(),
         date: on,
-        supply_date: None,
-        payment_date: None,
         status: VoucherStatus::Regular,
         mode: VoucherMode::AsVoucher,
         party: None,
@@ -148,14 +146,10 @@ fn journal(id: u64, on: Date, lines: Vec<LedgerLine>) -> Voucher {
         reference: None,
         reference_date: None,
         narration: Box::default(),
-        ledger_lines: lines,
+        ledger_lines: lines.into(),
         inventory_lines: Vec::new().into(),
         gst: None,
         tally: None,
-        extra: std::collections::BTreeMap::new().into(),
-        price_level: None,
-        forex: Vec::new().into(),
-        additional_costs: Vec::new().into(),
     }
 }
 

@@ -29,7 +29,6 @@
 //! bill is settled against by name; an `Against`/`Advance` reference is re-opened by an
 //! `Against` of the opposite side). The bank instrument is not copied to the reversing lines, so
 //! the cheque number is not counted a second time by [`check_leaf`].
-use std::collections::BTreeMap;
 
 use ledgerly_core::{Date, DrCr, LedgerId, Paise, SignedAmount, VoucherId};
 use ledgerly_model::{
@@ -342,10 +341,8 @@ pub fn bounce_proposal(
         id: VoucherId(0),
         type_id: voucher.type_id,
         number: None,
-        series: None,
+        rare: ledgerly_model::VoucherRare::new(),
         date,
-        supply_date: None,
-        payment_date: None,
         status: VoucherStatus::Optional,
         mode: VoucherMode::AsVoucher,
         party: voucher.party,
@@ -355,13 +352,9 @@ pub fn bounce_proposal(
         reference_date: Some(voucher.date),
         narration: format!("Cheque {cheque_no} dishonoured: reversal of voucher {voucher_no}")
             .into(),
-        ledger_lines: lines,
+        ledger_lines: lines.into(),
         inventory_lines: Vec::new().into(),
         gst: None,
         tally: None,
-        extra: BTreeMap::new().into(),
-        price_level: None,
-        forex: Vec::new().into(),
-        additional_costs: Vec::new().into(),
     })
 }

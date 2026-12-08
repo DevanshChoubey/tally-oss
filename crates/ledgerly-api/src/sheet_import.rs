@@ -1022,10 +1022,8 @@ fn head_of(row: &[Cell], cols: &VoucherCols, books: &Books) -> Result<Voucher, S
         id: VoucherId(0),
         type_id: vt.id,
         number: (!number.is_empty()).then_some(number.into()),
-        series: None,
+        rare: ledgerly_model::VoucherRare::new(),
         date,
-        supply_date: None,
-        payment_date: None,
         status: VoucherStatus::Regular,
         mode: VoucherMode::AsVoucher,
         party,
@@ -1034,14 +1032,10 @@ fn head_of(row: &[Cell], cols: &VoucherCols, books: &Books) -> Result<Voucher, S
         reference: None,
         reference_date: None,
         narration: opt_cell(row, cols.narration).into(),
-        ledger_lines: Vec::new(),
+        ledger_lines: Vec::new().into(),
         inventory_lines: Vec::new().into(),
         gst: None,
         tally: None,
-        extra: BTreeMap::new().into(),
-        price_level: None,
-        forex: Vec::new().into(),
-        additional_costs: Vec::new().into(),
     })
 }
 
@@ -1099,7 +1093,9 @@ fn plan_vouchers(
         };
         if let Ok(v) = state {
             match line_of(row, at, &cols, books, &mut plan.notes) {
-                Ok(line) => v.ledger_lines.push(line),
+                Ok(line) => {
+                    v.push_ledger_line(line);
+                }
                 Err(reason) => {
                     let reason = if at == *first {
                         reason

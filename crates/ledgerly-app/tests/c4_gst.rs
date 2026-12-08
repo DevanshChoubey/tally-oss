@@ -15,7 +15,6 @@
     reason = "test code: rule B2 lets tests unwrap and panic"
 )]
 
-use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::time::Duration;
 
@@ -173,10 +172,8 @@ fn sale(id: u64, on: Date, party: LedgerId, pos: u8, lines: Vec<LedgerLine>) -> 
         id: VoucherId(id),
         type_id: sales_type(),
         number: None,
-        series: None,
+        rare: ledgerly_model::VoucherRare::new(),
         date: on,
-        supply_date: None,
-        payment_date: None,
         status: VoucherStatus::Regular,
         mode: VoucherMode::AccountingInvoice,
         party: Some(party),
@@ -185,14 +182,10 @@ fn sale(id: u64, on: Date, party: LedgerId, pos: u8, lines: Vec<LedgerLine>) -> 
         reference: None,
         reference_date: None,
         narration: Box::default(),
-        ledger_lines: lines,
+        ledger_lines: lines.into(),
         inventory_lines: Vec::new().into(),
         gst: None,
         tally: None,
-        extra: BTreeMap::new().into(),
-        price_level: None,
-        forex: Vec::new().into(),
-        additional_costs: Vec::new().into(),
     }
 }
 

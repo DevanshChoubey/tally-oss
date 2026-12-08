@@ -300,10 +300,8 @@ fn regular_voucher(
         id: VoucherId(0),
         type_id,
         number: None,
-        series: None,
+        rare: ledgerly_model::VoucherRare::new(),
         date,
-        supply_date: None,
-        payment_date: None,
         status: VoucherStatus::Regular,
         mode: VoucherMode::AsVoucher,
         party: None,
@@ -312,14 +310,10 @@ fn regular_voucher(
         reference: None,
         reference_date: None,
         narration: narration.into(),
-        ledger_lines,
+        ledger_lines: ledger_lines.into(),
         inventory_lines: Vec::new().into(),
         gst: None,
         tally: None,
-        extra: std::collections::BTreeMap::new().into(),
-        price_level: None,
-        forex: Vec::new().into(),
-        additional_costs: Vec::new().into(),
     }
 }
 

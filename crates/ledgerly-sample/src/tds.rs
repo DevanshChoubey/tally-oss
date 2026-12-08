@@ -278,10 +278,8 @@ fn journal(
         id: VoucherId(id),
         type_id: voucher_type(BaseVoucherKind::Journal)?.id,
         number: None,
-        series: None,
+        rare: ledgerly_model::VoucherRare::new(),
         date: on,
-        supply_date: None,
-        payment_date: None,
         status: VoucherStatus::Regular,
         mode: VoucherMode::AccountingInvoice,
         party: None,
@@ -293,14 +291,11 @@ fn journal(
         ledger_lines: vec![
             line(expense, SignedAmount::dr(amount)),
             line(party, SignedAmount::cr(amount)),
-        ],
+        ]
+        .into(),
         inventory_lines: Vec::new().into(),
         gst: None,
         tally: None,
-        extra: BTreeMap::new().into(),
-        price_level: None,
-        forex: Vec::new().into(),
-        additional_costs: Vec::new().into(),
     })
 }
 

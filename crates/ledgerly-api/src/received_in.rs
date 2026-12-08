@@ -105,7 +105,7 @@ fn refusal(books: &Books, v: &ledgerly_model::Voucher, received: LedgerId) -> Op
     if v.reverse_charge {
         return Some("a reverse-charge invoice received in cash is not built".to_owned());
     }
-    if !v.forex.is_empty() {
+    if !v.rare.forex.is_empty() {
         return Some(FOREX.to_owned());
     }
     None

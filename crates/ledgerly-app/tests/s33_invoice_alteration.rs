@@ -431,7 +431,7 @@ fn an_invoice_is_not_received_in_a_ledger_that_is_not_cash_or_a_bank() {
     let books = app.books.clone().unwrap();
     let id = id_of(&books, "SI/0415");
     let mut v = books.vouchers.get(&id).unwrap().clone();
-    v.ledger_lines = Vec::new();
+    v.ledger_lines = Vec::new().into();
     v.gst = None;
     let sales = books
         .masters

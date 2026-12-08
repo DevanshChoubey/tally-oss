@@ -227,7 +227,7 @@ fn the_voucher_carries_the_foreign_amount_of_the_line() {
         SignedAmount::dr(Paise::new(4_100_000))
     );
     assert_eq!(
-        v.forex,
+        v.rare.forex,
         vec![LineForex {
             target: ForexTarget::Line(0),
             amount: usd("500", "82"),
@@ -269,7 +269,7 @@ fn the_bill_of_a_foreign_line_takes_the_foreign_amount() {
     assert_eq!(v.ledger_lines[0].bills.len(), 1);
     assert_eq!(v.ledger_lines[0].bills[0].kind, BillRefKind::OnAccount);
     assert_eq!(
-        v.forex,
+        v.rare.forex,
         vec![
             LineForex {
                 target: ForexTarget::Line(0),
@@ -353,7 +353,7 @@ fn enter_on_a_foreign_amount_keeps_it_and_the_contra_posts() {
     );
     let dollar = b.masters.currencies.values().next().unwrap().id;
     assert_eq!(
-        v.forex,
+        v.rare.forex,
         vec![LineForex {
             target: ForexTarget::Line(0),
             amount: ForexAmount {
@@ -396,7 +396,7 @@ fn a_payment_puts_the_foreign_amount_on_the_particular_not_the_account() {
     let v = build(&payment(vec![account(CASH), party])).unwrap();
     assert_eq!(v.ledger_lines[0].ledger, CASH);
     assert_eq!(
-        v.forex,
+        v.rare.forex,
         vec![
             LineForex {
                 target: ForexTarget::Line(1),
@@ -425,12 +425,12 @@ fn an_account_kept_in_a_currency_takes_the_particulars_foreign_total() {
         SignedAmount::cr(Paise::new(800_000))
     );
     assert!(
-        v.forex.contains(&LineForex {
+        v.rare.forex.contains(&LineForex {
             target: ForexTarget::Line(0),
             amount: usd("100", "80"),
         }),
         "{:?}",
-        v.forex
+        v.rare.forex
     );
 }
 

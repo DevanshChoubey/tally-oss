@@ -25,8 +25,6 @@
 
 mod s23_fixture;
 
-use std::collections::BTreeMap;
-
 use ledgerly_api::{ApiError, Command};
 use ledgerly_core::{
     Decimal, GodownId, LedgerId, Outcome, Paise, Period, Qty, Rate, SignedAmount, StockItemId,
@@ -103,7 +101,7 @@ fn invoice_on(
     )]
     .into();
     let built = ok(api.invoice_gst(&draft));
-    draft.ledger_lines = built.ledger_lines;
+    draft.ledger_lines = built.ledger_lines.into();
     draft.gst = Some(Box::new(built.stored));
     draft.number = Some(format!("V/{id}").into());
     draft.date = on;
@@ -116,10 +114,8 @@ fn physical(id: u64, on: Date, lines: Vec<InventoryLine>) -> Voucher {
         id: VoucherId(id),
         type_id: vtype(BaseVoucherKind::PhysicalStock),
         number: Some(format!("PS/{id}").into()),
-        series: None,
+        rare: ledgerly_model::VoucherRare::new(),
         date: on,
-        supply_date: None,
-        payment_date: None,
         status: VoucherStatus::Regular,
         mode: VoucherMode::ItemInvoice,
         party: None,
@@ -128,14 +124,10 @@ fn physical(id: u64, on: Date, lines: Vec<InventoryLine>) -> Voucher {
         reference: None,
         reference_date: None,
         narration: Box::default(),
-        ledger_lines: Vec::new(),
+        ledger_lines: Vec::new().into(),
         inventory_lines: lines.into(),
         gst: None,
         tally: None,
-        extra: BTreeMap::new().into(),
-        price_level: None,
-        forex: Vec::new().into(),
-        additional_costs: Vec::new().into(),
     }
 }
 

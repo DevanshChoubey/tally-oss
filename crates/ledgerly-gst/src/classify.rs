@@ -302,7 +302,7 @@ fn check_scope(v: &Voucher, masters: &Masters) -> Result<Outcome<Direction>, Gst
 /// The time of supply taken from the voucher: its `supply_date`, else its date. A payment dated
 /// before the invoice can move the time of supply, which this module does not decide.
 fn time_of_supply(v: &Voucher) -> Outcome<Date> {
-    match (v.supply_date, v.payment_date) {
+    match (v.rare.supply_date, v.rare.payment_date) {
         (Some(d), Some(_) | None) => Outcome::Value(d),
         (None, Some(p)) if p < v.date => Outcome::unsupported(
             "time of supply with a payment dated before the invoice",
@@ -313,7 +313,7 @@ fn time_of_supply(v: &Voucher) -> Outcome<Date> {
 }
 
 fn read_option(v: &Voucher) -> Outcome<SupplyOption> {
-    let Some(text) = v.extra.get(SUPPLY_OPTION_KEY) else {
+    let Some(text) = v.rare.extra.get(SUPPLY_OPTION_KEY) else {
         return Outcome::Value(SupplyOption::NotStated);
     };
     match text.trim() {

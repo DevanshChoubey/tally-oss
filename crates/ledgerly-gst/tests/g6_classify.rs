@@ -15,7 +15,6 @@
     reason = "test code: rule B2 lets tests unwrap and panic"
 )]
 
-use std::collections::BTreeMap;
 use std::fs;
 use std::path::PathBuf;
 
@@ -239,10 +238,8 @@ fn base_voucher(mode: VoucherMode, party: LedgerId) -> Voucher {
         id: VoucherId(1),
         type_id: VoucherTypeId(1),
         number: Some("1".to_owned().into()),
-        series: None,
+        rare: ledgerly_model::VoucherRare::new(),
         date: date!(2026 - 01 - 15),
-        supply_date: None,
-        payment_date: None,
         status: VoucherStatus::Regular,
         mode,
         party: Some(party),
@@ -251,14 +248,10 @@ fn base_voucher(mode: VoucherMode, party: LedgerId) -> Voucher {
         reference: None,
         reference_date: None,
         narration: Box::default(),
-        ledger_lines: vec![],
+        ledger_lines: vec![].into(),
         inventory_lines: vec![].into(),
         gst: None,
         tally: None,
-        extra: BTreeMap::new().into(),
-        price_level: None,
-        forex: Vec::new().into(),
-        additional_costs: Vec::new().into(),
     }
 }
 
@@ -284,7 +277,8 @@ fn item_voucher(party: LedgerId) -> Voucher {
 }
 
 fn with_option(mut v: Voucher, option: &str) -> Voucher {
-    v.extra
+    v.rare
+        .extra
         .insert(SUPPLY_OPTION_KEY.to_owned(), option.to_owned());
     v
 }
@@ -302,13 +296,13 @@ fn ledger_line(ledger: LedgerId, paise: i64) -> LedgerLine {
 
 fn accounting_voucher(party: LedgerId, ledger: LedgerId) -> Voucher {
     Voucher {
-        ledger_lines: vec![ledger_line(ledger, 1_000_000)],
+        ledger_lines: vec![ledger_line(ledger, 1_000_000)].into(),
         ..base_voucher(VoucherMode::AccountingInvoice, party)
     }
 }
 
 fn run(v: &Voucher, line: usize, m: &Masters) -> Result<Outcome<SupplyKind>, GstError> {
-    let tos = v.supply_date.unwrap_or(v.date);
+    let tos = v.rare.supply_date.unwrap_or(v.date);
     classify_line(v, line, m, &rules_on(tos))
 }
 
@@ -454,7 +448,8 @@ fn receipt_voucher(bills: Vec<BillAllocation>, party_line_side_cr: bool) -> Vouc
                 cost: vec![].into(),
                 bank: None,
             },
-        ],
+        ]
+        .into(),
         ..base_voucher(VoucherMode::AsVoucher, PARTY)
     }
 }
@@ -548,13 +543,13 @@ fn under_lut_with_igst_posted_is_unsupported() {
     // payment of IGST, so a voucher marked `under_lut` that posts IGST contradicts itself.
     let m = sales(taxable18(), None);
     let mut v = with_option(accounting_voucher(SEZ_PARTY, SALES_LEDGER), "under_lut");
-    v.ledger_lines.push(ledger_line(IGST_LEDGER, 180_000));
+    v.push_ledger_line(ledger_line(IGST_LEDGER, 180_000));
     assert_unsupported(&v, 0, &m);
     // the same voucher marked with_payment is consistent: IGST was paid (s.16(3)(b))
     let v = with_option(
         {
             let mut v = accounting_voucher(SEZ_PARTY, SALES_LEDGER);
-            v.ledger_lines.push(ledger_line(IGST_LEDGER, 180_000));
+            v.push_ledger_line(ledger_line(IGST_LEDGER, 180_000));
             v
         },
         "with_payment",
@@ -647,10 +642,10 @@ fn payment_before_invoice_without_supply_date_is_unsupported() {
     // precedes the invoice; this card does not decide it (card G12 does).
     let m = sales(taxable18(), Some("8501"));
     let mut v = item_voucher(PARTY);
-    v.payment_date = Some(date!(2026 - 01 - 10));
+    v.rare.payment_date = Some(date!(2026 - 01 - 10));
     assert_unsupported(&v, 0, &m);
     // with an explicit supply date the classification proceeds
-    v.supply_date = Some(date!(2026 - 01 - 15));
+    v.rare.supply_date = Some(date!(2026 - 01 - 15));
     assert_eq!(kind(&v, 0, &m), SupplyKind::Taxable);
 }
 

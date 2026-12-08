@@ -286,7 +286,7 @@ fn altering_the_invoice_after_the_irn_flags_a_mismatch_with_the_qr_code() {
     };
     let built = ok(api.invoice_gst(&draft));
     let mut v = draft;
-    v.ledger_lines = built.ledger_lines;
+    v.ledger_lines = built.ledger_lines.into();
     v.gst = Some(Box::new(built.stored));
     v.number = Some("SI/0001".to_owned().into());
     ok(api.execute(Command::AlterVoucher(v)));

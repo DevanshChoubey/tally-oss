@@ -16,7 +16,6 @@
     reason = "test code: rule B2 lets tests unwrap and panic"
 )]
 
-use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::time::Duration;
 
@@ -93,10 +92,8 @@ fn journal(id: u64, on: Date) -> Voucher {
         id: VoucherId(id),
         type_id,
         number: None,
-        series: None,
+        rare: ledgerly_model::VoucherRare::new(),
         date: on,
-        supply_date: None,
-        payment_date: None,
         status: VoucherStatus::Regular,
         mode: VoucherMode::AsVoucher,
         party: None,
@@ -108,14 +105,11 @@ fn journal(id: u64, on: Date) -> Voucher {
         ledger_lines: vec![
             line(CASH, SignedAmount::dr(amount)),
             line(CAPITAL, SignedAmount::cr(amount)),
-        ],
+        ]
+        .into(),
         inventory_lines: Vec::new().into(),
         gst: None,
         tally: None,
-        extra: BTreeMap::new().into(),
-        price_level: None,
-        forex: Vec::new().into(),
-        additional_costs: Vec::new().into(),
     }
 }
 

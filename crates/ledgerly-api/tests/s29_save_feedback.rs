@@ -17,7 +17,6 @@
     reason = "test code: rule B2 lets tests unwrap and panic"
 )]
 
-use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use ledgerly_api::{Api, ApiError, Command, CommandResult, SaveVerdict, VoucherAction};
@@ -115,10 +114,8 @@ fn payment(id: u64, on: Date, rupees: i64) -> Voucher {
         id: VoucherId(id),
         type_id: payment_type(),
         number: None,
-        series: None,
+        rare: ledgerly_model::VoucherRare::new(),
         date: on,
-        supply_date: None,
-        payment_date: None,
         status: VoucherStatus::Regular,
         mode: VoucherMode::AsVoucher,
         party: None,
@@ -130,14 +127,11 @@ fn payment(id: u64, on: Date, rupees: i64) -> Voucher {
         ledger_lines: vec![
             line(RENT, SignedAmount::dr(paise)),
             line(CASH, SignedAmount::cr(paise)),
-        ],
+        ]
+        .into(),
         inventory_lines: Vec::new().into(),
         gst: None,
         tally: None,
-        extra: BTreeMap::new().into(),
-        price_level: None,
-        forex: Vec::new().into(),
-        additional_costs: Vec::new().into(),
     }
 }
 
@@ -181,7 +175,7 @@ fn refused(verdict: &SaveVerdict) -> &str {
 fn an_empty_payment_cannot_be_saved_and_totals_nothing() {
     let (_dir, _path, api) = setup();
     let mut v = payment(0, date!(2026 - 05 - 01), 1_000);
-    v.ledger_lines.clear();
+    v.ledger_lines = Box::default();
     let check = api.save_check(&v).unwrap();
     assert_eq!(check.totals.debit, Paise::ZERO);
     assert_eq!(check.totals.credit, Paise::ZERO);

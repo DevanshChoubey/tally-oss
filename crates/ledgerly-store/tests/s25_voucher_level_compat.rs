@@ -13,8 +13,6 @@
     reason = "test code: rule B2 lets tests unwrap and panic"
 )]
 
-use std::collections::BTreeMap;
-
 use ledgerly_core::{
     Date, EventSeq, LedgerId, Month, OffsetDateTime, UserId, VoucherId, VoucherTypeId,
 };
@@ -55,10 +53,8 @@ fn sale() -> Voucher {
         id: VoucherId(7),
         type_id: VoucherTypeId(3),
         number: Some("1".to_owned().into()),
-        series: None,
+        rare: ledgerly_model::VoucherRare::new(),
         date: Date::from_calendar_date(2026, Month::May, 1).unwrap(),
-        supply_date: None,
-        payment_date: None,
         status: VoucherStatus::Regular,
         mode: VoucherMode::ItemInvoice,
         party: Some(LedgerId(40)),
@@ -67,14 +63,10 @@ fn sale() -> Voucher {
         reference: None,
         reference_date: None,
         narration: Box::default(),
-        ledger_lines: Vec::new(),
+        ledger_lines: Vec::new().into(),
         inventory_lines: Vec::new().into(),
         gst: None,
         tally: None,
-        extra: BTreeMap::new().into(),
-        price_level: None,
-        forex: Vec::new().into(),
-        additional_costs: Vec::new().into(),
     }
 }
 
@@ -98,9 +90,10 @@ fn an_old_voucher_record_decodes_with_no_price_level() {
 
 #[test]
 fn a_voucher_keeps_its_price_level_through_the_record() {
-    let v = Voucher {
-        price_level: Some("Wholesale".into()),
-        ..sale()
+    let v = {
+        let mut v = sale();
+        v.rare.price_level = Some("Wholesale".into());
+        v
     };
     let event = Event::VoucherPosted(v);
     let mut bytes = Vec::new();
@@ -115,13 +108,14 @@ fn a_voucher_keeps_its_price_level_through_the_record() {
 /// an empty list leaves the bytes alone. A list round-trips.
 #[test]
 fn a_voucher_keeps_its_additional_costs_through_the_record() {
-    let v = Voucher {
-        additional_costs: vec![ledgerly_model::AdditionalCost {
+    let v = {
+        let mut v = sale();
+        v.rare.additional_costs = vec![ledgerly_model::AdditionalCost {
             ledger: LedgerId(41),
             amount: ledgerly_core::Paise::new(10_000),
         }]
-        .into(),
-        ..sale()
+        .into();
+        v
     };
     let event = Event::VoucherPosted(v);
     let mut bytes = Vec::new();

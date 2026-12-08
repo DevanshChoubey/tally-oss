@@ -46,8 +46,6 @@
 //! the caller supplies it through [`validate_draft_with_place`] and without it a GST draft is
 //! `Unsupported`.
 
-use std::collections::BTreeMap;
-
 use ledgerly_core::{
     DrCr, Gstin, LedgerId, MoneyError, Outcome, Paise, SignedAmount, StateCode, Unsupported,
     VoucherId, VoucherTypeId,
@@ -506,10 +504,8 @@ fn build_voucher(
         id: VoucherId(id),
         type_id,
         number: None,
-        series: None,
+        rare: ledgerly_model::VoucherRare::new(),
         date: *date,
-        supply_date: None,
-        payment_date: None,
         status: VoucherStatus::Regular,
         mode,
         party,
@@ -518,14 +514,10 @@ fn build_voucher(
         reference: reference.map(Into::into),
         reference_date: None,
         narration: d.narration.clone().into(),
-        ledger_lines,
+        ledger_lines: ledger_lines.into(),
         inventory_lines: Vec::new().into(),
         gst: None,
         tally: None,
-        extra: BTreeMap::new().into(),
-        price_level: None,
-        forex: Vec::new().into(),
-        additional_costs: Vec::new().into(),
     })
 }
 

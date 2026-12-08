@@ -216,12 +216,12 @@ fn a_purchase_through_a_reverse_charge_ledger_is_marked_and_then_asks_the_supply
     assert_eq!(s.focus(), Field::SupplyDate);
     let v = s.take_compute_request(m).unwrap();
     assert!(v.reverse_charge);
-    assert_eq!(v.supply_date, None);
+    assert_eq!(v.rare.supply_date, None);
     "21-11-2026".clone_into(&mut s.draft_mut().supply_date_text);
     s.submit(m);
     assert_eq!(s.focus(), Field::Narration, "{:?}", s.error_text());
     let v = s.take_compute_request(m).unwrap();
-    assert_eq!(v.supply_date, Some(date!(2026 - 11 - 21)));
+    assert_eq!(v.rare.supply_date, Some(date!(2026 - 11 - 21)));
 }
 
 #[test]
@@ -234,7 +234,7 @@ fn a_purchase_through_a_ledger_not_marked_is_not_marked_and_asks_no_supply_date(
     assert_eq!(s.focus(), Field::Narration);
     let v = s.take_compute_request(&books.masters).unwrap();
     assert!(!v.reverse_charge);
-    assert_eq!(v.supply_date, None);
+    assert_eq!(v.rare.supply_date, None);
 }
 
 #[test]
@@ -340,7 +340,7 @@ fn with_the_worker_the_marked_purchase_shows_the_tax_owed_and_saves_without_tax_
     };
     let posted = books.vouchers.values().next().expect("one voucher posted");
     assert!(posted.reverse_charge);
-    assert_eq!(posted.supply_date, Some(date!(2026 - 11 - 21)));
+    assert_eq!(posted.rare.supply_date, Some(date!(2026 - 11 - 21)));
     let ledgers: Vec<LedgerId> = posted.ledger_lines.iter().map(|l| l.ledger).collect();
     let id = |name: &str| {
         books

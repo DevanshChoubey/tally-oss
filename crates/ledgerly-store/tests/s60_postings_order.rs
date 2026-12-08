@@ -12,7 +12,6 @@
     reason = "test helpers outside #[test] fns unwrap fixture values"
 )]
 
-use std::collections::BTreeMap;
 use std::path::Path;
 
 use ledgerly_core::{
@@ -83,10 +82,8 @@ fn voucher(id: u64, on: Date, status: VoucherStatus, lines: Vec<LedgerLine>) -> 
         id: VoucherId(id),
         type_id: VoucherTypeId(1 + id % 3),
         number: Some(format!("V{id}").into()),
-        series: None,
+        rare: ledgerly_model::VoucherRare::new(),
         date: on,
-        supply_date: None,
-        payment_date: None,
         status,
         mode: VoucherMode::AsVoucher,
         party: None,
@@ -95,14 +92,10 @@ fn voucher(id: u64, on: Date, status: VoucherStatus, lines: Vec<LedgerLine>) -> 
         reference: None,
         reference_date: None,
         narration: Box::default(),
-        ledger_lines: lines,
+        ledger_lines: lines.into(),
         inventory_lines: Vec::new().into(),
         gst: None,
         tally: None,
-        extra: BTreeMap::new().into(),
-        price_level: None,
-        forex: Vec::new().into(),
-        additional_costs: Vec::new().into(),
     }
 }
 

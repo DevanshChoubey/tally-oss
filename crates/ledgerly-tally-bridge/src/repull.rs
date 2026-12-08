@@ -153,7 +153,7 @@ fn check_forex_kept(
     before: &Voucher,
     fresh: &Voucher,
 ) -> Result<(), Unsupported> {
-    if before.forex.is_empty() || !fresh.forex.is_empty() {
+    if before.rare.forex.is_empty() || !fresh.rare.forex.is_empty() {
         return Ok(());
     }
     if before.ledger_lines == fresh.ledger_lines && before.inventory_lines == fresh.inventory_lines
@@ -712,25 +712,25 @@ mod merge {
     }
 
     pub(super) fn voucher(base: &Voucher, fresh: &Voucher) -> Voucher {
-        Voucher {
-            series: base.series.clone(),
-            supply_date: base.supply_date,
-            payment_date: base.payment_date,
+        let mut v = Voucher {
             place_of_supply: base.place_of_supply,
             reverse_charge: base.reverse_charge,
             reference: base.reference.clone(),
             reference_date: base.reference_date,
             gst: base.gst.clone(),
-            // Not in the pull (round s25): the level saved here is kept.
-            price_level: base.price_level.clone(),
-            // Not in the pull (round s26): kept while the lines are unchanged
-            // (`check_forex_kept`).
-            forex: if fresh.forex.is_empty() {
-                base.forex.clone()
-            } else {
-                fresh.forex.clone()
-            },
             ..fresh.clone()
+        };
+        v.rare.series.clone_from(&base.rare.series);
+        v.rare.supply_date = base.rare.supply_date;
+        v.rare.payment_date = base.rare.payment_date;
+        // Not in the pull (round s25): the level saved here is kept.
+        v.rare.price_level.clone_from(&base.rare.price_level);
+        // Not in the pull (round s26): kept while the lines are unchanged
+        // (`check_forex_kept`).
+        if fresh.rare.forex.is_empty() {
+            v.rare.forex.clone_from(&base.rare.forex);
         }
+        v.rare.shrink();
+        v
     }
 }

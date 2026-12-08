@@ -204,7 +204,7 @@ fn check_unique(
     let check = |other: &Voucher| -> Result<(), EngineError> {
         if other.id == v.id
             || other.type_id != v.type_id
-            || other.series != v.series
+            || other.rare.series != v.rare.series
             || other.number.as_deref() != Some(number)
         {
             return Ok(());
@@ -220,7 +220,7 @@ fn check_unique(
         // Every voucher holding `number` in the type and series is among the holders; each is
         // checked against the books as the scan below would.
         Some(index) => {
-            for id in index.holders(v.type_id, v.series.as_deref(), number) {
+            for id in index.holders(v.type_id, v.rare.series.as_deref(), number) {
                 if let Some(other) = books.vouchers.get(&id) {
                     check(other)?;
                 }
@@ -267,7 +267,7 @@ fn check_given_number(
             "the number is empty; type one or leave it out",
         ));
     }
-    check_series(vt, v.series.as_deref())?;
+    check_series(vt, v.rare.series.as_deref())?;
     if books.company.features.gst && vt.base == BaseVoucherKind::Sales {
         check_gst_number(number)?;
     }
@@ -293,8 +293,9 @@ fn assign_number(
             | NumberingMethod::MultiUserAuto,
             false,
         ) => {
-            v.number =
-                Some(next_number_with(vt, v.series.as_deref(), v.date, books, numbers)?.into());
+            v.number = Some(
+                next_number_with(vt, v.rare.series.as_deref(), v.date, books, numbers)?.into(),
+            );
             true
         }
         (NumberingMethod::Manual, false) => {
@@ -484,10 +485,10 @@ fn recheck_settlements(
 pub fn cancelled_form(before: &Voucher) -> Voucher {
     let mut after = before.clone();
     after.status = VoucherStatus::Cancelled;
-    after.ledger_lines = Vec::new();
+    after.ledger_lines = Vec::new().into();
     after.inventory_lines = Vec::new().into();
     after.gst = None;
-    after.forex = Vec::new().into();
+    after.rare.forex = Vec::new().into();
     after
 }
 
@@ -590,7 +591,7 @@ fn check_renumbering(
     books: &Books,
     numbers: Option<&NumberIndex>,
 ) -> Result<(), EngineError> {
-    if before.number == v.number && before.series == v.series {
+    if before.number == v.number && before.rare.series == v.rare.series {
         // Same number, but a new date can move the voucher into a numbering period (Monthly or
         // Yearly restart) that already uses it (spec section 5, invariant 7). A redate is allowed
         // for every type, sales-side included, when the number is still unique there.

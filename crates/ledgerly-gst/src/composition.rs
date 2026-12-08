@@ -603,8 +603,8 @@ fn outward_row(
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
         };
         let touches = quarter.contains(v.date)
-            || v.supply_date.is_some_and(|d| quarter.contains(d))
-            || v.payment_date.is_some_and(|d| quarter.contains(d));
+            || v.rare.supply_date.is_some_and(|d| quarter.contains(d))
+            || v.rare.payment_date.is_some_and(|d| quarter.contains(d));
         if !touches {
             continue;
         }

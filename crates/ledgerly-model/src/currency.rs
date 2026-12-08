@@ -204,7 +204,8 @@ impl crate::Voucher {
     /// The foreign currency amount recorded for `target`, if any.
     #[must_use]
     pub fn forex_for(&self, target: ForexTarget) -> Option<&ForexAmount> {
-        self.forex
+        self.rare
+            .forex
             .iter()
             .find(|f| f.target == target)
             .map(|f| &f.amount)

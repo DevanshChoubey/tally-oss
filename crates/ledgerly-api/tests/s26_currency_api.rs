@@ -178,7 +178,11 @@ fn a_voucher_with_dollar_amounts_is_kept_through_reopening() {
     let Outcome::Value(books) = api.books().unwrap() else {
         panic!("books unsupported");
     };
-    let kept: Vec<_> = books.vouchers.values().map(|v| v.forex.clone()).collect();
+    let kept: Vec<_> = books
+        .vouchers
+        .values()
+        .map(|v| v.rare.forex.clone())
+        .collect();
     assert_eq!(kept, vec![forex]);
     assert!(api.verify().unwrap().is_ok());
     assert!(api.rebuild_check().unwrap().is_match());
@@ -223,7 +227,7 @@ fn a_cancelled_dollar_voucher_keeps_no_dollar_amounts_after_reopening() {
     let Outcome::Value(books) = api.books().unwrap() else {
         panic!("books unsupported");
     };
-    assert_eq!(books.vouchers.get(&vid).unwrap().forex, Vec::new());
+    assert_eq!(books.vouchers.get(&vid).unwrap().rare.forex, Vec::new());
     assert!(api.rebuild_check().unwrap().is_match());
     // No voucher uses the dollar now; only the ledger kept in it blocks the delete.
     let refused = api.execute(Command::Currency(CurrencyCommand::Delete(id)));
@@ -270,7 +274,7 @@ fn the_home_late_bills_figure_does_not_count_a_dollar_bill_as_an_ordinary_one() 
         amount: Decimal::from(10_000),
         rate: rate("74.16"),
     };
-    v.forex = vec![
+    v.rare.forex = vec![
         ledgerly_model::LineForex {
             target: ledgerly_model::ForexTarget::Line(0),
             amount: usd_10000,
@@ -321,10 +325,12 @@ fn dollar_contra(
         id: ledgerly_core::VoucherId(0),
         type_id: s23_fixture::vtype(BaseVoucherKind::Contra),
         number: None,
-        series: None,
+        rare: ledgerly_model::RareFields {
+            forex: forex.into(),
+            ..ledgerly_model::RareFields::EMPTY
+        }
+        .into(),
         date: date!(2026 - 05 - 01),
-        supply_date: None,
-        payment_date: None,
         status: ledgerly_model::VoucherStatus::Regular,
         mode: ledgerly_model::VoucherMode::AsVoucher,
         party: None,
@@ -336,14 +342,11 @@ fn dollar_contra(
         ledger_lines: vec![
             line(usd_bank, SignedAmount::dr(Paise::new(800_000))),
             line(bank, SignedAmount::cr(Paise::new(800_000))),
-        ],
+        ]
+        .into(),
         inventory_lines: Vec::new().into(),
         gst: None,
         tally: None,
-        extra: std::collections::BTreeMap::new().into(),
-        price_level: None,
-        forex: forex.into(),
-        additional_costs: Vec::new().into(),
     }
 }
 

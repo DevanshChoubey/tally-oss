@@ -140,7 +140,7 @@ fn check_totals_a_voucher_and_says_whether_it_can_be_saved() {
     v.id = VoucherId(0);
     v.number = None;
     // Two lines of the sample payment, set to Dr 1,000 and Cr 1,000: balanced.
-    v.ledger_lines.truncate(2);
+    v.ledger_lines = v.ledger_lines[..2].to_vec().into();
     v.ledger_lines[0].amount = SignedAmount::dr(Paise::new(100_000));
     v.ledger_lines[1].amount = SignedAmount::cr(Paise::new(100_000));
     for l in &mut v.ledger_lines {

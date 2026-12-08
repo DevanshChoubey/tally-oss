@@ -699,7 +699,7 @@ fn check_period(period: Period) -> Outcome<()> {
 /// rule as `compute_voucher_tax` and `classify_line` apply, which demand a rule set of exactly
 /// that date.
 fn time_of_supply(v: &Voucher) -> Outcome<Date> {
-    match (v.supply_date, v.payment_date) {
+    match (v.rare.supply_date, v.rare.payment_date) {
         (Some(d), Some(_) | None) => Outcome::Value(d),
         (None, Some(p)) if p < v.date => Outcome::unsupported(
             "time of supply with a payment dated before the invoice",
@@ -968,7 +968,8 @@ fn export_placement(
         ));
     }
     let text = |key: &str| {
-        c.v.extra
+        c.v.rare
+            .extra
             .get(key)
             .map(|t| t.trim())
             .filter(|t| !t.is_empty())

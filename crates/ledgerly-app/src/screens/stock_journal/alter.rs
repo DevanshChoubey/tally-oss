@@ -97,7 +97,8 @@ pub(super) fn draft_of(v: &Voucher, masters: &Masters) -> Result<JournalDraft, S
 
 /// The additional cost rows of stored journal `v` (round s34): each a ledger and an amount.
 fn cost_rows_of(v: &Voucher, masters: &Masters) -> Result<Vec<super::manufacture::AddRow>, String> {
-    v.additional_costs
+    v.rare
+        .additional_costs
         .iter()
         .enumerate()
         .map(|(i, a)| {

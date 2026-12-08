@@ -16,8 +16,6 @@
     reason = "test code: rule B2 lets tests unwrap and panic"
 )]
 
-use std::collections::BTreeMap;
-
 use ledgerly_api::{Api, Command};
 use ledgerly_core::{
     Clock, CompanyId, CostCategoryId, CostCentreId, GroupId, LedgerId, Outcome, Paise,
@@ -158,10 +156,8 @@ fn company_file() -> tempfile::TempDir {
         id: VoucherId(1),
         type_id: vtype(BaseVoucherKind::Journal),
         number: None,
-        series: None,
+        rare: ledgerly_model::VoucherRare::new(),
         date: date!(2026 - 06 - 10),
-        supply_date: None,
-        payment_date: None,
         status: VoucherStatus::Regular,
         mode: VoucherMode::AccountingInvoice,
         party: None,
@@ -188,14 +184,11 @@ fn company_file() -> tempfile::TempDir {
                 ],
             ),
             line(CASH, SignedAmount::cr(Paise::new(100_000)), Vec::new()),
-        ],
+        ]
+        .into(),
         inventory_lines: Vec::new().into(),
         gst: None,
         tally: None,
-        extra: BTreeMap::new().into(),
-        price_level: None,
-        forex: Vec::new().into(),
-        additional_costs: Vec::new().into(),
     };
     ok(&api.execute(Command::PostVoucher(journal)));
     drop(api);

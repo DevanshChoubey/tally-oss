@@ -27,7 +27,7 @@ use time::macros::date;
 /// A contract bill of USD 1,000 at 83 (Rs 83,000) crediting the builder in dollars.
 fn dollar_bill() -> ledgerly_model::Voucher {
     let mut v = journal(1, date!(2026 - 06 - 10), CONTRACT, BUILDER, 83_000);
-    v.forex = vec![LineForex {
+    v.rare.forex = vec![LineForex {
         target: ForexTarget::Line(1),
         amount: ForexAmount {
             currency: CurrencyId(1),
@@ -51,7 +51,7 @@ fn tds_on_a_party_in_a_foreign_currency_is_refused_with_rule_207() {
                 "{u:?}"
             );
         }
-        Outcome::Value(v) => panic!("TDS applied: {:?} {:?}", v.ledger_lines, v.forex),
+        Outcome::Value(v) => panic!("TDS applied: {:?} {:?}", v.ledger_lines, v.rare.forex),
     }
     match api.tds_working(&dollar_bill()).unwrap() {
         Outcome::Unsupported(u) => assert!(u.reason.contains("rule 207"), "{u:?}"),
@@ -64,7 +64,7 @@ fn tds_on_a_party_in_a_foreign_currency_is_refused_with_rule_207() {
 fn the_same_bill_in_rupees_still_gets_its_tds() {
     let (_dir, api) = tds_file();
     let mut v = dollar_bill();
-    v.forex = Vec::new().into();
+    v.rare.forex = Vec::new().into();
     let applied = applied(&api, v);
     assert!(amount_on(&applied, TDS_CONTRACT).is_some(), "{applied:?}");
 }

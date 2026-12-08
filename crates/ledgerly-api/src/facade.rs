@@ -381,7 +381,9 @@ impl Api {
     /// saved change whose reload failed.
     pub(crate) fn plan(&self, cmd: Command) -> Result<Outcome<Vec<Event>>, ApiError> {
         if let Command::PostVoucher(v) | Command::AlterVoucher(v) = &cmd
-            && v.extra.contains_key(crate::payroll::vouchers::PAYROLL_KEY)
+            && v.rare
+                .extra
+                .contains_key(crate::payroll::vouchers::PAYROLL_KEY)
             && let Outcome::Unsupported(u) =
                 self.payroll_gate("Payroll voucher", crate::payroll::masters::Needs::Payroll)?
         {

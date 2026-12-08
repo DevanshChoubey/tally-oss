@@ -679,11 +679,17 @@ fn unmodelled_voucher_fields_are_kept_in_extra() {
     let v = as_voucher(&events[4]);
     // derived: PERSISTEDVIEW and the VOUCHER attributes are in the fixture and not modelled.
     assert_eq!(
-        v.extra.get("PERSISTEDVIEW").map(String::as_str),
+        v.rare.extra.get("PERSISTEDVIEW").map(String::as_str),
         Some("Accounting Voucher View")
     );
-    assert_eq!(v.extra.get("@VCHTYPE").map(String::as_str), Some("Sales"));
-    assert_eq!(v.extra.get("@ACTION").map(String::as_str), Some("Create"));
+    assert_eq!(
+        v.rare.extra.get("@VCHTYPE").map(String::as_str),
+        Some("Sales")
+    );
+    assert_eq!(
+        v.rare.extra.get("@ACTION").map(String::as_str),
+        Some("Create")
+    );
 }
 
 #[test]

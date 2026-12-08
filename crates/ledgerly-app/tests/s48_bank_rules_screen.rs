@@ -17,7 +17,6 @@
     reason = "test code: rule B2 lets tests unwrap and panic"
 )]
 
-use std::collections::BTreeMap;
 use std::path::Path;
 use std::time::Duration;
 
@@ -118,10 +117,8 @@ fn receipt() -> Voucher {
             .unwrap()
             .id,
         number: None,
-        series: None,
+        rare: ledgerly_model::VoucherRare::new(),
         date: date!(2026 - 04 - 05),
-        supply_date: None,
-        payment_date: None,
         status: VoucherStatus::Regular,
         mode: VoucherMode::AsVoucher,
         party: None,
@@ -133,14 +130,11 @@ fn receipt() -> Voucher {
         ledger_lines: vec![
             line(BANK, SignedAmount::dr(Paise::new(50_000))),
             line(CUSTOMER, SignedAmount::cr(Paise::new(50_000))),
-        ],
+        ]
+        .into(),
         inventory_lines: Vec::new().into(),
         gst: None,
         tally: None,
-        extra: BTreeMap::new().into(),
-        price_level: None,
-        forex: Vec::new().into(),
-        additional_costs: Vec::new().into(),
     }
 }
 

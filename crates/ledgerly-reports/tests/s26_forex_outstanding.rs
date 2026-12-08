@@ -52,7 +52,7 @@ fn faq_books() -> Books {
         ],
     );
     sale.party = Some(DEBTOR);
-    sale.forex = vec![
+    sale.rare.forex = vec![
         on_line(0, fx("10000", "74.16")),
         on_bill(0, 0, fx("10000", "74.16")),
     ]
@@ -74,7 +74,7 @@ fn faq_books() -> Books {
             ),
         ],
     );
-    receipt.forex = vec![
+    receipt.rare.forex = vec![
         on_line(1, fx("10000", "76")),
         on_bill(1, 0, fx("10000", "76")),
     ]

@@ -339,10 +339,10 @@ impl Replay {
             return Err(format!("voucher {id:?} is already cancelled"));
         }
         voucher.status = VoucherStatus::Cancelled;
-        voucher.ledger_lines.clear();
+        voucher.ledger_lines = Box::default();
         voucher.inventory_lines.clear();
         voucher.gst = None;
-        voucher.forex.clear();
+        voucher.rare.forex.clear();
         Ok(())
     }
 
@@ -470,7 +470,7 @@ fn check_lines(voucher: &Voucher) -> Result<(), String> {
 /// The postings of a voucher [`check_lines`] accepts, in line order.
 fn postings(voucher: &Voucher) -> impl Iterator<Item = Posting> + '_ {
     let lines = if has_postings(voucher.status) {
-        voucher.ledger_lines.as_slice()
+        &*voucher.ledger_lines
     } else {
         &[]
     };

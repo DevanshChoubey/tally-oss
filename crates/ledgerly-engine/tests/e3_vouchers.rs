@@ -219,10 +219,8 @@ fn voucher(
         id: VoucherId(id),
         type_id,
         number: number.map(Into::into),
-        series: None,
+        rare: ledgerly_model::VoucherRare::new(),
         date,
-        supply_date: None,
-        payment_date: None,
         status: VoucherStatus::Regular,
         mode: VoucherMode::AsVoucher,
         party: None,
@@ -231,14 +229,10 @@ fn voucher(
         reference: None,
         reference_date: None,
         narration: Box::default(),
-        ledger_lines: lines,
+        ledger_lines: lines.into(),
         inventory_lines: Vec::new().into(),
         gst: None,
         tally: None,
-        extra: BTreeMap::new().into(),
-        price_level: None,
-        forex: Vec::new().into(),
-        additional_costs: Vec::new().into(),
     }
 }
 
@@ -643,7 +637,7 @@ fn cancel_keeps_the_number_and_drops_the_amounts() {
     let after = cancelled_form(&stored);
     assert_eq!(after.status, VoucherStatus::Cancelled);
     assert_eq!(after.number.as_deref(), Some("PAY-001"));
-    assert_eq!(after.ledger_lines, [] as [ledgerly_model::LedgerLine; 0]);
+    assert_eq!(*after.ledger_lines, [] as [ledgerly_model::LedgerLine; 0]);
     assert_eq!(
         after.inventory_lines,
         [] as [ledgerly_model::InventoryLine; 0]
@@ -952,7 +946,7 @@ fn unknown_series_errors_not_found_and_missing_series_errors_invalid() {
     t.numbering.method = NumberingMethod::Manual;
     t.numbering.series = vec!["A".to_string(), "B".to_string()];
     let mut unknown = payment(1, date!(2026 - 05 - 10), Some("X1"), 500);
-    unknown.series = Some("C".into());
+    unknown.rare.series = Some("C".into());
     let e = post_voucher(unknown, &books).unwrap_err();
     assert!(matches!(e, EngineError::NotFound { .. }), "{e:?}");
     let missing = payment(1, date!(2026 - 05 - 10), Some("X1"), 500);
@@ -962,7 +956,7 @@ fn unknown_series_errors_not_found_and_missing_series_errors_invalid() {
         "{e:?}"
     );
     let mut ok = payment(1, date!(2026 - 05 - 10), Some("X1"), 500);
-    ok.series = Some("A".into());
+    ok.rare.series = Some("A".into());
     assert!(post_voucher(ok, &books).is_ok());
 }
 

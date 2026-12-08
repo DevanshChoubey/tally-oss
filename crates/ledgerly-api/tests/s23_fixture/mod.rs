@@ -9,7 +9,6 @@
     clippy::indexing_slicing,
     reason = "test code: rule B2 lets tests unwrap and panic"
 )]
-use std::collections::BTreeMap;
 use std::fmt::Debug;
 
 use ledgerly_api::{Api, ApiError, Command};
@@ -264,10 +263,8 @@ pub(crate) fn invoice(
         id: VoucherId(1),
         type_id: vtype(base),
         number: None,
-        series: None,
+        rare: ledgerly_model::VoucherRare::new(),
         date: date!(2026 - 10 - 05),
-        supply_date: None,
-        payment_date: None,
         status: VoucherStatus::Regular,
         mode,
         party: Some(party),
@@ -276,14 +273,10 @@ pub(crate) fn invoice(
         reference: None,
         reference_date: None,
         narration: Box::default(),
-        ledger_lines: lines,
+        ledger_lines: lines.into(),
         inventory_lines: Vec::new().into(),
         gst: None,
         tally: None,
-        extra: BTreeMap::new().into(),
-        price_level: None,
-        forex: Vec::new().into(),
-        additional_costs: Vec::new().into(),
     }
 }
 
@@ -324,7 +317,7 @@ pub(crate) fn note_of(
 pub(crate) fn save_note(api: &mut Api, number: &str, draft: Voucher) -> VoucherId {
     let built = ok(api.invoice_gst(&draft));
     let mut v = draft;
-    v.ledger_lines = built.ledger_lines;
+    v.ledger_lines = built.ledger_lines.into();
     v.gst = Some(Box::new(built.stored));
     v.number = Some(number.to_owned().into());
     let posted = ok(api.execute(Command::PostVoucher(v))).posted.unwrap();

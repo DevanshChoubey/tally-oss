@@ -54,8 +54,6 @@
 
 mod s23_fixture;
 
-use std::collections::BTreeMap;
-
 use ledgerly_api::{ApiError, Command, TrackingSide};
 use ledgerly_core::{
     Decimal, GodownId, LedgerId, Outcome, Paise, Period, Qty, Rate, SignedAmount, VoucherId,
@@ -115,10 +113,8 @@ fn note(
         id: VoucherId(id),
         type_id: vtype(base),
         number: Some(format!("N/{id}").into()),
-        series: None,
+        rare: ledgerly_model::VoucherRare::new(),
         date: on,
-        supply_date: None,
-        payment_date: None,
         status: VoucherStatus::Regular,
         mode: VoucherMode::ItemInvoice,
         party: Some(party),
@@ -127,14 +123,10 @@ fn note(
         reference: None,
         reference_date: None,
         narration: Box::default(),
-        ledger_lines: Vec::new(),
+        ledger_lines: Vec::new().into(),
         inventory_lines: vec![line(qty, rupees, None, tracking)].into(),
         gst: None,
         tally: None,
-        extra: BTreeMap::new().into(),
-        price_level: None,
-        forex: Vec::new().into(),
-        additional_costs: Vec::new().into(),
     }
 }
 
@@ -156,7 +148,7 @@ fn bill(
     let mut draft = invoice(base, VoucherMode::ItemInvoice, party, Some(29), Vec::new());
     draft.inventory_lines = vec![line(qty, rupees, Some(ledger), tracking)].into();
     let built = ok(api.invoice_gst(&draft));
-    draft.ledger_lines = built.ledger_lines;
+    draft.ledger_lines = built.ledger_lines.into();
     draft.gst = Some(Box::new(built.stored));
     draft.number = Some(format!("V/{id}").into());
     draft.date = on;

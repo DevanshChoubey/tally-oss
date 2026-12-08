@@ -135,6 +135,7 @@ pub struct PendingDeduction {
 /// Reads a payment's challan; `Err` holds the text that could not be read.
 pub fn stored_challan(voucher: &Voucher) -> Option<Result<Challan, String>> {
     voucher
+        .rare
         .extra
         .get(CHALLAN_KEY)
         .map(|s| serde_json::from_str(s).map_err(|_| s.clone()))
@@ -420,10 +421,12 @@ impl Api {
             id,
             type_id,
             number: None,
-            series: None,
+            rare: ledgerly_model::RareFields {
+                extra: extra.into(),
+                ..ledgerly_model::RareFields::EMPTY
+            }
+            .into(),
             date,
-            supply_date: None,
-            payment_date: None,
             status: VoucherStatus::Regular,
             mode: VoucherMode::AsVoucher,
             party: None,
@@ -432,14 +435,10 @@ impl Api {
             reference: None,
             reference_date: None,
             narration: format!("{} paid for {from} to {to}", tax.label()).into(),
-            ledger_lines: lines,
+            ledger_lines: lines.into(),
             inventory_lines: Vec::new().into(),
             gst: None,
             tally: None,
-            extra: extra.into(),
-            price_level: None,
-            forex: Vec::new().into(),
-            additional_costs: Vec::new().into(),
         }))
     }
 
@@ -487,7 +486,8 @@ impl Api {
         challan.bsr_code = Some(bsr_code.to_owned());
         challan.challan_number = Some(challan_number.to_owned());
         challan.challan_date = Some(challan_date);
-        v.extra
+        v.rare
+            .extra
             .insert(CHALLAN_KEY.to_owned(), challan_json(&challan)?);
         Ok(self.execute(Command::AlterVoucher(v))?.map(|_| ()))
     }
@@ -591,7 +591,8 @@ impl Api {
         challan.challan_date = Some(details.challan_date);
         challan.cheque_number = details.cheque.as_ref().map(|c| c.number.clone());
         challan.cheque_date = details.cheque.as_ref().map(|c| c.date);
-        v.extra
+        v.rare
+            .extra
             .insert(CHALLAN_KEY.to_owned(), challan_json(&challan)?);
         Ok(self.execute(Command::AlterVoucher(v))?.map(|_| ()))
     }

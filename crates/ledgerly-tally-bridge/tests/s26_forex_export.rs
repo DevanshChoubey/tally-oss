@@ -43,7 +43,7 @@ fn currency_data_the_export_cannot_write_is_listed() {
             line(BANK, SignedAmount::cr(paise(800_000)), Vec::new()),
         ],
     );
-    v.forex = vec![on_line(0, fx("100", "80"))].into();
+    v.rare.forex = vec![on_line(0, fx("100", "80"))].into();
     let out = export_books(&with_voucher(b, v));
     let objects: Vec<&str> = out.left_out.iter().map(|l| l.object.as_str()).collect();
     assert!(objects.contains(&"1 currency master(s)"), "{objects:?}");
@@ -81,7 +81,7 @@ fn pulled_dollar_journal() -> ledgerly_model::Voucher {
         guid: "g-1".to_owned(),
         alter_id: None,
     }));
-    v.forex = vec![on_line(0, fx("100", "80"))].into();
+    v.rare.forex = vec![on_line(0, fx("100", "80"))].into();
     v
 }
 
@@ -89,7 +89,7 @@ fn pulled_dollar_journal() -> ledgerly_model::Voucher {
 fn a_pull_again_keeps_dollar_amounts_the_export_does_not_carry() {
     let base = with_voucher(books_with_usd(Vec::new()), pulled_dollar_journal());
     let mut fresh = pulled_dollar_journal();
-    fresh.forex = Vec::new().into();
+    fresh.rare.forex = Vec::new().into();
     let out = ledgerly_tally_bridge::repull::rebase(
         vec![ledgerly_store::Event::VoucherPosted(fresh)],
         &std::collections::BTreeSet::new(),
@@ -104,7 +104,7 @@ fn a_pull_again_keeps_dollar_amounts_the_export_does_not_carry() {
 fn a_pull_again_that_changes_the_lines_of_a_voucher_with_dollar_amounts_is_refused() {
     let base = with_voucher(books_with_usd(Vec::new()), pulled_dollar_journal());
     let mut fresh = pulled_dollar_journal();
-    fresh.forex = Vec::new().into();
+    fresh.rare.forex = Vec::new().into();
     fresh.ledger_lines[0].amount = SignedAmount::dr(paise(900_000));
     fresh.ledger_lines[1].amount = SignedAmount::cr(paise(900_000));
     let out = ledgerly_tally_bridge::repull::rebase(

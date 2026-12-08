@@ -91,10 +91,8 @@ fn voucher(id: u64, day: u8, paise: i64) -> Voucher {
         id: VoucherId(id),
         type_id: VoucherTypeId(1),
         number: Some(format!("V{id}").into()),
-        series: None,
+        rare: ledgerly_model::VoucherRare::new(),
         date: date(day),
-        supply_date: None,
-        payment_date: None,
         status: VoucherStatus::Regular,
         mode: VoucherMode::AsVoucher,
         party: None,
@@ -106,14 +104,11 @@ fn voucher(id: u64, day: u8, paise: i64) -> Voucher {
         ledger_lines: vec![
             line(10, SignedAmount::dr(Paise::new(paise))),
             line(20, SignedAmount::cr(Paise::new(paise))),
-        ],
+        ]
+        .into(),
         inventory_lines: Vec::new().into(),
         gst: None,
         tally: None,
-        extra: BTreeMap::new().into(),
-        price_level: None,
-        forex: Vec::new().into(),
-        additional_costs: Vec::new().into(),
     }
 }
 
@@ -222,7 +217,7 @@ proptest! {
                     }
                     let mut after = before.clone();
                     after.status = VoucherStatus::Cancelled;
-                    after.ledger_lines = Vec::new();
+                    after.ledger_lines = Vec::new().into();
                     vouchers.insert(after.id.0, after);
                     vec![Event::VoucherCancelled { before }]
                 }

@@ -145,7 +145,7 @@ fn kept(stored: &Voucher, draft: &Voucher, narration: &str) -> Voucher {
     v.date = draft.date;
     v.narration = narration.into();
     v.ledger_lines.clone_from(&draft.ledger_lines);
-    v.extra.clone_from(&draft.extra);
+    v.rare.extra.clone_from(&draft.rare.extra);
     v
 }
 

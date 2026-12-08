@@ -262,5 +262,5 @@ fn a_part_typed_in_a_foreign_currency_is_kept_as_its_rupee_value() {
         Outcome::Unsupported(u) => panic!("{u:?}"),
     };
     assert_eq!(v.ledger_lines[1].cost[0].amount, Paise::new(400_000));
-    assert!(v.forex.is_empty(), "a part keeps no foreign amount");
+    assert!(v.rare.forex.is_empty(), "a part keeps no foreign amount");
 }

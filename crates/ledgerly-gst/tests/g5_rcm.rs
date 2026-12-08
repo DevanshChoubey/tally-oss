@@ -19,7 +19,6 @@
     reason = "test code: rule B2 lets tests unwrap and panic"
 )]
 
-use std::collections::BTreeMap;
 use std::fs;
 use std::path::PathBuf;
 
@@ -310,10 +309,12 @@ fn purchase(party: LedgerId, place: Option<u8>, lines: Vec<LedgerLine>) -> Vouch
         id: VoucherId(1),
         type_id: VoucherTypeId(1),
         number: Some("1".to_owned().into()),
-        series: None,
+        rare: ledgerly_model::RareFields {
+            supply_date: Some(date!(2026 - 01 - 15)),
+            ..ledgerly_model::RareFields::EMPTY
+        }
+        .into(),
         date: date!(2026 - 01 - 15),
-        supply_date: Some(date!(2026 - 01 - 15)),
-        payment_date: None,
         status: VoucherStatus::Regular,
         mode: VoucherMode::AccountingInvoice,
         party: Some(party),
@@ -322,14 +323,10 @@ fn purchase(party: LedgerId, place: Option<u8>, lines: Vec<LedgerLine>) -> Vouch
         reference: None,
         reference_date: None,
         narration: Box::default(),
-        ledger_lines: lines,
+        ledger_lines: lines.into(),
         inventory_lines: vec![].into(),
         gst: None,
         tally: None,
-        extra: BTreeMap::new().into(),
-        price_level: None,
-        forex: Vec::new().into(),
-        additional_costs: Vec::new().into(),
     }
 }
 
@@ -343,7 +340,7 @@ fn run(v: &Voucher, m: &Masters) -> Result<Outcome<RcmLiability>, GstError> {
     reverse_charge_for_company(
         v,
         m,
-        &rules_on(v.supply_date.unwrap_or(v.date)),
+        &rules_on(v.rare.supply_date.unwrap_or(v.date)),
         &company(false, true),
     )
 }
@@ -650,10 +647,13 @@ supplier = "any"
         .value()
         .unwrap();
     assert_eq!(l, RcmLiability::NotApplicable(NoRcmReason::NotNotified));
-    let after = Voucher {
-        date: date!(2026 - 02 - 15),
-        supply_date: Some(date!(2026 - 02 - 15)),
-        ..before
+    let after = {
+        let mut v = Voucher {
+            date: date!(2026 - 02 - 15),
+            ..before
+        };
+        v.rare.supply_date = Some(date!(2026 - 02 - 15));
+        v
     };
     let l = reverse_charge_for_company(
         &after,
@@ -825,9 +825,10 @@ fn supply_date_is_required_and_must_match_the_rule_set() {
     // voucher date; without an explicit supply date the answer is Unsupported, and a rule set for
     // another date is a caller error.
     let m = purchase_masters();
-    let no_supply_date = Voucher {
-        supply_date: None,
-        ..gta_purchase(UNREG_KA, Some(KARNATAKA))
+    let no_supply_date = {
+        let mut v = gta_purchase(UNREG_KA, Some(KARNATAKA));
+        v.rare.supply_date = None;
+        v
     };
     let r = reverse_charge(&no_supply_date, &m, &rules_on(date!(2026 - 01 - 15))).unwrap();
     assert!(r.is_unsupported());

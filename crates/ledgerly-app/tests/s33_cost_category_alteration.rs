@@ -95,10 +95,8 @@ fn freight_journal(books: &Books) -> Voucher {
         id: VoucherId(0),
         type_id,
         number: None,
-        series: None,
+        rare: ledgerly_model::VoucherRare::new(),
         date: time::macros::date!(2026 - 11 - 20),
-        supply_date: None,
-        payment_date: None,
         status: VoucherStatus::Regular,
         mode: VoucherMode::AsVoucher,
         party: None,
@@ -118,14 +116,11 @@ fn freight_journal(books: &Books) -> Voucher {
                 ],
             ),
             line(named("Cash"), SignedAmount::cr(rs(6_500)), Vec::new()),
-        ],
+        ]
+        .into(),
         inventory_lines: Vec::new().into(),
         gst: None,
         tally: None,
-        extra: std::collections::BTreeMap::new().into(),
-        price_level: None,
-        forex: Vec::new().into(),
-        additional_costs: Vec::new().into(),
     }
 }
 

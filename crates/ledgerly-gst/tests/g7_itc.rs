@@ -25,7 +25,6 @@
     reason = "test code: rule B2 lets tests unwrap and panic"
 )]
 
-use std::collections::BTreeMap;
 use std::fs;
 use std::path::PathBuf;
 
@@ -264,10 +263,8 @@ fn purchase(party: LedgerId, expense: LedgerId) -> Voucher {
         id: VoucherId(1),
         type_id: VoucherTypeId(1),
         number: Some("1".to_owned().into()),
-        series: None,
+        rare: ledgerly_model::VoucherRare::new(),
         date: purchase_date(),
-        supply_date: None,
-        payment_date: None,
         status: VoucherStatus::Regular,
         mode: VoucherMode::AccountingInvoice,
         party: Some(party),
@@ -280,14 +277,11 @@ fn purchase(party: LedgerId, expense: LedgerId) -> Voucher {
             line(expense, 1_000_000),
             line(CGST, 90_000),
             line(party, 1_180_000),
-        ],
+        ]
+        .into(),
         inventory_lines: vec![].into(),
         gst: None,
         tally: None,
-        extra: BTreeMap::new().into(),
-        price_level: None,
-        forex: Vec::new().into(),
-        additional_costs: Vec::new().into(),
     }
 }
 

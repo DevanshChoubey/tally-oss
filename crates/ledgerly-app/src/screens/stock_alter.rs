@@ -42,7 +42,7 @@ pub(crate) fn refusal(v: &Voucher) -> Option<String> {
     if let Some(why) = refusal_but_costs(v) {
         return Some(why);
     }
-    if !v.additional_costs.is_empty() {
+    if !v.rare.additional_costs.is_empty() {
         return Some(
             "the voucher has additional costs, which this screen does not show".to_owned(),
         );
@@ -68,7 +68,7 @@ pub(crate) fn refusal_but_costs(v: &Voucher) -> Option<String> {
     if v.gst.is_some() {
         return Some("the voucher carries tax, which this screen does not show".to_owned());
     }
-    if !v.forex.is_empty() {
+    if !v.rare.forex.is_empty() {
         return Some("the voucher has amounts in a foreign currency".to_owned());
     }
     None
@@ -85,7 +85,7 @@ pub(crate) fn merged(stored: &Voucher, built: &Voucher) -> Voucher {
     v.inventory_lines = built.inventory_lines.clone();
     // Only the stock journal screen holds additional costs (round s34); the other screens refuse
     // a voucher with any, so theirs build none and none are stored.
-    v.additional_costs = built.additional_costs.clone();
+    v.rare.additional_costs = built.rare.additional_costs.clone();
     v
 }
 

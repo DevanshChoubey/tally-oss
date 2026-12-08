@@ -26,8 +26,6 @@
     reason = "test code: rule B2 lets tests unwrap and panic"
 )]
 
-use std::collections::BTreeMap;
-
 use ledgerly_core::{
     CompanyId, Date, Decimal, GroupId, Gstin, Hsn, LedgerId, Outcome, Paise, Rate, SignedAmount,
     StateCode, VoucherId, VoucherTypeId,
@@ -263,10 +261,8 @@ fn voucher(
         id: VoucherId(id),
         type_id,
         number: Some(id.to_string().into()),
-        series: None,
+        rare: ledgerly_model::VoucherRare::new(),
         date: on,
-        supply_date: None,
-        payment_date: None,
         status: VoucherStatus::Regular,
         mode: VoucherMode::AccountingInvoice,
         party: Some(party),
@@ -275,14 +271,10 @@ fn voucher(
         reference: None,
         reference_date: None,
         narration: Box::default(),
-        ledger_lines: lines,
+        ledger_lines: lines.into(),
         inventory_lines: vec![].into(),
         gst: None,
         tally: None,
-        extra: BTreeMap::new().into(),
-        price_level: None,
-        forex: Vec::new().into(),
-        additional_costs: Vec::new().into(),
     }
 }
 
@@ -521,7 +513,7 @@ fn a_reverse_charge_purchase_makes_row_2_unsupported() {
     let mut vs = two_sales();
     let mut gta = purchase(21, date!(2026 - 01 - 05), REG, GTA, 1_000_000);
     gta.reverse_charge = true;
-    gta.supply_date = Some(date!(2026 - 01 - 05));
+    gta.rare.supply_date = Some(date!(2026 - 01 - 05));
     vs.push(gta);
     let w = working(&books(vs), CompositionCategory::Manufacturer);
     assert!(reason(&w.inward_reverse_charge).contains("voucher 21"));

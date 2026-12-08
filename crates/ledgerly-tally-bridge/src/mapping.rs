@@ -1329,10 +1329,12 @@ impl State {
             id,
             type_id,
             number: v.number.clone().map(Into::into),
-            series: None,
+            rare: ledgerly_model::RareFields {
+                extra: voucher_extra(v).into(),
+                ..ledgerly_model::RareFields::EMPTY
+            }
+            .into(),
             date: v.date,
-            supply_date: None,
-            payment_date: None,
             status,
             mode,
             party,
@@ -1341,14 +1343,10 @@ impl State {
             reference: None,
             reference_date: None,
             narration: v.narration.clone().unwrap_or_default().into(),
-            ledger_lines,
+            ledger_lines: ledger_lines.into(),
             inventory_lines: stock.inventory.into(),
             gst: None,
             tally: (crate::file_import::tally_ref(Some(guid), v.alter_id)).map(Box::new),
-            extra: voucher_extra(v).into(),
-            price_level: None,
-            forex: Vec::new().into(),
-            additional_costs: Vec::new().into(),
         };
         self.vouchers.insert(id, voucher.clone());
         self.events.push(Event::VoucherPosted(voucher));

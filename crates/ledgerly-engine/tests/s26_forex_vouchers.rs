@@ -78,7 +78,7 @@ fn export_sale() -> Voucher {
         ],
     );
     v.party = Some(DEBTOR);
-    v.forex = vec![
+    v.rare.forex = vec![
         on_line(0, fx("10000", "74.16")),
         on_bill(0, 0, fx("10000", "74.16")),
     ]
@@ -101,7 +101,7 @@ fn receipt_at_76(amount: &str, base: i64) -> Voucher {
             ),
         ],
     );
-    v.forex = vec![
+    v.rare.forex = vec![
         on_line(1, fx(amount, "76")),
         on_bill(1, 0, fx(amount, "76")),
     ]
@@ -136,7 +136,7 @@ fn invalid_field(e: &EngineError) -> &str {
 #[test]
 fn an_export_sale_in_dollars_posts_with_its_base_value() {
     let posted = posts(export_sale(), &usd_books());
-    assert_eq!(posted.forex.len(), 2);
+    assert_eq!(posted.rare.forex.len(), 2);
 }
 
 #[test]
@@ -156,7 +156,7 @@ fn a_half_paisa_base_value_is_unsupported() {
     v.ledger_lines[0].amount = dr(1);
     v.ledger_lines[0].bills[0].amount = dr(1);
     v.ledger_lines[1].amount = cr(1);
-    v.forex = vec![
+    v.rare.forex = vec![
         on_line(0, fx("0.05", "0.1")),
         on_bill(0, 0, fx("0.05", "0.1")),
     ]
@@ -192,15 +192,15 @@ fn a_line_on_a_ledger_kept_in_dollars_posts_with_its_dollar_amount() {
             line(BANK, cr(74_160_000), Vec::new()),
         ],
     );
-    v.forex = vec![on_line(0, fx("10000", "74.16"))].into();
+    v.rare.forex = vec![on_line(0, fx("10000", "74.16"))].into();
     posts(v, &usd_books());
 }
 
 #[test]
 fn an_amount_in_an_unknown_currency_is_refused() {
     let mut v = export_sale();
-    v.forex[0].amount.currency = ledgerly_core::CurrencyId(9);
-    v.forex[1].amount.currency = ledgerly_core::CurrencyId(9);
+    v.rare.forex[0].amount.currency = ledgerly_core::CurrencyId(9);
+    v.rare.forex[1].amount.currency = ledgerly_core::CurrencyId(9);
     assert!(matches!(
         refused(v, &usd_books()),
         EngineError::NotFound { .. }
@@ -214,7 +214,7 @@ fn more_decimals_than_the_currency_has_is_refused() {
     v.ledger_lines[0].amount = dr(7);
     v.ledger_lines[0].bills[0].amount = dr(7);
     v.ledger_lines[1].amount = cr(7);
-    v.forex = vec![
+    v.rare.forex = vec![
         on_line(0, fx("0.001", "74")),
         on_bill(0, 0, fx("0.001", "74")),
     ]
@@ -233,7 +233,7 @@ fn bills_whose_dollar_amounts_do_not_add_up_to_the_line_are_refused() {
         bill(BillRefKind::New, "E2", dr(37_080_000)),
     ]
     .into();
-    v.forex = vec![
+    v.rare.forex = vec![
         on_line(0, fx("10000", "74.16")),
         on_bill(0, 0, fx("5000", "74.16")),
         on_bill(0, 1, fx("4000", "92.70")),
@@ -263,7 +263,7 @@ fn the_faq_bills_that_round_apart_from_their_line_cannot_be_set_off_in_one_vouch
         ],
     );
     v.party = Some(CREDITOR);
-    v.forex = vec![
+    v.rare.forex = vec![
         on_line(0, fx("1205.68", "74.16")),
         on_bill(0, 0, fx("602.34", "74.16")),
         on_bill(0, 1, fx("603.34", "74.16")),
@@ -275,21 +275,21 @@ fn the_faq_bills_that_round_apart_from_their_line_cannot_be_set_off_in_one_vouch
 #[test]
 fn bills_on_a_line_in_dollars_need_their_dollar_amounts() {
     let mut v = export_sale();
-    v.forex.truncate(1);
+    v.rare.forex.truncate(1);
     assert_eq!(invalid_field(&refused(v, &usd_books())), "forex amount");
 }
 
 #[test]
 fn a_forex_amount_for_a_line_that_does_not_exist_is_refused() {
     let mut v = export_sale();
-    v.forex.push(on_line(5, fx("1", "74.16")));
+    v.rare.forex.push(on_line(5, fx("1", "74.16")));
     assert_eq!(invalid_field(&refused(v, &usd_books())), "forex amount");
 }
 
 #[test]
 fn two_forex_amounts_for_one_line_are_refused() {
     let mut v = export_sale();
-    v.forex.push(on_line(0, fx("10000", "74.16")));
+    v.rare.forex.push(on_line(0, fx("10000", "74.16")));
     assert_eq!(invalid_field(&refused(v, &usd_books())), "forex amount");
 }
 
@@ -333,7 +333,7 @@ fn settling_a_dollar_bill_in_rupees_alone_is_refused() {
     let b = usd_books();
     let b = with_voucher(b.clone(), posts(export_sale(), &b));
     let mut v = receipt_at_76("10000", 74_160_000);
-    v.forex = Vec::new().into();
+    v.rare.forex = Vec::new().into();
     assert_eq!(invalid_field(&refused(v, &b)), "bill 'E1'");
 }
 
@@ -341,7 +341,7 @@ fn settling_a_dollar_bill_in_rupees_alone_is_refused() {
 fn settling_a_rupee_bill_in_dollars_is_refused() {
     let b = usd_books();
     let mut sale = export_sale();
-    sale.forex = Vec::new().into();
+    sale.rare.forex = Vec::new().into();
     let b = with_voucher(b.clone(), posts(sale, &b));
     assert_eq!(
         invalid_field(&refused(receipt_at_76("10000", 76_000_000), &b)),
@@ -365,7 +365,7 @@ fn adjustment_journal() -> Voucher {
             line(FOREX, cr(1_840_000), Vec::new()),
         ],
     );
-    v.forex = vec![on_line(0, adjustment()), on_bill(0, 0, adjustment())].into();
+    v.rare.forex = vec![on_line(0, adjustment()), on_bill(0, 0, adjustment())].into();
     v
 }
 
@@ -385,7 +385,7 @@ fn the_adjustment_journal_closes_the_settled_bill() {
 fn a_forex_adjustment_against_a_rupee_bill_is_refused() {
     let b = usd_books();
     let mut sale = export_sale();
-    sale.forex = Vec::new().into();
+    sale.rare.forex = Vec::new().into();
     let b = with_voucher(b.clone(), posts(sale, &b));
     // On the side that would settle the rupee bill, so only the adjustment makes it wrong.
     let mut v = voucher(
@@ -401,7 +401,7 @@ fn a_forex_adjustment_against_a_rupee_bill_is_refused() {
             line(FOREX, dr(1_840_000), Vec::new()),
         ],
     );
-    v.forex = vec![on_line(0, adjustment()), on_bill(0, 0, adjustment())].into();
+    v.rare.forex = vec![on_line(0, adjustment()), on_bill(0, 0, adjustment())].into();
     assert_eq!(invalid_field(&refused(v, &b)), "bill 'E1'");
 }
 
@@ -424,7 +424,7 @@ fn a_dollar_payment_of_a_dollar_purchase_bill_settles_it() {
         ],
     );
     purchase.party = Some(CREDITOR);
-    purchase.forex = vec![on_line(0, fx("100", "77")), on_bill(0, 0, fx("100", "77"))].into();
+    purchase.rare.forex = vec![on_line(0, fx("100", "77")), on_bill(0, 0, fx("100", "77"))].into();
     let b = with_voucher(b.clone(), posts(purchase, &b));
     let mut payment = voucher(
         8,
@@ -439,7 +439,7 @@ fn a_dollar_payment_of_a_dollar_purchase_bill_settles_it() {
             line(BANK, cr(780_000), Vec::new()),
         ],
     );
-    payment.forex = vec![on_line(0, fx("100", "78")), on_bill(0, 0, fx("100", "78"))].into();
+    payment.rare.forex = vec![on_line(0, fx("100", "78")), on_bill(0, 0, fx("100", "78"))].into();
     let b = with_voucher(b.clone(), posts(payment, &b));
     let open = open_bills(&b, CREDITOR, date!(2021 - 05 - 31)).unwrap();
     assert_eq!(open[0].open, dr(10_000));
@@ -447,7 +447,7 @@ fn a_dollar_payment_of_a_dollar_purchase_bill_settles_it() {
 
 #[test]
 fn a_cancelled_voucher_keeps_no_foreign_amounts() {
-    assert_eq!(cancelled_form(&export_sale()).forex, Vec::new());
+    assert_eq!(cancelled_form(&export_sale()).rare.forex, Vec::new());
 }
 
 fn settled_books() -> Books {

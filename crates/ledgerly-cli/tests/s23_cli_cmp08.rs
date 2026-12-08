@@ -11,8 +11,6 @@
     reason = "test code: rule B2 lets tests unwrap and panic"
 )]
 
-use std::collections::BTreeMap;
-
 use ledgerly_api::{Api, Command, CompositionCategory};
 use ledgerly_core::{
     Clock, CompanyId, Date, Decimal, GroupId, Gstin, Hsn, LedgerId, Outcome, Paise, Rate,
@@ -120,10 +118,8 @@ fn sale(id: u64, on: Date, paise: i64) -> Voucher {
         id: VoucherId(id),
         type_id: vtype(BaseVoucherKind::Sales),
         number: None,
-        series: None,
+        rare: ledgerly_model::VoucherRare::new(),
         date: on,
-        supply_date: None,
-        payment_date: None,
         status: VoucherStatus::Regular,
         mode: VoucherMode::AccountingInvoice,
         party: Some(CUSTOMER),
@@ -135,14 +131,11 @@ fn sale(id: u64, on: Date, paise: i64) -> Voucher {
         ledger_lines: vec![
             line(CUSTOMER, SignedAmount::dr(Paise::new(paise))),
             line(SALES, SignedAmount::cr(Paise::new(paise))),
-        ],
+        ]
+        .into(),
         inventory_lines: Vec::new().into(),
         gst: None,
         tally: None,
-        extra: BTreeMap::new().into(),
-        price_level: None,
-        forex: Vec::new().into(),
-        additional_costs: Vec::new().into(),
     }
 }
 

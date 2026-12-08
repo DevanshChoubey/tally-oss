@@ -187,8 +187,7 @@ fn without_tds_enabled_the_working_is_unsupported() {
 fn two_natures_in_one_voucher_are_unsupported() {
     let (_dir, api) = tds_file();
     let mut v = journal(1, date!(2025 - 08 - 01), CONTRACT, BUILDER, 35_000);
-    v.ledger_lines
-        .push(line(PROFESSIONAL, SignedAmount::dr(rs(1_000))));
+    v.push_ledger_line(line(PROFESSIONAL, SignedAmount::dr(rs(1_000))));
     v.ledger_lines[1].amount = SignedAmount::cr(rs(36_000));
     assert!(api.apply_tds(v).unwrap().is_unsupported());
 }
@@ -199,7 +198,7 @@ fn a_voucher_without_a_nature_of_payment_is_unchanged() {
     let v = journal(1, date!(2025 - 08 - 01), BANK, BUILDER, 35_000);
     let out = applied(&api, v.clone());
     assert_eq!(out, v);
-    assert!(!out.extra.contains_key(TDS_WORKING_KEY));
+    assert!(!out.rare.extra.contains_key(TDS_WORKING_KEY));
 }
 
 #[test]
@@ -227,7 +226,7 @@ fn scrap_sale_collects_one_percent_on_the_amount_payable() {
         Some(SignedAmount::dr(rs(119_180)))
     );
     assert_eq!(amount_on(&v, TCS_ANY), Some(SignedAmount::cr(rs(1_180))));
-    assert!(v.extra.contains_key(TCS_WORKING_KEY));
+    assert!(v.rare.extra.contains_key(TCS_WORKING_KEY));
     let again = match api.apply_tcs(v.clone()).unwrap() {
         Outcome::Value(v) => v,
         Outcome::Unsupported(u) => panic!("{u:?}"),

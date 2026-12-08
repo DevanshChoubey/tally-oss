@@ -113,10 +113,20 @@ fn books_file() -> (tempfile::TempDir, PathBuf) {
         id: VoucherId(0),
         type_id: vtype(BaseVoucherKind::Contra),
         number: None,
-        series: None,
+        rare: ledgerly_model::RareFields {
+            forex: vec![LineForex {
+                target: ForexTarget::Line(0),
+                amount: ForexAmount {
+                    currency: usd,
+                    amount: Decimal::from(100),
+                    rate: rate("80"),
+                },
+            }]
+            .into(),
+            ..ledgerly_model::RareFields::EMPTY
+        }
+        .into(),
         date: date!(2026 - 05 - 01),
-        supply_date: None,
-        payment_date: None,
         status: VoucherStatus::Regular,
         mode: VoucherMode::AsVoucher,
         party: None,
@@ -128,22 +138,11 @@ fn books_file() -> (tempfile::TempDir, PathBuf) {
         ledger_lines: vec![
             line(USD_BANK, SignedAmount::dr(Paise::new(800_000))),
             line(BANK, SignedAmount::cr(Paise::new(800_000))),
-        ],
+        ]
+        .into(),
         inventory_lines: Vec::new().into(),
         gst: None,
         tally: None,
-        extra: std::collections::BTreeMap::new().into(),
-        price_level: None,
-        forex: vec![LineForex {
-            target: ForexTarget::Line(0),
-            amount: ForexAmount {
-                currency: usd,
-                amount: Decimal::from(100),
-                rate: rate("80"),
-            },
-        }]
-        .into(),
-        additional_costs: Vec::new().into(),
     };
     ok(api.execute(Command::PostVoucher(contra)));
     drop(api);
