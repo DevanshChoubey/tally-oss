@@ -15,11 +15,12 @@
 mod s23_fixture;
 
 use ledgerly_api::{
-    Api, EDOC_QR_BOX, PageItem, PrintedDocument, parse_ewb_response, parse_irp_response,
+    Api, EDOC_QR_BOX, PageItem, Paper, PrintSetup, PrintedDocument, parse_ewb_response,
+    parse_irp_response,
 };
 use ledgerly_core::{Outcome, VoucherId};
-use ledgerly_model::BaseVoucherKind;
 use ledgerly_model::edoc::IrnSource;
+use ledgerly_model::{BaseVoucherKind, VoucherStatus};
 use s23_fixture::{IRN, KA_BUYER, company_file, note_of, ok, qr, save_note};
 use time::macros::datetime;
 
@@ -146,4 +147,40 @@ fn a_upi_address_without_an_at_sign_is_refused() {
         Ok(Outcome::Unsupported(u)) => assert!(u.reason.contains("UPI"), "{u:?}"),
         other => panic!("expected Unsupported, got {other:?}"),
     }
+}
+
+#[test]
+fn an_optional_sale_prints_through_the_api_as_a_proforma_invoice_on_the_chosen_setup() {
+    // Source, read 2026-12-08: help.tallysolutions.com/print-invoices-reports/: an optional
+    // voucher "will get printed as a Proforma Invoice". This is the path the entry screen and
+    // the voucher view use (`print_voucher_document_with`), with two copies chosen.
+    let (_dir, mut api) = company_file();
+    let mut draft = note_of(BaseVoucherKind::Sales, KA_BUYER, Some(29), 10, 1_000_000);
+    draft.status = VoucherStatus::Optional;
+    let id = save_note(&mut api, "SI/0001", draft);
+    let setup = PrintSetup {
+        paper: Some(Paper::A5),
+        copies: 2,
+        ..PrintSetup::default()
+    };
+    let doc = match api.print_voucher_document_with(id, &setup).unwrap() {
+        Outcome::Value(d) => d,
+        Outcome::Unsupported(u) => panic!("the optional sale was not printed: {u:?}"),
+    };
+    let t = texts(&doc);
+    // The pages hold one copy (the copies are written into the PDF only).
+    assert_eq!(
+        t.iter()
+            .filter(|x| x.as_str() == "Proforma Invoice")
+            .count(),
+        1,
+        "{t:?}"
+    );
+    assert_eq!(doc.copies, 2);
+    assert_eq!((doc.pages[0].width, doc.pages[0].height), (420, 595));
+    assert!(!t.iter().any(|x| x.contains("Tax Invoice")), "{t:?}");
+    // derived: 10 Widgets for 10,000.00 at the item's 18%: tax 1,800.00, total 11,800.00.
+    assert!(t.iter().any(|x| x.contains("10,000.00")), "{t:?}");
+    assert!(t.iter().any(|x| x.contains("1,800.00")), "{t:?}");
+    assert!(t.iter().any(|x| x.contains("11,800.00")), "{t:?}");
 }

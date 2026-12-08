@@ -1947,7 +1947,9 @@ Credit (`ledgerly_reports::print_text` places the engine's figures only).
   refused; it now asserts an optional credit and debit note are. **DELIBERATE** the page names no
   number label, so the proforma keeps "Invoice No"; the invoice print has no mock state (the
   print preview's states stand for it). The API path (`Api::print_voucher_document_with`) passes
-  the optional sale to the same renderer; no API test prints one yet.
+  the optional sale to the same renderer, tested in round s57:
+  `s23_invoice_print::an_optional_sale_prints_through_the_api_as_a_proforma_invoice_on_the_chosen_setup`
+  (seen failing with the proforma title knocked out: `s57-seen-failing/api-proforma-print.txt`).
 - **DELIBERATE** an invoice with several HSN codes prints one tax-summary row for each code and rate:
   the screen's engine answer groups the lines by the item's HSN and rate, sums the unrounded heads
   and rounds once, and the print refuses (Unsupported) when an item has no code or the grouped rows
