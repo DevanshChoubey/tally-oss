@@ -4451,6 +4451,15 @@ rate.
   older forms' layout. Form 138 also needs its section code for Government employees.
 - **FIX** the statement file of a non-resident collectee (Form 27EQ's non-resident fields) and
   a correction statement: each is refused. Form 27Q and Form 144 are built (above).
+  Round s63: a wrong value is closed. The row builder wrote every TCS collectee as resident, so a
+  buyer whose address names another country was filed with 27EQ field 31 (and Form 143 field 11)
+  "N". A TCS row now takes its collectee's residence from the buyer's address as the file is
+  made (the TCS working keeps none): outside India is refused with the buyer's name, since field
+  32 (permanent establishment in India, mandatory with "Y") is not recorded; a country not on
+  the list is refused; India or no country stays "N". The collectees' confirmation does not
+  override the address. Recording the permanent-establishment answer and writing "Y" stays FIX
+  (`ledgerly-api/tests/s63_tcs_collectee_abroad.rs`; 27EQ v6.9 `File Format_R` rows 193-194,
+  tinpan.proteantech.in/downloads/e-tds/eTDS-download-regular.html, read 2026-12-08).
   Round s32 audit: the fields are in the file formats; recording them is our own feature, not a
   missing source; it waits for a round.
 - **NOT BUILT** a director's remuneration row in Form 26Q: Annexure 2 of the 26Q sheet

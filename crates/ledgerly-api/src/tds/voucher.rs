@@ -390,8 +390,8 @@ pub fn voucher_ref(id: VoucherId) -> String {
     id.0.to_string()
 }
 
-/// Where a party's address puts it, for TDS.
-enum Residence {
+/// Where a party's address puts it, for TDS and for a TCS statement's field 31.
+pub(crate) enum Residence {
     /// India, or no country given.
     India,
     /// A country on the list other than India.
@@ -401,7 +401,7 @@ enum Residence {
 }
 
 /// Where `party`'s address puts it (an empty country is India).
-fn residence(books: &Books, party: LedgerId) -> Residence {
+pub(crate) fn residence(books: &Books, party: LedgerId) -> Residence {
     let Some(country) = books
         .masters
         .ledgers

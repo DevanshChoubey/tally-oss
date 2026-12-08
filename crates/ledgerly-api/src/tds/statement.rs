@@ -9,7 +9,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use ledgerly_core::{LedgerId, Outcome, Paise, VoucherId};
-use ledgerly_model::EntityKind;
+use ledgerly_model::{Books, EntityKind};
 pub use ledgerly_tds::statement::ChallanSplit;
 use ledgerly_tds::statement::{
     AbroadRow, DeductorKind, GovernmentHeader, ResponsiblePerson, RowReason, StatementChallan,
@@ -23,6 +23,7 @@ use super::masters::DeductorDetails;
 
 use super::TaxKind;
 use super::reports::{AbroadDetail, DeducteeRow, RowNature};
+use super::voucher::{Residence, residence};
 use crate::error::ApiError;
 use crate::facade::Api;
 
@@ -47,7 +48,9 @@ pub struct StatementOptions {
     /// The responsible person's address changed since the last return (Forms 26Q and 27EQ).
     pub responsible_address_changed: bool,
     /// TCS: every collectee of the quarter is resident in India, and has not opted out of the
-    /// new tax regime unless listed in `opted_out`. Without it a TCS file is refused.
+    /// new tax regime unless listed in `opted_out`. Without it a TCS file is refused. It does
+    /// not override the books: a collectee whose address is outside India is refused all the
+    /// same (round s63).
     pub collectees_confirmed: bool,
     /// The collectees (TCS) or deductees (Form 27Q, Form 144) who opted out of the new tax
     /// regime (115BAC(1A) of the 1961 Act, 202(1) of the 2025 Act).
@@ -168,6 +171,10 @@ impl Api {
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
         };
 
+        let books = match self.books()? {
+            Outcome::Value(b) => b,
+            Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
+        };
         let payments = match self.stat_payments(tax)? {
             Outcome::Value(p) => p,
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
@@ -232,7 +239,11 @@ impl Api {
                     r.tax.to_rupees()
                 )));
             }
-            let row = match statement_row(form, r, options, details.status) {
+            let non_resident = match collectee_abroad(tax, r, &books) {
+                Ok(n) => n,
+                Err(reason) => return Ok(refused(reason)),
+            };
+            let row = match statement_row(form, r, options, details.status, non_resident) {
                 Outcome::Value(row) => row,
                 Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
             };
@@ -468,11 +479,43 @@ fn government_header(details: &DeductorDetails) -> Result<GovernmentHeader, Stri
     })
 }
 
+/// Whether a TCS row's collectee is not resident (27EQ field 31, 143 field 11), from where the
+/// buyer's address puts it as the file is made: the TCS working keeps no residence. A collectee
+/// outside India is `true`, which the file writer refuses while whether it has a permanent
+/// establishment in India (27EQ field 32) is not recorded; a country not on the list is refused
+/// here. Never "resident" for a party the books place outside India (round s63). TDS rows are
+/// `false`: a sum to a non-resident is in Form 27Q or 144, with its own fields.
+fn collectee_abroad(tax: TaxKind, r: &DeducteeRow, books: &Books) -> Result<bool, String> {
+    match tax {
+        TaxKind::Tds => Ok(false),
+        TaxKind::Tcs => {
+            let Some(party) = r.party else {
+                return Err(format!(
+                    "voucher {}: the TCS line names no buyer, so whether the collectee is \
+                     resident (field 31) cannot be told",
+                    r.voucher.0
+                ));
+            };
+            match residence(books, party) {
+                Residence::India => Ok(false),
+                Residence::Outside => Ok(true),
+                Residence::Unlisted(name) => Err(format!(
+                    "{}: the address names \"{name}\", which is not on the country list, so \
+                     whether the collectee is resident (field 31) cannot be told; choose the \
+                     country from the list in the party's address",
+                    r.party_name
+                )),
+            }
+        }
+    }
+}
+
 fn statement_row(
     form: StatementForm,
     r: &DeducteeRow,
     options: &StatementOptions,
     deductor: DeductorStatus,
+    non_resident: bool,
 ) -> Outcome<StatementRow> {
     let pan = (r.pan != "PANNOTAVBL").then_some(r.pan.as_str());
     let party_code = match party_code(form, r.party_type, pan) {
@@ -521,7 +564,7 @@ fn statement_row(
         rate: r.rate,
         reason,
         certificate: r.certificate.clone(),
-        non_resident: false,
+        non_resident,
         opted_out: r.party.is_some_and(|p| options.opted_out.contains(&p)),
         abroad,
     })
