@@ -2252,7 +2252,7 @@ SCREENS['sales-invoice']={title:'Sales invoice',default:'default',
   /* The form while the company's masters load: its fields and item lines as blocks, no number yet. */
   if(st==='loading')return `${phead([['Home',hashFor('home')],['Sales invoice']],'Sales invoice','Item invoice · GST is worked out as you type')}
   <div class="card pad" id="sheet">${skelForm('Loading Sales invoice',4)}<div style="margin-top:16px">${skelTable('Loading Sales invoice lines',[[3,55],[1,50,'num'],[1,50,'num'],[1,60,'num']],4)}</div></div>`;
-  const s=INV_SEED[st]||INV_SEED.default; INV={party:s.party,pos:null,date:s.date,no:s.no||'SI/0418',lines:s.lines.map(([item,qty,rate,text,disc])=>({item,qty,rate,text:text||'',disc:disc||null})),st,disc:!!s.disc};
+  const s=INV_SEED[st]||INV_SEED.default; INV={party:s.party,pos:null,date:s.date,no:s.no||'SI/0418',lines:s.lines.map(([item,qty,rate,text,disc])=>({item,qty,rate,text:text||'',disc:disc||null})),st,disc:!!s.disc,recv:s.cash?(LEDGERS.find(l=>l.name===s.cash)||{}).id||null:null};
   if(INV.lines.length<4&&st!=='validation-error')INV.lines.push({item:null,qty:null,rate:null,text:''});
   const p=LED[INV.party]; const locked=ddiff(INV.date,CO.lock)<=0;
   const gc=p.gstin?gstinCheck(p.gstin):null;
@@ -2383,10 +2383,17 @@ function recalcInv(flash){
      read 2026-12-06), so "after saving" takes the stored voucher's own amount on the party off before adding the typed one;
      both figures are on the voucher's date, as the engine's. SI/0412 untouched: 1,20,000.00 (SI/0372) - 80,000.00 (RC/0215)
      + 1,53,500.00 = 1,93,500.00 Dr now, and 1,93,500.00 - 1,53,500.00 + 1,53,500.00 = 1,93,500.00 Dr after saving. */
+  /* Round s55: the balance shown is "the account balance of the party ledger just below the Party A/c name field"
+     (help.tallysolutions.com/f12-configurations-in-txns/, read 2026-12-08), and the Party A/c name of a cash sale is Cash or
+     a bank (help.tallysolutions.com/sales-of-goods-services/, read 2026-12-08): here the Received in ledger, the buyer box
+     being Party Details. SI/0415 untouched: Cash 48,215.50 + 20,000.00 (CT/0021) + 10,122.00 = 78,337.50 Dr now and after.
+     A zero balance reads "nil", as the engine's. */
+  const led=INV.recv||INV.party, ln=LED[led];
   const stored=String(INV.st).startsWith('alter')?VCH[INV.no]:null;
-  const bal=(stored?balancesAt(dkey(INV.date)):balances())[INV.party]||0;
-  const after=bal-(stored?postings(stored).filter(([l])=>l===INV.party).reduce((s,[,a])=>s+a,0):0)+res.total;
-  $('#v-after').innerHTML=INV.party==='cashsale'?'Cash sale: amount goes to Cash.':`${esc(p.name)}: balance now ₹${inr(Math.abs(bal))} ${bal>=0?'Dr':'Cr'}, after saving ₹${inr(Math.abs(after))} ${after>=0?'Dr':'Cr'} (engine).`;
+  const bal=(stored?balancesAt(dkey(INV.date)):balances())[led]||0;
+  const after=bal-(stored?postings(stored).filter(([l])=>l===led).reduce((s,[,a])=>s+a,0):0)+res.total;
+  const bt=b=>b===0?'nil':`₹${inr(Math.abs(b))} ${b>=0?'Dr':'Cr'}`;
+  $('#v-after').innerHTML=`${esc(ln.name)}: balance now ${bt(bal)}, after saving ${bt(after)} (engine).`;
   const errs=invErrors(); $('#v-errs').innerHTML=errs.length?`<div class="note bad" role="alert">${ic('alert')}<div><b>${errs.length} thing${errs.length>1?'s':''} to fix before saving</b>${errs.map(x=>`<div>${esc(x[2])}</div>`).join('')}</div></div>`:'';
   if(flash)$$('#taxbox .taxrow').forEach(r=>{r.classList.remove('flash');void r.offsetWidth;r.classList.add('flash')}); }
 

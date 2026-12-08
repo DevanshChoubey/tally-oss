@@ -527,6 +527,12 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   read 2026-11-28; its Table substituted w.e.f. 1 April 2020 by Notification 50/2020,
   GST-1020/C.R.68/Taxation-1; the copy says only the Gazette has force of law; the 2025 copy's link
   was 404). Every other State and Union territory is `Unsupported`, naming the rule not read.
+  Round s55 (law list item 8, 2026-12-08, browser pane): gst.kar.nic.in (Karnataka),
+  commercialtax.gujarat.gov.in (Gujarat) and dvat.gov.in (Delhi) did not load (navigation denied or failed);
+  ctd.tn.gov.in (Tamil Nadu) has an expired certificate (ERR_CERT_DATE_INVALID);
+  keralataxes.gov.in/2017/08/25/gst-rules/ (Kerala) lists the Kerala GST Rules 2017 as first made and amendments of
+  2017 and 2018 only, with no consolidated copy and no amendment substituting the rule 7 Table, so the rate in force
+  there is not settled. Nothing built.
   Round s32 audit: the other States' GST Rules are public on their sites; the source is public and
   was not read; reading it and building this waits for a round.
 - **DELIBERATE** Maharashtra rule 7 sl.4 (s.10(2A)) is three per cent of "the turnover of taxable
@@ -3788,6 +3794,16 @@ rate.
     needs each treaty's article. The articles (Dividends, Interest, Royalties/FTS, Other income
     for the eight countries on the list) and the 2025 Act s.159 page (the site's /w/section-159
     pages did not show it under the 2025 Act) were not read in round s51.
+    Round s55 (law list item 3, read 2026-12-08 in the browser pane, www.incometaxindia.gov.in/dtaa,
+    UAE Comprehensive Agreement): its Article 22 (Other Income) makes items "not expressly dealt with
+    in the foregoing articles" taxable only in the State of residence, unless effectively connected
+    with a permanent establishment or fixed base in India (then Article 7 or 14). Whether a treaty
+    lowers the deduction therefore turns on which article the sum falls under (immovable property,
+    business profits, independent or dependent services, directors' fees, entertainers, other
+    income), on a permanent establishment, on a tax residency certificate (s.90(4)) and on the
+    treaty's limitation of benefits (Article 29; the synthesised MLI text is listed separately).
+    Part II's "other income" is not the treaty's, and neither the books nor the party's answers say
+    which article applies, so a claimed treaty rate stays refused.
   - **FIX** the other Part II lines (interest, royalty, fees for technical services,
     dividends, capital gains, winnings, investment income): only "other income" is offered.
     Round s32 audit: the Act is public; the source is public and was not read; reading it and
@@ -3826,8 +3842,21 @@ rate.
     a firm's or company's first threshold, and the books' year total past the band's top
     (`ledgerly-tds/tests/s54_surcharge_band.rs`, `ledgerly-api/tests/s54_surcharge_band_compat.rs`,
     `ledgerly-cli/tests/s54_surcharge_band_cli.rs`, `ledgerly-app/tests/s27_tds_non_resident_screen.rs`).
-  - **FIX** a non-resident without a PAN (s.206AA and its non-resident exceptions), and a
-    2024-25 specified person under s.206AB: each refused.
+  - **FIXED (round s55)** other income to a non-resident without a PAN: 1961 s.206AA(1)
+    (wm.incometaxindia.gov.in/w/section-206aa-16) and the 2025 Act s.397(2)(b)(i) (/w/section-397-6),
+    both read 2026-12-08, deduct at the higher of the provision's rate, the rates in force and 20%;
+    s.195 (2025 s.393(2) Sl. 17) deducts at the rates in force, 30% or 35% for other income before
+    surcharge and cess, always above 20%; the non-resident exceptions (s.206AA(7), s.397(2)(c)) lift
+    only the 20% floor, so the figure is the one with a PAN whichever applies. The working is marked
+    (`without_pan`), the row reads PANNOTAVBL with the basis "no PAN", and the statement file asks
+    the payee's address, e-mail, phone and tax number abroad for remark C, which are not recorded, so
+    it is refused (the Form 27Q / Form 144 files are refused for their rate field in any case).
+    Not read in round s55: whether such a row, whose rate is not raised by s.206AA, takes remark C
+    ("higher rate", `reason_code`) in the file formats; settle it from Protean's formats before any
+    file refusal is lifted. Stored workings of before round s55 read with no mark
+    (`ledgerly-api/tests/s55_without_pan_compat.rs`). A new Part II line below 20% is refused without a PAN until its floor is
+    worked (`ledgerly-tds/tests/s55_non_resident_no_pan.rs`, `ledgerly-api/tests/s55_non_resident_no_pan.rs`).
+  - **FIX** a 2024-25 specified person under s.206AB on a sum to a non-resident: refused.
     Round s32 audit: the Act is public; the source is public and was not read; reading it and
     building this waits for a round.
     Round s51 (law list item 6, read 2026-12-07 in the browser pane): 1961 s.206AA as the site
@@ -4719,11 +4748,16 @@ beside the mock. What differs:
   after, unchanged). The invoice screen asks `balance_change_without` for an alteration: SI/0412
   untouched reads 1,93,500.00 Dr now and after; typed down to 60 nozzle sets, 1,89,329.00 Dr after
   (`ledgerly-app/tests/s54_invoice_alter_balance.rs`, derived by hand from the sample).
-- **FIX (round s54)** a cash sale's balance line: the mock writes "Cash sale: amount goes to Cash."
-  where the app gives the engine's line for the buyer ledger ("Cash sale (unregistered): balance
-  now nil, after saving nil (engine).", `sales-invoice.alter-cash`). Both figures are right (the
-  buyer ledger carries nothing); the wording differs, for a new cash sale too. Which ledger the
-  product's balance line follows on a cash sale was not read; mock first once it is.
+- **FIXED (round s55, app and mock)** a cash sale's balance line: the mock wrote "Cash sale: amount goes to Cash."
+  and the app gave the buyer ledger's line ("Cash sale (unregistered): balance now nil, after saving nil (engine).",
+  `sales-invoice.alter-cash`). The product shows "the account balance of the party ledger just below the Party A/c
+  name field" (help.tallysolutions.com/f12-configurations-in-txns/, read 2026-12-08), and the Party A/c name of a
+  cash sale is Cash or a bank ("Select Cash or Bank for cash sales", help.tallysolutions.com/sales-of-goods-services/,
+  read 2026-12-08); here that is the Received in ledger, the buyer box being Party Details. Both now show the
+  Received in ledger's line: SI/0415 untouched reads "Cash: balance now 78,337.50 Dr, after saving 78,337.50 Dr";
+  3 pickaxes, 76,321.50 Dr after; a new cash sale of 2 sprayers on 21 Nov, 81,382.50 Dr after
+  (`ledgerly-app/tests/s55_cash_sale_balance.rs`, derived by hand from the sample). A zero balance reads "nil" in
+  the mock too, as the engine's.
 - **FIXED (round s53, mock)** the mock's payment and receipt states on a bank account showed no Inst
   No. or Inst date unless one was filled, while the app's head asks both after the Mode of every
   bank account (round s32, help.tallysolutions.com/record-payment-transactions/, read 2026-12-06).

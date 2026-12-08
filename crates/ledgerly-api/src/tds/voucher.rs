@@ -477,7 +477,13 @@ fn non_resident_working(
             citation: NON_RESIDENT_CITATION.to_owned(),
             deductee: facts.deductee,
             rate: w.rate,
-            rate_basis: RateBasis::Normal,
+            // Without a PAN the deduction is under s.206AA(1) (2025 Act s.397(2)(b)(i)), at the
+            // higher of the rates in force and 20% (round s55); the row reports it so.
+            rate_basis: if w.without_pan {
+                RateBasis::NoPan
+            } else {
+                RateBasis::Normal
+            },
             certificate: None,
             base: shape.base,
             year_total,

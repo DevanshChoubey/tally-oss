@@ -144,15 +144,17 @@ fn every_unanswered_fact_is_refused() {
 }
 
 #[test]
-fn a_treaty_claim_a_missing_pan_and_a_sum_past_the_threshold_are_refused() {
+fn a_treaty_claim_and_a_sum_past_the_threshold_are_refused_and_a_missing_pan_is_marked() {
     let day = date!(2025 - 08 - 01);
     let mut i = input(day, DeducteeType::IndividualHuf, rupees(1_000));
     i.answers.treaty_claimed = Some(true);
     assert!(refused(&i).contains("treaty"), "{}", refused(&i));
 
+    // Round s55: without a PAN other income is deducted at the rates in force, which are above
+    // s.206AA's 20% (`s55_non_resident_no_pan.rs`); it was refused before.
     let mut i = input(day, DeducteeType::IndividualHuf, rupees(1_000));
     i.pan_furnished = false;
-    assert!(refused(&i).contains("PAN"), "{}", refused(&i));
+    assert!(worked(&i).without_pan);
 
     let mut i = input(day, DeducteeType::IndividualHuf, rupees(1_000));
     i.answers.within_surcharge_threshold = Some(false);

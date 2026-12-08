@@ -4,7 +4,7 @@
 //! Only the line the books and the party's answers settle is built: "the whole of the other
 //! income" of Part II of the First Schedule to the Finance Act of the year, with the surcharge
 //! the party's answers settle (within the first threshold, or a band past it that the text gives
-//! one rate for), no treaty claimed and a PAN furnished. Everything else is
+//! one rate for), no treaty claimed, with or without a PAN (round s55). Everything else is
 //! [`Outcome::Unsupported`].
 
 use ledgerly_core::{Date, Decimal, Outcome, Paise, Rate, RoundingRule, money_ops::percent_of};
@@ -97,6 +97,11 @@ pub struct NonResidentWorking {
     pub cess: Paise,
     /// Income-tax, surcharge and cess.
     pub total: Paise,
+    /// Whether the payee had not furnished a PAN, so the deduction is under 1961 s.206AA(1)
+    /// (2025 Act s.397(2)(b)(i)) at the higher of the rates in force and 20% (round s55). Absent
+    /// in workings stored before.
+    #[serde(default)]
+    pub without_pan: bool,
 }
 
 /// Last day a read Finance Act gives Part II rates for (Finance Act 2026: tax year 2026-27).
@@ -105,6 +110,10 @@ const READ_UNTIL: Date = time::macros::date!(2027 - 03 - 31);
 /// Health and Education Cess on income-tax and surcharge (Finance (No. 2) Act 2024 s.2(12);
 /// Finance Act 2025 s.2(12); Finance Act 2026 s.3(16)).
 const CESS_PERCENT: i64 = 4;
+
+/// The least rate without a PAN on a sum to a non-resident other than under s.393(1) Sl. 8(ii)
+/// and 8(v): 1961 s.206AA(1)(iii), 2025 Act s.397(2)(b)(i)(C).
+const NO_PAN_FLOOR_PERCENT: i64 = 20;
 
 /// Works out the deduction on one sum to a non-resident.
 ///
@@ -195,13 +204,14 @@ pub fn deduct_non_resident(
             Some(false) => {}
         }
     }
-    if !input.pan_furnished {
-        return Ok(Outcome::unsupported(
-            format!("{provision}: a non-resident without a PAN"),
-            "The higher rate for a missing PAN, and its exceptions for non-residents, are not \
-             worked out; enter the payee's PAN.",
-        ));
-    }
+    // Without a PAN, 1961 s.206AA(1) (2025 Act s.397(2)(b)(i)) deducts at the higher of the
+    // provision's rate, the rates in force and 20% (5% only for s.393(1) Sl. 8(ii) and 8(v)).
+    // s.195 deducts at the rates in force, and the only line built, other income, is 30% or 35%
+    // before surcharge and cess: always above 20%, so the rate is the rate in force. The
+    // non-resident exceptions (s.206AA(7), s.397(2)(c)) lift only the 20% floor, so whether
+    // one applies does not change the figure (wm.incometaxindia.gov.in/w/section-206aa-16 and
+    // /w/section-397-6, read 2026-12-08). A new line below 20% must compare with it here.
+    let without_pan = !input.pan_furnished;
     // First surcharge threshold for the payee's kind (Part II, "Surcharge on income-tax").
     let threshold = match input.deductee {
         DeducteeType::IndividualHuf | DeducteeType::Other => Paise::new(5_000_000 * 100),
@@ -237,6 +247,13 @@ pub fn deduct_non_resident(
         ) => Rate(Decimal::from(30)),
         (NonResidentIncome::OtherIncome, DeducteeType::Company) => Rate(Decimal::from(35)),
     };
+    if without_pan && rate.0 < Decimal::from(NO_PAN_FLOOR_PERCENT) {
+        return Ok(Outcome::unsupported(
+            format!("{provision}: a non-resident without a PAN"),
+            "The rate is below the 20% floor for a missing PAN, whose non-resident exceptions \
+             are not worked out; enter the payee's PAN.",
+        ));
+    }
     let income_tax = percent_of(input.amount, rate, RoundingRule::HalfUpToPaise)?;
     let surcharge = percent_of(income_tax, surcharge_rate, RoundingRule::HalfUpToPaise)?;
     let cess = percent_of(
@@ -254,6 +271,7 @@ pub fn deduct_non_resident(
         surcharge,
         cess,
         total,
+        without_pan,
     }))
 }
 
