@@ -149,9 +149,15 @@ fn open(s: &mut TdsScreen, app: &mut AppCtx, tcs: bool, ledger: &str) -> Vec<Str
 
 // Round s54: the hint names the surcharge bands now worked out (was: "A treaty rate, or sums
 // past ₹50 lakh (₹1 crore for a firm or company), are deducted by hand.").
+// Round s58: the hint names the rates of the kinds of income now worked out (the sentence from
+// "Interest in foreign currency" to "deducted by hand." is new; the rest is as before).
 const HINT: &str = "Read only when the party's address is outside India: its entries are then \
                     deducted under s.195 (s.393(2) from 1-4-2026) and refused until these are \
-                    answered. A treaty rate is deducted by hand. Past the first threshold the \
+                    answered. A treaty rate is deducted by hand. Interest in foreign currency, \
+                    royalty and fees for technical services are 20% (50% for a foreign company \
+                    under an agreement made before 1-4-1976), a dividend 10% under the proviso \
+                    and 20% otherwise; capital gains, winnings and investment income are \
+                    deducted by hand. Past the first threshold the \
                     band gives the surcharge: 10% or 15% for an individual or HUF up to ₹2 \
                     crore, 12% for a firm past ₹1 crore, 2% or 5% for a company; an individual \
                     past ₹2 crore, and any other payee past the threshold, are deducted by hand.";
@@ -225,4 +231,37 @@ fn the_band_past_the_first_threshold_is_asked_and_saved() {
         has(&painted, "Over ₹1 crore, up to ₹2 crore"),
         "{painted:?}"
     );
+}
+
+// Round s58: the Part II lines for interest in foreign currency, royalty, fees for technical
+// services and dividends (Finance Acts 2024 (No. 2), 2025 and 2026, First Schedule Part II, read
+// 2026-12-08) are offered as kinds of income, mock `tds.role`.
+#[test]
+fn the_kinds_of_income_worked_out_are_offered_and_a_royalty_answer_is_saved() {
+    use ledgerly_api::tds::rules::{NonResidentAnswers, NonResidentIncome};
+    let mut app = app(file("s58_non_resident_kinds.ledgerly"));
+    let mut s = TdsScreen::new(date!(2026 - 11 - 21));
+    let painted = open(&mut s, &mut app, false, "Deccan Civil Contractors");
+    for text in [
+        "Interest in foreign currency",
+        "Royalty (approved agreement, book or software)",
+        "Royalty, agreement before 1-4-1976",
+        "Fees for technical services",
+        "Fees for technical services, agreement before 1-4-1976",
+        "Dividend under the s.115A(1)(a)(A) proviso",
+        "Other dividend",
+    ] {
+        assert!(has(&painted, text), "no \"{text}\" in {painted:?}");
+    }
+    let answered = NonResidentAnswers {
+        income: Some(NonResidentIncome::Royalty),
+        treaty_claimed: Some(false),
+        within_surcharge_threshold: Some(true),
+        past_threshold: None,
+    };
+    s.role_form_mut().unwrap().pick.non_resident = answered;
+    settle(&mut s, &mut app, &[ctrl(Key::A)]);
+    let mut again = TdsScreen::new(date!(2026 - 11 - 21));
+    open(&mut again, &mut app, false, "Deccan Civil Contractors");
+    assert_eq!(again.role_form().unwrap().pick.non_resident, answered);
 }

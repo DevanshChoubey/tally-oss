@@ -3270,11 +3270,30 @@ Open, with the reason:
   (s.13 and s.2(6) are not modelled).
   Round s32 audit: as for voucher tax above: the source is public and was not read; reading it and
   building this waits for a round.
-- **FIX** e-way bills of a stock transfer (godowns have no address or state), a delivery note
-  (its tax is not computed by voucher tax) or a sale to an unregistered buyer (the mapper needs a
-  registered buyer).
-  Round s32 audit: a godown address, the note's tax and the unregistered buyer's fields are our own
-  feature, not a missing source; it waits for a round.
+- **FIXED (round s58)** the e-way bill JSON of a sale to an unregistered buyer or a consumer:
+  `toGstin` is `URP`, the buyer's address and PIN as for a registered buyer, `toStateCode` and
+  `actToStateCode` the buyer's State, which must be the invoice's place of supply (refused
+  otherwise, and when the party has no State: a separate ship-to place is not written). The
+  e-invoice of the same sale stays refused (B2C). Sources, read 2026-12-08 in the browser pane:
+  the e-way bill system's Generate E-way Bill page
+  (<https://docs.ewaybillgst.gov.in/apidocs/version1.03/generate-eway-bill.html>, Validations: "In
+  case of unregistered person involved in the transaction, pass URP in these fields"; toStateCode
+  "State of Supply"; CGST and SGST when fromStateCode and toStateCode are the same); the
+  product's Generate e-Way Bill Online page (<https://help.tallysolutions.com/generate-e-way-bill-online/>:
+  an unregistered party "will be reported as Unregistered Person (URP)"). A composition or UIN
+  buyer stays refused (no text read covers them here). Tests (seen failing,
+  `s58-seen-failing/api-ewb-unregistered.txt`): `ledgerly-api/tests/s58_eway_bill_unregistered.rs`.
+- **DELIBERATE (round s58, was FIX)** an e-way bill of a stock transfer between godowns (a stock
+  journal): the product records a branch transfer with e-way bill details as a Delivery Note with
+  the branch as Party A/c, a sales ledger and tax ledgers, and for another State a sales invoice
+  against the note (<https://help.tallysolutions.com/branch-transfer-with-ewb-details/>, read
+  2026-12-08); no product page read gives a stock journal e-way bill details, so godowns get no
+  address for one. The delivery-note line below covers the product's route.
+- **FIX** e-way bills of a delivery note (the branch transfer route above): the note's tax is not
+  computed by voucher tax, and the e-way bill system validates the document type against the
+  supply and sub-supply type ("Document type is validated against the supply and sub supply
+  type", Generate page above), whose matrix (the master codes page) was not read in round s58; the
+  sub type would be the user's answer, never a default.
 - **NOT BUILT** an extension's remaining distance is not checked against the original distance (the
   distance is not stored with the e-way bill record), and the bulk e-way bill JSON's `version`
   value is unverified against a public source.
@@ -3921,8 +3940,29 @@ rate.
     treaty's limitation of benefits (Article 29; the synthesised MLI text is listed separately).
     Part II's "other income" is not the treaty's, and neither the books nor the party's answers say
     which article applies, so a claimed treaty rate stays refused.
-  - **FIX** the other Part II lines (interest, royalty, fees for technical services,
-    dividends, capital gains, winnings, investment income): only "other income" is offered.
+  - **FIXED (round s58)** the Part II lines for interest, royalty, fees for technical services and
+    dividends, from the rates read in round s54 (below) and the codes of the statement file
+    formats the user approved (Form 27Q version 7.5, `form27Q-format-v7.5.xls`, sheet "File
+    Format_R"; Form No. 144 (27Q) version 1.1, `form144-27Q-format-v1.2.xlsx`, sheet
+    "FIleformat_R"; tinpan.proteantech.in, downloaded 2026-12-08 by the coordinator, kept outside
+    the repository). Kinds of income: interest in foreign currency (by Government or an Indian
+    concern) 20%; royalty (book, software or approved agreement) and fees for technical services
+    20%; for a foreign company under an agreement of before 1 April 1976, 50% (refused for any
+    other payee: its lines as read name no such agreement); dividend under the s.115A(1)(a)(A)
+    proviso (2025 Act s.207(1) Table Sl. 2) 10%, refused without a PAN (the 20% floor and its
+    non-resident exceptions); other dividend 20%. Codes: section 195 (27Q Annexure 2 row 264) and
+    1057 (Form 144 Annexure 2 row 261) for every kind; nature of remittance 27Q Annexure 8 rows
+    437-446 (dividend 16, fees for technical services 21, interest 27, royalty 49), Form 144
+    Annexure 9 under 1057 rows 546-558 (interest 27, royalty 49 or 75 before 1976, fees 21 or 74
+    before 1976, the proviso dividend 16). Form 144's code for other dividend stays refused: the
+    annexure codes dividends by the serial of s.207(1)'s table (73 for Sl. No. 1, 16 for Sl. No.
+    2) and s.207 of the 2025 Act was not read. The file itself is still refused for every
+    non-resident row (the rate field, DELIBERATE below). Role form (mock `tds.role`), voucher TDS
+    card, `tds ledger --non-resident-income`. Tests (seen failing, `s58-seen-failing/`):
+    `ledgerly-tds/tests/s58_non_resident_lines.rs`,
+    `s27_tds_non_resident_screen.rs::the_kinds_of_income_worked_out_are_offered_and_a_royalty_answer_is_saved`.
+  - **FIX** the remaining Part II lines (capital gains, winnings, investment income): only "other
+    income" and the lines above are offered.
     Round s32 audit: the Act is public; the source is public and was not read; reading it and
     building this waits for a round.
     Round s54 (law list item 4, read 2026-12-08, pages as in the surcharge line below; notes in

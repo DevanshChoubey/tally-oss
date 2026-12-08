@@ -551,6 +551,21 @@ pub(crate) enum NonResidentIncomeFlag {
     /// None of interest, royalty, fees for technical services, dividend, capital gains,
     /// winnings or investment income.
     OtherIncome,
+    /// Interest by Government or an Indian concern on money borrowed in foreign currency (20%).
+    ForeignCurrencyInterest,
+    /// Royalty: a book or software, or an approved agreement made after 31 March 1976 (20%).
+    Royalty,
+    /// Royalty under an agreement of before 1 April 1976 (a foreign company, 50%).
+    RoyaltyBefore1976,
+    /// Fees for technical services, approved agreement made after 31 March 1976 (20%).
+    TechnicalServices,
+    /// Fees for technical services under an agreement of before 1 April 1976 (a foreign
+    /// company, 50%).
+    TechnicalServicesBefore1976,
+    /// Dividend under the proviso to s.115A(1)(a)(A) (2025 Act s.207(1) Table Sl. 2) (10%).
+    DividendProviso,
+    /// Any other dividend (20%).
+    OtherDividend,
 }
 
 /// A buyer's receipts and TCS on the sale of goods.
@@ -1038,6 +1053,19 @@ fn deductee_role(
     if let Some(kind) = a.non_resident_income {
         non_resident.income = Some(match kind {
             NonResidentIncomeFlag::OtherIncome => NonResidentIncome::OtherIncome,
+            NonResidentIncomeFlag::ForeignCurrencyInterest => {
+                NonResidentIncome::ForeignCurrencyInterest
+            }
+            NonResidentIncomeFlag::Royalty => NonResidentIncome::Royalty,
+            NonResidentIncomeFlag::RoyaltyBefore1976 => {
+                NonResidentIncome::RoyaltyAgreementBefore1976
+            }
+            NonResidentIncomeFlag::TechnicalServices => NonResidentIncome::TechnicalServices,
+            NonResidentIncomeFlag::TechnicalServicesBefore1976 => {
+                NonResidentIncome::TechnicalServicesAgreementBefore1976
+            }
+            NonResidentIncomeFlag::DividendProviso => NonResidentIncome::DividendProviso,
+            NonResidentIncomeFlag::OtherDividend => NonResidentIncome::OtherDividend,
         });
     }
     if let Some(t) = a.treaty_claimed {
@@ -1306,6 +1334,13 @@ fn ledgers(a: &TaxArgs) -> anyhow::Result<ExitCode> {
 const fn income_code(income: NonResidentIncome) -> &'static str {
     match income {
         NonResidentIncome::OtherIncome => "other_income",
+        NonResidentIncome::ForeignCurrencyInterest => "foreign_currency_interest",
+        NonResidentIncome::Royalty => "royalty",
+        NonResidentIncome::RoyaltyAgreementBefore1976 => "royalty_before1976",
+        NonResidentIncome::TechnicalServices => "technical_services",
+        NonResidentIncome::TechnicalServicesAgreementBefore1976 => "technical_services_before1976",
+        NonResidentIncome::DividendProviso => "dividend_proviso",
+        NonResidentIncome::OtherDividend => "other_dividend",
     }
 }
 

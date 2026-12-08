@@ -253,8 +253,8 @@ impl Api {
                  with the IRN: export the e-invoice with the transport details (EwbDtls)",
             ));
         }
-        let e = match self.einvoice_document(id)? {
-            Outcome::Value((e, _)) => e,
+        let e = match self.ewb_document(id)? {
+            Outcome::Value(e) => e,
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
         };
         Ok(match bill_of(&e, transport) {

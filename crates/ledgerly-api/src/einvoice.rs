@@ -118,6 +118,29 @@ impl Api {
     }
 }
 
+impl Api {
+    /// The figures and parties of saved voucher `id` for its e-way bill (round s58): as
+    /// [`Api::einvoice_document`], but a sale to an unregistered buyer or consumer maps too
+    /// (its buyer has no GSTIN) and the e-invoice schema is not checked.
+    pub(crate) fn ewb_document(&self, id: VoucherId) -> Result<Outcome<EInvoice>, ApiError> {
+        let books = match self.cached_books()? {
+            Outcome::Value(b) => b,
+            Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
+        };
+        let v = books
+            .vouchers
+            .get(&id)
+            .ok_or(ApiError::UnknownVoucher { id: id.0 })?;
+        let Some(number) = v.number.as_deref() else {
+            return Ok(Outcome::unsupported(
+                "e-way bill",
+                "the voucher has no number yet",
+            ));
+        };
+        Ok(map_for(books, v, number, Purpose::EwayBill)?.0)
+    }
+}
+
 /// The mapped document, or why there is none.
 struct Mapped(Outcome<EInvoice>);
 
@@ -202,6 +225,34 @@ enum BuyerKind {
     Sez,
     /// A party outside India (`EXPWP` or `EXPWOP`).
     Overseas,
+    /// An unregistered person or consumer: only for an e-way bill, written `URP`.
+    Unregistered,
+}
+
+/// The kind of buyer of a `registration`, or why it is not mapped for `purpose`.
+fn buyer_kind(registration: RegistrationType, purpose: Purpose) -> Result<BuyerKind, String> {
+    Ok(match (registration, purpose) {
+        (RegistrationType::Regular, _) => BuyerKind::Regular,
+        (RegistrationType::Sez, _) => BuyerKind::Sez,
+        (RegistrationType::Overseas, _) => BuyerKind::Overseas,
+        (RegistrationType::Unregistered | RegistrationType::Consumer, Purpose::EwayBill) => {
+            BuyerKind::Unregistered
+        }
+        (
+            RegistrationType::Composition
+            | RegistrationType::Unregistered
+            | RegistrationType::Consumer
+            | RegistrationType::Uin,
+            Purpose::EInvoice,
+        )
+        | (RegistrationType::Composition | RegistrationType::Uin, Purpose::EwayBill) => {
+            return Err(
+                "not applicable: the buyer is not a registered regular taxpayer, an SEZ or a \
+                 party outside India (B2C)"
+                    .to_owned(),
+            );
+        }
+    })
 }
 
 /// The seller, the buyer, the place of supply and the kind of buyer, or why the invoice is not
@@ -209,6 +260,7 @@ enum BuyerKind {
 fn parties(
     books: &Books,
     v: &Voucher,
+    purpose: Purpose,
 ) -> Result<(EInvParty, EInvParty, EInvState, BuyerKind), String> {
     if v.inventory_lines.is_empty() {
         return Err(
@@ -226,21 +278,7 @@ fn parties(
         .party
         .as_ref()
         .ok_or("the buyer is not a party ledger")?;
-    let kind = match details.registration {
-        RegistrationType::Regular => BuyerKind::Regular,
-        RegistrationType::Sez => BuyerKind::Sez,
-        RegistrationType::Overseas => BuyerKind::Overseas,
-        RegistrationType::Composition
-        | RegistrationType::Unregistered
-        | RegistrationType::Consumer
-        | RegistrationType::Uin => {
-            return Err(
-                "not applicable: the buyer is not a registered regular taxpayer, an SEZ or a \
-                 party outside India (B2C)"
-                    .to_owned(),
-            );
-        }
-    };
+    let kind = buyer_kind(details.registration, purpose)?;
     let reg = books
         .company
         .registrations
@@ -259,7 +297,7 @@ fn parties(
     let seller = party_block(
         "the company",
         seller_name,
-        reg.gstin.clone(),
+        Some(reg.gstin.clone()),
         reg.state,
         &books.company.address,
     )?;
@@ -270,20 +308,24 @@ fn parties(
         let block = foreign_block(&who, buyer.name.clone(), &details.address)?;
         return Ok((seller, block, EInvState::OtherCountry, kind));
     }
+    let pos = v
+        .place_of_supply
+        .ok_or("the invoice has no place of supply")?;
+    if kind == BuyerKind::Unregistered {
+        let block = unregistered_block(&who, buyer.name.clone(), details, pos)?;
+        return Ok((seller, block, EInvState::State(pos), kind));
+    }
     let buyer_gstin = details
         .gstin
         .as_ref()
         .ok_or_else(|| format!("{who} has no GSTIN"))?;
-    let pos = v
-        .place_of_supply
-        .ok_or("the invoice has no place of supply")?;
     let buyer_state = buyer_gstin
         .state()
         .ok_or("the buyer's GSTIN has no state code")?;
     let buyer_block = party_block(
         &who,
         buyer.name.clone(),
-        buyer_gstin.clone(),
+        Some(buyer_gstin.clone()),
         buyer_state,
         &details.address,
     )?;
@@ -298,7 +340,9 @@ fn supply_type_of(
     kind: BuyerKind,
     pack: &RulePack,
 ) -> Result<Outcome<SupplyType>, ApiError> {
-    if kind == BuyerKind::Regular {
+    if matches!(kind, BuyerKind::Regular | BuyerKind::Unregistered) {
+        // An unregistered buyer is mapped only for an e-way bill, which does not write the
+        // e-invoice supply type.
         return Ok(Outcome::Value(SupplyType::B2b));
     }
     let tos = v.supply_date.unwrap_or(v.date);
@@ -447,12 +491,27 @@ fn item_sums(items: &[EInvItem]) -> Option<[Paise; 5]> {
     ])
 }
 
+/// What a mapped document is for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Purpose {
+    /// The e-invoice itself: checked against the e-invoice schema.
+    EInvoice,
+    /// The figures and parties of an e-way bill (round s58): a buyer without a GSTIN is taken
+    /// (written as `URP` by the e-way bill writer), and the e-invoice schema is not checked; the
+    /// e-way bill writer checks its own.
+    EwayBill,
+}
+
 fn map(books: &Books, v: &Voucher, doc_no: &str) -> Result<Mapped, ApiError> {
+    map_for(books, v, doc_no, Purpose::EInvoice)
+}
+
+fn map_for(books: &Books, v: &Voucher, doc_no: &str, purpose: Purpose) -> Result<Mapped, ApiError> {
     let doc_type = match doc_type_of(books, v) {
         Ok(t) => t,
         Err(why) => return Ok(no(why)),
     };
-    let (seller, buyer, place_of_supply, buyer_kind) = match parties(books, v) {
+    let (seller, buyer, place_of_supply, buyer_kind) = match parties(books, v, purpose) {
         Ok(p) => p,
         Err(why) => return Ok(no(why)),
     };
@@ -511,6 +570,9 @@ fn map(books: &Books, v: &Voucher, doc_no: &str) -> Result<Mapped, ApiError> {
         export,
         ewb: None,
     };
+    if purpose == Purpose::EwayBill {
+        return Ok(Mapped(Outcome::Value(e)));
+    }
     match validate_einvoice(&e) {
         Ok(()) => Ok(Mapped(Outcome::Value(e))),
         Err(errs) => {
@@ -520,13 +582,38 @@ fn map(books: &Books, v: &Voucher, doc_no: &str) -> Result<Mapped, ApiError> {
     }
 }
 
+/// The buyer block of an unregistered buyer or consumer, for an e-way bill only (round s58). The
+/// e-way bill system's Generate page (read 2026-12-08): "In case of unregistered person involved
+/// in the transaction, pass URP"; toStateCode is the State of supply and the tax heads follow the
+/// from and to State codes, so the buyer's State must be the place of supply.
+fn unregistered_block(
+    who: &str,
+    name: String,
+    details: &ledgerly_model::PartyDetails,
+    pos: ledgerly_core::StateCode,
+) -> Result<EInvParty, String> {
+    let state = details
+        .state
+        .ok_or_else(|| format!("{who} has no State (the e-way bill's toStateCode)"))?;
+    if state != pos {
+        return Err(format!(
+            "{who} is in State {} but the invoice's place of supply is {}; an e-way bill with a \
+             separate ship-to place is not written",
+            state.get(),
+            pos.get()
+        ));
+    }
+    party_block(who, name, None, state, &details.address)
+}
+
 /// One `SellerDtls` or `BuyerDtls` block. The address lines map as the first line to `Addr1`,
 /// the last to `Loc` (the place) and any between to `Addr2`; fewer than two lines or no PIN
-/// cannot be written to the schema and are refused, never invented.
+/// cannot be written to the schema and are refused, never invented. `gstin` is `None` only for
+/// an unregistered buyer of an e-way bill.
 fn party_block(
     who: &str,
     name: String,
-    gstin: ledgerly_core::Gstin,
+    gstin: Option<ledgerly_core::Gstin>,
     state: ledgerly_core::StateCode,
     address: &Address,
 ) -> Result<EInvParty, String> {
@@ -556,7 +643,7 @@ fn party_block(
         return Err(format!("{who} has no PIN code (Pin is required)"));
     };
     Ok(EInvParty {
-        gstin: Some(gstin),
+        gstin,
         legal_name: name,
         trade_name: None,
         address1: (*first).to_owned(),
