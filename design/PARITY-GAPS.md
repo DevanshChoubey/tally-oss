@@ -4899,6 +4899,32 @@ end (`/proc/self/status`), and the peak is `time -v`'s maximum resident set, as 
   peak 710 and 706 MB, 664 and 660 MB after open, open 1.26 s and 1.48 s. Unchanged since round
   s32; still NOT MET. The smaller voucher form was not started: it changes how the vouchers are
   read in some 270 places, and a slip there is a wrong figure.
+- **BUILT (round s60)** opening a large company no longer holds its postings and voucher numbers
+  twice. Measured with a counting allocator in a local copy of the bench (never committed), the
+  end of opening held 104 MB more than the books keep: the postings three times over (each
+  thread's run, the joined list with its sort buffer, and the parts cut from it) and the number
+  index's per-thread reads beside a merged copy. The postings are now taken day by day in id
+  order straight into their parts (`ledgerly-store/tests/s60_postings_order.rs` checks the order
+  and the voucher named on a negative line against the rules worked out in the test), the number
+  index merges each thread's sorted reads as it goes, and rows cut from a list give its room
+  back as they are cut. A voucher's series, external reference and price level are held as a
+  boxed `str` (two words) instead of a `String` (three): a voucher takes 240 bytes in line (264
+  before; `ledgerly-model/tests/s60_voucher_size.rs`). The stored form is unchanged.
+  Every figure is the same: the bench's trial balance, balance sheet, profit and loss, day book,
+  postings, vouchers and the 21 saved vouchers were digested before and after and match.
+  Measured 2026-12-08 (release `company_file` bench at 1,000,000 vouchers, the company file
+  written by a first run, clean builds of acd719f5 and of eba02a32, each run alone; the load
+  average was 6 to 9 from other users' processes throughout, which moves the times, not the
+  memory): before, peak 710 and 706 MB, 665 and 661 MB after open, open 1.15 s and 1.13 s;
+  after, peak 616, 628, 618 and 626 MB, 578 to 590 MB after open, open 1.05 s to 1.54 s (1.05 s
+  twice on the quietest pair). Still **NOT MET** (about 620 MB against 500 MB). What is left,
+  from the live heap after open (515 MB): the vouchers themselves 248 MB, their ledger lines
+  112 MB (128 MB with the allocator's headers), the postings 96 MB, the number index 32 MB, the
+  trail 16 MB and the numbers' text 10 MB (32 MB in the allocator); the allocator keeps about
+  70 MB more resident than is live (`MALLOC_TRIM_THRESHOLD_=0` gave 586 MB after open before
+  this round's work, but setting it from the program needs `unsafe` or another allocator, a new
+  dependency). The rest needs the voucher number and the ledger lines held in a smaller form,
+  which changes how some 350 places read them; not started.
 
 ## Round s51: alteration captures against the mock
 

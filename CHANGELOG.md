@@ -371,6 +371,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Less memory when a large company opens** (round s60). Opening no longer holds the postings
+  and voucher numbers twice while it sorts them, and a voucher's series, reference and price level
+  take less room: a company of 1,000,000 vouchers peaks at about 620 MB, down from 710 MB. The
+  target, 500 MB, is not met yet.
+
 - **Less memory for large companies** (round s32). A voucher's GST record, its identity from the
   other program, a line's bank details and the lists most vouchers leave empty (bill and cost
   allocations, inventory lines, additional costs, foreign amounts) are held only when present: a
