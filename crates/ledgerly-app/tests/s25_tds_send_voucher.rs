@@ -94,7 +94,7 @@ fn contract_journal(books: &Books) -> Voucher {
         reverse_charge: false,
         reference: None,
         reference_date: None,
-        narration: String::new(),
+        narration: Box::default(),
         ledger_lines: vec![
             line(CONTRACT_CHARGES, SignedAmount::dr(Paise::new(2_000_000))),
             line(CONTRACTOR, SignedAmount::cr(Paise::new(2_000_000))),

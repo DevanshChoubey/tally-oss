@@ -437,6 +437,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **A TCS statement never files a buyer outside India as resident** (round s63). Every Form 27EQ
+  and Form 143 row was written as resident; a buyer whose address names another country is now
+  refused with its name, because the file then asks whether it has a permanent establishment in
+  India, which is not recorded. A country not on the list is refused too.
+- **TCS at the s.206CCA rate is refused for a buyer outside India** (round s63): s.206CCA(3)
+  leaves out a non-resident without a permanent establishment in India, which is not recorded.
+  The role form's hint says so.
 - **Screen readers hear each list of the TDS role form as one group named by its caption**
   (round s62), so the four lists that share "No" and "Yes" are told apart; the capture tool
   uses the same names to click an option inside its list (`tds.role-specified` is captured).

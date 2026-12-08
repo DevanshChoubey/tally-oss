@@ -654,7 +654,7 @@ pub fn forex_adjustment_of(
         reverse_charge: false,
         reference: None,
         reference_date: None,
-        narration: NARRATION.to_owned(),
+        narration: NARRATION.to_owned().into(),
         ledger_lines: lines,
         inventory_lines: Vec::new().into(),
         gst: None,

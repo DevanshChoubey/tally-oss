@@ -106,7 +106,7 @@ fn freight_journal(books: &Books) -> Voucher {
         reverse_charge: false,
         reference: None,
         reference_date: None,
-        narration: "Freight for the Ozar order".to_owned(),
+        narration: "Freight for the Ozar order".to_owned().into(),
         ledger_lines: vec![
             line(
                 named("Freight inward"),

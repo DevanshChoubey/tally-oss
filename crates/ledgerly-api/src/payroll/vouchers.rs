@@ -900,7 +900,8 @@ fn journal(
             fill.process.label(),
             fill.from.month(),
             fill.from.year()
-        ),
+        )
+        .into(),
         ledger_lines: lines,
         inventory_lines: Vec::new().into(),
         gst: None,

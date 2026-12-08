@@ -270,7 +270,7 @@ fn voucher(id: u64, type_id: u64, on: Date, lines: Vec<InventoryLine>) -> Vouche
         reverse_charge: false,
         reference: None,
         reference_date: None,
-        narration: String::new(),
+        narration: Box::default(),
         ledger_lines: Vec::new(),
         inventory_lines: lines.into(),
         gst: None,

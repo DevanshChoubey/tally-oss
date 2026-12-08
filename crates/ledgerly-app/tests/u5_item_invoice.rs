@@ -1404,7 +1404,7 @@ fn alt_r_recalls_the_narration_of_the_partys_last_voucher() {
     let (_, mut earlier) = answered(&b);
     earlier.id = ledgerly_core::VoucherId(9);
     earlier.number = Some("SI/0001".to_owned());
-    earlier.narration = "Against PO 77".to_owned();
+    earlier.narration = "Against PO 77".to_owned().into();
     b.vouchers.insert(earlier.id, earlier);
     let m = b.masters.clone();
     let mut s = open(&b, T_SALES);

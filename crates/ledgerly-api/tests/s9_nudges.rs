@@ -132,7 +132,7 @@ fn payment(
         reverse_charge: false,
         reference: None,
         reference_date: None,
-        narration: narration.to_owned(),
+        narration: narration.to_owned().into(),
         ledger_lines: vec![
             line(to, SignedAmount::dr(rs(rupees))),
             line(CASH, SignedAmount::cr(rs(rupees))),

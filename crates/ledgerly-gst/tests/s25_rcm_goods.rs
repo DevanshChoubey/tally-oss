@@ -229,7 +229,7 @@ fn purchase(on: Date, party: LedgerId, lines: Vec<LedgerLine>, marked: bool) -> 
         reverse_charge: marked,
         reference: None,
         reference_date: None,
-        narration: String::new(),
+        narration: Box::default(),
         ledger_lines: lines,
         inventory_lines: vec![].into(),
         gst: None,

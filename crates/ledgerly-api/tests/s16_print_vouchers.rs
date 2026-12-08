@@ -126,7 +126,7 @@ fn payment(id: u64, on: Date, rupees: i64) -> Voucher {
         reverse_charge: false,
         reference: None,
         reference_date: None,
-        narration: String::new(),
+        narration: Box::default(),
         ledger_lines: vec![
             line(RENT, SignedAmount::dr(paise)),
             line(CASH, SignedAmount::cr(paise)),
@@ -226,7 +226,7 @@ fn printed(api: &Api, id: u64) -> ledgerly_api::PrintedDocument {
 fn a_payment_prints_with_particulars_debit_credit_and_total() {
     let (_dir, _path, mut api) = setup();
     let mut v = voucher_of(BaseVoucherKind::Payment, 1, 912_000);
-    v.narration = "June rent".to_owned();
+    v.narration = "June rent".to_owned().into();
     value(api.execute(Command::PostVoucher(v)));
     let t = page_texts(&printed(&api, 1));
     for want in [

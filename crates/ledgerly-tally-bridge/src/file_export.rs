@@ -351,7 +351,7 @@ fn voucher_out(books: &Books, v: &Voucher, left_out: &mut Vec<LeftOut>) -> Optio
         date: v.date,
         number: v.number.clone(),
         party,
-        narration: (!v.narration.is_empty()).then(|| v.narration.clone()),
+        narration: (!v.narration.is_empty()).then(|| v.narration.to_string()),
         attrs: vec![
             ("VCHTYPE".to_owned(), type_name),
             ("ACTION".to_owned(), "Create".to_owned()),

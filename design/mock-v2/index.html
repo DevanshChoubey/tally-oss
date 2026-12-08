@@ -2949,7 +2949,7 @@ SCREENS.tds={title:'TDS and TCS',default:'outstandings',
      ${plist('Sale of goods, TCS at receipt',['Not applicable','Collect at receipt','Buyer deducts TDS'],'Not applicable')}
      <p class="meta">For receipts up to 31-3-2025: the buyer's receipts collect TCS on the part of the year's receipts above ₹50 lakh, unless the buyer deducts TDS on the goods.</p>
      <div id="tds-nf">${plist('Specified person in 2024-25 (s.206CCA)',['Not answered','No','Yes'],'Not answered')}</div>
-     <p class="meta">For entries up to 31-3-2025: a party that did not file the preceding year's return in time, with TDS and TCS of ₹50,000 or more, is taxed at the higher rate. Its 2024-25 entries are refused until this is answered.</p>
+     <p class="meta">For entries up to 31-3-2025: a party that did not file the preceding year's return in time, with TDS and TCS of ₹50,000 or more, is taxed at the higher rate; a party outside India only if it has a permanent establishment in India, which is not recorded, so a Yes for it is refused. Its 2024-25 entries are refused until this is answered.</p>
      ${/* Round s61: TCS is built from 1-4-2023 (s.206CCA as it stood in 2023, wm.incometaxindia.gov.in/w/section-206cca-2,
           read 2026-12-08), so the buyer form asks 2023-24 apart, as the TDS form does. */''}
      ${plist('Specified person in 2023-24 (s.206CCA)',['Not answered','No','Yes'],'Not answered')}
@@ -2964,7 +2964,7 @@ SCREENS.tds={title:'TDS and TCS',default:'outstandings',
      ${plist('Age',['Not recorded','Date of birth','Not an individual'],'Not recorded')}
      <p class="meta">The age is asked for interest paid by a bank: a senior citizen, sixty or more in the year, has a higher limit.</p>
      <div id="tds-nf">${plist('Specified person in 2024-25 (s.206AB)',['Not answered','No','Yes'],'Not answered')}</div>
-     <p class="meta">For entries up to 31-3-2025: a party that did not file the preceding year's return in time, with TDS and TCS of ₹50,000 or more, is taxed at the higher rate. Its 2024-25 entries are refused until this is answered.</p>
+     <p class="meta">For entries up to 31-3-2025: a party that did not file the preceding year's return in time, with TDS and TCS of ₹50,000 or more, is taxed at the higher rate; a party outside India only if it has a permanent establishment in India, which is not recorded, so a Yes for it is refused. Its 2024-25 entries are refused until this is answered.</p>
      ${/* Round s60: TDS on payments to residents is built from 1-4-2023 (s.206AB as it stood in 2023,
           wm.incometaxindia.gov.in/w/section-206ab-2, read 2026-12-08). The buyer form asks the same for s.206CCA
           (round s61). */''}

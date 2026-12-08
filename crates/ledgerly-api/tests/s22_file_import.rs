@@ -296,7 +296,7 @@ fn transactions_need_their_masters_and_the_rest_are_exceptions() {
     let b = books(&api);
     let v = b.vouchers.values().next().unwrap();
     assert_eq!(v.status, VoucherStatus::Regular);
-    assert_eq!(v.narration, "Part payment");
+    assert_eq!(&*v.narration, "Part payment");
     // The Receipt type numbers automatically, so the file's number is kept aside.
     assert_eq!(
         v.extra.get("VOUCHERNUMBER").map(String::as_str),
@@ -552,7 +552,7 @@ fn a_voucher_from_another_company_is_imported_once_when_the_file_is_imported_aga
     let again = import(&mut api, behaviour, &path);
     assert_eq!(counts(&again), [0, 0, 0, 1, 0], "{again}");
     assert_eq!(vouchers(&api).len(), 1);
-    assert_eq!(vouchers(&api)[0].narration, "first");
+    assert_eq!(&*vouchers(&api)[0].narration, "first");
 }
 
 #[test]
@@ -597,7 +597,7 @@ fn with_overwrite_off_a_second_and_a_third_import_keep_the_voucher_as_it_is() {
     assert_eq!(counts(&third), [0, 0, 0, 1, 0], "{third}");
     let after = vouchers(&api);
     assert_eq!(after.len(), 1);
-    assert_eq!(after[0].narration, "first");
+    assert_eq!(&*after[0].narration, "first");
 }
 
 #[test]
@@ -624,7 +624,7 @@ fn with_overwrite_on_the_voucher_with_the_same_guid_is_overwritten() {
     assert_eq!(counts(&s), [0, 1, 0, 0, 0], "{s}");
     let after = vouchers(&api);
     assert_eq!(after.len(), 1);
-    assert_eq!(after[0].narration, "second");
+    assert_eq!(&*after[0].narration, "second");
     // The same file a third time leaves one voucher.
     assert_eq!(
         counts(&import(&mut api, overwrite, &changed)),
@@ -663,7 +663,7 @@ fn with_overwrite_on_the_voucher_keeps_its_price_level() {
     assert_eq!(counts(&s), [0, 1, 0, 0, 0], "{s}");
     let after = vouchers(&api);
     // derived: the file changes the narration and names no level.
-    assert_eq!(after[0].narration, "second");
+    assert_eq!(&*after[0].narration, "second");
     assert_eq!(after[0].price_level.as_deref(), Some("Wholesale"));
 }
 

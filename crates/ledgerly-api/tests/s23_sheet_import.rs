@@ -273,7 +273,7 @@ fn vouchers_come_in_from_several_rows_each_and_an_unbalanced_one_is_refused_whol
     let sale = b
         .vouchers
         .values()
-        .find(|v| v.narration == "first sale")
+        .find(|v| &*v.narration == "first sale")
         .unwrap();
     assert_eq!(sale.date, date!(2026 - 05 - 02));
     assert_eq!(sale.ledger_lines.len(), 2);
@@ -285,7 +285,7 @@ fn vouchers_come_in_from_several_rows_each_and_an_unbalanced_one_is_refused_whol
     let receipt = b
         .vouchers
         .values()
-        .find(|v| v.narration == "part payment")
+        .find(|v| &*v.narration == "part payment")
         .unwrap();
     let back = &receipt.ledger_lines[1];
     assert_eq!(back.amount.side, DrCr::Cr);

@@ -417,7 +417,7 @@ mod tests {
         assert!(matches!(reply, CommandReply::Booked(_)), "{reply:?}");
         assert_eq!(take_voucher_note(), None);
         let mut changed = stored;
-        changed.narration = "Depreciation for the year, revised".to_owned();
+        changed.narration = "Depreciation for the year, revised".to_owned().into();
         let reply = wait(send_alteration(&worker, changed));
         assert!(matches!(reply, CommandReply::Booked(_)), "{reply:?}");
         assert!(matches!(take_voucher_note(), Some(VoucherNote::Altered(_))));

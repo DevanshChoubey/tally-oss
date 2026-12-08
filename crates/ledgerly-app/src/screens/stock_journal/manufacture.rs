@@ -266,7 +266,7 @@ pub fn save(api: &mut Api, inputs: &MfgInputs, narration: String) -> CommandRepl
         Worked::Failed(reason) => return CommandReply::Failed(reason),
     };
     let mut v = made.voucher;
-    v.narration = narration;
+    v.narration = narration.into();
     match api.execute(Command::PostVoucher(v)) {
         Ok(Outcome::Value(result)) => {
             if result.receipt.is_some() {

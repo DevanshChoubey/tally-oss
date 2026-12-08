@@ -476,7 +476,7 @@ fn the_engine_accepts_the_pulled_invoice_and_item_when_they_are_altered() {
         .find(|v| v.tally.as_ref().unwrap().guid == "v-inv")
         .unwrap()
         .clone();
-    "Altered after the pull".clone_into(&mut sale.narration);
+    sale.narration = "Altered after the pull".into();
     match api.execute(Command::AlterVoucher(sale)).unwrap() {
         Outcome::Value(_) => {}
         Outcome::Unsupported(u) => panic!("the engine refused the pulled invoice: {u:?}"),
@@ -499,7 +499,8 @@ fn the_engine_accepts_the_pulled_invoice_and_item_when_they_are_altered() {
             .values()
             .find(|v| v.tally.as_ref().unwrap().guid == "v-inv")
             .unwrap()
-            .narration,
+            .narration
+            .as_ref(),
         "Altered after the pull"
     );
 }
@@ -616,7 +617,7 @@ fn a_pull_again_alters_what_changed_and_creates_what_is_new_and_keeps_every_id()
             .clone()
     };
     assert_eq!(sale(&after).id, sale(&before).id);
-    assert_eq!(sale(&after).narration, "Corrected in the other program");
+    assert_eq!(&*sale(&after).narration, "Corrected in the other program");
     assert_eq!(after.vouchers.len(), 2);
     let lg = after
         .masters

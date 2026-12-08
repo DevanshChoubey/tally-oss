@@ -311,7 +311,7 @@ fn regular_voucher(
         reverse_charge: false,
         reference: None,
         reference_date: None,
-        narration,
+        narration: narration.into(),
         ledger_lines,
         inventory_lines: Vec::new().into(),
         gst: None,

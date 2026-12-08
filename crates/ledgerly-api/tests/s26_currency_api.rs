@@ -332,7 +332,7 @@ fn dollar_contra(
         reverse_charge: false,
         reference: None,
         reference_date: None,
-        narration: String::new(),
+        narration: Box::default(),
         ledger_lines: vec![
             line(usd_bank, SignedAmount::dr(Paise::new(800_000))),
             line(bank, SignedAmount::cr(Paise::new(800_000))),

@@ -145,7 +145,7 @@ fn receipt() -> Voucher {
         reverse_charge: false,
         reference: None,
         reference_date: None,
-        narration: String::new(),
+        narration: Box::default(),
         ledger_lines: vec![bank_line, party_line],
         inventory_lines: Vec::new().into(),
         gst: None,

@@ -1033,7 +1033,7 @@ fn head_of(row: &[Cell], cols: &VoucherCols, books: &Books) -> Result<Voucher, S
         reverse_charge: false,
         reference: None,
         reference_date: None,
-        narration: opt_cell(row, cols.narration),
+        narration: opt_cell(row, cols.narration).into(),
         ledger_lines: Vec::new(),
         inventory_lines: Vec::new().into(),
         gst: None,

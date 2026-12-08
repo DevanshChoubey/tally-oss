@@ -102,7 +102,7 @@ fn voucher(id: u64, day: u8, paise: i64) -> Voucher {
         reverse_charge: false,
         reference: None,
         reference_date: None,
-        narration: String::new(),
+        narration: Box::default(),
         ledger_lines: vec![
             line(10, SignedAmount::dr(Paise::new(paise))),
             line(20, SignedAmount::cr(Paise::new(paise))),

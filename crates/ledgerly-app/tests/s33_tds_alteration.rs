@@ -237,7 +237,7 @@ fn post_bill(api: &mut Api, rupees: i64) -> VoucherId {
         reverse_charge: false,
         reference: None,
         reference_date: None,
-        narration: "Shed repairs, November bill".to_owned(),
+        narration: "Shed repairs, November bill".to_owned().into(),
         ledger_lines: vec![
             line(CONTRACT_CHARGES, SignedAmount::dr(rs(rupees))),
             line(CONTRACTOR, SignedAmount::cr(rs(rupees))),
@@ -374,7 +374,7 @@ fn journal_with(api: &Api, date: time::Date, lines: Vec<ledgerly_model::LedgerLi
         reverse_charge: false,
         reference: None,
         reference_date: None,
-        narration: String::new(),
+        narration: Box::default(),
         ledger_lines: lines,
         inventory_lines: Vec::new().into(),
         gst: None,
@@ -420,7 +420,7 @@ fn a_payment_to_the_party_with_no_tax_is_not_refused_for_the_later_bills() {
         ],
     );
     let mut saved = posted(&mut api, v);
-    "Part payment, shed work".clone_into(&mut saved.narration);
+    saved.narration = "Part payment, shed work".into();
     match api.apply_tax_at_source_altered(saved.clone()).unwrap() {
         Outcome::Value(v) => assert_eq!(v, saved),
         Outcome::Unsupported(u) => panic!("{}", u.reason),

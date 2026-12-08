@@ -102,7 +102,7 @@ pub fn alterable(v: &Voucher, kind: EntryKind, books: &Books) -> Outcome<Voucher
         type_id: v.type_id,
         kind,
         date_text: format_entry_date(v.date),
-        narration: v.narration.clone(),
+        narration: v.narration.to_string(),
         rows,
         mode_text,
         inst_no_text,

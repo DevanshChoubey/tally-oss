@@ -60,7 +60,7 @@ pub(super) fn draft_of(v: &Voucher, masters: &Masters) -> Result<CountDraft, Str
             more: spread_of(masters, &line.godowns, None),
         });
     }
-    draft.narration.clone_from(&v.narration);
+    (*v.narration).clone_into(&mut draft.narration);
     draft.keep_tail();
     Ok(draft)
 }

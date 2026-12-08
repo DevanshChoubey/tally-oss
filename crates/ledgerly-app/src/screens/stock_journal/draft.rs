@@ -304,7 +304,7 @@ impl JournalDraft {
             reverse_charge: false,
             reference: None,
             reference_date: None,
-            narration: self.narration.trim().to_owned(),
+            narration: self.narration.trim().to_owned().into(),
             ledger_lines: Vec::new(),
             inventory_lines: lines.into(),
             gst: None,

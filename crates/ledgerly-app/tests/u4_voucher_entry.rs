@@ -723,7 +723,7 @@ fn a_good_draft_becomes_a_voucher() {
     assert_eq!(v.number, None);
     assert_eq!(v.status, VoucherStatus::Regular);
     assert_eq!(v.mode, VoucherMode::AsVoucher);
-    assert_eq!(v.narration, "office rent tax");
+    assert_eq!(&*v.narration, "office rent tax");
     assert_eq!(v.inventory_lines, [] as [ledgerly_model::InventoryLine; 0]);
     assert!(v.gst.is_none());
 }

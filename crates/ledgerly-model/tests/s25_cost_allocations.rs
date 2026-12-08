@@ -166,7 +166,7 @@ fn journal(cost: Vec<CostAllocation>) -> Voucher {
         reverse_charge: false,
         reference: None,
         reference_date: None,
-        narration: String::new(),
+        narration: Box::default(),
         ledger_lines: vec![
             line(TRAVEL, SignedAmount::dr(Paise::new(100_000)), cost.into()),
             line(CASH, SignedAmount::cr(Paise::new(100_000)), vec![].into()),

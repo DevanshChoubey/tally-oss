@@ -1340,7 +1340,7 @@ impl State {
             reverse_charge: false,
             reference: None,
             reference_date: None,
-            narration: v.narration.clone().unwrap_or_default(),
+            narration: v.narration.clone().unwrap_or_default().into(),
             ledger_lines,
             inventory_lines: stock.inventory.into(),
             gst: None,

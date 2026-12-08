@@ -407,7 +407,7 @@ impl Api {
             reverse_charge: false,
             reference: None,
             reference_date: None,
-            narration: format!("Income tax on salary paid for {from} to {to}"),
+            narration: format!("Income tax on salary paid for {from} to {to}").into(),
             ledger_lines: lines,
             inventory_lines: Vec::new().into(),
             gst: None,

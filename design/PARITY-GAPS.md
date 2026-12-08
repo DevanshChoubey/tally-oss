@@ -4460,6 +4460,21 @@ rate.
   override the address. Recording the permanent-establishment answer and writing "Y" stays FIX
   (`ledgerly-api/tests/s63_tcs_collectee_abroad.rs`; 27EQ v6.9 `File Format_R` rows 193-194,
   tinpan.proteantech.in/downloads/e-tds/eTDS-download-regular.html, read 2026-12-08).
+  Nothing else in the 27EQ collectee record turns on field 31 (fields 1-53 and Annexure 8 read).
+  The product pages read (help.tallysolutions.com/create-tcs-masters/, /form-27eq/,
+  /configure-specified-person-higher-tax-rate-under-section-206cca/ and
+  /tcs-changes-in-budget-2020-tally/, read 2026-12-08) show no permanent-establishment field; the
+  product carries residence in the buyer type ("Individual/HUF-Resident"), not the address. How
+  the product records the answer for field 32 was not found, so writing "Y" waits for that.
+  Also found: 1961 s.206CCA(3)'s proviso (wm.incometaxindia.gov.in/w/section-206cca-2, read
+  2026-12-08) leaves out of "specified person" a non-resident without a permanent establishment
+  in India. Coordinator ruling 2026-12-08: **FIXED (round s63)** a buyer whose address is
+  outside India (or names a country not on the list) answered "specified person: Yes" for a
+  year before 2025-26 is refused TCS (`Unsupported`, "TCS at the s.206CCA rate on a buyer
+  outside India"), as TDS refuses s.206AB on a sum to a non-resident; it was collected at the
+  higher rate as answered. The role form's hint says so (mock `tds.tcs-role` and `tds.role`).
+  Answered "No", it is collected at the rate; a buyer in India answered "Yes" at the higher rate
+  (`ledgerly-api/tests/s63_tcs_specified_abroad.rs`).
   Round s32 audit: the fields are in the file formats; recording them is our own feature, not a
   missing source; it waits for a round.
 - **NOT BUILT** a director's remuneration row in Form 26Q: Annexure 2 of the 26Q sheet
@@ -5042,6 +5057,16 @@ end (`/proc/self/status`), and the peak is `time -v`'s maximum resident set, as 
   this round's work, but setting it from the program needs `unsafe` or another allocator, a new
   dependency). The rest needs the voucher number and the ledger lines held in a smaller form,
   which changes how some 350 places read them; not started.
+- **BUILT (round s63)** a voucher's narration is held as a boxed `str` (two words) instead of a
+  `String` (three): a voucher takes 232 bytes in line (240 before;
+  `ledgerly-model/tests/s63_voucher_size.rs`). The stored form is unchanged. Every figure is the
+  same: the bench's trial balance, balance sheet, profit and loss and all 1,000,021 vouchers
+  (the 21 saved by the run included) were digested before and after and match. Measured
+  2026-12-08 (release `company_file` bench at 1,000,000 vouchers, the company file written by a
+  first run, then two runs of each build one after the other; other builds and other users'
+  processes ran throughout, so the times say little and the peaks move by about 15 MB between
+  runs of the same build): before, peak 642 and 656 MB, 604 and 618 MB after open; after, peak
+  626 and 616 MB, 588 and 578 MB after open. Still NOT MET.
 
 ## Round s51: alteration captures against the mock
 

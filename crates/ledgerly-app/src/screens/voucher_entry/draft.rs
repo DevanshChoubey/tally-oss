@@ -702,7 +702,7 @@ impl VoucherDraft {
             reverse_charge: false,
             reference: None,
             reference_date: None,
-            narration: self.narration.trim().to_owned(),
+            narration: self.narration.trim().to_owned().into(),
             ledger_lines,
             inventory_lines: Vec::new().into(),
             gst: None,

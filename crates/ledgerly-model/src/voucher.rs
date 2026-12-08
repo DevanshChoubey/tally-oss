@@ -41,7 +41,7 @@ pub struct Voucher {
     /// Date of the external reference.
     pub reference_date: Option<Date>,
     /// Narration.
-    pub narration: String,
+    pub narration: Box<str>,
     /// Accounting lines.
     pub ledger_lines: Vec<LedgerLine>,
     /// Inventory lines. A list that takes a pointer's room, and no memory while empty (round s32);

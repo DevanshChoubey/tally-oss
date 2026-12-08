@@ -139,7 +139,7 @@ fn receipt() -> Voucher {
         reverse_charge: false,
         reference: None,
         reference_date: None,
-        narration: String::new(),
+        narration: Box::default(),
         ledger_lines: vec![
             line(BANK, SignedAmount::dr(Paise::new(50_000))),
             line(CUSTOMER, SignedAmount::cr(Paise::new(50_000))),

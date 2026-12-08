@@ -147,9 +147,14 @@ fn open(s: &mut TdsScreen, app: &mut AppCtx, tcs: bool, ledger: &str) -> Vec<Str
     settle(s, app, &events)
 }
 
+// Round s63 (coordinator ruling 2026-12-08): the hint also says that a party outside India is a
+// specified person only with a permanent establishment in India (1961 s.206AB(3) and
+// s.206CCA(3) provisos), which is not recorded, so a Yes for it is refused.
 const HINT: &str = "For entries up to 31-3-2025: a party that did not file the preceding year's \
                     return in time, with TDS and TCS of ₹50,000 or more, is taxed at the higher \
-                    rate. Its 2024-25 entries are refused until this is answered.";
+                    rate; a party outside India only if it has a permanent establishment in \
+                    India, which is not recorded, so a Yes for it is refused. Its 2024-25 \
+                    entries are refused until this is answered.";
 
 fn asked_and_saved(name: &str, tcs: bool, ledger: &str, label: &str, saved: &str) {
     let mut app = app(file(name));

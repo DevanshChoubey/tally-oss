@@ -90,7 +90,7 @@ fn stock_voucher(
         reverse_charge: false,
         reference: None,
         reference_date: None,
-        narration: String::new(),
+        narration: Box::default(),
         ledger_lines: Vec::new(),
         inventory_lines: lines.into(),
         gst: None,

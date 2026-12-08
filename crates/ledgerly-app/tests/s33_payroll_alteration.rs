@@ -69,7 +69,7 @@ fn unchanged(v: &Voucher) -> PayrollChanges {
     PayrollChanges {
         date: v.date,
         ledger: stored_payroll(v).unwrap().unwrap().ledger,
-        narration: v.narration.clone(),
+        narration: v.narration.to_string(),
     }
 }
 

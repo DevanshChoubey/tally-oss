@@ -158,7 +158,7 @@ fn purchase(id: u64, party: LedgerId, reference: &str, igst: i64) -> Voucher {
         reverse_charge: false,
         reference: Some(reference.into()),
         reference_date: Some(date!(2026 - 10 - 15)),
-        narration: String::new(),
+        narration: Box::default(),
         ledger_lines: vec![],
         inventory_lines: vec![].into(),
         gst: Some(Box::new(StoredGst {
