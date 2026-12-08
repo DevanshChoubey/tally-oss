@@ -405,16 +405,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Less memory for large companies** (round s65). A voucher's rarely used fields and a ledger
+  line's bank details are held only when present, a voucher's lines take one block, and the
+  number index no longer lists every voucher while it is built: a company of 1,000,000 vouchers
+  peaks at 502 to 509 MB (10^6 bytes; 479 to 486 MiB), down from 601 to 603 MB (10^6 bytes; 573
+  to 575 MiB). The target, 500 MB (10^6 bytes), is not met yet.
+
 - **Less memory when a large company opens** (round s60). Opening no longer holds the postings
   and voucher numbers twice while it sorts them, and a voucher's series, reference and price level
-  take less room: a company of 1,000,000 vouchers peaks at about 620 MB, down from 710 MB. The
-  target, 500 MB, is not met yet.
+  take less room: a company of 1,000,000 vouchers peaks at about 635 MB (10^6 bytes; about 605 MiB),
+  down from 727 MB (10^6 bytes; 693 MiB). The target, 500 MB (10^6 bytes), is not met yet.
 
 - **Less memory for large companies** (round s32). A voucher's GST record, its identity from the
   other program, a line's bank details and the lists most vouchers leave empty (bill and cost
   allocations, inventory lines, additional costs, foreign amounts) are held only when present: a
-  company of 1,000,000 vouchers takes 710 MB at its peak, down from about 1 GB. The target, 500 MB,
-  is not met yet.
+  company of 1,000,000 vouchers takes 727 MB (10^6 bytes; 693 MiB) at its peak, down from about 1 GB.
+  The target, 500 MB (10^6 bytes), is not met yet.
 
 - **One way to show numbers, dates and empty values** (round s29, UX review). A zero balance and an
   empty value show "—"; quantities are grouped like amounts (1,25,000); dates read "1 Dec 2026".
