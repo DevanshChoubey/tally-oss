@@ -93,6 +93,7 @@ fn header(form: StatementForm, year: i32) -> StatementHeader {
         previous_token: None,
         address_changed: false,
         responsible_address_changed: false,
+        government: None,
     }
 }
 

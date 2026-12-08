@@ -12,9 +12,9 @@ use ledgerly_core::{LedgerId, Outcome, Paise, VoucherId};
 use ledgerly_model::EntityKind;
 pub use ledgerly_tds::statement::ChallanSplit;
 use ledgerly_tds::statement::{
-    AbroadRow, DeductorKind, ResponsiblePerson, RowReason, StatementChallan, StatementForm,
-    StatementHeader, StatementRow, deductor_category, non_resident_section_code, party_code,
-    remittance_code, statement_country_code, statement_state_code, tcs_collection_code,
+    AbroadRow, DeductorKind, GovernmentHeader, ResponsiblePerson, RowReason, StatementChallan,
+    StatementForm, StatementHeader, StatementRow, deductor_category, non_resident_section_code,
+    party_code, remittance_code, statement_country_code, statement_state_code, tcs_collection_code,
     tds_section_code, write_statement,
 };
 use ledgerly_tds::{DeductorOffice, DeductorStatus, RateBasis, Regime};
@@ -183,10 +183,12 @@ impl Api {
             let (Some(bsr), Some(number), Some(challan_date)) =
                 (&ch.bsr_code, &ch.challan_number, ch.challan_date)
             else {
-                return Ok(refused(format!(
-                    "payment {}: enter the BSR code, challan number and challan date",
-                    ch.payment.0
-                )));
+                let what = if header.government.as_ref().is_some_and(|g| g.book_entry) {
+                    "the Form 24G receipt number, DDO serial number and transfer voucher date"
+                } else {
+                    "the BSR code, challan number and challan date"
+                };
+                return Ok(refused(format!("payment {}: enter {what}", ch.payment.0)));
             };
             challans.push((
                 ch.payment,
@@ -310,15 +312,13 @@ impl Api {
         let Some(details) = self.deductor_details(tax)? else {
             return Ok(refused(format!("{} is not enabled", tax.label())));
         };
-        match details.office {
-            DeductorOffice::Other => {}
-            DeductorOffice::Government => {
-                return Ok(refused(
-                    "a government office's statement needs its AIN, ministry and book-entry \
-                     details, which are not recorded",
-                ));
-            }
-        }
+        let government = match details.office {
+            DeductorOffice::Other => None,
+            DeductorOffice::Government => match government_header(&details) {
+                Ok(g) => Some(g),
+                Err(why) => return Ok(refused(why)),
+            },
+        };
         let books = match self.books()? {
             Outcome::Value(b) => b,
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
@@ -332,11 +332,15 @@ impl Api {
         };
         // Annexure 4: K company, F firm (a limited liability partnership is a firm under the
         // Act), Q individual or HUF.
-        let kind = match company.entity_kind {
-            EntityKind::Company => DeductorKind::Company,
-            EntityKind::Llp | EntityKind::Partnership => DeductorKind::Firm,
-            EntityKind::Proprietorship => DeductorKind::IndividualHuf,
-            EntityKind::Other => {
+        // A Government office's category is its own (Annexure 4 A to N), whatever its legal form.
+        let category = match (&government, company.entity_kind) {
+            (Some(g), _) => g.category.code(),
+            (None, EntityKind::Company) => deductor_category(DeductorKind::Company),
+            (None, EntityKind::Llp | EntityKind::Partnership) => {
+                deductor_category(DeductorKind::Firm)
+            }
+            (None, EntityKind::Proprietorship) => deductor_category(DeductorKind::IndividualHuf),
+            (None, EntityKind::Other) => {
                 return Ok(refused(
                     "the company's legal form is Other; the file needs its deductor category \
                      (trust, AOP, body of individuals, HUF and so on), which is not recorded",
@@ -393,7 +397,7 @@ impl Api {
             email: c.email.trim().to_owned(),
             phone_country: c.phone_country.trim().to_owned(),
             phone: c.phone.trim().to_owned(),
-            category: deductor_category(kind),
+            category,
             responsible: ResponsiblePerson {
                 name: details.responsible_name.clone(),
                 designation: details.responsible_designation.clone(),
@@ -411,9 +415,57 @@ impl Api {
             previous_token: input.previous_token.clone(),
             address_changed: input.address_changed,
             responsible_address_changed: input.responsible_address_changed,
+            government,
         };
         Ok(Outcome::Value((header, details)))
     }
+}
+
+/// A Government office's batch header fields from its details (round s62), refused while the
+/// category or the way it deposits is not answered, or a State one's State has no code in the
+/// formats' State list. What its category needs beyond that is refused by the file writer.
+fn government_header(details: &DeductorDetails) -> Result<GovernmentHeader, String> {
+    let g = &details.government;
+    let Some(category) = g.category else {
+        return Err(
+            "the category of the Government office is needed (batch header field \
+                    32); choose it in the TDS or TCS details"
+                .to_owned(),
+        );
+    };
+    let Some(challan) = details.government_challan else {
+        return Err(
+            "whether the Government office deposits with an income-tax challan or by \
+                    book entry is needed; answer it in the TDS or TCS details"
+                .to_owned(),
+        );
+    };
+    let state = match (category.of_state(), g.state) {
+        (true, Some(state)) => match statement_state_code(state.get()) {
+            Some(code) => Some(code),
+            None => {
+                return Err(format!(
+                    "the Government office's State {} has no code in the file format's State \
+                     list",
+                    state.name()
+                ));
+            }
+        },
+        (true, None) | (false, _) => None,
+    };
+    let ministry = g.ministry.trim();
+    Ok(GovernmentHeader {
+        category,
+        state,
+        ministry: (!ministry.is_empty()).then(|| ministry.to_owned()),
+        ministry_other: g.ministry_other.trim().to_owned(),
+        pao_code: g.pao_code.trim().to_owned(),
+        pao_registration: g.pao_registration.trim().to_owned(),
+        ddo_code: g.ddo_code.trim().to_owned(),
+        ddo_registration: g.ddo_registration.trim().to_owned(),
+        ain: g.ain.trim().to_owned(),
+        book_entry: !challan,
+    })
 }
 
 fn statement_row(

@@ -14,9 +14,12 @@ mod fetch;
 
 use egui::Ui;
 use ledgerly_api::tds::TaxKind;
-use ledgerly_api::tds::masters::{DeductorDetails, DeductorIncomeTax, ReceiptCollection};
+use ledgerly_api::tds::masters::{
+    DeductorDetails, DeductorIncomeTax, GovernmentDetails, ReceiptCollection,
+};
 use ledgerly_api::tds::payment::challan_field_problem;
 use ledgerly_api::tds::payment::{ChallanDetails, ChequeDetails, StatPayment};
+use ledgerly_api::tds::rules::statement::GovernmentCategory;
 use ledgerly_api::tds::rules::{DeducteeType, NonResidentAnswers, PayeeAge, TcsNature, TdsNature};
 use ledgerly_api::tds::rules::{DeductorOffice, DeductorStatus, Regime};
 use ledgerly_api::tds::statement::{StatementFile, StatementOptions};
@@ -191,6 +194,31 @@ pub struct DetailsForm {
     /// A Government office: whether it deposits with an income-tax challan (`Some(true)`) or
     /// without one (`Some(false)`); `None` while not answered.
     pub government_challan: Option<bool>,
+    /// A Government office's statement fields (round s62).
+    pub government: GovernmentForm,
+}
+
+/// What the statement file of a Government office adds, as typed (round s62).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct GovernmentForm {
+    /// Annexure 4 category; `None` while not answered.
+    pub category: Option<GovernmentCategory>,
+    /// The State of a State category, as its two-digit GST state code.
+    pub state: String,
+    /// Annexure 3 ministry code.
+    pub ministry: String,
+    /// The ministry's name, for code 99.
+    pub ministry_other: String,
+    /// PAO code.
+    pub pao_code: String,
+    /// PAO registration number.
+    pub pao_registration: String,
+    /// DDO code.
+    pub ddo_code: String,
+    /// DDO registration number.
+    pub ddo_registration: String,
+    /// AIN of the PAO, TO or CDDO.
+    pub ain: String,
 }
 
 impl Default for DetailsForm {
@@ -219,6 +247,7 @@ impl Default for DetailsForm {
             bank: false,
             seller: None,
             government_challan: None,
+            government: GovernmentForm::default(),
         }
     }
 }
@@ -254,6 +283,20 @@ impl DetailsForm {
             bank: d.bank,
             seller: year.and_then(|y| d.seller_years.get(&y).copied()),
             government_challan: d.government_challan,
+            government: GovernmentForm {
+                category: d.government.category,
+                state: d
+                    .government
+                    .state
+                    .map_or_else(String::new, |s| format!("{:02}", s.get())),
+                ministry: d.government.ministry.clone(),
+                ministry_other: d.government.ministry_other.clone(),
+                pao_code: d.government.pao_code.clone(),
+                pao_registration: d.government.pao_registration.clone(),
+                ddo_code: d.government.ddo_code.clone(),
+                ddo_registration: d.government.ddo_registration.clone(),
+                ain: d.government.ain.clone(),
+            },
         }
     }
 }
@@ -485,6 +528,8 @@ enum Cmd {
     SetSeller(Option<bool>),
     /// A Government office's deposit answer was clicked (`None`: not answered).
     SetGovernmentChallan(Option<bool>),
+    /// A Government office's category was clicked (`None`: not answered).
+    SetGovernmentCategory(Option<GovernmentCategory>),
     /// A buyer's answer for TCS at receipt was clicked on the role form.
     SetSaleOfGoods(ReceiptCollection),
     /// The role form's specified-person answer for 2024-25.
@@ -643,6 +688,17 @@ impl TdsScreen {
     /// The open challan form, to type into.
     pub fn challan_form_mut(&mut self) -> Option<&mut ChallanForm> {
         self.challan_form.as_mut()
+    }
+
+    /// The company is a Government office that deposits by book entry (round s62): its
+    /// challan form asks for the transfer voucher's Form 24G receipt number and DDO serial
+    /// number. False until the details are read.
+    #[must_use]
+    pub fn book_entry(&self) -> bool {
+        match &self.feed {
+            TdsFeed::Ready(data) => is_book_entry(&data.details),
+            TdsFeed::NotEnabled { .. } | TdsFeed::Loading | TdsFeed::Failed(_) => false,
+        }
     }
 
     /// The open role form.
@@ -867,6 +923,7 @@ impl TdsScreen {
             | Cmd::SetBank(_)
             | Cmd::SetSeller(_)
             | Cmd::SetGovernmentChallan(_)
+            | Cmd::SetGovernmentCategory(_)
             | Cmd::SetSaleOfGoods(_)
             | Cmd::SetNonFiler(_)
             | Cmd::SetNonFiler2023(_)
@@ -969,6 +1026,7 @@ impl TdsScreen {
         });
     }
 
+    #[allow(clippy::too_many_lines, reason = "one arm per command of the screen")]
     fn apply(&mut self, cmd: Cmd, worker: Option<&crate::worker::ApiWorker>) -> ScreenAction {
         match cmd {
             Cmd::Back => {
@@ -1036,6 +1094,7 @@ impl TdsScreen {
             | Cmd::SetBank(_)
             | Cmd::SetSeller(_)
             | Cmd::SetGovernmentChallan(_)
+            | Cmd::SetGovernmentCategory(_)
             | Cmd::SetSaleOfGoods(_)
             | Cmd::SetNonFiler(_)
             | Cmd::SetNonFiler2023(_)
@@ -1080,6 +1139,7 @@ impl TdsScreen {
             Cmd::SetBank(bank) => self.details.bank = bank,
             Cmd::SetSeller(seller) => self.details.seller = seller,
             Cmd::SetGovernmentChallan(challan) => self.details.government_challan = challan,
+            Cmd::SetGovernmentCategory(category) => self.details.government.category = category,
             Cmd::SetSaleOfGoods(collection) => {
                 if let Some(f) = &mut self.role_form {
                     f.pick.sale_of_goods = collection;
@@ -1278,7 +1338,12 @@ impl TdsScreen {
         }
         let (bsr, number) = (f.bsr.trim(), f.number.trim());
         if bsr.is_empty() || number.is_empty() || f.date.trim().is_empty() {
-            self.refuse(self.tr.t("tds.chl.need"));
+            let need = if self.book_entry() {
+                "tds.chl.need_book"
+            } else {
+                "tds.chl.need"
+            };
+            self.refuse(self.tr.t(need));
             return;
         }
         for (what, text) in [("tds.bsr", bsr), ("tds.challan_no", number)] {
@@ -1388,6 +1453,10 @@ impl TdsScreen {
         self.form.challan_date.clear();
     }
 
+    #[allow(
+        clippy::too_many_lines,
+        reason = "each answer of the details form checked in the form's order"
+    )]
     fn save_details(&mut self, worker: Option<&crate::worker::ApiWorker>) {
         let Some(worker) = worker else {
             return;
@@ -1402,6 +1471,10 @@ impl TdsScreen {
         }
         let Ok(responsible_state) = typed_state(&d.responsible_state) else {
             self.refuse(self.tr.t("tds.details.bad_state"));
+            return;
+        };
+        let Ok(government_state) = typed_state(&d.government.state) else {
+            self.refuse(self.tr.t("tds.details.bad_government_state"));
             return;
         };
         // What the form does not show (the countries) is kept as stored.
@@ -1461,6 +1534,23 @@ impl TdsScreen {
             government_challan: (d.office == DeductorOffice::Government)
                 .then_some(d.government_challan)
                 .flatten(),
+            // Asked only of a Government office; another keeps none.
+            government: if d.office == DeductorOffice::Government {
+                let g = &d.government;
+                GovernmentDetails {
+                    category: g.category,
+                    state: government_state,
+                    ministry: trim(&g.ministry),
+                    ministry_other: trim(&g.ministry_other),
+                    pao_code: trim(&g.pao_code),
+                    pao_registration: trim(&g.pao_registration),
+                    ddo_code: trim(&g.ddo_code),
+                    ddo_registration: trim(&g.ddo_registration),
+                    ain: trim(&g.ain),
+                }
+            } else {
+                GovernmentDetails::default()
+            },
 
             seller_years,
             income_tax: DeductorIncomeTax {
@@ -1752,4 +1842,10 @@ impl Screen for TdsScreen {
         }
         action
     }
+}
+
+/// Whether `details` are those of a Government office that deposits by book entry, without an
+/// income-tax challan (round s62).
+fn is_book_entry(details: &DeductorDetails) -> bool {
+    details.office == DeductorOffice::Government && details.government_challan == Some(false)
 }

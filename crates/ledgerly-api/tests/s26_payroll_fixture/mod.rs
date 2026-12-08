@@ -415,6 +415,7 @@ pub fn tds_details() -> DeductorDetails {
         buyer_years: BTreeMap::new(),
         bank: false,
         government_challan: None,
+        government: ledgerly_api::tds::masters::GovernmentDetails::default(),
         seller_years: BTreeMap::new(),
         income_tax: DeductorIncomeTax::default(),
         statement: Box::new(StatementContact {

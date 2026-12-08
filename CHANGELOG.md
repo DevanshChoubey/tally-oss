@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **The statement file of a Government office** (round s62), Forms 26Q, 27Q, 27EQ and 144: the
+  TDS and TCS details record its category, State, ministry, PAO and DDO codes and registration
+  numbers and AIN, and an office that deposits by book entry enters its transfer voucher's
+  Form 24G receipt number and DDO serial number on the challan form. The file writes the
+  Government fields of the batch header and the transfer voucher as the Protean formats say,
+  and refuses what the category needs and lacks. `ledgerly tds deductor` takes
+  `--government-category`, `--government-state`, `--ministry`, `--ministry-other`,
+  `--pao-code`, `--pao-registration`, `--ddo-code`, `--ddo-registration` and `--ain`.
 - **TDS for financial year 2023-24** (round s60). Deductions on payments to residents dated
   1 April 2023 to 31 March 2024 are worked out for every nature (contractors, commission,
   professional and technical fees, director's fees, business perquisites, virtual digital assets,

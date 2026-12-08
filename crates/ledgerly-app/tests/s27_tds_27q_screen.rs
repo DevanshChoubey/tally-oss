@@ -155,6 +155,7 @@ fn full_details() -> DeductorDetails {
         buyer_years: BTreeMap::new(),
         bank: false,
         government_challan: None,
+        government: ledgerly_api::tds::masters::GovernmentDetails::default(),
         statement: Box::new(StatementContact {
             branch: "Pune works".to_owned(),
             email: "accounts@fictional.example".to_owned(),

@@ -185,6 +185,146 @@ pub struct StatementHeader {
     pub address_changed: bool,
     /// The responsible person's address changed since the last return (Form 26Q and 27EQ only).
     pub responsible_address_changed: bool,
+    /// An office of the Government: its batch header fields and how it deposits; `None` for any
+    /// other deductor. When set, its category is written in place of [`Self::category`].
+    pub government: Option<GovernmentHeader>,
+}
+
+/// The Annexure 4 category of a Government deductor or collector (the same codes in Forms 26Q,
+/// 27Q, 27EQ and 144).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum GovernmentCategory {
+    /// Central Government (A).
+    Central,
+    /// State Government (S).
+    State,
+    /// Statutory body of the Central Government (D).
+    StatutoryCentral,
+    /// Statutory body of a State Government (E).
+    StatutoryState,
+    /// Autonomous body of the Central Government (G).
+    AutonomousCentral,
+    /// Autonomous body of a State Government (H).
+    AutonomousState,
+    /// Local authority of the Central Government (L).
+    LocalCentral,
+    /// Local authority of a State Government (N).
+    LocalState,
+}
+
+impl GovernmentCategory {
+    /// Every category, in the order of Annexure 4.
+    pub const ALL: [GovernmentCategory; 8] = [
+        GovernmentCategory::Central,
+        GovernmentCategory::State,
+        GovernmentCategory::StatutoryCentral,
+        GovernmentCategory::StatutoryState,
+        GovernmentCategory::AutonomousCentral,
+        GovernmentCategory::AutonomousState,
+        GovernmentCategory::LocalCentral,
+        GovernmentCategory::LocalState,
+    ];
+
+    /// The Annexure 4 code.
+    #[must_use]
+    pub const fn code(self) -> char {
+        match self {
+            GovernmentCategory::Central => 'A',
+            GovernmentCategory::State => 'S',
+            GovernmentCategory::StatutoryCentral => 'D',
+            GovernmentCategory::StatutoryState => 'E',
+            GovernmentCategory::AutonomousCentral => 'G',
+            GovernmentCategory::AutonomousState => 'H',
+            GovernmentCategory::LocalCentral => 'L',
+            GovernmentCategory::LocalState => 'N',
+        }
+    }
+
+    /// A category of a State: batch header field 54 (State Name) is mandatory for it and empty
+    /// for the others.
+    #[must_use]
+    pub const fn of_state(self) -> bool {
+        match self {
+            GovernmentCategory::State
+            | GovernmentCategory::StatutoryState
+            | GovernmentCategory::AutonomousState
+            | GovernmentCategory::LocalState => true,
+            GovernmentCategory::Central
+            | GovernmentCategory::StatutoryCentral
+            | GovernmentCategory::AutonomousCentral
+            | GovernmentCategory::LocalCentral => false,
+        }
+    }
+
+    /// Field 57 (Ministry Name): mandatory for the Central Government and its statutory and
+    /// autonomous bodies.
+    const fn needs_ministry(self) -> bool {
+        match self {
+            GovernmentCategory::Central
+            | GovernmentCategory::StatutoryCentral
+            | GovernmentCategory::AutonomousCentral => true,
+            GovernmentCategory::State
+            | GovernmentCategory::StatutoryState
+            | GovernmentCategory::AutonomousState
+            | GovernmentCategory::LocalCentral
+            | GovernmentCategory::LocalState => false,
+        }
+    }
+
+    /// Field 57: "For other deductor type no value should be provided"; the State Government is
+    /// the one Government category neither mandatory nor optional.
+    const fn takes_ministry(self) -> bool {
+        match self {
+            GovernmentCategory::State => false,
+            GovernmentCategory::Central
+            | GovernmentCategory::StatutoryCentral
+            | GovernmentCategory::AutonomousCentral
+            | GovernmentCategory::StatutoryState
+            | GovernmentCategory::AutonomousState
+            | GovernmentCategory::LocalCentral
+            | GovernmentCategory::LocalState => true,
+        }
+    }
+}
+
+/// The Annexure 3 ministry codes (Forms 26Q, 27Q, 27EQ and 144): 01 to 57, and 99 for Others,
+/// whose name goes in field 58.
+#[must_use]
+pub fn is_ministry_code(code: &str) -> bool {
+    code.len() == 2
+        && code.bytes().all(|b| b.is_ascii_digit())
+        && matches!(code.parse::<u8>(), Ok(1..=57 | 99))
+}
+
+/// What a Government deductor's batch header adds (Forms 26Q, 27Q and 27EQ fields 54 to 61 and
+/// 68; Form 144 fields 54, 57, 58 and 68, its PAO and DDO fields being fillers), and how it
+/// deposits the tax.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GovernmentHeader {
+    /// Annexure 4 category.
+    pub category: GovernmentCategory,
+    /// Annexure 5 State code (see [`statement_state_code`]) of a State category; not written for
+    /// the others.
+    pub state: Option<u8>,
+    /// Annexure 3 ministry code (see [`is_ministry_code`]).
+    pub ministry: Option<String>,
+    /// The ministry's name when its code is 99 (Others).
+    pub ministry_other: String,
+    /// PAO code (Forms 26Q, 27Q and 27EQ field 55).
+    pub pao_code: String,
+    /// PAO registration number, digits (field 60).
+    pub pao_registration: String,
+    /// DDO code (field 56).
+    pub ddo_code: String,
+    /// DDO registration number (field 61).
+    pub ddo_registration: String,
+    /// Accounts Office Identification Number of the PAO, TO or CDDO (field 68).
+    pub ain: String,
+    /// The office deposits by book entry (a transfer voucher) rather than with a challan: each
+    /// challan's [`StatementChallan::bsr_code`] then holds the Form 24G receipt number and its
+    /// [`StatementChallan::challan_number`] the DDO serial number.
+    pub book_entry: bool,
 }
 
 /// One challan with the rows it paid.
@@ -542,7 +682,8 @@ pub fn write_statement(
     for (i, c) in challans.iter().enumerate() {
         let serial = i + 1;
         let sums = row_sums(&c.rows)?;
-        lines.push(challan_record(header.form, serial, c, sums, deposit(c)?).line());
+        let book_entry = header.government.as_ref().is_some_and(|g| g.book_entry);
+        lines.push(challan_record(header.form, serial, c, sums, deposit(c)?, book_entry).line());
         for (j, r) in c.rows.iter().enumerate() {
             lines.push(row_record(header.form, serial, j + 1, r, c.date).line());
         }
@@ -612,7 +753,91 @@ fn check(h: &StatementHeader, challans: &[StatementChallan]) -> Result<(), Outco
     if h.form == StatementForm::Form138 {
         check_salary(h, challans)?;
     }
-    check_challans(h.form, challans)
+    if let Some(g) = &h.government {
+        check_government(h.form, g)?;
+    }
+    let book_entry = h.government.as_ref().is_some_and(|g| g.book_entry);
+    check_challans(h.form, challans, book_entry)
+}
+
+/// A Government deductor's batch header fields against its category (Forms 26Q, 27Q and 27EQ
+/// version 7.8, 7.5 and 6.9 and Form 144 version 1.2, batch header fields 54 to 61 and 68).
+fn check_government(form: StatementForm, g: &GovernmentHeader) -> Result<(), Outcome<String>> {
+    let pao_ddo = match form {
+        StatementForm::Form26Q | StatementForm::Form27Q | StatementForm::Form27EQ => true,
+        StatementForm::Form144 => false,
+        StatementForm::Form140 | StatementForm::Form143 | StatementForm::Form138 => {
+            return Err(Outcome::unsupported(
+                "Statement file",
+                format!(
+                    "the statement file of a Government office is built for Forms 26Q, 27Q, \
+                     27EQ and 144; the Government fields of Form {} were not read",
+                    form.number()
+                ),
+            ));
+        }
+    };
+    if g.category.of_state() && g.state.is_none() {
+        return Err(Outcome::unsupported(
+            "Statement file",
+            "the State of a State Government office is needed (batch header field 54)",
+        ));
+    }
+    if pao_ddo {
+        if g.category == GovernmentCategory::Central {
+            need("PAO code", &g.pao_code, 20)?;
+            need("DDO code", &g.ddo_code, 20)?;
+        } else {
+            fits("PAO code", &g.pao_code, 20)?;
+            fits("DDO code", &g.ddo_code, 20)?;
+        }
+        fits("PAO registration number", &g.pao_registration, 7)?;
+        if !g.pao_registration.bytes().all(|b| b.is_ascii_digit()) {
+            return Err(Outcome::unsupported(
+                "Statement file",
+                "the PAO registration number is digits only (batch header field 60)",
+            ));
+        }
+        fits("DDO registration number", &g.ddo_registration, 10)?;
+    }
+    match (&g.ministry, g.category.needs_ministry()) {
+        (None, true) => {
+            return Err(Outcome::unsupported(
+                "Statement file",
+                "the ministry code of a Central Government office, statutory body or \
+                 autonomous body is needed (batch header field 57)",
+            ));
+        }
+        (Some(code), _) if g.category.takes_ministry() => {
+            if !is_ministry_code(code) {
+                return Err(Outcome::unsupported(
+                    "Statement file",
+                    format!(
+                        "{code} is not a ministry code of the file formats (01 to 57, or 99 \
+                         for Others)"
+                    ),
+                ));
+            }
+            if code == "99" {
+                need("Ministry name (Others)", &g.ministry_other, 150)?;
+            }
+        }
+        (Some(_) | None, _) => {}
+    }
+    if writes_ain(g) {
+        need("AIN of the PAO, TO or CDDO", &g.ain, 7)?;
+    }
+    Ok(())
+}
+
+/// Field 68: "Applicable only in case the deductor category is Central Govt. or State Govt. and
+/// mode of deposit of TDS/TCS is through Book Entry".
+fn writes_ain(g: &GovernmentHeader) -> bool {
+    g.book_entry
+        && matches!(
+            g.category,
+            GovernmentCategory::Central | GovernmentCategory::State
+        )
 }
 
 /// The first day of quarter `q` (1 to 4) of the tax year starting in April of `year`.
@@ -833,6 +1058,7 @@ fn check_split(form: StatementForm, c: &StatementChallan) -> Result<(), Outcome<
 fn check_challans(
     form: StatementForm,
     challans: &[StatementChallan],
+    book_entry: bool,
 ) -> Result<(), Outcome<String>> {
     let act_2025 = form.is_act_2025();
     if challans.is_empty() {
@@ -845,8 +1071,13 @@ fn check_challans(
     for c in challans {
         whole_rupees("The challan amount", c.amount)?;
         check_split(form, c)?;
-        need("BSR code", &c.bsr_code, 7)?;
-        need("Challan number", &c.challan_number, 5)?;
+        if book_entry {
+            need("Form 24G receipt number", &c.bsr_code, 7)?;
+            need("DDO serial number", &c.challan_number, 5)?;
+        } else {
+            need("BSR code", &c.bsr_code, 7)?;
+            need("Challan number", &c.challan_number, 5)?;
+        }
         let rows_tax = sum(&c.rows).map_err(|e| {
             Outcome::unsupported("Statement file", format!("the rows of a challan: {e}"))
         })?;
@@ -942,7 +1173,13 @@ fn batch_header(h: &StatementHeader, challans: usize, total: Paise) -> Record {
     bh.set(26, format!("{:02}", h.state));
     bh.set(27, h.pin.as_str());
     bh.set(28, h.email.as_str());
-    bh.set(32, h.category.to_string());
+    bh.set(
+        32,
+        h.government
+            .as_ref()
+            .map_or(h.category, |g| g.category.code())
+            .to_string(),
+    );
     bh.set(33, p.name.as_str());
     bh.set(34, p.designation.as_str());
     set_address(&mut bh, 35, &p.address);
@@ -954,6 +1191,26 @@ fn batch_header(h: &StatementHeader, challans: usize, total: Paise) -> Record {
     bh.set(59, p.pan.as_str());
     if let Some(g) = &h.gstin {
         bh.set(69, g.as_str());
+    }
+    if let Some(g) = &h.government {
+        if let (true, Some(state)) = (g.category.of_state(), g.state) {
+            bh.set(54, format!("{state:02}"));
+        }
+        if let (true, Some(code)) = (g.category.takes_ministry(), &g.ministry) {
+            bh.set(57, code.as_str());
+            if code == "99" {
+                bh.set(58, g.ministry_other.as_str());
+            }
+        }
+        if !h.form.is_act_2025() {
+            bh.set(55, g.pao_code.as_str());
+            bh.set(56, g.ddo_code.as_str());
+            bh.set(60, g.pao_registration.as_str());
+            bh.set(61, g.ddo_registration.as_str());
+        }
+        if writes_ain(g) {
+            bh.set(68, g.ain.as_str());
+        }
     }
     if h.form.is_act_2025() {
         bh.set(20, h.country.as_str());
@@ -979,6 +1236,7 @@ fn challan_record(
     c: &StatementChallan,
     sums: RowSums,
     total: Paise,
+    book_entry: bool,
 ) -> Record {
     let zero = amount(Paise::ZERO);
     let rows = sums.tax;
@@ -994,13 +1252,18 @@ fn challan_record(
         cd.set(10, amount(c.fee));
         cd.set(11, zero.as_str());
         cd.set(12, amount(total));
-        cd.set(13, "C");
+        // Field 13: B for a book adjustment (field 15 then the Form 24G receipt number and 17
+        // the DDO serial number), C for a challan. Field 23 (minor head) is "as marked on
+        // challan": a book adjustment has none.
+        cd.set(13, if book_entry { "B" } else { "C" });
         cd.set(15, c.bsr_code.as_str());
         cd.set(17, c.challan_number.as_str());
         cd.set(19, ddmmyyyy(c.date));
         cd.set(21, amount(rows));
         cd.set(22, amount(rows));
-        cd.set(23, "200");
+        if !book_entry {
+            cd.set(23, "200");
+        }
         // Interest allocation: "Mention value as provided in field no. 9".
         cd.set(24, amount(c.interest));
         cd.set(25, zero.as_str());
@@ -1012,7 +1275,13 @@ fn challan_record(
         cd.set(4, serial.to_string());
         cd.set(5, c.rows.len().to_string());
         cd.set(6, "N");
-        cd.set(12, c.challan_number.as_str());
+        // A transfer voucher (book entry): no bank challan number (field 12), the DDO serial
+        // number of Form 24G (14) and its receipt number (16).
+        if book_entry {
+            cd.set(14, c.challan_number.as_str());
+        } else {
+            cd.set(12, c.challan_number.as_str());
+        }
         cd.set(16, c.bsr_code.as_str());
         cd.set(18, ddmmyyyy(c.date));
         // Form 27Q: the challan's own split (CD 22 to 24); the other forms deposit TDS on
@@ -1043,10 +1312,14 @@ fn challan_record(
         cd.set(33, amount(rows));
         cd.set(34, zero.as_str());
         cd.set(35, zero.as_str());
-        cd.set(37, "N");
+        // Field 37: Y for a transfer voucher, N for a bank challan. Field 40 (minor head) is
+        // mandatory "if the deposit of tax is through challan"; a transfer voucher has none.
+        cd.set(37, if book_entry { "Y" } else { "N" });
         // Fee under section 234E: "If not applicable mention 0.00".
         cd.set(39, zero.as_str());
-        cd.set(40, "200");
+        if !book_entry {
+            cd.set(40, "200");
+        }
         cd
     }
 }

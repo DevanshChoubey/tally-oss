@@ -85,6 +85,7 @@ fn header(quarter: u8) -> StatementHeader {
         previous_token: None,
         address_changed: false,
         responsible_address_changed: false,
+        government: None,
     }
 }
 

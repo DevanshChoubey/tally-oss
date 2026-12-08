@@ -154,6 +154,7 @@ pub fn deductor() -> DeductorDetails {
         buyer_years: std::collections::BTreeMap::new(),
         bank: false,
         government_challan: None,
+        government: ledgerly_api::tds::masters::GovernmentDetails::default(),
         seller_years: BTreeMap::new(),
         statement: Box::default(),
         income_tax: DeductorIncomeTax::default(),

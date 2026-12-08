@@ -235,6 +235,7 @@ fn deductor() -> Result<DeductorDetails, SampleError> {
         buyer_years: std::collections::BTreeMap::new(),
         bank: false,
         government_challan: None,
+        government: ledgerly_api::tds::masters::GovernmentDetails::default(),
         seller_years: BTreeMap::new(),
         statement: Box::new(StatementContact {
             branch: "Chakan works".to_owned(),

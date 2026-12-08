@@ -339,6 +339,7 @@ fn payroll_deductor() -> DeductorDetails {
         seller_years: std::collections::BTreeMap::new(),
         bank: false,
         government_challan: None,
+        government: ledgerly_api::tds::masters::GovernmentDetails::default(),
         income_tax: DeductorIncomeTax::default(),
     }
 }
