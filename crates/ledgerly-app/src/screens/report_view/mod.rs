@@ -40,6 +40,7 @@
 mod analysis_words;
 pub mod auto_column;
 pub mod balance;
+pub mod configure;
 pub mod day_book;
 mod edoc_card;
 pub mod edoc_form;
@@ -157,6 +158,8 @@ enum KeyCmd {
     /// Ctrl+F6 on a ledger's vouchers or a month of its summary: the Daily Breakup of Ledger
     /// (round s56).
     Daily,
+    /// F12 on a ledger's quarterly summary or daily breakup: its option (round s57).
+    Configure,
 }
 
 #[derive(Default)]
@@ -218,10 +221,12 @@ type Exported = (PathBuf, Result<Outcome<()>, String>);
 
 /// The answer a worker-mode request brings back: the parameters it ran with, and the report.
 /// The engine's answer, and for the reports drawn to the mock the lines to draw.
+/// Round s57: with a ledger's report, its highest and lowest day's balance from the same answer.
 type Answer = (
     ReportParams,
     Result<Outcome<ViewReport>, ViewError>,
     Option<ViewReport>,
+    Option<Outcome<ledgerly_api::BalanceExtremes>>,
 );
 
 /// What a worker-mode screen sends to the API worker and waits for.
@@ -350,6 +355,15 @@ pub struct ReportViewScreen {
     types: type_filter::TypeFilter,
     /// Alt+N on the profit and loss: the columns (round s39).
     auto_column: auto_column::AutoColumn,
+    /// F12 on a ledger's summaries: Show Total Column, Show Highest Balance & Lowest Balance
+    /// (round s57).
+    configure: configure::Configure,
+    /// The highest and lowest day's balance that came with the report shown, and the period of
+    /// that report (round s57). Drawn only over a report of the same period.
+    extremes: Option<(
+        ledgerly_core::Period,
+        Outcome<ledgerly_api::BalanceExtremes>,
+    )>,
     notice: Option<Notice>,
     /// Present only for a worker-mode screen (see [`ReportSource::worker`]).
     worker: Option<WorkerRun>,
@@ -426,6 +440,8 @@ impl ReportViewScreen {
             period_edit: None,
             types: type_filter::TypeFilter::default(),
             auto_column: auto_column::AutoColumn::default(),
+            configure: configure::Configure::default(),
+            extremes: None,
             notice: None,
             worker: None,
             footer: None,
@@ -482,6 +498,8 @@ impl ReportViewScreen {
             period_edit: None,
             types: type_filter::TypeFilter::default(),
             auto_column: auto_column::AutoColumn::default(),
+            configure: configure::Configure::default(),
+            extremes: None,
             notice: None,
             worker: Some(WorkerRun {
                 engine,
@@ -530,7 +548,9 @@ impl ReportViewScreen {
     pub fn tick(&mut self, worker: Option<&ApiWorker>) {
         let finished = self.worker.as_mut().and_then(|run| run.latest.poll());
         match finished {
-            Some(Done::Ready((params, answer, lines))) => self.apply(params, answer, lines),
+            Some(Done::Ready((params, answer, lines, extremes))) => {
+                self.apply(params, answer, lines, extremes);
+            }
             Some(Done::Lost) => self.fail(
                 "the engine stopped before it answered; check the books and open the report again",
             ),
@@ -589,12 +609,12 @@ impl ReportViewScreen {
         let params = with_view(&run.engine, view, as_of);
         run.asked = Some(view);
         run.latest.start(handle, move |api| {
-            let answer = run_report(api, &params);
+            let (answer, extremes) = run_report(api, &params);
             let lines = match &answer {
                 Ok(Outcome::Value(view)) => mock_lines(api, &params, view),
                 Ok(Outcome::Unsupported(_)) | Err(_) => None,
             };
-            (params, answer, lines)
+            (params, answer, lines, extremes)
         });
     }
 
@@ -605,15 +625,20 @@ impl ReportViewScreen {
         params: ReportParams,
         answer: Result<Outcome<ViewReport>, ViewError>,
         lines: Option<ViewReport>,
+        extremes: Option<Outcome<ledgerly_api::BalanceExtremes>>,
     ) {
         match answer {
             Err(e) => self.fail(e.to_string()),
             Ok(Outcome::Unsupported(u)) => self.fail(unsupported_text(&u)),
             Ok(Outcome::Value(report)) => match report.check_shape() {
                 Ok(()) => {
+                    // The report, its highest and lowest balance and the lines drawn from them
+                    // are replaced together, from one answer (round s57).
+                    self.extremes = extremes.map(|x| (params.period, x));
                     if let Some(run) = self.worker.as_mut() {
                         run.engine = params;
                     }
+                    let lines = lines.or_else(|| self.ledger_lines(&report));
                     self.replace_report(report, lines);
                 }
                 Err(e) => self.fail(e.to_string()),
@@ -791,6 +816,14 @@ impl ReportViewScreen {
     #[must_use]
     pub fn report(&self) -> &ViewReport {
         &self.report
+    }
+
+    /// What the table draws: the lines made from the report when there are some (the mock's
+    /// lines, or a ledger's summary as its F12 options lay it out, round s57), otherwise the
+    /// engine's report.
+    #[must_use]
+    pub fn shown_report(&self) -> &ViewReport {
+        self.shown()
     }
 
     /// Index of the selected row (0 when the report has no rows).
@@ -1040,6 +1073,74 @@ impl ReportViewScreen {
             })
     }
 
+    /// Whether the report is a ledger's summary that takes Alt+N: the Ledger Monthly Summary, by
+    /// months or by quarters (round s57).
+    pub(super) fn ledger_summary(&self) -> bool {
+        self.worker.as_ref().is_some_and(|run| {
+            matches!(
+                ledger_layout(&run.engine),
+                Some(LedgerLayout::Monthly | LedgerLayout::Quarterly)
+            )
+        })
+    }
+
+    /// The option F12 sets on the report shown (round s57): Show Total Column on the quarterly
+    /// summary, Show Highest Balance & Lowest Balance on the daily breakup.
+    pub(super) fn config_option(&self) -> Option<configure::ConfigOption> {
+        match ledger_layout(&self.worker.as_ref()?.engine)? {
+            LedgerLayout::Quarterly => Some(configure::ConfigOption::ShowTotalColumn),
+            LedgerLayout::Daily => Some(configure::ConfigOption::ShowHighestLowest),
+            LedgerLayout::Monthly => None,
+        }
+    }
+
+    /// The lines a ledger's report draws instead of `report` (round s57): the quarterly summary
+    /// without the engine's Total column while Show Total Column is No; the daily breakup with its
+    /// highest and lowest balance under the days while Show Highest Balance & Lowest Balance is
+    /// Yes, and only when they came with a report of the same period. `None` draws `report`.
+    fn ledger_lines(&self, report: &ViewReport) -> Option<ViewReport> {
+        if report.rows.is_empty() {
+            return None;
+        }
+        match ledger_layout(&self.worker.as_ref()?.engine)? {
+            LedgerLayout::Quarterly if !self.configure.values.show_total => {
+                let mut lines = report.clone();
+                lines.columns.pop()?;
+                for row in &mut lines.rows {
+                    row.cells.pop()?;
+                }
+                if !lines.totals.is_empty() {
+                    lines.totals.pop();
+                }
+                Some(lines)
+            }
+            LedgerLayout::Daily if self.configure.values.show_high_low => {
+                let (period, Outcome::Value(extremes)) = self.extremes.as_ref()? else {
+                    return None;
+                };
+                if *period != report.params.period {
+                    return None;
+                }
+                let mut lines = report.clone();
+                lines
+                    .rows
+                    .push(extreme_row("Highest Balance", &extremes.highest, report)?);
+                lines
+                    .rows
+                    .push(extreme_row("Lowest Balance", &extremes.lowest, report)?);
+                Some(lines)
+            }
+            LedgerLayout::Quarterly | LedgerLayout::Daily | LedgerLayout::Monthly => None,
+        }
+    }
+
+    /// Draws the ledger's report again after an F12 option changed.
+    fn relayout_ledger_lines(&mut self) {
+        if ledger_layout_of(self.worker.as_ref()).is_some() {
+            self.lines = self.ledger_lines(&self.report);
+        }
+    }
+
     /// Whether the report takes Alt+N (Auto Column). help.tallysolutions.com/profit-and-loss-statement-tally/
     /// and help.tallysolutions.com/balance-sheet-tally/: "Alt+N (Auto Column)" (round s39 on the
     /// profit and loss, s41 on the trial balance and balance sheet, s42 on a group's drill).
@@ -1048,6 +1149,7 @@ impl ReportViewScreen {
             self.look(),
             Look::Mock(mock::Mock::ProfitLoss | mock::Mock::Trial) | Look::BalanceSheet
         ) || self.group_of_drill().is_some()
+            || self.ledger_summary()
     }
 
     /// The group of a group summary or group ledgers report (a group's drill), whose Auto Column
@@ -1231,6 +1333,7 @@ impl ReportViewScreen {
             KeyCmd::EditPeriod => self.open_period_editor(),
             KeyCmd::ChooseType => self.types.wanted = true,
             KeyCmd::AutoColumn => self.auto_column.wanted = true,
+            KeyCmd::Configure => self.configure.wanted = true,
             KeyCmd::ApplyPeriod => self.apply_period_edit(),
             KeyCmd::CancelPeriod => self.cancel_period_edit(),
             KeyCmd::Export => self.export_wanted = true,
@@ -1391,6 +1494,7 @@ impl ReportViewScreen {
         self.draw_period_editor(ui);
         self.draw_type_list(ui);
         self.draw_auto_column(ui);
+        self.draw_configure(ui);
     }
 
     fn take_head_clicks(&mut self, clicks: HeadClicks) {
@@ -2013,11 +2117,80 @@ fn breakup_periods(params: &ReportParams) -> Option<Result<Vec<ledgerly_core::Pe
     }
 }
 
+/// The layout of a ledger's report (rounds s44, s56, s57).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum LedgerLayout {
+    /// The Ledger Monthly Summary: a row per month.
+    Monthly,
+    /// The summary with Auto Column, Quarterly: a column per quarter, then the engine's Total.
+    Quarterly,
+    /// The Daily Breakup of Ledger: a row per day.
+    Daily,
+}
+
+/// The summary layout `params` asks of a ledger's report, or `None` for its vouchers in one
+/// column and for any other report. Quarters and days are recognised exactly as the engine
+/// recognises them: the period's own, in order.
+pub(super) fn ledger_layout(params: &ReportParams) -> Option<LedgerLayout> {
+    if !matches!(params.kind, ReportKind::LedgerVouchers(_)) {
+        return None;
+    }
+    match &params.columns {
+        ledgerly_api::ColumnSpec::Monthly => Some(LedgerLayout::Monthly),
+        ledgerly_api::ColumnSpec::Single => None,
+        ledgerly_api::ColumnSpec::Comparative(periods) => {
+            // The engine takes days first, so a one-day period reads as days.
+            if ledgerly_api::day_periods(params.period).is_ok_and(|days| *periods == days) {
+                return Some(LedgerLayout::Daily);
+            }
+            let quarters = ledgerly_core::FinancialYear::containing(params.period.from())
+                .ok()
+                .and_then(|fy| ledgerly_api::quarter_periods(params.period, fy).ok());
+            (quarters.as_ref() == Some(periods)).then_some(LedgerLayout::Quarterly)
+        }
+    }
+}
+
+/// A line under a Daily Breakup naming `extreme` and every day that closed on it, with the day
+/// labels the breakup's own rows carry (round s57).
+fn extreme_row(
+    name: &str,
+    extreme: &ledgerly_api::BalanceExtreme,
+    report: &ViewReport,
+) -> Option<ViewRow> {
+    let days = ledgerly_api::day_periods(report.params.period).ok()?;
+    let labels = extreme
+        .days
+        .iter()
+        .map(|day| {
+            let at = days.iter().position(|p| p.from() == *day)?;
+            report.rows.get(at + 1).map(|r| r.label.clone())
+        })
+        .collect::<Option<Vec<_>>>()?;
+    Some(ViewRow {
+        key: None,
+        label: format!("{name} · {}", labels.join(", ")),
+        depth: 0,
+        kind: ViewRowKind::Text,
+        cells: vec![
+            ViewCell::Empty,
+            ViewCell::Empty,
+            ViewCell::Amount(extreme.balance),
+        ],
+    })
+}
+
+fn ledger_layout_of(run: Option<&WorkerRun>) -> Option<LedgerLayout> {
+    ledger_layout(&run?.engine)
+}
+
 /// The ledger keys a report takes: F6 (Monthly, round s44) and Ctrl+F6 (Daily, round s56).
 #[derive(Debug, Clone, Copy)]
 pub(super) struct LedgerKeys {
     pub(super) monthly: bool,
     pub(super) daily: bool,
+    /// F12 sets an option of the report (round s57).
+    pub(super) configure: bool,
 }
 
 fn read_keys(
@@ -2027,7 +2200,11 @@ fn read_keys(
     auto_column: bool,
     ledger: LedgerKeys,
 ) -> Vec<KeyCmd> {
-    let LedgerKeys { monthly, daily } = ledger;
+    let LedgerKeys {
+        monthly,
+        daily,
+        configure,
+    } = ledger;
     let mut out = Vec::new();
     ctx.input_mut(|i| {
         if editing {
@@ -2080,6 +2257,9 @@ fn read_keys(
         if monthly && i.consume_key(Modifiers::NONE, Key::F6) {
             out.push(KeyCmd::Monthly);
         }
+        if configure && i.consume_key(Modifiers::NONE, Key::F12) {
+            out.push(KeyCmd::Configure);
+        }
         for (modifiers, key, cmd) in table {
             if i.consume_key(modifiers, key) {
                 out.push(cmd);
@@ -2094,6 +2274,7 @@ impl Screen for ReportViewScreen {
         if self.period_edit.is_some()
             || self.types.is_open()
             || self.auto_column.is_open()
+            || self.configure.is_open()
             || self.print.preview().is_some()
         {
             return None;
@@ -2134,20 +2315,12 @@ impl Screen for ReportViewScreen {
 
     fn crumb(&self, tr: &crate::i18n::Tr) -> String {
         // Round s56: the mock's crumbs for a ledger's summary and breakup
-        // (`balance-sheet.ledger-monthly`, `.ledger-daily`).
-        match self.worker.as_ref().map(|run| &run.engine.columns) {
-            Some(ledgerly_api::ColumnSpec::Monthly) if self.has_daily() => {
-                tr.lit("Monthly summary")
-            }
-            Some(ledgerly_api::ColumnSpec::Comparative(_))
-                if self
-                    .worker
-                    .as_ref()
-                    .is_some_and(|run| breakup_periods(&run.engine).is_some()) =>
-            {
-                tr.lit("Daily breakup")
-            }
-            Some(_) | None => self.title(tr),
+        // (`balance-sheet.ledger-monthly`, `.ledger-daily`); round s57: the quarters are the
+        // summary too (`balance-sheet.ledger-quarterly`).
+        match ledger_layout_of(self.worker.as_ref()) {
+            Some(LedgerLayout::Monthly | LedgerLayout::Quarterly) => tr.lit("Monthly summary"),
+            Some(LedgerLayout::Daily) => tr.lit("Daily breakup"),
+            None => self.title(tr),
         }
     }
 
@@ -2302,8 +2475,13 @@ impl Screen for ReportViewScreen {
                     .then(|| KeyHint::new("Ctrl+F6", crate::i18n::lit("Daily"))),
             )
             .chain(
-                self.group_of_drill()
-                    .map(|_| KeyHint::new("Alt+N", crate::i18n::lit("Auto Column"))),
+                (self.group_of_drill().is_some() || self.ledger_summary())
+                    .then(|| KeyHint::new("Alt+N", crate::i18n::lit("Auto Column"))),
+            )
+            // Mock `balance-sheet.ledger-quarterly` and `.ledger-daily`: F12 Configure (round s57).
+            .chain(
+                self.config_option()
+                    .map(|_| KeyHint::new("F12", crate::i18n::lit("Configure"))),
             )
             .chain([
                 KeyHint::new("Ctrl+E", crate::i18n::lit("Export")),
@@ -2318,7 +2496,8 @@ impl Screen for ReportViewScreen {
         self.poll_export();
         self.follow_side(ctx);
         self.types.open(ctx.books.as_ref());
-        self.auto_column.open();
+        self.auto_column.open(self.ledger_summary());
+        self.configure.open(self.config_option());
         let mut action = ScreenAction::Stay;
         // Ctrl+Enter alters the ledger (index.html:1620) when the cursor is not on a voucher;
         // taken before the table reads Enter. On a voucher it opens it for display.

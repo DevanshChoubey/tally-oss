@@ -618,9 +618,31 @@ fn wide_width(report: &ViewReport) -> f32 {
     if super::mock::is_paired(&report.columns) {
         WIDE_LABEL + WIDE_FIGURE * f32_of(report.columns.len())
     } else if report.columns.len() > 1 && figures_only(report) {
-        WIDE_LABEL + NARROW_FIGURE * f32_of(report.columns.len())
+        // The figure columns share one width, so the widest heading sets it for all.
+        let figure = report
+            .columns
+            .iter()
+            .map(|label| figure_width(label))
+            .fold(NARROW_FIGURE, f32::max);
+        WIDE_LABEL + figure * f32_of(report.columns.len())
     } else {
         0.0
+    }
+}
+
+/// Width of a column headed by a period, "01-Apr-2026 to 30-Jun-2026" (a quarter, round s57): the
+/// mock's `balance-sheet.ledger-quarterly` gives it 220 px, as this does, so the heading and a
+/// side-tagged balance in lakhs stay whole.
+const RANGE_FIGURE: f32 = 220.0;
+
+/// The width a figure column headed `label` needs in a table that scrolls sideways: a period's
+/// range needs [`RANGE_FIGURE`], any other heading (a month, a day) [`NARROW_FIGURE`]. The table's
+/// figure columns all take the widest of these.
+fn figure_width(label: &str) -> f32 {
+    if label.contains(" to ") {
+        RANGE_FIGURE
+    } else {
+        NARROW_FIGURE
     }
 }
 
@@ -937,8 +959,16 @@ impl Columns {
         let spans = if is_ledger_report(report) {
             ledger_spans(width, order.len())
         } else {
+            // Round s57: in a table that scrolls sideways a column headed by a period's range
+            // keeps the room `figure_width` gives it.
             let widest = if report.title == CHEQUE_REGISTER_TITLE {
                 COUNT_WIDTH
+            } else if wide_width(report) > 0.0 {
+                report
+                    .columns
+                    .iter()
+                    .map(|label| figure_width(label))
+                    .fold(FIGURE_WIDTH, f32::max)
             } else {
                 FIGURE_WIDTH
             };
@@ -1646,6 +1676,28 @@ mod s43_wide {
         assert!((wide_width(&report(30, figure.clone())) - 3_120.0).abs() < 0.5);
         assert!(wide_width(&report(1, figure)).abs() < 0.5);
         assert!(wide_width(&report(30, ViewCell::Text("x".to_owned()))).abs() < 0.5);
+    }
+
+    /// Round s57: quarters are headed by their range ("01-Apr-2026 to 30-Jun-2026"); each keeps
+    /// [`RANGE_FIGURE`], so neither the heading nor a balance such as "1,93,500.00 Dr" is cut.
+    #[test]
+    fn columns_headed_by_a_period_keep_room_for_the_range() {
+        let figure = ViewCell::Signed(ledgerly_core::Paise::new(350_000_000));
+        let mut quarters = report(4, figure);
+        quarters.columns = vec![
+            "01-Apr-2026 to 30-Jun-2026".to_owned(),
+            "01-Jul-2026 to 30-Sep-2026".to_owned(),
+            "01-Oct-2026 to 20-Nov-2026".to_owned(),
+            "Total".to_owned(),
+        ];
+        // derived: 240 + 4 x 220 (the figure columns share the widest's width).
+        assert!((wide_width(&quarters) - 1_120.0).abs() < 0.5);
+        // Each quarter is drawn at least that wide, not cut to the 170 px of a lone figure.
+        let cols = Columns::new(&quarters, wide_width(&quarters));
+        for col in cols.cols.iter().take(3) {
+            let ((from, to), _) = col.unwrap();
+            assert!(to - from >= RANGE_FIGURE - 0.5, "{} wide", to - from);
+        }
     }
 
     /// Round s44: a table that scrolls sideways keeps its label column at [`WIDE_LABEL`], as the

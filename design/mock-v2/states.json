@@ -3129,6 +3129,48 @@
    "description": "Ctrl+F6 on a month of the Ledger Monthly Summary (or on the ledger's vouchers): each day of the period with the Debit and Credit of its vouchers and the Closing Balance at its end, after the opening balance; Enter on a day opens its vouchers, Esc goes back."
   },
   {
+   "id": "balance-sheet.ledger-monthly-auto-column",
+   "kind": "happy",
+   "hash": "screen=balance-sheet&state=ledger-monthly-auto-column",
+   "title": "Ledger Monthly Summary, Auto Column",
+   "description": "Alt+N on the Ledger Monthly Summary asks for the columns: None (the months) or Quarterly."
+  },
+  {
+   "id": "balance-sheet.ledger-quarterly",
+   "kind": "happy",
+   "hash": "screen=balance-sheet&state=ledger-quarterly",
+   "title": "Ledger Monthly Summary, Quarterly",
+   "description": "Auto Column Quarterly: the ledger's Closing Balance at the end of each quarter of the period, side by side; F12 offers Show Total Column."
+  },
+  {
+   "id": "balance-sheet.ledger-quarterly-configure",
+   "kind": "happy",
+   "hash": "screen=balance-sheet&state=ledger-quarterly-configure",
+   "title": "Ledger Monthly Summary, Show Total Column",
+   "description": "F12 on the quarterly summary asks Show Total Column: No or Yes."
+  },
+  {
+   "id": "balance-sheet.ledger-quarterly-total",
+   "kind": "happy",
+   "hash": "screen=balance-sheet&state=ledger-quarterly-total",
+   "title": "Ledger Monthly Summary, Quarterly with Total",
+   "description": "Show Total Column set to Yes: a Total column, the total of the quarters' Closing Balances, after them."
+  },
+  {
+   "id": "balance-sheet.ledger-daily-configure",
+   "kind": "happy",
+   "hash": "screen=balance-sheet&state=ledger-daily-configure",
+   "title": "Daily Breakup, Show Highest Balance & Lowest Balance",
+   "description": "F12 on the Daily Breakup of Ledger asks Show Highest Balance & Lowest Balance: No or Yes."
+  },
+  {
+   "id": "balance-sheet.ledger-daily-highlow",
+   "kind": "happy",
+   "hash": "screen=balance-sheet&state=ledger-daily-highlow",
+   "title": "Daily Breakup, highest and lowest balance",
+   "description": "Show Highest Balance & Lowest Balance set to Yes: under the days, the highest and the lowest day's Closing Balance, each with every day that closed on it."
+  },
+  {
    "id": "balance-sheet.group-auto-column",
    "kind": "happy",
    "hash": "screen=balance-sheet&state=group-auto-column&g=debtors",

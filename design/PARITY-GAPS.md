@@ -1097,11 +1097,68 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   `w2_report_table_look::a_long_name_in_a_table_that_scrolls_sideways_wraps_onto_a_second_line`,
   seen failing: `s47-seen-failing/app-wrap.txt`). A table that fits the card still cuts a long
   label with "..." and shows it whole on hover, as before.
-- **FIX** the Ledger Monthly Summary's Auto Column (Quarterly closing balances side by side),
-  Show Total Column and Show Closing Balance (F12), named on the Cash/Bank Book page and the
-  Accounting FAQ (read 2026-12-07): our own features, not built yet; so is opening it from the
-  Cash/Bank Summary, and the Daily Breakup's F12 Show Highest Balance & Lowest Balance (the
-  Cash/Bank Book page, read 2026-12-08).
+- **FIXED (round s57)** the Ledger Monthly Summary's Auto Column, Quarterly, and Show Total
+  Column (mocks `balance-sheet.ledger-monthly-auto-column`, `.ledger-quarterly`,
+  `.ledger-quarterly-configure`, `.ledger-quarterly-total`). The Cash/Bank Book page
+  (<https://help.tallysolutions.com/cash-bank-book-tally/>, read 2026-12-08), "Compare Data Using
+  Cash/Bank Book": in the Ledger Monthly Summary "Press Alt+N (Auto Column) and select Quarterly";
+  the screen "displays the Closing Balance of both the quarters side-by-side"; "Set the Show Total
+  Column to Yes if you want the total of Closing Balances to appear in the report". The engine
+  lays out the period's own quarters, in order, as one column each holding the ledger's balance at
+  the quarter's end, then a Total column, the sum of those balances as the page words it
+  (`ledgerly_reports::ledger`, `build_quarterly_summary`; any other comparative list stays
+  Unsupported). Alt+N on the summary lists None (the months) and Quarterly; F12 on the quarters
+  sets Show Total Column (No to start), which shows or hides the engine's Total column; Enter on
+  the row opens the ledger's vouchers over the whole period. Ours, because the page is silent:
+  the one row, "Closing Balance" (the page names no other); the list's two choices (the page names
+  no other); No as the option's start. A one-day period's quarter is that day, so it reads as the
+  daily breakup (the same closing). Tests: `rp5_ledger::ledger_quarterly_summary_*`,
+  `::a_comparative_list_that_is_not_the_periods_quarters_is_still_refused` (a guard: passed before
+  and after), app `s41_tb_auto_column::quarterly_on_the_monthly_summary_*`,
+  `::alt_n_on_the_summary_lists_none_and_quarterly_and_f12_opens_the_option`. Seen failing:
+  `s57-seen-failing/reports-quarterly-highlow.txt`, `app-ledger-lines-knockout.txt`,
+  `app-alt-n-list-knockout.txt`. A column headed by a period's range ("01-Apr-2026 to
+  30-Jun-2026") keeps 220 px, and so do the figure columns beside it, when the table scrolls sideways (as the mock gives the quarter), so
+  neither the heading nor a balance such as "1,93,500.00 Dr" is cut; the quarterly profit and loss,
+  trial balance and balance sheet, headed the same way, gain the same room (`generic.rs`
+  `figure_width`; test `s43_wide::columns_headed_by_a_period_keep_room_for_the_range`). The crumb
+  stays "Monthly summary" (`::the_quarterly_summary_reads_as_the_mocks_crumb`). Both seen failing:
+  `s57-seen-failing/app-range-width-and-crumb-knockout.txt` and, for the drawn span,
+  `app-range-span-knockout.txt`. Changed input of an existing test:
+  `rp5_ledger::comparative_filter_and_exceptions_are_unsupported` asked for `Comparative([April])`
+  to be refused; over April that list is now April's one quarter, the quarterly summary, so the
+  refused list is 1 to 15 April and a new assertion checks April alone lays out as the quarters.
+- **FIXED (round s57)** the Daily Breakup's F12 Show Highest Balance & Lowest Balance (mocks
+  `balance-sheet.ledger-daily-configure`, `.ledger-daily-highlow`). The Cash/Bank Book page (read
+  2026-12-08), "Daily Breakup of Ledgers": "Press F12 (Configure) in the Daily Breakup of Ledger
+  screen and set Show Highest Balance & Lowest Balance to Yes, to see the highest or lowest cash
+  balance recorded in the month". The engine reads them from the breakup it answers
+  (`ledgerly_reports::ledger::highest_and_lowest`), in the same background answer, so they never
+  sit over other days (a new period brings its own; test
+  `s41_tb_auto_column::the_highest_and_lowest_follow_a_new_period_and_never_show_over_another`,
+  seen failing with the answer's pair not taken: `s57-seen-failing/app-extremes-follow-knockout.txt`).
+  Ours, because the page is silent on the display and the ranking: two lines under the days,
+  "Highest Balance" and "Lowest Balance", each with the balance and every day that closed on it
+  (a tie names them all, never one picked); balances rank by signed value, a debit above a credit
+  (the page shows a credit cash balance in red, as a negative one); the opening balance is not a
+  day. Tests `rp5_ledger::the_daily_breakups_highest_and_lowest_balance_name_every_day_that_holds_them`,
+  `::a_credit_balance_is_lower_than_any_debit_balance`,
+  `::highest_and_lowest_are_refused_on_any_report_but_a_daily_breakup`, app
+  `::the_daily_breakup_shows_the_highest_and_lowest_balance_when_set`.
+- **DELIBERATE** Show Closing Balance (F12) on the Ledger Monthly Summary: the Cash/Bank Book page
+  (read 2026-12-08) says to set it to Yes to see "what amount is left in your account at the end of
+  a given period", and gives no start value. Our summary always shows each month's Closing
+  Balance, which is what the option shows; an option that hid it would hide the figure the screen
+  is for, and its start value would be a guess.
+- **NOT BUILT** the Cash/Bank Book (the Cash/Bank Summary screen), and opening the Ledger Monthly
+  Summary from it. The TallyPrime pages read on 2026-12-08 (the Cash/Bank Book page and the
+  Accounting FAQ, <https://help.tallysolutions.com/accounting-faq/>: "Cash/Bank Book > select the
+  required ledger and press Enter") name the screen and its drill, but not which ledgers it lists
+  (whether Bank OD accounts are in it) or its columns; the Tally.ERP 9 page
+  (<https://help.tallysolutions.com/article/Tally.ERP9/Reports/Display_Registers_Ledgers/Display_Cash_Bank_Summary.htm>,
+  read 2026-12-08) names its F12 options (Show Opening Balances, Show transactions, Show Closing
+  Balances, Nett transactions only) and nothing more. Missing source: the ledgers and columns of
+  the summary.
 - **FIXED (round s56)** Ctrl+F6 (Daily), the Daily Breakup of Ledger (mock
   `balance-sheet.ledger-daily`). The Cash/Bank Book page
   (<https://help.tallysolutions.com/cash-bank-book-tally/>, read 2026-12-08), "Daily Breakup of
@@ -1445,9 +1502,17 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   the generation file's `"1.1"`). Which rows Space marks for cancellation is Ledgerly's own: the
   product's pending-cancellation list comes from vouchers cancelled in it, which these books keep
   as recorded events instead; with nothing marked, Ctrl+E never lines up a cancellation.
-- **FIX** the export is not recorded, so the e-Invoice report has no Exported section (the product
-  lists exported vouchers there, "For IRN generation", same page): an exported invoice stays under
-  Pending until its IRN is recorded (Ctrl+O or Alt+S).
+- **NOT BUILT** (round s57, was FIX) the export is not recorded, so the e-Invoice report has no
+  Exported section (the product lists exported vouchers there, "For IRN generation", same page): an
+  exported invoice stays under Pending until its IRN is recorded (Ctrl+O or Alt+S). Re-read on
+  2026-12-08: the e-Invoice report page
+  (<https://help.tallysolutions.com/how-to-view-e-invoice-report-and-get-irn-information-tallyhelp/>)
+  says only that transactions "successfully sent to IRP for IRN generation or cancellation" appear
+  in Exported, and that Get IRN Info "updates the vouchers in sections like Pending, Exported, or
+  Rejected"; neither it nor the offline page says when a voucher leaves Exported (once its IRN is
+  recorded, when it is altered after the export, or when it is exported again) or whether it shows
+  under Pending too meanwhile. A section that kept or dropped a voucher at a guessed moment would
+  misstate what is left to do. Missing source: when a voucher leaves Exported.
 - **DELIBERATE** the sample GSTIN is synthetic and the rule pack reads "2026.1-slabs".
 - **DELIBERATE (round s32, was FIX)** the save toast has no Undo Ctrl+Z: the product keeps no undo
   of a saved voucher. It opens the previously saved one with Page Up, cancels it with Alt+X and
@@ -1933,9 +1998,17 @@ Credit (`ledgerly_reports::print_text` places the engine's figures only).
 - **FIX** printing to a device on Windows: there is no `lp` to ask, so the card says to save the PDF
   and print it from its viewer. Sending a PDF to a chosen Windows printer needs a PDF renderer we do
   not have.
-- **FIX** a voucher of any other kind than sales, credit note, debit note, payment, receipt, journal,
-  contra and purchase (memorandum and cancelled vouchers, an optional credit or debit note and an
-  optional accounting voucher answer Unsupported with the reason).
+- **NOT BUILT** (round s57, was FIX) a voucher of any other kind than sales, credit note, debit
+  note, payment, receipt, journal, contra and purchase (memorandum and cancelled vouchers, an
+  optional credit or debit note and an optional accounting voucher answer Unsupported with the
+  reason). Re-read on 2026-12-08: the print page
+  (<https://help.tallysolutions.com/print-invoices-reports/>) names one rule, "If the voucher is
+  marked as optional, then it will get printed as a Proforma Invoice", under printing an invoice
+  (built for the optional sale); the Printing FAQ (<https://help.tallysolutions.com/printing-faqs/>)
+  says nothing of memorandum, cancelled or optional vouchers; the Print Documents page
+  (<https://help.tallysolutions.com/print-documents/>) names a "Cancelled" watermark only as a
+  template customisation. No page says what title or layout these vouchers print under, and a
+  guessed title would mislabel a document. Missing source.
 - **FIXED (round s56)** an optional sale prints as a Proforma Invoice: "If the voucher is marked as
   optional, then it will get printed as a Proforma Invoice"
   (<https://help.tallysolutions.com/print-invoices-reports/>, read 2026-12-08). The page is the tax
@@ -3134,7 +3207,7 @@ Open, with the reason:
 - **NOT BUILT** the e-invoice report (the e-Invoice screen and `ledgerly edoc report`) has the five
   sections Missing/Invalid Information, Pending, Mismatch, IRN Generated and IRN Cancelled, and no
   Uncertain, Rejected or User-Excluded section (Ledgerly records no upload attempt or exclusion);
-  the Exported section is a FIX (round s48, above).
+  the Exported section is NOT BUILT (round s48, relabelled round s57, above).
 - **FIX** debit note (DBN) e-invoice JSON: a debit note in these books is the purchase-side
   document, and a debit note raised by the seller on a buyer is not computed by voucher tax.
   Round s32 audit: our own feature, not a missing source; it waits for a round.

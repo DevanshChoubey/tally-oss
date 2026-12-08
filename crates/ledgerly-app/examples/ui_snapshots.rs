@@ -4879,6 +4879,35 @@ fn debtors_ledger(state: &'static str) -> Shot {
         .expect("Shree Ganesh Traders", None)
 }
 
+/// The Ledger Monthly Summary of [`debtors_ledger`] (F6, round s44).
+fn ledger_summary(state: &'static str) -> Shot {
+    debtors_ledger(state)
+        .press(&[(Key::F6, NONE)])
+        .wait(30)
+        .expect("Ledger Monthly Summary: Shree Ganesh Traders", None)
+}
+
+/// [`ledger_summary`] with Auto Column, Quarterly (round s57).
+fn ledger_quarterly(state: &'static str) -> Shot {
+    ledger_summary(state)
+        .press(&[(Key::N, Modifiers::ALT)])
+        .press(&[(Key::ArrowDown, NONE), (Key::Enter, NONE)])
+        .wait(30)
+        .expect(
+            "Ledger Monthly Summary: Shree Ganesh Traders",
+            Some("Closing Balance"),
+        )
+}
+
+/// The Daily Breakup of November from [`ledger_summary`] (Ctrl+F6, round s56).
+fn ledger_daily(state: &'static str) -> Shot {
+    ledger_summary(state)
+        .seek("Nov 2026")
+        .press(&[(Key::F6, Modifiers::COMMAND)])
+        .wait(30)
+        .expect("Daily Breakup of Ledger: Shree Ganesh Traders", None)
+}
+
 /// The label of the voucher the mock's `balance-sheet.voucher` opens.
 const DEBTORS_VOUCHER_ROW: &str = "SI/0412";
 
@@ -5528,6 +5557,21 @@ fn light_shots() -> Vec<Shot> {
             .press(&[(Key::F6, Modifiers::COMMAND)])
             .wait(30)
             .expect("Daily Breakup of Ledger: Shree Ganesh Traders", None),
+        // Round s57: Alt+N on the summary (None or Quarterly), the quarters, F12 Show Total Column.
+        ledger_summary("balance-sheet.ledger-monthly-auto-column")
+            .press(&[(Key::N, Modifiers::ALT)]),
+        ledger_quarterly("balance-sheet.ledger-quarterly"),
+        ledger_quarterly("balance-sheet.ledger-quarterly-configure").press(&[(Key::F12, NONE)]),
+        ledger_quarterly("balance-sheet.ledger-quarterly-total")
+            .press(&[(Key::F12, NONE)])
+            .press(&[(Key::ArrowDown, NONE), (Key::Enter, NONE)])
+            .wait(30),
+        // Round s57: F12 on the daily breakup, Show Highest Balance & Lowest Balance.
+        ledger_daily("balance-sheet.ledger-daily-configure").press(&[(Key::F12, NONE)]),
+        ledger_daily("balance-sheet.ledger-daily-highlow")
+            .press(&[(Key::F12, NONE)])
+            .press(&[(Key::ArrowDown, NONE), (Key::Enter, NONE)])
+            .wait(30),
         shot("day-book.default", &[(Key::D, NONE)]),
         // Round s32: Enter on the day book's last voucher, JV/0032, opens it in alteration mode.
         shot(

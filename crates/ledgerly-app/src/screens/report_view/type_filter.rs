@@ -98,7 +98,7 @@ impl ReportViewScreen {
     /// The keys of this frame. While the list of types is open they are the list's, and Esc
     /// closes it and leaves the report as it was.
     pub(super) fn take_keys(&mut self, ctx: &egui::Context) -> Vec<KeyCmd> {
-        if !self.types.is_open() && !self.auto_column.is_open() {
+        if !self.types.is_open() && !self.auto_column.is_open() && !self.configure.is_open() {
             return read_keys(
                 ctx,
                 self.period_edit.is_some(),
@@ -107,12 +107,14 @@ impl ReportViewScreen {
                 super::LedgerKeys {
                     monthly: self.ledger_of_vouchers().is_some(),
                     daily: self.has_daily(),
+                    configure: self.config_option().is_some(),
                 },
             );
         }
         if ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
             self.types.list = None;
             self.auto_column.close();
+            self.configure.close();
         }
         Vec::new()
     }

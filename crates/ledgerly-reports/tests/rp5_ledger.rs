@@ -449,11 +449,17 @@ fn comparative_filter_and_exceptions_are_unsupported() {
     let base = lv_params(CASH, date!(2026 - 04 - 01), date!(2026 - 04 - 30));
     let mut comparative = base.clone();
     // Round s44: Monthly is the Ledger Monthly Summary (tests below); comparative columns stay
-    // unsupported.
-    comparative.columns = ColumnSpec::Comparative(vec![base.period]);
+    // unsupported. Round s57: the period's own quarters are the summary's Auto Column (Quarterly),
+    // and April alone is its one quarter clipped, so the refused list is now half of April.
+    comparative.columns = ColumnSpec::Comparative(vec![
+        Period::new(date!(2026 - 04 - 01), date!(2026 - 04 - 15)).unwrap(),
+    ]);
     assert!(
         unsupported_what(ledger_vouchers(&b, &comparative, LedgerId(CASH))).contains("columns")
     );
+    let mut quarter = base.clone();
+    quarter.columns = ColumnSpec::Comparative(vec![base.period]);
+    assert_eq!(lv(&b, &quarter, CASH).rows[0].label, "Closing Balance");
     let mut filtered = base.clone();
     filtered.filter.voucher_types.push(VoucherTypeId(JOURNAL));
     assert!(unsupported_what(ledger_vouchers(&b, &filtered, LedgerId(CASH))).contains("filters"));
@@ -931,5 +937,129 @@ fn daily_breakup_refuses_days_that_do_not_cover_the_period_in_order() {
             Outcome::Unsupported(u) => assert!(u.what.contains("columns"), "{case}: {u:?}"),
             Outcome::Value(r) => panic!("{case}: laid out as {:?}", r.title),
         }
+    }
+}
+
+// Round s57: the Ledger Monthly Summary's Auto Column (Quarterly) and Show Total Column, and the
+// Daily Breakup's Show Highest Balance & Lowest Balance. Source, read 2026-12-08: the Cash/Bank
+// Book page (help.tallysolutions.com/cash-bank-book-tally/): "Press Alt+N (Auto Column) and select
+// Quarterly"; "Set the Show Total Column to Yes if you want the total of Closing Balances to appear
+// in the report"; the summary "displays the Closing Balance of both the quarters side-by-side";
+// in the Daily Breakup of Ledger, F12 "Show Highest Balance & Lowest Balance" shows "the highest or
+// lowest cash balance recorded in the month".
+
+fn quarterly_books() -> Books {
+    let mut b = cash_books_may();
+    regular(&mut b, 5, date!(2026 - 07 - 10), CASH, SALES, rs(400));
+    b
+}
+
+fn quarter_params(from: Date, to: Date, periods: Vec<Period>) -> ReportParams {
+    let mut p = lv_params(CASH, from, to);
+    p.columns = ColumnSpec::Comparative(periods);
+    p
+}
+
+#[test]
+fn ledger_quarterly_summary_shows_each_quarters_closing_balance_side_by_side_and_their_total() {
+    let (from, to) = (date!(2026 - 04 - 01), date!(2026 - 07 - 31));
+    let quarters = vec![
+        Period::new(date!(2026 - 04 - 01), date!(2026 - 06 - 30)).unwrap(),
+        Period::new(date!(2026 - 07 - 01), date!(2026 - 07 - 31)).unwrap(),
+    ];
+    let p = quarter_params(from, to, quarters.clone());
+    let r = lv(&quarterly_books(), &p, CASH);
+    assert_eq!(r.title, "Ledger Monthly Summary: Cash");
+    // One column per quarter, then the total.
+    assert_eq!(
+        r.columns.iter().map(|c| c.period).collect::<Vec<_>>(),
+        vec![Some(quarters[0]), Some(quarters[1]), None]
+    );
+    assert_eq!(r.columns[2].label, "Total");
+    // provenance: derived. Opening Dr 1,000; April +500 -200 +50 = Dr 1,350; 15 May -1,500 =
+    // Cr 150 at 30 Jun. 10 Jul +400: Dr 250 at 31 Jul. Total of the closing balances, as the page
+    // words it: -150 + 250 = Dr 100.
+    assert_eq!(r.rows.len(), 1);
+    assert_eq!(r.rows[0].label, "Closing Balance");
+    assert_eq!(r.rows[0].key, Some(DrillKey::Ledger(LedgerId(CASH))));
+    assert_eq!(
+        r.rows[0].cells.iter().map(amount).collect::<Vec<_>>(),
+        vec![
+            Some(SignedAmount::cr(rs(150))),
+            Some(SignedAmount::dr(rs(250))),
+            Some(SignedAmount::dr(rs(100))),
+        ]
+    );
+}
+
+#[test]
+fn a_comparative_list_that_is_not_the_periods_quarters_is_still_refused() {
+    // provenance: derived. Only the period's own quarters (or days) in order are laid out.
+    let (from, to) = (date!(2026 - 04 - 01), date!(2026 - 07 - 31));
+    let q1 = Period::new(date!(2026 - 04 - 01), date!(2026 - 06 - 30)).unwrap();
+    let q2 = Period::new(date!(2026 - 07 - 01), date!(2026 - 07 - 31)).unwrap();
+    for (case, list) in [("reversed", vec![q2, q1]), ("short", vec![q1])] {
+        let p = quarter_params(from, to, list);
+        match ledger_vouchers(&quarterly_books(), &p, LedgerId(CASH)).unwrap() {
+            Outcome::Unsupported(u) => assert!(u.what.contains("columns"), "{case}: {u:?}"),
+            Outcome::Value(r) => panic!("{case}: laid out as {:?}", r.title),
+        }
+    }
+}
+
+#[test]
+fn the_daily_breakups_highest_and_lowest_balance_name_every_day_that_holds_them() {
+    use ledgerly_reports::ledger::highest_and_lowest;
+    let (from, to) = (date!(2026 - 04 - 04), date!(2026 - 04 - 10));
+    let r = lv(&cash_books(), &daily_params(from, to, days(from, to)), CASH);
+    let Outcome::Value(x) = highest_and_lowest(&r).unwrap() else {
+        panic!("refused");
+    };
+    // provenance: derived. Day closings: 4 Apr Dr 1,000; 5 to 9 Apr Dr 1,500; 10 Apr Dr 1,300.
+    assert_eq!(x.highest.balance, SignedAmount::dr(rs(1_500)));
+    assert_eq!(
+        x.highest.days,
+        vec![
+            date!(2026 - 04 - 05),
+            date!(2026 - 04 - 06),
+            date!(2026 - 04 - 07),
+            date!(2026 - 04 - 08),
+            date!(2026 - 04 - 09),
+        ]
+    );
+    assert_eq!(x.lowest.balance, SignedAmount::dr(rs(1_000)));
+    assert_eq!(x.lowest.days, vec![date!(2026 - 04 - 04)]);
+}
+
+#[test]
+fn a_credit_balance_is_lower_than_any_debit_balance() {
+    use ledgerly_reports::ledger::highest_and_lowest;
+    let (from, to) = (date!(2026 - 05 - 14), date!(2026 - 05 - 16));
+    let r = lv(
+        &cash_books_may(),
+        &daily_params(from, to, days(from, to)),
+        CASH,
+    );
+    let Outcome::Value(x) = highest_and_lowest(&r).unwrap() else {
+        panic!("refused");
+    };
+    // provenance: derived. 14 May Dr 1,350; 15 May 1,350 - 1,500 = Cr 150; 16 May Cr 150. A
+    // credit cash balance is a negative one (the page shows it in red), so it ranks lowest.
+    assert_eq!(x.highest.balance, SignedAmount::dr(rs(1_350)));
+    assert_eq!(x.highest.days, vec![date!(2026 - 05 - 14)]);
+    assert_eq!(x.lowest.balance, SignedAmount::cr(rs(150)));
+    assert_eq!(
+        x.lowest.days,
+        vec![date!(2026 - 05 - 15), date!(2026 - 05 - 16)]
+    );
+}
+
+#[test]
+fn highest_and_lowest_are_refused_on_any_report_but_a_daily_breakup() {
+    use ledgerly_reports::ledger::highest_and_lowest;
+    let monthly = monthly(&cash_books(), date!(2026 - 04 - 01), date!(2026 - 04 - 30));
+    match highest_and_lowest(&monthly).unwrap() {
+        Outcome::Unsupported(u) => assert!(u.reason.contains("Daily Breakup"), "{u:?}"),
+        Outcome::Value(x) => panic!("answered on a monthly summary: {x:?}"),
     }
 }
