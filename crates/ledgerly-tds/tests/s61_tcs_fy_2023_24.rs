@@ -182,10 +182,10 @@ fn a_certificate_cannot_lower_a_2023_24_receipt() {
         from: date!(2023 - 04 - 01),
         to: date!(2024 - 03 - 31),
     });
-    assert!(matches!(
-        collect_tcs_on_receipt(&i),
-        Ok(Outcome::Unsupported(_))
-    ));
+    match collect_tcs_on_receipt(&i) {
+        Ok(Outcome::Unsupported(u)) => assert!(u.reason.contains("1-10-2024"), "{}", u.reason),
+        other => panic!("{other:?}"),
+    }
 }
 
 #[test]

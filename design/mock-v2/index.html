@@ -2869,7 +2869,7 @@ const TDS_PAYMENTS=[['PY/0001','05-09-2026','01-08-2026','31-08-2026',R(900),'05
    voucher entry screen's Mode field lists them, and the instrument number and date
    (help.tallysolutions.com/record-payment-transactions/, read 2026-12-06). No type is assumed. */
 function modeFields(mode){return `<div class="fld"><label>Transaction type</label><input aria-label="Transaction type" value="${mode}"><span class="hint">Cheque, NEFT, RTGS, IMPS, UPI, Card or Other</span></div><div class="fld"><label>Inst No.</label><input aria-label="Inst No." value=""></div><div class="fld"><label>Inst date</label><input aria-label="Inst date" value=""><span class="hint">dd-mm-yyyy</span></div>`}
-function tdsTabs(st){const t=st==='payment'||st==='payment-no-mode'?2:st==='return'||st==='return-abroad'||st.startsWith('statement')?3:st==='details'||st==='role'||st.startsWith('tcs-')?4:st==='challans'||st==='challan-reconcile'?5:1;
+function tdsTabs(st){const t=st==='payment'||st==='payment-no-mode'?2:st==='return'||st==='return-abroad'||st.startsWith('statement')?3:st==='details'||st==='role'||st==='role-specified'||st.startsWith('tcs-')?4:st==='challans'||st==='challan-reconcile'?5:1;
   return `<div class="tabs" role="tablist">${[['Outstandings','outstandings'],['Stat payment','payment'],['Quarterly return','return'],['Company and ledgers','details'],['Challans','challans']].map(([n,s],i)=>`<button role="tab" aria-selected="${t===i+1}" data-go="${hashFor('tds',s)}">${n} ${kb(String(i+1))}</button>`).join('')}</div>`}
 SCREENS.tds={title:'TDS and TCS',default:'outstandings',
  render(st){
@@ -2946,10 +2946,14 @@ SCREENS.tds={title:'TDS and TCS',default:'outstandings',
      ${plist('Sale of goods, TCS at receipt',['Not applicable','Collect at receipt','Buyer deducts TDS'],'Not applicable')}
      <p class="meta">For receipts up to 31-3-2025: the buyer's receipts collect TCS on the part of the year's receipts above ₹50 lakh, unless the buyer deducts TDS on the goods.</p>
      <div id="tds-nf">${plist('Specified person in 2024-25 (s.206CCA)',['Not answered','No','Yes'],'Not answered')}</div>
-     <p class="meta">For entries up to 31-3-2025: a party that did not file the preceding year's return in time, with TDS and TCS of ₹50,000 or more, is taxed at the higher rate. Its 2024-25 entries are refused until this is answered.</p></div>
+     <p class="meta">For entries up to 31-3-2025: a party that did not file the preceding year's return in time, with TDS and TCS of ₹50,000 or more, is taxed at the higher rate. Its 2024-25 entries are refused until this is answered.</p>
+     ${/* Round s61: TCS is built from 1-4-2023 (s.206CCA as it stood in 2023, wm.incometaxindia.gov.in/w/section-206cca-2,
+          read 2026-12-08), so the buyer form asks 2023-24 apart, as the TDS form does. */''}
+     ${plist('Specified person in 2023-24 (s.206CCA)',['Not answered','No','Yes'],'Not answered')}
+     <p class="meta">For entries from 1-4-2023 to 31-3-2024. Its 2023-24 entries are refused until this is answered.</p></div>
      <p class="meta" style="margin-top:10px">The ledger's declaration and lower-collection certificates are kept.</p>
      <div class="actions" style="margin-top:10px"><button class="btn primary">Save ${kb('Ctrl+A')}</button><button class="btn">Cancel ${kb('Esc')}</button></div></div></div>`}
-  if(st==='role'){
+  if(st==='role'||st==='role-specified'){
    return head+`<div class="grid g-main">${rolesTable(3)}
     <div class="card pad"><h2>TDS role: Deccan Civil Contractors</h2><div style="display:grid;gap:10px;margin-top:8px">
      ${plist('TDS role',['Not applicable','Deductee','Nature of payment','TDS duty ledger'],'Deductee')}
@@ -2958,6 +2962,11 @@ SCREENS.tds={title:'TDS and TCS',default:'outstandings',
      <p class="meta">The age is asked for interest paid by a bank: a senior citizen, sixty or more in the year, has a higher limit.</p>
      <div id="tds-nf">${plist('Specified person in 2024-25 (s.206AB)',['Not answered','No','Yes'],'Not answered')}</div>
      <p class="meta">For entries up to 31-3-2025: a party that did not file the preceding year's return in time, with TDS and TCS of ₹50,000 or more, is taxed at the higher rate. Its 2024-25 entries are refused until this is answered.</p>
+     ${/* Round s60: TDS on payments to residents is built from 1-4-2023 (s.206AB as it stood in 2023,
+          wm.incometaxindia.gov.in/w/section-206ab-2, read 2026-12-08). The buyer form asks the same for s.206CCA
+          (round s61). */''}
+     ${plist('Specified person in 2023-24 (s.206AB)',['Not answered','No','Yes'],st==='role-specified'?'Yes':'Not answered')}
+     <p class="meta">For entries from 1-4-2023 to 31-3-2024. Its 2023-24 entries are refused until this is answered.</p>
      ${plist('Tax treaty rate claimed',['Not answered','No','Yes'],'Not answered')}
      ${plist("Year's sums within the first surcharge threshold",['Not answered','No','Yes'],'Not answered')}
      ${/* Round s54: the band past the first threshold, Part II "Surcharge on income-tax" of the Finance (No. 2) Act 2024,
@@ -3024,8 +3033,8 @@ SCREENS.tds={title:'TDS and TCS',default:'outstandings',
   if(st==='tcs-role'&&k==='Ctrl+A'){toast('Saves the ledger\'s TCS role as an audited setting change (mock).');go(hashFor('tds','tcs-details'));return true}
   if(st==='tcs-details'&&k==='T'){go(hashFor('tds','details'));return true}
   if(st==='tcs-details'&&k==='Ctrl+A'){toast('Saves the TCS details as an audited setting change (mock).');return true}
-  if(st==='role'&&k==='Escape'){go(hashFor('tds','details'));return true}
-  if(st==='role'&&k==='Ctrl+A'){toast('Saves the ledger\'s TDS role as an audited setting change (mock).');go(hashFor('tds','details'));return true}
+  if((st==='role'||st==='role-specified')&&k==='Escape'){go(hashFor('tds','details'));return true}
+  if((st==='role'||st==='role-specified')&&k==='Ctrl+A'){toast('Saves the ledger\'s TDS role as an audited setting change (mock).');go(hashFor('tds','details'));return true}
   if(st==='return'&&k==='Ctrl+E'){go(hashFor('tds','statement'));return true}
   if(st==='return'&&k==='N'){go(hashFor('tds','return-abroad'));return true}
   if(st==='return-abroad'&&k==='N'){go(hashFor('tds','return'));return true}
@@ -3046,13 +3055,13 @@ SCREENS.tds={title:'TDS and TCS',default:'outstandings',
   return false},
  cmd(c){if(c==='tds-tax')toast('T switches between TDS and TCS.')},
  back(){return hashFor('home')},
- mount(st){if(st==='statement-27q'){const n=$('#tds-split')||$('.card.pad .actions');n&&n.scrollIntoView({block:'end'})}if(st==='role'||st==='tcs-role'){const n=$(st==='role'?'#tds-nr':'#tds-nf');n&&n.scrollIntoView({block:st==='role'?'end':'center'})}},
+ mount(st){if(st==='statement-27q'){const n=$('#tds-split')||$('.card.pad .actions');n&&n.scrollIntoView({block:'end'})}if(st==='role'||st==='tcs-role'||st==='role-specified'){const n=$(st==='role'?'#tds-nr':'#tds-nf');n&&n.scrollIntoView({block:st==='role'?'end':st==='role-specified'?'start':'center'})}},
  keys(st){if(st==='not-enabled')return [['','TDS and TCS'],['Ctrl+Enter','Record details'],['Esc','Back']];
   if(st==='payment'||st==='payment-no-mode')return [['','Stat payment'],['Tab','Next field'],['Ctrl+A','Post'],['1 2 3 4 5','Tabs'],['Esc','Back']];
   if(st==='details')return [['','TDS details'],['Tab','Next field'],['Enter','Alter role'],['Ctrl+A','Save'],['Esc','Back']];
   if(st==='tcs-details')return [['','TCS details'],['Tab','Next field'],['Enter','Alter role'],['Ctrl+A','Save'],['Esc','Back']];
   if(st==='tcs-role')return [['','TCS role'],['Tab','Next list'],['↑ ↓','Choose'],['Ctrl+A','Save'],['Esc','Cancel']];
-  if(st==='role')return [['','TDS role'],['Tab','Next list'],['↑ ↓','Choose'],['Ctrl+A','Save'],['Esc','Cancel']];
+  if(st==='role'||st==='role-specified')return [['','TDS role'],['Tab','Next list'],['↑ ↓','Choose'],['Ctrl+A','Save'],['Esc','Cancel']];
   if(st==='statement'||st==='statement-refused'||st==='statement-abroad'||st==='statement-27q')return [['','Statement file'],['Tab','Next field'],['Up/Down','Choose'],['Ctrl+A','Write the file'],['Esc','Cancel']];
   if(st==='return'||st==='statement-written')return [['','TDS and TCS'],['1 2 3 4 5','Tabs'],['Ctrl+E','Statement file'],['N','Non-residents'],['T','TDS or TCS'],['Esc','Back']];
   if(st==='return-abroad')return [['','TDS and TCS'],['1 2 3 4 5','Tabs'],['Ctrl+E','Statement file'],['N','Residents'],['Esc','Back']];

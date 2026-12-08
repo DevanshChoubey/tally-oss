@@ -1297,6 +1297,29 @@ impl TdsScreen {
                     TEXT_META,
                     tokens(ui).text_3,
                 );
+                // TDS on payments to residents (round s60) and TCS (round s61) are built from
+                // 1-4-2023: the 2023-24 answer is asked apart.
+                ui.add_space(10.0);
+                let at = all
+                    .iter()
+                    .position(|a| *a == f.pick.non_filer_2023_24)
+                    .unwrap_or(0);
+                let label = match self.tax {
+                    TaxKind::Tds => tr.t("tds.role.non_filer_tds_2023_24"),
+                    TaxKind::Tcs => tr.t("tds.role.non_filer_tcs_2023_24"),
+                };
+                if let Some(i) = plist(ui, &label, &names, at)
+                    && let Some(a) = all.get(i)
+                {
+                    clicked.push(Cmd::SetNonFiler2023(*a));
+                }
+                ui.add_space(4.0);
+                para(
+                    ui,
+                    &tr.t("tds.role.non_filer_2023_24_hint"),
+                    TEXT_META,
+                    tokens(ui).text_3,
+                );
                 if self.tax == TaxKind::Tds {
                     non_resident_lists(ui, tr, f.pick.non_resident, clicked);
                 }

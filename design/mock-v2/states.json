@@ -1229,7 +1229,14 @@
    "kind": "happy",
    "hash": "screen=tds&state=role",
    "title": "TDS role of a ledger",
-   "description": "Enter on a ledger of the Company and ledgers tab: its TDS role and the deductee type or nature of payment, chosen from lists, and for a deductee its age (not recorded, a date of birth, or not an individual) whether it was a specified person in 2024-25 under s.206AB (not answered, no or yes), and the answers read for a party whose address is outside India (s.195): whether a treaty rate is claimed, whether the year's sums stay within the first surcharge threshold and the kind of income (here Other income just chosen, not yet saved); Ctrl+A saves it, keeping the ledger's lower-deduction certificates."
+   "description": "Enter on a ledger of the Company and ledgers tab: its TDS role and the deductee type or nature of payment, chosen from lists, and for a deductee its age (not recorded, a date of birth, or not an individual) whether it was a specified person under s.206AB in 2024-25 and, asked apart, in 2023-24 (each not answered, no or yes), and the answers read for a party whose address is outside India (s.195): whether a treaty rate is claimed, whether the year's sums stay within the first surcharge threshold and the kind of income (here Other income just chosen, not yet saved); Ctrl+A saves it, keeping the ledger's lower-deduction certificates."
+  },
+  {
+   "id": "tds.role-specified",
+   "kind": "happy",
+   "hash": "screen=tds&state=role-specified",
+   "title": "TDS role: specified person by year",
+   "description": "The TDS role form of a deductee scrolled to its s.206AB answers: whether it was a specified person in 2024-25 and, asked apart, in 2023-24 (here Yes just chosen, not yet saved), each not answered, no or yes. An entry dated in a year is refused while that year is unanswered. A buyer's TCS role form asks the same under s.206CCA."
   },
   {
    "id": "tds.tcs-details",
@@ -1243,7 +1250,7 @@
    "kind": "happy",
    "hash": "screen=tds&state=tcs-role",
    "title": "TCS role of a ledger",
-   "description": "Enter on Mula Scrap Traders in the TCS details: its TCS role and collectee type, and whether its receipts collect TCS on the sale of goods (not applicable, collect at receipt, or the buyer deducts TDS), and whether it was a specified person in 2024-25 under s.206CCA (not answered, no or yes); Ctrl+A saves it, keeping the declaration and lower-collection certificates."
+   "description": "Enter on Mula Scrap Traders in the TCS details: its TCS role and collectee type, and whether its receipts collect TCS on the sale of goods (not applicable, collect at receipt, or the buyer deducts TDS), and whether it was a specified person under s.206CCA in 2024-25 and, asked apart, in 2023-24 (each not answered, no or yes); Ctrl+A saves it, keeping the declaration and lower-collection certificates."
   },
   {
    "id": "tds.challans",

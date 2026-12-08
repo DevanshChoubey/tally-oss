@@ -4307,6 +4307,11 @@ enum Inject {
     /// turned one notch down over the widget named by the second string (a row that is on screen),
     /// until the row shows. The list is never scrolled by a fixed amount.
     ClickNamedScrolling(&'static str, &'static str),
+    /// The wheel turned one notch down at a time over the widget named by the third string, as
+    /// `ClickNamedScrolling` does, until as many widgets as the count have the first string's
+    /// name; nothing is clicked. For a form whose lists share their option names (the TCS role
+    /// form's two specified-person lists), where no one name picks the last list.
+    ScrollUntilShown(&'static str, usize, &'static str),
     /// As `ClickNamed`, near the left end of the widget, for one whose middle a popup covers.
     ClickNamedStart(&'static str),
     /// The wheel turned up over the widget with this name until the screen is at its top again
@@ -4737,6 +4742,19 @@ impl Shot {
     /// `visible` is on screen (see [`Inject::ClickNamedScrolling`]).
     fn click_named_scrolling(mut self, name: &'static str, visible: &'static str) -> Self {
         self.after.push(Inject::ClickNamedScrolling(name, visible));
+        self
+    }
+
+    /// The same shot scrolled until `count` widgets named `name` are on screen (see
+    /// [`Inject::ScrollUntilShown`]).
+    fn scroll_until_shown(
+        mut self,
+        name: &'static str,
+        count: usize,
+        visible: &'static str,
+    ) -> Self {
+        self.after
+            .push(Inject::ScrollUntilShown(name, count, visible));
         self
     }
 
@@ -6070,8 +6088,9 @@ fn light_shots() -> Vec<Shot> {
                 (Key::Enter, NONE),
             ])
             .wait(10)
-            // The 2024-25 specified-person list is below the fold, as the mock scrolls to it.
-            .click_named_scrolling("Not answered", "Collect at receipt")
+            // The specified-person lists are below the fold, as the mock scrolls to them: both
+            // (2024-25, then 2023-24) are on screen once two options read "Yes", their last.
+            .scroll_until_shown("Yes", 2, "Collect at receipt")
             .expect("TDS and TCS", None),
         // The September deduction paid with no challan (Ctrl+A on the payment tab), then the
         // Challans tab lists it as pending; Enter opens its challan form, typed in.
@@ -10922,6 +10941,45 @@ impl Snapshots {
         }
     }
 
+    /// One step of a `ScrollUntilShown`: done once `count` widgets are named `name`, else one
+    /// notch down over the widget `over` (where it was first found), then a pause to settle.
+    fn scroll_until_step(
+        &mut self,
+        name: &'static str,
+        count: usize,
+        over: &'static str,
+        raw_input: &mut egui::RawInput,
+    ) {
+        if self.named.iter().filter(|r| r.name == name).count() >= count {
+            self.inject.pop_front();
+            self.reach_frames = 0;
+            self.scroll_at = None;
+            self.gap = 6;
+            return;
+        }
+        self.reach_frames += 1;
+        assert!(
+            self.reach_frames < REACH_FRAMES_MAX,
+            "{}: fewer than {count} widgets named {name:?}",
+            self.shots[self.index].label(),
+        );
+        if let Some(pos) = self
+            .scroll_at
+            .or_else(|| ledgerly_app::ui::capture::find_named(&self.named, over).ok())
+        {
+            self.scroll_at = Some(pos);
+            raw_input.events.push(Event::PointerMoved(pos));
+            raw_input.events.push(Event::MouseWheel {
+                unit: egui::MouseWheelUnit::Point,
+                delta: egui::vec2(0.0, SCROLL_NOTCH),
+                phase: egui::TouchPhase::Move,
+                source: egui::MouseWheelSource::Unknown,
+                modifiers: Modifiers::NONE,
+            });
+            self.gap = NOTCH_SETTLE_FRAMES;
+        }
+    }
+
     /// One step of a `WheelToTop`: once the widget `over` is on screen, one turn of the wheel up
     /// over it, far enough for any form here, then a pause for the scroll to settle.
     fn wheel_step(&mut self, over: &'static str, raw_input: &mut egui::RawInput) {
@@ -11069,6 +11127,10 @@ impl eframe::App for Snapshots {
                 self.click_named_step(name, None, true, raw_input);
                 return;
             }
+            Some(Inject::ScrollUntilShown(name, count, over)) => {
+                self.scroll_until_step(name, count, over, raw_input);
+                return;
+            }
             Some(Inject::WheelToTop(over)) => {
                 self.wheel_step(over, raw_input);
                 return;
@@ -11085,6 +11147,7 @@ impl eframe::App for Snapshots {
                 | Inject::ClickNamed(_)
                 | Inject::ClickNamedStart(_)
                 | Inject::ClickNamedScrolling(..)
+                | Inject::ScrollUntilShown(..)
                 | Inject::WheelToTop(_) => 0,
                 Inject::HoldWorker
                 | Inject::HoldFiles
@@ -11123,6 +11186,7 @@ impl eframe::App for Snapshots {
                 | Inject::ClickNamed(_)
                 | Inject::ClickNamedStart(_)
                 | Inject::ClickNamedScrolling(..)
+                | Inject::ScrollUntilShown(..)
                 | Inject::WheelToTop(_) => {}
                 Inject::App(change) => change(self.shell.app_ctx_mut()),
                 Inject::PushScreen(build) => push(&mut self.shell, build(&self.out)),

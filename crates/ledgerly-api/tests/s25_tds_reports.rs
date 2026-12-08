@@ -213,8 +213,10 @@ fn the_form_follows_the_act_of_the_quarter() {
             .unwrap()
             .is_unsupported()
     );
+    // Round s61 opened 2023-24 (Form 26Q): the refused quarter moved from Q1 of 2023-24 to Q4
+    // of 2022-23, before Ledgerly's rules start.
     assert!(
-        api.quarterly_return(TaxKind::Tds, 2023, 1)
+        api.quarterly_return(TaxKind::Tds, 2022, 4)
             .unwrap()
             .is_unsupported()
     );

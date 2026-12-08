@@ -96,6 +96,9 @@ pub struct RolePick {
     /// Whether the deductee (s.206AB) or buyer (s.206CCA) was a specified person in 2024-25,
     /// the one year either section applies to; `None` when not answered.
     pub non_filer: Option<bool>,
+    /// Whether the deductee (s.206AB) or buyer (s.206CCA) was a specified person in 2023-24;
+    /// `None` when not answered.
+    pub non_filer_2023_24: Option<bool>,
     /// A TDS deductee's answers for a sum to a party outside India (s.195).
     pub non_resident: NonResidentAnswers,
 }
@@ -104,6 +107,10 @@ pub struct RolePick {
 /// form asks: the rule pack starts on 1-4-2024 and s.206AB and s.206CCA were omitted w.e.f.
 /// 1-4-2025.
 pub(super) const NON_FILER_YEAR: i32 = 2024;
+
+/// The earlier financial year, by its first calendar year, whose s.206AB or s.206CCA answer the
+/// role form asks: TDS on payments to residents and TCS are built from 1-4-2023.
+pub(super) const NON_FILER_YEAR_2023_24: i32 = 2023;
 
 impl RolePick {
     fn none() -> Self {
@@ -116,6 +123,7 @@ impl RolePick {
             age: PayeeAge::NotRecorded,
             sale_of_goods: ReceiptCollection::NotApplicable,
             non_filer: None,
+            non_filer_2023_24: None,
             non_resident: NonResidentAnswers::default(),
         }
     }
@@ -272,6 +280,7 @@ fn tds_role(role: &TdsLedgerRole) -> (&'static str, String, RolePick) {
             pick.age = *age;
             pick.non_resident = *non_resident;
             pick.non_filer = non_filer_years.get(&NON_FILER_YEAR).copied();
+            pick.non_filer_2023_24 = non_filer_years.get(&NON_FILER_YEAR_2023_24).copied();
             pick.party = *deductee;
             pick.certificates = certificates.len();
             ("tds.role.deductee", deductee.label().into(), pick)
@@ -309,6 +318,7 @@ fn tcs_role(role: &TcsLedgerRole) -> (&'static str, String, RolePick) {
             pick.kind = RoleKind::Party;
             pick.sale_of_goods = *sale_of_goods;
             pick.non_filer = non_filer_years.get(&NON_FILER_YEAR).copied();
+            pick.non_filer_2023_24 = non_filer_years.get(&NON_FILER_YEAR_2023_24).copied();
             pick.party = *buyer;
             pick.certificates = certificates.len();
             ("tds.role.buyer", buyer.label().into(), pick)
@@ -647,6 +657,16 @@ pub(super) fn save_role(
             .map_err(|e| e.to_string())?,
         (Outcome::Value(()), TaxKind::Tcs, RoleKind::Party) => api
             .set_tcs_non_filer(ledger, NON_FILER_YEAR, pick.non_filer)
+            .map_err(|e| e.to_string())?,
+        (out, _, _) => out,
+    };
+    // A deductee's or buyer's specified-person answer for 2023-24.
+    let out = match (out, tax, pick.kind) {
+        (Outcome::Value(()), TaxKind::Tds, RoleKind::Party) => api
+            .set_tds_non_filer(ledger, NON_FILER_YEAR_2023_24, pick.non_filer_2023_24)
+            .map_err(|e| e.to_string())?,
+        (Outcome::Value(()), TaxKind::Tcs, RoleKind::Party) => api
+            .set_tcs_non_filer(ledger, NON_FILER_YEAR_2023_24, pick.non_filer_2023_24)
             .map_err(|e| e.to_string())?,
         (out, _, _) => out,
     };

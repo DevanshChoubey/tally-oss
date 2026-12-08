@@ -20,6 +20,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   sale of goods above Rs 50 lakh, dated 1 April 2023 to 31 March 2024, collect at the rates of
   s.206C as it stood in 2023, with the no-PAN and specified-person rates and the deposit dates.
   Other forest produce now collects 2.5% in 2024-25 too (s.206C(1)(v), refused before).
+- **TDS to non-residents for financial year 2023-24** (round s61). Sums to a party outside India
+  dated 1 April 2023 to 31 March 2024 are deducted at the Finance Act 2023 rates (a foreign
+  company's other income 40%), with surcharge and cess, and the Form 27Q return lists them.
+- **Quarterly statements for financial year 2023-24** (round s61). The Form 26Q and Form 27EQ
+  returns and statement files of a 2023-24 quarter are built: Protean's file formats (26Q version
+  7.8, 27EQ version 6.9) take any year from 2007-08, and the codes a 2023-24 row takes (remarks U
+  and I, the collectee's opting out of the new regime) apply to it.
+- **Specified person in 2023-24 on the role form** (rounds s60, s61). A deductee's (s.206AB) or
+  buyer's (s.206CCA) answer for 2023-24 is asked apart from 2024-25 and read only by 2023-24
+  entries.
 
 - **Alter a saved voucher allocated to several cost categories** (round s33). Its cost parts open
   with their categories, shown beside each part; typed again, each keeps its category.

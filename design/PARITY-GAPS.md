@@ -3965,20 +3965,55 @@ rate.
   2.5% in 2023-24 and 2024-25 (`ledgerly-tds/tests/s61_tcs_fy_2023_24.rs`,
   `ledgerly-api/tests/s61_tcs_2023_24.rs`: a 2023-24 sale or receipt reads the buyer's and the
   company's 2023-24 answers, never 2024-25's).
+- **NOT BUILT** other forest produce obtained other than under a forest lease, sold before
+  1-4-2025: s.206C(1)(v) (2023 and 2024 texts) collects 2.5% on any other forest produce, but
+  the pack's nature is "under a forest lease" (the only one (iii) covers from 1-4-2025), so such
+  produce has no nature to choose and nothing is collected on it.
 - **NOT BUILT** TCS under s.206C(1G) (an authorised dealer's remittances under the Liberalised
   Remittance Scheme, a seller of overseas tour programme packages), any year: no nature for it
   in the pack. Its 2023-24 text was amended back to 1-7-2023 by Act No. 8 of 2024 (the rates
   between 1-7-2023 and 30-9-2023 are those of 1-4-2023, proviso 82c), so building it needs the
   dated versions.
-- **FIX** TDS on a sum to a non-resident and the quarterly statements (Forms 26Q, 27Q, 27EQ) for
-  2023-24 are refused: their 2023-24 texts (the Finance Act 2023 Part II rates with surcharge for
-  non-residents, and the file formats in force for 2023-24 statements) were not read in round s60.
-  The refusal names 2024-25 as where those start.
-- **FIX** the TDS role form asks whether a deductee was a specified person (s.206AB) only for
-  2024-25. The answer is kept per financial year and a 2023-24 voucher reads the 2023-24 answer,
-  so in the app a 2023-24 deduction is refused until that year is answered, which only the
-  command line can do (`ledgerly tds ... --non-filer`, with the year). The form needs a year
-  choice, mock first.
+- **FIXED (round s61)** TDS on a sum to a non-resident in 2023-24 and its Form 27Q return. The
+  Finance Act 2023 First Schedule Part II (wm.incometaxindia.gov.in/w/first-schedule-102, "Finance
+  Acts, Year 2023", read 2026-12-08) gives every line built the 2024-25 rate (other income 30%;
+  interest in foreign currency, royalty, fees for technical services, other dividends and a
+  non-resident Indian's investment income 20%; the dividend under the proviso 10%; a foreign
+  company's pre-1976 agreements 50%) except a foreign company's "any other income", item
+  2(b)(xiv), 40% (35% from 2024-25); its surcharge bands up to Rs 2 crore and for firms and
+  foreign companies are those built; s.2(5) and s.2(12) (incometaxindia.gov.in/finance-acts,
+  Finance Acts as amended by Finance Act 2023, Section 2) apply Part II with surcharge and the 4%
+  cess to a non-resident. A 2023-24 sum reads the party's 2023-24 s.206AB answer
+  (`ledgerly-tds/tests/s61_non_resident_2023_24.rs`, `ledgerly-api/tests/
+  s61_non_resident_2023_24.rs`). Form 27Q file format version 7.5 (tinpan.proteantech.in, read
+  2026-12-08) takes statements for any financial year from 2007-08; the codes a row here takes
+  (section 195, nature of remittance 16, 21, 27, 28, 49 and 99, remarks C and J, field 49) have no
+  "applicable from" later than 2023-24, so the 2023-24 Form 27Q return lists its rows (its file
+  stays refused for the rate field, as in every year). The party's surcharge answers are kept per
+  party, not per year, as for the later years.
+- **FIXED (round s61)** Forms 26Q and 27EQ for 2023-24: the returns and statement files of a
+  2023-24 quarter are built (`ledgerly-api/tests/s61_statements_2023_24.rs`). Protean's file
+  formats, sheet "File Format_R" (tinpan.proteantech.in/downloads/e-tds/, Form 26Q version 7.8 and
+  Form 27EQ version 6.9, read 2026-12-08), take a statement for any financial year from 2007-08
+  (batch header fields 16 and 17, 26Q rows 58-59, 27EQ rows 60-61). Every code a 2023-24 row
+  takes is applicable to it: the 26Q section codes written (94A, 94C, 94H, 4JA, 4JB, 94Q, 94R,
+  94S) apply from FY 2022-23 or earlier; 26Q remark U "from FY 2021-22 and Q2 onwards" (row 436),
+  A (row 421) and C (row 423); 27EQ collection codes A to J and R (R "FY 2020-21 and Q3 onwards
+  only", row 277; D until FY 2025-26 Q1, row 263), remark I "FY 2021-22 and Q2 onwards" (row
+  421), remark A on code R "from FY 2024-25 Q3" (row 413, and a 2023-24 receipt takes no
+  certificate), field 49 (opting out of s.115BAC(1A)) "Applicable from FY 2023-24 onwards" (row
+  211). No rule depends on the 2023 versions of the formats. Receipts with no TCS write no row,
+  as in 2024-25 (remark G, DELIBERATE below).
+- **FIXED (round s61, begun in s60)** the role form asks whether a deductee (s.206AB) or a buyer
+  (s.206CCA) was a specified person in 2023-24, apart from 2024-25 (mock `tds.role`,
+  `tds.role-specified`, `tds.tcs-role`): each answer is kept for its own financial year and a
+  2023-24 voucher reads only the 2023-24 one, so a 2023-24 entry is refused until that year is
+  answered and never takes the 2024-25 answer (`ledgerly-app/tests/
+  s60_tds_non_filer_2023_24_screen.rs`). s.206AB and s.206CCA as in 2023: section-206ab-2 and
+  section-206cca-2 (wm.incometaxindia.gov.in, read 2026-12-08).
+  `tds.role-specified` has no app capture (COMPARE lists it): the capture driver clicks an
+  option by its name, and the two specified-person lists both have "No" and "Yes"; the screen
+  test above checks that state's answer instead.
 - **DELIBERATE** the interest exemptions of s.194A(3)(iii) to (v) and s.393(4) Table Sl. 7
   (interest to a bank, a financial corporation, LIC, UTI or an insurer, by a firm to its partner,
   by a co-operative society to its member) are not asked: such a ledger must not be given the
