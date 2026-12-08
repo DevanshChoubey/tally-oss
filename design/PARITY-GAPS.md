@@ -3301,8 +3301,13 @@ Open, with the reason:
   Exhibition or fairs and Line Sales go from Self to Self) and the codes at
   <https://docs.ewaybillgst.gov.in/apidocs/master-codes-list.html> (sub supply type 1 Supply to 12
   Exhibition or Fairs; document type CHL Delivery Challan, OTH Others; the round s58 URL under
-  `version1.03/` was 404). What remains is our own: voucher tax does not compute a delivery note's
-  tax, which the e-way bill's taxable value and tax amounts need.
+  `version1.03/` was 404). The matrix does not settle the product's route: outward Supply takes
+  only a Tax Invoice or a Bill of Supply, and a Delivery Challan goes only with Job Work,
+  SKD/CKD/Lots, Recipient not known, For own Use, Exhibition or fairs, Line Sales or Others, so
+  neither page says which sub type the product's branch-transfer note (a Delivery Note with a
+  sales ledger and tax ledgers) takes, nor what taxable value and tax amounts a challan for a
+  movement that is not a supply carries. Voucher tax also does not compute a delivery note's
+  tax. Building it needs a text that settles both; never a default sub type.
 - **NOT BUILT** (round s59) transport mode 6, Metro Rail, added to the e-way bill system on
   21/11/2026 (master codes page above; release notes,
   <https://docs.ewaybillgst.gov.in/apidocs/release-notes.html>, read 2026-12-08): the fields it
