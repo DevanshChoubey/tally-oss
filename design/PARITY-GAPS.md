@@ -496,7 +496,13 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
 - **FIX** re-availing under Rule 37(2) after a later payment.
 - **FIX** s.16(6), the extended limit after a revoked cancellation of registration (a
   registration's history is not an input yet).
-- **FIX** the Rule 42(1)(i) proviso (no turnover in the period: E/F of the last period with one).
+- **FIXED (round s59)** in the engine, the Rule 42(1)(i) second proviso: with no turnover in the
+  period, E/F is taken from "the last tax period for which the details of such turnover are
+  available, previous to the month" (CGST Rules 2017 r.42, taxinformation.cbic.gov.in, read
+  2026-12-08), given as that period's E and F (`CommonCreditInputs::last_period_turnover`); without
+  it, or with a period that has no turnover, it stays `Unsupported`. No report calls Rule 42 yet,
+  as before. Test (seen failing, `s59-seen-failing/gst-rule42-proviso.txt`):
+  `s23_itc_conditions.rs::rule_42_with_no_turnover_takes_e_and_f_of_the_last_period_with_turnover`.
 - **FIX** Rule 42(2)'s annual recomputation.
 - **FIX** the real-estate formulas of Rules 42(3)-(6) and 43(2)-(5).
 - **NOT BUILT** Rule 43(1)(g) Te: the formula uses 'Tr', whose defining clause (f) was omitted from
@@ -3313,13 +3319,22 @@ Open, with the reason:
   <https://docs.ewaybillgst.gov.in/apidocs/release-notes.html>, read 2026-12-08): the fields it
   requires are in the GSTN advisory, a PDF (`Documents/ewb_metrorail_advisory.pdf` on the same
   site) not opened without the user's yes, so the mode is not offered.
-- **NOT BUILT** (round s59) recording a 14-digit e-way bill number typed in or read from the
-  portal's answer: the release notes (above, "Updates (21/11/2026)") say the number "is now
-  increased to 14 digits" and that the change is available in the sandbox APIs, but give no date
-  from which the live system issues them; the GSTN advisory (`Documents/ewb_no_14digits_advisory.pdf`)
-  is a PDF not opened without the user's yes. A 14-digit number is refused with that reason;
-  12-digit numbers record as before. Test (seen failing, `s59-seen-failing/api-ewb-14-digits.txt`):
-  `s23_eway_bill.rs::a_14_digit_e_way_bill_number_is_refused_until_its_date_is_read`.
+  Round s59, the advisory read (2026-12-08, with the user's yes; dated 20 November 2026): Metro
+  Rail is a mode under Notification 05/2026-Central Tax (effective 1 November 2026, Rule 138(2A)),
+  the Transport Document Number is mandatory with it, and it is live for web users but for API
+  users only in the sandbox ("The availability of the facility in the API Production environment
+  will be communicated separately"). The advisory does not say whether the JSON upload this app
+  writes counts as web or API, so mode 6 stays not offered.
+- **FIXED (round s59)** 14-digit e-way bill numbers: GSTN's advisory "Revision in E-Way Bill and
+  Consolidated E-Way Bill Numbering Formats w.e.f. 1 January 2027" of 4 November 2026
+  (<https://docs.ewaybillgst.gov.in/Documents/ewb_no_14digits_advisory.pdf>, read 2026-12-08 with
+  the user's yes) takes the number from 12 digits to 14 "with effect from 1 January 2027". A number
+  typed in, or in the IRP's answer with an IRN (`EwbNo`), records when it has 12 digits (any date)
+  or 14 digits for a bill generated on or after 1 January 2027 IST; anything else is refused with
+  its reason and nothing is stored (the whole IRP answer, in that case). Consolidated e-way bills
+  are not built. Tests (seen failing, `s59-seen-failing/api-ewb-14-digits-2027.txt`,
+  `api-irp-ewb-14-digits.txt`): `s23_eway_bill.rs::a_14_digit_e_way_bill_number_records_from_1_january_2027`,
+  `s23_irn.rs::the_irp_answers_e_way_bill_number_follows_the_1_january_2027_change`.
 - **NOT BUILT** an extension's remaining distance is not checked against the original distance (the
   distance is not stored with the e-way bill record), and the bulk e-way bill JSON's `version`
   value is unverified against a public source.
@@ -3999,7 +4014,10 @@ rate.
     section 212): "investment income" is any income derived from a foreign exchange asset (shares
     in an Indian company, debentures of or deposits with an Indian public company, Central
     Government securities, acquired in convertible foreign exchange); a "non-resident Indian" is
-    an individual, not a resident, who is a citizen of India or a person of Indian origin. The
+    an individual, not a resident, who is a citizen of India or a person of Indian origin. For
+    2024-25 and 2025-26 the 1961 Act s.115C (wm.incometaxindia.gov.in/w/section-115c, read
+    2026-12-08) defines them in the same words, investment income leaving out dividends referred
+    to in s.115-O. The
     option's name says so, and choosing it is the user's answer. Without a PAN the rate is the
     higher of 20% and 20%. Codes: 27Q section 195, nature of remittance 28 (Annexure 8 row 440);
     Form 144 section 1057, nature 28 (Annexure 9 row 549). Mock `tds.role` (option and hint),

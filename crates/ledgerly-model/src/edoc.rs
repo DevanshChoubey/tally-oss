@@ -192,7 +192,7 @@ impl EwbExtendReason {
 /// An e-way bill the portal generated for a voucher.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct EwbRecord {
-    /// The 12-digit e-way bill number.
+    /// The e-way bill number: 12 digits, or 14 for a bill generated from 1 January 2027.
     pub ewb_no: u64,
     /// When it was generated.
     pub generated_at: OffsetDateTime,

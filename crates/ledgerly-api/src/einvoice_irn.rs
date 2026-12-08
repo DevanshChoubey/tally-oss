@@ -120,7 +120,7 @@ pub struct EDocStatus {
 /// A voucher's e-way bill.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EwbStatus {
-    /// The 12-digit number.
+    /// The number: 12 digits, or 14 for a bill generated from 1 January 2027.
     pub ewb_no: u64,
     /// When it was generated.
     pub generated_at: OffsetDateTime,
@@ -735,6 +735,11 @@ impl Api {
             && let Err(why) = check_qr(qr, &json, &answer.irn)
         {
             return Ok(Err(why));
+        }
+        if let Some(ewb) = &answer.ewb
+            && let Err(why) = crate::eway_bill::ewb_number_check(ewb.ewb_no, ewb.generated_at)
+        {
+            return Ok(Err(format!("the IRP's e-way bill: {why}")));
         }
         Ok(Ok(IrnRecord {
             irn: answer.irn.clone(),

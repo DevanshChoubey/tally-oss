@@ -37,8 +37,8 @@ use ledgerly_core::{Outcome, Paise, Period};
 use ledgerly_gst::GstError;
 use ledgerly_gst::gstr3b::Gstr3bTaxAmounts;
 use ledgerly_gst::itc_conditions::{
-    CommonCredit, CommonCreditInputs, ReturnCycle, UnpaidInvoice, UnpaidReversal, itc_in_time,
-    itc_time_limit, rule37_reversal, rule42_common_credit, rule43_exempt_share,
+    CommonCredit, CommonCreditInputs, PeriodTurnover, ReturnCycle, UnpaidInvoice, UnpaidReversal,
+    itc_in_time, itc_time_limit, rule37_reversal, rule42_common_credit, rule43_exempt_share,
     rule43_monthly_common_credit,
 };
 use time::macros::date;
@@ -419,6 +419,7 @@ fn inputs_42(non_business_common: bool) -> CommonCreditInputs {
         exempt_turnover: Paise::new(200_000_000),
         total_turnover: Paise::new(1_000_000_000),
         common_partly_non_business: non_business_common,
+        last_period_turnover: None,
     }
 }
 
@@ -464,6 +465,53 @@ fn rule_42_with_no_turnover_is_unsupported() {
     assert!(matches!(
         rule42_common_credit(&i).unwrap(),
         Outcome::Unsupported(_)
+    ));
+}
+
+#[test]
+fn rule_42_with_no_turnover_takes_e_and_f_of_the_last_period_with_turnover() {
+    // provenance: derived — Rule 42(1)(i) second proviso (CGST Rules 2017, taxinformation.cbic.gov.in,
+    // read 2026-12-08): "where the registered person does not have any turnover during the said
+    // tax period ... the value of 'E/F' shall be calculated by taking values of 'E' and 'F' of the
+    // last tax period for which the details of such turnover are available, previous to the month
+    // during which the said value of 'E/F' is to be calculated". Last period E 20,00,000 and F
+    // 1,00,00,000: D1 = (1/5) x 50,000 = 10,000; D2 = 2,500; C3 = 37,500, as with that turnover.
+    let mut i = inputs_42(true);
+    i.exempt_turnover = Paise::ZERO;
+    i.total_turnover = Paise::ZERO;
+    i.last_period_turnover = Some(PeriodTurnover {
+        exempt_turnover: Paise::new(200_000_000),
+        total_turnover: Paise::new(1_000_000_000),
+    });
+    assert_eq!(
+        rule42_common_credit(&i).unwrap(),
+        Outcome::Value(CommonCredit {
+            c1: igst(8_000_000),
+            c2: igst(5_000_000),
+            d1: igst(1_000_000),
+            d2: igst(250_000),
+            c3: igst(3_750_000),
+            reversal: igst(1_250_000),
+        })
+    );
+    // A "last period" with no turnover is not one "for which the details of such turnover are
+    // available": still Unsupported.
+    i.last_period_turnover = Some(PeriodTurnover {
+        exempt_turnover: Paise::ZERO,
+        total_turnover: Paise::ZERO,
+    });
+    assert!(matches!(
+        rule42_common_credit(&i).unwrap(),
+        Outcome::Unsupported(_)
+    ));
+    // E is part of F in that period too.
+    i.last_period_turnover = Some(PeriodTurnover {
+        exempt_turnover: Paise::new(2),
+        total_turnover: Paise::new(1),
+    });
+    assert!(matches!(
+        rule42_common_credit(&i),
+        Err(GstError::Invalid { .. })
     ));
 }
 

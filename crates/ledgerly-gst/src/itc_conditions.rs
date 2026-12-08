@@ -39,8 +39,9 @@
 //!
 //! * **Rounding.** Rules 37 and 42 give proportions but no rounding; a share that is not a whole
 //!   number of paise is `Unsupported` rather than rounded by a guess.
-//! * **Rule 42(1)(i) proviso** (no turnover: E/F of the last period with turnover), the annual
-//!   recomputation of Rule 42(2), the real-estate formulas of Rules 42(3)-(6) and 43(2)-(5), and
+//! * **Rule 42(1)(i) second proviso** (no turnover: E/F of the last tax period with turnover,
+//!   read 2026-12-08) is worked out only when that period's E and F are given
+//!   ([`CommonCreditInputs::last_period_turnover`]). The annual recomputation of Rule 42(2), the real-estate formulas of Rules 42(3)-(6) and 43(2)-(5), and
 //!   Rule 43's Te (Tr is undefined in the text read) are `Unsupported`.
 //! * **Re-availing** under Rule 37(2) after a later payment is not worked out.
 //! * **Rule 37 before 1.10.2022** (read 2026-12-07 in the GST Council's consolidated CGST Rules as
@@ -133,6 +134,18 @@ pub struct CommonCreditInputs {
     pub total_turnover: Paise,
     /// Common credit partly used for non-business purposes.
     pub common_partly_non_business: bool,
+    /// E and F of the last tax period with turnover before this one, for the Rule 42(1)(i)
+    /// second proviso; `None` when not given.
+    pub last_period_turnover: Option<PeriodTurnover>,
+}
+
+/// E and F of one tax period.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PeriodTurnover {
+    /// E, the aggregate value of exempt supplies.
+    pub exempt_turnover: Paise,
+    /// F, the total turnover.
+    pub total_turnover: Paise,
 }
 
 /// Rule 42(1) results.
@@ -296,14 +309,34 @@ pub fn rule42_common_credit(i: &CommonCreditInputs) -> Result<Outcome<CommonCred
         "T1 + T2 + T3 are parts of T and cannot exceed it",
     )?;
     let c2 = sub(c1, i.taxable_only, "T4 is part of C1 and cannot exceed it")?;
-    if i.total_turnover.is_zero() {
-        return Ok(Outcome::unsupported(
-            what,
-            "there is no turnover in the period; Rule 42(1)(i) then takes E/F from the last \
-             period with turnover, which is not worked out here",
-        ));
-    }
-    let d1 = match share(c2, i.exempt_turnover.get(), i.total_turnover.get(), &what)? {
+    // Rule 42(1)(i) second proviso: with no turnover in the period, E/F is "of the last tax
+    // period for which the details of such turnover are available, previous to the month".
+    let (e, f) = if i.total_turnover.is_zero() {
+        match i.last_period_turnover {
+            Some(last) if !last.total_turnover.is_zero() => {
+                if last.exempt_turnover.is_negative() || last.total_turnover.is_negative() {
+                    return Err(invalid("turnover", "turnover cannot be negative"));
+                }
+                if last.exempt_turnover > last.total_turnover {
+                    return Err(invalid(
+                        "exempt turnover",
+                        "E is part of F and cannot exceed it",
+                    ));
+                }
+                (last.exempt_turnover, last.total_turnover)
+            }
+            Some(_) | None => {
+                return Ok(Outcome::unsupported(
+                    what,
+                    "there is no turnover in the period; Rule 42(1)(i) then takes E and F of \
+                     the last tax period with turnover before it, which was not given",
+                ));
+            }
+        }
+    } else {
+        (i.exempt_turnover, i.total_turnover)
+    };
+    let d1 = match share(c2, e.get(), f.get(), &what)? {
         Outcome::Value(d) => d,
         Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
     };
