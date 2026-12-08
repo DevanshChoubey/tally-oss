@@ -3933,16 +3933,18 @@ rate.
   text per year: wm.incometaxindia.gov.in/w/section-194c-51, -194h-31, -194j-27, -194r-1,
   -194s-1, -194q-2, -206aa-13 and -206ab-2, each marked "Year 2023", read 2026-12-08 in the
   browser pane); s.194A as amended by the Finance Act 2023 and that Act's First Schedule Part II
-  items 1(a)(i) and 2(a)(i), 10% (incometaxindia.gov.in, read 2026-12-06 in round s32). Every
+  items 1(a)(i) and 2(a)(i), 10% (incometaxindia.gov.in, read 2026-12-06 in round s32), and its
+  2023 text, section-194a-56, read 2026-12-08. Every
   figure is the same as the first 2024-25 version: 194H 5% with Rs 15,000, 194J Rs 30,000 a
   clause, 194A Rs 40,000 / Rs 50,000 / Rs 5,000; the 2023 and 2024 texts of s.206AB differ only in
   their footnotes. Income-tax Rules r.30(2) gives the deposit dates; its footnotes
   (wm.incometaxindia.gov.in/w/rule-30-7) show sub-rule (2) last amended in 2016. Each 2023-24
   version cites its own 2023 text and ends on 31-3-2024, so no 2024-25 version reaches back
   (`ledgerly-tds/tests/s60_fy_2023_24.rs`; `s27_natures.rs` now asserts that every nature in
-  2023-24 takes a 2023 text). A later Act can reach back into a year, so each 2023 text was also
+  2023-24 takes a 2023 text; `ledgerly-api/tests/s60_tds_2023_24.rs` works a 2023-24 contract
+  through the API with the party's 2023-24 s.206AB answer). A later Act can reach back into a year, so each 2023 text was also
   compared, line by line, with both 2024 texts (Finance Act 2024 and Finance (No. 2) Act 2024):
-  the first is the same for every one of these sections; the second differs only where its
+  the first is the same for every one of these sections, 194A included; the second differs only where its
   footnotes give 1-10-2024 (194C's "work", 194H's rate), in 194R's clarifying Explanation 2 and in
   wording that sets no figure. The only changes reaching back into 2023-24 are in s.206C(1G)
   (Act No. 8 of 2024, w.r.e.f. 1-7-2023 and 1-10-2023), which the pack does not cover.
