@@ -447,7 +447,7 @@ impl StockJournalScreen {
                 self.new_batches = batches;
                 // A number typed in the box is the journal's; an untouched prefill is left to the
                 // engine (round s40).
-                v.number = self.number.typed(self.alteration.is_some());
+                v.number = self.number.typed(self.alteration.is_some()).map(Into::into);
                 match &self.alteration {
                     // The engine works the Destination out again on saving (round s34).
                     Some(a) if self.draft.worked_out => {

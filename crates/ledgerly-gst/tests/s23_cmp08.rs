@@ -262,7 +262,7 @@ fn voucher(
     Voucher {
         id: VoucherId(id),
         type_id,
-        number: Some(id.to_string()),
+        number: Some(id.to_string().into()),
         series: None,
         date: on,
         supply_date: None,
@@ -279,7 +279,7 @@ fn voucher(
         inventory_lines: vec![].into(),
         gst: None,
         tally: None,
-        extra: BTreeMap::new(),
+        extra: BTreeMap::new().into(),
         price_level: None,
         forex: Vec::new().into(),
         additional_costs: Vec::new().into(),

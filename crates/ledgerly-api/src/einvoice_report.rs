@@ -257,7 +257,7 @@ impl Api {
                 .map_or_else(String::new, |l| l.name.clone());
             rows.push(EInvoiceRow {
                 voucher: v.id,
-                number: v.number.clone().unwrap_or_default(),
+                number: v.number.as_deref().unwrap_or_default().to_owned(),
                 date: v.date,
                 party,
                 doc_type,

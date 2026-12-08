@@ -134,7 +134,7 @@ fn payment(id: u64, on: Date, rupees: i64) -> Voucher {
         inventory_lines: Vec::new().into(),
         gst: None,
         tally: None,
-        extra: BTreeMap::new(),
+        extra: BTreeMap::new().into(),
         price_level: None,
         forex: Vec::new().into(),
         additional_costs: Vec::new().into(),
@@ -190,7 +190,7 @@ fn type_of(kind: BaseVoucherKind) -> VoucherTypeId {
 fn voucher_of(kind: BaseVoucherKind, id: u64, rupees: i64) -> Voucher {
     let mut v = payment(id, date!(2026 - 06 - 01), rupees);
     v.type_id = type_of(kind);
-    v.number = Some(format!("N/{id:04}"));
+    v.number = Some(format!("N/{id:04}").into());
     if kind == BaseVoucherKind::Purchase {
         v.party = Some(CASH);
     }

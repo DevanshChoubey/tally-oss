@@ -263,7 +263,7 @@ fn purchase(party: LedgerId, expense: LedgerId) -> Voucher {
     Voucher {
         id: VoucherId(1),
         type_id: VoucherTypeId(1),
-        number: Some("1".to_owned()),
+        number: Some("1".to_owned().into()),
         series: None,
         date: purchase_date(),
         supply_date: None,
@@ -284,7 +284,7 @@ fn purchase(party: LedgerId, expense: LedgerId) -> Voucher {
         inventory_lines: vec![].into(),
         gst: None,
         tally: None,
-        extra: BTreeMap::new(),
+        extra: BTreeMap::new().into(),
         price_level: None,
         forex: Vec::new().into(),
         additional_costs: Vec::new().into(),

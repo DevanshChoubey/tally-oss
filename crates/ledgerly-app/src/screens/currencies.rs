@@ -1079,7 +1079,7 @@ fn post_adjustment(api: &mut Api, date: Date, name: &str) -> Result<String, Stri
     {
         Outcome::Value(result) => result
             .posted
-            .map(|p| p.number.unwrap_or_default())
+            .map(|p| p.number.map_or_else(String::new, String::from))
             .ok_or_else(|| t("currencies.err.not_posted")),
         Outcome::Unsupported(u) => Err(u.reason),
     }

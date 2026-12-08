@@ -204,7 +204,14 @@ fn enter_hands_a_stock_journal_to_its_own_screen_s_alteration() {
     let mut api = company(&dir);
     let id = transfer(&mut api);
     let books = books_of(&api);
-    let number = books.vouchers.get(&id).unwrap().number.clone().unwrap();
+    let number = books
+        .vouchers
+        .get(&id)
+        .unwrap()
+        .number
+        .as_deref()
+        .unwrap()
+        .to_owned();
     let mut app = AppCtx {
         books: Some(books),
         api: Some(ApiWorker::spawn(api).unwrap()),

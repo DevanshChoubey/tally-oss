@@ -238,7 +238,7 @@ fn a_payroll_alteration_draws_the_number_as_the_span() {
                 .is_some()
         })
         .unwrap();
-    let number = salary.number.clone().unwrap();
+    let number = salary.number.as_deref().unwrap().to_owned();
     let screen = match PayrollAlterScreen::alter(&b, salary.id, fy()) {
         Outcome::Value(s) => s,
         Outcome::Unsupported(u) => panic!("{}", u.reason),

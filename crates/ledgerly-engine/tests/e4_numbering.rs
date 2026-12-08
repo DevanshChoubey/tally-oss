@@ -93,7 +93,7 @@ fn voucher(
     Voucher {
         id: VoucherId(id),
         type_id,
-        number: Some(number.to_string()),
+        number: Some(number.to_string().into()),
         series: series.map(Into::into),
         date,
         supply_date: None,
@@ -110,7 +110,7 @@ fn voucher(
         inventory_lines: Vec::new().into(),
         gst: None,
         tally: None,
-        extra: BTreeMap::new(),
+        extra: BTreeMap::new().into(),
         price_level: None,
         forex: Vec::new().into(),
         additional_costs: Vec::new().into(),
@@ -560,7 +560,7 @@ fn renumber_on_delete_moves_numbers_in_counter_order_so_no_two_vouchers_share_on
     let mut held: BTreeMap<u64, String> = b
         .vouchers
         .values()
-        .map(|v| (v.id.0, v.number.clone().unwrap()))
+        .map(|v| (v.id.0, v.number.as_deref().unwrap().to_owned()))
         .collect();
     let mut moves = Vec::new();
     let (first, rest) = events.split_first().unwrap();
@@ -572,7 +572,7 @@ fn renumber_on_delete_moves_numbers_in_counter_order_so_no_two_vouchers_share_on
         let ledgerly_store::Event::VoucherAltered { after, .. } = e else {
             panic!("a renumbering event is not an alteration: {e:?}");
         };
-        let number = after.number.clone().unwrap();
+        let number = after.number.as_deref().unwrap().to_owned();
         assert!(
             !held.values().any(|n| *n == number),
             "{number} is still held when voucher {} moves to it",

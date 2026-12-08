@@ -310,7 +310,7 @@ pub fn voucher_view(books: &Books, id: VoucherId) -> Result<VoucherView, Voucher
         .collect::<Result<Vec<_>, VoucherViewError>>()?;
     Ok(VoucherView {
         type_name,
-        number: voucher.number.clone(),
+        number: voucher.number.as_deref().map(str::to_owned),
         date: voucher.date,
         status: status_text(voucher.status),
         party,

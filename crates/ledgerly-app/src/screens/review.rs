@@ -562,9 +562,11 @@ pub fn accept_draft_on(
     Ok(api
         .accept_ai_draft(id, &ledgerly_api::DraftEdits::default())?
         .map(|accepted| match accepted {
-            ledgerly_api::Accepted::Posted(v) => {
-                DraftDecided::Posted(v.number.clone().unwrap_or_else(|| v.id.0.to_string()))
-            }
+            ledgerly_api::Accepted::Posted(v) => DraftDecided::Posted(
+                v.number
+                    .as_deref()
+                    .map_or_else(|| v.id.0.to_string(), str::to_owned),
+            ),
             ledgerly_api::Accepted::Blocked { reason, .. } => DraftDecided::Blocked(reason),
         }))
 }

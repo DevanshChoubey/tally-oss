@@ -146,7 +146,7 @@ fn post(api: &mut Api, shown: Option<&str>) -> Result<(VoucherId, String), ApiEr
     match api.execute_shown(Command::PostVoucher(voucher), shown)? {
         Outcome::Value(result) => {
             let v = result.posted.unwrap();
-            Ok((v.id, v.number.unwrap()))
+            Ok((v.id, v.number.unwrap().into()))
         }
         Outcome::Unsupported(u) => panic!("{u:?}"),
     }

@@ -1328,7 +1328,7 @@ impl State {
         let voucher = Voucher {
             id,
             type_id,
-            number: v.number.clone(),
+            number: v.number.clone().map(Into::into),
             series: None,
             date: v.date,
             supply_date: None,
@@ -1345,7 +1345,7 @@ impl State {
             inventory_lines: stock.inventory.into(),
             gst: None,
             tally: (crate::file_import::tally_ref(Some(guid), v.alter_id)).map(Box::new),
-            extra: voucher_extra(v),
+            extra: voucher_extra(v).into(),
             price_level: None,
             forex: Vec::new().into(),
             additional_costs: Vec::new().into(),

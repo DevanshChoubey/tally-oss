@@ -179,7 +179,7 @@ fn enter_on_a_payroll_voucher_opens_its_alteration_and_ctrl_a_saves_the_new_ledg
     let api = company(&dir);
     let books = books_of(&api);
     let october = salary_of(&books, Month::October, MEERA);
-    let number = october.number.clone().unwrap();
+    let number = october.number.as_deref().unwrap().to_owned();
     let mut app = AppCtx {
         books: Some(books.clone()),
         api: Some(ledgerly_app::worker::ApiWorker::spawn(api).unwrap()),

@@ -1021,7 +1021,7 @@ fn head_of(row: &[Cell], cols: &VoucherCols, books: &Books) -> Result<Voucher, S
     Ok(Voucher {
         id: VoucherId(0),
         type_id: vt.id,
-        number: (!number.is_empty()).then_some(number),
+        number: (!number.is_empty()).then_some(number.into()),
         series: None,
         date,
         supply_date: None,
@@ -1038,7 +1038,7 @@ fn head_of(row: &[Cell], cols: &VoucherCols, books: &Books) -> Result<Voucher, S
         inventory_lines: Vec::new().into(),
         gst: None,
         tally: None,
-        extra: BTreeMap::new(),
+        extra: BTreeMap::new().into(),
         price_level: None,
         forex: Vec::new().into(),
         additional_costs: Vec::new().into(),

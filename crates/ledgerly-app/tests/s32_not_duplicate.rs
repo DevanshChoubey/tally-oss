@@ -108,7 +108,7 @@ fn payment(id: u64, number: &str, on: Date) -> Voucher {
     Voucher {
         id: VoucherId(id),
         type_id,
-        number: Some(number.to_owned()),
+        number: Some(number.to_owned().into()),
         series: None,
         date: on,
         supply_date: None,
@@ -128,7 +128,7 @@ fn payment(id: u64, number: &str, on: Date) -> Voucher {
         inventory_lines: Vec::new().into(),
         gst: None,
         tally: None,
-        extra: BTreeMap::new(),
+        extra: BTreeMap::new().into(),
         price_level: None,
         forex: Vec::new().into(),
         additional_costs: Vec::new().into(),

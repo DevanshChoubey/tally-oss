@@ -89,7 +89,7 @@ fn draft(api: &Api, id: VoucherTypeId, number: Option<&str>) -> Voucher {
         .clone();
     v.id = VoucherId(0);
     v.type_id = id;
-    v.number = number.map(str::to_owned);
+    v.number = number.map(Into::into);
     v.series = None;
     v
 }
@@ -106,7 +106,7 @@ fn numbers(api: &Api, id: VoucherTypeId) -> Vec<String> {
         .vouchers
         .values()
         .filter(|v| v.type_id == id)
-        .map(|v| v.number.clone().unwrap_or_default())
+        .map(|v| v.number.as_deref().unwrap_or_default().to_owned())
         .collect()
 }
 

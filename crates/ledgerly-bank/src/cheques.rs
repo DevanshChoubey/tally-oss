@@ -169,8 +169,8 @@ pub fn check_leaf(book: &ChequeBook, number: &str, books: &Books) -> Result<(), 
             };
             let which = voucher
                 .number
-                .clone()
-                .unwrap_or_else(|| format!("id {}", voucher.id.0));
+                .as_deref()
+                .map_or_else(|| format!("id {}", voucher.id.0), str::to_owned);
             match parse_leaf(used) {
                 Ok(found) if found == leaf => {
                     return Err(leaf_error(
@@ -359,7 +359,7 @@ pub fn bounce_proposal(
         inventory_lines: Vec::new().into(),
         gst: None,
         tally: None,
-        extra: BTreeMap::new(),
+        extra: BTreeMap::new().into(),
         price_level: None,
         forex: Vec::new().into(),
         additional_costs: Vec::new().into(),

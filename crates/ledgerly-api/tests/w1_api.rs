@@ -132,7 +132,7 @@ fn payment(id: u64, on: Date, rupees: i64) -> Voucher {
         inventory_lines: Vec::new().into(),
         gst: None,
         tally: None,
-        extra: BTreeMap::new(),
+        extra: BTreeMap::new().into(),
         price_level: None,
         forex: Vec::new().into(),
         additional_costs: Vec::new().into(),
@@ -412,7 +412,7 @@ fn search_finds_ledger_by_alias_and_voucher_by_number_and_amount() {
     )));
 
     // The voucher is found by the number the engine gave it.
-    let number = posted.number.clone().unwrap();
+    let number = posted.number.as_deref().unwrap().to_owned();
     let by_number = api.search(&number);
     assert!(by_number.iter().any(|hit| matches!(
         hit,

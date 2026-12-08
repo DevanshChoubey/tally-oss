@@ -321,7 +321,7 @@ pub fn voucher(id: u64, base: BaseVoucherKind, on: Date, lines: Vec<LedgerLine>)
     Voucher {
         id: VoucherId(id),
         type_id: vtype(base),
-        number: Some(id.to_string()),
+        number: Some(id.to_string().into()),
         series: None,
         date: on,
         supply_date: None,
@@ -338,7 +338,7 @@ pub fn voucher(id: u64, base: BaseVoucherKind, on: Date, lines: Vec<LedgerLine>)
         inventory_lines: Vec::new().into(),
         gst: None,
         tally: None,
-        extra: BTreeMap::new(),
+        extra: BTreeMap::new().into(),
         price_level: None,
         forex: Vec::new().into(),
         additional_costs: Vec::new().into(),

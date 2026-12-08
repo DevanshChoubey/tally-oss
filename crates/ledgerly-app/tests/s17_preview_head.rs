@@ -81,7 +81,7 @@ fn voucher_with(api: &Api, prefix: &str) -> (VoucherId, String) {
         .values()
         .find(|v| v.gst.is_some() && v.number.as_deref().is_some_and(|n| n.starts_with(prefix)))
         .unwrap_or_else(|| panic!("the sample has no voucher numbered {prefix}"));
-    (v.id, v.number.clone().unwrap())
+    (v.id, v.number.as_deref().unwrap().to_owned())
 }
 
 #[test]

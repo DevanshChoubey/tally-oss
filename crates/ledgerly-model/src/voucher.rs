@@ -1,5 +1,3 @@
-use std::collections::BTreeMap;
-
 use ledgerly_core::{
     BatchId, CostCategoryId, CostCentreId, Date, GodownId, LedgerId, Paise, Qty, Rate,
     SignedAmount, StateCode, StockItemId, TallyRef, UnitId, VoucherId, VoucherTypeId,
@@ -17,7 +15,7 @@ pub struct Voucher {
     /// Voucher type.
     pub type_id: VoucherTypeId,
     /// Number, once allocated.
-    pub number: Option<String>,
+    pub number: Option<Box<str>>,
     /// Numbering series, when the type has several.
     pub series: Option<Box<str>>,
     /// Voucher date.
@@ -54,7 +52,7 @@ pub struct Voucher {
     /// Identity in Tally, when imported. Held behind a pointer, as `gst` is.
     pub tally: Option<Box<TallyRef>>,
     /// Unknown imported fields, kept unchanged (rule A9).
-    pub extra: BTreeMap<String, String>,
+    pub extra: crate::extra_fields::ExtraFields,
     /// The Price Level selected on a sales voucher (round s25; the sales with price list page,
     /// <https://help.tallysolutions.com/sales-with-price-list/>, read 2026-11-29), kept so the
     /// invoice shows it and an alteration keeps it. Absent in records written before it.

@@ -148,7 +148,7 @@ fn voucher(
     Voucher {
         id: VoucherId(u64::from(number.bytes().map(u32::from).sum::<u32>())),
         type_id: vtype(base),
-        number: Some(number.to_owned()),
+        number: Some(number.to_owned().into()),
         series: None,
         date,
         supply_date: None,
@@ -165,7 +165,7 @@ fn voucher(
         inventory_lines: Vec::new().into(),
         gst: None,
         tally: None,
-        extra: BTreeMap::new(),
+        extra: BTreeMap::new().into(),
         price_level: None,
         forex: Vec::new().into(),
         additional_costs: Vec::new().into(),
@@ -361,7 +361,7 @@ fn by_name(b: &Books, imported: bool) -> (Vec<String>, Vec<String>, Vec<String>)
                 if imported {
                     v.extra.get("VOUCHERNUMBER").cloned()
                 } else {
-                    v.number.clone()
+                    v.number.as_deref().map(str::to_owned)
                 },
                 v.status,
                 v.mode,

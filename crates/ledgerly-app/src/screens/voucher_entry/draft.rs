@@ -690,7 +690,7 @@ impl VoucherDraft {
         Voucher {
             id: UNASSIGNED_VOUCHER_ID,
             type_id: self.type_id,
-            number: self.typed_number(),
+            number: self.typed_number().map(Into::into),
             series: None,
             date,
             supply_date: None,
@@ -707,7 +707,7 @@ impl VoucherDraft {
             inventory_lines: Vec::new().into(),
             gst: None,
             tally: None,
-            extra: BTreeMap::new(),
+            extra: BTreeMap::new().into(),
             price_level: None,
             forex: Vec::new().into(),
             additional_costs: Vec::new().into(),

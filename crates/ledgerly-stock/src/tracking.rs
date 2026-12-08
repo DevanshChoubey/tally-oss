@@ -171,7 +171,9 @@ struct Tracked<'a> {
 }
 
 fn label(v: &Voucher) -> String {
-    v.number.clone().unwrap_or_else(|| format!("id {}", v.id.0))
+    v.number
+        .as_deref()
+        .map_or_else(|| format!("id {}", v.id.0), str::to_owned)
 }
 
 /// Refuses a voucher whose tracking numbers do not fit the books: a tracking number on a kind

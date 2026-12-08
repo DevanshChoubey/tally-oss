@@ -175,7 +175,7 @@ fn voucher_hits(books: &Books, q: &str, needle: &str) -> Vec<SearchHit> {
             let matched = voucher_match(books, voucher, needle, amount, date)?;
             Some(SearchHit::Voucher {
                 id: voucher.id,
-                number: voucher.number.clone(),
+                number: voucher.number.as_deref().map(str::to_owned),
                 date: voucher.date,
                 matched,
             })

@@ -349,7 +349,7 @@ fn voucher_out(books: &Books, v: &Voucher, left_out: &mut Vec<LeftOut>) -> Optio
         alter_id: v.tally.as_ref().and_then(|t| t.alter_id),
         voucher_type: type_name.clone(),
         date: v.date,
-        number: v.number.clone(),
+        number: v.number.as_deref().map(str::to_owned),
         party,
         narration: (!v.narration.is_empty()).then(|| v.narration.to_string()),
         attrs: vec![

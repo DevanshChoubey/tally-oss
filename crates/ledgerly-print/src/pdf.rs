@@ -520,8 +520,8 @@ mod data {
                 Slot::VoucherNumber => self
                     .v
                     .number
-                    .clone()
-                    .map(|n| (self.kind.number_label(), n))
+                    .as_deref()
+                    .map(|n| (self.kind.number_label(), n.to_owned()))
                     .ok_or_else(|| missing(format!("{}: it has no number yet", self.label()))),
                 Slot::VoucherDate => Ok(("Date", date_text(self.v.date))),
                 Slot::PartyName => Ok(("Name", self.party()?.name.clone())),

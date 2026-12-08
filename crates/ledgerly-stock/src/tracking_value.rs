@@ -69,7 +69,9 @@ fn invalid(reason: String) -> StockError {
 }
 
 fn label(v: &Voucher) -> String {
-    v.number.clone().unwrap_or_else(|| format!("id {}", v.id.0))
+    v.number
+        .as_deref()
+        .map_or_else(|| format!("id {}", v.id.0), str::to_owned)
 }
 
 /// The voucher's base kind, or `None` when its type is not in the masters: such a voucher is

@@ -105,7 +105,7 @@ fn voucher(id: u64, date: Date, status: VoucherStatus, line: LedgerLine) -> Vouc
     Voucher {
         id: VoucherId(id),
         type_id: VoucherTypeId(1),
-        number: Some(id.to_string()),
+        number: Some(id.to_string().into()),
         series: None,
         date,
         supply_date: None,
@@ -122,7 +122,7 @@ fn voucher(id: u64, date: Date, status: VoucherStatus, line: LedgerLine) -> Vouc
         inventory_lines: Vec::new().into(),
         gst: None,
         tally: None,
-        extra: BTreeMap::new(),
+        extra: BTreeMap::new().into(),
         price_level: None,
         forex: Vec::new().into(),
         additional_costs: Vec::new().into(),

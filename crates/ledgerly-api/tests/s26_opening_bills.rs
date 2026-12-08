@@ -228,7 +228,7 @@ fn receipt(name: &str, rupees_paise: i64, fx: ForexAmount) -> Voucher {
         inventory_lines: Vec::new().into(),
         gst: None,
         tally: None,
-        extra: BTreeMap::new(),
+        extra: BTreeMap::new().into(),
         price_level: None,
         forex: vec![
             LineForex {

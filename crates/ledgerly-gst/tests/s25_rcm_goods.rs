@@ -217,7 +217,7 @@ fn purchase(on: Date, party: LedgerId, lines: Vec<LedgerLine>, marked: bool) -> 
     Voucher {
         id: VoucherId(1),
         type_id: VoucherTypeId(1),
-        number: Some("1".to_owned()),
+        number: Some("1".to_owned().into()),
         series: None,
         date: on,
         supply_date: Some(on),
@@ -234,7 +234,7 @@ fn purchase(on: Date, party: LedgerId, lines: Vec<LedgerLine>, marked: bool) -> 
         inventory_lines: vec![].into(),
         gst: None,
         tally: None,
-        extra: BTreeMap::new(),
+        extra: BTreeMap::new().into(),
         price_level: None,
         forex: Vec::new().into(),
         additional_costs: Vec::new().into(),

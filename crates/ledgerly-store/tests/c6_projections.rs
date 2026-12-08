@@ -116,7 +116,7 @@ fn two_line(id: u64, on: Date, paise: i64) -> Voucher {
     Voucher {
         id: VoucherId(id),
         type_id: VoucherTypeId(1),
-        number: Some(format!("V{id}")),
+        number: Some(format!("V{id}").into()),
         series: None,
         date: on,
         supply_date: None,
@@ -136,7 +136,7 @@ fn two_line(id: u64, on: Date, paise: i64) -> Voucher {
         inventory_lines: Vec::new().into(),
         gst: None,
         tally: None,
-        extra: BTreeMap::new(),
+        extra: BTreeMap::new().into(),
         price_level: None,
         forex: Vec::new().into(),
         additional_costs: Vec::new().into(),

@@ -19,6 +19,7 @@ mod voucher_type;
 
 pub mod country;
 pub mod edoc;
+pub mod extra_fields;
 pub mod features;
 pub mod port;
 pub mod seed_godowns;
@@ -37,6 +38,7 @@ pub use currency::{
     Currency, ForexAmount, ForexTarget, LedgerCurrency, LineForex, RateOfExchange, base_value,
 };
 pub use error::VoucherError;
+pub use extra_fields::ExtraFields;
 pub use group::{Group, Nature, ReservedGroup};
 pub use inventory::{
     AltUnit, Batch, Bom, BomLine, BomLineKind, CostCategory, CostCentre, Godown, GstHistory,

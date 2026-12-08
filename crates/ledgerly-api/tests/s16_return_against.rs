@@ -291,7 +291,7 @@ fn invoice(
         inventory_lines: Vec::new().into(),
         gst: None,
         tally: None,
-        extra: BTreeMap::new(),
+        extra: BTreeMap::new().into(),
         price_level: None,
         forex: Vec::new().into(),
         additional_costs: Vec::new().into(),
@@ -350,7 +350,7 @@ fn post_sale(api: &mut Api, qty: i64) -> Voucher {
 fn a_credit_note_is_told_the_date_and_quantity_of_its_invoice() {
     let (_dir, mut api) = company_file();
     let sale = post_sale(&mut api, 67);
-    let number = sale.number.clone().unwrap();
+    let number = sale.number.as_deref().unwrap().to_owned();
     let got = ok(api.invoiced_against(Kind::CreditNote, KA_BUYER, &number));
     assert_eq!(got.date, date!(2026 - 11 - 14));
     assert_eq!(got.number, number);
@@ -365,7 +365,7 @@ fn a_credit_note_is_told_the_date_and_quantity_of_its_invoice() {
 fn another_partys_invoice_is_not_found() {
     let (_dir, mut api) = company_file();
     let sale = post_sale(&mut api, 67);
-    let number = sale.number.unwrap();
+    let number = String::from(sale.number.unwrap());
     match api
         .invoiced_against(Kind::CreditNote, MH_BUYER, &number)
         .unwrap()

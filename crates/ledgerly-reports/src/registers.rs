@@ -566,7 +566,7 @@ fn list_report(
                 voucher
                     .number
                     .as_ref()
-                    .map_or(Cell::Empty, |n| Cell::Text(n.clone())),
+                    .map_or(Cell::Empty, |n| Cell::Text(n.to_string())),
                 amount_cell(&entry.amount),
                 status_cell(voucher.status),
             ],

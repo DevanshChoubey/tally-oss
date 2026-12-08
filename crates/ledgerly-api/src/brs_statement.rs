@@ -57,7 +57,7 @@ pub struct BrsStatement {
 /// The words of one entry.
 fn line_of(books: &Books, bank: LedgerId, item: &BrsItem) -> BrsLine {
     let voucher = books.vouchers.get(&item.voucher);
-    let number = voucher.and_then(|v| v.number.clone());
+    let number = voucher.and_then(|v| v.number.as_deref().map(str::to_owned));
     let mut names: Vec<&str> = Vec::new();
     if let Some(v) = voucher {
         for line in v.ledger_lines.iter().filter(|l| l.ledger != bank) {

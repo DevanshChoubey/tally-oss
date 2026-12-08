@@ -197,7 +197,7 @@ fn opened_payment(stem: &str) -> (egui::Context, Shell, Voucher) {
     frame(&ctx, &mut shell, RawInput::default());
     frame(&ctx, &mut shell, press(Key::PageUp, Modifiers::NONE));
     frame(&ctx, &mut shell, RawInput::default());
-    let number = saved.number.clone().unwrap();
+    let number = saved.number.as_deref().unwrap().to_owned();
     assert!(
         shell.top_key_bar_name().contains(&number),
         "Page Up opens the voucher saved last ({number}), not {}",
@@ -221,7 +221,7 @@ fn alt_x_cancels_the_voucher_after_a_question_and_it_keeps_its_number() {
     assert!(
         shell
             .top_key_bar_name()
-            .contains(saved.number.as_ref().unwrap())
+            .contains(saved.number.as_deref().unwrap())
     );
     assert_eq!(
         books(&mut shell).vouchers.get(&saved.id).unwrap().status,
@@ -261,7 +261,7 @@ fn alt_d_deletes_the_voucher_after_a_question() {
     assert!(
         !shell
             .top_key_bar_name()
-            .contains(saved.number.as_ref().unwrap()),
+            .contains(saved.number.as_deref().unwrap()),
         "the deleted voucher's screen closes"
     );
 }

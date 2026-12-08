@@ -265,7 +265,7 @@ pub(crate) fn deductions(
                 .map_err(ledgerly_tds::TdsError::from)?;
             out.push(PendingDeduction {
                 voucher: v.id,
-                number: v.number.clone(),
+                number: v.number.as_deref().map(str::to_owned),
                 date: v.date,
                 party,
                 party_name: party
@@ -436,7 +436,7 @@ impl Api {
             inventory_lines: Vec::new().into(),
             gst: None,
             tally: None,
-            extra,
+            extra: extra.into(),
             price_level: None,
             forex: Vec::new().into(),
             additional_costs: Vec::new().into(),
@@ -529,7 +529,7 @@ impl Api {
                 .map_err(ledgerly_tds::TdsError::from)?;
             out.push(StatPayment {
                 payment: v.id,
-                number: v.number.clone(),
+                number: v.number.as_deref().map(str::to_owned),
                 date: v.date,
                 amount,
                 challan,

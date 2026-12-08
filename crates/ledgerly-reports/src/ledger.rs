@@ -715,8 +715,8 @@ fn voucher_row(
     let number = books
         .vouchers
         .get(&posting.voucher)
-        .and_then(|v| v.number.clone())
-        .map_or(Cell::Empty, Cell::Text);
+        .and_then(|v| v.number.as_deref())
+        .map_or(Cell::Empty, |n| Cell::Text(n.to_owned()));
     Ok(ReportRow {
         key: Some(DrillKey::Voucher(posting.voucher)),
         label: particulars.clone(),

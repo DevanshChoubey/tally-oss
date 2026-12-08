@@ -426,7 +426,7 @@ fn gather(
     let numbers = books
         .vouchers
         .values()
-        .filter_map(|v| v.number.clone().map(|n| (v.id, n)))
+        .filter_map(|v| v.number.as_deref().map(|n| (v.id, n.to_owned())))
         .collect();
     let bank_groups: Vec<_> = reserved_groups()
         .into_iter()
@@ -540,8 +540,8 @@ pub(super) fn post_payment(
     }
     let number = posted
         .number
-        .clone()
-        .unwrap_or_else(|| posted.id.0.to_string());
+        .as_deref()
+        .map_or_else(|| posted.id.0.to_string(), str::to_owned);
     let paid = posted
         .ledger_lines
         .iter()

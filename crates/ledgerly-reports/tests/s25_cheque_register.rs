@@ -112,7 +112,7 @@ fn voucher(c: &Chq) -> Voucher {
     Voucher {
         id: VoucherId(c.id),
         type_id: VoucherTypeId(1),
-        number: Some(format!("P-{}", c.id)),
+        number: Some(format!("P-{}", c.id).into()),
         series: None,
         date: c.on,
         supply_date: None,
@@ -152,7 +152,7 @@ fn voucher(c: &Chq) -> Voucher {
         inventory_lines: vec![].into(),
         gst: None,
         tally: None,
-        extra: BTreeMap::new(),
+        extra: BTreeMap::new().into(),
         price_level: None,
         forex: Vec::new().into(),
         additional_costs: Vec::new().into(),

@@ -79,7 +79,7 @@ fn voucher(
     Voucher {
         id: VoucherId(id),
         type_id: vtype(base),
-        number: Some(format!("N/{id}")),
+        number: Some(format!("N/{id}").into()),
         series: None,
         date: on,
         supply_date: None,
@@ -96,7 +96,7 @@ fn voucher(
         inventory_lines: lines.into(),
         gst: None,
         tally: None,
-        extra: BTreeMap::new(),
+        extra: BTreeMap::new().into(),
         price_level: None,
         forex: Vec::new().into(),
         additional_costs: Vec::new().into(),
@@ -138,7 +138,7 @@ fn company() -> (tempfile::TempDir, ledgerly_api::Api) {
     let built = ok(api.invoice_gst(&draft));
     draft.ledger_lines = built.ledger_lines;
     draft.gst = Some(Box::new(built.stored));
-    draft.number = Some("P/1".to_owned());
+    draft.number = Some("P/1".to_owned().into());
     draft.date = date!(2026 - 05 - 01);
     draft.id = VoucherId(1);
     ok(api.execute(Command::PostVoucher(draft)));

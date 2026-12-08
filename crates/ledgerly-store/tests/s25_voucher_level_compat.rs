@@ -54,7 +54,7 @@ fn sale() -> Voucher {
     Voucher {
         id: VoucherId(7),
         type_id: VoucherTypeId(3),
-        number: Some("1".to_owned()),
+        number: Some("1".to_owned().into()),
         series: None,
         date: Date::from_calendar_date(2026, Month::May, 1).unwrap(),
         supply_date: None,
@@ -71,7 +71,7 @@ fn sale() -> Voucher {
         inventory_lines: Vec::new().into(),
         gst: None,
         tally: None,
-        extra: BTreeMap::new(),
+        extra: BTreeMap::new().into(),
         price_level: None,
         forex: Vec::new().into(),
         additional_costs: Vec::new().into(),

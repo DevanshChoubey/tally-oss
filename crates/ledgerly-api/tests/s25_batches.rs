@@ -100,7 +100,7 @@ fn save(
     let built = ok(api.invoice_gst(&draft));
     draft.ledger_lines = built.ledger_lines;
     draft.gst = Some(Box::new(built.stored));
-    draft.number = Some(number.to_owned());
+    draft.number = Some(number.to_owned().into());
     draft.id = ledgerly_core::VoucherId(if base == BaseVoucherKind::Sales { 2 } else { 1 });
     api.execute(Command::PostVoucher(draft))
 }

@@ -46,7 +46,7 @@ fn voucher(id: u64, base: BaseVoucherKind, lines: Vec<LedgerLine>) -> Voucher {
     Voucher {
         id: VoucherId(id),
         type_id: vtype(base),
-        number: Some(format!("{id}")),
+        number: Some(format!("{id}").into()),
         series: None,
         date: date!(2026 - 06 - 15),
         supply_date: None,
@@ -63,7 +63,7 @@ fn voucher(id: u64, base: BaseVoucherKind, lines: Vec<LedgerLine>) -> Voucher {
         inventory_lines: Vec::new().into(),
         gst: None,
         tally: None,
-        extra: BTreeMap::new(),
+        extra: BTreeMap::new().into(),
         price_level: None,
         additional_costs: Vec::new().into(),
         forex: Vec::new().into(),

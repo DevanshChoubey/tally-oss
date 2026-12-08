@@ -5067,6 +5067,30 @@ end (`/proc/self/status`), and the peak is `time -v`'s maximum resident set, as 
   processes ran throughout, so the times say little and the peaks move by about 15 MB between
   runs of the same build): before, peak 642 and 656 MB, 604 and 618 MB after open; after, peak
   626 and 616 MB, 588 and 578 MB after open. Still NOT MET.
+- **BUILT (round s64)** a voucher's unknown imported fields (rule A9) are held behind one
+  pointer, null while there are none, instead of a map held in line (three words): a voucher
+  takes 216 bytes in line (232 before; `ledgerly-model/tests/s64_voucher_size.rs`). The stored
+  form is unchanged, `{}` when there are none (`ledgerly-store/tests/s64_voucher_extra_stored_form.rs`).
+  Every figure is the same: the bench's trial balance, balance sheet, profit and loss, day book,
+  postings and vouchers at open and at the end, and every save, were digested before and after
+  and match (31 digests). Measured 2026-12-08 (release `company_file` bench at 1,000,000
+  vouchers with a counting allocator in a local copy of the bench, never committed; two runs of
+  each build; load average 12 to 13 from other users' processes): the live heap after open went
+  from 507 MB to 491 MB in both runs; the peak resident set moved within its noise (614 and 617
+  MB before, 603 and 618 MB after). Still NOT MET.
+- **BUILT (round s64)** a voucher's number is held as a boxed `str` (two words) instead of a
+  `String` (three): a voucher takes 208 bytes in line (216 before;
+  `ledgerly-model/tests/s64_voucher_size.rs`). The stored form is unchanged. The same 31 digests
+  match before and after. Measured 2026-12-08 as above (two runs, load average 9): the live heap
+  after open went from 491 MB to 483 MB in both runs; peak resident set 590 and 591 MB. Still
+  NOT MET (about 590 MB against 500 MB). What the live heap after open holds now (483 MB): the
+  vouchers in their lists 216 MB (208 bytes and the id each), their ledger lines 112 MB (one
+  block of two 56-byte lines per voucher, 128 MB with the allocator's headers), the postings
+  96 MB (48 bytes each), the numbers' text 9 MB (32 MB in the allocator, which takes 32 bytes for
+  each short text), and the number index and the trail. Each further word taken off a voucher
+  saves 8 MB; a ledger line of 48 bytes would save 16 MB (the one-byte input-credit choice
+  after the amount pads the line to 56); the rest needs the lines held in the voucher's own
+  block or the rarely used fields packed together, which changes how some 350 places read them.
 
 ## Round s51: alteration captures against the mock
 

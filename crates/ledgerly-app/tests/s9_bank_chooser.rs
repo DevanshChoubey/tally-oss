@@ -138,7 +138,7 @@ fn journal(id: u64, on: Date, cash: Paise) -> Voucher {
         inventory_lines: Vec::new().into(),
         gst: None,
         tally: None,
-        extra: std::collections::BTreeMap::new(),
+        extra: std::collections::BTreeMap::new().into(),
         price_level: None,
         forex: Vec::new().into(),
         additional_costs: Vec::new().into(),

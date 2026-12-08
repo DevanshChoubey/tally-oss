@@ -760,7 +760,7 @@ impl InvoiceDraft {
         Ok(Voucher {
             id: UNASSIGNED_VOUCHER_ID,
             type_id: self.type_id,
-            number: self.typed_number(),
+            number: self.typed_number().map(Into::into),
             series: None,
             date,
             supply_date,
@@ -777,7 +777,7 @@ impl InvoiceDraft {
             inventory_lines: inventory_lines.into(),
             gst: None,
             tally: None,
-            extra,
+            extra: extra.into(),
             // The Price Level is a sales invoice's (the sales with price list page); kept on the
             // voucher so it shows when the voucher is opened and an alteration keeps it.
             price_level: match self.kind {

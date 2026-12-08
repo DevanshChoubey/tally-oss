@@ -105,7 +105,7 @@ fn numbers(api: &Api, id: VoucherTypeId) -> Vec<String> {
         .vouchers
         .values()
         .filter(|v| v.type_id == id)
-        .map(|v| v.number.clone().unwrap_or_default())
+        .map(|v| v.number.as_deref().unwrap_or_default().to_owned())
         .collect()
 }
 

@@ -144,7 +144,7 @@ impl Api {
         Ok(Outcome::Value(SavedVoucher {
             id,
             type_name,
-            number: voucher.number.clone(),
+            number: voucher.number.as_deref().map(str::to_owned),
             party,
             amount,
             cancel,

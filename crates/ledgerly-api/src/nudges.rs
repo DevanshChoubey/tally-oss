@@ -509,7 +509,7 @@ fn normalise(text: &str) -> String {
 fn payment_ref(voucher: &Voucher, lock: Option<Date>) -> PaymentRef {
     PaymentRef {
         id: voucher.id,
-        number: voucher.number.clone(),
+        number: voucher.number.as_deref().map(str::to_owned),
         date: voucher.date,
         locked: lock.is_some_and(|lock| voucher.date <= lock),
         bank_date: voucher

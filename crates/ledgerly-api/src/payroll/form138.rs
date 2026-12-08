@@ -412,7 +412,7 @@ impl Api {
             inventory_lines: Vec::new().into(),
             gst: None,
             tally: None,
-            extra,
+            extra: extra.into(),
             price_level: None,
             forex: Vec::new().into(),
             additional_costs: Vec::new().into(),
@@ -507,7 +507,7 @@ impl Api {
             }
             out.push(SalaryTaxPayment {
                 payment: v.id,
-                number: v.number.clone(),
+                number: v.number.as_deref().map(str::to_owned),
                 date: v.date,
                 amount,
                 challan,

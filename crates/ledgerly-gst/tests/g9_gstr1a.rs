@@ -295,7 +295,7 @@ fn voucher(id: u64, type_id: VoucherTypeId, number: &str, party: LedgerId, pos: 
     Voucher {
         id: VoucherId(id),
         type_id,
-        number: Some(number.to_owned()),
+        number: Some(number.to_owned().into()),
         series: None,
         date: date!(2026 - 01 - 15),
         supply_date: None,
@@ -312,7 +312,7 @@ fn voucher(id: u64, type_id: VoucherTypeId, number: &str, party: LedgerId, pos: 
         inventory_lines: vec![].into(),
         gst: None,
         tally: None,
-        extra: BTreeMap::new(),
+        extra: BTreeMap::new().into(),
         price_level: None,
         forex: Vec::new().into(),
         additional_costs: Vec::new().into(),

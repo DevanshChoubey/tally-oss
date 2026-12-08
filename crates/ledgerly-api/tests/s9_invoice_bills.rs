@@ -300,7 +300,7 @@ fn invoice(
         inventory_lines: Vec::new().into(),
         gst: None,
         tally: None,
-        extra: BTreeMap::new(),
+        extra: BTreeMap::new().into(),
         price_level: None,
         forex: Vec::new().into(),
         additional_costs: Vec::new().into(),
@@ -457,7 +457,7 @@ fn posting_names_the_default_bill_by_the_voucher_number() {
     v.ledger_lines = built.ledger_lines;
     v.gst = Some(Box::new(built.stored));
     let posted = ok(api.execute(Command::PostVoucher(v))).posted.unwrap();
-    let number = posted.number.clone().unwrap();
+    let number = posted.number.as_deref().unwrap().to_owned();
     let bills = &posted
         .ledger_lines
         .iter()
@@ -644,7 +644,7 @@ fn an_invoice_settles_an_advance_and_opens_the_rest() {
     let bills = &posted.ledger_lines[0].bills;
     assert_eq!(bills.len(), 2);
     assert_eq!(bills[0].kind, BillRefKind::Against);
-    assert_eq!(bills[1].name, posted.number.clone().unwrap());
+    assert_eq!(bills[1].name, posted.number.as_deref().unwrap());
     assert_eq!(bills[1].amount, SignedAmount::dr(Paise::new(780_000)));
 }
 
@@ -835,7 +835,7 @@ fn the_open_bills_of_a_party_are_those_its_invoices_opened() {
     v.ledger_lines = built.ledger_lines;
     v.gst = Some(Box::new(built.stored));
     let posted = ok(api.execute(Command::PostVoucher(v))).posted.unwrap();
-    let number = posted.number.clone().unwrap();
+    let number = posted.number.as_deref().unwrap().to_owned();
     let bills = ok(api.open_bills(BILLED, date!(2026 - 10 - 31)));
     assert_eq!(bills.len(), 1);
     assert_eq!(bills[0].name, number);

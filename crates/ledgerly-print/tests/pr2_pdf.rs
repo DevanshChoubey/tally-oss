@@ -276,7 +276,7 @@ fn voucher(posted: Paise, items: Vec<InventoryLine>, gst: &StoredGst, pos: u8) -
     Voucher {
         id: VoucherId(1),
         type_id: VoucherTypeId(1),
-        number: Some("INV/26-27/0001".to_owned()),
+        number: Some("INV/26-27/0001".to_owned().into()),
         series: None,
         date: date(2026, Month::April, 10),
         supply_date: None,
@@ -300,7 +300,7 @@ fn voucher(posted: Paise, items: Vec<InventoryLine>, gst: &StoredGst, pos: u8) -
         inventory_lines: items.into(),
         gst: Some(Box::new(gst.clone())),
         tally: None,
-        extra: BTreeMap::new(),
+        extra: BTreeMap::new().into(),
         price_level: None,
         forex: Vec::new().into(),
         additional_costs: Vec::new().into(),

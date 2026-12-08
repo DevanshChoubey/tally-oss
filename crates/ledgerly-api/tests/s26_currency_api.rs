@@ -340,7 +340,7 @@ fn dollar_contra(
         inventory_lines: Vec::new().into(),
         gst: None,
         tally: None,
-        extra: std::collections::BTreeMap::new(),
+        extra: std::collections::BTreeMap::new().into(),
         price_level: None,
         forex: forex.into(),
         additional_costs: Vec::new().into(),

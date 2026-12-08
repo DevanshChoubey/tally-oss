@@ -94,8 +94,9 @@ fn first_number(name: &str, width: u8, start: u64, prefill: bool) -> String {
         .find(|v| v.type_id == id)
         .unwrap()
         .number
-        .clone()
+        .as_deref()
         .unwrap()
+        .to_owned()
 }
 
 #[test]

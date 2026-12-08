@@ -534,7 +534,9 @@ pub(super) fn post(api: &mut Api, selection: &Selection) -> Result<String, Strin
     let posted = result
         .posted
         .ok_or_else(|| "the engine did not return the posted voucher".to_owned())?;
-    Ok(posted.number.unwrap_or_else(|| posted.id.0.to_string()))
+    Ok(posted
+        .number
+        .map_or_else(|| posted.id.0.to_string(), String::from))
 }
 
 /// The months of the Alt+F2 list: each month with a posted salary voucher (`salary`, first
