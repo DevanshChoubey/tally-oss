@@ -24,6 +24,12 @@
 //! Balance` row, then one row per month of the period with its postings' Debit and Credit sums and
 //! the balance at its end (see `build_monthly_summary`).
 //!
+//! # Daily Breakup of Ledger (round s56)
+//!
+//! `ColumnSpec::Comparative` on ledger vouchers whose periods are exactly each day of the report
+//! period, in order: the same layout with one row per day, titled `Daily Breakup of Ledger`. Any
+//! other comparative list stays unsupported.
+//!
 //! # Group summary
 //!
 //! Columns: Debit, Credit. One row per direct sub-group (rolled up through its whole subtree) and
@@ -35,7 +41,7 @@
 //!
 //! # Unsupported (never guessed)
 //!
-//! Comparative columns (and monthly columns on the group summary), filters, `exceptions_only`, a
+//! Comparative columns other than a daily breakup (and monthly columns on the group summary), filters, `exceptions_only`, a
 //! named scenario over memorandum or reversing-journal postings, and the reserved Profit and Loss
 //! ledger (its balance folds in prior-year profit at query time, spec 6.1, which no card computes
 //! yet).
@@ -308,9 +314,11 @@ pub fn ledger_vouchers(
         .ok_or_else(|| ReportError::NotFound {
             what: format!("ledger {}", ledger.0),
         })?;
-    // Round s44: Monthly is the Ledger Monthly Summary; the other parameters are checked as for
-    // the single column.
-    let monthly = params.columns == ColumnSpec::Monthly;
+    // Round s44: Monthly is the Ledger Monthly Summary; round s56: a comparative layout of each
+    // day of the period, in order, is the Daily Breakup of Ledger. The other parameters are
+    // checked as for the single column.
+    let daily = is_daily_breakup(params)?;
+    let monthly = params.columns == ColumnSpec::Monthly || daily;
     let checked = if monthly {
         let mut single = params.clone();
         single.columns = ColumnSpec::Single;
@@ -343,9 +351,21 @@ pub fn ledger_vouchers(
     // Stable sort: lines of one voucher keep their stored order.
     included.sort_by_key(|i| (i.posting.date, i.posting.voucher));
     if monthly {
-        return build_monthly_summary(books, params, master, &included).map(Outcome::Value);
+        return build_monthly_summary(books, params, master, &included, daily).map(Outcome::Value);
     }
     build_ledger_report(books, params, master, &included).map(Outcome::Value)
+}
+
+/// Whether `params` asks for the Daily Breakup of Ledger (round s56): a comparative layout whose
+/// periods are exactly each day of the report period, in order. Any other comparative list (a
+/// gap, another order, a longer column, days short of the period) is not one, and stays refused:
+/// the rows are filled by sweeping the postings in date order, so a list out of step with the
+/// period would put a posting on the wrong row.
+fn is_daily_breakup(params: &ReportParams) -> Result<bool, ReportError> {
+    let ColumnSpec::Comparative(periods) = &params.columns else {
+        return Ok(false);
+    };
+    Ok(*periods == crate::params::day_periods(params.period)?)
 }
 
 /// The Ledger Monthly Summary (round s44): an `Opening Balance` row as in the ledger vouchers
@@ -357,13 +377,20 @@ pub fn ledger_vouchers(
 /// (<https://help.tallysolutions.com/cash-bank-book-tally/>): the summary shows the Debit and
 /// Credit amounts of the vouchers and the closing balance for each month; the Accounting FAQ
 /// (<https://help.tallysolutions.com/accounting-faq/>): F6 (Monthly) on a ledger's vouchers.
+///
+/// With `daily` (round s56) the rows are each day of the period instead: the Daily Breakup of
+/// Ledger. The Cash/Bank Book page, "Daily Breakup of Ledgers" (read 2026-12-08): drill down to the
+/// required month and "Press Ctrl+F6 (Daily) to view the Daily Breakup of the Ledger". The page
+/// names no columns; the summary's Debit, Credit and Closing Balance are carried over.
 fn build_monthly_summary(
     books: &Books,
     params: &ReportParams,
     master: &Ledger,
     included: &[Included<'_>],
+    daily: bool,
 ) -> Result<Report, ReportError> {
     let fy = ledgerly_core::FinancialYear::containing(params.period.from())?;
+    // A daily breakup's columns are its days (`is_daily_breakup`), labelled by date.
     let months = crate::params::expand_columns(params, fy)?;
     let from = params.period.from();
     let mut balance = signed_amount(master.opening, "opening")?;
@@ -422,7 +449,11 @@ fn build_monthly_summary(
         });
     }
     Ok(Report {
-        title: format!("Ledger Monthly Summary: {}", master.name),
+        title: if daily {
+            format!("Daily Breakup of Ledger: {}", master.name)
+        } else {
+            format!("Ledger Monthly Summary: {}", master.name)
+        },
         params: params.clone(),
         columns: ["Debit", "Credit", "Closing Balance"]
             .into_iter()

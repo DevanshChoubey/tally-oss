@@ -1098,9 +1098,31 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   seen failing: `s47-seen-failing/app-wrap.txt`). A table that fits the card still cuts a long
   label with "..." and shows it whole on hover, as before.
 - **FIX** the Ledger Monthly Summary's Auto Column (Quarterly closing balances side by side),
-  Show Total Column and Show Closing Balance (F12), and Ctrl+F6 (Daily breakup), all named on the
-  Cash/Bank Book page and the Accounting FAQ (read 2026-12-07): our own features, not built yet;
-  so is opening it from the Cash/Bank Summary.
+  Show Total Column and Show Closing Balance (F12), named on the Cash/Bank Book page and the
+  Accounting FAQ (read 2026-12-07): our own features, not built yet; so is opening it from the
+  Cash/Bank Summary, and the Daily Breakup's F12 Show Highest Balance & Lowest Balance (the
+  Cash/Bank Book page, read 2026-12-08).
+- **FIXED (round s56)** Ctrl+F6 (Daily), the Daily Breakup of Ledger (mock
+  `balance-sheet.ledger-daily`). The Cash/Bank Book page
+  (<https://help.tallysolutions.com/cash-bank-book-tally/>, read 2026-12-08), "Daily Breakup of
+  Ledgers": select the Cash ledger, "drill down to the required month", then "Press Ctrl+F6
+  (Daily) to view the Daily Breakup of the Ledger", which shows the balances of the selected
+  month. Ctrl+F6 on a month of the Ledger Monthly Summary opens that month's breakup; on the
+  ledger's vouchers (where a month's drill lands) it opens the breakup of their period. The engine
+  computes it (`ledgerly_reports::ledger`, a comparative layout of exactly each day of the period,
+  in order; any other comparative list stays Unsupported, since the rows are filled by a sweep in
+  date order). Enter on a day opens that day's vouchers; a new period (F2) brings its own days.
+  The page does not name the screen Ctrl+F6 is pressed on: taking it on both the summary's month
+  and the ledger's vouchers is Ledgerly's choice. A second F2 is tested too
+  (`the_daily_breakup_follows_a_new_period_twice`, seen failing with the day-follow code knocked
+  out: `s56-seen-failing/app-daily-f2-twice-knockout.txt`).
+  Tests: `rp5_ledger::daily_breakup_*`, `s41_tb_auto_column::{ctrl_f6_on_a_month_of_the_summary_opens_its_daily_breakup,
+  ctrl_f6_on_a_ledgers_vouchers_opens_its_daily_breakup_and_f6_its_summary,
+  the_daily_breakup_shows_each_day_of_the_month, enter_on_a_day_of_the_breakup_opens_that_days_vouchers}`
+  (seen failing: `s56-seen-failing/reports-daily-*.txt`, `app-daily-*.txt`).
+  **DELIBERATE** the page names no columns and no Enter on a day: the Debit, Credit and Closing
+  Balance columns and Enter opening the day's vouchers are the summary's, carried over; every day
+  of the period is a row, a quiet day too, so each day's balance shows.
 - Built in s25 (app): the Cost Category Summary opens from the palette ("Cost Category Summary",
   mock `cost-centres.default`); Enter on a centre opens its break-up (`cost-centres.breakup`). On the
   voucher entry screen (payment, receipt, contra, journal), Enter on the amount of a ledger with cost
@@ -1912,9 +1934,20 @@ Credit (`ledgerly_reports::print_text` places the engine's figures only).
   and print it from its viewer. Sending a PDF to a chosen Windows printer needs a PDF renderer we do
   not have.
 - **FIX** a voucher of any other kind than sales, credit note, debit note, payment, receipt, journal,
-  contra and purchase (memorandum, optional and cancelled vouchers answer Unsupported with the
-  reason). The help page says an optional voucher "will get printed as a Proforma Invoice"
-  (help.tallysolutions.com/print-invoices-reports/, read 2026-12-07); it waits for a round.
+  contra and purchase (memorandum and cancelled vouchers, an optional credit or debit note and an
+  optional accounting voucher answer Unsupported with the reason).
+- **FIXED (round s56)** an optional sale prints as a Proforma Invoice: "If the voucher is marked as
+  optional, then it will get printed as a Proforma Invoice"
+  (<https://help.tallysolutions.com/print-invoices-reports/>, read 2026-12-08). The page is the tax
+  invoice's, every figure the stored voucher's, under the title "Proforma Invoice"
+  (`ledgerly-print` pdf.rs `DocKind::ProformaInvoice`; test
+  `pr2_pdf::an_optional_sale_prints_as_a_proforma_invoice`, seen failing:
+  `s56-seen-failing/print-proforma.txt`). Changed assertion:
+  `pr2_pdf::vouchers_that_are_not_tax_documents_are_unsupported` asserted an optional sale was
+  refused; it now asserts an optional credit and debit note are. **DELIBERATE** the page names no
+  number label, so the proforma keeps "Invoice No"; the invoice print has no mock state (the
+  print preview's states stand for it). The API path (`Api::print_voucher_document_with`) passes
+  the optional sale to the same renderer; no API test prints one yet.
 - **DELIBERATE** an invoice with several HSN codes prints one tax-summary row for each code and rate:
   the screen's engine answer groups the lines by the item's HSN and rate, sums the unrounded heads
   and rounds once, and the print refuses (Unsupported) when an item has no code or the grouped rows
@@ -4748,6 +4781,15 @@ beside the mock. What differs:
   after, unchanged). The invoice screen asks `balance_change_without` for an alteration: SI/0412
   untouched reads 1,93,500.00 Dr now and after; typed down to 60 nozzle sets, 1,89,329.00 Dr after
   (`ledgerly-app/tests/s54_invoice_alter_balance.rs`, derived by hand from the sample).
+- **FIXED (round s56)** a refused invoice alteration drew the balance line all the same: the
+  sample's SI/0372, refused because its stored tax is not what the engine works out for the same
+  lines, read "balance now 1,20,000.00 Dr, after saving 1,41,600.00 Dr" for an invoice that cannot
+  be saved. It was also the cause of a flaky test: under load the line came before the refusal and
+  `every_untouched_sales_alteration_shows_the_same_balance_after_saving_as_now` read it (failed
+  once in the gates on 67f0ea7d). An alteration now asks for and shows the line only once the
+  opened draft was checked to give the stored invoice back (`ItemInvoiceScreen::balance_checked`;
+  test `a_refused_alteration_shows_no_balance_after_saving`, seen failing:
+  `s56-seen-failing/app-refused-alteration-balance.txt`).
 - **FIXED (round s55, app and mock)** a cash sale's balance line: the mock wrote "Cash sale: amount goes to Cash."
   and the app gave the buyer ledger's line ("Cash sale (unregistered): balance now nil, after saving nil (engine).",
   `sales-invoice.alter-cash`). The product shows "the account balance of the party ledger just below the Party A/c

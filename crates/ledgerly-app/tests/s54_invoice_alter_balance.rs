@@ -261,3 +261,66 @@ fn every_untouched_sales_alteration_shows_the_same_balance_after_saving_as_now()
     assert_eq!(differ, Vec::<String>::new());
     assert_ne!(shown, 0);
 }
+
+/// Round s56: the cause of the flaky
+/// `every_untouched_sales_alteration_shows_the_same_balance_after_saving_as_now` (failed once in
+/// the gates on 67f0ea7d). The sample's SI/0372 is an alteration the screen refuses (its draft does
+/// not give back the stored invoice), but the balance line under the narration was drawn for it
+/// all the same: "balance now 1,20,000.00 Dr, after saving 1,41,600.00 Dr" for an invoice that
+/// cannot be saved, and under load it came before the refusal, so the untouched test read it.
+/// An alteration shows the line only once the screen has checked that the opened draft gives the
+/// stored invoice back; while it checks, or when it refuses, there is no "after saving" figure.
+#[test]
+fn a_refused_alteration_shows_no_balance_after_saving() {
+    let dir = tempfile::tempdir().unwrap();
+    let api: Api = ledgerly_sample::create(
+        &dir.path().join("s.ledgerly"),
+        Clock::Fixed(OffsetDateTime::UNIX_EPOCH),
+    )
+    .unwrap();
+    let Outcome::Value(books) = api.books().unwrap() else {
+        panic!("books unsupported")
+    };
+    let books: Books = books;
+    let id = books
+        .vouchers
+        .values()
+        .find(|v| v.number.as_deref() == Some("SI/0372"))
+        .unwrap()
+        .id;
+    let fy = FinancialYear::april(2026).unwrap();
+    let Ok(Outcome::Value(mut screen)) = ItemInvoiceScreen::alter(&books, id, fy) else {
+        panic!("SI/0372 opens")
+    };
+    let mut app = AppCtx {
+        books: Some(books),
+        api: Some(ApiWorker::spawn(api).unwrap()),
+        ..AppCtx::default()
+    };
+    let ctx = Context::default();
+    let start = Instant::now();
+    let mut before = Vec::new();
+    while screen.alteration_refused().is_none() {
+        let shown = frame(&ctx, &mut screen, &mut app);
+        before.extend(shown.into_iter().filter(|t| t.contains(": balance now ")));
+        assert!(
+            start.elapsed() < Duration::from_secs(20),
+            "SI/0372 was never refused"
+        );
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    assert_eq!(before, Vec::<String>::new(), "a line before the check");
+    let mut after = Vec::new();
+    let settle = Instant::now();
+    while settle.elapsed() < Duration::from_millis(500) {
+        let shown = frame(&ctx, &mut screen, &mut app);
+        after.extend(shown.into_iter().filter(|t| t.contains(": balance now ")));
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    assert_eq!(
+        after,
+        Vec::<String>::new(),
+        "refused: {:?}",
+        screen.alteration_refused()
+    );
+}

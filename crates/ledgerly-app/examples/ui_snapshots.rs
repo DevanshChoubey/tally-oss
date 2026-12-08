@@ -5519,6 +5519,15 @@ fn light_shots() -> Vec<Shot> {
             .press(&[(Key::F6, NONE)])
             .wait(30)
             .expect("Ledger Monthly Summary: Shree Ganesh Traders", None),
+        // Round s56: Ctrl+F6 on November of the summary opens its Daily Breakup of Ledger.
+        debtors_ledger("balance-sheet.ledger-daily")
+            .press(&[(Key::F6, NONE)])
+            .wait(30)
+            .expect("Ledger Monthly Summary: Shree Ganesh Traders", None)
+            .seek("Nov 2026")
+            .press(&[(Key::F6, Modifiers::COMMAND)])
+            .wait(30)
+            .expect("Daily Breakup of Ledger: Shree Ganesh Traders", None),
         shot("day-book.default", &[(Key::D, NONE)]),
         // Round s32: Enter on the day book's last voucher, JV/0032, opens it in alteration mode.
         shot(

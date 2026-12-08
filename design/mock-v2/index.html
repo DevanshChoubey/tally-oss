@@ -854,6 +854,7 @@ body.reduce-motion .skel{animation:none;background-image:none}
  {"id": "trial-balance.daily", "kind": "happy", "hash": "screen=trial-balance&state=daily", "title": "Trial balance, daily", "description": "Auto Column Daily: a Debit and a Credit column for each day of the period, headed by its date, each the closing balances at the day's end; more days than the card holds scroll sideways."},
  {"id": "trial-balance.monthly", "kind": "happy", "hash": "screen=trial-balance&state=monthly", "title": "Trial balance, monthly", "description": "A Debit and a Credit column for each month, each the closing balances at the month's end; a ledger with a balance in any month is listed, blank in the months it has none."},
  {"id": "balance-sheet.ledger-monthly", "kind": "happy", "hash": "screen=balance-sheet&state=ledger-monthly", "title": "Ledger Monthly Summary", "description": "F6 on a ledger's vouchers: each month of the period with the Debit and Credit of its vouchers and the Closing Balance at its end, after the opening balance; Enter on a month opens its vouchers, Esc goes back."},
+ {"id": "balance-sheet.ledger-daily", "kind": "happy", "hash": "screen=balance-sheet&state=ledger-daily", "title": "Daily Breakup of Ledger", "description": "Ctrl+F6 on a month of the Ledger Monthly Summary (or on the ledger's vouchers): each day of the period with the Debit and Credit of its vouchers and the Closing Balance at its end, after the opening balance; Enter on a day opens its vouchers, Esc goes back."},
  {"id": "balance-sheet.group-auto-column", "kind": "happy", "hash": "screen=balance-sheet&state=group-auto-column&g=debtors", "title": "Group summary, Auto Column", "description": "Alt+N on the Sundry Debtors drill asks for the columns: None, Daily, Monthly or Quarterly, the same list as the balance sheet's."},
  {"id": "balance-sheet.group-monthly", "kind": "happy", "hash": "screen=balance-sheet&state=group-monthly&g=debtors", "title": "Group summary, monthly", "description": "Sundry Debtors with a Debit and a Credit column under each month, each the closing balance at the month's end; a ledger with a balance in any month is listed, blank in the months it is nil."},
  {"id": "balance-sheet.auto-column", "kind": "happy", "hash": "screen=balance-sheet&state=auto-column", "title": "Balance sheet, Auto Column", "description": "Alt+N asks for the columns: None, Daily, Monthly or Quarterly, the same list as the profit and loss's."},
@@ -3490,7 +3491,7 @@ SCREENS.payroll={title:'Payroll',default:'pay-sheet',
 };
 
 /* ---------- balance sheet with drill-down ---------- */
-const BS_LEVEL={default:0,detailed:0,provisional:0,loading:0,'auto-column':0,monthly:0,group:1,'group-auto-column':1,'group-monthly':1,ledger:2,'ledger-monthly':2,voucher:3,'voucher-price-level':3,'voucher-preclose':3,'voucher-preclosed':3,'voucher-einvoice-exported':3,'voucher-irn-recorded':3,'voucher-irn-refused':3,'voucher-irn-mismatch':3,'voucher-irn-cancelled':3,'voucher-irn-type':3,'voucher-irn-cancel':3,'voucher-ewb-partb':3,'voucher-ewb-cancel':3,'voucher-ewb-extend':3};
+const BS_LEVEL={default:0,detailed:0,provisional:0,loading:0,'auto-column':0,monthly:0,group:1,'group-auto-column':1,'group-monthly':1,ledger:2,'ledger-monthly':2,'ledger-daily':2,voucher:3,'voucher-price-level':3,'voucher-preclose':3,'voucher-preclosed':3,'voucher-einvoice-exported':3,'voucher-irn-recorded':3,'voucher-irn-refused':3,'voucher-irn-mismatch':3,'voucher-irn-cancelled':3,'voucher-irn-type':3,'voucher-irn-cancel':3,'voucher-ewb-partb':3,'voucher-ewb-cancel':3,'voucher-ewb-extend':3};
 /* ---------- e-invoice and e-way bill card (S23) ---------- */
 function edocNote(st,v){
  if(st==='voucher-irn-recorded')return `<div class="note" role="status" style="margin-bottom:12px">${ic('info')}<span>Recorded the IRN of ${v.id} from ~/Documents/irn-response-SI-0412.json. The signed QR code names this invoice, its date and its value.</span></div>`;
@@ -3600,9 +3601,10 @@ SCREENS['balance-sheet']={title:'Balance sheet',default:'default',
   if(BS_LEVEL[st]>=1)crumbs.push([groupOf(g).name,hashFor('balance-sheet','group',{g})]);
   if(BS_LEVEL[st]>=2)crumbs.push([LED[l].name,hashFor('balance-sheet','ledger',{g,l})]);
   if(st==='ledger-monthly')crumbs.push(['Monthly summary']);
+  if(st==='ledger-daily')crumbs.push(['Monthly summary',hashFor('balance-sheet','ledger-monthly',{g,l})],['Daily breakup']);
   if(BS_LEVEL[st]>=3)crumbs.push([vid]);
   const actions=`<button class="btn" data-go="${hashFor('balance-sheet','auto-column')}">Auto Column ${kb('Alt+N')}</button><button class="btn" data-go="${hashFor('balance-sheet',st==='detailed'?'default':'detailed')}">${st==='detailed'?'Condensed':'Detailed'} ${kb('Alt+F1')}</button><button class="btn" data-cmd="export">${ic('upload')}Export ${kb('Ctrl+E')}</button>`;
-  const head=phead(crumbs.length>2?crumbs:crumbs.slice(0,1).concat([['Balance sheet']]),BS_LEVEL[st]===0?'Balance sheet':BS_LEVEL[st]===1?groupOf(g).name:st==='ledger'?esc(LED[l].name):st==='ledger-monthly'?`Ledger Monthly Summary: ${esc(LED[l].name)}`:`Voucher ${esc(vid)}`,
+  const head=phead(crumbs.length>2?crumbs:crumbs.slice(0,1).concat([['Balance sheet']]),BS_LEVEL[st]===0?'Balance sheet':BS_LEVEL[st]===1?groupOf(g).name:st==='ledger'?esc(LED[l].name):st==='ledger-monthly'?`Ledger Monthly Summary: ${esc(LED[l].name)}`:st==='ledger-daily'?`Daily Breakup of Ledger: ${esc(LED[l].name)}`:`Voucher ${esc(vid)}`,
     `As at 20 Nov 2026 · FY ${CO.fy} · ${BS_LEVEL[st]===0?'Enter opens a row, Esc goes back up':'Enter goes deeper, Esc goes back up'}`,BS_LEVEL[st]===0?actions:BS_LEVEL[st]===1?`<button class="btn" data-go="${hashFor('balance-sheet','group-auto-column',{g})}">Auto Column ${kb('Alt+N')}</button>`:'');
   if(st==='loading')return reportLoading(head,'Loading Balance sheet');
   let body='';
@@ -3647,6 +3649,25 @@ SCREENS['balance-sheet']={title:'Balance sheet',default:'default',
     <tr class="total"><td>Total</td><td class="num">${inr(dr)}</td><td class="num">${inr(cr)}</td><td class="num">${inr(lv.close)}</td></tr></tbody></table>
     <p class="meta" style="padding:10px 16px">Each month: the Debit and Credit of its vouchers and the balance at its end. Enter opens the month's vouchers; Esc goes back to them all.</p></div>
     ${bsLedgerCard(l)}</div>`;
+  } else if(st==='ledger-daily'){
+   /* Round s56, the Daily Breakup of Ledger. The Cash/Bank Book page (help.tallysolutions.com/cash-bank-book-tally/, read
+      2026-12-08), "Daily Breakup of Ledgers": "select the Cash ledger and drill down to the required month", then "Press
+      Ctrl+F6 (Daily) to view the Daily Breakup of the Ledger"; the screen shows the balances of the selected month. The page
+      names no columns and no Enter on a day: the Debit, Credit and Closing Balance columns and Enter opening the day's
+      vouchers are carried over from the Ledger Monthly Summary (ours). Every day of the period is a row, a quiet day
+      too, so each day's balance shows. The engine computes it (ledgerly_reports::ledger, ColumnSpec::Comparative of
+      each day of the period). The mock's period is the ledger drill's, 1 to 20 Nov. */
+   const lv=ledgerVouchers(l); const dr=lv.rows.reduce((a,r)=>a+r.dr,0), cr=lv.rows.reduce((a,r)=>a+r.cr,0);
+   let run=lv.ob; const days=[];
+   for(let d=1;d<=20;d++){const key=`${String(d).padStart(2,'0')}-11-2026`;const on=lv.rows.filter(r=>r.v.date===key);
+    const ddr=on.reduce((a,r)=>a+r.dr,0), dcr=on.reduce((a,r)=>a+r.cr,0); run+=ddr-dcr;
+    days.push(`<tr data-row="d${d}" data-go="${hashFor('balance-sheet','ledger',{g,l})}" data-tx="drill-down" class="${d===1?'sel':''}"><td>${String(d).padStart(2,'0')}-Nov-2026</td><td class="num">${ddr?inr(ddr):''}</td><td class="num">${dcr?inr(dcr):''}</td><td class="num">${inr(run)}</td></tr>`)}
+   body=`<div class="grid g-main"><div class="card" id="report-body"><table class="t" id="bs"><thead><tr><th>Particulars</th><th class="num" style="width:160px">Debit</th><th class="num" style="width:160px">Credit</th><th class="num" style="width:180px">Closing Balance</th></tr></thead><tbody>
+    <tr><td>Opening Balance</td><td></td><td></td><td class="num">${inr(lv.ob)}</td></tr>
+    ${days.join('')}
+    <tr class="total"><td>Total</td><td class="num">${inr(dr)}</td><td class="num">${inr(cr)}</td><td class="num">${inr(lv.close)}</td></tr></tbody></table>
+    <p class="meta" style="padding:10px 16px">Each day: the Debit and Credit of its vouchers and the balance at its end. Enter opens the day's vouchers; Esc goes back to the months.</p></div>
+    ${bsLedgerCard(l)}</div>`;
   } else if(st==='voucher-preclose'||st==='voucher-preclosed'){
    body=orderVoucher(st);
   } else {
@@ -3677,6 +3698,7 @@ SCREENS['balance-sheet']={title:'Balance sheet',default:'default',
   if(st==='group-auto-column'&&k==='ArrowDown'){go(hashFor('balance-sheet','group-monthly',{g:p.g}));return true}
   if(k==='Alt+N'&&BS_LEVEL[st]===1){go(hashFor('balance-sheet','group-auto-column',{g:p.g}));return true}
   if(k==='F6'&&st==='ledger'){go(hashFor('balance-sheet','ledger-monthly',{g:p.g,l:p.l}));return true}
+  if(k==='Ctrl+F6'&&(st==='ledger'||st==='ledger-monthly')){go(hashFor('balance-sheet','ledger-daily',{g:p.g,l:p.l}),'drill-down');return true}
   if(k==='Ctrl+Enter'&&st==='ledger'){const r=selRow('#bs');if(r){go(hashFor('balance-sheet','voucher',{g:p.g,l:p.l,v:r.dataset.row}),'drill-down');return true}}
   if(k==='Alt+F1'&&BS_LEVEL[st]===0){go(hashFor('balance-sheet',st==='detailed'?'default':'detailed'));return true}
   if(k==='Alt+N'&&BS_LEVEL[st]===3&&String(p.v||'SI/0412').startsWith('SI/')){go(hashFor('balance-sheet','voucher-irn-recorded',{g:p.g,l:p.l,v:p.v||'SI/0412'}));return true}
@@ -3700,11 +3722,12 @@ SCREENS['balance-sheet']={title:'Balance sheet',default:'default',
   if(BS_LEVEL[st]===1)return hashFor('balance-sheet','default',{sel:groupOf(g).name});
   if(st==='ledger')return hashFor('balance-sheet','group',{g});
   if(st==='ledger-monthly')return hashFor('balance-sheet','ledger',{g,l});
+  if(st==='ledger-daily')return hashFor('balance-sheet','ledger-monthly',{g,l});
   if(EDOC_FORM[st])return hashFor('balance-sheet',EDOC_FORM[st]==='rec'?'voucher-irn-recorded':'voucher',{g,l,v:p.v});
   if(st==='voucher'||BS_LEVEL[st]===3)return hashFor('balance-sheet','ledger',{g,l});
   return hashFor('home')},
  backTx(st){return BS_LEVEL[st]>0?'drill-up':'screen-pop'},
- keys(st){return st==='voucher-preclose'?[['','Pre-close order'],['Ctrl+A','Pre-close'],['Tab','Next field'],['Esc','Close']]:st==='loading'?[['','Computing'],['Esc','Cancel']]:EDOC_FORM[st]?[['','e-Invoice'],...(st==='voucher-irn-cancel'?[['Ctrl+E','Save request']]:st==='voucher-ewb-partb'?[['Ctrl+E','Save JSON']]:[]),...(st==='voucher-ewb-partb'?[]:[['Ctrl+A','Record']]),['Tab','Next field'],['Esc','Close']]:BS_LEVEL[st]===3?[['','Balance sheet'],['Alt+X','Cancel'],['Alt+D','Delete'],['Ctrl+P','Print'],['Esc','Back up']]:st==='auto-column'||st==='group-auto-column'?[['','Auto Column'],['Up/Down','Choose'],['Enter','Show'],['Esc','Cancel']]:[['','Balance sheet'],['J / K','Move'],['Enter','Drill in'],['Esc','Back up'],['Alt+F1','Detailed'],...(st==='ledger'?[['F6','Monthly']]:[]),['Alt+N','Auto Column'],['Ctrl+E','Export'],['F2','Date']]}
+ keys(st){return st==='voucher-preclose'?[['','Pre-close order'],['Ctrl+A','Pre-close'],['Tab','Next field'],['Esc','Close']]:st==='loading'?[['','Computing'],['Esc','Cancel']]:EDOC_FORM[st]?[['','e-Invoice'],...(st==='voucher-irn-cancel'?[['Ctrl+E','Save request']]:st==='voucher-ewb-partb'?[['Ctrl+E','Save JSON']]:[]),...(st==='voucher-ewb-partb'?[]:[['Ctrl+A','Record']]),['Tab','Next field'],['Esc','Close']]:BS_LEVEL[st]===3?[['','Balance sheet'],['Alt+X','Cancel'],['Alt+D','Delete'],['Ctrl+P','Print'],['Esc','Back up']]:st==='auto-column'||st==='group-auto-column'?[['','Auto Column'],['Up/Down','Choose'],['Enter','Show'],['Esc','Cancel']]:[['','Balance sheet'],['J / K','Move'],['Enter','Drill in'],['Esc','Back up'],['Alt+F1','Detailed'],...(st==='ledger'?[['F6','Monthly']]:[]),...(st==='ledger'||st==='ledger-monthly'?[['Ctrl+F6','Daily']]:[]),['Alt+N','Auto Column'],['Ctrl+E','Export'],['F2','Date']]}
 };
 
 /* A saved sales order opened from the drill (round s27). The pre-close sales order page

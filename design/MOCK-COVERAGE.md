@@ -294,3 +294,9 @@ Coordinator ruling (2026-12-07): a table that scrolls sideways keeps the ledger'
 | e-Invoice, Ctrl+A exports the invoices into one JSON array file (split at 1,000,000 bytes) and lists each file or why not | einvoice.exported | built (s48_einvoice_export_screen, s48_einvoice_bulk_export; app capture) |
 | e-Invoice, a pending invoice and an IRN marked: the card lines up generation and cancellation, with the cancel reason (1 or 2) and remark | einvoice.export-cancel | built (s50_einvoice_cancel_export; app capture) |
 | e-Invoice, Ctrl+A writes the generation file and the IRP's bulk cancel file; nothing is recorded | einvoice.exported-cancel | built (s50_einvoice_cancel_export, s50_irn_bulk_cancel; app capture) |
+
+## Round s56 (2026-12-08): Daily Breakup of Ledger
+
+| App screen or state | Mock state | Status |
+|---|---|---|
+| Daily Breakup of Ledger: Ctrl+F6 on a month of the Ledger Monthly Summary (or on the ledger's vouchers); each day's Debit, Credit and Closing Balance after the opening; Enter opens a day | balance-sheet.ledger-daily | built (s41_tb_auto_column, rp5_ledger; app capture) |

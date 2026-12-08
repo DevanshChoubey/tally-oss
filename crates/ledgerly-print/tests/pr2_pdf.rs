@@ -526,14 +526,47 @@ fn vouchers_that_are_not_tax_documents_are_unsupported() {
         PrintError::Unsupported { .. }
     ));
     let b = default_books();
-    for status in [VoucherStatus::Cancelled, VoucherStatus::Optional] {
-        let mut v = v.clone();
-        v.status = status;
+    let mut cancelled = v.clone();
+    cancelled.status = VoucherStatus::Cancelled;
+    assert!(matches!(
+        err(render_invoice(&t, &cancelled, &b, &gst)),
+        PrintError::Unsupported { .. }
+    ));
+    // Round s56: an optional sale prints as a Proforma Invoice (test below); an optional credit
+    // or debit note has no such document named and stays refused.
+    let mut optional = v;
+    optional.status = VoucherStatus::Optional;
+    for base in [BaseVoucherKind::CreditNote, BaseVoucherKind::DebitNote] {
+        let notes = books(
+            base,
+            party_ledger(RegistrationType::Regular, Some(PARTY_GSTIN), "Customer One"),
+        );
         assert!(matches!(
-            err(render_invoice(&t, &v, &b, &gst)),
+            err(render_invoice(&t, &optional, &notes, &gst)),
             PrintError::Unsupported { .. }
         ));
     }
+}
+
+#[test]
+fn an_optional_sale_prints_as_a_proforma_invoice() {
+    // Source, read 2026-12-08: help.tallysolutions.com/print-invoices-reports/: "If the voucher is
+    // marked as optional, then it will get printed as a Proforma Invoice." The figures are the
+    // stored voucher's, as for the tax invoice.
+    let b = default_books();
+    let (mut v, gst) = igst_sale();
+    v.status = VoucherStatus::Optional;
+    let pdf = match render_invoice(&template(FULL), &v, &b, &gst) {
+        Ok(pdf) => pdf,
+        Err(e) => panic!("the optional sale was not printed: {e:?}"),
+    };
+    let t = texts(&pdf);
+    assert!(has(&t, "Proforma Invoice"));
+    assert!(!has(&t, "Tax Invoice"));
+    // derived: 10 x 1,000.00 = 10,000.00 taxable, 18% IGST 1,800.00, total 11,800.00.
+    assert!(has(&t, "10,000.00"));
+    assert!(has(&t, "1,800.00"));
+    assert!(has(&t, "11,800.00"));
 }
 
 #[test]

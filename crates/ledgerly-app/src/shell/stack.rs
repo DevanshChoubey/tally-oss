@@ -231,7 +231,7 @@ impl ScreenStack {
     /// Titles from the root to the top screen: the breadcrumb trail.
     #[must_use]
     pub fn breadcrumbs(&self, tr: &Tr) -> Vec<String> {
-        self.screens.iter().map(|s| s.title(tr)).collect()
+        self.screens.iter().map(|s| s.crumb(tr)).collect()
     }
 
     /// Title of the top screen.

@@ -783,3 +783,210 @@ fn enter_on_a_month_of_the_summary_opens_that_months_vouchers() {
     let next = enter_on(&mut monthly, "May 2026", is_ledger);
     assert_eq!(drilled_title(next, worker), "Cash");
 }
+
+// Round s56: the Daily Breakup of Ledger. The Cash/Bank Book page
+// (<https://help.tallysolutions.com/cash-bank-book-tally/>, read 2026-12-08), "Daily Breakup of
+// Ledgers": select the Cash ledger, "drill down to the required month" and "Press Ctrl+F6 (Daily)
+// to view the Daily Breakup of the Ledger". Ctrl+F6 is taken on a month of the Ledger Monthly
+// Summary (that month) and on the ledger's vouchers (their period). The page names no columns and
+// no Enter on a day: Debit, Credit and Closing Balance and Enter opening the day's vouchers are
+// carried over from the summary. Mock `balance-sheet.ledger-daily`.
+
+/// The cash summary over April and May with the cursor on `month`.
+fn summary_on(worker: &ApiWorker, month: &str) -> ReportViewScreen {
+    let period = Period::new(date!(2026 - 04 - 01), date!(2026 - 05 - 31)).unwrap();
+    let screen = ReportViewScreen::worker(ReportSource::worker(cash_vouchers(period))).unwrap();
+    let mut monthly = screen.monthly_summary().unwrap();
+    settle(&mut monthly, worker);
+    let at = monthly
+        .report()
+        .rows
+        .iter()
+        .position(|r| r.label == month)
+        .unwrap();
+    monthly.select(at);
+    monthly
+}
+
+#[test]
+fn ctrl_f6_on_a_month_of_the_summary_opens_its_daily_breakup() {
+    let worker = ApiWorker::spawn(setup("s56_daily_key.ledgerly")).unwrap();
+    let mut monthly = summary_on(&worker, "May 2026");
+    assert!(
+        monthly
+            .keys(&ledgerly_app::i18n::Tr::default())
+            .iter()
+            .any(|k| k.keys == "Ctrl+F6"),
+        "the summary's key bar offers Ctrl+F6"
+    );
+    let mut app = AppCtx {
+        api: Some(worker),
+        ..AppCtx::default()
+    };
+    let next = pushed_by(&mut monthly, &mut app, (Key::F6, Modifiers::COMMAND));
+    let Some(next) = next else {
+        panic!("Ctrl+F6 opened nothing: {:?}", monthly.notice());
+    };
+    let worker = app.api.take().unwrap();
+    assert_eq!(drilled_title(next, worker), "Daily Breakup of Ledger: Cash");
+}
+
+#[test]
+fn ctrl_f6_on_a_ledgers_vouchers_opens_its_daily_breakup_and_f6_its_summary() {
+    let worker = ApiWorker::spawn(setup("s56_daily_ledger.ledgerly")).unwrap();
+    let period = Period::new(date!(2026 - 05 - 01), date!(2026 - 05 - 31)).unwrap();
+    let mut screen = ReportViewScreen::worker(ReportSource::worker(cash_vouchers(period))).unwrap();
+    let mut app = AppCtx {
+        api: Some(worker),
+        ..AppCtx::default()
+    };
+    frames_until(&mut screen, &mut app, None, |s| !s.is_loading());
+    assert!(
+        screen
+            .keys(&ledgerly_app::i18n::Tr::default())
+            .iter()
+            .any(|k| k.keys == "Ctrl+F6"),
+        "the ledger's key bar offers Ctrl+F6"
+    );
+    let daily = pushed_by(&mut screen, &mut app, (Key::F6, Modifiers::COMMAND));
+    let Some(daily) = daily else {
+        panic!("Ctrl+F6 opened nothing: {:?}", screen.notice());
+    };
+    let monthly = pushed_by(&mut screen, &mut app, (Key::F6, Modifiers::NONE)).unwrap();
+    let worker = app.api.take().unwrap();
+    let again = ApiWorker::spawn(setup("s56_daily_ledger2.ledgerly")).unwrap();
+    assert_eq!(
+        drilled_title(daily, worker),
+        "Daily Breakup of Ledger: Cash"
+    );
+    assert_eq!(
+        drilled_title(monthly, again),
+        "Ledger Monthly Summary: Cash"
+    );
+}
+
+#[test]
+fn the_daily_breakup_shows_each_day_of_the_month() {
+    let worker = ApiWorker::spawn(setup("s56_daily_rows.ledgerly")).unwrap();
+    let monthly = summary_on(&worker, "May 2026");
+    let Some(mut daily) = monthly.daily_breakup() else {
+        panic!("no daily breakup of May: {:?}", monthly.notice());
+    };
+    settle(&mut daily, &worker);
+    // provenance: derived. May only: the opening is April's closing, Dr 10,000; each of the 31
+    // days is a row; 20 May: rent of 3,000 out, closing 10,000 - 3,000 = Dr 7,000; the days
+    // before hold Dr 10,000 and those after Dr 7,000.
+    let labels: Vec<&str> = daily
+        .report()
+        .rows
+        .iter()
+        .map(|r| r.label.as_str())
+        .collect();
+    assert_eq!(labels.len(), 32, "the opening and 31 days");
+    assert_eq!(
+        (labels.first(), labels.get(1), labels.last()),
+        (
+            Some(&"Opening Balance"),
+            Some(&"01-May-2026"),
+            Some(&"31-May-2026")
+        )
+    );
+    let e = ViewCell::Empty;
+    assert_eq!(
+        cells(&daily, "19-May-2026"),
+        vec![e.clone(), e.clone(), dr(10_000)]
+    );
+    assert_eq!(
+        cells(&daily, "20-May-2026"),
+        vec![e.clone(), cr(3_000), dr(7_000)]
+    );
+    assert_eq!(cells(&daily, "31-May-2026"), vec![e.clone(), e, dr(7_000)]);
+}
+
+#[test]
+fn enter_on_a_day_of_the_breakup_opens_that_days_vouchers() {
+    let worker = ApiWorker::spawn(setup("s56_daily_drill.ledgerly")).unwrap();
+    let monthly = summary_on(&worker, "May 2026");
+    let Some(mut daily) = monthly.daily_breakup() else {
+        panic!("no daily breakup of May: {:?}", monthly.notice());
+    };
+    settle(&mut daily, &worker);
+    // provenance: derived. 20 May's row opens the ledger's vouchers for 20 May alone, in one
+    // column, as at the day's end.
+    let at = daily
+        .report()
+        .rows
+        .iter()
+        .position(|r| r.label == "20-May-2026")
+        .unwrap();
+    daily.select(at);
+    let Some(Ok(params)) = daily.selected_drill_params() else {
+        panic!("20 May opens no report");
+    };
+    assert_eq!(params.kind, ReportKind::LedgerVouchers(CASH));
+    assert_eq!(params.columns, ColumnSpec::Single);
+    assert_eq!(
+        (params.period, params.as_of),
+        (
+            Period::new(date!(2026 - 05 - 20), date!(2026 - 05 - 20)).unwrap(),
+            date!(2026 - 05 - 20)
+        )
+    );
+    let next = enter_on(&mut daily, "20-May-2026", is_ledger);
+    assert_eq!(drilled_title(next, worker), "Cash");
+}
+
+#[test]
+fn the_summary_and_breakup_read_as_the_mocks_crumbs() {
+    // provenance: derived, round s56: the mock's crumbs for `balance-sheet.ledger-monthly` and
+    // `.ledger-daily` read "Monthly summary" and "Daily breakup"; the page title stays the
+    // engine's ("Ledger Monthly Summary: Cash"), so a long ledger name no longer widens the trail.
+    let worker = ApiWorker::spawn(setup("s56_daily_crumb.ledgerly")).unwrap();
+    let monthly = summary_on(&worker, "May 2026");
+    let mut daily = monthly.daily_breakup().unwrap();
+    settle(&mut daily, &worker);
+    let tr = ledgerly_app::i18n::Tr::default();
+    assert_eq!(
+        (monthly.crumb(&tr), daily.crumb(&tr)),
+        ("Monthly summary".to_owned(), "Daily breakup".to_owned())
+    );
+    assert_eq!(monthly.title(&tr), "Ledger Monthly Summary: Cash");
+}
+
+#[test]
+fn the_daily_breakup_follows_a_new_period_twice() {
+    // provenance: derived, round s56. F2 on the breakup brings the new period's days, and a
+    // second change does too: 19 to 20 May, then 20 to 22 May (rent of 3,000 paid on the 20th,
+    // Cash Dr 10,000 before it, Dr 7,000 after). The crumb stays "Daily breakup".
+    let worker = ApiWorker::spawn(setup("s56_daily_f2.ledgerly")).unwrap();
+    let monthly = summary_on(&worker, "May 2026");
+    let mut daily = monthly.daily_breakup().unwrap();
+    settle(&mut daily, &worker);
+    let tr = ledgerly_app::i18n::Tr::default();
+    let labels = |s: &ReportViewScreen| -> Vec<String> {
+        s.report().rows.iter().map(|r| r.label.clone()).collect()
+    };
+    daily.set_period(Period::new(date!(2026 - 05 - 19), date!(2026 - 05 - 20)).unwrap());
+    settle(&mut daily, &worker);
+    assert_eq!(
+        labels(&daily),
+        ["Opening Balance", "19-May-2026", "20-May-2026"]
+    );
+    daily.set_period(Period::new(date!(2026 - 05 - 20), date!(2026 - 05 - 22)).unwrap());
+    settle(&mut daily, &worker);
+    assert_eq!(
+        labels(&daily),
+        [
+            "Opening Balance",
+            "20-May-2026",
+            "21-May-2026",
+            "22-May-2026"
+        ]
+    );
+    let e = ViewCell::Empty;
+    assert_eq!(
+        cells(&daily, "20-May-2026"),
+        vec![e.clone(), cr(3_000), dr(7_000)]
+    );
+    assert_eq!(daily.crumb(&tr), "Daily breakup");
+}
