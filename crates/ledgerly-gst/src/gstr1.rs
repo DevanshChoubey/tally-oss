@@ -95,8 +95,9 @@
 //!
 //! # Not built (`unsupported:` per voucher)
 //!
-//! Outward supplies under reverse charge and exports of services (the tax computation refuses
-//! them), advances
+//! Outward supplies under reverse charge and services to a recipient outside India whose
+//! voucher does not state the s.13 place of supply outside India (the tax computation refuses
+//! them; an export of services that does is a 6A row with no shipping bill), advances
 //! (Tables 11A and 11B have no data shape), e-commerce operator supplies (all B2CS rows are "other
 //! than e-commerce"), amendments, and the time-of-supply rules of card G12 beyond the voucher's
 //! own `supply_date` (the same date rule as [`compute_voucher_tax`] is used, because it demands

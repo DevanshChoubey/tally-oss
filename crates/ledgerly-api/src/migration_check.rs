@@ -1,7 +1,8 @@
 //! The migration check: the books against the other program's own figures (blocker 1).
 //!
 //! [`Api::check_tally_http`] asks the other program, for every financial year from the start of
-//! the books through the current one, for its Trial Balance, every ledger's closing balance and
+//! the books through the current one (or the last year chosen for the import,
+//! [`Api::set_import_last_year`]), for its Trial Balance, every ledger's closing balance and
 //! every stock item's closing quantity, keeps each raw answer in the capture folder beside the
 //! company file, and compares them with the books (`ledgerly_tally_bridge::migration_check` has
 //! the sources and the rules). Nothing is changed in the books. [`Api::print_migration_check`]
@@ -14,7 +15,7 @@ use ledgerly_print::pdf::{
 use ledgerly_print::setup::PrintSetup;
 use ledgerly_print::template::PrintError;
 use ledgerly_tally_bridge::TallyTransport;
-use ledgerly_tally_bridge::import::import_range;
+use ledgerly_tally_bridge::import::import_range_through;
 use ledgerly_tally_bridge::migration_check::{
     FileCheck, MigrationCheck, NOT_COMPARED, PeriodCheck, amount_text, check_masters_file,
     check_period, check_periods, fetch_figures, line_status_text, qty_text, section_status_text,
@@ -62,7 +63,7 @@ impl Api {
             Outcome::Value(books) => books.clone(),
             Outcome::Unsupported(refusal) => return Ok(Outcome::Unsupported(refusal)),
         };
-        let range = import_range(books.company.books_begin, today)?;
+        let range = import_range_through(books.company.books_begin, today, self.import_last_year)?;
         let mut periods = Vec::new();
         for period in check_periods(range.from(), range.to())? {
             let theirs = fetch_figures(transport, company, period, &capture, cancel)?;

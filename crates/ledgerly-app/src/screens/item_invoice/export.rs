@@ -18,12 +18,19 @@
 //! optional; the e-invoice takes the shipping bill details only all together, and says so when one
 //! is missing. Its place of supply is outside India and is not asked (IGST Act s.7(5): an export is
 //! inter-State whatever the place). A sale to an SEZ unit asks nothing more.
+//!
+//! Round s67 (mock `sales-invoice.export-service`): a service to a party outside India is an
+//! export of services only when its place of supply under IGST Act s.13 is outside India
+//! (s.2(6)(iii)); which sub-section of s.13 applies is the supplier's call, so the sale asks it as
+//! "Service place of supply", Outside India or In India, saved as
+//! [`ledgerly_api::EXPORT_SERVICE_PLACE_KEY`]. Left blank, a service line is refused by voucher
+//! tax with the reason; goods lines do not read it.
 
 use std::collections::BTreeMap;
 
 use ledgerly_api::{
-    EXPORT_PORT_CODE_KEY, EXPORT_SHIPPING_BILL_DATE_KEY, EXPORT_SHIPPING_BILL_NO_KEY,
-    PORT_CODE_MAX_CHARS,
+    EXPORT_PORT_CODE_KEY, EXPORT_SERVICE_PLACE_KEY, EXPORT_SHIPPING_BILL_DATE_KEY,
+    EXPORT_SHIPPING_BILL_NO_KEY, PORT_CODE_MAX_CHARS,
 };
 use ledgerly_core::{FinancialYear, LedgerId};
 use ledgerly_model::{Masters, RegistrationType};
@@ -40,6 +47,8 @@ pub enum ExportField {
     ShippingBillDate,
     /// The port code.
     PortCode,
+    /// Where a service's place of supply is under IGST Act s.13.
+    ServicePlace,
 }
 
 /// Who the sale is to, where it changes what is asked.
@@ -60,6 +69,8 @@ pub struct ExportDraft {
     pub shipping_bill_date_text: String,
     /// The port code.
     pub port_code: String,
+    /// The service place of supply as typed: "Outside India", "In India" or blank.
+    pub service_place: String,
 }
 
 impl ExportDraft {
@@ -69,6 +80,7 @@ impl ExportDraft {
             ExportField::ShippingBillNo => &mut self.shipping_bill_no,
             ExportField::ShippingBillDate => &mut self.shipping_bill_date_text,
             ExportField::PortCode => &mut self.port_code,
+            ExportField::ServicePlace => &mut self.service_place,
         }
     }
 
@@ -77,6 +89,37 @@ impl ExportDraft {
         self.shipping_bill_no.trim().is_empty()
             && self.shipping_bill_date_text.trim().is_empty()
             && self.port_code.trim().is_empty()
+            && self.service_place.trim().is_empty()
+    }
+
+    /// The service place of supply as stored (`outside_india` or `in_india`), `None` when blank.
+    /// A word starting with "o" is Outside India and one starting with "i" is In India.
+    ///
+    /// # Errors
+    /// [`InvoiceError::ServicePlace`] for anything else.
+    pub(super) fn service_place(&self) -> Result<Option<&'static str>, InvoiceError> {
+        let text = self.service_place.trim().to_lowercase();
+        if text.is_empty() {
+            Ok(None)
+        } else if text.starts_with('o') {
+            Ok(Some("outside_india"))
+        } else if text.starts_with('i') {
+            Ok(Some("in_india"))
+        } else {
+            Err(InvoiceError::ServicePlace {
+                text: self.service_place.trim().to_owned(),
+            })
+        }
+    }
+
+    /// The service place of supply as the field shows it: the stored value's words, or the
+    /// stored text itself when it is neither (it is then refused on Enter and on save).
+    pub(super) fn service_place_shown(stored: &str) -> String {
+        match stored {
+            "outside_india" => "Outside India".to_owned(),
+            "in_india" => "In India".to_owned(),
+            other => other.to_owned(),
+        }
     }
 
     /// The port code as saved, trimmed and in capitals.
@@ -119,6 +162,9 @@ impl ExportDraft {
         };
         put(EXPORT_SHIPPING_BILL_NO_KEY, &self.shipping_bill_no);
         put(EXPORT_PORT_CODE_KEY, &self.port_code()?);
+        if let Some(place) = self.service_place()? {
+            out.insert(EXPORT_SERVICE_PLACE_KEY.to_owned(), place.to_owned());
+        }
         if !self.shipping_bill_date_text.trim().is_empty() {
             let date = parse_entry_date(&self.shipping_bill_date_text, fy)?;
             out.insert(
@@ -161,6 +207,7 @@ pub fn export_fields(party: Option<ZeroRatedParty>) -> Vec<ExportField> {
             ExportField::ShippingBillNo,
             ExportField::ShippingBillDate,
             ExportField::PortCode,
+            ExportField::ServicePlace,
         ],
     }
 }

@@ -133,6 +133,16 @@ pub enum ImportError {
         "the import period is outside the supported calendar, or the books begin after the end of the current financial year"
     )]
     DateRange,
+    /// The last year chosen for the import does not end on a 31 March between the books'
+    /// beginning and the end of the current financial year.
+    #[error(
+        "the last year of the import must end on a 31 March from the books' beginning to the end \
+         of the current financial year; {last} does not"
+    )]
+    LastYear {
+        /// The end of the last year chosen.
+        last: Date,
+    },
 }
 
 /// The period of vouchers to pull: from `books_begin` to 31 March of the financial year that
@@ -150,6 +160,31 @@ pub fn import_range(books_begin: Date, today: Date) -> Result<Period, ImportErro
     let through =
         Date::from_calendar_date(year, Month::March, 31).map_err(|_| ImportError::DateRange)?;
     Period::new(books_begin, through).map_err(|_| ImportError::DateRange)
+}
+
+/// The period of vouchers to pull when the user chose the last financial year: from
+/// `books_begin` to `last` (31 March of that year); `None` is [`import_range`]'s whole range.
+/// The first year is always the books' own (an import that starts later would leave the earlier
+/// years' movements out of every balance).
+///
+/// # Errors
+/// [`ImportError::DateRange`] as for [`import_range`]; [`ImportError::LastYear`] when `last` is
+/// not a 31 March, ends before the books begin, or is after the end of the current financial
+/// year.
+pub fn import_range_through(
+    books_begin: Date,
+    today: Date,
+    last: Option<Date>,
+) -> Result<Period, ImportError> {
+    let whole = import_range(books_begin, today)?;
+    let Some(last) = last else {
+        return Ok(whole);
+    };
+    let is_year_end = last.month() == Month::March && last.day() == 31;
+    if !is_year_end || last > whole.to() || last < books_begin {
+        return Err(ImportError::LastYear { last });
+    }
+    Period::new(books_begin, last).map_err(|_| ImportError::LastYear { last })
 }
 
 /// Pulls `company` from Tally over `t` and maps it to events.

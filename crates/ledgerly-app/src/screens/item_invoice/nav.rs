@@ -514,6 +514,15 @@ impl ItemInvoiceScreen {
                 Err(e) => self.refuse(e.to_string()),
             },
             ExportField::ShippingBillNo => Step::Next,
+            ExportField::ServicePlace => match self.draft.export.service_place() {
+                Ok(Some(stored)) => {
+                    self.draft.export.service_place =
+                        super::ExportDraft::service_place_shown(stored);
+                    Step::Next
+                }
+                Ok(None) => Step::Next,
+                Err(e) => self.refuse(e.to_string()),
+            },
         }
     }
 

@@ -60,12 +60,15 @@ pub(super) struct CheckRun {
 }
 
 impl CheckRun {
-    /// Starts the check with `fields` (the one-step form's, checked). A bad field, or no company
-    /// open, is a `Failed` state and nothing runs.
+    /// Starts the check with `fields` (the one-step form's, checked) over the period ending with
+    /// `last` (round s67: the step-by-step path's chosen last year at its step 5; `None`, the end
+    /// of the current year, for the one-step check). A bad field, or no company open, is a
+    /// `Failed` state and nothing runs.
     pub(super) fn start(
         &mut self,
         fields: Result<(String, u16, String), String>,
         worker: Option<&ApiWorker>,
+        last: Option<ledgerly_core::Date>,
     ) {
         self.notice = None;
         let (host, port, company) = match fields {
@@ -81,6 +84,15 @@ impl CheckRun {
         };
         self.state = CheckState::Running;
         self.latest.start(handle, move |api| {
+            if last.is_none() {
+                api.clear_import_last_year();
+            } else {
+                match api.set_import_last_year(last) {
+                    Ok(Outcome::Value(_)) => {}
+                    Ok(Outcome::Unsupported(u)) => return Ok(Outcome::Unsupported(u)),
+                    Err(e) => return Err(format!("could not set the period of the check: {e}")),
+                }
+            }
             api.check_tally_http(&host, port, &company).map_err(|e| {
                 format!("could not check \"{company}\" against the other app at {host}:{port}: {e}")
             })
