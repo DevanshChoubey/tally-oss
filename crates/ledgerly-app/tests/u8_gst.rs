@@ -57,6 +57,7 @@ fn row(
         total_2b: Some(Paise::new(146_320_000)),
         stored_action: None,
         level: None,
+        reverse_charge: false,
     }
 }
 
@@ -320,6 +321,49 @@ fn an_action_on_a_document_not_in_2b_is_refused_and_recorded_nowhere() {
         s.decide(99, ImsAction::Reject),
         Err(ActionError::NoSuchRow { row: 99 })
     );
+}
+
+/// [`rows`] with row 0 (Matched, in 2B) marked reverse charge in the 2B file, carrying an action
+/// stored before reverse-charge records were refused.
+fn rows_with_reverse_charge_record() -> Vec<ReconRow> {
+    let mut rows = rows();
+    let first = rows.first_mut().unwrap();
+    first.reverse_charge = true;
+    first.stored_action = Some(ImsAction::Accept);
+    rows
+}
+
+#[test]
+fn an_action_on_a_reverse_charge_record_is_refused_and_recorded_nowhere() {
+    // provenance: derived - GSTN IMS FAQ 8 and 17: RCM records are not part of IMS; the mock's
+    // `gst.recon-reverse-charge` toast says no IMS action is recorded.
+    let mut s = GstScreen::new("November 2026", Some(gstin("27ZZZZZ0113Z1Z")));
+    s.set_recon(Feed::Loaded(rows_with_reverse_charge_record()));
+    assert_eq!(s.focused_index(), Some(0));
+    for action in ImsAction::ALL {
+        s.apply(GstCmd::Decide(action));
+        assert_eq!(s.decision(0), None);
+        assert!(s.notice().unwrap().contains("not part of IMS"));
+    }
+    assert_eq!(s.revision(), 0);
+    let invoice_no = rows().first().unwrap().invoice_no.clone();
+    assert_eq!(
+        s.decide(0, ImsAction::Accept),
+        Err(ActionError::ReverseCharge { invoice_no })
+    );
+}
+
+#[test]
+fn a_reverse_charge_record_is_never_open_and_exports_no_action() {
+    // provenance: derived - rows in 2B and part of IMS are 1,2,3,5 (row 0 is reverse charge, row 4
+    // is NotIn2b): 4 open. The action stored on row 0 is not restored, so none is exported.
+    let mut s = GstScreen::new("November 2026", Some(gstin("27ZZZZZ0113Z1Z")));
+    s.set_recon(Feed::Loaded(rows_with_reverse_charge_record()));
+    assert_eq!(s.open_count(), 4);
+    assert_eq!(s.decision(0), None);
+    assert_eq!(s.confirmed_actions(), Vec::<ConfirmedAction>::new());
+    s.set_open_only(true);
+    assert_eq!(s.focused_index(), Some(1));
 }
 
 #[test]

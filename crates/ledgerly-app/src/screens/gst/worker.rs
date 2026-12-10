@@ -606,6 +606,7 @@ fn recon_row(r: &ledgerly_api::Gstr2bRow) -> Result<ReconRow, String> {
         total_2b: r.portal.total,
         stored_action: r.action.map(from_engine),
         level,
+        reverse_charge: r.reverse_charge == Some(true),
     })
 }
 

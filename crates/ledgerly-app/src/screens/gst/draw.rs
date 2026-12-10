@@ -662,7 +662,11 @@ impl GstScreen {
                         amount_cell(row.total_2b).as_str(),
                         amount_cell(row.total_books).as_str(),
                         status_text(row).as_str(),
-                        self.decision(index).map_or("No action", ImsAction::label),
+                        if row.reverse_charge {
+                            "Reverse charge: not part of IMS"
+                        } else {
+                            self.decision(index).map_or("No action", ImsAction::label)
+                        },
                     ]),
                 );
                 if state.selected && want_scroll {
@@ -721,6 +725,19 @@ impl GstScreen {
         });
         let locked = self.filed_on.is_some();
         let badges = Rect::from_min_size(c[5].min + vec2(0.0, 12.0), vec2(c[5].width(), 20.0));
+        // Round s66: a record under reverse charge is not part of IMS (GSTN IMS FAQ 8 and 17):
+        // no action, no suggestion, no "Final" (the mock's `recon-reverse-charge`).
+        if row.reverse_charge {
+            paint_wrapped(
+                ui,
+                c[5],
+                0.0,
+                &crate::i18n::lit("Reverse charge: not part of IMS"),
+                meta,
+                t.text_2,
+            );
+            return;
+        }
         match decision {
             Some(action) => cell_row(ui, badges, |ui| {
                 badge(ui, action_kind(action), &crate::i18n::lit(action.label()));
@@ -803,40 +820,54 @@ impl GstScreen {
             };
             para(ui, &line, TEXT_BODY, t.text_2);
             ui.add_space(SPACE_3);
-            // Wrapping, so Explain with the three IMS buttons stays inside the column.
-            ui.horizontal_wrapped(|ui| {
-                if explainable
-                    && button_icon(
-                        ui,
-                        Some(Icon::Spark),
-                        &crate::i18n::lit("Explain"),
-                        Some("X"),
-                        ButtonKind::Primary,
-                    )
-                    .clicked()
-                {
-                    events.push(UiEvent::Explain(index));
-                }
-                for action in ImsAction::ALL {
-                    let key = match action {
-                        ImsAction::Accept => "A",
-                        ImsAction::Reject => "R",
-                        ImsAction::Pending => "P",
-                    };
-                    if button(
-                        ui,
-                        &crate::i18n::lit(action.label()),
-                        Some(key),
-                        ButtonKind::Secondary,
-                    )
-                    .clicked()
+            // Wrapping, so Explain with the three IMS buttons stays inside the column. A record
+            // under reverse charge has no IMS buttons, so with no Explain there is no row at all.
+            let any_button = explainable || !row.reverse_charge;
+            if any_button {
+                ui.horizontal_wrapped(|ui| {
+                    if explainable
+                        && button_icon(
+                            ui,
+                            Some(Icon::Spark),
+                            &crate::i18n::lit("Explain"),
+                            Some("X"),
+                            ButtonKind::Primary,
+                        )
+                        .clicked()
                     {
-                        events.push(UiEvent::Decide(index, action));
+                        events.push(UiEvent::Explain(index));
                     }
-                }
-            });
-            ui.add_space(SPACE_3);
-            para(ui, super::look::IMS_NOTE, TEXT_META, t.text_3);
+                    // A record under reverse charge takes no IMS action (GSTN IMS FAQ 8 and 17).
+                    for action in ImsAction::ALL.into_iter().filter(|_| !row.reverse_charge) {
+                        let key = match action {
+                            ImsAction::Accept => "A",
+                            ImsAction::Reject => "R",
+                            ImsAction::Pending => "P",
+                        };
+                        if button(
+                            ui,
+                            &crate::i18n::lit(action.label()),
+                            Some(key),
+                            ButtonKind::Secondary,
+                        )
+                        .clicked()
+                        {
+                            events.push(UiEvent::Decide(index, action));
+                        }
+                    }
+                });
+                ui.add_space(SPACE_3);
+            }
+            if row.reverse_charge {
+                para(
+                    ui,
+                    &self.tr.t("gst.recon.reverse_charge_note"),
+                    TEXT_BODY,
+                    t.text_2,
+                );
+            } else {
+                para(ui, super::look::IMS_NOTE, TEXT_META, t.text_3);
+            }
             ui.add_space(SPACE_3);
             if button(ui, "Mark GSTR-3B filed", None, ButtonKind::Secondary).clicked() {
                 events.push(UiEvent::MarkFiled);

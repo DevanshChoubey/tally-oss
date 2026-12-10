@@ -351,13 +351,23 @@ pub struct ReconRow {
     /// The match level the engine reached, as a word for the status badge (for example
     /// `Exact`, `Rule`), when it has one.
     pub level: Option<&'static str>,
+    /// The 2B file marks the document reverse charge. Such records are not part of IMS (GSTN IMS
+    /// FAQ 8 and 17), so the row is compared with the books but takes no IMS action.
+    pub reverse_charge: bool,
 }
 
 impl ReconRow {
-    /// `true` when an IMS action can be set on this row.
+    /// `true` when the document is in 2B.
     #[must_use]
     pub fn in_2b(&self) -> bool {
         self.state.in_2b()
+    }
+
+    /// `true` when an IMS action can be set on this row: the document is in 2B and is not under
+    /// reverse charge (reverse-charge records are not part of IMS, GSTN IMS FAQ 8 and 17).
+    #[must_use]
+    pub fn in_ims(&self) -> bool {
+        self.in_2b() && !self.reverse_charge
     }
 
     /// The invoice dates as shown: the books date, and the 2B date when it differs.
@@ -443,6 +453,14 @@ pub enum ActionError {
     Final {
         /// The day it was marked filed, as dd-mm-yyyy.
         filed_on: String,
+    },
+    /// The record is under reverse charge, which is not part of IMS (GSTN IMS FAQ 8 and 17).
+    #[error(
+        "{invoice_no} is under reverse charge, which is not part of IMS: no IMS action is recorded"
+    )]
+    ReverseCharge {
+        /// Invoice number.
+        invoice_no: String,
     },
 }
 
@@ -1045,8 +1063,8 @@ impl GstScreen {
     }
 
     /// Supplies the reconciliation rows. Actions the user already confirmed are kept for rows
-    /// with the same supplier GSTIN and invoice number that are still in 2B. A confirmed action
-    /// with no such row any more is dropped and the notice says so.
+    /// with the same supplier GSTIN and invoice number that are still in 2B and part of IMS. A
+    /// confirmed action with no such row any more is dropped and the notice says so.
     ///
     /// A feed that is not loaded ([`Feed::NotLoaded`] or [`Feed::Unsupported`]) drops nothing: the
     /// confirmed actions are held and the next loaded feed restores the ones whose rows are
@@ -1059,7 +1077,7 @@ impl GstScreen {
                 self.decisions = rows
                     .iter()
                     .map(|row| {
-                        if row.in_2b() {
+                        if row.in_ims() {
                             remembered_for(&before, &row.gstin, &row.invoice_no)
                                 .or(row.stored_action)
                         } else {
@@ -1257,8 +1275,9 @@ impl GstScreen {
     ///
     /// # Errors
     /// [`ActionError::NoReconciliation`] when no reconciliation is loaded,
-    /// [`ActionError::NoSuchRow`] for a row that does not exist and [`ActionError::NotIn2b`] for a
-    /// document the supplier has not filed (nothing is recorded in any of these cases).
+    /// [`ActionError::NoSuchRow`] for a row that does not exist, [`ActionError::NotIn2b`] for a
+    /// document the supplier has not filed and [`ActionError::ReverseCharge`] for a record under
+    /// reverse charge, which IMS does not hold (nothing is recorded in any of these cases).
     pub fn decide(&mut self, row: usize, action: ImsAction) -> Result<(), ActionError> {
         let Feed::Loaded(rows) = &self.recon else {
             return Err(ActionError::NoReconciliation);
@@ -1274,6 +1293,11 @@ impl GstScreen {
         if !r.in_2b() {
             return Err(ActionError::NotIn2b {
                 supplier: r.supplier.clone(),
+                invoice_no: r.invoice_no.clone(),
+            });
+        }
+        if r.reverse_charge {
+            return Err(ActionError::ReverseCharge {
                 invoice_no: r.invoice_no.clone(),
             });
         }
@@ -1531,9 +1555,9 @@ fn exception_voucher(feed: &Feed<Vec<ExceptionItem>>, index: usize) -> Option<Vo
     }
 }
 
-/// A row needs the user when it is in 2B and has no action yet, or is pending.
+/// A row needs the user when it is in 2B and part of IMS and has no action yet, or is pending.
 fn is_open(row: &ReconRow, decision: Option<ImsAction>) -> bool {
-    row.in_2b() && matches!(decision, None | Some(ImsAction::Pending))
+    row.in_ims() && matches!(decision, None | Some(ImsAction::Pending))
 }
 
 /// The key bar of a tab, in the words of `tr`. `reconciliation_loaded` says whether the 2B feed

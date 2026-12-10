@@ -16,13 +16,23 @@
 //!   portal" (zoho.com/in/books/academy/taxes-and-compliance/ims-in-gst.html), which says a record
 //!   with no action is accepted and flows into GSTR-2B, a pending record appears in neither
 //!   GSTR-2B nor GSTR-3B, and a rejected record falls in the rejected section.
+//! * Reverse charge (round s66): the tax of table 3.1(d) is not output tax (CGST Act s.2(82)), so
+//!   the credit ledger never pays it (s.49(4)); it is paid in cash, shown as its own row with each
+//!   head rounded to the rupee (s.170), and never passed to the set-off. The credit of table
+//!   4(A)(3) joins the accepted credit: reverse-charge records are not part of IMS (GSTN, "FAQs on
+//!   IMS Dashboard", FAQ 8 and 17, <https://tutorial.gst.gov.in/userguide/returns/FAQ_IMS_Dashboard.htm>,
+//!   read 2026-12-09), so the books' 4(A)(3) is the credit claimed for them, on the footing of
+//!   [`ledgerly_gst::gstr3b`] (Rule 36(1)(b), the tax paid with the same return). For the same
+//!   reason a 2B document marked reverse charge (`rev` "Y") is neither accepted nor "no action"
+//!   credit here; an accepted document whose file does not say (`rev` absent) refuses the
+//!   payment, and one with no action is shown apart as any other (it is never used).
 //! * The set-off is [`ledgerly_gst::setoff::set_off`] (CGST Act s.49(5), s.49A, Rule 88A, s.170).
 //!
 //! # What is `Unsupported`
 //!
 //! * No 2B file for the period: the credit the user accepted cannot be known.
-//! * A period before s.49A, and a period with reverse charge purchases (their tax is paid in
-//!   cash, outside this working).
+//! * A period before s.49A, and a period whose table 3.1(d) or 4(A)(3) is `Unsupported` (with
+//!   that table's reason).
 //! * Taxable supplies of the month above ₹50 lakh: Rule 86B (notification 94/2020-Central Tax,
 //!   taxinformation.cbic.gov.in, read 2026-11-26) caps the credit at 99 per cent of the output
 //!   tax unless one of its exceptions holds, and the exceptions are not checked.
@@ -36,7 +46,7 @@
 
 use ledgerly_core::{Gstin, Outcome, Paise, Period};
 use ledgerly_gst::recon2b::{ImsAction, ReconState};
-use ledgerly_gst::setoff::{SetOff, section_49a_in_force, set_off};
+use ledgerly_gst::setoff::{SetOff, round_to_rupee, section_49a_in_force, set_off};
 use ledgerly_gst_formats::gstr2b::{
     InwardDoc, InwardDocKind, ItcAvailability, TaxAmounts, parse_gstr2b,
 };
@@ -59,15 +69,47 @@ pub struct Gstr3bPayment {
     pub liability: Gstr3bTaxAmounts,
     /// Credit the books could claim, table 4(A)(5), by head.
     pub credit_in_books: Gstr3bTaxAmounts,
-    /// Credit of the 2B documents the user accepted in IMS, by head. This is the credit used.
+    /// Credit of the 2B documents the user accepted in IMS, by head. It is used, with
+    /// [`Gstr3bPayment::credit_reverse_charge`].
     pub credit_accepted: Gstr3bTaxAmounts,
     /// Credit of the 2B documents with no IMS action, by head: deemed accepted when 2B is
     /// generated. Shown apart; not used.
     pub credit_no_action: Gstr3bTaxAmounts,
     /// How many 2B documents have no IMS action.
     pub no_action_documents: usize,
-    /// The set-off of [`Gstr3bPayment::credit_accepted`] against [`Gstr3bPayment::liability`].
+    /// Credit of table 4(A)(3), by head: reverse-charge credit, which is not part of IMS. Used
+    /// with [`Gstr3bPayment::credit_accepted`].
+    pub credit_reverse_charge: Gstr3bTaxAmounts,
+    /// The set-off of [`Gstr3bPayment::credit_accepted`] and
+    /// [`Gstr3bPayment::credit_reverse_charge`] against [`Gstr3bPayment::liability`].
     pub set_off: SetOff,
+    /// Tax of table 3.1(d), payable in cash only (CGST Act s.49(4) with s.2(82)), each head
+    /// rounded to the rupee (s.170).
+    pub reverse_charge_cash: Gstr3bTaxAmounts,
+}
+
+impl Gstr3bPayment {
+    /// Everything payable in cash: the set-off's cash and the reverse-charge tax, the heads
+    /// added. Each cell (a head's other-than-reverse-charge or reverse-charge figure) is rounded
+    /// on its own (s.170), as the portal shows them as separate cells; this is the sum of the
+    /// rounded cells, not a challan amount.
+    ///
+    /// # Errors
+    /// [`ApiError`] on overflow.
+    pub fn cash_total(&self) -> Result<Paise, ApiError> {
+        let r = self.reverse_charge_cash;
+        let sum = |x: Paise, y: Paise| {
+            x.checked_add(y)
+                .map_err(|e| ApiError::from(ledgerly_gst::GstError::from(e)))
+        };
+        sum(
+            sum(
+                sum(sum(self.set_off.cash_total()?, r.integrated)?, r.central)?,
+                r.state_ut,
+            )?,
+            r.cess,
+        )
+    }
 }
 
 fn add_heads(a: Gstr3bTaxAmounts, t: TaxAmounts) -> Result<Gstr3bTaxAmounts, ApiError> {
@@ -81,6 +123,19 @@ fn add_heads(a: Gstr3bTaxAmounts, t: TaxAmounts) -> Result<Gstr3bTaxAmounts, Api
         state_ut: sum(a.state_ut, t.sgst)?,
         cess: sum(a.cess, t.cess)?,
     })
+}
+
+fn add_amounts(a: Gstr3bTaxAmounts, b: Gstr3bTaxAmounts) -> Result<Gstr3bTaxAmounts, ApiError> {
+    add_heads(
+        a,
+        TaxAmounts {
+            taxable: Paise::ZERO,
+            igst: b.integrated,
+            cgst: b.central,
+            sgst: b.state_ut,
+            cess: b.cess,
+        },
+    )
 }
 
 fn exceeds(accepted: Gstr3bTaxAmounts, books: Gstr3bTaxAmounts) -> bool {
@@ -111,6 +166,25 @@ fn tally_ims(
         else {
             continue;
         };
+        // Reverse-charge records are not part of IMS (GSTN IMS FAQ 8 and 17); their credit is
+        // the books' 4(A)(3). An action on one is refused when recorded, but a company file
+        // written before that refusal can still hold one, so it is skipped here too.
+        // A document whose file does not say: credit from it is not used (an accepted one
+        // refuses the payment); with no action it is shown apart as before, as it is never used.
+        // The no-action count below is the one `Gstr2bRow::awaits_ims_action` gives Home.
+        match (row.reverse_charge, row.action) {
+            (Some(true), _) => continue,
+            (None, Some(ImsAction::Accept)) => {
+                return Ok(unsupported(
+                    "GSTR-3B payment of tax",
+                    format!(
+                        "accepted 2B document {} does not say whether it is under reverse charge, so whether it is part of IMS is not known",
+                        doc.number
+                    ),
+                ));
+            }
+            (Some(false) | None, _) => {}
+        }
         match row.action {
             Some(ImsAction::Accept) => {
                 if let Some(reason) = refusal(doc, row.state) {
@@ -178,7 +252,9 @@ fn month_of(day: ledgerly_core::Date) -> Option<Period> {
 /// What Home shows of GST for one month: the cash payable and the IMS count.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HomeGst {
-    /// The tax payable in cash for the month (GSTR-3B 6.1, after the credit accepted in IMS).
+    /// The tax payable in cash for the month (GSTR-3B 6.1: after the credit accepted in IMS and the
+    /// reverse-charge credit, with the reverse-charge tax in cash): [`Gstr3bPayment::cash_total`],
+    /// the sum of the rounded cells, not a challan amount.
     pub cash_payable: Outcome<Paise>,
     /// How many 2B records have no IMS action; `None` when there is no 2B file or the return
     /// was marked filed.
@@ -215,7 +291,7 @@ impl Api {
             });
         };
         let cash_payable = match self.gstr3b_payment(&gstin, period)? {
-            Outcome::Value(p) => match p.set_off.cash_total() {
+            Outcome::Value(p) => match p.cash_total() {
                 Ok(total) => Outcome::Value(total),
                 Err(e) => Outcome::unsupported("GST cash payable", e.to_string()),
             },
@@ -247,12 +323,14 @@ impl Api {
                 "the set-off order of CGST Act s.49A applies from February 2019 only".to_owned(),
             ));
         }
-        if !working.reverse_charge_purchases.is_empty() {
-            return Ok(unsupported(
-                "GSTR-3B payment of tax",
-                "the period has purchases under reverse charge, whose tax is paid in cash outside this working".to_owned(),
-            ));
-        }
+        let reverse_charge_tax = match &working.inward_reverse_charge {
+            Outcome::Value(t) => t.tax,
+            Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u.clone())),
+        };
+        let credit_reverse_charge = match &working.itc_reverse_charge {
+            Outcome::Value(t) => t.itc,
+            Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u.clone())),
+        };
         if working.outward_taxable_value > RULE_86B_TURNOVER {
             return Ok(unsupported(
                 "GSTR-3B payment of tax",
@@ -282,19 +360,29 @@ impl Api {
             ));
         }
         let liability = working.outward_tax_payable()?;
-        let result = set_off(liability, accepted)?;
+        let credit = add_amounts(accepted, credit_reverse_charge)?;
+        let result = set_off(liability, credit)?;
+        let reverse_charge_cash = Gstr3bTaxAmounts {
+            integrated: round_to_rupee(reverse_charge_tax.integrated)?,
+            central: round_to_rupee(reverse_charge_tax.central)?,
+            state_ut: round_to_rupee(reverse_charge_tax.state_ut)?,
+            cess: round_to_rupee(reverse_charge_tax.cess)?,
+        };
         Ok(Outcome::Value(Gstr3bPayment {
             credit_in_books: working.itc_all_other,
             liability,
             credit_accepted: accepted,
             credit_no_action: no_action,
             no_action_documents,
+            credit_reverse_charge,
             set_off: result,
+            reverse_charge_cash,
             working,
         }))
     }
 
-    /// How many documents of the period's 2B file have no IMS action, `None` when there is no
+    /// How many documents of the period's 2B file that are part of IMS have no IMS action (a
+    /// document marked reverse charge is not, GSTN IMS FAQ 8 and 17), `None` when there is no
     /// file or GSTR-3B for the period was marked filed (then the actions are final).
     ///
     /// # Errors
@@ -311,7 +399,7 @@ impl Api {
         if rec.file_name.is_none() || rec.filed_on.is_some() {
             return Ok(Outcome::Value(None));
         }
-        let count = rec.rows.iter().filter(|r| r.action.is_none()).count();
+        let count = rec.rows.iter().filter(|r| r.awaits_ims_action()).count();
         Ok(Outcome::Value(Some(count)))
     }
 }

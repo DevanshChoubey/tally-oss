@@ -45,6 +45,25 @@ pub struct Gstr2bRow {
     pub difference: Option<Paise>,
     /// The voucher paired with the document.
     pub voucher: Option<VoucherId>,
+    /// Whether the file marks the document reverse charge (`rev`), `None` when it does not say.
+    pub reverse_charge: Option<bool>,
+}
+
+impl Gstr2bRow {
+    /// `true` unless the document is marked reverse charge: reverse-charge records are not part
+    /// of IMS (GSTN IMS FAQ 8 and 17) and take no IMS action. A document whose file does not say
+    /// is treated as any other.
+    #[must_use]
+    pub fn in_ims(&self) -> bool {
+        self.reverse_charge != Some(true)
+    }
+
+    /// `true` when the document is part of IMS and has no action yet: the documents Home and the
+    /// payment count as "no action".
+    #[must_use]
+    pub fn awaits_ims_action(&self) -> bool {
+        self.in_ims() && self.action.is_none()
+    }
 }
 
 /// The reconciliation of one return period.
@@ -302,6 +321,7 @@ impl Api {
                 portal: entry.portal,
                 difference: entry.difference,
                 voucher: entry.line.voucher,
+                reverse_charge: doc.reverse_charge,
             });
         }
         Ok(Outcome::Value(Gstr2bReconciliation {
@@ -318,6 +338,8 @@ impl Api {
     /// - [`ApiError::GstrPeriodFiled`] when GSTR-3B for the period was marked filed.
     /// - [`ApiError::Gstr2bNotImported`] when no file was imported for the period.
     /// - [`ApiError::ImsDocumentNotInFile`] when the file has no such document.
+    /// - [`ApiError::ImsReverseChargeRecord`] when the document is marked reverse charge, which
+    ///   IMS does not hold.
     /// - [`ApiError::Format`] when the stored file cannot be read again.
     /// - [`ApiError::Store`] when the log cannot be read or the action cannot be committed.
     pub fn set_ims_action(
@@ -341,11 +363,18 @@ impl Api {
             });
         };
         let data = parse_gstr2b(json)?;
-        let present = portal_documents(&data)
+        let documents = portal_documents(&data);
+        let Some((_, doc)) = documents
             .iter()
-            .any(|(ctin, doc)| same_gstin(ctin, supplier_gstin) && doc.number == doc_number);
-        if !present {
+            .find(|(ctin, doc)| same_gstin(ctin, supplier_gstin) && doc.number == doc_number)
+        else {
             return Err(ApiError::ImsDocumentNotInFile {
+                supplier_gstin: supplier_gstin.to_owned(),
+                doc_number: doc_number.to_owned(),
+            });
+        };
+        if doc.reverse_charge == Some(true) {
+            return Err(ApiError::ImsReverseChargeRecord {
                 supplier_gstin: supplier_gstin.to_owned(),
                 doc_number: doc_number.to_owned(),
             });

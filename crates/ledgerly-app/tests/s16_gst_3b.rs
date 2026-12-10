@@ -126,7 +126,8 @@ fn the_tab_draws_the_mocks_set_off_rows_in_the_mocks_order() {
     // provenance: the mock's gst.gstr3b rows, in order: 3.1(a), 3.1(b), 3.1(c), 3.1(d), 3.1(e), 3.2
     // with "None in this period" (the sample's only unregistered buyer is in Pune, intra-State), "4
     // Eligible ITC" with Reverse charge 4(A)(3), In your books, Accepted in IMS, No action yet; "6.1 Payment of tax" with Left after using accepted
-    // credit and Payable in cash, rounded to rupees; 4(B)(1) and 4(C) "before 4(B)(2)" end table 4
+    // and reverse-charge credit, Reverse charge 3.1(d), in cash only (round s66) and Payable in
+    // cash, rounded to rupees; 4(B)(1) and 4(C) "before 4(B)(2)" end table 4
     // (CBIC Circular 170/02/2022-GST paras 4.3 B and D, read 2026-11-28); table 5's four rows
     // follow, before 6.1.
     let (_d, w) = open(true);
@@ -169,7 +170,8 @@ fn the_tab_draws_the_mocks_set_off_rows_in_the_mocks_order() {
             "Non-GST, inter-State",
             "Non-GST, intra-State",
             "6.1 Payment of tax",
-            "Left after using accepted credit",
+            "Left after using accepted and reverse-charge credit",
+            "Reverse charge 3.1(d), in cash only",
             "Payable in cash, rounded to rupees",
         ]
     );
@@ -191,8 +193,13 @@ fn the_rows_carry_the_hand_derived_november_figures() {
         [rs(30_690, 0), rs(1_080, 0), rs(1_080, 0), z]
     );
     assert_eq!(
-        find(&r, "Left after using accepted credit").1,
+        find(&r, "Left after using accepted and reverse-charge credit").1,
         [rs(8_850, 0), rs(15_323, 65), rs(15_323, 65), z]
+    );
+    // No November purchase is under reverse charge, so its cash row is nil.
+    assert_eq!(
+        find(&r, "Reverse charge 3.1(d), in cash only").1,
+        [z, z, z, z]
     );
     let (total, cash) = find(&r, "Payable in cash, rounded to rupees");
     assert_eq!(cash, [rs(8_850, 0), rs(15_324, 0), rs(15_324, 0), z]);

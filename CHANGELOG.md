@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **GSTR-3B payment of tax with reverse-charge purchases** (round s66): a month with purchases
+  under reverse charge now shows table 6.1. Their tax (3.1(d)) is a row of its own, paid in cash
+  only, and their credit (4(A)(3)) is used with the credit accepted in IMS. Reverse-charge records
+  in the 2B file are not part of IMS and are left out of the accepted and no-action credit. The
+  Home tile's GST cash payable includes it.
 - **Reverse charge from 22 August 2017 to 30 September 2019** (round s66): the classes in force on
   each date (GTA, legal, arbitral tribunal, sponsorship, security from 1.1.2019 and the notified
   goods). Before 1.2.2019 a purchase from an unregistered supplier that no class lists is refused
@@ -456,6 +461,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **A 2B record under reverse charge takes no IMS action** (round s66). Reverse-charge records are
+  not part of IMS, but the 2B and IMS tab offered Accept, Reject and Pending on one and counted it
+  as having no action, on the tab and on Home. The row is now compared with the books as before,
+  shows "Reverse charge: not part of IMS", offers no action and is not counted.
 - **A TCS statement never files a buyer outside India as resident** (round s63). Every Form 27EQ
   and Form 143 row was written as resident; a buyer whose address names another country is now
   refused with its name, because the file then asks whether it has a permanent establishment in
