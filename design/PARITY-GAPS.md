@@ -426,7 +426,20 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   intermediary before 30-3-2026) stays refused: its tax head is not worked out
   (`ledgerly-gst/tests/g6_classify.rs`, `g4_compute.rs`, `g8_gstr1.rs`,
   `ledgerly-app/tests/s23_export_invoice_screen.rs`; mock `sales-invoice.export-service`).
-- **FIX** deemed exports (6C) stay `Unsupported` in the returns.
+- **FIXED (round s67)** deemed exports (6C) can be recorded: the returns already took a deemed
+  export (GSTR-1 B2B type `DE`, GSTR-3B 3.1(a), GSTR-9 4E; g6, g4, g10 tests), but nothing in the
+  app or the import could declare one. A sales ledger's nature of transaction now offers "Deemed
+  Exports Taxable" and "Intrastate Deemed Exports Taxable", the product's labels (GSTR-1 data
+  capture page, help.tallysolutions.com/tally-prime/gstr-1/india-gst-data-capturing-in-gstr-1-e-return-tally/,
+  read 2026-12-09: their sales are B2B invoices of type Deemed Exp), and the XML import and live
+  pull read them. A sale through one to a regular registered party is a deemed export (CGST Act
+  s.147); to any other party it is refused. The taxes follow the place of supply (IGST Act ss.7
+  and 8) whichever of the two natures names it: the page does not say the label decides them
+  (`ledgerly-gst/tests/g6_classify.rs`, `ledgerly-api/tests/s48_import_ledger_gst.rs`; mock
+  `masters.deemed-export-sales-ledger`).
+- **NOT BUILT** the natures "Deemed Exports Exempt", "Deemed Exports Nil Rated" and their
+  Intrastate forms: the import leaves them out with a note, and a sale through such a ledger asks
+  for the choice. No page read says how an exempt deemed export is reported.
 - **FIX** GSTR-3B tables 3.1.1 (e-commerce operators, s.9(5)), 4(B)(2), 4(D) and 5.1:
   the books hold no e-commerce operator, no interest working, and no reversal under Rule 37 or
   s.16(2)(b)/(c) and no reclaim of one (CBIC Circular 170/02/2022-GST paras 4.3 C and D, read

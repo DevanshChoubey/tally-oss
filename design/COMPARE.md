@@ -1,6 +1,6 @@
 # App against mock
 
-1630 app captures are paired with a mock capture of the same theme and state id. SSIM is 1 for identical images; lower is a bigger difference, and the list runs worst first.
+1633 app captures are paired with a mock capture of the same theme and state id. SSIM is 1 for identical images; lower is a bigger difference, and the list runs worst first.
 
 | Theme | State | SSIM |
 | --- | --- | --- |
@@ -997,6 +997,7 @@
 | dark | payroll.multi-create-refused | 0.7387 |
 | dark | tds.role | 0.7388 |
 | dark | balance-sheet.ledger | 0.7390 |
+| hc | masters.deemed-export-sales-ledger | 0.7390 |
 | light | balance-sheet.ledger | 0.7391 |
 | dark | sales-invoice.no-gst-as-voucher | 0.7393 |
 | dark | journal.bill-wise | 0.7394 |
@@ -1125,6 +1126,7 @@
 | hc | payroll.type-create | 0.7629 |
 | light | currencies.ledger | 0.7630 |
 | dark | ai.ask.unsupported | 0.7631 |
+| dark | masters.deemed-export-sales-ledger | 0.7639 |
 | hc | company.loading | 0.7639 |
 | light | stock-note.receipt-note | 0.7641 |
 | hc | godown-summary.default | 0.7641 |
@@ -1187,6 +1189,7 @@
 | light | payroll.attendance-list | 0.7701 |
 | dark | masters.rcm-service-ledger | 0.7703 |
 | light | currencies.voucher-class | 0.7712 |
+| light | masters.deemed-export-sales-ledger | 0.7712 |
 | dark | masters.export-sales-ledger | 0.7712 |
 | dark | day-book.default | 0.7715 |
 | hc | masters.create-item-batches | 0.7719 |
@@ -13551,6 +13554,18 @@ SSIM 0.7390
 </tr>
 </table>
 
+## hc / masters.deemed-export-sales-ledger
+
+SSIM 0.7390
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/hc/masters.deemed-export-sales-ledger.webp" width="480" alt="mock hc masters.deemed-export-sales-ledger"></td>
+<td><img src="app-captures/hc/masters.deemed-export-sales-ledger.webp" width="480" alt="app hc masters.deemed-export-sales-ledger"></td>
+</tr>
+</table>
+
 ## light / balance-sheet.ledger
 
 SSIM 0.7391
@@ -15087,6 +15102,18 @@ SSIM 0.7631
 </tr>
 </table>
 
+## dark / masters.deemed-export-sales-ledger
+
+SSIM 0.7639
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/dark/masters.deemed-export-sales-ledger.webp" width="480" alt="mock dark masters.deemed-export-sales-ledger"></td>
+<td><img src="app-captures/dark/masters.deemed-export-sales-ledger.webp" width="480" alt="app dark masters.deemed-export-sales-ledger"></td>
+</tr>
+</table>
+
 ## hc / company.loading
 
 SSIM 0.7639
@@ -15828,6 +15855,18 @@ SSIM 0.7712
 <tr>
 <td><img src="mock-v2/captures/states/light/currencies.voucher-class.webp" width="480" alt="mock light currencies.voucher-class"></td>
 <td><img src="app-captures/light/currencies.voucher-class.webp" width="480" alt="app light currencies.voucher-class"></td>
+</tr>
+</table>
+
+## light / masters.deemed-export-sales-ledger
+
+SSIM 0.7712
+
+<table>
+<tr><th>Mock</th><th>App</th></tr>
+<tr>
+<td><img src="mock-v2/captures/states/light/masters.deemed-export-sales-ledger.webp" width="480" alt="mock light masters.deemed-export-sales-ledger"></td>
+<td><img src="app-captures/light/masters.deemed-export-sales-ledger.webp" width="480" alt="app light masters.deemed-export-sales-ledger"></td>
 </tr>
 </table>
 

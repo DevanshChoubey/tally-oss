@@ -1310,16 +1310,22 @@ fn transaction_nature_label(n: Option<NatureOfTransaction>) -> String {
         Some(NatureOfTransaction::ExportsLutBond) => "Exports – LUT/Bond",
         Some(NatureOfTransaction::SalesToSezTaxable) => "Sales to SEZ – Taxable",
         Some(NatureOfTransaction::SalesToSezLutBond) => "Sales to SEZ – LUT/Bond",
+        Some(NatureOfTransaction::DeemedExportsTaxable) => "Deemed Exports Taxable",
+        Some(NatureOfTransaction::IntrastateDeemedExportsTaxable) => {
+            "Intrastate Deemed Exports Taxable"
+        }
     })
 }
 
-const TRANSACTION_NATURES: [Option<NatureOfTransaction>; 6] = [
+const TRANSACTION_NATURES: [Option<NatureOfTransaction>; 8] = [
     None,
     Some(NatureOfTransaction::SystemInferred),
     Some(NatureOfTransaction::ExportsTaxable),
     Some(NatureOfTransaction::ExportsLutBond),
     Some(NatureOfTransaction::SalesToSezTaxable),
     Some(NatureOfTransaction::SalesToSezLutBond),
+    Some(NatureOfTransaction::DeemedExportsTaxable),
+    Some(NatureOfTransaction::IntrastateDeemedExportsTaxable),
 ];
 
 fn draw_unit(ui: &mut Ui, d: &mut UnitDraft) {

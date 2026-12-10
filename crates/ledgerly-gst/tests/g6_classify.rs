@@ -1076,3 +1076,52 @@ fn two_sales_ledgers_with_different_natures_are_refused() {
     v.inventory_lines.push(second);
     assert_unsupported(&v, 0, &m);
 }
+
+// ---- round s67: deemed exports through the sales ledger's nature of transaction -----------
+//
+// Source: the product's GSTR-1 page lists the natures "Deemed Exports Taxable" and "Intrastate
+// Deemed Exports Taxable" (with Exempt and Nil Rated forms) and shows their vouchers as B2B
+// invoices of type "Deemed Exp"
+// (help.tallysolutions.com/tally-prime/gstr-1/india-gst-data-capturing-in-gstr-1-e-return-tally/,
+// read 2026-12-09). In law a deemed export is a notified supply to a registered person (CGST Act
+// s.147) on which tax is paid as on any supply; which taxes follows the place of supply (IGST Act
+// ss.7 and 8), whichever of the two natures names it.
+
+#[test]
+fn a_sale_through_a_deemed_exports_ledger_is_a_deemed_export() {
+    // provenance: derived (source above): a taxable line to a regular registered party through
+    // either deemed-exports nature is a deemed export.
+    for nature in [
+        NatureOfTransaction::DeemedExportsTaxable,
+        NatureOfTransaction::IntrastateDeemedExportsTaxable,
+    ] {
+        let m = sales_with_nature(nature);
+        assert_eq!(
+            kind(&item_voucher(PARTY), 0, &m),
+            SupplyKind::DeemedExport,
+            "{nature:?}"
+        );
+    }
+}
+
+#[test]
+fn a_deemed_exports_ledger_on_a_party_that_is_not_regular_is_refused() {
+    // provenance: derived (CGST Act s.147: a supply to a registered person): an SEZ, an overseas
+    // party or a composition dealer contradicts the ledger, so nothing is picked.
+    let m = sales_with_nature(NatureOfTransaction::DeemedExportsTaxable);
+    assert_unsupported(&item_voucher(SEZ_PARTY), 0, &m);
+    assert_unsupported(&item_voucher(OVERSEAS_PARTY), 0, &m);
+    assert_unsupported(&item_voucher(COMPOSITION_PARTY), 0, &m);
+}
+
+#[test]
+fn a_voucher_option_that_disagrees_with_a_deemed_exports_ledger_is_refused() {
+    // provenance: derived: the voucher (imported data) says with payment for an export while the
+    // ledger names a deemed export; neither is picked. The same declaration on both is classified.
+    let m = sales_with_nature(NatureOfTransaction::DeemedExportsTaxable);
+    assert_unsupported(&with_option(item_voucher(PARTY), "under_lut"), 0, &m);
+    assert_eq!(
+        kind(&with_option(item_voucher(PARTY), "deemed_export"), 0, &m),
+        SupplyKind::DeemedExport
+    );
+}
