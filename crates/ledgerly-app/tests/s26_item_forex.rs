@@ -401,6 +401,9 @@ fn fill_export(s: &mut ItemInvoiceScreen, m: &Masters, account: &str, rate: &str
     assert_eq!(s.draft().export.shipping_bill_date_text, "06-10-2026");
     "innsa1".clone_into(&mut s.draft_mut().export.port_code);
     s.submit(m);
+    // round s67: the service place of supply follows; left blank for goods
+    assert_eq!(s.focus(), Field::Export(ExportField::ServicePlace));
+    s.submit(m);
     assert_eq!(s.focus(), Field::Item(0));
     s.set_item_text(0, "widget");
     s.submit(m);

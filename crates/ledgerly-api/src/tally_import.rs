@@ -41,7 +41,7 @@ use ledgerly_store::{Actor, Event};
 use ledgerly_tally_bridge::discover::{BridgeError, list_companies};
 use ledgerly_tally_bridge::import::{
     ImportCounts, ImportError, ImportedTally, import_company_watched, import_export_file,
-    import_range, repull_company_watched, repull_export_file,
+    import_range_through, repull_company_watched, repull_export_file,
 };
 use ledgerly_tally_bridge::pull::{PullError, PullWatch};
 use ledgerly_tally_bridge::repull::holds_guids;
@@ -202,6 +202,37 @@ impl PreparedImport {
 }
 
 impl Api {
+    /// Forgets the last year chosen with [`Api::set_import_last_year`]: imports read to the end of
+    /// the current financial year again (round s67). The one-step import and every new detect
+    /// call it, so a choice made step by step does not carry over. Nothing is checked, so this
+    /// cannot fail.
+    pub fn clear_import_last_year(&mut self) {
+        self.import_last_year = None;
+    }
+
+    /// Chooses the last financial year the step-by-step import reads, by its end (31 March);
+    /// `None` reads to the end of the current one. The first year is always the books' own.
+    /// Every import, pull again and file read after this, and the migration check, use it until
+    /// it is chosen again (round s67). Returns the period the import will ask for.
+    ///
+    /// # Errors
+    /// [`ApiError::Import`] with [`ImportError::LastYear`] when `last` is not a 31 March from the
+    /// books' beginning to the end of the current financial year (the choice is then unchanged);
+    /// store errors from loading the books.
+    pub fn set_import_last_year(
+        &mut self,
+        last: Option<Date>,
+    ) -> Result<Outcome<Period>, ApiError> {
+        let today = self.clock().now().date();
+        let books_begin = match self.loaded_books()? {
+            Outcome::Value(books) => books.company.books_begin,
+            Outcome::Unsupported(refusal) => return Ok(Outcome::Unsupported(refusal)),
+        };
+        let period = import_range_through(books_begin, today, last)?;
+        self.import_last_year = last;
+        Ok(Outcome::Value(period))
+    }
+
     /// Reads and maps company `company` from the other program on `host` and `port`, writing
     /// nothing: the import screen's map step. A first import into a new company, or a pull
     /// again when these books were pulled from it before; [`PreparedImport::preview`] says what
@@ -342,7 +373,7 @@ impl Api {
             Outcome::Value(books) => books.company.books_begin,
             Outcome::Unsupported(refusal) => return Ok(Outcome::Unsupported(refusal)),
         };
-        let period = import_range(books_begin, today)?;
+        let period = import_range_through(books_begin, today, self.import_last_year)?;
         std::fs::File::open(path).map_err(|e| ApiError::FileImport {
             path: path.to_owned(),
             reason: e.to_string(),
@@ -386,7 +417,8 @@ impl Api {
                 Outcome::Unsupported(refusal) => return Ok(Outcome::Unsupported(refusal)),
             };
             let at = self.store().head()?;
-            let period = import_range(base.company.books_begin, today)?;
+            let period =
+                import_range_through(base.company.books_begin, today, self.import_last_year)?;
             self.guard_kept_here("import")?;
             let bytes = read(path)?;
             let imported = match repull_export_file(&bytes, &label, period, &base, lock)? {
@@ -407,7 +439,7 @@ impl Api {
             Outcome::Unsupported(refusal) => return Ok(Outcome::Unsupported(refusal)),
         };
         let at = self.store().head()?;
-        let period = import_range(books_begin, today)?;
+        let period = import_range_through(books_begin, today, self.import_last_year)?;
         self.guard_kept_here("import")?;
         let bytes = read(path)?;
         let mut imported = match import_export_file(&bytes, &label, period)? {
@@ -456,7 +488,7 @@ impl Api {
             Outcome::Value(books) => books.company.books_begin,
             Outcome::Unsupported(refusal) => return Ok(Outcome::Unsupported(refusal)),
         };
-        let period = import_range(books_begin, today)?;
+        let period = import_range_through(books_begin, today, self.import_last_year)?;
         match list_companies(transport) {
             Ok(names) => Ok(Outcome::Value(TallyCompanies::Listed { names, period })),
             Err(BridgeError::Transport(TransportError::TallyNotRunning { port })) => {
@@ -604,7 +636,7 @@ impl Api {
         };
         let at = self.store().head()?;
         let today = self.clock().now().date();
-        let period = import_range(books_begin, today)?;
+        let period = import_range_through(books_begin, today, self.import_last_year)?;
         self.guard_kept_here("import")?;
         let capture = self.capture_dir();
         let mut imported =
@@ -650,7 +682,7 @@ impl Api {
         }
         let at = self.store().head()?;
         let today = self.clock().now().date();
-        let period = import_range(base.company.books_begin, today)?;
+        let period = import_range_through(base.company.books_begin, today, self.import_last_year)?;
         self.guard_kept_here("import")?;
         let capture = self.capture_dir();
         let imported = match repull_company_watched(

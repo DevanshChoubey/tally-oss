@@ -408,10 +408,25 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   (tutorial.gst.gov.in/userguide/returns/Creation_of_Outward_Supplies_Return_in_GSTR-1.htm, read
   2026-11-28); a number without its date, or the reverse, needs correction
   (`ledgerly-gst/tests/g8_gstr1.rs`).
-- **FIX** exports of services stay `Unsupported` in voucher tax: s.13 and the s.2(6)
-  conditions are not modelled. Deemed exports (6C) stay `Unsupported` in the returns.
-  Round s32 audit: the law is public (IGST Act s.13, CGST Act s.2(6)); the source is public and was
-  not read; reading it and building this waits for a round.
+- **FIXED (round s67)** exports of services in voucher tax and GSTR-1: a service line (HSN 99)
+  to a party outside India whose sale states its place of supply under IGST Act s.13 is outside
+  India (`export_service_place` = `outside_india`; the screen's "Service place of supply") is an
+  export of services (s.2(6)), zero-rated (s.16(1)(a)), IGST on payment or none under LUT as the
+  Exports nature says, and a 6A row with no shipping bill. In India, both statements at once, or
+  none is refused with the reason; the statement on a party not outside India is refused (s.13(1)).
+  Law read 2026-12-09 on the CBIC tax information portal (IGST Act s.2, s.7, s.13): s.13(8)(b),
+  an intermediary at the supplier's location, was omitted by s.157 of the Finance Act 2026 with
+  effect from 30-3-2026 (the portal's footnote; the gazette PDF did not render as text in the
+  pane). The product's e-invoice export page (help.tallysolutions.com/generate-e-invoices-for-export-transactions/,
+  read 2026-12-09) documents no s.13 question for a service to a foreign party; ours asks
+  because the sub-section is the supplier's call and a wrong answer zero-rates a taxable supply.
+  Not derived, the supplier's declaration as for goods: which s.13 sub-section applies, payment
+  in convertible foreign exchange (s.2(6)(iv), received after the invoice) and the distinct-person
+  test (s.2(6)(v)). A service whose place of supply is in India (s.13(3), (4), (5), (8), or an
+  intermediary before 30-3-2026) stays refused: its tax head is not worked out
+  (`ledgerly-gst/tests/g6_classify.rs`, `g4_compute.rs`, `g8_gstr1.rs`,
+  `ledgerly-app/tests/s23_export_invoice_screen.rs`; mock `sales-invoice.export-service`).
+- **FIX** deemed exports (6C) stay `Unsupported` in the returns.
 - **FIX** GSTR-3B tables 3.1.1 (e-commerce operators, s.9(5)), 4(B)(2), 4(D) and 5.1:
   the books hold no e-commerce operator, no interest working, and no reversal under Rule 37 or
   s.16(2)(b)/(c) and no reclaim of one (CBIC Circular 170/02/2022-GST paras 4.3 C and D, read
@@ -1912,8 +1927,12 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   beginning (`import_range`), as the one-step import's does. The other app's opening balances come
   as at its own start, so vouchers from a later year alone would leave the earlier years' movements
   out of every balance.
-- **FIX** the step-by-step pull offers no earlier last year: the period always runs to the end of the
-  current financial year; the one-step import takes no period.
+- **FIXED (round s67)** the step-by-step pull offers an earlier last year: on the choose step Left
+  and Right choose the financial year the import ends with, from the year of the books' beginning
+  to the current one, and the period shown and the read end on its 31 March (mock
+  `import.wizard-last-year`; `Api::set_import_last_year`, `import_range_through`;
+  `tests/s67_import_last_year.rs`, `w3_tally_import.rs`, `w3_import.rs`). The one-step import still
+  takes no period and resets the choice.
 - **FIXED (round s32)** F11 on the Features step: the step says "F11 changes this later." as the
   mock's step does, and F11 opens the open company's details with its Features card (round s30,
   `tests/s30_company_details.rs`; the product's F11 Features,
@@ -3312,10 +3331,11 @@ Open, with the reason:
 - **FIX** the State field of a party outside India is shown as for any party: no product page
   read says how the product shows it, except the UAE's Emirates option (export e-invoice page),
   which is not built.
-- **FIX** exports of services stay refused in the e-invoice, as voucher tax refuses them
-  (s.13 and s.2(6) are not modelled).
-  Round s32 audit: as for voucher tax above: the source is public and was not read; reading it and
-  building this waits for a round.
+- **FIXED (round s67)** exports of services in the e-invoice: an export of services (voucher tax
+  above) is EXPWP or EXPWOP like goods, the buyer URP with state and place of supply 96, the line
+  IsServc Y; ExpDtls is written only from the shipping bill keys and the party's country, every
+  field of it optional in the schema (EINVOICE_SCHEMA.xlsx, read 2026-11-27; its rules ask the
+  ship-to port only for goods). `ledgerly-api/tests/s23_einvoice_exports.rs`.
 - **FIXED (round s58)** the e-way bill JSON of a sale to an unregistered buyer or a consumer:
   `toGstin` is `URP`, the buyer's address and PIN as for a registered buyer, `toStateCode` and
   `actToStateCode` the buyer's State, which must be the invoice's place of supply (refused

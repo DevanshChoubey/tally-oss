@@ -897,3 +897,76 @@ fn a_file_that_is_not_xml_changes_nothing_in_books_pulled_before() {
         ])
     );
 }
+
+// ---- round s67: the step-by-step import's last year ----
+
+/// A new company whose books begin 1 April 2025, so 2025-26 is a year before the current one.
+fn setup_from_2025() -> (tempfile::TempDir, Api) {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("company.ledgerly");
+    let company = Company {
+        fy_start: date!(2025 - 04 - 01),
+        books_begin: date!(2025 - 04 - 01),
+        ..company()
+    };
+    let api = Api::create(&path, &company, clock()).unwrap();
+    (dir, api)
+}
+
+#[test]
+fn an_earlier_last_year_ends_the_import_on_its_31_march() {
+    // provenance: derived — books from 1 April 2025, today 21 November 2026: the last year
+    // 2025-26 ends 31 March 2026, so the import asks for 1 April 2025 to 31 March 2026, and
+    // FakeTally's two journals (10 April and 15 June 2026) are outside it and not imported.
+    let (_dir, mut api) = setup_from_2025();
+    let period = match api
+        .set_import_last_year(Some(date!(2026 - 03 - 31)))
+        .unwrap()
+    {
+        Outcome::Value(p) => p,
+        Outcome::Unsupported(u) => panic!("{u:?}"),
+    };
+    assert_eq!(period.from(), date!(2025 - 04 - 01));
+    assert_eq!(period.to(), date!(2026 - 03 - 31));
+    let tally = FakeTally::standard();
+    let p = prepared(api.prepare_tally_import_with(&tally, "Test Traders", &CancelToken::new()));
+    let preview = p.preview();
+    assert_eq!(preview.period, period);
+    assert_eq!(preview.vouchers.get("Journal"), None);
+    // None goes back to the whole range, to the end of the current year
+    let whole = match api.set_import_last_year(None).unwrap() {
+        Outcome::Value(p) => p,
+        Outcome::Unsupported(u) => panic!("{u:?}"),
+    };
+    assert_eq!(whole.to(), date!(2027 - 03 - 31));
+}
+
+#[test]
+fn a_last_year_after_the_current_one_is_refused_and_the_choice_kept() {
+    // provenance: derived — 31 March 2028 ends FY 2027-28, after the current FY 2026-27: refused
+    // with the reason, and the last choice (2025-26) stays.
+    let (_dir, mut api) = setup_from_2025();
+    api.set_import_last_year(Some(date!(2026 - 03 - 31)))
+        .unwrap();
+    match api.set_import_last_year(Some(date!(2028 - 03 - 31))) {
+        Err(ApiError::Import(e)) => assert!(e.to_string().contains("31 March"), "{e}"),
+        other => panic!("expected a refusal, got {other:?}"),
+    }
+    let tally = FakeTally::standard();
+    let p = prepared(api.prepare_tally_import_with(&tally, "Test Traders", &CancelToken::new()));
+    assert_eq!(p.preview().period.to(), date!(2026 - 03 - 31));
+}
+
+#[test]
+fn clearing_the_last_year_reads_to_the_end_of_the_current_one_again() {
+    // provenance: derived — books from 1 April 2025, today 21 November 2026: after 2025-26 is
+    // chosen and then cleared, the import asks for 1 April 2025 to 31 March 2027 again.
+    let (_dir, mut api) = setup_from_2025();
+    api.set_import_last_year(Some(date!(2026 - 03 - 31)))
+        .unwrap();
+    api.clear_import_last_year();
+    let tally = FakeTally::standard();
+    let p = prepared(api.prepare_tally_import_with(&tally, "Test Traders", &CancelToken::new()));
+    assert_eq!(p.preview().period.from(), date!(2025 - 04 - 01));
+    assert_eq!(p.preview().period.to(), date!(2027 - 03 - 31));
+}

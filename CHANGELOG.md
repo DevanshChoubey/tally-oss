@@ -9,6 +9,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Last year of the step-by-step import** (round s67): books that begin before the current
+  financial year can end a step-by-step import at an earlier year's 31 March, chosen with Left
+  and Right on the choose step; vouchers after it are left out.
+- **Exports of services** (round s67): a service sold to a buyer outside India is an export of
+  services when the sale says its place of supply under IGST Act s.13 is outside India ("Service
+  place of supply" on the sales invoice). It is zero-rated like an export of goods, with IGST or
+  under LUT as the sales ledger's Exports nature says, and goes to GSTR-1 table 6A and the
+  e-invoice (EXPWP or EXPWOP) without a shipping bill. Left blank or In India, the sale is refused
+  with the reason.
 - **GSTR-3B payment of tax with reverse-charge purchases** (round s66): a month with purchases
   under reverse charge now shows table 6.1. Their tax (3.1(d)) is a row of its own, paid in cash
   only, and their credit (4(A)(3)) is used with the credit accepted in IMS. Reverse-charge records

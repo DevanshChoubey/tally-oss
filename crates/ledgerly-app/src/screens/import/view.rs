@@ -59,6 +59,8 @@ enum Click {
     Detect,
     OpenExport,
     Select(usize),
+    /// Left (-1) or Right (+1) on the choose step: an earlier or later last year (round s67).
+    LastYear(i32),
     StartPull,
     /// After a handed-over pull: run the check against the other app as step 5.
     ToCheck,
@@ -286,7 +288,9 @@ impl ImportScreen {
             return Ok(());
         }
         self.wizard.hand_over_reconcile()?;
-        self.start_check(worker);
+        // Round s67: step 5 checks the period the read used, to the chosen last year.
+        let fields = self.direct.fields();
+        self.check.start(fields, worker, self.stepwise.last_year);
         Ok(())
     }
 
@@ -336,7 +340,7 @@ impl ImportScreen {
     /// becomes `Failed`.
     pub fn start_check(&mut self, worker: Option<&ApiWorker>) {
         let fields = self.direct.fields();
-        self.check.start(fields, worker);
+        self.check.start(fields, worker, None);
     }
 
     /// Prints the check shown (Ctrl+P): the preview opens when the pages are laid out. `false`
@@ -411,6 +415,10 @@ impl ImportScreen {
                 return ScreenAction::Stay;
             }
             Click::Select(i) => self.wizard.select_company(i),
+            Click::LastYear(step) => {
+                self.stepwise.step_last_year(step);
+                Ok(())
+            }
             Click::StartPull => self.pull_chosen(worker),
             Click::ToCheck => self.check_pulled(worker),
             Click::HandBack => self.hand_back(),
@@ -548,13 +556,22 @@ impl ImportScreen {
             Step::ChooseCompany => {
                 let count = self.wizard.companies().len();
                 let at = self.wizard.selected();
-                let (enter, down, up) = ui.ctx().input_mut(|i| {
+                let (enter, down, up, left, right) = ui.ctx().input_mut(|i| {
                     (
                         i.consume_key(Modifiers::NONE, Key::Enter),
                         i.consume_key(Modifiers::NONE, Key::ArrowDown),
                         i.consume_key(Modifiers::NONE, Key::ArrowUp),
+                        i.consume_key(Modifiers::NONE, Key::ArrowLeft),
+                        i.consume_key(Modifiers::NONE, Key::ArrowRight),
                     )
                 });
+                // Round s67 (mock `import.wizard-last-year`): Left and Right choose the last year.
+                if left {
+                    clicks.push(Click::LastYear(-1));
+                }
+                if right {
+                    clicks.push(Click::LastYear(1));
+                }
                 if down {
                     let next = at.map_or(0, |i| (i + 1).min(count.saturating_sub(1)));
                     clicks.push(Click::Select(next));
@@ -634,18 +651,25 @@ impl ImportScreen {
         let handed = self.wizard.handed_over();
         let esc_done = KeyHint::new("Esc", tr.lit("Done"));
         match self.wizard.step() {
-            Step::ChooseCompany => Some(vec![
-                KeyHint::new(
-                    "Enter",
-                    tr.lit(if self.is_file() {
-                        "Read this file"
-                    } else {
-                        "Pull this company"
-                    }),
-                ),
-                KeyHint::new("Up/Down", tr.lit("Choose")),
-                KeyHint::new("Esc", tr.t("chrome.back")),
-            ]),
+            Step::ChooseCompany => {
+                let mut hints = vec![
+                    KeyHint::new(
+                        "Enter",
+                        tr.lit(if self.is_file() {
+                            "Read this file"
+                        } else {
+                            "Pull this company"
+                        }),
+                    ),
+                    KeyHint::new("Up/Down", tr.lit("Choose")),
+                ];
+                // Round s67: only when the books begin before the current year.
+                if self.stepwise.last_years().len() > 1 {
+                    hints.push(KeyHint::new("Left/Right", tr.lit("Last year")));
+                }
+                hints.push(KeyHint::new("Esc", tr.t("chrome.back")));
+                Some(hints)
+            }
             Step::Pull | Step::Map if handed => Some(match self.stepwise.pull {
                 StepPull::Reading if self.stepwise.from_file => Vec::new(),
                 StepPull::Reading => vec![KeyHint::new("Esc", tr.lit("Cancel"))],
@@ -1365,8 +1389,8 @@ fn nav(
 }
 
 /// Step 2 as the mock's `import.wizard-detected`: the companies found, the period the import
-/// uses (the books' own, not chosen; see `design/PARITY-GAPS.md`), Pull
-/// this company and Back.
+/// uses (from the books' beginning, to the end of the last year chosen with Left and Right, the
+/// mock's `import.wizard-last-year`), Pull this company and Back.
 fn draw_choose(ui: &mut Ui, wizard: &ImportWizard, found: &Stepwise, clicks: &mut Vec<Click>) {
     let file = matches!(wizard.source(), ImportSource::Export(_));
     let key = if file {
@@ -1384,16 +1408,34 @@ fn draw_choose(ui: &mut Ui, wizard: &ImportWizard, found: &Stepwise, clicks: &mu
     }
     if let Some(period) = found.period {
         ui.add_space(8.0);
+        // Round s67 (mock `import.wizard-last-year`): an earlier last year says so.
+        let key = if found.last_year.is_some() {
+            "import.wizard.period_last_year"
+        } else {
+            "import.wizard.period"
+        };
         meta(
             ui,
             &crate::i18n::tf(
-                "import.wizard.period",
+                key,
                 &[
                     ("from", &date_text(period.from())),
                     ("to", &date_text(period.to())),
                 ],
             ),
         );
+        let years = found.last_years();
+        if let (Some(first), Some(last)) = (years.first(), years.last())
+            && years.len() > 1
+        {
+            meta(
+                ui,
+                &crate::i18n::tf(
+                    "import.wizard.last_year_keys",
+                    &[("first", &date_text(*first)), ("last", &date_text(*last))],
+                ),
+            );
+        }
     }
     ui.add_space(12.0);
     ui.horizontal(|ui| {

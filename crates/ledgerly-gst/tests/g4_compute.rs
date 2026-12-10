@@ -1290,6 +1290,44 @@ fn a_zero_rated_supply_without_the_payment_choice_is_unsupported() {
 }
 
 #[test]
+fn an_export_of_a_service_with_its_place_outside_india_is_igst_or_lut() {
+    // provenance: derived — IGST Act s.2(6) and s.16(1)(a) (CBIC tax information portal, read
+    // 2026-12-09): a service (SAC 9983) to a recipient outside India whose voucher states the
+    // s.13 place of supply is outside India is an export of services, zero-rated; s.7(5)(a):
+    // supplier in India and place of supply outside India is inter-State, so IGST. With payment:
+    // 10,000.00 x 18% = 1,800.00 = 180,000 paise, invoice 11,800.00. Under LUT (s.16(3)(a)): no
+    // tax, invoice 10,000.00.
+    let mut m = zero_rated_masters();
+    if let Some(item) = m.stock_items.get_mut(&ITEM) {
+        item.hsn = Some(ledgerly_core::Hsn::parse("9983").unwrap());
+    }
+    let company = company_in(KARNATAKA);
+    let service = |option: &str| {
+        let mut v = to_party(OVERSEAS_PARTY, None, Some(option));
+        v.rare.extra.insert(
+            ledgerly_gst::classify::EXPORT_SERVICE_PLACE_KEY.to_owned(),
+            "outside_india".to_owned(),
+        );
+        v
+    };
+    let paid = value(&service("with_payment"), &m, &company);
+    assert_eq!(paid.heads, TaxHeads::Igst);
+    assert_eq!(paid.totals.igst, Paise::new(180_000));
+    assert_eq!(paid.total_before_round_off, Paise::new(1_180_000));
+    let lut = value(&service("under_lut"), &m, &company);
+    assert_eq!(lut.heads, TaxHeads::Igst);
+    assert_eq!(lut.totals.igst, Paise::ZERO);
+    assert_eq!(lut.total_before_round_off, Paise::new(1_000_000));
+    // the same service stated with its place of supply in India is not an export (s.2(6)(iii))
+    let mut in_india = service("under_lut");
+    in_india.rare.extra.insert(
+        ledgerly_gst::classify::EXPORT_SERVICE_PLACE_KEY.to_owned(),
+        "in_india".to_owned(),
+    );
+    assert_unsupported(&in_india, &m, &company);
+}
+
+#[test]
 fn an_export_of_a_service_or_of_an_item_without_hsn_is_unsupported() {
     // provenance: derived — export of services turns on IGST Act s.13 and the s.2(6) conditions,
     // which are not modelled; an item without an HSN or SAC cannot be told to be goods.
