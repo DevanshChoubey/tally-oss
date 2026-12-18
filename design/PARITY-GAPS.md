@@ -183,10 +183,15 @@ Classes:
   GSTN-published schema for the GSTR-3B offline-tool JSON was found (only third-party descriptions),
   so no writer is built (rule A5: no shape without a source).
 - **FIX** set-off starts from the month's liability and the credit the user accepted in IMS;
-  the electronic credit ledger's opening balance and earlier periods are not modelled, and credit
-  that is only deemed accepted is treated as not used (rule `pending observed`: IMS no-action
-  handling). Rule 86B (the 1% cash rule) returns Unsupported. The cess source and interest or late
-  fee are not worked out (reverse-charge tax is, round s66: see table 6.1 below).
+  credit that is only deemed accepted is treated as not used (rule `pending observed`: IMS
+  no-action handling). The cess source and interest or late fee are not worked out (reverse-charge
+  tax is, round s66: see table 6.1 below).
+  Round s68, engine and API only (`Api::gstr3b_payment_with`): the electronic credit ledger's
+  opening balance is an input per head, and the credit left after the set-off is reported. Rule 86B
+  is built (taxinformation.cbic.gov.in, read 2026-12-18), tested on the cash cells rounded to the
+  rupee, with its exceptions as answers; an unanswered exception that matters, a quarter over the
+  limit, cess when the cap bites, and clause (f) answered yes are `Unsupported`. Still missing: the
+  balance stored in the company file, and a screen for it and for the answers.
   Round s32 audit: each part is our own feature, not a missing source; it waits for a round. The
   electronic credit ledger's opening balance needs the balance the portal shows, entered by the
   user; Rule 86B's exceptions, cess and interest have public texts. Claiming
@@ -490,6 +495,12 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   receipt before 1 November 2024 has no known limit (Rule 47A starts then) and is `Unsupported`.
   Round s32 audit: Rules 46, 47A and 52 are public: the documents are our own feature, not a missing
   source; it waits for a round.
+  Round s68, engine, API and print only (`Api::rcm_self_invoice`, `Api::rcm_payment_voucher`): both
+  documents print from a saved reverse-charge purchase with the particulars of Rules 46 and 52 and
+  the tax of the reverse-charge working; a missing particular is refused by name. The serial number
+  and the date of receipt are inputs, and a payment voucher needs the payment to settle the
+  purchase's own bill in full. Still missing: a number series, a screen, part payments and
+  advances, and a company with several GSTINs.
 - **DELIBERATE** a reverse-charge purchase needs its supply date (the s.13(3) time of supply: the
   payment, the 61st day after the invoice, or the recipient's invoice date from the Finance (No. 2)
   Act, 2024); without it 3.1(d) and 4(A)(3) are `Unsupported` when the voucher is dated in the
@@ -561,7 +572,10 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   Rule 37(1), read 2026-12-07, has no transition words; 19/2022-CT, the substitution, was not read). `Unsupported` saying so (test
   `an_invoice_whose_180_days_straddle_1_october_2022_says_which_text_governs_is_not_settled`); a
   CBIC circular or the transition text would settle it.
-- **FIX** re-availing under Rule 37(2) after a later payment.
+- **FIX** re-availing under Rule 37(2) after a later payment: no report or screen shows it. Round s68
+  built the engine (`ledgerly_gst::itc_conditions::rule37_reavail`; Rule 37 read 2026-12-18 on
+  taxinformation.cbic.gov.in): credit x payment / value, in each head, never more than was
+  reversed, with the earliest return that can carry it.
 - **FIX** s.16(6), the extended limit after a revoked cancellation of registration (a
   registration's history is not an input yet).
 - **FIXED (round s59)** in the engine, the Rule 42(1)(i) second proviso: with no turnover in the
@@ -571,7 +585,11 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   it, or with a period that has no turnover, it stays `Unsupported`. No report calls Rule 42 yet,
   as before. Test (seen failing, `s59-seen-failing/gst-rule42-proviso.txt`):
   `s23_itc_conditions.rs::rule_42_with_no_turnover_takes_e_and_f_of_the_last_period_with_turnover`.
-- **FIX** Rule 42(2)'s annual recomputation.
+- **FIX** Rule 42(2)'s annual recomputation: no report or screen shows it, and the books hold no
+  T1-T4 split for the year. Round s68 built the engine
+  (`ledgerly_gst::itc_conditions::rule42_annual_recomputation`; read 2026-12-18 on
+  taxinformation.cbic.gov.in) for 2019-20 on, each head on its own. Interest is `Unsupported`: the
+  rule gives no day count or rounding.
 - **FIX** the real-estate formulas of Rules 42(3)-(6) and 43(2)-(5).
 - **NOT BUILT** Rule 43(1)(g) Te: the formula uses 'Tr', whose defining clause (f) was omitted from
   1 April 2020 (Notification 16/2020-CT); the text read defines it nowhere else, so Te is `Unsupported`.
