@@ -58,6 +58,9 @@ pub struct GovernmentDetails {
 pub const TDS_LEDGER_PREFIX: &str = "tds.ledger.";
 /// Prefix of a ledger's TCS role setting (`tcs.ledger.<ledger id>`).
 pub const TCS_LEDGER_PREFIX: &str = "tcs.ledger.";
+/// Prefix of a TCS collectee's permanent-establishment answer (`tcs.permanent_establishment.
+/// <ledger id>`), stored as the JSON `true` or `false`; absent: not answered.
+pub const TCS_PERMANENT_ESTABLISHMENT_PREFIX: &str = "tcs.permanent_establishment.";
 
 /// The company as a deductor (TDS) or collector (TCS).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -396,6 +399,45 @@ impl Api {
     /// As [`Api::tds_ledger_roles`].
     pub fn tcs_ledger_roles(&self) -> Result<BTreeMap<LedgerId, TcsLedgerRole>, ApiError> {
         self.roles(TCS_LEDGER_PREFIX)
+    }
+
+    /// Every TCS collectee's answer to "has a permanent establishment in India" (Form 27EQ
+    /// field 32; Form 143 field 13), by ledger. A ledger with no entry has not been answered.
+    ///
+    /// # Errors
+    /// As [`Api::tds_ledger_roles`].
+    pub fn tcs_permanent_establishments(&self) -> Result<BTreeMap<LedgerId, bool>, ApiError> {
+        self.roles(TCS_PERMANENT_ESTABLISHMENT_PREFIX)
+    }
+
+    /// Records (or with `None` clears) whether a TCS collectee has a permanent establishment in
+    /// India. The statement file asks it only of a collectee whose address is outside India.
+    ///
+    /// # Errors
+    /// [`ApiError::Store`] when the change cannot be committed; [`ApiError::Stale`] when the
+    /// company file changed since it was read.
+    pub fn set_tcs_permanent_establishment(
+        &mut self,
+        ledger: LedgerId,
+        answer: Option<bool>,
+    ) -> Result<Outcome<()>, ApiError> {
+        let books = match self.books()? {
+            Outcome::Value(b) => b,
+            Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
+        };
+        if !books.masters.ledgers.contains_key(&ledger) {
+            return Ok(Outcome::unsupported(
+                "Permanent establishment in India",
+                format!("there is no ledger with id {}", ledger.0),
+            ));
+        }
+        let key = format!("{TCS_PERMANENT_ESTABLISHMENT_PREFIX}{}", ledger.0);
+        let value = match answer {
+            None => String::new(),
+            Some(a) => to_json(&key, &a)?,
+        };
+        self.change_setting(&key, &value)?;
+        Ok(Outcome::Value(()))
     }
 
     fn roles<T: for<'de> Deserialize<'de>>(

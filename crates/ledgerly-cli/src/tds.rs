@@ -580,8 +580,7 @@ pub(crate) struct StatementArgs {
     /// Whether the responsible person's address changed since the last return.
     #[arg(long, value_enum)]
     responsible_address_changed: YesNo,
-    /// TCS: every collectee is resident and, unless named with --opted-out, has not opted out
-    /// of the new tax regime.
+    /// TCS: no collectee, unless named with --opted-out, opted out of the new tax regime.
     #[arg(long)]
     collectees_confirmed: bool,
     /// A collectee (TCS) or non-resident deductee (`--non-resident`) ledger that opted out of
@@ -655,6 +654,10 @@ pub(crate) struct LedgerArgs {
     /// or s.206CCA rate.
     #[arg(long, value_enum, requires = "non_filer_year")]
     non_filer: Option<YesNo>,
+    /// For a TCS buyer whose address is outside India: whether it has a permanent establishment
+    /// in India (Form 27EQ field 32, Form 143 field 13). Kept as stored when not given.
+    #[arg(long, value_enum)]
+    permanent_establishment: Option<YesNo>,
     /// For a deductee whose address is outside India (s.195; 2025 s.393(2) Sl. 17): the kind of
     /// income its sums are. Kept as stored when not given.
     #[arg(long, value_enum)]
@@ -1456,6 +1459,12 @@ fn ledger(a: &LedgerArgs) -> anyhow::Result<ExitCode> {
             &format!("no ledger is named {}", a.ledger),
         ));
     };
+    if a.permanent_establishment.is_some() && !matches!(a.tax, TaxFlag::Tcs) {
+        return Ok(refuse(
+            "--permanent-establishment",
+            "is for a TCS buyer (--tax tcs)",
+        ));
+    }
     match a.tax {
         TaxFlag::Tds => {
             let roles = api.tds_ledger_roles()?;
@@ -1472,6 +1481,9 @@ fn ledger(a: &LedgerArgs) -> anyhow::Result<ExitCode> {
                 Err(code) => return Ok(code),
             };
             take!(api.set_tcs_ledger_role(id, role.as_ref())?);
+            if let Some(answer) = a.permanent_establishment {
+                take!(api.set_tcs_permanent_establishment(id, Some(answer.yes()))?);
+            }
         }
     }
     println!("{} role of {} saved", a.tax.kind().label(), a.ledger);
@@ -1525,6 +1537,13 @@ fn ledgers(a: &TaxArgs) -> anyhow::Result<ExitCode> {
         TaxFlag::Tcs => {
             for (id, role) in api.tcs_ledger_roles()? {
                 print_tcs_role(&ledger_name(&books, id), role);
+            }
+            for (id, answer) in api.tcs_permanent_establishments()? {
+                let word = if answer { "yes" } else { "no" };
+                println!(
+                    "{}\tpermanent establishment\t{word}",
+                    ledger_name(&books, id)
+                );
             }
         }
     }

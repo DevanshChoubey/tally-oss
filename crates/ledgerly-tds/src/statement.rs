@@ -426,6 +426,10 @@ pub struct StatementRow {
     pub certificate: Option<String>,
     /// The collectee is not resident (TCS).
     pub non_resident: bool,
+    /// For a collectee who is not resident: whether it has a permanent establishment in India
+    /// (Form 27EQ field 32; Form 143 field 13). `None`: not recorded, and the file is refused.
+    /// Always `None` for a resident collectee, whose file carries no value there.
+    pub permanent_establishment: Option<bool>,
     /// The collectee or deductee opted out of the new tax regime (27EQ and 27Q field 49, 143
     /// and 144 field 14).
     pub opted_out: bool,
@@ -1114,17 +1118,71 @@ fn check_challans(
             }
             check_reason(form, r)?;
             check_abroad(form, r)?;
-            if r.non_resident {
-                return Err(Outcome::unsupported(
-                    "Statement file",
-                    format!(
-                        "{} is not resident; whether it has a permanent establishment in India \
-                         is not recorded",
-                        r.name
-                    ),
-                ));
-            }
+            check_collectee_residence(form, r)?;
         }
+    }
+    Ok(())
+}
+
+/// A TCS row's residence fields: Form 27EQ v6.9 fields 31 and 32, Form 143 v1.2 fields 11 and 13.
+///
+/// The permanent-establishment answer is mandatory with a non-resident collectee and has no value
+/// with a resident one. A non-resident collectee without a PAN, at the higher rate of a specified
+/// person, or buying goods under s.206C(1H) is refused: the sources read do not settle how those
+/// are collected from a non-resident.
+fn check_collectee_residence(form: StatementForm, r: &StatementRow) -> Result<(), Outcome<String>> {
+    if !r.non_resident {
+        return if r.permanent_establishment.is_some() {
+            Err(Outcome::unsupported(
+                "Statement file",
+                format!(
+                    "{} is resident; the file carries no permanent-establishment answer for it",
+                    r.name
+                ),
+            ))
+        } else {
+            Ok(())
+        };
+    }
+    if !form.is_tcs() {
+        return Err(Outcome::unsupported(
+            "Statement file",
+            format!(
+                "{} is not resident; only a TCS statement holds that field",
+                r.name
+            ),
+        ));
+    }
+    if r.permanent_establishment.is_none() {
+        return Err(Outcome::unsupported(
+            "Statement file",
+            format!(
+                "{} is not resident; whether it has a permanent establishment in India is not \
+                 recorded",
+                r.name
+            ),
+        ));
+    }
+    let no_pan = matches!(r.pan.as_str(), "PANNOTAVBL" | "PANAPPLIED" | "PANINVALID")
+        || r.reason == RowReason::NoPan;
+    if no_pan || r.reason == RowReason::NonFiler {
+        return Err(Outcome::unsupported(
+            "Statement file",
+            format!(
+                "{} is not resident and is collected from without a PAN or at a specified \
+                 person's rate; how the Act collects from a non-resident then is not built",
+                r.name
+            ),
+        ));
+    }
+    if form == StatementForm::Form27EQ && r.section_code == "R" {
+        return Err(Outcome::unsupported(
+            "Statement file",
+            format!(
+                "{} is not resident; whether s.206C(1H) collects on goods sold to it is not built",
+                r.name
+            ),
+        ));
     }
     Ok(())
 }
@@ -1422,6 +1480,7 @@ fn row_record(
             if form == StatementForm::Form143 {
                 dd.set(11, yn(r.non_resident));
                 dd.set(12, r.party_code.as_str());
+                dd.set(13, r.permanent_establishment.map_or("", yn));
                 dd.set(14, yn(r.opted_out));
             }
             if let (StatementForm::Form144, Some(a)) = (form, &r.abroad) {
@@ -1461,6 +1520,7 @@ fn row_record(
             if form == StatementForm::Form27EQ {
                 dd.set(21, amount(r.amount));
                 dd.set(31, yn(r.non_resident));
+                dd.set(32, r.permanent_establishment.map_or("", yn));
                 dd.set(49, yn(r.opted_out));
             }
             if let (StatementForm::Form27Q, Some(a)) = (form, &r.abroad) {
