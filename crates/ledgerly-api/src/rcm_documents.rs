@@ -6,8 +6,12 @@
 //! `ledgerly-print` as a two-column table of particulars, the way the integrity certificate is.
 //!
 //! The serial number is an input (the books have no numbering for these documents); it is checked
-//! against the characters and length the rules allow. The date the supply was received is taken as
-//! the purchase voucher's date, which is what the Rule 47A last day counts from.
+//! against the characters and length the rules allow. The date the supply was received is an input
+//! of the recipient's invoice with no default (the books do not hold it, and it fixes the Rule 47A
+//! last day). The payment voucher does not use it.
+//!
+//! A payment voucher is accepted only when its bill allocations against the supplier name the
+//! purchase's own bill for the whole amount paid.
 
 use ledgerly_core::format::format_inr;
 use ledgerly_core::{Date, DrCr, Outcome, Paise, VoucherId};
@@ -17,7 +21,7 @@ use ledgerly_gst::rcm::{RcmLiability, RcmPayable, reverse_charge_for_company};
 use ledgerly_gst::rcm_documents::{
     DocumentInputs, DocumentParty, PaymentVoucherDoc, SelfInvoice, payment_voucher, self_invoice,
 };
-use ledgerly_model::{BaseVoucherKind, Books, Voucher, VoucherStatus};
+use ledgerly_model::{BaseVoucherKind, BillRefKind, Books, Voucher, VoucherStatus};
 use ledgerly_print::pdf::{
     ColumnAlign, PrintedDocument, ReportPage, RowStyle, render_report_pages_with,
 };
@@ -94,9 +98,10 @@ fn page(
 
 /// The self-invoice as a printable page (Rule 46).
 fn self_invoice_page(d: &SelfInvoice) -> ReportPage {
-    let mut rows: Vec<Vec<String>> = Vec::new();
-    rows.push(vec!["Serial number".to_owned(), d.serial.clone()]);
-    rows.push(vec!["Date of issue".to_owned(), dmy(d.issued_on)]);
+    let mut rows: Vec<Vec<String>> = vec![
+        vec!["Serial number".to_owned(), d.serial.clone()],
+        vec!["Date of issue".to_owned(), dmy(d.issued_on)],
+    ];
     party_rows(&mut rows, "Supplier", &d.supplier, "not registered");
     party_rows(&mut rows, "Recipient", &d.recipient, "");
     for (n, l) in d.lines.iter().enumerate() {
@@ -105,7 +110,9 @@ fn self_invoice_page(d: &SelfInvoice) -> ReportPage {
             format!("Item {no}: description"),
             l.description.clone(),
         ]);
-        rows.push(vec![format!("Item {no}: HSN/SAC"), l.hsn_sac.clone()]);
+        if let Some(h) = &l.hsn_sac {
+            rows.push(vec![format!("Item {no}: HSN/SAC"), h.clone()]);
+        }
         if let Some(q) = &l.quantity {
             rows.push(vec![format!("Item {no}: quantity and unit"), q.clone()]);
         }
@@ -163,9 +170,10 @@ fn self_invoice_page(d: &SelfInvoice) -> ReportPage {
 
 /// The payment voucher as a printable page (Rule 52).
 fn payment_voucher_page(d: &PaymentVoucherDoc) -> ReportPage {
-    let mut rows: Vec<Vec<String>> = Vec::new();
-    rows.push(vec!["Serial number".to_owned(), d.serial.clone()]);
-    rows.push(vec!["Date of issue".to_owned(), dmy(d.issued_on)]);
+    let mut rows: Vec<Vec<String>> = vec![
+        vec!["Serial number".to_owned(), d.serial.clone()],
+        vec!["Date of issue".to_owned(), dmy(d.issued_on)],
+    ];
     party_rows(&mut rows, "Supplier", &d.supplier, "not registered");
     party_rows(&mut rows, "Recipient", &d.recipient, "");
     for (n, desc) in d.descriptions.iter().enumerate() {
@@ -220,11 +228,24 @@ fn payable_for(books: &Books, v: &Voucher) -> Result<Outcome<RcmPayable>, ApiErr
         .voucher_types
         .get(&v.type_id)
         .is_some_and(|t| t.base == BaseVoucherKind::Purchase);
-    if !is_purchase || v.status == VoucherStatus::Cancelled {
+    if !is_purchase {
         return Ok(Outcome::unsupported(
             WHAT,
-            "only a purchase voucher that is not cancelled has one",
+            "only a purchase voucher has one",
         ));
+    }
+    match v.status {
+        // A post-dated purchase is checked against the document's date by the builder.
+        VoucherStatus::Regular | VoucherStatus::PostDated => {}
+        VoucherStatus::Optional => {
+            return Ok(Outcome::unsupported(
+                WHAT,
+                "the purchase is an optional voucher, which is not in the books",
+            ));
+        }
+        VoucherStatus::Cancelled => {
+            return Ok(Outcome::unsupported(WHAT, "the purchase is cancelled"));
+        }
     }
     let pack = crate::gst::bundled_pack()?;
     let tos = v.rare.supply_date.unwrap_or(v.date);
@@ -239,6 +260,86 @@ fn payable_for(books: &Books, v: &Voucher) -> Result<Outcome<RcmPayable>, ApiErr
             format!("the rule pack says reverse charge does not apply ({reason:?})"),
         )),
         Outcome::Unsupported(u) => Ok(Outcome::Unsupported(u)),
+    }
+}
+
+/// Why `pay` cannot be tied to `purchase`'s own bill for the whole `paid`, or `None` when it can.
+///
+/// The purchase must open exactly one New bill on its party's lines; every debit line to the
+/// supplier on the payment must carry allocations that are all Against that bill, and they must
+/// add up to `paid`. A party that is not bill-wise, an on-account or advance payment, or a payment
+/// split over other bills has no such link.
+fn bill_link_refusal(
+    purchase: &Voucher,
+    pay: &Voucher,
+    supplier: ledgerly_core::LedgerId,
+    paid: Paise,
+) -> Option<String> {
+    let mut new_bills = purchase
+        .ledger_lines
+        .iter()
+        .filter(|l| l.ledger == supplier)
+        .flat_map(|l| l.bills.iter())
+        .filter(|b| b.kind == BillRefKind::New);
+    let (Some(bill), None) = (new_bills.next(), new_bills.next()) else {
+        return Some(
+            "the purchase does not open exactly one bill for its party (the party is not bill-wise, or the purchase is split), so a payment cannot be tied to it"
+                .to_owned(),
+        );
+    };
+    let mut against = Paise::ZERO;
+    for line in pay
+        .ledger_lines
+        .iter()
+        .filter(|l| l.ledger == supplier && l.amount.side == DrCr::Dr)
+    {
+        if line.bills.is_empty() {
+            return Some(
+                "the payment carries no bill allocation for the supplier (the party is not bill-wise)"
+                    .to_owned(),
+            );
+        }
+        for b in line.bills.iter() {
+            match b.kind {
+                BillRefKind::Against if b.name == bill.name => {
+                    against = match against.checked_add(b.amount.amount) {
+                        Ok(sum) => sum,
+                        Err(e) => return Some(e.to_string()),
+                    };
+                }
+                BillRefKind::Against => {
+                    return Some(format!(
+                        "the payment also settles another bill ('{}'), so it is split",
+                        b.name
+                    ));
+                }
+                BillRefKind::New => {
+                    return Some(
+                        "the payment opens a new bill instead of settling the purchase's"
+                            .to_owned(),
+                    );
+                }
+                BillRefKind::Advance => {
+                    return Some(
+                        "the payment is an advance, not a payment of the purchase's bill"
+                            .to_owned(),
+                    );
+                }
+                BillRefKind::OnAccount => {
+                    return Some(
+                        "the payment is on account, not against the purchase's bill".to_owned(),
+                    );
+                }
+            }
+        }
+    }
+    if against == paid {
+        None
+    } else {
+        Some(
+            "the payment's allocations against the purchase's bill are not the whole amount paid"
+                .to_owned(),
+        )
     }
 }
 
@@ -258,7 +359,9 @@ fn render(
 
 impl Api {
     /// The recipient's invoice (s.31(3)(f), Rule 46) for saved reverse-charge purchase `purchase`,
-    /// numbered `serial` and issued on `issued_on`, with its pages.
+    /// numbered `serial` and issued on `issued_on`, with its pages. `receipt` is the day the supply
+    /// was received: it has no default, because the books do not hold it and the Rule 47A last day
+    /// (thirty days on) is counted from it.
     ///
     /// `Unsupported` when the purchase is not a reverse-charge purchase the working handles, the
     /// supplier is registered, the serial number is not allowed, or a particular is missing from
@@ -272,6 +375,7 @@ impl Api {
         purchase: VoucherId,
         serial: &str,
         issued_on: Date,
+        receipt: Date,
         setup: &PrintSetup,
     ) -> Result<Outcome<PrintedDocument>, ApiError> {
         let books = match self.cached_books()? {
@@ -293,7 +397,7 @@ impl Api {
             payable: &payable,
             serial,
             issued_on,
-            receipt: v.date,
+            receipt,
         };
         match self_invoice(&input) {
             Outcome::Value(d) => render(
@@ -340,11 +444,29 @@ impl Api {
             .voucher_types
             .get(&pay.type_id)
             .is_some_and(|t| t.base == BaseVoucherKind::Payment);
-        if !is_payment || pay.status == VoucherStatus::Cancelled {
+        if !is_payment {
             return Ok(Outcome::unsupported(
                 WHAT,
-                "the payment is not a payment voucher that is in force",
+                "the payment is not a payment voucher",
             ));
+        }
+        match pay.status {
+            VoucherStatus::Regular => {}
+            VoucherStatus::Optional => {
+                return Ok(Outcome::unsupported(
+                    WHAT,
+                    "the payment is an optional voucher, which is not in the books",
+                ));
+            }
+            VoucherStatus::Cancelled => {
+                return Ok(Outcome::unsupported(WHAT, "the payment is cancelled"));
+            }
+            VoucherStatus::PostDated => {
+                return Ok(Outcome::unsupported(
+                    WHAT,
+                    "the payment is post-dated; the books cannot say whether it has been made",
+                ));
+            }
         }
         let Some(supplier) = v.party else {
             return Ok(Outcome::unsupported(
@@ -365,6 +487,9 @@ impl Api {
                 WHAT,
                 "the payment voucher does not pay the purchase's party",
             ));
+        }
+        if let Some(reason) = bill_link_refusal(v, pay, supplier, paid) {
+            return Ok(Outcome::unsupported(WHAT, reason));
         }
         let payable = match payable_for(books, v)? {
             Outcome::Value(p) => p,

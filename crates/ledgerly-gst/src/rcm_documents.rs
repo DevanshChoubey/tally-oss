@@ -57,7 +57,9 @@
 //! is the caller's duty. Nothing here invents a number.
 
 use ledgerly_core::{Date, Decimal, Outcome, Paise, StateCode};
-use ledgerly_model::{Address, Company, Masters, PartyDetails, RegistrationType, Voucher};
+use ledgerly_model::{
+    Address, Company, Masters, PartyDetails, RegistrationType, Voucher, VoucherStatus,
+};
 use thiserror::Error;
 use time::Duration;
 use time::macros::date;
@@ -188,8 +190,9 @@ pub struct DocumentParty {
 pub struct DocumentLine {
     /// Description of the goods or services.
     pub description: String,
-    /// HSN or SAC.
-    pub hsn_sac: String,
+    /// HSN or SAC. Always `Some` on a [`SelfInvoice`] (Rule 46(g)); Rule 52 asks for none, so a
+    /// payment voucher's lines may have `None`.
+    pub hsn_sac: Option<String>,
     /// Quantity with its unit, for goods; `None` for a service line.
     pub quantity: Option<String>,
     /// Taxable value.
@@ -310,7 +313,7 @@ struct Gathered {
 }
 
 /// Collects the particulars both documents share, or the list of what is missing.
-fn gather(input: &DocumentInputs<'_>) -> Result<Gathered, Vec<String>> {
+fn gather(input: &DocumentInputs<'_>, item_particulars: bool) -> Result<Gathered, Vec<String>> {
     let mut missing: Vec<String> = Vec::new();
     // Supplier.
     let ledger = input
@@ -388,7 +391,7 @@ fn gather(input: &DocumentInputs<'_>) -> Result<Gathered, Vec<String>> {
                         .get(&i.unit)
                         .map(|u| format!("{} {}", i.qty.0.normalize(), u.symbol))
                 });
-                if quantity.is_none() {
+                if item_particulars && quantity.is_none() {
                     missing.push(format!(
                         "the quantity and unit of stock line {}",
                         index.saturating_add(1)
@@ -409,10 +412,11 @@ fn gather(input: &DocumentInputs<'_>) -> Result<Gathered, Vec<String>> {
         if description.trim().is_empty() {
             missing.push("a description of a line".to_owned());
         }
-        let Some(hsn_sac) = hsn else {
+        // Rule 46(g) and (i) ask for the HSN/SAC and the quantity; Rule 52 asks for neither.
+        if item_particulars && hsn.is_none() {
             missing.push(format!("the HSN/SAC of '{description}'"));
-            continue;
-        };
+        }
+        let hsn_sac = hsn;
         lines.push(DocumentLine {
             description,
             hsn_sac,
@@ -450,6 +454,28 @@ fn gather(input: &DocumentInputs<'_>) -> Result<Gathered, Vec<String>> {
     }
 }
 
+/// Why `voucher` is not in the books on `on`, or `None` when it is. An optional voucher is kept out
+/// of the books and a cancelled one has no amounts. A post-dated voucher enters the books on its
+/// own date, as the return workings treat it, so it counts once `on` has reached that date.
+fn out_of_books(voucher: &Voucher, on: Date) -> Option<&'static str> {
+    match voucher.status {
+        VoucherStatus::Regular => None,
+        VoucherStatus::Optional => {
+            Some("the purchase is an optional voucher, which is not in the books")
+        }
+        VoucherStatus::Cancelled => Some("the purchase is cancelled"),
+        VoucherStatus::PostDated => {
+            if voucher.date <= on {
+                None
+            } else {
+                Some(
+                    "the purchase is post-dated and enters the books after the date of the document",
+                )
+            }
+        }
+    }
+}
+
 /// The recipient's invoice (s.31(3)(f), Rule 46) for a reverse-charge purchase.
 ///
 /// `Unsupported` when the supplier is registered (the supplier invoices), when the supplier's kind
@@ -461,13 +487,16 @@ pub fn self_invoice(input: &DocumentInputs<'_>) -> Outcome<SelfInvoice> {
     if let Err(e) = validate_serial(input.serial) {
         return Outcome::unsupported(WHAT, e.to_string());
     }
+    if let Some(reason) = out_of_books(input.voucher, input.issued_on) {
+        return Outcome::unsupported(WHAT, reason);
+    }
     if input.issued_on < input.receipt {
         return Outcome::unsupported(
             WHAT,
             "the invoice is dated before the day the supply was received",
         );
     }
-    let g = match gather(input) {
+    let g = match gather(input, true) {
         Ok(g) => g,
         Err(missing) => return missing_outcome(WHAT, &missing),
     };
@@ -484,14 +513,11 @@ pub fn self_invoice(input: &DocumentInputs<'_>) -> Outcome<SelfInvoice> {
             );
         }
     };
-    let due_by = match rcm_documents(status, input.receipt).self_invoice_due {
-        Some(due) => due,
-        None => {
-            return Outcome::unsupported(
-                WHAT,
-                "the supplier is registered, so the supplier issues the invoice (s.31(3)(f) covers a supplier who is not registered)",
-            );
-        }
+    let Some(due_by) = rcm_documents(status, input.receipt).self_invoice_due else {
+        return Outcome::unsupported(
+            WHAT,
+            "the supplier is registered, so the supplier issues the invoice (s.31(3)(f) covers a supplier who is not registered)",
+        );
     };
     Outcome::Value(SelfInvoice {
         supplier: g.supplier,
@@ -522,13 +548,16 @@ pub fn payment_voucher(
     if let Err(e) = validate_serial(input.serial) {
         return Outcome::unsupported(WHAT, e.to_string());
     }
+    if let Some(reason) = out_of_books(input.voucher, input.issued_on) {
+        return Outcome::unsupported(WHAT, reason);
+    }
     if amount_paid != input.payable.taxable_total {
         return Outcome::unsupported(
             WHAT,
             "the payment is not the whole value of the purchase; the tax on a part payment or advance is not worked out here",
         );
     }
-    let g = match gather(input) {
+    let g = match gather(input, false) {
         Ok(g) => g,
         Err(missing) => return missing_outcome(WHAT, &missing),
     };
