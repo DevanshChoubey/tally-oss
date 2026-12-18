@@ -58,6 +58,7 @@ pub mod payroll;
 pub mod plain_invoice;
 mod prices;
 mod print;
+mod rcm_documents;
 mod received_in;
 mod recon;
 mod records_about;
