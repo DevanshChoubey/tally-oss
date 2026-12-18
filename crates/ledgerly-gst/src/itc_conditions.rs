@@ -35,18 +35,18 @@
 //!   s.16(2) second proviso, a Central Act; the State GST Acts repeat it for the SGST head, and
 //!   the same count is used there (each State's General Clauses Act was not read).
 //!
-//! * **Rule 37(2), re-availing** (read 2026-12-18 on indiacode.ecourtsindia.com and gstzen.in,
-//!   reproductions of the rule as in force from 1.10.2022; taxinformation.cbic.gov.in did not
-//!   load, a certificate error): on payment "of the amount towards the value of such supply
-//!   along with tax payable thereon to the supplier", the person "shall be entitled to re-avail
-//!   the input tax credit referred to in sub-rule (1)". Sub-rule (4): the s.16(4) time limit
-//!   "shall not apply to a claim for re-availing". The text names no return or period for the
-//!   claim and has no "wholly or partly" in sub-rule (2) (sub-rule (1) has).
+//! * **Rule 37(2), re-availing** (CGST Rules 2017 r.37, taxinformation.cbic.gov.in, read
+//!   2026-12-18, text as substituted w.e.f. 1.10.2022 by 19/2022-CT and 26/2022-CT): "Where the
+//!   said registered person subsequently makes the payment of the amount towards the value of
+//!   such supply along with tax payable thereon to the supplier thereof, he shall be entitled
+//!   to re-avail the input tax credit referred to in sub-rule (1)." Sub-rule (4): the s.16(4)
+//!   time limit "shall not apply to a claim for re-availing". The text names no return or
+//!   period for the claim, and sub-rule (2) has no "wholly or partly" (sub-rule (1) has).
 //!   [`rule37_reavail`] re-avails in the proportion sub-rule (1) reverses (credit x payment /
 //!   value with tax), never more than was reversed, and names the earliest return that can
 //!   carry each claim, not the only one.
-//! * **Rule 42(2)** (the 1.6.2021 consolidated text in the repo's notes, read 2026-12-07, and the
-//!   reproduction read 2026-12-18; amended w.e.f. 1.4.2019 by Notification 16/2019-CT from "added
+//! * **Rule 42(2)** (CGST Rules 2017 r.42, taxinformation.cbic.gov.in, read 2026-12-18; amended
+//!   w.e.f. 1.4.2019 by Notification 16/2019-CT from "added
 //!   to the output tax liability" to "reversed ... in FORM GSTR-3B or through FORM GST DRC-03"):
 //!   the credit determined under sub-rule (1) "shall be calculated finally for the financial
 //!   year before the due date for furnishing of the return for the month of September following
@@ -68,12 +68,12 @@
 //!   number of paise is `Unsupported` rather than rounded by a guess.
 //! * **Rule 42(1)(i) second proviso** (no turnover: E/F of the last tax period with turnover,
 //!   read 2026-12-08) is worked out only when that period's E and F are given
-//!   ([`CommonCreditInputs::last_period_turnover`]). The real-estate formulas of Rules 42(3)-(6) and 43(2)-(5), and
-//!   Rule 43's Te (Tr is undefined in the text read) are `Unsupported`.
+//!   ([`CommonCreditInputs::last_period_turnover`]). The real-estate formulas of Rules 42(3)-(6)
+//!   and 43(2)-(5), and Rule 43's Te (Tr is undefined in the text read) are `Unsupported`.
 //! * **Re-availing** under Rule 37(2) ([`rule37_reavail`]): the rule gives the entitlement but no
-//!   return or period for taking it and no word on part payments; see below.
+//!   return or period for taking it and no word on part payments; see the Rule 37(2) item above.
 //! * **Interest** under Rule 42(2)(a): the rate is a notified one and the rule gives no day
-//!   count or rounding; see below.
+//!   count or rounding; see the Rule 42(2) item above.
 //! * **Rule 37 before 1.10.2022** (read 2026-12-07 in the GST Council's consolidated CGST Rules as
 //!   amended up to 1.6.2021): the details went "in FORM GSTR-2 for the month immediately
 //!   following the period of one hundred and eighty days", and r.37(2) added the credit to the

@@ -1,23 +1,22 @@
 //! S68 tests: re-availing credit under CGST Rule 37(2) after a later payment, and the annual
 //! recomputation of Rule 42(2).
 //!
-//! Provenance: `derived`, by hand from the rule texts. Official page
-//! taxinformation.cbic.gov.in did not load on 2026-12-18 (certificate error), so the texts are:
-//! * Rule 37 as in force from 1.10.2022, read 2026-12-18 on indiacode.ecourtsindia.com
-//!   (cgst-rules-2017/rule/37) and gstzen.in: sub-rule (2), on payment "of the amount towards the
-//!   value of such supply along with tax payable thereon to the supplier thereof", the person
-//!   "shall be entitled to re-avail the input tax credit referred to in sub-rule (1)"; it names
-//!   no return or period; sub-rule (4), the s.16(4) limit "shall not apply to a claim for
-//!   re-availing". Sub-rule (1) reverses credit "proportionate to the amount not paid".
-//! * Rule 42(2) in the GST Council's consolidated CGST Rules as amended up to 1.6.2021 (the
-//!   repo's note, read 2026-12-07; amended w.e.f. 1.4.2019 by Notification 16/2019-CT) and gstzen.in
-//!   (read 2026-12-18): the credit of sub-rule (1) "shall be calculated finally for the financial
-//!   year before the due date for furnishing of the return for the month of September following
-//!   the end of the financial year"; an excess of the final D1 + D2 over the monthly total is
-//!   reversed "in the month not later than the month of September", with interest "at the rate
-//!   specified in sub-section (1) of section 50 for the period starting from the first day of April
-//!   of the succeeding financial year till the date of payment"; a shortfall is claimed as credit
-//!   "in his return for a month not later than the month of September".
+//! Provenance: `derived`, by hand from the official texts, read on CBIC's tax information portal
+//! (taxinformation.cbic.gov.in, Rules > Central Goods and Services Tax Rules, 2017) on 2026-12-18:
+//! * Rule 37 as substituted w.e.f. 1.10.2022 (Notifications 19/2022-CT, 26/2022-CT): sub-rule
+//!   (1) reverses credit "proportionate to the amount not paid to the supplier"; sub-rule (2):
+//!   "Where the said registered person subsequently makes the payment of the amount towards the
+//!   value of such supply along with tax payable thereon to the supplier thereof, he shall be
+//!   entitled to re-avail the input tax credit referred to in sub-rule (1)"; it names no return
+//!   or period; sub-rule (4): the s.16(4) limit "shall not apply to a claim for re-availing".
+//! * Rule 42(2) (amended w.e.f. 1.4.2019 by Notification 16/2019-CT): the credit of sub-rule (1)
+//!   "shall be calculated finally for the financial year before the due date for furnishing of
+//!   the return for the month of September following the end of the financial year"; an excess
+//!   of the final D1 + D2 over the monthly total is reversed "in the month not later than the
+//!   month of September", with interest "at the rate specified in sub-section (1) of section 50
+//!   for the period starting from the first day of April of the succeeding financial year till
+//!   the date of payment"; a shortfall is claimed as credit "in his return for a month not later
+//!   than the month of September".
 //! * Notification 13/2017-CT (repo note): s.50(1) interest is 18 per cent a year.
 //!
 //! The 180th day of an invoice of 10 January 2026 is 9 July 2026 (see s23_itc_conditions.rs).
