@@ -144,8 +144,7 @@ fn dd(form: StatementForm, year: i32, r: StatementRow) -> Result<Vec<String>, St
             let line = text
                 .split("\r\n")
                 .find(|l| l.split('^').nth(1) == Some("DD"))
-                .map(str::to_owned)
-                .unwrap_or_default();
+                .map_or_default(str::to_owned);
             Ok(line.split('^').map(str::to_owned).collect())
         }
         Ok(Outcome::Unsupported(u)) => Err(u.reason),

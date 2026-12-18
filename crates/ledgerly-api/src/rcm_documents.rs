@@ -32,9 +32,9 @@ use crate::error::ApiError;
 use crate::facade::Api;
 
 /// Title of the recipient's invoice.
-pub const SELF_INVOICE_TITLE: &str = "Invoice for supply received under reverse charge";
+const SELF_INVOICE_TITLE: &str = "Invoice for supply received under reverse charge";
 /// Title of the payment voucher.
-pub const PAYMENT_VOUCHER_TITLE: &str = "Payment voucher for supply under reverse charge";
+const PAYMENT_VOUCHER_TITLE: &str = "Payment voucher for supply under reverse charge";
 
 fn dmy(d: Date) -> String {
     format!("{:02}-{:02}-{}", d.day(), u8::from(d.month()), d.year())

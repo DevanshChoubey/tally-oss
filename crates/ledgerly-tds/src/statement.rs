@@ -1129,7 +1129,6 @@ fn check_challans(
         for r in &c.rows {
             need("PAN of the party", &r.pan, 10)?;
             need("Name of the party", &r.name, 75)?;
-            check_collected_split(r)?;
             let no_pan = matches!(r.pan.as_str(), "PANNOTAVBL" | "PANAPPLIED" | "PANINVALID");
             if no_pan && !act_2025 {
                 // F26Q and F27EQ field 12: mandatory with PANAPPLIED, PANINVALID or PANNOTAVBL.
@@ -1210,7 +1209,7 @@ fn check_collectee_residence(form: StatementForm, r: &StatementRow) -> Result<()
             ),
         ));
     }
-    Ok(())
+    check_collected_split(r)
 }
 
 /// A non-resident TCS row's split must exist and add up to its tax.

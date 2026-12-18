@@ -4562,6 +4562,19 @@ rate.
   (`s62_government_statement.rs` `the_government_fields_of_form_138_are_not_written`).
 - **FIX** the statement file of a non-resident collectee (Form 27EQ's non-resident fields) and
   a correction statement: each is refused. Form 27Q and Form 144 are built (above).
+  Round s68, a wrong figure closed: TCS on a sale to a buyer outside India was the section's rate
+  alone. It now adds the surcharge by the buyer's kind and the year's amounts, and the 4% cess
+  (Finance Act 2023, Finance (No. 2) Act 2024 and Finance Act 2025 s.2(8) and (12), Finance Act
+  2026 s.3(9), (16) and (17), read 2026-12-18 at wm.incometaxindia.gov.in). The sale is refused
+  until the buyer's surcharge answer for the year is recorded, and for: no PAN, a specified
+  person, a lower-collection certificate, goods under s.206C(1H), an individual past Rs 2 crore
+  and dates from 1-4-2027. The permanent-establishment answer is recorded and written (27EQ field
+  32, Form 143 field 13), but the file of such a buyer is still refused: the formats do not say
+  whether 27EQ field 26 (Form 143 field 28) holds the rate with surcharge and cess, the question
+  open for Form 27Q above. A voucher saved before this round is refused in the file until it is
+  saved again. Still missing: the screen for these answers; until then they are set with `ledgerly
+  tds` (`--surcharge-year`, `--within-surcharge-threshold`, `--surcharge-band`,
+  `--permanent-establishment`). Tests: `s68_tcs_non_resident.rs` in ledgerly-tds and ledgerly-api.
   Round s63: a wrong value is closed. The row builder wrote every TCS collectee as resident, so a
   buyer whose address names another country was filed with 27EQ field 31 (and Form 143 field 11)
   "N". A TCS row now takes its collectee's residence from the buyer's address as the file is

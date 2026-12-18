@@ -334,7 +334,7 @@ fn gather_supplier(input: &DocumentInputs<'_>, missing: &mut Vec<String>) -> Sup
         .party
         .and_then(|id| input.masters.ledgers.get(&id));
     let details: Option<&PartyDetails> = ledger.and_then(|l| l.party.as_ref());
-    let name = ledger.map(|l| l.name.trim().to_owned()).unwrap_or_default();
+    let name = ledger.map_or_default(|l| l.name.trim().to_owned());
     if name.is_empty() {
         missing.push("the supplier's name (the voucher has no party ledger)".to_owned());
     }
@@ -407,7 +407,7 @@ fn line_source_parts(
         LineSource::Inventory { index } => {
             let inv = input.voucher.inventory_lines.get(index);
             let item = inv.and_then(|i| input.masters.stock_items.get(&i.item));
-            let name = item.map(|i| i.name.clone()).unwrap_or_default();
+            let name = item.map_or_default(|i| i.name.clone());
             let hsn = item
                 .and_then(|i| i.hsn.as_ref())
                 .map(|h| h.as_str().to_owned());
@@ -428,7 +428,7 @@ fn line_source_parts(
         }
         LineSource::Ledger { ledger } => {
             let led = input.masters.ledgers.get(&ledger);
-            let name = led.map(|x| x.name.clone()).unwrap_or_default();
+            let name = led.map_or_default(|x| x.name.clone());
             let hsn = led
                 .and_then(|x| x.gst.as_ref())
                 .and_then(|g| g.hsn.as_ref())
