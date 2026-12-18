@@ -3,10 +3,8 @@
 //! Provenance of every expected value is `derived`: worked by hand from CGST Act s.49(5), s.49A,
 //! Rule 88A (Circular 98/17/2019-GST, para 5), s.170, and the text of Rule 86B of the CGST Rules,
 //! 2017 (notification 94/2020-Central Tax, 22 December 2020, in force 1 January 2021; clause (f)
-//! by notification 20/2025-Central Tax, 31 December 2025, in force 1 February 2026). The rule text
-//! was read on 2026-12-18 at indiacode.ecourtsindia.com/cgst-rules-2017/rule/86B/ and, for clause
-//! (f), in the gazette PDF; the CBIC page could not be opened (certificate error), so the rule's
-//! wording is `pending observed`.
+//! by notification 20/2025-Central Tax, 31 December 2025, in force 1 February 2026), read on
+//! 2026-12-18 on CBIC's tax information portal (taxinformation.cbic.gov.in, "Rule 86B").
 
 #![allow(
     clippy::unwrap_used,
@@ -309,4 +307,50 @@ fn cess_liability_with_a_cap_to_work_out_is_unsupported() {
     let p = month(date!(2021 - 01 - 01), date!(2021 - 01 - 31));
     let why = reason(set_off_rule_86b(p, rs(SIXTY_LAKH), l, c, &all_no()).unwrap());
     assert!(why.contains("cess"), "{why}");
+}
+
+#[test]
+fn a_month_that_passes_on_paise_but_fails_once_the_cells_are_rounded_is_capped() {
+    // provenance: derived. Rule 86B: credit use of at most 99 per cent of the output tax.
+    // Liability CGST 90,000.00 + SGST 89,998.00 = 1,79,998.00, 1% = 1,799.98. Central credit
+    // 89,099.51 and State credit 89,098.51 leave CGST 900.49 and SGST 899.49 to pay: 1,799.98 in
+    // paise, exactly 1%, so the unrounded test passes. s.170 rounds the cells to 900.00 and
+    // 899.00, cash 1,799.00, under 1,799.98, so the month goes on to the exceptions (all "no",
+    // January 2021). The cap takes central cash first: central cash 900.49 + 0.98 = 901.47 (the
+    // exact shortfall of 0.98 on top of what the head already pays) rounds to 901.00, and with
+    // 899.00 the cash is 1,800.00, which is at least 1,799.98. Central credit left unused: the
+    // liability 90,000.00 - 901.47 = 89,098.53 is paid from 89,099.51, leaving 0.98.
+    let liability = Gstr3bTaxAmounts {
+        integrated: Paise::ZERO,
+        central: Paise::new(9_000_000),
+        state_ut: Paise::new(8_999_800),
+        cess: Paise::ZERO,
+    };
+    let credit = Gstr3bTaxAmounts {
+        integrated: Paise::ZERO,
+        central: Paise::new(8_909_951),
+        state_ut: Paise::new(8_909_851),
+        cess: Paise::ZERO,
+    };
+    let p = month(date!(2021 - 01 - 01), date!(2021 - 01 - 31));
+    let plain = set_off(liability, credit).unwrap();
+    assert_eq!(plain.left_to_pay.central, Paise::new(90_049));
+    assert_eq!(plain.left_to_pay.state_ut, Paise::new(89_949));
+    let without = reason(
+        set_off_rule_86b(
+            p,
+            rs(SIXTY_LAKH),
+            liability,
+            credit,
+            &Rule86bAnswers::default(),
+        )
+        .unwrap(),
+    );
+    assert!(without.contains("not answered"), "{without}");
+    let r = value(set_off_rule_86b(p, rs(SIXTY_LAKH), liability, credit, &all_no()).unwrap());
+    assert_eq!(r.status, Rule86bStatus::Capped);
+    assert_eq!(r.set_off.left_to_pay.central, Paise::new(90_147));
+    assert_eq!(r.set_off.cash_payable.central, Paise::new(90_100));
+    assert_eq!(r.set_off.cash_payable.state_ut, Paise::new(89_900));
+    assert_eq!(r.set_off.credit_unused.central, Paise::new(98));
 }

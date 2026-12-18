@@ -46,13 +46,12 @@
 //!
 //! # Rule 86B (the one per cent cash rule)
 //!
-//! [`set_off_rule_86b`] builds the rule. Sources: Rule 86B of the CGST Rules, 2017, inserted by
-//! notification 94/2020-Central Tax of 22 December 2020 with effect from 1 January 2021, read on
-//! 2026-12-18 in the text reproduced at indiacode.ecourtsindia.com/cgst-rules-2017/rule/86B/ (the
-//! CBIC tax repository page for the rule could not be opened from the build host: certificate
-//! error, so the wording is `pending observed` against the official page); and clause (f) of its
-//! first proviso, inserted by notification 20/2025-Central Tax of 31 December 2025, in force from
-//! 1 February 2026 (read in the gazette PDF itself). The rule says:
+//! [`set_off_rule_86b`] builds the rule. Source: Rule 86B of the CGST Rules, 2017 on CBIC's tax
+//! information portal (taxinformation.cbic.gov.in, "Rule 86B", chapter IX), read 2026-12-18. The
+//! page's notes give two changes only: insertion of the rule by notification 94/2020-Central Tax
+//! of 22 December 2020, in force from 1 January 2021, and insertion of clause (f) of the first
+//! proviso by notification 20/2025-Central Tax of 31 December 2025, in force from 1 February
+//! 2026. So between those dates the text is the one below. The rule says:
 //!
 //! * It applies to a registered person whose "value of taxable supply other than exempt supply and
 //!   zero-rated supply" in a month is more than fifty lakh rupees. That is table 3.1(a) of the
@@ -62,6 +61,9 @@
 //!   takes the percentage on the output tax of tables 3.1(a) and 3.1(b) (integrated, central and
 //!   State/UT tax, CGST Act s.2(82)), not on reverse-charge tax, which is cash anyway (s.49(4)).
 //! * Before 1 January 2021 the rule does not exist.
+//! * The rule's own words for clause (d): output tax discharged through the electronic cash ledger
+//!   "in excess of 1% of the total output tax liability, applied cumulatively, upto the said month
+//!   in the current financial year".
 //! * The restriction does not apply where (a) the person, or its proprietor, karta, managing
 //!   director or two partners, whole-time director, member of the managing committee or trustees,
 //!   paid more than one lakh rupees as income tax in each of the last two financial years whose
@@ -459,9 +461,177 @@ pub struct Rule86bResult {
 
 const RULE_86B: &str = "GSTR-3B payment: Rule 86B (one per cent cash)";
 
+/// What the exceptions of Rule 86B come to for a month the cap bites on.
+enum Exceptions {
+    /// An exception applies.
+    Exempt(Rule86bException),
+    /// The cap applies.
+    CapApplies,
+    /// Cannot be told, with the reason.
+    Refused(String),
+}
+
+/// The three tax heads the cap is taken on.
+#[derive(Clone, Copy)]
+enum Head {
+    Integrated,
+    Central,
+    StateUt,
+}
+
+fn head_of(a: Gstr3bTaxAmounts, head: Head) -> Paise {
+    match head {
+        Head::Integrated => a.integrated,
+        Head::Central => a.central,
+        Head::StateUt => a.state_ut,
+    }
+}
+
+fn set_head(a: &mut Gstr3bTaxAmounts, head: Head, value: Paise) {
+    match head {
+        Head::Integrated => a.integrated = value,
+        Head::Central => a.central = value,
+        Head::StateUt => a.state_ut = value,
+    }
+}
+
+/// How clause (d) stands.
+enum ClauseD {
+    Holds,
+    Fails,
+    /// The two readings of "upto the said month" give different answers.
+    Differs,
+}
+
+/// Clause (d), read with and without the month's own cash payment in the cumulative figures.
+fn clause_d(
+    earlier: Rule86bEarlierMonths,
+    cash_month: Paise,
+    tax_month: Paise,
+) -> Result<ClauseD, GstError> {
+    if earlier.cash_paid.is_negative() || earlier.output_tax.is_negative() {
+        return Err(GstError::Invalid {
+            field: "earlier_months".to_owned(),
+            reason: "the earlier months' cash and output tax are not negative".to_owned(),
+        });
+    }
+    let without = more_than_one_percent(earlier.cash_paid, earlier.output_tax);
+    let with = more_than_one_percent(
+        earlier.cash_paid.checked_add(cash_month)?,
+        earlier.output_tax.checked_add(tax_month)?,
+    );
+    Ok(match (without, with) {
+        (true, true) => ClauseD::Holds,
+        (false, false) => ClauseD::Fails,
+        (true, false) | (false, true) => ClauseD::Differs,
+    })
+}
+
+/// The exceptions the caller has not answered.
+fn unanswered(answers: &Rule86bAnswers, clause_f: bool) -> Vec<&'static str> {
+    let mut out: Vec<&'static str> = Vec::new();
+    if answers.income_tax_over_one_lakh_two_years.is_none() {
+        out.push("clause (a), income tax paid in the last two financial years");
+    }
+    if answers.refund_over_one_lakh_clause_i.is_none() {
+        out.push("clause (b), refund under s.54(3) first proviso clause (i)");
+    }
+    if answers.refund_over_one_lakh_clause_ii.is_none() {
+        out.push("clause (c), refund under s.54(3) first proviso clause (ii)");
+    }
+    if answers.earlier_months.is_none() {
+        out.push(
+            "clause (d), cash paid and output tax of the earlier months of the financial year",
+        );
+    }
+    if answers.public_body.is_none() {
+        out.push("clause (e), Government Department, public sector undertaking, local authority or statutory body");
+    }
+    if answers.removed_by_commissioner.is_none() {
+        out.push("the Commissioner's order removing the restriction");
+    }
+    if clause_f && answers.non_manufacturer_of_rule_31d_goods.is_none() {
+        out.push("clause (f), non-manufacturer supplying rule 31D goods");
+    }
+    out
+}
+
+fn refused(reason: impl Into<String>) -> Exceptions {
+    Exceptions::Refused(reason.into())
+}
+
+/// The exceptions of Rule 86B for a month whose plain set-off pays under one per cent in cash.
+fn check_exceptions(
+    period: Period,
+    liability: Gstr3bTaxAmounts,
+    tax_three: Paise,
+    plain: SetOff,
+    answers: &Rule86bAnswers,
+) -> Result<Exceptions, GstError> {
+    let yes = [
+        (
+            answers.income_tax_over_one_lakh_two_years,
+            Rule86bException::IncomeTaxPaid,
+        ),
+        (
+            answers.refund_over_one_lakh_clause_i,
+            Rule86bException::RefundClauseI,
+        ),
+        (
+            answers.refund_over_one_lakh_clause_ii,
+            Rule86bException::RefundClauseIi,
+        ),
+        (answers.public_body, Rule86bException::PublicBody),
+        (
+            answers.removed_by_commissioner,
+            Rule86bException::RemovedByCommissioner,
+        ),
+    ];
+    for (answer, exception) in yes {
+        if answer == Some(true) {
+            return Ok(Exceptions::Exempt(exception));
+        }
+    }
+    if !liability.cess.is_zero() {
+        return Ok(refused(
+            "the month has compensation cess to pay and the rule's words do not settle whether cess is output tax for its one per cent, so the cap is not worked out",
+        ));
+    }
+    if let Some(earlier) = answers.earlier_months {
+        match clause_d(earlier, sum_three(plain.cash_payable)?, tax_three)? {
+            ClauseD::Holds => {
+                return Ok(Exceptions::Exempt(Rule86bException::CashPaidOverOnePercent));
+            }
+            ClauseD::Differs => {
+                return Ok(refused(
+                    "clause (d) is met if the month's own cash payment counts towards the cumulative one per cent and not if it does not; the rule's words (\"applied cumulatively, upto the said month\") are not settled here",
+                ));
+            }
+            ClauseD::Fails => {}
+        }
+    }
+    let clause_f = rule_86b_clause_f_in_force(period.from());
+    if clause_f && answers.non_manufacturer_of_rule_31d_goods == Some(true) {
+        return Ok(refused(
+            "clause (f) exempts the person only for rule 31D goods, and the set-off is not split by goods",
+        ));
+    }
+    let missing = unanswered(answers, clause_f);
+    if missing.is_empty() {
+        return Ok(Exceptions::CapApplies);
+    }
+    Ok(refused(format!(
+        "the credit used is over ninety-nine per cent of the output tax of a month above fifty lakh rupees, so Rule 86B caps it unless an exception applies; not answered: {}",
+        missing.join("; ")
+    )))
+}
+
 /// The set-off of [`set_off`] under Rule 86B (see the module docs). `credit` holds everything
 /// the credit ledger can pay with (the month's credit and the opening balance if given).
 /// `taxable_turnover` is the taxable value of table 3.1(a) for the period.
+///
+/// The one per cent is tested on the cash cells as they are paid, each rounded to the rupee
+/// (s.170), not on the unrounded figures.
 ///
 /// # Errors
 /// [`GstError::Invalid`] when an amount is negative, [`GstError::Money`] on overflow.
@@ -495,124 +665,72 @@ pub fn set_off_rule_86b(
         ));
     }
     let tax_three = sum_three(liability)?;
-    let left_three = sum_three(plain.left_to_pay)?;
+    let cash_three = sum_three(plain.cash_payable)?;
     let tax_all = tax_three.checked_add(liability.cess)?;
-    let left_all = left_three.checked_add(plain.left_to_pay.cess)?;
-    if at_least_one_percent(left_three, tax_three) && at_least_one_percent(left_all, tax_all) {
+    let cash_all = cash_three.checked_add(plain.cash_payable.cess)?;
+    if at_least_one_percent(cash_three, tax_three) && at_least_one_percent(cash_all, tax_all) {
         return done(Rule86bStatus::CreditUseWithinNinetyNinePercent);
     }
-    // The cap bites on the plain set-off: look at the exceptions.
-    let exceptions = [
-        (
-            answers.income_tax_over_one_lakh_two_years,
-            Rule86bException::IncomeTaxPaid,
-        ),
-        (
-            answers.refund_over_one_lakh_clause_i,
-            Rule86bException::RefundClauseI,
-        ),
-        (
-            answers.refund_over_one_lakh_clause_ii,
-            Rule86bException::RefundClauseIi,
-        ),
-        (answers.public_body, Rule86bException::PublicBody),
-        (
-            answers.removed_by_commissioner,
-            Rule86bException::RemovedByCommissioner,
-        ),
-    ];
-    for (answer, exception) in exceptions {
-        if answer == Some(true) {
-            return done(Rule86bStatus::Exempt(exception));
-        }
+    match check_exceptions(period, liability, tax_three, plain, answers)? {
+        Exceptions::Exempt(exception) => done(Rule86bStatus::Exempt(exception)),
+        Exceptions::Refused(reason) => Ok(Outcome::unsupported(RULE_86B, reason)),
+        Exceptions::CapApplies => cap_credit_use(liability, credit, tax_three, plain),
     }
-    if !liability.cess.is_zero() {
-        return Ok(Outcome::unsupported(
-            RULE_86B,
-            "the month has compensation cess to pay and the rule's words do not settle whether cess is output tax for its one per cent, so the cap is not worked out",
-        ));
-    }
-    let mut unanswered: Vec<&str> = Vec::new();
-    if answers.income_tax_over_one_lakh_two_years.is_none() {
-        unanswered.push("clause (a), income tax paid in the last two financial years");
-    }
-    if answers.refund_over_one_lakh_clause_i.is_none() {
-        unanswered.push("clause (b), refund under s.54(3) first proviso clause (i)");
-    }
-    if answers.refund_over_one_lakh_clause_ii.is_none() {
-        unanswered.push("clause (c), refund under s.54(3) first proviso clause (ii)");
-    }
-    if answers.public_body.is_none() {
-        unanswered.push("clause (e), Government Department, public sector undertaking, local authority or statutory body");
-    }
-    if answers.removed_by_commissioner.is_none() {
-        unanswered.push("the Commissioner's order removing the restriction");
-    }
-    // Clause (d): read with and without the month's own cash in the cumulative figures.
-    match answers.earlier_months {
-        None => unanswered.push(
-            "clause (d), cash paid and output tax of the earlier months of the financial year",
-        ),
-        Some(earlier) => {
-            if earlier.cash_paid.is_negative() || earlier.output_tax.is_negative() {
-                return Err(GstError::Invalid {
-                    field: "earlier_months".to_owned(),
-                    reason: "the earlier months' cash and output tax are not negative".to_owned(),
-                });
-            }
-            let cash_month = sum_three(plain.cash_payable)?;
-            let without = more_than_one_percent(earlier.cash_paid, earlier.output_tax);
-            let with = more_than_one_percent(
-                earlier.cash_paid.checked_add(cash_month)?,
-                earlier.output_tax.checked_add(tax_three)?,
-            );
-            if without && with {
-                return done(Rule86bStatus::Exempt(
-                    Rule86bException::CashPaidOverOnePercent,
-                ));
-            }
-            if without != with {
-                return Ok(Outcome::unsupported(
-                    RULE_86B,
-                    "clause (d) is met if the month's own cash payment counts towards the cumulative one per cent and not if it does not; the rule's words (\"applied cumulatively upto the said month\") are not settled here",
-                ));
-            }
-        }
-    }
-    if rule_86b_clause_f_in_force(period.from()) {
-        match answers.non_manufacturer_of_rule_31d_goods {
-            None => unanswered.push("clause (f), non-manufacturer supplying rule 31D goods"),
-            Some(true) => {
-                return Ok(Outcome::unsupported(
-                    RULE_86B,
-                    "clause (f) exempts the person only for rule 31D goods, and the set-off is not split by goods",
-                ));
-            }
-            Some(false) => {}
-        }
-    }
-    if !unanswered.is_empty() {
-        return Ok(Outcome::unsupported(
-            RULE_86B,
-            format!(
-                "the credit used is over ninety-nine per cent of the output tax of a month above fifty lakh rupees, so Rule 86B caps it unless an exception applies; not answered: {}",
-                unanswered.join("; ")
-            ),
-        ));
-    }
-    cap_credit_use(liability, credit, tax_three, left_three, plain)
 }
 
 /// The set-off with `cash_first` of each head paid in cash before any credit is used, and the
-/// cash that leaves in the three tax heads, to the paisa.
+/// cash that leaves in the three tax heads, each head's cell rounded to the rupee.
 fn with_cash_first(
     liability: Gstr3bTaxAmounts,
     credit: Gstr3bTaxAmounts,
     cash_first: Gstr3bTaxAmounts,
 ) -> Result<(SetOff, Paise), GstError> {
     let result = set_off(sub_heads(liability, cash_first)?, credit)?;
-    let cash = sum_three(cash_first)?.checked_add(sum_three(result.left_to_pay)?)?;
+    let heads = add_heads(result.left_to_pay, cash_first)?;
+    let cash = round_to_rupee(heads.integrated)?
+        .checked_add(round_to_rupee(heads.central)?)?
+        .checked_add(round_to_rupee(heads.state_ut)?)?;
     Ok((result, cash))
+}
+
+/// Paise rounded up to a whole rupee.
+fn up_to_rupee(amount: Paise) -> Result<Paise, GstError> {
+    let up = amount.get().checked_add(99).ok_or(MoneyError::Overflow)? / 100;
+    Ok(Paise::new(up.checked_mul(100).ok_or(MoneyError::Overflow)?))
+}
+
+/// Raises the cash taken first on `head` so that the rounded cash grows towards `target`; keeps
+/// the change only if the cash grew. Returns the set-off and cash to carry on with.
+fn raise_head(
+    liability: Gstr3bTaxAmounts,
+    credit: Gstr3bTaxAmounts,
+    cash_first: &mut Gstr3bTaxAmounts,
+    head: Head,
+    target: Paise,
+    now: (SetOff, Paise),
+) -> Result<(SetOff, Paise), GstError> {
+    let (mut best, mut best_cash) = now;
+    // What the head pays in cash now: moving cash first on it only adds cash above that.
+    let total = head_of(best.left_to_pay, head).checked_add(head_of(*cash_first, head))?;
+    let ceiling = head_of(liability, head);
+    let need = shortfall(target, best_cash)?;
+    // First the exact shortfall; if rounding to the rupee eats it, a rupee or two more.
+    let bumps = [need, up_to_rupee(need)?.checked_add(Paise::new(100))?];
+    for extra in bumps {
+        if shortfall(target, best_cash)?.is_zero() {
+            break;
+        }
+        let saved = *cash_first;
+        set_head(cash_first, head, min(ceiling, total.checked_add(extra)?));
+        let (r, cash) = with_cash_first(liability, credit, *cash_first)?;
+        if cash > best_cash {
+            best = r;
+            best_cash = cash;
+        } else {
+            *cash_first = saved;
+        }
+    }
+    Ok((best, best_cash))
 }
 
 /// Redoes the set-off so that at least one per cent of the output tax is paid in cash: the
@@ -621,37 +739,15 @@ fn cap_credit_use(
     liability: Gstr3bTaxAmounts,
     credit: Gstr3bTaxAmounts,
     tax_three: Paise,
-    left_three: Paise,
     plain: SetOff,
 ) -> Result<Outcome<Rule86bResult>, GstError> {
     let target = one_percent_rounded_up(tax_three)?;
     let mut cash_first = Gstr3bTaxAmounts::default();
-    let mut result = plain;
-    let mut need = shortfall(target, left_three)?;
-    if !need.is_zero() {
-        cash_first.integrated = min(need, liability.integrated);
-        let (r, cash) = with_cash_first(liability, credit, cash_first)?;
-        result = r;
-        need = shortfall(target, cash)?;
+    let mut state = (plain, sum_three(plain.cash_payable)?);
+    for head in [Head::Integrated, Head::Central, Head::StateUt] {
+        state = raise_head(liability, credit, &mut cash_first, head, target, state)?;
     }
-    if !need.is_zero() {
-        cash_first.central = min(need, liability.central);
-        let (r, cash) = with_cash_first(liability, credit, cash_first)?;
-        result = r;
-        need = shortfall(target, cash)?;
-    }
-    if !need.is_zero() {
-        cash_first.state_ut = min(need, liability.state_ut);
-        let (r, cash) = with_cash_first(liability, credit, cash_first)?;
-        result = r;
-        need = shortfall(target, cash)?;
-    }
-    if !need.is_zero() {
-        return Ok(Outcome::unsupported(
-            RULE_86B,
-            "the credit cannot be held back to leave one per cent of the output tax in cash",
-        ));
-    }
+    let (result, _) = state;
     let left_to_pay = add_heads(result.left_to_pay, cash_first)?;
     let cash_payable = Gstr3bTaxAmounts {
         integrated: round_to_rupee(left_to_pay.integrated)?,
@@ -662,7 +758,7 @@ fn cap_credit_use(
     if !at_least_one_percent(sum_three(cash_payable)?, tax_three) {
         return Ok(Outcome::unsupported(
             RULE_86B,
-            "after each cash cell is rounded to the rupee (s.170) the cash is under one per cent of the output tax",
+            "the credit cannot be held back to leave one per cent of the output tax in cash",
         ));
     }
     Ok(Outcome::Value(Rule86bResult {

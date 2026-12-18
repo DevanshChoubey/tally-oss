@@ -97,8 +97,13 @@ pub struct Gstr3bPayment {
     pub opening_credit: Option<Gstr3bTaxAmounts>,
     /// The ledger's balance at the end of the month's set-off, by head: the credit not used.
     /// `None` when no opening balance was given, since the closing balance is not known then.
+    /// It covers this set-off only: refunds, DRC-03 payments, reversals and other movements of
+    /// the credit ledger are not in it, so it need not equal what the portal shows afterwards.
     pub credit_closing: Option<Gstr3bTaxAmounts>,
-    /// How Rule 86B (one per cent of the output tax in cash) stood for the period.
+    /// How Rule 86B (one per cent of the output tax in cash) stood for the period. When this is
+    /// [`Rule86bStatus::Capped`], how the one per cent cash is split between the tax heads in
+    /// [`Gstr3bPayment::set_off`] is a suggestion (the taxpayer chooses the split, and this takes
+    /// it first on integrated, then central, then State/UT tax); only the total is the rule's.
     pub rule_86b: Rule86bStatus,
 }
 
