@@ -183,10 +183,15 @@ Classes:
   GSTN-published schema for the GSTR-3B offline-tool JSON was found (only third-party descriptions),
   so no writer is built (rule A5: no shape without a source).
 - **FIX** set-off starts from the month's liability and the credit the user accepted in IMS;
-  the electronic credit ledger's opening balance and earlier periods are not modelled, and credit
-  that is only deemed accepted is treated as not used (rule `pending observed`: IMS no-action
-  handling). Rule 86B (the 1% cash rule) returns Unsupported. The cess source and interest or late
-  fee are not worked out (reverse-charge tax is, round s66: see table 6.1 below).
+  credit that is only deemed accepted is treated as not used (rule `pending observed`: IMS
+  no-action handling). The cess source and interest or late fee are not worked out (reverse-charge
+  tax is, round s66: see table 6.1 below).
+  Round s68, engine and API only (`Api::gstr3b_payment_with`): the electronic credit ledger's
+  opening balance is an input per head, and the credit left after the set-off is reported. Rule 86B
+  is built (taxinformation.cbic.gov.in, read 2026-12-18), tested on the cash cells rounded to the
+  rupee, with its exceptions as answers; an unanswered exception that matters, a quarter over the
+  limit, cess when the cap bites, and clause (f) answered yes are `Unsupported`. Still missing: the
+  balance stored in the company file, and a screen for it and for the answers.
   Round s32 audit: each part is our own feature, not a missing source; it waits for a round. The
   electronic credit ledger's opening balance needs the balance the portal shows, entered by the
   user; Rule 86B's exceptions, cess and interest have public texts. Claiming
@@ -408,10 +413,38 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   (tutorial.gst.gov.in/userguide/returns/Creation_of_Outward_Supplies_Return_in_GSTR-1.htm, read
   2026-11-28); a number without its date, or the reverse, needs correction
   (`ledgerly-gst/tests/g8_gstr1.rs`).
-- **FIX** exports of services stay `Unsupported` in voucher tax: s.13 and the s.2(6)
-  conditions are not modelled. Deemed exports (6C) stay `Unsupported` in the returns.
-  Round s32 audit: the law is public (IGST Act s.13, CGST Act s.2(6)); the source is public and was
-  not read; reading it and building this waits for a round.
+- **FIXED (round s67)** exports of services in voucher tax and GSTR-1: a service line (HSN 99)
+  to a party outside India whose sale states its place of supply under IGST Act s.13 is outside
+  India (`export_service_place` = `outside_india`; the screen's "Service place of supply") is an
+  export of services (s.2(6)), zero-rated (s.16(1)(a)), IGST on payment or none under LUT as the
+  Exports nature says, and a 6A row with no shipping bill. In India, both statements at once, or
+  none is refused with the reason; the statement on a party not outside India is refused (s.13(1)).
+  Law read 2026-12-09 on the CBIC tax information portal (IGST Act s.2, s.7, s.13): s.13(8)(b),
+  an intermediary at the supplier's location, was omitted by s.157 of the Finance Act 2026 with
+  effect from 30-3-2026 (the portal's footnote; the gazette PDF did not render as text in the
+  pane). The product's e-invoice export page (help.tallysolutions.com/generate-e-invoices-for-export-transactions/,
+  read 2026-12-09) documents no s.13 question for a service to a foreign party; ours asks
+  because the sub-section is the supplier's call and a wrong answer zero-rates a taxable supply.
+  Not derived, the supplier's declaration as for goods: which s.13 sub-section applies, payment
+  in convertible foreign exchange (s.2(6)(iv), received after the invoice) and the distinct-person
+  test (s.2(6)(v)). A service whose place of supply is in India (s.13(3), (4), (5), (8), or an
+  intermediary before 30-3-2026) stays refused: its tax head is not worked out
+  (`ledgerly-gst/tests/g6_classify.rs`, `g4_compute.rs`, `g8_gstr1.rs`,
+  `ledgerly-app/tests/s23_export_invoice_screen.rs`; mock `sales-invoice.export-service`).
+- **FIXED (round s67)** deemed exports (6C) can be recorded: the returns already took a deemed
+  export (GSTR-1 B2B type `DE`, GSTR-3B 3.1(a), GSTR-9 4E; g6, g4, g10 tests), but nothing in the
+  app or the import could declare one. A sales ledger's nature of transaction now offers "Deemed
+  Exports Taxable" and "Intrastate Deemed Exports Taxable", the product's labels (GSTR-1 data
+  capture page, help.tallysolutions.com/tally-prime/gstr-1/india-gst-data-capturing-in-gstr-1-e-return-tally/,
+  read 2026-12-09: their sales are B2B invoices of type Deemed Exp), and the XML import and live
+  pull read them. A sale through one to a regular registered party is a deemed export (CGST Act
+  s.147); to any other party it is refused. The taxes follow the place of supply (IGST Act ss.7
+  and 8) whichever of the two natures names it: the page does not say the label decides them
+  (`ledgerly-gst/tests/g6_classify.rs`, `ledgerly-api/tests/s48_import_ledger_gst.rs`; mock
+  `masters.deemed-export-sales-ledger`).
+- **NOT BUILT** the natures "Deemed Exports Exempt", "Deemed Exports Nil Rated" and their
+  Intrastate forms: the import leaves them out with a note, and a sale through such a ledger asks
+  for the choice. No page read says how an exempt deemed export is reported.
 - **FIX** GSTR-3B tables 3.1.1 (e-commerce operators, s.9(5)), 4(B)(2), 4(D) and 5.1:
   the books hold no e-commerce operator, no interest working, and no reversal under Rule 37 or
   s.16(2)(b)/(c) and no reclaim of one (CBIC Circular 170/02/2022-GST paras 4.3 C and D, read
@@ -462,6 +495,12 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   receipt before 1 November 2024 has no known limit (Rule 47A starts then) and is `Unsupported`.
   Round s32 audit: Rules 46, 47A and 52 are public: the documents are our own feature, not a missing
   source; it waits for a round.
+  Round s68, engine, API and print only (`Api::rcm_self_invoice`, `Api::rcm_payment_voucher`): both
+  documents print from a saved reverse-charge purchase with the particulars of Rules 46 and 52 and
+  the tax of the reverse-charge working; a missing particular is refused by name. The serial number
+  and the date of receipt are inputs, and a payment voucher needs the payment to settle the
+  purchase's own bill in full. Still missing: a number series, a screen, part payments and
+  advances, and a company with several GSTINs.
 - **DELIBERATE** a reverse-charge purchase needs its supply date (the s.13(3) time of supply: the
   payment, the 61st day after the invoice, or the recipient's invoice date from the Finance (No. 2)
   Act, 2024); without it 3.1(d) and 4(A)(3) are `Unsupported` when the voucher is dated in the
@@ -533,7 +572,10 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   Rule 37(1), read 2026-12-07, has no transition words; 19/2022-CT, the substitution, was not read). `Unsupported` saying so (test
   `an_invoice_whose_180_days_straddle_1_october_2022_says_which_text_governs_is_not_settled`); a
   CBIC circular or the transition text would settle it.
-- **FIX** re-availing under Rule 37(2) after a later payment.
+- **FIX** re-availing under Rule 37(2) after a later payment: no report or screen shows it. Round s68
+  built the engine (`ledgerly_gst::itc_conditions::rule37_reavail`; Rule 37 read 2026-12-18 on
+  taxinformation.cbic.gov.in): credit x payment / value, in each head, never more than was
+  reversed, with the earliest return that can carry it.
 - **FIX** s.16(6), the extended limit after a revoked cancellation of registration (a
   registration's history is not an input yet).
 - **FIXED (round s59)** in the engine, the Rule 42(1)(i) second proviso: with no turnover in the
@@ -543,7 +585,11 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   it, or with a period that has no turnover, it stays `Unsupported`. No report calls Rule 42 yet,
   as before. Test (seen failing, `s59-seen-failing/gst-rule42-proviso.txt`):
   `s23_itc_conditions.rs::rule_42_with_no_turnover_takes_e_and_f_of_the_last_period_with_turnover`.
-- **FIX** Rule 42(2)'s annual recomputation.
+- **FIX** Rule 42(2)'s annual recomputation: no report or screen shows it, and the books hold no
+  T1-T4 split for the year. Round s68 built the engine
+  (`ledgerly_gst::itc_conditions::rule42_annual_recomputation`; read 2026-12-18 on
+  taxinformation.cbic.gov.in) for 2019-20 on, each head on its own. Interest is `Unsupported`: the
+  rule gives no day count or rounding.
 - **FIX** the real-estate formulas of Rules 42(3)-(6) and 43(2)-(5).
 - **NOT BUILT** Rule 43(1)(g) Te: the formula uses 'Tr', whose defining clause (f) was omitted from
   1 April 2020 (Notification 16/2020-CT); the text read defines it nowhere else, so Te is `Unsupported`.
@@ -1912,8 +1958,12 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   beginning (`import_range`), as the one-step import's does. The other app's opening balances come
   as at its own start, so vouchers from a later year alone would leave the earlier years' movements
   out of every balance.
-- **FIX** the step-by-step pull offers no earlier last year: the period always runs to the end of the
-  current financial year; the one-step import takes no period.
+- **FIXED (round s67)** the step-by-step pull offers an earlier last year: on the choose step Left
+  and Right choose the financial year the import ends with, from the year of the books' beginning
+  to the current one, and the period shown and the read end on its 31 March (mock
+  `import.wizard-last-year`; `Api::set_import_last_year`, `import_range_through`;
+  `tests/s67_import_last_year.rs`, `w3_tally_import.rs`, `w3_import.rs`). The one-step import still
+  takes no period and resets the choice.
 - **FIXED (round s32)** F11 on the Features step: the step says "F11 changes this later." as the
   mock's step does, and F11 opens the open company's details with its Features card (round s30,
   `tests/s30_company_details.rs`; the product's F11 Features,
@@ -3312,10 +3362,11 @@ Open, with the reason:
 - **FIX** the State field of a party outside India is shown as for any party: no product page
   read says how the product shows it, except the UAE's Emirates option (export e-invoice page),
   which is not built.
-- **FIX** exports of services stay refused in the e-invoice, as voucher tax refuses them
-  (s.13 and s.2(6) are not modelled).
-  Round s32 audit: as for voucher tax above: the source is public and was not read; reading it and
-  building this waits for a round.
+- **FIXED (round s67)** exports of services in the e-invoice: an export of services (voucher tax
+  above) is EXPWP or EXPWOP like goods, the buyer URP with state and place of supply 96, the line
+  IsServc Y; ExpDtls is written only from the shipping bill keys and the party's country, every
+  field of it optional in the schema (EINVOICE_SCHEMA.xlsx, read 2026-11-27; its rules ask the
+  ship-to port only for goods). `ledgerly-api/tests/s23_einvoice_exports.rs`.
 - **FIXED (round s58)** the e-way bill JSON of a sale to an unregistered buyer or a consumer:
   `toGstin` is `URP`, the buyer's address and PIN as for a registered buyer, `toStateCode` and
   `actToStateCode` the buyer's State, which must be the invoice's place of supply (refused
@@ -4511,6 +4562,19 @@ rate.
   (`s62_government_statement.rs` `the_government_fields_of_form_138_are_not_written`).
 - **FIX** the statement file of a non-resident collectee (Form 27EQ's non-resident fields) and
   a correction statement: each is refused. Form 27Q and Form 144 are built (above).
+  Round s68, a wrong figure closed: TCS on a sale to a buyer outside India was the section's rate
+  alone. It now adds the surcharge by the buyer's kind and the year's amounts, and the 4% cess
+  (Finance Act 2023, Finance (No. 2) Act 2024 and Finance Act 2025 s.2(8) and (12), Finance Act
+  2026 s.3(9), (16) and (17), read 2026-12-18 at wm.incometaxindia.gov.in). The sale is refused
+  until the buyer's surcharge answer for the year is recorded, and for: no PAN, a specified
+  person, a lower-collection certificate, goods under s.206C(1H), an individual past Rs 2 crore
+  and dates from 1-4-2027. The permanent-establishment answer is recorded and written (27EQ field
+  32, Form 143 field 13), but the file of such a buyer is still refused: the formats do not say
+  whether 27EQ field 26 (Form 143 field 28) holds the rate with surcharge and cess, the question
+  open for Form 27Q above. A voucher saved before this round is refused in the file until it is
+  saved again. Still missing: the screen for these answers; until then they are set with `ledgerly
+  tds` (`--surcharge-year`, `--within-surcharge-threshold`, `--surcharge-band`,
+  `--permanent-establishment`). Tests: `s68_tcs_non_resident.rs` in ledgerly-tds and ledgerly-api.
   Round s63: a wrong value is closed. The row builder wrote every TCS collectee as resident, so a
   buyer whose address names another country was filed with 27EQ field 31 (and Form 143 field 11)
   "N". A TCS row now takes its collectee's residence from the buyer's address as the file is

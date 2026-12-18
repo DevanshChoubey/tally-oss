@@ -113,6 +113,8 @@ fn row(section: &str, d: time::Date) -> StatementRow {
         reason: RowReason::None,
         certificate: None,
         non_resident: false,
+        permanent_establishment: None,
+        collected_split: None,
         opted_out: false,
         abroad: None,
     }

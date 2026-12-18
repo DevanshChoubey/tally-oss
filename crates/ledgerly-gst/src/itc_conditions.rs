@@ -35,15 +35,45 @@
 //!   s.16(2) second proviso, a Central Act; the State GST Acts repeat it for the SGST head, and
 //!   the same count is used there (each State's General Clauses Act was not read).
 //!
+//! * **Rule 37(2), re-availing** (CGST Rules 2017 r.37, taxinformation.cbic.gov.in, read
+//!   2026-12-18, text as substituted w.e.f. 1.10.2022 by 19/2022-CT and 26/2022-CT): "Where the
+//!   said registered person subsequently makes the payment of the amount towards the value of
+//!   such supply along with tax payable thereon to the supplier thereof, he shall be entitled
+//!   to re-avail the input tax credit referred to in sub-rule (1)." Sub-rule (4): the s.16(4)
+//!   time limit "shall not apply to a claim for re-availing". The text names no return or
+//!   period for the claim, and sub-rule (2) has no "wholly or partly" (sub-rule (1) has).
+//!   [`rule37_reavail`] re-avails in the proportion sub-rule (1) reverses (credit x payment /
+//!   value with tax), never more than was reversed, and names the earliest return that can
+//!   carry each claim, not the only one.
+//! * **Rule 42(2)** (CGST Rules 2017 r.42, taxinformation.cbic.gov.in, read 2026-12-18; amended
+//!   w.e.f. 1.4.2019 by Notification 16/2019-CT from "added
+//!   to the output tax liability" to "reversed ... in FORM GSTR-3B or through FORM GST DRC-03"):
+//!   the credit determined under sub-rule (1) "shall be calculated finally for the financial
+//!   year before the due date for furnishing of the return for the month of September following
+//!   the end of the financial year". If the final D1 + D2 exceeds the total of the monthly ones,
+//!   the excess is reversed "in the month not later than the month of September following the
+//!   end of the financial year" with interest "at the rate specified in sub-section (1) of
+//!   section 50 for the period starting from the first day of April of the succeeding financial
+//!   year till the date of payment"; if the monthly total is the larger, the excess "shall be
+//!   claimed as credit ... in his return for a month not later than the month of September".
+//!   The rule does not apply to services of para 5(b) of Schedule II (Rule 42(3)). Only years
+//!   from 2019-20 are worked out (the text before 1.4.2019 was not read). The due date of the
+//!   September return is set by Rule 61 and notifications, not by Rule 42, and was not read, so
+//!   only the return period is given. The rate for s.50(1) is 18 per cent (Notification
+//!   13/2017-CT), but no day count or rounding is given, so the interest is `Unsupported`.
+//!
 //! # What is not decided
 //!
 //! * **Rounding.** Rules 37 and 42 give proportions but no rounding; a share that is not a whole
 //!   number of paise is `Unsupported` rather than rounded by a guess.
 //! * **Rule 42(1)(i) second proviso** (no turnover: E/F of the last tax period with turnover,
 //!   read 2026-12-08) is worked out only when that period's E and F are given
-//!   ([`CommonCreditInputs::last_period_turnover`]). The annual recomputation of Rule 42(2), the real-estate formulas of Rules 42(3)-(6) and 43(2)-(5), and
-//!   Rule 43's Te (Tr is undefined in the text read) are `Unsupported`.
-//! * **Re-availing** under Rule 37(2) after a later payment is not worked out.
+//!   ([`CommonCreditInputs::last_period_turnover`]). The real-estate formulas of Rules 42(3)-(6)
+//!   and 43(2)-(5), and Rule 43's Te (Tr is undefined in the text read) are `Unsupported`.
+//! * **Re-availing** under Rule 37(2) ([`rule37_reavail`]): the rule gives the entitlement but no
+//!   return or period for taking it and no word on part payments; see the Rule 37(2) item above.
+//! * **Interest** under Rule 42(2)(a): the rate is a notified one and the rule gives no day
+//!   count or rounding; see the Rule 42(2) item above.
 //! * **Rule 37 before 1.10.2022** (read 2026-12-07 in the GST Council's consolidated CGST Rules as
 //!   amended up to 1.6.2021): the details went "in FORM GSTR-2 for the month immediately
 //!   following the period of one hundred and eighty days", and r.37(2) added the credit to the
@@ -360,6 +390,299 @@ pub fn rule42_common_credit(i: &CommonCreditInputs) -> Result<Outcome<CommonCred
     }))
 }
 
+/// One claim to re-avail credit after a payment made once the reversal was due.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReavailedCredit {
+    /// The day the payment was made.
+    pub payment_date: Date,
+    /// The part of the payment that counts: never more than the amount that was not paid at the
+    /// end of the 180 days, over all payments together.
+    pub payment_counted: Paise,
+    /// The first tax period whose GSTR-3B can carry the claim: the one containing the payment,
+    /// or the one carrying the reversal when that is later. Rule 37 names no period and (sub-rule
+    /// (4)) no time limit, so a later return is not ruled out.
+    pub earliest_period: Period,
+    /// The credit that may be re-availed on this payment.
+    pub credit: Gstr3bTaxAmounts,
+}
+
+/// What may be re-availed under Rule 37(2) after the reversal of [`rule37_reversal`].
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Rule37Reavail {
+    /// The claims, one per payment that counts, in date order.
+    pub claims: Vec<ReavailedCredit>,
+    /// All claims together.
+    pub total: Gstr3bTaxAmounts,
+    /// The reversal that stays reversed after the claims.
+    pub still_reversed: Gstr3bTaxAmounts,
+}
+
+/// The credit Rule 37(2) lets a recipient re-avail after paying, once the 180 days have run out,
+/// the part of an invoice the reversal of [`rule37_reversal`] covered.
+///
+/// Payments on or before the 180th day are already in the reversal; the later payments of
+/// `inv.payments` count in date order, each up to what is still unpaid. A payment of `p` re-avails
+/// credit x `p` / value with tax, in each tax head, so that all payments together re-avail at most
+/// the reversal. Nothing is re-availed when nothing was reversed.
+///
+/// `Unsupported` when the reversal is, or a share is not a whole number of paise.
+///
+/// # Errors
+/// [`GstError::Invalid`] for a negative amount, [`GstError::Money`] on overflow.
+pub fn rule37_reavail(
+    inv: &UnpaidInvoice,
+    cycle: ReturnCycle,
+) -> Result<Outcome<Rule37Reavail>, GstError> {
+    let reversal = match rule37_reversal(inv, cycle)? {
+        Outcome::Value(Some(r)) => r,
+        Outcome::Value(None) => return Ok(Outcome::Value(Rule37Reavail::default())),
+        Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
+    };
+    let what = format!(
+        "re-availing the credit of the invoice of {}",
+        inv.invoice_date
+    );
+    let Some(end) = inv.invoice_date.checked_add(Duration::days(RULE_37_DAYS)) else {
+        return Ok(Outcome::unsupported(
+            what,
+            "the date is outside the supported calendar",
+        ));
+    };
+    let mut later: Vec<(Date, Paise)> = inv
+        .payments
+        .iter()
+        .copied()
+        .filter(|(d, p)| *d > end && !p.is_zero())
+        .collect();
+    later.sort_by_key(|(d, _)| *d);
+    let mut remaining = reversal.unpaid;
+    let mut counted_so_far = Paise::ZERO;
+    let mut credit_so_far = Gstr3bTaxAmounts::default();
+    let mut claims = Vec::new();
+    for (payment_date, paid) in later {
+        if remaining.is_zero() {
+            break;
+        }
+        let counted = if paid < remaining { paid } else { remaining };
+        remaining = remaining.checked_sub(counted)?;
+        counted_so_far = counted_so_far.checked_add(counted)?;
+        let credit_to_date = match share(inv.itc, counted_so_far.get(), inv.payable.get(), &what)? {
+            Outcome::Value(c) => c,
+            Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
+        };
+        let credit = sub_named(
+            credit_to_date,
+            credit_so_far,
+            "re-availed credit",
+            "credit re-availed cannot fall as more is paid",
+        )?;
+        credit_so_far = credit_to_date;
+        let Some(paid_in) = tax_period_containing(payment_date, cycle) else {
+            return Ok(Outcome::unsupported(
+                what,
+                "the date is outside the supported calendar",
+            ));
+        };
+        let earliest_period = if paid_in.from() < reversal.tax_period.from() {
+            reversal.tax_period
+        } else {
+            paid_in
+        };
+        claims.push(ReavailedCredit {
+            payment_date,
+            payment_counted: counted,
+            earliest_period,
+            credit,
+        });
+    }
+    let still_reversed = sub_named(
+        reversal.reversal,
+        credit_so_far,
+        "re-availed credit",
+        "credit re-availed cannot exceed the credit reversed",
+    )?;
+    Ok(Outcome::Value(Rule37Reavail {
+        claims,
+        total: credit_so_far,
+        still_reversed,
+    }))
+}
+
+/// The first day Rule 42(2) is worked out for: the text read is the one in force from 1.4.2019
+/// (Notification 16/2019-CT).
+const RULE_42_2_FROM: Date = date!(2019 - 04 - 01);
+
+/// Inputs to the annual recomputation of Rule 42(2) for one financial year.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AnnualCommonCreditInputs {
+    /// The financial year (1 April start).
+    pub financial_year: FinancialYear,
+    /// T, T1-T4, E and F for the whole year, as Rule 42(1) takes them for a tax period.
+    pub year: CommonCreditInputs,
+    /// The total of D1 + D2 reversed through the year under Rule 42(1), in each tax head.
+    pub monthly_reversals: Gstr3bTaxAmounts,
+    /// The common credit is on services of para 5(b) of Schedule II (construction before
+    /// completion): Rule 42(2) does not apply and Rule 42(3) does.
+    pub construction_services_para_5b: bool,
+    /// How often GSTR-3B is furnished, for the return that is the last to carry the result.
+    pub cycle: ReturnCycle,
+}
+
+/// The result of Rule 42(2)'s annual recomputation.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AnnualCommonCredit {
+    /// Rule 42(1) worked out once for the whole year (D1, D2 and the rest, as finally calculated).
+    pub final_credit: CommonCredit,
+    /// The monthly reversals the year's figures are set against.
+    pub monthly_reversals: Gstr3bTaxAmounts,
+    /// Rule 42(2)(a): the excess of the final D1 + D2 over the monthly total, to reverse, per tax
+    /// head (nil where the heads do not exceed).
+    pub additional_reversal: Gstr3bTaxAmounts,
+    /// Rule 42(2) second limb: the excess of the monthly total over the final D1 + D2, to claim
+    /// as credit, per tax head.
+    pub credit_to_reclaim: Gstr3bTaxAmounts,
+    /// The last tax period whose GSTR-3B can carry the reversal or the claim: the one holding
+    /// the month of September after the year ends.
+    pub last_return_period: Period,
+    /// The day interest on the additional reversal starts (1 April after the year), when there is
+    /// one; it runs to the day of payment.
+    pub interest_from: Option<Date>,
+    /// The interest on the additional reversal: nil when there is none, otherwise `Unsupported`
+    /// (the rate is notified, but the rule gives no day count or rounding).
+    pub interest: Outcome<Gstr3bTaxAmounts>,
+}
+
+/// Rule 42(2): the year's common credit "calculated finally" against the total of the monthly
+/// reversals, per tax head (clause (l) has each head worked out separately). Whether a head's
+/// excess may be set against another head's shortfall is not said, so none is.
+///
+/// `Unsupported` for a year before 2019-20 (the text read starts 1.4.2019), for services of para
+/// 5(b) of Schedule II, when Rule 42(1) is, and for the interest on an additional reversal.
+///
+/// # Errors
+/// [`GstError::Invalid`] for a negative monthly total, a year not starting on 1 April, or
+/// inconsistent figures (as in [`rule42_common_credit`]); [`GstError::Money`] on overflow.
+pub fn rule42_annual_recomputation(
+    i: &AnnualCommonCreditInputs,
+) -> Result<Outcome<AnnualCommonCredit>, GstError> {
+    let fy = i.financial_year;
+    if fy.start.month() != Month::April || fy.start.day() != 1 {
+        return Err(invalid(
+            "financial year",
+            "a financial year starts on 1 April",
+        ));
+    }
+    let r = i.monthly_reversals;
+    if [r.integrated, r.central, r.state_ut, r.cess]
+        .iter()
+        .any(|p| p.is_negative())
+    {
+        return Err(invalid(
+            "monthly reversals",
+            "the reversals cannot be negative",
+        ));
+    }
+    let what = format!("the Rule 42(2) recomputation for {}", fy.label());
+    if fy.start < RULE_42_2_FROM {
+        return Ok(Outcome::unsupported(
+            what,
+            "the text of Rule 42(2) read is the one in force from 1 April 2019 \
+             (Notification 16/2019-CT); before it the excess was added to the output tax \
+             liability, and that text was not read",
+        ));
+    }
+    if i.construction_services_para_5b {
+        return Ok(Outcome::unsupported(
+            what,
+            "Rule 42(2) does not apply to services of para 5(b) of Schedule II; Rule 42(3) \
+             does, and its formula is not worked out",
+        ));
+    }
+    let final_credit = match rule42_common_credit(&i.year)? {
+        Outcome::Value(c) => c,
+        Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
+    };
+    let (additional_reversal, credit_to_reclaim) = split_difference(final_credit.reversal, r)?;
+    let next_year = fy.start.year().checked_add(1);
+    let september = next_year
+        .and_then(|y| Date::from_calendar_date(y, Month::September, 1).ok())
+        .and_then(|d| tax_period_containing(d, i.cycle));
+    let april = next_year.and_then(|y| Date::from_calendar_date(y, Month::April, 1).ok());
+    let (Some(last_return_period), Some(april)) = (september, april) else {
+        return Ok(Outcome::unsupported(
+            what,
+            "the date is outside the supported calendar",
+        ));
+    };
+    let any_excess = additional_reversal != Gstr3bTaxAmounts::default();
+    let interest = if any_excess {
+        Outcome::unsupported(
+            what,
+            "Rule 42(2)(a) charges interest at the section 50(1) rate (18 per cent, Notification \
+             13/2017-CT) from 1 April after the year to the day of payment, but gives no day \
+             count or rounding, so the amount is not worked out",
+        )
+    } else {
+        Outcome::Value(Gstr3bTaxAmounts::default())
+    };
+    Ok(Outcome::Value(AnnualCommonCredit {
+        final_credit,
+        monthly_reversals: r,
+        additional_reversal,
+        credit_to_reclaim,
+        last_return_period,
+        interest_from: any_excess.then_some(april),
+        interest,
+    }))
+}
+
+/// For each head, how far `a` is above `b` and how far below it.
+fn split_difference(
+    a: Gstr3bTaxAmounts,
+    b: Gstr3bTaxAmounts,
+) -> Result<(Gstr3bTaxAmounts, Gstr3bTaxAmounts), GstError> {
+    let one = |x: Paise, y: Paise| -> Result<(Paise, Paise), GstError> {
+        if x >= y {
+            Ok((x.checked_sub(y)?, Paise::ZERO))
+        } else {
+            Ok((Paise::ZERO, y.checked_sub(x)?))
+        }
+    };
+    let (i_up, i_down) = one(a.integrated, b.integrated)?;
+    let (c_up, c_down) = one(a.central, b.central)?;
+    let (s_up, s_down) = one(a.state_ut, b.state_ut)?;
+    let (x_up, x_down) = one(a.cess, b.cess)?;
+    Ok((
+        Gstr3bTaxAmounts {
+            integrated: i_up,
+            central: c_up,
+            state_ut: s_up,
+            cess: x_up,
+        },
+        Gstr3bTaxAmounts {
+            integrated: i_down,
+            central: c_down,
+            state_ut: s_down,
+            cess: x_down,
+        },
+    ))
+}
+
+/// The tax period of `cycle` that contains `day`.
+fn tax_period_containing(day: Date, cycle: ReturnCycle) -> Option<Period> {
+    let months: u8 = match cycle {
+        ReturnCycle::Monthly => 1,
+        ReturnCycle::Quarterly => 3,
+    };
+    let index = u8::from(day.month()).checked_sub(1)?;
+    let start0 = index.checked_sub(index % months)?;
+    let from =
+        Date::from_calendar_date(day.year(), Month::try_from(start0.checked_add(1)?).ok()?, 1)
+            .ok()?;
+    let next = next_tax_period(day, cycle)?;
+    Period::new(from, next.from().previous_day()?).ok()
+}
+
 /// Tm, the credit on common capital goods attributable to one tax period (Rule 43(1)(e)).
 ///
 /// # Errors
@@ -484,6 +807,15 @@ fn sub(
     b: Gstr3bTaxAmounts,
     reason: &str,
 ) -> Result<Gstr3bTaxAmounts, GstError> {
+    sub_named(a, b, "Rule 42 amounts", reason)
+}
+
+fn sub_named(
+    a: Gstr3bTaxAmounts,
+    b: Gstr3bTaxAmounts,
+    field: &str,
+    reason: &str,
+) -> Result<Gstr3bTaxAmounts, GstError> {
     let out = Gstr3bTaxAmounts {
         integrated: a.integrated.checked_sub(b.integrated)?,
         central: a.central.checked_sub(b.central)?,
@@ -494,7 +826,7 @@ fn sub(
         .iter()
         .any(|p| p.is_negative())
     {
-        return Err(invalid("Rule 42 amounts", reason));
+        return Err(invalid(field, reason));
     }
     Ok(out)
 }

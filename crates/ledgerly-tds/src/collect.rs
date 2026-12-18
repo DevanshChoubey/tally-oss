@@ -14,6 +14,7 @@ use serde::{Deserialize, Serialize};
 use crate::deduct::{LowerCertificate, RateBasis};
 use crate::error::TdsError;
 use crate::nature::{DeducteeType, TcsNature};
+use crate::non_resident::{CESS_PERCENT, READ_UNTIL, SurchargeBand, surcharge_rate};
 use crate::pack::tcs_rule;
 use crate::regime::Regime;
 
@@ -80,10 +81,43 @@ pub struct TcsWorking {
     /// the limit, s.206C(1H)); `None`: all of `base`.
     #[serde(default)]
     pub taxed: Option<Paise>,
-    /// The tax collected.
+    /// The tax collected: for a buyer outside India, income-tax, surcharge and cess together.
     pub tax: Paise,
     /// Whether tax is collected.
     pub status: TcsStatus,
+    /// For a buyer outside India whose tax is collected: the split of `tax`. Absent in workings
+    /// stored before it was built (which carry no surcharge or cess), and for a buyer in India.
+    #[serde(default)]
+    pub abroad: Option<TcsAbroad>,
+}
+
+/// The split of the tax collected from a buyer outside India: Finance Act 2023 s.2(8) and (12),
+/// Finance (No. 2) Act 2024 s.2(8) and (12), Finance Act 2025 s.2(8) and (12), Finance Act 2026
+/// s.3(9) and (16) (see [`collect_tcs_abroad`]).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TcsAbroad {
+    /// Tax at the rate of the section.
+    pub income_tax: Paise,
+    /// The surcharge rate, in per cent of the tax.
+    pub surcharge_rate: Rate,
+    /// Surcharge.
+    pub surcharge: Paise,
+    /// Health and Education Cess, 4% of tax and surcharge.
+    pub cess: Paise,
+}
+
+/// What a sale to a buyer outside India needs besides [`TcsInput`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TcsAbroadInput {
+    /// The amounts already collected on, or taxed, from this buyer earlier in the same financial
+    /// year (the sums "collected" so far).
+    pub year_so_far: Paise,
+    /// The buyer's answer: whether the year's sums collected or likely to be collected stay
+    /// within the first surcharge threshold (Rs 50 lakh; Rs 1 crore for a firm or company).
+    /// `None`: not answered.
+    pub within_surcharge_threshold: Option<bool>,
+    /// When they do not stay within it, the band they fall in.
+    pub past_threshold: Option<SurchargeBand>,
 }
 
 /// Works out the TCS on one sale.
@@ -155,15 +189,107 @@ pub fn collect_tcs(input: &TcsInput) -> Result<Outcome<TcsWorking>, TdsError> {
         buyer: input.buyer,
         rate,
         rate_basis,
-        certificate: match rate_basis {
-            RateBasis::LowerCertificate => certificate.map(|c| c.number.clone()),
-            RateBasis::Normal | RateBasis::NoPan | RateBasis::NonFiler => None,
-        },
+        certificate: certificate_number(rate_basis, certificate),
         base: input.amount,
         taxed: None,
         tax,
         status,
+        abroad: None,
     }))
+}
+
+/// Works out the TCS on one sale to a buyer outside India.
+///
+/// The tax is [`collect_tcs`]'s, increased by a surcharge on a non-resident buyer by its kind and
+/// by the year's amounts collected or likely to be collected (Finance Act 2023 s.2(8) for
+/// 2023-24, Finance (No. 2) Act 2024 s.2(8), Finance Act 2025 s.2(8), Finance Act 2026 s.3(9) for
+/// the 2025 Act s.394(1); read 2026-12-18 at wm.incometaxindia.gov.in/w/section-2-132, -134,
+/// -135 and /web/guest/w/section-3-257), and then by the 4% Health and Education Cess on tax and
+/// surcharge, from which only a domestic company or a resident is left out (s.2(12) proviso,
+/// 2026 s.3(17)(i)). The bands are those of [`SurchargeBand`], with the same refusals as for tax
+/// deducted from a non-resident: a payee past Rs 2 crore, and a buyer that is neither an
+/// individual or HUF, a firm nor a company. Each amount rounds half up to the paisa.
+///
+/// Refused, because no source read says how they are collected from a non-resident: the sale of
+/// goods (s.206C(1H)), a buyer without a PAN, a specified person and a lower-collection
+/// certificate. A date after 31 March 2027 is refused: no Finance Act has been read.
+///
+/// # Errors
+///
+/// [`TdsError::Invalid`] for a negative amount; [`TdsError::Money`] on overflow.
+pub fn collect_tcs_abroad(
+    input: &TcsInput,
+    abroad: &TcsAbroadInput,
+) -> Result<Outcome<TcsWorking>, TdsError> {
+    if input.date > READ_UNTIL {
+        return Ok(Outcome::unsupported(
+            "TCS on a sale to a buyer outside India in 2027-28 or later",
+            "The surcharge comes from the Finance Act of each year; Ledgerly has read them up to \
+             2026-27.",
+        ));
+    }
+    if input.nature == TcsNature::SaleOfGoods {
+        return Ok(Outcome::unsupported(
+            "TCS on goods sold to a buyer outside India",
+            "Whether s.206C(1H) collects on goods sold to a buyer outside India is not worked \
+             out; collect by hand.",
+        ));
+    }
+    let mut working = match collect_tcs(input)? {
+        Outcome::Value(w) => w,
+        Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
+    };
+    match working.rate_basis {
+        RateBasis::Normal => {}
+        RateBasis::NoPan | RateBasis::NonFiler | RateBasis::LowerCertificate => {
+            return Ok(Outcome::unsupported(
+                "TCS from a buyer outside India without a PAN, at a specified person's rate or \
+                 under a certificate",
+                "How tax is collected from a buyer outside India then is not worked out; collect \
+                 by hand.",
+            ));
+        }
+    }
+    if working.status != TcsStatus::Collected {
+        return Ok(Outcome::Value(working));
+    }
+    let year_total = abroad.year_so_far.checked_add(input.amount)?;
+    let rate = match surcharge_rate(
+        &working.section,
+        "the buyer's TCS details",
+        (input.buyer, year_total),
+        (abroad.within_surcharge_threshold, abroad.past_threshold),
+    ) {
+        Outcome::Value(r) => r,
+        Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
+    };
+    let income_tax = working.tax;
+    let surcharge = percent_of(income_tax, rate, RoundingRule::HalfUpToPaise)?;
+    let before_cess = income_tax.checked_add(surcharge)?;
+    let cess = percent_of(
+        before_cess,
+        Rate(Decimal::from(CESS_PERCENT)),
+        RoundingRule::HalfUpToPaise,
+    )?;
+    working.tax = before_cess.checked_add(cess)?;
+    working.abroad = Some(TcsAbroad {
+        income_tax,
+        surcharge_rate: rate,
+        surcharge,
+        cess,
+    });
+    Ok(Outcome::Value(working))
+}
+
+/// The number of the certificate the rate came from, if it did.
+fn certificate_number(
+    rate_basis: RateBasis,
+    certificate: Option<&LowerCertificate>,
+) -> Option<String> {
+    match rate_basis {
+        RateBasis::LowerCertificate => certificate.map(|c| c.number.clone()),
+        RateBasis::Normal | RateBasis::NoPan | RateBasis::NonFiler => None,
+    }
 }
 
 /// What [`collect_tcs_on_receipt`] needs: one receipt from a buyer of goods (1961 s.206C(1H)).
@@ -287,14 +413,12 @@ pub fn collect_tcs_on_receipt(
         buyer: input.buyer,
         rate,
         rate_basis,
-        certificate: match rate_basis {
-            RateBasis::LowerCertificate => certificate.map(|c| c.number.clone()),
-            RateBasis::Normal | RateBasis::NoPan | RateBasis::NonFiler => None,
-        },
+        certificate: certificate_number(rate_basis, certificate),
         base: input.amount,
         taxed: Some(taxed),
         tax,
         status,
+        abroad: None,
     })))
 }
 

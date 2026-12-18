@@ -25,7 +25,8 @@
 //!
 //! * The filing frequency is the user's choice in Setup. When none is recorded the tax period of
 //!   a reversal is `Unsupported`, never taken as monthly.
-//! * Re-availing under Rule 37(2) after a later payment, as in [`crate::itc_conditions`].
+//! * Re-availing under Rule 37(2) after a later payment is worked out by
+//!   [`crate::itc_conditions::rule37_reavail`]; no row calls it yet.
 
 use ledgerly_core::{Date, Gstin, LedgerId, Outcome, Paise, Period, VoucherId};
 use ledgerly_model::{BaseVoucherKind, Books, Voucher, VoucherStatus};

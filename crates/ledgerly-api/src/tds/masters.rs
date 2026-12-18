@@ -15,7 +15,7 @@ use ledgerly_model::TaxLedgerKind;
 use ledgerly_store::Event;
 use ledgerly_tds::{
     DeducteeType, DeductorOffice, DeductorStatus, LowerCertificate, NonResidentAnswers, PayeeAge,
-    TcsNature, TdsNature, statement::GovernmentCategory,
+    SurchargeBand, TcsNature, TdsNature, statement::GovernmentCategory,
 };
 use serde::{Deserialize, Serialize};
 
@@ -58,6 +58,25 @@ pub struct GovernmentDetails {
 pub const TDS_LEDGER_PREFIX: &str = "tds.ledger.";
 /// Prefix of a ledger's TCS role setting (`tcs.ledger.<ledger id>`).
 pub const TCS_LEDGER_PREFIX: &str = "tcs.ledger.";
+/// Prefix of a TCS collectee's permanent-establishment answer (`tcs.permanent_establishment.
+/// <ledger id>`), stored as the JSON `true` or `false`; absent: not answered.
+pub const TCS_PERMANENT_ESTABLISHMENT_PREFIX: &str = "tcs.permanent_establishment.";
+/// Prefix of a TCS buyer's surcharge answers (`tcs.surcharge.<ledger id>`), stored as a JSON
+/// object from the financial year's first calendar year to its [`TcsSurchargeAnswer`].
+pub const TCS_SURCHARGE_PREFIX: &str = "tcs.surcharge.";
+
+/// A buyer outside India's answer, for one financial year, to the facts the surcharge on TCS
+/// turns on and the books cannot hold: the amounts collected or likely to be collected in the
+/// year (Finance Act 2023 s.2(8) and the Finance Acts after it).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TcsSurchargeAnswer {
+    /// Whether the year's amounts stay within the first threshold (Rs 50 lakh; Rs 1 crore for a
+    /// firm or company).
+    pub within_surcharge_threshold: bool,
+    /// When they do not, the band they fall in.
+    #[serde(default)]
+    pub past_threshold: Option<SurchargeBand>,
+}
 
 /// The company as a deductor (TDS) or collector (TCS).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -396,6 +415,102 @@ impl Api {
     /// As [`Api::tds_ledger_roles`].
     pub fn tcs_ledger_roles(&self) -> Result<BTreeMap<LedgerId, TcsLedgerRole>, ApiError> {
         self.roles(TCS_LEDGER_PREFIX)
+    }
+
+    /// Every TCS collectee's answer to "has a permanent establishment in India" (Form 27EQ
+    /// field 32; Form 143 field 13), by ledger. A ledger with no entry has not been answered.
+    ///
+    /// # Errors
+    /// As [`Api::tds_ledger_roles`].
+    pub fn tcs_permanent_establishments(&self) -> Result<BTreeMap<LedgerId, bool>, ApiError> {
+        self.roles(TCS_PERMANENT_ESTABLISHMENT_PREFIX)
+    }
+
+    /// Records (or with `None` clears) whether a TCS collectee has a permanent establishment in
+    /// India. The statement file asks it only of a collectee whose address is outside India.
+    ///
+    /// # Errors
+    /// [`ApiError::Store`] when the change cannot be committed; [`ApiError::Stale`] when the
+    /// company file changed since it was read.
+    pub fn set_tcs_permanent_establishment(
+        &mut self,
+        ledger: LedgerId,
+        answer: Option<bool>,
+    ) -> Result<Outcome<()>, ApiError> {
+        let books = match self.books()? {
+            Outcome::Value(b) => b,
+            Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
+        };
+        if !books.masters.ledgers.contains_key(&ledger) {
+            return Ok(Outcome::unsupported(
+                "Permanent establishment in India",
+                format!("there is no ledger with id {}", ledger.0),
+            ));
+        }
+        let key = format!("{TCS_PERMANENT_ESTABLISHMENT_PREFIX}{}", ledger.0);
+        let value = match answer {
+            None => String::new(),
+            Some(a) => to_json(&key, &a)?,
+        };
+        self.change_setting(&key, &value)?;
+        Ok(Outcome::Value(()))
+    }
+
+    /// Every TCS buyer's surcharge answers, by ledger and then by financial year (its first
+    /// calendar year).
+    ///
+    /// # Errors
+    /// As [`Api::tds_ledger_roles`].
+    pub fn tcs_surcharge_answers(
+        &self,
+    ) -> Result<BTreeMap<LedgerId, BTreeMap<i32, TcsSurchargeAnswer>>, ApiError> {
+        self.roles(TCS_SURCHARGE_PREFIX)
+    }
+
+    /// Records (or with `None` clears) a TCS buyer's surcharge answer for the financial year
+    /// starting in `year`. The working reads it only for a buyer whose address is outside India.
+    ///
+    /// # Errors
+    /// As [`Api::set_tcs_permanent_establishment`].
+    pub fn set_tcs_surcharge_answer(
+        &mut self,
+        ledger: LedgerId,
+        year: i32,
+        answer: Option<TcsSurchargeAnswer>,
+    ) -> Result<Outcome<()>, ApiError> {
+        let books = match self.books()? {
+            Outcome::Value(b) => b,
+            Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
+        };
+        if !books.masters.ledgers.contains_key(&ledger) {
+            return Ok(Outcome::unsupported(
+                "Surcharge on TCS",
+                format!("there is no ledger with id {}", ledger.0),
+            ));
+        }
+        if answer.is_some_and(|a| a.within_surcharge_threshold && a.past_threshold.is_some()) {
+            return Ok(Outcome::unsupported(
+                "Surcharge on TCS",
+                "A band is for a year past the first threshold; clear it, or answer that the \
+                 year is not within the threshold.",
+            ));
+        }
+        let key = format!("{TCS_SURCHARGE_PREFIX}{}", ledger.0);
+        let mut years = self
+            .tcs_surcharge_answers()?
+            .remove(&ledger)
+            .unwrap_or_default();
+        match answer {
+            Some(a) => years.insert(year, a),
+            None => years.remove(&year),
+        };
+        let value = if years.is_empty() {
+            String::new()
+        } else {
+            to_json(&key, &years)?
+        };
+        self.change_setting(&key, &value)?;
+        Ok(Outcome::Value(()))
     }
 
     fn roles<T: for<'de> Deserialize<'de>>(

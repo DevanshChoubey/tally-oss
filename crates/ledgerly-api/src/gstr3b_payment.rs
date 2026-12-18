@@ -33,20 +33,29 @@
 //! * No 2B file for the period: the credit the user accepted cannot be known.
 //! * A period before s.49A, and a period whose table 3.1(d) or 4(A)(3) is `Unsupported` (with
 //!   that table's reason).
-//! * Taxable supplies of the month above ₹50 lakh: Rule 86B (notification 94/2020-Central Tax,
-//!   taxinformation.cbic.gov.in, read 2026-11-26) caps the credit at 99 per cent of the output
-//!   tax unless one of its exceptions holds, and the exceptions are not checked.
+//! * Taxable supplies of the month above ₹50 lakh when Rule 86B would change the result and an
+//!   exception the caller has not answered could change it ([`PaymentInputs::rule_86b`]; the
+//!   rule and its reading are in [`ledgerly_gst::setoff`]), and a period longer than a month
+//!   above that limit.
 //! * An accepted document that is a credit or debit note, is marked "ITC not available" in the
 //!   file, has no tax split, does not agree with the books (not a matched row), or carries more
 //!   credit than the books show as eligible: the credit would be a guess.
 //!
-//! The balance already in the electronic credit ledger from earlier periods and the electronic
-//! cash ledger are not read: the working sets this period's accepted credit off against this
-//! period's tax, and says so.
+//! # The electronic credit ledger's balance
+//!
+//! [`Api::gstr3b_payment_with`] takes the balance the portal shows per tax head at the start of
+//! the month ([`PaymentInputs::opening_credit`]), sets it off with the month's credit, and
+//! reports the closing balance. [`Api::gstr3b_payment`] gives none: the working then sets only
+//! this period's accepted credit off against this period's tax, as before, and reports no
+//! closing balance. Storing the balance in the company file is not built, and the electronic
+//! cash ledger is not read.
 
 use ledgerly_core::{Gstin, Outcome, Paise, Period};
 use ledgerly_gst::recon2b::{ImsAction, ReconState};
-use ledgerly_gst::setoff::{SetOff, round_to_rupee, section_49a_in_force, set_off};
+use ledgerly_gst::setoff::{
+    PaymentInputs, Rule86bStatus, SetOff, credit_with_opening, round_to_rupee,
+    section_49a_in_force, set_off_rule_86b,
+};
 use ledgerly_gst_formats::gstr2b::{
     InwardDoc, InwardDocKind, ItcAvailability, TaxAmounts, parse_gstr2b,
 };
@@ -56,9 +65,6 @@ use crate::error::ApiError;
 use crate::facade::Api;
 use crate::gst::Gstr3bWorking;
 use crate::recon::{last_import, same_gstin};
-
-/// Taxable supplies of one month above which Rule 86B applies: ₹50,00,000, in paise.
-const RULE_86B_TURNOVER: Paise = Paise::new(500_000_000);
 
 /// GSTR-3B table 6.1 for one period.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -86,6 +92,19 @@ pub struct Gstr3bPayment {
     /// Tax of table 3.1(d), payable in cash only (CGST Act s.49(4) with s.2(82)), each head
     /// rounded to the rupee (s.170).
     pub reverse_charge_cash: Gstr3bTaxAmounts,
+    /// The electronic credit ledger's balance at the start of the month, as the caller gave it
+    /// (`None`: not given, and the set-off used none).
+    pub opening_credit: Option<Gstr3bTaxAmounts>,
+    /// The ledger's balance at the end of the month's set-off, by head: the credit not used.
+    /// `None` when no opening balance was given, since the closing balance is not known then.
+    /// It covers this set-off only: refunds, DRC-03 payments, reversals and other movements of
+    /// the credit ledger are not in it, so it need not equal what the portal shows afterwards.
+    pub credit_closing: Option<Gstr3bTaxAmounts>,
+    /// How Rule 86B (one per cent of the output tax in cash) stood for the period. When this is
+    /// [`Rule86bStatus::Capped`], how the one per cent cash is split between the tax heads in
+    /// [`Gstr3bPayment::set_off`] is a suggestion (the taxpayer chooses the split, and this takes
+    /// it first on integrated, then central, then State/UT tax); only the total is the rule's.
+    pub rule_86b: Rule86bStatus,
 }
 
 impl Gstr3bPayment {
@@ -313,6 +332,21 @@ impl Api {
         gstin: &Gstin,
         period: Period,
     ) -> Result<Outcome<Gstr3bPayment>, ApiError> {
+        self.gstr3b_payment_with(gstin, period, &PaymentInputs::default())
+    }
+
+    /// [`Api::gstr3b_payment`] with what the caller answers: the credit ledger's opening balance
+    /// and the exceptions of Rule 86B (see the module docs). With `PaymentInputs::default()` it
+    /// is [`Api::gstr3b_payment`].
+    ///
+    /// # Errors
+    /// As [`Api::gstr3b_payment`], and when an amount of `inputs` is negative.
+    pub fn gstr3b_payment_with(
+        &self,
+        gstin: &Gstin,
+        period: Period,
+        inputs: &PaymentInputs,
+    ) -> Result<Outcome<Gstr3bPayment>, ApiError> {
         let working = match self.gstr3b(gstin, period)? {
             Outcome::Value(w) => w,
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
@@ -331,12 +365,6 @@ impl Api {
             Outcome::Value(t) => t.itc,
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u.clone())),
         };
-        if working.outward_taxable_value > RULE_86B_TURNOVER {
-            return Ok(unsupported(
-                "GSTR-3B payment of tax",
-                "taxable supplies of the month exceed 50 lakh rupees, so Rule 86B may cap the credit at 99 per cent of the tax; its exceptions are not checked".to_owned(),
-            ));
-        }
         let records = self.journal()?;
         let Some((_, json)) = last_import(&records, gstin, period) else {
             return Ok(unsupported(
@@ -360,8 +388,21 @@ impl Api {
             ));
         }
         let liability = working.outward_tax_payable()?;
-        let credit = add_amounts(accepted, credit_reverse_charge)?;
-        let result = set_off(liability, credit)?;
+        let credit = credit_with_opening(
+            add_amounts(accepted, credit_reverse_charge)?,
+            inputs.opening_credit,
+        )?;
+        let (rule_86b, result) = match set_off_rule_86b(
+            period,
+            working.outward_taxable_value,
+            liability,
+            credit,
+            &inputs.rule_86b,
+        )? {
+            Outcome::Value(r) => (r.status, r.set_off),
+            Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
+        };
+        let credit_closing = inputs.opening_credit.map(|_| result.credit_unused);
         let reverse_charge_cash = Gstr3bTaxAmounts {
             integrated: round_to_rupee(reverse_charge_tax.integrated)?,
             central: round_to_rupee(reverse_charge_tax.central)?,
@@ -377,6 +418,9 @@ impl Api {
             credit_reverse_charge,
             set_off: result,
             reverse_charge_cash,
+            opening_credit: inputs.opening_credit,
+            credit_closing,
+            rule_86b,
             working,
         }))
     }

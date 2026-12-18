@@ -183,6 +183,10 @@ fn unit() -> Unit {
 }
 
 fn widget() -> StockItem {
+    widget_with("8471")
+}
+
+fn widget_with(hsn: &str) -> StockItem {
     StockItem {
         ineligible_itc: None,
         id: StockItemId(1),
@@ -191,7 +195,7 @@ fn widget() -> StockItem {
         group: None,
         unit: UnitId(1),
         alt_unit: None,
-        hsn: Some(Hsn::parse("8471").unwrap()),
+        hsn: Some(Hsn::parse(hsn).unwrap()),
         gst_history: vec![GstHistory {
             effective_from: date!(2025 - 09 - 22),
             taxability: Taxability::Taxable,
@@ -245,6 +249,11 @@ fn company() -> Company {
 
 /// The worker's company file and the same masters as a `Books` value for the screen.
 fn setup(name: &str) -> (ApiWorker, Books) {
+    setup_with(name, widget())
+}
+
+/// The books with `item` as stock item 1 (a Widget, or a service with a SAC).
+fn setup_with(name: &str, item: StockItem) -> (ApiWorker, Books) {
     let dir = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("s23_export_invoice_screen");
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join(format!("{name}.ledgerly"));
@@ -263,11 +272,11 @@ fn setup(name: &str) -> (ApiWorker, Books) {
         Outcome::Value(_)
     ));
     assert!(matches!(
-        api.execute(Command::CreateStockItem(widget())).unwrap(),
+        api.execute(Command::CreateStockItem(item.clone())).unwrap(),
         Outcome::Value(_)
     ));
     masters.units.insert(UnitId(1), unit());
-    masters.stock_items.insert(StockItemId(1), widget());
+    masters.stock_items.insert(StockItemId(1), item);
     for t in default_voucher_types() {
         masters.voucher_types.insert(t.id, t);
     }
@@ -356,6 +365,9 @@ fn fill_export(s: &mut ItemInvoiceScreen, m: &Masters, account: &str) {
     s.submit(m);
     assert_eq!(s.draft().export.shipping_bill_date_text, "06-10-2026");
     "innsa1".clone_into(&mut s.draft_mut().export.port_code);
+    s.submit(m);
+    // round s67: the service place of supply follows; left blank for goods
+    assert_eq!(s.focus(), Field::Export(ExportField::ServicePlace));
     s.submit(m);
     assert_eq!(s.focus(), Field::Item(0));
     s.set_item_text(0, "widget");
@@ -627,7 +639,11 @@ fn a_port_code_of_seven_characters_is_refused_at_enter_and_at_save() {
     }
     " innsa1 ".clone_into(&mut s.draft_mut().export.port_code);
     s.submit(&m);
-    assert_eq!(s.focus(), Field::Item(0), "six characters are taken");
+    assert_eq!(
+        s.focus(),
+        Field::Export(ExportField::ServicePlace),
+        "six characters are taken (round s67: the service place of supply follows)"
+    );
 }
 
 // provenance: observed, round s43. The e-invoice system's Port Codes master
@@ -649,4 +665,107 @@ fn a_listed_port_code_shows_its_ports_name() {
     "INZZZ9".clone_into(&mut screen.draft_mut().export.port_code);
     let text = painted(&mut screen, &mut app);
     assert!(!text.contains("Jawaharlal Nehru"), "{text}");
+}
+
+/// Types the overseas party through the Exports – LUT/Bond ledger, no shipping bill or port, the
+/// service place of supply `place`, and one line of ten units at 1,000.00.
+fn fill_service(s: &mut ItemInvoiceScreen, m: &Masters, place: &str) {
+    s.set_party_text("pacific");
+    s.submit(m);
+    s.set_account_text("exports lut");
+    s.submit(m);
+    for _ in 0..4 {
+        s.submit(m);
+    }
+    assert_eq!(s.focus(), Field::Export(ExportField::ServicePlace));
+    place.clone_into(&mut s.draft_mut().export.service_place);
+    s.submit(m);
+    assert_eq!(s.focus(), Field::Item(0));
+    s.set_item_text(0, "widget");
+    s.submit(m);
+    "10".clone_into(&mut s.draft_mut().rows[0].qty_text);
+    s.submit(m);
+    "1000".clone_into(&mut s.draft_mut().rows[0].rate_text);
+    s.submit(m);
+    s.submit(m);
+}
+
+// provenance: derived. IGST Act s.2(6) and s.16(1)(a) (CBIC tax information portal, read
+// 2026-12-09): a service (SAC 9983) to a party outside India whose place of supply under s.13 is
+// outside India is an export of services; through an Exports – LUT/Bond ledger no IGST is
+// charged (s.16(3)(a)), value 10,000.00. "outside" is written "Outside India" after Enter and
+// saved as `export_service_place` = `outside_india`. Round s67 (mock
+// `sales-invoice.export-service`).
+#[test]
+fn a_service_with_its_place_outside_india_is_an_export_under_lut() {
+    let (worker, books) = setup_with("service_outside", widget_with("9983"));
+    let mut screen = sales_screen(&books);
+    fill_service(&mut screen, &books.masters, "outside");
+    assert_eq!(screen.draft().export.service_place, "Outside India");
+    let mut app = app(books, worker);
+    let text = painted(&mut screen, &mut app);
+    assert!(text.contains("Service place of supply"), "{text}");
+    assert!(
+        text.contains("IGST Act s.13 puts it outside India: an export of services"),
+        "{text}"
+    );
+    until(&mut screen, &mut app, "tax block", |s, m| {
+        matches!(s.gst_status(m), GstStatus::Computed(_))
+    });
+    let masters = app.books.as_ref().unwrap().masters.clone();
+    let GstStatus::Computed(block) = screen.gst_status(&masters) else {
+        panic!("computed");
+    };
+    assert_eq!(block.invoice_total, rupees(10_000));
+    assert!(
+        block.heads.is_empty(),
+        "no tax under LUT: {:?}",
+        block.heads
+    );
+    let fy = FinancialYear::april(2026).unwrap();
+    let v = screen.draft().build_voucher(&masters, fy).unwrap();
+    assert_eq!(
+        v.rare.extra.get("export_service_place").map(String::as_str),
+        Some("outside_india")
+    );
+}
+
+// provenance: derived. Left blank, whether the service's place of supply is outside India is not
+// stated, so it is not known to be an export (s.2(6)(iii)): the engine refuses and names s.13;
+// a word that is neither Outside India nor In India stays on the field and says why.
+#[test]
+fn a_service_without_its_place_is_refused_and_a_wrong_word_stays() {
+    let (worker, books) = setup_with("service_blank", widget_with("9983"));
+    let mut screen = sales_screen(&books);
+    fill_service(&mut screen, &books.masters, "");
+    let mut app = app(books, worker);
+    until(&mut screen, &mut app, "answer", |s, m| {
+        matches!(s.gst_status(m), GstStatus::Unsupported(_))
+    });
+    let masters = app.books.as_ref().unwrap().masters.clone();
+    let GstStatus::Unsupported(u) = screen.gst_status(&masters) else {
+        panic!("unsupported");
+    };
+    assert!(u.reason.contains("s.13"), "{}", u.reason);
+
+    let (_w, books) = setup_with("service_word", widget_with("9983"));
+    let mut s = sales_screen(&books);
+    let m = books.masters.clone();
+    s.set_party_text("pacific");
+    s.submit(&m);
+    s.set_account_text("exports lut");
+    s.submit(&m);
+    for _ in 0..4 {
+        s.submit(&m);
+    }
+    "abroad".clone_into(&mut s.draft_mut().export.service_place);
+    s.submit(&m);
+    assert_eq!(s.focus(), Field::Export(ExportField::ServicePlace));
+    assert_eq!(
+        s.error_text(),
+        Some(
+            "Service place of supply \"abroad\": type Outside India or In India (where IGST Act \
+             s.13 puts it)."
+        )
+    );
 }

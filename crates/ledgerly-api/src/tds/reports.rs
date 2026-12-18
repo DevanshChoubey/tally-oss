@@ -15,7 +15,7 @@
 
 use ledgerly_core::{Date, LedgerId, Month, Outcome, Paise, Rate, VoucherId};
 use ledgerly_tds::{
-    DeducteeType, NonResidentIncome, RateBasis, Regime, TcsNature, TdsNature, regime_for,
+    DeducteeType, NonResidentIncome, RateBasis, Regime, TcsAbroad, TcsNature, TdsNature, regime_for,
 };
 use serde::Serialize;
 
@@ -106,6 +106,9 @@ pub struct DeducteeRow {
     pub challan: Option<ChallanRef>,
     /// For a sum to a non-resident (Form 27Q or Form 144): what its s.195 working held.
     pub abroad: Option<AbroadDetail>,
+    /// For TCS on a sale to a buyer outside India: the split of `tax` its working held. `None`
+    /// for a buyer in India, and for a working made before the split was built.
+    pub tcs_abroad: Option<TcsAbroad>,
 }
 
 /// What a row to a non-resident carries besides a resident's row.
@@ -350,6 +353,7 @@ impl Api {
                         w.certificate,
                         amount,
                         w.total_tax,
+                        None,
                     )
                 }),
                 TaxKind::Tcs => stored_tcs_working(v).and_then(Result::ok).map(|w| {
@@ -361,6 +365,7 @@ impl Api {
                         w.certificate,
                         Ok(w.base),
                         w.tax,
+                        w.abroad,
                     )
                 }),
             };
@@ -372,6 +377,7 @@ impl Api {
                 certificate,
                 amount,
                 tax_amount,
+                tcs_abroad,
             )) = row
             else {
                 uncertain.push(format!(
@@ -435,6 +441,7 @@ impl Api {
                 tax: tax_amount,
                 challan,
                 abroad: abroad_detail,
+                tcs_abroad,
             });
         }
 

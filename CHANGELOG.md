@@ -9,6 +9,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **GST engine work without screens yet** (round s68): the set-off takes the electronic credit
+  ledger's opening balance and applies Rule 86B with its exceptions as answers; credit re-availed
+  under Rule 37(2) and the yearly recomputation of Rule 42(2) are worked out; the self-invoice
+  (Rule 46) and payment voucher (Rule 52) of a reverse-charge purchase can be printed through the
+  API.
+- **TCS on a sale to a buyer outside India** (round s68) now adds the surcharge and the 4% cess; it
+  was collected at the section's rate alone. The sale is refused until the buyer's surcharge
+  answer for the year is recorded (`ledgerly tds`; no screen yet). Save earlier sales to such
+  buyers again to correct them.
+- **Deemed exports** (round s67): a sales ledger's nature of transaction can be Deemed Exports
+  Taxable or Intrastate Deemed Exports Taxable; a sale through it to a regular registered buyer
+  is a deemed export (GSTR-1 B2B type Deemed Exp). The import reads both natures.
+- **Last year of the step-by-step import** (round s67): books that begin before the current
+  financial year can end a step-by-step import at an earlier year's 31 March, chosen with Left
+  and Right on the choose step; vouchers after it are left out.
+- **Exports of services** (round s67): a service sold to a buyer outside India is an export of
+  services when the sale says its place of supply under IGST Act s.13 is outside India ("Service
+  place of supply" on the sales invoice). It is zero-rated like an export of goods, with IGST or
+  under LUT as the sales ledger's Exports nature says, and goes to GSTR-1 table 6A and the
+  e-invoice (EXPWP or EXPWOP) without a shipping bill. Left blank or In India, the sale is refused
+  with the reason.
 - **GSTR-3B payment of tax with reverse-charge purchases** (round s66): a month with purchases
   under reverse charge now shows table 6.1. Their tax (3.1(d)) is a row of its own, paid in cash
   only, and their credit (4(A)(3)) is used with the credit accepted in IMS. Reverse-charge records

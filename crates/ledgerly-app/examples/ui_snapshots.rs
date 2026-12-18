@@ -308,6 +308,16 @@ fn blank_inventory_company_file(dir: &Path) -> Api {
     blank_company_with(dir, &company)
 }
 
+/// [`blank_company_file`] with books (and the first financial year) from 1 April 2025.
+fn blank_2025_company_file(dir: &Path) -> Api {
+    let company = Company {
+        fy_start: date!(2025 - 04 - 01),
+        books_begin: date!(2025 - 04 - 01),
+        ..traders()
+    };
+    blank_company_with(dir, &company)
+}
+
 fn blank_company_with(dir: &Path, company: &Company) -> Api {
     // On the screens' clock (21 Nov 2026), not the epoch: an import forms its period from the
     // books' beginning to the end of the current financial year.
@@ -664,6 +674,12 @@ enum Fixture {
     /// The sample company with an overseas buyer, Pacific Imports, under Sundry Debtors: the
     /// mock's `sales-invoice.export`.
     GodavariExport,
+    /// [`Fixture::GodavariExport`] with a service, "Irrigation design consultancy, per day" (SAC
+    /// 9983, 18 per cent, unit day): the mock's `sales-invoice.export-service` (round s67).
+    GodavariExportService,
+    /// The sample company with a sales ledger whose nature of transaction is Deemed Exports
+    /// Taxable: the mock's `masters.deemed-export-sales-ledger` (round s67).
+    GodavariDeemed,
     /// The sample company with a transporter and a GTA freight ledger marked reverse charge: the
     /// mock's `purchase.reverse-charge`.
     GodavariRcm,
@@ -761,6 +777,9 @@ enum Fixture {
     Blank,
     /// [`Fixture::Blank`] with inventory on ([`blank_inventory_company_file`]).
     BlankInventory,
+    /// [`Fixture::Blank`] with books from 1 April 2025, a year before the current one: the
+    /// mock's `import.wizard-last-year` (round s67).
+    Blank2025,
     /// Sahyadri Hardware Stores, a company with inventory and without GST (round s27,
     /// [`plain_traders_file`]): the mock's `sales-invoice.no-gst` and `purchase.no-gst`
     /// (index.html `PLAINCO`, `PLAIN_ITEMS`).
@@ -930,6 +949,8 @@ impl Fixture {
             Fixture::GodavariBuyerNoPin => Some(godavari_buyer_no_pin_file(dir)),
             Fixture::GodavariEarlyLock => Some(godavari_early_lock_file(dir)),
             Fixture::GodavariExport => Some(godavari_export_file(dir)),
+            Fixture::GodavariExportService => Some(godavari_export_service_file(dir)),
+            Fixture::GodavariDeemed => Some(godavari_deemed_file(dir)),
             Fixture::GodavariRcm => Some(godavari_rcm_file(dir)),
             Fixture::GodavariRcmMore => Some(godavari_rcm_more_file(dir)),
             Fixture::GodavariPrintAfterSave => Some(godavari_print_after_save_file(dir)),
@@ -988,6 +1009,7 @@ impl Fixture {
             Fixture::New => Some(new_company_file(dir)),
             Fixture::Blank => Some(blank_company_file(dir)),
             Fixture::BlankInventory => Some(blank_inventory_company_file(dir)),
+            Fixture::Blank2025 => Some(blank_2025_company_file(dir)),
             Fixture::PlainTraders => Some(plain_traders_file(dir)),
             Fixture::GodavariSecured => Some(godavari_secured_file(dir, ("Meera", "meera-pass"))),
             Fixture::GodavariAuditor => Some(godavari_secured_file(dir, ("Kavya", "kavya-pass"))),
@@ -1158,6 +1180,8 @@ impl Fixture {
                     | Fixture::GodavariBuyerNoPin
                     | Fixture::GodavariEarlyLock
                     | Fixture::GodavariExport
+                    | Fixture::GodavariExportService
+                    | Fixture::GodavariDeemed
                     | Fixture::GodavariRcm
                     | Fixture::GodavariRcmMore
                     | Fixture::GodavariPrintAfterSave
@@ -1198,6 +1222,7 @@ impl Fixture {
                     | Fixture::New
                     | Fixture::Blank
                     | Fixture::BlankInventory
+                    | Fixture::Blank2025
                     | Fixture::PlainTraders
                     | Fixture::GodavariSecured
                     | Fixture::GodavariAuditor
@@ -1339,6 +1364,8 @@ impl Fixture {
             | Fixture::GodavariBuyerNoPin
             | Fixture::GodavariEarlyLock
             | Fixture::GodavariExport
+            | Fixture::GodavariExportService
+            | Fixture::GodavariDeemed
             | Fixture::GodavariRcm
             | Fixture::GodavariRcmMore
             | Fixture::GodavariPrintAfterSave
@@ -1375,6 +1402,7 @@ impl Fixture {
             | Fixture::New
             | Fixture::Blank
             | Fixture::BlankInventory
+            | Fixture::Blank2025
             | Fixture::PlainTraders
             | Fixture::GodavariTemplate
             | Fixture::GodavariStock
@@ -1722,6 +1750,34 @@ fn godavari_company_file(dir: &Path) -> Api {
 /// code US the e-invoice needs), under Sundry Debtors, and the sales ledger Export sales (LUT/Bond), whose nature of transaction
 /// is Exports – LUT/Bond (taxable at the sample Sales ledger's 18 per cent), at the next free
 /// ledger ids.
+/// The sample company with "Sales to EOU (deemed export)", a sales ledger taxable at 18 per cent
+/// whose nature of transaction is Deemed Exports Taxable (round s67).
+fn godavari_deemed_file(dir: &Path) -> Api {
+    let mut api = godavari_company_file(dir);
+    let books = match api.books() {
+        Ok(ledgerly_core::Outcome::Value(b)) => b,
+        other => panic!("no books: {other:?}"),
+    };
+    let next = books.masters.ledgers.keys().map(|id| id.0).max().unwrap() + 1;
+    let mut deemed = ledger(
+        LedgerId(next),
+        "Sales to EOU (deemed export)",
+        ReservedGroup::SalesAccounts,
+    );
+    deemed.gst = Some(GstClassification {
+        hsn: None,
+        taxability: Taxability::Taxable,
+        rate_percent: Some(Rate(Decimal::from(18))),
+        nature: Some(NatureOfTransaction::DeemedExportsTaxable),
+        reverse_charge: false,
+    });
+    match api.execute(ledgerly_api::Command::CreateLedger(deemed)) {
+        Ok(ledgerly_core::Outcome::Value(_)) => {}
+        other => panic!("the ledger was not created: {other:?}"),
+    }
+    api
+}
+
 fn godavari_export_file(dir: &Path) -> Api {
     let mut api = godavari_company_file(dir);
     let books = match api.books() {
@@ -1764,6 +1820,39 @@ fn godavari_export_file(dir: &Path) -> Api {
             other => panic!("the ledger was not created: {other:?}"),
         }
     }
+    api
+}
+
+/// [`godavari_export_file`] with the mock's export-service item: "Irrigation design consultancy,
+/// per day", SAC 9983, taxable at 18 per cent, in a new unit "day" (UQC OTH), at the next free
+/// ids.
+fn godavari_export_service_file(dir: &Path) -> Api {
+    let mut api = godavari_export_file(dir);
+    let books = match api.books() {
+        Ok(ledgerly_core::Outcome::Value(b)) => b,
+        other => panic!("no books: {other:?}"),
+    };
+    let unit_id = UnitId(books.masters.units.keys().map(|id| id.0).max().unwrap_or(0) + 1);
+    let item_id = books
+        .masters
+        .stock_items
+        .keys()
+        .map(|id| id.0)
+        .max()
+        .unwrap_or(0)
+        + 1;
+    // UQC OTH (others) so the e-invoice cell is ready, as the mock draws it.
+    let mut day = unit(unit_id, "day", "Days");
+    day.uqc = Some("OTH".to_owned());
+    run(&mut api, Command::CreateUnit(day));
+    let mut item = stock_item(
+        item_id,
+        "Irrigation design consultancy, per day",
+        unit_id,
+        18,
+    );
+    item.hsn = Some(ledgerly_core::Hsn::parse("9983").unwrap());
+    run(&mut api, Command::CreateStockItem(item));
     api
 }
 
@@ -1902,6 +1991,8 @@ fn godavari_forex_export_file(dir: &Path) -> Api {
     "18-11-2026".clone_into(&mut screen.draft_mut().export.shipping_bill_date_text);
     screen.submit(m);
     "INNSA1".clone_into(&mut screen.draft_mut().export.port_code);
+    screen.submit(m);
+    // round s67: the service place of supply, left blank for goods
     screen.submit(m);
     screen.set_item_text(0, "PVC ball valve 50 mm");
     screen.submit(m);
@@ -7103,6 +7194,12 @@ fn light_shots() -> Vec<Shot> {
             .seek("Export sales (LUT/Bond)")
             .press(&[(Key::Enter, Modifiers::COMMAND)])
             .expect_in("Masters", "Ledger", "Export sales (LUT/Bond)"),
+        // Round s67: the mock's `masters.deemed-export-sales-ledger`, altered the same way.
+        shot("masters.deemed-export-sales-ledger", &[(Key::M, NONE)])
+            .on(Fixture::GodavariDeemed)
+            .seek("Sales to EOU (deemed export)")
+            .press(&[(Key::Enter, Modifiers::COMMAND)])
+            .expect_in("Masters", "Ledger", "Sales to EOU (deemed export)"),
         // The mock's `masters.rcm-service-ledger`: GTA freight altered, its GST details with
         // "Applicable for Reverse Charge" set.
         shot("masters.rcm-service-ledger", &[(Key::M, NONE)])
@@ -8107,7 +8204,8 @@ fn light_shots() -> Vec<Shot> {
                 .type_text("18-11-2026")
                 .press(&[(Key::Enter, NONE)])
                 .type_text("INNSA1")
-                .press(&[(Key::Enter, NONE)]),
+                // round s67: the service place of supply follows, left blank for goods
+                .press(&[(Key::Enter, NONE), (Key::Enter, NONE)]),
             "PVC ball valve 50",
             "10",
             "$10 @ 82",
@@ -8332,7 +8430,8 @@ fn light_shots() -> Vec<Shot> {
                 .type_text("18-11-2026")
                 .press(&[(Key::Enter, NONE)])
                 .type_text("INNSA1")
-                .press(&[(Key::Enter, NONE)]),
+                // round s67: the service place of supply follows, left blank for goods
+                .press(&[(Key::Enter, NONE), (Key::Enter, NONE)]),
             "PVC ball valve 50",
             "10",
             "$10 @ 82",
@@ -9411,10 +9510,35 @@ fn light_shots() -> Vec<Shot> {
                 .type_text("21-11-2026")
                 .press(&[(Key::Enter, NONE)])
                 .type_text("INNSA1")
-                .press(&[(Key::Enter, NONE)]),
+                // round s67: the service place of supply follows, left blank for goods
+                .press(&[(Key::Enter, NONE), (Key::Enter, NONE)]),
             "Drip lateral",
             "25",
             "3850",
+        )
+        .press(&[(Key::Enter, NONE)])
+        .expect("Sales invoice", None),
+        // The mock's `sales-invoice.export-service` (round s67): a service to Pacific Imports
+        // under LUT, no shipping bill or port, the service place of supply typed "outside" and
+        // written Outside India, then 5 days at 12,000.00; the engine charges no IGST.
+        invoice_line(
+            shot("sales-invoice.export-service", &[(Key::F8, NONE)])
+                .on(Fixture::GodavariExportService)
+                .type_text("Pacific")
+                .press(&[(Key::Enter, NONE)])
+                .type_text("Export sales")
+                .press(&[
+                    (Key::Enter, NONE),
+                    (Key::Enter, NONE),
+                    (Key::Enter, NONE),
+                    (Key::Enter, NONE),
+                    (Key::Enter, NONE),
+                ])
+                .type_text("outside")
+                .press(&[(Key::Enter, NONE)]),
+            "Irrigation design",
+            "5",
+            "12000",
         )
         .press(&[(Key::Enter, NONE)])
         .expect("Sales invoice", None),
@@ -10299,6 +10423,19 @@ fn s13_shots() -> Vec<Shot> {
             .click_named_scrolling("Read exported file", "XML file")
             .wait(60)
             .expect_in("Import from another app", "Choose a company", "godavari-transactions.xml"),
+        // Round s67: books from 1 April 2025, so Left chooses 2025-26 as the last year and the
+        // period shown ends on 31 March 2026 (the mock's `import.wizard-last-year`).
+        shot("import.wizard-last-year", &[palette])
+            .query("Import from another app")
+            .then(&[(Key::Enter, NONE)])
+            .on(Fixture::Blank2025)
+            .click_named_scrolling("Exported XML file", "XML file")
+            .type_text(fake_export_file_path())
+            .click_named_scrolling("Read exported file", "XML file")
+            .wait(60)
+            .expect_in("Import from another app", "Choose a company", "godavari-transactions.xml")
+            .press(&[(Key::ArrowLeft, NONE)])
+            .wait(20),
         shot("import.wizard-file-imported", &[palette])
             .query("Import from another app")
             .then(&[(Key::Enter, NONE)])
