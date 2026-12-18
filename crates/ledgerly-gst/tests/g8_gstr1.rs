@@ -1049,6 +1049,35 @@ fn exports_with_and_without_payment_are_table_6a_groups() {
 }
 
 #[test]
+fn an_export_of_services_is_a_table_6a_row_without_a_shipping_bill() {
+    // provenance: derived. IGST Act s.2(6) and s.16(1)(a) (CBIC tax information portal, read
+    // 2026-12-09): a service to a recipient outside India whose voucher states its s.13 place of
+    // supply outside India is an export of services, zero-rated, reported in 6A as an export.
+    // A service has no shipping bill or port, so none is written. Under LUT: IGST 0, value
+    // 1,000,000; the HSN summary (Table 12) carries the SAC 9983.
+    let mut v = zero_rated_sale(1, "EXP-S1", OVERSEAS, "under_lut");
+    v.rare.extra.insert(
+        ledgerly_gst::classify::EXPORT_SERVICE_PLACE_KEY.to_owned(),
+        "outside_india".to_owned(),
+    );
+    let mut b = zero_rated_books(vec![v]);
+    if let Some(item) = b.masters.stock_items.get_mut(&ITEM) {
+        item.hsn = Some(Hsn::parse("9983").unwrap());
+    }
+    let (r, buckets) = build(&b, &full_pack());
+    assert_eq!(bucket_of(&buckets, 1).bucket, Bucket::Ready);
+    let group = r.exp.first().unwrap();
+    assert!(!group.with_payment);
+    let inv = group.invoices.first().unwrap();
+    assert_eq!(inv.num, "EXP-S1");
+    assert_eq!(inv.value, paise(1_000_000));
+    assert_eq!(inv.port_code, None);
+    assert_eq!(inv.shipping_bill, None);
+    assert_eq!(inv.items.first().unwrap().igst, Paise::ZERO);
+    assert_eq!(r.hsn.first().unwrap().hsn.as_str(), "9983");
+}
+
+#[test]
 fn an_export_carries_the_port_code_and_shipping_bill_the_sale_records() {
     // provenance: derived. The GSTN manual cited above: the 6A Exports tile takes the port code
     // and the shipping bill (number and date) of an export invoice. The sale records them under

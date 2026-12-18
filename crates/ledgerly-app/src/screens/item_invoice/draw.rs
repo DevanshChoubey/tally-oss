@@ -229,6 +229,7 @@ fn export_spec(field: ExportField) -> (&'static str, &'static str, &'static str)
         ExportField::ShippingBillNo => ("ship-bill", "Shipping bill no.", ""),
         ExportField::ShippingBillDate => ("ship-date", "Shipping bill date", "dd-mm-yyyy"),
         ExportField::PortCode => ("port", "Port code", ""),
+        ExportField::ServicePlace => ("service-place", "Service place of supply", ""),
     }
 }
 
@@ -1240,6 +1241,18 @@ impl ItemInvoiceScreen {
                                     )
                                 {
                                     sheet::hint(ui, port);
+                                }
+                                // Round s67 (mock `sales-invoice.export-service`).
+                                if field == ExportField::ServicePlace {
+                                    let said = if matches!(
+                                        self.draft.export.service_place(),
+                                        Ok(Some("outside_india"))
+                                    ) {
+                                        "IGST Act s.13 puts it outside India: an export of services"
+                                    } else {
+                                        "Outside India or In India · read for a service line"
+                                    };
+                                    sheet::hint(ui, &crate::i18n::lit(said));
                                 }
                             },
                         );

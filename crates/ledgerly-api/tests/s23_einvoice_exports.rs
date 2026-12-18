@@ -438,6 +438,43 @@ fn an_export_with_payment_is_expwp_with_igst() {
     assert_eq!(v["BuyerDtls"]["Gstin"], "URP");
 }
 
+// provenance: derived. IGST Act s.2(6) and s.16(1)(a) (CBIC tax information portal, read
+// 2026-12-09): a service whose voucher states its s.13 place of supply outside India is an export
+// of services, so the supply type is EXPWOP under LUT; the e-invoice schema (EINVOICE_SCHEMA.xlsx
+// on the IRP's page, read 2026-11-27) marks a service line IsServc "Y" (SAC 9983), keeps the
+// export buyer URP with state and place of supply 96, and leaves every ExpDtls field optional, so
+// a service with no shipping bill sends none (as the goods export above). IGST 0.00 at 18%, value
+// 10,000.00. Without the statement the e-invoice is refused, as voucher tax refuses it.
+#[test]
+fn an_export_of_services_under_lut_is_expwop_with_a_service_line() {
+    let (_dir, mut api) = books();
+    let mut service = widget();
+    service.hsn = Some(ledgerly_core::Hsn::parse("9983").unwrap());
+    ok(api.execute(Command::AlterStockItem(service)));
+    let mut draft = sale(OVERSEAS, None, "under_lut");
+    draft.rare.extra.insert(
+        ledgerly_api::EXPORT_SERVICE_PLACE_KEY.to_owned(),
+        "outside_india".to_owned(),
+    );
+    let id = save_note(&mut api, "EX/0101", draft);
+    let v = json_of(&api, id);
+    assert_eq!(v["TranDtls"]["SupTyp"], "EXPWOP");
+    assert_eq!(v["BuyerDtls"]["Gstin"], "URP");
+    assert_eq!(v["BuyerDtls"]["Pos"], "96");
+    assert_eq!(v["ItemList"][0]["IsServc"], "Y");
+    assert_eq!(v["ItemList"][0]["HsnCd"], "9983");
+    assert_eq!(v["ItemList"][0]["IgstAmt"], 0.0);
+    assert_eq!(v["ValDtls"]["TotInvVal"], 10_000.0);
+    assert!(
+        v.get("ExpDtls").is_none(),
+        "no shipping bill or port was given"
+    );
+    match api.invoice_gst(&sale(OVERSEAS, None, "under_lut")) {
+        Ok(Outcome::Unsupported(u)) => assert!(u.reason.contains("s.13"), "{}", u.reason),
+        other => panic!("expected unsupported, got {other:?}"),
+    }
+}
+
 // provenance: derived (module docs): an SEZ unit with payment is SEZWP, IGST 1,800.00; the unit
 // keeps its GSTIN and state 27, the place of supply 27.
 #[test]

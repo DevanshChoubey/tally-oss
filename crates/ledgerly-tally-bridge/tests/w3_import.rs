@@ -20,7 +20,7 @@ use ledgerly_model::seed_voucher_types::default_voucher_types;
 use ledgerly_model::{BaseVoucherKind, MasterSnapshot};
 use ledgerly_store::Event;
 use ledgerly_tally_bridge::import::{
-    ImportError, import_company, import_export_file, import_range,
+    ImportError, import_company, import_export_file, import_range, import_range_through,
 };
 use ledgerly_tally_bridge::pull::{MANIFEST_FILE, PullError};
 use ledgerly_tally_bridge::{TallyTransport, TransportError};
@@ -217,6 +217,48 @@ fn import_range_refuses_books_that_begin_after_the_year_end() {
         import_range(d(2030, Month::April, 1), d(2026, Month::November, 21)),
         Err(ImportError::DateRange)
     );
+}
+
+#[test]
+fn import_range_through_an_earlier_last_year_ends_on_its_31_march() {
+    // provenance: derived — the financial year runs 1 April to 31 March. Books from 1 April 2024,
+    // today 21 November 2026 (FY 2026-27): last year 2025-26 gives 1 April 2024 to 31 March 2026;
+    // none chosen gives the whole range to 31 March 2027, as `import_range`.
+    let begin = d(2024, Month::April, 1);
+    let today = d(2026, Month::November, 21);
+    assert_eq!(
+        import_range_through(begin, today, Some(d(2026, Month::March, 31))).unwrap(),
+        Period::new(begin, d(2026, Month::March, 31)).unwrap()
+    );
+    assert_eq!(
+        import_range_through(begin, today, None).unwrap(),
+        import_range(begin, today).unwrap()
+    );
+    // the current year's own end is the whole range
+    assert_eq!(
+        import_range_through(begin, today, Some(d(2027, Month::March, 31))).unwrap(),
+        import_range(begin, today).unwrap()
+    );
+}
+
+#[test]
+fn import_range_through_refuses_a_later_year_a_year_before_the_books_or_another_day() {
+    // provenance: derived — a last year after the current one has vouchers not yet entered; one
+    // ending before the books begin has none of their days; a day other than 31 March is not the
+    // end of a financial year. Each is refused, never moved to a year that fits.
+    let begin = d(2025, Month::April, 1);
+    let today = d(2026, Month::November, 21);
+    for last in [
+        d(2028, Month::March, 31),
+        d(2025, Month::March, 31),
+        d(2026, Month::June, 30),
+    ] {
+        assert_eq!(
+            import_range_through(begin, today, Some(last)),
+            Err(ImportError::LastYear { last }),
+            "{last}"
+        );
+    }
 }
 
 #[test]

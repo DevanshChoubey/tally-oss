@@ -111,8 +111,8 @@ pub use bank_voucher::BankLineVoucher;
 pub use command::{Command, CommandResult, CreatedId, CurrencyCommand};
 pub use composition::{cmp08_text, composition_category_from_stored, composition_category_stored};
 pub use einvoice::{
-    EXPORT_COUNTRY_CODE_KEY, EXPORT_PORT_CODE_KEY, EXPORT_SHIPPING_BILL_DATE_KEY,
-    EXPORT_SHIPPING_BILL_NO_KEY,
+    EXPORT_COUNTRY_CODE_KEY, EXPORT_PORT_CODE_KEY, EXPORT_SERVICE_PLACE_KEY,
+    EXPORT_SHIPPING_BILL_DATE_KEY, EXPORT_SHIPPING_BILL_NO_KEY,
 };
 pub use einvoice_export::{EInvoiceExportResult, EInvoiceExportRow};
 pub use einvoice_irn::{

@@ -166,8 +166,9 @@ pub struct GstClassification {
     pub reverse_charge: bool,
 }
 
-/// The nature of transaction set on a sales ledger for exports and supplies to an SEZ: it carries
-/// the supplier's IGST Act s.16(3) choice of paying IGST or supplying under bond or LUT. The labels
+/// The nature of transaction set on a sales ledger for exports, supplies to an SEZ and deemed
+/// exports: it carries the supplier's IGST Act s.16(3) choice of paying IGST or supplying under
+/// bond or LUT, or the declaration of a deemed export (CGST Act s.147). The labels
 /// are the accounting product's (help.tallysolutions.com/tally-prime/gstr-1/india-gst-data-capturing-in-gstr-1-e-return-tally/
 /// and help.tallysolutions.com/supplies-to-sez-gst/, read 2026-11-29).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
@@ -183,6 +184,13 @@ pub enum NatureOfTransaction {
     SalesToSezTaxable,
     /// "Sales to SEZ – LUT/Bond": a supply to an SEZ under bond or LUT, without IGST.
     SalesToSezLutBond,
+    /// "Deemed Exports Taxable": a deemed export (CGST Act s.147) to a registered person, tax
+    /// paid; GSTR-1 shows it as a B2B invoice of type "Deemed Exp" (round s67; the product's
+    /// GSTR-1 page, read 2026-12-09). The taxes follow the place of supply.
+    DeemedExportsTaxable,
+    /// "Intrastate Deemed Exports Taxable": as [`NatureOfTransaction::DeemedExportsTaxable`]; the
+    /// product's label for one within the State. The taxes follow the place of supply here too.
+    IntrastateDeemedExportsTaxable,
 }
 
 /// GST taxability of a supply.

@@ -347,15 +347,16 @@ fn the_live_pull_reads_a_ledgers_gst_details_and_notes_an_unknown_nature() {
                 "Taxable",
                 "18",
                 &format!(
-                    "{NO}<GSTNATUREOFTRANSACTION>Deemed Exports Taxable</GSTNATUREOFTRANSACTION>"
+                    "{NO}<GSTNATUREOFTRANSACTION>Deemed Exports Exempt</GSTNATUREOFTRANSACTION>"
                 )
             )
         ),
         stock_items: String::new(),
     };
     let summary = committed(api.import_tally_with(&export, "Test Traders", &CancelToken::new()));
-    // derived: Taxable at IGST 18%; "Deemed Exports Taxable" is not one of the five natures the
-    // books hold, so it is left out (a sale asks the choice) and the pull says so.
+    // derived: Taxable at IGST 18%; "Deemed Exports Exempt" is not one of the natures the books
+    // hold, so it is left out (a sale asks the choice) and the pull says so. (Round s67: this
+    // used "Deemed Exports Taxable", which the books now hold; see the next test.)
     let got = ledger(&books(&api), "Deemed Sales")
         .gst
         .expect("GST details");
@@ -365,7 +366,59 @@ fn the_live_pull_reads_a_ledgers_gst_details_and_notes_an_unknown_nature() {
         summary
             .warnings
             .iter()
-            .any(|w| w.contains("Deemed Exports Taxable")),
+            .any(|w| w.contains("Deemed Exports Exempt")),
+        "{:?}",
+        summary.warnings
+    );
+}
+
+#[test]
+fn the_live_pull_reads_the_deemed_exports_natures() {
+    // provenance: derived — round s67: the books hold "Deemed Exports Taxable" and "Intrastate
+    // Deemed Exports Taxable", the product's labels
+    // (help.tallysolutions.com/tally-prime/gstr-1/india-gst-data-capturing-in-gstr-1-e-return-tally/,
+    // read 2026-12-09), so each ledger keeps its nature and nothing is noted about it.
+    let (_dir, mut api) = live_setup();
+    let one = |name: &str, guid: &str, nature: &str| {
+        format!(
+            "<LEDGER NAME=\"{name}\" RESERVEDNAME=\"\"><GUID>{guid}</GUID>\
+             <ALTERID>11</ALTERID><NAME>{name}</NAME><PARENT>Sales Accounts</PARENT>\
+             <OPENINGBALANCE>0</OPENINGBALANCE>{}</LEDGER>",
+            details(
+                "20260401",
+                "Taxable",
+                "18",
+                &format!("{NO}<GSTNATUREOFTRANSACTION>{nature}</GSTNATUREOFTRANSACTION>")
+            )
+        )
+    };
+    let export = Fake {
+        ledgers: format!(
+            "{}{}",
+            one("Deemed Sales", "l-deemed", "Deemed Exports Taxable"),
+            one(
+                "Deemed Sales Local",
+                "l-deemed-local",
+                "Intrastate Deemed Exports Taxable"
+            )
+        ),
+        stock_items: String::new(),
+    };
+    let summary = committed(api.import_tally_with(&export, "Test Traders", &CancelToken::new()));
+    let b = books(&api);
+    assert_eq!(
+        ledger(&b, "Deemed Sales").gst.expect("GST details").nature,
+        Some(NatureOfTransaction::DeemedExportsTaxable)
+    );
+    assert_eq!(
+        ledger(&b, "Deemed Sales Local")
+            .gst
+            .expect("GST details")
+            .nature,
+        Some(NatureOfTransaction::IntrastateDeemedExportsTaxable)
+    );
+    assert!(
+        !summary.warnings.iter().any(|w| w.contains("Deemed")),
         "{:?}",
         summary.warnings
     );

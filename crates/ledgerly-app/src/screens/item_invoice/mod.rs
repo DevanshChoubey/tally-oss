@@ -272,6 +272,15 @@ pub enum InvoiceError {
         /// How many characters it has.
         chars: usize,
     },
+    /// The service place of supply is neither Outside India nor In India.
+    #[error(
+        "Service place of supply \"{text}\": type Outside India or In India (where IGST Act s.13 \
+         puts it)."
+    )]
+    ServicePlace {
+        /// The text as typed.
+        text: String,
+    },
     /// A bill reference is wrong.
     #[error("bill reference {line}: {reason}")]
     Bill {

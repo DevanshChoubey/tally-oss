@@ -110,6 +110,10 @@ pub struct Api {
     bill_ocr: Option<std::sync::Arc<dyn ledgerly_assist::ocr_models::BillOcr>>,
     /// Security control and the signed-in user (S23, `users.rs`).
     pub(crate) session: crate::users::Session,
+    /// The end (31 March) of the last financial year the step-by-step import was asked to read
+    /// ([`Api::set_import_last_year`], round s67); `None` reads to the end of the current one.
+    /// Kept for this session only: the import and the migration check that follows it use it.
+    pub(crate) import_last_year: Option<Date>,
 }
 
 /// The state of the books cache.
@@ -166,6 +170,7 @@ impl Api {
             key_vault: None,
             cloud_transport: None,
             bill_ocr: None,
+            import_last_year: None,
             session: crate::users::Session::default(),
         };
         api.reload()?;
@@ -227,6 +232,7 @@ impl Api {
             key_vault: None,
             cloud_transport: None,
             bill_ocr: None,
+            import_last_year: None,
             session: crate::users::Session::default(),
         };
         api.reload()?;
