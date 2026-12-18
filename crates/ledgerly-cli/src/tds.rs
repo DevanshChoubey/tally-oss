@@ -15,7 +15,7 @@ use clap::{Args, Subcommand, ValueEnum};
 use ledgerly_api::tds::TaxKind;
 use ledgerly_api::tds::masters::{
     DeductorDetails, DeductorIncomeTax, GoodsCertificate, GovernmentDetails, NatureCertificate,
-    ReceiptCollection, StatementContact, TcsLedgerRole, TdsLedgerRole,
+    ReceiptCollection, StatementContact, TcsLedgerRole, TcsSurchargeAnswer, TdsLedgerRole,
 };
 use ledgerly_api::tds::payment::{ChallanDetails, ChequeDetails};
 use ledgerly_api::tds::reports::{Outstandings, ReturnData};
@@ -594,7 +594,8 @@ pub(crate) struct StatementArgs {
     /// tax regime.
     #[arg(long)]
     deductees_confirmed: bool,
-    /// With `--non-resident` under the 1961 Act: a challan's income-tax, surcharge and cess in
+    /// With `--non-resident` under the 1961 Act, or for a TCS statement with a buyer outside
+    /// India (Form 27EQ): a challan's income-tax, surcharge and cess in
     /// whole rupees as the challan shows them, as `PAYMENT=TAX,SURCHARGE,CESS` with the payment
     /// voucher's id (repeat for each challan).
     #[arg(long)]
@@ -658,6 +659,11 @@ pub(crate) struct LedgerArgs {
     /// in India (Form 27EQ field 32, Form 143 field 13). Kept as stored when not given.
     #[arg(long, value_enum)]
     permanent_establishment: Option<YesNo>,
+    /// For a TCS buyer whose address is outside India: the financial year, by its first calendar
+    /// year (2024 for 2024-25), that `--within-surcharge-threshold` and `--surcharge-band`
+    /// answer for (the surcharge on TCS turns on the year's amounts collected or likely to be).
+    #[arg(long)]
+    surcharge_year: Option<i32>,
     /// For a deductee whose address is outside India (s.195; 2025 s.393(2) Sl. 17): the kind of
     /// income its sums are. Kept as stored when not given.
     #[arg(long, value_enum)]
@@ -1450,6 +1456,34 @@ fn tcs_role(
     })
 }
 
+/// A TCS buyer's surcharge answer for a year, from `--surcharge-year`,
+/// `--within-surcharge-threshold` and `--surcharge-band`.
+fn tcs_surcharge_flags(a: &LedgerArgs) -> Result<Option<(i32, TcsSurchargeAnswer)>, ExitCode> {
+    let Some(year) = a.surcharge_year else {
+        return if a.surcharge_band.is_some() {
+            Err(refuse(
+                "--surcharge-band",
+                "give the year with --surcharge-year",
+            ))
+        } else {
+            Ok(None)
+        };
+    };
+    let Some(within) = a.within_surcharge_threshold else {
+        return Err(refuse(
+            "--surcharge-year",
+            "give --within-surcharge-threshold yes or no for that year",
+        ));
+    };
+    Ok(Some((
+        year,
+        TcsSurchargeAnswer {
+            within_surcharge_threshold: within.yes(),
+            past_threshold: a.surcharge_band.map(SurchargeBandFlag::band),
+        },
+    )))
+}
+
 fn ledger(a: &LedgerArgs) -> anyhow::Result<ExitCode> {
     let mut api = open_company_for_changes(&a.file)?;
     let books = take!(books(&api)?);
@@ -1483,6 +1517,13 @@ fn ledger(a: &LedgerArgs) -> anyhow::Result<ExitCode> {
             take!(api.set_tcs_ledger_role(id, role.as_ref())?);
             if let Some(answer) = a.permanent_establishment {
                 take!(api.set_tcs_permanent_establishment(id, Some(answer.yes()))?);
+            }
+            match tcs_surcharge_flags(a) {
+                Ok(Some((year, answer))) => {
+                    take!(api.set_tcs_surcharge_answer(id, year, Some(answer))?);
+                }
+                Ok(None) => {}
+                Err(code) => return Ok(code),
             }
         }
     }
@@ -1537,6 +1578,22 @@ fn ledgers(a: &TaxArgs) -> anyhow::Result<ExitCode> {
         TaxFlag::Tcs => {
             for (id, role) in api.tcs_ledger_roles()? {
                 print_tcs_role(&ledger_name(&books, id), role);
+            }
+            for (id, years) in api.tcs_surcharge_answers()? {
+                for (year, a) in years {
+                    let band = a
+                        .past_threshold
+                        .map_or(String::new(), |b| format!(" {b:?}"));
+                    let within = if a.within_surcharge_threshold {
+                        "yes"
+                    } else {
+                        "no"
+                    };
+                    println!(
+                        "{}\tsurcharge {year}\twithin threshold {within}{band}",
+                        ledger_name(&books, id)
+                    );
+                }
             }
             for (id, answer) in api.tcs_permanent_establishments()? {
                 let word = if answer { "yes" } else { "no" };

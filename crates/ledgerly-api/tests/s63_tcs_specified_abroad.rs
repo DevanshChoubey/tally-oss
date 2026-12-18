@@ -21,6 +21,7 @@
 
 mod s25_tds_fixture;
 
+use ledgerly_api::tds::masters::TcsSurchargeAnswer;
 use ledgerly_api::{Api, Command};
 use ledgerly_core::{Outcome, SignedAmount};
 use ledgerly_model::{BaseVoucherKind, Voucher};
@@ -100,11 +101,24 @@ fn a_buyer_whose_country_is_not_on_the_list_answered_specified_is_refused() {
     refused_for_permanent_establishment(tax(&api, date!(2023 - 08 - 01)));
 }
 
-/// Control.
+/// Control, corrected in round s68: this expected Rs 1,000 (the rate alone), which left out the
+/// 4% Health and Education Cess a non-resident buyer owes on tax collected (Finance Act 2023
+/// s.2(12) and its proviso, which leaves out only a domestic company or a resident; read
+/// 2026-12-18 at wm.incometaxindia.gov.in/w/section-2-132). Scrap 1% of Rs 1,00,000 = 1,000.00;
+/// within Rs 50 lakh no surcharge; cess 4% of 1,000.00 = 40.00; total 1,040.00.
 #[test]
-fn a_buyer_outside_india_answered_not_specified_is_collected_at_the_rate() {
-    let (_dir, api) = file("United Arab Emirates", 2023, false);
-    assert_eq!(tax(&api, date!(2023 - 08 - 01)), Outcome::Value(rs(1_000)));
+fn a_buyer_outside_india_answered_not_specified_is_collected_at_the_rate_with_cess() {
+    let (_dir, mut api) = file("United Arab Emirates", 2023, false);
+    api.set_tcs_surcharge_answer(
+        SCRAP_BUYER,
+        2023,
+        Some(TcsSurchargeAnswer {
+            within_surcharge_threshold: true,
+            past_threshold: None,
+        }),
+    )
+    .unwrap();
+    assert_eq!(tax(&api, date!(2023 - 08 - 01)), Outcome::Value(rs(1_040)));
 }
 
 /// Control.

@@ -599,6 +599,11 @@ fn statement_row(
         certificate: r.certificate.clone(),
         non_resident,
         permanent_establishment,
+        collected_split: r.tcs_abroad.as_ref().map(|a| ChallanSplit {
+            income_tax: a.income_tax,
+            surcharge: a.surcharge,
+            cess: a.cess,
+        }),
         opted_out: r.party.is_some_and(|p| options.opted_out.contains(&p)),
         abroad,
     })

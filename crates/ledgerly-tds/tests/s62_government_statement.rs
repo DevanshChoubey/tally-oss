@@ -114,6 +114,7 @@ fn row(section: &str, d: time::Date) -> StatementRow {
         certificate: None,
         non_resident: false,
         permanent_establishment: None,
+        collected_split: None,
         opted_out: false,
         abroad: None,
     }
