@@ -343,6 +343,29 @@ fn bill_link_refusal(
     }
 }
 
+/// Why `pay` is not a payment voucher in the books, or `None` when it is. A post-dated payment is
+/// refused: the books cannot say whether it has been made.
+fn payment_refusal(books: &Books, pay: &Voucher) -> Option<&'static str> {
+    let is_payment = books
+        .masters
+        .voucher_types
+        .get(&pay.type_id)
+        .is_some_and(|t| t.base == BaseVoucherKind::Payment);
+    if !is_payment {
+        return Some("the payment is not a payment voucher");
+    }
+    match pay.status {
+        VoucherStatus::Regular => None,
+        VoucherStatus::Optional => {
+            Some("the payment is an optional voucher, which is not in the books")
+        }
+        VoucherStatus::Cancelled => Some("the payment is cancelled"),
+        VoucherStatus::PostDated => {
+            Some("the payment is post-dated; the books cannot say whether it has been made")
+        }
+    }
+}
+
 fn render(
     page: &ReportPage,
     setup: &PrintSetup,
@@ -439,34 +462,8 @@ impl Api {
             .vouchers
             .get(&payment)
             .ok_or(ApiError::UnknownVoucher { id: payment.0 })?;
-        let is_payment = books
-            .masters
-            .voucher_types
-            .get(&pay.type_id)
-            .is_some_and(|t| t.base == BaseVoucherKind::Payment);
-        if !is_payment {
-            return Ok(Outcome::unsupported(
-                WHAT,
-                "the payment is not a payment voucher",
-            ));
-        }
-        match pay.status {
-            VoucherStatus::Regular => {}
-            VoucherStatus::Optional => {
-                return Ok(Outcome::unsupported(
-                    WHAT,
-                    "the payment is an optional voucher, which is not in the books",
-                ));
-            }
-            VoucherStatus::Cancelled => {
-                return Ok(Outcome::unsupported(WHAT, "the payment is cancelled"));
-            }
-            VoucherStatus::PostDated => {
-                return Ok(Outcome::unsupported(
-                    WHAT,
-                    "the payment is post-dated; the books cannot say whether it has been made",
-                ));
-            }
+        if let Some(reason) = payment_refusal(books, pay) {
+            return Ok(Outcome::unsupported(WHAT, reason));
         }
         let Some(supplier) = v.party else {
             return Ok(Outcome::unsupported(

@@ -65,7 +65,7 @@ use time::Duration;
 use time::macros::date;
 
 use crate::compute::{LineSource, TaxHeads, TaxTotals};
-use crate::rcm::RcmPayable;
+use crate::rcm::{RcmLine, RcmPayable};
 
 /// The day Rule 47A comes into force (Notification 20/2024-CT).
 const RULE_47A_FROM: Date = date!(2024 - 11 - 01);
@@ -312,50 +312,71 @@ struct Gathered {
     place: StateCode,
 }
 
-/// Collects the particulars both documents share, or the list of what is missing.
-fn gather(input: &DocumentInputs<'_>, item_particulars: bool) -> Result<Gathered, Vec<String>> {
-    let mut missing: Vec<String> = Vec::new();
-    // Supplier.
+/// The supplier's particulars as far as the books hold them.
+struct SupplierPart {
+    name: String,
+    address: Option<String>,
+    gstin: Option<String>,
+    registration: Option<RegistrationType>,
+}
+
+/// The recipient's (the company's) particulars as far as the books hold them.
+struct RecipientPart {
+    name: String,
+    address: Option<String>,
+    gstin: Option<String>,
+}
+
+/// Reads the supplier from the voucher's party ledger, adding what is missing to `missing`.
+fn gather_supplier(input: &DocumentInputs<'_>, missing: &mut Vec<String>) -> SupplierPart {
     let ledger = input
         .voucher
         .party
         .and_then(|id| input.masters.ledgers.get(&id));
     let details: Option<&PartyDetails> = ledger.and_then(|l| l.party.as_ref());
-    let supplier_name = ledger.map(|l| l.name.trim().to_owned()).unwrap_or_default();
-    if supplier_name.is_empty() {
+    let name = ledger.map(|l| l.name.trim().to_owned()).unwrap_or_default();
+    if name.is_empty() {
         missing.push("the supplier's name (the voucher has no party ledger)".to_owned());
     }
-    let supplier_address = details.and_then(|d| address_text(&d.address));
-    if supplier_address.is_none() {
+    let address = details.and_then(|d| address_text(&d.address));
+    if address.is_none() {
         missing.push("the supplier's address".to_owned());
     }
     let registration = details.map(|d| d.registration);
-    let supplier_gstin = details
+    let gstin = details
         .and_then(|d| d.gstin.as_ref())
         .map(ToString::to_string);
-    if registration == Some(RegistrationType::Regular) && supplier_gstin.is_none() {
+    if registration == Some(RegistrationType::Regular) && gstin.is_none() {
         missing.push("the supplier's GSTIN (registered, but none is recorded)".to_owned());
     }
     if registration.is_none() {
         missing.push("the supplier's registration type".to_owned());
     }
-    // Recipient.
-    let company = input.company;
-    let recipient_name = company
+    SupplierPart {
+        name,
+        address,
+        gstin,
+        registration,
+    }
+}
+
+/// Reads the recipient from the company, adding what is missing to `missing`.
+fn gather_recipient(company: &Company, missing: &mut Vec<String>) -> RecipientPart {
+    let name = company
         .mailing_name
         .as_deref()
         .map(str::trim)
         .filter(|n| !n.is_empty())
         .unwrap_or_else(|| company.name.trim())
         .to_owned();
-    if recipient_name.is_empty() {
+    if name.is_empty() {
         missing.push("the company's name".to_owned());
     }
-    let recipient_address = address_text(&company.address);
-    if recipient_address.is_none() {
+    let address = address_text(&company.address);
+    if address.is_none() {
         missing.push("the company's address".to_owned());
     }
-    let recipient_gstin = match company.registrations.as_slice() {
+    let gstin = match company.registrations.as_slice() {
         [one] => Some(one.gstin.to_string()),
         [] => {
             missing.push("the company's GSTIN".to_owned());
@@ -368,83 +389,115 @@ fn gather(input: &DocumentInputs<'_>, item_particulars: bool) -> Result<Gathered
             None
         }
     };
-    // Place of supply.
+    RecipientPart {
+        name,
+        address,
+        gstin,
+    }
+}
+
+/// The description, HSN/SAC and quantity of the line a working line came from.
+fn line_source_parts(
+    input: &DocumentInputs<'_>,
+    source: LineSource,
+    item_particulars: bool,
+    missing: &mut Vec<String>,
+) -> (String, Option<String>, Option<String>) {
+    match source {
+        LineSource::Inventory { index } => {
+            let inv = input.voucher.inventory_lines.get(index);
+            let item = inv.and_then(|i| input.masters.stock_items.get(&i.item));
+            let name = item.map(|i| i.name.clone()).unwrap_or_default();
+            let hsn = item
+                .and_then(|i| i.hsn.as_ref())
+                .map(|h| h.as_str().to_owned());
+            let quantity = inv.and_then(|i| {
+                input
+                    .masters
+                    .units
+                    .get(&i.unit)
+                    .map(|u| format!("{} {}", i.qty.0.normalize(), u.symbol))
+            });
+            if item_particulars && quantity.is_none() {
+                missing.push(format!(
+                    "the quantity and unit of stock line {}",
+                    index.saturating_add(1)
+                ));
+            }
+            (name, hsn, quantity)
+        }
+        LineSource::Ledger { ledger } => {
+            let led = input.masters.ledgers.get(&ledger);
+            let name = led.map(|x| x.name.clone()).unwrap_or_default();
+            let hsn = led
+                .and_then(|x| x.gst.as_ref())
+                .and_then(|g| g.hsn.as_ref())
+                .map(|h| h.as_str().to_owned());
+            (name, hsn, None)
+        }
+    }
+}
+
+/// One document line from one line of the working, adding what is missing to `missing`.
+fn gather_line(
+    input: &DocumentInputs<'_>,
+    l: &RcmLine,
+    item_particulars: bool,
+    missing: &mut Vec<String>,
+) -> DocumentLine {
+    let (description, hsn_sac, quantity) =
+        line_source_parts(input, l.source, item_particulars, missing);
+    if description.trim().is_empty() {
+        missing.push("a description of a line".to_owned());
+    }
+    // Rule 46(g) and (i) ask for the HSN/SAC and the quantity; Rule 52 asks for neither.
+    if item_particulars && hsn_sac.is_none() {
+        missing.push(format!("the HSN/SAC of '{description}'"));
+    }
+    DocumentLine {
+        description,
+        hsn_sac,
+        quantity,
+        taxable: l.taxable,
+        rate_percent: l.rate_percent,
+    }
+}
+
+/// Collects the particulars both documents share, or the list of what is missing.
+fn gather(input: &DocumentInputs<'_>, item_particulars: bool) -> Result<Gathered, Vec<String>> {
+    let mut missing: Vec<String> = Vec::new();
+    let supplier = gather_supplier(input, &mut missing);
+    let recipient = gather_recipient(input.company, &mut missing);
     let place = input.voucher.place_of_supply;
     if place.is_none() {
         missing.push("the place of supply".to_owned());
     }
-    // Lines.
-    let mut lines = Vec::with_capacity(input.payable.lines.len());
-    for l in &input.payable.lines {
-        let (description, hsn, quantity) = match l.source {
-            LineSource::Inventory { index } => {
-                let inv = input.voucher.inventory_lines.get(index);
-                let item = inv.and_then(|i| input.masters.stock_items.get(&i.item));
-                let name = item.map(|i| i.name.clone()).unwrap_or_default();
-                let hsn = item
-                    .and_then(|i| i.hsn.as_ref())
-                    .map(|h| h.as_str().to_owned());
-                let quantity = inv.and_then(|i| {
-                    input
-                        .masters
-                        .units
-                        .get(&i.unit)
-                        .map(|u| format!("{} {}", i.qty.0.normalize(), u.symbol))
-                });
-                if item_particulars && quantity.is_none() {
-                    missing.push(format!(
-                        "the quantity and unit of stock line {}",
-                        index.saturating_add(1)
-                    ));
-                }
-                (name, hsn, quantity)
-            }
-            LineSource::Ledger { ledger } => {
-                let led = input.masters.ledgers.get(&ledger);
-                let name = led.map(|x| x.name.clone()).unwrap_or_default();
-                let hsn = led
-                    .and_then(|x| x.gst.as_ref())
-                    .and_then(|g| g.hsn.as_ref())
-                    .map(|h| h.as_str().to_owned());
-                (name, hsn, None)
-            }
-        };
-        if description.trim().is_empty() {
-            missing.push("a description of a line".to_owned());
-        }
-        // Rule 46(g) and (i) ask for the HSN/SAC and the quantity; Rule 52 asks for neither.
-        if item_particulars && hsn.is_none() {
-            missing.push(format!("the HSN/SAC of '{description}'"));
-        }
-        let hsn_sac = hsn;
-        lines.push(DocumentLine {
-            description,
-            hsn_sac,
-            quantity,
-            taxable: l.taxable,
-            rate_percent: l.rate_percent,
-        });
-    }
+    let lines: Vec<DocumentLine> = input
+        .payable
+        .lines
+        .iter()
+        .map(|l| gather_line(input, l, item_particulars, &mut missing))
+        .collect();
     if lines.is_empty() && missing.is_empty() {
         missing.push("any taxable line".to_owned());
     }
     match (
         missing.is_empty(),
-        supplier_address,
-        recipient_address,
-        registration,
+        supplier.address,
+        recipient.address,
+        supplier.registration,
         place,
     ) {
         (true, Some(sa), Some(ra), Some(registration), Some(place)) => Ok(Gathered {
             supplier: DocumentParty {
-                name: supplier_name,
+                name: supplier.name,
                 address: sa,
-                gstin: supplier_gstin,
+                gstin: supplier.gstin,
             },
             recipient: DocumentParty {
-                name: recipient_name,
+                name: recipient.name,
                 address: ra,
-                gstin: recipient_gstin,
+                gstin: recipient.gstin,
             },
             registration,
             lines,
