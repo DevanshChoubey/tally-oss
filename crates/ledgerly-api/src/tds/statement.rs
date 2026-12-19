@@ -255,7 +255,9 @@ impl Api {
                     None => {
                         return Ok(refused(format!(
                             "{} is not resident; whether it has a permanent establishment in \
-                             India (field 32 of Form 27EQ, field 13 of Form 143) is not recorded",
+                             India (field 32 of Form 27EQ, field 13 of Form 143) is not recorded. \
+                             Answer it in the buyer's TCS role form (TDS and TCS screen, T, \
+                             Company and ledgers tab, Enter on the buyer)",
                             r.party_name
                         )));
                     }

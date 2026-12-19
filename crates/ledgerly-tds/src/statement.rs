@@ -1183,7 +1183,8 @@ fn check_collectee_residence(form: StatementForm, r: &StatementRow) -> Result<()
             "Statement file",
             format!(
                 "{} is not resident; whether it has a permanent establishment in India is not \
-                 recorded",
+                 recorded. Answer it in the buyer's TCS role form (TDS and TCS screen, T, Company \
+                 and ledgers tab, Enter on the buyer)",
                 r.name
             ),
         ));

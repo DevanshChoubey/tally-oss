@@ -14,7 +14,7 @@ use ledgerly_api::tds::rules::{
 };
 use ledgerly_core::{Date, DrCr, Outcome, Paise};
 
-use super::fetch::{AgeKind, RoleKind, TdsData};
+use super::fetch::{AgeKind, RoleKind, RolePick, TdsData, year_label, year_of};
 use super::{Cmd, Listed, TdsFeed, TdsScreen, TdsTab, natures};
 use crate::i18n::Tr;
 use crate::screens::home::draw::{split, title};
@@ -1331,6 +1331,9 @@ impl TdsScreen {
                 );
                 if self.tax == TaxKind::Tds {
                     non_resident_lists(ui, tr, f.pick.non_resident, clicked);
+                } else {
+                    let year = year_label(year_of(self.today));
+                    tcs_abroad_lists(ui, tr, &year, f.pick, clicked);
                 }
                 ui.add_space(8.0);
                 para(ui, &kept, TEXT_META, tokens(ui).text_2);
@@ -2173,6 +2176,87 @@ fn non_resident_lists(ui: &mut Ui, tr: &Tr, now: NonResidentAnswers, clicked: &m
     }
     ui.add_space(4.0);
     para(ui, &tr.t("tds.role.nr_hint"), TEXT_META, tokens(ui).text_3);
+}
+
+/// A TCS buyer's answers for a sale to a buyer whose address is outside India, below the
+/// specified-person lists (mock `tds.tcs-role-abroad`): whether the year's sums stay within the
+/// first surcharge threshold (not answered, yes, no) and, when no, the band; and whether the
+/// buyer has a permanent establishment in India (not answered, no, yes). The first two are for
+/// the financial year `year` names. A click sends the answer; the engine reads them only for a
+/// buyer outside India.
+fn tcs_abroad_lists(ui: &mut Ui, tr: &Tr, year: &str, now: RolePick, clicked: &mut Vec<Cmd>) {
+    let within_now = now.tcs_surcharge.map(|a| a.within_surcharge_threshold);
+    let within = [None, Some(true), Some(false)];
+    let names = [
+        tr.t("tds.details.buyer_unanswered"),
+        tr.t("tds.details.buyer_yes"),
+        tr.t("tds.details.buyer_no"),
+    ];
+    let names: Vec<&str> = names.iter().map(String::as_str).collect();
+    ui.add_space(10.0);
+    let at = within.iter().position(|a| *a == within_now).unwrap_or(0);
+    if let Some(i) = plist(
+        ui,
+        &tr.tf("tds.role.tcs_within", &[("year", year)]),
+        &names,
+        at,
+    ) && let Some(a) = within.get(i)
+    {
+        clicked.push(Cmd::SetTcsWithin(*a));
+    }
+    if within_now == Some(false) {
+        ui.add_space(10.0);
+        let bands = [
+            None,
+            Some(SurchargeBand::Over50LakhTo1Crore),
+            Some(SurchargeBand::Over1CroreTo2Crore),
+            Some(SurchargeBand::Over2CroreTo10Crore),
+            Some(SurchargeBand::Over10Crore),
+        ];
+        let band_names = [
+            tr.t("tds.details.buyer_unanswered"),
+            tr.t("tds.role.nr_band_50l"),
+            tr.t("tds.role.nr_band_1cr"),
+            tr.t("tds.role.nr_band_2cr"),
+            tr.t("tds.role.nr_band_10cr"),
+        ];
+        let band_names: Vec<&str> = band_names.iter().map(String::as_str).collect();
+        let band_now = now.tcs_surcharge.and_then(|a| a.past_threshold);
+        let at = bands.iter().position(|b| *b == band_now).unwrap_or(0);
+        if let Some(i) = plist(
+            ui,
+            &tr.tf("tds.role.tcs_band", &[("year", year)]),
+            &band_names,
+            at,
+        ) && let Some(b) = bands.get(i)
+        {
+            clicked.push(Cmd::SetTcsBand(*b));
+        }
+    }
+    let establishment = [None, Some(false), Some(true)];
+    let names = [
+        tr.t("tds.details.buyer_unanswered"),
+        tr.t("tds.details.buyer_no"),
+        tr.t("tds.details.buyer_yes"),
+    ];
+    let names: Vec<&str> = names.iter().map(String::as_str).collect();
+    ui.add_space(10.0);
+    let at = establishment
+        .iter()
+        .position(|a| *a == now.permanent_establishment)
+        .unwrap_or(0);
+    if let Some(i) = plist(ui, &tr.t("tds.role.tcs_pe"), &names, at)
+        && let Some(a) = establishment.get(i)
+    {
+        clicked.push(Cmd::SetPermanentEstablishment(*a));
+    }
+    ui.add_space(4.0);
+    para(
+        ui,
+        &tr.t("tds.role.tcs_abroad_hint"),
+        TEXT_META,
+        tokens(ui).text_3,
+    );
 }
 
 /// A Government office's statement fields: its category (a list whose first choice is "Not

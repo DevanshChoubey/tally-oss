@@ -256,7 +256,8 @@ pub fn collect_tcs_abroad(
     let year_total = abroad.year_so_far.checked_add(input.amount)?;
     let rate = match surcharge_rate(
         &working.section,
-        "the buyer's TCS details",
+        "the buyer's TCS role form (TDS and TCS screen, T, Company and ledgers tab, Enter on the \
+         buyer)",
         (input.buyer, year_total),
         (abroad.within_surcharge_threshold, abroad.past_threshold),
     ) {

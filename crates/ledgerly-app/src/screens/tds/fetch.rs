@@ -3,9 +3,11 @@
 
 use std::collections::BTreeMap;
 
+use ledgerly_api::ApiError;
 use ledgerly_api::tds::TaxKind;
 use ledgerly_api::tds::masters::{
-    DeductorDetails, ReceiptCollection, TcsLedgerRole, TcsRoleChoice, TdsLedgerRole, TdsRoleChoice,
+    DeductorDetails, ReceiptCollection, TcsLedgerRole, TcsRoleChoice, TcsSurchargeAnswer,
+    TdsLedgerRole, TdsRoleChoice,
 };
 use ledgerly_api::tds::payment::{ChallanDetails, PendingDeduction, StatPayment};
 use ledgerly_api::tds::reports::{Outstandings, ReturnData};
@@ -14,7 +16,7 @@ use ledgerly_api::tds::rules::{
 };
 use ledgerly_api::tds::statement::{StatementFile, StatementOptions};
 use ledgerly_api::{Api, Command};
-use ledgerly_core::{Date, LedgerId, Outcome, Paise, VoucherId};
+use ledgerly_core::{Date, FinancialYear, LedgerId, Outcome, Paise, VoucherId};
 use ledgerly_model::seed_groups::reserved_groups;
 use ledgerly_model::{ReservedGroup, Voucher};
 use time::Month;
@@ -101,6 +103,13 @@ pub struct RolePick {
     pub non_filer_2023_24: Option<bool>,
     /// A TDS deductee's answers for a sum to a party outside India (s.195).
     pub non_resident: NonResidentAnswers,
+    /// A TCS buyer's surcharge answer for the financial year the form names (the one the
+    /// report date is in), read only for a buyer whose address is outside India; `None` when not
+    /// answered. The answers of other years are not shown and are kept.
+    pub tcs_surcharge: Option<TcsSurchargeAnswer>,
+    /// Whether a TCS buyer outside India has a permanent establishment in India (not tied to
+    /// a year); `None` when not answered.
+    pub permanent_establishment: Option<bool>,
 }
 
 /// The one financial year, by its first calendar year, whose specified-person answer the role
@@ -111,6 +120,21 @@ pub(super) const NON_FILER_YEAR: i32 = 2024;
 /// The earlier financial year, by its first calendar year, whose s.206AB or s.206CCA answer the
 /// role form asks: TDS on payments to residents and TCS are built from 1-4-2023.
 pub(super) const NON_FILER_YEAR_2023_24: i32 = 2023;
+
+/// The financial year `today` is in, by its first calendar year: the year the role form names
+/// for a TCS buyer's surcharge answer, in its label, when it opens and when it saves.
+pub(super) fn year_of(today: Date) -> i32 {
+    if u8::from(today.month()) >= 4 {
+        today.year()
+    } else {
+        today.year() - 1
+    }
+}
+
+/// The name of the financial year starting in `year`, such as `2026-27`.
+pub(super) fn year_label(year: i32) -> String {
+    FinancialYear::april(year).map_or_else(|_| year.to_string(), FinancialYear::label)
+}
 
 impl RolePick {
     fn none() -> Self {
@@ -125,6 +149,8 @@ impl RolePick {
             non_filer: None,
             non_filer_2023_24: None,
             non_resident: NonResidentAnswers::default(),
+            tcs_surcharge: None,
+            permanent_establishment: None,
         }
     }
 }
@@ -348,6 +374,7 @@ fn roles(
     api: &Api,
     tax: TaxKind,
     names: &BTreeMap<LedgerId, String>,
+    year: i32,
 ) -> Result<Vec<RoleRow>, String> {
     let mut found: BTreeMap<LedgerId, (&'static str, String, RolePick)> = match tax {
         TaxKind::Tds => api
@@ -356,12 +383,25 @@ fn roles(
             .iter()
             .map(|(id, r)| (*id, tds_role(r)))
             .collect(),
-        TaxKind::Tcs => api
-            .tcs_ledger_roles()
-            .map_err(|e| e.to_string())?
-            .iter()
-            .map(|(id, r)| (*id, tcs_role(r)))
-            .collect(),
+        TaxKind::Tcs => {
+            let surcharge = api.tcs_surcharge_answers().map_err(|e| e.to_string())?;
+            let establishments = api
+                .tcs_permanent_establishments()
+                .map_err(|e| e.to_string())?;
+            api.tcs_ledger_roles()
+                .map_err(|e| e.to_string())?
+                .iter()
+                .map(|(id, r)| {
+                    let (role, kind, mut pick) = tcs_role(r);
+                    pick.tcs_surcharge = surcharge
+                        .get(id)
+                        .and_then(|years| years.get(&year))
+                        .copied();
+                    pick.permanent_establishment = establishments.get(id).copied();
+                    (*id, (role, kind, pick))
+                })
+                .collect()
+        }
     };
     let mut rows: Vec<RoleRow> = names
         .iter()
@@ -475,7 +515,7 @@ fn gather(
             ),
             TaxKind::Tcs => None,
         },
-        roles: roles(api, tax, &names)?,
+        roles: roles(api, tax, &names, year_of(today))?,
         payments: api.stat_payments(tax).map_err(|e| e.to_string())?,
         banks,
         pending: api.pending_deductions(tax).map_err(|e| e.to_string())?,
@@ -617,72 +657,128 @@ fn tcs_choice(pick: RolePick) -> Option<TcsRoleChoice> {
     })
 }
 
+/// Why a role was not wholly saved, and whether part of it was.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) struct SaveFailure {
+    /// The engine's reason, as it gave it.
+    pub reason: String,
+    /// The ledger's role is already changed: only the answers after it were refused.
+    pub kept: bool,
+}
+
 /// Saves a ledger's role as the role form chose it; the engine keeps its certificates. `age`,
-/// for a TDS deductee, is recorded after the role.
+/// for a TDS deductee, is recorded after the role. `year` is the financial year a TCS buyer's
+/// surcharge answer is for.
+///
+/// Each call commits on its own. The role goes first: when it is refused nothing is saved. Once
+/// it is saved the books have changed, so the shell is told at once, and a later refusal reports
+/// `kept` so the screen can say the role is saved and the answer is not.
 pub(super) fn save_role(
     api: &mut Api,
     tax: TaxKind,
     ledger: LedgerId,
     pick: RolePick,
     age: Option<PayeeAge>,
-) -> Result<(), String> {
-    let out = match tax {
+    year: i32,
+) -> Result<(), SaveFailure> {
+    let nothing = |reason: String| SaveFailure {
+        reason,
+        kept: false,
+    };
+    let first = match tax {
         TaxKind::Tds => {
-            let choice = tds_choice(pick).ok_or_else(|| "no such nature".to_owned())?;
+            let choice = tds_choice(pick).ok_or_else(|| nothing("no such nature".to_owned()))?;
             api.alter_tds_ledger_role(ledger, choice)
         }
         TaxKind::Tcs => {
-            let choice = tcs_choice(pick).ok_or_else(|| "no such nature".to_owned())?;
+            let choice = tcs_choice(pick).ok_or_else(|| nothing("no such nature".to_owned()))?;
             api.alter_tcs_ledger_role(ledger, choice)
         }
     }
-    .map_err(|e| e.to_string())?;
-    let out = match (out, age) {
-        (Outcome::Value(()), Some(age)) => api
-            .set_tds_payee_age(ledger, age)
-            .map_err(|e| e.to_string())?,
-        (out, _) => out,
+    .map_err(|e| nothing(e.to_string()))?;
+    if let Outcome::Unsupported(u) = first {
+        return Err(nothing(unsupported_text(&u)));
+    }
+    crate::shell::submit::note_changed();
+    let kept = |reason: String| SaveFailure { reason, kept: true };
+    match save_answers(api, tax, ledger, pick, age, year) {
+        Ok(Outcome::Value(())) => Ok(()),
+        Ok(Outcome::Unsupported(u)) => Err(kept(unsupported_text(&u))),
+        Err(e) => Err(kept(e.to_string())),
+    }
+}
+
+/// The answers the role form keeps beside the role, saved one after another; the first refusal
+/// ends the run and is returned.
+fn save_answers(
+    api: &mut Api,
+    tax: TaxKind,
+    ledger: LedgerId,
+    pick: RolePick,
+    age: Option<PayeeAge>,
+    year: i32,
+) -> Result<Outcome<()>, ApiError> {
+    let out = match age {
+        Some(age) => api.set_tds_payee_age(ledger, age)?,
+        None => Outcome::Value(()),
     };
     // A TCS buyer's answer for receipts on the sale of goods.
     let out = match (out, tax, pick.kind) {
-        (Outcome::Value(()), TaxKind::Tcs, RoleKind::Party) => api
-            .set_tcs_receipt_collection(ledger, pick.sale_of_goods)
-            .map_err(|e| e.to_string())?,
+        (Outcome::Value(()), TaxKind::Tcs, RoleKind::Party) => {
+            api.set_tcs_receipt_collection(ledger, pick.sale_of_goods)?
+        }
         (out, _, _) => out,
     };
     // A deductee's or buyer's specified-person answer for 2024-25.
     let out = match (out, tax, pick.kind) {
-        (Outcome::Value(()), TaxKind::Tds, RoleKind::Party) => api
-            .set_tds_non_filer(ledger, NON_FILER_YEAR, pick.non_filer)
-            .map_err(|e| e.to_string())?,
-        (Outcome::Value(()), TaxKind::Tcs, RoleKind::Party) => api
-            .set_tcs_non_filer(ledger, NON_FILER_YEAR, pick.non_filer)
-            .map_err(|e| e.to_string())?,
+        (Outcome::Value(()), TaxKind::Tds, RoleKind::Party) => {
+            api.set_tds_non_filer(ledger, NON_FILER_YEAR, pick.non_filer)?
+        }
+        (Outcome::Value(()), TaxKind::Tcs, RoleKind::Party) => {
+            api.set_tcs_non_filer(ledger, NON_FILER_YEAR, pick.non_filer)?
+        }
         (out, _, _) => out,
     };
     // A deductee's or buyer's specified-person answer for 2023-24.
     let out = match (out, tax, pick.kind) {
-        (Outcome::Value(()), TaxKind::Tds, RoleKind::Party) => api
-            .set_tds_non_filer(ledger, NON_FILER_YEAR_2023_24, pick.non_filer_2023_24)
-            .map_err(|e| e.to_string())?,
-        (Outcome::Value(()), TaxKind::Tcs, RoleKind::Party) => api
-            .set_tcs_non_filer(ledger, NON_FILER_YEAR_2023_24, pick.non_filer_2023_24)
-            .map_err(|e| e.to_string())?,
+        (Outcome::Value(()), TaxKind::Tds, RoleKind::Party) => {
+            api.set_tds_non_filer(ledger, NON_FILER_YEAR_2023_24, pick.non_filer_2023_24)?
+        }
+        (Outcome::Value(()), TaxKind::Tcs, RoleKind::Party) => {
+            api.set_tcs_non_filer(ledger, NON_FILER_YEAR_2023_24, pick.non_filer_2023_24)?
+        }
         (out, _, _) => out,
     };
     // A deductee's answers for a sum to a party outside India.
     let out = match (out, tax, pick.kind) {
-        (Outcome::Value(()), TaxKind::Tds, RoleKind::Party) => api
-            .set_tds_non_resident(ledger, pick.non_resident)
-            .map_err(|e| e.to_string())?,
+        (Outcome::Value(()), TaxKind::Tds, RoleKind::Party) => {
+            api.set_tds_non_resident(ledger, pick.non_resident)?
+        }
         (out, _, _) => out,
     };
-    match out {
-        Outcome::Value(()) => {
-            crate::shell::submit::note_changed();
-            Ok(())
+    // A buyer's surcharge answer for the year and permanent-establishment answer, read only for
+    // a buyer whose address is outside India; `None` clears an answer, other years are kept.
+    match (out, tax, pick.kind) {
+        (Outcome::Value(()), TaxKind::Tcs, RoleKind::Party) => {
+            save_tcs_abroad(api, ledger, pick, year)
         }
-        Outcome::Unsupported(u) => Err(unsupported_text(&u)),
+        (out, _, _) => Ok(out),
+    }
+}
+
+/// A TCS buyer's surcharge answer for the financial year starting in `year`, then its
+/// permanent-establishment answer; the second is not tried when the first is refused.
+fn save_tcs_abroad(
+    api: &mut Api,
+    ledger: LedgerId,
+    pick: RolePick,
+    year: i32,
+) -> Result<Outcome<()>, ApiError> {
+    match api.set_tcs_surcharge_answer(ledger, year, pick.tcs_surcharge)? {
+        Outcome::Value(()) => {
+            api.set_tcs_permanent_establishment(ledger, pick.permanent_establishment)
+        }
+        refused @ Outcome::Unsupported(_) => Ok(refused),
     }
 }
 

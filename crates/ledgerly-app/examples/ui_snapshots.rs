@@ -797,6 +797,9 @@ enum Fixture {
     /// The TDS sample registered for GST with TCS enabled
     /// ([`ledgerly_sample::tds::create_tds_with_tcs`]): the mock's `sales-invoice.tcs`.
     TdsTcs,
+    /// The TCS variant of the TDS sample with the buyer Mula Scrap Traders in the United Arab
+    /// Emirates: the mock's `tds.tcs-role-abroad`.
+    TdsTcsAbroad,
     /// The TDS sample with Deccan Civil Contractors outside India
     /// ([`ledgerly_sample::tds::create_tds_abroad`]): the mock's `journal.tds-abroad`.
     TdsAbroad,
@@ -1048,6 +1051,26 @@ impl Fixture {
                 let _removed = std::fs::remove_file(&path);
                 Some(ledgerly_sample::tds::create_tds_with_tcs(&path, sample_clock()).unwrap())
             }
+            Fixture::TdsTcsAbroad => {
+                let path = dir.join("snapshot-tds-tcs-abroad.ledgerly");
+                let _removed = std::fs::remove_file(&path);
+                let mut api =
+                    ledgerly_sample::tds::create_tds_with_tcs(&path, sample_clock()).unwrap();
+                let ledgerly_core::Outcome::Value(books) = api.books().unwrap() else {
+                    panic!("the sample's books are not readable");
+                };
+                let mut buyer = books
+                    .masters
+                    .ledgers
+                    .values()
+                    .find(|l| l.name == "Mula Scrap Traders")
+                    .cloned()
+                    .unwrap();
+                "United Arab Emirates"
+                    .clone_into(&mut buyer.party.as_mut().unwrap().address.country);
+                run(&mut api, Command::AlterLedger(buyer));
+                Some(api)
+            }
             Fixture::Payroll => Some(payroll_file(dir, true)),
             Fixture::PayrollFiled => Some(payroll_filed_file(dir)),
             Fixture::PayrollNotSet => Some(payroll_file(dir, false)),
@@ -1238,6 +1261,7 @@ impl Fixture {
                     | Fixture::Tds
                     | Fixture::TdsNotEnabled
                     | Fixture::TdsTcs
+                    | Fixture::TdsTcsAbroad
                     | Fixture::TdsAbroad
                     | Fixture::TdsAbroadReturn
                     | Fixture::TdsAbroad27q
@@ -1411,6 +1435,7 @@ impl Fixture {
             | Fixture::Tds
             | Fixture::TdsNotEnabled
             | Fixture::TdsTcs
+            | Fixture::TdsTcsAbroad
             | Fixture::TdsAbroad
             | Fixture::TdsAbroadReturn
             | Fixture::TdsAbroad27q
@@ -6254,6 +6279,36 @@ fn light_shots() -> Vec<Shot> {
             // The specified-person lists are below the fold, as the mock scrolls to them: both
             // (2024-25, then 2023-24) are on screen once two options read "Yes", their last.
             .scroll_until_shown("Yes", 2, "Collect at receipt")
+            .expect("TDS and TCS", None),
+        // Round s69: the same form for a buyer in the United Arab Emirates, scrolled to the answers a
+        // sale to it needs. "No" is clicked in the surcharge-threshold list, by its caption naming
+        // the financial year (the capture's 2026-27): the band list then appears. Both "No" and
+        // "Yes" are also options of the permanent-establishment and specified-person lists, so the
+        // click names the list.
+        shot("tds.tcs-role-abroad", &[palette])
+            .on(Fixture::TdsTcsAbroad)
+            .query("TDS and TCS")
+            .then(&[(Key::Enter, NONE)])
+            .wait(30)
+            .press(&[(Key::T, NONE)])
+            .wait(30)
+            .press(&[(Key::Num4, NONE)])
+            .wait(10)
+            .press(&[
+                (Key::ArrowDown, NONE),
+                (Key::ArrowDown, NONE),
+                (Key::ArrowDown, NONE),
+                (Key::ArrowDown, NONE),
+                (Key::Enter, NONE),
+            ])
+            .wait(10)
+            .click_named_in_scrolling(
+                "Year's sums within the first surcharge threshold, 2026-27",
+                "No",
+                "Collect at receipt",
+            )
+            .wait(10)
+            .scroll_until_shown("Permanent establishment in India", 1, "Collect at receipt")
             .expect("TDS and TCS", None),
         // The September deduction paid with no challan (Ctrl+A on the payment tab), then the
         // Challans tab lists it as pending; Enter opens its challan form, typed in.
