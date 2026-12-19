@@ -190,8 +190,12 @@ Classes:
   opening balance is an input per head, and the credit left after the set-off is reported. Rule 86B
   is built (taxinformation.cbic.gov.in, read 2026-12-18), tested on the cash cells rounded to the
   rupee, with its exceptions as answers; an unanswered exception that matters, a quarter over the
-  limit, cess when the cap bites, and clause (f) answered yes are `Unsupported`. Still missing: the
-  balance stored in the company file, and a screen for it and for the answers.
+  limit, cess when the cap bites, and clause (f) answered yes are `Unsupported`.
+  Round s70: the balance and the answers are stored in the company file and asked on GSTR-3B (Alt+Y,
+  mock `gst.gstr3b-payment-answers`). The balance, clauses (d), (e), (f) and the Commissioner's order
+  hold for one registration and month; clauses (a), (b) and (c) for its financial year. The balance
+  is never carried to the next month by itself. The mock's capped and refused states have no capture,
+  since no sample company has a month over Rs 50 lakh, and the Hindi words are unreviewed.
   Round s32 audit: each part is our own feature, not a missing source; it waits for a round. The
   electronic credit ledger's opening balance needs the balance the portal shows, entered by the
   user; Rule 86B's exceptions, cess and interest have public texts. Claiming

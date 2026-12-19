@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Payment answers on GSTR-3B** (round s70): Alt+Y asks for the electronic credit ledger's balance
+  at the start of the month and the exceptions of Rule 86B (one per cent of the output tax in cash,
+  for a month over ₹50 lakh of taxable sales). They are kept in the company file; table 6.1 and
+  Home's GST cash payable use them, and 6.1 shows what is left in the ledger.
 - **GST engine work without screens yet** (round s68): the set-off takes the electronic credit
   ledger's opening balance and applies Rule 86B with its exceptions as answers; credit re-availed
   under Rule 37(2) and the yearly recomputation of Rule 42(2) are worked out; the self-invoice
