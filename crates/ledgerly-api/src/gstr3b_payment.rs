@@ -45,10 +45,11 @@
 //!
 //! [`Api::gstr3b_payment_with`] takes the balance the portal shows per tax head at the start of
 //! the month ([`PaymentInputs::opening_credit`]), sets it off with the month's credit, and
-//! reports the closing balance. [`Api::gstr3b_payment`] gives none: the working then sets only
+//! reports the closing balance. With none given the working sets only
 //! this period's accepted credit off against this period's tax, as before, and reports no
-//! closing balance. Storing the balance in the company file is not built, and the electronic
-//! cash ledger is not read.
+//! closing balance. [`Api::gstr3b_payment`] gives the answers stored for the registration and
+//! month ([`Api::gstr3b_payment_answers`], module `gstr3b_answers`); the electronic cash ledger
+//! is not read.
 
 use ledgerly_core::{Gstin, Outcome, Paise, Period};
 use ledgerly_gst::recon2b::{ImsAction, ReconState};
@@ -261,7 +262,7 @@ fn refusal(doc: &InwardDoc, state: ReconState) -> Option<String> {
 }
 
 /// The calendar month holding `day`.
-fn month_of(day: ledgerly_core::Date) -> Option<Period> {
+pub(crate) fn month_of(day: ledgerly_core::Date) -> Option<Period> {
     let from = day.replace_day(1).ok()?;
     let last = time::util::days_in_month(from.month(), from.year());
     let to = from.replace_day(last).ok()?;
@@ -324,20 +325,24 @@ impl Api {
 
     /// GSTR-3B table 6.1 for `gstin` and `period`: the tax payable in cash after the credit the
     /// user accepted in IMS is set off (see the module docs for what is counted and refused).
+    /// It uses the answers stored for the registration and month ([`Api::gstr3b_payment_answers`]);
+    /// with none stored it is [`Api::gstr3b_payment_with`] with `PaymentInputs::default()`.
     ///
     /// # Errors
-    /// As [`Api::gstr3b`] and [`Api::gstr2b_reconciliation`].
+    /// As [`Api::gstr3b`] and [`Api::gstr2b_reconciliation`], and [`ApiError::BadSetting`] when a
+    /// stored answer cannot be read.
     pub fn gstr3b_payment(
         &self,
         gstin: &Gstin,
         period: Period,
     ) -> Result<Outcome<Gstr3bPayment>, ApiError> {
-        self.gstr3b_payment_with(gstin, period, &PaymentInputs::default())
+        let inputs = self.gstr3b_payment_inputs(gstin, period)?;
+        self.gstr3b_payment_with(gstin, period, &inputs)
     }
 
-    /// [`Api::gstr3b_payment`] with what the caller answers: the credit ledger's opening balance
-    /// and the exceptions of Rule 86B (see the module docs). With `PaymentInputs::default()` it
-    /// is [`Api::gstr3b_payment`].
+    /// [`Api::gstr3b_payment`] with what the caller answers instead of what is stored: the credit
+    /// ledger's opening balance and the exceptions of Rule 86B (see the module docs). Stored
+    /// answers are not read.
     ///
     /// # Errors
     /// As [`Api::gstr3b_payment`], and when an amount of `inputs` is negative.

@@ -42,6 +42,7 @@ mod forex;
 mod gst;
 mod gst_filing;
 mod gstr1_sections;
+mod gstr3b_answers;
 mod gstr3b_payment;
 mod gstr9;
 mod home;
@@ -186,6 +187,7 @@ pub use gst::{
     ItcReverseCharge, ItcTable4, RulePack,
 };
 pub use gstr1_sections::{Gstr1Section, TaxableAgreement};
+pub use gstr3b_answers::Gstr3bPaymentAnswers;
 pub use gstr3b_payment::{Gstr3bPayment, HomeGst};
 pub use home::{
     CUSTOMER_LATE_DAYS, CashAndBank, HomeFigures, LateBills, MonthSales, SUPPLIER_LATE_DAYS,
@@ -195,7 +197,10 @@ pub use ledgerly_engine::upgrade::PredefinedStep;
 pub use ledgerly_gst::classify::SUPPLY_OPTION_KEY;
 pub use ledgerly_gst::compute::GstBreakup;
 pub use ledgerly_gst::rcm::RcmPayable;
-pub use ledgerly_gst::setoff::SetOff;
+pub use ledgerly_gst::setoff::{
+    Rule86bAnswers, Rule86bEarlierMonths, Rule86bException, Rule86bStatus, SetOff,
+    rule_86b_clause_f_in_force,
+};
 pub use ledgerly_model::{
     AdditionalCost, Address, BomLineKind, Books, Company, EntityKind, Features, JournalSide,
     LineRare, LineRareFields, NegativeStockPolicy, RareFields, Voucher, VoucherRare,
