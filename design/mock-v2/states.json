@@ -1092,6 +1092,41 @@
    "description": "Alt+V opens the extension in the card: reason, remark, from place, remaining distance and the new validity from the portal; Ctrl+A records it."
   },
   {
+   "id": "balance-sheet.voucher-rcm",
+   "kind": "happy",
+   "hash": "screen=balance-sheet&state=voucher-rcm&g=creditors&l=vardhaman&v=PB/0145",
+   "title": "Voucher, reverse-charge purchase, documents due",
+   "description": "A saved reverse-charge purchase (GTA freight from an unregistered transporter) shows a Reverse-charge documents card: the recipient's invoice (s.31(3)(f), Rule 46) and the payment voucher of each payment of its bill (s.31(3)(g), Rule 52), each not issued yet; Alt+I and Alt+Y open them. Where the engine says a document is not due (a registered supplier, a part payment) the card says its reason instead."
+  },
+  {
+   "id": "balance-sheet.voucher-rcm-issue",
+   "kind": "happy",
+   "hash": "screen=balance-sheet&state=voucher-rcm-issue&g=creditors&l=vardhaman&v=PB/0145",
+   "title": "Voucher, issue the recipient's invoice",
+   "description": "Alt+I opens a form in the card: the serial number (the next one after the last issued in the financial year is offered; with none issued the user types the first), the date of issue and the date the supply was received, from which the Rule 47A last day is counted. Ctrl+A issues it and shows the document; once issued the number and dates cannot be changed."
+  },
+  {
+   "id": "balance-sheet.voucher-rcm-issued",
+   "kind": "happy",
+   "hash": "screen=balance-sheet&state=voucher-rcm-issued&g=creditors&l=vardhaman&v=PB/0145",
+   "title": "Voucher, recipient's invoice issued",
+   "description": "The recipient's invoice on show with its serial number and dates, the particulars of Rule 46 and the tax of the reverse-charge working; opening it again later shows the same number and dates."
+  },
+  {
+   "id": "balance-sheet.voucher-rcm-refused",
+   "kind": "validation-error",
+   "hash": "screen=balance-sheet&state=voucher-rcm-refused&g=creditors&l=vardhaman&v=PB/0145",
+   "title": "Voucher, invoice number already issued",
+   "description": "A number already issued for the same kind of document, GSTIN and financial year is refused with the engine's reason; nothing is issued and the form stays open."
+  },
+  {
+   "id": "balance-sheet.voucher-rcm-altered",
+   "kind": "validation-error",
+   "hash": "screen=balance-sheet&state=voucher-rcm-altered&g=creditors&l=vardhaman&v=PB/0145",
+   "title": "Voucher, purchase altered after the invoice was issued",
+   "description": "The purchase was altered after its recipient's invoice was issued, so the card says so and does not show the document under the issued number; the number and dates stay recorded."
+  },
+  {
    "id": "einvoice.default",
    "kind": "happy",
    "hash": "screen=einvoice&state=default",
