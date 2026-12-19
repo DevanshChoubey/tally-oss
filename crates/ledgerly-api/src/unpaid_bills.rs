@@ -13,7 +13,9 @@ use crate::gst_filing::GstFiling;
 
 impl Api {
     /// The 180-day working of `gstin` on `today`, with the filing frequency stored in the company
-    /// file (none recorded leaves the tax period of a reversal `Unsupported`).
+    /// file (none recorded leaves the tax period of a reversal `Unsupported`). Bills paid after
+    /// their 180th day are also in [`UnpaidBillsWorking::reavailed`] with the credit Rule 37(2)
+    /// gives back for each such payment.
     ///
     /// # Errors
     /// [`ApiError::Gst`] when the GSTIN is not the company's, or on a malformed master or

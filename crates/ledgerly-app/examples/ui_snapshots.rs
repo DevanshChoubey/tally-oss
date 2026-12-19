@@ -837,6 +837,9 @@ enum Fixture {
     /// The sample company with monthly filing recorded, so the unpaid bills name the return of
     /// each reversal: the mock's `gst.unpaid-bills`.
     GodavariMonthly,
+    /// [`Fixture::GodavariMonthly`] with the bills KP/2231 and NST/1145 paid after their 180th
+    /// days (round s72, [`godavari_paid_late_file`]): the mock's `gst.unpaid-bills-reavailed`.
+    GodavariPaidLate,
     /// The sample company with the payment answers of November 2026 saved as the mock's form shows
     /// them (round s70): the mock's `gst.gstr3b-payment-answers`.
     GodavariPaymentAnswers,
@@ -1186,6 +1189,7 @@ impl Fixture {
             }
             Fixture::GodavariBudget => Some(godavari_budget(dir)),
             Fixture::GodavariPaymentAnswers => Some(godavari_payment_answers_file(dir)),
+            Fixture::GodavariPaidLate => Some(godavari_paid_late_file(dir)),
             Fixture::GodavariMonthly => {
                 let mut api = godavari_company_file(dir);
                 let recorded = api
@@ -1288,6 +1292,7 @@ impl Fixture {
                     | Fixture::PayrollStatutoryOff
                     | Fixture::GodavariMonthly
                     | Fixture::GodavariPaymentAnswers
+                    | Fixture::GodavariPaidLate
                     | Fixture::GodavariCost
                     | Fixture::GodavariSalesCost
                     | Fixture::GodavariSalesCostProjects
@@ -1465,6 +1470,7 @@ impl Fixture {
             | Fixture::PayrollStatutoryOff
             | Fixture::GodavariMonthly
             | Fixture::GodavariPaymentAnswers
+            | Fixture::GodavariPaidLate
             | Fixture::GodavariCost
             | Fixture::GodavariSalesCost
             | Fixture::GodavariSalesCostProjects
@@ -3315,6 +3321,63 @@ fn godavari_rcm_documents_file(dir: &Path, altered: bool) -> Api {
         assert!(matches!(issued, ledgerly_core::Outcome::Value(_)));
         let alter = Command::AlterVoucher(main(&api, 12_000));
         run(&mut api, alter);
+    }
+    api
+}
+
+/// The sample company with monthly filing recorded and two supplier bills paid after their 180th
+/// days (round s72), the mock's `gst.unpaid-bills-reavailed`: KP/2231 (Kaveri Packaging, 75,520.00)
+/// paid 30,208.00 on 25 Jun 2027 and 45,312.00 on 12 Jul 2027, and NST/1145 (Nilgiri Steel,
+/// 1,18,000.00) paid 59,000.00 on 28 Jun 2027, each from Cash against the bill. Worked by hand in
+/// the mock's `REAVAIL` comment.
+fn godavari_paid_late_file(dir: &Path) -> Api {
+    let mut api = godavari_company_file(dir);
+    let recorded = api
+        .set_gst_filing(ledgerly_api::GstFiling::Monthly)
+        .unwrap();
+    assert!(matches!(recorded, ledgerly_core::Outcome::Value(())));
+    let (kaveri, nilgiri, cash, first) = {
+        let ledgerly_core::Outcome::Value(books) = api.books().unwrap() else {
+            panic!("the sample's books are not readable");
+        };
+        let find = |name: &str| {
+            books
+                .masters
+                .ledgers
+                .values()
+                .find(|l| l.name == name)
+                .map(|l| l.id)
+                .unwrap()
+        };
+        (
+            find("Kaveri Packaging Pvt Ltd"),
+            find("Nilgiri Steel Traders"),
+            find("Cash"),
+            books.vouchers.keys().map(|k| k.0).max().unwrap() + 1,
+        )
+    };
+    let payments = [
+        (kaveri, "KP/2231", date!(2027 - 06 - 25), 30_208),
+        (kaveri, "KP/2231", date!(2027 - 07 - 12), 45_312),
+        (nilgiri, "NST/1145", date!(2027 - 06 - 28), 59_000),
+    ];
+    for (n, (supplier, bill, on, rupees)) in payments.into_iter().enumerate() {
+        let mut party = dr(supplier, rupees);
+        party.bills = vec![BillAllocation {
+            kind: BillRefKind::Against,
+            name: bill.to_owned(),
+            due_date: None,
+            credit_days: None,
+            amount: party.amount,
+        }]
+        .into();
+        let paid = voucher(
+            first + u64::try_from(n).unwrap(),
+            BaseVoucherKind::Payment,
+            on,
+            vec![party, cr(cash, rupees)],
+        );
+        run(&mut api, Command::PostVoucher(paid));
     }
     api
 }
