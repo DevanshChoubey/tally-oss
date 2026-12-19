@@ -829,6 +829,9 @@ enum Fixture {
     /// The sample company with monthly filing recorded, so the unpaid bills name the return of
     /// each reversal: the mock's `gst.unpaid-bills`.
     GodavariMonthly,
+    /// The sample company with the payment answers of November 2026 saved as the mock's form shows
+    /// them (round s70): the mock's `gst.gstr3b-payment-answers`.
+    GodavariPaymentAnswers,
     /// The sample company with cost centres on, Branches (Nashik, Pune) and Head Office in
     /// Primary Cost Category, and three journals allocated to them
     /// ([`ledgerly_sample::cost_centres::create_with_cost_centres`]): the mock's
@@ -1172,6 +1175,7 @@ impl Fixture {
                 Some(api)
             }
             Fixture::GodavariBudget => Some(godavari_budget(dir)),
+            Fixture::GodavariPaymentAnswers => Some(godavari_payment_answers_file(dir)),
             Fixture::GodavariMonthly => {
                 let mut api = godavari_company_file(dir);
                 let recorded = api
@@ -1271,6 +1275,7 @@ impl Fixture {
                     | Fixture::PayrollOff
                     | Fixture::PayrollStatutoryOff
                     | Fixture::GodavariMonthly
+                    | Fixture::GodavariPaymentAnswers
                     | Fixture::GodavariCost
                     | Fixture::GodavariSalesCost
                     | Fixture::GodavariSalesCostProjects
@@ -1445,6 +1450,7 @@ impl Fixture {
             | Fixture::PayrollOff
             | Fixture::PayrollStatutoryOff
             | Fixture::GodavariMonthly
+            | Fixture::GodavariPaymentAnswers
             | Fixture::GodavariCost
             | Fixture::GodavariSalesCost
             | Fixture::GodavariSalesCostProjects
@@ -3143,6 +3149,45 @@ fn capture_vault() -> Box<dyn ledgerly_api::KeyVault> {
         &format!("company-1-{}", ledgerly_sample::NAME),
         "fictional-capture-key",
     ))
+}
+
+/// The sample company with the payment answers of GSTR-3B for November 2026 saved as the mock's
+/// `gst.gstr3b-payment-answers` shows them (round s70): the credit ledger's opening balance
+/// (IGST 5,000.00, CGST 200.00, SGST 100.00, cess 0.00), clauses (a), (b), (c), (e), (f) and the
+/// Commissioner's order answered No, and clause (d) with cash paid 20,000.00 of output tax
+/// 10,00,000.00 in the earlier months.
+fn godavari_payment_answers_file(dir: &Path) -> Api {
+    use ledgerly_api::{
+        Gstr3bPaymentAnswers, Gstr3bTaxAmounts, Rule86bAnswers, Rule86bEarlierMonths,
+    };
+    let mut api = godavari_company_file(dir);
+    let rupees = |r: i64| Paise::new(r * 100);
+    let answers = Gstr3bPaymentAnswers {
+        opening_credit: Some(Gstr3bTaxAmounts {
+            integrated: rupees(5_000),
+            central: rupees(200),
+            state_ut: rupees(100),
+            cess: Paise::ZERO,
+        }),
+        rule_86b: Rule86bAnswers {
+            income_tax_over_one_lakh_two_years: Some(false),
+            refund_over_one_lakh_clause_i: Some(false),
+            refund_over_one_lakh_clause_ii: Some(false),
+            earlier_months: Some(Rule86bEarlierMonths {
+                cash_paid: rupees(20_000),
+                output_tax: rupees(1_000_000),
+            }),
+            public_body: Some(false),
+            removed_by_commissioner: Some(false),
+            non_manufacturer_of_rule_31d_goods: Some(false),
+        },
+    };
+    let period = ledgerly_core::Period::new(date!(2026 - 11 - 01), date!(2026 - 11 - 30)).unwrap();
+    let saved = api
+        .set_gstr3b_payment_answers(&gstin("27ZZZZZ0000Z1Z"), period, &answers)
+        .unwrap();
+    assert!(matches!(saved, ledgerly_core::Outcome::Value(())));
+    api
 }
 
 /// The sample company plus two vouchers that leave the pickaxe's stock negative for a day: a
@@ -7190,6 +7235,17 @@ fn light_shots() -> Vec<Shot> {
         shot("gst.gstr3b", &[(Key::G, NONE), (Key::Num2, NONE)])
             .wait(60)
             .expect("GST returns", None),
+        // Round s70: Alt+Y on GSTR-3B opens the payment answers form with the answers saved for
+        // November (the fixture saves the mock's values). The mock's `gst.gstr3b-payment-capped`
+        // and `gst.gstr3b-payment-refused` are a month over Rs 50 lakh whose credit use is over 99
+        // per cent of its output tax; no fixture holds one, so they are not captured.
+        shot(
+            "gst.gstr3b-payment-answers",
+            &[(Key::G, NONE), (Key::Num2, NONE), (Key::Y, Modifiers::ALT)],
+        )
+        .on(Fixture::GodavariPaymentAnswers)
+        .wait(60)
+        .expect_bar("GST returns", "Payment answers"),
         // Alt+U on GSTR-3B opens the unpaid purchase bills (index.html unpaidScreen). The sample
         // records no filing frequency, so the plain sample is the mock's no-filing state.
         shot(
