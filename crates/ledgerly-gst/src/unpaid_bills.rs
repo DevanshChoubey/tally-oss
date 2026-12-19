@@ -159,7 +159,7 @@ pub fn build_unpaid_bills(
         Outcome::Value(()) => {}
         Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
     }
-    let (others, purchases) = vouchers_to(books, today)?;
+    let VouchersTo { others, purchases } = vouchers_to(books, today)?;
     let mut bills = Vec::new();
     let mut reavailed = Vec::new();
     let mut paid_in_time = 0;
@@ -258,12 +258,16 @@ pub fn reavailing_of(
     })
 }
 
-/// The vouchers dated on or before `today` with their base kinds, and among them the purchases
-/// that count (regular or post-dated).
-fn vouchers_to(
-    books: &Books,
-    today: Date,
-) -> Result<(Vec<(BaseVoucherKind, &Voucher)>, Vec<&Voucher>), GstError> {
+/// The vouchers of the books up to a day.
+struct VouchersTo<'a> {
+    /// Every voucher, with its base kind.
+    others: Vec<(BaseVoucherKind, &'a Voucher)>,
+    /// The purchases that count (regular or post-dated).
+    purchases: Vec<&'a Voucher>,
+}
+
+/// The vouchers dated on or before `today`.
+fn vouchers_to(books: &Books, today: Date) -> Result<VouchersTo<'_>, GstError> {
     let mut others: Vec<(BaseVoucherKind, &Voucher)> = Vec::new();
     let mut purchases = Vec::new();
     for v in books.vouchers.values() {
@@ -287,7 +291,7 @@ fn vouchers_to(
             purchases.push(v);
         }
     }
-    Ok((others, purchases))
+    Ok(VouchersTo { others, purchases })
 }
 
 /// Where one invoice stands on `today`, or `None` when it was paid in time.

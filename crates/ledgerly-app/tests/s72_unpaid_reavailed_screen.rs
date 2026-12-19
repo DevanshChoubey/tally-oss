@@ -103,7 +103,7 @@ fn settle(screen: &mut UnpaidBillsScreen, app: &mut AppCtx, events: &[Event]) ->
         let input = RawInput {
             screen_rect: Some(egui::Rect::from_min_size(
                 egui::Pos2::ZERO,
-                egui::vec2(1280.0, 900.0),
+                egui::vec2(1280.0, 2400.0),
             )),
             events: if send { events.to_vec() } else { Vec::new() },
             ..RawInput::default()

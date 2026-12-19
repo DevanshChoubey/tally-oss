@@ -820,22 +820,8 @@ fn draw_re_bill(ui: &mut Ui, width: f32, bill: &ReavailedBill, books: Option<&Bo
             }
         }
         Outcome::Unsupported(u) => {
-            let cells = [
-                invoice,
-                DASH.to_owned(),
-                DASH.to_owned(),
-                DASH.to_owned(),
-                DASH.to_owned(),
-            ];
-            let reason = &u.reason;
-            draw_re_line(
-                ui,
-                width,
-                &supplier,
-                None,
-                Some((cells[0].as_str(), reason.as_str())),
-                tr,
-            );
+            let refused = Some((invoice.as_str(), u.reason.as_str()));
+            draw_re_line(ui, width, &supplier, None, refused, tr);
         }
     }
 }
