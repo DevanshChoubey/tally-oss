@@ -4572,9 +4572,11 @@ rate.
   32, Form 143 field 13), but the file of such a buyer is still refused: the formats do not say
   whether 27EQ field 26 (Form 143 field 28) holds the rate with surcharge and cess, the question
   open for Form 27Q above. A voucher saved before this round is refused in the file until it is
-  saved again. Still missing: the screen for these answers; until then they are set with `ledgerly
-  tds` (`--surcharge-year`, `--within-surcharge-threshold`, `--surcharge-band`,
-  `--permanent-establishment`). Tests: `s68_tcs_non_resident.rs` in ledgerly-tds and ledgerly-api.
+  saved again. Round s69: the buyer's TCS role form asks both answers (mock `tds.tcs-role` and
+  `tds.tcs-role-abroad`), the surcharge one for the financial year of the screen's date; another
+  year's is set with `ledgerly tds --surcharge-year`. The form shows them for every buyer and says
+  they are read only for one outside India. Captures of the two states are not made yet. Tests:
+  `s68_tcs_non_resident.rs` in ledgerly-tds and ledgerly-api, `s69_tcs_role_abroad.rs`.
   Round s63: a wrong value is closed. The row builder wrote every TCS collectee as resident, so a
   buyer whose address names another country was filed with 27EQ field 31 (and Form 143 field 11)
   "N". A TCS row now takes its collectee's residence from the buyer's address as the file is

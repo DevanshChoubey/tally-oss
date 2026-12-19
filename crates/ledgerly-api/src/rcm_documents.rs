@@ -299,7 +299,7 @@ fn bill_link_refusal(
                     .to_owned(),
             );
         }
-        for b in line.bills.iter() {
+        for b in &line.bills {
             match b.kind {
                 BillRefKind::Against if b.name == bill.name => {
                     against = match against.checked_add(b.amount.amount) {

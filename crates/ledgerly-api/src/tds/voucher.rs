@@ -818,11 +818,10 @@ impl Api {
         };
         let worked = collect_tcs_on_receipt(&input)?;
         Ok(match (&residence, worked) {
-            (Residence::India, w) => w,
             (Residence::Outside | Residence::Unlisted(_), Outcome::Value(Some(_))) => {
                 tcs_receipt_abroad()
             }
-            (Residence::Outside | Residence::Unlisted(_), w) => w,
+            (Residence::India | Residence::Outside | Residence::Unlisted(_), w) => w,
         })
     }
 

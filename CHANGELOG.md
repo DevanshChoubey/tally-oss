@@ -16,8 +16,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   API.
 - **TCS on a sale to a buyer outside India** (round s68) now adds the surcharge and the 4% cess; it
   was collected at the section's rate alone. The sale is refused until the buyer's surcharge
-  answer for the year is recorded (`ledgerly tds`; no screen yet). Save earlier sales to such
-  buyers again to correct them.
+  answer for the year is recorded, on the buyer's TCS role form or with `ledgerly tds`. Save
+  earlier sales to such buyers again to correct them.
 - **Deemed exports** (round s67): a sales ledger's nature of transaction can be Deemed Exports
   Taxable or Intrastate Deemed Exports Taxable; a sale through it to a regular registered buyer
   is a deemed export (GSTR-1 B2B type Deemed Exp). The import reads both natures.
