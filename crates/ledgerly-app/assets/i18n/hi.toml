@@ -809,6 +809,7 @@ name = "हिन्दी"
 "gst.answers.saved" = "भुगतान के उत्तर सहेजे गए। कार्यपत्र फिर से बनाया जा रहा है।"  # unsourced
 "gst.answers.no_return" = "कोई विवरणी लोड नहीं है, इसलिए उत्तर देने के लिए कोई महीना नहीं है।"  # unsourced
 "gst.answers.not_month" = "उत्तर एक महीने के लिए रखे जाते हैं। Alt+F2 से तिमाही नहीं, महीना चुनें।"  # unsourced
+"gst.answers.not_read" = "सहेजे गए उत्तर अभी पढ़े नहीं गए हैं, इसलिए उन्हें अभी बदला नहीं जा सकता। विवरणी लोड होने तक रुकें।"  # unsourced
 "gst.3b.opening" = "महीने के आरंभ में क्रेडिट लेजर"  # unsourced
 "gst.3b.closing" = "इस समायोजन के बाद क्रेडिट लेजर में शेष"  # unsourced
 "gst.3b.src_answer" = "आपका उत्तर"  # unsourced

@@ -36,6 +36,10 @@ fn november() -> Period {
     Period::new(date!(2026 - 11 - 01), date!(2026 - 11 - 30)).unwrap()
 }
 
+fn december() -> Period {
+    Period::new(date!(2026 - 12 - 01), date!(2026 - 12 - 31)).unwrap()
+}
+
 fn rs(rupees: i64) -> Paise {
     Paise::new(rupees * 100)
 }
@@ -166,7 +170,7 @@ fn the_form_shows_the_answers_already_saved() {
     };
     let (_d, w) = open(Some(stored));
     let mut s = screen(&w);
-    assert_eq!(s.payment_answers(), &stored);
+    assert_eq!(s.payment_answers(), Some(&stored));
     s.open_payment_answers();
     let form = s.payment_answers_form().unwrap();
     assert_eq!(form.opening, ["5,000.00", "200.00", "100.00", "0.00"]);
@@ -191,7 +195,7 @@ fn saving_stores_the_answers_and_works_the_month_out_again() {
     s.save_payment_answers();
     settle(&mut s, &w);
     assert!(s.payment_answers_form().is_none());
-    assert_eq!(s.payment_answers().opening_credit, Some(opening()));
+    assert_eq!(s.payment_answers().unwrap().opening_credit, Some(opening()));
     let at = |l: &str| heads_of(&s, l).unwrap();
     assert_eq!(
         at("Credit ledger at the start of the month"),
@@ -218,7 +222,7 @@ fn a_bad_amount_stays_on_the_form_with_its_reason() {
     settle(&mut s, &w);
     let form = s.payment_answers_form().unwrap();
     assert!(form.error.is_some());
-    assert_eq!(s.payment_answers().opening_credit, None);
+    assert_eq!(s.payment_answers().unwrap().opening_credit, None);
     // A half-typed balance is not guessed at.
     let form = s.payment_answers_form_mut().unwrap();
     form.opening = ["5000".into(), String::new(), String::new(), String::new()];
@@ -253,4 +257,43 @@ fn a_refusal_for_a_missing_answer_names_the_key_and_others_do_not() {
     let other: Outcome<ledgerly_api::Gstr3bPayment> =
         Outcome::unsupported("GSTR-3B payment", "the books could not be read");
     assert_eq!(look::payment_answer_hint(&other, &tr), None);
+}
+
+#[test]
+fn the_form_does_not_open_before_the_stored_answers_are_read() {
+    // Saving replaces every answer, so a form opened blank over stored answers would clear them.
+    let tr = Tr::default();
+    let stored = Gstr3bPaymentAnswers {
+        opening_credit: Some(opening()),
+        rule_86b: Rule86bAnswers::default(),
+    };
+    let (_d, w) = open(Some(stored));
+    let mut s = GstScreen::new("November 2026", Some(gstin()));
+    s.switch_tab(GstTab::Gstr3b);
+    s.request_load(gstin(), november());
+    assert!(!s.keys(&tr).iter().any(|k| k.keys == "Alt+Y"));
+    s.open_payment_answers();
+    assert!(s.payment_answers_form().is_none());
+    settle(&mut s, &w);
+    s.open_payment_answers();
+    let form = s.payment_answers_form().unwrap();
+    assert_eq!(form.opening, ["5,000.00", "200.00", "100.00", "0.00"]);
+}
+
+#[test]
+fn answers_are_saved_for_the_month_they_were_typed_for() {
+    // Ctrl+A for November, then December is asked for before the save has run.
+    let (_d, w) = open(None);
+    let mut s = screen(&w);
+    s.open_payment_answers();
+    let form = s.payment_answers_form_mut().unwrap();
+    form.opening = ["5000".into(), "200".into(), "100".into(), "0".into()];
+    s.save_payment_answers();
+    s.request_load(gstin(), december());
+    assert!(s.payment_answers_form().is_none());
+    settle(&mut s, &w);
+    assert_eq!(s.payment_answers().unwrap().opening_credit, None);
+    s.request_load(gstin(), november());
+    settle(&mut s, &w);
+    assert_eq!(s.payment_answers().unwrap().opening_credit, Some(opening()));
 }

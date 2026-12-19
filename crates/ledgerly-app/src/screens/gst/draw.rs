@@ -524,7 +524,7 @@ impl GstScreen {
             |ui| {
                 crate::ui::card::card(ui, |ui| {
                     title(ui, &self.tr.t("gst.notes.title"));
-                    let notes = gstr3b_notes(&self.tr, self.answers.opening_credit.is_some());
+                    let notes = gstr3b_notes(&self.tr, self.opening_given());
                     bullets(ui, &notes);
                     ui.add_space(10.0);
                     let tab = GstTab::Reconciliation;

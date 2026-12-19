@@ -585,8 +585,9 @@ pub struct GstScreen {
     figures3b: Figures,
     /// The GSTR-3B table, from the worker.
     lines3b: Vec<look::Line3b>,
-    /// The payment answers stored for the registration and month on show (round s70).
-    answers: ledgerly_api::Gstr3bPaymentAnswers,
+    /// The payment answers stored for the registration and month on show (round s70); `None`
+    /// until they have been read, so a form never starts blank over answers that are stored.
+    answers: Option<ledgerly_api::Gstr3bPaymentAnswers>,
     /// The payment answers form, while it is open (Alt+Y on GSTR-3B).
     answers_form: Option<answers::PaymentAnswersForm>,
     /// The AI tier the screen acts on, set each frame from the app context.
@@ -676,7 +677,7 @@ impl GstScreen {
             picker: None,
             figures3b: Figures::default(),
             lines3b: Vec::new(),
-            answers: ledgerly_api::Gstr3bPaymentAnswers::default(),
+            answers: None,
             answers_form: None,
             ai_tier: None,
             explain: explain::Explain::default(),
@@ -768,7 +769,7 @@ impl GstScreen {
     /// The GSTR-3B "Read this before filing" lines, in this screen's language.
     #[must_use]
     pub fn gstr3b_notes(&self) -> Vec<String> {
-        draw::gstr3b_notes(&self.tr, self.answers.opening_credit.is_some())
+        draw::gstr3b_notes(&self.tr, self.opening_given())
     }
 
     /// The reconciliation rows on show, as the engine gave them; empty until they are loaded.
@@ -1037,8 +1038,6 @@ impl GstScreen {
         self.figures1 = Figures::default();
         self.figures3b = Figures::default();
         self.lines3b = Vec::new();
-        self.answers = ledgerly_api::Gstr3bPaymentAnswers::default();
-        self.answers_form = None;
         self.focus = 0;
         self.bucket_filter = None;
         self.run.clear_answer();

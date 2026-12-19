@@ -170,10 +170,27 @@ impl PaymentAnswersForm {
 }
 
 impl GstScreen {
-    /// The payment answers stored for the month on show, as the last load read them.
+    /// The payment answers stored for the month on show, as the last load read them; `None`
+    /// until they are read, or when they could not be.
     #[must_use]
-    pub fn payment_answers(&self) -> &Gstr3bPaymentAnswers {
-        &self.answers
+    pub fn payment_answers(&self) -> Option<&Gstr3bPaymentAnswers> {
+        self.answers.as_ref()
+    }
+
+    /// Whether an opening balance of the credit ledger is stored for the month on show.
+    pub(super) fn opening_given(&self) -> bool {
+        self.answers
+            .as_ref()
+            .is_some_and(|a| a.opening_credit.is_some())
+    }
+
+    /// The stored answers once they are known to be current: read, with no load and no change on
+    /// its way. Saving replaces every answer, so the form starts from nothing less.
+    fn current_answers(&self) -> Option<&Gstr3bPaymentAnswers> {
+        if self.is_loading() || self.has_pending_changes() {
+            return None;
+        }
+        self.answers.as_ref()
     }
 
     /// The payment answers form, while it is open.
@@ -187,11 +204,13 @@ impl GstScreen {
         self.answers_form.as_mut()
     }
 
-    /// Whether the payment answers can be given for what is on show: a registration, a loaded
-    /// return and a period that is one month.
+    /// Whether the payment answers can be given for what is on show: a registration, stored
+    /// answers that have been read and a period that is one month.
     #[must_use]
     pub fn can_answer_payment(&self) -> bool {
-        self.own_gstin.is_some() && self.run_scope().is_some_and(|(_, p)| is_one_month(p))
+        self.own_gstin.is_some()
+            && self.run_scope().is_some_and(|(_, p)| is_one_month(p))
+            && self.current_answers().is_some()
     }
 
     /// Alt+Y: opens the payment answers form for the month on show, with the answers stored.
@@ -204,11 +223,11 @@ impl GstScreen {
             self.notice = Some(self.tr.t("gst.answers.not_month"));
             return;
         }
-        self.answers_form = Some(PaymentAnswersForm::new(
-            &self.answers,
-            period,
-            &self.period_label,
-        ));
+        let Some(stored) = self.current_answers().copied() else {
+            self.notice = Some(self.tr.t("gst.answers.not_read"));
+            return;
+        };
+        self.answers_form = Some(PaymentAnswersForm::new(&stored, period, &self.period_label));
     }
 
     /// Esc: closes the form without saving.
