@@ -159,29 +159,7 @@ pub fn build_unpaid_bills(
         Outcome::Value(()) => {}
         Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
     }
-    let mut others: Vec<(BaseVoucherKind, &Voucher)> = Vec::new();
-    let mut purchases = Vec::new();
-    for v in books.vouchers.values() {
-        if v.date > today {
-            continue;
-        }
-        let kind = books
-            .masters
-            .voucher_types
-            .get(&v.type_id)
-            .ok_or_else(|| GstError::NotFound {
-                what: format!("voucher type {}", v.type_id.0),
-            })?
-            .base;
-        others.push((kind, v));
-        let counted = match v.status {
-            VoucherStatus::Regular | VoucherStatus::PostDated => true,
-            VoucherStatus::Optional | VoucherStatus::Cancelled => false,
-        };
-        if kind == BaseVoucherKind::Purchase && counted {
-            purchases.push(v);
-        }
-    }
+    let (others, purchases) = vouchers_to(books, today)?;
     let mut bills = Vec::new();
     let mut reavailed = Vec::new();
     let mut paid_in_time = 0;
@@ -224,15 +202,7 @@ pub fn build_unpaid_bills(
         };
         let payable = Some(inv.payable);
         if let Some(reavailing) = reavailing_of(&inv, cycle)? {
-            reavailed.push(ReavailedBill {
-                voucher: v.id,
-                supplier: v.party,
-                invoice: v.reference.as_deref().map(str::to_owned),
-                invoice_date: v.reference_date,
-                payable,
-                credit,
-                reavailing,
-            });
+            reavailed.push(reavailed_row(v, payable, credit, reavailing));
         }
         match status(&inv, today, cycle)? {
             Some(s) => bills.push(row(v, payable, credit, s)),
@@ -286,6 +256,38 @@ pub fn reavailing_of(
         Outcome::Value(claims) => Some(Outcome::Value(Reavailing { reversal, claims })),
         Outcome::Unsupported(u) => Some(Outcome::Unsupported(u)),
     })
+}
+
+/// The vouchers dated on or before `today` with their base kinds, and among them the purchases
+/// that count (regular or post-dated).
+fn vouchers_to(
+    books: &Books,
+    today: Date,
+) -> Result<(Vec<(BaseVoucherKind, &Voucher)>, Vec<&Voucher>), GstError> {
+    let mut others: Vec<(BaseVoucherKind, &Voucher)> = Vec::new();
+    let mut purchases = Vec::new();
+    for v in books.vouchers.values() {
+        if v.date > today {
+            continue;
+        }
+        let kind = books
+            .masters
+            .voucher_types
+            .get(&v.type_id)
+            .ok_or_else(|| GstError::NotFound {
+                what: format!("voucher type {}", v.type_id.0),
+            })?
+            .base;
+        others.push((kind, v));
+        let counted = match v.status {
+            VoucherStatus::Regular | VoucherStatus::PostDated => true,
+            VoucherStatus::Optional | VoucherStatus::Cancelled => false,
+        };
+        if kind == BaseVoucherKind::Purchase && counted {
+            purchases.push(v);
+        }
+    }
+    Ok((others, purchases))
 }
 
 /// Where one invoice stands on `today`, or `None` when it was paid in time.
@@ -355,6 +357,23 @@ fn status(
         Outcome::Value(None) => None,
         Outcome::Unsupported(u) => Some(Outcome::Unsupported(u)),
     })
+}
+
+fn reavailed_row(
+    v: &Voucher,
+    payable: Option<Paise>,
+    credit: Gstr3bTaxAmounts,
+    reavailing: Outcome<Reavailing>,
+) -> ReavailedBill {
+    ReavailedBill {
+        voucher: v.id,
+        supplier: v.party,
+        invoice: v.reference.as_deref().map(str::to_owned),
+        invoice_date: v.reference_date,
+        payable,
+        credit,
+        reavailing,
+    }
 }
 
 fn no_cycle<T>() -> Outcome<T> {
