@@ -36,7 +36,7 @@ const SELF_INVOICE_TITLE: &str = "Invoice for supply received under reverse char
 /// Title of the payment voucher.
 const PAYMENT_VOUCHER_TITLE: &str = "Payment voucher for supply under reverse charge";
 
-fn dmy(d: Date) -> String {
+pub(crate) fn dmy(d: Date) -> String {
     format!("{:02}-{:02}-{}", d.day(), u8::from(d.month()), d.year())
 }
 
@@ -215,7 +215,7 @@ fn payment_voucher_page(d: &PaymentVoucherDoc) -> ReportPage {
 }
 
 /// The tax payable on a saved purchase marked reverse charge, from the existing working.
-fn payable_for(books: &Books, v: &Voucher) -> Result<Outcome<RcmPayable>, ApiError> {
+pub(crate) fn payable_for(books: &Books, v: &Voucher) -> Result<Outcome<RcmPayable>, ApiError> {
     const WHAT: &str = "a document for a reverse-charge purchase";
     if !v.reverse_charge {
         return Ok(Outcome::unsupported(
@@ -366,7 +366,7 @@ fn payment_refusal(books: &Books, pay: &Voucher) -> Option<&'static str> {
     }
 }
 
-fn render(
+pub(crate) fn render(
     page: &ReportPage,
     setup: &PrintSetup,
     what: &str,
@@ -401,6 +401,20 @@ impl Api {
         receipt: Date,
         setup: &PrintSetup,
     ) -> Result<Outcome<PrintedDocument>, ApiError> {
+        match self.rcm_self_invoice_page(purchase, serial, issued_on, receipt)? {
+            Outcome::Value(page) => render(&page, setup, "print the recipient's invoice"),
+            Outcome::Unsupported(u) => Ok(Outcome::Unsupported(u)),
+        }
+    }
+
+    /// The recipient's invoice of [`Api::rcm_self_invoice`] as the page that is printed.
+    pub(crate) fn rcm_self_invoice_page(
+        &self,
+        purchase: VoucherId,
+        serial: &str,
+        issued_on: Date,
+        receipt: Date,
+    ) -> Result<Outcome<ReportPage>, ApiError> {
         let books = match self.cached_books()? {
             Outcome::Value(b) => b,
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
@@ -422,14 +436,10 @@ impl Api {
             issued_on,
             receipt,
         };
-        match self_invoice(&input) {
-            Outcome::Value(d) => render(
-                &self_invoice_page(&d),
-                setup,
-                "print the recipient's invoice",
-            ),
-            Outcome::Unsupported(u) => Ok(Outcome::Unsupported(u)),
-        }
+        Ok(match self_invoice(&input) {
+            Outcome::Value(d) => Outcome::Value(self_invoice_page(&d)),
+            Outcome::Unsupported(u) => Outcome::Unsupported(u),
+        })
     }
 
     /// The payment voucher (s.31(3)(g), Rule 52) for the payment `payment` (a saved payment
@@ -449,6 +459,19 @@ impl Api {
         serial: &str,
         setup: &PrintSetup,
     ) -> Result<Outcome<PrintedDocument>, ApiError> {
+        match self.rcm_payment_voucher_page(purchase, payment, serial)? {
+            Outcome::Value(page) => render(&page, setup, "print the payment voucher"),
+            Outcome::Unsupported(u) => Ok(Outcome::Unsupported(u)),
+        }
+    }
+
+    /// The payment voucher of [`Api::rcm_payment_voucher`] as the page that is printed.
+    pub(crate) fn rcm_payment_voucher_page(
+        &self,
+        purchase: VoucherId,
+        payment: VoucherId,
+        serial: &str,
+    ) -> Result<Outcome<ReportPage>, ApiError> {
         const WHAT: &str = "print the payment voucher";
         let books = match self.cached_books()? {
             Outcome::Value(b) => b,
@@ -501,9 +524,9 @@ impl Api {
             issued_on: pay.date,
             receipt: v.date,
         };
-        match payment_voucher(&input, paid) {
-            Outcome::Value(d) => render(&payment_voucher_page(&d), setup, WHAT),
-            Outcome::Unsupported(u) => Ok(Outcome::Unsupported(u)),
-        }
+        Ok(match payment_voucher(&input, paid) {
+            Outcome::Value(d) => Outcome::Value(payment_voucher_page(&d)),
+            Outcome::Unsupported(u) => Outcome::Unsupported(u),
+        })
     }
 }

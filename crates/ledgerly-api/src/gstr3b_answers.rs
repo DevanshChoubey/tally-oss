@@ -328,7 +328,10 @@ impl Api {
         Ok(Outcome::Value(()))
     }
 
-    fn read_answer<T: for<'de> Deserialize<'de>>(&self, key: &str) -> Result<Option<T>, ApiError> {
+    pub(crate) fn read_answer<T: for<'de> Deserialize<'de>>(
+        &self,
+        key: &str,
+    ) -> Result<Option<T>, ApiError> {
         match self.setting(key)? {
             None => Ok(None),
             Some(v) if v.is_empty() => Ok(None),
@@ -341,7 +344,11 @@ impl Api {
         }
     }
 
-    fn write_answer<T: Serialize>(&mut self, key: &str, value: Option<&T>) -> Result<(), ApiError> {
+    pub(crate) fn write_answer<T: Serialize>(
+        &mut self,
+        key: &str,
+        value: Option<&T>,
+    ) -> Result<(), ApiError> {
         let text = match value {
             None => String::new(),
             Some(v) => serde_json::to_string(v).map_err(|e| ApiError::BadSetting {

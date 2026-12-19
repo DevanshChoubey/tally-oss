@@ -60,6 +60,7 @@ pub mod plain_invoice;
 mod prices;
 mod print;
 mod rcm_documents;
+mod rcm_issued;
 mod received_in;
 mod recon;
 mod records_about;
@@ -123,6 +124,9 @@ pub use einvoice_irn::{
 pub use einvoice_report::{EInvoiceReport, EInvoiceRow, EInvoiceSection};
 pub use eway_bill::{EwbAnswer, PartBJson, parse_ewb_response, portal_time};
 pub use gst_filing::GstFiling;
+pub use rcm_issued::{
+    RcmCardStatus, RcmDocKind, RcmDocStatus, RcmIssued, RcmPaymentStatus,
+};
 pub use gstr9::gstr9_text;
 pub use ledgerly_assist::AssistError;
 pub use ledgerly_assist::cloud::{
