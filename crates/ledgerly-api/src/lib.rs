@@ -150,11 +150,15 @@ pub use ledgerly_gst::composition::{
     Cmp08Amounts, Cmp08Layout, Cmp08Outward, Cmp08Working, CompositionCategory,
 };
 pub use ledgerly_gst::gstr9::{Gstr9Amounts, Gstr9Working, Table4Row, Table5Row, Table17Row};
-pub use ledgerly_gst::itc_conditions::{ReturnCycle, UnpaidReversal};
+pub use ledgerly_gst::itc_conditions::{
+    ReavailedCredit, ReturnCycle, Rule37Reavail, UnpaidReversal,
+};
 pub use ledgerly_gst::recon2b::{
     DifferenceCause, DifferenceGaps, DocAmounts, ImsAction, MatchLevel, ReconState,
 };
-pub use ledgerly_gst::unpaid_bills::{BillStatus, UnpaidBill, UnpaidBillsWorking};
+pub use ledgerly_gst::unpaid_bills::{
+    BillStatus, ReavailedBill, Reavailing, UnpaidBill, UnpaidBillsWorking,
+};
 pub use ledgerly_gst_formats::ewb::{TransMode, Transport as EwbTransport, VehicleType};
 pub use ledgerly_gst_formats::gstr1::PORT_CODE_MAX_CHARS;
 pub use ledgerly_model::edoc::{EwbCancelReason, EwbExtendReason, IrnCancelReason, IrnSource};
