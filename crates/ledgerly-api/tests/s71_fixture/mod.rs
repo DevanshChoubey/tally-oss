@@ -26,25 +26,25 @@ use ledgerly_model::{
 use time::OffsetDateTime;
 use time::macros::date;
 
-pub const COMPANY: &str = "29ABCDE1234F1Z";
-pub const SUPPLIER_GSTIN: &str = "29LMNOP9012Q1Z";
-pub const TRANSPORTER: LedgerId = LedgerId(40);
-pub const NO_ADDRESS: LedgerId = LedgerId(44);
-pub const REGISTERED: LedgerId = LedgerId(45);
-pub const GTA: LedgerId = LedgerId(41);
-pub const BANK: LedgerId = LedgerId(50);
-pub const RECEIPT: Date = date!(2026 - 10 - 05);
+pub(crate) const COMPANY: &str = "29ABCDE1234F1Z";
+pub(crate) const SUPPLIER_GSTIN: &str = "29LMNOP9012Q1Z";
+pub(crate) const TRANSPORTER: LedgerId = LedgerId(40);
+pub(crate) const NO_ADDRESS: LedgerId = LedgerId(44);
+pub(crate) const REGISTERED: LedgerId = LedgerId(45);
+pub(crate) const GTA: LedgerId = LedgerId(41);
+pub(crate) const BANK: LedgerId = LedgerId(50);
+pub(crate) const RECEIPT: Date = date!(2026 - 10 - 05);
 
-pub fn state(code: u8) -> StateCode {
+pub(crate) fn state(code: u8) -> StateCode {
     StateCode::new(code).unwrap()
 }
 
-pub fn gstin_of(first14: &str) -> Gstin {
+pub(crate) fn gstin_of(first14: &str) -> Gstin {
     let check = gstin_check_character(first14).unwrap();
     Gstin::parse(&format!("{first14}{check}")).unwrap()
 }
 
-pub fn group(kind: ReservedGroup) -> GroupId {
+pub(crate) fn group(kind: ReservedGroup) -> GroupId {
     reserved_groups()
         .into_iter()
         .find(|g| g.reserved == Some(kind))
@@ -52,7 +52,7 @@ pub fn group(kind: ReservedGroup) -> GroupId {
         .id
 }
 
-pub fn vtype(base: BaseVoucherKind) -> VoucherTypeId {
+pub(crate) fn vtype(base: BaseVoucherKind) -> VoucherTypeId {
     default_voucher_types()
         .into_iter()
         .find(|t| t.base == base)
@@ -60,7 +60,7 @@ pub fn vtype(base: BaseVoucherKind) -> VoucherTypeId {
         .id
 }
 
-pub fn plain(id: LedgerId, name: &str, kind: ReservedGroup) -> Ledger {
+pub(crate) fn plain(id: LedgerId, name: &str, kind: ReservedGroup) -> Ledger {
     Ledger {
         ineligible_itc: None,
         id,
@@ -79,7 +79,7 @@ pub fn plain(id: LedgerId, name: &str, kind: ReservedGroup) -> Ledger {
     }
 }
 
-pub fn address() -> Address {
+pub(crate) fn address() -> Address {
     Address {
         lines: vec!["12 Main Road".to_owned(), "Bengaluru".to_owned()],
         pincode: Some("560001".to_owned()),
@@ -88,7 +88,7 @@ pub fn address() -> Address {
     }
 }
 
-pub fn supplier(
+pub(crate) fn supplier(
     id: LedgerId,
     name: &str,
     registration: RegistrationType,
@@ -111,7 +111,7 @@ pub fn supplier(
     }
 }
 
-pub fn company() -> Company {
+pub(crate) fn company() -> Company {
     Company {
         ineligible_itc_default: None,
         id: CompanyId(1),
@@ -138,21 +138,21 @@ pub fn company() -> Company {
     }
 }
 
-pub fn ok<T: Debug>(out: Result<Outcome<T>, ApiError>) -> T {
+pub(crate) fn ok<T: Debug>(out: Result<Outcome<T>, ApiError>) -> T {
     match out {
         Ok(Outcome::Value(v)) => v,
         other @ (Ok(Outcome::Unsupported(_)) | Err(_)) => panic!("expected a value, got {other:?}"),
     }
 }
 
-pub fn refusal<T: Debug>(out: Result<Outcome<T>, ApiError>) -> String {
+pub(crate) fn refusal<T: Debug>(out: Result<Outcome<T>, ApiError>) -> String {
     match out {
         Ok(Outcome::Unsupported(u)) => u.reason,
         other @ (Ok(Outcome::Value(_)) | Err(_)) => panic!("expected a refusal, got {other:?}"),
     }
 }
 
-pub fn line(ledger: LedgerId, side: DrCr, paise: i64) -> LedgerLine {
+pub(crate) fn line(ledger: LedgerId, side: DrCr, paise: i64) -> LedgerLine {
     LedgerLine {
         rare: ledgerly_model::LineRare::new(),
         ledger,
@@ -165,7 +165,7 @@ pub fn line(ledger: LedgerId, side: DrCr, paise: i64) -> LedgerLine {
     }
 }
 
-pub fn bill(kind: BillRefKind, name: &str, side: DrCr, paise: i64) -> BillAllocation {
+pub(crate) fn bill(kind: BillRefKind, name: &str, side: DrCr, paise: i64) -> BillAllocation {
     BillAllocation {
         kind,
         name: name.to_owned(),
@@ -178,7 +178,7 @@ pub fn bill(kind: BillRefKind, name: &str, side: DrCr, paise: i64) -> BillAlloca
     }
 }
 
-pub fn books() -> (tempfile::TempDir, Api) {
+pub(crate) fn books() -> (tempfile::TempDir, Api) {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("company.ledgerly");
     let mut api = Api::create(&path, &company(), Clock::Fixed(OffsetDateTime::UNIX_EPOCH)).unwrap();
@@ -224,7 +224,7 @@ pub fn books() -> (tempfile::TempDir, Api) {
 
 /// A reverse-charge GTA purchase of 10,000.00 from `party`, supplied 5 Oct 2026, opening bill
 /// `bill_name`, posted as voucher `id` with `status`.
-pub fn post_purchase(
+pub(crate) fn post_purchase(
     api: &mut Api,
     id: u64,
     party: LedgerId,
@@ -235,7 +235,7 @@ pub fn post_purchase(
 }
 
 /// As [`post_purchase`] for `paise`, altering voucher `id` when `alter` is set.
-pub fn post_purchase_of(
+pub(crate) fn post_purchase_of(
     api: &mut Api,
     id: u64,
     party: LedgerId,
@@ -279,7 +279,7 @@ pub fn post_purchase_of(
 }
 
 /// A payment of `paise` to `party` on 25 Oct 2026 carrying `bills` on the party line.
-pub fn post_payment(
+pub(crate) fn post_payment(
     api: &mut Api,
     id: u64,
     party: LedgerId,
@@ -311,7 +311,7 @@ pub fn post_payment(
     VoucherId(id)
 }
 
-pub fn text(doc: &PrintedDocument) -> String {
+pub(crate) fn text(doc: &PrintedDocument) -> String {
     doc.pages
         .iter()
         .flat_map(|p| p.items.iter())
@@ -323,6 +323,6 @@ pub fn text(doc: &PrintedDocument) -> String {
         .join(" | ")
 }
 
-pub fn setup() -> ledgerly_api::PrintSetup {
+pub(crate) fn setup() -> ledgerly_api::PrintSetup {
     ledgerly_api::PrintSetup::default()
 }

@@ -88,19 +88,28 @@ fn screen(w: &ApiWorker) -> GstScreen {
 
 /// The tax heads (integrated, central, State/UT, cess) of the row labelled `label`.
 fn heads_of(s: &GstScreen, label: &str) -> Option<[Paise; 4]> {
-    s.gstr3b_lines().iter().find_map(|l| match l {
-        Line3b::Row { label: x, tax, .. } if *x == label => Some(*tax),
-        Line3b::Total { label: x, tax, .. } if *x == label => Some(*tax),
-        _ => None,
+    s.gstr3b_lines().iter().find_map(|l| {
+        if let Line3b::Row { label: x, tax, .. } | Line3b::Total { label: x, tax, .. } = l
+            && *x == label
+        {
+            Some(*tax)
+        } else {
+            None
+        }
     })
 }
 
 fn total_of(s: &GstScreen, label: &str) -> Option<Paise> {
-    s.gstr3b_lines().iter().find_map(|l| match l {
-        Line3b::Total {
+    s.gstr3b_lines().iter().find_map(|l| {
+        if let Line3b::Total {
             label: x, taxable, ..
-        } if *x == label => Some(*taxable),
-        _ => None,
+        } = l
+            && *x == label
+        {
+            Some(*taxable)
+        } else {
+            None
+        }
     })
 }
 
