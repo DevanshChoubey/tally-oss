@@ -1960,6 +1960,13 @@
    "description": "A sales ledger's GST classification with its nature of transaction, Exports – LUT/Bond: a sale through it is zero-rated under LUT."
   },
   {
+   "id": "masters.deemed-export-sales-ledger",
+   "kind": "happy",
+   "hash": "screen=masters&state=deemed-export-sales-ledger",
+   "title": "Masters, deemed export sales ledger",
+   "description": "Round s67: a sales ledger whose nature of transaction is Deemed Exports Taxable: a sale through it to a regular registered buyer is a deemed export (CGST Act s.147), taxed as its place of supply says and shown in GSTR-1 as a B2B invoice of type Deemed Exp."
+  },
+  {
    "id": "masters.overseas-party",
    "kind": "happy",
    "hash": "screen=masters&state=overseas-party",

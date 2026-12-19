@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Deemed exports** (round s67): a sales ledger's nature of transaction can be Deemed Exports
+  Taxable or Intrastate Deemed Exports Taxable; a sale through it to a regular registered buyer
+  is a deemed export (GSTR-1 B2B type Deemed Exp). The import reads both natures.
 - **Last year of the step-by-step import** (round s67): books that begin before the current
   financial year can end a step-by-step import at an earlier year's 31 March, chosen with Left
   and Right on the choose step; vouchers after it are left out.

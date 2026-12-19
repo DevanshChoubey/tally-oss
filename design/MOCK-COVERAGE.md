@@ -318,3 +318,9 @@ Coordinator ruling (2026-12-07): a table that scrolls sideways keeps the ledger'
 | App screen or state | Mock state | Status |
 |---|---|---|
 | Choose step with books from before the current year: Left and Right choose the last year; the period ends on its 31 March | import.wizard-last-year | built (s67_import_last_year, w3_tally_import, w3_import; app capture) |
+
+## Round s67 (2026-12-09): deemed exports
+
+| App screen or state | Mock state | Status |
+|---|---|---|
+| Sales ledger altered: GST details with the nature of transaction Deemed Exports Taxable (Intrastate Deemed Exports Taxable also offered) | masters.deemed-export-sales-ledger | built (g6_classify, s48_import_ledger_gst; app capture) |

@@ -606,7 +606,7 @@ fn with_ledger_nature(
     let mismatch = || {
         Outcome::unsupported(
             format!("nature of transaction {nature:?} on this party"),
-            "the sales ledger's nature of transaction names an export or a supply to an SEZ, and the party is not one; choose a sales ledger that fits the party",
+            "the sales ledger's nature of transaction names an export, a supply to an SEZ or a deemed export (to a regular registered person, CGST Act s.147), and the party is not one; choose a sales ledger that fits the party",
         )
     };
     let from_ledger = match (nature, recipient) {
@@ -628,7 +628,19 @@ fn with_ledger_nature(
         | (
             NatureOfTransaction::SalesToSezTaxable | NatureOfTransaction::SalesToSezLutBond,
             Recipient::Overseas | Recipient::Regular | Recipient::OtherDomestic,
+        )
+        | (
+            NatureOfTransaction::DeemedExportsTaxable
+            | NatureOfTransaction::IntrastateDeemedExportsTaxable,
+            Recipient::Overseas | Recipient::Sez | Recipient::OtherDomestic,
         ) => return mismatch(),
+        // Round s67: either deemed-exports nature declares a deemed export; the taxes follow the
+        // place of supply (IGST Act ss.7 and 8), whichever of the two names it.
+        (
+            NatureOfTransaction::DeemedExportsTaxable
+            | NatureOfTransaction::IntrastateDeemedExportsTaxable,
+            Recipient::Regular,
+        ) => SupplyOption::DeemedExport,
     };
     match (option, from_ledger) {
         (SupplyOption::NotStated, from_ledger) => Outcome::Value(from_ledger),

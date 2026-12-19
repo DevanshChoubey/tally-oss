@@ -809,6 +809,12 @@ fn nature_of(text: &str) -> Option<NatureOfTransaction> {
         "exports - lut/bond" => Some(NatureOfTransaction::ExportsLutBond),
         "sales to sez - taxable" => Some(NatureOfTransaction::SalesToSezTaxable),
         "sales to sez - lut/bond" => Some(NatureOfTransaction::SalesToSezLutBond),
+        // round s67: the deemed-exports natures with tax (the product's GSTR-1 page, read
+        // 2026-12-09); their Exempt and Nil Rated forms are not held and are left out with a note
+        "deemed exports taxable" => Some(NatureOfTransaction::DeemedExportsTaxable),
+        "intrastate deemed exports taxable" => {
+            Some(NatureOfTransaction::IntrastateDeemedExportsTaxable)
+        }
         _ => None,
     }
 }

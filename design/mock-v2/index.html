@@ -688,6 +688,7 @@ body.reduce-motion .skel{animation:none;background-image:none}
  {"id":"bank.brs-exported","kind":"happy","hash":"screen=bank&state=brs-exported","title":"Bank reconciliation statement, exported","description":"Ctrl+E wrote the statement to a CSV or XLSX file; a note says where it went."},
  {"id":"masters.ledgers","kind":"happy","hash":"screen=masters&state=ledgers","title":"Masters, ledgers","description":"Ledgers by group with engine balances; filter as you type."},
  {"id":"masters.export-sales-ledger","kind":"happy","hash":"screen=masters&state=export-sales-ledger","title":"Masters, export sales ledger","description":"A sales ledger's GST classification with its nature of transaction, Exports – LUT/Bond: a sale through it is zero-rated under LUT."},
+ {"id":"masters.deemed-export-sales-ledger","kind":"happy","hash":"screen=masters&state=deemed-export-sales-ledger","title":"Masters, deemed export sales ledger","description":"Round s67: a sales ledger whose nature of transaction is Deemed Exports Taxable: a sale through it to a regular registered buyer is a deemed export (CGST Act s.147), taxed as its place of supply says and shown in GSTR-1 as a B2B invoice of type Deemed Exp."},
  {"id":"masters.overseas-party","kind":"happy","hash":"screen=masters&state=overseas-party","title":"Masters, buyer outside India","description":"A party ledger registered as Overseas: no GSTIN, the address, and the country picked from the e-invoice system's country list, whose code the export e-invoice sends."},
  {"id":"masters.rcm-service-ledger","kind":"happy","hash":"screen=masters&state=rcm-service-ledger","title":"Masters, service under reverse charge","description":"A purchase ledger for goods transport by road (SAC 996791, 5%) marked Applicable for Reverse Charge: a purchase through it is marked reverse charge."},
  {"id":"masters.ledger-detail","kind":"happy","hash":"screen=masters&state=ledger-detail","title":"Masters, party detail","description":"Party ledger: GSTIN with check, state, credit days, open bills."},
@@ -4195,6 +4196,16 @@ SCREENS.masters={title:'Masters',default:'ledgers',
     <div class="fld"><label>HSN/SAC</label><input value=""></div><div class="fld"><label>Taxability</label><input value="Taxable"></div><div class="fld"><label>Rate %</label><input class="num" value="18"></div>
     <div class="fld span2"><label for="ml-nature">Nature of transaction</label><input id="ml-nature" value="Exports – LUT/Bond"></div><div class="fld"><label>Applicable for Reverse Charge</label><div class="ro">${badge('Off','b-n')}</div></div></div>
     <div class="vfoot"><div class="meta">A sale through this ledger to a buyer outside India is zero-rated under LUT: no IGST is charged.</div></div></div>`;
+  /* Round s67: a deemed-exports sales ledger. The product's GSTR-1 page (help.tallysolutions.com/tally-prime/gstr-1/
+     india-gst-data-capturing-in-gstr-1-e-return-tally/, read 2026-12-09) lists "Deemed Exports Taxable" and "Intrastate
+     Deemed Exports Taxable" among the natures and shows their sales as B2B invoices of type Deemed Exp. A deemed export
+     (CGST Act s.147) is a supply to a registered person on which the tax is paid; which taxes follows the place of supply. */
+  if(st==='deemed-export-sales-ledger')return head+`<div class="card vsheet" style="max-width:880px"><div class="vhead">
+    <div class="fld span2"><label>Name</label><input value="Sales to EOU (deemed export)"></div><div class="fld"><label>Under</label><input value="Sales Accounts"></div><div class="fld"><label>Balance</label><div class="ro">${inr(0)}</div></div>
+    <div class="fld span2"><label>GST classification</label><div class="ro">${badge('On','b-ok')}</div></div>
+    <div class="fld"><label>HSN/SAC</label><input value=""></div><div class="fld"><label>Taxability</label><input value="Taxable"></div><div class="fld"><label>Rate %</label><input class="num" value="18"></div>
+    <div class="fld span2"><label for="ml-nature">Nature of transaction</label><input id="ml-nature" value="Deemed Exports Taxable"></div><div class="fld"><label>Applicable for Reverse Charge</label><div class="ro">${badge('Off','b-n')}</div></div></div>
+    <div class="vfoot"><div class="meta">A sale through this ledger to a regular registered buyer is a deemed export: tax is charged as the place of supply says, and GSTR-1 shows it as a B2B invoice of type Deemed Exp.</div></div></div>`;
   /* The buyer of the export state: the export e-invoice takes the country from the party's details
      (help.tallysolutions.com/generate-e-invoices-for-export-transactions/, read 2026-11-29). */
   if(st==='overseas-party'){const L=LED.pacific;return head+`<div class="card vsheet" style="max-width:880px"><div class="vhead">
@@ -4291,7 +4302,7 @@ SCREENS.masters={title:'Masters',default:'ledgers',
   if(st==='voucher-type-create'){const g=$('#ml-vt-name');g&&g.focus()}
   if(st==='voucher-type-manual'){const g=$('#ml-vt-method');g&&g.focus()}
   if(st==='item-standard-price'){const g=$('#ml-sp-next');g&&g.focus()}
-  if(st==='export-sales-ledger'||st==='overseas-party'||st==='rcm-service-ledger'){const g=$(st==='overseas-party'?'#ml-country':st==='rcm-service-ledger'?'#ml-rcm':'#ml-nature');g&&g.focus()}},
+  if(st==='export-sales-ledger'||st==='deemed-export-sales-ledger'||st==='overseas-party'||st==='rcm-service-ledger'){const g=$(st==='overseas-party'?'#ml-country':st==='rcm-service-ledger'?'#ml-rcm':'#ml-nature');g&&g.focus()}},
  key(k,e,st){
   if(k==='Alt+C'){go(hashFor('masters','create-ledger'),'screen-push');return true}
   if(st==='suggested-ledger'){if(k==='Ctrl+A'){animateThen('proposal-accept',()=>{go(hashFor('masters','ledgers'));toast('Ledger "Printing and stationery" created under Indirect expenses.')});return true}if(k==='Alt+D'){go(hashFor('bank','default'));toast('No ledger created.');return true}}
@@ -4304,7 +4315,7 @@ SCREENS.masters={title:'Masters',default:'ledgers',
   if(isTyping()&&k==='ArrowDown'){document.activeElement.blur();listMove('#ml',0);return true}
   return listKeys('#ml',k)},
  back(st){return ['ledgers'].includes(st)?hashFor('home'):hashFor('masters','ledgers')},
- keys(st){return st==='voucher-type-alter'||st==='voucher-type-create'||st==='voucher-type-manual'?[['','Voucher type'],['Enter','Next field'],['Ctrl+A','Save'],['Esc','Back']]:st==='item-standard-price'?[['','Stock item'],['Enter','Next field'],['Ctrl+A','Save'],['Esc','Back']]:['create-ledger','gstin-error','ledger-detail','party-price-level','export-sales-ledger','overseas-party','rcm-service-ledger'].includes(st)?[['','Ledger'],['Enter','Next field'],['Ctrl+A','Save'],['Esc','Back']]:st==='suggested-ledger'?[['','Suggested ledger'],['Ctrl+A','Create'],['Enter','Edit'],['Alt+D','Reject'],['Esc','Back']]:[['','Masters'],['J / K','Move'],['Enter','Open'],['Alt+C','Create'],['Ctrl+Enter','Alter'],['Esc','Back']]}
+ keys(st){return st==='voucher-type-alter'||st==='voucher-type-create'||st==='voucher-type-manual'?[['','Voucher type'],['Enter','Next field'],['Ctrl+A','Save'],['Esc','Back']]:st==='item-standard-price'?[['','Stock item'],['Enter','Next field'],['Ctrl+A','Save'],['Esc','Back']]:['create-ledger','gstin-error','ledger-detail','party-price-level','export-sales-ledger','deemed-export-sales-ledger','overseas-party','rcm-service-ledger'].includes(st)?[['','Ledger'],['Enter','Next field'],['Ctrl+A','Save'],['Esc','Back']]:st==='suggested-ledger'?[['','Suggested ledger'],['Ctrl+A','Create'],['Enter','Edit'],['Alt+D','Reject'],['Esc','Back']]:[['','Masters'],['J / K','Move'],['Enter','Open'],['Alt+C','Create'],['Ctrl+Enter','Alter'],['Esc','Back']]}
 };
 
 /* ---------- keyboard map ---------- */

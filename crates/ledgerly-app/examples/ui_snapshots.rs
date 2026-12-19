@@ -677,6 +677,9 @@ enum Fixture {
     /// [`Fixture::GodavariExport`] with a service, "Irrigation design consultancy, per day" (SAC
     /// 9983, 18 per cent, unit day): the mock's `sales-invoice.export-service` (round s67).
     GodavariExportService,
+    /// The sample company with a sales ledger whose nature of transaction is Deemed Exports
+    /// Taxable: the mock's `masters.deemed-export-sales-ledger` (round s67).
+    GodavariDeemed,
     /// The sample company with a transporter and a GTA freight ledger marked reverse charge: the
     /// mock's `purchase.reverse-charge`.
     GodavariRcm,
@@ -947,6 +950,7 @@ impl Fixture {
             Fixture::GodavariEarlyLock => Some(godavari_early_lock_file(dir)),
             Fixture::GodavariExport => Some(godavari_export_file(dir)),
             Fixture::GodavariExportService => Some(godavari_export_service_file(dir)),
+            Fixture::GodavariDeemed => Some(godavari_deemed_file(dir)),
             Fixture::GodavariRcm => Some(godavari_rcm_file(dir)),
             Fixture::GodavariRcmMore => Some(godavari_rcm_more_file(dir)),
             Fixture::GodavariPrintAfterSave => Some(godavari_print_after_save_file(dir)),
@@ -1177,6 +1181,7 @@ impl Fixture {
                     | Fixture::GodavariEarlyLock
                     | Fixture::GodavariExport
                     | Fixture::GodavariExportService
+                    | Fixture::GodavariDeemed
                     | Fixture::GodavariRcm
                     | Fixture::GodavariRcmMore
                     | Fixture::GodavariPrintAfterSave
@@ -1360,6 +1365,7 @@ impl Fixture {
             | Fixture::GodavariEarlyLock
             | Fixture::GodavariExport
             | Fixture::GodavariExportService
+            | Fixture::GodavariDeemed
             | Fixture::GodavariRcm
             | Fixture::GodavariRcmMore
             | Fixture::GodavariPrintAfterSave
@@ -1744,6 +1750,34 @@ fn godavari_company_file(dir: &Path) -> Api {
 /// code US the e-invoice needs), under Sundry Debtors, and the sales ledger Export sales (LUT/Bond), whose nature of transaction
 /// is Exports – LUT/Bond (taxable at the sample Sales ledger's 18 per cent), at the next free
 /// ledger ids.
+/// The sample company with "Sales to EOU (deemed export)", a sales ledger taxable at 18 per cent
+/// whose nature of transaction is Deemed Exports Taxable (round s67).
+fn godavari_deemed_file(dir: &Path) -> Api {
+    let mut api = godavari_company_file(dir);
+    let books = match api.books() {
+        Ok(ledgerly_core::Outcome::Value(b)) => b,
+        other => panic!("no books: {other:?}"),
+    };
+    let next = books.masters.ledgers.keys().map(|id| id.0).max().unwrap() + 1;
+    let mut deemed = ledger(
+        LedgerId(next),
+        "Sales to EOU (deemed export)",
+        ReservedGroup::SalesAccounts,
+    );
+    deemed.gst = Some(GstClassification {
+        hsn: None,
+        taxability: Taxability::Taxable,
+        rate_percent: Some(Rate(Decimal::from(18))),
+        nature: Some(NatureOfTransaction::DeemedExportsTaxable),
+        reverse_charge: false,
+    });
+    match api.execute(ledgerly_api::Command::CreateLedger(deemed)) {
+        Ok(ledgerly_core::Outcome::Value(_)) => {}
+        other => panic!("the ledger was not created: {other:?}"),
+    }
+    api
+}
+
 fn godavari_export_file(dir: &Path) -> Api {
     let mut api = godavari_company_file(dir);
     let books = match api.books() {
@@ -7160,6 +7194,12 @@ fn light_shots() -> Vec<Shot> {
             .seek("Export sales (LUT/Bond)")
             .press(&[(Key::Enter, Modifiers::COMMAND)])
             .expect_in("Masters", "Ledger", "Export sales (LUT/Bond)"),
+        // Round s67: the mock's `masters.deemed-export-sales-ledger`, altered the same way.
+        shot("masters.deemed-export-sales-ledger", &[(Key::M, NONE)])
+            .on(Fixture::GodavariDeemed)
+            .seek("Sales to EOU (deemed export)")
+            .press(&[(Key::Enter, Modifiers::COMMAND)])
+            .expect_in("Masters", "Ledger", "Sales to EOU (deemed export)"),
         // The mock's `masters.rcm-service-ledger`: GTA freight altered, its GST details with
         // "Applicable for Reverse Charge" set.
         shot("masters.rcm-service-ledger", &[(Key::M, NONE)])
