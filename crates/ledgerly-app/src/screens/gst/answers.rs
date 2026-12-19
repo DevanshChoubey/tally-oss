@@ -452,7 +452,7 @@ fn field(ui: &mut Ui, label: &str, id: &str, value: &mut String) {
             ui,
             value,
             &InputSpec {
-                id: egui::Id::new(("gst-answer", id)),
+                id: egui::Id::unique(("gst-answer", id)),
                 hint: "",
                 look: Look::Boxed,
                 numeric: true,

@@ -103,7 +103,7 @@ struct MonthStored {
 }
 
 impl YearStored {
-    fn is_empty(&self) -> bool {
+    fn is_empty(self) -> bool {
         self.income_tax.is_none()
             && self.refund_clause_i.is_none()
             && self.refund_clause_ii.is_none()
