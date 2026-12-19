@@ -503,8 +503,13 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   documents print from a saved reverse-charge purchase with the particulars of Rules 46 and 52 and
   the tax of the reverse-charge working; a missing particular is refused by name. The serial number
   and the date of receipt are inputs, and a payment voucher needs the payment to settle the
-  purchase's own bill in full. Still missing: a number series, a screen, part payments and
-  advances, and a company with several GSTINs.
+  purchase's own bill in full.
+  Round s71: both are issued from the saved purchase (Alt+I and Alt+Y, mock
+  `balance-sheet.voucher-rcm`), with the number and dates kept in the company file. A number is
+  refused when already issued for that kind of document, GSTIN and financial year; the next one is
+  offered from the last. An issued document is shown again only while the books give its figures.
+  Still missing: part payments and advances, a company with several GSTINs, a way to withdraw a
+  document issued by mistake, a mock state of the payment voucher's form, and the captures.
 - **DELIBERATE** a reverse-charge purchase needs its supply date (the s.13(3) time of supply: the
   payment, the 61st day after the invoice, or the recipient's invoice date from the Finance (No. 2)
   Act, 2024); without it 3.1(d) and 4(A)(3) are `Unsupported` when the voucher is dated in the

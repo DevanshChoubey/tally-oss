@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Self-invoice and payment voucher of a reverse-charge purchase** (round s71): the saved
+  purchase shows which are due and issues them (Alt+I, Alt+Y) with a serial number unique for the
+  financial year. The number and dates are kept, and the same document opens again for printing.
 - **Payment answers on GSTR-3B** (round s70): Alt+Y asks for the electronic credit ledger's balance
   at the start of the month and the exceptions of Rule 86B (one per cent of the output tax in cash,
   for a month over ₹50 lakh of taxable sales). They are kept in the company file; table 6.1 and
