@@ -19,7 +19,7 @@
 //!   than the month of September".
 //! * Notification 13/2017-CT (repo note): s.50(1) interest is 18 per cent a year.
 //!
-//! The 180th day of an invoice of 10 January 2026 is 9 July 2026 (see s23_itc_conditions.rs).
+//! The 180th day of an invoice of 10 January 2026 is 9 July 2026 (see `s23_itc_conditions.rs`).
 
 #![allow(
     clippy::unwrap_used,
@@ -32,8 +32,8 @@ use ledgerly_core::{FinancialYear, Outcome, Paise, Period};
 use ledgerly_gst::GstError;
 use ledgerly_gst::gstr3b::Gstr3bTaxAmounts;
 use ledgerly_gst::itc_conditions::{
-    AnnualCommonCreditInputs, CommonCreditInputs, ReturnCycle, UnpaidInvoice, rule37_reavail,
-    rule42_annual_recomputation,
+    AnnualCommonCreditInputs, CommonCreditInputs, ReavailedCredit, ReturnCycle, UnpaidInvoice,
+    rule37_reavail, rule42_annual_recomputation,
 };
 use time::macros::date;
 
@@ -162,7 +162,7 @@ fn a_payment_within_the_180_days_is_in_the_reversal_not_a_re_availing() {
     let Outcome::Value(out) = out else {
         panic!("expected a value");
     };
-    assert!(out.claims.is_empty());
+    assert_eq!(out.claims, [] as [ReavailedCredit; 0]);
     assert_eq!(out.total, Gstr3bTaxAmounts::default());
     assert_eq!(out.still_reversed, Gstr3bTaxAmounts::default());
 }
@@ -218,7 +218,7 @@ fn reverse_charge_and_pre_october_2022_invoices_re_avail_nothing_or_stay_unsuppo
     let Outcome::Value(out) = rule37_reavail(&rc, ReturnCycle::Monthly).unwrap() else {
         panic!("expected a value");
     };
-    assert!(out.claims.is_empty());
+    assert_eq!(out.claims, [] as [ReavailedCredit; 0]);
 
     let mut old = invoice(11_800_000, igst(1_800_000));
     old.invoice_date = date!(2022 - 01 - 10);
