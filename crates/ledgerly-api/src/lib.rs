@@ -124,9 +124,6 @@ pub use einvoice_irn::{
 pub use einvoice_report::{EInvoiceReport, EInvoiceRow, EInvoiceSection};
 pub use eway_bill::{EwbAnswer, PartBJson, parse_ewb_response, portal_time};
 pub use gst_filing::GstFiling;
-pub use rcm_issued::{
-    RcmCardStatus, RcmDocKind, RcmDocStatus, RcmIssued, RcmPaymentStatus,
-};
 pub use gstr9::gstr9_text;
 pub use ledgerly_assist::AssistError;
 pub use ledgerly_assist::cloud::{
@@ -173,6 +170,7 @@ pub use ledgerly_stock::positions::Position as StockPosition;
 pub use ledgerly_stock::prices::{ListedPrice, PriceSource};
 pub use ledgerly_stock::tracking::{Pending as TrackingPending, TrackingSide};
 pub use password::Password;
+pub use rcm_issued::{RcmCardStatus, RcmDocKind, RcmDocStatus, RcmIssued, RcmPaymentStatus};
 pub use recon::{Gstr2bReconciliation, Gstr2bRow};
 pub use users::{ADMINISTRATOR, UserAccount};
 // Report types the app names when it builds and reads reports (card W7). The app depends on this
