@@ -3880,7 +3880,7 @@ function rcmVoucher(st){
  const back=hashFor('balance-sheet','voucher-rcm',{g:'creditors',l:'vardhaman',v:'PB/0145'});
  const line=(label,badgeHtml,detail,act)=>`<div style="margin-top:8px">${label}</div><div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px">${badgeHtml}<span class="t2">${detail}</span>${act?`<button class="btn">${act}</button>`:''}</div>`;
  const invoiceRow=st==='voucher-rcm-altered'
-  ?line("Recipient's invoice",badge('Altered after issue','b-warn','alert'),"RC/26-27/0002 dated 21-11-2026, supply received 18-11-2026: the purchase was altered after the recipient's invoice RC/26-27/0002 was issued; its figures are no longer the ones issued.",'')
+  ?line("Recipient's invoice",badge('Altered after issue','b-warn','alert'),"RC/26-27/0002 dated 21-11-2026, supply received 18-11-2026: the books were altered after the recipient's invoice RC/26-27/0002 was issued; they no longer give the figures it was issued with.",'')
   :issued?line("Recipient's invoice",badge('Issued','b-ok','check'),'RC/26-27/0002 dated 21-11-2026, supply received 18-11-2026',`Show ${kb('Alt+I')}`)
   :line("Recipient's invoice",badge('Not issued','b-n'),'Due.',`Issue ${kb('Alt+I')}`);
  const payRow=line('Payment voucher: payment PM/0212 of 21-11-2026',badge('Not issued','b-n'),'Due.',`Issue ${kb('Alt+Y')}`);

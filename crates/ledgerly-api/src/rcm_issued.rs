@@ -51,10 +51,11 @@
 //! # A purchase altered after issue
 //!
 //! As an e-invoice altered after its IRN shows "Voucher Information Mismatch with QR Code" and is
-//! not sent again as it stood (`Api::edoc_status`), a document whose purchase (or, for the payment
-//! voucher, payment) no longer gives the figures it showed when issued is not shown under the
-//! issued number: the call is `Unsupported` and says the purchase was altered. Nothing is
-//! re-numbered or overwritten.
+//! not sent again as it stood (`Api::edoc_status`), a document the books no longer give with the
+//! figures it showed when issued is not shown under the issued number: the call is `Unsupported`
+//! and says the books were altered. The purchase or payment may have changed, or a master the page
+//! names (the supplier's or the company's name and address), so the reason does not say which.
+//! Nothing is re-numbered or overwritten.
 //!
 //! # Reads and writes
 //!
@@ -434,12 +435,12 @@ impl Api {
         Ok(match now {
             Outcome::Value(page) if figures(&page) == stored.figures => None,
             Outcome::Value(_) => Some(format!(
-                "the purchase was altered after {} {} was issued; its figures are no longer the ones issued",
+                "the books were altered after {} {} was issued; they no longer give the figures it was issued with",
                 subject.kind.what(),
                 issued.serial
             )),
             Outcome::Unsupported(u) => Some(format!(
-                "the purchase was altered after {} {} was issued, and the document can no longer be made: {}",
+                "the books were altered after {} {} was issued, and the document can no longer be made: {}",
                 subject.kind.what(),
                 issued.serial,
                 u.reason
