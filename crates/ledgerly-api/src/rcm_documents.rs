@@ -10,6 +10,9 @@
 //! of the recipient's invoice with no default (the books do not hold it, and it fixes the Rule 47A
 //! last day). The payment voucher does not use it.
 //!
+//! Round s71 remembers what was issued and checks the number against the others of the financial
+//! year (see `rcm_issued`); the two functions here stay the read-only builders and never write.
+//!
 //! A payment voucher is accepted only when its bill allocations against the supplier name the
 //! purchase's own bill for the whole amount paid.
 
