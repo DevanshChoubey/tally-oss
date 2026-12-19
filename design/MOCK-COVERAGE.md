@@ -306,3 +306,15 @@ Coordinator ruling (2026-12-07): a table that scrolls sideways keeps the ledger'
 | Ledger Monthly Summary, Quarterly with the Total column (the total of the quarters' closing balances) | balance-sheet.ledger-quarterly-total | built (s41_tb_auto_column, rp5_ledger; app capture) |
 | Daily Breakup, F12 Show Highest Balance & Lowest Balance (No or Yes) | balance-sheet.ledger-daily-configure | built (s41_tb_auto_column; app capture) |
 | Daily Breakup with the highest and lowest balance, every tied day named | balance-sheet.ledger-daily-highlow | built (s41_tb_auto_column, rp5_ledger; app capture) |
+
+## Round s67 (2026-12-09): exports of services
+
+| App screen or state | Mock state | Status |
+|---|---|---|
+| Sales invoice to a buyer outside India: Service place of supply after the port code, Outside India (an export of services, IGST Act s.2(6), s.13) or In India; blank for goods | sales-invoice.export-service (and the field in sales-invoice.export, sales-invoice.export-port-error) | built (s23_export_invoice_screen, g6_classify, g4_compute, g8_gstr1, s23_einvoice_exports; app capture) |
+
+## Round s67 (2026-12-09): the step-by-step import's last year
+
+| App screen or state | Mock state | Status |
+|---|---|---|
+| Choose step with books from before the current year: Left and Right choose the last year; the period ends on its 31 March | import.wizard-last-year | built (s67_import_last_year, w3_tally_import, w3_import; app capture) |

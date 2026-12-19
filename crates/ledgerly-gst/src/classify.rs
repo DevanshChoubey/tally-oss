@@ -26,10 +26,18 @@
 //!   classification) gives `Taxable`, `Exempt`, `NilRated` or `NonGst`. A line that is `Taxable`
 //!   with a rate of exactly 0% is `Unsupported`: whether it is nil-rated is the user's call
 //!   (set the taxability to nil-rated).
-//! * Recipient overseas (goods only, IGST Act s.2(5), s.16(1)(a)) or in an SEZ (s.16(1)(b)):
+//! * Recipient overseas (goods, IGST Act s.2(5), s.16(1)(a)) or in an SEZ (s.16(1)(b)):
 //!   zero-rated; the supplier's choice of paying IGST or supplying under bond or LUT
 //!   (s.16(3)) is never defaulted; it is read from the sales ledger's nature of transaction or
 //!   from [`SUPPLY_OPTION_KEY`].
+//! * Export of services (IGST Act s.2(6), s.16(1)(a)): a service line to an overseas party
+//!   whose voucher states, in [`EXPORT_SERVICE_PLACE_KEY`], that its place of supply under s.13
+//!   is outside India, with the s.16(3) choice as for goods. The statement and the Exports
+//!   nature are the supplier's declaration: the s.13 sub-section that applies, the payment in
+//!   convertible foreign exchange (s.2(6)(iv), received after the invoice) and the distinct-person
+//!   test (s.2(6)(v)) are not derived. Law read 2026-12-09 on the CBIC tax information portal
+//!   (IGST Act s.2, s.7, s.13): s.13(8)(b), intermediaries at the supplier's location, was
+//!   omitted by s.157 of the Finance Act 2026 with effect from 30-3-2026.
 //! * Deemed export (CGST Act s.147): a taxable supply to a regular registered recipient that the
 //!   voucher marks with the option `deemed_export`. Whether a supply is one of the notified
 //!   categories is the user's declaration; it is not derived.
@@ -55,7 +63,8 @@
 //! Cancelled vouchers and reverse charge; voucher kinds other than the five above; plain Dr/Cr
 //! entry; UIN recipients; a customer ledger with no party details (not defaulted to a domestic
 //! recipient; a voucher with no party at all is still read as a domestic cash sale); services to
-//! an overseas recipient (s.13 and the s.2(6) conditions);
+//! an overseas recipient whose voucher does not state the s.13 place of supply, states it in
+//! India, or also names an Indian State; that statement on a party not outside India;
 //! exempt or nil-rated supplies to an overseas or SEZ recipient; a supplier whose SEZ status
 //! matters (the company's SEZ status is not modelled); inward supplies from a party that is not a
 //! regular taxpayer; an option on an inward or advance line; payment before invoice without an
@@ -77,6 +86,13 @@ use crate::pack::RuleSet;
 /// The `Voucher::extra` key that carries the supplier's s.16(3) choice or a deemed-export
 /// declaration. Values: `with_payment`, `under_lut`, `deemed_export`.
 pub const SUPPLY_OPTION_KEY: &str = "gst_supply_option";
+
+/// The `Voucher::extra` key that states where the place of supply of a service to a recipient
+/// outside India is under IGST Act s.13: `outside_india` or `in_india`. Which sub-section of
+/// s.13 applies to a service is the supplier's call (the default s.13(2) is the recipient's
+/// location; s.13(3), (4), (5) and (8) can put it in India), so it is never derived. Only
+/// `outside_india` with an Exports nature or option is an export of services (s.2(6)(iii)).
+pub const EXPORT_SERVICE_PLACE_KEY: &str = "export_service_place";
 
 /// The `Voucher::extra` key of an export's shipping bill number (GSTR-1 6A `sbnum`, e-invoice
 /// `ExpDtls.ShipBNo`).
@@ -102,9 +118,9 @@ pub enum SupplyKind {
     NilRated,
     /// Outside GST.
     NonGst,
-    /// Export of goods with payment of IGST.
+    /// Export of goods or services with payment of IGST.
     ExportWithPayment,
-    /// Export of goods under bond or letter of undertaking, without payment of IGST.
+    /// Export of goods or services under bond or letter of undertaking, without payment of IGST.
     ExportUnderLut,
     /// Supply to an SEZ unit or developer with payment of IGST.
     SezWithPayment,
@@ -327,6 +343,29 @@ fn read_option(v: &Voucher) -> Outcome<SupplyOption> {
     }
 }
 
+/// Where a service's place of supply is under IGST Act s.13, as the voucher states it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ServicePlace {
+    /// Outside India.
+    OutsideIndia,
+    /// In India.
+    InIndia,
+}
+
+fn read_service_place(v: &Voucher) -> Outcome<Option<ServicePlace>> {
+    let Some(text) = v.rare.extra.get(EXPORT_SERVICE_PLACE_KEY) else {
+        return Outcome::Value(None);
+    };
+    match text.trim() {
+        "outside_india" => Outcome::Value(Some(ServicePlace::OutsideIndia)),
+        "in_india" => Outcome::Value(Some(ServicePlace::InIndia)),
+        other => Outcome::unsupported(
+            format!("service place of supply `{other}`"),
+            "the value must be outside_india or in_india",
+        ),
+    }
+}
+
 fn line_facts(
     v: &Voucher,
     line: usize,
@@ -482,6 +521,14 @@ fn classify_outward(
     option: SupplyOption,
 ) -> Result<Outcome<SupplyKind>, GstError> {
     let recipient = supported!(recipient_of(v, masters)?);
+    let service_place = supported!(read_service_place(v));
+    if service_place.is_some() && recipient != Recipient::Overseas {
+        return unsupported(
+            "a service's place of supply under s.13 on this party",
+            "IGST Act s.13 decides the place of supply only where the recipient is outside India \
+             (s.13(1)); remove the statement or choose the party outside India",
+        );
+    }
     let option = supported!(with_ledger_nature(v, masters, option, recipient));
     match option {
         SupplyOption::DeemedExport => match recipient {
@@ -503,7 +550,7 @@ fn classify_outward(
             match recipient {
                 Recipient::Overseas | Recipient::Sez => {
                     supported!(lut_consistent(v, masters, option)?);
-                    Ok(zero_rated(facts, recipient, with_payment))
+                    Ok(zero_rated(v, facts, recipient, with_payment, service_place))
                 }
                 Recipient::Regular | Recipient::OtherDomestic => unsupported(
                     "payment or LUT option on a domestic supply",
@@ -597,7 +644,13 @@ fn with_ledger_nature(
 }
 
 /// The kind of a zero-rated line, given a recipient that is overseas or in an SEZ.
-fn zero_rated(facts: &LineFacts, recipient: Recipient, with_payment: bool) -> Outcome<SupplyKind> {
+fn zero_rated(
+    v: &Voucher,
+    facts: &LineFacts,
+    recipient: Recipient,
+    with_payment: bool,
+    service_place: Option<ServicePlace>,
+) -> Outcome<SupplyKind> {
     match facts.taxability {
         Taxability::NonGst => return Outcome::Value(SupplyKind::NonGst),
         Taxability::Exempt | Taxability::NilRated => {
@@ -619,10 +672,36 @@ fn zero_rated(facts: &LineFacts, recipient: Recipient, with_payment: bool) -> Ou
             // s.2(5) export of goods; s.16(1)(a)
             Nature::Goods if with_payment => Outcome::Value(SupplyKind::ExportWithPayment),
             Nature::Goods => Outcome::Value(SupplyKind::ExportUnderLut),
-            Nature::Service => Outcome::unsupported(
-                "service to a recipient outside India",
-                "s.13 applies and export status depends on the s.2(6) conditions, which are not modelled",
-            ),
+            // s.2(6): an export of services; s.16(1)(a)
+            Nature::Service => match (service_place, v.place_of_supply) {
+                (Some(ServicePlace::OutsideIndia), None) if with_payment => {
+                    Outcome::Value(SupplyKind::ExportWithPayment)
+                }
+                (Some(ServicePlace::OutsideIndia), None) => {
+                    Outcome::Value(SupplyKind::ExportUnderLut)
+                }
+                (Some(ServicePlace::OutsideIndia), Some(state)) => Outcome::unsupported(
+                    "service to a recipient outside India",
+                    format!(
+                        "the voucher says the place of supply is outside India and also names {} \
+                         as its place of supply; correct one of them",
+                        state.name()
+                    ),
+                ),
+                (Some(ServicePlace::InIndia), _) => Outcome::unsupported(
+                    "service to a recipient outside India with its place of supply in India",
+                    "under IGST Act s.13(3), (4), (5) or (8) the place of supply is in India, so the \
+                     supply is not an export of services (s.2(6)(iii)); the tax on it is not worked \
+                     out",
+                ),
+                (None, _) => Outcome::unsupported(
+                    "service to a recipient outside India",
+                    "state whether its place of supply under IGST Act s.13 is outside India; only \
+                     then is it an export of services (s.2(6)). An intermediary's service before \
+                     30-3-2026 had its place of supply at the supplier's location (s.13(8)(b), \
+                     omitted by s.157 of the Finance Act 2026)",
+                ),
+            },
             Nature::Unknown => Outcome::unsupported(
                 "supply to a recipient outside India of unknown nature",
                 "set the HSN or SAC on the item or ledger so that goods and services can be told apart",

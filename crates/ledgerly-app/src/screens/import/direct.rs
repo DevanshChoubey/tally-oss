@@ -105,6 +105,9 @@ impl DirectImport {
         };
         self.state = DirectState::Running;
         self.latest.start(handle, move |api| {
+            // Round s67: the one-step import takes no period; a last year chosen step by step
+            // earlier in the session does not carry over.
+            api.clear_import_last_year();
             api.import_or_pull_again_tally_http(&host, port, &company)
                 .map_err(|e| {
                     format!(

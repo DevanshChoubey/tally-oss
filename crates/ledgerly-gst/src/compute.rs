@@ -25,7 +25,8 @@
 //! # Zero-rated and UIN recipients
 //!
 //! A sale to an SEZ developer or unit (IGST Act s.16(1)(b)) or to a recipient outside India
-//! (s.16(1)(a), goods only) is inter-State whatever the place of supply (s.7(5)(a) and (b)), so
+//! (s.16(1)(a): goods, and services whose s.13 place of supply the voucher states is outside
+//! India) is inter-State whatever the place of supply (s.7(5)(a) and (b)), so
 //! its head is IGST and no Indian State is asked for as the place of supply. Each line takes its
 //! kind from [`crate::classify::classify_line`]: on payment of IGST (s.16(4)) the line bears IGST
 //! at its rate; under bond or LUT (s.16(3), "without payment of integrated tax") it keeps its
@@ -57,8 +58,9 @@
 //! Purchases and debit notes from a supplier that is not a regular taxpayer (composition
 //! suppliers charge no tax, unregistered suppliers raise reverse-charge questions, SEZ and
 //! overseas suppliers are imports) or whose state is unknown or ambiguous, reverse charge, cancelled vouchers, plain Dr/Cr vouchers, composition suppliers, registrations
-//! in several states, a zero-rated supply without the payment or LUT choice, an exported service
-//! or an exported item without an HSN, the payment or LUT choice on a domestic supply, a missing
+//! in several states, a zero-rated supply without the payment or LUT choice, a service to a
+//! recipient outside India whose voucher does not state its s.13 place of supply outside India
+//! ([`crate::classify::EXPORT_SERVICE_PLACE_KEY`]), an exported item without an HSN, the payment or LUT choice on a domestic supply, a missing
 //! place of supply on a domestic supply, a payment dated before the invoice (time of supply,
 //! card G12), vouchers posting to a cess ledger (no verified cess rate exists yet), taxable lines
 //! whose rate matches no verified pack slab, and any rate whose pack entry is `pending`.

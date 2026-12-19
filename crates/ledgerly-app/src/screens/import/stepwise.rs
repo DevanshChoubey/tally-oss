@@ -18,7 +18,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use ledgerly_api::{ImportSummary, PreparedImport, PullCounts, PullWatch, TallyCompanies};
-use ledgerly_core::{CancelToken, Outcome, Period, Unsupported};
+use ledgerly_core::{CancelToken, Date, FinancialYear, Outcome, Period, Unsupported};
 
 use super::types::{DetectError, ImportRequest, ImportSource, Step};
 use super::wizard::ImportWizard;
@@ -92,6 +92,12 @@ pub(super) struct Stepwise {
     pub(super) pull: StepPull,
     /// The period an import into the open books asks for, from the last detect that answered.
     pub(super) period: Option<Period>,
+    /// The end (31 March) of the last financial year chosen on the choose step (round s67);
+    /// `None` is the detect's own, the end of the current year. Sent with every read.
+    pub(super) last_year: Option<Date>,
+    /// The whole period the last detect answered with (the books' beginning to the end of the
+    /// current year), which the last-year choice narrows.
+    pub(super) detected: Option<Period>,
     /// `host:port` the last detect asked, for the choose step's heading.
     pub(super) asked: String,
 }
@@ -144,8 +150,12 @@ impl Stepwise {
 
     fn start(&mut self, worker: &ApiWorker, host: String, port: u16) {
         self.period = None;
+        self.last_year = None;
+        self.detected = None;
         self.asked = format!("{host}:{port}");
         self.latest.start(worker, move |api| {
+            // Round s67: a detect starts from the whole period again.
+            api.clear_import_last_year();
             api.find_tally_companies_http(&host, port).map_err(|e| {
                 format!("could not list the companies of the other app at {host}:{port}: {e}")
             })
@@ -155,8 +165,11 @@ impl Stepwise {
     /// The detect of an exported file: the file, by its name, with the period.
     fn start_file(&mut self, worker: &ApiWorker, path: PathBuf) {
         self.period = None;
+        self.last_year = None;
+        self.detected = None;
         self.asked = crate::ui::shown_path::shown_path(&path);
         self.latest.start(worker, move |api| {
+            api.clear_import_last_year();
             api.find_in_export_file(&path)
                 .map_err(|e| format!("could not open the exported file {}: {e}", path.display()))
         });
@@ -172,12 +185,15 @@ impl Stepwise {
         self.pull = StepPull::Reading;
         self.from_file = true;
         self.watch = None;
+        let last = self.last_year;
         self.read.start(worker, move |api| {
-            let result = api.prepare_tally_export_file(&path).map_err(|e| {
-                ReadFail::Failed(format!(
-                    "could not read the exported file {}: {e}",
-                    path.display()
-                ))
+            let result = chosen_last_year(api, last).and_then(|()| {
+                api.prepare_tally_export_file(&path).map_err(|e| {
+                    ReadFail::Failed(format!(
+                        "could not read the exported file {}: {e}",
+                        path.display()
+                    ))
+                })
             });
             ReadDone {
                 result,
@@ -209,23 +225,74 @@ impl Stepwise {
         let cancel = self.cancel.clone();
         let watch = Arc::new(PullWatch::new());
         self.watch = Some(Arc::clone(&watch));
+        let last = self.last_year;
         self.read.start(worker, move |api| {
-            let result = api
-                .prepare_tally_import_http_watched(&host, port, &company, &cancel, &watch)
-                .map_err(|e| {
-                    if e.is_cancelled_import() {
-                        ReadFail::Cancelled
-                    } else {
-                        ReadFail::Failed(format!(
-                            "could not read \"{company}\" from the other app at {host}:{port}: {e}"
-                        ))
-                    }
-                });
+            let result = chosen_last_year(api, last).and_then(|()| {
+                api.prepare_tally_import_http_watched(&host, port, &company, &cancel, &watch)
+                    .map_err(|e| {
+                        if e.is_cancelled_import() {
+                            ReadFail::Cancelled
+                        } else {
+                            ReadFail::Failed(format!(
+                                "could not read \"{company}\" from the other app at {host}:{port}: {e}"
+                            ))
+                        }
+                    })
+            });
             ReadDone {
                 result,
                 capture: api.tally_capture_folder(),
             }
         });
+    }
+
+    /// The ends (31 March) of the financial years the choose step offers as the last year, oldest
+    /// first: from the year holding the books' beginning to the detect's own end (round s67).
+    /// Empty before a detect answered.
+    pub(super) fn last_years(&self) -> Vec<Date> {
+        let Some(period) = self.detected else {
+            return Vec::new();
+        };
+        let mut out = Vec::new();
+        let Ok(mut year) = FinancialYear::containing(period.from()) else {
+            return out;
+        };
+        while let Ok(end) = year.end() {
+            if end > period.to() {
+                break;
+            }
+            out.push(end);
+            match FinancialYear::april(year.start.year().saturating_add(1)) {
+                Ok(next) => year = next,
+                Err(_) => break,
+            }
+        }
+        out
+    }
+
+    /// Left or Right on the choose step: the last year one earlier (`step` -1) or later (+1),
+    /// kept within [`Stepwise::last_years`]. The period shown follows; the read sends it.
+    pub(super) fn step_last_year(&mut self, step: i32) {
+        let years = self.last_years();
+        let Some(detected) = self.detected else {
+            return;
+        };
+        let current = self.last_year.unwrap_or(detected.to());
+        let Some(at) = years.iter().position(|d| *d == current) else {
+            return;
+        };
+        let next = if step < 0 {
+            at.saturating_sub(1)
+        } else {
+            (at + 1).min(years.len().saturating_sub(1))
+        };
+        let Some(&end) = years.get(next) else {
+            return;
+        };
+        self.last_year = (end != detected.to()).then_some(end);
+        if let Ok(p) = Period::new(detected.from(), end) {
+            self.period = Some(p);
+        }
     }
 
     /// What the last read has read so far, while it runs and after it ended.
@@ -333,6 +400,7 @@ impl Stepwise {
             None => return,
             Some(Done::Ready(Ok(Outcome::Value(TallyCompanies::Listed { names, period })))) => {
                 self.period = Some(period);
+                self.detected = Some(period);
                 Ok(names)
             }
             Some(Done::Ready(Ok(Outcome::Value(TallyCompanies::NotRunning { port })))) => {
@@ -350,5 +418,21 @@ impl Stepwise {
             // The wizard is at the choose step with a list, so company 0 exists.
             let _chosen = wizard.select_company(0);
         }
+    }
+}
+
+/// Sets the API's last year for the read that follows (round s67). A refusal (books that cannot
+/// be loaded) fails the read too, so no read runs over another period than the one shown.
+fn chosen_last_year(api: &mut ledgerly_api::Api, last: Option<Date>) -> Result<(), ReadFail> {
+    let Some(last) = last else {
+        api.clear_import_last_year();
+        return Ok(());
+    };
+    match api.set_import_last_year(Some(last)) {
+        Ok(Outcome::Value(_)) => Ok(()),
+        Ok(Outcome::Unsupported(u)) => Err(ReadFail::Failed(unsupported_text(&u))),
+        Err(e) => Err(ReadFail::Failed(format!(
+            "could not set the period of the import: {e}"
+        ))),
     }
 }

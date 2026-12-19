@@ -493,6 +493,7 @@ body.reduce-motion .skel{animation:none;background-image:none}
  {"id":"sales-invoice.saved","kind":"happy","hash":"screen=sales-invoice&state=saved","title":"Sales invoice, saved","description":"A fresh invoice opens after saving, with a toast naming the voucher saved."},
  {"id":"sales-invoice.export","kind":"happy","hash":"screen=sales-invoice&state=export","title":"Sales invoice, export under LUT","description":"A sale to a buyer outside India through a sales ledger whose nature of transaction is Exports – LUT/Bond: the place of supply is outside India and not asked, the shipping bill and port are asked, the country comes from the party; under LUT no IGST is charged. Round s43: a port code the e-invoice Port Codes master lists shows its port's name under it."},
  {"id":"sales-invoice.export-port-error","kind":"validation-error","hash":"screen=sales-invoice&state=export-port-error","title":"Sales invoice, export port code too long","description":"Round s32: the export's port code has seven characters. The GSTR-1 data capture page shows a port code of 6 characters and says the offline tool gives a validation error for a longer one, so Enter stays on the field and saving is refused, saying how many characters were typed."},
+ {"id":"sales-invoice.export-service","kind":"happy","hash":"screen=sales-invoice&state=export-service","title":"Sales invoice, export of services","description":"Round s67: a service (SAC 9983) to a buyer outside India through the Exports – LUT/Bond ledger. A service is exported only when its place of supply under IGST Act s.13 is outside India (s.2(6)), which is the supplier's call, so the sale asks Service place of supply: Outside India. No shipping bill or port; under LUT no IGST is charged."},
  {"id":"sales-invoice.alter-cash","kind":"happy","hash":"screen=sales-invoice&state=alter-cash","title":"Cash sale alteration","description":"Enter on SI/0415, a counter sale paid in cash: the invoice opens for alteration with the buyer, its lines and narration. The amount was received in Cash, shown in the Received in box (round s34: another cash or bank ledger moves it, empty makes a credit sale); the bill-wise panel is not shown, since cash keeps no bills. Ctrl+A saves the change."},
  {"id":"sales-invoice.alter-cash-credit","kind":"happy","hash":"screen=sales-invoice&state=alter-cash-credit","title":"Cash sale altered to a credit sale","description":"SI/0415 opened with Enter, its Received in box emptied and Shree Ganesh Traders typed as the party: it becomes a credit sale to the party, with the same tax (both in Maharashtra) and the party's one New Ref bill, saved under the same number."},
  {"id":"sales-invoice.cash-buyer","kind":"happy","hash":"screen=sales-invoice&state=cash-buyer","title":"New cash sale with a buyer","description":"A new sale with Cash typed as the Party A/c name: Cash moves to the Received in box, and the box beside it, now Buyer, takes the counter buyer (Party Details). Enter on the buyer box left as Cash makes Cash the party, as before."},
@@ -790,6 +791,7 @@ body.reduce-motion .skel{animation:none;background-image:none}
 {"id":"import.failed","kind":"error","hash":"screen=import&state=failed","title":"Import, failed with a reason","description":"The other app could not be read; the error names the company, the host and port, and the cause. Nothing is written."},
 {"id":"import.wizard-detected","kind":"happy","hash":"screen=import&state=wizard-detected","title":"Step-by-step import, companies found","description":"Step 2 of 5: the running app at the host and port of the one-step form (localhost:9000) answered with two companies; the first is picked. The period is the books' own, from their start to the end of this financial year, and is not chosen. Enter pulls, Up and Down choose, Esc goes back to Detect."},
 {"id":"import.wizard-file-chosen","kind":"happy","hash":"screen=import&state=wizard-file-chosen","title":"Step-by-step import from a file, chosen","description":"Step 2 of 5: Read exported file named the file; it is listed by its file name with the period the import uses (the books' own). Enter reads it; Esc goes back."},
+{"id":"import.wizard-last-year","kind":"happy","hash":"screen=import&state=wizard-last-year","title":"Step-by-step import, an earlier last year","description":"Round s67: the open books begin 1 Apr 2025, a year before the current one, so Left and Right choose the last financial year the import reads; Left was pressed once, so the period ends 31 Mar 2026. The first year is always the books' own. Vouchers after it are left out and named."},
 {"id":"import.wizard-file-reading","kind":"loading","hash":"screen=import&state=wizard-file-reading","title":"Step-by-step import from a file, reading","description":"Step 3 of 5: the file is read and mapped in one go on this computer, with the parsers and the mapping of the running-app path. Nothing is written yet."},
 {"id":"import.wizard-file-imported","kind":"happy","hash":"screen=import&state=wizard-file-imported","title":"Step-by-step import from a file, imported","description":"Step 4 of 5, done: the file's import written as one change. There is no other app to check against here: when it runs, Check against the other app on the import screen compares it. Esc leaves."},
 {"id":"import.wizard-pulling","kind":"loading","hash":"screen=import&state=wizard-pulling","title":"Step-by-step import, reading","description":"Step 3 of 5: the chosen company is read from the other app, masters first (one row per kind, with the count read), then the vouchers in date windows (the vouchers read so far and the last date read), then the check for vouchers outside the period, and mapped. Nothing is written to the books yet. Esc cancels."},
@@ -2060,8 +2062,17 @@ const INV_SEED={
     tool will display validation error" (the GSTR-1 data capture page,
     help.tallysolutions.com/tally-prime/gstr-1/india-gst-data-capturing-in-gstr-1-e-return-tally/, read 2026-12-06). INNSA12
     has seven: Enter on it stays on the field, before any item line, and says why; saving is refused the same way. */
- 'export-port-error':{party:'pacific',date:'21-11-2026',ledger:'Export sales (LUT/Bond)',lines:[],exp:{sb:'4411207',sbd:'21-11-2026',port:'INNSA12'}}};
+ 'export-port-error':{party:'pacific',date:'21-11-2026',ledger:'Export sales (LUT/Bond)',lines:[],exp:{sb:'4411207',sbd:'21-11-2026',port:'INNSA12'}},
+ /* Round s67: an export of services. IGST Act s.2(6) (CBIC tax information portal, read 2026-12-09): a service is exported
+    only when, among the other conditions, its place of supply is outside India; s.13 decides that place where the recipient is
+    outside India (s.13(2) the recipient's location, but s.13(3), (4), (5) and (8) can put it in India; s.13(8)(b), an
+    intermediary at the supplier's location, was omitted by s.157 of the Finance Act 2026 from 30-3-2026). Which sub-section
+    applies is the supplier's call, so the sale asks it: "Service place of supply", Outside India or In India. A service
+    has no shipping bill or port, so those stay blank. 5 days x 12,000.00 = 60,000.00 under LUT: no IGST (s.16(3)(a)). */
+ 'export-service':{party:'pacific',date:'21-11-2026',ledger:'Export sales (LUT/Bond)',lines:[['svc',5,R(12000)]],exp:{sb:'',sbd:'',port:'',svc:'Outside India'}}};
 /* The overseas buyer of the export state only: kept out of LEDGERS so no list or balance changes. */
+/* The service of the export-service state only: kept out of ITEMS so no list or stock figure changes (SAC 9983). */
+ITEM.svc={id:'svc',name:'Irrigation design consultancy, per day',hsn:'9983',gst:18,rate:R(12000),cost:0,qty:0,unit:'day'};
 LED.pacific={id:'pacific',name:'Pacific Imports',group:'debtors',ob:0,gstin:'',st:null,overseas:true,city:'San Francisco',street:'200 Market Street',country:'United States of America'};
 let INV=null;
 function invTotals(){const p=LED[INV.party];const r=computeInvoice(INV.lines.map(l=>({item:l.item,qty:l.qty,rate:l.disc&&l.rate?l.rate*(100-l.disc)/100:l.rate})),INV.pos||p.st);
@@ -2289,7 +2300,7 @@ SCREENS['sales-invoice']={title:'Sales invoice',default:'default',
     ${s.level?`<div class="fld span2"><label for="v-level">Price Level</label><input id="v-level" class="flow" value="${esc(s.level)}" autocomplete="off"><span class="hint">from ${esc(p.name)}'s ledger · Not Applicable takes the standard selling price</span></div>`:''}
     ${s.order?`<div class="fld span2"><label for="v-order">Order No.</label><input id="v-order" class="flow" value="${esc(s.order)}" autocomplete="off"><span class="hint">Drip kit, 1 acre: 6 set pending on ${esc(s.order)}, due 30 Nov 2026</span></div>`:''}
     ${s.track?`<div class="fld span2"><label for="v-track">Tracking No.</label><input id="v-track" class="flow" value="${esc(s.track)}" autocomplete="off"><span class="hint">4 set delivered on ${esc(s.track)}, not yet billed · the stock moved with the note</span></div>`:''}
-    ${s.exp?[['v-sb','Shipping bill no.',s.exp.sb],['v-sbd','Shipping bill date',s.exp.sbd],['v-port','Port code',s.exp.port]].map(([id,l,v])=>`<div class="fld"><label for="${id}">${l}</label><input id="${id}" class="flow" value="${esc(v)}" autocomplete="off">${id==='v-port'&&PORT_NAMES[v.toUpperCase()]?`<span class="hint">${esc(PORT_NAMES[v.toUpperCase()])}</span>`:''}</div>`).join(''):''}
+    ${s.exp?[['v-sb','Shipping bill no.',s.exp.sb],['v-sbd','Shipping bill date',s.exp.sbd],['v-port','Port code',s.exp.port],['v-svc','Service place of supply',s.exp.svc||'']].map(([id,l,v])=>`<div class="fld"><label for="${id}">${l}</label><input id="${id}" class="flow" value="${esc(v)}" autocomplete="off">${id==='v-port'&&PORT_NAMES[v.toUpperCase()]?`<span class="hint">${esc(PORT_NAMES[v.toUpperCase()])}</span>`:''}${id==='v-svc'?`<span class="hint">${v==='Outside India'?'IGST Act s.13 puts it outside India: an export of services':'Outside India or In India · read for a service line'}</span>`:''}</div>`).join(''):''}
    </div>
    <table class="lines" id="lines"><thead><tr><th class="n">#</th><th>Item</th><th style="width:70px">HSN</th><th style="width:90px" class="num">Qty</th><th style="width:60px">Unit</th><th style="width:120px" class="num">Rate</th>${s.disc?'<th style="width:64px" class="num">Disc %</th><th style="width:108px" class="num">Typed amount</th>':''}<th style="width:60px" class="num">GST</th><th style="width:140px" class="num">Amount</th></tr></thead><tbody></tbody></table>
    <div class="vfoot"><div class="stack">
@@ -5802,7 +5813,7 @@ addPrintPreview('sales-invoice',[['Home',hashFor('home')],['Sales invoice']],'Sa
      <div class="fld span2"><label for="v-party">Party</label><input id="v-party" class="flow" value="Gulf Agro Imports" autocomplete="off"></div>
      ${fld('Place of supply','Outside India')}${fld('Party GSTIN','<span class="t2">Outside India: no GSTIN</span>')}${fld('Sales ledger','Export sales (LUT/Bond)')}${inp("Buyer's order no.",'')}
      ${fld('e-Invoice',`${badge('Not ready','b-warn','alert')} <span class="meta">the buyer Gulf Agro Imports has one address line; the schema needs a street line and a place (Loc)</span>`)}
-     ${inp('Shipping bill no.','4411207')}${inp('Shipping bill date','18-11-2026')}<div class="fld"><label>Port code</label><input class="flow" value="INNSA1" aria-label="Port code" autocomplete="off"><span class="hint">${esc(PORT_NAMES.INNSA1)}</span></div></div>
+     ${inp('Shipping bill no.','4411207')}${inp('Shipping bill date','18-11-2026')}<div class="fld"><label>Port code</label><input class="flow" value="INNSA1" aria-label="Port code" autocomplete="off"><span class="hint">${esc(PORT_NAMES.INNSA1)}</span></div>${inp('Service place of supply','')}</div>
     <table class="lines"><thead><tr><th class="n">#</th><th>Item</th><th style="width:70px">HSN</th><th style="width:90px" class="num">Qty</th><th style="width:60px">Unit</th><th style="width:120px" class="num">Rate</th><th style="width:60px" class="num">GST</th><th style="width:140px" class="num">Amount</th></tr></thead>
      <tbody><tr><td class="n">1</td><td><input class="flow" value="PVC ball valve 50 mm" aria-label="Item, line 1"></td><td class="t2">8481</td><td><input class="flow num" value="${q}" aria-label="Quantity, line 1"></td><td class="t2">nos</td><td><input class="flow num" value="$10 @ 82" aria-label="Rate, line 1"></td><td class="num t2">18%</td><td class="num">${inr0}</td></tr>
      <tr><td class="n">2</td><td><input class="flow" value="" aria-label="Item, line 2"></td><td></td><td></td><td></td><td></td><td></td><td></td></tr></tbody></table>
@@ -6814,7 +6825,7 @@ function printPaperCheck(){
    reconciliation come from the engine and the other app's own report in the app; here they are
    illustrative. */
 function impWizard(st){
-  const at={'wizard-detected':1,'wizard-file-chosen':1,'wizard-file-reading':2,'wizard-file-imported':3,'wizard-pulling':2,'wizard-pull-cancelling':2,'wizard-pull-cancelled':2,'wizard-map':3,'wizard-map-refused':3,'wizard-pulled':3,'wizard-reconcile':4}[st];
+  const at={'wizard-detected':1,'wizard-file-chosen':1,'wizard-last-year':1,'wizard-file-reading':2,'wizard-file-imported':3,'wizard-pulling':2,'wizard-pull-cancelling':2,'wizard-pull-cancelled':2,'wizard-map':3,'wizard-map-refused':3,'wizard-pulled':3,'wizard-reconcile':4}[st];
   const steps=`<ol style="display:flex;flex-wrap:wrap;gap:18px;list-style:none;padding:0;margin:0 0 14px" aria-label="Import steps">${IMP_STEPS.map((l,n)=>`<li class="${n===at?'':'t2'}" ${n===at?'aria-current="step"':''}><b>${n<at?ic('check'):n+1}</b> ${l}</li>`).join('')}</ol>`;
   const head=phead([['Home',hashFor('home')],['Import from another app',hashFor('import')],['Step by step']],'Import from another app','Step '+(at+1)+' of 5 · '+IMP_STEPS[at]+' · everything is read on this computer');
   let body='';
@@ -6827,6 +6838,17 @@ function impWizard(st){
   }
   /* Round s47: step by step from an exported file (spec 6.7 step 5). */
   const IMP_FILE='godavari-transactions.xml';
+  /* Round s67: the last year. Books that begin before the current financial year (here 1 Apr 2025, a fictional company) can
+     stop the import at an earlier year's 31 March: Left and Right choose it; the first year is always the books' own, as an
+     import that starts later would leave the earlier years out of every balance. Vouchers after the last year are left out
+     and named, as for any voucher outside the period. Here Left was pressed once: 2025-26. */
+  if(st==='wizard-last-year'){
+    body=`<div class="card pad"><h2>In the file ~/Documents/${IMP_FILE}</h2>
+     <table class="t" style="margin-top:8px"><thead><tr><th>File</th></tr></thead><tbody><tr class="sel" data-row="0"><td>${esc(IMP_FILE)}</td></tr></tbody></table>
+     <p class="meta" style="margin-top:12px">Vouchers from 1 Apr 2025 to 31 Mar 2026: from the books' start to the end of the last year chosen.</p>
+     <p class="meta">Left and Right choose the last year, ending 31 Mar 2026 to 31 Mar 2027.</p>
+     <div class="actions" style="margin-top:12px"><button class="btn primary" data-go="${hashFor('import','wizard-file-reading')}">Read this file ${kb('Enter')}</button><button class="btn" data-go="${hashFor('import')}">Back ${kb('Esc')}</button></div></div>`;
+  }
   if(st==='wizard-file-chosen'){
     body=`<div class="card pad"><h2>In the file ~/Documents/${IMP_FILE}</h2>
      <table class="t" style="margin-top:8px"><thead><tr><th>File</th></tr></thead><tbody><tr class="sel" data-row="0"><td>${esc(IMP_FILE)}</td></tr></tbody></table>
@@ -6934,6 +6956,7 @@ SCREENS.import={title:'Import from another app',default:'default',
  },
  key(k,e,st){if(st==='wizard-detected'&&k==='Enter'){go(hashFor('import','wizard-pulling'));return true}
   if(st==='wizard-file-chosen'&&k==='Enter'){go(hashFor('import','wizard-file-reading'));return true}
+  if(st==='wizard-last-year'&&k==='Enter'){go(hashFor('import','wizard-file-reading'));return true}
   if(st==='wizard-map'&&k==='Enter'){go(hashFor('import','wizard-pulled'));return true}
   if(st==='wizard-pulled'&&k==='Enter'){go(hashFor('import','wizard-reconcile'));return true}
   if(st==='wizard-reconcile'&&k==='Ctrl+P'){go(hashFor('import','print-preview'));return true}
@@ -6942,6 +6965,7 @@ SCREENS.import={title:'Import from another app',default:'default',
  back(){return hashFor('setup','welcome')},
  keys(st){if(st==='wizard-detected')return [['','Choose a company'],['Enter','Pull this company'],['Up/Down','Choose'],['Esc','Back']];
   if(st==='wizard-file-chosen')return [['','Choose a company'],['Enter','Read this file'],['Esc','Back']];
+  if(st==='wizard-last-year')return [['','Choose a company'],['Enter','Read this file'],['Up/Down','Choose'],['Left/Right','Last year'],['Esc','Back']];
   if(st==='wizard-file-reading')return [['','Reading']];
   if(st==='wizard-file-imported')return [['','Imported'],['Esc','Done']];
   if(st==='wizard-pulling')return [['','Reading'],['Esc','Cancel']];

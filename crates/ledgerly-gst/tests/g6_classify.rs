@@ -19,11 +19,13 @@ use std::fs;
 use std::path::PathBuf;
 
 use ledgerly_core::{
-    Date, Decimal, GroupId, Hsn, LedgerId, Outcome, Paise, Qty, Rate, SignedAmount, StockItemId,
-    UnitId, VoucherId, VoucherTypeId,
+    Date, Decimal, GroupId, Hsn, LedgerId, Outcome, Paise, Qty, Rate, SignedAmount, StateCode,
+    StockItemId, UnitId, VoucherId, VoucherTypeId,
 };
 use ledgerly_gst::GstError;
-use ledgerly_gst::classify::{SUPPLY_OPTION_KEY, SupplyKind, classify_line};
+use ledgerly_gst::classify::{
+    EXPORT_SERVICE_PLACE_KEY, SUPPLY_OPTION_KEY, SupplyKind, classify_line,
+};
 use ledgerly_gst::pack::{RuleSet, load_pack};
 use ledgerly_model::{
     Address, BaseVoucherKind, BillAllocation, BillRefKind, GstClassification, GstHistory,
@@ -485,14 +487,87 @@ fn zero_rated_supply_without_the_choice_is_unsupported() {
 #[test]
 fn service_to_overseas_recipient_is_unsupported() {
     // provenance: derived — export of services needs the five conditions of IGST Act s.2(6)
-    // (place of supply outside India under s.13, payment in convertible foreign exchange, ...),
-    // which are not modelled; a SAC line to an overseas party is not classified.
+    // (place of supply outside India under s.13, payment in convertible foreign exchange, ...);
+    // a SAC line to an overseas party whose voucher does not state the s.13 place of supply is
+    // not classified.
     let m = sales(taxable18(), None);
     let v = with_option(
         accounting_voucher(OVERSEAS_PARTY, SERVICE_LEDGER),
         "with_payment",
     );
     assert_unsupported(&v, 0, &m);
+}
+
+fn with_service_place(mut v: Voucher, place: &str) -> Voucher {
+    v.rare
+        .extra
+        .insert(EXPORT_SERVICE_PLACE_KEY.to_owned(), place.to_owned());
+    v
+}
+
+#[test]
+fn service_to_overseas_recipient_with_place_outside_india_is_an_export() {
+    // provenance: derived — IGST Act s.2(6) (CBIC tax information portal, read 2026-12-09): an
+    // export of services needs (i) the supplier in India, (ii) the recipient outside India,
+    // (iii) the place of supply outside India, (iv) payment in convertible foreign exchange (or
+    // rupees where the RBI permits) and (v) not merely establishments of a distinct person.
+    // (i) is the company's registration, (ii) the overseas party, (iii) the voucher's own
+    // statement of the s.13 place of supply, and the Exports nature or option is the supplier's
+    // declaration of the rest, as for goods. s.16(1)(a): an export of services is zero-rated;
+    // s.16(3): with payment of IGST or under LUT, as stated.
+    let m = sales(taxable18(), None);
+    let lut = with_service_place(
+        with_option(
+            accounting_voucher(OVERSEAS_PARTY, SERVICE_LEDGER),
+            "under_lut",
+        ),
+        "outside_india",
+    );
+    assert_eq!(kind(&lut, 0, &m), SupplyKind::ExportUnderLut);
+    let paid = with_service_place(
+        with_option(
+            accounting_voucher(OVERSEAS_PARTY, SERVICE_LEDGER),
+            "with_payment",
+        ),
+        "outside_india",
+    );
+    assert_eq!(kind(&paid, 0, &m), SupplyKind::ExportWithPayment);
+}
+
+#[test]
+fn service_to_overseas_recipient_with_place_in_india_is_unsupported() {
+    // provenance: derived — IGST Act s.13(3), (4), (5) and (8) put the place of supply of some
+    // services at a place in India (where performed, the property, the event, the supplier's
+    // location); then s.2(6)(iii) fails and the supply is not an export, and which tax applies
+    // to it is not modelled. A voucher that says so, or that names an Indian State as its place
+    // of supply while saying "outside India", is refused, never zero-rated or taxed by default.
+    let m = sales(taxable18(), None);
+    let base = || {
+        with_option(
+            accounting_voucher(OVERSEAS_PARTY, SERVICE_LEDGER),
+            "under_lut",
+        )
+    };
+    assert_unsupported(&with_service_place(base(), "in_india"), 0, &m);
+    let mut both = with_service_place(base(), "outside_india");
+    both.place_of_supply = Some(StateCode::new(29).unwrap());
+    assert_unsupported(&both, 0, &m);
+    assert_unsupported(&with_service_place(base(), "abroad"), 0, &m);
+}
+
+#[test]
+fn service_place_outside_india_needs_an_overseas_recipient() {
+    // provenance: derived — IGST Act s.13(1): s.13 decides the place of supply only where the
+    // supplier or the recipient is outside India; for a domestic or SEZ recipient the statement
+    // has no meaning and is refused rather than ignored.
+    let m = sales(taxable18(), None);
+    let sez = with_service_place(
+        with_option(accounting_voucher(SEZ_PARTY, SERVICE_LEDGER), "under_lut"),
+        "outside_india",
+    );
+    assert_unsupported(&sez, 0, &m);
+    let domestic = with_service_place(accounting_voucher(PARTY, SERVICE_LEDGER), "outside_india");
+    assert_unsupported(&domestic, 0, &m);
 }
 
 #[test]
