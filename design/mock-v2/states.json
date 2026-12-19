@@ -1876,6 +1876,13 @@
    "description": "On 15 Jun 2027, after the 180 days of both unpaid bills: each row shows the Rule 37 reversal and the return that carries it (June 2027 for a monthly filer); the 180th-day column is blank."
   },
   {
+   "id": "gst.unpaid-bills-reavailed",
+   "kind": "happy",
+   "hash": "screen=gst&state=unpaid-bills-reavailed",
+   "title": "Unpaid purchase bills, credit re-availed",
+   "description": "On 15 Jul 2027, after both bills were paid late (Rule 37(2)): the reversal each bill's credit had, and for each payment made after the 180th day the credit that comes back, the part of the payment that counts and the earliest return that can carry it; what stays reversed is said once. The rows above keep their figures."
+  },
+  {
    "id": "gst.unpaid-bills-no-filing",
    "kind": "empty",
    "hash": "screen=gst&state=unpaid-bills-no-filing",
