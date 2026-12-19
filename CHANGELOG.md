@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Credit re-availed after paying a supplier late** (round s72): the unpaid bills screen shows, for
+  each payment made after the 180th day, the credit Rule 37(2) gives back, the earliest return that
+  can carry it, and what stays reversed.
 - **Self-invoice and payment voucher of a reverse-charge purchase** (round s71): the saved
   purchase shows which are due and issues them (Alt+I, Alt+Y) with a serial number unique for the
   financial year. The number and dates are kept, and the same document opens again for printing.

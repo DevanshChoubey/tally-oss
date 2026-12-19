@@ -581,8 +581,9 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   Rule 37(1), read 2026-12-07, has no transition words; 19/2022-CT, the substitution, was not read). `Unsupported` saying so (test
   `an_invoice_whose_180_days_straddle_1_october_2022_says_which_text_governs_is_not_settled`); a
   CBIC circular or the transition text would settle it.
-- **FIX** re-availing under Rule 37(2) after a later payment: no report or screen shows it. Round s68
-  built the engine (`ledgerly_gst::itc_conditions::rule37_reavail`; Rule 37 read 2026-12-18 on
+- **FIXED (round s72, no capture yet)** re-availing under Rule 37(2) after a later payment: the unpaid
+  bills working and screen list it (mock `gst.unpaid-bills-reavailed`), as what the rule gives; the
+  books do not record whether the reversal was filed. Round s68 built the engine (`ledgerly_gst::itc_conditions::rule37_reavail`; Rule 37 read 2026-12-18 on
   taxinformation.cbic.gov.in): credit x payment / value, in each head, never more than was
   reversed, with the earliest return that can carry it.
 - **FIX** s.16(6), the extended limit after a revoked cancellation of registration (a
