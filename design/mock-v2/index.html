@@ -664,6 +664,9 @@ body.reduce-motion .skel{animation:none;background-image:none}
  {"id":"gst.gstr1","kind":"happy","hash":"screen=gst&state=gstr1","title":"GSTR-1, November","description":"Sections built from sales vouchers with exception buckets: Ready, Not relevant, Mismatch, Needs correction."},
  {"id":"gst.gstr1-correction","kind":"validation-error","hash":"screen=gst&state=gstr1-correction","title":"GSTR-1, needs correction","description":"An item with no HSN code holds back the HSN summary; drill to the master to fix."},
  {"id":"gst.gstr3b","kind":"happy","hash":"screen=gst&state=gstr3b","title":"GSTR-3B working, November","description":"Outward tax, ITC from accepted 2B records and engine set-off; books vs portal columns."},
+ {"id":"gst.gstr3b-payment-answers","kind":"happy","hash":"screen=gst&state=gstr3b-payment-answers","title":"GSTR-3B payment answers, November","description":"Alt+Y on GSTR-3B opens a small form in place of the table: the credit ledger's opening balance as the GST portal shows it for the first of the month (four heads, here the typed example IGST 5,000.00, CGST 200.00, SGST 100.00, cess 0.00), and the exceptions of Rule 86B, each asked in plain words with its clause named: (a), (b) and (c) are kept for the financial year, (d), (e), the Commissioner's order and (f) for the month only (the form says so; (f) is asked only for months from February 2026). Not answered clears an answer; Ctrl+A saves and the working is built again; Esc closes."},
+ {"id":"gst.gstr3b-payment-capped","kind":"happy","hash":"screen=gst&state=gstr3b-payment-capped","title":"GSTR-3B, a month over Rs 50 lakh, one per cent in cash","description":"A month of 60,00,000.00 taxable sales at 3% (CGST 90,000.00 and SGST 90,000.00, worked by hand) with the opening balance given (CGST and SGST 90,000.00 each) and every Rule 86B exception answered No: the rows of 6.1 show the opening balance, what is left after the credit, the cash payable 1,800.00 and the balance left in the ledger, and a note says the rule capped the credit, that only the total is the rule's and the split between heads is a suggestion. Other months read: within 99%, or exempt with the clause that exempts."},
+ {"id":"gst.gstr3b-payment-refused","kind":"error","hash":"screen=gst&state=gstr3b-payment-refused","title":"GSTR-3B, a month over Rs 50 lakh, answers needed","description":"The same month with no answers saved: the payment is not worked out, the reason names every exception not answered, and the note says Alt+Y opens the form where they are answered."},
  {"id":"gst.cmp08","kind":"happy","hash":"screen=gst&state=cmp08","title":"CMP-08, July to September","description":"A composition company's quarterly statement: table 3 rows 1 to 3 from its bills of supply, central and State tax at the Rule 7 rates for its category, each rounded to the rupee; rows 4 and 5 are not in the books."},
  {"id":"gst.cmp08-no-category","kind":"empty","hash":"screen=gst&state=cmp08-no-category","title":"CMP-08, no category recorded","description":"The company's CMP-02 category is not recorded, so no figure is shown; the four categories are offered and the choice is stored with the company."},
  {"id":"gst.unpaid-bills","kind":"happy","hash":"screen=gst&state=unpaid-bills","title":"Unpaid purchase bills, 180-day rule","description":"From GSTR-3B (Alt+U): purchase bills with claimable credit not paid in full, the 180th day from the supplier's invoice, and the return that would carry the Rule 37 reversal; bills the books cannot place are listed with the reason."},
@@ -3935,6 +3938,59 @@ function cmp08Screen(st){
    <p class="meta" style="padding:10px 16px">4 bills of supply and credit notes dated in the quarter. Each tax is rounded off to the nearest rupee (CGST Act s.170).</p></div>
    <div class="card pad"><h2>Manufacturer</h2><ul class="t2" style="padding-left:18px;margin:0;display:grid;gap:6px"><li>Half per cent central tax and half per cent State tax on the turnover in the State (Rule 7; Maharashtra GST Rules rule 7).</li><li>No cess on a composition taxpayer's supplies.</li><li>Due by 18 Oct 2026, the 18th of the month after the quarter (Rule 62).</li><li>File CMP-08 on the GST portal yourself. Ledgerly v1 does not file.</li></ul></div></div>`;
 }
+/* Round s70: the answers GSTR-3B's payment of tax (table 6.1) needs, stored in the company file as audited settings.
+   Opening balance of the electronic credit ledger: per registration and month, as the portal shows it; never carried over
+   from the month before by itself, since refunds, DRC-03 payments and reversals move the ledger outside this working.
+   Rule 86B (CGST Rules, rule 86B, CBIC tax information portal, read 2026-12-18): (a) looks at "the last two financial
+   years", (b) and (c) at "the preceding financial year", so they are kept for the financial year; (d) is "applied
+   cumulatively, upto the said month", so it is kept for the month; (e), the Commissioner's order and (f) are facts that
+   can change, so they are kept for the month and never reach a month the user did not answer for. (f) exists from
+   1 February 2026 (notification 20/2025-Central Tax), so it is asked only from then. */
+const A86B={
+ a:'Clause (a): you, or your proprietor, karta, managing director, two partners, whole-time director, managing committee member or trustees, paid more than ₹1 lakh as income tax in each of the last two financial years whose return date has passed. Kept for the financial year 2026-27.',
+ b:'Clause (b): you received a refund of more than ₹1 lakh in the preceding financial year of unused credit, under clause (i) of the first proviso to section 54(3). Kept for the financial year 2026-27.',
+ c:'Clause (c): you received a refund of more than ₹1 lakh in the preceding financial year of unused credit, under clause (ii) of the first proviso to section 54(3). Kept for the financial year 2026-27.',
+ d:'Clause (d): in the earlier months of this financial year, up to the month before November 2026, how much output tax you paid through the electronic cash ledger and your total output tax. Kept for November 2026 only.',
+ e:'Clause (e): you are a Government Department, a public sector undertaking, a local authority or a statutory body. Kept for November 2026 only.',
+ o:'The Commissioner, or an officer he authorised, has removed the restriction for you after verification. Kept for November 2026 only.',
+ f:'Clause (f), from 1 February 2026: you are not a manufacturer and you supply goods of rule 31D on which the supplier paid tax on the retail sale price. Kept for November 2026 only.'};
+function gstr3bPayment(st){
+ const yn=['Not answered','No','Yes'];
+ const num=(label,val)=>`<div class="fld"><label>${label}</label><input value="${val}" inputmode="decimal" style="width:170px" aria-label="${label}"></div>`;
+ if(st==='gstr3b-payment-answers'){
+  return `<div class="grid g-main"><div class="card pad"><h2>Payment answers, November 2026</h2>
+   <div style="display:grid;gap:12px;margin-top:8px">
+   <h3 style="margin:0;font-size:var(--t-body)">Credit ledger balance at the start of November 2026</h3>
+   <p class="meta">Type the balance the GST portal shows for the first day of the month. Type 0.00 for a head with nothing. Leave all four empty to give none. Ledgerly never carries the balance of the month before over by itself.</p>
+   <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px">${num('Integrated tax (IGST)','5,000.00')}${num('Central tax (CGST)','200.00')}${num('State/UT tax (SGST)','100.00')}${num('Cess','0.00')}</div>
+   <h3 style="margin:8px 0 0;font-size:var(--t-body)">Rule 86B: one per cent of the output tax in cash</h3>
+   <p class="meta">Read only for a month whose taxable sales are over ₹50 lakh; other months do not use these answers.</p>
+   ${plist(A86B.a,yn,'No')}${plist(A86B.b,yn,'No')}${plist(A86B.c,yn,'No')}
+   <div class="fld"><label>${A86B.d}</label></div>
+   <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px">${num('Cash ledger payment of output tax, earlier months','20,000.00')}${num('Total output tax, earlier months','10,00,000.00')}</div>
+   ${plist(A86B.e,yn,'No')}${plist(A86B.o,yn,'No')}${plist(A86B.f,yn,'No')}
+   <p class="meta">Not answered clears an answer. Answers to (a), (b) and (c) hold for the whole financial year; the others for this month only, so the next month asks again.</p></div>
+   <div class="actions" style="margin-top:10px"><button class="btn primary">Save ${kb('Ctrl+A')}</button><button class="btn" data-go="${hashFor('gst','gstr3b')}">Cancel ${kb('Esc')}</button></div></div>
+   <div class="card pad"><h2>What this changes</h2><ul class="t2" style="padding-left:18px;margin:0;display:grid;gap:6px"><li>With a balance given, 6.1 shows it, sets it off with the month's credit, and shows what is left in the ledger.</li><li>For a month over ₹50 lakh, Rule 86B keeps at least one per cent of the output tax in cash unless an exception applies. A month that is not over the limit does not read the exceptions.</li><li>Nothing is sent to the portal. Ledgerly does not file.</li></ul></div></div>`}
+ const row=(l,src,a,b,c)=>`<tr><td class="ind1">${l}${src?' '+prov(src[0],src[1]):''}</td><td></td><td class="num">${inr(a)}</td><td class="num">${inr(b)}</td><td class="num">${inr(c)}</td></tr>`;
+ const head61=`<tr class="sub"><td colspan="5">6.1 Payment of tax ${prov('eng','engine set-off')}</td></tr>`;
+ const t31=`<tr><td>3.1(a) Outward taxable supplies ${prov('books','sales vouchers')}</td><td class="num">${inr(R(6000000))}</td><td class="num">${inr(0)}</td><td class="num">${inr(R(90000))}</td><td class="num">${inr(R(90000))}</td></tr>`;
+ const thead='<thead><tr><th>Table</th><th class="num">Taxable</th><th class="num">IGST</th><th class="num">CGST</th><th class="num">SGST</th></tr></thead>';
+ if(st==='gstr3b-payment-capped'){
+  return `<div class="grid g-main"><div class="card"><table class="t">${thead}<tbody>${t31}${head61}
+   ${row('Credit ledger at the start of the month',['you','your answer'],0,R(90000),R(90000))}
+   ${row('Left after using accepted and reverse-charge credit',null,0,R(1800),0)}
+   ${row('Credit ledger left after this set-off',null,0,R(1800),0)}
+   <tr class="total"><td>Payable in cash, rounded to rupees</td><td class="num">${inr(R(1800))}</td><td class="num">${inr(0)}</td><td class="num">${inr(R(1800))}</td><td class="num">${inr(0)}</td></tr></tbody></table>
+   <p class="meta" style="padding:10px 16px">Rule 86B (one per cent in cash) restricts this month: at least one per cent of the output tax is paid in cash. Only that total is the rule's; how it is split between the heads is a suggestion, because the taxpayer chooses the split. Check it on the portal before you pay.</p>
+   <p class="meta" style="padding:0 16px 10px">The balance left covers this set-off only. Refunds, payments under DRC-03, reversals and other movements of the ledger are not in it, so type next month's opening balance from the portal; copy this figure only if it matches.</p></div>
+   <div class="card pad"><h2>Payment answers</h2><p class="t2">A month over ₹50 lakh of taxable sales is worked out with the answers saved for it. Taxable sales 60,00,000.00 at 3%: CGST and SGST 90,000.00 each (hand-worked illustration).</p>
+   <p class="t2">In other months the note reads: Rule 86B applies to this month, and the credit used is within 99% of the output tax, so nothing changes; or Rule 86B does not restrict this month, as you answered: the clause that exempts.</p>
+   <div class="actions" style="margin-top:10px"><button class="btn" data-go="${hashFor('gst','gstr3b-payment-answers')}">Payment answers ${kb('Alt+Y')}</button></div></div></div>`}
+ return `<div class="grid g-main"><div class="card"><table class="t">${thead}<tbody>${t31}</tbody></table>
+   <p class="meta" style="padding:10px 16px">Payment of tax not worked out: GSTR-3B payment: Rule 86B (one per cent cash): the credit used is over ninety-nine per cent of the output tax of a month above fifty lakh rupees, so Rule 86B caps it unless an exception applies; not answered: clause (a), income tax paid in the last two financial years; clause (b), refund under s.54(3) first proviso clause (i); clause (c), refund under s.54(3) first proviso clause (ii); clause (d), cash paid and output tax of the earlier months of the financial year; clause (e), Government Department, public sector undertaking, local authority or statutory body; the Commissioner's order removing the restriction.</p>
+   <p class="meta" style="padding:0 16px 10px"><b>Press Alt+Y to answer them.</b></p></div>
+   <div class="card pad"><h2>Payment answers</h2><p class="t2">The exceptions are answers only you can give. Until they are, no cash figure is shown.</p><div class="actions" style="margin-top:10px"><button class="btn primary" data-go="${hashFor('gst','gstr3b-payment-answers')}">Payment answers ${kb('Alt+Y')}</button></div></div></div>`}
 /* The 180-day rule (CGST Act s.16(2) second proviso, Rule 37(1)) over the sample's purchase
    bills on 21 Nov 2026, worked by hand: KP/2231 of 8 Nov 2026, 64,000.00 + IGST 11,520.00 =
    75,520.00, unpaid; 8 Nov + 180 days = 7 May 2027 (6 May if the invoice day counts), both in May,
@@ -3976,6 +4032,7 @@ SCREENS.gst={title:'GST returns',default:'gstr1',
     <div>${st==='gstr1-correction'?`<div class="card pad"><h2>${ic('alert')} ${esc(short.name.replace(/^12 /,''))} needs correction</h2>${short.needs.map(n=>`<p>${esc(n.item.name)} has no HSN code. It is used on ${n.v.id} (${fmtDate(n.v.date)}).</p>`).join('')}
       <p class="t2">The HSN table cannot be complete without it, so the export marks this section as held back. Nothing is guessed.</p><div class="actions" style="margin-top:10px"><button class="btn primary" data-go="${hashFor('masters','items')}">Fix the item master ${kb('Enter')}</button></div></div>`
      :`<div class="card pad"><h2>What happens next</h2><ul class="t2" style="padding-left:18px;margin:0;display:grid;gap:6px"><li>Fix anything marked Needs correction or Mismatch.</li><li>${kb('Ctrl+E')} exports the JSON for the portal's offline tool.</li><li>Upload and file on the GST portal yourself. Ledgerly v1 does not file.</li><li>Mark the month filed here; that locks the period's GST data.</li></ul></div>`}</div></div>`;}
+  if(st.startsWith('gstr3b-payment'))return head+gstr3bPayment(st);
   if(st==='gstr3b'){const s=gstr3b(IMS_ACT);const c=(a,b,d)=>`<td class="num">${inr(a)}</td><td class="num">${inr(b)}</td><td class="num">${inr(d)}</td>`;
    return head+`<div class="grid g-main"><div class="card"><table class="t"><thead><tr><th>Table</th><th class="num">Taxable</th><th class="num">IGST</th><th class="num">CGST</th><th class="num">SGST</th></tr></thead><tbody>
     <tr><td>3.1(a) Outward taxable supplies ${prov('books','sales vouchers')}</td><td class="num">${inr(s.out.taxable)}</td>${c(s.out.igst,s.out.cgst,s.out.sgst)}</tr>
@@ -4040,11 +4097,12 @@ SCREENS.gst={title:'GST returns',default:'gstr1',
     <div class="hr"></div><p class="meta">IMS actions are yours. Ledgerly records them and lists them for you to apply on the portal. A record with no action by 2B generation is deemed accepted. G4 (Rupa Polymers) has a bill-photo draft waiting: <button class="btn ghost" data-go="${hashFor('purchase-bill','proposal')}">open it</button></p></div>`}
   return head+`<div class="grid g-main" style="align-items:start">${table}<div>${side}</div></div>`;
  },
- key(k,e,st){if(isTyping())return false;
+ key(k,e,st){if(st==='gstr3b-payment-answers'&&(k==='Ctrl+A'||k==='Escape')){if(k==='Ctrl+A'){toast('Saves the answers as audited setting changes and builds the working again (mock).');go(hashFor('gst','gstr3b-payment-capped'))}else{go(hashFor('gst','gstr3b'))}return true}if(isTyping())return false;
   if(st.startsWith('cmp08')){if(st==='cmp08-no-category'&&k==='Enter'){go(hashFor('gst','cmp08'));toast('Category recorded: Manufacturer. The engine works out CMP-08 for it.');return true}
    if(k==='Ctrl+E'){toast('Exported the CMP-08 working as text (mock).');return true}return false}
   if(st.startsWith('unpaid')){if(st==='unpaid-bills-no-filing'&&(k==='M'||k==='Q')){go(hashFor('gst','unpaid-bills'));toast(`Filing frequency recorded: ${k==='M'?'Monthly':'Quarterly'}.`);return true}return false}
   if(st==='gstr3b'&&k==='Alt+U'){go(hashFor('gst','unpaid-bills'));return true}
+  if(st.startsWith('gstr3b')&&k==='Alt+Y'){go(hashFor('gst','gstr3b-payment-answers'));return true}
   if(k==='1'){go(hashFor('gst','gstr1'));return true}if(k==='2'){go(hashFor('gst','gstr3b'));return true}if(k==='3'){go(hashFor('gst','recon'));return true}
   if(k==='Ctrl+E'){toast('Exported GSTR-1 JSON for the offline tool (mock). Sections marked Needs correction are held back and listed.');return true}
   if(st==='recon'||st==='recon-explain'||st==='recon-explain-asking'){const r=selRow('#rc');
@@ -4057,8 +4115,8 @@ SCREENS.gst={title:'GST returns',default:'gstr1',
   return listKeys(st.startsWith('gstr1')?'#g1':'#rc',k)},
  cmd(c){if(c==='export')toast('Exported JSON for the offline tool (mock).');if(c==='period')toast('Alt+F2 picks the return period.');
   if(c.startsWith('ims-')){const r=selRow('#rc');if(r){IMS_ACT[r.dataset.row]={A:'Accept',R:'Reject',P:'Pending'}[c[4]];render()}}},
- back(st){return st==='recon-explain-asking'?hashFor('gst','recon'):st==='recon-explain'||st==='gstr1-correction'?hashFor('gst',st==='recon-explain'?'recon':'gstr1'):hashFor('home')},
- keys(st){if(st==='unpaid-bills-no-filing')return [['','Unpaid bills'],['M','Monthly'],['Q','Quarterly'],['Esc','Back']];if(st==='unpaid-bills'||st==='unpaid-bills-due')return [['','Unpaid bills'],['Esc','Back']];if(st==='gstr3b')return [['','GST returns'],['1 2 3','Tabs'],['Alt+U','Unpaid bills'],['Esc','Back']];if(st==='cmp08-no-category')return [['','CMP-08'],['1 2 3 4','Category'],['Enter','Record'],['Esc','Back']];if(st==='cmp08')return [['','CMP-08'],['Alt+F2','Quarter'],['Ctrl+E','Export text'],['Esc','Back']];return st==='recon-explain-asking'?[['','Explaining'],['Esc','Stop']]:st==='recon-explain'?[['','Explanation'],['Ctrl+A','Accept'],['Alt+D','Reject'],['Esc','Back']]:st.startsWith('recon')?[['','2B and IMS'],['J / K','Move'],['A','Accept'],['R','Reject'],['P','Pending'],['Y','Take suggestion'],['X','Explain'],['Esc','Back']]:[['','GST returns'],['1 2 3','Tabs'],['J / K','Move'],['Enter','Open'],['Ctrl+E','Export JSON'],['Esc','Back']]}
+ back(st){if(st==='gstr3b-payment-answers'||st==='gstr3b-payment-capped'||st==='gstr3b-payment-refused')return hashFor('gst','gstr3b');return st==='recon-explain-asking'?hashFor('gst','recon'):st==='recon-explain'||st==='gstr1-correction'?hashFor('gst',st==='recon-explain'?'recon':'gstr1'):hashFor('home')},
+ keys(st){if(st==='unpaid-bills-no-filing')return [['','Unpaid bills'],['M','Monthly'],['Q','Quarterly'],['Esc','Back']];if(st==='unpaid-bills'||st==='unpaid-bills-due')return [['','Unpaid bills'],['Esc','Back']];if(st==='gstr3b-payment-answers')return [['','Payment answers'],['Tab','Next field'],['Ctrl+A','Save'],['Esc','Cancel']];if(st==='gstr3b-payment-capped'||st==='gstr3b-payment-refused')return [['','GST returns'],['1 2 3','Tabs'],['Alt+Y','Payment answers'],['Esc','Back']];if(st==='gstr3b')return [['','GST returns'],['1 2 3','Tabs'],['Alt+U','Unpaid bills'],['Alt+Y','Payment answers'],['Esc','Back']];if(st==='cmp08-no-category')return [['','CMP-08'],['1 2 3 4','Category'],['Enter','Record'],['Esc','Back']];if(st==='cmp08')return [['','CMP-08'],['Alt+F2','Quarter'],['Ctrl+E','Export text'],['Esc','Back']];return st==='recon-explain-asking'?[['','Explaining'],['Esc','Stop']]:st==='recon-explain'?[['','Explanation'],['Ctrl+A','Accept'],['Alt+D','Reject'],['Esc','Back']]:st.startsWith('recon')?[['','2B and IMS'],['J / K','Move'],['A','Accept'],['R','Reject'],['P','Pending'],['Y','Take suggestion'],['X','Explain'],['Esc','Back']]:[['','GST returns'],['1 2 3','Tabs'],['J / K','Move'],['Enter','Open'],['Ctrl+E','Export JSON'],['Esc','Back']]}
 };
 
 /* ---------- bank reconciliation ---------- */

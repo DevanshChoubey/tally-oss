@@ -1792,6 +1792,27 @@
    "description": "Outward tax, ITC from accepted 2B records and engine set-off; books vs portal columns."
   },
   {
+   "id": "gst.gstr3b-payment-answers",
+   "kind": "happy",
+   "hash": "screen=gst&state=gstr3b-payment-answers",
+   "title": "GSTR-3B payment answers, November",
+   "description": "Alt+Y on GSTR-3B opens a small form in place of the table: the credit ledger's opening balance as the GST portal shows it for the first of the month (four heads, here the typed example IGST 5,000.00, CGST 200.00, SGST 100.00, cess 0.00), and the exceptions of Rule 86B, each asked in plain words with its clause named: (a), (b) and (c) are kept for the financial year, (d), (e), the Commissioner's order and (f) for the month only (the form says so; (f) is asked only for months from February 2026). Not answered clears an answer; Ctrl+A saves and the working is built again; Esc closes."
+  },
+  {
+   "id": "gst.gstr3b-payment-capped",
+   "kind": "happy",
+   "hash": "screen=gst&state=gstr3b-payment-capped",
+   "title": "GSTR-3B, a month over Rs 50 lakh, one per cent in cash",
+   "description": "A month of 60,00,000.00 taxable sales at 3% (CGST 90,000.00 and SGST 90,000.00, worked by hand) with the opening balance given (CGST and SGST 90,000.00 each) and every Rule 86B exception answered No: the rows of 6.1 show the opening balance, what is left after the credit, the cash payable 1,800.00 and the balance left in the ledger, and a note says the rule capped the credit, that only the total is the rule's and the split between heads is a suggestion. Other months read: within 99%, or exempt with the clause that exempts."
+  },
+  {
+   "id": "gst.gstr3b-payment-refused",
+   "kind": "error",
+   "hash": "screen=gst&state=gstr3b-payment-refused",
+   "title": "GSTR-3B, a month over Rs 50 lakh, answers needed",
+   "description": "The same month with no answers saved: the payment is not worked out, the reason names every exception not answered, and the note says Alt+Y opens the form where they are answered."
+  },
+  {
    "id": "gst.cmp08",
    "kind": "happy",
    "hash": "screen=gst&state=cmp08",
