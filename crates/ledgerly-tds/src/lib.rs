@@ -26,7 +26,8 @@ pub mod regime;
 pub mod statement;
 
 pub use collect::{
-    ReceiptTcsInput, TcsInput, TcsStatus, TcsWorking, collect_tcs, collect_tcs_on_receipt,
+    ReceiptTcsInput, TcsAbroad, TcsAbroadInput, TcsInput, TcsStatus, TcsWorking, collect_tcs,
+    collect_tcs_abroad, collect_tcs_on_receipt,
 };
 pub use deduct::{
     CatchUp, DeductionStatus, EarlierCredit, LowerCertificate, RateBasis, TdsInput, TdsWorking,

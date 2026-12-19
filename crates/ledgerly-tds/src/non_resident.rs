@@ -140,12 +140,12 @@ pub struct NonResidentWorking {
 }
 
 /// Last day a read Finance Act gives Part II rates for (Finance Act 2026: tax year 2026-27).
-const READ_UNTIL: Date = time::macros::date!(2027 - 03 - 31);
+pub(crate) const READ_UNTIL: Date = time::macros::date!(2027 - 03 - 31);
 
 /// Health and Education Cess on income-tax and surcharge (Finance Act 2023 s.2(12), read
 /// 2026-12-08 at incometaxindia.gov.in/finance-acts; Finance (No. 2) Act 2024 s.2(12); Finance
 /// Act 2025 s.2(12); Finance Act 2026 s.3(16)).
-const CESS_PERCENT: i64 = 4;
+pub(crate) const CESS_PERCENT: i64 = 4;
 
 /// The least rate without a PAN on a sum to a non-resident other than under s.393(1) Sl. 8(ii)
 /// and 8(v): 1961 s.206AA(1)(iii), 2025 Act s.397(2)(b)(i)(C).
@@ -253,33 +253,15 @@ pub fn deduct_non_resident(
     // /w/section-397-6, read 2026-12-08; for 2023-24 s.206AA as in 2023, section-206aa-13, read
     // 2026-12-08 in round s60, sets the same 20%). A new line below 20% must compare with it here.
     let without_pan = !input.pan_furnished;
-    // First surcharge threshold for the payee's kind (Part II, "Surcharge on income-tax").
-    let threshold = match input.deductee {
-        DeducteeType::IndividualHuf | DeducteeType::Other => Paise::new(5_000_000 * 100),
-        DeducteeType::Firm | DeducteeType::Company => Paise::new(10_000_000 * 100),
-    };
     let year_total = input.year_so_far.checked_add(input.amount)?;
-    let surcharge_rate = match a.within_surcharge_threshold {
-        None => {
-            return Ok(Outcome::unsupported(
-                format!("{provision}: surcharge"),
-                "Surcharge turns on the sums paid or likely to be paid to the payee in the year. \
-                 Answer in the party's TDS details whether they stay within the first surcharge \
-                 threshold.",
-            ));
-        }
-        Some(false) => match surcharge_past_threshold(provision, input, year_total) {
-            Outcome::Value(rate) => rate,
-            Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
-        },
-        Some(true) if year_total > threshold => {
-            return Ok(Outcome::unsupported(
-                format!("{provision}: surcharge past the first threshold"),
-                "The books already show more than the first surcharge threshold paid to this \
-                 payee this year; answer the band past it in the party's TDS details.",
-            ));
-        }
-        Some(true) => Rate(Decimal::from(0)),
+    let surcharge_rate = match surcharge_rate(
+        provision,
+        "the party's TDS details",
+        (input.deductee, year_total),
+        (a.within_surcharge_threshold, a.past_threshold),
+    ) {
+        Outcome::Value(rate) => rate,
+        Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
     };
     let rate = match (income, input.deductee) {
         (
@@ -362,6 +344,48 @@ pub fn deduct_non_resident(
     }))
 }
 
+/// First surcharge threshold for the payee's kind (Part II, "Surcharge on income-tax"; for tax
+/// collected, Finance Act 2023 s.2(8), Finance (No. 2) Act 2024 s.2(8), Finance Act 2025 s.2(8) and
+/// Finance Act 2026 s.3(9), read 2026-12-18 at wm.incometaxindia.gov.in/w/section-2-132, -134,
+/// -135 and /web/guest/w/section-3-257): Rs 50 lakh, or Rs 1 crore for a firm or a company.
+fn first_threshold(deductee: DeducteeType) -> Paise {
+    match deductee {
+        DeducteeType::IndividualHuf | DeducteeType::Other => Paise::new(5_000_000 * 100),
+        DeducteeType::Firm | DeducteeType::Company => Paise::new(10_000_000 * 100),
+    }
+}
+
+/// The surcharge rate on tax deducted from, or collected from, a payee outside India, from the
+/// year's total of sums paid or likely to be paid and subject to the deduction or collection:
+/// `answers` are whether they stay within the first threshold and, if not, the band. Shared by
+/// [`deduct_non_resident`] and the TCS working of a buyer outside India. `who` names where the
+/// party's answers are kept, for the refusal.
+pub(crate) fn surcharge_rate(
+    provision: &str,
+    who: &str,
+    (deductee, year_total): (DeducteeType, Paise),
+    (within, band): (Option<bool>, Option<SurchargeBand>),
+) -> Outcome<Rate> {
+    match within {
+        None => Outcome::unsupported(
+            format!("{provision}: surcharge"),
+            format!(
+                "Surcharge turns on the sums paid or likely to be paid to the payee in the year. \
+                 Answer in {who} whether they stay within the first surcharge threshold."
+            ),
+        ),
+        Some(false) => surcharge_past_threshold(provision, who, (deductee, year_total), band),
+        Some(true) if year_total > first_threshold(deductee) => Outcome::unsupported(
+            format!("{provision}: surcharge past the first threshold"),
+            format!(
+                "The books already show more than the first surcharge threshold paid to this \
+                 payee this year; answer the band past it in {who}."
+            ),
+        ),
+        Some(true) => Outcome::Value(Rate(Decimal::from(0))),
+    }
+}
+
 /// The surcharge rate when the year's sums to the payee are past its first threshold, from the
 /// band the party answered (Part II, "Surcharge on income-tax", of the Finance Act 2023, the
 /// Finance (No. 2) Act 2024, the Finance Act 2025 and the Finance Act 2026, the same in all four;
@@ -380,14 +404,17 @@ pub fn deduct_non_resident(
 /// the books' own year total past the band's top contradicts the band: both refused.
 fn surcharge_past_threshold(
     provision: &str,
-    input: &NonResidentInput,
-    year_total: Paise,
+    who: &str,
+    (deductee, year_total): (DeducteeType, Paise),
+    band: Option<SurchargeBand>,
 ) -> Outcome<Rate> {
-    let Some(band) = input.answers.past_threshold else {
+    let Some(band) = band else {
         return Outcome::unsupported(
             format!("{provision}: surcharge band"),
-            "The sums to the payee are past the first surcharge threshold. Answer in the party's \
-             TDS details which band the year's sums paid or likely to be paid fall in.",
+            format!(
+                "The sums to the payee are past the first surcharge threshold. Answer in {who} \
+                 which band the year's sums paid or likely to be paid fall in."
+            ),
         );
     };
     let crore = |n: i64| Paise::new(n * 10_000_000 * 100);
@@ -402,11 +429,13 @@ fn surcharge_past_threshold(
     {
         return Outcome::unsupported(
             format!("{provision}: surcharge band"),
-            "The books already show more paid to this payee this year than the top of the band \
-             answered; correct the band in the party's TDS details.",
+            format!(
+                "The books already show more paid to this payee this year than the top of the \
+                 band answered; correct the band in {who}."
+            ),
         );
     }
-    let percent = match (input.deductee, band) {
+    let percent = match (deductee, band) {
         (DeducteeType::IndividualHuf, SurchargeBand::Over50LakhTo1Crore) => 10,
         (DeducteeType::IndividualHuf, SurchargeBand::Over1CroreTo2Crore) => 15,
         (

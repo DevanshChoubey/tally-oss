@@ -1264,7 +1264,14 @@
    "kind": "happy",
    "hash": "screen=tds&state=tcs-role",
    "title": "TCS role of a ledger",
-   "description": "Enter on Mula Scrap Traders in the TCS details: its TCS role and collectee type, and whether its receipts collect TCS on the sale of goods (not applicable, collect at receipt, or the buyer deducts TDS), and whether it was a specified person in 2024-25 under s.206CCA (not answered, no or yes); Ctrl+A saves it, keeping the declaration and lower-collection certificates."
+   "description": "Enter on Mula Scrap Traders in the TCS details: its TCS role and collectee type, and whether its receipts collect TCS on the sale of goods (not applicable, collect at receipt, or the buyer deducts TDS), and whether it was a specified person in 2024-25 under s.206CCA (not answered, no or yes), and the answers read only for a buyer whose address is outside India: whether the year's sums stay within the first surcharge threshold and whether it has a permanent establishment in India; Ctrl+A saves it, keeping the declaration and lower-collection certificates."
+  },
+  {
+   "id": "tds.tcs-role-abroad",
+   "kind": "happy",
+   "hash": "screen=tds&state=tcs-role-abroad",
+   "title": "TCS role: buyer outside India",
+   "description": "Enter on Mula Scrap Traders, whose address is in the United Arab Emirates, in the TCS details, scrolled to the answers a sale to it needs: whether the year's sums (2026-27, named in the label) stay within the first surcharge threshold (here No just chosen, not yet saved, so the band past the first threshold is asked) and whether it has a permanent establishment in India. A sale to the buyer is refused until the surcharge answer for its financial year is recorded; the statement file is refused until the permanent-establishment answer is. Not answered clears an answer and the answers of other years are kept; Ctrl+A saves them with the role."
   },
   {
    "id": "tds.challans",

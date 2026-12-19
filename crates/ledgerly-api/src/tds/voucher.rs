@@ -27,15 +27,16 @@ use ledgerly_model::{
     BaseVoucherKind, Books, ForexTarget, LedgerLine, LineForex, Voucher, VoucherStatus,
 };
 use ledgerly_tds::{
-    DeducteeType, DeductionStatus, EarlierCredit, NonResidentAnswers, NonResidentInput, RateBasis,
-    ReceiptTcsInput, TcsInput, TcsNature, TcsWorking, TdsInput, TdsNature, TdsWorking, collect_tcs,
+    DeducteeType, DeductionStatus, EarlierCredit, LowerCertificate, NonResidentAnswers,
+    NonResidentInput, RateBasis, ReceiptTcsInput, TcsAbroadInput, TcsInput, TcsNature, TcsStatus,
+    TcsWorking, TdsInput, TdsNature, TdsWorking, collect_tcs, collect_tcs_abroad,
     collect_tcs_on_receipt, deduct_non_resident, deduct_tds,
 };
 
 mod alter;
 
 use super::TaxKind;
-use super::masters::{ReceiptCollection, TcsLedgerRole, TdsLedgerRole};
+use super::masters::{GoodsCertificate, ReceiptCollection, TcsLedgerRole, TdsLedgerRole};
 use crate::error::ApiError;
 use crate::facade::Api;
 
@@ -768,61 +769,88 @@ impl Api {
         else {
             return unsupported("TCS without one buyer", "The party is not a TCS buyer.");
         };
-        if shape.bank.is_none()
-            && *sale_of_goods != ReceiptCollection::NotApplicable
-            && voucher.date < SALE_OF_GOODS_OMITTED
+        if let Some(no) =
+            receipt_collects_instead(shape.bank.is_none(), *sale_of_goods, voucher.date)
         {
-            return unsupported(
-                "TCS on a sale to a buyer collected from at receipt",
-                "Before 1-4-2025 s.206C(1H) excludes goods TCS is collected on at sale, but a \
-                 receipt from this buyer cannot tell which goods it pays for; record the buyer's \
-                 receipts and sales of these goods under a separate ledger.",
-            );
+            return Ok(no);
         }
-        let pan_furnished = books
-            .masters
-            .ledgers
-            .get(&shape.party)
-            .and_then(|l| l.party.as_ref())
-            .is_some_and(|p| p.pan.is_some());
-        let certificate = certificates
-            .iter()
-            .find(|c| c.nature == shape.nature && c.certificate.covers(voucher.date))
-            .map(|c| c.certificate.clone());
+        let pan_furnished = party_has_pan(&books, shape.party);
+        let certificate = covering_certificate(certificates, shape.nature, voucher.date);
         // The s.206CCA answer is kept per financial year, by its first calendar year.
         let year = FinancialYear::containing(voucher.date).map_err(ledgerly_tds::TdsError::from)?;
         let specified = non_filer_years.get(&year.start.year()).copied();
         if let Some(no) = specified_buyer_abroad(&books, shape.party, voucher.date, specified) {
             return Ok(no);
         }
-        if shape.bank.is_some() {
-            let Some(details) = self.deductor_details(TaxKind::Tcs)? else {
-                return unsupported("TCS not enabled", "Enable TCS for the company.");
-            };
-            let input = ReceiptTcsInput {
+        let residence = residence(&books, shape.party);
+        if shape.bank.is_none() {
+            let input = TcsInput {
                 date: voucher.date,
+                nature: shape.nature,
                 buyer: *buyer,
                 pan_furnished,
-                seller: details.seller_years.get(&year.start.year()).copied(),
-                non_filer: specified,
-                buyer_deducted_tds: *sale_of_goods == ReceiptCollection::BuyerDeductsTds,
+                manufacturing_declaration: *manufacturing_declaration,
                 certificate,
-                earlier: earlier_receipts(&books, voucher, shape.party)?,
                 amount: shape.base,
+                non_filer: specified,
             };
-            return Ok(collect_tcs_on_receipt(&input)?);
+            return match &residence {
+                Residence::India => Ok(collect_tcs(&input)?.map(Some)),
+                Residence::Unlisted(name) => tcs_unlisted_country(name),
+                Residence::Outside => {
+                    self.tcs_working_abroad(voucher, &roles, &books, &input, shape.party)
+                }
+            };
         }
-        let input = TcsInput {
+        let Some(details) = self.deductor_details(TaxKind::Tcs)? else {
+            return unsupported("TCS not enabled", "Enable TCS for the company.");
+        };
+        let input = ReceiptTcsInput {
             date: voucher.date,
-            nature: shape.nature,
             buyer: *buyer,
             pan_furnished,
-            manufacturing_declaration: *manufacturing_declaration,
-            certificate,
-            amount: shape.base,
+            seller: details.seller_years.get(&year.start.year()).copied(),
             non_filer: specified,
+            buyer_deducted_tds: *sale_of_goods == ReceiptCollection::BuyerDeductsTds,
+            certificate,
+            earlier: earlier_receipts(&books, voucher, shape.party)?,
+            amount: shape.base,
         };
-        Ok(collect_tcs(&input)?.map(Some))
+        let worked = collect_tcs_on_receipt(&input)?;
+        Ok(match (&residence, worked) {
+            (Residence::Outside | Residence::Unlisted(_), Outcome::Value(Some(_))) => {
+                tcs_receipt_abroad()
+            }
+            (Residence::India | Residence::Outside | Residence::Unlisted(_), w) => w,
+        })
+    }
+
+    /// The TCS working for a sale to `party`, whose address is outside India: the tax of
+    /// [`collect_tcs`] with the surcharge and cess on a non-resident buyer, from the buyer's
+    /// answers for the financial year and the earlier sales of the year in the books.
+    fn tcs_working_abroad(
+        &self,
+        voucher: &Voucher,
+        roles: &BTreeMap<LedgerId, TcsLedgerRole>,
+        books: &Books,
+        input: &TcsInput,
+        party: LedgerId,
+    ) -> Result<Outcome<Option<TcsWorking>>, ApiError> {
+        let year = FinancialYear::containing(voucher.date)
+            .map_err(ledgerly_tds::TdsError::from)?
+            .start
+            .year();
+        let answer = self
+            .tcs_surcharge_answers()?
+            .get(&party)
+            .and_then(|years| years.get(&year))
+            .copied();
+        let abroad = TcsAbroadInput {
+            year_so_far: earlier_tcs_base(books, roles, voucher, party)?,
+            within_surcharge_threshold: answer.map(|a| a.within_surcharge_threshold),
+            past_threshold: answer.and_then(|a| a.past_threshold),
+        };
+        Ok(collect_tcs_abroad(input, &abroad)?.map(Some))
     }
 
     /// `voucher` with its TCS applied: earlier TCS lines are taken out, the buyer is debited with
@@ -1102,6 +1130,105 @@ fn earlier_receipts(books: &Books, current: &Voucher, party: LedgerId) -> Result
         }
     }
     Ok(total)
+}
+
+/// The refusal for a sale to a buyer whose receipts for goods collect TCS (s.206C(1H)) before
+/// 1-4-2025: a receipt cannot tell which goods it pays for.
+fn receipt_collects_instead<T>(
+    is_sale: bool,
+    sale_of_goods: ReceiptCollection,
+    date: time::Date,
+) -> Option<Outcome<T>> {
+    (is_sale && sale_of_goods != ReceiptCollection::NotApplicable && date < SALE_OF_GOODS_OMITTED)
+        .then(|| {
+            Outcome::unsupported(
+                "TCS on a sale to a buyer collected from at receipt",
+                "Before 1-4-2025 s.206C(1H) excludes goods TCS is collected on at sale, but a \
+                 receipt from this buyer cannot tell which goods it pays for; record the buyer's \
+                 receipts and sales of these goods under a separate ledger.",
+            )
+        })
+}
+
+/// Whether the party's master holds a PAN.
+fn party_has_pan(books: &Books, party: LedgerId) -> bool {
+    books
+        .masters
+        .ledgers
+        .get(&party)
+        .and_then(|l| l.party.as_ref())
+        .is_some_and(|p| p.pan.is_some())
+}
+
+/// The buyer's lower-collection certificate for `nature` that covers `date`.
+fn covering_certificate(
+    certificates: &[GoodsCertificate],
+    nature: TcsNature,
+    date: time::Date,
+) -> Option<LowerCertificate> {
+    certificates
+        .iter()
+        .find(|c| c.nature == nature && c.certificate.covers(date))
+        .map(|c| c.certificate.clone())
+}
+
+/// The amounts collected on from `party` on sales earlier in the financial year: dated before
+/// `current`, or on its date and entered before it.
+fn earlier_tcs_base(
+    books: &Books,
+    roles: &BTreeMap<LedgerId, TcsLedgerRole>,
+    current: &Voucher,
+    party: LedgerId,
+) -> Result<Paise, ApiError> {
+    let year = FinancialYear::containing(current.date)
+        .and_then(FinancialYear::period)
+        .map_err(ledgerly_tds::TdsError::from)?;
+    let order = |v: &Voucher| (v.date, if v.id.0 == 0 { u64::MAX } else { v.id.0 });
+    let mut total = Paise::ZERO;
+    for v in books.vouchers.values() {
+        let collected = matches!(
+            stored_tcs_working(v),
+            Some(Ok(w)) if w.status == TcsStatus::Collected
+        );
+        if !collected
+            || !counts(v)
+            || v.id == current.id
+            || !year.contains(v.date)
+            || order(v) >= order(current)
+        {
+            continue;
+        }
+        if let Outcome::Value(Some(shape)) = tcs_shape(v, roles, books)?
+            && shape.party == party
+            && shape.bank.is_none()
+        {
+            total = total
+                .checked_add(shape.base)
+                .map_err(ledgerly_tds::TdsError::from)?;
+        }
+    }
+    Ok(total)
+}
+
+/// The refusal for a TCS buyer whose country name is not on the list.
+fn tcs_unlisted_country<T>(name: &str) -> Result<Outcome<T>, ApiError> {
+    unsupported(
+        "TCS for a buyer whose country is not on the list",
+        format!(
+            "The buyer's country \"{name}\" is not on the country list, so it cannot be told \
+             whether the buyer is resident (the surcharge and cess on a buyer outside India). \
+             Choose the country from the list in the buyer's address."
+        ),
+    )
+}
+
+/// The refusal for a receipt for goods from a buyer outside India that would collect TCS.
+fn tcs_receipt_abroad() -> Outcome<Option<TcsWorking>> {
+    Outcome::unsupported(
+        "TCS on a receipt for goods from a buyer outside India",
+        "Whether s.206C(1H) collects on goods sold to a buyer outside India is not worked out; \
+         collect by hand.",
+    )
 }
 
 /// A receipt crediting one buyer whose receipts collect TCS on the sale of goods, or `None`.

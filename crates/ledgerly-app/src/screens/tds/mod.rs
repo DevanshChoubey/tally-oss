@@ -15,12 +15,14 @@ mod fetch;
 use egui::Ui;
 use ledgerly_api::tds::TaxKind;
 use ledgerly_api::tds::masters::{
-    DeductorDetails, DeductorIncomeTax, GovernmentDetails, ReceiptCollection,
+    DeductorDetails, DeductorIncomeTax, GovernmentDetails, ReceiptCollection, TcsSurchargeAnswer,
 };
 use ledgerly_api::tds::payment::challan_field_problem;
 use ledgerly_api::tds::payment::{ChallanDetails, ChequeDetails, StatPayment};
 use ledgerly_api::tds::rules::statement::GovernmentCategory;
-use ledgerly_api::tds::rules::{DeducteeType, NonResidentAnswers, PayeeAge, TcsNature, TdsNature};
+use ledgerly_api::tds::rules::{
+    DeducteeType, NonResidentAnswers, PayeeAge, SurchargeBand, TcsNature, TdsNature,
+};
 use ledgerly_api::tds::rules::{DeductorOffice, DeductorStatus, Regime};
 use ledgerly_api::tds::statement::{StatementFile, StatementOptions};
 use ledgerly_core::{Date, FinancialYear, LedgerId, Outcome, StateCode};
@@ -538,6 +540,14 @@ enum Cmd {
     SetNonFiler2023(Option<bool>),
     /// The role form's answers for a party outside India, with one of them changed.
     SetNonResident(NonResidentAnswers),
+    /// A TCS buyer's answer to whether the year's sums stay within the first surcharge
+    /// threshold (`None`: not answered).
+    SetTcsWithin(Option<bool>),
+    /// A TCS buyer's band past the first threshold (`None`: not answered).
+    SetTcsBand(Option<SurchargeBand>),
+    /// A TCS buyer's answer to whether it has a permanent establishment in India (`None`: not
+    /// answered).
+    SetPermanentEstablishment(Option<bool>),
     /// An age kind of the role form was clicked.
     SetAge(AgeKind),
     /// Up arrow, this many times.
@@ -729,12 +739,7 @@ impl TdsScreen {
     }
 
     fn fy(&self) -> Option<FinancialYear> {
-        let year = if u8::from(self.today.month()) >= 4 {
-            self.today.year()
-        } else {
-            self.today.year() - 1
-        };
-        FinancialYear::april(year).ok()
+        FinancialYear::april(fetch::year_of(self.today)).ok()
     }
 
     fn date(&self, text: &str) -> Option<Date> {
@@ -928,6 +933,9 @@ impl TdsScreen {
             | Cmd::SetNonFiler(_)
             | Cmd::SetNonFiler2023(_)
             | Cmd::SetNonResident(_)
+            | Cmd::SetTcsWithin(_)
+            | Cmd::SetTcsBand(_)
+            | Cmd::SetPermanentEstablishment(_)
             | Cmd::SetAge(_)
             | Cmd::Up(_)
             | Cmd::Down(_)
@@ -1099,6 +1107,9 @@ impl TdsScreen {
             | Cmd::SetNonFiler(_)
             | Cmd::SetNonFiler2023(_)
             | Cmd::SetNonResident(_)
+            | Cmd::SetTcsWithin(_)
+            | Cmd::SetTcsBand(_)
+            | Cmd::SetPermanentEstablishment(_)
             | Cmd::SetAge(_) => self.set_field(cmd),
             Cmd::Save => match self.tab {
                 TdsTab::Payment => self.post(worker),
@@ -1158,6 +1169,33 @@ impl TdsScreen {
             Cmd::SetNonResident(answers) => {
                 if let Some(f) = &mut self.role_form {
                     f.pick.non_resident = answers;
+                }
+            }
+            Cmd::SetTcsWithin(answer) => {
+                if let Some(f) = &mut self.role_form {
+                    // Yes leaves no band; No keeps the band already chosen; not answered clears
+                    // the year's answer.
+                    f.pick.tcs_surcharge = answer.map(|within| TcsSurchargeAnswer {
+                        within_surcharge_threshold: within,
+                        past_threshold: f
+                            .pick
+                            .tcs_surcharge
+                            .and_then(|a| a.past_threshold)
+                            .filter(|_| !within),
+                    });
+                }
+            }
+            Cmd::SetTcsBand(band) => {
+                if let Some(f) = &mut self.role_form
+                    && let Some(a) = f.pick.tcs_surcharge.as_mut()
+                    && !a.within_surcharge_threshold
+                {
+                    a.past_threshold = band;
+                }
+            }
+            Cmd::SetPermanentEstablishment(answer) => {
+                if let Some(f) = &mut self.role_form {
+                    f.pick.permanent_establishment = answer;
                 }
             }
             Cmd::SetAge(age) => {
@@ -1320,8 +1358,18 @@ impl TdsScreen {
                 &[("tax", self.tax.label()), ("ledger", &f.name)],
             ),
         );
+        let year = fetch::year_of(self.today);
+        let partly = self.tr.t("tds.role.partly_saved");
         self.action.start(worker, move |api| {
-            fetch::save_role(api, tax, f.ledger, f.pick, age).map(|()| saved)
+            fetch::save_role(api, tax, f.ledger, f.pick, age, year)
+                .map(|()| saved)
+                .map_err(|e| {
+                    if e.kept {
+                        partly.replace("{reason}", &e.reason)
+                    } else {
+                        e.reason
+                    }
+                })
         });
     }
 

@@ -26,7 +26,7 @@ mod s25_tds_fixture;
 use std::collections::BTreeSet;
 
 use ledgerly_api::tds::TaxKind;
-use ledgerly_api::tds::masters::StatementContact;
+use ledgerly_api::tds::masters::{StatementContact, TcsSurchargeAnswer};
 use ledgerly_api::tds::statement::{StatementFile, StatementOptions};
 use ledgerly_api::{Api, Command};
 use ledgerly_core::{Clock, Outcome, Pan, SignedAmount, StateCode, Unsupported, VoucherId};
@@ -90,6 +90,17 @@ fn buyer_in(api: &mut Api, country: &str) {
         Outcome::Value(_) => {}
         Outcome::Unsupported(u) => panic!("setup: altering the buyer's address: {u:?}"),
     }
+}
+
+/// Round s68: a sale to a buyer outside India needs the surcharge answer for its year (within the
+/// first threshold), or its TCS is not worked out.
+fn within_threshold(api: &mut Api, year: i32) {
+    let a = TcsSurchargeAnswer {
+        within_surcharge_threshold: true,
+        past_threshold: None,
+    };
+    api.set_tcs_surcharge_answer(SCRAP_BUYER, year, Some(a))
+        .unwrap();
 }
 
 /// Posts a scrap sale of Rs 1,00,000 to the buyer on `on` with its TCS applied.
@@ -171,6 +182,7 @@ fn refused(o: Outcome<StatementFile>) -> Unsupported {
 fn a_27eq_row_for_a_buyer_outside_india_is_refused_not_written_as_resident() {
     let (_dir, mut api) = file();
     buyer_in(&mut api, "United Arab Emirates");
+    within_threshold(&mut api, 2023);
     sell(&mut api, date!(2023 - 08 - 01));
     let u = refused(q2_2023(&mut api));
     assert!(
@@ -207,6 +219,7 @@ fn a_buyer_whose_country_is_not_on_the_list_is_refused() {
 fn a_form_143_row_for_a_buyer_outside_india_is_refused() {
     let (_dir, mut api) = file();
     buyer_in(&mut api, "United Arab Emirates");
+    within_threshold(&mut api, 2026);
     sell(&mut api, date!(2026 - 05 - 04));
     let u = refused(statement(
         &mut api,

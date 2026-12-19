@@ -426,6 +426,15 @@ pub struct StatementRow {
     pub certificate: Option<String>,
     /// The collectee is not resident (TCS).
     pub non_resident: bool,
+    /// For a collectee who is not resident: whether it has a permanent establishment in India
+    /// (Form 27EQ field 32; Form 143 field 13). `None`: not recorded, and the file is refused.
+    /// Always `None` for a resident collectee, whose file carries no value there.
+    pub permanent_establishment: Option<bool>,
+    /// For a TCS row to a collectee who is not resident: the split of `tax` into income-tax,
+    /// surcharge and cess (Form 27EQ fields 14 to 16). `None` for a resident, whose tax is all
+    /// income-tax. For a non-resident `None` is refused: the working was made before the
+    /// surcharge and cess were worked out, and the voucher needs saving again.
+    pub collected_split: Option<ChallanSplit>,
     /// The collectee or deductee opted out of the new tax regime (27EQ and 27Q field 49, 143
     /// and 144 field 14).
     pub opted_out: bool,
@@ -600,11 +609,13 @@ fn whole_rupees(what: &str, p: Paise) -> Result<(), Outcome<String>> {
     Ok(())
 }
 
-/// A row's income-tax, surcharge and cess: a row to a resident is all income-tax.
+/// A row's income-tax, surcharge and cess: a row to a resident is all income-tax; a TCS row to a
+/// non-resident carries its own split.
 fn parts(r: &StatementRow) -> (Paise, Paise, Paise) {
-    match &r.abroad {
-        Some(a) => (a.income_tax, a.surcharge, a.cess),
-        None => (r.tax, Paise::ZERO, Paise::ZERO),
+    match (&r.abroad, r.collected_split) {
+        (Some(a), _) => (a.income_tax, a.surcharge, a.cess),
+        (None, Some(sp)) => (sp.income_tax, sp.surcharge, sp.cess),
+        (None, None) => (r.tax, Paise::ZERO, Paise::ZERO),
     }
 }
 
@@ -1015,18 +1026,35 @@ fn check_abroad(form: StatementForm, r: &StatementRow) -> Result<(), Outcome<Str
     }
 }
 
-/// A Form 27Q challan's split of its deposit: whole rupees each, adding up to the deposit.
+/// Whether the challan states the split of its deposit: always in Form 27Q; in Form 27EQ when a
+/// row to a non-resident collectee carries surcharge and cess (CD fields 22 to 24, as in 27Q).
+/// Form 143 has no such fields.
+fn split_needed(form: StatementForm, c: &StatementChallan) -> bool {
+    match form {
+        StatementForm::Form27Q => true,
+        StatementForm::Form27EQ => c.rows.iter().any(|r| r.non_resident),
+        StatementForm::Form26Q
+        | StatementForm::Form140
+        | StatementForm::Form143
+        | StatementForm::Form144
+        | StatementForm::Form138 => false,
+    }
+}
+
+/// A challan's split of its deposit (Form 27Q, and Form 27EQ with a non-resident row): whole
+/// rupees each, adding up to the deposit.
 fn check_split(form: StatementForm, c: &StatementChallan) -> Result<(), Outcome<String>> {
-    if form != StatementForm::Form27Q {
+    if !split_needed(form, c) {
         return Ok(());
     }
     let Some(sp) = c.split else {
         return Err(Outcome::unsupported(
             "Statement file",
             format!(
-                "challan {}: Form 27Q needs the income-tax, surcharge and cess out of the \
+                "challan {}: Form {} needs the income-tax, surcharge and cess out of the \
                  deposit as the challan shows them (CD fields 22 to 24)",
-                c.challan_number
+                c.challan_number,
+                form.number()
             ),
         ));
     };
@@ -1114,19 +1142,122 @@ fn check_challans(
             }
             check_reason(form, r)?;
             check_abroad(form, r)?;
-            if r.non_resident {
-                return Err(Outcome::unsupported(
-                    "Statement file",
-                    format!(
-                        "{} is not resident; whether it has a permanent establishment in India \
-                         is not recorded",
-                        r.name
-                    ),
-                ));
-            }
+            check_collectee_residence(form, r)?;
         }
     }
     Ok(())
+}
+
+/// A TCS row's residence fields: Form 27EQ v6.9 fields 31 and 32, Form 143 v1.2 fields 11 and 13.
+///
+/// The permanent-establishment answer is mandatory with a non-resident collectee and has no value
+/// with a resident one. A non-resident collectee without a PAN, at the higher rate of a specified
+/// person, or buying goods under s.206C(1H) is refused: the sources read do not settle how those
+/// are collected from a non-resident.
+fn check_collectee_residence(form: StatementForm, r: &StatementRow) -> Result<(), Outcome<String>> {
+    if !r.non_resident {
+        return if r.permanent_establishment.is_some() || r.collected_split.is_some() {
+            Err(Outcome::unsupported(
+                "Statement file",
+                format!(
+                    "{} is resident, but its voucher was worked as for a buyer outside India (or an \
+                     answer was given for it); save the voucher again",
+                    r.name
+                ),
+            ))
+        } else {
+            Ok(())
+        };
+    }
+    if !form.is_tcs() {
+        return Err(Outcome::unsupported(
+            "Statement file",
+            format!(
+                "{} is not resident; only a TCS statement holds that field",
+                r.name
+            ),
+        ));
+    }
+    if r.permanent_establishment.is_none() {
+        return Err(Outcome::unsupported(
+            "Statement file",
+            format!(
+                "{} is not resident; whether it has a permanent establishment in India is not \
+                 recorded. Answer it in the buyer's TCS role form (TDS and TCS screen, T, Company \
+                 and ledgers tab, Enter on the buyer)",
+                r.name
+            ),
+        ));
+    }
+    let no_pan = matches!(r.pan.as_str(), "PANNOTAVBL" | "PANAPPLIED" | "PANINVALID")
+        || r.reason == RowReason::NoPan;
+    if no_pan || r.reason == RowReason::NonFiler {
+        return Err(Outcome::unsupported(
+            "Statement file",
+            format!(
+                "{} is not resident and is collected from without a PAN or at a specified \
+                 person's rate; how the Act collects from a non-resident then is not built",
+                r.name
+            ),
+        ));
+    }
+    if form == StatementForm::Form27EQ && r.section_code == "R" {
+        return Err(Outcome::unsupported(
+            "Statement file",
+            format!(
+                "{} is not resident; whether s.206C(1H) collects on goods sold to it is not built",
+                r.name
+            ),
+        ));
+    }
+    check_collected_split(r)
+}
+
+/// A non-resident TCS row's split must exist and add up to its tax.
+fn check_collected_split(r: &StatementRow) -> Result<(), Outcome<String>> {
+    let Some(sp) = r.collected_split else {
+        return Err(Outcome::unsupported(
+            "Statement file",
+            format!(
+                "the tax on {} was worked out before the surcharge and cess on a buyer outside \
+                 India were built; save its voucher again so the tax is worked out afresh",
+                r.name
+            ),
+        ));
+    };
+    let total = sp
+        .income_tax
+        .checked_add(sp.surcharge)
+        .and_then(|t| t.checked_add(sp.cess));
+    if total.ok() != Some(r.tax) {
+        return Err(Outcome::unsupported(
+            "Statement file",
+            format!(
+                "the row of {}: income-tax {}, surcharge {} and cess {} do not add up to its tax {}",
+                r.name,
+                amount(sp.income_tax),
+                amount(sp.surcharge),
+                amount(sp.cess),
+                amount(r.tax)
+            ),
+        ));
+    }
+    // Field 26 of Form 27EQ and field 28 of Form 143 are "Rate at which Tax ... Collected"; no
+    // source read says whether surcharge and cess are in it (the same open question as Form 27Q
+    // field 26), so a row that carries either is refused rather than given a guessed rate.
+    if sp.surcharge.is_zero() && sp.cess.is_zero() {
+        Ok(())
+    } else {
+        Err(Outcome::unsupported(
+            "Statement file",
+            format!(
+                "the row of {} carries surcharge or cess; whether the rate field (27EQ field 26, \
+                 143 field 28) holds the section's rate or the rate with them is not settled by \
+                 the formats, so the file is not written",
+                r.name
+            ),
+        ))
+    }
 }
 
 fn address(what: &str, lines: &[String]) -> Result<(), Outcome<String>> {
@@ -1288,11 +1419,11 @@ fn challan_record(
         // A Form 27Q challan without its split is refused by `check_challans`.
         let all_tax = (c.amount, Paise::ZERO, Paise::ZERO);
         let (it, sc, ce) = match form {
-            StatementForm::Form27Q => c
+            StatementForm::Form27Q | StatementForm::Form27EQ => c
                 .split
+                .filter(|_| split_needed(form, c))
                 .map_or(all_tax, |sp| (sp.income_tax, sp.surcharge, sp.cess)),
             StatementForm::Form26Q
-            | StatementForm::Form27EQ
             | StatementForm::Form140
             | StatementForm::Form143
             | StatementForm::Form144
@@ -1422,6 +1553,7 @@ fn row_record(
             if form == StatementForm::Form143 {
                 dd.set(11, yn(r.non_resident));
                 dd.set(12, r.party_code.as_str());
+                dd.set(13, r.permanent_establishment.map_or("", yn));
                 dd.set(14, yn(r.opted_out));
             }
             if let (StatementForm::Form144, Some(a)) = (form, &r.abroad) {
@@ -1459,9 +1591,7 @@ fn row_record(
             dd.set(33, r.section_code.as_str());
             dd.set(34, certificate);
             if form == StatementForm::Form27EQ {
-                dd.set(21, amount(r.amount));
-                dd.set(31, yn(r.non_resident));
-                dd.set(49, yn(r.opted_out));
+                set_27eq_fields(&mut dd, r);
             }
             if let (StatementForm::Form27Q, Some(a)) = (form, &r.abroad) {
                 dd.set(27, yn(a.grossed_up));
@@ -1474,6 +1604,16 @@ fn row_record(
             dd
         }
     }
+}
+
+/// The fields only Form 27EQ's collectee record has: the total value of purchase (21), whether
+/// the collectee is not resident (31) and has a permanent establishment in India (32), and the
+/// opt-out of the new regime (49).
+fn set_27eq_fields(dd: &mut Record, r: &StatementRow) {
+    dd.set(21, amount(r.amount));
+    dd.set(31, yn(r.non_resident));
+    dd.set(32, r.permanent_establishment.map_or("", yn));
+    dd.set(49, yn(r.opted_out));
 }
 
 const SALARY_ONLY: &str = "Form 138 carries salary only; its section codes are in Annexure 2 \
