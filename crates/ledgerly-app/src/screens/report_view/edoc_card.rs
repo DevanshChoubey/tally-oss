@@ -1044,7 +1044,7 @@ fn form_buttons(ui: &mut Ui, form: &EDocForm) -> (bool, Option<Key>) {
 }
 
 /// A field as the mock's `.fld`: the label, the text box the column's width, a hint under it.
-fn text_field(
+pub(super) fn text_field(
     ui: &mut Ui,
     label: &str,
     text: &mut String,

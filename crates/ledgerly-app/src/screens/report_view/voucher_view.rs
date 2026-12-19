@@ -419,6 +419,8 @@ pub struct VoucherViewScreen {
     asked: bool,
     /// The e-Invoice card of a sales invoice or credit note (S23).
     edoc: super::edoc_card::EDocCard,
+    /// The reverse-charge documents card of a reverse-charge purchase (round s71).
+    rcm: super::rcm_card::RcmCard,
     /// The order's pre-close form (Alt+W, round s27), while it is open.
     preclose: Option<PrecloseForm>,
     /// The form wants its first box focused.
@@ -605,6 +607,29 @@ impl VoucherViewScreen {
         self.edoc.set_saver(picker);
     }
 
+    /// The reverse-charge documents card as last read, when it was read.
+    #[must_use]
+    pub fn rcm_status(&self) -> Option<&ledgerly_api::RcmCardStatus> {
+        self.rcm.status()
+    }
+
+    /// What the card said about the last document issued or opened, when it said something.
+    #[must_use]
+    pub fn rcm_note(&self) -> Option<&Notice> {
+        self.rcm.note()
+    }
+
+    /// The card's open form (Alt+I or Alt+Y), when one is open.
+    #[must_use]
+    pub fn rcm_form(&self) -> Option<&super::RcmForm> {
+        self.rcm.form()
+    }
+
+    /// The card's open form, to fill in as a test or the capture tool would type it.
+    pub fn rcm_form_mut(&mut self) -> Option<&mut super::RcmForm> {
+        self.rcm.form_mut()
+    }
+
     /// Replaces the save dialog the print opens.
     pub fn set_print_picker(&mut self, picker: crate::screens::print_job::SavePicker) {
         self.print.set_picker(picker);
@@ -669,6 +694,7 @@ impl VoucherViewScreen {
             detail_state: DetailState::Loading,
             asked: false,
             edoc: super::edoc_card::EDocCard::default(),
+            rcm: super::rcm_card::RcmCard::default(),
             preclose: None,
             preclose_focus: false,
             preclose_clicked: false,
@@ -1064,7 +1090,7 @@ impl VoucherViewScreen {
     /// Ctrl+P prints the voucher (spec 11 M5) and Ctrl+E exports its e-invoice JSON; both
     /// run on the API worker.
     fn handle_keys(&mut self, ui: &mut Ui, ctx: &mut AppCtx) {
-        if self.edoc.form().is_some() || self.preclose.is_some() {
+        if self.edoc.form().is_some() || self.preclose.is_some() || self.rcm.form().is_some() {
             // The e-Invoice card's form has Ctrl+E (save its JSON) and the keyboard; the
             // pre-close form has Ctrl+A and the keyboard.
             return;
@@ -1118,7 +1144,7 @@ impl VoucherViewScreen {
         }
     }
 
-    fn draw_view(&mut self, ui: &mut Ui, view: &VoucherView, sales: bool) {
+    fn draw_view(&mut self, ui: &mut Ui, view: &VoucherView, sales: bool, rcm: bool) {
         let gap = 12.0;
         let total = ui.available_width();
         // `.g-main`: minmax(0, 1.55fr) minmax(320px, 1fr).
@@ -1136,6 +1162,10 @@ impl VoucherViewScreen {
                 if sales {
                     ui.add_space(12.0);
                     self.edoc.draw(ui, Self::card_frame(ui));
+                }
+                if rcm {
+                    ui.add_space(12.0);
+                    self.rcm.draw(ui, Self::card_frame(ui));
                 }
             });
         });
@@ -1550,10 +1580,62 @@ fn field(ui: &mut Ui, label: &str, value: impl FnOnce(&mut Ui)) {
     });
 }
 
+/// Whether voucher `id` is a purchase marked reverse charge: the vouchers that get the card of
+/// the documents the recipient issues (round s71). Whether a document is due is the engine's
+/// answer, shown in the card.
+fn is_reverse_charge_purchase(books: &ledgerly_model::Books, id: VoucherId) -> bool {
+    books.vouchers.get(&id).is_some_and(|v| {
+        v.reverse_charge
+            && books
+                .masters
+                .voucher_types
+                .get(&v.type_id)
+                .is_some_and(|t| t.base == BaseVoucherKind::Purchase)
+    })
+}
+
+impl VoucherViewScreen {
+    /// Opens the issued document `target` in the print preview. The preview prints again with
+    /// other settings, so it reads the stored document; it never issues one.
+    fn show_rcm(&mut self, api: Option<&ApiWorker>, target: super::RcmTarget) {
+        let Some(handle) = api else {
+            return;
+        };
+        let id = self.id;
+        let serial = self.rcm_status().and_then(|s| match target {
+            super::RcmTarget::Invoice => s.self_invoice.issued.as_ref().map(|i| i.serial.clone()),
+            super::RcmTarget::Payment(p) => s
+                .payments
+                .iter()
+                .find(|x| x.payment == p)
+                .and_then(|x| x.status.issued.as_ref().map(|i| i.serial.clone())),
+        });
+        let key = match target {
+            super::RcmTarget::Invoice => "rcm.title.invoice",
+            super::RcmTarget::Payment(_) => "rcm.title.payment",
+        };
+        let title = crate::i18n::tf(key, &[("serial", &serial.unwrap_or_default())]);
+        match target {
+            super::RcmTarget::Invoice => {
+                self.print.start(handle, &title, move |api, setup| {
+                    api.rcm_self_invoice_issued(id, setup)
+                });
+            }
+            super::RcmTarget::Payment(payment) => {
+                self.print.start(handle, &title, move |api, setup| {
+                    api.rcm_payment_voucher_issued(id, payment, setup)
+                });
+            }
+        }
+    }
+}
+
 impl Screen for VoucherViewScreen {
     fn voucher_under_cursor(&self) -> Option<VoucherId> {
-        let free =
-            self.print.preview().is_none() && self.preclose.is_none() && self.edoc.form().is_none();
+        let free = self.print.preview().is_none()
+            && self.preclose.is_none()
+            && self.edoc.form().is_none()
+            && self.rcm.form().is_none();
         free.then_some(self.id)
     }
 
@@ -1613,6 +1695,10 @@ impl Screen for VoucherViewScreen {
             // index.html `SCREENS['balance-sheet'].keys` for the card's form states.
             return keys;
         }
+        if let Some(keys) = self.rcm.form_keys() {
+            // index.html `SCREENS['balance-sheet'].keys('voucher-rcm-issue')`.
+            return keys;
+        }
         if self.print.preview().is_some() {
             // index.html:2272: the preview's key bar.
             return vec![
@@ -1621,13 +1707,16 @@ impl Screen for VoucherViewScreen {
                 KeyHint::new("Esc", crate::i18n::lit("Close")),
             ];
         }
-        // index.html `SCREENS['balance-sheet'].keys` at the voucher level.
-        vec![
+        // index.html `SCREENS['balance-sheet'].keys` at the voucher level; a reverse-charge
+        // purchase adds the card's keys (`voucher-rcm`).
+        let mut keys = vec![
             KeyHint::new("Alt+X", crate::i18n::lit("Cancel")),
             KeyHint::new("Alt+D", crate::i18n::lit("Delete")),
             KeyHint::new("Ctrl+P", crate::i18n::lit("Print")),
-            KeyHint::new("Esc", crate::i18n::lit("Back up")),
-        ]
+        ];
+        keys.extend(self.rcm.key_hints());
+        keys.push(KeyHint::new("Esc", crate::i18n::lit("Back up")));
+        keys
     }
 
     fn sidebar_title(&self, tr: &crate::i18n::Tr) -> String {
@@ -1657,11 +1746,21 @@ impl Screen for VoucherViewScreen {
         self.tick_export();
         self.tick_detail(ctx.api.as_ref());
         self.edoc.tick(ctx.api.as_ref(), self.id);
+        let rcm = ctx
+            .books
+            .as_ref()
+            .is_some_and(|books| is_reverse_charge_purchase(books, self.id));
+        if rcm {
+            self.rcm.tick(ctx.api.as_ref(), self.id);
+            if let Some(target) = self.rcm.take_show() {
+                self.show_rcm(ctx.api.as_ref(), target);
+            }
+        }
         self.tick_preclose();
         if self.preclose_call.is_pending() {
             crate::ui::skeleton::poll_repaint(ui.ctx());
         }
-        if self.edoc.is_pending() {
+        if self.edoc.is_pending() || self.rcm.is_pending() {
             crate::ui::skeleton::poll_repaint(ui.ctx());
         }
         if self.export.is_some() {
@@ -1740,6 +1839,9 @@ impl Screen for VoucherViewScreen {
                         self.edoc
                             .handle_keys(ui, ctx.api.as_ref(), self.id, &number);
                     }
+                    if rcm {
+                        self.rcm.handle_keys(ui, ctx.api.as_ref(), self.id, &number);
+                    }
                     self.handle_preclose_keys(ui, ctx, &number);
                     if let Some(note) = &self.preclose_note {
                         let kind = match note {
@@ -1755,12 +1857,19 @@ impl Screen for VoucherViewScreen {
                         };
                         crate::ui::note::note(ui, kind, note.text());
                     }
+                    if rcm && let Some(note) = self.rcm.note() {
+                        let kind = match note {
+                            Notice::Info(_) => NoteKind::Info,
+                            Notice::Error(_) => NoteKind::Bad,
+                        };
+                        crate::ui::note::note(ui, kind, note.text());
+                    }
                     // The page scrolls: a long voucher, or the e-Invoice card's form under its
                     // records, can reach below the window's edge.
                     egui::ScrollArea::vertical()
                         .id_salt("voucher-view")
                         .auto_shrink([false, false])
-                        .show(ui, |ui| self.draw_view(ui, &view, sales));
+                        .show(ui, |ui| self.draw_view(ui, &view, sales, rcm));
                 }
                 Err(e) => {
                     ui.label(e.to_string());

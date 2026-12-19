@@ -49,6 +49,7 @@ pub mod generic;
 mod ledger_side;
 mod mock;
 mod model;
+mod rcm_card;
 mod remote;
 mod text;
 mod type_filter;
@@ -74,6 +75,7 @@ use crate::worker::ApiWorker;
 use crate::{AppCtx, Screen, ScreenAction};
 
 pub use edoc_card::{EDocCardState, EDocCardView, ResponsePicker, edoc_card_view};
+pub use rcm_card::{RcmForm, Target as RcmTarget};
 pub use model::{
     DrillTarget, ReportSource, ReportToken, ViewCell, ViewDetail, ViewError, ViewKey, ViewParams,
     ViewReport, ViewRow, ViewRowKind,
