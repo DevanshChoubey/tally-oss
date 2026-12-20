@@ -31,14 +31,14 @@
 //! - batches, cost categories and cost centres, and vouchers with inventory lines: the S22
 //!   import does not read them yet, so a file holding them would not read back (pending). Units,
 //!   stock groups, godowns and stock items are written (round s80, see
-//!   [`crate::file_export_stock`]); an item in batches, or valued at standard cost, is left out
+//!   `file_export_stock`); an item in batches, or valued at standard cost, is left out
 //!   whole;
 //! - party and bank details of a ledger (and the tax details of a TDS, TCS or other duty ledger;
 //!   a GST duty ledger is written with its head and rate), the cost-centre and bank allocations
 //!   of a voucher line, a bill's due date or credit days, and a voucher's GST block and its
 //!   supply and payment dates: the import's form carries no field for them yet. The tax amounts
 //!   themselves are on the ledger lines and are exported;
-//! - GST details (round s80, see [`crate::file_export_gst`]): a ledger's classification and an
+//! - GST details (round s80, see `file_export_gst`): a ledger's classification and an
 //!   item's dated rates are written when taxable at a rate, with HSN or SAC, nature of
 //!   transaction and reverse-charge mark. A classification or rate history that is not taxable at
 //!   a rate, an item's reverse-charge mark with no dated rate, and the CGST and SGST halves of a

@@ -1298,7 +1298,7 @@ fn check_note_time_limit(scope: &Scope<'_>, v: &Voucher) -> Result<Outcome<()>, 
     let Some(invoice) = crate::gstr1::note_original_date(scope.books, v) else {
         return credit_note_refused(
             v,
-            "does not say which invoice it corrects or when it was dated, and CGST Act s.34(2) lets a note reduce tax only up to the thirtieth day of November after the financial year of that invoice; enter the invoice number as the note's reference, or the invoice's date as its reference date",
+            "names no original invoice and no date of one, and CGST Act s.34(2) lets a note reduce tax only up to the thirtieth day of November after the financial year of that invoice; enter the invoice number as the note's reference, or the invoice's date as its reference date",
         );
     };
     if fy_start_year(invoice) >= fy_start_year(v.date) {
