@@ -22,11 +22,11 @@
 mod s23_fixture;
 
 use ledgerly_api::{Api, Command, Gstr1Return};
-use ledgerly_core::{LedgerId, Period, VoucherId};
+use ledgerly_core::{LedgerId, Paise, Period, SignedAmount, VoucherId};
 use ledgerly_gst_formats::gstr1::{DocIssue, DocRange, DocType};
-use ledgerly_model::{BaseVoucherKind, Voucher};
+use ledgerly_model::{BaseVoucherKind, LedgerLine, Voucher, VoucherMode};
 use s23_fixture::{
-    COMPANY, KA_BUYER, PURCHASE, SUPPLIER, company_file, gstin_of, items, note_of, ok, save_note,
+    COMPANY, KA_BUYER, PURCHASE, SUPPLIER, company_file, gstin_of, invoice, note_of, ok, save_note,
 };
 use time::macros::date;
 
@@ -59,12 +59,35 @@ fn post_sale(api: &mut Api) {
     let _ = save_note(api, "INV/0001", sale);
 }
 
-/// Posts a debit note of 10 Widgets bought for 10,000.00 against `party` as voucher `id`.
+/// One line of an entry kept in ledgers only.
+fn ledger_line(ledger: LedgerId, amount: SignedAmount) -> LedgerLine {
+    LedgerLine {
+        rare: ledgerly_model::LineRare::new(),
+        ledger,
+        amount,
+        bills: Vec::new().into(),
+        cost: Vec::new().into(),
+    }
+}
+
+/// Posts a debit note of 10,000.00 against `party` as voucher `id`, with no items: the books
+/// refuse every figure while a debit note with items is in them (its stock effect is not
+/// documented), so only one kept in ledgers can be in a return.
 fn post_debit_note(api: &mut Api, id: u64, number: &str, party: LedgerId) {
-    let mut note = note_of(BaseVoucherKind::DebitNote, party, Some(29), 10, 1_000_000);
-    note.inventory_lines = items(10, 1_000_000, PURCHASE).into();
+    let amount = Paise::new(1_000_000);
+    let mut note = invoice(
+        BaseVoucherKind::DebitNote,
+        VoucherMode::AsVoucher,
+        party,
+        Some(29),
+        vec![
+            ledger_line(party, SignedAmount::dr(amount)),
+            ledger_line(PURCHASE, SignedAmount::cr(amount)),
+        ],
+    );
     note.id = VoucherId(id);
-    let _ = save_note(api, number, note);
+    note.number = Some(number.to_owned().into());
+    let _ = ok(api.execute(Command::PostVoucher(note)));
 }
 
 /// Posts a delivery note as voucher `id`, with no tax lines.
