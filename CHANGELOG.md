@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Notes with exempt, nil-rated or non-GST lines, and months below zero: sources read, still
+  refused** (round s85): the GST portal help pages (read 2026-12-20) do not say that Table 8 or
+  GSTR-3B table 5 is net of credit or debit notes, and the negative-liability pages depend on
+  set-off figures the books do not hold. So those cases stay `Unsupported`; the messages now name
+  the note and say what to enter in the portal. No figure changes.
 - **Purchase returns in GSTR-3B** (round s84): a debit note to a supplier no longer makes the
   month refuse. Its tax comes off table 4(A)(5) of the month it is dated in (the portal's help
   fills 4A(5) on a net basis from GSTR-2B, supplier credit notes taken off). Whether the credit

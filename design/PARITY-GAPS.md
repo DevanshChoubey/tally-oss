@@ -816,6 +816,29 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   an accepted credit above the net claimable credit is refused. GSTR-9 here has Part II tables 4
   and 5 and table 17 only, so tables 6 and 7 (credit) are not built; Rules 42 and 43 take their
   totals as inputs (nothing reads the working yet), so no total counts a note twice.
+- **NOT BUILT, SOURCES READ** (round s85) credit notes and debit notes with an exempt, nil-rated or
+  non-GST line, and months where notes take a figure below zero. Pages read 2026-12-20:
+  tutorial.gst.gov.in/userguide/returns/Creation_of_Outward_Supplies_Return_in_GSTR-1.htm (the whole
+  page): Table 9B and 9C tiles are "net of" notes, Table 14A and 15A values "can be positive or
+  negative"; the Table 8 tile says nothing about notes or negatives. tutorial.gst.gov.in/userguide/
+  returns/GSTR3B.htm: 3.1(c) is fed by GSTR-1 table 8 columns 2 and 3 and 3.1(e) by column 4; the
+  "negative values may arise due to credit notes" passage lists tables 4A to 11 (not 8) and says
+  the portal then "will provide the value as zero"; 4A(5) is "on net basis (values can be positive
+  or negative)"; table 5 is declared separately for intra-State and inter-State, with no word on
+  notes. tutorial.gst.gov.in/userguide/returns/Create_and_Submit_GSTR3B.htm: negative values in
+  3.1 and 3.1.1 allowed from September 2024; a negative net tax payable goes to the Negative
+  Liability Statement and is used first against later tax payable.
+  tutorial.gst.gov.in/userguide/ledgers/Manual_negativeliabilitystatement.htm: the same, credited
+  from "Net tax payable", used in later periods, lost on a move from composition to regular.
+  The official GSTR-1 instructions PDF and gst.gov.in advisories could not be read (the instruction
+  PDF read was a third party copy that does not decode, and the news page did not load), and the
+  pages were read through a summarising tool, so quotes above are not checked word for word.
+  Result: no page says Table 8 or table 5 is net of a note, so these stay refused by name, and
+  the messages now say what to enter in the portal. A negative 4(A)(5) is allowed by the help
+  but how 4(C) works from it is not stated; a negative 3.1 figure would reach the Negative
+  Liability Statement only after set-off against figures (ITC used, interest) that depend on the
+  user's entries, so below-zero months stay refused; no carried amount is shown. Nothing was
+  built for Table 12 and 13: Table 12 already nets notes (rule pack `net`) over every line.
 - **FIX** (round s84) deemed exports: the portal's help puts them (GSTR-1 table 6C) and the notes on
   them in 3.1(a), as `gstr3b.rs` does; `gstr1_sections.rs` wrongly said they "belong to 3.1(b)" and
   refused the GSTR-1 against 3.1(a) comparison. Both now say 3.1(a); SEZ (6B) is 3.1(b).
