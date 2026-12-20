@@ -24,8 +24,9 @@
     reason = "test code: rule B2 lets tests unwrap and panic"
 )]
 
-use ledgerly_api::{Api, Command, RcmDocKind};
+use ledgerly_api::{Api, ApiError, Command, RcmDocKind};
 use ledgerly_core::{DrCr, Paise, VoucherId};
+use ledgerly_engine::EngineError;
 use ledgerly_model::{BaseVoucherKind, BillRefKind, Voucher, VoucherMode, VoucherStatus};
 use time::macros::date;
 
@@ -82,10 +83,21 @@ fn three_part_payments_add_up_to_the_purchase_tax() {
 #[test]
 fn a_payment_beyond_the_purchase_is_refused() {
     let (_dir, mut api) = books();
-    let (p, _) = three_payments(&mut api);
-    let more = pay_inv1(&mut api, 5, 100);
-    let reason = refusal(api.issue_rcm_payment_voucher(p, more, "PV/9", &setup()));
-    assert!(reason.contains("more than the value"), "{reason}");
+    // The three payments close bill INV-1, so the books refuse one rupee more against it and no
+    // payment voucher can be made for it. The voucher's own check on the same amounts is tested
+    // in ledgerly-gst (s68_rcm_documents).
+    let _posted = three_payments(&mut api);
+    let bills = vec![bill(BillRefKind::Against, "INV-1", DrCr::Dr, 100)];
+    let more = payment_entry(5, TRANSPORTER, 100, bills);
+    let refused = api.execute(Command::PostVoucher(more));
+    assert!(
+        matches!(
+            &refused,
+            Err(ApiError::Engine(EngineError::OverSettled { open, settling, .. }))
+                if *open == Paise::ZERO && *settling == Paise::new(100)
+        ),
+        "{refused:?}"
+    );
 }
 
 #[test]

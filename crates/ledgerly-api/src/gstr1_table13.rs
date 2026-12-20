@@ -30,7 +30,7 @@ fn numbers_of(books: &Books, period: Period, base: BaseVoucherKind) -> Vec<Strin
         if kind != Some(base) || !live || !period.contains(v.date) {
             continue;
         }
-        let number = v.number.as_deref().map(str::trim).unwrap_or_default();
+        let number = v.number.as_deref().map_or_default(str::trim);
         out.push(if number.is_empty() {
             "(no number)".to_owned()
         } else {

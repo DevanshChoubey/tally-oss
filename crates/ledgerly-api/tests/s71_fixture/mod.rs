@@ -293,9 +293,21 @@ pub(crate) fn post_payment(
     paise: i64,
     bills: Vec<BillAllocation>,
 ) -> VoucherId {
+    let v = payment_entry(id, party, paise, bills);
+    let _ = ok(api.execute(Command::PostVoucher(v)));
+    VoucherId(id)
+}
+
+/// The payment [`post_payment`] posts, not posted.
+pub(crate) fn payment_entry(
+    id: u64,
+    party: LedgerId,
+    paise: i64,
+    bills: Vec<BillAllocation>,
+) -> Voucher {
     let mut party_line = line(party, DrCr::Dr, paise);
     party_line.bills = bills.into();
-    let v = Voucher {
+    Voucher {
         id: VoucherId(id),
         type_id: vtype(BaseVoucherKind::Payment),
         number: None,
@@ -313,9 +325,7 @@ pub(crate) fn post_payment(
         inventory_lines: Vec::new().into(),
         gst: None,
         tally: None,
-    };
-    let _ = ok(api.execute(Command::PostVoucher(v)));
-    VoucherId(id)
+    }
 }
 
 pub(crate) fn text(doc: &PrintedDocument) -> String {
