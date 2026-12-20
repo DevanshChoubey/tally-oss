@@ -802,6 +802,9 @@ impl State {
         let cost_centres_applicable =
             element_flag(&object, &rec.extra, "ISCOSTCENTRESON")?.unwrap_or(false);
         let (party, party_notes) = stock::party_details(&object, &rec.extra)?;
+        // The pull knows no company State (the company is built from it), so `SGST/UTGST` stays
+        // a note.
+        let tax_read = stock::ledger_tax(&rec.extra, None);
         self.register_guid(&rec.tally_ref.guid)?;
         let id = LedgerId(Self::id_for(
             &self.reuse,
@@ -828,9 +831,16 @@ impl State {
                 stock::PARTY_FIELDS[6],
                 "GSTDETAILS.LIST",
                 "HSNDETAILS.LIST",
+                stock::TAX_FIELDS[0],
+                stock::TAX_FIELDS[1],
+                stock::TAX_FIELDS[2],
             ],
         );
-        for note in party_notes.into_iter().chain(gst_notes) {
+        for note in party_notes
+            .into_iter()
+            .chain(gst_notes)
+            .chain(tax_read.notes)
+        {
             self.warn(&object, note);
         }
         let ledger = Ledger {
@@ -844,7 +854,7 @@ impl State {
             cost_centres_applicable,
             party,
             bank: None,
-            tax: None,
+            tax: tax_read.tax,
             gst,
             reserved,
             tally: Some(rec.tally_ref.clone()),

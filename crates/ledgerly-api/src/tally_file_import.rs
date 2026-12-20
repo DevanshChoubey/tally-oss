@@ -404,7 +404,7 @@ impl Api {
                 return Ok(());
             }
         };
-        let plan = match master_step(m, &books.masters, behaviour) {
+        let plan = match master_step(m, &books.masters, behaviour, Some(books.company.state)) {
             Ok(plan) => plan,
             Err(e) => {
                 summary.bridge_exception(e);

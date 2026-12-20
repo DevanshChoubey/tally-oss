@@ -403,28 +403,65 @@ fn ledger_flags_and_zero_opening_are_read() {
 }
 
 #[test]
-fn duty_ledger_type_tags_are_named_and_the_ledger_stays_plain() {
-    // derived (round s78): the Ledger rows `TaxType` and `GSTDutyHead` are listed on
-    // https://help.tallysolutions.com/what-are-the-changes-in-xml-tags/ (read 2026-12-20) with no
-    // value spelling, so a value is never mapped: the ledger stays plain and the report names it.
-    let m = masters(&ledger_xml(
-        "Output CGST",
-        "g-1",
-        "Duties &amp; Taxes",
-        "<TAXTYPE>GST</TAXTYPE><GSTDUTYHEAD>Central Tax</GSTDUTYHEAD>",
+fn duty_ledger_head_and_rate_are_read_by_the_pull() {
+    // derived: `CGST` under `TAXTYPE` `GST` is the central head and 9 the rate (values captured
+    // from TallyPrime 7.1 per github.com/ComplyEaze/bridge, docs/tally/
+    // TALLY_PROTOCOL_REFERENCE_READS_AND_DATES.md section 8.3, and the odoomates/odooapps ledger
+    // sample, both read 2026-12-20); `UT Tax` is UTGST.
+    let m = masters(&format!(
+        "{}{}",
+        ledger_xml(
+            "Output CGST",
+            "g-1",
+            "Duties &amp; Taxes",
+            "<TAXTYPE>GST</TAXTYPE><GSTDUTYHEAD>CGST</GSTDUTYHEAD>\
+             <RATEOFTAXCALCULATION>9</RATEOFTAXCALCULATION>"
+        ),
+        ledger_xml(
+            "Output UTGST",
+            "g-2",
+            "Duties &amp; Taxes",
+            "<TAXTYPE>GST</TAXTYPE><GSTDUTYHEAD>UT Tax</GSTDUTYHEAD>\
+             <RATEOFTAXCALCULATION>0</RATEOFTAXCALCULATION>"
+        )
+    ));
+    let mapped = map_with_warnings(&m, &[]).unwrap();
+    let cgst = as_ledger(&mapped.events[0]).tax.unwrap();
+    assert_eq!(cgst.kind, ledgerly_model::TaxLedgerKind::Cgst);
+    assert_eq!(cgst.rate_percent, Some(ledgerly_core::Rate(9.into())));
+    let ut = as_ledger(&mapped.events[1]).tax.unwrap();
+    assert_eq!(ut.kind, ledgerly_model::TaxLedgerKind::Utgst);
+    assert_eq!(ut.rate_percent, None);
+    assert_eq!(mapped.warnings, []);
+}
+
+#[test]
+fn duty_ledger_with_an_unknown_value_stays_plain_and_is_named() {
+    // derived (round s78): no source lists "Weird Tax", so it is not mapped, and the report names
+    // the ledger and the value. `SGST/UTGST` needs the company's State, which the pull has not.
+    let m = masters(&format!(
+        "{}{}",
+        ledger_xml(
+            "Output Odd",
+            "g-1",
+            "Duties &amp; Taxes",
+            "<TAXTYPE>GST</TAXTYPE><GSTDUTYHEAD>Weird Tax</GSTDUTYHEAD>"
+        ),
+        ledger_xml(
+            "Output Both",
+            "g-2",
+            "Duties &amp; Taxes",
+            "<TAXTYPE>GST</TAXTYPE><GSTDUTYHEAD>SGST/UTGST</GSTDUTYHEAD>"
+        )
     ));
     let mapped = map_with_warnings(&m, &[]).unwrap();
     assert_eq!(as_ledger(&mapped.events[0]).tax, None);
-    let said: Vec<&str> = mapped
-        .warnings
-        .iter()
-        .filter(|w| w.message.contains("type of tax is not imported"))
-        .map(|w| w.message.as_str())
-        .collect();
-    assert_eq!(said.len(), 2);
-    assert!(said[0].contains("<TAXTYPE> is 'GST'"));
-    assert!(said[1].contains("<GSTDUTYHEAD> is 'Central Tax'"));
-    assert_eq!(mapped.warnings[0].object, "ledger 'Output CGST'");
+    assert_eq!(as_ledger(&mapped.events[1]).tax, None);
+    assert_eq!(mapped.warnings.len(), 2);
+    assert_eq!(mapped.warnings[0].object, "ledger 'Output Odd'");
+    assert!(mapped.warnings[0].message.contains("'Weird Tax'"));
+    assert_eq!(mapped.warnings[1].object, "ledger 'Output Both'");
+    assert!(mapped.warnings[1].message.contains("SGST/UTGST"));
 }
 
 #[test]

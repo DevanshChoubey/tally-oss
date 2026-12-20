@@ -43,10 +43,14 @@ const COMMON_FETCH: &str = "GUID, AlterID, Name, Parent";
 /// party details the importer reads (S23), named as the tags of an exported ledger, and the GST
 /// Details aggregate (S24), whose "Applicable for Reverse Charge" the importer checks
 /// (<https://help.tallysolutions.com/what-are-the-changes-in-xml-tags/>, read 2026-11-29), and
-/// (S48) the HSN details, as for a stock item, now that a ledger's GST details are imported.
+/// (S48) the HSN details, as for a stock item, now that a ledger's GST details are imported, and
+/// (S78) a duty ledger's type of tax, GST duty head and rate: `TaxType` and `GSTDutyHead` are the
+/// Ledger storage names of the tags page above (rows 96 and 97, read 2026-12-20) and
+/// `RateOfTaxCalculation` is the tag of a ledger sample (odoomates/odooapps,
+/// `om_tally_base/data/sample/tally_masters.xml`, read 2026-12-20).
 const LEDGER_FETCH: &str = "GUID, AlterID, Name, Parent, OpeningBalance, PartyGSTIN, \
 LedStateName, IncomeTaxNumber, Address.*, Pincode, CountryName, GSTRegistrationType, \
-IsBillWiseOn, IsCostCentresOn, GSTDetails.*, HSNDetails.*";
+IsBillWiseOn, IsCostCentresOn, GSTDetails.*, HSNDetails.*, TaxType, GSTDutyHead, RateOfTaxCalculation";
 /// Stock item fields the importer reads (S23), named as the tags of an exported stock item
 /// ("Export Data from Tally Prime Using XML",
 /// <https://blog.ghanshyamdigital.com/how-to-use-xml-requests-for-exporting-data-from-tally-prime>,

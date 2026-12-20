@@ -638,7 +638,9 @@ mod merge {
                 (None, kept) => kept.clone(),
             },
             bank: base.bank.clone(),
-            tax: base.tax,
+            // Round s78: the type the user set is kept; one the company lacks is taken from the
+            // export.
+            tax: base.tax.or(fresh.tax),
             // Round s48: the export's GST details when it gives them (`stock::ledger_gst`), the
             // company's otherwise.
             gst: fresh.gst.clone().or_else(|| base.gst.clone()),

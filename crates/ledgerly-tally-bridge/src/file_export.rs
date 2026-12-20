@@ -30,7 +30,7 @@
 //! dropped silently:
 //! - inventory masters, cost categories and cost centres, and vouchers with inventory lines: the
 //!   S22 import does not read them yet, so a file holding them would not read back (pending);
-//! - party, bank, tax and GST details of a ledger, the cost-centre and bank allocations of a
+//! - party, bank and GST details of a ledger (and the tax details of a TDS, TCS or other duty ledger; a GST duty ledger is written with its head and rate), the cost-centre and bank allocations of a
 //!   voucher line, a bill's due date or credit days, and a voucher's GST block, supply and payment
 //!   dates, reference and place of supply: the import's form carries no field for them yet. The
 //!   tax amounts themselves are on the ledger lines and are exported;
@@ -41,8 +41,8 @@
 use ledgerly_core::{DrCr, Paise, SignedAmount, TallyRef};
 use ledgerly_model::seed_godowns::MAIN_LOCATION;
 use ledgerly_model::{
-    BaseVoucherKind, BillRefKind, Books, Group, Ledger, LedgerLine, Voucher, VoucherMode,
-    VoucherStatus,
+    BaseVoucherKind, BillRefKind, Books, Group, Ledger, LedgerLine, TaxDetails, TaxLedgerKind,
+    Voucher, VoucherMode, VoucherStatus,
 };
 use ledgerly_tally_xml::masters::{MasterRecord, RawElement, TallyMaster};
 use ledgerly_tally_xml::vouchers::{RawNode, TBillAllocation, TLedgerEntry, TVoucher};
@@ -180,7 +180,8 @@ fn ledger_master(books: &Books, l: &Ledger, left_out: &mut Vec<LeftOut>) -> Tall
     if l.bank.is_some() {
         lost.push("bank details");
     }
-    if l.tax.is_some() {
+    let tax_tags = l.tax.and_then(tax_leaves);
+    if l.tax.is_some() && tax_tags.is_none() {
         lost.push("tax details");
     }
     if l.gst.is_some() {
@@ -201,7 +202,7 @@ fn ledger_master(books: &Books, l: &Ledger, left_out: &mut Vec<LeftOut>) -> Tall
             ),
         });
     }
-    let extra = vec![
+    let mut extra = vec![
         leaf(
             "OPENINGBALANCE",
             rupees(l.opening.side == DrCr::Dr, l.opening.amount),
@@ -209,12 +210,33 @@ fn ledger_master(books: &Books, l: &Ledger, left_out: &mut Vec<LeftOut>) -> Tall
         leaf("ISBILLWISEON", yes_no(l.bill_wise.is_some())),
         leaf("ISCOSTCENTRESON", yes_no(l.cost_centres_applicable)),
     ];
+    extra.extend(tax_tags.into_iter().flatten());
     TallyMaster::Ledger(record(
         reference(l.tally.as_ref(), "ledger", l.id.0),
         &l.name,
         group_name(books, l.group),
         extra,
     ))
+}
+
+/// The tags of a GST duty ledger: `TAXTYPE` GST, the head in the spellings captured from
+/// TallyPrime 7.1 (`State Tax` and `UT Tax` rather than `SGST/UTGST`, so a ledger reads back as
+/// the head it was; see `stock::ledger_tax` for the sources) and, when fixed, the rate.
+/// `None` for TDS, TCS and other duties: the import form has no field for their role yet.
+fn tax_leaves(tax: TaxDetails) -> Option<Vec<RawElement>> {
+    let head = match tax.kind {
+        TaxLedgerKind::Cgst => "CGST",
+        TaxLedgerKind::Sgst => "State Tax",
+        TaxLedgerKind::Utgst => "UT Tax",
+        TaxLedgerKind::Igst => "IGST",
+        TaxLedgerKind::Cess => "Cess",
+        TaxLedgerKind::Tds | TaxLedgerKind::Tcs | TaxLedgerKind::Other => return None,
+    };
+    let mut out = vec![leaf("TAXTYPE", "GST"), leaf("GSTDUTYHEAD", head)];
+    if let Some(rate) = tax.rate_percent {
+        out.push(leaf("RATEOFTAXCALCULATION", rate.0.to_string()));
+    }
+    Some(out)
 }
 
 fn bill_type(kind: BillRefKind) -> &'static str {
