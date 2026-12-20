@@ -163,7 +163,11 @@ fn altering_a_payment_in_a_company_without_tds_starts_with_no_answers() {
     let mut s = payment(&books, true, false);
     s.set_advance_tds_nature(TdsNature::Contractor);
     s.set_advance_tds_includes_gst(false);
-    let v = saved(&mut s, &books);
+    // Saving works the tax out first, as `submit::send_voucher` does.
+    let v = match api.apply_tax_at_source(saved(&mut s, &books)).unwrap() {
+        Outcome::Value(v) => v,
+        Outcome::Unsupported(u) => panic!("{u:?}"),
+    };
     let before: Vec<_> = books.vouchers.keys().copied().collect();
     assert!(matches!(
         api.execute(Command::PostVoucher(v)).unwrap(),

@@ -127,8 +127,8 @@ fn books(inventory: bool) -> Books {
     }
 }
 
-fn is_invalid(out: Result<Outcome<Vec<Event>>, EngineError>) -> bool {
-    matches!(out, Err(EngineError::Invalid { ref field, .. }) if field == "closing stock")
+fn is_invalid(out: &Result<Outcome<Vec<Event>>, EngineError>) -> bool {
+    matches!(out, Err(EngineError::Invalid { field, .. }) if field == "closing stock")
 }
 
 #[test]
@@ -191,7 +191,7 @@ fn a_duplicate_date_is_refused() {
         value(date!(2025 - 04 - 30), 30),
         value(date!(2025 - 04 - 30), 31),
     ];
-    assert!(is_invalid(alter_ledger(
+    assert!(is_invalid(&alter_ledger(
         ledger(1, "Godown stock", 2, two),
         &b
     )));
@@ -201,7 +201,7 @@ fn a_duplicate_date_is_refused() {
 fn a_date_before_the_books_begin_is_refused() {
     let b = books(false);
     let early = vec![value(date!(2025 - 03 - 31), 30)];
-    assert!(is_invalid(alter_ledger(
+    assert!(is_invalid(&alter_ledger(
         ledger(1, "Godown stock", 2, early),
         &b
     )));
@@ -211,7 +211,7 @@ fn a_date_before_the_books_begin_is_refused() {
 fn a_negative_value_is_refused() {
     let b = books(false);
     let negative = vec![value(date!(2025 - 04 - 30), -1)];
-    assert!(is_invalid(alter_ledger(
+    assert!(is_invalid(&alter_ledger(
         ledger(1, "Godown stock", 2, negative),
         &b
     )));
@@ -221,12 +221,12 @@ fn a_negative_value_is_refused() {
 fn a_ledger_outside_stock_in_hand_is_refused() {
     let b = books(false);
     let debtor = ledger(5, "Debtor", 4, vec![value(date!(2025 - 04 - 30), 30)]);
-    assert!(is_invalid(alter_ledger(debtor, &b)));
+    assert!(is_invalid(&alter_ledger(debtor, &b)));
 }
 
 #[test]
 fn a_company_that_values_its_items_is_refused() {
     let b = books(true);
     let stock = ledger(1, "Godown stock", 2, vec![value(date!(2025 - 04 - 30), 30)]);
-    assert!(is_invalid(alter_ledger(stock, &b)));
+    assert!(is_invalid(&alter_ledger(stock, &b)));
 }
