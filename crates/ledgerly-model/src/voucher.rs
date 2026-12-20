@@ -234,8 +234,8 @@ impl<'de> Deserialize<'de> for Voucher {
 impl std::fmt::Debug for Voucher {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         let rare = self.rare.fields();
-        f.debug_struct("Voucher")
-            .field("id", &self.id)
+        let mut out = f.debug_struct("Voucher");
+        out.field("id", &self.id)
             .field("type_id", &self.type_id)
             .field("number", &self.number)
             .field("series", &rare.series)
@@ -257,9 +257,12 @@ impl std::fmt::Debug for Voucher {
             .field("extra", &rare.extra)
             .field("price_level", &rare.price_level)
             .field("additional_costs", &rare.additional_costs)
-            .field("forex", &rare.forex)
-            .field("delivery_purpose", &rare.delivery_purpose)
-            .finish()
+            .field("forex", &rare.forex);
+        // Printed only when set, as it is stored: a voucher without it prints as before.
+        if let Some(purpose) = &rare.delivery_purpose {
+            out.field("delivery_purpose", purpose);
+        }
+        out.finish()
     }
 }
 

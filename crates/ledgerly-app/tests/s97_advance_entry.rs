@@ -73,11 +73,11 @@ fn receipt(books: &Books, advance: bool) -> VoucherEntryScreen {
     let mut bank_row = DraftRow::empty(DrCr::Dr);
     bank_row.ledger = Some(LedgerRef::Chosen(bank.id));
     bank_row.ledger_text.clone_from(&bank.name);
-    bank_row.amount_text = "11800".to_owned();
+    "11800".clone_into(&mut bank_row.amount_text);
     let mut party_row = DraftRow::empty(DrCr::Cr);
     party_row.ledger = Some(LedgerRef::Chosen(party.id));
     party_row.ledger_text.clone_from(&party.name);
-    party_row.amount_text = "11800".to_owned();
+    "11800".clone_into(&mut party_row.amount_text);
     if advance {
         party_row.refs = vec![RefDraft {
             kind_text: "Advance".to_owned(),
@@ -88,6 +88,7 @@ fn receipt(books: &Books, advance: bool) -> VoucherEntryScreen {
         party_row.bills_done = true;
     }
     s.draft_mut().rows = vec![bank_row, party_row];
+    "NEFT".clone_into(&mut s.draft_mut().mode_text);
     s
 }
 
