@@ -111,7 +111,7 @@ fn set_group(screen: &mut MastersScreen, group: Option<GroupId>) {
         panic!("a ledger form is open");
     };
     draft.group = group;
-    draft.name = "Godown stock".to_owned();
+    "Godown stock".clone_into(&mut draft.name);
 }
 
 fn closing_rows(screen: &MastersScreen) -> Vec<ClosingRow> {
