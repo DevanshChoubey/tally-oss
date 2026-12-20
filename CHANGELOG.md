@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Composition State tax in Gujarat, Telangana and the Andaman and Nicobar Islands** (round s87,
+  not built or tested locally): the CMP-08 State/UT half of the levy is worked out for these
+  three as well as Maharashtra, each from its own rule 7 and its own start date (Gujarat from 1
+  July 2020, the others from 1 April 2020); sl.4 (s.10(2A)) is three per cent of all supplies
+  there and of taxable supplies in Maharashtra. Any other State or Union territory is refused
+  naming it. CMP-08 rows 4 and 5 are said to be entered by hand on the portal.
 - **Imported TDS and TCS duty ledgers keep their type of duty** (round s86): a ledger whose
   `TAXTYPE` is `TDS` or `TCS` (display strings from the connector library's enum, read
   2026-12-20) is a TDS or TCS ledger after the file import, the live pull and a pull again, and the

@@ -182,7 +182,7 @@ pub fn cmp08_text(w: &Cmp08Working) -> String {
         }
     }
     skipped.push(
-        "# rows 4 (interest) and 5 (tax and interest paid) are not in this working: the books record neither".to_owned(),
+        "# rows 4 (interest) and 5 (tax and interest paid) are entered by hand on the portal: the books record neither".to_owned(),
     );
     for s in skipped {
         out.push_str(&s);

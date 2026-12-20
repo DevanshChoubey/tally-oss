@@ -1922,7 +1922,7 @@
    "kind": "happy",
    "hash": "screen=gst&state=cmp08",
    "title": "CMP-08, July to September",
-   "description": "A composition company's quarterly statement: table 3 rows 1 to 3 from its bills of supply, central and State tax at the Rule 7 rates for its category, each rounded to the rupee; rows 4 and 5 are not in the books."
+   "description": "A composition company's quarterly statement: table 3 rows 1 to 3 from its bills of supply, central and State tax at the Rule 7 rates for its category, each rounded to the rupee; rows 4 and 5 are entered by hand on the portal."
   },
   {
    "id": "gst.cmp08-no-category",

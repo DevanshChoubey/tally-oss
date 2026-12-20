@@ -13,7 +13,7 @@
 //!   supply is in the quarter, read as bills of supply (CGST Act s.31(3)(c), no tax collected,
 //!   s.10(4); see `compute::bill_of_supply_value`), less its credit notes (instruction
 //!   2), exempt lines included (s.2(47)). Central tax is Rule 7's on that turnover for the given
-//!   category and State tax the State rule's (Maharashtra only, [`cmp08_state_tax_payable`]),
+//!   category and State tax the State rule's (the States and Union territories in `STATE_RULES`, [`cmp08_state_tax_payable`]),
 //!   each rounded off to the nearest rupee (CGST Act s.170); integrated tax is zero, every
 //!   supply counted being intra-State; cess is nil (Compensation Cess Act s.8(1) proviso). A receipt in the quarter carrying an advance, a post-dated voucher,
 //!   and a net below zero (instruction 4 carries it to the next quarter) make the row
@@ -51,8 +51,9 @@
 //!
 //! # Not decided
 //!
-//! * State and union territory tax outside Maharashtra: those State GST Rules and the UTGST
-//!   Rules were not read, so their half of the levy is `Unsupported`.
+//! * State and union territory tax outside Maharashtra, Gujarat, Telangana and the Andaman and
+//!   Nicobar Islands: those State GST Rules and UTGST Rules were not read, so their half of the
+//!   levy is `Unsupported`, naming the State.
 //! * A quarter before 1 April 2020 (the earlier Rule 7 Table was not read), and a quarter or year
 //!   that ended before the 2019 substitution of Rule 62.
 //! * Rounding: [`cmp08_central_tax`] gives Rule 7's exact amount and refuses a fraction of a
@@ -83,9 +84,6 @@ const GSTR4_JUNE_FROM: Date = date!(2024 - 04 - 01);
 /// (in force 1 November 2026): October to December 2026, due 18 January 2027. The statement for
 /// July to September 2026 is due on 18 October 2026, before the substitution.
 const SERVICES_SPLIT_FROM: Date = date!(2026 - 10 - 01);
-
-/// Maharashtra's state code: the one State whose GST Rules (rule 7) were read.
-const MAHARASHTRA: u8 = 27;
 
 /// Which table 3 a CMP-08 statement has.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -241,18 +239,86 @@ pub fn cmp08_central_tax_payable(
     Ok(Outcome::Value(rounded_to_rupee(base, num, den)?))
 }
 
+/// What the Table's serial 4 (s.10(2A)) takes the three per cent of, in a State's own rule 7.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Section10_2ABase {
+    /// "the turnover of supplies of goods and services in the State or Union territory".
+    AllSupplies,
+    /// "the turnover of taxable supplies of goods and services in the State".
+    TaxableSupplies,
+}
+
+/// A State or Union territory whose composition rate was read, with the day its Table is in
+/// force and the source of each entry.
+#[derive(Debug, Clone, Copy)]
+struct StateRule {
+    /// The GST state code.
+    code: u8,
+    /// The first day the Table below is in force, as far as the text read says.
+    from: Date,
+    /// The base of serial 4.
+    section_10_2a: Section10_2ABase,
+}
+
+/// The States and Union territories whose composition rate was read, each with its source.
+///
+/// Serials 1 to 3 are the same in every entry below (half per cent of the turnover in the State
+/// or Union territory for a manufacturer, two and a half per cent of it for a Schedule II para
+/// 6(b) supplier, half per cent of the turnover of taxable supplies for any other supplier);
+/// only the date and the base of serial 4 differ.
+///
+/// * Maharashtra (27): rule 7 of the Maharashtra GST Rules in the consolidated copy "as on
+///   23.11.2023" (mahagst.gov.in, read 2026-11-28), its Table substituted w.e.f. 1 April 2020 by
+///   Notification 50/2020; serial 4 is "turnover of taxable supplies".
+/// * Gujarat (24): rule 7 of the Gujarat GST Rules "Amended as on the 1st January, 2022", Legal
+///   Branch, Office of the Chief Commissioner of State Tax (gstcouncil.gov.in, file
+///   `the_gujarat_goods_and_services_tax_rules_2017_amended_up_to_01-01-2022.pdf`, read
+///   2026-12-20): the Table was substituted by notification GHN-58 dated 29 June 2020, No.
+///   50/2020; the copy gives no effective date, so the Table is taken from the first quarter that
+///   starts after that notification (1 July 2020). Serial 4 is "turnover of supplies of goods and
+///   services in the State or Union territory".
+/// * Telangana (36): "Updated TGST Rules, 2017" (tgct.gov.in, read 2026-12-20): the Table was
+///   substituted by G.O.Ms No. 113 dated 21.10.2020 (Notification 50/2020-CT), "w.e.f. 01.04.2020";
+///   serial 4 is "turnover of supplies of goods and services in the State or Union territory".
+/// * Andaman and Nicobar Islands (35), a Union territory without a legislature: the UTGST Act
+///   s.21 applies the CGST Act's provisions on the composition levy to Union territory tax, and
+///   Notification 5/2017-Union Territory Tax para 2 (30 June 2017) applies the CGST Rules on
+///   composition levy to the Union territory mutatis mutandis, so rule 7 of the CGST Rules is its
+///   rule (read 2026-12-20; the copy of the notification was on a private site, the
+///   Union Territory Tax notifications page of cbic-gst.gov.in lists it). The Table is that of
+///   the CGST Rules from 1 April 2020.
+///
+/// Every other State and Union territory is not here, so its State tax is `Unsupported`.
+const STATE_RULES: [StateRule; 4] = [
+    StateRule {
+        code: 27,
+        from: RULE_7_FROM,
+        section_10_2a: Section10_2ABase::TaxableSupplies,
+    },
+    StateRule {
+        code: 24,
+        from: date!(2020 - 07 - 01),
+        section_10_2a: Section10_2ABase::AllSupplies,
+    },
+    StateRule {
+        code: 36,
+        from: RULE_7_FROM,
+        section_10_2a: Section10_2ABase::AllSupplies,
+    },
+    StateRule {
+        code: 35,
+        from: RULE_7_FROM,
+        section_10_2a: Section10_2ABase::AllSupplies,
+    },
+];
+
 /// The State tax of a composition taxpayer registered in `state`, for a quarter starting on
 /// `quarter_start`, rounded off to the nearest rupee (s.170 of the CGST Act, which the State
 /// Acts mirror; the State Act's own section was not read).
 ///
-/// Only Maharashtra (27) is worked out, from rule 7 of the Maharashtra GST Rules in the
-/// consolidated copy "as on 23.11.2023" (mahagst.gov.in, read 2026-11-28), its Table substituted
-/// w.e.f. 1 April 2020 by Notification 50/2020 (GST-1020/C.R.68/Taxation-1): half per cent of the
-/// turnover in the State (sl.1), two and a half per cent of it (sl.2), half per cent of the
-/// turnover of taxable supplies (sl.3), and three per cent of "the turnover of taxable supplies
-/// of goods and services in the State" (sl.4; the CGST Rule's sl.4 has "turnover of supplies"
-/// after Corrigendum G.S.R. 412(E), and no Maharashtra corrigendum was found). The copy says only
-/// the Gazette has the force of law. Every other State and Union territory is `Unsupported`.
+/// Worked out for the States and Union territories in `STATE_RULES` (Maharashtra, Gujarat,
+/// Telangana, Andaman and Nicobar Islands), each from its own rule 7 and from its own date; see
+/// there for the sources. Every other State and Union territory is `Unsupported`, naming it.
 ///
 /// # Errors
 /// [`GstError::Invalid`] when an amount is negative or the taxable part exceeds the whole.
@@ -267,29 +333,37 @@ pub fn cmp08_state_tax_payable(
         "State/UT tax under the composition levy in state {} for the quarter from {quarter_start}",
         state.get()
     );
-    if state.get() != MAHARASHTRA {
+    let Some(rule) = STATE_RULES.iter().find(|r| r.code == state.get()) else {
         return Ok(Outcome::unsupported(
             what,
             format!(
-                "the composition rule of the GST Rules of State {} ({}) was not read; only \
-                 Maharashtra's rule 7 was",
+                "the composition rate of {} ({}) is not in the program yet, so its State tax \
+                 is not worked out",
+                state.name(),
+                state.get()
+            ),
+        ));
+    };
+    if quarter_start < rule.from {
+        return Ok(Outcome::unsupported(
+            what,
+            format!(
+                "the composition rate of {} ({}) before {} is not in the program yet",
+                state.name(),
                 state.get(),
-                state.name()
+                rule.from
             ),
         ));
     }
-    if quarter_start < RULE_7_FROM {
-        return Ok(Outcome::unsupported(
-            what,
-            "the Maharashtra rule 7 Table was substituted from 1 April 2020; the earlier one was \
-             not read",
-        ));
-    }
+    let section_10_2a_base = match rule.section_10_2a {
+        Section10_2ABase::AllSupplies => turnover.in_state,
+        Section10_2ABase::TaxableSupplies => turnover.taxable_in_state,
+    };
     let ((num, den), base) = match category {
         CompositionCategory::Manufacturer => ((5, 1000), turnover.in_state),
         CompositionCategory::ScheduleIIRestaurant => ((25, 1000), turnover.in_state),
         CompositionCategory::OtherSupplier => ((5, 1000), turnover.taxable_in_state),
-        CompositionCategory::Section10_2A => ((3, 100), turnover.taxable_in_state),
+        CompositionCategory::Section10_2A => ((3, 100), section_10_2a_base),
     };
     Ok(Outcome::Value(rounded_to_rupee(base, num, den)?))
 }
