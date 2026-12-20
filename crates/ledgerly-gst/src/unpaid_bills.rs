@@ -380,7 +380,7 @@ fn reavailed_row(
     }
 }
 
-fn no_cycle<T>() -> Outcome<T> {
+pub(crate) fn no_cycle<T>() -> Outcome<T> {
     Outcome::unsupported(
         "the return that carries the reversal",
         "the filing frequency (monthly or quarterly) is not recorded for the company; choose it \

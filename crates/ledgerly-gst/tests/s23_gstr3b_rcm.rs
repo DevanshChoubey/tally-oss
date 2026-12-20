@@ -35,6 +35,15 @@ use ledgerly_model::{
 };
 use time::macros::date;
 
+/// 4(B)(2) and the reclaim as `build_gstr3b` (no filing frequency given) leaves them.
+fn no_frequency<T>() -> Outcome<T> {
+    Outcome::unsupported(
+        "the return that carries the reversal",
+        "the filing frequency (monthly or quarterly) is not recorded for the company; choose it \
+         in Setup",
+    )
+}
+
 const SLABS: &str = include_str!("../packs/rates-slabs.toml");
 const RULES: &str = include_str!("../packs/gstr-rules.toml");
 const RCM: &str = include_str!("../packs/rcm.toml");
@@ -551,7 +560,9 @@ fn reverse_charge_credit_marked_ineligible_is_in_4_a_3_and_reversed_in_4_b_1() {
             reverse_charge: amounts(475_000, 475_000),
             all_other: Gstr3bTaxAmounts::default(),
             reversed_permanently: amounts(450_000, 450_000),
-            net: amounts(25_000, 25_000),
+            net_before_4b2: amounts(25_000, 25_000),
+            reversed_rule_37: no_frequency(),
+            reclaimable: no_frequency(),
         })
     );
 }

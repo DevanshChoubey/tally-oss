@@ -52,10 +52,11 @@
 //! is not read.
 
 use ledgerly_core::{Gstin, Outcome, Paise, Period};
+use ledgerly_gst::gstr3b::ItcTable4;
 use ledgerly_gst::recon2b::{ImsAction, ReconState};
 use ledgerly_gst::setoff::{
-    PaymentInputs, Rule86bStatus, SetOff, credit_with_opening, round_to_rupee,
-    section_49a_in_force, set_off_rule_86b,
+    PaymentInputs, Rule86bStatus, SetOff, credit_after_reversal, credit_with_opening,
+    round_to_rupee, section_49a_in_force, set_off_rule_86b,
 };
 use ledgerly_gst_formats::gstr2b::{
     InwardDoc, InwardDocKind, ItcAvailability, TaxAmounts, parse_gstr2b,
@@ -156,6 +157,25 @@ fn add_amounts(a: Gstr3bTaxAmounts, b: Gstr3bTaxAmounts) -> Result<Gstr3bTaxAmou
             cess: b.cess,
         },
     )
+}
+
+/// The credit that can pay tax: the credit of the period and the ledger's opening balance, less the
+/// Rule 37(1) reversal of table 4(B)(2) in the same return (CBIC Circular 170/02/2022-GST para
+/// 4.3 C). When 4(B)(2) is not worked out (no filing frequency, or a bill that cannot be told),
+/// the credit is before any such reversal and the screen says so.
+fn credit_for_set_off(
+    working: &Gstr3bWorking,
+    credit: Gstr3bTaxAmounts,
+    opening: Option<Gstr3bTaxAmounts>,
+) -> Result<Outcome<Gstr3bTaxAmounts>, ApiError> {
+    let credit = credit_with_opening(credit, opening)?;
+    Ok(match &working.itc_table_4 {
+        Outcome::Value(ItcTable4 {
+            reversed_rule_37: Outcome::Value(r),
+            ..
+        }) => credit_after_reversal(credit, *r)?,
+        Outcome::Value(_) | Outcome::Unsupported(_) => Outcome::Value(credit),
+    })
 }
 
 fn exceeds(accepted: Gstr3bTaxAmounts, books: Gstr3bTaxAmounts) -> bool {
@@ -393,10 +413,14 @@ impl Api {
             ));
         }
         let liability = working.outward_tax_payable()?;
-        let credit = credit_with_opening(
+        let credit = match credit_for_set_off(
+            &working,
             add_amounts(accepted, credit_reverse_charge)?,
             inputs.opening_credit,
-        )?;
+        )? {
+            Outcome::Value(c) => c,
+            Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
+        };
         let (rule_86b, result) = match set_off_rule_86b(
             period,
             working.outward_taxable_value,

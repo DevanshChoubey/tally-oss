@@ -669,7 +669,7 @@ fn split_difference(
 }
 
 /// The tax period of `cycle` that contains `day`.
-fn tax_period_containing(day: Date, cycle: ReturnCycle) -> Option<Period> {
+pub(crate) fn tax_period_containing(day: Date, cycle: ReturnCycle) -> Option<Period> {
     let months: u8 = match cycle {
         ReturnCycle::Monthly => 1,
         ReturnCycle::Quarterly => 3,

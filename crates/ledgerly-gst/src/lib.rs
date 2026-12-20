@@ -17,6 +17,7 @@ pub mod pos;
 pub mod rcm;
 pub mod rcm_documents;
 pub mod recon2b;
+pub mod rule37_period;
 pub mod setoff;
 pub mod time_of_supply;
 pub mod unpaid_bills;
