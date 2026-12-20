@@ -51,7 +51,7 @@ pub use ledger::{
     BankDetails, BillWiseConfig, GstClassification, Ledger, NatureOfTransaction, PartyDetails,
     RegistrationType, ReservedLedger, TaxDetails, TaxLedgerKind, Taxability,
 };
-pub use line_rare::{LineRare, LineRareFields};
+pub use line_rare::{ItcMarkReason, LineRare, LineRareFields};
 pub use masters::{MasterSnapshot, Masters};
 pub use opening_bills::{OpeningBill, OpeningBills};
 pub use records::{AiActivity, AiActivityKind, AiFeature, BankMatch, MatchKind, ProposalRecord};

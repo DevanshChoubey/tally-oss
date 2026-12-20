@@ -772,6 +772,8 @@ window.HI={
 "Rule 86B applies to this month, since its taxable sales are over ₹50 lakh. The credit used is within 99% of the output tax, so nothing changes.": "इस महीने पर नियम 86B लागू है, क्योंकि इसकी करयोग्य बिक्री ₹50 लाख से अधिक है। प्रयुक्त क्रेडिट निर्गत कर के 99% के भीतर है, इसलिए कुछ नहीं बदलता।",
 "4(B)(1) Reversed: s.17(5), rules 38, 42 and 43": "4(B)(1) वापस लिया गया: धारा 17(5), नियम 38, 42 और 43",
 "4(B)(2) Reversed: Rule 37, 180 days unpaid": "4(B)(2) वापस लिया गया: नियम 37, 180 दिन अदत्त",
+"4(D)(2) Not available: time limit or place of supply": "4(D)(2) उपलब्ध नहीं: समय सीमा या आपूर्ति का स्थान",
+"Credit past the time limit, or on a supply received in another State, is in 4(D)(2) only. It is not in 4(A) and is not claimed.": "समय सीमा के बाद का, या दूसरे राज्य में प्राप्त आपूर्ति का क्रेडिट केवल 4(D)(2) में है। यह 4(A) में नहीं है और दावा नहीं किया जाता।",
 "your answer": "आपका उत्तर",
 "sales vouchers": "बिक्री वाउचर",
 "unpaid bills": "अदत्त बिल",

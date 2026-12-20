@@ -1939,6 +1939,13 @@
    "description": "The same month with no answers saved: the payment is not worked out, the reason names every exception not answered, and the note says Alt+Y opens the form where they are answered."
   },
   {
+   "id": "gst.gstr3b-d2",
+   "kind": "happy",
+   "hash": "screen=gst&state=gstr3b-d2",
+   "title": "GSTR-3B, 4(D)(2) credit not available",
+   "description": "A purchase line marked as past the s.16(4) time limit (KP/2290, 1,00,000.00 + CGST 9,000.00 + SGST 9,000.00) is not in 4(A) and not reversed in 4(B)(1): its tax is the 4(D)(2) row, after 4(C). The same row holds a purchase of an intra-State supply received in another State. The row appears only when the books have such credit. The screen computes nothing: the figures are the engine's."
+  },
+  {
    "id": "gst.gstr3b-rule37",
    "kind": "happy",
    "hash": "screen=gst&state=gstr3b-rule37",

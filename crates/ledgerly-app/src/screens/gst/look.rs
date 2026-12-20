@@ -66,6 +66,10 @@ const TABLE_WORDS: [(&str, &str); 33] = [
         "gst.3b.reversed_rule37",
     ),
     ("4(C) Net ITC", "gst.3b.net_itc_after"),
+    (
+        "4(D)(2) Not available: time limit or place of supply",
+        "gst.3b.ineligible_other",
+    ),
     ("unpaid bills", "gst.3b.src_unpaid"),
     ("sales vouchers", "gst.3b.src_sales"),
     ("purchase vouchers", "gst.3b.src_purchase"),
@@ -301,6 +305,14 @@ fn table_4(lines: &mut Vec<Line3b>, w: &Gstr3bWorking) {
                 ),
             ]);
             lines.extend(rule_37_rows(t, &row));
+            // 4(D)(2) comes after 4(C), and only when the books have such credit
+            if t.ineligible_other != Gstr3bTaxAmounts::default() {
+                lines.push(row(
+                    "4(D)(2) Not available: time limit or place of supply",
+                    purchases,
+                    t.ineligible_other,
+                ));
+            }
         }
         // "In your books" is 4(A)(5) in both cases: the credit before any reversal.
         Outcome::Unsupported(_) => lines.extend([

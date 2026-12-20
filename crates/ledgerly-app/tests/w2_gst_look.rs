@@ -166,6 +166,7 @@ fn working_with_every_row() -> Gstr3bWorking {
             all_other: tax(2_952_000, 9_000, 9_000, 1_000),
             reversed_permanently: tax(0, 9_000, 9_000, 0),
             net_before_4b2: tax(2_952_000, 45_000, 45_000, 1_000),
+            ineligible_other: Gstr3bTaxAmounts::default(),
             reversed_rule_37: no_frequency(),
             reclaimable: no_frequency(),
         }),

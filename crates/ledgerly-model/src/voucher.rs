@@ -5,7 +5,7 @@ use ledgerly_core::{
 use serde::{Deserialize, Serialize};
 
 use crate::ledger::TaxLedgerKind;
-use crate::line_rare::{LineRare, LineRareFields};
+use crate::line_rare::{ItcMarkReason, LineRare, LineRareFields};
 use crate::thin_vec::ThinVec;
 use crate::voucher_rare::{RareFields, VoucherRare};
 
@@ -322,6 +322,8 @@ struct LineIn {
     bank: Option<BankAllocation>,
     #[serde(default)]
     ineligible_itc: Option<bool>,
+    #[serde(default)]
+    ineligible_reason: Option<ItcMarkReason>,
 }
 
 /// A ledger line's stored form, written: every field in its old place (round s65). The
@@ -335,6 +337,17 @@ struct LineOut<'a> {
     bank: &'a Option<BankAllocation>,
     #[serde(skip_serializing_if = "is_unset_ref")]
     ineligible_itc: &'a Option<bool>,
+    #[serde(skip_serializing_if = "reason_unset_ref")]
+    ineligible_reason: &'a Option<ItcMarkReason>,
+}
+
+#[allow(
+    clippy::ref_option_ref,
+    clippy::trivially_copy_pass_by_ref,
+    reason = "serde's skip_serializing_if passes a reference to the field, itself a reference"
+)]
+fn reason_unset_ref(v: &&Option<ItcMarkReason>) -> bool {
+    v.is_none()
 }
 
 #[allow(
@@ -356,6 +369,7 @@ impl From<LineIn> for LedgerLine {
             rare: LineRare::from(LineRareFields {
                 bank: l.bank,
                 ineligible_itc: l.ineligible_itc,
+                ineligible_reason: l.ineligible_reason,
             }),
         }
     }
@@ -371,6 +385,7 @@ impl Serialize for LedgerLine {
             cost: &self.cost,
             bank: &rare.bank,
             ineligible_itc: &rare.ineligible_itc,
+            ineligible_reason: &rare.ineligible_reason,
         }
         .serialize(serializer)
     }
@@ -385,14 +400,19 @@ impl<'de> Deserialize<'de> for LedgerLine {
 impl std::fmt::Debug for LedgerLine {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         let rare = self.rare.fields();
-        f.debug_struct("LedgerLine")
+        let mut shown = f.debug_struct("LedgerLine");
+        shown
             .field("ledger", &self.ledger)
             .field("amount", &self.amount)
             .field("bills", &self.bills)
             .field("cost", &self.cost)
             .field("bank", &rare.bank)
-            .field("ineligible_itc", &rare.ineligible_itc)
-            .finish()
+            .field("ineligible_itc", &rare.ineligible_itc);
+        // shown only when set, so a line without a reason prints as it always did
+        if let Some(reason) = &rare.ineligible_reason {
+            shown.field("ineligible_reason", reason);
+        }
+        shown.finish()
     }
 }
 

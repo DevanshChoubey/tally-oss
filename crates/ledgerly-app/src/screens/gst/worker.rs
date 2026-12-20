@@ -861,6 +861,13 @@ fn table_4_figures(w: &Gstr3bWorking, rows: &mut Vec<FigureRow>, notes: &mut Vec
                 all(t.reversed_permanently),
             );
             rule_37_figures(t, rows, notes);
+            if t.ineligible_other != Gstr3bTaxAmounts::default() {
+                tax_heads(
+                    rows,
+                    "Table 4(D)(2) not available: time limit or place of supply",
+                    all(t.ineligible_other),
+                );
+            }
         }
         Outcome::Unsupported(u) => {
             tax_heads(rows, "Claimable credit in the books", all(w.itc_all_other));
@@ -868,7 +875,7 @@ fn table_4_figures(w: &Gstr3bWorking, rows: &mut Vec<FigureRow>, notes: &mut Vec
             notes.push(format!("Table 4 not worked out: {} ({})", u.what, u.reason));
         }
     }
-    notes.push("Table 4(D) and interest under s.50 (table 5.1) are not worked out.".to_owned());
+    notes.push("Table 4(D)(1) and interest under s.50 (table 5.1) are not worked out.".to_owned());
 }
 
 /// Tables 4(B)(2) and 4(C) with the notes about them (round s73): the Rule 37 reversal when the

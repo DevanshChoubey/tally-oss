@@ -538,11 +538,24 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
 - **FIX** GSTR-3B tables 3.1.1 (e-commerce operators, s.9(5)), the rest of 4(B)(2), 4(D) and 5.1:
   the books hold no e-commerce operator, no interest working, and no reversal under
   s.16(2)(b)/(c) and no reclaim of one (CBIC Circular 170/02/2022-GST paras 4.3 C and D, read
-  2026-11-28). 4(D)(2) (s.16(4) and place-of-supply limits) is
-  not worked out: the s.16(4) date needs the annual return's filing date, and the place-of-supply
-  restriction (an intra-State supply to a recipient in another State, para 4.3 A) is not checked. A purchase line marked "ineligible for input credit" is
-  taken as s.17(5) credit (4(A) and 4(B)(1)); the mark does not record why, so credit the user
-  marked for s.16(4) or the place of supply is reported there too. An invoice whose rounded tax
+  2026-11-28). **Round s91, not built or tested locally:** 4(D)(2) is worked out for the two reasons
+  the books can show. A purchase line's mark "ineligible for input credit" may carry a reason
+  (blocked under s.17(5), time limit s.16(4), place of supply); a mark with no reason, and every mark
+  on a master or the company, stays s.17(5) in 4(A) and 4(B)(1), so no saved return changes. Time
+  limit and place of supply credit is left out of 4(A) and 4(B)(1) and shown in 4(D)(2) only (CBIC
+  Circular 170/02/2022-GST paras 4.3 A and F, read 2026-12-20, gstcouncil.gov.in; the product's
+  help page "GSTR-3B report", help.tallysolutions.com/gstr-3b-report/, read 2026-12-20, also puts
+  s.16(4) and place-of-supply credit in 4D.2). A purchase charged CGST and SGST whose place of supply
+  is not the State of the company's registration is put in 4(D)(2) without a mark. A debit note on
+  such a purchase, and a reverse-charge purchase with such a mark, make the working `Unsupported`,
+  naming the voucher. **Still NOT BUILT:** a reversal under s.16(2)(b)/(c) in 4(B)(2) and its
+  reclaim in 4(A)(5) and 4(D)(1): the product records them as journal adjustments with a nature
+  (non-payment, re-claim of reversal), which needs a stored adjustment with its date, the purchase
+  and an amount per head, and a check that a reclaim never passes what was reversed; no such record
+  exists in the books yet. The reason is set on an invoice line only (no master or company reason),
+  and the entry screen has no field for it yet: the line mark itself is set by import and the
+  engine today. The s.16(4) date (annual return filing) is not worked out: the user marks the line.
+  An invoice whose rounded tax
   differs from the sum of its eligible and ineligible parts makes table 4 `Unsupported`. Table 3.2 lists supplies
   to UIN holders (round s74); table 5 row (a)
   holds purchases from composition suppliers (round s75, no capture yet: no tax, no credit; a

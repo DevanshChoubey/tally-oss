@@ -147,3 +147,12 @@ Mock state `gst.gstr1-documents`: a line under the section table names the deliv
 notes of the period that Table 13 leaves out and says what to add on the portal. It is shown
 whichever row is selected. The words and the count are the API's. Screenshots were not captured
 this round (no run).
+
+## Round s91: GSTR-3B 4(D)(2)
+
+Mock state `gst.gstr3b-d2`: table 4 with a row "4(D)(2) Not available: time limit or place of
+supply" after 4(C), holding the tax of one purchase (KP/2290, 1,00,000.00 at 9% + 9%: CGST 9,000.00
+and SGST 9,000.00) that is in neither 4(A) nor 4(B)(1). The row is shown only when the books have
+such credit. The screen computes nothing; the figures are the engine's. Hindi labels are in
+`hi.js` and `hi.toml` (`gst.3b.ineligible_other`). The purchase entry has no field for the reason
+in the mock yet. Screenshots were not captured this round (no run).

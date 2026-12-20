@@ -9,6 +9,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **GSTR-3B table 4(D)(2): credit not available because of the time limit or the place of
+  supply** (round s91, not built or tested locally): a purchase line's "ineligible for input
+  credit" mark may now say why (blocked, time limit, place of supply). Time-limit and
+  place-of-supply credit is no longer in 4(A) and 4(B)(1): it is the 4(D)(2) row, after 4(C), shown
+  only when there is some. A purchase charged CGST and SGST whose place of supply is not the State
+  of the registration is put there too. Marks with no reason keep their place (4(A) and 4(B)(1)),
+  and a saved line without a reason reads and writes as before. A debit note on such a purchase, or
+  such a mark on a reverse-charge purchase, is refused naming the voucher. Reversals under
+  s.16(2)(b) and (c) and their reclaim are not built. Mock state `gst.gstr3b-d2`; Hindi label in
+  `hi.toml`; the command line prints a `4(D)(2)` row.
 - **GSTR-1 Table 13 lists the reverse-charge documents** (round s90, not built or tested locally):
   the recipient's invoices and the payment vouchers issued for reverse-charge purchases are
   listed in Table 13, each in the month it was issued and under its own GSTIN; a withdrawn

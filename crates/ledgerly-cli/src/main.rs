@@ -1046,6 +1046,10 @@ fn table_4_text(t: &ledgerly_api::ItcTable4) -> Table4Text {
             ));
         }
     }
+    // 4(D)(2) follows 4(C), and only when the books have such credit
+    if t.ineligible_other != ledgerly_api::Gstr3bTaxAmounts::default() {
+        rows.push(("4(D)(2)", t.ineligible_other));
+    }
     match &t.reclaimable {
         Outcome::Value(r) => rows.push((
             "reclaimable from this return on, information (Rule 37(2))",
@@ -1133,7 +1137,7 @@ fn gstr3b_text(w: &ledgerly_api::Gstr3bWorking) -> String {
         }
     }
     skipped.push(
-        "# 4(D) and interest under s.50 (table 5.1) are not in this working; reclaimed credit is not placed in 4(A)(5) or 4(D)(1) because Rule 37(2) names no return".to_owned(),
+        "# 4(D)(1) and interest under s.50 (table 5.1) are not in this working; reclaimed credit is not placed in 4(A)(5) or 4(D)(1) because Rule 37(2) names no return".to_owned(),
     );
     for s in skipped {
         out.push_str(&s);
