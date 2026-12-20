@@ -1179,7 +1179,7 @@ fn is_nil(class: LineClass) -> bool {
 fn shape(is_note: bool, classes: &[LineClass]) -> Result<Shape, Stop> {
     if is_note && classes.iter().any(|c| is_nil(*c)) {
         return Err(needs(
-            "unsupported: a credit note with exempt, nil-rated or non-GST lines: the GSTR-1 help (read 2026-12-20) does not say that Table 8 takes a note off its figures, so the note is left out; adjust Table 8 for the exempt, nil-rated or non-GST part of this note in the portal by hand",
+            "unsupported: a credit note with exempt, nil-rated or non-GST lines: no official page says that Table 8 is net of notes; adjust Table 8 for this note in the portal by hand",
         ));
     }
     let mut kinds: Vec<LineClass> = classes.iter().copied().filter(|c| !is_nil(*c)).collect();

@@ -1414,7 +1414,7 @@ fn net_ordinary_notes(totals: &mut Totals) -> Result<Outcome<()>, GstError> {
     if below_zero {
         return unsupported(
             "GSTR-3B table 3.1(a) net of credit notes",
-            "the credit notes of this period are more than the supplies reported in it, so a figure of 3.1(a) would be below zero; the GSTR-3B help shows zero for such an auto-populated figure, and the Negative Liability Statement is credited only from a negative net tax payable after set-off, which depends on figures the books do not hold; enter the difference in the portal by hand",
+            "the credit notes of this period are more than the supplies reported in it, so a figure of 3.1(a) would be below zero; the portal fills such a figure as zero, and what it carries forward depends on figures the books do not hold; enter it in the portal by hand",
         );
     }
     totals.outward_taxable_value = value;
@@ -1442,7 +1442,7 @@ fn net_inter_state_notes(totals: &mut Totals) -> Result<(), GstError> {
                 Unsupported {
                     what: "GSTR-3B table 3.2 net of credit notes".to_owned(),
                     reason: format!(
-                        "the credit notes of this period on supplies to {:?} in place {} are more than the supplies in table 3.2; the GSTR-3B help shows zero for such an auto-populated figure, and the Negative Liability Statement is credited only from a negative net tax payable after set-off, which depends on figures the books do not hold; enter the difference in the portal by hand",
+                        "the credit notes of this period on supplies to {:?} in place {} are more than the supplies in table 3.2; the portal fills such a figure as zero, and what it carries forward depends on figures the books do not hold; enter it in the portal by hand",
                         key.0,
                         key.1.get()
                     ),
@@ -1472,7 +1472,7 @@ fn net_zero_rated_notes(totals: &mut Totals) -> Result<Outcome<()>, GstError> {
     if below_zero {
         return unsupported(
             "GSTR-3B table 3.1(b) net of credit notes",
-            "the credit notes on SEZ and export supplies of this period are more than the supplies reported in it, so a figure of 3.1(b) would be below zero; the GSTR-3B help shows zero for such an auto-populated figure, and the Negative Liability Statement is credited only from a negative net tax payable after set-off, which depends on figures the books do not hold; enter the difference in the portal by hand",
+            "the credit notes on SEZ and export supplies of this period are more than the supplies reported in it, so a figure of 3.1(b) would be below zero; the portal fills such a figure as zero, and what it carries forward depends on figures the books do not hold; enter it in the portal by hand",
         );
     }
     totals.zero_rated_value = value;
@@ -1637,7 +1637,7 @@ fn add_debit_note(
     if no_tax_supplier(v, masters)?.is_some() {
         return debit_note_refused(
             v,
-            "is to a composition or unregistered supplier, whose purchases carry no input tax; their return in table 5 is not worked out: the GSTR-3B help (read 2026-12-20) does not say that a debit note nets table 5; enter this note in table 5 in the portal by hand",
+            "is to a composition or unregistered supplier, whose purchases carry no input tax; their return in table 5 is not worked out, as no official page says that table 5 is net of debit notes; adjust table 5 for this note in the portal by hand",
         );
     }
     let original = match original_purchase(scope.books, v) {
@@ -1670,7 +1670,7 @@ fn add_debit_note(
         if line_tax.taxability != Taxability::Taxable {
             return debit_note_refused(
                 v,
-                "has an exempt, nil-rated or non-GST line; its return in table 5 is not worked out: the GSTR-3B help (read 2026-12-20) says only that table 5 is declared separately for intra-State and inter-State supplies, not that a debit note nets it; enter this note in table 5 in the portal by hand",
+                "has an exempt, nil-rated or non-GST line; its return in table 5 is not worked out, as no official page says that table 5 is net of debit notes; adjust table 5 for this note in the portal by hand",
             );
         }
         let eligibility = supported!(eligibility_from_purchase(scope, v, original, *position)?);
@@ -1722,7 +1722,7 @@ fn net_debit_notes(totals: &mut Totals) -> Result<Outcome<()>, GstError> {
     {
         return unsupported(
             "GSTR-3B table 4(A)(5) net of debit notes",
-            "the debit notes of this period take more credit off than the purchases of the period carry, so a head of 4(A)(5) would be below zero; the portal shows 4(A)(5) on a net basis, so it can be negative, but no page read says how 4(C) is worked from a negative head, so no figure is shown; enter 4(A)(5) of this month in the portal by hand",
+            "the debit notes of this period take more credit off than the purchases of the period carry, so a head of 4(A)(5) would be below zero; the portal can show a negative 4(A)(5), but no official page says how 4(C) is worked from one, so no figure is shown; enter 4(A)(5) of this month in the portal by hand",
         );
     }
     totals.itc_all_other = eligible;
