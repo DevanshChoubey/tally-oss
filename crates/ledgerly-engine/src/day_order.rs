@@ -38,6 +38,9 @@ pub struct DayOrder {
     place: BTreeMap<VoucherId, VoucherId>,
 }
 
+/// The vouchers that are counted together on one date: the date, the type and the series.
+type Sequence<'a> = (Date, VoucherTypeId, Option<&'a str>);
+
 /// Whether numbers of this method are counters in a sequence.
 const fn sequenced(method: NumberingMethod) -> bool {
     match method {
@@ -52,8 +55,7 @@ impl DayOrder {
     /// Reads the order of the books' vouchers inside each date.
     #[must_use]
     pub fn of(books: &Books) -> Self {
-        let mut groups: BTreeMap<(Date, VoucherTypeId, Option<&str>), Vec<(u64, VoucherId)>> =
-            BTreeMap::new();
+        let mut groups: BTreeMap<Sequence<'_>, Vec<(u64, VoucherId)>> = BTreeMap::new();
         for v in books.vouchers.values() {
             let Some(vt) = books.masters.voucher_types.get(&v.type_id) else {
                 continue;

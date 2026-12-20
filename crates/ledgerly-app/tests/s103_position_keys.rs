@@ -137,7 +137,14 @@ fn ask(ctx: &egui::Context, screen: &mut VoucherEntryScreen, app: &mut AppCtx) -
 }
 
 fn number(books: &Books, id: VoucherId) -> String {
-    books.vouchers[&id].number.as_deref().unwrap().to_owned()
+    books
+        .vouchers
+        .get(&id)
+        .unwrap()
+        .number
+        .as_deref()
+        .unwrap()
+        .to_owned()
 }
 
 /// The number one after `n`, in the sample's form `PY/0001`.
@@ -149,7 +156,7 @@ fn after(n: &str) -> String {
 /// The Alt+A screen for a payment on 22 November, its lines those of voucher `first`.
 fn add_screen(books: &Books, first: VoucherId) -> VoucherEntryScreen {
     let fy = FinancialYear::april(2026).unwrap();
-    let stored = &books.vouchers[&first];
+    let stored = books.vouchers.get(&first).unwrap();
     let mut screen = VoucherEntryScreen::add_on(books, stored.type_id, fy, date!(2026 - 11 - 22))
         .unwrap()
         .value()
@@ -204,7 +211,10 @@ fn a_duplicate_on_another_date_asks_before_the_later_voucher_moves_up() {
     let n = number(&before, first);
     let (up, top) = (after(&n), after(&after(&n)));
     let fy = FinancialYear::april(2026).unwrap();
-    let copy = duplicate_of(&before.vouchers[&first], Some(date!(2026 - 11 - 22)));
+    let copy = duplicate_of(
+        before.vouchers.get(&first).unwrap(),
+        Some(date!(2026 - 11 - 22)),
+    );
     let mut screen = VoucherEntryScreen::duplicate(&before, &copy, fy)
         .unwrap()
         .value()
@@ -221,7 +231,7 @@ fn a_duplicate_on_another_date_asks_before_the_later_voucher_moves_up() {
     let now = until_saved(&ctx, &mut screen, &mut app, before.vouchers.len());
     let new = *now.vouchers.keys().next_back().unwrap();
     assert_eq!(number(&now, new), up);
-    assert_eq!(now.vouchers[&new].date, date!(2026 - 11 - 22));
+    assert_eq!(now.vouchers.get(&new).unwrap().date, date!(2026 - 11 - 22));
     assert_eq!(number(&now, first), n);
     assert_eq!(number(&now, second), top);
 }
@@ -265,7 +275,10 @@ fn an_add_on_the_last_day_asks_nothing_and_takes_the_next_number() {
     let before = read(&api);
     let free = after(&number(&before, second));
     let fy = FinancialYear::april(2026).unwrap();
-    let copy = duplicate_of(&before.vouchers[&first], Some(date!(2026 - 11 - 26)));
+    let copy = duplicate_of(
+        before.vouchers.get(&first).unwrap(),
+        Some(date!(2026 - 11 - 26)),
+    );
     let mut screen = VoucherEntryScreen::duplicate(&before, &copy, fy)
         .unwrap()
         .value()
