@@ -570,15 +570,16 @@ fn fold(events: &[&EDocEvent]) -> EDocStatus {
     s
 }
 
-/// The voucher of a bulk row: the one saved, not cancelled sales invoice (`INV`) or credit note
-/// (`CRN`) with that number.
+/// The voucher of a bulk row: the one saved, not cancelled sales invoice (`INV`), credit note
+/// (`CRN`) or debit note raised on a customer (`DBN`) with that number.
 fn voucher_of_row(books: &Books, doc_type: &str, doc_no: &str) -> Result<VoucherId, String> {
     let (kind, word) = match doc_type {
         "INV" => (BaseVoucherKind::Sales, "sales invoice"),
         "CRN" => (BaseVoucherKind::CreditNote, "credit note"),
+        "DBN" => (BaseVoucherKind::DebitNote, "debit note"),
         other => {
             return Err(format!(
-                "document type {other:?} is not one Ledgerly writes (INV or CRN)"
+                "document type {other:?} is not one Ledgerly writes (INV, CRN or DBN)"
             ));
         }
     };
@@ -589,6 +590,7 @@ fn voucher_of_row(books: &Books, doc_type: &str, doc_no: &str) -> Result<Voucher
             v.status != VoucherStatus::Cancelled
                 && v.number.as_deref().map(str::trim) == Some(doc_no)
                 && books.masters.voucher_types.get(&v.type_id).map(|t| t.base) == Some(kind)
+                && (kind != BaseVoucherKind::DebitNote || v.rare.customer_debit_note)
         })
         .map(|v| v.id)
         .collect();
@@ -600,8 +602,8 @@ fn voucher_of_row(books: &Books, doc_type: &str, doc_no: &str) -> Result<Voucher
 }
 
 impl Api {
-    /// The saved, not cancelled sales invoice (`doc_type` `INV`) or credit note (`CRN`) numbered
-    /// `number`; `Unsupported` when there is none or more than one.
+    /// The saved, not cancelled sales invoice (`doc_type` `INV`), credit note (`CRN`) or debit
+    /// note raised on a customer (`DBN`) numbered `number`; `Unsupported` when there is none or more than one.
     ///
     /// # Errors
     /// [`ApiError::Store`] and [`ApiError::Stale`].

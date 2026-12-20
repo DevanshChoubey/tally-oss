@@ -300,6 +300,9 @@ impl Api {
         id: VoucherId,
         transport: &Transport,
     ) -> Result<Outcome<String>, ApiError> {
+        if let Some(why) = self.no_ewb_reason(id)? {
+            return Ok(Outcome::unsupported("e-way bill", why));
+        }
         if self.issues_einvoice(id)? {
             return Ok(Outcome::unsupported(
                 "e-way bill",
@@ -349,6 +352,9 @@ impl Api {
         id: VoucherId,
         transport: &Transport,
     ) -> Result<Outcome<String>, ApiError> {
+        if let Some(why) = self.no_ewb_reason(id)? {
+            return Ok(Outcome::unsupported("e-way bill", why));
+        }
         let mut e = match self.einvoice_document(id)? {
             Outcome::Value((e, _)) => e,
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),

@@ -105,3 +105,43 @@ fn an_invoice_number_not_in_the_books_is_reported() {
         text(&out)
     );
 }
+
+// Round s107, derived: `--debit-note` asks for document type DBN, so the lookup names a debit
+// note (the voucher lookup words "no debit note DN/0009"), as `--credit-note` names a credit
+// note; the two flags together are refused by the command line.
+#[test]
+fn a_debit_note_number_not_in_the_books_is_reported_as_a_debit_note() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = company_file(dir.path());
+    let out = ledgerly(&[
+        "edoc",
+        "einvoice",
+        &file,
+        "--number",
+        "DN/0009",
+        "--debit-note",
+    ]);
+    assert_eq!(out.status.code(), Some(2), "{}", text(&out));
+    assert!(
+        text(&out).contains("no debit note DN/0009"),
+        "{}",
+        text(&out)
+    );
+}
+
+#[test]
+fn a_debit_note_and_a_credit_note_flag_together_are_refused() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = company_file(dir.path());
+    let out = ledgerly(&[
+        "edoc",
+        "einvoice",
+        &file,
+        "--number",
+        "DN/0009",
+        "--debit-note",
+        "--credit-note",
+    ]);
+    assert_ne!(out.status.code(), Some(0), "{}", text(&out));
+    assert!(text(&out).contains("cannot be used with"), "{}", text(&out));
+}

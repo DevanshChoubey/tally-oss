@@ -20,8 +20,8 @@ use crate::{EXIT_COULD_NOT_RUN, open_company, parse_date, write_atomic};
 /// The `edoc` subcommands.
 #[derive(Debug, Subcommand)]
 pub(crate) enum EdocCmd {
-    /// Write the e-invoice JSON of a sales invoice or credit note (with Part B of its e-way bill
-    /// in `EwbDtls` when transport is given).
+    /// Write the e-invoice JSON of a sales invoice, credit note or debit note raised on a customer
+    /// (with Part B of its e-way bill in `EwbDtls` when transport is given).
     Einvoice(EinvoiceArgs),
     /// Record the IRP's Generate IRN response (JSON) for an invoice.
     IrnResponse(IrnResponseArgs),
@@ -52,14 +52,17 @@ pub(crate) enum EdocCmd {
 pub(crate) struct Target {
     /// The company file.
     file: PathBuf,
-    /// The invoice, credit note or delivery note number.
+    /// The invoice, credit note, debit note or delivery note number.
     #[arg(long)]
     number: String,
     /// A credit note rather than a sales invoice.
     #[arg(long)]
     credit_note: bool,
-    /// A delivery note rather than a sales invoice: its e-way bill goes as a delivery challan.
+    /// A debit note raised on a customer rather than a sales invoice.
     #[arg(long, conflicts_with = "credit_note")]
+    debit_note: bool,
+    /// A delivery note rather than a sales invoice: its e-way bill goes as a delivery challan.
+    #[arg(long, conflicts_with_all = ["credit_note", "debit_note"])]
     delivery_note: bool,
 }
 
@@ -360,13 +363,24 @@ macro_rules! take {
     };
 }
 
+/// The schema's document type of the voucher `t` names: `CRN`, `DBN` or `INV`.
+fn document_kind(t: &Target) -> &'static str {
+    if t.credit_note {
+        "CRN"
+    } else if t.debit_note {
+        "DBN"
+    } else {
+        "INV"
+    }
+}
+
 fn voucher(api: &Api, t: &Target) -> anyhow::Result<Outcome<VoucherId>> {
     if t.delivery_note {
         return api
             .delivery_note_voucher(&t.number)
             .context("cannot read the vouchers");
     }
-    let kind = if t.credit_note { "CRN" } else { "INV" };
+    let kind = document_kind(t);
     api.einvoice_voucher(kind, &t.number)
         .context("cannot read the vouchers")
 }
