@@ -1649,11 +1649,30 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   one choice of Auto Column, so it is not combined with the months or quarters (the pages give no
   way to). Tests: `ledgerly-api/tests/s101_valuation_columns.rs`, `s100_hand_closing.rs`, app
   `s39_auto_column.rs`.
-- **NOT BUILT** Auto Column Stock Valuation Methods on the Stock Summary, whose help page
-  (Stock Valuation FAQ, read 2026-12-20) also names it, and the methods LIFO and Average Price of
-  the Balance Sheet page: LIFO is deliberately not offered (spec 6.4) and no valuation exists here
-  for Average Price (a sales-price method) or Standard Cost as a comparison. Waits for a ruling.
-  Captures of the three mock states were not made this round.
+- **BUILT (round s106, not compiled or run locally)** Auto Column Stock Valuation Methods on the
+  Stock Summary. Sources, read 2026-12-21: the Stock Valuation FAQ
+  (<https://help.tallysolutions.com/stock-valuation-faq/>) and the Stock Summary page
+  (<https://help.tallysolutions.com/stock-summary/>) say Alt+N, then Stock Valuation Methods in the
+  Auto Repeat Columns screen, and that the report then shows the value of stock under each method
+  with the default; the valuation methods page
+  (<https://help.tallysolutions.com/stock-valuation-methods-tally/>) only names the report. None
+  lists the columns, says whether a quantity or rate repeats, which rows carry them, what Enter
+  does, or what print and export hold. So, ours (**DELIBERATE** where the pages are silent): the
+  report as it stands, then one column of the closing value for FIFO, Average Cost and Last
+  Purchase Cost (LIFO, Average Price and Standard Cost stay out as on the profit and loss), on
+  every item row, every godown row and the total; no quantity or rate is repeated. The figures
+  come from s101's valuation (`books_valued_by`, then the same `stock_summary_by_item`), so each
+  column's total is the closing stock the Profit & Loss A/c and the Balance Sheet show under that
+  method for the same date. A method that cannot value an item leaves that item's cell, and the
+  column's total, refused naming the item; the other columns and the other items' cells still
+  show, and no total leaves an item out. The Alt+N list on the summary is None and Stock Valuation
+  Methods (no days, months or quarters), and only for a company with stock items. The summary has
+  no stock-group rows, and Enter on an item opens nothing (no item report exists yet), so drilling
+  loses no column. Export (CSV, XLSX) carries the columns; print of the summary is refused in
+  words (it has no print layout). Tests: `ledgerly-api/tests/s106_stock_summary_methods.rs`, app
+  `s106_stock_auto_column.rs`. Mock states `stock-summary.auto-column`, `.methods`,
+  `.methods-refused` and `hi.stock-summary.methods`, captured. Still not built: the methods LIFO
+  and Average Price of the Balance Sheet page (LIFO is deliberately not offered, spec 6.4).
 - **FIXED (round s43)** Auto Column's Daily choice on the profit and loss, trial balance, balance
   sheet and a group's drill: a column per day of the period, each holding what that report's
   Monthly column holds, headed by its date alone (`ledgerly_reports::params::day_periods`; tests

@@ -9,6 +9,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Stock Summary by stock valuation method** (round s106, not built or tested locally): Alt+N on
+  the Stock Summary offers Stock Valuation Methods, which adds a column of the closing value under
+  FIFO, Average Cost and Last Purchase Cost after the report as it stands, for each item, each
+  godown row and the total, from the same valuation as the profit and loss and the balance sheet,
+  so a column's total is their closing stock under that method. A method that cannot value an item
+  refuses that item's cell and the column's total, naming the item. CSV and XLSX export carry the
+  columns; print of the summary is still refused in words. Mock states `stock-summary.auto-column`,
+  `stock-summary.methods`, `stock-summary.methods-refused` and `hi.stock-summary.methods`. Also
+  tests for the debit note on a customer that had none (`s106_customer_debit_cases.rs`).
 - **A debit note raised on a customer's invoice** (round s105, not built or tested locally):
   Alt+U on a debit note says it is raised on a customer (CGST Act s.34(3)); the note then debits
   the customer, credits the sales and tax ledgers, keeps the invoice's number and date, takes the
