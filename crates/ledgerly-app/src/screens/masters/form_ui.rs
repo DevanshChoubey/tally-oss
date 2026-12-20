@@ -915,6 +915,7 @@ fn more_in_use(d: &LedgerDraft, altering: bool) -> bool {
         !p.pan.trim().is_empty()
             || !p.pincode.trim().is_empty()
             || p.registration != RegistrationType::Regular
+            || !p.ecommerce_gstin.trim().is_empty()
             || (!altering && !p.price_level.trim().is_empty())
     });
     (!altering && !d.aliases.trim().is_empty())
@@ -1289,6 +1290,23 @@ fn draw_party_rest(ui: &mut Ui, p: &mut PartyDraft, levels: Option<&[String]>) {
     {
         level_row(ui, 2, &mut p.price_level, levels);
     }
+    ui.end_row();
+    draw_operator_row(ui, p);
+}
+
+/// The e-commerce operator row of a party (round s99): the GSTIN the party collects tax at source
+/// under, blank when it is not an operator. A sale through it names this party.
+fn draw_operator_row(ui: &mut Ui, p: &mut PartyDraft) {
+    let label = crate::i18n::t("masters.field.ecommerce_gstin");
+    fld(ui, 2, &label, |ui| {
+        let r = input(ui, &label, &mut p.ecommerce_gstin);
+        if matches!(check_gstin(&p.ecommerce_gstin), GstinCheck::Invalid(_)) {
+            outline_bad(ui, &r);
+        }
+        draw_gstin_check(ui, &p.ecommerce_gstin);
+    });
+    ui.end_row();
+    sheet_note(ui, &crate::i18n::t("masters.field.ecommerce_note"));
     ui.end_row();
 }
 

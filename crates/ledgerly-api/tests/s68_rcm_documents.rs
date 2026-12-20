@@ -116,6 +116,7 @@ fn supplier(
             address,
             price_level: None,
             uin: None,
+            ecommerce_operator: None,
         }),
         ..plain(id, name, ReservedGroup::SundryCreditors)
     }

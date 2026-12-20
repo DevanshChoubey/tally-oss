@@ -98,6 +98,8 @@ struct VoucherIn {
     forex: ThinVec<crate::currency::LineForex>,
     #[serde(default)]
     delivery_purpose: Option<crate::delivery_purpose::DeliveryPurpose>,
+    #[serde(default)]
+    ecommerce: Option<crate::ecommerce::EcommerceSupply>,
 }
 
 /// A voucher's stored form, written: every field in its old place (round s65). The price level,
@@ -132,6 +134,8 @@ struct VoucherOut<'a> {
     forex: &'a ThinVec<crate::currency::LineForex>,
     #[serde(skip_serializing_if = "is_none_purpose")]
     delivery_purpose: &'a Option<crate::delivery_purpose::DeliveryPurpose>,
+    #[serde(skip_serializing_if = "is_none_ecommerce")]
+    ecommerce: &'a Option<crate::ecommerce::EcommerceSupply>,
 }
 
 #[allow(
@@ -148,6 +152,14 @@ fn is_none_ref(v: &&Option<Box<str>>) -> bool {
     reason = "serde's skip_serializing_if passes a reference to the field, itself a reference"
 )]
 fn is_none_purpose(v: &&Option<crate::delivery_purpose::DeliveryPurpose>) -> bool {
+    v.is_none()
+}
+
+#[allow(
+    clippy::trivially_copy_pass_by_ref,
+    reason = "serde's skip_serializing_if passes a reference to the field, itself a reference"
+)]
+fn is_none_ecommerce(v: &&Option<crate::ecommerce::EcommerceSupply>) -> bool {
     v.is_none()
 }
 
@@ -187,6 +199,7 @@ impl From<VoucherIn> for Voucher {
                 additional_costs: v.additional_costs,
                 forex: v.forex,
                 delivery_purpose: v.delivery_purpose,
+                ecommerce: v.ecommerce,
             }),
         }
     }
@@ -220,6 +233,7 @@ impl Serialize for Voucher {
             additional_costs: &rare.additional_costs,
             forex: &rare.forex,
             delivery_purpose: &rare.delivery_purpose,
+            ecommerce: &rare.ecommerce,
         }
         .serialize(serializer)
     }
@@ -261,6 +275,9 @@ impl std::fmt::Debug for Voucher {
         // Printed only when set, as it is stored: a voucher without it prints as before.
         if let Some(purpose) = &rare.delivery_purpose {
             out.field("delivery_purpose", purpose);
+        }
+        if let Some(supply) = &rare.ecommerce {
+            out.field("ecommerce", supply);
         }
         out.finish()
     }

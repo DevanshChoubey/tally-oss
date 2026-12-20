@@ -110,6 +110,7 @@ fn ledgers() -> Vec<Ledger> {
                 address: Address::default(),
                 price_level: None,
                 uin: None,
+                ecommerce_operator: None,
             }),
             ..plain(BUYER, "Ka Buyer", ReservedGroup::SundryDebtors)
         },
@@ -126,6 +127,7 @@ fn ledgers() -> Vec<Ledger> {
                 },
                 price_level: None,
                 uin: None,
+                ecommerce_operator: None,
             }),
             ..plain(OVERSEAS, "Pacific Imports", ReservedGroup::SundryDebtors)
         },
@@ -138,6 +140,7 @@ fn ledgers() -> Vec<Ledger> {
                 address: Address::default(),
                 price_level: None,
                 uin: None,
+                ecommerce_operator: None,
             }),
             ..plain(SEZ_UNIT, "Sez Unit", ReservedGroup::SundryDebtors)
         },

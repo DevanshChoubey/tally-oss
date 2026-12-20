@@ -147,6 +147,7 @@ fn party_ledger(registration: RegistrationType, gstin: Option<&str>, name: &str)
             },
             price_level: None,
             uin: None,
+            ecommerce_operator: None,
         }),
         bank: None,
         tax: None,

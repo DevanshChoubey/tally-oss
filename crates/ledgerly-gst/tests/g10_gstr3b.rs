@@ -166,6 +166,7 @@ fn ledger(
             address: Address::default(),
             price_level: None,
             uin: None,
+            ecommerce_operator: None,
         }),
         bank: None,
         tax: None,

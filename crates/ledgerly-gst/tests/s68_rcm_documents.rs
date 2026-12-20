@@ -85,6 +85,7 @@ fn supplier(registration: RegistrationType, address: Address) -> Ledger {
             address,
             price_level: None,
             uin: None,
+            ecommerce_operator: None,
         }),
         ..ledger(SUPPLIER, "Road Transporter")
     }

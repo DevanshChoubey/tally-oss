@@ -4529,6 +4529,34 @@
    "description": "Kisan Seva Kendra's level Dealer comes from its ledger: the sprayer's rate and discount come from the Dealer price list for 12 nos, the nozzle set's from its standard selling price."
   },
   {
+   "id": "masters.party-ecommerce-operator",
+   "kind": "happy",
+   "hash": "screen=masters&state=party-ecommerce-operator",
+   "title": "Masters, an e-commerce operator",
+   "description": "Bazaar Online altered: E-commerce operator GSTIN holds the registration it collects tax at source under; blank means the party is not an operator, and clearing it takes the mark off."
+  },
+  {
+   "id": "sales-invoice.ecommerce-52",
+   "kind": "happy",
+   "hash": "screen=sales-invoice&state=ecommerce-52",
+   "title": "Sales invoice, through an operator, section 52",
+   "description": "E-commerce operator Bazaar Online with the tax collected at source by it and paid by the seller: the invoice stays in GSTR-1 Table 7 or 4 and in GSTR-3B 3.1(a), and Table 14(a) lists it by operator."
+  },
+  {
+   "id": "sales-invoice.ecommerce-95",
+   "kind": "happy",
+   "hash": "screen=sales-invoice&state=ecommerce-95",
+   "title": "Sales invoice, through an operator, section 9(5)",
+   "description": "A service sold through Bazaar Online, which pays the GST: GSTR-1 Table 14(b) and GSTR-3B 3.1.1(ii) hold it, and it is not in Table 4, 5, 7 or 3.1(a)."
+  },
+  {
+   "id": "sales-invoice.ecommerce-choose",
+   "kind": "happy",
+   "hash": "screen=sales-invoice&state=ecommerce-choose",
+   "title": "Sales invoice, operator without a section",
+   "description": "An operator is chosen and the section is not: the invoice says what to choose and cannot be saved, because the returns cannot place the sale without it."
+  },
+  {
    "id": "price-list.default",
    "kind": "happy",
    "hash": "screen=price-list&state=default",

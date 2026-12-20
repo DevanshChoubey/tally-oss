@@ -343,6 +343,7 @@ fn ledger(l: &LedgerSeed, id: LedgerId) -> Result<Ledger, SampleError> {
                 },
                 price_level: None,
                 uin: None,
+                ecommerce_operator: None,
             })
         }
         (None, None) => None,

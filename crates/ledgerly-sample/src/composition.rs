@@ -237,6 +237,7 @@ fn build(
         address: Address::default(),
         price_level: None,
         uin: None,
+        ecommerce_operator: None,
     });
     let mut sales = ledger(SALES, "Sales", ReservedGroup::SalesAccounts)?;
     sales.gst = Some(GstClassification {

@@ -130,6 +130,7 @@ fn party(gstin: Option<&str>) -> PartyDetails {
         address: Address::default(),
         price_level: None,
         uin: None,
+        ecommerce_operator: None,
     }
 }
 

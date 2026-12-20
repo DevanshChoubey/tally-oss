@@ -117,6 +117,7 @@ fn setup(name: &str, ineligible: Option<bool>, hsn: Option<&str>) -> (Api, Books
             address: Address::default(),
             price_level: None,
             uin: None,
+            ecommerce_operator: None,
         }),
         ..ledger("Patil Services", ReservedGroup::SundryCreditors)
     };

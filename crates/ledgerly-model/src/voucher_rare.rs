@@ -14,6 +14,7 @@ use ledgerly_core::Date;
 
 use crate::currency::LineForex;
 use crate::delivery_purpose::DeliveryPurpose;
+use crate::ecommerce::EcommerceSupply;
 use crate::extra_fields::ExtraFields;
 use crate::thin_vec::ThinVec;
 use crate::voucher::AdditionalCost;
@@ -42,6 +43,9 @@ pub struct RareFields {
     /// Why the goods of a delivery note move (round s94): the row of GSTR-1 Table 13 its challan
     /// is counted in. `None` on every other voucher and on a note nobody has said it for.
     pub delivery_purpose: Option<DeliveryPurpose>,
+    /// The e-commerce operator a sale went through and the section that decides who pays its
+    /// tax (round s99). `None` on every other voucher; a credit note takes its invoice's.
+    pub ecommerce: Option<EcommerceSupply>,
 }
 
 impl RareFields {
@@ -55,6 +59,7 @@ impl RareFields {
         additional_costs: ThinVec::new(),
         forex: ThinVec::new(),
         delivery_purpose: None,
+        ecommerce: None,
     };
 
     /// Whether every field is empty.

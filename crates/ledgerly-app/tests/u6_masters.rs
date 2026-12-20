@@ -188,6 +188,7 @@ fn fill(books: &mut Books) {
         },
         price_level: None,
         uin: None,
+        ecommerce_operator: None,
     });
     let mut kaveri = ledger(KAVERI, "Kaveri Packaging", debtors);
     kaveri.bill_wise = Some(BillWiseConfig {
@@ -977,6 +978,7 @@ fn altering_a_uin_holder_reads_its_uin_back_into_the_form() {
         address: Address::default(),
         price_level: None,
         uin: Some(Uin::parse(UIN_27).unwrap()),
+        ecommerce_operator: None,
     });
     b.masters.ledgers.insert(mission.id, mission);
     let mut s = screen_on(MasterKind::Ledger, 50);

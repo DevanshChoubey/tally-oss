@@ -1,6 +1,7 @@
 //! The invoice as typed: stock rows or particulars, the draft, and the voucher built from it.
 
 use super::allocation::{AllocRow, line_allocations, planned_batches};
+use super::ecommerce::EcommerceDraft;
 use super::export::{ExportDraft, ZeroRatedParty, zero_rated_party};
 use super::forex::{ForeignLine, RateText, bill_forex, foreign_line, parse_rate};
 use super::{InvoiceError, InvoiceKind, InvoiceMode, parse_decimal, parse_place};
@@ -413,6 +414,8 @@ pub struct InvoiceDraft {
     pub bills: Vec<BillRow>,
     /// The zero-rated choice and export details (a sale to a party outside India or to an SEZ).
     pub export: ExportDraft,
+    /// The e-commerce operator a sale went through and the section that applies (round s99).
+    pub ecommerce: EcommerceDraft,
     /// "Applicable for Reverse Charge" set for this purchase alone with F12; `None` follows the
     /// ledgers and items of the lines (<https://help.tallysolutions.com/gst-reverse-charge-mechanism/>,
     /// read 2026-11-29).
@@ -503,6 +506,7 @@ impl InvoiceDraft {
             narration: String::new(),
             bills: Vec::new(),
             export: ExportDraft::default(),
+            ecommerce: EcommerceDraft::default(),
             reverse_charge: None,
             supply_date_text: String::new(),
             tracking: None,
@@ -556,6 +560,7 @@ impl InvoiceDraft {
             && self.particulars.iter().all(ParticularRow::is_blank)
             && self.bills.iter().all(BillRow::is_blank)
             && self.export.is_blank()
+            && self.ecommerce.is_blank()
     }
 
     /// The bill references to hand the engine with the invoice; rows with nothing typed are
@@ -853,6 +858,7 @@ impl InvoiceDraft {
                 BTreeMap::new()
             }
         };
+        let ecommerce = self.ecommerce_supply()?;
         let (mode, ledger_lines, inventory_lines, forex) = self.entry_lines(masters, lenient)?;
         // The supply date is the engine's to check: an empty one goes through, and the engine
         // refuses the purchase with its own reason.
@@ -880,6 +886,7 @@ impl InvoiceDraft {
                 // The stock lines priced in a foreign currency; the engine adds the party's when
                 // it builds the accounting lines.
                 forex: forex.into(),
+                ecommerce,
                 ..ledgerly_model::RareFields::EMPTY
             }
             .into(),

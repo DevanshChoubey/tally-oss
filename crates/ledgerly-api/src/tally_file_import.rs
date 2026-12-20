@@ -766,6 +766,10 @@ fn voucher_steps(
             if voucher.rare.delivery_purpose.is_none() && existing.rare.delivery_purpose.is_some() {
                 voucher.rare.delivery_purpose = existing.rare.delivery_purpose;
             }
+            // Nor is the e-commerce operator of a sale (round s99): the one saved is kept.
+            if voucher.rare.ecommerce.is_none() && existing.rare.ecommerce.is_some() {
+                voucher.rare.ecommerce = existing.rare.ecommerce;
+            }
             (Staged::AlterVoucher(voucher), Applied::Altered)
         }
         None => (Staged::PostVoucher(voucher), Applied::Created),

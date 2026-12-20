@@ -88,6 +88,12 @@ pub struct PartyDetails {
     /// decode with `None`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub price_level: Option<String>,
+    /// The registration this party collects tax at source under as an e-commerce operator
+    /// (round s99: the party ledger of a marketplace, with its TCS GSTIN). `None` for every other
+    /// party; older events decode with `None`. A sale through it names this ledger
+    /// (`RareFields::ecommerce`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ecommerce_operator: Option<Gstin>,
 }
 
 /// GST registration type of a party.

@@ -108,6 +108,7 @@ pub(crate) fn party(
             },
             price_level: None,
             uin: None,
+            ecommerce_operator: None,
         }),
         ..plain(id, name, kind)
     }

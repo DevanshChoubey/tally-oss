@@ -72,6 +72,10 @@ pub struct PartyDraft {
     /// The party's default price level, blank for none (round s25; the sales with price list
     /// page: "The Price Level appears automatically as defined in the party ledger").
     pub price_level: String,
+    /// The GSTIN the party collects tax at source under as an e-commerce operator (round s99);
+    /// blank when the party is not one. Saving it marks the ledger as an operator, and clearing it
+    /// takes the mark off.
+    pub ecommerce_gstin: String,
 }
 
 impl Default for PartyDraft {
@@ -86,6 +90,7 @@ impl Default for PartyDraft {
             pincode: String::new(),
             country: "India".to_owned(),
             price_level: String::new(),
+            ecommerce_gstin: String::new(),
         }
     }
 }
@@ -842,6 +847,10 @@ fn ledger_draft(l: &Ledger) -> LedgerDraft {
             pincode: p.address.pincode.clone().unwrap_or_default(),
             country: p.address.country.clone(),
             price_level: p.price_level.clone().unwrap_or_default(),
+            ecommerce_gstin: p
+                .ecommerce_operator
+                .as_ref()
+                .map_or_default(|g| g.as_str().to_owned()),
         }),
         bank: l.bank.as_ref().map(|b| BankDraft {
             account_number: b.account_number.clone(),
@@ -1029,6 +1038,7 @@ fn build_party(p: &PartyDraft) -> Result<PartyDetails, MasterError> {
         (None, g) => g,
     };
     let pan = build_pan(&p.pan, gstin.as_ref())?;
+    let ecommerce_operator = build_operator(&p.ecommerce_gstin)?;
     let country = clean_name("Country", &p.country)?;
     // The country is picked from the e-invoice system's Country Codes master, as the accounting
     // product picks it from a list (`ledgerly_model::country`).
@@ -1057,7 +1067,20 @@ fn build_party(p: &PartyDraft) -> Result<PartyDetails, MasterError> {
             .filter(|l| !l.is_empty())
             .map(str::to_owned),
         uin,
+        ecommerce_operator,
     })
+}
+
+/// The registration an e-commerce operator collects tax at source under (round s99); `None` when
+/// the field is blank, which takes the mark off the ledger.
+fn build_operator(text: &str) -> Result<Option<Gstin>, MasterError> {
+    let text = text.trim();
+    if text.is_empty() {
+        return Ok(None);
+    }
+    Gstin::parse(text)
+        .map(Some)
+        .map_err(|e| invalid("E-commerce operator GSTIN", super::view::gstin_message(&e)))
 }
 
 fn split_lines(text: &str) -> Vec<String> {

@@ -159,6 +159,7 @@ fn company_file() -> (tempfile::TempDir, Api) {
             address: Address::default(),
             price_level: None,
             uin: None,
+            ecommerce_operator: None,
         });
         ledgers.push(l);
     }

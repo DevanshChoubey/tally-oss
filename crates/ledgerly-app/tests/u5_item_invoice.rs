@@ -164,6 +164,7 @@ fn add_ledgers(masters: &mut Masters) {
         address: Address::default(),
         price_level: None,
         uin: None,
+        ecommerce_operator: None,
     });
     let mut kaveri = ledger(KAVERI, "Kaveri Packaging");
     kaveri.bill_wise = Some(BillWiseConfig {
