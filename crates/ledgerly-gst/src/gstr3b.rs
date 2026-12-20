@@ -160,7 +160,7 @@
 //!   of the supplier's own reporting (GSTR-2B shows the note in the month the supplier files it)
 //!   is not known; the note's date is used.
 //! * An **ordinary credit note** (round s83) reduces 3.1(a): the portal's help fills 3.1(a) from
-//!   GSTR-1 tables 4A to 11 and the notes of table 9 ("9A to 9C"), and table 3.2 from 5A, 7B_1 and
+//!   GSTR-1 tables 4A to 11 and the notes of table 9 ("9A to 9C"), and table 3.2 from 5A, `7B_1` and
 //!   the same notes (GSTR-3B help FAQ 6, tutorial.gst.gov.in/userguide/returns/GSTR3B.htm, read
 //!   2026-12-20). The note's taxable value and its tax in each head are taken off 3.1(a), and
 //!   its value and IGST off the table 3.2 row of its recipient kind and place of supply when it
@@ -1319,7 +1319,7 @@ fn check_note_time_limit(scope: &Scope<'_>, v: &Voucher) -> Result<Outcome<()>, 
 /// A credit note takes its tax off the return. Round s83 reads it as GSTR-3B help FAQ 6 does
 /// (<https://tutorial.gst.gov.in/userguide/returns/GSTR3B.htm>, read 2026-12-20): table 3.1(a) is
 /// filled from GSTR-1 tables 4A to 11 and the notes of 9A to 9C, table 3.1(b) from 6A, 6B and the
-/// notes on them, table 3.2 from 5A, 7B_1 and 9A to 9C. A note on a taxable or deemed export
+/// notes on them, table 3.2 from 5A, `7B_1` and 9A to 9C. A note on a taxable or deemed export
 /// supply reduces 3.1(a) (and 3.2 when the supply belongs there); one on an SEZ or an export
 /// supply reduces 3.1(b). It counts only when GSTR-1 places it (see [`check_notes_placed`]). Each
 /// head is rounded once per voucher as for an invoice. A note that GSTR-1 cannot place, or that

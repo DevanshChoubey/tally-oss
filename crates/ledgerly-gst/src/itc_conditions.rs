@@ -1009,7 +1009,7 @@ fn new_bill<'a>(refs: &[&'a BillAllocation]) -> Result<Outcome<&'a BillAllocatio
 
 /// `true` when the note's reference is the supplier's invoice number of `purchase`.
 fn names_invoice(note: &Voucher, purchase: &Voucher) -> bool {
-    let wanted = note.reference.as_deref().map(str::trim).unwrap_or_default();
+    let wanted = note.reference.as_deref().map_or_default(str::trim);
     !wanted.is_empty()
         && purchase
             .reference

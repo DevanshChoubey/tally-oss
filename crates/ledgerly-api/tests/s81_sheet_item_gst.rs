@@ -29,9 +29,9 @@ use ledgerly_model::seed_groups::reserved_groups;
 use ledgerly_model::seed_voucher_types::default_voucher_types;
 use ledgerly_model::{
     Address, BaseVoucherKind, Books, Company, EntityKind, Features, GodownAllocation, GstHistory,
-    GstRegistration, InventoryLine, Ledger, LedgerLine, NegativeStockPolicy, PartyDetails,
-    RegistrationType, ReservedGroup, StockItem, TaxDetails, TaxLedgerKind, Taxability, Unit,
-    UnitKind, Voucher, VoucherMode, VoucherStatus,
+    GstRegistration, InventoryLine, Ledger, NegativeStockPolicy, PartyDetails, RegistrationType,
+    ReservedGroup, StockItem, TaxDetails, TaxLedgerKind, Taxability, Unit, UnitKind, Voucher,
+    VoucherMode, VoucherStatus,
 };
 use time::OffsetDateTime;
 use time::macros::date;
