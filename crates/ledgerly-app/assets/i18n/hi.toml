@@ -1552,6 +1552,7 @@ name = "हिन्दी"
 "lit.cancel_voucher" = "वाउचर रद्द करें"  # s18: see glossary
 "lit.duplicate_voucher" = "वाउचर की प्रतिलिपि बनाएँ"  # s18: see glossary
 "lit.insert_voucher" = "वाउचर जोड़ें"  # s18: see glossary
+"lit.add" = "जोड़ें"  # unsourced
 "lit.undo" = "पूर्ववत करें"  # s18: see glossary
 "lit.toggle_detailed_view" = "विस्तृत दृश्य चालू/बंद करें"  # s18: see glossary
 "keymap.no_key" = "अभी कोई कुंजी नहीं"  # s18: see glossary
