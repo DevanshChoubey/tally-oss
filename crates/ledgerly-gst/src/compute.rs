@@ -55,9 +55,8 @@
 //!
 //! # Not computed (returns `Unsupported`)
 //!
-//! Purchases and debit notes from a supplier that is not a regular taxpayer (composition
-//! suppliers charge no tax, unregistered suppliers raise reverse-charge questions, SEZ and
-//! overseas suppliers are imports) or whose state is unknown or ambiguous, reverse charge, cancelled vouchers, plain Dr/Cr vouchers, composition suppliers, registrations
+//! Purchases and debit notes from an SEZ, overseas or UIN supplier (imports) or from a regular
+//! supplier whose state is unknown or ambiguous, reverse charge, cancelled vouchers, plain Dr/Cr vouchers, registrations
 //! in several states, a zero-rated supply without the payment or LUT choice, a service to a
 //! recipient outside India whose voucher does not state its s.13 place of supply outside India
 //! ([`crate::classify::EXPORT_SERVICE_PLACE_KEY`]), an exported item without an HSN, the payment or LUT choice on a domestic supply, a missing
@@ -66,6 +65,16 @@
 //! whose rate matches no verified pack slab, and any rate whose pack entry is `pending`.
 //!
 //! The place of supply is never guessed: `Voucher::place_of_supply` must be set.
+//!
+//! # Suppliers that charge no tax (round s75)
+//!
+//! A purchase or debit note from a composition supplier (CGST Act s.10(4): "shall not collect any
+//! tax from the recipient on supplies made by him"; read 2026-12-20,
+//! <https://cbic-gst.gov.in/hindi/CGST-bill-e.html>) or from an unregistered supplier is a
+//! breakup of nil tax on every line ([`NoTaxSupplier`]), with no rate looked up. It is
+//! `Unsupported`, naming the voucher, when it posts tax from such a supplier, and when its lines
+//! may be under reverse charge (a notified class matches, or the date has no class list):
+//! [`crate::rcm`] decides reverse charge, this module never assumes it away.
 
 use ledgerly_core::{
     Date, Decimal, LedgerId, MoneyError, Outcome, Paise, RoundingRule, StateCode,
@@ -269,6 +278,11 @@ pub fn compute_voucher_tax(
             ),
         ));
     }
+    if supplier == Supplier::Party
+        && let Some(kind) = no_tax_supplier(v, masters)?
+    {
+        return no_tax_breakup(v, masters, company, rules, kind, tos);
+    }
     let heads = supported!(supply_heads(v, masters, company, supplier, tos)?);
     let bases = supported!(collect_bases(v, masters, tos)?);
     let zero_rated = match supplier {
@@ -287,6 +301,197 @@ pub fn compute_voucher_tax(
     }
     let breakup = assemble(lines, heads, rules.version().to_owned())?;
     Ok(Outcome::Value(breakup))
+}
+
+/// A supplier on a purchase or debit note that charges no GST on its invoice to a regular
+/// taxpayer. CGST Act s.10(4): a composition taxpayer "shall not collect any tax from the
+/// recipient on supplies made by him" (read 2026-12-20, <https://cbic-gst.gov.in/hindi/CGST-bill-e.html>);
+/// an unregistered person cannot charge tax at all. Neither gives the recipient input credit, and
+/// neither is a regular taxpayer's tax invoice, so the voucher's tax is nil.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum NoTaxSupplier {
+    /// A composition taxpayer: it issues a bill of supply (s.31(3)(c)).
+    Composition,
+    /// An unregistered supplier (a consumer ledger is read the same way).
+    Unregistered,
+}
+
+impl NoTaxSupplier {
+    /// The `what` of a refusal about a purchase from this kind of supplier.
+    fn what(self) -> &'static str {
+        match self {
+            Self::Composition => "GST on a purchase from a composition supplier",
+            Self::Unregistered => "GST on a purchase from a Unregistered supplier",
+        }
+    }
+}
+
+/// The kind of supplier of a purchase or debit note that charges no GST, `None` for any other
+/// voucher or supplier (a regular taxpayer, an SEZ, overseas or UIN supplier, no party).
+///
+/// # Errors
+/// [`GstError::NotFound`] when the voucher type or the party ledger is not in `masters`.
+pub fn no_tax_supplier(v: &Voucher, masters: &Masters) -> Result<Option<NoTaxSupplier>, GstError> {
+    let voucher_type = masters
+        .voucher_types
+        .get(&v.type_id)
+        .ok_or_else(|| not_found(format!("voucher type {}", v.type_id.0)))?;
+    if voucher_type.base != BaseVoucherKind::Purchase
+        && voucher_type.base != BaseVoucherKind::DebitNote
+    {
+        return Ok(None);
+    }
+    let Some(party_id) = v.party else {
+        return Ok(None);
+    };
+    let party = masters
+        .ledgers
+        .get(&party_id)
+        .ok_or_else(|| not_found(format!("party ledger {}", party_id.0)))?;
+    let Some(details) = &party.party else {
+        return Ok(None);
+    };
+    Ok(match details.registration {
+        RegistrationType::Composition => Some(NoTaxSupplier::Composition),
+        RegistrationType::Unregistered | RegistrationType::Consumer => {
+            Some(NoTaxSupplier::Unregistered)
+        }
+        RegistrationType::Regular
+        | RegistrationType::Sez
+        | RegistrationType::Overseas
+        | RegistrationType::Uin => None,
+    })
+}
+
+/// Which heads a purchase's supply takes (inter-State against intra-State): the supplier's State
+/// against the place of supply. `Unsupported` when either is unknown. GSTR-3B table 5 reads it to
+/// place a value in its inter-State or intra-State column.
+///
+/// # Errors
+/// [`GstError::NotFound`] when the party ledger is missing.
+pub fn purchase_heads(
+    v: &Voucher,
+    masters: &Masters,
+    company: &Company,
+) -> Result<Outcome<TaxHeads>, GstError> {
+    let tos = supported!(time_of_supply(v));
+    supply_heads(v, masters, company, Supplier::Party, tos)
+}
+
+/// The voucher's name for a message.
+fn voucher_label(v: &Voucher) -> String {
+    match &v.number {
+        Some(n) => format!("voucher {n} (id {}) dated {}", v.id.0, v.date),
+        None => format!("voucher id {} dated {}", v.id.0, v.date),
+    }
+}
+
+/// `Unsupported` when the voucher posts tax from a supplier that charges none.
+fn no_tax_posted(
+    v: &Voucher,
+    masters: &Masters,
+    kind: NoTaxSupplier,
+) -> Result<Outcome<()>, GstError> {
+    for line in &v.ledger_lines {
+        let ledger = masters
+            .ledgers
+            .get(&line.ledger)
+            .ok_or_else(|| not_found(format!("ledger {}", line.ledger.0)))?;
+        let Some(tax) = &ledger.tax else {
+            continue;
+        };
+        match tax.kind {
+            TaxLedgerKind::Cgst
+            | TaxLedgerKind::Sgst
+            | TaxLedgerKind::Utgst
+            | TaxLedgerKind::Igst => {
+                if !line.amount.amount.is_zero() {
+                    let who = match kind {
+                        NoTaxSupplier::Composition => {
+                            "a composition supplier issues a bill of supply without tax (CGST Act s.10(4))"
+                        }
+                        NoTaxSupplier::Unregistered => "an unregistered supplier cannot charge tax",
+                    };
+                    return unsupported(
+                        kind.what(),
+                        format!(
+                            "{}: the voucher posts tax to ledger `{}`, but {who}; remove the tax lines, or correct the supplier's registration on its party ledger",
+                            voucher_label(v),
+                            ledger.name
+                        ),
+                    );
+                }
+            }
+            TaxLedgerKind::Cess
+            | TaxLedgerKind::Tds
+            | TaxLedgerKind::Tcs
+            | TaxLedgerKind::Other => {}
+        }
+    }
+    Ok(Outcome::Value(()))
+}
+
+/// The breakup of a purchase from a supplier that charges no tax: every line at nil tax.
+///
+/// `Unsupported` when the voucher posts tax (the books contradict themselves), or when the lines
+/// may be under reverse charge ([`crate::rcm`] decides that, never this module) or whether they
+/// are cannot be told. `heads` is the supplier's State against the place of supply; for an
+/// unregistered supplier whose State or place is not known it is `CgstSgst` as a placeholder, as
+/// no tax rides on it and nothing reads it (use [`purchase_heads`] when the answer matters).
+fn no_tax_breakup(
+    v: &Voucher,
+    masters: &Masters,
+    company: &Company,
+    rules: &RuleSet,
+    kind: NoTaxSupplier,
+    tos: Date,
+) -> Result<Outcome<GstBreakup>, GstError> {
+    supported!(no_tax_posted(v, masters, kind)?);
+    let unregistered = kind == NoTaxSupplier::Unregistered;
+    match crate::rcm::untaxed_purchase_class(v, masters, rules, unregistered)? {
+        Outcome::Value(None) => {}
+        Outcome::Value(Some(_)) => {
+            return unsupported(
+                kind.what(),
+                match kind {
+                    NoTaxSupplier::Composition => {
+                        "its lines fall in a class notified under CGST Act s.9(3); reverse charge on a composition supplier's supply is not decided here; not computed"
+                    }
+                    NoTaxSupplier::Unregistered => {
+                        "an unregistered supplier charges no GST and reverse charge may apply; not computed"
+                    }
+                },
+            );
+        }
+        Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
+    }
+    let heads = match supply_heads(v, masters, company, Supplier::Party, tos)? {
+        Outcome::Value(h) => h,
+        Outcome::Unsupported(u) => match kind {
+            NoTaxSupplier::Composition => return Ok(Outcome::Unsupported(u)),
+            NoTaxSupplier::Unregistered => TaxHeads::CgstSgst,
+        },
+    };
+    let bases = supported!(collect_bases(v, masters, tos)?);
+    let lines = bases
+        .iter()
+        .map(|b| LineTax {
+            source: b.source,
+            taxability: b.taxability,
+            taxable: b.taxable,
+            rate_percent: Decimal::ZERO,
+            cgst: Decimal::ZERO,
+            sgst: Decimal::ZERO,
+            utgst: Decimal::ZERO,
+            igst: Decimal::ZERO,
+            cess: Decimal::ZERO,
+        })
+        .collect();
+    Ok(Outcome::Value(assemble(
+        lines,
+        heads,
+        rules.version().to_owned(),
+    )?))
 }
 
 /// A composition taxpayer's sale or credit note read as a bill of supply: what it adds to the
@@ -698,22 +903,12 @@ fn party_supplier_state(v: &Voucher, masters: &Masters) -> Result<Outcome<StateC
         );
     };
     match details.registration {
-        RegistrationType::Regular => {}
-        RegistrationType::Composition => {
-            return unsupported(
-                "GST on a purchase from a composition supplier",
-                "a composition supplier issues a bill of supply without tax; not computed",
-            );
-        }
-        RegistrationType::Unregistered | RegistrationType::Consumer => {
-            return unsupported(
-                format!(
-                    "GST on a purchase from a {:?} supplier",
-                    details.registration
-                ),
-                "an unregistered supplier charges no GST and reverse charge may apply; not computed",
-            );
-        }
+        // A supplier that charges no tax still has a State: a composition supplier's purchase is
+        // reported in table 5 by it (see `no_tax_supplier`).
+        RegistrationType::Regular
+        | RegistrationType::Composition
+        | RegistrationType::Unregistered
+        | RegistrationType::Consumer => {}
         RegistrationType::Sez | RegistrationType::Overseas | RegistrationType::Uin => {
             return unsupported(
                 format!(

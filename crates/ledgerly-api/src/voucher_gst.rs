@@ -22,8 +22,8 @@
 //!
 //! * Computed and agreeing: `Voucher::gst` is filled with the engine's block (pack version,
 //!   one line per head and rate, the engine's round-off).
-//! * The engine does not compute the voucher (`Unsupported`, for example a composition supplier,
-//!   reverse charge or a missing place of supply): nothing can be compared, so the voucher is
+//! * The engine does not compute the voucher (`Unsupported`, for example tax posted by a
+//!   composition supplier, reverse charge or a missing place of supply): nothing can be compared, so the voucher is
 //!   posted as typed with `gst` left empty. Changing this to a refusal is one line in [`with_gst`];
 //!   it is not done because Wave 2 vouchers and tests post such vouchers today.
 //! * A voucher with no GST ledger line, a plain Dr/Cr voucher, a company without the GST feature
@@ -47,7 +47,9 @@ use ledgerly_core::{
 };
 use ledgerly_engine::EngineError;
 use ledgerly_gst::GstError;
-use ledgerly_gst::compute::{GstBreakup, LineTax, compute_voucher_tax};
+use ledgerly_gst::compute::{
+    GstBreakup, LineTax, NoTaxSupplier, compute_voucher_tax, no_tax_supplier,
+};
 use ledgerly_gst::pack::{RulePack, load_pack};
 use ledgerly_gst::rcm::RcmPayable;
 use ledgerly_model::{
@@ -80,6 +82,9 @@ pub struct InvoiceGst {
     /// The tax the company owes on a purchase marked reverse charge, which the supplier does not
     /// charge and the purchase does not post; `None` on any other voucher.
     pub reverse_charge: Option<RcmPayable>,
+    /// Why a purchase or debit note carries no tax: its supplier is a composition or an
+    /// unregistered one and charges none (round s75); `None` on any other voucher.
+    pub no_tax: Option<NoTaxSupplier>,
     /// The amounts in a foreign currency of [`InvoiceGst::ledger_lines`] (the party line, its
     /// bill and the sales or purchase ledgers) when the stock lines are priced in one; empty
     /// otherwise. The voucher keeps its stock lines' own amounts beside these.
@@ -963,6 +968,7 @@ pub(crate) fn build_invoice(
         ..v.clone()
     };
     let eligible_itc = crate::itc_draft::eligible_itc(books, &with_lines, &breakup)?;
+    let no_tax = no_tax_supplier(v, &books.masters)?;
     Ok(Outcome::Value(InvoiceGst {
         breakup,
         invoice_total,
@@ -971,6 +977,7 @@ pub(crate) fn build_invoice(
         rate_rows,
         eligible_itc,
         reverse_charge: None,
+        no_tax,
         forex,
     }))
 }

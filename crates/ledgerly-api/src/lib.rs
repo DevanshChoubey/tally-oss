@@ -202,6 +202,7 @@ pub use ledgerly_engine::bills::OpenBill;
 pub use ledgerly_engine::upgrade::PredefinedStep;
 pub use ledgerly_gst::classify::SUPPLY_OPTION_KEY;
 pub use ledgerly_gst::compute::GstBreakup;
+pub use ledgerly_gst::compute::NoTaxSupplier;
 pub use ledgerly_gst::rcm::RcmPayable;
 pub use ledgerly_gst::setoff::{
     Rule86bAnswers, Rule86bEarlierMonths, Rule86bException, Rule86bStatus, SetOff,

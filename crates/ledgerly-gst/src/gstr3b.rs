@@ -34,9 +34,18 @@
 //! * **5**, exempt, nil rated and non-GST inward supplies: the value of the forward-charge
 //!   purchase lines that are `Exempt` or `NilRated` (row (a)) and `NonGst` (row (b)), in the
 //!   inter-State column when the purchase is charged IGST heads and the intra-State column
-//!   otherwise (GSTN manual "Create and Submit GSTR-3B", read 2026-11-28). A purchase from a
-//!   composition supplier, the rest of row (a), is `Unsupported` in G4, so the working is too.
-//!   Lines of a purchase routed to reverse charge are not counted here.
+//!   otherwise (GSTN manual "Create and Submit GSTR-3B", read 2026-11-28). Row (a)'s heading names
+//!   "suppliers under composition scheme" (tutorial.gst.gov.in, read 2026-12-20), so every line of
+//!   a purchase from a composition supplier that is not under reverse charge is in row (a), by the
+//!   supplier's State against the place of supply (round s75; CGST Act s.10(4): such a supplier
+//!   collects no tax, so there is no credit either). A *taxable* line from an unregistered
+//!   supplier is not in table 5: its heading names neither it nor a composition supplier, and no
+//!   source read says otherwise; its exempt, nil rated and non-GST lines are in rows (a) and (b)
+//!   like any supplier's, which needs the supplier's State (else the working is `Unsupported`,
+//!   naming the voucher). A voucher that posts tax from such a supplier makes the whole working
+//!   `Unsupported`, naming it: its credit and its table 5 position cannot both be known, and a
+//!   total that left it out would be a wrong number. Lines of a purchase routed to reverse charge
+//!   are not counted here.
 //! * **Claimable credit of 4(A)(5)** ([`Gstr3bWorking::itc_all_other`]): the tax on every
 //!   purchase line that G7 finds `Eligible`; the payment of tax uses it. Tax on `Blocked` and
 //!   `Ineligible` lines is never added; it is shown separately in
@@ -112,7 +121,10 @@
 //! them `Unsupported`, never the forward-charge tables, because its tax is in neither 3.1(a) nor
 //! 4(A)(5). A credit that cannot be decided (for example a hired vehicle, whose s.17(5)(b)
 //! exceptions depend on use) makes only 4(A)(3) `Unsupported`. A purchase that is not under reverse
-//! charge and is from an unregistered supplier carries no tax and is in no table.
+//! charge and is from an unregistered supplier carries no tax and is in no table but table 5. It is
+//! "not under reverse charge" only when it is entered as an invoice, posts no tax and no notified
+//! class reaches its lines (`crate::rcm::untaxed_purchase_class`); where that cannot be told it
+//! stays on the reverse-charge path as before.
 //!
 //! A reverse-charge purchase without a supply date is `Unsupported` when its voucher date is in
 //! the period or up to 61 days before it (the 61st day after the invoice is the latest time of
@@ -158,7 +170,10 @@ pub use ledgerly_gst_formats::gstr3b::{Gstr3bPortalValues, Gstr3bTaxAmounts};
 
 use crate::GstError;
 use crate::classify::{SupplyKind, classify_line};
-use crate::compute::{GstBreakup, LineSource, LineTax, TaxHeads, compute_voucher_tax};
+use crate::compute::{
+    GstBreakup, LineSource, LineTax, NoTaxSupplier, TaxHeads, compute_voucher_tax, no_tax_supplier,
+    purchase_heads,
+};
 use crate::itc::{IneligibleCause, ItcEligibility, itc_eligibility};
 use crate::itc_conditions::ReturnCycle;
 use crate::pack::{RulePack, RuleSet};
@@ -1221,6 +1236,11 @@ fn route(scope: &Scope<'_>, v: &Voucher) -> Result<Outcome<Route>, GstError> {
         if let Some(details) = &party.party {
             match details.registration {
                 RegistrationType::Unregistered | RegistrationType::Consumer => {
+                    // Reverse charge unless the books rule it out (round s75): then the purchase
+                    // is a no-tax one and goes the forward way, to table 5 alone.
+                    if unregistered_untaxed(scope, v)? {
+                        return Ok(Outcome::Value(Route::Forward));
+                    }
                     return Ok(Outcome::Value(Route::Reverse));
                 }
                 RegistrationType::Regular
@@ -1255,6 +1275,28 @@ fn route(scope: &Scope<'_>, v: &Voucher) -> Result<Outcome<Route>, GstError> {
         Outcome::Value(None) => Ok(Outcome::Value(Route::Forward)),
         Outcome::Unsupported(u) => unsupported(u.what, format!("{}: {}", label(v), u.reason)),
     }
+}
+
+/// `true` when an unmarked purchase from an unregistered supplier is certainly not under reverse
+/// charge: it is entered as an invoice, posts no tax, and no notified class reaches its lines
+/// ([`crate::rcm::untaxed_purchase_class`], on the rule set of its date). Anything that cannot be
+/// told is `false`, and the purchase stays on the reverse-charge path as before.
+fn unregistered_untaxed(scope: &Scope<'_>, v: &Voucher) -> Result<bool, GstError> {
+    match v.mode {
+        VoucherMode::AccountingInvoice | VoucherMode::ItemInvoice => {}
+        VoucherMode::AsVoucher => return Ok(false),
+    }
+    let Outcome::Value(rules) = scope.pack.for_time_of_supply(v.date) else {
+        return Ok(false);
+    };
+    let masters = &scope.books.masters;
+    if !matches!(crate::rcm::posts_tax(v, masters)?, Outcome::Value(false)) {
+        return Ok(false);
+    }
+    Ok(matches!(
+        crate::rcm::untaxed_purchase_class(v, masters, &rules, true)?,
+        Outcome::Value(None)
+    ))
 }
 
 /// Row 2 of CMP-08 for a composition company: `Value` when no purchase whose time of supply can
@@ -1674,6 +1716,57 @@ pub(crate) fn purchase_claimable_credit(
     }
 }
 
+/// Where a purchase line's value goes in table 5: row (a), row (b), or nowhere.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Table5 {
+    /// Row (a): exempt and nil rated supplies, and everything from a composition supplier.
+    Exempt,
+    /// Row (b): supplies not covered by GST.
+    NonGst,
+    /// No row of table 5.
+    No,
+}
+
+/// The table 5 row of a line. Row (a) reads "From suppliers under composition scheme, Supplies
+/// exempt from tax and Nil rated supplies" (GSTN, "Create and Submit GSTR-3B", read 2026-12-20,
+/// tutorial.gst.gov.in): all a composition supplier's supplies, and the exempt and nil rated
+/// supplies of any supplier. A taxable line from an unregistered supplier is neither, and no
+/// source read puts it in table 5, so it is left out.
+fn table_5_row(supplier: Option<NoTaxSupplier>, taxability: Taxability) -> Table5 {
+    match (supplier, taxability) {
+        (_, Taxability::NonGst) => Table5::NonGst,
+        (_, Taxability::Exempt | Taxability::NilRated)
+        | (Some(NoTaxSupplier::Composition), Taxability::Taxable) => Table5::Exempt,
+        (Some(NoTaxSupplier::Unregistered) | None, Taxability::Taxable) => Table5::No,
+    }
+}
+
+/// The heads that place a purchase in table 5's inter-State or intra-State column.
+fn table_5_heads(
+    scope: &Scope<'_>,
+    v: &Voucher,
+    priced: &Priced,
+    supplier: Option<NoTaxSupplier>,
+) -> Result<Outcome<TaxHeads>, GstError> {
+    match supplier {
+        // The breakup's heads of an unregistered supplier may be a placeholder.
+        Some(NoTaxSupplier::Unregistered) => {
+            match purchase_heads(v, &scope.books.masters, &scope.books.company)? {
+                Outcome::Value(h) => Ok(Outcome::Value(h)),
+                Outcome::Unsupported(u) => unsupported(
+                    "GSTR-3B table 5",
+                    format!(
+                        "{} has an exempt, nil rated or non-GST value from an unregistered supplier, and its table 5 column cannot be told: {}",
+                        label(v),
+                        u.reason
+                    ),
+                ),
+            }
+        }
+        Some(NoTaxSupplier::Composition) | None => Ok(Outcome::Value(priced.breakup.heads)),
+    }
+}
+
 fn add_forward_purchase(
     scope: &Scope<'_>,
     v: &Voucher,
@@ -1681,6 +1774,7 @@ fn add_forward_purchase(
 ) -> Result<Outcome<()>, GstError> {
     let priced = supported!(price(scope, v)?);
     let masters = &scope.books.masters;
+    let no_tax = no_tax_supplier(v, masters)?;
     let mut split = CreditSplit::default();
     for (k, (position, line_tax)) in priced
         .positions
@@ -1689,24 +1783,21 @@ fn add_forward_purchase(
         .enumerate()
     {
         // table 5: the value of the lines that bear no tax, by the voucher's heads
-        match line_tax.taxability {
-            Taxability::Taxable => {}
-            Taxability::Exempt | Taxability::NilRated => {
-                add_inter_intra(
-                    &mut totals.inward_exempt.exempt_nil_composition,
-                    priced.breakup.heads,
-                    line_tax.taxable,
-                )?;
+        match table_5_row(no_tax, line_tax.taxability) {
+            Table5::No => {}
+            row => {
+                let heads = supported!(table_5_heads(scope, v, &priced, no_tax)?);
+                let slot = match row {
+                    Table5::NonGst => &mut totals.inward_exempt.non_gst,
+                    Table5::Exempt | Table5::No => &mut totals.inward_exempt.exempt_nil_composition,
+                };
+                add_inter_intra(slot, heads, line_tax.taxable)?;
                 continue;
             }
-            Taxability::NonGst => {
-                add_inter_intra(
-                    &mut totals.inward_exempt.non_gst,
-                    priced.breakup.heads,
-                    line_tax.taxable,
-                )?;
-                continue;
-            }
+        }
+        // A supplier that charges no tax gives no credit and has no input tax to place.
+        if no_tax.is_some() {
+            continue;
         }
         let index = supported!(itc_line_index(v, k, *position));
         let eligibility = supported!(itc_eligibility(
