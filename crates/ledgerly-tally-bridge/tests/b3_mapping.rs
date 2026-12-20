@@ -403,6 +403,39 @@ fn ledger_flags_and_zero_opening_are_read() {
 }
 
 #[test]
+fn duty_ledger_type_tags_are_named_and_the_ledger_stays_plain() {
+    // derived (round s78): the Ledger rows `TaxType` and `GSTDutyHead` are listed on
+    // https://help.tallysolutions.com/what-are-the-changes-in-xml-tags/ (read 2026-12-20) with no
+    // value spelling, so a value is never mapped: the ledger stays plain and the report names it.
+    let m = masters(&ledger_xml(
+        "Output CGST",
+        "g-1",
+        "Duties &amp; Taxes",
+        "<TAXTYPE>GST</TAXTYPE><GSTDUTYHEAD>Central Tax</GSTDUTYHEAD>",
+    ));
+    let mapped = map_with_warnings(&m, &[]).unwrap();
+    assert_eq!(as_ledger(&mapped.events[0]).tax, None);
+    let said: Vec<&str> = mapped
+        .warnings
+        .iter()
+        .filter(|w| w.message.contains("type of tax is not imported"))
+        .map(|w| w.message.as_str())
+        .collect();
+    assert_eq!(said.len(), 2);
+    assert!(said[0].contains("<TAXTYPE> is 'GST'"));
+    assert!(said[1].contains("<GSTDUTYHEAD> is 'Central Tax'"));
+    assert_eq!(mapped.warnings[0].object, "ledger 'Output CGST'");
+}
+
+#[test]
+fn ledger_without_type_tags_gets_no_type_note() {
+    let m = masters(&ledger_xml("Output CGST", "g-1", "Duties &amp; Taxes", ""));
+    let mapped = map_with_warnings(&m, &[]).unwrap();
+    assert_eq!(as_ledger(&mapped.events[0]).tax, None);
+    assert_eq!(mapped.warnings, []);
+}
+
+#[test]
 fn nonzero_opening_balance_is_unsupported() {
     let m = masters(&ledger_xml(
         "Sharma Hardware",

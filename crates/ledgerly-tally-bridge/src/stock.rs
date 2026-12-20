@@ -675,7 +675,7 @@ pub(crate) fn ledger_gst(
 ) -> Result<(Option<GstClassification>, Vec<String>), MapError> {
     let reverse_charge = reverse_charge_said(object, extra)?;
     let entries: Vec<&RawElement> = children(extra, "GSTDETAILS.LIST").collect();
-    let mut notes = Vec::new();
+    let mut notes = tax_type_notes(extra);
     let mut said: Vec<(Option<String>, Option<Rate>)> = Vec::new();
     for details in &entries {
         let taxability = extra_text(&details.children, "TAXABILITY").map(clean);
@@ -1810,4 +1810,28 @@ pub(crate) fn vouchers_name_a_batch(vouchers: &[TVoucher], name: &str) -> bool {
                     .is_some_and(|n| !same(&clean(n), PRIMARY_BATCH))
             })
     })
+}
+
+/// The tags that hold a duty ledger's type of tax and its GST duty head. The storage names
+/// `TaxType` and `GSTDutyHead` are listed for the Ledger object (rows 96 and 97) on
+/// <https://help.tallysolutions.com/what-are-the-changes-in-xml-tags/> (read 2026-12-20); that
+/// page, the sample XML page and the tax ledger setup page
+/// (<https://help.tallysolutions.com/set-up-tax-ledgers-for-gst/>, read 2026-12-20) show no value
+/// spelling for either, and no tag for a rate, so none is mapped.
+const TAX_TYPE_TAGS: [&str; 2] = ["TAXTYPE", "GSTDUTYHEAD"];
+
+/// A note for each of the ledger's tax type tags that carries a value: the value is named and
+/// the ledger is left plain, since no source shows how the values are spelled. Never guessed
+/// from the ledger's name.
+fn tax_type_notes(extra: &[RawElement]) -> Vec<String> {
+    TAX_TYPE_TAGS
+        .iter()
+        .filter_map(|tag| {
+            let value = extra_text(extra, tag).map(clean)?;
+            Some(format!(
+                "its <{tag}> is '{value}': the type of tax is not imported (the spelling of its \
+                 values is not sourced), so it is a plain ledger here: set its type of tax"
+            ))
+        })
+        .collect()
 }
