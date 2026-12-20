@@ -1,0 +1,680 @@
+//! An open group company: its Trial Balance, Balance Sheet and Profit & Loss A/c (mock `group.*`).
+//!
+//! The report is `GroupCompany::report`, run on a file job; this screen only draws the answer. A
+//! refusal (a member that is missing, protected or newer) is shown in the member's words and no
+//! report is drawn. A group has no vouchers, masters or returns: no company is open, so the
+//! shell answers the keys of those screens in words.
+
+use std::path::{Path, PathBuf};
+use std::sync::mpsc::{Receiver, TryRecvError};
+
+use egui::{Key, Modifiers, RichText};
+use ledgerly_api::{
+    Cell, ColumnSpec, Detail, ExportFormat, GroupCompany, MemberLayout, Report, ReportFilter,
+    ReportKind, ReportParams,
+};
+use ledgerly_core::{FinancialYear, Outcome, Period};
+use ledgerly_model::Scenario;
+
+use crate::i18n::{Tr, lit};
+use crate::shell::{KeyHint, spawn_file_job};
+use crate::theme::{TEXT_BODY, TEXT_META};
+use crate::ui::button::{ButtonKind, button};
+use crate::ui::format;
+use crate::ui::note::{NoteKind, note};
+use crate::ui::page_head::page_head;
+use crate::ui::{para, tokens};
+use crate::{AppCtx, Screen, ScreenAction};
+
+/// What the screen shows of the last answer.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Shown {
+    /// The group's report.
+    Table {
+        /// The group's name.
+        group: String,
+        /// The first day of the period and the last.
+        period: (ledgerly_core::Date, ledgerly_core::Date),
+        /// The column headings.
+        heads: Vec<String>,
+        /// The rows: the label, then one text per column.
+        rows: Vec<Vec<String>>,
+        /// The totals row, one text per column, or none.
+        totals: Vec<String>,
+        /// The notes under the table.
+        notes: Vec<String>,
+    },
+    /// No report: the group or a member cannot be had, in words that name it.
+    Refused(String),
+}
+
+/// Which of the three reports.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Kind {
+    TrialBalance,
+    BalanceSheet,
+    ProfitAndLoss,
+}
+
+impl Kind {
+    fn title(self) -> String {
+        match self {
+            Kind::TrialBalance => lit("Trial Balance"),
+            Kind::BalanceSheet => lit("Balance Sheet"),
+            Kind::ProfitAndLoss => lit("Profit & Loss A/c"),
+        }
+    }
+
+    fn engine(self) -> ReportKind {
+        match self {
+            Kind::TrialBalance => ReportKind::TrialBalance,
+            Kind::BalanceSheet => ReportKind::BalanceSheet,
+            Kind::ProfitAndLoss => ReportKind::ProfitAndLoss,
+        }
+    }
+}
+
+/// What a frame asks for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Act {
+    Show(Kind),
+    OpenAuto,
+    Export(ExportFormat),
+    Print,
+    Leave,
+}
+
+/// The answer a report job sends back.
+struct Answer {
+    shown: Shown,
+}
+
+/// The open group company.
+pub struct GroupReportScreen {
+    file: PathBuf,
+    dir: PathBuf,
+    folder: Option<PathBuf>,
+    kind: Kind,
+    layout: MemberLayout,
+    auto: Option<usize>,
+    job: Option<Receiver<Result<Answer, String>>>,
+    export: Option<Receiver<Result<String, String>>>,
+    shown: Option<Shown>,
+    selected: usize,
+    notice: Option<(NoteKind, String)>,
+    written: Option<String>,
+}
+
+impl std::fmt::Debug for GroupReportScreen {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("GroupReportScreen")
+            .field("file", &self.file)
+            .field("kind", &self.kind)
+            .finish_non_exhaustive()
+    }
+}
+
+/// The parameters of `kind` for `group`: its own financial year from the day it starts.
+fn params_for(group: &GroupCompany, kind: Kind) -> Result<ReportParams, String> {
+    let year = FinancialYear::containing(group.from)
+        .and_then(FinancialYear::end)
+        .map_err(|e| e.to_string())?;
+    let period = Period::new(group.from, year).map_err(|e| e.to_string())?;
+    Ok(ReportParams {
+        kind: kind.engine(),
+        period,
+        as_of: period.to(),
+        scenario: Scenario::Actual,
+        detail: Detail::Detailed,
+        columns: ColumnSpec::Single,
+        filter: ReportFilter::default(),
+        exceptions_only: false,
+    })
+}
+
+/// A cell as text, as the engine gave it.
+fn cell_text(cell: &Cell) -> String {
+    match cell {
+        Cell::Amount(a) => format::balance(*a),
+        Cell::Signed(p) => format::amount(*p),
+        Cell::Qty(q) => format::quantity(*q),
+        Cell::Text(s) => s.clone(),
+        Cell::Date(d) => format::date(*d),
+        Cell::Empty => String::new(),
+        Cell::Provisional { amount, reason } => {
+            format!("{} (provisional: {reason})", format::balance(*amount))
+        }
+        Cell::Unsupported(u) => format!("Unsupported: {} ({})", u.what, u.reason),
+    }
+}
+
+fn table_of(group: &GroupCompany, period: Period, report: &Report) -> Shown {
+    let mut heads = vec![lit("Particulars")];
+    heads.extend(report.columns.iter().map(|c| c.label.clone()));
+    let rows = report
+        .rows
+        .iter()
+        .map(|row| {
+            let indent = " ".repeat(usize::from(row.depth).saturating_mul(2));
+            let mut line = vec![format!("{indent}{}", row.label)];
+            line.extend(row.cells.iter().map(cell_text));
+            line
+        })
+        .collect();
+    let totals = if report.totals.is_empty() {
+        Vec::new()
+    } else {
+        let mut line = vec![lit("Total")];
+        line.extend(report.totals.iter().map(cell_text));
+        line
+    };
+    Shown::Table {
+        group: group.name.clone(),
+        period: (period.from(), period.to()),
+        heads,
+        rows,
+        totals,
+        notes: report.notes.clone(),
+    }
+}
+
+/// Loads the group and adds up its report. Runs on a file job.
+fn run_report(file: &Path, kind: Kind, layout: MemberLayout) -> Result<Answer, String> {
+    let group = GroupCompany::load(file).map_err(|e| e.to_string())?;
+    let params = params_for(&group, kind)?;
+    match group.report(&params, layout).map_err(|e| e.to_string())? {
+        Outcome::Value(report) => Ok(Answer {
+            shown: table_of(&group, params.period, &report),
+        }),
+        Outcome::Unsupported(refused) => Ok(Answer {
+            shown: Shown::Refused(refused.reason),
+        }),
+    }
+}
+
+/// Writes the report to the data folder, or says why not. Runs on a file job.
+fn run_export(
+    file: &Path,
+    kind: Kind,
+    layout: MemberLayout,
+    format: ExportFormat,
+) -> Result<String, String> {
+    let group = GroupCompany::load(file).map_err(|e| e.to_string())?;
+    let params = params_for(&group, kind)?;
+    let extension = match format {
+        ExportFormat::Csv => "csv",
+        ExportFormat::Xlsx => "xlsx",
+        ExportFormat::Pdf => "pdf",
+    };
+    let target = file.with_file_name(format!("{} {}.{extension}", group.name, kind.title()));
+    match group
+        .export(&params, layout, format, &target)
+        .map_err(|e| e.to_string())?
+    {
+        Outcome::Value(()) => Ok(target.display().to_string()),
+        Outcome::Unsupported(refused) => Err(refused.reason),
+    }
+}
+
+impl GroupReportScreen {
+    /// The group in `file`, opened on its Trial Balance. `dir` and `folder` are the picker's list
+    /// folder and data folder, so Esc lists the picker again.
+    #[must_use]
+    pub fn new(file: PathBuf, dir: PathBuf, folder: Option<PathBuf>) -> Self {
+        let mut screen = Self {
+            file,
+            dir,
+            folder,
+            kind: Kind::TrialBalance,
+            layout: MemberLayout::Total,
+            auto: None,
+            job: None,
+            export: None,
+            shown: None,
+            selected: 0,
+            notice: None,
+            written: None,
+        };
+        screen.refresh();
+        screen
+    }
+
+    /// Adds up the report again for the report and layout chosen.
+    fn refresh(&mut self) {
+        let (file, kind, layout) = (self.file.clone(), self.kind, self.layout);
+        self.selected = 0;
+        match spawn_file_job(move || run_report(&file, kind, layout)) {
+            Ok(rx) => self.job = Some(rx),
+            Err(why) => self.shown = Some(Shown::Refused(why)),
+        }
+    }
+
+    fn collect(&mut self) {
+        if let Some(rx) = self.job.as_ref() {
+            let answer = match rx.try_recv() {
+                Ok(answer) => Some(answer),
+                Err(TryRecvError::Empty) => None,
+                Err(TryRecvError::Disconnected) => {
+                    Some(Err(lit("The report could not be added up; try again.")))
+                }
+            };
+            if let Some(answer) = answer {
+                self.job = None;
+                self.shown = Some(match answer {
+                    Ok(done) => done.shown,
+                    Err(why) => Shown::Refused(why),
+                });
+            }
+        }
+        if let Some(rx) = self.export.as_ref() {
+            let answer = match rx.try_recv() {
+                Ok(answer) => Some(answer),
+                Err(TryRecvError::Empty) => None,
+                Err(TryRecvError::Disconnected) => {
+                    Some(Err(lit("The file could not be written; try again.")))
+                }
+            };
+            if let Some(answer) = answer {
+                self.export = None;
+                match answer {
+                    Ok(path) => {
+                        self.notice = Some((NoteKind::Ok, lit("Written to")));
+                        self.written = Some(path);
+                    }
+                    Err(why) => {
+                        self.notice = Some((NoteKind::Bad, why));
+                        self.written = None;
+                    }
+                }
+            }
+        }
+    }
+
+    /// Shows the report `kind` ("1", "2", "3" on the keyboard).
+    fn show(&mut self, kind: Kind) {
+        if self.kind != kind || self.shown.is_none() {
+            self.kind = kind;
+            self.notice = None;
+            self.refresh();
+        }
+    }
+
+    /// Starts an export (or the print, which is refused in words by the API).
+    fn export(&mut self, format: ExportFormat) {
+        if self.export.is_some() {
+            return;
+        }
+        let (file, kind, layout) = (self.file.clone(), self.kind, self.layout);
+        match spawn_file_job(move || run_export(&file, kind, layout, format)) {
+            Ok(rx) => self.export = Some(rx),
+            Err(why) => self.notice = Some((NoteKind::Bad, why)),
+        }
+    }
+
+    /// Choices of the Auto Column list, top first.
+    fn choices() -> [(MemberLayout, String); 2] {
+        [
+            (MemberLayout::Total, lit("None")),
+            (MemberLayout::ByMember, lit("Member Companies")),
+        ]
+    }
+
+    /// The Auto Column list is open.
+    #[must_use]
+    pub fn auto_column_list_open(&self) -> bool {
+        self.auto.is_some()
+    }
+
+    /// Whether the report shows a column for each member.
+    #[must_use]
+    pub fn shows_member_columns(&self) -> bool {
+        self.layout == MemberLayout::ByMember
+    }
+
+    /// Whether a report or an export is still being worked out.
+    #[must_use]
+    pub fn busy(&self) -> bool {
+        self.job.is_some() || self.export.is_some()
+    }
+
+    /// The title of the report on screen.
+    #[must_use]
+    pub fn report_title(&self) -> String {
+        self.kind.title()
+    }
+
+    /// What the last answer shows, once there is one.
+    #[must_use]
+    pub fn shown(&self) -> Option<&Shown> {
+        self.shown.as_ref()
+    }
+
+    /// The notice under the head (a file written, an export or print refused), as text.
+    #[must_use]
+    pub fn notice_text(&self) -> Option<String> {
+        self.notice.as_ref().map(|(_, text)| {
+            self.written
+                .as_ref()
+                .map_or_else(|| text.clone(), |path| format!("{text} {path}"))
+        })
+    }
+
+    fn take_keys(&mut self, ui: &egui::Ui) -> Option<Act> {
+        ui.input_mut(|i| {
+            if let Some(cursor) = self.auto {
+                if i.consume_key(Modifiers::NONE, Key::Escape) {
+                    self.auto = None;
+                }
+                if i.consume_key(Modifiers::NONE, Key::ArrowDown) {
+                    self.auto = Some(cursor.saturating_add(1).min(1));
+                }
+                if i.consume_key(Modifiers::NONE, Key::ArrowUp) {
+                    self.auto = Some(cursor.saturating_sub(1));
+                }
+                if i.consume_key(Modifiers::NONE, Key::Enter) {
+                    let (layout, _) = Self::choices()
+                        .into_iter()
+                        .nth(cursor)
+                        .unwrap_or((MemberLayout::Total, String::new()));
+                    self.auto = None;
+                    if layout != self.layout {
+                        self.layout = layout;
+                        self.refresh();
+                    }
+                }
+                return None;
+            }
+            if i.consume_key(Modifiers::NONE, Key::Escape) {
+                return Some(Act::Leave);
+            }
+            if i.consume_key(Modifiers::ALT, Key::N) {
+                return Some(Act::OpenAuto);
+            }
+            if i.consume_key(Modifiers::COMMAND | Modifiers::SHIFT, Key::E) {
+                return Some(Act::Export(ExportFormat::Xlsx));
+            }
+            if i.consume_key(Modifiers::COMMAND, Key::E) {
+                return Some(Act::Export(ExportFormat::Csv));
+            }
+            if i.consume_key(Modifiers::COMMAND, Key::P) {
+                return Some(Act::Print);
+            }
+            for (key, kind) in [
+                (Key::Num1, Kind::TrialBalance),
+                (Key::Num2, Kind::BalanceSheet),
+                (Key::Num3, Kind::ProfitAndLoss),
+            ] {
+                if i.consume_key(Modifiers::NONE, key) {
+                    return Some(Act::Show(kind));
+                }
+            }
+            if i.consume_key(Modifiers::NONE, Key::J)
+                || i.consume_key(Modifiers::NONE, Key::ArrowDown)
+            {
+                self.selected = self.selected.saturating_add(1);
+            }
+            if i.consume_key(Modifiers::NONE, Key::K)
+                || i.consume_key(Modifiers::NONE, Key::ArrowUp)
+            {
+                self.selected = self.selected.saturating_sub(1);
+            }
+            None
+        })
+    }
+
+    fn draw_actions(&self, ui: &mut egui::Ui) -> Option<Act> {
+        let mut act = None;
+        ui.horizontal(|ui| {
+            for (kind, key) in [
+                (Kind::TrialBalance, "1"),
+                (Kind::BalanceSheet, "2"),
+                (Kind::ProfitAndLoss, "3"),
+            ] {
+                let style = if kind == self.kind {
+                    ButtonKind::Primary
+                } else {
+                    ButtonKind::Secondary
+                };
+                if button(ui, &kind.title(), Some(key), style).clicked() {
+                    act = Some(Act::Show(kind));
+                }
+            }
+            if button(
+                ui,
+                &lit("Auto Column"),
+                Some("Alt+N"),
+                ButtonKind::Secondary,
+            )
+            .clicked()
+            {
+                act = Some(Act::OpenAuto);
+            }
+            if button(
+                ui,
+                &lit("Export to CSV"),
+                Some("Ctrl+E"),
+                ButtonKind::Secondary,
+            )
+            .clicked()
+            {
+                act = Some(Act::Export(ExportFormat::Csv));
+            }
+            if button(
+                ui,
+                &lit("Export to Excel"),
+                Some("Ctrl+Shift+E"),
+                ButtonKind::Secondary,
+            )
+            .clicked()
+            {
+                act = Some(Act::Export(ExportFormat::Xlsx));
+            }
+            if button(ui, &lit("Print"), Some("Ctrl+P"), ButtonKind::Secondary).clicked() {
+                act = Some(Act::Print);
+            }
+        });
+        act
+    }
+
+    fn draw_auto_list(&self, ui: &mut egui::Ui, cursor: usize) {
+        let t = tokens(ui);
+        ui.label(
+            RichText::new(lit("Auto Column"))
+                .size(TEXT_META)
+                .color(t.text_2),
+        );
+        for (i, (_, label)) in Self::choices().into_iter().enumerate() {
+            let text = RichText::new(label).size(TEXT_BODY).color(t.text);
+            ui.selectable_label(i == cursor, text);
+        }
+        ui.add_space(8.0);
+    }
+
+    fn draw_table(&self, ui: &mut egui::Ui, shown: &Shown) {
+        let t = tokens(ui);
+        match shown {
+            Shown::Refused(why) => {
+                note(ui, NoteKind::Bad, why);
+                ui.add_space(6.0);
+                para(
+                    ui,
+                    &lit("No report is shown with a member company left out."),
+                    TEXT_META,
+                    t.text_2,
+                );
+            }
+            Shown::Table {
+                heads,
+                rows,
+                totals,
+                notes,
+                ..
+            } => {
+                egui::ScrollArea::both().show(ui, |ui| {
+                    egui::Grid::new(egui::Id::unique("group_report"))
+                        .striped(true)
+                        .num_columns(heads.len())
+                        .show(ui, |ui| {
+                            for head in heads {
+                                ui.label(
+                                    RichText::new(head).size(TEXT_META).strong().color(t.text_3),
+                                );
+                            }
+                            ui.end_row();
+                            for (n, line) in rows.iter().enumerate() {
+                                for (col, text) in line.iter().enumerate() {
+                                    let mut text =
+                                        RichText::new(text).size(TEXT_BODY).color(t.text);
+                                    if n == self.selected {
+                                        text = text.strong();
+                                    }
+                                    cell(ui, text, col > 0);
+                                }
+                                ui.end_row();
+                            }
+                            for (col, text) in totals.iter().enumerate() {
+                                let text =
+                                    RichText::new(text).size(TEXT_BODY).strong().color(t.text);
+                                cell(ui, text, col > 0);
+                            }
+                            ui.end_row();
+                        });
+                });
+                for text in notes {
+                    ui.add_space(6.0);
+                    note(ui, NoteKind::Info, text);
+                }
+            }
+        }
+    }
+
+    fn sub_text(&self, shown: Option<&Shown>) -> String {
+        let layout = match self.layout {
+            MemberLayout::Total => lit("Total of the member companies"),
+            MemberLayout::ByMember => lit("Member Companies"),
+        };
+        match shown {
+            Some(Shown::Table { group, period, .. }) => format!(
+                "{group} · {} – {} · {layout}",
+                format::date(period.0),
+                format::date(period.1)
+            ),
+            Some(Shown::Refused(_)) | None => layout,
+        }
+    }
+
+    fn draw(&mut self, ui: &mut egui::Ui) -> Option<Act> {
+        let sub = self.sub_text(self.shown.as_ref());
+        page_head(ui, &self.kind.title(), Some(&sub), |_| {});
+        let act = self.draw_actions(ui);
+        ui.add_space(8.0);
+        if let Some((kind, text)) = &self.notice {
+            let line = self
+                .written
+                .as_ref()
+                .map_or_else(|| text.clone(), |path| format!("{text} {path}"));
+            note(ui, *kind, &line);
+            ui.add_space(8.0);
+        }
+        if let Some(cursor) = self.auto {
+            self.draw_auto_list(ui, cursor);
+        }
+        if self.job.is_some() {
+            crate::ui::skeleton::poll_repaint(ui.ctx());
+            para(
+                ui,
+                &lit("Adding up the member companies..."),
+                TEXT_BODY,
+                tokens(ui).text_2,
+            );
+        } else if let Some(shown) = &self.shown {
+            self.draw_table(ui, shown);
+        }
+        act
+    }
+
+    fn back(&self) -> ScreenAction {
+        ScreenAction::Replace(Box::new(crate::screens::start::start_again(
+            &self.dir,
+            self.folder.as_deref(),
+        )))
+    }
+}
+
+/// One grid cell: a figure is right-aligned.
+fn cell(ui: &mut egui::Ui, text: RichText, figure: bool) {
+    if figure {
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            ui.label(text);
+        });
+    } else {
+        ui.label(text);
+    }
+}
+
+impl Screen for GroupReportScreen {
+    fn title(&self, tr: &Tr) -> String {
+        tr.lit("Group company")
+    }
+
+    fn shows_breadcrumbs(&self) -> bool {
+        false
+    }
+
+    fn keys(&self, tr: &Tr) -> Vec<KeyHint> {
+        if self.auto.is_some() {
+            return vec![
+                KeyHint::new("", tr.lit("Auto Column")),
+                KeyHint::new("Up/Down", tr.lit("Choose")),
+                KeyHint::new("Enter", tr.lit("Show")),
+                KeyHint::new("Esc", tr.lit("Cancel")),
+            ];
+        }
+        vec![
+            KeyHint::new("", tr.lit("Group company")),
+            KeyHint::new("1 / 2 / 3", tr.lit("Report")),
+            KeyHint::new("J / K", tr.lit("Move")),
+            KeyHint::new("Alt+N", tr.lit("Auto Column")),
+            KeyHint::new("Ctrl+E", tr.lit("Export to CSV")),
+            KeyHint::new("Ctrl+Shift+E", tr.lit("Export to Excel")),
+            KeyHint::new("Ctrl+P", tr.lit("Print")),
+            KeyHint::new("Esc", tr.lit("Back")),
+        ]
+    }
+
+    fn cursor_label(&self, _ctx: &AppCtx) -> Option<String> {
+        match self.shown.as_ref()? {
+            Shown::Table { rows, .. } => rows.get(self.selected)?.first().cloned(),
+            Shown::Refused(_) => None,
+        }
+    }
+
+    fn ui(&mut self, ui: &mut egui::Ui, _ctx: &mut AppCtx) -> ScreenAction {
+        self.collect();
+        if self.export.is_some() {
+            crate::ui::skeleton::poll_repaint(ui.ctx());
+        }
+        let keyed = self.take_keys(ui);
+        let drawn = self.draw(ui);
+        match keyed.or(drawn) {
+            None => ScreenAction::Stay,
+            Some(Act::Show(kind)) => {
+                self.show(kind);
+                ScreenAction::Stay
+            }
+            Some(Act::OpenAuto) => {
+                self.auto = Some(usize::from(self.layout == MemberLayout::ByMember));
+                ScreenAction::Stay
+            }
+            Some(Act::Export(format)) => {
+                self.export(format);
+                ScreenAction::Stay
+            }
+            Some(Act::Print) => {
+                self.export(ExportFormat::Pdf);
+                ScreenAction::Stay
+            }
+            Some(Act::Leave) => self.back(),
+        }
+    }
+}

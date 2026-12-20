@@ -799,7 +799,8 @@ impl Shell {
         };
         let mut shell = match crate::recent::load(&dir) {
             Ok(entries) if !entries.is_empty() => Self::new(Box::new(
-                crate::screens::start::StartScreen::new(dir.clone(), entries),
+                crate::screens::start::StartScreen::new(dir.clone(), entries)
+                    .with_group_folder(crate::recent::data_folder()),
             )),
             Ok(_) | Err(_) => Self::new(Box::new(
                 SetupScreen::default().with_recent_dir(dir.clone()),

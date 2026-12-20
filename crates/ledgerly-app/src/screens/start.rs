@@ -8,7 +8,7 @@ use std::sync::mpsc::{Receiver, TryRecvError};
 
 use egui::{Key, Modifiers, Rect, RichText, Sense, vec2};
 
-use crate::recent::{self, RecentCompany};
+use crate::recent::{self, GroupListing, RecentCompany};
 use crate::shell::navigate::{self, IMPORT_KEY};
 use crate::shell::{GatewayScreen, KeyHint, spawn_file_job};
 use crate::theme::{RADIUS_S, TEXT_BODY, TEXT_H1, TEXT_META};
@@ -32,6 +32,16 @@ enum Want {
     Join,
     /// Go back to the open company (the F3 switch).
     Back,
+    /// Create a group company.
+    CreateGroup,
+    /// Alter the selected group company.
+    AlterGroup,
+    /// Ask whether to delete the selected group company.
+    AskDelete,
+    /// Delete the group company that was asked about.
+    ConfirmDelete,
+    /// Leave the question without deleting.
+    KeepGroup,
 }
 
 /// The Start screen.
@@ -54,6 +64,14 @@ pub struct StartScreen {
     folder: Option<PathBuf>,
     /// The row of the company open now, in the switch: drawn with a check.
     open_now: Option<usize>,
+    /// The group companies in the data folder, listed under the companies (round s108).
+    groups: Vec<GroupListing>,
+    /// The data folder the groups are listed from and written to.
+    group_folder: Option<PathBuf>,
+    /// The group file that is being deleted on a file job.
+    deleting: Option<Receiver<Result<(), String>>>,
+    /// Asked whether to delete the selected group company.
+    asking: bool,
 }
 
 impl std::fmt::Debug for StartScreen {
@@ -83,7 +101,38 @@ impl StartScreen {
             switching: false,
             folder: None,
             open_now: None,
+            groups: Vec::new(),
+            group_folder: None,
+            deleting: None,
+            asking: false,
         }
+    }
+
+    /// The same screen listing the group companies in `folder` under the companies.
+    #[must_use]
+    pub fn with_group_folder(mut self, folder: Option<PathBuf>) -> Self {
+        self.groups = recent::group_list(folder.as_deref());
+        self.group_folder = folder;
+        self
+    }
+
+    /// The names of the group companies listed, top first.
+    #[must_use]
+    pub fn group_names(&self) -> Vec<String> {
+        self.groups.iter().map(|g| g.name.clone()).collect()
+    }
+
+    /// The group row the keyboard is on, when it is on one.
+    fn selected_group(&self) -> Option<&GroupListing> {
+        self.selected
+            .checked_sub(self.entries.len())
+            .and_then(|i| self.groups.get(i))
+    }
+
+    /// Whether a group company row is selected.
+    #[must_use]
+    pub fn group_selected(&self) -> bool {
+        self.selected_group().is_some()
     }
 
     /// The same screen as the company switch (F3): titled "Switch company", the open company
@@ -147,7 +196,11 @@ impl StartScreen {
 
     /// Moves the selection by `delta` rows and stays inside the list.
     pub fn move_by(&mut self, delta: isize) {
-        let last = self.entries.len().saturating_sub(1);
+        let last = self
+            .entries
+            .len()
+            .saturating_add(self.groups.len())
+            .saturating_sub(1);
         self.selected = self.selected.saturating_add_signed(delta).min(last);
     }
 
@@ -175,6 +228,90 @@ impl StartScreen {
     pub fn open_selected(&mut self) {
         if let Some(entry) = self.entries.get(self.selected) {
             self.open_path(entry.path.clone());
+        }
+    }
+
+    /// Opens the selected group company's reports, when a group row is selected and can be read.
+    fn open_group(&self) -> Option<ScreenAction> {
+        let group = self.selected_group().filter(|g| g.readable)?;
+        Some(ScreenAction::Replace(Box::new(
+            crate::screens::group_company::GroupReportScreen::new(
+                group.path.clone(),
+                self.dir.clone(),
+                self.group_folder.clone(),
+            ),
+        )))
+    }
+
+    /// The form for a new group company, or for the selected one.
+    fn group_form(&mut self, alter: bool) -> ScreenAction {
+        let companies = crate::screens::group_company::companies_for_group(
+            &self.dir,
+            self.group_folder.as_deref(),
+        );
+        let (dir, folder) = (self.dir.clone(), self.group_folder.clone());
+        if !alter {
+            return ScreenAction::Replace(Box::new(
+                crate::screens::group_company::GroupFormScreen::create(dir, folder, &companies),
+            ));
+        }
+        let Some(listing) = self.selected_group().filter(|g| g.readable) else {
+            self.notice = Some(crate::i18n::lit(
+                "This file could not be read as a group company.",
+            ));
+            return ScreenAction::Stay;
+        };
+        match ledgerly_api::GroupCompany::load(&listing.path) {
+            Ok(group) => ScreenAction::Replace(Box::new(
+                crate::screens::group_company::GroupFormScreen::alter(
+                    dir,
+                    folder,
+                    listing.path.clone(),
+                    &group,
+                    &companies,
+                ),
+            )),
+            Err(why) => {
+                self.notice = Some(why.to_string());
+                ScreenAction::Stay
+            }
+        }
+    }
+
+    /// Deletes the selected group file on a file job. Only the group file goes; its members are
+    /// not opened.
+    fn delete_group(&mut self) {
+        self.asking = false;
+        let Some(path) = self.selected_group().map(|g| g.path.clone()) else {
+            return;
+        };
+        match spawn_file_job(move || {
+            ledgerly_api::GroupCompany::delete(&path).map_err(|e| e.to_string())
+        }) {
+            Ok(rx) => self.deleting = Some(rx),
+            Err(why) => self.notice = Some(why),
+        }
+    }
+
+    /// The answer of the delete job: the picker again, listing the groups that are left.
+    fn deleted(&mut self) -> Option<ScreenAction> {
+        let answer = match self.deleting.as_ref()?.try_recv() {
+            Ok(answer) => answer,
+            Err(TryRecvError::Empty) => return None,
+            Err(TryRecvError::Disconnected) => Err(crate::i18n::lit(
+                "The group company could not be deleted; try again.",
+            )),
+        };
+        self.deleting = None;
+        match answer {
+            Ok(()) => Some(ScreenAction::Replace(Box::new(start_again(
+                &self.dir,
+                self.group_folder.as_deref(),
+            )))),
+            Err(why) => {
+                self.notice = Some(why);
+                None
+            }
         }
     }
 
@@ -208,7 +345,27 @@ impl StartScreen {
     }
 
     fn take_keys(&mut self, ui: &egui::Ui) -> Option<Want> {
+        let groups_on = !self.switching && self.group_folder.is_some();
+        let on_group = self.group_selected();
+        let asking = self.asking;
         ui.input_mut(|i| {
+            if asking {
+                if i.consume_key(Modifiers::NONE, Key::Enter) {
+                    return Some(Want::ConfirmDelete);
+                }
+                return i
+                    .consume_key(Modifiers::NONE, Key::Escape)
+                    .then_some(Want::KeepGroup);
+            }
+            if groups_on && i.consume_key(Modifiers::COMMAND | Modifiers::SHIFT, Key::N) {
+                return Some(Want::CreateGroup);
+            }
+            if on_group && i.consume_key(Modifiers::COMMAND, Key::Enter) {
+                return Some(Want::AlterGroup);
+            }
+            if on_group && i.consume_key(Modifiers::ALT, Key::D) {
+                return Some(Want::AskDelete);
+            }
             if i.consume_key(Modifiers::COMMAND, Key::N) {
                 return Some(Want::Create);
             }
@@ -286,6 +443,133 @@ impl StartScreen {
                 want = Some(Want::Open);
             }
         }
+        want
+    }
+
+    /// The group company rows, under the companies. A double click asks to open the row.
+    fn draw_group_rows(&mut self, ui: &mut egui::Ui) -> Option<Want> {
+        let t = tokens(ui);
+        let mut want = None;
+        let first = self.entries.len();
+        for (j, g) in self.groups.iter().enumerate() {
+            let (rect, response) =
+                ui.allocate_exact_size(vec2(ui.available_width(), 52.0), Sense::click());
+            if first.saturating_add(j) == self.selected {
+                ui.painter().rect_filled(rect, RADIUS_S, t.accent_soft);
+            }
+            let left = rect.min + vec2(10.0, 6.0);
+            ui.painter().text(
+                left,
+                egui::Align2::LEFT_TOP,
+                &g.name,
+                bold_font(ui, TEXT_BODY),
+                t.text,
+            );
+            ui.painter().text(
+                left + vec2(0.0, 20.0),
+                egui::Align2::LEFT_TOP,
+                &g.detail,
+                egui::FontId::proportional(TEXT_META),
+                t.text_3,
+            );
+            if response.clicked() {
+                self.selected = first.saturating_add(j);
+            }
+            if response.double_clicked() {
+                self.selected = first.saturating_add(j);
+                want = Some(Want::Open);
+            }
+        }
+        want
+    }
+
+    /// The question before a group company is deleted: the members are not touched.
+    fn draw_delete_question(&self, ui: &mut egui::Ui) -> Option<Want> {
+        let mut want = None;
+        let name = self
+            .selected_group()
+            .map(|g| g.name.clone())
+            .unwrap_or_default();
+        crate::ui::note::note(
+            ui,
+            crate::ui::note::NoteKind::Bad,
+            &crate::i18n::lit("Delete this group company?"),
+        );
+        ui.label(RichText::new(name).font(bold_font(ui, TEXT_BODY)));
+        para(
+            ui,
+            &crate::i18n::lit(
+                "Only the group file is deleted. Its member companies are not touched.",
+            ),
+            TEXT_BODY,
+            tokens(ui).text,
+        );
+        ui.add_space(8.0);
+        ui.horizontal(|ui| {
+            if button(
+                ui,
+                &crate::i18n::lit("Delete"),
+                Some("Enter"),
+                ButtonKind::Danger,
+            )
+            .clicked()
+            {
+                want = Some(Want::ConfirmDelete);
+            }
+            if button(
+                ui,
+                &crate::i18n::lit("Cancel"),
+                Some("Esc"),
+                ButtonKind::Secondary,
+            )
+            .clicked()
+            {
+                want = Some(Want::KeepGroup);
+            }
+        });
+        want
+    }
+
+    /// The buttons of the group companies: create, and alter and delete on a group row.
+    fn draw_group_buttons(&self, ui: &mut egui::Ui) -> Option<Want> {
+        let mut want = None;
+        if self.switching || self.group_folder.is_none() {
+            return want;
+        }
+        ui.horizontal(|ui| {
+            if button(
+                ui,
+                &crate::i18n::lit("Create group company"),
+                Some("Ctrl+Shift+N"),
+                ButtonKind::Secondary,
+            )
+            .clicked()
+            {
+                want = Some(Want::CreateGroup);
+            }
+            if self.group_selected() {
+                if button(
+                    ui,
+                    &crate::i18n::lit("Alter group"),
+                    Some("Ctrl+Enter"),
+                    ButtonKind::Secondary,
+                )
+                .clicked()
+                {
+                    want = Some(Want::AlterGroup);
+                }
+                if button(
+                    ui,
+                    &crate::i18n::lit("Delete group"),
+                    Some("Alt+D"),
+                    ButtonKind::Secondary,
+                )
+                .clicked()
+                {
+                    want = Some(Want::AskDelete);
+                }
+            }
+        });
         want
     }
 
@@ -388,7 +672,7 @@ impl StartScreen {
                         );
                         ui.add_space(6.0);
                     }
-                    if self.entries.is_empty() {
+                    if self.entries.is_empty() && self.groups.is_empty() {
                         let none = crate::i18n::lit("There is no other company yet.");
                         para(ui, &none, TEXT_BODY, t.text);
                     } else {
@@ -396,10 +680,23 @@ impl StartScreen {
                         if let Some(w) = self.draw_rows(ui) {
                             want = Some(w);
                         }
+                        if let Some(w) = self.draw_group_rows(ui) {
+                            want = Some(w);
+                        }
                     }
                     ui.add_space(12.0);
-                    if let Some(w) = self.draw_buttons(ui) {
-                        want = Some(w);
+                    if self.asking {
+                        if let Some(w) = self.draw_delete_question(ui) {
+                            want = Some(w);
+                        }
+                    } else {
+                        if let Some(w) = self.draw_buttons(ui) {
+                            want = Some(w);
+                        }
+                        ui.add_space(6.0);
+                        if let Some(w) = self.draw_group_buttons(ui) {
+                            want = Some(w);
+                        }
                     }
                     ui.add_space(12.0);
                     if crate::screens::lan::join_line(ui) {
@@ -414,6 +711,15 @@ impl StartScreen {
         });
         want
     }
+}
+
+/// The picker listed again, after a group company was made, altered or deleted, or when its
+/// reports are left: the companies of the list in `dir` and the group companies in `folder`.
+#[must_use]
+pub fn start_again(dir: &std::path::Path, folder: Option<&std::path::Path>) -> StartScreen {
+    let entries = recent::load(dir).unwrap_or_default();
+    StartScreen::new(dir.to_path_buf(), entries)
+        .with_group_folder(folder.map(std::path::Path::to_path_buf))
 }
 
 /// The column heads of the company list.
@@ -479,14 +785,29 @@ impl Screen for StartScreen {
                 KeyHint::new("Esc", tr.lit("Back")),
             ];
         }
-        vec![
+        if self.asking {
+            return vec![
+                KeyHint::new("", tr.lit("Delete group")),
+                KeyHint::new("Enter", tr.lit("Delete")),
+                KeyHint::new("Esc", tr.lit("Cancel")),
+            ];
+        }
+        let mut hints = vec![
             KeyHint::new("", "Start"),
             KeyHint::new("J / K", "Move"),
             KeyHint::new("Enter", "Open"),
             KeyHint::new("Ctrl+N", "Create"),
-            KeyHint::new("Ctrl+J", tr.t("lan.join.key")),
-            KeyHint::new("Esc", "Quit"),
-        ]
+        ];
+        if self.group_folder.is_some() {
+            hints.push(KeyHint::new("Ctrl+Shift+N", tr.lit("Create group company")));
+        }
+        if self.group_selected() {
+            hints.push(KeyHint::new("Ctrl+Enter", tr.lit("Alter group")));
+            hints.push(KeyHint::new("Alt+D", tr.lit("Delete group")));
+        }
+        hints.push(KeyHint::new("Ctrl+J", tr.t("lan.join.key")));
+        hints.push(KeyHint::new("Esc", "Quit"));
+        hints
     }
 
     fn opening_company(&self) -> bool {
@@ -494,11 +815,17 @@ impl Screen for StartScreen {
     }
 
     fn cursor_label(&self, _ctx: &AppCtx) -> Option<String> {
-        self.entries.get(self.selected).map(|c| c.name.clone())
+        self.entries
+            .get(self.selected)
+            .map(|c| c.name.clone())
+            .or_else(|| self.selected_group().map(|g| g.name.clone()))
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, ctx: &mut AppCtx) -> ScreenAction {
         self.collect(ctx);
+        if let Some(action) = self.deleted() {
+            return action;
+        }
         if std::mem::take(&mut self.opened) {
             return ScreenAction::Replace(Box::new(GatewayScreen::new()));
         }
@@ -520,7 +847,30 @@ impl Screen for StartScreen {
         match keyed.or(drawn) {
             None => ScreenAction::Stay,
             Some(Want::Open) => {
+                if let Some(action) = self.open_group() {
+                    return action;
+                }
+                if self.group_selected() {
+                    self.notice = Some(crate::i18n::lit(
+                        "This file could not be read as a group company.",
+                    ));
+                    return ScreenAction::Stay;
+                }
                 self.open_selected();
+                ScreenAction::Stay
+            }
+            Some(Want::CreateGroup) => self.group_form(false),
+            Some(Want::AlterGroup) => self.group_form(true),
+            Some(Want::AskDelete) => {
+                self.asking = self.group_selected();
+                ScreenAction::Stay
+            }
+            Some(Want::ConfirmDelete) => {
+                self.delete_group();
+                ScreenAction::Stay
+            }
+            Some(Want::KeepGroup) => {
+                self.asking = false;
                 ScreenAction::Stay
             }
             Some(Want::Create) => {

@@ -1,0 +1,345 @@
+//! Round s108: group companies on the screens, driven by keys. A group is made in the form, opened
+//! from the picker, shown as its Balance Sheet, and its Member Companies columns are checked
+//! against each member's own report; a member that cannot be opened is named.
+//!
+//! Sources, read 2026-12-21: help.tallysolutions.com/tally-prime/tally-company/group-company-tally/
+//! (a group company is two or more companies; Auto Column offers Member Companies on the Trial
+//! Balance, Balance Sheet and Profit & Loss A/c). Every expected value below is derived by hand in
+//! its test from the members' own reports; none is copied from the group's output.
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::indexing_slicing,
+    reason = "test code: rule B2 lets tests unwrap and panic"
+)]
+
+use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
+
+use egui::{Context, Event, Key, Modifiers, RawInput};
+use ledgerly_api::{
+    Api, Cell, ColumnSpec, Detail, GROUP_BETWEEN_NOTE, GroupCompany, Report, ReportFilter,
+    ReportKind, ReportParams,
+};
+use ledgerly_app::recent;
+use ledgerly_app::screens::group_company::{GroupReportScreen, Shown};
+use ledgerly_app::screens::start::StartScreen;
+use ledgerly_app::theme::{self, ThemeKind};
+use ledgerly_app::ui::format;
+use ledgerly_app::{AppCtx, Screen, ScreenAction};
+use ledgerly_core::{Clock, FinancialYear};
+use ledgerly_model::Scenario;
+use time::OffsetDateTime;
+
+/// A key press with `modifiers`.
+fn press(key: Key, modifiers: Modifiers) -> Event {
+    Event::Key {
+        key,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers,
+    }
+}
+
+/// One frame of `screen` with `events`, and what it asked for.
+fn frame(screen: &mut dyn Screen, ctx: &Context, events: Vec<Event>) -> ScreenAction {
+    let mut app = AppCtx::default();
+    let input = RawInput {
+        events,
+        ..RawInput::default()
+    };
+    let mut action = ScreenAction::Stay;
+    let out = ctx.run_ui(input, |ui| {
+        action = screen.ui(ui, &mut app);
+    });
+    out.drop_without_applying_deltas();
+    action
+}
+
+fn new_ctx() -> Context {
+    let ctx = Context::default();
+    theme::apply(&ctx, ThemeKind::Light);
+    ctx
+}
+
+/// The two member companies in `dir`: the sample company and an empty one of another name, both
+/// with the same books beginning. Returns their files and the day the books begin.
+fn members(dir: &Path) -> ([PathBuf; 2], time::Date) {
+    let first = dir.join("first.ledgerly");
+    let second = dir.join("second.ledgerly");
+    let clock = Clock::Fixed(OffsetDateTime::UNIX_EPOCH);
+    drop(ledgerly_sample::create(&first, clock).unwrap());
+    let own = ledgerly_api::peek_company(&first).unwrap();
+    let other = ledgerly_model::Company {
+        name: "Second Test Traders".to_owned(),
+        ..own.clone()
+    };
+    drop(Api::create_company(&second, &other, clock).unwrap());
+    ([first, second], own.books_begin)
+}
+
+fn typed(date: time::Date) -> String {
+    format!(
+        "{:02}-{:02}-{}",
+        date.day(),
+        u8::from(date.month()),
+        date.year()
+    )
+}
+
+/// The group of the two members, written in `folder`.
+fn saved_group(folder: &Path, files: &[PathBuf; 2], from: time::Date) -> (GroupCompany, PathBuf) {
+    let group = GroupCompany::new("Test Group", files, from).unwrap();
+    let file = folder.join(format!("Test Group.{}", ledgerly_api::GROUP_FILE_EXTENSION));
+    group.save(&file).unwrap();
+    (group, file)
+}
+
+fn params(kind: ReportKind, from: time::Date) -> ReportParams {
+    let period = FinancialYear::containing(from).unwrap().period().unwrap();
+    ReportParams {
+        kind,
+        period,
+        as_of: period.to(),
+        scenario: Scenario::Actual,
+        detail: Detail::Detailed,
+        columns: ColumnSpec::Single,
+        filter: ReportFilter::default(),
+        exceptions_only: false,
+    }
+}
+
+fn own_report(file: &Path, kind: ReportKind, from: time::Date) -> Report {
+    let api = Api::open(file).unwrap();
+    match api.report(&params(kind, from)).unwrap() {
+        ledgerly_core::Outcome::Value(report) => report,
+        ledgerly_core::Outcome::Unsupported(u) => panic!("member refused: {}", u.reason),
+    }
+}
+
+/// The text a report screen shows for `cell`, for the cells a member's own trial balance has.
+fn shown_text(cell: &Cell) -> String {
+    match cell {
+        Cell::Amount(amount) => format::balance(*amount),
+        Cell::Empty => String::new(),
+        Cell::Signed(_)
+        | Cell::Qty(_)
+        | Cell::Text(_)
+        | Cell::Date(_)
+        | Cell::Provisional { .. }
+        | Cell::Unsupported(_) => panic!("a trial balance holds amounts and empty cells"),
+    }
+}
+
+/// The table on screen once the report is in: heads, rows, totals and notes.
+fn table(screen: &GroupReportScreen) -> (Vec<String>, Vec<Vec<String>>, Vec<String>, Vec<String>) {
+    match screen.shown() {
+        Some(Shown::Table {
+            heads,
+            rows,
+            totals,
+            notes,
+            ..
+        }) => (heads.clone(), rows.clone(), totals.clone(), notes.clone()),
+        Some(Shown::Refused(why)) => panic!("refused: {why}"),
+        None => panic!("no report yet"),
+    }
+}
+
+/// Waits for the report job, so the screen shows the answer.
+fn settled(screen: &mut GroupReportScreen, ctx: &Context) {
+    let start = Instant::now();
+    loop {
+        let _ = frame(screen, ctx, Vec::new());
+        if !screen.busy() && screen.shown().is_some() {
+            return;
+        }
+        assert!(
+            start.elapsed() < Duration::from_secs(30),
+            "the report did not come"
+        );
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
+#[test]
+fn a_group_is_made_with_keys_and_its_balance_sheet_is_opened() {
+    // derived: the group's Balance Sheet is the sum of its members' own Balance Sheets; the second
+    // member is an empty company, so each of the group's Liabilities and Assets totals is the
+    // first member's own total plus nothing, and the note that balances between members are not
+    // removed is on the report.
+    let data = tempfile::tempdir().unwrap();
+    let config = tempfile::tempdir().unwrap();
+    let (files, from) = members(data.path());
+    let ctx = new_ctx();
+    let listed = recent::switch_list(Some(data.path()), Vec::new());
+    let mut start = StartScreen::new(config.path().to_path_buf(), listed)
+        .with_group_folder(Some(data.path().to_path_buf()));
+    assert!(start.group_names().is_empty());
+    let ctrl_shift = Modifiers::COMMAND | Modifiers::SHIFT;
+    let ScreenAction::Replace(mut form) = frame(&mut start, &ctx, vec![press(Key::N, ctrl_shift)])
+    else {
+        panic!("Ctrl+Shift+N opens the form");
+    };
+    let _ = frame(form.as_mut(), &ctx, Vec::new());
+    let _ = frame(
+        form.as_mut(),
+        &ctx,
+        vec![Event::Text("Test Group".to_owned())],
+    );
+    let _ = frame(form.as_mut(), &ctx, vec![press(Key::Tab, Modifiers::NONE)]);
+    let _ = frame(form.as_mut(), &ctx, Vec::new());
+    let _ = frame(form.as_mut(), &ctx, vec![Event::Text(typed(from))]);
+    let _ = frame(form.as_mut(), &ctx, vec![press(Key::Tab, Modifiers::NONE)]);
+    let _ = frame(form.as_mut(), &ctx, Vec::new());
+    for key in [Key::Space, Key::J, Key::Space] {
+        let _ = frame(form.as_mut(), &ctx, vec![press(key, Modifiers::NONE)]);
+    }
+    let _ = frame(form.as_mut(), &ctx, vec![press(Key::S, Modifiers::COMMAND)]);
+    let file = data
+        .path()
+        .join(format!("Test Group.{}", ledgerly_api::GROUP_FILE_EXTENSION));
+    let begun = Instant::now();
+    let mut again = loop {
+        match frame(form.as_mut(), &ctx, Vec::new()) {
+            ScreenAction::Replace(screen) => break screen,
+            ScreenAction::Stay | ScreenAction::Push(_) | ScreenAction::Pop => {
+                assert!(
+                    begun.elapsed() < Duration::from_secs(30),
+                    "the group was not saved"
+                );
+                std::thread::sleep(Duration::from_millis(5));
+            }
+        }
+    };
+    assert!(file.is_file(), "the group file is in the data folder");
+    assert_eq!(GroupCompany::load(&file).unwrap().members.len(), 2);
+    assert!(
+        matches!(frame(again.as_mut(), &ctx, Vec::new()), ScreenAction::Stay),
+        "the picker is drawn again"
+    );
+    // The picker lists the group; Enter opens it, and 2 shows its Balance Sheet.
+    let listing = recent::group_list(Some(data.path()));
+    assert_eq!(listing.len(), 1);
+    assert_eq!(listing[0].name, "Test Group");
+    let mut picker = StartScreen::new(config.path().to_path_buf(), Vec::new())
+        .with_group_folder(Some(data.path().to_path_buf()));
+    assert_eq!(picker.group_names(), ["Test Group"]);
+    let ScreenAction::Replace(mut opened) =
+        frame(&mut picker, &ctx, vec![press(Key::Enter, Modifiers::NONE)])
+    else {
+        panic!("Enter opens the group");
+    };
+    let _ = frame(
+        opened.as_mut(),
+        &ctx,
+        vec![press(Key::Num2, Modifiers::NONE)],
+    );
+    let mut report = GroupReportScreen::new(file, config.path().to_path_buf(), None);
+    let _ = frame(&mut report, &ctx, vec![press(Key::Num2, Modifiers::NONE)]);
+    settled(&mut report, &ctx);
+    assert_eq!(report.report_title(), "Balance Sheet");
+    let (heads, _rows, totals, notes) = table(&report);
+    assert_eq!(heads[0], "Particulars");
+    assert!(notes.iter().any(|n| n == GROUP_BETWEEN_NOTE));
+    let own = own_report(&files[0], ReportKind::BalanceSheet, from);
+    let first: Vec<String> = own.totals.iter().map(shown_text).collect();
+    assert_eq!(
+        totals[1..],
+        first[..],
+        "the empty member adds nothing to the totals"
+    );
+}
+
+#[test]
+fn alt_n_to_member_companies_shows_a_column_set_for_each_member() {
+    // derived: with Member Companies the Trial Balance has, for each member and then for the
+    // group, the columns of one member's own report, and each member's columns are that member's
+    // own Trial Balance cell for cell (a row the member lacks shows nothing).
+    let data = tempfile::tempdir().unwrap();
+    let (files, from) = members(data.path());
+    let (_group, file) = saved_group(data.path(), &files, from);
+    let ctx = new_ctx();
+    let mut screen = GroupReportScreen::new(file, data.path().to_path_buf(), None);
+    settled(&mut screen, &ctx);
+    assert!(!screen.shows_member_columns());
+    let _ = frame(&mut screen, &ctx, vec![press(Key::N, Modifiers::ALT)]);
+    assert!(screen.auto_column_list_open());
+    let _ = frame(
+        &mut screen,
+        &ctx,
+        vec![press(Key::ArrowDown, Modifiers::NONE)],
+    );
+    let _ = frame(&mut screen, &ctx, vec![press(Key::Enter, Modifiers::NONE)]);
+    assert!(!screen.auto_column_list_open());
+    settled(&mut screen, &ctx);
+    assert!(screen.shows_member_columns());
+    let (heads, rows, totals, _notes) = table(&screen);
+    assert_eq!(
+        heads.len(),
+        1 + 3 * 2,
+        "a label, then Debit and Credit for two members and the total"
+    );
+    assert!(heads[1].contains("Debit") && heads[2].contains("Credit"));
+    for (index, path) in files.iter().enumerate() {
+        let own = own_report(path, ReportKind::TrialBalance, from);
+        for row in &rows {
+            let label = row[0].trim_start();
+            let expected: Vec<String> = own.rows.iter().find(|r| r.label == label).map_or_else(
+                || vec![String::new(); 2],
+                |r| r.cells.iter().map(shown_text).collect(),
+            );
+            assert_eq!(
+                row[1 + index * 2..3 + index * 2],
+                expected[..],
+                "{label} for member {index}"
+            );
+        }
+        let own_totals: Vec<String> = own.totals.iter().map(shown_text).collect();
+        assert_eq!(totals[1 + index * 2..3 + index * 2], own_totals[..]);
+    }
+}
+
+#[test]
+fn a_member_that_is_missing_is_named_and_no_report_is_shown() {
+    // derived: the group needs both members' books, so with one file gone the screen shows the
+    // refusal naming that member and draws no table.
+    let data = tempfile::tempdir().unwrap();
+    let (files, from) = members(data.path());
+    let (_group, file) = saved_group(data.path(), &files, from);
+    std::fs::remove_file(&files[1]).unwrap();
+    let ctx = new_ctx();
+    let mut screen = GroupReportScreen::new(file, data.path().to_path_buf(), None);
+    settled(&mut screen, &ctx);
+    match screen.shown() {
+        Some(Shown::Refused(why)) => assert!(why.contains("Second Test Traders"), "{why}"),
+        Some(Shown::Table { .. }) | None => panic!("a table is shown with a member missing"),
+    }
+}
+
+#[test]
+fn print_is_refused_in_words_and_nothing_is_written() {
+    // derived: Ctrl+P on a group's report says in words that it is not printed; nothing is written.
+    let data = tempfile::tempdir().unwrap();
+    let (files, from) = members(data.path());
+    let (_group, file) = saved_group(data.path(), &files, from);
+    let file_after = file.clone();
+    let ctx = new_ctx();
+    let mut screen = GroupReportScreen::new(file, data.path().to_path_buf(), None);
+    settled(&mut screen, &ctx);
+    let _ = frame(&mut screen, &ctx, vec![press(Key::P, Modifiers::COMMAND)]);
+    let start = Instant::now();
+    while screen.notice_text().is_none() {
+        let _ = frame(&mut screen, &ctx, Vec::new());
+        assert!(
+            start.elapsed() < Duration::from_secs(30),
+            "no answer to Ctrl+P"
+        );
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    let said = screen.notice_text().unwrap();
+    assert!(said.contains("not printed"), "{said}");
+    assert!(GroupCompany::load(&file_after).is_ok());
+}
