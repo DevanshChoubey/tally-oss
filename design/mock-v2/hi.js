@@ -3037,6 +3037,7 @@ window.HI={
 "With GST in it": "जीएसटी सहित",
 "Tax on an advance with GST in it is not worked out. Pay the advance without the GST, or deduct by hand.": "जीएसटी सहित अग्रिम पर कर नहीं निकाला जाता। अग्रिम जीएसटी के बिना दें, या हाथ से काटें।",
 "Tax is deducted when the advance is paid. The bill that uses it is taxed only on the part the advance did not cover.": "कर अग्रिम चुकाते समय कटता है। उसे उपयोग करने वाले बिल पर कर केवल उस हिस्से पर लगता है जो अग्रिम से नहीं चुकाया गया।",
+"Advance ADV-1 is still open and is not set against this bill": "अग्रिम ADV-1 अभी खुला है और इस बिल पर नहीं लगाया गया",
 "Paid by advance ADV-1, tax already deducted": "अग्रिम ADV-1 से चुकाया, कर पहले कट चुका",
 "Not taxable": "कर योग्य नहीं",
 "A state name or its two-digit code.": "राज्य का नाम या उसका दो अंकों का कोड।",

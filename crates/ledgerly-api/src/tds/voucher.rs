@@ -39,7 +39,7 @@ mod cover;
 
 pub use advance::{ADVANCE_TDS_KEY, AdvanceTds, stored_advance_tds};
 use advance::{advance_amount, shape_of};
-use cover::{credit_book, net_of_cover, shift_credit};
+use cover::{credit_book, settle, shift_credit};
 
 use super::TaxKind;
 use super::masters::{GoodsCertificate, ReceiptCollection, TcsLedgerRole, TdsLedgerRole};
@@ -539,6 +539,7 @@ fn non_resident_working(
             status: DeductionStatus::Deducted,
             non_resident: Some(w),
             advance_cover: Vec::new(),
+            open_advances: Vec::new(),
         })
     }))
 }
@@ -597,7 +598,7 @@ impl Api {
             Outcome::Value(None) => return Ok(Outcome::Value(None)),
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
         };
-        let book = match credit_book(&books, &roles, voucher, &shape)? {
+        let mut book = match credit_book(&books, &roles, voucher, &shape)? {
             Outcome::Value(b) => b,
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
         };
@@ -664,19 +665,14 @@ impl Api {
             pan_furnished,
             certificate,
             amount: shape.base,
-            earlier: book.earlier,
+            earlier: std::mem::take(&mut book.earlier),
             buyer: deductor.buyer_years.get(&year.start.year()).copied(),
             bank_payer: deductor.bank,
             senior_citizen,
             non_filer: non_filer_years.get(&year.start.year()).copied(),
         };
         match deduct_tds(&input)? {
-            Outcome::Value(w) => Ok(Outcome::Value(Some(net_of_cover(
-                w,
-                shape.base,
-                book.taxed_cover,
-                book.cover,
-            )?))),
+            Outcome::Value(w) => Ok(settle(voucher, &input, w, book)?.map(Some)),
             Outcome::Unsupported(u) => Ok(Outcome::Unsupported(u)),
         }
     }

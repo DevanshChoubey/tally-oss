@@ -23,6 +23,7 @@ use std::collections::BTreeSet;
 use ledgerly_core::{Date, DrCr, FinancialYear, LedgerId, Outcome, VoucherId};
 use ledgerly_model::{Books, Voucher};
 
+use super::cover::{advance_in_use_reason, bills_using};
 use super::{
     Stripped, TCS_WORKING_KEY, TDS_WORKING_KEY, books_or, counts, is_receipt, shape_of,
     stored_advance_tds, stored_tcs_working, stored_tds_working, strip_duty_lines, tcs_shape,
@@ -165,6 +166,10 @@ impl Api {
         stored: &Voucher,
         altered: &Voucher,
     ) -> Result<Option<String>, ApiError> {
+        let users = bills_using(books, stored);
+        if !users.is_empty() {
+            return Ok(Some(advance_in_use_reason(stored, &users)));
+        }
         let tds = self.tds_ledger_roles()?;
         let tcs = self.tcs_ledger_roles()?;
         // Only a voucher that deducted or collected tax can have been paid for, and only one

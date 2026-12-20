@@ -140,6 +140,17 @@ pub struct AdvanceCover {
     pub taxed: bool,
 }
 
+/// An advance still open that a bill is not set against (round s98).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OpenAdvance {
+    /// The advance payment voucher.
+    pub voucher: String,
+    /// The advance's bill reference.
+    pub name: String,
+    /// What of the advance no bill has used.
+    pub amount: Paise,
+}
+
 /// The engine's working for one voucher; stored with the voucher.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TdsWorking {
@@ -180,6 +191,11 @@ pub struct TdsWorking {
     /// then left out of the stored text.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub advance_cover: Vec<AdvanceCover>,
+    /// Advances of the party that are still open and that this bill is not set against (round
+    /// s98): each is counted as a sum of its own. Empty otherwise, and then left out of the
+    /// stored text.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub open_advances: Vec<OpenAdvance>,
 }
 
 /// s.206AB and s.206CCA were omitted by the Finance Act 2025 from this date.
@@ -368,6 +384,7 @@ pub fn deduct_tds(input: &TdsInput) -> Result<Outcome<TdsWorking>, TdsError> {
             status,
             non_resident: None,
             advance_cover: Vec::new(),
+            open_advances: Vec::new(),
         })
     };
 

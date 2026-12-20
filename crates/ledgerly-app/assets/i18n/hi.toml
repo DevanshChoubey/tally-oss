@@ -4517,3 +4517,4 @@ name = "हिन्दी"
 "voucher.advtds.missing_shut" = "इस अग्रिम के टीडीएस उत्तर नहीं हैं। देने के लिए Alt+J दबाएँ; तब तक पार्टी को देय राशि से अधिक का भुगतान सहेजा नहीं जा सकता।"  # unsourced
 "voucher.tds.covered_taxed" = "अग्रिम {name} से चुकाया, कर पहले कट चुका"  # unsourced
 "voucher.tds.covered_untaxed" = "अग्रिम {name} से चुकाया, उस पर कर नहीं कटा"  # unsourced
+"voucher.tds.advance_open" = "अग्रिम {name} अभी खुला है और इस बिल पर नहीं लगाया गया"  # unsourced

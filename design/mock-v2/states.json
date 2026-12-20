@@ -1778,11 +1778,18 @@
    "description": "A contractor's bill of 80,000.00 set against the advance ADV-1 of 50,000.00 (tax of 1,000.00 deducted when it was paid) and 30,000.00 new: Alt+T shows the part the advance paid, and the tax only on the rest, 2% of 30,000.00 = 600.00. The advance and the rest add up to 1,600.00, 2% of 80,000.00."
   },
   {
+   "id": "journal.tds-advance-open",
+   "kind": "happy",
+   "hash": "screen=journal&state=tds-advance-open",
+   "title": "Journal with TDS, advance open and not used",
+   "description": "A contractor's bill of 40,000.00, all new, while the advance ADV-1 of 50,000.00 is still open: the bill's references are only New, so it is not set against the advance. The bill is taxed in full, 2% of 40,000.00 = 800.00 (above 30,000.00 on its own), and the advance stays a sum of its own, already taxed. Alt+T names the open advance."
+  },
+  {
    "id": "journal.tds-advance-missing",
    "kind": "validation-error",
    "hash": "screen=journal&state=tds-advance-missing",
    "title": "Journal with TDS, advance not tied to the bill",
-   "description": "The contractor has an open advance with tax deducted on it and nothing ties this bill to it: the card refuses the bill naming it and the advance, and says to set the bill against the advance (Agst Ref)."
+   "description": "The contractor has an open advance and the bill's credit has no bill references (or holds an On Account part), so it is not known whether the bill is set against it: the card refuses the bill naming it and the advance, and says to set the bill against the advance (Agst Ref), or give New or Against references."
   },
   {
    "id": "journal.itc-reversal",

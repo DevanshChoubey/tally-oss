@@ -6,15 +6,21 @@
 //! the answers (`ledgerly_api::tds::voucher::ADVANCE_TDS_KEY`). Nothing is worked out here: the
 //! engine deducts the tax when the payment is saved, and Alt+T shows its working.
 
+use std::collections::BTreeSet;
+
 use egui::Ui;
+use ledgerly_api::tds::masters::TdsLedgerRole;
 use ledgerly_api::tds::rules::TdsNature;
 use ledgerly_api::tds::voucher::{AdvanceTds, stored_advance_tds};
+use ledgerly_core::LedgerId;
 use ledgerly_model::Voucher;
 
 use super::state::VoucherEntryScreen;
 use crate::i18n::Tr;
+use crate::screens::wire::{Done, Latest};
 use crate::theme::{TEXT_BODY, TEXT_META};
 use crate::ui::{bold_font, para, para_text, tokens};
+use crate::worker::ApiWorker;
 
 /// The natures an advance is worked for.
 const NATURES: [TdsNature; 5] = [
@@ -31,12 +37,48 @@ pub(crate) struct AdvanceTdsCard {
     open: bool,
     nature: Option<TdsNature>,
     includes_gst: Option<bool>,
+    /// The ledgers TDS is deducted from, once the engine has said.
+    deductees: Option<BTreeSet<LedgerId>>,
+    deductees_call: Latest<BTreeSet<LedgerId>>,
 }
 
 impl AdvanceTdsCard {
     /// Alt+J: opens the card, or closes it.
     pub(crate) fn toggle(&mut self) {
         self.open = !self.open;
+    }
+
+    /// Asks the engine (once, and only when the company has TDS) which ledgers are deductees.
+    /// `true` while a call is out.
+    pub(crate) fn drive(&mut self, worker: &ApiWorker, tds_on: bool) -> bool {
+        if tds_on && self.deductees.is_none() && !self.deductees_call.is_pending() {
+            self.deductees_call.start(worker, |api| {
+                api.tds_ledger_roles()
+                    .map(|roles| {
+                        roles
+                            .into_iter()
+                            .filter(|(_, role)| matches!(role, TdsLedgerRole::Deductee { .. }))
+                            .map(|(id, _)| id)
+                            .collect()
+                    })
+                    .unwrap_or_default()
+            });
+        }
+        match self.deductees_call.poll() {
+            Some(Done::Ready(set)) => self.deductees = Some(set),
+            Some(Done::Lost) => self.deductees = Some(BTreeSet::new()),
+            None => {}
+        }
+        self.deductees_call.is_pending()
+    }
+
+    /// Whether the advance is to a deductee of a company with TDS: only then does the card and
+    /// its note appear.
+    pub(crate) fn applies(&self, tds_on: bool, party: Option<LedgerId>) -> bool {
+        tds_on
+            && party
+                .zip(self.deductees.as_ref())
+                .is_some_and(|(id, set)| set.contains(&id))
     }
 
     /// What the card holds as answers, when both are given.
@@ -136,10 +178,39 @@ impl AdvanceTdsCard {
 impl VoucherEntryScreen {
     /// Draws the card under the narration of a payment; another kind of voucher has none.
     pub(super) fn draw_advance_tds_card(&mut self, ui: &mut Ui) {
-        if self.draft.kind == super::kind::EntryKind::Payment {
-            let has_advance = self.has_advance_ref();
-            self.advance_tds_card.draw(ui, &self.tr, has_advance);
+        if self.advance_tds_applies() {
+            self.advance_tds_card.draw(ui, &self.tr, true);
         }
+    }
+
+    /// The party ledger of the payment's Advance reference, when it is a chosen ledger.
+    fn advance_party(&self) -> Option<LedgerId> {
+        self.draft
+            .rows
+            .iter()
+            .find(|row| {
+                super::refs::typed_refs(row).any(|r| {
+                    crate::screens::item_invoice::BillRow::parse_kind(&r.kind_text)
+                        == Some(ledgerly_model::BillRefKind::Advance)
+                })
+            })
+            .and_then(|row| match row.ledger.as_ref() {
+                Some(super::draft::LedgerRef::Chosen(id)) => Some(*id),
+                Some(super::draft::LedgerRef::Pending(_)) | None => None,
+            })
+    }
+
+    /// Whether this is a payment with an Advance reference to a deductee, in a company with TDS.
+    pub(super) fn advance_tds_applies(&self) -> bool {
+        self.draft.kind == super::kind::EntryKind::Payment
+            && self
+                .advance_tds_card
+                .applies(self.tds_card.tds_on(), self.advance_party())
+    }
+
+    /// Asks the engine which ledgers are deductees; `true` while a call is out.
+    pub(super) fn drive_advance_tds(&mut self, worker: &ApiWorker) -> bool {
+        self.advance_tds_card.drive(worker, self.tds_card.tds_on())
     }
 
     /// The extra field the payment keeps: its name and the answers' text, when this is a payment
@@ -154,7 +225,7 @@ impl VoucherEntryScreen {
 
     /// Alt+J on a payment: shows or hides the card.
     pub fn toggle_advance_tds_card(&mut self) {
-        if self.draft.kind == super::kind::EntryKind::Payment {
+        if self.advance_tds_applies() {
             self.advance_tds_card.toggle();
         }
     }

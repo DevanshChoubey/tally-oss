@@ -664,7 +664,8 @@ body.reduce-motion .skel{animation:none;background-image:none}
  {"id":"payroll.master-in-use","kind":"validation-error","hash":"screen=payroll&state=master-in-use","title":"Payroll, master in use","description":"Alt+D on the Factory group, answered Y: the engine refuses, since employees and salary details use the group."},
  {"id":"journal.tds","kind":"happy","hash":"screen=journal&state=tds","title":"Journal with TDS","description":"A contractor's bill: Alt+T shows the engine's TDS working (provision, nature, rate, the bill, the year's total, tax) and the lines saving posts."},
  {"id":"journal.tds-advance-part","kind":"happy","hash":"screen=journal&state=tds-advance-part","title":"Journal with TDS, bill using part of an advance","description":"A contractor's bill of 80,000.00 set against the advance ADV-1 of 50,000.00 (tax of 1,000.00 deducted when it was paid) and 30,000.00 new: Alt+T shows the part the advance paid, and the tax only on the rest, 2% of 30,000.00 = 600.00. The advance and the rest add up to 1,600.00, 2% of 80,000.00."},
- {"id":"journal.tds-advance-missing","kind":"validation-error","hash":"screen=journal&state=tds-advance-missing","title":"Journal with TDS, advance not tied to the bill","description":"The contractor has an open advance with tax deducted on it and nothing ties this bill to it: the card refuses the bill naming it and the advance, and says to set the bill against the advance (Agst Ref)."},
+ {"id":"journal.tds-advance-open","kind":"happy","hash":"screen=journal&state=tds-advance-open","title":"Journal with TDS, advance open and not used","description":"A contractor's bill of 40,000.00, all new, while the advance ADV-1 of 50,000.00 is still open: the bill's references are only New, so it is not set against the advance. The bill is taxed in full, 2% of 40,000.00 = 800.00 (above 30,000.00 on its own), and the advance stays a sum of its own, already taxed. Alt+T names the open advance."},
+ {"id":"journal.tds-advance-missing","kind":"validation-error","hash":"screen=journal&state=tds-advance-missing","title":"Journal with TDS, advance not tied to the bill","description":"The contractor has an open advance and the bill's credit has no bill references (or holds an On Account part), so it is not known whether the bill is set against it: the card refuses the bill naming it and the advance, and says to set the bill against the advance (Agst Ref), or give New or Against references."},
  {"id":"journal.tds-abroad","kind":"happy","hash":"screen=journal&state=tds-abroad","title":"Journal with TDS, party outside India","description":"The same contractor's bill with the party's address in the United Arab Emirates and its answers given (other income, no treaty rate, within the first surcharge threshold): Alt+T shows the engine's working under s.393(2) Table Sl. 17 (s.195 before 1-4-2026), the kind of income in place of the nature of payment, income-tax, surcharge and cess, and the lines saving posts."},
  {"id":"journal.itc-reversal","kind":"happy","hash":"screen=journal&state=itc-reversal","title":"Journal, input credit reversed","description":"Alt+J, Input credit, Reverse input credit, dated 20 Jan 2026: reason 'Supplier has not paid the tax', the other ledger Input tax reversed, CGST 1,000.00 and SGST 1,000.00. The card shows the amount left to reclaim on the date (nil) and Fill the lines puts CGST and SGST on the credit side and the other ledger on the debit side. Saving marks the journal; GSTR-3B takes it in 4(B)(2) of January."},
  {"id":"journal.itc-reclaim","kind":"happy","hash":"screen=journal&state=itc-reclaim","title":"Journal, input credit reclaimed, amount left shown","description":"The same card with Reclaim input credit, dated 10 Feb 2026, CGST 400.00 and SGST 400.00. The card says 'Left to reclaim on this date: IGST 0.00, CGST 1,000.00, SGST or UTGST 1,000.00, Cess 0.00', the engine's figures; the lines debit CGST and SGST. GSTR-3B takes it in 4(A)(5) and 4(D)(1) of February."},
@@ -2703,24 +2704,24 @@ function advanceTdsPayment(st){
    once, so the tax on the bill is 2% of the 30,000.00 the advance did not cover = 600.00; 1,000.00 + 600.00 = 1,600.00 =
    2% of 80,000.00. Deccan is credited 80,000.00 - 600.00 = 79,400.00 (the new reference 29,400.00). */
 function advanceTdsJournal(st){
-  const missing=st==='tds-advance-missing';
+  const missing=st==='tds-advance-missing', open=st==='tds-advance-open';
   const line=(n,led,side,grp,amt,act)=>`<tr class="${act?'active':''}"><td class="n">${n}</td><td><input value="${esc(led)}" aria-label="Ledger"></td><td class="t2">${side}</td><td class="t2">${grp}</td><td><input class="num" value="${inr(amt)}" aria-label="Amount"></td></tr>`;
-  const bill=missing?R(50000):R(80000);
+  const bill=missing?R(50000):open?R(40000):R(80000);
   return `${phead([['Home',hashFor('home')],['Journal']],`Journal <span class="t2" style="font-weight:500">JV/0005</span>`,'F7 · debit and credit lines · the entry must balance before it saves',
    `<button class="btn primary" data-cmd="save">${ic('save')}Save ${kb('Ctrl+A')}</button>`)}
   ${vsheetOpen(`<div class="fld"><label>Date ${kb('F2')}</label><div class="ro">21 Nov 2026</div></div>`)}
    <table class="lines"><thead><tr><th class="n">#</th><th>Ledger</th><th style="width:60px">Dr / Cr</th><th>Group</th><th class="num" style="width:170px">Amount</th></tr></thead><tbody>
-    ${line(1,'Contract charges','Dr','Indirect Expenses',bill,true)}${line(2,'Deccan Civil Contractors','Cr','Sundry Creditors'+(missing?'':' · Agst ADV-1 50,000.00, New INV-5 30,000.00'),bill)}
+    ${line(1,'Contract charges','Dr','Indirect Expenses',bill,true)}${line(2,'Deccan Civil Contractors','Cr','Sundry Creditors'+(missing?'':open?' · New INV-5 40,000.00':' · Agst ADV-1 50,000.00, New INV-5 30,000.00'),bill)}
     <tr><td class="n">3</td><td><input placeholder="Next ledger, or Enter on empty to finish" aria-label="Ledger"></td><td></td><td></td><td></td></tr></tbody></table>
    <div class="vfoot"><div class="stack"><div class="fld"><label>Narration</label><input value="Shed repairs, final bill"></div>
      <div class="card pad" style="margin:0"><h2>TDS ${prov('eng','engine')}</h2>
-      ${missing?`<div class="note warn" role="alert">${ic('alert')}<span>Tax was already deducted on the advance ADV-1 (payment PY/0003), and nothing ties this bill to it. Set the bill against the advance (Agst Ref), or deduct by hand.</span></div>`
+      ${missing?`<div class="note warn" role="alert">${ic('alert')}<span>Nothing shows whether this bill is set against the advance ADV-1 (payment PY/0003): the party's credit on it has no bill references, or holds an On Account part. Set the bill against the advance (Agst Ref) if it is, or give the credit New or Against references only if it is not, or deduct by hand.</span></div>`
       :`<table class="t"><tbody><tr><td class="t2">Provision</td><td>393(1) Sl. 6(i)</td></tr><tr><td class="t2">Nature of payment</td><td>Payments to contractors</td></tr>
-      <tr><td class="t2">Deductee</td><td>Firm, PAN given: 2%</td></tr><tr><td class="t2">This bill</td><td class="num">${inr(R(30000))}</td></tr>
-      <tr><td class="t2">Year to date</td><td class="num">${inr(R(80000))}</td></tr>
-      <tr><td class="t2">Paid by advance ADV-1, tax already deducted</td><td class="num">${inr(R(50000))}</td></tr>
-      <tr class="total"><td>Tax</td><td class="num">${inr(R(600))}</td></tr></tbody></table>
-      <p class="meta" style="margin:8px 0 0">Saving posts TDS on contracts Cr ${inr(R(600))} and Deccan Civil Contractors Cr ${inr(R(79400))}.</p>`}</div></div>
+      <tr><td class="t2">Deductee</td><td>Firm, PAN given: 2%</td></tr><tr><td class="t2">This bill</td><td class="num">${inr(open?R(40000):R(30000))}</td></tr>
+      <tr><td class="t2">Year to date</td><td class="num">${inr(open?R(90000):R(80000))}</td></tr>
+      ${open?`<tr><td class="t2">Advance ADV-1 is still open and is not set against this bill</td><td class="num">${inr(R(50000))}</td></tr>`:`<tr><td class="t2">Paid by advance ADV-1, tax already deducted</td><td class="num">${inr(R(50000))}</td></tr>`}
+      <tr class="total"><td>Tax</td><td class="num">${inr(R(open?800:600))}</td></tr></tbody></table>
+      <p class="meta" style="margin:8px 0 0">Saving posts TDS on contracts Cr ${inr(R(open?800:600))} and Deccan Civil Contractors Cr ${inr(R(open?39200:79400))}.</p>`}</div></div>
     <div><div class="taxbox"><div class="taxrow"><span class="lab">Debit total</span><span class="num">${inr(bill)}</span></div><div class="taxrow"><span class="lab">Credit total</span><span class="num">${inr(bill)}</span></div>
      <div class="taxrow tot"><span class="lab">Difference ${prov('eng','engine')}</span><span class="num">${inr(0)}</span></div></div></div></div>
   </div>`;
@@ -5628,7 +5629,7 @@ SCREENS.journal = {title:'Journal',default:'default',
   if(st==='alter')return journalAlter();
   if(st==='alter-tds')return journalAlterTds();
   if(st==='tds'||st==='tds-abroad')return tdsJournal(st==='tds-abroad');
-  if(st==='tds-advance-part'||st==='tds-advance-missing')return advanceTdsJournal(st);
+  if(st==='tds-advance-part'||st==='tds-advance-missing'||st==='tds-advance-open')return advanceTdsJournal(st);
   if(st==='rcm-adjust'||st==='rcm-adjust-filled'||st==='rcm-adjust-refused'||st==='rcm-adjust-pick')return rcmAdjustJournal(st);
   if(st.startsWith('itc-'))return itcJournal(st);
   if(st==='forex-class')return forexClassJournal();

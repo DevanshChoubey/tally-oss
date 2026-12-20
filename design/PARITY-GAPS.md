@@ -4871,11 +4871,17 @@ rate.
   Advance reference and answers on Alt+J (nature of payment; amount without GST) deducts at payment
   for contractors, commission, professional fees, technical fees and director remuneration. A bill set
   against the advance is taxed only on the part the advance did not cover, so the sum is taxed once;
-  several bills on one advance and one bill on several advances work. Refused with the voucher
-  named: a bill while the party has an open advance with tax that nothing ties to it, an advance with
-  GST in it (no source read settles the base), an advance in another financial year than its bill, a
-  refund or other voucher set against such an advance, and natures other than the five above. Each
-  deduction is rounded on its own base, so the total can differ by a paisa from one rounding of the
+  several bills on one advance and one bill on several advances work. A bill whose credit holds only
+  New and Against references and is not set against an open advance is taxed in full, the advance
+  stays a sum of its own and the working names it; with no bill-wise details or an On Account part
+  the link is not known and the bill is refused naming the advance. An advance of the year before,
+  set against a bill of the next, is worked twice (its part counted towards the new year's limits,
+  and left out) and the bill is refused only when the two differ. Cancelling, deleting or altering
+  an advance a bill is set against is refused naming the bill. Refused with the voucher named: an
+  advance with GST in it (no source read settles the base), a refund or other voucher set against
+  such an advance, two advances with one reference that bills have partly used, and natures other
+  than the five above. Each deduction is rounded on its own base, so the total can differ by a
+  paisa from one rounding of the
   whole. The Board circular on the GST base (Circular 23/2017) could not be read from the official
   site, so it is not relied on.
   Round s45: the charging words read (1961 Act s.194C(1) as it stands,

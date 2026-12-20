@@ -20,7 +20,7 @@ use ledgerly_api::tds::TaxKind;
 use ledgerly_api::tds::rules::{DeductionStatus, TdsNature, TdsWorking};
 use ledgerly_api::tds::voucher::{ADVANCE_TDS_KEY, AdvanceTds, stored_tds_working};
 use ledgerly_api::{Api, Command};
-use ledgerly_core::{Date, LedgerId, Outcome, SignedAmount};
+use ledgerly_core::{Date, LedgerId, Outcome, SignedAmount, VoucherId};
 use ledgerly_model::{BaseVoucherKind, BillAllocation, BillRefKind, BillWiseConfig, Voucher};
 use s25_tds_fixture::*;
 use time::macros::date;
@@ -443,19 +443,339 @@ fn more_set_against_an_advance_than_it_paid_is_refused() {
     assert!(text.contains("more is set against advance 1"), "{text}");
 }
 
+/// A company with the 50,000 advance `A1` of 15 Mar 2026 (2025-26) posted (tax 1,000.00).
+fn with_march_advance() -> (tempfile::TempDir, Api) {
+    let (dir, mut api) = tds_file();
+    make_bill_wise(&mut api, BUILDER);
+    let v = value(
+        api.apply_tax_at_source(advance(1, date!(2026 - 03 - 15), 50_000, "A1", false))
+            .unwrap(),
+    );
+    assert_eq!(worked(&v).total_tax, rs(1_000));
+    post(&mut api, v);
+    (dir, api)
+}
+
 #[test]
-fn a_bill_in_another_year_than_its_advance_is_refused() {
-    // The advance is of 1 Aug 2025; a bill of 10 Apr 2026 is in 2026-27, where the year's
-    // sums start again and the 2025 Act governs: how the advance counts there is not worked out.
-    let (_dir, api) = with_advance();
+fn a_bill_of_the_next_year_on_an_advance_counts_the_same_either_way() {
+    // derived: the advance of 15 Mar 2026 was taxed 2% = 1,000.00 in 2025-26. The bill of
+    // 10 Apr 2026 (2026-27) is 1,00,000: 50,000 against the advance and 50,000 new.
+    // Counted: the bill is above 30,000 on its own, so tax 2% of (1,00,000 - 50,000) = 1,000.00.
+    // Left out: the new year's sum is 50,000, above 30,000, so 2% of 50,000 = 1,000.00. Both
+    // readings agree, so the bill deducts 1,000.00.
+    let (_dir, api) = with_march_advance();
+    let bill = bill_with(
+        2,
+        date!(2026 - 04 - 10),
+        100_000,
+        &[
+            (BillRefKind::Against, "A1", 50_000),
+            (BillRefKind::New, "INV-2", 50_000),
+        ],
+    );
+    let v = value(api.apply_tax_at_source(bill).unwrap());
+    assert_eq!(worked(&v).total_tax, rs(1_000));
+    assert_eq!(
+        amount_on(&v, TDS_CONTRACT),
+        Some(SignedAmount::cr(rs(1_000)))
+    );
+}
+
+#[test]
+fn a_bill_wholly_on_an_advance_of_the_year_before_takes_no_tax() {
+    // derived: the whole 50,000 was taxed with the advance (1,000.00). Counted, the tax on
+    // (50,000 - 50,000) is nil; left out, nothing is left in the new year: nil both ways.
+    let (_dir, api) = with_march_advance();
     let bill = bill_with(
         2,
         date!(2026 - 04 - 10),
         50_000,
         &[(BillRefKind::Against, "A1", 50_000)],
     );
+    let v = value(api.apply_tax_at_source(bill).unwrap());
+    assert_eq!(worked(&v).total_tax, rs(0));
+    assert_eq!(amount_on(&v, TDS_CONTRACT), None);
+}
+
+#[test]
+fn a_bill_of_the_next_year_whose_tax_depends_on_the_advance_counting_is_refused() {
+    // derived: bill 60,000 on 10 Apr 2026: 50,000 against the advance of 15 Mar 2026 (taxed) and
+    // 10,000 new. Counted: 60,000 is above 30,000, so 2% of the 10,000 not covered = 200.00.
+    // Left out: the new year's sum is 10,000, within 30,000 and 1,00,000: nil. The two differ, so
+    // the bill is refused naming it.
+    let (_dir, api) = with_march_advance();
+    let bill = bill_with(
+        2,
+        date!(2026 - 04 - 10),
+        60_000,
+        &[
+            (BillRefKind::Against, "A1", 50_000),
+            (BillRefKind::New, "INV-2", 10_000),
+        ],
+    );
     let text = refused_text(api.apply_tax_at_source(bill).unwrap());
-    assert!(text.contains("another financial year"), "{text}");
+    assert!(text.contains("bill 2"), "{text}");
+    assert!(text.contains("earlier year"), "{text}");
+}
+
+#[test]
+fn an_open_advance_of_the_year_before_does_not_stop_a_bill_that_is_not_set_against_it() {
+    // derived: the advance of 15 Mar 2026 is open and is not in 2026-27's sums. A bill of
+    // 40,000 with only a New reference is above 30,000: 2% = 800.00, the year's sum 40,000.
+    let (_dir, api) = with_march_advance();
+    let bill = bill_with(
+        2,
+        date!(2026 - 04 - 10),
+        40_000,
+        &[(BillRefKind::New, "INV-2", 40_000)],
+    );
+    let v = value(api.apply_tax_at_source(bill).unwrap());
+    let working = worked(&v);
+    assert_eq!(working.total_tax, rs(800));
+    assert_eq!(working.year_total, rs(40_000));
+    assert_eq!(working.open_advances.len(), 1);
+}
+
+#[test]
+fn a_bill_not_set_against_an_open_advance_is_taxed_in_full_and_names_the_advance() {
+    // derived: advance A1 50,000 taxed 1,000.00 and still open. Bill 2 of 40,000, its credit a New
+    // reference only, so it is not set against A1: 40,000 > 30,000, 2% = 800.00, the credit
+    // 40,000 - 800 = 39,200. The year's sums are the advance 50,000 and the bill 40,000 = 90,000.
+    let (_dir, mut api) = with_advance();
+    let bill = bill_with(
+        2,
+        date!(2025 - 08 - 10),
+        40_000,
+        &[(BillRefKind::New, "INV-2", 40_000)],
+    );
+    let v = value(api.apply_tax_at_source(bill).unwrap());
+    assert_eq!(amount_on(&v, TDS_CONTRACT), Some(SignedAmount::cr(rs(800))));
+    let (credit, new) = credit_and_new(&v);
+    assert_eq!(credit, SignedAmount::cr(rs(39_200)));
+    assert_eq!(new, Some(SignedAmount::cr(rs(39_200))));
+    let working = worked(&v);
+    assert_eq!(working.year_total, rs(90_000));
+    assert!(working.advance_cover.is_empty());
+    assert_eq!(working.open_advances.len(), 1);
+    assert_eq!(working.open_advances[0].name, "A1");
+    assert_eq!(working.open_advances[0].amount, rs(50_000));
+    post(&mut api, v);
+}
+
+#[test]
+fn an_open_untaxed_advance_counts_as_its_own_sum_and_is_caught_up() {
+    // derived: advance A1 20,000 (no tax: within 30,000 and 1,00,000), open. Bill of 85,000, New
+    // only: the year's sums are 20,000 + 85,000 = 1,05,000, above 1,00,000, so the proviso taxes
+    // the whole: 2% of 85,000 = 1,700.00 on the bill and 2% of 20,000 = 400.00 on the advance,
+    // 2,100.00 in all (2% of 1,05,000). The credit is 85,000 - 2,100 = 82,900.
+    let (_dir, mut api) = tds_file();
+    make_bill_wise(&mut api, BUILDER);
+    let adv = value(
+        api.apply_tax_at_source(advance(1, date!(2025 - 08 - 01), 20_000, "A1", false))
+            .unwrap(),
+    );
+    post(&mut api, adv);
+    let bill = bill_with(
+        2,
+        date!(2025 - 08 - 10),
+        85_000,
+        &[(BillRefKind::New, "INV-2", 85_000)],
+    );
+    let v = value(api.apply_tax_at_source(bill).unwrap());
+    let working = worked(&v);
+    assert_eq!(working.tax_on_bill, rs(1_700));
+    assert_eq!(working.total_tax, rs(2_100));
+    assert_eq!(credit_and_new(&v).0, SignedAmount::cr(rs(82_900)));
+    assert_eq!(working.open_advances[0].amount, rs(20_000));
+}
+
+#[test]
+fn a_bill_whose_credit_has_an_on_account_part_is_refused_beside_an_open_advance() {
+    let (_dir, api) = with_advance();
+    let bill = bill_with(
+        2,
+        date!(2025 - 08 - 10),
+        40_000,
+        &[(BillRefKind::OnAccount, "", 40_000)],
+    );
+    let text = refused_text(api.apply_tax_at_source(bill).unwrap());
+    assert!(text.contains("advance 1"), "{text}");
+    assert!(text.contains("On Account"), "{text}");
+}
+
+/// A company with advance A1 of 40,000 (1 Aug 2025, tax 800.00) and a second advance with the
+/// same reference, 20,000 on 5 Aug (no tax: within the limits).
+fn with_two_advances_of_one_reference() -> (tempfile::TempDir, Api) {
+    let (dir, mut api) = tds_file();
+    make_bill_wise(&mut api, BUILDER);
+    for (id, on, rupees) in [
+        (1, date!(2025 - 08 - 01), 40_000),
+        (2, date!(2025 - 08 - 05), 20_000),
+    ] {
+        let v = value(
+            api.apply_tax_at_source(advance(id, on, rupees, "A1", false))
+                .unwrap(),
+        );
+        post(&mut api, v);
+    }
+    (dir, api)
+}
+
+#[test]
+fn two_open_advances_with_one_reference_do_not_stop_a_bill_that_names_neither() {
+    // derived: advance 1 of 40,000 taxed 800.00, advance 2 of 20,000 untaxed, both open. Bill 3 of
+    // 35,000 with a New reference only: above 30,000 on its own, 2% = 700.00; the year's sums
+    // 40,000 + 20,000 + 35,000 = 95,000 are within 1,00,000, so nothing is caught up.
+    let (_dir, api) = with_two_advances_of_one_reference();
+    let bill = bill_with(
+        3,
+        date!(2025 - 08 - 10),
+        35_000,
+        &[(BillRefKind::New, "INV-3", 35_000)],
+    );
+    let v = value(api.apply_tax_at_source(bill).unwrap());
+    let working = worked(&v);
+    assert_eq!(working.total_tax, rs(700));
+    assert_eq!(working.open_advances.len(), 2);
+}
+
+#[test]
+fn a_bill_that_names_a_reference_two_advances_carry_is_refused() {
+    let (_dir, api) = with_two_advances_of_one_reference();
+    let bill = bill_with(
+        3,
+        date!(2025 - 08 - 10),
+        35_000,
+        &[
+            (BillRefKind::Against, "A1", 10_000),
+            (BillRefKind::New, "INV-3", 25_000),
+        ],
+    );
+    let text = refused_text(api.apply_tax_at_source(bill).unwrap());
+    assert!(text.contains("more than one advance"), "{text}");
+}
+
+#[test]
+fn two_bills_on_one_day_count_each_other_the_same_way() {
+    // derived: advance 1,00,000 taxed 2,000. Bill 2 (10 Aug) of 60,000 wholly against it: nil.
+    // Bill 3 (also 10 Aug) of 70,000: 40,000 against it and 30,000 new: 2% of 30,000 = 600.00,
+    // the year's sums 1,30,000. Bill 2 worked again with bill 3 in the books (same date) is
+    // nil too and sees the same year's sums, 1,30,000: the order is the one `earlier_credits`
+    // uses (every voucher dated on or before the voucher's own date).
+    let (_dir, mut api) = tds_file();
+    make_bill_wise(&mut api, BUILDER);
+    let adv = value(
+        api.apply_tax_at_source(advance(1, date!(2025 - 08 - 01), 100_000, "A1", false))
+            .unwrap(),
+    );
+    post(&mut api, adv);
+    let first = bill_with(
+        2,
+        date!(2025 - 08 - 10),
+        60_000,
+        &[(BillRefKind::Against, "A1", 60_000)],
+    );
+    let first_done = value(api.apply_tax_at_source(first.clone()).unwrap());
+    post(&mut api, first_done);
+    let second = bill_with(
+        3,
+        date!(2025 - 08 - 10),
+        70_000,
+        &[
+            (BillRefKind::Against, "A1", 40_000),
+            (BillRefKind::New, "INV-3", 30_000),
+        ],
+    );
+    let second_done = value(api.apply_tax_at_source(second).unwrap());
+    assert_eq!(worked(&second_done).total_tax, rs(600));
+    assert_eq!(worked(&second_done).year_total, rs(130_000));
+    post(&mut api, second_done);
+    let Outcome::Value(Some(again)) = api.tds_working(&first).unwrap() else {
+        panic!("no working")
+    };
+    assert_eq!(again.total_tax, rs(0));
+    assert_eq!(again.year_total, rs(130_000));
+}
+
+#[test]
+fn a_bill_wholly_covered_by_a_taxed_advance_adds_no_deduction() {
+    // derived: the advance of 50,000 deducted 1,000.00 on 1 Aug. Bill 2 (10 Aug) of 50,000 is
+    // wholly against it: nil tax, status deducted, no duty line. The deductions list, the
+    // outstanding tax and the quarter's return hold the advance's one row of 1,000.00 only.
+    let (_dir, mut api) = with_advance();
+    let bill = bill_with(
+        2,
+        date!(2025 - 08 - 10),
+        50_000,
+        &[(BillRefKind::Against, "A1", 50_000)],
+    );
+    let v = value(api.apply_tax_at_source(bill).unwrap());
+    assert_eq!(worked(&v).status, DeductionStatus::Deducted);
+    assert_eq!(worked(&v).total_tax, rs(0));
+    assert_eq!(amount_on(&v, TDS_CONTRACT), None);
+    post(&mut api, v);
+    let Outcome::Value(pending) = api.pending_deductions(TaxKind::Tds).unwrap() else {
+        panic!("pending unsupported")
+    };
+    assert_eq!(pending.len(), 1);
+    assert_eq!(pending[0].deducted, rs(1_000));
+    let Outcome::Value(out) = api
+        .tds_outstandings(TaxKind::Tds, date!(2025 - 09 - 30))
+        .unwrap()
+    else {
+        panic!("outstandings unsupported")
+    };
+    assert_eq!(out.rows.len(), 1);
+    let Outcome::Value(data) = api.quarterly_return(TaxKind::Tds, 2025, 2).unwrap() else {
+        panic!("return unsupported")
+    };
+    assert_eq!(data.deductees.len(), 1);
+}
+
+#[test]
+fn an_advance_a_bill_is_set_against_cannot_be_cancelled_deleted_or_altered() {
+    // The bill of 80,000 is set against the advance 1: its tax was worked with the advance, so
+    // each of the three is refused naming the bill.
+    let (_dir, mut api) = with_advance();
+    let bill = bill_with(
+        2,
+        date!(2025 - 08 - 10),
+        80_000,
+        &[
+            (BillRefKind::Against, "A1", 50_000),
+            (BillRefKind::New, "INV-2", 30_000),
+        ],
+    );
+    let done = value(api.apply_tax_at_source(bill).unwrap());
+    post(&mut api, done);
+    let books = match api.books().unwrap() {
+        Outcome::Value(b) => b,
+        other @ Outcome::Unsupported(_) => panic!("{other:?}"),
+    };
+    let stored = books.vouchers.get(&VoucherId(1)).unwrap().clone();
+    for cmd in [
+        Command::CancelVoucher(VoucherId(1)),
+        Command::DeleteVoucher(VoucherId(1)),
+        Command::AlterVoucher(stored),
+    ] {
+        match api.execute(cmd).unwrap() {
+            Outcome::Unsupported(u) => {
+                let text = format!("{} {}", u.what, u.reason);
+                assert!(text.contains("bill 2"), "{text}");
+                assert!(text.contains("advance 1"), "{text}");
+            }
+            other @ Outcome::Value(_) => panic!("{other:?}"),
+        }
+    }
+    let text = refused_text(api.tax_at_source_alteration(VoucherId(1)).unwrap());
+    assert!(text.contains("bill 2"), "{text}");
+}
+
+#[test]
+fn an_advance_no_bill_uses_can_be_cancelled() {
+    let (_dir, mut api) = with_advance();
+    let result = api.execute(Command::CancelVoucher(VoucherId(1)));
+    assert!(matches!(result, Ok(Outcome::Value(_))), "{result:?}");
 }
 
 #[test]

@@ -14,11 +14,18 @@
     reason = "test code: rule B2 lets tests unwrap and panic"
 )]
 
+use std::collections::BTreeMap;
 use std::time::Duration;
 
 use egui::epaint::ClippedShape;
 use egui::{Event, Key, Modifiers, RawInput, Shape};
-use ledgerly_api::tds::rules::TdsNature;
+use ledgerly_api::tds::TaxKind;
+use ledgerly_api::tds::masters::{
+    DeductorDetails, DeductorIncomeTax, GovernmentDetails, TdsLedgerRole,
+};
+use ledgerly_api::tds::rules::{
+    DeducteeType, DeductorOffice, DeductorStatus, NonResidentAnswers, PayeeAge, TdsNature,
+};
 use ledgerly_api::tds::voucher::ADVANCE_TDS_KEY;
 use ledgerly_api::{Api, Command};
 use ledgerly_app::screens::voucher_entry::{DraftRow, LedgerRef, RefDraft, VoucherEntryScreen};
@@ -198,12 +205,19 @@ fn texts(shapes: &[ClippedShape]) -> Vec<String> {
     out
 }
 
-/// Runs frames in one egui context, pressing Alt+J on the second, until `until` is painted.
-fn frames(s: &mut VoucherEntryScreen, app: &mut AppCtx, until: &str) -> Vec<String> {
+/// Runs frames in one egui context until `until` is painted or `limit` frames have run, pressing
+/// Alt+J on the first frame when `press`.
+fn frames(
+    s: &mut VoucherEntryScreen,
+    app: &mut AppCtx,
+    until: &str,
+    press: bool,
+    limit: usize,
+) -> Vec<String> {
     let ctx = egui::Context::default();
     let mut painted = Vec::new();
-    for i in 0..2000 {
-        let events = if i == 1 {
+    for i in 0..limit {
+        let events = if press && i == 0 {
             vec![Event::Key {
                 key: Key::J,
                 physical_key: None,
@@ -227,7 +241,7 @@ fn frames(s: &mut VoucherEntryScreen, app: &mut AppCtx, until: &str) -> Vec<Stri
         });
         painted = texts(&out.shapes);
         out.drop_without_applying_deltas();
-        if i > 1 && painted.iter().any(|p| p == until) {
+        if i > 0 && painted.iter().any(|p| p == until) {
             break;
         }
         std::thread::sleep(Duration::from_millis(5));
@@ -235,8 +249,83 @@ fn frames(s: &mut VoucherEntryScreen, app: &mut AppCtx, until: &str) -> Vec<Stri
     painted
 }
 
+const MISSING_SHUT: &str = "This advance has no TDS answers. Press Alt+J to give them; until then a payment beyond what the party is owed cannot be saved.";
+const MISSING_OPEN: &str = "Choose the nature of payment and say whether the amount has GST in it, to deduct tax on this advance.";
+
+/// The sample company with TDS on and its party Shree Ganesh Traders a deductee.
+fn tds_company(dir: &tempfile::TempDir) -> Api {
+    let mut api = company(dir);
+    let books = books_of(&api);
+    let party = books
+        .masters
+        .ledgers
+        .values()
+        .find(|l| l.name.starts_with("Shree Ganesh"))
+        .unwrap()
+        .id;
+    let details = DeductorDetails {
+        tan: "PNEF12345C".to_owned(),
+        status: DeductorStatus::NotIndividualHuf,
+        office: DeductorOffice::Other,
+        responsible_name: "Asha Kulkarni".to_owned(),
+        responsible_designation: "Director".to_owned(),
+        buyer_years: BTreeMap::new(),
+        bank: false,
+        government_challan: None,
+        government: GovernmentDetails::default(),
+        seller_years: BTreeMap::new(),
+        statement: Box::default(),
+        income_tax: DeductorIncomeTax::default(),
+    };
+    assert_eq!(
+        api.set_deductor_details(TaxKind::Tds, Some(&details))
+            .unwrap(),
+        Outcome::Value(())
+    );
+    let role = TdsLedgerRole::Deductee {
+        deductee: DeducteeType::Firm,
+        certificates: Vec::new(),
+        age: PayeeAge::NotRecorded,
+        non_filer_years: BTreeMap::new(),
+        non_resident: NonResidentAnswers::default(),
+    };
+    assert_eq!(
+        api.set_tds_ledger_role(party, Some(&role)).unwrap(),
+        Outcome::Value(())
+    );
+    api
+}
+
 #[test]
-fn alt_j_on_a_payment_opens_the_card_and_says_what_is_missing() {
+fn alt_j_on_a_payment_to_a_deductee_opens_the_card_and_says_what_is_missing() {
+    let dir = tempfile::tempdir().unwrap();
+    let api = tds_company(&dir);
+    let books = books_of(&api);
+    let mut s = payment(&books, true, false);
+    let mut app = AppCtx {
+        books: Some(books),
+        api: Some(ApiWorker::spawn(api).unwrap()),
+        ..AppCtx::default()
+    };
+    // Once the engine has said TDS is on and the party is a deductee, the shut card says so.
+    let shut = frames(&mut s, &mut app, MISSING_SHUT, false, 2000);
+    assert!(shut.iter().any(|p| p == MISSING_SHUT), "{shut:?}");
+    let painted = frames(&mut s, &mut app, MISSING_OPEN, true, 2000);
+    for text in [
+        "TDS on this advance",
+        "Without GST",
+        "With GST in it",
+        MISSING_OPEN,
+    ] {
+        assert!(
+            painted.iter().any(|p| p == text),
+            "no \"{text}\" in {painted:?}"
+        );
+    }
+}
+
+#[test]
+fn a_payment_where_tds_is_off_shows_no_note_and_alt_j_does_nothing() {
     let dir = tempfile::tempdir().unwrap();
     let api = company(&dir);
     let books = books_of(&api);
@@ -246,17 +335,44 @@ fn alt_j_on_a_payment_opens_the_card_and_says_what_is_missing() {
         api: Some(ApiWorker::spawn(api).unwrap()),
         ..AppCtx::default()
     };
-    let missing = "Choose the nature of payment and say whether the amount has GST in it, to deduct tax on this advance.";
-    let painted = frames(&mut s, &mut app, missing);
-    for text in [
-        "TDS on this advance",
-        "Without GST",
-        "With GST in it",
-        missing,
-    ] {
+    let _warm = frames(&mut s, &mut app, MISSING_SHUT, false, 60);
+    let painted = frames(&mut s, &mut app, MISSING_OPEN, true, 60);
+    for text in [MISSING_SHUT, MISSING_OPEN, "TDS on this advance"] {
         assert!(
-            painted.iter().any(|p| p == text),
-            "no \"{text}\" in {painted:?}"
+            !painted.iter().any(|p| p == text),
+            "\"{text}\" painted with TDS off: {painted:?}"
+        );
+    }
+}
+
+#[test]
+fn a_payment_to_a_party_that_is_not_a_deductee_shows_no_note_and_alt_j_does_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut api = tds_company(&dir);
+    let books = books_of(&api);
+    let party = books
+        .masters
+        .ledgers
+        .values()
+        .find(|l| l.name.starts_with("Shree Ganesh"))
+        .unwrap()
+        .id;
+    assert_eq!(
+        api.set_tds_ledger_role(party, None).unwrap(),
+        Outcome::Value(())
+    );
+    let mut s = payment(&books, true, false);
+    let mut app = AppCtx {
+        books: Some(books),
+        api: Some(ApiWorker::spawn(api).unwrap()),
+        ..AppCtx::default()
+    };
+    let _warm = frames(&mut s, &mut app, MISSING_SHUT, false, 60);
+    let painted = frames(&mut s, &mut app, MISSING_OPEN, true, 60);
+    for text in [MISSING_SHUT, MISSING_OPEN, "TDS on this advance"] {
+        assert!(
+            !painted.iter().any(|p| p == text),
+            "\"{text}\" painted for a party that is no deductee: {painted:?}"
         );
     }
 }
