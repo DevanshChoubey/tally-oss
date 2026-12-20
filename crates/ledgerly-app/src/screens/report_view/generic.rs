@@ -1487,71 +1487,6 @@ mod provisional_marks {
         assert!(drawn.iter().any(|t| t == "13,90,759.00"), "{drawn:?}");
         assert_eq!(drawn.iter().filter(|t| *t == "Provisional").count(), 1);
     }
-}
-
-#[cfg(test)]
-mod s14_look {
-    //! Round s14: the two-sided profit and loss draws plain group lines and shaded bands, and a
-    //! date reads as the mock writes it.
-    //!
-    //! provenance: design/mock-v2/index.html `plScreen`: `band()` is a row on `accent-soft`
-    //! (line 2237), group lines are plain `td`s (class `g` carries no weight, line 2236) and only
-    //! the Total line is bold; the ledger report's rows write a date as "15 Sep 2026" (`fmtDate`).
-    #![allow(
-        clippy::unwrap_used,
-        clippy::expect_used,
-        reason = "test code: the fixture is known to build"
-    )]
-
-    use super::*;
-    use time::macros::date;
-
-    fn two_sided() -> Vec<String> {
-        [
-            super::super::mock::PL_DEBIT,
-            "Particulars",
-            super::super::mock::PL_CREDIT,
-        ]
-        .map(str::to_owned)
-        .to_vec()
-    }
-
-    fn row(kind: ViewRowKind, label: &str) -> ViewRow {
-        ViewRow {
-            key: None,
-            label: label.to_owned(),
-            depth: 0,
-            kind,
-            cells: Vec::new(),
-        }
-    }
-
-    #[test]
-    fn a_group_line_of_the_two_sided_account_is_plain_but_elsewhere_it_is_bold() {
-        let plain = vec!["Group".to_owned(), "Debit".to_owned()];
-        assert!(line_is_emphasised(&plain, ViewRowKind::Group));
-        assert!(!line_is_emphasised(&two_sided(), ViewRowKind::Group));
-        assert!(line_is_emphasised(&two_sided(), ViewRowKind::Subtotal));
-    }
-
-    #[test]
-    fn a_band_is_a_text_line_of_the_two_sided_account() {
-        let band = row(ViewRowKind::Text, "Trading account");
-        assert!(is_band(&two_sided(), &band));
-        assert!(!is_band(&["Debit".to_owned()], &band));
-        assert!(!is_band(
-            &two_sided(),
-            &row(ViewRowKind::Group, "Purchase Accounts")
-        ));
-    }
-
-    #[test]
-    fn a_date_cell_is_drawn_as_day_month_name_year() {
-        assert_eq!(
-            drawn_cell_text("Date", &ViewCell::Date(date!(2026 - 09 - 15))),
-            "15 Sep 2026"
-        );
-    }
 
     const RETURN_REASON: &str = "debit note DN/0007 returns goods at a rate other than their cost: 6,61,440.00 or 6,56,440.00, 5,000.00 apart";
 
@@ -1618,6 +1553,71 @@ mod s14_look {
         let name = line_name(r.rows.first().unwrap());
         assert!(name.contains("Drip lateral"), "{name}");
         assert!(name.contains(RETURN_REASON), "{name}");
+    }
+}
+
+#[cfg(test)]
+mod s14_look {
+    //! Round s14: the two-sided profit and loss draws plain group lines and shaded bands, and a
+    //! date reads as the mock writes it.
+    //!
+    //! provenance: design/mock-v2/index.html `plScreen`: `band()` is a row on `accent-soft`
+    //! (line 2237), group lines are plain `td`s (class `g` carries no weight, line 2236) and only
+    //! the Total line is bold; the ledger report's rows write a date as "15 Sep 2026" (`fmtDate`).
+    #![allow(
+        clippy::unwrap_used,
+        clippy::expect_used,
+        reason = "test code: the fixture is known to build"
+    )]
+
+    use super::*;
+    use time::macros::date;
+
+    fn two_sided() -> Vec<String> {
+        [
+            super::super::mock::PL_DEBIT,
+            "Particulars",
+            super::super::mock::PL_CREDIT,
+        ]
+        .map(str::to_owned)
+        .to_vec()
+    }
+
+    fn row(kind: ViewRowKind, label: &str) -> ViewRow {
+        ViewRow {
+            key: None,
+            label: label.to_owned(),
+            depth: 0,
+            kind,
+            cells: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn a_group_line_of_the_two_sided_account_is_plain_but_elsewhere_it_is_bold() {
+        let plain = vec!["Group".to_owned(), "Debit".to_owned()];
+        assert!(line_is_emphasised(&plain, ViewRowKind::Group));
+        assert!(!line_is_emphasised(&two_sided(), ViewRowKind::Group));
+        assert!(line_is_emphasised(&two_sided(), ViewRowKind::Subtotal));
+    }
+
+    #[test]
+    fn a_band_is_a_text_line_of_the_two_sided_account() {
+        let band = row(ViewRowKind::Text, "Trading account");
+        assert!(is_band(&two_sided(), &band));
+        assert!(!is_band(&["Debit".to_owned()], &band));
+        assert!(!is_band(
+            &two_sided(),
+            &row(ViewRowKind::Group, "Purchase Accounts")
+        ));
+    }
+
+    #[test]
+    fn a_date_cell_is_drawn_as_day_month_name_year() {
+        assert_eq!(
+            drawn_cell_text("Date", &ViewCell::Date(date!(2026 - 09 - 15))),
+            "15 Sep 2026"
+        );
     }
 }
 
