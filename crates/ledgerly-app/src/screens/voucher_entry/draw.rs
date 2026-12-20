@@ -906,7 +906,7 @@ impl VoucherEntryScreen {
         self.shown = Shown::default();
         let base = ui.scope_id().with("voucher-entry");
         // While a save is out the sheet stays on screen but takes no keys.
-        let busy = self.posting.is_some();
+        let busy = self.posting.is_some() || self.insertion_busy();
         let escape_wanted = self.panel.is_some()
             || self.cost_panel.is_some()
             || self.bank_panel.is_some()
@@ -988,6 +988,7 @@ impl VoucherEntryScreen {
                 self.answer_reconciled(masters, super::BankDateChoice::Retain);
             }
         }
+        self.draw_insertion_question(ui, tr);
         let differ = matches!(
             self.draft.kind,
             EntryKind::Journal | EntryKind::Memorandum | EntryKind::ReversingJournal

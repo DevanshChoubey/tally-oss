@@ -245,6 +245,7 @@ pub fn held_hints(keymap: &crate::keymap::Keymap, held: Held) -> Vec<(String, St
             (Action::CancelVoucher, "Cancel voucher"),
             (Action::DuplicateVoucher, "Duplicate"),
             (Action::InsertVoucher, "Insert voucher"),
+            (Action::AddVoucher, "Add voucher"),
             (Action::ToggleDetail, "Detailed / condensed"),
         ],
         Held::Ctrl => &[

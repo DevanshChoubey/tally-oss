@@ -222,6 +222,9 @@ pub struct VoucherEntryScreen {
     pub(super) keyboard_on: Option<Field>,
     /// The saved voucher being altered, when the screen alters one (round s32).
     pub(super) alteration: Option<Box<Alteration>>,
+    /// The saved voucher this one is inserted before, when the screen was opened with Alt+I from
+    /// a list (round s102).
+    pub(super) insertion: Option<Box<super::insert::Insertion>>,
 }
 
 /// The bill-wise details that are open: the line they belong to and whether the open bills have
@@ -311,6 +314,7 @@ impl VoucherEntryScreen {
             stat_extra: None,
             forex_class: super::forex_class::ForexClass::default(),
             alteration: None,
+            insertion: None,
         }))
     }
 

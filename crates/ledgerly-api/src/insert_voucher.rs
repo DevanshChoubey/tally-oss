@@ -221,14 +221,16 @@ impl Api {
                 "a cancelled voucher has no lines to copy",
             ),
             VoucherStatus::Regular | VoucherStatus::Optional | VoucherStatus::PostDated => {
-                Outcome::Value(copy_of(stored, date))
+                Outcome::Value(duplicate_of(stored, date))
             }
         })
     }
 }
 
-/// The copy of `stored` a duplicate starts from.
-fn copy_of(stored: &Voucher, date: Option<Date>) -> Voucher {
+/// The copy of `stored` a duplicate starts from: no id, number or import identity, the bank date
+/// and bill references of its lines dropped, and `date` in place of its date when given.
+#[must_use]
+pub fn duplicate_of(stored: &Voucher, date: Option<Date>) -> Voucher {
     let mut copy = stored.clone();
     copy.id = VoucherId(0);
     copy.number = None;

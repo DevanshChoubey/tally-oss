@@ -145,6 +145,8 @@ pub enum Action {
     DuplicateVoucher,
     /// Insert a voucher above the selection.
     InsertVoucher,
+    /// Add a voucher in a list: a new one dated the selected voucher's day.
+    AddVoucher,
     /// Undo the last change.
     Undo,
     /// Toggle the detailed and condensed view of a report.
@@ -202,6 +204,7 @@ impl Action {
         Action::CancelVoucher,
         Action::DuplicateVoucher,
         Action::InsertVoucher,
+        Action::AddVoucher,
         Action::Undo,
         Action::ToggleDetail,
         Action::Print,
@@ -252,6 +255,7 @@ impl Action {
             Action::CancelVoucher => "cancel-voucher",
             Action::DuplicateVoucher => "duplicate-voucher",
             Action::InsertVoucher => "insert-voucher",
+            Action::AddVoucher => "add-voucher",
             Action::Undo => "undo",
             Action::ToggleDetail => "toggle-detail",
             Action::Print => "print",
@@ -309,6 +313,7 @@ impl Action {
             Action::CancelVoucher => "Cancel voucher",
             Action::DuplicateVoucher => "Duplicate voucher",
             Action::InsertVoucher => "Insert voucher",
+            Action::AddVoucher => "Add voucher",
             Action::Undo => "Undo",
             Action::ToggleDetail => "Toggle detailed view",
             Action::Print => "Print",

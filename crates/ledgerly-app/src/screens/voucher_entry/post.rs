@@ -17,7 +17,14 @@ impl VoucherEntryScreen {
         let Some(worker) = ctx.api.as_ref() else {
             return;
         };
+        if self.send_accepted_insertion(ctx) {
+            return;
+        }
         if let Some(voucher) = self.take_save_request() {
+            if self.insertion.is_some() {
+                self.start_insertion(worker, voucher);
+                return;
+            }
             if self.alteration.is_some() {
                 self.posting = Some(submit::send_alteration(worker, voucher));
                 self.notice = Some(Notice::Info(self.tr.t("voucher.saving")));
@@ -36,6 +43,7 @@ impl VoucherEntryScreen {
 
     /// Polls the post in progress; the notice "Saving..." stays up until the worker answers.
     pub(super) fn wait_for_post(&mut self, ui: &Ui) {
+        self.wait_for_insertion_preview(ui);
         let Some(ticket) = self.posting.as_mut() else {
             return;
         };
@@ -55,6 +63,14 @@ impl VoucherEntryScreen {
                 if let Some(a) = self.alteration.as_mut() {
                     a.saved = true;
                 }
+            }
+            CommandReply::Booked(_) if self.insertion.is_some() => {
+                if let Some(insertion) = self.insertion.as_mut() {
+                    insertion.done = true;
+                }
+            }
+            CommandReply::Unsupported(u) if self.insertion.is_some() => {
+                self.save_failed(&u.reason);
             }
             CommandReply::Booked(result) => {
                 self.entry_print.remember(result.posted);

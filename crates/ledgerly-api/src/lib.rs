@@ -133,7 +133,7 @@ pub use eway_bill::{EwbAnswer, PartBJson, parse_ewb_response, portal_time};
 pub use eway_note::{NOTE_SUB_SUPPLIES, NoteMovement};
 pub use gst_filing::GstFiling;
 pub use gstr9::gstr9_text;
-pub use insert_voucher::InsertionPreview;
+pub use insert_voucher::{InsertionPreview, duplicate_of};
 pub use ledgerly_assist::AssistError;
 pub use ledgerly_assist::cloud::{
     CloudProvider, CloudRequest, CloudResponse, CloudTransport, KeyVault, KeyringStore,

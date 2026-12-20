@@ -78,6 +78,7 @@ delete-voucher = ["Alt+D"]
 cancel-voucher = ["Alt+X"]
 duplicate-voucher = ["Alt+2"]
 insert-voucher = ["Alt+I"]
+add-voucher = ["Alt+A"]
 undo = ["Ctrl+Z"]
 
 # Reports and output.

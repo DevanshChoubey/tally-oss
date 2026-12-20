@@ -101,6 +101,7 @@ pub fn command_route(action: Action) -> CommandRoute {
         | Action::CancelVoucher
         | Action::DuplicateVoucher
         | Action::InsertVoucher
+        | Action::AddVoucher
         | Action::Undo
         | Action::ToggleDetail
         | Action::Print
@@ -234,6 +235,7 @@ fn single_screen(action: Action, ctx: &AppCtx) -> Result<Box<dyn Screen>, NavErr
         | Action::CancelVoucher
         | Action::DuplicateVoucher
         | Action::InsertVoucher
+        | Action::AddVoucher
         | Action::Undo
         | Action::ToggleDetail
         | Action::Print

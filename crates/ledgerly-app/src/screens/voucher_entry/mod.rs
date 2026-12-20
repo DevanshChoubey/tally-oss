@@ -44,6 +44,7 @@ mod draft;
 mod draw;
 mod forex;
 mod forex_class;
+mod insert;
 pub(crate) mod itc_card;
 mod keys;
 mod kind;
@@ -199,6 +200,12 @@ impl Screen for VoucherEntryScreen {
                 KeyHint::new("Esc", tr.t("chrome.back")),
             ];
         }
+        if self.insertion_asking() {
+            return vec![
+                KeyHint::new("Enter", tr.t("voucher.insert.ask_yes")),
+                KeyHint::new("Esc", tr.t("voucher.insert.ask_no")),
+            ];
+        }
         if self.accepting {
             // The "Save?" question after Enter on the narration (DESIGN.md section 4).
             return vec![
@@ -255,13 +262,16 @@ impl Screen for VoucherEntryScreen {
         crate::keymap::follow_company(&mut self.keymap, ctx.books.as_ref());
         self.tr = ctx.tr.clone();
         // An alteration the engine took closes the screen: back to where it was opened from.
-        if self.alteration.as_ref().is_some_and(|a| a.saved) {
+        if self.alteration.as_ref().is_some_and(|a| a.saved)
+            || self.insertion.as_ref().is_some_and(|i| i.done)
+        {
             return ScreenAction::Pop;
         }
         // A question or a form on top of the sheet takes the keys itself: nothing to wait for.
         let on_top = self.accepting
             || self.confirm_discard
             || self.asking_reconciled().is_some()
+            || self.insertion_busy()
             || self.create.is_some()
             || self.forex_class.is_open()
             || self.entry_print.preview().is_some();
@@ -346,6 +356,7 @@ impl VoucherEntryScreen {
     /// once; one with entries asks "discard?" first, and the other type opens on yes.
     fn voucher_switch(&mut self, ui: &Ui, ctx: &AppCtx) -> Option<ScreenAction> {
         let busy = self.posting.is_some()
+            || self.insertion_busy()
             || self.create.is_some()
             || self.confirm_discard
             || self.asking_reconciled().is_some()
