@@ -753,10 +753,12 @@ fn an_advance_a_bill_is_set_against_cannot_be_cancelled_deleted_or_altered() {
         other @ Outcome::Unsupported(_) => panic!("{other:?}"),
     };
     let stored = books.vouchers.get(&VoucherId(1)).unwrap().clone();
+    let mut moved = stored.clone();
+    moved.date = date!(2025 - 08 - 02);
     for cmd in [
         Command::CancelVoucher(VoucherId(1)),
         Command::DeleteVoucher(VoucherId(1)),
-        Command::AlterVoucher(stored),
+        Command::AlterVoucher(moved),
     ] {
         match api.execute(cmd).unwrap() {
             Outcome::Unsupported(u) => {
@@ -769,6 +771,11 @@ fn an_advance_a_bill_is_set_against_cannot_be_cancelled_deleted_or_altered() {
     }
     let text = refused_text(api.tax_at_source_alteration(VoucherId(1)).unwrap());
     assert!(text.contains("bill 2"), "{text}");
+    // A change that leaves the advance as it was (its narration) touches no tax and is taken.
+    let mut noted = stored;
+    noted.narration = Some("Advance for the site work".to_owned());
+    let result = api.execute(Command::AlterVoucher(noted));
+    assert!(matches!(result, Ok(Outcome::Value(_))), "{result:?}");
 }
 
 #[test]

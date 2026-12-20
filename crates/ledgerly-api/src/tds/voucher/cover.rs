@@ -43,7 +43,7 @@ use ledgerly_tds::{
     deduct_tds,
 };
 
-use super::advance::{advance_amount, stored_advance_tds, voucher_name};
+use super::advance::{ADVANCE_TDS_KEY, advance_amount, stored_advance_tds, voucher_name};
 use super::{TdsShape, counts, earlier_credits, shift_party, stored_tds_working, voucher_ref};
 use crate::command::Command;
 use crate::error::ApiError;
@@ -846,6 +846,25 @@ pub(super) fn bills_using(books: &Books, advance: &Voucher) -> Vec<String> {
         .collect()
 }
 
+/// Whether `altered` pays the same advance as `stored`: the type, the date, the answers about its
+/// tax and every line's ledger, amount and bill references are unchanged (a narration or a bank
+/// detail may differ).
+fn same_advance(stored: &Voucher, altered: &Voucher) -> bool {
+    let answers = |v: &Voucher| v.rare.extra.get(ADVANCE_TDS_KEY).cloned();
+    stored.type_id == altered.type_id
+        && stored.date == altered.date
+        && stored.status == altered.status
+        && answers(stored) == answers(altered)
+        && stored.ledger_lines.len() == altered.ledger_lines.len()
+        && stored
+            .ledger_lines
+            .iter()
+            .zip(altered.ledger_lines.iter())
+            .all(|(was, now)| {
+                was.ledger == now.ledger && was.amount == now.amount && was.bills == now.bills
+            })
+}
+
 /// The sentence that says why advance `advance` cannot be cancelled, deleted or altered while
 /// `users` are set against it.
 pub(super) fn advance_in_use_reason(advance: &Voucher, users: &[String]) -> String {
@@ -876,6 +895,11 @@ impl Api {
             return None;
         };
         let stored = books.vouchers.get(&id)?;
+        if let Command::AlterVoucher(v) = cmd
+            && same_advance(stored, v)
+        {
+            return None;
+        }
         let users = bills_using(books, stored);
         (!users.is_empty()).then(|| why(what.to_owned(), &advance_in_use_reason(stored, &users)))
     }
