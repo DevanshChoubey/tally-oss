@@ -212,7 +212,7 @@ fn with_no_filing_frequency_4b2_is_unsupported_and_4c_stays_before_it() {
     let dir = tempfile::tempdir().unwrap();
     let api = sample(dir.path(), None);
     let t = table_4(&api, june());
-    match t.reversed_rule_37 {
+    match &t.reversed_rule_37 {
         Outcome::Unsupported(u) => assert!(u.reason.contains("filing frequency"), "{u:?}"),
         Outcome::Value(v) => panic!("{v:?}"),
     }
