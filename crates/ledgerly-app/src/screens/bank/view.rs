@@ -474,10 +474,8 @@ impl BankScreen {
             KeyCmd::Export => self.choose_export_file(),
             KeyCmd::ChangeAccount => self.switch_requested = true,
             KeyCmd::CreateVoucher => {
-                if self.lists_lines() && self.marked.is_empty() {
-                    let _ = self.open_voucher_dialog();
-                } else if self.lists_lines() {
-                    let _ = self.open_multi_dialog();
+                if self.lists_lines() {
+                    self.open_for_vouchers();
                 }
             }
             KeyCmd::Mark => {
@@ -487,6 +485,15 @@ impl BankScreen {
             }
             KeyCmd::Rules => self.open_rules(),
         }
+    }
+
+    /// Alt+C: the dialog for the marked lines, or for the focused line when none is marked.
+    fn open_for_vouchers(&mut self) {
+        let _ = if self.marked.is_empty() {
+            self.open_voucher_dialog()
+        } else {
+            self.open_multi_dialog()
+        };
     }
 
     /// Applies one event from this frame.
@@ -796,11 +803,12 @@ impl BankScreen {
         };
         let (kind, text) = match_badge(line, suggestion, rule, &self.tr);
         let date = format_line_date(line.view.date);
-        let action = if self.marked.contains(&line.view.line_no) {
-            self.tr.t("bank.multi.marked")
-        } else {
-            action_text(line, suggestion, rule, &self.tr)
-        };
+        let action =
+            if line.status == LineStatus::Pending && self.marked.contains(&line.view.line_no) {
+                self.tr.t("bank.multi.marked")
+            } else {
+                action_text(line, suggestion, rule, &self.tr)
+            };
         let pad = CellPlace::Left(table::CELL_PAD_X);
         let gap = crate::theme::SPACE_1;
         row.col(|ui| {

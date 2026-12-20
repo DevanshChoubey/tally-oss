@@ -145,18 +145,6 @@ fn difference(screen: &BankScreen) -> Option<Paise> {
     }
 }
 
-/// A settled screen with the focus on row 5, the bank charge.
-fn difference(screen: &BankScreen) -> Option<Paise> {
-    match screen.brs() {
-        Outcome::Value(view) => view
-            .rows
-            .iter()
-            .find(|r| r.label == "Difference")
-            .map(|r| r.amount),
-        Outcome::Unsupported(_) => None,
-    }
-}
-
 fn key(key: Key, modifiers: Modifiers) -> Event {
     Event::Key {
         key,

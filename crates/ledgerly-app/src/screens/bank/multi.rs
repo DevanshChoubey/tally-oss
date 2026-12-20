@@ -32,6 +32,8 @@ use crate::worker::ApiWorker;
 
 /// Width of the dialog.
 const DIALOG_WIDTH: f32 = 760.0;
+/// The most the list of lines takes before it scrolls.
+const ROWS_HEIGHT: f32 = 320.0;
 /// What the refusals made here say they were for.
 const WHAT: &str = "vouchers from bank lines";
 
@@ -367,7 +369,10 @@ fn fields(ui: &mut Ui, d: &mut MultiDialog, tr: &Tr) -> DialogChoice {
     }
     para(ui, &tr.t("bank.multi.common_meta"), TEXT_META, t.text_3);
     ui.add_space(8.0);
-    rows(ui, d, tr);
+    // Many lines scroll, so that the buttons under them stay on screen.
+    egui::ScrollArea::vertical()
+        .max_height(ROWS_HEIGHT)
+        .show(ui, |ui| rows(ui, d, tr));
     ui.add_space(8.0);
     para(ui, &tr.t("bank.voucher.bills"), TEXT_META, t.text_3);
     if let Some(error) = &d.error {
