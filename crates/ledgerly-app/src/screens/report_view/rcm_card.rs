@@ -360,7 +360,12 @@ impl RcmCard {
         };
         match done {
             RcmDone::Refused(reason) => {
-                self.note = Some(Notice::Error(tf("rcm.not_issued", &[("reason", &reason)])));
+                let key = if self.form.as_ref().is_some_and(|f| f.withdraw) {
+                    "rcm.not_withdrawn"
+                } else {
+                    "rcm.not_issued"
+                };
+                self.note = Some(Notice::Error(tf(key, &[("reason", &reason)])));
             }
             RcmDone::Withdrawn { serial } => {
                 self.note = Some(Notice::Info(tf(
@@ -565,7 +570,7 @@ impl RcmCard {
             Ok(typed) => typed,
             Err(e) => {
                 self.note = Some(Notice::Error(tf(
-                    "rcm.not_issued",
+                    "rcm.not_withdrawn",
                     &[("reason", &e.text())],
                 )));
                 return;

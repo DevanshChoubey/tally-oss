@@ -4328,6 +4328,7 @@ name = "हिन्दी"
 "rcm.hint.withdraw_serial" = "दस्तावेज़ {serial}।"  # unsourced
 "rcm.note.withdraw" = "दस्तावेज़ सूची में वापस लिया हुआ दिखता रहता है और उसका क्रमांक दोबारा नहीं दिया जाता। इसके बाद नया जारी कर सकते हैं।"  # unsourced
 "rcm.kb.withdraw" = "वापस लें"  # unsourced
+"rcm.not_withdrawn" = "वापस नहीं लिया गया: {reason}"  # unsourced
 "rcm.done.withdrawn" = "{number} का {serial} वापस लिया गया।"  # unsourced
 "rcm.withdrawn" = "वापस लिया गया: {serial}, दिनांक {date}, {on} को वापस लिया: {reason}"  # unsourced
 "invoice.taxledger.label" = "{rates} पर {head} लेजर"  # unsourced
