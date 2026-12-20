@@ -953,6 +953,10 @@ body.reduce-motion .skel{animation:none;background-image:none}
  {"id": "stock-summary.default", "kind": "happy", "hash": "screen=stock-summary&state=default", "title": "Stock summary", "description": "Each item with quantity from the stock engine, cost and value; the total is the balance sheet's closing stock."},
  {"id": "stock-summary.provisional", "kind": "error", "hash": "screen=stock-summary&state=provisional", "title": "Stock summary, provisional item", "description": "Steel pickaxe went 30 nos below zero on 19 Nov and is back to 70: its value is kept and marked Provisional, and so is the total."},
  {"id": "stock-summary.item-refused", "kind": "error", "hash": "screen=stock-summary&state=item-refused", "title": "Stock summary, one item without a value", "description": "A debit note returns goods of the first item at a rate other than their cost: its quantity is shown, its cost and value read Not shown, the note over the table gives the reason, and the total says Not shown with the item's name. The other items show as usual."},
+ {"id": "stock-summary.auto-column", "kind": "happy", "hash": "screen=stock-summary&state=auto-column", "title": "Stock summary, Auto Column", "description": "Alt+N asks for the columns: None or Stock Valuation Methods. The summary has no columns by day, month or quarter, so the list does not offer them."},
+ {"id": "stock-summary.methods", "kind": "happy", "hash": "screen=stock-summary&state=methods", "title": "Stock summary, by stock valuation method", "description": "Stock Valuation Methods: the report as it stands, then the closing value under FIFO, Average Cost and Last Purchase Cost, for each item and for the total; each total is the closing stock the profit and loss and the balance sheet show under the same method."},
+ {"id": "stock-summary.methods-refused", "kind": "error", "hash": "screen=stock-summary&state=methods-refused", "title": "Stock summary, a method cannot value an item", "description": "Last Purchase Cost cannot value an item that has only opening stock: that item's cell and the column's total say Not shown and name the item. The other columns, and the other item's cell, show as usual."},
+ {"id": "hi.stock-summary.methods", "kind": "happy", "hash": "screen=stock-summary&state=methods&lang=hi", "title": "Stock summary, by stock valuation method, Hindi", "description": "The columns of the methods, in Hindi."},
  {"id": "cost-centres.default", "kind": "happy", "hash": "screen=cost-centres&state=default", "title": "Cost category summary", "description": "Each cost category with its centres and sub-centres: debit and credit of the allocations in the period and the closing balance, from the report engine."},
  {"id": "cost-centres.ledger-breakup", "kind": "happy", "hash": "screen=cost-centres&state=ledger-breakup", "title": "Ledger break-up", "description": "The palette's Ledger Break-up row for Freight inward: each cost category with the centres the ledger was allocated to in the period."},
  {"id": "cost-centres.breakup", "kind": "happy", "hash": "screen=cost-centres&state=breakup", "title": "Cost centre break-up", "description": "Enter on Pune: the ledgers allocated to it, under their groups, with the centre's total."},
@@ -6536,8 +6540,8 @@ function bsMethods(){
   return head+`<div class="card" id="report-body"><table class="t" id="bs"><thead><tr><th>Equity and liabilities</th>${th}</tr></thead><tbody>${line('Sundry Creditors',()=>inr(3700))}${line('Profit and Loss A/c',c=>inr(c-700))}${line('Total',c=>inr(3000+c),'total')}</tbody>
     <thead><tr><th style="padding-top:18px">Assets</th>${cl.map(()=>'<th></th>').join('')}</tr></thead><tbody>${line('Sundry Debtors',()=>inr(3000))}${line('Closing stock',c=>inr(c))}${line('Total',c=>inr(3000+c),'total')}</tbody></table></div>
     <p class="meta">The profit of each column comes from the same stock as its stock row, so every column balances.</p>`}
-function plAutoDialog(methods){ /* the same inline list as the day book's F4 (payList): None first, the cursor on what is shown */
-  return `<div style="display:flex;align-items:center;gap:8px;margin:0 0 10px">Auto Column<div><input type="text" aria-label="Auto Column" placeholder="None" style="width:260px">${payList('Auto Column',[['None'],['Daily'],['Monthly'],['Quarterly'],...(methods?[['Stock Valuation Methods']]:[])],0)}</div></div>`}
+function plAutoDialog(methods,stockOnly){ /* the same inline list as the day book's F4 (payList): None first, the cursor on what is shown */
+  return `<div style="display:flex;align-items:center;gap:8px;margin:0 0 10px">Auto Column<div><input type="text" aria-label="Auto Column" placeholder="None" style="width:260px">${payList('Auto Column',stockOnly?[['None'],['Stock Valuation Methods']]:[['None'],['Daily'],['Monthly'],['Quarterly'],...(methods?[['Stock Valuation Methods']]:[])],0)}</div></div>`}
 function plAutoColumn(st){
   const head=phead([['Home',hashFor('home')],['Profit and loss',hashFor('profit-and-loss')],['Monthly']],'Profit and loss',
     `From 1 Aug to 20 Nov 2026 · FY ${CO.fy} · by group · Monthly`,
@@ -6930,20 +6934,45 @@ SCREENS.outstanding = outstandingScreen();
 SCREENS['stock-summary'] = {title:'Stock summary',default:'default',
  render(st){
   if(st==='loading') return reportLoading(phead([['Home',hashFor('home')],['Stock summary']],'Stock summary','As at 20 Nov 2026 · quantity from the stock engine, value at average cost'),'Loading Stock summary',[[3,55],[1,60,'num'],[1,60,'num'],[1,70,'num']]);
+  if(st==='methods'||st==='methods-refused') return ssMethods(st==='methods-refused');
   const s = stockPosition(st==='provisional');
   const bad = st==='item-refused'?ITEMS[0]:null; /* the item the engine cannot value: its row keeps the quantity and shows no cost or value; the total that would include it is not shown (stock_summary_by_item) */
   return `${phead([['Home',hashFor('home')],['Stock summary']],'Stock summary','As at 20 Nov 2026 · quantity from the stock engine, value at average cost',
-    `<button class="btn" data-go="${hashFor('masters','items')}">Stock items ${kb('Enter')}</button>`)}
+    `<button class="btn" data-go="${hashFor('masters','items')}">Stock items ${kb('Enter')}</button><button class="btn" data-go="${hashFor('stock-summary','auto-column')}">Auto Column ${kb('Alt+N')}</button>`)}
+   ${st==='auto-column'?plAutoDialog(true,true):''}
    ${st==='provisional'?`<div class="note warn" role="alert" style="margin-bottom:12px">${ic('alert')}<div><b>Value is Provisional for Steel pickaxe 2.5 kg.</b> Its quantity first went below zero on ${fmtDate(s.provisional?s.provisional.first:'19-11-2026')} (−30 nos after SI/0416); a purchase on 20 Nov brought it back to 70. The value is shown and marked, and the total with it.</div></div>`:''}
    ${bad?`<div class="note warn" role="alert" style="margin-bottom:12px">${ic('alert')}<div><b>Value is not shown for ${esc(bad.name)}.</b> ${esc(bad.name)}: debit note DN/0007 returns goods at a rate other than their cost, so the closing value is not settled: it is 6,61,440.00 or 6,56,440.00, 5,000.00 apart. The quantity is shown. The total that would include it is not shown.</div></div>`:''}
    <div class="card"><table class="t" id="ss"><thead><tr><th>Item</th><th>HSN</th><th class="num">Quantity</th><th>Unit</th><th class="num">Cost</th><th class="num">Value</th></tr></thead><tbody>
     ${ITEMS.map((it,i)=>{const q=s.qty[it.id];const none=bad&&bad.id===it.id;return `<tr data-row="${it.id}" class="${i===0?'sel':''}"><td>${esc(it.name)}</td><td class="t2">${it.hsn||'none'}</td><td class="num">${q}</td><td class="t2">${it.unit}</td><td class="num">${none?'<span class="t2">Not shown</span>':inr(it.cost)}</td><td class="num">${none?'<span class="t2">Not shown</span>':(s.provisional&&s.provisional.items.includes(it.name)?badge('Provisional','b-warn','alert')+' ':'')+inr(Math.max(q,0)*it.cost)}</td></tr>`}).join('')}
     <tr class="total"><td colspan="5">Total closing stock ${prov('eng','engine')}${bad?` <span style="color:var(--bad)">Not shown: no value for ${esc(bad.name)}</span>`:''}</td><td class="num">${bad?'<span class="t2">Not shown</span>':(s.provisional?badge('Provisional','b-warn','alert')+' ':'')+inr(s.value)}</td></tr></tbody></table></div>`;
  },
- key(k){return listKeys('#ss',k)},
+ key(k,e,st){if(k==='Alt+N'&&st!=='auto-column'){go(hashFor('stock-summary','auto-column'));return true}if(st==='auto-column'&&k==='ArrowDown'){go(hashFor('stock-summary','methods'));return true}if(st==='auto-column'&&(k==='Enter'||k==='Escape')){go(hashFor('stock-summary'));return true}return listKeys('#ss',k)},
  back(){return hashFor('home')},
- keys(){return [['','Stock summary'],['J / K','Move'],['Enter','Stock items'],['Esc','Back']]}
+ keys(st){if(st==='auto-column')return [['','Auto Column'],['Up/Down','Choose'],['Enter','Show'],['Esc','Cancel']];return [['','Stock summary'],['J / K','Move'],['Enter','Stock items'],['Alt+N','Auto Column'],['Esc','Back']]}
 };
+/* Auto Column, Stock Valuation Methods on the Stock Summary (round s106). Sources, read 2026-12-21:
+   help.tallysolutions.com/stock-valuation-faq/ and help.tallysolutions.com/stock-summary/: Alt+N, then "Stock Valuation
+   Methods" in the Auto Repeat Columns screen; the report then shows the value of stock under each method, with the
+   default. The pages do not list the columns, so ours: the report as it stands, then the closing value under each of FIFO,
+   Average Cost and Last Purchase Cost for every item row and the total; no quantity or rate is repeated; there is no group
+   row (the summary lists items only), and Enter on an item opens the stock items, as it does without the columns.
+   The what-if is the profit and loss state's: Widget bought 10 at 100.00, 10 at 120.00, 10 at 150.00, 15 sold, 15 left, at
+   average cost. Hand check: FIFO 5 x 120.00 + 10 x 150.00 = 2,100.00; average cost 15 x 3,700.00 / 30 = 1,850.00 (123.33 a
+   unit); last purchase cost 15 x 150.00 = 2,250.00. Refused state adds Gadget: 5 from opening stock at 40.00 = 200.00 under
+   FIFO and average cost; last purchase cost takes no rate from opening stock, so its cell and the column's total are not
+   shown: totals 2,100.00 + 200.00 = 2,300.00, 1,850.00 + 200.00 = 2,050.00 (the report as it stands too). */
+function ssMethods(refused){
+  const head=phead([['Home',hashFor('home')],['Stock summary']],'Stock summary','As at 20 Nov 2026 · quantity from the stock engine · Stock Valuation Methods',
+    `<button class="btn" data-go="${hashFor('masters','items')}">Stock items ${kb('Enter')}</button><button class="btn" data-go="${hashFor('stock-summary','auto-column')}">Auto Column ${kb('Alt+N')}</button>`);
+  const none='<span class="t2">Not shown</span>';
+  const rows=[['Widget','8501',15,'nos',inr(12333)+' Dr',inr(185000)+' Dr',inr(210000)+' Dr',inr(185000)+' Dr',inr(225000)+' Dr']];
+  if(refused)rows.push(['Gadget','none',5,'nos',inr(4000)+' Dr',inr(20000)+' Dr',inr(20000)+' Dr',inr(20000)+' Dr',none]);
+  const tot=refused?[inr(205000)+' Dr',inr(230000)+' Dr',inr(205000)+' Dr','<span style="color:var(--bad)">Not shown: no last purchase rate for Gadget</span>']:[inr(185000)+' Dr',inr(210000)+' Dr',inr(185000)+' Dr',inr(225000)+' Dr'];
+  const note=refused?`<div class="note warn" role="alert" style="margin-bottom:12px">${ic('alert')}<div><b>Last Purchase Cost is not shown for Gadget.</b> Gadget has stock on 20 Nov 2026 but no purchase on or before it, and opening stock gives no last purchase rate. The column's total is not shown, so no total leaves the item out. The other columns show as usual. Enter a purchase for the item to see it.</div></div>`:'';
+  return head+note+`<div class="card" id="report-body"><table class="t" id="ss"><thead><tr><th>Item</th><th>HSN</th><th class="num">Quantity</th><th>Unit</th><th class="num">Cost</th><th class="num">Value</th><th class="num">FIFO</th><th class="num">Average Cost</th><th class="num">Last Purchase Cost</th></tr></thead><tbody>
+   ${rows.map((r,i)=>`<tr data-row="${r[0]}" class="${i===0?'sel':''}"><td>${esc(r[0])}</td><td class="t2">${r[1]}</td><td class="num">${r[2]}</td><td class="t2">${r[3]}</td><td class="num">${r[4]}</td><td class="num">${r[5]}</td><td class="num">${r[6]}</td><td class="num">${r[7]}</td><td class="num">${r[8]}</td></tr>`).join('')}
+   <tr class="total"><td colspan="5">Total closing stock</td><td class="num">${tot[0]}</td><td class="num">${tot[1]}</td><td class="num">${tot[2]}</td><td class="num">${tot[3]}</td></tr></tbody></table></div>
+   <p class="meta">The first value column is the report as it stands. In each method's column every item is valued by that method; its total is the closing stock the profit and loss and the balance sheet show under it.</p>`}
 
 /* godown-summary (round s25): the Godown Summary (help.tallysolutions.com/godown-summary-tally/, read 2026-11-29) lists the
    godowns with the closing stock in each; Alt+F1 lists the items under each godown. Quantities add only for items that share a

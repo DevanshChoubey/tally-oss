@@ -1159,22 +1159,35 @@ impl ReportViewScreen {
     pub(super) fn has_auto_column(&self) -> bool {
         matches!(
             self.look(),
-            Look::Mock(mock::Mock::ProfitLoss | mock::Mock::Trial) | Look::BalanceSheet
+            Look::Mock(mock::Mock::ProfitLoss | mock::Mock::Trial | mock::Mock::Stock)
+                | Look::BalanceSheet
         ) || self.group_of_drill().is_some()
             || self.ledger_summary()
     }
 
     /// Whether Alt+N offers Stock Valuation Methods (round s101): on the Profit & Loss A/c and the
     /// Balance Sheet themselves, not on a drill from them, of a company with stock items to value
-    /// (`ledgerly_api::valuation_columns_offered`: not one that enters its stock by hand).
+    /// (`ledgerly_api::valuation_columns_offered`: not one that enters its stock by hand); round
+    /// s106: and on the Stock Summary, of a company with stock items
+    /// (`ledgerly_api::stock_valuation_columns_offered`).
     pub(super) fn valuation_columns_offered(&self, books: Option<&ledgerly_model::Books>) -> bool {
-        let on_report = self.worker.as_ref().is_some_and(|run| {
-            matches!(
-                run.engine.kind,
-                ReportKind::ProfitAndLoss | ReportKind::BalanceSheet
-            )
-        });
-        on_report && books.is_some_and(ledgerly_api::valuation_columns_offered)
+        let kind = self.worker.as_ref().map(|run| &run.engine.kind);
+        if self.stock_summary_open() {
+            books.is_some_and(ledgerly_api::stock_valuation_columns_offered)
+        } else if matches!(
+            kind,
+            Some(ReportKind::ProfitAndLoss | ReportKind::BalanceSheet)
+        ) {
+            books.is_some_and(ledgerly_api::valuation_columns_offered)
+        } else {
+            false
+        }
+    }
+
+    /// Whether the report open is the Stock Summary itself (round s106), whose Alt+N list offers
+    /// None and Stock Valuation Methods alone: it has no columns by day, month or quarter.
+    pub(super) fn stock_summary_open(&self) -> bool {
+        matches!(self.look(), Look::Mock(mock::Mock::Stock))
     }
 
     /// The group of a group summary or group ledgers report (a group's drill), whose Auto Column
@@ -1619,6 +1632,13 @@ impl ReportViewScreen {
                             ui,
                             &crate::i18n::lit("Stock items"),
                             Some("Enter"),
+                            ButtonKind::Secondary,
+                        )
+                        .clicked();
+                        auto = button(
+                            ui,
+                            &crate::i18n::lit("Auto Column"),
+                            Some("Alt+N"),
                             ButtonKind::Secondary,
                         )
                         .clicked();
@@ -2581,7 +2601,8 @@ impl Screen for ReportViewScreen {
         self.follow_side(ctx);
         self.types.open(ctx.books.as_ref());
         let valuation = self.valuation_columns_offered(ctx.books.as_ref());
-        self.auto_column.open(self.ledger_summary(), valuation);
+        self.auto_column
+            .open(self.ledger_summary(), valuation, self.stock_summary_open());
         self.configure.open(self.config_option());
         let mut action = ScreenAction::Stay;
         // Ctrl+Enter alters the ledger (index.html:1620) when the cursor is not on a voucher;

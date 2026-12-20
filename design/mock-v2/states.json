@@ -3815,6 +3815,34 @@
    "description": "A debit note returns goods of the first item at a rate other than their cost: its quantity is shown, its cost and value read Not shown, the note over the table gives the reason, and the total says Not shown with the item's name. The other items show as usual."
   },
   {
+   "id": "stock-summary.auto-column",
+   "kind": "happy",
+   "hash": "screen=stock-summary&state=auto-column",
+   "title": "Stock summary, Auto Column",
+   "description": "Alt+N asks for the columns: None or Stock Valuation Methods. The summary has no columns by day, month or quarter, so the list does not offer them."
+  },
+  {
+   "id": "stock-summary.methods",
+   "kind": "happy",
+   "hash": "screen=stock-summary&state=methods",
+   "title": "Stock summary, by stock valuation method",
+   "description": "Stock Valuation Methods: the report as it stands, then the closing value under FIFO, Average Cost and Last Purchase Cost, for each item and for the total; each total is the closing stock the profit and loss and the balance sheet show under the same method."
+  },
+  {
+   "id": "stock-summary.methods-refused",
+   "kind": "error",
+   "hash": "screen=stock-summary&state=methods-refused",
+   "title": "Stock summary, a method cannot value an item",
+   "description": "Last Purchase Cost cannot value an item that has only opening stock: that item's cell and the column's total say Not shown and name the item. The other columns, and the other item's cell, show as usual."
+  },
+  {
+   "id": "hi.stock-summary.methods",
+   "kind": "happy",
+   "hash": "screen=stock-summary&state=methods&lang=hi",
+   "title": "Stock summary, by stock valuation method, Hindi",
+   "description": "The columns of the methods, in Hindi."
+  },
+  {
    "id": "cost-centres.default",
    "kind": "happy",
    "hash": "screen=cost-centres&state=default",

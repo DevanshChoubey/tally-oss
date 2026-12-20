@@ -634,7 +634,12 @@ impl Mock {
             Mock::Outstanding { .. } => {
                 vec![("J / K", "Move"), ("Enter", "Open ledger"), ("Esc", "Back")]
             }
-            Mock::Stock => vec![("J / K", "Move"), ("Enter", "Stock items"), ("Esc", "Back")],
+            Mock::Stock => vec![
+                ("J / K", "Move"),
+                ("Enter", "Stock items"),
+                ("Alt+N", "Auto Column"),
+                ("Esc", "Back"),
+            ],
             Mock::Batches | Mock::Cheques | Mock::Forex | Mock::ForexOutstanding { .. } => {
                 vec![("J / K", "Move"), ("Esc", "Back")]
             }
@@ -673,7 +678,8 @@ pub(super) struct ItemFacts {
 }
 
 /// The stock summary as the mock draws it: item, HSN, closing quantity, unit, cost (the engine's
-/// closing rate) and closing value.
+/// closing rate) and closing value, then, with Auto Column, Stock Valuation Methods (round s106),
+/// the closing value under each method, headed by the method's name and `Dr` like the value.
 /// `facts` gives the masters' data for an item. A report that does not have the engine's columns
 /// is returned as it came.
 #[must_use]
@@ -689,6 +695,14 @@ pub(super) fn stock_summary(
     ) else {
         return report;
     };
+    // The columns of the valuation methods, where the engine has them: (place, heading).
+    let methods: Vec<(usize, String)> = ledgerly_api::VALUATION_METHODS
+        .into_iter()
+        .filter_map(|method| {
+            let name = ledgerly_api::valuation_method_label(method);
+            at(name).map(|place| (place, format!("{name} Dr")))
+        })
+        .collect();
     let rows = report
         .rows
         .iter()
@@ -709,8 +723,10 @@ pub(super) fn stock_summary(
             let (hsn, unit) = item.map_or((ViewCell::Empty, ViewCell::Empty), |f| {
                 (ViewCell::Text(f.hsn), ViewCell::Text(f.unit))
             });
+            let mut cells = vec![hsn, cell(qty), unit, cell(rate), cell(value)];
+            cells.extend(methods.iter().map(|(place, _)| cell(*place)));
             ViewRow {
-                cells: vec![hsn, cell(qty), unit, cell(rate), cell(value)],
+                cells,
                 ..row.clone()
             }
         })
@@ -719,18 +735,22 @@ pub(super) fn stock_summary(
         Vec::new()
     } else {
         let t = |i: usize| report.totals.get(i).cloned().unwrap_or(ViewCell::Empty);
-        vec![
+        let mut cells = vec![
             ViewCell::Empty,
             t(qty),
             ViewCell::Empty,
             ViewCell::Empty,
             t(value),
-        ]
+        ];
+        cells.extend(methods.iter().map(|(place, _)| t(*place)));
+        cells
     };
+    let mut columns: Vec<String> = ["HSN", "Quantity", "Unit", COST_HEADING, VALUE_HEADING]
+        .map(str::to_owned)
+        .to_vec();
+    columns.extend(methods.into_iter().map(|(_, heading)| heading));
     ViewReport {
-        columns: ["HSN", "Quantity", "Unit", COST_HEADING, VALUE_HEADING]
-            .map(str::to_owned)
-            .to_vec(),
+        columns,
         rows,
         totals,
         ..report
@@ -1946,7 +1966,12 @@ mod tests {
         let stock = Mock::of(&ReportKind::StockSummary).unwrap();
         assert_eq!(
             stock.keys(),
-            vec![("J / K", "Move"), ("Enter", "Stock items"), ("Esc", "Back")]
+            vec![
+                ("J / K", "Move"),
+                ("Enter", "Stock items"),
+                ("Alt+N", "Auto Column"),
+                ("Esc", "Back")
+            ]
         );
         let audit = Mock::of(&ReportKind::Audit(AuditReportKind::EditLog)).unwrap();
         assert_eq!(audit.page_title(), "Audit");
