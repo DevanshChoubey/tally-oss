@@ -9,6 +9,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Tax on advances received reaches GSTR-1 Tables 11A and 11B and GSTR-3B 3.1(a)** (round s97, not
+  built or tested locally): Alt+J on a receipt with an advance reference asks whether the advance is
+  for goods or services, the rate (or "rate not known", 18%, or not taxable) and the place of supply,
+  and keeps them with the receipt; the amount received includes the tax. GSTR-1 shows 11A (received
+  in the month and not invoiced in it) and 11B (received earlier and set against the month's
+  invoices) by place and rate; GSTR-3B 3.1(a) adds the first and takes off the second, so the tax is
+  counted once. An advance with no details, a refund of an advance and other cases it cannot work
+  out are refused with the voucher named. The GSTR-1 file is refused for a month that has advances,
+  and a return for a company with no advances is unchanged. English and Hindi text, mock states
+  `receipt.advance-*`.
 - **The stock summary refuses only the items it cannot value** (round s96, not built or tested
   locally): an item with a stock journal it cannot value, a receipt note tracking number, no standard
   cost or a purchase return whose value is not settled keeps its quantities and says why its value,
