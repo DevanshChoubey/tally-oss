@@ -29,6 +29,7 @@ mod company_details;
 mod company_vault;
 mod composition;
 mod day_book_meta;
+mod delete_voucher;
 mod deleted_names;
 mod einvoice;
 mod einvoice_export;
@@ -120,6 +121,7 @@ pub use bank_ai::{AiBankMatch, BankAiAnswer};
 pub use bank_voucher::BankLineVoucher;
 pub use command::{Command, CommandResult, CreatedId, CurrencyCommand};
 pub use composition::{cmp08_text, composition_category_from_stored, composition_category_stored};
+pub use delete_voucher::DeletionPreview;
 pub use einvoice::{
     EXPORT_COUNTRY_CODE_KEY, EXPORT_PORT_CODE_KEY, EXPORT_SERVICE_PLACE_KEY,
     EXPORT_SHIPPING_BILL_DATE_KEY, EXPORT_SHIPPING_BILL_NO_KEY,

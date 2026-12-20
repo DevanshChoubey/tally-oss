@@ -41,7 +41,10 @@
 //! - **delete**: the voucher exists and its date is unlocked. Sales-side types (`Sales`, and
 //!   `CreditNote`/`DebitNote` of a GST company) and any type with `prevent_renumbering` are never
 //!   deleted: [`EngineError::SalesSeriesNoDelete`], cancel instead (invariant 7). A bill that
-//!   other vouchers settle blocks the delete.
+//!   other vouchers settle blocks the delete. Under Renumber Vouchers the later vouchers close the
+//!   gap (round s37); [`delete_voucher_held`] refuses, naming the voucher, when one of them is
+//!   locked or held by the caller's `hold` (round s104), and [`delete_voucher_keeping_numbers`]
+//!   leaves every other number as it is.
 //!
 //! The 16-character GST number check applies to `Sales` only; credit and debit notes of a GST
 //! company are sales-side for renumbering and delete, but are deliberately exempt from the check.
@@ -771,6 +774,55 @@ pub fn delete_voucher_with_lock(
     books: &Books,
     lock: Option<Date>,
 ) -> Result<Outcome<Vec<Event>>, EngineError> {
+    delete_voucher_with(id, books, lock, &OnDelete::Close(&|_| None))
+}
+
+/// Deletes a voucher as [`delete_voucher_with_lock`] does, and also refuses (the voucher named)
+/// when a voucher that would change number is held: `hold` answers why something outside the
+/// books holds its number (an e-invoice record, a filed return, another voucher that names it),
+/// or `None`. Nothing is changed when it refuses. Round s104: a deletion planned by the facade
+/// asks the same questions an insertion does. Saved events are not planned again, so an old
+/// deletion still replays as it was written.
+///
+/// # Errors
+/// As [`delete_voucher_with_lock`].
+pub fn delete_voucher_held(
+    id: VoucherId,
+    books: &Books,
+    lock: Option<Date>,
+    hold: &dyn Fn(&Voucher) -> Option<String>,
+) -> Result<Outcome<Vec<Event>>, EngineError> {
+    delete_voucher_with(id, books, lock, &OnDelete::Close(hold))
+}
+
+/// Deletes a voucher and leaves every other number as it is, as a type set to Retain Original
+/// Voucher No. does (the deleted number stays unused). One [`Event::VoucherDeleted`]; the same
+/// checks as [`delete_voucher_with_lock`] except the ones about vouchers that would change number.
+///
+/// # Errors
+/// As [`delete_voucher_with_lock`].
+pub fn delete_voucher_keeping_numbers(
+    id: VoucherId,
+    books: &Books,
+    lock: Option<Date>,
+) -> Result<Outcome<Vec<Event>>, EngineError> {
+    delete_voucher_with(id, books, lock, &OnDelete::Keep)
+}
+
+/// What a deletion does about the numbers after the deleted voucher.
+enum OnDelete<'a> {
+    /// Close the gap when the type renumbers; `hold` says what holds a voucher's number.
+    Close(&'a dyn Fn(&Voucher) -> Option<String>),
+    /// Leave every other number as it is.
+    Keep,
+}
+
+fn delete_voucher_with(
+    id: VoucherId,
+    books: &Books,
+    lock: Option<Date>,
+    on_delete: &OnDelete<'_>,
+) -> Result<Outcome<Vec<Event>>, EngineError> {
     let before = books.vouchers.get(&id).ok_or_else(|| not_found(id))?;
     check_dates(&[before.date], lock)?;
     let vt = type_of(books, before)?;
@@ -781,20 +833,16 @@ pub fn delete_voucher_with_lock(
     let mut events = vec![Event::VoucherDeleted {
         before: before.clone(),
     }];
+    let OnDelete::Close(hold) = on_delete else {
+        return Ok(Outcome::Value(events));
+    };
     // Renumber Vouchers closes the gap (round s37, [`crate::numbering::renumbered_on_delete`]);
     // a voucher it would renumber is held to the lock as an alteration is.
     match crate::numbering::renumbered_on_delete(before, vt, books)? {
         Ok(moved) => {
             for (was, now) in moved {
-                if check_dates(&[was.date], lock).is_err() {
-                    return Ok(Outcome::unsupported(
-                        "deleting this voucher",
-                        format!(
-                            "its type renumbers on deletion and voucher {} is in the locked \
-                             period; unlock it or set the type to Retain Original Voucher No.",
-                            was.number.as_deref().unwrap_or_default()
-                        ),
-                    ));
+                if let Some(reason) = deletion_stopper(&was, lock, *hold) {
+                    return Ok(Outcome::unsupported("deleting this voucher", reason));
                 }
                 events.push(Event::VoucherAltered {
                     before: was,
@@ -805,6 +853,29 @@ pub fn delete_voucher_with_lock(
         Err(reason) => return Ok(Outcome::unsupported("deleting this voucher", reason)),
     }
     Ok(Outcome::Value(events))
+}
+
+/// What stops voucher `was` from being renumbered by a deletion, if anything: the period lock,
+/// or something outside the books that holds its number.
+fn deletion_stopper(
+    was: &Voucher,
+    lock: Option<Date>,
+    hold: &dyn Fn(&Voucher) -> Option<String>,
+) -> Option<String> {
+    if check_dates(&[was.date], lock).is_err() {
+        return Some(format!(
+            "its type renumbers on deletion and voucher {} is in the locked period; unlock it \
+             or set the type to Retain Original Voucher No.",
+            was.number.as_deref().unwrap_or_default()
+        ));
+    }
+    hold(was).map(|why| {
+        format!(
+            "its type renumbers on deletion and voucher {} {why}; delete it and keep the later \
+             numbers as they are, or cancel it instead",
+            named(was)
+        )
+    })
 }
 
 /// The voucher's number as a user reads it, for a refusal that names it.

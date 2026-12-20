@@ -88,7 +88,7 @@ impl Api {
             )
         } else if let Command::CancelVoucher(id) = cmd {
             (*id, "cancelling a matched voucher", false)
-        } else if let Command::DeleteVoucher(id) = cmd {
+        } else if let Command::DeleteVoucher(id) | Command::DeleteVoucherKeepingNumbers(id) = cmd {
             (*id, "deleting a matched voucher", false)
         } else {
             return Ok(Outcome::Value(Vec::new()));

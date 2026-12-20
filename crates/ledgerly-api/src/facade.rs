@@ -426,6 +426,14 @@ impl Api {
             return command::run_insert(voucher, before, books, self.lock, &self.numbers, &hold)
                 .map_err(|e| deleted_names::name_deleted_ledger(&self.trail, ApiError::from(e)));
         }
+        if let Command::DeleteVoucher(id) = cmd {
+            // Checked against the audit log as well as the books (round s104). Saved events are
+            // replayed, never planned again, so an old deletion still reads as it was written.
+            let holds = crate::insert_voucher::Holds::read(self, books)?;
+            let hold = |w: &ledgerly_model::Voucher| holds.why(w);
+            return command::run_delete(id, books, self.lock, &hold)
+                .map_err(|e| deleted_names::name_deleted_ledger(&self.trail, ApiError::from(e)));
+        }
         let planned = command::run(cmd, books, self.lock, Some(&self.numbers))
             .map_err(|e| deleted_names::name_deleted_ledger(&self.trail, ApiError::from(e)))?;
         // An alteration that removed a matched voucher's bank date takes back its matches in
