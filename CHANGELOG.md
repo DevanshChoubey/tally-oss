@@ -20,7 +20,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   an exempt, nil-rated or non-GST line, a note with no invoice found, and a note that takes a Table
   14 row or 3.1.1(ii) below zero. The JSON file does not carry Table 14 (no source read gives its
   keys), so it is refused for a month that has it. The operator's own side (3.1.1(i), Table 15) is
-  not worked out. A company with no operator gets the same returns as before. English and Hindi
+  not worked out. A sale on which the operator pays the tax (section 9(5)), and a credit note on it,
+  posts no output tax and debits the party the taxable value; the tax is worked out for Table
+  14(b). Table 14(a) includes the exempt, nil-rated and non-GST lines of a section 52 sale, with no
+  tax. A debit note on a sale through an operator is named and the table is held back.
+  A company with no operator gets the same returns as before. English and Hindi
   text, mock states `masters.party-ecommerce-operator`, `sales-invoice.ecommerce-*`,
   `gst.gstr1-ecommerce` and `gst.gstr3b-ecommerce`.
 - **TDS on an advance payment, and on the bill that later uses it** (round s98, not built or tested

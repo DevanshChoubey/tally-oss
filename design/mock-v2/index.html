@@ -2518,6 +2518,9 @@ function recalcInv(flash){
   $$('#lines tbody tr').forEach(tr=>{const l=INV.lines[+tr.dataset.i];const a=l.item&&l.qty>0&&l.rate?l.qty*l.rate*(l.disc?(100-l.disc)/100:1):null;tr.querySelector('.li-amt').textContent=a?inr(Math.round(a)):''});
   const row=(lab,v,cls,tag)=>`<div class="taxrow ${cls||''}"><span class="lab">${lab}${tag?prov('eng',tag):''}</span><span class="num">${inr(Math.round(v))}</span></div>`;
   let h=row('Taxable value',res.taxable);
+  /* Round s99: a sale on which the operator pays the tax under section 9(5) charges none: the party owes the taxable value, rounded to the rupee. */
+  const op95=INV.st==='ecommerce-95';
+  if(op95){const t=Math.round(res.taxable/100)*100;h+=`<div class="taxrow"><span class="lab t2">No tax: the operator pays it (section 9(5))</span><span class="num">${inr(0)}</span></div>`+row('Round off',t-res.taxable)+row('Invoice total',t,'tot','engine');$('#taxbox').innerHTML=h;$('#v-words').textContent=t?words(t):'';return}
   for(const g of res.rows){if(res.inter)h+=row(`IGST ${g.rate}% on ${inr(Math.round(g.taxable))}`,g.igst);else{h+=row(`CGST ${g.rate/2}% on ${inr(Math.round(g.taxable))}`,g.cgst);h+=row(`SGST ${g.rate/2}%`,g.sgst)}}
   h+=row('Round off',res.ro)+row('Invoice total',res.total,'tot','engine');
   $('#taxbox').innerHTML=h;

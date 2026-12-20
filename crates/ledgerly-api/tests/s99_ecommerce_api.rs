@@ -19,12 +19,14 @@
 mod s23_fixture;
 
 use ledgerly_api::{Api, Command};
-use ledgerly_core::{LedgerId, Outcome, Paise, Period, StockItemId, VoucherId};
+use ledgerly_core::{DrCr, LedgerId, Outcome, Paise, Period, StockItemId, VoucherId};
 use ledgerly_model::{
     BaseVoucherKind, EcommerceSection, EcommerceSupply, RegistrationType, ReservedGroup, Voucher,
     VoucherMode,
 };
-use s23_fixture::{COMPANY, KA_BUYER, SALES, gstin_of, invoice, items, note_of, ok, party, widget};
+use s23_fixture::{
+    COMPANY, IGST, KA_BUYER, SALES, gstin_of, invoice, items, note_of, ok, party, widget,
+};
 use time::macros::date;
 
 const UNREGISTERED_MH: LedgerId = LedgerId(50);
@@ -125,17 +127,10 @@ fn service_note(amount: i64, reference: &str) -> Voucher {
     v
 }
 
-#[test]
-fn the_three_kinds_of_sale_land_in_their_own_tables_and_the_two_returns_agree() {
-    // derived: S/1 a service of 8,000.00 (800,000 paise) to an unregistered buyer in Maharashtra
-    // through A under s.9(5): IGST 144,000. S/2 goods of 10,000.00 to a registered buyer in
-    // Karnataka through B under s.52: CGST 90,000 + SGST 90,000. S/3 goods of 5,000.00 to the
-    // Maharashtra buyer, no operator: IGST 90,000.
-    // GSTR-1: 14(a) has B's one row (1,000,000), 14(b) has A's (800,000); Table 4 holds S/2 only
-    // and Table 7 S/3 only; neither holds S/1.
-    // GSTR-3B: 3.1(a) = S/2 + S/3 = 1,500,000 with IGST 90,000, CGST 90,000, SGST 90,000;
-    // 3.1.1(ii) = S/1 = 800,000 with IGST 144,000; 3.2 holds S/3 only.
-    let (_dir, mut api) = file();
+/// The books of the next two tests: S/1 (service, s.9(5) through A), S/2 (goods, s.52 through B)
+/// and S/3 (goods, no operator), all on 5 Nov 2026.
+fn three_sales() -> (tempfile::TempDir, Api) {
+    let (dir, mut api) = file();
     let nov = date!(2026 - 11 - 05);
     post(
         &mut api,
@@ -170,6 +165,20 @@ fn the_three_kinds_of_sale_land_in_their_own_tables_and_the_two_returns_agree() 
         nov,
         sale(UNREGISTERED_MH, 27, 500_000, false, None),
     );
+    (dir, api)
+}
+
+#[test]
+fn the_three_kinds_of_sale_land_in_their_own_tables_and_the_two_returns_agree() {
+    // derived: S/1 a service of 8,000.00 (800,000 paise) to an unregistered buyer in Maharashtra
+    // through A under s.9(5): IGST 144,000. S/2 goods of 10,000.00 to a registered buyer in
+    // Karnataka through B under s.52: CGST 90,000 + SGST 90,000. S/3 goods of 5,000.00 to the
+    // Maharashtra buyer, no operator: IGST 90,000.
+    // GSTR-1: 14(a) has B's one row (1,000,000), 14(b) has A's (800,000); Table 4 holds S/2 only
+    // and Table 7 S/3 only; neither holds S/1.
+    // GSTR-3B: 3.1(a) = S/2 + S/3 = 1,500,000 with IGST 90,000, CGST 90,000, SGST 90,000;
+    // 3.1.1(ii) = S/1 = 800,000 with IGST 144,000; 3.2 holds S/3 only.
+    let (_dir, api) = three_sales();
     let gstin = gstin_of(COMPANY);
     let ret = ok(api.gstr1(&gstin, november()));
     assert!(ret.is_complete());
@@ -201,6 +210,16 @@ fn the_three_kinds_of_sale_land_in_their_own_tables_and_the_two_returns_agree() 
         .sum();
     let table_7: i64 = ret.gstr1.b2cs.iter().map(|l| l.line.taxable.get()).sum();
     assert_eq!((table_4, table_7), (1_000_000, 500_000));
+}
+
+#[test]
+fn the_three_kinds_of_sale_land_in_3_1_a_and_3_1_1_ii_and_the_returns_agree() {
+    // derived: the same three sales (see above). GSTR-3B: 3.1(a) = S/2 + S/3 = 1,500,000 with IGST
+    // 90,000, CGST 90,000, SGST 90,000; 3.1.1(ii) = S/1 = 800,000 with IGST 144,000; 3.2 holds S/3
+    // only. Each agrees with GSTR-1: 3.1(a) with Tables 4 and 7, 3.1.1(ii) with 14(b).
+    let (_dir, api) = three_sales();
+    let gstin = gstin_of(COMPANY);
+    let ret = ok(api.gstr1(&gstin, november()));
 
     let w = ok(api.gstr3b(&gstin, november()));
     assert_eq!(w.outward_taxable_value, Paise::new(1_500_000));
@@ -307,7 +326,7 @@ fn a_return_in_a_later_month_is_netted_and_one_with_no_sale_to_net_is_named() {
         service_note(100_000, "S/1"),
     );
     let nov = ok(api.gstr1(&gstin, november()));
-    assert!(nov.ecommerce.pays_95.is_empty());
+    assert_eq!(nov.ecommerce.pays_95.len(), 0);
     assert_eq!(nov.ecommerce.issues.len(), 1);
     assert_eq!(nov.ecommerce.issues[0].voucher, VoucherId(3));
     assert!(nov.ecommerce.issues[0].reason.contains("CN/1"));
@@ -332,7 +351,7 @@ fn a_company_with_no_operator_gets_the_returns_it_got_before() {
     );
     let gstin = gstin_of(COMPANY);
     let ret = ok(api.gstr1(&gstin, november()));
-    assert!(ret.ecommerce.is_empty());
+    assert_eq!(ret.ecommerce, ledgerly_gst::gstr1::EcoTables::default());
     assert!(
         ret.sections()
             .unwrap()
@@ -350,4 +369,89 @@ fn a_company_with_no_operator_gets_the_returns_it_got_before() {
         api.gstr1_json(&gstin, november()).unwrap(),
         Outcome::Value(_)
     ));
+}
+
+/// What voucher `id` posts to `ledger`: debits less credits, in paise.
+fn net_debit(api: &Api, id: u64, ledger: LedgerId) -> i64 {
+    let books = ok(api.books());
+    let v = books.vouchers.get(&VoucherId(id)).unwrap();
+    v.ledger_lines
+        .iter()
+        .filter(|l| l.ledger == ledger)
+        .map(|l| match l.amount.side {
+            DrCr::Dr => l.amount.amount.get(),
+            DrCr::Cr => -l.amount.amount.get(),
+        })
+        .sum()
+}
+
+/// Debits less credits of the whole voucher: nil when it balances.
+fn imbalance(api: &Api, id: u64) -> i64 {
+    let books = ok(api.books());
+    let v = books.vouchers.get(&VoucherId(id)).unwrap();
+    v.ledger_lines
+        .iter()
+        .map(|l| match l.amount.side {
+            DrCr::Dr => l.amount.amount.get(),
+            DrCr::Cr => -l.amount.amount.get(),
+        })
+        .sum()
+}
+
+#[test]
+fn a_section_9_5_sale_posts_no_output_tax_and_a_section_52_sale_still_does() {
+    // derived: Circular 167/23/2021-GST (read 2026-12-20) says the invoice of a supply under s.9(5)
+    // "will be issued by ECO", so the seller's voucher charges no tax, as a purchase under reverse
+    // charge does. S/1 is a service of 8,000.00 (800,000 paise) through A under s.9(5): the buyer
+    // is debited 800,000 and IGST is untouched (0); the voucher balances. CN/1 of 100,000 on it
+    // credits the buyer 100,000 and posts no IGST. S/2, the same sale under s.52, charges IGST
+    // 144,000: the buyer is debited 944,000 and IGST is credited 144,000. GSTR-1 14(b) still
+    // shows the worked tax, 144,000 less 18,000 for the note.
+    let (_dir, mut api) = file();
+    let nov = date!(2026 - 11 - 05);
+    let pays = through(OPERATOR_A, EcommerceSection::Pays95);
+    post(
+        &mut api,
+        1,
+        "S/1",
+        nov,
+        sale(UNREGISTERED_MH, 27, 800_000, true, pays),
+    );
+    post(
+        &mut api,
+        2,
+        "S/2",
+        nov,
+        sale(
+            UNREGISTERED_MH,
+            27,
+            800_000,
+            true,
+            through(OPERATOR_B, EcommerceSection::Collects52),
+        ),
+    );
+    post(
+        &mut api,
+        3,
+        "CN/1",
+        date!(2026 - 11 - 12),
+        service_note(100_000, "S/1"),
+    );
+    assert_eq!(net_debit(&api, 1, IGST), 0);
+    assert_eq!(net_debit(&api, 1, UNREGISTERED_MH), 800_000);
+    assert_eq!(imbalance(&api, 1), 0);
+    assert_eq!(net_debit(&api, 3, IGST), 0);
+    assert_eq!(net_debit(&api, 3, UNREGISTERED_MH), -100_000);
+    assert_eq!(imbalance(&api, 3), 0);
+    assert_eq!(net_debit(&api, 2, IGST), -144_000);
+    assert_eq!(net_debit(&api, 2, UNREGISTERED_MH), 944_000);
+    assert_eq!(imbalance(&api, 2), 0);
+    let gstin = gstin_of(COMPANY);
+    let ret = ok(api.gstr1(&gstin, november()));
+    assert!(ret.is_complete());
+    assert_eq!(ret.ecommerce.pays_95[0].net_value, Paise::new(700_000));
+    assert_eq!(ret.ecommerce.pays_95[0].integrated, Paise::new(126_000));
+    let w = ok(api.gstr3b(&gstin, november()));
+    // only S/2's IGST of 144,000 is the seller's output tax
+    assert_eq!(w.outward_tax.integrated, Paise::new(144_000));
 }

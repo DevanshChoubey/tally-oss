@@ -544,6 +544,14 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   Table 15 (the operator's own side; the company has no "I am an operator" setting, so nothing
   refuses and nothing is worked), the portal comparison of 3.1.1(ii), sales of goods under s.9(5)
   (refused), and a credit note that takes 3.1.1(ii) below zero (that field alone is refused).
+  A s.9(5) sale (and a credit note on it) now posts no output tax and debits the party the taxable
+  value, because the operator pays the tax and issues the invoice (Circular 167/23/2021-GST answer
+  10, read 2026-12-20); the tax is still worked out for Table 14(b). A s.52 sale's Table 14(a) row
+  includes its exempt, nil-rated and non-GST lines with no tax (notification 26/2022-CT: "any table
+  from 4 to 10"). A debit note on a sale through an operator is named and holds Table 14 back (no
+  outward debit note is placed). Whether the seller's own invoice number belongs in Table 13 for a
+  s.9(5) supply is not settled by a source read (the circular says the operator issues the invoice
+  for restaurant service); it is counted for now.
   What follows is the older text of this item.
 - **FIX** GSTR-3B tables 3.1.1 (e-commerce operators, s.9(5)), the rest of 4(B)(2), 4(D) and 5.1:
   the books hold no e-commerce operator, no interest working, and no reversal under

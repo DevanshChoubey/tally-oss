@@ -1421,12 +1421,15 @@ fn sum_by(groups: &[Group], f: impl Fn(&Group) -> Paise) -> Result<Paise, GstErr
 /// recomputed from the masters; `None` when they agree. A voucher with no stored block is
 /// compared by the tax it posts (see [`crate::posted_tax`]).
 fn stored_gst_mismatch(c: &Ctx<'_>) -> Result<Option<String>, GstError> {
+    // A sale on which the operator pays the tax stores no tax: it is checked against the breakup
+    // as charged (round s99), while the returns keep the tax worked out.
+    let charged = crate::posted_tax::charged_breakup(c.books, c.v, c.breakup)?;
     let Some(stored) = &c.v.gst else {
         // No stored block (an imported or pulled voucher): the tax posted to its GST ledgers is
         // compared with the computed one, so the return never shows a figure the books lack
         // (round s78).
         return Ok(
-            crate::posted_tax::posted_tax_difference(c.v, &c.books.masters, c.breakup)?
+            crate::posted_tax::posted_tax_difference(c.v, &c.books.masters, &charged)?
                 .map(|d| d.describe()),
         );
     };
@@ -1435,7 +1438,7 @@ fn stored_gst_mismatch(c: &Ctx<'_>) -> Result<Option<String>, GstError> {
         let slot = sums.entry(l.kind).or_insert(Paise::ZERO);
         *slot = slot.checked_add(l.tax)?;
     }
-    let t = c.breakup.totals;
+    let t = charged.totals;
     let checks = [
         ("CGST", TaxLedgerKind::Cgst, t.cgst),
         ("SGST", TaxLedgerKind::Sgst, t.sgst),
@@ -1453,11 +1456,11 @@ fn stored_gst_mismatch(c: &Ctx<'_>) -> Result<Option<String>, GstError> {
             )));
         }
     }
-    if stored.round_off != c.breakup.round_off {
+    if stored.round_off != charged.round_off {
         return Ok(Some(format!(
             "the voucher stores a round-off of {} paise but the masters give {} paise",
             stored.round_off.get(),
-            c.breakup.round_off.get()
+            charged.round_off.get()
         )));
     }
     Ok(None)

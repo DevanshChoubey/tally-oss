@@ -982,6 +982,37 @@ fn build_bill_wise(
     }))
 }
 
+/// A registration type needs (or must not have) a GSTIN, or a UIN for a UIN holder.
+fn check_registration(
+    registration: RegistrationType,
+    has_gstin: bool,
+    has_uin: bool,
+) -> Result<(), MasterError> {
+    match registration {
+        RegistrationType::Regular | RegistrationType::Composition | RegistrationType::Sez => {
+            if !has_gstin {
+                return Err(invalid("GSTIN", "a registered party needs a GSTIN"));
+            }
+        }
+        RegistrationType::Unregistered
+        | RegistrationType::Consumer
+        | RegistrationType::Overseas => {
+            if has_gstin {
+                return Err(invalid("GSTIN", "this registration type has no GSTIN"));
+            }
+        }
+        RegistrationType::Uin => {
+            if !has_uin {
+                return Err(unsupported(
+                    "a UIN holder without its UIN",
+                    "type the UIN of the UN body, embassy or other notified person; without it no sale to it can be reported",
+                ));
+            }
+        }
+    }
+    Ok(())
+}
+
 fn build_party(p: &PartyDraft) -> Result<PartyDetails, MasterError> {
     let gstin_text = p.gstin.trim();
     let uin_text = p.uin.trim();
@@ -1001,28 +1032,7 @@ fn build_party(p: &PartyDraft) -> Result<PartyDetails, MasterError> {
     } else {
         None
     };
-    match p.registration {
-        RegistrationType::Regular | RegistrationType::Composition | RegistrationType::Sez => {
-            if gstin.is_none() {
-                return Err(invalid("GSTIN", "a registered party needs a GSTIN"));
-            }
-        }
-        RegistrationType::Unregistered
-        | RegistrationType::Consumer
-        | RegistrationType::Overseas => {
-            if gstin.is_some() {
-                return Err(invalid("GSTIN", "this registration type has no GSTIN"));
-            }
-        }
-        RegistrationType::Uin => {
-            if uin.is_none() {
-                return Err(unsupported(
-                    "a UIN holder without its UIN",
-                    "type the UIN of the UN body, embassy or other notified person; without it no sale to it can be reported",
-                ));
-            }
-        }
-    }
+    check_registration(p.registration, gstin.is_some(), uin.is_some())?;
     let from_gstin = gstin
         .as_ref()
         .and_then(Gstin::state)

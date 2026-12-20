@@ -153,25 +153,22 @@ fn sales_screen(books: &Books) -> ItemInvoiceScreen {
     s
 }
 
-#[test]
-fn the_party_form_marks_an_operator_the_invoice_names_it_and_table_14a_lists_the_sale() {
-    let (api, books) = sample("s99_screen.ledgerly");
-    let gstin = books.company.registrations[0].gstin.clone();
-    let mut app = ctx(&books, ApiWorker::spawn(api).unwrap());
-
+/// The party form marks Kisan Seva Kendra's copy as an operator; the copy is created as its own
+/// ledger. Returns its id.
+fn create_operator(books: &Books, app: &AppCtx) -> LedgerId {
     // The party form: "E-commerce operator GSTIN" typed on a ledger is on the ledger built.
-    let ksk = ledger(&books, "Kisan Seva Kendra");
+    let ksk = ledger(books, "Kisan Seva Kendra");
     let mut form = MastersScreen::with_kind(MasterKind::Ledger);
     form.select(MasterRef {
         kind: MasterKind::Ledger,
         id: ksk.0,
     });
-    form.begin_alter(&books).unwrap();
+    form.begin_alter(books).unwrap();
     let Some(MasterDraft::Ledger(d)) = form.draft_mut() else {
         panic!("no ledger form");
     };
     d.party.as_mut().unwrap().ecommerce_gstin = operator_gstin().to_string();
-    let MasterSnapshot::Ledger(marked) = form.draft().unwrap().build(&books, Some(ksk.0)).unwrap()
+    let MasterSnapshot::Ledger(marked) = form.draft().unwrap().build(books, Some(ksk.0)).unwrap()
     else {
         panic!("not a ledger");
     };
@@ -189,12 +186,22 @@ fn the_party_form_marks_an_operator_the_invoice_names_it_and_table_14a_lists_the
     party.registration = RegistrationType::Unregistered;
     party.gstin = None;
     let operator_id = operator.id;
-    on_worker(&app, move |api| {
+    on_worker(app, move |api| {
         assert!(matches!(
             api.execute(Command::CreateLedger(operator)).unwrap(),
             Outcome::Value(_)
         ));
     });
+    operator_id
+}
+
+#[test]
+fn the_party_form_marks_an_operator_the_invoice_names_it_and_table_14a_lists_the_sale() {
+    let (api, books) = sample("s99_screen.ledgerly");
+    let gstin = books.company.registrations[0].gstin.clone();
+    let mut app = ctx(&books, ApiWorker::spawn(api).unwrap());
+
+    let operator_id = create_operator(&books, &app);
     let books = books_now(&app);
     app.books = Some(books.clone());
 
@@ -233,7 +240,7 @@ fn the_party_form_marks_an_operator_the_invoice_names_it_and_table_14a_lists_the
     let row = &ret.ecommerce.collects_52[0];
     assert_eq!(row.operator, operator_gstin());
     assert_eq!(row.net_value.get(), 260_000);
-    assert!(ret.ecommerce.pays_95.is_empty());
+    assert_eq!(ret.ecommerce.pays_95.len(), 0);
     assert!(ret.sections().unwrap().iter().any(|x| x.code == "14(a)"));
 
     // Altered: the invoice opens with the operator and section it was saved with; clearing the

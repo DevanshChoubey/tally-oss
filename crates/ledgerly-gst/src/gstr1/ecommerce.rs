@@ -11,7 +11,9 @@
 //!   the supplier". The sale stays in its own table (4, 5, 7 and the notes of 9B) and the row
 //!   summarises it by operator GSTIN. The form's Table 4A and 5A say "including supplies made
 //!   through e-commerce operator" and Table 7 is one consolidated table, so nothing is split out
-//!   of them.
+//!   of them. Table 8 is one of "tables 4 to 10", so a nil-rated, exempt or non-GST line of the sale
+//!   is in the row's net value, with no tax; the notes of Table 8 are not placed (see the
+//!   gstr1 module docs), so a credit note with such a line is held back and the row is not reduced.
 //! * Row (b), operator liable to pay tax under section 9(5): "Tax on such supplies shall be paid
 //!   by the ECO and not by the supplier"; the advisory says the row is "net of credit / debit
 //!   note" and flows to GSTR-3B 3.1.1(ii). The instructions of Tables 4A, 4B and 8 say supplies
@@ -39,7 +41,9 @@ use std::collections::BTreeMap;
 
 use ledgerly_core::{Gstin, Outcome, Paise, Period, VoucherId};
 use ledgerly_gst_formats::gstr1::B2bInvoiceType;
-use ledgerly_model::{Books, EcommerceSection, EcommerceSupply, Voucher};
+use ledgerly_model::{
+    BaseVoucherKind, Books, EcommerceSection, EcommerceSupply, Voucher, VoucherStatus,
+};
 
 use super::{
     Ctx, Eval, Group, LineClass, Recipient, Shape, Step, Stop, Sums, evaluate_period, hsn_facts,
@@ -108,7 +112,42 @@ pub fn ecommerce_tables(
         Outcome::Value(e) => e,
         Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
     };
-    Ok(Outcome::Value(tables_from_evals(books, &evals)?))
+    let mut tables = tables_from_evals(books, &evals)?;
+    debit_note_issues(books, period, &mut tables);
+    Ok(Outcome::Value(tables))
+}
+
+/// A debit note dated in the period whose reference names a sale through an operator. The
+/// advisory says Table 14 is "net of credit / debit note", but a debit note voucher here is an
+/// inward document (a note to a supplier) and GSTR-1 places no outward debit note, so the row
+/// would be short: the note is named and the table is not complete.
+fn debit_note_issues(books: &Books, period: Period, out: &mut EcoTables) {
+    for v in books.vouchers.values() {
+        let is_debit_note = books
+            .masters
+            .voucher_types
+            .get(&v.type_id)
+            .is_some_and(|t| t.base == BaseVoucherKind::DebitNote);
+        let live = match v.status {
+            VoucherStatus::Regular | VoucherStatus::PostDated => true,
+            VoucherStatus::Optional | VoucherStatus::Cancelled => false,
+        };
+        if !is_debit_note || !live || !period.contains(v.date) {
+            continue;
+        }
+        if original_invoice(books, v).is_ok_and(|o| o.rare.ecommerce.is_some()) {
+            let name = v
+                .number
+                .as_deref()
+                .map_or_else(|| "a debit note".to_owned(), |n| format!("debit note {n}"));
+            out.issues.push(EcoIssue {
+                voucher: v.id,
+                reason: format!(
+                    "{name}: a debit note on a sale through an e-commerce operator is not worked out, so Table 14 would not be net of it; adjust the row in the portal by hand",
+                ),
+            });
+        }
+    }
 }
 
 /// What a voucher adds to Table 14.
@@ -199,6 +238,14 @@ pub(super) fn judge(
     let mut amount = Sums::default();
     for g in groups {
         amount = amount.plus(g.amt)?;
+    }
+    // Table 14(a) holds the supplies "reported in any table from 4 to 10" (notification
+    // 26/2022-CT, read 2026-12-20), so a nil-rated, exempt or non-GST line (Table 8) is in its
+    // net value, with no tax. Section 9(5) sales have no such line (see `taxable_services`).
+    for (line, class) in c.breakup.lines.iter().zip(classes) {
+        if matches!(class, LineClass::Nil(_)) {
+            amount.taxable = amount.taxable.checked_add(line.taxable)?;
+        }
     }
     Ok(Ok(Some(EcoShare {
         section: supply.section,

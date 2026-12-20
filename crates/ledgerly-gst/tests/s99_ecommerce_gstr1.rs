@@ -49,6 +49,7 @@ const OPERATOR_B_GSTIN: &str = "27AAGCM5678D1CJ";
 
 const GOODS: StockItemId = StockItemId(1);
 const SERVICE: StockItemId = StockItemId(2);
+const EXEMPT_ITEM: StockItemId = StockItemId(3);
 const SALES_LEDGER: LedgerId = LedgerId(10);
 const BUYER: LedgerId = LedgerId(13);
 const OPERATOR_A: LedgerId = LedgerId(30);
@@ -57,6 +58,7 @@ const PLAIN_PARTY: LedgerId = LedgerId(32);
 
 const SALES: VoucherTypeId = VoucherTypeId(1);
 const CREDIT_NOTE: VoucherTypeId = VoucherTypeId(2);
+const DEBIT_NOTE: VoucherTypeId = VoucherTypeId(4);
 
 fn state(code: u8) -> StateCode {
     StateCode::new(code).unwrap()
@@ -222,6 +224,10 @@ fn masters() -> Masters {
         CREDIT_NOTE,
         voucher_type(CREDIT_NOTE, BaseVoucherKind::CreditNote, "Credit Note"),
     );
+    m.voucher_types.insert(
+        DEBIT_NOTE,
+        voucher_type(DEBIT_NOTE, BaseVoucherKind::DebitNote, "Debit Note"),
+    );
     m.units.insert(
         UnitId(1),
         Unit {
@@ -236,6 +242,13 @@ fn masters() -> Masters {
     );
     m.stock_items.insert(GOODS, item(GOODS, "Widget", "8471"));
     m.stock_items.insert(SERVICE, item(SERVICE, "Stay", "9963"));
+    let mut exempt = item(EXEMPT_ITEM, "Grain", "1001");
+    exempt.gst_history = vec![GstHistory {
+        effective_from: date!(2025 - 09 - 22),
+        taxability: Taxability::Exempt,
+        rate_percent: None,
+    }];
+    m.stock_items.insert(EXEMPT_ITEM, exempt);
     m.ledgers.insert(
         SALES_LEDGER,
         Ledger {
@@ -813,5 +826,95 @@ fn a_company_with_no_operator_has_an_empty_3_1_1_ii() {
     assert_eq!(
         w.ecommerce_pays,
         Outcome::Value(ledgerly_gst::gstr3b::EcommercePays::default())
+    );
+}
+
+// ---------------------------------------------------------------------------------------------
+// Table 8 lines in Table 14(a)
+
+/// A January section 52 sale of goods worth `taxable` and grain (exempt) worth `exempt` paise.
+fn mixed_sale(id: u64, number: &str, taxable: i64, exempt: i64) -> Voucher {
+    let mut v = sale(id, number, KARNATAKA, 1, Some((OPERATOR_A, COLLECTS)));
+    let mut lines = Vec::new();
+    if taxable != 0 {
+        lines.push(line(GOODS, taxable));
+    }
+    if exempt != 0 {
+        lines.push(line(EXEMPT_ITEM, exempt));
+    }
+    v.inventory_lines = lines.into();
+    v
+}
+
+#[test]
+fn an_exempt_line_of_a_section_52_sale_is_in_the_net_value_of_14a_without_tax() {
+    // derived: notification 26/2022-CT: 14(a) holds the supplies "reported in any table from 4 to
+    // 10", and Table 8 is one of them. S/1 has goods of 1,000,000 in Karnataka (CGST 90,000, SGST
+    // 90,000) and grain of 200,000 (exempt): the row is 1,200,000 with tax 90,000 + 90,000.
+    // S/2 is grain of 300,000 alone: it adds 300,000 and no tax, so the row is 1,500,000 with the
+    // same tax. CN/1 on S/1 of 100,000 of goods (9,000 each) takes the row to 1,400,000 with
+    // 81,000 + 81,000.
+    let b = books(vec![
+        mixed_sale(1, "S/1", 1_000_000, 200_000),
+        mixed_sale(2, "S/2", 0, 300_000),
+        note(3, "CN/1", date!(2026 - 01 - 20), KARNATAKA, 100_000, "S/1"),
+    ]);
+    let t = tables(&b, january());
+    assert_eq!(
+        t.collects_52,
+        vec![row(OPERATOR_A_GSTIN, 1_400_000, 0, 81_000, 81_000)]
+    );
+}
+
+#[test]
+fn a_section_52_sale_of_exempt_lines_only_is_in_14a_and_a_note_with_such_a_line_is_held_back() {
+    // derived: S/1 is grain of 300,000 only: 14(a) is one row of 300,000 and no tax. CN/1 on it
+    // with a grain line of 100,000 is held back (Table 8 does not net a note), so the row stays.
+    let mut cn = note(2, "CN/1", date!(2026 - 01 - 20), KARNATAKA, 100_000, "S/1");
+    cn.inventory_lines = vec![line(EXEMPT_ITEM, 100_000)].into();
+    let b = books(vec![mixed_sale(1, "S/1", 0, 300_000), cn]);
+    let t = tables(&b, january());
+    assert_eq!(t.collects_52, vec![row(OPERATOR_A_GSTIN, 300_000, 0, 0, 0)]);
+    let (_, buckets) = gstr1(&b, january());
+    assert_eq!(bucket_of(&buckets, 2).bucket, Bucket::NeedsCorrection);
+}
+
+#[test]
+fn a_section_9_5_sale_that_gstr_1_holds_back_makes_the_working_refuse_naming_it() {
+    // derived: S/1 is a service sold under s.9(5) through a ledger that is not marked as an
+    // operator, so GSTR-1 holds the sale back (no GSTIN to put it under). GSTR-3B counts a
+    // 3.1.1(ii) sale only where GSTR-1 places it in 14(b), so the working is refused naming
+    // S/1 and GSTR-1's reason, instead of leaving the sale out of both tables.
+    let b = books(vec![service_sale(1, "S/1", 800_000, (PLAIN_PARTY, PAYS))]);
+    let (_, buckets) = gstr1(&b, january());
+    assert_eq!(bucket_of(&buckets, 1).bucket, Bucket::NeedsCorrection);
+    match working(&b, january()) {
+        Outcome::Unsupported(u) => {
+            assert!(u.reason.contains("S/1"), "{}", u.reason);
+            assert!(u.reason.contains("not marked"), "{}", u.reason);
+        }
+        Outcome::Value(w) => panic!("expected Unsupported, got {w:?}"),
+    }
+}
+
+#[test]
+fn a_debit_note_on_a_sale_through_an_operator_is_named_and_the_table_is_not_complete() {
+    // derived: the advisory says Table 14 is "net of credit / debit note". A debit note voucher
+    // here is an inward document and GSTR-1 places no outward debit note, so DN/1 on S/1 would
+    // leave the row short: it is named in the issues (and 14(a) shows needs correction).
+    let mut dn = make(2, DEBIT_NOTE, "DN/1", date!(2026 - 01 - 20));
+    dn.reference = Some("S/1".to_owned().into());
+    dn.inventory_lines = vec![line(GOODS, 50_000)].into();
+    let b = books(vec![
+        sale(1, "S/1", KARNATAKA, 1_000_000, Some((OPERATOR_A, COLLECTS))),
+        dn,
+    ]);
+    let t = tables(&b, january());
+    assert_eq!(t.issues.len(), 1);
+    assert_eq!(t.issues[0].voucher, VoucherId(2));
+    assert!(
+        t.issues[0].reason.contains("DN/1"),
+        "{}",
+        t.issues[0].reason
     );
 }
