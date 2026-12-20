@@ -418,7 +418,6 @@ fn stock_valuation_methods_of_a_company_with_no_stock_items_is_refused_in_words(
     settle(&mut screen, &worker);
     let text = screen
         .notice()
-        .map(|n| n.text().to_owned())
-        .unwrap_or_default();
+        .map_or_else(String::new, |n| n.text().to_owned());
     assert!(text.contains("no stock items"), "{text}");
 }
