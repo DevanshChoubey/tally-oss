@@ -778,7 +778,7 @@ fn an_on_account_bill_has_no_name_and_every_other_type_needs_one() {
     // so it has no name to write; a New Ref is found by its name.
     let with_bill = |kind: &str| {
         let mut v = voucher(vec![line("Party", DrCr::Dr, 100, Some(true))]);
-        v.ledger_entries[0].bill_allocations = vec![ledgerly_tally_xml::TBillAllocation {
+        v.ledger_entries[0].bill_allocations = vec![TBillAllocation {
             name: String::new(),
             bill_type: Some(kind.to_owned()),
             amount: Paise::new(-100),
