@@ -10,6 +10,10 @@
 //!   `s23_unpaid_bills_screen.rs`), so 100.00 marked for taxable supplies only is within it.
 //! * Rule 42(2): the year of 1 November 2026 is 2026-27; its September return after the year ends
 //!   is the one of September 2027, whose last day is 30 September 2027.
+//! * The sample's purchase PB/0118 of 28 September 2026 has no HSN/SAC, so September cannot be
+//!   worked out and neither can a year that holds it. The tests that show the year start the
+//!   registration on 1 November 2026: the seven months before it (April to October) are left
+//!   out, and the five from November to March are worked out.
 
 #![allow(
     clippy::unwrap_used,
@@ -25,8 +29,8 @@ use ledgerly_app::screens::rule42::{Rule42Feed, Rule42Screen, View};
 use ledgerly_app::worker::ApiWorker;
 use ledgerly_app::{AppCtx, Screen, ScreenAction};
 use ledgerly_core::{Clock, Gstin, Outcome, Paise, Period, StateCode};
-use time::OffsetDateTime;
 use time::macros::date;
+use time::{Date, OffsetDateTime};
 
 fn texts(shapes: &[ClippedShape]) -> Vec<String> {
     fn walk(shape: &Shape, out: &mut Vec<String>) {
@@ -58,8 +62,31 @@ fn app() -> (tempfile::TempDir, AppCtx) {
 }
 
 fn app_on(clock: Clock) -> (tempfile::TempDir, AppCtx) {
+    app_registered(clock, None)
+}
+
+/// The sample company on `clock`, registered from 1 November 2026: every month of its year that
+/// the registration covers can be worked out.
+fn app_from_november(clock: Clock) -> (tempfile::TempDir, AppCtx) {
+    app_registered(clock, Some(date!(2026 - 11 - 01)))
+}
+
+fn app_registered(clock: Clock, from: Option<Date>) -> (tempfile::TempDir, AppCtx) {
     let dir = tempfile::tempdir().unwrap();
     let mut api: Api = ledgerly_sample::create(&dir.path().join("s.ledgerly"), clock).unwrap();
+    if let Some(from) = from {
+        let mut company = match api.books().unwrap() {
+            Outcome::Value(b) => b.company.clone(),
+            Outcome::Unsupported(u) => panic!("{u:?}"),
+        };
+        for registration in &mut company.registrations {
+            registration.effective_from = from;
+        }
+        assert!(matches!(
+            api.alter_company(&company),
+            Ok(Outcome::Value(()))
+        ));
+    }
     assert!(matches!(
         api.set_gst_filing(GstFiling::Monthly),
         Ok(Outcome::Value(()))
@@ -221,7 +248,7 @@ fn a_mark_that_is_not_an_amount_keeps_the_form_open_and_says_so() {
 
 #[test]
 fn y_shows_the_year_with_each_return_period_and_the_last_day() {
-    let (_dir, mut ctx) = app();
+    let (_dir, mut ctx) = app_from_november(Clock::Fixed(OffsetDateTime::UNIX_EPOCH));
     let mut s = screen();
     settle(&mut s, &mut ctx);
     frame(&mut s, &mut ctx, vec![press(Key::Y)]);
@@ -229,7 +256,8 @@ fn y_shows_the_year_with_each_return_period_and_the_last_day() {
     let painted = settle(&mut s, &mut ctx);
     match s.feed() {
         Rule42Feed::Year(y) => {
-            assert_eq!(y.rows.len() + y.left_out.len(), 12);
+            assert_eq!(y.rows.len(), 5);
+            assert_eq!(y.left_out.len(), 7);
             assert_eq!(y.annual.last_return_period.to(), date!(2027 - 09 - 30));
             // The sample's clock is at the start of 1970: the year has not ended.
             assert!(y.in_progress);
@@ -312,13 +340,26 @@ fn gst_frame(gst: &mut GstScreen, events: Vec<Event>) -> ScreenAction {
 fn a_year_that_has_ended_shows_the_advice() {
     // On 5 Oct 2027 the year 2026-27 is over. The sample has no exempt supply, so the months'
     // reversals (none) match the year's figure (nil).
-    let (_dir, mut ctx) = app_on(Clock::Fixed(date!(2027 - 10 - 05).midnight().assume_utc()));
+    let (_dir, mut ctx) =
+        app_from_november(Clock::Fixed(date!(2027 - 10 - 05).midnight().assume_utc()));
     let mut s = screen();
     settle(&mut s, &mut ctx);
     frame(&mut s, &mut ctx, vec![press(Key::Y)]);
     let painted = settle(&mut s, &mut ctx);
     assert!(!has(&painted, "The year has not ended."), "{painted:?}");
     assert!(has(&painted, "Nothing more to do."), "{painted:?}");
+}
+
+#[test]
+fn a_year_with_a_month_that_cannot_be_worked_out_names_the_voucher() {
+    // PB/0118 of 28 September 2026 has no HSN/SAC: September is refused, so the year is too.
+    let (_dir, mut ctx) = app();
+    let mut s = screen();
+    settle(&mut s, &mut ctx);
+    frame(&mut s, &mut ctx, vec![press(Key::Y)]);
+    let painted = settle(&mut s, &mut ctx);
+    assert!(matches!(s.feed(), Rule42Feed::Unsupported(_)));
+    assert!(has(&painted, "PB/0118"), "{painted:?}");
 }
 
 fn text(t: &str) -> Event {
@@ -338,7 +379,8 @@ fn key_with(k: Key, modifiers: Modifiers) -> Event {
 #[test]
 fn the_marks_form_takes_the_keyboard_and_walks_with_enter() {
     // The first field (T1, integrated tax) has the keyboard when the form opens: "5.00" goes
-    // there. Enter moves to the next field (T1, central tax): "7.00". Ctrl+A keeps both.
+    // there. Enter moves one field on: central, State and cess of T1, then the integrated tax of
+    // T2, which takes "7.00" (the month's only credit is integrated tax). Ctrl+A keeps both.
     let (_dir, mut ctx) = app();
     let mut s = screen();
     settle(&mut s, &mut ctx);
@@ -348,6 +390,12 @@ fn the_marks_form_takes_the_keyboard_and_walks_with_enter() {
         Vec::new(),
         Vec::new(),
         vec![text("5.00")],
+        vec![press(Key::Enter)],
+        Vec::new(),
+        vec![press(Key::Enter)],
+        Vec::new(),
+        vec![press(Key::Enter)],
+        Vec::new(),
         vec![press(Key::Enter)],
         Vec::new(),
         vec![text("7.00")],
@@ -360,7 +408,8 @@ fn the_marks_form_takes_the_keyboard_and_walks_with_enter() {
     match s.feed() {
         Rule42Feed::Month(m) => {
             assert_eq!(m.marks.non_business.integrated, Paise::new(500));
-            assert_eq!(m.marks.non_business.central, Paise::new(700));
+            assert_eq!(m.marks.non_business.central, Paise::ZERO);
+            assert_eq!(m.marks.exempt_only.integrated, Paise::new(700));
         }
         other @ (Rule42Feed::Loading
         | Rule42Feed::Year(_)
