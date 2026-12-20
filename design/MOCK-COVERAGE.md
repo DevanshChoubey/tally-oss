@@ -225,6 +225,18 @@ the round's tests; their app captures and COMPARE scores are not taken yet (see 
 | A voucher that opens for display only, with the reason | balance-sheet.voucher (the Audit card says why) | covered |
 | Payment with two credit lines altered in double entry mode (PY/0305, round s34) | payment.alter-double-entry | covered (round s51: app capture, three themes, lock moved back to 1 Apr) |
 
+## Round s107 (2026-12-21): the e-invoice of a debit note on a customer
+
+Mock first, then the app; captured in light, dark and high contrast.
+
+| App screen or state | Mock state | Status |
+|---|---|---|
+| Saved debit note on a customer, e-Invoice card with the IRN not recorded | balance-sheet.voucher-debit-irn | covered (round s107; s107_debit_edoc_screen) |
+| The same note after Alt+N: IRN, Ack No. and Ack Date, no e-way bill | balance-sheet.voucher-debit-irn-recorded, hi.balance-sheet.voucher-debit-irn-recorded | covered (round s107; s107_debit_edoc_screen, s107_debit_note_einvoice) |
+| Alt+B on the note: no e-way bill, in words | balance-sheet.voucher-debit-ewb-refused | covered (round s107; s107_debit_note_einvoice) |
+| A price rise of goods: the e-invoice is refused naming the note | balance-sheet.voucher-debit-goods | covered (round s107; s107_debit_note_einvoice) |
+| The e-invoice report with DBN rows, one pending and one under Missing/Invalid Information | einvoice.debit-note, hi.einvoice.debit-note | covered (round s107; s107_debit_note_einvoice) |
+
 ## Round s37 (2026-12-06): choosing the voucher type on entry
 
 Mock first, then the app; both captured in three themes.

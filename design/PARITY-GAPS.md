@@ -2073,8 +2073,8 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
 - **DELIBERATE** the mock's "upload: v1.1" note is shown only beside "JSON ready"; upload itself has no
   network and is the user's step on the IRP bulk-upload page (help.tallysolutions.com/generate-e-invoice-offline-tallyhelp/,
   read 2026-11-26). A credit note maps as CRN, naming the invoice its reference points to in
-  RefDtls.PrecDocDtls (s23). A debit note is refused: in these books it is the purchase-side document
-  (the party is the supplier), and a seller's debit note to a buyer is not computed by voucher tax.
+  RefDtls.PrecDocDtls (s23). A debit note to a supplier is refused: in these books it is the purchase-side document
+  (the party is the supplier); a debit note raised on a customer maps as DBN (round s107, below).
   Accounting invoices, reverse charge, UTGST and cess invoices are `Unsupported` with the reason.
   Round s32 audit: the upload is the user's step on the IRP page: Ledgerly makes no network call for
   it (local first), and says so beside the file.
@@ -3907,10 +3907,30 @@ Open, with the reason:
   sections Missing/Invalid Information, Pending, Mismatch, IRN Generated and IRN Cancelled, and no
   Uncertain, Rejected or User-Excluded section (Ledgerly records no upload attempt or exclusion);
   the Exported section is NOT BUILT (round s48, relabelled round s57, above).
-- **FIX** debit note (DBN) e-invoice JSON: a debit note raised by the seller on a buyer (round
-  s105 records it with a stated fact) is still refused for the e-invoice, naming DBN, because the
-  preceding-invoice block, the IRN report and the cancel flow are only sourced for INV and CRN.
-  Round s32 audit: our own feature, not a missing source; it waits for a round.
+- **BUILT, PARTLY REFUSED** (round s107, not built or tested locally) debit note (DBN) e-invoice
+  JSON for a debit note raised on a customer (`customer_debit_note`): document type `DBN`, the
+  invoice it raises (its reference and reference date; a date that is not the saved invoice's, or an
+  invoice not in the books with no date, is refused) in `RefDtls.PrecDocDtls`, positive amounts,
+  the same turnover-date, B2B and buyer rules as an invoice, IRN import (one answer, a bulk row of
+  type DBN, the QR code checked on `DocTyp`), the stored QR and Ack on the print, the cancel
+  request within 24 hours, the e-invoice report's DBN rows and bulk export, the card on the saved
+  note, and `ledgerly edoc einvoice --debit-note`. Sources read 2026-12-21: the NIC schema page
+  <https://einv-apisandbox.nic.in/version1.03/generate-irn.html> (type list INV, CRN, DBN;
+  `PrecDocDtls` `InvNo` and `InvDt` "if any", no count; item tax of a credit or debit note not
+  checked against rate and taxable value; amounts and `Qty` at least 0; "Quantity and Unit Quantity
+  Code are mandatory for Goods and optional for Services"; the gross amount against quantity times
+  price check withdrawn; `UnitPrice` required) and the cancel page
+  <https://einv-apisandbox.nic.in/version1.03/cancel-irn.html> (24 hours; not with an active e-way
+  bill). The price-rise line (no quantity, no rate) of a SERVICE is written with no `Qty` and
+  `Unit`, `UnitPrice` 0 and `TotAmt` equal to the taxable value. **NOT BUILT, REFUSED naming the
+  note** the price rise of GOODS (no page read says the portal takes a zero quantity), an SEZ,
+  overseas, reverse-charge, e-commerce operator, deemed export, exempt, nil-rated, non-GST or
+  advance line, and an e-way bill (no goods move). A debit note to a supplier is still refused as
+  the purchase-side document. **NOT VERIFIED** the portal's own reading of a note with no
+  quantity or unit price; **NOT READ** the portal FAQ page on credit and debit notes (the
+  addresses tried answered 404), the reporting time limit for notes, and the product's help page
+  on a debit note's e-invoice (none found). The e-invoice report's subtitle still says sales
+  invoices and credit notes.
 - **DELIBERATE** export and SEZ e-invoices take their supply type from voucher tax's line
   classification and the IGST Act s.16(3) choice (`gst_supply_option`): EXPWP, EXPWOP, SEZWP,
   SEZWOP; a voucher whose lines classify differently is refused. A direct export's buyer is URP
@@ -6163,8 +6183,8 @@ beside the mock. What differs:
   e-commerce operator, under reverse charge, in a composition company, not tied to exactly one
   invoice, whose invoice is not in a table, whose place of supply or tax heads differ from the
   invoice's, whose rate is not one of the invoice's, or whose supply date is not its date.
-- **NOT BUILT** the debit note (DBN) e-invoice (see the item above) and a bill-wise settlement
-  test: the customer's bill follows the generic posting path and is not separately tested here.
+- **BUILT** the debit note (DBN) e-invoice (round s107, see the item above); **NOT BUILT** a
+  bill-wise settlement test: the customer's bill follows the generic posting path and is not separately tested here.
 - **NOT VERIFIED** the keystroke for the voucher type: Alt+U is Ledgerly's own (F12 is the
   reverse-charge test's); no page read gives the product's key.
 
