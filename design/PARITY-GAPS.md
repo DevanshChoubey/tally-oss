@@ -190,8 +190,12 @@ Classes:
   opening balance is an input per head, and the credit left after the set-off is reported. Rule 86B
   is built (taxinformation.cbic.gov.in, read 2026-12-18), tested on the cash cells rounded to the
   rupee, with its exceptions as answers; an unanswered exception that matters, a quarter over the
-  limit, cess when the cap bites, and clause (f) answered yes are `Unsupported`. Still missing: the
-  balance stored in the company file, and a screen for it and for the answers.
+  limit, cess when the cap bites, and clause (f) answered yes are `Unsupported`.
+  Round s70: the balance and the answers are stored in the company file and asked on GSTR-3B (Alt+Y,
+  mock `gst.gstr3b-payment-answers`). The balance, clauses (d), (e), (f) and the Commissioner's order
+  hold for one registration and month; clauses (a), (b) and (c) for its financial year. The balance
+  is never carried to the next month by itself. The mock's capped and refused states have no capture,
+  since no sample company has a month over Rs 50 lakh, and the Hindi words are unreviewed.
   Round s32 audit: each part is our own feature, not a missing source; it waits for a round. The
   electronic credit ledger's opening balance needs the balance the portal shows, entered by the
   user; Rule 86B's exceptions, cess and interest have public texts. Claiming
@@ -499,8 +503,13 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   documents print from a saved reverse-charge purchase with the particulars of Rules 46 and 52 and
   the tax of the reverse-charge working; a missing particular is refused by name. The serial number
   and the date of receipt are inputs, and a payment voucher needs the payment to settle the
-  purchase's own bill in full. Still missing: a number series, a screen, part payments and
-  advances, and a company with several GSTINs.
+  purchase's own bill in full.
+  Round s71: both are issued from the saved purchase (Alt+I and Alt+Y, mock
+  `balance-sheet.voucher-rcm`), with the number and dates kept in the company file. A number is
+  refused when already issued for that kind of document, GSTIN and financial year; the next one is
+  offered from the last. An issued document is shown again only while the books give its figures.
+  Still missing: part payments and advances, a company with several GSTINs, a way to withdraw a
+  document issued by mistake, a mock state of the payment voucher's form, and the captures.
 - **DELIBERATE** a reverse-charge purchase needs its supply date (the s.13(3) time of supply: the
   payment, the 61st day after the invoice, or the recipient's invoice date from the Finance (No. 2)
   Act, 2024); without it 3.1(d) and 4(A)(3) are `Unsupported` when the voucher is dated in the
@@ -572,8 +581,9 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   Rule 37(1), read 2026-12-07, has no transition words; 19/2022-CT, the substitution, was not read). `Unsupported` saying so (test
   `an_invoice_whose_180_days_straddle_1_october_2022_says_which_text_governs_is_not_settled`); a
   CBIC circular or the transition text would settle it.
-- **FIX** re-availing under Rule 37(2) after a later payment: no report or screen shows it. Round s68
-  built the engine (`ledgerly_gst::itc_conditions::rule37_reavail`; Rule 37 read 2026-12-18 on
+- **FIXED (round s72, no capture yet)** re-availing under Rule 37(2) after a later payment: the unpaid
+  bills working and screen list it (mock `gst.unpaid-bills-reavailed`), as what the rule gives; the
+  books do not record whether the reversal was filed. Round s68 built the engine (`ledgerly_gst::itc_conditions::rule37_reavail`; Rule 37 read 2026-12-18 on
   taxinformation.cbic.gov.in): credit x payment / value, in each head, never more than was
   reversed, with the earliest return that can carry it.
 - **FIX** s.16(6), the extended limit after a revoked cancellation of registration (a

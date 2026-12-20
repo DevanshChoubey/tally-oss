@@ -14,7 +14,7 @@ use std::collections::VecDeque;
 
 use ledgerly_api::{
     Api, Bucket as ApiBucket, BucketedVoucher, Gstr1Return, Gstr2bReconciliation, Gstr3bPayment,
-    Gstr3bTaxAmounts, Gstr3bWorking, HsnSplit, MatchLevel, ReconState,
+    Gstr3bPaymentAnswers, Gstr3bTaxAmounts, Gstr3bWorking, HsnSplit, MatchLevel, ReconState,
 };
 use ledgerly_core::{Date, Gstin, Outcome, Paise, Period, Unsupported};
 
@@ -54,6 +54,8 @@ struct GstAnswer {
     hsn_split: Result<Outcome<HsnSplit>, String>,
     gstr3b: Result<Outcome<Gstr3bWorking>, String>,
     payment: Result<Outcome<Gstr3bPayment>, String>,
+    /// The payment answers stored for the registration and month (round s70).
+    answers: Result<Gstr3bPaymentAnswers, String>,
     recon: Result<Outcome<Gstr2bReconciliation>, String>,
 }
 
@@ -66,6 +68,9 @@ enum Op {
     Import(String, String),
     /// Mark GSTR-3B for the period filed on this day.
     MarkFiled(Date),
+    /// Save the payment answers of this registration and month (round s70). They are named here,
+    /// not taken from the screen, so a change of month cannot move the answers to another one.
+    SaveAnswers(Gstin, Period, Gstr3bPaymentAnswers),
 }
 
 /// What an [`Op`] came to.
@@ -74,6 +79,8 @@ enum OpDone {
     Actions(Vec<String>),
     Import(Result<Outcome<usize>, String>, String),
     MarkFiled(Result<Outcome<()>, String>),
+    /// The registration and month the payment answers were saved for, and how it went.
+    SaveAnswers((Gstin, Period), Result<Outcome<()>, String>),
 }
 
 /// The load a worker-mode screen has asked for and the call that is running.
@@ -119,6 +126,9 @@ fn fetch(api: &Api, gstin: &Gstin, asked: Period) -> GstAnswer {
             .map_err(|e| e.to_string()),
         gstr3b: api.gstr3b(gstin, period).map_err(|e| e.to_string()),
         payment: api.gstr3b_payment(gstin, period).map_err(|e| e.to_string()),
+        answers: api
+            .gstr3b_payment_answers(gstin, period)
+            .map_err(|e| e.to_string()),
         recon: api
             .gstr2b_reconciliation(gstin, period)
             .map_err(|e| e.to_string()),
@@ -162,9 +172,15 @@ impl GstScreen {
     }
 
     /// Asks for GSTR-1 and GSTR-3B of `gstin` for `period`. The next [`GstScreen::tick`] sends
-    /// the request to the API worker.
+    /// the request to the API worker. Another registration or month drops the payment answers
+    /// read for the one before, and their form.
     pub fn request_load(&mut self, gstin: Gstin, period: Period) {
-        self.run.scope = Some((gstin.clone(), period));
+        let asked = Some((gstin.clone(), period));
+        if self.run.scope != asked {
+            self.answers = None;
+            self.answers_form = None;
+        }
+        self.run.scope = asked;
         self.run.want = Some((gstin, period));
     }
 
@@ -332,6 +348,12 @@ impl GstScreen {
                 api.mark_gstr3b_filed(&gstin, period, day)
                     .map_err(|e| e.to_string()),
             ),
+            Op::SaveAnswers(of, month, answers) => {
+                let saved = api
+                    .set_gstr3b_payment_answers(&of, month, &answers)
+                    .map_err(|e| e.to_string());
+                OpDone::SaveAnswers((of, month), saved)
+            }
         });
     }
 
@@ -369,6 +391,36 @@ impl GstScreen {
                 self.notice = Some(unsupported_text(&u));
             }
             OpDone::MarkFiled(Err(message)) => self.notice = Some(message),
+            OpDone::SaveAnswers(of, done) => self.answers_saved(&of, done),
+        }
+    }
+
+    /// Queues the payment answers of the form for saving. The form stays open until the engine
+    /// has answered, so a refusal can be read next to the typed values.
+    pub(super) fn queue_answers(&mut self, answers: Gstr3bPaymentAnswers) {
+        let Some((gstin, period)) = self.run.scope.clone() else {
+            self.notice = Some(self.tr.t("gst.answers.no_return"));
+            return;
+        };
+        self.run
+            .queue
+            .push_back(Op::SaveAnswers(gstin, period, answers));
+    }
+
+    /// Shows what saving the answers came to: on success the form closes and the working is
+    /// built again; a refusal or an error is said and the form stays. `of` is the registration
+    /// and month they were saved for: with another one on show by now, its form is left alone.
+    fn answers_saved(&mut self, of: &(Gstin, Period), done: Result<Outcome<()>, String>) {
+        match done {
+            Ok(Outcome::Value(())) => {
+                self.notice = Some(self.tr.t("gst.answers.saved"));
+                if self.run.scope.as_ref() == Some(of) {
+                    self.answers_form = None;
+                    self.request_load(of.0.clone(), of.1);
+                }
+            }
+            Ok(Outcome::Unsupported(u)) => self.notice = Some(unsupported_text(&u)),
+            Err(message) => self.notice = Some(message),
         }
     }
 
@@ -512,21 +564,10 @@ impl GstScreen {
             }
         }
         self.apply_recon(answer.recon);
+        self.apply_answers(answer.answers);
         match answer.gstr3b {
             Ok(Outcome::Value(working)) => {
-                self.set_gstr3b(Feed::Loaded(Vec::new()));
-                self.figures3b = gstr3b_figures(&working);
-                let payment = match answer.payment {
-                    Ok(p) => p,
-                    Err(message) => Outcome::unsupported(
-                        "Payment of tax",
-                        format!("it could not be read: {message}"),
-                    ),
-                };
-                if let Some(note) = super::look::payment_note(&payment) {
-                    self.figures3b.notes.push(note);
-                }
-                self.lines3b = super::look::gstr3b_lines_with_payment(&working, &payment);
+                self.apply_working(&working, answer.payment);
             }
             Ok(Outcome::Unsupported(u)) => {
                 self.set_gstr3b(Feed::Unsupported(u));
@@ -544,6 +585,49 @@ impl GstScreen {
 }
 
 impl GstScreen {
+    /// Shows the GSTR-3B working with the payment of tax the engine worked out (or the reason it
+    /// did not) and how Rule 86B stood.
+    fn apply_working(
+        &mut self,
+        working: &Gstr3bWorking,
+        payment: Result<Outcome<Gstr3bPayment>, String>,
+    ) {
+        self.set_gstr3b(Feed::Loaded(Vec::new()));
+        self.figures3b = gstr3b_figures(working);
+        let payment = match payment {
+            Ok(p) => p,
+            Err(message) => {
+                Outcome::unsupported("Payment of tax", format!("it could not be read: {message}"))
+            }
+        };
+        let notes = &mut self.figures3b.notes;
+        if let Some(note) = super::look::payment_note(&payment) {
+            notes.push(note);
+        }
+        if let Some(hint) = super::look::payment_answer_hint(&payment, &self.tr) {
+            notes.push(hint);
+        }
+        if let Outcome::Value(p) = &payment {
+            notes.extend(super::look::rule_86b_line(p.rule_86b, &self.tr));
+            if p.credit_closing.is_some() {
+                notes.push(self.tr.t("gst.3b.closing_note"));
+            }
+        }
+        self.lines3b = super::look::gstr3b_lines_with_payment(working, &payment);
+    }
+
+    /// Keeps the payment answers stored for the month, whether or not its return could be built.
+    /// Answers that could not be read are not taken as none.
+    fn apply_answers(&mut self, answers: Result<Gstr3bPaymentAnswers, String>) {
+        match answers {
+            Ok(stored) => self.answers = Some(stored),
+            Err(message) => {
+                self.answers = None;
+                self.run.error = Some(format!("GSTR-3B payment answers: {message}"));
+            }
+        }
+    }
+
     /// Shows the reconciliation the engine returned: its rows, the file and the filing day.
     fn apply_recon(&mut self, recon: Result<Outcome<Gstr2bReconciliation>, String>) {
         match recon {

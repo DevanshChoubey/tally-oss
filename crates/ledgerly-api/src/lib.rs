@@ -42,6 +42,7 @@ mod forex;
 mod gst;
 mod gst_filing;
 mod gstr1_sections;
+mod gstr3b_answers;
 mod gstr3b_payment;
 mod gstr9;
 mod home;
@@ -59,6 +60,7 @@ pub mod plain_invoice;
 mod prices;
 mod print;
 mod rcm_documents;
+mod rcm_issued;
 mod received_in;
 mod recon;
 mod records_about;
@@ -148,11 +150,15 @@ pub use ledgerly_gst::composition::{
     Cmp08Amounts, Cmp08Layout, Cmp08Outward, Cmp08Working, CompositionCategory,
 };
 pub use ledgerly_gst::gstr9::{Gstr9Amounts, Gstr9Working, Table4Row, Table5Row, Table17Row};
-pub use ledgerly_gst::itc_conditions::{ReturnCycle, UnpaidReversal};
+pub use ledgerly_gst::itc_conditions::{
+    ReavailedCredit, ReturnCycle, Rule37Reavail, UnpaidReversal,
+};
 pub use ledgerly_gst::recon2b::{
     DifferenceCause, DifferenceGaps, DocAmounts, ImsAction, MatchLevel, ReconState,
 };
-pub use ledgerly_gst::unpaid_bills::{BillStatus, UnpaidBill, UnpaidBillsWorking};
+pub use ledgerly_gst::unpaid_bills::{
+    BillStatus, ReavailedBill, Reavailing, UnpaidBill, UnpaidBillsWorking,
+};
 pub use ledgerly_gst_formats::ewb::{TransMode, Transport as EwbTransport, VehicleType};
 pub use ledgerly_gst_formats::gstr1::PORT_CODE_MAX_CHARS;
 pub use ledgerly_model::edoc::{EwbCancelReason, EwbExtendReason, IrnCancelReason, IrnSource};
@@ -168,6 +174,7 @@ pub use ledgerly_stock::positions::Position as StockPosition;
 pub use ledgerly_stock::prices::{ListedPrice, PriceSource};
 pub use ledgerly_stock::tracking::{Pending as TrackingPending, TrackingSide};
 pub use password::Password;
+pub use rcm_issued::{RcmCardStatus, RcmDocKind, RcmDocStatus, RcmIssued, RcmPaymentStatus};
 pub use recon::{Gstr2bReconciliation, Gstr2bRow};
 pub use users::{ADMINISTRATOR, UserAccount};
 // Report types the app names when it builds and reads reports (card W7). The app depends on this
@@ -186,6 +193,7 @@ pub use gst::{
     ItcReverseCharge, ItcTable4, RulePack,
 };
 pub use gstr1_sections::{Gstr1Section, TaxableAgreement};
+pub use gstr3b_answers::Gstr3bPaymentAnswers;
 pub use gstr3b_payment::{Gstr3bPayment, HomeGst};
 pub use home::{
     CUSTOMER_LATE_DAYS, CashAndBank, HomeFigures, LateBills, MonthSales, SUPPLIER_LATE_DAYS,
@@ -195,7 +203,10 @@ pub use ledgerly_engine::upgrade::PredefinedStep;
 pub use ledgerly_gst::classify::SUPPLY_OPTION_KEY;
 pub use ledgerly_gst::compute::GstBreakup;
 pub use ledgerly_gst::rcm::RcmPayable;
-pub use ledgerly_gst::setoff::SetOff;
+pub use ledgerly_gst::setoff::{
+    Rule86bAnswers, Rule86bEarlierMonths, Rule86bException, Rule86bStatus, SetOff,
+    rule_86b_clause_f_in_force,
+};
 pub use ledgerly_model::{
     AdditionalCost, Address, BomLineKind, Books, Company, EntityKind, Features, JournalSide,
     LineRare, LineRareFields, NegativeStockPolicy, RareFields, Voucher, VoucherRare,

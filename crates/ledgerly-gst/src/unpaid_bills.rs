@@ -25,8 +25,20 @@
 //!
 //! * The filing frequency is the user's choice in Setup. When none is recorded the tax period of
 //!   a reversal is `Unsupported`, never taken as monthly.
-//! * Re-availing under Rule 37(2) after a later payment is worked out by
-//!   [`crate::itc_conditions::rule37_reavail`]; no row calls it yet.
+//! * Whether the reversal was really made in a filed return: the books do not record it. The
+//!   working says what the rule gives, not what was filed.
+//!
+//! # Credit re-availed (round s72)
+//!
+//! A bill with a payment dated after its 180th day is also listed in
+//! [`UnpaidBillsWorking::reavailed`]: the reversal Rule 37(1) gives (as in [`BillStatus::Due`]),
+//! and what Rule 37(2) gives back for each later payment, from
+//! [`crate::itc_conditions::rule37_reavail`] with the payment date, the part that counts, the
+//! credit per head and the earliest return that can carry it. A bill partly paid late is in both
+//! lists: its row in `bills` keeps the reversal, as before, and the part in `reavailed` says what
+//! came back and what stays reversed. A payment dated on or before the 180th day is in time and
+//! is in neither. With no filing frequency recorded the part is `Unsupported`, as the return of
+//! the reversal is.
 
 use ledgerly_core::{Date, Gstin, LedgerId, Outcome, Paise, Period, VoucherId};
 use ledgerly_model::{BaseVoucherKind, Books, Voucher, VoucherStatus};
@@ -35,8 +47,8 @@ use time::Duration;
 use crate::GstError;
 use crate::gstr3b::{Gstr3bTaxAmounts, check_registration, purchase_claimable_credit};
 use crate::itc_conditions::{
-    RULE_37_DAYS, ReturnCycle, UnpaidReversal, itc_time_limit, next_tax_period, rule37_reversal,
-    unpaid_invoice_from_bills,
+    RULE_37_DAYS, ReturnCycle, Rule37Reavail, UnpaidInvoice, UnpaidReversal, itc_time_limit,
+    next_tax_period, rule37_reavail, rule37_reversal, unpaid_invoice_from_bills,
 };
 use crate::pack::RulePack;
 
@@ -79,6 +91,38 @@ pub struct UnpaidBill {
     pub status: Outcome<BillStatus>,
 }
 
+/// What Rule 37 gave back on one bill: the reversal and the credit re-availed after it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Reavailing {
+    /// The reversal Rule 37(1) gives for the bill (the same as [`BillStatus::Due`] holds): the
+    /// credit and the tax period whose GSTR-3B carries it. Whether it was made in a filed return
+    /// is not in the books.
+    pub reversal: UnpaidReversal,
+    /// The credit Rule 37(2) gives back for the payments after the 180th day, and what stays
+    /// reversed.
+    pub claims: Rule37Reavail,
+}
+
+/// A bill whose credit was reversed under Rule 37(1) and that was then paid, in part or in full,
+/// after its 180th day.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReavailedBill {
+    /// The purchase voucher.
+    pub voucher: VoucherId,
+    /// The supplier's ledger, when the purchase names one.
+    pub supplier: Option<LedgerId>,
+    /// The supplier's invoice number (the voucher's reference), when entered.
+    pub invoice: Option<String>,
+    /// The supplier's invoice date.
+    pub invoice_date: Option<Date>,
+    /// The value of the supply with tax: the bill.
+    pub payable: Option<Paise>,
+    /// The claimable credit taken on the bill.
+    pub credit: Gstr3bTaxAmounts,
+    /// What was reversed and re-availed, or why that is not known.
+    pub reavailing: Outcome<Reavailing>,
+}
+
 /// The 180-day rule over the books on one day.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct UnpaidBillsWorking {
@@ -90,6 +134,9 @@ pub struct UnpaidBillsWorking {
     pub cycle: Option<ReturnCycle>,
     /// The bills with a balance or a reversal, in voucher id order.
     pub bills: Vec<UnpaidBill>,
+    /// The bills whose credit was reversed and that were paid, in part or in full, after the
+    /// 180th day, in voucher id order. A bill partly paid late is here and in `bills`.
+    pub reavailed: Vec<ReavailedBill>,
     /// Bills with claimable credit paid in full: within the 180 days, or before `today` while
     /// they run.
     pub paid_in_time: usize,
@@ -112,30 +159,9 @@ pub fn build_unpaid_bills(
         Outcome::Value(()) => {}
         Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
     }
-    let mut others: Vec<(BaseVoucherKind, &Voucher)> = Vec::new();
-    let mut purchases = Vec::new();
-    for v in books.vouchers.values() {
-        if v.date > today {
-            continue;
-        }
-        let kind = books
-            .masters
-            .voucher_types
-            .get(&v.type_id)
-            .ok_or_else(|| GstError::NotFound {
-                what: format!("voucher type {}", v.type_id.0),
-            })?
-            .base;
-        others.push((kind, v));
-        let counted = match v.status {
-            VoucherStatus::Regular | VoucherStatus::PostDated => true,
-            VoucherStatus::Optional | VoucherStatus::Cancelled => false,
-        };
-        if kind == BaseVoucherKind::Purchase && counted {
-            purchases.push(v);
-        }
-    }
+    let VouchersTo { others, purchases } = vouchers_to(books, today)?;
     let mut bills = Vec::new();
+    let mut reavailed = Vec::new();
     let mut paid_in_time = 0;
     for v in purchases {
         let credit = match purchase_claimable_credit(books, pack, v, month_of(v.date)?)? {
@@ -175,6 +201,9 @@ pub fn build_unpaid_bills(
             }
         };
         let payable = Some(inv.payable);
+        if let Some(reavailing) = reavailing_of(&inv, cycle)? {
+            reavailed.push(reavailed_row(v, payable, credit, reavailing));
+        }
         match status(&inv, today, cycle)? {
             Some(s) => bills.push(row(v, payable, credit, s)),
             None => paid_in_time += 1,
@@ -185,13 +214,89 @@ pub fn build_unpaid_bills(
         today,
         cycle,
         bills,
+        reavailed,
         paid_in_time,
     }))
 }
 
+/// The reversal of `inv` and the credit re-availed after it, or `None` when no payment is dated
+/// after the 180th day or nothing was reversed or re-availed.
+///
+/// Reads the reversal from [`rule37_reversal`] and the claims from [`rule37_reavail`]; the sums
+/// are theirs. With no filing `cycle` the reversal's return is not known, so a bill with a later
+/// payment is `Unsupported` (whether anything was reversed does not depend on the frequency).
+///
+/// # Errors
+/// [`GstError::Invalid`] for a negative amount, [`GstError::Money`] on overflow.
+pub fn reavailing_of(
+    inv: &UnpaidInvoice,
+    cycle: Option<ReturnCycle>,
+) -> Result<Option<Outcome<Reavailing>>, GstError> {
+    // A date outside the calendar is already a row of `bills` with its reason.
+    let Some(end) = inv.invoice_date.checked_add(Duration::days(RULE_37_DAYS)) else {
+        return Ok(None);
+    };
+    if !inv.payments.iter().any(|(d, p)| *d > end && !p.is_zero()) {
+        return Ok(None);
+    }
+    let Some(cycle) = cycle else {
+        return Ok(match rule37_reversal(inv, ReturnCycle::Monthly)? {
+            Outcome::Value(None) => None,
+            Outcome::Value(Some(_)) => Some(no_cycle()),
+            Outcome::Unsupported(u) => Some(Outcome::Unsupported(u)),
+        });
+    };
+    let reversal = match rule37_reversal(inv, cycle)? {
+        Outcome::Value(Some(r)) => r,
+        Outcome::Value(None) => return Ok(None),
+        Outcome::Unsupported(u) => return Ok(Some(Outcome::Unsupported(u))),
+    };
+    Ok(match rule37_reavail(inv, cycle)? {
+        Outcome::Value(claims) if claims.claims.is_empty() => None,
+        Outcome::Value(claims) => Some(Outcome::Value(Reavailing { reversal, claims })),
+        Outcome::Unsupported(u) => Some(Outcome::Unsupported(u)),
+    })
+}
+
+/// The vouchers of the books up to a day.
+struct VouchersTo<'a> {
+    /// Every voucher, with its base kind.
+    others: Vec<(BaseVoucherKind, &'a Voucher)>,
+    /// The purchases that count (regular or post-dated).
+    purchases: Vec<&'a Voucher>,
+}
+
+/// The vouchers dated on or before `today`.
+fn vouchers_to(books: &Books, today: Date) -> Result<VouchersTo<'_>, GstError> {
+    let mut others: Vec<(BaseVoucherKind, &Voucher)> = Vec::new();
+    let mut purchases = Vec::new();
+    for v in books.vouchers.values() {
+        if v.date > today {
+            continue;
+        }
+        let kind = books
+            .masters
+            .voucher_types
+            .get(&v.type_id)
+            .ok_or_else(|| GstError::NotFound {
+                what: format!("voucher type {}", v.type_id.0),
+            })?
+            .base;
+        others.push((kind, v));
+        let counted = match v.status {
+            VoucherStatus::Regular | VoucherStatus::PostDated => true,
+            VoucherStatus::Optional | VoucherStatus::Cancelled => false,
+        };
+        if kind == BaseVoucherKind::Purchase && counted {
+            purchases.push(v);
+        }
+    }
+    Ok(VouchersTo { others, purchases })
+}
+
 /// Where one invoice stands on `today`, or `None` when it was paid in time.
 fn status(
-    inv: &crate::itc_conditions::UnpaidInvoice,
+    inv: &UnpaidInvoice,
     today: Date,
     cycle: Option<ReturnCycle>,
 ) -> Result<Option<Outcome<BillStatus>>, GstError> {
@@ -256,6 +361,23 @@ fn status(
         Outcome::Value(None) => None,
         Outcome::Unsupported(u) => Some(Outcome::Unsupported(u)),
     })
+}
+
+fn reavailed_row(
+    v: &Voucher,
+    payable: Option<Paise>,
+    credit: Gstr3bTaxAmounts,
+    reavailing: Outcome<Reavailing>,
+) -> ReavailedBill {
+    ReavailedBill {
+        voucher: v.id,
+        supplier: v.party,
+        invoice: v.reference.as_deref().map(str::to_owned),
+        invoice_date: v.reference_date,
+        payable,
+        credit,
+        reavailing,
+    }
 }
 
 fn no_cycle<T>() -> Outcome<T> {

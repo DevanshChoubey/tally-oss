@@ -5,10 +5,18 @@
 //! Every figure and date is the engine's ([`ledgerly_api::Api::unpaid_bills`]). A bill the books
 //! cannot place is a row with the engine's reason. With no filing frequency recorded the return
 //! that carries a reversal is not named, and the screen asks for the frequency.
+//!
+//! Bills paid after their 180th day have a second part, the mock's `gst.unpaid-bills-reavailed`:
+//! the credit Rule 37(2) gives back for each such payment (also the engine's), and what stays
+//! reversed. The part is not drawn when the engine lists none. Its words say what the rule gives,
+//! never that a return was filed: the books do not record that.
 
 use egui::{Frame, Margin, Rect, Sense, Ui, vec2};
-use ledgerly_api::{Api, BillStatus, GstFiling, UnpaidBill, UnpaidBillsWorking};
-use ledgerly_core::{Date, Gstin, Outcome, Paise, Period, StateCode};
+use ledgerly_api::{
+    Api, BillStatus, GstFiling, Gstr3bTaxAmounts, ReavailedBill, Reavailing, UnpaidBill,
+    UnpaidBillsWorking,
+};
+use ledgerly_core::{Date, Gstin, LedgerId, Outcome, Paise, Period, StateCode};
 use ledgerly_model::Books;
 
 use crate::i18n::Tr;
@@ -216,6 +224,10 @@ impl UnpaidBillsScreen {
                     }
                     draw_table(ui, w, books, &self.tr);
                     ui.add_space(14.0);
+                    if !w.reavailed.is_empty() {
+                        draw_reavailed(ui, w, books, &self.tr);
+                        ui.add_space(14.0);
+                    }
                     draw_rules(ui, w, &self.tr);
                 }
                 UnpaidFeed::Unsupported(text) | UnpaidFeed::Failed(text) => {
@@ -651,6 +663,248 @@ fn draw_rules(ui: &mut Ui, w: &UnpaidBillsWorking, tr: &Tr) {
         }
     });
     ui.add_space(SPACE_3);
+}
+
+/// Widths of the Bill, Paid on, Payment counted, Credit re-availed and Earliest return columns of
+/// the re-availed part; the Supplier column takes the rest.
+const RE_WIDTHS: [f32; 5] = [110.0, 110.0, 130.0, 220.0, 150.0];
+/// Which columns of the re-availed part hold figures, set to the right.
+const RE_NUMERIC: [bool; 6] = [false, false, false, true, false, false];
+
+/// The columns of a line of the re-availed part: Supplier, then the five fixed columns.
+#[allow(clippy::float_arithmetic, reason = "laying out the columns")]
+fn re_columns(line: Rect) -> [Rect; 6] {
+    let fixed: f32 = RE_WIDTHS.iter().sum();
+    let mut out = [line; 6];
+    let mut x = line.right() - fixed;
+    out[0] = Rect::from_min_max(line.min, egui::pos2(x, line.bottom()));
+    for (slot, w) in out.iter_mut().skip(1).zip(RE_WIDTHS) {
+        *slot = Rect::from_min_max(egui::pos2(x, line.top()), egui::pos2(x + w, line.bottom()));
+        x += w;
+    }
+    out
+}
+
+/// The supplier's name, or a dash when the purchase names none the books know.
+fn supplier_name(id: Option<LedgerId>, books: Option<&Books>) -> String {
+    id.and_then(|id| books.and_then(|bk| bk.masters.ledgers.get(&id)))
+        .map_or_else(|| DASH.to_owned(), |l| l.name.clone())
+}
+
+/// The tax heads of `c` that are not nil, as `IGST 4,608.00` or `CGST 2,304.00 + SGST 2,304.00`.
+fn heads_text(c: &Gstr3bTaxAmounts, tr: &Tr) -> String {
+    let parts: Vec<String> = [
+        ("unpaid.re.igst", c.integrated),
+        ("unpaid.re.cgst", c.central),
+        ("unpaid.re.sgst", c.state_ut),
+        ("unpaid.re.cess", c.cess),
+    ]
+    .into_iter()
+    .filter(|(_, p)| !p.is_zero())
+    .map(|(key, p)| tr.tf(key, &[("amount", &crate::ui::format::amount(p))]))
+    .collect();
+    if parts.is_empty() {
+        crate::ui::format::amount(Paise::ZERO)
+    } else {
+        parts.join(" + ")
+    }
+}
+
+/// The part for credit re-availed: one line per payment after the 180th day, then what each bill
+/// was reversed for and what stays reversed.
+fn draw_reavailed(ui: &mut Ui, w: &UnpaidBillsWorking, books: Option<&Books>, tr: &Tr) {
+    crate::ui::card::card_flush(ui, |ui| {
+        ui.set_min_width(ui.available_width());
+        Frame::new()
+            .inner_margin(Margin::symmetric(16, 12))
+            .show(ui, |ui| {
+                title(ui, &tr.t("unpaid.re.title"));
+                para(ui, &tr.t("unpaid.re.lead"), TEXT_BODY, tokens(ui).text_2);
+            });
+        ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
+        let width = ui.available_width();
+        draw_re_head(ui, width, tr);
+        for bill in &w.reavailed {
+            draw_re_bill(ui, width, bill, books, tr);
+        }
+        let t = tokens(ui);
+        Frame::new()
+            .inner_margin(Margin::symmetric(16, 10))
+            .show(ui, |ui| {
+                ui.spacing_mut().item_spacing = vec2(8.0, 4.0);
+                for bill in &w.reavailed {
+                    if let Outcome::Value(r) = &bill.reavailing {
+                        para(ui, &re_summary(bill, r, tr), TEXT_META, t.text_3);
+                    }
+                }
+            });
+    });
+}
+
+/// What one bill was reversed for under Rule 37(1) and how much Rule 37(2) has given back.
+fn re_summary(bill: &ReavailedBill, r: &Reavailing, tr: &Tr) -> String {
+    let amount = |c: &Gstr3bTaxAmounts| {
+        heads_total(c).map_or_else(|| DASH.to_owned(), crate::ui::format::amount)
+    };
+    let bill_name = bill.invoice.clone().unwrap_or_else(|| DASH.to_owned());
+    let reversed = amount(&r.reversal.reversal);
+    let period = period_text(r.reversal.tax_period, tr);
+    if r.claims.still_reversed == Gstr3bTaxAmounts::default() {
+        tr.tf(
+            "unpaid.re.summary_all",
+            &[
+                ("bill", &bill_name),
+                ("reversed", &reversed),
+                ("period", &period),
+            ],
+        )
+    } else {
+        tr.tf(
+            "unpaid.re.summary",
+            &[
+                ("bill", &bill_name),
+                ("reversed", &reversed),
+                ("period", &period),
+                ("back", &amount(&r.claims.total)),
+                ("left", &amount(&r.claims.still_reversed)),
+            ],
+        )
+    }
+}
+
+/// The heading line of the re-availed part.
+fn draw_re_head(ui: &mut Ui, width: f32, tr: &Tr) {
+    let t = tokens(ui);
+    let (head, _) = ui.allocate_exact_size(vec2(width, T_HEAD_HEIGHT), Sense::hover());
+    table::paint_head_rule(ui, head);
+    let font = bold_font(ui, TEXT_META);
+    for ((cell, key), right) in re_columns(head)
+        .into_iter()
+        .zip([
+            "unpaid.col.supplier",
+            "unpaid.col.bill",
+            "unpaid.re.col.paid",
+            "unpaid.re.col.counted",
+            "unpaid.re.col.credit",
+            "unpaid.re.col.earliest",
+        ])
+        .zip(RE_NUMERIC)
+    {
+        table::paint_cell_text(
+            ui,
+            cell,
+            1.0,
+            &tr.t(key),
+            font.clone(),
+            t.text_3,
+            place(right),
+        );
+    }
+}
+
+/// The lines of one bill of the re-availed part: one per payment, or one with the reason.
+fn draw_re_bill(ui: &mut Ui, width: f32, bill: &ReavailedBill, books: Option<&Books>, tr: &Tr) {
+    let supplier = supplier_name(bill.supplier, books);
+    let invoice = bill.invoice.clone().unwrap_or_else(|| DASH.to_owned());
+    match &bill.reavailing {
+        Outcome::Value(r) => {
+            for claim in &r.claims.claims {
+                let cells = [
+                    invoice.clone(),
+                    crate::ui::format::date_in(claim.payment_date, tr),
+                    crate::ui::format::amount(claim.payment_counted),
+                    heads_text(&claim.credit, tr),
+                    period_text(claim.earliest_period, tr),
+                ];
+                draw_re_line(ui, width, &supplier, Some(&cells), None, tr);
+            }
+        }
+        Outcome::Unsupported(u) => {
+            let refused = Some((invoice.as_str(), u.reason.as_str()));
+            draw_re_line(ui, width, &supplier, None, refused, tr);
+        }
+    }
+}
+
+/// One line of the re-availed part: the supplier, then the five `cells`, or the bill and the
+/// engine's `reason` where the figures would be.
+#[allow(clippy::float_arithmetic, reason = "laying out the row")]
+fn draw_re_line(
+    ui: &mut Ui,
+    width: f32,
+    supplier: &str,
+    cells: Option<&[String; 5]>,
+    refused: Option<(&str, &str)>,
+    tr: &Tr,
+) {
+    let t = tokens(ui);
+    let body = egui::FontId::proportional(TEXT_BODY);
+    let not_worked_out = tr.t("unpaid.not_worked_out");
+    let probe = Rect::from_min_size(ui.cursor().min, vec2(width, T_ROW_HEIGHT));
+    let cols = re_columns(probe);
+    let name = ui.painter().layout(
+        supplier.to_owned(),
+        body.clone(),
+        t.text,
+        (cols[0].width() - 2.0 * table::CELL_PAD_X).max(1.0),
+    );
+    let mut height = name.size().y;
+    let reason_galley = refused.map(|(_, reason)| {
+        let badge_w = badge_width(ui, &not_worked_out) + 6.0;
+        let room = cols[5].right() - cols[2].left() - badge_w;
+        let galley = ui.painter().layout(
+            reason.to_owned(),
+            body.clone(),
+            t.text_2,
+            (room - 2.0 * table::CELL_PAD_X).max(1.0),
+        );
+        height = height.max(galley.size().y);
+        galley
+    });
+    let row_h = (height + 2.0 * ROW_PAD_Y).max(T_ROW_HEIGHT);
+    let (rect, _) = ui.allocate_exact_size(vec2(width, row_h), Sense::hover());
+    table::paint_row(ui, rect, PLAIN);
+    let cols = re_columns(rect);
+    ui.painter().galley(
+        egui::pos2(cols[0].left() + table::CELL_PAD_X, rect.top() + ROW_PAD_Y),
+        name,
+        t.text,
+    );
+    if let Some(cells) = cells {
+        for ((cell, text), right) in cols
+            .iter()
+            .skip(1)
+            .zip(cells)
+            .zip(RE_NUMERIC.iter().skip(1))
+        {
+            table::paint_cell_text(ui, *cell, 1.0, text, body.clone(), t.text, place(*right));
+        }
+    }
+    if let (Some((invoice, _)), Some(galley)) = (refused, reason_galley) {
+        table::paint_cell_text(
+            ui,
+            cols[1],
+            1.0,
+            invoice,
+            body.clone(),
+            t.text,
+            place(false),
+        );
+        let left = cols[2].left() + table::CELL_PAD_X;
+        let line_h = ui.fonts_mut(|f| f.row_height(&body));
+        let badge_w = paint_badge(
+            ui,
+            left,
+            rect.top() + ROW_PAD_Y + line_h / 2.0,
+            BadgeKind::Warn,
+            &not_worked_out,
+        );
+        ui.painter().galley(
+            egui::pos2(left + badge_w + 6.0, rect.top() + ROW_PAD_Y),
+            galley,
+            t.text_2,
+        );
+    }
 }
 
 /// Reads the screen's keys. Nothing is read while a text field has the keyboard.

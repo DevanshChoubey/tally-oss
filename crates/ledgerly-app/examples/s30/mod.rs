@@ -49,6 +49,21 @@ pub(super) fn shots() -> Vec<Shot> {
             .wait(60)
             .expect("Unpaid bills", None),
     );
+    // On 15 Jul 2027, with both bills paid after their 180th days (round s72): the part for
+    // the credit re-availed under Rule 37(2).
+    all.push(
+        shot("gst.unpaid-bills-reavailed", &[])
+            .on(Fixture::GodavariPaidLate)
+            .push_screen(|_| {
+                Box::new(ledgerly_app::screens::unpaid_bills::UnpaidBillsScreen::new(
+                    gstin("27ZZZZZ0000Z1Z"),
+                    state(27),
+                    date!(2027 - 07 - 15),
+                ))
+            })
+            .wait(60)
+            .expect("Unpaid bills", None),
+    );
     all
 }
 

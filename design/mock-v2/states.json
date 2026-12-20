@@ -1092,6 +1092,41 @@
    "description": "Alt+V opens the extension in the card: reason, remark, from place, remaining distance and the new validity from the portal; Ctrl+A records it."
   },
   {
+   "id": "balance-sheet.voucher-rcm",
+   "kind": "happy",
+   "hash": "screen=balance-sheet&state=voucher-rcm&g=creditors&l=vardhaman&v=PB/0145",
+   "title": "Voucher, reverse-charge purchase, documents due",
+   "description": "A saved reverse-charge purchase (GTA freight from an unregistered transporter) shows a Reverse-charge documents card: the recipient's invoice (s.31(3)(f), Rule 46) and the payment voucher of each payment of its bill (s.31(3)(g), Rule 52), each not issued yet; Alt+I and Alt+Y open them. Where the engine says a document is not due (a registered supplier, a part payment) the card says its reason instead."
+  },
+  {
+   "id": "balance-sheet.voucher-rcm-issue",
+   "kind": "happy",
+   "hash": "screen=balance-sheet&state=voucher-rcm-issue&g=creditors&l=vardhaman&v=PB/0145",
+   "title": "Voucher, issue the recipient's invoice",
+   "description": "Alt+I opens a form in the card: the serial number (the next one after the last issued in the financial year is offered; with none issued the user types the first), the date of issue and the date the supply was received, from which the Rule 47A last day is counted. Ctrl+A issues it and shows the document; once issued the number and dates cannot be changed."
+  },
+  {
+   "id": "balance-sheet.voucher-rcm-issued",
+   "kind": "happy",
+   "hash": "screen=balance-sheet&state=voucher-rcm-issued&g=creditors&l=vardhaman&v=PB/0145",
+   "title": "Voucher, recipient's invoice issued",
+   "description": "The recipient's invoice on show with its serial number and dates, the particulars of Rule 46 and the tax of the reverse-charge working; opening it again later shows the same number and dates."
+  },
+  {
+   "id": "balance-sheet.voucher-rcm-refused",
+   "kind": "validation-error",
+   "hash": "screen=balance-sheet&state=voucher-rcm-refused&g=creditors&l=vardhaman&v=PB/0145",
+   "title": "Voucher, invoice number already issued",
+   "description": "A number already issued for the same kind of document, GSTIN and financial year is refused with the engine's reason; nothing is issued and the form stays open."
+  },
+  {
+   "id": "balance-sheet.voucher-rcm-altered",
+   "kind": "validation-error",
+   "hash": "screen=balance-sheet&state=voucher-rcm-altered&g=creditors&l=vardhaman&v=PB/0145",
+   "title": "Voucher, purchase altered after the invoice was issued",
+   "description": "The purchase was altered after its recipient's invoice was issued, so the card says so and does not show the document under the issued number; the number and dates stay recorded."
+  },
+  {
    "id": "einvoice.default",
    "kind": "happy",
    "hash": "screen=einvoice&state=default",
@@ -1792,6 +1827,27 @@
    "description": "Outward tax, ITC from accepted 2B records and engine set-off; books vs portal columns."
   },
   {
+   "id": "gst.gstr3b-payment-answers",
+   "kind": "happy",
+   "hash": "screen=gst&state=gstr3b-payment-answers",
+   "title": "GSTR-3B payment answers, November",
+   "description": "Alt+Y on GSTR-3B opens a small form in place of the table: the credit ledger's opening balance as the GST portal shows it for the first of the month (four heads, here the typed example IGST 5,000.00, CGST 200.00, SGST 100.00, cess 0.00), and the exceptions of Rule 86B, each asked in plain words with its clause named: (a), (b) and (c) are kept for the financial year, (d), (e), the Commissioner's order and (f) for the month only (the form says so; (f) is asked only for months from February 2026). Not answered clears an answer; Ctrl+A saves and the working is built again; Esc closes."
+  },
+  {
+   "id": "gst.gstr3b-payment-capped",
+   "kind": "happy",
+   "hash": "screen=gst&state=gstr3b-payment-capped",
+   "title": "GSTR-3B, a month over Rs 50 lakh, one per cent in cash",
+   "description": "A month of 60,00,000.00 taxable sales at 3% (CGST 90,000.00 and SGST 90,000.00, worked by hand) with the opening balance given (CGST and SGST 90,000.00 each) and every Rule 86B exception answered No: the rows of 6.1 show the opening balance, what is left after the credit, the cash payable 1,800.00 and the balance left in the ledger, and a note says the rule capped the credit, that only the total is the rule's and the split between heads is a suggestion. Other months read: within 99%, or exempt with the clause that exempts."
+  },
+  {
+   "id": "gst.gstr3b-payment-refused",
+   "kind": "error",
+   "hash": "screen=gst&state=gstr3b-payment-refused",
+   "title": "GSTR-3B, a month over Rs 50 lakh, answers needed",
+   "description": "The same month with no answers saved: the payment is not worked out, the reason names every exception not answered, and the note says Alt+Y opens the form where they are answered."
+  },
+  {
    "id": "gst.cmp08",
    "kind": "happy",
    "hash": "screen=gst&state=cmp08",
@@ -1818,6 +1874,13 @@
    "hash": "screen=gst&state=unpaid-bills-due",
    "title": "Unpaid purchase bills, reversal due",
    "description": "On 15 Jun 2027, after the 180 days of both unpaid bills: each row shows the Rule 37 reversal and the return that carries it (June 2027 for a monthly filer); the 180th-day column is blank."
+  },
+  {
+   "id": "gst.unpaid-bills-reavailed",
+   "kind": "happy",
+   "hash": "screen=gst&state=unpaid-bills-reavailed",
+   "title": "Unpaid purchase bills, credit re-availed",
+   "description": "On 15 Jul 2027, after both bills were paid late (Rule 37(2)): the reversal each bill's credit had, and for each payment made after the 180th day the credit that comes back, the part of the payment that counts and the earliest return that can carry it; what stays reversed is said once. The rows above keep their figures."
   },
   {
    "id": "gst.unpaid-bills-no-filing",

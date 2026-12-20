@@ -687,6 +687,14 @@ enum Fixture {
     /// and a freight ledger not set, "Transport charges": the mock's
     /// `purchase.reverse-charge-item` and `purchase.reverse-charge-f12-yes`.
     GodavariRcmMore,
+    /// The sample company with a reverse-charge GTA purchase PB/0145 from Deccan Roadways, its
+    /// payment, and an earlier purchase whose recipient's invoice was issued as RC/26-27/0001
+    /// (round s71): the mock's `balance-sheet.voucher-rcm`, `-rcm-issue`, `-rcm-issued` and
+    /// `-rcm-refused`.
+    GodavariRcmDocuments,
+    /// [`Fixture::GodavariRcmDocuments`] with PB/0145's invoice issued as RC/26-27/0002 and the
+    /// purchase altered to 12,000.00 after it: the mock's `balance-sheet.voucher-rcm-altered`.
+    GodavariRcmAltered,
     /// The sample company with its Journal type set to "Print voucher after saving", and its
     /// Payment type numbered by hand: the mock's `masters.voucher-type-alter` and
     /// `masters.voucher-type-manual`.
@@ -829,6 +837,12 @@ enum Fixture {
     /// The sample company with monthly filing recorded, so the unpaid bills name the return of
     /// each reversal: the mock's `gst.unpaid-bills`.
     GodavariMonthly,
+    /// [`Fixture::GodavariMonthly`] with the bills KP/2231 and NST/1145 paid after their 180th
+    /// days (round s72, [`godavari_paid_late_file`]): the mock's `gst.unpaid-bills-reavailed`.
+    GodavariPaidLate,
+    /// The sample company with the payment answers of November 2026 saved as the mock's form shows
+    /// them (round s70): the mock's `gst.gstr3b-payment-answers`.
+    GodavariPaymentAnswers,
     /// The sample company with cost centres on, Branches (Nashik, Pune) and Head Office in
     /// Primary Cost Category, and three journals allocated to them
     /// ([`ledgerly_sample::cost_centres::create_with_cost_centres`]): the mock's
@@ -955,6 +969,8 @@ impl Fixture {
             Fixture::GodavariExportService => Some(godavari_export_service_file(dir)),
             Fixture::GodavariDeemed => Some(godavari_deemed_file(dir)),
             Fixture::GodavariRcm => Some(godavari_rcm_file(dir)),
+            Fixture::GodavariRcmDocuments => Some(godavari_rcm_documents_file(dir, false)),
+            Fixture::GodavariRcmAltered => Some(godavari_rcm_documents_file(dir, true)),
             Fixture::GodavariRcmMore => Some(godavari_rcm_more_file(dir)),
             Fixture::GodavariPrintAfterSave => Some(godavari_print_after_save_file(dir)),
             Fixture::GodavariJournalOverride => Some(godavari_journal_method_file(
@@ -1172,6 +1188,8 @@ impl Fixture {
                 Some(api)
             }
             Fixture::GodavariBudget => Some(godavari_budget(dir)),
+            Fixture::GodavariPaymentAnswers => Some(godavari_payment_answers_file(dir)),
+            Fixture::GodavariPaidLate => Some(godavari_paid_late_file(dir)),
             Fixture::GodavariMonthly => {
                 let mut api = godavari_company_file(dir);
                 let recorded = api
@@ -1207,6 +1225,8 @@ impl Fixture {
                     | Fixture::GodavariDeemed
                     | Fixture::GodavariRcm
                     | Fixture::GodavariRcmMore
+                    | Fixture::GodavariRcmDocuments
+                    | Fixture::GodavariRcmAltered
                     | Fixture::GodavariPrintAfterSave
                     | Fixture::GodavariJournalOverride
                     | Fixture::GodavariJournalMultiUser
@@ -1271,6 +1291,8 @@ impl Fixture {
                     | Fixture::PayrollOff
                     | Fixture::PayrollStatutoryOff
                     | Fixture::GodavariMonthly
+                    | Fixture::GodavariPaymentAnswers
+                    | Fixture::GodavariPaidLate
                     | Fixture::GodavariCost
                     | Fixture::GodavariSalesCost
                     | Fixture::GodavariSalesCostProjects
@@ -1392,6 +1414,8 @@ impl Fixture {
             | Fixture::GodavariDeemed
             | Fixture::GodavariRcm
             | Fixture::GodavariRcmMore
+            | Fixture::GodavariRcmDocuments
+            | Fixture::GodavariRcmAltered
             | Fixture::GodavariPrintAfterSave
             | Fixture::GodavariJournalOverride
             | Fixture::GodavariJournalMultiUser
@@ -1445,6 +1469,8 @@ impl Fixture {
             | Fixture::PayrollOff
             | Fixture::PayrollStatutoryOff
             | Fixture::GodavariMonthly
+            | Fixture::GodavariPaymentAnswers
+            | Fixture::GodavariPaidLate
             | Fixture::GodavariCost
             | Fixture::GodavariSalesCost
             | Fixture::GodavariSalesCostProjects
@@ -3143,6 +3169,256 @@ fn capture_vault() -> Box<dyn ledgerly_api::KeyVault> {
         &format!("company-1-{}", ledgerly_sample::NAME),
         "fictional-capture-key",
     ))
+}
+
+/// A reverse-charge GTA purchase `number` of `rupees` from `deccan`, dated `on` and supplied
+/// `supply`, with the engine's tax lines and the bill `bill` opened for its party.
+fn rcm_purchase(
+    api: &Api,
+    id: u64,
+    (deccan, freight): (LedgerId, LedgerId),
+    number: &str,
+    (on, supply): (Date, Date),
+    (rupees, bill): (i64, &str),
+) -> Voucher {
+    let mut v = voucher(id, BaseVoucherKind::Purchase, on, vec![dr(freight, rupees)]);
+    v.number = Some(number.to_owned().into());
+    v.mode = VoucherMode::AccountingInvoice;
+    v.party = Some(deccan);
+    v.place_of_supply = Some(state(27));
+    v.reverse_charge = true;
+    v.rare.supply_date = Some(supply);
+    let built = match api.invoice_gst(&v) {
+        Ok(ledgerly_core::Outcome::Value(built)) => built,
+        other => panic!("the engine did not build the purchase: {other:?}"),
+    };
+    let mut lines = built.ledger_lines;
+    lines[0].bills = vec![BillAllocation {
+        kind: BillRefKind::New,
+        name: bill.to_owned(),
+        due_date: None,
+        credit_days: None,
+        amount: SignedAmount::cr(Paise::new(rupees * 100)),
+    }]
+    .into();
+    v.ledger_lines = lines.into();
+    v.gst = Some(Box::new(built.stored));
+    v
+}
+
+/// The sample company with the documents of a reverse-charge purchase (round s71): Deccan Roadways
+/// (unregistered, Pune, bill-wise), "GTA freight", an earlier purchase of 8,000.00 whose
+/// recipient's invoice was issued as RC/26-27/0001, PB/0145 of 10,000.00 on 21 Nov 2026 (supplied
+/// 18 Nov, bill DR/0457) and its payment in full the same day. With `altered`, PB/0145's invoice
+/// is issued as RC/26-27/0002 and the purchase is then altered to 12,000.00.
+fn godavari_rcm_documents_file(dir: &Path, altered: bool) -> Api {
+    let mut api = godavari_company_file(dir);
+    let books = match api.books() {
+        Ok(ledgerly_core::Outcome::Value(b)) => b,
+        other => panic!("no books: {other:?}"),
+    };
+    let next = books.masters.ledgers.keys().map(|id| id.0).max().unwrap() + 1;
+    let next_voucher = books.vouchers.keys().map(|k| k.0).max().unwrap() + 1;
+    let cash = books
+        .masters
+        .ledgers
+        .values()
+        .find(|l| l.name == "Cash")
+        .map(|l| l.id)
+        .expect("the sample has a Cash ledger");
+    let (deccan_id, freight_id) = (LedgerId(next), LedgerId(next + 1));
+    let mut deccan = ledger(deccan_id, "Deccan Roadways", ReservedGroup::SundryCreditors);
+    deccan.bill_wise = Some(BillWiseConfig {
+        default_credit_days: None,
+    });
+    deccan.party = Some(PartyDetails {
+        registration: RegistrationType::Unregistered,
+        gstin: None,
+        pan: None,
+        state: Some(state(27)),
+        address: Address {
+            lines: vec![
+                "Gate 3, Sample Transport Nagar".to_owned(),
+                "Pune".to_owned(),
+            ],
+            pincode: Some("411044".to_owned()),
+            state: Some(state(27)),
+            country: String::new(),
+        },
+        price_level: None,
+    });
+    let mut freight = ledger(freight_id, "GTA freight", ReservedGroup::PurchaseAccounts);
+    freight.gst = Some(GstClassification {
+        hsn: Some(ledgerly_core::Hsn::parse("996791").unwrap()),
+        taxability: Taxability::Taxable,
+        rate_percent: Some(Rate(Decimal::from(5))),
+        nature: None,
+        reverse_charge: true,
+    });
+    for l in [deccan, freight] {
+        run(&mut api, Command::CreateLedger(l));
+    }
+    let parties = (deccan_id, freight_id);
+    let earlier = rcm_purchase(
+        &api,
+        next_voucher,
+        parties,
+        "PB/0139R",
+        (date!(2026 - 11 - 08), date!(2026 - 11 - 08)),
+        (8_000, "DR/0450"),
+    );
+    run(&mut api, Command::PostVoucher(earlier));
+    let main_id = next_voucher + 1;
+    let main = |api: &Api, rupees: i64| {
+        rcm_purchase(
+            api,
+            main_id,
+            parties,
+            "PB/0145",
+            (date!(2026 - 11 - 21), date!(2026 - 11 - 18)),
+            (rupees, "DR/0457"),
+        )
+    };
+    let post = Command::PostVoucher(main(&api, 10_000));
+    run(&mut api, post);
+    let mut party_line = dr(deccan_id, 10_000);
+    party_line.bills = vec![BillAllocation {
+        kind: BillRefKind::Against,
+        name: "DR/0457".to_owned(),
+        due_date: None,
+        credit_days: None,
+        amount: SignedAmount::dr(Paise::new(1_000_000)),
+    }]
+    .into();
+    let payment = voucher(
+        main_id + 1,
+        BaseVoucherKind::Payment,
+        date!(2026 - 11 - 21),
+        vec![party_line, cr(cash, 10_000)],
+    );
+    run(&mut api, Command::PostVoucher(payment));
+    let setup = ledgerly_api::PrintSetup::default();
+    let issued = api
+        .issue_rcm_self_invoice(
+            VoucherId(next_voucher),
+            "RC/26-27/0001",
+            date!(2026 - 11 - 12),
+            date!(2026 - 11 - 08),
+            &setup,
+        )
+        .unwrap();
+    assert!(matches!(issued, ledgerly_core::Outcome::Value(_)));
+    if altered {
+        let issued = api
+            .issue_rcm_self_invoice(
+                VoucherId(main_id),
+                "RC/26-27/0002",
+                date!(2026 - 11 - 21),
+                date!(2026 - 11 - 18),
+                &setup,
+            )
+            .unwrap();
+        assert!(matches!(issued, ledgerly_core::Outcome::Value(_)));
+        let alter = Command::AlterVoucher(main(&api, 12_000));
+        run(&mut api, alter);
+    }
+    api
+}
+
+/// The sample company with monthly filing recorded and two supplier bills paid after their 180th
+/// days (round s72), the mock's `gst.unpaid-bills-reavailed`: KP/2231 (Kaveri Packaging, 75,520.00)
+/// paid 30,208.00 on 25 Jun 2027 and 45,312.00 on 12 Jul 2027, and NST/1145 (Nilgiri Steel,
+/// 1,18,000.00) paid 59,000.00 on 28 Jun 2027, each from Cash against the bill. Worked by hand in
+/// the mock's `REAVAIL` comment.
+fn godavari_paid_late_file(dir: &Path) -> Api {
+    let mut api = godavari_company_file(dir);
+    let recorded = api
+        .set_gst_filing(ledgerly_api::GstFiling::Monthly)
+        .unwrap();
+    assert!(matches!(recorded, ledgerly_core::Outcome::Value(())));
+    let (kaveri, nilgiri, cash, first) = {
+        let ledgerly_core::Outcome::Value(books) = api.books().unwrap() else {
+            panic!("the sample's books are not readable");
+        };
+        let find = |name: &str| {
+            books
+                .masters
+                .ledgers
+                .values()
+                .find(|l| l.name == name)
+                .map(|l| l.id)
+                .unwrap()
+        };
+        (
+            find("Kaveri Packaging Pvt Ltd"),
+            find("Nilgiri Steel Traders"),
+            find("Cash"),
+            books.vouchers.keys().map(|k| k.0).max().unwrap() + 1,
+        )
+    };
+    let payments = [
+        (kaveri, "KP/2231", date!(2027 - 06 - 25), 30_208),
+        (kaveri, "KP/2231", date!(2027 - 07 - 12), 45_312),
+        (nilgiri, "NST/1145", date!(2027 - 06 - 28), 59_000),
+    ];
+    for (n, (supplier, bill, on, rupees)) in payments.into_iter().enumerate() {
+        let mut party = dr(supplier, rupees);
+        party.bills = vec![BillAllocation {
+            kind: BillRefKind::Against,
+            name: bill.to_owned(),
+            due_date: None,
+            credit_days: None,
+            amount: party.amount,
+        }]
+        .into();
+        let paid = voucher(
+            first + u64::try_from(n).unwrap(),
+            BaseVoucherKind::Payment,
+            on,
+            vec![party, cr(cash, rupees)],
+        );
+        run(&mut api, Command::PostVoucher(paid));
+    }
+    api
+}
+
+/// The sample company with the payment answers of GSTR-3B for November 2026 saved as the mock's
+/// `gst.gstr3b-payment-answers` shows them (round s70): the credit ledger's opening balance
+/// (IGST 5,000.00, CGST 200.00, SGST 100.00, cess 0.00), clauses (a), (b), (c), (e), (f) and the
+/// Commissioner's order answered No, and clause (d) with cash paid 20,000.00 of output tax
+/// 10,00,000.00 in the earlier months.
+fn godavari_payment_answers_file(dir: &Path) -> Api {
+    use ledgerly_api::{
+        Gstr3bPaymentAnswers, Gstr3bTaxAmounts, Rule86bAnswers, Rule86bEarlierMonths,
+    };
+    let mut api = godavari_company_file(dir);
+    let rupees = |r: i64| Paise::new(r * 100);
+    let answers = Gstr3bPaymentAnswers {
+        opening_credit: Some(Gstr3bTaxAmounts {
+            integrated: rupees(5_000),
+            central: rupees(200),
+            state_ut: rupees(100),
+            cess: Paise::ZERO,
+        }),
+        rule_86b: Rule86bAnswers {
+            income_tax_over_one_lakh_two_years: Some(false),
+            refund_over_one_lakh_clause_i: Some(false),
+            refund_over_one_lakh_clause_ii: Some(false),
+            earlier_months: Some(Rule86bEarlierMonths {
+                cash_paid: rupees(20_000),
+                output_tax: rupees(1_000_000),
+            }),
+            public_body: Some(false),
+            removed_by_commissioner: Some(false),
+            non_manufacturer_of_rule_31d_goods: Some(false),
+        },
+    };
+    let period = ledgerly_core::Period::new(date!(2026 - 11 - 01), date!(2026 - 11 - 30)).unwrap();
+    let saved = api
+        .set_gstr3b_payment_answers(&gstin("27ZZZZZ0000Z1Z"), period, &answers)
+        .unwrap();
+    assert!(matches!(saved, ledgerly_core::Outcome::Value(())));
+    api
 }
 
 /// The sample company plus two vouchers that leave the pickaxe's stock negative for a day: a
@@ -5077,6 +5353,33 @@ fn ledger_daily(state: &'static str) -> Shot {
 
 /// The label of the voucher the mock's `balance-sheet.voucher` opens.
 const DEBTORS_VOUCHER_ROW: &str = "SI/0412";
+
+/// PB/0145 opened for display from the day book of 21 Nov 2026 (round s71), on `fixture`.
+fn rcm_purchase_view(state: &'static str, fixture: Fixture) -> Shot {
+    shot(state, &[(Key::D, NONE), (Key::F2, NONE)])
+        .then(&[SELECT_ALL])
+        .type_text("21-11-2026")
+        .press(&[(Key::Enter, NONE)])
+        .wait(20)
+        .seek("Deccan Roadways")
+        .press(&[(Key::Enter, Modifiers::COMMAND)])
+        .wait(40)
+        .on(fixture)
+}
+
+/// [`rcm_purchase_view`] with Alt+I's form open and filled as the mock's `rcmVoucher` types it:
+/// `serial`, the date of issue 21-11-2026 and the day of receipt 18-11-2026.
+fn rcm_issue_form(state: &'static str, serial: &'static str) -> Shot {
+    rcm_purchase_view(state, Fixture::GodavariRcmDocuments)
+        .press(&[(Key::I, Modifiers::ALT)])
+        .wait(20)
+        .then(&[SELECT_ALL])
+        .type_text(serial)
+        .press(&[(Key::Tab, NONE)])
+        .type_text("21-11-2026")
+        .press(&[(Key::Tab, NONE)])
+        .type_text("18-11-2026")
+}
 
 /// The voucher drill under [`debtors_ledger`] (the mock's `balance-sheet.voucher`): SI/0412.
 /// Ctrl+Enter opens the voucher for display (mock `balance-sheet.voucher`); Enter would open it for
@@ -7187,9 +7490,41 @@ fn light_shots() -> Vec<Shot> {
             .press(&[(Key::Num7, NONE)])
             .wait(10)
             .expect("Payroll", None),
+        // Round s71: PB/0145, a saved reverse-charge purchase, opened from the day book of 21 Nov:
+        // the Reverse-charge documents card, then Alt+I's form (the offered number, the dates the
+        // mock types), Ctrl+A issuing it (the document opens in the print preview), a number
+        // already issued, and a purchase altered after its invoice was issued. The shots do not
+        // check the preview's title, which the print preview names by the voucher type.
+        rcm_purchase_view("balance-sheet.voucher-rcm", Fixture::GodavariRcmDocuments)
+            .expect("PB/0145", None),
+        rcm_issue_form("balance-sheet.voucher-rcm-issue", "RC/26-27/0002")
+            .expect_bar("PB/0145", "Voucher PB/0145"),
+        rcm_issue_form("balance-sheet.voucher-rcm-issued", "RC/26-27/0002")
+            .press(&[(Key::A, Modifiers::COMMAND)])
+            .wait(60),
+        rcm_issue_form("balance-sheet.voucher-rcm-refused", "RC/26-27/0001")
+            .press(&[(Key::A, Modifiers::COMMAND)])
+            .wait(30)
+            .expect("PB/0145", None),
+        rcm_purchase_view(
+            "balance-sheet.voucher-rcm-altered",
+            Fixture::GodavariRcmAltered,
+        )
+        .expect("PB/0145", None),
         shot("gst.gstr3b", &[(Key::G, NONE), (Key::Num2, NONE)])
             .wait(60)
             .expect("GST returns", None),
+        // Round s70: Alt+Y on GSTR-3B opens the payment answers form with the answers saved for
+        // November (the fixture saves the mock's values). The mock's `gst.gstr3b-payment-capped`
+        // and `gst.gstr3b-payment-refused` are a month over Rs 50 lakh whose credit use is over 99
+        // per cent of its output tax; no fixture holds one, so they are not captured.
+        shot(
+            "gst.gstr3b-payment-answers",
+            &[(Key::G, NONE), (Key::Num2, NONE), (Key::Y, Modifiers::ALT)],
+        )
+        .on(Fixture::GodavariPaymentAnswers)
+        .wait(60)
+        .expect_bar("GST returns", "Payment answers"),
         // Alt+U on GSTR-3B opens the unpaid purchase bills (index.html unpaidScreen). The sample
         // records no filing frequency, so the plain sample is the mock's no-filing state.
         shot(

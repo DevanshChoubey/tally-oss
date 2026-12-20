@@ -564,6 +564,11 @@ body.reduce-motion .skel{animation:none;background-image:none}
  {"id":"balance-sheet.voucher-ewb-partb","kind":"happy","hash":"screen=balance-sheet&state=voucher-ewb-partb","title":"Balance sheet, voucher, e-way bill Part B","description":"Alt+B opens Part B in the card: mode, distance, vehicle and transporter; Ctrl+E saves the e-invoice JSON with EwbDtls, or the e-way bill JSON when the company issues no e-invoices."},
  {"id":"balance-sheet.voucher-ewb-cancel","kind":"happy","hash":"screen=balance-sheet&state=voucher-ewb-cancel","title":"Balance sheet, voucher, cancel the e-way bill","description":"Alt+J opens the e-way bill cancellation in the card: one of the portal's four reasons and a remark of up to 50 characters; Ctrl+A records it."},
  {"id":"balance-sheet.voucher-ewb-extend","kind":"happy","hash":"screen=balance-sheet&state=voucher-ewb-extend","title":"Balance sheet, voucher, extend the e-way bill","description":"Alt+V opens the extension in the card: reason, remark, from place, remaining distance and the new validity from the portal; Ctrl+A records it."},
+ {"id":"balance-sheet.voucher-rcm","kind":"happy","hash":"screen=balance-sheet&state=voucher-rcm&g=creditors&l=vardhaman&v=PB/0145","title":"Voucher, reverse-charge purchase, documents due","description":"A saved reverse-charge purchase (GTA freight from an unregistered transporter) shows a Reverse-charge documents card: the recipient's invoice (s.31(3)(f), Rule 46) and the payment voucher of each payment of its bill (s.31(3)(g), Rule 52), each not issued yet; Alt+I and Alt+Y open them. Where the engine says a document is not due (a registered supplier, a part payment) the card says its reason instead."},
+ {"id":"balance-sheet.voucher-rcm-issue","kind":"happy","hash":"screen=balance-sheet&state=voucher-rcm-issue&g=creditors&l=vardhaman&v=PB/0145","title":"Voucher, issue the recipient's invoice","description":"Alt+I opens a form in the card: the serial number (the next one after the last issued in the financial year is offered; with none issued the user types the first), the date of issue and the date the supply was received, from which the Rule 47A last day is counted. Ctrl+A issues it and shows the document; once issued the number and dates cannot be changed."},
+ {"id":"balance-sheet.voucher-rcm-issued","kind":"happy","hash":"screen=balance-sheet&state=voucher-rcm-issued&g=creditors&l=vardhaman&v=PB/0145","title":"Voucher, recipient's invoice issued","description":"The recipient's invoice on show with its serial number and dates, the particulars of Rule 46 and the tax of the reverse-charge working; opening it again later shows the same number and dates."},
+ {"id":"balance-sheet.voucher-rcm-refused","kind":"validation-error","hash":"screen=balance-sheet&state=voucher-rcm-refused&g=creditors&l=vardhaman&v=PB/0145","title":"Voucher, invoice number already issued","description":"A number already issued for the same kind of document, GSTIN and financial year is refused with the engine's reason; nothing is issued and the form stays open."},
+ {"id":"balance-sheet.voucher-rcm-altered","kind":"validation-error","hash":"screen=balance-sheet&state=voucher-rcm-altered&g=creditors&l=vardhaman&v=PB/0145","title":"Voucher, purchase altered after the invoice was issued","description":"The purchase was altered after its recipient's invoice was issued, so the card says so and does not show the document under the issued number; the number and dates stay recorded."},
  {"id":"einvoice.default","kind":"happy","hash":"screen=einvoice&state=default","title":"e-Invoice report","description":"The period's sales invoices and credit notes in e-invoicing scope, by section: missing information, pending, mismatch with QR code, IRN generated, IRN cancelled; the company's e-invoicing date and UPI address beside them."},
  {"id":"einvoice.not-set","kind":"empty","hash":"screen=einvoice&state=not-set","title":"e-Invoice report, no e-invoicing date","description":"The company has no e-invoicing date, so no section is shown and the screen says how to set it."},
  {"id":"einvoice.bulk-imported","kind":"happy","hash":"screen=einvoice&state=bulk-imported","title":"e-Invoice report, bulk result recorded","description":"Ctrl+O read the IRP's bulk-generation result: each row says whether its IRN was recorded and why not; the recorded invoice moves to IRN Generated."},
@@ -664,10 +669,14 @@ body.reduce-motion .skel{animation:none;background-image:none}
  {"id":"gst.gstr1","kind":"happy","hash":"screen=gst&state=gstr1","title":"GSTR-1, November","description":"Sections built from sales vouchers with exception buckets: Ready, Not relevant, Mismatch, Needs correction."},
  {"id":"gst.gstr1-correction","kind":"validation-error","hash":"screen=gst&state=gstr1-correction","title":"GSTR-1, needs correction","description":"An item with no HSN code holds back the HSN summary; drill to the master to fix."},
  {"id":"gst.gstr3b","kind":"happy","hash":"screen=gst&state=gstr3b","title":"GSTR-3B working, November","description":"Outward tax, ITC from accepted 2B records and engine set-off; books vs portal columns."},
+ {"id":"gst.gstr3b-payment-answers","kind":"happy","hash":"screen=gst&state=gstr3b-payment-answers","title":"GSTR-3B payment answers, November","description":"Alt+Y on GSTR-3B opens a small form in place of the table: the credit ledger's opening balance as the GST portal shows it for the first of the month (four heads, here the typed example IGST 5,000.00, CGST 200.00, SGST 100.00, cess 0.00), and the exceptions of Rule 86B, each asked in plain words with its clause named: (a), (b) and (c) are kept for the financial year, (d), (e), the Commissioner's order and (f) for the month only (the form says so; (f) is asked only for months from February 2026). Not answered clears an answer; Ctrl+A saves and the working is built again; Esc closes."},
+ {"id":"gst.gstr3b-payment-capped","kind":"happy","hash":"screen=gst&state=gstr3b-payment-capped","title":"GSTR-3B, a month over Rs 50 lakh, one per cent in cash","description":"A month of 60,00,000.00 taxable sales at 3% (CGST 90,000.00 and SGST 90,000.00, worked by hand) with the opening balance given (CGST and SGST 90,000.00 each) and every Rule 86B exception answered No: the rows of 6.1 show the opening balance, what is left after the credit, the cash payable 1,800.00 and the balance left in the ledger, and a note says the rule capped the credit, that only the total is the rule's and the split between heads is a suggestion. Other months read: within 99%, or exempt with the clause that exempts."},
+ {"id":"gst.gstr3b-payment-refused","kind":"error","hash":"screen=gst&state=gstr3b-payment-refused","title":"GSTR-3B, a month over Rs 50 lakh, answers needed","description":"The same month with no answers saved: the payment is not worked out, the reason names every exception not answered, and the note says Alt+Y opens the form where they are answered."},
  {"id":"gst.cmp08","kind":"happy","hash":"screen=gst&state=cmp08","title":"CMP-08, July to September","description":"A composition company's quarterly statement: table 3 rows 1 to 3 from its bills of supply, central and State tax at the Rule 7 rates for its category, each rounded to the rupee; rows 4 and 5 are not in the books."},
  {"id":"gst.cmp08-no-category","kind":"empty","hash":"screen=gst&state=cmp08-no-category","title":"CMP-08, no category recorded","description":"The company's CMP-02 category is not recorded, so no figure is shown; the four categories are offered and the choice is stored with the company."},
  {"id":"gst.unpaid-bills","kind":"happy","hash":"screen=gst&state=unpaid-bills","title":"Unpaid purchase bills, 180-day rule","description":"From GSTR-3B (Alt+U): purchase bills with claimable credit not paid in full, the 180th day from the supplier's invoice, and the return that would carry the Rule 37 reversal; bills the books cannot place are listed with the reason."},
  {"id":"gst.unpaid-bills-due","kind":"happy","hash":"screen=gst&state=unpaid-bills-due","title":"Unpaid purchase bills, reversal due","description":"On 15 Jun 2027, after the 180 days of both unpaid bills: each row shows the Rule 37 reversal and the return that carries it (June 2027 for a monthly filer); the 180th-day column is blank."},
+ {"id":"gst.unpaid-bills-reavailed","kind":"happy","hash":"screen=gst&state=unpaid-bills-reavailed","title":"Unpaid purchase bills, credit re-availed","description":"On 15 Jul 2027, after both bills were paid late (Rule 37(2)): the reversal each bill's credit had, and for each payment made after the 180th day the credit that comes back, the part of the payment that counts and the earliest return that can carry it; what stays reversed is said once. The rows above keep their figures."},
  {"id":"gst.unpaid-bills-no-filing","kind":"empty","hash":"screen=gst&state=unpaid-bills-no-filing","title":"Unpaid purchase bills, no filing frequency","description":"The filing frequency is not recorded, so the return that carries a reversal is not named; M or Q records it with the company."},
  {"id":"gst.recon","kind":"happy","hash":"screen=gst&state=recon","title":"2B and IMS reconciliation","description":"Engine match status per 2B record and a suggested IMS action the user must confirm."},
  {"id":"gst.recon-explain","kind":"happy","hash":"screen=gst&state=recon-explain","title":"2B mismatch explained","description":"AI explanation of a value difference: the assistant names one cause from a fixed list with nothing else, the engine checks it against the row's figures, and the sentences are templates filled with the engine's figures only. No draft fix: nothing in the books changes."},
@@ -3569,7 +3578,7 @@ SCREENS.payroll={title:'Payroll',default:'pay-sheet',
 const LEDGER_MONTHLY_ST={'ledger-monthly':1,'ledger-monthly-auto-column':1,'ledger-quarterly':1,'ledger-quarterly-configure':1,'ledger-quarterly-total':1};
 const LEDGER_QUARTER_ST={'ledger-quarterly':1,'ledger-quarterly-configure':1,'ledger-quarterly-total':1};
 const LEDGER_DAILY_ST={'ledger-daily':1,'ledger-daily-configure':1,'ledger-daily-highlow':1};
-const BS_LEVEL={default:0,detailed:0,provisional:0,loading:0,'auto-column':0,monthly:0,group:1,'group-auto-column':1,'group-monthly':1,ledger:2,'ledger-monthly':2,'ledger-daily':2,'ledger-monthly-auto-column':2,'ledger-quarterly':2,'ledger-quarterly-configure':2,'ledger-quarterly-total':2,'ledger-daily-configure':2,'ledger-daily-highlow':2,voucher:3,'voucher-price-level':3,'voucher-preclose':3,'voucher-preclosed':3,'voucher-einvoice-exported':3,'voucher-irn-recorded':3,'voucher-irn-refused':3,'voucher-irn-mismatch':3,'voucher-irn-cancelled':3,'voucher-irn-type':3,'voucher-irn-cancel':3,'voucher-ewb-partb':3,'voucher-ewb-cancel':3,'voucher-ewb-extend':3};
+const BS_LEVEL={default:0,detailed:0,provisional:0,loading:0,'auto-column':0,monthly:0,group:1,'group-auto-column':1,'group-monthly':1,ledger:2,'ledger-monthly':2,'ledger-daily':2,'ledger-monthly-auto-column':2,'ledger-quarterly':2,'ledger-quarterly-configure':2,'ledger-quarterly-total':2,'ledger-daily-configure':2,'ledger-daily-highlow':2,voucher:3,'voucher-price-level':3,'voucher-preclose':3,'voucher-preclosed':3,'voucher-einvoice-exported':3,'voucher-irn-recorded':3,'voucher-irn-refused':3,'voucher-irn-mismatch':3,'voucher-irn-cancelled':3,'voucher-irn-type':3,'voucher-irn-cancel':3,'voucher-ewb-partb':3,'voucher-ewb-cancel':3,'voucher-ewb-extend':3,'voucher-rcm':3,'voucher-rcm-issue':3,'voucher-rcm-issued':3,'voucher-rcm-refused':3,'voucher-rcm-altered':3};
 /* ---------- e-invoice and e-way bill card (S23) ---------- */
 function edocNote(st,v){
  if(st==='voucher-irn-recorded')return `<div class="note" role="status" style="margin-bottom:12px">${ic('info')}<span>Recorded the IRN of ${v.id} from ~/Documents/irn-response-SI-0412.json. The signed QR code names this invoice, its date and its value.</span></div>`;
@@ -3777,6 +3786,8 @@ SCREENS['balance-sheet']={title:'Balance sheet',default:'default',
     ${bsLedgerCard(l)}</div>`;
   } else if(st==='voucher-preclose'||st==='voucher-preclosed'){
    body=orderVoucher(st);
+  } else if(st.startsWith('voucher-rcm')){
+   body=rcmVoucher(st);
   } else {
    const v=VCH[vid]; const ps=postings(v);
    /* S32: Enter opens a voucher in alteration mode (help.tallysolutions.com/edit-log-for-masters-transactions/, read
@@ -3818,6 +3829,13 @@ SCREENS['balance-sheet']={title:'Balance sheet',default:'default',
   if(k==='Ctrl+Enter'&&st==='ledger'){const r=selRow('#bs');if(r){go(hashFor('balance-sheet','voucher',{g:p.g,l:p.l,v:r.dataset.row}),'drill-down');return true}}
   if(k==='Alt+F1'&&BS_LEVEL[st]===0){go(hashFor('balance-sheet',st==='detailed'?'default':'detailed'));return true}
   if(k==='Alt+N'&&BS_LEVEL[st]===3&&String(p.v||'SI/0412').startsWith('SI/')){go(hashFor('balance-sheet','voucher-irn-recorded',{g:p.g,l:p.l,v:p.v||'SI/0412'}));return true}
+  if(st.startsWith('voucher-rcm')){const to=(x)=>go(hashFor('balance-sheet',x,{g:'creditors',l:'vardhaman',v:'PB/0145'}));
+   if(st==='voucher-rcm'&&k==='Alt+I'){to('voucher-rcm-issue');return true}
+   if(st==='voucher-rcm'&&k==='Alt+Y'){toast('Opens the payment voucher form for PM/0212: only the serial number is asked, the voucher is dated as the payment is (mock).');return true}
+   if(st==='voucher-rcm-issue'&&k==='Ctrl+A'){to('voucher-rcm-issued');return true}
+   if(st==='voucher-rcm-refused'&&k==='Ctrl+A'){toast('Not issued: the number is already issued this financial year. Nothing was recorded.');return true}
+   if(st==='voucher-rcm-altered'&&k==='Alt+I'){toast('Not shown: the purchase was altered after the invoice was issued.');return true}
+   if((st==='voucher-rcm-issue'||st==='voucher-rcm-refused'||st==='voucher-rcm-issued')&&k==='Escape'){to('voucher-rcm');return true}}
   if(st==='voucher-preclose'){const to=(x)=>go(hashFor('balance-sheet',x,{g:p.g,l:p.l,v:'SO/0001'}));if(k==='Ctrl+A'){to('voucher-preclosed');return true}if(k==='Escape'){go(hashFor('balance-sheet','ledger',{g:p.g,l:p.l}));return true}return false}
   if(k==='Alt+W'&&BS_LEVEL[st]===3){toast('Opens the portal response file of the e-way bill (mock).');return true}
   {const vv=p.v||'SI/0412', to=(x)=>go(hashFor('balance-sheet',x,{g:p.g,l:p.l,v:vv}));
@@ -3843,9 +3861,60 @@ SCREENS['balance-sheet']={title:'Balance sheet',default:'default',
   if(st==='voucher'||BS_LEVEL[st]===3)return hashFor('balance-sheet','ledger',{g,l});
   return hashFor('home')},
  backTx(st){return BS_LEVEL[st]>0?'drill-up':'screen-pop'},
- keys(st){return st==='voucher-preclose'?[['','Pre-close order'],['Ctrl+A','Pre-close'],['Tab','Next field'],['Esc','Close']]:st==='loading'?[['','Computing'],['Esc','Cancel']]:EDOC_FORM[st]?[['','e-Invoice'],...(st==='voucher-irn-cancel'?[['Ctrl+E','Save request']]:st==='voucher-ewb-partb'?[['Ctrl+E','Save JSON']]:[]),...(st==='voucher-ewb-partb'?[]:[['Ctrl+A','Record']]),['Tab','Next field'],['Esc','Close']]:BS_LEVEL[st]===3?[['','Balance sheet'],['Alt+X','Cancel'],['Alt+D','Delete'],['Ctrl+P','Print'],['Esc','Back up']]:st==='auto-column'||st==='group-auto-column'||st==='ledger-monthly-auto-column'?[['','Auto Column'],['Up/Down','Choose'],['Enter','Show'],['Esc','Cancel']]:st==='ledger-quarterly-configure'||st==='ledger-daily-configure'?[['','Configure'],['Up/Down','Choose'],['Enter','Set'],['Esc','Cancel']]:[['','Balance sheet'],['J / K','Move'],['Enter','Drill in'],['Esc','Back up'],['Alt+F1','Detailed'],...(st==='ledger'?[['F6','Monthly']]:[]),...(st==='ledger'||st==='ledger-monthly'?[['Ctrl+F6','Daily']]:[]),...(LEDGER_QUARTER_ST[st]||LEDGER_DAILY_ST[st]?[['F12','Configure']]:[]),['Alt+N','Auto Column'],['Ctrl+E','Export'],['F2','Date']]}
+ keys(st){return st==='voucher-rcm-issue'||st==='voucher-rcm-refused'?[['','Reverse-charge documents'],['Ctrl+A','Issue'],['Tab','Next field'],['Esc','Close']]:st==='voucher-rcm-issued'?[['','Recipient\'s invoice'],['P','Print'],['Ctrl+P','Save as PDF'],['Esc','Close']]:st==='voucher-rcm'||st==='voucher-rcm-altered'?[['','Balance sheet'],['Alt+I','Recipient\'s invoice'],['Alt+Y','Payment voucher'],['Alt+X','Cancel'],['Esc','Back up']]:st==='voucher-preclose'?[['','Pre-close order'],['Ctrl+A','Pre-close'],['Tab','Next field'],['Esc','Close']]:st==='loading'?[['','Computing'],['Esc','Cancel']]:EDOC_FORM[st]?[['','e-Invoice'],...(st==='voucher-irn-cancel'?[['Ctrl+E','Save request']]:st==='voucher-ewb-partb'?[['Ctrl+E','Save JSON']]:[]),...(st==='voucher-ewb-partb'?[]:[['Ctrl+A','Record']]),['Tab','Next field'],['Esc','Close']]:BS_LEVEL[st]===3?[['','Balance sheet'],['Alt+X','Cancel'],['Alt+D','Delete'],['Ctrl+P','Print'],['Esc','Back up']]:st==='auto-column'||st==='group-auto-column'||st==='ledger-monthly-auto-column'?[['','Auto Column'],['Up/Down','Choose'],['Enter','Show'],['Esc','Cancel']]:st==='ledger-quarterly-configure'||st==='ledger-daily-configure'?[['','Configure'],['Up/Down','Choose'],['Enter','Set'],['Esc','Cancel']]:[['','Balance sheet'],['J / K','Move'],['Enter','Drill in'],['Esc','Back up'],['Alt+F1','Detailed'],...(st==='ledger'?[['F6','Monthly']]:[]),...(st==='ledger'||st==='ledger-monthly'?[['Ctrl+F6','Daily']]:[]),...(LEDGER_QUARTER_ST[st]||LEDGER_DAILY_ST[st]?[['F12','Configure']]:[]),['Alt+N','Auto Column'],['Ctrl+E','Export'],['F2','Date']]}
 };
 
+/* Round s71: the recipient's invoice (CGST Act s.31(3)(f), Rule 46) and the payment voucher (s.31(3)(g), Rule 52) of a saved
+   reverse-charge purchase, numbered and on screen. The purchase is the transporter's bill of rcmPurchase: GTA freight 10,000.00
+   from Deccan Roadways (unregistered, Maharashtra 27), SAC 996791 at 5%, CGST 250.00 and SGST 250.00 owed by the company
+   (13/2017-CT(R) sl.1), received 18 Nov 2026, bill DR/0457, paid in full by PM/0212 on 21 Nov 2026. Rule 47A: the invoice is
+   issued within thirty days of receipt, so 18 Nov + 30 days = 18 Dec 2026. Rules 46(b) and 52(b): a serial number of at most
+   sixteen characters, unique for a financial year; RC/26-27/0001 went to an earlier purchase (PB/0141), so the next one offered
+   is RC/26-27/0002 (the last one's trailing digits plus one, the width kept). The words of the refusals are the engine's
+   (ledgerly_api rcm_issued.rs, rcm_documents.rs). */
+function rcmVoucher(st){
+ const form=st==='voucher-rcm-issue'||st==='voucher-rcm-refused', issued=st==='voucher-rcm-issued'||st==='voucher-rcm-altered';
+ const row=(k,x)=>`<tr><td class="t2">${k}</td><td>${x}</td></tr>`;
+ const inp=(l,v)=>`<input aria-label="${l}" value="${v}">`;
+ const fld=(l,x,h)=>`<div class="fld"><label>${l}</label>${x}${h?`<span class="hint">${h}</span>`:''}</div>`;
+ const serial=st==='voucher-rcm-refused'?'RC/26-27/0001':'RC/26-27/0002';
+ const back=hashFor('balance-sheet','voucher-rcm',{g:'creditors',l:'vardhaman',v:'PB/0145'});
+ const line=(label,badgeHtml,detail,act)=>`<div style="margin-top:8px">${label}</div><div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px">${badgeHtml}<span class="t2">${detail}</span>${act?`<button class="btn">${act}</button>`:''}</div>`;
+ const invoiceRow=st==='voucher-rcm-altered'
+  ?line("Recipient's invoice",badge('Altered after issue','b-warn','alert'),"RC/26-27/0002 dated 21-11-2026, supply received 18-11-2026: the books were altered after the recipient's invoice RC/26-27/0002 was issued; they no longer give the figures it was issued with.",'')
+  :issued?line("Recipient's invoice",badge('Issued','b-ok','check'),'RC/26-27/0002 dated 21-11-2026, supply received 18-11-2026',`Show ${kb('Alt+I')}`)
+  :line("Recipient's invoice",badge('Not issued','b-n'),'Due.',`Issue ${kb('Alt+I')}`);
+ const payRow=line('Payment voucher: payment PM/0212 of 21-11-2026',badge('Not issued','b-n'),'Due.',`Issue ${kb('Alt+Y')}`);
+ const issueForm=form?`<div class="edoc-form" style="margin-top:12px;padding-top:12px;border-top:var(--bw) solid var(--line)"><h3>Issue the recipient's invoice</h3>
+   <p class="t2" style="margin:6px 0 0">The number after the last one issued in this financial year is filled in. Change it if you number otherwise.</p><div style="display:grid;gap:10px;margin-top:8px">
+   ${fld('Serial number',inp('Serial number',serial),'At most 16 characters: letters, digits, - and /.')}
+   ${fld('Date of issue',inp('Date of issue','21-11-2026'),'dd-mm-yyyy')}
+   ${fld('Date the supply was received',inp('Date the supply was received','18-11-2026'),'dd-mm-yyyy. The last day to issue the invoice is counted from it (Rule 47A).')}</div>
+   <p class="t2" style="margin:10px 0 0">Once issued, the number and dates cannot be changed. A number is unique for a financial year and registration (Rule 46(b)).</p>
+   <div class="actions" style="margin-top:10px"><button class="btn primary">Issue ${kb('Ctrl+A')}</button><button class="btn" data-go="${back}">Close ${kb('Esc')}</button></div></div>`:'';
+ const note=st==='voucher-rcm-refused'?`<div class="note bad" role="alert" style="margin-bottom:12px">${ic('alert')}<span>Not issued: the number RC/26-27/0001 is already issued for another document of this kind in the financial year 2026-27 under ${CO.gstin} (Rule 46(b) and Rule 52(b) ask for a number unique for a financial year).</span></div>`:'';
+ if(st==='voucher-rcm-issued'){
+  const d=(k,x)=>`<tr><td>${k}</td><td>${x}</td></tr>`;
+  return `<div class="grid g-main"><div class="card" id="report-body"><table class="t"><thead><tr><th>Particular</th><th>Detail</th></tr></thead><tbody>
+   ${d('Serial number','RC/26-27/0002')}${d('Date of issue','21-11-2026')}
+   ${d('Supplier: name','Deccan Roadways')}${d('Supplier: address','Gate 3, Sample Transport Nagar, Pune 411044')}${d('Supplier: GSTIN','not registered')}
+   ${d('Recipient: name',esc(CO.name))}${d('Recipient: address','Pune')}${d('Recipient: GSTIN',CO.gstin)}
+   ${d('Item 1: description','GTA freight')}${d('Item 1: HSN/SAC','996791')}${d('Item 1: taxable value',inr(R(10000)))}${d('Item 1: rate of tax','5% (central tax and state tax, half each)')}
+   ${d('Total value of supply',inr(R(10000)))}${d('Taxable value',inr(R(10000)))}${d('Central tax payable',inr(R(250)))}${d('State tax payable',inr(R(250)))}
+   ${d('Place of supply','Maharashtra (27)')}${d('Tax payable on reverse charge','Yes')}${d('Signature of the recipient or authorised representative','______________________')}</tbody></table>
+   <p class="meta" style="padding:10px 16px">Issued by the recipient under section 31(3)(f) of the CGST Act, 2017, with the particulars of Rule 46 of the CGST Rules, 2017. Last day to issue this invoice (Rule 47A): 18-12-2026.</p></div>
+   <div><div class="card pad"><h2>Issued</h2><table class="t"><tbody>${row('Serial number','RC/26-27/0002')}${row('Date of issue','21-11-2026')}${row('Supply received','18-11-2026')}</tbody></table>
+   <p class="t2" style="margin-top:8px">The number and dates cannot be changed. Opening it again shows this document, as long as the purchase is not altered.</p>
+   <div class="actions" style="margin-top:10px"><button class="btn">Print ${kb('P')}</button><button class="btn">Save as PDF ${kb('Ctrl+P')}</button><button class="btn" data-go="${back}">Close ${kb('Esc')}</button></div></div></div></div>`;}
+ const card=`<div class="card pad" style="margin-top:12px"><h2>Reverse-charge documents</h2>
+   ${invoiceRow}${payRow}
+   <p class="t2" style="margin-top:8px">The recipient's invoice is due when the supplier is not registered (s.31(3)(f)); a payment voucher is due when the supplier is paid (s.31(3)(g)). Each has a number unique for the financial year.</p>${issueForm}</div>`;
+ return `${note}<div class="grid g-main"><div class="card" id="report-body"><div class="vhead"><div class="fld"><label>Type</label><div class="ro">Purchase</div></div><div class="fld"><label>Number</label><div class="ro">PB/0145</div></div><div class="fld"><label>Date</label><div class="ro">21 Nov 2026</div></div><div class="fld"><label>Status</label><div class="ro">${badge('Posted','b-ok','check')}</div></div></div>
+   <table class="t" style="margin-top:8px"><thead><tr><th>Ledger posting ${prov('eng','engine')}</th><th class="num">Debit</th><th class="num">Credit</th></tr></thead><tbody>
+   <tr><td>GTA freight</td><td class="num">${inr(R(10000))}</td><td class="num"></td></tr><tr><td>Deccan Roadways</td><td class="num"></td><td class="num">${inr(R(10000))}</td></tr>
+   <tr class="total"><td>Total</td><td class="num">${inr(R(10000))}</td><td class="num">${inr(R(10000))}</td></tr></tbody></table>
+   <p class="meta" style="padding:10px 16px">Reverse charge: Yes · from GTA freight. You pay CGST ${inr(R(250))} and SGST ${inr(R(250))}.</p></div>
+   <div><div class="card pad"><h2>Audit</h2><ul class="t2" style="padding-left:18px;margin:0;display:grid;gap:6px"><li>Created 21 Nov 2026 by Ananya K., typed by hand.</li><li>${st==='voucher-rcm-altered'?'Altered 21 Nov 2026 by Ananya K.':'Not altered since.'}</li><li>Read-only here.</li></ul></div>${card}</div></div>`;}
 /* A saved sales order opened from the drill (round s27). The pre-close sales order page
    (help.tallysolutions.com/pre-close-sales-order/, read 2026-12-01), Pre-Close Order Completely: open the order, press Alt+W, enter
    the Reason and the Closed on date. Every line's balance on that date is pre-closed, as the stock engine counts it
@@ -3935,6 +4004,59 @@ function cmp08Screen(st){
    <p class="meta" style="padding:10px 16px">4 bills of supply and credit notes dated in the quarter. Each tax is rounded off to the nearest rupee (CGST Act s.170).</p></div>
    <div class="card pad"><h2>Manufacturer</h2><ul class="t2" style="padding-left:18px;margin:0;display:grid;gap:6px"><li>Half per cent central tax and half per cent State tax on the turnover in the State (Rule 7; Maharashtra GST Rules rule 7).</li><li>No cess on a composition taxpayer's supplies.</li><li>Due by 18 Oct 2026, the 18th of the month after the quarter (Rule 62).</li><li>File CMP-08 on the GST portal yourself. Ledgerly v1 does not file.</li></ul></div></div>`;
 }
+/* Round s70: the answers GSTR-3B's payment of tax (table 6.1) needs, stored in the company file as audited settings.
+   Opening balance of the electronic credit ledger: per registration and month, as the portal shows it; never carried over
+   from the month before by itself, since refunds, DRC-03 payments and reversals move the ledger outside this working.
+   Rule 86B (CGST Rules, rule 86B, CBIC tax information portal, read 2026-12-18): (a) looks at "the last two financial
+   years", (b) and (c) at "the preceding financial year", so they are kept for the financial year; (d) is "applied
+   cumulatively, upto the said month", so it is kept for the month; (e), the Commissioner's order and (f) are facts that
+   can change, so they are kept for the month and never reach a month the user did not answer for. (f) exists from
+   1 February 2026 (notification 20/2025-Central Tax), so it is asked only from then. */
+const A86B={
+ a:'Clause (a): you, or your proprietor, karta, managing director, two partners, whole-time director, managing committee member or trustees, paid more than ₹1 lakh as income tax in each of the last two financial years whose return date has passed. Kept for the financial year 2026-27.',
+ b:'Clause (b): you received a refund of more than ₹1 lakh in the preceding financial year of unused credit, under clause (i) of the first proviso to section 54(3). Kept for the financial year 2026-27.',
+ c:'Clause (c): you received a refund of more than ₹1 lakh in the preceding financial year of unused credit, under clause (ii) of the first proviso to section 54(3). Kept for the financial year 2026-27.',
+ d:'Clause (d): in the earlier months of this financial year, up to the month before November 2026, how much output tax you paid through the electronic cash ledger and your total output tax. Kept for November 2026 only.',
+ e:'Clause (e): you are a Government Department, a public sector undertaking, a local authority or a statutory body. Kept for November 2026 only.',
+ o:'The Commissioner, or an officer he authorised, has removed the restriction for you after verification. Kept for November 2026 only.',
+ f:'Clause (f), from 1 February 2026: you are not a manufacturer and you supply goods of rule 31D on which the supplier paid tax on the retail sale price. Kept for November 2026 only.'};
+function gstr3bPayment(st){
+ const yn=['Not answered','No','Yes'];
+ const num=(label,val)=>`<div class="fld"><label>${label}</label><input value="${val}" inputmode="decimal" style="width:170px" aria-label="${label}"></div>`;
+ if(st==='gstr3b-payment-answers'){
+  return `<div class="grid g-main"><div class="card pad"><h2>Payment answers, November 2026</h2>
+   <div style="display:grid;gap:12px;margin-top:8px">
+   <h3 style="margin:0;font-size:var(--t-body)">Credit ledger balance at the start of November 2026</h3>
+   <p class="meta">Type the balance the GST portal shows for the first day of the month. Type 0.00 for a head with nothing. Leave all four empty to give none. Ledgerly never carries the balance of the month before over by itself.</p>
+   <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px">${num('Integrated tax (IGST)','5,000.00')}${num('Central tax (CGST)','200.00')}${num('State/UT tax (SGST)','100.00')}${num('Cess','0.00')}</div>
+   <h3 style="margin:8px 0 0;font-size:var(--t-body)">Rule 86B: one per cent of the output tax in cash</h3>
+   <p class="meta">Read only for a month whose taxable sales are over ₹50 lakh; other months do not use these answers.</p>
+   ${plist(A86B.a,yn,'No')}${plist(A86B.b,yn,'No')}${plist(A86B.c,yn,'No')}
+   <div class="fld"><label>${A86B.d}</label></div>
+   <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px">${num('Cash ledger payment of output tax, earlier months','20,000.00')}${num('Total output tax, earlier months','10,00,000.00')}</div>
+   ${plist(A86B.e,yn,'No')}${plist(A86B.o,yn,'No')}${plist(A86B.f,yn,'No')}
+   <p class="meta">Not answered clears an answer. Answers to (a), (b) and (c) hold for the whole financial year; the others for this month only, so the next month asks again.</p></div>
+   <div class="actions" style="margin-top:10px"><button class="btn primary">Save ${kb('Ctrl+A')}</button><button class="btn" data-go="${hashFor('gst','gstr3b')}">Cancel ${kb('Esc')}</button></div></div>
+   <div class="card pad"><h2>What this changes</h2><ul class="t2" style="padding-left:18px;margin:0;display:grid;gap:6px"><li>With a balance given, 6.1 shows it, sets it off with the month's credit, and shows what is left in the ledger.</li><li>For a month over ₹50 lakh, Rule 86B keeps at least one per cent of the output tax in cash unless an exception applies. A month that is not over the limit does not read the exceptions.</li><li>Nothing is sent to the portal. Ledgerly does not file.</li></ul></div></div>`}
+ const row=(l,src,a,b,c)=>`<tr><td class="ind1">${l}${src?' '+prov(src[0],src[1]):''}</td><td></td><td class="num">${inr(a)}</td><td class="num">${inr(b)}</td><td class="num">${inr(c)}</td></tr>`;
+ const head61=`<tr class="sub"><td colspan="5">6.1 Payment of tax ${prov('eng','engine set-off')}</td></tr>`;
+ const t31=`<tr><td>3.1(a) Outward taxable supplies ${prov('books','sales vouchers')}</td><td class="num">${inr(R(6000000))}</td><td class="num">${inr(0)}</td><td class="num">${inr(R(90000))}</td><td class="num">${inr(R(90000))}</td></tr>`;
+ const thead='<thead><tr><th>Table</th><th class="num">Taxable</th><th class="num">IGST</th><th class="num">CGST</th><th class="num">SGST</th></tr></thead>';
+ if(st==='gstr3b-payment-capped'){
+  return `<div class="grid g-main"><div class="card"><table class="t">${thead}<tbody>${t31}${head61}
+   ${row('Credit ledger at the start of the month',['you','your answer'],0,R(90000),R(90000))}
+   ${row('Left after using accepted and reverse-charge credit',null,0,R(1800),0)}
+   ${row('Credit ledger left after this set-off',null,0,R(1800),0)}
+   <tr class="total"><td>Payable in cash, rounded to rupees</td><td class="num">${inr(R(1800))}</td><td class="num">${inr(0)}</td><td class="num">${inr(R(1800))}</td><td class="num">${inr(0)}</td></tr></tbody></table>
+   <p class="meta" style="padding:10px 16px">Rule 86B (one per cent in cash) restricts this month: at least one per cent of the output tax is paid in cash. Only that total is the rule's; how it is split between the heads is a suggestion, because the taxpayer chooses the split. Check it on the portal before you pay.</p>
+   <p class="meta" style="padding:0 16px 10px">The balance left covers this set-off only. Refunds, payments under DRC-03, reversals and other movements of the ledger are not in it, so type next month's opening balance from the portal; copy this figure only if it matches.</p></div>
+   <div class="card pad"><h2>Payment answers</h2><p class="t2">A month over ₹50 lakh of taxable sales is worked out with the answers saved for it. Taxable sales 60,00,000.00 at 3%: CGST and SGST 90,000.00 each (hand-worked illustration).</p>
+   <p class="t2">In other months the note reads: Rule 86B applies to this month, and the credit used is within 99% of the output tax, so nothing changes; or Rule 86B does not restrict this month, as you answered: the clause that exempts.</p>
+   <div class="actions" style="margin-top:10px"><button class="btn" data-go="${hashFor('gst','gstr3b-payment-answers')}">Payment answers ${kb('Alt+Y')}</button></div></div></div>`}
+ return `<div class="grid g-main"><div class="card"><table class="t">${thead}<tbody>${t31}</tbody></table>
+   <p class="meta" style="padding:10px 16px">Payment of tax not worked out: GSTR-3B payment: Rule 86B (one per cent cash): the credit used is over ninety-nine per cent of the output tax of a month above fifty lakh rupees, so Rule 86B caps it unless an exception applies; not answered: clause (a), income tax paid in the last two financial years; clause (b), refund under s.54(3) first proviso clause (i); clause (c), refund under s.54(3) first proviso clause (ii); clause (d), cash paid and output tax of the earlier months of the financial year; clause (e), Government Department, public sector undertaking, local authority or statutory body; the Commissioner's order removing the restriction; clause (f), non-manufacturer supplying rule 31D goods.</p>
+   <p class="meta" style="padding:0 16px 10px"><b>Press Alt+Y to answer them.</b></p></div>
+   <div class="card pad"><h2>Payment answers</h2><p class="t2">The exceptions are answers only you can give. Until they are, no cash figure is shown.</p><div class="actions" style="margin-top:10px"><button class="btn primary" data-go="${hashFor('gst','gstr3b-payment-answers')}">Payment answers ${kb('Alt+Y')}</button></div></div></div>`}
 /* The 180-day rule (CGST Act s.16(2) second proviso, Rule 37(1)) over the sample's purchase
    bills on 21 Nov 2026, worked by hand: KP/2231 of 8 Nov 2026, 64,000.00 + IGST 11,520.00 =
    75,520.00, unpaid; 8 Nov + 180 days = 7 May 2027 (6 May if the invoice day counts), both in May,
@@ -3945,16 +4067,34 @@ function cmp08Screen(st){
 const UNPAID=[['kaveri','KP/2231','08-11-2026',R(75520),R(11520),'07-05-2027'],['nilgiri','NST/1145','20-11-2026',R(118000),R(18000),'19-05-2027']];
 /* The engine's reasons for the opening bills, word for word (ledgerly-gst gstr3b route). */
 const UNPLACED=[['kaveri','KP/2198','28-09-2026','voucher PB/0118 (id 12) dated 2026-09-28: the notified classes are matched by HSN/SAC; set it on the item or ledger'],['nilgiri','NST/1102','10-10-2026','voucher PB/0119 (id 13) dated 2026-10-10: the notified classes are matched by HSN/SAC; set it on the item or ledger'],['vardhaman','VL/861','05-10-2026','voucher PB/0120 (id 14) dated 2026-10-05: no ledger line has a GST classification, so there is nothing to tax']];
+/* Credit re-availed (Rule 37(2)), on 15 Jul 2027, worked by hand over the sample's two bills with
+   payments after their 180th days (7 May and 19 May 2027), a monthly filer. KP/2231, bill value
+   75,520.00, IGST 11,520.00, nothing paid in the 180 days: reversal 11,520.00 in June 2027. Paid
+   30,208.00 on 25 Jun 2027: 30,208.00 / 75,520.00 = 2/5, so 11,520.00 x 2/5 = 4,608.00 back,
+   earliest return June 2027 (the payment's month is the reversal's). Paid 45,312.00 on 12 Jul 2027:
+   45,312.00 / 75,520.00 = 3/5, so 11,520.00 x 3/5 = 6,912.00, earliest July 2027. In all 11,520.00 =
+   the reversal: all of it is back. NST/1145, bill value 1,18,000.00, IGST 18,000.00, reversal
+   18,000.00 in June 2027. Paid 59,000.00 on 28 Jun 2027: 59,000.00 / 1,18,000.00 = 1/2, so 18,000.00
+   x 1/2 = 9,000.00 back, earliest June 2027; 18,000.00 - 9,000.00 = 9,000.00 stays reversed.
+   The books do not say whether the reversal was made in a filed return: the words are what the
+   rule gives. [supplier, bill, reversal, return, [[paid on, counted, credit, earliest return]], left] */
+const REAVAIL=[['kaveri','KP/2231',R(11520),'June 2027',[['25-06-2027',R(30208),R(4608),'June 2027'],['12-07-2027',R(45312),R(6912),'July 2027']],0],['nilgiri','NST/1145',R(18000),'June 2027',[['28-06-2027',R(59000),R(9000),'June 2027']],R(9000)]];
+function unpaidReavail(){
+  const rows=REAVAIL.flatMap(([l,b,rv,rp,cl])=>cl.map(([d,c,cr,er])=>`<tr><td>${esc(LED[l].name)}</td><td>${b}</td><td>${fmtDate(d)}</td><td class="num">${inr(c)}</td><td>IGST ${inr(cr)}</td><td>${er}</td></tr>`)).join('');
+  const sum=REAVAIL.map(([l,b,rv,rp,cl,left])=>`<p class="meta" style="padding:0 16px 6px">${b}: Rule 37(1) gives a reversal of ${inr(rv)} in ${rp}; ${left===0?'Rule 37(2) gives back all of it.':`Rule 37(2) gives back ${inr(cl.reduce((a,c)=>a+c[2],0))} so far; ${inr(left)} stays reversed.`}</p>`).join('');
+  return `<div class="card" style="margin-bottom:14px"><div class="pad"><h2>Credit re-availed after paying late</h2><p class="t2" style="margin:0">Paying a bill after its 180th day lets you re-avail the credit that was reversed, in proportion to what was paid (Rule 37(2)). The books do not record whether the reversal was made in a filed return, so these figures are what the rule gives, not what was filed.</p></div>
+   <table class="t"><thead><tr><th>Supplier</th><th>Bill</th><th>Paid on</th><th class="num">Payment counted</th><th>Credit re-availed</th><th>Earliest return</th></tr></thead><tbody>${rows}</tbody></table>${sum}<div style="height:4px"></div></div>`;
+}
 function unpaidScreen(st){
-  const none=st==='unpaid-bills-no-filing', due=st==='unpaid-bills-due';
-  const head=phead([['Home',hashFor('home')],['GST returns',hashFor('gst','gstr3b')],['Unpaid bills']],'Unpaid purchase bills',`${CO.gstin} · Maharashtra · on ${due?'15 Jun 2027':'21 Nov 2026'} · ${none?'filing frequency not recorded':'monthly'}`,'');
+  const none=st==='unpaid-bills-no-filing', late=st==='unpaid-bills-reavailed', due=st==='unpaid-bills-due'||late;
+  const head=phead([['Home',hashFor('home')],['GST returns',hashFor('gst','gstr3b')],['Unpaid bills']],'Unpaid purchase bills',`${CO.gstin} · Maharashtra · on ${late?'15 Jul 2027':due?'15 Jun 2027':'21 Nov 2026'} · ${none?'filing frequency not recorded':'monthly'}`,'');
   /* Due (15 Jun 2027): nothing paid, so the whole credit is reversed (Rule 37(1), in proportion to the amount not paid). */
   const rows=UNPAID.map(([l,b,d,v,c,e])=>`<tr><td>${esc(LED[l].name)}</td><td>${b}</td><td>${fmtDate(d)}</td><td class="num">${inr(v)}</td><td class="num">${inr(v)}</td><td class="num">${inr(c)}</td><td>${due?'—':fmtDate(e)}</td><td>${none?'<span class="t2">Not named</span>':due?`${inr(c)} in June 2027`:'June 2027'}</td></tr>`).join('')
    +UNPLACED.map(([l,b,d,why])=>`<tr><td>${esc(LED[l].name)}</td><td>${b}</td><td>${fmtDate(d)}</td><td class="t2" colspan="5">${badge('Not worked out','b-warn')} ${esc(why)}</td></tr>`).join('');
   const ask=none?`<div class="card pad" style="margin-bottom:14px"><h2>Do you file GST returns monthly or quarterly?</h2><p class="t2" style="margin:0 0 12px">A reversal goes in the return for the tax period right after the 180 days, and that period depends on how often you file. No return is named until you choose.</p><div class="actions"><button class="btn primary" data-go="${hashFor('gst','unpaid-bills')}">Monthly ${kb('M')}</button><button class="btn" data-go="${hashFor('gst','unpaid-bills')}">Quarterly ${kb('Q')}</button></div></div>`:'';
   return head+ask+`<div class="card" style="margin-bottom:14px"><table class="t"><thead><tr><th>Supplier</th><th>Bill</th><th>Dated</th><th class="num">Bill value</th><th class="num">Unpaid</th><th class="num">Credit</th><th>180th day</th><th>Reversal in</th></tr></thead><tbody>${rows}</tbody></table>
    <p class="meta" style="padding:10px 16px">3 bills with credit were paid in full within 180 days. ${due?'2 bills are due for reversal.':'Nothing is due for reversal yet.'} ${prov('books','bill references')}</p></div>
-   <div class="card pad"><h2>The 180-day rule</h2><ul class="t2" style="padding-left:18px;margin:0;display:grid;gap:6px"><li>Credit on a bill not paid within 180 days of the supplier's invoice is reversed, in proportion to the amount not paid, in the return right after (s.16(2), Rule 37).</li><li>The 180th day is shown counting from the day after the invoice; a payment on that day, or a count that changes the return, is not worked out.</li><li>Bills under reverse charge are outside the rule.</li><li>Credit on these bills can be taken until 30 Nov 2027, or the annual return for 2026-27 if furnished earlier (s.16(4)).</li><li>Reclaiming the credit after paying later is not worked out.</li></ul></div>`;
+   ${late?unpaidReavail():''}<div class="card pad"><h2>The 180-day rule</h2><ul class="t2" style="padding-left:18px;margin:0;display:grid;gap:6px"><li>Credit on a bill not paid within 180 days of the supplier's invoice is reversed, in proportion to the amount not paid, in the return right after (s.16(2), Rule 37).</li><li>The 180th day is shown counting from the day after the invoice; a payment on that day, or a count that changes the return, is not worked out.</li><li>Bills under reverse charge are outside the rule.</li><li>Credit on these bills can be taken until 30 Nov 2027, or the annual return for 2026-27 if furnished earlier (s.16(4)).</li><li>Paying later gives the credit back (Rule 37(2)); the rule names no return for it, so the earliest return that can carry it is shown, and a later one is not ruled out.</li></ul></div>`;
 }
 SCREENS.gst={title:'GST returns',default:'gstr1',
  render(st){if(st.startsWith('cmp08'))return cmp08Screen(st);if(st.startsWith('unpaid'))return unpaidScreen(st);
@@ -3976,6 +4116,7 @@ SCREENS.gst={title:'GST returns',default:'gstr1',
     <div>${st==='gstr1-correction'?`<div class="card pad"><h2>${ic('alert')} ${esc(short.name.replace(/^12 /,''))} needs correction</h2>${short.needs.map(n=>`<p>${esc(n.item.name)} has no HSN code. It is used on ${n.v.id} (${fmtDate(n.v.date)}).</p>`).join('')}
       <p class="t2">The HSN table cannot be complete without it, so the export marks this section as held back. Nothing is guessed.</p><div class="actions" style="margin-top:10px"><button class="btn primary" data-go="${hashFor('masters','items')}">Fix the item master ${kb('Enter')}</button></div></div>`
      :`<div class="card pad"><h2>What happens next</h2><ul class="t2" style="padding-left:18px;margin:0;display:grid;gap:6px"><li>Fix anything marked Needs correction or Mismatch.</li><li>${kb('Ctrl+E')} exports the JSON for the portal's offline tool.</li><li>Upload and file on the GST portal yourself. Ledgerly v1 does not file.</li><li>Mark the month filed here; that locks the period's GST data.</li></ul></div>`}</div></div>`;}
+  if(st.startsWith('gstr3b-payment'))return head+gstr3bPayment(st);
   if(st==='gstr3b'){const s=gstr3b(IMS_ACT);const c=(a,b,d)=>`<td class="num">${inr(a)}</td><td class="num">${inr(b)}</td><td class="num">${inr(d)}</td>`;
    return head+`<div class="grid g-main"><div class="card"><table class="t"><thead><tr><th>Table</th><th class="num">Taxable</th><th class="num">IGST</th><th class="num">CGST</th><th class="num">SGST</th></tr></thead><tbody>
     <tr><td>3.1(a) Outward taxable supplies ${prov('books','sales vouchers')}</td><td class="num">${inr(s.out.taxable)}</td>${c(s.out.igst,s.out.cgst,s.out.sgst)}</tr>
@@ -4040,11 +4181,12 @@ SCREENS.gst={title:'GST returns',default:'gstr1',
     <div class="hr"></div><p class="meta">IMS actions are yours. Ledgerly records them and lists them for you to apply on the portal. A record with no action by 2B generation is deemed accepted. G4 (Rupa Polymers) has a bill-photo draft waiting: <button class="btn ghost" data-go="${hashFor('purchase-bill','proposal')}">open it</button></p></div>`}
   return head+`<div class="grid g-main" style="align-items:start">${table}<div>${side}</div></div>`;
  },
- key(k,e,st){if(isTyping())return false;
+ key(k,e,st){if(st==='gstr3b-payment-answers'&&(k==='Ctrl+A'||k==='Escape')){if(k==='Ctrl+A'){toast('Saves the answers as audited setting changes and builds the working again (mock).');go(hashFor('gst','gstr3b-payment-capped'))}else{go(hashFor('gst','gstr3b'))}return true}if(isTyping())return false;
   if(st.startsWith('cmp08')){if(st==='cmp08-no-category'&&k==='Enter'){go(hashFor('gst','cmp08'));toast('Category recorded: Manufacturer. The engine works out CMP-08 for it.');return true}
    if(k==='Ctrl+E'){toast('Exported the CMP-08 working as text (mock).');return true}return false}
   if(st.startsWith('unpaid')){if(st==='unpaid-bills-no-filing'&&(k==='M'||k==='Q')){go(hashFor('gst','unpaid-bills'));toast(`Filing frequency recorded: ${k==='M'?'Monthly':'Quarterly'}.`);return true}return false}
   if(st==='gstr3b'&&k==='Alt+U'){go(hashFor('gst','unpaid-bills'));return true}
+  if(st.startsWith('gstr3b')&&k==='Alt+Y'){go(hashFor('gst','gstr3b-payment-answers'));return true}
   if(k==='1'){go(hashFor('gst','gstr1'));return true}if(k==='2'){go(hashFor('gst','gstr3b'));return true}if(k==='3'){go(hashFor('gst','recon'));return true}
   if(k==='Ctrl+E'){toast('Exported GSTR-1 JSON for the offline tool (mock). Sections marked Needs correction are held back and listed.');return true}
   if(st==='recon'||st==='recon-explain'||st==='recon-explain-asking'){const r=selRow('#rc');
@@ -4057,8 +4199,8 @@ SCREENS.gst={title:'GST returns',default:'gstr1',
   return listKeys(st.startsWith('gstr1')?'#g1':'#rc',k)},
  cmd(c){if(c==='export')toast('Exported JSON for the offline tool (mock).');if(c==='period')toast('Alt+F2 picks the return period.');
   if(c.startsWith('ims-')){const r=selRow('#rc');if(r){IMS_ACT[r.dataset.row]={A:'Accept',R:'Reject',P:'Pending'}[c[4]];render()}}},
- back(st){return st==='recon-explain-asking'?hashFor('gst','recon'):st==='recon-explain'||st==='gstr1-correction'?hashFor('gst',st==='recon-explain'?'recon':'gstr1'):hashFor('home')},
- keys(st){if(st==='unpaid-bills-no-filing')return [['','Unpaid bills'],['M','Monthly'],['Q','Quarterly'],['Esc','Back']];if(st==='unpaid-bills'||st==='unpaid-bills-due')return [['','Unpaid bills'],['Esc','Back']];if(st==='gstr3b')return [['','GST returns'],['1 2 3','Tabs'],['Alt+U','Unpaid bills'],['Esc','Back']];if(st==='cmp08-no-category')return [['','CMP-08'],['1 2 3 4','Category'],['Enter','Record'],['Esc','Back']];if(st==='cmp08')return [['','CMP-08'],['Alt+F2','Quarter'],['Ctrl+E','Export text'],['Esc','Back']];return st==='recon-explain-asking'?[['','Explaining'],['Esc','Stop']]:st==='recon-explain'?[['','Explanation'],['Ctrl+A','Accept'],['Alt+D','Reject'],['Esc','Back']]:st.startsWith('recon')?[['','2B and IMS'],['J / K','Move'],['A','Accept'],['R','Reject'],['P','Pending'],['Y','Take suggestion'],['X','Explain'],['Esc','Back']]:[['','GST returns'],['1 2 3','Tabs'],['J / K','Move'],['Enter','Open'],['Ctrl+E','Export JSON'],['Esc','Back']]}
+ back(st){if(st==='gstr3b-payment-answers'||st==='gstr3b-payment-capped'||st==='gstr3b-payment-refused')return hashFor('gst','gstr3b');return st==='recon-explain-asking'?hashFor('gst','recon'):st==='recon-explain'||st==='gstr1-correction'?hashFor('gst',st==='recon-explain'?'recon':'gstr1'):hashFor('home')},
+ keys(st){if(st==='unpaid-bills-no-filing')return [['','Unpaid bills'],['M','Monthly'],['Q','Quarterly'],['Esc','Back']];if(st==='unpaid-bills'||st==='unpaid-bills-due'||st==='unpaid-bills-reavailed')return [['','Unpaid bills'],['Esc','Back']];if(st==='gstr3b-payment-answers')return [['','Payment answers'],['Tab','Next field'],['Ctrl+A','Save'],['Esc','Cancel']];if(st==='gstr3b-payment-capped'||st==='gstr3b-payment-refused')return [['','GST returns'],['1 2 3','Tabs'],['Alt+Y','Payment answers'],['Esc','Back']];if(st==='gstr3b')return [['','GST returns'],['1 2 3','Tabs'],['Alt+U','Unpaid bills'],['Alt+Y','Payment answers'],['Esc','Back']];if(st==='cmp08-no-category')return [['','CMP-08'],['1 2 3 4','Category'],['Enter','Record'],['Esc','Back']];if(st==='cmp08')return [['','CMP-08'],['Alt+F2','Quarter'],['Ctrl+E','Export text'],['Esc','Back']];return st==='recon-explain-asking'?[['','Explaining'],['Esc','Stop']]:st==='recon-explain'?[['','Explanation'],['Ctrl+A','Accept'],['Alt+D','Reject'],['Esc','Back']]:st.startsWith('recon')?[['','2B and IMS'],['J / K','Move'],['A','Accept'],['R','Reject'],['P','Pending'],['Y','Take suggestion'],['X','Explain'],['Esc','Back']]:[['','GST returns'],['1 2 3','Tabs'],['J / K','Move'],['Enter','Open'],['Ctrl+E','Export JSON'],['Esc','Back']]}
 };
 
 /* ---------- bank reconciliation ---------- */

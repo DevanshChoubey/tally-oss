@@ -46,11 +46,13 @@ use thiserror::Error;
 
 use crate::{AppCtx, Screen, ScreenAction};
 
+mod answers;
 mod draw;
 mod explain;
 pub mod look;
 mod worker;
 
+pub use answers::PaymentAnswersForm;
 pub use worker::{FigureRow, Figures};
 
 // ---------------------------------------------------------------------------------------------
@@ -583,6 +585,11 @@ pub struct GstScreen {
     figures3b: Figures,
     /// The GSTR-3B table, from the worker.
     lines3b: Vec<look::Line3b>,
+    /// The payment answers stored for the registration and month on show (round s70); `None`
+    /// until they have been read, so a form never starts blank over answers that are stored.
+    answers: Option<ledgerly_api::Gstr3bPaymentAnswers>,
+    /// The payment answers form, while it is open (Alt+Y on GSTR-3B).
+    answers_form: Option<answers::PaymentAnswersForm>,
     /// The AI tier the screen acts on, set each frame from the app context.
     ai_tier: Option<crate::AiTier>,
     /// The assistant's explanation of a record's value difference.
@@ -624,6 +631,8 @@ enum UiEvent {
     ToggleVouchers,
     Explain(usize),
     ExplainDecide(bool),
+    SaveAnswers,
+    CloseAnswers,
 }
 
 impl GstScreen {
@@ -668,6 +677,8 @@ impl GstScreen {
             picker: None,
             figures3b: Figures::default(),
             lines3b: Vec::new(),
+            answers: None,
+            answers_form: None,
             ai_tier: None,
             explain: explain::Explain::default(),
         }
@@ -758,7 +769,7 @@ impl GstScreen {
     /// The GSTR-3B "Read this before filing" lines, in this screen's language.
     #[must_use]
     pub fn gstr3b_notes(&self) -> Vec<String> {
-        draw::gstr3b_notes(&self.tr)
+        draw::gstr3b_notes(&self.tr, self.opening_given())
     }
 
     /// The reconciliation rows on show, as the engine gave them; empty until they are loaded.
@@ -1536,6 +1547,8 @@ impl GstScreen {
             UiEvent::ToggleVouchers => self.show_vouchers(!self.vouchers_shown()),
             UiEvent::Explain(row) => self.request_explain(row),
             UiEvent::ExplainDecide(accept) => self.explain.decide(accept),
+            UiEvent::SaveAnswers => self.save_payment_answers(),
+            UiEvent::CloseAnswers => self.close_payment_answers(),
         }
         self.clamp_focus();
     }
@@ -1619,6 +1632,9 @@ impl Screen for GstScreen {
     }
 
     fn key_bar_name(&self, tr: &Tr) -> String {
+        if self.tab == GstTab::Gstr3b && self.answers_form.is_some() {
+            return tr.t("gst.answers.name");
+        }
         // The mock names the explanation's own key bars (`SCREENS.gst.keys`).
         if self.tab == GstTab::Reconciliation {
             if self.explain.is_asking() {
@@ -1632,6 +1648,12 @@ impl Screen for GstScreen {
     }
 
     fn keys(&self, tr: &Tr) -> Vec<crate::screen::KeyHint> {
+        if self.tab == GstTab::Gstr3b && self.answers_form.is_some() {
+            return vec![
+                crate::screen::KeyHint::new("Ctrl+A", tr.t("gst.answers.save")),
+                crate::screen::KeyHint::new("Esc", tr.t("gst.answers.cancel")),
+            ];
+        }
         // The mock's key bars (index.html:1721), less keys with nothing to act on: GSTR-3B has
         // no rows and exports nothing, and on the 2B tab the IMS keys need rows; Y and X need
         // the engine's match (engine item E-3).
@@ -1658,6 +1680,15 @@ impl Screen for GstScreen {
             hints.insert(
                 at,
                 crate::screen::KeyHint::new("Alt+U", tr.t("unpaid.crumb")),
+            );
+        }
+        // Alt+Y opens the payment answers of the month on show, so it is offered with a loaded
+        // return of one month.
+        if self.tab == GstTab::Gstr3b && self.can_answer_payment() {
+            let at = hints.len().saturating_sub(1);
+            hints.insert(
+                at,
+                crate::screen::KeyHint::new("Alt+Y", tr.t("gst.key.answers")),
             );
         }
         hints
@@ -1688,6 +1719,7 @@ impl Screen for GstScreen {
                 ),
             ));
         }
+        self.answers_keys(ui);
         let action = self.draw(ui);
         // Enter or a double click asked for a voucher: open it on top, as the day book does.
         match (action, self.take_drill_request()) {
@@ -1700,6 +1732,26 @@ impl Screen for GstScreen {
                 )))
             }
             (action, _) => action,
+        }
+    }
+}
+
+impl GstScreen {
+    /// Alt+Y on GSTR-3B opens the payment answers; with the form open, Ctrl+A saves it and Esc
+    /// closes it (round s70).
+    fn answers_keys(&mut self, ui: &Ui) {
+        if self.tab != GstTab::Gstr3b {
+            return;
+        }
+        if self.answers_form.is_some() {
+            self.read_answer_keys(ui);
+            return;
+        }
+        let ctx = ui.ctx();
+        if !ctx.egui_wants_keyboard_input()
+            && ctx.input_mut(|i| i.consume_key(egui::Modifiers::ALT, egui::Key::Y))
+        {
+            self.open_payment_answers();
         }
     }
 }

@@ -66,9 +66,13 @@ impl GstScreen {
     /// Reads the keys, draws the screen and applies what was clicked.
     pub(super) fn draw(&mut self, ui: &mut Ui) -> ScreenAction {
         let mut action = ScreenAction::Stay;
-        for cmd in read_keys(ui) {
-            if matches!(self.apply(cmd), ScreenAction::Pop) {
-                action = ScreenAction::Pop;
+        // The payment answers form takes the keyboard while it is open (Alt+Y, round s70).
+        let form_open = self.tab == GstTab::Gstr3b && self.answers_form.is_some();
+        if !form_open {
+            for cmd in read_keys(ui) {
+                if matches!(self.apply(cmd), ScreenAction::Pop) {
+                    action = ScreenAction::Pop;
+                }
             }
         }
         if let Some((name, json)) = self.take_json_export() {
@@ -95,6 +99,7 @@ impl GstScreen {
             .auto_shrink([false, false])
             .show(ui, |ui| match self.tab {
                 GstTab::Gstr1 => self.draw_gstr1(ui, want_scroll, &mut events),
+                GstTab::Gstr3b if form_open => self.draw_answers(ui, &mut events),
                 GstTab::Gstr3b => self.draw_gstr3b(ui, &mut events),
                 GstTab::Reconciliation => self.draw_recon(ui, want_scroll, &mut events),
             });
@@ -519,7 +524,7 @@ impl GstScreen {
             |ui| {
                 crate::ui::card::card(ui, |ui| {
                     title(ui, &self.tr.t("gst.notes.title"));
-                    let notes = gstr3b_notes(&self.tr);
+                    let notes = gstr3b_notes(&self.tr, self.opening_given());
                     bullets(ui, &notes);
                     ui.add_space(10.0);
                     let tab = GstTab::Reconciliation;
@@ -1676,9 +1681,21 @@ const GSTR3B_NOTES: [&str; 7] = [
     "gst.3b.note.reverse_charge",
 ];
 
+/// The note that says the credit ledger's earlier balance is not known; replaced when the user
+/// has typed the opening balance.
+const LEDGER_NOTE: &str = "gst.3b.note.ledger";
+
 /// The GSTR-3B notes in the words of `tr`.
-pub(super) fn gstr3b_notes(tr: &Tr) -> Vec<String> {
-    keyed(&GSTR3B_NOTES, tr)
+pub(super) fn gstr3b_notes(tr: &Tr, opening_given: bool) -> Vec<String> {
+    let mut notes = keyed(&GSTR3B_NOTES, tr);
+    // With the ledger's opening balance typed, the line saying none is known is not true.
+    if opening_given
+        && let Some(at) = GSTR3B_NOTES.iter().position(|k| *k == LEDGER_NOTE)
+        && let Some(note) = notes.get_mut(at)
+    {
+        *note = tr.t("gst.3b.note.ledger_given");
+    }
+    notes
 }
 
 /// The translations of translation keys, in order.

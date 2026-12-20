@@ -9,6 +9,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Credit re-availed after paying a supplier late** (round s72): the unpaid bills screen shows, for
+  each payment made after the 180th day, the credit Rule 37(2) gives back, the earliest return that
+  can carry it, and what stays reversed.
+- **Self-invoice and payment voucher of a reverse-charge purchase** (round s71): the saved
+  purchase shows which are due and issues them (Alt+I, Alt+Y) with a serial number unique for the
+  financial year. The number and dates are kept, and the same document opens again for printing.
+- **Payment answers on GSTR-3B** (round s70): Alt+Y asks for the electronic credit ledger's balance
+  at the start of the month and the exceptions of Rule 86B (one per cent of the output tax in cash,
+  for a month over ₹50 lakh of taxable sales). They are kept in the company file; table 6.1 and
+  Home's GST cash payable use them, and 6.1 shows what is left in the ledger.
 - **GST engine work without screens yet** (round s68): the set-off takes the electronic credit
   ledger's opening balance and applies Rule 86B with its exceptions as answers; credit re-availed
   under Rule 37(2) and the yearly recomputation of Rule 42(2) are worked out; the self-invoice

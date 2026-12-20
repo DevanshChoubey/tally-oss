@@ -8,7 +8,7 @@
 
 use ledgerly_api::{
     Gstr3bPayment, Gstr3bTaxAmounts, Gstr3bWorking, InterIntra, InterStateRecipient,
-    TaxableAgreement,
+    Rule86bException, Rule86bStatus, TaxableAgreement,
 };
 use ledgerly_core::Outcome;
 use ledgerly_core::format::format_inr;
@@ -19,7 +19,7 @@ use crate::i18n::Tr;
 /// The English words of the GSTR-3B table, its figure headings and its sources, with the key of
 /// each one's translation. The words are the ones [`gstr3b_lines`] and [`GSTR3B_COLUMNS`] build
 /// the table from; the form names and tax heads (IGST, CGST, SGST, Cess) stay in Latin letters.
-const TABLE_WORDS: [(&str, &str); 27] = [
+const TABLE_WORDS: [(&str, &str); 30] = [
     ("Table", "gst.3b.table"),
     ("Taxable", "gst.3b.taxable"),
     ("3.1(a) Outward taxable supplies", "gst.3b.outward"),
@@ -63,6 +63,9 @@ const TABLE_WORDS: [(&str, &str); 27] = [
     ("4(C) Net ITC, before 4(B)(2)", "gst.3b.net_itc"),
     ("sales vouchers", "gst.3b.src_sales"),
     ("purchase vouchers", "gst.3b.src_purchase"),
+    ("Credit ledger at the start of the month", "gst.3b.opening"),
+    ("Credit ledger left after this set-off", "gst.3b.closing"),
+    ("your answer", "gst.3b.src_answer"),
     ("From the return", "gst.figures.from_return"),
     ("Amount", "gst.figures.amount"),
 ];
@@ -323,6 +326,12 @@ fn table_5(lines: &mut Vec<Line3b>, w: &Gstr3bWorking) {
     );
 }
 
+/// The label of the row with the credit ledger's opening balance the user typed (round s70).
+const OPENING_ROW: &str = "Credit ledger at the start of the month";
+
+/// The label of the row with the balance the set-off leaves in the credit ledger (round s70).
+const CLOSING_ROW: &str = "Credit ledger left after this set-off";
+
 /// The label of the 4(A)(5) row, after which the IMS rows go.
 const BOOKS_ROW: &str = "In your books";
 
@@ -370,11 +379,18 @@ pub fn gstr3b_lines_with_payment(
         label: "6.1 Payment of tax",
         source: "engine set-off",
     });
+    // Round s70: the ledger's opening balance the user typed, and what the set-off leaves of it.
+    if let Some(opening) = p.opening_credit {
+        lines.push(ind(OPENING_ROW, Some("your answer"), opening));
+    }
     lines.push(ind(
         "Left after using accepted and reverse-charge credit",
         None,
         p.set_off.left_to_pay,
     ));
+    if let Some(closing) = p.credit_closing {
+        lines.push(ind(CLOSING_ROW, None, closing));
+    }
     // Round s66: the 3.1(d) tax is paid in cash only (s.49(4) with s.2(82)), its own row.
     lines.push(ind(
         "Reverse charge 3.1(d), in cash only",
@@ -413,6 +429,45 @@ pub fn payment_note(payment: &Outcome<Gstr3bPayment>) -> Option<String> {
             "Payment of tax not worked out: {}: {}.",
             u.what, u.reason
         )),
+    }
+}
+
+/// The line saying how Rule 86B stood for the month, `None` when the rule did not apply (the
+/// period is before it began, or the month's taxable sales are not over fifty lakh rupees).
+#[must_use]
+pub fn rule_86b_line(status: Rule86bStatus, tr: &Tr) -> Option<String> {
+    match status {
+        Rule86bStatus::NotInForce | Rule86bStatus::TurnoverNotOverLimit => None,
+        Rule86bStatus::CreditUseWithinNinetyNinePercent => Some(tr.t("gst.3b.r86b.within")),
+        Rule86bStatus::Exempt(exception) => Some(tr.tf(
+            "gst.3b.r86b.exempt",
+            &[("why", &tr.t(exception_key(exception)))],
+        )),
+        Rule86bStatus::Capped => Some(tr.t("gst.3b.r86b.capped")),
+    }
+}
+
+/// The key of the words naming the exception that took Rule 86B off a month.
+fn exception_key(exception: Rule86bException) -> &'static str {
+    match exception {
+        Rule86bException::IncomeTaxPaid => "gst.3b.r86b.why_a",
+        Rule86bException::RefundClauseI => "gst.3b.r86b.why_b",
+        Rule86bException::RefundClauseIi => "gst.3b.r86b.why_c",
+        Rule86bException::CashPaidOverOnePercent => "gst.3b.r86b.why_d",
+        Rule86bException::PublicBody => "gst.3b.r86b.why_e",
+        Rule86bException::RemovedByCommissioner => "gst.3b.r86b.why_order",
+    }
+}
+
+/// The line that says which key opens the payment answers, when the engine refused the payment
+/// because an answer to Rule 86B is missing; `None` for any other refusal or a payment.
+#[must_use]
+pub fn payment_answer_hint(payment: &Outcome<Gstr3bPayment>, tr: &Tr) -> Option<String> {
+    match payment {
+        Outcome::Value(_) => None,
+        Outcome::Unsupported(u) => (u.what.contains("Rule 86B")
+            && u.reason.contains("not answered"))
+        .then(|| tr.t("gst.3b.answers_hint")),
     }
 }
 
