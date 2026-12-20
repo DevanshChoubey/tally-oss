@@ -10250,6 +10250,16 @@ fn light_shots() -> Vec<Shot> {
             .click_named("Narration")
             .type_text(RCM_NARRATION)
             .expect("Purchase", None),
+        // The mock's `purchase.no-tax-supplier` (round s75): the bill of an unregistered supplier,
+        // Deccan Roadways, through the ordinary Purchases ledger, which is in no reverse-charge
+        // class: no tax rows, the line that says why, and no credit; the narration is typed.
+        rcm_bill_through(
+            purchase_start("purchase.no-tax-supplier").on(Fixture::GodavariRcm),
+            "Purchases",
+        )
+        .click_named("Narration")
+        .type_text("Office stationery from the local shop")
+        .expect("Purchase", None),
         // The mock's `purchase.no-gst` (round s27, index.html `plainInvoiceSheet`): a company
         // without GST, so the head asks the supplier's bill number and date, the supplier and the
         // purchase ledger, and draws no place of supply or GSTIN. Mehta Wholesale's bill MW/2211

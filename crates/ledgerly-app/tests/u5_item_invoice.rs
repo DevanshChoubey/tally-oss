@@ -377,6 +377,7 @@ fn block_for_10000() -> GstBlock {
         }),
         eligible_itc: None,
         reverse_charge: None,
+        no_tax: None,
         forex: Vec::new(),
     }
 }

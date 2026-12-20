@@ -429,6 +429,9 @@ pub struct GstBlock {
     /// The tax the company owes on a purchase marked reverse charge, from the engine; `None` for
     /// any other invoice.
     pub reverse_charge: Option<Box<ledgerly_api::RcmPayable>>,
+    /// Why a purchase carries no tax: its supplier is a composition or an unregistered one and
+    /// charges none, from the engine; `None` for any other invoice.
+    pub no_tax: Option<ledgerly_api::NoTaxSupplier>,
     /// The engine's amounts in a foreign currency for the party line, its bill and the sales or
     /// purchase ledgers, when the stock lines are priced in one (round s26); empty otherwise.
     pub forex: Vec<ledgerly_model::LineForex>,
@@ -459,6 +462,16 @@ pub enum GstStatus<'a> {
     Unsupported(&'a Unsupported),
     /// The engine failed.
     Failed(&'a str),
+}
+
+/// The line under a purchase's tax box that says why it carries no tax; `None` unless the engine
+/// found the supplier charges none (round s75).
+pub(super) fn no_tax_line(block: &GstBlock) -> Option<String> {
+    let key = match block.no_tax? {
+        ledgerly_api::NoTaxSupplier::Composition => "invoice.no_tax.composition",
+        ledgerly_api::NoTaxSupplier::Unregistered => "invoice.no_tax.unregistered",
+    };
+    Some(crate::i18n::t(key))
 }
 
 /// The caption and value of the eligible-credit line for `block`; `None` when the engine gave

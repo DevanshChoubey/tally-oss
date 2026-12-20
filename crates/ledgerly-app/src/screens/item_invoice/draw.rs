@@ -761,6 +761,16 @@ fn tax_box(ui: &mut Ui, block: &GstBlock, kind: InvoiceKind) {
         ui.add_space(8.0);
         sheet::taxbox_titled(ui, &rows);
     }
+    // A purchase from a supplier that charges no tax says why under the box (round s75).
+    if let Some(text) = super::no_tax_line(block) {
+        let t = tokens(ui);
+        ui.add_space(6.0);
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing.x = 6.0;
+            ui.label(para_text(&text, crate::theme::TEXT_META, t.text_2));
+            prov(ui, ProvKind::Engine);
+        });
+    }
     // The purchase's box has the eligible input credit under it (index.html, purchase `.meta`).
     if let Some((label, value)) = super::itc_line_text(block) {
         let t = tokens(ui);
