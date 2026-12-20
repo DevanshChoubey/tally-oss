@@ -243,6 +243,21 @@ impl StartScreen {
         )))
     }
 
+    /// Enter on a row: a group company's reports, or the company opened.
+    fn open_row(&mut self) -> ScreenAction {
+        if let Some(action) = self.open_group() {
+            return action;
+        }
+        if self.group_selected() {
+            self.notice = Some(crate::i18n::lit(
+                "This file could not be read as a group company.",
+            ));
+        } else {
+            self.open_selected();
+        }
+        ScreenAction::Stay
+    }
+
     /// The form for a new group company, or for the selected one.
     fn group_form(&mut self, alter: bool) -> ScreenAction {
         let companies = crate::screens::group_company::companies_for_group(
@@ -486,10 +501,7 @@ impl StartScreen {
     /// The question before a group company is deleted: the members are not touched.
     fn draw_delete_question(&self, ui: &mut egui::Ui) -> Option<Want> {
         let mut want = None;
-        let name = self
-            .selected_group()
-            .map(|g| g.name.clone())
-            .unwrap_or_default();
+        let name = self.selected_group()?.name.clone();
         crate::ui::note::note(
             ui,
             crate::ui::note::NoteKind::Bad,
@@ -846,19 +858,7 @@ impl Screen for StartScreen {
         let drawn = self.draw(ui);
         match keyed.or(drawn) {
             None => ScreenAction::Stay,
-            Some(Want::Open) => {
-                if let Some(action) = self.open_group() {
-                    return action;
-                }
-                if self.group_selected() {
-                    self.notice = Some(crate::i18n::lit(
-                        "This file could not be read as a group company.",
-                    ));
-                    return ScreenAction::Stay;
-                }
-                self.open_selected();
-                ScreenAction::Stay
-            }
+            Some(Want::Open) => self.open_row(),
             Some(Want::CreateGroup) => self.group_form(false),
             Some(Want::AlterGroup) => self.group_form(true),
             Some(Want::AskDelete) => {
