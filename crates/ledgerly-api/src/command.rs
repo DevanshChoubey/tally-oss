@@ -173,19 +173,17 @@ pub(crate) fn run_imported(
     lock: Option<Date>,
     numbers: Option<&NumberIndex>,
 ) -> Result<(Outcome<Vec<Event>>, Option<String>), EngineError> {
-    match cmd {
-        Command::PostVoucher(v) => {
-            check_post(&v, books)?;
-            let (v, warning) = voucher_gst::with_gst_imported(v, books)?;
-            Ok((post_voucher(v, books, lock, numbers)?, warning))
-        }
-        Command::AlterVoucher(v) => {
-            check_alter(&v, books)?;
-            let (v, warning) = voucher_gst::with_gst_imported(v, books)?;
-            Ok((alter_voucher(v, books, lock, numbers)?, warning))
-        }
-        other => Ok((run(other, books, lock, numbers)?, None)),
+    if let Command::PostVoucher(v) = cmd {
+        check_post(&v, books)?;
+        let (v, warning) = voucher_gst::with_gst_imported(v, books)?;
+        return Ok((post_voucher(v, books, lock, numbers)?, warning));
     }
+    if let Command::AlterVoucher(v) = cmd {
+        check_alter(&v, books)?;
+        let (v, warning) = voucher_gst::with_gst_imported(v, books)?;
+        return Ok((alter_voucher(v, books, lock, numbers)?, warning));
+    }
+    Ok((run(cmd, books, lock, numbers)?, None))
 }
 
 /// Runs `cmd` against `books` with the period lock `lock` and returns the events to commit.
