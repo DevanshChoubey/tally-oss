@@ -56,6 +56,11 @@ fn ask(api: &mut ledgerly_api::Api, year: i32, month: Month) -> Answer {
         Err(why) => return Answer::Refused(why),
     };
     match api.rcm_journal(&gstin, year, month) {
+        // The card has no place yet to choose a ledger of a head that has several (round s77), so
+        // that month is refused in words, never shown as "nothing to raise".
+        Ok(Outcome::Value(j)) if !j.ask.is_empty() => Answer::Refused(
+            "the company has several tax ledgers for a head and this card cannot yet choose which one takes the reverse-charge tax; enter the journal by hand".to_owned(),
+        ),
         Ok(Outcome::Value(j)) => Answer::Position(Box::new(j)),
         Ok(Outcome::Unsupported(u)) => Answer::Refused(unsupported_text(&u)),
         Err(e) => Answer::Refused(e.to_string()),
