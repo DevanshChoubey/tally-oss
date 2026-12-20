@@ -27,6 +27,7 @@
 use std::collections::BTreeSet;
 
 use ledgerly_core::{Date, LedgerId, Outcome, VoucherId};
+use ledgerly_engine::vouchers::Placement;
 use ledgerly_model::{Books, ThinVec, Voucher, VoucherStatus};
 use ledgerly_store::Event;
 
@@ -119,6 +120,10 @@ pub struct InsertionPreview {
     pub first: Option<(String, String)>,
     /// The highest number that changes, as (old, new).
     pub last: Option<(String, String)>,
+    /// Why the vouchers that would have to change number cannot (the voucher is named), when the
+    /// voucher was added on its date ([`Api::add_preview`]): `number` is then the next free number
+    /// and nothing else changes, and the user is asked to take it or go back.
+    pub held: Option<String>,
 }
 
 fn number_text(v: &Voucher) -> String {
@@ -156,6 +161,7 @@ impl Api {
             moved: changes.len(),
             first: changes.last().cloned(),
             last: changes.first().cloned(),
+            held: None,
         }))
     }
 
@@ -189,6 +195,90 @@ impl Api {
             }
         }
         self.execute(Command::InsertVoucher { voucher, before })
+    }
+
+    /// What adding `voucher` on its date would do (round s103; Alt+A and Alt+2): the number it
+    /// takes and how many other vouchers change number. Nothing is written.
+    ///
+    /// Under Renumber Vouchers it takes the number after the last voucher of its type, series and
+    /// numbering period dated on or before its date, and the later ones move up; otherwise it takes
+    /// the next free number and nothing moves. When a voucher that would move cannot (locked,
+    /// filed, e-invoiced, named by another voucher), the preview says so in `held` and gives the
+    /// next free number: adding is never refused for that. `Unsupported` is for refusals that
+    /// have nothing to do with numbers (a missing ledger, a tax rule).
+    ///
+    /// # Errors
+    /// [`ApiError::Engine`] when the engine refuses the voucher; [`ApiError::Stale`] or
+    /// [`ApiError::Store`] when the books cannot be read.
+    pub fn add_preview(&self, voucher: Voucher) -> Result<Outcome<InsertionPreview>, ApiError> {
+        match self.placement(&voucher)? {
+            Outcome::Unsupported(u) => Ok(Outcome::Unsupported(u)),
+            Outcome::Value(Placement::Before(before)) => self.insertion_preview(voucher, before),
+            Outcome::Value(Placement::Next) => self.next_number_preview(voucher, None),
+            Outcome::Value(Placement::Held(why)) => self.next_number_preview(voucher, Some(why)),
+        }
+    }
+
+    /// The preview of posting `voucher` as a new voucher under the next free number.
+    fn next_number_preview(
+        &self,
+        voucher: Voucher,
+        held: Option<String>,
+    ) -> Result<Outcome<InsertionPreview>, ApiError> {
+        let events = match self.plan(Command::PostVoucher(voucher))? {
+            Outcome::Value(events) => events,
+            Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
+        };
+        let mut number = String::new();
+        for event in &events {
+            if let Event::VoucherPosted(posted) = event {
+                number = number_text(posted);
+            }
+        }
+        Ok(Outcome::Value(InsertionPreview {
+            number,
+            moved: 0,
+            first: None,
+            last: None,
+            held,
+        }))
+    }
+
+    /// Adds `voucher` on its date: where [`Api::add_preview`] says it goes, in one change.
+    ///
+    /// `expected` is what the user was shown; when it is given and the books now give another
+    /// answer, nothing is saved and the outcome is `Unsupported`. A voucher whose preview says
+    /// `held` is saved under the next free number, as the user chose; no other number changes.
+    ///
+    /// # Errors
+    /// As [`Api::execute`].
+    pub fn add_voucher(
+        &mut self,
+        voucher: Voucher,
+        expected: Option<&InsertionPreview>,
+    ) -> Result<Outcome<CommandResult>, ApiError> {
+        if let Some(asked) = expected {
+            match self.add_preview(voucher.clone())? {
+                Outcome::Value(now) if now == *asked => {}
+                Outcome::Value(_) => {
+                    return Ok(Outcome::unsupported(
+                        "adding a voucher",
+                        "the numbers changed since you were asked; save again to see which \
+                         vouchers change now",
+                    ));
+                }
+                Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
+            }
+        }
+        match self.placement(&voucher)? {
+            Outcome::Unsupported(u) => Ok(Outcome::Unsupported(u)),
+            Outcome::Value(Placement::Before(before)) => {
+                self.execute(Command::InsertVoucher { voucher, before })
+            }
+            Outcome::Value(Placement::Next | Placement::Held(_)) => {
+                self.execute(Command::PostVoucher(voucher))
+            }
+        }
     }
 
     /// A new voucher made from stored voucher `id`, dated `date` (the original's date when

@@ -360,6 +360,88 @@ pub(crate) fn plan_insertion(
     }))
 }
 
+/// The voucher a new voucher `v` of type `vt` goes before when it is added on its date (round
+/// s103): among the vouchers of its type, series and numbering period dated after `v`, the one
+/// with the lowest counter; `None` when there is none, and the new voucher is the last of its
+/// sequence.
+///
+/// "Add": the new voucher "gets added to the last position of that voucher type for the selected
+/// date and all the remaining vouchers of that particular type are renumbered"
+/// (help.tallysolutions.com/day-book-tally/, read 2026-12-20). A voucher whose number is not of
+/// the type's form has no counter and is not looked at.
+///
+/// # Errors
+/// As [`next_number`] for the numbering period and an over-long counter.
+pub(crate) fn first_after(
+    v: &Voucher,
+    vt: &VoucherType,
+    books: &Books,
+) -> Result<Option<VoucherId>, EngineError> {
+    let cfg = &vt.numbering;
+    let key = period_key(cfg.restart, v.date, books)?;
+    let mut best: Option<(u64, VoucherId)> = None;
+    for other in books.vouchers.values() {
+        if other.date <= v.date || !in_scope(other, vt, v.rare.series.as_deref(), key, books)? {
+            continue;
+        }
+        let Some(counter) = other
+            .number
+            .as_deref()
+            .map(|n| counter_of(n, &cfg.prefix, &cfg.suffix))
+            .transpose()?
+            .flatten()
+        else {
+            continue;
+        };
+        let found = (counter, other.id);
+        if best.is_some_and(|lowest| lowest <= found) {
+            continue;
+        }
+        best = Some(found);
+    }
+    Ok(best.map(|(_, id)| id))
+}
+
+/// A voucher of `at`'s scope dated on or before `upto` whose counter is `at`'s or higher (round
+/// s103): a new voucher dated `upto` that goes before `at` would then take a number that is not in
+/// date order with it, and where it belongs is not known.
+///
+/// # Errors
+/// As [`next_number`] for the numbering period and an over-long counter.
+pub(crate) fn numbered_out_of_order<'a>(
+    at: &Voucher,
+    upto: Date,
+    vt: &VoucherType,
+    books: &'a Books,
+) -> Result<Option<&'a Voucher>, EngineError> {
+    let cfg = &vt.numbering;
+    let Some(stand) = at
+        .number
+        .as_deref()
+        .map(|n| counter_of(n, &cfg.prefix, &cfg.suffix))
+        .transpose()?
+        .flatten()
+    else {
+        return Ok(None);
+    };
+    let key = period_key(cfg.restart, at.date, books)?;
+    for other in books.vouchers.values() {
+        if other.date > upto || !in_scope(other, vt, at.rare.series.as_deref(), key, books)? {
+            continue;
+        }
+        let counter = other
+            .number
+            .as_deref()
+            .map(|n| counter_of(n, &cfg.prefix, &cfg.suffix))
+            .transpose()?
+            .flatten();
+        if counter.is_some_and(|c| c >= stand) {
+            return Ok(Some(other));
+        }
+    }
+    Ok(None)
+}
+
 pub(crate) fn next_number_with(
     vt: &VoucherType,
     series: Option<&str>,
