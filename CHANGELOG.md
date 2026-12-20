@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Mark a purchase line ineligible for input credit, with its reason** (round s92, not built or
+  tested locally): on an accounting purchase, Alt+I on a particular steps its input credit choice
+  (as the masters say, eligible, ineligible, ineligible for the time limit, ineligible for the
+  place of supply). The engine carries the choice to the line it makes, so the credit figure on the
+  screen and GSTR-3B 4(B)(1) or 4(D)(2) follow it; an altered purchase keeps it. The ledger and
+  stock item forms have the yes/no setting "Is ineligible for input credit?", and altering a
+  ledger, group, stock group or stock item no longer drops a stored value. Mock states
+  `purchase.input-credit-choice` and `purchase.input-credit-time-limit`; Hindi in `hi.toml`.
 - **GSTR-3B table 4(D)(2): credit not available because of the time limit or the place of
   supply** (round s91, not built or tested locally): a purchase line's "ineligible for input
   credit" mark may now say why (blocked, time limit, place of supply). Time-limit and

@@ -27,7 +27,9 @@ use ledgerly_model::{
     VoucherStatus,
 };
 
-use super::draft::{BillRow, InvoiceDraft, InvoiceRow, OrderPick, ParticularRow, particular_side};
+use super::draft::{
+    BillRow, InvoiceDraft, InvoiceRow, ItcChoice, OrderPick, ParticularRow, particular_side,
+};
 use super::{InvoiceKind, InvoiceMode, place_label};
 use crate::screens::voucher_entry::format_entry_date;
 use crate::worker::Ticket;
@@ -445,11 +447,22 @@ fn particulars(draft: &mut InvoiceDraft, v: &Voucher, masters: &Masters) -> Resu
                 ledger.name
             ));
         }
+        // Round s92: a line's input credit mark and reason open as stored and are kept unless the
+        // user changes them. Only a purchase in a company with GST takes one.
+        let Some(itc) = ItcChoice::of_line(&line.rare).filter(|c| {
+            *c == ItcChoice::Master || (draft.kind == InvoiceKind::Purchase && draft.gst_enabled)
+        }) else {
+            return Err(format!(
+                "the line on '{}' carries an input credit mark the invoice screen cannot show",
+                ledger.name
+            ));
+        };
         rows.push(ParticularRow {
             ledger: Some(line.ledger),
             ledger_text: ledger.name.clone(),
             amount_text: plain(line.amount.amount),
             cost: cost_parts(&line.cost, masters),
+            itc,
         });
     }
     if rows.is_empty() {

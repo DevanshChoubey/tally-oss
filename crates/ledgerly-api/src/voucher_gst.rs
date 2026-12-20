@@ -1259,6 +1259,17 @@ pub(crate) fn build_invoice_picked(
             Outcome::Value(cost) => account.cost = cost.into(),
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
         }
+        // An accounting invoice's particular carries the user's input credit mark (and its
+        // reason) to the line the engine makes from it; the eligibility rule reads it there.
+        let typed = v
+            .ledger_lines
+            .get(index)
+            .filter(|l| v.mode == VoucherMode::AccountingInvoice && l.ledger == ledger)
+            .filter(|l| l.rare.ineligible_itc.is_some() || l.rare.ineligible_reason.is_some());
+        if let Some(typed) = typed {
+            account.rare.ineligible_itc = typed.rare.ineligible_itc;
+            account.rare.ineligible_reason = typed.rare.ineligible_reason;
+        }
         lines.push(account);
     }
     for tax_line in &stored.lines {

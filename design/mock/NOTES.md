@@ -156,3 +156,14 @@ and SGST 9,000.00) that is in neither 4(A) nor 4(B)(1). The row is shown only wh
 such credit. The screen computes nothing; the figures are the engine's. Hindi labels are in
 `hi.js` and `hi.toml` (`gst.3b.ineligible_other`). The purchase entry has no field for the reason
 in the mock yet. Screenshots were not captured this round (no run).
+
+## Round s92: input credit choice on a purchase line
+
+Mock states `purchase.input-credit-choice` (a line marked ineligible, blocked credit by default) and
+`purchase.input-credit-time-limit` (the reason picked), in `mock-v2`. Alt+I on a particular of an
+accounting purchase steps the choice: masters, eligible, ineligible, time limit, place of supply;
+a line under the table says what was chosen and the engine's credit line follows
+(Maintenance Charges 10,000.00 at 18%: tax 1,800.00, shown as 0.00 (1,800.00 not claimable)). The
+stock item and ledger forms show "Is ineligible for input credit?" (Not set, Yes, No). Not offered on
+item invoices, sales or notes. Hindi words come from `hi.toml` through `gen-hi.py`. Screenshots were
+not captured this round (no run).

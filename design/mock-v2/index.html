@@ -843,6 +843,8 @@ body.reduce-motion .skel{animation:none;background-image:none}
  {"id": "purchase.reverse-charge-f12-yes", "kind": "happy", "hash": "screen=purchase&state=reverse-charge-f12-yes", "title": "Purchase, reverse charge set with F12", "description": "A transporter's bill through a freight ledger not set for reverse charge: F12 marks this purchase (Yes, set for this purchase) and the engine shows the CGST and SGST you owe."},
  {"id": "purchase.reverse-charge-f12-no", "kind": "validation-error", "hash": "screen=purchase&state=reverse-charge-f12-no", "title": "Purchase, reverse charge cleared with F12", "description": "The GTA freight bill with the mark cleared by F12 (No, set for this purchase): no supply date is asked, and the engine refuses the tax of an untaxed bill from an unregistered supplier that may be under reverse charge."},
  {"id": "purchase.no-tax-supplier", "kind": "happy", "hash": "screen=purchase&state=no-tax-supplier", "title": "Purchase from a supplier that charges no tax", "description": "A bill from an unregistered supplier (a composition supplier's bill of supply reads the same): no tax rows, a line that says why, no input credit, and Save works. The engine does not guess reverse charge: a bill whose ledger falls in a notified class is still refused, as in purchase.reverse-charge-f12-no."},
+ {"id": "purchase.input-credit-choice", "kind": "happy", "hash": "screen=purchase&state=input-credit-choice", "title": "Purchase, a line marked ineligible for input credit", "description": "Round s92: Alt+I on a particular of an accounting purchase marks the line ineligible for input credit (blocked credit when no reason is picked); the line says so, and the engine shows 0.00 eligible and 1,800.00 not claimable."},
+ {"id": "purchase.input-credit-time-limit", "kind": "happy", "hash": "screen=purchase&state=input-credit-time-limit", "title": "Purchase, input credit lost to the time limit", "description": "The same line with the reason picked (time limit passed): GSTR-3B reports it in 4(D)(2), not in 4(B)(1). A third reason is the supply received in another State."},
  {"id": "credit-note.default", "kind": "happy", "hash": "screen=credit-note&state=default", "title": "Credit note against SI/0412", "description": "Sales return of 10 sets of brass nozzles to Shree Ganesh Traders: CGST and SGST reversed, reference to the invoice kept."},
  {"id": "credit-note.validation-error", "kind": "validation-error", "hash": "screen=credit-note&state=validation-error", "title": "Credit note, quantity missing", "description": "A line with an item and no quantity: the note cannot be saved, the line says so and the tax stays empty (—)."},
  {"id": "debit-note.default", "kind": "happy", "hash": "screen=debit-note&state=default", "title": "Debit note against RP/5398", "description": "Purchase return to Rupa Polymers: 2 coils of HDPE pipe at the bill's rate, IGST 18% computed by the engine, note number DN/0001."},
@@ -4553,7 +4555,7 @@ SCREENS.masters={title:'Masters',default:'ledgers',
     <div class="fld span2"><label>Name</label><input value="" placeholder="name of the item"></div><div class="fld"><label>Alias</label><input value=""></div>
     <div class="fld"><label>Under</label><div class="ro">(none)</div></div>
     <div class="fld"><label>Unit</label><div class="ro"><span class="t2">(choose)</span></div></div><div class="fld"><label>Valuation</label><div class="ro">Average cost</div></div>
-    <div class="fld"><label>HSN/SAC</label><input value=""></div><div class="fld"><label>Track batches</label><div class="ro">${badge('Off','b-n')}</div></div><div class="fld"><label>Applicable for Reverse Charge</label><div class="ro">${badge('Off','b-n')}</div></div></div>
+    <div class="fld"><label>HSN/SAC</label><input value=""></div><div class="fld"><label>Track batches</label><div class="ro">${badge('Off','b-n')}</div></div><div class="fld"><label>Applicable for Reverse Charge</label><div class="ro">${badge('Off','b-n')}</div></div><div class="fld"><label>Is ineligible for input credit?</label><div class="ro">Not set (groups and company decide)</div></div></div>
     <div class="vfoot"><div class="meta">A unit is needed before the item can be saved.</div><div class="actions" style="justify-content:flex-end"><button class="btn" data-go="${hashFor('masters','items')}">Cancel ${kb('Esc')}</button><button class="btn primary">Save ${kb('Ctrl+A')}</button></div></div></div>`;
   /* Round s25: Track batches on asks for the batch details the product's item has (help.tallysolutions.com/batches-setup/,
      read 2026-11-29): "Track date of manufacturing" and "Use expiry dates". */
@@ -4561,7 +4563,7 @@ SCREENS.masters={title:'Masters',default:'ledgers',
     <div class="fld span2"><label>Name</label><input value="" placeholder="name of the item"></div><div class="fld"><label>Alias</label><input value=""></div>
     <div class="fld"><label>Under</label><div class="ro">(none)</div></div>
     <div class="fld"><label>Unit</label><div class="ro"><span class="t2">(choose)</span></div></div><div class="fld"><label>Valuation</label><div class="ro">Average cost</div></div>
-    <div class="fld"><label>HSN/SAC</label><input value=""></div><div class="fld"><label>Track batches</label><div class="ro">${badge('On','b-ok')}</div></div><div class="fld"><label>Track date of manufacturing</label><div class="ro">${badge('On','b-ok')}</div></div><div class="fld"><label>Use expiry dates</label><div class="ro">${badge('Off','b-n')}</div></div><div class="fld"><label>Applicable for Reverse Charge</label><div class="ro">${badge('Off','b-n')}</div></div></div>
+    <div class="fld"><label>HSN/SAC</label><input value=""></div><div class="fld"><label>Track batches</label><div class="ro">${badge('On','b-ok')}</div></div><div class="fld"><label>Track date of manufacturing</label><div class="ro">${badge('On','b-ok')}</div></div><div class="fld"><label>Use expiry dates</label><div class="ro">${badge('Off','b-n')}</div></div><div class="fld"><label>Applicable for Reverse Charge</label><div class="ro">${badge('Off','b-n')}</div></div><div class="fld"><label>Is ineligible for input credit?</label><div class="ro">Not set (groups and company decide)</div></div></div>
     <div class="vfoot"><div class="meta">A unit is needed before the item can be saved.</div><div class="actions" style="justify-content:flex-end"><button class="btn" data-go="${hashFor('masters','items')}">Cancel ${kb('Esc')}</button><button class="btn primary">Save ${kb('Ctrl+A')}</button></div></div></div>`;
   if(st==='items-empty') return head+`<div class="card"><div class="empty">${ic('users')}<h2>No stock items yet</h2><p>Create the first stock item with Alt+C.</p><div class="actions" style="justify-content:center;margin-top:12px"><button class="btn primary" data-go="${hashFor('masters','create-item')}">${ic('plus')}Create stock item ${kb('Alt+C')}</button></div></div></div>`;
   if(st==='ledgers'){return head+`<div class="qe" style="margin-bottom:12px">${ic('search')}<input id="mf" placeholder="Filter ledgers: name, group, GSTIN or alias" aria-label="Filter ledgers"></div><div class="card"><table class="t" id="ml"><thead><tr><th>Ledger</th><th>Group</th><th>GSTIN</th><th class="num">Balance ${prov('eng','engine')}</th></tr></thead><tbody>
@@ -4575,7 +4577,7 @@ SCREENS.masters={title:'Masters',default:'ledgers',
     <div class="fld span2"><label>Name</label><input value="Export sales (LUT/Bond)"></div><div class="fld"><label>Under</label><input value="Sales Accounts"></div><div class="fld"><label>Balance</label><div class="ro">${inr(0)}</div></div>
     <div class="fld span2"><label>GST classification</label><div class="ro">${badge('On','b-ok')}</div></div>
     <div class="fld"><label>HSN/SAC</label><input value=""></div><div class="fld"><label>Taxability</label><input value="Taxable"></div><div class="fld"><label>Rate %</label><input class="num" value="18"></div>
-    <div class="fld span2"><label for="ml-nature">Nature of transaction</label><input id="ml-nature" value="Exports – LUT/Bond"></div><div class="fld"><label>Applicable for Reverse Charge</label><div class="ro">${badge('Off','b-n')}</div></div></div>
+    <div class="fld span2"><label for="ml-nature">Nature of transaction</label><input id="ml-nature" value="Exports – LUT/Bond"></div><div class="fld"><label>Applicable for Reverse Charge</label><div class="ro">${badge('Off','b-n')}</div></div><div class="fld"><label>Is ineligible for input credit?</label><div class="ro">Not set (groups and company decide)</div></div></div>
     <div class="vfoot"><div class="meta">A sale through this ledger to a buyer outside India is zero-rated under LUT: no IGST is charged.</div></div></div>`;
   /* Round s67: a deemed-exports sales ledger. The product's GSTR-1 page (help.tallysolutions.com/tally-prime/gstr-1/
      india-gst-data-capturing-in-gstr-1-e-return-tally/, read 2026-12-09) lists "Deemed Exports Taxable" and "Intrastate
@@ -4585,7 +4587,7 @@ SCREENS.masters={title:'Masters',default:'ledgers',
     <div class="fld span2"><label>Name</label><input value="Sales to EOU (deemed export)"></div><div class="fld"><label>Under</label><input value="Sales Accounts"></div><div class="fld"><label>Balance</label><div class="ro">${inr(0)}</div></div>
     <div class="fld span2"><label>GST classification</label><div class="ro">${badge('On','b-ok')}</div></div>
     <div class="fld"><label>HSN/SAC</label><input value=""></div><div class="fld"><label>Taxability</label><input value="Taxable"></div><div class="fld"><label>Rate %</label><input class="num" value="18"></div>
-    <div class="fld span2"><label for="ml-nature">Nature of transaction</label><input id="ml-nature" value="Deemed Exports Taxable"></div><div class="fld"><label>Applicable for Reverse Charge</label><div class="ro">${badge('Off','b-n')}</div></div></div>
+    <div class="fld span2"><label for="ml-nature">Nature of transaction</label><input id="ml-nature" value="Deemed Exports Taxable"></div><div class="fld"><label>Applicable for Reverse Charge</label><div class="ro">${badge('Off','b-n')}</div></div><div class="fld"><label>Is ineligible for input credit?</label><div class="ro">Not set (groups and company decide)</div></div></div>
     <div class="vfoot"><div class="meta">A sale through this ledger to a regular registered buyer is a deemed export: tax is charged as the place of supply says, and GSTR-1 shows it as a B2B invoice of type Deemed Exp.</div></div></div>`;
   /* The buyer of the export state: the export e-invoice takes the country from the party's details
      (help.tallysolutions.com/generate-e-invoices-for-export-transactions/, read 2026-11-29). */
@@ -4657,7 +4659,7 @@ SCREENS.masters={title:'Masters',default:'ledgers',
    return head+`<div class="card vsheet" style="max-width:880px"><div class="vhead">
     <div class="fld span2"><label>Name</label><input value="${esc(it.name)}"></div><div class="fld"><label>Alias</label><input value=""></div><div class="fld"><label>Under</label><div class="ro">(none)</div></div>
     <div class="fld"><label>Unit</label><div class="ro">${it.unit}</div></div><div class="fld"><label>Valuation</label><div class="ro">Average cost</div></div>
-    <div class="fld"><label>HSN/SAC</label><input value="${it.hsn}"></div><div class="fld"><label>Track batches</label><div class="ro">${badge('Off','b-n')}</div></div><div class="fld"><label>Applicable for Reverse Charge</label><div class="ro">${badge('Off','b-n')}</div></div></div>
+    <div class="fld"><label>HSN/SAC</label><input value="${it.hsn}"></div><div class="fld"><label>Track batches</label><div class="ro">${badge('Off','b-n')}</div></div><div class="fld"><label>Applicable for Reverse Charge</label><div class="ro">${badge('Off','b-n')}</div></div><div class="fld"><label>Is ineligible for input credit?</label><div class="ro">Not set (groups and company decide)</div></div></div>
     <div style="padding:0 16px 14px"><h3 style="margin:0 0 2px">Standard Cost</h3><p class="meta" style="margin:0 0 6px">The rate standard cost valuation uses, from its Applicable From date.</p>
      <table class="t" style="max-width:420px"><thead><tr><th>Applicable From</th><th class="num">Rate per ${it.unit}</th></tr></thead><tbody>
       <tr><td><input value="01-04-2026" aria-label="Applicable From"></td><td><input class="num" value="410.00" aria-label="Rate"></td></tr>
@@ -5112,12 +5114,44 @@ function noTaxPurchase(){
      <div class="meta" style="margin-top:6px">Input credit eligible before the 2B match ${prov('eng','engine')} <b>${inr(0)}</b></div></div></div>
   </div>`;
 }
+/* Round s92: input credit on one purchase line. The accounting product's "Is ineligible for input credit?" is set on a ledger or
+   stock item and the purchase may change it for the invoice (help.tallysolutions.com/docs/te9rel66/Tax_India/gst/gst_accounting_for_ineligible_itc.htm,
+   read 2026-12-20). Here Alt+I on a particular steps the line: as the masters say, eligible, ineligible (blocked), ineligible
+   for the time limit, ineligible for the place of supply. Hand check: Patil Services (Maharashtra 27), place of supply 27, Maintenance
+   Charges 10,000.00 at 18%: CGST 900.00 and SGST 900.00, tax 1,800.00, invoice total 11,800.00. Marked ineligible none of the 1,800.00
+   is claimable: the credit line says 0.00 (1,800.00 not claimable). Only the particulars of an accounting invoice take the
+   choice; an item invoice, a sale and a note do not offer it. */
+function inputCreditPurchase(reason){
+  const taxable=R(10000), cg=R(900), sg=R(900), total=R(11800);
+  const words={blocked:'Input credit: not allowed on this line (blocked credit)',time:'Input credit: not allowed on this line (time limit passed)',place:'Input credit: not allowed on this line (supply received in another State)'};
+  return `${phead([['Home',hashFor('home')],['Purchase']],`Purchase <span class="t2" style="font-weight:500">PB/0145</span>`,'Accounting invoice · ledgers under Particulars; GST is worked out as you type',
+    `<button class="btn primary" data-cmd="save">${ic('save')}Save ${kb('Ctrl+A')}</button>`)}
+  ${vsheetOpen(`<div class="fld span2"><label>Supplier</label><div class="ro">Patil Services</div></div>
+    <div class="fld"><label>Supplier bill no.</label><div class="ro">PS/0231</div></div>
+    <div class="fld"><label>Bill date</label><div class="ro">18 Nov 2026</div></div>
+    <div class="fld"><label>Place of supply</label><div class="ro">27 Maharashtra</div></div>
+    <div class="fld"><label>Date ${kb('F2')}</label><div class="ro">21 Nov 2026</div></div>`)}
+   <table class="lines"><thead><tr><th class="n">#</th><th>Particulars</th><th style="width:170px" class="num">Amount</th><th style="width:60px" class="num">GST</th></tr></thead><tbody>
+    <tr class="active"><td class="n">1</td><td>Maintenance Charges</td><td class="num">10000</td><td class="num">18%</td></tr></tbody></table>
+   <div class="meta" style="margin-top:6px">Line 1, Maintenance Charges. ${words[reason]}</div>
+   <div class="meta" style="margin-top:2px">${kb('Alt+I')} choose input credit for this line</div>
+   <div class="vfoot"><div class="stack"><div class="fld"><label>Narration</label><input id="p-narr" value="Yearly maintenance of the office lift"></div>
+     <div class="meta">Each line is checked when you leave it. Save waits until every line is complete.</div></div>
+    <div><div class="taxbox"><div class="taxrow"><span class="lab">Taxable value</span><span class="num">${inr(taxable)}</span></div>
+     <div class="taxrow"><span class="lab">CGST</span><span class="num">${inr(cg)}</span></div><div class="taxrow"><span class="lab">SGST</span><span class="num">${inr(sg)}</span></div>
+     <div class="taxrow"><span class="lab">Round off</span><span class="num">${inr(0)}</span></div>
+     <div class="taxrow tot"><span class="lab">Invoice total ${prov('eng','engine')}</span><span class="num">${inr(total)}</span></div></div>
+     <div class="meta" style="margin-top:6px">Input credit eligible before the 2B match ${prov('eng','engine')} <b>0.00 (1,800.00 not claimable)</b></div></div></div>
+  </div>`;
+}
 const PURCH_LINES = [['hdpe32',10,R(2050)],['bv50',100,R(228.4)]];
 SCREENS.purchase = {title:'Purchase',default:'default',
  render(st){
   if(st==='reverse-charge-item')return rcmItemPurchase();
   if(st==='no-gst')return plainInvoiceSheet('purchase');
   if(st==='no-tax-supplier')return noTaxPurchase();
+  if(st==='input-credit-choice')return inputCreditPurchase('blocked');
+  if(st==='input-credit-time-limit')return inputCreditPurchase('time');
   if(st.startsWith('reverse-charge'))return rcmPurchase(st==='reverse-charge'||st==='reverse-charge-f12-yes',st==='reverse-charge-f12-yes'?'yes':st==='reverse-charge-f12-no'?'no':'');
   const bad = st==='validation-error';
   const lines = bad ? [['hdpe32',null,R(2050)],[null,50,R(228.4),'Brass elbow 25 mm']] : PURCH_LINES;
@@ -6238,7 +6272,7 @@ addPrintPreview('sales-invoice',[['Home',hashFor('home')],['Sales invoice']],'Sa
     <div class="fld span2"><label for="ot-name">Name</label><input id="ot-name" value="Rain gun"></div><div class="fld"><label>Alias</label><input value=""></div>
     <div class="fld"><label>Under</label><div class="ro">(none)</div></div>
     <div class="fld"><label>Unit</label><div class="ro"><span class="t2">(choose)</span></div></div><div class="fld"><label>Valuation</label><div class="ro">Average cost</div></div>
-    <div class="fld"><label>HSN/SAC</label><input value=""></div><div class="fld"><label>Track batches</label><div class="ro">${badge('Off','b-n')}</div></div><div class="fld"><label>Applicable for Reverse Charge</label><div class="ro">${badge('Off','b-n')}</div></div></div>${foot('A unit is needed before the item can be saved.',hashFor('sales-invoice'))}`;
+    <div class="fld"><label>HSN/SAC</label><input value=""></div><div class="fld"><label>Track batches</label><div class="ro">${badge('Off','b-n')}</div></div><div class="fld"><label>Applicable for Reverse Charge</label><div class="ro">${badge('Off','b-n')}</div></div><div class="fld"><label>Is ineligible for input credit?</label><div class="ro">Not set (groups and company decide)</div></div></div>${foot('A unit is needed before the item can be saved.',hashFor('sales-invoice'))}`;
   for(const [name,state,form,bar] of [['payment','create-ledger',ledger,'Ledger'],['sales-invoice','create-item',item,'Stock item']]){
     const o=SCREENS[name], render=o.render, key=o.key, keys=o.keys, mount=o.mount, base=o.back;
     o.render=function(st,p){ return st===state?form():render.call(this,st,p) };

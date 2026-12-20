@@ -3045,6 +3045,20 @@
    "description": "A bill from an unregistered supplier (a composition supplier's bill of supply reads the same): no tax rows, a line that says why, no input credit, and Save works. The engine does not guess reverse charge: a bill whose ledger falls in a notified class is still refused, as in purchase.reverse-charge-f12-no."
   },
   {
+   "id": "purchase.input-credit-choice",
+   "kind": "happy",
+   "hash": "screen=purchase&state=input-credit-choice",
+   "title": "Purchase, a line marked ineligible for input credit",
+   "description": "Round s92: Alt+I on a particular of an accounting purchase marks the line ineligible for input credit (blocked credit when no reason is picked); the line says so, and the engine shows 0.00 eligible and 1,800.00 not claimable."
+  },
+  {
+   "id": "purchase.input-credit-time-limit",
+   "kind": "happy",
+   "hash": "screen=purchase&state=input-credit-time-limit",
+   "title": "Purchase, input credit lost to the time limit",
+   "description": "The same line with the reason picked (time limit passed): GSTR-3B reports it in 4(D)(2), not in 4(B)(1). A third reason is the supply received in another State."
+  },
+  {
    "id": "credit-note.default",
    "kind": "happy",
    "hash": "screen=credit-note&state=default",

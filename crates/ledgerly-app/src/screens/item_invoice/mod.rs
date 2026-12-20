@@ -105,7 +105,7 @@ pub use self::allocation::{
 };
 pub use self::cost::{CostBox, CostPanel, CostPart};
 pub use self::draft::{
-    BillRow, InvoiceDraft, InvoiceRow, ListedFill, OrderPick, ParticularRow, PriceKey,
+    BillRow, InvoiceDraft, InvoiceRow, ItcChoice, ListedFill, OrderPick, ParticularRow, PriceKey,
 };
 pub use self::draw::{LineShown, VoucherRow, place_note_parts, reverse_charge_rows, tax_rows};
 pub use self::export::{ExportDraft, ExportField, ZeroRatedParty, export_fields, zero_rated_party};
@@ -652,6 +652,8 @@ enum KeyCmd {
     More,
     /// F12: reverse charge for this purchase.
     ReverseCharge,
+    /// Alt+I: the input credit choice of the particular the keyboard is on.
+    InputCredit,
     /// Alt+T: opens or closes the TDS or TCS working.
     TaxWorking,
     ConfirmSave,
@@ -1674,6 +1676,29 @@ impl ItemInvoiceScreen {
         if !self.marked && self.focus == Field::SupplyDate {
             self.move_to(Field::Narration);
         }
+    }
+
+    /// Alt+I on a particular of a purchase: steps the line's input credit choice (masters,
+    /// eligible, ineligible, then the reasons). Does nothing where the engine would not read the
+    /// choice: a sale, a note, an item invoice, a company without GST, or a line with no ledger.
+    pub fn step_itc_choice(&mut self) {
+        if !self.draft.takes_itc_choice() {
+            return;
+        }
+        let (Field::Ledger(at) | Field::LedgerAmount(at)) = self.focus else {
+            return;
+        };
+        let Some(row) = self
+            .draft
+            .particulars
+            .get_mut(at)
+            .filter(|r| r.ledger.is_some())
+        else {
+            return;
+        };
+        row.itc = row.itc.next();
+        self.confirming_save = false;
+        self.notice = Some(Notice::Info(row.itc.words()));
     }
 
     /// `true` when this invoice is a purchase marked reverse charge.

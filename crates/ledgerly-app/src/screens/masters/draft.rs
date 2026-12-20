@@ -126,6 +126,8 @@ pub struct GstDraft {
     pub nature: Option<NatureOfTransaction>,
     /// "Applicable for Reverse Charge": a purchase through the ledger is marked reverse charge.
     pub reverse_charge: bool,
+    /// "Is ineligible for input credit?": `None` leaves it to the groups and the company.
+    pub ineligible_itc: Option<bool>,
 }
 
 /// A ledger form.
@@ -361,6 +363,8 @@ pub struct StockItemDraft {
     pub expiry_dates: bool,
     /// "Applicable for Reverse Charge": a purchase of the item is marked reverse charge.
     pub reverse_charge: bool,
+    /// "Is ineligible for input credit?": `None` leaves it to the stock group and the company.
+    pub ineligible_itc: Option<bool>,
     /// The Standard Selling Price rows (round s25), in the order shown.
     pub standard_prices: Vec<StandardPriceRow>,
     /// The Standard Cost rows (round s25), in the order shown; the same two cells as the selling
@@ -392,6 +396,7 @@ impl Default for StockItemDraft {
             mfg_date: false,
             expiry_dates: false,
             reverse_charge: false,
+            ineligible_itc: None,
             standard_prices: Vec::new(),
             standard_costs: Vec::new(),
         }
@@ -523,6 +528,7 @@ impl MasterDraft {
                     mfg_date: i.track_mfg_date,
                     expiry_dates: i.use_expiry_dates,
                     reverse_charge: i.reverse_charge,
+                    ineligible_itc: i.ineligible_itc,
                     // Shown exactly as stored, so an unchanged row saves the same rate.
                     standard_prices: rate_rows(&i.standard_prices),
                     standard_costs: rate_rows(&i.standard_costs),
@@ -754,7 +760,8 @@ fn build_group(
     let mut names = labels.into_iter();
     let name = names.next().unwrap_or_default();
     Ok(MasterSnapshot::Group(Group {
-        ineligible_itc: None,
+        // The group form does not show the setting; an alteration keeps what is stored.
+        ineligible_itc: orig.and_then(|o| o.ineligible_itc),
         id: editing.unwrap_or(GroupId(UNASSIGNED_ID)),
         name,
         aliases: names.collect(),
@@ -847,6 +854,7 @@ fn ledger_draft(l: &Ledger) -> LedgerDraft {
             rate_percent: g.rate_percent.map_or_default(|r| r.0.to_string()),
             nature: g.nature,
             reverse_charge: g.reverse_charge,
+            ineligible_itc: l.ineligible_itc,
         }),
     }
 }
@@ -913,7 +921,11 @@ fn build_ledger(
     let mut names = labels.into_iter();
     let name = names.next().unwrap_or_default();
     Ok(MasterSnapshot::Ledger(Ledger {
-        ineligible_itc: None,
+        // The GST section holds the setting; without it, an alteration keeps what is stored.
+        ineligible_itc: match &d.gst {
+            Some(g) => g.ineligible_itc,
+            None => orig.and_then(|o| o.ineligible_itc),
+        },
         id: id.unwrap_or(ledgerly_core::LedgerId(UNASSIGNED_ID)),
         name,
         aliases: names.collect(),
@@ -1211,7 +1223,8 @@ fn build_stock_group(
         }
     }
     Ok(MasterSnapshot::StockGroup(StockGroup {
-        ineligible_itc: None,
+        // The stock group form does not show the setting; an alteration keeps what is stored.
+        ineligible_itc: orig.and_then(|o| o.ineligible_itc),
         id: editing.unwrap_or(StockGroupId(UNASSIGNED_ID)),
         name,
         parent: d.parent.map(StockGroupId),
@@ -1450,7 +1463,7 @@ fn build_stock_item(
     let mut names = labels.into_iter();
     let name = names.next().unwrap_or_default();
     Ok(MasterSnapshot::StockItem(StockItem {
-        ineligible_itc: None,
+        ineligible_itc: d.ineligible_itc,
         id: editing.unwrap_or(StockItemId(UNASSIGNED_ID)),
         name,
         aliases: names.collect(),

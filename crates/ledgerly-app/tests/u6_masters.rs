@@ -1066,6 +1066,7 @@ fn bank_tax_and_gst_fields_are_checked() {
         rate_percent: "5".to_owned(),
         nature: None,
         reverse_charge: false,
+        ineligible_itc: None,
     });
     // provenance: derived; only a taxable ledger carries a rate.
     assert_eq!(invalid_field(build_ledger(&b, d)), "GST rate");
@@ -1459,6 +1460,7 @@ fn every_screen_state_draws() {
             rate_percent: String::new(),
             nature: None,
             reverse_charge: false,
+            ineligible_itc: None,
         });
     }
     frame(&ctx, &mut s, &mut app, RawInput::default());
@@ -1634,6 +1636,7 @@ fn the_nature_of_transaction_set_on_the_form_is_stored_and_shown_again() {
         rate_percent: "18".to_owned(),
         nature: Some(NatureOfTransaction::ExportsLutBond),
         reverse_charge: false,
+        ineligible_itc: None,
     });
     let snapshot = build_ledger(&b, d).unwrap();
     let MasterSnapshot::Ledger(l) = &snapshot else {
@@ -1669,6 +1672,7 @@ fn applicable_for_reverse_charge_is_stored_and_shown_again_on_the_ledger_and_the
         rate_percent: "5".to_owned(),
         nature: None,
         reverse_charge: true,
+        ineligible_itc: None,
     });
     let snapshot = build_ledger(&b, d).unwrap();
     let MasterSnapshot::Ledger(l) = &snapshot else {
@@ -1814,4 +1818,98 @@ fn the_party_form_keeps_its_price_level() {
     p.price_level = String::new();
     let l = as_ledger(with_party(&b, p).unwrap());
     assert_eq!(l.party.unwrap().price_level, None);
+}
+
+// provenance: derived invariant (round s92): altering a master and saving it unchanged keeps the
+// "Is ineligible for input credit?" setting it already stores, on a ledger, a group, a stock
+// group and a stock item, whether or not the form shows the setting.
+#[test]
+fn altering_a_master_keeps_its_input_credit_setting() {
+    let mut b = books_all_features();
+    b.masters.ledgers.get_mut(&CASH).unwrap().ineligible_itc = Some(true);
+    b.masters
+        .groups
+        .get_mut(&CUSTOM_CHILD)
+        .unwrap()
+        .ineligible_itc = Some(false);
+    b.masters
+        .stock_groups
+        .get_mut(&StockGroupId(1))
+        .unwrap()
+        .ineligible_itc = Some(true);
+    b.masters.stock_items.get_mut(&ITEM).unwrap().ineligible_itc = Some(true);
+    for (kind, id, want) in [
+        (MasterKind::Ledger, CASH.0, Some(true)),
+        (MasterKind::Group, CUSTOM_CHILD.0, Some(false)),
+        (MasterKind::StockGroup, 1, Some(true)),
+        (MasterKind::StockItem, ITEM.0, Some(true)),
+    ] {
+        let original = snapshot_of(&b.masters, MasterRef { kind, id }).unwrap();
+        let draft = MasterDraft::from_existing(&original).value().unwrap();
+        let saved = draft.build(&b, Some(id)).unwrap();
+        assert_eq!(saved, original, "{kind:?} {id}");
+        let kept = match &saved {
+            MasterSnapshot::Ledger(m) => m.ineligible_itc,
+            MasterSnapshot::Group(m) => m.ineligible_itc,
+            MasterSnapshot::StockGroup(m) => m.ineligible_itc,
+            MasterSnapshot::StockItem(m) => m.ineligible_itc,
+            other @ (MasterSnapshot::Unit(_)
+            | MasterSnapshot::Godown(_)
+            | MasterSnapshot::Batch(_)
+            | MasterSnapshot::CostCategory(_)
+            | MasterSnapshot::CostCentre(_)
+            | MasterSnapshot::Currency(_)
+            | MasterSnapshot::LedgerCurrency(_)
+            | MasterSnapshot::OpeningBills(_)
+            | MasterSnapshot::VoucherClasses(_)
+            | MasterSnapshot::VoucherType(_)) => panic!("not a master with the setting: {other:?}"),
+        };
+        assert_eq!(kept, want, "{kind:?} {id}");
+    }
+}
+
+// provenance: derived. The ledger's GST section and the stock item's form hold the setting: what
+// is chosen is what is stored, and the form shows it again.
+#[test]
+fn the_input_credit_setting_chosen_on_the_forms_is_stored_and_shown_again() {
+    let b = books_all_features();
+    let mut ledger_form = LedgerDraft {
+        name: "Repairs".to_owned(),
+        group: Some(gid(&b, ReservedGroup::PurchaseAccounts)),
+        ..LedgerDraft::default()
+    };
+    ledger_form.gst = Some(GstDraft {
+        hsn: String::new(),
+        taxability: Taxability::Taxable,
+        rate_percent: "18".to_owned(),
+        nature: None,
+        reverse_charge: false,
+        ineligible_itc: Some(true),
+    });
+    let snapshot = build_ledger(&b, ledger_form).unwrap();
+    let MasterSnapshot::Ledger(l) = &snapshot else {
+        panic!("a ledger");
+    };
+    assert_eq!(l.ineligible_itc, Some(true));
+    let MasterDraft::Ledger(again) = MasterDraft::from_existing(&snapshot).value().unwrap() else {
+        panic!("a ledger form");
+    };
+    assert_eq!(again.gst.unwrap().ineligible_itc, Some(true));
+
+    let item = MasterDraft::StockItem(StockItemDraft {
+        name: "Spares".to_owned(),
+        unit: Some(NOS),
+        ineligible_itc: Some(false),
+        ..StockItemDraft::default()
+    });
+    let snapshot = item.build(&b, None).unwrap();
+    let MasterSnapshot::StockItem(i) = &snapshot else {
+        panic!("a stock item");
+    };
+    assert_eq!(i.ineligible_itc, Some(false));
+    let MasterDraft::StockItem(again) = MasterDraft::from_existing(&snapshot).value().unwrap()
+    else {
+        panic!("a stock item form");
+    };
+    assert_eq!(again.ineligible_itc, Some(false));
 }
