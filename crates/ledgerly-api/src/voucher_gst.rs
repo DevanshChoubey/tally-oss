@@ -391,24 +391,7 @@ pub(crate) fn compute_for(
 
 /// The side the tax lines of a voucher kind are posted on, or `None` for a kind that is not taxed.
 pub(crate) fn tax_side(base: BaseVoucherKind) -> Option<DrCr> {
-    match base {
-        BaseVoucherKind::Sales | BaseVoucherKind::DebitNote => Some(DrCr::Cr),
-        BaseVoucherKind::Purchase | BaseVoucherKind::CreditNote => Some(DrCr::Dr),
-        BaseVoucherKind::Contra
-        | BaseVoucherKind::Payment
-        | BaseVoucherKind::Receipt
-        | BaseVoucherKind::Journal
-        | BaseVoucherKind::Memorandum
-        | BaseVoucherKind::ReversingJournal
-        | BaseVoucherKind::ReceiptNote
-        | BaseVoucherKind::DeliveryNote
-        | BaseVoucherKind::RejectionIn
-        | BaseVoucherKind::RejectionOut
-        | BaseVoucherKind::StockJournal
-        | BaseVoucherKind::PhysicalStock
-        | BaseVoucherKind::SalesOrder
-        | BaseVoucherKind::PurchaseOrder => None,
-    }
+    ledgerly_gst::posted_tax::tax_side(base)
 }
 
 /// `true` for the tax kinds the GST engine computes.
@@ -469,13 +452,54 @@ fn typed_tax_lines<'v>(v: &'v Voucher, books: &Books) -> Vec<(&'v LedgerLine, Ta
 /// # Errors
 /// [`EngineError::Invalid`] on field `GST` when a hand-typed tax line disagrees with the engine
 /// (the reason names the head and both amounts), or when the engine fails on the masters.
-pub(crate) fn with_gst(mut v: Voucher, books: &Books) -> Result<Voucher, EngineError> {
+pub(crate) fn with_gst(v: Voucher, books: &Books) -> Result<Voucher, EngineError> {
+    check_gst(v, books, false).map(|(v, _)| v)
+}
+
+/// [`with_gst`] for a voucher read from the other program's XML file (round s78): the voucher is
+/// posted as the file has it. Where the engine's tax agrees the GST block is stored as for any
+/// voucher; where it differs, or the engine fails on the masters, the voucher is returned with
+/// `gst` empty and the second value says which head differs and both amounts.
+///
+/// # Errors
+/// [`EngineError::Invalid`] only for a failure that is not about the tax figures (a rule pack that
+/// cannot be read).
+pub(crate) fn with_gst_imported(
+    v: Voucher,
+    books: &Books,
+) -> Result<(Voucher, Option<String>), EngineError> {
+    check_gst(v, books, true)
+}
+
+/// Whether `v` is the voucher saved under its id, with no stored GST block, changed in nothing
+/// the GST depends on (date, supply date, party, place of supply, stock lines, ledger lines): a
+/// narration or reference altered on a voucher the check could not store a block for (an imported
+/// one) is kept as it is (round s78). Any change to those goes through the normal check.
+pub(crate) fn unchanged_without_block(v: &Voucher, books: &Books) -> bool {
+    let Some(saved) = books.vouchers.get(&v.id) else {
+        return false;
+    };
+    saved.gst.is_none()
+        && v.gst.is_none()
+        && saved.date == v.date
+        && saved.rare.supply_date == v.rare.supply_date
+        && saved.party == v.party
+        && saved.place_of_supply == v.place_of_supply
+        && saved.inventory_lines == v.inventory_lines
+        && saved.ledger_lines == v.ledger_lines
+}
+
+fn check_gst(
+    mut v: Voucher,
+    books: &Books,
+    lenient: bool,
+) -> Result<(Voucher, Option<String>), EngineError> {
     if !books.company.features.gst {
-        return Ok(v);
+        return Ok((v, None));
     }
     match v.mode {
         VoucherMode::AccountingInvoice | VoucherMode::ItemInvoice => {}
-        VoucherMode::AsVoucher => return Ok(v),
+        VoucherMode::AsVoucher => return Ok((v, None)),
     }
     let Some(side) = books
         .masters
@@ -483,27 +507,48 @@ pub(crate) fn with_gst(mut v: Voucher, books: &Books) -> Result<Voucher, EngineE
         .get(&v.type_id)
         .and_then(|t| tax_side(t.base))
     else {
-        return Ok(v);
+        return Ok((v, None));
     };
     let typed = typed_tax_lines(&v, books);
     if typed.is_empty() {
-        return Ok(v);
+        return Ok((v, None));
     }
     let pack = load_pack(BUNDLED_RATE_PACK).map_err(|e| refused(e.to_string()))?;
     let breakup = match compute_for(books, &v, &pack) {
         Ok(Outcome::Value(b)) => b,
         Ok(Outcome::Unsupported(_)) => {
             v.gst = None;
-            return Ok(v);
+            return Ok((v, None));
         }
         // A missing master is reported by the engine's own voucher checks.
-        Err(GstError::NotFound { .. }) => return Ok(v),
+        Err(GstError::NotFound { .. }) => return Ok((v, None)),
+        Err(e) if lenient => {
+            v.gst = None;
+            let why = format!(
+                "the GST engine could not work out the tax ({e}); posted as the file has it, with no GST block"
+            );
+            return Ok((v, Some(why)));
+        }
         Err(e) => return Err(refused(e.to_string())),
     };
-    check_typed_lines(&typed, side, &breakup)?;
+    if let Err(e) = check_typed_lines(&typed, side, &breakup) {
+        if !lenient {
+            return Err(e);
+        }
+        v.gst = None;
+        let why =
+            match ledgerly_gst::posted_tax::posted_tax_difference(&v, &books.masters, &breakup) {
+                Ok(Some(d)) => format!(
+                    "{}; posted as the file has it, with no GST block",
+                    d.describe().replace("the voucher posts", "the file posts")
+                ),
+                Ok(None) | Err(_) => format!("{e}; posted as the file has it, with no GST block"),
+            };
+        return Ok((v, Some(why)));
+    }
     let ledgers: Vec<TaxLedger> = typed.into_iter().map(|(_, ledger)| ledger).collect();
     v.gst = (stored_gst(&breakup, &ledgers)?).map(Box::new);
-    Ok(v)
+    Ok((v, None))
 }
 
 /// Refuses the voucher when its tax lines differ from the engine's totals per head.

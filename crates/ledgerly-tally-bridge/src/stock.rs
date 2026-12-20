@@ -1818,6 +1818,10 @@ pub(crate) struct TaxRead {
     pub(crate) tax: Option<TaxDetails>,
     /// Notes naming each tag and value that was not imported.
     pub(crate) notes: Vec<String>,
+    /// `SGST/UTGST` was read with no company State to settle it: `tax` holds State tax as a
+    /// stand-in, and the caller settles it once the State is known (see
+    /// [`crate::import::settle_state_heads`]).
+    pub(crate) state_pending: bool,
 }
 
 /// The tags a ledger's type of tax is read from: `TaxType`, `GSTDutyHead` (Ledger storage names,
@@ -1865,11 +1869,13 @@ pub(crate) fn ledger_tax(extra: &[RawElement], company_state: Option<StateCode>)
     let plain = |why: String| TaxRead {
         tax: None,
         notes: vec![why],
+        state_pending: false,
     };
     match (type_text.as_deref(), head_text.as_deref()) {
         (None, None) => TaxRead {
             tax: None,
             notes: lone_rate_note(extra),
+            state_pending: false,
         },
         (Some(kind @ ("TDS" | "TCS")), _) => plain(format!(
             "its <TAXTYPE> is '{kind}': the type is not imported, because a {kind} ledger also \
@@ -1892,22 +1898,12 @@ pub(crate) fn ledger_tax(extra: &[RawElement], company_state: Option<StateCode>)
 }
 
 fn head_to_tax(extra: &[RawElement], head: &str, company_state: Option<StateCode>) -> TaxRead {
-    let kind = match head_said(head) {
-        HeadSaid::Head(kind) => kind,
+    let (kind, state_pending) = match head_said(head) {
+        HeadSaid::Head(kind) => (kind, false),
         HeadSaid::StateOrUt => match company_state {
-            Some(state) if state.is_utgst_territory() => TaxLedgerKind::Utgst,
-            Some(_) => TaxLedgerKind::Sgst,
-            None => {
-                return TaxRead {
-                    tax: None,
-                    notes: vec![
-                        "its <GSTDUTYHEAD> is 'SGST/UTGST': it names State or union territory \
-                         tax by the company's State, which is not known here, so the type of tax \
-                         is not imported: set it here"
-                            .to_owned(),
-                    ],
-                };
-            }
+            Some(state) if state.is_utgst_territory() => (TaxLedgerKind::Utgst, false),
+            Some(_) => (TaxLedgerKind::Sgst, false),
+            None => (TaxLedgerKind::Sgst, true),
         },
         HeadSaid::Unknown => {
             return TaxRead {
@@ -1916,6 +1912,7 @@ fn head_to_tax(extra: &[RawElement], head: &str, company_state: Option<StateCode
                     "its <GSTDUTYHEAD> is '{head}': this program does not know that spelling, \
                      so the type of tax is not imported: set it here"
                 )],
+                state_pending: false,
             };
         }
     };
@@ -1943,6 +1940,7 @@ fn head_to_tax(extra: &[RawElement], head: &str, company_state: Option<StateCode
     TaxRead {
         tax: Some(TaxDetails { kind, rate_percent }),
         notes,
+        state_pending,
     }
 }
 

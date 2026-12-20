@@ -14,6 +14,7 @@ pub mod itc;
 pub mod itc_conditions;
 pub mod pack;
 pub mod pos;
+pub mod posted_tax;
 pub mod rcm;
 pub mod rcm_documents;
 pub mod recon2b;

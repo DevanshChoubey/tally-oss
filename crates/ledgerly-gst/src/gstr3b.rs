@@ -971,6 +971,14 @@ fn price(scope: &Scope<'_>, v: &Voucher) -> Result<Outcome<Priced>, GstError> {
         &rules,
         &scope.books.company
     )?);
+    // A voucher with no stored block whose posted tax differs from the computed one (imported or
+    // pulled, round s78) cannot be counted: the working names it rather than show our figure.
+    if let Some(d) = crate::posted_tax::posted_tax_difference(v, masters, &breakup)? {
+        return Ok(Outcome::Unsupported(Unsupported {
+            what: "GSTR-3B".to_owned(),
+            reason: format!("{}: {}; it is not counted", label(v), d.describe()),
+        }));
+    }
     let positions = line_positions(v, masters)?;
     if positions.len() != breakup.lines.len() {
         return Err(invalid(

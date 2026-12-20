@@ -1258,10 +1258,17 @@ fn sum_by(groups: &[Group], f: impl Fn(&Group) -> Paise) -> Result<Paise, GstErr
 }
 
 /// A description of the first difference between the tax stored on the voucher and the tax
-/// recomputed from the masters; `None` when the voucher stores none or they agree.
+/// recomputed from the masters; `None` when they agree. A voucher with no stored block is
+/// compared by the tax it posts (see [`crate::posted_tax`]).
 fn stored_gst_mismatch(c: &Ctx<'_>) -> Result<Option<String>, GstError> {
     let Some(stored) = &c.v.gst else {
-        return Ok(None);
+        // No stored block (an imported or pulled voucher): the tax posted to its GST ledgers is
+        // compared with the computed one, so the return never shows a figure the books lack
+        // (round s78).
+        return Ok(
+            crate::posted_tax::posted_tax_difference(c.v, &c.books.masters, c.breakup)?
+                .map(|d| d.describe()),
+        );
     };
     let mut sums: BTreeMap<TaxLedgerKind, Paise> = BTreeMap::new();
     for l in &stored.lines {

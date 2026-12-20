@@ -23,15 +23,21 @@
 use std::fmt::Debug;
 use std::path::{Path, PathBuf};
 
-use ledgerly_api::{Api, ApiError, Command, FileImportSummary, MasterBehaviour, XmlImport};
+use ledgerly_api::{
+    Api, ApiError, Command, FileImportSummary, ImportSummary, MasterBehaviour, XmlImport,
+};
 use ledgerly_core::{
-    Clock, CompanyId, Decimal, GroupId, LedgerId, Outcome, Paise, Rate, SignedAmount, StateCode,
+    CancelToken, Clock, CompanyId, Decimal, DrCr, GroupId, Gstin, LedgerId, Outcome, Paise, Rate,
+    SignedAmount, StateCode, gstin_check_character,
 };
 use ledgerly_model::seed_groups::reserved_groups;
+use ledgerly_model::seed_voucher_types::default_voucher_types;
 use ledgerly_model::{
-    Address, Books, Company, EntityKind, Features, Ledger, NegativeStockPolicy, ReservedGroup,
-    TaxDetails, TaxLedgerKind,
+    Address, BaseVoucherKind, Books, Company, EntityKind, Features, GstRegistration, Ledger,
+    LedgerLine, NegativeStockPolicy, ReservedGroup, TaxDetails, TaxLedgerKind, Voucher,
+    VoucherMode, VoucherStatus,
 };
+use ledgerly_tally_bridge::{TallyTransport, TransportError};
 use time::OffsetDateTime;
 use time::macros::date;
 
@@ -380,4 +386,213 @@ fn an_exported_duty_ledger_reads_back_as_the_same_ledger() {
     for (name, kind, rate) in kinds {
         assert_eq!(tax_of(&b, name), details(kind, rate), "{name}");
     }
+}
+
+// ---------------------------------------------------------------------------------------------
+// The live pull, and an imported company that enters a sale
+// ---------------------------------------------------------------------------------------------
+
+fn wrap(inner: &str) -> String {
+    format!(
+        "<ENVELOPE><HEADER><VERSION>1</VERSION><STATUS>1</STATUS></HEADER><BODY><DATA>\
+         <COLLECTION>{inner}</COLLECTION></DATA></BODY></ENVELOPE>"
+    )
+}
+
+fn between<'a>(text: &'a str, tag: &str) -> Option<&'a str> {
+    let (_, rest) = text.split_once(format!("<{tag}>").as_str())?;
+    let (value, _) = rest.split_once(format!("</{tag}>").as_str())?;
+    Some(value)
+}
+
+/// A served export with only ledgers.
+struct Fake {
+    ledgers: String,
+}
+
+impl TallyTransport for Fake {
+    fn post(&self, xml_request: &str) -> Result<String, TransportError> {
+        if between(xml_request, "SVFROMDATE").is_some() {
+            return Ok(wrap(""));
+        }
+        let body = match between(xml_request, "ID").unwrap_or_default() {
+            "LedgerlyLedgers" => self.ledgers.clone(),
+            _ => String::new(),
+        };
+        Ok(wrap(&body))
+    }
+}
+
+fn pulled_duty(name: &str, guid: &str, tags: &str) -> String {
+    format!(
+        "<LEDGER NAME=\"{name}\" RESERVEDNAME=\"\"><GUID>{guid}</GUID><ALTERID>11</ALTERID>\
+         <NAME>{name}</NAME><PARENT>Duties &amp; Taxes</PARENT><OPENINGBALANCE>0</OPENINGBALANCE>\
+         {tags}</LEDGER>"
+    )
+}
+
+fn pull(state: u8) -> (tempfile::TempDir, Api, ImportSummary) {
+    let dir = tempfile::tempdir().unwrap();
+    let mut api = Api::create(&dir.path().join("p.ledgerly"), &company(state), clock()).unwrap();
+    let export = Fake {
+        ledgers: pulled_duty("Output State", "l-state", &tags("GST", "SGST/UTGST", "9")),
+    };
+    let summary = match api
+        .import_tally_with(&export, "Test Traders", &CancelToken::new())
+        .unwrap()
+    {
+        Outcome::Value(s) => s,
+        other => panic!("expected a committed import, got {other:?}"),
+    };
+    (dir, api, summary)
+}
+
+#[test]
+fn the_live_pull_settles_sgst_utgst_with_the_companys_state() {
+    // derived: the company's State is known to the books the pull goes into. Karnataka (29) is a
+    // State, so `SGST/UTGST` is SGST; Chandigarh (4) is a union territory without a legislature
+    // (`StateCode::is_utgst_territory`), so it is UTGST. The rate is the file's 9.
+    let (_dir, api, summary) = pull(29);
+    assert_eq!(
+        tax_of(&api, "Output State"),
+        details(TaxLedgerKind::Sgst, Some(9))
+    );
+    assert!(
+        !summary.warnings.iter().any(|w| w.contains("SGST/UTGST")),
+        "{:?}",
+        summary.warnings
+    );
+    let (_dir, api, _) = pull(4);
+    assert_eq!(
+        tax_of(&api, "Output State"),
+        details(TaxLedgerKind::Utgst, Some(9))
+    );
+}
+
+fn gstin_text(first14: &str) -> String {
+    format!("{first14}{}", gstin_check_character(first14).unwrap())
+}
+
+fn gst_company() -> Company {
+    Company {
+        registrations: vec![GstRegistration {
+            gstin: Gstin::parse(&gstin_text("29ABCDE1234F1Z")).unwrap(),
+            state: StateCode::new(29).unwrap(),
+            effective_from: date!(2026 - 04 - 01),
+            composition: false,
+        }],
+        features: Features {
+            gst: true,
+            ..Features::default()
+        },
+        ..company(29)
+    }
+}
+
+fn line(ledger: LedgerId, side: DrCr, paise: i64) -> LedgerLine {
+    LedgerLine {
+        rare: ledgerly_model::LineRare::new(),
+        ledger,
+        amount: SignedAmount {
+            amount: Paise::new(paise),
+            side,
+        },
+        bills: Vec::new().into(),
+        cost: Vec::new().into(),
+    }
+}
+
+fn id_of(api: &Api, name: &str) -> LedgerId {
+    ledger(&books(api), name).id
+}
+
+/// An imported company: a Karnataka buyer, a services ledger taxable at 18 per cent, and the two
+/// tax ledgers of the duty heads, from a file.
+fn imported_company() -> (tempfile::TempDir, Api) {
+    let dir = tempfile::tempdir().unwrap();
+    let mut api = ok(Api::create_company(
+        &dir.path().join("g.ledgerly"),
+        &gst_company(),
+        clock(),
+    ));
+    let buyer = format!(
+        "<LEDGER Action=\"Create\"><NAME>Ka Buyer</NAME><PARENT>Sundry Debtors</PARENT>\
+         <LEDSTATENAME>Karnataka</LEDSTATENAME><COUNTRYNAME>India</COUNTRYNAME>\
+         <GSTREGISTRATIONTYPE>Regular</GSTREGISTRATIONTYPE>\
+         <PARTYGSTIN>{}</PARTYGSTIN></LEDGER>",
+        gstin_text("29FGHIJ5678K1Z")
+    );
+    let services = "<LEDGER Action=\"Create\"><NAME>Service Charges</NAME>\
+         <PARENT>Sales Accounts</PARENT><GSTDETAILS.LIST><APPLICABLEFROM>20260401\
+         </APPLICABLEFROM><TAXABILITY>Taxable</TAXABILITY>\
+         <ISREVERSECHARGEAPPLICABLE>No</ISREVERSECHARGEAPPLICABLE><STATEWISEDETAILS.LIST>\
+         <STATENAME>&#4; Any</STATENAME><RATEDETAILS.LIST><GSTRATEDUTYHEAD>IGST\
+         </GSTRATEDUTYHEAD><GSTRATE>18</GSTRATE></RATEDETAILS.LIST></STATEWISEDETAILS.LIST>\
+         </GSTDETAILS.LIST></LEDGER>";
+    let body = format!(
+        "{buyer}{services}{}{}",
+        duty("Output CGST", &tags("GST", "CGST", "9")),
+        duty("Output SGST", &tags("GST", "SGST/UTGST", "9"))
+    );
+    let s = import_file(
+        &mut api,
+        dir.path(),
+        MasterBehaviour::IgnoreDuplicates,
+        &body,
+    );
+    assert_eq!((s.created, s.errors), (4, 0), "{s}");
+    (dir, api)
+}
+
+fn sale_draft(api: &Api, particulars: Vec<LedgerLine>) -> Voucher {
+    let type_id = default_voucher_types()
+        .into_iter()
+        .find(|t| t.base == BaseVoucherKind::Sales)
+        .unwrap()
+        .id;
+    Voucher {
+        id: ledgerly_core::VoucherId(1),
+        type_id,
+        number: None,
+        rare: ledgerly_model::VoucherRare::new(),
+        date: date!(2026 - 10 - 05),
+        status: VoucherStatus::Regular,
+        mode: VoucherMode::AccountingInvoice,
+        party: Some(id_of(api, "Ka Buyer")),
+        place_of_supply: Some(StateCode::new(29).unwrap()),
+        reverse_charge: false,
+        reference: None,
+        reference_date: None,
+        narration: Box::default(),
+        ledger_lines: particulars.into(),
+        inventory_lines: Vec::new().into(),
+        gst: None,
+        tally: None,
+    }
+}
+
+#[test]
+fn an_imported_company_enters_a_sale_with_cgst_and_sgst() {
+    let (_dir, mut api) = imported_company();
+    let services = id_of(&api, "Service Charges");
+    let draft = sale_draft(&api, vec![line(services, DrCr::Cr, 1_000_000)]);
+    // derived: intra-state (company and buyer in 29), services Rs 10,000.00 at 18 per cent: CGST
+    // 9 per cent = Rs 900.00 and SGST 9 per cent = Rs 900.00 on the ledgers the file typed
+    // (`SGST/UTGST` is SGST in Karnataka); invoice Rs 11,800.00, no round-off.
+    let built = ok(api.invoice_gst(&draft));
+    assert_eq!(built.invoice_total, Paise::new(1_180_000));
+    assert_eq!(
+        built.ledger_lines.to_vec(),
+        vec![
+            line(draft.party.unwrap(), DrCr::Dr, 1_180_000),
+            line(services, DrCr::Cr, 1_000_000),
+            line(id_of(&api, "Output CGST"), DrCr::Cr, 90_000),
+            line(id_of(&api, "Output SGST"), DrCr::Cr, 90_000),
+        ]
+    );
+    let mut v = draft;
+    v.ledger_lines = built.ledger_lines.into();
+    v.gst = Some(Box::new(built.stored));
+    let result = ok(api.execute(Command::PostVoucher(v)));
+    assert!(result.posted.unwrap().gst.is_some());
 }
