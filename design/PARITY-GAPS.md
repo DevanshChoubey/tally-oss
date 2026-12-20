@@ -3117,9 +3117,29 @@ Credit (`ledgerly_reports::print_text` places the engine's figures only).
   a number the one before it has just left. Ctrl+Z is Undo field only (shell chrome) and the
   product keeps no undo of a saved change (the save toast line), so undoing a renumbering delete
   does not arise.
-  **FIX** Renumber on insertion: inserting a voucher between others is not built here, so there
-  is nothing to renumber yet; the page gives no insertion example, which the insertion work must
-  find. The page gives no
+  **FIXED (round s102, not built or tested locally)** Renumber on insertion. Pages read 2026-12-20:
+  <https://help.tallysolutions.com/use-voucher-numbering-methods/> (Renumber Vouchers adjusts the
+  existing numbers when a voucher is inserted or deleted; Retain Original Voucher No. does not;
+  Multi-user Auto does not apply to insertion), <https://help.tallysolutions.com/day-book-tally/>
+  (Insert takes the position and number of the voucher it stands before and the later vouchers are
+  renumbered; Add goes to the last position of the type on the date; Duplicate keeps the type and
+  takes the next number) and <https://help.tallysolutions.com/keyboard-shortcuts-tally-prime/>
+  (Alt+I, Alt+A, Alt+2). Built: `Command::InsertVoucher` takes the number of the voucher it stands
+  before and moves every later voucher of the type, series and restart period up by one, as one
+  change in the audit trail. Under Retain the page does not say which number an inserted voucher
+  takes; ours takes the next free number and changes no other. It refuses, naming the first
+  voucher it would move: a locked period, an e-way bill record, a month marked filed, a number
+  another voucher names (a credit note's reference), a number not in the type's form, and a type
+  that keeps its numbers (sales side, or Prevent Renumbering). The screen asks, with how many
+  vouchers change and the first and last change, before writing. Differences: the page puts the
+  new voucher at the voucher's place in the Day Book, which orders by date and entry order, so
+  ours lists last on its date and carries the number; Add (Alt+A) is an ordinary save on the
+  selected voucher's day and does not renumber later vouchers; Alt+I opens only the vouchers the
+  entry screen enters (payment, receipt, contra, journal), other kinds say so; the filed-return
+  check treats every voucher of a filed month as reported, as the books do not record which the
+  return took. Gaps in deletion, not changed: its Renumber path checks the lock and the number's
+  form but not e-way records, filed months or a number another voucher names.
+  The page gives no
   periodicity choices for restart, so only the existing Never / each financial year / each month
   are offered.
   An accounting invoice previews as "not printed" with the print crate's own reason (it has no item

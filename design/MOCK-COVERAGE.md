@@ -23,6 +23,7 @@ state and the mock does not; the reason is in the last column.
 | Payment (default, bill-wise, overdraft) and receipt | payment.* (3), receipt.default | covered |
 | Balance sheet (condensed, detailed, group, ledger, voucher, computing, provisional) | balance-sheet.* (7) | covered. The ledger vouchers report is balance-sheet.ledger |
 | Day book (day, November, empty) | day-book.* (3) | covered. The app has no separate filters; Alt+F2 period is day-book.month |
+| Insert, add and duplicate a voucher from a list (Alt+I, Alt+A, Alt+2) | day-book.insert-question, day-book.insert-plain, day-book.insert-refused | mock drawn (round s102); screen built; app and mock captures not taken (no run allowed this round) |
 | GST returns: GSTR-1, correction, GSTR-3B, 2B/IMS recon, recon empty, import error, period locked, recon explain | gst.* (8) | covered for those states |
 | Bank reconciliation (matching, AI suggestions, new ledger, empty, import error, AI off, statement) | bank.* (7) | covered |
 | Masters (ledgers, party detail, items, create ledger, GSTIN error, suggested ledger) | masters.* (7) | covered |
