@@ -218,7 +218,11 @@ fn pl(books: &Books, from: Date, to: Date) -> Outcome<Report> {
 }
 
 fn sheet(books: &Books, on: Date) -> Outcome<Report> {
-    let p = params(ReportKind::BalanceSheet, day(Month::April, 1), on);
+    // Detailed: the condensed sheet folds the closing stock into Current Assets.
+    let p = ReportParams {
+        detail: Detail::Detailed,
+        ..params(ReportKind::BalanceSheet, day(Month::April, 1), on)
+    };
     balance_sheet(books, &p, &no_items()).unwrap()
 }
 
