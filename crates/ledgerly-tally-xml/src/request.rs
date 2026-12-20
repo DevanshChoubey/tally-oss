@@ -70,7 +70,7 @@ const VOUCHER_COLLECTION: &str = "LedgerlyVouchers";
 /// so that a voucher with a flag absent from the response is refused, never read as regular.
 const VOUCHER_FETCH: &str = "GUID, AlterID, Date, VoucherTypeName, VoucherNumber, \
 PartyLedgerName, Narration, ISCANCELLED, ISOPTIONAL, ISPOSTDATED, ISINVOICE, \
-AllLedgerEntries.*, AllInventoryEntries.*";
+PlaceOfSupply, Reference, ReferenceDate, GSTOvrdnIsRevChargeAppl, AllLedgerEntries.*, AllInventoryEntries.*";
 
 /// A kind of master that can be exported as a collection.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

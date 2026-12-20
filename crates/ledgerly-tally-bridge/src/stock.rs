@@ -1094,10 +1094,16 @@ fn party_number(
     }
 }
 
+/// The Indian State or territory called `name` (case and control characters ignored).
+pub(crate) fn state_named(name: &str) -> Option<StateCode> {
+    let name = clean(name);
+    StateCode::all().find(|s| same(s.name(), &name))
+}
+
 /// The party's state by name; a name that is not an Indian state is left out and said so.
 fn party_state(extra: &[RawElement], dropped: &mut Vec<String>) -> Option<StateCode> {
     let name = extra_text(extra, "LEDSTATENAME").map(clean)?;
-    let found = StateCode::all().find(|s| same(s.name(), &name));
+    let found = state_named(&name);
     if found.is_none() {
         dropped.push(format!(
             "state '{name}' is not an Indian state; not imported"

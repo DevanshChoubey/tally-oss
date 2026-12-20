@@ -1066,7 +1066,10 @@ pub fn voucher_step(v: &TVoucher, books: &Books, id: VoucherId) -> Result<Vouche
     let invoice = node_flag(&label, &v.extra, "ISINVOICE")
         .map_err(|e| from_map(&label, &e))?
         .unwrap_or(false);
+    let supply = crate::supply::read_supply(&v.extra);
+    dropped.extend(supply.notes.iter().cloned());
     let mut extra = voucher_extra(v);
+    supply.consume(&mut extra);
     let number = match vt.numbering.method {
         // A Manual Override type takes a typed number, so the file's number is kept (round s38).
         NumberingMethod::Manual | NumberingMethod::AutomaticManualOverride => v.number.clone(),
@@ -1097,10 +1100,10 @@ pub fn voucher_step(v: &TVoucher, books: &Books, id: VoucherId) -> Result<Vouche
             status,
             mode,
             party,
-            place_of_supply: None,
-            reverse_charge: false,
-            reference: None,
-            reference_date: None,
+            place_of_supply: supply.place_of_supply,
+            reverse_charge: supply.reverse_charge,
+            reference: supply.reference,
+            reference_date: supply.reference_date,
             narration: v.narration.clone().unwrap_or_default().into(),
             ledger_lines: ledger_lines.into(),
             inventory_lines: stock.inventory.into(),

@@ -1330,6 +1330,12 @@ impl State {
             &ledger_of,
             self.next_batch.0,
         )?;
+        let supply = crate::supply::read_supply(&v.extra);
+        for note in &supply.notes {
+            self.warn(&label, note.clone());
+        }
+        let mut extra = voucher_extra(v);
+        supply.consume(&mut extra);
         self.register_guid(guid)?;
         let id = VoucherId(Self::id_for(
             &self.reuse,
@@ -1350,7 +1356,7 @@ impl State {
             type_id,
             number: v.number.clone().map(Into::into),
             rare: ledgerly_model::RareFields {
-                extra: voucher_extra(v).into(),
+                extra: extra.into(),
                 ..ledgerly_model::RareFields::EMPTY
             }
             .into(),
@@ -1358,10 +1364,10 @@ impl State {
             status,
             mode,
             party,
-            place_of_supply: None,
-            reverse_charge: false,
-            reference: None,
-            reference_date: None,
+            place_of_supply: supply.place_of_supply,
+            reverse_charge: supply.reverse_charge,
+            reference: supply.reference,
+            reference_date: supply.reference_date,
             narration: v.narration.clone().unwrap_or_default().into(),
             ledger_lines: ledger_lines.into(),
             inventory_lines: stock.inventory.into(),

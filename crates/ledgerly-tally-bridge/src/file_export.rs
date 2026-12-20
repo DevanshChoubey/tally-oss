@@ -31,8 +31,8 @@
 //! - inventory masters, cost categories and cost centres, and vouchers with inventory lines: the
 //!   S22 import does not read them yet, so a file holding them would not read back (pending);
 //! - party, bank and GST details of a ledger (and the tax details of a TDS, TCS or other duty ledger; a GST duty ledger is written with its head and rate), the cost-centre and bank allocations of a
-//!   voucher line, a bill's due date or credit days, and a voucher's GST block, supply and payment
-//!   dates, reference and place of supply: the import's form carries no field for them yet. The
+//!   voucher line, a bill's due date or credit days, and a voucher's GST block and its supply and
+//!   payment dates: the import's form carries no field for them yet. The
 //!   tax amounts themselves are on the ledger lines and are exported;
 //! - currency masters, the currency a ledger is kept in, and a voucher's amounts in a foreign
 //!   currency (round s26): the S22 import does not read them back yet; the base amounts are
@@ -265,12 +265,6 @@ fn voucher_details_lost(v: &Voucher) -> Vec<&'static str> {
     if v.rare.supply_date.is_some() || v.rare.payment_date.is_some() {
         lost.push("supply or payment date");
     }
-    if v.reference.is_some() || v.reference_date.is_some() {
-        lost.push("supplier reference");
-    }
-    if v.place_of_supply.is_some() || v.reverse_charge {
-        lost.push("place of supply or reverse charge");
-    }
     if !v.rare.forex.is_empty() {
         lost.push("amounts in a foreign currency (the base amounts are on the ledger lines)");
     }
@@ -380,16 +374,41 @@ fn voucher_out(books: &Books, v: &Voucher, left_out: &mut Vec<LeftOut>) -> Optio
         ],
         ledger_entries,
         inventory_entries: Vec::new(),
-        extra: vec![
-            node(
-                "ISINVOICE",
-                yes_no(v.mode == VoucherMode::AccountingInvoice),
-            ),
-            node("ISCANCELLED", flag(VoucherStatus::Cancelled)),
-            node("ISOPTIONAL", flag(VoucherStatus::Optional)),
-            node("ISPOSTDATED", flag(VoucherStatus::PostDated)),
-        ],
+        extra: voucher_flags(v, &flag),
     })
+}
+
+/// The voucher's flags, then its place of supply, reference, reference date and reverse-charge
+/// mark where it has them (round s79: the import reads these four back).
+fn voucher_flags(v: &Voucher, flag: &dyn Fn(VoucherStatus) -> &'static str) -> Vec<RawNode> {
+    let mut out = vec![
+        node(
+            "ISINVOICE",
+            yes_no(v.mode == VoucherMode::AccountingInvoice),
+        ),
+        node("ISCANCELLED", flag(VoucherStatus::Cancelled)),
+        node("ISOPTIONAL", flag(VoucherStatus::Optional)),
+        node("ISPOSTDATED", flag(VoucherStatus::PostDated)),
+    ];
+    if let Some(state) = v.place_of_supply {
+        out.push(node("PLACEOFSUPPLY", state.name()));
+    }
+    if let Some(reference) = &v.reference {
+        out.push(node("REFERENCE", reference));
+    }
+    if let Some(date) = v.reference_date {
+        let text = format!(
+            "{:04}{:02}{:02}",
+            date.year(),
+            u8::from(date.month()),
+            date.day()
+        );
+        out.push(node("REFERENCEDATE", &text));
+    }
+    if v.reverse_charge {
+        out.push(node("GSTOVRDNISREVCHARGEAPPL", "Yes"));
+    }
+    out
 }
 
 /// The masters and vouchers of `books` in the import form, and what was left out.

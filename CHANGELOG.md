@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Imported vouchers keep their place of supply** (round s79): the place of supply, supplier
+  invoice number, its date and the reverse-charge mark are read from an XML file and a live pull,
+  so an imported sale whose tax agrees is counted in GSTR-1 and GSTR-3B. A State name that is not
+  an Indian State leaves the field empty with a note. A pull again keeps what was set here. The
+  export writes the four fields back and no longer lists them as left out.
 - **Imported tax ledgers keep their type** (round s78): CGST, SGST, UTGST, IGST and cess ledgers
   from a masters file or a live pull keep their head and rate, so invoices can use them at once,
   and the export writes them back. A voucher whose tax differs from this program's figure is

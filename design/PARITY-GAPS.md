@@ -358,8 +358,20 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   the file has it, with a warning naming the head and both amounts. GSTR-1 lists a voucher with no
   stored GST block whose posted tax differs as a mismatch, and GSTR-3B names it and does not count
   it (`posted_tax.rs`); no difference is tolerated, because no source gives a tolerance.
-- **FIX** an imported voucher has no place of supply (`mapping.rs`, `file_import.rs`), so its GST
-  cannot be worked out and the GST returns list it instead of counting it.
+- **FIXED (round s79)** an imported voucher keeps its place of supply, supplier reference,
+  reference date and reverse-charge mark (`supply.rs`, read by the file import and the live pull;
+  the pull fetches them). Tags, read 2026-12-20: `PLACEOFSUPPLY`, `REFERENCE`, `REFERENCEDATE`
+  (github.com/Accounting-Companion/TallyConnector, `Models/Base/Voucher.cs`) and the voucher's
+  `GSTOvrdnIsRevChargeAppl` (<https://help.tallysolutions.com/what-are-the-changes-in-xml-tags/>,
+  read as the upper-cased tag with `Yes` / `No`; **pending** an observed capture). A State name is
+  read as a ledger's `LEDSTATENAME` is; one that is not an Indian State leaves the field empty,
+  with a note, and stays among the voucher's other tags. A missing tag leaves the field empty:
+  no public page read says what the other program takes when it is absent, so nothing is guessed
+  from the party. A pull again keeps a value set here and takes a missing one from the export.
+  A computable imported voucher (a sale whose tax agrees) now has its GST block stored and is
+  counted in GSTR-1 and GSTR-3B; a purchase under reverse charge, one as plain Dr/Cr lines and one
+  from a composition supplier stay unsupported in the tax computation and are named, never refused
+  at import.
 - **FIX** an imported TDS, TCS or other duty ledger is plain, with a note saying to set its type and
   role here: the import reads no nature of payment or role.
 - **NOT BUILT** a dated history of the item's or ledger's reverse-charge flag (whether the
@@ -2940,7 +2952,8 @@ lists), <https://help.tallysolutions.com/data-security-faq/> (the auditor's righ
 - **DELIBERATE** the XML export leaves out, and lists, what the S22 import cannot read back yet:
   inventory masters and vouchers with inventory lines, cost categories and centres, party, bank,
   TDS/TCS and GST details of ledgers, cost and bank allocations, bill due dates, and a voucher's GST
-  block, supply and payment dates, reference and place of supply. Whether the other program itself
+  block and supply and payment dates (round s79: the place of supply, reference, reference date and
+  reverse-charge mark are written and read back). Whether the other program itself
   accepts the files is `pending`: no capture backs the shape.
 - **DELIBERATE** read back through the import, a voucher of an automatically numbered type is
   numbered again by the receiving company and keeps the file's number in `VOUCHERNUMBER`, as the
