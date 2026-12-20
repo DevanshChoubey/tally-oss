@@ -3595,7 +3595,7 @@
    "kind": "error",
    "hash": "screen=stock-summary&state=item-refused",
    "title": "Stock summary, one item without a value",
-   "description": "A debit note returns goods of the first item at a rate other than their cost: its quantity is shown, its cost and value are not, with the reason, and the total that would include it is not shown. The other items show as usual."
+   "description": "A debit note returns goods of the first item at a rate other than their cost: its quantity is shown, its cost and value read Not shown, the note over the table gives the reason, and the total says Not shown with the item's name. The other items show as usual."
   },
   {
    "id": "stock-summary.provisional",

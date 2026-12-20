@@ -833,6 +833,21 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   without them. The godown and batch summaries still need every item. Mock state
   `stock-summary.item-refused`; the screen, the export and the command line show the engine's cells
   as they come. Hindi words for the new state are not added.
+- **BUILT (round s96, not built or tested locally)** the stock summary screen shows a refused item
+  as the mock does: "Not shown" in its cost and value cells (recognised by the engine's marker,
+  `ledgerly_api::STOCK_UNSHOWN`, the start of the `what` of every refused cell, never by the words
+  of the reason), "Not shown: no value for <items>" after the total's label (the first item and a
+  count when the names are long), and an amber note over the table with one sentence per item, the
+  engine's reason; when some items are provisional and others refused, both notes show. The screen
+  reader's name for the line, the CSV, the XLSX and the printed report keep the engine's full words
+  (the print wraps a cell over lines). The balance sheet, profit and loss, godown and batch
+  summaries show a whole-report refusal as the wrapped red note with the item and the entry, and
+  the command line prints it whole. The words are in the English and Hindi catalogues.
+- **NOT BUILT** (round s96) FIFO and last purchase cost with several returns: the readings of where
+  each return came from multiply, and past 2,500 combinations of purchases (two returns over about
+  50 purchases) the item is refused. FIFO with one return values every place it could have come
+  from in full. The godown and batch summaries still refuse as a whole when any item cannot be
+  valued; only the stock summary refuses item by item.
 - **NOT VERIFIED** (round s96) a credit note with items (a sales return) is valued as an inward at
   the note's amount; the sales-return page gives the quantity but not the value, so that value
   rests on an earlier choice and is the same open question. The two-way check was not applied to it:

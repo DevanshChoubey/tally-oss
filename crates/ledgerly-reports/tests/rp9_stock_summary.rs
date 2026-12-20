@@ -1405,3 +1405,27 @@ fn the_export_text_says_which_item_has_no_value() {
     assert!(csv.contains("Widget"), "{csv}");
     assert!(csv.contains("debit note DN/1"), "{csv}");
 }
+
+#[test]
+fn every_refused_cell_starts_with_the_marker_the_screen_looks_for() {
+    // provenance: derived (round s96). The screen tells a refused stock figure from any other
+    // cell by `UNSHOWN` at the start of its `what`: the value, rate and consumption cells of the
+    // refused item and the totals that include it all carry it.
+    let r = refused_beside_good(Vec::new());
+    let mut found = 0;
+    for cell in r
+        .rows
+        .iter()
+        .flat_map(|row| row.cells.iter())
+        .chain(&r.totals)
+    {
+        if let Cell::Unsupported(u) = cell {
+            assert!(
+                u.what.starts_with(ledgerly_reports::stock_summary::UNSHOWN),
+                "{u:?}"
+            );
+            found += 1;
+        }
+    }
+    assert!(found >= 4, "{found}");
+}

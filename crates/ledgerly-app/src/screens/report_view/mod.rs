@@ -51,6 +51,7 @@ mod mock;
 mod model;
 mod rcm_card;
 mod remote;
+mod stock_words;
 mod text;
 mod type_filter;
 mod voucher_view;
@@ -1808,6 +1809,31 @@ impl ReportViewScreen {
         ScreenAction::Stay
     }
 
+    /// The warning note over a stock summary whose items have no value, when some have none
+    /// (round s96): the engine's reason for each, as the mock's `stock-summary.item-refused`.
+    fn unshown_banner(&self, look: Look) -> Option<(String, String)> {
+        match look {
+            Look::Mock(mock::Mock::Stock | mock::Mock::Godowns | mock::Mock::Batches) => {
+                stock_words::banner(&self.report)
+            }
+            Look::Mock(
+                mock::Mock::ProfitLoss
+                | mock::Mock::Trial
+                | mock::Mock::Outstanding { .. }
+                | mock::Mock::Audit(_)
+                | mock::Mock::CostSummary
+                | mock::Mock::Cheques
+                | mock::Mock::Forex
+                | mock::Mock::ForexOutstanding { .. }
+                | mock::Mock::Ratios
+                | mock::Mock::Flow(_),
+            )
+            | Look::Generic
+            | Look::DayBook
+            | Look::BalanceSheet => None,
+        }
+    }
+
     /// The warning note a provisional stock puts over the figures of `look`, when it does.
     fn provisional_banner(&self, look: Look) -> Option<(String, String)> {
         match look {
@@ -1880,14 +1906,17 @@ impl ReportViewScreen {
             // index.html `plScreen` and `stockScreen`: a provisional stock puts a warning note
             // over the figures. The engine's reason (it names the item) is the note's text; the
             // marked lines say which figures depend on it.
-            let banner = self.provisional_banner(look);
+            let mut banners: Vec<(String, String)> =
+                self.provisional_banner(look).into_iter().collect();
+            banners.extend(self.unshown_banner(look));
             let drawn = egui::CentralPanel::default()
                 .frame(egui::Frame::NONE)
                 .show(ui, |ui| {
-                    if let Some((lead, rest)) = &banner {
+                    for (lead, rest) in &banners {
                         // Both banners carry the "Open stock items" button (index.html:1661
-                        // `plScreen`, index.html:2237 `stockScreen`).
-                        open_stock = draw_provisional_banner(ui, lead, rest, true);
+                        // `plScreen`, index.html:2237 `stockScreen`). A summary with some items
+                        // provisional and others refused tells both.
+                        open_stock |= draw_provisional_banner(ui, lead, rest, true);
                         ui.add_space(8.0);
                     }
                     if look == Look::Mock(mock::Mock::Audit(mock::AuditTab::Integrity)) {

@@ -122,6 +122,12 @@ pub fn stock_summary(
     stock_summary_by_item(books, params, valuations, &[])
 }
 
+/// The start of the `what` of every `Unsupported` cell of a stock summary: a value, a rate or a
+/// total the engine does not show. The screen recognises a refused stock figure by it
+/// (`ledgerly_api::STOCK_UNSHOWN`) and never by the words of the reason. A refusal of the whole
+/// report is an `Outcome::Unsupported`, not a cell, so it is not covered.
+pub const UNSHOWN: &str = "stock summary: ";
+
 /// An item whose value cannot be given at one date (round s96).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RefusedValuation {

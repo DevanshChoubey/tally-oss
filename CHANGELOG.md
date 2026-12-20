@@ -17,6 +17,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and the entry. Returns now try opening stock, take one pool reading under average cost, work with
   thousands of purchases, and refuse a place that holds the quantity but not the amount. Mock state
   `stock-summary.item-refused`.
+- **The stock summary screen draws a refused item in the mock's words** (round s96, not built or
+  tested locally): "Not shown" in its value cells and after the total's label ("Not shown: no value
+  for <items>"), with an amber note over the table giving the engine's reason for each item, beside
+  the provisional note when both apply. The words are in the English and Hindi catalogues.
 - **Item debit notes, cancelled and post-dated item vouchers no longer make every figure refuse**
   (round s96, not built or tested locally): a debit note with items (a purchase return) sends the
   goods back and takes their quantity out of stock; a debit note line with an amount and no quantity
