@@ -205,8 +205,8 @@ fn item(b: &Books, name: &str) -> StockItem {
         .clone()
 }
 
-fn rate(text: &str) -> Option<Rate> {
-    Some(Rate(text.parse::<Decimal>().unwrap()))
+fn rate(text: &str) -> Rate {
+    Rate(text.parse::<Decimal>().unwrap())
 }
 
 fn history(from: time::Date, taxability: Taxability, pct: Option<Rate>) -> GstHistory {
@@ -245,7 +245,7 @@ Nut,pcs,7318,,,,\n"
         vec![history(
             date!(2026 - 04 - 01),
             Taxability::Taxable,
-            rate("18")
+            Some(rate("18"))
         )]
     );
     assert!(!cement.reverse_charge);
@@ -255,7 +255,7 @@ Nut,pcs,7318,,,,\n"
         vec![history(
             date!(2026 - 10 - 01),
             Taxability::Taxable,
-            rate("5")
+            Some(rate("5"))
         )]
     );
     assert!(pipes.reverse_charge);
@@ -320,7 +320,10 @@ fn a_template_saved_before_the_gst_columns_still_loads_and_imports() {
             ),
             (&None, &None, &None, &None, &None)
         ),
-        other => panic!("{other:?}"),
+        SheetMapping::Masters(_)
+        | SheetMapping::Transactions(_)
+        | SheetMapping::Groups(_)
+        | SheetMapping::Inventory(_) => panic!("{:?}", t.mapping),
     }
     let (dir, mut api) = setup();
     let file = write(dir.path(), "o.csv", "Item,Unit\nPlain,pcs\n");

@@ -110,8 +110,8 @@ fn template() -> MappingTemplate {
 
 const HEAD: &str = "Name,Under,Taxability,Rate,HSN,Nature,RCM\n";
 
-fn rate(text: &str) -> Option<Rate> {
-    Some(Rate(text.parse::<Decimal>().unwrap()))
+fn rate(text: &str) -> Rate {
+    Rate(text.parse::<Decimal>().unwrap())
 }
 
 #[test]
@@ -139,13 +139,13 @@ Plain Sales,Sales Accounts,,,,,\n"
         Some(GstClassification {
             hsn: Some(Hsn::parse("9983").unwrap()),
             taxability: Taxability::Taxable,
-            rate_percent: rate("18"),
+            rate_percent: Some(rate("18")),
             nature: Some(NatureOfTransaction::ExportsLutBond),
             reverse_charge: false,
         })
     );
     let rent = ledger(&b, "Hire Charges").gst.unwrap();
-    assert_eq!(rent.rate_percent, rate("12.5"));
+    assert_eq!(rent.rate_percent, Some(rate("12.5")));
     assert!(rent.reverse_charge);
     assert_eq!(rent.nature, None);
     let exempt = ledger(&b, "Exempt Sales").gst.unwrap();
@@ -193,7 +193,10 @@ fn a_template_saved_before_the_gst_columns_still_loads_and_imports() {
     // derived: the old JSON has no gst key, so it loads as no GST columns.
     match &t.mapping {
         SheetMapping::Masters(c) => assert_eq!(c.gst, None),
-        other => panic!("{other:?}"),
+        SheetMapping::StockItems(_)
+        | SheetMapping::Transactions(_)
+        | SheetMapping::Groups(_)
+        | SheetMapping::Inventory(_) => panic!("{:?}", t.mapping),
     }
     let (dir, mut api) = setup();
     let file = write(dir.path(), "p.csv", "Name,Under\nPlain,Sales Accounts\n");

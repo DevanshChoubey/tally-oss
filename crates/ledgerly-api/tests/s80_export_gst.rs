@@ -62,8 +62,8 @@ fn clock() -> Clock {
     ))
 }
 
-fn rate(n: &str) -> Option<Rate> {
-    Some(Rate(n.parse::<Decimal>().unwrap()))
+fn rate(n: &str) -> Rate {
+    Rate(n.parse::<Decimal>().unwrap())
 }
 
 fn ledger(id: u64, name: &str, kind: ReservedGroup, gst: Option<GstClassification>) -> Ledger {
@@ -143,7 +143,7 @@ fn entry(from: time::Date, taxability: Taxability, pct: Option<Rate>) -> GstHist
 fn ledger_commands() -> Vec<Command> {
     let sales = ReservedGroup::SalesAccounts;
     let taxable = |rate_text, hsn, nature, rc| {
-        classification(Taxability::Taxable, rate(rate_text), hsn, nature, rc)
+        classification(Taxability::Taxable, Some(rate(rate_text)), hsn, nature, rc)
     };
     vec![
         Command::CreateLedger(ledger(
@@ -207,8 +207,8 @@ fn item_commands() -> Vec<Command> {
         1,
         "Widget",
         vec![
-            entry(date!(2025 - 04 - 01), Taxability::Taxable, rate("12")),
-            entry(date!(2026 - 04 - 01), Taxability::Taxable, rate("18")),
+            entry(date!(2025 - 04 - 01), Taxability::Taxable, Some(rate("12"))),
+            entry(date!(2026 - 04 - 01), Taxability::Taxable, Some(rate("18"))),
         ],
     );
     widget.hsn = Some(Hsn::parse("8471").unwrap());
@@ -224,7 +224,7 @@ fn item_commands() -> Vec<Command> {
         2,
         "Chemical",
         vec![
-            entry(date!(2025 - 04 - 01), Taxability::Taxable, rate("18")),
+            entry(date!(2025 - 04 - 01), Taxability::Taxable, Some(rate("18"))),
             entry(date!(2026 - 04 - 01), Taxability::Exempt, None),
         ],
     );
