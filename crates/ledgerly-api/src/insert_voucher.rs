@@ -289,9 +289,9 @@ impl Api {
     /// `None`): its type, party, narration, lines and GST block are kept; its number, its id, its
     /// import identity, the bank date of its bank lines and the bill references of its lines (a
     /// new reference named after the first voucher, a settlement of a bill) are not. An e-invoice
-    /// or e-way bill record belongs to the first voucher's id, so the copy has none. Save it with [`Api::add_voucher`]: it takes the number after the last
-    /// voucher of its type on or before its date. `Unsupported` for a
-    /// cancelled voucher, which has no lines.
+    /// or e-way bill record belongs to the first voucher's id, so the copy has none. Save it
+    /// with [`Api::add_voucher`]: it takes the number after the last voucher of its type on or
+    /// before its date. `Unsupported` for a cancelled voucher, which has no lines.
     ///
     /// # Errors
     /// [`ApiError::UnknownVoucher`] when `id` is not stored; [`ApiError::Stale`] or

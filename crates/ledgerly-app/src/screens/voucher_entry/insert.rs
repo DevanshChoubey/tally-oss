@@ -21,10 +21,10 @@ use ledgerly_model::{Books, Voucher};
 
 use super::alter::DraftSource;
 use super::state::{Notice, OpenError, VoucherEntryScreen};
-use crate::AppCtx;
 use crate::i18n::Tr;
 use crate::shell::submit::{self, CommandReply};
 use crate::worker::{ApiWorker, Poll, Ticket};
+use crate::{AppCtx, KeyHint};
 
 /// What the engine said about an insertion that is not written yet.
 pub(super) enum PreviewReply {
@@ -197,11 +197,6 @@ impl VoucherEntryScreen {
             .is_some_and(|i| i.previewing.is_some() || i.asking.is_some() || i.go.is_some())
     }
 
-    /// Whether the insertion question is on screen.
-    pub(super) fn insertion_asking(&self) -> bool {
-        self.insertion.as_ref().is_some_and(|i| i.asking.is_some())
-    }
-
     /// The question's words, for tests and captures: what the user is asked to accept.
     #[must_use]
     pub fn insertion_question(&self) -> Option<String> {
@@ -270,13 +265,17 @@ impl VoucherEntryScreen {
         ui.ctx().request_repaint();
     }
 
-    /// Whether the question on screen is the choice about a held number (an add that cannot move
-    /// the later vouchers), not the question about numbers that move.
-    pub(super) fn insertion_held(&self) -> bool {
-        self.insertion
-            .as_ref()
-            .and_then(|i| i.asking.as_ref())
-            .is_some_and(|(_, preview)| preview.held.is_some())
+    /// The keys of the question on screen, in the words of its two buttons; `None` when no
+    /// question is asked.
+    pub(super) fn insertion_keys(&self, tr: &Tr) -> Option<Vec<KeyHint>> {
+        let insertion = self.insertion.as_ref()?;
+        let (_, preview) = insertion.asking.as_ref()?;
+        let added = insertion.place == Place::Added;
+        let words = question_words(tr, added, preview.held.is_some());
+        Some(vec![
+            KeyHint::new("Enter", words.yes),
+            KeyHint::new("Esc", words.no),
+        ])
     }
 
     /// The insertion question, over the sheet: Enter inserts (or adds, or saves under the next
