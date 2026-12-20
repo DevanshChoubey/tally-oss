@@ -910,7 +910,7 @@ fn insertion_stopper(
 
 /// Inserts a new voucher `v` before the stored voucher `before` (round s102): the new voucher
 /// takes the number `before` has and the later ones of the same type, series and numbering period
-/// move up by one, when the type renumbers ([`crate::numbering::plan_insertion`]); under Retain
+/// move up by one, when the type renumbers (`numbering::plan_insertion`); under Retain
 /// Original Voucher No. it takes the next free number and no other number changes. One call, one
 /// list of events: the moved vouchers' alterations, highest number first, then the posting.
 ///
