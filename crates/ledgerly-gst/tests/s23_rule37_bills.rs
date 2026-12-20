@@ -292,7 +292,10 @@ fn a_bill_settled_by_a_debit_note_is_unsupported() {
         unpaid_invoice_from_bills(&p, SUPPLIER, [(BaseVoucherKind::DebitNote, &dn)], itc())
             .unwrap(),
     );
-    assert!(reason.contains("DebitNote"), "{reason}");
+    assert!(
+        reason.contains("voucher 2 is a debit note against this invoice"),
+        "{reason}"
+    );
 }
 
 #[test]
