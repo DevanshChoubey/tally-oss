@@ -53,8 +53,8 @@
 //!   and says those details "will be reported in section 4B.1 (ITC Reversed) instead of section
 //!   4D.1". A line
 //!   with no input tax (exempt, or a supplier who cannot charge tax) is in no row: a taxed one
-//!   makes table 4 `Unsupported`. 4(B)(2) is the Rule 37(1) reversal (the 180-day rule) of the period, worked out by
-//!   [`crate::rule37_period`] when [`build_gstr3b_with_cycle`] is given the filing frequency: para
+//!   makes table 4 `Unsupported`. 4(B)(2) is the Rule 37(1) reversal (the 180-day rule) of the
+//!   period, worked out by [`crate::rule37_period`] when [`build_gstr3b_with_cycle`] is given the filing frequency: para
 //!   4.3 C puts "rule 37 of CGST Rules (non-payment of consideration to supplier within 180
 //!   days)" in 4(B)(2) and lets the credit "be reclaimed in Table 4(A)(5)" and shown in 4(D)(1)
 //!   (read 2026-12-20, gstcouncil.gov.in). When 4(B)(2) cannot be worked out, or for s.16(2)(b)

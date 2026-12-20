@@ -610,6 +610,7 @@ impl GstScreen {
             notes.push(hint);
         }
         if let Outcome::Value(p) = &payment {
+            notes.extend(super::look::rule_37_payment_line(working, &self.tr));
             notes.extend(super::look::rule_86b_line(p.rule_86b, &self.tr));
             if p.credit_closing.is_some() {
                 notes.push(self.tr.t("gst.3b.closing_note"));

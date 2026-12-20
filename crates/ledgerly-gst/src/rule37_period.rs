@@ -120,7 +120,7 @@ fn both(why: &Outcome<()>) -> Rule37InPeriod {
 }
 
 /// The bills that cannot be worked out and could belong, as one refusal; `None` when none.
-fn blocked(what: &str, reasons: Vec<String>) -> Option<Unsupported> {
+fn blocked(what: &str, reasons: &[String]) -> Option<Unsupported> {
     if reasons.is_empty() {
         return None;
     }
@@ -157,7 +157,7 @@ fn reversed(
             }
         }
     }
-    Ok(match blocked("GSTR-3B table 4(B)(2)", reasons) {
+    Ok(match blocked("GSTR-3B table 4(B)(2)", &reasons) {
         Some(u) => Outcome::Unsupported(u),
         None => Outcome::Value(total),
     })
@@ -191,7 +191,7 @@ fn reclaimable(
             reasons.push(format!("voucher {}: {}", b.voucher.0, u.reason));
         }
     }
-    Ok(match blocked("Credit that can be reclaimed", reasons) {
+    Ok(match blocked("Credit that can be reclaimed", &reasons) {
         Some(u) => Outcome::Unsupported(u),
         None => Outcome::Value(total),
     })

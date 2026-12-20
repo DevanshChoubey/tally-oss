@@ -197,3 +197,14 @@ fn a_reversal_not_worked_out_has_no_row_and_4c_stays_before_it() {
         ))
     );
 }
+
+#[test]
+fn the_payment_says_when_its_credit_is_before_the_reversal() {
+    // The engine takes 4(B)(2) off the credit only when it is worked out
+    // (`Api::gstr3b_payment`, credit_for_set_off), so the payment says so when it is not.
+    let tr = ledgerly_app::i18n::Tr::default();
+    let refused = look::rule_37_payment_line(&with_table_4(refused()), &tr).unwrap();
+    assert!(refused.contains("before any Rule 37 reversal"), "{refused}");
+    let given = with_table_4(Outcome::Value(tax(300_000, 0, 0, 0)));
+    assert_eq!(look::rule_37_payment_line(&given, &tr), None);
+}

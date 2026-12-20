@@ -463,6 +463,19 @@ pub fn payment_note(payment: &Outcome<Gstr3bPayment>) -> Option<String> {
     }
 }
 
+/// The line saying the payment's credit is before any Rule 37 reversal, `None` when the engine
+/// worked table 4(B)(2) out and took it off.
+#[must_use]
+pub fn rule_37_payment_line(working: &Gstr3bWorking, tr: &Tr) -> Option<String> {
+    match &working.itc_table_4 {
+        Outcome::Value(ItcTable4 {
+            reversed_rule_37: Outcome::Value(_),
+            ..
+        }) => None,
+        Outcome::Value(_) | Outcome::Unsupported(_) => Some(tr.t("gst.3b.before_rule37")),
+    }
+}
+
 /// The line saying how Rule 86B stood for the month, `None` when the rule did not apply (the
 /// period is before it began, or the month's taxable sales are not over fifty lakh rupees).
 #[must_use]
