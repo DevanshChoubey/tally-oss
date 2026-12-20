@@ -27,7 +27,7 @@ fn ewb(cancelled: bool) -> EDocStatus {
             generated_at: datetime!(2026-10-05 15:20:00 +05:30),
             valid_until: Some(datetime!(2026-10-06 23:59:00 +05:30)),
             extensions: 0,
-            cancelled_at: cancelled.then(|| datetime!(2026-10-05 16:00:00 +05:30)),
+            cancelled_at: cancelled.then_some(datetime!(2026-10-05 16:00:00 +05:30)),
         }),
         ..EDocStatus::default()
     }
