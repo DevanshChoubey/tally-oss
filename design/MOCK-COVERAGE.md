@@ -225,6 +225,15 @@ the round's tests; their app captures and COMPARE scores are not taken yet (see 
 | A voucher that opens for display only, with the reason | balance-sheet.voucher (the Audit card says why) | covered |
 | Payment with two credit lines altered in double entry mode (PY/0305, round s34) | payment.alter-double-entry | covered (round s51: app capture, three themes, lock moved back to 1 Apr) |
 
+## Round s108 (2026-12-21): group companies
+
+Engine and API only; no screen and no mock state yet, so nothing here is covered.
+
+| App screen or state | Mock state | Status |
+|---|---|---|
+| Company picker: create, alter, delete and open a group company | (none yet) | not built |
+| Trial Balance, Balance Sheet and Profit & Loss A/c of the group, Alt+N Member Companies, the note that balances between members are not removed, a refusal naming a member | (none yet) | not built |
+
 ## Round s107 (2026-12-21): the e-invoice of a debit note on a customer
 
 Mock first, then the app; captured in light, dark and high contrast.

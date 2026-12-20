@@ -1625,9 +1625,37 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   `s58-seen-failing/`): `rp5_ledger.rs::monthly_group_ledgers_repeat_opening_debit_credit_and_closing_per_month`,
   `::monthly_group_ledgers_chain_and_agree_with_the_single_report`,
   `ledgerly-api/tests/s58_group_ledgers_columns.rs`.
-- **FIX** in the engine, the Auto Column choice Member Companies (the Balance Sheet page: "press
-  Alt+N and select Member Companies"), filters and other scenarios than Actual: each is Unsupported
-  with its reason.
+- **PARTLY FIXED (round s108, not built or tested locally; engine and API only, no screen yet)**
+  group companies and the Auto Column choice Member Companies on the Trial Balance, the Balance
+  Sheet and the Profit & Loss A/c (`ledgerly_reports::members`, `ledgerly_api::GroupCompany`).
+  Sources, read 2026-12-21: the group company page
+  (<https://help.tallysolutions.com/tally-prime/tally-company/group-company-tally/>): two or more
+  members with the same base currency symbol and formal name, "uniform ledger accounts and
+  masters" advised, members added or removed on alteration (never fewer than two), changes
+  "effective only after you reload", deleting the group "does not delete the member companies",
+  reports consolidate "without affecting their individual transactions", Alt+N Member Companies
+  compares the members; the Balance Sheet page (<https://help.tallysolutions.com/balance-sheet-tally/>):
+  "compare the Balance Sheet of your Group company along with its member companies"; the older
+  product's page (<https://help.tallysolutions.com/docs/te9rel53/Maintaining_Company_Data/Maintaining_Group_Company/Creating_and_Altering_Group_Company.htm>):
+  "Entering a transaction is possible only in the member companies, and not group company". Not
+  readable: the Profit & Loss page at `/profit-and-loss-tally/` (404), the vendor's consolidation
+  article (403). The Trial Balance page says nothing of groups. The pages are silent on ledgers of
+  one name in two members, on balances between members, on financial years and on closing stock;
+  ours: rows are matched by kind and the names from the top row down (a ledger of one name under
+  different groups stays two rows; two rows with one place in a member refuse), balances between
+  members are NOT removed (said on every group report), the group holds no books (no voucher,
+  master or return), a company here has no base currency of its own so members cannot differ in
+  it, each member is opened for reading only at every report (so nothing is stale) and each
+  member's own figures are summed (closing stock included), the dates must not precede the group's
+  start or a member's books, and a member that is missing, password-protected, newer, damaged, in
+  need of the upgrade on open or under security control (a group cannot sign in) refuses the report
+  naming it. The Profit & Loss A/c's two totals are worked from the members' totals when one makes
+  a profit and another a loss. Print of a group report is refused in words; export is CSV and
+  XLSX. NOT DONE: the screens (create, alter, delete and open from the company picker, the three
+  reports, Alt+N), their mock states and captures, Hindi, and the key-driven screen tests.
+  Tests: `ledgerly-reports/tests/s108_members.rs`, `ledgerly-api/tests/s108_group_company.rs`.
+- **FIX** in the engine, filters and other scenarios than Actual: each is Unsupported with its
+  reason.
 - **FIXED (round s101, not built or tested locally)** the Auto Column choice Stock Valuation Methods
   on the Profit & Loss A/c and the Balance Sheet (mock `profit-and-loss.methods`,
   `profit-and-loss.methods-refused`, `balance-sheet.methods`). Sources, read 2026-12-20: the Balance
