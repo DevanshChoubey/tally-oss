@@ -200,7 +200,8 @@ impl Api {
         Ok(Outcome::Value(()))
     }
 
-    /// The e-invoice report of sales invoices, credit notes and customer debit notes dated `from` to `to`.
+    /// The e-invoice report of sales invoices, credit notes and customer debit notes dated `from`
+    /// to `to`.
     ///
     /// `Unsupported` when no applicable-from date is set.
     ///
@@ -281,7 +282,8 @@ fn parse_iso(text: &str) -> Option<Date> {
     Date::parse(text.trim(), &format).ok()
 }
 
-/// Whether voucher `v` (a sale, credit note or customer debit note) is a document e-invoicing covers on its date.
+/// Whether voucher `v` (a sale, credit note or customer debit note) is a document e-invoicing
+/// covers on its date.
 pub(crate) fn in_einvoice_scope(books: &Books, v: &Voucher) -> bool {
     in_scope(case_of(books, v), v.date).is_ok()
 }

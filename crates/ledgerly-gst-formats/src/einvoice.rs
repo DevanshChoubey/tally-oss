@@ -748,7 +748,7 @@ fn validate_ewb_block(w: &EwbDetails, errs: &mut Vec<FormatError>) {
     }
 }
 
-fn validate_item(idx: usize, it: &EInvItem, errs: &mut Vec<FormatError>) {
+fn validate_item(idx: usize, it: &EInvItem, doc_type: DocType, errs: &mut Vec<FormatError>) {
     let name = |f: &str| format!("ItemList[{idx}].{f}");
     check_opt_len(errs, &name("PrdDesc"), it.description.as_deref(), 3, 300);
     check_opt_len(errs, &name("Unit"), it.unit.as_deref(), 3, 8);
@@ -770,7 +770,7 @@ fn validate_item(idx: usize, it: &EInvItem, errs: &mut Vec<FormatError>) {
         errs.push(field_err(&name("GstRt"), "must not exceed 100"));
     }
     validate_item_amounts(idx, it, errs);
-    validate_gross_amount(idx, it, errs);
+    validate_gross_amount(idx, it, doc_type, errs);
 }
 
 /// Whether `found` (whole paise) is `exact` (paise, exact in decimal) rounded to whole paise by
@@ -782,10 +782,21 @@ fn within_paise_rounding(found: Paise, exact: Decimal) -> bool {
 
 /// `TotAmt` is `Qty x UnitPrice` (rupees, stated in paise). The product is exact, so only a
 /// whole-paise rounding of it is acceptable.
-fn validate_gross_amount(idx: usize, it: &EInvItem, errs: &mut Vec<FormatError>) {
+///
+/// A debit note's price-rise line, with quantity and unit price both zero, is exempt: the amount
+/// is the increase alone. Every other document and line keeps the check.
+fn validate_gross_amount(
+    idx: usize,
+    it: &EInvItem,
+    doc_type: DocType,
+    errs: &mut Vec<FormatError>,
+) {
     let Some(qty) = it.quantity else {
         return;
     };
+    if doc_type == DocType::DebitNote && qty.is_zero() && it.unit_price.is_zero() {
+        return;
+    }
     let name = format!("ItemList[{idx}].TotAmt");
     let exact = qty
         .checked_mul(it.unit_price)
@@ -1047,7 +1058,7 @@ pub fn validate_einvoice(e: &EInvoice) -> Result<(), Vec<FormatError>> {
         ));
     }
     for (idx, it) in e.items.iter().enumerate() {
-        validate_item(idx, it, &mut errs);
+        validate_item(idx, it, e.doc_type, &mut errs);
         validate_item_tax(e, idx, it, &mut errs);
     }
     validate_tax_kind(e, &mut errs);

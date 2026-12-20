@@ -603,7 +603,8 @@ fn voucher_of_row(books: &Books, doc_type: &str, doc_no: &str) -> Result<Voucher
 
 impl Api {
     /// The saved, not cancelled sales invoice (`doc_type` `INV`), credit note (`CRN`) or debit
-    /// note raised on a customer (`DBN`) numbered `number`; `Unsupported` when there is none or more than one.
+    /// note raised on a customer (`DBN`) numbered `number`; `Unsupported` when there is none or
+    /// more than one.
     ///
     /// # Errors
     /// [`ApiError::Store`] and [`ApiError::Stale`].
@@ -889,7 +890,8 @@ impl Api {
                 "; raise a credit note against the invoice instead"
             };
             return Ok(Err(format!(
-                "the IRP cancels an IRN only within 24 hours of its generation (Ack Date {}){advice}",
+                "the IRP cancels an IRN only within 24 hours of its generation \
+                 (Ack Date {}){advice}",
                 irn.ack_at
             )));
         }

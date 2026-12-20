@@ -321,3 +321,46 @@ fn a_b2b_invoice_with_an_unregistered_supplier_is_refused() {
     e.seller.gstin = None;
     assert!(invalid_fields(&e).contains(&"SellerDtls.Gstin".to_owned()));
 }
+
+/// The credit note's item as a price-rise line: quantity 0, unit price 0, `TotAmt` the increase.
+fn price_rise(doc_type: DocType) -> EInvoice {
+    let mut e = credit_note();
+    e.doc_type = doc_type;
+    for line in &mut e.items {
+        line.quantity = Some(Decimal::ZERO);
+        line.unit_price = Decimal::ZERO;
+    }
+    e
+}
+
+// provenance: derived (round s107; the schema page, read 2026-12-21: `Qty` has a minimum of 0,
+// and the check of the gross amount against quantity and unit price "has been withdrawn"): a debit
+// note's line with quantity 0 and unit price 0 and `TotAmt` Rs 1,000.00 passes, and writes
+// `Qty` 0 and `UnitPrice` 0.
+#[test]
+fn a_debit_note_price_rise_line_with_zero_quantity_and_price_is_valid() {
+    let e = price_rise(DocType::DebitNote);
+    assert_eq!(invalid_fields(&e), Vec::<String>::new());
+    let v = json(&e);
+    assert_eq!(v["DocDtls"]["Typ"], "DBN");
+    assert_eq!(v["ItemList"][0]["Qty"], 0.0);
+    assert_eq!(v["ItemList"][0]["UnitPrice"], 0.0);
+    assert_eq!(v["ItemList"][0]["TotAmt"], 1000.0);
+}
+
+// provenance: derived: the same line on an invoice or a credit note keeps the check, so TotAmt
+// 1,000.00 against 0 x 0 = 0 is refused; a debit note with only one of the two zero is also
+// refused (10 x 0 = 0, and 0 x 100 = 0, are not 1,000.00).
+#[test]
+fn the_same_line_on_other_documents_or_with_one_zero_is_still_refused() {
+    for doc_type in [DocType::Invoice, DocType::CreditNote] {
+        let e = price_rise(doc_type);
+        assert_eq!(invalid_fields(&e), vec!["ItemList[0].TotAmt".to_owned()]);
+    }
+    let mut e = price_rise(DocType::DebitNote);
+    e.items[0].quantity = Some(Decimal::from(10));
+    assert_eq!(invalid_fields(&e), vec!["ItemList[0].TotAmt".to_owned()]);
+    let mut e = price_rise(DocType::DebitNote);
+    e.items[0].unit_price = Decimal::from(100);
+    assert_eq!(invalid_fields(&e), vec!["ItemList[0].TotAmt".to_owned()]);
+}

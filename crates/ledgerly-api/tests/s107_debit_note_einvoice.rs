@@ -9,7 +9,8 @@
 //! * "Quantity and Unit Quantity Code are mandatory for Goods and optional for Services", and the
 //!   check of the gross amount against quantity times unit price is withdrawn, so a price-rise
 //!   line of a service carries no `Qty` and `Unit`, `UnitPrice` 0 and `TotAmt` equal to the
-//!   taxable value, and a price-rise line of goods is refused;
+//!   taxable value, and a price-rise line of goods carries `Qty` 0 (the minimum), its UQC in `Unit`,
+//!   `UnitPrice` 0 and the same `TotAmt` (the portal's own acceptance is not observed);
 //! * an IRN is cancelled within 24 hours of its generation.
 //!
 //! The working by hand. The sale `INV/0001` of 5 October 2026 is 10 Widgets for Rs 10,000.00. The
@@ -134,9 +135,18 @@ fn why<T: std::fmt::Debug>(out: Result<Outcome<T>, ledgerly_api::ApiError>) -> S
     }
 }
 
-/// The JSON of the Repair note: `buyer` is the buyer block's name, GSTIN, place of supply, and
+/// The JSON of the price-rise note: `line` is the item's description, `IsServc`, code and the
+/// `Qty` and `Unit` text (empty for a service); `buyer` is the buyer block's name, GSTIN, place of supply, and
 /// `tax` the heads (IGST, CGST, SGST) as written.
-fn expected(buyer: (&str, &str, &str), tax: (&str, &str, &str)) -> String {
+/// The Repair service's line: no `Qty` and no `Unit`.
+const REPAIR: (&str, &str, &str, &str) = ("Repair", "Y", "9987", "");
+
+fn expected(
+    line: (&str, &str, &str, &str),
+    buyer: (&str, &str, &str),
+    tax: (&str, &str, &str),
+) -> String {
+    let (desc, servc, hsn, qty_unit) = line;
     let (name, gstin, pos) = buyer;
     let (igst, cgst, sgst) = tax;
     let seller = gstin_of(COMPANY);
@@ -146,7 +156,7 @@ fn expected(buyer: (&str, &str, &str), tax: (&str, &str, &str)) -> String {
             r#""DocDtls":{{"Typ":"DBN","No":"DN/0001","Dt":"10/11/2026"}},"#,
             r#""SellerDtls":{{"Gstin":"{seller}","LglNm":"Test Traders","Addr1":"12 Test Road","Addr2":"Industrial Area","Loc":"Mysuru","Pin":570001,"Stcd":"29"}},"#,
             r#""BuyerDtls":{{"Gstin":"{gstin}","LglNm":"{name}","Pos":"{pos}","Addr1":"7 Buyer Lane","Loc":"Bengaluru","Pin":560001,"Stcd":"{pos}"}},"#,
-            r#""ItemList":[{{"SlNo":"1","PrdDesc":"Repair","IsServc":"Y","HsnCd":"9987","UnitPrice":0,"TotAmt":1000.00,"AssAmt":1000.00,"GstRt":18,"IgstAmt":{igst},"CgstAmt":{cgst},"SgstAmt":{sgst},"TotItemVal":1180.00}}],"#,
+            r#""ItemList":[{{"SlNo":"1","PrdDesc":"{desc}","IsServc":"{servc}","HsnCd":"{hsn}",{qty_unit}"UnitPrice":0,"TotAmt":1000.00,"AssAmt":1000.00,"GstRt":18,"IgstAmt":{igst},"CgstAmt":{cgst},"SgstAmt":{sgst},"TotItemVal":1180.00}}],"#,
             r#""ValDtls":{{"AssVal":1000.00,"CgstVal":{cgst},"SgstVal":{sgst},"IgstVal":{igst},"RndOffAmt":0.00,"TotInvVal":1180.00}},"#,
             r#""RefDtls":{{"PrecDocDtls":[{{"InvNo":"INV/0001","InvDt":"05/10/2026"}}]}}}}"#,
         ),
@@ -155,6 +165,10 @@ fn expected(buyer: (&str, &str, &str), tax: (&str, &str, &str)) -> String {
         name = name,
         pos = pos,
         igst = igst,
+        desc = desc,
+        servc = servc,
+        hsn = hsn,
+        qty_unit = qty_unit,
         cgst = cgst,
         sgst = sgst,
     )
@@ -193,40 +207,42 @@ fn an_inter_state_note_is_the_whole_dbn_json() {
     );
 }
 
-// derived: a note with a quantity is written as an invoice line is: 2 Widgets at 500.00 =
-// 1,000.00, the unit code PCS, tax 90.00 and 90.00.
+// derived: the price rise of the Widget (HSN 8501, goods) is 1,000.00 taxable at 18 per cent:
+// CGST 90.00 and SGST 90.00, item value 1,180.00. Qty and Unit are mandatory for goods and Qty
+// has a minimum of 0, so the line is written with Qty 0, the unit code PCS (the unit's UQC),
+// UnitPrice 0 and TotAmt 1,000.00.
 #[test]
-fn a_note_with_a_quantity_writes_it_and_the_unit() {
-    let (_dir, mut api) = filed(KA_BUYER, 29);
-    let draft = note_with(KA_BUYER, 29, items(2, 100_000, SALES));
-    let note = post(&mut api, "DN/0001", draft);
-    let json = ok(api.einvoice_json(note.id));
-    let v: serde_json::Value = serde_json::from_str(&json).unwrap();
-    assert_eq!(v["DocDtls"]["Typ"], "DBN");
-    assert_eq!(v["ItemList"][0]["Qty"], 2.0);
-    assert_eq!(v["ItemList"][0]["Unit"], "PCS");
-    assert_eq!(v["ItemList"][0]["UnitPrice"], 500.0);
-    assert_eq!(v["ItemList"][0]["TotAmt"], 1000.0);
-    assert_eq!(v["ValDtls"]["TotInvVal"], 1180.0);
-}
-
-// derived: Qty and Unit are mandatory for goods, and no page read says a zero is taken, so a
-// price rise of the Widget (HSN 8501, goods) is refused naming the note and what is missing.
-#[test]
-fn a_price_rise_of_goods_is_refused_naming_the_note() {
+fn a_price_rise_of_goods_is_the_whole_json_with_quantity_zero() {
     let (_dir, mut api) = filed(KA_BUYER, 29);
     let note = post(
         &mut api,
         "DN/0001",
         note_with(KA_BUYER, 29, rise_lines(s23_fixture::ITEM, 100_000)),
     );
-    let reason = why(api.einvoice_json(note.id));
-    assert!(reason.contains("debit note DN/0001"), "{reason}");
-    assert!(reason.contains("Widget"), "{reason}");
-    assert!(
-        reason.contains("needs a quantity and a unit for goods"),
-        "{reason}"
+    let json = ok(api.einvoice_json(note.id));
+    let buyer = gstin_of(KA_BUYER_GSTIN);
+    assert_eq!(
+        json,
+        expected(
+            ("Widget", "N", "8501", r#""Qty":0,"Unit":"PCS","#),
+            ("Ka Buyer", buyer.as_str(), "29"),
+            ("0.00", "90.00", "90.00")
+        )
     );
+}
+
+// derived: a debit note moves no stock, so a quantity on it is refused when it is saved (the
+// validation's words), and the e-invoice never meets one.
+#[test]
+fn a_quantity_on_the_note_is_refused_at_saving() {
+    let (_dir, mut api) = filed(KA_BUYER, 29);
+    let mut draft = note_with(KA_BUYER, 29, items(2, 100_000, SALES));
+    let built = ok(api.invoice_gst(&draft));
+    draft.ledger_lines = built.ledger_lines.into();
+    draft.gst = Some(Box::new(built.stored));
+    draft.number = Some("DN/0001".into());
+    let out = api.execute(Command::PostVoucher(draft));
+    assert!(format!("{out:?}").contains("moves no stock"), "{out:?}");
 }
 
 /// A party ledger `id` of `registration`, with the Karnataka buyer's address.

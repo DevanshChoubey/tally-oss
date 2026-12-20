@@ -12,14 +12,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **E-invoice for a debit note raised on a customer** (round s107, not built or tested locally):
   the saved note maps to the IRP's JSON with document type DBN, the invoice it raises as the
   preceding document and positive amounts; a price rise of a service is written with no quantity
-  or unit, and one of goods is refused naming the note, as are an SEZ, overseas, reverse-charge,
-  e-commerce, deemed-export or exempt note. The IRP's answer is recorded (also from a bulk result
+  or unit, and one of goods with quantity 0 and its unit code, as the schema asks (the portal's
+  own acceptance is not observed); an SEZ, overseas, reverse-charge, e-commerce, deemed-export or
+  exempt note is refused naming the note. The e-invoice report's subtitle names debit notes. The IRP's answer is recorded (also from a bulk result
   file), prints on the note, and the IRN is cancelled within 24 hours as an invoice's; the
   e-invoice report lists the note as DBN, the bulk export writes it, and `ledgerly edoc einvoice
   --debit-note` finds it. An e-way bill for a debit note is refused, as no goods move. A debit note
   to a supplier stays refused. Mock states `balance-sheet.voucher-debit-irn`,
   `balance-sheet.voucher-debit-irn-recorded`, `balance-sheet.voucher-debit-ewb-refused`,
-  `balance-sheet.voucher-debit-goods`, `einvoice.debit-note` and their Hindi pair.
+  `balance-sheet.voucher-debit-goods` (the goods note exported), `einvoice.debit-note` and their Hindi pair.
 - **Stock Summary by stock valuation method** (round s106, not built or tested locally): Alt+N on
   the Stock Summary offers Stock Valuation Methods, which adds a column of the closing value under
   FIFO, Average Cost and Last Purchase Cost after the report as it stands, for each item, each

@@ -19,7 +19,8 @@
 //! `Qty` is optional and "mandatory for Goods and optional for Services", and the check of
 //! `TotAmt` against quantity times unit price is withdrawn there, so a service line is written
 //! with no `Qty` and `Unit`, `UnitPrice` 0 and `TotAmt` equal to the taxable value. A goods line
-//! with no quantity is refused: no page read says the portal takes a zero quantity for goods.
+//! is written with `Qty` 0 (the schema's minimum), its unit code in `Unit` (mandatory for goods),
+//! `UnitPrice` 0 and the same `TotAmt`. The portal's own acceptance of either is not observed.
 //! An export, SEZ, deemed export, reverse-charge or e-commerce operator note is refused, as no
 //! source read settles them. An e-way bill for a debit note is refused: no goods move.
 //!
@@ -961,16 +962,9 @@ fn item_of(
     let is_service = hsn.as_str().starts_with("99");
     // A price-rise line of a debit note has no quantity and no rate, an amount only.
     let price_rise = v.rare.customer_debit_note && inv.qty.0.is_zero() && inv.rate.0.is_zero();
-    if price_rise && !is_service {
-        return Err(format!(
-            "{} raises the price of item {}, which is goods, with no quantity; the e-invoice \
-             needs a quantity and a unit for goods, and no source read says a zero quantity is \
-             taken. Put the quantity on the line, or report it on the portal",
-            note_name(v),
-            item.name
-        ));
-    }
-    let unit = if price_rise {
+    // A price-rise line of a service has no quantity or unit (optional for services); one of
+    // goods has quantity 0 and its unit code (mandatory for goods).
+    let unit = if price_rise && is_service {
         None
     } else {
         Some(
@@ -1018,7 +1012,7 @@ fn item_of(
         description: Some(item.name.clone()),
         is_service,
         hsn,
-        quantity: (!price_rise).then_some(inv.qty.0),
+        quantity: (!(price_rise && is_service)).then_some(inv.qty.0),
         free_quantity: None,
         unit,
         unit_price: inv.rate.0,

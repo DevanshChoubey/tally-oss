@@ -3921,16 +3921,19 @@ Open, with the reason:
   Code are mandatory for Goods and optional for Services"; the gross amount against quantity times
   price check withdrawn; `UnitPrice` required) and the cancel page
   <https://einv-apisandbox.nic.in/version1.03/cancel-irn.html> (24 hours; not with an active e-way
-  bill). The price-rise line (no quantity, no rate) of a SERVICE is written with no `Qty` and
-  `Unit`, `UnitPrice` 0 and `TotAmt` equal to the taxable value. **NOT BUILT, REFUSED naming the
-  note** the price rise of GOODS (no page read says the portal takes a zero quantity), an SEZ,
+  bill; "Each item should have valid Unit Quantity Code ... in case of goods"). The price-rise
+  line (no quantity, no rate) of a SERVICE is written with no `Qty` and `Unit`, `UnitPrice` 0 and
+  `TotAmt` equal to the taxable value; one of GOODS with `Qty` 0 (the schema's minimum), the
+  unit's code in `Unit`, `UnitPrice` 0 and the same `TotAmt` (the format check of `TotAmt` against
+  `Qty` x `UnitPrice` is skipped for a debit note line with both zero and kept everywhere else); a
+  goods unit with no code is refused. A quantity on the note is refused when it is saved (a price
+  rise moves no stock). **NOT BUILT, REFUSED naming the note** an SEZ,
   overseas, reverse-charge, e-commerce operator, deemed export, exempt, nil-rated, non-GST or
   advance line, and an e-way bill (no goods move). A debit note to a supplier is still refused as
-  the purchase-side document. **NOT VERIFIED** the portal's own reading of a note with no
-  quantity or unit price; **NOT READ** the portal FAQ page on credit and debit notes (the
+  the purchase-side document. **NOT VERIFIED** the portal's own acceptance of a line with
+  no quantity (service) or quantity 0 (goods) and unit price 0, which was not observed; **NOT READ** the portal FAQ page on credit and debit notes (the
   addresses tried answered 404), the reporting time limit for notes, and the product's help page
-  on a debit note's e-invoice (none found). The e-invoice report's subtitle still says sales
-  invoices and credit notes.
+  on a debit note's e-invoice (none found). The e-invoice report's subtitle names debit notes.
 - **DELIBERATE** export and SEZ e-invoices take their supply type from voucher tax's line
   classification and the IGST Act s.16(3) choice (`gst_supply_option`): EXPWP, EXPWOP, SEZWP,
   SEZWOP; a voucher whose lines classify differently is refused. A direct export's buyer is URP

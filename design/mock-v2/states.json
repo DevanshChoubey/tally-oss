@@ -1114,10 +1114,10 @@
   },
   {
    "id": "balance-sheet.voucher-debit-goods",
-   "kind": "validation-error",
+   "kind": "happy",
    "hash": "screen=balance-sheet&state=voucher-debit-goods&g=debtors&l=sgt&v=DN/0002",
-   "title": "Debit note on a customer, price rise of goods refused",
-   "description": "A price rise of goods has no quantity, and the e-invoice needs a quantity and a unit for goods: Ctrl+E is refused, naming the note and what to do."
+   "title": "Debit note on a customer, price rise of goods, e-invoice exported",
+   "description": "A price rise of goods has no quantity: Ctrl+E wrote its e-invoice JSON with Qty 0 and the unit code, as the schema asks for goods; a note says where. Upload is done by the user on the government portal."
   },
   {
    "id": "hi.balance-sheet.voucher-debit-irn-recorded",
@@ -1131,7 +1131,7 @@
    "kind": "happy",
    "hash": "screen=einvoice&state=debit-note",
    "title": "e-Invoice report with debit notes",
-   "description": "A debit note raised on a customer is a DBN row: DN/0001 is pending, and DN/0002, a price rise of goods, is under Missing/Invalid Information with its reason."
+   "description": "A debit note raised on a customer is a DBN row: DN/0001, a price rise of a service, and DN/0002, a price rise of goods, are both pending."
   },
   {
    "id": "hi.einvoice.debit-note",
@@ -1278,7 +1278,7 @@
    "kind": "happy",
    "hash": "screen=einvoice&state=default",
    "title": "e-Invoice report",
-   "description": "The period's sales invoices and credit notes in e-invoicing scope, by section: missing information, pending, mismatch with QR code, IRN generated, IRN cancelled; the company's e-invoicing date and UPI address beside them."
+   "description": "The period's sales invoices, credit notes and debit notes in e-invoicing scope, by section: missing information, pending, mismatch with QR code, IRN generated, IRN cancelled; the company's e-invoicing date and UPI address beside them."
   },
   {
    "id": "einvoice.not-set",
