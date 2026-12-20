@@ -29,9 +29,10 @@ use ledgerly_core::{
 };
 use ledgerly_gst::GstError;
 use ledgerly_gst::gstr1::{Bucket, BucketedVoucher, HsnSplit, build_gstr1, build_gstr1_hsn_split};
+use ledgerly_gst::gstr3b::build_gstr3b;
 use ledgerly_gst::pack::{RulePack, load_pack};
 use ledgerly_gst_formats::gstr1::{
-    B2bInvoiceType, CdnurType, DocRange, DocType, Gstr1, ItemTax, NoteKind,
+    B2bInvoiceType, CdnurType, DocRange, DocType, Gstr1, ItemTax, NoteKind, gstr1_to_json,
 };
 use ledgerly_model::{
     Address, BaseVoucherKind, Books, Company, EntityKind, Features, GstClassification, GstHistory,
@@ -1140,11 +1141,12 @@ fn table_12_puts_sez_supplies_in_the_b2b_tab_and_exports_in_the_b2c_tab() {
 }
 
 #[test]
-fn zero_rated_credit_notes_and_uin_sales_need_correction() {
-    // provenance: derived. A credit note on an export goes to CDNUR with an export type and one
-    // on an SEZ supply to CDNR with its invoice type, which the note does not carry; a UIN holder
+fn an_sez_credit_note_naming_no_invoice_and_uin_sales_need_correction() {
+    // provenance: derived. Round s82 builds a credit note on an SEZ supply (see the s82 tests
+    // below), but only through the invoice it corrects, found by the note's reference: this note
+    // names none, so its invoice type is not known and it is listed, never placed. A UIN holder
     // is reported by its UIN, which the party ledger cannot hold (its GSTIN field checks a PAN
-    // shape). Each is listed, never placed.
+    // shape): also listed.
     let mut sez_note = voucher(2, CREDIT_NOTE, "CN-1", SEZ_UNIT, GUJARAT);
     sez_note.inventory_lines = vec![inv_line(100_000)].into();
     sez_note.rare.extra.insert(
@@ -1156,7 +1158,7 @@ fn zero_rated_credit_notes_and_uin_sales_need_correction() {
         sale(3, "INV-3", UIN_HOLDER, KARNATAKA, &[1_000_000]),
     ]);
     let (r, buckets) = build(&b, &full_pack());
-    assert_needs_correction(&buckets, 2, "credit note");
+    assert_needs_correction(&buckets, 2, "names no original invoice");
     assert_needs_correction(&buckets, 3, "UIN");
     assert!(r.b2b.is_empty() && r.cdnr.is_empty() && r.exp.is_empty());
 }
@@ -1540,4 +1542,294 @@ fn a_credit_note_to_a_uin_holder_is_refused() {
     let (r, buckets) = build(&b, &full_pack());
     assert_needs_correction(&buckets, 2, "UIN holder");
     assert!(r.cdnr.is_empty() && r.b2b.is_empty());
+}
+
+// ---------------------------------------------------------------------------------------------
+// Round s82: credit notes on supplies to an SEZ and on exports
+//
+// Sources, read 2026-12-20:
+// * GSTN manual "Creation of Outward Supplies Return in GSTR-1"
+//   (https://tutorial.gst.gov.in/userguide/returns/Creation_of_Outward_Supplies_Return_in_GSTR-1.htm),
+//   Table 9B: a note to a registered recipient is a CDNR note with the checkboxes "Deemed Exports",
+//   "SEZ Supplies with payment" and "SEZ supplies without payment" (section 6.4); a note to an
+//   unregistered recipient has a Type of B2CL, "exports without payment" or "exports with payment"
+//   (section 7.4), and for an export type the place of supply is not shown (section 7.9).
+// * GSTR-3B help FAQ 6 (https://tutorial.gst.gov.in/userguide/returns/GSTR3B.htm): table 3.1(b)
+//   is filled from tables 6A and 6B and the notes "pertaining to invoices declared in
+//   Table-6A,6B" of table 9B.
+// * The nature of a note is the nature of the invoice it corrects, found through the note's
+//   reference (CGST Rules rule 53(1A)); the party alone does not say it.
+// All sales below are 18 percent inter-State: IGST is 18 percent of the taxable value, none under
+// LUT.
+
+/// A sale of `amount` paise to `party` under `option`.
+fn zr_sale(id: u64, number: &str, party: LedgerId, amount: i64, option: &str) -> Voucher {
+    let mut v = zero_rated_sale(id, number, party, option);
+    v.inventory_lines = vec![inv_line(amount)].into();
+    v
+}
+
+/// A credit note of `amount` paise to `party` under `option`, naming `reference`.
+fn zr_note(
+    id: u64,
+    number: &str,
+    party: LedgerId,
+    amount: i64,
+    option: &str,
+    reference: Option<&str>,
+) -> Voucher {
+    let mut n = voucher(id, CREDIT_NOTE, number, party, GUJARAT);
+    if party == OVERSEAS {
+        n.place_of_supply = None;
+    }
+    n.inventory_lines = vec![inv_line(amount)].into();
+    n.rare.extra.insert(
+        ledgerly_gst::classify::SUPPLY_OPTION_KEY.to_owned(),
+        option.to_owned(),
+    );
+    n.reference = reference.map(Into::into);
+    n
+}
+
+#[test]
+fn a_partial_credit_note_on_an_sez_supply_with_payment_is_a_cdnr_note_of_that_type() {
+    // provenance: derived (sources above). INV-1: taxable 1,000,000, IGST 180,000. CN-1 names
+    // INV-1: taxable 400,000, IGST 18% = 72,000, value 472,000. CDNR of the SEZ unit's GSTIN,
+    // invoice type SEWP, place of supply Gujarat. The invoice stays in Table 4 as it was.
+    // Table 12 nets it: taxable 1,000,000 - 400,000 = 600,000, IGST 180,000 - 72,000 = 108,000,
+    // value 708,000. Table 13 counts one credit note.
+    let b = zero_rated_books(vec![
+        zr_sale(1, "INV-1", SEZ_UNIT, 1_000_000, "with_payment"),
+        zr_note(2, "CN-1", SEZ_UNIT, 400_000, "with_payment", Some("INV-1")),
+    ]);
+    let (r, buckets) = build(&b, &full_pack());
+    assert_eq!(bucket_of(&buckets, 2).bucket, Bucket::Ready, "{buckets:?}");
+    let party = r.cdnr.first().unwrap();
+    assert_eq!(party.ctin, gstin(BUYER_GSTIN));
+    let n = party.notes.first().unwrap();
+    assert_eq!(n.kind, NoteKind::Credit);
+    assert_eq!(n.inv_type, B2bInvoiceType::SezWithPayment);
+    assert_eq!(n.value, paise(472_000));
+    assert_eq!(n.pos, state(GUJARAT));
+    let item = n.items.first().unwrap();
+    assert_eq!(item.taxable, paise(400_000));
+    assert_eq!(item.tax, ItemTax::Igst(paise(72_000)));
+    assert_eq!(r.b2b.first().unwrap().invoices.len(), 1);
+    assert_eq!(r.cdnur, [] as [ledgerly_gst_formats::gstr1::CdnurNote; 0]);
+    let h = r.hsn.first().unwrap();
+    assert_eq!(h.taxable, paise(600_000));
+    assert_eq!(h.igst, paise(108_000));
+    assert_eq!(h.value, paise(708_000));
+    let notes = r
+        .doc_issue
+        .iter()
+        .find(|d| d.doc_type == DocType::CreditNote)
+        .unwrap();
+    assert_eq!(notes.ranges.first().unwrap().total, 1);
+}
+
+#[test]
+fn a_full_credit_note_on_an_sez_supply_under_lut_is_a_cdnr_note_without_payment() {
+    // provenance: derived (sources above). INV-1 under LUT: taxable 1,000,000, IGST 0. CN-1 for
+    // all of it: taxable 1,000,000, IGST 0, value 1,000,000; invoice type SEWOP. Table 12 nets to
+    // zero taxable value.
+    let b = zero_rated_books(vec![
+        zr_sale(1, "INV-1", SEZ_UNIT, 1_000_000, "under_lut"),
+        zr_note(2, "CN-1", SEZ_UNIT, 1_000_000, "under_lut", Some("INV-1")),
+    ]);
+    let (r, buckets) = build(&b, &full_pack());
+    assert_eq!(bucket_of(&buckets, 2).bucket, Bucket::Ready, "{buckets:?}");
+    let n = r.cdnr.first().unwrap().notes.first().unwrap();
+    assert_eq!(n.inv_type, B2bInvoiceType::SezWithoutPayment);
+    assert_eq!(n.value, paise(1_000_000));
+    let item = n.items.first().unwrap();
+    assert_eq!(item.taxable, paise(1_000_000));
+    assert_eq!(item.tax, ItemTax::Igst(Paise::ZERO));
+    assert_eq!(r.hsn.first().unwrap().taxable, Paise::ZERO);
+}
+
+#[test]
+fn a_partial_credit_note_on_an_export_with_payment_is_a_cdnur_note_of_export_type() {
+    // provenance: derived (sources above). EXP-1: taxable 1,000,000, IGST 180,000. CN-1 names it:
+    // taxable 250,000, IGST 45,000, value 295,000; CDNUR type "exports with payment", no place
+    // of supply. Table 12's B2C tab nets: taxable 750,000, IGST 135,000; its B2B tab is empty.
+    let b = zero_rated_books(vec![
+        zr_sale(1, "EXP-1", OVERSEAS, 1_000_000, "with_payment"),
+        zr_note(2, "CN-1", OVERSEAS, 250_000, "with_payment", Some("EXP-1")),
+    ]);
+    let (r, buckets) = build(&b, &full_pack());
+    assert_eq!(bucket_of(&buckets, 2).bucket, Bucket::Ready, "{buckets:?}");
+    let n = r.cdnur.first().unwrap();
+    assert_eq!(n.ur_type, CdnurType::ExportWithPayment);
+    assert_eq!(n.kind, NoteKind::Credit);
+    assert_eq!(n.value, paise(295_000));
+    let item = n.items.first().unwrap();
+    assert_eq!(item.taxable, paise(250_000));
+    assert_eq!(item.tax, ItemTax::Igst(paise(45_000)));
+    assert!(r.cdnr.is_empty() && r.b2cs.is_empty());
+    let Outcome::Value(s) = split(&b, january()) else {
+        panic!("unexpected Unsupported")
+    };
+    assert_eq!(s.b2b, [] as [ledgerly_gst_formats::gstr1::HsnRow; 0]);
+    let row = s.b2c.first().unwrap();
+    assert_eq!(row.taxable, paise(750_000));
+    assert_eq!(row.igst, paise(135_000));
+}
+
+#[test]
+fn a_full_credit_note_on_an_export_under_lut_is_a_cdnur_note_without_payment() {
+    // provenance: derived (sources above). EXP-1 under LUT: taxable 1,000,000, IGST 0. CN-1 for
+    // all of it: value 1,000,000, IGST 0; CDNUR type "exports without payment".
+    let b = zero_rated_books(vec![
+        zr_sale(1, "EXP-1", OVERSEAS, 1_000_000, "under_lut"),
+        zr_note(2, "CN-1", OVERSEAS, 1_000_000, "under_lut", Some("EXP-1")),
+    ]);
+    let (r, buckets) = build(&b, &full_pack());
+    assert_eq!(bucket_of(&buckets, 2).bucket, Bucket::Ready, "{buckets:?}");
+    let n = r.cdnur.first().unwrap();
+    assert_eq!(n.ur_type, CdnurType::ExportWithoutPayment);
+    assert_eq!(n.value, paise(1_000_000));
+    assert_eq!(n.items.first().unwrap().tax, ItemTax::Igst(Paise::ZERO));
+}
+
+#[test]
+fn a_note_in_a_later_period_than_its_invoice_is_placed_in_its_own_period() {
+    // provenance: derived (sources above). INV-1 is dated 10 Dec 2025 (an earlier return), the
+    // note 15 Jan 2026 names it with its date. January's return holds the CDNR note (taxable
+    // 400,000, IGST 72,000) and no invoice; the invoice has no bucket in January.
+    let mut invoice = zr_sale(1, "INV-1", SEZ_UNIT, 1_000_000, "with_payment");
+    invoice.date = date!(2025 - 12 - 10);
+    let mut note = zr_note(2, "CN-1", SEZ_UNIT, 400_000, "with_payment", Some("INV-1"));
+    note.reference_date = Some(date!(2025 - 12 - 10));
+    let (r, buckets) = build(&zero_rated_books(vec![invoice, note]), &full_pack());
+    assert_eq!(buckets.len(), 1);
+    assert_eq!(bucket_of(&buckets, 2).bucket, Bucket::Ready, "{buckets:?}");
+    assert_eq!(r.b2b, [] as [ledgerly_gst_formats::gstr1::B2bParty; 0]);
+    let n = r.cdnr.first().unwrap().notes.first().unwrap();
+    assert_eq!(n.inv_type, B2bInvoiceType::SezWithPayment);
+    assert_eq!(n.items.first().unwrap().tax, ItemTax::Igst(paise(72_000)));
+}
+
+#[test]
+fn a_note_whose_nature_differs_from_its_invoices_needs_correction() {
+    // provenance: derived (sources above). INV-1 is with payment but CN-1 says under LUT: the
+    // note has the invoice's nature, so it is listed with both natures named, and the export
+    // note likewise.
+    let b = zero_rated_books(vec![
+        zr_sale(1, "INV-1", SEZ_UNIT, 1_000_000, "with_payment"),
+        zr_note(2, "CN-1", SEZ_UNIT, 400_000, "under_lut", Some("INV-1")),
+        zr_sale(3, "EXP-1", OVERSEAS, 1_000_000, "under_lut"),
+        zr_note(4, "CN-2", OVERSEAS, 400_000, "with_payment", Some("EXP-1")),
+    ]);
+    let (r, buckets) = build(&b, &full_pack());
+    assert_needs_correction(&buckets, 2, "an SEZ supply with payment of IGST");
+    assert_needs_correction(&buckets, 4, "an export without payment of IGST");
+    assert!(r.cdnr.is_empty() && r.cdnur.is_empty());
+}
+
+#[test]
+fn a_note_with_no_usable_reference_needs_correction_and_says_what_to_enter() {
+    // provenance: derived (sources above). No reference, or a reference no sale of the party
+    // carries, leaves the invoice unknown, so neither note is placed.
+    let b = zero_rated_books(vec![
+        zr_sale(1, "INV-1", SEZ_UNIT, 1_000_000, "with_payment"),
+        zr_sale(2, "EXP-1", OVERSEAS, 1_000_000, "with_payment"),
+        zr_note(3, "CN-1", SEZ_UNIT, 400_000, "with_payment", None),
+        zr_note(4, "CN-2", OVERSEAS, 400_000, "with_payment", Some("EXP-9")),
+    ]);
+    let (r, buckets) = build(&b, &full_pack());
+    assert_needs_correction(&buckets, 3, "enter the number of the invoice it corrects");
+    assert_needs_correction(&buckets, 4, "names no sales invoice of this party");
+    assert!(r.cdnr.is_empty() && r.cdnur.is_empty());
+}
+
+#[test]
+fn the_json_writes_the_sez_note_in_cdnr_and_the_export_note_in_cdnur() {
+    // provenance: derived (sources above) for the placement; the key names are those the writer
+    // already uses and are not checked against an official sample. CN-1 (SEZ, with payment):
+    // taxable 4,000.00, IGST 720.00, value 4,720.00. CN-2 (export, under LUT): taxable and value
+    // 10,000.00, IGST 0.00. Both dated 15 Jan 2026.
+    let b = zero_rated_books(vec![
+        zr_sale(1, "INV-1", SEZ_UNIT, 1_000_000, "with_payment"),
+        zr_note(2, "CN-1", SEZ_UNIT, 400_000, "with_payment", Some("INV-1")),
+        zr_sale(3, "EXP-1", OVERSEAS, 1_000_000, "under_lut"),
+        zr_note(4, "CN-2", OVERSEAS, 1_000_000, "under_lut", Some("EXP-1")),
+    ]);
+    let (r, _) = build(&b, &full_pack());
+    let json = gstr1_to_json(&r).unwrap();
+    let registered = concat!(
+        r#""cdnr":[{"ctin":"24AAACB1111C1ZT","nt":[{"ntty":"C","nt_num":"CN-1","#,
+        r#""nt_dt":"15-01-2026","val":4720.00,"pos":"24","rchrg":"N","inv_typ":"SEWP","#,
+        r#""itms":[{"num":1,"itm_det":{"rt":18,"txval":4000.00,"iamt":720.00}}]}]}]"#,
+    );
+    let export = concat!(
+        r#""cdnur":[{"typ":"EXPWOP","ntty":"C","nt_num":"CN-2","nt_dt":"15-01-2026","#,
+        r#""val":10000.00,"itms":[{"num":1,"itm_det":{"rt":18,"txval":10000.00,"iamt":0.00}}]}]"#,
+    );
+    assert!(json.contains(registered), "{json}");
+    assert!(json.contains(export), "{json}");
+}
+
+/// The IGST of a line (these returns carry no other head).
+fn igst_of(tax: ItemTax) -> i64 {
+    match tax {
+        ItemTax::Igst(i) => i.get(),
+        ItemTax::CgstSgst { cgst, sgst } => cgst.get() + sgst.get(),
+    }
+}
+
+#[test]
+fn gstr_1_zero_rated_tables_net_of_notes_equal_gstr_3b_table_3_1_b() {
+    // provenance: derived (sources above). Supplies: SEZ with payment 1,000,000 (IGST 180,000),
+    // SEZ under LUT 500,000, export with payment 800,000 (IGST 144,000), export under LUT 200,000.
+    // Notes: SEZ with payment 400,000 (IGST 72,000), export with payment 300,000 (IGST 54,000).
+    // Net taxable value 1,000,000 + 500,000 + 800,000 + 200,000 - 400,000 - 300,000 = 1,800,000;
+    // net IGST 180,000 + 144,000 - 72,000 - 54,000 = 198,000. GSTR-1 and GSTR-3B 3.1(b) agree.
+    let b = zero_rated_books(vec![
+        zr_sale(1, "INV-1", SEZ_UNIT, 1_000_000, "with_payment"),
+        zr_sale(2, "INV-2", SEZ_UNIT, 500_000, "under_lut"),
+        zr_sale(3, "EXP-1", OVERSEAS, 800_000, "with_payment"),
+        zr_sale(4, "EXP-2", OVERSEAS, 200_000, "under_lut"),
+        zr_note(5, "CN-1", SEZ_UNIT, 400_000, "with_payment", Some("INV-1")),
+        zr_note(6, "CN-2", OVERSEAS, 300_000, "with_payment", Some("EXP-1")),
+    ]);
+    let (r, buckets) = build(&b, &full_pack());
+    for id in 1..=6 {
+        assert_eq!(bucket_of(&buckets, id).bucket, Bucket::Ready, "{buckets:?}");
+    }
+    let (mut taxable, mut igst) = (0_i64, 0_i64);
+    for item in r
+        .b2b
+        .iter()
+        .flat_map(|p| &p.invoices)
+        .flat_map(|i| &i.items)
+    {
+        taxable += item.taxable.get();
+        igst += igst_of(item.tax);
+    }
+    for item in r
+        .exp
+        .iter()
+        .flat_map(|g| &g.invoices)
+        .flat_map(|i| &i.items)
+    {
+        taxable += item.taxable.get();
+        igst += item.igst.get();
+    }
+    for item in r.cdnr.iter().flat_map(|p| &p.notes).flat_map(|n| &n.items) {
+        taxable -= item.taxable.get();
+        igst -= igst_of(item.tax);
+    }
+    for item in r.cdnur.iter().flat_map(|n| &n.items) {
+        taxable -= item.taxable.get();
+        igst -= igst_of(item.tax);
+    }
+    assert_eq!((taxable, igst), (1_800_000, 198_000));
+    let Outcome::Value(w) =
+        build_gstr3b(&b, &gstin(OWN_GSTIN), january(), &full_pack(), None).unwrap()
+    else {
+        panic!("GSTR-3B is unexpectedly Unsupported")
+    };
+    assert_eq!(w.zero_rated_value, paise(taxable));
+    assert_eq!(w.zero_rated_tax.integrated, paise(igst));
 }

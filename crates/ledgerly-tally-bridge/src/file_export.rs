@@ -28,18 +28,26 @@
 //!
 //! Each of these is listed in [`XmlExport::left_out`] with the object and the reason; nothing is
 //! dropped silently:
-//! - inventory masters, cost categories and cost centres, and vouchers with inventory lines: the
-//!   S22 import does not read them yet, so a file holding them would not read back (pending);
-//! - party, bank and GST details of a ledger (and the tax details of a TDS, TCS or other duty ledger; a GST duty ledger is written with its head and rate), the cost-centre and bank allocations of a
-//!   voucher line, a bill's due date or credit days, and a voucher's GST block and its supply and
-//!   payment dates: the import's form carries no field for them yet. The
-//!   tax amounts themselves are on the ledger lines and are exported;
+//! - batches, cost categories and cost centres, and vouchers with inventory lines: the S22
+//!   import does not read them yet, so a file holding them would not read back (pending). Units,
+//!   stock groups, godowns and stock items are written (round s80, see
+//!   `file_export_stock`); an item in batches, or valued at standard cost, is left out
+//!   whole;
+//! - party and bank details of a ledger (and the tax details of a TDS, TCS or other duty ledger;
+//!   a GST duty ledger is written with its head and rate), the cost-centre and bank allocations
+//!   of a voucher line, a bill's due date or credit days, and a voucher's GST block and its
+//!   supply and payment dates: the import's form carries no field for them yet. The tax amounts
+//!   themselves are on the ledger lines and are exported;
+//! - GST details (round s80, see `file_export_gst`): a ledger's classification and an
+//!   item's dated rates are written when taxable at a rate, with HSN or SAC, nature of
+//!   transaction and reverse-charge mark. A classification or rate history that is not taxable at
+//!   a rate, an item's reverse-charge mark with no dated rate, and the CGST and SGST halves of a
+//!   rate are listed or noted, not written;
 //! - currency masters, the currency a ledger is kept in, and a voucher's amounts in a foreign
 //!   currency (round s26): the S22 import does not read them back yet; the base amounts are
 //!   exported.
 
 use ledgerly_core::{DrCr, Paise, SignedAmount, TallyRef};
-use ledgerly_model::seed_godowns::MAIN_LOCATION;
 use ledgerly_model::{
     BaseVoucherKind, BillRefKind, Books, Group, Ledger, LedgerLine, TaxDetails, TaxLedgerKind,
     Voucher, VoucherMode, VoucherStatus,
@@ -92,7 +100,7 @@ pub fn base_type_name(kind: BaseVoucherKind) -> &'static str {
     }
 }
 
-fn leaf(name: &str, text: impl Into<String>) -> RawElement {
+pub(crate) fn leaf(name: &str, text: impl Into<String>) -> RawElement {
     RawElement {
         name: name.to_owned(),
         attributes: Vec::new(),
@@ -110,7 +118,7 @@ fn node(name: &str, text: &str) -> RawNode {
     }
 }
 
-fn yes_no(flag: bool) -> &'static str {
+pub(crate) fn yes_no(flag: bool) -> &'static str {
     if flag { "Yes" } else { "No" }
 }
 
@@ -121,14 +129,14 @@ fn rupees(negative: bool, magnitude: Paise) -> String {
     format!("{sign}{}.{:02}", m / 100, m % 100)
 }
 
-fn reference(tally: Option<&TallyRef>, kind: &str, id: u64) -> TallyRef {
+pub(crate) fn reference(tally: Option<&TallyRef>, kind: &str, id: u64) -> TallyRef {
     tally.cloned().unwrap_or_else(|| TallyRef {
         guid: format!("ledgerly-{kind}-{id}"),
         alter_id: None,
     })
 }
 
-fn record(
+pub(crate) fn record(
     tally: TallyRef,
     name: &str,
     parent: Option<String>,
@@ -184,9 +192,14 @@ fn ledger_master(books: &Books, l: &Ledger, left_out: &mut Vec<LeftOut>) -> Tall
     if l.tax.is_some() && tax_tags.is_none() {
         lost.push("tax details");
     }
-    if l.gst.is_some() {
-        lost.push("GST classification");
-    }
+    let gst_tags = match l.gst.as_ref().map(crate::file_export_gst::ledger_tags) {
+        None => Vec::new(),
+        Some(Ok(tags)) => tags,
+        Some(Err(why)) => {
+            lost.push(why);
+            Vec::new()
+        }
+    };
     if !l.aliases.is_empty() {
         lost.push("aliases");
     }
@@ -211,6 +224,7 @@ fn ledger_master(books: &Books, l: &Ledger, left_out: &mut Vec<LeftOut>) -> Tall
         leaf("ISCOSTCENTRESON", yes_no(l.cost_centres_applicable)),
     ];
     extra.extend(tax_tags.into_iter().flatten());
+    extra.extend(gst_tags);
     TallyMaster::Ledger(record(
         reference(l.tally.as_ref(), "ledger", l.id.0),
         &l.name,
@@ -436,15 +450,8 @@ pub fn export_books(books: &Books) -> XmlExport {
         let ledger = ledger_master(books, l, &mut out.left_out);
         out.masters.push(ledger);
     }
+    crate::file_export_stock::inventory_masters(books, &mut out.masters, &mut out.left_out);
     let not_read = [
-        ("stock item", m.stock_items.len()),
-        ("stock group", m.stock_groups.len()),
-        ("unit", m.units.len()),
-        // Main Location is in every company from creation (seed_godowns), so it is not lost.
-        (
-            "godown",
-            m.godowns.keys().filter(|id| **id != MAIN_LOCATION).count(),
-        ),
         ("batch", m.batches.len()),
         ("cost category", m.cost_categories.len()),
         ("cost centre", m.cost_centres.len()),

@@ -407,9 +407,11 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   reverse charge Yes is still refused, so its mark is never lost. Stock group and account group
   GST details are not read; an item or ledger whose GST details come from its group has no rate
   here, and its tax is refused until it is set.
-- **FIX** the voucher's own reverse-charge override from the XML import or live pull
-  (`GSTOvrdnIsRevChargeAppl` on the voucher's entries, same page): an imported voucher is not
-  marked, and keeps the tax lines the other program wrote.
+- **FIX** the reverse-charge override on a voucher's entries in the XML import or live pull
+  (`GSTOvrdnIsRevChargeAppl`, same page): only the tag on the voucher itself is read, and only a
+  plain `Yes` or `No` (round s79, above); any other value leaves the voucher unmarked with a note
+  naming it. The tag on an entry is not read, and the voucher keeps the tax lines the other
+  program wrote.
   Round s32 audit: the tag is named above: our own feature, not a missing source; it waits for a
   round.
   Round s65: not built. Two product pages name the tag, both read 2026-12-09: the XML tags page
@@ -417,7 +419,7 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   inventory and ledger entries with the type String, and the GST schema page
   (help.tallysolutions.com/gst-schema/) lists it by name alone among the voucher's methods.
   Neither says which values it takes or what each means. Reading it would mean guessing its
-  values, so the voucher stays unmarked as above until a page gives them.
+  values, so an entry's tag stays unread until a page gives them.
 - **DELIBERATE** the spreadsheet import has no column for a purchase's reverse-charge mark or
   supply date, so a purchase through a ledger set "Applicable for Reverse Charge" is an exception
   ("enter it on the purchase screen"), never saved unmarked. A stock item from a sheet has no GST
@@ -445,10 +447,31 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
 - **FIXED** (round s48) the accounting product's XML import and live pull read a ledger's nature
   of transaction (above); a nature the books do not hold, or dated natures that differ, is left
   out with a note, so a sale through the ledger asks the choice (s.16(3)).
-- **FIX** the spreadsheet import and the migration check still create sales ledgers with no
-  nature (a sale through one then needs the choice, s.16(3)); set it on the ledger after the
-  import. The XML export leaves the whole GST classification out and lists it
-  (`ledgerly-tally-bridge` file_export.rs).
+- **FIXED (round s80)** the spreadsheet import and the XML export carry GST details. A ledger row
+  of a sheet may map Taxability, Rate, HSN, Nature and Reverse Charge columns; a bad value or a gap
+  (a taxable row with no rate) is an exception on that row, and a blank Nature leaves a sale to
+  ask the choice (s.16(3)). The product's help pages on mapping templates and on importing with any
+  Excel file (help.tallysolutions.com/how-to-manage-mapping-templates-for-importing-data/ and
+  /import-data-using-any-excel-file/, read 2026-12-20) name no GST column, so the column set is
+  our own. The migration check creates no ledger (it compares figures after a pull), and a pulled
+  ledger already reads its nature (round s48). The XML export writes a taxable ledger's rate, HSN
+  or SAC, nature and reverse-charge mark, and units, stock groups, godowns and stock items with
+  HSN or SAC and dated rates and the mark (`ledgerly-api/tests/s80_export_gst.rs`,
+  `s80_sheet_ledger_gst.rs`). Still left out, and listed by name in the export: a ledger
+  classification or item rate history that is not taxable at a rate (the import reads only
+  taxable entries; the labels of the other taxabilities are not sourced), an item's reverse-charge
+  mark with no dated rate, an item in batches or valued at standard cost (left out whole), the
+  alternate unit, price lists, bills of materials and ineligible-ITC setting of an item, a unit's
+  quantity code, and the CGST and SGST halves of a rate (the import reads the IGST rate). Dates:
+  the books hold one undated classification per ledger, so a ledger is written with no
+  applicable-from date. The spellings inside `GSTDETAILS.LIST` are derived, `pending` an observed
+  export. A stock item row of a sheet carries HSN or SAC, taxability, rate, applicable-from date and
+  reverse-charge mark (round s81, `ledgerly-api/tests/s81_sheet_item_gst.rs`): the help pages on
+  importing with Excel files (read 2026-12-20) name no stock item column, so the column set is
+  our own; the item screen offers no default date for a dated rate, so a row with a taxability
+  and no date is an exception and no date is assumed. The preview lists the values a ready row
+  would set when a GST column is mapped. Not done: an item row sets one history entry, so a later
+  rate for an existing item still has to be entered on the item.
 - Built in s23: the GSTR-1 6A row carries the port code and the shipping bill number and date the
   sale records (`export_port_code`, `export_shipping_bill_no`, `export_shipping_bill_date`), as the
   GSTN manual's 6A Exports tile takes them
@@ -729,7 +752,99 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   schema was not read.
 - **NOT BUILT** for a UIN holder, no source read settles them: a credit note's GSTR-1 table, and
   whether an e-invoice or e-way bill is made.
-- **FIX** GSTR-1 gaps of blocker 2: a credit note on an SEZ or export supply, a credit note to an unregistered
+- **BUILT** (round s82) a credit note on a supply to an SEZ or on an export. Found through the
+  note's reference, it takes the nature of the invoice it corrects (with payment or under LUT), not
+  the party's: a note on an SEZ supply is a CDNR note of invoice type SEZ with or without payment,
+  a note on an export is a CDNUR note of type "exports with payment" or "exports without
+  payment", with its own taxable value and IGST, and Table 12 nets it like any credit note. GSTR-3B
+  table 3.1(b) is reduced by the same notes (the portal's help fills 3.1(b) from tables 6A, 6B and
+  the notes on their invoices; tutorial.gst.gov.in GSTR-3B help, FAQ 6, and the GSTR-1 help,
+  Table 9B sections 6.4, 7.4 and 7.9, read 2026-12-20). A note with no reference, a reference that
+  names no sale of the party, or a nature that differs from its invoice's stays refused with a
+  reason that says what to enter; a 3.1(b) figure that notes would take below zero is refused
+  (the portal shows zero, and how the rest is carried is not decided). The JSON codes `SEWP`,
+  `SEWOP`, `EXPWP` and `EXPWOP` are not checked against an official sample (the offline tool's
+  download was not taken). Deemed-export notes were already CDNR notes of type `DE`; their GSTR-3B
+  3.1(a) reduction is not built.
+- **BUILT** (round s83) ordinary credit notes in GSTR-3B. A credit note on a taxable or deemed-export
+  supply takes its taxable value and its tax in each head off table 3.1(a), and, for an inter-State
+  note to an unregistered or composition recipient, its value and IGST off the table 3.2
+  row of that recipient kind and place (the portal's help fills 3.1(a) from GSTR-1 tables 4A to 11
+  and the notes of table 9, and 3.2 from 5A, 7B_1 and the same notes; tutorial.gst.gov.in GSTR-3B
+  help, FAQ 6, read 2026-12-20). A note counts only where the GSTR-1 builder places it, so the two
+  returns agree; otherwise the working is refused, naming the note and GSTR-1's reason. GSTR-1's
+  taxable-value comparison with 3.1(a) is now net of the notes. GSTR-9 and the set-off no longer
+  refuse a month because of such a note. A 3.1(a) or 3.2 figure that notes take below zero stays
+  refused (the help says the portal shows zero; no source read says how the rest is carried).
+- **BUILT** (round s84) the CGST Act s.34(2) time limit for a credit note to reduce tax. Text read
+  2026-12-20: the CBIC copy of the Act (cbic-gst.gov.in/pdf/CGST-Act-Updated-31082021.pdf, p.63)
+  has the details declared "in the return for the month during which such credit note has been
+  issued but not later than September following the end of the financial year in which such supply
+  was made, or the date of furnishing of the relevant annual return, whichever is earlier";
+  Finance Act 2022 s.102 (gstcouncil.gov.in/sites/default/files/2024-04/finance_act_of_2022.pdf)
+  substitutes "the thirtieth day of November" for "September", from 1 October 2022 (Notification
+  18/2022-CT; the notification itself was read only in secondary summaries). Finance Act 2025
+  s.126 replaced the proviso (output tax is reduced only if the registered recipient has reversed
+  the credit, or the incidence of tax was not passed on), from 1 October 2025 (Notification
+  16/2025-CT, taxguru page; the Gazette was not read): that is a fact of the recipient's books and
+  is not checked. Finance Act 2026 s.154 only adds discounts to s.34(1); sub-section (2) is
+  untouched (Gazette extract, cloudfront.net copy). Built: a note on an invoice of an earlier
+  financial year counts when dated by 30 November after that year, else the month refuses by name;
+  within a year there is no limit. The note's date is taken as the day of declaration (the return
+  of the month of issue). NOT BUILT: the earlier limit of the annual return's furnishing date (not
+  recorded); a note dated before 1 October 2022 across a year end (the old "September" text);
+  a note that names no invoice and no date is refused (enter the reference or its date).
+- **NOT BUILT** (round s83) a credit note with an exempt, nil-rated or non-GST line in 3.1(c) and
+  3.1(e): GSTR-1 table 8 does not net a note, so the note is refused by name. Deemed-export notes
+  reduce 3.1(a) (as invoices are in it).
+- **BUILT** (round s84) debit notes to suppliers (purchase returns and price cuts) in GSTR-3B. Source
+  (tutorial.gst.gov.in GSTR-3B help, read 2026-12-20): 4A(5) is auto-populated "on net basis" from
+  GSTR-2B and "covers Invoices, Debit notes and Credit notes on net basis". CBIC Circular
+  170/02/2022-GST para 4.3 C (read 2026-12-20) puts only Rule 37, s.16(2)(b) and (c) and mistakes
+  in 4(B)(2), so a return is not there. The note's tax comes off 4(A)(5) of the month the note is
+  dated in; eligibility comes from the purchase corrected (supplier's invoice number as the
+  note's reference, line by line on the same ledger). Blocked or marked credit leaves 4(A)(5)
+  and 4(B)(1). NOT BUILT, refused by name: reverse-charge notes and purchases, composition or
+  unregistered suppliers, exempt, nil-rated or non-GST lines (table 5), a purchase not found or
+  dated after the note, a head of 4(A)(5) that falls below zero (the help lets it be negative;
+  how 4(C) and the set-off carry it was not read). The month the supplier reports the note in
+  GSTR-2B is not known; the note's date is used. The Finance Act 2025 s.34(2) proviso (the
+  recipient reverses the credit attributable to the note) is met by the net 4(A)(5).
+- **BUILT** (round s84) dependents: the set-off uses the net claimable credit; the Rule 37
+  working refuses a purchase that a debit note names (the rule's text read does not say whether a
+  return counts as paid); the payment working refuses accepted 2B notes by name as before, and
+  an accepted credit above the net claimable credit is refused. GSTR-9 here has Part II tables 4
+  and 5 and table 17 only, so tables 6 and 7 (credit) are not built; Rules 42 and 43 take their
+  totals as inputs (nothing reads the working yet), so no total counts a note twice.
+- **NOT BUILT, SOURCES READ** (round s85) credit notes and debit notes with an exempt, nil-rated or
+  non-GST line, and months where notes take a figure below zero. Pages read 2026-12-20:
+  tutorial.gst.gov.in/userguide/returns/Creation_of_Outward_Supplies_Return_in_GSTR-1.htm (the whole
+  page): Table 9B and 9C tiles are "net of" notes, Table 14A and 15A values "can be positive or
+  negative"; the Table 8 tile says nothing about notes or negatives. tutorial.gst.gov.in/userguide/
+  returns/GSTR3B.htm: 3.1(c) is fed by GSTR-1 table 8 columns 2 and 3 and 3.1(e) by column 4; the
+  "negative values may arise due to credit notes" passage lists tables 4A to 11 (not 8) and says
+  the portal then "will provide the value as zero"; 4A(5) is "on net basis (values can be positive
+  or negative)"; table 5 is declared separately for intra-State and inter-State, with no word on
+  notes. tutorial.gst.gov.in/userguide/returns/Create_and_Submit_GSTR3B.htm: negative values in
+  3.1 and 3.1.1 allowed from September 2024; a negative net tax payable goes to the Negative
+  Liability Statement and is used first against later tax payable.
+  tutorial.gst.gov.in/userguide/ledgers/Manual_negativeliabilitystatement.htm: the same, credited
+  from "Net tax payable", used in later periods, lost on a move from composition to regular.
+  The official GSTR-1 instructions PDF and gst.gov.in advisories could not be read (the instruction
+  PDF read was a third party copy that does not decode, and the news page did not load), and the
+  pages were read through a summarising tool, so quotes above are not checked word for word.
+  Result: no page says Table 8 or table 5 is net of a note, so these stay refused by name, and
+  the messages now say what to enter in the portal. A negative 4(A)(5) is allowed by the help
+  but how 4(C) works from it is not stated; a negative 3.1 figure would reach the Negative
+  Liability Statement only after set-off against figures (ITC used, interest) that depend on the
+  user's entries, so below-zero months stay refused; no carried amount is shown. Nothing was
+  built for Table 12 and 13: Table 12 already nets notes (rule pack `net`) over every line.
+- **FIX** (round s84) deemed exports: the portal's help puts them (GSTR-1 table 6C) and the notes on
+  them in 3.1(a), as `gstr3b.rs` does; `gstr1_sections.rs` wrongly said they "belong to 3.1(b)" and
+  refused the GSTR-1 against 3.1(a) comparison. Both now say 3.1(a); SEZ (6B) is 3.1(b).
+- **FIX** GSTR-1 gaps of blocker 2: a credit note on an SEZ or export supply that cannot be tied to its
+  invoice (round s82 builds the tied ones: see the next item), a debit note on an outward supply
+  (a debit note voucher is an inward document here), a credit note to an unregistered
   recipient that cannot be tied to one B2CL or B2CS invoice of its party (no reference, no match,
   several matches without a reference date, another place of supply) or that takes a Table 7 row
   below zero (no source says the portal takes one), 11A/11B advances (the GST Council GSTR-1

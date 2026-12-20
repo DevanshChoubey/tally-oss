@@ -140,9 +140,53 @@
 //! * GST not enabled for the company, a company with several registrations (vouchers are not tied
 //!   to one GSTIN), a composition registration (composition dealers do not file GSTR-3B), or a
 //!   registration that starts after the period.
-//! * Credit notes and debit notes dated in the period: how they net against 3.1(a) and 4(A)(5)
-//!   (CGST Act s.34, and the s.16(2) conditions for the recipient) has not been checked against
-//!   the Act text yet, so it is `pending`.
+//! * A **debit note to a supplier** (a purchase return or price cut; round s84) reduces 4(A)(5)
+//!   of the month it is dated in. The portal's help fills 4A(5) "on net basis" from GSTR-2B, so
+//!   the supplier's credit notes come off ("Above sections covers Invoices, Debit notes and
+//!   Credit notes on net basis"; tutorial.gst.gov.in/userguide/returns/GSTR3B.htm, read
+//!   2026-12-20). Table 4(B)(2) is not used: Circular 170/02/2022-GST para 4.3 C gives it for
+//!   Rule 37, s.16(2)(b) and (c) and mistakes, none of which a return of goods is. The tax is the
+//!   note's, rounded once per head per note; whether it was eligible, blocked or marked comes from
+//!   the purchase the note corrects, found through the note's reference (the supplier's invoice
+//!   number, with the reference date when given), line by line through the purchase's lines on
+//!   the same ledger. Eligible credit leaves 4(A)(5) and the claimable credit; blocked or marked
+//!   credit leaves 4(A)(5), 4(B)(1) and the not-claimable figures, so 4(B)(1) does not reverse
+//!   credit that was returned. A head that the notes take below zero (a return in a later month
+//!   than the credit) is `Unsupported`: the help lets 4A(5) be negative but how 4(C) and the
+//!   set-off carry it was not read. `Unsupported`, naming the note: a reverse-charge note or
+//!   purchase, a composition or unregistered supplier, an exempt, nil-rated or non-GST line
+//!   (table 5), a purchase not found or dated after the note, lines of a purchase on one ledger
+//!   that differ in eligibility, and a note on a ledger the purchase has no line on. The timing
+//!   of the supplier's own reporting (GSTR-2B shows the note in the month the supplier files it)
+//!   is not known; the note's date is used.
+//! * An **ordinary credit note** (round s83) reduces 3.1(a): the portal's help fills 3.1(a) from
+//!   GSTR-1 tables 4A to 11 and the notes of table 9 ("9A to 9C"), and table 3.2 from 5A, `7B_1` and
+//!   the same notes (GSTR-3B help FAQ 6, tutorial.gst.gov.in/userguide/returns/GSTR3B.htm, read
+//!   2026-12-20). The note's taxable value and its tax in each head are taken off 3.1(a), and
+//!   its value and IGST off the table 3.2 row of its recipient kind and place of supply when it
+//!   is inter-State to an unregistered, composition or UIN recipient. A note counts only when
+//!   GSTR-1 places it (the same builder, so the two returns agree: a note it leaves out, a Table 7
+//!   row the notes take below zero, a duplicate number), else the working is `Unsupported`, naming
+//!   the note and the reason. The note's period is that of its time of supply (its supply date,
+//!   else its date). A note with an exempt, nil-rated or non-GST line is `Unsupported`, as GSTR-1
+//!   places none (table 8 does not net a note). The help says negatives are not carried ("system
+//!   will provide the value as zero"), and no source read says how the rest is carried, so a
+//!   3.1(a) or 3.2 figure below zero is `Unsupported`. CGST Act s.34(2) limits when a note may
+//!   reduce tax (round s84, text read 2026-12-20, see [`crate::itc_conditions`]): a note on an
+//!   invoice of an earlier financial year reduces tax when it is dated on or before the thirtieth
+//!   day of November following that year, and is `Unsupported` after it. The invoice is found
+//!   through the note's reference, else its reference date; a note with neither is
+//!   `Unsupported`, saying to enter them. No limit applies inside a financial year. The day the
+//!   annual return was furnished (the earlier limit) is not held. The Finance Act 2025 proviso
+//!   (the supplier's reduction needs the recipient's reversal) is a fact of the recipient's books
+//!   and is not checked.
+//! * A **credit note on a supply to an SEZ or an export** (round s82) reduces 3.1(b): the portal's
+//!   help fills 3.1(b) from GSTR-1 tables 6A and 6B and from the notes of table 9B "pertaining to
+//!   invoices declared in Table-6A,6B" (tutorial.gst.gov.in/userguide/returns/GSTR3B.htm, FAQ 6,
+//!   read 2026-12-20). The note's taxable value and IGST are taken off the figure, but only when
+//!   GSTR-1 places the note too (its invoice found through its reference, with the same nature),
+//!   so the two returns agree. A 3.1(b) figure that the notes would take below zero is
+//!   `Unsupported`: the portal shows zero there and how the rest is carried is not decided.
 //! * Outward supplies under reverse charge, receipt vouchers that carry an advance (tax on
 //!   advances needs the time-of-supply rules of card G12), outward lines that G6 classifies as
 //!   advances, and zero-rated supplies G4 cannot price (no payment or LUT choice, an exported
@@ -175,8 +219,9 @@ use crate::compute::{
     GstBreakup, LineSource, LineTax, NoTaxSupplier, TaxHeads, compute_voucher_tax, no_tax_supplier,
     purchase_heads,
 };
+use crate::gstr1::{ZeroRatedNote, first_unplaced_note, zero_rated_note_gap};
 use crate::itc::{IneligibleCause, ItcEligibility, itc_eligibility};
-use crate::itc_conditions::ReturnCycle;
+use crate::itc_conditions::{ReturnCycle, credit_note_time_limit};
 use crate::pack::{RulePack, RuleSet};
 use crate::rcm::{
     RcmLiability, RcmPayable, reverse_charge, reverse_charge_for_company, unmarked_class_match,
@@ -259,7 +304,8 @@ pub struct Gstr3bWorking {
     /// The vouchers that contribute to 3.1(c) or 3.1(e), in voucher id order.
     pub other_outward_vouchers: Vec<VoucherId>,
     /// Table 3.1(b): taxable value of zero-rated outward supplies (exports of goods, and
-    /// supplies to SEZ developers and units), with and without payment of IGST.
+    /// supplies to SEZ developers and units), with and without payment of IGST, net of the
+    /// credit notes on them.
     pub zero_rated_value: Paise,
     /// Table 3.1(b): tax. Only IGST and cess: a zero-rated supply is inter-State (IGST Act
     /// s.7(5)), and under bond or LUT it bears none.
@@ -629,6 +675,19 @@ pub(crate) fn add_amounts(
     })
 }
 
+/// The credit that debit notes to suppliers take off table 4, by the same figures as a purchase.
+#[derive(Default)]
+struct DebitSums {
+    eligible: Gstr3bTaxAmounts,
+    in_4a: Gstr3bTaxAmounts,
+    reversed: Gstr3bTaxAmounts,
+    not_claimable: Gstr3bTaxAmounts,
+    /// The notes with eligible credit, which are among the vouchers of 4(A)(5).
+    vouchers: Vec<VoucherId>,
+    /// Every debit note counted.
+    counted: usize,
+}
+
 /// What the loop over the vouchers has gathered so far.
 #[derive(Default)]
 struct Totals {
@@ -641,11 +700,26 @@ struct Totals {
     zero_rated_value: Paise,
     zero_rated_tax: Gstr3bTaxAmounts,
     zero_rated_vouchers: Vec<VoucherId>,
+    /// Credit notes on SEZ and export supplies, which reduce 3.1(b) (round s82).
+    zero_note_value: Paise,
+    zero_note_tax: Gstr3bTaxAmounts,
+    zero_note_vouchers: Vec<VoucherId>,
+    /// Ordinary credit notes, which reduce 3.1(a) (round s83).
+    note_value: Paise,
+    note_tax: Gstr3bTaxAmounts,
+    note_vouchers: Vec<VoucherId>,
+    /// Table 3.2 rows the ordinary credit notes reduce: taxable value and IGST.
+    inter_state_notes: BTreeMap<(InterStateRecipient, StateCode), (Paise, Paise)>,
+    /// Every credit note counted, to check that GSTR-1 places it too.
+    counted_notes: Vec<VoucherId>,
     itc_all_other: Gstr3bTaxAmounts,
     itc_vouchers: Vec<VoucherId>,
     itc_not_claimable: Gstr3bTaxAmounts,
     itc_permanent_reversal: Gstr3bTaxAmounts,
     itc_available_all_other: Gstr3bTaxAmounts,
+    /// Debit notes to suppliers (purchase returns and price cuts), which come off 4(A)(5)
+    /// (round s84).
+    debit: DebitSums,
     /// The first line that cannot be placed in a row of table 4: table 4 is `Unsupported`.
     table_4_unsupported: Option<Unsupported>,
     reverse_charge_purchases: Vec<VoucherId>,
@@ -712,6 +786,10 @@ pub fn build_gstr3b_with_cycle(
     for voucher in books.vouchers.values() {
         supported!(add_voucher(&scope, voucher, &mut totals)?);
     }
+    supported!(check_notes_placed(&scope, gstin, &totals)?);
+    supported!(net_debit_notes(&mut totals)?);
+    supported!(net_zero_rated_notes(&mut totals)?);
+    supported!(net_ordinary_notes(&mut totals)?);
     let mut working = Gstr3bWorking {
         gstin: gstin.clone(),
         period,
@@ -859,13 +937,8 @@ fn add_voucher(
     match voucher_type.base {
         BaseVoucherKind::Sales => add_sales(scope, v, totals),
         BaseVoucherKind::Purchase => add_purchase(scope, v, totals),
-        BaseVoucherKind::CreditNote | BaseVoucherKind::DebitNote => unsupported(
-            format!("{:?} in a GSTR-3B period", voucher_type.base),
-            format!(
-                "{} is a credit or debit note; how it nets against 3.1(a) and 4(A)(5) is pending (CGST Act s.34 not yet checked)",
-                label(v)
-            ),
-        ),
+        BaseVoucherKind::CreditNote => add_credit_note(scope, v, totals),
+        BaseVoucherKind::DebitNote => add_debit_note(scope, v, totals),
         BaseVoucherKind::Receipt => check_receipt(scope, v),
         BaseVoucherKind::Contra
         | BaseVoucherKind::Payment
@@ -1093,6 +1166,574 @@ fn add_sales(scope: &Scope<'_>, v: &Voucher, totals: &mut Totals) -> Result<Outc
     Ok(Outcome::Value(()))
 }
 
+/// Where a credit note's line belongs in GSTR-3B.
+enum NoteLine {
+    /// A taxable or deemed export line: table 3.1(a) (and 3.2).
+    Ordinary,
+    /// A line on a supply to an SEZ or an export: table 3.1(b), of this nature.
+    ZeroRated(ZeroRatedNote),
+    /// An exempt, nil-rated, non-GST or advance line: GSTR-1 places no note like it.
+    Unplaced,
+}
+
+/// The place of a credit note's line, by the kind of supply it reverses.
+fn note_line(kind: SupplyKind) -> NoteLine {
+    match kind {
+        SupplyKind::Taxable | SupplyKind::DeemedExport => NoteLine::Ordinary,
+        SupplyKind::SezWithPayment => NoteLine::ZeroRated(ZeroRatedNote {
+            sez: true,
+            with_payment: true,
+        }),
+        SupplyKind::SezUnderLut => NoteLine::ZeroRated(ZeroRatedNote {
+            sez: true,
+            with_payment: false,
+        }),
+        SupplyKind::ExportWithPayment => NoteLine::ZeroRated(ZeroRatedNote {
+            sez: false,
+            with_payment: true,
+        }),
+        SupplyKind::ExportUnderLut => NoteLine::ZeroRated(ZeroRatedNote {
+            sez: false,
+            with_payment: false,
+        }),
+        SupplyKind::Exempt | SupplyKind::NilRated | SupplyKind::NonGst | SupplyKind::Advance => {
+            NoteLine::Unplaced
+        }
+    }
+}
+
+/// A credit note GSTR-3B does not count: the whole working is `Unsupported`, naming the note and
+/// what to change.
+fn credit_note_refused<T>(v: &Voucher, why: &str) -> Result<Outcome<T>, GstError> {
+    unsupported(
+        "CreditNote in a GSTR-3B period",
+        format!(
+            "{} {why}; it is not counted, so no figure is shown",
+            label(v)
+        ),
+    )
+}
+
+/// What a credit note's lines add up to, by where they go.
+#[derive(Default)]
+struct NoteScan {
+    ordinary: bool,
+    ordinary_value: Paise,
+    ordinary_heads: HeadSums,
+    zero_nature: Option<ZeroRatedNote>,
+    zero_value: Paise,
+    zero_heads: HeadSums,
+}
+
+/// Reads the lines of a credit note. `Unsupported` for a line GSTR-1 cannot place, or lines of
+/// two places.
+fn scan_note(
+    scope: &Scope<'_>,
+    v: &Voucher,
+    priced: &Priced,
+) -> Result<Outcome<NoteScan>, GstError> {
+    let masters = &scope.books.masters;
+    let mut scan = NoteScan::default();
+    for (position, line_tax) in priced.positions.iter().zip(&priced.breakup.lines) {
+        let kind = supported!(classify_line(v, *position, masters, &priced.rules)?);
+        match note_line(kind) {
+            NoteLine::Unplaced => {
+                return credit_note_refused(
+                    v,
+                    "has an exempt, nil-rated, non-GST or advance line, and GSTR-1 places no credit note like that (table 8 does not net a note), so table 3.1(c) and 3.1(e) cannot be netted; enter the note on taxable lines only, or leave this month's 3.1(c) and 3.1(e) to the portal",
+                );
+            }
+            NoteLine::Ordinary => {
+                if line_tax.taxability != Taxability::Taxable {
+                    return Err(disagree(v));
+                }
+                scan.ordinary = true;
+                scan.ordinary_value = scan.ordinary_value.checked_add(line_tax.taxable)?;
+                scan.ordinary_heads.add_line(line_tax)?;
+            }
+            NoteLine::ZeroRated(this) => {
+                if scan.zero_nature.is_some_and(|n| n != this) {
+                    return mixed_note(v);
+                }
+                if line_tax.taxability != Taxability::Taxable {
+                    return Err(disagree(v));
+                }
+                scan.zero_nature = Some(this);
+                scan.zero_value = scan.zero_value.checked_add(line_tax.taxable)?;
+                scan.zero_heads.add_line(line_tax)?;
+            }
+        }
+    }
+    if scan.ordinary && scan.zero_nature.is_some() {
+        return mixed_note(v);
+    }
+    if !scan.ordinary && scan.zero_nature.is_none() {
+        return credit_note_refused(v, "has no taxed line");
+    }
+    Ok(Outcome::Value(scan))
+}
+
+fn mixed_note<T>(v: &Voucher) -> Result<Outcome<T>, GstError> {
+    credit_note_refused(
+        v,
+        "has lines of different kinds of supply (ordinary, SEZ and export lines together), which GSTR-1 does not place; enter one credit note for each kind of supply",
+    )
+}
+
+/// The financial year (April to March) a date is in, as the calendar year it starts in.
+fn fy_start_year(d: Date) -> i32 {
+    if u8::from(d.month()) >= 4 {
+        d.year()
+    } else {
+        d.year() - 1
+    }
+}
+
+/// CGST Act s.34(2) (see [`credit_note_time_limit`]): a credit note on an invoice of an earlier
+/// financial year reduces tax only if declared by the thirtieth day of November following the end
+/// of that year. The note's date is the day of declaration. Within a financial year no limit can
+/// have passed. A note whose invoice date cannot be told (no invoice found through its reference,
+/// no reference date) is refused: an invoice of any earlier year could be behind it.
+fn check_note_time_limit(scope: &Scope<'_>, v: &Voucher) -> Result<Outcome<()>, GstError> {
+    let Some(invoice) = crate::gstr1::note_original_date(scope.books, v) else {
+        return credit_note_refused(
+            v,
+            "names no original invoice and no date of one, and CGST Act s.34(2) lets a note reduce tax only up to the thirtieth day of November after the financial year of that invoice; enter the invoice number as the note's reference, or the invoice's date as its reference date",
+        );
+    };
+    if fy_start_year(invoice) >= fy_start_year(v.date) {
+        return Ok(Outcome::Value(()));
+    }
+    match credit_note_time_limit(invoice, v.date) {
+        Outcome::Value(limit) if v.date <= limit => Ok(Outcome::Value(())),
+        Outcome::Value(limit) => credit_note_refused(
+            v,
+            &format!(
+                "corrects an invoice dated {invoice} of an earlier financial year, and CGST Act s.34(2) lets a note reduce tax only up to {limit}; this note is dated after that day, so it does not reduce the tax of the return"
+            ),
+        ),
+        Outcome::Unsupported(u) => credit_note_refused(v, &u.reason),
+    }
+}
+
+/// A credit note takes its tax off the return. Round s83 reads it as GSTR-3B help FAQ 6 does
+/// (<https://tutorial.gst.gov.in/userguide/returns/GSTR3B.htm>, read 2026-12-20): table 3.1(a) is
+/// filled from GSTR-1 tables 4A to 11 and the notes of 9A to 9C, table 3.1(b) from 6A, 6B and the
+/// notes on them, table 3.2 from 5A, `7B_1` and 9A to 9C. A note on a taxable or deemed export
+/// supply reduces 3.1(a) (and 3.2 when the supply belongs there); one on an SEZ or an export
+/// supply reduces 3.1(b). It counts only when GSTR-1 places it (see [`check_notes_placed`]). Each
+/// head is rounded once per voucher as for an invoice. A note that GSTR-1 cannot place, or that
+/// is past its time limit (see [`check_note_time_limit`]), is `Unsupported`.
+fn add_credit_note(
+    scope: &Scope<'_>,
+    v: &Voucher,
+    totals: &mut Totals,
+) -> Result<Outcome<()>, GstError> {
+    let tos = supported!(time_of_supply(v));
+    if !scope.period.contains(tos) {
+        return Ok(Outcome::Value(()));
+    }
+    if v.reverse_charge {
+        return credit_note_refused(v, "is marked reverse charge, which is not worked out");
+    }
+    let priced = supported!(price(scope, v)?);
+    let scan = supported!(scan_note(scope, v, &priced)?);
+    supported!(check_note_time_limit(scope, v)?);
+    totals.counted_notes.push(v.id);
+    if let Some(nature) = scan.zero_nature {
+        if let Some(reason) = zero_rated_note_gap(scope.books, v, scope.pack, nature)? {
+            return unsupported(
+                "GSTR-3B table 3.1(b)",
+                format!("{}: {reason}; it is not counted", label(v)),
+            );
+        }
+        totals.zero_note_value = totals.zero_note_value.checked_add(scan.zero_value)?;
+        totals.zero_note_tax = add_amounts(totals.zero_note_tax, scan.zero_heads.rounded()?)?;
+        totals.zero_note_vouchers.push(v.id);
+        return Ok(Outcome::Value(()));
+    }
+    let rounded = scan.ordinary_heads.rounded()?;
+    totals.note_value = totals.note_value.checked_add(scan.ordinary_value)?;
+    totals.note_tax = add_amounts(totals.note_tax, rounded)?;
+    totals.note_vouchers.push(v.id);
+    if matches!(priced.breakup.heads, TaxHeads::Igst) {
+        add_inter_state_note(scope, v, scan.ordinary_value, rounded.integrated, totals)?;
+    }
+    Ok(Outcome::Value(()))
+}
+
+/// Checks that GSTR-1 of the period places every credit note counted: a note it leaves out is not
+/// in GSTR-3B either, and the working says which, so the two returns agree.
+fn check_notes_placed(
+    scope: &Scope<'_>,
+    gstin: &Gstin,
+    totals: &Totals,
+) -> Result<Outcome<()>, GstError> {
+    if totals.counted_notes.is_empty() {
+        return Ok(Outcome::Value(()));
+    }
+    let found = first_unplaced_note(
+        scope.books,
+        gstin,
+        scope.period,
+        scope.pack,
+        &totals.counted_notes,
+    )?;
+    match supported!(found) {
+        Some((id, reason)) => {
+            let name = scope
+                .books
+                .vouchers
+                .get(&id)
+                .map_or_else(|| format!("voucher id {}", id.0), label);
+            unsupported(
+                "GSTR-3B net of credit notes",
+                format!(
+                    "{name}: GSTR-1 does not place it ({reason}); it is not counted, so no figure is shown"
+                ),
+            )
+        }
+        None => Ok(Outcome::Value(())),
+    }
+}
+
+/// Takes the ordinary credit notes off table 3.1(a) and, where their supply is in it, table 3.2.
+/// The portal "will provide the value as zero" when notes take a figure below zero (GSTR-3B help
+/// FAQ 6), and no source read says how the rest is carried, so a net below zero is `Unsupported`.
+fn net_ordinary_notes(totals: &mut Totals) -> Result<Outcome<()>, GstError> {
+    if totals.note_vouchers.is_empty() {
+        return Ok(Outcome::Value(()));
+    }
+    let value = totals
+        .outward_taxable_value
+        .checked_sub(totals.note_value)?;
+    let tax = sub_amounts(totals.outward_tax, totals.note_tax)?;
+    let below_zero = [value, tax.integrated, tax.central, tax.state_ut, tax.cess]
+        .iter()
+        .any(|p| p.is_negative());
+    if below_zero {
+        return unsupported(
+            "GSTR-3B table 3.1(a) net of credit notes",
+            "the credit notes of this period are more than the supplies reported in it, so a figure of 3.1(a) would be below zero; the portal fills such a figure as zero, and what it carries forward depends on figures the books do not hold; enter it in the portal by hand",
+        );
+    }
+    totals.outward_taxable_value = value;
+    totals.outward_tax = tax;
+    totals.outward_vouchers.append(&mut totals.note_vouchers);
+    totals.outward_vouchers.sort_unstable();
+    net_inter_state_notes(totals)?;
+    Ok(Outcome::Value(()))
+}
+
+/// Takes the notes off the rows of table 3.2; a row below zero makes the table `Unsupported`.
+fn net_inter_state_notes(totals: &mut Totals) -> Result<(), GstError> {
+    let notes = std::mem::take(&mut totals.inter_state_notes);
+    for (key, (note_value, note_igst)) in notes {
+        let entry = totals
+            .inter_state
+            .entry(key)
+            .or_insert((Paise::ZERO, Paise::ZERO));
+        entry.0 = entry.0.checked_sub(note_value)?;
+        entry.1 = entry.1.checked_sub(note_igst)?;
+        let (value, igst) = *entry;
+        if value.is_negative() || igst.is_negative() {
+            rc_unsupported(
+                &mut totals.inter_state_unsupported,
+                Unsupported {
+                    what: "GSTR-3B table 3.2 net of credit notes".to_owned(),
+                    reason: format!(
+                        "the credit notes of this period on supplies to {:?} in place {} are more than the supplies in table 3.2; the portal fills such a figure as zero, and what it carries forward depends on figures the books do not hold; enter it in the portal by hand",
+                        key.0,
+                        key.1.get()
+                    ),
+                },
+            );
+        } else if value.is_zero() && igst.is_zero() {
+            totals.inter_state.remove(&key);
+        }
+    }
+    Ok(())
+}
+
+/// Takes the credit notes off table 3.1(b). The portal "will provide the value as zero" when
+/// credit notes take a table 3.1 figure below zero (GSTR-3B help FAQ 6), and how the rest is
+/// carried is not decided, so a net below zero in any figure is `Unsupported`.
+fn net_zero_rated_notes(totals: &mut Totals) -> Result<Outcome<()>, GstError> {
+    if totals.zero_note_vouchers.is_empty() {
+        return Ok(Outcome::Value(()));
+    }
+    let value = totals
+        .zero_rated_value
+        .checked_sub(totals.zero_note_value)?;
+    let tax = sub_amounts(totals.zero_rated_tax, totals.zero_note_tax)?;
+    let below_zero = [value, tax.integrated, tax.central, tax.state_ut, tax.cess]
+        .iter()
+        .any(|p| p.is_negative());
+    if below_zero {
+        return unsupported(
+            "GSTR-3B table 3.1(b) net of credit notes",
+            "the credit notes on SEZ and export supplies of this period are more than the supplies reported in it, so a figure of 3.1(b) would be below zero; the portal fills such a figure as zero, and what it carries forward depends on figures the books do not hold; enter it in the portal by hand",
+        );
+    }
+    totals.zero_rated_value = value;
+    totals.zero_rated_tax = tax;
+    totals
+        .zero_rated_vouchers
+        .append(&mut totals.zero_note_vouchers);
+    totals.zero_rated_vouchers.sort_unstable();
+    Ok(Outcome::Value(()))
+}
+
+/// A debit note GSTR-3B does not count: the whole working is `Unsupported`, naming the note and
+/// what to change.
+fn debit_note_refused<T>(v: &Voucher, why: &str) -> Result<Outcome<T>, GstError> {
+    unsupported(
+        "DebitNote in a GSTR-3B period",
+        format!(
+            "{} {why}; it is not counted, so no figure is shown",
+            label(v)
+        ),
+    )
+}
+
+/// The calendar month holding `day`.
+fn month_containing(day: Date) -> Result<Period, GstError> {
+    let last_day = time::util::days_in_month(day.month(), day.year());
+    let first = day
+        .replace_day(1)
+        .map_err(|e| invalid("date", e.to_string()))?;
+    let last = day
+        .replace_day(last_day)
+        .map_err(|e| invalid("date", e.to_string()))?;
+    Ok(Period::new(first, last)?)
+}
+
+/// The purchase a debit note corrects: a purchase of the same supplier whose supplier's bill
+/// number (the purchase's reference) is the note's reference, as the note screen finds it. The
+/// note's reference date, when given, must be the bill's date. `Err` is the reason it cannot be
+/// found.
+fn original_purchase<'a>(books: &'a Books, note: &Voucher) -> Result<&'a Voucher, String> {
+    if note.party.is_none() {
+        return Err("names no supplier (its party is empty); set the supplier".to_owned());
+    }
+    let Some(wanted) = note
+        .reference
+        .as_deref()
+        .map(str::trim)
+        .filter(|r| !r.is_empty())
+    else {
+        return Err("names no purchase (its reference is empty); enter the supplier's invoice number it corrects as the note's reference, because the credit to take off depends on that purchase".to_owned());
+    };
+    let found: Vec<&'a Voucher> = books
+        .vouchers
+        .values()
+        .filter(|o| {
+            books
+                .masters
+                .voucher_types
+                .get(&o.type_id)
+                .is_some_and(|t| t.base == BaseVoucherKind::Purchase)
+                && o.party == note.party
+                && (o.status == VoucherStatus::Regular || o.status == VoucherStatus::PostDated)
+                && o.reference
+                    .as_deref()
+                    .is_some_and(|n| n.trim().eq_ignore_ascii_case(wanted))
+                && note
+                    .reference_date
+                    .is_none_or(|d| o.reference_date == Some(d))
+        })
+        .collect();
+    match found.as_slice() {
+        [one] => Ok(one),
+        [] => Err(format!(
+            "has the reference `{wanted}`, which is no purchase of this supplier with that supplier's invoice number (and date, when the note gives one); enter the number of the supplier's invoice it corrects"
+        )),
+        [_, _, ..] => Err(format!(
+            "has the reference `{wanted}`, which names {} purchases of this supplier; give the invoice's date as the note's reference date",
+            found.len()
+        )),
+    }
+}
+
+/// The credit eligibility of the purchase line a debit note's line corrects: the purchase's own
+/// lines on the same ledger. `Unsupported` when the purchase has none, or its lines there differ.
+fn eligibility_from_purchase(
+    scope: &Scope<'_>,
+    note: &Voucher,
+    original: &Voucher,
+    position: usize,
+) -> Result<Outcome<ItcEligibility>, GstError> {
+    let ledger = match note.mode {
+        VoucherMode::AccountingInvoice => note.ledger_lines.get(position).map(|l| l.ledger),
+        VoucherMode::ItemInvoice => note.inventory_lines.get(position).and_then(|l| l.ledger),
+        VoucherMode::AsVoucher => None,
+    };
+    let Some(ledger) = ledger else {
+        return debit_note_refused(
+            note,
+            "has a line with no purchase ledger, so the purchase line it corrects cannot be found; enter it as an invoice with a ledger on every line",
+        );
+    };
+    let tos = supported!(time_of_supply(original));
+    let rules = supported!(scope.pack.for_time_of_supply(tos));
+    let mut found: Option<ItcEligibility> = None;
+    for (index, line) in original.ledger_lines.iter().enumerate() {
+        if line.ledger != ledger {
+            continue;
+        }
+        let this = supported!(itc_eligibility(
+            original,
+            index,
+            &scope.books.company,
+            &scope.books.masters,
+            &rules,
+        )?);
+        if let Some(earlier) = &found {
+            if *earlier != this {
+                return debit_note_refused(
+                    note,
+                    "corrects a purchase whose lines on one ledger differ in whether their credit is claimable, so which one is returned cannot be told; split the purchase's lines or the note's",
+                );
+            }
+        } else {
+            found = Some(this);
+        }
+    }
+    match found {
+        Some(eligibility) => Ok(Outcome::Value(eligibility)),
+        None => debit_note_refused(
+            note,
+            "has a line on a ledger that the purchase it corrects has no line on, so the credit it returns cannot be found; enter the note on the purchase's own ledger",
+        ),
+    }
+}
+
+/// A debit note to a supplier (a purchase return or price cut, the supplier's credit note) takes
+/// its tax off table 4(A)(5) of the return of the month it is dated in (round s84). The portal's
+/// GSTR-3B help fills 4A(5) "on net basis" from GSTR-2B, with the supplier's credit notes taken
+/// off, and says "Above sections covers Invoices, Debit notes and Credit notes on net basis"
+/// (tutorial.gst.gov.in/userguide/returns/GSTR3B.htm, read 2026-12-20). The tax comes from the
+/// note; whether it was eligible comes from the purchase it corrects, found by the note's
+/// reference: eligible credit leaves 4(A)(5) and the claimable credit, blocked or marked credit
+/// leaves 4(A)(5) and 4(B)(1) alike (the credit was never claimable, so it is not reversed
+/// twice). Not worked out, so the working is `Unsupported`, naming the note: a reverse-charge
+/// note or purchase, a supplier that is composition or unregistered, a line that is exempt, nil
+/// rated or non-GST (table 5), a purchase that cannot be found, or one dated after the note.
+fn add_debit_note(
+    scope: &Scope<'_>,
+    v: &Voucher,
+    totals: &mut Totals,
+) -> Result<Outcome<()>, GstError> {
+    if !scope.period.contains(v.date) {
+        return Ok(Outcome::Value(()));
+    }
+    let masters = &scope.books.masters;
+    if v.reverse_charge {
+        return debit_note_refused(
+            v,
+            "is marked reverse charge; how a debit note nets against table 3.1(d) and 4(A)(3) is not worked out",
+        );
+    }
+    if no_tax_supplier(v, masters)?.is_some() {
+        return debit_note_refused(
+            v,
+            "is to a composition or unregistered supplier, whose purchases carry no input tax; their return in table 5 is not worked out, as no official page says that table 5 is net of debit notes; adjust table 5 for this note in the portal by hand",
+        );
+    }
+    let original = match original_purchase(scope.books, v) {
+        Ok(found) => found,
+        Err(why) => return debit_note_refused(v, &why),
+    };
+    if original.date > v.date {
+        return debit_note_refused(v, "is dated before the purchase it corrects");
+    }
+    let origin_scope = Scope {
+        books: scope.books,
+        period: month_containing(original.date)?,
+        pack: scope.pack,
+    };
+    if supported!(route(&origin_scope, original)?) == Route::Reverse {
+        return debit_note_refused(
+            v,
+            "corrects a purchase under reverse charge (or from an unregistered supplier); how the note nets against it is not worked out, so enter the return in the portal's table 3.1(d) and 4(A)(3) by hand",
+        );
+    }
+    if no_tax_supplier(original, masters)?.is_some() {
+        return debit_note_refused(
+            v,
+            "corrects a purchase from a composition or unregistered supplier, which carries no input tax",
+        );
+    }
+    let priced = supported!(price(scope, v)?);
+    let mut split = CreditSplit::default();
+    for (position, line_tax) in priced.positions.iter().zip(&priced.breakup.lines) {
+        if line_tax.taxability != Taxability::Taxable {
+            return debit_note_refused(
+                v,
+                "has an exempt, nil-rated or non-GST line; its return in table 5 is not worked out, as no official page says that table 5 is net of debit notes; adjust table 5 for this note in the portal by hand",
+            );
+        }
+        let eligibility = supported!(eligibility_from_purchase(scope, v, original, *position)?);
+        split.add(&eligibility, line_tax)?;
+    }
+    let credit = split.rounded(v)?;
+    let sums = &mut totals.debit;
+    sums.eligible = add_amounts(sums.eligible, credit.eligible)?;
+    sums.in_4a = add_amounts(sums.in_4a, credit.in_4a)?;
+    sums.reversed = add_amounts(sums.reversed, credit.reversed)?;
+    sums.not_claimable = add_amounts(sums.not_claimable, credit.not_claimable)?;
+    sums.counted = sums.counted.saturating_add(1);
+    if credit.eligible != Gstr3bTaxAmounts::default() {
+        sums.vouchers.push(v.id);
+    }
+    if let Some(u) = credit.table_4_issue {
+        rc_unsupported(&mut totals.table_4_unsupported, u);
+    }
+    Ok(Outcome::Value(()))
+}
+
+/// `true` when any head of `amounts` is below zero.
+fn has_negative(amounts: Gstr3bTaxAmounts) -> bool {
+    [
+        amounts.integrated,
+        amounts.central,
+        amounts.state_ut,
+        amounts.cess,
+    ]
+    .iter()
+    .any(|p| p.is_negative())
+}
+
+/// Takes the debit notes off the credit of the purchases of the period. The help lets 4(A)(5)
+/// carry a negative figure, but how 4(C) and the set-off treat it was not read, so a head that the
+/// notes take below zero (a purchase returned in a later month than its credit was taken) is
+/// `Unsupported`, as for the credit notes.
+fn net_debit_notes(totals: &mut Totals) -> Result<Outcome<()>, GstError> {
+    if totals.debit.counted == 0 {
+        return Ok(Outcome::Value(()));
+    }
+    let eligible = sub_amounts(totals.itc_all_other, totals.debit.eligible)?;
+    let in_4a = sub_amounts(totals.itc_available_all_other, totals.debit.in_4a)?;
+    let reversed = sub_amounts(totals.itc_permanent_reversal, totals.debit.reversed)?;
+    let not_claimable = sub_amounts(totals.itc_not_claimable, totals.debit.not_claimable)?;
+    if [eligible, in_4a, reversed, not_claimable]
+        .into_iter()
+        .any(has_negative)
+    {
+        return unsupported(
+            "GSTR-3B table 4(A)(5) net of debit notes",
+            "the debit notes of this period take more credit off than the purchases of the period carry, so a head of 4(A)(5) would be below zero; the portal can show a negative 4(A)(5), but no official page says how 4(C) is worked from one, so no figure is shown; enter 4(A)(5) of this month in the portal by hand",
+        );
+    }
+    totals.itc_all_other = eligible;
+    totals.itc_available_all_other = in_4a;
+    totals.itc_permanent_reversal = reversed;
+    totals.itc_not_claimable = not_claimable;
+    totals.itc_vouchers.append(&mut totals.debit.vouchers);
+    totals.itc_vouchers.sort_unstable();
+    Ok(Outcome::Value(()))
+}
+
 /// Adds a voucher's zero-rated lines to table 3.1(b), when it has any.
 fn add_zero_rated(
     totals: &mut Totals,
@@ -1108,16 +1749,15 @@ fn add_zero_rated(
     Ok(())
 }
 
-/// Adds an inter-State sale's 3.1(a) value and IGST to table 3.2 when its recipient is
-/// unregistered, a composition taxpayer or a UIN holder (CBIC Circular 170/02/2022-GST para 3.2
-/// and 3.3). A sale with no party is an unregistered buyer's, as in GSTR-1.
-fn add_inter_state(
+/// The table 3.2 row (recipient kind and place of supply) an inter-State sale or credit note
+/// belongs to, or `None` when it is not in table 3.2 (CBIC Circular 170/02/2022-GST para 3.2 and
+/// 3.3): a sale to a registered person is not, and one whose party or place cannot be read makes
+/// table 3.2 `Unsupported`. A voucher with no party is an unregistered buyer's, as in GSTR-1.
+fn inter_state_key(
     scope: &Scope<'_>,
     v: &Voucher,
-    taxable: Paise,
-    igst: Paise,
     totals: &mut Totals,
-) -> Result<(), GstError> {
+) -> Result<Option<(InterStateRecipient, StateCode)>, GstError> {
     let recipient = match v.party {
         None => InterStateRecipient::Unregistered,
         Some(party_id) => {
@@ -1139,7 +1779,7 @@ fn add_inter_state(
                         ),
                     },
                 );
-                return Ok(());
+                return Ok(None);
             };
             match details.registration {
                 RegistrationType::Unregistered | RegistrationType::Consumer => {
@@ -1148,7 +1788,7 @@ fn add_inter_state(
                 RegistrationType::Composition => InterStateRecipient::Composition,
                 RegistrationType::Uin => InterStateRecipient::Uin,
                 RegistrationType::Regular | RegistrationType::Sez | RegistrationType::Overseas => {
-                    return Ok(());
+                    return Ok(None);
                 }
             }
         }
@@ -1161,11 +1801,47 @@ fn add_inter_state(
                 reason: format!("{} has no place of supply", label(v)),
             },
         );
+        return Ok(None);
+    };
+    Ok(Some((recipient, place)))
+}
+
+/// Adds an inter-State sale's 3.1(a) value and IGST to table 3.2 when its recipient is
+/// unregistered, a composition taxpayer or a UIN holder.
+fn add_inter_state(
+    scope: &Scope<'_>,
+    v: &Voucher,
+    taxable: Paise,
+    igst: Paise,
+    totals: &mut Totals,
+) -> Result<(), GstError> {
+    let Some(key) = inter_state_key(scope, v, totals)? else {
         return Ok(());
     };
     let entry = totals
         .inter_state
-        .entry((recipient, place))
+        .entry(key)
+        .or_insert((Paise::ZERO, Paise::ZERO));
+    entry.0 = entry.0.checked_add(taxable)?;
+    entry.1 = entry.1.checked_add(igst)?;
+    Ok(())
+}
+
+/// As [`add_inter_state`], for an inter-State credit note: the row it reduces, taken off when the
+/// notes are netted.
+fn add_inter_state_note(
+    scope: &Scope<'_>,
+    v: &Voucher,
+    taxable: Paise,
+    igst: Paise,
+    totals: &mut Totals,
+) -> Result<(), GstError> {
+    let Some(key) = inter_state_key(scope, v, totals)? else {
+        return Ok(());
+    };
+    let entry = totals
+        .inter_state_notes
+        .entry(key)
         .or_insert((Paise::ZERO, Paise::ZERO));
     entry.0 = entry.0.checked_add(taxable)?;
     entry.1 = entry.1.checked_add(igst)?;

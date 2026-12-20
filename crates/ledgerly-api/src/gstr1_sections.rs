@@ -26,7 +26,10 @@ use ledgerly_core::{MoneyError, Outcome, Paise};
 use ledgerly_gst::gstr1::Bucket;
 
 use crate::gst::{HsnGap, HsnSplit};
-use ledgerly_gst_formats::gstr1::{B2bInvoice, B2clInvoice, CdnrNote, HsnRow, ItemTax, LineItem};
+use ledgerly_gst_formats::gstr1::{
+    B2bInvoice, B2bInvoiceType, B2clInvoice, CdnrNote, CdnurType, HsnRow, ItemTax, LineItem,
+    NoteKind,
+};
 
 use crate::gst::{Gstr1, Gstr1Return};
 
@@ -92,6 +95,49 @@ impl Sum {
         for line in items {
             self.taxable = self.taxable.checked_add(line.taxable)?;
             self.tax = self.tax.checked_add(line_tax(line)?)?;
+        }
+        Ok(())
+    }
+}
+
+impl Sum {
+    /// One note's lines: taken off for a credit note, added for a debit note.
+    fn note_lines(&mut self, kind: NoteKind, items: &[LineItem]) -> Result<(), MoneyError> {
+        let mut lines = Sum::default();
+        lines.lines(items)?;
+        match kind {
+            NoteKind::Credit => {
+                self.taxable = self.taxable.checked_sub(lines.taxable)?;
+                self.tax = self.tax.checked_sub(lines.tax)?;
+            }
+            NoteKind::Debit => {
+                self.taxable = self.taxable.checked_add(lines.taxable)?;
+                self.tax = self.tax.checked_add(lines.tax)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Nets the notes on regular, deemed export and B2CL invoices, which are in table 3.1(a); a
+    /// note on an SEZ invoice is in 3.1(b), so it is not here.
+    fn take_notes(&mut self, r: &Gstr1) -> Result<(), MoneyError> {
+        for party in &r.cdnr {
+            for note in &party.notes {
+                match note.inv_type {
+                    // GSTR-3B help: 3.1(a) holds the notes "pertaining to invoices declared in
+                    // Tables-4, 5, 6C and 15", and 6C is the deemed exports (read 2026-12-20).
+                    B2bInvoiceType::Regular | B2bInvoiceType::DeemedExport => {
+                        self.note_lines(note.kind, &note.items)?;
+                    }
+                    B2bInvoiceType::SezWithPayment | B2bInvoiceType::SezWithoutPayment => {}
+                }
+            }
+        }
+        for note in &r.cdnur {
+            match note.ur_type {
+                CdnurType::B2cl { .. } => self.note_lines(note.kind, &note.items)?,
+                CdnurType::ExportWithPayment | CdnurType::ExportWithoutPayment => {}
+            }
         }
         Ok(())
     }
@@ -251,17 +297,19 @@ fn docs_row(r: &Gstr1) -> Gstr1Section {
 }
 
 impl Gstr1Return {
-    /// Compares the taxable value of tables 4A, 5 and 7 with table 3.1(a) of `working`.
+    /// Compares the taxable value of tables 4A, 5 and 7, net of the credit notes of table 9B on
+    /// them, with table 3.1(a) of `working`.
     ///
     /// Table 3.1(a) holds the outward taxable supplies other than zero rated, nil rated and
-    /// exempted ones, which GSTR-1 reports in 4A, 5 and 7 (regular invoices). The comparison is
-    /// refused (`Unsupported`) where the two forms do not line up by construction: credit and debit
-    /// notes (how 3.1(a) nets them is pending, CGST Act s.34), and SEZ or deemed export invoices
-    /// (zero rated, so 3.1(b) not 3.1(a)). Table 7 is net of credit notes to unregistered
-    /// recipients, which leave no trace in the return's other sections; a `working` exists only
-    /// for a period with no credit or debit note, as GSTR-3B refuses any note that touches the
-    /// period (by its voucher or supply date, which covers GSTR-1's time of supply), so a netted
-    /// Table 7 never reaches this comparison.
+    /// exempted ones, which GSTR-1 reports in 4A, 5 and 7 (regular invoices), less the credit
+    /// notes on them: the portal's help fills 3.1(a) from those tables and the notes of table 9
+    /// (GSTR-3B help FAQ 6, read 2026-12-20). Table 7 is already net of the notes to unregistered
+    /// recipients, so the notes taken off here are the CDNR notes of regular and deemed export
+    /// invoices and the CDNUR notes of B2CL invoices. Deemed exports (table 6C) are in 3.1(a), as
+    /// the GSTR-3B help has it ("Tables-4, 5, 6C and 15", FAQ 6, read 2026-12-20). The comparison
+    /// is refused (`Unsupported`) where the two forms do not line up by construction: SEZ
+    /// invoices (zero rated, so 3.1(b) not 3.1(a)). A note on an SEZ or an export supply reduces
+    /// 3.1(b) and is not in this comparison.
     ///
     /// # Errors
     /// [`MoneyError`] when a sum overflows.
@@ -270,20 +318,19 @@ impl Gstr1Return {
         working: &ledgerly_gst::gstr3b::Gstr3bWorking,
     ) -> Result<Outcome<TaxableAgreement>, MoneyError> {
         let r = &self.gstr1;
-        if !r.cdnr.is_empty() || !r.cdnur.is_empty() {
-            return Ok(Outcome::unsupported(
-                "comparing GSTR-1 with GSTR-3B table 3.1(a) when the return has credit or debit notes",
-                "how table 3.1(a) nets a note is pending (CGST Act s.34 not yet checked)",
-            ));
-        }
         let mut sum = Sum::default();
         for party in &r.b2b {
             for inv in &party.invoices {
-                if inv.inv_type != ledgerly_gst_formats::gstr1::B2bInvoiceType::Regular {
-                    return Ok(Outcome::unsupported(
-                        "comparing GSTR-1 with GSTR-3B table 3.1(a) when the return has SEZ or deemed export invoices",
-                        "those are zero rated, so they belong to table 3.1(b), not 3.1(a)",
-                    ));
+                match inv.inv_type {
+                    // Deemed exports are table 6C, which fills 3.1(a) (GSTR-3B help, read
+                    // 2026-12-20).
+                    B2bInvoiceType::Regular | B2bInvoiceType::DeemedExport => {}
+                    B2bInvoiceType::SezWithPayment | B2bInvoiceType::SezWithoutPayment => {
+                        return Ok(Outcome::unsupported(
+                            "comparing GSTR-1 with GSTR-3B table 3.1(a) when the return has SEZ invoices",
+                            "supplies to an SEZ are zero rated, so they belong to table 3.1(b), not 3.1(a)",
+                        ));
+                    }
                 }
                 sum.lines(&inv.items)?;
             }
@@ -296,6 +343,7 @@ impl Gstr1Return {
         for line in &r.b2cs {
             sum.lines(std::slice::from_ref(&line.line))?;
         }
+        sum.take_notes(r)?;
         Ok(Outcome::Value(TaxableAgreement {
             gstr1: sum.taxable,
             gstr3b: working.outward_taxable_value,

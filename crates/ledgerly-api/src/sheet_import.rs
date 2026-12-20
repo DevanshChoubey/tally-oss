@@ -53,9 +53,36 @@
 //!
 //! - **Reverse charge** (S24): a sheet row has no column for the purchase's reverse-charge mark
 //!   or its supply date, so a purchase through a ledger set "Applicable for Reverse Charge" is an
-//!   exception, never saved unmarked. A stock item from a sheet has no GST details (no HSN, rate
-//!   or reverse-charge flag); tax on a purchase of it is refused until they are set on the item.
+//!   exception, never saved unmarked. A stock item from a sheet has the GST details its row gives
+//!   (round s81, below) and none when the template maps no GST column; tax on a purchase of an
+//!   item with no rate is refused until one is set on the item.
 //!
+//! - **Ledger GST details** (round s80): a masters template may map a Taxability column and, with
+//!   it, Rate, HSN, Nature and Reverse Charge columns ([`LedgerGstColumns`]). The two help pages
+//!   above (read 2026-12-20) name only Name and Group Name for an accounting masters template and
+//!   no GST column, so the column set and the values are our own: Taxability is Taxable, Exempt,
+//!   Nil Rated or Non-GST; a taxable row needs its Rate (percent, at most 100), a row that is not
+//!   taxable must leave it blank; the HSN or SAC is 4, 6 or 8 digits; the Nature is one of the
+//!   product's labels the books know, so a blank Nature leaves a sale to ask the choice (IGST Act
+//!   s.16(3)). A row with every GST cell blank has no classification; any other gap or bad value
+//!   is an exception on that row. Reverse Charge is Yes or No, and with the column mapped a blank
+//!   cell on a row that has GST details is an exception; without the column it is No (as Bill-wise
+//!   is). A template saved before this round has no GST columns and loads as before.
+//! - **Stock item GST details** (round s81): a stock items template may map HSN/SAC, Taxability,
+//!   Rate, Applicable from and Reverse charge columns ([`StockItemColumns`]). The help pages on
+//!   importing with any Excel file and with sample Excel files (both read 2026-12-20, at
+//!   <https://help.tallysolutions.com/import-data-using-any-excel-file/> and
+//!   <https://help.tallysolutions.com/how-to-import-data-using-sample-excel-files/>) name no column
+//!   of the stock item sheet, saying only that a sample sheet's columns follow the product's field
+//!   names, so the column set is ours and takes the item screen's labels. Rules as for ledgers: a
+//!   taxable row needs a rate, a rate on a row that is not taxable is an exception, and all GST
+//!   cells blank sets nothing. An item's rates are dated ([`StockItem::gst_history`]) and the item
+//!   screen of this program edits no history and offers no default date, so a row with a
+//!   taxability and no Applicable from date is an exception naming that column; no date is
+//!   assumed. An HSN/SAC alone is allowed, as the item screen takes one with no rate. Each row
+//!   sets one history entry, so two items may start their rates on different dates. The preview
+//!   ([`SheetMapping::shown_fields`]) lists the values a ready row would set, only when a GST
+//!   column is mapped.
 //! - **Bank details** (round s32): a line on a bank ledger carries its transaction type, Inst No.
 //!   and Inst date, as the product's Bank Allocations ask them
 //!   (<https://help.tallysolutions.com/record-payment-transactions/>, read 2026-12-06); the
@@ -73,14 +100,15 @@ use std::path::Path;
 
 use calamine::{Data, Reader, Xlsx};
 use ledgerly_core::{
-    Date, Decimal, DrCr, GroupId, LedgerId, Month, Outcome, Paise, Qty, Rate, SignedAmount,
-    StockItemId, VoucherId,
+    Date, Decimal, DrCr, GroupId, Hsn, LedgerId, Month, Outcome, Paise, Qty, Rate, SignedAmount,
+    StockGroupId, StockItemId, VoucherId,
 };
 use ledgerly_model::seed_godowns::MAIN_LOCATION;
 use ledgerly_model::{
     BankAllocation, BaseVoucherKind, BillAllocation, BillRefKind, BillWiseConfig, Books,
-    GodownAllocation, Group, InstrumentKind, InventoryLine, Ledger, LedgerLine, OpeningStock,
-    StockItem, ValuationMethod, Voucher, VoucherMode, VoucherStatus,
+    GodownAllocation, Group, GstClassification, GstHistory, InstrumentKind, InventoryLine, Ledger,
+    LedgerLine, NatureOfTransaction, OpeningStock, StockItem, Taxability, Unit, ValuationMethod,
+    Voucher, VoucherMode, VoucherStatus,
 };
 use ledgerly_store::{Actor, Event};
 use serde::{Deserialize, Serialize};
@@ -142,7 +170,8 @@ pub enum SheetColumn {
     /// The column whose cell in the header row holds this text (case and runs of white space
     /// ignored).
     Header(String),
-    /// A column letter, `A` for the first.
+    /// A column letter, `A` for the first; or, when the header row has a column of that name, its
+    /// heading (`HSN`, `GST`).
     Letter(String),
 }
 
@@ -159,6 +188,37 @@ pub struct MasterColumns {
     pub opening_side: Option<SheetColumn>,
     /// `Yes` or `No`: keep balances bill by bill. Without the column, No.
     pub bill_wise: Option<SheetColumn>,
+    /// The ledger's GST details (round s80). Templates saved before it have none and load as
+    /// `None`; the ledger then comes in without a classification, as before.
+    #[serde(default)]
+    pub gst: Option<LedgerGstColumns>,
+}
+
+/// The GST detail columns of a masters sheet (round s80). The help pages read (see the module
+/// docs) name no GST column of a masters template, so the names a template gives are the
+/// sheet's own; the values are ours and are spelled out in the checks of `plan_masters`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LedgerGstColumns {
+    /// Taxability: `Taxable`, `Exempt`, `Nil Rated` or `Non-GST`. A blank cell means the row has
+    /// no GST details, and then every other GST cell of the row must be blank too.
+    pub taxability: SheetColumn,
+    /// The rate in percent (digits, optional decimals); mandatory for a taxable row, and blank
+    /// for any other taxability.
+    #[serde(default)]
+    pub rate: Option<SheetColumn>,
+    /// The HSN or SAC code (4, 6 or 8 digits); blank is none.
+    #[serde(default)]
+    pub hsn: Option<SheetColumn>,
+    /// The nature of transaction, as the product labels it (System Inferred, Exports Taxable,
+    /// Exports - LUT/Bond, Sales to SEZ - Taxable, Sales to SEZ - LUT/Bond, Deemed Exports
+    /// Taxable, Intrastate Deemed Exports Taxable); blank is none, so a sale through the ledger
+    /// asks the choice (IGST Act s.16(3)).
+    #[serde(default)]
+    pub nature: Option<SheetColumn>,
+    /// `Yes` or `No`: "Applicable for Reverse Charge". Without the column, No; with it, a blank
+    /// cell on a row that has GST details is an exception.
+    #[serde(default)]
+    pub reverse_charge: Option<SheetColumn>,
 }
 
 /// The columns of a transactions sheet.
@@ -219,6 +279,37 @@ pub struct StockItemColumns {
     pub opening_rate: Option<SheetColumn>,
     /// The godown of the opening stock; blank or unmapped is Main Location.
     pub godown: Option<SheetColumn>,
+    /// The item's HSN or SAC code (4, 6 or 8 digits); blank is none. May be mapped alone (round
+    /// s81): the item screen takes an HSN/SAC with no GST rate. Templates saved before this round
+    /// load with no GST columns.
+    #[serde(default)]
+    pub hsn: Option<SheetColumn>,
+    /// The item's taxability: `Taxable`, `Exempt`, `Nil Rated` or `Non-GST`; blank means the row
+    /// has no GST rate, and then rate, date and reverse-charge cells must be blank too.
+    #[serde(default)]
+    pub taxability: Option<SheetColumn>,
+    /// The GST rate in percent; mandatory for a taxable row, blank for any other taxability.
+    #[serde(default)]
+    pub gst_rate: Option<SheetColumn>,
+    /// The date the taxability and rate apply from ("Applicable from"); mandatory on a row that
+    /// has a taxability, as an item's GST rates are dated and no date is assumed.
+    #[serde(default)]
+    pub applicable_from: Option<SheetColumn>,
+    /// `Yes` or `No`: "Applicable for Reverse Charge" on the item. Without the column, No; with
+    /// it, a blank cell on a row with a taxability is an exception.
+    #[serde(default)]
+    pub reverse_charge: Option<SheetColumn>,
+}
+
+impl StockItemColumns {
+    /// Whether the template maps any GST column of an item.
+    fn maps_gst(&self) -> bool {
+        self.hsn.is_some()
+            || self.taxability.is_some()
+            || self.gst_rate.is_some()
+            || self.applicable_from.is_some()
+            || self.reverse_charge.is_some()
+    }
 }
 
 /// The columns of an inventory vouchers sheet (Receipt Note, Delivery Note, Rejection In and
@@ -331,9 +422,32 @@ impl SheetMapping {
     #[must_use]
     pub fn shown_fields(&self) -> &'static [&'static str] {
         match self {
+            SheetMapping::Masters(c) if c.gst.is_some() => &[
+                "Name",
+                "Group",
+                "Opening",
+                "Dr/Cr",
+                "Taxability",
+                "GST rate",
+                "HSN/SAC",
+                "Nature of transaction",
+                "Reverse charge",
+            ],
             SheetMapping::Masters(_) => &["Name", "Group", "Opening", "Dr/Cr"],
             SheetMapping::Transactions(_) => &["Date", "Type", "Ledger", "Amount", "Dr/Cr"],
             SheetMapping::Groups(_) => &["Name", "Under"],
+            SheetMapping::StockItems(c) if c.maps_gst() => &[
+                "Name",
+                "Group",
+                "Unit",
+                "Qty",
+                "Rate",
+                "Taxability",
+                "GST rate",
+                "HSN/SAC",
+                "Applicable from",
+                "Reverse charge",
+            ],
             SheetMapping::StockItems(_) => &["Name", "Group", "Unit", "Qty", "Rate"],
             SheetMapping::Inventory(_) => &["Date", "Type", "Stock item", "Qty", "Rate"],
         }
@@ -417,13 +531,99 @@ fn shown_rows(
         } else {
             at
         };
+        let mut cells: Vec<String> = columns.iter().map(|c| opt_cell(row, *c)).collect();
+        cells.extend(planned_gst_cells(mapping, plan, at));
         out.push(SheetRow {
             row: at,
-            cells: columns.iter().map(|c| opt_cell(row, *c)).collect(),
+            cells,
             owner,
         });
     }
     Ok(out)
+}
+
+fn taxability_label(t: Taxability) -> &'static str {
+    match t {
+        Taxability::Taxable => "Taxable",
+        Taxability::Exempt => "Exempt",
+        Taxability::NilRated => "Nil Rated",
+        Taxability::NonGst => "Non-GST",
+    }
+}
+
+fn nature_label(n: NatureOfTransaction) -> &'static str {
+    match n {
+        NatureOfTransaction::SystemInferred => "System Inferred",
+        NatureOfTransaction::ExportsTaxable => "Exports Taxable",
+        NatureOfTransaction::ExportsLutBond => "Exports - LUT/Bond",
+        NatureOfTransaction::SalesToSezTaxable => "Sales to SEZ - Taxable",
+        NatureOfTransaction::SalesToSezLutBond => "Sales to SEZ - LUT/Bond",
+        NatureOfTransaction::DeemedExportsTaxable => "Deemed Exports Taxable",
+        NatureOfTransaction::IntrastateDeemedExportsTaxable => "Intrastate Deemed Exports Taxable",
+    }
+}
+
+fn percent_label(rate: Option<Rate>) -> String {
+    rate.map_or_else(String::new, |r| format!("{}%", r.0.normalize()))
+}
+
+fn yes_no_label(on: bool) -> &'static str {
+    if on { "Yes" } else { "No" }
+}
+
+/// The GST values the plan sets for the row at `at`, as the extra preview cells of
+/// [`SheetMapping::shown_fields`]: blank for a row that is an exception or sets none. Empty when
+/// the template maps no GST column, so such a template previews exactly as before.
+fn planned_gst_cells(mapping: &SheetMapping, plan: &SheetPlan, at: u32) -> Vec<String> {
+    match mapping {
+        SheetMapping::Masters(c) if c.gst.is_some() => {
+            let gst = plan
+                .ledgers
+                .iter()
+                .find(|(row, _)| *row == at)
+                .and_then(|(_, l)| l.gst.as_ref());
+            vec![
+                gst.map_or("", |g| taxability_label(g.taxability))
+                    .to_owned(),
+                gst.map_or_else(String::new, |g| percent_label(g.rate_percent)),
+                gst.and_then(|g| g.hsn.as_ref())
+                    .map_or_else(String::new, |h| h.as_str().to_owned()),
+                gst.and_then(|g| g.nature)
+                    .map_or("", nature_label)
+                    .to_owned(),
+                gst.map_or("", |g| yes_no_label(g.reverse_charge))
+                    .to_owned(),
+            ]
+        }
+        SheetMapping::StockItems(c) if c.maps_gst() => {
+            let item = plan
+                .stock_items
+                .iter()
+                .find(|(row, _)| *row == at)
+                .map(|(_, i)| i);
+            let entry = item.and_then(|i| i.gst_history.first());
+            let has_details = item.is_some_and(|i| i.hsn.is_some() || !i.gst_history.is_empty());
+            vec![
+                entry
+                    .map_or("", |e| taxability_label(e.taxability))
+                    .to_owned(),
+                entry.map_or_else(String::new, |e| percent_label(e.rate_percent)),
+                item.and_then(|i| i.hsn.as_ref())
+                    .map_or_else(String::new, |h| h.as_str().to_owned()),
+                entry.map_or_else(String::new, |e| e.effective_from.to_string()),
+                if has_details {
+                    yes_no_label(item.is_some_and(|i| i.reverse_charge)).to_owned()
+                } else {
+                    String::new()
+                },
+            ]
+        }
+        SheetMapping::Masters(_)
+        | SheetMapping::StockItems(_)
+        | SheetMapping::Transactions(_)
+        | SheetMapping::Groups(_)
+        | SheetMapping::Inventory(_) => Vec::new(),
+    }
 }
 
 /// What an import did.
@@ -605,32 +805,66 @@ fn letter_index(letters: &str) -> Option<usize> {
     n.checked_sub(1)
 }
 
-/// Resolves a column to its 0-based index.
+/// Resolves a column to its 0-based index. Capital letters may be a column letter or a heading
+/// such as `HSN` or `GST` ([`letter_or_heading`]).
 fn resolve(path: &Path, header: &[Cell], column: &SheetColumn) -> Result<usize, ApiError> {
     match column {
-        SheetColumn::Letter(l) => {
-            letter_index(l).ok_or_else(|| file_error(path, format!("'{l}' is not a column letter")))
-        }
-        SheetColumn::Header(h) => {
-            let want = normalise(h);
-            let found: Vec<usize> = header
-                .iter()
-                .enumerate()
-                .filter(|(_, c)| normalise(&c.text()) == want)
-                .map(|(n, _)| n)
-                .collect();
-            match found.as_slice() {
-                [one] => Ok(*one),
-                [] => Err(file_error(
-                    path,
-                    format!("the header row has no column '{h}'; check the template's columns"),
-                )),
-                _ => Err(file_error(
-                    path,
-                    format!("the header row has more than one column '{h}'"),
-                )),
-            }
-        }
+        SheetColumn::Letter(l) => letter_or_heading(path, header, l),
+        SheetColumn::Header(h) => match headings(header, h).as_slice() {
+            [one] => Ok(*one),
+            [] => Err(no_heading(path, h)),
+            [_, _, ..] => Err(many_headings(path, h)),
+        },
+    }
+}
+
+/// The columns whose heading is `text` (case and runs of white space ignored).
+fn headings(header: &[Cell], text: &str) -> Vec<usize> {
+    let want = normalise(text);
+    header
+        .iter()
+        .enumerate()
+        .filter(|(_, c)| normalise(&c.text()) == want)
+        .map(|(n, _)| n)
+        .collect()
+}
+
+fn no_heading(path: &Path, text: &str) -> ApiError {
+    file_error(
+        path,
+        format!("the header row has no column '{text}'; check the template's columns"),
+    )
+}
+
+fn many_headings(path: &Path, text: &str) -> ApiError {
+    file_error(
+        path,
+        format!("the header row has more than one column '{text}'"),
+    )
+}
+
+/// The column that the capital letters `text` name. `HSN` and `GST` are headings people use and
+/// column letters too, far to the right of any sheet, where every cell reads as blank; so a
+/// heading with that text is the column, unless the letters also name another column the header
+/// row has, which is refused. Three letters past the header row that are no heading are refused
+/// too, since the field would be read as blank on every row.
+fn letter_or_heading(path: &Path, header: &[Cell], text: &str) -> Result<usize, ApiError> {
+    let letter = letter_index(text);
+    let in_header = letter.filter(|n| *n < header.len());
+    match headings(header, text).as_slice() {
+        [one] => match in_header {
+            Some(n) if n != *one => Err(file_error(
+                path,
+                format!(
+                    "'{text}' is both a column letter and the heading of another column; use that \
+                     column's letter"
+                ),
+            )),
+            Some(_) | None => Ok(*one),
+        },
+        [] if in_header.is_none() && text.len() > 2 => Err(no_heading(path, text)),
+        [] => letter.ok_or_else(|| file_error(path, format!("'{text}' is not a column letter"))),
+        [_, _, ..] => Err(many_headings(path, text)),
     }
 }
 
@@ -772,6 +1006,82 @@ fn ledger_by_name<'a>(books: &'a Books, name: &str) -> Option<&'a Ledger> {
     books.masters.ledgers.values().find(|l| l.name == name)
 }
 
+/// The resolved columns of a masters sheet.
+struct MasterCols {
+    name: usize,
+    group: usize,
+    opening: Option<usize>,
+    side: Option<usize>,
+    bill: Option<usize>,
+    gst: Option<GstCols>,
+}
+
+/// The ledger one row of a masters sheet gives, or why the row is not imported.
+fn ledger_of_row(
+    row: &[Cell],
+    cols: &MasterCols,
+    books: &Books,
+    seen: &[String],
+) -> Result<Ledger, String> {
+    let name = cell(row, cols.name);
+    if name.is_empty() {
+        return Err("the Name cell is blank".to_owned());
+    }
+    if ledger_by_name(books, &name).is_some() || seen.contains(&name) {
+        return Err(format!(
+            "a ledger '{name}' already exists; it is not altered"
+        ));
+    }
+    let group_name = cell(row, cols.group);
+    let group = books
+        .masters
+        .groups
+        .values()
+        .find(|g| g.name == group_name)
+        .ok_or_else(|| {
+            format!("there is no group '{group_name}'; create it first, then import again")
+        })?;
+    let amount_text = opt_cell(row, cols.opening);
+    let amount = if amount_text.is_empty() {
+        Paise::ZERO
+    } else {
+        parse_amount(&amount_text)?
+    };
+    let side_text = opt_cell(row, cols.side);
+    let side = if amount == Paise::ZERO && side_text.is_empty() {
+        DrCr::Dr
+    } else if side_text.is_empty() {
+        return Err("the opening balance has no Dr or Cr".to_owned());
+    } else {
+        parse_side(&side_text)?
+    };
+    let bill_wise = parse_yes_no(&opt_cell(row, cols.bill))?;
+    let gst = cols
+        .gst
+        .as_ref()
+        .map(|g| ledger_gst(row, g))
+        .transpose()?
+        .flatten();
+    Ok(Ledger {
+        ineligible_itc: None,
+        id: LedgerId(0),
+        name,
+        aliases: Vec::new(),
+        group: Some(group.id),
+        opening: SignedAmount { amount, side },
+        bill_wise: bill_wise.then_some(BillWiseConfig {
+            default_credit_days: None,
+        }),
+        cost_centres_applicable: false,
+        party: None,
+        bank: None,
+        tax: None,
+        gst,
+        reserved: None,
+        tally: None,
+    })
+}
+
 fn plan_masters(
     path: &Path,
     rows: &Rows,
@@ -780,11 +1090,14 @@ fn plan_masters(
     books: &Books,
 ) -> Result<SheetPlan, ApiError> {
     let header = rows.get(header_at).map_or(&[][..], Vec::as_slice);
-    let name_col = resolve(path, header, &c.name)?;
-    let group_col = resolve(path, header, &c.group)?;
-    let opening_col = resolve_opt(path, header, c.opening.as_ref())?;
-    let side_col = resolve_opt(path, header, c.opening_side.as_ref())?;
-    let bill_col = resolve_opt(path, header, c.bill_wise.as_ref())?;
+    let cols = MasterCols {
+        name: resolve(path, header, &c.name)?,
+        group: resolve(path, header, &c.group)?,
+        opening: resolve_opt(path, header, c.opening.as_ref())?,
+        side: resolve_opt(path, header, c.opening_side.as_ref())?,
+        bill: resolve_opt(path, header, c.bill_wise.as_ref())?,
+        gst: resolve_gst(path, header, c.gst.as_ref())?,
+    };
     let mut plan = SheetPlan::default();
     let mut seen: Vec<String> = Vec::new();
     for (n, row) in rows.iter().enumerate().skip(header_at.saturating_add(1)) {
@@ -792,60 +1105,7 @@ fn plan_masters(
             continue;
         }
         let at = row_no(n);
-        let result = (|| -> Result<Ledger, String> {
-            let name = cell(row, name_col);
-            if name.is_empty() {
-                return Err("the Name cell is blank".to_owned());
-            }
-            if ledger_by_name(books, &name).is_some() || seen.contains(&name) {
-                return Err(format!(
-                    "a ledger '{name}' already exists; it is not altered"
-                ));
-            }
-            let group_name = cell(row, group_col);
-            let group = books
-                .masters
-                .groups
-                .values()
-                .find(|g| g.name == group_name)
-                .ok_or_else(|| {
-                    format!("there is no group '{group_name}'; create it first, then import again")
-                })?;
-            let amount_text = opt_cell(row, opening_col);
-            let amount = if amount_text.is_empty() {
-                Paise::ZERO
-            } else {
-                parse_amount(&amount_text)?
-            };
-            let side_text = opt_cell(row, side_col);
-            let side = if amount == Paise::ZERO && side_text.is_empty() {
-                DrCr::Dr
-            } else if side_text.is_empty() {
-                return Err("the opening balance has no Dr or Cr".to_owned());
-            } else {
-                parse_side(&side_text)?
-            };
-            let bill_wise = parse_yes_no(&opt_cell(row, bill_col))?;
-            Ok(Ledger {
-                ineligible_itc: None,
-                id: LedgerId(0),
-                name,
-                aliases: Vec::new(),
-                group: Some(group.id),
-                opening: SignedAmount { amount, side },
-                bill_wise: bill_wise.then_some(BillWiseConfig {
-                    default_credit_days: None,
-                }),
-                cost_centres_applicable: false,
-                party: None,
-                bank: None,
-                tax: None,
-                gst: None,
-                reserved: None,
-                tally: None,
-            })
-        })();
-        match result {
+        match ledger_of_row(row, &cols, books, &seen) {
             Ok(l) => {
                 seen.push(l.name.clone());
                 plan.ledgers.push((at, l));
@@ -854,6 +1114,135 @@ fn plan_masters(
         }
     }
     Ok(plan)
+}
+
+/// The resolved GST columns of a masters sheet.
+struct GstCols {
+    taxability: usize,
+    rate: Option<usize>,
+    hsn: Option<usize>,
+    nature: Option<usize>,
+    reverse_charge: Option<usize>,
+}
+
+fn resolve_gst(
+    path: &Path,
+    header: &[Cell],
+    columns: Option<&LedgerGstColumns>,
+) -> Result<Option<GstCols>, ApiError> {
+    let Some(c) = columns else {
+        return Ok(None);
+    };
+    Ok(Some(GstCols {
+        taxability: resolve(path, header, &c.taxability)?,
+        rate: resolve_opt(path, header, c.rate.as_ref())?,
+        hsn: resolve_opt(path, header, c.hsn.as_ref())?,
+        nature: resolve_opt(path, header, c.nature.as_ref())?,
+        reverse_charge: resolve_opt(path, header, c.reverse_charge.as_ref())?,
+    }))
+}
+
+fn parse_taxability(text: &str) -> Result<Taxability, String> {
+    match normalise(text).replace('-', " ").as_str() {
+        "taxable" => Ok(Taxability::Taxable),
+        "exempt" => Ok(Taxability::Exempt),
+        "nil rated" => Ok(Taxability::NilRated),
+        "non gst" => Ok(Taxability::NonGst),
+        _ => Err(format!(
+            "'{text}' is not a taxability (Taxable, Exempt, Nil Rated, Non-GST)"
+        )),
+    }
+}
+
+/// A rate in percent: digits with optional decimals, at most 100.
+fn parse_percent(text: &str) -> Result<Rate, String> {
+    let (int_part, frac) = text.split_once('.').unwrap_or((text, ""));
+    let digits = |s: &str| s.bytes().all(|b| b.is_ascii_digit());
+    if int_part.is_empty() || !digits(int_part) || !digits(frac) || text.ends_with('.') {
+        return Err(format!("'{text}' is not a rate in percent (digits only)"));
+    }
+    let value = text
+        .parse::<Decimal>()
+        .map_err(|_| format!("'{text}' is not a rate in percent"))?;
+    if value > Decimal::new(100, 0) {
+        return Err(format!("the rate '{text}' is over 100 percent"));
+    }
+    Ok(Rate(value))
+}
+
+fn parse_nature(text: &str) -> Result<NatureOfTransaction, String> {
+    let words = normalise(&text.replace('\u{2013}', "-").replace('-', " - "));
+    match words.as_str() {
+        "system inferred" => Ok(NatureOfTransaction::SystemInferred),
+        "exports taxable" => Ok(NatureOfTransaction::ExportsTaxable),
+        "exports - lut/bond" => Ok(NatureOfTransaction::ExportsLutBond),
+        "sales to sez - taxable" => Ok(NatureOfTransaction::SalesToSezTaxable),
+        "sales to sez - lut/bond" => Ok(NatureOfTransaction::SalesToSezLutBond),
+        "deemed exports taxable" => Ok(NatureOfTransaction::DeemedExportsTaxable),
+        "intrastate deemed exports taxable" => {
+            Ok(NatureOfTransaction::IntrastateDeemedExportsTaxable)
+        }
+        _ => Err(format!(
+            "'{text}' is not a nature of transaction the books know"
+        )),
+    }
+}
+
+/// The rate a row's taxability and Rate cell give: a taxable row needs one, any other must have
+/// none.
+fn taxable_rate(taxability: Taxability, rate_text: &str) -> Result<Option<Rate>, String> {
+    match (taxability, rate_text.is_empty()) {
+        (Taxability::Taxable, true) => {
+            Err("a taxable row needs its rate; it is not guessed".to_owned())
+        }
+        (Taxability::Taxable, false) => Ok(Some(parse_percent(rate_text)?)),
+        (Taxability::Exempt | Taxability::NilRated | Taxability::NonGst, true) => Ok(None),
+        (Taxability::Exempt | Taxability::NilRated | Taxability::NonGst, false) => Err(format!(
+            "a rate '{rate_text}' is given for a row that is not taxable"
+        )),
+    }
+}
+
+/// The GST details one ledger row gives. `None` when every GST cell is blank; a bad value, or
+/// details with a gap (no taxability, a taxable row with no rate), is an error for the row.
+fn ledger_gst(row: &[Cell], c: &GstCols) -> Result<Option<GstClassification>, String> {
+    let taxability_text = cell(row, c.taxability);
+    let rate_text = opt_cell(row, c.rate);
+    let hsn_text = opt_cell(row, c.hsn);
+    let nature_text = opt_cell(row, c.nature);
+    let rc_text = opt_cell(row, c.reverse_charge);
+    if taxability_text.is_empty() {
+        if rate_text.is_empty()
+            && hsn_text.is_empty()
+            && nature_text.is_empty()
+            && rc_text.is_empty()
+        {
+            return Ok(None);
+        }
+        return Err("the row gives GST details but its Taxability cell is blank".to_owned());
+    }
+    let taxability = parse_taxability(&taxability_text)?;
+    let rate_percent = taxable_rate(taxability, &rate_text)?;
+    let hsn = if hsn_text.is_empty() {
+        None
+    } else {
+        Some(Hsn::parse(&hsn_text).map_err(|e| format!("HSN/SAC '{hsn_text}': {e}"))?)
+    };
+    let nature = if nature_text.is_empty() {
+        None
+    } else {
+        Some(parse_nature(&nature_text)?)
+    };
+    if c.reverse_charge.is_some() && rc_text.is_empty() {
+        return Err("the Reverse Charge cell is blank; say Yes or No".to_owned());
+    }
+    Ok(Some(GstClassification {
+        hsn,
+        taxability,
+        rate_percent,
+        nature,
+        reverse_charge: parse_yes_no(&rc_text)?,
+    }))
 }
 
 /// The resolved columns of a transactions sheet.
@@ -1270,10 +1659,177 @@ fn godown_of(books: &Books, name: &str) -> Result<ledgerly_core::GodownId, Strin
         .ok_or_else(|| format!("there is no godown '{name}'"))
 }
 
-#[allow(
-    clippy::too_many_lines,
-    reason = "one column after another, each read and checked"
-)]
+/// The resolved GST columns of a stock items sheet.
+struct ItemGstCols {
+    hsn: Option<usize>,
+    taxability: Option<usize>,
+    rate: Option<usize>,
+    from: Option<usize>,
+    reverse_charge: Option<usize>,
+}
+
+/// The resolved columns of a stock items sheet.
+struct ItemCols {
+    name: usize,
+    under: Option<usize>,
+    unit: usize,
+    qty: Option<usize>,
+    rate: Option<usize>,
+    godown: Option<usize>,
+    gst: ItemGstCols,
+}
+
+/// What the GST cells of one stock item row set.
+struct ItemGst {
+    hsn: Option<Hsn>,
+    history: Vec<GstHistory>,
+    reverse_charge: bool,
+}
+
+/// The GST details one stock item row gives. All cells blank sets none. An HSN/SAC alone is
+/// allowed, as the item screen takes one with no rate; any other cell with no taxability, a
+/// taxability with no date (an item's rates are dated and the item screen offers no default date),
+/// a taxable row with no rate, or a rate on a row that is not taxable is an error for the row.
+fn item_gst(row: &[Cell], c: &ItemGstCols) -> Result<ItemGst, String> {
+    let taxability_text = opt_cell(row, c.taxability);
+    let rate_text = opt_cell(row, c.rate);
+    let from_text = opt_cell(row, c.from);
+    let rc_text = opt_cell(row, c.reverse_charge);
+    let hsn_text = opt_cell(row, c.hsn);
+    let hsn = if hsn_text.is_empty() {
+        None
+    } else {
+        Some(Hsn::parse(&hsn_text).map_err(|e| format!("HSN/SAC '{hsn_text}': {e}"))?)
+    };
+    if taxability_text.is_empty() {
+        if rate_text.is_empty() && from_text.is_empty() && rc_text.is_empty() {
+            return Ok(ItemGst {
+                hsn,
+                history: Vec::new(),
+                reverse_charge: false,
+            });
+        }
+        return Err("the row gives GST details but its Taxability cell is blank".to_owned());
+    }
+    let taxability = parse_taxability(&taxability_text)?;
+    let rate_percent = taxable_rate(taxability, &rate_text)?;
+    if from_text.is_empty() {
+        return Err(
+            "the Applicable from cell is blank; an item's GST rates are dated and no date is assumed"
+                .to_owned(),
+        );
+    }
+    let effective_from = parse_date(c.from.and_then(|i| row.get(i)))?;
+    if c.reverse_charge.is_some() && rc_text.is_empty() {
+        return Err("the Reverse Charge cell is blank; say Yes or No".to_owned());
+    }
+    Ok(ItemGst {
+        hsn,
+        history: vec![GstHistory {
+            effective_from,
+            taxability,
+            rate_percent,
+        }],
+        reverse_charge: parse_yes_no(&rc_text)?,
+    })
+}
+
+/// The opening stock one row gives: none without a quantity.
+fn item_opening(
+    row: &[Cell],
+    cols: &ItemCols,
+    unit: &Unit,
+    books: &Books,
+) -> Result<Vec<OpeningStock>, String> {
+    let qty_text = opt_cell(row, cols.qty);
+    let rate_text = opt_cell(row, cols.rate);
+    if qty_text.is_empty() {
+        if !rate_text.is_empty() {
+            return Err("the row has an opening rate and no opening quantity".to_owned());
+        }
+        return Ok(Vec::new());
+    }
+    let qty = parse_qty(&qty_text, unit.decimals, &unit.symbol)?;
+    if rate_text.is_empty() {
+        return Err("the opening quantity has no rate".to_owned());
+    }
+    let rate = parse_rate(&rate_text)?;
+    line_amount(qty, rate)?;
+    Ok(vec![OpeningStock {
+        godown: godown_of(books, &opt_cell(row, cols.godown))?,
+        batch: None,
+        qty,
+        rate,
+    }])
+}
+
+/// The stock group a cell names; blank or Primary is none.
+fn item_group(books: &Books, under: &str) -> Result<Option<StockGroupId>, String> {
+    if under.is_empty() || normalise(under) == "primary" {
+        return Ok(None);
+    }
+    books
+        .masters
+        .stock_groups
+        .values()
+        .find(|g| g.name == under)
+        .map(|g| Some(g.id))
+        .ok_or_else(|| format!("there is no stock group '{under}'; create it first"))
+}
+
+/// The stock item one row of a stock items sheet gives, or why the row is not imported.
+fn item_of_row(
+    row: &[Cell],
+    cols: &ItemCols,
+    books: &Books,
+    seen: &[String],
+) -> Result<StockItem, String> {
+    let name = cell(row, cols.name);
+    if name.is_empty() {
+        return Err("the Name cell is blank".to_owned());
+    }
+    if books.masters.stock_items.values().any(|i| i.name == name) || seen.contains(&name) {
+        return Err(format!(
+            "a stock item '{name}' already exists; it is not altered"
+        ));
+    }
+    let group = item_group(books, &opt_cell(row, cols.under))?;
+    let symbol = cell(row, cols.unit);
+    if symbol.is_empty() {
+        return Err("the Unit cell is blank".to_owned());
+    }
+    let unit = books
+        .masters
+        .units
+        .values()
+        .find(|u| u.symbol == symbol)
+        .ok_or_else(|| format!("there is no unit '{symbol}'; create it first"))?;
+    let opening = item_opening(row, cols, unit, books)?;
+    let gst = item_gst(row, &cols.gst)?;
+    Ok(StockItem {
+        id: StockItemId(0),
+        name,
+        aliases: Vec::new(),
+        group,
+        unit: unit.id,
+        alt_unit: None,
+        hsn: gst.hsn,
+        gst_history: gst.history,
+        valuation: ValuationMethod::AverageCost,
+        batches_enabled: false,
+        track_mfg_date: false,
+        use_expiry_dates: false,
+        reverse_charge: gst.reverse_charge,
+        opening,
+        standard_costs: Vec::new(),
+        ineligible_itc: None,
+        tally: None,
+        prices: Vec::new(),
+        standard_prices: Vec::new(),
+        boms: Vec::new(),
+    })
+}
+
 fn plan_stock_items(
     path: &Path,
     rows: &Rows,
@@ -1282,12 +1838,21 @@ fn plan_stock_items(
     books: &Books,
 ) -> Result<SheetPlan, ApiError> {
     let header = rows.get(header_at).map_or(&[][..], Vec::as_slice);
-    let name_col = resolve(path, header, &c.name)?;
-    let under_col = resolve_opt(path, header, c.under.as_ref())?;
-    let unit_col = resolve(path, header, &c.unit)?;
-    let qty_col = resolve_opt(path, header, c.opening_qty.as_ref())?;
-    let rate_col = resolve_opt(path, header, c.opening_rate.as_ref())?;
-    let godown_col = resolve_opt(path, header, c.godown.as_ref())?;
+    let cols = ItemCols {
+        name: resolve(path, header, &c.name)?,
+        under: resolve_opt(path, header, c.under.as_ref())?,
+        unit: resolve(path, header, &c.unit)?,
+        qty: resolve_opt(path, header, c.opening_qty.as_ref())?,
+        rate: resolve_opt(path, header, c.opening_rate.as_ref())?,
+        godown: resolve_opt(path, header, c.godown.as_ref())?,
+        gst: ItemGstCols {
+            hsn: resolve_opt(path, header, c.hsn.as_ref())?,
+            taxability: resolve_opt(path, header, c.taxability.as_ref())?,
+            rate: resolve_opt(path, header, c.gst_rate.as_ref())?,
+            from: resolve_opt(path, header, c.applicable_from.as_ref())?,
+            reverse_charge: resolve_opt(path, header, c.reverse_charge.as_ref())?,
+        },
+    };
     let mut plan = SheetPlan::default();
     let mut seen: Vec<String> = Vec::new();
     for (n, row) in rows.iter().enumerate().skip(header_at.saturating_add(1)) {
@@ -1295,87 +1860,7 @@ fn plan_stock_items(
             continue;
         }
         let at = row_no(n);
-        let result = (|| -> Result<StockItem, String> {
-            let name = cell(row, name_col);
-            if name.is_empty() {
-                return Err("the Name cell is blank".to_owned());
-            }
-            if books.masters.stock_items.values().any(|i| i.name == name) || seen.contains(&name) {
-                return Err(format!(
-                    "a stock item '{name}' already exists; it is not altered"
-                ));
-            }
-            let under = opt_cell(row, under_col);
-            let group = if under.is_empty() || normalise(&under) == "primary" {
-                None
-            } else {
-                Some(
-                    books
-                        .masters
-                        .stock_groups
-                        .values()
-                        .find(|g| g.name == under)
-                        .ok_or_else(|| {
-                            format!("there is no stock group '{under}'; create it first")
-                        })?
-                        .id,
-                )
-            };
-            let symbol = cell(row, unit_col);
-            if symbol.is_empty() {
-                return Err("the Unit cell is blank".to_owned());
-            }
-            let unit = books
-                .masters
-                .units
-                .values()
-                .find(|u| u.symbol == symbol)
-                .ok_or_else(|| format!("there is no unit '{symbol}'; create it first"))?;
-            let qty_text = opt_cell(row, qty_col);
-            let rate_text = opt_cell(row, rate_col);
-            let opening = if qty_text.is_empty() {
-                if !rate_text.is_empty() {
-                    return Err("the row has an opening rate and no opening quantity".to_owned());
-                }
-                Vec::new()
-            } else {
-                let qty = parse_qty(&qty_text, unit.decimals, &unit.symbol)?;
-                if rate_text.is_empty() {
-                    return Err("the opening quantity has no rate".to_owned());
-                }
-                let rate = parse_rate(&rate_text)?;
-                line_amount(qty, rate)?;
-                vec![OpeningStock {
-                    godown: godown_of(books, &opt_cell(row, godown_col))?,
-                    batch: None,
-                    qty,
-                    rate,
-                }]
-            };
-            Ok(StockItem {
-                id: StockItemId(0),
-                name,
-                aliases: Vec::new(),
-                group,
-                unit: unit.id,
-                alt_unit: None,
-                hsn: None,
-                gst_history: Vec::new(),
-                valuation: ValuationMethod::AverageCost,
-                batches_enabled: false,
-                track_mfg_date: false,
-                use_expiry_dates: false,
-                reverse_charge: false,
-                opening,
-                standard_costs: Vec::new(),
-                ineligible_itc: None,
-                tally: None,
-                prices: Vec::new(),
-                standard_prices: Vec::new(),
-                boms: Vec::new(),
-            })
-        })();
-        match result {
+        match item_of_row(row, &cols, books, &seen) {
             Ok(item) => {
                 seen.push(item.name.clone());
                 plan.stock_items.push((at, item));

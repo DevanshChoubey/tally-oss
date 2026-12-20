@@ -28,8 +28,8 @@
 
 use egui::{Key, Modifiers, RichText};
 use ledgerly_api::{
-    GroupColumns, InventoryColumns, MappingTemplate, MasterColumns, SheetColumn, SheetMapping,
-    SheetPlan, StockItemColumns, VoucherColumns, XmlExportSummary,
+    GroupColumns, InventoryColumns, LedgerGstColumns, MappingTemplate, MasterColumns, SheetColumn,
+    SheetMapping, SheetPlan, StockItemColumns, VoucherColumns, XmlExportSummary,
 };
 use ledgerly_core::Outcome;
 
@@ -331,25 +331,54 @@ const VOUCHER_FIELDS: [(&str, bool); 13] = [
 ];
 
 /// The fields of a masters (ledger) mapping.
-const MASTER_FIELDS: [(&str, bool); 5] = [
+const MASTER_FIELDS: [(&str, bool); 10] = [
     ("Name", true),
     ("Group", true),
     ("Opening balance", false),
     ("Dr or Cr", false),
     ("Bill by bill", false),
+    ("Taxability", false),
+    ("Rate", false),
+    ("HSN/SAC", false),
+    ("Nature of transaction", false),
+    ("Reverse charge", false),
 ];
+
+/// Where the GST fields start in [`MASTER_FIELDS`]; Taxability is the first.
+const MASTER_GST_AT: usize = 5;
 
 /// The fields of a groups mapping.
 const GROUP_FIELDS: [(&str, bool); 2] = [("Name", true), ("Under", true)];
 
+/// Where the GST fields start in [`STOCK_ITEM_FIELDS`]; HSN/SAC is the first, then Taxability.
+const STOCK_GST_AT: usize = 6;
+
+/// A refusal naming Taxability when a stock items mapping has a Rate, Applicable from or Reverse
+/// charge column and no Taxability column (an HSN/SAC alone is allowed).
+fn stock_gst_needs_taxability(c: &StockItemColumns) -> Result<(), String> {
+    let others = c.gst_rate.is_some() || c.applicable_from.is_some() || c.reverse_charge.is_some();
+    if c.taxability.is_none() && others {
+        return Err(i18n::tf(
+            "s23.ca.needs_column",
+            &[("field", &i18n::lit("Taxability"))],
+        ));
+    }
+    Ok(())
+}
+
 /// The fields of a stock items mapping.
-const STOCK_ITEM_FIELDS: [(&str, bool); 6] = [
+const STOCK_ITEM_FIELDS: [(&str, bool); 11] = [
     ("Name", true),
     ("Under (stock group)", false),
     ("Unit", true),
     ("Opening quantity", false),
     ("Opening rate", false),
     ("Godown", false),
+    ("HSN/SAC", false),
+    ("Taxability", false),
+    ("Rate", false),
+    ("Applicable from", false),
+    ("Reverse charge", false),
 ];
 
 /// The fields of an inventory vouchers mapping.
@@ -753,19 +782,13 @@ impl SheetImportScreen {
                 opening: at(2),
                 opening_side: at(3),
                 bill_wise: at(4),
+                gst: self.masters_gst()?,
             }),
             SheetKind::Groups => SheetMapping::Groups(GroupColumns {
                 name: need(0)?,
                 under: need(1)?,
             }),
-            SheetKind::StockItems => SheetMapping::StockItems(StockItemColumns {
-                name: need(0)?,
-                under: at(1),
-                unit: need(2)?,
-                opening_qty: at(3),
-                opening_rate: at(4),
-                godown: at(5),
-            }),
+            SheetKind::StockItems => self.stock_items_columns()?,
             SheetKind::Inventory => SheetMapping::Inventory(InventoryColumns {
                 date: need(0)?,
                 voucher_type: need(1)?,
@@ -786,6 +809,63 @@ impl SheetImportScreen {
             header_row,
             mapping,
         })
+    }
+
+    /// The columns of a stock items mapping, refused when a GST column has no Taxability.
+    fn stock_items_columns(&self) -> Result<SheetMapping, String> {
+        let at = |i: usize| self.columns.get(i).and_then(|t| column(t));
+        let need = |i: usize| {
+            at(i).ok_or_else(|| {
+                let label = STOCK_ITEM_FIELDS.get(i).map_or("", |f| f.0);
+                i18n::tf("s23.ca.needs_column", &[("field", &i18n::lit(label))])
+            })
+        };
+        let c = StockItemColumns {
+            name: need(0)?,
+            under: at(1),
+            unit: need(2)?,
+            opening_qty: at(3),
+            opening_rate: at(4),
+            godown: at(5),
+            hsn: at(STOCK_GST_AT),
+            taxability: at(STOCK_GST_AT.saturating_add(1)),
+            gst_rate: at(STOCK_GST_AT.saturating_add(2)),
+            applicable_from: at(STOCK_GST_AT.saturating_add(3)),
+            reverse_charge: at(STOCK_GST_AT.saturating_add(4)),
+        };
+        stock_gst_needs_taxability(&c)?;
+        Ok(SheetMapping::StockItems(c))
+    }
+
+    /// The GST columns of a masters mapping: none when all five are blank, and a refusal naming
+    /// Taxability when any other is filled without it (a row's details need their taxability).
+    fn masters_gst(&self) -> Result<Option<LedgerGstColumns>, String> {
+        let at = |i: usize| {
+            self.columns
+                .get(MASTER_GST_AT.saturating_add(i))
+                .and_then(|t| column(t))
+        };
+        let (rate, hsn, nature, reverse_charge) = (at(1), at(2), at(3), at(4));
+        match at(0) {
+            Some(taxability) => Ok(Some(LedgerGstColumns {
+                taxability,
+                rate,
+                hsn,
+                nature,
+                reverse_charge,
+            })),
+            None if rate.is_some()
+                || hsn.is_some()
+                || nature.is_some()
+                || reverse_charge.is_some() =>
+            {
+                Err(i18n::tf(
+                    "s23.ca.needs_column",
+                    &[("field", &i18n::lit("Taxability"))],
+                ))
+            }
+            None => Ok(None),
+        }
     }
 
     /// Puts a saved template into the form.
@@ -820,6 +900,11 @@ impl SheetImportScreen {
                     c.opening.as_ref(),
                     c.opening_side.as_ref(),
                     c.bill_wise.as_ref(),
+                    c.gst.as_ref().map(|g| &g.taxability),
+                    c.gst.as_ref().and_then(|g| g.rate.as_ref()),
+                    c.gst.as_ref().and_then(|g| g.hsn.as_ref()),
+                    c.gst.as_ref().and_then(|g| g.nature.as_ref()),
+                    c.gst.as_ref().and_then(|g| g.reverse_charge.as_ref()),
                 ],
             ),
             SheetMapping::Groups(c) => (SheetKind::Groups, vec![Some(&c.name), Some(&c.under)]),
@@ -832,6 +917,11 @@ impl SheetImportScreen {
                     c.opening_qty.as_ref(),
                     c.opening_rate.as_ref(),
                     c.godown.as_ref(),
+                    c.hsn.as_ref(),
+                    c.taxability.as_ref(),
+                    c.gst_rate.as_ref(),
+                    c.applicable_from.as_ref(),
+                    c.reverse_charge.as_ref(),
                 ],
             ),
             SheetMapping::Inventory(c) => (

@@ -225,6 +225,11 @@ fn stock_items_come_in_with_their_unit_group_and_opening_stock() {
             opening_qty: Some(header("Qty")),
             opening_rate: Some(header("Rate")),
             godown: None,
+            hsn: None,
+            taxability: None,
+            gst_rate: None,
+            applicable_from: None,
+            reverse_charge: None,
         }),
     );
     let s = ok(api.import_sheet(&t, &file));
@@ -275,6 +280,11 @@ fn add_items(api: &mut Api, dir: &Path) {
             opening_qty: None,
             opening_rate: None,
             godown: None,
+            hsn: None,
+            taxability: None,
+            gst_rate: None,
+            applicable_from: None,
+            reverse_charge: None,
         }),
     );
     assert_eq!(ok(api.import_sheet(&t, &file)).created, 2);

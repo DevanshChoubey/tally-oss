@@ -9,6 +9,59 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Notes with exempt, nil-rated or non-GST lines, and months below zero: sources read, still
+  refused** (round s85): the GST portal help pages (read 2026-12-20) do not say that Table 8 or
+  GSTR-3B table 5 is net of credit or debit notes, and the negative-liability pages depend on
+  set-off figures the books do not hold. So those cases stay `Unsupported`; the messages now name
+  the note and say what to enter in the portal. No figure changes.
+- **Purchase returns in GSTR-3B** (round s84): a debit note to a supplier no longer makes the
+  month refuse. Its tax comes off table 4(A)(5) of the month it is dated in (the portal's help
+  fills 4A(5) on a net basis from GSTR-2B, supplier credit notes taken off). Whether the credit
+  was eligible comes from the purchase the note corrects, found by the supplier's invoice number
+  in the note's reference: eligible credit leaves the claimable figure, and blocked or marked
+  credit leaves 4(B)(1) too, so it is not reversed after being returned. The set-off follows. A
+  return of a reverse-charge purchase, of a composition or unregistered supplier's purchase, a
+  note with an exempt or nil-rated line, a purchase that is not found, and a month where the
+  returns take a head of 4(A)(5) below zero are refused by name. The 180-day (Rule 37) working
+  refuses an invoice that a debit note names, rather than count it unpaid in full.
+- **GSTR-1 against GSTR-3B 3.1(a)** (round s84): deemed exports and their notes are in table 3.1(a),
+  as the portal's help has it (GSTR-1 table 6C), so the comparison no longer refuses them; SEZ
+  invoices still belong to 3.1(b) and still refuse it.
+- **Time limit of a credit note in GSTR-3B** (round s84): a credit note on an invoice of an earlier
+  financial year (every April return of a March sale) now reduces the month's tax when it is dated
+  on or before the thirtieth day of November that follows the end of the invoice's year (CGST Act
+  s.34(2) as Finance Act 2022 s.102 substitutes it from 1 October 2022), and the month refuses,
+  naming the note and the day, when it is dated after. A note that says neither its invoice number
+  nor the invoice's date is refused, saying to enter them. The day the annual return was
+  furnished, which would make the limit earlier, is not recorded; a note dated before 1 October
+  2022 across a year end is refused.
+- **Ordinary credit notes in GSTR-3B** (round s83): a credit note (a sales return or price cut)
+  no longer makes the whole month refuse. Its taxable value and tax come off table 3.1(a), and off
+  the table 3.2 row of its recipient and place of supply for an inter-State note to an
+  unregistered or composition buyer, but only when GSTR-1 places the note too, so the two returns
+  agree; otherwise the month names the note and what to fix. The GSTR-1 comparison with 3.1(a) is
+  net of notes, and GSTR-9 and the set-off follow. A figure that notes would take below zero and a
+  note with a nil-rated or exempt line are still refused by name.
+- **Credit notes on SEZ and export supplies in GSTR-1 and GSTR-3B** (round s82): a credit note
+  that names the invoice it corrects (its reference) is now placed with that invoice's nature.
+  A note on a supply to an SEZ unit is a note to a registered recipient of type SEZ with or
+  without payment; a note on an export is a note to an unregistered recipient of type exports
+  with or without payment. Its taxable value and IGST come off the HSN summary, and off table
+  3.1(b) of the GSTR-3B working, which until now refused every credit note. A note with no
+  usable reference, or of another nature than its invoice, is listed with what to enter.
+- **GST details of stock items in the spreadsheet import** (round s81): a stock items template can
+  map HSN or SAC, taxability, rate, applicable-from date and reverse charge, so imported items
+  can be invoiced with tax at once. A row with a taxability and no date, a taxable row with no
+  rate or a rate on a row that is not taxable is an exception naming the problem. The preview of a
+  ledgers or stock items sheet lists the GST values each ready row would set, when the template
+  maps GST columns. Saved templates still load.
+- **GST details in the XML export and the spreadsheet import** (round s80): the export now writes
+  units, stock groups, godowns and stock items, and a ledger's GST classification and an item's
+  HSN or SAC and dated rates (with the reverse-charge mark and a ledger's nature of transaction),
+  so a company exported and imported again keeps its rates and codes. A classification or rate
+  history that is not taxable at a rate, an item in batches or valued at standard cost, and the
+  like are listed by name. A ledger row of a spreadsheet can carry taxability, rate, HSN or SAC,
+  nature and reverse charge; a bad value is an exception on that row. Saved templates still load.
 - **Imported vouchers keep their place of supply** (round s79): the place of supply, supplier
   invoice number, its date and the reverse-charge mark are read from an XML file and a live pull,
   so an imported sale whose tax agrees is counted in GSTR-1 and GSTR-3B. A State name that is not
@@ -517,6 +570,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **A spreadsheet heading in capitals** such as `HSN` or `GST` typed as a column was read as a
+  column letter far to the right, so its values came in blank without a word. The heading is now
+  the column. Three capital letters that are no heading, and capitals that name two columns, are
+  refused.
 - **A 2B record under reverse charge takes no IMS action** (round s66). Reverse-charge records are
   not part of IMS, but the 2B and IMS tab offered Accept, Reject and Pending on one and counted it
   as having no action, on the tab and on Home. The row is now compared with the books as before,

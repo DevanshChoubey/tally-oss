@@ -11,6 +11,21 @@
 //!   such invoice or debit note pertains or furnishing of the relevant annual return, whichever
 //!   is earlier". The financial year of FY 2021-22 documents ended under the old text on the
 //!   September 2022 return's due date, after 1.10.2022, so the substituted text governs them too.
+//! * s.34(2), the time limit of a credit note (round s84). The CBIC copy of the Act
+//!   (cbic-gst.gov.in/pdf/CGST-Act-Updated-31082021.pdf, p.63, read 2026-12-20) says a credit
+//!   note's details are declared "in the return for the month during which such credit note has
+//!   been issued but not later than September following the end of the financial year in which
+//!   such supply was made, or the date of furnishing of the relevant annual return, whichever is
+//!   earlier". Finance Act 2022 s.102 (gstcouncil.gov.in/sites/default/files/2024-04/finance_act_of_2022.pdf,
+//!   read 2026-12-20) substitutes "the thirtieth day of November" for "September"; s.102 is in
+//!   the group of sections 100 to 114 brought into force on a notified date, which secondary
+//!   pages (EY alert of September 2022; taxguru) give as 1 October 2022 by Notification
+//!   18/2022-CT. The Finance Act 2025 s.126 substitutes the proviso (reduction of the supplier's
+//!   output tax only when the registered recipient has reversed the credit, or the incidence of
+//!   tax has not been passed on), in force 1 October 2025 by Notification 16/2025-CT (taxguru
+//!   page, read 2026-12-20; the Gazette text was not read). The Finance Act 2026 s.154 (in
+//!   force 1 November 2026, Notification 03/2026-CT) only adds discounts to s.34(1) (Gazette
+//!   extract on cloudfront.net read 2026-12-20); it leaves sub-section (2) alone.
 //! * s.16(5) (inserted by s.118 of the Finance (No. 2) Act 2024): "notwithstanding" (4), for
 //!   documents of 2017-18 to 2020-21, credit in any return filed up to 30 November 2021.
 //! * s.16(6) (same insertion), the extended limit after a revoked cancellation of registration,
@@ -220,6 +235,39 @@ pub fn itc_time_limit(document_date: Date, annual_return: Option<Date>) -> Outco
         Some(furnished) if furnished < limit => furnished,
         Some(_) | None => limit,
     })
+}
+
+/// The day the s.34(2) limit reads "thirtieth day of November" (Finance Act 2022 s.102, in force
+/// 1 October 2022 by Notification 18/2022-CT).
+const SECTION_34_2_NOVEMBER_FROM: Date = date!(2022 - 10 - 01);
+
+/// The last day on which a credit note dated `note_date` may be declared so that it reduces the
+/// supplier's tax, for a supply made on `supply_date` (CGST Act s.34(2)): the thirtieth day of
+/// November following the end of the financial year of the supply. The alternative, the day the
+/// annual return was furnished "whichever is earlier", is not held by the books; a return
+/// furnished before that November would make the day earlier. The note's own date is taken as
+/// the day of declaration (the return of the month of issue carries it). `Unsupported` for a
+/// note dated before 1 October 2022, whose text said "September" and which is not decided.
+pub fn credit_note_time_limit(supply_date: Date, note_date: Date) -> Outcome<Date> {
+    let what = || {
+        format!(
+            "the CGST Act s.34(2) time limit of a credit note of {note_date} on a supply of {supply_date}"
+        )
+    };
+    if note_date < SECTION_34_2_NOVEMBER_FROM {
+        return Outcome::unsupported(
+            what(),
+            "before 1 October 2022 the limit was \"September following the end of the financial year\"; whether that is the end of September or the September return is not settled by the text read",
+        );
+    }
+    let limit = FinancialYear::containing(supply_date)
+        .ok()
+        .and_then(|fy| fy.start.year().checked_add(1))
+        .and_then(|y| Date::from_calendar_date(y, Month::November, 30).ok());
+    match limit {
+        Some(day) => Outcome::Value(day),
+        None => Outcome::unsupported(what(), "the date is outside the supported calendar"),
+    }
 }
 
 /// Whether credit taken on `taken_on` for a document dated `document_date` is within the
@@ -838,6 +886,9 @@ fn invalid(field: &str, reason: &str) -> GstError {
     }
 }
 
+/// What an invoice whose payment state cannot be told is reported as.
+const BILLS_RULE: &str = "the 180-day rule from bill references";
+
 /// The 180-day rule's inputs for `purchase`, read from the books' bill references.
 ///
 /// The invoice is the one `New` reference on the `supplier`'s line of `purchase`; its amount is
@@ -862,44 +913,19 @@ pub fn unpaid_invoice_from_bills<'a>(
     others: impl IntoIterator<Item = (BaseVoucherKind, &'a Voucher)>,
     itc: Gstr3bTaxAmounts,
 ) -> Result<Outcome<UnpaidInvoice>, GstError> {
-    const WHAT: &str = "the 180-day rule from bill references";
     let refs: Vec<&BillAllocation> = purchase
         .ledger_lines
         .iter()
         .filter(|l| l.ledger == supplier)
         .flat_map(|l| l.bills.iter())
         .collect();
-    let [bill] = refs.as_slice() else {
-        return Ok(Outcome::unsupported(
-            WHAT,
-            format!(
-                "the purchase has {} bill references on the supplier's line, not one new bill, \
-                 so no payment can be tied to this invoice",
-                refs.len()
-            ),
-        ));
+    let bill = match new_bill(&refs)? {
+        Outcome::Value(bill) => bill,
+        Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
     };
-    match bill.kind {
-        BillRefKind::New => {}
-        BillRefKind::Against | BillRefKind::Advance | BillRefKind::OnAccount => {
-            return Ok(Outcome::unsupported(
-                WHAT,
-                "the purchase's bill reference on the supplier's line is not a new bill",
-            ));
-        }
-    }
-    match bill.amount.side {
-        DrCr::Cr => {}
-        DrCr::Dr => {
-            return Err(invalid(
-                "bill",
-                "a purchase's new bill is on the debit side",
-            ));
-        }
-    }
     let Some(invoice_date) = purchase.reference_date else {
         return Ok(Outcome::unsupported(
-            WHAT,
+            BILLS_RULE,
             "the supplier's invoice date (the voucher's reference date) is not entered; Rule 37 \
              counts from the date of issue of the invoice",
         ));
@@ -913,6 +939,18 @@ pub fn unpaid_invoice_from_bills<'a>(
             VoucherStatus::Regular | VoucherStatus::PostDated => {}
             VoucherStatus::Optional | VoucherStatus::Cancelled => continue,
         }
+        if kind == BaseVoucherKind::DebitNote
+            && v.party == Some(supplier)
+            && names_invoice(v, purchase)
+        {
+            return Ok(Outcome::unsupported(
+                BILLS_RULE,
+                format!(
+                    "voucher {} is a debit note against this invoice (a return or a price cut); whether the value it takes off is paid under Rule 37 was not read, and GSTR-3B 4(A)(5) is net of it, so the invoice is not counted as unpaid in full",
+                    v.id.0
+                ),
+            ));
+        }
         for r in v
             .ledger_lines
             .iter()
@@ -922,7 +960,7 @@ pub fn unpaid_invoice_from_bills<'a>(
             match settlement(kind, v, r, &bill.name) {
                 Ok(Some(paid)) => payments.push(paid),
                 Ok(None) => {}
-                Err(reason) => return Ok(Outcome::unsupported(WHAT, reason)),
+                Err(reason) => return Ok(Outcome::unsupported(BILLS_RULE, reason)),
             }
         }
     }
@@ -934,6 +972,49 @@ pub fn unpaid_invoice_from_bills<'a>(
         itc,
         reverse_charge: purchase.reverse_charge,
     }))
+}
+
+/// The one new bill among the references `refs` of a purchase's line on the supplier's ledger.
+fn new_bill<'a>(refs: &[&'a BillAllocation]) -> Result<Outcome<&'a BillAllocation>, GstError> {
+    let [bill] = refs else {
+        return Ok(Outcome::unsupported(
+            BILLS_RULE,
+            format!(
+                "the purchase has {} bill references on the supplier's line, not one new bill, \
+                 so no payment can be tied to this invoice",
+                refs.len()
+            ),
+        ));
+    };
+    match bill.kind {
+        BillRefKind::New => {}
+        BillRefKind::Against | BillRefKind::Advance | BillRefKind::OnAccount => {
+            return Ok(Outcome::unsupported(
+                BILLS_RULE,
+                "the purchase's bill reference on the supplier's line is not a new bill",
+            ));
+        }
+    }
+    match bill.amount.side {
+        DrCr::Cr => {}
+        DrCr::Dr => {
+            return Err(invalid(
+                "bill",
+                "a purchase's new bill is on the debit side",
+            ));
+        }
+    }
+    Ok(Outcome::Value(*bill))
+}
+
+/// `true` when the note's reference is the supplier's invoice number of `purchase`.
+fn names_invoice(note: &Voucher, purchase: &Voucher) -> bool {
+    let wanted = note.reference.as_deref().map_or_default(str::trim);
+    !wanted.is_empty()
+        && purchase
+            .reference
+            .as_deref()
+            .is_some_and(|n| n.trim().eq_ignore_ascii_case(wanted))
 }
 
 /// What reference `r` on the supplier's ledger in voucher `v` (of base `kind`) does to the bill

@@ -215,7 +215,13 @@ fn each_kind_lists_its_own_fields() {
             "Unit",
             "Opening quantity",
             "Opening rate",
-            "Godown"
+            "Godown",
+            // derived: round s81 added the item's GST fields after these (mock `ca.sheet-item-gst`).
+            "HSN/SAC",
+            "Taxability",
+            "Rate",
+            "Applicable from",
+            "Reverse charge"
         ]
     );
     assert_eq!(
@@ -319,6 +325,379 @@ fn the_preview_lists_ready_rows_and_exceptions_in_sheet_order() {
                 vec!["Drip kit", "", "box", "10", "450.00"],
                 Some("there is no unit 'box'; create it first")
             ),
+        ]
+    );
+}
+
+fn app_of(path: &Path) -> AppCtx {
+    AppCtx {
+        api: Some(ledgerly_app::worker::ApiWorker::spawn(Api::open(path).unwrap()).unwrap()),
+        company_file: Some(path.to_owned()),
+        ..AppCtx::default()
+    }
+}
+
+/// Round s80: the Ledgers mapping lists the five GST fields after the first five.
+#[test]
+fn the_ledgers_mapping_lists_the_gst_fields() {
+    let mut s = SheetImportScreen::default();
+    s.fill(SheetKind::Masters, "", "", &[]);
+    // derived: the first five are the ledgers' fields from before; the five after are the GST
+    // details a ledger row may carry (the mock's `ca.sheet-ledger-gst`).
+    assert_eq!(
+        s.field_labels(),
+        [
+            "Name",
+            "Group",
+            "Opening balance",
+            "Dr or Cr",
+            "Bill by bill",
+            "Taxability",
+            "Rate",
+            "HSN/SAC",
+            "Nature of transaction",
+            "Reverse charge"
+        ]
+    );
+}
+
+/// A GST column with no Taxability column is refused naming Taxability, and nothing is saved.
+#[test]
+fn a_gst_column_without_taxability_is_refused_naming_it() {
+    let files = tempfile::tempdir().unwrap();
+    let path = books(files.path());
+    let mut app = app_of(&path);
+    let mut screen = SheetImportScreen::default();
+    settle(&mut screen, &mut app);
+    screen.fill(
+        SheetKind::Masters,
+        "Sales ledgers",
+        "",
+        &["Name", "Group", "", "", "", "", "Rate"],
+    );
+    screen.start(SheetJob::Save, &app);
+    settle(&mut screen, &mut app);
+    // derived: the message is "{field} needs a column." with the field Taxability.
+    assert_eq!(screen.error(), Some("Taxability needs a column."));
+    assert_eq!(screen.template_names(), Vec::<String>::new());
+}
+
+/// A template with GST columns is saved, loaded into an empty form, saved again, and still has
+/// its GST column: the preview of a sheet without that column names it.
+#[test]
+fn a_template_with_gst_columns_survives_load_and_save() {
+    let files = tempfile::tempdir().unwrap();
+    let path = books(files.path());
+    let mut app = app_of(&path);
+    let mut first = SheetImportScreen::default();
+    settle(&mut first, &mut app);
+    first.fill(
+        SheetKind::Masters,
+        "Sales ledgers",
+        "",
+        &[
+            "Name",
+            "Group",
+            "",
+            "",
+            "",
+            "Tax status",
+            "Rate",
+            "HSN",
+            "Nature",
+            "RCM",
+        ],
+    );
+    first.start(SheetJob::Save, &app);
+    settle(&mut first, &mut app);
+    assert_eq!(first.error(), None);
+
+    // A second screen loads it and saves it again without touching a field.
+    let mut second = SheetImportScreen::default();
+    settle(&mut second, &mut app);
+    assert_eq!(second.template_names(), ["Sales ledgers"]);
+    second.start(SheetJob::Save, &app);
+    settle(&mut second, &mut app);
+    assert_eq!(second.error(), None);
+
+    // A third screen loads the saved copy; a sheet with no "Tax status" header is refused by
+    // name, which it would not be had the column been lost.
+    let sheet = files.path().join("no-tax.csv");
+    std::fs::write(&sheet, "Name,Group\nA,Sales Accounts\n").unwrap();
+    let mut third = SheetImportScreen::default();
+    settle(&mut third, &mut app);
+    third.fill(
+        SheetKind::Masters,
+        "Sales ledgers",
+        sheet.to_str().unwrap(),
+        &[],
+    );
+    third.start(SheetJob::Preview, &app);
+    settle(&mut third, &mut app);
+    let error = third.error().unwrap_or_default().to_owned();
+    assert!(error.contains("Tax status"), "{error}");
+}
+
+/// Round s81: the Stock items mapping lists the five GST fields after the six it had.
+#[test]
+fn the_stock_items_mapping_lists_the_gst_fields() {
+    let mut s = SheetImportScreen::default();
+    s.fill(SheetKind::StockItems, "", "", &[]);
+    // derived: the six fields from before, then HSN/SAC, Taxability, Rate, Applicable from and
+    // Reverse charge (the mock's `ca.sheet-item-gst`).
+    assert_eq!(
+        s.field_labels(),
+        [
+            "Name",
+            "Under (stock group)",
+            "Unit",
+            "Opening quantity",
+            "Opening rate",
+            "Godown",
+            "HSN/SAC",
+            "Taxability",
+            "Rate",
+            "Applicable from",
+            "Reverse charge"
+        ]
+    );
+}
+
+/// A Rate column with no Taxability column is refused naming Taxability and nothing is saved; an
+/// HSN/SAC column alone is saved.
+#[test]
+fn an_item_gst_column_without_taxability_is_refused_but_hsn_alone_is_saved() {
+    let files = tempfile::tempdir().unwrap();
+    let path = books(files.path());
+    let mut app = app_of(&path);
+    let mut screen = SheetImportScreen::default();
+    settle(&mut screen, &mut app);
+    screen.fill(
+        SheetKind::StockItems,
+        "Items",
+        "",
+        &["Item", "", "Unit", "", "", "", "", "", "Rate"],
+    );
+    screen.start(SheetJob::Save, &app);
+    settle(&mut screen, &mut app);
+    // derived: the message is "{field} needs a column." with the field Taxability.
+    assert_eq!(screen.error(), Some("Taxability needs a column."));
+    assert_eq!(screen.template_names(), Vec::<String>::new());
+    screen.fill(
+        SheetKind::StockItems,
+        "Items",
+        "",
+        // Every field is given: a field left out keeps what was typed, here the Rate column.
+        &["Item", "", "Unit", "", "", "", "HSN", "", "", "", ""],
+    );
+    screen.start(SheetJob::Save, &app);
+    settle(&mut screen, &mut app);
+    assert_eq!(screen.error(), None);
+    assert_eq!(screen.template_names(), ["Items"]);
+}
+
+/// A stock items template with GST columns is saved, loaded into an empty form and saved again,
+/// and still has its GST columns: a sheet with no "HSN" header is refused naming it, which it would
+/// not be had the columns been lost.
+#[test]
+fn an_item_template_with_gst_columns_survives_load_and_save() {
+    let files = tempfile::tempdir().unwrap();
+    let path = books(files.path());
+    let mut app = app_of(&path);
+    let mut first = SheetImportScreen::default();
+    settle(&mut first, &mut app);
+    first.fill(
+        SheetKind::StockItems,
+        "Items with GST",
+        "",
+        &[
+            "Item",
+            "",
+            "Unit",
+            "",
+            "",
+            "",
+            "HSN",
+            "Tax status",
+            "Rate",
+            "From",
+            "RCM",
+        ],
+    );
+    first.start(SheetJob::Save, &app);
+    settle(&mut first, &mut app);
+    assert_eq!(first.error(), None);
+    let mut second = SheetImportScreen::default();
+    settle(&mut second, &mut app);
+    second.start(SheetJob::Save, &app);
+    settle(&mut second, &mut app);
+    assert_eq!(second.error(), None);
+    let sheet = files.path().join("no-tax.csv");
+    std::fs::write(&sheet, "Item,Unit\nA,pcs\n").unwrap();
+    let mut third = SheetImportScreen::default();
+    settle(&mut third, &mut app);
+    third.fill(
+        SheetKind::StockItems,
+        "Items with GST",
+        sheet.to_str().unwrap(),
+        &[],
+    );
+    third.start(SheetJob::Preview, &app);
+    settle(&mut third, &mut app);
+    let error = third.error().unwrap_or_default().to_owned();
+    assert!(
+        error.contains("HSN") || error.contains("Tax status"),
+        "{error}"
+    );
+}
+
+/// A row of the preview: its sheet row, its cells and why it would not go in.
+type PreviewRow = (u32, Vec<String>, Option<String>);
+
+fn preview_of(
+    app: &mut AppCtx,
+    kind: SheetKind,
+    file: &Path,
+    columns: &[&str],
+) -> (Vec<String>, Vec<PreviewRow>) {
+    let mut screen = SheetImportScreen::default();
+    settle(&mut screen, app);
+    screen.fill(kind, "Template", file.to_str().unwrap(), columns);
+    screen.start(SheetJob::Preview, app);
+    settle(&mut screen, app);
+    let (heads, lines) = screen.preview_lines();
+    let lines = lines
+        .into_iter()
+        .map(|l| (l.row, l.cells, l.exception))
+        .collect();
+    (heads, lines)
+}
+
+/// The preview of a stock items sheet with GST columns lists the values each ready row would set,
+/// as the API planned them.
+#[test]
+fn the_item_preview_lists_the_gst_values_a_row_would_set() {
+    let files = tempfile::tempdir().unwrap();
+    let path = books(files.path());
+    let sheet = files.path().join("items.csv");
+    std::fs::write(
+        &sheet,
+        "Item,Unit,HSN,Tax,Rate,From,RCM\n\
+         Cement,pcs,2523,Taxable,18,01-04-2026,No\n\
+         Pipes,pcs,3917,Taxable,,01-04-2026,No\n",
+    )
+    .unwrap();
+    let mut app = app_of(&path);
+    let (heads, lines) = preview_of(
+        &mut app,
+        SheetKind::StockItems,
+        &sheet,
+        &[
+            "Item", "", "Unit", "", "", "", "HSN", "Tax", "Rate", "From", "RCM",
+        ],
+    );
+    // derived: the five heads as before, then the five GST ones; Cement is ready with its values
+    // as the cells give them (18 percent, from 1 April 2026), Pipes is an exception and shows none.
+    assert_eq!(
+        heads,
+        [
+            "Name",
+            "Group",
+            "Unit",
+            "Qty",
+            "Rate",
+            "Taxability",
+            "GST rate",
+            "HSN/SAC",
+            "Applicable from",
+            "Reverse charge"
+        ]
+    );
+    assert_eq!(
+        lines[0].1,
+        [
+            "Cement",
+            "",
+            "pcs",
+            "",
+            "",
+            "Taxable",
+            "18%",
+            "2523",
+            "2026-04-01",
+            "No"
+        ]
+    );
+    assert_eq!(lines[1].1[5..], ["", "", "", "", ""]);
+    assert_eq!(lines[1].0, 3);
+    assert_eq!(
+        lines[1].2.as_deref(),
+        Some("a taxable row needs its rate; it is not guessed")
+    );
+}
+
+/// The preview of a ledgers sheet with GST columns lists the values each ready row would set.
+#[test]
+fn the_ledger_preview_lists_the_gst_values_a_row_would_set() {
+    let files = tempfile::tempdir().unwrap();
+    let path = books(files.path());
+    let sheet = files.path().join("ledgers.csv");
+    std::fs::write(
+        &sheet,
+        "Name,Group,Tax,Rate,HSN\n\
+         Export sales,Sales Accounts,Taxable,18,9983\n\
+         Exempt sales,Sales Accounts,Exempt,,\n",
+    )
+    .unwrap();
+    let mut app = app_of(&path);
+    let (heads, lines) = preview_of(
+        &mut app,
+        SheetKind::Masters,
+        &sheet,
+        &["Name", "Group", "", "", "", "Tax", "Rate", "HSN"],
+    );
+    // derived: the four heads as before, then the five GST ones; the reverse-charge column is not
+    // mapped, so a ready row with GST details is No.
+    assert_eq!(
+        heads,
+        [
+            "Name",
+            "Group",
+            "Opening",
+            "Dr/Cr",
+            "Taxability",
+            "GST rate",
+            "HSN/SAC",
+            "Nature of transaction",
+            "Reverse charge"
+        ]
+    );
+    assert_eq!(
+        lines[0].1,
+        [
+            "Export sales",
+            "Sales Accounts",
+            "",
+            "",
+            "Taxable",
+            "18%",
+            "9983",
+            "",
+            "No"
+        ]
+    );
+    assert_eq!(
+        lines[1].1,
+        [
+            "Exempt sales",
+            "Sales Accounts",
+            "",
+            "",
+            "Exempt",
+            "",
+            "",
+            "",
+            "No"
         ]
     );
 }

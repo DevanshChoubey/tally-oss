@@ -263,7 +263,7 @@ pub use return_against::{InvoicedAgainst, InvoicedLine};
 pub use save_feedback::{SaveCheck, SaveVerdict, SavedVoucher, VoucherAction};
 pub use search::{MatchedOn, SearchHit};
 pub use sheet_import::{
-    GroupColumns, InventoryColumns, MappingTemplate, MasterColumns, PlannedGroup,
+    GroupColumns, InventoryColumns, LedgerGstColumns, MappingTemplate, MasterColumns, PlannedGroup,
     SHARED_TEMPLATES_FILE, SheetColumn, SheetException, SheetImportSummary, SheetMapping,
     SheetPlan, SheetRow, StockItemColumns, VoucherColumns, sheet_names,
 };
