@@ -439,7 +439,7 @@ fn a_sale_from_a_batch_never_received_refuses_the_pull_and_commits_nothing() {
 }
 
 /// A cancelled item invoice: the books give a cancelled voucher no quantity and no value (round
-/// s96, the Day Book page https://help.tallysolutions.com/tally/day-book-tally/, read 2026-12-20:
+/// s96, the Day Book page <https://help.tallysolutions.com/tally/day-book-tally/>, read 2026-12-20:
 /// the entry is kept with its number intact; it is silent on stock). Before that round the books
 /// refused the pull; now it is committed as a cancelled voucher and moves no stock.
 #[test]

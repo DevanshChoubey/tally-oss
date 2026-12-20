@@ -229,7 +229,7 @@ mod tests {
         // provenance: derived (round s96).
         let r = report(vec![row("Valve", vec![ViewCell::Empty, ViewCell::Empty])]);
         assert_eq!(banner(&r), None);
-        assert!(refused_names(&r).is_empty());
+        assert_eq!(refused_names(&r), Vec::<String>::new());
     }
 
     #[test]
