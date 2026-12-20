@@ -738,6 +738,11 @@ impl VoucherViewScreen {
         self.print.run_update(ctx.api.as_ref());
         self.tick_export();
         self.tick_detail(ctx.api.as_ref());
+        let delivery_note = ctx
+            .books
+            .as_ref()
+            .is_some_and(|books| is_delivery_note(books, self.id));
+        self.edoc.set_delivery_note(delivery_note);
         self.edoc.tick(ctx.api.as_ref(), self.id);
         let rcm = ctx
             .books
@@ -1621,6 +1626,16 @@ fn field(ui: &mut Ui, label: &str, value: impl FnOnce(&mut Ui)) {
     });
 }
 
+/// Whether voucher `id` is a delivery note: it gets the e-way bill card, with the movement the
+/// user chooses (round s88), and none of the e-invoice's keys.
+fn is_delivery_note(books: &ledgerly_model::Books, id: VoucherId) -> bool {
+    books
+        .vouchers
+        .get(&id)
+        .and_then(|v| books.masters.voucher_types.get(&v.type_id))
+        .is_some_and(|t| t.base == BaseVoucherKind::DeliveryNote)
+}
+
 /// Whether voucher `id` is a purchase marked reverse charge: the vouchers that get the card of
 /// the documents the recipient issues (round s71). Whether a document is due is the engine's
 /// answer, shown in the card.
@@ -1842,7 +1857,8 @@ impl Screen for VoucherViewScreen {
                         .is_some_and(|t| {
                             matches!(t.base, BaseVoucherKind::Sales | BaseVoucherKind::CreditNote)
                         });
-                    if sales {
+                    let note = is_delivery_note(books, self.id);
+                    if sales || note {
                         self.edoc
                             .handle_keys(ui, ctx.api.as_ref(), self.id, &number);
                     }
@@ -1876,7 +1892,7 @@ impl Screen for VoucherViewScreen {
                     egui::ScrollArea::vertical()
                         .id_salt("voucher-view")
                         .auto_shrink([false, false])
-                        .show(ui, |ui| self.draw_view(ui, &view, sales, rcm));
+                        .show(ui, |ui| self.draw_view(ui, &view, sales || note, rcm));
                 }
                 Err(e) => {
                     ui.label(e.to_string());

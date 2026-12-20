@@ -5,8 +5,8 @@ use ledgerly_core::Paise;
 use rust_decimal::Decimal;
 
 use super::{
-    EwayBill, EwayItem, MAX_DISTANCE_KM, MAX_ITEMS, Party, SubSupplyType, SupplyType, TransMode,
-    TransactionType, Transport, money,
+    DocType, EwayBill, EwayItem, MAX_DISTANCE_KM, MAX_ITEMS, Party, SubSupplyType, SupplyType,
+    TransMode, TransactionType, Transport, money,
 };
 use crate::FormatError;
 
@@ -53,6 +53,100 @@ fn is_bharat_series(b: &[u8]) -> bool {
         && series.iter().all(u8::is_ascii_uppercase)
 }
 
+/// The longest `subSupplyDesc` the Generate E-way Bill schema takes
+/// (<https://docs.ewaybillgst.gov.in/apidocs/version1.03/generate-eway-bill.html>, read
+/// 2026-12-20: `maxLength` 20).
+const MAX_SUB_SUPPLY_DESC: usize = 20;
+
+/// The most kilometres a Line Sales e-way bill may state: "If the supply type is 'Line Sales', it
+/// can be up to 300 kms" (the Generate page's validations, read 2026-12-20).
+const MAX_LINE_SALES_KM: u32 = 300;
+
+/// Where the matrix of document types allows an outward Delivery Challan to go for a sub supply
+/// type (<https://docs.ewaybillgst.gov.in/apidocs/sub-docType-mapping.html>, "Validating the Supply
+/// Type with Document Type", read 2026-12-20).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ChallanTo {
+    /// From Self to Self: the recipient is the user's own GSTIN.
+    OwnGstin,
+    /// From Self to Other GSTIN or URP: the recipient is not the user's GSTIN.
+    OtherOrUnregistered,
+    /// From Self to Self, Other or URP.
+    Anyone,
+}
+
+/// The recipient the matrix gives an outward Delivery Challan with `sub`, or `None` when the
+/// matrix does not take a Delivery Challan with it (an outward Supply or Export takes a Tax
+/// Invoice or a Bill of Supply; the others are inward).
+fn challan_recipient(sub: SubSupplyType) -> Option<ChallanTo> {
+    match sub {
+        SubSupplyType::JobWork | SubSupplyType::SkdCkd => Some(ChallanTo::OtherOrUnregistered),
+        SubSupplyType::RecipientNotKnown
+        | SubSupplyType::ForOwnUse
+        | SubSupplyType::ExhibitionOrFairs
+        | SubSupplyType::LineSales => Some(ChallanTo::OwnGstin),
+        SubSupplyType::Others => Some(ChallanTo::Anyone),
+        SubSupplyType::Supply
+        | SubSupplyType::Export
+        | SubSupplyType::Import
+        | SubSupplyType::JobWorkReturns
+        | SubSupplyType::SalesReturn => None,
+    }
+}
+
+/// A Delivery Challan goes only with the sub supply types of the matrix, between the parties it
+/// names; nothing else is checked for other document types here.
+fn check_challan(e: &EwayBill, errs: &mut Vec<FormatError>) {
+    if e.doc_type != DocType::DeliveryChallan {
+        return;
+    }
+    if e.supply_type == SupplyType::Inward {
+        errs.push(FormatError::Unsupported {
+            reason: "an inward Delivery Challan is not checked or written".to_owned(),
+        });
+        return;
+    }
+    let Some(rule) = challan_recipient(e.sub_supply_type) else {
+        push(
+            errs,
+            "subSupplyType",
+            "a Delivery Challan goes only with Job Work, SKD/CKD/Lots, Recipient Not Known, For \
+             Own Use, Exhibition or Fairs, Line Sales or Others",
+        );
+        return;
+    };
+    if e.from.gstin.as_ref() != Some(&e.user_gstin) {
+        push(
+            errs,
+            "fromGstin",
+            "must be the GSTIN of the company for an outward Delivery Challan",
+        );
+    }
+    let to_own = e.to.gstin.as_ref() == Some(&e.user_gstin);
+    match rule {
+        ChallanTo::OwnGstin if !to_own => push(
+            errs,
+            "toGstin",
+            "must be the company's own GSTIN for this sub supply type; a branch with another \
+             GSTIN takes Others",
+        ),
+        ChallanTo::OtherOrUnregistered if to_own => push(
+            errs,
+            "toGstin",
+            "must be another GSTIN or an unregistered person for this sub supply type",
+        ),
+        ChallanTo::OwnGstin | ChallanTo::OtherOrUnregistered | ChallanTo::Anyone => {}
+    }
+    if e.sub_supply_type == SubSupplyType::LineSales && e.transport.distance_km > MAX_LINE_SALES_KM
+    {
+        push(
+            errs,
+            "transDistance",
+            &format!("Line Sales allows at most {MAX_LINE_SALES_KM} km"),
+        );
+    }
+}
+
 fn push(errs: &mut Vec<FormatError>, field: &str, reason: &str) {
     errs.push(FormatError::Field {
         field: field.to_owned(),
@@ -79,6 +173,7 @@ fn check_text(errs: &mut Vec<FormatError>, field: &str, value: &str, max: usize,
 pub fn validate_ewb(e: &EwayBill) -> Result<(), Vec<FormatError>> {
     let mut errs = Vec::new();
     check_header(e, &mut errs);
+    check_challan(e, &mut errs);
     check_party("from", &e.from, &mut errs);
     check_party("to", &e.to, &mut errs);
     check_transaction(e, &mut errs);
@@ -181,6 +276,16 @@ fn check_header(e: &EwayBill, errs: &mut Vec<FormatError>) {
             errs,
             "subSupplyDesc",
             "is required when subSupplyType is Others",
+        );
+    }
+    if e.sub_supply_desc
+        .as_deref()
+        .is_some_and(|d| d.chars().count() > MAX_SUB_SUPPLY_DESC)
+    {
+        push(
+            errs,
+            "subSupplyDesc",
+            &format!("is longer than {MAX_SUB_SUPPLY_DESC} characters"),
         );
     }
     if e.sub_supply_type == SubSupplyType::Export && e.supply_type == SupplyType::Inward {

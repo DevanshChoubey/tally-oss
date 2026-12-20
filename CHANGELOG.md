@@ -9,6 +9,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **E-way bill of a delivery note** (round s88, not built or tested locally): a delivery note
+  (goods to a branch, job work, a challan) writes its e-way bill JSON as an outward Delivery
+  Challan. The user picks what the goods move for (Others with a short description, For own use,
+  Job work, SKD/CKD/Lots, Line sales, Recipient not known, Exhibition or fairs); it is never
+  taken from the party. The e-way bill checks refuse a pairing its own matrix does not give.
+  A note that posts CGST, SGST or IGST carries the tax the engine works out as for an invoice
+  and is refused when the posted tax differs; a note with no tax lines carries the taxable
+  value only. Other cases are refused naming the note. The voucher view and `edoc ewb
+  --delivery-note` offer it; the note changes neither GSTR-1 nor GSTR-3B.
+- **Composition State tax in Gujarat, Telangana and the Andaman and Nicobar Islands** (round s87,
+  not built or tested locally): the CMP-08 State/UT half of the levy is worked out for these
+  three as well as Maharashtra, each from its own rule 7 and its own start date (Gujarat from 1
+  July 2020, the others from 1 April 2020); sl.4 (s.10(2A)) is three per cent of all supplies
+  there and of taxable supplies in Maharashtra. Any other State or Union territory is refused
+  naming it. CMP-08 rows 4 and 5 are said to be entered by hand on the portal.
+- **Imported TDS and TCS duty ledgers keep their type of duty** (round s86): a ledger whose
+  `TAXTYPE` is `TDS` or `TCS` (display strings from the connector library's enum, read
+  2026-12-20) is a TDS or TCS ledger after the file import, the live pull and a pull again, and the
+  XML export writes the same tag back, so a duty role can be set on it without first setting its
+  type. A type set here is kept under "modify" and on a pull again. The nature of payment and role
+  are not imported (no page read shows the values of their tags, a party's deduct flag or a
+  nature of goods tag): a note names the ledger and what to set, and the live pull now also asks
+  for `TDSRateName` and `IsTDSApplicable` to name them (spellings pending a captured file).
+  A voucher with a line typed or imported on a TDS or TCS ledger that has no TDS or TCS details
+  opens for alteration with the line as an ordinary one; it was refused, pointing back to the
+  day book it was opened from.
 - **Notes with exempt, nil-rated or non-GST lines, and months below zero: sources read, still
   refused** (round s85): the GST portal help pages (read 2026-12-20) do not say that Table 8 or
   GSTR-3B table 5 is net of credit or debit notes, and the negative-liability pages depend on

@@ -691,7 +691,7 @@ const LEDGER_FIELDS: [&str; 4] = [
 ];
 
 /// The fields a new ledger reads: [`LEDGER_FIELDS`], the party details and the GST details.
-const LEDGER_CONSUMED: [&str; 16] = [
+const LEDGER_CONSUMED: [&str; 18] = [
     LEDGER_FIELDS[0],
     LEDGER_FIELDS[1],
     LEDGER_FIELDS[2],
@@ -708,6 +708,8 @@ const LEDGER_CONSUMED: [&str; 16] = [
     stock::TAX_FIELDS[0],
     stock::TAX_FIELDS[1],
     stock::TAX_FIELDS[2],
+    stock::TAX_FIELDS[3],
+    stock::TAX_FIELDS[4],
 ];
 
 fn ledger_step(

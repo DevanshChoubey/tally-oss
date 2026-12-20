@@ -13,7 +13,7 @@
 //! type, transporter, transport document),
 //! <https://docs.ewaybillgst.gov.in/apidocs/version1.03/generate-eway-bill.html>.
 
-use ledgerly_api::{EwbTransport, TransMode, VehicleType};
+use ledgerly_api::{EwbTransport, NoteMovement, SubSupplyType, TransMode, VehicleType};
 use ledgerly_model::edoc::{EwbCancelReason, EwbExtendReason, IrnCancelReason};
 use thiserror::Error;
 use time::{Date, OffsetDateTime, PrimitiveDateTime, Time, UtcOffset};
@@ -93,6 +93,9 @@ pub enum FormError {
     /// No reason was chosen.
     #[error("choose a reason first")]
     NoReason,
+    /// No sub supply type was chosen for a delivery note's e-way bill.
+    #[error("choose what the goods move for first")]
+    NoSubSupply,
 }
 
 impl FormError {
@@ -108,6 +111,7 @@ impl FormError {
             Self::NotDate(f) => with("edoc.err.date", f),
             Self::NotNumber(f) => with("edoc.err.number", f),
             Self::NoReason => crate::i18n::t("edoc.err.no_reason"),
+            Self::NoSubSupply => crate::i18n::t("edoc.err.no_sub_supply"),
         }
     }
 }
@@ -263,6 +267,27 @@ pub const fn mode_key(m: TransMode) -> &'static str {
     }
 }
 
+/// The catalog key of a sub supply type's label in the delivery note's Part B. The seven a
+/// Delivery Challan goes with are offered ([`ledgerly_api::NOTE_SUB_SUPPLIES`]); the others have
+/// one key that says so.
+#[must_use]
+pub const fn sub_supply_key(s: SubSupplyType) -> &'static str {
+    match s {
+        SubSupplyType::Others => "edoc.sub.others",
+        SubSupplyType::ForOwnUse => "edoc.sub.own_use",
+        SubSupplyType::JobWork => "edoc.sub.job_work",
+        SubSupplyType::SkdCkd => "edoc.sub.skd_ckd",
+        SubSupplyType::LineSales => "edoc.sub.line_sales",
+        SubSupplyType::RecipientNotKnown => "edoc.sub.not_known",
+        SubSupplyType::ExhibitionOrFairs => "edoc.sub.exhibition",
+        SubSupplyType::Supply
+        | SubSupplyType::Import
+        | SubSupplyType::Export
+        | SubSupplyType::JobWorkReturns
+        | SubSupplyType::SalesReturn => "edoc.sub.not_offered",
+    }
+}
+
 /// The catalog key of a vehicle type's label.
 #[must_use]
 pub const fn vehicle_type_key(v: VehicleType) -> &'static str {
@@ -363,6 +388,12 @@ pub struct PartBForm {
     pub doc_no: String,
     /// The transport document date, `dd-mm-yyyy`.
     pub doc_date: String,
+    /// The form is a delivery note's: it asks what the goods move for (round s88).
+    pub for_note: bool,
+    /// What the goods of a delivery note move for; none until one is chosen.
+    pub sub_supply: Option<SubSupplyType>,
+    /// What the movement is, for Others (up to 20 characters).
+    pub description: String,
 }
 
 impl Default for PartBForm {
@@ -376,11 +407,28 @@ impl Default for PartBForm {
             transporter_name: String::new(),
             doc_no: String::new(),
             doc_date: String::new(),
+            for_note: false,
+            sub_supply: None,
+            description: String::new(),
         }
     }
 }
 
 impl PartBForm {
+    /// What a delivery note's goods move for, as the API takes it. The user's choice only: it is
+    /// never worked out from the party. The description is read for Others and left out for the
+    /// rest; its length and the pairing with the party are the API's checks.
+    ///
+    /// # Errors
+    /// [`FormError::NoSubSupply`] when none is chosen.
+    pub fn movement(&self) -> Result<NoteMovement, FormError> {
+        let sub_supply = self.sub_supply.ok_or(FormError::NoSubSupply)?;
+        Ok(NoteMovement {
+            sub_supply,
+            description: optional_text(&self.description),
+        })
+    }
+
     /// Part B as the API takes it. The vehicle number is written upper case without spaces or
     /// hyphens, the form the schema asks for (`KA01AB1234`); the vehicle type goes with a vehicle
     /// number only. Which fields a mode needs is the API's check.

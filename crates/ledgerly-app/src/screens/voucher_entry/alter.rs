@@ -34,13 +34,34 @@ use super::refs::RefDraft;
 /// What the refusals of [`alterable`] are for.
 const WHAT: &str = "altering this voucher on the entry screen";
 
+/// Where the voucher given to [`alterable`] comes from, which decides what a line on a TDS or TCS
+/// ledger is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DraftSource {
+    /// The voucher as stored: the line may be one saving added, which the draft would post twice.
+    Stored,
+    /// The voucher as typed, from [`ledgerly_api::Api::tax_at_source_alteration`]: the engine took
+    /// out every line it added and found that saving the rest gives the stored voucher back, so a
+    /// line still there is an ordinary line (an imported voucher, or a journal typed on the ledger).
+    Engine,
+}
+
 /// The draft of stored voucher `v` of entry kind `kind`, or why the entry screen cannot alter it.
 #[must_use]
-pub fn alterable(v: &Voucher, kind: EntryKind, books: &Books) -> Outcome<VoucherDraft> {
-    if let Some(why) = refusal(v, kind, &books.masters) {
+pub fn alterable(
+    v: &Voucher,
+    kind: EntryKind,
+    books: &Books,
+    source: DraftSource,
+) -> Outcome<VoucherDraft> {
+    let masters = &books.masters;
+    let duty = match source {
+        DraftSource::Stored => duty_line_refusal(v, masters),
+        DraftSource::Engine => None,
+    };
+    if let Some(why) = refusal(v, kind, masters).or(duty) {
         return Outcome::unsupported(WHAT, why);
     }
-    let masters = &books.masters;
     let account_side = match kind {
         EntryKind::Payment => Some(DrCr::Cr),
         EntryKind::Receipt => Some(DrCr::Dr),
@@ -145,6 +166,25 @@ fn bank_text(bank: &ledgerly_model::BankAllocation) -> BankText {
     }
 }
 
+/// Why stored voucher `v` cannot be drafted as it is: a voucher with TDS or TCS opens as it was
+/// typed ([`carries_tax_at_source`], round s33), since the draft would post a duty line twice.
+fn duty_line_refusal(v: &Voucher, masters: &Masters) -> Option<String> {
+    v.ledger_lines
+        .iter()
+        .filter_map(|l| masters.ledgers.get(&l.ledger))
+        .find(|l| {
+            l.tax
+                .as_ref()
+                .is_some_and(|t| matches!(t.kind, TaxLedgerKind::Tds | TaxLedgerKind::Tcs))
+        })
+        .map(|l| {
+            format!(
+                "the voucher has a line on '{}', a tax deducted or collected at source that saving works out; open it from the day book or a report so the engine takes the line out first",
+                l.name
+            )
+        })
+}
+
 /// Why `v` cannot be altered on the entry screen, if it cannot.
 fn refusal(v: &Voucher, kind: EntryKind, masters: &Masters) -> Option<String> {
     let simple = [
@@ -199,17 +239,6 @@ fn refusal(v: &Voucher, kind: EntryKind, masters: &Masters) -> Option<String> {
                 line.ledger.0
             ));
         };
-        // A voucher with TDS or TCS opens as it was typed (`carries_tax_at_source`, round s33):
-        // the duty lines saving added are not lines of the draft. One still on the voucher here
-        // was not taken out by the engine, so the draft would post it twice.
-        if let Some(tax) = &ledger.tax
-            && matches!(tax.kind, TaxLedgerKind::Tds | TaxLedgerKind::Tcs)
-        {
-            return Some(format!(
-                "the voucher has a line on '{}', a tax deducted or collected at source that saving works out; open it from the day book or a report so the engine takes the line out first",
-                ledger.name
-            ));
-        }
         if line.rare.ineligible_itc.is_some() {
             return Some("a line carries ineligible input tax credit".to_owned());
         }

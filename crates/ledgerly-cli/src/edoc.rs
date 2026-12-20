@@ -10,7 +10,8 @@ use anyhow::{Context, anyhow};
 use clap::{Args, Subcommand, ValueEnum};
 use ledgerly_api::{
     Api, EInvoiceSection, EwbCancelReason, EwbExtendReason, EwbTransport, IrnCancelReason,
-    IrnSource, TransMode, VehicleType, parse_ewb_response, parse_irp_response, portal_time,
+    IrnSource, NoteMovement, SubSupplyType, TransMode, VehicleType, parse_ewb_response,
+    parse_irp_response, portal_time,
 };
 use ledgerly_core::{Outcome, VoucherId};
 
@@ -34,7 +35,7 @@ pub(crate) enum EdocCmd {
     Report(ReportArgs),
     /// Show or set the date e-invoicing applies to the company from.
     ApplicableFrom(ApplicableFromArgs),
-    /// Write the e-way bill JSON of a sales invoice.
+    /// Write the e-way bill JSON of a sales invoice, or with `--delivery-note` of a delivery note.
     Ewb(EwbArgs),
     /// Record the e-way bill system's Generate response (JSON) for an invoice.
     EwbRecord(EwbRecordArgs),
@@ -51,12 +52,15 @@ pub(crate) enum EdocCmd {
 pub(crate) struct Target {
     /// The company file.
     file: PathBuf,
-    /// The invoice or credit note number.
+    /// The invoice, credit note or delivery note number.
     #[arg(long)]
     number: String,
     /// A credit note rather than a sales invoice.
     #[arg(long)]
     credit_note: bool,
+    /// A delivery note rather than a sales invoice: its e-way bill goes as a delivery challan.
+    #[arg(long, conflicts_with = "credit_note")]
+    delivery_note: bool,
 }
 
 /// Part B of an e-way bill.
@@ -201,6 +205,39 @@ pub(crate) struct ApplicableFromArgs {
     set: Option<String>,
 }
 
+/// What a delivery note's goods are moving for (the sub supply type of its delivery challan).
+#[derive(Debug, Clone, Copy, ValueEnum)]
+pub(crate) enum NoteSub {
+    /// Others: a branch with another GSTIN, or any other movement; needs `--description`.
+    Others,
+    /// For own use: to the company's own GSTIN.
+    ForOwnUse,
+    /// Job work: to a job worker with another GSTIN, or an unregistered one.
+    JobWork,
+    /// SKD, CKD or lots.
+    SkdCkd,
+    /// Line sales: to the company's own GSTIN, up to 300 km.
+    LineSales,
+    /// Recipient not known: to the company's own GSTIN.
+    RecipientNotKnown,
+    /// Exhibition or fairs: to the company's own GSTIN.
+    ExhibitionOrFairs,
+}
+
+impl NoteSub {
+    fn sub_supply(self) -> SubSupplyType {
+        match self {
+            NoteSub::Others => SubSupplyType::Others,
+            NoteSub::ForOwnUse => SubSupplyType::ForOwnUse,
+            NoteSub::JobWork => SubSupplyType::JobWork,
+            NoteSub::SkdCkd => SubSupplyType::SkdCkd,
+            NoteSub::LineSales => SubSupplyType::LineSales,
+            NoteSub::RecipientNotKnown => SubSupplyType::RecipientNotKnown,
+            NoteSub::ExhibitionOrFairs => SubSupplyType::ExhibitionOrFairs,
+        }
+    }
+}
+
 /// Arguments of `edoc ewb`.
 #[derive(Debug, Args)]
 pub(crate) struct EwbArgs {
@@ -208,6 +245,12 @@ pub(crate) struct EwbArgs {
     target: Target,
     #[command(flatten)]
     transport: TransportArgs,
+    /// With `--delivery-note`: what the goods move for. Never worked out from the party.
+    #[arg(long, value_enum)]
+    sub_supply: Option<NoteSub>,
+    /// With `--sub-supply others`: what the movement is, up to 20 characters.
+    #[arg(long)]
+    description: Option<String>,
     /// Write the JSON here instead of standard output.
     #[arg(long)]
     out: Option<PathBuf>,
@@ -317,6 +360,11 @@ macro_rules! take {
 }
 
 fn voucher(api: &Api, t: &Target) -> anyhow::Result<Outcome<VoucherId>> {
+    if t.delivery_note {
+        return api
+            .delivery_note_voucher(&t.number)
+            .context("cannot read the vouchers");
+    }
     let kind = if t.credit_note { "CRN" } else { "INV" };
     api.einvoice_voucher(kind, &t.number)
         .context("cannot read the vouchers")
@@ -404,21 +452,7 @@ pub(crate) fn run(cmd: &EdocCmd) -> anyhow::Result<ExitCode> {
         EdocCmd::IrnCancel(a) => irn_cancel(a),
         EdocCmd::Report(a) => report(a),
         EdocCmd::ApplicableFrom(a) => applicable_from(a),
-        EdocCmd::Ewb(a) => {
-            let api = open_company(&a.target.file)?;
-            let id = take!(voucher(&api, &a.target)?);
-            let t = transport(&a.transport)?.unwrap_or(EwbTransport {
-                transporter_id: None,
-                transporter_name: None,
-                mode: None,
-                distance_km: a.transport.distance,
-                doc_no: None,
-                doc_date: None,
-                vehicle_no: None,
-                vehicle_type: None,
-            });
-            emit(a.out.as_ref(), &take!(api.eway_bill_json(id, &t)?))
-        }
+        EdocCmd::Ewb(a) => ewb(a),
         EdocCmd::EwbRecord(a) => {
             let mut api = open_company(&a.target.file)?;
             let id = take!(voucher(&api, &a.target)?);
@@ -432,6 +466,42 @@ pub(crate) fn run(cmd: &EdocCmd) -> anyhow::Result<ExitCode> {
         EdocCmd::EwbExtend(a) => ewb_extend(a),
         EdocCmd::UpiAddress(a) => upi_address(a),
     }
+}
+
+/// `edoc ewb`: the e-way bill JSON of a sales invoice, or of a delivery note with the sub supply
+/// type the user gave.
+fn ewb(a: &EwbArgs) -> anyhow::Result<ExitCode> {
+    let api = open_company(&a.target.file)?;
+    let id = take!(voucher(&api, &a.target)?);
+    let t = transport(&a.transport)?.unwrap_or(EwbTransport {
+        transporter_id: None,
+        transporter_name: None,
+        mode: None,
+        distance_km: a.transport.distance,
+        doc_no: None,
+        doc_date: None,
+        vehicle_no: None,
+        vehicle_type: None,
+    });
+    if !a.target.delivery_note {
+        if a.sub_supply.is_some() {
+            return Err(anyhow!(
+                "--sub-supply is for a delivery note (add --delivery-note)"
+            ));
+        }
+        return emit(a.out.as_ref(), &take!(api.eway_bill_json(id, &t)?));
+    }
+    let sub = a
+        .sub_supply
+        .ok_or_else(|| anyhow!("a delivery note needs --sub-supply"))?;
+    let movement = NoteMovement {
+        sub_supply: sub.sub_supply(),
+        description: a.description.clone(),
+    };
+    emit(
+        a.out.as_ref(),
+        &take!(api.delivery_note_eway_bill_json(id, &t, &movement)?),
+    )
 }
 
 fn irn_cancel(a: &IrnCancelArgs) -> anyhow::Result<ExitCode> {

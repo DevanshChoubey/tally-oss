@@ -162,7 +162,30 @@ fn party_of(p: &EInvParty) -> Result<Party, String> {
     })
 }
 
+/// What the header of an e-way bill says besides the figures and the parties: the sub supply
+/// type, its description and the type of the base document.
+#[derive(Debug, Clone)]
+pub(crate) struct Header {
+    pub(crate) sub_supply_type: SubSupplyType,
+    pub(crate) sub_supply_desc: Option<String>,
+    pub(crate) doc_type: DocType,
+}
+
 fn bill_of(e: &EInvoice, transport: &Transport) -> Result<EwayBill, String> {
+    let header = Header {
+        sub_supply_type: SubSupplyType::Supply,
+        sub_supply_desc: None,
+        doc_type: DocType::Invoice,
+    };
+    bill_with(e, transport, header)
+}
+
+/// The e-way bill of document `e` with Part B `transport`, under `header`.
+pub(crate) fn bill_with(
+    e: &EInvoice,
+    transport: &Transport,
+    header: Header,
+) -> Result<EwayBill, String> {
     let half = Decimal::new(5, 1);
     let mut items = Vec::new();
     for i in &e.items {
@@ -205,9 +228,9 @@ fn bill_of(e: &EInvoice, transport: &Transport) -> Result<EwayBill, String> {
     Ok(EwayBill {
         user_gstin,
         supply_type: SupplyType::Outward,
-        sub_supply_type: SubSupplyType::Supply,
-        sub_supply_desc: None,
-        doc_type: DocType::Invoice,
+        sub_supply_type: header.sub_supply_type,
+        sub_supply_desc: header.sub_supply_desc,
+        doc_type: header.doc_type,
         doc_no: e.doc_no.clone(),
         doc_date: e.doc_date,
         from: party_of(&e.seller)?,

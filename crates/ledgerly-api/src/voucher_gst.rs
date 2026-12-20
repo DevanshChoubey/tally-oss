@@ -389,6 +389,21 @@ pub(crate) fn compute_for(
     compute_voucher_tax(v, &books.masters, &rules, &books.company)
 }
 
+/// Runs the engine for delivery note `v` as a supply by the company, on the rule set of its time
+/// of supply (round s88: the e-way bill of a delivery note).
+pub(crate) fn compute_note_for(
+    books: &Books,
+    v: &Voucher,
+    pack: &RulePack,
+) -> Result<Outcome<GstBreakup>, GstError> {
+    let tos = v.rare.supply_date.unwrap_or(v.date);
+    let rules = match pack.for_time_of_supply(tos) {
+        Outcome::Value(rules) => rules,
+        Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
+    };
+    ledgerly_gst::compute::compute_delivery_note_tax(v, &books.masters, &rules, &books.company)
+}
+
 /// The side the tax lines of a voucher kind are posted on, or `None` for a kind that is not taxed.
 pub(crate) fn tax_side(base: BaseVoucherKind) -> Option<DrCr> {
     ledgerly_gst::posted_tax::tax_side(base)

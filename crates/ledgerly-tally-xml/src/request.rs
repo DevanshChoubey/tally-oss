@@ -47,10 +47,14 @@ const COMMON_FETCH: &str = "GUID, AlterID, Name, Parent";
 /// (S78) a duty ledger's type of tax, GST duty head and rate: `TaxType` and `GSTDutyHead` are the
 /// Ledger storage names of the tags page above (rows 96 and 97, read 2026-12-20) and
 /// `RateOfTaxCalculation` is the tag of a ledger sample (odoomates/odooapps,
-/// `om_tally_base/data/sample/tally_masters.xml`, read 2026-12-20).
+/// `om_tally_base/data/sample/tally_masters.xml`, read 2026-12-20), and (S86) the two tags that
+/// say a ledger is one TDS applies to, named in a note only: `TDSRateName` (the nature of
+/// payment) and `IsTDSApplicable`, both columns of the Ledger table at
+/// <https://cdn.cdata.com/help/HTK/jp/tableau/pg_table-ledger.htm> (read 2026-12-20); pending an
+/// observed capture.
 const LEDGER_FETCH: &str = "GUID, AlterID, Name, Parent, OpeningBalance, PartyGSTIN, \
 LedStateName, IncomeTaxNumber, Address.*, Pincode, CountryName, GSTRegistrationType, \
-IsBillWiseOn, IsCostCentresOn, GSTDetails.*, HSNDetails.*, TaxType, GSTDutyHead, RateOfTaxCalculation";
+IsBillWiseOn, IsCostCentresOn, GSTDetails.*, HSNDetails.*, TaxType, GSTDutyHead, RateOfTaxCalculation, TDSRateName, IsTDSApplicable";
 /// Stock item fields the importer reads (S23), named as the tags of an exported stock item
 /// ("Export Data from Tally Prime Using XML",
 /// <https://blog.ghanshyamdigital.com/how-to-use-xml-requests-for-exporting-data-from-tally-prime>,

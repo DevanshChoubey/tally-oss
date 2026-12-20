@@ -13,6 +13,7 @@ use crate::screens::item_invoice::extras::Extras;
 use crate::shell::submit::CommandReply;
 use crate::worker::Ticket;
 
+use super::alter::DraftSource;
 use super::amount::eval_amount;
 use super::date::{format_entry_date, parse_entry_date};
 use super::draft::{Balance, BillDraft, DraftRow, LedgerRef, VoucherDraft, mode_label};
@@ -321,7 +322,7 @@ impl VoucherEntryScreen {
             .vouchers
             .get(&id)
             .ok_or(OpenError::UnknownVoucher(id))?;
-        Self::alter_as_typed(books, id, fy, stored)
+        Self::alter_from(books, stored, fy, stored, DraftSource::Stored)
     }
 
     /// [`Self::alter`] for a voucher that carries TDS or TCS (round s33, mock `journal.alter-tds`):
@@ -348,11 +349,22 @@ impl VoucherEntryScreen {
                 "the voucher as typed is not the stored voucher",
             ));
         }
+        Self::alter_from(books, stored, fy, typed, DraftSource::Engine)
+    }
+
+    /// The alteration of `stored`, its draft made from `typed`, which is from `source`.
+    fn alter_from(
+        books: &Books,
+        stored: &Voucher,
+        fy: FinancialYear,
+        typed: &Voucher,
+        source: DraftSource,
+    ) -> Result<Outcome<Self>, OpenError> {
         let mut screen = match Self::open(books, stored.type_id, fy, stored.date)? {
             Outcome::Value(screen) => screen,
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
         };
-        let draft = match super::alterable(typed, screen.draft.kind, books) {
+        let draft = match super::alterable(typed, screen.draft.kind, books, source) {
             Outcome::Value(draft) => draft,
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
         };

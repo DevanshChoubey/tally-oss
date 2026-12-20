@@ -373,8 +373,27 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   counted in GSTR-1 and GSTR-3B; a purchase under reverse charge, one as plain Dr/Cr lines and one
   from a composition supplier stay unsupported in the tax computation and are named, never refused
   at import.
-- **FIX** an imported TDS, TCS or other duty ledger is plain, with a note saying to set its type and
-  role here: the import reads no nature of payment or role.
+- **FIXED (round s86, in part)** an imported duty ledger of type TDS or TCS keeps its type of duty
+  (file import, live pull, pull again, XML export): `TAXTYPE` takes the display strings `TDS` and
+  `TCS` (`CommonENums.cs` in github.com/Accounting-Companion/TallyConnector, read 2026-12-20).
+  A type already set here is kept under "modify" and on a pull again. A TDS or TCS rate in the
+  file is not kept (it comes from the nature), and a GST head beside a TDS or TCS type leaves the
+  ledger plain.
+- **FIX** an imported TDS ledger's nature of payment and role, an expense ledger's "Is TDS
+  Applicable" and nature, a party's deductee type and "Is TDS Deductable", and TCS nature of goods
+  and collectee type are not imported; a note names the ledger and what to set. Read 2026-12-20:
+  the Ledger table of <https://cdn.cdata.com/help/HTK/jp/tableau/pg_table-ledger.htm> lists
+  `TDSRateName`, `IsTDSApplicable`, `TDSDeducteeType` and `TCSApplicable` as columns, and
+  <https://help.tallysolutions.com/download-sample-excel-files-with-data-for-import/> maps the
+  ledger's "Nature of Payment/Goods" to "TDS Rate Name"; the live pull asks for `TDSRateName` and
+  `IsTDSApplicable` to name them in the note (spelling pending an observed capture). No page read
+  shows a value of either tag, a tag for a party's "Is TDS Deductable" or for a nature of goods,
+  or the spelling of a deductee type. The natures are named for the 2025 Act on
+  <https://help.tallysolutions.com/tds-nature-of-payment-income-tax-act/> (read 2026-12-20), not
+  for the 1961 Act, and several of its names cover more than one of this program's natures
+  (technical fees with royalty on films and call centres, and the "cash or kind" variants), so no
+  value is matched to a nature without a captured file. Roles are also kept as settings keyed by
+  the ledger's number, which a pull again renumbers, so they need their own route.
 - **NOT BUILT** a dated history of the item's or ledger's reverse-charge flag (whether the
   product dates it, as it dates GST rate details, was not read): a change applies to every
   purchase entered after it, and a saved purchase keeps the mark it was saved with.
@@ -694,20 +713,36 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   setting `gst.composition_category`. The option cards show their key under the text, where the
   mock puts it after the title (the shared option card has no title key). The assistant's
   GSTR-3B link (`screens/ask.rs`) still opens the regular GST screen; release 1.0.0 has no AI.
-- **FIX** composition State tax outside Maharashtra: only the Maharashtra GST Rules rule 7 was
-  read, in the consolidated copy "as on 23.11.2023, last amended by notification 52/2023-State Tax"
-  (www.mahagst.gov.in/public/uploads/mvatservices/1768906128MGST%20Rules,%202017%20as%20updated%20upto%20Noti%2052-2023%20dt.%2023%20Nov%202023%20(1)%20(5).pdf,
-  read 2026-11-28; its Table substituted w.e.f. 1 April 2020 by Notification 50/2020,
-  GST-1020/C.R.68/Taxation-1; the copy says only the Gazette has force of law; the 2025 copy's link
-  was 404). Every other State and Union territory is `Unsupported`, naming the rule not read.
-  Round s55 (law list item 8, 2026-12-08, browser pane): gst.kar.nic.in (Karnataka),
-  commercialtax.gujarat.gov.in (Gujarat) and dvat.gov.in (Delhi) did not load (navigation denied or failed);
-  ctd.tn.gov.in (Tamil Nadu) has an expired certificate (ERR_CERT_DATE_INVALID);
-  keralataxes.gov.in/2017/08/25/gst-rules/ (Kerala) lists the Kerala GST Rules 2017 as first made and amendments of
-  2017 and 2018 only, with no consolidated copy and no amendment substituting the rule 7 Table, so the rate in force
-  there is not settled. Nothing built.
-  Round s32 audit: the other States' GST Rules are public on their sites; the source is public and
-  was not read; reading it and building this waits for a round.
+- **PARTLY BUILT (round s87)** composition State tax outside Maharashtra. Read on 2026-12-20, from
+  text on public pages: Gujarat GST Rules "Amended as on the 1st January, 2022"
+  (www.gstcouncil.gov.in/sites/default/files/2024-02/the_gujarat_goods_and_services_tax_rules_2017_amended_up_to_01-01-2022.pdf):
+  rule 7 Table substituted by notification GHN-58 dated 29 June 2020 (No. 50/2020); the copy gives no
+  effective date, so quarters from 1 July 2020 are worked out and earlier ones are `Unsupported`.
+  Telangana, "Updated TGST Rules, 2017" (www.tgct.gov.in/tgportal/Docs/Notifications/TGST/Updated%20TGST%20Rules,%202017.pdf):
+  Table substituted by G.O.Ms No. 113 dated 21.10.2020, "w.e.f. 01.04.2020". Andaman and Nicobar
+  Islands, a Union territory without a legislature: UTGST Act s.21 (the Act as passed, copy at
+  www.gstcouncil.gov.in/sites/default/files/2024-03/anneure_6_utgst-act_2017.pdf) applies the CGST
+  Act's composition provisions to Union territory tax, and Notification 5/2017-Union Territory Tax
+  para 2 (30 June 2017) applies the CGST Rules on composition levy to the territory mutatis mutandis;
+  so rule 7 of the CGST Rules is its Table, from 1 April 2020. The copy of that notification read
+  (www.gstgyaan.com/pdf/05-2017-union-territory-tax-dt-30-06-2017.pdf) is on a private site; the
+  CBIC page (cbic-gst.gov.in/hindi/union-territory-tax.html) lists the notification, but its PDF
+  link did not open. Sl.1 to 3 are the same in all four; sl.4 (s.10(2A)) is three per cent of the
+  turnover of supplies in Gujarat, Telangana and the territory, and of taxable supplies in
+  Maharashtra. **States and territories read:** Maharashtra, Gujarat, Telangana, Andaman and
+  Nicobar Islands. **Not read (State tax `Unsupported`, named in the message):** every other State
+  and Union territory. Tried and failed: Karnataka (the gstcouncil.gov.in copy is the 2017 text as
+  first made, with one per cent for manufacturers), Kerala (the gstcouncil.gov.in file is the old
+  Sales Tax Rules), Arunachal Pradesh, Mizoram, Uttarakhand (2017 text as first made), Odisha
+  (scanned 2017 gazette), Bihar and Uttar Pradesh (certificate errors), Rajasthan, Haryana, Punjab,
+  Tamil Nadu, Delhi (no consolidated text reached); Chandigarh, Lakshadweep, Dadra and Nagar Haveli
+  and Daman and Diu, Ladakh: their UT rules were not opened. Never one State's rate from another's.
+  Round s55 (2026-12-08): gst.kar.nic.in, commercialtax.gujarat.gov.in and dvat.gov.in did not load;
+  ctd.tn.gov.in has an expired certificate; keralataxes.gov.in lists the Kerala rules as first made
+  with 2017 and 2018 amendments only.
+- **DELIBERATE** the special-category States' lower turnover limit (s.10(1) proviso): the program
+  uses no turnover limit for the composition option (the company's registration says whether it is
+  composition), so nothing is built or read for it.
 - **DELIBERATE** Maharashtra rule 7 sl.4 (s.10(2A)) is three per cent of "the turnover of taxable
   supplies of goods and services in the State", as the consolidated copy reads; the CGST Rule's
   sl.4 is "turnover of supplies" after Corrigendum G.S.R. 412(E) (25.06.2020). No Maharashtra
@@ -726,12 +761,15 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   quarter makes rows 1, 1(a), 1(b) and 3 `Unsupported`, and a line with no HSN or SAC code makes
   row 1 `Unsupported`. A restaurant (Schedule II 6(b)) or s.10(2A) service provider therefore gets
   no CMP-08 working from October 2026.
-- **FIX** CMP-08 rows 4 (interest) and 5 (tax and interest paid): the books record neither;
-  extended due dates are not modelled. Voucher tax refuses a composition company's sale (a bill of
-  supply has no shape in the tax breakup or the print), and a composition company's purchase credit
-  is `Ineligible` (s.10(4); G7, closed 2026-11-28).
-  Round s32 audit: interest and payments are records the books do not keep yet: our own feature, not
-  a missing source; it waits for a round.
+- **DELIBERATE (round s87)** CMP-08 rows 4 (interest) and 5 (tax and interest paid): the books hold
+  no tax payment marked for CMP-08 and no interest working, so the screen and the text export say
+  these rows are entered by hand on the portal and show no figure (not a zero). The portal's CMP-08
+  help (tutorial.gst.gov.in/userguide/returns/FAQs_CMP02.htm and errors_cmp08.htm, read
+  2026-12-20) says nothing on how interest or payments are filled, and that there is no late fee for
+  CMP-08; no cited rate and day count for composition interest was read, so interest is not worked
+  out. Extended due dates are not modelled. Voucher tax refuses a composition company's sale (a bill
+  of supply has no shape in the tax breakup or the print), and a composition company's purchase
+  credit is `Ineligible` (s.10(4); G7, closed 2026-11-28).
 - **NOT BUILT** GSTR-4: the GST portal's GSTR-4 manual
   (tutorial.gst.gov.in/userguide/returns/manual_GSTR4annual.htm, read 2026-11-28) gives the annual
   return's tables (4A registered non-RC, 4B registered RC, 4C unregistered, 4D import of services,
@@ -3565,7 +3603,7 @@ Open, with the reason:
   against the note (<https://help.tallysolutions.com/branch-transfer-with-ewb-details/>, read
   2026-12-08); no product page read gives a stock journal e-way bill details, so godowns get no
   address for one. The delivery-note line below covers the product's route.
-- **FIX** e-way bills of a delivery note (the branch transfer route above): the note's tax is not
+- **FIXED (round s88, was FIX)** e-way bills of a delivery note (the branch transfer route above): the note's tax is not
   computed by voucher tax, and the e-way bill system validates the document type against the
   supply and sub-supply type ("Document type is validated against the supply and sub supply
   type", Generate page above), whose matrix (the master codes page) was not read in round s58; the
@@ -3584,6 +3622,35 @@ Open, with the reason:
   sales ledger and tax ledgers) takes, nor what taxable value and tax amounts a challan for a
   movement that is not a supply carries. Voucher tax also does not compute a delivery note's
   tax. Building it needs a text that settles both; never a default sub type.
+  Round s88 (read 2026-12-20 in the browser pane): the matrix and codes pages above again, the
+  Generate page (<https://docs.ewaybillgst.gov.in/apidocs/version1.03/generate-eway-bill.html>:
+  `subSupplyDesc` at most 20 characters, Line Sales up to 300 km, CGST and SGST within a State and
+  IGST between States), rule 55 of the CGST Rules
+  (<https://taxinformation.cbic.gov.in/content/html/tax_repository/gst/rules/cgst_rules/active/chapter6/rule55_v1.00.html>:
+  a challan states the taxable value, and the tax rate and amount only where the transportation
+  is for supply to the consignee) and rule 138 Explanation 2
+  (<https://taxinformation.cbic.gov.in/content/html/tax_repository/gst/rules/cgst_rules/active/chapter16/rule138_v1.00.html>:
+  the consignment value includes the tax charged in the document, and leaves out exempt supply in
+  a document that mixes it with taxable supply). Built: the user picks the sub supply type
+  (Others, For own use, Job work, SKD/CKD/Lots, Line sales, Recipient not known, Exhibition or
+  fairs; never taken from the party's name), the document type is Delivery Challan, and the
+  validator refuses a pairing the matrix does not give (outward Supply and Export take no
+  challan; the Self to Self types need the company's own GSTIN as recipient; Job Work and
+  SKD/CKD need another one or none). A branch with another GSTIN is Others, with a description
+  of up to 20 characters. A note that posts tax on CGST, SGST or IGST lines has the tax worked
+  out again by the engine as for an invoice and is refused, naming the note and both figures,
+  when the posted tax differs or has no place of supply; a note with no tax lines writes the
+  taxable value only, with zero rates, as rule 55 gives. A note with some taxed and some
+  untaxed lines, cess, UTGST, TDS, TCS or a Composition, SEZ, UIN or overseas party is refused
+  naming the note (no source read settles those). Same-PIN 100 km, 180-day and value-threshold
+  checks are not made (as for an invoice). A delivery note changes neither GSTR-1 nor GSTR-3B.
+  Screen: the voucher view of a delivery note shows an e-way bill card (Alt+B, Alt+W) with a
+  "Goods move for" choice; the CLI is `edoc ewb --delivery-note --sub-supply ... --description`.
+  Mock states `balance-sheet.voucher-note-ewb` and `balance-sheet.voucher-note-ewb-partb`
+  (screenshots not captured: nothing was run). Tests:
+  `ledgerly-api/tests/s88_note_eway_bill.rs`, `ledgerly-gst-formats/tests/s88_ewb_challan.rs`,
+  `ledgerly-app/tests/s88_note_card.rs` (not run locally; GitHub CI compiles them). The product's
+  own help page on the branch-transfer e-way bill was not re-read this round.
 - **NOT BUILT** (round s59) transport mode 6, Metro Rail, added to the e-way bill system on
   21/11/2026 (master codes page above; release notes,
   <https://docs.ewaybillgst.gov.in/apidocs/release-notes.html>, read 2026-12-08): the fields it

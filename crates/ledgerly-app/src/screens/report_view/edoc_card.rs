@@ -35,7 +35,10 @@
 use std::path::{Path, PathBuf};
 
 use egui::{Frame, Key, Margin, Modifiers, RichText, Ui, vec2};
-use ledgerly_api::{Api, EDocStatus, PartBJson, parse_ewb_response, parse_irp_response};
+use ledgerly_api::{
+    Api, EDocStatus, NOTE_SUB_SUPPLIES, PartBJson, SubSupplyType, parse_ewb_response,
+    parse_irp_response,
+};
 use ledgerly_core::{Outcome, VoucherId};
 use ledgerly_model::edoc::IrnSource;
 use time::{Month, OffsetDateTime, UtcOffset};
@@ -44,7 +47,7 @@ use super::Notice;
 use super::edoc_form::{
     CancelEwbForm, CancelIrnForm, EDocForm, EWB_CANCEL_REASONS, EWB_EXTEND_REASONS, ExtendEwbForm,
     IRN_REASONS, MODES, PartBForm, TypedIrnForm, VEHICLE_TYPES, ewb_cancel_reason_key,
-    extend_reason_key, irn_reason_key, mode_key, vehicle_type_key,
+    extend_reason_key, irn_reason_key, mode_key, sub_supply_key, vehicle_type_key,
 };
 use crate::i18n::{t, tf};
 use crate::screen::KeyHint;
@@ -167,6 +170,50 @@ pub fn edoc_card_view(status: &EDocStatus) -> EDocCardView {
         advice: advice.map(t),
         keys,
         active_ewb,
+    }
+}
+
+/// The keys a delivery note's e-way bill card allows: a note has no IRN, so the card offers only
+/// the e-way bill's keys (the mock's `edocKeys` with the note's state).
+fn note_keys(status: &EDocStatus) -> Vec<(String, String)> {
+    let mut keys = Vec::new();
+    let mut add = |key: &str, what: &str| keys.push((key.to_owned(), t(what)));
+    match &status.ewb {
+        None => {
+            add("Alt+B", "edoc.key.part_b_note");
+            add("Alt+W", "edoc.key.ewb_response");
+        }
+        Some(ewb) if ewb.cancelled_at.is_none() => {
+            add("Alt+J", "edoc.key.cancel_ewb");
+            add("Alt+V", "edoc.key.extend_ewb");
+        }
+        Some(_) => {}
+    }
+    keys
+}
+
+/// The card of a delivery note (round s88): only its e-way bill, from the records. A note has no
+/// IRN to record, cancel or compare with a QR code.
+#[must_use]
+pub fn edoc_note_view(status: &EDocStatus) -> EDocCardView {
+    let (state, words, advice) = match &status.ewb {
+        None => (
+            EDocCardState::NotRecorded,
+            "edoc.status.note_none",
+            Some("edoc.advice.note_none"),
+        ),
+        Some(ewb) if ewb.cancelled_at.is_some() => {
+            (EDocCardState::Cancelled, "edoc.status.note_cancelled", None)
+        }
+        Some(_) => (EDocCardState::Generated, "edoc.status.note_active", None),
+    };
+    EDocCardView {
+        state,
+        status: t(words),
+        rows: ewb_rows(status),
+        advice: advice.map(t),
+        keys: note_keys(status),
+        active_ewb: status.active_ewb().map(|e| e.ewb_no),
     }
 }
 
@@ -338,6 +385,8 @@ enum Saved {
     EInvoice,
     /// The e-way bill JSON.
     EwayBill,
+    /// The e-way bill JSON of a delivery note.
+    NoteEwayBill,
 }
 
 fn recorded(out: Result<Outcome<()>, ledgerly_api::ApiError>, done: FormDone) -> FormDone {
@@ -372,6 +421,8 @@ pub(super) struct EDocCard {
     focus_first: bool,
     /// The voucher's number, as the notes name it.
     number: String,
+    /// The voucher is a delivery note: its card is the e-way bill's alone (round s88).
+    for_note: bool,
 }
 
 impl Default for EDocCard {
@@ -388,6 +439,7 @@ impl Default for EDocCard {
             form: None,
             focus_first: false,
             number: String::new(),
+            for_note: false,
         }
     }
 }
@@ -422,6 +474,11 @@ const FORM_KEYS: [(Key, &str, OpenForm); 5] = [
 ];
 
 impl EDocCard {
+    /// Says whether the voucher is a delivery note, before the card reads its records.
+    pub(super) fn set_delivery_note(&mut self, on: bool) {
+        self.for_note = on;
+    }
+
     /// Replaces the open dialog Alt+N and Alt+W use.
     pub(super) fn set_picker(&mut self, picker: ResponsePicker) {
         self.picker = Picker(picker);
@@ -480,7 +537,13 @@ impl EDocCard {
     /// Takes finished answers, and reads the records the first time it can and after each record.
     pub(super) fn tick(&mut self, worker: Option<&ApiWorker>, id: VoucherId) {
         match self.status.poll() {
-            Some(Done::Ready(Ok(Outcome::Value(s)))) => self.read = Read::Ready(edoc_card_view(&s)),
+            Some(Done::Ready(Ok(Outcome::Value(s)))) => {
+                self.read = Read::Ready(if self.for_note {
+                    edoc_note_view(&s)
+                } else {
+                    edoc_card_view(&s)
+                });
+            }
             Some(Done::Ready(Ok(Outcome::Unsupported(u)))) => {
                 self.read = Read::Unavailable(unsupported_text(&u));
             }
@@ -576,6 +639,7 @@ impl EDocCard {
             Saved::CancelRequest => "irn-cancel",
             Saved::EInvoice => "einvoice",
             Saved::EwayBill => "ewb",
+            Saved::NoteEwayBill => "ewb-note",
         };
         let path = (self.saver.0)(&suggested(stem, number))?;
         let shown = crate::ui::shown_path::shown_path(&path);
@@ -589,6 +653,7 @@ impl EDocCard {
             Saved::CancelRequest => "edoc.done.saved_cancel",
             Saved::EInvoice => "edoc.done.saved_einvoice",
             Saved::EwayBill => "edoc.done.saved_ewb",
+            Saved::NoteEwayBill => "edoc.done.saved_note_ewb",
         };
         Some(Notice::Info(tf(
             key,
@@ -619,7 +684,11 @@ impl EDocCard {
         let offers = |name: &str| offered.iter().any(|k| k == name);
         for (key, name, open) in FORM_KEYS {
             if offers(name) && pressed(key) {
-                self.form = Some(open());
+                let mut form = open();
+                if let EDocForm::PartB(part_b) = &mut form {
+                    part_b.for_note = self.for_note;
+                }
+                self.form = Some(form);
                 self.focus_first = true;
                 self.note = None;
                 return;
@@ -627,7 +696,7 @@ impl EDocCard {
         }
         // Alt+N and Alt+W work before the card is read: the API refuses a second IRN or a
         // second active e-way bill itself.
-        let which = if pressed(Key::N) {
+        let which = if pressed(Key::N) && !self.for_note {
             Response::Irn
         } else if pressed(Key::W) {
             Response::Ewb
@@ -696,6 +765,18 @@ impl EDocCard {
                         Err(e) => FormDone::NotSaved(e.to_string()),
                     }
                 }),
+            },
+            EDocForm::PartB(f) if f.for_note => match (f.transport(), f.movement()) {
+                (Err(e), _) | (Ok(_), Err(e)) => self.note = refused(e),
+                (Ok(transport), Ok(movement)) => {
+                    self.form_job.start(handle, move |api| {
+                        match api.delivery_note_eway_bill_json(id, &transport, &movement) {
+                            Ok(Outcome::Value(text)) => FormDone::Json(text, Saved::NoteEwayBill),
+                            Ok(Outcome::Unsupported(u)) => FormDone::NotSaved(u.reason),
+                            Err(e) => FormDone::NotSaved(e.to_string()),
+                        }
+                    });
+                }
             },
             EDocForm::PartB(f) => match f.transport() {
                 Err(e) => self.note = refused(e),
@@ -787,9 +868,13 @@ impl EDocCard {
                     ui.set_width(ui.available_width());
                     ui.spacing_mut().item_spacing = vec2(0.0, 6.0);
                     ui.label(
-                        RichText::new(t("edoc.card_title"))
-                            .font(bold_font(ui, TEXT_H2))
-                            .color(tk.text),
+                        RichText::new(t(if self.for_note {
+                            "edoc.card_title.note"
+                        } else {
+                            "edoc.card_title"
+                        }))
+                        .font(bold_font(ui, TEXT_H2))
+                        .color(tk.text),
                     );
                     ui.add_space(4.0);
                     let body = |ui: &mut Ui, text: &str| {
@@ -841,6 +926,7 @@ impl EDocCard {
         let (title, note) = match form {
             EDocForm::TypedIrn(_) => ("edoc.form.type_irn", "edoc.note.type_irn"),
             EDocForm::CancelIrn(_) => ("edoc.form.cancel_irn", "edoc.note.cancel_irn"),
+            EDocForm::PartB(f) if f.for_note => ("edoc.form.part_b_note", "edoc.note.part_b_note"),
             EDocForm::PartB(_) => ("edoc.form.part_b", "edoc.note.part_b"),
             EDocForm::CancelEwb(_) => ("edoc.form.cancel_ewb", "edoc.note.cancel_ewb"),
             EDocForm::ExtendEwb(_) => ("edoc.form.extend_ewb", "edoc.note.extend_ewb"),
@@ -960,6 +1046,24 @@ fn part_b_fields(
     f: &mut PartBForm,
     field: &mut impl FnMut(&mut Ui, &str, &mut String, Option<&str>, Option<&str>),
 ) {
+    if f.for_note {
+        choose(
+            ui,
+            "edoc.f.sub_supply",
+            &mut f.sub_supply,
+            &NOTE_SUB_SUPPLIES,
+            sub_supply_key,
+        );
+        if f.sub_supply == Some(SubSupplyType::Others) {
+            field(
+                ui,
+                "edoc.f.sub_desc",
+                &mut f.description,
+                Some("edoc.hint.sub_desc"),
+                None,
+            );
+        }
+    }
     let mut mode = Some(f.mode);
     choose(ui, "edoc.f.mode", &mut mode, &MODES, mode_key);
     if let Some(m) = mode {

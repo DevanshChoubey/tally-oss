@@ -416,6 +416,75 @@ fn a_payment_to_the_party_with_no_tax_is_not_refused_for_the_later_bills() {
     }
 }
 
+/// A line typed on a TDS ledger that has no TDS details, as an imported voucher has it (round s86:
+/// the import sets the ledger's type of duty and not its role). The engine adds no line for it, so
+/// the voucher opens from the day book with the line as an ordinary one, and is saved altered.
+/// `derived`: 500.00 paid in to the ledger, typed again as 700.00.
+#[test]
+fn a_voucher_with_a_typed_line_on_a_tds_ledger_without_details_opens_and_is_altered() {
+    use ledgerly_app::screens::report_view::VoucherViewScreen;
+    use ledgerly_app::screens::voucher_entry::VoucherEntryScreen;
+    let dir = tempfile::tempdir().unwrap();
+    let mut api = company(&dir);
+    let mut imported = books_of(&api)
+        .masters
+        .ledgers
+        .get(&TDS_ON_CONTRACTS)
+        .unwrap()
+        .clone();
+    imported.id = ledgerly_core::LedgerId(900);
+    "TDS from the old books".clone_into(&mut imported.name);
+    match api.execute(Command::CreateLedger(imported)).unwrap() {
+        Outcome::Value(_) => {}
+        Outcome::Unsupported(u) => panic!("{}", u.reason),
+    }
+    let duty = books_of(&api)
+        .masters
+        .ledgers
+        .values()
+        .find(|l| l.name == "TDS from the old books")
+        .unwrap()
+        .id;
+    let v = journal_with(
+        &api,
+        time::macros::date!(2026 - 10 - 01),
+        vec![
+            plain_line(duty, SignedAmount::dr(rs(500))),
+            plain_line(ledgerly_sample::tds::BANK, SignedAmount::cr(rs(500))),
+        ],
+    );
+    let saved = posted(&mut api, v);
+    let id = saved.id;
+    let typed = opened(&api, id);
+    assert_eq!(typed, saved);
+    let (books, mut app) = app_of(api);
+    let mut view = VoucherViewScreen::new(id).for_alteration();
+    assert!(
+        hand_over(&mut view, &mut app).is_some(),
+        "display only: {:?}",
+        view.display_only()
+    );
+    let fy = ledgerly_core::FinancialYear::april(2026).unwrap();
+    let Ok(Outcome::Value(mut screen)) = VoucherEntryScreen::alter_as_typed(&books, id, fy, &typed)
+    else {
+        panic!("the voucher opens as typed")
+    };
+    screen.set_amount_text(0, "700");
+    screen.set_amount_text(1, "700");
+    screen.save(&books.masters);
+    let sent = screen.take_save_request().unwrap();
+    let worker = app.api.as_ref().unwrap();
+    let reply = wait(ledgerly_app::shell::submit::send_alteration(worker, sent));
+    assert!(
+        matches!(reply, ledgerly_app::shell::submit::CommandReply::Booked(_)),
+        "{reply:?}"
+    );
+    let after = wait(worker.run(|api: &mut Api| books_of(api)));
+    let v = after.vouchers.get(&id).unwrap();
+    assert_eq!(amount_on(v, duty), Some(SignedAmount::dr(rs(700))));
+    assert_eq!(v.ledger_lines.len(), 2);
+}
+
 /// TCS on a scrap sale altered (`derived`): in the TCS variant of the sample
 /// (`create_tds_with_tcs`) Mula Scrap Traders, a company with a PAN, buys scrap for 10,000.00 on
 /// 21-11-2026. Scrap is 2% under the Income-tax Act 2025 s.394(1) Table Sl. 4 (as cited in

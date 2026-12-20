@@ -1092,6 +1092,20 @@
    "description": "Alt+B opens Part B in the card: mode, distance, vehicle and transporter; Ctrl+E saves the e-invoice JSON with EwbDtls, or the e-way bill JSON when the company issues no e-invoices."
   },
   {
+   "id": "balance-sheet.voucher-note-ewb",
+   "kind": "happy",
+   "hash": "screen=balance-sheet&state=voucher-note-ewb&g=debtors&l=ksk&v=DN/0001",
+   "title": "Balance sheet, delivery note, e-way bill",
+   "description": "A delivery note has an e-way bill card of its own, with no IRN: Alt+B writes its e-way bill JSON as a delivery challan, Alt+W records the portal's answer."
+  },
+  {
+   "id": "balance-sheet.voucher-note-ewb-partb",
+   "kind": "happy",
+   "hash": "screen=balance-sheet&state=voucher-note-ewb-partb&g=debtors&l=ksk&v=DN/0001",
+   "title": "Balance sheet, delivery note, e-way bill Part B",
+   "description": "Alt+B opens Part B for the note: what the goods move for (never worked out from the party), a short description for Others, then mode, distance and vehicle; Ctrl+E saves the e-way bill JSON."
+  },
+  {
    "id": "balance-sheet.voucher-ewb-cancel",
    "kind": "happy",
    "hash": "screen=balance-sheet&state=voucher-ewb-cancel",
@@ -1922,7 +1936,7 @@
    "kind": "happy",
    "hash": "screen=gst&state=cmp08",
    "title": "CMP-08, July to September",
-   "description": "A composition company's quarterly statement: table 3 rows 1 to 3 from its bills of supply, central and State tax at the Rule 7 rates for its category, each rounded to the rupee; rows 4 and 5 are not in the books."
+   "description": "A composition company's quarterly statement: table 3 rows 1 to 3 from its bills of supply, central and State tax at the Rule 7 rates for its category, each rounded to the rupee; rows 4 and 5 are entered by hand on the portal."
   },
   {
    "id": "gst.cmp08-no-category",
