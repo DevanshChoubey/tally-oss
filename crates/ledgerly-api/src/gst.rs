@@ -116,7 +116,7 @@ fn incomplete(ret: &Gstr1Return) -> Option<Unsupported> {
 
 /// The purchases dated in `period` need the s.17(5) entries of the pack. Each purchase's time of
 /// supply is checked, and every entry in [`BLOCKED_RULE_IDS`] must be usable on it.
-fn blocked_credit_rules(books: &Books, period: Period, pack: &RulePack) -> Outcome<()> {
+pub(crate) fn blocked_credit_rules(books: &Books, period: Period, pack: &RulePack) -> Outcome<()> {
     for v in books.vouchers.values() {
         let live = matches!(v.status, VoucherStatus::Regular | VoucherStatus::PostDated);
         if !live || !period.contains(v.date) {

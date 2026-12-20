@@ -685,7 +685,7 @@ pub fn rule42_annual_recomputation(
 }
 
 /// For each head, how far `a` is above `b` and how far below it.
-fn split_difference(
+pub(crate) fn split_difference(
     a: Gstr3bTaxAmounts,
     b: Gstr3bTaxAmounts,
 ) -> Result<(Gstr3bTaxAmounts, Gstr3bTaxAmounts), GstError> {

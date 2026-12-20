@@ -899,7 +899,7 @@ pub fn build_gstr3b_with_cycle(
 }
 
 /// Table 4 with the journal adjustments of the period: the reclaim is added to 4(A)(5) (and is
-/// shown again in 4(D)(1)), the reversal is in 4(B)(2); both move 4(C). `Unsupported` when the
+/// shown again in 4(D)(1)), the reversal is in 4(B)(2), and a Rule 42 reversal is in 4(B)(1); all move 4(C). `Unsupported` when the
 /// adjustments cannot be read or a reclaim is too large, and when the reversal is more than the
 /// credit left in a head (no page read says how the portal treats a negative 4(C)).
 fn apply_adjustments(
@@ -919,9 +919,15 @@ fn apply_adjustments(
     }
     t.reversed_other = sums.reversed;
     t.reclaimed = sums.reclaimed;
+    // A Rule 42 reversal is permanent: it is in 4(B)(1) with the s.17(5) credit (Circular
+    // 170/02/2022-GST para 4.3 B), not in 4(B)(2).
+    t.reversed_permanently = add_amounts(t.reversed_permanently, sums.reversed_rule_42)?;
     t.net_before_4b2 = sub_amounts(
-        add_amounts(t.net_before_4b2, sums.reclaimed)?,
-        sums.reversed,
+        sub_amounts(
+            add_amounts(t.net_before_4b2, sums.reclaimed)?,
+            sums.reversed,
+        )?,
+        sums.reversed_rule_42,
     )?;
     if has_negative(t.net_before_4b2) {
         return Ok(Outcome::unsupported(

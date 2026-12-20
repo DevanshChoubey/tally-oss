@@ -62,7 +62,8 @@ pub(crate) fn refuse_over_reclaim(books: &Books, v: &Voucher) -> Result<(), GstE
         Outcome::Value(all) => all,
         Outcome::Unsupported(_) => return Ok(()),
     };
-    others.retain(|a| a.voucher != v.id);
+    // A Rule 42 reclaim is set against the Rule 42 reversals only, and the others against theirs.
+    others.retain(|a| a.voucher != v.id && a.reason.is_rule_42() == this.reason.is_rule_42());
     let room = room_at(&others, this.date, None)?;
     let too_much = HEADS
         .iter()
@@ -98,12 +99,30 @@ impl Api {
         date: Date,
         skip: Option<VoucherId>,
     ) -> Result<Outcome<Gstr3bTaxAmounts>, ApiError> {
+        self.itc_adjustment_room_for(date, skip, false)
+    }
+
+    /// As [`Api::itc_adjustment_room`], for the Rule 42 reversals (`rule_42` true) or for the
+    /// others (false): each group is reclaimed against its own reversals.
+    ///
+    /// # Errors
+    /// [`ApiError::Gst`] on overflow; [`ApiError::Stale`] after a saved change whose reload
+    /// failed.
+    pub fn itc_adjustment_room_for(
+        &self,
+        date: Date,
+        skip: Option<VoucherId>,
+        rule_42: bool,
+    ) -> Result<Outcome<Gstr3bTaxAmounts>, ApiError> {
         let books = match self.cached_books()? {
             Outcome::Value(books) => books,
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
         };
         match adjustments(books)? {
-            Outcome::Value(all) => Ok(Outcome::Value(room_at(&all, date, skip)?)),
+            Outcome::Value(mut all) => {
+                all.retain(|a| a.reason.is_rule_42() == rule_42);
+                Ok(Outcome::Value(room_at(&all, date, skip)?))
+            }
             Outcome::Unsupported(u) => Ok(Outcome::Unsupported(u)),
         }
     }
