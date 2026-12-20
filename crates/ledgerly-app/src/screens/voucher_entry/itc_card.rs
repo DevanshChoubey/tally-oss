@@ -97,6 +97,9 @@ fn reason_key(reason: AdjustmentReason) -> &'static str {
         AdjustmentReason::NotReceived => "voucher.itc.reason_not_received",
         AdjustmentReason::SupplierUnpaid => "voucher.itc.reason_supplier_unpaid",
         AdjustmentReason::Other => "voucher.itc.reason_other",
+        AdjustmentReason::Rule42Monthly => "voucher.itc.reason_rule42_monthly",
+        AdjustmentReason::Rule42Excess => "voucher.itc.reason_rule42_excess",
+        AdjustmentReason::Rule42Reclaim => "voucher.itc.reason_rule42_reclaim",
     }
 }
 
@@ -111,7 +114,7 @@ fn amounts_of(heads: [Paise; 4]) -> Gstr3bTaxAmounts {
 }
 
 fn ask(api: &mut Api, q: &ItcAsk) -> ItcAnswer {
-    let room = match api.itc_adjustment_room(q.date, q.skip) {
+    let room = match api.itc_adjustment_room_for(q.date, q.skip, q.reason.is_rule_42()) {
         Ok(Outcome::Value(r)) => Ok(r),
         Ok(Outcome::Unsupported(u)) => Err(unsupported_text(&u)),
         Err(e) => Err(e.to_string()),
@@ -148,6 +151,30 @@ fn ask(api: &mut Api, q: &ItcAsk) -> ItcAnswer {
 }
 
 impl ItcCard {
+    /// Makes `kind` the card's kind; a reason that does not go with it is replaced by the first
+    /// reason that does.
+    pub(crate) fn set_kind(&mut self, kind: AdjustmentKind) {
+        self.kind = kind;
+        if !self.reason.fits(kind)
+            && let Some(first) = AdjustmentReason::offered(kind).first()
+        {
+            self.reason = *first;
+        }
+    }
+
+    /// A card for the kind of an adjustment being altered; `rule_42` when its reason is one of
+    /// Rule 42, whose reclaims are set against the Rule 42 reversals only.
+    pub(crate) fn for_alteration(kind: AdjustmentKind, rule_42: bool) -> Self {
+        let mut card = Self::for_kind(kind);
+        if rule_42 {
+            card.reason = match kind {
+                AdjustmentKind::Reversal => AdjustmentReason::Rule42Monthly,
+                AdjustmentKind::Reclaim => AdjustmentReason::Rule42Reclaim,
+            };
+        }
+        card
+    }
+
     /// A card for the kind of an adjustment being altered.
     pub(crate) fn for_kind(kind: AdjustmentKind) -> Self {
         Self {
@@ -280,7 +307,7 @@ impl ItcCard {
             egui::ComboBox::from_id_salt("voucher-itc-reason")
                 .selected_text(tr.t(reason_key(self.reason)))
                 .show_ui(ui, |ui| {
-                    for reason in AdjustmentReason::ALL {
+                    for reason in AdjustmentReason::offered(self.kind) {
                         let chosen = self.reason == reason;
                         if ui
                             .selectable_label(chosen, tr.t(reason_key(reason)))

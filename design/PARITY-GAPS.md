@@ -708,9 +708,10 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   **NOT BUILT, NAMED instead** (the Table 13 section's note, `Gstr1Return::table13_notes`): debit
   notes (row 4) - a debit note voucher is the purchase-side document here and the books do not
   tell one issued to a customer, so none is counted and the debit notes of the period are named,
-  with "add it on the portal under Debit Note"; delivery notes (rows 9 to 12) - no field records
-  what a note was for (the purpose picked for its e-way bill is not stored), so none is put in a
-  row and the notes are named, with "add them on the portal under the right delivery challan row".
+  with "add it on the portal under Debit Note"; delivery notes (rows 9 to 12) - **FIXED
+  (round s94)**, see the s94 line further down: a note that records a purpose is counted in its
+  row; one that records none is still named, with "add it on the portal under the right delivery
+  challan row".
   Revised invoices (3), receipt vouchers (6) and refund vouchers (8) are not summarised, as
   before. The screen shows the note only through the section row (`Gstr1Section::note`); no card
   displays it yet, and no mock state was added. Tests: `ledgerly-api/tests/s90_gstr1_rcm_documents.rs`
@@ -800,8 +801,30 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   it, or with a period that has no turnover, it stays `Unsupported`. No report calls Rule 42 yet,
   as before. Test (seen failing, `s59-seen-failing/gst-rule42-proviso.txt`):
   `s23_itc_conditions.rs::rule_42_with_no_turnover_takes_e_and_f_of_the_last_period_with_turnover`.
-- **FIX** Rule 42(2)'s annual recomputation: no report or screen shows it, and the books hold no
-  T1-T4 split for the year. Round s68 built the engine
+- **BUILT (round s95, not built or tested locally)** the Rule 42 report and entry:
+  `ledgerly_gst::rule42_report` (month and year), the screen (Alt+R on GSTR-3B, Y for the year, E to
+  type the credit used for one purpose), `export rule42` on the command line, and three Journal
+  reasons (`rule42_monthly`, `rule42_excess` into 4(B)(1); `rule42_reclaim` into 4(A)(5) and
+  4(D)(1)). The books hold no mark for what a purchase is used for, so T1, T2, T4 and capital goods
+  credit are typed per period and kept; unmarked credit counts as common and the report says so.
+  What is reversed is T1 + T2 + D1 + D2 (rule 42(1) lets only C1 = T - (T1 + T2 + T3) be
+  credited and T3 is already in 4(B)(1)); in the year the journals are set first against the
+  year's T1 + T2, and only what is above that is compared with the final D1 + D2; a shortfall of
+  T1 + T2 is its own row. A year that has not ended shows its figures as so far and no advice;
+  tax periods before the registration takes effect or the books begin are left out and named;
+  marks kept that cannot be read make the working `Unsupported`. Ctrl+E saves the text, as the
+  CMP-08 screen does, and `export rule42` writes the same text.
+  Sources: CBIC Circular 170/02/2022-GST para 4.3 B (read 2026-12-20, gstcouncil.gov.in); the
+  accounting program's GSTR-3B help (help.tallysolutions.com/gstr-3b-report/, read 2026-12-20) for
+  the journal natures; rule 42 text read on taxinformation.cbic.gov.in on 2026-12-18 (round s68)
+  and on the commentary page gst.taxbykk.com on 2026-12-20, as the official page would not open
+  that day. Still open: interest under rule 42(2)(a) has no rate in the
+  rule pack, so only the start date is shown; capital goods (rule 43), land, buildings, securities
+  and para 5(b) construction supplies are not told apart; non-GST outward supplies make the working
+  `Unsupported` (E and F not settled); the return due date is not read, the last day is the end of
+  September.
+- **FIXED (round s95, was: no report or screen shows Rule 42(2)'s annual recomputation)**, the
+  note below stays as history: the books hold no T1-T4 split for the year. Round s68 built the engine
   (`ledgerly_gst::itc_conditions::rule42_annual_recomputation`; read 2026-12-18 on
   taxinformation.cbic.gov.in) for 2019-20 on, each head on its own. Interest is `Unsupported`: the
   rule gives no day count or rounding.
@@ -3766,6 +3789,39 @@ Open, with the reason:
   `ledgerly-api/tests/s88_note_eway_bill.rs`, `ledgerly-gst-formats/tests/s88_ewb_challan.rs`,
   `ledgerly-app/tests/s88_note_card.rs` (not run locally; GitHub CI compiles them). The product's
   own help page on the branch-transfer e-way bill was not re-read this round.
+- **FIXED (round s94)** a delivery note records why its goods move, GSTR-1 Table 13 counts it in
+  rows 9 to 12, and the e-way bill takes its sub supply type from it where a source maps the two.
+  Sources read 2026-12-20: rule 55 of the CGST Rules
+  (<https://taxinformation.cbic.gov.in/content/html/tax_repository/gst/rules/cgst_rules/active/chapter6/rule55_v1.00.html>:
+  a challan is issued for supply of liquid gas where the quantity is not known, transportation for
+  job work, transportation for reasons other than supply, and other supplies the Board notifies;
+  it does not name supply on approval); the form GSTR-1 through a copy at img-www.gstzen.in
+  (Table 13 rows 9 "Delivery Challan for job work", 10 "for supply on approval", 11 "in case of
+  liquid gas", 12 "in cases other than by way of supply (excluding at S no. 9 to 11)"; columns
+  Sr. No. from and to, total number, cancelled, net issued; the copy holds no instructions for
+  Table 13); the GST Council flyer, chapter 33
+  (<https://gstcouncil.gov.in/sites/default/files/e-version-gst-flyers/51_GST_Flyer_Chapter33.pdf>:
+  Table 13 holds documents "issued and/or cancelled" in the period, delivery challans included);
+  the e-way bill matrix (<https://docs.ewaybillgst.gov.in/apidocs/sub-docType-mapping.html>); the
+  accounting product's delivery note page (<https://help.tallysolutions.com/delivery-note/>) and
+  branch transfer page (<https://help.tallysolutions.com/branch-transfer-with-ewb-details/>):
+  neither has a field for a purpose, so the place (the note's head) and the four choices follow the
+  form. **Built:** `DeliveryPurpose` (job work, supply on approval, liquid gas, other), optional and
+  stored with the voucher, so older files open with none; the note screen's "Goods move for"
+  choice, `stock note --purpose`, kept by an alteration, a re-pull and an import over a saved note.
+  Table 13 counts a note with a purpose in its row with first and last number, total, cancelled and
+  net, as invoices are; a cancelled note counts as cancelled; a note later invoiced still counts
+  (no source takes it out); a note with no purpose is named as before. **Settled by no source:**
+  how a row gives its first and last number when its series is mixed with other purposes (or with
+  notes with no purpose): such a row is not counted and its notes are named with the reason.
+  **E-way bill:** only job work maps (rule 55(1)(b) and the matrix's Job Work with a Delivery
+  Challan); supply on approval, liquid gas and other cases map to no sub type in any page read, so
+  the user still picks; a pick the user made wins; `edoc ewb --delivery-note` takes Job work from
+  the note when `--sub-supply` is left out. Mock state `stock-note.purpose` (no screenshot: nothing
+  was run). Tests: `ledgerly-api/tests/s94_delivery_note_purpose.rs`,
+  `ledgerly-model/tests/s94_delivery_purpose.rs`, `ledgerly-app/tests/s94_note_purpose.rs` (not
+  run locally; GitHub CI compiles them). Section 31(7) and the product's own treatment of a
+  delivery challan in its GSTR-1 document summary were not read.
 - **NOT BUILT** (round s59) transport mode 6, Metro Rail, added to the e-way bill system on
   21/11/2026 (master codes page above; release notes,
   <https://docs.ewaybillgst.gov.in/apidocs/release-notes.html>, read 2026-12-08): the fields it

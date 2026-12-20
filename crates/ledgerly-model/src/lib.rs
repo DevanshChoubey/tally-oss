@@ -6,6 +6,7 @@
 mod books;
 mod company;
 mod currency;
+pub mod delivery_purpose;
 mod error;
 mod group;
 mod inventory;
@@ -39,6 +40,7 @@ pub use company::{
 pub use currency::{
     Currency, ForexAmount, ForexTarget, LedgerCurrency, LineForex, RateOfExchange, base_value,
 };
+pub use delivery_purpose::DeliveryPurpose;
 pub use error::VoucherError;
 pub use extra_fields::ExtraFields;
 pub use group::{Group, Nature, ReservedGroup};

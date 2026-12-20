@@ -192,3 +192,34 @@ reclaim) and the other ledger in the journal. A reclaim that is too large shows 
 refusal with the amount left, and no Fill. On an input credit journal opened for alteration,
 Alt+J shows only the amount left, with that journal left out of it. Hindi words are in `hi.js` and
 `hi.toml`. Screenshots were not captured (no run).
+
+### Round s94: what a delivery note's goods move for
+
+Mock state `stock-note.purpose`. The head of a delivery note has a "Goods move for" choice beside
+the party: Not said, Job work, Supply on approval, Liquid gas, Other cases (not a supply). The four
+are rows 9 to 12 of GSTR-1 Table 13, so a note with a choice is counted in its row (first and last
+number, total, cancelled, net) and one at Not said is named there as left out. The accounting
+product's delivery note page has no such field; the place and the choices follow the form. Only job
+work gives the e-way bill's sub supply type (Job work); for the others the user still chooses. An
+alteration keeps the choice. The command line is `stock note --kind delivery-note --purpose ...`
+and `edoc ewb --delivery-note` takes the sub supply type from a job work note when none is given.
+Hindi words are in `hi.js` and `hi.toml`. Screenshots were not captured (no run).
+
+## Round s95: Rule 42, the reversal of shared input credit
+
+Mock states `gst.rule42-month`, `gst.rule42-marks`, `gst.rule42-none`, `gst.rule42-year`,
+`gst.rule42-year-less` and `journal.itc-rule42`. Alt+R on GSTR-3B opens the month's report: E and F,
+then T, T1, T2, T3, T4, C1, C2, D1, D2, C3 and the amount to reverse per tax head, what journals
+already reverse and what is still to reverse; the amount to reverse is T1 + T2 + D1 + D2, as
+only C1 is credited and T3 is already in 4(B)(1). E opens the form where the user types the credit used
+for one purpose only (T1, T2, T4, capital goods) and whether the common credit is partly
+non-business; Ctrl+A keeps it, as a setting of the company. Credit not typed is treated as common
+credit and the report says so. Y shows the financial year worked out again: the final reversal, what
+the months reversed, the extra to reverse (with interest due from 1 April, no amount) or the excess
+to claim again, the last day (30 September after the year), and each return period. In the year the journals go
+first against T1 + T2, with its own row for what is short; a year not over (`gst.rule42-year-open`)
+shows its figures as so far, no advice, and names tax periods left out before the registration.
+Ctrl+E saves the working as text. The Journal card
+(Alt+J) offers the reason "Exempt and non-business supplies (Rule 42(1))" for a reversal, and the
+Rule 42 reversal goes in GSTR-3B 4(B)(1). Screenshots were not captured (no run).
+

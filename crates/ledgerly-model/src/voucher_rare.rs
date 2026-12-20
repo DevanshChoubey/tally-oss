@@ -13,6 +13,7 @@ use std::ops::{Deref, DerefMut};
 use ledgerly_core::Date;
 
 use crate::currency::LineForex;
+use crate::delivery_purpose::DeliveryPurpose;
 use crate::extra_fields::ExtraFields;
 use crate::thin_vec::ThinVec;
 use crate::voucher::AdditionalCost;
@@ -38,6 +39,9 @@ pub struct RareFields {
     /// The amounts entered in a foreign currency, each with its rate (round s26). Empty on every
     /// voucher kept wholly in the company's currency.
     pub forex: ThinVec<LineForex>,
+    /// Why the goods of a delivery note move (round s94): the row of GSTR-1 Table 13 its challan
+    /// is counted in. `None` on every other voucher and on a note nobody has said it for.
+    pub delivery_purpose: Option<DeliveryPurpose>,
 }
 
 impl RareFields {
@@ -50,6 +54,7 @@ impl RareFields {
         price_level: None,
         additional_costs: ThinVec::new(),
         forex: ThinVec::new(),
+        delivery_purpose: None,
     };
 
     /// Whether every field is empty.

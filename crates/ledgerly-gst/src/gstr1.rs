@@ -100,9 +100,10 @@
 //!   invoices (2) and payment vouchers (7) of reverse-charge purchases are passed in by the
 //!   caller ([`build_gstr1_with_documents`]; the engine reads no settings): each is counted in
 //!   the period of its date of issue, and a withdrawn one counts in the total and as cancelled.
-//!   Debit notes (4), delivery challans (9 to 12), revised invoices (3), receipt vouchers (6) and
-//!   refund vouchers (8) are not summarised: a debit note voucher is the purchase-side document
-//!   here, and a delivery note does not record what it was for.
+//!   Delivery challans (9 to 12) are passed in the same way (round s94): the caller counts the
+//!   delivery notes that record what the goods move for, each in its row. Debit notes (4),
+//!   revised invoices (3), receipt vouchers (6) and refund vouchers (8) are not summarised: a
+//!   debit note voucher is the purchase-side document here.
 //!
 //! # Pack entries read
 //!
@@ -506,6 +507,14 @@ pub enum IssuedKind {
     InwardFromUnregistered,
     /// The payment voucher of a reverse-charge purchase (Table 13 row 7).
     PaymentVoucher,
+    /// A delivery challan for job work (Table 13 row 9), from a delivery note (round s94).
+    ChallanJobWork,
+    /// A delivery challan for supply on approval (row 10).
+    ChallanOnApproval,
+    /// A delivery challan in case of liquid gas (row 11).
+    ChallanLiquidGas,
+    /// A delivery challan in cases other than by way of supply, excluding rows 9 to 11 (row 12).
+    ChallanOther,
 }
 
 /// One document issued by the company, passed to [`build_gstr1_with_documents`].
@@ -2178,6 +2187,10 @@ fn issued_series(issued: &[IssuedDocument], period: Period) -> Result<Vec<DocIss
                 doc_type: match kind {
                     IssuedKind::InwardFromUnregistered => DocType::InwardFromUnregistered,
                     IssuedKind::PaymentVoucher => DocType::PaymentVoucher,
+                    IssuedKind::ChallanJobWork => DocType::ChallanJobWork,
+                    IssuedKind::ChallanOnApproval => DocType::ChallanOnApproval,
+                    IssuedKind::ChallanLiquidGas => DocType::ChallanLiquidGas,
+                    IssuedKind::ChallanOther => DocType::ChallanOther,
                 },
                 ranges,
             });

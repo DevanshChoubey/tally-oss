@@ -9,6 +9,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Rule 42: the reversal of shared input credit, for a month and for the year** (round s95, not
+  built or tested locally): Alt+R on GSTR-3B opens a report with each step per tax head (T, T1 to
+  T4, C1, C2, E, F, D1, D2, C3) and the amount to reverse, T1 + T2 + D1 + D2 (T3 is already in
+  4(B)(1)); Y shows the year worked out again against
+  what the months reversed, the extra to reverse or the excess to claim again, the last day and that
+  interest is due from 1 April. The credit used for one purpose only is typed on the screen (E) and
+  kept; unmarked credit is treated as common and the report says so. A Journal can now be marked as
+  a Rule 42 reversal (into 4(B)(1)), an extra reversal for the year (4(B)(1)) or a claim again
+  (4(A)(5) and 4(D)(1)); blocked credit is not counted twice. The command line has
+  `export rule42` (Ctrl+E on the screen saves the same text). In the year the journals are set first
+  against T1 + T2 and a shortfall is shown on its own; a year not over is shown as so far; tax
+  periods before the registration or the books are left out and named; marks that cannot be read make
+  the working unsupported. Books with no exempt supply show nothing to reverse and GSTR-3B is unchanged.
+  Mock states `gst.rule42-*` and `journal.itc-rule42`; Hindi in `hi.toml` and `hi.js`.
+- **A delivery note says what its goods move for, and GSTR-1 Table 13 counts it in its row**
+  (round s94, not built or tested locally): the delivery note screen has a "Goods move for" choice
+  (Job work, Supply on approval, Liquid gas, Other cases), the command line takes
+  `stock note --kind delivery-note --purpose ...`, and an alteration keeps the choice. A note with
+  one is counted in row 9, 10, 11 or 12 of Table 13 with its first and last number, total, cancelled
+  and net issued, in the screen, the file and the JSON; a cancelled note counts as cancelled and a
+  note later invoiced still counts. A note with no choice (every note saved before) is still named
+  as left out. When one row's numbers are mixed with those of other delivery notes the row is not
+  counted and its notes are named, as no source says how the first and last number are given. The
+  e-way bill of a job work note opens with Job work chosen (the command line takes it when
+  `--sub-supply` is left out); for the other choices the user still picks, and a pick always wins.
+  Mock state `stock-note.purpose`; Hindi in `hi.toml` and `hi.js`.
 - **Input credit reversed and reclaimed by a journal, in GSTR-3B 4(B)(2), 4(A)(5) and 4(D)(1)**
   (round s93, not built or tested locally): a journal marked as a reversal (credit held back
   because the goods were not received, the supplier has not paid the tax, or another reason) puts

@@ -96,6 +96,8 @@ struct VoucherIn {
     additional_costs: ThinVec<AdditionalCost>,
     #[serde(default)]
     forex: ThinVec<crate::currency::LineForex>,
+    #[serde(default)]
+    delivery_purpose: Option<crate::delivery_purpose::DeliveryPurpose>,
 }
 
 /// A voucher's stored form, written: every field in its old place (round s65). The price level,
@@ -128,6 +130,8 @@ struct VoucherOut<'a> {
     additional_costs: &'a ThinVec<AdditionalCost>,
     #[serde(skip_serializing_if = "is_empty_ref")]
     forex: &'a ThinVec<crate::currency::LineForex>,
+    #[serde(skip_serializing_if = "is_none_purpose")]
+    delivery_purpose: &'a Option<crate::delivery_purpose::DeliveryPurpose>,
 }
 
 #[allow(
@@ -136,6 +140,14 @@ struct VoucherOut<'a> {
     reason = "serde's skip_serializing_if passes a reference to the field, itself a reference"
 )]
 fn is_none_ref(v: &&Option<Box<str>>) -> bool {
+    v.is_none()
+}
+
+#[allow(
+    clippy::trivially_copy_pass_by_ref,
+    reason = "serde's skip_serializing_if passes a reference to the field, itself a reference"
+)]
+fn is_none_purpose(v: &&Option<crate::delivery_purpose::DeliveryPurpose>) -> bool {
     v.is_none()
 }
 
@@ -174,6 +186,7 @@ impl From<VoucherIn> for Voucher {
                 price_level: v.price_level,
                 additional_costs: v.additional_costs,
                 forex: v.forex,
+                delivery_purpose: v.delivery_purpose,
             }),
         }
     }
@@ -206,6 +219,7 @@ impl Serialize for Voucher {
             price_level: &rare.price_level,
             additional_costs: &rare.additional_costs,
             forex: &rare.forex,
+            delivery_purpose: &rare.delivery_purpose,
         }
         .serialize(serializer)
     }
@@ -220,8 +234,8 @@ impl<'de> Deserialize<'de> for Voucher {
 impl std::fmt::Debug for Voucher {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         let rare = self.rare.fields();
-        f.debug_struct("Voucher")
-            .field("id", &self.id)
+        let mut out = f.debug_struct("Voucher");
+        out.field("id", &self.id)
             .field("type_id", &self.type_id)
             .field("number", &self.number)
             .field("series", &rare.series)
@@ -243,8 +257,12 @@ impl std::fmt::Debug for Voucher {
             .field("extra", &rare.extra)
             .field("price_level", &rare.price_level)
             .field("additional_costs", &rare.additional_costs)
-            .field("forex", &rare.forex)
-            .finish()
+            .field("forex", &rare.forex);
+        // Printed only when set, as it is stored: a voucher without it prints as before.
+        if let Some(purpose) = &rare.delivery_purpose {
+            out.field("delivery_purpose", purpose);
+        }
+        out.finish()
     }
 }
 

@@ -743,6 +743,12 @@ impl VoucherViewScreen {
             .as_ref()
             .is_some_and(|books| is_delivery_note(books, self.id));
         self.edoc.set_delivery_note(delivery_note);
+        self.edoc.set_note_purpose(
+            ctx.books
+                .as_ref()
+                .and_then(|books| books.vouchers.get(&self.id))
+                .and_then(|v| v.rare.delivery_purpose),
+        );
         self.edoc.tick(ctx.api.as_ref(), self.id);
         let rcm = ctx
             .books

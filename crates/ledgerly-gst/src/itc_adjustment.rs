@@ -24,6 +24,16 @@
 //!   says the voucher "gets included in the return for the period" and names no purchase to tie
 //!   it to, no balance check and no date other than the voucher's.
 //!
+//! * **Rule 42** (round s95). The same help page lists, for a reversal in 4(B), the additional
+//!   details "Exempt and non-business supplies – Rule 42(1)(m)" and "On account of claiming more –
+//!   Rule 42 (2)(a)", and for the increase of credit "Re-claim of reversal ITC – Rule 42 (2)(b)"
+//!   (read 2026-12-20). The accounting product takes the Rule 42 reversal as a journal, so it is
+//!   built the same way here. Para 4.3 B of the circular puts rule 42 reversals in 4(B)(1) (not
+//!   reclaimable, "absolute in nature"), so a reversal with either Rule 42 reason is in 4(B)(1),
+//!   not 4(B)(2); a reclaim with the Rule 42 reason is in 4(A)(5) and 4(D)(1) like any other
+//!   reclaim (the help puts the reclaimed credit in 4(D)(1) along with 4(A)(5); the circular
+//!   names no other row for it).
+//!
 //! # What is built
 //!
 //! A Journal voucher carrying the mark [`ITC_ADJUSTMENT_KEY`] (`reversal` or `reclaim`) and a
@@ -106,15 +116,65 @@ pub enum AdjustmentReason {
     SupplierUnpaid,
     /// Another reason for which the credit can be reclaimed later.
     Other,
+    /// Rule 42(1)(m): credit reversed for exempt and non-business supplies, month by month.
+    /// A reversal only; it is in 4(B)(1).
+    Rule42Monthly,
+    /// Rule 42(2)(a): credit reversed because the year's final figure is above the months'. A
+    /// reversal only; it is in 4(B)(1).
+    Rule42Excess,
+    /// Rule 42(2)(b): credit claimed again because the months' reversals are above the year's
+    /// final figure. A reclaim only; it is in 4(A)(5) and 4(D)(1).
+    Rule42Reclaim,
 }
 
 impl AdjustmentReason {
     /// Every reason offered, in the order a screen lists them.
-    pub const ALL: [AdjustmentReason; 3] = [
+    pub const ALL: [AdjustmentReason; 6] = [
         AdjustmentReason::NotReceived,
         AdjustmentReason::SupplierUnpaid,
         AdjustmentReason::Other,
+        AdjustmentReason::Rule42Monthly,
+        AdjustmentReason::Rule42Excess,
+        AdjustmentReason::Rule42Reclaim,
     ];
+
+    /// The reasons a screen offers for `kind`, in order.
+    #[must_use]
+    pub fn offered(kind: AdjustmentKind) -> Vec<AdjustmentReason> {
+        AdjustmentReason::ALL
+            .into_iter()
+            .filter(|r| r.fits(kind))
+            .collect()
+    }
+
+    /// Whether a journal of `kind` may carry this reason: the Rule 42 reasons go with one kind
+    /// each.
+    #[must_use]
+    pub const fn fits(self, kind: AdjustmentKind) -> bool {
+        match self {
+            AdjustmentReason::NotReceived
+            | AdjustmentReason::SupplierUnpaid
+            | AdjustmentReason::Other => true,
+            AdjustmentReason::Rule42Monthly | AdjustmentReason::Rule42Excess => {
+                matches!(kind, AdjustmentKind::Reversal)
+            }
+            AdjustmentReason::Rule42Reclaim => matches!(kind, AdjustmentKind::Reclaim),
+        }
+    }
+
+    /// Whether the reason is one of Rule 42 (its credit is permanent: 4(B)(1), and its reclaim is
+    /// set against the Rule 42 reversals, not the temporary ones of 4(B)(2)).
+    #[must_use]
+    pub const fn is_rule_42(self) -> bool {
+        match self {
+            AdjustmentReason::NotReceived
+            | AdjustmentReason::SupplierUnpaid
+            | AdjustmentReason::Other => false,
+            AdjustmentReason::Rule42Monthly
+            | AdjustmentReason::Rule42Excess
+            | AdjustmentReason::Rule42Reclaim => true,
+        }
+    }
 
     /// The value of the mark [`ITC_ADJUSTMENT_REASON_KEY`].
     #[must_use]
@@ -123,6 +183,9 @@ impl AdjustmentReason {
             AdjustmentReason::NotReceived => "not_received",
             AdjustmentReason::SupplierUnpaid => "supplier_unpaid",
             AdjustmentReason::Other => "other",
+            AdjustmentReason::Rule42Monthly => "rule42_monthly",
+            AdjustmentReason::Rule42Excess => "rule42_excess",
+            AdjustmentReason::Rule42Reclaim => "rule42_reclaim",
         }
     }
 
@@ -151,9 +214,11 @@ pub struct ItcAdjustment {
 /// What the adjustments dated in a return period add to table 4.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct AdjustmentsInPeriod {
-    /// Table 4(B)(2): reversals dated in the period.
+    /// Table 4(B)(2): reversals dated in the period, other than Rule 42.
     pub reversed: Gstr3bTaxAmounts,
-    /// Tables 4(A)(5) and 4(D)(1): reclaims dated in the period.
+    /// Table 4(B)(1): reversals under Rule 42 dated in the period.
+    pub reversed_rule_42: Gstr3bTaxAmounts,
+    /// Tables 4(A)(5) and 4(D)(1): reclaims dated in the period, Rule 42 ones included.
     pub reclaimed: Gstr3bTaxAmounts,
 }
 
@@ -258,6 +323,12 @@ fn read_one(
     let Some(reason) = reason else {
         return Ok(refuse(v, "it has no known reason; set the reason again"));
     };
+    if !reason.fits(kind) {
+        return Ok(refuse(
+            v,
+            "its reason does not go with a reversal or a reclaim of this kind; set the reason again",
+        ));
+    }
     let is_journal = books
         .masters
         .voucher_types
@@ -406,23 +477,36 @@ pub fn adjustments_in_period(
     period: Period,
 ) -> Result<Outcome<AdjustmentsInPeriod>, GstError> {
     let records = supported!(adjustments(books)?);
-    if let Some((_, name, _)) = first_over_reclaim(&records, period.to())? {
-        return Ok(Outcome::unsupported(
-            ADJUSTMENT_WHAT,
-            format!(
-                "{name} reclaims more input credit than was reversed and not yet reclaimed up to its date; \
-                 a reversal may have been altered, deleted or imported; correct the reversal or the reclaim"
-            ),
-        ));
+    // The Rule 42 credit is permanent and has its own balance: its reclaims are set against its
+    // own reversals, and the others against theirs.
+    let (rule_42, temporary): (Vec<ItcAdjustment>, Vec<ItcAdjustment>) =
+        records.iter().cloned().partition(|a| a.reason.is_rule_42());
+    for group in [&temporary, &rule_42] {
+        if let Some((_, name, _)) = first_over_reclaim(group, period.to())? {
+            return Ok(Outcome::unsupported(
+                ADJUSTMENT_WHAT,
+                format!(
+                    "{name} reclaims more input credit than was reversed and not yet reclaimed up to its date; \
+                     a reversal may have been altered, deleted or imported; correct the reversal or the reclaim"
+                ),
+            ));
+        }
     }
     let mut sums = AdjustmentsInPeriod::default();
     for r in records
         .iter()
         .filter(|r| period.from() <= r.date && r.date <= period.to())
     {
-        match r.kind {
-            AdjustmentKind::Reversal => sums.reversed = add_amounts(sums.reversed, r.amounts)?,
-            AdjustmentKind::Reclaim => sums.reclaimed = add_amounts(sums.reclaimed, r.amounts)?,
+        match (r.kind, r.reason.is_rule_42()) {
+            (AdjustmentKind::Reversal, false) => {
+                sums.reversed = add_amounts(sums.reversed, r.amounts)?;
+            }
+            (AdjustmentKind::Reversal, true) => {
+                sums.reversed_rule_42 = add_amounts(sums.reversed_rule_42, r.amounts)?;
+            }
+            (AdjustmentKind::Reclaim, true | false) => {
+                sums.reclaimed = add_amounts(sums.reclaimed, r.amounts)?;
+            }
         }
     }
     Ok(Outcome::Value(sums))

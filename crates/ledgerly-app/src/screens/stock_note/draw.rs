@@ -6,8 +6,8 @@
 
 use egui::{Id, Key, Modifiers, Rect, Ui};
 use ledgerly_core::format::format_inr;
-use ledgerly_model::Masters;
 use ledgerly_model::validate::inventory_total;
+use ledgerly_model::{DeliveryPurpose, Masters};
 
 use super::draft::{NoteKind, NoteRow};
 use super::{NoteField, NoteNotice, StockNoteScreen};
@@ -21,6 +21,50 @@ use crate::ui::note::{NoteKind as Ink, note};
 use crate::ui::page_head::page_head_numbered;
 use crate::ui::prov::ProvKind;
 use crate::ui::{para_text, tokens};
+
+/// The catalog key of a purpose's label.
+const fn purpose_key(purpose: DeliveryPurpose) -> &'static str {
+    match purpose {
+        DeliveryPurpose::JobWork => "note.purpose.job_work",
+        DeliveryPurpose::SupplyOnApproval => "note.purpose.on_approval",
+        DeliveryPurpose::LiquidGas => "note.purpose.liquid_gas",
+        DeliveryPurpose::Other => "note.purpose.other",
+    }
+}
+
+/// The list a delivery note's purpose is chosen from, with the empty choice first (round s94,
+/// mock `stock-note.purpose`).
+fn purpose_choice(ui: &mut Ui, base: Id, value: &mut Option<DeliveryPurpose>) {
+    let none = crate::i18n::t("note.purpose.none");
+    let shown = value.map_or_else(|| none.clone(), |p| crate::i18n::t(purpose_key(p)));
+    let response = egui::ComboBox::from_id_salt(base.with("purpose"))
+        .selected_text(shown)
+        .width(ui.available_width())
+        .show_ui(ui, |ui| {
+            if ui
+                .selectable_label(value.is_none(), none.as_str())
+                .clicked()
+            {
+                *value = None;
+            }
+            for option in DeliveryPurpose::ALL {
+                let on = *value == Some(option);
+                if ui
+                    .selectable_label(on, crate::i18n::t(purpose_key(option)))
+                    .clicked()
+                {
+                    *value = Some(option);
+                }
+            }
+        })
+        .response;
+    crate::ui::a11y::name(
+        ui,
+        &response,
+        egui::Role::ComboBox,
+        &crate::i18n::t("note.purpose.label"),
+    );
+}
 
 /// What a column of the line table holds.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -525,6 +569,35 @@ impl StockNoteScreen {
         ScreenAction::Stay
     }
 
+    /// Mock `stock-note.manual-override` (round s40): the number box beside the date, when the
+    /// note's numbers are typed.
+    fn draw_number_box(&mut self, ui: &mut Ui, total: f32, base: Id, cx: &mut Cx<'_>) {
+        if !self.shows_number_box() {
+            return;
+        }
+        let hint = self.number_hint();
+        sheet::fld(
+            ui,
+            total,
+            1,
+            |ui| sheet::caption(ui, &crate::i18n::lit("Voucher no."), None),
+            |ui| {
+                field(
+                    ui,
+                    cx,
+                    base.with("number"),
+                    NoteField::Number,
+                    &mut self.number.text,
+                    ("Voucher no.", ""),
+                    false,
+                );
+                if let Some(hint) = &hint {
+                    sheet::hint(ui, hint);
+                }
+            },
+        );
+    }
+
     /// The head: the date and the party.
     fn draw_head(&mut self, ui: &mut Ui, base: Id, cx: &mut Cx<'_>) {
         sheet::head(ui, |ui, total| {
@@ -564,30 +637,7 @@ impl StockNoteScreen {
                         }
                     },
                 );
-                // Mock `stock-note.manual-override` (round s40): the box beside the date.
-                if self.shows_number_box() {
-                    let hint = self.number_hint();
-                    sheet::fld(
-                        ui,
-                        total,
-                        1,
-                        |ui| sheet::caption(ui, &crate::i18n::lit("Voucher no."), None),
-                        |ui| {
-                            field(
-                                ui,
-                                cx,
-                                base.with("number"),
-                                NoteField::Number,
-                                &mut self.number.text,
-                                ("Voucher no.", ""),
-                                false,
-                            );
-                            if let Some(hint) = &hint {
-                                sheet::hint(ui, hint);
-                            }
-                        },
-                    );
-                }
+                self.draw_number_box(ui, total, base, cx);
                 sheet::fld(
                     ui,
                     total,
@@ -605,6 +655,15 @@ impl StockNoteScreen {
                         );
                     },
                 );
+                if self.draft.kind == NoteKind::DeliveryNote {
+                    sheet::fld(
+                        ui,
+                        total,
+                        2,
+                        |ui| sheet::caption(ui, &crate::i18n::t("note.purpose.label"), None),
+                        |ui| purpose_choice(ui, base, &mut self.draft.purpose),
+                    );
+                }
             });
             self.draw_order_nos(ui, total, base, cx);
         });

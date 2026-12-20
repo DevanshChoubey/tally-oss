@@ -71,6 +71,7 @@ mod records_about;
 mod report;
 mod return_against;
 mod review;
+mod rule42;
 mod save_feedback;
 mod search;
 pub mod security;
@@ -160,11 +161,16 @@ pub use ledgerly_gst::itc_adjustment::{
     AdjustmentKind, AdjustmentReason, ITC_ADJUSTMENT_KEY, ITC_ADJUSTMENT_REASON_KEY,
 };
 pub use ledgerly_gst::itc_conditions::{
-    ReavailedCredit, ReturnCycle, Rule37Reavail, UnpaidReversal,
+    AnnualCommonCredit, CommonCredit, CommonCreditInputs, ReavailedCredit, ReturnCycle,
+    Rule37Reavail, UnpaidReversal,
 };
 pub use ledgerly_gst::recon2b::{
     DifferenceCause, DifferenceGaps, DocAmounts, ImsAction, MatchLevel, ReconState,
 };
+pub use ledgerly_gst::rule42_report::{
+    Rule42Marks, Rule42Month, Rule42Note, Rule42Year, Rule42YearRow,
+};
+pub use ledgerly_gst::rule42_text::{rule42_month_text, rule42_year_text};
 pub use ledgerly_gst::unpaid_bills::{
     BillStatus, ReavailedBill, Reavailing, UnpaidBill, UnpaidBillsWorking,
 };

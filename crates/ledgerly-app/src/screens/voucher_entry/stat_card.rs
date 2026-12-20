@@ -92,9 +92,13 @@ impl StatCard {
 
     /// Alt+J on an input credit journal being altered: the card shows the amount left to reclaim,
     /// with the journal itself left out.
-    pub(crate) fn toggle_for_alteration(&mut self, kind: ledgerly_api::AdjustmentKind) {
+    pub(crate) fn toggle_for_alteration(
+        &mut self,
+        kind: ledgerly_api::AdjustmentKind,
+        rule_42: bool,
+    ) {
         if !self.open {
-            self.itc = ItcCard::for_kind(kind);
+            self.itc = ItcCard::for_alteration(kind, rule_42);
             self.nature = Nature::InputCredit;
         }
         self.open = !self.open;
@@ -277,7 +281,7 @@ impl StatCard {
                         .selectable_label(self.itc.kind == kind, tr.t(key))
                         .clicked()
                     {
-                        self.itc.kind = kind;
+                        self.itc.set_kind(kind);
                     }
                 }
             });

@@ -23,6 +23,7 @@ mod forex;
 mod paid_from;
 mod payroll;
 mod rcm;
+mod rule42;
 mod stock;
 mod stock_note;
 mod stock_reports;
@@ -337,6 +338,10 @@ enum ExportCmd {
     /// tab-separated text: row, column, amount in rupees. Not a filing format. Uses the
     /// composition category stored in the company file.
     Cmp08(Cmp08Args),
+    /// The Rule 42 working of input credit for exempt and shared inputs, for one tax period or
+    /// with `--year` for the financial year, as tab-separated text: step, column, amount in
+    /// rupees. Not a filing format. Uses the credit marks kept in the company file.
+    Rule42(rule42::Rule42Args),
     /// Masters and vouchers in the XML import form (`masters.xml` and `vouchers.xml`).
     TallyXml(TallyXmlArgs),
     /// The GSTR-9 working of one financial year (tables 4, 5 and 17), as tab-separated text:
@@ -539,6 +544,7 @@ fn run(cmd: &Cmd) -> anyhow::Result<ExitCode> {
                 ExportCmd::Gstr1(args) => export_gstr1(args),
                 ExportCmd::Gstr3b(args) => export_gstr3b(args),
                 ExportCmd::Cmp08(args) => export_cmp08(args),
+                ExportCmd::Rule42(args) => rule42::run(args),
                 ExportCmd::TallyXml(args) => export_tally_xml(args),
                 ExportCmd::Gstr9(args) => export_gstr9(args),
                 ExportCmd::CostCentres(args) => cost_centres::run(args),

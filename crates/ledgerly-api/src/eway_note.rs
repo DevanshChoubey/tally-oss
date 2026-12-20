@@ -9,7 +9,8 @@
 //! So the note is written as an outward Delivery Challan and the sub supply type is the user's
 //! pick ([`NoteMovement`]): a branch with another GSTIN is Others, which asks for a description of
 //! up to 20 characters (`subSupplyDesc`, the Generate page's schema). It is never read from the
-//! party's name. The sub supply types that go from Self to Self need the note's party to carry the
+//! party's name; round s94 adds that a note's purpose gives it where a source maps the two
+//! ([`NoteMovement::from_purpose`]), and a sub supply type the user picks always wins. The sub supply types that go from Self to Self need the note's party to carry the
 //! company's own GSTIN; job work and SKD/CKD/Lots need another GSTIN or an unregistered party. The
 //! checks live in `ledgerly_gst_formats::ewb::validate_ewb`, which every bill passes.
 //!
@@ -41,7 +42,8 @@ use ledgerly_gst_formats::einvoice::{
 };
 use ledgerly_gst_formats::ewb::{DocType, SubSupplyType, Transport, ewb_to_json};
 use ledgerly_model::{
-    BaseVoucherKind, Books, RegistrationType, TaxLedgerKind, Voucher, VoucherStatus,
+    BaseVoucherKind, Books, DeliveryPurpose, RegistrationType, TaxLedgerKind, Voucher,
+    VoucherStatus,
 };
 
 use crate::einvoice::{item_sums, items_of, party_block};
@@ -59,6 +61,33 @@ pub struct NoteMovement {
     /// What the movement is, for [`SubSupplyType::Others`] (up to 20 characters); ignored for the
     /// others.
     pub description: Option<String>,
+}
+
+impl NoteMovement {
+    /// The movement a delivery note's purpose gives (round s94), or `None` when no source maps
+    /// the purpose to a sub supply type, so the user must choose.
+    ///
+    /// Only job work is mapped: rule 55(1)(b) of the CGST Rules lets a challan be issued for
+    /// "transportation of goods for job work"
+    /// (<https://taxinformation.cbic.gov.in/content/html/tax_repository/gst/rules/cgst_rules/active/chapter6/rule55_v1.00.html>,
+    /// read 2026-12-20), and the e-way bill system's matrix gives the sub supply type Job Work
+    /// the Delivery Challan (<https://docs.ewaybillgst.gov.in/apidocs/sub-docType-mapping.html>,
+    /// read 2026-12-20). No page read ties supply on approval, liquid gas or the other cases to
+    /// a sub supply type (an outward Supply takes only a tax invoice or a bill of supply, and
+    /// the types a challan goes with are not those cases), so those three give none and the
+    /// choice stays the user's. A choice the user made always wins over this.
+    #[must_use]
+    pub fn from_purpose(purpose: Option<DeliveryPurpose>) -> Option<NoteMovement> {
+        match purpose? {
+            DeliveryPurpose::JobWork => Some(NoteMovement {
+                sub_supply: SubSupplyType::JobWork,
+                description: None,
+            }),
+            DeliveryPurpose::SupplyOnApproval
+            | DeliveryPurpose::LiquidGas
+            | DeliveryPurpose::Other => None,
+        }
+    }
 }
 
 /// The sub supply types an outward Delivery Challan goes with, in the order the screens list
@@ -446,6 +475,26 @@ impl Api {
             Ok(json) => Outcome::Value(json),
             Err(why) => Outcome::unsupported("e-way bill of a delivery note", why),
         })
+    }
+
+    /// What the goods of delivery note `id` move for, when its note says (round s94).
+    ///
+    /// # Errors
+    /// [`ApiError::UnknownVoucher`] and [`ApiError::Stale`] or [`ApiError::Store`] when the books
+    /// cannot be read.
+    pub fn delivery_note_purpose(
+        &self,
+        id: VoucherId,
+    ) -> Result<Outcome<Option<DeliveryPurpose>>, ApiError> {
+        let books = match self.cached_books()? {
+            Outcome::Value(b) => b,
+            Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
+        };
+        let v = books
+            .vouchers
+            .get(&id)
+            .ok_or(ApiError::UnknownVoucher { id: id.0 })?;
+        Ok(Outcome::Value(v.rare.delivery_purpose))
     }
 
     /// The saved, not cancelled delivery note numbered `number`; `Unsupported` when there is none

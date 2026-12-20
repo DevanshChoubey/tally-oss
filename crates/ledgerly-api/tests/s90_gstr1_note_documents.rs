@@ -6,8 +6,8 @@
 //!   payment voucher, 8 refund voucher, 9 delivery challan for job work, 10 for supply on
 //!   approval, 11 in case of liquid gas, 12 other than by way of supply (CGST Rules, Part B
 //!   forms, GSTR-1, read 2026-12-20, through the copy at img-www.gstzen.in).
-//! * A delivery note is a challan (rows 9 to 12) but no field of the books records what the goods
-//!   moved for, so it is in no row and is named. A debit note voucher is the purchase-side
+//! * A delivery note is a challan (rows 9 to 12); one that records no purpose (round s94) is in
+//!   no row and is named. A debit note voucher is the purchase-side
 //!   document of these books (its party is the supplier), so it is not a debit note issued to a
 //!   customer (row 4); none is counted and each is named.
 //! * A sales invoice `INV/0001` is one run of one: total 1, cancelled 0.
@@ -146,9 +146,9 @@ fn a_long_list_of_notes_is_shortened_and_still_counted() {
     assert!(note.starts_with(want), "{note}");
 }
 
-// derived: nothing records what a delivery note was for (the purpose picked for its e-way bill
-// is never stored), so a note is named whether or not its purpose was ever given, and no
-// challan row (9 to 12) is written for it.
+// derived: these notes were posted with no purpose (round s94 records one, tested in
+// `s94_delivery_note_purpose.rs`), so nothing says which row they belong to: each is named and
+// no challan row (9 to 12) is written for it.
 #[test]
 fn delivery_notes_are_named_and_not_put_in_a_challan_row() {
     let (_dir, mut api) = company_file();

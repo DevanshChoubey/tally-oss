@@ -192,14 +192,21 @@ impl VoucherEntryScreen {
                             .get(ledgerly_api::ITC_ADJUSTMENT_KEY)
                             .map(String::as_str)
                     });
+                    let rule_42 = self.alteration.as_ref().is_some_and(|a| {
+                        a.stored
+                            .rare
+                            .extra
+                            .get(ledgerly_api::ITC_ADJUSTMENT_REASON_KEY)
+                            .is_some_and(|reason| reason.starts_with("rule42_"))
+                    });
                     match stored_kind {
                         None => self.stat_card.toggle(),
                         Some(Some("reversal")) => self
                             .stat_card
-                            .toggle_for_alteration(ledgerly_api::AdjustmentKind::Reversal),
+                            .toggle_for_alteration(ledgerly_api::AdjustmentKind::Reversal, rule_42),
                         Some(Some("reclaim")) => self
                             .stat_card
-                            .toggle_for_alteration(ledgerly_api::AdjustmentKind::Reclaim),
+                            .toggle_for_alteration(ledgerly_api::AdjustmentKind::Reclaim, rule_42),
                         Some(Some(_) | None) => {}
                     }
                 }

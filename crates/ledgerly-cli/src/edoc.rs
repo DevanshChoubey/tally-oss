@@ -245,7 +245,8 @@ pub(crate) struct EwbArgs {
     target: Target,
     #[command(flatten)]
     transport: TransportArgs,
-    /// With `--delivery-note`: what the goods move for. Never worked out from the party.
+    /// With `--delivery-note`: what the goods move for. Never worked out from the party; left out,
+    /// a note whose purpose is job work takes Job work, and any other note needs it.
     #[arg(long, value_enum)]
     sub_supply: Option<NoteSub>,
     /// With `--sub-supply others`: what the movement is, up to 20 characters.
@@ -469,7 +470,7 @@ pub(crate) fn run(cmd: &EdocCmd) -> anyhow::Result<ExitCode> {
 }
 
 /// `edoc ewb`: the e-way bill JSON of a sales invoice, or of a delivery note with the sub supply
-/// type the user gave.
+/// type the user gave, or the one the note's purpose gives.
 fn ewb(a: &EwbArgs) -> anyhow::Result<ExitCode> {
     let api = open_company(&a.target.file)?;
     let id = take!(voucher(&api, &a.target)?);
@@ -491,12 +492,18 @@ fn ewb(a: &EwbArgs) -> anyhow::Result<ExitCode> {
         }
         return emit(a.out.as_ref(), &take!(api.eway_bill_json(id, &t)?));
     }
-    let sub = a
-        .sub_supply
-        .ok_or_else(|| anyhow!("a delivery note needs --sub-supply"))?;
-    let movement = NoteMovement {
-        sub_supply: sub.sub_supply(),
-        description: a.description.clone(),
+    let movement = if let Some(sub) = a.sub_supply {
+        NoteMovement {
+            sub_supply: sub.sub_supply(),
+            description: a.description.clone(),
+        }
+    } else {
+        let purpose = take!(api.delivery_note_purpose(id)?);
+        NoteMovement::from_purpose(purpose).ok_or_else(|| {
+            anyhow!(
+                "a delivery note needs --sub-supply (what the note says it is for does not give one)"
+            )
+        })?
     };
     emit(
         a.out.as_ref(),

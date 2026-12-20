@@ -10,7 +10,8 @@
 //!
 //! A stock journal, a delivery, receipt or rejection note, an order and a physical stock voucher
 //! carry no accounting lines and no tax, so the screen's own draft builds every figure: the date,
-//! the party of a note or order, the stock lines and the narration. Everything else is kept from
+//! the party of a note or order, the purpose of a delivery note, the stock lines and the narration.
+//! Everything else is kept from
 //! the stored voucher: id, type, number, series, status, mode and anything a draft does not hold.
 //!
 //! One guard keeps a figure from changing that the user did not touch: the draft a stored voucher
@@ -86,6 +87,11 @@ pub(crate) fn merged(stored: &Voucher, built: &Voucher) -> Voucher {
     // Only the stock journal screen holds additional costs (round s34); the other screens refuse
     // a voucher with any, so theirs build none and none are stored.
     v.rare.additional_costs = built.rare.additional_costs.clone();
+    // The note screen holds what a delivery note's goods move for (round s94), so an alteration
+    // keeps it, or changes it when the user picked another.
+    if v.rare.delivery_purpose != built.rare.delivery_purpose {
+        v.rare.delivery_purpose = built.rare.delivery_purpose;
+    }
     v
 }
 

@@ -23,8 +23,8 @@ use ledgerly_core::{
     BatchId, Date, FinancialYear, GodownId, LedgerId, Paise, Qty, Rate, StockItemId, VoucherTypeId,
 };
 use ledgerly_model::{
-    BaseVoucherKind, Batch, GodownAllocation, InventoryLine, LineRefs, Masters, Preclose,
-    StockItem, Voucher, VoucherMode, VoucherStatus,
+    BaseVoucherKind, Batch, DeliveryPurpose, GodownAllocation, InventoryLine, LineRefs, Masters,
+    Preclose, StockItem, Voucher, VoucherMode, VoucherStatus,
 };
 use thiserror::Error;
 
@@ -285,6 +285,9 @@ pub struct NoteDraft {
     pub rows: Vec<NoteRow>,
     /// The narration.
     pub narration: String,
+    /// What the goods of a delivery note move for (round s94): the row of GSTR-1 Table 13 its
+    /// challan is counted in. `None` for no answer, and always for the other kinds.
+    pub purpose: Option<DeliveryPurpose>,
 }
 
 impl NoteDraft {
@@ -299,6 +302,7 @@ impl NoteDraft {
             party_text: String::new(),
             rows: vec![NoteRow::default()],
             narration: String::new(),
+            purpose: None,
         }
     }
 
@@ -319,6 +323,7 @@ impl NoteDraft {
             && self.party_text.trim().is_empty()
             && self.rows.iter().all(NoteRow::is_blank)
             && self.narration.trim().is_empty()
+            && self.purpose.is_none()
     }
 
     /// What row `i`'s batch cell reads while it is not being typed in, when the row names a new
@@ -407,11 +412,17 @@ impl NoteDraft {
         if lines.is_empty() {
             return Err(NoteError::Empty);
         }
+        let mut rare = ledgerly_model::VoucherRare::new();
+        if let Some(purpose) = self.purpose
+            && self.kind == NoteKind::DeliveryNote
+        {
+            rare.delivery_purpose = Some(purpose);
+        }
         Ok(Voucher {
             id: UNASSIGNED_VOUCHER_ID,
             type_id: self.type_id,
             number: None,
-            rare: ledgerly_model::VoucherRare::new(),
+            rare,
             date,
             status: VoucherStatus::Regular,
             mode: VoucherMode::ItemInvoice,
