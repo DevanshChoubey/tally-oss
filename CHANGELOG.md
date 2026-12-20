@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Imported tax ledgers keep their type** (round s78): CGST, SGST, UTGST, IGST and cess ledgers
+  from a masters file or a live pull keep their head and rate, so invoices can use them at once,
+  and the export writes them back. A voucher whose tax differs from this program's figure is
+  imported as the file has it and named in the import report and the GST returns.
 - **Separate input and output tax ledgers** (round s77): an invoice asks which ledger takes each
   tax when the company keeps several, such as Input CGST and Output CGST or one per rate, and an
   altered invoice keeps the ledgers it was saved with. Such invoices were refused before.

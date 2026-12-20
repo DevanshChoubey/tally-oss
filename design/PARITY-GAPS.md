@@ -348,9 +348,20 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   .../gst-purchase/gst-purchases-tally/, read 2026-12-20) and the pages read say nothing of filling
   them in, so the invoice and the two reverse-charge cards ask, for each head and rate that several
   ledgers fit, and never guess from a name. One ledger for a head is used as before.
-- **FIX** an imported tax ledger has no head: the XML import and the live pull bring "Input CGST" in
-  as a plain ledger (`mapping.rs`, `file_import.rs`), so its GST type must be set by hand before an
-  invoice can use it.
+- **FIXED (round s78)** an imported GST tax ledger keeps its head and rate: the XML import, the live
+  pull and the pull again read `TAXTYPE`, `GSTDUTYHEAD` and `RATEOFTAXCALCULATION`
+  (`stock::ledger_tax`, where the public sources of the values are listed), `SGST/UTGST` is settled
+  by the company's State, and the export writes them back. A spelling no source lists leaves the
+  ledger plain with a note, and a type already set here is kept. The tag values are `pending`: the
+  sources are public captures, not the product's own documentation.
+- **FIXED (round s78)** a voucher of the XML file whose tax differs from the engine's is posted as
+  the file has it, with a warning naming the head and both amounts. GSTR-1 lists a voucher with no
+  stored GST block whose posted tax differs as a mismatch, and GSTR-3B names it and does not count
+  it (`posted_tax.rs`); no difference is tolerated, because no source gives a tolerance.
+- **FIX** an imported voucher has no place of supply (`mapping.rs`, `file_import.rs`), so its GST
+  cannot be worked out and the GST returns list it instead of counting it.
+- **FIX** an imported TDS, TCS or other duty ledger is plain, with a note saying to set its type and
+  role here: the import reads no nature of payment or role.
 - **NOT BUILT** a dated history of the item's or ledger's reverse-charge flag (whether the
   product dates it, as it dates GST rate details, was not read): a change applies to every
   purchase entered after it, and a saved purchase keeps the mark it was saved with.
@@ -2928,7 +2939,7 @@ lists), <https://help.tallysolutions.com/data-security-faq/> (the auditor's righ
   of a sign-in says how (`ledgerly-cli/tests/s32_cli_sign_in.rs`).
 - **DELIBERATE** the XML export leaves out, and lists, what the S22 import cannot read back yet:
   inventory masters and vouchers with inventory lines, cost categories and centres, party, bank,
-  tax and GST details of ledgers, cost and bank allocations, bill due dates, and a voucher's GST
+  TDS/TCS and GST details of ledgers, cost and bank allocations, bill due dates, and a voucher's GST
   block, supply and payment dates, reference and place of supply. Whether the other program itself
   accepts the files is `pending`: no capture backs the shape.
 - **DELIBERATE** read back through the import, a voucher of an automatically numbered type is

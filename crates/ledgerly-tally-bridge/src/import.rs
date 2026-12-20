@@ -140,7 +140,7 @@ pub fn settle_state_heads(
     company_state: Option<StateCode>,
 ) -> Vec<ImportWarning> {
     let mut notes = Vec::new();
-    for event in events.iter_mut() {
+    for event in events {
         let Event::MasterCreated(MasterSnapshot::Ledger(ledger)) = event else {
             continue;
         };

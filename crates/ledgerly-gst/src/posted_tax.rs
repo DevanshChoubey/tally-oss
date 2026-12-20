@@ -98,31 +98,27 @@ pub fn posted_tax_difference(
         ("IGST", TaxLedgerKind::Igst, t.igst),
         ("cess", TaxLedgerKind::Cess, t.cess),
     ];
-    let mut any_tax_line = false;
-    let mut posted = [Paise::ZERO; 5];
+    let mut tax_lines = Vec::new();
     for line in &v.ledger_lines {
-        let Some(kind) = masters
-            .ledgers
-            .get(&line.ledger)
-            .and_then(|l| l.tax)
-            .map(|d| d.kind)
-        else {
-            continue;
-        };
-        let Some(slot) = heads.iter().position(|(_, k, _)| *k == kind) else {
-            continue;
-        };
-        any_tax_line = true;
-        posted[slot] = if line.amount.side == side {
-            posted[slot].checked_add(line.amount.amount)?
-        } else {
-            posted[slot].checked_sub(line.amount.amount)?
-        };
+        let tax = masters.ledgers.get(&line.ledger).and_then(|l| l.tax);
+        if let Some(tax) = tax
+            && heads.iter().any(|(_, kind, _)| *kind == tax.kind)
+        {
+            tax_lines.push((tax.kind, line.amount));
+        }
     }
-    if !any_tax_line {
+    if tax_lines.is_empty() {
         return Ok(None);
     }
-    for ((head, _, computed), posted) in heads.into_iter().zip(posted) {
+    for (head, kind, computed) in heads {
+        let mut posted = Paise::ZERO;
+        for (_, amount) in tax_lines.iter().filter(|(of, _)| *of == kind) {
+            posted = if amount.side == side {
+                posted.checked_add(amount.amount)?
+            } else {
+                posted.checked_sub(amount.amount)?
+            };
+        }
         if posted != computed {
             return Ok(Some(TaxDifference {
                 head,
