@@ -16,10 +16,13 @@
 use std::time::{Duration, Instant};
 
 use egui::{Event, Key, Modifiers, RawInput};
-use ledgerly_api::{Books, Command};
+use ledgerly_api::{Api, Books, Command, duplicate_of};
+use ledgerly_app::screens::voucher_entry::VoucherEntryScreen;
 use ledgerly_app::shell::submit::{self, CommandReply};
 use ledgerly_app::shell::{Shell, WelcomeScreen};
-use ledgerly_core::{Clock, Paise, SignedAmount, VoucherId};
+use ledgerly_app::worker::{ApiWorker, Poll};
+use ledgerly_app::{AppCtx, Screen, ScreenAction};
+use ledgerly_core::{Clock, FinancialYear, Outcome, Paise, SignedAmount, VoucherId};
 use ledgerly_model::{BaseVoucherKind, Voucher};
 use time::OffsetDateTime;
 use time::macros::date;
@@ -199,4 +202,125 @@ fn alt_2_opens_a_copy_that_saves_with_a_number_of_its_own() {
         first.vouchers.get(&saved.id),
         "the first voucher is as it was"
     );
+}
+
+fn read(api: &Api) -> Books {
+    match api.books().unwrap() {
+        Outcome::Value(books) => books,
+        Outcome::Unsupported(u) => panic!("{u:?}"),
+    }
+}
+
+/// The books as the worker holds them now.
+fn stored(app: &AppCtx) -> Books {
+    let mut ticket = app.api.as_ref().unwrap().run(|api| read(api));
+    let start = Instant::now();
+    loop {
+        match ticket.poll() {
+            Poll::Ready(books) => return books,
+            Poll::Pending => {}
+            Poll::Taken | Poll::Lost => panic!("the worker gave no books"),
+        }
+        assert!(start.elapsed() < Duration::from_secs(20), "no answer");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
+fn draw(ctx: &egui::Context, screen: &mut VoucherEntryScreen, app: &mut AppCtx, key: Option<Key>) {
+    let input = key.map_or_else(RawInput::default, |k| press(k, Modifiers::NONE));
+    let out = ctx.run_ui(input, |ui| {
+        let _stay: ScreenAction = screen.ui(ui, app);
+    });
+    out.drop_without_applying_deltas();
+}
+
+/// Saves the voucher on screen and draws until the question is asked.
+fn ask(ctx: &egui::Context, screen: &mut VoucherEntryScreen, app: &mut AppCtx) -> String {
+    let masters = app.books.as_ref().unwrap().masters.clone();
+    screen.save(&masters);
+    let start = Instant::now();
+    loop {
+        draw(ctx, screen, app, None);
+        if let Some(words) = screen.insertion_question() {
+            return words;
+        }
+        assert!(
+            start.elapsed() < Duration::from_secs(20),
+            "no question; {:?}",
+            screen.error_text()
+        );
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
+/// The sample with two more payments on 21 November 2026: the company, and their ids.
+fn two_payments(stem: &str) -> (Api, VoucherId, VoucherId) {
+    let dir = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("s102_insert_keys");
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join(format!("{stem}.ledgerly"));
+    let _removed = std::fs::remove_file(&path);
+    let clock = Clock::Fixed(OffsetDateTime::UNIX_EPOCH);
+    let mut api = ledgerly_sample::create(&path, clock).unwrap();
+    let mut ids = Vec::new();
+    for rupees in [1_234, 2_345] {
+        let v = plain(&read(&api), BaseVoucherKind::Payment, rupees);
+        ids.push(v.id);
+        let posted = api.execute(Command::PostVoucher(v)).unwrap();
+        assert!(matches!(posted, Outcome::Value(_)), "{posted:?}");
+    }
+    (api, ids[0], ids[1])
+}
+
+#[test]
+fn the_question_is_asked_before_numbers_move_and_enter_inserts() {
+    // derived: the payments posted last hold the highest numbers, N and N+1. One inserted before
+    // the first takes N; the two move to N+1 and N+2. Esc on the question writes nothing.
+    let (api, first, second) = two_payments("question");
+    let before = read(&api);
+    let number = |books: &Books, id: VoucherId| -> String {
+        books.vouchers[&id].number.as_deref().unwrap().to_owned()
+    };
+    let (n, next) = (number(&before, first), number(&before, second));
+    let fy = FinancialYear::april(2026).unwrap();
+    let mut screen = VoucherEntryScreen::insert_before(&before, first, fy)
+        .unwrap()
+        .value()
+        .unwrap();
+    let copy = duplicate_of(&before.vouchers[&first], None);
+    let filled = VoucherEntryScreen::duplicate(&before, &copy, fy)
+        .unwrap()
+        .value()
+        .unwrap();
+    screen.draft_mut().clone_from(filled.draft());
+    let mut app = AppCtx {
+        books: Some(before.clone()),
+        api: Some(ApiWorker::spawn(api).unwrap()),
+        ..AppCtx::default()
+    };
+    let ctx = egui::Context::default();
+    let words = ask(&ctx, &mut screen, &mut app);
+    assert!(words.contains(&n) && words.contains(&next), "{words}");
+    draw(&ctx, &mut screen, &mut app, Some(Key::Escape));
+    assert_eq!(screen.insertion_question(), None);
+    assert_eq!(stored(&app).vouchers, before.vouchers);
+    let _words = ask(&ctx, &mut screen, &mut app);
+    draw(&ctx, &mut screen, &mut app, Some(Key::Enter));
+    let start = Instant::now();
+    let now = loop {
+        draw(&ctx, &mut screen, &mut app, None);
+        let now = stored(&app);
+        if now.vouchers.len() == before.vouchers.len() + 1 {
+            break now;
+        }
+        assert!(
+            start.elapsed() < Duration::from_secs(20),
+            "not inserted; {:?}",
+            screen.error_text()
+        );
+    };
+    let new = *now.vouchers.keys().next_back().unwrap();
+    assert_eq!(number(&now, new), n);
+    assert_eq!(number(&now, first), next);
+    let moved = number(&now, second);
+    assert!(moved != n && moved != next, "{moved}");
 }

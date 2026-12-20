@@ -386,7 +386,9 @@ impl Api {
     /// [`ApiError::Engine`] when the engine refuses the command; [`ApiError::Stale`] after a
     /// saved change whose reload failed.
     pub(crate) fn plan(&self, cmd: Command) -> Result<Outcome<Vec<Event>>, ApiError> {
-        if let Command::PostVoucher(v) | Command::AlterVoucher(v) = &cmd
+        if let Command::PostVoucher(v)
+        | Command::AlterVoucher(v)
+        | Command::InsertVoucher { voucher: v, .. } = &cmd
             && v.rare
                 .extra
                 .contains_key(crate::payroll::vouchers::PAYROLL_KEY)
@@ -400,7 +402,9 @@ impl Api {
             Cache::Blocked(unsupported) => return Ok(Outcome::Unsupported(unsupported.clone())),
             Cache::Stale => return Err(ApiError::Stale),
         };
-        if let Command::PostVoucher(v) | Command::AlterVoucher(v) = &cmd
+        if let Command::PostVoucher(v)
+        | Command::AlterVoucher(v)
+        | Command::InsertVoucher { voucher: v, .. } = &cmd
             && v.rare
                 .extra
                 .contains_key(ledgerly_gst::itc_adjustment::ITC_ADJUSTMENT_KEY)
