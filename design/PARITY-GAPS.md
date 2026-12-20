@@ -464,8 +464,13 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   taken as s.17(5) credit (4(A) and 4(B)(1)); the mark does not record why, so credit the user
   marked for s.16(4) or the place of supply is reported there too. An invoice whose rounded tax
   differs from the sum of its eligible and ineligible parts makes table 4 `Unsupported`. Table 3.2 lists supplies
-  to UIN holders (round s74); table 5 row (a) does not yet hold purchases from composition suppliers (G4 refuses them, so the working
-  is `Unsupported`); exempt or non-GST lines of a purchase routed to reverse charge are not in
+  to UIN holders (round s74); table 5 row (a)
+  holds purchases from composition suppliers (round s75, no capture yet: no tax, no credit; a
+  purchase from an unregistered shop is worked out the same way when no reverse-charge class
+  reaches it, and its taxable value is in no row, since no source read puts it in one). An
+  inter-State purchase from a composition supplier makes the working `Unsupported`, naming it: the
+  product lists it as an exception to correct
+  (help.tallysolutions.com/purchase-composition-dealers-interstate/, read 2026-12-20). Exempt or non-GST lines of a purchase routed to reverse charge are not in
   table 5.
   Round s32 audit: what the books lack (an e-commerce operator, an interest working, Rule 37
   reversals) is our own feature, not a missing source; it waits for a round.

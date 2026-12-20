@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Purchases from suppliers who charge no GST** (round s75): a bill from a composition dealer or an
+  unregistered shop is saved without tax, the screen says why, and GSTR-3B gives no credit for it
+  and shows the composition dealer's value in table 5. A bill that may be under reverse charge is
+  still asked about, not assumed.
 - **Sales to UIN holders** (round s74), such as embassies and UN bodies: a party ledger holds the
   UIN, the sale is reported under it in GSTR-1 and GSTR-3B, the invoice prints it, and a UIN in an
   imported masters file is kept.
