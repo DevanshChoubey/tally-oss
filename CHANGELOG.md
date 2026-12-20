@@ -779,6 +779,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **A stock item valued by FIFO beside any other item that moves** (round s101, not built or tested
+  locally): its value was refused, and with it the Profit & Loss A/c and the Balance Sheet, because
+  the movements of the other items were passed to it.
 - **A spreadsheet heading in capitals** such as `HSN` or `GST` typed as a column was read as a
   column letter far to the right, so its values came in blank without a word. The heading is now
   the column. Three capital letters that are no heading, and capitals that name two columns, are

@@ -334,12 +334,19 @@ fn value_one(
     held: Option<&ItemReturns<'_>>,
     period: Period,
 ) -> Result<StockValuation, StockError> {
+    // This item's movements only: FIFO takes no other, so with a second item in the books it
+    // refused every item it was asked to value.
+    let own: Vec<StockMove> = moves
+        .iter()
+        .filter(|m| m.item == item.id)
+        .copied()
+        .collect();
     match held {
-        Some(returns) => value_with_returns(item, moves, returns, |shown, shown_moves, extra| {
+        Some(returns) => value_with_returns(item, &own, returns, |shown, shown_moves, extra| {
             let all: Vec<PoolAdjustment> = adjustments.iter().chain(extra).copied().collect();
             value_item(shown, shown_moves, &all, period)
         }),
-        None => value_item(item, moves, adjustments, period),
+        None => value_item(item, &own, adjustments, period),
     }
 }
 

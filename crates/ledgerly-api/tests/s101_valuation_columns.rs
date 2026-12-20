@@ -324,3 +324,32 @@ fn the_columns_export_with_their_headings() {
         assert!(text.contains(heading), "{heading} missing from {text}");
     }
 }
+
+#[test]
+fn a_fifo_item_is_valued_beside_another_item_that_moves() {
+    // derived: Widget at FIFO closes at 2,100.00 (module notes). Gadget, also FIFO, has 5 at 40.00
+    // from its opening and no movement: 200.00 at the start and at the end. Closing stock is
+    // 2,300.00, and the gross profit 3,000.00 + 2,300.00 - 200.00 - 3,700.00 = 1,400.00.
+    let (_dir, mut api) = books(ValuationMethod::Fifo);
+    ok(api.execute(Command::CreateStockItem(StockItem {
+        id: StockItemId(2),
+        name: "Gadget".to_owned(),
+        valuation: ValuationMethod::Fifo,
+        opening: vec![OpeningStock {
+            godown: MAIN,
+            batch: None,
+            qty: Qty(Decimal::from(5)),
+            rate: Rate(Decimal::from(40)),
+        }],
+        ..widget()
+    })));
+    let report = shown(&api, &params(ReportKind::ProfitAndLoss, ColumnSpec::Single));
+    assert_eq!(
+        row_cells(&report, "Closing stock"),
+        vec![Cell::Amount(SignedAmount::cr(rs(2_300)))]
+    );
+    assert_eq!(
+        row_cells(&report, "Gross profit"),
+        vec![Cell::Signed(rs(1_400))]
+    );
+}
