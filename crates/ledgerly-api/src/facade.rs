@@ -211,6 +211,16 @@ impl Api {
         Self::from_store(SqliteStore::open(path)?)
     }
 
+    /// Opens the company file at `path` for reading only (round s108, the members of a group
+    /// company): the file is not migrated, not changed and not upgraded.
+    ///
+    /// # Errors
+    /// [`ApiError::Store`] when the file cannot be opened or read (see
+    /// `SqliteStore::open_read_only`).
+    pub(crate) fn open_read_only(path: &Path) -> Result<Self, ApiError> {
+        Self::from_store(SqliteStore::open_read_only(path)?)
+    }
+
     /// An `Api` over an opened store (plain or encrypted), with the books loaded.
     pub(crate) fn from_store(store: SqliteStore) -> Result<Self, ApiError> {
         let mut api = Self {
