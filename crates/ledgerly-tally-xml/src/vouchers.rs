@@ -70,7 +70,7 @@ pub struct TRate {
 /// One `BILLALLOCATIONS.LIST` entry.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TBillAllocation {
-    /// Bill reference name.
+    /// Bill reference name; empty only for an `On Account` amount, which is linked to no bill.
     pub name: String,
     /// `BILLTYPE` text (New Ref, Agst Ref, ...), if present.
     pub bill_type: Option<String>,
@@ -666,6 +666,10 @@ fn ledger_entry_from_node(node: &RawNode) -> Result<TLedgerEntry, TallyXmlError>
     })
 }
 
+/// The `BILLTYPE` of an amount recorded "without linking it to a specific invoice or bill"
+/// (<https://help.tallysolutions.com/receivables-payables-tracking-methods/>, read 2026-11-27).
+pub(crate) const ON_ACCOUNT: &str = "On Account";
+
 fn bill_from_node(node: &RawNode) -> Result<TBillAllocation, TallyXmlError> {
     let path = node.name.as_str();
     let mut name = None;
@@ -680,11 +684,16 @@ fn bill_from_node(node: &RawNode) -> Result<TBillAllocation, TallyXmlError> {
             _ => extra.push(child.clone()),
         }
     }
+    let bill_type = opt_string(kind);
+    // An On Account amount is linked to no bill, so it has no name; every other type needs one.
+    let name = match non_empty(name) {
+        Some(text) => text.to_owned(),
+        None if bill_type.as_deref() == Some(ON_ACCOUNT) => String::new(),
+        None => return Err(missing("NAME", path)),
+    };
     Ok(TBillAllocation {
-        name: non_empty(name)
-            .ok_or_else(|| missing("NAME", path))?
-            .to_owned(),
-        bill_type: opt_string(kind),
+        name,
+        bill_type,
         amount: opt_paise("AMOUNT", amount)?.ok_or_else(|| missing("AMOUNT", path))?,
         extra,
     })

@@ -676,6 +676,17 @@ enum Stock {
     NotKept,
 }
 
+impl Stock {
+    /// Whether the company of `books` keeps stock.
+    fn of(books: &Books) -> Self {
+        if books.company.features.inventory {
+            Self::Kept
+        } else {
+            Self::NotKept
+        }
+    }
+}
+
 /// The item invoice entry screen (card U5).
 #[expect(
     clippy::struct_excessive_bools,
@@ -854,11 +865,7 @@ impl ItemInvoiceScreen {
         let mut screen = ItemInvoiceScreen {
             tr: crate::i18n::Tr::default(),
             type_name: vt.name.clone(),
-            stock: if books.company.features.inventory {
-                Stock::Kept
-            } else {
-                Stock::NotKept
-            },
+            stock: Stock::of(books),
             fy,
             draft: InvoiceDraft {
                 gst_enabled: books.company.features.gst,

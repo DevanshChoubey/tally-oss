@@ -145,11 +145,11 @@ fn tax_of(api: &Api, name: &str) -> Option<TaxDetails> {
     ledger(&books(api), name).tax
 }
 
-fn details(kind: TaxLedgerKind, rate: Option<i64>) -> Option<TaxDetails> {
-    Some(TaxDetails {
+fn details(kind: TaxLedgerKind, rate: Option<i64>) -> TaxDetails {
+    TaxDetails {
         kind,
         rate_percent: rate.map(|r| Rate(Decimal::from(r))),
-    })
+    }
 }
 
 #[test]
@@ -191,7 +191,7 @@ fn each_head_in_each_spelling_is_imported_with_its_rate() {
     );
     assert_eq!((s.created, s.errors), (8, 0), "{s}");
     for (name, _, _, kind, rate) in rows {
-        assert_eq!(tax_of(&api, name), details(kind, rate), "{name}");
+        assert_eq!(tax_of(&api, name), Some(details(kind, rate)), "{name}");
         assert_eq!(notes(&s, name), Vec::<String>::new(), "{name}");
     }
 }
@@ -210,7 +210,7 @@ fn state_and_union_territory_tax_follows_the_companys_state() {
     assert_eq!((s.created, s.errors), (1, 0), "{s}");
     assert_eq!(
         tax_of(&api, "Output UT"),
-        details(TaxLedgerKind::Utgst, Some(9))
+        Some(details(TaxLedgerKind::Utgst, Some(9)))
     );
 }
 
@@ -276,7 +276,7 @@ fn a_rate_that_is_not_a_number_is_noted_and_the_head_still_imported() {
     assert_eq!((s.created, s.errors), (1, 0), "{s}");
     assert_eq!(
         tax_of(&api, "Output Bad Rate"),
-        details(TaxLedgerKind::Cgst, None)
+        Some(details(TaxLedgerKind::Cgst, None))
     );
     let n = notes(&s, "Output Bad Rate");
     assert!(n.iter().any(|t| t.contains("'nine'")), "{n:?}");
@@ -324,11 +324,11 @@ fn an_existing_ledger_takes_a_type_it_lacks_and_keeps_one_it_has() {
     // difference is named.
     assert_eq!(
         tax_of(&api, "Input CGST"),
-        details(TaxLedgerKind::Cgst, Some(9))
+        Some(details(TaxLedgerKind::Cgst, Some(9)))
     );
     assert_eq!(
         tax_of(&api, "Input IGST"),
-        details(TaxLedgerKind::Igst, Some(18))
+        Some(details(TaxLedgerKind::Igst, Some(18)))
     );
     let n = notes(&s, "Input IGST");
     assert!(n.iter().any(|t| t.contains("differs")), "{n:?}");
@@ -362,7 +362,7 @@ fn an_exported_duty_ledger_reads_back_as_the_same_ledger() {
             cost_centres_applicable: false,
             party: None,
             bank: None,
-            tax: details(kind, rate),
+            tax: Some(details(kind, rate)),
             gst: None,
             reserved: None,
             tally: None,
@@ -384,7 +384,7 @@ fn an_exported_duty_ledger_reads_back_as_the_same_ledger() {
     assert_eq!(imported.errors, 0, "{:?}", imported.exceptions);
     // derived: the export writes the head and rate of each ledger and the import reads them back.
     for (name, kind, rate) in kinds {
-        assert_eq!(tax_of(&b, name), details(kind, rate), "{name}");
+        assert_eq!(tax_of(&b, name), Some(details(kind, rate)), "{name}");
     }
 }
 
@@ -442,7 +442,7 @@ fn pull(state: u8) -> (tempfile::TempDir, Api, ImportSummary) {
         .unwrap()
     {
         Outcome::Value(s) => s,
-        other => panic!("expected a committed import, got {other:?}"),
+        other @ Outcome::Unsupported(_) => panic!("expected a committed import, got {other:?}"),
     };
     (dir, api, summary)
 }
@@ -455,7 +455,7 @@ fn the_live_pull_settles_sgst_utgst_with_the_companys_state() {
     let (_dir, api, summary) = pull(29);
     assert_eq!(
         tax_of(&api, "Output State"),
-        details(TaxLedgerKind::Sgst, Some(9))
+        Some(details(TaxLedgerKind::Sgst, Some(9)))
     );
     assert!(
         !summary.warnings.iter().any(|w| w.contains("SGST/UTGST")),
@@ -465,7 +465,7 @@ fn the_live_pull_settles_sgst_utgst_with_the_companys_state() {
     let (_dir, api, _) = pull(4);
     assert_eq!(
         tax_of(&api, "Output State"),
-        details(TaxLedgerKind::Utgst, Some(9))
+        Some(details(TaxLedgerKind::Utgst, Some(9)))
     );
 }
 
@@ -593,7 +593,7 @@ fn an_imported_company_enters_a_sale_with_cgst_and_sgst() {
     let built = ok(api.invoice_gst(&draft));
     assert_eq!(built.invoice_total, Paise::new(1_180_000));
     assert_eq!(
-        built.ledger_lines.to_vec(),
+        built.ledger_lines.clone(),
         vec![
             owed,
             line(services, DrCr::Cr, 1_000_000),

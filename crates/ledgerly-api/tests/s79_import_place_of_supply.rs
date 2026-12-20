@@ -33,7 +33,8 @@ use ledgerly_core::{
 };
 use ledgerly_gst::gstr1::Bucket;
 use ledgerly_model::{
-    Address, Books, Company, EntityKind, Features, GstRegistration, NegativeStockPolicy, Voucher,
+    Address, BillAllocation, BillRefKind, Books, Company, EntityKind, Features, GstRegistration,
+    NegativeStockPolicy, Voucher,
 };
 use ledgerly_tally_bridge::{TallyTransport, TransportError};
 use time::OffsetDateTime;
@@ -303,7 +304,9 @@ fn the_same_sale_one_paisa_off_is_posted_as_the_file_has_it_and_named() {
             assert!(u.reason.contains("it is not counted"), "{u:?}");
             assert!(u.reason.contains("90001"), "{u:?}");
         }
-        other => panic!("expected the working to name the voucher, got {other:?}"),
+        other @ Outcome::Value(_) => {
+            panic!("expected the working to name the voucher, got {other:?}")
+        }
     }
 }
 
@@ -334,7 +337,9 @@ fn a_taxable_file_sale_with_no_tax_line_is_named_and_not_counted() {
     assert_eq!(b.bucket, Bucket::Mismatch);
     match api.gstr3b(&gstin(), october()).unwrap() {
         Outcome::Unsupported(u) => assert!(u.reason.contains("it is not counted"), "{u:?}"),
-        other => panic!("expected the working to name the voucher, got {other:?}"),
+        other @ Outcome::Value(_) => {
+            panic!("expected the working to name the voucher, got {other:?}")
+        }
     }
 }
 
@@ -501,6 +506,20 @@ fn reference_date_and_reverse_charge_are_read_and_exported_back() {
     assert_eq!(back.reference, v.reference);
     assert_eq!(back.reference_date, v.reference_date);
     assert_eq!(back.reverse_charge, v.reverse_charge);
+    // derived: the file gives the buyer's line no bill, so it is On Account, which has no name; it
+    // is written without one and read back the same.
+    let bills = |of: &Voucher| {
+        of.ledger_lines
+            .iter()
+            .flat_map(|l| l.bills.to_vec())
+            .collect()
+    };
+    let (written_bills, read_bills): (Vec<BillAllocation>, Vec<BillAllocation>) =
+        (bills(&v), bills(&back));
+    assert_eq!(written_bills.len(), 1);
+    assert_eq!(written_bills[0].kind, BillRefKind::OnAccount);
+    assert_eq!(written_bills[0].name, "");
+    assert_eq!(read_bills, written_bills);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -582,7 +601,7 @@ fn pull(tags: &str) -> (tempfile::TempDir, Api, ImportSummary) {
         .unwrap()
     {
         Outcome::Value(s) => s,
-        other => panic!("expected a committed import, got {other:?}"),
+        other @ Outcome::Unsupported(_) => panic!("expected a committed import, got {other:?}"),
     };
     (dir, api, summary)
 }
@@ -649,7 +668,7 @@ fn a_pull_again_keeps_a_value_set_here_and_takes_a_missing_one_from_the_export()
         .unwrap()
     {
         Outcome::Value(_) => {}
-        other => panic!("expected the pull to commit, got {other:?}"),
+        other @ Outcome::Unsupported(_) => panic!("expected the pull to commit, got {other:?}"),
     }
     let after = only_voucher(&api);
     assert_eq!(after.place_of_supply, ka());

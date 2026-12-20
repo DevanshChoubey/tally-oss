@@ -770,3 +770,33 @@ proptest! {
         prop_assert_eq!(try_write_vouchers(&vouchers), Ok(text));
     }
 }
+
+#[test]
+fn an_on_account_bill_has_no_name_and_every_other_type_needs_one() {
+    // derived: On Account records an amount "without linking it to a specific invoice or bill"
+    // (https://help.tallysolutions.com/receivables-payables-tracking-methods/, read 2026-11-27),
+    // so it has no name to write; a New Ref is found by its name.
+    let with_bill = |kind: &str| {
+        let mut v = voucher(vec![line("Party", DrCr::Dr, 100, Some(true))]);
+        v.ledger_entries[0].bill_allocations = vec![ledgerly_tally_xml::TBillAllocation {
+            name: String::new(),
+            bill_type: Some(kind.to_owned()),
+            amount: Paise::new(-100),
+            extra: Vec::new(),
+        }];
+        v
+    };
+    let on_account = with_bill("On Account");
+    let xml = try_write_vouchers(std::slice::from_ref(&on_account)).unwrap();
+    let (read, _) = parse_vouchers_xml(&xml).unwrap();
+    assert_eq!(
+        read[0].ledger_entries[0].bill_allocations,
+        on_account.ledger_entries[0].bill_allocations
+    );
+    let new_ref = with_bill("New Ref");
+    assert!(matches!(
+        try_write_vouchers(std::slice::from_ref(&new_ref)),
+        Err(WriteError::Empty { .. })
+    ));
+    assert!(parse_vouchers_xml(&write_vouchers(&[new_ref])).is_err());
+}
