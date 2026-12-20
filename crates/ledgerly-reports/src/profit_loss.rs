@@ -35,7 +35,10 @@
 //! hand when the books began, so it is added to the opening stock of a period that starts on
 //! `books_begin`. For a later period the opening stock is what is on hand then, which the ledger
 //! does not say, so such a report is `Unsupported` while a Stock-in-Hand ledger holds an opening
-//! balance.
+//! balance, unless closing values are entered on the ledger (round s100): the opening stock is then
+//! the value entered for the day before the period starts and the closing stock the value entered
+//! for its last day, a date with no value being `Unsupported`. See the `hand_stock` module, which
+//! gives the one figure the Balance Sheet takes as well.
 //!
 //! # What is not computed (returns `Unsupported`)
 //!
@@ -59,7 +62,7 @@ use ledgerly_model::{
 };
 use ledgerly_stock::{ProvisionalReason, StockValuation, ValuationStatus};
 
-use crate::balance_sheet::stock_in_hand_opening;
+use crate::hand_stock;
 use crate::stock_reason::negative_stock_reason;
 use crate::{
     Cell, ColumnHeader, ColumnSpec, Detail, DrillKey, Report, ReportError, ReportFilter,
@@ -144,25 +147,16 @@ pub fn profit_loss(
         "opening stock"
     )?);
     let mut opening = opening;
-    let held = supported!(stock_in_hand_opening(books)?);
-    if !held.is_zero() {
-        if from != books.company.books_begin {
-            return Ok(Outcome::unsupported(
-                "profit and loss: opening stock after the books begin",
-                format!(
-                    "a Stock-in-Hand ledger holds the stock on hand at {}; the opening stock of a period starting {from} is not stated by it",
-                    books.company.books_begin
-                ),
-            ));
-        }
-        opening.value = opening.value.checked_add(held)?;
-    }
-    let closing = supported!(stock_total(
+    let held = supported!(hand_stock::opening_of(books, from, day_before)?);
+    opening.value = opening.value.checked_add(held)?;
+    let mut closing = supported!(stock_total(
         books,
         closing_stock,
         params.period.to(),
         "closing stock"
     )?);
+    let hand = supported!(hand_stock::closing_at(books, params.period.to())?);
+    closing.value = closing.value.checked_add(hand)?;
     let mut tree = Tree::default();
     supported!(classify_ledgers(books, &mut tree)?);
     accumulate(books, params, &mut tree)?;

@@ -1079,6 +1079,7 @@ fn ledger_of_row(
         gst,
         reserved: None,
         tally: None,
+        closing_values: Vec::new(),
     })
 }
 

@@ -94,11 +94,11 @@ pub const NUMBERING_METHODS: [NumberingMethod; 5] = [
 ];
 
 pub use draft::{
-    BankDraft, CostCentreDraft, GroupDraft, GstDraft, LedgerDraft, MasterDraft, PartyDraft,
-    StandardPriceRow, StockItemDraft, TaxDraft, TreeDraft, UNASSIGNED_ID, UnitDraft,
+    BankDraft, ClosingRow, CostCentreDraft, GroupDraft, GstDraft, LedgerDraft, MasterDraft,
+    PartyDraft, StandardPriceRow, StockItemDraft, TaxDraft, TreeDraft, UNASSIGNED_ID, UnitDraft,
     VoucherTypeDraft, creation_allowed, parse_rupees,
 };
-pub use form_ui::{address_id, line_ids, set_more_details};
+pub use form_ui::{address_id, line_ids, set_closing_allowed, set_more_details};
 pub use list::{MasterRow, list_rows, snapshot_of};
 pub use look::filter_id;
 
@@ -1658,6 +1658,8 @@ impl MastersScreen {
             let balance = balance.as_deref();
             let party_bills = &self.bills;
             let levels = self.levels.levels();
+            // Closing stock is entered by hand only while the company does not value its items.
+            form_ui::set_closing_allowed(ui.ctx(), !books.company.features.inventory);
             let blocked = matches!(&form.draft, MasterDraft::Ledger(d)
                 if d.party.as_ref().is_some_and(view::party_number_invalid));
             let foot = Foot {

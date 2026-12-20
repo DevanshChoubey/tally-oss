@@ -649,6 +649,8 @@ mod merge {
             gst: fresh.gst.clone().or_else(|| base.gst.clone()),
             reserved: base.reserved.or(fresh.reserved),
             ineligible_itc: base.ineligible_itc,
+            // The pull carries no closing values, so the ones entered here are kept (round s100).
+            closing_values: base.closing_values.clone(),
             ..fresh.clone()
         }
     }

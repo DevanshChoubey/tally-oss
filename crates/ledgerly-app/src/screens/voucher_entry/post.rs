@@ -129,6 +129,7 @@ pub(crate) fn new_ledger(request: &CreateLedgerRequest) -> Ledger {
         gst: None,
         reserved: None,
         tally: None,
+        closing_values: Vec::new(),
     }
 }
 

@@ -7,7 +7,7 @@ use ledgerly_core::{
 use serde::{Deserialize, Serialize};
 
 use crate::currency::{Currency, LedgerCurrency};
-use crate::group::Group;
+use crate::group::{Group, ReservedGroup};
 use crate::inventory::{Batch, CostCategory, CostCentre, Godown, StockGroup, StockItem, Unit};
 use crate::ledger::Ledger;
 use crate::opening_bills::OpeningBills;
@@ -53,8 +53,35 @@ pub struct Masters {
     pub voucher_classes: BTreeMap<VoucherTypeId, VoucherClasses>,
 }
 
+impl Masters {
+    /// Whether `group` is the Stock-in-Hand group or sits under it (`None`, Primary, is not).
+    #[must_use]
+    pub fn under_stock_in_hand(&self, group: Option<GroupId>) -> bool {
+        let mut current = group;
+        // The hop bound stops a cyclic chart.
+        for _ in 0..=self.groups.len() {
+            let Some(id) = current else {
+                return false;
+            };
+            let Some(g) = self.groups.get(&id) else {
+                return false;
+            };
+            if g.reserved == Some(ReservedGroup::StockInHand) {
+                return true;
+            }
+            current = g.parent;
+        }
+        false
+    }
+}
+
 /// A full copy of one master, as stored in audit events.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[allow(
+    clippy::large_enum_variant,
+    reason = "a snapshot lives only while its event is committed or replayed; the books hold the \
+              masters themselves, so the size of the ledger variant costs nothing there"
+)]
 pub enum MasterSnapshot {
     /// A group.
     Group(Group),

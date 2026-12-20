@@ -105,6 +105,7 @@ fn ledger(name: &str, under: ReservedGroup, gst: Option<GstClassification>) -> L
         gst,
         reserved: None,
         tally: None,
+        closing_values: Vec::new(),
     }
 }
 

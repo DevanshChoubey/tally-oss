@@ -133,6 +133,7 @@ fn ledger(id: LedgerId, party: Option<RegistrationType>, gst: Option<GstClassifi
         gst,
         reserved: None,
         tally: None,
+        closing_values: Vec::new(),
     }
 }
 

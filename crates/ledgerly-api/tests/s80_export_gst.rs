@@ -87,6 +87,7 @@ fn ledger(id: u64, name: &str, kind: ReservedGroup, gst: Option<GstClassificatio
         gst,
         reserved: None,
         tally: None,
+        closing_values: Vec::new(),
     }
 }
 

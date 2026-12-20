@@ -62,7 +62,9 @@
 //! Rate, and the difference from the books is one `Unadjusted Forex Gain/Loss` line
 //! (`forex::unadjusted_on_sheet`); the forex adjustment journal moves it to the profit.
 //!
-//! Closing stock is injected, never computed here: the valuation must be dated `params.as_of`.
+//! Closing stock is injected, never computed here: the valuation must be dated `params.as_of`. The
+//! value entered by hand for `params.as_of` on Stock-in-Hand ledgers (round s100) is added to it
+//! by the same function the profit and loss uses, so the two statements show one stock figure.
 //! A provisional valuation makes the stock row, the profit row and both totals provisional.
 //!
 //! # What is not computed (returns `Unsupported`)
@@ -504,6 +506,10 @@ fn stock_total(
     } else {
         Some(reasons.join("; "))
     };
+    // Closing stock entered by hand on Stock-in-Hand ledgers (round s100), the same figure the
+    // profit and loss takes.
+    let hand = supported!(crate::hand_stock::closing_at(books, expected)?);
+    let value = value.checked_add(hand)?;
     Ok(Outcome::Value(StockTotal { value, provisional }))
 }
 

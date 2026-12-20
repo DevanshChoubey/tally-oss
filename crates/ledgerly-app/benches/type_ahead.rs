@@ -60,6 +60,7 @@ fn masters() -> (Masters, BTreeMap<LedgerId, SignedAmount>) {
                 gst: None,
                 reserved: None,
                 tally: None,
+                closing_values: Vec::new(),
             },
         );
         balances.insert(id, SignedAmount::dr(Paise::new(i64::try_from(i).unwrap())));

@@ -1056,6 +1056,8 @@ body.reduce-motion .skel{animation:none;background-image:none}
 {"id": "sales-invoice.against-order", "kind": "happy", "hash": "screen=sales-invoice&state=against-order", "title": "Sales invoice, against a sales order", "description": "A party with a sales order pending: the invoice takes its Order No., and the lines of the order's items carry it."},
 {"id": "masters.party-price-level", "kind": "happy", "hash": "screen=masters&state=party-price-level", "title": "Masters, a party's pricing level", "description": "Kisan Seva Kendra altered: Pricing level applicable offers the price levels the price lists name, or Not Applicable; no level is typed."},
 {"id": "masters.item-standard-price", "kind": "happy", "hash": "screen=masters&state=item-standard-price", "title": "Masters, standard rates", "description": "Brass nozzle set (6 pc) altered: its Standard Cost and Standard Selling Price rows, each an Applicable From date and a rate per set."},
+{"id": "masters.ledger-closing-stock", "kind": "happy", "hash": "screen=masters&state=ledger-closing-stock", "title": "Masters, closing stock by date", "description": "Godown stock, a ledger under Stock-in-Hand in a company that does not value its stock items: its closing stock as a date and a value for each month end, then a blank row; clearing both cells of a row removes it."},
+{"id": "masters.ledger-closing-stock-error", "kind": "error", "hash": "screen=masters&state=ledger-closing-stock-error", "title": "Masters, closing stock date twice", "description": "Godown stock with 30-04-2026 typed on two rows: Save is refused and names the date, as it does for a date before the books begin or a value that is not an amount."},
 {"id": "sales-invoice.price-level", "kind": "happy", "hash": "screen=sales-invoice&state=price-level", "title": "Sales invoice, with a price level", "description": "Kisan Seva Kendra's level Dealer comes from its ledger: the sprayer's rate and discount come from the Dealer price list for 12 nos, the nozzle set's from its standard selling price."},
 {"id": "masters.party-ecommerce-operator", "kind": "happy", "hash": "screen=masters&state=party-ecommerce-operator", "title": "Masters, an e-commerce operator", "description": "Bazaar Online altered: E-commerce operator GSTIN holds the registration it collects tax at source under; blank means the party is not an operator, and clearing it takes the mark off."},
 {"id": "sales-invoice.ecommerce-52", "kind": "happy", "hash": "screen=sales-invoice&state=ecommerce-52", "title": "Sales invoice, through an operator, section 52", "description": "E-commerce operator Bazaar Online with the tax collected at source by it and paid by the seller: the invoice stays in GSTR-1 Table 7 or 4 and in GSTR-3B 3.1(a), and Table 14(a) lists it by operator."},
@@ -4887,6 +4889,20 @@ SCREENS.masters={title:'Masters',default:'ledgers',
       <tr><td><input value="01-11-2026" aria-label="Applicable From"></td><td><input class="num" value="505.00" aria-label="Rate"></td></tr>
       <tr><td><input id="ml-sp-next" value="" aria-label="Applicable From"></td><td><input class="num" value="" aria-label="Rate"></td></tr></tbody></table></div>
     <div class="vfoot"><div class="meta">A blank row is left out. Two rates for one date, or a rate below zero, are refused when saved.</div><div class="actions" style="justify-content:flex-end"><button class="btn" data-go="${hashFor('masters','items')}">Cancel ${kb('Esc')}</button><button class="btn primary">${ic('save')}Save ${kb('Ctrl+A')}</button></div></div></div>`}
+  /* Round s100: closing stock entered by hand. Stock Items - FAQ (help.tallysolutions.com/stock-items-faq/, read 2026-12-20): with
+     Integrate Accounts with Inventory off, the ledger's closing stock is entered in its alteration screen as "the closing date and
+     amount", "different dates and their closing stock values". The page does not say what a report shows for a date with no entry,
+     so the reports refuse it and name the ledger and the date. The rows show only for a ledger under Stock-in-Hand. */
+  if(st==='ledger-closing-stock'||st==='ledger-closing-stock-error'){const bad=st==='ledger-closing-stock-error';
+   const rows=[['30-04-2026','40,000.00'],['31-05-2026','45,000.00'],[bad?'30-04-2026':'','']];
+   return head+`<div class="card vsheet" style="max-width:880px"><div class="vhead">
+    <div class="fld span2"><label>Name</label><input value="Godown stock"></div><div class="fld"><label>Alias</label><input value=""></div><div class="fld"><label>Under</label><div class="ro">Stock-in-Hand</div></div>
+    <div class="fld"><label>Balance</label><div class="ro">${inr(R(50000))} Dr</div></div></div>
+    <div style="padding:0 16px 14px"><h3 style="margin:0 0 2px">Closing stock</h3><p class="meta" style="margin:0 0 6px">The value of the stock at the end of each date. Clear both cells of a row to remove it.</p>
+     <table class="t" style="max-width:420px"><thead><tr><th>Date</th><th class="num">Value of stock</th></tr></thead><tbody>
+      ${rows.map((r,i)=>`<tr><td><input ${bad&&i===2?'id="ml-cs-next" class="invalid" aria-invalid="true" aria-describedby="ml-cs-err" ':''}value="${r[0]}" aria-label="Date"></td><td><input class="num" value="${r[1]}" aria-label="Value of stock"></td></tr>`).join('')}</tbody></table>
+     ${bad?`<span class="err" id="ml-cs-err" role="alert">${ic('x')}30-04-2026 is entered twice; keep one value for a date</span>`:''}</div>
+    <div class="vfoot"><div class="meta">A report for a date with no value is refused and names the date to enter.</div><div class="actions" style="justify-content:flex-end"><button class="btn" data-go="${hashFor('masters','ledgers')}">Cancel ${kb('Esc')}</button><button class="btn primary" ${bad?'disabled':''}>${ic('save')}Save ${kb('Ctrl+A')}</button></div></div></div>`}
   if(st==='ledger-detail'){const L=LED.sgt;const g=gstinCheck(L.gstin);const bills=openBills().filter(x=>x.led==='sgt');
    return head+`<div class="grid g-main"><div class="card vsheet"><div class="vhead">
     <div class="fld span2"><label>Name</label><input value="${esc(L.name)}"></div><div class="fld"><label>Alias</label><input value="${L.alias}"></div><div class="fld"><label>Under</label><input value="Sundry debtors"></div>
@@ -4915,6 +4931,7 @@ SCREENS.masters={title:'Masters',default:'ledgers',
   if(st==='voucher-type-create'){const g=$('#ml-vt-name');g&&g.focus()}
   if(st==='voucher-type-manual'){const g=$('#ml-vt-method');g&&g.focus()}
   if(st==='item-standard-price'){const g=$('#ml-sp-next');g&&g.focus()}
+  if(st==='ledger-closing-stock-error'){const g=$('#ml-cs-next');g&&g.focus()}
   if(st==='export-sales-ledger'||st==='deemed-export-sales-ledger'||st==='overseas-party'||st==='rcm-service-ledger'){const g=$(st==='overseas-party'?'#ml-country':st==='rcm-service-ledger'?'#ml-rcm':'#ml-nature');g&&g.focus()}},
  key(k,e,st){
   if(k==='Alt+C'){go(hashFor('masters','create-ledger'),'screen-push');return true}
@@ -4930,7 +4947,7 @@ SCREENS.masters={title:'Masters',default:'ledgers',
   if(isTyping()&&k==='ArrowDown'){document.activeElement.blur();listMove('#ml',0);return true}
   return listKeys('#ml',k)},
  back(st){return ['ledgers'].includes(st)?hashFor('home'):hashFor('masters','ledgers')},
- keys(st){return st==='voucher-type-alter'||st==='voucher-type-create'||st==='voucher-type-manual'?[['','Voucher type'],['Enter','Next field'],['Ctrl+A','Save'],['Esc','Back']]:st==='item-standard-price'?[['','Stock item'],['Enter','Next field'],['Ctrl+A','Save'],['Esc','Back']]:['create-ledger','gstin-error','uin-party','uin-error','ledger-detail','party-price-level','party-ecommerce-operator','export-sales-ledger','deemed-export-sales-ledger','overseas-party','rcm-service-ledger'].includes(st)?[['','Ledger'],['Enter','Next field'],['Ctrl+A','Save'],['Esc','Back']]:st==='suggested-ledger'?[['','Suggested ledger'],['Ctrl+A','Create'],['Enter','Edit'],['Alt+D','Reject'],['Esc','Back']]:[['','Masters'],['J / K','Move'],['Enter','Open'],['Alt+C','Create'],['Ctrl+Enter','Alter'],['Esc','Back']]}
+ keys(st){return st==='voucher-type-alter'||st==='voucher-type-create'||st==='voucher-type-manual'?[['','Voucher type'],['Enter','Next field'],['Ctrl+A','Save'],['Esc','Back']]:st==='item-standard-price'?[['','Stock item'],['Enter','Next field'],['Ctrl+A','Save'],['Esc','Back']]:['create-ledger','gstin-error','ledger-closing-stock','ledger-closing-stock-error','uin-party','uin-error','ledger-detail','party-price-level','party-ecommerce-operator','export-sales-ledger','deemed-export-sales-ledger','overseas-party','rcm-service-ledger'].includes(st)?[['','Ledger'],['Enter','Next field'],['Ctrl+A','Save'],['Esc','Back']]:st==='suggested-ledger'?[['','Suggested ledger'],['Ctrl+A','Create'],['Enter','Edit'],['Alt+D','Reject'],['Esc','Back']]:[['','Masters'],['J / K','Move'],['Enter','Open'],['Alt+C','Create'],['Ctrl+Enter','Alter'],['Esc','Back']]}
 };
 
 /* ---------- keyboard map ---------- */

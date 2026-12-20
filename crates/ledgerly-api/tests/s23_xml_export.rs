@@ -110,6 +110,7 @@ fn ledger(id: LedgerId, name: &str, group: GroupId, opening: SignedAmount) -> Le
         gst: None,
         reserved: None,
         tally: None,
+        closing_values: Vec::new(),
     }
 }
 

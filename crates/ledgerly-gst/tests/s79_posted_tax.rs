@@ -45,6 +45,7 @@ fn ledger(id: LedgerId, name: &str, kind: Option<TaxLedgerKind>) -> Ledger {
         gst: None,
         reserved: None,
         tally: None,
+        closing_values: Vec::new(),
     }
 }
 

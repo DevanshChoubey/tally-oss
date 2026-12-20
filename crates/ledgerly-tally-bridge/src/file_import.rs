@@ -86,6 +86,10 @@ pub enum MasterBehaviour {
 
 /// The change one master asks for.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[allow(
+    clippy::large_enum_variant,
+    reason = "a step lives only while one import runs"
+)]
 pub enum MasterStep {
     /// Create this group (its id is 0: the facade numbers it).
     CreateGroup(Group),
@@ -759,6 +763,7 @@ fn ledger_step(
                 gst,
                 reserved: None,
                 tally: tally_ref(m.guid.as_deref(), m.alter_id),
+                closing_values: Vec::new(),
             }),
             dropped: notes,
         });

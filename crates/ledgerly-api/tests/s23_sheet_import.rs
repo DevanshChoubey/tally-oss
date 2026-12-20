@@ -214,6 +214,7 @@ fn add_parties(api: &mut Api) {
         gst: None,
         reserved: None,
         tally: None,
+        closing_values: Vec::new(),
     };
     ok(api.execute(Command::CreateLedger(asha.clone())));
     "Sales".clone_into(&mut asha.name);

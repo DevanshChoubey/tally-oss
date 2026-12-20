@@ -88,6 +88,7 @@ fn ledger(id: LedgerId, name: &str, kind: ReservedGroup, bank: Option<BankDetail
         gst: None,
         reserved: None,
         tally: None,
+        closing_values: Vec::new(),
     }
 }
 

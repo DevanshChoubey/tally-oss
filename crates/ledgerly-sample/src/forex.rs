@@ -115,6 +115,7 @@ fn new_ledger(name: &str, group: ReservedGroup, bill_wise: bool) -> Result<Ledge
         gst: None,
         reserved: None,
         tally: None,
+        closing_values: Vec::new(),
     })
 }
 

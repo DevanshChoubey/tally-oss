@@ -120,6 +120,7 @@ fn a_company_that_holds_data_is_refused_with_the_reason_shown() {
         gst: None,
         reserved: None,
         tally: None,
+        closing_values: Vec::new(),
     };
     match api.execute(Command::CreateLedger(ledger)) {
         Ok(Outcome::Value(_)) => {}

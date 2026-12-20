@@ -64,6 +64,7 @@ impl Api {
             gst: None,
             reserved: None,
             tally: None,
+            closing_values: Vec::new(),
         };
         let cmd = command::assign_ids(Command::CreateLedger(new), &books)?;
         let Command::CreateLedger(new) = &cmd else {

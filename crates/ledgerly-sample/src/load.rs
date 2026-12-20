@@ -398,6 +398,7 @@ fn ledger(l: &LedgerSeed, id: LedgerId) -> Result<Ledger, SampleError> {
             }
         },
         tally: None,
+        closing_values: Vec::new(),
     })
 }
 

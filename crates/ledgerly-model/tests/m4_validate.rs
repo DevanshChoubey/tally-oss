@@ -67,6 +67,7 @@ mod tests {
             gst: None,
             reserved: None,
             tally: None,
+            closing_values: Vec::new(),
         }
     }
 

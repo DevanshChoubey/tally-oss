@@ -154,6 +154,7 @@ fn party_ledger(registration: RegistrationType, gstin: Option<&str>, name: &str)
         gst: None,
         reserved: None,
         tally: None,
+        closing_values: Vec::new(),
     }
 }
 

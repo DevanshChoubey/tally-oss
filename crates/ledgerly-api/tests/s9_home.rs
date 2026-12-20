@@ -93,6 +93,7 @@ fn ledger(
         gst: None,
         reserved: None,
         tally: None,
+        closing_values: Vec::new(),
     }
 }
 

@@ -248,7 +248,66 @@ fn check_ledger_shape(l: &Ledger, books: &Books) -> Result<(), EngineError> {
             what: format!("ledger '{name}'"),
         });
     }
+    check_closing_values(l, books)
+}
+
+/// Checks the closing stock entered by hand on a ledger (round s100): only under Stock-in-Hand,
+/// only while the company does not value its stock items (the items' value would be counted a
+/// second time), each date once, on or after the day the books begin, and never negative.
+fn check_closing_values(l: &Ledger, books: &Books) -> Result<(), EngineError> {
+    if l.closing_values.is_empty() {
+        return Ok(());
+    }
+    if !books.masters.under_stock_in_hand(l.group) {
+        return Err(invalid(
+            "closing stock",
+            format!(
+                "ledger '{}' is not under Stock-in-Hand; clear its closing values or move it back",
+                l.name
+            ),
+        ));
+    }
+    if books.company.features.inventory {
+        return Err(invalid(
+            "closing stock",
+            "the company values its stock items, so closing stock is not entered by hand; clear the closing values",
+        ));
+    }
+    let mut last = None;
+    for value in &l.closing_values {
+        if value.date < books.company.books_begin {
+            return Err(invalid(
+                "closing stock",
+                format!(
+                    "{} is before the books begin on {}; enter a later date",
+                    value.date, books.company.books_begin
+                ),
+            ));
+        }
+        if value.amount.is_negative() {
+            return Err(invalid(
+                "closing stock",
+                format!(
+                    "the value for {} is negative; enter zero or more",
+                    value.date
+                ),
+            ));
+        }
+        if last.is_some_and(|d| d >= value.date) {
+            return Err(invalid(
+                "closing stock",
+                format!("{} is entered twice; keep one value for a date", value.date),
+            ));
+        }
+        last = Some(value.date);
+    }
     Ok(())
+}
+
+/// Puts the closing values in date order, so a caller may list them in any order.
+fn sorted(mut l: Ledger) -> Ledger {
+    l.closing_values.sort_by_key(|v| v.date);
+    l
 }
 
 /// Create a ledger.
@@ -260,6 +319,7 @@ fn check_ledger_shape(l: &Ledger, books: &Books) -> Result<(), EngineError> {
 /// [`EngineError::NotFound`] when the group does not exist; [`EngineError::Invalid`] for an empty
 /// name or a negative opening amount.
 pub fn create_ledger(l: Ledger, books: &Books) -> Result<Outcome<Vec<Event>>, EngineError> {
+    let l = sorted(l);
     if books.masters.ledgers.contains_key(&l.id) {
         return Err(EngineError::Duplicate {
             what: format!("ledger id {}", l.id.0),
@@ -299,6 +359,7 @@ fn has_bills_on(v: &Voucher, ledger: LedgerId) -> bool {
 /// name clash; [`EngineError::Invalid`] for an empty name, a negative opening amount, a changed
 /// reserved marker, or turning bill-wise tracking off while vouchers hold bill allocations on it.
 pub fn alter_ledger(l: Ledger, books: &Books) -> Result<Outcome<Vec<Event>>, EngineError> {
+    let l = sorted(l);
     let Some(before) = books.masters.ledgers.get(&l.id) else {
         return Err(EngineError::NotFound {
             what: format!("ledger id {}", l.id.0),

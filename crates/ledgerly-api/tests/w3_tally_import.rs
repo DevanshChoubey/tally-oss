@@ -339,6 +339,7 @@ fn a_company_with_a_ledger_is_refused_before_tally_is_contacted() {
         gst: None,
         reserved: None,
         tally: None,
+        closing_values: Vec::new(),
     };
     api.execute(Command::CreateLedger(cash)).unwrap();
 

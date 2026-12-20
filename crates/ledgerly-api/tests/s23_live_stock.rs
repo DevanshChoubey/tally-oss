@@ -676,6 +676,7 @@ fn what_the_export_no_longer_holds_is_kept_with_a_warning_and_local_masters_stay
         gst: None,
         reserved: None,
         tally: None,
+        closing_values: Vec::new(),
     };
     match api.execute(Command::CreateLedger(local)).unwrap() {
         Outcome::Value(_) => {}
