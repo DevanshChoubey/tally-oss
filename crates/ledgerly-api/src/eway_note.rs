@@ -82,6 +82,21 @@ struct Posted {
     any: bool,
 }
 
+/// The refusal of a line on a tax ledger an e-way bill has no place for.
+fn tax_not_carried(who: &str, ledger: &str) -> String {
+    format!(
+        "{who} posts to {ledger}, which its e-way bill does not carry; take that line off the note"
+    )
+}
+
+/// The refusal of a note to a party no source read covers.
+fn party_not_covered(who: &str, label: &str, kind: &str) -> String {
+    format!(
+        "{who}: {label} is {kind}, and no source read says how a delivery note's e-way bill goes \
+         to such a party, so none is made"
+    )
+}
+
 /// The tax the note's ledger lines post: each line on a GST ledger must be a credit (a supply by
 /// the company), and only CGST, SGST and IGST are read. Another kind of tax ledger is refused.
 fn posted_tax(books: &Books, v: &Voucher, who: &str) -> Result<Posted, String> {
@@ -104,17 +119,11 @@ fn posted_tax(books: &Books, v: &Voucher, who: &str) -> Result<Posted, String> {
             TaxLedgerKind::Cgst => &mut posted.cgst,
             TaxLedgerKind::Sgst => &mut posted.sgst,
             TaxLedgerKind::Igst => &mut posted.igst,
-            TaxLedgerKind::Utgst
-            | TaxLedgerKind::Cess
-            | TaxLedgerKind::Tds
-            | TaxLedgerKind::Tcs
-            | TaxLedgerKind::Other => {
-                return Err(format!(
-                    "{who} posts to a {:?} tax ledger, which its e-way bill does not carry; \
-                     take that line off the note",
-                    tax.kind
-                ));
-            }
+            TaxLedgerKind::Utgst => return Err(tax_not_carried(who, "a UTGST ledger")),
+            TaxLedgerKind::Cess => return Err(tax_not_carried(who, "a cess ledger")),
+            TaxLedgerKind::Tds => return Err(tax_not_carried(who, "a TDS ledger")),
+            TaxLedgerKind::Tcs => return Err(tax_not_carried(who, "a TCS ledger")),
+            TaxLedgerKind::Other => return Err(tax_not_carried(who, "another duty ledger")),
         };
         if line.amount.side != DrCr::Cr {
             return Err(format!(
@@ -186,15 +195,17 @@ fn note_parties(books: &Books, v: &Voucher, who: &str) -> Result<(EInvParty, EIn
                 .ok_or_else(|| format!("{who}: {label} has no State; add it"))?;
             party_block(&label, party.name.clone(), None, state, &details.address)
         }
-        RegistrationType::Composition
-        | RegistrationType::Sez
-        | RegistrationType::Uin
-        | RegistrationType::Overseas => {
-            return Err(format!(
-                "{who}: {label} is {:?}, and no source read says how a delivery note's e-way \
-                 bill goes to such a party, so none is made",
-                details.registration
-            ));
+        RegistrationType::Composition => {
+            return Err(party_not_covered(who, &label, "a composition taxpayer"));
+        }
+        RegistrationType::Sez => {
+            return Err(party_not_covered(who, &label, "an SEZ unit or developer"));
+        }
+        RegistrationType::Uin => {
+            return Err(party_not_covered(who, &label, "a UIN holder"));
+        }
+        RegistrationType::Overseas => {
+            return Err(party_not_covered(who, &label, "outside India"));
         }
     };
     Ok((seller, block.map_err(|e| format!("{who}: {e}"))?))
@@ -266,15 +277,15 @@ fn taxed_items(
         Outcome::Value(b) => b,
         Outcome::Unsupported(u) => return Err(format!("{who}: {}", u.reason)),
     };
-    let follows_states = match breakup.heads {
-        TaxHeads::Igst => !same_state,
-        TaxHeads::CgstSgst | TaxHeads::CgstUtgst => same_state,
+    let (follows_states, named) = match breakup.heads {
+        TaxHeads::Igst => (!same_state, "IGST"),
+        TaxHeads::CgstSgst => (same_state, "CGST and SGST"),
+        TaxHeads::CgstUtgst => (same_state, "CGST and UTGST"),
     };
     if !follows_states {
         return Err(format!(
-            "{who}: its place of supply gives {:?}, but the e-way bill goes between the States of \
-             the company and the party; correct the place of supply",
-            breakup.heads
+            "{who}: its place of supply gives {named}, but the e-way bill goes between the States \
+             of the company and the party; correct the place of supply"
         ));
     }
     let items = items_of(books, v, &breakup).map_err(|e| format!("{who}: {e}"))?;

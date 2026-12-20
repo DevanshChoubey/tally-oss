@@ -93,11 +93,11 @@ fn tax_of(api: &Api, name: &str) -> Option<TaxDetails> {
     ledger(api, name).tax
 }
 
-fn typed(kind: TaxLedgerKind) -> Option<TaxDetails> {
-    Some(TaxDetails {
+fn typed(kind: TaxLedgerKind) -> TaxDetails {
+    TaxDetails {
         kind,
         rate_percent: None,
-    })
+    }
 }
 
 fn envelope(messages: &str) -> String {
@@ -164,8 +164,8 @@ fn each_ledger_kind_of_the_file_import_keeps_what_the_sources_name() {
     assert_eq!((s.created, s.errors), (3, 0), "{s}");
     // derived: `TAXTYPE` TDS and TCS are the types of duty; an expense ledger has no type of duty,
     // so it stays without one.
-    assert_eq!(tax_of(&api, "TDS Payable"), typed(TaxLedgerKind::Tds));
-    assert_eq!(tax_of(&api, "TCS Payable"), typed(TaxLedgerKind::Tcs));
+    assert_eq!(tax_of(&api, "TDS Payable"), Some(typed(TaxLedgerKind::Tds)));
+    assert_eq!(tax_of(&api, "TCS Payable"), Some(typed(TaxLedgerKind::Tcs)));
     assert_eq!(tax_of(&api, "Professional Charges"), None);
     // The nature and role are not imported, and each note says what to set.
     let tds = notes(&s, "TDS Payable");
@@ -200,7 +200,7 @@ fn an_unknown_nature_is_named_and_the_type_is_still_imported() {
     // derived: no nature is read from the file, whatever its value, so an unknown one is only
     // named; the type of duty does not depend on it.
     assert_eq!((s.created, s.errors), (1, 0), "{s}");
-    assert_eq!(tax_of(&api, "TDS Odd"), typed(TaxLedgerKind::Tds));
+    assert_eq!(tax_of(&api, "TDS Odd"), Some(typed(TaxLedgerKind::Tds)));
     let n = notes(&s, "TDS Odd");
     assert!(n.iter().any(|t| t.contains("'No Such Nature'")), "{n:?}");
 }
@@ -256,7 +256,7 @@ fn a_missing_flag_says_nothing_and_a_rate_on_a_tds_ledger_is_not_kept() {
     // its nature, so the 5 in the file is named and not kept.
     assert_eq!(notes(&s, "Rent Paid"), Vec::<String>::new());
     assert_eq!(notes(&s, "Travel"), Vec::<String>::new());
-    assert_eq!(tax_of(&api, "TDS Rated"), typed(TaxLedgerKind::Tds));
+    assert_eq!(tax_of(&api, "TDS Rated"), Some(typed(TaxLedgerKind::Tds)));
     let n = notes(&s, "TDS Rated");
     assert!(n.iter().any(|t| t.contains("'5'")), "{n:?}");
 }
@@ -287,8 +287,8 @@ fn modify_sets_a_missing_type_and_keeps_one_the_books_hold() {
     assert_eq!(s.errors, 0, "{s}");
     // derived: A had no type, so the file's is set; B was TCS here, so it is kept and the
     // difference is named.
-    assert_eq!(tax_of(&api, "TDS A"), typed(TaxLedgerKind::Tds));
-    assert_eq!(tax_of(&api, "TDS B"), typed(TaxLedgerKind::Tcs));
+    assert_eq!(tax_of(&api, "TDS A"), Some(typed(TaxLedgerKind::Tds)));
+    assert_eq!(tax_of(&api, "TDS B"), Some(typed(TaxLedgerKind::Tcs)));
     let n = notes(&s, "TDS B");
     assert!(n.iter().any(|t| t.contains("differs")), "{n:?}");
 }
@@ -356,8 +356,8 @@ fn the_live_pull_keeps_the_type_of_duty_and_names_what_is_not_imported() {
     };
     let summary = committed(api.import_tally_with(&export, "Test Traders", &CancelToken::new()));
     // derived: as the file import; the pull's warnings name the ledger and the value.
-    assert_eq!(tax_of(&api, "TDS Payable"), typed(TaxLedgerKind::Tds));
-    assert_eq!(tax_of(&api, "TCS Payable"), typed(TaxLedgerKind::Tcs));
+    assert_eq!(tax_of(&api, "TDS Payable"), Some(typed(TaxLedgerKind::Tds)));
+    assert_eq!(tax_of(&api, "TCS Payable"), Some(typed(TaxLedgerKind::Tcs)));
     assert!(
         summary
             .warnings
@@ -369,7 +369,7 @@ fn the_live_pull_keeps_the_type_of_duty_and_names_what_is_not_imported() {
 }
 
 #[test]
-fn a_pull_again_takes_a_missing_type_and_keeps_one_the_books_hold() {
+fn a_pull_again_takes_a_missing_type() {
     let (_dir, mut api) = setup();
     let first = Fake {
         ledgers: pulled_duty("Duty One", "l-1", 11, ""),
@@ -381,11 +381,22 @@ fn a_pull_again_takes_a_missing_type_and_keeps_one_the_books_hold() {
         ledgers: pulled_duty("Duty One", "l-1", 12, "<TAXTYPE>TDS</TAXTYPE>"),
     };
     committed(api.repull_tally_with(&second, "Test Traders", &CancelToken::new()));
-    assert_eq!(tax_of(&api, "Duty One"), typed(TaxLedgerKind::Tds));
+    assert_eq!(tax_of(&api, "Duty One"), Some(typed(TaxLedgerKind::Tds)));
+}
+
+// A test of its own: a pull again takes a backup named by the second, and the clock here is fixed.
+#[test]
+fn a_pull_again_keeps_the_type_the_books_hold() {
+    let (_dir, mut api) = setup();
+    let first = Fake {
+        ledgers: pulled_duty("Duty One", "l-1", 12, "<TAXTYPE>TDS</TAXTYPE>"),
+    };
+    committed(api.import_tally_with(&first, "Test Traders", &CancelToken::new()));
+    assert_eq!(tax_of(&api, "Duty One"), Some(typed(TaxLedgerKind::Tds)));
     // derived: the books hold TDS, so an export that says TCS does not change it.
-    let third = Fake {
+    let second = Fake {
         ledgers: pulled_duty("Duty One", "l-1", 13, "<TAXTYPE>TCS</TAXTYPE>"),
     };
-    committed(api.repull_tally_with(&third, "Test Traders", &CancelToken::new()));
-    assert_eq!(tax_of(&api, "Duty One"), typed(TaxLedgerKind::Tds));
+    committed(api.repull_tally_with(&second, "Test Traders", &CancelToken::new()));
+    assert_eq!(tax_of(&api, "Duty One"), Some(typed(TaxLedgerKind::Tds)));
 }

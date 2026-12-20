@@ -196,7 +196,7 @@ pub struct MasterColumns {
 
 /// The GST detail columns of a masters sheet (round s80). The help pages read (see the module
 /// docs) name no GST column of a masters template, so the names a template gives are the
-/// sheet's own; the values are ours and are spelled out in [`plan_masters`]' checks.
+/// sheet's own; the values are ours and are spelled out in the checks of `plan_masters`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LedgerGstColumns {
     /// Taxability: `Taxable`, `Exempt`, `Nil Rated` or `Non-GST`. A blank cell means the row has

@@ -81,7 +81,8 @@ fn movement(sub_supply: SubSupplyType) -> NoteMovement {
 fn unsupported<T: std::fmt::Debug>(out: Result<Outcome<T>, ApiError>) -> String {
     match out {
         Ok(Outcome::Unsupported(u)) => u.reason,
-        other => panic!("expected Unsupported, got {other:?}"),
+        Ok(Outcome::Value(v)) => panic!("expected Unsupported, got {v:?}"),
+        Err(e) => panic!("expected Unsupported, got {e}"),
     }
 }
 
@@ -154,10 +155,12 @@ fn note(to: LedgerId, pos: Option<u8>, tax: &[(LedgerId, i64)]) -> Voucher {
     v
 }
 
-/// Posts `v` under a fresh number and returns its id and the number.
+/// Posts `v` under a fresh id and number (the fixture's vouchers all have id 1) and returns both.
 fn post(api: &mut Api, mut v: Voucher) -> (VoucherId, String) {
     static NEXT: AtomicU32 = AtomicU32::new(1);
-    let number = format!("DN/{:04}", NEXT.fetch_add(1, Ordering::Relaxed));
+    let n = NEXT.fetch_add(1, Ordering::Relaxed);
+    v.id = VoucherId(100 + u64::from(n));
+    let number = format!("DN/{n:04}");
     v.number = Some(number.clone().into());
     let posted = ok(api.execute(Command::PostVoucher(v))).posted.unwrap();
     (posted.id, number)
