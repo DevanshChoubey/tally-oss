@@ -174,7 +174,7 @@ pub struct LedgerDraft {
 /// One closing stock row as typed: the date and the value of the stock at its end.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct ClosingRow {
-    /// The date, as typed (day-month or day-month-year).
+    /// The date, as typed, with its year (day-month-year).
     pub date: String,
     /// The value in rupees, for example `12,34,567.00`.
     pub value: String,
@@ -980,7 +980,7 @@ fn build_ledger(
 }
 
 /// The closing stock rows as the ledger holds them, in the order typed. A row with both cells blank
-/// is left out. Half a row, a date that cannot be read, an amount that cannot be read, a date
+/// is left out. Half a row, a date that cannot be read or has no year, an amount that cannot be read, a date
 /// before the books begin and a date typed twice are refused here, naming the row.
 fn build_closing(d: &LedgerDraft, books: &Books) -> Result<Vec<ClosingValue>, MasterError> {
     const FIELD: &str = "Closing stock";
@@ -997,6 +997,13 @@ fn build_closing(d: &LedgerDraft, books: &Books) -> Result<Vec<ClosingValue>, Ma
         }
         if amount.is_empty() {
             return Err(invalid(FIELD, format!("the row for {typed} has no value")));
+        }
+        // The rows run over many years, so a day and month alone would be put in the first one.
+        if typed.split(['-', '/']).count() == 2 {
+            return Err(invalid(
+                FIELD,
+                format!("{typed} has no year; enter the date with its year"),
+            ));
         }
         let date = crate::screens::voucher_entry::parse_entry_date(typed, fy)
             .map_err(|e| invalid(FIELD, e.to_string()))?;

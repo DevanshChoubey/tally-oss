@@ -1087,7 +1087,9 @@ fn draw_closing_rows(ui: &mut Ui, masters: &Masters, d: &mut LedgerDraft) {
         .ctx()
         .data(|x| x.get_temp::<bool>(closing_key()))
         .unwrap_or(false);
-    if !allowed || !masters.under_stock_in_hand(d.group) {
+    // Rows already entered stay in view when the ledger is moved or the company starts to value
+    // its stock items: the engine then asks for them to be cleared, which needs the rows.
+    if d.closing.is_empty() && !(allowed && masters.under_stock_in_hand(d.group)) {
         return;
     }
     let title = crate::i18n::t("masters.field.closing_stock");

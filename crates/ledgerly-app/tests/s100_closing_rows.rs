@@ -219,3 +219,28 @@ fn a_row_with_both_cells_cleared_is_left_out() {
     };
     assert_eq!(ledger.closing_values, Vec::new());
 }
+
+#[test]
+fn a_date_typed_without_its_year_is_refused() {
+    // derived: the rows run over many years, so 30-04 alone does not say which 30 April.
+    let short = built_with(vec![row("30-04", "10")]);
+    assert!(
+        short.as_ref().is_err_and(|e| e.contains("year")),
+        "{short:?}"
+    );
+}
+
+#[test]
+fn values_already_entered_stay_in_view_where_they_must_be_cleared() {
+    // derived: a company that values its stock items is offered no rows, but one value entered
+    // before is shown (two fields) with the blank spare row (two fields), so it can be cleared.
+    let (ctx, mut screen, mut app) = open_form(true);
+    let before = line_ids(&ctx).len();
+    set_group(&mut screen, Some(STOCK_GROUP));
+    let Some(MasterDraft::Ledger(draft)) = screen.draft_mut() else {
+        panic!("a ledger form is open");
+    };
+    draft.closing = vec![row("30-04-2026", "10")];
+    frame(&ctx, &mut screen, &mut app, RawInput::default());
+    assert_eq!(line_ids(&ctx).len(), before + 4);
+}
