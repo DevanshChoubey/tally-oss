@@ -342,8 +342,15 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   not raised or paid twice; 3B still reads the tax owed from the purchases.
 - **NOT BUILT** the liability journal of a month whose reverse-charge credit is partly blocked: the
   pages read give no ledger or side for the blocked part, so the card refuses the month and says so.
-- **FIX** the liability journal when a head has several tax ledgers (separate input and output
-  ledgers): the card refuses instead of asking which ledger takes each side.
+- Built in s77: a company with several tax ledgers for a head (input and output ledgers, or one per
+  rate). The product has the user select the tax ledgers on each voucher
+  (help.tallysolutions.com/tally-prime/gst-regular-sales/gst-sales-tally/ and
+  .../gst-purchase/gst-purchases-tally/, read 2026-12-20) and the pages read say nothing of filling
+  them in, so the invoice and the two reverse-charge cards ask, for each head and rate that several
+  ledgers fit, and never guess from a name. One ledger for a head is used as before.
+- **FIX** an imported tax ledger has no head: the XML import and the live pull bring "Input CGST" in
+  as a plain ledger (`mapping.rs`, `file_import.rs`), so its GST type must be set by hand before an
+  invoice can use it.
 - **NOT BUILT** a dated history of the item's or ledger's reverse-charge flag (whether the
   product dates it, as it dates GST rate details, was not read): a change applies to every
   purchase entered after it, and a saved purchase keeps the mark it was saved with.

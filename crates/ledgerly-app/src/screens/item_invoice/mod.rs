@@ -1226,12 +1226,9 @@ impl ItemInvoiceScreen {
             .or_else(|_| self.draft.build_partial(masters, self.fy))
             .ok()?;
         let bills = self.draft.party_bills(masters).ok()?;
-        let answered = self
-            .answer
-            .as_ref()
-            .is_some_and(|(v, _)| {
-                *v == voucher && self.answer_bills == bills && self.answer_picks == self.tax_picks
-            });
+        let answered = self.answer.as_ref().is_some_and(|(v, _)| {
+            *v == voucher && self.answer_bills == bills && self.answer_picks == self.tax_picks
+        });
         let asked = self.requested.as_ref() == Some(&voucher)
             && self.requested_bills == bills
             && self.requested_picks == self.tax_picks;

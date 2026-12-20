@@ -170,10 +170,6 @@ pub fn saved_tax_picks(masters: &Masters, v: &Voucher) -> TaxLedgerPicks {
         else {
             continue;
         };
-        let rates: Vec<Decimal> = match tax.rate_percent {
-            Some(r) => vec![r.0],
-            None => Vec::new(),
-        };
         let rivals = ledgers
             .iter()
             .filter(|l| l.kind == tax.kind && l.id != line.ledger)
@@ -181,10 +177,8 @@ pub fn saved_tax_picks(masters: &Masters, v: &Voucher) -> TaxLedgerPicks {
         if rivals == 0 {
             continue;
         }
-        match rates.first() {
-            Some(rate) => picks = picks.with(tax.kind, Some(*rate), Some(line.ledger)),
-            None => picks = picks.with(tax.kind, None, Some(line.ledger)),
-        }
+        let percent = tax.rate_percent.map(|rate| rate.0);
+        picks = picks.with(tax.kind, percent, Some(line.ledger));
     }
     picks
 }

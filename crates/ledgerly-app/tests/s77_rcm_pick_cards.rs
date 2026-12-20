@@ -22,7 +22,7 @@ use egui::{Event, Key, Modifiers, Pos2, RawInput, Shape};
 use ledgerly_api::{Api, Command};
 use ledgerly_app::screens::voucher_entry::VoucherEntryScreen;
 use ledgerly_app::worker::ApiWorker;
-use ledgerly_app::{AppCtx, ScreenAction};
+use ledgerly_app::{AppCtx, Screen, ScreenAction};
 use ledgerly_core::{
     Clock, Decimal, FinancialYear, Hsn, LedgerId, Outcome, Paise, Rate, SignedAmount, StateCode,
     VoucherId,

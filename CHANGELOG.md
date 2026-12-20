@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Separate input and output tax ledgers** (round s77): an invoice asks which ledger takes each
+  tax when the company keeps several, such as Input CGST and Output CGST or one per rate, and an
+  altered invoice keeps the ledgers it was saved with. Such invoices were refused before.
 - **Reverse-charge tax in the books** (round s76): Alt+J on a new journal shows the month's
   reverse-charge tax and fills the entry that raises it with its input credit; Ctrl+F on a new
   payment shows what is still due and fills its payment. A month is not raised or paid twice.
