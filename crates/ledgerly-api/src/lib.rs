@@ -61,6 +61,7 @@ mod prices;
 mod print;
 mod rcm_documents;
 mod rcm_issued;
+mod rcm_journal;
 mod received_in;
 mod recon;
 mod records_about;
@@ -175,6 +176,7 @@ pub use ledgerly_stock::prices::{ListedPrice, PriceSource};
 pub use ledgerly_stock::tracking::{Pending as TrackingPending, TrackingSide};
 pub use password::Password;
 pub use rcm_issued::{RcmCardStatus, RcmDocKind, RcmDocStatus, RcmIssued, RcmPaymentStatus};
+pub use rcm_journal::{RCM_ADJUSTMENT_KEY, RCM_PAYMENT_KEY, RcmJournal};
 pub use recon::{Gstr2bReconciliation, Gstr2bRow};
 pub use users::{ADMINISTRATOR, UserAccount};
 // Report types the app names when it builds and reads reports (card W7). The app depends on this
