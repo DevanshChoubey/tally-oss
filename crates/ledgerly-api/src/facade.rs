@@ -322,21 +322,42 @@ impl Api {
     /// As [`Api::execute`].
     pub(crate) fn execute_with(
         &mut self,
-        mut cmd: Command,
+        cmd: Command,
         shown: Option<&str>,
         extra: impl Fn(&[Event]) -> Vec<Event>,
     ) -> Result<Outcome<CommandResult>, ApiError> {
         if matches!(self.cache, Cache::Stale) {
             self.reload()?;
         }
+        let planned = move |api: &Api| api.plan(cmd.clone());
+        Ok(match self.commit_planned(shown, extra, planned)? {
+            Outcome::Value(Committed::Nothing) => Outcome::Value(CommandResult::unchanged()),
+            Outcome::Value(Committed::Saved(events, receipt)) => {
+                Outcome::Value(CommandResult::committed(&events, receipt))
+            }
+            Outcome::Unsupported(unsupported) => Outcome::Unsupported(unsupported),
+        })
+    }
+
+    /// Works the events out with `planned`, commits them in one transaction and, when another
+    /// writer was first, works them out again on the newest books (round s104: the loop of
+    /// [`Api::execute_with`], for callers that plan more than one command).
+    ///
+    /// # Errors
+    /// As [`Api::execute`].
+    pub(crate) fn commit_planned(
+        &mut self,
+        shown: Option<&str>,
+        extra: impl Fn(&[Event]) -> Vec<Event>,
+        planned: impl Fn(&Api) -> Result<Outcome<Vec<Event>>, ApiError>,
+    ) -> Result<Outcome<Committed>, ApiError> {
         loop {
-            let again = cmd.clone();
-            let mut events = match self.plan(cmd)? {
+            let mut events = match planned(self)? {
                 Outcome::Value(events) => events,
                 Outcome::Unsupported(unsupported) => return Ok(Outcome::Unsupported(unsupported)),
             };
             if events.is_empty() {
-                return Ok(Outcome::Value(CommandResult::unchanged()));
+                return Ok(Outcome::Value(Committed::Nothing));
             }
             refuse_another_number(self.shown_number(shown, &events), &events)?;
             let more = extra(&events);
@@ -344,9 +365,7 @@ impl Api {
             self.guard_change(&events, &self.actor)?;
             let meta = audit_meta(&self.actor, self.clock);
             match self.save(&events, &meta) {
-                Ok(receipt) => {
-                    return Ok(Outcome::Value(CommandResult::committed(&events, receipt)));
-                }
+                Ok(receipt) => return Ok(Outcome::Value(Committed::Saved(events, receipt))),
                 // Another writer was first: the command is worked out again, on the newest books.
                 // Each turn means somebody saved something, so this ends.
                 Err(ApiError::Store(StoreError::Moved)) => {
@@ -355,7 +374,6 @@ impl Api {
                     if self.at == stood_at {
                         return Err(StoreError::Moved.into());
                     }
-                    cmd = again;
                 }
                 Err(e) => return Err(e),
             }
@@ -386,15 +404,7 @@ impl Api {
     /// [`ApiError::Engine`] when the engine refuses the command; [`ApiError::Stale`] after a
     /// saved change whose reload failed.
     pub(crate) fn plan(&self, cmd: Command) -> Result<Outcome<Vec<Event>>, ApiError> {
-        if let Command::PostVoucher(v)
-        | Command::AlterVoucher(v)
-        | Command::InsertVoucher { voucher: v, .. } = &cmd
-            && v.rare
-                .extra
-                .contains_key(crate::payroll::vouchers::PAYROLL_KEY)
-            && let Outcome::Unsupported(u) =
-                self.payroll_gate("Payroll voucher", crate::payroll::masters::Needs::Payroll)?
-        {
+        if let Some(u) = self.payroll_refusal(&cmd)? {
             return Ok(Outcome::Unsupported(u));
         }
         let books = match &self.cache {
@@ -402,6 +412,36 @@ impl Api {
             Cache::Blocked(unsupported) => return Ok(Outcome::Unsupported(unsupported.clone())),
             Cache::Stale => return Err(ApiError::Stale),
         };
+        self.plan_in(books, &self.numbers, cmd)
+    }
+
+    /// The payroll gate for a voucher that carries a payroll entry: the refusal, if the company
+    /// has no payroll.
+    pub(crate) fn payroll_refusal(&self, cmd: &Command) -> Result<Option<Unsupported>, ApiError> {
+        if let Command::PostVoucher(v)
+        | Command::AlterVoucher(v)
+        | Command::InsertVoucher { voucher: v, .. } = cmd
+            && v.rare
+                .extra
+                .contains_key(crate::payroll::vouchers::PAYROLL_KEY)
+            && let Outcome::Unsupported(u) =
+                self.payroll_gate("Payroll voucher", crate::payroll::masters::Needs::Payroll)?
+        {
+            return Ok(Some(u));
+        }
+        Ok(None)
+    }
+
+    /// [`Api::plan`] on `books` with `numbers` in place of the cached ones: the checks a command
+    /// runs, one after another, in one place. A caller that plans several vouchers for one
+    /// commit (round s104) passes the books the earlier ones leave and the numbers built from
+    /// them.
+    pub(crate) fn plan_in(
+        &self,
+        books: &Books,
+        numbers: &NumberIndex,
+        cmd: Command,
+    ) -> Result<Outcome<Vec<Event>>, ApiError> {
         if let Command::PostVoucher(v)
         | Command::AlterVoucher(v)
         | Command::InsertVoucher { voucher: v, .. } = &cmd
@@ -423,7 +463,7 @@ impl Api {
             // Checked against the audit log as well as the books (round s102).
             let holds = crate::insert_voucher::Holds::read(self, books)?;
             let hold = |w: &ledgerly_model::Voucher| holds.why(w);
-            return command::run_insert(voucher, before, books, self.lock, &self.numbers, &hold)
+            return command::run_insert(voucher, before, books, self.lock, numbers, &hold)
                 .map_err(|e| deleted_names::name_deleted_ledger(&self.trail, ApiError::from(e)));
         }
         if let Command::DeleteVoucher(id) = cmd {
@@ -434,7 +474,7 @@ impl Api {
             return command::run_delete(id, books, self.lock, &hold)
                 .map_err(|e| deleted_names::name_deleted_ledger(&self.trail, ApiError::from(e)));
         }
-        let planned = command::run(cmd, books, self.lock, Some(&self.numbers))
+        let planned = command::run(cmd, books, self.lock, Some(numbers))
             .map_err(|e| deleted_names::name_deleted_ledger(&self.trail, ApiError::from(e)))?;
         // An alteration that removed a matched voucher's bank date takes back its matches in
         // the same commit (see `matched_voucher_guard`).
@@ -929,6 +969,14 @@ fn refuse_another_number(shown: Option<&str>, events: &[Event]) -> Result<(), Ap
         }),
         (Some(_) | None, Some(_) | None) => Ok(()),
     }
+}
+
+/// What [`Api::commit_planned`] did.
+pub(crate) enum Committed {
+    /// The planned events were none: nothing was written.
+    Nothing,
+    /// The events (the planned ones and the extra ones) were committed with this receipt.
+    Saved(Vec<Event>, CommitReceipt),
 }
 
 /// Who changes are attributed to until [`Api::set_actor`] is called.

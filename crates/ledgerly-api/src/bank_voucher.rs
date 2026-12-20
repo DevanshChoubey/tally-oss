@@ -15,26 +15,46 @@
 //!   typed;
 //! - the chosen ledger may not be a cash or bank ledger: a transfer between accounts is a contra.
 //!
+//! Round s104: [`Api::vouchers_from_bank_lines`] makes several at once, each exactly as one line is
+//! made here, in one commit.
+//!
 //! The voucher and its match to the line (a manual match, or a rule match when a saved bank rule
 //! suggests that ledger for the line, round s48; the line's date as the bank date) are
 //! one commit, so the books never hold the voucher without its match.
 
+use std::collections::BTreeSet;
+
 use ledgerly_bank::matcher::{LineDirection, line_flow};
 use ledgerly_core::{
-    BankStatementId, Date, LedgerId, Outcome, Paise, SignedAmount, VoucherId, VoucherTypeId,
+    BankStatementId, Date, LedgerId, Outcome, Paise, SignedAmount, Unsupported, VoucherId,
+    VoucherTypeId,
 };
+use ledgerly_engine::numbering::NumberIndex;
 use ledgerly_model::{
     BankAllocation, BankMatch, BaseVoucherKind, BillAllocation, BillRefKind, Books, InstrumentKind,
     LedgerLine, MatchKind, ReservedGroup, Voucher, VoucherMode, VoucherStatus,
 };
-use ledgerly_store::Event;
+use ledgerly_store::follow::{Followed, follow};
+use ledgerly_store::{CommitReceipt, Event};
 
 use crate::command::{Command, CommandResult};
 use crate::error::ApiError;
-use crate::facade::Api;
+use crate::facade::{Api, Committed};
 
 /// What the refusals of [`Api::voucher_from_bank_line`] say they were for.
 const WHAT: &str = "a voucher from a bank line";
+
+/// What the refusals of [`Api::vouchers_from_bank_lines`] say they were for.
+const WHAT_MANY: &str = "vouchers from bank lines";
+
+/// What [`Api::vouchers_from_bank_lines`] saved.
+#[derive(Debug, Clone)]
+pub struct BankVouchersMade {
+    /// The vouchers as stored, in the order of the lines given, each with its id and number.
+    pub vouchers: Vec<Voucher>,
+    /// The one commit that holds every voucher and its match.
+    pub receipt: CommitReceipt,
+}
 
 /// The person's choices for a voucher made from a statement line.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -136,6 +156,139 @@ impl Api {
         statement: BankStatementId,
         entry: &BankLineVoucher,
     ) -> Result<Outcome<CommandResult>, ApiError> {
+        let made = match self.prepare_bank_voucher(statement, entry)? {
+            Outcome::Value(made) => made,
+            Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
+        };
+        let matched = match_with(statement, made.row, made.date, made.kind);
+        self.execute_with(Command::PostVoucher(made.voucher), None, matched)
+    }
+
+    /// Posts a payment or a receipt for each of `entries`, in the order given, and matches each
+    /// to its statement line with the line's date as the bank date, all in one commit (round
+    /// s104). Each voucher is made exactly as [`Api::voucher_from_bank_line`] makes it: the
+    /// same type for the direction, the line's date, On Account for a bill-wise ledger, the
+    /// same refusals of a cash or bank ledger and of a locked date, and the same engine checks,
+    /// numbered one after another as if saved one at a time.
+    ///
+    /// `Unsupported`, with nothing written, when any one is refused: the reason names the
+    /// statement line. A line listed twice, or none listed, is refused too.
+    ///
+    /// # Errors
+    /// As [`Api::voucher_from_bank_line`], except that a refusal of the engine for one voucher is
+    /// `Unsupported` naming its line.
+    pub fn vouchers_from_bank_lines(
+        &mut self,
+        statement: BankStatementId,
+        entries: &[BankLineVoucher],
+    ) -> Result<Outcome<BankVouchersMade>, ApiError> {
+        if entries.is_empty() {
+            return Ok(Outcome::unsupported(
+                WHAT_MANY,
+                "no statement line was chosen",
+            ));
+        }
+        let mut seen = BTreeSet::new();
+        for entry in entries {
+            if !seen.insert(entry.row) {
+                return Ok(Outcome::unsupported(
+                    WHAT_MANY,
+                    format!("statement line {} is chosen twice", entry.row),
+                ));
+            }
+        }
+        let mut made = Vec::new();
+        for entry in entries {
+            match self.prepare_bank_voucher(statement, entry)? {
+                Outcome::Value(one) => made.push(one),
+                Outcome::Unsupported(u) => {
+                    return Ok(Outcome::Unsupported(name_line(entry.row, u)));
+                }
+            }
+        }
+        let planned = |api: &Api| api.plan_bank_vouchers(statement, &made);
+        match self.commit_planned(None, |_| Vec::new(), planned)? {
+            Outcome::Unsupported(u) => Ok(Outcome::Unsupported(u)),
+            Outcome::Value(Committed::Nothing) => Ok(Outcome::unsupported(
+                WHAT_MANY,
+                "the vouchers made nothing to save",
+            )),
+            Outcome::Value(Committed::Saved(events, receipt)) => {
+                let vouchers = events
+                    .iter()
+                    .filter_map(|event| {
+                        if let Event::VoucherPosted(v) = event {
+                            Some(v.clone())
+                        } else {
+                            None
+                        }
+                    })
+                    .collect();
+                Ok(Outcome::Value(BankVouchersMade { vouchers, receipt }))
+            }
+        }
+    }
+
+    /// The events of posting each voucher of `made` and matching it, worked out one after another
+    /// on books that hold the ones before: ids, numbers and the engine's checks come out as they
+    /// would if the vouchers were saved one at a time. `Unsupported` names the line of the first
+    /// voucher the checks refuse.
+    fn plan_bank_vouchers(
+        &self,
+        statement: BankStatementId,
+        made: &[Prepared],
+    ) -> Result<Outcome<Vec<Event>>, ApiError> {
+        let mut scratch = match self.cached_books()? {
+            Outcome::Value(books) => books.clone(),
+            Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
+        };
+        let mut all = Vec::new();
+        for one in made {
+            let command = Command::PostVoucher(one.voucher.clone());
+            if let Some(u) = self.payroll_refusal(&command)? {
+                return Ok(Outcome::Unsupported(name_line(one.row, u)));
+            }
+            let numbers = NumberIndex::build(&scratch);
+            let mut events = match self.plan_in(&scratch, &numbers, command) {
+                Ok(Outcome::Value(events)) => events,
+                Ok(Outcome::Unsupported(u)) => {
+                    return Ok(Outcome::Unsupported(name_line(one.row, u)));
+                }
+                Err(ApiError::Engine(e)) => {
+                    return Ok(Outcome::unsupported(
+                        WHAT_MANY,
+                        format!("statement line {}: {e}", one.row),
+                    ));
+                }
+                Err(other) => return Err(other),
+            };
+            let matched = match_with(statement, one.row, one.date, one.kind)(&events);
+            events.extend(matched);
+            match follow(&mut scratch, &events)? {
+                Followed::Current => {}
+                Followed::Reload => {
+                    return Ok(Outcome::unsupported(
+                        WHAT_MANY,
+                        format!(
+                            "statement line {}: the books must be read again before the next \
+                             voucher can be checked; make the vouchers one at a time",
+                            one.row
+                        ),
+                    ));
+                }
+            }
+            all.extend(events);
+        }
+        Ok(Outcome::Value(all))
+    }
+
+    /// The voucher a statement line makes, and how it is matched, checked against the statement
+    /// and the books but not posted. `Unsupported` as for [`Api::voucher_from_bank_line`].
+    fn prepare_bank_voucher(
+        &self,
+        statement: BankStatementId,
+        entry: &BankLineVoucher,
+    ) -> Result<Outcome<Prepared>, ApiError> {
         let held = self.held_statement(statement)?;
         let bank = held.ledger();
         let Some(line) = held.lines().iter().find(|l| l.row == entry.row).cloned() else {
@@ -209,11 +362,32 @@ impl Api {
             ),
         );
         let kind = self.bank_line_match_kind(statement, entry.row, entry.ledger)?;
-        self.execute_with(
-            Command::PostVoucher(voucher),
-            None,
-            match_with(statement, entry.row, line.date, kind),
-        )
+        Ok(Outcome::Value(Prepared {
+            row: entry.row,
+            date: line.date,
+            voucher,
+            kind,
+        }))
+    }
+}
+
+/// A voucher made from a statement line, with what its match needs.
+struct Prepared {
+    /// The statement line, by its row.
+    row: u32,
+    /// The line's date: the voucher's date and the bank date.
+    date: Date,
+    /// The voucher, with no id or number yet.
+    voucher: Voucher,
+    /// How its match is recorded.
+    kind: MatchKind,
+}
+
+/// `u` with the statement line it is about in front of its reason.
+fn name_line(row: u32, u: Unsupported) -> Unsupported {
+    Unsupported {
+        what: u.what,
+        reason: format!("statement line {row}: {}", u.reason),
     }
 }
 
