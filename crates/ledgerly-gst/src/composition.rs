@@ -773,6 +773,17 @@ fn outward_sign(v: &Voucher, base: BaseVoucherKind, quarter: Period) -> Outcome<
     match base {
         BaseVoucherKind::Sales => Outcome::Value(Some(1)),
         BaseVoucherKind::CreditNote => Outcome::Value(Some(-1)),
+        // A debit note raised on a customer would add to row 1; no source read says how, so a
+        // quarter that holds one is refused (round s105).
+        BaseVoucherKind::DebitNote if v.rare.customer_debit_note && quarter.contains(v.date) => {
+            Outcome::unsupported(
+                "CMP-08 row 1",
+                format!(
+                    "voucher id {} dated {} is a debit note raised on a customer; how it adds to the outward supplies of a composition taxpayer is not decided",
+                    v.id.0, v.date
+                ),
+            )
+        }
         BaseVoucherKind::Receipt => {
             let advance = v
                 .ledger_lines

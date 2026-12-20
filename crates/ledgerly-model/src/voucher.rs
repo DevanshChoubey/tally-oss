@@ -100,6 +100,8 @@ struct VoucherIn {
     delivery_purpose: Option<crate::delivery_purpose::DeliveryPurpose>,
     #[serde(default)]
     ecommerce: Option<crate::ecommerce::EcommerceSupply>,
+    #[serde(default)]
+    customer_debit_note: bool,
 }
 
 /// A voucher's stored form, written: every field in its old place (round s65). The price level,
@@ -136,6 +138,16 @@ struct VoucherOut<'a> {
     delivery_purpose: &'a Option<crate::delivery_purpose::DeliveryPurpose>,
     #[serde(skip_serializing_if = "is_none_ecommerce")]
     ecommerce: &'a Option<crate::ecommerce::EcommerceSupply>,
+    #[serde(skip_serializing_if = "is_false_ref")]
+    customer_debit_note: &'a bool,
+}
+
+#[allow(
+    clippy::trivially_copy_pass_by_ref,
+    reason = "serde's skip_serializing_if passes a reference to the field, itself a reference"
+)]
+fn is_false_ref(v: &&bool) -> bool {
+    !**v
 }
 
 #[allow(
@@ -200,6 +212,7 @@ impl From<VoucherIn> for Voucher {
                 forex: v.forex,
                 delivery_purpose: v.delivery_purpose,
                 ecommerce: v.ecommerce,
+                customer_debit_note: v.customer_debit_note,
             }),
         }
     }
@@ -234,6 +247,7 @@ impl Serialize for Voucher {
             forex: &rare.forex,
             delivery_purpose: &rare.delivery_purpose,
             ecommerce: &rare.ecommerce,
+            customer_debit_note: &rare.customer_debit_note,
         }
         .serialize(serializer)
     }
@@ -278,6 +292,9 @@ impl std::fmt::Debug for Voucher {
         }
         if let Some(supply) = &rare.ecommerce {
             out.field("ecommerce", supply);
+        }
+        if rare.customer_debit_note {
+            out.field("customer_debit_note", &rare.customer_debit_note);
         }
         out.finish()
     }

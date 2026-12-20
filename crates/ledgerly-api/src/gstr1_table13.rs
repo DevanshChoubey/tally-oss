@@ -36,7 +36,8 @@ fn numbers_of(books: &Books, period: Period, base: BaseVoucherKind) -> Vec<Strin
             VoucherStatus::Regular | VoucherStatus::PostDated | VoucherStatus::Cancelled => true,
             VoucherStatus::Optional => false,
         };
-        if kind != Some(base) || !live || !period.contains(v.date) {
+        // A debit note raised on a customer is in Table 13 as a debit note, not named here.
+        if kind != Some(base) || !live || !period.contains(v.date) || v.rare.customer_debit_note {
             continue;
         }
         let number = v.number.as_deref().map_or_default(str::trim);

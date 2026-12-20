@@ -447,6 +447,7 @@ macro_rules! sup {
     };
 }
 
+mod debit;
 mod ecommerce;
 use self::ecommerce::EcoShare;
 pub use self::ecommerce::{EcoIssue, EcoRow, EcoTables, ecommerce_tables};
@@ -578,6 +579,8 @@ pub struct IssuedDocument {
 enum DocKind {
     Invoice,
     CreditNote,
+    /// A debit note raised on a customer's invoice (round s105).
+    DebitNote,
 }
 
 struct Doc {
@@ -833,6 +836,10 @@ fn time_of_supply(v: &Voucher) -> Outcome<Date> {
 /// voucher whose time of supply is `Unsupported` is placed by its voucher date instead, so it is
 /// listed (as `NeedsCorrection`) in exactly one period rather than in none.
 fn in_return_period(v: &Voucher, period: Period) -> bool {
+    if v.rare.customer_debit_note {
+        // CGST Act s.34(4): a debit note is declared in the return for the month it is issued.
+        return period.contains(v.date);
+    }
     match time_of_supply(v) {
         Outcome::Value(d) => period.contains(d),
         Outcome::Unsupported(_) => period.contains(v.date),
@@ -854,10 +861,13 @@ fn evaluate(
         .get(&v.type_id)
         .ok_or_else(|| not_found(format!("voucher type {}", v.type_id.0)))?
         .base;
-    let doc = doc_entry(v, base);
+    let doc = doc_entry(v, doc_kind(base, v));
     let judged = match base {
         BaseVoucherKind::Sales => judge_outward(books, v, false, pack)?,
         BaseVoucherKind::CreditNote => judge_outward(books, v, true, pack)?,
+        BaseVoucherKind::DebitNote if v.rare.customer_debit_note => {
+            judge_outward(books, v, true, pack)?
+        }
         BaseVoucherKind::Receipt => judge_receipt(v, advances),
         BaseVoucherKind::Contra
         | BaseVoucherKind::Payment
@@ -902,10 +912,11 @@ fn evaluate(
     })
 }
 
-fn doc_kind(base: BaseVoucherKind) -> Option<DocKind> {
+fn doc_kind(base: BaseVoucherKind, v: &Voucher) -> Option<DocKind> {
     match base {
         BaseVoucherKind::Sales => Some(DocKind::Invoice),
         BaseVoucherKind::CreditNote => Some(DocKind::CreditNote),
+        BaseVoucherKind::DebitNote if v.rare.customer_debit_note => Some(DocKind::DebitNote),
         BaseVoucherKind::Contra
         | BaseVoucherKind::Payment
         | BaseVoucherKind::Receipt
@@ -927,8 +938,8 @@ fn doc_kind(base: BaseVoucherKind) -> Option<DocKind> {
 
 /// The Table 13 entry of a voucher: invoices and credit notes that were issued (cancelled ones
 /// count as cancelled; optional vouchers were never issued).
-fn doc_entry(v: &Voucher, base: BaseVoucherKind) -> Option<Doc> {
-    let kind = doc_kind(base)?;
+fn doc_entry(v: &Voucher, kind: Option<DocKind>) -> Option<Doc> {
+    let kind = kind?;
     let cancelled = match v.status {
         VoucherStatus::Regular | VoucherStatus::PostDated => false,
         VoucherStatus::Cancelled => true,
@@ -1032,6 +1043,9 @@ fn judge_outward(books: &Books, v: &Voucher, is_note: bool, pack: &RulePack) -> 
 /// every line succeeds.
 fn build_part(c: &Ctx<'_>, number: String, is_note: bool, recipient: &Recipient) -> Step<Part> {
     let classes = go!(classify_lines(c)?);
+    if c.v.rare.customer_debit_note {
+        return debit::build(c, number, recipient, &classes);
+    }
     let shape = go!(shape(is_note, &classes));
     let groups = go!(rate_groups(c, &classes)?);
     if let Some(reason) = stored_gst_mismatch(c)? {
@@ -1634,15 +1648,16 @@ fn unregistered_note(c: &Ctx<'_>, inv: Inv, groups: &[Group]) -> Step<Placement>
 /// whose number is the note's reference (case and surrounding spaces ignored), dated on the
 /// note's reference date when the note has one.
 fn original_invoice<'a>(books: &'a Books, note: &Voucher) -> Result<&'a Voucher, Stop> {
+    let word = debit::note_word(note);
     let Some(wanted) = note
         .reference
         .as_deref()
         .map(str::trim)
         .filter(|r| !r.is_empty())
     else {
-        return Err(needs(
-            "the credit note names no original invoice (its reference is empty): enter the number of the invoice it corrects as the note's reference, because the GSTR-1 table of the note depends on that invoice",
-        ));
+        return Err(needs(format!(
+            "the {word} names no original invoice (its reference is empty): enter the number of the invoice it corrects as the note's reference, because the GSTR-1 table of the note depends on that invoice"
+        )));
     };
     let found: Vec<&'a Voucher> = books
         .vouchers
@@ -1665,14 +1680,14 @@ fn original_invoice<'a>(books: &'a Books, note: &Voucher) -> Result<&'a Voucher,
         [one] => Ok(one),
         [] => Err(needs(match note.reference_date {
             Some(d) => format!(
-                "the credit note's reference `{wanted}` dated {d} names no sales invoice of this party"
+                "the {word}'s reference `{wanted}` dated {d} names no sales invoice of this party"
             ),
-            None => format!(
-                "the credit note's reference `{wanted}` names no sales invoice of this party"
-            ),
+            None => {
+                format!("the {word}'s reference `{wanted}` names no sales invoice of this party")
+            }
         })),
         [_, _, ..] => Err(needs(format!(
-            "the credit note's reference `{wanted}` names {} sales invoices of this party; give the invoice's date as the reference date",
+            "the {word}'s reference `{wanted}` names {} sales invoices of this party; give the invoice's date as the reference date",
             found.len()
         ))),
     }
@@ -2301,6 +2316,7 @@ fn doc_issue(evals: &[Eval]) -> Result<Vec<DocIssue>, GstError> {
                 doc_type: match kind {
                     DocKind::Invoice => DocType::OutwardInvoice,
                     DocKind::CreditNote => DocType::CreditNote,
+                    DocKind::DebitNote => DocType::DebitNote,
                 },
                 ranges,
             });

@@ -939,6 +939,10 @@ pub fn unpaid_invoice_from_bills<'a>(
             VoucherStatus::Regular | VoucherStatus::PostDated => {}
             VoucherStatus::Optional | VoucherStatus::Cancelled => continue,
         }
+        // A debit note raised on a customer is an outward document, not a return to a supplier.
+        if v.rare.customer_debit_note {
+            continue;
+        }
         if kind == BaseVoucherKind::DebitNote
             && v.party == Some(supplier)
             && names_invoice(v, purchase)

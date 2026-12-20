@@ -174,6 +174,12 @@ fn doc_type_of(books: &Books, v: &Voucher) -> Result<DocType, String> {
     match kind {
         Some(BaseVoucherKind::Sales) => Ok(DocType::Invoice),
         Some(BaseVoucherKind::CreditNote) => Ok(DocType::CreditNote),
+        Some(BaseVoucherKind::DebitNote) if v.rare.customer_debit_note => Err(
+            "a debit note raised on a customer's invoice would be document type DBN, but its \
+             e-invoice block (the preceding invoice, the IRN report and the cancel) is not built; \
+             report it on the portal"
+                .to_owned(),
+        ),
         Some(BaseVoucherKind::DebitNote) => Err(
             "a debit note here is the purchase-side document (the party is the supplier), so it \
              is not the company's e-invoice; a debit note raised by the seller to a buyer is not \

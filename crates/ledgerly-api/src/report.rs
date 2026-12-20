@@ -271,7 +271,10 @@ fn is_live(voucher: &Voucher) -> bool {
 /// Whether the books hold a debit note with item lines, the only voucher that needs the purchases.
 fn has_debit_note_items(books: &Books) -> bool {
     books.vouchers.values().any(|v| {
-        is_live(v) && !v.inventory_lines.is_empty() && is_kind(books, v, BaseVoucherKind::DebitNote)
+        is_live(v)
+            && !v.inventory_lines.is_empty()
+            && !v.rare.customer_debit_note
+            && is_kind(books, v, BaseVoucherKind::DebitNote)
     })
 }
 
@@ -301,6 +304,8 @@ fn returns_by_item<'a>(
     for voucher in books.vouchers.values() {
         if !is_live(voucher)
             || voucher.date > as_of
+            // A debit note raised on a customer is no price cut of a purchase (round s105).
+            || voucher.rare.customer_debit_note
             || !is_kind(books, voucher, BaseVoucherKind::DebitNote)
         {
             continue;
