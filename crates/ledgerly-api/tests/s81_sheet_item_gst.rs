@@ -384,16 +384,16 @@ Tap,pcs,,,,,\n"
         ]
     );
     // A template without GST columns lists the five fields it always listed.
-    let mut plain = template();
-    if let SheetMapping::StockItems(c) = &mut plain.mapping {
+    let mut without_gst = template();
+    if let SheetMapping::StockItems(c) = &mut without_gst.mapping {
         c.hsn = None;
         c.taxability = None;
         c.gst_rate = None;
         c.applicable_from = None;
         c.reverse_charge = None;
     }
-    assert_eq!(plain.mapping.shown_fields().len(), 5);
-    let plan = ok(api.preview_sheet_import(&plain, &file));
+    assert_eq!(without_gst.mapping.shown_fields().len(), 5);
+    let plan = ok(api.preview_sheet_import(&without_gst, &file));
     assert!(plan.rows.iter().all(|r| r.cells.len() == 5));
 }
 

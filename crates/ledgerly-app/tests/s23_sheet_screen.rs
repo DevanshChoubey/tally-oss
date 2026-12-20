@@ -215,7 +215,13 @@ fn each_kind_lists_its_own_fields() {
             "Unit",
             "Opening quantity",
             "Opening rate",
-            "Godown"
+            "Godown",
+            // derived: round s81 added the item's GST fields after these (mock `ca.sheet-item-gst`).
+            "HSN/SAC",
+            "Taxability",
+            "Rate",
+            "Applicable from",
+            "Reverse charge"
         ]
     );
     assert_eq!(
