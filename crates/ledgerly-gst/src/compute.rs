@@ -321,7 +321,7 @@ impl NoTaxSupplier {
     fn what(self) -> &'static str {
         match self {
             Self::Composition => "GST on a purchase from a composition supplier",
-            Self::Unregistered => "GST on a purchase from a Unregistered supplier",
+            Self::Unregistered => "GST on a purchase from an Unregistered supplier",
         }
     }
 }

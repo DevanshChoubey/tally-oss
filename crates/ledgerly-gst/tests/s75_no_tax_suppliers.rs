@@ -49,6 +49,7 @@ const COMP_KA: LedgerId = LedgerId(32);
 const COMP_MH: LedgerId = LedgerId(33);
 const MAHARASHTRA: u8 = 27;
 const UNREG: LedgerId = LedgerId(30);
+const UNREG_MH: LedgerId = LedgerId(34);
 const REG: LedgerId = LedgerId(31);
 const CGST_IN: LedgerId = LedgerId(40);
 const SGST_IN: LedgerId = LedgerId(41);
@@ -196,6 +197,7 @@ fn masters() -> Masters {
     }
     for (id, registration, at) in [
         (UNREG, RegistrationType::Unregistered, KARNATAKA),
+        (UNREG_MH, RegistrationType::Unregistered, MAHARASHTRA),
         (REG, RegistrationType::Regular, KARNATAKA),
         (COMP_KA, RegistrationType::Composition, KARNATAKA),
         (COMP_MH, RegistrationType::Composition, MAHARASHTRA),
@@ -330,7 +332,7 @@ fn purchases_from_no_tax_suppliers_give_credit_only_for_the_normal_purchase_and_
     //    -> 4(A)(5) 180,000 + 180,000 paise, the only credit.
     //  2 paper 10,000.00 from a composition supplier in Karnataka: intra-State, row (a)
     //    1,000,000 paise.
-    //  3 paper 5,000.00 from a composition supplier in Maharashtra: inter-State, row (a)
+    //  3 exempt goods 5,000.00 from an unregistered supplier in Maharashtra: inter-State, row (a)
     //    500,000 paise.
     //  4 paper 2,000.00 from an unregistered shop: no tax, no reverse charge (no class), and a
     //    taxable line from it is in no table 5 row: nothing.
@@ -341,7 +343,7 @@ fn purchases_from_no_tax_suppliers_give_credit_only_for_the_normal_purchase_and_
         &books(vec![
             taxed_paper(1),
             plain(2, COMP_KA, vec![line(PAPER, 1_000_000)]),
-            plain(3, COMP_MH, vec![line(PAPER, 500_000)]),
+            plain(3, UNREG_MH, vec![line(EXEMPT, 500_000)]),
             plain(4, UNREG, vec![line(PAPER, 200_000)]),
             plain(5, UNREG, vec![line(EXEMPT, 300_000)]),
         ]),
@@ -373,6 +375,20 @@ fn purchases_from_no_tax_suppliers_give_credit_only_for_the_normal_purchase_and_
     );
     assert_eq!(w.reverse_charge_purchases, Vec::<VoucherId>::new());
     assert!(matches!(w.itc_table_4, Outcome::Value(_)));
+}
+
+#[test]
+fn an_inter_state_purchase_from_a_composition_supplier_is_refused_naming_the_voucher() {
+    // provenance: derived. The product lists a purchase from a composition dealer with an
+    // inter-State nature as an exception, resolved by correcting the State, registration type or
+    // GSTIN (help.tallysolutions.com/purchase-composition-dealers-interstate/, read 2026-12-20),
+    // so it is in no figure until then: the working is Unsupported and names voucher 3.
+    let u = refusal(vec![
+        taxed_paper(1),
+        plain(3, COMP_MH, vec![line(PAPER, 500_000)]),
+    ]);
+    assert!(u.reason.contains("id 3"), "{u:?}");
+    assert!(u.reason.contains("inter-State"), "{u:?}");
 }
 
 #[test]

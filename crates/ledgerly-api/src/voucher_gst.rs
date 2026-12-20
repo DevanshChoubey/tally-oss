@@ -826,6 +826,8 @@ fn reverse_charge_invoice(
     };
     Ok(Outcome::Value(InvoiceGst {
         reverse_charge: Some(payable),
+        // the reverse-charge box says why no tax is posted
+        no_tax: None,
         ..invoice
     }))
 }

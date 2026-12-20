@@ -36,8 +36,9 @@
 //!   inter-State column when the purchase is charged IGST heads and the intra-State column
 //!   otherwise (GSTN manual "Create and Submit GSTR-3B", read 2026-11-28). Row (a)'s heading names
 //!   "suppliers under composition scheme" (tutorial.gst.gov.in, read 2026-12-20), so every line of
-//!   a purchase from a composition supplier that is not under reverse charge is in row (a), by the
-//!   supplier's State against the place of supply (round s75; CGST Act s.10(4): such a supplier
+//!   a purchase from a composition supplier that is not under reverse charge is in row (a), a
+//!   non-GST line apart (row (b)); an inter-State one makes the working `Unsupported`, naming it,
+//!   as the product has it corrected first (round s75; CGST Act s.10(4): such a supplier
 //!   collects no tax, so there is no credit either). A *taxable* line from an unregistered
 //!   supplier is not in table 5: its heading names neither it nor a composition supplier, and no
 //!   source read says otherwise; its exempt, nil rated and non-GST lines are in rows (a) and (b)
@@ -1716,32 +1717,35 @@ pub(crate) fn purchase_claimable_credit(
     }
 }
 
-/// Where a purchase line's value goes in table 5: row (a), row (b), or nowhere.
+/// The row of table 5 a purchase line's value goes in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Table5 {
-    /// Row (a): exempt and nil rated supplies, and everything from a composition supplier.
+    /// Row (a): exempt and nil rated supplies, and the taxable ones of a composition supplier.
     Exempt,
     /// Row (b): supplies not covered by GST.
     NonGst,
-    /// No row of table 5.
-    No,
 }
 
-/// The table 5 row of a line. Row (a) reads "From suppliers under composition scheme, Supplies
+/// The table 5 row of a line, `None` when it is in none. Row (a) reads "From suppliers under composition scheme, Supplies
 /// exempt from tax and Nil rated supplies" (GSTN, "Create and Submit GSTR-3B", read 2026-12-20,
 /// tutorial.gst.gov.in): all a composition supplier's supplies, and the exempt and nil rated
 /// supplies of any supplier. A taxable line from an unregistered supplier is neither, and no
 /// source read puts it in table 5, so it is left out.
-fn table_5_row(supplier: Option<NoTaxSupplier>, taxability: Taxability) -> Table5 {
+fn table_5_row(supplier: Option<NoTaxSupplier>, taxability: Taxability) -> Option<Table5> {
     match (supplier, taxability) {
-        (_, Taxability::NonGst) => Table5::NonGst,
+        (_, Taxability::NonGst) => Some(Table5::NonGst),
         (_, Taxability::Exempt | Taxability::NilRated)
-        | (Some(NoTaxSupplier::Composition), Taxability::Taxable) => Table5::Exempt,
-        (Some(NoTaxSupplier::Unregistered) | None, Taxability::Taxable) => Table5::No,
+        | (Some(NoTaxSupplier::Composition), Taxability::Taxable) => Some(Table5::Exempt),
+        (Some(NoTaxSupplier::Unregistered) | None, Taxability::Taxable) => None,
     }
 }
 
 /// The heads that place a purchase in table 5's inter-State or intra-State column.
+///
+/// An inter-State purchase from a composition supplier is refused, naming the voucher: the
+/// product lists it as an exception whose resolution is to correct the State, registration type or
+/// GSTIN (<https://help.tallysolutions.com/purchase-composition-dealers-interstate/>, read
+/// 2026-12-20).
 fn table_5_heads(
     scope: &Scope<'_>,
     v: &Voucher,
@@ -1763,7 +1767,17 @@ fn table_5_heads(
                 ),
             }
         }
-        Some(NoTaxSupplier::Composition) | None => Ok(Outcome::Value(priced.breakup.heads)),
+        Some(NoTaxSupplier::Composition) => match priced.breakup.heads {
+            TaxHeads::Igst => unsupported(
+                "GSTR-3B table 5",
+                format!(
+                    "{} is an inter-State purchase from a composition supplier, who may not make inter-State supplies; correct the supplier's State or registration, or the place of supply",
+                    label(v)
+                ),
+            ),
+            heads @ (TaxHeads::CgstSgst | TaxHeads::CgstUtgst) => Ok(Outcome::Value(heads)),
+        },
+        None => Ok(Outcome::Value(priced.breakup.heads)),
     }
 }
 
@@ -1783,17 +1797,14 @@ fn add_forward_purchase(
         .enumerate()
     {
         // table 5: the value of the lines that bear no tax, by the voucher's heads
-        match table_5_row(no_tax, line_tax.taxability) {
-            Table5::No => {}
-            row => {
-                let heads = supported!(table_5_heads(scope, v, &priced, no_tax)?);
-                let slot = match row {
-                    Table5::NonGst => &mut totals.inward_exempt.non_gst,
-                    Table5::Exempt | Table5::No => &mut totals.inward_exempt.exempt_nil_composition,
-                };
-                add_inter_intra(slot, heads, line_tax.taxable)?;
-                continue;
-            }
+        if let Some(row) = table_5_row(no_tax, line_tax.taxability) {
+            let heads = supported!(table_5_heads(scope, v, &priced, no_tax)?);
+            let slot = match row {
+                Table5::NonGst => &mut totals.inward_exempt.non_gst,
+                Table5::Exempt => &mut totals.inward_exempt.exempt_nil_composition,
+            };
+            add_inter_intra(slot, heads, line_tax.taxable)?;
+            continue;
         }
         // A supplier that charges no tax gives no credit and has no input tax to place.
         if no_tax.is_some() {

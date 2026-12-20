@@ -77,11 +77,11 @@ fn ledger(id: LedgerId, name: &str, group: ReservedGroup) -> Ledger {
     }
 }
 
-fn company(composition: bool) -> Company {
+fn company() -> Company {
     Company {
         ineligible_itc_default: None,
         id: CompanyId(1),
-        name: "Test Composition Works".to_owned(),
+        name: "Test Traders".to_owned(),
         mailing_name: None,
         address: Address::default(),
         state: state(),
@@ -90,7 +90,7 @@ fn company(composition: bool) -> Company {
             gstin: gstin(),
             state: state(),
             effective_from: date!(2026 - 04 - 01),
-            composition,
+            composition: false,
         }],
         fy_start: date!(2026 - 04 - 01),
         books_begin: date!(2026 - 04 - 01),
@@ -140,7 +140,7 @@ fn company_file() -> (tempfile::TempDir, Api) {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("company.ledgerly");
     let clock = Clock::Fixed(OffsetDateTime::UNIX_EPOCH);
-    let mut api = Api::create(&path, &company(false), clock).unwrap();
+    let mut api = Api::create(&path, &company(), clock).unwrap();
     let mut ledgers = Vec::new();
     for (id, name, registration) in [
         (
