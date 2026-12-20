@@ -403,6 +403,14 @@ fn draw_working(ui: &mut Ui, tr: &Tr, w: &TdsWorking, posted: &[Posted]) {
         rows.push((tr.t("voucher.tds.surcharge"), amount(nr.surcharge)));
         rows.push((tr.t("voucher.tds.cess"), amount(nr.cess)));
     }
+    for c in &w.advance_cover {
+        let key = if c.taxed {
+            "voucher.tds.covered_taxed"
+        } else {
+            "voucher.tds.covered_untaxed"
+        };
+        rows.push((tr.tf(key, &[("name", &c.name)]), amount(c.amount)));
+    }
     for c in &w.catch_up {
         rows.push((
             tr.tf("voucher.tds.caught_up", &[("voucher", &c.id)]),

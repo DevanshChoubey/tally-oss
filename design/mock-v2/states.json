@@ -1771,6 +1771,20 @@
    "description": "The same contractor's bill with the party's address in the United Arab Emirates and its answers given (other income, no treaty rate, within the first surcharge threshold): Alt+T shows the engine's working under s.393(2) Table Sl. 17 (s.195 before 1-4-2026), the kind of income in place of the nature of payment, income-tax, surcharge and cess, and the lines saving posts."
   },
   {
+   "id": "journal.tds-advance-part",
+   "kind": "happy",
+   "hash": "screen=journal&state=tds-advance-part",
+   "title": "Journal with TDS, bill using part of an advance",
+   "description": "A contractor's bill of 80,000.00 set against the advance ADV-1 of 50,000.00 (tax of 1,000.00 deducted when it was paid) and 30,000.00 new: Alt+T shows the part the advance paid, and the tax only on the rest, 2% of 30,000.00 = 600.00. The advance and the rest add up to 1,600.00, 2% of 80,000.00."
+  },
+  {
+   "id": "journal.tds-advance-missing",
+   "kind": "validation-error",
+   "hash": "screen=journal&state=tds-advance-missing",
+   "title": "Journal with TDS, advance not tied to the bill",
+   "description": "The contractor has an open advance with tax deducted on it and nothing ties this bill to it: the card refuses the bill naming it and the advance, and says to set the bill against the advance (Agst Ref)."
+  },
+  {
    "id": "journal.itc-reversal",
    "kind": "happy",
    "hash": "screen=journal&state=itc-reversal",
@@ -1839,6 +1853,27 @@
    "hash": "screen=payment&state=rcm-liability-filled",
    "title": "Payment, reverse-charge tax, lines filled",
    "description": "Fill the lines puts the tax ledgers on the particulars, each with the tax due, 450.00 each, and the bank account pays their total, 900.00. Saving marks the payment as the November 2026 payment, so what is due drops to nothing."
+  },
+  {
+   "id": "payment.advance-tds",
+   "kind": "happy",
+   "hash": "screen=payment&state=advance-tds",
+   "title": "Payment, TDS on an advance",
+   "description": "Alt+J on a payment with an Advance reference (ADV-1, 50,000.00 to Deccan Civil Contractors): the card asks the nature of payment and whether the amount has GST in it. Payments to contractors, without GST: 50,000.00 is above Rs 30,000, so 2% = 1,000.00 is deducted now; the account pays 49,000.00 and TDS on contracts is credited 1,000.00."
+  },
+  {
+   "id": "payment.advance-tds-below",
+   "kind": "happy",
+   "hash": "screen=payment&state=advance-tds-below",
+   "title": "Payment, advance below the limits",
+   "description": "An advance of 20,000.00 is not above Rs 30,000 and the year's sums are not above Rs 1,00,000, so no tax is deducted. The advance still counts in the year's total, once."
+  },
+  {
+   "id": "payment.advance-tds-gst",
+   "kind": "validation-error",
+   "hash": "screen=payment&state=advance-tds-gst",
+   "title": "Payment, advance with GST in it",
+   "description": "With GST in it is chosen: the card says the tax on such an advance is not worked out, and the payment is refused naming itself. Pay the advance without the GST, or deduct by hand."
   },
   {
    "id": "journal.forex-class-pick",

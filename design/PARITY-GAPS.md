@@ -4864,6 +4864,20 @@ rate.
   and /tally-prime/india-tds/tds-transactions-tally/, read 2026-11-30) but not how the later bill
   against that advance is treated; deducting on the advance without that rule would deduct twice
   when the bill is entered.
+  Round s98 (not built or tested locally) builds the case where the bill's treatment is settled by
+  the law's own words: both Acts deduct "at the time of credit ... or at the time of payment ...,
+  whichever is earlier" (1961 s.194C(1), <https://wm.incometaxindia.gov.in/w/section-194c>; 2025
+  s.393(1), <https://wm.incometaxindia.gov.in/w/section-393-6>; read 2026-12-20). A payment with an
+  Advance reference and answers on Alt+J (nature of payment; amount without GST) deducts at payment
+  for contractors, commission, professional fees, technical fees and director remuneration. A bill set
+  against the advance is taxed only on the part the advance did not cover, so the sum is taxed once;
+  several bills on one advance and one bill on several advances work. Refused with the voucher
+  named: a bill while the party has an open advance with tax that nothing ties to it, an advance with
+  GST in it (no source read settles the base), an advance in another financial year than its bill, a
+  refund or other voucher set against such an advance, and natures other than the five above. Each
+  deduction is rounded on its own base, so the total can differ by a paisa from one rounding of the
+  whole. The Board circular on the GST base (Circular 23/2017) could not be read from the official
+  site, so it is not relied on.
   Round s45: the charging words read (1961 Act s.194C(1) as it stands,
   wm.incometaxindia.gov.in/w/section-194c, read 2026-12-07 in the browser pane): tax is deducted
   "at the time of credit of such sum to the account of the contractor or at the time of payment

@@ -1,0 +1,171 @@
+//! Alt+J on a Payment: what the engine needs to deduct tax on an advance (round s98; mock
+//! `payment.advance-tds`, `payment.advance-tds-below` and `payment.advance-tds-gst`).
+//!
+//! A payment with an Advance reference on a deductee's line is a sum paid before the bill. The
+//! card asks the nature of payment and whether the amount has GST in it, and the payment keeps
+//! the answers (`ledgerly_api::tds::voucher::ADVANCE_TDS_KEY`). Nothing is worked out here: the
+//! engine deducts the tax when the payment is saved, and Alt+T shows its working.
+
+use egui::Ui;
+use ledgerly_api::tds::rules::TdsNature;
+use ledgerly_api::tds::voucher::{AdvanceTds, stored_advance_tds};
+use ledgerly_model::Voucher;
+
+use super::state::VoucherEntryScreen;
+use crate::i18n::Tr;
+use crate::theme::{TEXT_BODY, TEXT_META};
+use crate::ui::{bold_font, para, para_text, tokens};
+
+/// The natures an advance is worked for.
+const NATURES: [TdsNature; 5] = [
+    TdsNature::Contractor,
+    TdsNature::Commission,
+    TdsNature::ProfessionalFees,
+    TdsNature::TechnicalFees,
+    TdsNature::DirectorRemuneration,
+];
+
+/// The card's state: whether Alt+J opened it and what was chosen.
+#[derive(Debug, Default)]
+pub(crate) struct AdvanceTdsCard {
+    open: bool,
+    nature: Option<TdsNature>,
+    includes_gst: Option<bool>,
+}
+
+impl AdvanceTdsCard {
+    /// Alt+J: opens the card, or closes it.
+    pub(crate) fn toggle(&mut self) {
+        self.open = !self.open;
+    }
+
+    /// What the card holds as answers, when both are given.
+    pub(crate) fn details(&self) -> Option<AdvanceTds> {
+        Some(AdvanceTds {
+            nature: self.nature?,
+            includes_gst: self.includes_gst?,
+        })
+    }
+
+    /// Takes the answers a saved payment keeps, so an alteration shows them.
+    pub(crate) fn load(&mut self, stored: &Voucher) {
+        if let Some(Ok(details)) = stored_advance_tds(stored) {
+            self.nature = Some(details.nature);
+            self.includes_gst = Some(details.includes_gst);
+        }
+    }
+
+    /// The rows of the card: the nature, then whether the amount has GST in it.
+    fn draw_fields(&mut self, ui: &mut Ui, tr: &Tr) {
+        let t = tokens(ui);
+        ui.label(para_text(
+            &tr.t("voucher.advtds.nature"),
+            TEXT_BODY,
+            t.text_2,
+        ));
+        ui.horizontal_wrapped(|ui| {
+            for nature in NATURES {
+                let _pick = ui.radio_value(&mut self.nature, Some(nature), nature.label());
+            }
+        });
+        ui.horizontal(|ui| {
+            ui.label(para_text(&tr.t("voucher.advtds.gst"), TEXT_BODY, t.text_2));
+            let _without = ui.radio_value(
+                &mut self.includes_gst,
+                Some(false),
+                tr.t("voucher.advtds.without_gst"),
+            );
+            let _with = ui.radio_value(
+                &mut self.includes_gst,
+                Some(true),
+                tr.t("voucher.advtds.with_gst"),
+            );
+        });
+        if self.includes_gst == Some(true) {
+            crate::ui::note::note(
+                ui,
+                crate::ui::note::NoteKind::Warn,
+                &tr.t("voucher.advtds.with_gst_note"),
+            );
+        }
+    }
+
+    /// Draws the card under the narration while it is open; when it is shut and the payment has
+    /// an advance with no answers, one line says so. `has_advance` is whether the payment has an
+    /// Advance reference.
+    pub(crate) fn draw(&mut self, ui: &mut Ui, tr: &Tr, has_advance: bool) {
+        if !self.open {
+            if has_advance && self.details().is_none() {
+                crate::ui::note::note(
+                    ui,
+                    crate::ui::note::NoteKind::Warn,
+                    &tr.t("voucher.advtds.missing_shut"),
+                );
+            }
+            return;
+        }
+        crate::ui::card::card(ui, |ui| {
+            ui.set_min_width(ui.available_width());
+            let t = tokens(ui);
+            ui.label(
+                egui::RichText::new(tr.t("voucher.advtds.title"))
+                    .font(bold_font(ui, 15.0))
+                    .color(t.text),
+            );
+            ui.add_space(6.0);
+            self.draw_fields(ui, tr);
+            ui.add_space(6.0);
+            let _help = para(ui, &tr.t("voucher.advtds.help"), TEXT_META, t.text_2);
+            if !has_advance {
+                crate::ui::note::note(
+                    ui,
+                    crate::ui::note::NoteKind::Info,
+                    &tr.t("voucher.advtds.no_reference"),
+                );
+            } else if self.details().is_none() {
+                crate::ui::note::note(
+                    ui,
+                    crate::ui::note::NoteKind::Warn,
+                    &tr.t("voucher.advtds.missing"),
+                );
+            }
+        });
+    }
+}
+
+impl VoucherEntryScreen {
+    /// Draws the card under the narration of a payment; another kind of voucher has none.
+    pub(super) fn draw_advance_tds_card(&mut self, ui: &mut Ui) {
+        if self.draft.kind == super::kind::EntryKind::Payment {
+            let has_advance = self.has_advance_ref();
+            self.advance_tds_card.draw(ui, &self.tr, has_advance);
+        }
+    }
+
+    /// The extra field the payment keeps: its name and the answers' text, when this is a payment
+    /// with an advance and both answers are given.
+    pub(super) fn advance_tds_mark(&self) -> Option<(String, String)> {
+        if self.draft.kind != super::kind::EntryKind::Payment || !self.has_advance_ref() {
+            return None;
+        }
+        let text = self.advance_tds_card.details()?.to_text().ok()?;
+        Some((ledgerly_api::tds::voucher::ADVANCE_TDS_KEY.to_owned(), text))
+    }
+
+    /// Alt+J on a payment: shows or hides the card.
+    pub fn toggle_advance_tds_card(&mut self) {
+        if self.draft.kind == super::kind::EntryKind::Payment {
+            self.advance_tds_card.toggle();
+        }
+    }
+
+    /// Picks the nature of payment of the advance.
+    pub fn set_advance_tds_nature(&mut self, nature: TdsNature) {
+        self.advance_tds_card.nature = Some(nature);
+    }
+
+    /// Says whether the amount of the advance has GST in it.
+    pub fn set_advance_tds_includes_gst(&mut self, includes_gst: bool) {
+        self.advance_tds_card.includes_gst = Some(includes_gst);
+    }
+}

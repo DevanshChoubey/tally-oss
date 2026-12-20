@@ -31,6 +31,7 @@
 //! balances shown in the type-ahead are handed in by the host through
 //! [`VoucherEntryScreen::set_balances`]; a ledger without one shows no balance, never zero.
 mod advance_card;
+mod advance_tds_card;
 mod alter;
 mod amount;
 mod bank;
@@ -217,6 +218,9 @@ impl Screen for VoucherEntryScreen {
         }
         if self.draft.kind == EntryKind::Receipt {
             hints.push(KeyHint::new("Alt+J", tr.t("voucher.advance.key")));
+        }
+        if self.draft.kind == EntryKind::Payment && self.tds_card.enabled() {
+            hints.push(KeyHint::new("Alt+J", tr.t("voucher.advtds.key")));
         }
         if self.draft.kind.is_single_entry() && self.alteration.is_none() {
             let key = if self.draft.double_entry {
