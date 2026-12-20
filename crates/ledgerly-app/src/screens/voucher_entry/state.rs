@@ -204,6 +204,8 @@ pub struct VoucherEntryScreen {
     pub(super) stat_card: super::stat_card::StatCard,
     /// Ctrl+F on a payment: the reverse-charge tax raised, paid and due (mock `payment.rcm-liability`).
     pub(super) pay_card: super::pay_card::PayCard,
+    /// Alt+J on a receipt: the GST details of its advance (mock `receipt.advance-details`).
+    pub(super) advance_card: super::advance_card::AdvanceCard,
     /// The mark Fill the lines put on the journal: the extra field's name and value, added to the
     /// voucher the draft builds.
     pub(super) stat_mark: Option<(super::kind::EntryKind, String, String)>,
@@ -300,6 +302,7 @@ impl VoucherEntryScreen {
             tds_card: super::tds_card::TdsCard::default(),
             stat_card: super::stat_card::StatCard::default(),
             pay_card: super::pay_card::PayCard::default(),
+            advance_card: super::advance_card::AdvanceCard::default(),
             stat_mark: None,
             stat_extra: None,
             forex_class: super::forex_class::ForexClass::default(),
@@ -380,6 +383,7 @@ impl VoucherEntryScreen {
             asking: None,
             bank_choice: None,
         }));
+        screen.advance_card.load(stored);
         // The tax saving added is worked out again on the draft: the card shows it.
         if typed != stored {
             screen.tds_card.toggle();
@@ -495,8 +499,12 @@ impl VoucherEntryScreen {
         // The mark belongs to the kind of voucher it was filled for: the type may have been
         // switched after Fill the lines.
         let marks = [self.stat_mark.as_ref(), self.stat_extra.as_ref()];
+        let advance = self.advance_mark();
         Ok(match out {
             Outcome::Value(mut v) => {
+                if let Some((key, value)) = advance {
+                    v.rare.extra.insert(key, value);
+                }
                 for (_, key, value) in marks
                     .into_iter()
                     .flatten()

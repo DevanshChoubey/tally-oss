@@ -1,6 +1,7 @@
 //! GST engine (spec 6.3). Rule packs are effective-dated data under `packs/`; every entry has a
 //! legal reference or is `pending` (and then evaluates to `Unsupported`).
 
+pub mod advance;
 pub mod classify;
 pub mod composition;
 pub mod compute;
