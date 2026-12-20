@@ -9,6 +9,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Closing stock by date on a Stock-in-Hand ledger** (round s100, not built or tested locally): a
+  company that does not value its stock items enters the stock on hand as a date and a value on a
+  ledger under Stock-in-Hand, in the ledger's alteration screen (add, change or clear a row from the
+  keyboard; a date twice, a date before the books begin and an amount that cannot be read are
+  refused). The Profit & Loss A/c, Balance Sheet, Ratio Analysis, Funds Flow and Auto Column take
+  one stock figure from those values: a period closes on the value entered for its last day and
+  opens on the value entered for the day before it (the ledger's opening on the first day), so the
+  months after the first are no longer refused and the Balance Sheet balances. A date with no value
+  is refused, naming the ledger and the date to enter. A ledger with no value, and a company that
+  values its stock items, get the same reports as before; values found beside valued stock items
+  are refused. A re-pull keeps the values typed here. English and Hindi text, mock states
+  `masters.ledger-closing-stock` and `masters.ledger-closing-stock-error`.
 - **Sales through an e-commerce operator reach GSTR-1 Table 14 and GSTR-3B table 3.1.1(ii)** (round
   s99, not built or tested locally): a party ledger can be marked as an e-commerce operator with
   its GSTIN, and a sales invoice names the operator and says whether section 52 (the operator

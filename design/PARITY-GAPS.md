@@ -1535,6 +1535,24 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   The app capture of the mock's `profit-and-loss.monthly` waits with it: the capture fixtures are
   the sample company, whose months are refused (`profit-and-loss.monthly-unsupported` is captured),
   and a fixture without its ledger opening would show other books than the mock's.
+  **Round s100 builds it** (sources read 2026-12-20: help.tallysolutions.com/stock-items-faq/,
+  help.tallysolutions.com/stock-valuation-faq/, help.tallysolutions.com/balance-sheet-tally/,
+  help.tallysolutions.com/profit-and-loss-statement-tally/; none says what a date with no entry
+  holds). A ledger under Stock-in-Hand carries dated closing values (`Ledger::closing_values`, date
+  and amount, one per date, never before the books begin), entered in its alteration screen while
+  the company does not value its stock items (mock `masters.ledger-closing-stock`, `-error`). One
+  function (`ledgerly_reports::hand_stock`) gives the stock figure every statement takes: the
+  closing stock of a period is the value entered for its last day, the opening stock the ledger's
+  opening on the books' first day and otherwise the value entered for the day before it starts;
+  the Profit & Loss A/c, Balance Sheet, Ratio Analysis, Funds Flow and Auto Column all use it, so
+  the Balance Sheet balances with the stock change in the profit. A date with no value is refused
+  naming the ledger and the date to enter; nothing is carried forward by guess. A ledger with no
+  value behaves as before (opening only; later months refused). Values beside valued stock items
+  (the sample company's shape) are refused naming the ledger, because the stock would count twice;
+  a company with no value entered gets the reports it got before. The pull and file import do not
+  read closing values (no source read gives their tags) and a re-pull keeps the ones typed here.
+  The app capture of the mock's `profit-and-loss.monthly` still waits for a capture fixture that
+  enters values. Not verified: nothing was compiled or run in this round.
 - **FIXED (round s41)** Auto Column on the trial balance (mock `trial-balance.auto-column`,
   `.monthly`): Alt+N lists None, Monthly and Quarterly (Daily added in round s43), as on the profit and loss. Sources, read
   2026-12-07: the Balance Sheet page (help.tallysolutions.com/balance-sheet-tally/) offers "Alt+N
@@ -3535,7 +3553,10 @@ lists), <https://help.tallysolutions.com/data-security-faq/> (the auditor's righ
   an application, from the balance sheet equation. The summary must balance to the change in
   working capital or it is "not supported", never balanced by a made-up line. It is also not
   supported when the Profit & Loss A/c of the month is (a Stock-in-Hand ledger states the stock
-  on the books' first day only, so a month after the first has no opening stock).
+  on the books' first day only, so a month after the first has no opening stock). Round s100: with
+  closing values entered on the ledger, each month end's Balance Sheet and the month's Profit &
+  Loss A/c take the value entered for that date (`ledgerly_reports::hand_stock`), so a month
+  balances; a month end with no value is refused, naming the ledger and the date.
 - **NOT BUILT** the Nett Profit drill to the transactions the page mentions: Enter on the Nett
   Profit opens the Profit & Loss A/c of the month instead.
 
