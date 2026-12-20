@@ -5,8 +5,11 @@
 //! the lines puts the engine's draft in the journal and remembers its mark, which the saved voucher
 //! carries. Every figure is the engine's; the screen adds nothing up.
 
+use std::cell::Cell;
+
 use egui::Ui;
-use ledgerly_api::{RCM_ADJUSTMENT_KEY, RcmJournal};
+
+use ledgerly_api::{RCM_ADJUSTMENT_KEY, RcmJournal, RcmLedgerQuestion, RcmLedgers, RcmSide};
 use ledgerly_core::{Gstin, Month, Outcome, Paise};
 use ledgerly_model::Masters;
 
@@ -32,7 +35,10 @@ pub(crate) enum Answer {
 #[derive(Default)]
 pub(crate) struct StatCard {
     open: bool,
-    asked: Option<(i32, Month)>,
+    /// The month and the ledgers the answer was asked for.
+    asked: Option<((i32, Month), RcmLedgers)>,
+    /// The ledger chosen for each side of each head (round s77).
+    ledgers: Cell<RcmLedgers>,
     call: Latest<Answer>,
     answer: Option<Answer>,
 }
@@ -50,17 +56,12 @@ fn registration(api: &mut ledgerly_api::Api) -> Result<Gstin, String> {
     }
 }
 
-fn ask(api: &mut ledgerly_api::Api, year: i32, month: Month) -> Answer {
+fn ask(api: &mut ledgerly_api::Api, year: i32, month: Month, ledgers: &RcmLedgers) -> Answer {
     let gstin = match registration(api) {
         Ok(g) => g,
         Err(why) => return Answer::Refused(why),
     };
-    match api.rcm_journal(&gstin, year, month) {
-        // The card has no place yet to choose a ledger of a head that has several (round s77), so
-        // that month is refused in words, never shown as "nothing to raise".
-        Ok(Outcome::Value(j)) if !j.ask.is_empty() => Answer::Refused(
-            "the company has several tax ledgers for a head and this card cannot yet choose which one takes the reverse-charge tax; enter the journal by hand".to_owned(),
-        ),
+    match api.rcm_journal_with(&gstin, year, month, ledgers) {
         Ok(Outcome::Value(j)) => Answer::Position(Box::new(j)),
         Ok(Outcome::Unsupported(u)) => Answer::Refused(unsupported_text(&u)),
         Err(e) => Answer::Refused(e.to_string()),
@@ -82,7 +83,7 @@ impl StatCard {
                 Done::Lost => Answer::Refused("the engine stopped before it answered".to_owned()),
             });
         }
-        let wanted = month.filter(|_| self.open);
+        let wanted = month.filter(|_| self.open).map(|m| (m, self.ledgers.get()));
         // An answer for another month, account or date is never shown or filled from.
         if wanted != self.asked {
             self.answer = None;
@@ -90,11 +91,35 @@ impl StatCard {
         let again = wanted.is_some() && (self.answer.is_none() || self.call.is_stale());
         if again && !self.call.is_pending() {
             self.asked = wanted;
-            if let Some((year, month)) = wanted {
-                self.call.start(worker, move |api| ask(api, year, month));
+            if let Some(((year, month), ledgers)) = wanted {
+                self.call
+                    .start(worker, move |api| ask(api, year, month, &ledgers));
             }
         }
         self.call.is_pending()
+    }
+
+    /// The choice of ledger for each side of each head that several ledgers fit, and the way to
+    /// choose again. The engine's questions, with its candidates; nothing is decided here.
+    fn draw_questions(&self, ui: &mut Ui, tr: &Tr, ask: &[RcmLedgerQuestion]) {
+        let picks = draw_choices(ui, tr, "voucher-rcm-ask", ask);
+        let mut ledgers = self.ledgers.get();
+        for (q, ledger) in picks {
+            ledgers = match q.side {
+                RcmSide::Debit => RcmLedgers {
+                    debit: ledgers.debit.with(q.slot, Some(ledger)),
+                    ..ledgers
+                },
+                RcmSide::Credit => RcmLedgers {
+                    credit: ledgers.credit.with(q.slot, Some(ledger)),
+                    ..ledgers
+                },
+            };
+        }
+        self.ledgers.set(ledgers);
+        if ledgers != RcmLedgers::default() && ui.button(tr.t("voucher.rcm.pick_reset")).clicked() {
+            self.ledgers.set(RcmLedgers::default());
+        }
     }
 
     /// The mark of the draft the card offers: the extra field name and its value.
@@ -151,11 +176,52 @@ impl StatCard {
                 Some(Answer::Refused(why)) => {
                     crate::ui::note::note(ui, crate::ui::note::NoteKind::Warn, why);
                 }
-                Some(Answer::Position(j)) => fill = draw_position(ui, tr, j),
+                Some(Answer::Position(j)) => {
+                    fill = draw_position(ui, tr, j);
+                    self.draw_questions(ui, tr, &j.ask);
+                }
             }
         });
         fill
     }
+}
+
+/// One choice of ledger for each question, as the engine asked it. Returns the choices made this
+/// frame, each with its question. `id` names the group of fields.
+pub(super) fn draw_choices<'q>(
+    ui: &mut Ui,
+    tr: &Tr,
+    id: &str,
+    ask: &'q [RcmLedgerQuestion],
+) -> Vec<(&'q RcmLedgerQuestion, ledgerly_core::LedgerId)> {
+    let mut picks = Vec::new();
+    if ask.is_empty() {
+        return picks;
+    }
+    let t = tokens(ui);
+    ui.add_space(6.0);
+    let _help = para(ui, &tr.t("voucher.rcm.pick_help"), TEXT_META, t.text_2);
+    for (at, q) in ask.iter().enumerate() {
+        let key = match q.side {
+            RcmSide::Debit => "voucher.rcm.pick_debit",
+            RcmSide::Credit => "voucher.rcm.pick_credit",
+        };
+        let label = tr.tf(key, &[("head", &q.head)]);
+        ui.horizontal(|ui| {
+            ui.label(para_text(&label, TEXT_BODY, t.text_2));
+            let combo = egui::ComboBox::from_id_salt((id, at))
+                .selected_text(tr.t("invoice.taxledger.choose"))
+                .show_ui(ui, |ui| {
+                    for c in &q.candidates {
+                        if ui.selectable_label(false, &c.name).clicked() {
+                            picks.push((q, c.id));
+                        }
+                    }
+                });
+            crate::ui::a11y::name(ui, &combo.response, egui::Role::ComboBox, &label);
+        });
+    }
+    picks
 }
 
 /// One head's row of the card, left out when the head has no figure.
@@ -238,6 +304,10 @@ fn draw_position(ui: &mut Ui, tr: &Tr, j: &RcmJournal) -> bool {
             }
         });
     ui.add_space(8.0);
+    if !j.ask.is_empty() {
+        // A ledger must be chosen first; the choices are drawn under the table.
+        return false;
+    }
     if j.draft.is_none() {
         let _none = para(ui, &tr.t("voucher.rcm.nothing"), TEXT_META, t.text_2);
         return false;

@@ -2733,6 +2733,7 @@ impl ItemInvoiceScreen {
                     self.draw_tracking(ui, masters);
                     self.draw_order(ui, masters);
                     self.draw_price_level(ui, masters);
+                    self.draw_tax_ledgers(ui, masters);
                     self.draw_lines(ui, base, masters, &mut cx);
                     if self.more_open {
                         self.draw_more(ui, base, masters, &mut cx);
@@ -3170,7 +3171,7 @@ impl ItemInvoiceScreen {
         if let Some((voucher, mut ticket)) = self.computing.take() {
             match compute::settle(&mut ticket) {
                 Some(reply) => {
-                    let computed = matches!(reply, Ok(Outcome::Value(_)));
+                    let computed = matches!(reply.gst, Ok(Outcome::Value(_)));
                     // A company without GST has no e-invoice to check (round s27).
                     if computed && self.draft.gst_enabled && self.draft.kind == InvoiceKind::Sales {
                         let draft = voucher.clone();
@@ -3179,7 +3180,8 @@ impl ItemInvoiceScreen {
                                 api.einvoice_check(&draft).map_err(|e| e.to_string())
                             }));
                     }
-                    self.set_gst(voucher, compute::to_result(reply));
+                    self.set_gst(voucher, compute::to_result(reply.gst));
+                    self.set_tax_questions(reply.questions);
                 }
                 None => self.computing = Some((voucher, ticket)),
             }
@@ -3194,6 +3196,7 @@ impl ItemInvoiceScreen {
                 voucher.clone(),
                 self.requested_bills().to_vec(),
                 (self.draft.gst_enabled, self.draft.received_in),
+                self.tax_picks().clone(),
             );
             self.computing = Some((voucher, ticket));
         }
@@ -3244,6 +3247,7 @@ impl ItemInvoiceScreen {
                     opened,
                     bills,
                     (a.opened.gst_enabled, a.opened.received_in),
+                    ledgerly_api::saved_tax_picks(masters, &a.stored),
                 ));
                 crate::ui::skeleton::poll_repaint(ui.ctx());
             }
@@ -3251,7 +3255,7 @@ impl ItemInvoiceScreen {
                 None => crate::ui::skeleton::poll_repaint(ui.ctx()),
                 Some(reply) => {
                     a.checking = None;
-                    a.faithful = Some(match compute::to_result(reply) {
+                    a.faithful = Some(match compute::to_result(reply.gst) {
                         GstResult::Computed(block) => {
                             let base = a.typed.as_ref().unwrap_or(&a.stored);
                             let untouched =

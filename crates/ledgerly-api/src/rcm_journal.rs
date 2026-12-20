@@ -158,6 +158,8 @@ pub enum RcmSide {
 /// One side of one head with several tax ledgers to choose from.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RcmLedgerQuestion {
+    /// The head the question is about.
+    pub slot: Head,
     /// The head as the screen words it: `IGST`, `CGST`, `SGST or UTGST` or `cess`.
     pub head: String,
     /// The side the ledger is for.
@@ -181,10 +183,14 @@ pub struct RcmPosition {
 
 /// The four heads of a return's tax columns.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Head {
+pub enum Head {
+    /// IGST.
     Integrated,
+    /// CGST.
     Central,
+    /// SGST or UTGST.
     StateUt,
+    /// Cess.
     Cess,
 }
 
@@ -320,7 +326,21 @@ enum Chosen {
 }
 
 impl HeadLedgers {
-    fn of(&self, head: Head) -> Option<LedgerId> {
+    /// These ledgers with `ledger` chosen for `head` (`None` clears it).
+    #[must_use]
+    pub fn with(mut self, head: Head, ledger: Option<LedgerId>) -> Self {
+        match head {
+            Head::Integrated => self.integrated = ledger,
+            Head::Central => self.central = ledger,
+            Head::StateUt => self.state_ut = ledger,
+            Head::Cess => self.cess = ledger,
+        }
+        self
+    }
+
+    /// The ledger chosen for `head`.
+    #[must_use]
+    pub fn of(&self, head: Head) -> Option<LedgerId> {
         match head {
             Head::Integrated => self.integrated,
             Head::Central => self.central,
@@ -392,6 +412,7 @@ fn plan(books: &Books, amounts: &Gstr3bTaxAmounts, given: &RcmLedgers) -> Result
         for (side, chosen) in [(RcmSide::Debit, &debit), (RcmSide::Credit, &credit)] {
             if let Chosen::Ask(ids) = chosen {
                 ask.push(RcmLedgerQuestion {
+                    slot: head,
                     head: head.label().to_owned(),
                     side,
                     candidates: candidates(books, ids),
@@ -599,6 +620,46 @@ impl Api {
                 ),
             ),
         })
+    }
+
+    /// The heads of the month's liability still to pay that the marked journals credited to
+    /// several ledgers and `liability` gives no ledger for: the ledgers the payment may debit, as
+    /// questions on the credit side (round s77). Empty when the payment can be drafted.
+    ///
+    /// # Errors
+    /// As [`Api::rcm_payment_draft`].
+    pub fn rcm_payment_questions(
+        &self,
+        year: i32,
+        month: Month,
+        liability: &HeadLedgers,
+    ) -> Result<Outcome<Vec<RcmLedgerQuestion>>, ApiError> {
+        let books = match self.cached_books()? {
+            Outcome::Value(b) => b,
+            Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
+        };
+        let key = month_key(year, month);
+        let raised = marked_sum(books, RCM_ADJUSTMENT_KEY, &key, DrCr::Cr)?;
+        let paid = marked_sum(books, RCM_PAYMENT_KEY, &key, DrCr::Dr)?;
+        let Ok(due) = minus(&raised, &paid)? else {
+            return Ok(Outcome::Value(Vec::new()));
+        };
+        let mut ask = Vec::new();
+        for head in HEADS {
+            if get(&due, head).is_zero() || liability.of(head).is_some() {
+                continue;
+            }
+            let ids = raised_ledgers(books, &key, head);
+            if ids.len() > 1 {
+                ask.push(RcmLedgerQuestion {
+                    slot: head,
+                    head: head.label().to_owned(),
+                    side: RcmSide::Credit,
+                    candidates: candidates(books, &ids),
+                });
+            }
+        }
+        Ok(Outcome::Value(ask))
     }
 
     /// The payment of the liability raised for the return month: a draft Payment voucher dated

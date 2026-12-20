@@ -11,7 +11,7 @@
 use std::cell::{Cell, RefCell};
 
 use egui::Ui;
-use ledgerly_api::{RCM_PAYMENT_KEY, RcmPosition};
+use ledgerly_api::{HeadLedgers, RCM_PAYMENT_KEY, RcmLedgerQuestion, RcmPosition};
 use ledgerly_core::{Date, LedgerId, Month, Outcome};
 use ledgerly_model::{Masters, Voucher};
 
@@ -31,6 +31,8 @@ struct Ask {
     month: Month,
     bank: Option<LedgerId>,
     date: Date,
+    /// The liability ledger chosen for each head (round s77).
+    ledgers: HeadLedgers,
 }
 
 /// The engine's answer: the month's position and, with a bank account chosen, the draft payment.
@@ -38,6 +40,9 @@ struct Ask {
 pub(crate) struct PayAnswer {
     position: Result<RcmPosition, String>,
     draft: Option<Result<Option<Voucher>, String>>,
+    /// The heads whose liability the marked journals credited to several ledgers, so the payment
+    /// asks which one it debits; empty when none (round s77).
+    ask: Vec<RcmLedgerQuestion>,
 }
 
 /// The card's state.
@@ -46,6 +51,7 @@ pub(crate) struct PayCard {
     open: bool,
     month_text: RefCell<String>,
     edited: Cell<bool>,
+    ledgers: Cell<HeadLedgers>,
     asked: Option<Ask>,
     call: Latest<PayAnswer>,
     answer: Option<PayAnswer>,
@@ -80,15 +86,28 @@ fn ask_api(api: &mut ledgerly_api::Api, a: &Ask) -> PayAnswer {
         Ok(Outcome::Unsupported(u)) => Err(unsupported_text(&u)),
         Err(e) => Err(e.to_string()),
     };
-    let draft = match (a.bank, &position) {
-        (Some(bank), Ok(_)) => Some(match api.rcm_payment_draft(a.year, a.month, bank, a.date) {
-            Ok(Outcome::Value(v)) => Ok(v),
-            Ok(Outcome::Unsupported(u)) => Err(unsupported_text(&u)),
-            Err(e) => Err(e.to_string()),
-        }),
-        (_, _) => None,
+    let ask = match (
+        &position,
+        api.rcm_payment_questions(a.year, a.month, &a.ledgers),
+    ) {
+        (Ok(_), Ok(Outcome::Value(q))) => q,
+        (_, _) => Vec::new(),
     };
-    PayAnswer { position, draft }
+    let draft = match (a.bank, &position, ask.is_empty()) {
+        (Some(bank), Ok(_), true) => Some(
+            match api.rcm_payment_draft_with(a.year, a.month, bank, a.date, &a.ledgers) {
+                Ok(Outcome::Value(v)) => Ok(v),
+                Ok(Outcome::Unsupported(u)) => Err(unsupported_text(&u)),
+                Err(e) => Err(e.to_string()),
+            },
+        ),
+        (_, _, _) => None,
+    };
+    PayAnswer {
+        position,
+        draft,
+        ask,
+    }
 }
 
 impl PayCard {
@@ -111,6 +130,7 @@ impl PayCard {
                 Done::Lost => PayAnswer {
                     position: Err("the engine stopped before it answered".to_owned()),
                     draft: None,
+                    ask: Vec::new(),
                 },
             });
         }
@@ -128,6 +148,7 @@ impl PayCard {
                     month,
                     bank,
                     date,
+                    ledgers: self.ledgers.get(),
                 });
         // An answer for another month, account or date is never shown or filled from.
         if wanted != self.asked {
@@ -141,6 +162,20 @@ impl PayCard {
             }
         }
         self.call.is_pending()
+    }
+
+    /// The choice of the ledger the payment debits for each head the journals credited to
+    /// several, and the way to choose again. The engine's questions; nothing is decided here.
+    fn draw_questions(&self, ui: &mut Ui, tr: &Tr, ask: &[RcmLedgerQuestion]) {
+        let mut ledgers = self.ledgers.get();
+        for (q, ledger) in super::stat_card::draw_choices(ui, tr, "voucher-rcm-pay-ask", ask) {
+            ledgers = ledgers.with(q.slot, Some(ledger));
+        }
+        self.ledgers.set(ledgers);
+        if ledgers != HeadLedgers::default() && ui.button(tr.t("voucher.rcm.pick_reset")).clicked()
+        {
+            self.ledgers.set(HeadLedgers::default());
+        }
     }
 
     /// Draws the card under the narration, while it is open. `true` when Fill the lines was
@@ -191,7 +226,11 @@ impl PayCard {
                     let _wait = para(ui, &tr.t("voucher.rcm.working"), TEXT_META, t.text_3);
                     false
                 }
-                Some(a) => draw_answer(ui, tr, a, has_bank),
+                Some(a) => {
+                    let filled = draw_answer(ui, tr, a, has_bank);
+                    self.draw_questions(ui, tr, &a.ask);
+                    filled
+                }
             };
         });
         fill
@@ -264,6 +303,10 @@ fn draw_answer(ui: &mut Ui, tr: &Tr, a: &PayAnswer, has_bank: bool) -> bool {
             crate::ui::note::NoteKind::Info,
             &tr.t("voucher.rcm.pay_need_bank"),
         );
+        return false;
+    }
+    if !a.ask.is_empty() {
+        // A ledger must be chosen first; the choices are drawn under the table.
         return false;
     }
     match &a.draft {

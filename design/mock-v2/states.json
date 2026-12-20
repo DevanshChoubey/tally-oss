@@ -749,6 +749,20 @@
    "description": "A sale of scrap in the TCS company: Alt+T shows the engine's TCS working (provision, nature of goods, buyer and rate, the sale, tax) and the lines saving posts."
   },
   {
+   "id": "sales-invoice.tax-ledgers",
+   "kind": "validation-error",
+   "hash": "screen=sales-invoice&state=tax-ledgers",
+   "title": "Sales invoice, two ledgers for CGST and SGST",
+   "description": "A sale in a company that keeps an Input and an Output ledger for CGST and for SGST. Each head with several ledgers asks which one the invoice posts to, and Save waits until each is chosen."
+  },
+  {
+   "id": "sales-invoice.tax-ledgers-chosen",
+   "kind": "happy",
+   "hash": "screen=sales-invoice&state=tax-ledgers-chosen",
+   "title": "Sales invoice, tax ledgers chosen",
+   "description": "The same sale with Output CGST and Output SGST chosen: the tax of each head is the engine's 900.00, whichever ledger is chosen, and Save is open."
+  },
+  {
    "id": "sales-invoice.alter-tcs",
    "kind": "happy",
    "hash": "screen=sales-invoice&state=alter-tcs",
@@ -1706,6 +1720,13 @@
    "hash": "screen=journal&state=rcm-adjust-filled",
    "title": "Journal, reverse-charge tax, lines filled",
    "description": "Fill the lines puts the engine's draft in the journal: each tax ledger debited (input tax credit) and credited (tax liability) 450.00. Saving marks the journal as the November 2026 adjustment, so the month is not raised twice and GSTR-3B does not change."
+  },
+  {
+   "id": "journal.rcm-adjust-pick",
+   "kind": "validation-error",
+   "hash": "screen=journal&state=rcm-adjust-pick",
+   "title": "Journal, reverse-charge tax, choose the ledgers",
+   "description": "A company with an Input and an Output ledger for CGST and for SGST: the card asks which ledger takes the debit (input credit) and which the credit (liability) of each head, and fills the lines only after each is chosen. The payment debits the liability ledger."
   },
   {
    "id": "journal.rcm-adjust-refused",

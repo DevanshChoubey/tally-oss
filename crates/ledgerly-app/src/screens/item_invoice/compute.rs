@@ -8,15 +8,27 @@
 //! the party and the sales or purchase ledgers, with no tax, no place of supply and nothing
 //! stored for GST.
 
-use ledgerly_api::{Api, ApiError, InvoiceGst, PartyBill, PlainInvoice};
+use ledgerly_api::{
+    Api, ApiError, InvoiceGst, PartyBill, PlainInvoice, TaxLedgerPicks, TaxLedgerQuestion,
+};
 use ledgerly_core::{Decimal, Outcome, Paise};
 use ledgerly_model::Voucher;
 
 use super::{GstBlock, GstBlockLine, GstRateRow, GstResult, GstTotal};
 use crate::worker::{ApiWorker, Poll, Ticket};
 
-/// The worker's answer: the API's outcome, or the text of its error.
-pub(super) type ComputeReply = Result<Outcome<GstBlock>, String>;
+/// The API's outcome for the invoice, or the text of its error.
+pub(super) type GstReply = Result<Outcome<GstBlock>, String>;
+
+/// The worker's answer: the tax of the invoice, and the heads that several tax ledgers fit
+/// (round s77), asked in the same request so both are for the same input.
+pub(super) struct ComputeReply {
+    /// The tax, or why there is none. While a head still has no ledger it is `Unsupported` and
+    /// says so, so the invoice cannot be saved.
+    pub(super) gst: GstReply,
+    /// The questions, each with the ledger chosen so far; empty when every head has one ledger.
+    pub(super) questions: Vec<TaxLedgerQuestion>,
+}
 
 /// Queues the computation of `voucher`'s lines on the worker: its tax when `gst_enabled`, its
 /// plain lines otherwise, with the value on the cash or bank ledger `received_in` when it is set
@@ -27,25 +39,71 @@ pub(super) fn send(
     voucher: Voucher,
     bills: Vec<PartyBill>,
     (gst_enabled, received_in): (bool, Option<ledgerly_core::LedgerId>),
+    picks: TaxLedgerPicks,
 ) -> Ticket<ComputeReply> {
-    worker.run(move |api: &mut Api| match (gst_enabled, received_in) {
-        (true, None) => api
-            .invoice_gst_with_bills(&voucher, &bills)
-            .map(|o| o.map(to_block))
-            .map_err(|e: ApiError| e.to_string()),
-        (true, Some(received)) => api
-            .invoice_gst_received_in(&voucher, received)
-            .map(|o| o.map(to_block))
-            .map_err(|e: ApiError| e.to_string()),
-        (false, None) => api
-            .plain_invoice_with_bills(&voucher, &bills)
-            .map(|o| o.map(plain_block))
-            .map_err(|e: ApiError| e.to_string()),
-        (false, Some(received)) => api
-            .plain_invoice_received_in(&voucher, received)
-            .map(|o| o.map(plain_block))
-            .map_err(|e: ApiError| e.to_string()),
+    worker.run(move |api: &mut Api| {
+        if !gst_enabled {
+            return ComputeReply {
+                gst: plain(api, &voucher, &bills, received_in),
+                questions: Vec::new(),
+            };
+        }
+        let questions = match api.tax_ledger_questions(&voucher, &picks) {
+            Ok(Outcome::Value(q)) => q,
+            Ok(Outcome::Unsupported(_)) | Err(_) => Vec::new(),
+        };
+        let gst = match questions.iter().find(|q| q.chosen.is_none()) {
+            Some(open) => Ok(Outcome::unsupported(
+                "the tax ledger of a head",
+                format!(
+                    "{} has several ledgers: choose the one this invoice posts to",
+                    open.head
+                ),
+            )),
+            None => taxed(api, &voucher, &bills, received_in, &questions),
+        };
+        ComputeReply { gst, questions }
     })
+}
+
+/// The tax of the invoice with the ledgers the answered `questions` hold.
+fn taxed(
+    api: &mut Api,
+    voucher: &Voucher,
+    bills: &[PartyBill],
+    received_in: Option<ledgerly_core::LedgerId>,
+    questions: &[TaxLedgerQuestion],
+) -> GstReply {
+    let picks = TaxLedgerPicks::from_questions(questions);
+    match received_in {
+        None => api
+            .invoice_gst_picked(voucher, bills, &picks)
+            .map(|o| o.map(to_block))
+            .map_err(|e: ApiError| e.to_string()),
+        Some(received) => api
+            .invoice_gst_received_in_picked(voucher, received, &picks)
+            .map(|o| o.map(to_block))
+            .map_err(|e: ApiError| e.to_string()),
+    }
+}
+
+/// The lines of an invoice of a company without GST.
+fn plain(
+    api: &mut Api,
+    voucher: &Voucher,
+    bills: &[PartyBill],
+    received_in: Option<ledgerly_core::LedgerId>,
+) -> GstReply {
+    match received_in {
+        None => api
+            .plain_invoice_with_bills(voucher, bills)
+            .map(|o| o.map(plain_block))
+            .map_err(|e: ApiError| e.to_string()),
+        Some(received) => api
+            .plain_invoice_received_in(voucher, received)
+            .map(|o| o.map(plain_block))
+            .map_err(|e: ApiError| e.to_string()),
+    }
 }
 
 /// Checks a ticket without blocking. `None` while the worker is still busy. A stopped worker is
@@ -54,14 +112,15 @@ pub(super) fn settle(ticket: &mut Ticket<ComputeReply>) -> Option<ComputeReply> 
     match ticket.poll() {
         Poll::Pending | Poll::Taken => None,
         Poll::Ready(reply) => Some(reply),
-        Poll::Lost => Some(Err(
-            "the engine stopped before it answered the tax computation".to_owned(),
-        )),
+        Poll::Lost => Some(ComputeReply {
+            gst: Err("the engine stopped before it answered the tax computation".to_owned()),
+            questions: Vec::new(),
+        }),
     }
 }
 
 /// The screen's view of the worker's answer.
-pub(super) fn to_result(reply: ComputeReply) -> GstResult {
+pub(super) fn to_result(reply: GstReply) -> GstResult {
     match reply {
         Ok(Outcome::Value(block)) => GstResult::Computed(block),
         Ok(Outcome::Unsupported(u)) => GstResult::Unsupported(u),
