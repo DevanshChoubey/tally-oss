@@ -395,6 +395,39 @@ fn docs_row(ret: &Gstr1Return) -> Gstr1Section {
 }
 
 impl Gstr1Return {
+    /// Compares Table 14(b) of this return with table 3.1.1(ii) of `working`: the taxable value
+    /// of the sales on which an e-commerce operator pays the tax under CGST Act s.9(5), net of
+    /// credit notes. GSTR-3B fills 3.1.1(ii) from Table 14(b) (GSTR-3B help, read 2026-12-20). The
+    /// comparison is refused (`Unsupported`) where either side could not be worked out.
+    ///
+    /// # Errors
+    /// [`MoneyError`] when a sum overflows.
+    pub fn operator_pays_vs_gstr3b(
+        &self,
+        working: &ledgerly_gst::gstr3b::Gstr3bWorking,
+    ) -> Result<Outcome<TaxableAgreement>, MoneyError> {
+        let Outcome::Value(pays) = &working.ecommerce_pays else {
+            return Ok(Outcome::unsupported(
+                "comparing GSTR-1 Table 14(b) with GSTR-3B table 3.1.1(ii)",
+                "table 3.1.1(ii) of the GSTR-3B working could not be worked out",
+            ));
+        };
+        if !self.ecommerce.issues.is_empty() {
+            return Ok(Outcome::unsupported(
+                "comparing GSTR-1 Table 14(b) with GSTR-3B table 3.1.1(ii)",
+                "a credit note takes a row of Table 14 below zero",
+            ));
+        }
+        let mut gstr1 = Paise::ZERO;
+        for row in &self.ecommerce.pays_95 {
+            gstr1 = gstr1.checked_add(row.net_value)?;
+        }
+        Ok(Outcome::Value(TaxableAgreement {
+            gstr1,
+            gstr3b: pays.taxable_value,
+        }))
+    }
+
     /// Compares the taxable value of tables 4A, 5 and 7, net of the credit notes of table 9B on
     /// them, with table 3.1(a) of `working`.
     ///

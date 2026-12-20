@@ -148,6 +148,22 @@
 //! When the pack has no `rcm.classes` entry on a purchase's date (the bundled list starts on
 //! 1 October 2019), an unmarked purchase that posts no GST on a taxable line is `Unsupported` (round s44).
 //!
+//! # Sales through an e-commerce operator (round s99)
+//!
+//! A sale marked section 52 (the operator collects tax at source) stays in 3.1(a) and 3.2 like
+//! any other sale: GSTR-1 reports it in its own table and adds it to Table 14(a), which does not
+//! fill GSTR-3B (GSTN advisory on Tables 14 and 15, read 2026-12-20,
+//! <https://tutorial.gst.gov.in/downloads/news/updated_advisory_new_table1415_cr23892_sj_10.01.2024.pdf>).
+//! A sale marked section 9(5) (the operator pays the tax) goes to 3.1.1(ii) only, net of the credit
+//! notes on it, and is not in 3.1(a) or 3.2: the supplier "shall not include such supplies in
+//! Table 3.1(a)" (GSTR-3B advisory on s.9(5), read 2026-12-20,
+//! <https://tutorial.gst.gov.in/downloads/news/gstr_3b_sec_9_5_advisory_19_07_22.pdf>). Each such
+//! sale and note must also be placed by GSTR-1 in Table 14(b), else the working is `Unsupported`
+//! naming it, so 3.1.1(ii) is Table 14(b). A line that is not taxable, or a credit note whose
+//! invoice cannot be found while the books hold sales through an operator, is `Unsupported`; a net
+//! below zero makes only [`Gstr3bWorking::ecommerce_pays`] `Unsupported`. The operator's own side
+//! (3.1.1(i), Table 15) is not worked out.
+//!
 //! # Not decided (the result is `Unsupported`)
 //!
 //! * GST not enabled for the company, a company with several registrations (vouchers are not tied
@@ -220,8 +236,8 @@ use ledgerly_core::{
     VoucherId, round_rupees_to_paise,
 };
 use ledgerly_model::{
-    BaseVoucherKind, Books, Masters, RegistrationType, Taxability, Voucher, VoucherMode,
-    VoucherStatus,
+    BaseVoucherKind, Books, EcommerceSection, Masters, RegistrationType, Taxability, Voucher,
+    VoucherMode, VoucherStatus,
 };
 
 pub use ledgerly_gst_formats::gstr3b::{Gstr3bPortalValues, Gstr3bTaxAmounts};
@@ -233,7 +249,7 @@ use crate::compute::{
     GstBreakup, LineSource, LineTax, NoTaxSupplier, TaxHeads, compute_voucher_tax, no_tax_supplier,
     purchase_heads,
 };
-use crate::gstr1::{ZeroRatedNote, first_unplaced_note, zero_rated_note_gap};
+use crate::gstr1::{ZeroRatedNote, first_unplaced_note, supply_of, zero_rated_note_gap};
 use crate::itc::{IneligibleCause, ItcEligibility, itc_eligibility};
 use crate::itc_adjustment::{AdjustmentsInPeriod, adjustments_in_period};
 use crate::itc_conditions::{ReturnCycle, credit_note_time_limit};
@@ -340,8 +356,24 @@ pub struct Gstr3bWorking {
     pub inward_reverse_charge: Outcome<InwardReverseCharge>,
     /// Table 4(A)(3): input tax credit on inward supplies liable to reverse charge.
     pub itc_reverse_charge: Outcome<ItcReverseCharge>,
+    /// Table 3.1.1(ii): services sold through an e-commerce operator that pays the tax under
+    /// CGST Act s.9(5), net of the credit notes on them. These sales are not in 3.1(a) or 3.2.
+    /// `Unsupported` when the credit notes take a figure below zero.
+    pub ecommerce_pays: Outcome<EcommercePays>,
     /// Books against portal, one row per figure; `None` when no portal values were given.
     pub comparison: Option<Vec<ComparisonRow>>,
+}
+
+/// Table 3.1.1(ii) of the GSTR-3B working: supplies on which the e-commerce operator pays the tax
+/// under CGST Act s.9(5).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct EcommercePays {
+    /// Taxable value, net of credit notes.
+    pub taxable_value: Paise,
+    /// Tax, net of credit notes.
+    pub tax: Gstr3bTaxAmounts,
+    /// The sales and credit notes that make it up, in voucher id order.
+    pub vouchers: Vec<VoucherId>,
 }
 
 /// Who a table 3.2 supply was made to (CBIC Circular 170/02/2022-GST para 3.3).
@@ -732,9 +764,23 @@ struct DebitSums {
     counted: usize,
 }
 
+/// Sales and credit notes on which an operator pays the tax (table 3.1.1(ii)), so far.
+#[derive(Default)]
+struct OperatorPays {
+    value: Paise,
+    tax: Gstr3bTaxAmounts,
+    note_value: Paise,
+    note_tax: Gstr3bTaxAmounts,
+    vouchers: Vec<VoucherId>,
+    /// The sales and notes counted, to check that GSTR-1 places them in Table 14(b) too.
+    counted: Vec<VoucherId>,
+}
+
 /// What the loop over the vouchers has gathered so far.
 #[derive(Default)]
 struct Totals {
+    /// Supplies on which an e-commerce operator pays the tax under s.9(5).
+    operator_pays: OperatorPays,
     outward_taxable_value: Paise,
     outward_tax: Gstr3bTaxAmounts,
     outward_vouchers: Vec<VoucherId>,
@@ -833,6 +879,7 @@ pub fn build_gstr3b_with_cycle(
         supported!(add_voucher(&scope, voucher, &mut totals)?);
     }
     supported!(check_notes_placed(&scope, gstin, &totals)?);
+    supported!(check_operator_placed(&scope, gstin, &totals.operator_pays)?);
     supported!(net_debit_notes(&mut totals)?);
     supported!(net_zero_rated_notes(&mut totals)?);
     supported!(net_ordinary_notes(&mut totals)?);
@@ -883,6 +930,7 @@ pub fn build_gstr3b_with_cycle(
             Some(u) => Outcome::Unsupported(u),
             None => Outcome::Value(totals.itc_rc),
         },
+        ecommerce_pays: net_operator_pays(&totals.operator_pays)?,
         comparison: None,
     };
     let (unplaced, other) = (totals.table_4_unsupported, totals.itc_other_ineligible);
@@ -1279,6 +1327,12 @@ fn add_sales(scope: &Scope<'_>, v: &Voucher, totals: &mut Totals) -> Result<Outc
             Taxability::NonGst => non_gst = non_gst.checked_add(line_tax.taxable)?,
         }
     }
+    if let Some(supply) = v.rare.ecommerce
+        && supply.section == EcommerceSection::Pays95
+    {
+        let rest = [nil_exempt, non_gst, zero_value];
+        return add_operator_sale(v, taxable, &heads, rest, &mut totals.operator_pays);
+    }
     add_zero_rated(totals, v.id, zero_value, &zero_heads)?;
     if !nil_exempt.is_zero() || !non_gst.is_zero() {
         totals.outward_nil_exempt_value =
@@ -1287,15 +1341,106 @@ fn add_sales(scope: &Scope<'_>, v: &Voucher, totals: &mut Totals) -> Result<Outc
         totals.other_outward_vouchers.push(v.id);
     }
     if !taxable.is_zero() {
-        let rounded = heads.rounded()?;
-        totals.outward_taxable_value = totals.outward_taxable_value.checked_add(taxable)?;
-        totals.outward_tax = add_amounts(totals.outward_tax, rounded)?;
-        totals.outward_vouchers.push(v.id);
-        if matches!(priced.breakup.heads, TaxHeads::Igst) {
-            add_inter_state(scope, v, taxable, rounded.integrated, totals)?;
-        }
+        add_taxable(scope, v, (taxable, &heads), &priced, totals)?;
     }
     Ok(Outcome::Value(()))
+}
+
+/// A sale's taxable lines into table 3.1(a), and 3.2 when the sale is inter-State.
+fn add_taxable(
+    scope: &Scope<'_>,
+    v: &Voucher,
+    (taxable, heads): (Paise, &HeadSums),
+    priced: &Priced,
+    totals: &mut Totals,
+) -> Result<(), GstError> {
+    let rounded = heads.rounded()?;
+    totals.outward_taxable_value = totals.outward_taxable_value.checked_add(taxable)?;
+    totals.outward_tax = add_amounts(totals.outward_tax, rounded)?;
+    totals.outward_vouchers.push(v.id);
+    if matches!(priced.breakup.heads, TaxHeads::Igst) {
+        add_inter_state(scope, v, taxable, rounded.integrated, totals)?;
+    }
+    Ok(())
+}
+
+/// A sale on which the operator pays the tax under s.9(5): its taxable value and tax go to table
+/// 3.1.1(ii) only, never 3.1(a) or 3.2 (the GSTR-3B advisory on s.9(5) supplies, read 2026-12-20,
+/// <https://tutorial.gst.gov.in/downloads/news/gstr_3b_sec_9_5_advisory_19_07_22.pdf>). A line that
+/// is not taxable has no place there, so the whole working is `Unsupported`, naming the sale.
+fn add_operator_sale(
+    v: &Voucher,
+    taxable: Paise,
+    heads: &HeadSums,
+    other_values: [Paise; 3],
+    pays: &mut OperatorPays,
+) -> Result<Outcome<()>, GstError> {
+    if other_values.iter().any(|p| !p.is_zero()) {
+        return unsupported(
+            "GSTR-3B table 3.1.1(ii)",
+            format!(
+                "{} is a sale on which the e-commerce operator pays the tax, with a line that is not taxable (exempt, nil-rated, non-GST or zero rated); no source says where its other lines go, so it is not counted and no figure is shown",
+                label(v)
+            ),
+        );
+    }
+    pays.value = pays.value.checked_add(taxable)?;
+    pays.tax = add_amounts(pays.tax, heads.rounded()?)?;
+    pays.vouchers.push(v.id);
+    pays.counted.push(v.id);
+    Ok(Outcome::Value(()))
+}
+
+/// Table 3.1.1(ii) net of the credit notes. A figure below zero makes the table `Unsupported`:
+/// the portal's help does not say how it is carried.
+fn net_operator_pays(pays: &OperatorPays) -> Result<Outcome<EcommercePays>, GstError> {
+    let value = pays.value.checked_sub(pays.note_value)?;
+    let tax = sub_amounts(pays.tax, pays.note_tax)?;
+    let below_zero = [value, tax.integrated, tax.central, tax.state_ut, tax.cess]
+        .iter()
+        .any(|p| p.is_negative());
+    if below_zero {
+        return Ok(Outcome::unsupported(
+            "GSTR-3B table 3.1.1(ii)",
+            "the credit notes of this period on sales through an e-commerce operator are more than the sales of it, so a figure would be below zero; the return of an earlier month's sale is not worked out; enter it in the portal by hand",
+        ));
+    }
+    let mut vouchers = pays.vouchers.clone();
+    vouchers.sort_unstable();
+    Ok(Outcome::Value(EcommercePays {
+        taxable_value: value,
+        tax,
+        vouchers,
+    }))
+}
+
+/// Checks that GSTR-1 of the period places every sale and note counted in 3.1.1(ii) in Table
+/// 14(b), so that the two agree. `Unsupported` naming the voucher otherwise.
+fn check_operator_placed(
+    scope: &Scope<'_>,
+    gstin: &Gstin,
+    pays: &OperatorPays,
+) -> Result<Outcome<()>, GstError> {
+    if pays.counted.is_empty() {
+        return Ok(Outcome::Value(()));
+    }
+    let found = first_unplaced_note(scope.books, gstin, scope.period, scope.pack, &pays.counted)?;
+    match supported!(found) {
+        Some((id, reason)) => {
+            let name = scope
+                .books
+                .vouchers
+                .get(&id)
+                .map_or_else(|| format!("voucher id {}", id.0), label);
+            unsupported(
+                "GSTR-3B table 3.1.1(ii)",
+                format!(
+                    "{name}: GSTR-1 does not place it in Table 14 ({reason}); it is not counted, so no figure is shown"
+                ),
+            )
+        }
+        None => Ok(Outcome::Value(())),
+    }
 }
 
 /// Where a credit note's line belongs in GSTR-3B.
@@ -1471,6 +1616,13 @@ fn add_credit_note(
     let priced = supported!(price(scope, v)?);
     let scan = supported!(scan_note(scope, v, &priced)?);
     supported!(check_note_time_limit(scope, v)?);
+    match supply_of(scope.books, v, true) {
+        Err(reason) => return credit_note_refused(v, &reason),
+        Ok(Some(s)) if s.section == EcommerceSection::Pays95 => {
+            return add_operator_note(v, &scan, &mut totals.operator_pays);
+        }
+        Ok(Some(_) | None) => {}
+    }
     totals.counted_notes.push(v.id);
     if let Some(nature) = scan.zero_nature {
         if let Some(reason) = zero_rated_note_gap(scope.books, v, scope.pack, nature)? {
@@ -1491,6 +1643,26 @@ fn add_credit_note(
     if matches!(priced.breakup.heads, TaxHeads::Igst) {
         add_inter_state_note(scope, v, scan.ordinary_value, rounded.integrated, totals)?;
     }
+    Ok(Outcome::Value(()))
+}
+
+/// A credit note on a sale on which the operator pays the tax: it reduces table 3.1.1(ii), never
+/// 3.1(a) or 3.2.
+fn add_operator_note(
+    v: &Voucher,
+    scan: &NoteScan,
+    pays: &mut OperatorPays,
+) -> Result<Outcome<()>, GstError> {
+    if scan.zero_nature.is_some() {
+        return credit_note_refused(
+            v,
+            "is on a sale through an e-commerce operator that pays the tax, and has SEZ or export lines, which no source places",
+        );
+    }
+    pays.note_value = pays.note_value.checked_add(scan.ordinary_value)?;
+    pays.note_tax = add_amounts(pays.note_tax, scan.ordinary_heads.rounded()?)?;
+    pays.vouchers.push(v.id);
+    pays.counted.push(v.id);
     Ok(Outcome::Value(()))
 }
 

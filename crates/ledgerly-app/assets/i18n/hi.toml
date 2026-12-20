@@ -729,6 +729,7 @@ name = "हिन्दी"
 "gst.3b.nil_exempt" = "3.1(c) शून्य दर वाली और छूट प्राप्त"  # unsourced
 "gst.3b.inward_rc" = "3.1(d) रिवर्स चार्ज के अधीन आवक आपूर्तियाँ"  # unsourced
 "gst.3b.non_gst" = "3.1(e) गैर-GST बाहरी आपूर्तियाँ"  # unsourced
+"gst.3b.ecommerce_pays" = "3.1.1(ii) वे आपूर्तियाँ जिन पर ई-कॉमर्स ऑपरेटर कर चुकाता है"  # unsourced
 "gst.3b.itc_rc" = "रिवर्स चार्ज, 4(A)(3)"  # unsourced
 "gst.3b.eligible_itc" = "4 पात्र ITC"  # unsourced
 "gst.3b.in_books" = "आपकी बही में"  # unsourced

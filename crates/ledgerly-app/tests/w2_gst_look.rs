@@ -204,6 +204,7 @@ fn working_with_every_row() -> Gstr3bWorking {
             itc: tax(0, 45_000, 45_000, 0),
             ..ItcReverseCharge::default()
         }),
+        ecommerce_pays: Outcome::Value(ledgerly_api::EcommercePays::default()),
         comparison: None,
     }
 }
@@ -391,6 +392,7 @@ fn a_reverse_charge_table_the_engine_cannot_work_out_is_left_out_of_the_table() 
         reverse_charge_purchases: Vec::new(),
         inward_reverse_charge: Outcome::unsupported("reverse charge", "test"),
         itc_reverse_charge: Outcome::unsupported("reverse charge", "test"),
+        ecommerce_pays: Outcome::Value(ledgerly_api::EcommercePays::default()),
         comparison: None,
     };
     let labels: Vec<&str> = look::gstr3b_lines(&w)

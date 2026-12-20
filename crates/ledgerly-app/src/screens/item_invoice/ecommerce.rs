@@ -137,7 +137,7 @@ impl ItemInvoiceScreen {
         let shown = current
             .and_then(|id| operators.iter().find(|o| o.0 == id))
             .map_or_else(|| none.clone(), |o| o.1.clone());
-        let mut picked: Option<Option<LedgerId>> = None;
+        let mut chosen = current;
         ui.add_space(6.0);
         ui.horizontal(|ui| {
             ui.add_space(sheet::PAD);
@@ -149,11 +149,11 @@ impl ItemInvoiceScreen {
                 .show_ui(ui, |ui| {
                     for (id, name) in &operators {
                         if ui.selectable_label(current == Some(*id), name).clicked() {
-                            picked = Some(Some(*id));
+                            chosen = Some(*id);
                         }
                     }
                     if ui.selectable_label(current.is_none(), &none).clicked() {
-                        picked = Some(None);
+                        chosen = None;
                     }
                 });
             crate::ui::a11y::name(ui, &combo.response, egui::Role::ComboBox, &label);
@@ -161,8 +161,8 @@ impl ItemInvoiceScreen {
                 self.draw_ecommerce_section(ui);
             }
         });
-        if let Some(operator) = picked {
-            self.set_ecommerce_operator(operator);
+        if chosen != current {
+            self.set_ecommerce_operator(chosen);
         }
         if current.is_some() && self.draft.ecommerce.section.is_none() {
             ui.horizontal(|ui| {

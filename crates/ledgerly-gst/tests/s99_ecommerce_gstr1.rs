@@ -28,6 +28,7 @@ use ledgerly_gst::gstr1::{
     Bucket, BucketedVoucher, EcoRow, EcoTables, build_gstr1, build_gstr1_with_documents,
     ecommerce_tables,
 };
+use ledgerly_gst::gstr3b::{Gstr3bTaxAmounts, Gstr3bWorking, build_gstr3b};
 use ledgerly_gst::pack::{RulePack, load_pack};
 use ledgerly_gst_formats::gstr1::{Gstr1, ItemTax};
 use ledgerly_model::{
@@ -92,8 +93,17 @@ fn pack() -> RulePack {
     text.push_str(
         "\n[[entry]]\nid = \"gstr1.hsn_credit_notes\"\neffective_from = \"2024-08-01\"\nlegal_ref = \"fixture for the s99 tests\"\n[entry.params]\ntreatment = \"net\"\n",
     );
+    text.push_str(BLOCKED_ENTRIES);
     load_pack(&text).unwrap()
 }
+
+/// The blocked-credit entries GSTR-3B reads (the working must read every entry it is given).
+const BLOCKED_ENTRIES: &str = "[[entry]]\nid = \"itc.blocked.motor_vehicles\"\neffective_from = \"2017-07-01\"\nlegal_ref = \"CGST Act s.17(5)(a)\"\n\
+     [entry.params]\nsection = \"17(5)(a)\"\nhsn_prefixes = \"8703\"\n\
+     [[entry]]\nid = \"itc.blocked.vessels_aircraft\"\neffective_from = \"2017-07-01\"\nlegal_ref = \"CGST Act s.17(5)(aa)\"\n\
+     [entry.params]\nsection = \"17(5)(aa)\"\nhsn_prefixes = \"8802\"\n\
+     [[entry]]\nid = \"itc.blocked.food_beverages\"\neffective_from = \"2017-07-01\"\nlegal_ref = \"CGST Act s.17(5)(b)\"\n\
+     [entry.params]\nsection = \"17(5)(b)\"\nhsn_prefixes = \"9963\"\n";
 
 fn company() -> Company {
     Company {
@@ -654,4 +664,154 @@ fn a_company_with_no_operator_gets_the_return_it_got_before() {
     assert_eq!(tables(&b, january()), EcoTables::default());
     let built = build_gstr1(&b, &gstin(OWN_GSTIN), january(), &pack()).unwrap();
     assert!(matches!(built, Outcome::Value(_)));
+}
+
+// ---------------------------------------------------------------------------------------------
+// GSTR-3B
+
+fn working(books: &Books, period: Period) -> Outcome<Gstr3bWorking> {
+    build_gstr3b(books, &gstin(OWN_GSTIN), period, &pack(), None).unwrap()
+}
+
+fn value(books: &Books, period: Period) -> Gstr3bWorking {
+    match working(books, period) {
+        Outcome::Value(w) => w,
+        Outcome::Unsupported(u) => panic!("unexpected Unsupported: {u:?}"),
+    }
+}
+
+fn heads(integrated: i64, central: i64, state_ut: i64) -> Gstr3bTaxAmounts {
+    Gstr3bTaxAmounts {
+        integrated: paise(integrated),
+        central: paise(central),
+        state_ut: paise(state_ut),
+        cess: Paise::ZERO,
+    }
+}
+
+#[test]
+fn a_section_9_5_sale_is_in_3_1_1_ii_not_3_1_a_and_a_section_52_sale_stays_in_3_1_a() {
+    // derived: S/1 a service of 800,000 to Gujarat through A under s.9(5): IGST 18% = 144,000.
+    // S/2 goods of 500,000 to Gujarat, no operator: IGST 90,000. S/3 goods of 1,000,000 in
+    // Karnataka through B under s.52: CGST 90,000, SGST 90,000. Table 3.1(a) holds S/2 and S/3
+    // only: value 1,500,000, IGST 90,000, CGST 90,000, SGST 90,000. Table 3.1.1(ii) holds S/1:
+    // 800,000 and IGST 144,000, and it equals Table 14(b). Table 3.2 holds S/2 only (500,000,
+    // IGST 90,000), not S/1.
+    let b = books(vec![
+        service_sale(1, "S/1", 800_000, (OPERATOR_A, PAYS)),
+        sale(2, "S/2", GUJARAT, 500_000, None),
+        sale(3, "S/3", KARNATAKA, 1_000_000, Some((OPERATOR_B, COLLECTS))),
+    ]);
+    let w = value(&b, january());
+    assert_eq!(w.outward_taxable_value, paise(1_500_000));
+    assert_eq!(w.outward_tax, heads(90_000, 90_000, 90_000));
+    let Outcome::Value(pays) = &w.ecommerce_pays else {
+        panic!("3.1.1(ii) was not worked out");
+    };
+    assert_eq!(pays.taxable_value, paise(800_000));
+    assert_eq!(pays.tax, heads(144_000, 0, 0));
+    assert_eq!(pays.vouchers, vec![VoucherId(1)]);
+    let Outcome::Value(rows) = &w.inter_state_supplies else {
+        panic!("3.2 was not worked out");
+    };
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows.first().unwrap().taxable_value, paise(500_000));
+    // the same figure as Table 14(b)
+    let t = tables(&b, january());
+    assert_eq!(
+        t.pays_95,
+        vec![row(OPERATOR_A_GSTIN, 800_000, 144_000, 0, 0)]
+    );
+    let total: i64 = t.pays_95.iter().map(|r| r.net_value.get()).sum();
+    assert_eq!(paise(total), pays.taxable_value);
+    // GSTR-1 holds S/2 and S/3 in Table 7 (1,500,000), the same as 3.1(a): not S/1
+    let (r, _) = gstr1(&b, january());
+    let seven: i64 = r.b2cs.iter().map(|x| x.line.taxable.get()).sum();
+    assert_eq!(paise(seven), w.outward_taxable_value);
+}
+
+#[test]
+fn a_return_of_a_section_9_5_sale_in_a_later_month_takes_3_1_1_ii_down_not_3_1_a() {
+    // derived: January S/1 800,000 (IGST 144,000) through A under s.9(5). In February S/2 of
+    // 400,000 (IGST 72,000) through A and CN/1 of 100,000 (IGST 18,000) on S/1: 3.1.1(ii) of
+    // February is 400,000 - 100,000 = 300,000 with IGST 72,000 - 18,000 = 54,000, and 14(b) is
+    // the same. A February sale S/3 of 200,000 in Karnataka (CGST and SGST 18,000 each) is all
+    // of 3.1(a): the note does not touch it.
+    let mut s2 = service_sale(2, "S/2", 400_000, (OPERATOR_A, PAYS));
+    s2.date = date!(2026 - 02 - 10);
+    let mut cn = note(4, "CN/1", date!(2026 - 02 - 12), GUJARAT, 100_000, "S/1");
+    cn.inventory_lines = vec![line(SERVICE, 100_000)].into();
+    let mut s3 = sale(3, "S/3", KARNATAKA, 200_000, None);
+    s3.date = date!(2026 - 02 - 11);
+    let b = books(vec![
+        service_sale(1, "S/1", 800_000, (OPERATOR_A, PAYS)),
+        s2,
+        s3,
+        cn,
+    ]);
+    let w = value(&b, february());
+    assert_eq!(w.outward_taxable_value, paise(200_000));
+    assert_eq!(w.outward_tax, heads(0, 18_000, 18_000));
+    let Outcome::Value(pays) = &w.ecommerce_pays else {
+        panic!("3.1.1(ii) was not worked out");
+    };
+    assert_eq!(pays.taxable_value, paise(300_000));
+    assert_eq!(pays.tax, heads(54_000, 0, 0));
+    assert_eq!(
+        tables(&b, february()).pays_95,
+        vec![row(OPERATOR_A_GSTIN, 300_000, 54_000, 0, 0)]
+    );
+}
+
+#[test]
+fn a_return_below_zero_makes_only_3_1_1_ii_unsupported() {
+    // derived: in February only CN/1 of 100,000 on January's S/1 (through A under s.9(5)) and an
+    // ordinary sale S/2 of 200,000 in Karnataka: 3.1.1(ii) would be -100,000, which is refused;
+    // 3.1(a) is S/2 alone, 200,000.
+    let mut cn = note(3, "CN/1", date!(2026 - 02 - 12), GUJARAT, 100_000, "S/1");
+    cn.inventory_lines = vec![line(SERVICE, 100_000)].into();
+    let mut s2 = sale(2, "S/2", KARNATAKA, 200_000, None);
+    s2.date = date!(2026 - 02 - 11);
+    let b = books(vec![
+        service_sale(1, "S/1", 800_000, (OPERATOR_A, PAYS)),
+        s2,
+        cn,
+    ]);
+    let w = value(&b, february());
+    assert_eq!(w.outward_taxable_value, paise(200_000));
+    assert!(matches!(w.ecommerce_pays, Outcome::Unsupported(_)));
+}
+
+#[test]
+fn a_section_9_5_sale_of_goods_makes_the_working_unsupported_naming_the_voucher() {
+    // derived: Table 3.1.1 is for services only (the GSTR-3B advisory), so the sale is neither in
+    // 3.1(a) nor in 3.1.1(ii); the working says which voucher and why.
+    let b = books(vec![sale(
+        1,
+        "S/1",
+        GUJARAT,
+        800_000,
+        Some((OPERATOR_A, PAYS)),
+    )]);
+    match working(&b, january()) {
+        Outcome::Unsupported(u) => {
+            assert!(u.reason.contains("S/1"), "{}", u.reason);
+            assert!(u.reason.contains("services only"), "{}", u.reason);
+        }
+        Outcome::Value(w) => panic!("expected Unsupported, got {w:?}"),
+    }
+}
+
+#[test]
+fn a_company_with_no_operator_has_an_empty_3_1_1_ii() {
+    // derived: 1,000,000 in Karnataka, CGST 90,000 and SGST 90,000, all of 3.1(a); 3.1.1(ii) is
+    // nothing.
+    let b = books(vec![sale(1, "S/1", KARNATAKA, 1_000_000, None)]);
+    let w = value(&b, january());
+    assert_eq!(w.outward_taxable_value, paise(1_000_000));
+    assert_eq!(w.outward_tax, heads(0, 90_000, 90_000));
+    assert_eq!(
+        w.ecommerce_pays,
+        Outcome::Value(ledgerly_gst::gstr3b::EcommercePays::default())
+    );
 }

@@ -1119,6 +1119,19 @@ fn gstr3b_text(w: &ledgerly_api::Gstr3bWorking) -> String {
     );
     line("3.1(e)", "non-GST value", w.outward_non_gst_value);
     let mut skipped = Vec::new();
+    match &w.ecommerce_pays {
+        Outcome::Value(p) if p.vouchers.is_empty() => {}
+        Outcome::Value(p) => {
+            line("3.1.1(ii)", "taxable value", p.taxable_value);
+            heads(&mut line, "3.1.1(ii)", p.tax);
+        }
+        Outcome::Unsupported(u) => {
+            skipped.push(format!(
+                "# 3.1.1(ii) not worked out: {}: {}",
+                u.what, u.reason
+            ));
+        }
+    }
     let (rows_3_2, skip_3_2) = table_3_2(w);
     for (table, column, amount) in rows_3_2 {
         line(&table, column, amount);

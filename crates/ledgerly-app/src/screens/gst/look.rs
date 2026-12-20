@@ -19,7 +19,7 @@ use crate::i18n::Tr;
 /// The English words of the GSTR-3B table, its figure headings and its sources, with the key of
 /// each one's translation. The words are the ones [`gstr3b_lines`] and [`GSTR3B_COLUMNS`] build
 /// the table from; the form names and tax heads (IGST, CGST, SGST, Cess) stay in Latin letters.
-const TABLE_WORDS: [(&str, &str); 38] = [
+const TABLE_WORDS: [(&str, &str); 39] = [
     ("Table", "gst.3b.table"),
     ("Taxable", "gst.3b.taxable"),
     ("3.1(a) Outward taxable supplies", "gst.3b.outward"),
@@ -30,6 +30,10 @@ const TABLE_WORDS: [(&str, &str); 38] = [
         "gst.3b.inward_rc",
     ),
     ("3.1(e) Non-GST outward supplies", "gst.3b.non_gst"),
+    (
+        "3.1.1(ii) Supplies on which the e-commerce operator pays the tax",
+        "gst.3b.ecommerce_pays",
+    ),
     (
         "3.2 Inter-State supplies to unregistered, composition and UIN holders",
         "gst.3b.inter_state",
@@ -259,11 +263,28 @@ pub fn gstr3b_lines(w: &Gstr3bWorking) -> Vec<Line3b> {
         source: Some("sales vouchers"),
         value: w.outward_non_gst_value,
     });
+    table_3_1_1(&mut lines, w);
     table_3_2(&mut lines, w);
     lines.push(Line3b::Sub("4 Eligible ITC"));
     table_4(&mut lines, w);
     table_5(&mut lines, w);
     lines
+}
+
+/// Table 3.1.1(ii), only when the books have a sale through an operator that pays the tax; left
+/// out when the engine could not work it out (its reason is a note under the table).
+fn table_3_1_1(lines: &mut Vec<Line3b>, w: &Gstr3bWorking) {
+    if let Outcome::Value(p) = &w.ecommerce_pays
+        && !p.vouchers.is_empty()
+    {
+        lines.push(Line3b::Row {
+            label: "3.1.1(ii) Supplies on which the e-commerce operator pays the tax",
+            source: Some("sales vouchers"),
+            indent: false,
+            taxable: Some(p.taxable_value),
+            tax: heads(p.tax),
+        });
+    }
 }
 
 /// Table 3.2, one row per recipient kind and place of supply; nothing when the engine could not
