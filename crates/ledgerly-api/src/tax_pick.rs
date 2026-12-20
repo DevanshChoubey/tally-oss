@@ -161,7 +161,7 @@ pub fn saved_tax_picks(masters: &Masters, v: &Voucher) -> TaxLedgerPicks {
         }
         return picks;
     }
-    for line in v.ledger_lines.iter() {
+    for line in &v.ledger_lines {
         let Some(tax) = masters
             .ledgers
             .get(&line.ledger)
