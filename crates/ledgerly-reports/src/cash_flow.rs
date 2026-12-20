@@ -90,7 +90,7 @@ impl Flow {
 fn refused(params: &ReportParams, title: &str) -> Option<Outcome<Report>> {
     match &params.columns {
         ColumnSpec::Single => {}
-        ColumnSpec::Comparative(_) | ColumnSpec::Monthly => {
+        ColumnSpec::Comparative(_) | ColumnSpec::Monthly | ColumnSpec::ValuationMethods => {
             return Some(Outcome::unsupported(
                 format!("{title}: comparative or monthly columns"),
                 "the report lays out its own months; run it once per period",

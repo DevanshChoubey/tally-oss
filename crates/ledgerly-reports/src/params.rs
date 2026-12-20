@@ -40,6 +40,10 @@ pub fn expand_columns(
             Ok(periods.iter().copied().map(comparative_column).collect())
         }
         ColumnSpec::Monthly => monthly_columns(params.period, fy),
+        ColumnSpec::ValuationMethods => Err(ReportError::Invalid {
+            field: "columns".to_owned(),
+            reason: "stock valuation method columns are laid out by `valuation_columns`".to_owned(),
+        }),
     }
 }
 

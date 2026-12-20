@@ -130,6 +130,10 @@ pub enum ColumnSpec {
     Comparative(Vec<Period>),
     /// One column per calendar month of the period.
     Monthly,
+    /// The profit and loss or balance sheet for the whole period, once as it stands (each item
+    /// at its own method) and once for each method of `crate::valuation_columns::METHODS`, every
+    /// item valued by that method (Auto Column, Stock Valuation Methods).
+    ValuationMethods,
 }
 
 /// Filters.

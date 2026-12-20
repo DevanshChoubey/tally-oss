@@ -140,7 +140,7 @@ fn add(n: &mut u64) -> Result<(), ReportError> {
 fn refused(params: &ReportParams) -> Option<Outcome<Report>> {
     match &params.columns {
         ColumnSpec::Single => {}
-        ColumnSpec::Comparative(_) | ColumnSpec::Monthly => {
+        ColumnSpec::Comparative(_) | ColumnSpec::Monthly | ColumnSpec::ValuationMethods => {
             return Some(Outcome::unsupported(
                 "Cheque Register with comparative or monthly columns",
                 "the register has one set of status columns",

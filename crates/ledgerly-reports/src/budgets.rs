@@ -197,7 +197,7 @@ pub fn budget_variance(
 pub fn refused(params: &ReportParams) -> Option<Outcome<Report>> {
     match &params.columns {
         ColumnSpec::Single => {}
-        ColumnSpec::Comparative(_) | ColumnSpec::Monthly => {
+        ColumnSpec::Comparative(_) | ColumnSpec::Monthly | ColumnSpec::ValuationMethods => {
             return Some(Outcome::unsupported(
                 "budget variance: comparative or monthly columns",
                 "no page says how a budget is spread over columns; run one report per period",
