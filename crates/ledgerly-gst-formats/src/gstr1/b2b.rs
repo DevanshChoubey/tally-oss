@@ -32,6 +32,10 @@ pub(super) fn gstin_json(g: &Gstin) -> Result<String, FormatError> {
     text(g.as_str())
 }
 
+pub(super) fn recipient_json(r: &super::RecipientId) -> Result<String, FormatError> {
+    text(r.as_str())
+}
+
 pub(super) fn b2b_json(list: &[B2bParty], root: &str) -> Result<String, FormatError> {
     map_arr(list, |i, party| {
         let path = format!("{root}[{i}]");
@@ -40,7 +44,7 @@ pub(super) fn b2b_json(list: &[B2bParty], root: &str) -> Result<String, FormatEr
             Ok(obj(&b2b_invoice_fields(&format!("{path}.inv[{j}]"), inv)?))
         })?;
         Ok(obj(&[
-            kv("ctin", &gstin_json(&party.ctin)?),
+            kv("ctin", &recipient_json(&party.ctin)?),
             kv("inv", &invs),
         ]))
     })
@@ -63,7 +67,7 @@ pub(super) fn b2ba_json(list: &[B2baParty]) -> Result<String, FormatError> {
             Ok(obj(&f))
         })?;
         Ok(obj(&[
-            kv("ctin", &gstin_json(&party.ctin)?),
+            kv("ctin", &recipient_json(&party.ctin)?),
             kv("inv", &invs),
         ]))
     })

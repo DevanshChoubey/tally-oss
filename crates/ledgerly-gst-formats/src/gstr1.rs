@@ -40,7 +40,7 @@ use self::emit::{amt, fp, kv, obj};
 use self::notes::{cdnr_json, cdnur_json};
 use self::other::{doc_issue_json, exp_json, hsn_json, hsn_rows, nil_json};
 use crate::FormatError;
-use ledgerly_core::{Date, Gstin, Hsn, Paise, Period, Qty, Rate, StateCode};
+use ledgerly_core::{Date, Gstin, Hsn, Paise, Period, Qty, Rate, StateCode, Uin};
 
 /// How the tax on a line is split.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -101,11 +101,51 @@ pub struct B2bInvoice {
     pub items: Vec<LineItem>,
 }
 
+/// The identity of a registered recipient in a B2B row: a GSTIN, or the UIN of a UN body, an
+/// embassy or another notified person. The return form's table 4 has one column "GSTIN/UIN" for
+/// both (the form's Table 4, read 2026-12-20), so one `ctin` carries either.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum RecipientId {
+    /// A registered person's GSTIN.
+    Gstin(Gstin),
+    /// A UIN holder's UIN.
+    Uin(Uin),
+}
+
+impl RecipientId {
+    /// The number as written in the return.
+    #[must_use]
+    pub fn as_str(&self) -> &str {
+        match self {
+            RecipientId::Gstin(g) => g.as_str(),
+            RecipientId::Uin(u) => u.as_str(),
+        }
+    }
+}
+
+impl From<Gstin> for RecipientId {
+    fn from(g: Gstin) -> Self {
+        RecipientId::Gstin(g)
+    }
+}
+
+impl From<Uin> for RecipientId {
+    fn from(u: Uin) -> Self {
+        RecipientId::Uin(u)
+    }
+}
+
+impl std::fmt::Display for RecipientId {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
 /// B2B invoices for one recipient.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct B2bParty {
-    /// Recipient GSTIN.
-    pub ctin: Gstin,
+    /// Recipient GSTIN, or UIN.
+    pub ctin: RecipientId,
     /// Invoices; at least one.
     pub invoices: Vec<B2bInvoice>,
 }
@@ -415,8 +455,8 @@ pub struct B2baInvoice {
 /// Amended B2B invoices for one recipient.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct B2baParty {
-    /// Recipient GSTIN.
-    pub ctin: Gstin,
+    /// Recipient GSTIN, or UIN.
+    pub ctin: RecipientId,
     /// Amended invoices; at least one.
     pub invoices: Vec<B2baInvoice>,
 }

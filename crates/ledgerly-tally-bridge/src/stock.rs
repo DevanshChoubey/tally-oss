@@ -64,7 +64,7 @@ use std::str::FromStr;
 
 use ledgerly_core::{
     BatchId, CostCategoryId, CostCentreId, Decimal, DrCr, GodownId, Gstin, Hsn, LedgerId, Paise,
-    Pan, Qty, Rate, StateCode, StockGroupId, StockItemId, TallyRef, UnitId,
+    Pan, Qty, Rate, StateCode, StockGroupId, StockItemId, TallyRef, Uin, UnitId,
 };
 use ledgerly_model::seed_godowns::MAIN_LOCATION;
 use ledgerly_model::{
@@ -1087,11 +1087,17 @@ pub(crate) fn party_details(
         return Ok((None, Vec::new()));
     }
     let mut dropped = Vec::new();
-    let gstin = match extra_text(extra, "PARTYGSTIN") {
-        None => None,
-        Some(t) => {
-            Some(Gstin::parse(t.trim()).map_err(|e| bad(object, "PARTYGSTIN", t, &e.to_string()))?)
-        }
+    // The field holds a GSTIN or the UIN of a UN body or embassy ("GSTIN/UIN"); a number that is
+    // not a GSTIN but is a UIN is kept as the party's UIN, never dropped.
+    let (gstin, uin) = match extra_text(extra, "PARTYGSTIN") {
+        None => (None, None),
+        Some(t) => match Gstin::parse(t.trim()) {
+            Ok(g) => (Some(g), None),
+            Err(e) => match Uin::parse(t.trim()) {
+                Ok(u) => (None, Some(u)),
+                Err(_) => return Err(bad(object, "PARTYGSTIN", t, &e.to_string())),
+            },
+        },
     };
     let pan = match extra_text(extra, "INCOMETAXNUMBER") {
         None => None,
@@ -1115,6 +1121,14 @@ pub(crate) fn party_details(
         .map(clean)
         .as_deref()
     {
+        _ if uin.is_some() => {
+            dropped.push(
+                "the party's number is a UIN, so it is imported as a UIN holder whatever its \
+                 registration type says"
+                    .to_owned(),
+            );
+            Some(RegistrationType::Uin)
+        }
         Some("Regular") => Some(RegistrationType::Regular),
         Some("Composition") => Some(RegistrationType::Composition),
         Some("Regular - SEZ" | "Regular – SEZ") => Some(RegistrationType::Sez),
@@ -1158,7 +1172,7 @@ pub(crate) fn party_details(
                 country: extra_text(extra, "COUNTRYNAME").map_or_else(String::new, clean),
             },
             price_level: None,
-            uin: None,
+            uin,
         }),
         dropped,
     ))
