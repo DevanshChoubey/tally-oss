@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Sales to UIN holders** (round s74), such as embassies and UN bodies: a party ledger holds the
+  UIN, the sale is reported under it in GSTR-1 and GSTR-3B, the invoice prints it, and a UIN in an
+  imported masters file is kept.
 - **The 180-day reversal in GSTR-3B** (round s73): table 4(B)(2) holds the credit Rule 37 reverses
   in the return, and 4(C) and the tax payable in cash are worked out after it. When a bill cannot be
   worked out no total is given and the return says why.

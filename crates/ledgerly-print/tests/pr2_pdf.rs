@@ -437,7 +437,7 @@ fn intra_state_sale_shows_cgst_and_sgst_halves() {
 fn a_sale_to_a_uin_holder_prints_its_uin_and_without_one_is_refused() {
     // derived: rule 46 of the CGST Rules has the recipient's "GSTIN or UIN, if registered" on the
     // tax invoice (GST Council tax invoice flyer, read 2026-12-20), so a UIN holder's invoice
-    // shows "UIN: <number>". The number is made up to GSTN's `22YYAAA99999UN`-and-one-more layout.
+    // shows "UIN: <number>". The number is made up to the `22YYAAA99999UN*` (see `ledgerly_core::Uin`) layout.
     let uin = ledgerly_core::Uin::parse("0724XYZ00124UN2").unwrap();
     let mut party = party_ledger(RegistrationType::Uin, None, "Fictional Mission");
     if let Some(p) = party.party.as_mut() {

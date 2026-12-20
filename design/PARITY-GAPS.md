@@ -463,9 +463,8 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   restriction (an intra-State supply to a recipient in another State, para 4.3 A) is not checked. A purchase line marked "ineligible for input credit" is
   taken as s.17(5) credit (4(A) and 4(B)(1)); the mark does not record why, so credit the user
   marked for s.16(4) or the place of supply is reported there too. An invoice whose rounded tax
-  differs from the sum of its eligible and ineligible parts makes table 4 `Unsupported`. Table 3.2 does not yet list
-  supplies to UIN holders (G6 refuses a UIN sale, so the working is `Unsupported`), and table 5
-  row (a) does not yet hold purchases from composition suppliers (G4 refuses them, so the working
+  differs from the sum of its eligible and ineligible parts makes table 4 `Unsupported`. Table 3.2 lists supplies
+  to UIN holders (round s74); table 5 row (a) does not yet hold purchases from composition suppliers (G4 refuses them, so the working
   is `Unsupported`); exempt or non-GST lines of a purchase routed to reverse charge are not in
   table 5.
   Round s32 audit: what the books lack (an e-commerce operator, an interest working, Rule 37
@@ -679,9 +678,15 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   differ from the portal's by the s.170 rounding of each CMP-08. Table 5 is `<Auto>` from the
   CMP-08 statements "declared earlier" (instruction 5), and table 8 from the CMP-08 payments: a
   filing record the books do not keep. Table 7 is TDS/TCS credit, auto-populated.
-- **FIX** GSTR-1 gaps of blocker 2: a supply to a UIN holder (the B2B row needs the UIN,
-  and the party ledger's GSTIN field checks a PAN shape, so it cannot hold one; GSTR-1 says
-  needs correction), a credit note on an SEZ or export supply, a credit note to an unregistered
+- **FIXED (round s74, no capture yet)** a sale to a UIN holder: the party holds a UIN
+  (`ledgerly_core::Uin`), the sale is in GSTR-1 table 4A and the 12 B2B tab and in GSTR-3B 3.2, and
+  the invoice prints it. The UIN's layout is checked, not its check character (no source read
+  states how it is worked out; the GSTIN method gives the right one for the two published numbers
+  tried). The UIN goes in the JSON's `ctin`: the form has one "GSTIN/UIN" column, and GSTN's JSON
+  schema was not read.
+- **NOT BUILT** for a UIN holder, no source read settles them: a credit note's GSTR-1 table, and
+  whether an e-invoice or e-way bill is made.
+- **FIX** GSTR-1 gaps of blocker 2: a credit note on an SEZ or export supply, a credit note to an unregistered
   recipient that cannot be tied to one B2CL or B2CS invoice of its party (no reference, no match,
   several matches without a reference date, another place of supply) or that takes a Table 7 row
   below zero (no source says the portal takes one), 11A/11B advances (the GST Council GSTR-1

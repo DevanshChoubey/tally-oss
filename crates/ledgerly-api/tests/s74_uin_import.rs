@@ -4,7 +4,7 @@
 //! <https://help.tallysolutions.com/sample-xml/> (read 2026-11-27). The product's own field is
 //! named "GSTIN/UIN" (<https://help.tallysolutions.com/tally-prime/gst-master-setup/india-gst-creating-party-ledgers-for-gst-tally/>,
 //! read 2026-12-20), which the file's `PARTYGSTIN` carries. The UIN is made up to GSTN's
-//! `22YYAAA99999UN`-and-one-more layout (registration FAQ section 2.2 MF-15, read 2026-12-20). Whether the
+//! `22YYAAA99999UN*` (see `ledgerly_core::Uin`) layout (registration FAQ section 2.2 MF-15, read 2026-12-20). Whether the
 //! product writes a UIN holder's registration type as Regular is not known: the import takes the
 //! number's own layout as the answer and says so.
 #![allow(

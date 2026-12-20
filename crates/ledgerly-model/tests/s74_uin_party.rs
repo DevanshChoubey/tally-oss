@@ -1,7 +1,7 @@
 //! Round s74: the party's optional UIN. Old company files carry no `uin` key and must open with
 //! `None`; a stored party without a UIN must write exactly the bytes it wrote before.
 //!
-//! Provenance: derived. The UIN layout is GSTN's `22YYAAA99999UN`-and-one-more (registration FAQ section 2.2
+//! Provenance: derived. The UIN layout is the `22YYAAA99999UN*` (see `ledgerly_core::Uin`) (registration FAQ section 2.2
 //! MF-15, <https://cbic-gst.gov.in/pdf/faq-manual/faqs-registration-part2.pdf>, read 2026-12-20);
 //! the number below is made up to it.
 

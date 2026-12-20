@@ -1884,7 +1884,7 @@ fn godavari_export_file(dir: &Path) -> Api {
 }
 
 /// The sample company with a UIN holder, "Consulate of Fictia, Mumbai" (a made-up UIN in GSTN's
-/// `22YYAAA99999UN`-and-one-more layout, state 27), and ten "Hand sprayer 16 L" at 1,450.00 sold to it on
+/// `22YYAAA99999UN*` (see `ledgerly_core::Uin`) layout, state 27), and ten "Hand sprayer 16 L" at 1,450.00 sold to it on
 /// 25 Nov 2026 through the item invoice screen's own draft and the API's tax computation, as
 /// [`godavari_forex_export_file`] saves its invoice. The mock's `gst.gstr1-uin` (round s74).
 fn godavari_uin_file(dir: &Path) -> Api {

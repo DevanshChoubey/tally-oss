@@ -1404,7 +1404,7 @@ fn a_note_whose_original_invoice_is_itself_not_placed_needs_correction() {
 //   B2B tab is checked against Tables 4A, 4B, 6B, ..., so a supply reported in Table 4A has its
 //   HSN row in the B2B tab;
 // * GSTN's registration FAQ (https://cbic-gst.gov.in/pdf/faq-manual/faqs-registration-part2.pdf,
-//   section 2.2 MF-15): a UIN is `22YYAAA99999UN`-and-one-more. The UINs below are made up to that layout.
+//   section 2.2 MF-15): a UIN is `22YYAAA99999UN*` (see `ledgerly_core::Uin`). The UINs below are made up to that layout.
 
 const UIN_WITH_NUMBER: LedgerId = LedgerId(40);
 const UIN_WITHOUT_NUMBER: LedgerId = LedgerId(41);
