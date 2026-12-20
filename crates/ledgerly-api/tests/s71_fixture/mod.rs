@@ -263,6 +263,12 @@ pub(crate) fn post_purchase_of(
         gst: None,
         tally: None,
     };
+    if alter {
+        // A numbered voucher keeps its number when it is altered.
+        let stored = ok(api.books());
+        v.number
+            .clone_from(&stored.vouchers.get(&v.id).unwrap().number);
+    }
     v.rare.supply_date = Some(RECEIPT);
     let gst = ok(api.invoice_gst(&v));
     let mut lines = gst.ledger_lines;

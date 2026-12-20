@@ -724,6 +724,47 @@ impl VoucherViewScreen {
         }
     }
 
+    /// Takes in what the calls under way have answered, and keeps the screen repainting while one
+    /// is. True when the voucher is a reverse-charge purchase.
+    fn tick_calls(&mut self, ui: &Ui, ctx: &AppCtx) -> bool {
+        let was_previewing = self.print.preview().is_some();
+        if let Some(note) = self.print.tick() {
+            self.notice = Some(note);
+        }
+        if !was_previewing && self.print.preview().is_some() {
+            // The preview opens on a clean page: an older note is not about this print.
+            self.notice = None;
+        }
+        self.print.run_update(ctx.api.as_ref());
+        self.tick_export();
+        self.tick_detail(ctx.api.as_ref());
+        self.edoc.tick(ctx.api.as_ref(), self.id);
+        let rcm = ctx
+            .books
+            .as_ref()
+            .is_some_and(|books| is_reverse_charge_purchase(books, self.id));
+        if rcm {
+            self.rcm.tick(ctx.api.as_ref(), self.id);
+            if let Some(target) = self.rcm.take_show() {
+                self.show_rcm(ctx.api.as_ref(), target);
+            }
+        }
+        self.tick_preclose();
+        if self.preclose_call.is_pending() {
+            crate::ui::skeleton::poll_repaint(ui.ctx());
+        }
+        if self.edoc.is_pending() || self.rcm.is_pending() {
+            crate::ui::skeleton::poll_repaint(ui.ctx());
+        }
+        if self.export.is_some() {
+            crate::ui::skeleton::poll_repaint(ui.ctx());
+        }
+        if self.detail.is_pending() {
+            crate::ui::skeleton::poll_repaint(ui.ctx());
+        }
+        rcm
+    }
+
     /// The alteration hand-over: the entry screen when it can alter the voucher; otherwise the
     /// reason is kept for the note.
     fn hand_over(&mut self, ctx: &AppCtx) -> Option<ScreenAction> {
@@ -1734,41 +1775,7 @@ impl Screen for VoucherViewScreen {
         if self.alter == Alter::Asking {
             crate::ui::skeleton::poll_repaint(ui.ctx());
         }
-        let was_previewing = self.print.preview().is_some();
-        if let Some(note) = self.print.tick() {
-            self.notice = Some(note);
-        }
-        if !was_previewing && self.print.preview().is_some() {
-            // The preview opens on a clean page: an older note is not about this print.
-            self.notice = None;
-        }
-        self.print.run_update(ctx.api.as_ref());
-        self.tick_export();
-        self.tick_detail(ctx.api.as_ref());
-        self.edoc.tick(ctx.api.as_ref(), self.id);
-        let rcm = ctx
-            .books
-            .as_ref()
-            .is_some_and(|books| is_reverse_charge_purchase(books, self.id));
-        if rcm {
-            self.rcm.tick(ctx.api.as_ref(), self.id);
-            if let Some(target) = self.rcm.take_show() {
-                self.show_rcm(ctx.api.as_ref(), target);
-            }
-        }
-        self.tick_preclose();
-        if self.preclose_call.is_pending() {
-            crate::ui::skeleton::poll_repaint(ui.ctx());
-        }
-        if self.edoc.is_pending() || self.rcm.is_pending() {
-            crate::ui::skeleton::poll_repaint(ui.ctx());
-        }
-        if self.export.is_some() {
-            crate::ui::skeleton::poll_repaint(ui.ctx());
-        }
-        if self.detail.is_pending() {
-            crate::ui::skeleton::poll_repaint(ui.ctx());
-        }
+        let rcm = self.tick_calls(ui, ctx);
         if self.print.preview().is_some() {
             return self.draw_print_preview(ui);
         }

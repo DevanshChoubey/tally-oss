@@ -60,8 +60,7 @@ fn ledger_named(api: &Api, name: &str) -> LedgerId {
         .ledgers
         .values()
         .find(|l| l.name == name)
-        .map(|l| l.id)
-        .unwrap_or_else(|| panic!("no ledger {name}"))
+        .map_or_else(|| panic!("no ledger {name}"), |l| l.id)
 }
 
 /// Pays `paise` to `supplier` from Cash on `on` against the bill `bill`.
