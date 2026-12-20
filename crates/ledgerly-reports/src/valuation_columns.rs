@@ -36,15 +36,36 @@
 //! - a company that enters its closing stock by hand, or has no stock items, is refused;
 //! - the choice stands alone: it is one choice of Auto Column and the pages give no way to
 //!   combine it with the months or quarters.
+//!
+//! The Stock Summary (round s106) has the same choice. Sources, read 2026-12-21: the Stock
+//! Valuation FAQ (<https://help.tallysolutions.com/stock-valuation-faq/>) and the product's Stock
+//! Summary page (<https://help.tallysolutions.com/stock-summary/>) say to press Alt+N, select
+//! "Stock Valuation Methods" in the Auto Repeat Columns screen, and that the report then "displays
+//! the value of stock as per different costing methods, along with the default method"; the
+//! valuation methods page (<https://help.tallysolutions.com/stock-valuation-methods-tally/>) says
+//! only that Auto Column applies to the report. None of them lists the columns, says whether a
+//! quantity or a rate is repeated, or says which rows carry them. So, ours:
+//! - the report stays as it is, each item at its own method (the default), and one column of the
+//!   closing value follows for each method of [`METHODS`], headed by the method's name: the pages
+//!   speak of the value of stock alone, so no quantity or rate is repeated;
+//! - every row has them, items, the godown rows below an item (each carries what the same row of
+//!   the summary under that method shows) and the total: the figures are the ones the report
+//!   shows when the item is valued by that method, from the same code ([`crate::stock_summary::stock_summary_by_item`] run once
+//!   for each method over books whose items all carry it), so the total of a column is the
+//!   closing stock the Profit & Loss A/c and the Balance Sheet show under that method;
+//! - an item that a method cannot value has no figure in that method's column, and the column's
+//!   total is `Unsupported` naming the item; no total leaves the item out;
+//! - the report has no stock groups, so there is no group row to carry the columns.
 
-use ledgerly_core::{Date, Outcome, Period};
+use ledgerly_core::{Date, Outcome, Period, Unsupported};
 use ledgerly_model::{Books, ValuationMethod};
 use ledgerly_stock::StockValuation;
 
 use crate::columns::{SheetRun, StockPair, merge_balance_sheets, merge_columns};
 use crate::hand_stock::without_items_to_value;
 use crate::profit_loss::profit_loss;
-use crate::{ColumnHeader, ColumnSpec, Report, ReportError, ReportParams};
+use crate::stock_summary::{CLOSING_VALUE, RefusedValuation, UNSHOWN, stock_summary_by_item};
+use crate::{Cell, ColumnHeader, ColumnSpec, Report, ReportError, ReportParams, ReportRow};
 
 /// The methods with a column, in the order the columns follow the current one.
 pub const METHODS: [ValuationMethod; 3] = [
@@ -169,4 +190,133 @@ where
         .map(|choice| (one.clone(), stock(choice, params.as_of)))
         .collect();
     merge_balance_sheets(books, params, &headers(params.period), &runs)
+}
+
+/// Whether the Stock Valuation Methods columns can be had on the Stock Summary of `books`: a
+/// company with stock items to value. Unlike the Profit & Loss A/c and the Balance Sheet, the
+/// summary has no closing stock entered by hand to refuse.
+#[must_use]
+pub fn stock_summary_offered(books: &Books) -> bool {
+    !books.masters.stock_items.is_empty()
+}
+
+/// The Stock Summary with a column of closing values for each valuation method (module docs).
+/// `stock` gives the opening and closing valuations of the report's period for a choice (`None`:
+/// each item at its own method; `Some`: every item at that method), and the items with none.
+///
+/// # Errors
+/// [`ReportError::Invalid`] when `params.columns` is not [`ColumnSpec::ValuationMethods`], and the
+/// errors of the stock summary.
+pub fn stock_summary_by_method<F>(
+    books: &Books,
+    params: &ReportParams,
+    mut stock: F,
+) -> Result<Outcome<Report>, ReportError>
+where
+    F: FnMut(
+        Option<ValuationMethod>,
+        Period,
+    ) -> (Outcome<Vec<StockValuation>>, Vec<RefusedValuation>),
+{
+    let one = single(params)?;
+    if !stock_summary_offered(books) {
+        return Ok(Outcome::unsupported(
+            "stock valuation method columns",
+            "the company has no stock items to value",
+        ));
+    }
+    let (valued, refused) = stock(None, params.period);
+    let mut report = match stock_summary_by_item(books, &one, &valued, &refused)? {
+        Outcome::Value(report) => report,
+        Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
+    };
+    for method in METHODS {
+        let (valued, refused) = stock(Some(method), params.period);
+        let part = stock_summary_by_item(books, &one, &valued, &refused)?;
+        add_method_column(&mut report, method, &part);
+    }
+    report.params = params.clone();
+    Ok(Outcome::Value(report))
+}
+
+/// Appends the column of `method` to `report`: for each row and for the total, the closing value
+/// the summary under that method gives (`part`), or a refusal naming the item.
+fn add_method_column(report: &mut Report, method: ValuationMethod, part: &Outcome<Report>) {
+    let label = method_label(method);
+    let at = match part {
+        Outcome::Value(under) => under.columns.iter().position(|c| c.label == CLOSING_VALUE),
+        Outcome::Unsupported(_) => None,
+    };
+    for row in &mut report.rows {
+        let cell = method_cell(part, at, label, row);
+        row.cells.push(cell);
+    }
+    let total = match part {
+        Outcome::Value(under) => at.and_then(|i| under.totals.get(i)),
+        Outcome::Unsupported(_) => None,
+    };
+    let total = total.map_or_else(|| no_cell(part, label, "total"), |cell| tagged(cell, label));
+    report.totals.push(total);
+    report.columns.push(ColumnHeader {
+        label: label.to_owned(),
+        period: None,
+    });
+    if let Outcome::Value(under) = part {
+        for note in &under.notes {
+            if !report.notes.contains(note) {
+                report.notes.push(format!("{label}: {note}"));
+            }
+        }
+    }
+}
+
+/// The cell of `method`'s column for `row`: the one the summary under that method gives for the
+/// same row, or a refusal when it has none.
+fn method_cell(part: &Outcome<Report>, at: Option<usize>, label: &str, row: &ReportRow) -> Cell {
+    let found = match part {
+        Outcome::Value(under) => at.and_then(|i| {
+            under
+                .rows
+                .iter()
+                .find(|r| r.key == row.key && r.depth == row.depth && r.label == row.label)
+                .and_then(|r| r.cells.get(i))
+        }),
+        Outcome::Unsupported(_) => None,
+    };
+    found.map_or_else(
+        || no_cell(part, label, &row.label),
+        |cell| tagged(cell, label),
+    )
+}
+
+/// `cell`, with the method named in the reason when it is a refusal.
+fn tagged(cell: &Cell, label: &str) -> Cell {
+    match cell {
+        Cell::Unsupported(u) => Cell::Unsupported(Unsupported {
+            what: u.what.clone(),
+            reason: format!("{label}: {}", u.reason),
+        }),
+        Cell::Amount(_)
+        | Cell::Signed(_)
+        | Cell::Qty(_)
+        | Cell::Text(_)
+        | Cell::Date(_)
+        | Cell::Empty
+        | Cell::Provisional { .. } => cell.clone(),
+    }
+}
+
+/// The refusal in a method's column for `name` (an item, or the total) when the summary under the
+/// method does not give a figure for it.
+fn no_cell(part: &Outcome<Report>, label: &str, name: &str) -> Cell {
+    let reason = match part {
+        Outcome::Unsupported(u) => format!("{label}: {} ({})", u.reason, u.what),
+        Outcome::Value(_) => {
+            format!("{label}: the summary under this method has no figure for {name}")
+        }
+    };
+    Cell::Unsupported(Unsupported {
+        what: format!("{UNSHOWN}closing value of {name}"),
+        reason,
+    })
 }
