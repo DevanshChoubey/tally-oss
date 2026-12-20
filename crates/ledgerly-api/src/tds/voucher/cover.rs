@@ -881,29 +881,29 @@ pub(super) fn advance_in_use_reason(advance: &Voucher, users: &[String]) -> Stri
     )
 }
 
-impl Api {
-    /// The refusal for cancelling, deleting or altering an advance payment that a bill is set
-    /// against, naming the bill; `None` for any other command or an advance no bill uses.
-    pub(crate) fn advance_in_use_guard(&self, cmd: &Command, books: &Books) -> Option<Unsupported> {
-        let (id, what) = if let Command::CancelVoucher(id) = cmd {
-            (*id, "cancelling an advance that a bill is set against")
-        } else if let Command::DeleteVoucher(id) = cmd {
-            (*id, "deleting an advance that a bill is set against")
-        } else if let Command::AlterVoucher(v) = cmd {
-            (v.id, "altering an advance that a bill is set against")
-        } else {
-            return None;
-        };
-        let stored = books.vouchers.get(&id)?;
-        if let Command::AlterVoucher(v) = cmd
-            && same_advance(stored, v)
-        {
-            return None;
-        }
-        let users = bills_using(books, stored);
-        (!users.is_empty()).then(|| why(what.to_owned(), &advance_in_use_reason(stored, &users)))
+/// The refusal for cancelling, deleting or altering an advance payment that a bill is set
+/// against, naming the bill; `None` for any other command or an advance no bill uses.
+pub(crate) fn advance_in_use_guard(cmd: &Command, books: &Books) -> Option<Unsupported> {
+    let (id, what) = if let Command::CancelVoucher(id) = cmd {
+        (*id, "cancelling an advance that a bill is set against")
+    } else if let Command::DeleteVoucher(id) = cmd {
+        (*id, "deleting an advance that a bill is set against")
+    } else if let Command::AlterVoucher(v) = cmd {
+        (v.id, "altering an advance that a bill is set against")
+    } else {
+        return None;
+    };
+    let stored = books.vouchers.get(&id)?;
+    if let Command::AlterVoucher(v) = cmd
+        && same_advance(stored, v)
+    {
+        return None;
     }
+    let users = bills_using(books, stored);
+    (!users.is_empty()).then(|| why(what.to_owned(), &advance_in_use_reason(stored, &users)))
+}
 
+impl Api {
     /// The refusal for a voucher with no nature-of-payment line that credits the party Against
     /// an advance reference TDS was worked on (a refund of the advance, for example): the tax
     /// deducted on the advance would be left as it was. `None` when there is none.

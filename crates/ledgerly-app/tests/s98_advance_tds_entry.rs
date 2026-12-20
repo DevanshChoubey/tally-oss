@@ -81,7 +81,7 @@ fn payment(books: &Books, advance: bool, double: bool) -> VoucherEntryScreen {
     let mut party_row = DraftRow::empty(DrCr::Dr);
     party_row.ledger = Some(LedgerRef::Chosen(party.id));
     party_row.ledger_text.clone_from(&party.name);
-    party_row.amount_text = "50000".to_owned();
+    "50000".clone_into(&mut party_row.amount_text);
     if advance {
         party_row.refs = vec![RefDraft {
             kind_text: "Advance".to_owned(),
@@ -94,8 +94,15 @@ fn payment(books: &Books, advance: bool, double: bool) -> VoucherEntryScreen {
     let mut bank_row = DraftRow::empty(DrCr::Cr);
     bank_row.ledger = Some(LedgerRef::Chosen(bank.id));
     bank_row.ledger_text.clone_from(&bank.name);
-    bank_row.amount_text = "50000".to_owned();
-    s.draft_mut().rows = vec![party_row, bank_row];
+    "50000".clone_into(&mut bank_row.amount_text);
+    // The account is the first line. Its transaction type is typed in the head in single entry
+    // and on its own line in double entry.
+    if double {
+        "NEFT".clone_into(&mut bank_row.bank.mode);
+    } else {
+        "NEFT".clone_into(&mut s.draft_mut().mode_text);
+    }
+    s.draft_mut().rows = vec![bank_row, party_row];
     s.draft_mut().double_entry = double;
     s
 }

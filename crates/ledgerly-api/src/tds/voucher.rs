@@ -39,6 +39,7 @@ mod cover;
 
 pub use advance::{ADVANCE_TDS_KEY, AdvanceTds, stored_advance_tds};
 use advance::{advance_amount, shape_of};
+pub(crate) use cover::advance_in_use_guard;
 use cover::{credit_book, settle, shift_credit};
 
 use super::TaxKind;

@@ -166,13 +166,6 @@ fn nature_supported(nature: TdsNature) -> bool {
     }
 }
 
-/// What the advance rules read of a payment, once the user's answers are in.
-struct Checked {
-    details: AdvanceTds,
-    party_index: usize,
-    base: Paise,
-}
-
 /// The user's answers for the advance, or the refusal that says what to do.
 fn answers(v: &Voucher) -> Option<Outcome<AdvanceTds>> {
     let name = voucher_name(v);
