@@ -1974,6 +1974,27 @@
    "description": "Saving the insertion before JV/0032 would change the number of JV/0031, which is in the locked period: the screen names it and says what to do; nothing is written."
   },
   {
+   "id": "day-book.insert-done",
+   "kind": "happy",
+   "hash": "screen=day-book&state=insert-done",
+   "title": "Day book, after a voucher was inserted",
+   "description": "The journal inserted before JV/0032 took JV/0032 and the old one is now JV/0033. The day book lists the new voucher in its place, above the old JV/0032, not last on its day: vouchers of one type are listed by their number."
+  },
+  {
+   "id": "day-book.add-question",
+   "kind": "happy",
+   "hash": "screen=day-book&state=add-question",
+   "title": "Day book, add this voucher?",
+   "description": "Alt+A or Alt+2 on a voucher, with the date changed to one before a later journal: saving asks first, because the later vouchers of the type change number. The new voucher takes the number after the last journal on or before its date. Enter adds, Esc keeps editing and nothing is written before Enter. When no voucher of the type is dated after it, nothing is asked."
+  },
+  {
+   "id": "day-book.add-held",
+   "kind": "error",
+   "hash": "screen=day-book&state=add-held",
+   "title": "Day book, a number that cannot move",
+   "description": "An add that would move voucher JV/0032, which has an e-invoice or e-way bill record: the screen says so and offers the next free number. Enter saves with it, Esc goes back; no other voucher changes number."
+  },
+  {
    "id": "day-book.type-list",
    "kind": "happy",
    "hash": "screen=day-book&state=type-list",

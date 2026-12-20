@@ -35,10 +35,20 @@ pub(super) enum PreviewReply {
     Failed(String),
 }
 
+/// Where the new voucher goes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Place {
+    /// Alt+I: before this saved voucher, on its date.
+    Before(VoucherId),
+    /// Alt+A and Alt+2: on the date it is saved with, after the last voucher of its type on or
+    /// before that date (the engine finds it at saving).
+    Added,
+}
+
 /// An insertion in progress: where it goes and how far the save has come.
 pub(super) struct Insertion {
-    /// The saved voucher the new one stands before.
-    before: VoucherId,
+    /// Where the new voucher goes.
+    place: Place,
     /// The engine is working out what the insertion would change.
     previewing: Option<Ticket<PreviewReply>>,
     /// The question: the voucher, and the changes the user is asked to accept.
@@ -49,14 +59,31 @@ pub(super) struct Insertion {
     pub(super) done: bool,
 }
 
+impl Insertion {
+    /// An add: nothing is asked or checked yet.
+    fn added() -> Self {
+        Insertion {
+            place: Place::Added,
+            previewing: None,
+            asking: None,
+            go: None,
+            done: false,
+        }
+    }
+}
+
 /// Works out the insertion of `voucher` before `before` on the worker, writing nothing.
-fn preview_job(api: &mut Api, voucher: Voucher, before: VoucherId) -> PreviewReply {
+fn preview_job(api: &mut Api, voucher: Voucher, place: Place) -> PreviewReply {
     let worked = match api.apply_tax_at_source(voucher) {
         Ok(Outcome::Value(v)) => v,
         Ok(Outcome::Unsupported(u)) => return PreviewReply::Refused(u.reason),
         Err(e) => return PreviewReply::Failed(e.to_string()),
     };
-    match api.insertion_preview(worked.clone(), before) {
+    let previewed = match place {
+        Place::Before(before) => api.insertion_preview(worked.clone(), before),
+        Place::Added => api.add_preview(worked.clone()),
+    };
+    match previewed {
         Ok(Outcome::Value(preview)) => PreviewReply::Ready(Box::new(worked), preview),
         Ok(Outcome::Unsupported(u)) => PreviewReply::Refused(u.reason),
         Err(e) => PreviewReply::Failed(e.to_string()),
@@ -67,10 +94,14 @@ fn preview_job(api: &mut Api, voucher: Voucher, before: VoucherId) -> PreviewRep
 fn insert_job(
     api: &mut Api,
     voucher: Voucher,
-    before: VoucherId,
+    place: Place,
     asked: &InsertionPreview,
 ) -> CommandReply {
-    match api.insert_voucher(voucher, before, Some(asked)) {
+    let saved = match place {
+        Place::Before(before) => api.insert_voucher(voucher, before, Some(asked)),
+        Place::Added => api.add_voucher(voucher, Some(asked)),
+    };
+    match saved {
         Ok(Outcome::Value(result)) => {
             if result.receipt.is_some() {
                 submit::note_changed();
@@ -105,7 +136,7 @@ impl VoucherEntryScreen {
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
         };
         screen.insertion = Some(Box::new(Insertion {
-            before,
+            place: Place::Before(before),
             previewing: None,
             asking: None,
             go: None,
@@ -114,8 +145,29 @@ impl VoucherEntryScreen {
         Ok(Outcome::Value(screen))
     }
 
+    /// Opens the entry screen for a voucher added on `date` (Alt+A): saved like an insertion, it
+    /// takes the number after the last voucher of its type on or before the date it is saved with,
+    /// and the later ones move up (asked first).
+    ///
+    /// # Errors
+    /// [`OpenError`] when the voucher type is missing or inactive.
+    pub fn add_on(
+        books: &Books,
+        type_id: ledgerly_core::VoucherTypeId,
+        fy: FinancialYear,
+        date: ledgerly_core::Date,
+    ) -> Result<Outcome<Self>, OpenError> {
+        let mut screen = match Self::open(books, type_id, fy, date)? {
+            Outcome::Value(screen) => screen,
+            Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
+        };
+        screen.insertion = Some(Box::new(Insertion::added()));
+        Ok(Outcome::Value(screen))
+    }
+
     /// Opens the entry screen on `copy`, the voucher [`ledgerly_api::duplicate_of`] made (Alt+2).
-    /// It is saved as a new voucher and takes the next number of its type on its date.
+    /// It is saved like an added voucher: on the date it is saved with, after the last voucher of
+    /// its type on or before that date.
     ///
     /// # Errors
     /// [`OpenError`] when the voucher's type is missing or inactive.
@@ -132,6 +184,7 @@ impl VoucherEntryScreen {
             Outcome::Value(draft) => screen.draft = draft,
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
         }
+        screen.insertion = Some(Box::new(Insertion::added()));
         Ok(Outcome::Value(screen))
     }
 
@@ -159,8 +212,8 @@ impl VoucherEntryScreen {
         let Some(insertion) = self.insertion.as_mut() else {
             return;
         };
-        let before = insertion.before;
-        insertion.previewing = Some(worker.run(move |api| preview_job(api, voucher, before)));
+        let place = insertion.place;
+        insertion.previewing = Some(worker.run(move |api| preview_job(api, voucher, place)));
         self.notice = Some(Notice::Info(self.tr.t("voucher.insert.checking")));
     }
 
@@ -175,8 +228,8 @@ impl VoucherEntryScreen {
         let Some((voucher, asked)) = insertion.go.take() else {
             return false;
         };
-        let before = insertion.before;
-        self.posting = Some(worker.run(move |api| insert_job(api, voucher, before, &asked)));
+        let place = insertion.place;
+        self.posting = Some(worker.run(move |api| insert_job(api, voucher, place, &asked)));
         self.notice = Some(Notice::Info(self.tr.t("voucher.saving")));
         true
     }
@@ -201,7 +254,9 @@ impl VoucherEntryScreen {
         };
         insertion.previewing = None;
         match reply {
-            PreviewReply::Ready(voucher, preview) if preview.moved == 0 => {
+            PreviewReply::Ready(voucher, preview)
+                if preview.moved == 0 && preview.held.is_none() =>
+            {
                 insertion.go = Some((*voucher, preview));
             }
             PreviewReply::Ready(voucher, preview) => {
@@ -213,15 +268,27 @@ impl VoucherEntryScreen {
         ui.ctx().request_repaint();
     }
 
-    /// The insertion question, over the sheet: Enter inserts, Esc keeps editing.
+    /// Whether the question on screen is the choice about a held number (an add that cannot move
+    /// the later vouchers), not the question about numbers that move.
+    pub(super) fn insertion_held(&self) -> bool {
+        self.insertion
+            .as_ref()
+            .and_then(|i| i.asking.as_ref())
+            .is_some_and(|(_, preview)| preview.held.is_some())
+    }
+
+    /// The insertion question, over the sheet: Enter inserts (or adds, or saves under the next
+    /// number when numbers are held), Esc keeps editing (or goes back).
     pub(super) fn draw_insertion_question(&mut self, ui: &Ui, tr: &Tr) {
         let Some(insertion) = self.insertion.as_mut() else {
             return;
         };
+        let added = insertion.place == Place::Added;
         let Some((_, preview)) = insertion.asking.as_ref() else {
             return;
         };
         let body = question_body(tr, preview);
+        let words = question_words(tr, added, preview.held.is_some());
         let (enter, escape) = ui.input_mut(|i| {
             (
                 i.consume_key(Modifiers::NONE, Key::Enter),
@@ -230,10 +297,10 @@ impl VoucherEntryScreen {
         });
         let answer = crate::ui::ask::ask(
             ui,
-            &tr.t("voucher.insert.ask_title"),
+            &words.title,
             &body,
-            Some((&tr.t("voucher.insert.ask_yes"), "Enter")),
-            Some((&tr.t("voucher.insert.ask_no"), "Esc")),
+            Some((&words.yes, "Enter")),
+            Some((&words.no, "Esc")),
         );
         if answer.yes || enter {
             insertion.go = insertion.asking.take();
@@ -243,8 +310,57 @@ impl VoucherEntryScreen {
     }
 }
 
-/// What the question says: the number the voucher takes and the vouchers whose number changes.
+/// The words of the question's heading and its two answers.
+struct QuestionWords {
+    title: String,
+    yes: String,
+    no: String,
+}
+
+/// The heading and answers for an insertion or an add, or for the choice when numbers are held.
+fn question_words(tr: &Tr, added: bool, held: bool) -> QuestionWords {
+    let (title, yes, no) = if held {
+        (
+            "voucher.insert.held_title",
+            "voucher.insert.held_yes",
+            "voucher.insert.held_no",
+        )
+    } else if added {
+        (
+            "voucher.add.ask_title",
+            "voucher.add.ask_yes",
+            "voucher.insert.ask_no",
+        )
+    } else {
+        (
+            "voucher.insert.ask_title",
+            "voucher.insert.ask_yes",
+            "voucher.insert.ask_no",
+        )
+    };
+    QuestionWords {
+        title: tr.t(title),
+        yes: tr.t(yes),
+        no: tr.t(no),
+    }
+}
+
+/// What the question says: the number the voucher takes and the vouchers whose number changes; or,
+/// when numbers are held, why they cannot change and the number the voucher would take instead.
 fn question_body(tr: &Tr, preview: &InsertionPreview) -> String {
+    if let Some(why) = &preview.held {
+        let mut letters = why.chars();
+        let why: String = letters
+            .next()
+            .into_iter()
+            .flat_map(char::to_uppercase)
+            .chain(letters)
+            .collect();
+        return tr.tf(
+            "voucher.insert.held_body",
+            &[("why", &why), ("number", &preview.number)],
+        );
+    }
     let moved = preview.moved.to_string();
     let (first_old, first_new) = changed(preview.first.as_ref());
     let (last_old, last_new) = changed(preview.last.as_ref());

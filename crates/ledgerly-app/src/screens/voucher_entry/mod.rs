@@ -201,9 +201,24 @@ impl Screen for VoucherEntryScreen {
             ];
         }
         if self.insertion_asking() {
+            let held = self.insertion_held();
             return vec![
-                KeyHint::new("Enter", tr.t("voucher.insert.ask_yes")),
-                KeyHint::new("Esc", tr.t("voucher.insert.ask_no")),
+                KeyHint::new(
+                    "Enter",
+                    tr.t(if held {
+                        "voucher.insert.held_yes"
+                    } else {
+                        "voucher.insert.ask_yes"
+                    }),
+                ),
+                KeyHint::new(
+                    "Esc",
+                    tr.t(if held {
+                        "voucher.insert.held_no"
+                    } else {
+                        "voucher.insert.ask_no"
+                    }),
+                ),
             ];
         }
         if self.accepting {

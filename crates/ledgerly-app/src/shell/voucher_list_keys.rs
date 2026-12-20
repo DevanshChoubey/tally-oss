@@ -40,7 +40,7 @@ fn open_for(
         .ok_or(OpenError::UnknownVoucher(id))?;
     match make {
         Make::Insert => VoucherEntryScreen::insert_before(books, id, fy),
-        Make::Add => VoucherEntryScreen::open(books, stored.type_id, fy, stored.date),
+        Make::Add => VoucherEntryScreen::add_on(books, stored.type_id, fy, stored.date),
         Make::Duplicate => {
             VoucherEntryScreen::duplicate(books, &ledgerly_api::duplicate_of(stored, None), fy)
         }

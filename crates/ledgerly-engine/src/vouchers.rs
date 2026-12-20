@@ -981,6 +981,15 @@ fn insertion_plan(
     Ok(Ok(plan))
 }
 
+/// A refusal's reason up to its first semicolon: what stops the numbers moving, without the advice
+/// that follows it (which is about inserting, not adding).
+fn first_clause(reason: &str) -> String {
+    reason
+        .split_once("; ")
+        .map_or(reason, |(first, _)| first)
+        .to_owned()
+}
+
 /// Where a voucher added on its date goes (round s103).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Placement {
@@ -1029,7 +1038,7 @@ pub fn add_placement_indexed(
     Ok(
         match insertion_plan(v, at, vt, books, lock, hold, Some(numbers))? {
             Ok(_) => Placement::Before(later),
-            Err(reason) => Placement::Held(reason),
+            Err(reason) => Placement::Held(first_clause(&reason)),
         },
     )
 }
