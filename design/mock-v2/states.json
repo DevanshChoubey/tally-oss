@@ -1092,6 +1092,55 @@
    "description": "Ctrl+E on a saved sales invoice wrote its e-invoice JSON (INV-01) to a file; a note says where. Upload is done by the user on the government portal."
   },
   {
+   "id": "balance-sheet.voucher-debit-irn",
+   "kind": "happy",
+   "hash": "screen=balance-sheet&state=voucher-debit-irn&g=debtors&l=sgt&v=DN/0001",
+   "title": "Debit note on a customer, e-invoice",
+   "description": "A saved debit note raised on a customer's invoice has the same e-Invoice card as a credit note: IRN not recorded, Ctrl+E exports its JSON (type DBN, the invoice it raises as the preceding document)."
+  },
+  {
+   "id": "balance-sheet.voucher-debit-irn-recorded",
+   "kind": "happy",
+   "hash": "screen=balance-sheet&state=voucher-debit-irn-recorded&g=debtors&l=sgt&v=DN/0001",
+   "title": "Debit note on a customer, IRN recorded",
+   "description": "Alt+N read the IRP's response file: the card shows the IRN, Ack No. and Ack Date of the debit note, and the QR code prints with it. No e-way bill is shown as recorded."
+  },
+  {
+   "id": "balance-sheet.voucher-debit-ewb-refused",
+   "kind": "validation-error",
+   "hash": "screen=balance-sheet&state=voucher-debit-ewb-refused&g=debtors&l=sgt&v=DN/0001",
+   "title": "Debit note on a customer, e-way bill refused",
+   "description": "Alt+B on a debit note: no goods move with it, so no e-way bill is made, and the note says so."
+  },
+  {
+   "id": "balance-sheet.voucher-debit-goods",
+   "kind": "validation-error",
+   "hash": "screen=balance-sheet&state=voucher-debit-goods&g=debtors&l=sgt&v=DN/0002",
+   "title": "Debit note on a customer, price rise of goods refused",
+   "description": "A price rise of goods has no quantity, and the e-invoice needs a quantity and a unit for goods: Ctrl+E is refused, naming the note and what to do."
+  },
+  {
+   "id": "hi.balance-sheet.voucher-debit-irn-recorded",
+   "kind": "happy",
+   "hash": "screen=balance-sheet&state=voucher-debit-irn-recorded&g=debtors&l=sgt&v=DN/0001&lang=hi",
+   "title": "Debit note on a customer, IRN recorded, Hindi",
+   "description": "The card of the debit note in Hindi."
+  },
+  {
+   "id": "einvoice.debit-note",
+   "kind": "happy",
+   "hash": "screen=einvoice&state=debit-note",
+   "title": "e-Invoice report with debit notes",
+   "description": "A debit note raised on a customer is a DBN row: DN/0001 is pending, and DN/0002, a price rise of goods, is under Missing/Invalid Information with its reason."
+  },
+  {
+   "id": "hi.einvoice.debit-note",
+   "kind": "happy",
+   "hash": "screen=einvoice&state=debit-note&lang=hi",
+   "title": "e-Invoice report with debit notes, Hindi",
+   "description": "The report with the debit-note rows in Hindi."
+  },
+  {
    "id": "balance-sheet.voucher-irn-recorded",
    "kind": "happy",
    "hash": "screen=balance-sheet&state=voucher-irn-recorded",

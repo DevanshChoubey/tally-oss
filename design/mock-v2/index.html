@@ -564,6 +564,13 @@ body.reduce-motion .skel{animation:none;background-image:none}
  {"id":"balance-sheet.voucher-preclosed","kind":"happy","hash":"screen=balance-sheet&state=voucher-preclosed&g=debtors&l=ksk&v=SO/0001","title":"Voucher, order pre-closed","description":"The sales order after Alt+W: its line keeps the pre-closed quantity, the reason and the Closed on date."},
  {"id":"balance-sheet.voucher-price-level","kind":"happy","hash":"screen=balance-sheet&state=voucher-price-level","title":"Balance sheet, voucher, price level","description":"A saved sales invoice opened from the drill shows the Price Level it was saved with, above the narration; an alteration keeps it."},
  {"id":"balance-sheet.voucher-einvoice-exported","kind":"happy","hash":"screen=balance-sheet&state=voucher-einvoice-exported","title":"Balance sheet, voucher, e-invoice exported","description":"Ctrl+E on a saved sales invoice wrote its e-invoice JSON (INV-01) to a file; a note says where. Upload is done by the user on the government portal."},
+ {"id":"balance-sheet.voucher-debit-irn","kind":"happy","hash":"screen=balance-sheet&state=voucher-debit-irn&g=debtors&l=sgt&v=DN/0001","title":"Debit note on a customer, e-invoice","description":"A saved debit note raised on a customer's invoice has the same e-Invoice card as a credit note: IRN not recorded, Ctrl+E exports its JSON (type DBN, the invoice it raises as the preceding document)."},
+ {"id":"balance-sheet.voucher-debit-irn-recorded","kind":"happy","hash":"screen=balance-sheet&state=voucher-debit-irn-recorded&g=debtors&l=sgt&v=DN/0001","title":"Debit note on a customer, IRN recorded","description":"Alt+N read the IRP's response file: the card shows the IRN, Ack No. and Ack Date of the debit note, and the QR code prints with it. No e-way bill is shown as recorded."},
+ {"id":"balance-sheet.voucher-debit-ewb-refused","kind":"validation-error","hash":"screen=balance-sheet&state=voucher-debit-ewb-refused&g=debtors&l=sgt&v=DN/0001","title":"Debit note on a customer, e-way bill refused","description":"Alt+B on a debit note: no goods move with it, so no e-way bill is made, and the note says so."},
+ {"id":"balance-sheet.voucher-debit-goods","kind":"validation-error","hash":"screen=balance-sheet&state=voucher-debit-goods&g=debtors&l=sgt&v=DN/0002","title":"Debit note on a customer, price rise of goods refused","description":"A price rise of goods has no quantity, and the e-invoice needs a quantity and a unit for goods: Ctrl+E is refused, naming the note and what to do."},
+ {"id":"hi.balance-sheet.voucher-debit-irn-recorded","kind":"happy","hash":"screen=balance-sheet&state=voucher-debit-irn-recorded&g=debtors&l=sgt&v=DN/0001&lang=hi","title":"Debit note on a customer, IRN recorded, Hindi","description":"The card of the debit note in Hindi."},
+ {"id":"einvoice.debit-note","kind":"happy","hash":"screen=einvoice&state=debit-note","title":"e-Invoice report with debit notes","description":"A debit note raised on a customer is a DBN row: DN/0001 is pending, and DN/0002, a price rise of goods, is under Missing/Invalid Information with its reason."},
+ {"id":"hi.einvoice.debit-note","kind":"happy","hash":"screen=einvoice&state=debit-note&lang=hi","title":"e-Invoice report with debit notes, Hindi","description":"The report with the debit-note rows in Hindi."},
  {"id":"balance-sheet.voucher-irn-recorded","kind":"happy","hash":"screen=balance-sheet&state=voucher-irn-recorded","title":"Balance sheet, voucher, IRN recorded","description":"Alt+N read the IRP's response file: the e-Invoice card shows the IRN, Ack No., Ack Date and the e-way bill number; the QR code was checked against the invoice and prints with it."},
  {"id":"balance-sheet.voucher-irn-refused","kind":"validation-error","hash":"screen=balance-sheet&state=voucher-irn-refused","title":"Balance sheet, voucher, IRN response refused","description":"The response's signed QR code is for another invoice, so nothing is recorded and the reason is said."},
  {"id":"balance-sheet.voucher-irn-mismatch","kind":"validation-error","hash":"screen=balance-sheet&state=voucher-irn-mismatch","title":"Balance sheet, voucher, mismatch with QR code","description":"The invoice was altered after its IRN: the card flags Voucher Information Mismatch with QR Code and says what to do on the portal."},
@@ -3081,9 +3088,13 @@ SCREENS.einvoice={title:'e-Invoice',default:'default',
     <p class="meta" style="margin-top:6px">An IRN stays in IRN Generated until its cancellation is recorded on the voucher, once the IRP has cancelled it.</p></div></div>`:'';
   const cancelSt=st==='export-cancel'||st==='exported-cancel';
   const rows=EINV_ROWS.map(([sec,list])=>cancelSt&&sec.startsWith('Pending')?[sec,list.filter(r=>r[1]!=='SI/0417')]:cancelSt&&sec==='IRN Generated'?[sec,list.concat([['20-11-2026','SI/0417','Patil Hardware Stores','INV','4b1f0c9e2d7a6b5c8e3f1a0d9c2b7e6f5a4d3c2b1a0f9e8d7c6b5a4f3e2d1c0b']])]:st==='bulk-imported'&&sec.startsWith('Pending')?[sec,list.filter(r=>r[1]!=='SI/0401')]:st==='bulk-imported'&&sec==='IRN Generated'?[sec,[['02-11-2026','SI/0401','Mehta Agro Industries','INV','1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f1a2b']].concat(list)]:[sec,list]);
-  const by=Object.fromEntries(rows);
+  /* Round s107: a debit note raised on a customer is a DBN row. DN/0001 maps, so it is pending; DN/0002 raises the price of goods
+     with no quantity and is under Missing/Invalid Information with its reason. */
+  const dn=st==='debit-note';
+  const dnRows=dn?rows.map(([sec,list])=>sec.startsWith('Pending')?[sec,list.concat([['21-11-2026','DN/0001','Shree Ganesh Traders','DBN','']])]:[sec,list]).concat([['Missing/Invalid Information',[['22-11-2026','DN/0002','Shree Ganesh Traders','DBN','debit note DN/0002 raises the price of item Brass nozzle set (6 pc), which is goods, with no quantity; the e-invoice needs a quantity and a unit for goods']]]]):rows;
+  const by=Object.fromEntries(dnRows);
   let first=true;
-  const body=EINV_SECTIONS.map(sec=>{const list=by[sec]||[];return `<tr class="sub"><td colspan="4">${sec}</td><td class="num">${list.length}</td></tr>`+list.map(([d,n,party,ty,det])=>{const sel=first?'sel':'';first=false;return `<tr data-row="${n}" class="${sel}" data-go="${hashFor('balance-sheet',n==='SI/0412'?'voucher-irn-recorded':'voucher',{v:n})}"><td>${fmtDate(d)}</td><td>${marked.includes(n)?'✓ ':''}${n}</td><td>${esc(party)}</td><td class="t2">${ty}</td><td class="t2" style="word-break:break-all">${det}</td></tr>`}).join('')}).join('');
+  const body=EINV_SECTIONS.map(sec=>{const list=by[sec]||[];return `<tr class="sub"><td colspan="4">${sec}</td><td class="num">${list.length}</td></tr>`+list.map(([d,n,party,ty,det])=>{const sel=first?'sel':'';first=false;return `<tr data-row="${n}" class="${sel}" data-go="${hashFor('balance-sheet',n==='SI/0412'?'voucher-irn-recorded':n==='DN/0001'?'voucher-debit-irn':n==='DN/0002'?'voucher-debit-goods':'voucher',n==='DN/0001'?{g:'debtors',l:'sgt',v:n}:n==='DN/0002'?{g:'debtors',l:'sgt',v:n}:{v:n})}"><td>${fmtDate(d)}</td><td>${marked.includes(n)?'✓ ':''}${n}</td><td>${esc(party)}</td><td class="t2">${ty}</td><td class="t2" style="word-break:break-all">${det}</td></tr>`}).join('')}).join('');
   return head+note+exportCard+exportedNote+`<div class="grid g-main"><div class="card" id="report-body"><table class="t" id="ei"><thead><tr><th>Date</th><th>Number</th><th>Party</th><th>Type</th><th>IRN or reason</th></tr></thead><tbody>${body}</tbody></table>
    <p class="meta" style="padding:10px 16px">1 sale not in e-invoicing scope (to an unregistered buyer) is not listed.</p></div>${settings}</div>`;
  },
@@ -3834,7 +3845,7 @@ SCREENS.payroll={title:'Payroll',default:'pay-sheet',
 const LEDGER_MONTHLY_ST={'ledger-monthly':1,'ledger-monthly-auto-column':1,'ledger-quarterly':1,'ledger-quarterly-configure':1,'ledger-quarterly-total':1};
 const LEDGER_QUARTER_ST={'ledger-quarterly':1,'ledger-quarterly-configure':1,'ledger-quarterly-total':1};
 const LEDGER_DAILY_ST={'ledger-daily':1,'ledger-daily-configure':1,'ledger-daily-highlow':1};
-const BS_LEVEL={default:0,detailed:0,provisional:0,loading:0,'auto-column':0,monthly:0,methods:0,group:1,'group-auto-column':1,'group-monthly':1,ledger:2,'ledger-monthly':2,'ledger-daily':2,'ledger-monthly-auto-column':2,'ledger-quarterly':2,'ledger-quarterly-configure':2,'ledger-quarterly-total':2,'ledger-daily-configure':2,'ledger-daily-highlow':2,voucher:3,'voucher-price-level':3,'voucher-preclose':3,'voucher-preclosed':3,'voucher-einvoice-exported':3,'voucher-irn-recorded':3,'voucher-irn-refused':3,'voucher-irn-mismatch':3,'voucher-irn-cancelled':3,'voucher-irn-type':3,'voucher-irn-cancel':3,'voucher-ewb-partb':3,'voucher-note-ewb':3,'voucher-note-ewb-partb':3,'voucher-ewb-cancel':3,'voucher-ewb-extend':3,'voucher-rcm':3,'voucher-rcm-issue':3,'voucher-rcm-issued':3,'voucher-rcm-refused':3,'voucher-rcm-altered':3,'voucher-rcm-part':3,'voucher-rcm-payment':3,'voucher-rcm-withdraw':3};
+const BS_LEVEL={default:0,detailed:0,provisional:0,loading:0,'auto-column':0,monthly:0,methods:0,group:1,'group-auto-column':1,'group-monthly':1,ledger:2,'ledger-monthly':2,'ledger-daily':2,'ledger-monthly-auto-column':2,'ledger-quarterly':2,'ledger-quarterly-configure':2,'ledger-quarterly-total':2,'ledger-daily-configure':2,'ledger-daily-highlow':2,voucher:3,'voucher-price-level':3,'voucher-preclose':3,'voucher-preclosed':3,'voucher-einvoice-exported':3,'voucher-irn-recorded':3,'voucher-debit-irn':3,'voucher-debit-irn-recorded':3,'voucher-debit-ewb-refused':3,'voucher-debit-goods':3,'voucher-irn-refused':3,'voucher-irn-mismatch':3,'voucher-irn-cancelled':3,'voucher-irn-type':3,'voucher-irn-cancel':3,'voucher-ewb-partb':3,'voucher-note-ewb':3,'voucher-note-ewb-partb':3,'voucher-ewb-cancel':3,'voucher-ewb-extend':3,'voucher-rcm':3,'voucher-rcm-issue':3,'voucher-rcm-issued':3,'voucher-rcm-refused':3,'voucher-rcm-altered':3,'voucher-rcm-part':3,'voucher-rcm-payment':3,'voucher-rcm-withdraw':3};
 /* ---------- e-invoice and e-way bill card (S23) ---------- */
 function edocNote(st,v){
  if(st==='voucher-irn-recorded')return `<div class="note" role="status" style="margin-bottom:12px">${ic('info')}<span>Recorded the IRN of ${v.id} from ~/Documents/irn-response-SI-0412.json. The signed QR code names this invoice, its date and its value.</span></div>`;
@@ -3873,14 +3884,34 @@ function edocKeys(irn,ewb){
  if(ewb==='none')k.push(['Alt+B','e-Way bill JSON with Part B'],['Alt+W','Record the e-way bill from the portal\'s response file']);
  if(ewb==='active')k.push(['Alt+J','Cancel the e-way bill'],['Alt+V','Extend the e-way bill']);
  return `<table class="t edoc-keys" style="margin-top:8px"><tbody>${k.map(([a,b])=>`<tr><td style="width:1%;white-space:nowrap">${kb(a)}</td><td class="t2">${b}</td></tr>`).join('')}</tbody></table>`;}
-function edocCard(st,v){
+/* Round s107: a debit note raised on a customer has the same e-Invoice card as a credit note (document type DBN in the JSON,
+   the invoice it raises as the preceding document; sources: the NIC schema page, read 2026-12-21). DN/0001 of 21-11-2026
+   raises SI/0412 of Shree Ganesh Traders by a service (SAC 9987): 1,000.00 + CGST 90.00 + SGST 90.00 = 1,180.00, written with
+   no quantity and no unit (optional for services). DN/0002 raises the price of the brass nozzle set of SI/0412, which is
+   goods: Quantity and Unit Quantity Code are mandatory for goods, so the e-invoice is refused. An e-way bill is refused for
+   a debit note: no goods move. */
+function debitVoucher(st){
+ const goods=st==='voucher-debit-goods', rec=st==='voucher-debit-irn-recorded'||st==='voucher-debit-ewb-refused';
+ const v={type:'Debit note',id:goods?'DN/0002':'DN/0001',date:goods?'22-11-2026':'21-11-2026',by:'Ananya K.'};
+ const party=LED.sgt, what=goods?'Brass nozzle set (6 pc) (HSN 7419)':'Installation service (SAC 9987)';
+ const note=st==='voucher-debit-irn-recorded'?`<div class="note" role="status" style="margin-bottom:12px">${ic('info')}<span>Recorded the IRN of ${v.id} from ~/Documents/irn-response-DN-0001.json. The signed QR code names this debit note, its date and its value.</span></div>`
+  :st==='voucher-debit-ewb-refused'?`<div class="note bad" role="alert" style="margin-bottom:12px">${ic('alert')}<span>Not made: debit note DN/0001 moves no goods, so it has no e-way bill.</span></div>`
+  :goods?`<div class="note bad" role="alert" style="margin-bottom:12px">${ic('alert')}<span>Not made: debit note DN/0002 raises the price of item Brass nozzle set (6 pc), which is goods, with no quantity; the e-invoice needs a quantity and a unit for goods. Put the quantity on the line, or report it on the portal.</span></div>`:'';
+ return `${note}<div class="grid g-main"><div class="card" id="report-body"><div class="vhead"><div class="fld"><label>Type</label><div class="ro">${v.type}</div></div><div class="fld"><label>Number</label><div class="ro">${v.id}</div></div><div class="fld"><label>Date</label><div class="ro">${fmtDate(v.date)}</div></div><div class="fld"><label>Status</label><div class="ro">${badge('Posted','b-ok','check')}</div></div></div>
+    <table class="t"><thead><tr><th>Item</th><th class="num">Qty</th><th class="num">Rate</th><th class="num">Amount</th></tr></thead><tbody><tr><td>${esc(what)}</td><td class="num"></td><td class="num"></td><td class="num">${inr(R(1000))}</td></tr></tbody></table>
+    <table class="t" style="margin-top:8px"><thead><tr><th>Ledger posting ${prov('eng','engine')}</th><th class="num">Debit</th><th class="num">Credit</th></tr></thead><tbody>
+    <tr><td>${esc(party.name)}</td><td class="num">${inr(R(1180))}</td><td class="num"></td></tr><tr><td>Sales</td><td class="num"></td><td class="num">${inr(R(1000))}</td></tr><tr><td>CGST</td><td class="num"></td><td class="num">${inr(R(90))}</td></tr><tr><td>SGST</td><td class="num"></td><td class="num">${inr(R(90))}</td></tr>
+    <tr class="total"><td>Total</td><td class="num">${inr(R(1180))}</td><td class="num">${inr(R(1180))}</td></tr></tbody></table>
+    <p class="meta" style="padding:10px 16px">Raised on SI/0412 of 14-11-2026. Narration: price rise.</p></div>
+    <div><div class="card pad"><h2>Audit</h2><ul class="t2" style="padding-left:18px;margin:0;display:grid;gap:6px"><li>Created ${fmtDate(v.date)} by ${esc(v.by)}, typed by hand.</li><li>Not altered since. Alter is allowed: the period is open.</li><li>Read-only here.</li></ul></div>${edocCard(rec?'voucher-irn-recorded':'voucher',v,true)}</div></div>`;}
+function edocCard(st,v,debit){
  const row=(k,x)=>`<tr><td class="t2">${k}</td><td style="word-break:break-all">${x}</td></tr>`;
- const irnRows=row('IRN',EDOC_IRN)+row('Ack No.','112610000002315')+row('Ack Date','14-Nov-2026 16:42');
+ const irnRows=row('IRN',EDOC_IRN)+row('Ack No.',debit?'112610000002399':'112610000002315')+row('Ack Date',debit?'21-Nov-2026 11:02':'14-Nov-2026 16:42');
  const ewbRows=row('e-Way Bill No.','191008688443')+row('Valid until','15-Nov-2026 23:59');
  const base=EDOC_FORM[st]==='rec'?'voucher-irn-recorded':EDOC_FORM[st]==='not'?'voucher':st;
  let status,body,irn='none',ewb='none';
- if(base==='voucher-irn-recorded'){status=badge('IRN generated','b-ok','check');irn='active';ewb='active';
-  body=`<table class="t"><tbody>${irnRows}${ewbRows}</tbody></table><p class="t2" style="margin-top:8px">The IRN, the Ack and the QR code print on the invoice (${kb('Ctrl+P')}).</p>`;}
+ if(base==='voucher-irn-recorded'){status=badge('IRN generated','b-ok','check');irn='active';ewb=debit?'none':'active';
+  body=`<table class="t"><tbody>${irnRows}${debit?'':ewbRows}</tbody></table><p class="t2" style="margin-top:8px">The IRN, the Ack and the QR code print on the invoice (${kb('Ctrl+P')}).</p>`;}
  else if(base==='voucher-irn-mismatch'){status=badge('Voucher Information Mismatch with QR Code','b-warn','alert');irn='active';ewb='active';
   body=`<table class="t"><tbody>${irnRows}${ewbRows}</tbody></table><p class="t2" style="margin-top:8px">The invoice was altered after its IRN, so the QR code no longer matches it. Cancel the IRN on the portal within 24 hours of the Ack Date and generate a new one, or alter the invoice back.</p>`;}
  else if(base==='voucher-irn-cancelled'){status=badge('IRN cancelled','b-n','x');irn='cancelled';ewb='cancelled';
@@ -4047,6 +4078,8 @@ SCREENS['balance-sheet']={title:'Balance sheet',default:'default',
    body=noteVoucher(st);
   } else if(st.startsWith('voucher-rcm')){
    body=rcmVoucher(st);
+  } else if(st.startsWith('voucher-debit')){
+   body=debitVoucher(st);
   } else {
    const v=VCH[vid]; const ps=postings(v);
    /* S32: Enter opens a voucher in alteration mode (help.tallysolutions.com/edit-log-for-masters-transactions/, read
@@ -4087,6 +4120,9 @@ SCREENS['balance-sheet']={title:'Balance sheet',default:'default',
   if(k==='Ctrl+F6'&&(st==='ledger'||st==='ledger-monthly')){go(hashFor('balance-sheet','ledger-daily',{g:p.g,l:p.l}),'drill-down');return true}
   if(k==='Ctrl+Enter'&&st==='ledger'){const r=selRow('#bs');if(r){go(hashFor('balance-sheet','voucher',{g:p.g,l:p.l,v:r.dataset.row}),'drill-down');return true}}
   if(k==='Alt+F1'&&BS_LEVEL[st]===0){go(hashFor('balance-sheet',st==='detailed'?'default':'detailed'));return true}
+  if(st==='voucher-debit-irn'&&k==='Alt+N'){go(hashFor('balance-sheet','voucher-debit-irn-recorded',{g:p.g,l:p.l,v:'DN/0001'}));return true}
+  if(st==='voucher-debit-irn-recorded'&&k==='Alt+B'){go(hashFor('balance-sheet','voucher-debit-ewb-refused',{g:p.g,l:p.l,v:'DN/0001'}));return true}
+  if(st==='voucher-debit-goods'&&k==='Ctrl+E'){toast('Not made: the debit note raises the price of goods with no quantity (mock).');return true}
   if(k==='Alt+N'&&BS_LEVEL[st]===3&&String(p.v||'SI/0412').startsWith('SI/')){go(hashFor('balance-sheet','voucher-irn-recorded',{g:p.g,l:p.l,v:p.v||'SI/0412'}));return true}
   if(st.startsWith('voucher-rcm')){const to=(x)=>go(hashFor('balance-sheet',x,{g:'creditors',l:'vardhaman',v:'PB/0145'}));
    if(st==='voucher-rcm'&&k==='Alt+I'){to('voucher-rcm-issue');return true}
