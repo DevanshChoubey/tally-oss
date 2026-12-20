@@ -177,9 +177,10 @@ fn a_payment_after_journals_that_credited_two_ledgers_asks_which_to_debit() {
         .draft
         .unwrap();
     let _ = ok(api.execute(Command::PostVoucher(first)));
+    // The journal took the next voucher id, 3.
     let _ = post_purchase_of(
         &mut api,
-        3,
+        4,
         TRANSPORTER,
         "INV-3",
         VoucherStatus::Regular,
