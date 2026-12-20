@@ -1346,11 +1346,7 @@ impl State {
         )?);
         self.apply_stock_masters(&label, &stock)?;
         ledger_lines.extend(stock.ledger_lines);
-        let mode = match (invoice, stock.inventory.is_empty()) {
-            (true, false) => VoucherMode::ItemInvoice,
-            (true, true) => VoucherMode::AccountingInvoice,
-            (false, _) => VoucherMode::AsVoucher,
-        };
+        let mode = voucher_mode(invoice, !stock.inventory.is_empty());
         let voucher = Voucher {
             id,
             type_id,
@@ -1786,6 +1782,15 @@ fn status_of(label: &str, extra: &[RawNode]) -> Result<VoucherStatus, MapError> 
             what: format!("{label} is flagged cancelled, optional or post-dated more than once"),
             reason: "the combination has no single status in the books (pending)".to_owned(),
         }),
+    }
+}
+
+/// How a voucher was entered: an invoice with stock, an invoice without, or plain Dr/Cr lines.
+fn voucher_mode(invoice: bool, has_stock: bool) -> VoucherMode {
+    match (invoice, has_stock) {
+        (true, true) => VoucherMode::ItemInvoice,
+        (true, false) => VoucherMode::AccountingInvoice,
+        (false, _) => VoucherMode::AsVoucher,
     }
 }
 

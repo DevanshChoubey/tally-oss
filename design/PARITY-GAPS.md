@@ -357,7 +357,8 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
 - **FIXED (round s78)** a voucher of the XML file whose tax differs from the engine's is posted as
   the file has it, with a warning naming the head and both amounts. GSTR-1 lists a voucher with no
   stored GST block whose posted tax differs as a mismatch, and GSTR-3B names it and does not count
-  it (`posted_tax.rs`); no difference is tolerated, because no source gives a tolerance.
+  it (`posted_tax.rs`); no difference is tolerated, because no source gives a tolerance. An
+  imported taxable voucher with no GST tax line is named the same way (round s79).
 - **FIXED (round s79)** an imported voucher keeps its place of supply, supplier reference,
   reference date and reverse-charge mark (`supply.rs`, read by the file import and the live pull;
   the pull fetches them). Tags, read 2026-12-20: `PLACEOFSUPPLY`, `REFERENCE`, `REFERENCEDATE`

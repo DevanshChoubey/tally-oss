@@ -510,7 +510,9 @@ fn check_gst(
         return Ok((v, None));
     };
     let typed = typed_tax_lines(&v, books);
-    if typed.is_empty() {
+    // An imported voucher that posts no tax is still compared, so that the import report names a
+    // taxable one (round s79).
+    if typed.is_empty() && !lenient {
         return Ok((v, None));
     }
     let pack = load_pack(BUNDLED_RATE_PACK).map_err(|e| refused(e.to_string()))?;
@@ -545,6 +547,9 @@ fn check_gst(
                 Ok(None) | Err(_) => format!("{e}; posted as the file has it, with no GST block"),
             };
         return Ok((v, Some(why)));
+    }
+    if typed.is_empty() {
+        return Ok((v, None));
     }
     let ledgers: Vec<TaxLedger> = typed.into_iter().map(|(_, ledger)| ledger).collect();
     v.gst = (stored_gst(&breakup, &ledgers)?).map(Box::new);

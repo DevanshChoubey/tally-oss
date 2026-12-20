@@ -8,7 +8,9 @@
 //!
 //! The comparison is exact, per head: no source gives a tolerance. Only an invoice-mode voucher of
 //! a sales, purchase, credit note or debit note type is compared (the vouchers `PostVoucher`
-//! checks); a voucher with no line on a GST tax ledger has nothing to compare.
+//! checks). A voucher entered here with no line on a GST tax ledger has nothing to compare; one that
+//! came from the other program (it holds that program's reference) is compared as posting no tax,
+//! because its tax may be on a ledger whose type was not imported (round s79).
 
 use ledgerly_core::{DrCr, Paise};
 use ledgerly_model::{BaseVoucherKind, Masters, TaxLedgerKind, Voucher, VoucherMode};
@@ -67,7 +69,7 @@ impl TaxDifference {
 
 /// The first head, in the order CGST, SGST, UTGST, IGST, cess, whose posted tax differs from
 /// `breakup`'s total; `None` when they agree, when the voucher stores a GST block (that case is
-/// checked against the block), or when it posts to no GST tax ledger.
+/// checked against the block), or when it was entered here and posts to no GST tax ledger.
 ///
 /// # Errors
 /// [`GstError`] when a sum overflows.
@@ -107,7 +109,7 @@ pub fn posted_tax_difference(
             tax_lines.push((tax.kind, line.amount));
         }
     }
-    if tax_lines.is_empty() {
+    if tax_lines.is_empty() && v.tally.is_none() {
         return Ok(None);
     }
     for (head, kind, computed) in heads {

@@ -11,7 +11,7 @@
     reason = "test code: rule B2 lets tests unwrap and panic"
 )]
 
-use ledgerly_core::{Decimal, DrCr, LedgerId, Paise, Rate, SignedAmount, VoucherId};
+use ledgerly_core::{Decimal, DrCr, LedgerId, Paise, Rate, SignedAmount, TallyRef, VoucherId};
 use ledgerly_gst::compute::{GstBreakup, RoundingPolicy, TaxHeads, TaxTotals};
 use ledgerly_gst::posted_tax::{TaxDifference, posted_tax_difference};
 use ledgerly_model::seed_voucher_types::default_voucher_types;
@@ -229,6 +229,39 @@ fn what_is_not_compared_has_no_difference() {
         .id;
     assert_eq!(
         posted_tax_difference(&journal, &m, &breakup()).unwrap(),
+        None
+    );
+}
+
+#[test]
+fn an_imported_sale_with_no_tax_line_differs_by_the_whole_tax() {
+    // derived: the voucher holds the other program's reference and posts nothing to a GST tax
+    // ledger, so its CGST is 0 against the computed 90,000; entered here it is not compared.
+    let mut v = voucher(
+        BaseVoucherKind::Sales,
+        VoucherMode::AccountingInvoice,
+        vec![
+            line(PARTY, DrCr::Dr, 1_000_000),
+            line(SALES, DrCr::Cr, 1_000_000),
+        ],
+    );
+    v.tally = Some(Box::new(TallyRef {
+        guid: "v-1".to_owned(),
+        alter_id: None,
+    }));
+    assert_eq!(
+        posted_tax_difference(&v, &masters(), &breakup()).unwrap(),
+        Some(TaxDifference {
+            head: "CGST",
+            posted: Paise::ZERO,
+            computed: Paise::new(90_000),
+        })
+    );
+    let mut untaxed = breakup();
+    untaxed.totals.cgst = Paise::ZERO;
+    untaxed.totals.sgst = Paise::ZERO;
+    assert_eq!(
+        posted_tax_difference(&v, &masters(), &untaxed).unwrap(),
         None
     );
 }

@@ -308,6 +308,37 @@ fn the_same_sale_one_paisa_off_is_posted_as_the_file_has_it_and_named() {
 }
 
 #[test]
+fn a_taxable_file_sale_with_no_tax_line_is_named_and_not_counted() {
+    let (dir, mut api) = imported_company();
+    let xml = format!(
+        "<VOUCHER VCHTYPE=\"Sales\" ACTION=\"Create\"><GUID>v-2</GUID><DATE>20261005</DATE>\
+         <VOUCHERTYPENAME>Sales</VOUCHERTYPENAME><VOUCHERNUMBER>SI-2</VOUCHERNUMBER>\
+         <PARTYLEDGERNAME>Ka Buyer</PARTYLEDGERNAME>{FLAGS}{SUPPLY_TAGS}{}{}</VOUCHER>",
+        entry("Ka Buyer", true, "-10000.00"),
+        entry("Service Charges", false, "10000.00"),
+    );
+    let s = import_vouchers(&mut api, dir.path(), &xml);
+    assert_eq!((s.created, s.errors), (1, 0), "{s}");
+    // derived: the file posts no CGST and 18 per cent on Rs 10,000.00 gives 90,000 paise of it.
+    assert!(
+        s.warnings
+            .iter()
+            .any(|n| n.note.contains("CGST of 0 paise") && n.note.contains("90000")),
+        "{:?}",
+        s.warnings
+    );
+    let v = only_voucher(&api);
+    assert!(v.gst.is_none());
+    let r = ok(api.gstr1(&gstin(), october()));
+    let b = r.buckets.iter().find(|b| b.voucher == v.id).unwrap();
+    assert_eq!(b.bucket, Bucket::Mismatch);
+    match api.gstr3b(&gstin(), october()).unwrap() {
+        Outcome::Unsupported(u) => assert!(u.reason.contains("it is not counted"), "{u:?}"),
+        other => panic!("expected the working to name the voucher, got {other:?}"),
+    }
+}
+
+#[test]
 fn only_the_narration_of_an_unstored_voucher_may_change() {
     let (dir, mut api) = imported_company();
     import_vouchers(
