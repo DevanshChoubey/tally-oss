@@ -92,6 +92,15 @@ fn other_gstin() -> Gstin {
     Gstin::parse(&format!("{first14}{check}")).unwrap()
 }
 
+/// The three blocked categories of the fixture (motor vehicles 8703, aircraft 8802, food 9963),
+/// which a working with a purchase reads.
+const BLOCKED_ENTRIES: &str = "[[entry]]\nid = \"itc.blocked.motor_vehicles\"\neffective_from = \"2017-07-01\"\nlegal_ref = \"CGST Act s.17(5)(a)\"\n\
+     [entry.params]\nsection = \"17(5)(a)\"\nhsn_prefixes = \"8703\"\n\
+     [[entry]]\nid = \"itc.blocked.vessels_aircraft\"\neffective_from = \"2017-07-01\"\nlegal_ref = \"CGST Act s.17(5)(aa)\"\n\
+     [entry.params]\nsection = \"17(5)(aa)\"\nhsn_prefixes = \"8802\"\n\
+     [[entry]]\nid = \"itc.blocked.food_beverages\"\neffective_from = \"2017-07-01\"\nlegal_ref = \"CGST Act s.17(5)(b)\"\n\
+     [entry.params]\nsection = \"17(5)(b)\"\nhsn_prefixes = \"9963\"\n";
+
 /// A pack written for this file: the 18% and 5% GST 2.0 slabs, and optionally the three blocked
 /// categories of the fixture (motor vehicles 8703, aircraft 8802, food 9963).
 fn pack(with_itc: bool) -> RulePack {
@@ -102,14 +111,7 @@ fn pack(with_itc: bool) -> RulePack {
         [entry.params]\nigst_percent = \"18\"\ncgst_percent = \"9\"\nsgst_percent = \"9\"\n"
         .to_owned();
     if with_itc {
-        text.push_str(
-            "[[entry]]\nid = \"itc.blocked.motor_vehicles\"\neffective_from = \"2017-07-01\"\nlegal_ref = \"CGST Act s.17(5)(a)\"\n\
-             [entry.params]\nsection = \"17(5)(a)\"\nhsn_prefixes = \"8703\"\n\
-             [[entry]]\nid = \"itc.blocked.vessels_aircraft\"\neffective_from = \"2017-07-01\"\nlegal_ref = \"CGST Act s.17(5)(aa)\"\n\
-             [entry.params]\nsection = \"17(5)(aa)\"\nhsn_prefixes = \"8802\"\n\
-             [[entry]]\nid = \"itc.blocked.food_beverages\"\neffective_from = \"2017-07-01\"\nlegal_ref = \"CGST Act s.17(5)(b)\"\n\
-             [entry.params]\nsection = \"17(5)(b)\"\nhsn_prefixes = \"9963\"\n",
-        );
+        text.push_str(BLOCKED_ENTRIES);
     }
     load_pack(&text).unwrap()
 }
@@ -1538,7 +1540,8 @@ fn note_books_3a(vouchers: Vec<Voucher>) -> Books {
     b
 }
 
-/// The slabs and the B2CL threshold (Rs 1,00,000), as GSTR-1 needs it for an inter-State note.
+/// The slabs, the B2CL threshold (Rs 1,00,000), as GSTR-1 needs it for an inter-State note, and the
+/// blocked categories.
 fn pack_3a() -> RulePack {
     let text = "version = \"fixture-s83\"\n\
         [[entry]]\nid = \"slab.five\"\neffective_from = \"2025-09-22\"\nlegal_ref = \"fixture: GST 2.0 slab\"\n\
@@ -1547,7 +1550,7 @@ fn pack_3a() -> RulePack {
         [entry.params]\nigst_percent = \"18\"\ncgst_percent = \"9\"\nsgst_percent = \"9\"\n\
         [[entry]]\nid = \"gstr1.b2cl_threshold\"\neffective_from = \"2024-08-01\"\nlegal_ref = \"fixture\"\n\
         [entry.params]\ninvoice_value_rupees = \"100000\"\n";
-    load_pack(text).unwrap()
+    load_pack(&format!("{text}{BLOCKED_ENTRIES}")).unwrap()
 }
 
 fn working_3a(books: &Books) -> Outcome<Gstr3bWorking> {
