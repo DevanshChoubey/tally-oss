@@ -108,3 +108,14 @@ Taxability, Rate, HSN/SAC, Nature of transaction and Reverse charge after Bill b
 optional; a taxable row with no rate is listed as an exception, and a filled GST column with no
 Taxability column is refused with "Taxability needs a column." The export state's left-out list now
 names what the import cannot read back (an item in batches, a ledger that is not taxable at a rate).
+
+## Round s81: stock item GST columns and GST values in the import preview
+
+State `ca.sheet-item-gst` (in `mock-v2/index.html` and `states.json`): the Stock items mapping lists
+HSN/SAC, Taxability, Rate, Applicable from and Reverse charge after Godown, all optional. A Rate,
+Applicable from or Reverse charge column with no Taxability column is refused with "Taxability
+needs a column."; an HSN/SAC column alone is allowed. When a template maps GST columns the preview
+adds the values a ready row would set (Taxability, GST rate, HSN/SAC, Applicable from, Reverse
+charge; for ledgers Nature of transaction in place of the date), planned by the API and only shown
+by the screen; an exception row shows none. State `ca.sheet-ledger-gst` now shows those columns
+too. A template with no GST column previews as before.

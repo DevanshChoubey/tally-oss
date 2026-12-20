@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **GST details of stock items in the spreadsheet import** (round s81): a stock items template can
+  map HSN or SAC, taxability, rate, applicable-from date and reverse charge, so imported items
+  can be invoiced with tax at once. A row with a taxability and no date, a taxable row with no
+  rate or a rate on a row that is not taxable is an exception naming the problem. The preview of a
+  ledgers or stock items sheet lists the GST values each ready row would set, when the template
+  maps GST columns. Saved templates still load.
 - **GST details in the XML export and the spreadsheet import** (round s80): the export now writes
   units, stock groups, godowns and stock items, and a ledger's GST classification and an item's
   HSN or SAC and dated rates (with the reverse-charge mark and a ledger's nature of transaction),

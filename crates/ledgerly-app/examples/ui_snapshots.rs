@@ -1662,6 +1662,11 @@ fn godavari_templates_file(dir: &Path, stock: bool) -> Api {
                 opening_qty: Some(col("D")),
                 opening_rate: Some(col("E")),
                 godown: None,
+                hsn: None,
+                taxability: None,
+                gst_rate: None,
+                applicable_from: None,
+                reverse_charge: None,
             }),
         };
         ok(api.save_mapping_template(&opening).unwrap());

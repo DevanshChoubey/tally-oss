@@ -3920,6 +3920,13 @@
    "description": "A ledgers mapping with Taxability, Rate, HSN/SAC, Nature of transaction and Reverse charge columns; a taxable row with no rate is listed as an exception."
   },
   {
+   "id": "ca.sheet-item-gst",
+   "kind": "validation-error",
+   "hash": "screen=ca&state=sheet-item-gst",
+   "title": "Import stock items with their GST details",
+   "description": "A stock items mapping with HSN/SAC, Taxability, Rate, Applicable from and Reverse charge columns; the preview lists the values each ready row would set, and a taxable row with no rate or a row with no date is an exception."
+  },
+  {
    "id": "ca.sheet-stock-items",
    "kind": "happy",
    "hash": "screen=ca&state=sheet-stock-items",

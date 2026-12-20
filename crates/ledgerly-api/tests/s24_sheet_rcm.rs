@@ -220,6 +220,11 @@ fn a_sheet_stock_item_has_no_gst_details_so_a_purchase_of_it_is_not_taxed() {
             opening_qty: None,
             opening_rate: None,
             godown: None,
+            hsn: None,
+            taxability: None,
+            gst_rate: None,
+            applicable_from: None,
+            reverse_charge: None,
         }),
     };
     let s = ok(api.import_sheet(&t, &file));

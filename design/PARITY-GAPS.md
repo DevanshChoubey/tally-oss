@@ -465,7 +465,13 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   quantity code, and the CGST and SGST halves of a rate (the import reads the IGST rate). Dates:
   the books hold one undated classification per ledger, so a ledger is written with no
   applicable-from date. The spellings inside `GSTDETAILS.LIST` are derived, `pending` an observed
-  export. A stock item row of a sheet still carries no GST details.
+  export. A stock item row of a sheet carries HSN or SAC, taxability, rate, applicable-from date and
+  reverse-charge mark (round s81, `ledgerly-api/tests/s81_sheet_item_gst.rs`): the help pages on
+  importing with Excel files (read 2026-12-20) name no stock item column, so the column set is
+  our own; the item screen offers no default date for a dated rate, so a row with a taxability
+  and no date is an exception and no date is assumed. The preview lists the values a ready row
+  would set when a GST column is mapped. Not done: an item row sets one history entry, so a later
+  rate for an existing item still has to be entered on the item.
 - Built in s23: the GSTR-1 6A row carries the port code and the shipping bill number and date the
   sale records (`export_port_code`, `export_shipping_bill_no`, `export_shipping_bill_date`), as the
   GSTN manual's 6A Exports tile takes them
