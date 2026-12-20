@@ -2933,6 +2933,13 @@
    "description": "The GTA freight bill with the mark cleared by F12 (No, set for this purchase): no supply date is asked, and the engine refuses the tax of an untaxed bill from an unregistered supplier that may be under reverse charge."
   },
   {
+   "id": "purchase.no-tax-supplier",
+   "kind": "happy",
+   "hash": "screen=purchase&state=no-tax-supplier",
+   "title": "Purchase from a supplier that charges no tax",
+   "description": "A bill from an unregistered supplier (a composition supplier's bill of supply reads the same): no tax rows, a line that says why, no input credit, and Save works. The engine does not guess reverse charge: a bill whose ledger falls in a notified class is still refused, as in purchase.reverse-charge-f12-no."
+  },
+  {
    "id": "credit-note.default",
    "kind": "happy",
    "hash": "screen=credit-note&state=default",

@@ -1019,6 +1019,8 @@ window.HI={
 "Item invoice": "आइटम बीजक",
 "No company is open.": "कोई कंपनी खुली नहीं है।",
 "The company is open, but this screen cannot read its masters yet.": "कंपनी खुली है, पर यह स्क्रीन अभी उसके मास्टर नहीं पढ़ सकती।",
+"No tax: the supplier is under the composition scheme and issues a bill of supply": "कोई कर नहीं: आपूर्तिकर्ता कंपोज़िशन योजना में है और बिल ऑफ़ सप्लाई जारी करता है",
+"No tax: the supplier is not registered and cannot charge GST": "कोई कर नहीं: आपूर्तिकर्ता पंजीकृत नहीं है और GST नहीं लगा सकता",
 "1 thing to fix before saving": "सहेजने से पहले 1 बात ठीक करनी है",
 "Party GSTIN": "पार्टी जीएसटीआईएन",
 "Place of supply": "आपूर्ति का स्थान",
