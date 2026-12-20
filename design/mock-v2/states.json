@@ -4417,6 +4417,272 @@
    "description": "F3 with no other company in the data folder: it says so and offers to create one or open a file."
   },
   {
+   "id": "start.groups",
+   "kind": "happy",
+   "hash": "screen=start&state=groups",
+   "title": "Start, with a group company",
+   "description": "The company list with a group company beside the companies, marked Group company, its members named. Enter opens it; Ctrl+Shift+N creates one; Ctrl+Enter alters and Alt+D deletes the selected group."
+  },
+  {
+   "id": "hi.start.groups",
+   "kind": "happy",
+   "hash": "screen=start&state=groups&lang=hi",
+   "title": "Start, with a group company, Hindi",
+   "description": "The company list with a group company beside the companies, marked Group company, its members named. Enter opens it; Ctrl+Shift+N creates one; Ctrl+Enter alters and Alt+D deletes the selected group. In Hindi; figures and names unchanged."
+  },
+  {
+   "id": "start.group-delete-ask",
+   "kind": "happy",
+   "hash": "screen=start&state=group-delete-ask",
+   "title": "Start, delete a group company",
+   "description": "Alt+D on a group: the question says only the group file is deleted and its member companies are not touched."
+  },
+  {
+   "id": "hi.start.group-delete-ask",
+   "kind": "happy",
+   "hash": "screen=start&state=group-delete-ask&lang=hi",
+   "title": "Start, delete a group company, Hindi",
+   "description": "Alt+D on a group: the question says only the group file is deleted and its member companies are not touched. In Hindi; figures and names unchanged."
+  },
+  {
+   "id": "group.create",
+   "kind": "empty",
+   "hash": "screen=group&state=create",
+   "title": "Create group company",
+   "description": "Name, start date and the member companies chosen from the listed companies. Nothing is chosen yet."
+  },
+  {
+   "id": "hi.group.create",
+   "kind": "empty",
+   "hash": "screen=group&state=create&lang=hi",
+   "title": "Create group company, Hindi",
+   "description": "Name, start date and the member companies chosen from the listed companies. Nothing is chosen yet. In Hindi; figures and names unchanged."
+  },
+  {
+   "id": "group.create-one",
+   "kind": "validation-error",
+   "hash": "screen=group&state=create-one",
+   "title": "Create group company, one member",
+   "description": "Only one company marked: Save is refused in words, nothing is written."
+  },
+  {
+   "id": "hi.group.create-one",
+   "kind": "validation-error",
+   "hash": "screen=group&state=create-one&lang=hi",
+   "title": "Create group company, one member, Hindi",
+   "description": "Only one company marked: Save is refused in words, nothing is written. In Hindi; figures and names unchanged."
+  },
+  {
+   "id": "group.create-same-name",
+   "kind": "validation-error",
+   "hash": "screen=group&state=create-same-name",
+   "title": "Create group company, two members of one name",
+   "description": "Two member companies carry the same name: refused, naming it, so a column cannot be told from the other."
+  },
+  {
+   "id": "hi.group.create-same-name",
+   "kind": "validation-error",
+   "hash": "screen=group&state=create-same-name&lang=hi",
+   "title": "Create group company, two members of one name, Hindi",
+   "description": "Two member companies carry the same name: refused, naming it, so a column cannot be told from the other. In Hindi; figures and names unchanged."
+  },
+  {
+   "id": "group.create-early",
+   "kind": "validation-error",
+   "hash": "screen=group&state=create-early",
+   "title": "Create group company, start before a member's books",
+   "description": "The start date is before the books of a member begin: refused, naming the member and the date."
+  },
+  {
+   "id": "hi.group.create-early",
+   "kind": "validation-error",
+   "hash": "screen=group&state=create-early&lang=hi",
+   "title": "Create group company, start before a member's books, Hindi",
+   "description": "The start date is before the books of a member begin: refused, naming the member and the date. In Hindi; figures and names unchanged."
+  },
+  {
+   "id": "group.alter",
+   "kind": "happy",
+   "hash": "screen=group&state=alter",
+   "title": "Alter group company",
+   "description": "The members are marked; adding or removing a company is a mark; the group never has fewer than two."
+  },
+  {
+   "id": "hi.group.alter",
+   "kind": "happy",
+   "hash": "screen=group&state=alter&lang=hi",
+   "title": "Alter group company, Hindi",
+   "description": "The members are marked; adding or removing a company is a mark; the group never has fewer than two. In Hindi; figures and names unchanged."
+  },
+  {
+   "id": "group.alter-two",
+   "kind": "validation-error",
+   "hash": "screen=group&state=alter-two",
+   "title": "Alter group company, below two",
+   "description": "Removing the second member is refused in words; the group file is not changed."
+  },
+  {
+   "id": "hi.group.alter-two",
+   "kind": "validation-error",
+   "hash": "screen=group&state=alter-two&lang=hi",
+   "title": "Alter group company, below two, Hindi",
+   "description": "Removing the second member is refused in words; the group file is not changed. In Hindi; figures and names unchanged."
+  },
+  {
+   "id": "group.trial-balance",
+   "kind": "happy",
+   "hash": "screen=group&state=trial-balance",
+   "title": "Group Trial Balance",
+   "description": "The sum of the members' own Trial Balances, with the note that balances between members are not removed."
+  },
+  {
+   "id": "hi.group.trial-balance",
+   "kind": "happy",
+   "hash": "screen=group&state=trial-balance&lang=hi",
+   "title": "Group Trial Balance, Hindi",
+   "description": "The sum of the members' own Trial Balances, with the note that balances between members are not removed. In Hindi; figures and names unchanged."
+  },
+  {
+   "id": "group.balance-sheet",
+   "kind": "happy",
+   "hash": "screen=group&state=balance-sheet",
+   "title": "Group Balance Sheet",
+   "description": "The sum of the members' Balance Sheets; both sides agree at 9,20,000.00."
+  },
+  {
+   "id": "hi.group.balance-sheet",
+   "kind": "happy",
+   "hash": "screen=group&state=balance-sheet&lang=hi",
+   "title": "Group Balance Sheet, Hindi",
+   "description": "The sum of the members' Balance Sheets; both sides agree at 9,20,000.00. In Hindi; figures and names unchanged."
+  },
+  {
+   "id": "group.profit-loss",
+   "kind": "happy",
+   "hash": "screen=group&state=profit-loss",
+   "title": "Group Profit & Loss A/c",
+   "description": "The sum of the members' Profit & Loss A/c: net profit 1,20,000.00."
+  },
+  {
+   "id": "hi.group.profit-loss",
+   "kind": "happy",
+   "hash": "screen=group&state=profit-loss&lang=hi",
+   "title": "Group Profit & Loss A/c, Hindi",
+   "description": "The sum of the members' Profit & Loss A/c: net profit 1,20,000.00. In Hindi; figures and names unchanged."
+  },
+  {
+   "id": "group.auto-column",
+   "kind": "happy",
+   "hash": "screen=group&state=auto-column",
+   "title": "Group report, Auto Column list",
+   "description": "Alt+N lists None and Member Companies; the cursor is on None."
+  },
+  {
+   "id": "hi.group.auto-column",
+   "kind": "happy",
+   "hash": "screen=group&state=auto-column&lang=hi",
+   "title": "Group report, Auto Column list, Hindi",
+   "description": "Alt+N lists None and Member Companies; the cursor is on None. In Hindi; figures and names unchanged."
+  },
+  {
+   "id": "group.auto-column-member",
+   "kind": "happy",
+   "hash": "screen=group&state=auto-column-member",
+   "title": "Group report, Auto Column on Member Companies",
+   "description": "The cursor on Member Companies; Enter shows a column for each member and then the total."
+  },
+  {
+   "id": "hi.group.auto-column-member",
+   "kind": "happy",
+   "hash": "screen=group&state=auto-column-member&lang=hi",
+   "title": "Group report, Auto Column on Member Companies, Hindi",
+   "description": "The cursor on Member Companies; Enter shows a column for each member and then the total. In Hindi; figures and names unchanged."
+  },
+  {
+   "id": "group.trial-balance-by-member",
+   "kind": "happy",
+   "hash": "screen=group&state=trial-balance-by-member",
+   "title": "Group Trial Balance, Member Companies columns",
+   "description": "Debit and Credit for each member, then the total; each member's column is that member's own Trial Balance."
+  },
+  {
+   "id": "hi.group.trial-balance-by-member",
+   "kind": "happy",
+   "hash": "screen=group&state=trial-balance-by-member&lang=hi",
+   "title": "Group Trial Balance, Member Companies columns, Hindi",
+   "description": "Debit and Credit for each member, then the total; each member's column is that member's own Trial Balance. In Hindi; figures and names unchanged."
+  },
+  {
+   "id": "group.balance-sheet-by-member",
+   "kind": "happy",
+   "hash": "screen=group&state=balance-sheet-by-member",
+   "title": "Group Balance Sheet, Member Companies columns",
+   "description": "Liabilities and Assets for each member, then the total."
+  },
+  {
+   "id": "hi.group.balance-sheet-by-member",
+   "kind": "happy",
+   "hash": "screen=group&state=balance-sheet-by-member&lang=hi",
+   "title": "Group Balance Sheet, Member Companies columns, Hindi",
+   "description": "Liabilities and Assets for each member, then the total. In Hindi; figures and names unchanged."
+  },
+  {
+   "id": "group.profit-loss-by-member",
+   "kind": "happy",
+   "hash": "screen=group&state=profit-loss-by-member",
+   "title": "Group Profit & Loss A/c, Member Companies columns",
+   "description": "One column for each member, then the total."
+  },
+  {
+   "id": "hi.group.profit-loss-by-member",
+   "kind": "happy",
+   "hash": "screen=group&state=profit-loss-by-member&lang=hi",
+   "title": "Group Profit & Loss A/c, Member Companies columns, Hindi",
+   "description": "One column for each member, then the total. In Hindi; figures and names unchanged."
+  },
+  {
+   "id": "group.member-refused",
+   "kind": "error",
+   "hash": "screen=group&state=member-refused",
+   "title": "Group report, a member cannot be opened",
+   "description": "A member's company file cannot be found: no report is shown, and the member is named."
+  },
+  {
+   "id": "hi.group.member-refused",
+   "kind": "error",
+   "hash": "screen=group&state=member-refused&lang=hi",
+   "title": "Group report, a member cannot be opened, Hindi",
+   "description": "A member's company file cannot be found: no report is shown, and the member is named. In Hindi; figures and names unchanged."
+  },
+  {
+   "id": "group.print-refused",
+   "kind": "error",
+   "hash": "screen=group&state=print-refused",
+   "title": "Group report, print refused",
+   "description": "Ctrl+P says in words that a group's reports are not printed yet and points to the CSV and Excel export."
+  },
+  {
+   "id": "hi.group.print-refused",
+   "kind": "error",
+   "hash": "screen=group&state=print-refused&lang=hi",
+   "title": "Group report, print refused, Hindi",
+   "description": "Ctrl+P says in words that a group's reports are not printed yet and points to the CSV and Excel export. In Hindi; figures and names unchanged."
+  },
+  {
+   "id": "group.exported",
+   "kind": "happy",
+   "hash": "screen=group&state=exported",
+   "title": "Group report, exported",
+   "description": "Ctrl+E wrote the report to a CSV file in the data folder; the file carries the columns on screen."
+  },
+  {
+   "id": "hi.group.exported",
+   "kind": "happy",
+   "hash": "screen=group&state=exported&lang=hi",
+   "title": "Group report, exported, Hindi",
+   "description": "Ctrl+E wrote the report to a CSV file in the data folder; the file carries the columns on screen. In Hindi; figures and names unchanged."
+  },
+  {
    "id": "sales-invoice.godown-allocation",
    "kind": "happy",
    "hash": "screen=sales-invoice&state=godown-allocation",

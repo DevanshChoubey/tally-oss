@@ -1039,6 +1039,44 @@ body.reduce-motion .skel{animation:none;background-image:none}
 {"id": "ca.sheet-delete-template", "kind": "happy", "hash": "screen=ca&state=sheet-delete-template", "title": "Delete a mapping template?", "description": "Alt+D on a saved template asks before the mapping is deleted."},
 {"id": "start.switch", "kind": "happy", "hash": "screen=start&state=switch", "title": "Switch company (F3)", "description": "Every company in the data folder and the ones opened lately, A to Z, the open one marked; an encrypted file shows its file name; Enter opens the selected one."},
  {"id":"start.switch-empty","kind":"empty","hash":"screen=start&state=switch-empty","title":"Switch company, with no other","description":"F3 with no other company in the data folder: it says so and offers to create one or open a file."},
+ {"id": "start.groups", "kind": "happy", "hash": "screen=start&state=groups", "title": "Start, with a group company", "description": "The company list with a group company beside the companies, marked Group company, its members named. Enter opens it; Ctrl+Shift+N creates one; Ctrl+Enter alters and Alt+D deletes the selected group."},
+ {"id": "hi.start.groups", "kind": "happy", "hash": "screen=start&state=groups&lang=hi", "title": "Start, with a group company, Hindi", "description": "The company list with a group company beside the companies, marked Group company, its members named. Enter opens it; Ctrl+Shift+N creates one; Ctrl+Enter alters and Alt+D deletes the selected group. In Hindi; figures and names unchanged."},
+ {"id": "start.group-delete-ask", "kind": "happy", "hash": "screen=start&state=group-delete-ask", "title": "Start, delete a group company", "description": "Alt+D on a group: the question says only the group file is deleted and its member companies are not touched."},
+ {"id": "hi.start.group-delete-ask", "kind": "happy", "hash": "screen=start&state=group-delete-ask&lang=hi", "title": "Start, delete a group company, Hindi", "description": "Alt+D on a group: the question says only the group file is deleted and its member companies are not touched. In Hindi; figures and names unchanged."},
+ {"id": "group.create", "kind": "empty", "hash": "screen=group&state=create", "title": "Create group company", "description": "Name, start date and the member companies chosen from the listed companies. Nothing is chosen yet."},
+ {"id": "hi.group.create", "kind": "empty", "hash": "screen=group&state=create&lang=hi", "title": "Create group company, Hindi", "description": "Name, start date and the member companies chosen from the listed companies. Nothing is chosen yet. In Hindi; figures and names unchanged."},
+ {"id": "group.create-one", "kind": "validation-error", "hash": "screen=group&state=create-one", "title": "Create group company, one member", "description": "Only one company marked: Save is refused in words, nothing is written."},
+ {"id": "hi.group.create-one", "kind": "validation-error", "hash": "screen=group&state=create-one&lang=hi", "title": "Create group company, one member, Hindi", "description": "Only one company marked: Save is refused in words, nothing is written. In Hindi; figures and names unchanged."},
+ {"id": "group.create-same-name", "kind": "validation-error", "hash": "screen=group&state=create-same-name", "title": "Create group company, two members of one name", "description": "Two member companies carry the same name: refused, naming it, so a column cannot be told from the other."},
+ {"id": "hi.group.create-same-name", "kind": "validation-error", "hash": "screen=group&state=create-same-name&lang=hi", "title": "Create group company, two members of one name, Hindi", "description": "Two member companies carry the same name: refused, naming it, so a column cannot be told from the other. In Hindi; figures and names unchanged."},
+ {"id": "group.create-early", "kind": "validation-error", "hash": "screen=group&state=create-early", "title": "Create group company, start before a member's books", "description": "The start date is before the books of a member begin: refused, naming the member and the date."},
+ {"id": "hi.group.create-early", "kind": "validation-error", "hash": "screen=group&state=create-early&lang=hi", "title": "Create group company, start before a member's books, Hindi", "description": "The start date is before the books of a member begin: refused, naming the member and the date. In Hindi; figures and names unchanged."},
+ {"id": "group.alter", "kind": "happy", "hash": "screen=group&state=alter", "title": "Alter group company", "description": "The members are marked; adding or removing a company is a mark; the group never has fewer than two."},
+ {"id": "hi.group.alter", "kind": "happy", "hash": "screen=group&state=alter&lang=hi", "title": "Alter group company, Hindi", "description": "The members are marked; adding or removing a company is a mark; the group never has fewer than two. In Hindi; figures and names unchanged."},
+ {"id": "group.alter-two", "kind": "validation-error", "hash": "screen=group&state=alter-two", "title": "Alter group company, below two", "description": "Removing the second member is refused in words; the group file is not changed."},
+ {"id": "hi.group.alter-two", "kind": "validation-error", "hash": "screen=group&state=alter-two&lang=hi", "title": "Alter group company, below two, Hindi", "description": "Removing the second member is refused in words; the group file is not changed. In Hindi; figures and names unchanged."},
+ {"id": "group.trial-balance", "kind": "happy", "hash": "screen=group&state=trial-balance", "title": "Group Trial Balance", "description": "The sum of the members' own Trial Balances, with the note that balances between members are not removed."},
+ {"id": "hi.group.trial-balance", "kind": "happy", "hash": "screen=group&state=trial-balance&lang=hi", "title": "Group Trial Balance, Hindi", "description": "The sum of the members' own Trial Balances, with the note that balances between members are not removed. In Hindi; figures and names unchanged."},
+ {"id": "group.balance-sheet", "kind": "happy", "hash": "screen=group&state=balance-sheet", "title": "Group Balance Sheet", "description": "The sum of the members' Balance Sheets; both sides agree at 9,20,000.00."},
+ {"id": "hi.group.balance-sheet", "kind": "happy", "hash": "screen=group&state=balance-sheet&lang=hi", "title": "Group Balance Sheet, Hindi", "description": "The sum of the members' Balance Sheets; both sides agree at 9,20,000.00. In Hindi; figures and names unchanged."},
+ {"id": "group.profit-loss", "kind": "happy", "hash": "screen=group&state=profit-loss", "title": "Group Profit & Loss A/c", "description": "The sum of the members' Profit & Loss A/c: net profit 1,20,000.00."},
+ {"id": "hi.group.profit-loss", "kind": "happy", "hash": "screen=group&state=profit-loss&lang=hi", "title": "Group Profit & Loss A/c, Hindi", "description": "The sum of the members' Profit & Loss A/c: net profit 1,20,000.00. In Hindi; figures and names unchanged."},
+ {"id": "group.auto-column", "kind": "happy", "hash": "screen=group&state=auto-column", "title": "Group report, Auto Column list", "description": "Alt+N lists None and Member Companies; the cursor is on None."},
+ {"id": "hi.group.auto-column", "kind": "happy", "hash": "screen=group&state=auto-column&lang=hi", "title": "Group report, Auto Column list, Hindi", "description": "Alt+N lists None and Member Companies; the cursor is on None. In Hindi; figures and names unchanged."},
+ {"id": "group.auto-column-member", "kind": "happy", "hash": "screen=group&state=auto-column-member", "title": "Group report, Auto Column on Member Companies", "description": "The cursor on Member Companies; Enter shows a column for each member and then the total."},
+ {"id": "hi.group.auto-column-member", "kind": "happy", "hash": "screen=group&state=auto-column-member&lang=hi", "title": "Group report, Auto Column on Member Companies, Hindi", "description": "The cursor on Member Companies; Enter shows a column for each member and then the total. In Hindi; figures and names unchanged."},
+ {"id": "group.trial-balance-by-member", "kind": "happy", "hash": "screen=group&state=trial-balance-by-member", "title": "Group Trial Balance, Member Companies columns", "description": "Debit and Credit for each member, then the total; each member's column is that member's own Trial Balance."},
+ {"id": "hi.group.trial-balance-by-member", "kind": "happy", "hash": "screen=group&state=trial-balance-by-member&lang=hi", "title": "Group Trial Balance, Member Companies columns, Hindi", "description": "Debit and Credit for each member, then the total; each member's column is that member's own Trial Balance. In Hindi; figures and names unchanged."},
+ {"id": "group.balance-sheet-by-member", "kind": "happy", "hash": "screen=group&state=balance-sheet-by-member", "title": "Group Balance Sheet, Member Companies columns", "description": "Liabilities and Assets for each member, then the total."},
+ {"id": "hi.group.balance-sheet-by-member", "kind": "happy", "hash": "screen=group&state=balance-sheet-by-member&lang=hi", "title": "Group Balance Sheet, Member Companies columns, Hindi", "description": "Liabilities and Assets for each member, then the total. In Hindi; figures and names unchanged."},
+ {"id": "group.profit-loss-by-member", "kind": "happy", "hash": "screen=group&state=profit-loss-by-member", "title": "Group Profit & Loss A/c, Member Companies columns", "description": "One column for each member, then the total."},
+ {"id": "hi.group.profit-loss-by-member", "kind": "happy", "hash": "screen=group&state=profit-loss-by-member&lang=hi", "title": "Group Profit & Loss A/c, Member Companies columns, Hindi", "description": "One column for each member, then the total. In Hindi; figures and names unchanged."},
+ {"id": "group.member-refused", "kind": "error", "hash": "screen=group&state=member-refused", "title": "Group report, a member cannot be opened", "description": "A member's company file cannot be found: no report is shown, and the member is named."},
+ {"id": "hi.group.member-refused", "kind": "error", "hash": "screen=group&state=member-refused&lang=hi", "title": "Group report, a member cannot be opened, Hindi", "description": "A member's company file cannot be found: no report is shown, and the member is named. In Hindi; figures and names unchanged."},
+ {"id": "group.print-refused", "kind": "error", "hash": "screen=group&state=print-refused", "title": "Group report, print refused", "description": "Ctrl+P says in words that a group's reports are not printed yet and points to the CSV and Excel export."},
+ {"id": "hi.group.print-refused", "kind": "error", "hash": "screen=group&state=print-refused&lang=hi", "title": "Group report, print refused, Hindi", "description": "Ctrl+P says in words that a group's reports are not printed yet and points to the CSV and Excel export. In Hindi; figures and names unchanged."},
+ {"id": "group.exported", "kind": "happy", "hash": "screen=group&state=exported", "title": "Group report, exported", "description": "Ctrl+E wrote the report to a CSV file in the data folder; the file carries the columns on screen."},
+ {"id": "hi.group.exported", "kind": "happy", "hash": "screen=group&state=exported&lang=hi", "title": "Group report, exported, Hindi", "description": "Ctrl+E wrote the report to a CSV file in the data folder; the file carries the columns on screen. In Hindi; figures and names unchanged."},
 {"id": "sales-invoice.godown-allocation", "kind": "happy", "hash": "screen=sales-invoice&state=godown-allocation", "title": "Sales invoice, Stock Item Allocations", "description": "A company with two godowns: Enter on the item opens Stock Item Allocations, one godown and its quantity per row; Enter on an empty godown ends the list and the line takes the total quantity."},
 {"id": "sales-invoice.as-voucher-cost-centres", "kind": "happy", "hash": "screen=sales-invoice&state=as-voucher-cost-centres", "title": "Sales invoice as voucher, cost centres of a ledger line", "description": "As voucher (and an accounting invoice, whose particulars are ledgers too): the Sales ledger takes cost centres, so Enter on its amount opens Cost centres for Sales, the popup of payment.cost-centres. 1,30,085.00 is split 80,000.00 to Pune and 50,085.00 to Nashik; Enter on the empty centre accepts and goes on to the next line. The parts are posted with the Sales line."},
 {"id": "sales-invoice.cost-category-pick", "kind": "happy", "hash": "screen=sales-invoice&state=cost-category-pick", "title": "Sales invoice, choosing the cost category of an item line", "description": "In a company with two cost categories (Primary Cost Category and Projects), Enter on a line's amount opens its cost centres on the Cost category box, as the payment's popup does: Proj is typed and the list shows the categories that match; Enter takes Projects and goes to its first centre. Shift+Enter from a part's centre goes back to the box for that part, so a line can be allocated in more than one category."},
@@ -1634,7 +1672,7 @@ const NAV = [
  ['Compliance',[['gst','GST returns','gst',''],['tds','TDS','file',''],['payroll','Payroll','users',''],['bank','Bank reconciliation','bank','']]],
  ['Settings',[['ai-settings','AI and privacy','shield',''],['keys','Keyboard map','kbd','?'],['backup','Backups and updates','db',''],['company','Company details','building','']]]];
 function renderShell(p,def,state){
-  const tier=aiTier(p); const t=TIER[tier]; const setup=p.screen==='setup'&&!['done'].includes(state); const noCompany=(p.screen==='start'&&!state.startsWith('switch'))||(p.screen==='security'&&/^(unlock|recover|sign-in)/.test(state))||(p.screen==='lan'&&/^join(-|$)/.test(state)); const unnamed=(p.screen==='home'&&state==='loading-unnamed')||(p.screen==='start'&&state==='opening'); /* a company opening whose name is not known yet: a skeleton chip, no lock; nothing of the company open before shows (UX review F-28) */ /* the start screen is drawn before a company is open: the chip says so, with no lock */
+  const tier=aiTier(p); const t=TIER[tier]; const setup=p.screen==='setup'&&!['done'].includes(state); const noCompany=(p.screen==='start'&&!state.startsWith('switch'))||p.screen==='group'||(p.screen==='security'&&/^(unlock|recover|sign-in)/.test(state))||(p.screen==='lan'&&/^join(-|$)/.test(state)); const unnamed=(p.screen==='home'&&state==='loading-unnamed')||(p.screen==='start'&&state==='opening'); /* a company opening whose name is not known yet: a skeleton chip, no lock; nothing of the company open before shows (UX review F-28) */ /* the start screen is drawn before a company is open: the chip says so, with no lock */
   $('#top').innerHTML=`
    <span class="brand"><svg viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="6" fill="var(--accent)"/><path d="M8 6v11h9" stroke="var(--on-accent)" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M12 6.5h5M12 11h5" stroke="var(--on-accent)" stroke-width="2" stroke-linecap="round" opacity=".75"/></svg>Ledgerly</span>
    ${setup?`<span class="chip">${ic('building')}<b>New company</b></span>`:`
@@ -6456,6 +6494,16 @@ SCREENS.start = {title:'Start',default:'recent',
     <tr class="sel" data-row="kaveri"><td><b>Kaveri Valley Traders</b><div class="meta">Company · Karnataka</div></td><td class="t2">2026-27</td><td class="t2">Not opened yet</td></tr>
     <tr data-row="narmada"><td><b>narmada-agro</b><div class="meta">Encrypted: the name shows once it is unlocked</div></td><td class="t2"></td><td class="t2">Not opened yet</td></tr></tbody></table>
    <div class="actions" style="margin-top:16px"><button class="btn primary">Open selected ${kb('Enter')}</button><button class="btn">Create company ${kb('Ctrl+N')}</button><button class="btn">Open a file</button><button class="btn">Back ${kb('Esc')}</button></div><p class="meta" style="margin:12px 0 0"><button class="btn ghost" data-go="${hashFor('lan','join')}">${ic('link')}Open a company shared by another computer ${kb('Ctrl+J')}</button></p></div>`;
+  if(st==='groups'||st==='group-delete-ask') return `<div class="card pad" style="max-width:760px;margin:40px auto 0"><div class="spread"><h1 style="margin:0">Ledgerly</h1><span class="meta">Saved on this computer ${ic('check')}</span></div>
+   <h2 style="margin:20px 0 8px">Recent companies</h2>
+   <table class="t" id="rc"><thead><tr><th>Company</th><th>Financial year</th><th>Last opened</th></tr></thead><tbody>
+    <tr data-row="godavari"><td><b>Godavari Drip &amp; Pump Works</b><div class="meta">Partnership firm · Maharashtra</div></td><td class="t2">2026-27</td><td class="t2">21 Nov 2026</td></tr>
+    <tr data-row="kaveri"><td><b>Kaveri Valley Traders</b><div class="meta">Company · Karnataka</div></td><td class="t2">2026-27</td><td class="t2">Not opened yet</td></tr>
+    <tr class="sel" data-row="group" data-go="${hashFor('group','trial-balance')}"><td><b>${esc(GRP.name)}</b><div class="meta">Group company · ${esc(GRP.m.join(', '))}</div></td><td class="t2"></td><td class="t2"></td></tr></tbody></table>
+   ${st==='group-delete-ask'?`<div class="note bad" role="alert" style="margin-top:12px">${ic('alert')}<div><b>Delete this group company?</b> <span><b>${esc(GRP.name)}</b></span><div>Only the group file is deleted. Its member companies are not touched.</div></div></div>
+   <div class="actions" style="margin-top:12px"><button class="btn danger">Delete ${kb('Enter')}</button><button class="btn" data-go="${hashFor('start','groups')}">Cancel ${kb('Esc')}</button></div>`:`
+   <div class="actions" style="margin-top:16px"><button class="btn primary" data-go="${hashFor('group','trial-balance')}">Open selected ${kb('Enter')}</button><button class="btn" data-go="${hashFor('setup')}">Create company ${kb('Ctrl+N')}</button><button class="btn" data-go="${hashFor('group','create')}">Create group company ${kb('Ctrl+Shift+N')}</button><button class="btn" data-go="${hashFor('group','alter')}">Alter group ${kb('Ctrl+Enter')}</button><button class="btn" data-go="${hashFor('start','group-delete-ask')}">Delete group ${kb('Alt+D')}</button><button class="btn" data-cmd="open-file">Open a file</button></div>`}
+   <p class="meta" style="margin:12px 0 0"><button class="btn ghost" data-go="${hashFor('lan','join')}">${ic('link')}Open a company shared by another computer ${kb('Ctrl+J')}</button></p></div>`;
   return `<div class="card pad" style="max-width:760px;margin:40px auto 0"><div class="spread"><h1 style="margin:0">Ledgerly</h1><span class="meta">Saved on this computer ${ic('check')}</span></div>
    <h2 style="margin:20px 0 8px">Recent companies</h2>
    <table class="t" id="rc"><thead><tr><th>Company</th><th>Financial year</th><th>Last opened</th></tr></thead><tbody>
@@ -6464,7 +6512,93 @@ SCREENS.start = {title:'Start',default:'recent',
  },
  key(k){return listKeys('#rc',k)},
  back(){return hashFor('home')},
- keys(st){return st==='opening'?[['','Opening the company']] /* only the shell's keys work while the file opens (UX review F-28) */:st==='switch-empty'?[['','Switch company'],['Ctrl+N','Create company'],['Ctrl+J','Shared company'],['Esc','Back']]:st==='switch'?[['','Switch company'],['J / K','Move'],['Enter','Open'],['Ctrl+N','Create company'],['Ctrl+J','Shared company'],['Esc','Back']]:[['','Start'],['J / K','Move'],['Enter','Open'],['Ctrl+N','Create'],['Ctrl+J','Shared company'],['Esc','Quit']]}
+ keys(st){if(st==='group-delete-ask')return [['','Delete group'],['Enter','Delete'],['Esc','Cancel']];return st==='opening'?[['','Opening the company']] /* only the shell's keys work while the file opens (UX review F-28) */:st==='switch-empty'?[['','Switch company'],['Ctrl+N','Create company'],['Ctrl+J','Shared company'],['Esc','Back']]:st==='switch'?[['','Switch company'],['J / K','Move'],['Enter','Open'],['Ctrl+N','Create company'],['Ctrl+J','Shared company'],['Esc','Back']]:[['','Start'],['J / K','Move'],['Enter','Open'],['Ctrl+N','Create'],['Ctrl+Shift+N','Create group company'],['Ctrl+Enter','Alter group'],['Alt+D','Delete group'],['Ctrl+J','Shared company'],['Esc','Quit']]}
+};
+
+/* ---------- group companies (round s108) ----------
+   A group company has no books. Its reports add up the member companies' own reports, row by row, and the member
+   companies are opened for reading only. Page facts (read 2026-12-21): help.tallysolutions.com/tally-prime/tally-company/group-company-tally/
+   and /docs/te9rel53/Maintaining_Company_Data/Maintaining_Group_Company/Creating_and_Altering_Group_Company.htm
+   (a group company is made of two or more companies; the Trial Balance, Balance Sheet and Profit & Loss A/c show a
+   Member Companies column per member from Auto Column; deleting the group does not delete the members).
+   Hand check of the figures, in rupees (members Godavari and Kaveri):
+     Trial balance, Dr = Cr per member: Godavari 1,20,000 + 1,20,000 + 4,60,000 = 7,00,000 = 5,00,000 + 2,00,000;
+       Kaveri 60,000 + 80,000 + 2,60,000 = 4,00,000 = 3,00,000 + 1,00,000; group 11,00,000 each side.
+     Profit: Godavari 2,00,000 - 1,20,000 = 80,000; Kaveri 1,00,000 - 60,000 = 40,000; group 3,00,000 - 1,80,000 = 1,20,000.
+     Balance sheet: liabilities 8,00,000 + 1,20,000 = 9,20,000 = assets 7,20,000 + 2,00,000. */
+const GRP={name:'Godavari and Kaveri',from:'1 Apr 2026',to:'31 Mar 2027',m:['Godavari Drip & Pump Works','Kaveri Valley Traders']};
+/* [label, [Godavari Dr, Cr], [Kaveri Dr, Cr]] in rupees */
+const GRP_TB=[['Bank Accounts',[460000,0],[260000,0]],['Capital Account',[0,500000],[0,300000]],['Purchase Accounts',[120000,0],[60000,0]],['Sales Accounts',[0,200000],[0,100000]],['Sundry Debtors',[120000,0],[80000,0]]];
+const GRP_BS=[['Capital Account',0,[500000,300000]],['Profit & Loss A/c',0,[80000,40000]],['Bank Accounts',1,[460000,260000]],['Sundry Debtors',1,[120000,80000]]];
+const GRP_PL=[['Sales Accounts',[200000,100000]],['Purchase Accounts',[120000,60000]],['Net profit',[80000,40000]]];
+const grpN=(v,s)=>v?`${inr(v*100)} ${s}`:'';
+function grpReportTable(kind,by){
+  const th=(t,n)=>`<th class="num"${n?` style="width:${n}px"`:''}>${esc(t)}</th>`;
+  const sum=a=>a.reduce((s,v)=>s+v,0);
+  if(kind==='tb'){
+    const cols=by?[...GRP.m.flatMap(m=>[m+' Debit',m+' Credit']),'Total Debit','Total Credit']:['Debit','Credit'];
+    const rows=GRP_TB.map(([l,g,k],i)=>{const cells=by?[g[0],g[1],k[0],k[1],g[0]+k[0],g[1]+k[1]]:[g[0]+k[0],g[1]+k[1]];return `<tr data-row="${i}" class="${i===0?'sel':''}"><td>${esc(l)}</td>${cells.map((v,j)=>`<td class="num">${grpN(v,j%2?'Cr':'Dr')}</td>`).join('')}</tr>`}).join('');
+    const col=j=>sum(GRP_TB.map(([l,g,k])=>by?[g[0],g[1],k[0],k[1],g[0]+k[0],g[1]+k[1]][j]:[g[0]+k[0],g[1]+k[1]][j]));
+    return `<table class="t" id="gr"><thead><tr><th>Particulars</th>${cols.map(c=>th(c)).join('')}</tr></thead><tbody>${rows}<tr class="total"><td>Total</td>${cols.map((c,j)=>`<td class="num">${inr(col(j)*100)} ${j%2?'Cr':'Dr'}</td>`).join('')}</tr></tbody></table>`;
+  }
+  if(kind==='bs'){
+    const cols=by?[...GRP.m.flatMap(m=>[m+' Liabilities',m+' Assets']),'Total Liabilities','Total Assets']:['Liabilities','Assets'];
+    const cell=(side,v)=>[side===0?v:0,side===1?v:0];
+    const rows=GRP_BS.map(([l,side,[g,k]],i)=>{const a=cell(side,g),b=cell(side,k),t=cell(side,g+k);const cells=by?[...a,...b,...t]:t;return `<tr data-row="${i}" class="${i===0?'sel':''}"><td>${esc(l)}</td>${cells.map((v,j)=>`<td class="num">${grpN(v,j%2?'Dr':'Cr')}</td>`).join('')}</tr>`}).join('');
+    const tot=(f)=>sum(GRP_BS.filter(r=>r[1]===f).map(r=>r[2][0]+r[2][1])), totM=(f,m)=>sum(GRP_BS.filter(r=>r[1]===f).map(r=>r[2][m]));
+    const totals=by?[totM(0,0),totM(1,0),totM(0,1),totM(1,1),tot(0),tot(1)]:[tot(0),tot(1)];
+    return `<table class="t" id="gr"><thead><tr><th>Particulars</th>${cols.map(c=>th(c)).join('')}</tr></thead><tbody>${rows}<tr class="total"><td>Total</td>${totals.map((v,j)=>`<td class="num">${inr(v*100)} ${j%2?'Dr':'Cr'}</td>`).join('')}</tr></tbody></table>`;
+  }
+  const cols=by?[...GRP.m,'Total']:['Total'];
+  const rows=GRP_PL.map(([l,[g,k]],i)=>`<tr data-row="${i}" class="${i===0?'sel':''}"><td>${esc(l)}</td>${(by?[g,k,g+k]:[g+k]).map(v=>`<td class="num">${grpN(v,l==='Purchase Accounts'?'Dr':'Cr')}</td>`).join('')}</tr>`).join('');
+  return `<table class="t" id="gr"><thead><tr><th>Particulars</th>${cols.map(c=>th(c)).join('')}</tr></thead><tbody>${rows}</tbody></table>`;
+}
+const GRP_NOTE='Balances between the member companies are not removed; what one member owes another shows in both.';
+const GRP_KIND={tb:'Trial Balance',bs:'Balance Sheet',pl:'Profit & Loss A/c'};
+function grpForm(st){
+  const alter=st.startsWith('alter');
+  const bad={ 'create-one':'Choose at least two member companies.','create-same-name':'Two member companies are named Kaveri Valley Traders. Rename one of them first.','create-early':'The books of Kaveri Valley Traders begin on 1 Apr 2026. Start the group on or after that day.','alter-two':'Choose at least two member companies.'}[st];
+  const marks={create:[0,0,0],'create-one':[1,0,0],'create-same-name':[0,1,1],'create-early':[1,1,0],alter:[1,1,0],'alter-two':[1,0,0]}[st]||[1,1,0];
+  const names=[['Godavari Drip & Pump Works','Partnership firm · Maharashtra'],['Kaveri Valley Traders','Company · Karnataka'],['Kaveri Valley Traders','Company · Karnataka']];
+  const name=st==='create'?'':GRP.name, from=st==='create'?'':st==='create-early'?'01-04-2025':'01-04-2026';
+  const rows=(st==='create-same-name'?[names[0],names[1],names[2]]:names.slice(0,2)).map(([n,d],i)=>`<tr data-row="${i}" class="${i===0?'sel':''}"><td style="width:1%"><input type="checkbox" ${marks[i]?'checked':''} aria-label="${esc(n)}"></td><td><b>${esc(n)}</b><div class="meta">${esc(d)}</div></td></tr>`).join('');
+  return `${phead([['Start',hashFor('start','groups')],[alter?'Alter group company':'Create group company']],alter?'Alter group company':'Create group company','A group company has no books of its own. Its reports add up the reports of its member companies.')}
+   <div class="card pad" style="max-width:760px">${bad?`<div class="note bad" role="alert" style="margin-bottom:12px">${ic('alert')}<span>${bad}</span></div>`:''}
+    <div class="fld"><label>Name</label><input value="${esc(name)}" aria-label="Name" style="width:320px"></div>
+    <div class="fld" style="margin-top:10px"><label>Starts on</label><div class="hint">Type the date as DD-MM-YYYY.</div><input value="${esc(from)}" aria-label="Starts on" style="width:160px"></div>
+    <h2 style="margin:16px 0 6px">Member companies</h2><p class="meta" style="margin:0 0 6px">Choose two or more. Space marks a company.</p>
+    <table class="t" id="gm"><tbody>${rows}</tbody></table>
+    <div class="actions" style="margin-top:16px"><button class="btn primary">Save ${kb('Ctrl+S')}</button><button class="btn" data-go="${hashFor('start','groups')}">Cancel ${kb('Esc')}</button></div></div>`;
+}
+SCREENS.group = {title:'Group company',default:'trial-balance',
+ render(st){
+  if(/^(create|alter)/.test(st)) return grpForm(st);
+  const kind=st.startsWith('balance')?'bs':st.startsWith('profit')?'pl':'tb';
+  const byOn=st.includes('by-member');
+  const title=GRP_KIND[kind];
+  const sub=`<b>${esc(GRP.name)}</b> · ${GRP.from} – ${GRP.to} · ${byOn?'Member Companies':'Total of the member companies'}`;
+  const acts=`<button class="btn" data-go="${hashFor('group','auto-column')}">Auto Column ${kb('Alt+N')}</button><button class="btn">Export to CSV ${kb('Ctrl+E')}</button><button class="btn">Export to Excel ${kb('Ctrl+Shift+E')}</button><button class="btn">Print ${kb('Ctrl+P')}</button>`;
+  const tabs=`<div class="tabs" style="margin:0 0 10px;border:0">${[['tb','trial-balance'],['bs','balance-sheet'],['pl','profit-loss']].map(([k,s])=>`<button data-go="${hashFor('group',s)}" aria-selected="${k===kind}">${GRP_KIND[k]} ${kb(k==='tb'?'1':k==='bs'?'2':'3')}</button>`).join('')}</div>`;
+  const head=phead([['Start',hashFor('start','groups')],['Group company']],title,sub,acts);
+  if(st==='member-refused') return `${head}${tabs}<div class="note bad" role="alert">${ic('alert')}<span>Kaveri Valley Traders: its company file cannot be found.</span></div><p class="meta">No report is shown with a member company left out.</p>`;
+  if(st==='print-refused') return `${head}${tabs}<div class="note bad" role="alert" style="margin-bottom:12px">${ic('alert')}<span>A group company's reports are not printed yet. Export to CSV or Excel instead.</span></div><div class="card">${grpReportTable('tb',false)}</div><div class="note info" role="note" style="margin-top:12px">${ic('info')}<span>${GRP_NOTE}</span></div>`;
+  const done=st==='exported'?`<div class="note ok" role="status" style="margin-bottom:12px">${ic('check')}<span>Written to <code>~/Documents/Ledgerly/Godavari and Kaveri Trial Balance.csv</code></span></div>`:'';
+  const dlg=st.startsWith('auto-column')?`<div style="display:flex;align-items:center;gap:8px;margin:0 0 10px">Auto Column<div><input type="text" aria-label="Auto Column" placeholder="None" style="width:260px">${payList('Auto Column',[['None'],['Member Companies']],st==='auto-column'?0:1)}</div></div>`:'';
+  return `${head}${tabs}${done}${dlg}<div class="card">${grpReportTable(kind,byOn)}</div><div class="note info" role="note" style="margin-top:12px">${ic('info')}<span>${GRP_NOTE}</span></div>`;
+ },
+ key(k,e,st){
+  if(/^(create|alter)/.test(st)) return listKeys('#gm',k);
+  if(k==='1'){go(hashFor('group','trial-balance'));return true}
+  if(k==='2'){go(hashFor('group','balance-sheet'));return true}
+  if(k==='3'){go(hashFor('group','profit-loss'));return true}
+  if(k==='Alt+N'&&!st.startsWith('auto-column')){go(hashFor('group','auto-column'));return true}
+  if(st.startsWith('auto-column')&&(k==='Enter'||k==='Escape')){go(hashFor('group',k==='Enter'?'trial-balance-by-member':'trial-balance'));return true}
+  return listKeys('#gr',k)},
+ back(){return hashFor('start','groups')},
+ keys(st){
+  if(/^(create|alter)/.test(st)) return [['',st.startsWith('alter')?'Alter group company':'Create group company'],['Tab','Next field'],['J / K','Move'],['Space','Mark'],['Ctrl+S','Save'],['Esc','Cancel']];
+  if(st.startsWith('auto-column')) return [['','Auto Column'],['Up/Down','Choose'],['Enter','Show'],['Esc','Cancel']];
+  return [['','Group company'],['1 / 2 / 3','Report'],['J / K','Move'],['Alt+N','Auto Column'],['Ctrl+E','Export to CSV'],['Ctrl+Shift+E','Export to Excel'],['Ctrl+P','Print'],['Esc','Back']]}
 };
 
 /* reports. Hand check of the totals: Net profit equals the balance sheet's "Profit to date" (same ledgers,
