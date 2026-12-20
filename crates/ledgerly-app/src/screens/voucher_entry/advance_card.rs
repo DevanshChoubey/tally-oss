@@ -114,7 +114,7 @@ impl AdvanceCard {
                     }
                     AdvanceRate::NotKnown => self.tax = AdvanceTaxChoice::NotKnown,
                 }
-                self.place_text = place.name().to_owned();
+                place.name().clone_into(&mut self.place_text);
             }
             // Text this screen did not write: the card starts empty and the return refuses it.
             Err(_) => {}
