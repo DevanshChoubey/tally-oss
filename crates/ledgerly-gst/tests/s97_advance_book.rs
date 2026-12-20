@@ -415,7 +415,7 @@ fn an_advance_invoiced_in_the_same_month_is_in_neither_table() {
         ),
     ]);
     let t = tables(&books, january());
-    assert!(t.is_empty(), "{t:?}");
+    assert_eq!(t, AdvanceTables::default());
 }
 
 #[test]
@@ -519,7 +519,7 @@ fn an_advance_for_goods_bears_no_tax() {
         1_180_000,
         Some("goods"),
     )]);
-    assert!(tables(&books, january()).is_empty());
+    assert_eq!(tables(&books, january()), AdvanceTables::default());
 }
 
 #[test]
@@ -811,5 +811,5 @@ fn gstr3b_refuses_an_advance_it_cannot_work_out() {
 fn a_company_with_no_advances_has_empty_tables() {
     // derived: books with only a sale have no advance, so the tables are empty.
     let books = books_with(vec![invoice(10, date!(2026 - 01 - 15), 500_000, &[])]);
-    assert!(tables(&books, january()).is_empty());
+    assert_eq!(tables(&books, january()), AdvanceTables::default());
 }
