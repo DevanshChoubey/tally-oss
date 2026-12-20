@@ -672,6 +672,8 @@ body.reduce-motion .skel{animation:none;background-image:none}
  {"id":"gst.gstr3b-payment-answers","kind":"happy","hash":"screen=gst&state=gstr3b-payment-answers","title":"GSTR-3B payment answers, November","description":"Alt+Y on GSTR-3B opens a small form in place of the table: the credit ledger's opening balance as the GST portal shows it for the first of the month (four heads, here the typed example IGST 5,000.00, CGST 200.00, SGST 100.00, cess 0.00), and the exceptions of Rule 86B, each asked in plain words with its clause named: (a), (b) and (c) are kept for the financial year, (d), (e), the Commissioner's order and (f) for the month only (the form says so; (f) is asked only for months from February 2026). Not answered clears an answer; Ctrl+A saves and the working is built again; Esc closes."},
  {"id":"gst.gstr3b-payment-capped","kind":"happy","hash":"screen=gst&state=gstr3b-payment-capped","title":"GSTR-3B, a month over Rs 50 lakh, one per cent in cash","description":"A month of 60,00,000.00 taxable sales at 3% (CGST 90,000.00 and SGST 90,000.00, worked by hand) with the opening balance given (CGST and SGST 90,000.00 each) and every Rule 86B exception answered No: the rows of 6.1 show the opening balance, what is left after the credit, the cash payable 1,800.00 and the balance left in the ledger, and a note says the rule capped the credit, that only the total is the rule's and the split between heads is a suggestion. Other months read: within 99%, or exempt with the clause that exempts."},
  {"id":"gst.gstr3b-payment-refused","kind":"error","hash":"screen=gst&state=gstr3b-payment-refused","title":"GSTR-3B, a month over Rs 50 lakh, answers needed","description":"The same month with no answers saved: the payment is not worked out, the reason names every exception not answered, and the note says Alt+Y opens the form where they are answered."},
+ {"id":"gst.gstr3b-rule37","kind":"happy","hash":"screen=gst&state=gstr3b-rule37","title":"GSTR-3B, June 2027, Rule 37 reversal in 4(B)(2)","description":"A monthly filer's June 2027 return of the sample: table 4 gets a 4(B)(2) row, the credit the 180-day rule reverses in this return (KP/2231 11,520.00 and NST/1145 18,000.00 of IGST, 29,520.00 in all). 4(C) after 4(B)(2) is not worked out here because the reversal is more than the credit of the month (nil), so the row stays 'before 4(B)(2)' and a note says why. The credit that can be reclaimed from this return on is told apart as information, never added to 4(A)(5) or 4(D)(1); here it is not worked out and the note says why."},
+ {"id":"gst.gstr3b-rule37-refused","kind":"error","hash":"screen=gst&state=gstr3b-rule37-refused","title":"GSTR-3B, May 2027, 4(B)(2) not worked out","description":"Two opening bills whose credit the books cannot tell would have their return in May 2027, so 4(B)(2) is not given and no partial sum is shown; 4(C) stays 'before 4(B)(2)' and a note gives the engine's reasons. With no filing frequency recorded the same happens, and the note says to choose it in Setup."},
  {"id":"gst.cmp08","kind":"happy","hash":"screen=gst&state=cmp08","title":"CMP-08, July to September","description":"A composition company's quarterly statement: table 3 rows 1 to 3 from its bills of supply, central and State tax at the Rule 7 rates for its category, each rounded to the rupee; rows 4 and 5 are not in the books."},
  {"id":"gst.cmp08-no-category","kind":"empty","hash":"screen=gst&state=cmp08-no-category","title":"CMP-08, no category recorded","description":"The company's CMP-02 category is not recorded, so no figure is shown; the four categories are offered and the choice is stored with the company."},
  {"id":"gst.unpaid-bills","kind":"happy","hash":"screen=gst&state=unpaid-bills","title":"Unpaid purchase bills, 180-day rule","description":"From GSTR-3B (Alt+U): purchase bills with claimable credit not paid in full, the 180th day from the supplier's invoice, and the return that would carry the Rule 37 reversal; bills the books cannot place are listed with the reason."},
@@ -4057,6 +4059,59 @@ function gstr3bPayment(st){
    <p class="meta" style="padding:10px 16px">Payment of tax not worked out: GSTR-3B payment: Rule 86B (one per cent cash): the credit used is over ninety-nine per cent of the output tax of a month above fifty lakh rupees, so Rule 86B caps it unless an exception applies; not answered: clause (a), income tax paid in the last two financial years; clause (b), refund under s.54(3) first proviso clause (i); clause (c), refund under s.54(3) first proviso clause (ii); clause (d), cash paid and output tax of the earlier months of the financial year; clause (e), Government Department, public sector undertaking, local authority or statutory body; the Commissioner's order removing the restriction; clause (f), non-manufacturer supplying rule 31D goods.</p>
    <p class="meta" style="padding:0 16px 10px"><b>Press Alt+Y to answer them.</b></p></div>
    <div class="card pad"><h2>Payment answers</h2><p class="t2">The exceptions are answers only you can give. Until they are, no cash figure is shown.</p><div class="actions" style="margin-top:10px"><button class="btn primary" data-go="${hashFor('gst','gstr3b-payment-answers')}">Payment answers ${kb('Alt+Y')}</button></div></div></div>`}
+/* GSTR-3B with table 4(B)(2) (round s73), June 2027 and May 2027 of the sample, a monthly filer.
+   CBIC Circular 170/02/2022-GST para 4.3 C (read 2026-12-20, gstcouncil.gov.in): reversals "on
+   account of rule 37 of CGST Rules (non-payment of consideration to supplier within 180 days)" go in
+   Table 4(B)(2); the credit "may be reclaimed in Table 4(A)(5)" and "shown in Table 4(D)(1)". Rule
+   37(1) puts a reversal in the return for the tax period right after the 180 days. By hand, over the
+   sample's bills (the unpaid bills screen): KP/2231, IGST 11,520.00, 180th day 7 May 2027, and
+   NST/1145, IGST 18,000.00, 180th day 19 May 2027, both unpaid: both have their return in June
+   2027, so 4(B)(2) of June = 11,520.00 + 18,000.00 = 29,520.00 IGST. June 2027 has no voucher, so
+   every other figure is nil and 4(C) after 4(B)(2) (0.00 - 29,520.00) would be negative: not
+   worked out, the row stays "before 4(B)(2)". The three opening bills have no tax line, so their
+   credit is not known; their 180th days are 27 Mar (KP/2198, return April), 8 Apr (NST/1102) and
+   3 Apr 2027 (VL/861), both in May: so May 2027 cannot be worked out (vouchers 13 and 14), and the
+   credit that may be reclaimed (payments after a 180th day) cannot be either, as any of the three
+   could have been paid late. The reasons are the engine's words. The reclaim is information: Rule
+   37(2) names no return, so it is not added to 4(A)(5) or 4(D)(1). 4(D) and s.50 interest are not
+   worked out. */
+const R37_WHY={12:'voucher PB/0118 (id 12) dated 2026-09-28: the notified classes are matched by HSN/SAC; set it on the item or ledger',13:'voucher PB/0119 (id 13) dated 2026-10-10: the notified classes are matched by HSN/SAC; set it on the item or ledger',14:'voucher PB/0120 (id 14) dated 2026-10-05: no ledger line has a GST classification, so there is nothing to tax'};
+const R37_BLOCK=ids=>'a bill that could belong to it cannot be worked out, so no total is given: '+ids.map(i=>`voucher ${i}: ${R37_WHY[i]}`).join('; ');
+function gstr3bRule37(st){
+ const june=st==='gstr3b-rule37';
+ const c=(a,b,d)=>`<td class="num">${inr(a)}</td><td class="num">${inr(b)}</td><td class="num">${inr(d)}</td>`;
+ const z=c(0,0,0);
+ const r37=june?`<tr><td class="ind1">4(B)(2) Reversed: Rule 37, 180 days unpaid ${prov('books','unpaid bills')}</td><td></td>${c(R(29520),0,0)}</tr>`:'';
+ const notes=june?[
+  'Table 4(B)(2) is the credit reversed in this return under Rule 37(1), the 180-day rule (CBIC Circular 170/02/2022-GST para 4.3 C). The bills are on the unpaid bills screen (Alt+U).',
+  'Table 4(C) after 4(B)(2) not worked out: GSTR-3B table 4(C) (the 4(B)(2) reversal is more than the credit left in a tax head; how the portal treats a negative net credit was not read). The row shown is before 4(B)(2).',
+  'Credit that may be reclaimed from this return on not worked out: Credit that can be reclaimed ('+R37_BLOCK([12,13,14])+'). Reclaimed credit goes in 4(A)(5) and 4(D)(1); Rule 37(2) names no return, so it is never added to either here.',
+  'Table 4(D) and interest under s.50 (table 5.1) are not worked out.']
+ :['Table 4(B)(2) not worked out: GSTR-3B table 4(B)(2) ('+R37_BLOCK([13,14])+'). The row shown is 4(C) before 4(B)(2).',
+  'Credit that may be reclaimed from this return on not worked out: Credit that can be reclaimed ('+R37_BLOCK([12,13,14])+').',
+  'Table 4(D) and interest under s.50 (table 5.1) are not worked out.'];
+ return `<div class="grid g-main"><div class="card"><table class="t"><thead><tr><th>Table</th><th class="num">Taxable</th><th class="num">IGST</th><th class="num">CGST</th><th class="num">SGST</th></tr></thead><tbody>
+    <tr><td>3.1(a) Outward taxable supplies ${prov('books','sales vouchers')}</td><td class="num">${inr(0)}</td>${z}</tr>
+    <tr><td>3.1(b) Zero rated (exports, SEZ) ${prov('books','sales vouchers')}</td><td class="num">${inr(0)}</td><td class="num">${inr(0)}</td><td></td><td></td></tr>
+    <tr><td>3.1(c) Nil rated and exempted ${prov('books','sales vouchers')}</td><td class="num">${inr(0)}</td><td></td><td></td><td></td></tr>
+    <tr><td>3.1(d) Inward supplies liable to reverse charge ${prov('books','purchase vouchers')}</td><td class="num">${inr(0)}</td>${z}</tr>
+    <tr><td>3.1(e) Non-GST outward supplies ${prov('books','sales vouchers')}</td><td class="num">${inr(0)}</td><td></td><td></td><td></td></tr>
+    <tr class="sub"><td colspan="5">3.2 Inter-State supplies to unregistered, composition and UIN holders ${prov('books','sales vouchers')}</td></tr>
+    <tr><td class="ind1 t2" colspan="5">None in this period</td></tr>
+    <tr class="sub"><td colspan="5">4 Eligible ITC</td></tr>
+    <tr><td class="ind1">Reverse charge, 4(A)(3) ${prov('books','purchase vouchers')}</td><td></td>${z}</tr>
+    <tr><td class="ind1">In your books ${prov('books','purchase vouchers')}</td><td></td>${z}</tr>
+    <tr><td class="ind1">4(B)(1) Reversed: s.17(5), rules 38, 42 and 43 ${prov('books','purchase vouchers')}</td><td></td>${z}</tr>
+    ${r37}
+    <tr><td class="ind1">4(C) Net ITC, before 4(B)(2)</td><td></td>${z}</tr>
+    <tr class="sub"><td colspan="5">5 Exempt, nil and non-GST inward supplies ${prov('books','purchase vouchers')}</td></tr>
+    <tr><td class="ind1">Composition, exempt and nil rated, inter-State</td><td class="num">${inr(0)}</td><td></td><td></td><td></td></tr>
+    <tr><td class="ind1">Composition, exempt and nil rated, intra-State</td><td class="num">${inr(0)}</td><td></td><td></td><td></td></tr>
+    <tr><td class="ind1">Non-GST, inter-State</td><td class="num">${inr(0)}</td><td></td><td></td><td></td></tr>
+    <tr><td class="ind1">Non-GST, intra-State</td><td class="num">${inr(0)}</td><td></td><td></td><td></td></tr></tbody></table>
+    ${notes.map(n=>`<p class="meta" style="padding:6px 16px">${esc(n)}</p>`).join('')}</div>
+    <div class="card pad"><h2>Rule 37 in this return</h2><ul class="t2" style="padding-left:18px;margin:0;display:grid;gap:6px"><li>4(B)(2) is the sum of the reversals the 180-day rule gives for this return, from the unpaid bills working as of the last day of the month. It is given whole or not at all: a bill that cannot be worked out and could fall in the month stops the total.</li><li>Credit paid for later comes back under Rule 37(2). The rule names no return for it, so it is shown as information and never added to 4(A)(5) or 4(D)(1).</li><li>With no filing frequency recorded, 4(B)(2) is not given; choose it in Setup.</li></ul>
+    <div class="actions" style="margin-top:10px"><button class="btn" data-go="${hashFor('gst','unpaid-bills-due')}">Unpaid bills ${kb('Alt+U')}</button></div></div></div>`}
 /* The 180-day rule (CGST Act s.16(2) second proviso, Rule 37(1)) over the sample's purchase
    bills on 21 Nov 2026, worked by hand: KP/2231 of 8 Nov 2026, 64,000.00 + IGST 11,520.00 =
    75,520.00, unpaid; 8 Nov + 180 days = 7 May 2027 (6 May if the invoice day counts), both in May,
@@ -4103,7 +4158,7 @@ SCREENS.gst={title:'GST returns',default:'gstr1',
      filed quarterly, quarters April to June ... January to March. It gives no due date for the quarterly GSTR-1,
      so none is shown. The sections are drawn as the month's (a layout state; the figures are the mock's). */
   const quarterly=st==='gstr1-quarterly'; if(quarterly)st='gstr1';
-  const per=quarterly?'October to December 2026':st==='recon-locked'?'October 2026':'November 2026';
+  const per=quarterly?'October to December 2026':st==='recon-locked'?'October 2026':st==='gstr3b-rule37'?'June 2027':st==='gstr3b-rule37-refused'?'May 2027':'November 2026';
   const head=phead([['Home',hashFor('home')],['GST returns']],'GST returns',`${CO.gstin} · Maharashtra · ${per} · ${quarterly?'quarterly':'monthly'}${st.startsWith('gstr1')&&!quarterly?' · due 11 Dec 2026':''}`,
    `<button class="btn" data-cmd="period">${ic('cal')}${per} ${kb('Alt+F2')}</button><button class="btn" data-cmd="export">${ic('upload')}Export JSON ${kb('Ctrl+E')}</button>`)+gstTabs(st);
   if(st.endsWith('not-loaded')||st.endsWith('unsupported')||st.endsWith('failed')) return head+gstNotReady(st);
@@ -4117,6 +4172,7 @@ SCREENS.gst={title:'GST returns',default:'gstr1',
       <p class="t2">The HSN table cannot be complete without it, so the export marks this section as held back. Nothing is guessed.</p><div class="actions" style="margin-top:10px"><button class="btn primary" data-go="${hashFor('masters','items')}">Fix the item master ${kb('Enter')}</button></div></div>`
      :`<div class="card pad"><h2>What happens next</h2><ul class="t2" style="padding-left:18px;margin:0;display:grid;gap:6px"><li>Fix anything marked Needs correction or Mismatch.</li><li>${kb('Ctrl+E')} exports the JSON for the portal's offline tool.</li><li>Upload and file on the GST portal yourself. Ledgerly v1 does not file.</li><li>Mark the month filed here; that locks the period's GST data.</li></ul></div>`}</div></div>`;}
   if(st.startsWith('gstr3b-payment'))return head+gstr3bPayment(st);
+  if(st.startsWith('gstr3b-rule37'))return head+gstr3bRule37(st);
   if(st==='gstr3b'){const s=gstr3b(IMS_ACT);const c=(a,b,d)=>`<td class="num">${inr(a)}</td><td class="num">${inr(b)}</td><td class="num">${inr(d)}</td>`;
    return head+`<div class="grid g-main"><div class="card"><table class="t"><thead><tr><th>Table</th><th class="num">Taxable</th><th class="num">IGST</th><th class="num">CGST</th><th class="num">SGST</th></tr></thead><tbody>
     <tr><td>3.1(a) Outward taxable supplies ${prov('books','sales vouchers')}</td><td class="num">${inr(s.out.taxable)}</td>${c(s.out.igst,s.out.cgst,s.out.sgst)}</tr>
@@ -4186,6 +4242,7 @@ SCREENS.gst={title:'GST returns',default:'gstr1',
    if(k==='Ctrl+E'){toast('Exported the CMP-08 working as text (mock).');return true}return false}
   if(st.startsWith('unpaid')){if(st==='unpaid-bills-no-filing'&&(k==='M'||k==='Q')){go(hashFor('gst','unpaid-bills'));toast(`Filing frequency recorded: ${k==='M'?'Monthly':'Quarterly'}.`);return true}return false}
   if(st==='gstr3b'&&k==='Alt+U'){go(hashFor('gst','unpaid-bills'));return true}
+  if(st.startsWith('gstr3b-rule37')&&k==='Alt+U'){go(hashFor('gst','unpaid-bills-due'));return true}
   if(st.startsWith('gstr3b')&&k==='Alt+Y'){go(hashFor('gst','gstr3b-payment-answers'));return true}
   if(k==='1'){go(hashFor('gst','gstr1'));return true}if(k==='2'){go(hashFor('gst','gstr3b'));return true}if(k==='3'){go(hashFor('gst','recon'));return true}
   if(k==='Ctrl+E'){toast('Exported GSTR-1 JSON for the offline tool (mock). Sections marked Needs correction are held back and listed.');return true}
@@ -4199,8 +4256,8 @@ SCREENS.gst={title:'GST returns',default:'gstr1',
   return listKeys(st.startsWith('gstr1')?'#g1':'#rc',k)},
  cmd(c){if(c==='export')toast('Exported JSON for the offline tool (mock).');if(c==='period')toast('Alt+F2 picks the return period.');
   if(c.startsWith('ims-')){const r=selRow('#rc');if(r){IMS_ACT[r.dataset.row]={A:'Accept',R:'Reject',P:'Pending'}[c[4]];render()}}},
- back(st){if(st==='gstr3b-payment-answers'||st==='gstr3b-payment-capped'||st==='gstr3b-payment-refused')return hashFor('gst','gstr3b');return st==='recon-explain-asking'?hashFor('gst','recon'):st==='recon-explain'||st==='gstr1-correction'?hashFor('gst',st==='recon-explain'?'recon':'gstr1'):hashFor('home')},
- keys(st){if(st==='unpaid-bills-no-filing')return [['','Unpaid bills'],['M','Monthly'],['Q','Quarterly'],['Esc','Back']];if(st==='unpaid-bills'||st==='unpaid-bills-due'||st==='unpaid-bills-reavailed')return [['','Unpaid bills'],['Esc','Back']];if(st==='gstr3b-payment-answers')return [['','Payment answers'],['Tab','Next field'],['Ctrl+A','Save'],['Esc','Cancel']];if(st==='gstr3b-payment-capped'||st==='gstr3b-payment-refused')return [['','GST returns'],['1 2 3','Tabs'],['Alt+Y','Payment answers'],['Esc','Back']];if(st==='gstr3b')return [['','GST returns'],['1 2 3','Tabs'],['Alt+U','Unpaid bills'],['Alt+Y','Payment answers'],['Esc','Back']];if(st==='cmp08-no-category')return [['','CMP-08'],['1 2 3 4','Category'],['Enter','Record'],['Esc','Back']];if(st==='cmp08')return [['','CMP-08'],['Alt+F2','Quarter'],['Ctrl+E','Export text'],['Esc','Back']];return st==='recon-explain-asking'?[['','Explaining'],['Esc','Stop']]:st==='recon-explain'?[['','Explanation'],['Ctrl+A','Accept'],['Alt+D','Reject'],['Esc','Back']]:st.startsWith('recon')?[['','2B and IMS'],['J / K','Move'],['A','Accept'],['R','Reject'],['P','Pending'],['Y','Take suggestion'],['X','Explain'],['Esc','Back']]:[['','GST returns'],['1 2 3','Tabs'],['J / K','Move'],['Enter','Open'],['Ctrl+E','Export JSON'],['Esc','Back']]}
+ back(st){if(st==='gstr3b-payment-answers'||st==='gstr3b-payment-capped'||st==='gstr3b-payment-refused'||st.startsWith('gstr3b-rule37'))return hashFor('gst','gstr3b');return st==='recon-explain-asking'?hashFor('gst','recon'):st==='recon-explain'||st==='gstr1-correction'?hashFor('gst',st==='recon-explain'?'recon':'gstr1'):hashFor('home')},
+ keys(st){if(st==='unpaid-bills-no-filing')return [['','Unpaid bills'],['M','Monthly'],['Q','Quarterly'],['Esc','Back']];if(st==='unpaid-bills'||st==='unpaid-bills-due'||st==='unpaid-bills-reavailed')return [['','Unpaid bills'],['Esc','Back']];if(st==='gstr3b-payment-answers')return [['','Payment answers'],['Tab','Next field'],['Ctrl+A','Save'],['Esc','Cancel']];if(st==='gstr3b-payment-capped'||st==='gstr3b-payment-refused')return [['','GST returns'],['1 2 3','Tabs'],['Alt+Y','Payment answers'],['Esc','Back']];if(st.startsWith('gstr3b-rule37'))return [['','GST returns'],['1 2 3','Tabs'],['Alt+U','Unpaid bills'],['Esc','Back']];if(st==='gstr3b')return [['','GST returns'],['1 2 3','Tabs'],['Alt+U','Unpaid bills'],['Alt+Y','Payment answers'],['Esc','Back']];if(st==='cmp08-no-category')return [['','CMP-08'],['1 2 3 4','Category'],['Enter','Record'],['Esc','Back']];if(st==='cmp08')return [['','CMP-08'],['Alt+F2','Quarter'],['Ctrl+E','Export text'],['Esc','Back']];return st==='recon-explain-asking'?[['','Explaining'],['Esc','Stop']]:st==='recon-explain'?[['','Explanation'],['Ctrl+A','Accept'],['Alt+D','Reject'],['Esc','Back']]:st.startsWith('recon')?[['','2B and IMS'],['J / K','Move'],['A','Accept'],['R','Reject'],['P','Pending'],['Y','Take suggestion'],['X','Explain'],['Esc','Back']]:[['','GST returns'],['1 2 3','Tabs'],['J / K','Move'],['Enter','Open'],['Ctrl+E','Export JSON'],['Esc','Back']]}
 };
 
 /* ---------- bank reconciliation ---------- */
