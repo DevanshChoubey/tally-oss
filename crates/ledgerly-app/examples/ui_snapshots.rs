@@ -678,6 +678,10 @@ enum Fixture {
     /// [`Fixture::GodavariExport`] with a service, "Irrigation design consultancy, per day" (SAC
     /// 9983, 18 per cent, unit day): the mock's `sales-invoice.export-service` (round s67).
     GodavariExportService,
+    /// The sample company with a UIN holder, Consulate of Fictia, Mumbai, and one sale to it
+    /// (SI/0418 style: ten hand sprayers at 1,450.00 within Maharashtra, 25 Nov 2026): the mock's
+    /// `gst.gstr1-uin` (round s74).
+    GodavariUin,
     /// The sample company with a sales ledger whose nature of transaction is Deemed Exports
     /// Taxable: the mock's `masters.deemed-export-sales-ledger` (round s67).
     GodavariDeemed,
@@ -968,6 +972,7 @@ impl Fixture {
             Fixture::GodavariEarlyLock => Some(godavari_early_lock_file(dir)),
             Fixture::GodavariExport => Some(godavari_export_file(dir)),
             Fixture::GodavariExportService => Some(godavari_export_service_file(dir)),
+            Fixture::GodavariUin => Some(godavari_uin_file(dir)),
             Fixture::GodavariDeemed => Some(godavari_deemed_file(dir)),
             Fixture::GodavariRcm => Some(godavari_rcm_file(dir)),
             Fixture::GodavariRcmDocuments => Some(godavari_rcm_documents_file(dir, false)),
@@ -1223,6 +1228,8 @@ impl Fixture {
                     | Fixture::GodavariEarlyLock
                     | Fixture::GodavariExport
                     | Fixture::GodavariExportService
+                    | Fixture::GodavariUin
+                    | Fixture::GodavariUin
                     | Fixture::GodavariDeemed
                     | Fixture::GodavariRcm
                     | Fixture::GodavariRcmMore
@@ -1873,6 +1880,81 @@ fn godavari_export_file(dir: &Path) -> Api {
             other => panic!("the ledger was not created: {other:?}"),
         }
     }
+    api
+}
+
+/// The sample company with a UIN holder, "Consulate of Fictia, Mumbai" (a made-up UIN in GSTN's
+/// `22YYAAA99999UIN` layout, state 27), and ten "Hand sprayer 16 L" at 1,450.00 sold to it on
+/// 25 Nov 2026 through the item invoice screen's own draft and the API's tax computation, as
+/// [`godavari_forex_export_file`] saves its invoice. The mock's `gst.gstr1-uin` (round s74).
+fn godavari_uin_file(dir: &Path) -> Api {
+    use ledgerly_app::screens::item_invoice::ItemInvoiceScreen;
+    let mut api = godavari_company_file(dir);
+    let books = match api.books() {
+        Ok(ledgerly_core::Outcome::Value(b)) => b,
+        other => panic!("no books: {other:?}"),
+    };
+    let next = books.masters.ledgers.keys().map(|id| id.0).max().unwrap() + 1;
+    let mut mission = ledger(
+        LedgerId(next),
+        "Consulate of Fictia, Mumbai",
+        ReservedGroup::SundryDebtors,
+    );
+    mission.party = Some(PartyDetails {
+        registration: RegistrationType::Uin,
+        gstin: None,
+        pan: None,
+        state: Some(state(27)),
+        address: Address {
+            lines: vec!["Bandra Kurla Complex".to_owned()],
+            pincode: Some("400051".to_owned()),
+            state: Some(state(27)),
+            country: String::new(),
+        },
+        price_level: None,
+        uin: ledgerly_core::Uin::parse("2724XYZ00123UIN").ok(),
+    });
+    run(&mut api, Command::CreateLedger(mission));
+    let books = match api.books() {
+        Ok(ledgerly_core::Outcome::Value(b)) => b,
+        other => panic!("no books: {other:?}"),
+    };
+    let fy = ledgerly_core::FinancialYear::april(2026).unwrap();
+    let sales = books
+        .masters
+        .voucher_types
+        .values()
+        .find(|t| t.base == BaseVoucherKind::Sales && t.active)
+        .map(|t| t.id)
+        .unwrap();
+    let ledgerly_core::Outcome::Value(mut screen) =
+        ItemInvoiceScreen::open(&books, sales, fy, date!(2026 - 11 - 25)).unwrap()
+    else {
+        panic!("the sales type is entered on the item invoice screen");
+    };
+    let m = &books.masters;
+    screen.set_party_text("Consulate of Fictia");
+    screen.submit(m);
+    "27".clone_into(&mut screen.draft_mut().place_text);
+    screen.submit(m);
+    screen.set_account_text("sales");
+    screen.submit(m);
+    screen.submit(m);
+    screen.set_item_text(0, "Hand sprayer 16 L");
+    screen.submit(m);
+    "10".clone_into(&mut screen.draft_mut().rows[0].qty_text);
+    screen.submit(m);
+    "1450".clone_into(&mut screen.draft_mut().rows[0].rate_text);
+    screen.submit(m);
+    let mut voucher = screen.draft().build_voucher(m, fy).unwrap();
+    let bills = screen.draft().party_bills(m).unwrap();
+    let gst = match api.invoice_gst_with_bills(&voucher, &bills) {
+        Ok(ledgerly_core::Outcome::Value(gst)) => gst,
+        other => panic!("the UIN holder's invoice tax was not computed: {other:?}"),
+    };
+    voucher.ledger_lines = gst.ledger_lines.into();
+    voucher.gst = Some(Box::new(gst.stored));
+    run(&mut api, Command::PostVoucher(voucher));
     api
 }
 
@@ -5620,6 +5702,22 @@ fn jadhav_form(state: &'static str, gstin: &'static str) -> Shot {
         .expect("Masters", None)
 }
 
+/// A new ledger as the mock's UIN holder form (round s74): the name, Under = Sundry Debtors,
+/// Party details on, Registration picked as UIN holder by clicks, then the UIN typed.
+fn uin_form(state: &'static str, uin: &'static str) -> Shot {
+    shot(state, &[(Key::M, NONE), (Key::C, Modifiers::ALT)])
+        .click_named("Name")
+        .type_text("Consulate of Fictia, Mumbai")
+        .click_named("Under")
+        .click_named_scrolling("Sundry Debtors", "Bank Accounts")
+        .click_named("Party details")
+        .click_named("Registration")
+        .click_named("UIN holder")
+        .click_named("UIN")
+        .type_text(uin)
+        .expect("Masters", None)
+}
+
 /// The mock's three lines of SI/0418: 25 rolls of lateral, 67 nozzle sets, 40 sprayers.
 fn three_lines(shot: Shot) -> Shot {
     let shot = invoice_line(shot, "Drip lateral", "25", "3850");
@@ -7632,6 +7730,14 @@ fn light_shots() -> Vec<Shot> {
             .type_text("Sales")
             .press(&[(Key::Enter, NONE)])
             .expect_bar("Masters", "Voucher type"),
+        // Round s74: the mock's `masters.uin-party` and `masters.uin-error`: a new ledger with
+        // Party details on, the registration picked as UIN holder and the UIN typed.
+        uin_form("masters.uin-party", "2724XYZ00123UIN"),
+        uin_form("masters.uin-error", "2724XYZ0012UIN"),
+        // The mock's `gst.gstr1-uin`: GSTR-1 for November with the sale to the UIN holder.
+        shot("gst.gstr1-uin", &[(Key::G, NONE), (Key::Num1, NONE)])
+            .wait(20)
+            .on(Fixture::GodavariUin),
         shot("masters.overseas-party", &[(Key::M, NONE)])
             .on(Fixture::GodavariExport)
             .seek("Pacific Imports")
