@@ -438,7 +438,8 @@ fn duty_ledger_head_and_rate_are_read_by_the_pull() {
 #[test]
 fn duty_ledger_with_an_unknown_value_stays_plain_and_is_named() {
     // derived (round s78): no source lists "Weird Tax", so it is not mapped, and the report names
-    // the ledger and the value. `SGST/UTGST` needs the company's State, which the pull has not.
+    // the ledger and the value. `SGST/UTGST` needs the company's State (round s79): the mapping
+    // lists the ledger as pending, and settling it with no State leaves it plain and says so.
     let m = masters(&format!(
         "{}{}",
         ledger_xml(
@@ -454,14 +455,22 @@ fn duty_ledger_with_an_unknown_value_stays_plain_and_is_named() {
             "<TAXTYPE>GST</TAXTYPE><GSTDUTYHEAD>SGST/UTGST</GSTDUTYHEAD>"
         )
     ));
-    let mapped = map_with_warnings(&m, &[]).unwrap();
+    let mut mapped = map_with_warnings(&m, &[]).unwrap();
     assert_eq!(as_ledger(&mapped.events[0]).tax, None);
-    assert_eq!(as_ledger(&mapped.events[1]).tax, None);
-    assert_eq!(mapped.warnings.len(), 2);
+    assert_eq!(mapped.warnings.len(), 1);
     assert_eq!(mapped.warnings[0].object, "ledger 'Output Odd'");
     assert!(mapped.warnings[0].message.contains("'Weird Tax'"));
-    assert_eq!(mapped.warnings[1].object, "ledger 'Output Both'");
-    assert!(mapped.warnings[1].message.contains("SGST/UTGST"));
+    let both = as_ledger(&mapped.events[1]).id;
+    assert_eq!(mapped.state_pending, vec![both]);
+    let notes = ledgerly_tally_bridge::import::settle_state_heads(
+        &mut mapped.events,
+        &mapped.state_pending,
+        None,
+    );
+    assert_eq!(as_ledger(&mapped.events[1]).tax, None);
+    assert_eq!(notes.len(), 1);
+    assert_eq!(notes[0].place, "ledger 'Output Both'");
+    assert!(notes[0].message.contains("SGST/UTGST"));
 }
 
 #[test]

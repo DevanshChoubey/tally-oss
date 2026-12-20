@@ -81,8 +81,8 @@ fn company(gst: bool) -> Company {
 }
 
 /// Karnataka, code 29.
-fn ka() -> Option<StateCode> {
-    Some(StateCode::new(29).unwrap())
+fn ka() -> StateCode {
+    StateCode::new(29).unwrap()
 }
 
 fn gstin() -> Gstin {
@@ -239,7 +239,7 @@ fn a_file_sale_whose_tax_agrees_is_stored_and_counted() {
     );
     let v = only_voucher(&api);
     // derived: the three tags are read into the fields and no longer kept as extra tags.
-    assert_eq!(v.place_of_supply, ka());
+    assert_eq!(v.place_of_supply, Some(ka()));
     assert_eq!(v.reference.as_deref(), Some("PO-1"));
     assert_eq!(v.reference_date, Some(date!(2026 - 10 - 02)));
     assert!(!v.reverse_charge);
@@ -289,16 +289,19 @@ fn the_same_sale_one_paisa_off_is_posted_as_the_file_has_it_and_named() {
     assert!(warning.note.contains("90000"), "{}", warning.note);
     let v = only_voucher(&api);
     assert!(v.gst.is_none());
-    assert_eq!(v.place_of_supply, ka());
+    assert_eq!(v.place_of_supply, Some(ka()));
     // The posted lines are the file's: the party owes Rs 11,800.01.
     let party = id_of(&api, "Ka Buyer");
     let owed = v.ledger_lines.iter().find(|l| l.ledger == party).unwrap();
     assert_eq!(owed.amount.amount, Paise::new(1_180_001));
 
-    let r = ok(api.gstr1(&gstin(), october()));
-    let b = r.buckets.iter().find(|b| b.voucher == v.id).unwrap();
-    assert_eq!(b.bucket, Bucket::Mismatch);
-    assert!(b.reason.as_deref().unwrap().contains("90001"), "{b:?}");
+    let ret = ok(api.gstr1(&gstin(), october()));
+    let listed = ret.buckets.iter().find(|b| b.voucher == v.id).unwrap();
+    assert_eq!(listed.bucket, Bucket::Mismatch);
+    assert!(
+        listed.reason.as_deref().unwrap().contains("90001"),
+        "{listed:?}"
+    );
     match api.gstr3b(&gstin(), october()).unwrap() {
         Outcome::Unsupported(u) => {
             assert!(u.reason.contains("it is not counted"), "{u:?}");
@@ -332,9 +335,9 @@ fn a_taxable_file_sale_with_no_tax_line_is_named_and_not_counted() {
     );
     let v = only_voucher(&api);
     assert!(v.gst.is_none());
-    let r = ok(api.gstr1(&gstin(), october()));
-    let b = r.buckets.iter().find(|b| b.voucher == v.id).unwrap();
-    assert_eq!(b.bucket, Bucket::Mismatch);
+    let ret = ok(api.gstr1(&gstin(), october()));
+    let listed = ret.buckets.iter().find(|b| b.voucher == v.id).unwrap();
+    assert_eq!(listed.bucket, Bucket::Mismatch);
     match api.gstr3b(&gstin(), october()).unwrap() {
         Outcome::Unsupported(u) => assert!(u.reason.contains("it is not counted"), "{u:?}"),
         other @ Outcome::Value(_) => {
@@ -459,7 +462,7 @@ fn reference_date_and_reverse_charge_are_read_and_exported_back() {
     assert_eq!((s.created, s.errors), (1, 0), "{s}");
     let v = only_voucher(&api);
     // derived: each tag is read as written.
-    assert_eq!(v.place_of_supply, ka());
+    assert_eq!(v.place_of_supply, Some(ka()));
     assert_eq!(v.reference.as_deref(), Some("PO-9"));
     assert_eq!(v.reference_date, Some(date!(2026 - 10 - 02)));
     assert!(v.reverse_charge);
@@ -621,7 +624,7 @@ fn a_live_pull_of_a_sale_reads_its_place_of_supply_and_reference() {
     );
     let v = only_voucher(&api);
     // derived: each tag is read as written; "No" is reverse charge not applied.
-    assert_eq!(v.place_of_supply, ka());
+    assert_eq!(v.place_of_supply, Some(ka()));
     assert_eq!(v.reference.as_deref(), Some("PO-1"));
     assert_eq!(v.reference_date, Some(date!(2026 - 10 - 02)));
     assert!(!v.reverse_charge);
@@ -654,7 +657,7 @@ fn a_pull_again_keeps_a_value_set_here_and_takes_a_missing_one_from_the_export()
     // reference. derived: the place of supply and reference set here are kept; the reference date,
     // missing here, is taken from the export.
     let mut set = v.clone();
-    set.place_of_supply = ka();
+    set.place_of_supply = Some(ka());
     ok(api.execute(Command::AlterVoucher(set)));
     let again = Fake {
         voucher: pulled_sale(
@@ -671,7 +674,7 @@ fn a_pull_again_keeps_a_value_set_here_and_takes_a_missing_one_from_the_export()
         other @ Outcome::Unsupported(_) => panic!("expected the pull to commit, got {other:?}"),
     }
     let after = only_voucher(&api);
-    assert_eq!(after.place_of_supply, ka());
+    assert_eq!(after.place_of_supply, Some(ka()));
     assert_eq!(after.reference.as_deref(), Some("PO-1"));
     // The reference date was missing here, so it is taken from the export.
     assert_eq!(after.reference_date, Some(date!(2026 - 10 - 03)));
