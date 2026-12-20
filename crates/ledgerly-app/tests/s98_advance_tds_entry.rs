@@ -89,8 +89,9 @@ fn payment(books: &Books, advance: bool, double: bool) -> VoucherEntryScreen {
             amount_text: "50000".to_owned(),
             due_text: String::new(),
         }];
-        party_row.bills_done = true;
     }
+    // With no reference typed, the accepted details leave the whole amount On Account.
+    party_row.bills_done = true;
     let mut bank_row = DraftRow::empty(DrCr::Cr);
     bank_row.ledger = Some(LedgerRef::Chosen(bank.id));
     bank_row.ledger_text.clone_from(&bank.name);
