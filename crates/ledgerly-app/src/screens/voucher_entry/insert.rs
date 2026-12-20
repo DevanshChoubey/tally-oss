@@ -8,7 +8,9 @@
 //! voucher that stops the insertion and writes nothing.
 //!
 //! Alt+2 opens a copy of the voucher ([`ledgerly_api::duplicate_of`]) and Alt+A a new voucher on the
-//! selected voucher's day; both are saved like any new voucher.
+//! selected voucher's day; both are saved as an add ([`ledgerly_api::Api::add_voucher`]): the number
+//! after the last voucher of the type on or before the date it is saved with, the later ones moving
+//! up, asked first; when a number cannot move the question offers the next free number or going back.
 //! The product's pages are <https://help.tallysolutions.com/day-book-tally/> and
 //! <https://help.tallysolutions.com/use-voucher-numbering-methods/> (read 2026-12-20).
 

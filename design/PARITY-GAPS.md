@@ -3131,14 +3131,36 @@ Credit (`ledgerly_reports::print_text` places the engine's figures only).
   voucher it would move: a locked period, an e-way bill record, a month marked filed, a number
   another voucher names (a credit note's reference), a number not in the type's form, and a type
   that keeps its numbers (sales side, or Prevent Renumbering). The screen asks, with how many
-  vouchers change and the first and last change, before writing. Differences: the page puts the
-  new voucher at the voucher's place in the Day Book, which orders by date and entry order, so
-  ours lists last on its date and carries the number; Add (Alt+A) is an ordinary save on the
-  selected voucher's day and does not renumber later vouchers; Alt+I opens only the vouchers the
+  vouchers change and the first and last change, before writing. Differences: Alt+I opens only the vouchers the
   entry screen enters (payment, receipt, contra, journal), other kinds say so; the filed-return
   check treats every voucher of a filed month as reported, as the books do not record which the
   return took. Gaps in deletion, not changed: its Renumber path checks the lock and the number's
   form but not e-way records, filed months or a number another voucher names.
+  **FIXED (round s103, not built or tested locally)** Position and Add. Pages read 2026-12-20:
+  <https://help.tallysolutions.com/day-book-tally/> (Insert puts the voucher "in the exact
+  chronological order of the voucher type"; Add "gets added to the last position of that voucher
+  type for the selected date" and the remaining vouchers of the type are renumbered; a duplicate
+  with another date "will take the last voucher number of that particular voucher type of the new
+  date"). Built: the Day Book, the registers and the ledger vouchers list the vouchers of one date
+  by one rule (`ledgerly_engine::day_order::DayOrder`): vouchers of one type and series are in
+  counter order and take back the places those same vouchers held in saved order, so vouchers of
+  other types keep their places and an inserted voucher is listed where its number puts it. The
+  rule changes no stored data and no figure: only the order rows are shown in and so the running
+  balance of a ledger, whose closing balance is the same sum. Alt+A and Alt+2 (the date may be
+  changed first) give the voucher the number after the last voucher of its type, series and
+  numbering period dated on or before its date, and the later ones move up, asked first as for an
+  insertion; with no later voucher nothing moves and nothing is asked. Under Retain, and for a type
+  whose numbers never move (sales side, Prevent Renumbering), it takes the next free number: these
+  two keys are never refused for that. When a voucher that must move is held (locked, filed,
+  e-invoice or e-way bill record, named by another voucher, number not in the type's form), the
+  screen says why and asks to save with the next free number or go back. Not changed, because
+  stock valuation, FIFO, bill settlement, tax at source and the returns read vouchers in saved
+  order and a different order could change a figure; they are not part of the list order. Export
+  to file in the product's exchange format keeps saved order too. An ordinary new voucher on an
+  earlier date takes the next free number: the pages say nothing about it, so nothing was
+  changed. Where numbers are not in date order (a voucher dated on or before the new one has a
+  higher number than the place it would take), an add keeps the next free number and says so.
+  Not measured: building the order reads every voucher once per report.
   The page gives no
   periodicity choices for restart, so only the existing Never / each financial year / each month
   are offered.

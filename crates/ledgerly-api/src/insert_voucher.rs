@@ -8,6 +8,10 @@
 //! voucher" and Alt+A "To add a voucher in a report"
 //! (<https://help.tallysolutions.com/keyboard-shortcuts-tally-prime/>, read 2026-12-20).
 //!
+//! Round s103 adds Alt+A and Alt+2 that renumber: [`Api::add_preview`] and [`Api::add_voucher`] give
+//! a voucher added on its date the number after the last voucher of its type dated on or before
+//! it, and a held number gives a choice (the preview's `held`) and not a refusal.
+//!
 //! The engine does the numbering ([`ledgerly_engine::vouchers::insert_voucher_indexed`]). This
 //! module adds what only the facade can see: the audit log. A voucher that would be renumbered
 //! is held back, and the insertion refused with that voucher named, when
@@ -285,8 +289,8 @@ impl Api {
     /// `None`): its type, party, narration, lines and GST block are kept; its number, its id, its
     /// import identity, the bank date of its bank lines and the bill references of its lines (a
     /// new reference named after the first voucher, a settlement of a bill) are not. An e-invoice
-    /// or e-way bill record belongs to the first voucher's id, so the copy has none. Post it as
-    /// any new voucher: it takes the next number of its type, on its date. `Unsupported` for a
+    /// or e-way bill record belongs to the first voucher's id, so the copy has none. Save it with [`Api::add_voucher`]: it takes the number after the last
+    /// voucher of its type on or before its date. `Unsupported` for a
     /// cancelled voucher, which has no lines.
     ///
     /// # Errors
