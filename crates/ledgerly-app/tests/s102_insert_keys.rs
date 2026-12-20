@@ -176,7 +176,7 @@ fn alt_2_opens_a_copy_that_saves_with_a_number_of_its_own() {
         frame(&ctx, &mut shell, RawInput::default());
         std::thread::sleep(Duration::from_millis(5));
     }
-    frame(&ctx, &mut shell, press(Key::A, Modifiers::CTRL));
+    frame(&ctx, &mut shell, press(Key::A, Modifiers::COMMAND));
     let count = first.vouchers.len();
     until(&ctx, &mut shell, "the copy is saved", |s| {
         books(s).vouchers.len() == count + 1
