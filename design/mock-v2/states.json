@@ -1715,6 +1715,20 @@
    "description": "A month whose reverse-charge tax is partly blocked or not claimable as input credit: the card says no journal is drafted and why; the lines stay as typed."
   },
   {
+   "id": "payment.rcm-liability",
+   "kind": "happy",
+   "hash": "screen=payment&state=rcm-liability",
+   "title": "Payment, reverse-charge tax (Stat Payment)",
+   "description": "Ctrl+F on a new Payment with the bank account chosen: the card shows the return month (the month before the date unless changed), and the tax raised, paid and due per head from the marked journals and payments (CGST and SGST 250.00 raised for November, none paid, 250.00 due each). The particulars stay empty until Fill the lines."
+  },
+  {
+   "id": "payment.rcm-liability-filled",
+   "kind": "happy",
+   "hash": "screen=payment&state=rcm-liability-filled",
+   "title": "Payment, reverse-charge tax, lines filled",
+   "description": "Fill the lines puts the tax ledgers on the particulars, each with the tax due, 250.00 each, and the bank account pays their total, 500.00. Saving marks the payment as the November 2026 payment, so what is due drops to nothing."
+  },
+  {
    "id": "journal.forex-class-pick",
    "kind": "happy",
    "hash": "screen=journal&state=forex-class-pick",

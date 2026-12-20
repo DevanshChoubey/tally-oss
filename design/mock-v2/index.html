@@ -653,6 +653,8 @@ body.reduce-motion .skel{animation:none;background-image:none}
  {"id":"journal.rcm-adjust","kind":"happy","hash":"screen=journal&state=rcm-adjust","title":"Journal, reverse-charge tax (Stat Adjustment)","description":"Alt+J on the Journal screen with the date 21 Nov 2026: the card shows the tax of the month's reverse-charge purchases per head (GSTR-3B 3.1(d)), what marked journals already raise, and what is left to raise (CGST and SGST 250.00 each for the 18 Nov GTA freight bill). The lines stay empty until Fill the lines."},
  {"id":"journal.rcm-adjust-filled","kind":"happy","hash":"screen=journal&state=rcm-adjust-filled","title":"Journal, reverse-charge tax, lines filled","description":"Fill the lines puts the engine's draft in the journal: each tax ledger debited (input tax credit) and credited (tax liability) 250.00. Saving marks the journal as the November 2026 adjustment, so the month is not raised twice and GSTR-3B does not change."},
  {"id":"journal.rcm-adjust-refused","kind":"validation-error","hash":"screen=journal&state=rcm-adjust-refused","title":"Journal, reverse-charge tax refused","description":"A month whose reverse-charge tax is partly blocked or not claimable as input credit: the card says no journal is drafted and why; the lines stay as typed."},
+ {"id":"payment.rcm-liability","kind":"happy","hash":"screen=payment&state=rcm-liability","title":"Payment, reverse-charge tax (Stat Payment)","description":"Ctrl+F on a new Payment with the bank account chosen: the card shows the return month (the month before the date unless changed), and the tax raised, paid and due per head from the marked journals and payments (CGST and SGST 250.00 raised for November, none paid, 250.00 due each). The particulars stay empty until Fill the lines."},
+ {"id":"payment.rcm-liability-filled","kind":"happy","hash":"screen=payment&state=rcm-liability-filled","title":"Payment, reverse-charge tax, lines filled","description":"Fill the lines puts the tax ledgers on the particulars, each with the tax due, 250.00 each, and the bank account pays their total, 500.00. Saving marks the payment as the November 2026 payment, so what is due drops to nothing."},
 {"id":"journal.forex-class-pick","kind":"happy","hash":"screen=journal&state=forex-class-pick","title":"Journal, choosing the voucher class","description":"F7 on a Journal type with a class for forex gain/loss adjustments asks for the voucher class first: Not Applicable or Forex Gain Or Loss, the cursor on the class."},
 {"id":"journal.forex-class","kind":"happy","hash":"screen=journal&state=forex-class","title":"Journal in the forex gain/loss class","description":"F7 with the class Forex Gain Or Loss: the ledgers with a forex gain or loss on 21 Nov 2026, each with the engine's amount; the Dollar Account is not selected and Gulf Agro Imports is, so saving posts Gulf Agro Imports Dr 1,000.00 and Forex Gain/Loss Cr 1,000.00."},
  {"id":"balance-sheet.voucher","kind":"happy","hash":"screen=balance-sheet&state=voucher","title":"Balance sheet, voucher","description":"Ctrl+Enter on SI/0412 in the ledger: the voucher read-only, with its audit line. Enter on the same row opens it for alteration (sales-invoice.alter)."},
@@ -2539,8 +2541,36 @@ function payDoubleAlter(fresh){
      <div class="taxrow tot"><span class="lab">Difference ${prov('eng','engine')}</span><span class="num">${inr(dr-cr)}</span></div></div></div></div>
   </div>`;
 }
+/* payment.rcm-liability (round s76): Ctrl+F on a Payment, the Stat Payment of the product
+   (help.tallysolutions.com/tally-prime/india-gst/tax-payment, read 2026-12-20: Ctrl+F Autofill, Tax Type GST, "Period
+   From ... defaults to the previous month", the Cash or Bank ledger under Account, the IGST, SGST and CGST ledgers under
+   Particulars; the 2.1 page for unregistered dealers names the payment type Recipient Liability). Hand check: the
+   journal of rcm-adjust-filled raised CGST 250.00 and SGST 250.00 for November 2026 and nothing was paid, so 250.00 each
+   is due; the particulars carry 250.00 + 250.00 and the account pays 500.00. The narration is the engine's. */
+function rcmPayment(st){
+  const filled=st==='rcm-liability-filled';
+  const row=(h,a,b,c)=>`<tr><td>${h}</td><td class="num">${inr(a)}</td><td class="num">${inr(b)}</td><td class="num">${inr(c)}</td></tr>`;
+  const line=(n,led,amt)=>`<tr><td class="n">${n}</td><td><input value="${esc(led)}" aria-label="Ledger"></td><td class="t2">Duties &amp; Taxes</td><td><input class="num" value="${inr(amt)}" aria-label="Amount"></td></tr>`;
+  const lines=filled?line(1,'CGST',R(250))+line(2,'SGST',R(250)):'';
+  return `${phead([['Home',hashFor('home')],['Payment']],`Payment <span class="t2" style="font-weight:500">PY/0319</span>`,'F5 · the account pays, the particulars are what it pays for',
+   `<button class="btn primary" data-cmd="save">${ic('save')}Save ${kb('Ctrl+A')}</button>`)}
+   <div class="card vsheet"><div class="vhead">
+    <div class="fld"><label>Date ${kb('F2')}</label><div class="ro">21 Nov 2026</div></div>
+    <div class="fld span2"><label for="p-acct">Account</label><input id="p-acct" value="${esc(LED.saptagiri.name)}"></div>
+    <div class="fld"><label>Mode</label><div class="ro">NEFT / UPI</div></div></div>
+   <table class="lines"><thead><tr><th class="n">#</th><th>Particulars</th><th>Group</th><th style="width:170px" class="num">Amount</th></tr></thead><tbody>
+    ${lines}<tr><td class="n">${filled?3:1}</td><td><input placeholder="Next ledger, or Enter on empty to finish" aria-label="Ledger"></td><td></td><td></td></tr></tbody></table>
+   <div class="vfoot"><div class="stack"><div class="fld"><label>Narration</label><input value="${filled?'Reverse-charge tax of 2026-11 paid in cash':''}"></div>
+    <div class="card pad" style="margin:0"><h2>Reverse-charge tax ${prov('eng','engine')}</h2>
+     <div class="fld"><label for="rcm-month">Return month (mm-yyyy)</label><input id="rcm-month" value="11-2026"><span class="hint">The month before the date unless you change it</span></div>
+     <table class="t"><thead><tr><th>Tax</th><th class="num">Raised</th><th class="num">Paid</th><th class="num">Due</th></tr></thead><tbody>${row('CGST',R(250),0,R(250))}${row('SGST or UTGST',R(250),0,R(250))}</tbody></table>
+     <p class="meta" style="margin:8px 0 0">Fill the lines puts the tax ledgers on the particulars, each with the tax due; the account pays their total. Saving marks the payment as the payment of this month's tax.</p>
+     <div style="margin-top:8px"><button class="btn" data-cmd="rcm-pay-fill">Fill the lines</button></div></div></div>
+    <div><div class="taxbox"><div class="taxrow"><span class="lab">Paid out</span><span class="num">${inr(filled?R(500):0)}</span></div></div></div></div>
+  </div>`;
+}
 function payScreen(kind){return {title:kind==='payment'?'Payment':'Receipt',default:'default',
- render(st){if(st==='alter-double-entry')return payDoubleAlter(false);if(st==='double-entry'&&kind==='payment')return payDoubleAlter(true);const s=PAY_SEED[kind+'.'+st]||PAY_SEED[kind+'.default'];const b=balances();const tot=s.lines.reduce((a,l)=>a+l[1],0);
+ render(st){if(kind==='payment'&&(st==='rcm-liability'||st==='rcm-liability-filled'))return rcmPayment(st);if(st==='alter-double-entry')return payDoubleAlter(false);if(st==='double-entry'&&kind==='payment')return payDoubleAlter(true);const s=PAY_SEED[kind+'.'+st]||PAY_SEED[kind+'.default'];const b=balances();const tot=s.lines.reduce((a,l)=>a+l[1],0);
   /* Round s53: a saved voucher open for alteration (s.alter) is in the books already, so the balance now counts it (its
      stored total, s.storedTot, or the lines' when unchanged) and the balance after has the typed lines in its place
      (Api::balance_change_without). PY/0319: 7,27,524.50 - 6,500.00 = 7,21,024.50 now and after. */
@@ -2577,10 +2607,10 @@ function payScreen(kind){return {title:kind==='payment'?'Payment':'Receipt',defa
    ${s.ask?`<div class="scrim"><div class="dialog" role="dialog" aria-label="Reconciled voucher"><h2>Reconciled voucher</h2><p class="t2">${s.no} is reconciled with the bank on ${s.ask}, and its bank line changed. Remove the bank date, so the bank reconciliation lists the voucher as unreconciled again, or retain it.</p><div class="actions"><button class="btn">Retain bank date ${kb('A')}</button><button class="btn danger">Remove bank date ${kb('R')}</button></div></div></div>`:''}`;
  },
  mount(st){if(st==='account-list'){const a=$('#p-acct');a.focus();taOpen(a,'cashbank');return}if(st==='cost-category-pick'){$('#cost-cat').focus();return}const i=$('.lines input');i&&i.focus()},
- key(k){if(k==='Ctrl+A'||k==='Ctrl+S'){toast(`${kind==='payment'?'Payment PY/0319':'Receipt RC/0220'} saved (mock). A fresh ${kind} opens.`,true);return true}return false},
- cmd(c){if(c==='save')toast('Saved (mock).',true)},
+ key(k,e,st){if(st==='rcm-liability'||st==='rcm-liability-filled'){if(k==='Ctrl+F'){toast('The Stat Payment card is shown or hidden (mock).');return true}}if(k==='Ctrl+A'||k==='Ctrl+S'){toast(`${kind==='payment'?'Payment PY/0319':'Receipt RC/0220'} saved (mock). A fresh ${kind} opens.`,true);return true}return false},
+ cmd(c){if(c==='rcm-pay-fill'){go(hashFor('payment','rcm-liability-filled'));return}if(c==='save')toast('Saved (mock).',true)},
  back(){return hashFor('home')},
- keys(st){if(st==='alter-reconciled')return [['','Reconciled voucher'],['R','Remove bank date'],['A','Retain bank date'],['Esc','Back']];if(st==='double-entry')return [['','Payment'],['Enter','Next field'],['Ctrl+H','Single entry'],['Ctrl+A','Save'],['Esc','Back']];if(st==='alter-double-entry')return [['','Payment alteration PY/0305'],['Enter','Next field'],['Alt+C','Create ledger'],['Ctrl+D','Delete line'],['Ctrl+A','Save'],['Esc','Back']];if(st==='alter-cost-categories')return [['','Payment alteration PY/0319'],['Enter','Next field'],['Ctrl+D','Delete line'],['Ctrl+A','Save'],['Esc','Back']];return [['',kind==='payment'?'Payment':'Receipt'],['Enter','Next field'],['Alt+C','Create ledger'],['Ctrl+Enter','Alter ledger'],['Ctrl+A','Save'],['Esc','Back']]}}}
+ keys(st){if(st==='rcm-liability'||st==='rcm-liability-filled')return [['','Payment'],['Enter','Next field'],['Ctrl+F','Stat payment'],['Alt+C','Create ledger'],['Ctrl+A','Save'],['Esc','Back']];if(st==='alter-reconciled')return [['','Reconciled voucher'],['R','Remove bank date'],['A','Retain bank date'],['Esc','Back']];if(st==='double-entry')return [['','Payment'],['Enter','Next field'],['Ctrl+H','Single entry'],['Ctrl+A','Save'],['Esc','Back']];if(st==='alter-double-entry')return [['','Payment alteration PY/0305'],['Enter','Next field'],['Alt+C','Create ledger'],['Ctrl+D','Delete line'],['Ctrl+A','Save'],['Esc','Back']];if(st==='alter-cost-categories')return [['','Payment alteration PY/0319'],['Enter','Next field'],['Ctrl+D','Delete line'],['Ctrl+A','Save'],['Esc','Back']];return [['',kind==='payment'?'Payment':'Receipt'],['Enter','Next field'],['Alt+C','Create ledger'],['Ctrl+Enter','Alter ledger'],['Ctrl+A','Save'],['Esc','Back']]}}}
 SCREENS.payment=payScreen('payment'); SCREENS.receipt=payScreen('receipt');
 
 /* ---------- bill photo to draft purchase ---------- */
