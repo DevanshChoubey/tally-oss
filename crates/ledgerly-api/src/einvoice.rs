@@ -238,14 +238,23 @@ fn buyer_kind(registration: RegistrationType, purpose: Purpose) -> Result<BuyerK
         (RegistrationType::Unregistered | RegistrationType::Consumer, Purpose::EwayBill) => {
             BuyerKind::Unregistered
         }
+        (RegistrationType::Uin, Purpose::EInvoice | Purpose::EwayBill) => {
+            // No source read says whether an e-invoice or an e-way bill covers a supply to a UIN
+            // holder (the IRP schema's buyer GSTIN pattern, read 2026-12-20, names only a
+            // 15-character GSTIN-shaped number or URP), so nothing is made.
+            return Err(
+                "not made: the buyer is a UIN holder, and no source read says whether an \
+                 e-invoice or e-way bill covers a supply to one"
+                    .to_owned(),
+            );
+        }
         (
             RegistrationType::Composition
             | RegistrationType::Unregistered
-            | RegistrationType::Consumer
-            | RegistrationType::Uin,
+            | RegistrationType::Consumer,
             Purpose::EInvoice,
         )
-        | (RegistrationType::Composition | RegistrationType::Uin, Purpose::EwayBill) => {
+        | (RegistrationType::Composition, Purpose::EwayBill) => {
             return Err(
                 "not applicable: the buyer is not a registered regular taxpayer, an SEZ or a \
                  party outside India (B2C)"

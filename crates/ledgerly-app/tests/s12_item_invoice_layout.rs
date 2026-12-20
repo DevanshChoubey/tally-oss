@@ -85,6 +85,7 @@ fn books() -> Books {
         state: None,
         address: Address::default(),
         price_level: None,
+        uin: None,
     });
     for l in [
         sharma,

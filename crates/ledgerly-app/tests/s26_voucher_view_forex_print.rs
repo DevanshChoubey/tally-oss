@@ -78,6 +78,7 @@ fn export_invoice() -> (Api, VoucherId) {
             ..Address::default()
         },
         price_level: None,
+        uin: None,
     });
     ok("alter the party", &api.execute(Command::AlterLedger(gulf)));
     let next = books.masters.ledgers.keys().map(|id| id.0).max().unwrap() + 1;

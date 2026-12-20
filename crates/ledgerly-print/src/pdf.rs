@@ -532,7 +532,7 @@ mod data {
                     .and_then(|p| address_text(&p.address))
                     .map(|a| ("Address", a))
                     .ok_or_else(|| missing(format!("{}: the party has no address", self.label()))),
-                Slot::PartyGstin => self.party_gstin().map(|g| ("GSTIN", g)),
+                Slot::PartyGstin => self.party_gstin(),
                 Slot::PlaceOfSupply => match self.v.place_of_supply {
                     Some(s) => Ok(("Place of supply", format!("{:02}-{}", s.get(), s.name()))),
                     // Goods exported to a party outside India: the place of supply is outside
@@ -559,24 +559,36 @@ mod data {
                 .is_some_and(|p| p.registration == RegistrationType::Overseas))
         }
 
-        fn party_gstin(&self) -> Result<String, PrintError> {
+        /// The recipient's number line: "GSTIN" with its GSTIN, or "UIN" with the UIN of a UN body,
+        /// embassy or other notified person (CGST Rules rule 46: "GSTIN or UIN, if registered, of
+        /// the recipient"; GST Council tax invoice flyer, read 2026-12-20).
+        fn party_gstin(&self) -> Result<(&'static str, String), PrintError> {
             let ledger = self.party()?;
             let details = ledger.party.as_ref().ok_or_else(|| {
                 missing(format!("{}: the party has no party details", self.label()))
             })?;
             if let Some(g) = &details.gstin {
-                return Ok(g.as_str().to_owned());
+                return Ok(("GSTIN", g.as_str().to_owned()));
             }
             match details.registration {
                 RegistrationType::Unregistered | RegistrationType::Consumer => {
-                    Ok("Unregistered".to_owned())
+                    Ok(("GSTIN", "Unregistered".to_owned()))
                 }
                 // A party outside India holds no GSTIN (CGST Act s.25 registers persons in India).
-                RegistrationType::Overseas => Ok("Outside India".to_owned()),
+                RegistrationType::Overseas => Ok(("GSTIN", "Outside India".to_owned())),
+                RegistrationType::Uin => details
+                    .uin
+                    .as_ref()
+                    .map(|u| ("UIN", u.as_str().to_owned()))
+                    .ok_or_else(|| {
+                        missing(format!(
+                            "{}: the party is a UIN holder but has no UIN on its ledger",
+                            self.label()
+                        ))
+                    }),
                 RegistrationType::Regular
                 | RegistrationType::Composition
-                | RegistrationType::Sez
-                | RegistrationType::Uin => Err(missing(format!(
+                | RegistrationType::Sez => Err(missing(format!(
                     "{}: the party is registered but has no GSTIN on its ledger",
                     self.label()
                 ))),

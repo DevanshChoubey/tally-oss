@@ -702,6 +702,9 @@ body.reduce-motion .skel{animation:none;background-image:none}
  {"id":"masters.export-sales-ledger","kind":"happy","hash":"screen=masters&state=export-sales-ledger","title":"Masters, export sales ledger","description":"A sales ledger's GST classification with its nature of transaction, Exports – LUT/Bond: a sale through it is zero-rated under LUT."},
  {"id":"masters.deemed-export-sales-ledger","kind":"happy","hash":"screen=masters&state=deemed-export-sales-ledger","title":"Masters, deemed export sales ledger","description":"Round s67: a sales ledger whose nature of transaction is Deemed Exports Taxable: a sale through it to a regular registered buyer is a deemed export (CGST Act s.147), taxed as its place of supply says and shown in GSTR-1 as a B2B invoice of type Deemed Exp."},
  {"id":"masters.overseas-party","kind":"happy","hash":"screen=masters&state=overseas-party","title":"Masters, buyer outside India","description":"A party ledger registered as Overseas: no GSTIN, the address, and the country picked from the e-invoice system's country list, whose code the export e-invoice sends."},
+ {"id":"masters.uin-party","kind":"happy","hash":"screen=masters&state=uin-party","title":"Masters, a UIN holder","description":"A party ledger registered as a UIN holder (a UN body, an embassy): the UIN field takes the place of the GSTIN, its layout is checked on this computer and its first two digits name the state. Its last character is not checked."},
+ {"id":"masters.uin-error","kind":"validation-error","hash":"screen=masters&state=uin-error","title":"Masters, UIN invalid","description":"A UIN of 14 characters: the error says how many a UIN has, and Save is disabled until the layout is right."},
+ {"id":"gst.gstr1-uin","kind":"happy","hash":"screen=gst&state=gstr1-uin","title":"GSTR-1, a sale to a UIN holder","description":"A sale to a UIN holder is a row of table 4A under its UIN, and its HSN row is in the 12 B2B tab. A credit note to a UIN holder is not worked out."},
  {"id":"masters.rcm-service-ledger","kind":"happy","hash":"screen=masters&state=rcm-service-ledger","title":"Masters, service under reverse charge","description":"A purchase ledger for goods transport by road (SAC 996791, 5%) marked Applicable for Reverse Charge: a purchase through it is marked reverse charge."},
  {"id":"masters.ledger-detail","kind":"happy","hash":"screen=masters&state=ledger-detail","title":"Masters, party detail","description":"Party ledger: GSTIN with check, state, credit days, open bills."},
  {"id":"masters.items","kind":"happy","hash":"screen=masters&state=items","title":"Masters, stock items","description":"Items with HSN, GST rate, stock and value from the stock engine."},
@@ -824,6 +827,7 @@ body.reduce-motion .skel{animation:none;background-image:none}
  {"id": "purchase.reverse-charge-item", "kind": "validation-error", "hash": "screen=purchase&state=reverse-charge-item", "title": "Purchase of an item set for reverse charge", "description": "An item invoice of HDPE pipe set Applicable for Reverse Charge: the item marks the purchase and the supply date is asked on a head row of its own; HSN 3917 is in no class of goods under reverse charge (only 3915, plastic scrap, is), so the engine refuses the tax and says why."},
  {"id": "purchase.reverse-charge-f12-yes", "kind": "happy", "hash": "screen=purchase&state=reverse-charge-f12-yes", "title": "Purchase, reverse charge set with F12", "description": "A transporter's bill through a freight ledger not set for reverse charge: F12 marks this purchase (Yes, set for this purchase) and the engine shows the CGST and SGST you owe."},
  {"id": "purchase.reverse-charge-f12-no", "kind": "validation-error", "hash": "screen=purchase&state=reverse-charge-f12-no", "title": "Purchase, reverse charge cleared with F12", "description": "The GTA freight bill with the mark cleared by F12 (No, set for this purchase): no supply date is asked, and the engine refuses the tax of an untaxed bill from an unregistered supplier that may be under reverse charge."},
+ {"id": "purchase.no-tax-supplier", "kind": "happy", "hash": "screen=purchase&state=no-tax-supplier", "title": "Purchase from a supplier that charges no tax", "description": "A bill from an unregistered supplier (a composition supplier's bill of supply reads the same): no tax rows, a line that says why, no input credit, and Save works. The engine does not guess reverse charge: a bill whose ledger falls in a notified class is still refused, as in purchase.reverse-charge-f12-no."},
  {"id": "credit-note.default", "kind": "happy", "hash": "screen=credit-note&state=default", "title": "Credit note against SI/0412", "description": "Sales return of 10 sets of brass nozzles to Shree Ganesh Traders: CGST and SGST reversed, reference to the invoice kept."},
  {"id": "credit-note.validation-error", "kind": "validation-error", "hash": "screen=credit-note&state=validation-error", "title": "Credit note, quantity missing", "description": "A line with an item and no quantity: the note cannot be saved, the line says so and the tax stays empty (—)."},
  {"id": "debit-note.default", "kind": "happy", "hash": "screen=debit-note&state=default", "title": "Debit note against RP/5398", "description": "Purchase return to Rupa Polymers: 2 coils of HDPE pipe at the bill's rate, IGST 18% computed by the engine, note number DN/0001."},
@@ -1275,7 +1279,23 @@ function openBills(asOf){
 
 /* ---------- GST returns ---------- */
 const NOV_SALES = () => VOUCHERS.filter(v=>v.type==='Sales');
-function gstr1(){
+/* Round s74: a UIN holder (a UN body, an embassy). The UIN layout is GSTN's 22YYAAA99999UIN (registration FAQ section 2.2 step MF-15,
+   cbic-gst.gov.in/pdf/faq-manual/faqs-registration-part2.pdf, read 2026-12-20): state code, year, country code, serial, UIN;
+   numbers in use end in UN and a check character (taxadda.com/gst-number-format-structure-of-gstin, read 2026-12-20). How that character is
+   worked out is not stated, so only the layout is checked. The number is made up. */
+const UIN_PARTY={name:'Consulate of Fictia, Mumbai',uin:'2724XYZ00123UN2',st:'27'};
+const BAD_UIN='2724XYZ0012UIN';
+function uinCheck(t){const x=t.trim();if(x.length!==15)return {ok:false,reason:`a UIN has 15 characters; this one has ${x.length}`};
+  if(!/^[0-9]{2}$/.test(x.slice(0,2))||!STATES[x.slice(0,2)])return {ok:false,reason:`'${x.slice(0,2)}' is not a GST state code`};
+  if(!/^[0-9]{2}$/.test(x.slice(2,4)))return {ok:false,reason:'characters 3 and 4 of a UIN are the year, two digits'};
+  if(!/^[A-Z]{3}$/.test(x.slice(4,7)))return {ok:false,reason:'characters 5 to 7 of a UIN are the country code, three capital letters'};
+  if(!/^[0-9]{5}$/.test(x.slice(7,12)))return {ok:false,reason:'characters 8 to 12 of a UIN are the serial number, five digits'};
+  if(!/^([UO]N[0-9A-Z]|UIN)$/.test(x.slice(12)))return {ok:false,reason:'a UIN ends in UN (or ON for another notified person) and one more digit or letter'};
+  return {ok:true,state:x.slice(0,2),stateName:STATES[x.slice(0,2)]}}
+/* The sale to the UIN holder, SI/0418 of 25-11-2026 (not one of the mock's other vouchers, so the other states keep their figures): 10 nos of
+   the Hand sprayer 16 L at 1,450.00 = 14,500.00 taxable at 5%, within Maharashtra: CGST 2.5% = 362.50 and SGST 362.50, value 15,225.00. */
+const UIN_SALE={id:'SI/0418',date:'25-11-2026',lines:[['spr16',10,R(1450)]]};
+function gstr1(withUin){
   const b2b=[],b2cs={};let hsn={},needs=[];
   /* Table 12 has a "B2B Supplies" and a "B2C Supplies" tab from the May 2025 return period
      (GSTN advisory on HSN in Table 12, 25-04-2025): a supply to a registered recipient goes to B2B. */
@@ -1286,6 +1306,9 @@ function gstr1(){
     v.lines.forEach(([item,qty,rate],i)=>{const it=ITEM[item];if(!it.hsn){needs.push({v,item:it});tb.needs.push({v,item:it});return}
       const h=hsn[it.hsn+'/'+it.gst]||(hsn[it.hsn+'/'+it.gst]={hsn:it.hsn,rate:it.gst,qty:0,taxable:0});h.qty+=qty;h.taxable+=qty*rate;
       const t=tb.rows[it.hsn+'/'+it.gst]||(tb.rows[it.hsn+'/'+it.gst]={hsn:it.hsn,rate:it.gst,qty:0,taxable:0});t.qty+=qty;t.taxable+=qty*rate})}
+  if(withUin){const inv=computeInvoice(UIN_SALE.lines.map(([item,qty,rate])=>({item,qty,rate})),UIN_PARTY.st);
+    b2b.push({v:UIN_SALE,p:UIN_PARTY,inv,uin:true});
+    UIN_SALE.lines.forEach(([item,qty,rate])=>{const it=ITEM[item];const t=tab.b2b.rows[it.hsn+'/'+it.gst]||(tab.b2b.rows[it.hsn+'/'+it.gst]={hsn:it.hsn,rate:it.gst,qty:0,taxable:0});t.qty+=qty;t.taxable+=qty*rate})}
   const sum=(arr,f)=>arr.reduce((s,x)=>s+f(x),0);
   const sections=[
     {id:'b2b',name:'4A B2B invoices',docs:b2b.length,taxable:sum(b2b,x=>x.inv.taxable),tax:sum(b2b,x=>x.inv.cgst+x.inv.sgst+x.inv.igst),bucket:'Ready'},
@@ -1293,7 +1316,7 @@ function gstr1(){
     {id:'b2cs',name:'7 B2C others',docs:Object.keys(b2cs).length,taxable:sum(Object.values(b2cs),x=>x.taxable),tax:sum(Object.values(b2cs),x=>x.tax),bucket:'Ready'},
     {id:'cdnr',name:'9B Credit and debit notes',docs:0,taxable:0,tax:0,bucket:'Not relevant'},
     ...['b2b','b2c'].map(k=>{const t=tab[k],rows=Object.values(t.rows);return {id:'hsn-'+k,name:`12 HSN summary, ${k.toUpperCase()} supplies`,docs:rows.length,taxable:sum(rows,x=>x.taxable),tax:null,bucket:t.needs.length?'Needs correction':rows.length?'Ready':'Not relevant',needs:t.needs}}),
-    {id:'doc',name:'13 Documents issued',docs:NOV_SALES().length,taxable:null,tax:null,bucket:'Ready'}];
+    {id:'doc',name:'13 Documents issued',docs:NOV_SALES().length+(withUin?1:0),taxable:null,tax:null,bucket:'Ready'}];
   return {b2b,b2cs:Object.values(b2cs),hsn:Object.values(hsn),needs,sections}; }
 
 /* 2B records for November (as downloaded). action = user's IMS action; null = no action yet */
@@ -4152,6 +4175,13 @@ function unpaidScreen(st){
    <p class="meta" style="padding:10px 16px">3 bills with credit were paid in full within 180 days. ${due?'2 bills are due for reversal.':'Nothing is due for reversal yet.'} ${prov('books','bill references')}</p></div>
    ${late?unpaidReavail():''}<div class="card pad"><h2>The 180-day rule</h2><ul class="t2" style="padding-left:18px;margin:0;display:grid;gap:6px"><li>Credit on a bill not paid within 180 days of the supplier's invoice is reversed, in proportion to the amount not paid, in the return right after (s.16(2), Rule 37).</li><li>The 180th day is shown counting from the day after the invoice; a payment on that day, or a count that changes the return, is not worked out.</li><li>Bills under reverse charge are outside the rule.</li><li>Credit on these bills can be taken until 30 Nov 2027, or the annual return for 2026-27 if furnished earlier (s.16(4)).</li><li>Paying later gives the credit back (Rule 37(2)); the rule names no return for it, so the earliest return that can carry it is shown, and a later one is not ruled out.</li></ul></div>`;
 }
+/* Table 4A's rows for the UIN holder: the form's Table 4 is "Taxable outward supplies made to registered persons (including UIN-holders)" with a
+   "GSTIN/UIN" column (GSTR-1 form, taxindiaonline.com/RC2/pdfnoti/gst/gst_forms/2017/GSTR-01-u.pdf, read 2026-12-20); GSTN's advisory on Table 12
+   (tutorial.gst.gov.in/downloads/news/updated_advisory_hsn_table12_25042025.pdf, read 2026-12-20) checks the 12 B2B tab against Tables 4A, 4B, ... */
+function uinRows(g){const r=g.b2b.find(x=>x.uin);const inv=r.inv;
+  return `<div class="card pad" style="margin-bottom:14px"><h2>4A, supply to a UIN holder</h2><table class="t"><thead><tr><th>GSTIN/UIN</th><th>Recipient</th><th>Invoice</th><th class="num">Taxable</th><th class="num">CGST</th><th class="num">SGST</th><th class="num">Value</th></tr></thead><tbody>
+   <tr><td>${r.p.uin} ${badge('UIN','b-n')}</td><td>${esc(r.p.name)}</td><td>${r.v.id} · ${fmtDate(r.v.date)}</td><td class="num">${inr(inv.taxable)}</td><td class="num">${inr(inv.cgst)}</td><td class="num">${inr(inv.sgst)}</td><td class="num">${inr(inv.total)}</td></tr></tbody></table>
+   <p class="meta" style="margin-top:8px">A UIN holder is not a registered person, but the return's table 4 holds supplies to it under its UIN. Its HSN row is in the 12 B2B tab. A credit note to a UIN holder is not worked out; the sources read do not say which table takes it.</p></div>`}
 SCREENS.gst={title:'GST returns',default:'gstr1',
  render(st){if(st.startsWith('cmp08'))return cmp08Screen(st);if(st.startsWith('unpaid'))return unpaidScreen(st);
   /* gstr1-quarterly (round s39): a quarterly (QRMP) filer. The GST portal's QRMP FAQ
@@ -4163,13 +4193,13 @@ SCREENS.gst={title:'GST returns',default:'gstr1',
   const head=phead([['Home',hashFor('home')],['GST returns']],'GST returns',`${CO.gstin} · Maharashtra · ${per} · ${quarterly?'quarterly':'monthly'}${st.startsWith('gstr1')&&!quarterly?' · due 11 Dec 2026':''}`,
    `<button class="btn" data-cmd="period">${ic('cal')}${per} ${kb('Alt+F2')}</button><button class="btn" data-cmd="export">${ic('upload')}Export JSON ${kb('Ctrl+E')}</button>`)+gstTabs(st);
   if(st.endsWith('not-loaded')||st.endsWith('unsupported')||st.endsWith('failed')) return head+gstNotReady(st);
-  if(st==='gstr1'||st==='gstr1-correction'){const g=gstr1();const short=g.sections.find(s=>s.id.startsWith('hsn')&&s.bucket==='Needs correction')||{id:'',name:'',needs:[]};
+  if(st==='gstr1'||st==='gstr1-correction'||st==='gstr1-uin'){const uinSt=st==='gstr1-uin';const g=gstr1(uinSt);const short=g.sections.find(s=>s.id.startsWith('hsn')&&s.bucket==='Needs correction')||{id:'',name:'',needs:[]};
    const rows=g.sections.map((s,i)=>`<tr data-row="${s.id}" class="${(st==='gstr1-correction'?s.id===short.id:i===0)?'sel':''}" ${s.id.startsWith('hsn')&&s.bucket==='Needs correction'?`data-go="${hashFor('gst','gstr1-correction')}"`:''}><td>${esc(s.name)}</td><td class="num">${s.docs}</td><td class="num">${money(s.taxable)}</td><td class="num">${money(s.tax)}</td><td>${badge(s.bucket,BUCKET[s.bucket])}</td></tr>`).join('');
    const cnt=b=>g.sections.filter(s=>s.bucket===b).length;
    return head+`<div class="grid g4" style="margin-bottom:12px">${['Ready','Not relevant','Mismatch','Needs correction'].map(b=>`<div class="kpi"><div class="lbl">${b}</div><div class="fig">${cnt(b)}</div><div class="foot">sections</div></div>`).join('')}</div>
     <div class="grid g-main"><div class="card"><table class="t" id="g1"><thead><tr><th>Section</th><th class="num">Records</th><th class="num">Taxable</th><th class="num">Tax</th><th>Status</th></tr></thead><tbody>${rows}</tbody></table>
-     <p class="meta" style="padding:10px 16px">Built from posted sales vouchers by the GST engine. Taxable value agrees with GSTR-3B table 3.1(a): ${inr(g.sections[0].taxable+g.sections[2].taxable)}.</p></div>
-    <div>${st==='gstr1-correction'?`<div class="card pad"><h2>${ic('alert')} ${esc(short.name.replace(/^12 /,''))} needs correction</h2>${short.needs.map(n=>`<p>${esc(n.item.name)} has no HSN code. It is used on ${n.v.id} (${fmtDate(n.v.date)}).</p>`).join('')}
+     <p class="meta" style="padding:10px 16px">Built from posted sales vouchers by the GST engine.${uinSt?'':` Taxable value agrees with GSTR-3B table 3.1(a): ${inr(g.sections[0].taxable+g.sections[2].taxable)}.`}</p></div>
+    <div>${uinSt?uinRows(g):''}${st==='gstr1-correction'?`<div class="card pad"><h2>${ic('alert')} ${esc(short.name.replace(/^12 /,''))} needs correction</h2>${short.needs.map(n=>`<p>${esc(n.item.name)} has no HSN code. It is used on ${n.v.id} (${fmtDate(n.v.date)}).</p>`).join('')}
       <p class="t2">The HSN table cannot be complete without it, so the export marks this section as held back. Nothing is guessed.</p><div class="actions" style="margin-top:10px"><button class="btn primary" data-go="${hashFor('masters','items')}">Fix the item master ${kb('Enter')}</button></div></div>`
      :`<div class="card pad"><h2>What happens next</h2><ul class="t2" style="padding-left:18px;margin:0;display:grid;gap:6px"><li>Fix anything marked Needs correction or Mismatch.</li><li>${kb('Ctrl+E')} exports the JSON for the portal's offline tool.</li><li>Upload and file on the GST portal yourself. Ledgerly v1 does not file.</li><li>Mark the month filed here; that locks the period's GST data.</li></ul></div>`}</div></div>`;}
   if(st.startsWith('gstr3b-payment'))return head+gstr3bPayment(st);
@@ -4426,6 +4456,17 @@ SCREENS.masters={title:'Masters',default:'ledgers',
     <div class="fld"><label>Registration</label><input value="Overseas"></div><div class="fld"><label>GSTIN</label><input value=""></div><div class="fld"><label>State</label><input value="From the GSTIN"></div><div class="fld"><label for="ml-country">Country</label><input id="ml-country" value="${esc(L.country)}"></div>
     <div class="fld span2"><label>Address</label><input value="${esc(L.street)}"></div><div class="fld span2"><label>City</label><input value="${esc(L.city)}"></div></div>
     <div class="vfoot"><div class="meta">The country is picked from the list of the e-invoice system's country codes; the export e-invoice sends its code.</div></div></div>`}
+  /* Round s74: a UIN holder's party ledger. The product's party ledger has one "GSTIN/UIN" field; Ledgerly keeps a UIN apart from a GSTIN, so the
+     form shows a UIN field in place of the GSTIN when the registration is UIN holder. The layout is checked here (its last character is not checked);
+     the state is read from the UIN's first two digits. */
+  if(st==='uin-party'||st==='uin-error'){const bad=st==='uin-error';const uv=bad?BAD_UIN:UIN_PARTY.uin;const u=uinCheck(uv);
+   return head+`<div class="card vsheet" style="max-width:880px"><div class="vhead">
+    <div class="fld span2"><label>Name</label><input value="${esc(UIN_PARTY.name)}"></div><div class="fld"><label>Under</label><input value="Sundry debtors"></div><div class="fld"><label>Balance</label><div class="ro">${inr(0)}</div></div>
+    <div class="fld"><label>Registration</label><input value="UIN holder"></div>
+    <div class="fld span2"><label for="ml-uin">UIN</label><input id="ml-uin" class="${u.ok?'':'invalid'}" value="${uv}" aria-invalid="${!u.ok}" aria-describedby="ml-uin-m">${u.ok?`<span class="hint" id="ml-uin-m">${badge('UIN layout OK','b-ok','check')} state ${u.state} ${u.stateName}</span>`:`<span class="err" id="ml-uin-m" role="alert">${ic('x')}${esc(u.reason)}</span>`}</div>
+    <div class="fld"><label>State</label><div class="ro">${u.ok?`${u.state} ${u.stateName} (from UIN)`:'<span class="t2">Waiting for a valid UIN</span>'}</div></div>
+    <div class="fld span2"><label>Address</label><input value="Bandra Kurla Complex"></div><div class="fld"><label>PIN code</label><input value="400051"></div></div>
+    <div class="vfoot"><div class="meta">The UIN's layout is checked on this computer. Its last character is not checked, so a mistyped digit may not be caught. Ledgerly does not look the UIN up online.</div><div class="actions" style="justify-content:flex-end"><button class="btn" data-go="${hashFor('masters','ledgers')}">Cancel ${kb('Esc')}</button><button class="btn primary" ${u.ok?'':'disabled'}>${ic('save')}Save ${kb('Ctrl+A')}</button></div></div></div>`}
   /* A service bought under reverse charge (help.tallysolutions.com/gst-reverse-charge-mechanism/, read 2026-11-29): the
      ledger's GST details carry "Applicable for Reverse Charge", and a purchase through it is marked. GTA by road is SAC 996791
      at 5%, notified under 13/2017-CT(R) sl.1 (the bundled RCM pack). */
@@ -4510,6 +4551,7 @@ SCREENS.masters={title:'Masters',default:'ledgers',
  },
  mount(st){const f=$('#mf');if(f)f.addEventListener('input',()=>{const q=f.value.toLowerCase();$$('#ml tr[data-row]').forEach(r=>r.style.display=r.dataset.q.includes(q)?'':'none')});
   if(st==='gstin-error'){const g=$('#cl-gstin');g&&g.focus()}
+  if(st==='uin-party'||st==='uin-error'){const g=$('#ml-uin');g&&g.focus()}
   if(st==='party-price-level'){const g=$('#ml-level');g&&g.focus()}
   if(st==='voucher-type-alter'){const g=$('#ml-pas');g&&g.focus()}
   if(st==='voucher-type-create'){const g=$('#ml-vt-name');g&&g.focus()}
@@ -4524,11 +4566,13 @@ SCREENS.masters={title:'Masters',default:'ledgers',
   if(st==='voucher-type-manual'&&k==='Ctrl+A'){go(hashFor('masters','ledgers'));toast('Voucher type Payment altered.');return true}
   if(st==='create-ledger'&&k==='Ctrl+A'){go(hashFor('masters','ledgers'));toast('Ledger Jadhav Irrigation Services created.');return true}
   if(st==='gstin-error'&&k==='Ctrl+A'){toast('Cannot save: the GSTIN check character is wrong.');return true}
+  if(st==='uin-error'&&k==='Ctrl+A'){toast('Cannot save: the UIN layout is wrong.');return true}
+  if(st==='uin-party'&&k==='Ctrl+A'){go(hashFor('masters','ledgers'));toast('Ledger Consulate of Fictia, Mumbai created.');return true}
   if(!isTyping()&&!['ledgers','items'].includes(st))return false;
   if(isTyping()&&k==='ArrowDown'){document.activeElement.blur();listMove('#ml',0);return true}
   return listKeys('#ml',k)},
  back(st){return ['ledgers'].includes(st)?hashFor('home'):hashFor('masters','ledgers')},
- keys(st){return st==='voucher-type-alter'||st==='voucher-type-create'||st==='voucher-type-manual'?[['','Voucher type'],['Enter','Next field'],['Ctrl+A','Save'],['Esc','Back']]:st==='item-standard-price'?[['','Stock item'],['Enter','Next field'],['Ctrl+A','Save'],['Esc','Back']]:['create-ledger','gstin-error','ledger-detail','party-price-level','export-sales-ledger','deemed-export-sales-ledger','overseas-party','rcm-service-ledger'].includes(st)?[['','Ledger'],['Enter','Next field'],['Ctrl+A','Save'],['Esc','Back']]:st==='suggested-ledger'?[['','Suggested ledger'],['Ctrl+A','Create'],['Enter','Edit'],['Alt+D','Reject'],['Esc','Back']]:[['','Masters'],['J / K','Move'],['Enter','Open'],['Alt+C','Create'],['Ctrl+Enter','Alter'],['Esc','Back']]}
+ keys(st){return st==='voucher-type-alter'||st==='voucher-type-create'||st==='voucher-type-manual'?[['','Voucher type'],['Enter','Next field'],['Ctrl+A','Save'],['Esc','Back']]:st==='item-standard-price'?[['','Stock item'],['Enter','Next field'],['Ctrl+A','Save'],['Esc','Back']]:['create-ledger','gstin-error','uin-party','uin-error','ledger-detail','party-price-level','export-sales-ledger','deemed-export-sales-ledger','overseas-party','rcm-service-ledger'].includes(st)?[['','Ledger'],['Enter','Next field'],['Ctrl+A','Save'],['Esc','Back']]:st==='suggested-ledger'?[['','Suggested ledger'],['Ctrl+A','Create'],['Enter','Edit'],['Alt+D','Reject'],['Esc','Back']]:[['','Masters'],['J / K','Move'],['Enter','Open'],['Alt+C','Create'],['Ctrl+Enter','Alter'],['Esc','Back']]}
 };
 
 /* ---------- keyboard map ---------- */
@@ -4905,11 +4949,37 @@ function rcmItemPurchase(){
      <div class="note warn" role="alert" style="margin-top:8px">Not supported yet: a voucher marked as reverse charge (the voucher is marked reverse charge but the rule pack says it is not: no notified class of the rule pack matches the HSN/SAC of its lines; check the supplier, the HSN/SAC and the rule pack, or clear the mark)</div></div></div>
   </div>`;
 }
+/* Round s75: a purchase from a supplier that charges no tax. CGST Act s.10(4): a composition taxpayer "shall not collect any tax
+   from the recipient on supplies made by him" (read 2026-12-20, cbic-gst.gov.in); an unregistered supplier cannot charge tax. The
+   engine gives nil tax and no input credit, and the screen says why. Hand check: Purchases 10,000.00 from Deccan Roadways
+   (unregistered, Maharashtra 27; the ledger is in no reverse-charge class): taxable value 10,000.00, no tax row, round off 0.00,
+   invoice total 10,000.00, eligible credit 0.00. */
+function noTaxPurchase(){
+  const taxable=R(10000);
+  return `${phead([['Home',hashFor('home')],['Purchase']],`Purchase <span class="t2" style="font-weight:500">PB/0145</span>`,'Accounting invoice · ledgers under Particulars; GST is worked out as you type',
+    `<button class="btn primary" data-cmd="save">${ic('save')}Save ${kb('Ctrl+A')}</button>`)}
+  ${vsheetOpen(`<div class="fld span2"><label>Supplier</label><div class="ro">Deccan Roadways</div></div>
+    <div class="fld"><label>Supplier bill no.</label><div class="ro">DR/0460</div></div>
+    <div class="fld"><label>Bill date</label><div class="ro">18 Nov 2026</div></div>
+    <div class="fld"><label>Place of supply</label><div class="ro">27 Maharashtra</div></div>
+    <div class="fld"><label>Date ${kb('F2')}</label><div class="ro">21 Nov 2026</div></div>`)}
+   <table class="lines"><thead><tr><th class="n">#</th><th>Particulars</th><th style="width:170px" class="num">Amount</th><th style="width:60px" class="num">GST</th></tr></thead><tbody>
+    <tr><td class="n">1</td><td>Purchases</td><td class="num">10000</td><td class="num"></td></tr></tbody></table>
+   <div class="vfoot"><div class="stack"><div class="fld"><label>Narration</label><input id="p-narr" value="Office stationery from the local shop"></div>
+     <div class="meta">Each line is checked when you leave it. Save waits until every line is complete.</div></div>
+    <div><div class="taxbox"><div class="taxrow"><span class="lab">Taxable value</span><span class="num">${inr(taxable)}</span></div>
+     <div class="taxrow"><span class="lab">Round off</span><span class="num">${inr(0)}</span></div>
+     <div class="taxrow tot"><span class="lab">Invoice total ${prov('eng','engine')}</span><span class="num">${inr(taxable)}</span></div></div>
+     <div class="meta" style="margin-top:6px">No tax: the supplier is not registered and cannot charge GST ${prov('eng','engine')}</div>
+     <div class="meta" style="margin-top:6px">Input credit eligible before the 2B match ${prov('eng','engine')} <b>${inr(0)}</b></div></div></div>
+  </div>`;
+}
 const PURCH_LINES = [['hdpe32',10,R(2050)],['bv50',100,R(228.4)]];
 SCREENS.purchase = {title:'Purchase',default:'default',
  render(st){
   if(st==='reverse-charge-item')return rcmItemPurchase();
   if(st==='no-gst')return plainInvoiceSheet('purchase');
+  if(st==='no-tax-supplier')return noTaxPurchase();
   if(st.startsWith('reverse-charge'))return rcmPurchase(st==='reverse-charge'||st==='reverse-charge-f12-yes',st==='reverse-charge-f12-yes'?'yes':st==='reverse-charge-f12-no'?'no':'');
   const bad = st==='validation-error';
   const lines = bad ? [['hdpe32',null,R(2050)],[null,50,R(228.4),'Brass elbow 25 mm']] : PURCH_LINES;

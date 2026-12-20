@@ -2058,6 +2058,27 @@
    "description": "A party ledger registered as Overseas: no GSTIN, the address, and the country picked from the e-invoice system's country list, whose code the export e-invoice sends."
   },
   {
+   "id": "masters.uin-party",
+   "kind": "happy",
+   "hash": "screen=masters&state=uin-party",
+   "title": "Masters, a UIN holder",
+   "description": "A party ledger registered as a UIN holder (a UN body, an embassy): the UIN field takes the place of the GSTIN, its layout is checked on this computer and its first two digits name the state. Its last character is not checked."
+  },
+  {
+   "id": "masters.uin-error",
+   "kind": "validation-error",
+   "hash": "screen=masters&state=uin-error",
+   "title": "Masters, UIN invalid",
+   "description": "A UIN of 14 characters: the error says how many a UIN has, and Save is disabled until the layout is right."
+  },
+  {
+   "id": "gst.gstr1-uin",
+   "kind": "happy",
+   "hash": "screen=gst&state=gstr1-uin",
+   "title": "GSTR-1, a sale to a UIN holder",
+   "description": "A sale to a UIN holder is a row of table 4A under its UIN, and its HSN row is in the 12 B2B tab. A credit note to a UIN holder is not worked out."
+  },
+  {
    "id": "masters.rcm-service-ledger",
    "kind": "happy",
    "hash": "screen=masters&state=rcm-service-ledger",
@@ -2910,6 +2931,13 @@
    "hash": "screen=purchase&state=reverse-charge-f12-no",
    "title": "Purchase, reverse charge cleared with F12",
    "description": "The GTA freight bill with the mark cleared by F12 (No, set for this purchase): no supply date is asked, and the engine refuses the tax of an untaxed bill from an unregistered supplier that may be under reverse charge."
+  },
+  {
+   "id": "purchase.no-tax-supplier",
+   "kind": "happy",
+   "hash": "screen=purchase&state=no-tax-supplier",
+   "title": "Purchase from a supplier that charges no tax",
+   "description": "A bill from an unregistered supplier (a composition supplier's bill of supply reads the same): no tax rows, a line that says why, no input credit, and Save works. The engine does not guess reverse charge: a bill whose ledger falls in a notified class is still refused, as in purchase.reverse-charge-f12-no."
   },
   {
    "id": "credit-note.default",

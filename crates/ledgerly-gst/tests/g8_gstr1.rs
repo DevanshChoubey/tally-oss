@@ -25,7 +25,7 @@ use std::path::PathBuf;
 
 use ledgerly_core::{
     CompanyId, Decimal, GroupId, Gstin, Hsn, LedgerId, Outcome, Paise, Period, Qty, Rate,
-    SignedAmount, StateCode, StockItemId, UnitId, VoucherId, VoucherTypeId,
+    SignedAmount, StateCode, StockItemId, Uin, UnitId, VoucherId, VoucherTypeId,
 };
 use ledgerly_gst::GstError;
 use ledgerly_gst::gstr1::{Bucket, BucketedVoucher, HsnSplit, build_gstr1, build_gstr1_hsn_split};
@@ -157,6 +157,7 @@ fn party_ledger(
             state: Some(state(code)),
             address: Address::default(),
             price_level: None,
+            uin: None,
         }),
         bank: None,
         tax: None,
@@ -1390,4 +1391,153 @@ fn a_note_whose_original_invoice_is_itself_not_placed_needs_correction() {
     let (r, buckets) = build(&b, &full_pack());
     assert_needs_correction(&buckets, 2, "original invoice `INV-1` is not in");
     assert_eq!(r.cdnur, [] as [ledgerly_gst_formats::gstr1::CdnurNote; 0]);
+}
+
+// ---------------------------------------------------------------------------------------------
+// S74: a supply to a UIN holder (a UN body, an embassy)
+//
+// Sources, read 2026-12-20:
+// * the GSTR-1 form (https://taxindiaonline.com/RC2/pdfnoti/gst/gst_forms/2017/GSTR-01-u.pdf):
+//   Table 4 is "Taxable outward supplies made to registered persons (including UIN-holders)",
+//   its first column "GSTIN/UIN";
+// * GSTN advisory "Reporting of HSN codes in Table 12 of GSTR-1/1A" (link above): the Table 12
+//   B2B tab is checked against Tables 4A, 4B, 6B, ..., so a supply reported in Table 4A has its
+//   HSN row in the B2B tab;
+// * GSTN's registration FAQ (https://cbic-gst.gov.in/pdf/faq-manual/faqs-registration-part2.pdf,
+//   section 2.2 MF-15): a UIN is `22YYAAA99999UN*` (see `ledgerly_core::Uin`). The UINs below are made up to that layout.
+
+const UIN_WITH_NUMBER: LedgerId = LedgerId(40);
+const UIN_WITHOUT_NUMBER: LedgerId = LedgerId(41);
+const UIN_AND_GSTIN: LedgerId = LedgerId(42);
+/// Made up: state 29 (Karnataka), year 24, country code XYZ, serial 00123.
+const INTRA_UIN: &str = "2924XYZ00123UNY";
+/// Made up: state 07 (Delhi), year 24, country code XYZ, serial 00124.
+const INTER_UIN: &str = "0724XYZ00124UN2";
+
+fn uin_holder(id: LedgerId, uin: Option<&str>, gstin_text: Option<&str>, code: u8) -> Ledger {
+    let mut l = party_ledger(id, RegistrationType::Uin, gstin_text, code);
+    if let Some(p) = l.party.as_mut() {
+        p.uin = uin.map(|u| Uin::parse(u).unwrap());
+    }
+    l
+}
+
+fn uin_books(vouchers: Vec<Voucher>, number: &str) -> Books {
+    let mut b = books(vouchers);
+    b.masters.ledgers.insert(
+        UIN_WITH_NUMBER,
+        uin_holder(UIN_WITH_NUMBER, Some(number), None, KARNATAKA),
+    );
+    b.masters.ledgers.insert(
+        UIN_WITHOUT_NUMBER,
+        uin_holder(UIN_WITHOUT_NUMBER, None, None, KARNATAKA),
+    );
+    b.masters.ledgers.insert(
+        UIN_AND_GSTIN,
+        uin_holder(UIN_AND_GSTIN, Some(number), Some(BUYER_GSTIN), KARNATAKA),
+    );
+    b
+}
+
+#[test]
+fn an_intra_state_sale_to_a_uin_holder_is_a_b2b_row_under_its_uin() {
+    // provenance: derived. Table 4 holds supplies to "registered persons (including
+    // UIN-holders)" under "GSTIN/UIN". 1,000,000 paise at 18 percent within Karnataka: CGST
+    // 90,000 + SGST 90,000, value 1,180,000. The HSN row is in the B2B tab (advisory above).
+    let b = uin_books(
+        vec![sale(1, "INV-1", UIN_WITH_NUMBER, KARNATAKA, &[1_000_000])],
+        INTRA_UIN,
+    );
+    let (r, buckets) = build(&b, &full_pack());
+    assert_eq!(bucket_of(&buckets, 1).bucket, Bucket::Ready);
+    assert_eq!(r.b2b.len(), 1);
+    let party = r.b2b.first().unwrap();
+    assert_eq!(party.ctin.as_str(), INTRA_UIN);
+    assert_ne!(party.ctin, gstin(BUYER_GSTIN));
+    let inv = party.invoices.first().unwrap();
+    assert_eq!(inv.value, paise(1_180_000));
+    assert_eq!(inv.inv_type, B2bInvoiceType::Regular);
+    assert_eq!(
+        inv.items.first().unwrap().tax,
+        ItemTax::CgstSgst {
+            cgst: paise(90_000),
+            sgst: paise(90_000)
+        }
+    );
+    assert!(r.b2cl.is_empty() && r.b2cs.is_empty());
+    let Outcome::Value(s) = split(&b, january()) else {
+        panic!("unexpected Unsupported")
+    };
+    assert_eq!(s.b2b.len(), 1);
+    assert_eq!(s.b2c.len(), 0);
+    assert_eq!(s.b2b.first().unwrap().taxable, paise(1_000_000));
+}
+
+#[test]
+fn an_inter_state_sale_to_a_uin_holder_is_igst_and_its_json_carries_the_uin_as_ctin() {
+    // provenance: derived. 1,000,000 paise at 18 percent to Delhi: IGST 180,000, value
+    // 1,180,000, place of supply 07. The "GSTIN/UIN" column of Table 4 is the `ctin` of the
+    // B2B JSON; the key names are the repository's recalled offline-tool layout (not checked
+    // against a GSTN sample), so only the `ctin` pair is asserted here.
+    let b = uin_books(
+        vec![sale(1, "INV-1", UIN_WITH_NUMBER, 7, &[1_000_000])],
+        INTER_UIN,
+    );
+    let (r, buckets) = build(&b, &full_pack());
+    assert_eq!(bucket_of(&buckets, 1).bucket, Bucket::Ready);
+    let inv = r.b2b.first().unwrap().invoices.first().unwrap();
+    assert_eq!(inv.value, paise(1_180_000));
+    assert_eq!(inv.pos, state(7));
+    assert_eq!(
+        inv.items.first().unwrap().tax,
+        ItemTax::Igst(paise(180_000))
+    );
+    let json = ledgerly_gst_formats::gstr1::gstr1_to_json(&r).unwrap();
+    assert!(
+        json.contains(r#""b2b":[{"ctin":"0724XYZ00124UN2","inv":["#),
+        "{json}"
+    );
+}
+
+#[test]
+fn a_sale_to_a_uin_holder_with_no_uin_is_refused_naming_the_party() {
+    // provenance: derived (rule "never a wrong number"): the B2B row needs the number, and the
+    // ledger holds none.
+    let b = uin_books(
+        vec![sale(
+            1,
+            "INV-1",
+            UIN_WITHOUT_NUMBER,
+            KARNATAKA,
+            &[1_000_000],
+        )],
+        INTRA_UIN,
+    );
+    let (r, buckets) = build(&b, &full_pack());
+    assert_needs_correction(&buckets, 1, "Party 41");
+    assert_needs_correction(&buckets, 1, "UIN");
+    assert_eq!(r.b2b, Vec::<ledgerly_gst_formats::gstr1::B2bParty>::new());
+}
+
+#[test]
+fn a_uin_holder_that_also_carries_a_gstin_is_refused() {
+    // provenance: derived: a party has a GSTIN or a UIN, never both; nothing is picked.
+    let b = uin_books(
+        vec![sale(1, "INV-1", UIN_AND_GSTIN, KARNATAKA, &[1_000_000])],
+        INTRA_UIN,
+    );
+    let (r, buckets) = build(&b, &full_pack());
+    assert_needs_correction(&buckets, 1, "Party 42");
+    assert_eq!(r.b2b, Vec::<ledgerly_gst_formats::gstr1::B2bParty>::new());
+}
+
+#[test]
+fn a_credit_note_to_a_uin_holder_is_refused() {
+    // provenance: derived: no source read says which table takes a note to a UIN holder.
+    let mut note = voucher(2, CREDIT_NOTE, "CN-1", UIN_WITH_NUMBER, KARNATAKA);
+    note.inventory_lines = vec![inv_line(100_000)].into();
+    let b = uin_books(vec![note], INTRA_UIN);
+    let (r, buckets) = build(&b, &full_pack());
+    assert_needs_correction(&buckets, 2, "UIN holder");
+    assert!(r.cdnr.is_empty() && r.b2b.is_empty());
 }

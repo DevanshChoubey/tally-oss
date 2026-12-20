@@ -11,7 +11,7 @@ use std::str::FromStr;
 use ledgerly_core::{
     CostCategoryId, CostCentreId, Decimal, DrCr, FinancialYear, GodownId, GroupId, Gstin, Hsn,
     Outcome, Paise, Pan, Rate, RoundingRule, SignedAmount, StateCode, StockGroupId, StockItemId,
-    UnitId, VoucherTypeId, round_rupees_to_paise,
+    Uin, UnitId, VoucherTypeId, round_rupees_to_paise,
 };
 use ledgerly_model::{
     Address, BankDetails, BillWiseConfig, Books, CostCategory, CostCentre, Features, Godown, Group,
@@ -56,6 +56,9 @@ pub struct PartyDraft {
     pub registration: RegistrationType,
     /// GSTIN text.
     pub gstin: String,
+    /// UIN text of a UIN holder (round s74); shown, and read, only when the registration is
+    /// [`RegistrationType::Uin`].
+    pub uin: String,
     /// PAN text.
     pub pan: String,
     /// State; taken from the GSTIN when left empty.
@@ -76,6 +79,7 @@ impl Default for PartyDraft {
         PartyDraft {
             registration: RegistrationType::Regular,
             gstin: String::new(),
+            uin: String::new(),
             pan: String::new(),
             state: None,
             address_lines: String::new(),
@@ -819,6 +823,7 @@ fn ledger_draft(l: &Ledger) -> LedgerDraft {
         party: l.party.as_ref().map(|p| PartyDraft {
             registration: p.registration,
             gstin: p.gstin.as_ref().map_or_default(|g| g.as_str().to_owned()),
+            uin: p.uin.as_ref().map_or_default(|u| u.as_str().to_owned()),
             pan: p.pan.as_ref().map_or_default(|g| g.as_str().to_owned()),
             state: p.state,
             address_lines: p.address.lines.join("\n"),
@@ -952,13 +957,22 @@ fn build_bill_wise(
 
 fn build_party(p: &PartyDraft) -> Result<PartyDetails, MasterError> {
     let gstin_text = p.gstin.trim();
-    let gstin = if gstin_text.is_empty() {
+    let uin_text = p.uin.trim();
+    // A UIN holder has a UIN and no GSTIN; the form shows one field of the two, so the other is
+    // read as empty and a stale entry typed before the registration type changed is dropped.
+    let is_uin_holder = p.registration == RegistrationType::Uin;
+    let gstin = if gstin_text.is_empty() || is_uin_holder {
         None
     } else {
         Some(
             Gstin::parse(gstin_text)
                 .map_err(|e| invalid("GSTIN", super::view::gstin_message(&e)))?,
         )
+    };
+    let uin = if is_uin_holder && !uin_text.is_empty() {
+        Some(Uin::parse(uin_text).map_err(|e| invalid("UIN", e.to_string()))?)
+    } else {
+        None
     };
     match p.registration {
         RegistrationType::Regular | RegistrationType::Composition | RegistrationType::Sez => {
@@ -974,15 +988,20 @@ fn build_party(p: &PartyDraft) -> Result<PartyDetails, MasterError> {
             }
         }
         RegistrationType::Uin => {
-            return Err(unsupported(
-                "UIN registrations",
-                "a UIN is not shaped like a GSTIN and its format is not sourced yet",
-            ));
+            if uin.is_none() {
+                return Err(unsupported(
+                    "a UIN holder without its UIN",
+                    "type the UIN of the UN body, embassy or other notified person; without it no sale to it can be reported",
+                ));
+            }
         }
     }
-    let from_gstin = gstin.as_ref().and_then(Gstin::state);
+    let from_gstin = gstin
+        .as_ref()
+        .and_then(Gstin::state)
+        .or_else(|| uin.as_ref().and_then(Uin::state));
     let state = match (p.state, from_gstin) {
-        (Some(s), Some(g)) if s != g => {
+        (Some(s), Some(g)) if s != g && gstin.is_some() => {
             return Err(invalid(
                 "State",
                 "the state does not match the first two digits of the GSTIN",
@@ -1019,6 +1038,7 @@ fn build_party(p: &PartyDraft) -> Result<PartyDetails, MasterError> {
         price_level: Some(p.price_level.trim())
             .filter(|l| !l.is_empty())
             .map(str::to_owned),
+        uin,
     })
 }
 

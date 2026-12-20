@@ -441,6 +441,46 @@ pub(crate) fn unmarked_class_match(
     ))
 }
 
+/// Whether the voucher posts tax: a CGST, SGST, UTGST or IGST line with a non-zero amount.
+/// `Unsupported` for a cess ledger line.
+///
+/// # Errors
+/// As [`reverse_charge`].
+pub(crate) fn posts_tax(v: &Voucher, masters: &Masters) -> Result<Outcome<bool>, GstError> {
+    let charged = supported!(charged_tax(v, masters)?);
+    Ok(Outcome::Value(charged.any))
+}
+
+/// For a purchase that posts no tax, from a supplier that charges none (a composition or an
+/// unregistered one): the id of the notified class its taxable lines match, so that the supply may
+/// be under reverse charge (round s75); `None` when it is ruled out. `Unsupported` where it cannot
+/// be told: no class list on the date (a date with no list cannot be told, whatever the pack holds
+/// on other dates), and, for an unregistered supplier, a date on which the original s.9(4) put
+/// every taxable supply by an unregistered supplier on the recipient (the index's
+/// `unregistered_supplier` parameter). A voucher with no taxable line is `None`.
+///
+/// # Errors
+/// As [`reverse_charge`].
+pub(crate) fn untaxed_purchase_class(
+    v: &Voucher,
+    masters: &Masters,
+    rules: &RuleSet,
+    unregistered: bool,
+) -> Result<Outcome<Option<String>>, GstError> {
+    if let Some(id) = supported!(unmarked_class_match(v, masters, rules, true)?) {
+        return Ok(Outcome::Value(Some(id)));
+    }
+    if unregistered {
+        let any_taxable = supported!(collect_bases(v, masters, rules.date())?)
+            .iter()
+            .any(|b| is_taxable(b.taxability));
+        if any_taxable && let Some(reason) = supported!(unregistered_supplier(rules)) {
+            return unsupported("a purchase from an unregistered supplier", reason);
+        }
+    }
+    Ok(Outcome::Value(None))
+}
+
 /// `true` when `pack` lists the reverse-charge classes on some date (round s44).
 pub(crate) fn pack_lists_classes(pack: &crate::pack::RulePack) -> bool {
     pack.entries().iter().any(|e| e.id() == INDEX_ID)

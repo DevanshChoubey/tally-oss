@@ -236,6 +236,7 @@ fn build(
         state: Some(maharashtra()?),
         address: Address::default(),
         price_level: None,
+        uin: None,
     });
     let mut sales = ledger(SALES, "Sales", ReservedGroup::SalesAccounts)?;
     sales.gst = Some(GstClassification {

@@ -159,6 +159,7 @@ fn party_details() -> PartyDetails {
         state: None,
         address: Address::default(),
         price_level: None,
+        uin: None,
     }
 }
 
@@ -172,6 +173,7 @@ fn karnataka_supplier_details() -> PartyDetails {
         state: Some(state(KARNATAKA)),
         address: Address::default(),
         price_level: None,
+        uin: None,
     }
 }
 
@@ -183,6 +185,7 @@ fn unplaced_party_details() -> PartyDetails {
         state: None,
         address: Address::default(),
         price_level: None,
+        uin: None,
     }
 }
 

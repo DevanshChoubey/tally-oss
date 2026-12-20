@@ -64,7 +64,7 @@ use std::str::FromStr;
 
 use ledgerly_core::{
     BatchId, CostCategoryId, CostCentreId, Decimal, DrCr, GodownId, Gstin, Hsn, LedgerId, Paise,
-    Pan, Qty, Rate, StateCode, StockGroupId, StockItemId, TallyRef, UnitId,
+    Pan, Qty, Rate, StateCode, StockGroupId, StockItemId, TallyRef, Uin, UnitId,
 };
 use ledgerly_model::seed_godowns::MAIN_LOCATION;
 use ledgerly_model::{
@@ -1076,6 +1076,36 @@ pub(crate) const PARTY_FIELDS: [&str; 7] = [
     "GSTREGISTRATIONTYPE",
 ];
 
+/// The party's GSTIN or UIN. The field ("GSTIN/UIN") holds a GSTIN, or the UIN of a UN body or
+/// embassy; a number that is not a GSTIN but is a UIN is kept as the party's UIN, never dropped.
+fn party_number(
+    object: &str,
+    extra: &[RawElement],
+) -> Result<(Option<Gstin>, Option<Uin>), MapError> {
+    let Some(t) = extra_text(extra, "PARTYGSTIN") else {
+        return Ok((None, None));
+    };
+    match Gstin::parse(t.trim()) {
+        Ok(g) => Ok((Some(g), None)),
+        Err(e) => match Uin::parse(t.trim()) {
+            Ok(u) => Ok((None, Some(u))),
+            Err(_) => Err(bad(object, "PARTYGSTIN", t, &e.to_string())),
+        },
+    }
+}
+
+/// The party's state by name; a name that is not an Indian state is left out and said so.
+fn party_state(extra: &[RawElement], dropped: &mut Vec<String>) -> Option<StateCode> {
+    let name = extra_text(extra, "LEDSTATENAME").map(clean)?;
+    let found = StateCode::all().find(|s| same(s.name(), &name));
+    if found.is_none() {
+        dropped.push(format!(
+            "state '{name}' is not an Indian state; not imported"
+        ));
+    }
+    found
+}
+
 /// A party's GST and address details, when the ledger carries any. A registration type that is
 /// not one of the documented ones, or a GSTIN with no registration type, leaves the details out
 /// and says so; a GSTIN or PAN that is not valid is refused.
@@ -1087,34 +1117,26 @@ pub(crate) fn party_details(
         return Ok((None, Vec::new()));
     }
     let mut dropped = Vec::new();
-    let gstin = match extra_text(extra, "PARTYGSTIN") {
-        None => None,
-        Some(t) => {
-            Some(Gstin::parse(t.trim()).map_err(|e| bad(object, "PARTYGSTIN", t, &e.to_string()))?)
-        }
-    };
+    let (gstin, uin) = party_number(object, extra)?;
     let pan = match extra_text(extra, "INCOMETAXNUMBER") {
         None => None,
         Some(t) => Some(
             Pan::parse(t.trim()).map_err(|e| bad(object, "INCOMETAXNUMBER", t, &e.to_string()))?,
         ),
     };
-    let state = match extra_text(extra, "LEDSTATENAME").map(clean) {
-        None => None,
-        Some(name) => {
-            let found = StateCode::all().find(|s| same(s.name(), &name));
-            if found.is_none() {
-                dropped.push(format!(
-                    "state '{name}' is not an Indian state; not imported"
-                ));
-            }
-            found
-        }
-    };
+    let state = party_state(extra, &mut dropped);
     let registration = match extra_text(extra, "GSTREGISTRATIONTYPE")
         .map(clean)
         .as_deref()
     {
+        _ if uin.is_some() => {
+            dropped.push(
+                "the party's number is a UIN, so it is imported as a UIN holder whatever its \
+                 registration type says"
+                    .to_owned(),
+            );
+            Some(RegistrationType::Uin)
+        }
         Some("Regular") => Some(RegistrationType::Regular),
         Some("Composition") => Some(RegistrationType::Composition),
         Some("Regular - SEZ" | "Regular – SEZ") => Some(RegistrationType::Sez),
@@ -1158,6 +1180,7 @@ pub(crate) fn party_details(
                 country: extra_text(extra, "COUNTRYNAME").map_or_else(String::new, clean),
             },
             price_level: None,
+            uin,
         }),
         dropped,
     ))

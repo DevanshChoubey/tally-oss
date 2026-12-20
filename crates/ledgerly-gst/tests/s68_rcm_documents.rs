@@ -81,6 +81,7 @@ fn supplier(registration: RegistrationType, address: Address) -> Ledger {
             state: Some(state(29)),
             address,
             price_level: None,
+            uin: None,
         }),
         ..ledger(SUPPLIER, "Road Transporter")
     }

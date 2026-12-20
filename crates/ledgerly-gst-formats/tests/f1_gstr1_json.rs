@@ -87,7 +87,7 @@ fn b2b_invoice(num: &str, items: Vec<LineItem>, value: Paise) -> B2bInvoice {
 
 fn b2b_party(invoices: Vec<B2bInvoice>) -> B2bParty {
     B2bParty {
-        ctin: Gstin::parse(RECIPIENT).unwrap(),
+        ctin: Gstin::parse(RECIPIENT).unwrap().into(),
         invoices,
     }
 }
@@ -408,7 +408,7 @@ fn gstr1a_b2ba_carries_original_and_amended_invoice() {
         gstin: Gstin::parse(SUPPLIER).unwrap(),
         period: Period::new(date!(2025 - 10 - 01), date!(2025 - 10 - 31)).unwrap(),
         b2ba: vec![B2baParty {
-            ctin: Gstin::parse(RECIPIENT).unwrap(),
+            ctin: Gstin::parse(RECIPIENT).unwrap().into(),
             invoices: vec![B2baInvoice {
                 original_num: "INV/001".to_owned(),
                 original_date: date!(2025 - 10 - 05),

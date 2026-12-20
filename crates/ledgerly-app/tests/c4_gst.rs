@@ -104,6 +104,7 @@ fn buyer(id: LedgerId, name: &str, gstin: &str, place: u8) -> Ledger {
         state: Some(state(place)),
         address: Address::default(),
         price_level: None,
+        uin: None,
     });
     l
 }

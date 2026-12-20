@@ -48,7 +48,7 @@
 use std::collections::BTreeMap;
 
 use ledgerly_core::{Gstin, Outcome, Period};
-use ledgerly_gst_formats::gstr1::{B2bInvoice, B2baInvoice, B2baParty, Gstr1, Gstr1a};
+use ledgerly_gst_formats::gstr1::{B2bInvoice, B2baInvoice, B2baParty, Gstr1, Gstr1a, RecipientId};
 use ledgerly_model::Books;
 
 use crate::GstError;
@@ -56,7 +56,7 @@ use crate::gstr1::{Bucket, build_gstr1};
 use crate::pack::RulePack;
 
 /// A B2B invoice index: recipient and number to the invoice.
-type Index<'a> = BTreeMap<(&'a Gstin, &'a str), &'a B2bInvoice>;
+type Index<'a> = BTreeMap<(&'a RecipientId, &'a str), &'a B2bInvoice>;
 
 /// Builds GSTR-1A for `gstin` and `period`: the B2B invoices of `filed` that the books now state
 /// differently, each as one B2BA entry. `filed` is not changed.

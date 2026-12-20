@@ -132,6 +132,7 @@ fn customer() -> Ledger {
         state: Some(StateCode::new(29).unwrap()),
         address: Address::default(),
         price_level: None,
+        uin: None,
     });
     ledger
 }

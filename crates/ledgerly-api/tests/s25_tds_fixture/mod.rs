@@ -112,6 +112,7 @@ fn party(id: LedgerId, name: &str, group: ReservedGroup, pan: Option<&str>) -> L
         state: Some(state()),
         address: Address::default(),
         price_level: None,
+        uin: None,
     });
     l
 }

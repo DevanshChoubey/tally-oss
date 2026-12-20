@@ -107,12 +107,12 @@ use std::collections::BTreeMap;
 
 use ledgerly_core::{
     Date, Decimal, Gstin, Hsn, MoneyError, Outcome, Paise, Period, Qty, Rate, RoundingRule,
-    StateCode, Unsupported, VoucherId, round_rupees_to_paise,
+    StateCode, Uin, Unsupported, VoucherId, round_rupees_to_paise,
 };
 use ledgerly_gst_formats::gstr1::{
     B2bInvoice, B2bInvoiceType, B2bParty, B2clGroup, B2clInvoice, B2csKind, B2csRow, CdnrNote,
     CdnrParty, CdnurNote, CdnurType, DocIssue, DocRange, DocType, ExpGroup, ExpInvoice, ExpItem,
-    Gstr1, HsnRow, ItemTax, LineItem, NilRow, NilSupplyKind, NoteKind,
+    Gstr1, HsnRow, ItemTax, LineItem, NilRow, NilSupplyKind, NoteKind, RecipientId,
 };
 use ledgerly_model::{
     BaseVoucherKind, BillRefKind, Books, RegistrationType, TaxLedgerKind, Voucher, VoucherStatus,
@@ -389,6 +389,8 @@ fn stop_unsupported(u: &Unsupported) -> Stop {
 /// The recipient of an outward supply.
 enum Recipient {
     Registered(Gstin),
+    /// A UN body, embassy or other notified person with a UIN: table 4 holds it under "GSTIN/UIN".
+    UinHolder(Uin),
     Unregistered,
     /// A party outside India (Table 6A).
     Overseas,
@@ -398,7 +400,7 @@ impl Recipient {
     /// A registered recipient: Table 8's B2B rows and Table 12's B2B tab.
     fn registered(&self) -> bool {
         match self {
-            Recipient::Registered(_) => true,
+            Recipient::Registered(_) | Recipient::UinHolder(_) => true,
             Recipient::Unregistered | Recipient::Overseas => false,
         }
     }
@@ -584,7 +586,7 @@ struct NilAmounts {
 enum Placement {
     /// No taxable line: the voucher is only in Tables 8, 12 and 13.
     NilOnly,
-    B2b(Gstin, B2bInvoice),
+    B2b(RecipientId, B2bInvoice),
     B2cl(StateCode, B2clInvoice),
     Cdnr(Gstin, CdnrNote),
     /// Table 9B for an unregistered recipient: a note on a B2CL invoice.
@@ -1045,6 +1047,16 @@ fn recipient_of(books: &Books, v: &Voucher) -> Step<Recipient> {
         ))));
     };
     let name = &ledger.name;
+    if let (RegistrationType::Uin, None, Some(uin)) =
+        (details.registration, &details.gstin, &details.uin)
+    {
+        return Ok(Ok(Recipient::UinHolder(uin.clone())));
+    }
+    if details.uin.is_some() && details.registration != RegistrationType::Uin {
+        return Ok(Err(needs(format!(
+            "party `{name}` carries a UIN but is not marked as a UIN holder; fix one of them"
+        ))));
+    }
     Ok(match (details.registration, &details.gstin) {
         (RegistrationType::Regular | RegistrationType::Composition, Some(g)) => {
             Ok(Recipient::Registered(g.clone()))
@@ -1063,8 +1075,11 @@ fn recipient_of(books: &Books, v: &Voucher) -> Step<Recipient> {
             "party `{name}` is an SEZ unit or developer but has no GSTIN; add it to the party ledger"
         ))),
         (RegistrationType::Overseas, Some(_) | None) => Ok(Recipient::Overseas),
-        (RegistrationType::Uin, Some(_) | None) => Err(needs(format!(
-            "unsupported: a supply to party `{name}`, a UIN holder: the B2B row needs the UIN, which the party ledger cannot hold (its GSTIN field checks a PAN shape)"
+        (RegistrationType::Uin, None) => Err(needs(format!(
+            "unsupported: a supply to party `{name}`, a UIN holder: the B2B row needs the UIN; add it to the party ledger"
+        ))),
+        (RegistrationType::Uin, Some(_)) => Err(needs(format!(
+            "party `{name}` is a UIN holder but carries a GSTIN; a UIN holder has a UIN, not a GSTIN, so fix the party"
         ))),
     })
 }
@@ -1297,7 +1312,7 @@ fn placement(
     let date = c.v.date;
     match (recipient, is_note) {
         (Recipient::Registered(ctin), false) => Ok(Ok(Placement::B2b(
-            ctin.clone(),
+            RecipientId::Gstin(ctin.clone()),
             B2bInvoice {
                 num: inv.number,
                 date,
@@ -1320,6 +1335,21 @@ fn placement(
                 inv_type: inv.inv_type,
                 items: inv.items,
             },
+        ))),
+        (Recipient::UinHolder(uin), false) => Ok(Ok(Placement::B2b(
+            RecipientId::Uin(uin.clone()),
+            B2bInvoice {
+                num: inv.number,
+                date,
+                value: inv.value,
+                pos: inv.pos,
+                reverse_charge: false,
+                inv_type: inv.inv_type,
+                items: inv.items,
+            },
+        ))),
+        (Recipient::UinHolder(_), true) => Ok(Err(needs(
+            "unsupported: a credit note to a UIN holder: the sources read do not say which table of GSTR-1 takes a note to a UIN holder",
         ))),
         (Recipient::Unregistered, true) => unregistered_note(c, inv, groups),
         (Recipient::Unregistered, false) => unregistered_invoice(c, inv, groups),
@@ -1692,7 +1722,7 @@ fn flag_table_7_below_zero(evals: &mut [Eval]) -> Result<(), GstError> {
 
 #[derive(Default)]
 struct Agg {
-    b2b: BTreeMap<Gstin, Vec<B2bInvoice>>,
+    b2b: BTreeMap<RecipientId, Vec<B2bInvoice>>,
     b2cl: BTreeMap<StateCode, Vec<B2clInvoice>>,
     cdnr: BTreeMap<Gstin, Vec<CdnrNote>>,
     cdnur: Vec<CdnurNote>,

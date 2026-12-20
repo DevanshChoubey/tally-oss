@@ -122,6 +122,7 @@ fn party(id: LedgerId, name: &str, kind: ReservedGroup, gstin: &str, code: u8) -
                 ..Address::default()
             },
             price_level: None,
+            uin: None,
         }),
         ..plain(id, name, kind)
     }
@@ -357,6 +358,7 @@ fn foreign_buyer() -> Ledger {
                 country: "United States".to_owned(),
             },
             price_level: None,
+            uin: None,
         }),
         ..plain(OVERSEAS, "Pacific Imports", ReservedGroup::SundryDebtors)
     }

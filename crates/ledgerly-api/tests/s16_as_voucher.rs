@@ -121,6 +121,7 @@ fn party(id: LedgerId, name: &str, kind: ReservedGroup, gstin: &str, code: u8) -
             state: Some(state(code)),
             address: Address::default(),
             price_level: None,
+            uin: None,
         }),
         ..plain(id, name, kind)
     }

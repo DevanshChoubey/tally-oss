@@ -110,6 +110,7 @@ fn party(id: LedgerId, name: &str, kind: ReservedGroup, gstin: &str, code: u8) -
                 ..Address::default()
             },
             price_level: None,
+            uin: None,
         }),
         ..plain(id, name, kind)
     }
@@ -407,6 +408,7 @@ fn a_draft_is_checked_with_a_stand_in_number_and_an_unregistered_buyer_says_b2c(
         state: Some(state(29)),
         address: Address::default(),
         price_level: None,
+        uin: None,
     });
     ok(api.execute(Command::CreateLedger(cash)));
     let Ok(Outcome::Unsupported(u)) =

@@ -20,7 +20,7 @@ use super::draft::{
     BankDraft, CostCentreDraft, GroupDraft, GstDraft, LedgerDraft, MasterDraft, PartyDraft,
     StandardPriceRow, StockItemDraft, TaxDraft, TreeDraft, UnitDraft, VoucherTypeDraft,
 };
-use super::view::{GstinCheck, check_gstin, gstin_hint};
+use super::view::{GstinCheck, UinCheck, check_gstin, check_uin, gstin_hint, uin_hint};
 use crate::theme::{TEXT_INPUT, TEXT_META};
 use crate::ui::badge::{BadgeKind, badge};
 use crate::ui::form::{FormKey, Stop};
@@ -92,6 +92,34 @@ pub(crate) fn draw_gstin_check(ui: &mut Ui, text: &str) {
             });
         }
         GstinCheck::Invalid(reason) => {
+            let t = tokens(ui);
+            ui.horizontal_wrapped(|ui| {
+                ui.spacing_mut().item_spacing.x = 6.0;
+                let (spot, _) = ui.allocate_exact_size(vec2(14.0, 16.0), egui::Sense::hover());
+                let glyph = egui::Rect::from_center_size(spot.center(), egui::Vec2::splat(14.0));
+                icon::paint(ui.painter(), glyph, Icon::X, t.bad);
+                ui.label(RichText::new(reason).size(TEXT_META).color(t.bad));
+            });
+        }
+    }
+}
+
+/// What the UIN field says under it: nothing when empty, a badge and the state its first two
+/// digits name when the layout passes, the reason in red when it does not.
+pub(crate) fn draw_uin_check(ui: &mut Ui, text: &str) {
+    match check_uin(text) {
+        UinCheck::Empty => {}
+        UinCheck::Valid => {
+            ui.horizontal_wrapped(|ui| {
+                ui.spacing_mut().item_spacing.x = 6.0;
+                badge(ui, BadgeKind::Ok, &crate::i18n::t("masters.uin_ok"));
+                if let Some(hint) = uin_hint(text) {
+                    let t = tokens(ui);
+                    ui.label(RichText::new(hint).size(TEXT_META).color(t.text_3));
+                }
+            });
+        }
+        UinCheck::Invalid(reason) => {
             let t = tokens(ui);
             ui.horizontal_wrapped(|ui| {
                 ui.spacing_mut().item_spacing.x = 6.0;
@@ -1148,44 +1176,81 @@ fn draw_ledger_more(ui: &mut Ui, d: &mut LedgerDraft, altering: bool, levels: &[
 /// The party fields the mock shows on the ledger's second line: the GSTIN with its check, two
 /// columns wide, then the state (index.html:1804).
 fn draw_party_head(ui: &mut Ui, p: &mut PartyDraft) {
-    fld(ui, 2, "GSTIN", |ui| {
-        let r = input(ui, "GSTIN", &mut p.gstin);
-        if matches!(check_gstin(&p.gstin), GstinCheck::Invalid(_)) {
-            let t = crate::ui::tokens(ui);
-            ui.painter().rect_stroke(
-                r.rect.expand(1.0),
-                crate::theme::RADIUS_S,
-                egui::Stroke::new(1.5, t.bad),
-                egui::StrokeKind::Outside,
-            );
-        }
-        draw_gstin_check(ui, &p.gstin);
-    });
+    // A UIN holder has a UIN where other parties have a GSTIN (round s74): one number field,
+    // the one that fits the registration type.
+    if p.registration == RegistrationType::Uin {
+        let label = crate::i18n::t("masters.field.uin");
+        fld(ui, 2, &label, |ui| {
+            let r = input(ui, &label, &mut p.uin);
+            if matches!(check_uin(&p.uin), UinCheck::Invalid(_)) {
+                outline_bad(ui, &r);
+            }
+            draw_uin_check(ui, &p.uin);
+        });
+    } else {
+        fld(ui, 2, "GSTIN", |ui| {
+            let r = input(ui, "GSTIN", &mut p.gstin);
+            if matches!(check_gstin(&p.gstin), GstinCheck::Invalid(_)) {
+                outline_bad(ui, &r);
+            }
+            draw_gstin_check(ui, &p.gstin);
+        });
+    }
     let states: Vec<(StateCode, String)> = StateCode::all()
         .map(|s| (s, format!("{:02} {}", s.get(), s.name())))
         .collect();
-    // With no state chosen the GSTIN's own state is used; say which one it is.
-    let from_gstin = ledgerly_core::Gstin::parse(p.gstin.trim())
-        .ok()
-        .and_then(|g| g.state())
-        .map_or_else(
-            || crate::i18n::t("masters.field.from_gstin"),
-            |s| {
-                crate::i18n::tf(
-                    "masters.state.from_gstin_named",
-                    &[("code", &format!("{:02}", s.get())), ("name", s.name())],
-                )
-            },
-        );
+    let from_number = state_from_number(p);
     choose_opt(
         ui,
         1,
         "p-state",
         &crate::i18n::t("masters.field.state"),
         &mut p.state,
-        &from_gstin,
+        &from_number,
         &states,
     );
+}
+
+/// Draws the error outline round a field whose check failed.
+fn outline_bad(ui: &Ui, r: &egui::Response) {
+    let t = crate::ui::tokens(ui);
+    ui.painter().rect_stroke(
+        r.rect.expand(1.0),
+        crate::theme::RADIUS_S,
+        egui::Stroke::new(1.5, t.bad),
+        egui::StrokeKind::Outside,
+    );
+}
+
+/// What the State field says when no state is chosen: the state the GSTIN (or, for a UIN holder,
+/// the UIN) names, or that it is read from the number.
+fn state_from_number(p: &PartyDraft) -> String {
+    let (state, named, plain) = if p.registration == RegistrationType::Uin {
+        (
+            ledgerly_core::Uin::parse(p.uin.trim())
+                .ok()
+                .and_then(|u| u.state()),
+            "masters.state.from_uin_named",
+            "masters.field.from_uin",
+        )
+    } else {
+        (
+            ledgerly_core::Gstin::parse(p.gstin.trim())
+                .ok()
+                .and_then(|g| g.state()),
+            "masters.state.from_gstin_named",
+            "masters.field.from_gstin",
+        )
+    };
+    state.map_or_else(
+        || crate::i18n::t(plain),
+        |s| {
+            crate::i18n::tf(
+                named,
+                &[("code", &format!("{:02}", s.get())), ("name", s.name())],
+            )
+        },
+    )
 }
 
 /// The party fields the mock does not show, on lines of their own.

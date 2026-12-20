@@ -38,7 +38,6 @@
 //!   batches belong to stock entry.
 //! * Compound units, alternate units, per-date GST history, standard cost rates and opening stock:
 //!   listed, kept as they are when the item is altered, not edited.
-//! * UIN registrations: a UIN is not shaped like a GSTIN and the format is not sourced.
 //! * The GST unit quantity code is checked for shape (three capital letters), not against the
 //!   official list, which is not sourced.
 //!
@@ -60,7 +59,7 @@ pub mod view;
 use crate::i18n::Tr;
 use egui::{Align, Key, Layout, Modifiers, RichText, Ui};
 use ledgerly_core::{Date, LedgerId, Outcome, Period, StockItemId, Unsupported};
-use ledgerly_model::{Books, Features, MasterSnapshot, Masters, NumberingMethod};
+use ledgerly_model::{Books, Features, MasterSnapshot, Masters, NumberingMethod, RegistrationType};
 
 use command::command_for;
 use list::snapshot_name;
@@ -740,9 +739,9 @@ impl MastersScreen {
     #[must_use]
     pub fn save_is_blocked(&self) -> bool {
         match self.draft() {
-            Some(MasterDraft::Ledger(d)) => d.party.as_ref().is_some_and(|p| {
-                matches!(view::check_gstin(&p.gstin), view::GstinCheck::Invalid(_))
-            }),
+            Some(MasterDraft::Ledger(d)) => {
+                d.party.as_ref().is_some_and(view::party_number_invalid)
+            }
             Some(
                 MasterDraft::Group(_)
                 | MasterDraft::Unit(_)
@@ -1618,6 +1617,7 @@ impl MastersScreen {
     )]
     fn draw_form_panel(&mut self, ui: &mut Ui, books: &Books) {
         let gstin_foot = self.tr.t("masters.note.gstin_foot");
+        let uin_foot = self.tr.t("masters.note.uin_foot");
         let unit_foot = self.tr.t("masters.note.unit_foot");
         let voucher_type_foot = if let Mode::Form(form) = &self.mode
             && let MasterDraft::VoucherType(d) = &form.draft
@@ -1633,6 +1633,13 @@ impl MastersScreen {
             let bills =
                 editing.is_some() && matches!(&form.draft, MasterDraft::Ledger(d) if d.bill_wise);
             let foot = match &form.draft {
+                MasterDraft::Ledger(d)
+                    if d.party
+                        .as_ref()
+                        .is_some_and(|p| p.registration == RegistrationType::Uin) =>
+                {
+                    Some(uin_foot.as_str())
+                }
                 MasterDraft::Ledger(d) if d.party.is_some() => Some(gstin_foot.as_str()),
                 MasterDraft::Ledger(_)
                 | MasterDraft::Group(_)
@@ -1652,8 +1659,7 @@ impl MastersScreen {
             let party_bills = &self.bills;
             let levels = self.levels.levels();
             let blocked = matches!(&form.draft, MasterDraft::Ledger(d)
-                if d.party.as_ref().is_some_and(|p|
-                    matches!(view::check_gstin(&p.gstin), view::GstinCheck::Invalid(_))));
+                if d.party.as_ref().is_some_and(view::party_number_invalid));
             let foot = Foot {
                 text: foot,
                 blocked,

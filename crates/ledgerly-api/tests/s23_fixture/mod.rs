@@ -107,6 +107,7 @@ pub(crate) fn party(
                 ..Address::default()
             },
             price_level: None,
+            uin: None,
         }),
         ..plain(id, name, kind)
     }

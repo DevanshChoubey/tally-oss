@@ -1,4 +1,6 @@
-use ledgerly_core::{GroupId, Gstin, Hsn, LedgerId, Pan, Rate, SignedAmount, StateCode, TallyRef};
+use ledgerly_core::{
+    GroupId, Gstin, Hsn, LedgerId, Pan, Rate, SignedAmount, StateCode, TallyRef, Uin,
+};
 use serde::{Deserialize, Serialize};
 
 use crate::company::Address;
@@ -69,6 +71,11 @@ pub struct PartyDetails {
     pub registration: RegistrationType,
     /// GSTIN, for registered parties.
     pub gstin: Option<Gstin>,
+    /// The UIN of a UN body, embassy or other notified person, for a party whose registration is
+    /// [`RegistrationType::Uin`]. It is never a GSTIN and a party with one cannot also carry a
+    /// GSTIN. Added in round s74; older events decode with `None`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub uin: Option<Uin>,
     /// PAN.
     pub pan: Option<Pan>,
     /// State (drives place of supply defaults).

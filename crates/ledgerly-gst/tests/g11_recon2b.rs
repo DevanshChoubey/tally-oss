@@ -87,6 +87,7 @@ fn party(id: LedgerId, gstin: &str) -> Ledger {
             state: None,
             address: Address::default(),
             price_level: None,
+            uin: None,
         }),
         bank: None,
         tax: None,

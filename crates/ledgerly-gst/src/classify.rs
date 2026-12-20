@@ -61,7 +61,7 @@
 //! # Not decided (returns `Unsupported`)
 //!
 //! Cancelled vouchers and reverse charge; voucher kinds other than the five above; plain Dr/Cr
-//! entry; UIN recipients; a customer ledger with no party details (not defaulted to a domestic
+//! entry; a UIN recipient whose ledger holds no UIN (or also a GSTIN); a customer ledger with no party details (not defaulted to a domestic
 //! recipient; a voucher with no party at all is still read as a domestic cash sale); services to
 //! an overseas recipient whose voucher does not state the s.13 place of supply, states it in
 //! India, or also names an Indian State; that statement on a party not outside India;
@@ -507,10 +507,26 @@ fn recipient_of(v: &Voucher, masters: &Masters) -> Result<Outcome<Recipient>, Gs
         | RegistrationType::Consumer => Ok(Outcome::Value(Recipient::OtherDomestic)),
         RegistrationType::Sez => Ok(Outcome::Value(Recipient::Sez)),
         RegistrationType::Overseas => Ok(Outcome::Value(Recipient::Overseas)),
-        RegistrationType::Uin => unsupported(
-            "supply to a UIN holder",
-            "supplies to embassies and UN bodies are not classified",
-        ),
+        // A UIN holder is not a registered person (CGST Act s.2(94)); the supply is a domestic
+        // taxable one, reported in GSTR-1 table 4 ("registered persons (including UIN-holders)")
+        // under its UIN. The ledger must hold that UIN, and no GSTIN.
+        RegistrationType::Uin => match (&details.uin, &details.gstin) {
+            (Some(_), None) => Ok(Outcome::Value(Recipient::OtherDomestic)),
+            (None, _) => unsupported(
+                "supply to a UIN holder with no UIN on the party ledger",
+                format!(
+                    "party `{}` is marked as a UIN holder but its ledger holds no UIN; add it",
+                    party.name
+                ),
+            ),
+            (Some(_), Some(_)) => unsupported(
+                "supply to a UIN holder whose ledger also holds a GSTIN",
+                format!(
+                    "party `{}` is marked as a UIN holder and carries a GSTIN; a UIN holder has a UIN only, so fix the party",
+                    party.name
+                ),
+            ),
+        },
     }
 }
 

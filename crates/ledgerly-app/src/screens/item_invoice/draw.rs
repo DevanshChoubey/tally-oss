@@ -483,6 +483,15 @@ fn party_inline(
         .and_then(|l| l.party.as_ref())
         .and_then(|p| p.gstin.as_ref())
         .map(|g| g.as_str().to_owned());
+    // A UIN holder shows its UIN in the GSTIN's place, with no check badge: only the layout is
+    // checked, not its last character (round s74).
+    let uin = masters
+        .ledgers
+        .get(&party)
+        .filter(|_| gst)
+        .and_then(|l| l.party.as_ref())
+        .and_then(|p| p.uin.as_ref())
+        .map(|u| u.as_str().to_owned());
     let name_width = ui
         .painter()
         .layout_no_wrap(
@@ -507,6 +516,10 @@ fn party_inline(
             ui.label(para_text(&format!("\u{b7} {gstin}"), TEXT_BODY, t.text_2));
             // A `Gstin` exists only after `Gstin::parse`, which checks the check character.
             badge(ui, BadgeKind::Ok, &crate::i18n::t("masters.check_ok"));
+        }
+        if let Some(uin) = uin {
+            let text = crate::i18n::tf("invoice.uin_line", &[("uin", &uin)]);
+            ui.label(para_text(&format!("\u{b7} {text}"), TEXT_BODY, t.text_2));
         }
     });
 }
@@ -564,12 +577,20 @@ fn gstin_line(ui: &mut Ui, masters: &Masters, party: Option<LedgerId>) {
         .get(&party)
         .and_then(|l| l.party.as_ref())
         .and_then(|p| p.gstin.as_ref());
+    let uin = masters
+        .ledgers
+        .get(&party)
+        .and_then(|l| l.party.as_ref())
+        .and_then(|p| p.uin.as_ref());
     if let Some(gstin) = gstin {
         ui.horizontal(|ui| {
             ui.label(RichText::new(gstin.as_str()).size(TEXT_BODY).color(t.text));
             // A `Gstin` exists only after `Gstin::parse`, which checks the check character.
             badge(ui, BadgeKind::Ok, &tr.t("invoice.check_ok"));
         });
+    } else if let Some(uin) = uin {
+        let text = tr.tf("invoice.uin_line", &[("uin", uin.as_str())]);
+        ui.label(RichText::new(text).size(TEXT_BODY).color(t.text));
     } else {
         let overseas =
             super::export::zero_rated_party(masters, Some(party)) == Some(ZeroRatedParty::Overseas);
@@ -596,6 +617,21 @@ fn einvoice_cell(ui: &mut Ui, masters: &Masters, party: Option<LedgerId>, state:
         .get(&party)
         .and_then(|l| l.party.as_ref())
         .is_some_and(|p| p.gstin.is_some() || p.registration == RegistrationType::Overseas);
+    // No source read says whether an e-invoice covers a supply to a UIN holder, so none is made
+    // and the cell does not call it B2C (round s74).
+    let uin_holder = masters
+        .ledgers
+        .get(&party)
+        .and_then(|l| l.party.as_ref())
+        .is_some_and(|p| p.registration == RegistrationType::Uin);
+    if uin_holder {
+        ui.label(
+            RichText::new(crate::i18n::t("invoice.einvoice_uin"))
+                .size(TEXT_BODY)
+                .color(t.text_2),
+        );
+        return;
+    }
     if !mapped {
         ui.label(
             RichText::new(crate::i18n::lit("Not applicable: B2C"))
@@ -724,6 +760,16 @@ fn tax_box(ui: &mut Ui, block: &GstBlock, kind: InvoiceKind) {
     if !rows.is_empty() {
         ui.add_space(8.0);
         sheet::taxbox_titled(ui, &rows);
+    }
+    // A purchase from a supplier that charges no tax says why under the box (round s75).
+    if let Some(text) = super::no_tax_line(block) {
+        let t = tokens(ui);
+        ui.add_space(6.0);
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing.x = 6.0;
+            ui.label(para_text(&text, crate::theme::TEXT_META, t.text_2));
+            prov(ui, ProvKind::Engine);
+        });
     }
     // The purchase's box has the eligible input credit under it (index.html, purchase `.meta`).
     if let Some((label, value)) = super::itc_line_text(block) {

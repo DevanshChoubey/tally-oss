@@ -163,6 +163,7 @@ fn add_ledgers(masters: &mut Masters) {
         state: None,
         address: Address::default(),
         price_level: None,
+        uin: None,
     });
     let mut kaveri = ledger(KAVERI, "Kaveri Packaging");
     kaveri.bill_wise = Some(BillWiseConfig {
@@ -376,6 +377,7 @@ fn block_for_10000() -> GstBlock {
         }),
         eligible_itc: None,
         reverse_charge: None,
+        no_tax: None,
         forex: Vec::new(),
     }
 }

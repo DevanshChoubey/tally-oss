@@ -16,6 +16,7 @@ mod pan;
 mod qty;
 mod state;
 mod tally_ref;
+mod uin;
 
 pub mod date_entry;
 pub mod format;
@@ -37,6 +38,7 @@ pub use pan::{Pan, PanError};
 pub use qty::{Qty, Rate};
 pub use state::{StateCode, StateCodeError};
 pub use tally_ref::TallyRef;
+pub use uin::{Uin, UinError};
 
 /// Re-exported so every crate uses the same decimal and date types.
 pub use rust_decimal::Decimal;

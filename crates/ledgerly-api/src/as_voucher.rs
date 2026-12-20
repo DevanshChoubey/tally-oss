@@ -25,7 +25,7 @@
 
 use ledgerly_core::Outcome;
 use ledgerly_gst::GstError;
-use ledgerly_gst::compute::{GstBreakup, TaxHeads};
+use ledgerly_gst::compute::{GstBreakup, TaxHeads, no_tax_supplier};
 use ledgerly_gst::pack::RulePack;
 use ledgerly_model::{Books, TaxLedgerKind, Voucher, VoucherMode};
 
@@ -58,7 +58,7 @@ pub fn is_gst_tax_ledger(
 }
 
 /// Splits the entry's lines into the party, the tax ledgers and the taxable particulars.
-fn split(books: &Books, v: &Voucher) -> Outcome<Parts> {
+fn split(books: &Books, v: &Voucher, no_tax: bool) -> Outcome<Parts> {
     if !v.inventory_lines.is_empty() {
         return unsupported(
             "stock item allocation in As Voucher mode",
@@ -110,7 +110,13 @@ fn split(books: &Books, v: &Voucher) -> Outcome<Parts> {
             None => particulars.push(line.clone()),
         }
     }
-    if tax_ledgers.is_empty() {
+    if no_tax && !tax_ledgers.is_empty() {
+        return unsupported(
+            "tax ledger in As Voucher mode",
+            "the supplier is a composition or unregistered one and charges no tax; remove the tax ledger lines, or correct the supplier's registration on its party ledger",
+        );
+    }
+    if tax_ledgers.is_empty() && !no_tax {
         return unsupported(
             "tax ledger in As Voucher mode",
             "select the tax ledger lines: CGST and SGST for a local supply, IGST for an inter-state one; the tax is calculated from the ledgers selected",
@@ -157,7 +163,8 @@ pub(crate) fn breakup(
     v: &Voucher,
     pack: &RulePack,
 ) -> Result<Outcome<GstBreakup>, GstError> {
-    let parts = match split(books, v) {
+    let no_tax = no_tax_supplier(v, &books.masters)?.is_some();
+    let parts = match split(books, v, no_tax) {
         Outcome::Value(p) => p,
         Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
     };
@@ -165,6 +172,9 @@ pub(crate) fn breakup(
         Outcome::Value(b) => b,
         Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
     };
+    if no_tax {
+        return Ok(Outcome::Value(breakup));
+    }
     match check_heads(&breakup, &parts.tax_ledgers) {
         Outcome::Value(()) => Ok(Outcome::Value(breakup)),
         Outcome::Unsupported(u) => Ok(Outcome::Unsupported(u)),
@@ -178,7 +188,8 @@ pub(crate) fn invoice(
     pack: &RulePack,
     bills: &[PartyBill],
 ) -> Result<Outcome<InvoiceGst>, GstError> {
-    let parts = match split(books, v) {
+    let no_tax = no_tax_supplier(v, &books.masters)?.is_some();
+    let parts = match split(books, v, no_tax) {
         Outcome::Value(p) => p,
         Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
     };
@@ -186,7 +197,7 @@ pub(crate) fn invoice(
         Outcome::Value(b) => b,
         Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
     };
-    if let Outcome::Unsupported(u) = check_heads(&breakup, &parts.tax_ledgers) {
+    if !no_tax && let Outcome::Unsupported(u) = check_heads(&breakup, &parts.tax_ledgers) {
         return Ok(Outcome::Unsupported(u));
     }
     build_invoice(books, &parts.accounting, breakup, bills, &parts.tax_ledgers)

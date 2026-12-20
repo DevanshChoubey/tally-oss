@@ -115,6 +115,7 @@ fn to_block(gst: InvoiceGst) -> GstBlock {
         stored: Some(gst.stored),
         eligible_itc: gst.eligible_itc.map(Box::new),
         reverse_charge: gst.reverse_charge.map(Box::new),
+        no_tax: gst.no_tax,
         forex: gst.forex,
     }
 }
@@ -142,6 +143,7 @@ fn plain_block(plain: PlainInvoice) -> GstBlock {
         stored: None,
         eligible_itc: None,
         reverse_charge: None,
+        no_tax: None,
         forex: plain.forex,
     }
 }

@@ -58,6 +58,7 @@ fn unregistered(api: &mut Api, registration: RegistrationType, code: Option<u8>)
             ..Address::default()
         },
         price_level: None,
+        uin: None,
     });
     ok(api.execute(Command::CreateLedger(l)));
 }

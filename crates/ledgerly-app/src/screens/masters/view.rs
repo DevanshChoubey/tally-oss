@@ -118,6 +118,57 @@ pub fn check_gstin(text: &str) -> GstinCheck {
     }
 }
 
+/// The result of checking the text of a UIN field.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum UinCheck {
+    /// Nothing typed, so there is nothing to check.
+    Empty,
+    /// The layout passes every check (the last character is not verified: no source read says how).
+    Valid,
+    /// The first problem found, in the words of [`ledgerly_core::UinError`].
+    Invalid(String),
+}
+
+/// Checks `text` as a UIN. Surrounding spaces are ignored, as [`ledgerly_core::Uin::parse`]
+/// ignores them.
+#[must_use]
+pub fn check_uin(text: &str) -> UinCheck {
+    let trimmed = text.trim();
+    if trimmed.is_empty() {
+        return UinCheck::Empty;
+    }
+    match ledgerly_core::Uin::parse(trimmed) {
+        Ok(_) => UinCheck::Valid,
+        Err(e) => UinCheck::Invalid(e.to_string()),
+    }
+}
+
+/// What the form says after a UIN with a good layout: the state its first two digits name, as
+/// `state 27 Maharashtra`. `None` when `text` is not a valid UIN.
+#[must_use]
+pub fn uin_hint(text: &str) -> Option<String> {
+    let uin = ledgerly_core::Uin::parse(text.trim()).ok()?;
+    let code = uin.state()?;
+    Some(crate::i18n::tf(
+        "masters.uin_hint",
+        &[
+            ("code", &format!("{:02}", code.get())),
+            ("state", code.name()),
+        ],
+    ))
+}
+
+/// Whether the party form's number field fails its check. A UIN holder's form shows the UIN
+/// field and no GSTIN field, so only the field shown counts.
+#[must_use]
+pub fn party_number_invalid(p: &super::draft::PartyDraft) -> bool {
+    if p.registration == ledgerly_model::RegistrationType::Uin {
+        matches!(check_uin(&p.uin), UinCheck::Invalid(_))
+    } else {
+        matches!(check_gstin(&p.gstin), GstinCheck::Invalid(_))
+    }
+}
+
 /// What a GSTIN field says when the GSTIN is refused. A wrong check character says what to check,
 /// the registration certificate, and never names the expected character, so a real typo is not
 /// "fixed" by editing the last character until the message goes (UX review F-32, copy guide).
@@ -271,13 +322,21 @@ fn group_name(masters: &Masters, ledger: &Ledger) -> String {
         .unwrap_or_else(|| crate::i18n::t("masters.group_not_found"))
 }
 
-/// The GSTIN stored on a ledger's party record, or empty.
+/// The GSTIN (or, for a UIN holder, the UIN) stored on a ledger's party record, or empty.
 fn gstin_text(ledger: &Ledger) -> String {
-    ledger
-        .party
-        .as_ref()
-        .and_then(|p| p.gstin.as_ref())
-        .map_or_else(String::new, |g| g.as_str().to_owned())
+    let Some(party) = ledger.party.as_ref() else {
+        return String::new();
+    };
+    // A UIN holder has a UIN where other parties have a GSTIN; the column shows whichever it holds.
+    party.gstin.as_ref().map_or_else(
+        || {
+            party
+                .uin
+                .as_ref()
+                .map_or_else(String::new, |u| u.as_str().to_owned())
+        },
+        |g| g.as_str().to_owned(),
+    )
 }
 
 /// The state of a party ledger as `27 Maharashtra`. The state on the party record wins; the
@@ -286,7 +345,11 @@ fn state_text(ledger: &Ledger) -> String {
     let Some(party) = ledger.party.as_ref() else {
         return String::new();
     };
-    let from_gstin = party.gstin.as_ref().and_then(Gstin::state);
+    let from_gstin = party
+        .gstin
+        .as_ref()
+        .and_then(Gstin::state)
+        .or_else(|| party.uin.as_ref().and_then(ledgerly_core::Uin::state));
     match party.state.or(from_gstin) {
         Some(code) => format!("{:02} {}", code.get(), code.name()),
         None => String::new(),
