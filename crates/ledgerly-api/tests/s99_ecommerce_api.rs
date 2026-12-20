@@ -67,7 +67,7 @@ fn file() -> (tempfile::TempDir, Api) {
     }
     let mut stay = widget();
     stay.id = STAY;
-    stay.name = "Room stay".to_owned();
+    "Room stay".clone_into(&mut stay.name);
     stay.hsn = Some(ledgerly_core::Hsn::parse("9985").unwrap());
     ok(api.execute(Command::CreateStockItem(stay)));
     (dir, api)
@@ -454,4 +454,20 @@ fn a_section_9_5_sale_posts_no_output_tax_and_a_section_52_sale_still_does() {
     let w = ok(api.gstr3b(&gstin, november()));
     // only S/2's IGST of 144,000 is the seller's output tax
     assert_eq!(w.outward_tax.integrated, Paise::new(144_000));
+}
+
+#[test]
+fn an_e_invoice_names_the_operator_under_section_52_and_is_refused_under_section_9_5() {
+    // derived: S/2 of the three sales went through Marketplace B, which collects tax at source:
+    // the e-invoice schema's TranDtls.EcmGstin is the operator's GSTIN. S/1 is a sale on which the
+    // operator pays the tax, whose invoice the operator issues (Circular 167/23/2021-GST, answer
+    // 10), so the seller has none to make.
+    let (_dir, api) = three_sales();
+    let json = ok(api.einvoice_json(VoucherId(2)));
+    assert!(json.contains("EcmGstin"), "{json}");
+    assert!(json.contains(gstin_of("27WXYZA8765B1Z").as_str()), "{json}");
+    match api.einvoice_json(VoucherId(1)).unwrap() {
+        Outcome::Unsupported(u) => assert!(u.reason.contains("9(5)"), "{}", u.reason),
+        Outcome::Value(json) => panic!("expected Unsupported, got {json}"),
+    }
 }

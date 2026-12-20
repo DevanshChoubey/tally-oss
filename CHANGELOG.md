@@ -24,7 +24,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   posts no output tax and debits the party the taxable value; the tax is worked out for Table
   14(b). Table 14(a) includes the exempt, nil-rated and non-GST lines of a section 52 sale, with no
   tax. A debit note on a sale through an operator is named and the table is held back.
-  A company with no operator gets the same returns as before. English and Hindi
+  An
+  e-invoice for a section 52 sale carries the operator's GSTIN; one for a section 9(5) sale is
+  refused, as the operator issues it. A company with no operator gets the same returns as before. English and Hindi
   text, mock states `masters.party-ecommerce-operator`, `sales-invoice.ecommerce-*`,
   `gst.gstr1-ecommerce` and `gst.gstr3b-ecommerce`.
 - **TDS on an advance payment, and on the bill that later uses it** (round s98, not built or tested

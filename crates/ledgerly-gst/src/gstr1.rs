@@ -449,8 +449,8 @@ macro_rules! sup {
 
 mod ecommerce;
 use self::ecommerce::EcoShare;
-pub(crate) use self::ecommerce::supply_of;
 pub use self::ecommerce::{EcoIssue, EcoRow, EcoTables, ecommerce_tables};
+pub(crate) use self::ecommerce::{operator_gstin, supply_of};
 
 fn stop(bucket: Bucket, reason: impl Into<String>) -> Stop {
     Stop {

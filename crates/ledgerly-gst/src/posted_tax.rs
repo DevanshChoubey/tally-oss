@@ -12,9 +12,10 @@
 //! came from the other program (it holds that program's reference) is compared as posting no tax,
 //! because its tax may be on a ledger whose type was not imported (round s79).
 
-use ledgerly_core::{Decimal, DrCr, Paise, RoundingRule, round_rupees_to_paise};
+use ledgerly_core::{Decimal, DrCr, Gstin, Paise, RoundingRule, round_rupees_to_paise};
 use ledgerly_model::{
-    BaseVoucherKind, Books, EcommerceSection, Masters, TaxLedgerKind, Voucher, VoucherMode,
+    BaseVoucherKind, Books, EcommerceSection, EcommerceSupply, Masters, TaxLedgerKind, Voucher,
+    VoucherMode,
 };
 
 use crate::GstError;
@@ -29,12 +30,18 @@ use crate::compute::{GstBreakup, TaxTotals};
 /// note whose invoice cannot be found is taken as charging tax; GSTR-1 holds it back by name.
 #[must_use]
 pub fn operator_pays_tax(books: &Books, v: &Voucher) -> bool {
+    matches!(supply(books, v), Ok(Some(s)) if s.section == EcommerceSection::Pays95)
+}
+
+/// The operator and section of a sale, or of the sale a credit note corrects; `None` for any other
+/// voucher. The `Err` is why a credit note's sale cannot be told.
+fn supply(books: &Books, v: &Voucher) -> Result<Option<EcommerceSupply>, String> {
     let Some(base) = books.masters.voucher_types.get(&v.type_id).map(|t| t.base) else {
-        return false;
+        return Ok(None);
     };
-    let supply = match base {
-        BaseVoucherKind::Sales => v.rare.ecommerce,
-        BaseVoucherKind::CreditNote => crate::gstr1::supply_of(books, v, true).ok().flatten(),
+    match base {
+        BaseVoucherKind::Sales => crate::gstr1::supply_of(books, v, false),
+        BaseVoucherKind::CreditNote => crate::gstr1::supply_of(books, v, true),
         BaseVoucherKind::DebitNote
         | BaseVoucherKind::Purchase
         | BaseVoucherKind::Contra
@@ -50,9 +57,27 @@ pub fn operator_pays_tax(books: &Books, v: &Voucher) -> bool {
         | BaseVoucherKind::StockJournal
         | BaseVoucherKind::PhysicalStock
         | BaseVoucherKind::SalesOrder
-        | BaseVoucherKind::PurchaseOrder => None,
+        | BaseVoucherKind::PurchaseOrder => Ok(None),
+    }
+}
+
+/// The section and the operator's GSTIN of a sale made through an e-commerce operator, or of a
+/// credit note on one; `None` for any other voucher.
+///
+/// # Errors
+/// Why it cannot be told, in words for the user: the credit note's invoice is not found, or the
+/// ledger named is not marked as an operator.
+pub fn operator_of(
+    books: &Books,
+    v: &Voucher,
+) -> Result<Option<(EcommerceSection, Gstin)>, String> {
+    let Some(found) = supply(books, v)? else {
+        return Ok(None);
     };
-    supply.is_some_and(|s| s.section == EcommerceSection::Pays95)
+    Ok(Some((
+        found.section,
+        crate::gstr1::operator_gstin(books, &found)?,
+    )))
 }
 
 /// The tax the seller's voucher charges: `breakup` as it is, or, when the operator pays the tax

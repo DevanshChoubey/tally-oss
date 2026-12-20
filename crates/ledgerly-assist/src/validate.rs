@@ -52,6 +52,7 @@ use ledgerly_core::{
 };
 use ledgerly_gst::compute::compute_voucher_tax;
 use ledgerly_gst::pack::RuleSet;
+use ledgerly_gst::posted_tax::charged_breakup;
 use ledgerly_model::validate::validate_voucher;
 use ledgerly_model::{
     BaseVoucherKind, Books, LedgerLine, TaxLedgerKind, Voucher, VoucherError, VoucherMode,
@@ -599,6 +600,8 @@ fn recompute(v: &Voucher, kind: BaseVoucherKind, books: &Books, rules: &RuleSet)
         Ok(Outcome::Unsupported(u)) => return Err(Halt::Unsupported(u)),
         Err(e) => return Err(Halt::blocked("gst", e.to_string())),
     };
+    let breakup =
+        charged_breakup(books, v, &breakup).map_err(|e| Halt::blocked("gst", e.to_string()))?;
     Ok(Expected {
         total: breakup
             .total_before_round_off
