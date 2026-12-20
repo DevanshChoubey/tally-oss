@@ -272,6 +272,9 @@ pub struct Mapped {
     /// The stock items whose GST details do not say whether "Applicable for Reverse Charge" is
     /// set: a pull again keeps the company's flag on them (see [`crate::repull`]).
     pub reverse_charge_unsaid: BTreeSet<StockItemId>,
+    /// The ledgers whose `SGST/UTGST` head awaits the company's State: each holds State tax as a
+    /// stand-in until [`crate::import::settle_state_heads`] runs.
+    pub state_pending: Vec<LedgerId>,
 }
 
 /// Maps staged Tally masters and vouchers to events, in dependency order.
@@ -300,6 +303,7 @@ pub fn map_with_warnings(
         events: state.events,
         warnings: state.warnings,
         reverse_charge_unsaid: state.reverse_charge_unsaid,
+        state_pending: state.heads_pending,
     })
 }
 
@@ -323,6 +327,7 @@ pub fn map_onto(
         events: state.events,
         warnings: state.warnings,
         reverse_charge_unsaid: state.reverse_charge_unsaid,
+        state_pending: state.heads_pending,
     })
 }
 
@@ -489,6 +494,7 @@ struct State {
     next_batch: Counter,
     /// Items whose export does not say "Applicable for Reverse Charge" ([`Mapped`]).
     reverse_charge_unsaid: BTreeSet<StockItemId>,
+    heads_pending: Vec<LedgerId>,
 }
 
 impl State {
@@ -535,6 +541,7 @@ impl State {
             },
             vouchers: SharedMap::new(),
             reverse_charge_unsaid: BTreeSet::new(),
+            heads_pending: Vec::new(),
         })
     }
 
@@ -598,6 +605,7 @@ impl State {
             let empty_reserved = key == "RESERVEDNAME" && value.trim().is_empty();
             if key != "NAME"
                 && key != "ACTION"
+                && key != "Action"
                 && !empty_reserved
                 && !consumed.contains(&key.as_str())
             {
@@ -802,6 +810,9 @@ impl State {
         let cost_centres_applicable =
             element_flag(&object, &rec.extra, "ISCOSTCENTRESON")?.unwrap_or(false);
         let (party, party_notes) = stock::party_details(&object, &rec.extra)?;
+        // The mapping knows no company State: an `SGST/UTGST` ledger is settled by the caller
+        // once it is known (`crate::import::settle_state_heads`).
+        let tax_read = stock::ledger_tax(&rec.extra, None);
         self.register_guid(&rec.tally_ref.guid)?;
         let id = LedgerId(Self::id_for(
             &self.reuse,
@@ -811,6 +822,9 @@ impl State {
             "ledgers",
         )?);
         self.ledgers.insert(rec.name.clone(), id);
+        if tax_read.state_pending {
+            self.heads_pending.push(id);
+        }
         self.warn_dropped(
             &object,
             rec,
@@ -828,9 +842,16 @@ impl State {
                 stock::PARTY_FIELDS[6],
                 "GSTDETAILS.LIST",
                 "HSNDETAILS.LIST",
+                stock::TAX_FIELDS[0],
+                stock::TAX_FIELDS[1],
+                stock::TAX_FIELDS[2],
             ],
         );
-        for note in party_notes.into_iter().chain(gst_notes) {
+        for note in party_notes
+            .into_iter()
+            .chain(gst_notes)
+            .chain(tax_read.notes)
+        {
             self.warn(&object, note);
         }
         let ledger = Ledger {
@@ -844,7 +865,7 @@ impl State {
             cost_centres_applicable,
             party,
             bank: None,
-            tax: None,
+            tax: tax_read.tax,
             gst,
             reserved,
             tally: Some(rec.tally_ref.clone()),
@@ -1310,6 +1331,12 @@ impl State {
             &ledger_of,
             self.next_batch.0,
         )?;
+        let supply = crate::supply::read_supply(&v.extra);
+        for note in &supply.notes {
+            self.warn(&label, note.clone());
+        }
+        let mut extra = voucher_extra(v);
+        supply.consume(&mut extra);
         self.register_guid(guid)?;
         let id = VoucherId(Self::id_for(
             &self.reuse,
@@ -1320,17 +1347,13 @@ impl State {
         )?);
         self.apply_stock_masters(&label, &stock)?;
         ledger_lines.extend(stock.ledger_lines);
-        let mode = match (invoice, stock.inventory.is_empty()) {
-            (true, false) => VoucherMode::ItemInvoice,
-            (true, true) => VoucherMode::AccountingInvoice,
-            (false, _) => VoucherMode::AsVoucher,
-        };
+        let mode = voucher_mode(invoice, !stock.inventory.is_empty());
         let voucher = Voucher {
             id,
             type_id,
             number: v.number.clone().map(Into::into),
             rare: ledgerly_model::RareFields {
-                extra: voucher_extra(v).into(),
+                extra: extra.into(),
                 ..ledgerly_model::RareFields::EMPTY
             }
             .into(),
@@ -1338,10 +1361,10 @@ impl State {
             status,
             mode,
             party,
-            place_of_supply: None,
-            reverse_charge: false,
-            reference: None,
-            reference_date: None,
+            place_of_supply: supply.place_of_supply,
+            reverse_charge: supply.reverse_charge,
+            reference: supply.reference,
+            reference_date: supply.reference_date,
             narration: v.narration.clone().unwrap_or_default().into(),
             ledger_lines: ledger_lines.into(),
             inventory_lines: stock.inventory.into(),
@@ -1760,6 +1783,15 @@ fn status_of(label: &str, extra: &[RawNode]) -> Result<VoucherStatus, MapError> 
             what: format!("{label} is flagged cancelled, optional or post-dated more than once"),
             reason: "the combination has no single status in the books (pending)".to_owned(),
         }),
+    }
+}
+
+/// How a voucher was entered: an invoice with stock, an invoice without, or plain Dr/Cr lines.
+fn voucher_mode(invoice: bool, has_stock: bool) -> VoucherMode {
+    match (invoice, has_stock) {
+        (true, true) => VoucherMode::ItemInvoice,
+        (true, false) => VoucherMode::AccountingInvoice,
+        (false, _) => VoucherMode::AsVoucher,
     }
 }
 

@@ -62,8 +62,8 @@ use std::path::{Path, PathBuf};
 use std::str::FromStr;
 
 use ledgerly_core::{
-    CancelToken, Date, Decimal, DrCr, Month, Outcome, Paise, Period, RoundingRule, SignedAmount,
-    Unsupported, VoucherTypeId, round_rupees_to_paise,
+    CancelToken, Date, Decimal, DrCr, LedgerId, Month, Outcome, Paise, Period, RoundingRule,
+    SignedAmount, StateCode, Unsupported, VoucherTypeId, round_rupees_to_paise,
 };
 use ledgerly_model::seed_voucher_types::default_voucher_types;
 use ledgerly_model::{Books, MasterSnapshot, VoucherType};
@@ -114,6 +114,59 @@ pub struct ImportedTally {
     pub warnings: Vec<ImportWarning>,
     /// What Tally returned.
     pub counts: ImportCounts,
+    /// The ledgers whose `SGST/UTGST` head awaits the company's State (round s78); see
+    /// [`ImportedTally::settle_state_heads`]. Empty for a pull again, which settles its own.
+    pub state_pending: Vec<LedgerId>,
+}
+
+impl ImportedTally {
+    /// Settles the `SGST/UTGST` ledgers of a first import with the company's State, as the file
+    /// import does: UTGST in a union territory, SGST elsewhere. With no State the ledgers are left
+    /// plain, with a note. Call it once, before the events are committed.
+    pub fn settle_state_heads(&mut self, company_state: Option<StateCode>) {
+        let pending = std::mem::take(&mut self.state_pending);
+        let notes = settle_state_heads(&mut self.events, &pending, company_state);
+        self.warnings.extend(notes);
+    }
+}
+
+/// Settles the `SGST/UTGST` ledgers `pending` among the created ledgers of `events`: the one
+/// ledger names State tax or union territory tax by the company's State, and
+/// [`StateCode::is_utgst_territory`] tells which. With no State the ledger's type is removed and
+/// a note says to set it.
+pub fn settle_state_heads(
+    events: &mut [Event],
+    pending: &[LedgerId],
+    company_state: Option<StateCode>,
+) -> Vec<ImportWarning> {
+    let mut notes = Vec::new();
+    for event in events {
+        let Event::MasterCreated(MasterSnapshot::Ledger(ledger)) = event else {
+            continue;
+        };
+        if !pending.contains(&ledger.id) {
+            continue;
+        }
+        match (company_state, ledger.tax.as_mut()) {
+            (Some(state), Some(tax)) => {
+                if state.is_utgst_territory() {
+                    tax.kind = ledgerly_model::TaxLedgerKind::Utgst;
+                }
+            }
+            (None, _) => {
+                ledger.tax = None;
+                notes.push(ImportWarning {
+                    place: format!("ledger '{}'", ledger.name),
+                    message: "its <GSTDUTYHEAD> is 'SGST/UTGST': it names State or union \
+                              territory tax by the company's State, which is not known, so the \
+                              type of tax is not imported: set it here"
+                        .to_owned(),
+                });
+            }
+            (Some(_), None) => {}
+        }
+    }
+    notes
 }
 
 /// Why an import did not finish. A refusal the user can act on is [`Outcome::Unsupported`]
@@ -407,6 +460,7 @@ fn map_first(pulled: &PullResult) -> Result<Outcome<ImportedTally>, ImportError>
         }
         Err(other) => return Err(other.into()),
     };
+    let state_pending = std::mem::take(&mut mapped.state_pending);
     let opening_warnings = match apply_openings(&mut mapped.events, openings) {
         Ok(found) => found,
         Err(refusal) => return Ok(Outcome::Unsupported(refusal)),
@@ -425,6 +479,7 @@ fn map_first(pulled: &PullResult) -> Result<Outcome<ImportedTally>, ImportError>
         events,
         warnings,
         counts: count(pulled),
+        state_pending,
     }))
 }
 
@@ -524,6 +579,12 @@ fn map_again(
         Ok(found) => found,
         Err(refusal) => return Ok(Outcome::Unsupported(refusal)),
     };
+    // A pull again knows the company's State, so its `SGST/UTGST` ledgers are settled here.
+    let state_notes = settle_state_heads(
+        &mut mapped.events,
+        &mapped.state_pending,
+        Some(base.company.state),
+    );
     let rebased = match rebase(mapped.events, &mapped.reverse_charge_unsaid, base, lock) {
         Ok(rebased) => rebased,
         Err(refusal) => return Ok(Outcome::Unsupported(refusal)),
@@ -534,11 +595,13 @@ fn map_again(
         message: w.message,
     }));
     warnings.extend(opening_warnings);
+    warnings.extend(state_notes);
     warnings.extend(rebased.warnings);
     Ok(Outcome::Value(ImportedTally {
         events: rebased.events,
         warnings,
         counts: count(pulled),
+        state_pending: Vec::new(),
     }))
 }
 

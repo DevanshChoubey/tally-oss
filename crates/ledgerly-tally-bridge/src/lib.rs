@@ -12,6 +12,7 @@ pub mod reconcile;
 pub mod repull;
 mod seam;
 mod stock;
+mod supply;
 pub mod transport;
 
 pub use seam::{TallyTransport, TransportError};

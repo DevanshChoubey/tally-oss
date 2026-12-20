@@ -749,6 +749,20 @@
    "description": "A sale of scrap in the TCS company: Alt+T shows the engine's TCS working (provision, nature of goods, buyer and rate, the sale, tax) and the lines saving posts."
   },
   {
+   "id": "sales-invoice.tax-ledgers",
+   "kind": "validation-error",
+   "hash": "screen=sales-invoice&state=tax-ledgers",
+   "title": "Sales invoice, two ledgers for CGST and SGST",
+   "description": "A sale in a company that keeps an Input and an Output ledger for CGST and for SGST. Each head with several ledgers asks which one the invoice posts to, and Save waits until each is chosen."
+  },
+  {
+   "id": "sales-invoice.tax-ledgers-chosen",
+   "kind": "happy",
+   "hash": "screen=sales-invoice&state=tax-ledgers-chosen",
+   "title": "Sales invoice, tax ledgers chosen",
+   "description": "The same sale with Output CGST and Output SGST chosen: the tax of each head is the engine's 4,500.00, whichever ledger is chosen, and Save is open."
+  },
+  {
    "id": "sales-invoice.alter-tcs",
    "kind": "happy",
    "hash": "screen=sales-invoice&state=alter-tcs",
@@ -1692,6 +1706,48 @@
    "hash": "screen=journal&state=tds-abroad",
    "title": "Journal with TDS, party outside India",
    "description": "The same contractor's bill with the party's address in the United Arab Emirates and its answers given (other income, no treaty rate, within the first surcharge threshold): Alt+T shows the engine's working under s.393(2) Table Sl. 17 (s.195 before 1-4-2026), the kind of income in place of the nature of payment, income-tax, surcharge and cess, and the lines saving posts."
+  },
+  {
+   "id": "journal.rcm-adjust",
+   "kind": "happy",
+   "hash": "screen=journal&state=rcm-adjust",
+   "title": "Journal, reverse-charge tax (Stat Adjustment)",
+   "description": "Alt+J on the Journal screen with the date 21 Nov 2026: the card shows the tax of the month's reverse-charge purchases per head (GSTR-3B 3.1(d)), what marked journals already raise, and what is left to raise (CGST and SGST 450.00 each for the 8 and 18 Nov GTA freight bills). The lines stay empty until Fill the lines."
+  },
+  {
+   "id": "journal.rcm-adjust-filled",
+   "kind": "happy",
+   "hash": "screen=journal&state=rcm-adjust-filled",
+   "title": "Journal, reverse-charge tax, lines filled",
+   "description": "Fill the lines puts the engine's draft in the journal: each tax ledger debited (input tax credit) and credited (tax liability) 450.00. Saving marks the journal as the November 2026 adjustment, so the month is not raised twice and GSTR-3B does not change."
+  },
+  {
+   "id": "journal.rcm-adjust-pick",
+   "kind": "validation-error",
+   "hash": "screen=journal&state=rcm-adjust-pick",
+   "title": "Journal, reverse-charge tax, choose the ledgers",
+   "description": "A company with an Input and an Output ledger for CGST and for SGST: the card asks which ledger takes the debit (input credit) and which the credit (liability) of each head, and fills the lines only after each is chosen. The payment debits the liability ledger."
+  },
+  {
+   "id": "journal.rcm-adjust-refused",
+   "kind": "validation-error",
+   "hash": "screen=journal&state=rcm-adjust-refused",
+   "title": "Journal, reverse-charge tax refused",
+   "description": "A month whose reverse-charge tax is partly blocked or not claimable as input credit: the card says no journal is drafted and why; the lines stay as typed."
+  },
+  {
+   "id": "payment.rcm-liability",
+   "kind": "happy",
+   "hash": "screen=payment&state=rcm-liability",
+   "title": "Payment, reverse-charge tax (Stat Payment)",
+   "description": "Ctrl+F on a new Payment dated 5 Dec 2026 with the bank account chosen: the card shows the return month (the month before the date unless changed), and the tax raised, paid and due per head from the marked journals and payments (CGST and SGST 450.00 raised for November, none paid, 450.00 due each). The particulars stay empty until Fill the lines."
+  },
+  {
+   "id": "payment.rcm-liability-filled",
+   "kind": "happy",
+   "hash": "screen=payment&state=rcm-liability-filled",
+   "title": "Payment, reverse-charge tax, lines filled",
+   "description": "Fill the lines puts the tax ledgers on the particulars, each with the tax due, 450.00 each, and the bank account pays their total, 900.00. Saving marks the payment as the November 2026 payment, so what is due drops to nothing."
   },
   {
    "id": "journal.forex-class-pick",

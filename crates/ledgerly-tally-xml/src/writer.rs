@@ -728,7 +728,11 @@ fn write_ledger_entry(e: &mut Emitter, line: &TLedgerEntry) {
 
 fn write_bill(e: &mut Emitter, bill: &TBillAllocation) {
     e.open("BILLALLOCATIONS.LIST", &[]);
-    e.required_leaf("NAME", &bill.name);
+    if bill.bill_type.as_deref() == Some(crate::vouchers::ON_ACCOUNT) {
+        e.optional_leaf("NAME", Some(bill.name.as_str()));
+    } else {
+        e.required_leaf("NAME", &bill.name);
+    }
     e.optional_leaf("BILLTYPE", bill.bill_type.as_deref());
     e.amount_leaf("AMOUNT", bill.amount);
     e.reject_reserved(bill.extra.iter().map(|x| x.name.as_str()), BILL_FIELDS);

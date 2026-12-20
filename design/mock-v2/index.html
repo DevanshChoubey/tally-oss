@@ -515,6 +515,8 @@ body.reduce-motion .skel{animation:none;background-image:none}
  {"id":"physical-stock.manual-override","kind":"happy","hash":"screen=physical-stock&state=manual-override","title":"Physical stock, number typed over the prefilled one","description":"Automatic (Manual Override): the next number is prefilled in the Voucher no. box and another can be typed; a typed number is kept if no other voucher of the type has it."},
  {"id":"physical-stock.multi-user","kind":"happy","hash":"screen=physical-stock&state=multi-user","title":"Physical stock, Multi-user Auto","description":"Multi-user Auto: the heading shows the next number with <Auto> until the voucher is saved; the save takes the next free number."},
  {"id":"sales-invoice.tcs","kind":"happy","hash":"screen=sales-invoice&state=tcs","title":"Sales invoice with TCS","description":"A sale of scrap in the TCS company: Alt+T shows the engine's TCS working (provision, nature of goods, buyer and rate, the sale, tax) and the lines saving posts."},
+ {"id":"sales-invoice.tax-ledgers","kind":"validation-error","hash":"screen=sales-invoice&state=tax-ledgers","title":"Sales invoice, two ledgers for CGST and SGST","description":"A sale in a company that keeps an Input and an Output ledger for CGST and for SGST. Each head with several ledgers asks which one the invoice posts to, and Save waits until each is chosen."},
+ {"id":"sales-invoice.tax-ledgers-chosen","kind":"happy","hash":"screen=sales-invoice&state=tax-ledgers-chosen","title":"Sales invoice, tax ledgers chosen","description":"The same sale with Output CGST and Output SGST chosen: the tax of each head is the engine's 4,500.00, whichever ledger is chosen, and Save is open."},
  {"id":"sales-invoice.alter-tcs","kind":"happy","hash":"screen=sales-invoice&state=alter-tcs","title":"Sales alteration with TCS","description":"Enter on sale 1 of the TCS company, the scrap sale saved with TCS: it opens as typed, without the TCS line saving added. Scrap sales typed down to 40,000.00: the GST is worked out again (47,200.00), and the TCS card shows the engine's 2%, 944.00, collected when Ctrl+A saves under the same number."},
  {"id":"purchase-bill.choose","kind":"empty","hash":"screen=purchase-bill&state=choose","title":"Bill photo, choose a file","description":"Ctrl+Alt+O: the path of a bill photo (PNG or JPEG) or PDF is typed; Enter reads it on this computer. Nothing is read or kept until then."},
  {"id":"purchase-bill.ledger-lines","kind":"validation-error","hash":"screen=purchase-bill&state=ledger-lines","title":"Bill photo, choose the purchase ledger","description":"What the bill reader reads today: the printed supplier, bill number, date, taxable value, tax and total, drafted as ledger lines with a box on the image for each. The taxable value names no purchase ledger, so the person chooses one; the engine checks the draft after every choice and its verdict is the check line. Item rows are not read yet."},
@@ -650,6 +652,12 @@ body.reduce-motion .skel{animation:none;background-image:none}
  {"id":"payroll.master-in-use","kind":"validation-error","hash":"screen=payroll&state=master-in-use","title":"Payroll, master in use","description":"Alt+D on the Factory group, answered Y: the engine refuses, since employees and salary details use the group."},
  {"id":"journal.tds","kind":"happy","hash":"screen=journal&state=tds","title":"Journal with TDS","description":"A contractor's bill: Alt+T shows the engine's TDS working (provision, nature, rate, the bill, the year's total, tax) and the lines saving posts."},
  {"id":"journal.tds-abroad","kind":"happy","hash":"screen=journal&state=tds-abroad","title":"Journal with TDS, party outside India","description":"The same contractor's bill with the party's address in the United Arab Emirates and its answers given (other income, no treaty rate, within the first surcharge threshold): Alt+T shows the engine's working under s.393(2) Table Sl. 17 (s.195 before 1-4-2026), the kind of income in place of the nature of payment, income-tax, surcharge and cess, and the lines saving posts."},
+ {"id":"journal.rcm-adjust","kind":"happy","hash":"screen=journal&state=rcm-adjust","title":"Journal, reverse-charge tax (Stat Adjustment)","description":"Alt+J on the Journal screen with the date 21 Nov 2026: the card shows the tax of the month's reverse-charge purchases per head (GSTR-3B 3.1(d)), what marked journals already raise, and what is left to raise (CGST and SGST 450.00 each for the 8 and 18 Nov GTA freight bills). The lines stay empty until Fill the lines."},
+ {"id":"journal.rcm-adjust-filled","kind":"happy","hash":"screen=journal&state=rcm-adjust-filled","title":"Journal, reverse-charge tax, lines filled","description":"Fill the lines puts the engine's draft in the journal: each tax ledger debited (input tax credit) and credited (tax liability) 450.00. Saving marks the journal as the November 2026 adjustment, so the month is not raised twice and GSTR-3B does not change."},
+ {"id":"journal.rcm-adjust-pick","kind":"validation-error","hash":"screen=journal&state=rcm-adjust-pick","title":"Journal, reverse-charge tax, choose the ledgers","description":"A company with an Input and an Output ledger for CGST and for SGST: the card asks which ledger takes the debit (input credit) and which the credit (liability) of each head, and fills the lines only after each is chosen. The payment debits the liability ledger."},
+ {"id":"journal.rcm-adjust-refused","kind":"validation-error","hash":"screen=journal&state=rcm-adjust-refused","title":"Journal, reverse-charge tax refused","description":"A month whose reverse-charge tax is partly blocked or not claimable as input credit: the card says no journal is drafted and why; the lines stay as typed."},
+ {"id":"payment.rcm-liability","kind":"happy","hash":"screen=payment&state=rcm-liability","title":"Payment, reverse-charge tax (Stat Payment)","description":"Ctrl+F on a new Payment dated 5 Dec 2026 with the bank account chosen: the card shows the return month (the month before the date unless changed), and the tax raised, paid and due per head from the marked journals and payments (CGST and SGST 450.00 raised for November, none paid, 450.00 due each). The particulars stay empty until Fill the lines."},
+ {"id":"payment.rcm-liability-filled","kind":"happy","hash":"screen=payment&state=rcm-liability-filled","title":"Payment, reverse-charge tax, lines filled","description":"Fill the lines puts the tax ledgers on the particulars, each with the tax due, 450.00 each, and the bank account pays their total, 900.00. Saving marks the payment as the November 2026 payment, so what is due drops to nothing."},
 {"id":"journal.forex-class-pick","kind":"happy","hash":"screen=journal&state=forex-class-pick","title":"Journal, choosing the voucher class","description":"F7 on a Journal type with a class for forex gain/loss adjustments asks for the voucher class first: Not Applicable or Forex Gain Or Loss, the cursor on the class."},
 {"id":"journal.forex-class","kind":"happy","hash":"screen=journal&state=forex-class","title":"Journal in the forex gain/loss class","description":"F7 with the class Forex Gain Or Loss: the ledgers with a forex gain or loss on 21 Nov 2026, each with the engine's amount; the Dollar Account is not selected and Gulf Agro Imports is, so saving posts Gulf Agro Imports Dr 1,000.00 and Forex Gain/Loss Cr 1,000.00."},
  {"id":"balance-sheet.voucher","kind":"happy","hash":"screen=balance-sheet&state=voucher","title":"Balance sheet, voucher","description":"Ctrl+Enter on SI/0412 in the ledger: the voucher read-only, with its audit line. Enter on the same row opens it for alteration (sales-invoice.alter)."},
@@ -2247,6 +2255,31 @@ function tcsSale(alt){
      <div class="taxrow tot"><span class="lab">Invoice total ${prov('eng','engine')}</span><span class="num">${inr(tot)}</span></div></div></div></div>
   </div>`;
 }
+/* Round s77: a company with an Input and an Output ledger for CGST and for SGST (many keep them, often brought from the other
+   program). The product has the user select the tax ledgers on each sales and purchase voucher ("Select the CGST and SGST ledgers",
+   help.tallysolutions.com/tally-prime/gst-regular-sales/gst-sales-tally/, read 2026-12-20) and says nothing of filling them in or
+   remembering them, so the invoice asks for the ledger of a head only when several fit, and Save waits for the answer. One ledger
+   for a head shows nothing new. Hand check: Scrap sales 50,000.00 at 18%, intra-state (Mula Scrap Traders, Maharashtra): CGST 9% = 4,500.00 and SGST 9% =
+   4,500.00 (50,000.00 x 9 / 100), invoice 59,000.00, whichever ledger takes them. Altering a saved invoice opens with the saved ledgers. */
+function taxLedgerSale(done){
+  const amt=R(50000), half=R(4500), tot=amt+2*half;
+  const nc=(l,v,b)=>`<div class="taxrow${b?' tot':''}"><span class="lab">${l}</span><span class="num">${inr(v)}</span></div>`;
+  const pick=(id,head,a,b,val)=>`<div class="fld span2"><label for="${id}">${head} ledger at 9%</label><select id="${id}" class="flow" aria-label="${head} ledger at 9%"><option value=""${val?'':' selected'}>Choose a ledger</option><option${val===a?' selected':''}>${a}</option><option${val===b?' selected':''}>${b}</option></select><span class="hint">${val?'Chosen for this invoice':`2 ledgers are ${head}. Choose the one this invoice posts to.`}</span></div>`;
+  return `${phead([['Home',hashFor('home')],['Sales invoice']],`Sales invoice <span class="t2" style="font-weight:500">1</span>`,'Accounting invoice · ledgers under Particulars; GST is worked out as you type',
+    `<button class="btn" data-cmd="mode" title="Change mode (Ctrl+H)">Accounting invoice ${kb('Ctrl+H')}</button><button class="btn primary" data-cmd="save" ${done?'':'disabled'}>${ic('save')}Save ${kb('Ctrl+A')}</button>`)}
+  ${vsheetOpen(`<div class="fld"><label>Date ${kb('F2')}</label><div class="ro">21 Nov 2026</div></div>
+    <div class="fld span2"><label>Party</label><div class="ro">Mula Scrap Traders</div></div>
+    <div class="fld"><label>Place of supply</label><div class="ro">27 Maharashtra</div></div>
+    ${pick('v-tl-cgst','CGST','Input CGST','Output CGST',done?'Output CGST':'')}
+    ${pick('v-tl-sgst','SGST','Input SGST','Output SGST',done?'Output SGST':'')}`)}
+   <table class="lines"><thead><tr><th class="n">#</th><th>Particulars</th><th style="width:170px" class="num">Amount</th><th style="width:60px" class="num">GST</th></tr></thead><tbody>
+    <tr><td class="n">1</td><td>Scrap sales</td><td class="num">50000</td><td class="num">18%</td></tr></tbody></table>
+   <div class="vfoot"><div class="stack"><div class="fld"><label>Narration</label><input id="v-narr" value=""></div>
+     ${done?'':`<div class="note bad" role="alert">${ic('alert')}<span><b>Choose the tax ledgers.</b> Choose the tax ledger for CGST at 9% and for SGST at 9% before saving.</span></div>`}</div>
+    <div><div class="taxbox">${nc('Taxable value',amt)}${nc(`CGST 9% on ${inr(amt)}`,half)}${nc('SGST 9%',half)}${nc('Round off',0)}
+     <div class="taxrow tot"><span class="lab">Invoice total ${prov('eng','engine')}</span><span class="num">${inr(tot)}</span></div></div></div></div>
+  </div>`;
+}
 /* Round s27: a company without GST (help.tallysolutions.com/tally-prime/sales-process/sales-of-goods-services/, read 2026-11-30):
    an item invoice is the party, the sales or purchase ledger and the stock items with quantity and rate. GST, its place of supply,
    the party's GSTIN, HSN codes and e-invoicing belong to a company with GST enabled, so none of them is drawn. The engine posts
@@ -2307,6 +2340,8 @@ SCREENS['sales-invoice']={title:'Sales invoice',default:'default',
   if(st==='as-voucher')return asVoucherSheet();
   if(st==='as-voucher-cost-centres')return asVoucherSheet(true);
   if(st==='tcs')return tcsSale(false);
+  if(st==='tax-ledgers')return taxLedgerSale(false);
+  if(st==='tax-ledgers-chosen')return taxLedgerSale(true);
   if(st==='alter-tcs')return tcsSale(true);
   if(st==='no-gst')return plainInvoiceSheet('sales');
   if(st==='no-gst-as-voucher')return plainAsVoucherSheet();
@@ -2408,7 +2443,7 @@ SCREENS['sales-invoice']={title:'Sales invoice',default:'default',
   return false},
  cmd(c,el,p){const st=p&&p.state;if(c==='save'&&st==='alter'){go(hashFor('day-book','altered-invoice'));return}if(c==='save'&&st==='alter-cash'){go(hashFor('day-book'));toast('Altered Sales SI/0415 (mock).',true);return}if(c==='save'){go(hashFor('sales-invoice','saved'),'toast-in')}if(c==='nosave')go(hashFor('sales-invoice','default'));if(c==='mode'){modeList(st==='as-voucher'?2:0);return}if(c==='more')toast('Not drawn in this mock.')},
  back(st){return st==='save-confirm'?hashFor('sales-invoice'):st==='alter'||st==='alter-cash'||st==='alter-cash-credit'?hashFor('day-book'):hashFor('home')},
- keys(st){return st==='alter-tcs'?[['','Sales alteration 1'],['Enter','Next field'],['Alt+T','Work out TDS or TCS'],['Ctrl+A','Save'],['Esc','Back']]:st==='alter'||st==='alter-cash'||st==='alter-cash-credit'?[['',`Sales alteration ${st==='alter'?'SI/0412':'SI/0415'}`],['Enter','Next field'],['Shift+Enter','Previous'],['Ctrl+D','Delete line'],['Ctrl+A','Save'],['Esc','Back']]:st==='save-confirm'?[['','Confirm save'],['Enter','Yes'],['Esc','No']]:st==='tcs'?[['','Sales invoice'],['Enter','Next field'],['Alt+T','Work out TDS or TCS'],['Ctrl+A','Save'],['Esc','Back']]:[['','Sales invoice'],['Enter','Next field'],['Shift+Enter','Previous'],['↑ ↓','List'],['Alt+C','Create master'],['Ctrl+D','Delete line'],['Ctrl+A','Save'],['Esc','Back']]}
+ keys(st){return st==='tax-ledgers'||st==='tax-ledgers-chosen'?[['','Sales invoice'],['Enter','Next field'],['↑ ↓','Choose a ledger'],['Ctrl+A','Save'],['Esc','Back']]:st==='alter-tcs'?[['','Sales alteration 1'],['Enter','Next field'],['Alt+T','Work out TDS or TCS'],['Ctrl+A','Save'],['Esc','Back']]:st==='alter'||st==='alter-cash'||st==='alter-cash-credit'?[['',`Sales alteration ${st==='alter'?'SI/0412':'SI/0415'}`],['Enter','Next field'],['Shift+Enter','Previous'],['Ctrl+D','Delete line'],['Ctrl+A','Save'],['Esc','Back']]:st==='save-confirm'?[['','Confirm save'],['Enter','Yes'],['Esc','No']]:st==='tcs'?[['','Sales invoice'],['Enter','Next field'],['Alt+T','Work out TDS or TCS'],['Ctrl+A','Save'],['Esc','Back']]:[['','Sales invoice'],['Enter','Next field'],['Shift+Enter','Previous'],['↑ ↓','List'],['Alt+C','Create master'],['Ctrl+D','Delete line'],['Ctrl+A','Save'],['Esc','Back']]}
 };
 function buildLines(){
   const tb=$('#lines tbody');tb.innerHTML='';const errs=invErrors();
@@ -2536,8 +2571,36 @@ function payDoubleAlter(fresh){
      <div class="taxrow tot"><span class="lab">Difference ${prov('eng','engine')}</span><span class="num">${inr(dr-cr)}</span></div></div></div></div>
   </div>`;
 }
+/* payment.rcm-liability (round s76): Ctrl+F on a Payment, the Stat Payment of the product
+   (help.tallysolutions.com/tally-prime/india-gst/tax-payment, read 2026-12-20: Ctrl+F Autofill, Tax Type GST, "Period
+   From ... defaults to the previous month", the Cash or Bank ledger under Account, the IGST, SGST and CGST ledgers under
+   Particulars; the 2.1 page for unregistered dealers names the payment type Recipient Liability). Hand check: the
+   journal of rcm-adjust-filled raised CGST 450.00 and SGST 450.00 for November 2026 and nothing was paid, so 450.00 each
+   is due; the particulars carry 450.00 + 450.00 and the account pays 900.00. The narration is the engine's. */
+function rcmPayment(st){
+  const filled=st==='rcm-liability-filled';
+  const row=(h,a,b,c)=>`<tr><td>${h}</td><td class="num">${inr(a)}</td><td class="num">${inr(b)}</td><td class="num">${inr(c)}</td></tr>`;
+  const line=(n,led,amt)=>`<tr><td class="n">${n}</td><td><input value="${esc(led)}" aria-label="Ledger"></td><td class="t2">Duties &amp; Taxes</td><td><input class="num" value="${inr(amt)}" aria-label="Amount"></td></tr>`;
+  const lines=filled?line(1,'CGST',R(450))+line(2,'SGST',R(450)):'';
+  return `${phead([['Home',hashFor('home')],['Payment']],`Payment <span class="t2" style="font-weight:500">PY/0319</span>`,'F5 · the account pays, the particulars are what it pays for',
+   `<button class="btn primary" data-cmd="save">${ic('save')}Save ${kb('Ctrl+A')}</button>`)}
+   <div class="card vsheet"><div class="vhead">
+    <div class="fld"><label>Date ${kb('F2')}</label><div class="ro">5 Dec 2026</div></div>
+    <div class="fld span2"><label for="p-acct">Account</label><input id="p-acct" value="${esc(LED.saptagiri.name)}"></div>
+    <div class="fld"><label>Mode</label><div class="ro">NEFT / UPI</div></div></div>
+   <table class="lines"><thead><tr><th class="n">#</th><th>Particulars</th><th>Group</th><th style="width:170px" class="num">Amount</th></tr></thead><tbody>
+    ${lines}<tr><td class="n">${filled?3:1}</td><td><input placeholder="Next ledger, or Enter on empty to finish" aria-label="Ledger"></td><td></td><td></td></tr></tbody></table>
+   <div class="vfoot"><div class="stack"><div class="fld"><label>Narration</label><input value="${filled?'Reverse-charge tax of 2026-11 paid in cash':''}"></div>
+    <div class="card pad" style="margin:0"><h2>Reverse-charge tax ${prov('eng','engine')}</h2>
+     <div class="fld"><label for="rcm-month">Return month (mm-yyyy)</label><input id="rcm-month" value="11-2026"><span class="hint">The month before the date unless you change it</span></div>
+     <table class="t"><thead><tr><th>Tax</th><th class="num">Raised</th><th class="num">Paid</th><th class="num">Due</th></tr></thead><tbody>${row('CGST',R(450),0,R(450))}${row('SGST or UTGST',R(450),0,R(450))}</tbody></table>
+     <p class="meta" style="margin:8px 0 0">Fill the lines puts the tax ledgers on the particulars, each with the tax due; the account pays their total. Saving marks the payment as the payment of this month's tax.</p>
+     <div style="margin-top:8px"><button class="btn" data-cmd="rcm-pay-fill">Fill the lines</button></div></div></div>
+    <div><div class="taxbox"><div class="taxrow"><span class="lab">Paid out</span><span class="num">${inr(filled?R(900):0)}</span></div></div></div></div>
+  </div>`;
+}
 function payScreen(kind){return {title:kind==='payment'?'Payment':'Receipt',default:'default',
- render(st){if(st==='alter-double-entry')return payDoubleAlter(false);if(st==='double-entry'&&kind==='payment')return payDoubleAlter(true);const s=PAY_SEED[kind+'.'+st]||PAY_SEED[kind+'.default'];const b=balances();const tot=s.lines.reduce((a,l)=>a+l[1],0);
+ render(st){if(kind==='payment'&&(st==='rcm-liability'||st==='rcm-liability-filled'))return rcmPayment(st);if(st==='alter-double-entry')return payDoubleAlter(false);if(st==='double-entry'&&kind==='payment')return payDoubleAlter(true);const s=PAY_SEED[kind+'.'+st]||PAY_SEED[kind+'.default'];const b=balances();const tot=s.lines.reduce((a,l)=>a+l[1],0);
   /* Round s53: a saved voucher open for alteration (s.alter) is in the books already, so the balance now counts it (its
      stored total, s.storedTot, or the lines' when unchanged) and the balance after has the typed lines in its place
      (Api::balance_change_without). PY/0319: 7,27,524.50 - 6,500.00 = 7,21,024.50 now and after. */
@@ -2574,10 +2637,10 @@ function payScreen(kind){return {title:kind==='payment'?'Payment':'Receipt',defa
    ${s.ask?`<div class="scrim"><div class="dialog" role="dialog" aria-label="Reconciled voucher"><h2>Reconciled voucher</h2><p class="t2">${s.no} is reconciled with the bank on ${s.ask}, and its bank line changed. Remove the bank date, so the bank reconciliation lists the voucher as unreconciled again, or retain it.</p><div class="actions"><button class="btn">Retain bank date ${kb('A')}</button><button class="btn danger">Remove bank date ${kb('R')}</button></div></div></div>`:''}`;
  },
  mount(st){if(st==='account-list'){const a=$('#p-acct');a.focus();taOpen(a,'cashbank');return}if(st==='cost-category-pick'){$('#cost-cat').focus();return}const i=$('.lines input');i&&i.focus()},
- key(k){if(k==='Ctrl+A'||k==='Ctrl+S'){toast(`${kind==='payment'?'Payment PY/0319':'Receipt RC/0220'} saved (mock). A fresh ${kind} opens.`,true);return true}return false},
- cmd(c){if(c==='save')toast('Saved (mock).',true)},
+ key(k,e,st){if(st==='rcm-liability'||st==='rcm-liability-filled'){if(k==='Ctrl+F'){toast('The Stat Payment card is shown or hidden (mock).');return true}}if(k==='Ctrl+A'||k==='Ctrl+S'){toast(`${kind==='payment'?'Payment PY/0319':'Receipt RC/0220'} saved (mock). A fresh ${kind} opens.`,true);return true}return false},
+ cmd(c){if(c==='rcm-pay-fill'){go(hashFor('payment','rcm-liability-filled'));return}if(c==='save')toast('Saved (mock).',true)},
  back(){return hashFor('home')},
- keys(st){if(st==='alter-reconciled')return [['','Reconciled voucher'],['R','Remove bank date'],['A','Retain bank date'],['Esc','Back']];if(st==='double-entry')return [['','Payment'],['Enter','Next field'],['Ctrl+H','Single entry'],['Ctrl+A','Save'],['Esc','Back']];if(st==='alter-double-entry')return [['','Payment alteration PY/0305'],['Enter','Next field'],['Alt+C','Create ledger'],['Ctrl+D','Delete line'],['Ctrl+A','Save'],['Esc','Back']];if(st==='alter-cost-categories')return [['','Payment alteration PY/0319'],['Enter','Next field'],['Ctrl+D','Delete line'],['Ctrl+A','Save'],['Esc','Back']];return [['',kind==='payment'?'Payment':'Receipt'],['Enter','Next field'],['Alt+C','Create ledger'],['Ctrl+Enter','Alter ledger'],['Ctrl+A','Save'],['Esc','Back']]}}}
+ keys(st){if(st==='rcm-liability'||st==='rcm-liability-filled')return [['','Payment'],['Enter','Next field'],['Ctrl+F','Stat payment'],['Alt+C','Create ledger'],['Ctrl+A','Save'],['Esc','Back']];if(st==='alter-reconciled')return [['','Reconciled voucher'],['R','Remove bank date'],['A','Retain bank date'],['Esc','Back']];if(st==='double-entry')return [['','Payment'],['Enter','Next field'],['Ctrl+H','Single entry'],['Ctrl+A','Save'],['Esc','Back']];if(st==='alter-double-entry')return [['','Payment alteration PY/0305'],['Enter','Next field'],['Alt+C','Create ledger'],['Ctrl+D','Delete line'],['Ctrl+A','Save'],['Esc','Back']];if(st==='alter-cost-categories')return [['','Payment alteration PY/0319'],['Enter','Next field'],['Ctrl+D','Delete line'],['Ctrl+A','Save'],['Esc','Back']];return [['',kind==='payment'?'Payment':'Receipt'],['Enter','Next field'],['Alt+C','Create ledger'],['Ctrl+Enter','Alter ledger'],['Ctrl+A','Save'],['Esc','Back']]}}}
 SCREENS.payment=payScreen('payment'); SCREENS.receipt=payScreen('receipt');
 
 /* ---------- bill photo to draft purchase ---------- */
@@ -5194,11 +5257,41 @@ function journalAlterTds(){
      <div class="taxrow tot"><span class="lab">Difference ${prov('eng','engine')}</span><span class="num">${inr(0)}</span></div></div></div></div>
   </div>`;
 }
+/* journal.rcm-adjust (round s76): Alt+J, the Stat Adjustment of the journal, raises the reverse-charge tax in the books
+   (help.tallysolutions.com/india-gst-inward-supply-rcm-tally/ and .../india-gst-inward-supply-from-unregistered-dealers-rcm-tally/,
+   read 2026-12-20: "Increase in Tax Liability & Input Tax Credit", "Under By (Debit), select the tax ledgers", "Under To (Credit),
+   select the tax ledgers"). Hand check, November 2026: two reverse-charge purchases, the 8 Nov GTA freight bill of 8,000.00 and the 18 Nov one of
+   10,000.00, SAC 996791 at 5%, intra-State: CGST 2.5% = 200.00 + 250.00 = 450.00 and SGST 450.00 (13/2017-CT(R) sl.1), so 3.1(d) is
+   450.00 + 450.00; nothing raised yet, so 450.00 + 450.00 is left to raise. The draft debits and credits each tax ledger 450.00;
+   both sides total 900.00. The narration and the refusal are the engine's words (ledgerly_api rcm_journal.rs). */
+function rcmAdjustJournal(st){
+  const refused=st==='rcm-adjust-refused', filled=st==='rcm-adjust-filled';
+  const row=(h,a,b,c)=>`<tr><td>${h}</td><td class="num">${inr(a)}</td><td class="num">${inr(b)}</td><td class="num">${inr(c)}</td></tr>`;
+  const line=(n,led,side,grp,amt)=>`<tr><td class="n">${n}</td><td><input value="${esc(led)}" aria-label="Ledger"></td><td class="t2">${side}</td><td class="t2">${grp}</td><td><input class="num" value="${inr(amt)}" aria-label="Amount"></td></tr>`;
+  const lines=filled?line(1,'CGST','Dr','Duties &amp; Taxes',R(450))+line(2,'SGST','Dr','Duties &amp; Taxes',R(450))+line(3,'CGST','Cr','Duties &amp; Taxes',R(450))+line(4,'SGST','Cr','Duties &amp; Taxes',R(450)):'';
+  const total=filled?R(900):0;
+  const card=refused?`<div class="note bad" role="alert">${ic('alert')}<span>Not supported yet: reverse-charge tax journal (part of the reverse-charge tax of the month is blocked or not claimable as input credit, and the product's pages give no ledger or side for that part, so no journal is drafted)</span></div>`
+   :`<table class="t"><thead><tr><th>Tax</th><th class="num">Owed (3.1(d))</th><th class="num">Already raised</th><th class="num">To raise</th></tr></thead><tbody>${row('CGST',R(450),0,R(450))}${row('SGST or UTGST',R(450),0,R(450))}</tbody></table>
+      <p class="meta" style="margin:8px 0 0">Fill the lines puts each tax ledger on both sides of the journal: the debit is the input tax credit, the credit the tax liability. Saving marks the journal as the adjustment of this month.</p>
+      ${st==='rcm-adjust-pick'?`<p class="meta" style="margin:8px 0 0">Several ledgers fit a head. Choose the ledger for each side before the lines are filled.</p>`+[['CGST','Input CGST','Output CGST'],['SGST or UTGST','Input SGST','Output SGST']].map(([h,a,b])=>[['debit ledger (input credit)'],['credit ledger (liability)']].map(([w])=>`<div class="fld"><label>${h}: ${w}</label><select aria-label="${h}: ${w}"><option selected>Choose a ledger</option><option>${a}</option><option>${b}</option></select></div>`).join('')).join(''):`<div style="margin-top:8px"><button class="btn" data-cmd="rcm-fill">Fill the lines</button></div>`}`;
+  return `${phead([['Home',hashFor('home')],['Journal']],`Journal <span class="t2" style="font-weight:500">JV/0033</span>`,'F7 · debit and credit lines · the entry must balance before it saves',
+   `<button class="btn primary" data-cmd="save">${ic('save')}Save ${kb('Ctrl+A')}</button>`)}
+  ${vsheetOpen(`<div class="fld"><label>Date ${kb('F2')}</label><div class="ro">21 Nov 2026</div></div>`)}
+   <table class="lines"><thead><tr><th class="n">#</th><th>Ledger</th><th style="width:60px">Dr / Cr</th><th>Group</th><th class="num" style="width:170px">Amount</th></tr></thead><tbody>
+    ${lines}<tr><td class="n">${filled?5:1}</td><td><input placeholder="Next ledger, or Enter on empty to finish" aria-label="Ledger"></td><td></td><td></td><td></td></tr></tbody></table>
+   <div class="vfoot"><div class="stack"><div class="fld"><label>Narration</label><input value="${filled?'Reverse-charge tax of 2026-11: increase in tax liability and input tax credit':''}"></div>
+     <div class="card pad" style="margin:0"><h2>Reverse-charge tax ${prov('eng','engine')}</h2>
+      <p class="meta" style="margin:0 0 8px">Return month: November 2026</p>${card}</div></div>
+    <div><div class="taxbox"><div class="taxrow"><span class="lab">Debit total</span><span class="num">${inr(total)}</span></div><div class="taxrow"><span class="lab">Credit total</span><span class="num">${inr(total)}</span></div>
+     <div class="taxrow tot"><span class="lab">Difference ${prov('eng','engine')}</span><span class="num">${inr(0)}</span></div></div></div></div>
+  </div>`;
+}
 SCREENS.journal = {title:'Journal',default:'default',
  render(st){
   if(st==='alter')return journalAlter();
   if(st==='alter-tds')return journalAlterTds();
   if(st==='tds'||st==='tds-abroad')return tdsJournal(st==='tds-abroad');
+  if(st==='rcm-adjust'||st==='rcm-adjust-filled'||st==='rcm-adjust-refused'||st==='rcm-adjust-pick')return rcmAdjustJournal(st);
   if(st==='forex-class')return forexClassJournal();
   if(st==='forex-class-pick')return forexClassPick();
   const bad = st==='validation-error', bw = st==='bill-wise';
@@ -5231,11 +5324,13 @@ SCREENS.journal = {title:'Journal',default:'default',
   if(st==='forex-class'){if(k==='Escape'){go(hashFor('journal','forex-class-pick'));return true}if(k==='Ctrl+A'){toast('JV/0034 saved (mock).',true);return true}if(k===' '){toast('Selects or clears the ledger on the cursor (mock).');return true}return listKeys('#fxc',k)}
   if(st==='save-ask'){if(k==='Enter'){toast('JV/0033 saved (mock).',true);return true}if(k==='Escape'){go(hashFor('journal','default'));return true}}
   if(st==='alter'){if(k==='Ctrl+A'||k==='Ctrl+S'){go(hashFor('day-book','altered'));return true}if(k==='Escape'){go(hashFor('day-book'));return true}return false}
+  if(st==='rcm-adjust'||st==='rcm-adjust-filled'||st==='rcm-adjust-refused'||st==='rcm-adjust-pick'){if(k==='Ctrl+A'||k==='Ctrl+S'){toast('JV/0033 saved (mock).',true);return true}if(k==='Alt+J'){toast('The Stat Adjustment card is shown or hidden (mock).');return true}return false}
   if(st==='alter-tds'){if(k==='Ctrl+A'||k==='Ctrl+S'){go(hashFor('day-book'));toast('Altered Journal JV/0005 (mock).',true);return true}if(k==='Escape'){go(hashFor('day-book'));return true}if(k==='Alt+T'){toast('The TDS card is worked out again (mock).');return true}return false}
   if(k==='Ctrl+A'||k==='Ctrl+S'){toast('JV/0033 saved (mock).',true);return true}return false},
- cmd(c){if(c==='save')toast('Saved (mock).',true)},
+ cmd(c){if(c==='rcm-fill'){go(hashFor('journal','rcm-adjust-filled'));return}if(c==='save')toast('Saved (mock).',true)},
  back(){return hashFor('home')},
- keys(st){if(st==='forex-class-pick')return [['','Journal, forex gain/loss class'],['J / K','Move'],['Enter','Choose the class'],['Esc','Back']];
+ keys(st){if(st==='rcm-adjust'||st==='rcm-adjust-filled'||st==='rcm-adjust-refused'||st==='rcm-adjust-pick')return [['','Journal'],['Enter','Next field'],['Alt+J','Stat adjustment'],['Alt+C','Create ledger'],['Ctrl+A','Save'],['Esc','Back']];
+  if(st==='forex-class-pick')return [['','Journal, forex gain/loss class'],['J / K','Move'],['Enter','Choose the class'],['Esc','Back']];
   if(st==='forex-class')return [['','Journal, forex gain/loss class'],['J / K','Move'],['Space','Select or clear'],['Ctrl+A','Save'],['Esc','Back to the voucher class']];
   if(st==='save-ask')return [['','Journal'],['Enter','Save'],['Esc','Keep editing']];
   if(st==='alter-tds')return [['','Journal alteration JV/0005'],['Enter','Next field'],['Alt+T','Work out TDS'],['Ctrl+D','Delete line'],['Ctrl+A','Save'],['Esc','Back']];

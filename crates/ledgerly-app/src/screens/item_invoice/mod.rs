@@ -74,6 +74,7 @@ mod nav;
 mod order;
 mod picker;
 mod price;
+mod tax_ledger;
 mod tracking;
 
 use self::picker::ledger_hits;
@@ -675,6 +676,17 @@ enum Stock {
     NotKept,
 }
 
+impl Stock {
+    /// Whether the company of `books` keeps stock.
+    fn of(books: &Books) -> Self {
+        if books.company.features.inventory {
+            Self::Kept
+        } else {
+            Self::NotKept
+        }
+    }
+}
+
 /// The item invoice entry screen (card U5).
 #[expect(
     clippy::struct_excessive_bools,
@@ -717,6 +729,13 @@ pub struct ItemInvoiceScreen {
     answer: Option<(Voucher, GstResult)>,
     /// The bill references the held answer was computed with.
     answer_bills: Vec<PartyBill>,
+    /// The tax ledgers chosen for heads that several ledgers fit (round s77), and the ones the
+    /// last request and the held answer were made with.
+    tax_picks: ledgerly_api::TaxLedgerPicks,
+    requested_picks: ledgerly_api::TaxLedgerPicks,
+    answer_picks: ledgerly_api::TaxLedgerPicks,
+    /// The questions of the held answer: the heads several ledgers fit, with the choice so far.
+    tax_questions: Vec<ledgerly_api::TaxLedgerQuestion>,
     outbox: Option<Voucher>,
     /// The post the worker is running for this screen, if any. While it runs the screen shows
     /// "Saving..." and takes no keys, so a second save cannot start.
@@ -846,11 +865,7 @@ impl ItemInvoiceScreen {
         let mut screen = ItemInvoiceScreen {
             tr: crate::i18n::Tr::default(),
             type_name: vt.name.clone(),
-            stock: if books.company.features.inventory {
-                Stock::Kept
-            } else {
-                Stock::NotKept
-            },
+            stock: Stock::of(books),
             fy,
             draft: InvoiceDraft {
                 gst_enabled: books.company.features.gst,
@@ -872,6 +887,10 @@ impl ItemInvoiceScreen {
             requested_bills: Vec::new(),
             answer: None,
             answer_bills: Vec::new(),
+            tax_picks: ledgerly_api::TaxLedgerPicks::default(),
+            requested_picks: ledgerly_api::TaxLedgerPicks::default(),
+            answer_picks: ledgerly_api::TaxLedgerPicks::default(),
+            tax_questions: Vec::new(),
             show_discount: false,
             more_open: false,
             list_open: false,
@@ -982,6 +1001,8 @@ impl ItemInvoiceScreen {
                 Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
             };
         screen.draft = draft.clone();
+        // The invoice opens with the tax ledgers it was saved with.
+        screen.tax_picks = ledgerly_api::saved_tax_picks(&books.masters, stored);
         screen.extras.altering = Some(stored.id);
         screen.focus = screen.first_field();
         screen.alteration = Some(Box::new(alter::InvoiceAlteration {
@@ -1212,16 +1233,18 @@ impl ItemInvoiceScreen {
             .or_else(|_| self.draft.build_partial(masters, self.fy))
             .ok()?;
         let bills = self.draft.party_bills(masters).ok()?;
-        let answered = self
-            .answer
-            .as_ref()
-            .is_some_and(|(v, _)| *v == voucher && self.answer_bills == bills);
-        if answered || (self.requested.as_ref() == Some(&voucher) && self.requested_bills == bills)
-        {
+        let answered = self.answer.as_ref().is_some_and(|(v, _)| {
+            *v == voucher && self.answer_bills == bills && self.answer_picks == self.tax_picks
+        });
+        let asked = self.requested.as_ref() == Some(&voucher)
+            && self.requested_bills == bills
+            && self.requested_picks == self.tax_picks;
+        if answered || asked {
             return None;
         }
         self.requested = Some(voucher.clone());
         self.requested_bills = bills;
+        self.requested_picks.clone_from(&self.tax_picks);
         Some(voucher)
     }
 
@@ -1240,6 +1263,47 @@ impl ItemInvoiceScreen {
         };
         self.answer = Some((voucher, result));
         self.answer_bills.clone_from(&self.requested_bills);
+        self.answer_picks.clone_from(&self.requested_picks);
+        self.tax_questions.clear();
+    }
+
+    /// Hands in the questions that came with the answer just given to [`Self::set_gst`] (the
+    /// heads that several tax ledgers fit, each with the ledger chosen so far).
+    pub fn set_tax_questions(&mut self, questions: Vec<ledgerly_api::TaxLedgerQuestion>) {
+        self.tax_questions = questions;
+    }
+
+    /// The heads of the invoice as it stands that several tax ledgers fit, each with its
+    /// candidates and the choice so far; empty until the engine has answered for exactly this
+    /// invoice and these choices, and when every head has one ledger.
+    #[must_use]
+    pub fn tax_ledger_questions(&self, masters: &Masters) -> &[ledgerly_api::TaxLedgerQuestion] {
+        let Ok(voucher) = self.draft.build_voucher(masters, self.fy) else {
+            return &[];
+        };
+        let Ok(bills) = self.draft.party_bills(masters) else {
+            return &[];
+        };
+        match self.answer_for(&voucher, &bills) {
+            Some(_) => &self.tax_questions,
+            None => &[],
+        }
+    }
+
+    /// Chooses `ledger` (`None` clears the choice) for the head and rates `question` covers.
+    pub fn choose_tax_ledger(
+        &mut self,
+        question: &ledgerly_api::TaxLedgerQuestion,
+        ledger: Option<ledgerly_core::LedgerId>,
+    ) {
+        let picks = std::mem::take(&mut self.tax_picks);
+        self.tax_picks = picks.answering(question, ledger);
+    }
+
+    /// The tax ledgers chosen so far.
+    #[must_use]
+    pub fn tax_picks(&self) -> &ledgerly_api::TaxLedgerPicks {
+        &self.tax_picks
     }
 
     /// The bill references the tax request taken last was made with; the host hands them to the
@@ -1286,7 +1350,11 @@ impl ItemInvoiceScreen {
     /// The held answer, when it is for exactly `voucher` with exactly `bills`.
     fn answer_for(&self, voucher: &Voucher, bills: &[PartyBill]) -> Option<&GstResult> {
         match &self.answer {
-            Some((for_voucher, result)) if for_voucher == voucher && self.answer_bills == bills => {
+            Some((for_voucher, result))
+                if for_voucher == voucher
+                    && self.answer_bills == bills
+                    && self.answer_picks == self.tax_picks =>
+            {
                 Some(result)
             }
             Some(_) | None => None,

@@ -404,7 +404,7 @@ impl Api {
                 return Ok(());
             }
         };
-        let plan = match master_step(m, &books.masters, behaviour) {
+        let plan = match master_step(m, &books.masters, behaviour, Some(books.company.state)) {
             Ok(plan) => plan,
             Err(e) => {
                 summary.bridge_exception(e);
@@ -417,6 +417,11 @@ impl Api {
             }
             MasterStep::Ignore(why) => {
                 summary.ignored = summary.ignored.saturating_add(1);
+                summary.warnings.extend(
+                    plan.dropped
+                        .into_iter()
+                        .map(|d| ImportNote::new(object.clone(), d)),
+                );
                 summary.ignored_notes.push(ImportNote::new(object, why));
                 return Ok(());
             }
@@ -600,10 +605,14 @@ impl Api {
         let mut staged = books.clone();
         let mut events = Vec::new();
         let mut applied = Vec::new();
+        let mut gst_warnings = Vec::new();
         for (step, counted) in steps {
-            match command::run(step.command(), &staged, self.lock(), None) {
-                Ok(Outcome::Value(mut more)) => events.append(&mut more),
-                Ok(Outcome::Unsupported(u)) => {
+            match command::run_imported(step.command(), &staged, self.lock(), None) {
+                Ok((Outcome::Value(mut more), warning)) => {
+                    events.append(&mut more);
+                    gst_warnings.extend(warning);
+                }
+                Ok((Outcome::Unsupported(u), _)) => {
                     summary.exception(
                         object.to_owned(),
                         format!("not supported: {}: {}", u.what, u.reason),
@@ -620,6 +629,11 @@ impl Api {
         }
         let actor = self.actor().clone();
         self.commit_as(&events, &actor)?;
+        summary.warnings.extend(
+            gst_warnings
+                .into_iter()
+                .map(|w| ImportNote::new(object.to_owned(), w)),
+        );
         for counted in applied {
             let counter = match counted {
                 Applied::Created => &mut summary.created,

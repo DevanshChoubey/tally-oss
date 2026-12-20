@@ -44,10 +44,12 @@ mod forex;
 mod forex_class;
 mod keys;
 mod kind;
+pub(crate) mod pay_card;
 mod post;
 mod refs;
 mod save;
 mod search;
+pub(crate) mod stat_card;
 mod state;
 pub(crate) mod tds_card;
 
@@ -203,6 +205,12 @@ impl Screen for VoucherEntryScreen {
         let mut hints = vec![KeyHint::new("Enter", tr.t("voucher.key.next_field"))];
         if self.tds_card.enabled() {
             hints.push(KeyHint::new("Alt+T", self.tds_card.key_label(tr)));
+        }
+        if self.draft.kind == EntryKind::Journal && self.alteration.is_none() {
+            hints.push(KeyHint::new("Alt+J", tr.t("voucher.rcm.key")));
+        }
+        if self.pay_card_allowed() {
+            hints.push(KeyHint::new("Ctrl+F", tr.t("voucher.rcm.pay_key")));
         }
         if self.draft.kind.is_single_entry() && self.alteration.is_none() {
             let key = if self.draft.double_entry {
@@ -480,8 +488,19 @@ impl VoucherEntryScreen {
             Ok(ledgerly_core::Outcome::Unsupported(_)) | Err(_) => None,
         };
         let tds_busy = self.tds_card.drive(worker, draft);
+        let month = parse_entry_date(&self.draft.date_text, self.fy)
+            .ok()
+            .map(|d| (d.year(), d.month()));
+        let stat_busy = self.stat_card.drive(worker, month);
+        let bank = match self.draft.rows.first().and_then(|r| r.ledger.as_ref()) {
+            Some(LedgerRef::Chosen(id)) => Some(*id),
+            Some(LedgerRef::Pending(_)) | None => None,
+        };
+        let date = parse_entry_date(&self.draft.date_text, self.fy).ok();
+        let pay_busy = self.pay_card.drive(worker, date, bank);
         self.offer_bills();
-        if number_busy || balance_busy || now_busy || open_busy || tds_busy {
+        if number_busy || balance_busy || now_busy || open_busy || tds_busy || stat_busy || pay_busy
+        {
             crate::ui::skeleton::poll_repaint(ui.ctx());
         }
     }

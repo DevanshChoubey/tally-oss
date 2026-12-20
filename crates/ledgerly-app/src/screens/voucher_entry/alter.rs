@@ -349,7 +349,7 @@ fn push_bill(row: &mut DraftRow, b: &BillAllocation, typed: Option<String>) {
 }
 
 /// `amount` as the amount field reads it back: rupees and two places, no grouping.
-fn plain(amount: Paise) -> String {
+pub(super) fn plain(amount: Paise) -> String {
     let abs = amount.get().unsigned_abs();
     let sign = if amount.is_negative() { "-" } else { "" };
     format!("{sign}{}.{:02}", abs / 100, abs % 100)

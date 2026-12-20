@@ -53,12 +53,12 @@ use std::str::FromStr;
 
 use ledgerly_core::{
     BatchId, Decimal, DrCr, GroupId, LedgerId, MoneyError, Paise, RoundingRule, SignedAmount,
-    StockItemId, TallyRef, VoucherId, VoucherTypeId, round_rupees_to_paise,
+    StateCode, StockItemId, TallyRef, VoucherId, VoucherTypeId, round_rupees_to_paise,
 };
 use ledgerly_model::{
     Batch, BillAllocation, BillRefKind, BillWiseConfig, Books, CostCategory, CostCentre, Godown,
     Group, GstClassification, Ledger, LedgerLine, Masters, NumberingConfig, NumberingMethod,
-    ReservedGroup, ReservedLedger, RestartPeriod, StockGroup, StockItem, Unit, Voucher,
+    ReservedGroup, ReservedLedger, RestartPeriod, StockGroup, StockItem, TaxDetails, Unit, Voucher,
     VoucherMode, VoucherStatus, VoucherType,
 };
 pub use ledgerly_tally_xml::masters::{ImportMaster, ImportMasterKind};
@@ -318,11 +318,12 @@ pub fn master_step(
     m: &ImportMaster,
     masters: &Masters,
     behaviour: MasterBehaviour,
+    company_state: Option<StateCode>,
 ) -> Result<MasterPlan, Exception> {
     let object = master_label(m);
     match m.kind {
         ImportMasterKind::Group => group_step(m, masters, behaviour, &object),
-        ImportMasterKind::Ledger => ledger_step(m, masters, behaviour, &object),
+        ImportMasterKind::Ledger => ledger_step(m, masters, behaviour, &object, company_state),
         ImportMasterKind::VoucherType => {
             if masters.voucher_types.values().any(|t| t.name == m.name) {
                 Ok(MasterPlan {
@@ -572,7 +573,8 @@ fn dropped(m: &ImportMaster, consumed: &[&str]) -> Vec<String> {
         // and group steps.
         let reserved = key == "RESERVEDNAME"
             && (value.trim().is_empty() || consumed.contains(&"RESERVEDNAME"));
-        if key != "NAME" && key != "ACTION" && !reserved {
+        // Files write both `ACTION` and `Action` (round s78); it says only what to do.
+        if key != "NAME" && key != "ACTION" && key != "Action" && !reserved {
             out.push(format!("attribute {key} is not imported"));
         }
     }
@@ -689,7 +691,7 @@ const LEDGER_FIELDS: [&str; 4] = [
 ];
 
 /// The fields a new ledger reads: [`LEDGER_FIELDS`], the party details and the GST details.
-const LEDGER_CONSUMED: [&str; 13] = [
+const LEDGER_CONSUMED: [&str; 16] = [
     LEDGER_FIELDS[0],
     LEDGER_FIELDS[1],
     LEDGER_FIELDS[2],
@@ -703,6 +705,9 @@ const LEDGER_CONSUMED: [&str; 13] = [
     stock::PARTY_FIELDS[6],
     "GSTDETAILS.LIST",
     "HSNDETAILS.LIST",
+    stock::TAX_FIELDS[0],
+    stock::TAX_FIELDS[1],
+    stock::TAX_FIELDS[2],
 ];
 
 fn ledger_step(
@@ -710,8 +715,12 @@ fn ledger_step(
     masters: &Masters,
     behaviour: MasterBehaviour,
     object: &str,
+    company_state: Option<StateCode>,
 ) -> Result<MasterPlan, Exception> {
-    let (gst, gst_notes) = stock::ledger_gst(object, &m.extra).map_err(|e| from_map(object, &e))?;
+    let (gst, mut gst_notes) =
+        stock::ledger_gst(object, &m.extra).map_err(|e| from_map(object, &e))?;
+    let tax_read = stock::ledger_tax(&m.extra, company_state);
+    gst_notes.extend(tax_read.notes);
     let file_opening = opening(object, &m.extra)?;
     let bill_wise =
         element_flag(object, &m.extra, "ISBILLWISEON").map_err(|e| from_map(object, &e))?;
@@ -744,7 +753,7 @@ fn ledger_step(
                 cost_centres_applicable: cost_centres.unwrap_or(false),
                 party,
                 bank: None,
-                tax: None,
+                tax: tax_read.tax,
                 gst,
                 reserved: None,
                 tally: tally_ref(m.guid.as_deref(), m.alter_id),
@@ -764,6 +773,7 @@ fn ledger_step(
             cost_centres,
             gst,
             gst_notes,
+            tax: tax_read.tax,
         },
     )
 }
@@ -816,6 +826,9 @@ struct LedgerFile {
     /// Its GST details (`stock::ledger_gst`), and what of them was not imported.
     gst: Option<GstClassification>,
     gst_notes: Vec<String>,
+    /// Its type of tax (`stock::ledger_tax`); the notes on what was not imported are in
+    /// `gst_notes`.
+    tax: Option<TaxDetails>,
 }
 
 #[allow(
@@ -836,6 +849,7 @@ fn existing_ledger_step(
         cost_centres,
         gst,
         gst_notes,
+        tax,
     } = file;
     let ignore = |why: &str| {
         Ok(MasterPlan {
@@ -897,6 +911,20 @@ fn existing_ledger_step(
             if gst.is_some() {
                 after.gst = gst;
             }
+            let mut tax_notes = Vec::new();
+            match (existing.tax, tax) {
+                // Ours has none: the file's type is set.
+                (None, Some(from_file)) => after.tax = Some(from_file),
+                // The importer has no rule that overwrites a type the user set (the file's type
+                // is not "new data" for a ledger that has postings under its own), so ours is
+                // kept and the difference named.
+                (Some(ours), Some(theirs)) if ours != theirs => tax_notes.push(
+                    "its type of tax in the file differs from the one set here; the one set here \
+                     is kept"
+                        .to_owned(),
+                ),
+                (Some(_) | None, _) => {}
+            }
             let (party, mut notes) =
                 stock::party_details(object, &m.extra).map_err(|e| from_map(object, &e))?;
             if let Some(mut p) = party {
@@ -905,7 +933,13 @@ fn existing_ledger_step(
                 after.party = Some(p);
             }
             if after == *existing {
-                return ignore("a ledger of this name exists and the file changes nothing in it");
+                return Ok(MasterPlan {
+                    step: MasterStep::Ignore(
+                        "a ledger of this name exists and the file changes nothing in it"
+                            .to_owned(),
+                    ),
+                    dropped: tax_notes,
+                });
             }
             Ok(MasterPlan {
                 step: MasterStep::AlterLedger {
@@ -916,6 +950,7 @@ fn existing_ledger_step(
                     let mut all = dropped(m, &LEDGER_CONSUMED);
                     all.append(&mut notes);
                     all.extend(gst_notes);
+                    all.extend(tax_notes);
                     all
                 },
             })
@@ -1038,7 +1073,10 @@ pub fn voucher_step(v: &TVoucher, books: &Books, id: VoucherId) -> Result<Vouche
     let invoice = node_flag(&label, &v.extra, "ISINVOICE")
         .map_err(|e| from_map(&label, &e))?
         .unwrap_or(false);
+    let supply = crate::supply::read_supply(&v.extra);
+    dropped.extend(supply.notes.iter().cloned());
     let mut extra = voucher_extra(v);
+    supply.consume(&mut extra);
     let number = match vt.numbering.method {
         // A Manual Override type takes a typed number, so the file's number is kept (round s38).
         NumberingMethod::Manual | NumberingMethod::AutomaticManualOverride => v.number.clone(),
@@ -1069,10 +1107,10 @@ pub fn voucher_step(v: &TVoucher, books: &Books, id: VoucherId) -> Result<Vouche
             status,
             mode,
             party,
-            place_of_supply: None,
-            reverse_charge: false,
-            reference: None,
-            reference_date: None,
+            place_of_supply: supply.place_of_supply,
+            reverse_charge: supply.reverse_charge,
+            reference: supply.reference,
+            reference_date: supply.reference_date,
             narration: v.narration.clone().unwrap_or_default().into(),
             ledger_lines: ledger_lines.into(),
             inventory_lines: stock.inventory.into(),

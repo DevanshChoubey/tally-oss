@@ -159,6 +159,33 @@ pub enum CurrencyCommand {
     },
 }
 
+/// [`run`] for a change made by the XML file import (round s78): a voucher is posted or overwritten
+/// as the file has it. Where its tax agrees with the engine's the GST block is stored; where it
+/// differs the voucher keeps its typed lines with no block and the second value says how it
+/// differs. Only the file import calls this: ordinary entry, the spreadsheet import and the
+/// assistant keep [`run`], which refuses.
+///
+/// # Errors
+/// [`EngineError`] as for [`run`].
+pub(crate) fn run_imported(
+    cmd: Command,
+    books: &Books,
+    lock: Option<Date>,
+    numbers: Option<&NumberIndex>,
+) -> Result<(Outcome<Vec<Event>>, Option<String>), EngineError> {
+    if let Command::PostVoucher(v) = cmd {
+        check_post(&v, books)?;
+        let (v, warning) = voucher_gst::with_gst_imported(v, books)?;
+        return Ok((post_voucher(v, books, lock, numbers)?, warning));
+    }
+    if let Command::AlterVoucher(v) = cmd {
+        check_alter(&v, books)?;
+        let (v, warning) = voucher_gst::with_gst_imported(v, books)?;
+        return Ok((alter_voucher(v, books, lock, numbers)?, warning));
+    }
+    Ok((run(cmd, books, lock, numbers)?, None))
+}
+
 /// Runs `cmd` against `books` with the period lock `lock` and returns the events to commit.
 ///
 /// Nothing is written here. Every variant is listed, so a new engine command fails to compile
@@ -249,7 +276,14 @@ pub(crate) fn run(
         }
         Command::AlterVoucher(v) => {
             check_alter(&v, books)?;
-            alter_voucher(voucher_gst::with_gst(v, books)?, books, lock, numbers)
+            // A voucher that has no stored GST block (imported) and is altered in nothing the GST
+            // depends on is kept as it is, so its narration can be changed (round s78).
+            let v = if voucher_gst::unchanged_without_block(&v, books) {
+                v
+            } else {
+                voucher_gst::with_gst(v, books)?
+            };
+            alter_voucher(v, books, lock, numbers)
         }
         Command::CancelVoucher(id) => {
             check_cancel(id, books)?;

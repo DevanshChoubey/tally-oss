@@ -16,8 +16,9 @@
 //!   has none (round s48), reserved role and ineligible-credit flag; a voucher type's numbering and abbreviation; a unit's UQC; a stock
 //!   item's alternate unit, standard costs, HSN and GST history when the export has none, and its
 //!   "Applicable for Reverse Charge" when the export does not say it; a
-//!   voucher's series, dates of supply and payment, place of supply, reverse charge, reference
-//!   and stored GST, and its amounts in a foreign currency while its lines are unchanged (a
+//!   voucher's series, dates of supply and payment and stored GST (its place of supply, reverse
+//!   charge, reference and reference date too when set here; a missing one is taken from the
+//!   export, round s79), and its amounts in a foreign currency while its lines are unchanged (a
 //!   change to the lines of such a voucher is refused);
 //! - a new one is created, numbered after the company's highest id of its kind;
 //! - an object the company holds with a GUID that the export no longer has is kept, with a
@@ -638,7 +639,9 @@ mod merge {
                 (None, kept) => kept.clone(),
             },
             bank: base.bank.clone(),
-            tax: base.tax,
+            // Round s78: the type the user set is kept; one the company lacks is taken from the
+            // export.
+            tax: base.tax.or(fresh.tax),
             // Round s48: the export's GST details when it gives them (`stock::ledger_gst`), the
             // company's otherwise.
             gst: fresh.gst.clone().or_else(|| base.gst.clone()),
@@ -713,10 +716,11 @@ mod merge {
 
     pub(super) fn voucher(base: &Voucher, fresh: &Voucher) -> Voucher {
         let mut v = Voucher {
-            place_of_supply: base.place_of_supply,
-            reverse_charge: base.reverse_charge,
-            reference: base.reference.clone(),
-            reference_date: base.reference_date,
+            // A value set here is kept; a missing one is taken from the export (round s79).
+            place_of_supply: base.place_of_supply.or(fresh.place_of_supply),
+            reverse_charge: base.reverse_charge || fresh.reverse_charge,
+            reference: base.reference.clone().or_else(|| fresh.reference.clone()),
+            reference_date: base.reference_date.or(fresh.reference_date),
             gst: base.gst.clone(),
             ..fresh.clone()
         };

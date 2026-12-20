@@ -71,7 +71,7 @@ use ledgerly_model::{
     Address, BaseVoucherKind, Batch, CostAllocation, CostCategory, CostCentre, Godown,
     GodownAllocation, GstClassification, GstHistory, InventoryLine, LedgerLine, Masters,
     NatureOfTransaction, OpeningStock, PartyDetails, RegistrationType, StockGroup, StockItem,
-    Taxability, Unit, UnitKind, ValuationMethod,
+    TaxDetails, TaxLedgerKind, Taxability, Unit, UnitKind, ValuationMethod,
 };
 use ledgerly_tally_xml::masters::RawElement;
 use ledgerly_tally_xml::vouchers::{
@@ -1094,10 +1094,16 @@ fn party_number(
     }
 }
 
+/// The Indian State or territory called `name` (case and control characters ignored).
+pub(crate) fn state_named(name: &str) -> Option<StateCode> {
+    let name = clean(name);
+    StateCode::all().find(|s| same(s.name(), &name))
+}
+
 /// The party's state by name; a name that is not an Indian state is left out and said so.
 fn party_state(extra: &[RawElement], dropped: &mut Vec<String>) -> Option<StateCode> {
     let name = extra_text(extra, "LEDSTATENAME").map(clean)?;
-    let found = StateCode::all().find(|s| same(s.name(), &name));
+    let found = state_named(&name);
     if found.is_none() {
         dropped.push(format!(
             "state '{name}' is not an Indian state; not imported"
@@ -1810,4 +1816,150 @@ pub(crate) fn vouchers_name_a_batch(vouchers: &[TVoucher], name: &str) -> bool {
                     .is_some_and(|n| !same(&clean(n), PRIMARY_BATCH))
             })
     })
+}
+
+/// What a duty ledger's type tags say, and what of them was not imported.
+pub(crate) struct TaxRead {
+    /// The ledger's tax details, when the tags name a head the books have.
+    pub(crate) tax: Option<TaxDetails>,
+    /// Notes naming each tag and value that was not imported.
+    pub(crate) notes: Vec<String>,
+    /// `SGST/UTGST` was read with no company State to settle it: `tax` holds State tax as a
+    /// stand-in, and the caller settles it once the State is known (see
+    /// [`crate::import::settle_state_heads`]).
+    pub(crate) state_pending: bool,
+}
+
+/// The tags a ledger's type of tax is read from: `TaxType`, `GSTDutyHead` (Ledger storage names,
+/// rows 96 and 97 of <https://help.tallysolutions.com/what-are-the-changes-in-xml-tags/>, read
+/// 2026-12-20) and `RateOfTaxCalculation` (the sample ledgers of
+/// `om_tally_base/data/sample/tally_masters.xml` in github.com/odoomates/odooapps, read
+/// 2026-12-20: 9 on a CGST ledger, 0 on a TDS ledger).
+pub(crate) const TAX_FIELDS: [&str; 3] = ["TAXTYPE", "GSTDUTYHEAD", "RATEOFTAXCALCULATION"];
+
+/// The head a `GSTDutyHead` value names.
+enum HeadSaid {
+    Head(TaxLedgerKind),
+    /// `SGST/UTGST`: one ledger for both, told apart by the company's State.
+    StateOrUt,
+    Unknown,
+}
+
+/// The values read for `GSTDutyHead`, listed one by one. Spellings: the values captured from
+/// TallyPrime 7.1 (`CGST`, `IGST`, `State Tax`, `SGST/UTGST`, `UT Tax`, `Cess`; section 8.3 of
+/// `docs/tally/TALLY_PROTOCOL_REFERENCE_READS_AND_DATES.md` in github.com/ComplyEaze/bridge, read
+/// 2026-12-20) and the older labels `Central Tax`, `Integrated Tax` and `State Tax` of the
+/// listed older releases (`CommonENums.cs` in github.com/Accounting-Companion/TallyConnector,
+/// read 2026-12-20). Nothing else is mapped.
+fn head_said(value: &str) -> HeadSaid {
+    match value {
+        "CGST" | "Central Tax" => HeadSaid::Head(TaxLedgerKind::Cgst),
+        "IGST" | "Integrated Tax" => HeadSaid::Head(TaxLedgerKind::Igst),
+        "State Tax" => HeadSaid::Head(TaxLedgerKind::Sgst),
+        "UT Tax" => HeadSaid::Head(TaxLedgerKind::Utgst),
+        "Cess" => HeadSaid::Head(TaxLedgerKind::Cess),
+        "SGST/UTGST" => HeadSaid::StateOrUt,
+        _ => HeadSaid::Unknown,
+    }
+}
+
+/// Reads a ledger's type of tax. A value this program does not know, a head whose `TaxType` is
+/// not `GST`, and a TDS or TCS ledger (whose section or nature is set on its role, not in
+/// [`TaxDetails`]) leave the ledger plain with a note naming the value. `company_state` is the
+/// company's own State, or `None` where the importer has none; it settles `SGST/UTGST` as
+/// [`ledgerly_core::StateCode::is_utgst_territory`] does for the engine. The ledger's name is
+/// never read.
+pub(crate) fn ledger_tax(extra: &[RawElement], company_state: Option<StateCode>) -> TaxRead {
+    let type_text = extra_text(extra, "TAXTYPE").map(clean);
+    let head_text = extra_text(extra, "GSTDUTYHEAD").map(clean);
+    let plain = |why: String| TaxRead {
+        tax: None,
+        notes: vec![why],
+        state_pending: false,
+    };
+    match (type_text.as_deref(), head_text.as_deref()) {
+        (None, None) => TaxRead {
+            tax: None,
+            notes: lone_rate_note(extra),
+            state_pending: false,
+        },
+        (Some(kind @ ("TDS" | "TCS")), _) => plain(format!(
+            "its <TAXTYPE> is '{kind}': the type is not imported, because a {kind} ledger also \
+             needs its nature and role: set its type of duty to {kind} and its role here"
+        )),
+        (Some(kind), Some(head)) if kind != "GST" => plain(format!(
+            "its <TAXTYPE> is '{kind}' but its <GSTDUTYHEAD> is '{head}': they disagree, so \
+             its type of tax is not imported: set it here"
+        )),
+        (Some(kind), None) if kind != "GST" => plain(format!(
+            "its <TAXTYPE> is '{kind}': the type of tax is not imported: set it here"
+        )),
+        (_, None) => plain(
+            "its <TAXTYPE> is 'GST' but it has no <GSTDUTYHEAD>: the type of tax is not \
+             imported: set it here"
+                .to_owned(),
+        ),
+        (_, Some(head)) => head_to_tax(extra, head, company_state),
+    }
+}
+
+fn head_to_tax(extra: &[RawElement], head: &str, company_state: Option<StateCode>) -> TaxRead {
+    let (kind, state_pending) = match head_said(head) {
+        HeadSaid::Head(kind) => (kind, false),
+        HeadSaid::StateOrUt => match company_state {
+            Some(state) if state.is_utgst_territory() => (TaxLedgerKind::Utgst, false),
+            Some(_) => (TaxLedgerKind::Sgst, false),
+            None => (TaxLedgerKind::Sgst, true),
+        },
+        HeadSaid::Unknown => {
+            return TaxRead {
+                tax: None,
+                notes: vec![format!(
+                    "its <GSTDUTYHEAD> is '{head}': this program does not know that spelling, \
+                     so the type of tax is not imported: set it here"
+                )],
+                state_pending: false,
+            };
+        }
+    };
+    let mut notes = Vec::new();
+    let rate_percent = match extra_text(extra, "RATEOFTAXCALCULATION").map(clean) {
+        None => None,
+        Some(text) => match Decimal::from_str(&text) {
+            Ok(d) if d.is_zero() => None,
+            Ok(d) if d.is_sign_negative() => {
+                notes.push(format!(
+                    "its <RATEOFTAXCALCULATION> is '{text}': a negative rate is not imported"
+                ));
+                None
+            }
+            Ok(d) => Some(Rate(d)),
+            Err(_) => {
+                notes.push(format!(
+                    "its <RATEOFTAXCALCULATION> is '{text}', which is not a number: no rate is \
+                     imported"
+                ));
+                None
+            }
+        },
+    };
+    TaxRead {
+        tax: Some(TaxDetails { kind, rate_percent }),
+        notes,
+        state_pending,
+    }
+}
+
+/// A rate with no type of tax beside it is not imported; a zero or empty one says nothing.
+fn lone_rate_note(extra: &[RawElement]) -> Vec<String> {
+    let Some(text) = extra_text(extra, "RATEOFTAXCALCULATION").map(clean) else {
+        return Vec::new();
+    };
+    if Decimal::from_str(&text).is_ok_and(|d| d.is_zero()) {
+        return Vec::new();
+    }
+    vec![format!(
+        "its <RATEOFTAXCALCULATION> is '{text}' but it has no type of tax: the rate is not \
+         imported"
+    )]
 }

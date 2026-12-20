@@ -446,6 +446,8 @@ impl Api {
             Outcome::Value(imported) => imported,
             Outcome::Unsupported(refusal) => return Ok(Outcome::Unsupported(refusal)),
         };
+        let state = self.company_state()?;
+        imported.settle_state_heads(state);
         if self.holds_predefined_ledgers()? {
             imported.events = in_place_of_predefined(imported.events);
         }
@@ -644,6 +646,8 @@ impl Api {
                 Outcome::Value(imported) => imported,
                 Outcome::Unsupported(refusal) => return Ok(Outcome::Unsupported(refusal)),
             };
+        let state = self.company_state()?;
+        imported.settle_state_heads(state);
         if self.holds_predefined_ledgers()? {
             imported.events = in_place_of_predefined(imported.events);
         }
@@ -717,6 +721,15 @@ impl Api {
             }));
         }
         Ok(Outcome::Value(books.company.books_begin))
+    }
+
+    /// The company's own State, which settles an `SGST/UTGST` ledger of an import (round s78);
+    /// `None` when the books cannot be read.
+    fn company_state(&mut self) -> Result<Option<ledgerly_core::StateCode>, ApiError> {
+        Ok(match self.loaded_books()? {
+            Outcome::Value(books) => Some(books.company.state),
+            Outcome::Unsupported(_) => None,
+        })
     }
 
     /// Whether the company holds the predefined ledgers [`Api::create_company`] makes.

@@ -669,6 +669,13 @@ impl VoucherEntryScreen {
         let foot_box = self.foot_box(masters);
         let overdraft = self.overdraft_note(masters);
         let mut narration = None;
+        let mut fill_stat = false;
+        let mut fill_pay = false;
+        let has_bank = matches!(
+            self.draft.rows.first().and_then(|r| r.ledger.as_ref()),
+            Some(LedgerRef::Chosen(_))
+        );
+        let month_ok = parse_entry_date(&self.draft.date_text, self.fy).is_ok();
         sheet::foot(ui, |left, right| {
             sheet::fld(
                 left,
@@ -692,6 +699,10 @@ impl VoucherEntryScreen {
             );
             // Alt+T: the TDS working sits under the narration (mock `journal.tds`).
             self.tds_card.draw(left, &self.tr);
+            // Alt+J: the Stat Adjustment of a journal sits below it (mock `journal.rcm-adjust`).
+            fill_stat = self.stat_card.draw(left, &self.tr, month_ok);
+            // Ctrl+F: the Stat Payment of a payment (mock `payment.rcm-liability`).
+            fill_pay = self.pay_card.draw(left, &self.tr, has_bank);
             // index.html `SCREENS.contra`: an error note sits above the entry aid, the other
             // notes below it.
             let error = matches!(self.notice, Some(Notice::Error(_)));
@@ -720,6 +731,12 @@ impl VoucherEntryScreen {
         });
         if let Some(rect) = narration {
             self.shown.fields.push(("Narration", rect));
+        }
+        if fill_stat {
+            self.fill_stat_lines(masters);
+        }
+        if fill_pay {
+            self.fill_pay_lines(masters);
         }
     }
 

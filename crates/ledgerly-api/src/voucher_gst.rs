@@ -60,6 +60,7 @@ use ledgerly_model::{
 use crate::error::ApiError;
 use crate::facade::Api;
 use crate::gst::BUNDLED_RATE_PACK;
+use crate::tax_pick::{TaxLedgerCandidate, TaxLedgerPicks, TaxLedgerQuestion};
 
 /// The accounting lines and the GST block of an item invoice, from the engine's tax.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -190,6 +191,23 @@ impl Api {
         v: &Voucher,
         bills: &[PartyBill],
     ) -> Result<Outcome<InvoiceGst>, ApiError> {
+        self.invoice_gst_picked(v, bills, &TaxLedgerPicks::default())
+    }
+
+    /// [`Api::invoice_gst_with_bills`] with the tax ledger of each head given (round s77). A head
+    /// with no pick takes the only ledger that fits, as before; a pick must be a ledger of the
+    /// head's kind and, when fixed to a rate, of the rate of the head, or the answer is
+    /// `Unsupported` with the reason. The tax of each head is the engine's, whatever the ledger.
+    /// An entry made as ledger lines names its tax ledgers in its lines and ignores `picks`.
+    ///
+    /// # Errors
+    /// As [`Api::voucher_gst`].
+    pub fn invoice_gst_picked(
+        &self,
+        v: &Voucher,
+        bills: &[PartyBill],
+        picks: &TaxLedgerPicks,
+    ) -> Result<Outcome<InvoiceGst>, ApiError> {
         let books = match self.cached_books()? {
             Outcome::Value(books) => books,
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
@@ -215,13 +233,47 @@ impl Api {
             Outcome::Value(b) => b,
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
         };
-        Ok(build_invoice(
+        Ok(build_invoice_picked(
             books,
             v,
             breakup,
             bills,
-            &all_tax_ledgers(books),
+            (&all_tax_ledgers(books), picks),
         )?)
+    }
+
+    /// The heads and rates of the draft `v` that several tax ledgers fit, one question each (rates
+    /// of a head with the same candidates share one), so a screen can ask which (round s77). Each
+    /// carries the ledger `picks` gives when it is a candidate; the picks of the answered questions
+    /// are [`TaxLedgerPicks::from_questions`]. Empty when every head and rate has one ledger, for
+    /// an entry made as ledger lines (which names its ledgers itself) and for a purchase under
+    /// reverse charge (which posts no tax).
+    ///
+    /// `Unsupported` when the engine cannot work the draft out (the same answer as
+    /// [`Api::voucher_gst`]).
+    ///
+    /// # Errors
+    /// As [`Api::voucher_gst`].
+    pub fn tax_ledger_questions(
+        &self,
+        v: &Voucher,
+        picks: &TaxLedgerPicks,
+    ) -> Result<Outcome<Vec<TaxLedgerQuestion>>, ApiError> {
+        let books = match self.cached_books()? {
+            Outcome::Value(books) => books,
+            Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
+        };
+        if v.mode == VoucherMode::AsVoucher || v.reverse_charge {
+            return Ok(Outcome::Value(Vec::new()));
+        }
+        let pack = entry_pack(books, v)?;
+        let breakup = match compute_for(books, v, &pack)? {
+            Outcome::Value(b) => b,
+            Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
+        };
+        let asked = tax_questions(books, &breakup, &all_tax_ledgers(books), picks)
+            .map_err(GstError::from)?;
+        Ok(Outcome::Value(asked))
     }
 
     /// The bills of `ledger` still open on `as_of` (the list of the payment and receipt screens'
@@ -339,24 +391,7 @@ pub(crate) fn compute_for(
 
 /// The side the tax lines of a voucher kind are posted on, or `None` for a kind that is not taxed.
 pub(crate) fn tax_side(base: BaseVoucherKind) -> Option<DrCr> {
-    match base {
-        BaseVoucherKind::Sales | BaseVoucherKind::DebitNote => Some(DrCr::Cr),
-        BaseVoucherKind::Purchase | BaseVoucherKind::CreditNote => Some(DrCr::Dr),
-        BaseVoucherKind::Contra
-        | BaseVoucherKind::Payment
-        | BaseVoucherKind::Receipt
-        | BaseVoucherKind::Journal
-        | BaseVoucherKind::Memorandum
-        | BaseVoucherKind::ReversingJournal
-        | BaseVoucherKind::ReceiptNote
-        | BaseVoucherKind::DeliveryNote
-        | BaseVoucherKind::RejectionIn
-        | BaseVoucherKind::RejectionOut
-        | BaseVoucherKind::StockJournal
-        | BaseVoucherKind::PhysicalStock
-        | BaseVoucherKind::SalesOrder
-        | BaseVoucherKind::PurchaseOrder => None,
-    }
+    ledgerly_gst::posted_tax::tax_side(base)
 }
 
 /// `true` for the tax kinds the GST engine computes.
@@ -417,13 +452,54 @@ fn typed_tax_lines<'v>(v: &'v Voucher, books: &Books) -> Vec<(&'v LedgerLine, Ta
 /// # Errors
 /// [`EngineError::Invalid`] on field `GST` when a hand-typed tax line disagrees with the engine
 /// (the reason names the head and both amounts), or when the engine fails on the masters.
-pub(crate) fn with_gst(mut v: Voucher, books: &Books) -> Result<Voucher, EngineError> {
+pub(crate) fn with_gst(v: Voucher, books: &Books) -> Result<Voucher, EngineError> {
+    check_gst(v, books, false).map(|(v, _)| v)
+}
+
+/// [`with_gst`] for a voucher read from the other program's XML file (round s78): the voucher is
+/// posted as the file has it. Where the engine's tax agrees the GST block is stored as for any
+/// voucher; where it differs, or the engine fails on the masters, the voucher is returned with
+/// `gst` empty and the second value says which head differs and both amounts.
+///
+/// # Errors
+/// [`EngineError::Invalid`] only for a failure that is not about the tax figures (a rule pack that
+/// cannot be read).
+pub(crate) fn with_gst_imported(
+    v: Voucher,
+    books: &Books,
+) -> Result<(Voucher, Option<String>), EngineError> {
+    check_gst(v, books, true)
+}
+
+/// Whether `v` is the voucher saved under its id, with no stored GST block, changed in nothing
+/// the GST depends on (date, supply date, party, place of supply, stock lines, ledger lines): a
+/// narration or reference altered on a voucher the check could not store a block for (an imported
+/// one) is kept as it is (round s78). Any change to those goes through the normal check.
+pub(crate) fn unchanged_without_block(v: &Voucher, books: &Books) -> bool {
+    let Some(saved) = books.vouchers.get(&v.id) else {
+        return false;
+    };
+    saved.gst.is_none()
+        && v.gst.is_none()
+        && saved.date == v.date
+        && saved.rare.supply_date == v.rare.supply_date
+        && saved.party == v.party
+        && saved.place_of_supply == v.place_of_supply
+        && saved.inventory_lines == v.inventory_lines
+        && saved.ledger_lines == v.ledger_lines
+}
+
+fn check_gst(
+    mut v: Voucher,
+    books: &Books,
+    lenient: bool,
+) -> Result<(Voucher, Option<String>), EngineError> {
     if !books.company.features.gst {
-        return Ok(v);
+        return Ok((v, None));
     }
     match v.mode {
         VoucherMode::AccountingInvoice | VoucherMode::ItemInvoice => {}
-        VoucherMode::AsVoucher => return Ok(v),
+        VoucherMode::AsVoucher => return Ok((v, None)),
     }
     let Some(side) = books
         .masters
@@ -431,27 +507,53 @@ pub(crate) fn with_gst(mut v: Voucher, books: &Books) -> Result<Voucher, EngineE
         .get(&v.type_id)
         .and_then(|t| tax_side(t.base))
     else {
-        return Ok(v);
+        return Ok((v, None));
     };
     let typed = typed_tax_lines(&v, books);
-    if typed.is_empty() {
-        return Ok(v);
+    // An imported voucher that posts no tax is still compared, so that the import report names a
+    // taxable one (round s79).
+    if typed.is_empty() && !lenient {
+        return Ok((v, None));
     }
     let pack = load_pack(BUNDLED_RATE_PACK).map_err(|e| refused(e.to_string()))?;
     let breakup = match compute_for(books, &v, &pack) {
         Ok(Outcome::Value(b)) => b,
         Ok(Outcome::Unsupported(_)) => {
             v.gst = None;
-            return Ok(v);
+            return Ok((v, None));
         }
         // A missing master is reported by the engine's own voucher checks.
-        Err(GstError::NotFound { .. }) => return Ok(v),
+        Err(GstError::NotFound { .. }) => return Ok((v, None)),
+        Err(e) if lenient => {
+            v.gst = None;
+            let why = format!(
+                "the GST engine could not work out the tax ({e}); posted as the file has it, with no GST block"
+            );
+            return Ok((v, Some(why)));
+        }
         Err(e) => return Err(refused(e.to_string())),
     };
-    check_typed_lines(&typed, side, &breakup)?;
+    if let Err(e) = check_typed_lines(&typed, side, &breakup) {
+        if !lenient {
+            return Err(e);
+        }
+        v.gst = None;
+        let why =
+            match ledgerly_gst::posted_tax::posted_tax_difference(&v, &books.masters, &breakup) {
+                Ok(Some(d)) => format!(
+                    "{}; posted as the file has it, with no GST block",
+                    d.describe().replace("the voucher posts", "the file posts")
+                ),
+                Ok(None) | Err(_) => format!("{e}; posted as the file has it, with no GST block"),
+            };
+        return Ok((v, Some(why)));
+    }
+    if typed.is_empty() {
+        return Ok((v, None));
+    }
     let ledgers: Vec<TaxLedger> = typed.into_iter().map(|(_, ledger)| ledger).collect();
     v.gst = (stored_gst(&breakup, &ledgers)?).map(Box::new);
-    Ok(v)
+    Ok((v, None))
 }
 
 /// Refuses the voucher when its tax lines differ from the engine's totals per head.
@@ -499,8 +601,13 @@ fn check_typed_lines(
     Ok(())
 }
 
-/// The one ledger of `ledgers` that takes a head of `percent`, if there is exactly one.
-fn pick_ledger(ledgers: &[TaxLedger], kind: TaxLedgerKind, percent: Decimal) -> Option<LedgerId> {
+/// The ledgers of `ledgers` that take a head of `percent`: those fixed to exactly that rate, or
+/// when there are none, those with no rate. In the order of their ids.
+pub(crate) fn candidate_pool(
+    ledgers: &[TaxLedger],
+    kind: TaxLedgerKind,
+    percent: Decimal,
+) -> Vec<LedgerId> {
     let of_kind = || ledgers.iter().filter(|l| l.kind == kind);
     let exact: BTreeSet<LedgerId> = of_kind()
         .filter(|l| l.rate.is_some_and(|r| r.0 == percent))
@@ -514,33 +621,108 @@ fn pick_ledger(ledgers: &[TaxLedger], kind: TaxLedgerKind, percent: Decimal) -> 
     } else {
         exact
     };
-    let mut ids = pool.into_iter();
-    match (ids.next(), ids.next()) {
-        (Some(only), None) => Some(only),
-        (None | Some(_), _) => None,
+    pool.into_iter().collect()
+}
+
+/// The one ledger of `ledgers` that takes a head of `percent`, if there is exactly one.
+fn pick_ledger(ledgers: &[TaxLedger], kind: TaxLedgerKind, percent: Decimal) -> Option<LedgerId> {
+    match candidate_pool(ledgers, kind, percent).as_slice() {
+        [only] => Some(*only),
+        [] | [_, _, ..] => None,
     }
 }
 
-/// The tax of one head over the lines of one rate: unrounded sum in rupees.
-fn head_sum(lines: &[&LineTax], pick: impl Fn(&LineTax) -> Decimal) -> Result<Decimal, MoneyError> {
-    let mut sum = Decimal::ZERO;
-    for line in lines {
-        sum = sum.checked_add(pick(line)).ok_or(MoneyError::Overflow)?;
-    }
-    Ok(sum)
+/// Why a ledger given for a head cannot take it.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) enum PickFault {
+    /// It is not a tax ledger of the head's kind.
+    NotOfKind,
+    /// It is fixed to another rate than the head's.
+    OtherRate(Rate),
 }
 
-/// The block to store: one line per head and rate. `None` when a ledger cannot be chosen or the
-/// per-rate rounding does not add up to the engine's head totals (nothing is then stored).
-fn stored_gst(
-    breakup: &GstBreakup,
+/// A ledger given for a head that cannot take it.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct BadPick {
+    pub(crate) ledger: LedgerId,
+    pub(crate) kind: TaxLedgerKind,
+    pub(crate) percent: Decimal,
+    pub(crate) fault: PickFault,
+}
+
+/// What choosing the ledgers of an invoice's heads came to.
+pub(crate) enum StoredOutcome {
+    /// Every head has its ledger.
+    Stored(StoredGst),
+    /// A head has no single ledger, or the rows do not add up to the head totals.
+    NoChoice,
+    /// A ledger given for a head cannot take it.
+    Refused(BadPick),
+}
+
+/// The ledger of a head of `percent`: the one given when it fits, else the only candidate.
+/// `Err` when the one given does not fit; `Ok(None)` when none or several candidates remain.
+fn chosen_ledger(
     ledgers: &[TaxLedger],
-) -> Result<Option<StoredGst>, MoneyError> {
+    kind: TaxLedgerKind,
+    percent: Decimal,
+    given: Option<LedgerId>,
+) -> Result<Option<LedgerId>, BadPick> {
+    let Some(id) = given else {
+        return Ok(pick_ledger(ledgers, kind, percent));
+    };
+    let bad = |fault| BadPick {
+        ledger: id,
+        kind,
+        percent,
+        fault,
+    };
+    match ledgers.iter().find(|l| l.id == id && l.kind == kind) {
+        None => Err(bad(PickFault::NotOfKind)),
+        Some(l) => match l.rate {
+            Some(r) if r.0 != percent => Err(bad(PickFault::OtherRate(r))),
+            Some(_) | None => Ok(Some(id)),
+        },
+    }
+}
+
+/// The words for a ledger given for a head that cannot take it.
+fn bad_pick_reason(books: &Books, bad: &BadPick) -> String {
+    let name = books
+        .masters
+        .ledgers
+        .get(&bad.ledger)
+        .map_or_else(|| format!("ledger {}", bad.ledger.0), |l| l.name.clone());
+    let head = head_label(bad.kind);
+    match bad.fault {
+        PickFault::NotOfKind => {
+            format!(
+                "'{name}' is not a {head} tax ledger; choose a {head} ledger for the {head} of this invoice"
+            )
+        }
+        PickFault::OtherRate(r) => format!(
+            "'{name}' is fixed to {}% and this invoice has {head} at {}%; choose a {head} ledger of that rate or one with no fixed rate",
+            r.0, bad.percent
+        ),
+    }
+}
+
+/// One head of an invoice at one rate, with its unrounded tax.
+struct HeadRow {
+    kind: TaxLedgerKind,
+    taxable: Paise,
+    percent: Decimal,
+    unrounded: Decimal,
+}
+
+/// The heads with tax of `breakup`, per rate then in the order CGST, SGST, UTGST, IGST. `None`
+/// when a head's percent cannot be worked out.
+fn head_rows(breakup: &GstBreakup) -> Result<Option<Vec<HeadRow>>, MoneyError> {
     let mut by_rate: BTreeMap<Decimal, Vec<&LineTax>> = BTreeMap::new();
     for line in breakup.lines.iter().filter(|l| !l.rate_percent.is_zero()) {
         by_rate.entry(line.rate_percent).or_default().push(line);
     }
-    let mut out: Vec<GstLine> = Vec::new();
+    let mut rows = Vec::new();
     for lines in by_rate.values() {
         let mut taxable = Paise::ZERO;
         for line in lines {
@@ -562,23 +744,124 @@ fn stored_gst(
             else {
                 return Ok(None);
             };
-            let percent = percent.normalize();
-            let Some(ledger) = pick_ledger(ledgers, kind, percent) else {
-                return Ok(None);
-            };
-            out.push(GstLine {
-                ledger,
+            rows.push(HeadRow {
                 kind,
                 taxable,
-                rate_percent: Rate(percent),
-                tax: round_rupees_to_paise(unrounded, RoundingRule::HalfUpToPaise)?,
+                percent: percent.normalize(),
+                unrounded,
             });
         }
     }
-    if !agrees_with_totals(&out, breakup)? {
-        return Ok(None);
+    Ok(Some(rows))
+}
+
+/// The heads of the invoice that several ledgers fit, one question per head and rate; rates of a
+/// head whose candidates are the same ledgers share one question. Each carries the ledger `picks`
+/// gives when that is one of its candidates (a pick for anything else is not carried). A head and
+/// rate with fewer than two candidates is not listed: there is nothing to choose between.
+pub(crate) fn tax_questions(
+    books: &Books,
+    breakup: &GstBreakup,
+    ledgers: &[TaxLedger],
+    picks: &TaxLedgerPicks,
+) -> Result<Vec<TaxLedgerQuestion>, MoneyError> {
+    let Some(rows) = head_rows(breakup)? else {
+        return Ok(Vec::new());
+    };
+    let mut out: Vec<TaxLedgerQuestion> = Vec::new();
+    for row in &rows {
+        let pool = candidate_pool(ledgers, row.kind, row.percent);
+        if pool.len() < 2 {
+            continue;
+        }
+        let same = out.iter_mut().find(|q| {
+            q.kind == row.kind && q.candidates.iter().map(|c| c.id).eq(pool.iter().copied())
+        });
+        if let Some(q) = same {
+            q.rates.push(row.percent);
+            continue;
+        }
+        let candidates: Vec<TaxLedgerCandidate> = pool
+            .iter()
+            .filter_map(|id| {
+                let ledger = books.masters.ledgers.get(id)?;
+                Some(TaxLedgerCandidate {
+                    id: *id,
+                    name: ledger.name.clone(),
+                    rate_percent: ledger.tax.and_then(|t| t.rate_percent),
+                })
+            })
+            .collect();
+        let chosen = picks
+            .of(row.kind, row.percent)
+            .filter(|id| pool.contains(id));
+        out.push(TaxLedgerQuestion {
+            kind: row.kind,
+            head: head_label(row.kind).to_owned(),
+            rates: vec![row.percent],
+            candidates,
+            chosen,
+        });
     }
-    Ok(Some(StoredGst {
+    Ok(out)
+}
+
+/// The tax of one head over the lines of one rate: unrounded sum in rupees.
+fn head_sum(lines: &[&LineTax], pick: impl Fn(&LineTax) -> Decimal) -> Result<Decimal, MoneyError> {
+    let mut sum = Decimal::ZERO;
+    for line in lines {
+        sum = sum.checked_add(pick(line)).ok_or(MoneyError::Overflow)?;
+    }
+    Ok(sum)
+}
+
+/// The block to store: one line per head and rate. `None` when a ledger cannot be chosen or the
+/// per-rate rounding does not add up to the engine's head totals (nothing is then stored).
+fn stored_gst(
+    breakup: &GstBreakup,
+    ledgers: &[TaxLedger],
+) -> Result<Option<StoredGst>, MoneyError> {
+    Ok(
+        match stored_gst_picked(breakup, ledgers, &TaxLedgerPicks::default())? {
+            StoredOutcome::Stored(stored) => Some(stored),
+            StoredOutcome::NoChoice | StoredOutcome::Refused(_) => None,
+        },
+    )
+}
+
+/// [`stored_gst`] with the ledgers `picks` gives for the heads (round s77).
+fn stored_gst_picked(
+    breakup: &GstBreakup,
+    ledgers: &[TaxLedger],
+    picks: &TaxLedgerPicks,
+) -> Result<StoredOutcome, MoneyError> {
+    let Some(rows) = head_rows(breakup)? else {
+        return Ok(StoredOutcome::NoChoice);
+    };
+    let mut out: Vec<GstLine> = Vec::new();
+    for row in rows {
+        let ledger = match chosen_ledger(
+            ledgers,
+            row.kind,
+            row.percent,
+            picks.of(row.kind, row.percent),
+        ) {
+            Ok(Some(ledger)) => ledger,
+            Ok(None) => return Ok(StoredOutcome::NoChoice),
+            Err(bad) => return Ok(StoredOutcome::Refused(bad)),
+        };
+        out.push(GstLine {
+            ledger,
+            kind: row.kind,
+            taxable: row.taxable,
+            rate_percent: Rate(row.percent),
+            tax: round_rupees_to_paise(row.unrounded, RoundingRule::HalfUpToPaise)?,
+        });
+    }
+    if !agrees_with_totals(&out, breakup)? {
+        return Ok(StoredOutcome::NoChoice);
+    }
+    Ok(StoredOutcome::Stored(StoredGst {
         pack_version: breakup.pack_version.clone(),
         lines: out,
         round_off: breakup.round_off,
@@ -843,11 +1126,8 @@ fn reverse_charge_invoice(
     }))
 }
 
-/// Builds the lines and block of an item invoice from the engine's tax.
-#[expect(
-    clippy::too_many_lines,
-    reason = "one pass that builds the lines, the per-rate rows and the party bills from one breakup"
-)]
+/// Builds the lines and block of an item invoice from the engine's tax, each head on the only
+/// ledger that fits.
 pub(crate) fn build_invoice(
     books: &Books,
     v: &Voucher,
@@ -855,6 +1135,29 @@ pub(crate) fn build_invoice(
     bills: &[PartyBill],
     ledgers: &[TaxLedger],
 ) -> Result<Outcome<InvoiceGst>, GstError> {
+    build_invoice_picked(
+        books,
+        v,
+        breakup,
+        bills,
+        (ledgers, &TaxLedgerPicks::default()),
+    )
+}
+
+/// [`build_invoice`] with the ledgers `picks` gives for the heads; `choice` is the ledgers the
+/// heads may go to and the picks.
+#[expect(
+    clippy::too_many_lines,
+    reason = "one pass that builds the lines, the per-rate rows and the party bills from one breakup"
+)]
+pub(crate) fn build_invoice_picked(
+    books: &Books,
+    v: &Voucher,
+    breakup: GstBreakup,
+    bills: &[PartyBill],
+    choice: (&[TaxLedger], &TaxLedgerPicks),
+) -> Result<Outcome<InvoiceGst>, GstError> {
+    let (ledgers, picks) = choice;
     let round_ledger = if breakup.round_off.is_zero() {
         None
     } else {
@@ -901,11 +1204,20 @@ pub(crate) fn build_invoice(
         Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
     };
     let account_sums = accounts.clone();
-    let Some(stored) = stored_gst(&breakup, ledgers)? else {
-        return Ok(Outcome::unsupported(
-            "choice of tax ledgers",
-            "each tax head needs exactly one ledger of its kind (or one ledger of that kind with the head's rate); keep one CGST, SGST/UTGST and IGST ledger, or give rate-specific ledgers",
-        ));
+    let stored = match stored_gst_picked(&breakup, ledgers, picks)? {
+        StoredOutcome::Stored(stored) => stored,
+        StoredOutcome::NoChoice => {
+            return Ok(Outcome::unsupported(
+                "choice of tax ledgers",
+                "each tax head needs exactly one ledger of its kind (or one ledger of that kind with the head's rate); keep one CGST, SGST/UTGST and IGST ledger, or give rate-specific ledgers",
+            ));
+        }
+        StoredOutcome::Refused(bad) => {
+            return Ok(Outcome::unsupported(
+                "the tax ledger chosen",
+                bad_pick_reason(books, &bad),
+            ));
+        }
     };
     let mut tax_total = Paise::ZERO;
     for tax_line in &stored.lines {
@@ -1233,8 +1545,12 @@ fn particulars(
 
 /// Every GST tax ledger of the masters.
 pub(crate) fn all_tax_ledgers(books: &Books) -> Vec<TaxLedger> {
-    books
-        .masters
+    masters_tax_ledgers(&books.masters)
+}
+
+/// Every GST tax ledger of `masters`.
+pub(crate) fn masters_tax_ledgers(masters: &ledgerly_model::Masters) -> Vec<TaxLedger> {
+    masters
         .ledgers
         .values()
         .filter_map(|l| {

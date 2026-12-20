@@ -411,6 +411,9 @@ fn what_the_form_cannot_carry_is_listed_not_dropped() {
         ],
     );
     v.reference = Some("PO-77".into());
+    // Round s79: the reference is written and read back, so it is no longer left out; the supply
+    // date still is.
+    v.rare.supply_date = Some(date!(2026 - 06 - 30));
     v.party = Some(KIRAN);
     ok(a.execute(Command::PostVoucher(v)));
     let out = dir.path().join("export");
@@ -421,7 +424,15 @@ fn what_the_form_cannot_carry_is_listed_not_dropped() {
         summary
             .left_out
             .iter()
-            .any(|l| l.object.contains("S-2") && l.reason.contains("supplier reference")),
+            .any(|l| l.object.contains("S-2") && l.reason.contains("supply or payment date")),
+        "{:?}",
+        summary.left_out
+    );
+    assert!(
+        !summary
+            .left_out
+            .iter()
+            .any(|l| l.reason.contains("supplier reference")),
         "{:?}",
         summary.left_out
     );

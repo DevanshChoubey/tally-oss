@@ -813,6 +813,9 @@ enum Fixture {
     /// The TCS variant of the TDS sample with the buyer Mula Scrap Traders in the United Arab
     /// Emirates: the mock's `tds.tcs-role-abroad`.
     TdsTcsAbroad,
+    /// The TCS variant of the TDS sample with an Input CGST and an Input SGST beside its Output
+    /// ones: the mock's `sales-invoice.tax-ledgers`, where each head asks for its ledger.
+    TaxLedgers,
     /// The TDS sample with Deccan Civil Contractors outside India
     /// ([`ledgerly_sample::tds::create_tds_abroad`]): the mock's `journal.tds-abroad`.
     TdsAbroad,
@@ -1093,6 +1096,31 @@ impl Fixture {
                 run(&mut api, Command::AlterLedger(buyer));
                 Some(api)
             }
+            Fixture::TaxLedgers => {
+                let path = dir.join("snapshot-tax-ledgers.ledgerly");
+                let _removed = std::fs::remove_file(&path);
+                let mut api =
+                    ledgerly_sample::tds::create_tds_with_tcs(&path, sample_clock()).unwrap();
+                let ledgerly_core::Outcome::Value(books) = api.books().unwrap() else {
+                    panic!("the sample's books are not readable");
+                };
+                for (id, from, name) in [
+                    (901, "Output CGST", "Input CGST"),
+                    (902, "Output SGST", "Input SGST"),
+                ] {
+                    let mut ledger = books
+                        .masters
+                        .ledgers
+                        .values()
+                        .find(|l| l.name == from)
+                        .cloned()
+                        .unwrap();
+                    ledger.id = ledgerly_core::LedgerId(id);
+                    name.clone_into(&mut ledger.name);
+                    run(&mut api, Command::CreateLedger(ledger));
+                }
+                Some(api)
+            }
             Fixture::Payroll => Some(payroll_file(dir, true)),
             Fixture::PayrollFiled => Some(payroll_filed_file(dir)),
             Fixture::PayrollNotSet => Some(payroll_file(dir, false)),
@@ -1289,6 +1317,7 @@ impl Fixture {
                     | Fixture::TdsNotEnabled
                     | Fixture::TdsTcs
                     | Fixture::TdsTcsAbroad
+                    | Fixture::TaxLedgers
                     | Fixture::TdsAbroad
                     | Fixture::TdsAbroadReturn
                     | Fixture::TdsAbroad27q
@@ -1468,6 +1497,7 @@ impl Fixture {
             | Fixture::TdsNotEnabled
             | Fixture::TdsTcs
             | Fixture::TdsTcsAbroad
+            | Fixture::TaxLedgers
             | Fixture::TdsAbroad
             | Fixture::TdsAbroadReturn
             | Fixture::TdsAbroad27q
@@ -9056,6 +9086,67 @@ fn light_shots() -> Vec<Shot> {
             .press(&[(Key::J, NONE), (Key::Space, NONE)])
             .wait(60)
             .expect_bar("Journal", "Journal, forex gain/loss class"),
+        // Round s76: the mock's `journal.rcm-adjust` and `journal.rcm-adjust-filled`. The sample
+        // with the 8 and 18 Nov GTA freight bills under reverse charge (CGST and SGST 450.00 each); Alt+J
+        // shows the engine's position for November, and Fill the lines puts its draft in the
+        // journal. `journal.rcm-adjust-refused` has no entry: it needs a company whose
+        // reverse-charge credit is blocked, and no fixture has one.
+        shot("journal.rcm-adjust", &[(Key::F7, NONE)])
+            .on(Fixture::GodavariRcmDocuments)
+            .press(&[(Key::J, Modifiers::ALT)])
+            .wait(60)
+            .expect("Journal", None),
+        shot("journal.rcm-adjust-filled", &[(Key::F7, NONE)])
+            .on(Fixture::GodavariRcmDocuments)
+            .press(&[(Key::J, Modifiers::ALT)])
+            .wait(60)
+            .click_named("Fill the lines")
+            .wait(30)
+            .expect("Journal", None),
+        // Round s76: the mock's `payment.rcm-liability` and `payment.rcm-liability-filled`. The
+        // November journal of `journal.rcm-adjust-filled` is saved first, so the card has
+        // 450.00 + 450.00 raised; the payment is dated 5 Dec 2026 and the card's month starts as
+        // November. Not run: the date is reached with F2 as the mock's Date label says.
+        shot("payment.rcm-liability", &[(Key::F7, NONE)])
+            .on(Fixture::GodavariRcmDocuments)
+            .press(&[(Key::J, Modifiers::ALT)])
+            .wait(60)
+            .click_named("Fill the lines")
+            .wait(30)
+            .press(&[(Key::A, Modifiers::COMMAND)])
+            .wait(420)
+            .press(&[(Key::Escape, NONE)])
+            .wait(10)
+            .press(&[(Key::F5, NONE)])
+            .type_text("Saptagiri")
+            .press(&[(Key::Enter, NONE)])
+            .press(&[(Key::F2, NONE), SELECT_ALL])
+            .type_text("05-12-2026")
+            .press(&[(Key::Enter, NONE)])
+            .press(&[(Key::F, Modifiers::COMMAND)])
+            .wait(60)
+            .expect("Payment", None),
+        shot("payment.rcm-liability-filled", &[(Key::F7, NONE)])
+            .on(Fixture::GodavariRcmDocuments)
+            .press(&[(Key::J, Modifiers::ALT)])
+            .wait(60)
+            .click_named("Fill the lines")
+            .wait(30)
+            .press(&[(Key::A, Modifiers::COMMAND)])
+            .wait(420)
+            .press(&[(Key::Escape, NONE)])
+            .wait(10)
+            .press(&[(Key::F5, NONE)])
+            .type_text("Saptagiri")
+            .press(&[(Key::Enter, NONE)])
+            .press(&[(Key::F2, NONE), SELECT_ALL])
+            .type_text("05-12-2026")
+            .press(&[(Key::Enter, NONE)])
+            .press(&[(Key::F, Modifiers::COMMAND)])
+            .wait(60)
+            .click_named("Fill the lines")
+            .wait(30)
+            .expect("Payment", None),
         // The cheque books screen (s25): the mock's `cheque-book.*`.
         shot("cheque-book.default", &[palette])
             .query("Cheque books")
@@ -10588,6 +10679,22 @@ fn light_shots() -> Vec<Shot> {
             .press(&[(Key::T, Modifiers::ALT)])
             .wait(60)
             .expect("Journal", None),
+        // s77: the mock's `sales-invoice.tax-ledgers`: a company with an Input and an Output
+        // ledger for CGST and SGST. The accounting invoice for Mula Scrap Traders asks which
+        // ledger takes each head and Save waits. The chosen state
+        // (`sales-invoice.tax-ledgers-chosen`) needs a click on each choice and has no entry yet.
+        shot("sales-invoice.tax-ledgers", &[(Key::F8, NONE)])
+            .on(Fixture::TaxLedgers)
+            .type_text("Mula Scrap")
+            .press(&[(Key::Enter, NONE)])
+            .type_text("27")
+            .press(&[(Key::Enter, NONE), (Key::Enter, NONE)])
+            .type_text("Scrap sales")
+            .press(&[(Key::Enter, NONE)])
+            .type_text("50000")
+            .press(&[(Key::Enter, NONE), (Key::Enter, NONE)])
+            .wait(60)
+            .expect("Sales invoice", None),
         // s27: the mock's `sales-invoice.tcs`: F8 in the TCS variant of the TDS sample opens an
         // accounting invoice; Mula Scrap Traders buys scrap for 50,000.00 and Alt+T shows the
         // engine's TCS working.
