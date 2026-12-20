@@ -21,14 +21,13 @@
 
 use std::collections::BTreeMap;
 
-use ledgerly_core::{DrCr, LedgerId, Outcome, Paise, Unsupported};
+use ledgerly_core::{DrCr, LedgerId, Outcome, Paise};
 use ledgerly_model::{BaseVoucherKind, BillRefKind, Books, Voucher};
 use ledgerly_tds::TdsNature;
 use serde::{Deserialize, Serialize};
 
 use super::{
-    Residence, TdsShape, books_or, counts, foreign_currency_refusal, residence, tds_shape,
-    unsupported,
+    Residence, TdsShape, books_or, foreign_currency_refusal, residence, tds_shape, unsupported,
 };
 use crate::error::ApiError;
 use crate::facade::Api;
@@ -342,36 +341,4 @@ pub(super) fn shape_of(
             advance_shape(&books, v, roles)
         }
     }
-}
-
-/// The refusal for a bill while an advance to the same party and nature is in the books: the
-/// link between them is not worked out yet, so the bill would be taxed again on what the advance
-/// paid. `None` when there is no such advance.
-pub(super) fn bill_beside_advance(
-    books: &Books,
-    roles: &BTreeMap<LedgerId, TdsLedgerRole>,
-    current: &Voucher,
-    shape: &TdsShape,
-) -> Result<Option<Unsupported>, ApiError> {
-    for v in books.vouchers.values() {
-        if !counts(v) || v.id == current.id || v.date > current.date {
-            continue;
-        }
-        let Some((nature, _)) = advance_amount(books, roles, v, shape.party)? else {
-            continue;
-        };
-        if nature == shape.nature {
-            return Ok(Some(Unsupported {
-                what: format!(
-                    "TDS on a bill ({}) while advance {} to the party is in the books",
-                    voucher_name(current),
-                    voucher_name(v)
-                ),
-                reason: "Tax was worked on the advance, and how a bill uses it is not worked out \
-                         yet, so the bill would be taxed again. Deduct on this bill by hand."
-                    .to_owned(),
-            }));
-        }
-    }
-    Ok(None)
 }

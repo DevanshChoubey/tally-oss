@@ -35,9 +35,11 @@ use ledgerly_tds::{
 
 mod advance;
 mod alter;
+mod cover;
 
 pub use advance::{ADVANCE_TDS_KEY, AdvanceTds, stored_advance_tds};
-use advance::{advance_amount, bill_beside_advance, shape_of};
+use advance::{advance_amount, shape_of};
+use cover::{credit_book, net_of_cover, shift_credit};
 
 use super::TaxKind;
 use super::masters::{GoodsCertificate, ReceiptCollection, TcsLedgerRole, TdsLedgerRole};
@@ -197,7 +199,11 @@ fn strip_duty_lines(
             .checked_neg()
             .map_err(ledgerly_tds::TdsError::from)?,
     };
-    Ok(if shift_party(p, delta)? {
+    let moved = match party_side {
+        DrCr::Cr => shift_credit(p, delta)?,
+        DrCr::Dr => shift_party(p, delta)?,
+    };
+    Ok(if moved {
         Stripped::Done
     } else {
         Stripped::CannotRework
@@ -532,6 +538,7 @@ fn non_resident_working(
             total_tax: w.total,
             status: DeductionStatus::Deducted,
             non_resident: Some(w),
+            advance_cover: Vec::new(),
         })
     }))
 }
@@ -590,11 +597,10 @@ impl Api {
             Outcome::Value(None) => return Ok(Outcome::Value(None)),
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
         };
-        if shape.bank.is_none()
-            && let Some(u) = bill_beside_advance(&books, &roles, voucher, &shape)?
-        {
-            return Ok(Outcome::Unsupported(u));
-        }
+        let book = match credit_book(&books, &roles, voucher, &shape)? {
+            Outcome::Value(b) => b,
+            Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
+        };
         let Some(deductor) = self.deductor_details(TaxKind::Tds)? else {
             return unsupported(
                 "TDS not enabled",
@@ -658,13 +664,21 @@ impl Api {
             pan_furnished,
             certificate,
             amount: shape.base,
-            earlier: earlier_credits(&books, &roles, voucher, shape.party)?,
+            earlier: book.earlier,
             buyer: deductor.buyer_years.get(&year.start.year()).copied(),
             bank_payer: deductor.bank,
             senior_citizen,
             non_filer: non_filer_years.get(&year.start.year()).copied(),
         };
-        Ok(deduct_tds(&input)?.map(Some))
+        match deduct_tds(&input)? {
+            Outcome::Value(w) => Ok(Outcome::Value(Some(net_of_cover(
+                w,
+                shape.base,
+                book.taxed_cover,
+                book.cover,
+            )?))),
+            Outcome::Unsupported(u) => Ok(Outcome::Unsupported(u)),
+        }
     }
 
     /// `voucher` with its TDS applied: earlier TDS lines are taken out, the tax is credited to
@@ -736,7 +750,7 @@ impl Api {
             .total_tax
             .checked_neg()
             .map_err(ledgerly_tds::TdsError::from)?;
-        if !shift_party(party, lowered)? {
+        if !shift_credit(party, lowered)? {
             return unsupported(
                 "TDS larger than the party's credit, or a party line with several bills",
                 "Split the bill allocation by hand.",
