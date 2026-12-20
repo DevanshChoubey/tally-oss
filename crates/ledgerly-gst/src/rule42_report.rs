@@ -582,7 +582,6 @@ fn periods_of(fy: FinancialYear, cycle: ReturnCycle) -> Option<Vec<Period>> {
     Some(out)
 }
 
-/// The year's inputs and rows from the periods, with what each period's journals reverse.
 /// Whether the registration takes effect, or the books begin, after `period` has ended.
 fn before_start(books: &Books, gstin: &Gstin, period: Period) -> bool {
     let registered_after = books
@@ -597,6 +596,7 @@ fn before_start(books: &Books, gstin: &Gstin, period: Period) -> bool {
 /// The year's rows and sums, and the periods left out.
 type YearRows = (Vec<Rule42YearRow>, CommonCreditInputs, Vec<Period>);
 
+/// The year's inputs and rows from the periods, with what each period's journals reverse.
 fn year_rows(
     books: &Books,
     gstin: &Gstin,

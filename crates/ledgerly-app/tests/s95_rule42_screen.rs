@@ -93,7 +93,16 @@ fn screen() -> Rule42Screen {
 
 /// One frame with `events`; what it painted.
 fn frame(s: &mut Rule42Screen, app: &mut AppCtx, events: Vec<Event>) -> Vec<String> {
-    let ctx = egui::Context::default();
+    frame_in(&egui::Context::default(), s, app, events)
+}
+
+/// As [`frame`], in `ctx`: the keyboard stays where it was from one frame to the next.
+fn frame_in(
+    ctx: &egui::Context,
+    s: &mut Rule42Screen,
+    app: &mut AppCtx,
+    events: Vec<Event>,
+) -> Vec<String> {
     let input = RawInput {
         screen_rect: Some(egui::Rect::from_min_size(
             egui::Pos2::ZERO,
@@ -333,14 +342,19 @@ fn the_marks_form_takes_the_keyboard_and_walks_with_enter() {
     let (_dir, mut ctx) = app();
     let mut s = screen();
     settle(&mut s, &mut ctx);
-    frame(&mut s, &mut ctx, vec![press(Key::E)]);
-    assert!(s.form_open());
-    frame(&mut s, &mut ctx, Vec::new());
-    frame(&mut s, &mut ctx, vec![text("5.00")]);
-    frame(&mut s, &mut ctx, vec![press(Key::Enter)]);
-    frame(&mut s, &mut ctx, Vec::new());
-    frame(&mut s, &mut ctx, vec![text("7.00")]);
-    frame(&mut s, &mut ctx, vec![key_with(Key::A, Modifiers::COMMAND)]);
+    let egui_ctx = egui::Context::default();
+    for events in [
+        vec![press(Key::E)],
+        Vec::new(),
+        Vec::new(),
+        vec![text("5.00")],
+        vec![press(Key::Enter)],
+        Vec::new(),
+        vec![text("7.00")],
+        vec![key_with(Key::A, Modifiers::COMMAND)],
+    ] {
+        frame_in(&egui_ctx, &mut s, &mut ctx, events);
+    }
     assert!(!s.form_open());
     settle(&mut s, &mut ctx);
     match s.feed() {
@@ -376,4 +390,34 @@ fn ctrl_e_asks_where_to_save_and_writes_the_text() {
         written.contains("to reverse T1+T2+D1+D2\tcentral tax\t0.00"),
         "{written}"
     );
+}
+
+#[test]
+fn the_form_opens_with_the_kept_marks_when_they_make_the_working_refuse() {
+    // T4 of 10,00,000.00 is above the sample's credit of the month, so the working refuses. The
+    // form then holds what was kept: typing 100.00 over that one amount leaves T1 as it was.
+    let (_dir, mut ctx) = app();
+    let mut s = screen();
+    settle(&mut s, &mut ctx);
+    s.open_form();
+    s.type_in(0, 0, "5.00");
+    s.type_in(2, 0, "1000000.00");
+    s.save_form();
+    settle(&mut s, &mut ctx);
+    assert!(matches!(s.feed(), Rule42Feed::Unsupported(_)));
+    s.open_form();
+    assert!(s.form_open());
+    s.type_in(2, 0, "100.00");
+    s.save_form();
+    settle(&mut s, &mut ctx);
+    match s.feed() {
+        Rule42Feed::Month(m) => {
+            assert_eq!(m.marks.non_business.integrated, Paise::new(500));
+            assert_eq!(m.marks.taxable_only.integrated, Paise::new(10_000));
+        }
+        other @ (Rule42Feed::Loading
+        | Rule42Feed::Year(_)
+        | Rule42Feed::Unsupported(_)
+        | Rule42Feed::Failed(_)) => panic!("{other:?}"),
+    }
 }

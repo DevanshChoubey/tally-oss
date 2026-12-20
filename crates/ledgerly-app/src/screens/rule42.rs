@@ -199,7 +199,9 @@ pub struct Rule42Screen {
     period: Period,
     view: View,
     feed: Rule42Feed,
-    call: Latest<Rule42Feed>,
+    /// The marks kept for the period, so the form opens with them even when the working refuses.
+    kept: Rule42Marks,
+    call: Latest<(Rule42Feed, Rule42Marks)>,
     wanted: Option<Wanted>,
     form: Option<MarksForm>,
     notice: Option<String>,
@@ -216,6 +218,7 @@ impl Rule42Screen {
             period,
             view: View::Month,
             feed: Rule42Feed::Loading,
+            kept: Rule42Marks::default(),
             call: Latest::default(),
             wanted: Some(Wanted::Fetch),
             form: None,
@@ -265,10 +268,10 @@ impl Rule42Screen {
             return;
         }
         match &self.feed {
-            Rule42Feed::Month(m) => self.form = Some(MarksForm::from_marks(&m.marks)),
-            // Marks that cannot be read are typed again from an empty form.
-            Rule42Feed::Unsupported(_) => {
-                self.form = Some(MarksForm::from_marks(&Rule42Marks::default()));
+            // A working can refuse because of the marks (more than the credit in the books), so
+            // the form still opens with what is kept. Marks that cannot be read open empty.
+            Rule42Feed::Month(_) | Rule42Feed::Unsupported(_) => {
+                self.form = Some(MarksForm::from_marks(&self.kept));
             }
             Rule42Feed::Loading | Rule42Feed::Year(_) | Rule42Feed::Failed(_) => {}
         }
@@ -310,16 +313,22 @@ impl Rule42Screen {
                     match api.set_rule42_marks(period.from(), marks) {
                         Ok(Outcome::Value(())) => crate::shell::submit::note_changed(),
                         Ok(Outcome::Unsupported(u)) => {
-                            return Rule42Feed::Unsupported(unsupported_text(&u));
+                            return (Rule42Feed::Unsupported(unsupported_text(&u)), marks);
                         }
-                        Err(e) => return Rule42Feed::Failed(e.to_string()),
+                        Err(e) => return (Rule42Feed::Failed(e.to_string()), marks),
                     }
                 }
-                fetch(api, &gstin, period, view)
+                match api.rule42_marks(period.from()) {
+                    Ok(kept) => (fetch(api, &gstin, period, view), kept),
+                    Err(e) => (Rule42Feed::Failed(e.to_string()), Rule42Marks::default()),
+                }
             });
         }
         match self.call.poll() {
-            Some(Done::Ready(feed)) => self.feed = feed,
+            Some(Done::Ready((feed, kept))) => {
+                self.feed = feed;
+                self.kept = kept;
+            }
             Some(Done::Lost) => self.feed = Rule42Feed::Failed(self.tr.t("rule42.lost")),
             None => {}
         }
