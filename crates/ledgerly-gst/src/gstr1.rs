@@ -117,7 +117,8 @@
 //! Outward supplies under reverse charge and services to a recipient outside India whose
 //! voucher does not state the s.13 place of supply outside India (the tax computation refuses
 //! them; an export of services that does is a 6A row with no shipping bill), advances
-//! (Tables 11A and 11B have no data shape), e-commerce operator supplies (all B2CS rows are "other
+//! (Tables 11A and 11B are worked out by [`crate::advance_book`] and shown on the screen, but
+//! have no file layout, so [`build_gstr1`] refuses a period that has them), e-commerce operator supplies (all B2CS rows are "other
 //! than e-commerce"), amendments, and the time-of-supply rules of card G12 beyond the voucher's
 //! own `supply_date` (the same date rule as [`compute_voucher_tax`] is used, because it demands
 //! the rule set of exactly that date).
@@ -138,6 +139,7 @@ use ledgerly_model::{
 };
 
 use crate::GstError;
+use crate::advance_book::{AdvanceTables, advance_tables};
 use crate::classify::{
     EXPORT_PORT_CODE_KEY, EXPORT_SHIPPING_BILL_DATE_KEY, EXPORT_SHIPPING_BILL_NO_KEY, SupplyKind,
     classify_line,
@@ -201,7 +203,20 @@ pub fn build_gstr1(
     period: Period,
     pack: &RulePack,
 ) -> Result<Outcome<(Gstr1, Vec<BucketedVoucher>)>, GstError> {
-    build_gstr1_with_documents(books, gstin, period, pack, &[])
+    match build_gstr1_with_documents(books, gstin, period, pack, &[])? {
+        Outcome::Value(built) => {
+            let tables = advance_tables(books, gstin, period, pack)?;
+            if tables.is_empty() {
+                Ok(Outcome::Value(built))
+            } else {
+                Ok(Outcome::unsupported(
+                    "GSTR-1 for a period with advances received",
+                    "Tables 11A and 11B are shown by the GSTR-1 screen; this working does not carry them",
+                ))
+            }
+        }
+        other @ Outcome::Unsupported(_) => Ok(other),
+    }
 }
 
 /// As [`build_gstr1`], with the documents the company file holds for `gstin` added to Table 13:
@@ -274,13 +289,14 @@ fn evaluate_period(
             "a voucher does not say which registration it belongs to, so the books cannot be split into one return per GSTIN",
         ));
     }
+    let advances = advance_tables(books, gstin, period, pack)?;
     let mut evals = Vec::new();
     for v in books
         .vouchers
         .values()
         .filter(|v| in_return_period(v, period))
     {
-        evals.push(evaluate(books, v, pack)?);
+        evals.push(evaluate(books, v, pack, &advances)?);
     }
     flag_duplicates(&mut evals);
     flag_table_7_below_zero(&mut evals)?;
@@ -794,7 +810,12 @@ fn in_return_period(v: &Voucher, period: Period) -> bool {
 // ---------------------------------------------------------------------------------------------
 // One voucher
 
-fn evaluate(books: &Books, v: &Voucher, pack: &RulePack) -> Result<Eval, GstError> {
+fn evaluate(
+    books: &Books,
+    v: &Voucher,
+    pack: &RulePack,
+    advances: &AdvanceTables,
+) -> Result<Eval, GstError> {
     let base = books
         .masters
         .voucher_types
@@ -805,7 +826,7 @@ fn evaluate(books: &Books, v: &Voucher, pack: &RulePack) -> Result<Eval, GstErro
     let judged = match base {
         BaseVoucherKind::Sales => judge_outward(books, v, false, pack)?,
         BaseVoucherKind::CreditNote => judge_outward(books, v, true, pack)?,
-        BaseVoucherKind::Receipt => judge_receipt(v),
+        BaseVoucherKind::Receipt => judge_receipt(v, advances),
         BaseVoucherKind::Contra
         | BaseVoucherKind::Payment
         | BaseVoucherKind::Journal
@@ -910,22 +931,29 @@ fn status_gate(v: &Voucher) -> Result<(), Stop> {
     }
 }
 
-/// A receipt is relevant only when it carries an advance, and advances are not built.
-fn judge_receipt(v: &Voucher) -> Result<Part, Stop> {
+/// A receipt is relevant only when it carries an advance. Its tax is in Tables 11A and 11B
+/// ([`crate::advance_book`]); a receipt the tables could not take needs correction.
+fn judge_receipt(v: &Voucher, advances: &AdvanceTables) -> Result<Part, Stop> {
     status_gate(v)?;
     let has_advance = v
         .ledger_lines
         .iter()
         .any(|l| l.bills.iter().any(|b| b.kind == BillRefKind::Advance));
-    if has_advance {
-        Err(needs(
-            "unsupported: an advance received: Tables 11A and 11B are not built, so the tax on this advance is missing from the return",
-        ))
-    } else {
-        Err(stop(
+    if !has_advance {
+        return Err(stop(
             Bucket::NotRelevant,
             "a receipt with no advance is not reported in GSTR-1",
-        ))
+        ));
+    }
+    match advances.issues.iter().find(|i| i.voucher == v.id) {
+        Some(issue) => Err(needs(format!(
+            "unsupported: an advance received: {}",
+            issue.reason
+        ))),
+        None => Err(stop(
+            Bucket::NotRelevant,
+            "an advance received: its tax, if any is due, is in Tables 11A and 11B",
+        )),
     }
 }
 

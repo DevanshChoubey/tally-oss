@@ -1070,15 +1070,37 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
 - **FIX** (round s84) deemed exports: the portal's help puts them (GSTR-1 table 6C) and the notes on
   them in 3.1(a), as `gstr3b.rs` does; `gstr1_sections.rs` wrongly said they "belong to 3.1(b)" and
   refused the GSTR-1 against 3.1(a) comparison. Both now say 3.1(a); SEZ (6B) is 3.1(b).
+- **FIX** (round s97, not built or tested locally) GSTR-1 Tables 11A and 11B and GSTR-3B 3.1(a)
+  take the tax on advances received. The receipt screen (Alt+J) keeps goods or services, a rate, "rate
+  not known" or "not taxable", and the place of supply with the receipt (mark `gst.advance`);
+  `advance_book.rs` works out the tax once, for both returns. Read 2026-12-20:
+  help.tallysolutions.com/advances-received/ (the advance amount includes the GST; the invoice is set
+  against the advance), tutorial.gst.gov.in GSTR-1 user guide (11A is tax liability from time of
+  supply without an invoice in the same period, by place of supply and rate; 11B "Gross Advance
+  Adjusted (excluding tax)"), tutorial.gst.gov.in GSTR-3B user guide (3.1(a) fills from tables
+  11_I_A1/A2, 11_I_B1/B2 and 11_II; "Negative values, if any, shall not be considered"; from October
+  2025 advances do not fill 3.2), gstzen.in Rule 50 text (18% when the rate cannot be determined),
+  taxguru.in copy of N.66/2017-CT dated 15 Nov 2017 (no tax on an advance for goods). Choices no
+  page settles, so they are stated in the module: each head of each receipt is rounded half up once,
+  and a part adjusted against an invoice takes its share by cumulative proportion so the parts add up
+  to the receipt's tax; the taxable value of a row is the amount less its tax; an advance and its
+  invoice of the same month are in neither table. Still refused, naming the voucher: an advance with
+  no details, from an SEZ unit, a party outside India or a UIN holder, under reverse charge, or
+  post-dated; a refund, credit note or journal set against an advance (no page says how the tables
+  show a refund voucher); an invoice dated before the receipt or taking more than it; two receipts
+  of one party with one advance name that an invoice is set against; a net below zero in 3.1(a)
+  (for example an inter-State advance set against an intra-State invoice); Table 3.2 before October
+  2025 for an inter-State advance; the GSTR-1 JSON export (the tables are shown on the screen, but no
+  page read gives the file's keys for 11A and 11B), the annual return and the amendment working for
+  a period that has advances. N.66/2017-CT: only its date of issue is read, so the pack entry is
+  dated from it. Not read: the GST Council PDFs (unreadable here), Rule 51 and section 12(2) text.
 - **FIX** GSTR-1 gaps of blocker 2: a credit note on an SEZ or export supply that cannot be tied to its
   invoice (round s82 builds the tied ones: see the next item), a debit note on an outward supply
   (a debit note voucher is an inward document here), a credit note to an unregistered
   recipient that cannot be tied to one B2CL or B2CS invoice of its party (no reference, no match,
   several matches without a reference date, another place of supply) or that takes a Table 7 row
-  below zero (no source says the portal takes one), 11A/11B advances (the GST Council GSTR-1
-  flyer, chapter 33, gstcouncil.gov.in, read 2026-11-28, has them rate-wise with the place of
-  supply, and says N.66/2017-CT takes advances for goods out of tax; a receipt's advance, a bill
-  allocation, carries no rate and no goods-or-services mark), amendments (9A, 9C, 10, 11: the books keep no
+  below zero (no source says the portal takes one), 11A/11B advances (BUILT in round s97: see the
+  item above), amendments (9A, 9C, 10, 11: the books keep no
   record of what was filed for an earlier period), e-commerce Tables 14/15 (no operator on a
   voucher), and the Table 12 B2B/B2C split. Credit notes on B2CL invoices are now CDNUR notes
   and notes on B2CS invoices reduce Table 7, found through the note's reference (`gstr1.rs`). The split is now sourced: GSTN's

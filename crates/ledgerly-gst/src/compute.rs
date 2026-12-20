@@ -210,10 +210,11 @@ struct Base {
 }
 
 /// CGST, SGST and IGST percentages of one slab entry.
-struct Slab {
-    igst: Decimal,
-    cgst: Decimal,
-    sgst: Decimal,
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Slab {
+    pub(crate) igst: Decimal,
+    pub(crate) cgst: Decimal,
+    pub(crate) sgst: Decimal,
 }
 
 /// Returns the value of an `Outcome`, or leaves the function with the `Unsupported`.
@@ -1273,7 +1274,7 @@ fn param(entry: &PackEntry, key: &str) -> Result<Decimal, GstError> {
 
 /// Finds the verified slab whose IGST percentage equals `rate`. Pending and absent entries are
 /// skipped; if nothing verified matches the answer is `Unsupported`.
-fn find_slab(rules: &RuleSet, rate: Decimal) -> Result<Outcome<Slab>, GstError> {
+pub(crate) fn find_slab(rules: &RuleSet, rate: Decimal) -> Result<Outcome<Slab>, GstError> {
     for id in SLAB_IDS {
         let Outcome::Value(entry) = rules.get(id) else {
             continue;

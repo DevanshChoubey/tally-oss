@@ -20,8 +20,8 @@
 //!   as the 4A instruction says ("net of credit notes or debit notes").
 //! * 4B: table 4 invoices of type regular, not under reverse charge. 4C: table 6A exports with
 //!   payment. 4D: table 4 SEZ invoices with payment. 4E: table 4 deemed exports.
-//! * 4F: nil. The GSTR-1 builder refuses a receipt that carries an advance, so a year whose
-//!   months are complete holds none.
+//! * 4F: nil. [`build_gstr1`] refuses a month that has advances received (Tables 11A and 11B),
+//!   so a year whose months are complete holds none.
 //! * 4G: GSTR-3B table 3.1(d) of each month (the 4G instruction names it).
 //! * 4I and 4J: table 9B credit and debit notes on 4B to 4E. 5H and 5I: those on 5A to 5C.
 //! * 5A: exports without payment. 5B: SEZ invoices without payment. 5C: table 4 invoices under

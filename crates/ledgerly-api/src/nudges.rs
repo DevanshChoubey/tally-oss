@@ -332,7 +332,21 @@ impl Api {
         let (period, due) = gstr1_next_due(today)?;
         let needs_correction = match self.gstr1(&gstin, period) {
             Ok(Outcome::Value(ret)) => {
-                Outcome::Value(ret.buckets.iter().filter(|b| unsettled(b.bucket)).count())
+                let held = |voucher| {
+                    ret.buckets
+                        .iter()
+                        .any(|b| b.voucher == voucher && unsettled(b.bucket))
+                };
+                let buckets = ret.buckets.iter().filter(|b| unsettled(b.bucket)).count();
+                // An advance entry that is not a held voucher (an invoice set against an advance
+                // that cannot be worked out) is also left to fix.
+                let advances = ret
+                    .advances
+                    .issues
+                    .iter()
+                    .filter(|i| !held(i.voucher))
+                    .count();
+                Outcome::Value(buckets.saturating_add(advances))
             }
             Ok(Outcome::Unsupported(u)) => Outcome::Unsupported(u),
             Err(e) => Outcome::Unsupported(Unsupported {

@@ -83,3 +83,32 @@ legal_ref = "CGST Act s.17(5)(b)"
 [entry.params]
 section = "17(5)(b)"
 hsn_prefixes = "9963,9993,9995,9996,9997,9966,9971"
+
+# Advances received (round s97). Rule 50 of the CGST Rules, 2017 (receipt voucher), proviso read on
+# 2026-12-20 at <https://www.gstzen.in/a/receipt-voucher-cgst-rule-50.html>: where, at the time of
+# receipt of advance, the rate of tax is not determinable, "the tax shall be paid at the rate of
+# eighteen per cent"; where the nature of supply is not determinable, "the same shall be treated as
+# inter-State supply". Only the rate is read here: the place of supply must be entered, because the
+# portal gives the tax heads from it.
+[[entry]]
+id = "advance.rate_not_known"
+effective_from = "2017-07-01"
+legal_ref = "Rule 50 of the CGST Rules, 2017, proviso: rate of tax not determinable at the time of receipt of advance, tax at eighteen per cent"
+[entry.params]
+percent = "18"
+
+# Advance for goods. Notification No. 66/2017-Central Tax dated 15 November 2017 (G.S.R. 1422(E)),
+# read on 2026-12-20 on the taxguru.in copy
+# <https://taxguru.in/goods-and-service-tax/seeks-exempt-taxpayers-payment-tax-advances-received-case-supply-goods.html>:
+# the registered person who did not opt for the composition levy shall pay central tax on outward
+# supply of goods at the time of supply under section 12(2)(a), that is, not on the advance. The
+# GST Council's index says it "seeks to exempt all taxpayers from payment of tax on advances
+# received in case of supply of goods" (<https://gstcouncil.gov.in/node/3993>, read 2026-12-20). The
+# date of issue is used as the start: no page read gives another date of effect. It supersedes
+# Notification No. 40/2017-Central Tax of 13 October 2017.
+[[entry]]
+id = "advance.goods"
+effective_from = "2017-11-15"
+legal_ref = "Notification No. 66/2017-Central Tax dated 15 November 2017: a registered person other than a composition taxpayer pays tax on goods at the time of supply under section 12(2)(a), so an advance for goods bears no tax"
+[entry.params]
+treatment = "no_tax_on_advance"

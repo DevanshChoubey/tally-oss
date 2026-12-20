@@ -548,6 +548,10 @@ body.reduce-motion .skel{animation:none;background-image:none}
  {"id":"payment.bank-no-mode","kind":"validation-error","hash":"screen=payment&state=bank-no-mode","title":"Payment, bank account without a transaction type","description":"Saved with Mode blank on a bank account: refused with the reason; no type is assumed, as no page names a default."},
  {"id":"payment.overdraft","kind":"validation-error","hash":"screen=payment&state=overdraft","title":"Payment, overdraft warning","description":"Amount exceeds the bank balance: a warning, with the shortfall computed by the engine."},
  {"id":"receipt.default","kind":"happy","hash":"screen=receipt&state=default","title":"Receipt","description":"F6 receipt against an open sales bill."},
+ {"id":"receipt.advance-details","kind":"happy","hash":"screen=receipt&state=advance-details","title":"Receipt, GST on an advance","description":"Alt+J on a receipt with an Advance reference (ADV-1, 11,800.00 from Mehta Agro Industries): the card asks goods or services, the tax and the place of supply. Services at 18%, place Karnataka: the advance includes tax of 1,800.00 (11,800.00 x 18 / 118), integrated tax because the place is not the company's own state."},
+ {"id":"receipt.advance-goods","kind":"happy","hash":"screen=receipt&state=advance-goods","title":"Receipt, advance for goods","description":"The advance is for goods: the card says no tax is due on it, and asks nothing more. The tax is on the invoice."},
+ {"id":"receipt.advance-rate-unknown","kind":"happy","hash":"screen=receipt&state=advance-rate-unknown","title":"Receipt, advance with the rate not known","description":"Rate not known is picked: the card says the tax is worked out at 18%. The place of supply is still asked."},
+ {"id":"receipt.advance-missing","kind":"validation-error","hash":"screen=receipt&state=advance-missing","title":"Receipt, advance with no GST details","description":"The receipt has an Advance reference and nothing is entered: a note under the narration and the card say the tax on the advance is missing from GSTR-1 and GSTR-3B until the details are entered. The receipt can still be saved."},
  {"id":"receipt.alter-reconciled","kind":"validation-error","hash":"screen=receipt&state=alter-reconciled","title":"Receipt alteration, reconciled voucher","description":"RC/0208, reconciled with the bank on 2 May 2026, altered to 10,02,000.00 and saved: the save asks R to remove the bank date (the bank reconciliation then lists the voucher as unreconciled), A to retain it, or Esc to go back, as the product does."},
  {"id":"balance-sheet.default","kind":"happy","hash":"screen=balance-sheet&state=default","title":"Balance sheet","description":"Condensed balance sheet as at 20 Nov 2026 with a 'both sides agree' check."},
  {"id":"balance-sheet.detailed","kind":"happy","hash":"screen=balance-sheet&state=detailed","title":"Balance sheet, detailed","description":"Alt+F1 expands every group to ledgers."},
@@ -2625,8 +2629,39 @@ function rcmPayment(st){
     <div><div class="taxbox"><div class="taxrow"><span class="lab">Paid out</span><span class="num">${inr(filled?R(900):0)}</span></div></div></div></div>
   </div>`;
 }
+/* receipt.advance-* (round s97): Alt+J on a Receipt that has an Advance reference asks the GST details of the advance:
+   goods or services, the tax (a rate, "rate not known" or "not taxable"), the place of supply. The advance amount
+   includes the tax (help.tallysolutions.com/advances-received/, read 2026-12-20: "Advance Amount, which includes GST").
+   Hand check for the filled state: 11,800.00 at 18% includes 11,800.00 x 18 / 118 = 1,800.00 of tax on a taxable value of
+   10,000.00; the company is in Maharashtra and the place is Karnataka, so the tax is integrated tax, IGST 1,800.00.
+   The card keeps the details with the receipt; GSTR-1 and GSTR-3B work the tax out from them. */
+function advanceReceipt(st){
+  const goods=st==='advance-goods', unknown=st==='advance-rate-unknown', missing=st==='advance-missing';
+  const radio=(label,on)=>`<label class="radio"><input type="radio" name="adv-${label}" ${on?'checked':''}> ${label}</label>`;
+  const taxRow=goods?'':`<div class="fld"><label>Tax on it</label><div>${radio('A rate',!unknown)} ${radio('Rate not known',unknown)} ${radio('Not taxable',false)}</div></div>
+     ${unknown?'<p class="meta">The tax is worked out at 18%, the rate for an advance whose rate is not known.</p>':`<div class="fld"><label for="adv-rate">Rate (%)</label><input id="adv-rate" value="${missing?'':'18'}"></div>`}
+     <div class="fld"><label for="adv-place">Place of supply</label><input id="adv-place" value="${missing?'':'Karnataka'}"><span class="hint">A state name or its two-digit code.</span></div>`;
+  return `${phead([['Home',hashFor('home')],['Receipt']],`Receipt <span class="t2" style="font-weight:500">RC/0221</span>`,'F6 · single entry: pick the cash or bank account once, then the ledgers',
+   `<button class="btn primary" data-cmd="save">${ic('save')}Save ${kb('Ctrl+A')}</button>`)}
+   <div class="card vsheet"><div class="vhead">
+    <div class="fld"><label>Date ${kb('F2')}</label><div class="ro">21 Nov 2026</div></div>
+    <div class="fld span2"><label for="p-acct">Account</label><input id="p-acct" value="${esc(LED.saptagiri.name)}"></div>
+    <div class="fld"><label>Mode</label><div class="ro">NEFT / UPI</div></div></div>
+   <table class="lines"><thead><tr><th class="n">#</th><th>Particulars</th><th>Group</th><th style="width:170px" class="num">Amount</th></tr></thead><tbody>
+    <tr class="active"><td class="n">1</td><td><input value="${esc(LED.mai.name)}" aria-label="Ledger"></td><td class="t2">Sundry Debtors</td><td><input class="num" value="${inr(R(11800))}" aria-label="Amount"></td></tr>
+    <tr><td class="n">2</td><td><input placeholder="Next ledger, or Enter on empty to finish" aria-label="Ledger"></td><td></td><td></td></tr></tbody></table>
+   <div class="vfoot"><div class="stack"><div class="fld"><label>Narration</label><input value="Advance against the December order"></div>
+    ${missing?`<div class="note warn" role="alert">${ic('alert')}<span>This advance has no GST details. Press Alt+J to enter them; until then its tax is missing from GSTR-1 and GSTR-3B.</span></div>`:''}
+    <div class="card pad" style="margin:0"><h2>GST on this advance</h2>
+     <div class="fld"><label>The advance is for</label><div>${radio('Services',!goods)} ${radio('Goods',goods)}</div></div>
+     ${goods?'<p class="meta">No tax is due on an advance for goods. The tax is on the invoice.</p>':''}${taxRow}
+     <p class="meta" style="margin:8px 0 0">The amount received includes the tax. It is taxed now, and taken off when you invoice it.</p>
+     ${missing?`<div class="note warn" role="alert">${ic('alert')}<span>Until these are entered, the tax on this advance is missing from GSTR-1 and GSTR-3B.</span></div>`:''}</div></div>
+    <div><div class="taxbox"><div class="taxrow"><span class="lab">Received</span><span class="num">${inr(R(11800))}</span></div></div></div></div>
+  </div>`;
+}
 function payScreen(kind){return {title:kind==='payment'?'Payment':'Receipt',default:'default',
- render(st){if(kind==='payment'&&(st==='rcm-liability'||st==='rcm-liability-filled'))return rcmPayment(st);if(st==='alter-double-entry')return payDoubleAlter(false);if(st==='double-entry'&&kind==='payment')return payDoubleAlter(true);const s=PAY_SEED[kind+'.'+st]||PAY_SEED[kind+'.default'];const b=balances();const tot=s.lines.reduce((a,l)=>a+l[1],0);
+ render(st){if(kind==='receipt'&&st.startsWith('advance-'))return advanceReceipt(st);if(kind==='payment'&&(st==='rcm-liability'||st==='rcm-liability-filled'))return rcmPayment(st);if(st==='alter-double-entry')return payDoubleAlter(false);if(st==='double-entry'&&kind==='payment')return payDoubleAlter(true);const s=PAY_SEED[kind+'.'+st]||PAY_SEED[kind+'.default'];const b=balances();const tot=s.lines.reduce((a,l)=>a+l[1],0);
   /* Round s53: a saved voucher open for alteration (s.alter) is in the books already, so the balance now counts it (its
      stored total, s.storedTot, or the lines' when unchanged) and the balance after has the typed lines in its place
      (Api::balance_change_without). PY/0319: 7,27,524.50 - 6,500.00 = 7,21,024.50 now and after. */
@@ -2663,10 +2698,10 @@ function payScreen(kind){return {title:kind==='payment'?'Payment':'Receipt',defa
    ${s.ask?`<div class="scrim"><div class="dialog" role="dialog" aria-label="Reconciled voucher"><h2>Reconciled voucher</h2><p class="t2">${s.no} is reconciled with the bank on ${s.ask}, and its bank line changed. Remove the bank date, so the bank reconciliation lists the voucher as unreconciled again, or retain it.</p><div class="actions"><button class="btn">Retain bank date ${kb('A')}</button><button class="btn danger">Remove bank date ${kb('R')}</button></div></div></div>`:''}`;
  },
  mount(st){if(st==='account-list'){const a=$('#p-acct');a.focus();taOpen(a,'cashbank');return}if(st==='cost-category-pick'){$('#cost-cat').focus();return}const i=$('.lines input');i&&i.focus()},
- key(k,e,st){if(st==='rcm-liability'||st==='rcm-liability-filled'){if(k==='Ctrl+F'){toast('The Stat Payment card is shown or hidden (mock).');return true}}if(k==='Ctrl+A'||k==='Ctrl+S'){toast(`${kind==='payment'?'Payment PY/0319':'Receipt RC/0220'} saved (mock). A fresh ${kind} opens.`,true);return true}return false},
+ key(k,e,st){if(kind==='receipt'&&st.startsWith('advance-')&&k==='Alt+J'){toast('The GST details card is shown or hidden (mock).');return true}if(st==='rcm-liability'||st==='rcm-liability-filled'){if(k==='Ctrl+F'){toast('The Stat Payment card is shown or hidden (mock).');return true}}if(k==='Ctrl+A'||k==='Ctrl+S'){toast(`${kind==='payment'?'Payment PY/0319':'Receipt RC/0220'} saved (mock). A fresh ${kind} opens.`,true);return true}return false},
  cmd(c){if(c==='rcm-pay-fill'){go(hashFor('payment','rcm-liability-filled'));return}if(c==='save')toast('Saved (mock).',true)},
  back(){return hashFor('home')},
- keys(st){if(st==='rcm-liability'||st==='rcm-liability-filled')return [['','Payment'],['Enter','Next field'],['Ctrl+F','Stat payment'],['Alt+C','Create ledger'],['Ctrl+A','Save'],['Esc','Back']];if(st==='alter-reconciled')return [['','Reconciled voucher'],['R','Remove bank date'],['A','Retain bank date'],['Esc','Back']];if(st==='double-entry')return [['','Payment'],['Enter','Next field'],['Ctrl+H','Single entry'],['Ctrl+A','Save'],['Esc','Back']];if(st==='alter-double-entry')return [['','Payment alteration PY/0305'],['Enter','Next field'],['Alt+C','Create ledger'],['Ctrl+D','Delete line'],['Ctrl+A','Save'],['Esc','Back']];if(st==='alter-cost-categories')return [['','Payment alteration PY/0319'],['Enter','Next field'],['Ctrl+D','Delete line'],['Ctrl+A','Save'],['Esc','Back']];return [['',kind==='payment'?'Payment':'Receipt'],['Enter','Next field'],['Alt+C','Create ledger'],['Ctrl+Enter','Alter ledger'],['Ctrl+A','Save'],['Esc','Back']]}}}
+ keys(st){if(kind==='receipt'&&st.startsWith('advance-'))return [['','Receipt'],['Enter','Next field'],['Alt+J','GST on advance'],['Ctrl+A','Save'],['Esc','Back']];if(st==='rcm-liability'||st==='rcm-liability-filled')return [['','Payment'],['Enter','Next field'],['Ctrl+F','Stat payment'],['Alt+C','Create ledger'],['Ctrl+A','Save'],['Esc','Back']];if(st==='alter-reconciled')return [['','Reconciled voucher'],['R','Remove bank date'],['A','Retain bank date'],['Esc','Back']];if(st==='double-entry')return [['','Payment'],['Enter','Next field'],['Ctrl+H','Single entry'],['Ctrl+A','Save'],['Esc','Back']];if(st==='alter-double-entry')return [['','Payment alteration PY/0305'],['Enter','Next field'],['Alt+C','Create ledger'],['Ctrl+D','Delete line'],['Ctrl+A','Save'],['Esc','Back']];if(st==='alter-cost-categories')return [['','Payment alteration PY/0319'],['Enter','Next field'],['Ctrl+D','Delete line'],['Ctrl+A','Save'],['Esc','Back']];return [['',kind==='payment'?'Payment':'Receipt'],['Enter','Next field'],['Alt+C','Create ledger'],['Ctrl+Enter','Alter ledger'],['Ctrl+A','Save'],['Esc','Back']]}}}
 SCREENS.payment=payScreen('payment'); SCREENS.receipt=payScreen('receipt');
 
 /* ---------- bill photo to draft purchase ---------- */

@@ -30,6 +30,7 @@
 //! recomputes and checks every voucher when it posts it (spec 5 invariant 1, spec 6.1). Ledger
 //! balances shown in the type-ahead are handed in by the host through
 //! [`VoucherEntryScreen::set_balances`]; a ledger without one shows no balance, never zero.
+mod advance_card;
 mod alter;
 mod amount;
 mod bank;
@@ -54,6 +55,7 @@ pub(crate) mod stat_card;
 mod state;
 pub(crate) mod tds_card;
 
+pub use advance_card::{AdvanceSupply, AdvanceTaxChoice};
 pub(crate) use alter::forex_text;
 pub use alter::{BankDateChoice, DraftSource, alterable, carries_tax_at_source, merged};
 pub use amount::{AmountError, eval_amount};
@@ -212,6 +214,9 @@ impl Screen for VoucherEntryScreen {
         }
         if self.pay_card_allowed() {
             hints.push(KeyHint::new("Ctrl+F", tr.t("voucher.rcm.pay_key")));
+        }
+        if self.draft.kind == EntryKind::Receipt {
+            hints.push(KeyHint::new("Alt+J", tr.t("voucher.advance.key")));
         }
         if self.draft.kind.is_single_entry() && self.alteration.is_none() {
             let key = if self.draft.double_entry {

@@ -220,13 +220,14 @@ use ledgerly_core::{
     VoucherId, round_rupees_to_paise,
 };
 use ledgerly_model::{
-    BaseVoucherKind, BillRefKind, Books, Masters, RegistrationType, Taxability, Voucher,
-    VoucherMode, VoucherStatus,
+    BaseVoucherKind, Books, Masters, RegistrationType, Taxability, Voucher, VoucherMode,
+    VoucherStatus,
 };
 
 pub use ledgerly_gst_formats::gstr3b::{Gstr3bPortalValues, Gstr3bTaxAmounts};
 
 use crate::GstError;
+use crate::advance_book::{AdvanceRow, advance_tables};
 use crate::classify::{SupplyKind, classify_line};
 use crate::compute::{
     GstBreakup, LineSource, LineTax, NoTaxSupplier, TaxHeads, compute_voucher_tax, no_tax_supplier,
@@ -835,6 +836,7 @@ pub fn build_gstr3b_with_cycle(
     supported!(net_debit_notes(&mut totals)?);
     supported!(net_zero_rated_notes(&mut totals)?);
     supported!(net_ordinary_notes(&mut totals)?);
+    supported!(add_advances(&scope, gstin, &mut totals)?);
     let mut working = Gstr3bWorking {
         gstin: gstin.clone(),
         period,
@@ -1028,11 +1030,11 @@ fn add_voucher(
         BaseVoucherKind::Purchase => add_purchase(scope, v, totals),
         BaseVoucherKind::CreditNote => add_credit_note(scope, v, totals),
         BaseVoucherKind::DebitNote => add_debit_note(scope, v, totals),
-        BaseVoucherKind::Receipt => check_receipt(scope, v),
         BaseVoucherKind::Contra
         | BaseVoucherKind::Payment
         | BaseVoucherKind::Journal
         | BaseVoucherKind::Memorandum
+        | BaseVoucherKind::Receipt
         | BaseVoucherKind::ReversingJournal
         | BaseVoucherKind::ReceiptNote
         | BaseVoucherKind::DeliveryNote
@@ -1045,27 +1047,68 @@ fn add_voucher(
     }
 }
 
-/// A receipt that carries an advance would be tax due in 3.1(a); that is not worked out.
-fn check_receipt(scope: &Scope<'_>, v: &Voucher) -> Result<Outcome<()>, GstError> {
-    if !scope.period.contains(v.date) {
+/// Table 3.1(a) with the tax on advances: the advance received in the period and not invoiced in
+/// it is added (GSTR-1 Table 11A), the part of an earlier advance set against an invoice of the
+/// period is taken off (Table 11B), because the invoice carries its full tax
+/// ([`crate::advance_book`]). `Unsupported` while an advance entry of the period cannot be worked
+/// out, naming it, and when the net of a head is below zero (the portal does not consider a
+/// negative value, and no page read says what the return then shows). Before the October 2025
+/// return period an inter-State advance is also in Table 3.2, which is then refused.
+fn add_advances(
+    scope: &Scope<'_>,
+    gstin: &Gstin,
+    totals: &mut Totals,
+) -> Result<Outcome<()>, GstError> {
+    let tables = advance_tables(scope.books, gstin, scope.period, scope.pack)?;
+    if let Some(u) = tables.refusal("tax on an advance received") {
+        return Ok(Outcome::Unsupported(u));
+    }
+    if tables.received.is_empty() && tables.adjusted.is_empty() {
         return Ok(Outcome::Value(()));
     }
-    let has_advance = v
-        .ledger_lines
-        .iter()
-        .flat_map(|l| l.bills.iter())
-        .any(|b| b.kind == BillRefKind::Advance);
-    if has_advance {
+    let heads = |row: &AdvanceRow| Gstr3bTaxAmounts {
+        integrated: row.tax.integrated,
+        central: row.tax.central,
+        state_ut: row.tax.state_ut,
+        cess: Paise::ZERO,
+    };
+    for row in &tables.received {
+        totals.outward_taxable_value = totals.outward_taxable_value.checked_add(row.taxable)?;
+        totals.outward_tax = add_amounts(totals.outward_tax, heads(row))?;
+    }
+    for row in &tables.adjusted {
+        totals.outward_taxable_value = totals.outward_taxable_value.checked_sub(row.taxable)?;
+        totals.outward_tax = sub_amounts(totals.outward_tax, heads(row))?;
+    }
+    totals
+        .outward_vouchers
+        .extend(tables.received_vouchers.iter().copied());
+    if totals.outward_taxable_value.is_negative() || has_negative(totals.outward_tax) {
         return unsupported(
             "tax on an advance received",
-            format!(
-                "{} carries an advance; tax on advances needs the time-of-supply rules (card G12)",
-                label(v)
-            ),
+            "the advances set against invoices of the period are more than the supplies and advances of the period, so table 3.1(a) would be below zero; no rule read says what the return shows then",
         );
+    }
+    let inter = tables
+        .received
+        .iter()
+        .chain(&tables.adjusted)
+        .any(|r| r.inter);
+    if inter
+        && scope.period.from() < ADVANCES_OUT_OF_3_2_FROM
+        && totals.inter_state_unsupported.is_none()
+    {
+        totals.inter_state_unsupported = Some(Unsupported {
+            what: "GSTR-3B table 3.2".to_owned(),
+            reason: "an inter-State advance of the period is also in table 3.2 until the October 2025 return period, and its place and recipient type are not worked out".to_owned(),
+        });
     }
     Ok(Outcome::Value(()))
 }
+
+/// First day of the first return period in which advances no longer fill Table 3.2 (GSTR-3B user
+/// guide, <https://tutorial.gst.gov.in/userguide/returns/GSTR3B.htm>, read 2026-12-20).
+const ADVANCES_OUT_OF_3_2_FROM: Date = time::macros::date!(2025 - 10 - 01);
 
 /// The positions (in `inventory_lines` for item invoices, in `ledger_lines` for accounting
 /// invoices) of the lines G4 taxes, in the order of [`GstBreakup::lines`].

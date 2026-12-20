@@ -184,7 +184,9 @@ impl VoucherEntryScreen {
                 }
             }
             KeyCmd::StatAdjustment => {
-                if self.draft.kind == super::kind::EntryKind::Journal {
+                if self.draft.kind == super::kind::EntryKind::Receipt {
+                    self.toggle_advance_card();
+                } else if self.draft.kind == super::kind::EntryKind::Journal {
                     let stored_kind = self.alteration.as_ref().map(|a| {
                         a.stored
                             .rare

@@ -32,6 +32,7 @@ use ledgerly_gst_formats::gstr1::{
 };
 
 use crate::gst::{Gstr1, Gstr1Return};
+use ledgerly_gst::advance_book::{AdvanceRow, AdvanceTables};
 
 /// One row of the section table.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -166,6 +167,53 @@ fn row(
 }
 
 type Rows = Result<Gstr1Section, MoneyError>;
+
+/// Tables 11A and 11B. A table with no row is left out unless an advance entry of the period
+/// could not be worked out; that makes both rows show, marked as needing correction, with the
+/// first entry's reason on 11A.
+fn advance_rows(tables: &AdvanceTables) -> Result<Vec<Gstr1Section>, MoneyError> {
+    let stuck = !tables.issues.is_empty();
+    let mut out = Vec::new();
+    let table =
+        |code: &'static str, name: &'static str, rows: &[AdvanceRow], note: Option<String>| {
+            let (mut taxable, mut tax) = (Paise::ZERO, Paise::ZERO);
+            for r in rows {
+                taxable = taxable.checked_add(r.taxable)?;
+                tax = tax.checked_add(r.tax.total()?)?;
+            }
+            Ok::<Gstr1Section, MoneyError>(Gstr1Section {
+                code,
+                name,
+                records: count(rows.len()),
+                taxable: Some(taxable),
+                tax: Some(tax),
+                status: if stuck {
+                    Bucket::NeedsCorrection
+                } else {
+                    Bucket::Ready
+                },
+                note,
+            })
+        };
+    if stuck || !tables.received.is_empty() {
+        let note = tables.issues.first().map(|i| i.reason.clone());
+        out.push(table(
+            "11A",
+            "Tax on advances received",
+            &tables.received,
+            note,
+        )?);
+    }
+    if stuck || !tables.adjusted.is_empty() {
+        out.push(table(
+            "11B",
+            "Advances adjusted against invoices",
+            &tables.adjusted,
+            None,
+        )?);
+    }
+    Ok(out)
+}
 
 fn b2b_row(r: &Gstr1) -> Rows {
     let mut sum = Sum::default();
@@ -348,6 +396,14 @@ impl Gstr1Return {
             sum.lines(std::slice::from_ref(&line.line))?;
         }
         sum.take_notes(r)?;
+        // Tables 11A and 11B fill 3.1(a) too: the advance received adds its taxable value, the
+        // part set against an invoice (whose own value is above) takes it off again.
+        for adv in &self.advances.received {
+            sum.taxable = sum.taxable.checked_add(adv.taxable)?;
+        }
+        for adv in &self.advances.adjusted {
+            sum.taxable = sum.taxable.checked_sub(adv.taxable)?;
+        }
         Ok(Outcome::Value(TaxableAgreement {
             gstr1: sum.taxable,
             gstr3b: working.outward_taxable_value,
@@ -367,6 +423,7 @@ impl Gstr1Return {
         if !r.nil.is_empty() {
             out.push(nil_row(r)?);
         }
+        out.extend(advance_rows(&self.advances)?);
         out.push(hsn_row(self)?);
         out.push(docs_row(self));
         out.extend(self.held_row());

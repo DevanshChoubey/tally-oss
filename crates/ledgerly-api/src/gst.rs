@@ -20,6 +20,7 @@
 //!   CGST Act s.17(5) cannot be ruled out, and the working would claim it.
 
 use ledgerly_core::{Gstin, Outcome, Period, Unsupported};
+use ledgerly_gst::advance_book::{AdvanceTables, advance_tables};
 use ledgerly_gst::gstr1::{build_gstr1_hsn_split, build_gstr1_with_documents};
 use ledgerly_gst::gstr3b::build_gstr3b_with_cycle;
 use ledgerly_gst::itc::BLOCKED_RULE_IDS;
@@ -59,13 +60,16 @@ pub struct Gstr1Return {
     /// Documents of the period that Table 13 does not list and the user must add on the portal,
     /// one plain sentence for each kind (delivery notes, debit notes). Empty when there are none.
     pub table13_notes: Vec<String>,
+    /// Tables 11A and 11B, the tax on advances received, with the advance entries that could not
+    /// be worked out.
+    pub advances: AdvanceTables,
 }
 
 impl Gstr1Return {
-    /// `true` when every in-period voucher is `Ready` or `NotRelevant`, so the tables hold the
-    /// whole return.
+    /// `true` when every in-period voucher is `Ready` or `NotRelevant` and every advance is
+    /// worked out, so the tables hold the whole return.
     pub fn is_complete(&self) -> bool {
-        self.buckets.iter().all(|b| is_settled(b.bucket))
+        self.buckets.iter().all(|b| is_settled(b.bucket)) && self.advances.issues.is_empty()
     }
 }
 
@@ -89,6 +93,15 @@ pub(crate) fn bundled_pack() -> Result<RulePack, ApiError> {
 
 /// Why a return is not complete, as an `Unsupported` that names the vouchers left out.
 fn incomplete(ret: &Gstr1Return) -> Option<Unsupported> {
+    if let Some(u) = ret.advances.refusal("GSTR-1 JSON: advances received") {
+        return Some(u);
+    }
+    if !ret.advances.received.is_empty() || !ret.advances.adjusted.is_empty() {
+        return Some(Unsupported {
+            what: "GSTR-1 JSON: advances received".to_owned(),
+            reason: "the file does not carry Tables 11A and 11B yet; they are shown on the GSTR-1 screen, so add them on the portal".to_owned(),
+        });
+    }
     if ret.is_complete() {
         return None;
     }
@@ -182,12 +195,14 @@ impl Api {
         let table13 = crate::gstr1_table13::table13(books, period);
         issued.extend(table13.challans);
         let table13_notes = table13.notes;
+        let advances = advance_tables(books, gstin, period, pack)?;
         Ok(
             build_gstr1_with_documents(books, gstin, period, pack, &issued)?.map(
                 |(gstr1, buckets)| Gstr1Return {
                     gstr1,
                     buckets,
                     table13_notes,
+                    advances,
                 },
             ),
         )

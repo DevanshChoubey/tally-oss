@@ -980,6 +980,34 @@
    "description": "F6 receipt against an open sales bill."
   },
   {
+   "id": "receipt.advance-details",
+   "kind": "happy",
+   "hash": "screen=receipt&state=advance-details",
+   "title": "Receipt, GST on an advance",
+   "description": "Alt+J on a receipt with an Advance reference (ADV-1, 11,800.00 from Mehta Agro Industries): the card asks goods or services, the tax and the place of supply. Services at 18%, place Karnataka: the advance includes tax of 1,800.00 (11,800.00 x 18 / 118), integrated tax because the place is not the company's own state."
+  },
+  {
+   "id": "receipt.advance-goods",
+   "kind": "happy",
+   "hash": "screen=receipt&state=advance-goods",
+   "title": "Receipt, advance for goods",
+   "description": "The advance is for goods: the card says no tax is due on it, and asks nothing more. The tax is on the invoice."
+  },
+  {
+   "id": "receipt.advance-rate-unknown",
+   "kind": "happy",
+   "hash": "screen=receipt&state=advance-rate-unknown",
+   "title": "Receipt, advance with the rate not known",
+   "description": "Rate not known is picked: the card says the tax is worked out at 18%. The place of supply is still asked."
+  },
+  {
+   "id": "receipt.advance-missing",
+   "kind": "validation-error",
+   "hash": "screen=receipt&state=advance-missing",
+   "title": "Receipt, advance with no GST details",
+   "description": "The receipt has an Advance reference and nothing is entered: a note under the narration and the card say the tax on the advance is missing from GSTR-1 and GSTR-3B until the details are entered. The receipt can still be saved."
+  },
+  {
    "id": "receipt.alter-reconciled",
    "kind": "validation-error",
    "hash": "screen=receipt&state=alter-reconciled",
