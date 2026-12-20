@@ -569,6 +569,35 @@ impl StockNoteScreen {
         ScreenAction::Stay
     }
 
+    /// Mock `stock-note.manual-override` (round s40): the number box beside the date, when the
+    /// note's numbers are typed.
+    fn draw_number_box(&mut self, ui: &mut Ui, total: f32, base: Id, cx: &mut Cx<'_>) {
+        if !self.shows_number_box() {
+            return;
+        }
+        let hint = self.number_hint();
+        sheet::fld(
+            ui,
+            total,
+            1,
+            |ui| sheet::caption(ui, &crate::i18n::lit("Voucher no."), None),
+            |ui| {
+                field(
+                    ui,
+                    cx,
+                    base.with("number"),
+                    NoteField::Number,
+                    &mut self.number.text,
+                    ("Voucher no.", ""),
+                    false,
+                );
+                if let Some(hint) = &hint {
+                    sheet::hint(ui, hint);
+                }
+            },
+        );
+    }
+
     /// The head: the date and the party.
     fn draw_head(&mut self, ui: &mut Ui, base: Id, cx: &mut Cx<'_>) {
         sheet::head(ui, |ui, total| {
@@ -608,30 +637,7 @@ impl StockNoteScreen {
                         }
                     },
                 );
-                // Mock `stock-note.manual-override` (round s40): the box beside the date.
-                if self.shows_number_box() {
-                    let hint = self.number_hint();
-                    sheet::fld(
-                        ui,
-                        total,
-                        1,
-                        |ui| sheet::caption(ui, &crate::i18n::lit("Voucher no."), None),
-                        |ui| {
-                            field(
-                                ui,
-                                cx,
-                                base.with("number"),
-                                NoteField::Number,
-                                &mut self.number.text,
-                                ("Voucher no.", ""),
-                                false,
-                            );
-                            if let Some(hint) = &hint {
-                                sheet::hint(ui, hint);
-                            }
-                        },
-                    );
-                }
+                self.draw_number_box(ui, total, base, cx);
                 sheet::fld(
                     ui,
                     total,

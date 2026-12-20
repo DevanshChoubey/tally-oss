@@ -207,7 +207,7 @@ fn delivery_challans(books: &Books, period: Period) -> (Vec<IssuedDocument>, Vec
         .collect();
     if !unplaced.is_empty() {
         sentences.push(format!(
-            "{} not in Table 13, as the note does not say what the goods moved for. Pick it on the note, or add it on the portal under the right delivery challan row.",
+            "{} not in Table 13, as the note does not say what the goods moved for. If it is a delivery challan for job work, on approval, for liquid gas or not for a supply, pick that on the note.",
             counted(&unplaced, "delivery note", "delivery notes")
         ));
     }
