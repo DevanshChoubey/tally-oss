@@ -407,6 +407,9 @@ impl Api {
         {
             crate::itc_adjustment::refuse_over_reclaim(books, v)?;
         }
+        if let Some(u) = crate::tds::voucher::advance_in_use_guard(&cmd, books) {
+            return Ok(Outcome::Unsupported(u));
+        }
         let removed = match self.matched_voucher_guard(&cmd, books)? {
             Outcome::Value(removed) => removed,
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),

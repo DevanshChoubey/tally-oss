@@ -231,6 +231,7 @@ fn refusal(v: &Voucher, kind: EntryKind, masters: &Masters) -> Option<String> {
                 k != ledgerly_api::ITC_ADJUSTMENT_KEY
                     && k != ledgerly_api::ITC_ADJUSTMENT_REASON_KEY
                     && k != ledgerly_api::ADVANCE_KEY
+                    && k != ledgerly_api::tds::voucher::ADVANCE_TDS_KEY
             }),
             "the voucher carries details another screen made (payroll, tax or import), which the entry screen does not show",
         ),

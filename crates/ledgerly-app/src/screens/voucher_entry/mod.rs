@@ -31,6 +31,7 @@
 //! balances shown in the type-ahead are handed in by the host through
 //! [`VoucherEntryScreen::set_balances`]; a ledger without one shows no balance, never zero.
 mod advance_card;
+mod advance_tds_card;
 mod alter;
 mod amount;
 mod bank;
@@ -217,6 +218,9 @@ impl Screen for VoucherEntryScreen {
         }
         if self.draft.kind == EntryKind::Receipt {
             hints.push(KeyHint::new("Alt+J", tr.t("voucher.advance.key")));
+        }
+        if self.advance_tds_applies() {
+            hints.push(KeyHint::new("Alt+J", tr.t("voucher.advtds.key")));
         }
         if self.draft.kind.is_single_entry() && self.alteration.is_none() {
             let key = if self.draft.double_entry {
@@ -494,6 +498,7 @@ impl VoucherEntryScreen {
             Ok(ledgerly_core::Outcome::Unsupported(_)) | Err(_) => None,
         };
         let tds_busy = self.tds_card.drive(worker, draft);
+        let advance_busy = self.drive_advance_tds(worker);
         let month = parse_entry_date(&self.draft.date_text, self.fy)
             .ok()
             .map(|d| (d.year(), d.month()));
@@ -511,7 +516,14 @@ impl VoucherEntryScreen {
         let date = parse_entry_date(&self.draft.date_text, self.fy).ok();
         let pay_busy = self.pay_card.drive(worker, date, bank);
         self.offer_bills();
-        if number_busy || balance_busy || now_busy || open_busy || tds_busy || stat_busy || pay_busy
+        if number_busy
+            || balance_busy
+            || now_busy
+            || open_busy
+            || tds_busy
+            || advance_busy
+            || stat_busy
+            || pay_busy
         {
             crate::ui::skeleton::poll_repaint(ui.ctx());
         }

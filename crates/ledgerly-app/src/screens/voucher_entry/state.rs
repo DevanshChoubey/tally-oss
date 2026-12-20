@@ -206,6 +206,9 @@ pub struct VoucherEntryScreen {
     pub(super) pay_card: super::pay_card::PayCard,
     /// Alt+J on a receipt: the GST details of its advance (mock `receipt.advance-details`).
     pub(super) advance_card: super::advance_card::AdvanceCard,
+    /// Alt+J on a payment: the nature of payment and GST answer for tax on its advance (mock
+    /// `payment.advance-tds`).
+    pub(super) advance_tds_card: super::advance_tds_card::AdvanceTdsCard,
     /// The mark Fill the lines put on the journal: the extra field's name and value, added to the
     /// voucher the draft builds.
     pub(super) stat_mark: Option<(super::kind::EntryKind, String, String)>,
@@ -303,6 +306,7 @@ impl VoucherEntryScreen {
             stat_card: super::stat_card::StatCard::default(),
             pay_card: super::pay_card::PayCard::default(),
             advance_card: super::advance_card::AdvanceCard::default(),
+            advance_tds_card: super::advance_tds_card::AdvanceTdsCard::default(),
             stat_mark: None,
             stat_extra: None,
             forex_class: super::forex_class::ForexClass::default(),
@@ -384,6 +388,7 @@ impl VoucherEntryScreen {
             bank_choice: None,
         }));
         screen.advance_card.load(stored);
+        screen.advance_tds_card.load(stored);
         // The tax saving added is worked out again on the draft: the card shows it.
         if typed != stored {
             screen.tds_card.toggle();
@@ -500,6 +505,7 @@ impl VoucherEntryScreen {
         // switched after Fill the lines.
         let marks = [self.stat_mark.as_ref(), self.stat_extra.as_ref()];
         let advance = self.advance_mark();
+        let advance_tds = self.advance_tds_mark();
         Ok(match out {
             Outcome::Value(mut v) => {
                 // An altered receipt starts from the stored one: details the card no longer holds
@@ -508,6 +514,15 @@ impl VoucherEntryScreen {
                     v.rare.extra.remove(ledgerly_api::ADVANCE_KEY);
                 }
                 if let Some((key, value)) = advance {
+                    v.rare.extra.insert(key, value);
+                }
+                // The same for an altered payment's answers about tax on its advance.
+                if self.draft.kind == super::kind::EntryKind::Payment {
+                    v.rare
+                        .extra
+                        .remove(ledgerly_api::tds::voucher::ADVANCE_TDS_KEY);
+                }
+                if let Some((key, value)) = advance_tds {
                     v.rare.extra.insert(key, value);
                 }
                 for (_, key, value) in marks

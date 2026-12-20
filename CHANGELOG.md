@@ -9,6 +9,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **TDS on an advance payment, and on the bill that later uses it** (round s98, not built or tested
+  locally): a payment to a deductee with an Advance reference takes its nature of payment and
+  whether the amount has GST in it (Alt+J) and deducts the tax at payment, counted once for the
+  year's limits. A bill set against the advance is taxed only on the part the advance did not
+  cover; several bills on one advance, one bill on several advances and an advance larger than the
+  bill work. A bill whose credit has only New and Against references is taxed in full beside an open
+  advance it is not set against, and Alt+T names the advance; a bill with no bill-wise details or an
+  On Account part beside an open advance, an advance with GST in it and a refund of such an advance
+  are refused with the voucher named. An advance of the year before is worked counted and left out
+  of the new year, and the bill is refused only when the tax differs. Cancelling, deleting or
+  altering an advance a bill is set against is refused naming the bill. Alt+J on a payment shows
+  only for a deductee in a company with TDS.
+  The deduction is dated on the advance's payment in the challan working, the outstanding tax and
+  the return; a company with no advances is unchanged. English and Hindi text, mock states
+  `payment.advance-tds*` and `journal.tds-advance-*`.
 - **Tax on advances received reaches GSTR-1 Tables 11A and 11B and GSTR-3B 3.1(a)** (round s97, not
   built or tested locally): Alt+J on a receipt with an advance reference asks whether the advance is
   for goods or services, the rate (or "rate not known", 18%, or not taxable) and the place of supply,

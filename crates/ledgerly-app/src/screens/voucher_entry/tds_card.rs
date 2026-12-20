@@ -122,6 +122,11 @@ impl TdsCard {
         self.open
     }
 
+    /// Whether the company has TDS details, once the engine has said.
+    pub(crate) fn tds_on(&self) -> bool {
+        self.enabled.is_some_and(|e| e.tds)
+    }
+
     /// Whether the company has TDS or TCS details, once the engine has said.
     pub(crate) fn enabled(&self) -> bool {
         self.enabled.is_some_and(|e| e.tds || e.tcs)
@@ -348,6 +353,27 @@ fn draw_tcs(ui: &mut Ui, tr: &Tr, w: &TcsWorking, posted: &[Posted]) {
     let _said = para(ui, &said, TEXT_META, t.text_2);
 }
 
+/// The rows for the advances a bill is set against (the part each paid and whether its tax was
+/// deducted) and for the open advances it is not set against.
+fn advance_rows(tr: &Tr, w: &TdsWorking) -> Vec<(String, String)> {
+    let mut rows = Vec::new();
+    for c in &w.advance_cover {
+        let key = if c.taxed {
+            "voucher.tds.covered_taxed"
+        } else {
+            "voucher.tds.covered_untaxed"
+        };
+        rows.push((tr.tf(key, &[("name", &c.name)]), amount(c.amount)));
+    }
+    for o in &w.open_advances {
+        rows.push((
+            tr.tf("voucher.tds.advance_open", &[("name", &o.name)]),
+            amount(o.amount),
+        ));
+    }
+    rows
+}
+
 fn draw_working(ui: &mut Ui, tr: &Tr, w: &TdsWorking, posted: &[Posted]) {
     let t = tokens(ui);
     // A sum to a party outside India (s.195) has no nature of payment: the kind of income takes
@@ -403,6 +429,7 @@ fn draw_working(ui: &mut Ui, tr: &Tr, w: &TdsWorking, posted: &[Posted]) {
         rows.push((tr.t("voucher.tds.surcharge"), amount(nr.surcharge)));
         rows.push((tr.t("voucher.tds.cess"), amount(nr.cess)));
     }
+    rows.extend(advance_rows(tr, w));
     for c in &w.catch_up {
         rows.push((
             tr.tf("voucher.tds.caught_up", &[("voucher", &c.id)]),

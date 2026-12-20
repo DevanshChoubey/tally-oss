@@ -125,6 +125,32 @@ pub struct CatchUp {
     pub tax: Paise,
 }
 
+/// A part of a bill that an advance already paid (round s98): the advance's own deduction took
+/// the tax on it, or, when `taxed` is false, no tax was deducted on the advance and the part is
+/// worked with the bill.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AdvanceCover {
+    /// The advance payment voucher.
+    pub voucher: String,
+    /// The advance's bill reference the bill is set against.
+    pub name: String,
+    /// The part of the bill the advance covers.
+    pub amount: Paise,
+    /// Whether tax was deducted on the advance (so it leaves this bill's base).
+    pub taxed: bool,
+}
+
+/// An advance still open that a bill is not set against (round s98).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OpenAdvance {
+    /// The advance payment voucher.
+    pub voucher: String,
+    /// The advance's bill reference.
+    pub name: String,
+    /// What of the advance no bill has used.
+    pub amount: Paise,
+}
+
 /// The engine's working for one voucher; stored with the voucher.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TdsWorking {
@@ -161,6 +187,15 @@ pub struct TdsWorking {
     /// resident nature, and in workings stored before it was kept.
     #[serde(default)]
     pub non_resident: Option<crate::non_resident::NonResidentWorking>,
+    /// For a bill set against advances (round s98), the parts they cover. Empty otherwise, and
+    /// then left out of the stored text.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub advance_cover: Vec<AdvanceCover>,
+    /// Advances of the party that are still open and that this bill is not set against (round
+    /// s98): each is counted as a sum of its own. Empty otherwise, and then left out of the
+    /// stored text.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub open_advances: Vec<OpenAdvance>,
 }
 
 /// s.206AB and s.206CCA were omitted by the Finance Act 2025 from this date.
@@ -348,6 +383,8 @@ pub fn deduct_tds(input: &TdsInput) -> Result<Outcome<TdsWorking>, TdsError> {
             total_tax,
             status,
             non_resident: None,
+            advance_cover: Vec::new(),
+            open_advances: Vec::new(),
         })
     };
 

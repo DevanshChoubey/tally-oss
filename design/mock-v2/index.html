@@ -548,6 +548,9 @@ body.reduce-motion .skel{animation:none;background-image:none}
  {"id":"payment.bank-no-mode","kind":"validation-error","hash":"screen=payment&state=bank-no-mode","title":"Payment, bank account without a transaction type","description":"Saved with Mode blank on a bank account: refused with the reason; no type is assumed, as no page names a default."},
  {"id":"payment.overdraft","kind":"validation-error","hash":"screen=payment&state=overdraft","title":"Payment, overdraft warning","description":"Amount exceeds the bank balance: a warning, with the shortfall computed by the engine."},
  {"id":"receipt.default","kind":"happy","hash":"screen=receipt&state=default","title":"Receipt","description":"F6 receipt against an open sales bill."},
+ {"id":"payment.advance-tds","kind":"happy","hash":"screen=payment&state=advance-tds","title":"Payment, TDS on an advance","description":"Alt+J on a payment with an Advance reference (ADV-1, 50,000.00 to Deccan Civil Contractors): the card asks the nature of payment and whether the amount has GST in it. Payments to contractors, without GST: 50,000.00 is above Rs 30,000, so 2% = 1,000.00 is deducted now; the account pays 49,000.00 and TDS on contracts is credited 1,000.00."},
+ {"id":"payment.advance-tds-below","kind":"happy","hash":"screen=payment&state=advance-tds-below","title":"Payment, advance below the limits","description":"An advance of 20,000.00 is not above Rs 30,000 and the year's sums are not above Rs 1,00,000, so no tax is deducted. The advance still counts in the year's total, once."},
+ {"id":"payment.advance-tds-gst","kind":"validation-error","hash":"screen=payment&state=advance-tds-gst","title":"Payment, advance with GST in it","description":"With GST in it is chosen: the card says the tax on such an advance is not worked out, and the payment is refused naming itself. Pay the advance without the GST, or deduct by hand."},
  {"id":"receipt.advance-details","kind":"happy","hash":"screen=receipt&state=advance-details","title":"Receipt, GST on an advance","description":"Alt+J on a receipt with an Advance reference (ADV-1, 11,800.00 from Mehta Agro Industries): the card asks goods or services, the tax and the place of supply. Services at 18%, place Karnataka: the advance includes tax of 1,800.00 (11,800.00 x 18 / 118), integrated tax because the place is not the company's own state."},
  {"id":"receipt.advance-goods","kind":"happy","hash":"screen=receipt&state=advance-goods","title":"Receipt, advance for goods","description":"The advance is for goods: the card says no tax is due on it, and asks nothing more. The tax is on the invoice."},
  {"id":"receipt.advance-rate-unknown","kind":"happy","hash":"screen=receipt&state=advance-rate-unknown","title":"Receipt, advance with the rate not known","description":"Rate not known is picked: the card says the tax is worked out at 18%. The place of supply is still asked."},
@@ -660,6 +663,9 @@ body.reduce-motion .skel{animation:none;background-image:none}
  {"id":"payroll.salary-refused","kind":"validation-error","hash":"screen=payroll&state=salary-refused","title":"Payroll, salary details refused","description":"Employer ESI moved above Professional Tax and saved: the engine refuses the order, since the ESI contribution comes after every earning and employee deduction, and the form stays open."},
  {"id":"payroll.master-in-use","kind":"validation-error","hash":"screen=payroll&state=master-in-use","title":"Payroll, master in use","description":"Alt+D on the Factory group, answered Y: the engine refuses, since employees and salary details use the group."},
  {"id":"journal.tds","kind":"happy","hash":"screen=journal&state=tds","title":"Journal with TDS","description":"A contractor's bill: Alt+T shows the engine's TDS working (provision, nature, rate, the bill, the year's total, tax) and the lines saving posts."},
+ {"id":"journal.tds-advance-part","kind":"happy","hash":"screen=journal&state=tds-advance-part","title":"Journal with TDS, bill using part of an advance","description":"A contractor's bill of 80,000.00 set against the advance ADV-1 of 50,000.00 (tax of 1,000.00 deducted when it was paid) and 30,000.00 new: Alt+T shows the part the advance paid, and the tax only on the rest, 2% of 30,000.00 = 600.00. The advance and the rest add up to 1,600.00, 2% of 80,000.00."},
+ {"id":"journal.tds-advance-open","kind":"happy","hash":"screen=journal&state=tds-advance-open","title":"Journal with TDS, advance open and not used","description":"A contractor's bill of 40,000.00, all new, while the advance ADV-1 of 50,000.00 is still open: the bill's references are only New, so it is not set against the advance. The bill is taxed in full, 2% of 40,000.00 = 800.00 (above 30,000.00 on its own), and the advance stays a sum of its own, already taxed. Alt+T names the open advance."},
+ {"id":"journal.tds-advance-missing","kind":"validation-error","hash":"screen=journal&state=tds-advance-missing","title":"Journal with TDS, advance not tied to the bill","description":"The contractor has an open advance and the bill's credit has no bill references (or holds an On Account part), so it is not known whether the bill is set against it: the card refuses the bill naming it and the advance, and says to set the bill against the advance (Agst Ref), or give New or Against references."},
  {"id":"journal.tds-abroad","kind":"happy","hash":"screen=journal&state=tds-abroad","title":"Journal with TDS, party outside India","description":"The same contractor's bill with the party's address in the United Arab Emirates and its answers given (other income, no treaty rate, within the first surcharge threshold): Alt+T shows the engine's working under s.393(2) Table Sl. 17 (s.195 before 1-4-2026), the kind of income in place of the nature of payment, income-tax, surcharge and cess, and the lines saving posts."},
  {"id":"journal.itc-reversal","kind":"happy","hash":"screen=journal&state=itc-reversal","title":"Journal, input credit reversed","description":"Alt+J, Input credit, Reverse input credit, dated 20 Jan 2026: reason 'Supplier has not paid the tax', the other ledger Input tax reversed, CGST 1,000.00 and SGST 1,000.00. The card shows the amount left to reclaim on the date (nil) and Fill the lines puts CGST and SGST on the credit side and the other ledger on the debit side. Saving marks the journal; GSTR-3B takes it in 4(B)(2) of January."},
  {"id":"journal.itc-reclaim","kind":"happy","hash":"screen=journal&state=itc-reclaim","title":"Journal, input credit reclaimed, amount left shown","description":"The same card with Reclaim input credit, dated 10 Feb 2026, CGST 400.00 and SGST 400.00. The card says 'Left to reclaim on this date: IGST 0.00, CGST 1,000.00, SGST or UTGST 1,000.00, Cess 0.00', the engine's figures; the lines debit CGST and SGST. GSTR-3B takes it in 4(A)(5) and 4(D)(1) of February."},
@@ -1595,9 +1601,9 @@ function renderShell(p,def,state){
   $('#top').innerHTML=`
    <span class="brand"><svg viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="6" fill="var(--accent)"/><path d="M8 6v11h9" stroke="var(--on-accent)" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M12 6.5h5M12 11h5" stroke="var(--on-accent)" stroke-width="2" stroke-linecap="round" opacity=".75"/></svg>Ledgerly</span>
    ${setup?`<span class="chip">${ic('building')}<b>New company</b></span>`:`
-   <button class="chip" data-cmd="company" title="Switch company (F3)"${unnamed?' aria-busy="true"':''}>${ic('building')}${unnamed?'<span class="skel" role="progressbar" aria-label="Loading the company name" style="display:inline-block;width:140px"></span>':noCompany?'<b>No company open</b>':`<b>${esc((p.screen==='gst'&&String(state).startsWith('cmp08')?COMP:p.screen==='tds'||(p.screen==='journal'&&(state==='tds'||state==='alter-tds'))||(p.screen==='sales-invoice'&&state==='tcs')?TDSCO:p.screen==='payroll'?PAYCO:(p.screen==='sales-invoice'||p.screen==='purchase')&&String(state).startsWith('no-gst')?PLAINCO:CO).short)}</b> FY ${CO.fy}`} ${kb('F3')}</button>
+   <button class="chip" data-cmd="company" title="Switch company (F3)"${unnamed?' aria-busy="true"':''}>${ic('building')}${unnamed?'<span class="skel" role="progressbar" aria-label="Loading the company name" style="display:inline-block;width:140px"></span>':noCompany?'<b>No company open</b>':`<b>${esc((p.screen==='gst'&&String(state).startsWith('cmp08')?COMP:p.screen==='tds'||(p.screen==='payment'&&String(state).startsWith('advance-tds'))||(p.screen==='journal'&&(state==='tds'||state==='alter-tds'||String(state).startsWith('tds-advance')))||(p.screen==='sales-invoice'&&state==='tcs')?TDSCO:p.screen==='payroll'?PAYCO:(p.screen==='sales-invoice'||p.screen==='purchase')&&String(state).startsWith('no-gst')?PLAINCO:CO).short)}</b> FY ${CO.fy}`} ${kb('F3')}</button>
    <button class="chip" data-cmd="date" title="Change date or period (F2)">${ic('cal')}<b>Sat, 21 Nov 2026</b> ${kb('F2')}</button>
-   ${noCompany||unnamed||p.screen==='tds'||(p.screen==='journal'&&(state==='tds'||state==='alter-tds'))||(p.screen==='sales-invoice'&&state==='tcs')||((p.screen==='sales-invoice'||p.screen==='purchase')&&String(state).startsWith('no-gst'))?'':`<span class="chip lock" title="Period lock: no create, alter or delete on or before this date">${ic('lock')}Locked to ${p.screen==='receipt'&&state==='alter-reconciled'?'1 Apr 2026':fmtDate(CO.lock)}</span>`}`}
+   ${noCompany||unnamed||p.screen==='tds'||(p.screen==='payment'&&String(state).startsWith('advance-tds'))||(p.screen==='journal'&&(state==='tds'||state==='alter-tds'||String(state).startsWith('tds-advance')))||(p.screen==='sales-invoice'&&state==='tcs')||((p.screen==='sales-invoice'||p.screen==='purchase')&&String(state).startsWith('no-gst'))?'':`<span class="chip lock" title="Period lock: no create, alter or delete on or before this date">${ic('lock')}Locked to ${p.screen==='receipt'&&state==='alter-reconciled'?'1 Apr 2026':fmtDate(CO.lock)}</span>`}`}
    <button class="chip search" data-cmd="palette" aria-label="Open command palette"><span>${ic('search')}Search, jump or type an entry</span><span>${kb('Ctrl+K')}</span></button>
    ${unnamed&&p.ai==='on'?`<button class="chip aichip" data-tier="off" data-go="${hashFor('ai-settings','local')}" title="AI and privacy" aria-busy="true">${ic('off')}<span class="skel" role="progressbar" aria-label="Loading the AI setting" style="display:inline-block;width:110px"></span></button>`:`<button class="chip aichip" data-tier="${tier}" data-go="${hashFor('ai-settings',tier==='off'?'off':tier)}" title="${esc(t.tip)}">${ic(t.icon)}${esc(t.label)}</button>`}
    <button class="iconbtn" data-cmd="theme" title="Theme: light, dark, high contrast (Ctrl+Shift+L)" aria-label="Switch theme">${ic(document.documentElement.dataset.theme==='light'?'sun':'contrast')}</button>
@@ -2660,8 +2666,68 @@ function advanceReceipt(st){
     <div><div class="taxbox"><div class="taxrow"><span class="lab">Received</span><span class="num">${inr(R(11800))}</span></div></div></div></div>
   </div>`;
 }
+/* payment.advance-tds* (round s98): Alt+J on a Payment with an Advance reference asks the nature of payment and whether the
+   amount has GST in it. Both Acts deduct "at the time of credit ... or at the time of payment thereof ..., whichever is
+   earlier" (1961 s.194C(1), wm.incometaxindia.gov.in/w/section-194c; 2025 s.393(1)(c), /w/section-393-6, read 2026-12-20),
+   so the advance is where the tax on that sum falls. The product's help shows the advance voucher with the party in
+   Particulars and the TDS tax ledger calculated (help.tallysolutions.com/tally/tds-on-advance-payments/, read 2026-12-20).
+   Hand check: 50,000.00 > 30,000.00 (single sum), a firm, 2% = 1,000.00; the party stays debited 50,000.00, the account
+   pays 50,000.00 - 1,000.00 = 49,000.00. 20,000.00 is within 30,000.00 and the year's 20,000.00 within 1,00,000.00: no tax. */
+function advanceTdsPayment(st){
+  const below=st==='advance-tds-below', gst=st==='advance-tds-gst';
+  const amt=R(below?20000:50000), tax=R(below||gst?0:1000);
+  const radio=(label,on)=>`<label class="radio"><input type="radio" name="atds-${esc(label)}" ${on?'checked':''}> ${label}</label>`;
+  return `${phead([['Home',hashFor('home')],['Payment']],`Payment <span class="t2" style="font-weight:500">PY/0003</span>`,'F5 · the account pays, the particulars are what it pays for',
+   `<button class="btn primary" data-cmd="save">${ic('save')}Save ${kb('Ctrl+A')}</button>`)}
+   <div class="card vsheet"><div class="vhead">
+    <div class="fld"><label>Date ${kb('F2')}</label><div class="ro">21 Nov 2026</div></div>
+    <div class="fld span2"><label for="p-acct">Account</label><input id="p-acct" value="Bhima Co-op Bank A/c"></div>
+    <div class="fld"><label>Mode</label><div class="ro">NEFT / UPI</div></div></div>
+   <table class="lines"><thead><tr><th class="n">#</th><th>Particulars</th><th>Group</th><th style="width:170px" class="num">Amount</th></tr></thead><tbody>
+    <tr class="active"><td class="n">1</td><td><input value="Deccan Civil Contractors" aria-label="Ledger"></td><td class="t2">Sundry Creditors · Advance ADV-1</td><td><input class="num" value="${inr(amt)}" aria-label="Amount"></td></tr>
+    <tr><td class="n">2</td><td><input placeholder="Next ledger, or Enter on empty to finish" aria-label="Ledger"></td><td></td><td></td></tr></tbody></table>
+   <div class="vfoot"><div class="stack"><div class="fld"><label>Narration</label><input value="Advance for the shed repairs"></div>
+    <div class="card pad" style="margin:0"><h2>TDS on this advance ${prov('eng','engine')}</h2>
+     <div class="fld"><label>Nature of payment</label><div>${radio('Payments to contractors',true)} ${radio('Commission or brokerage',false)} ${radio('Fees for professional services',false)} ${radio('Fees for technical services',false)} ${radio('Remuneration to a director',false)}</div></div>
+     <div class="fld"><label>The amount paid</label><div>${radio('Without GST',!gst)} ${radio('With GST in it',gst)}</div></div>
+     ${gst?`<div class="note warn" role="alert">${ic('alert')}<span>Tax on an advance with GST in it is not worked out. Pay the advance without the GST, or deduct by hand.</span></div>`
+      :`<table class="t"><tbody><tr><td class="t2">Provision</td><td>393(1) Sl. 6(i)</td></tr><tr><td class="t2">Deductee</td><td>Firm, PAN given: 2%</td></tr>
+      <tr><td class="t2">This bill</td><td class="num">${inr(amt)}</td></tr><tr><td class="t2">Year to date</td><td class="num">${inr(amt)}</td></tr>
+      <tr class="total"><td>Tax</td><td class="num">${inr(tax)}</td></tr></tbody></table>
+      <p class="meta" style="margin:8px 0 0">${below?'Below the threshold: no tax is deducted yet. It counts in the year\'s total.':'Saving posts TDS on contracts Cr '+inr(tax)+' and Bhima Co-op Bank A/c Cr '+inr(amt-tax)+'.'}</p>`}
+     <p class="meta" style="margin:8px 0 0">Tax is deducted when the advance is paid. The bill that uses it is taxed only on the part the advance did not cover.</p></div></div>
+    <div><div class="taxbox"><div class="taxrow"><span class="lab">Paid out</span><span class="num">${inr(amt-tax)}</span></div></div></div></div>
+  </div>`;
+}
+/* journal.tds-advance-*: the bill that uses the advance. Hand check, tds-advance-part: the advance ADV-1 of 50,000.00 was
+   taxed 2% = 1,000.00 when paid. The bill of 80,000.00 is set against it (50,000.00) with 30,000.00 new: the sum is taxed
+   once, so the tax on the bill is 2% of the 30,000.00 the advance did not cover = 600.00; 1,000.00 + 600.00 = 1,600.00 =
+   2% of 80,000.00. Deccan is credited 80,000.00 - 600.00 = 79,400.00 (the new reference 29,400.00). */
+function advanceTdsJournal(st){
+  const missing=st==='tds-advance-missing', open=st==='tds-advance-open';
+  const line=(n,led,side,grp,amt,act)=>`<tr class="${act?'active':''}"><td class="n">${n}</td><td><input value="${esc(led)}" aria-label="Ledger"></td><td class="t2">${side}</td><td class="t2">${grp}</td><td><input class="num" value="${inr(amt)}" aria-label="Amount"></td></tr>`;
+  const bill=missing?R(50000):open?R(40000):R(80000);
+  return `${phead([['Home',hashFor('home')],['Journal']],`Journal <span class="t2" style="font-weight:500">JV/0005</span>`,'F7 · debit and credit lines · the entry must balance before it saves',
+   `<button class="btn primary" data-cmd="save">${ic('save')}Save ${kb('Ctrl+A')}</button>`)}
+  ${vsheetOpen(`<div class="fld"><label>Date ${kb('F2')}</label><div class="ro">21 Nov 2026</div></div>`)}
+   <table class="lines"><thead><tr><th class="n">#</th><th>Ledger</th><th style="width:60px">Dr / Cr</th><th>Group</th><th class="num" style="width:170px">Amount</th></tr></thead><tbody>
+    ${line(1,'Contract charges','Dr','Indirect Expenses',bill,true)}${line(2,'Deccan Civil Contractors','Cr','Sundry Creditors'+(missing?'':open?' · New INV-5 40,000.00':' · Agst ADV-1 50,000.00, New INV-5 30,000.00'),bill)}
+    <tr><td class="n">3</td><td><input placeholder="Next ledger, or Enter on empty to finish" aria-label="Ledger"></td><td></td><td></td><td></td></tr></tbody></table>
+   <div class="vfoot"><div class="stack"><div class="fld"><label>Narration</label><input value="Shed repairs, final bill"></div>
+     <div class="card pad" style="margin:0"><h2>TDS ${prov('eng','engine')}</h2>
+      ${missing?`<div class="note warn" role="alert">${ic('alert')}<span>Nothing shows whether this bill is set against the advance ADV-1 (payment PY/0003): the party's credit on it has no bill references, or holds an On Account part. Set the bill against the advance (Agst Ref) if it is, or give the credit New or Against references only if it is not, or deduct by hand.</span></div>`
+      :`<table class="t"><tbody><tr><td class="t2">Provision</td><td>393(1) Sl. 6(i)</td></tr><tr><td class="t2">Nature of payment</td><td>Payments to contractors</td></tr>
+      <tr><td class="t2">Deductee</td><td>Firm, PAN given: 2%</td></tr><tr><td class="t2">This bill</td><td class="num">${inr(open?R(40000):R(30000))}</td></tr>
+      <tr><td class="t2">Year to date</td><td class="num">${inr(open?R(90000):R(80000))}</td></tr>
+      ${open?`<tr><td class="t2">Advance ADV-1 is still open and is not set against this bill</td><td class="num">${inr(R(50000))}</td></tr>`:`<tr><td class="t2">Paid by advance ADV-1, tax already deducted</td><td class="num">${inr(R(50000))}</td></tr>`}
+      <tr class="total"><td>Tax</td><td class="num">${inr(R(open?800:600))}</td></tr></tbody></table>
+      <p class="meta" style="margin:8px 0 0">Saving posts TDS on contracts Cr ${inr(R(open?800:600))} and Deccan Civil Contractors Cr ${inr(R(open?39200:79400))}.</p>`}</div></div>
+    <div><div class="taxbox"><div class="taxrow"><span class="lab">Debit total</span><span class="num">${inr(bill)}</span></div><div class="taxrow"><span class="lab">Credit total</span><span class="num">${inr(bill)}</span></div>
+     <div class="taxrow tot"><span class="lab">Difference ${prov('eng','engine')}</span><span class="num">${inr(0)}</span></div></div></div></div>
+  </div>`;
+}
 function payScreen(kind){return {title:kind==='payment'?'Payment':'Receipt',default:'default',
- render(st){if(kind==='receipt'&&st.startsWith('advance-'))return advanceReceipt(st);if(kind==='payment'&&(st==='rcm-liability'||st==='rcm-liability-filled'))return rcmPayment(st);if(st==='alter-double-entry')return payDoubleAlter(false);if(st==='double-entry'&&kind==='payment')return payDoubleAlter(true);const s=PAY_SEED[kind+'.'+st]||PAY_SEED[kind+'.default'];const b=balances();const tot=s.lines.reduce((a,l)=>a+l[1],0);
+ render(st){if(kind==='receipt'&&st.startsWith('advance-'))return advanceReceipt(st);if(kind==='payment'&&st.startsWith('advance-tds'))return advanceTdsPayment(st);if(kind==='payment'&&(st==='rcm-liability'||st==='rcm-liability-filled'))return rcmPayment(st);if(st==='alter-double-entry')return payDoubleAlter(false);if(st==='double-entry'&&kind==='payment')return payDoubleAlter(true);const s=PAY_SEED[kind+'.'+st]||PAY_SEED[kind+'.default'];const b=balances();const tot=s.lines.reduce((a,l)=>a+l[1],0);
   /* Round s53: a saved voucher open for alteration (s.alter) is in the books already, so the balance now counts it (its
      stored total, s.storedTot, or the lines' when unchanged) and the balance after has the typed lines in its place
      (Api::balance_change_without). PY/0319: 7,27,524.50 - 6,500.00 = 7,21,024.50 now and after. */
@@ -5563,6 +5629,7 @@ SCREENS.journal = {title:'Journal',default:'default',
   if(st==='alter')return journalAlter();
   if(st==='alter-tds')return journalAlterTds();
   if(st==='tds'||st==='tds-abroad')return tdsJournal(st==='tds-abroad');
+  if(st==='tds-advance-part'||st==='tds-advance-missing'||st==='tds-advance-open')return advanceTdsJournal(st);
   if(st==='rcm-adjust'||st==='rcm-adjust-filled'||st==='rcm-adjust-refused'||st==='rcm-adjust-pick')return rcmAdjustJournal(st);
   if(st.startsWith('itc-'))return itcJournal(st);
   if(st==='forex-class')return forexClassJournal();

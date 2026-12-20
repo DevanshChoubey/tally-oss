@@ -4864,6 +4864,26 @@ rate.
   and /tally-prime/india-tds/tds-transactions-tally/, read 2026-11-30) but not how the later bill
   against that advance is treated; deducting on the advance without that rule would deduct twice
   when the bill is entered.
+  Round s98 (not built or tested locally) builds the case where the bill's treatment is settled by
+  the law's own words: both Acts deduct "at the time of credit ... or at the time of payment ...,
+  whichever is earlier" (1961 s.194C(1), <https://wm.incometaxindia.gov.in/w/section-194c>; 2025
+  s.393(1), <https://wm.incometaxindia.gov.in/w/section-393-6>; read 2026-12-20). A payment with an
+  Advance reference and answers on Alt+J (nature of payment; amount without GST) deducts at payment
+  for contractors, commission, professional fees, technical fees and director remuneration. A bill set
+  against the advance is taxed only on the part the advance did not cover, so the sum is taxed once;
+  several bills on one advance and one bill on several advances work. A bill whose credit holds only
+  New and Against references and is not set against an open advance is taxed in full, the advance
+  stays a sum of its own and the working names it; with no bill-wise details or an On Account part
+  the link is not known and the bill is refused naming the advance. An advance of the year before,
+  set against a bill of the next, is worked twice (its part counted towards the new year's limits,
+  and left out) and the bill is refused only when the two differ. Cancelling, deleting or altering
+  an advance a bill is set against is refused naming the bill. Refused with the voucher named: an
+  advance with GST in it (no source read settles the base), a refund or other voucher set against
+  such an advance, two advances with one reference that bills have partly used, and natures other
+  than the five above. Each deduction is rounded on its own base, so the total can differ by a
+  paisa from one rounding of the
+  whole. The Board circular on the GST base (Circular 23/2017) could not be read from the official
+  site, so it is not relied on.
   Round s45: the charging words read (1961 Act s.194C(1) as it stands,
   wm.incometaxindia.gov.in/w/section-194c, read 2026-12-07 in the browser pane): tax is deducted
   "at the time of credit of such sum to the account of the contractor or at the time of payment

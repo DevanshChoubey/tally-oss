@@ -33,7 +33,14 @@ use ledgerly_tds::{
     collect_tcs_on_receipt, deduct_non_resident, deduct_tds,
 };
 
+mod advance;
 mod alter;
+mod cover;
+
+pub use advance::{ADVANCE_TDS_KEY, AdvanceTds, stored_advance_tds};
+use advance::{advance_amount, shape_of};
+pub(crate) use cover::advance_in_use_guard;
+use cover::{credit_book, settle, shift_credit};
 
 use super::TaxKind;
 use super::masters::{GoodsCertificate, ReceiptCollection, TcsLedgerRole, TdsLedgerRole};
@@ -193,7 +200,11 @@ fn strip_duty_lines(
             .checked_neg()
             .map_err(ledgerly_tds::TdsError::from)?,
     };
-    Ok(if shift_party(p, delta)? {
+    let moved = match party_side {
+        DrCr::Cr => shift_credit(p, delta)?,
+        DrCr::Dr => shift_party(p, delta)?,
+    };
+    Ok(if moved {
         Stripped::Done
     } else {
         Stripped::CannotRework
@@ -263,6 +274,8 @@ struct TdsShape {
     party: LedgerId,
     nature: TdsNature,
     base: Paise,
+    /// On an advance payment, the cash or bank line (its index and ledger) the tax is taken off.
+    bank: Option<(usize, LedgerId)>,
 }
 
 fn tds_shape(
@@ -320,6 +333,7 @@ fn tds_shape(
         party: line.ledger,
         nature,
         base,
+        bank: None,
     })))
 }
 
@@ -364,6 +378,12 @@ fn earlier_credits(
                     .checked_add(signed(line)?)
                     .map_err(ledgerly_tds::TdsError::from)?;
             }
+        }
+        if let Some((nature, amount)) = advance_amount(books, roles, v, party)? {
+            let e = by_nature.entry(nature).or_insert(Paise::ZERO);
+            *e = e
+                .checked_add(amount)
+                .map_err(ledgerly_tds::TdsError::from)?;
         }
         let id = voucher_ref(v.id);
         for (nature, amount) in by_nature {
@@ -519,6 +539,8 @@ fn non_resident_working(
             total_tax: w.total,
             status: DeductionStatus::Deducted,
             non_resident: Some(w),
+            advance_cover: Vec::new(),
+            open_advances: Vec::new(),
         })
     }))
 }
@@ -572,9 +594,13 @@ impl Api {
             Ok(b) => b,
             Err(o) => return Ok(o),
         };
-        let shape = match tds_shape(voucher, &roles)? {
+        let shape = match shape_of(self, voucher, &roles)? {
             Outcome::Value(Some(s)) => s,
             Outcome::Value(None) => return Ok(Outcome::Value(None)),
+            Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
+        };
+        let mut book = match credit_book(&books, &roles, voucher, &shape)? {
+            Outcome::Value(b) => b,
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
         };
         let Some(deductor) = self.deductor_details(TaxKind::Tds)? else {
@@ -593,12 +619,7 @@ impl Api {
         else {
             return unsupported("TDS without one deductee", "The party is not a deductee.");
         };
-        let pan_furnished = books
-            .masters
-            .ledgers
-            .get(&shape.party)
-            .and_then(|l| l.party.as_ref())
-            .is_some_and(|p| p.pan.is_some());
+        let pan_furnished = party_has_pan(&books, shape.party);
         // The buyer answer is kept per financial year, by its first calendar year.
         let year = FinancialYear::containing(voucher.date).map_err(ledgerly_tds::TdsError::from)?;
         let in_foreign_currency = !voucher.rare.forex.is_empty();
@@ -640,13 +661,16 @@ impl Api {
             pan_furnished,
             certificate,
             amount: shape.base,
-            earlier: earlier_credits(&books, &roles, voucher, shape.party)?,
+            earlier: std::mem::take(&mut book.earlier),
             buyer: deductor.buyer_years.get(&year.start.year()).copied(),
             bank_payer: deductor.bank,
             senior_citizen,
             non_filer: non_filer_years.get(&year.start.year()).copied(),
         };
-        Ok(deduct_tds(&input)?.map(Some))
+        match deduct_tds(&input)? {
+            Outcome::Value(w) => Ok(settle(voucher, &input, w, book)?.map(Some)),
+            Outcome::Unsupported(u) => Ok(Outcome::Unsupported(u)),
+        }
     }
 
     /// `voucher` with its TDS applied: earlier TDS lines are taken out, the tax is credited to
@@ -658,9 +682,12 @@ impl Api {
     /// As [`Api::tds_working`].
     pub fn apply_tds(&self, mut voucher: Voucher) -> Result<Outcome<Voucher>, ApiError> {
         let roles = self.tds_ledger_roles()?;
-        let shape = match tds_shape(&voucher, &roles)? {
+        let shape = match shape_of(self, &voucher, &roles)? {
             Outcome::Value(Some(s)) => s,
             Outcome::Value(None) => {
+                if let Some(u) = self.against_advance_refusal(&voucher, &roles)? {
+                    return Ok(Outcome::Unsupported(u));
+                }
                 let advance = match self.pays_a_deductee_in_advance(&voucher, &roles)? {
                     Outcome::Value(a) => a,
                     Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
@@ -669,20 +696,23 @@ impl Api {
                     return unsupported(
                         "TDS on an advance payment",
                         "The Income-tax Act deducts at credit or payment, whichever is earlier, so \
-                         a payment to a deductee before the bill carries the deduction; the \
-                         deduction at an advance and its adjustment on the later bill are not \
-                         built. Allocate the payment against the party's bill, or record it \
-                         after the bill.",
+                         a payment to a deductee before the bill carries the deduction. Give the \
+                         payment an Advance reference and choose the nature of payment for it, \
+                         allocate it against the party's bill, or record it after the bill.",
                     );
                 }
                 voucher.rare.extra.remove(TDS_WORKING_KEY);
+                voucher.rare.extra.remove(ADVANCE_TDS_KEY);
                 return Ok(Outcome::Value(voucher));
             }
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
         };
         let is_duty = |l: LedgerId| matches!(roles.get(&l), Some(TdsLedgerRole::Duty { .. }));
+        // The tax comes off the party's credit on a bill, and off the cash or bank credit on an
+        // advance payment.
+        let (raised_index, raised) = shape.bank.unwrap_or((shape.party_index, shape.party));
         if let Some(refused) =
-            strip_duty_lines(&mut voucher, &is_duty, shape.party_index, DrCr::Cr)?.refusal("TDS")
+            strip_duty_lines(&mut voucher, &is_duty, raised_index, DrCr::Cr)?.refusal("TDS")
         {
             return Ok(refused);
         }
@@ -707,10 +737,7 @@ impl Api {
                 ),
             );
         };
-        let party_index = voucher
-            .ledger_lines
-            .iter()
-            .position(|l| l.ledger == shape.party);
+        let party_index = voucher.ledger_lines.iter().position(|l| l.ledger == raised);
         let Some(party) = party_index.and_then(|i| voucher.ledger_lines.get_mut(i)) else {
             return unsupported("TDS without one deductee", "The party line is missing.");
         };
@@ -718,7 +745,7 @@ impl Api {
             .total_tax
             .checked_neg()
             .map_err(ledgerly_tds::TdsError::from)?;
-        if !shift_party(party, lowered)? {
+        if !shift_credit(party, lowered)? {
             return unsupported(
                 "TDS larger than the party's credit, or a party line with several bills",
                 "Split the bill allocation by hand.",
