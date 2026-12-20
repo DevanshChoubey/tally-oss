@@ -52,8 +52,8 @@ pub use inventory::{
     ValuationMethod,
 };
 pub use ledger::{
-    BankDetails, BillWiseConfig, GstClassification, Ledger, NatureOfTransaction, PartyDetails,
-    RegistrationType, ReservedLedger, TaxDetails, TaxLedgerKind, Taxability,
+    BankDetails, BillWiseConfig, ClosingValue, GstClassification, Ledger, NatureOfTransaction,
+    PartyDetails, RegistrationType, ReservedLedger, TaxDetails, TaxLedgerKind, Taxability,
 };
 pub use line_rare::{ItcMarkReason, LineRare, LineRareFields};
 pub use masters::{MasterSnapshot, Masters};

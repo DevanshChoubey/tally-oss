@@ -69,6 +69,7 @@ fn plain(id: LedgerId, name: &str, kind: ReservedGroup) -> Ledger {
         gst: None,
         reserved: None,
         tally: None,
+        closing_values: Vec::new(),
     }
 }
 

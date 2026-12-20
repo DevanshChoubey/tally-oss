@@ -51,6 +51,7 @@ pub fn predefined_ledgers() -> Vec<Ledger> {
             gst: None,
             reserved: Some(ReservedLedger::Cash),
             tally: None,
+            closing_values: Vec::new(),
         },
         Ledger {
             ineligible_itc: None,
@@ -67,6 +68,7 @@ pub fn predefined_ledgers() -> Vec<Ledger> {
             gst: None,
             reserved: Some(ReservedLedger::ProfitAndLoss),
             tally: None,
+            closing_values: Vec::new(),
         },
     ]
 }

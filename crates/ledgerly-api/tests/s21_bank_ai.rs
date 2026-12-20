@@ -117,6 +117,7 @@ fn master(id: LedgerId, name: &str, group: GroupId, bank: Option<BankDetails>) -
         gst: None,
         reserved: None,
         tally: None,
+        closing_values: Vec::new(),
     }
 }
 

@@ -954,6 +954,7 @@ fn build_ledger(
         gst: d.gst.as_ref().map(build_gst).transpose()?,
         reserved: orig.and_then(|o| o.reserved),
         tally: orig.and_then(|o| o.tally.clone()),
+        closing_values: orig.map_or_else(Vec::new, |o| o.closing_values.clone()),
     }))
 }
 

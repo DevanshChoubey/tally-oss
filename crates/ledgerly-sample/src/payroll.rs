@@ -149,6 +149,7 @@ fn ledger(id: LedgerId, name: &str, group: ReservedGroup) -> Result<Ledger, Samp
         gst: None,
         reserved: None,
         tally: None,
+        closing_values: Vec::new(),
     })
 }
 

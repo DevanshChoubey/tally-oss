@@ -160,6 +160,7 @@ fn party_ledger(id: LedgerId, registration: RegistrationType, operator: Option<&
         gst: None,
         reserved: None,
         tally: None,
+        closing_values: Vec::new(),
     }
 }
 

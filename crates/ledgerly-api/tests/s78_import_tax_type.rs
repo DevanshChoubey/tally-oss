@@ -374,6 +374,7 @@ fn an_exported_duty_ledger_reads_back_as_the_same_ledger() {
             gst: None,
             reserved: None,
             tally: None,
+            closing_values: Vec::new(),
         })));
     }
     let out = dir.path().join("export");

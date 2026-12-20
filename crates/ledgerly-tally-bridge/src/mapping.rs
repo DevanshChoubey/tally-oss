@@ -871,6 +871,7 @@ impl State {
             gst,
             reserved,
             tally: Some(rec.tally_ref.clone()),
+            closing_values: Vec::new(),
         };
         self.masters.ledgers.insert(id, ledger.clone());
         self.events

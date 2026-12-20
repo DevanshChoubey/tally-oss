@@ -759,6 +759,7 @@ fn ledger_step(
                 gst,
                 reserved: None,
                 tally: tally_ref(m.guid.as_deref(), m.alter_id),
+                closing_values: Vec::new(),
             }),
             dropped: notes,
         });

@@ -61,6 +61,7 @@ fn ledger(id: u64, name: &str) -> Ledger {
         gst: None,
         reserved: None,
         tally: None,
+        closing_values: Vec::new(),
     }
 }
 

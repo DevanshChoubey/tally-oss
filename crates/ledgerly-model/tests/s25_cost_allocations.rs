@@ -73,6 +73,7 @@ fn ledger(id: LedgerId, cost: bool) -> Ledger {
         gst: None,
         reserved: None,
         tally: None,
+        closing_values: Vec::new(),
     }
 }
 

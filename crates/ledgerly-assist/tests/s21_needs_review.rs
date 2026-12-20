@@ -45,6 +45,7 @@ fn ledger(id: u64, name: &str, party: Option<PartyDetails>, tax: Option<TaxDetai
         gst: None,
         reserved: None,
         tally: None,
+        closing_values: Vec::new(),
     }
 }
 

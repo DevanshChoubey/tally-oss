@@ -1,5 +1,5 @@
 use ledgerly_core::{
-    GroupId, Gstin, Hsn, LedgerId, Pan, Rate, SignedAmount, StateCode, TallyRef, Uin,
+    Date, GroupId, Gstin, Hsn, LedgerId, Paise, Pan, Rate, SignedAmount, StateCode, TallyRef, Uin,
 };
 use serde::{Deserialize, Serialize};
 
@@ -41,6 +41,24 @@ pub struct Ledger {
     pub ineligible_itc: Option<bool>,
     /// Identity in Tally, when imported.
     pub tally: Option<TallyRef>,
+    /// The closing stock entered by hand on a date, for a ledger under Stock-in-Hand in a company
+    /// that does not value its stock items (round s100). In date order, one value for a date.
+    /// Left out of the stored form while empty, so an older ledger record keeps its bytes.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub closing_values: Vec<ClosingValue>,
+}
+
+/// The value of the stock on hand at the end of a date, entered by hand on a ledger under
+/// Stock-in-Hand. The product's help (<https://help.tallysolutions.com/stock-items-faq/>, read
+/// 2026-12-20) says to "specify the closing date and amount" in the ledger's alteration screen and
+/// that "you can enter different dates and their closing stock values"; it does not say what a
+/// report shows for a date with no entry, so the reports refuse such a date.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ClosingValue {
+    /// The day the value is for (the stock on hand at its end).
+    pub date: Date,
+    /// The value, never negative.
+    pub amount: Paise,
 }
 
 /// Reserved ledgers every company has.

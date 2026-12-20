@@ -56,6 +56,7 @@ fn ledger(id: LedgerId, bank: bool, opening: SignedAmount) -> Ledger {
         gst: None,
         reserved: None,
         tally: None,
+        closing_values: Vec::new(),
     }
 }
 

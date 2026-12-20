@@ -121,6 +121,7 @@ fn ledger(
         reserved: None,
         ineligible_itc: None,
         tally: None,
+        closing_values: Vec::new(),
     }
 }
 

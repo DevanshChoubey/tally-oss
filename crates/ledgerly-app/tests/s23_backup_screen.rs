@@ -730,6 +730,7 @@ fn a_file_whose_upgrade_left_a_ledger_not_done_is_not_backed_up_again_on_the_nex
         gst: None,
         reserved: None,
         tally: None,
+        closing_values: Vec::new(),
     };
     assert!(matches!(
         api.execute(ledgerly_api::Command::CreateLedger(pl))

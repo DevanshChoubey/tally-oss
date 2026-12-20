@@ -32,6 +32,7 @@ fn ledger(ineligible: Option<bool>) -> Ledger {
         reserved: None,
         ineligible_itc: ineligible,
         tally: None,
+        closing_values: Vec::new(),
     }
 }
 
