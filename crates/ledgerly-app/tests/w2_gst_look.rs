@@ -23,6 +23,15 @@ use ledgerly_app::{AppCtx, Screen, ScreenAction};
 use ledgerly_core::{Gstin, Outcome, Paise, Period, StateCode, VoucherId, gstin_check_character};
 use time::macros::date;
 
+/// 4(B)(2) and the reclaim as `build_gstr3b` (no filing frequency given) leaves them.
+fn no_frequency<T>() -> Outcome<T> {
+    Outcome::unsupported(
+        "the return that carries the reversal",
+        "the filing frequency (monthly or quarterly) is not recorded for the company; choose it \
+         in Setup",
+    )
+}
+
 fn gstin() -> Gstin {
     let first14 = "27ABCDE1234F1Z";
     let check = gstin_check_character(first14).unwrap();
@@ -156,7 +165,9 @@ fn working_with_every_row() -> Gstr3bWorking {
             reverse_charge: tax(0, 45_000, 45_000, 0),
             all_other: tax(2_952_000, 9_000, 9_000, 1_000),
             reversed_permanently: tax(0, 9_000, 9_000, 0),
-            net: tax(2_952_000, 45_000, 45_000, 1_000),
+            net_before_4b2: tax(2_952_000, 45_000, 45_000, 1_000),
+            reversed_rule_37: no_frequency(),
+            reclaimable: no_frequency(),
         }),
         outward_nil_exempt_value: Paise::new(40_000),
         outward_non_gst_value: Paise::new(70_000),

@@ -336,6 +336,31 @@ pub fn credit_with_opening(
     add_heads(credit, opening)
 }
 
+/// The `credit` left to set off after the Rule 37(1) reversal `reversal` of table 4(B)(2) in the
+/// same return (CBIC Circular 170/02/2022-GST para 4.3 C, D): head by head, credit the return
+/// reverses cannot pay tax. `Unsupported` when the reversal is more than the credit in a head:
+/// the credit ledger would be debited, which is not worked out.
+///
+/// # Errors
+/// [`GstError::Money`] on overflow.
+pub fn credit_after_reversal(
+    credit: Gstr3bTaxAmounts,
+    reversal: Gstr3bTaxAmounts,
+) -> Result<Outcome<Gstr3bTaxAmounts>, GstError> {
+    let left = sub_heads(credit, reversal)?;
+    if [left.integrated, left.central, left.state_ut, left.cess]
+        .iter()
+        .any(|p| p.is_negative())
+    {
+        return Ok(Outcome::unsupported(
+            "GSTR-3B payment of tax",
+            "the Rule 37 reversal of table 4(B)(2) is more than the credit available in a tax \
+             head, so the credit ledger would be debited; that is not worked out",
+        ));
+    }
+    Ok(Outcome::Value(left))
+}
+
 /// Sets the month's `credit` and the portal's opening balance of the electronic credit ledger
 /// off against `liability` (see the module docs). With `opening` `None` this is exactly
 /// [`set_off`]. The unused credit of the result is the ledger's closing balance of the month

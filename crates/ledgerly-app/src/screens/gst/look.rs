@@ -7,7 +7,7 @@
 //! drawn; `design/PARITY-GAPS.md` lists them.
 
 use ledgerly_api::{
-    Gstr3bPayment, Gstr3bTaxAmounts, Gstr3bWorking, InterIntra, InterStateRecipient,
+    Gstr3bPayment, Gstr3bTaxAmounts, Gstr3bWorking, InterIntra, InterStateRecipient, ItcTable4,
     Rule86bException, Rule86bStatus, TaxableAgreement,
 };
 use ledgerly_core::Outcome;
@@ -19,7 +19,7 @@ use crate::i18n::Tr;
 /// The English words of the GSTR-3B table, its figure headings and its sources, with the key of
 /// each one's translation. The words are the ones [`gstr3b_lines`] and [`GSTR3B_COLUMNS`] build
 /// the table from; the form names and tax heads (IGST, CGST, SGST, Cess) stay in Latin letters.
-const TABLE_WORDS: [(&str, &str); 30] = [
+const TABLE_WORDS: [(&str, &str); 33] = [
     ("Table", "gst.3b.table"),
     ("Taxable", "gst.3b.taxable"),
     ("3.1(a) Outward taxable supplies", "gst.3b.outward"),
@@ -61,6 +61,12 @@ const TABLE_WORDS: [(&str, &str); 30] = [
         "gst.3b.reversed",
     ),
     ("4(C) Net ITC, before 4(B)(2)", "gst.3b.net_itc"),
+    (
+        "4(B)(2) Reversed: Rule 37, 180 days unpaid",
+        "gst.3b.reversed_rule37",
+    ),
+    ("4(C) Net ITC", "gst.3b.net_itc_after"),
+    ("unpaid bills", "gst.3b.src_unpaid"),
     ("sales vouchers", "gst.3b.src_sales"),
     ("purchase vouchers", "gst.3b.src_purchase"),
     ("Credit ledger at the start of the month", "gst.3b.opening"),
@@ -199,7 +205,8 @@ fn heads(t: Gstr3bTaxAmounts) -> [Paise; 4] {
 /// 3.1(e) and 3.2 (left out when the engine could not work it out),
 /// then under "4 Eligible ITC" the reverse-charge credit (table 4(A)(3)), the credit in the books
 /// (table 4(A)(5)), both with their ineligible credit, the credit reversed for good (4(B)(1)) and
-/// the net credit (4(C), before 4(B)(2)), as CBIC Circular 170/02/2022-GST para 4.3 asks. When the
+/// the Rule 37 reversal 4(B)(2) when the engine worked it out and the net credit (4(C), before
+/// 4(B)(2) when it did not), as CBIC Circular 170/02/2022-GST para 4.3 asks. When the
 /// engine could not work table 4 out, the rows are the claimable credit in the books and the
 /// credit not claimed, with no 4(A) numbers. Then table 5 with its two rows, each inter-State and intra-State. A reverse-charge table the engine could not work out (`Unsupported`) is left out; its reason is
 /// a note under the table.
@@ -283,16 +290,18 @@ fn table_4(lines: &mut Vec<Line3b>, w: &Gstr3bWorking) {
         };
     let purchases = Some("purchase vouchers");
     match &w.itc_table_4 {
-        Outcome::Value(t) => lines.extend([
-            row("Reverse charge, 4(A)(3)", purchases, t.reverse_charge),
-            row(BOOKS_ROW, purchases, t.all_other),
-            row(
-                "4(B)(1) Reversed: s.17(5), rules 38, 42 and 43",
-                purchases,
-                t.reversed_permanently,
-            ),
-            row("4(C) Net ITC, before 4(B)(2)", None, t.net),
-        ]),
+        Outcome::Value(t) => {
+            lines.extend([
+                row("Reverse charge, 4(A)(3)", purchases, t.reverse_charge),
+                row(BOOKS_ROW, purchases, t.all_other),
+                row(
+                    "4(B)(1) Reversed: s.17(5), rules 38, 42 and 43",
+                    purchases,
+                    t.reversed_permanently,
+                ),
+            ]);
+            lines.extend(rule_37_rows(t, &row));
+        }
         // "In your books" is 4(A)(5) in both cases: the credit before any reversal.
         Outcome::Unsupported(_) => lines.extend([
             row(BOOKS_ROW, purchases, w.itc_available_all_other),
@@ -302,6 +311,28 @@ fn table_4(lines: &mut Vec<Line3b>, w: &Gstr3bWorking) {
                 w.itc_not_claimable,
             ),
         ]),
+    }
+}
+
+/// The rows after 4(B)(1): the Rule 37 reversal 4(B)(2) and 4(C) after it when the engine worked
+/// them out, else 4(C) before 4(B)(2) (round s73). The reclaim is a note under the table, not a
+/// row: it is information, in neither 4(A)(5) nor 4(D)(1).
+fn rule_37_rows(
+    t: &ItcTable4,
+    row: &dyn Fn(&'static str, Option<&'static str>, Gstr3bTaxAmounts) -> Line3b,
+) -> Vec<Line3b> {
+    let before = row("4(C) Net ITC, before 4(B)(2)", None, t.net_before_4b2);
+    let Outcome::Value(reversed) = &t.reversed_rule_37 else {
+        return vec![before];
+    };
+    let reversed_row = row(
+        "4(B)(2) Reversed: Rule 37, 180 days unpaid",
+        Some("unpaid bills"),
+        *reversed,
+    );
+    match t.net() {
+        Ok(Outcome::Value(net)) => vec![reversed_row, row("4(C) Net ITC", None, net)],
+        Ok(Outcome::Unsupported(_)) | Err(_) => vec![reversed_row, before],
     }
 }
 
@@ -429,6 +460,19 @@ pub fn payment_note(payment: &Outcome<Gstr3bPayment>) -> Option<String> {
             "Payment of tax not worked out: {}: {}.",
             u.what, u.reason
         )),
+    }
+}
+
+/// The line saying the payment's credit is before any Rule 37 reversal, `None` when the engine
+/// worked table 4(B)(2) out and took it off.
+#[must_use]
+pub fn rule_37_payment_line(working: &Gstr3bWorking, tr: &Tr) -> Option<String> {
+    match &working.itc_table_4 {
+        Outcome::Value(ItcTable4 {
+            reversed_rule_37: Outcome::Value(_),
+            ..
+        }) => None,
+        Outcome::Value(_) | Outcome::Unsupported(_) => Some(tr.t("gst.3b.before_rule37")),
     }
 }
 

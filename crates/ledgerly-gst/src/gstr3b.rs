@@ -53,8 +53,15 @@
 //!   and says those details "will be reported in section 4B.1 (ITC Reversed) instead of section
 //!   4D.1". A line
 //!   with no input tax (exempt, or a supplier who cannot charge tax) is in no row: a taxed one
-//!   makes table 4 `Unsupported`. 4(B)(2) (Rule 37, s.16(2)(b) and (c)) and 4(D) are not worked
-//!   out: the books record no such reversal and no reclaim, so 4(C) is before 4(B)(2). An invoice
+//!   makes table 4 `Unsupported`. 4(B)(2) is the Rule 37(1) reversal (the 180-day rule) of the
+//!   period, worked out by [`crate::rule37_period`] when [`build_gstr3b_with_cycle`] is given the filing frequency: para
+//!   4.3 C puts "rule 37 of CGST Rules (non-payment of consideration to supplier within 180
+//!   days)" in 4(B)(2) and lets the credit "be reclaimed in Table 4(A)(5)" and shown in 4(D)(1)
+//!   (read 2026-12-20, gstcouncil.gov.in). When 4(B)(2) cannot be worked out, or for s.16(2)(b)
+//!   and (c) reversals, which the books do not record, 4(C) stays before 4(B)(2)
+//!   ([`ItcTable4::net_before_4b2`]); 4(D) is not worked out, and the credit that may be reclaimed
+//!   is shown apart ([`ItcTable4::reclaimable`]) because Rule 37(2) names no return. Interest
+//!   under s.50 is not worked out. An invoice
 //!   whose tax rounds differently as one figure than as its eligible and marked parts makes table
 //!   4 `Unsupported`, as no rule says how the rounded tax is split.
 //!
@@ -153,10 +160,12 @@ use crate::GstError;
 use crate::classify::{SupplyKind, classify_line};
 use crate::compute::{GstBreakup, LineSource, LineTax, TaxHeads, compute_voucher_tax};
 use crate::itc::{IneligibleCause, ItcEligibility, itc_eligibility};
+use crate::itc_conditions::ReturnCycle;
 use crate::pack::{RulePack, RuleSet};
 use crate::rcm::{
     RcmLiability, RcmPayable, reverse_charge, reverse_charge_for_company, unmarked_class_match,
 };
+use crate::rule37_period::rule37_in_period;
 
 /// One figure of the working that is compared with the portal.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -329,7 +338,9 @@ pub struct ItcReverseCharge {
 }
 
 /// GSTR-3B table 4 as CBIC Circular 170/02/2022-GST para 4.3 asks it to be filled (see the
-/// module docs). 4(B)(2) and 4(D) are not worked out.
+/// module docs). 4(B)(2) is the Rule 37(1) reversal of the return when it can be worked out; 4(D)
+/// is not worked out. 4(C) is [`ItcTable4::net`] when 4(B)(2) is, else
+/// [`ItcTable4::net_before_4b2`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ItcTable4 {
     /// 4(A)(3): credit on inward supplies liable to reverse charge, ineligible credit included.
@@ -338,8 +349,44 @@ pub struct ItcTable4 {
     pub all_other: Gstr3bTaxAmounts,
     /// 4(B)(1): credit reversed for good, here the s.17(5) credit of 4(A).
     pub reversed_permanently: Gstr3bTaxAmounts,
-    /// 4(C): net credit available, 4(A) - 4(B)(1), before any 4(B)(2) reversal.
-    pub net: Gstr3bTaxAmounts,
+    /// 4(A) - 4(B)(1), before any 4(B)(2) reversal. It is 4(C) only when 4(B)(2) is nil; see
+    /// [`ItcTable4::net`].
+    pub net_before_4b2: Gstr3bTaxAmounts,
+    /// 4(B)(2): the credit reversed in this return under Rule 37(1) (the 180-day rule), per tax
+    /// head (round s73, [`crate::rule37_period`]). `Unsupported` when no filing frequency is
+    /// recorded or a bill that could fall in the period cannot be worked out; then 4(C) is
+    /// `net_before_4b2` and says so.
+    pub reversed_rule_37: Outcome<Gstr3bTaxAmounts>,
+    /// The credit Rule 37(2) lets the user reclaim in this return or after it: information beside
+    /// the table. It is not in 4(A)(5) or 4(D)(1): Rule 37(2) and the circular name no return.
+    pub reclaimable: Outcome<Gstr3bTaxAmounts>,
+}
+
+impl ItcTable4 {
+    /// 4(C), net credit available: 4(A) - 4(B)(1) - 4(B)(2) (Circular 170/02/2022-GST para
+    /// 4.3 D). `Unsupported` when 4(B)(2) is, or when the reversal is more than the credit in a
+    /// head (the portal's treatment of a negative net credit was not read).
+    ///
+    /// # Errors
+    /// [`GstError::Money`] on overflow.
+    pub fn net(&self) -> Result<Outcome<Gstr3bTaxAmounts>, GstError> {
+        let reversed = match &self.reversed_rule_37 {
+            Outcome::Value(r) => *r,
+            Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u.clone())),
+        };
+        let net = sub_amounts(self.net_before_4b2, reversed)?;
+        if [net.integrated, net.central, net.state_ut, net.cess]
+            .iter()
+            .any(|p| p.is_negative())
+        {
+            return Ok(Outcome::unsupported(
+                "GSTR-3B table 4(C)",
+                "the 4(B)(2) reversal is more than the credit left in a tax head; how the portal \
+                 treats a negative net credit was not read",
+            ));
+        }
+        Ok(Outcome::Value(net))
+    }
 }
 
 impl Gstr3bWorking {
@@ -554,7 +601,7 @@ fn sub_amounts(
     })
 }
 
-fn add_amounts(
+pub(crate) fn add_amounts(
     total: Gstr3bTaxAmounts,
     more: Gstr3bTaxAmounts,
 ) -> Result<Gstr3bTaxAmounts, GstError> {
@@ -622,6 +669,23 @@ pub fn build_gstr3b(
     pack: &RulePack,
     portal: Option<&Gstr3bPortalValues>,
 ) -> Result<Outcome<Gstr3bWorking>, GstError> {
+    build_gstr3b_with_cycle(books, gstin, period, pack, portal, None)
+}
+
+/// As [`build_gstr3b`], with the company's filing frequency: table 4(B)(2) is then the Rule
+/// 37(1) reversal of the period ([`crate::rule37_period`]). With `None` it is `Unsupported`
+/// ([`build_gstr3b`] gives none).
+///
+/// # Errors
+/// As [`build_gstr3b`].
+pub fn build_gstr3b_with_cycle(
+    books: &Books,
+    gstin: &Gstin,
+    period: Period,
+    pack: &RulePack,
+    portal: Option<&Gstr3bPortalValues>,
+    cycle: Option<ReturnCycle>,
+) -> Result<Outcome<Gstr3bWorking>, GstError> {
     supported!(check_registration(books, gstin, period)?);
     let scope = Scope {
         books,
@@ -681,6 +745,11 @@ pub fn build_gstr3b(
         comparison: None,
     };
     working.itc_table_4 = table_4(&working, totals.table_4_unsupported)?;
+    if let Outcome::Value(t) = &mut working.itc_table_4 {
+        let r = rule37_in_period(books, gstin, period, cycle, pack)?;
+        t.reversed_rule_37 = r.reversed;
+        t.reclaimable = r.reclaimable;
+    }
     if let Some(portal) = portal {
         working.comparison = Some(compare(&working, portal)?);
     }
@@ -1687,15 +1756,18 @@ fn table_4(
     let reverse_charge = add_amounts(rc.itc, rc.permanent_reversal)?;
     let all_other = w.itc_available_all_other;
     let reversed_permanently = add_amounts(rc.permanent_reversal, w.itc_permanent_reversal)?;
-    let net = sub_amounts(
+    let net_before_4b2 = sub_amounts(
         add_amounts(reverse_charge, all_other)?,
         reversed_permanently,
     )?;
+    let not_yet = || Outcome::unsupported("GSTR-3B table 4(B)(2)", "not yet worked out");
     Ok(Outcome::Value(ItcTable4 {
         reverse_charge,
         all_other,
         reversed_permanently,
-        net,
+        net_before_4b2,
+        reversed_rule_37: not_yet(),
+        reclaimable: not_yet(),
     }))
 }
 

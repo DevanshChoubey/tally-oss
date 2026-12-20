@@ -1848,6 +1848,20 @@
    "description": "The same month with no answers saved: the payment is not worked out, the reason names every exception not answered, and the note says Alt+Y opens the form where they are answered."
   },
   {
+   "id": "gst.gstr3b-rule37",
+   "kind": "happy",
+   "hash": "screen=gst&state=gstr3b-rule37",
+   "title": "GSTR-3B, June 2027, Rule 37 reversal in 4(B)(2)",
+   "description": "A monthly filer's June 2027 return of the sample: table 4 gets a 4(B)(2) row, the credit the 180-day rule reverses in this return (KP/2231 11,520.00 and NST/1145 18,000.00 of IGST, 29,520.00 in all). 4(C) after 4(B)(2) is not worked out here because the reversal is more than the credit of the month (nil), so the row stays 'before 4(B)(2)' and a note says why. The credit that can be reclaimed from this return on is told apart as information, never added to 4(A)(5) or 4(D)(1); here it is not worked out and the note says why."
+  },
+  {
+   "id": "gst.gstr3b-rule37-refused",
+   "kind": "error",
+   "hash": "screen=gst&state=gstr3b-rule37-refused",
+   "title": "GSTR-3B, May 2027, 4(B)(2) not worked out",
+   "description": "Two opening bills whose credit the books cannot tell would have their return in May 2027, so 4(B)(2) is not given and no partial sum is shown; 4(C) stays 'before 4(B)(2)' and a note gives the engine's reasons. With no filing frequency recorded the same happens, and the note says to choose it in Setup."
+  },
+  {
    "id": "gst.cmp08",
    "kind": "happy",
    "hash": "screen=gst&state=cmp08",

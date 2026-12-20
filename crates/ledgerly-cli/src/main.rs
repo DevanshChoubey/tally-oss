@@ -988,6 +988,65 @@ fn table_3_2(
     }
 }
 
+/// Table 4 of the working as rows of `(table, amounts)` and the `#` lines about it.
+struct Table4Text {
+    /// The rows, in the order they are written.
+    rows: Vec<(&'static str, ledgerly_api::Gstr3bTaxAmounts)>,
+    /// The `#` lines: why 4(B)(2), 4(C) after it or the reclaim is not given.
+    notes: Vec<String>,
+}
+
+/// Table 4 as CBIC Circular 170/02/2022-GST para 4.3 asks, with 4(B)(2) when it can be worked out
+/// (round s73). The row `4(C)` is before 4(B)(2) and a note says so whenever 4(B)(2) is not taken
+/// off; `4(C) after 4(B)(2)` is written only when it is.
+fn table_4_text(t: &ledgerly_api::ItcTable4) -> Table4Text {
+    let mut rows = vec![
+        ("4(A)(3)", t.reverse_charge),
+        ("4(A)(5)", t.all_other),
+        ("4(B)(1)", t.reversed_permanently),
+    ];
+    let mut notes = Vec::new();
+    match &t.reversed_rule_37 {
+        Outcome::Value(r) => {
+            rows.push(("4(B)(2)", *r));
+            match t.net() {
+                Ok(Outcome::Value(net)) => rows.push(("4(C) after 4(B)(2)", net)),
+                Ok(Outcome::Unsupported(u)) => {
+                    rows.push(("4(C)", t.net_before_4b2));
+                    notes.push(format!(
+                        "# 4(C) is before 4(B)(2), which cannot be taken off: {}: {}",
+                        u.what, u.reason
+                    ));
+                }
+                Err(e) => {
+                    rows.push(("4(C)", t.net_before_4b2));
+                    notes.push(format!(
+                        "# 4(C) is before 4(B)(2), which cannot be taken off: {e}"
+                    ));
+                }
+            }
+        }
+        Outcome::Unsupported(u) => {
+            rows.push(("4(C)", t.net_before_4b2));
+            notes.push(format!(
+                "# 4(B)(2) is not given and 4(C) is before it: {}: {}",
+                u.what, u.reason
+            ));
+        }
+    }
+    match &t.reclaimable {
+        Outcome::Value(r) => rows.push((
+            "reclaimable from this return on, information (Rule 37(2))",
+            *r,
+        )),
+        Outcome::Unsupported(u) => notes.push(format!(
+            "# the credit reclaimable from this return on is not given: {}: {}",
+            u.what, u.reason
+        )),
+    }
+    Table4Text { rows, notes }
+}
+
 /// The working as `table<TAB>column<TAB>rupees` lines. A table the engine did not work out is a
 /// `#` line with the reason, never a figure.
 fn gstr3b_text(w: &ledgerly_api::Gstr3bWorking) -> String {
@@ -1046,10 +1105,11 @@ fn gstr3b_text(w: &ledgerly_api::Gstr3bWorking) -> String {
     // Table 4 as CBIC Circular 170/02/2022-GST para 4.3 asks; without it, the claimable credit.
     match &w.itc_table_4 {
         Outcome::Value(t) => {
-            heads(&mut line, "4(A)(3)", t.reverse_charge);
-            heads(&mut line, "4(A)(5)", t.all_other);
-            heads(&mut line, "4(B)(1)", t.reversed_permanently);
-            heads(&mut line, "4(C)", t.net);
+            let text = table_4_text(t);
+            for (table, amounts) in text.rows {
+                heads(&mut line, table, amounts);
+            }
+            skipped.extend(text.notes);
         }
         Outcome::Unsupported(u) => {
             heads(&mut line, "claimable in the books", w.itc_all_other);
@@ -1061,7 +1121,7 @@ fn gstr3b_text(w: &ledgerly_api::Gstr3bWorking) -> String {
         }
     }
     skipped.push(
-        "# 4(B)(2) and 4(D) are not in this working: no reversal under Rule 37 or s.16(2) and no reclaim is recorded, so 4(C) is before 4(B)(2)".to_owned(),
+        "# 4(D) and interest under s.50 (table 5.1) are not in this working; reclaimed credit is not placed in 4(A)(5) or 4(D)(1) because Rule 37(2) names no return".to_owned(),
     );
     for s in skipped {
         out.push_str(&s);

@@ -21,7 +21,7 @@
 
 use ledgerly_core::{Gstin, Outcome, Period, Unsupported};
 use ledgerly_gst::gstr1::{build_gstr1, build_gstr1_hsn_split};
-use ledgerly_gst::gstr3b::build_gstr3b;
+use ledgerly_gst::gstr3b::build_gstr3b_with_cycle;
 use ledgerly_gst::itc::BLOCKED_RULE_IDS;
 use ledgerly_model::{BaseVoucherKind, Books, VoucherStatus};
 
@@ -277,7 +277,8 @@ impl Api {
         }
     }
 
-    /// The GSTR-3B working for `gstin` and `period`, using the bundled rate pack.
+    /// The GSTR-3B working for `gstin` and `period`, using the bundled rate pack. Table 4(B)(2)
+    /// is the Rule 37(1) reversal of the period when the company's filing frequency is recorded.
     ///
     /// # Errors
     /// As [`Api::gstr1`].
@@ -309,6 +310,9 @@ impl Api {
         if let Outcome::Unsupported(u) = blocked_credit_rules(books, period, pack) {
             return Ok(Outcome::Unsupported(u));
         }
-        Ok(build_gstr3b(books, gstin, period, pack, None)?)
+        let cycle = self.return_cycle()?;
+        Ok(build_gstr3b_with_cycle(
+            books, gstin, period, pack, None, cycle,
+        )?)
     }
 }
