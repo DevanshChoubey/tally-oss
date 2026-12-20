@@ -712,10 +712,6 @@ fn map_for(books: &Books, v: &Voucher, doc_no: &str, purpose: Purpose) -> Result
         Ok(t) => t,
         Err(why) => return Ok(no(why)),
     };
-    let ecom_gstin = match operator_for(books, v) {
-        Ok(g) => g,
-        Err(why) => return Ok(no(why)),
-    };
     let pack = load_pack(BUNDLED_RATE_PACK)?;
     if doc_type == DocType::DebitNote {
         match debit_note_scope(books, v, purpose, &pack)? {
@@ -724,6 +720,10 @@ fn map_for(books: &Books, v: &Voucher, doc_no: &str, purpose: Purpose) -> Result
             Outcome::Unsupported(u) => return Ok(Mapped(Outcome::Unsupported(u))),
         }
     }
+    let ecom_gstin = match operator_for(books, v) {
+        Ok(g) => g,
+        Err(why) => return Ok(no(why)),
+    };
     let (seller, buyer, place_of_supply, buyer_kind) = match parties(books, v, purpose) {
         Ok(p) => p,
         Err(why) => return Ok(no(why)),

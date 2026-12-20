@@ -135,12 +135,12 @@ fn why<T: std::fmt::Debug>(out: Result<Outcome<T>, ledgerly_api::ApiError>) -> S
     }
 }
 
-/// The JSON of the price-rise note: `line` is the item's description, `IsServc`, code and the
-/// `Qty` and `Unit` text (empty for a service); `buyer` is the buyer block's name, GSTIN, place of supply, and
-/// `tax` the heads (IGST, CGST, SGST) as written.
 /// The Repair service's line: no `Qty` and no `Unit`.
 const REPAIR: (&str, &str, &str, &str) = ("Repair", "Y", "9987", "");
 
+/// The JSON of the price-rise note: `line` is the item's description, `IsServc`, code and the
+/// `Qty` and `Unit` text (empty for a service); `buyer` is the buyer block's name, GSTIN and
+/// place of supply, and `tax` the heads (IGST, CGST, SGST) as written.
 fn expected(
     line: (&str, &str, &str, &str),
     buyer: (&str, &str, &str),
@@ -185,6 +185,7 @@ fn an_intra_state_note_is_the_whole_dbn_json() {
     assert_eq!(
         json,
         expected(
+            REPAIR,
             ("Ka Buyer", buyer.as_str(), "29"),
             ("0.00", "90.00", "90.00")
         )
@@ -201,6 +202,7 @@ fn an_inter_state_note_is_the_whole_dbn_json() {
     assert_eq!(
         json,
         expected(
+            REPAIR,
             ("Mh Buyer", buyer.as_str(), "27"),
             ("180.00", "0.00", "0.00")
         )
