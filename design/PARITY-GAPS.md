@@ -752,7 +752,23 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   schema was not read.
 - **NOT BUILT** for a UIN holder, no source read settles them: a credit note's GSTR-1 table, and
   whether an e-invoice or e-way bill is made.
-- **FIX** GSTR-1 gaps of blocker 2: a credit note on an SEZ or export supply, a credit note to an unregistered
+- **BUILT** (round s82) a credit note on a supply to an SEZ or on an export. Found through the
+  note's reference, it takes the nature of the invoice it corrects (with payment or under LUT), not
+  the party's: a note on an SEZ supply is a CDNR note of invoice type SEZ with or without payment,
+  a note on an export is a CDNUR note of type "exports with payment" or "exports without
+  payment", with its own taxable value and IGST, and Table 12 nets it like any credit note. GSTR-3B
+  table 3.1(b) is reduced by the same notes (the portal's help fills 3.1(b) from tables 6A, 6B and
+  the notes on their invoices; tutorial.gst.gov.in GSTR-3B help, FAQ 6, and the GSTR-1 help,
+  Table 9B sections 6.4, 7.4 and 7.9, read 2026-12-20). A note with no reference, a reference that
+  names no sale of the party, or a nature that differs from its invoice's stays refused with a
+  reason that says what to enter; a 3.1(b) figure that notes would take below zero is refused
+  (the portal shows zero, and how the rest is carried is not decided). The JSON codes `SEWP`,
+  `SEWOP`, `EXPWP` and `EXPWOP` are not checked against an official sample (the offline tool's
+  download was not taken). Deemed-export notes were already CDNR notes of type `DE`; their GSTR-3B
+  3.1(a) reduction is not built.
+- **FIX** GSTR-1 gaps of blocker 2: a credit note on an SEZ or export supply that cannot be tied to its
+  invoice (round s82 builds the tied ones: see the next item), a debit note on an outward supply
+  (a debit note voucher is an inward document here), a credit note to an unregistered
   recipient that cannot be tied to one B2CL or B2CS invoice of its party (no reference, no match,
   several matches without a reference date, another place of supply) or that takes a Table 7 row
   below zero (no source says the portal takes one), 11A/11B advances (the GST Council GSTR-1

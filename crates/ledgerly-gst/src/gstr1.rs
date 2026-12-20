@@ -17,7 +17,7 @@
 //! (B2CL), 6A (exports), 6B and 6C (SEZ supplies and deemed exports, as B2B rows of their
 //! invoice type), 7 (B2CS, net of
 //! credit notes), 8 (nil, exempt, non-GST), 9B (CDNR, and
-//! CDNUR for notes on B2CL invoices), 12 (HSN) and 13 (documents issued).
+//! CDNUR for notes on B2CL invoices and on exports), 12 (HSN) and 13 (documents issued).
 //!
 //! # Buckets
 //!
@@ -73,8 +73,20 @@
 //!     portal takes a negative row, so every credit note in it is `NeedsCorrection`
 //!     (`unsupported:`).
 //!
-//!   Notes carrying exempt, nil-rated or non-GST lines, and notes on export or SEZ invoices, are
-//!   `NeedsCorrection` (`unsupported:`).
+//!   Notes carrying exempt, nil-rated or non-GST lines are `NeedsCorrection` (`unsupported:`).
+//! * A credit note on a supply to an SEZ or on an export (round s82) is placed by the invoice it
+//!   corrects, found as above through the note's reference. The GSTN manual's Table 9B (read
+//!   2026-12-20, <https://tutorial.gst.gov.in/userguide/returns/Creation_of_Outward_Supplies_Return_in_GSTR-1.htm>)
+//!   gives a CDNR note the checkboxes "Deemed Exports", "SEZ Supplies with payment" and "SEZ
+//!   supplies without payment" (section 6.4), and a CDNUR note the Type B2CL, "exports without
+//!   payment" or "exports with payment" (section 7.4), with no place of supply for an export
+//!   type (section 7.9). So a note on an SEZ supply is a CDNR note whose invoice type is the
+//!   invoice's, and a note on an export is a CDNUR note of export type with or without payment.
+//!   The with-payment or LUT nature is the invoice's, not the party's: the note's own supply
+//!   option must say the same, and the invoice must be in Table 6A or 6B, or the note is
+//!   `NeedsCorrection` with a reason that says what to enter. Its taxable value and IGST are
+//!   the note's own, and Table 12 nets them like those of any credit note. Debit notes on
+//!   outward supplies are not built: a debit note voucher is an inward document here.
 //! * HSN rows (Table 12) are summed per HSN, unit quantity code and rate, over **all** outward
 //!   lines (taxable and not). Services (SAC) report `NA` and a zero quantity. The tax of a row is
 //!   the sum of unrounded line tax rounded once. Credit notes reduce the rows only when the rule
@@ -916,15 +928,11 @@ fn build_part(c: &Ctx<'_>, number: String, is_note: bool, recipient: &Recipient)
         .total_before_round_off
         .checked_add(c.breakup.round_off)?;
     let placement = match shape {
+        Shape::Export(with_payment) if is_note => {
+            go!(export_note(c, number, value, with_payment, &groups)?)
+        }
         Shape::Export(with_payment) => {
-            go!(export_placement(
-                c,
-                is_note,
-                number,
-                value,
-                with_payment,
-                &groups
-            ))
+            go!(export_placement(c, number, value, with_payment, &groups))
         }
         Shape::Domestic(inv_type) => {
             let Some(pos) = c.v.place_of_supply else {
@@ -955,21 +963,14 @@ fn build_part(c: &Ctx<'_>, number: String, is_note: bool, recipient: &Recipient)
 /// ([`EXPORT_PORT_CODE_KEY`], [`EXPORT_SHIPPING_BILL_NO_KEY`] and
 /// [`EXPORT_SHIPPING_BILL_DATE_KEY`]; the GSTN manual's 6A Exports tile takes both, read
 /// 2026-11-28). A shipping bill number without its date, or the reverse, needs correction. A
-/// credit note on an export belongs in CDNUR with the export type of its invoice, which a note
-/// does not carry.
+/// credit note on an export is [`export_note`]'s.
 fn export_placement(
     c: &Ctx<'_>,
-    is_note: bool,
     number: String,
     value: Paise,
     with_payment: bool,
     groups: &[Group],
 ) -> Result<Placement, Stop> {
-    if is_note {
-        return Err(needs(
-            "unsupported: a credit note on an export: CDNUR needs the export type of the original invoice, which the note does not carry",
-        ));
-    }
     let text = |key: &str| {
         c.v.rare
             .extra
@@ -1022,6 +1023,38 @@ fn export_placement(
                 .collect(),
         },
     })
+}
+
+/// A credit note on an export: a CDNUR note of type "exports with payment" or "exports without
+/// payment" (GSTN manual "Creation of Outward Supplies Return in GSTR-1", Table 9B Unregistered,
+/// section 7.4: the Type is B2CL, exports without payment or exports with payment; for an export
+/// type "POS filed will not be shown", section 7.9; read 2026-12-20). The type is that of the
+/// invoice the note corrects, found through the note's reference ([`tie_note`]).
+fn export_note(
+    c: &Ctx<'_>,
+    number: String,
+    value: Paise,
+    with_payment: bool,
+    groups: &[Group],
+) -> Step<Placement> {
+    let nature = ZeroRatedNote {
+        sez: false,
+        with_payment,
+    };
+    go!(tie_note(c.books, c.v, c.pack, nature, None)?);
+    let ur_type = if with_payment {
+        CdnurType::ExportWithPayment
+    } else {
+        CdnurType::ExportWithoutPayment
+    };
+    Ok(Ok(Placement::Cdnur(CdnurNote {
+        ur_type,
+        kind: NoteKind::Credit,
+        num: number,
+        date: c.v.date,
+        value,
+        items: groups.iter().map(|g| g.item(true)).collect(),
+    })))
 }
 
 fn is_inter(heads: TaxHeads) -> bool {
@@ -1167,7 +1200,6 @@ fn shape(is_note: bool, classes: &[LineClass]) -> Result<Shape, Stop> {
             Ok(Shape::Domestic(B2bInvoiceType::Regular))
         }
         [LineClass::Deemed] => Ok(Shape::Domestic(B2bInvoiceType::DeemedExport)),
-        [LineClass::Sez(_)] if is_note => Err(sez_note()),
         [LineClass::Sez(true)] => Ok(Shape::Domestic(B2bInvoiceType::SezWithPayment)),
         [LineClass::Sez(false)] => Ok(Shape::Domestic(B2bInvoiceType::SezWithoutPayment)),
         [LineClass::Export(with_payment)] => Ok(Shape::Export(*with_payment)),
@@ -1175,12 +1207,6 @@ fn shape(is_note: bool, classes: &[LineClass]) -> Result<Shape, Stop> {
             "unsupported: a voucher whose lines belong in different GSTR-1 tables (ordinary, deemed-export, SEZ or export lines together)",
         )),
     }
-}
-
-fn sez_note() -> Stop {
-    needs(
-        "unsupported: a credit note on an SEZ supply: CDNR needs the invoice type of the original invoice, which the note does not carry",
-    )
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1317,6 +1343,19 @@ fn placement(
         return Ok(Ok(Placement::NilOnly));
     }
     let date = c.v.date;
+    let sez_with_payment = match inv.inv_type {
+        B2bInvoiceType::SezWithPayment => Some(true),
+        B2bInvoiceType::SezWithoutPayment => Some(false),
+        B2bInvoiceType::Regular | B2bInvoiceType::DeemedExport => None,
+    };
+    if let (true, Some(with_payment)) = (is_note, sez_with_payment) {
+        // A note on an SEZ supply is a CDNR note of the invoice type of the invoice it corrects.
+        let nature = ZeroRatedNote {
+            sez: true,
+            with_payment,
+        };
+        go!(tie_note(c.books, c.v, c.pack, nature, Some(inv.pos))?);
+    }
     match (recipient, is_note) {
         (Recipient::Registered(ctin), false) => Ok(Ok(Placement::B2b(
             RecipientId::Gstin(ctin.clone()),
@@ -1407,7 +1446,7 @@ fn unregistered_note(c: &Ctx<'_>, inv: Inv, groups: &[Group]) -> Step<Placement>
     if !inv.inter {
         return Ok(Ok(table_7));
     }
-    let original = go!(original_invoice(c));
+    let original = go!(original_invoice(c.books, c.v));
     let number = original
         .number
         .as_deref()
@@ -1454,18 +1493,17 @@ fn unregistered_note(c: &Ctx<'_>, inv: Inv, groups: &[Group]) -> Step<Placement>
 /// The sales invoice a credit note names: a sales voucher of the note's party, not cancelled,
 /// whose number is the note's reference (case and surrounding spaces ignored), dated on the
 /// note's reference date when the note has one.
-fn original_invoice<'a>(c: &Ctx<'a>) -> Result<&'a Voucher, Stop> {
-    let Some(wanted) =
-        c.v.reference
-            .as_deref()
-            .map(str::trim)
-            .filter(|r| !r.is_empty())
+fn original_invoice<'a>(books: &'a Books, note: &Voucher) -> Result<&'a Voucher, Stop> {
+    let Some(wanted) = note
+        .reference
+        .as_deref()
+        .map(str::trim)
+        .filter(|r| !r.is_empty())
     else {
         return Err(needs(
-            "the credit note names no original invoice (its reference is empty): whether it is a CDNUR note or reduces Table 7 depends on that invoice's table",
+            "the credit note names no original invoice (its reference is empty): enter the number of the invoice it corrects as the note's reference, because the GSTR-1 table of the note depends on that invoice",
         ));
     };
-    let books = c.books;
     let found: Vec<&'a Voucher> = books
         .vouchers
         .values()
@@ -1475,17 +1513,17 @@ fn original_invoice<'a>(c: &Ctx<'a>) -> Result<&'a Voucher, Stop> {
                 .voucher_types
                 .get(&o.type_id)
                 .is_some_and(|t| t.base == BaseVoucherKind::Sales)
-                && o.party == c.v.party
+                && o.party == note.party
                 && o.status != VoucherStatus::Cancelled
                 && o.number
                     .as_deref()
                     .is_some_and(|n| n.trim().eq_ignore_ascii_case(wanted))
-                && c.v.reference_date.is_none_or(|d| o.date == d)
+                && note.reference_date.is_none_or(|d| o.date == d)
         })
         .collect();
     match found.as_slice() {
         [one] => Ok(one),
-        [] => Err(needs(match c.v.reference_date {
+        [] => Err(needs(match note.reference_date {
             Some(d) => format!(
                 "the credit note's reference `{wanted}` dated {d} names no sales invoice of this party"
             ),
@@ -1498,6 +1536,127 @@ fn original_invoice<'a>(c: &Ctx<'a>) -> Result<&'a Voucher, Stop> {
             found.len()
         ))),
     }
+}
+
+/// The nature of a supply to an SEZ or an export, which a credit note on it must share.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct ZeroRatedNote {
+    /// A supply to an SEZ unit or developer (Table 6B); otherwise an export (Table 6A).
+    pub(crate) sez: bool,
+    /// With payment of IGST; otherwise under bond or LUT.
+    pub(crate) with_payment: bool,
+}
+
+impl ZeroRatedNote {
+    fn describe(self) -> &'static str {
+        match (self.sez, self.with_payment) {
+            (true, true) => "an SEZ supply with payment of IGST",
+            (true, false) => "an SEZ supply without payment of IGST",
+            (false, true) => "an export with payment of IGST",
+            (false, false) => "an export without payment of IGST",
+        }
+    }
+}
+
+/// The nature and place of supply of an invoice placed in Table 6A or 6B; `None` for any other.
+fn zero_rated_nature(placement: &Placement) -> Option<(ZeroRatedNote, Option<StateCode>)> {
+    match placement {
+        Placement::B2b(_, inv) => match inv.inv_type {
+            B2bInvoiceType::SezWithPayment => Some((
+                ZeroRatedNote {
+                    sez: true,
+                    with_payment: true,
+                },
+                Some(inv.pos),
+            )),
+            B2bInvoiceType::SezWithoutPayment => Some((
+                ZeroRatedNote {
+                    sez: true,
+                    with_payment: false,
+                },
+                Some(inv.pos),
+            )),
+            B2bInvoiceType::Regular | B2bInvoiceType::DeemedExport => None,
+        },
+        Placement::Exp { with_payment, .. } => Some((
+            ZeroRatedNote {
+                sez: false,
+                with_payment: *with_payment,
+            },
+            None,
+        )),
+        Placement::NilOnly
+        | Placement::B2cl(..)
+        | Placement::Cdnr(..)
+        | Placement::Cdnur(..)
+        | Placement::B2cs { .. } => None,
+    }
+}
+
+/// Ties a credit note on an SEZ or export supply to the invoice it corrects (found through the
+/// note's reference). The note takes its with-payment or LUT nature from that invoice: the party
+/// alone does not say it. The invoice must be placed in Table 6A or 6B with the nature the note's
+/// own lines carry, and, for an SEZ note, the same place of supply.
+fn tie_note(
+    books: &Books,
+    note: &Voucher,
+    pack: &RulePack,
+    nature: ZeroRatedNote,
+    pos: Option<StateCode>,
+) -> Step<()> {
+    let original = go!(original_invoice(books, note));
+    let number = original
+        .number
+        .as_deref()
+        .unwrap_or_default()
+        .trim()
+        .to_owned();
+    let part = match judge_outward(books, original, false, pack)? {
+        Ok(part) => part,
+        Err(s) => {
+            return Ok(Err(needs(format!(
+                "the credit note's original invoice `{number}` is not in this return's tables ({}), so the note cannot be placed either",
+                s.reason
+            ))));
+        }
+    };
+    let Some((found, found_pos)) = zero_rated_nature(&part.placement) else {
+        return Ok(Err(needs(format!(
+            "the credit note is on {} but its original invoice `{number}` is not reported in Table 6A or 6B; correct the note's reference or the invoice",
+            nature.describe()
+        ))));
+    };
+    if found != nature {
+        return Ok(Err(needs(format!(
+            "the credit note is on {} but its original invoice `{number}` is {}; a note has the nature of the invoice it corrects, so correct the note's supply option or its reference",
+            nature.describe(),
+            found.describe()
+        ))));
+    }
+    if matches!((pos, found_pos), (Some(a), Some(b)) if a != b) {
+        return Ok(Err(needs(format!(
+            "the credit note's place of supply differs from that of its original invoice `{number}`; a note has its invoice's place of supply"
+        ))));
+    }
+    Ok(Ok(()))
+}
+
+/// Why a credit note on an SEZ or export supply cannot be tied to its invoice; `None` when it
+/// can. GSTR-3B reduces its Table 3.1(b) only by notes that GSTR-1 places.
+pub(crate) fn zero_rated_note_gap(
+    books: &Books,
+    note: &Voucher,
+    pack: &RulePack,
+    nature: ZeroRatedNote,
+) -> Result<Option<String>, GstError> {
+    let pos = if nature.sez {
+        note.place_of_supply
+    } else {
+        None
+    };
+    Ok(tie_note(books, note, pack, nature, pos)?
+        .err()
+        .map(|s| s.reason))
 }
 
 /// A rupee amount from a verified pack entry.

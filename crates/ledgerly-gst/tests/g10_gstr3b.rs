@@ -1059,6 +1059,136 @@ fn the_outward_tax_to_pay_adds_the_tax_paid_on_zero_rated_supplies() {
     );
 }
 
+// ---- round s82: credit notes on SEZ and export supplies reduce 3.1(b) ----
+//
+// Source: the same GSTR-3B help FAQ 6 (read 2026-12-20): 3.1(b) is filled from tables 6A and 6B
+// and the notes of table 9B "pertaining to invoices declared in Table-6A,6B". A note counts only
+// when GSTR-1 places it: its invoice is found through the note's reference and has its nature.
+
+/// The zero-rated books with a GSTIN on the SEZ customer (GSTR-1 reports an SEZ party by it).
+fn note_books(vouchers: Vec<Voucher>) -> Books {
+    let mut b = zero_rated_books(vouchers);
+    if let Some(party) = b
+        .masters
+        .ledgers
+        .get_mut(&SEZ_CUSTOMER)
+        .and_then(|l| l.party.as_mut())
+    {
+        party.gstin = Some(Gstin::parse("24AAACB1111C1ZT").unwrap());
+    }
+    b
+}
+
+/// A credit note of `paise` to `party` under `option`, naming `reference`.
+fn zero_rated_note(
+    id: u64,
+    party: LedgerId,
+    paise: i64,
+    option: &str,
+    reference: Option<&str>,
+) -> Voucher {
+    let mut n = Voucher {
+        party: Some(party),
+        ledger_lines: vec![line(EXPORT_SALES, paise, false)].into(),
+        reference: reference.map(Into::into),
+        ..voucher(
+            id,
+            CREDIT_NOTE_TYPE,
+            VoucherMode::AccountingInvoice,
+            date!(2026 - 01 - 25),
+        )
+    };
+    if party == OVERSEAS_CUSTOMER {
+        n.place_of_supply = None;
+    }
+    n.rare.extra.insert(
+        ledgerly_gst::classify::SUPPLY_OPTION_KEY.to_owned(),
+        option.to_owned(),
+    );
+    n
+}
+
+fn assert_unsupported_with(books: &Books, part: &str) {
+    match run(books, &pack(true), None).unwrap() {
+        Outcome::Unsupported(u) => assert!(u.reason.contains(part), "{}", u.reason),
+        Outcome::Value(w) => panic!("expected Unsupported, got {w:?}"),
+    }
+}
+
+#[test]
+fn a_credit_note_on_an_sez_supply_takes_its_value_and_igst_off_3_1_b() {
+    // provenance: derived — SEZ sale 41 with payment 100,000 paise (IGST 18,000), export 42 under
+    // LUT 100,000 (no IGST); credit note 43 on sale 41 for 40,000 (IGST 18% = 7,200). 3.1(b)
+    // value = 100,000 + 100,000 - 40,000 = 160,000; IGST = 18,000 - 7,200 = 10,800.
+    let w = value(
+        &note_books(vec![
+            zero_rated_sale(41, SEZ_CUSTOMER, "with_payment"),
+            zero_rated_sale(42, OVERSEAS_CUSTOMER, "under_lut"),
+            zero_rated_note(43, SEZ_CUSTOMER, 40_000, "with_payment", Some("41")),
+        ]),
+        None,
+    );
+    assert_eq!(w.zero_rated_value, Paise::new(160_000));
+    assert_eq!(w.zero_rated_tax, amounts(10_800, 0, 0));
+    assert_eq!(
+        w.zero_rated_vouchers,
+        vec![VoucherId(41), VoucherId(42), VoucherId(43)]
+    );
+}
+
+#[test]
+fn a_credit_note_on_an_export_of_an_earlier_period_reduces_this_periods_3_1_b() {
+    // provenance: derived — export 44 with payment is dated 10 Dec 2025 (not in January); SEZ
+    // sale 45 with payment in January: 100,000 (IGST 18,000). Credit note 46 of 25 Jan names
+    // export 44 with its date: 30,000 (IGST 5,400). January's 3.1(b): value 100,000 - 30,000 =
+    // 70,000; IGST 18,000 - 5,400 = 12,600.
+    let mut export = zero_rated_sale(44, OVERSEAS_CUSTOMER, "with_payment");
+    export.date = date!(2025 - 12 - 10);
+    let mut note = zero_rated_note(46, OVERSEAS_CUSTOMER, 30_000, "with_payment", Some("44"));
+    note.reference_date = Some(date!(2025 - 12 - 10));
+    let w = value(
+        &note_books(vec![
+            export,
+            zero_rated_sale(45, SEZ_CUSTOMER, "with_payment"),
+            note,
+        ]),
+        None,
+    );
+    assert_eq!(w.zero_rated_value, Paise::new(70_000));
+    assert_eq!(w.zero_rated_tax, amounts(12_600, 0, 0));
+}
+
+#[test]
+fn credit_notes_that_take_3_1_b_below_zero_are_unsupported() {
+    // provenance: derived — the only 3.1(b) document of January is a note of 30,000 on an export
+    // of December: the net would be -30,000, which the portal shows as zero; the working says so.
+    let mut export = zero_rated_sale(44, OVERSEAS_CUSTOMER, "with_payment");
+    export.date = date!(2025 - 12 - 10);
+    let note = zero_rated_note(46, OVERSEAS_CUSTOMER, 30_000, "with_payment", Some("44"));
+    assert_unsupported_with(&note_books(vec![export, note]), "below zero");
+}
+
+#[test]
+fn a_zero_rated_credit_note_that_gstr_1_cannot_place_is_unsupported() {
+    // provenance: derived — a note with no reference, and one whose nature (under LUT) differs
+    // from its invoice's (with payment), are not placed in GSTR-1, so 3.1(b) does not count them
+    // and the working says so rather than show a figure the return lacks.
+    assert_unsupported_with(
+        &note_books(vec![
+            zero_rated_sale(41, SEZ_CUSTOMER, "with_payment"),
+            zero_rated_note(43, SEZ_CUSTOMER, 40_000, "with_payment", None),
+        ]),
+        "names no original invoice",
+    );
+    assert_unsupported_with(
+        &note_books(vec![
+            zero_rated_sale(41, SEZ_CUSTOMER, "with_payment"),
+            zero_rated_note(43, SEZ_CUSTOMER, 40_000, "under_lut", Some("41")),
+        ]),
+        "an SEZ supply with payment of IGST",
+    );
+}
+
 // ---- table 3.2: inter-State supplies to unregistered, composition and UIN recipients ----------
 
 const UNREGISTERED_MH: LedgerId = LedgerId(30);

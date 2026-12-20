@@ -26,7 +26,9 @@ use ledgerly_core::{MoneyError, Outcome, Paise};
 use ledgerly_gst::gstr1::Bucket;
 
 use crate::gst::{HsnGap, HsnSplit};
-use ledgerly_gst_formats::gstr1::{B2bInvoice, B2clInvoice, CdnrNote, HsnRow, ItemTax, LineItem};
+use ledgerly_gst_formats::gstr1::{
+    B2bInvoice, B2bInvoiceType, B2clInvoice, CdnrNote, CdnurType, HsnRow, ItemTax, LineItem,
+};
 
 use crate::gst::{Gstr1, Gstr1Return};
 
@@ -250,16 +252,36 @@ fn docs_row(r: &Gstr1) -> Gstr1Section {
     row("13", "Documents issued", docs, None, false)
 }
 
+/// Whether the return holds a note that table 3.1(a) would have to net. A note on a supply to an
+/// SEZ or an export reduces table 3.1(b) (GSTR-3B help FAQ 6), not 3.1(a), so it does not count.
+fn has_note_on_3_1_a(r: &Gstr1) -> bool {
+    let registered = r
+        .cdnr
+        .iter()
+        .flat_map(|p| &p.notes)
+        .any(|n| match n.inv_type {
+            B2bInvoiceType::Regular | B2bInvoiceType::DeemedExport => true,
+            B2bInvoiceType::SezWithPayment | B2bInvoiceType::SezWithoutPayment => false,
+        });
+    let unregistered = r.cdnur.iter().any(|n| match n.ur_type {
+        CdnurType::B2cl { .. } => true,
+        CdnurType::ExportWithPayment | CdnurType::ExportWithoutPayment => false,
+    });
+    registered || unregistered
+}
+
 impl Gstr1Return {
     /// Compares the taxable value of tables 4A, 5 and 7 with table 3.1(a) of `working`.
     ///
     /// Table 3.1(a) holds the outward taxable supplies other than zero rated, nil rated and
     /// exempted ones, which GSTR-1 reports in 4A, 5 and 7 (regular invoices). The comparison is
     /// refused (`Unsupported`) where the two forms do not line up by construction: credit and debit
-    /// notes (how 3.1(a) nets them is pending, CGST Act s.34), and SEZ or deemed export invoices
+    /// notes other than those on SEZ and export supplies, which reduce 3.1(b) (how 3.1(a) nets a
+    /// note is pending, CGST Act s.34), and SEZ or deemed export invoices
     /// (zero rated, so 3.1(b) not 3.1(a)). Table 7 is net of credit notes to unregistered
     /// recipients, which leave no trace in the return's other sections; a `working` exists only
-    /// for a period with no credit or debit note, as GSTR-3B refuses any note that touches the
+    /// for a period with no credit or debit note but those on SEZ and export supplies, as GSTR-3B
+    /// refuses any other note that touches the
     /// period (by its voucher or supply date, which covers GSTR-1's time of supply), so a netted
     /// Table 7 never reaches this comparison.
     ///
@@ -270,7 +292,7 @@ impl Gstr1Return {
         working: &ledgerly_gst::gstr3b::Gstr3bWorking,
     ) -> Result<Outcome<TaxableAgreement>, MoneyError> {
         let r = &self.gstr1;
-        if !r.cdnr.is_empty() || !r.cdnur.is_empty() {
+        if has_note_on_3_1_a(r) {
             return Ok(Outcome::unsupported(
                 "comparing GSTR-1 with GSTR-3B table 3.1(a) when the return has credit or debit notes",
                 "how table 3.1(a) nets a note is pending (CGST Act s.34 not yet checked)",
@@ -279,7 +301,7 @@ impl Gstr1Return {
         let mut sum = Sum::default();
         for party in &r.b2b {
             for inv in &party.invoices {
-                if inv.inv_type != ledgerly_gst_formats::gstr1::B2bInvoiceType::Regular {
+                if inv.inv_type != B2bInvoiceType::Regular {
                     return Ok(Outcome::unsupported(
                         "comparing GSTR-1 with GSTR-3B table 3.1(a) when the return has SEZ or deemed export invoices",
                         "those are zero rated, so they belong to table 3.1(b), not 3.1(a)",

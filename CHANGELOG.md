@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Credit notes on SEZ and export supplies in GSTR-1 and GSTR-3B** (round s82): a credit note
+  that names the invoice it corrects (its reference) is now placed with that invoice's nature.
+  A note on a supply to an SEZ unit is a note to a registered recipient of type SEZ with or
+  without payment; a note on an export is a note to an unregistered recipient of type exports
+  with or without payment. Its taxable value and IGST come off the HSN summary, and off table
+  3.1(b) of the GSTR-3B working, which until now refused every credit note. A note with no
+  usable reference, or of another nature than its invoice, is listed with what to enter.
 - **GST details of stock items in the spreadsheet import** (round s81): a stock items template can
   map HSN or SAC, taxability, rate, applicable-from date and reverse charge, so imported items
   can be invoiced with tax at once. A row with a taxability and no date, a taxable row with no
