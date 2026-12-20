@@ -129,7 +129,11 @@ impl PayCard {
                     bank,
                     date,
                 });
-        let again = wanted.is_some() && (wanted != self.asked || self.call.is_stale());
+        // An answer for another month, account or date is never shown or filled from.
+        if wanted != self.asked {
+            self.answer = None;
+        }
+        let again = wanted.is_some() && (self.answer.is_none() || self.call.is_stale());
         if again && !self.call.is_pending() {
             self.asked.clone_from(&wanted);
             if let Some(ask) = wanted {

@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Reverse-charge tax in the books** (round s76): Alt+J on a new journal shows the month's
+  reverse-charge tax and fills the entry that raises it with its input credit; Ctrl+F on a new
+  payment shows what is still due and fills its payment. A month is not raised or paid twice.
 - **Purchases from suppliers who charge no GST** (round s75): a bill from a composition dealer or an
   unregistered shop is saved without tax, the screen says why, and GSTR-3B gives no credit for it
   and shows the composition dealer's value in table 5. A bill that may be under reverse charge is

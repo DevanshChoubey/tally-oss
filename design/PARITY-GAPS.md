@@ -331,12 +331,19 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   empty supply date is not filled in: the screen shows the engine's refusal ("set the supply date:
   under reverse charge it follows s.12(3) and s.13(3) and cannot be taken from the voucher date")
   and Save is off. Never a wrong number outranks matching the screen.
-- **FIX** the liability journal and its payment: the product raises the reverse-charge tax
-  with a Journal voucher's Stat Adjustment (Alt+J, "Increase in Tax Liability & Input Tax Credit")
-  and pays it with a Payment voucher (page above). Neither adjustment is offered on the journal
-  screen; 3B reads the tax owed straight from the marked purchases.
-  Round s32 audit: the product documents the Stat Adjustment journal and the payment (page above):
-  our own feature, not a missing source; it waits for a round.
+- Built in s76: the liability journal and its payment. A new Journal offers the Stat Adjustment
+  (Alt+J, "Increase in Tax Liability & Input Tax Credit"): the card shows the month's tax in 3.1(d),
+  what is already raised and what is left, and fills a journal that debits and credits each tax
+  ledger (page above, and
+  help.tallysolutions.com/india-gst-inward-supply-from-unregistered-dealers-rcm-tally/, both read
+  2026-12-20). A new Payment offers the Stat Payment (Ctrl+F) for a return month that starts as the
+  month before the date (help.tallysolutions.com/tally-prime/india-gst/tax-payment, read
+  2026-12-20) and fills the tax still due. Both are marked with their return month, so a month is
+  not raised or paid twice; 3B still reads the tax owed from the purchases.
+- **NOT BUILT** the liability journal of a month whose reverse-charge credit is partly blocked: the
+  pages read give no ledger or side for the blocked part, so the card refuses the month and says so.
+- **FIX** the liability journal when a head has several tax ledgers (separate input and output
+  ledgers): the card refuses instead of asking which ledger takes each side.
 - **NOT BUILT** a dated history of the item's or ledger's reverse-charge flag (whether the
   product dates it, as it dates GST rate details, was not read): a change applies to every
   purchase entered after it, and a saved purchase keeps the mark it was saved with.
@@ -724,8 +731,7 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   full 2026-11-28) names the tabs without the mapping, and gives Table 14's two tabs (s.52 TCS and
   s.9(5)). The GSTR-1 JSON keys are still not checked against a GSTN offline-tool sample (see
   `ledgerly-gst-formats` gstr1.rs).
-  Round s32 audit: a UIN field on the party and the other cases are our own feature, not a missing
-  source; it waits for a round.
+  The UIN field on the party was built in s74; the other cases wait for a round.
 - **DELIBERATE** GSTR-9 is worked out for tables 4, 5 and 17 only, in the engine
   (`ledgerly_gst::gstr9`), the API (`Api::gstr9`) and the CLI (`ledgerly export gstr9`), with no
   screen. Sources, all read 2026-11-29 from cbic-gst.gov.in: FORM GSTR-9 in Notification
