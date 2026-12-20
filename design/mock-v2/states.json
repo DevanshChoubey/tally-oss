@@ -760,7 +760,7 @@
    "kind": "happy",
    "hash": "screen=sales-invoice&state=tax-ledgers-chosen",
    "title": "Sales invoice, tax ledgers chosen",
-   "description": "The same sale with Output CGST and Output SGST chosen: the tax of each head is the engine's 900.00, whichever ledger is chosen, and Save is open."
+   "description": "The same sale with Output CGST and Output SGST chosen: the tax of each head is the engine's 4,500.00, whichever ledger is chosen, and Save is open."
   },
   {
    "id": "sales-invoice.alter-tcs",

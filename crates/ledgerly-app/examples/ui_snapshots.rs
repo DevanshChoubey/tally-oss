@@ -813,6 +813,9 @@ enum Fixture {
     /// The TCS variant of the TDS sample with the buyer Mula Scrap Traders in the United Arab
     /// Emirates: the mock's `tds.tcs-role-abroad`.
     TdsTcsAbroad,
+    /// The TCS variant of the TDS sample with an Input CGST and an Input SGST beside its Output
+    /// ones: the mock's `sales-invoice.tax-ledgers`, where each head asks for its ledger.
+    TaxLedgers,
     /// The TDS sample with Deccan Civil Contractors outside India
     /// ([`ledgerly_sample::tds::create_tds_abroad`]): the mock's `journal.tds-abroad`.
     TdsAbroad,
@@ -1093,6 +1096,31 @@ impl Fixture {
                 run(&mut api, Command::AlterLedger(buyer));
                 Some(api)
             }
+            Fixture::TaxLedgers => {
+                let path = dir.join("snapshot-tax-ledgers.ledgerly");
+                let _removed = std::fs::remove_file(&path);
+                let mut api =
+                    ledgerly_sample::tds::create_tds_with_tcs(&path, sample_clock()).unwrap();
+                let ledgerly_core::Outcome::Value(books) = api.books().unwrap() else {
+                    panic!("the sample's books are not readable");
+                };
+                for (id, from, name) in [
+                    (901, "Output CGST", "Input CGST"),
+                    (902, "Output SGST", "Input SGST"),
+                ] {
+                    let mut ledger = books
+                        .masters
+                        .ledgers
+                        .values()
+                        .find(|l| l.name == from)
+                        .cloned()
+                        .unwrap();
+                    ledger.id = ledgerly_core::LedgerId(id);
+                    name.clone_into(&mut ledger.name);
+                    run(&mut api, Command::CreateLedger(ledger));
+                }
+                Some(api)
+            }
             Fixture::Payroll => Some(payroll_file(dir, true)),
             Fixture::PayrollFiled => Some(payroll_filed_file(dir)),
             Fixture::PayrollNotSet => Some(payroll_file(dir, false)),
@@ -1289,6 +1317,7 @@ impl Fixture {
                     | Fixture::TdsNotEnabled
                     | Fixture::TdsTcs
                     | Fixture::TdsTcsAbroad
+                    | Fixture::TaxLedgers
                     | Fixture::TdsAbroad
                     | Fixture::TdsAbroadReturn
                     | Fixture::TdsAbroad27q
@@ -1468,6 +1497,7 @@ impl Fixture {
             | Fixture::TdsNotEnabled
             | Fixture::TdsTcs
             | Fixture::TdsTcsAbroad
+            | Fixture::TaxLedgers
             | Fixture::TdsAbroad
             | Fixture::TdsAbroadReturn
             | Fixture::TdsAbroad27q
@@ -10649,6 +10679,22 @@ fn light_shots() -> Vec<Shot> {
             .press(&[(Key::T, Modifiers::ALT)])
             .wait(60)
             .expect("Journal", None),
+        // s77: the mock's `sales-invoice.tax-ledgers`: a company with an Input and an Output
+        // ledger for CGST and SGST. The accounting invoice for Mula Scrap Traders asks which
+        // ledger takes each head and Save waits. The chosen state
+        // (`sales-invoice.tax-ledgers-chosen`) needs a click on each choice and has no entry yet.
+        shot("sales-invoice.tax-ledgers", &[(Key::F8, NONE)])
+            .on(Fixture::TaxLedgers)
+            .type_text("Mula Scrap")
+            .press(&[(Key::Enter, NONE)])
+            .type_text("27")
+            .press(&[(Key::Enter, NONE), (Key::Enter, NONE)])
+            .type_text("Scrap sales")
+            .press(&[(Key::Enter, NONE)])
+            .type_text("50000")
+            .press(&[(Key::Enter, NONE), (Key::Enter, NONE)])
+            .wait(60)
+            .expect("Sales invoice", None),
         // s27: the mock's `sales-invoice.tcs`: F8 in the TCS variant of the TDS sample opens an
         // accounting invoice; Mula Scrap Traders buys scrap for 50,000.00 and Alt+T shows the
         // engine's TCS working.
