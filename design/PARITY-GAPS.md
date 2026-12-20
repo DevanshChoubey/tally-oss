@@ -1625,7 +1625,7 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   `s58-seen-failing/`): `rp5_ledger.rs::monthly_group_ledgers_repeat_opening_debit_credit_and_closing_per_month`,
   `::monthly_group_ledgers_chain_and_agree_with_the_single_report`,
   `ledgerly-api/tests/s58_group_ledgers_columns.rs`.
-- **PARTLY FIXED (round s108, not built or tested locally; engine and API only, no screen yet)**
+- **FIXED (round s108, not built or tested locally; screens, mock and Hindi added in the second part)**
   group companies and the Auto Column choice Member Companies on the Trial Balance, the Balance
   Sheet and the Profit & Loss A/c (`ledgerly_reports::members`, `ledgerly_api::GroupCompany`).
   Sources, read 2026-12-21: the group company page
@@ -1651,9 +1651,23 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   need of the upgrade on open or under security control (a group cannot sign in) refuses the report
   naming it. The Profit & Loss A/c's two totals are worked from the members' totals when one makes
   a profit and another a loss. Print of a group report is refused in words; export is CSV and
-  XLSX. NOT DONE: the screens (create, alter, delete and open from the company picker, the three
-  reports, Alt+N), their mock states and captures, Hindi, and the key-driven screen tests.
-  Tests: `ledgerly-reports/tests/s108_members.rs`, `ledgerly-api/tests/s108_group_company.rs`.
+  XLSX. Screens (second part): the cold-start company picker lists the group files
+  (`*.ledgerly-group`) of the data folder `~/Documents/Ledgerly` under the companies, marked
+  "Group company" with the members named; Ctrl+Shift+N creates (name, start date typed
+  DD-MM-YYYY, members marked from the listed companies), Ctrl+Enter alters, Alt+D asks and deletes
+  (the question says only the group file goes and the members are not touched), Enter opens. The
+  three reports run on a file job through `GroupCompany::report`; keys 1, 2, 3 choose the report,
+  Alt+N lists None and Member Companies, Ctrl+E and Ctrl+Shift+E export, Ctrl+P is refused in
+  words. A group open has no company open, so the shell answers voucher, master and return keys in
+  words ("needs a company"). Mock: `start.groups`, `start.group-delete-ask` and the `group.*`
+  states with Hindi twins. NOT DONE or not verified: the F3 switch lists companies only (a group
+  is not a company to switch to); the period is the group's first financial year and cannot be
+  changed on screen; the refusals of the group's checks (fewer than two, same name, start before
+  books) and of a member are the API's English sentences, not translated; the sides (Dr, Cr)
+  and column wording in the mock are the engine's by construction but were not compared with an
+  app capture; nothing was built, run or captured from the app.
+  Tests: `ledgerly-reports/tests/s108_members.rs`, `ledgerly-api/tests/s108_group_company.rs`,
+  `ledgerly-app/tests/s108_group_list.rs`, `ledgerly-app/tests/s108_group_screens.rs`.
 - **FIX** in the engine, filters and other scenarios than Actual: each is Unsupported with its
   reason.
 - **FIXED (round s101, not built or tested locally)** the Auto Column choice Stock Valuation Methods

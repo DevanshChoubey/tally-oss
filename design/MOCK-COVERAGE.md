@@ -227,12 +227,20 @@ the round's tests; their app captures and COMPARE scores are not taken yet (see 
 
 ## Round s108 (2026-12-21): group companies
 
-Engine and API only; no screen and no mock state yet, so nothing here is covered.
+Mock first, then the app (written, not built or run); captured in light, dark and high contrast, each
+with a Hindi twin (`hi.` prefix).
 
 | App screen or state | Mock state | Status |
 |---|---|---|
-| Company picker: create, alter, delete and open a group company | (none yet) | not built |
-| Trial Balance, Balance Sheet and Profit & Loss A/c of the group, Alt+N Member Companies, the note that balances between members are not removed, a refusal naming a member | (none yet) | not built |
+| Company picker with a group company beside the companies | start.groups | covered in the mock; screen written (round s108), not run |
+| Delete a group company: only the group file goes, members untouched | start.group-delete-ask | same |
+| Create group company: empty, and the refusals (one member, two members of one name, start before a member's books) | group.create, group.create-one, group.create-same-name, group.create-early | same |
+| Alter group company, and the refusal to go below two | group.alter, group.alter-two | same |
+| The group's Trial Balance, Balance Sheet and Profit & Loss A/c with the note that balances between members are not removed | group.trial-balance, group.balance-sheet, group.profit-loss | same |
+| Alt+N listing None and Member Companies | group.auto-column, group.auto-column-member | same |
+| The Member Companies columns of the three reports | group.trial-balance-by-member, group.balance-sheet-by-member, group.profit-loss-by-member | same |
+| A member that cannot be opened, named | group.member-refused | same |
+| Print refused in words; export written | group.print-refused, group.exported | same |
 
 ## Round s107 (2026-12-21): the e-invoice of a debit note on a customer
 

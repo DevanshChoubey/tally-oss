@@ -9,14 +9,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- **Group companies, engine and API** (round s108, not built or tested locally; no screen yet): a
-  group of two or more member companies and a start date, kept in a file of its own; its Trial
+- **Group companies** (round s108, not built or tested locally): a group of two or more member
+  companies and a start date, kept in a file of its own beside the company files; its Trial
   Balance, Balance Sheet and Profit & Loss A/c are the sum of the members' own reports for the same
-  dates, and with a column for each member and the total (Auto Column, Member Companies) they
-  equal each member's report row for row. Members are opened for reading only at every report; a
-  member that is missing, password-protected, newer, damaged or under security control refuses the
-  report and is named. Balances between members are not removed, and the report says so. Export to
-  CSV and XLSX carries the member columns; print is refused in words. The screens are not built yet.
+  dates, and with a column for each member and the total (Alt+N, Member Companies) they equal each
+  member's report row for row. The company picker lists the groups, and creates (Ctrl+Shift+N),
+  alters (Ctrl+Enter), deletes (Alt+D, members untouched) and opens them; the reports are added up
+  off the screen's thread, export to CSV and Excel, and print is refused in words. Members are
+  opened for reading only at every report; a member that is missing, password-protected, newer,
+  damaged or under security control refuses the report and is named. Balances between members are
+  not removed, and the report says so. Mock states in English and Hindi.
 - **E-invoice for a debit note raised on a customer** (round s107, not built or tested locally):
   the saved note maps to the IRP's JSON with document type DBN, the invoice it raises as the
   preceding document and positive amounts; a price rise of a service is written with no quantity
