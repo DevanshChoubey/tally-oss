@@ -461,6 +461,36 @@ fn altering_a_marked_purchase_keeps_the_mark_and_the_reason() {
 
 // ---- item invoices ---------------------------------------------------------------------------
 
+/// The item "Widget", HSN 8471 at 18%.
+fn widget() -> StockItem {
+    StockItem {
+        ineligible_itc: None,
+        id: StockItemId(1),
+        name: "Widget".to_owned(),
+        aliases: Vec::new(),
+        group: None,
+        unit: UnitId(1),
+        alt_unit: None,
+        hsn: Some(Hsn::parse("8471").unwrap()),
+        gst_history: vec![GstHistory {
+            effective_from: date!(2025 - 09 - 22),
+            taxability: Taxability::Taxable,
+            rate_percent: Some(Rate(Decimal::from(18))),
+        }],
+        valuation: ValuationMethod::AverageCost,
+        batches_enabled: false,
+        track_mfg_date: false,
+        use_expiry_dates: false,
+        reverse_charge: false,
+        opening: Vec::new(),
+        standard_costs: Vec::new(),
+        tally: None,
+        prices: Vec::new(),
+        standard_prices: Vec::new(),
+        boms: Vec::new(),
+    }
+}
+
 /// The company of `setup` with inventory, a unit, the item "Widget" (HSN 8471, 18%), the supplier
 /// "Patil Services" (Maharashtra 27) and two purchase ledgers, "Purchases A" (marked `master` for
 /// input credit) and "Purchases B" (not marked), both SAC 8471 taxable at 18%.
@@ -522,33 +552,7 @@ fn item_setup(name: &str, master: Option<bool>) -> (Api, Books) {
     };
     let made = api.execute(Command::CreateUnit(unit));
     assert!(matches!(made, Ok(Outcome::Value(_))), "{made:?}");
-    let widget = StockItem {
-        ineligible_itc: None,
-        id: StockItemId(1),
-        name: "Widget".to_owned(),
-        aliases: Vec::new(),
-        group: None,
-        unit: UnitId(1),
-        alt_unit: None,
-        hsn: Some(Hsn::parse("8471").unwrap()),
-        gst_history: vec![GstHistory {
-            effective_from: date!(2025 - 09 - 22),
-            taxability: Taxability::Taxable,
-            rate_percent: Some(Rate(Decimal::from(18))),
-        }],
-        valuation: ValuationMethod::AverageCost,
-        batches_enabled: false,
-        track_mfg_date: false,
-        use_expiry_dates: false,
-        reverse_charge: false,
-        opening: Vec::new(),
-        standard_costs: Vec::new(),
-        tally: None,
-        prices: Vec::new(),
-        standard_prices: Vec::new(),
-        boms: Vec::new(),
-    };
-    let made = api.execute(Command::CreateStockItem(widget));
+    let made = api.execute(Command::CreateStockItem(widget()));
     assert!(matches!(made, Ok(Outcome::Value(_))), "{made:?}");
     let Ok(Outcome::Value(books)) = api.books() else {
         panic!("the books did not load");
@@ -556,7 +560,7 @@ fn item_setup(name: &str, master: Option<bool>) -> (Api, Books) {
     (api, books)
 }
 
-/// Patil Services' bill, place 29 (the company's State, so the supply from 27 is inter-State),
+/// Patil Services' bill, place 29 (not the supplier's State 27, so the supply is inter-State),
 /// through `purchases`, 10 Widgets at 1,000.00; then `steps` presses of Alt+I on the blank
 /// second item row. Leaves the keyboard on that row.
 fn fill_items(s: &mut ItemInvoiceScreen, books: &Books, purchases: &str, steps: usize) {

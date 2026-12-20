@@ -465,6 +465,15 @@ pub struct OrderPick {
     pub items: Vec<ledgerly_core::StockItemId>,
 }
 
+/// What [`InvoiceDraft`] puts in a voucher: its mode, ledger lines, stock lines and the amounts
+/// in a foreign currency.
+type EntryLines = (
+    VoucherMode,
+    Vec<LedgerLine>,
+    Vec<InventoryLine>,
+    Vec<LineForex>,
+);
+
 impl InvoiceDraft {
     /// An empty item invoice of `kind` dated `date_text`, with one blank line.
     #[must_use]
@@ -783,6 +792,37 @@ impl InvoiceDraft {
         }
     }
 
+    /// The voucher's mode with its ledger lines, stock lines and foreign currency amounts, for the
+    /// mode the invoice is entered in.
+    fn entry_lines(&self, masters: &Masters, lenient: bool) -> Result<EntryLines, InvoiceError> {
+        Ok(match self.mode {
+            InvoiceMode::Item => {
+                let account = self.account.ok_or(InvoiceError::Missing {
+                    field: self.kind.account_label(),
+                })?;
+                let (lines, forex) = self.inventory_lines(masters, account, lenient)?;
+                (
+                    VoucherMode::ItemInvoice,
+                    self.item_mark_lines(account),
+                    lines,
+                    forex,
+                )
+            }
+            InvoiceMode::Accounting => (
+                VoucherMode::AccountingInvoice,
+                self.particular_lines(masters, lenient)?,
+                Vec::new(),
+                Vec::new(),
+            ),
+            InvoiceMode::AsVoucher => (
+                VoucherMode::AsVoucher,
+                self.particular_lines(masters, lenient)?,
+                Vec::new(),
+                Vec::new(),
+            ),
+        })
+    }
+
     fn build(
         &self,
         masters: &Masters,
@@ -813,32 +853,7 @@ impl InvoiceDraft {
                 BTreeMap::new()
             }
         };
-        let (mode, ledger_lines, inventory_lines, forex) = match self.mode {
-            InvoiceMode::Item => {
-                let account = self.account.ok_or(InvoiceError::Missing {
-                    field: self.kind.account_label(),
-                })?;
-                let (lines, forex) = self.inventory_lines(masters, account, lenient)?;
-                (
-                    VoucherMode::ItemInvoice,
-                    self.item_mark_lines(account),
-                    lines,
-                    forex,
-                )
-            }
-            InvoiceMode::Accounting => (
-                VoucherMode::AccountingInvoice,
-                self.particular_lines(masters, lenient)?,
-                Vec::new(),
-                Vec::new(),
-            ),
-            InvoiceMode::AsVoucher => (
-                VoucherMode::AsVoucher,
-                self.particular_lines(masters, lenient)?,
-                Vec::new(),
-                Vec::new(),
-            ),
-        };
+        let (mode, ledger_lines, inventory_lines, forex) = self.entry_lines(masters, lenient)?;
         // The supply date is the engine's to check: an empty one goes through, and the engine
         // refuses the purchase with its own reason.
         let reverse_charge = self.is_reverse_charge(masters);
