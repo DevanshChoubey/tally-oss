@@ -633,15 +633,24 @@ impl ReportViewScreen {
         match answer {
             Err(e) => self.fail(e.to_string()),
             Ok(Outcome::Unsupported(u)) => self.fail(unsupported_text(&u)),
-            Ok(Outcome::Value(report)) => match report.check_shape() {
+            Ok(Outcome::Value(mut report)) => match report.check_shape() {
                 Ok(()) => {
                     // The report, its highest and lowest balance and the lines drawn from them
                     // are replaced together, from one answer (round s57).
                     self.extremes = extremes.map(|x| (params.period, x));
+                    let by_method = params.columns == ledgerly_api::ColumnSpec::ValuationMethods;
                     if let Some(run) = self.worker.as_mut() {
                         run.engine = params;
                     }
-                    let lines = lines.or_else(|| self.ledger_lines(&report));
+                    let mut lines = lines.or_else(|| self.ledger_lines(&report));
+                    // Round s101: the headings of the valuation columns come in English from
+                    // the engine and are put in the screen's language here.
+                    if by_method {
+                        auto_column::translate_headings(&mut report);
+                        if let Some(lines) = lines.as_mut() {
+                            auto_column::translate_headings(lines);
+                        }
+                    }
                     self.replace_report(report, lines);
                 }
                 Err(e) => self.fail(e.to_string()),
@@ -1153,6 +1162,19 @@ impl ReportViewScreen {
             Look::Mock(mock::Mock::ProfitLoss | mock::Mock::Trial) | Look::BalanceSheet
         ) || self.group_of_drill().is_some()
             || self.ledger_summary()
+    }
+
+    /// Whether Alt+N offers Stock Valuation Methods (round s101): on the Profit & Loss A/c and the
+    /// Balance Sheet themselves, not on a drill from them, of a company with stock items to value
+    /// (`ledgerly_api::valuation_columns_offered`: not one that enters its stock by hand).
+    pub(super) fn valuation_columns_offered(&self, books: Option<&ledgerly_model::Books>) -> bool {
+        let on_report = self.worker.as_ref().is_some_and(|run| {
+            matches!(
+                run.engine.kind,
+                ReportKind::ProfitAndLoss | ReportKind::BalanceSheet
+            )
+        });
+        on_report && books.is_some_and(ledgerly_api::valuation_columns_offered)
     }
 
     /// The group of a group summary or group ledgers report (a group's drill), whose Auto Column
@@ -2144,7 +2166,7 @@ fn breakup_periods(params: &ReportParams) -> Option<Result<Vec<ledgerly_core::Pe
             let wanted = ledgerly_api::day_periods(params.period).ok()?;
             (*days == wanted).then_some(Ok(wanted))
         }
-        ledgerly_api::ColumnSpec::Single => None,
+        ledgerly_api::ColumnSpec::Single | ledgerly_api::ColumnSpec::ValuationMethods => None,
     }
 }
 
@@ -2168,7 +2190,7 @@ pub(super) fn ledger_layout(params: &ReportParams) -> Option<LedgerLayout> {
     }
     match &params.columns {
         ledgerly_api::ColumnSpec::Monthly => Some(LedgerLayout::Monthly),
-        ledgerly_api::ColumnSpec::Single => None,
+        ledgerly_api::ColumnSpec::Single | ledgerly_api::ColumnSpec::ValuationMethods => None,
         ledgerly_api::ColumnSpec::Comparative(periods) => {
             // The engine takes days first, so a one-day period reads as days.
             if ledgerly_api::day_periods(params.period).is_ok_and(|days| *periods == days) {
@@ -2377,7 +2399,8 @@ impl Screen for ReportViewScreen {
                     auto_column::AutoColumns::None => sub,
                     other @ (auto_column::AutoColumns::Daily
                     | auto_column::AutoColumns::Monthly
-                    | auto_column::AutoColumns::Quarterly) => {
+                    | auto_column::AutoColumns::Quarterly
+                    | auto_column::AutoColumns::ValuationMethods) => {
                         format!("{sub} · {}", crate::i18n::lit(other.label()))
                     }
                 })
@@ -2397,7 +2420,8 @@ impl Screen for ReportViewScreen {
                     auto_column::AutoColumns::None => sub,
                     other @ (auto_column::AutoColumns::Daily
                     | auto_column::AutoColumns::Monthly
-                    | auto_column::AutoColumns::Quarterly) => {
+                    | auto_column::AutoColumns::Quarterly
+                    | auto_column::AutoColumns::ValuationMethods) => {
                         format!("{sub} · {}", crate::i18n::lit(other.label()))
                     }
                 })
@@ -2413,7 +2437,8 @@ impl Screen for ReportViewScreen {
                     auto_column::AutoColumns::None => sub,
                     other @ (auto_column::AutoColumns::Daily
                     | auto_column::AutoColumns::Monthly
-                    | auto_column::AutoColumns::Quarterly) => {
+                    | auto_column::AutoColumns::Quarterly
+                    | auto_column::AutoColumns::ValuationMethods) => {
                         format!("{sub} · {}", crate::i18n::lit(other.label()))
                     }
                 })
@@ -2527,7 +2552,8 @@ impl Screen for ReportViewScreen {
         self.poll_export();
         self.follow_side(ctx);
         self.types.open(ctx.books.as_ref());
-        self.auto_column.open(self.ledger_summary());
+        let valuation = self.valuation_columns_offered(ctx.books.as_ref());
+        self.auto_column.open(self.ledger_summary(), valuation);
         self.configure.open(self.config_option());
         let mut action = ScreenAction::Stay;
         // Ctrl+Enter alters the ledger (index.html:1620) when the cursor is not on a voucher;

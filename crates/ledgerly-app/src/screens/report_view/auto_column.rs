@@ -8,9 +8,13 @@
 //! on the columns shown now.
 
 use egui::Ui;
-use ledgerly_api::{ColumnSpec, ReportKind};
+use ledgerly_api::{
+    ColumnSpec, ReportKind, VALUATION_CURRENT_LABEL, VALUATION_METHODS, valuation_method_label,
+};
 use ledgerly_core::{FinancialYear, GroupId, Period};
+use ledgerly_model::ValuationMethod;
 
+use super::model::ViewReport;
 use super::{ReportViewScreen, pending_report};
 use crate::i18n;
 use crate::ui::pick::{PickOption, pick};
@@ -31,6 +35,10 @@ pub enum AutoColumns {
     Monthly,
     /// A column for each quarter of the financial year.
     Quarterly,
+    /// A column for the report as it stands, then one for each stock valuation method (round
+    /// s101): offered on the Profit & Loss A/c and the Balance Sheet of a company that values
+    /// stock items.
+    ValuationMethods,
 }
 
 impl AutoColumns {
@@ -42,6 +50,7 @@ impl AutoColumns {
             AutoColumns::Daily => "Daily",
             AutoColumns::Monthly => "Monthly",
             AutoColumns::Quarterly => "Quarterly",
+            AutoColumns::ValuationMethods => "Stock Valuation Methods",
         }
     }
 
@@ -61,6 +70,7 @@ impl AutoColumns {
                 .map_err(|e| e.to_string())
                 .and_then(|fy| ledgerly_api::quarter_periods(period, fy).map_err(|e| e.to_string()))
                 .map(ColumnSpec::Comparative),
+            AutoColumns::ValuationMethods => Ok(ColumnSpec::ValuationMethods),
         }
     }
 }
@@ -94,12 +104,25 @@ impl AutoColumn {
     /// list is None (the months) and Quarterly, the one choice the Cash/Bank Book page names
     /// (<https://help.tallysolutions.com/cash-bank-book-tally/>, read 2026-12-08: "Press Alt+N
     /// (Auto Column) and select Quarterly").
-    pub(super) fn open(&mut self, ledger: bool) {
+    ///
+    /// `valuation` adds Stock Valuation Methods, last in the list (round s101: the Balance Sheet
+    /// page, <https://help.tallysolutions.com/balance-sheet-tally/>, read 2026-12-20: "Select
+    /// Stock Valuation Methods in the Auto Column field"). The list is the product's, whose
+    /// order the page does not give.
+    pub(super) fn open(&mut self, ledger: bool, valuation: bool) {
         if !std::mem::take(&mut self.wanted) {
             return;
         }
         let choices: &[AutoColumns] = if ledger {
             &[AutoColumns::None, AutoColumns::Quarterly]
+        } else if valuation {
+            &[
+                AutoColumns::None,
+                AutoColumns::Daily,
+                AutoColumns::Monthly,
+                AutoColumns::Quarterly,
+                AutoColumns::ValuationMethods,
+            ]
         } else {
             &[
                 AutoColumns::None,
@@ -178,14 +201,17 @@ impl ReportViewScreen {
         );
         let spec = match columns {
             AutoColumns::None if ledger => Ok(ColumnSpec::Monthly),
-            AutoColumns::Daily | AutoColumns::Monthly if ledger => Err(format!(
-                "a ledger's summary has no {} columns",
-                columns.label()
-            )),
+            AutoColumns::Daily | AutoColumns::Monthly | AutoColumns::ValuationMethods if ledger => {
+                Err(format!(
+                    "a ledger's summary has no {} columns",
+                    columns.label()
+                ))
+            }
             AutoColumns::None
             | AutoColumns::Daily
             | AutoColumns::Monthly
-            | AutoColumns::Quarterly => columns.spec(run.engine.period),
+            | AutoColumns::Quarterly
+            | AutoColumns::ValuationMethods => columns.spec(run.engine.period),
         };
         match spec {
             Ok(spec) => run.engine.columns = spec,
@@ -224,6 +250,40 @@ impl ReportViewScreen {
     pub(super) fn draw_auto_column(&mut self, ui: &mut Ui) {
         if let Some(columns) = self.auto_column.draw(ui) {
             self.set_auto_columns(columns);
+        }
+    }
+}
+
+/// The key of the heading of `method`'s column in the language files.
+fn heading_key(method: ValuationMethod) -> &'static str {
+    match method {
+        ValuationMethod::AverageCost => "lit.valuation_average_cost",
+        ValuationMethod::Fifo => "lit.valuation_fifo",
+        ValuationMethod::LastPurchaseCost => "lit.valuation_last_purchase_cost",
+        ValuationMethod::StandardCost => "lit.valuation_standard_cost",
+    }
+}
+
+/// Puts the headings of a report's stock valuation columns in the language of the screen (round
+/// s101). The engine words each heading in English, alone (Profit & Loss A/c) or with the side
+/// after it (Balance Sheet, "FIFO Liabilities"), so only the method's own words are replaced.
+pub(super) fn translate_headings(report: &mut ViewReport) {
+    let mut names: Vec<(&str, String)> =
+        vec![(VALUATION_CURRENT_LABEL, i18n::t("lit.valuation_current"))];
+    names.extend(
+        VALUATION_METHODS
+            .into_iter()
+            .map(|method| (valuation_method_label(method), i18n::t(heading_key(method)))),
+    );
+    for column in &mut report.columns {
+        let renamed = names.iter().find_map(|(english, shown)| {
+            column
+                .strip_prefix(*english)
+                .filter(|rest| rest.is_empty() || rest.starts_with(' '))
+                .map(|rest| format!("{shown}{rest}"))
+        });
+        if let Some(renamed) = renamed {
+            *column = renamed;
         }
     }
 }

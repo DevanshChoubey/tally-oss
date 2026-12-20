@@ -88,6 +88,14 @@ pub fn headers(period: Period) -> Vec<ColumnHeader> {
         .collect()
 }
 
+/// Whether the Stock Valuation Methods columns can be had for `books`: false for a company that
+/// enters its closing stock by hand or has no stock items, which [`profit_loss_by_method`] and
+/// [`balance_sheet_by_method`] refuse.
+#[must_use]
+pub fn offered(books: &Books) -> bool {
+    without_items_to_value::<Report>(books).is_none()
+}
+
 /// The refusal of a report that has no columns of valuation methods but was asked for them.
 pub(crate) fn not_here<T>() -> Outcome<T> {
     Outcome::unsupported(
