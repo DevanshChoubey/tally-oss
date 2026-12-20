@@ -15,6 +15,7 @@ pub mod export;
 mod figures;
 pub mod forex;
 pub mod funds_flow;
+mod hand_stock;
 pub mod ledger;
 mod model;
 pub mod outstanding;
