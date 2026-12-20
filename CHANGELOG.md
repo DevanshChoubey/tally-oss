@@ -570,6 +570,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **A spreadsheet heading in capitals** such as `HSN` or `GST` typed as a column was read as a
+  column letter far to the right, so its values came in blank without a word. The heading is now
+  the column. Three capital letters that are no heading, and capitals that name two columns, are
+  refused.
 - **A 2B record under reverse charge takes no IMS action** (round s66). Reverse-charge records are
   not part of IMS, but the 2B and IMS tab offered Accept, Reject and Pending on one and counted it
   as having no action, on the tab and on Home. The row is now compared with the books as before,

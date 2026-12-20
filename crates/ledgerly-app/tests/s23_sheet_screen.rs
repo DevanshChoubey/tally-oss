@@ -551,12 +551,15 @@ fn an_item_template_with_gst_columns_survives_load_and_save() {
     );
 }
 
+/// A row of the preview: its sheet row, its cells and why it would not go in.
+type PreviewRow = (u32, Vec<String>, Option<String>);
+
 fn preview_of(
     app: &mut AppCtx,
     kind: SheetKind,
     file: &Path,
     columns: &[&str],
-) -> (Vec<String>, Vec<(u32, Vec<String>, Option<String>)>) {
+) -> (Vec<String>, Vec<PreviewRow>) {
     let mut screen = SheetImportScreen::default();
     settle(&mut screen, app);
     screen.fill(kind, "Template", file.to_str().unwrap(), columns);

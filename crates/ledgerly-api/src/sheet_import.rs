@@ -170,7 +170,8 @@ pub enum SheetColumn {
     /// The column whose cell in the header row holds this text (case and runs of white space
     /// ignored).
     Header(String),
-    /// A column letter, `A` for the first.
+    /// A column letter, `A` for the first; or, when the header row has a column of that name, its
+    /// heading (`HSN`, `GST`).
     Letter(String),
 }
 
@@ -804,32 +805,66 @@ fn letter_index(letters: &str) -> Option<usize> {
     n.checked_sub(1)
 }
 
-/// Resolves a column to its 0-based index.
+/// Resolves a column to its 0-based index. Capital letters may be a column letter or a heading
+/// such as `HSN` or `GST` ([`letter_or_heading`]).
 fn resolve(path: &Path, header: &[Cell], column: &SheetColumn) -> Result<usize, ApiError> {
     match column {
-        SheetColumn::Letter(l) => {
-            letter_index(l).ok_or_else(|| file_error(path, format!("'{l}' is not a column letter")))
-        }
-        SheetColumn::Header(h) => {
-            let want = normalise(h);
-            let found: Vec<usize> = header
-                .iter()
-                .enumerate()
-                .filter(|(_, c)| normalise(&c.text()) == want)
-                .map(|(n, _)| n)
-                .collect();
-            match found.as_slice() {
-                [one] => Ok(*one),
-                [] => Err(file_error(
-                    path,
-                    format!("the header row has no column '{h}'; check the template's columns"),
-                )),
-                _ => Err(file_error(
-                    path,
-                    format!("the header row has more than one column '{h}'"),
-                )),
-            }
-        }
+        SheetColumn::Letter(l) => letter_or_heading(path, header, l),
+        SheetColumn::Header(h) => match headings(header, h).as_slice() {
+            [one] => Ok(*one),
+            [] => Err(no_heading(path, h)),
+            [_, _, ..] => Err(many_headings(path, h)),
+        },
+    }
+}
+
+/// The columns whose heading is `text` (case and runs of white space ignored).
+fn headings(header: &[Cell], text: &str) -> Vec<usize> {
+    let want = normalise(text);
+    header
+        .iter()
+        .enumerate()
+        .filter(|(_, c)| normalise(&c.text()) == want)
+        .map(|(n, _)| n)
+        .collect()
+}
+
+fn no_heading(path: &Path, text: &str) -> ApiError {
+    file_error(
+        path,
+        format!("the header row has no column '{text}'; check the template's columns"),
+    )
+}
+
+fn many_headings(path: &Path, text: &str) -> ApiError {
+    file_error(
+        path,
+        format!("the header row has more than one column '{text}'"),
+    )
+}
+
+/// The column that the capital letters `text` name. `HSN` and `GST` are headings people use and
+/// column letters too, far to the right of any sheet, where every cell reads as blank; so a
+/// heading with that text is the column, unless the letters also name another column the header
+/// row has, which is refused. Three letters past the header row that are no heading are refused
+/// too, since the field would be read as blank on every row.
+fn letter_or_heading(path: &Path, header: &[Cell], text: &str) -> Result<usize, ApiError> {
+    let letter = letter_index(text);
+    let in_header = letter.filter(|n| *n < header.len());
+    match headings(header, text).as_slice() {
+        [one] => match in_header {
+            Some(n) if n != *one => Err(file_error(
+                path,
+                format!(
+                    "'{text}' is both a column letter and the heading of another column; use that \
+                     column's letter"
+                ),
+            )),
+            Some(_) | None => Ok(*one),
+        },
+        [] if in_header.is_none() && text.len() > 2 => Err(no_heading(path, text)),
+        [] => letter.ok_or_else(|| file_error(path, format!("'{text}' is not a column letter"))),
+        [_, _, ..] => Err(many_headings(path, text)),
     }
 }
 

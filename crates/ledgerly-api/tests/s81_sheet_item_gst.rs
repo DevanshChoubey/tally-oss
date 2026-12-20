@@ -217,6 +217,63 @@ fn history(from: time::Date, taxability: Taxability, pct: Option<Rate>) -> GstHi
     }
 }
 
+/// A template of the Name and Unit headings whose HSN/SAC column is typed as the capitals `text`,
+/// which the screen sends as a column letter.
+fn hsn_in_capitals(text: &str) -> MappingTemplate {
+    let mut t = template();
+    if let SheetMapping::StockItems(c) = &mut t.mapping {
+        c.hsn = Some(SheetColumn::Letter(text.to_owned()));
+        c.taxability = None;
+        c.gst_rate = None;
+        c.applicable_from = None;
+        c.reverse_charge = None;
+    }
+    t
+}
+
+fn refusal_of(api: &mut Api, t: &MappingTemplate, file: &std::path::Path) -> String {
+    match api.import_sheet(t, file) {
+        Ok(s) => panic!("expected a refusal, got {s:?}"),
+        Err(e) => e.to_string(),
+    }
+}
+
+/// `HSN` is a heading people use and also a column letter far to the right, where every cell is
+/// blank: the code was lost without a word. The heading is the column.
+#[test]
+fn a_heading_in_capitals_is_the_column_and_not_a_column_letter() {
+    let (dir, mut api) = setup();
+    let file = write(dir.path(), "h.csv", "Item,Unit,HSN\nCement,pcs,2523\n");
+    let s = ok(api.import_sheet(&hsn_in_capitals("HSN"), &file));
+    assert_eq!((s.created, s.exceptions.len()), (1, 0));
+    // derived: the cell under the heading HSN is 2523.
+    let cement = item(&ok(api.books()), "Cement");
+    assert_eq!(cement.hsn, Some(Hsn::parse("2523").unwrap()));
+}
+
+#[test]
+fn capitals_that_are_no_heading_or_name_two_columns_are_refused_and_a_letter_still_works() {
+    let (dir, mut api) = setup();
+    let file = write(dir.path(), "n.csv", "Item,Unit,Code\nCement,pcs,2523\n");
+    // No heading HSN, and no sheet reaches column HSN.
+    let why = refusal_of(&mut api, &hsn_in_capitals("HSN"), &file);
+    assert!(why.contains("no column 'HSN'"), "{why}");
+    // The heading B is on column C, and the letter B is the Unit column.
+    let two = write(dir.path(), "two.csv", "Item,Unit,B\nCement,pcs,2523\n");
+    let why = refusal_of(&mut api, &hsn_in_capitals("B"), &two);
+    assert!(
+        why.contains("both a column letter and the heading"),
+        "{why}"
+    );
+    // derived: column C of the first sheet holds 2523.
+    assert_eq!(
+        ok(api.import_sheet(&hsn_in_capitals("C"), &file)).created,
+        1
+    );
+    let cement = item(&ok(api.books()), "Cement");
+    assert_eq!(cement.hsn, Some(Hsn::parse("2523").unwrap()));
+}
+
 #[test]
 fn good_rows_carry_their_hsn_rate_date_and_flag() {
     let (dir, mut api) = setup();
