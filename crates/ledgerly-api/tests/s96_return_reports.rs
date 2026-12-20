@@ -16,7 +16,7 @@
 mod s23_fixture;
 
 use ledgerly_api::Api;
-use ledgerly_core::{Outcome, Paise, Period, VoucherId};
+use ledgerly_core::{Outcome, Paise, Period, SignedAmount, VoucherId};
 use ledgerly_model::{BaseVoucherKind, Scenario, Voucher, VoucherMode};
 use ledgerly_reports::{Cell, ColumnSpec, Detail, Report, ReportFilter, ReportKind, ReportParams};
 use s23_fixture::{PURCHASE, SUPPLIER, company_file, invoice, items, save_note};
@@ -95,14 +95,18 @@ fn row_has_amount(report: &Report, label: &str, paise: i64) -> bool {
 
 // derived: 10 bought for 10,000.00 (1,000.00 each), 4 returned for 4,000.00, so 6 left at the
 // pool rate: 6 x 1,000.00 = 6,000.00 = 600,000 paise, under reading A (an issue at average cost)
-// and reading B (pool 6 / 6,000.00). The balance sheet's two columns are equal and carry that
+// and reading B (pool 6 / 6,000.00). The balance sheet's two sides are equal and carry that
 // closing stock, the profit and loss carries it too, and the trial balance still runs.
 #[test]
 fn a_return_at_the_purchase_price_shows_the_balance_sheet() {
     let (_dir, api) = books_with_return(400_000);
     let _ = shown(&api, ReportKind::TrialBalance);
     let sheet = shown(&api, ReportKind::BalanceSheet);
-    assert_eq!(sheet.totals[0], sheet.totals[1]);
+    // The supplier is owed 10,000.00 - 4,000.00 = 6,000.00, and the stock is the only asset.
+    let owed = SignedAmount::cr(Paise::new(600_000));
+    let owned = SignedAmount::dr(Paise::new(600_000));
+    assert_eq!(sheet.totals[0], Cell::Amount(owed));
+    assert_eq!(sheet.totals[1], Cell::Amount(owned));
     assert!(
         row_has_amount(&sheet, "Closing stock", 600_000),
         "{:?}",
