@@ -816,7 +816,10 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
 - **BUILT, PARTLY REFUSED** (round s96) the closing value of an item with a debit note with items:
   `ledgerly_stock::returns` works it out two ways (A: the return is an issue at the method's cost;
   B: the quantity and the note's amount come off the purchase it came from, every earlier purchase
-  that could have held it being tried) and shows the value only when all agree to the paisa; else
+  that could have held it, and the opening stock, being tried; average cost has one pool, so one
+  reading; up to 2,500 readings; a place that holds the quantity but not the amount refuses the
+  item; nothing left in stock, and standard cost, need no reading) and shows the value only when
+  all agree to the paisa; else
   the item is refused naming the note and the difference. A debit note line with no quantity comes
   off the first purchase under average cost (Stock Items FAQ, read 2026-12-20: "the value will get
   adjusted with first purchase", "Calculation is based on the inward value"); standard cost is

@@ -8,9 +8,9 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use ledgerly_core::{Date, Outcome, Period, PeriodError, StockItemId, Unsupported};
+use ledgerly_core::{Date, Outcome, Period, PeriodError, StockItemId, Unsupported, VoucherId};
 use ledgerly_model::{
-    BaseVoucherKind, Books, StockItem, StockMove, ValuationMethod, VoucherStatus,
+    BaseVoucherKind, Books, StockItem, StockMove, ValuationMethod, Voucher, VoucherStatus,
 };
 use ledgerly_reports::audit::{audit_report, integrity_certificate};
 use ledgerly_reports::columns::{
@@ -156,7 +156,17 @@ pub(crate) fn valuations_at(books: &Books, as_of: Date) -> Outcome<Vec<StockValu
         .filter(|m| !tracking.off_moves.contains(&(m.voucher, m.item)))
         .copied()
         .collect();
-    let returns = returns_by_item(books, as_of);
+    let with_returns = has_debit_note_items(books);
+    let purchases = if with_returns {
+        purchase_vouchers(books)
+    } else {
+        BTreeSet::new()
+    };
+    let returns = if with_returns {
+        returns_by_item(books, as_of, &purchases)
+    } else {
+        BTreeMap::new()
+    };
     let mut out = Vec::with_capacity(books.masters.stock_items.len());
     for item in books.masters.stock_items.values() {
         if let Some(reason) = journal
@@ -173,12 +183,7 @@ pub(crate) fn valuations_at(books: &Books, as_of: Date) -> Outcome<Vec<StockValu
             .adjustments
             .get(&item.id)
             .map_or(&[][..], Vec::as_slice);
-        let valued = match returns.get(&item.id) {
-            Some(held) => value_with_returns(item, &moves, held, |own| {
-                value_item(item, own, adjustments, period)
-            }),
-            None => value_item(item, &moves, adjustments, period),
-        };
+        let valued = value_one(item, &moves, adjustments, returns.get(&item.id), period);
         match valued {
             Ok(valuation) => out.push(valuation),
             Err(e) => {
@@ -192,34 +197,58 @@ pub(crate) fn valuations_at(books: &Books, as_of: Date) -> Outcome<Vec<StockValu
     Outcome::Value(out)
 }
 
+/// Whether the voucher is of the base kind `kind`.
+fn is_kind(books: &Books, voucher: &Voucher, kind: BaseVoucherKind) -> bool {
+    books
+        .masters
+        .voucher_types
+        .get(&voucher.type_id)
+        .is_some_and(|t| t.base == kind)
+}
+
+/// Whether a voucher counts in the books at all: regular or post-dated.
+fn is_live(voucher: &Voucher) -> bool {
+    match voucher.status {
+        VoucherStatus::Regular | VoucherStatus::PostDated => true,
+        VoucherStatus::Optional | VoucherStatus::Cancelled => false,
+    }
+}
+
+/// Whether the books hold a debit note with item lines, the only voucher that needs the purchases.
+fn has_debit_note_items(books: &Books) -> bool {
+    books.vouchers.values().any(|v| {
+        is_live(v) && !v.inventory_lines.is_empty() && is_kind(books, v, BaseVoucherKind::DebitNote)
+    })
+}
+
+/// The purchase and receipt note vouchers of the books: the places returned goods came from.
+fn purchase_vouchers(books: &Books) -> BTreeSet<VoucherId> {
+    books
+        .vouchers
+        .values()
+        .filter(|v| {
+            is_live(v)
+                && (is_kind(books, v, BaseVoucherKind::Purchase)
+                    || is_kind(books, v, BaseVoucherKind::ReceiptNote))
+        })
+        .map(|v| v.id)
+        .collect()
+}
+
 /// The debit notes of each item dated on or before `as_of`: those with a quantity (purchase
-/// returns) and those with an amount only (price cuts), with the purchases of the books (round
-/// s96, `ledgerly_stock::returns`). Optional and cancelled vouchers do not count.
-fn returns_by_item(books: &Books, as_of: Date) -> BTreeMap<StockItemId, ItemReturns> {
-    let mut purchases = BTreeSet::new();
-    let mut found: BTreeMap<StockItemId, ItemReturns> = BTreeMap::new();
+/// returns) and those with an amount only (price cuts), over the shared `purchases` (round s96,
+/// `ledgerly_stock::returns`). Optional and cancelled vouchers do not count.
+fn returns_by_item<'a>(
+    books: &Books,
+    as_of: Date,
+    purchases: &'a BTreeSet<VoucherId>,
+) -> BTreeMap<StockItemId, ItemReturns<'a>> {
+    let mut found: BTreeMap<StockItemId, ItemReturns<'a>> = BTreeMap::new();
     for voucher in books.vouchers.values() {
-        let live = match voucher.status {
-            VoucherStatus::Regular | VoucherStatus::PostDated => true,
-            VoucherStatus::Optional | VoucherStatus::Cancelled => false,
-        };
-        let Some(kind) = books
-            .masters
-            .voucher_types
-            .get(&voucher.type_id)
-            .map(|t| t.base)
-        else {
-            continue;
-        };
-        if live
-            && matches!(
-                kind,
-                BaseVoucherKind::Purchase | BaseVoucherKind::ReceiptNote
-            )
+        if !is_live(voucher)
+            || voucher.date > as_of
+            || !is_kind(books, voucher, BaseVoucherKind::DebitNote)
         {
-            purchases.insert(voucher.id);
-        }
-        if !live || voucher.date > as_of || kind != BaseVoucherKind::DebitNote {
             continue;
         }
         let name = voucher.number.as_deref().map_or_else(
@@ -227,7 +256,9 @@ fn returns_by_item(books: &Books, as_of: Date) -> BTreeMap<StockItemId, ItemRetu
             |number| format!("debit note {number}"),
         );
         for line in &voucher.inventory_lines {
-            let entry = found.entry(line.item).or_default();
+            let entry = found
+                .entry(line.item)
+                .or_insert_with(|| ItemReturns::new(purchases, as_of));
             if line.qty.0.is_zero() {
                 entry.cuts.push(PriceCut {
                     name: name.clone(),
@@ -238,10 +269,24 @@ fn returns_by_item(books: &Books, as_of: Date) -> BTreeMap<StockItemId, ItemRetu
             }
         }
     }
-    for entry in found.values_mut() {
-        entry.purchases.clone_from(&purchases);
-    }
     found
+}
+
+/// Values one item: with its debit notes when it has any, else with its method alone.
+fn value_one(
+    item: &StockItem,
+    moves: &[StockMove],
+    adjustments: &[PoolAdjustment],
+    held: Option<&ItemReturns<'_>>,
+    period: Period,
+) -> Result<StockValuation, StockError> {
+    match held {
+        Some(returns) => value_with_returns(item, moves, returns, |shown, shown_moves, extra| {
+            let all: Vec<PoolAdjustment> = adjustments.iter().chain(extra).copied().collect();
+            value_item(shown, shown_moves, &all, period)
+        }),
+        None => value_item(item, moves, adjustments, period),
+    }
 }
 
 /// The words of a valuation error: a refusal about a return is already a sentence naming the
