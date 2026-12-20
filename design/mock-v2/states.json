@@ -1719,7 +1719,7 @@
    "kind": "happy",
    "hash": "screen=payment&state=rcm-liability",
    "title": "Payment, reverse-charge tax (Stat Payment)",
-   "description": "Ctrl+F on a new Payment with the bank account chosen: the card shows the return month (the month before the date unless changed), and the tax raised, paid and due per head from the marked journals and payments (CGST and SGST 250.00 raised for November, none paid, 250.00 due each). The particulars stay empty until Fill the lines."
+   "description": "Ctrl+F on a new Payment dated 5 Dec 2026 with the bank account chosen: the card shows the return month (the month before the date unless changed), and the tax raised, paid and due per head from the marked journals and payments (CGST and SGST 250.00 raised for November, none paid, 250.00 due each). The particulars stay empty until Fill the lines."
   },
   {
    "id": "payment.rcm-liability-filled",

@@ -150,7 +150,7 @@ impl StatCard {
 }
 
 /// One head's row of the card, left out when the head has no figure.
-fn head_row(
+pub(super) fn head_row(
     tr: &Tr,
     key: &str,
     owed: Paise,
@@ -266,6 +266,9 @@ impl VoucherEntryScreen {
             .collect();
         self.draft.narration = draft.narration.to_string();
         self.draft.rows = rows;
-        self.stat_mark = self.stat_card.mark();
+        self.stat_mark = self
+            .stat_card
+            .mark()
+            .map(|(key, value)| (super::kind::EntryKind::Journal, key, value));
     }
 }

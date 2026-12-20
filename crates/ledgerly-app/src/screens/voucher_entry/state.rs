@@ -201,9 +201,11 @@ pub struct VoucherEntryScreen {
     pub(super) tds_card: super::tds_card::TdsCard,
     /// Alt+J on a journal: the reverse-charge tax in the books (mock `journal.rcm-adjust`).
     pub(super) stat_card: super::stat_card::StatCard,
+    /// Ctrl+F on a payment: the reverse-charge tax raised, paid and due (mock `payment.rcm-liability`).
+    pub(super) pay_card: super::pay_card::PayCard,
     /// The mark Fill the lines put on the journal: the extra field's name and value, added to the
     /// voucher the draft builds.
-    pub(super) stat_mark: Option<(String, String)>,
+    pub(super) stat_mark: Option<(super::kind::EntryKind, String, String)>,
     /// The class for forex gain/loss adjustments, when the journal's type has one.
     pub(super) forex_class: super::forex_class::ForexClass,
     /// Keys typed while the keyboard moves to the next field (UX review F-23).
@@ -294,6 +296,7 @@ impl VoucherEntryScreen {
             entry_print: crate::screens::entry_print::EntryPrint::default(),
             tds_card: super::tds_card::TdsCard::default(),
             stat_card: super::stat_card::StatCard::default(),
+            pay_card: super::pay_card::PayCard::default(),
             stat_mark: None,
             forex_class: super::forex_class::ForexClass::default(),
             alteration: None,
@@ -474,13 +477,14 @@ impl VoucherEntryScreen {
             }
             (built, _) => built,
         };
-        // The mark belongs to a journal: the type may have been switched after Fill the lines.
+        // The mark belongs to the kind of voucher it was filled for: the type may have been
+        // switched after Fill the lines.
         let mark = self
             .stat_mark
             .as_ref()
-            .filter(|_| self.draft.kind == super::kind::EntryKind::Journal);
+            .filter(|(kind, _, _)| *kind == self.draft.kind);
         Ok(match (out, mark) {
-            (Outcome::Value(mut v), Some((key, value))) => {
+            (Outcome::Value(mut v), Some((_, key, value))) => {
                 v.rare.extra.insert(key.clone(), value.clone());
                 Outcome::Value(v)
             }

@@ -35,6 +35,8 @@ pub(super) enum KeyCmd {
     TdsWorking,
     /// Alt+J on a journal: the Stat Adjustment card (mock `journal.rcm-adjust`).
     StatAdjustment,
+    /// Ctrl+F on a payment: the Stat Payment card (mock `payment.rcm-liability`).
+    StatPayment,
     /// Ctrl+H on a payment or receipt: single entry mode to double entry mode, or back (round
     /// s34).
     EntryMode,
@@ -118,6 +120,11 @@ pub(super) fn read_keys(
         if i.consume_key(Modifiers::ALT, Key::J) {
             out.push(KeyCmd::StatAdjustment);
         }
+        // Ctrl+F: the Stat Payment of a payment (mock `payment.rcm-liability`); no keymap action
+        // uses it. The screen ignores it for any other kind of voucher.
+        if i.consume_key(Modifiers::COMMAND, Key::F) {
+            out.push(KeyCmd::StatPayment);
+        }
         // Ctrl+H: the entry mode of a payment or receipt (mock `payment.double-entry`); not while
         // a question or the type-ahead list is open.
         if asking == Asking::Nothing && !picker_open && i.consume_key(Modifiers::COMMAND, Key::H) {
@@ -171,6 +178,11 @@ impl VoucherEntryScreen {
             }
             KeyCmd::Escape => return self.handle_escape(),
             KeyCmd::TdsWorking => self.tds_card.toggle(),
+            KeyCmd::StatPayment => {
+                if self.pay_card_allowed() {
+                    self.pay_card.toggle();
+                }
+            }
             KeyCmd::StatAdjustment => {
                 if self.draft.kind == super::kind::EntryKind::Journal && self.alteration.is_none() {
                     self.stat_card.toggle();
