@@ -26,6 +26,13 @@
 //!   reason a 2B document marked reverse charge (`rev` "Y") is neither accepted nor "no action"
 //!   credit here; an accepted document whose file does not say (`rev` absent) refuses the
 //!   payment, and one with no action is shown apart as any other (it is never used).
+//! * Rule 37 (round s73): credit the same return reverses in table 4(B)(2) cannot pay its tax, so
+//!   the credit (accepted, reverse-charge and the opening balance) is reduced by the 4(B)(2)
+//!   reversal of the working, head by head, before the set-off and Rule 86B
+//!   ([`ledgerly_gst::setoff::credit_after_reversal`]). A reversal larger than the credit of a
+//!   head makes the payment `Unsupported`. When 4(B)(2) is not worked out (no filing frequency,
+//!   or a bill that cannot be told) the credit is used as before, before any such reversal, and
+//!   the working's table 4 says 4(B)(2) is not given.
 //! * The set-off is [`ledgerly_gst::setoff::set_off`] (CGST Act s.49(5), s.49A, Rule 88A, s.170).
 //!
 //! # What is `Unsupported`
