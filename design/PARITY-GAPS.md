@@ -449,10 +449,16 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
 - **NOT BUILT** the natures "Deemed Exports Exempt", "Deemed Exports Nil Rated" and their
   Intrastate forms: the import leaves them out with a note, and a sale through such a ledger asks
   for the choice. No page read says how an exempt deemed export is reported.
-- **FIX** GSTR-3B tables 3.1.1 (e-commerce operators, s.9(5)), 4(B)(2), 4(D) and 5.1:
-  the books hold no e-commerce operator, no interest working, and no reversal under Rule 37 or
+- **FIXED (round s73, no capture yet)** the Rule 37 reversal in GSTR-3B table 4(B)(2): the reversals
+  whose return is the period, whole or refused with the reasons; 4(C) and the payment of tax are
+  after it. The reclaim is shown as information, in neither 4(A)(5) nor 4(D)(1), as Rule 37(2)
+  names no return. When 4(B)(2) is refused the payment uses the credit before it and says so on
+  GSTR-3B; Home's cash payable uses the same figure without that line. A reversal over the month's
+  credit leaves 4(C) and the payment not worked out.
+- **FIX** GSTR-3B tables 3.1.1 (e-commerce operators, s.9(5)), the rest of 4(B)(2), 4(D) and 5.1:
+  the books hold no e-commerce operator, no interest working, and no reversal under
   s.16(2)(b)/(c) and no reclaim of one (CBIC Circular 170/02/2022-GST paras 4.3 C and D, read
-  2026-11-28), so 4(C) is shown "before 4(B)(2)". 4(D)(2) (s.16(4) and place-of-supply limits) is
+  2026-11-28). 4(D)(2) (s.16(4) and place-of-supply limits) is
   not worked out: the s.16(4) date needs the annual return's filing date, and the place-of-supply
   restriction (an intra-State supply to a recipient in another State, para 4.3 A) is not checked. A purchase line marked "ineligible for input credit" is
   taken as s.17(5) credit (4(A) and 4(B)(1)); the mark does not record why, so credit the user
@@ -548,7 +554,7 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   `design/app-captures/*/gst.unpaid-bills-due.webp` since 29fb30ae; this line was left as FIX.
   Recaptured round s44: the rows match the mock's. Its breadcrumb is "Home > Unpaid bills",
   without the mock's "GST returns" step, as the screen is put on the stack directly.
-- **FIX** the 180-day reversal and the s.16(4)/(5) limit as GSTR-3B table 4(B)(2) and 4(D)
+- **FIX** (the 180-day reversal in 4(B)(2) is done, round s73) the s.16(4)/(5) limit as GSTR-3B table 4(D)
   rows, and the common-credit attribution (Rules 42, 43) as 4(B)(1) rows: the engine works Rules
   42 and 43 out (`ledgerly_gst::itc_conditions`), engine-only, but the books hold no T1-T4 split
   and no annual-return date. A supplier ledger that is not bill-wise, a payment on account, or a

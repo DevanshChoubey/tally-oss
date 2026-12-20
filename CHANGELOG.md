@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **The 180-day reversal in GSTR-3B** (round s73): table 4(B)(2) holds the credit Rule 37 reverses
+  in the return, and 4(C) and the tax payable in cash are worked out after it. When a bill cannot be
+  worked out no total is given and the return says why.
 - **Credit re-availed after paying a supplier late** (round s72): the unpaid bills screen shows, for
   each payment made after the 180th day, the credit Rule 37(2) gives back, the earliest return that
   can carry it, and what stays reversed.
