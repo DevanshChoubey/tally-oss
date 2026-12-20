@@ -222,6 +222,11 @@ fn the_party_form_marks_an_operator_the_invoice_names_it_and_table_14a_lists_the
         (operator_id, EcommerceSection::Collects52)
     );
     let id = on_worker(&app, move |api| {
+        // The screen saves the engine's party, sales and tax lines with the invoice.
+        let built = api.invoice_gst(&voucher).unwrap().value().unwrap();
+        let mut voucher = voucher;
+        voucher.ledger_lines = built.ledger_lines.into();
+        voucher.gst = Some(Box::new(built.stored));
         match api.execute(Command::PostVoucher(voucher)).unwrap() {
             Outcome::Value(c) => c.posted.unwrap().id,
             Outcome::Unsupported(u) => panic!("{u:?}"),
