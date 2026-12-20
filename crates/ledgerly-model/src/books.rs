@@ -45,9 +45,9 @@ pub struct StockMove {
     pub qty_out: Qty,
     /// Value of the movement at voucher rate.
     pub value: Paise,
-    /// Status of the source voucher. `Books::stock_moves` holds only `Regular` moves (the actual
-    /// stock); `Optional` moves are carried by the store's projection for a scenario and are
-    /// never counted as actual stock.
+    /// Status of the source voucher. `Books::stock_moves` holds only `Regular` and `PostDated`
+    /// moves (the actual stock; a post-dated move counts from its date); `Optional` moves are
+    /// carried by the store's projection for a scenario and are never counted as actual stock.
     pub status: VoucherStatus,
 }
 

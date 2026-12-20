@@ -414,7 +414,7 @@ impl Replay {
         // Actual stock only: optional movements are carried for scenarios, not counted here.
         let stock_moves: Rows<_> = carried
             .into_iter()
-            .filter(|m| m.status == VoucherStatus::Regular && in_period(m.date, period))
+            .filter(|m| crate::stock_load::counts_in_books(m.status) && in_period(m.date, period))
             .collect();
         Ok(Books {
             company,

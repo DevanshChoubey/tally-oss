@@ -438,25 +438,27 @@ fn a_sale_from_a_batch_never_received_refuses_the_pull_and_commits_nothing() {
     assert!(books(&api).masters.stock_items.is_empty());
 }
 
-/// A cancelled item invoice: the books do not carry the stock effect of a cancelled voucher (it
-/// is not documented), so the pull is refused before anything is committed rather than leaving a
-/// company that cannot be opened.
+/// A cancelled item invoice: the books give a cancelled voucher no quantity and no value (round
+/// s96, the Day Book page https://help.tallysolutions.com/tally/day-book-tally/, read 2026-12-20:
+/// the entry is kept with its number intact; it is silent on stock). Before that round the books
+/// refused the pull; now it is committed as a cancelled voucher and moves no stock.
 #[test]
-fn a_voucher_whose_stock_the_books_refuse_refuses_the_pull() {
+fn a_cancelled_item_invoice_is_pulled_and_moves_no_stock() {
     let (_dir, mut api) = setup();
     let cancelled = invoice("Apr2016").replace(
         "<ISCANCELLED>No</ISCANCELLED>",
         "<ISCANCELLED>Yes</ISCANCELLED>",
     );
     let fake = fake(vec![("20260501", cancelled)]);
-    match api.import_tally_with(&fake, "Test Traders", &CancelToken::new()) {
-        Ok(Outcome::Unsupported(u)) => {
-            assert!(u.what.contains("Sales voucher 1 dated 2026-05-01"), "{u:?}");
-            assert!(u.reason.contains("cancelled"), "{u:?}");
-        }
-        other => panic!("expected a refusal, got {other:?}"),
-    }
-    assert!(books(&api).vouchers.is_empty());
+    committed(api.import_tally_with(&fake, "Test Traders", &CancelToken::new()));
+    let held = books(&api);
+    assert_eq!(held.vouchers.len(), 1);
+    assert!(
+        held.vouchers
+            .values()
+            .all(|v| v.status == ledgerly_model::VoucherStatus::Cancelled)
+    );
+    assert_eq!(held.stock_moves.len(), 0);
 }
 
 /// The engine accepts what the pull wrote: the imported item invoice and stock item can be altered

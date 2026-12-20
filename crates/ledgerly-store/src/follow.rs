@@ -9,7 +9,7 @@ use std::collections::BTreeSet;
 
 use ledgerly_core::{Date, VoucherId};
 use ledgerly_model::shared_rows::Rows;
-use ledgerly_model::{BaseVoucherKind, Books, StockMove, Voucher, VoucherStatus};
+use ledgerly_model::{BaseVoucherKind, Books, StockMove, Voucher};
 
 use crate::commit::COMPANY_RECORD_KEY;
 use crate::load::{Replay, postings_of};
@@ -196,6 +196,6 @@ fn add_rows(books: &mut Books, id: VoucherId) -> Result<bool, StoreError> {
 
 fn actual_moves(books: &Books, voucher: &Voucher) -> Option<Vec<StockMove>> {
     let mut moves = plain_moves(&books.masters, voucher)?;
-    moves.retain(|m| m.status == VoucherStatus::Regular);
+    moves.retain(|m| crate::stock_load::counts_in_books(m.status));
     Some(moves)
 }

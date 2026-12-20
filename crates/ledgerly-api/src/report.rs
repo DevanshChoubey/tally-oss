@@ -6,8 +6,12 @@
 //! last purchase cost or standard cost) from `Books::stock_moves`, dated as each report needs.
 //! When an item cannot be valued, the report is `Unsupported` and names the item.
 
-use ledgerly_core::{Date, Outcome, Period, PeriodError, Unsupported};
-use ledgerly_model::{Books, StockItem, StockMove, ValuationMethod};
+use std::collections::BTreeMap;
+
+use ledgerly_core::{Date, Outcome, Period, PeriodError, StockItemId, Unsupported};
+use ledgerly_model::{
+    BaseVoucherKind, Books, StockItem, StockMove, ValuationMethod, VoucherStatus,
+};
 use ledgerly_reports::audit::{audit_report, integrity_certificate};
 use ledgerly_reports::columns::{
     balance_sheet_columns, group_ledgers_columns, group_summary_columns, profit_loss_columns,
@@ -151,12 +155,14 @@ pub(crate) fn valuations_at(books: &Books, as_of: Date) -> Outcome<Vec<StockValu
         .filter(|m| !tracking.off_moves.contains(&(m.voucher, m.item)))
         .copied()
         .collect();
+    let returns = debit_note_items(books, as_of);
     let mut out = Vec::with_capacity(books.masters.stock_items.len());
     for item in books.masters.stock_items.values() {
         if let Some(reason) = journal
             .refused
             .get(&item.id)
             .or_else(|| tracking.refused.get(&item.id))
+            .or_else(|| returns.get(&item.id))
         {
             return Outcome::Unsupported(Unsupported {
                 what: format!("stock item '{}'", item.name),
@@ -178,6 +184,40 @@ pub(crate) fn valuations_at(books: &Books, as_of: Date) -> Outcome<Vec<StockValu
         }
     }
     Outcome::Value(out)
+}
+
+/// The items on a debit note with items dated on or before `as_of`, each with why it cannot be
+/// valued. A debit note with items sends goods back to the supplier, and no page read says how the
+/// return changes the closing value under any costing method, so the value of such an item is
+/// refused while its quantity is carried (round s96). Optional and cancelled vouchers do not count.
+fn debit_note_items(books: &Books, as_of: Date) -> BTreeMap<StockItemId, String> {
+    let mut refused = BTreeMap::new();
+    for voucher in books.vouchers.values() {
+        let live = match voucher.status {
+            VoucherStatus::Regular | VoucherStatus::PostDated => voucher.date <= as_of,
+            VoucherStatus::Optional | VoucherStatus::Cancelled => false,
+        };
+        let is_note = books
+            .masters
+            .voucher_types
+            .get(&voucher.type_id)
+            .is_some_and(|t| t.base == BaseVoucherKind::DebitNote);
+        if !live || !is_note {
+            continue;
+        }
+        let name = voucher
+            .number
+            .as_deref()
+            .map_or_else(|| "without a number".to_owned(), |n| n.to_owned());
+        for line in &voucher.inventory_lines {
+            refused.entry(line.item).or_insert_with(|| {
+                format!(
+                    "debit note {name} has items, and the value of a purchase return is not settled, so this item's value is not shown"
+                )
+            });
+        }
+    }
+    refused
 }
 
 /// Valuations at the day before `from` (the opening stock of a period starting on `from`).

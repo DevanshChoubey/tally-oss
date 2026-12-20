@@ -801,6 +801,28 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   it, or with a period that has no turnover, it stays `Unsupported`. No report calls Rule 42 yet,
   as before. Test (seen failing, `s59-seen-failing/gst-rule42-proviso.txt`):
   `s23_itc_conditions.rs::rule_42_with_no_turnover_takes_e_and_f_of_the_last_period_with_turnover`.
+- **BUILT (round s96, not built or tested locally)** a debit note with items takes the returned
+  quantity out of stock (outward at the note's own amount); a debit note line with no quantity moves
+  no goods; a cancelled voucher kept with items has no movement; a post-dated item voucher moves stock
+  from its date. Pages read 2026-12-20: help.tallysolutions.com/tally/purchase-returns-tally/ and
+  /tally-prime/purchase-process/purchase-returns-tally/ (data entry only, nothing on stock),
+  /stock-items-faq/ and /tally-prime/inventory/stock-valuation-faq/ (a debit note with a blank
+  quantity is adjusted against the first purchase; no word on a note with quantity),
+  /costing-methods/ and /costing-method (silent on returns), /tally/day-book-tally/ (a cancelled
+  voucher is kept, number intact; silent on stock), /accounting-and-inventory/accounting-entry-tally/
+  (a post-dated voucher does not affect the regular books until its date; silent on stock),
+  /physical-stock/ (silent on the value of an excess), /tally-prime/sales-process/sales-return-tally/
+  (a sales return increases stock by the returned quantity; silent on its value).
+- **NOT BUILT, SOURCES READ** (round s96) the closing value of an item with a debit note with items,
+  under every costing method: no page says whether a purchase return leaves at cost or reduces the
+  inward value, so `valuations_at` refuses the item and names the note. Stock summary, balance sheet
+  and profit and loss show nothing until it is settled; quantities, GSTR-1, GSTR-3B, trial balance
+  and ledgers are unaffected. A value-only debit note counts too. Not narrowed further: the stock
+  summary refuses as a whole, not only the item's row.
+- **NOT VERIFIED** (round s96) a credit note with items (a sales return) is valued as an inward at
+  the note's amount; the sales-return page gives the quantity but not the value, so that value
+  rests on an earlier choice and is the same open question. A physical count above the book quantity,
+  or on the date of another movement, stays refused: the Physical Stock page is silent on both.
 - **BUILT (round s95, not built or tested locally)** the Rule 42 report and entry:
   `ledgerly_gst::rule42_report` (month and year), the screen (Alt+R on GSTR-3B, Y for the year, E to
   type the credit used for one purpose), `export rule42` on the command line, and three Journal

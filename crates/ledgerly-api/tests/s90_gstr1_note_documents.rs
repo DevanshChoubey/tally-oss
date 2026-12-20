@@ -26,7 +26,8 @@ use ledgerly_core::{LedgerId, Paise, Period, SignedAmount, VoucherId};
 use ledgerly_gst_formats::gstr1::{DocIssue, DocRange, DocType};
 use ledgerly_model::{BaseVoucherKind, LedgerLine, Voucher, VoucherMode};
 use s23_fixture::{
-    COMPANY, KA_BUYER, PURCHASE, SUPPLIER, company_file, gstin_of, invoice, note_of, ok, save_note,
+    COMPANY, KA_BUYER, PURCHASE, SUPPLIER, company_file, gstin_of, invoice, items, note_of, ok,
+    save_note,
 };
 use time::macros::date;
 
@@ -70,9 +71,7 @@ fn ledger_line(ledger: LedgerId, amount: SignedAmount) -> LedgerLine {
     }
 }
 
-/// Posts a debit note of 10,000.00 against `party` as voucher `id`, with no items: the books
-/// refuse every figure while a debit note with items is in them (its stock effect is not
-/// documented), so only one kept in ledgers can be in a return.
+/// Posts a debit note of 10,000.00 against `party` as voucher `id`, with no items.
 fn post_debit_note(api: &mut Api, id: u64, number: &str, party: LedgerId) {
     let amount = Paise::new(1_000_000);
     let mut note = invoice(
@@ -130,6 +129,33 @@ fn debit_notes_are_named_and_not_counted() {
     let note = &ret.table13_notes[0];
     assert!(note.contains("DN/0001, DN/0002"), "{note}");
     assert!(note.contains("Debit Note"), "{note}");
+}
+
+// derived (round s96): a debit note with items (a purchase return) is in the books beside the sale.
+// It moves goods back to the supplier, not the sale's figures, so the return is still the sale's
+// run alone and the note is named, as a debit note without items is (CI of 2026-12-20 showed the
+// return refusing every figure here).
+#[test]
+fn a_debit_note_with_items_does_not_refuse_the_return() {
+    let (_dir, mut api) = company_file();
+    post_sale(&mut api);
+    let note = invoice(
+        BaseVoucherKind::DebitNote,
+        VoucherMode::ItemInvoice,
+        SUPPLIER,
+        Some(29),
+        Vec::new(),
+    );
+    let note = Voucher {
+        id: VoucherId(2),
+        inventory_lines: items(2, 200_000, PURCHASE).into(),
+        ..note
+    };
+    let _ = save_note(&mut api, "DN/0001", note);
+    let ret = october_return(&api);
+    assert_eq!(ret.gstr1.doc_issue, invoice_run());
+    assert_eq!(ret.table13_notes.len(), 1);
+    assert!(ret.table13_notes[0].contains("DN/0001"), "{:?}", ret.table13_notes);
 }
 
 // derived: seven notes are counted, the first five numbers are listed and two are left.

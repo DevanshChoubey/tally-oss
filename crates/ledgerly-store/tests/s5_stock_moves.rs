@@ -642,22 +642,21 @@ fn unknown_unit_item_godown_batch_and_voucher_type_are_errors() {
 // - stock journal: a journal line has no source or destination side in `InventoryLine`, so the
 //   stock-transfer page (https://help.tallysolutions.com/stock-transfer-between-godowns/) cannot be
 //   applied to the stored data; interface request filed.
-// - debit note with items: the purchase-return page
-//   (https://help.tallysolutions.com/tally-prime/purchase-process/purchase-returns-tally/) names no
-//   quantity effect.
-// - post-dated: the post-dated page body was not returned by the fetch; no read page states its
-//   stock effect.
+// - debit note with items: round s96 builds it (see `debit_note_with_items_sends_goods_out`), so
+//   it is no longer a refusal here.
+// - post-dated: round s96 builds a post-dated sale (see `post_dated_item_voucher_counts_in_the_books`);
+//   what is still refused is a post-dated physical count, since no page read says how a count
+//   dated later is applied.
 // - journal (a non-stock kind): BaseVoucherKind docs say a journal does not move stock; a journal
 //   with items is therefore refused rather than ignored.
 #[test]
 fn unsupported_vouchers_are_typed_unsupported_errors_that_name_the_voucher() {
     let on = date(2026, Month::April, 5);
     let line = || inv_line(PCS, 1, 100, vec![alloc(1, None, 1, 100)]);
-    let mut post_dated = voucher(4, SALES, on, vec![line()]);
+    let mut post_dated = voucher(4, PHYSICAL_STOCK, on, vec![line()]);
     post_dated.status = VoucherStatus::PostDated;
     let cases = [
         (voucher(1, STOCK_JOURNAL, on, vec![line()]), "stock journal"),
-        (voucher(2, DEBIT_NOTE, on, vec![line()]), "debit note"),
         (post_dated, "post-dated"),
         (voucher(5, JOURNAL, on, vec![line()]), "does not move stock"),
     ];
@@ -702,6 +701,127 @@ fn credit_note_with_items_is_a_stock_in_move() {
             status: VoucherStatus::Regular,
         }]
     );
+}
+
+// provenance: derived (round s96). A debit note with items is a purchase return: the goods go back
+// to the supplier, an outward of the returned quantity (the Stock Items FAQ,
+// https://help.tallysolutions.com/stock-items-faq/, read 2026-12-20, lists debit notes among what
+// the net available stock depends on; no page read gives a return's value, so the closing value is
+// refused in the API and not here). Hand working: 5 pcs bought for 500 paise on 4 Apr, 2 pcs of
+// them returned on 9 Apr for 200 paise: qty_in 5 then qty_out 2, at the note's own 200.
+#[test]
+fn debit_note_with_items_sends_goods_out() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = new_store(dir.path());
+    let purchase = voucher(
+        1,
+        PURCHASE,
+        date(2026, Month::April, 4),
+        vec![inv_line(PCS, 5, 500, vec![alloc(1, None, 5, 500)])],
+    );
+    let note = voucher(
+        2,
+        DEBIT_NOTE,
+        date(2026, Month::April, 9),
+        vec![inv_line(PCS, 2, 200, vec![alloc(1, None, 2, 200)])],
+    );
+    post(&mut store, vec![purchase, note]);
+    let got = stock_moves(&store, None).unwrap();
+    assert_eq!(got.len(), 2);
+    assert_eq!(got[0].qty_in, qty(5));
+    assert_eq!(got[1].voucher, VoucherId(2));
+    assert_eq!(got[1].qty_in, Qty::ZERO);
+    assert_eq!(got[1].qty_out, qty(2));
+    assert_eq!(got[1].value, Paise::new(200));
+    assert_eq!(store.load_books(None).unwrap().stock_moves.len(), 2);
+}
+
+// provenance: derived (round s96). A debit note line with an amount and no quantity is a price cut
+// (the Stock Items FAQ, read 2026-12-20: "When quantity is blank in debit note, then the value will
+// get adjusted with first purchase"): it moves no goods, so the only movement is the purchase.
+#[test]
+fn debit_note_with_no_quantity_moves_no_goods() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = new_store(dir.path());
+    let purchase = voucher(
+        1,
+        PURCHASE,
+        date(2026, Month::April, 4),
+        vec![inv_line(PCS, 5, 500, vec![alloc(1, None, 5, 500)])],
+    );
+    let cut = voucher(
+        2,
+        DEBIT_NOTE,
+        date(2026, Month::April, 9),
+        vec![inv_line(PCS, 0, 100, Vec::new())],
+    );
+    post(&mut store, vec![purchase, cut]);
+    let got: Vec<u64> = stock_moves(&store, None)
+        .unwrap()
+        .iter()
+        .map(|m| m.voucher.0)
+        .collect();
+    assert_eq!(got, vec![1]);
+}
+
+// provenance: derived (round s96). A cancelled voucher keeps its number and has no quantity and no
+// value (Day Book page, https://help.tallysolutions.com/tally/day-book-tally/, read 2026-12-20: it
+// is kept "with the original voucher number intact"; silent on stock). A cancelled sale of 2 pcs
+// beside a purchase of 5 pcs leaves the purchase as the only movement.
+#[test]
+fn cancelled_item_voucher_has_no_movement() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = new_store(dir.path());
+    let purchase = voucher(
+        1,
+        PURCHASE,
+        date(2026, Month::April, 4),
+        vec![inv_line(PCS, 5, 500, vec![alloc(1, None, 5, 500)])],
+    );
+    let mut sale = voucher(
+        2,
+        SALES,
+        date(2026, Month::April, 5),
+        vec![inv_line(PCS, 2, 200, vec![alloc(1, None, 2, 200)])],
+    );
+    sale.status = VoucherStatus::Cancelled;
+    post(&mut store, vec![purchase, sale]);
+    let got: Vec<u64> = stock_moves(&store, None)
+        .unwrap()
+        .iter()
+        .map(|m| m.voucher.0)
+        .collect();
+    assert_eq!(got, vec![1]);
+}
+
+// provenance: derived (round s96). A post-dated voucher "will not affect the regular books until
+// its voucher date becomes effective" (https://help.tallysolutions.com/accounting-and-inventory/accounting-entry-tally/,
+// read 2026-12-20; silent on stock, so stock follows the books of accounts). A post-dated sale of
+// 2 pcs on 20 Apr is a movement dated 20 Apr with status PostDated, and it is in the books' stock.
+#[test]
+fn post_dated_item_voucher_counts_in_the_books() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = new_store(dir.path());
+    let purchase = voucher(
+        1,
+        PURCHASE,
+        date(2026, Month::April, 4),
+        vec![inv_line(PCS, 5, 500, vec![alloc(1, None, 5, 500)])],
+    );
+    let mut sale = voucher(
+        2,
+        SALES,
+        date(2026, Month::April, 20),
+        vec![inv_line(PCS, 2, 200, vec![alloc(1, None, 2, 200)])],
+    );
+    sale.status = VoucherStatus::PostDated;
+    post(&mut store, vec![purchase, sale]);
+    let books = store.load_books(None).unwrap();
+    assert_eq!(books.stock_moves.len(), 2);
+    let moved = books.stock_moves.get(1).unwrap();
+    assert_eq!(moved.date, date(2026, Month::April, 20));
+    assert_eq!(moved.qty_out, qty(2));
+    assert_eq!(moved.status, VoucherStatus::PostDated);
 }
 
 // provenance: derived. The optional-voucher page (https://help.tallysolutions.com/create-optional-voucher/,
