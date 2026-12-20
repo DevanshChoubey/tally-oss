@@ -26,8 +26,8 @@
 //!   so far, rounded, less what earlier parts took), so the parts and what is left always add up
 //!   to the advance's tax to the paisa. The taxable value of a row is the amount less its tax.
 //! * **GSTR-3B 3.1(a)** is filled from GSTR-1 Tables 4, 5, 6C, 7 and the 11A and 11B rows (GSTR-3B
-//!   user guide, <https://tutorial.gst.gov.in/userguide/returns/GSTR3B.htm>: 11_I_A1 and 11_I_A2
-//!   "Advance amount received in the tax period", 11_I_B1 and 11_I_B2 "received in earlier tax
+//!   user guide, <https://tutorial.gst.gov.in/userguide/returns/GSTR3B.htm>: `11_I_A1` and `11_I_A2`
+//!   "Advance amount received in the tax period", `11_I_B1` and `11_I_B2` "received in earlier tax
 //!   period and adjusted against supplies being shown in this tax period"; "Negative values, if
 //!   any, shall not be considered"). The invoice carries its full tax, so the advance's tax is
 //!   added when received and taken off when adjusted: each rupee of tax is counted once.
@@ -521,8 +521,8 @@ fn collect_references(
                 continue;
             };
             for bill in &line.bills {
-                let named = matches!(bill.kind, BillRefKind::Against | BillRefKind::New);
-                if !named || !wanted.contains(bill.name.as_str()) {
+                let settles = matches!(bill.kind, BillRefKind::Against | BillRefKind::New);
+                if !settles || !wanted.contains(bill.name.as_str()) {
                     continue;
                 }
                 out.entry((line.ledger, bill.name.clone()))
