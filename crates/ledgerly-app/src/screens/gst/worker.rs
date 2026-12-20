@@ -952,6 +952,31 @@ fn rule_37_figures(t: &ItcTable4, rows: &mut Vec<FigureRow>, notes: &mut Vec<Str
     }
 }
 
+/// Table 3.1.1(ii), read from the working: rows when the books have such a sale, else a note when
+/// the engine could not work it out.
+fn operator_pays_figures(w: &Gstr3bWorking, rows: &mut Vec<FigureRow>, notes: &mut Vec<String>) {
+    match &w.ecommerce_pays {
+        Outcome::Value(p) if p.vouchers.is_empty() => {}
+        Outcome::Value(p) => {
+            row(
+                rows,
+                "Table 3.1.1(ii): taxable value".to_owned(),
+                p.taxable_value,
+            );
+            let t = p.tax;
+            tax_heads(
+                rows,
+                "Table 3.1.1(ii)",
+                [t.integrated, t.central, t.state_ut, t.cess],
+            );
+        }
+        Outcome::Unsupported(u) => notes.push(format!(
+            "Table 3.1.1(ii) not worked out: {} ({})",
+            u.what, u.reason
+        )),
+    }
+}
+
 /// Tables 3.1(a), 3.1(d) and 4, read from the working.
 fn gstr3b_figures(w: &Gstr3bWorking) -> Figures {
     let mut rows = Vec::new();
@@ -968,6 +993,7 @@ fn gstr3b_figures(w: &Gstr3bWorking) -> Figures {
     );
     let mut notes = vec![format!("Rule pack version {}.", w.pack_version)];
     reverse_charge_figures(w, &mut rows, &mut notes);
+    operator_pays_figures(w, &mut rows, &mut notes);
     table_4_figures(w, &mut rows, &mut notes);
     if let Outcome::Unsupported(u) = &w.inter_state_supplies {
         notes.push(format!(

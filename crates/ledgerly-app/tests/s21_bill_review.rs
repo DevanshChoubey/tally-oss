@@ -150,6 +150,7 @@ fn api(name: &str, provider: Option<FixedAnswers>) -> Api {
         address: Address::default(),
         price_level: None,
         uin: None,
+        ecommerce_operator: None,
     });
     committed(api.execute(Command::CreateLedger(supplier)));
     api.set_ai_tier(AiTier::Local).unwrap();

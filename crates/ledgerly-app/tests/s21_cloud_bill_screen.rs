@@ -187,6 +187,7 @@ fn api(name: &str, provider: &Provider) -> Api {
         address: Address::default(),
         price_level: None,
         uin: None,
+        ecommerce_operator: None,
     });
     committed(api.execute(Command::CreateLedger(supplier)));
     api.attach_key_vault(Box::new(MemoryVault::with_key(

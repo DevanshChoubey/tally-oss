@@ -105,6 +105,7 @@ fn buyer(id: LedgerId, name: &str, gstin: &str, place: u8) -> Ledger {
         address: Address::default(),
         price_level: None,
         uin: None,
+        ecommerce_operator: None,
     });
     l
 }

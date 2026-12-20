@@ -33,6 +33,7 @@ use ledgerly_gst_formats::gstr1::{
 
 use crate::gst::{Gstr1, Gstr1Return};
 use ledgerly_gst::advance_book::{AdvanceRow, AdvanceTables};
+use ledgerly_gst::gstr1::{EcoRow, EcoTables};
 
 /// One row of the section table.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -215,6 +216,51 @@ fn advance_rows(tables: &AdvanceTables) -> Result<Vec<Gstr1Section>, MoneyError>
     Ok(out)
 }
 
+/// Tables 14(a) and 14(b), the supplies made through e-commerce operators (round s99). A table
+/// with no row is left out unless a credit note takes a row below zero; both rows then show,
+/// marked as needing correction, with the first note's reason on each.
+fn ecommerce_rows(tables: &EcoTables) -> Result<Vec<Gstr1Section>, MoneyError> {
+    let stuck = !tables.issues.is_empty();
+    let table = |code: &'static str, name: &'static str, rows: &[EcoRow]| {
+        let (mut taxable, mut tax) = (Paise::ZERO, Paise::ZERO);
+        for r in rows {
+            taxable = taxable.checked_add(r.net_value)?;
+            for part in [r.integrated, r.central, r.state_ut, r.cess] {
+                tax = tax.checked_add(part)?;
+            }
+        }
+        Ok::<Gstr1Section, MoneyError>(Gstr1Section {
+            code,
+            name,
+            records: count(rows.len()),
+            taxable: Some(taxable),
+            tax: Some(tax),
+            status: if stuck {
+                Bucket::NeedsCorrection
+            } else {
+                Bucket::Ready
+            },
+            note: tables.issues.first().map(|i| i.reason.clone()),
+        })
+    };
+    let mut out = Vec::new();
+    if stuck || !tables.collects_52.is_empty() {
+        out.push(table(
+            "14(a)",
+            "Supplies through e-commerce operators that collect tax at source",
+            &tables.collects_52,
+        )?);
+    }
+    if stuck || !tables.pays_95.is_empty() {
+        out.push(table(
+            "14(b)",
+            "Supplies through e-commerce operators that pay the tax",
+            &tables.pays_95,
+        )?);
+    }
+    Ok(out)
+}
+
 fn b2b_row(r: &Gstr1) -> Rows {
     let mut sum = Sum::default();
     let mut n = 0_usize;
@@ -349,6 +395,39 @@ fn docs_row(ret: &Gstr1Return) -> Gstr1Section {
 }
 
 impl Gstr1Return {
+    /// Compares Table 14(b) of this return with table 3.1.1(ii) of `working`: the taxable value
+    /// of the sales on which an e-commerce operator pays the tax under CGST Act s.9(5), net of
+    /// credit notes. GSTR-3B fills 3.1.1(ii) from Table 14(b) (GSTR-3B help, read 2026-12-20). The
+    /// comparison is refused (`Unsupported`) where either side could not be worked out.
+    ///
+    /// # Errors
+    /// [`MoneyError`] when a sum overflows.
+    pub fn operator_pays_vs_gstr3b(
+        &self,
+        working: &ledgerly_gst::gstr3b::Gstr3bWorking,
+    ) -> Result<Outcome<TaxableAgreement>, MoneyError> {
+        let Outcome::Value(pays) = &working.ecommerce_pays else {
+            return Ok(Outcome::unsupported(
+                "comparing GSTR-1 Table 14(b) with GSTR-3B table 3.1.1(ii)",
+                "table 3.1.1(ii) of the GSTR-3B working could not be worked out",
+            ));
+        };
+        if !self.ecommerce.issues.is_empty() {
+            return Ok(Outcome::unsupported(
+                "comparing GSTR-1 Table 14(b) with GSTR-3B table 3.1.1(ii)",
+                "a credit note takes a row of Table 14 below zero",
+            ));
+        }
+        let mut gstr1 = Paise::ZERO;
+        for row in &self.ecommerce.pays_95 {
+            gstr1 = gstr1.checked_add(row.net_value)?;
+        }
+        Ok(Outcome::Value(TaxableAgreement {
+            gstr1,
+            gstr3b: pays.taxable_value,
+        }))
+    }
+
     /// Compares the taxable value of tables 4A, 5 and 7, net of the credit notes of table 9B on
     /// them, with table 3.1(a) of `working`.
     ///
@@ -424,6 +503,7 @@ impl Gstr1Return {
             out.push(nil_row(r)?);
         }
         out.extend(advance_rows(&self.advances)?);
+        out.extend(ecommerce_rows(&self.ecommerce)?);
         out.push(hsn_row(self)?);
         out.push(docs_row(self));
         out.extend(self.held_row());

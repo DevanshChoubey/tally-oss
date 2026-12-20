@@ -151,6 +151,7 @@ fn books(name: &str) -> Api {
         address: Address::default(),
         price_level: None,
         uin: None,
+        ecommerce_operator: None,
     });
     committed(api.execute(Command::CreateLedger(supplier)));
     api

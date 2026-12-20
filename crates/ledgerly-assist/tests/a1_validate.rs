@@ -160,6 +160,7 @@ fn party_details() -> PartyDetails {
         address: Address::default(),
         price_level: None,
         uin: None,
+        ecommerce_operator: None,
     }
 }
 
@@ -174,6 +175,7 @@ fn karnataka_supplier_details() -> PartyDetails {
         address: Address::default(),
         price_level: None,
         uin: None,
+        ecommerce_operator: None,
     }
 }
 
@@ -186,6 +188,7 @@ fn unplaced_party_details() -> PartyDetails {
         address: Address::default(),
         price_level: None,
         uin: None,
+        ecommerce_operator: None,
     }
 }
 

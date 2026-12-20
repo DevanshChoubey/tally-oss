@@ -535,6 +535,24 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   names no return. When 4(B)(2) is refused the payment uses the credit before it and says so on
   GSTR-3B; Home's cash payable uses the same figure without that line. A reversal over the month's
   credit leaves 4(C) and the payment not worked out.
+- **PARTLY BUILT (round s99, not built or tested locally)** GSTR-3B table 3.1.1(ii) and the
+  e-commerce operator. A party ledger can be marked as an operator with its GSTIN, and a sale names
+  the operator and the section (CGST Act s.52 or s.9(5)); the choice is the user's. A s.9(5) sale
+  of services is in 3.1.1(ii) only, net of credit notes, and is out of 3.1(a) and 3.2 (GSTN advisory
+  on s.9(5), read 2026-12-20); a s.52 sale stays in 3.1(a). 3.1.1(ii) is GSTR-1 Table 14(b), and a
+  sale or note GSTR-1 does not place refuses the working naming it. NOT BUILT: 3.1.1(i) and
+  Table 15 (the operator's own side; the company has no "I am an operator" setting, so nothing
+  refuses and nothing is worked), the portal comparison of 3.1.1(ii), sales of goods under s.9(5)
+  (refused), and a credit note that takes 3.1.1(ii) below zero (that field alone is refused).
+  A s.9(5) sale (and a credit note on it) now posts no output tax and debits the party the taxable
+  value, because the operator pays the tax and issues the invoice (Circular 167/23/2021-GST answer
+  10, read 2026-12-20); the tax is still worked out for Table 14(b). A s.52 sale's Table 14(a) row
+  includes its exempt, nil-rated and non-GST lines with no tax (notification 26/2022-CT: "any table
+  from 4 to 10"). A debit note on a sale through an operator is named and holds Table 14 back (no
+  outward debit note is placed). Whether the seller's own invoice number belongs in Table 13 for a
+  s.9(5) supply is not settled by a source read (the circular says the operator issues the invoice
+  for restaurant service); it is counted for now.
+  What follows is the older text of this item.
 - **FIX** GSTR-3B tables 3.1.1 (e-commerce operators, s.9(5)), the rest of 4(B)(2), 4(D) and 5.1:
   the books hold no e-commerce operator, no interest working, and no reversal under
   s.16(2)(b)/(c) and no reclaim of one (CBIC Circular 170/02/2022-GST paras 4.3 C and D, read
@@ -1101,8 +1119,9 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   several matches without a reference date, another place of supply) or that takes a Table 7 row
   below zero (no source says the portal takes one), 11A/11B advances (BUILT in round s97: see the
   item above), amendments (9A, 9C, 10, 11: the books keep no
-  record of what was filed for an earlier period), e-commerce Tables 14/15 (no operator on a
-  voucher), and the Table 12 B2B/B2C split. Credit notes on B2CL invoices are now CDNUR notes
+  record of what was filed for an earlier period), e-commerce Table 15 and 14A/15A (Table 14 BUILT in
+  round s99: a voucher names its operator and section; Table 14 is on the screen but the JSON file
+  refuses a month that has it, as no source read gives its keys), and the Table 12 B2B/B2C split. Credit notes on B2CL invoices are now CDNUR notes
   and notes on B2CS invoices reduce Table 7, found through the note's reference (`gstr1.rs`). The split is now sourced: GSTN's
   advisory "Reporting of HSN codes in Table 12 of GSTR-1/1A"
   (tutorial.gst.gov.in/downloads/news/updated_advisory_hsn_table12_25042025.pdf, read 2026-11-28;

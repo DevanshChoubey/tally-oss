@@ -172,6 +172,7 @@ fn masters() -> Masters {
             address: Address::default(),
             price_level: None,
             uin: None,
+            ecommerce_operator: None,
         });
         m.ledgers.insert(id, l);
     }

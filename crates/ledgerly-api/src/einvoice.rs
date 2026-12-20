@@ -22,16 +22,20 @@
 //! sends them only when all three are given.
 
 use ledgerly_core::format::format_inr;
-use ledgerly_core::{Decimal, Outcome, Paise, RoundingRule, VoucherId, round_rupees_to_paise};
+use ledgerly_core::{
+    Decimal, Gstin, Outcome, Paise, RoundingRule, VoucherId, round_rupees_to_paise,
+};
 use ledgerly_gst::classify::{SupplyKind, classify_line};
 use ledgerly_gst::compute::{GstBreakup, LineSource};
 use ledgerly_gst::pack::{RulePack, load_pack};
+use ledgerly_gst::posted_tax::operator_of;
 use ledgerly_gst_formats::einvoice::{
     DocType, EInvItem, EInvParty, EInvState, EInvTotals, EInvoice, ExportDetails, PrecedingDoc,
     SupplyType, einvoice_to_json, validate_einvoice,
 };
 use ledgerly_model::{
-    Address, BaseVoucherKind, Books, RegistrationType, TaxLedgerKind, Voucher, VoucherStatus,
+    Address, BaseVoucherKind, Books, EcommerceSection, RegistrationType, TaxLedgerKind, Voucher,
+    VoucherStatus,
 };
 
 use crate::error::ApiError;
@@ -516,9 +520,27 @@ fn map(books: &Books, v: &Voucher, doc_no: &str) -> Result<Mapped, ApiError> {
     map_for(books, v, doc_no, Purpose::EInvoice)
 }
 
+/// The GSTIN of the e-commerce operator the supply goes through (round s99), for `EcmGstin`. A
+/// supply on which the operator pays the tax under CGST Act s.9(5) is refused: the operator issues
+/// its invoice (Circular 167/23/2021-GST, answer 10, read 2026-12-20), not the seller.
+fn operator_for(books: &Books, v: &Voucher) -> Result<Option<Gstin>, String> {
+    match operator_of(books, v)? {
+        None => Ok(None),
+        Some((EcommerceSection::Collects52, gstin)) => Ok(Some(gstin)),
+        Some((EcommerceSection::Pays95, _)) => Err(
+            "the e-commerce operator pays the tax on this sale under section 9(5) and issues its invoice, so the seller has no e-invoice to make for it"
+                .to_owned(),
+        ),
+    }
+}
+
 fn map_for(books: &Books, v: &Voucher, doc_no: &str, purpose: Purpose) -> Result<Mapped, ApiError> {
     let doc_type = match doc_type_of(books, v) {
         Ok(t) => t,
+        Err(why) => return Ok(no(why)),
+    };
+    let ecom_gstin = match operator_for(books, v) {
+        Ok(g) => g,
         Err(why) => return Ok(no(why)),
     };
     let (seller, buyer, place_of_supply, buyer_kind) = match parties(books, v, purpose) {
@@ -555,7 +577,7 @@ fn map_for(books: &Books, v: &Voucher, doc_no: &str, purpose: Purpose) -> Result
     let e = EInvoice {
         supply_type,
         reverse_charge: false,
-        ecom_gstin: None,
+        ecom_gstin,
         igst_on_intra: false,
         doc_type,
         doc_no: doc_no.to_owned(),

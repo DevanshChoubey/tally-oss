@@ -1078,6 +1078,37 @@ fn table_4_text(t: &ledgerly_api::ItcTable4) -> Table4Text {
     Table4Text { rows, notes }
 }
 
+/// The figures of table 3.1.1(ii) when the books have a sale on which an e-commerce operator pays
+/// the tax, and the line that says why it was not worked out.
+fn table_3_1_1(
+    w: &ledgerly_api::Gstr3bWorking,
+) -> (
+    Vec<(String, &'static str, ledgerly_core::Paise)>,
+    Option<String>,
+) {
+    match &w.ecommerce_pays {
+        Outcome::Value(p) if p.vouchers.is_empty() => (Vec::new(), None),
+        Outcome::Value(p) => {
+            let rows = [
+                ("taxable value", p.taxable_value),
+                ("integrated tax", p.tax.integrated),
+                ("central tax", p.tax.central),
+                ("state/UT tax", p.tax.state_ut),
+                ("cess", p.tax.cess),
+            ];
+            let rows = rows.map(|(column, amount)| ("3.1.1(ii)".to_owned(), column, amount));
+            (rows.into(), None)
+        }
+        Outcome::Unsupported(u) => (
+            Vec::new(),
+            Some(format!(
+                "# 3.1.1(ii) not worked out: {}: {}",
+                u.what, u.reason
+            )),
+        ),
+    }
+}
+
 /// The working as `table<TAB>column<TAB>rupees` lines. A table the engine did not work out is a
 /// `#` line with the reason, never a figure.
 fn gstr3b_text(w: &ledgerly_api::Gstr3bWorking) -> String {
@@ -1119,8 +1150,10 @@ fn gstr3b_text(w: &ledgerly_api::Gstr3bWorking) -> String {
     );
     line("3.1(e)", "non-GST value", w.outward_non_gst_value);
     let mut skipped = Vec::new();
+    let (pays, skip_pays) = table_3_1_1(w);
+    skipped.extend(skip_pays);
     let (rows_3_2, skip_3_2) = table_3_2(w);
-    for (table, column, amount) in rows_3_2 {
+    for (table, column, amount) in pays.into_iter().chain(rows_3_2) {
         line(&table, column, amount);
     }
     skipped.extend(skip_3_2);

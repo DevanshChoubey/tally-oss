@@ -99,6 +99,7 @@ fn ledgers() -> Vec<Ledger> {
                 address: Address::default(),
                 price_level: None,
                 uin: None,
+                ecommerce_operator: None,
             }),
             ..plain(BUYER, "Ka Buyer", ReservedGroup::SundryDebtors)
         },

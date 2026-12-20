@@ -346,7 +346,18 @@ impl Api {
                     .iter()
                     .filter(|i| !held(i.voucher))
                     .count();
-                Outcome::Value(buckets.saturating_add(advances))
+                // A credit note that takes a Table 14 row below zero is left to fix too.
+                let operator_rows = ret
+                    .ecommerce
+                    .issues
+                    .iter()
+                    .filter(|i| !held(i.voucher))
+                    .count();
+                Outcome::Value(
+                    buckets
+                        .saturating_add(advances)
+                        .saturating_add(operator_rows),
+                )
             }
             Ok(Outcome::Unsupported(u)) => Outcome::Unsupported(u),
             Err(e) => Outcome::Unsupported(Unsupported {

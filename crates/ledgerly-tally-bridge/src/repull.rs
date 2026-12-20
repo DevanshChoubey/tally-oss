@@ -633,6 +633,8 @@ mod merge {
             party: match (&fresh.party, &base.party) {
                 (Some(f), Some(b)) => Some(ledgerly_model::PartyDetails {
                     price_level: b.price_level.clone(),
+                    // Nor does it say whether the party is an e-commerce operator (round s99).
+                    ecommerce_operator: b.ecommerce_operator.clone(),
                     ..f.clone()
                 }),
                 (Some(f), None) => Some(f.clone()),
@@ -732,6 +734,10 @@ mod merge {
         // Not in the pull (round s94): what a delivery note's goods move for is kept.
         if base.rare.delivery_purpose.is_some() {
             v.rare.delivery_purpose = base.rare.delivery_purpose;
+        }
+        // Not in the pull (round s99): the e-commerce operator of a sale is kept.
+        if base.rare.ecommerce.is_some() {
+            v.rare.ecommerce = base.rare.ecommerce;
         }
         // Not in the pull (round s26): kept while the lines are unchanged
         // (`check_forex_kept`).

@@ -92,6 +92,7 @@ fn working_with_every_row() -> Gstr3bWorking {
             itc: tax(0, 45_000, 45_000, 0),
             ..ItcReverseCharge::default()
         }),
+        ecommerce_pays: Outcome::Value(ledgerly_api::EcommercePays::default()),
         comparison: None,
     }
 }

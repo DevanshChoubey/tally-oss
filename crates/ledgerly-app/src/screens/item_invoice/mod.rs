@@ -66,6 +66,7 @@ mod cost;
 mod create;
 mod draft;
 mod draw;
+mod ecommerce;
 mod export;
 pub(crate) mod extras;
 mod forex;
@@ -108,6 +109,7 @@ pub use self::draft::{
     BillRow, InvoiceDraft, InvoiceRow, ItcChoice, ListedFill, OrderPick, ParticularRow, PriceKey,
 };
 pub use self::draw::{LineShown, VoucherRow, place_note_parts, reverse_charge_rows, tax_rows};
+pub use self::ecommerce::{EcommerceDraft, operator_ledgers};
 pub use self::export::{ExportDraft, ExportField, ZeroRatedParty, export_fields, zero_rated_party};
 pub use self::picker::{ItemHit, search_items};
 
@@ -282,6 +284,9 @@ pub enum InvoiceError {
         /// The text as typed.
         text: String,
     },
+    /// An e-commerce operator is named and the section is not.
+    #[error("Choose whether the e-commerce operator collects the tax or pays the GST.")]
+    EcommerceSection,
     /// A bill reference is wrong.
     #[error("bill reference {line}: {reason}")]
     Bill {

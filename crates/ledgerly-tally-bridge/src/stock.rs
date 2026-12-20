@@ -1187,6 +1187,7 @@ pub(crate) fn party_details(
             },
             price_level: None,
             uin,
+            ecommerce_operator: None,
         }),
         dropped,
     ))

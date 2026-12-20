@@ -69,6 +69,7 @@ fn each_invoice_is_listed_under_its_section() {
             address: Address::default(),
             price_level: None,
             uin: None,
+            ecommerce_operator: None,
         }),
         ..plain(LedgerId(14), "Walk In", ReservedGroup::SundryDebtors)
     };

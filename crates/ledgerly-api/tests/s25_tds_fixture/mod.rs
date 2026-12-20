@@ -113,6 +113,7 @@ fn party(id: LedgerId, name: &str, group: ReservedGroup, pan: Option<&str>) -> L
         address: Address::default(),
         price_level: None,
         uin: None,
+        ecommerce_operator: None,
     });
     l
 }

@@ -386,7 +386,15 @@ pub(crate) fn compute_for(
         Outcome::Value(rules) => rules,
         Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
     };
-    compute_voucher_tax(v, &books.masters, &rules, &books.company)
+    let breakup = match compute_voucher_tax(v, &books.masters, &rules, &books.company)? {
+        Outcome::Value(b) => b,
+        Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
+    };
+    // A sale (or a note on one) whose tax the e-commerce operator pays under s.9(5) charges none
+    // (round s99): the tax worked out is for GSTR-1 Table 14(b), not for the voucher.
+    Ok(Outcome::Value(ledgerly_gst::posted_tax::charged_breakup(
+        books, v, &breakup,
+    )?))
 }
 
 /// Runs the engine for delivery note `v` as a supply by the company, on the rule set of its time

@@ -114,6 +114,7 @@ fn buyer(id: LedgerId, name: &str, first14: &str, place: u8) -> Ledger {
         address: Address::default(),
         price_level: None,
         uin: None,
+        ecommerce_operator: None,
     });
     l
 }
@@ -1896,6 +1897,7 @@ fn godavari_export_file(dir: &Path) -> Api {
         },
         price_level: None,
         uin: None,
+        ecommerce_operator: None,
     });
     let mut export_sales = ledger(
         LedgerId(next + 1),
@@ -1948,6 +1950,7 @@ fn godavari_uin_file(dir: &Path) -> Api {
         },
         price_level: None,
         uin: ledgerly_core::Uin::parse("2724XYZ00123UN2").ok(),
+        ecommerce_operator: None,
     });
     run(&mut api, Command::CreateLedger(mission));
     let books = match api.books() {
@@ -2112,6 +2115,7 @@ fn godavari_forex_export_file(dir: &Path) -> Api {
         },
         price_level: None,
         uin: None,
+        ecommerce_operator: None,
     });
     match api.execute(Command::AlterLedger(gulf)) {
         Ok(ledgerly_core::Outcome::Value(_)) => {}
@@ -2338,6 +2342,7 @@ fn godavari_rcm_file(dir: &Path) -> Api {
         address: Address::default(),
         price_level: None,
         uin: None,
+        ecommerce_operator: None,
     });
     let mut freight = ledger(
         LedgerId(next + 1),
@@ -3368,6 +3373,7 @@ fn godavari_rcm_documents_file(dir: &Path, altered: bool) -> Api {
         },
         price_level: None,
         uin: None,
+        ecommerce_operator: None,
     });
     let mut freight = ledger(freight_id, "GTA freight", ReservedGroup::PurchaseAccounts);
     freight.gst = Some(GstClassification {

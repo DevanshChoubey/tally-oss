@@ -204,6 +204,7 @@ fn company(name: &str) -> (tempfile::TempDir, Books) {
         },
         price_level: None,
         uin: None,
+        ecommerce_operator: None,
     });
     let mut gta = plain(freight, "GTA freight", ReservedGroup::PurchaseAccounts);
     gta.gst = Some(GstClassification {

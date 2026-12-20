@@ -2065,6 +2065,20 @@
    "description": "A monthly filer's June 2027 return of the sample: table 4 gets a 4(B)(2) row, the credit the 180-day rule reverses in this return (KP/2231 11,520.00 and NST/1145 18,000.00 of IGST, 29,520.00 in all). 4(C) after 4(B)(2) is not worked out here because the reversal is more than the credit of the month (nil), so the row stays 'before 4(B)(2)' and a note says why. The credit that can be reclaimed from this return on is told apart as information, never added to 4(A)(5) or 4(D)(1); here it is not worked out and the note says why."
   },
   {
+   "id": "gst.gstr1-ecommerce",
+   "kind": "happy",
+   "hash": "screen=gst&state=gstr1-ecommerce",
+   "title": "GSTR-1, November 2026, sales through e-commerce operators",
+   "description": "Table 14 has two rows after Table 13: 14(a) lists by operator GSTIN the sales of section 52 that are also in Tables 4 to 7, and 14(b) the sales on which the operator pays the tax under section 9(5), which are in no other table. Both are net of credit notes. The JSON file does not carry Table 14 (no source read gives its keys), so Export JSON is refused for this month and says to add Table 14 on the portal."
+  },
+  {
+   "id": "gst.gstr3b-ecommerce",
+   "kind": "happy",
+   "hash": "screen=gst&state=gstr3b-ecommerce",
+   "title": "GSTR-3B, November 2026, table 3.1.1(ii)",
+   "description": "A sale of services on which the operator pays the tax under section 9(5) is in 3.1.1(ii) and is not in 3.1(a) or 3.2; it is the same figure as GSTR-1 Table 14(b). A sale under section 52 stays in 3.1(a). A credit note that takes 3.1.1(ii) below zero is not worked out and a note says why."
+  },
+  {
    "id": "gst.gstr3b-rule37-refused",
    "kind": "error",
    "hash": "screen=gst&state=gstr3b-rule37-refused",
@@ -4527,6 +4541,34 @@
    "hash": "screen=sales-invoice&state=price-level",
    "title": "Sales invoice, with a price level",
    "description": "Kisan Seva Kendra's level Dealer comes from its ledger: the sprayer's rate and discount come from the Dealer price list for 12 nos, the nozzle set's from its standard selling price."
+  },
+  {
+   "id": "masters.party-ecommerce-operator",
+   "kind": "happy",
+   "hash": "screen=masters&state=party-ecommerce-operator",
+   "title": "Masters, an e-commerce operator",
+   "description": "Bazaar Online altered: E-commerce operator GSTIN holds the registration it collects tax at source under; blank means the party is not an operator, and clearing it takes the mark off."
+  },
+  {
+   "id": "sales-invoice.ecommerce-52",
+   "kind": "happy",
+   "hash": "screen=sales-invoice&state=ecommerce-52",
+   "title": "Sales invoice, through an operator, section 52",
+   "description": "E-commerce operator Bazaar Online with the tax collected at source by it and paid by the seller: the invoice stays in GSTR-1 Table 7 or 4 and in GSTR-3B 3.1(a), and Table 14(a) lists it by operator."
+  },
+  {
+   "id": "sales-invoice.ecommerce-95",
+   "kind": "happy",
+   "hash": "screen=sales-invoice&state=ecommerce-95",
+   "title": "Sales invoice, through an operator, section 9(5)",
+   "description": "A service sold through Bazaar Online, which pays the GST: GSTR-1 Table 14(b) and GSTR-3B 3.1.1(ii) hold it, and it is not in Table 4, 5, 7 or 3.1(a)."
+  },
+  {
+   "id": "sales-invoice.ecommerce-choose",
+   "kind": "happy",
+   "hash": "screen=sales-invoice&state=ecommerce-choose",
+   "title": "Sales invoice, operator without a section",
+   "description": "An operator is chosen and the section is not: the invoice says what to choose and cannot be saved, because the returns cannot place the sale without it."
   },
   {
    "id": "price-list.default",

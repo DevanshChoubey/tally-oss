@@ -21,7 +21,9 @@
 
 use ledgerly_core::{Gstin, Outcome, Period, Unsupported};
 use ledgerly_gst::advance_book::{AdvanceTables, advance_tables};
-use ledgerly_gst::gstr1::{build_gstr1_hsn_split, build_gstr1_with_documents};
+use ledgerly_gst::gstr1::{
+    EcoTables, build_gstr1_hsn_split, build_gstr1_with_documents, ecommerce_tables,
+};
 use ledgerly_gst::gstr3b::build_gstr3b_with_cycle;
 use ledgerly_gst::itc::BLOCKED_RULE_IDS;
 use ledgerly_model::{BaseVoucherKind, Books, VoucherStatus};
@@ -31,8 +33,8 @@ use crate::facade::Api;
 
 pub use ledgerly_gst::gstr1::{Bucket, BucketedVoucher, HsnGap, HsnSplit};
 pub use ledgerly_gst::gstr3b::{
-    Gstr3bTaxAmounts, Gstr3bWorking, InterIntra, InterStateRecipient, InterStateSupply,
-    InwardExemptSupplies, InwardReverseCharge, ItcReverseCharge, ItcTable4,
+    EcommercePays, Gstr3bTaxAmounts, Gstr3bWorking, InterIntra, InterStateRecipient,
+    InterStateSupply, InwardExemptSupplies, InwardReverseCharge, ItcReverseCharge, ItcTable4,
 };
 pub use ledgerly_gst::pack::{RulePack, load_pack};
 pub use ledgerly_gst_formats::gstr1::Gstr1;
@@ -63,13 +65,18 @@ pub struct Gstr1Return {
     /// Tables 11A and 11B, the tax on advances received, with the advance entries that could not
     /// be worked out.
     pub advances: AdvanceTables,
+    /// Table 14, the supplies made through e-commerce operators (round s99). Empty for a company
+    /// with no sale through an operator. The GSTR-1 file does not carry it.
+    pub ecommerce: EcoTables,
 }
 
 impl Gstr1Return {
     /// `true` when every in-period voucher is `Ready` or `NotRelevant` and every advance is
     /// worked out, so the tables hold the whole return.
     pub fn is_complete(&self) -> bool {
-        self.buckets.iter().all(|b| is_settled(b.bucket)) && self.advances.issues.is_empty()
+        self.buckets.iter().all(|b| is_settled(b.bucket))
+            && self.advances.issues.is_empty()
+            && self.ecommerce.issues.is_empty()
     }
 }
 
@@ -100,6 +107,12 @@ fn incomplete(ret: &Gstr1Return) -> Option<Unsupported> {
         return Some(Unsupported {
             what: "GSTR-1 JSON: advances received".to_owned(),
             reason: "the file does not carry Tables 11A and 11B yet; they are shown on the GSTR-1 screen, so add them on the portal".to_owned(),
+        });
+    }
+    if !ret.ecommerce.is_empty() {
+        return Some(Unsupported {
+            what: "GSTR-1 JSON: sales through an e-commerce operator".to_owned(),
+            reason: "the file does not carry Table 14 yet; it is shown on the GSTR-1 screen, so add it on the portal".to_owned(),
         });
     }
     if ret.is_complete() {
@@ -196,16 +209,22 @@ impl Api {
         issued.extend(table13.challans);
         let table13_notes = table13.notes;
         let advances = advance_tables(books, gstin, period, pack)?;
-        Ok(
-            build_gstr1_with_documents(books, gstin, period, pack, &issued)?.map(
-                |(gstr1, buckets)| Gstr1Return {
-                    gstr1,
-                    buckets,
-                    table13_notes,
-                    advances,
-                },
-            ),
-        )
+        let built = match build_gstr1_with_documents(books, gstin, period, pack, &issued)? {
+            Outcome::Value(built) => built,
+            Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
+        };
+        let ecommerce = match ecommerce_tables(books, gstin, period, pack)? {
+            Outcome::Value(tables) => tables,
+            Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
+        };
+        let (gstr1, buckets) = built;
+        Ok(Outcome::Value(Gstr1Return {
+            gstr1,
+            buckets,
+            table13_notes,
+            advances,
+            ecommerce,
+        }))
     }
 
     /// GSTR-1 Table 12 in its "B2B Supplies" and "B2C Supplies" tabs for `gstin` and `period`,

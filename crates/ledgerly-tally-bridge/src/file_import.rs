@@ -932,6 +932,11 @@ fn existing_ledger_step(
             if let Some(mut p) = party {
                 // The file carries no price level (round s25), so the one entered here is kept.
                 p.price_level = existing.party.as_ref().and_then(|e| e.price_level.clone());
+                // Nor does it say whether the party is an e-commerce operator (round s99).
+                p.ecommerce_operator = existing
+                    .party
+                    .as_ref()
+                    .and_then(|e| e.ecommerce_operator.clone());
                 after.party = Some(p);
             }
             if after == *existing {

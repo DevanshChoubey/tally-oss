@@ -12,11 +12,110 @@
 //! came from the other program (it holds that program's reference) is compared as posting no tax,
 //! because its tax may be on a ledger whose type was not imported (round s79).
 
-use ledgerly_core::{DrCr, Paise};
-use ledgerly_model::{BaseVoucherKind, Masters, TaxLedgerKind, Voucher, VoucherMode};
+use ledgerly_core::{Decimal, DrCr, Gstin, Paise, RoundingRule, round_rupees_to_paise};
+use ledgerly_model::{
+    BaseVoucherKind, Books, EcommerceSection, EcommerceSupply, Masters, TaxLedgerKind, Voucher,
+    VoucherMode,
+};
 
 use crate::GstError;
-use crate::compute::GstBreakup;
+use crate::compute::{GstBreakup, TaxTotals};
+
+/// Whether the seller charges no tax on `v` because an e-commerce operator pays it under CGST Act
+/// s.9(5): a sale that names the operator with that section, or a credit note on such a sale
+/// (found through its reference). The Circular 167/23/2021-GST (read 2026-12-20,
+/// <https://www.gstcouncil.gov.in/sites/default/files/2024-06/circular-167-2021-gst.pdf>, answer to
+/// question 10) says the invoice for such a supply "will be issued by ECO", so the seller's own
+/// voucher carries the taxable value and no tax, as a purchase under reverse charge does. A credit
+/// note whose invoice cannot be found is taken as charging tax; GSTR-1 holds it back by name.
+#[must_use]
+pub fn operator_pays_tax(books: &Books, v: &Voucher) -> bool {
+    matches!(supply(books, v), Ok(Some(s)) if s.section == EcommerceSection::Pays95)
+}
+
+/// The operator and section of a sale, or of the sale a credit note corrects; `None` for any other
+/// voucher. The `Err` is why a credit note's sale cannot be told.
+fn supply(books: &Books, v: &Voucher) -> Result<Option<EcommerceSupply>, String> {
+    let Some(base) = books.masters.voucher_types.get(&v.type_id).map(|t| t.base) else {
+        return Ok(None);
+    };
+    match base {
+        BaseVoucherKind::Sales => crate::gstr1::supply_of(books, v, false),
+        BaseVoucherKind::CreditNote => crate::gstr1::supply_of(books, v, true),
+        BaseVoucherKind::DebitNote
+        | BaseVoucherKind::Purchase
+        | BaseVoucherKind::Contra
+        | BaseVoucherKind::Payment
+        | BaseVoucherKind::Receipt
+        | BaseVoucherKind::Journal
+        | BaseVoucherKind::Memorandum
+        | BaseVoucherKind::ReversingJournal
+        | BaseVoucherKind::ReceiptNote
+        | BaseVoucherKind::DeliveryNote
+        | BaseVoucherKind::RejectionIn
+        | BaseVoucherKind::RejectionOut
+        | BaseVoucherKind::StockJournal
+        | BaseVoucherKind::PhysicalStock
+        | BaseVoucherKind::SalesOrder
+        | BaseVoucherKind::PurchaseOrder => Ok(None),
+    }
+}
+
+/// The section and the operator's GSTIN of a sale made through an e-commerce operator, or of a
+/// credit note on one; `None` for any other voucher.
+///
+/// # Errors
+/// Why it cannot be told, in words for the user: the credit note's invoice is not found, or the
+/// ledger named is not marked as an operator.
+pub fn operator_of(
+    books: &Books,
+    v: &Voucher,
+) -> Result<Option<(EcommerceSection, Gstin)>, String> {
+    let Some(found) = supply(books, v)? else {
+        return Ok(None);
+    };
+    Ok(Some((
+        found.section,
+        crate::gstr1::operator_gstin(books, &found)?,
+    )))
+}
+
+/// The tax the seller's voucher charges: `breakup` as it is, or, when the operator pays the tax
+/// (see [`operator_pays_tax`]), the same taxable lines with no tax and the invoice rounded to the
+/// rupee on the taxable value alone. The tax is still worked out for GSTR-1 Table 14(b) from the
+/// unchanged breakup.
+///
+/// # Errors
+/// [`GstError`] when the rounding overflows.
+pub fn charged_breakup(
+    books: &Books,
+    v: &Voucher,
+    breakup: &GstBreakup,
+) -> Result<GstBreakup, GstError> {
+    let mut out = breakup.clone();
+    if !operator_pays_tax(books, v) {
+        return Ok(out);
+    }
+    for l in &mut out.lines {
+        l.cgst = Decimal::ZERO;
+        l.sgst = Decimal::ZERO;
+        l.utgst = Decimal::ZERO;
+        l.igst = Decimal::ZERO;
+        l.cess = Decimal::ZERO;
+    }
+    let total = out.taxable_total;
+    let rounded = round_rupees_to_paise(total.to_rupees(), RoundingRule::HalfUpToRupee)?;
+    out.totals = TaxTotals {
+        cgst: Paise::ZERO,
+        sgst: Paise::ZERO,
+        utgst: Paise::ZERO,
+        igst: Paise::ZERO,
+        cess: Paise::ZERO,
+    };
+    out.total_before_round_off = total;
+    out.round_off = rounded.checked_sub(total)?;
+    Ok(out)
+}
 
 /// The side the tax lines of a voucher kind are posted on, or `None` for a kind that is not taxed:
 /// a sales invoice or debit note credits tax, a purchase or credit note debits it.

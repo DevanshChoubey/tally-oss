@@ -58,6 +58,7 @@ fn ret(hsn: Vec<HsnRow>) -> Gstr1Return {
         buckets: vec![],
         table13_notes: vec![],
         advances: ledgerly_gst::advance_book::AdvanceTables::default(),
+        ecommerce: ledgerly_gst::gstr1::EcoTables::default(),
     }
 }
 

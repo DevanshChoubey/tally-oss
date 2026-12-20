@@ -506,6 +506,7 @@ fn party_ledgers() -> Result<Vec<Ledger>, FixtureError> {
             address: address("Fictional Lane", state),
             price_level: None,
             uin: None,
+            ecommerce_operator: None,
         });
         Ok(l)
     };
