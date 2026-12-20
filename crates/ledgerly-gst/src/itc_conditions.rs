@@ -886,6 +886,9 @@ fn invalid(field: &str, reason: &str) -> GstError {
     }
 }
 
+/// What an invoice whose payment state cannot be told is reported as.
+const BILLS_RULE: &str = "the 180-day rule from bill references";
+
 /// The 180-day rule's inputs for `purchase`, read from the books' bill references.
 ///
 /// The invoice is the one `New` reference on the `supplier`'s line of `purchase`; its amount is
@@ -910,44 +913,19 @@ pub fn unpaid_invoice_from_bills<'a>(
     others: impl IntoIterator<Item = (BaseVoucherKind, &'a Voucher)>,
     itc: Gstr3bTaxAmounts,
 ) -> Result<Outcome<UnpaidInvoice>, GstError> {
-    const WHAT: &str = "the 180-day rule from bill references";
     let refs: Vec<&BillAllocation> = purchase
         .ledger_lines
         .iter()
         .filter(|l| l.ledger == supplier)
         .flat_map(|l| l.bills.iter())
         .collect();
-    let [bill] = refs.as_slice() else {
-        return Ok(Outcome::unsupported(
-            WHAT,
-            format!(
-                "the purchase has {} bill references on the supplier's line, not one new bill, \
-                 so no payment can be tied to this invoice",
-                refs.len()
-            ),
-        ));
+    let bill = match new_bill(&refs)? {
+        Outcome::Value(bill) => bill,
+        Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
     };
-    match bill.kind {
-        BillRefKind::New => {}
-        BillRefKind::Against | BillRefKind::Advance | BillRefKind::OnAccount => {
-            return Ok(Outcome::unsupported(
-                WHAT,
-                "the purchase's bill reference on the supplier's line is not a new bill",
-            ));
-        }
-    }
-    match bill.amount.side {
-        DrCr::Cr => {}
-        DrCr::Dr => {
-            return Err(invalid(
-                "bill",
-                "a purchase's new bill is on the debit side",
-            ));
-        }
-    }
     let Some(invoice_date) = purchase.reference_date else {
         return Ok(Outcome::unsupported(
-            WHAT,
+            BILLS_RULE,
             "the supplier's invoice date (the voucher's reference date) is not entered; Rule 37 \
              counts from the date of issue of the invoice",
         ));
@@ -966,7 +944,7 @@ pub fn unpaid_invoice_from_bills<'a>(
             && names_invoice(v, purchase)
         {
             return Ok(Outcome::unsupported(
-                WHAT,
+                BILLS_RULE,
                 format!(
                     "voucher {} is a debit note against this invoice (a return or a price cut); whether the value it takes off is paid under Rule 37 was not read, and GSTR-3B 4(A)(5) is net of it, so the invoice is not counted as unpaid in full",
                     v.id.0
@@ -982,7 +960,7 @@ pub fn unpaid_invoice_from_bills<'a>(
             match settlement(kind, v, r, &bill.name) {
                 Ok(Some(paid)) => payments.push(paid),
                 Ok(None) => {}
-                Err(reason) => return Ok(Outcome::unsupported(WHAT, reason)),
+                Err(reason) => return Ok(Outcome::unsupported(BILLS_RULE, reason)),
             }
         }
     }
@@ -994,6 +972,39 @@ pub fn unpaid_invoice_from_bills<'a>(
         itc,
         reverse_charge: purchase.reverse_charge,
     }))
+}
+
+/// The one new bill among the references `refs` of a purchase's line on the supplier's ledger.
+fn new_bill<'a>(refs: &[&'a BillAllocation]) -> Result<Outcome<&'a BillAllocation>, GstError> {
+    let [bill] = refs else {
+        return Ok(Outcome::unsupported(
+            BILLS_RULE,
+            format!(
+                "the purchase has {} bill references on the supplier's line, not one new bill, \
+                 so no payment can be tied to this invoice",
+                refs.len()
+            ),
+        ));
+    };
+    match bill.kind {
+        BillRefKind::New => {}
+        BillRefKind::Against | BillRefKind::Advance | BillRefKind::OnAccount => {
+            return Ok(Outcome::unsupported(
+                BILLS_RULE,
+                "the purchase's bill reference on the supplier's line is not a new bill",
+            ));
+        }
+    }
+    match bill.amount.side {
+        DrCr::Cr => {}
+        DrCr::Dr => {
+            return Err(invalid(
+                "bill",
+                "a purchase's new bill is on the debit side",
+            ));
+        }
+    }
+    Ok(Outcome::Value(*bill))
 }
 
 /// `true` when the note's reference is the supplier's invoice number of `purchase`.
