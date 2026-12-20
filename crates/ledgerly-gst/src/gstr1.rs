@@ -19,6 +19,15 @@
 //! credit notes), 8 (nil, exempt, non-GST), 9B (CDNR, and
 //! CDNUR for notes on B2CL invoices and on exports), 12 (HSN) and 13 (documents issued).
 //!
+//! # E-commerce operators (round s99)
+//!
+//! A sale that names an e-commerce operator ([`ledgerly_model::EcommerceSupply`]) and the
+//! operator's section: under section 52 it stays in its own table and Table 14(a) summarises it by
+//! operator; under section 9(5) the operator pays the tax, so the sale is in Table 14(b) alone and
+//! leaves Tables 4, 5, 7, 8 and 12 (not Table 13). See the `ecommerce` module for the sources
+//! and for what is refused. A company with no sale through an operator gets the return it got
+//! before.
+//!
 //! # Buckets
 //!
 //! * [`Bucket::Ready`]: the voucher's figures are in the return.
@@ -118,8 +127,10 @@
 //! voucher does not state the s.13 place of supply outside India (the tax computation refuses
 //! them; an export of services that does is a 6A row with no shipping bill), advances
 //! (Tables 11A and 11B are worked out by [`crate::advance_book`] and shown on the screen, but
-//! have no file layout, so [`build_gstr1`] refuses a period that has them), e-commerce operator supplies (all B2CS rows are "other
-//! than e-commerce"), amendments, and the time-of-supply rules of card G12 beyond the voucher's
+//! have no file layout, so [`build_gstr1`] refuses a period that has them), the file layout of
+//! Table 14 (no source read gives its keys, so [`build_gstr1`] refuses a period that has sales
+//! through an e-commerce operator; [`ecommerce_tables`] works the table out for the screen),
+//! Tables 15 and 15A (the operator's own side), amendments, and the time-of-supply rules of card G12 beyond the voucher's
 //! own `supply_date` (the same date rule as [`compute_voucher_tax`] is used, because it demands
 //! the rule set of exactly that date).
 
@@ -135,7 +146,8 @@ use ledgerly_gst_formats::gstr1::{
     Gstr1, HsnRow, ItemTax, LineItem, NilRow, NilSupplyKind, NoteKind, RecipientId,
 };
 use ledgerly_model::{
-    BaseVoucherKind, BillRefKind, Books, RegistrationType, TaxLedgerKind, Voucher, VoucherStatus,
+    BaseVoucherKind, BillRefKind, Books, EcommerceSection, RegistrationType, TaxLedgerKind,
+    Voucher, VoucherStatus,
 };
 
 use crate::GstError;
@@ -206,12 +218,22 @@ pub fn build_gstr1(
     match build_gstr1_with_documents(books, gstin, period, pack, &[])? {
         Outcome::Value(built) => {
             let tables = advance_tables(books, gstin, period, pack)?;
-            if tables.is_empty() {
+            if !tables.is_empty() {
+                return Ok(Outcome::unsupported(
+                    "GSTR-1 for a period with advances received",
+                    "Tables 11A and 11B are shown by the GSTR-1 screen; this working does not carry them",
+                ));
+            }
+            let eco = match ecommerce_tables(books, gstin, period, pack)? {
+                Outcome::Value(t) => t,
+                Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
+            };
+            if eco.is_empty() {
                 Ok(Outcome::Value(built))
             } else {
                 Ok(Outcome::unsupported(
-                    "GSTR-1 for a period with advances received",
-                    "Tables 11A and 11B are shown by the GSTR-1 screen; this working does not carry them",
+                    "GSTR-1 for a period with sales through an e-commerce operator",
+                    "Table 14 is shown by the GSTR-1 screen; this working does not carry it",
                 ))
             }
         }
@@ -424,6 +446,11 @@ macro_rules! sup {
         }
     };
 }
+
+mod ecommerce;
+use self::ecommerce::EcoShare;
+pub(crate) use self::ecommerce::supply_of;
+pub use self::ecommerce::{EcoIssue, EcoRow, EcoTables, ecommerce_tables};
 
 fn stop(bucket: Bucket, reason: impl Into<String>) -> Stop {
     Stop {
@@ -687,6 +714,9 @@ enum Placement {
         with_payment: bool,
         inv: ExpInvoice,
     },
+    /// A sale on which the e-commerce operator pays the tax under section 9(5), or a credit note
+    /// on one: in none of these tables, only in Table 14(b) and the document counts of Table 13.
+    OperatorPays,
 }
 
 /// Everything one voucher adds to the return.
@@ -699,6 +729,8 @@ struct Part {
     hsn_gap: Option<String>,
     /// The recipient is registered (the B2B tab of Table 12).
     registered: bool,
+    /// What the voucher adds to Table 14, when it went through an e-commerce operator.
+    eco: Option<EcoShare>,
 }
 
 struct Eval {
@@ -1005,6 +1037,23 @@ fn build_part(c: &Ctx<'_>, number: String, is_note: bool, recipient: &Recipient)
     if let Some(reason) = stored_gst_mismatch(c)? {
         return Ok(Err(stop(Bucket::Mismatch, reason)));
     }
+    let eco = go!(ecommerce::judge(
+        c, is_note, &classes, &shape, recipient, &groups
+    )?);
+    if eco
+        .as_ref()
+        .is_some_and(|s| s.section == EcommerceSection::Pays95)
+    {
+        // The operator pays the tax: the sale is in Table 14(b) alone (module `ecommerce`).
+        return Ok(Ok(Part {
+            placement: Placement::OperatorPays,
+            nil: Vec::new(),
+            hsn: Vec::new(),
+            hsn_gap: None,
+            registered: recipient.registered(),
+            eco,
+        }));
+    }
     let (hsn, hsn_gap) = hsn_parts(c, is_note)?;
     let nil = nil_parts(c, &classes, recipient);
     let value = c
@@ -1040,6 +1089,7 @@ fn build_part(c: &Ctx<'_>, number: String, is_note: bool, recipient: &Recipient)
         hsn,
         hsn_gap,
         registered: recipient.registered(),
+        eco,
     }))
 }
 
@@ -1571,6 +1621,9 @@ fn unregistered_note(c: &Ctx<'_>, inv: Inv, groups: &[Group]) -> Step<Placement>
         Placement::B2b(..) => Err(elsewhere("a B2B invoice")),
         Placement::Exp { .. } => Err(elsewhere("an export invoice")),
         Placement::Cdnr(..) | Placement::Cdnur(..) => Err(elsewhere("a note")),
+        Placement::OperatorPays => Err(elsewhere(
+            "a sale on which the e-commerce operator pays the tax",
+        )),
     })
 }
 
@@ -1670,6 +1723,7 @@ fn zero_rated_nature(placement: &Placement) -> Option<(ZeroRatedNote, Option<Sta
             None,
         )),
         Placement::NilOnly
+        | Placement::OperatorPays
         | Placement::B2cl(..)
         | Placement::Cdnr(..)
         | Placement::Cdnur(..)
@@ -2021,7 +2075,7 @@ struct Agg {
 impl Agg {
     fn add(&mut self, part: &Part) -> Result<(), GstError> {
         match &part.placement {
-            Placement::NilOnly => {}
+            Placement::NilOnly | Placement::OperatorPays => {}
             Placement::B2b(ctin, inv) => {
                 self.b2b.entry(ctin.clone()).or_default().push(inv.clone());
             }

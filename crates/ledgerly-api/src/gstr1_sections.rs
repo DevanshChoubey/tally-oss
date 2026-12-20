@@ -33,6 +33,7 @@ use ledgerly_gst_formats::gstr1::{
 
 use crate::gst::{Gstr1, Gstr1Return};
 use ledgerly_gst::advance_book::{AdvanceRow, AdvanceTables};
+use ledgerly_gst::gstr1::{EcoRow, EcoTables};
 
 /// One row of the section table.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -210,6 +211,51 @@ fn advance_rows(tables: &AdvanceTables) -> Result<Vec<Gstr1Section>, MoneyError>
             "Advances adjusted against invoices",
             &tables.adjusted,
             None,
+        )?);
+    }
+    Ok(out)
+}
+
+/// Tables 14(a) and 14(b), the supplies made through e-commerce operators (round s99). A table
+/// with no row is left out unless a credit note takes a row below zero; both rows then show,
+/// marked as needing correction, with the first note's reason on each.
+fn ecommerce_rows(tables: &EcoTables) -> Result<Vec<Gstr1Section>, MoneyError> {
+    let stuck = !tables.issues.is_empty();
+    let table = |code: &'static str, name: &'static str, rows: &[EcoRow]| {
+        let (mut taxable, mut tax) = (Paise::ZERO, Paise::ZERO);
+        for r in rows {
+            taxable = taxable.checked_add(r.net_value)?;
+            for part in [r.integrated, r.central, r.state_ut, r.cess] {
+                tax = tax.checked_add(part)?;
+            }
+        }
+        Ok::<Gstr1Section, MoneyError>(Gstr1Section {
+            code,
+            name,
+            records: count(rows.len()),
+            taxable: Some(taxable),
+            tax: Some(tax),
+            status: if stuck {
+                Bucket::NeedsCorrection
+            } else {
+                Bucket::Ready
+            },
+            note: tables.issues.first().map(|i| i.reason.clone()),
+        })
+    };
+    let mut out = Vec::new();
+    if stuck || !tables.collects_52.is_empty() {
+        out.push(table(
+            "14(a)",
+            "Supplies through e-commerce operators that collect tax at source",
+            &tables.collects_52,
+        )?);
+    }
+    if stuck || !tables.pays_95.is_empty() {
+        out.push(table(
+            "14(b)",
+            "Supplies through e-commerce operators that pay the tax",
+            &tables.pays_95,
         )?);
     }
     Ok(out)
@@ -424,6 +470,7 @@ impl Gstr1Return {
             out.push(nil_row(r)?);
         }
         out.extend(advance_rows(&self.advances)?);
+        out.extend(ecommerce_rows(&self.ecommerce)?);
         out.push(hsn_row(self)?);
         out.push(docs_row(self));
         out.extend(self.held_row());
