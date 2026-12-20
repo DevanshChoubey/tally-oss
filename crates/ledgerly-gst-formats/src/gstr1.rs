@@ -129,6 +129,12 @@ impl From<Gstin> for RecipientId {
     }
 }
 
+impl PartialEq<Gstin> for RecipientId {
+    fn eq(&self, other: &Gstin) -> bool {
+        matches!(self, RecipientId::Gstin(g) if g == other)
+    }
+}
+
 impl From<Uin> for RecipientId {
     fn from(u: Uin) -> Self {
         RecipientId::Uin(u)

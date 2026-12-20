@@ -680,6 +680,33 @@ fn uin_recipient_is_unsupported() {
 }
 
 #[test]
+fn a_supply_to_a_uin_holder_with_a_uin_is_taxable_and_one_without_is_refused() {
+    // provenance: derived — a UIN holder is not a registered person (CGST Act s.2(94)) but is
+    // supplied taxable goods like any domestic recipient (GSTR-1 Table 4 "registered persons
+    // (including UIN-holders)", the form read 2026-12-20). The ledger must hold the UIN (made up
+    // to GSTN's `22YYAAA99999UIN` layout, registration FAQ MF-15, read 2026-12-20); a ledger with a
+    // GSTIN as well is refused.
+    let mut m = sales(taxable18(), Some("8501"));
+    let mut with_number = ledger(LedgerId(60), Some(RegistrationType::Uin), None, None);
+    if let Some(p) = with_number.party.as_mut() {
+        p.uin = Some(ledgerly_core::Uin::parse("0724XYZ00124UIN").unwrap());
+    }
+    let mut both = with_number.clone();
+    both.id = LedgerId(61);
+    if let Some(p) = both.party.as_mut() {
+        p.gstin = Some(ledgerly_core::Gstin::parse("29ABCDE1234F1ZW").unwrap());
+    }
+    m.ledgers.insert(with_number.id, with_number);
+    m.ledgers.insert(both.id, both);
+    assert_eq!(
+        kind(&item_voucher(LedgerId(60)), 0, &m),
+        SupplyKind::Taxable
+    );
+    assert_unsupported(&item_voucher(LedgerId(61)), 0, &m);
+    assert_unsupported(&item_voucher(UIN_PARTY), 0, &m);
+}
+
+#[test]
 fn cancelled_reverse_charge_and_unclassified_vouchers_are_unsupported() {
     // provenance: derived — a cancelled voucher has no supply; reverse charge (CGST Act s.9(3))
     // changes who pays and is not classified here; a plain Dr/Cr voucher has no supply lines.

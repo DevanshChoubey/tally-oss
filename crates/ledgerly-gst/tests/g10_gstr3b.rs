@@ -20,7 +20,8 @@
 
 use ledgerly_core::{
     CompanyId, Date, Decimal, GroupId, Gstin, Hsn, LedgerId, Outcome, Paise, Period, Qty, Rate,
-    SignedAmount, StateCode, StockItemId, UnitId, VoucherId, VoucherTypeId, gstin_check_character,
+    SignedAmount, StateCode, StockItemId, Uin, UnitId, VoucherId, VoucherTypeId,
+    gstin_check_character,
 };
 use ledgerly_gst::GstError;
 use ledgerly_gst::gstr3b::{
@@ -1151,6 +1152,51 @@ fn a_sale_to_a_uin_holder_leaves_the_working_unsupported() {
         DELHI,
         100_000,
     )]));
+}
+
+#[test]
+fn an_inter_state_sale_to_a_uin_holder_with_a_uin_is_a_3_2_row_and_an_intra_state_one_is_not() {
+    // provenance: derived — CBIC Circular 170/02/2022-GST para 3.2 and 3.3 (read 2026-11-28, link
+    // above): Table 3.2 holds inter-State supplies to UIN holders place of supply-wise. Karnataka
+    // company, 18% sale of 1,000.00 (100,000 paise): to Delhi IGST 180.00 (18,000 paise), a 3.2
+    // row for Delhi; within Karnataka CGST + SGST, no 3.2 row. Both stay in 3.1(a): 100,000 and
+    // 100,000. The UIN is made up to GSTN's `22YYAAA99999UIN` layout (registration FAQ MF-15,
+    // read 2026-12-20).
+    let mut b = table_3_2_books(vec![sale_to(55, Some(UIN_DL), DELHI, 100_000)]);
+    if let Some(p) = b
+        .masters
+        .ledgers
+        .get_mut(&UIN_DL)
+        .and_then(|l| l.party.as_mut())
+    {
+        p.uin = Some(Uin::parse("0724XYZ00124UIN").unwrap());
+    }
+    let w = value(&b, None);
+    assert_eq!(
+        w.inter_state_supplies,
+        Outcome::Value(vec![supply(
+            InterStateRecipient::Uin,
+            DELHI,
+            100_000,
+            18_000
+        )])
+    );
+    assert_eq!(w.outward_taxable_value, Paise::new(100_000));
+    let b = {
+        let mut b = table_3_2_books(vec![sale_to(56, Some(UIN_DL), KARNATAKA, 100_000)]);
+        if let Some(p) = b
+            .masters
+            .ledgers
+            .get_mut(&UIN_DL)
+            .and_then(|l| l.party.as_mut())
+        {
+            p.uin = Some(Uin::parse("0724XYZ00124UIN").unwrap());
+        }
+        b
+    };
+    let w = value(&b, None);
+    assert_eq!(w.inter_state_supplies, Outcome::Value(vec![]));
+    assert_eq!(w.outward_taxable_value, Paise::new(100_000));
 }
 
 // ---- table 5: exempt, nil rated and non-GST inward supplies ------------------------------------

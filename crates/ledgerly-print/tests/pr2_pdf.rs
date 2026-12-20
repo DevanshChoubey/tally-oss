@@ -434,6 +434,30 @@ fn intra_state_sale_shows_cgst_and_sgst_halves() {
 }
 
 #[test]
+fn a_sale_to_a_uin_holder_prints_its_uin_and_without_one_is_refused() {
+    // derived: rule 46 of the CGST Rules has the recipient's "GSTIN or UIN, if registered" on the
+    // tax invoice (GST Council tax invoice flyer, read 2026-12-20), so a UIN holder's invoice
+    // shows "UIN: <number>". The number is made up to GSTN's `22YYAAA99999UIN` layout.
+    let uin = ledgerly_core::Uin::parse("0724XYZ00124UIN").unwrap();
+    let mut party = party_ledger(RegistrationType::Uin, None, "Fictional Mission");
+    if let Some(p) = party.party.as_mut() {
+        p.uin = Some(uin);
+    }
+    let (v, gst) = igst_sale();
+    let b = books(BaseVoucherKind::Sales, party);
+    let pdf = render_invoice(&template(FULL), &v, &b, &gst).unwrap();
+    assert!(has(&texts(&pdf), "UIN: 0724XYZ00124UIN"));
+    let without = books(
+        BaseVoucherKind::Sales,
+        party_ledger(RegistrationType::Uin, None, "Fictional Mission"),
+    );
+    assert!(matches!(
+        render_invoice(&template(FULL), &v, &without, &gst),
+        Err(PrintError::Render { .. })
+    ));
+}
+
+#[test]
 fn round_off_is_part_of_the_total() {
     let b = default_books();
     // derived: taxable 1,000.10 + 18% (180.018 -> 180.02) = 1,180.12; round-off -0.12 gives
