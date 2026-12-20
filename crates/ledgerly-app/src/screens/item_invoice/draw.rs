@@ -3143,6 +3143,14 @@ impl Screen for ItemInvoiceScreen {
                 hints.push(KeyHint::new("Esc", tr.lit("Back")));
                 hints
             }
+            // Mock `debit-note.customer`.
+            InvoiceKind::DebitNote if self.draft.customer_debit() => vec![
+                KeyHint::new("Enter", tr.lit("Next field")),
+                KeyHint::new("Alt+C", tr.lit("Create master")),
+                KeyHint::new("Alt+U", tr.t("invoice.customer_debit.label")),
+                KeyHint::new("Ctrl+A", tr.lit("Save")),
+                KeyHint::new("Esc", tr.lit("Back")),
+            ],
             InvoiceKind::CreditNote | InvoiceKind::DebitNote => vec![
                 KeyHint::new("Enter", tr.lit("Next field")),
                 KeyHint::new("Alt+C", tr.lit("Create master")),

@@ -118,9 +118,9 @@ pub fn ecommerce_tables(
 }
 
 /// A debit note dated in the period whose reference names a sale through an operator. The
-/// advisory says Table 14 is "net of credit / debit note", but a debit note voucher here is an
-/// inward document (a note to a supplier) and GSTR-1 places no outward debit note, so the row
-/// would be short: the note is named and the table is not complete.
+/// advisory says Table 14 is "net of credit / debit note", but a debit note is either a purchase
+/// return or, raised on a customer (round s105), held back from such a sale, so the row would be
+/// short: the note is named and the table is not complete.
 fn debit_note_issues(books: &Books, period: Period, out: &mut EcoTables) {
     for v in books.vouchers.values() {
         let is_debit_note = books
