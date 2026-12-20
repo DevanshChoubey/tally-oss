@@ -16,6 +16,8 @@
 use egui::Ui;
 
 use super::{InvoiceDraft, InvoiceKind, ItemInvoiceScreen};
+use crate::i18n::Tr;
+use crate::screen::KeyHint;
 use crate::screens::voucher_sheet as sheet;
 
 /// Whether an invoice of `kind` can state the fact: a debit note of a company with GST.
@@ -58,6 +60,21 @@ impl ItemInvoiceScreen {
         if takes_fact(self.draft.kind, self.draft.gst_enabled) {
             self.draft.customer_debit_note = on;
         }
+    }
+
+    /// The key hints of a credit or debit note: a debit note raised on a customer adds Alt+U
+    /// (mock `debit-note.customer`).
+    pub(super) fn note_keys(&self, tr: &Tr) -> Vec<KeyHint> {
+        let mut hints = vec![
+            KeyHint::new("Enter", tr.lit("Next field")),
+            KeyHint::new("Alt+C", tr.lit("Create master")),
+        ];
+        if self.draft.customer_debit() {
+            hints.push(KeyHint::new("Alt+U", tr.t("invoice.customer_debit.label")));
+        }
+        hints.push(KeyHint::new("Ctrl+A", tr.lit("Save")));
+        hints.push(KeyHint::new("Esc", tr.lit("Back")));
+        hints
     }
 
     /// Alt+U: the opposite of what the note says now.

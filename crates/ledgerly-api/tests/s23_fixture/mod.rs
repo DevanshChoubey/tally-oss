@@ -283,6 +283,20 @@ pub(crate) fn invoice(
     }
 }
 
+/// Gives the Purchases ledger the Widget's GST classification (HSN 8501, taxable at 18 per cent),
+/// as a purchase needs for its input credit to be worked out.
+pub(crate) fn classify_purchases(api: &mut Api) {
+    let mut purchases = plain(PURCHASE, "Purchases", ReservedGroup::PurchaseAccounts);
+    purchases.gst = Some(ledgerly_model::GstClassification {
+        hsn: Some(ledgerly_core::Hsn::parse("8501").unwrap()),
+        taxability: Taxability::Taxable,
+        rate_percent: Some(Rate(Decimal::from(18))),
+        nature: None,
+        reverse_charge: false,
+    });
+    ok(api.execute(Command::AlterLedger(purchases)));
+}
+
 /// Item invoice lines: `qty` Widgets, `amount` in paise, posted to `ledger`.
 pub(crate) fn items(qty: i64, amount: i64, ledger: LedgerId) -> Vec<InventoryLine> {
     vec![InventoryLine {
