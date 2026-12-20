@@ -56,7 +56,7 @@
 //! characters and length the rules allow; uniqueness within a financial year cannot be checked and
 //! is the caller's duty. Nothing here invents a number.
 
-use ledgerly_core::{Date, Decimal, Outcome, Paise, StateCode};
+use ledgerly_core::{Date, Decimal, MoneyError, Outcome, Paise, RoundingRule, StateCode};
 use ledgerly_model::{
     Address, Company, Masters, PartyDetails, RegistrationType, Voucher, VoucherStatus,
 };
@@ -243,6 +243,10 @@ pub struct PaymentVoucherDoc {
     pub descriptions: Vec<String>,
     /// Rule 52(f): amount paid.
     pub amount_paid: Paise,
+    /// What was paid toward the purchase before this payment (zero for the first or only one).
+    pub paid_before: Paise,
+    /// The whole taxable value of the purchase the payments are toward.
+    pub purchase_value: Paise,
     /// Rule 52(g): total rate of tax in percent per line, in line order.
     pub rates_percent: Vec<Decimal>,
     /// Which tax heads apply.
@@ -360,8 +364,30 @@ fn gather_supplier(input: &DocumentInputs<'_>, missing: &mut Vec<String>) -> Sup
     }
 }
 
+/// The GSTIN of the registration the purchase of `on` belongs to: the one registration of the
+/// company in force that day. The books record no registration on a voucher, so with several in
+/// force the answer is the reason there is none, and what to set.
+///
+/// # Errors
+/// The words that say why no single GSTIN can be named.
+pub fn registration_on(company: &Company, on: Date) -> Result<String, String> {
+    let mut in_force = company
+        .registrations
+        .iter()
+        .filter(|r| r.effective_from <= on);
+    match (in_force.next(), in_force.next()) {
+        (Some(one), None) => Ok(one.gstin.to_string()),
+        (None, _) => Err(format!(
+            "a GSTIN of the company in force on {on} (none is, or the date it takes effect is later)"
+        )),
+        (Some(_), Some(_)) => Err(format!(
+            "which of the company's several GSTINs the purchase belongs to (more than one is in force on {on}; the books record no GSTIN on a purchase, so give each GSTIN its own date it takes effect from)"
+        )),
+    }
+}
+
 /// Reads the recipient from the company, adding what is missing to `missing`.
-fn gather_recipient(company: &Company, missing: &mut Vec<String>) -> RecipientPart {
+fn gather_recipient(company: &Company, on: Date, missing: &mut Vec<String>) -> RecipientPart {
     let name = company
         .mailing_name
         .as_deref()
@@ -376,16 +402,10 @@ fn gather_recipient(company: &Company, missing: &mut Vec<String>) -> RecipientPa
     if address.is_none() {
         missing.push("the company's address".to_owned());
     }
-    let gstin = match company.registrations.as_slice() {
-        [one] => Some(one.gstin.to_string()),
-        [] => {
-            missing.push("the company's GSTIN".to_owned());
-            None
-        }
-        _ => {
-            missing.push(
-                "which of the company's several GSTINs the document is issued under".to_owned(),
-            );
+    let gstin = match registration_on(company, on) {
+        Ok(gstin) => Some(gstin),
+        Err(reason) => {
+            missing.push(reason);
             None
         }
     };
@@ -467,7 +487,7 @@ fn gather_line(
 fn gather(input: &DocumentInputs<'_>, item_particulars: bool) -> Result<Gathered, Vec<String>> {
     let mut missing: Vec<String> = Vec::new();
     let supplier = gather_supplier(input, &mut missing);
-    let recipient = gather_recipient(input.company, &mut missing);
+    let recipient = gather_recipient(input.company, input.voucher.date, &mut missing);
     let place = input.voucher.place_of_supply;
     if place.is_none() {
         missing.push("the place of supply".to_owned());
@@ -587,15 +607,110 @@ pub fn self_invoice(input: &DocumentInputs<'_>) -> Outcome<SelfInvoice> {
     })
 }
 
-/// The payment voucher (s.31(3)(g), Rule 52) for paying `amount_paid` to the supplier on
-/// `input.issued_on`.
+/// The tax up to `cum` of the purchase's value, per head, for a purchase at one rate (round s89).
 ///
-/// Only a payment of the whole taxable value is supported: the tax on a part payment or an
-/// advance would be a second computation of the working's figure, so it is `Unsupported`, as are a
-/// serial number that is not allowed and any particular missing from the books (each named).
+/// The whole value is the working's own total; part of it is the head's rate (half of the total
+/// rate for the two-head cases) of `cum`, rounded once to the paisa, half away from zero, as the
+/// working rounds. A payment's tax is the difference of two such figures, so the payments of a
+/// purchase add up to the working's total to the paisa and a rounding remainder falls on whichever
+/// payment the rounding falls on, never lost.
+fn tax_up_to(payable: &RcmPayable, cum: Paise) -> Result<TaxTotals, String> {
+    let none = TaxTotals {
+        cgst: Paise::ZERO,
+        sgst: Paise::ZERO,
+        utgst: Paise::ZERO,
+        igst: Paise::ZERO,
+        cess: Paise::ZERO,
+    };
+    if cum == payable.taxable_total {
+        return Ok(payable.totals);
+    }
+    if cum == Paise::ZERO {
+        return Ok(none);
+    }
+    let overflow = |e: MoneyError| e.to_string();
+    let Some(rate) = payable.lines.first().map(|l| l.rate_percent) else {
+        return Err("the purchase has no taxable line".to_owned());
+    };
+    if payable.lines.iter().any(|l| l.rate_percent != rate) {
+        return Err(
+            "the purchase has lines at different rates, and the books do not say which line a part payment settles"
+                .to_owned(),
+        );
+    }
+    let half = rate
+        .checked_div(Decimal::from(2))
+        .ok_or_else(|| MoneyError::Overflow.to_string())?;
+    let of = |pct: Decimal| -> Result<Paise, String> {
+        let factor = pct
+            .checked_div(Decimal::ONE_HUNDRED)
+            .ok_or_else(|| MoneyError::Overflow.to_string())?;
+        cum.checked_mul_decimal(factor, RoundingRule::HalfUpToPaise)
+            .map_err(overflow)
+    };
+    Ok(match payable.heads {
+        TaxHeads::CgstSgst => TaxTotals {
+            cgst: of(half)?,
+            sgst: of(half)?,
+            ..none
+        },
+        TaxHeads::CgstUtgst => TaxTotals {
+            cgst: of(half)?,
+            utgst: of(half)?,
+            ..none
+        },
+        TaxHeads::Igst => TaxTotals {
+            igst: of(rate)?,
+            ..none
+        },
+    })
+}
+
+/// The difference of two cumulative tax figures, per head.
+fn tax_between(before: &TaxTotals, after: &TaxTotals) -> Result<TaxTotals, String> {
+    let d = |a: Paise, b: Paise| a.checked_sub(b).map_err(|e| e.to_string());
+    Ok(TaxTotals {
+        cgst: d(after.cgst, before.cgst)?,
+        sgst: d(after.sgst, before.sgst)?,
+        utgst: d(after.utgst, before.utgst)?,
+        igst: d(after.igst, before.igst)?,
+        cess: d(after.cess, before.cess)?,
+    })
+}
+
+/// The tax on a payment of `amount` after `before` was paid, or why it cannot be said.
+fn payment_tax(payable: &RcmPayable, before: Paise, amount: Paise) -> Result<TaxTotals, String> {
+    let after = before.checked_add(amount).map_err(|e| e.to_string())?;
+    if after > payable.taxable_total {
+        return Err(
+            "the payments to the supplier add up to more than the value of the purchase".to_owned(),
+        );
+    }
+    tax_between(&tax_up_to(payable, before)?, &tax_up_to(payable, after)?)
+}
+
+/// The payment voucher (s.31(3)(g), Rule 52) for paying `amount_paid` to the supplier on
+/// `input.issued_on`, with nothing paid toward the purchase before. See [`payment_voucher_after`].
 pub fn payment_voucher(
     input: &DocumentInputs<'_>,
     amount_paid: Paise,
+) -> Outcome<PaymentVoucherDoc> {
+    payment_voucher_after(input, amount_paid, Paise::ZERO)
+}
+
+/// The payment voucher (s.31(3)(g), Rule 52) for paying `amount_paid` to the supplier on
+/// `input.issued_on`, after `paid_before` was paid toward the same purchase (round s89).
+///
+/// Rule 52 asks for the amount paid, the rate and the tax payable on it. The tax of a payment is
+/// the working's total when it is the whole value; for part of the value it is worked out as
+/// `tax_up_to` says, so the payments add up to the working's total. A part payment of a purchase
+/// whose lines have different rates is `Unsupported`, as are payments adding up to more than the
+/// purchase, a serial number that is not allowed and any particular missing from the books (each
+/// named).
+pub fn payment_voucher_after(
+    input: &DocumentInputs<'_>,
+    amount_paid: Paise,
+    paid_before: Paise,
 ) -> Outcome<PaymentVoucherDoc> {
     const WHAT: &str = "the payment voucher for a reverse-charge purchase (Rule 52)";
     if let Err(e) = validate_serial(input.serial) {
@@ -604,12 +719,13 @@ pub fn payment_voucher(
     if let Some(reason) = out_of_books(input.voucher, input.issued_on) {
         return Outcome::unsupported(WHAT, reason);
     }
-    if amount_paid != input.payable.taxable_total {
-        return Outcome::unsupported(
-            WHAT,
-            "the payment is not the whole value of the purchase; the tax on a part payment or advance is not worked out here",
-        );
+    if amount_paid <= Paise::ZERO {
+        return Outcome::unsupported(WHAT, "the amount paid is not above zero");
     }
+    let tax = match payment_tax(input.payable, paid_before, amount_paid) {
+        Ok(tax) => tax,
+        Err(reason) => return Outcome::unsupported(WHAT, reason),
+    };
     let g = match gather(input, false) {
         Ok(g) => g,
         Err(missing) => return missing_outcome(WHAT, &missing),
@@ -621,9 +737,11 @@ pub fn payment_voucher(
         recipient: g.recipient,
         descriptions: g.lines.iter().map(|l| l.description.clone()).collect(),
         amount_paid,
+        paid_before,
+        purchase_value: input.payable.taxable_total,
         rates_percent: g.lines.iter().map(|l| l.rate_percent).collect(),
         heads: input.payable.heads,
-        tax: input.payable.totals,
+        tax,
         place_of_supply: g.place,
     })
 }

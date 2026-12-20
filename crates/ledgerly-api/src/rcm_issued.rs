@@ -48,6 +48,25 @@
 //! would be a second document. The app treats a recorded IRN the same way: a second one for the
 //! voucher is refused. A wrong document is a matter for the user's adviser, not a silent edit.
 //!
+//! # Withdrawing a document (round s89)
+//!
+//! A document issued by mistake is withdrawn with a reason and a date
+//! ([`Api::withdraw_rcm_self_invoice`], [`Api::withdraw_rcm_payment_voucher`]). It is never
+//! deleted: its record moves to `rcm.void.<invoice|payment>.<purchase id>[.<payment id>]` (a list,
+//! in the order withdrawn) and stays in the card as a withdrawn document; its number stays in the
+//! list of numbers of its year, marked withdrawn, so it is never given again (Rule 46(b) and
+//! Rule 52(b): a serial number unique for a financial year). Every write is an audited setting. The
+//! purchase may then be issued a new document under a new number. A second withdrawal of the same
+//! document is refused. The payment vouchers issued for a purchase are listed under
+//! `rcm.paid.<purchase id>` so that the card still shows one whose payment was deleted or altered.
+//!
+//! GSTR-1 Table 13 has the natures "Invoices for inward supply from unregistered person" (2) and
+//! "Payment Voucher" (7), each with columns total number, cancelled and net issued (the form in
+//! Part B of the CGST Rules, cbic-gst.gov.in, read 2026-12-20; the instructions for the table were
+//! not found in that text). A withdrawn document keeps its number in the series, so it counts in
+//! the total and in the cancelled column. The return builder does not summarise these two natures
+//! yet; see `design/PARITY-GAPS.md`.
+//!
 //! # A purchase altered after issue
 //!
 //! As an e-invoice altered after its IRN shows "Voucher Information Mismatch with QR Code" and is
@@ -63,16 +82,16 @@
 //! list is written first and the record second: if the second write fails the number stays held
 //! for the same document and issuing it again with the same number is accepted.
 
-use ledgerly_core::{Date, FinancialYear, Month, Outcome, VoucherId};
-use ledgerly_gst::rcm_documents::validate_serial;
-use ledgerly_model::{BaseVoucherKind, BillRefKind, Books, Voucher};
+use ledgerly_core::{Date, FinancialYear, Month, Outcome, Paise, VoucherId};
+use ledgerly_gst::rcm_documents::{registration_on, validate_serial};
+use ledgerly_model::{BaseVoucherKind, Books, VoucherStatus};
 use ledgerly_print::pdf::{PrintedDocument, ReportPage};
 use ledgerly_print::setup::PrintSetup;
 use serde::{Deserialize, Serialize};
 
 use crate::error::ApiError;
 use crate::facade::Api;
-use crate::rcm_documents::{dmy, payable_for, render};
+use crate::rcm_documents::{dmy, payable_for, payments_of_bill, render};
 
 /// Which of the two documents.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -125,6 +144,21 @@ pub struct RcmDocStatus {
     /// The number after the last one issued in the financial year of the document's date, when
     /// that can be worked out ([`Api::rcm_next_serial`]).
     pub next_serial: Option<String>,
+    /// The documents of this kind withdrawn for the purchase (or payment), in the order withdrawn.
+    pub withdrawn: Vec<RcmWithdrawn>,
+}
+
+/// A document that was issued and then withdrawn. It is kept: its number is never used again.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RcmWithdrawn {
+    /// The serial number it had.
+    pub serial: String,
+    /// The date it was issued.
+    pub issued_on: Date,
+    /// Why it was withdrawn.
+    pub reason: String,
+    /// The date it was withdrawn.
+    pub withdrawn_on: Date,
 }
 
 /// A payment of the purchase's bill, and how its payment voucher stands.
@@ -138,6 +172,8 @@ pub struct RcmPaymentStatus {
     pub date: Date,
     /// How its payment voucher stands.
     pub status: RcmDocStatus,
+    /// How much of the purchase this payment paid.
+    pub part: Option<Paise>,
 }
 
 /// What a screen shows for a reverse-charge purchase.
@@ -167,12 +203,26 @@ struct IssuedStored {
     figures: Vec<String>,
 }
 
+/// A document withdrawn, as stored.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+struct VoidStored {
+    serial: String,
+    /// `YYYY-MM-DD`.
+    issued_on: String,
+    reason: String,
+    /// `YYYY-MM-DD`.
+    withdrawn_on: String,
+}
+
 /// One number held in the list of a kind, registration and year.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 struct SerialEntry {
     serial: String,
     purchase: u64,
     payment: Option<u64>,
+    /// The document was withdrawn; the number is never given again.
+    #[serde(default)]
+    withdrawn: bool,
 }
 
 /// One document: its kind, purchase and (for a payment voucher) payment.
@@ -194,6 +244,19 @@ impl Subject {
     fn entry_is(self, e: &SerialEntry) -> bool {
         e.purchase == self.purchase.0 && e.payment == self.payment.map(|p| p.0)
     }
+}
+
+impl Subject {
+    fn void_key(self) -> String {
+        match self.payment {
+            None => format!("rcm.void.{}.{}", self.kind.word(), self.purchase.0),
+            Some(p) => format!("rcm.void.{}.{}.{}", self.kind.word(), self.purchase.0, p.0),
+        }
+    }
+}
+
+fn paid_key(purchase: VoucherId) -> String {
+    format!("rcm.paid.{}", purchase.0)
 }
 
 fn index_key(kind: RcmDocKind, gstin: &str, year: i32) -> String {
@@ -245,51 +308,39 @@ fn bad(key: &str, value: &str) -> ApiError {
     }
 }
 
-/// The only GSTIN the company's documents are issued under, or why there is none.
-fn only_gstin(books: &Books) -> Result<String, String> {
-    match books.company.registrations.as_slice() {
-        [one] => Ok(one.gstin.as_str().to_owned()),
-        [] => Err("the company has no GSTIN to number the document under".to_owned()),
-        _ => Err(
-            "the company has several GSTINs; numbering under each of them is not supported"
-                .to_owned(),
-        ),
-    }
+/// The GSTIN the purchase's documents are issued under, or why there is none: the one registration
+/// of the company in force on the purchase's date (the books record no GSTIN on a voucher).
+fn gstin_of(books: &Books, purchase: VoucherId) -> Result<String, String> {
+    let Some(v) = books.vouchers.get(&purchase) else {
+        return Err("the purchase is not in the books".to_owned());
+    };
+    registration_on(&books.company, v.date).map_err(|why| format!("the books do not hold {why}"))
 }
 
-/// The payments whose party line settles the bill the purchase opened, oldest first.
-fn payments_of_bill<'a>(books: &'a Books, purchase: &Voucher) -> Vec<&'a Voucher> {
-    let Some(supplier) = purchase.party else {
-        return Vec::new();
-    };
-    let Some(bill) = purchase
-        .ledger_lines
+/// Why `serial` cannot be given to `subject`'s document: another document of the year holds it, or
+/// a withdrawn one did (a number is never used again).
+fn number_refusal(
+    list: &[SerialEntry],
+    subject: Subject,
+    serial: &str,
+    gstin: &str,
+    year: i32,
+) -> Option<String> {
+    let held = list
         .iter()
-        .filter(|l| l.ledger == supplier)
-        .flat_map(|l| l.bills.iter())
-        .find(|b| b.kind == BillRefKind::New)
-        .map(|b| b.name.clone())
-    else {
-        return Vec::new();
-    };
-    let mut found: Vec<&Voucher> = books
-        .vouchers
-        .values()
-        .filter(|v| {
-            books
-                .masters
-                .voucher_types
-                .get(&v.type_id)
-                .is_some_and(|t| t.base == BaseVoucherKind::Payment)
-                && v.ledger_lines
-                    .iter()
-                    .filter(|l| l.ledger == supplier)
-                    .flat_map(|l| l.bills.iter())
-                    .any(|b| b.kind == BillRefKind::Against && b.name == bill)
-        })
-        .collect();
-    found.sort_by_key(|v| (v.date, v.id));
-    found
+        .find(|e| e.serial.eq_ignore_ascii_case(serial) && (e.withdrawn || !subject.entry_is(e)))?;
+    let year_text = format!("{year}-{:02}", year.saturating_add(1).rem_euclid(100));
+    Some(if held.withdrawn {
+        format!(
+            "the number {} belonged to a document that was withdrawn in the financial year {year_text} under {gstin}; a number is never used again (Rule 46(b) and Rule 52(b) ask for a number unique for a financial year)",
+            held.serial
+        )
+    } else {
+        format!(
+            "the number {} is already issued for another document of this kind in the financial year {year_text} under {gstin} (Rule 46(b) and Rule 52(b) ask for a number unique for a financial year)",
+            held.serial
+        )
+    })
 }
 
 impl Api {
@@ -305,13 +356,43 @@ impl Api {
             Outcome::Value(b) => b,
             Outcome::Unsupported(_) => return Ok(None),
         };
-        let (Ok(gstin), Some(year)) = (only_gstin(books), year_of(on)) else {
+        let Ok(gstin) = registration_on(&books.company, on) else {
             return Ok(None);
         };
-        let list: Option<Vec<SerialEntry>> = self.read_answer(&index_key(kind, &gstin, year))?;
+        self.next_serial_under(kind, &gstin, on)
+    }
+
+    /// The number after the last one of `kind` under `gstin` in the financial year of `on`.
+    fn next_serial_under(
+        &self,
+        kind: RcmDocKind,
+        gstin: &str,
+        on: Date,
+    ) -> Result<Option<String>, ApiError> {
+        let Some(year) = year_of(on) else {
+            return Ok(None);
+        };
+        let list: Option<Vec<SerialEntry>> = self.read_answer(&index_key(kind, gstin, year))?;
         Ok(list
             .and_then(|l| l.last().map(|e| e.serial.clone()))
             .and_then(|last| next_after(&last)))
+    }
+
+    /// The documents of `subject` withdrawn so far.
+    fn rcm_withdrawn(&self, subject: Subject) -> Result<Vec<RcmWithdrawn>, ApiError> {
+        let key = subject.void_key();
+        let stored: Vec<VoidStored> = self.read_answer(&key)?.unwrap_or_default();
+        let read = |text: &str| date_from_text(text).ok_or_else(|| bad(&key, text));
+        let mut out = Vec::new();
+        for v in &stored {
+            out.push(RcmWithdrawn {
+                serial: v.serial.clone(),
+                issued_on: read(&v.issued_on)?,
+                reason: v.reason.clone(),
+                withdrawn_on: read(&v.withdrawn_on)?,
+            });
+        }
+        Ok(out)
     }
 
     /// The stored record of `subject`, with its dates read.
@@ -385,6 +466,7 @@ impl Api {
                     issued: None,
                     altered: None,
                     next_serial: None,
+                    withdrawn: Vec::new(),
                 });
             }
         };
@@ -394,6 +476,7 @@ impl Api {
             .ok_or(ApiError::UnknownVoucher {
                 id: subject.purchase.0,
             })?;
+        let withdrawn = self.rcm_withdrawn(subject)?;
         if let Some((stored, issued)) = self.rcm_record(subject)? {
             let altered = self.rcm_altered(subject, &stored, &issued)?;
             return Ok(RcmDocStatus {
@@ -401,26 +484,33 @@ impl Api {
                 issued: Some(issued),
                 altered,
                 next_serial: None,
+                withdrawn,
             });
         }
+        let gone = subject
+            .payment
+            .is_some_and(|p| !books.vouchers.contains_key(&p));
         let on = self
             .rcm_issue_date(subject, Some(purchase.date))?
             .unwrap_or(purchase.date);
-        let probe = self.rcm_page_for(subject, "1", on, Some(purchase.date))?;
-        let refusal = match probe {
-            Outcome::Value(_) => None,
-            Outcome::Unsupported(u) => Some(u.reason),
-        };
-        let next_serial = if refusal.is_none() {
-            self.rcm_next_serial(subject.kind, on)?
+        let refusal = if gone {
+            Some("the payment is not in the books any more".to_owned())
         } else {
-            None
+            match self.rcm_page_for(subject, "1", on, Some(purchase.date))? {
+                Outcome::Value(_) => None,
+                Outcome::Unsupported(u) => Some(u.reason),
+            }
+        };
+        let next_serial = match (&refusal, gstin_of(books, subject.purchase)) {
+            (None, Ok(gstin)) => self.next_serial_under(subject.kind, &gstin, on)?,
+            (Some(_), _) | (None, Err(_)) => None,
         };
         Ok(RcmDocStatus {
             refusal,
             issued: None,
             altered: None,
             next_serial,
+            withdrawn,
         })
     }
 
@@ -431,6 +521,16 @@ impl Api {
         stored: &IssuedStored,
         issued: &RcmIssued,
     ) -> Result<Option<String>, ApiError> {
+        if let Some(payment) = subject.payment
+            && let Outcome::Value(books) = self.cached_books()?
+            && !books.vouchers.contains_key(&payment)
+        {
+            return Ok(Some(format!(
+                "the payment was deleted after {} {} was issued",
+                subject.kind.what(),
+                issued.serial
+            )));
+        }
         let now = self.rcm_page_for(subject, &issued.serial, issued.issued_on, issued.receipt)?;
         Ok(match now {
             Outcome::Value(page) if figures(&page) == stored.figures => None,
@@ -446,6 +546,43 @@ impl Api {
                 u.reason
             )),
         })
+    }
+
+    /// The payment vouchers issued for payments that no longer settle the bill (deleted, or altered
+    /// to settle another), so none is dropped from the card; each is shown as altered.
+    fn rcm_unlisted_payments(
+        &self,
+        books: &Books,
+        v: &ledgerly_model::Voucher,
+        shown: &[VoucherId],
+    ) -> Result<Vec<RcmPaymentStatus>, ApiError> {
+        let purchase = v.id;
+        let mut out = Vec::new();
+        let issued_for: Vec<u64> = self.read_answer(&paid_key(purchase))?.unwrap_or_default();
+        for id in issued_for.into_iter().map(VoucherId) {
+            if shown.contains(&id) {
+                continue;
+            }
+            let status = self.rcm_doc_status(Subject {
+                kind: RcmDocKind::PaymentVoucher,
+                purchase,
+                payment: Some(id),
+            })?;
+            let kept = books.vouchers.get(&id);
+            let date = kept
+                .map(|k| k.date)
+                .or_else(|| status.issued.as_ref().map(|i| i.issued_on))
+                .or_else(|| status.withdrawn.last().map(|w| w.issued_on))
+                .unwrap_or(v.date);
+            out.push(RcmPaymentStatus {
+                payment: id,
+                number: kept.and_then(|k| k.number.as_deref().map(str::to_owned)),
+                date,
+                status,
+                part: None,
+            });
+        }
+        Ok(out)
     }
 
     /// What a screen shows for reverse-charge purchase `purchase`: the recipient's invoice and the
@@ -481,21 +618,33 @@ impl Api {
             });
         }
         let mut payments = Vec::new();
+        let mut shown: Vec<VoucherId> = Vec::new();
+        let supplier = v.party;
+        let bill = supplier.and_then(|party| crate::rcm_documents::opened_bill(v, party));
         for pay in payments_of_bill(books, v) {
             let status = self.rcm_doc_status(Subject {
                 kind: RcmDocKind::PaymentVoucher,
                 purchase,
                 payment: Some(pay.id),
             })?;
+            let part = match (supplier, &bill) {
+                (Some(party), Some(name)) => {
+                    crate::rcm_documents::against_bill(pay, party, name).ok()
+                }
+                (None, _) | (_, None) => None,
+            };
+            shown.push(pay.id);
             payments.push(RcmPaymentStatus {
                 payment: pay.id,
                 number: pay.number.as_deref().map(str::to_owned),
                 date: pay.date,
                 status,
+                part,
             });
         }
+        payments.extend(self.rcm_unlisted_payments(books, v, &shown)?);
         let no_payment = payments.is_empty().then(|| {
-            "no payment voucher settles the purchase's bill, so there is no payment to issue a voucher for"
+            "no payment settles the purchase's bill, so there is no payment voucher to issue. A payment made before the purchase (an advance) has none here"
                 .to_owned()
         });
         Ok(RcmCardStatus {
@@ -582,7 +731,7 @@ impl Api {
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
         };
         let gstin = match self.cached_books()? {
-            Outcome::Value(b) => match only_gstin(b) {
+            Outcome::Value(b) => match gstin_of(b, subject.purchase) {
                 Ok(g) => g,
                 Err(reason) => return Ok(Outcome::unsupported(what, reason)),
             },
@@ -596,29 +745,21 @@ impl Api {
         };
         let list_key = index_key(subject.kind, &gstin, year);
         let mut list: Vec<SerialEntry> = self.read_answer(&list_key)?.unwrap_or_default();
-        if let Some(held) = list
-            .iter()
-            .find(|e| e.serial.eq_ignore_ascii_case(serial) && !subject.entry_is(e))
-        {
-            return Ok(Outcome::unsupported(
-                what,
-                format!(
-                    "the number {} is already issued for another document of this kind in the financial year {year}-{:02} under {gstin} (Rule 46(b) and Rule 52(b) ask for a number unique for a financial year)",
-                    held.serial,
-                    year.saturating_add(1).rem_euclid(100)
-                ),
-            ));
+        if let Some(why) = number_refusal(&list, subject, serial, &gstin, year) {
+            return Ok(Outcome::unsupported(what, why));
         }
         let doc = match render(&page, setup, what)? {
             Outcome::Value(d) => d,
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
         };
-        list.retain(|e| !subject.entry_is(e));
+        list.retain(|e| e.withdrawn || !subject.entry_is(e));
         list.push(SerialEntry {
             serial: serial.to_owned(),
             purchase: subject.purchase.0,
             payment: subject.payment.map(|p| p.0),
+            withdrawn: false,
         });
+        self.remember_payment(subject)?;
         let stored = IssuedStored {
             serial: serial.to_owned(),
             issued_on: date_text(issued_on),
@@ -672,6 +813,174 @@ impl Api {
             },
             setup,
         )
+    }
+
+    /// The one saved purchase voucher (`purchase` set) or payment voucher numbered `number`, not
+    /// cancelled; `Unsupported` when there is none or more than one. For the command line, which
+    /// names vouchers by number.
+    ///
+    /// # Errors
+    /// [`ApiError::Store`] and [`ApiError::Stale`].
+    pub fn rcm_voucher_by_number(
+        &self,
+        purchase: bool,
+        number: &str,
+    ) -> Result<Outcome<VoucherId>, ApiError> {
+        let books = match self.cached_books()? {
+            Outcome::Value(b) => b,
+            Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
+        };
+        let (kind, word) = if purchase {
+            (BaseVoucherKind::Purchase, "purchase")
+        } else {
+            (BaseVoucherKind::Payment, "payment")
+        };
+        let found: Vec<VoucherId> = books
+            .vouchers
+            .values()
+            .filter(|v| {
+                v.status != VoucherStatus::Cancelled
+                    && v.number.as_deref().map(str::trim) == Some(number.trim())
+                    && books.masters.voucher_types.get(&v.type_id).map(|t| t.base) == Some(kind)
+            })
+            .map(|v| v.id)
+            .collect();
+        Ok(match found.as_slice() {
+            [one] => Outcome::Value(*one),
+            [] => Outcome::unsupported(
+                "voucher",
+                format!("no {word} voucher {number} in the books"),
+            ),
+            [_, _, ..] => Outcome::unsupported(
+                "voucher",
+                format!("more than one {word} voucher is numbered {number}"),
+            ),
+        })
+    }
+
+    /// Notes that a payment voucher was issued for the payment, so the card lists it for good.
+    fn remember_payment(&mut self, subject: Subject) -> Result<(), ApiError> {
+        let Some(payment) = subject.payment else {
+            return Ok(());
+        };
+        let key = paid_key(subject.purchase);
+        let mut ids: Vec<u64> = self.read_answer(&key)?.unwrap_or_default();
+        if !ids.contains(&payment.0) {
+            ids.push(payment.0);
+            self.write_answer(&key, Some(&ids))?;
+        }
+        Ok(())
+    }
+
+    /// Withdraws the recipient's invoice of `purchase`, issued by mistake: it is marked withdrawn
+    /// with `reason` and the date `on`, kept in the list, and its number is never used again. The
+    /// module docs give what is stored. The purchase may then be issued a new invoice.
+    ///
+    /// `Unsupported` when it was not issued, when it was withdrawn already, when `reason` is empty
+    /// and when `on` is before the day it was issued.
+    ///
+    /// # Errors
+    /// [`ApiError::UnknownVoucher`], [`ApiError::BadSetting`] and [`ApiError::Store`].
+    pub fn withdraw_rcm_self_invoice(
+        &mut self,
+        purchase: VoucherId,
+        reason: &str,
+        on: Date,
+    ) -> Result<Outcome<RcmWithdrawn>, ApiError> {
+        let subject = Subject {
+            kind: RcmDocKind::SelfInvoice,
+            purchase,
+            payment: None,
+        };
+        self.withdraw_rcm(subject, reason, on)
+    }
+
+    /// Withdraws the payment voucher of `payment` for `purchase`; as
+    /// [`Api::withdraw_rcm_self_invoice`].
+    ///
+    /// # Errors
+    /// As [`Api::withdraw_rcm_self_invoice`].
+    pub fn withdraw_rcm_payment_voucher(
+        &mut self,
+        purchase: VoucherId,
+        payment: VoucherId,
+        reason: &str,
+        on: Date,
+    ) -> Result<Outcome<RcmWithdrawn>, ApiError> {
+        let subject = Subject {
+            kind: RcmDocKind::PaymentVoucher,
+            purchase,
+            payment: Some(payment),
+        };
+        self.withdraw_rcm(subject, reason, on)
+    }
+
+    fn withdraw_rcm(
+        &mut self,
+        subject: Subject,
+        reason: &str,
+        on: Date,
+    ) -> Result<Outcome<RcmWithdrawn>, ApiError> {
+        let what = subject.kind.what();
+        let reason = reason.trim();
+        if reason.is_empty() {
+            return Ok(Outcome::unsupported(
+                what,
+                "give the reason it is withdrawn",
+            ));
+        }
+        let Some((stored, issued)) = self.rcm_record(subject)? else {
+            let earlier = self.rcm_withdrawn(subject)?;
+            return Ok(match earlier.last() {
+                Some(last) => Outcome::unsupported(
+                    what,
+                    format!(
+                        "{} was withdrawn already on {}; a withdrawn document stays withdrawn",
+                        last.serial,
+                        dmy(last.withdrawn_on)
+                    ),
+                ),
+                None => Outcome::unsupported(what, "it has not been issued"),
+            });
+        };
+        if on < issued.issued_on {
+            return Ok(Outcome::unsupported(
+                what,
+                format!(
+                    "it cannot be withdrawn before the day it was issued ({})",
+                    dmy(issued.issued_on)
+                ),
+            ));
+        }
+        let void = VoidStored {
+            serial: issued.serial.clone(),
+            issued_on: stored.issued_on.clone(),
+            reason: reason.to_owned(),
+            withdrawn_on: date_text(on),
+        };
+        // The number is held first, so it can never be given again; the record is cleared last.
+        let list_key = index_key(subject.kind, &stored.gstin, stored.year);
+        let mut list: Vec<SerialEntry> = self.read_answer(&list_key)?.unwrap_or_default();
+        for entry in list
+            .iter_mut()
+            .filter(|e| subject.entry_is(e) && e.serial == issued.serial)
+        {
+            entry.withdrawn = true;
+        }
+        self.write_answer(&list_key, Some(&list))?;
+        let void_key = subject.void_key();
+        let mut voids: Vec<VoidStored> = self.read_answer(&void_key)?.unwrap_or_default();
+        if !voids.contains(&void) {
+            voids.push(void);
+        }
+        self.write_answer(&void_key, Some(&voids))?;
+        self.write_answer::<IssuedStored>(&subject.record_key(), None)?;
+        Ok(Outcome::Value(RcmWithdrawn {
+            serial: issued.serial,
+            issued_on: issued.issued_on,
+            reason: reason.to_owned(),
+            withdrawn_on: on,
+        }))
     }
 
     fn rcm_issued_document(

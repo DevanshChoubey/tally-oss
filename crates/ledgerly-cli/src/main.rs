@@ -22,6 +22,7 @@ mod edoc;
 mod forex;
 mod paid_from;
 mod payroll;
+mod rcm;
 mod stock;
 mod stock_note;
 mod stock_reports;
@@ -200,6 +201,13 @@ enum Cmd {
         /// What to do.
         #[command(subcommand)]
         what: edoc::EdocCmd,
+    },
+    /// The recipient's invoice and the payment vouchers of a reverse-charge purchase: show, issue
+    /// and withdraw them.
+    Rcm {
+        /// What to do.
+        #[command(subcommand)]
+        what: rcm::RcmCmd,
     },
     /// TDS and TCS: deductor details, ledger roles, the working of a voucher, stat payments with
     /// their challans, outstandings, the quarterly return data and its statement file.
@@ -552,6 +560,10 @@ fn run(cmd: &Cmd) -> anyhow::Result<ExitCode> {
         Cmd::Edoc { what } => {
             let _span = tracing::info_span!("command", name = "edoc").entered();
             edoc::run(what)
+        }
+        Cmd::Rcm { what } => {
+            let _span = tracing::info_span!("command", name = "rcm").entered();
+            rcm::run(what)
         }
         Cmd::Tds { what } => {
             let _span = tracing::info_span!("command", name = "tds").entered();

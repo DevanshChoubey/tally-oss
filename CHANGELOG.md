@@ -9,6 +9,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Reverse-charge documents: part payments, a payment against several purchases, withdrawing a
+  document** (round s89, not built or tested locally): a payment voucher is made for each payment
+  of a reverse-charge purchase's bill, for the part the payment settled, with the tax on it; the
+  payments' tax adds up to the purchase's to the paisa (the tax up to an amount is the head's rate
+  of that amount, rounded once; a payment carries the difference). One payment against several
+  purchases has a voucher for each. A part payment of a purchase at several rates, an advance, an
+  on-account payment and payments adding up to more than the purchase are refused, naming the
+  payment. The GSTIN is the company's registration in force on the purchase's date; with several
+  in force the document is refused. An issued document can be withdrawn with a reason and a date
+  (card button, `ledgerly rcm withdraw`): it stays listed, its number is never used again, a new
+  one may be issued. A voucher whose payment was deleted stays listed as altered. New command
+  `ledgerly rcm status|invoice|payment|withdraw`; mock states `balance-sheet.voucher-rcm-part`,
+  `-rcm-payment`, `-rcm-withdraw`; Hindi labels.
 - **E-way bill of a delivery note** (round s88, not built or tested locally): a delivery note
   (goods to a branch, job work, a challan) writes its e-way bill JSON as an outward Delivery
   Challan. The user picks what the goods move for (Others with a short description, For own use,

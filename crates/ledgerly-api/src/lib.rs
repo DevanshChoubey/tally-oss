@@ -180,7 +180,9 @@ pub use ledgerly_stock::positions::Position as StockPosition;
 pub use ledgerly_stock::prices::{ListedPrice, PriceSource};
 pub use ledgerly_stock::tracking::{Pending as TrackingPending, TrackingSide};
 pub use password::Password;
-pub use rcm_issued::{RcmCardStatus, RcmDocKind, RcmDocStatus, RcmIssued, RcmPaymentStatus};
+pub use rcm_issued::{
+    RcmCardStatus, RcmDocKind, RcmDocStatus, RcmIssued, RcmPaymentStatus, RcmWithdrawn,
+};
 pub use rcm_journal::{
     Head as RcmHead, HeadLedgers, RCM_ADJUSTMENT_KEY, RCM_PAYMENT_KEY, RcmJournal,
     RcmLedgerQuestion, RcmLedgers, RcmPosition, RcmSide,

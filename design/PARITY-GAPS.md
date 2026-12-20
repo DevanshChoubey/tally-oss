@@ -598,8 +598,25 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   `balance-sheet.voucher-rcm`), with the number and dates kept in the company file. A number is
   refused when already issued for that kind of document, GSTIN and financial year; the next one is
   offered from the last. An issued document is shown again only while the books give its figures.
-  Still missing: part payments and advances, a company with several GSTINs, a way to withdraw a
-  document issued by mistake, a mock state of the payment voucher's form, and the captures.
+  Round s89 (not built or tested locally): part payments, a payment against several purchases,
+  the GSTIN of the purchase's date, withdrawing a document, the mock states
+  `balance-sheet.voucher-rcm-part`, `-rcm-payment` and `-rcm-withdraw`, and `ledgerly rcm`. Sources
+  read: Rule 52 (CGST Rules Part A, cbic-gst.gov.in, 2026-12-20: amount paid, rate, tax payable on
+  it); CGST Act s.13(3) and s.31(3)(g) (cbic-gst.gov.in Act of 31.08.2021, 2026-12-20); the form
+  in Part B, Table 13 rows 2 (inward supply from an unregistered person) and 7 (payment voucher)
+  with columns total, cancelled and net issued. The tax of a part payment is the rate of the amount
+  paid up to it, rounded once to the paisa, minus the same for the payments before it: no source
+  gives a rounding rule for parts, so the payments are made to add up to the purchase's tax
+  exactly, and a rounding remainder falls on whichever payment the rounding falls on. A part
+  payment of a purchase at several rates is `Unsupported` (no source says which line it settles).
+  A withdrawn document keeps its number (in the year's list, marked) and stays in the card and the
+  audited settings; it counts in a number series as cancelled.
+  Still missing: an advance paid before the invoice (the rate and the purchase are not known; the
+  advance rule for goods and services was not read) is refused naming the payment; the GSTR-1
+  builder does not yet summarise Table 13 rows 2 and 7 from these documents (the form's
+  instructions for the table were not found in the text read, so whether a cancelled number is
+  counted is taken from the columns only); a voucher does not record which GSTIN it belongs to, so
+  a company with several GSTINs in force on a purchase's date is refused; the captures.
 - **DELIBERATE** a reverse-charge purchase needs its supply date (the s.13(3) time of supply: the
   payment, the 61st day after the invoice, or the recipient's invoice date from the Finance (No. 2)
   Act, 2024); without it 3.1(d) and 4(A)(3) are `Unsupported` when the voucher is dated in the

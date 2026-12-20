@@ -457,9 +457,10 @@ fn an_on_account_payment_is_refused() {
     assert!(reason.contains("on account"), "{reason}");
 }
 
+// Round s89 (was `a_part_payment_is_refused`): a part payment now has its voucher.
+// derived: 5,000.00 of the 10,000.00 bill at 2.5% central and 2.5% state tax is 125.00 of each.
 #[test]
-fn a_part_payment_is_refused() {
-    // 5,000.00 of the 10,000.00 bill: the tax on a part payment is not worked out.
+fn a_part_payment_prints_a_voucher_for_the_part() {
     let (_dir, mut api) = books();
     let p = post_purchase(&mut api, 1, TRANSPORTER, "INV-1", VoucherStatus::Regular);
     let pay = post_payment(
@@ -469,6 +470,13 @@ fn a_part_payment_is_refused() {
         500_000,
         vec![bill(BillRefKind::Against, "INV-1", DrCr::Dr, 500_000)],
     );
-    let reason = refusal(api.rcm_payment_voucher(p, pay, "PV-1", &PrintSetup::default()));
-    assert!(reason.contains("not the whole"), "{reason}");
+    let t = text(&ok(api.rcm_payment_voucher(
+        p,
+        pay,
+        "PV-1",
+        &PrintSetup::default(),
+    )));
+    for needle in ["PV-1", "5,000.00", "125.00", "10,000.00"] {
+        assert!(t.contains(needle), "missing {needle}: {t}");
+    }
 }

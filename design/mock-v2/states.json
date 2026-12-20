@@ -1155,6 +1155,27 @@
    "description": "The purchase was altered after its recipient's invoice was issued, so the card says so and does not show the document under the issued number; the number and dates stay recorded."
   },
   {
+   "id": "balance-sheet.voucher-rcm-part",
+   "kind": "happy",
+   "hash": "screen=balance-sheet&state=voucher-rcm-part&g=creditors&l=vardhaman&v=PB/0145",
+   "title": "Voucher, reverse-charge purchase part paid",
+   "description": "A reverse-charge purchase paid in two parts: the card lists the payment voucher of each payment with what it paid toward the purchase (4,000.00 and 6,000.00 of 10,000.00), the tax on each as the engine worked it (100.00 and 150.00 of each head, adding up to the purchase's 250.00), and the voucher withdrawn earlier, still listed under its number. Each issued document has a Withdraw button."
+  },
+  {
+   "id": "balance-sheet.voucher-rcm-payment",
+   "kind": "happy",
+   "hash": "screen=balance-sheet&state=voucher-rcm-payment&g=creditors&l=vardhaman&v=PB/0145",
+   "title": "Voucher, issue a payment voucher",
+   "description": "Alt+Y opens the form for the first payment still to be issued: only the serial number is asked (the next one is offered), the voucher is dated as the payment is, and the card says how much the payment paid toward this purchase. Ctrl+A issues it."
+  },
+  {
+   "id": "balance-sheet.voucher-rcm-withdraw",
+   "kind": "happy",
+   "hash": "screen=balance-sheet&state=voucher-rcm-withdraw&g=creditors&l=vardhaman&v=PB/0145",
+   "title": "Voucher, withdraw a document",
+   "description": "Withdraw on an issued document asks why and on which day. The document stays in the list as withdrawn, its number is never used again and a new one may be issued. A document already withdrawn is refused."
+  },
+  {
    "id": "einvoice.default",
    "kind": "happy",
    "hash": "screen=einvoice&state=default",

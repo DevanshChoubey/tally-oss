@@ -128,3 +128,15 @@ B with "Goods move for" (Others, For own use, Job work, SKD/CKD/Lots, Line sales
 known, Exhibition or fairs), "What the movement is" (up to 20 characters, for Others) and the usual
 transport fields; Ctrl+E saves the JSON; Alt+W records the portal's answer. The screen computes
 nothing. Screenshots were not captured this round (no run).
+
+## Round s89: reverse-charge documents, part payments and withdrawing one
+
+Mock states (`design/mock-v2/index.html`, `states.json`): `balance-sheet.voucher-rcm-part` (a
+purchase paid in two parts: each payment's voucher with what it paid toward the purchase, 4,000.00
+and 6,000.00 of 10,000.00, the issued one with Show and Withdraw, and a withdrawn one still listed
+under its number), `balance-sheet.voucher-rcm-payment` (the payment voucher's form: only the serial
+number, the date is the payment's) and `balance-sheet.voucher-rcm-withdraw` (the withdraw question:
+why, and on which day). Derived figures: 4,000.00 x 2.5% = 100.00 and 6,000.00 is 250.00 - 100.00 =
+150.00 of each head, so the two vouchers add up to the purchase's 250.00. The screen computes
+nothing; the figures and refusals are the engine's. Hindi labels are in `hi.toml` (`rcm.*`).
+Screenshots were not captured this round (no run).
