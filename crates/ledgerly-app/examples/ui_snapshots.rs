@@ -1229,7 +1229,6 @@ impl Fixture {
                     | Fixture::GodavariExport
                     | Fixture::GodavariExportService
                     | Fixture::GodavariUin
-                    | Fixture::GodavariUin
                     | Fixture::GodavariDeemed
                     | Fixture::GodavariRcm
                     | Fixture::GodavariRcmMore
@@ -1419,6 +1418,7 @@ impl Fixture {
             | Fixture::GodavariEarlyLock
             | Fixture::GodavariExport
             | Fixture::GodavariExportService
+            | Fixture::GodavariUin
             | Fixture::GodavariDeemed
             | Fixture::GodavariRcm
             | Fixture::GodavariRcmMore

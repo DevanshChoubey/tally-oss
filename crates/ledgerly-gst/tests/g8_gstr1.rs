@@ -1516,7 +1516,7 @@ fn a_sale_to_a_uin_holder_with_no_uin_is_refused_naming_the_party() {
     let (r, buckets) = build(&b, &full_pack());
     assert_needs_correction(&buckets, 1, "Party 41");
     assert_needs_correction(&buckets, 1, "UIN");
-    assert!(r.b2b.is_empty());
+    assert_eq!(r.b2b, Vec::<ledgerly_gst_formats::gstr1::B2bParty>::new());
 }
 
 #[test]
@@ -1528,7 +1528,7 @@ fn a_uin_holder_that_also_carries_a_gstin_is_refused() {
     );
     let (r, buckets) = build(&b, &full_pack());
     assert_needs_correction(&buckets, 1, "Party 42");
-    assert!(r.b2b.is_empty());
+    assert_eq!(r.b2b, Vec::<ledgerly_gst_formats::gstr1::B2bParty>::new());
 }
 
 #[test]
