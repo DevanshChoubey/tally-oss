@@ -2,8 +2,8 @@
 //! Sheet, through the API. All names and figures are fictional.
 //!
 //! Provenance: `derived`, by hand. One item, Widget, with three purchases at different rates and
-//! one sale (books begin 1 April 2026; no GST is charged because the purchase and sales ledgers
-//! carry no GST classification, as in `s96_return_reports.rs`):
+//! one sale (books begin 1 April 2026; the purchases carry no GST, and the sale carries 18 per cent,
+//! the rate of the item: 3,000.00 x 18% = 540.00):
 //! - 10 April 2026: 10 bought for 1,000.00 (100.00 each);
 //! - 10 May 2026: 10 bought for 1,200.00 (120.00 each);
 //! - 10 June 2026: 10 bought for 1,500.00 (150.00 each);
@@ -17,8 +17,9 @@
 //!
 //! Gross profit = sales + closing stock - opening stock - purchases = 3,000.00 + closing - 3,700.00:
 //! FIFO 1,400.00, average 1,150.00, last purchase cost 1,550.00. The balance sheet has the
-//! supplier 3,700.00 and the profit (closing - 700.00) on the liabilities side, and the buyer
-//! 3,000.00 and the closing stock on the assets side: both 3,000.00 + closing.
+//! supplier 3,700.00, the tax on the sale 540.00 and the profit (closing - 700.00) on the
+//! liabilities side, and the buyer 3,540.00 and the closing stock on the assets side: both
+//! 3,540.00 + closing.
 #![allow(
     clippy::unwrap_used,
     clippy::panic,
@@ -228,8 +229,8 @@ fn an_item_is_valued_by_the_columns_method_not_its_own() {
 
 #[test]
 fn each_balance_sheet_column_balances_with_its_own_profit() {
-    // derived: liabilities and assets both total 3,000.00 + closing stock: FIFO 5,100.00, average
-    // 4,850.00, last purchase cost 5,250.00; the first column is average cost (the item's own).
+    // derived: liabilities and assets both total 3,540.00 (the buyer's 3,000.00 and 540.00 of GST) +
+    // closing stock: FIFO 5,640.00, average 5,390.00, last purchase cost 5,790.00; the first column is average cost (the item's own).
     let (_dir, api) = books(ValuationMethod::AverageCost);
     let report = shown(
         &api,
@@ -242,10 +243,10 @@ fn each_balance_sheet_column_balances_with_its_own_profit() {
         ]
     };
     let expected: Vec<Cell> = [
-        side(4_850, 4_850),
-        side(5_100, 5_100),
-        side(4_850, 4_850),
-        side(5_250, 5_250),
+        side(5_390, 5_390),
+        side(5_640, 5_640),
+        side(5_390, 5_390),
+        side(5_790, 5_790),
     ]
     .into_iter()
     .flatten()
