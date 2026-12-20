@@ -801,8 +801,22 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   it, or with a period that has no turnover, it stays `Unsupported`. No report calls Rule 42 yet,
   as before. Test (seen failing, `s59-seen-failing/gst-rule42-proviso.txt`):
   `s23_itc_conditions.rs::rule_42_with_no_turnover_takes_e_and_f_of_the_last_period_with_turnover`.
-- **FIX** Rule 42(2)'s annual recomputation: no report or screen shows it, and the books hold no
-  T1-T4 split for the year. Round s68 built the engine
+- **BUILT (round s95, not built or tested locally)** the Rule 42 report and entry:
+  `ledgerly_gst::rule42_report` (month and year), the screen (Alt+R on GSTR-3B, Y for the year, E to
+  type the credit used for one purpose), `export rule42` on the command line, and three Journal
+  reasons (`rule42_monthly`, `rule42_excess` into 4(B)(1); `rule42_reclaim` into 4(A)(5) and
+  4(D)(1)). The books hold no mark for what a purchase is used for, so T1, T2, T4 and capital goods
+  credit are typed per period and kept; unmarked credit counts as common and the report says so.
+  Sources: CBIC Circular 170/02/2022-GST para 4.3 B (read 2026-12-20, gstcouncil.gov.in); the
+  accounting program's GSTR-3B help (help.tallysolutions.com/gstr-3b-report/, read 2026-12-20) for
+  the journal natures; rule 42 text from the commentary page gst.taxbykk.com (read 2026-12-20), as
+  the official page would not open. Still open: interest under rule 42(2)(a) has no rate in the
+  rule pack, so only the start date is shown; capital goods (rule 43), land, buildings, securities
+  and para 5(b) construction supplies are not told apart; non-GST outward supplies make the working
+  `Unsupported` (E and F not settled); credit in T1 and T2 is left out of C1 but the books do not
+  say where it is taken off; the return due date is not read, the last day is the end of September.
+- **FIXED (round s95, was: no report or screen shows Rule 42(2)'s annual recomputation)**, the
+  note below stays as history: the books hold no T1-T4 split for the year. Round s68 built the engine
   (`ledgerly_gst::itc_conditions::rule42_annual_recomputation`; read 2026-12-18 on
   taxinformation.cbic.gov.in) for 2019-20 on, each head on its own. Interest is `Unsupported`: the
   rule gives no day count or rounding.

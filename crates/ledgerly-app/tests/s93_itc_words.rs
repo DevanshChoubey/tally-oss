@@ -20,7 +20,7 @@ const ROWS: [&str; 4] = [
     "journals",
 ];
 
-const CARD_KEYS: [&str; 12] = [
+const CARD_KEYS: [&str; 15] = [
     "voucher.itc.nature_rcm",
     "voucher.itc.nature_itc",
     "voucher.itc.kind_reversal",
@@ -29,6 +29,9 @@ const CARD_KEYS: [&str; 12] = [
     "voucher.itc.reason_not_received",
     "voucher.itc.reason_supplier_unpaid",
     "voucher.itc.reason_other",
+    "voucher.itc.reason_rule42_monthly",
+    "voucher.itc.reason_rule42_excess",
+    "voucher.itc.reason_rule42_reclaim",
     "voucher.itc.other",
     "voucher.itc.bad_amount",
     "voucher.itc.room",

@@ -1764,6 +1764,13 @@
    "description": "A reclaim of CGST 1,500.00 against 1,000.00 left: the card shows the engine's refusal as it comes (more than the credit reversed and not yet reclaimed, with the amount left) and Fill the lines is not offered."
   },
   {
+   "id": "journal.itc-rule42",
+   "kind": "happy",
+   "hash": "screen=journal&state=itc-rule42",
+   "title": "Journal, Rule 42 reversal",
+   "description": "Alt+J, Input credit, Reverse input credit, dated 31 Jan 2026, reason 'Exempt and non-business supplies (Rule 42(1))', CGST 500.00 and SGST 500.00. Saving marks the journal; GSTR-3B takes it in 4(B)(1) of January, not 4(B)(2)."
+  },
+  {
    "id": "journal.rcm-adjust",
    "kind": "happy",
    "hash": "screen=journal&state=rcm-adjust",
@@ -2035,6 +2042,41 @@
    "hash": "screen=gst&state=unpaid-bills-no-filing",
    "title": "Unpaid purchase bills, no filing frequency",
    "description": "The filing frequency is not recorded, so the return that carries a reversal is not named; M or Q records it with the company."
+  },
+  {
+   "id": "gst.rule42-month",
+   "kind": "happy",
+   "hash": "screen=gst&state=rule42-month",
+   "title": "Rule 42, the month's reversal",
+   "description": "From GSTR-3B (Alt+R), January 2026: E 2,00,000.00 and F 10,00,000.00 from the books, T 5,400.00 and the blocked credit T3 900.00 per head from the books, 2,000.00 marked by you as for taxable supplies only (T4); each step C1, C2, D1, D2, C3 and the amount to reverse (500.00 CGST and 500.00 SGST), what journals already reverse (nil) and what is still to reverse. The notes say what the books cannot tell."
+  },
+  {
+   "id": "gst.rule42-marks",
+   "kind": "happy",
+   "hash": "screen=gst&state=rule42-marks",
+   "title": "Rule 42, credit marked for one purpose",
+   "description": "E on the month: the credit on purchases used for taxable supplies only (T4), exempt supplies only (T2), non-business use only (T1) and capital goods, per tax head, and whether the common credit is partly non-business. Ctrl+A keeps it with the company; the working is made again."
+  },
+  {
+   "id": "gst.rule42-none",
+   "kind": "empty",
+   "hash": "screen=gst&state=rule42-none",
+   "title": "Rule 42, no exempt supply",
+   "description": "A month whose books have no exempt supply: E is nil, so D1 is nil, and the report says there is nothing to reverse. GSTR-3B is the same as without Rule 42."
+  },
+  {
+   "id": "gst.rule42-year",
+   "kind": "happy",
+   "hash": "screen=gst&state=rule42-year",
+   "title": "Rule 42(2), the year's credit worked out again",
+   "description": "Y on the month: the year 2025-26 worked out as one (final 500.00 each head) against what the months' journals reversed (300.00 each head): 200.00 each head more to reverse, the last day (30 Sep 2026) and interest due from 1 Apr 2026, no amount; each return period of the year is listed."
+  },
+  {
+   "id": "gst.rule42-year-less",
+   "kind": "happy",
+   "hash": "screen=gst&state=rule42-year-less",
+   "title": "Rule 42(2), too much reversed",
+   "description": "The months reversed 700.00 each head against a final 500.00: 200.00 each head is claimed again in a journal dated on or before 30 Sep 2026 (4(A)(5) and 4(D)(1) of that return); no interest."
   },
   {
    "id": "gst.recon",

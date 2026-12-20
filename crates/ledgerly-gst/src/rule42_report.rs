@@ -37,7 +37,7 @@
 //!   (table 4(D)(2)) is not in T; a Rule 37 reversal is of bills of earlier periods and is not
 //!   taken off T.
 //! * E: table 3.1(c), nil-rated and exempt supplies. F: tables 3.1(a), 3.1(b) and 3.1(c) together.
-//!   Outward supplies outside GST (3.1(e)) make the working `Unsupported`: the text read does not
+//!   Outward supplies outside GST (3.1(e)) make the working `Unsupported`: the rule does not
 //!   say whether they are in E and F.
 //!
 //! # What is assumed, and said on the report
@@ -176,7 +176,7 @@ pub enum Rule42Note {
     /// credit on capital goods is not told apart.
     NothingMarked,
     /// Credit marked as for non-business use only (T1) or for exempt supplies only (T2) is left
-    /// out of C1 as the rule has it; the rule text read does not say where that credit itself is
+    /// out of C1 as the rule has it; the rule does not say where that credit itself is
     /// taken off, so it is not in the reversal worked out here.
     ExclusiveCreditLeftOut,
     /// The period has no turnover: E and F are those of the last period with turnover, this one.

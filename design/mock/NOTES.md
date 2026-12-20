@@ -204,3 +204,18 @@ work gives the e-way bill's sub supply type (Job work); for the others the user 
 alteration keeps the choice. The command line is `stock note --kind delivery-note --purpose ...`
 and `edoc ewb --delivery-note` takes the sub supply type from a job work note when none is given.
 Hindi words are in `hi.js` and `hi.toml`. Screenshots were not captured (no run).
+
+## Round s95: Rule 42, the reversal of shared input credit
+
+Mock states `gst.rule42-month`, `gst.rule42-marks`, `gst.rule42-none`, `gst.rule42-year`,
+`gst.rule42-year-less` and `journal.itc-rule42`. Alt+R on GSTR-3B opens the month's report: E and F,
+then T, T1, T2, T3, T4, C1, C2, D1, D2, C3 and the amount to reverse per tax head, what journals
+already reverse and what is still to reverse. E opens the form where the user types the credit used
+for one purpose only (T1, T2, T4, capital goods) and whether the common credit is partly
+non-business; Ctrl+A keeps it, as a setting of the company. Credit not typed is treated as common
+credit and the report says so. Y shows the financial year worked out again: the final reversal, what
+the months reversed, the extra to reverse (with interest due from 1 April, no amount) or the excess
+to claim again, the last day (30 September after the year), and each return period. The Journal card
+(Alt+J) offers the reason "Exempt and non-business supplies (Rule 42(1))" for a reversal, and the
+Rule 42 reversal goes in GSTR-3B 4(B)(1). Screenshots were not captured (no run).
+

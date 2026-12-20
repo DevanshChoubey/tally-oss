@@ -652,10 +652,10 @@ fn a_rule_42_claim_above_the_rule_42_reversals_is_unsupported_naming_the_voucher
     ]);
     match build_gstr3b(&books, &gstin(), september(), &pack(), None).unwrap() {
         Outcome::Value(w) => match w.itc_table_4 {
-            Outcome::Unsupported(u) => assert!(u.reason.contains("voucher 11"), "{u:?}"),
+            Outcome::Unsupported(u) => assert!(u.reason.contains("id 11"), "{u:?}"),
             Outcome::Value(t) => panic!("a table was given: {t:?}"),
         },
-        Outcome::Unsupported(u) => assert!(u.reason.contains("voucher 11"), "{u:?}"),
+        Outcome::Unsupported(u) => assert!(u.reason.contains("id 11"), "{u:?}"),
     }
 }
 
@@ -670,10 +670,10 @@ fn a_reason_that_does_not_go_with_the_kind_is_unsupported() {
     )]);
     match build_gstr3b(&books, &gstin(), january(), &pack(), None).unwrap() {
         Outcome::Value(w) => match w.itc_table_4 {
-            Outcome::Unsupported(u) => assert!(u.reason.contains("voucher 10"), "{u:?}"),
+            Outcome::Unsupported(u) => assert!(u.reason.contains("id 10"), "{u:?}"),
             Outcome::Value(t) => panic!("a table was given: {t:?}"),
         },
-        Outcome::Unsupported(u) => assert!(u.reason.contains("voucher 10"), "{u:?}"),
+        Outcome::Unsupported(u) => assert!(u.reason.contains("id 10"), "{u:?}"),
     }
 }
 

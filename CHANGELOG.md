@@ -9,6 +9,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Rule 42: the reversal of shared input credit, for a month and for the year** (round s95, not
+  built or tested locally): Alt+R on GSTR-3B opens a report with each step per tax head (T, T1 to
+  T4, C1, C2, E, F, D1, D2, C3) and the amount to reverse; Y shows the year worked out again against
+  what the months reversed, the extra to reverse or the excess to claim again, the last day and that
+  interest is due from 1 April. The credit used for one purpose only is typed on the screen (E) and
+  kept; unmarked credit is treated as common and the report says so. A Journal can now be marked as
+  a Rule 42 reversal (into 4(B)(1)), an extra reversal for the year (4(B)(1)) or a claim again
+  (4(A)(5) and 4(D)(1)); blocked credit is not counted twice. The command line has
+  `export rule42`. Books with no exempt supply show nothing to reverse and GSTR-3B is unchanged.
+  Mock states `gst.rule42-*` and `journal.itc-rule42`; Hindi in `hi.toml` and `hi.js`.
 - **A delivery note says what its goods move for, and GSTR-1 Table 13 counts it in its row**
   (round s94, not built or tested locally): the delivery note screen has a "Goods move for" choice
   (Job work, Supply on approval, Liquid gas, Other cases), the command line takes
