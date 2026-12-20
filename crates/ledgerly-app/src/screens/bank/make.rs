@@ -337,8 +337,20 @@ fn make_voucher(api: &mut Api, request: &MakeRequest) -> Result<Outcome<(String,
 }
 
 /// Draws the dialog over a scrim.
-#[allow(clippy::float_arithmetic, reason = "placing the dialog")]
 pub(super) fn draw(ui: &Ui, dialog: &mut VoucherDialog, bank: &str, tr: &Tr) -> DialogChoice {
+    let saving = dialog.saving;
+    show_dialog(ui, saving, DIALOG_WIDTH, |ui| fields(ui, dialog, bank, tr))
+}
+
+/// Draws `body` in a dialog `wide` points across, over a scrim; a click on the scrim goes back
+/// unless a save is running. Returns what the person chose in `body`.
+#[allow(clippy::float_arithmetic, reason = "placing the dialog")]
+pub(super) fn show_dialog(
+    ui: &Ui,
+    saving: bool,
+    wide: f32,
+    body: impl FnOnce(&mut Ui) -> DialogChoice,
+) -> DialogChoice {
     let ctx = ui.ctx().clone();
     let screen = ctx.content_rect();
     let k = kind(ui);
@@ -352,7 +364,7 @@ pub(super) fn draw(ui: &Ui, dialog: &mut VoucherDialog, bank: &str, tr: &Tr) -> 
             response.clicked()
         })
         .inner;
-    let width = DIALOG_WIDTH.min(screen.width() - 2.0 * SPACE_3);
+    let width = wide.min(screen.width() - 2.0 * SPACE_3);
     let left = screen.center().x - width / 2.0;
     let mut choice = DialogChoice::None;
     Area::new(ui.scope_id().with("bank-voucher-dialog"))
@@ -367,10 +379,10 @@ pub(super) fn draw(ui: &Ui, dialog: &mut VoucherDialog, bank: &str, tr: &Tr) -> 
                 .inner_margin(Margin::same(16))
                 .show(ui, |ui| {
                     ui.set_width(width - 32.0);
-                    choice = fields(ui, dialog, bank, tr);
+                    choice = body(ui);
                 });
         });
-    if choice == DialogChoice::None && scrim_clicked && !dialog.saving {
+    if choice == DialogChoice::None && scrim_clicked && !saving {
         choice = DialogChoice::Back;
     }
     choice
@@ -484,7 +496,7 @@ fn facts(ui: &mut Ui, d: &VoucherDialog, bank: &str, tr: &Tr) {
 }
 
 /// Save and Back, at the right: Save (or "Saving..." while the worker runs it), then Back.
-fn buttons(ui: &mut Ui, saving: bool, tr: &Tr) -> Option<DialogChoice> {
+pub(super) fn buttons(ui: &mut Ui, saving: bool, tr: &Tr) -> Option<DialogChoice> {
     let mut choice = None;
     ui.horizontal(|ui| {
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
