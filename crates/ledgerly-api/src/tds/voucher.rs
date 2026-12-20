@@ -693,6 +693,9 @@ impl Api {
         let shape = match shape_of(self, &voucher, &roles)? {
             Outcome::Value(Some(s)) => s,
             Outcome::Value(None) => {
+                if let Some(u) = self.against_advance_refusal(&voucher, &roles)? {
+                    return Ok(Outcome::Unsupported(u));
+                }
                 let advance = match self.pays_a_deductee_in_advance(&voucher, &roles)? {
                     Outcome::Value(a) => a,
                     Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),

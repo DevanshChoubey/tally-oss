@@ -497,3 +497,27 @@ fn a_bill_set_against_more_than_its_amount_before_gst_is_refused() {
     let text = refused_text(api.apply_tax_at_source(bill).unwrap());
     assert!(text.contains("amount before GST"), "{text}");
 }
+
+#[test]
+fn a_refund_against_the_advance_is_refused_naming_it() {
+    // The party returns the advance: a receipt crediting it Against reference A1. The tax
+    // deducted on the advance would be left as it was, so the receipt is refused.
+    let (_dir, api) = with_advance();
+    let mut party = line(BUILDER, SignedAmount::cr(rs(50_000)));
+    party.bills = vec![BillAllocation {
+        kind: BillRefKind::Against,
+        name: "A1".to_owned(),
+        due_date: None,
+        credit_days: None,
+        amount: SignedAmount::cr(rs(50_000)),
+    }]
+    .into();
+    let refund = voucher(
+        2,
+        BaseVoucherKind::Receipt,
+        date!(2025 - 08 - 20),
+        vec![line(BANK, SignedAmount::dr(rs(50_000))), party],
+    );
+    let text = refused_text(api.apply_tax_at_source(refund).unwrap());
+    assert!(text.contains("advance A1"), "{text}");
+}

@@ -34,6 +34,7 @@ use ledgerly_tds::{AdvanceCover, DeductionStatus, EarlierCredit, TdsNature, TdsW
 use super::advance::{advance_amount, voucher_name};
 use super::{TdsShape, counts, earlier_credits, shift_party, voucher_ref};
 use crate::error::ApiError;
+use crate::facade::Api;
 use crate::tds::masters::TdsLedgerRole;
 
 /// An advance reference on a payment: one `Advance` allocation on the party's line.
@@ -554,4 +555,49 @@ pub(super) fn net_of_cover(
     }
     working.total_tax = total;
     Ok(working)
+}
+
+impl Api {
+    /// The refusal for a voucher with no nature-of-payment line that credits the party Against
+    /// an advance reference TDS was worked on (a refund of the advance, for example): the tax
+    /// deducted on the advance would be left as it was. `None` when there is none.
+    pub(super) fn against_advance_refusal(
+        &self,
+        voucher: &Voucher,
+        roles: &BTreeMap<LedgerId, TdsLedgerRole>,
+    ) -> Result<Option<Unsupported>, ApiError> {
+        let credits_party = |l: &LedgerLine| {
+            l.amount.side == DrCr::Cr
+                && matches!(roles.get(&l.ledger), Some(TdsLedgerRole::Deductee { .. }))
+                && l.bills.iter().any(|b| b.kind == BillRefKind::Against)
+        };
+        if !voucher.ledger_lines.iter().any(credits_party) {
+            return Ok(None);
+        }
+        let books = match self.books()? {
+            Outcome::Value(b) => b,
+            Outcome::Unsupported(u) => return Ok(Some(u)),
+        };
+        for line in voucher.ledger_lines.iter().filter(|l| credits_party(l)) {
+            let advances = advances_of(&books, roles, line.ledger)?;
+            for b in line.bills.iter().filter(|b| b.kind == BillRefKind::Against) {
+                if advances
+                    .iter()
+                    .any(|a| a.name == b.name && a.voucher != voucher.id)
+                {
+                    return Ok(Some(why(
+                        format!(
+                            "TDS on {} set against advance {}",
+                            voucher_name(voucher),
+                            b.name
+                        ),
+                        "Tax was deducted on the advance, and a voucher with no nature of \
+                         payment set against it (a refund, for example) is not worked out. \
+                         Deduct by hand.",
+                    )));
+                }
+            }
+        }
+        Ok(None)
+    }
 }
