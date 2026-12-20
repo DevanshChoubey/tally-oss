@@ -37,6 +37,11 @@
 //!
 //! # What is `Unsupported`
 //!
+//! * Round s93: credit reclaimed by journals dated in the month adds to the credit, and credit
+//!   reversed by journals comes off with the Rule 37 reversal. A journal adjustment the working
+//!   cannot read (an unreadable mark, a reclaim above its balance, a reversal above the credit)
+//!   leaves the payment `Unsupported` with the same reason. The closing balance still leaves out
+//!   refunds, DRC-03 payments and other movements of the credit ledger.
 //! * No 2B file for the period: the credit the user accepted cannot be known.
 //! * A period before s.49A, and a period whose table 3.1(d) or 4(A)(3) is `Unsupported` (with
 //!   that table's reason).
@@ -177,6 +182,11 @@ fn credit_for_set_off(
     let credit = credit_with_opening(credit, opening)?;
     let table = match &working.itc_table_4 {
         Outcome::Value(table) => table,
+        // A journal adjustment that cannot be read, or a reclaim above its balance, must not be
+        // paid as if the journal did not exist (round s93).
+        Outcome::Unsupported(u) if u.what == ledgerly_gst::itc_adjustment::ADJUSTMENT_WHAT => {
+            return Ok(Outcome::Unsupported(u.clone()));
+        }
         Outcome::Unsupported(_) => return Ok(Outcome::Value(credit)),
     };
     // Credit reclaimed by journals in the return adds to the credit; journal reversals and the

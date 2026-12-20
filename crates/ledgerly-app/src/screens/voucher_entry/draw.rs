@@ -700,7 +700,10 @@ impl VoucherEntryScreen {
             // Alt+T: the TDS working sits under the narration (mock `journal.tds`).
             self.tds_card.draw(left, &self.tr);
             // Alt+J: the Stat Adjustment of a journal sits below it (mock `journal.rcm-adjust`).
-            fill_stat = self.stat_card.draw(left, &self.tr, month_ok);
+            let altering = self.alteration.is_some();
+            fill_stat = self
+                .stat_card
+                .draw(left, &self.tr, month_ok, masters, altering);
             // Ctrl+F: the Stat Payment of a payment (mock `payment.rcm-liability`).
             fill_pay = self.pay_card.draw(left, &self.tr, has_bank);
             // index.html `SCREENS.contra`: an error note sits above the entry aid, the other

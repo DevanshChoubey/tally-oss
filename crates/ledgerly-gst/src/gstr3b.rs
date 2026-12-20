@@ -925,8 +925,8 @@ fn apply_adjustments(
     )?;
     if has_negative(t.net_before_4b2) {
         return Ok(Outcome::unsupported(
-            "GSTR-3B table 4(C)",
-            "the input credit reversed by journals in this return is more than the credit left in a tax head; \
+            crate::itc_adjustment::ADJUSTMENT_WHAT,
+            "table 4(C): the input credit reversed by journals in this return is more than the credit left in a tax head; \
              how the portal treats a negative net credit was not read",
         ));
     }
@@ -2719,7 +2719,11 @@ fn compare(
     let books_out = working.outward_tax;
     let portal_out = portal.outward_tax;
     // The portal's 4(A)(5) includes ineligible credit (Circular 170/02/2022-GST para 4.3 A).
-    let books_itc = working.itc_available_all_other;
+    // A reclaim by journal is added to 4(A)(5) on the portal too (round s93).
+    let books_itc = match &working.itc_table_4 {
+        Outcome::Value(t) => add_amounts(working.itc_available_all_other, t.reclaimed)?,
+        Outcome::Unsupported(_) => working.itc_available_all_other,
+    };
     let portal_itc = portal.itc_all_other;
     Ok(vec![
         row(

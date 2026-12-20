@@ -42,6 +42,7 @@ mod draft;
 mod draw;
 mod forex;
 mod forex_class;
+pub(crate) mod itc_card;
 mod keys;
 mod kind;
 pub(crate) mod pay_card;
@@ -491,7 +492,13 @@ impl VoucherEntryScreen {
         let month = parse_entry_date(&self.draft.date_text, self.fy)
             .ok()
             .map(|d| (d.year(), d.month()));
-        let stat_busy = self.stat_card.drive(worker, month);
+        let skip = self.alteration.as_ref().map(|a| a.stored.id);
+        let stat_busy = self.stat_card.drive(
+            worker,
+            month,
+            parse_entry_date(&self.draft.date_text, self.fy).ok(),
+            skip,
+        );
         let bank = match self.draft.rows.first().and_then(|r| r.ledger.as_ref()) {
             Some(LedgerRef::Chosen(id)) => Some(*id),
             Some(LedgerRef::Pending(_)) | None => None,

@@ -176,7 +176,19 @@ SGST from a journal, 4(C) 3,500.00 each of 4,500.00) and `gst.gstr3b-journal-rec
 a 4(A)(5) row and a 4(D)(1) row of 400.00 each, 4(C) 5,800.00 each of 5,400.00). The rows appear only
 when the books have such a journal; the screen computes nothing. A reclaim above what was reversed
 and not yet reclaimed is refused when the journal is saved, and the refusal gives the amount left.
-The Alt+J card on the Journal screen that sets the nature, the reason and the amounts is **not
-drawn yet** (no mock state, so no screen); the journal is made by the API. The 4(D) note that said
+The Alt+J card on the Journal screen is drawn in the follow-up below. The 4(D) note that said
 4(D)(1) was not worked out now says only that interest under s.50 is not worked out. Screenshots
 were not captured this round (no run).
+
+### Round s93 follow-up: the Journal card for input credit
+
+Mock states `journal.itc-reversal`, `journal.itc-reclaim` and `journal.itc-reclaim-refused`. Alt+J
+opens the Stat Adjustment card; it now has two natures, Reverse-charge tax and Input credit. Input
+credit has Reverse input credit and Reclaim input credit, the reason (goods or services not
+received yet, supplier has not paid the tax, other), the other ledger, an amount per tax head and,
+where a head has several tax ledgers, the ledger. The card shows "Left to reclaim on this date" per
+head from the engine; Fill the lines puts the tax ledgers (credit for a reversal, debit for a
+reclaim) and the other ledger in the journal. A reclaim that is too large shows the engine's
+refusal with the amount left, and no Fill. On an input credit journal opened for alteration,
+Alt+J shows only the amount left, with that journal left out of it. Hindi words are in `hi.js` and
+`hi.toml`. Screenshots were not captured (no run).

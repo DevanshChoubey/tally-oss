@@ -19,7 +19,7 @@ use crate::i18n::Tr;
 /// The English words of the GSTR-3B table, its figure headings and its sources, with the key of
 /// each one's translation. The words are the ones [`gstr3b_lines`] and [`GSTR3B_COLUMNS`] build
 /// the table from; the form names and tax heads (IGST, CGST, SGST, Cess) stay in Latin letters.
-const TABLE_WORDS: [(&str, &str); 33] = [
+const TABLE_WORDS: [(&str, &str); 38] = [
     ("Table", "gst.3b.table"),
     ("Taxable", "gst.3b.taxable"),
     ("3.1(a) Outward taxable supplies", "gst.3b.outward"),
@@ -78,6 +78,13 @@ const TABLE_WORDS: [(&str, &str); 33] = [
     ("your answer", "gst.3b.src_answer"),
     ("From the return", "gst.figures.from_return"),
     ("Amount", "gst.figures.amount"),
+    (
+        "4(B)(2) Reversed: not received, supplier unpaid or other",
+        "gst.3b.reversed_journal",
+    ),
+    ("4(A)(5) Reclaimed credit", "gst.3b.reclaimed_5"),
+    ("4(D)(1) Reclaimed credit", "gst.3b.reclaimed_d1"),
+    ("journals", "gst.3b.src_journals"),
 ];
 
 /// A GSTR-3B table word in the words of `tr`. A word with no key in the table of words is shown

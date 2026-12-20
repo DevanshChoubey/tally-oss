@@ -1743,6 +1743,27 @@
    "description": "The same contractor's bill with the party's address in the United Arab Emirates and its answers given (other income, no treaty rate, within the first surcharge threshold): Alt+T shows the engine's working under s.393(2) Table Sl. 17 (s.195 before 1-4-2026), the kind of income in place of the nature of payment, income-tax, surcharge and cess, and the lines saving posts."
   },
   {
+   "id": "journal.itc-reversal",
+   "kind": "happy",
+   "hash": "screen=journal&state=itc-reversal",
+   "title": "Journal, input credit reversed",
+   "description": "Alt+J, Input credit, Reverse input credit, dated 20 Jan 2026: reason 'Supplier has not paid the tax', the other ledger Input tax reversed, CGST 1,000.00 and SGST 1,000.00. The card shows the amount left to reclaim on the date (nil) and Fill the lines puts CGST and SGST on the credit side and the other ledger on the debit side. Saving marks the journal; GSTR-3B takes it in 4(B)(2) of January."
+  },
+  {
+   "id": "journal.itc-reclaim",
+   "kind": "happy",
+   "hash": "screen=journal&state=itc-reclaim",
+   "title": "Journal, input credit reclaimed, amount left shown",
+   "description": "The same card with Reclaim input credit, dated 10 Feb 2026, CGST 400.00 and SGST 400.00. The card says 'Left to reclaim on this date: IGST 0.00, CGST 1,000.00, SGST or UTGST 1,000.00, Cess 0.00', the engine's figures; the lines debit CGST and SGST. GSTR-3B takes it in 4(A)(5) and 4(D)(1) of February."
+  },
+  {
+   "id": "journal.itc-reclaim-refused",
+   "kind": "validation-error",
+   "hash": "screen=journal&state=itc-reclaim-refused",
+   "title": "Journal, input credit reclaimed, too large",
+   "description": "A reclaim of CGST 1,500.00 against 1,000.00 left: the card shows the engine's refusal as it comes (more than the credit reversed and not yet reclaimed, with the amount left) and Fill the lines is not offered."
+  },
+  {
    "id": "journal.rcm-adjust",
    "kind": "happy",
    "hash": "screen=journal&state=rcm-adjust",

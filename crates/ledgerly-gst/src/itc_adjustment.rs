@@ -3,11 +3,16 @@
 //!
 //! # Sources (read 2026-12-20)
 //!
-//! * CBIC Circular 170/02/2022-GST para 4.3 C (gstcouncil.gov.in, `cir-170-02-2022-cgst.pdf`):
+//! * CBIC Circular 170/02/2022-GST paras 4.3 B to E, read in full on 2026-12-20 from
+//!   <https://www.gstcouncil.gov.in/sites/default/files/2024-06/cir-170-02-2022-cgst.pdf>. Para
+//!   4.3 C:
 //!   credit reversed that "can be reclaimed in future subject to fulfilment of specific
 //!   conditions", such as under rule 37, section 16(2)(b) or section 16(2)(c), is reported in
 //!   table 4(B)(2); such credit "may be reclaimed in Table 4(A)(5)" and "all such reclaimed ITC
-//!   shall also be shown in Table 4(D)(1)". Para 4.3 D: 4(C) is 4(A) less 4(B).
+//!   shall also be shown in Table 4(D)(1)"; it adds that 4(B)(2) "may also be used" to reverse any
+//!   credit taken in earlier periods by an inadvertent mistake (the reason `other`). Para 4.3 B puts
+//!   permanent reversals (rules 38, 42, 43, section 17(5)) in 4(B)(1). Para 4.3 D: 4(C) is
+//!   4(A) - [4(B)(1) + 4(B)(2)]. Para 4.3 E: section 17(5) credit needs no 4(D)(1) entry.
 //! * The accounting product's help page "GSTR-3B report"
 //!   (<https://help.tallysolutions.com/gstr-3b-report/>): table 4(B)(2) is filled from journal
 //!   entries with the nature "Reversal of Input Tax Credit" and an additional detail (rule 37(2)
@@ -24,7 +29,8 @@
 //! A Journal voucher carrying the mark [`ITC_ADJUSTMENT_KEY`] (`reversal` or `reclaim`) and a
 //! reason mark [`ITC_ADJUSTMENT_REASON_KEY`] in its extra fields is an input credit adjustment.
 //! The amount per tax head comes from its lines on the tax ledgers: a reversal **credits** the
-//! tax ledgers (the credit leaves the books), a reclaim **debits** them. A line on the other side
+//! tax ledgers, a reclaim **debits** them. That is ordinary double entry (input tax is an asset:
+//! giving it up credits it, taking it again debits it), not a rule quoted from any page. A line on the other side
 //! of the same head is taken off; a head that comes out negative, a voucher with no tax line, or
 //! a voucher that is not a Journal makes the return `Unsupported`, naming the voucher.
 //!
@@ -45,6 +51,10 @@ use ledgerly_model::{BaseVoucherKind, Books, TaxLedgerKind, Voucher, VoucherStat
 
 use crate::GstError;
 use crate::gstr3b::{Gstr3bTaxAmounts, add_amounts, sub_amounts};
+
+/// The `what` of every refusal this module makes, so a caller can tell an adjustment that
+/// cannot be read from another reason a table is `Unsupported`.
+pub const ADJUSTMENT_WHAT: &str = "input credit reversed or reclaimed by a journal";
 
 /// The extra field that makes a Journal an input credit adjustment: `reversal` or `reclaim`.
 pub const ITC_ADJUSTMENT_KEY: &str = "gst.itc_adjustment";
@@ -165,10 +175,7 @@ fn label(v: &Voucher) -> String {
 }
 
 fn refuse<T>(v: &Voucher, reason: &str) -> Outcome<T> {
-    Outcome::unsupported(
-        "input credit reversed or reclaimed by a journal",
-        format!("{}: {reason}", label(v)),
-    )
+    Outcome::unsupported(ADJUSTMENT_WHAT, format!("{}: {reason}", label(v)))
 }
 
 /// `amounts` with `value` added to the head of a tax ledger kind; `None` for a kind that is not
@@ -401,7 +408,7 @@ pub fn adjustments_in_period(
     let records = supported!(adjustments(books)?);
     if let Some((_, name, _)) = first_over_reclaim(&records, period.to())? {
         return Ok(Outcome::unsupported(
-            "input credit reversed or reclaimed by a journal",
+            ADJUSTMENT_WHAT,
             format!(
                 "{name} reclaims more input credit than was reversed and not yet reclaimed up to its date; \
                  a reversal may have been altered, deleted or imported; correct the reversal or the reclaim"

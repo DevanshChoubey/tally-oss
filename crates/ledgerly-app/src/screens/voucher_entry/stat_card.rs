@@ -9,11 +9,15 @@ use std::cell::Cell;
 
 use egui::Ui;
 
-use ledgerly_api::{RCM_ADJUSTMENT_KEY, RcmJournal, RcmLedgerQuestion, RcmLedgers, RcmSide};
-use ledgerly_core::{Gstin, Month, Outcome, Paise};
+use ledgerly_api::{
+    ITC_ADJUSTMENT_KEY, ITC_ADJUSTMENT_REASON_KEY, RCM_ADJUSTMENT_KEY, RcmJournal,
+    RcmLedgerQuestion, RcmLedgers, RcmSide,
+};
+use ledgerly_core::{Date, Gstin, Month, Outcome, Paise, VoucherId};
 use ledgerly_model::Masters;
 
 use super::draft::{DraftRow, LedgerRef};
+use super::itc_card::ItcCard;
 use super::state::VoucherEntryScreen;
 use crate::i18n::Tr;
 use crate::screens::wire::{Done, Latest, unsupported_text};
@@ -31,10 +35,22 @@ pub(crate) enum Answer {
     Refused(String),
 }
 
+/// What the card adjusts: the reverse-charge tax, or input credit reversed or reclaimed (round s93).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) enum Nature {
+    /// The reverse-charge liability and its input credit.
+    #[default]
+    ReverseCharge,
+    /// Input credit reversed or reclaimed, with its reason.
+    InputCredit,
+}
+
 /// The card's state: whether Alt+J opened it, the month last asked for and the answer.
 #[derive(Default)]
 pub(crate) struct StatCard {
     open: bool,
+    nature: Nature,
+    itc: ItcCard,
     /// The month and the ledgers the answer was asked for.
     asked: Option<((i32, Month), RcmLedgers)>,
     /// The ledger chosen for each side of each head (round s77).
@@ -74,16 +90,45 @@ impl StatCard {
         self.open = !self.open;
     }
 
+    /// Alt+J on an input credit journal being altered: the card shows the amount left to reclaim,
+    /// with the journal itself left out.
+    pub(crate) fn toggle_for_alteration(&mut self, kind: ledgerly_api::AdjustmentKind) {
+        if !self.open {
+            self.itc = ItcCard::for_kind(kind);
+            self.nature = Nature::InputCredit;
+        }
+        self.open = !self.open;
+    }
+
     /// Asks the engine, while the card is open, for the month of the voucher's date whenever it
     /// differs from the last month asked or the books changed. `true` while a call is out.
-    pub(crate) fn drive(&mut self, worker: &ApiWorker, month: Option<(i32, Month)>) -> bool {
+    pub(crate) fn drive(
+        &mut self,
+        worker: &ApiWorker,
+        month: Option<(i32, Month)>,
+        date: Option<Date>,
+        skip: Option<VoucherId>,
+    ) -> bool {
+        let itc_busy = self.itc.drive(
+            worker,
+            date,
+            skip,
+            self.open && self.nature == Nature::InputCredit,
+        );
+        self.drive_rcm(worker, month) || itc_busy
+    }
+
+    /// The reverse-charge half of [`StatCard::drive`].
+    fn drive_rcm(&mut self, worker: &ApiWorker, month: Option<(i32, Month)>) -> bool {
         if let Some(done) = self.call.poll() {
             self.answer = Some(match done {
                 Done::Ready(a) => a,
                 Done::Lost => Answer::Refused("the engine stopped before it answered".to_owned()),
             });
         }
-        let wanted = month.filter(|_| self.open).map(|m| (m, self.ledgers.get()));
+        let wanted = month
+            .filter(|_| self.open && self.nature == Nature::ReverseCharge)
+            .map(|m| (m, self.ledgers.get()));
         // An answer for another month, account or date is never shown or filled from.
         if wanted != self.asked {
             self.answer = None;
@@ -139,7 +184,14 @@ impl StatCard {
 
     /// Draws the card under the narration, while it is open. `true` when Fill the lines was
     /// clicked. `month_ok` is `false` while the date is not a date.
-    pub(crate) fn draw(&self, ui: &mut Ui, tr: &Tr, month_ok: bool) -> bool {
+    pub(crate) fn draw(
+        &mut self,
+        ui: &mut Ui,
+        tr: &Tr,
+        month_ok: bool,
+        masters: &Masters,
+        altering: bool,
+    ) -> bool {
         if !self.open {
             return false;
         }
@@ -164,6 +216,13 @@ impl StatCard {
                 );
                 return;
             }
+            if !altering {
+                self.draw_nature(ui, tr);
+            }
+            if self.nature == Nature::InputCredit {
+                fill = self.itc.draw(ui, tr, masters, altering);
+                return;
+            }
             match &self.answer {
                 None => {
                     let _wait = para(
@@ -183,6 +242,46 @@ impl StatCard {
             }
         });
         fill
+    }
+}
+
+impl StatCard {
+    /// The choice between the two natures.
+    fn draw_nature(&mut self, ui: &mut Ui, tr: &Tr) {
+        ui.horizontal(|ui| {
+            for (nature, key) in [
+                (Nature::ReverseCharge, "voucher.itc.nature_rcm"),
+                (Nature::InputCredit, "voucher.itc.nature_itc"),
+            ] {
+                if ui
+                    .selectable_label(self.nature == nature, tr.t(key))
+                    .clicked()
+                {
+                    self.nature = nature;
+                }
+            }
+        });
+        if self.nature == Nature::InputCredit {
+            ui.horizontal(|ui| {
+                for (kind, key) in [
+                    (
+                        ledgerly_api::AdjustmentKind::Reversal,
+                        "voucher.itc.kind_reversal",
+                    ),
+                    (
+                        ledgerly_api::AdjustmentKind::Reclaim,
+                        "voucher.itc.kind_reclaim",
+                    ),
+                ] {
+                    if ui
+                        .selectable_label(self.itc.kind == kind, tr.t(key))
+                        .clicked()
+                    {
+                        self.itc.kind = kind;
+                    }
+                }
+            });
+        }
     }
 }
 
@@ -321,12 +420,39 @@ impl VoucherEntryScreen {
     /// Fill the lines: the engine's draft replaces the journal's lines and narration, and its mark
     /// is kept for the save.
     pub(super) fn fill_stat_lines(&mut self, masters: &Masters) {
+        if self.stat_card.nature == Nature::InputCredit {
+            let Some(draft) = self.stat_card.itc.fillable().cloned() else {
+                return;
+            };
+            self.put_draft_lines(masters, &draft);
+            let journal = super::kind::EntryKind::Journal;
+            let mark = |key: &str| {
+                draft
+                    .rare
+                    .extra
+                    .get(key)
+                    .map(|value| (journal, key.to_owned(), value.clone()))
+            };
+            self.stat_mark = mark(ITC_ADJUSTMENT_KEY);
+            self.stat_extra = mark(ITC_ADJUSTMENT_REASON_KEY);
+            return;
+        }
         let Some(Answer::Position(j)) = &self.stat_card.answer else {
             return;
         };
-        let Some(draft) = &j.draft else {
+        let Some(draft) = j.draft.clone() else {
             return;
         };
+        self.put_draft_lines(masters, &draft);
+        self.stat_extra = None;
+        self.stat_mark = self
+            .stat_card
+            .mark()
+            .map(|(key, value)| (super::kind::EntryKind::Journal, key, value));
+    }
+
+    /// The draft's lines and narration, as an altered voucher's lines open.
+    fn put_draft_lines(&mut self, masters: &Masters, draft: &ledgerly_model::Voucher) {
         let rows: Vec<DraftRow> = draft
             .ledger_lines
             .iter()
@@ -345,9 +471,5 @@ impl VoucherEntryScreen {
             .collect();
         self.draft.narration = draft.narration.to_string();
         self.draft.rows = rows;
-        self.stat_mark = self
-            .stat_card
-            .mark()
-            .map(|(key, value)| (super::kind::EntryKind::Journal, key, value));
     }
 }

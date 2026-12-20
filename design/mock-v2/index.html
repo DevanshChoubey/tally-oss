@@ -657,7 +657,10 @@ body.reduce-motion .skel{animation:none;background-image:none}
  {"id":"payroll.master-in-use","kind":"validation-error","hash":"screen=payroll&state=master-in-use","title":"Payroll, master in use","description":"Alt+D on the Factory group, answered Y: the engine refuses, since employees and salary details use the group."},
  {"id":"journal.tds","kind":"happy","hash":"screen=journal&state=tds","title":"Journal with TDS","description":"A contractor's bill: Alt+T shows the engine's TDS working (provision, nature, rate, the bill, the year's total, tax) and the lines saving posts."},
  {"id":"journal.tds-abroad","kind":"happy","hash":"screen=journal&state=tds-abroad","title":"Journal with TDS, party outside India","description":"The same contractor's bill with the party's address in the United Arab Emirates and its answers given (other income, no treaty rate, within the first surcharge threshold): Alt+T shows the engine's working under s.393(2) Table Sl. 17 (s.195 before 1-4-2026), the kind of income in place of the nature of payment, income-tax, surcharge and cess, and the lines saving posts."},
- {"id":"journal.rcm-adjust","kind":"happy","hash":"screen=journal&state=rcm-adjust","title":"Journal, reverse-charge tax (Stat Adjustment)","description":"Alt+J on the Journal screen with the date 21 Nov 2026: the card shows the tax of the month's reverse-charge purchases per head (GSTR-3B 3.1(d)), what marked journals already raise, and what is left to raise (CGST and SGST 450.00 each for the 8 and 18 Nov GTA freight bills). The lines stay empty until Fill the lines."},
+ {"id":"journal.itc-reversal","kind":"happy","hash":"screen=journal&state=itc-reversal","title":"Journal, input credit reversed","description":"Alt+J, Input credit, Reverse input credit, dated 20 Jan 2026: reason 'Supplier has not paid the tax', the other ledger Input tax reversed, CGST 1,000.00 and SGST 1,000.00. The card shows the amount left to reclaim on the date (nil) and Fill the lines puts CGST and SGST on the credit side and the other ledger on the debit side. Saving marks the journal; GSTR-3B takes it in 4(B)(2) of January."},
+ {"id":"journal.itc-reclaim","kind":"happy","hash":"screen=journal&state=itc-reclaim","title":"Journal, input credit reclaimed, amount left shown","description":"The same card with Reclaim input credit, dated 10 Feb 2026, CGST 400.00 and SGST 400.00. The card says 'Left to reclaim on this date: IGST 0.00, CGST 1,000.00, SGST or UTGST 1,000.00, Cess 0.00', the engine's figures; the lines debit CGST and SGST. GSTR-3B takes it in 4(A)(5) and 4(D)(1) of February."},
+ {"id":"journal.itc-reclaim-refused","kind":"validation-error","hash":"screen=journal&state=itc-reclaim-refused","title":"Journal, input credit reclaimed, too large","description":"A reclaim of CGST 1,500.00 against 1,000.00 left: the card shows the engine's refusal as it comes (more than the credit reversed and not yet reclaimed, with the amount left) and Fill the lines is not offered."},
+  {"id":"journal.rcm-adjust","kind":"happy","hash":"screen=journal&state=rcm-adjust","title":"Journal, reverse-charge tax (Stat Adjustment)","description":"Alt+J on the Journal screen with the date 21 Nov 2026: the card shows the tax of the month's reverse-charge purchases per head (GSTR-3B 3.1(d)), what marked journals already raise, and what is left to raise (CGST and SGST 450.00 each for the 8 and 18 Nov GTA freight bills). The lines stay empty until Fill the lines."},
  {"id":"journal.rcm-adjust-filled","kind":"happy","hash":"screen=journal&state=rcm-adjust-filled","title":"Journal, reverse-charge tax, lines filled","description":"Fill the lines puts the engine's draft in the journal: each tax ledger debited (input tax credit) and credited (tax liability) 450.00. Saving marks the journal as the November 2026 adjustment, so the month is not raised twice and GSTR-3B does not change."},
  {"id":"journal.rcm-adjust-pick","kind":"validation-error","hash":"screen=journal&state=rcm-adjust-pick","title":"Journal, reverse-charge tax, choose the ledgers","description":"A company with an Input and an Output ledger for CGST and for SGST: the card asks which ledger takes the debit (input credit) and which the credit (liability) of each head, and fills the lines only after each is chosen. The payment debits the liability ledger."},
  {"id":"journal.rcm-adjust-refused","kind":"validation-error","hash":"screen=journal&state=rcm-adjust-refused","title":"Journal, reverse-charge tax refused","description":"A month whose reverse-charge tax is partly blocked or not claimable as input credit: the card says no journal is drafted and why; the lines stay as typed."},
@@ -5445,12 +5448,37 @@ function rcmAdjustJournal(st){
      <div class="taxrow tot"><span class="lab">Difference ${prov('eng','engine')}</span><span class="num">${inr(0)}</span></div></div></div></div>
   </div>`;
 }
+function itcJournal(st){
+  const reclaim=st!=='itc-reversal', refused=st==='itc-reclaim-refused';
+  const line=(n,led,side,amt)=>`<tr><td class="n">${n}</td><td><input value="${esc(led)}" aria-label="Ledger"></td><td class="t2">${side}</td><td class="t2">${led==='Input tax reversed'?'Indirect Expenses':'Duties &amp; Taxes'}</td><td><input class="num" value="${inr(amt)}" aria-label="Amount"></td></tr>`;
+  const amt=refused?R(1500):reclaim?R(400):R(1000);
+  const tax=reclaim?'Dr':'Cr', other=reclaim?'Cr':'Dr';
+  const lines=refused?'':line(1,'CGST',tax,amt)+line(2,'SGST',tax,amt)+line(3,'Input tax reversed',other,amt*2);
+  const total=refused?0:amt*2;
+  const room=reclaim?'IGST 0.00, CGST 1,000.00, SGST or UTGST 1,000.00, Cess 0.00':'IGST 0.00, CGST 0.00, SGST or UTGST 0.00, Cess 0.00';
+  const note=refused?`<div class="note bad" role="alert">${ic('alert')}<span>input credit reclaim: This reclaim is more than the credit reversed and not yet reclaimed up to 2026-02-10. Left to reclaim: IGST 0.00, CGST 1,000.00, SGST or UTGST 1,000.00, Cess 0.00. Lower the amount, or enter the reversal first.</span></div>`
+   :`<p class="meta" style="margin:8px 0 0">Fill the lines puts each tax ledger and the other ledger in the journal. Saving marks the journal as a reversal or a reclaim of input credit, and GSTR-3B takes it by the journal's date.</p><button class="btn" data-cmd="rcm-fill">Fill the lines</button>`;
+  return `${phead([['Home',hashFor('home')],['Journal']],`Journal <span class="t2" style="font-weight:500">JV/0034</span>`,'F7 · debit and credit lines · the entry must balance before it saves',
+   `<button class="btn primary" data-cmd="save">${ic('save')}Save ${kb('Ctrl+A')}</button>`)}
+  ${vsheetOpen(`<div class="fld"><label>Date ${kb('F2')}</label><div class="ro">${reclaim?'10 Feb 2026':'20 Jan 2026'}</div></div>`)}
+   <table class="lines"><thead><tr><th class="n">#</th><th>Ledger</th><th style="width:60px">Dr / Cr</th><th>Group</th><th class="num" style="width:170px">Amount</th></tr></thead><tbody>
+    ${lines}<tr><td class="n">${refused?1:4}</td><td><input placeholder="Next ledger, or Enter on empty to finish" aria-label="Ledger"></td><td></td><td></td><td></td></tr></tbody></table>
+   <div class="vfoot"><div class="stack"><div class="fld"><label>Narration</label><input value="${refused?'':'Input credit '+(reclaim?'reclaimed':'reversed')+' for GSTR-3B'}"></div>
+     <div class="card pad" style="margin:0"><h2>Input credit ${prov('eng','engine')}</h2>
+      <p class="meta" style="margin:0 0 8px">Reverse-charge tax | <b>Input credit</b> &nbsp; ${reclaim?'Reverse input credit | <b>Reclaim input credit</b>':'<b>Reverse input credit</b> | Reclaim input credit'}</p>
+      <p class="meta" style="margin:0 0 8px">Reason: Supplier has not paid the tax · Other ledger: Input tax reversed · CGST ${inr(amt)} · SGST ${inr(amt)}</p>
+      <p>Left to reclaim on this date: ${room}.</p>${note}</div></div>
+    <div><div class="taxbox"><div class="taxrow"><span class="lab">Debit total</span><span class="num">${inr(total)}</span></div><div class="taxrow"><span class="lab">Credit total</span><span class="num">${inr(total)}</span></div>
+     <div class="taxrow tot"><span class="lab">Difference ${prov('eng','engine')}</span><span class="num">${inr(0)}</span></div></div></div></div>
+  </div>`;
+}
 SCREENS.journal = {title:'Journal',default:'default',
  render(st){
   if(st==='alter')return journalAlter();
   if(st==='alter-tds')return journalAlterTds();
   if(st==='tds'||st==='tds-abroad')return tdsJournal(st==='tds-abroad');
   if(st==='rcm-adjust'||st==='rcm-adjust-filled'||st==='rcm-adjust-refused'||st==='rcm-adjust-pick')return rcmAdjustJournal(st);
+  if(st.startsWith('itc-'))return itcJournal(st);
   if(st==='forex-class')return forexClassJournal();
   if(st==='forex-class-pick')return forexClassPick();
   const bad = st==='validation-error', bw = st==='bill-wise';
@@ -5488,7 +5516,7 @@ SCREENS.journal = {title:'Journal',default:'default',
   if(k==='Ctrl+A'||k==='Ctrl+S'){toast('JV/0033 saved (mock).',true);return true}return false},
  cmd(c){if(c==='rcm-fill'){go(hashFor('journal','rcm-adjust-filled'));return}if(c==='save')toast('Saved (mock).',true)},
  back(){return hashFor('home')},
- keys(st){if(st==='rcm-adjust'||st==='rcm-adjust-filled'||st==='rcm-adjust-refused'||st==='rcm-adjust-pick')return [['','Journal'],['Enter','Next field'],['Alt+J','Stat adjustment'],['Alt+C','Create ledger'],['Ctrl+A','Save'],['Esc','Back']];
+ keys(st){if(st.startsWith('itc-'))return [['','Journal'],['Enter','Next field'],['Alt+J','Stat adjustment'],['Ctrl+A','Save'],['Esc','Back']];if(st==='rcm-adjust'||st==='rcm-adjust-filled'||st==='rcm-adjust-refused'||st==='rcm-adjust-pick')return [['','Journal'],['Enter','Next field'],['Alt+J','Stat adjustment'],['Alt+C','Create ledger'],['Ctrl+A','Save'],['Esc','Back']];
   if(st==='forex-class-pick')return [['','Journal, forex gain/loss class'],['J / K','Move'],['Enter','Choose the class'],['Esc','Back']];
   if(st==='forex-class')return [['','Journal, forex gain/loss class'],['J / K','Move'],['Space','Select or clear'],['Ctrl+A','Save'],['Esc','Back to the voucher class']];
   if(st==='save-ask')return [['','Journal'],['Enter','Save'],['Esc','Keep editing']];

@@ -21,8 +21,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   payment of tax uses the credit after these journals. The GSTR-3B screen, figures sheet and
   command line show the rows only when there is such a journal; the notes no longer say 4(D)(1)
   is not worked out. Mock states `gst.gstr3b-journal-reversal` and `gst.gstr3b-journal-reclaim`;
-  Hindi in `hi.toml` and `hi.js`. The Journal screen's own card for entering the nature, reason
-  and amounts is not built: the API (`itc_adjustment_draft`) makes the journal.
+  Hindi in `hi.toml` and `hi.js`.
+- **Enter input credit reversals and reclaims on the Journal** (round s93 follow-up, not built or
+  tested locally): Alt+J on a journal has a second nature, Input credit: reverse or reclaim, the
+  reason, the other ledger, an amount per tax head, and the tax ledger of a head that has several.
+  The card shows the amount left to reclaim on the journal's date and fills the lines; a reclaim
+  that is too large shows the refusal. Such a journal opens for alteration with its marks kept.
+  The payment of tax is no longer worked out as if a journal did not exist when its adjustment
+  cannot be read; the GSTR-3B 4(A)(5) comparison with the portal counts the reclaim; the new
+  GSTR-3B row labels are in Hindi, and `TABLE_WORDS` has its right length. Mock states
+  `journal.itc-reversal`, `journal.itc-reclaim` and `journal.itc-reclaim-refused`.
 
 - **Mark a purchase line ineligible for input credit, with its reason** (round s92, not built or
   tested locally): on a purchase, Alt+I steps the input credit choice (as the masters say,

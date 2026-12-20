@@ -564,14 +564,29 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   an entry to, so a running balance per head is kept (reversals up to a date less reclaims up to it);
   a reclaim above it is refused when saved, with the amount left, and a reclaim that the books hold
   above it (after an import, or an altered or deleted reversal) makes table 4 `Unsupported`, naming
-  the voucher. **Not built:** (1) the Alt+J-style card on the Journal screen for the nature, reason
-  and amounts (no mock state for it; the API `itc_adjustment_draft` builds the journal); (2) the
+  the voucher. **Round s93 follow-up, not built or tested locally:** the Journal's Alt+J
+  Stat Adjustment card has the nature Input credit (reverse or reclaim, reason, other ledger, an
+  amount per head, the tax ledger of a head when there are several), shows the amount left to
+  reclaim from `Api::itc_adjustment_room` and fills the lines from `Api::itc_adjustment_draft`;
+  a refusal is shown as the engine words it. An input credit journal opens for alteration with its
+  marks kept (Alt+J then shows the amount left with that journal left out). The payment of tax is
+  `Unsupported`, with the adjustment's reason, when table 4 is refused because of an adjustment.
+  Readers checked: the portal comparison row of 4(A)(5) adds the reclaim; GSTR-9 reads GSTR-3B
+  only for 3.1(d) and builds no input credit table, so it is unchanged (**NOT BUILT**: GSTR-9
+  Part V, so reversals and reclaims are not in it); the unpaid bills screen, the 2B match and the
+  IMS credit check read purchases and the 2B file, not table 4, and are unchanged; the opening
+  credit is the user's typed balance and the closing balance still leaves out refunds and other
+  ledger movements; Home's cash payable uses the payment above; there is no GSTR-3B JSON export.
+  The ledger sides are ordinary double entry (input tax is an asset: giving it up credits it,
+  taking it again debits it), not a quoted rule. The circular's paras 4.3 B to E were read in full
+  on 2026-12-20 at gstcouncil.gov.in (cir-170-02-2022-cgst.pdf). **Not built:** (1) an input credit
+  journal made by hand on a plain journal (the marks come only from the card); (2) the
   reason "non-payment to the supplier, Rule 37(2)" is deliberately not offered: Rule 37 reversals
   are worked out from the unpaid bills and the help does not say how an entered one is kept from
   counting twice, so a Rule 37 reclaim cannot be entered either (it stays the information line);
   (3) which side of the tax ledgers the product's journal posts is not settled by the pages read
   (one page lists the debit and credit sides for a reversal in the opposite order to another), so
-  the credit-for-reversal, debit-for-reclaim rule here is ours; (4) the effective date a product
+  the rule here is ordinary double entry; (4) the effective date a product
   voucher may carry apart from its date is not modelled, the voucher date decides; (5) import of a
   journal carrying such an adjustment: no public sample showing the tags was read, so an imported
   journal is a plain journal and is not seen; (6) a reclaim against a Rule 37 reversal, ISD credit

@@ -183,3 +183,45 @@ fn altering_the_journal_keeps_the_adjustment() {
         .count();
     assert_eq!(kept, 1);
 }
+
+fn november() -> Period {
+    Period::new(date!(2026 - 11 - 01), date!(2026 - 11 - 30)).unwrap()
+}
+
+#[test]
+fn the_payment_of_tax_is_unsupported_when_a_reclaim_has_lost_its_reversal() {
+    // provenance: derived — a reversal of 1,000.00 on 25 Nov 2026 and a reclaim of 400.00 on 26 Nov
+    // are consistent; with the reversal cancelled the reclaim is 400.00 above what was reversed, so
+    // table 4 of November is not worked out and the payment must not be worked out as if the
+    // journals did not exist.
+    let dir = tempfile::tempdir().unwrap();
+    let mut api = sample(dir.path());
+    reversed_in_november(&mut api);
+    let reclaim = draft(&api, date!(2026 - 11 - 26), AdjustmentKind::Reclaim, 40_000);
+    assert!(matches!(
+        api.execute(Command::PostVoucher(reclaim)),
+        Ok(Outcome::Value(_))
+    ));
+    let Outcome::Value(books) = api.books().unwrap() else {
+        panic!("no books");
+    };
+    let reversal = books
+        .vouchers
+        .values()
+        .find(|v| {
+            v.rare
+                .extra
+                .get(ITC_ADJUSTMENT_KEY)
+                .is_some_and(|k| k == "reversal")
+        })
+        .map(|v| v.id)
+        .unwrap();
+    assert!(matches!(
+        api.execute(Command::CancelVoucher(reversal)),
+        Ok(Outcome::Value(_))
+    ));
+    match api.gstr3b_payment(&gstin(), november()).unwrap() {
+        Outcome::Unsupported(u) => assert!(u.reason.contains("voucher"), "{u:?}"),
+        Outcome::Value(p) => panic!("a payment was worked out: {p:?}"),
+    }
+}

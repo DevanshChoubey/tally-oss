@@ -184,8 +184,24 @@ impl VoucherEntryScreen {
                 }
             }
             KeyCmd::StatAdjustment => {
-                if self.draft.kind == super::kind::EntryKind::Journal && self.alteration.is_none() {
-                    self.stat_card.toggle();
+                if self.draft.kind == super::kind::EntryKind::Journal {
+                    let stored_kind = self.alteration.as_ref().map(|a| {
+                        a.stored
+                            .rare
+                            .extra
+                            .get(ledgerly_api::ITC_ADJUSTMENT_KEY)
+                            .map(String::as_str)
+                    });
+                    match stored_kind {
+                        None => self.stat_card.toggle(),
+                        Some(Some("reversal")) => self
+                            .stat_card
+                            .toggle_for_alteration(ledgerly_api::AdjustmentKind::Reversal),
+                        Some(Some("reclaim")) => self
+                            .stat_card
+                            .toggle_for_alteration(ledgerly_api::AdjustmentKind::Reclaim),
+                        Some(Some(_) | None) => {}
+                    }
                 }
             }
             KeyCmd::EntryMode => self.switch_entry_mode(),
