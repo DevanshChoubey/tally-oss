@@ -230,3 +230,38 @@ fn an_unmarked_journal_on_the_tax_ledgers_raises_nothing() {
     assert_eq!(j.raised, Gstr3bTaxAmounts::default());
     assert_eq!(j.to_raise, j.liability);
 }
+
+#[test]
+fn a_month_with_blocked_credit_is_refused_with_its_reason_and_offers_no_draft() {
+    // GTA freight 10,000.00 owes CGST and SGST 250.00 each; with the freight ledger marked
+    // ineligible (s.17(5)) the 4(A)(3) credit is not claimable, so 4(A)(3) and 3.1(d) differ and
+    // the adjustment, whose debit side is input credit, is not drafted. The pages say nothing of
+    // blocked credit (help.tallysolutions.com/india-gst-inward-supply-rcm-tally/, read 2026-12-20).
+    let (_dir, mut api) = two_purchases();
+    let mut gta = ok(api.books()).masters.ledgers.get(&GTA).unwrap().clone();
+    gta.ineligible_itc = Some(true);
+    let _ = ok(api.execute(Command::AlterLedger(gta)));
+    let reason = refusal(api.rcm_journal(&gstin(), 2026, Month::October));
+    assert!(reason.contains("blocked or not claimable"), "{reason}");
+}
+
+#[test]
+fn the_position_is_there_without_the_working_and_follows_the_payments() {
+    // Raised 550.00 each (see the top), nothing paid: due 550.00 each; after the payment, none.
+    let (_dir, mut api) = two_purchases();
+    let draft = ok(api.rcm_journal(&gstin(), 2026, Month::October))
+        .draft
+        .unwrap();
+    let _ = ok(api.execute(Command::PostVoucher(draft)));
+    let p = ok(api.rcm_position(2026, Month::October));
+    assert_eq!(p.raised.central, Paise::new(55_000));
+    assert_eq!(p.paid, Gstr3bTaxAmounts::default());
+    assert_eq!(p.due, p.raised);
+    let pay = ok(api.rcm_payment_draft(2026, Month::October, BANK, date!(2026 - 11 - 15))).unwrap();
+    let _ = ok(api.execute(Command::PostVoucher(pay)));
+    let p = ok(api.rcm_position(2026, Month::October));
+    assert_eq!(p.due, Gstr3bTaxAmounts::default());
+    // A month with nothing marked is all zero, whatever its working says.
+    let none = ok(api.rcm_position(2026, Month::March));
+    assert_eq!(none.raised, Gstr3bTaxAmounts::default());
+}

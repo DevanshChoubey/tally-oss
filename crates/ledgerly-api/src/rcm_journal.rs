@@ -103,6 +103,19 @@ pub struct RcmJournal {
     pub draft: Option<Voucher>,
 }
 
+/// What the books hold of the reverse-charge tax of a return month, from the marked journals and
+/// payments only: no GSTR-3B working is run, so it is there even for a month whose working
+/// refuses.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RcmPosition {
+    /// What the marked journals of the month raise (their credit lines on the tax ledgers).
+    pub raised: Gstr3bTaxAmounts,
+    /// What the marked payments of the month paid (their debit lines on the tax ledgers).
+    pub paid: Gstr3bTaxAmounts,
+    /// `raised - paid`, the liability still to pay.
+    pub due: Gstr3bTaxAmounts,
+}
+
 /// The four heads of a return's tax columns.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Head {
@@ -382,6 +395,32 @@ impl Api {
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
         };
         position(books, period, year, month, liability)
+    }
+
+    /// The tax raised, paid and still due for the return month, read from the marked journals and
+    /// payments (module docs). `Unsupported` when more is paid than raised.
+    ///
+    /// # Errors
+    /// [`ApiError::Gst`] when the arithmetic fails; [`ApiError::Stale`] after a saved change whose
+    /// reload failed.
+    pub fn rcm_position(&self, year: i32, month: Month) -> Result<Outcome<RcmPosition>, ApiError> {
+        let books = match self.cached_books()? {
+            Outcome::Value(b) => b,
+            Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
+        };
+        let key = month_key(year, month);
+        let raised = marked_sum(books, RCM_ADJUSTMENT_KEY, &key, DrCr::Cr)?;
+        let paid = marked_sum(books, RCM_PAYMENT_KEY, &key, DrCr::Dr)?;
+        Ok(match minus(&raised, &paid)? {
+            Ok(due) => Outcome::Value(RcmPosition { raised, paid, due }),
+            Err(head) => Outcome::unsupported(
+                "payment of reverse-charge tax",
+                format!(
+                    "more {} tax is paid for {key} than the journals raise",
+                    head.label()
+                ),
+            ),
+        })
     }
 
     /// The payment of the liability raised for the return month: a draft Payment voucher dated
