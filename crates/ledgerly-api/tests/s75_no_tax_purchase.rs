@@ -194,8 +194,9 @@ fn a_purchase_from_each_kind_of_supplier_is_entered_posted_and_balances() {
         (2, UNREGISTERED, NoTaxSupplier::Unregistered),
     ] {
         let mut v = purchase(id, party, 1_000_000);
-        let Outcome::Value(gst) = api.invoice_gst(&v).unwrap() else {
-            panic!("the purchase from {kind:?} was not computed")
+        let gst = match api.invoice_gst(&v).unwrap() {
+            Outcome::Value(gst) => gst,
+            Outcome::Unsupported(u) => panic!("the purchase from {kind:?} was not computed: {u:?}"),
         };
         assert_eq!(gst.no_tax, Some(kind));
         assert_eq!(gst.invoice_total, Paise::new(1_000_000));

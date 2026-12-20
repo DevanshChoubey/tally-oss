@@ -964,12 +964,12 @@ fn a_uin_holder_without_a_uin_or_with_a_bad_one_is_refused() {
 #[test]
 fn altering_a_uin_holder_reads_its_uin_back_into_the_form() {
     let mut b = books();
-    let mut l = ledger(
+    let mut mission = ledger(
         LedgerId(50),
         "Fictional Mission",
         gid(&b, ReservedGroup::SundryDebtors),
     );
-    l.party = Some(PartyDetails {
+    mission.party = Some(PartyDetails {
         registration: RegistrationType::Uin,
         gstin: None,
         pan: None,
@@ -978,13 +978,13 @@ fn altering_a_uin_holder_reads_its_uin_back_into_the_form() {
         price_level: None,
         uin: Some(Uin::parse(UIN_27).unwrap()),
     });
-    b.masters.ledgers.insert(l.id, l);
+    b.masters.ledgers.insert(mission.id, mission);
     let mut s = screen_on(MasterKind::Ledger, 50);
     s.begin_alter(&b).unwrap();
-    let Some(MasterDraft::Ledger(d)) = s.draft() else {
+    let Some(MasterDraft::Ledger(form)) = s.draft() else {
         panic!("no ledger form");
     };
-    let p = d.party.as_ref().unwrap();
+    let p = form.party.as_ref().unwrap();
     assert_eq!(p.uin, UIN_27);
     assert_eq!(p.gstin, "");
     assert!(!s.save_is_blocked());

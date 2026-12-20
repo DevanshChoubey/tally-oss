@@ -15,7 +15,6 @@
 use ledgerly_assist::Proposal;
 use ledgerly_assist::validate::{DraftCheck, validate_draft_with_place};
 use ledgerly_core::{Date, EventSeq, LedgerId, Outcome, StateCode, VoucherId};
-use ledgerly_gst::pack::load_pack;
 use ledgerly_model::{AiActivity, AiActivityKind, AiFeature, Voucher};
 use ledgerly_store::{AuditRecord, Event};
 use time::OffsetDateTime;
@@ -23,7 +22,6 @@ use time::OffsetDateTime;
 use crate::command::Command;
 use crate::error::ApiError;
 use crate::facade::Api;
-use crate::gst::BUNDLED_RATE_PACK;
 
 /// The least confidence, in per-mille, at which a transcribed value is kept. A value read with
 /// less is blank and the person types it (spec 6.8: "below threshold → blank"). This is the
@@ -294,7 +292,8 @@ impl Api {
                 reason: "this value was read by the OCR reader and needs review: check it against the bill and confirm it".to_owned(),
             }));
         }
-        let pack = load_pack(BUNDLED_RATE_PACK)?;
+        // With the reverse-charge classes: a bill from an unregistered supplier needs them (s75).
+        let pack = crate::gst::bundled_pack()?;
         let rules_date = draft
             .date
             .as_ref()

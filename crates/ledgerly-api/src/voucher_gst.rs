@@ -163,7 +163,7 @@ impl Api {
             Outcome::Value(books) => books,
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
         };
-        let pack = load_pack(BUNDLED_RATE_PACK)?;
+        let pack = entry_pack(books, v)?;
         if v.mode == VoucherMode::AsVoucher {
             return Ok(crate::as_voucher::breakup(books, v, &pack)?);
         }
@@ -194,7 +194,7 @@ impl Api {
             Outcome::Value(books) => books,
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
         };
-        let pack = load_pack(BUNDLED_RATE_PACK)?;
+        let pack = entry_pack(books, v)?;
         if v.mode == VoucherMode::AsVoucher {
             return Ok(crate::as_voucher::invoice(books, v, &pack, bills)?);
         }
@@ -309,6 +309,17 @@ impl Api {
         let number =
             ledgerly_engine::numbering::next_number_indexed(vt, None, date, books, self.numbers())?;
         Ok(Outcome::Value(Some(number)))
+    }
+}
+
+/// The rules an entry is worked out with: the rate slabs, whose version the stored block records.
+/// A purchase from a supplier that charges no tax also needs the reverse-charge class list, to
+/// tell whether the company owes the tax itself (round s75).
+fn entry_pack(books: &Books, v: &Voucher) -> Result<RulePack, ApiError> {
+    if no_tax_supplier(v, &books.masters)?.is_some() {
+        crate::gst::bundled_pack()
+    } else {
+        Ok(load_pack(BUNDLED_RATE_PACK)?)
     }
 }
 
