@@ -6,7 +6,7 @@
 //! is shown only when they agree to the paisa. Amounts are paise; the period is April 2026.
 #![allow(clippy::unwrap_used, reason = "tests may unwrap")]
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 
 use ledgerly_core::{
     Date, Decimal, GodownId, Paise, Period, Qty, Rate, StockItemId, UnitId, VoucherId,
@@ -238,6 +238,15 @@ fn a_return_that_empties_the_stock_is_worth_nothing_under_every_method() {
             Paise::new(0)
         );
     }
+}
+
+#[test]
+fn a_return_with_no_purchase_to_come_from_is_refused() {
+    // derived: a return of 4 with no purchase at all: no lot can have held the goods.
+    let set = purchases();
+    let moves = vec![mv(3, date!(2026 - 04 - 20), 0, 4, 40_000)];
+    let err = valued(ValuationMethod::AverageCost, &moves, &returns(&set));
+    assert!(err.is_err(), "{err:?}");
 }
 
 #[test]

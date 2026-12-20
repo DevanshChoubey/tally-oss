@@ -169,7 +169,7 @@ pub fn value_with_returns(
                 moves: own,
                 opening: item.opening.clone(),
             };
-            search.run(start, &returned, &|reading| {
+            search.run(&start, &returned, &|reading| {
                 let mut reduced = item.clone();
                 reduced.opening.clone_from(&reading.opening);
                 let taken = value(&reduced, &reading.moves, &[])?;
@@ -280,13 +280,13 @@ fn apply_cuts(
 }
 
 /// The moves and the opening stock under one reading.
-#[derive(Clone)]
 struct Reading {
     moves: Vec<StockMove>,
     opening: Vec<OpeningStock>,
 }
 
 /// A place the returned goods can have come from, with what is left of it.
+#[derive(Clone, Copy)]
 enum Place {
     /// The move at this index, reduced; `None` when nothing is left of it.
     Lot(usize, Option<StockMove>),
@@ -306,7 +306,7 @@ struct Search<'a> {
 impl Search<'_> {
     fn run(
         &mut self,
-        state: Reading,
+        state: &Reading,
         returned: &[StockMove],
         visit: &dyn Fn(&Reading) -> Result<(), StockError>,
     ) -> Result<(), StockError> {
@@ -318,7 +318,7 @@ impl Search<'_> {
                     self.item.name, self.names
                 )));
             }
-            return visit(&state);
+            return visit(state);
         };
         let Some(at) = state.moves.iter().position(|m| m == back) else {
             return Err(refuse(format!(
@@ -342,7 +342,7 @@ impl Search<'_> {
         }
         for place in found {
             let next = apply(place, &without, &state.opening);
-            self.run(next, rest, visit)?;
+            self.run(&next, rest, visit)?;
         }
         Ok(())
     }
@@ -367,8 +367,8 @@ impl Search<'_> {
                 continue;
             }
             held = held.checked_add(lot.qty_in.0).ok_or_else(overflow)?;
-            if let Some(left) = self.lot_left(lot, back)? {
-                found.push(Place::Lot(index, left));
+            if let Some(place) = self.lot_left(index, lot, back)? {
+                found.push(place);
             }
         }
         for (index, row) in opening.iter().enumerate() {
@@ -384,14 +384,15 @@ impl Search<'_> {
         Ok((found, held))
     }
 
-    /// What is left of `lot` after `back` comes off it. `None` when it holds less than the
-    /// quantity; an error when it holds the quantity but the amount cannot come off it. The inner
-    /// `None` is a lot with nothing left.
+    /// The lot at `index` as a place, with what is left of it after `back` comes off it. `None`
+    /// when it holds less than the quantity; an error when it holds the quantity but the amount
+    /// cannot come off it.
     fn lot_left(
         &self,
+        index: usize,
         lot: &StockMove,
         back: &StockMove,
-    ) -> Result<Option<Option<StockMove>>, StockError> {
+    ) -> Result<Option<Place>, StockError> {
         let left = lot
             .qty_in
             .0
@@ -405,13 +406,14 @@ impl Search<'_> {
             return Err(self.amount_refused(lot.value, lot.qty_in, back));
         }
         if left.is_zero() {
-            return Ok(Some(None));
+            return Ok(Some(Place::Lot(index, None)));
         }
-        Ok(Some(Some(StockMove {
+        let reduced = StockMove {
             qty_in: Qty(left),
             value: value_left,
             ..*lot
-        })))
+        };
+        Ok(Some(Place::Lot(index, Some(reduced))))
     }
 
     /// As [`Self::lot_left`] for an opening stock row, which holds a rate and not an amount: the
@@ -448,6 +450,7 @@ impl Search<'_> {
             )));
         }
         Ok(Some(OpeningStock {
+            qty: Qty(left),
             rate: Rate(rate),
             ..*row
         }))
