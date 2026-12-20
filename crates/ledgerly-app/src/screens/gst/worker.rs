@@ -14,8 +14,10 @@ use std::collections::VecDeque;
 
 use ledgerly_api::{
     Api, Bucket as ApiBucket, BucketedVoucher, Gstr1Return, Gstr2bReconciliation, Gstr3bPayment,
-    Gstr3bPaymentAnswers, Gstr3bTaxAmounts, Gstr3bWorking, HsnSplit, MatchLevel, ReconState,
+    Gstr3bPaymentAnswers, Gstr3bTaxAmounts, Gstr3bWorking, HsnSplit, ItcTable4, MatchLevel,
+    ReconState,
 };
+use ledgerly_core::format::format_inr;
 use ledgerly_core::{Date, Gstin, Outcome, Paise, Period, Unsupported};
 
 use super::{
@@ -857,7 +859,7 @@ fn table_4_figures(w: &Gstr3bWorking, rows: &mut Vec<FigureRow>, notes: &mut Vec
                 "Table 4(B)(1) reversed: s.17(5), rules 38, 42 and 43",
                 all(t.reversed_permanently),
             );
-            tax_heads(rows, "Table 4(C) net ITC, before 4(B)(2)", all(t.net));
+            rule_37_figures(t, rows, notes);
         }
         Outcome::Unsupported(u) => {
             tax_heads(rows, "Claimable credit in the books", all(w.itc_all_other));
@@ -865,9 +867,63 @@ fn table_4_figures(w: &Gstr3bWorking, rows: &mut Vec<FigureRow>, notes: &mut Vec
             notes.push(format!("Table 4 not worked out: {} ({})", u.what, u.reason));
         }
     }
-    notes.push(
-        "Tables 4(B)(2) and 4(D) not worked out: no reversal under Rule 37 or s.16(2) and no reclaim is recorded, so 4(C) is before 4(B)(2).".to_owned(),
-    );
+    notes.push("Table 4(D) and interest under s.50 (table 5.1) are not worked out.".to_owned());
+}
+
+/// Tables 4(B)(2) and 4(C) with the notes about them (round s73): the Rule 37 reversal when the
+/// engine worked it out, else 4(C) before it with the reason; the credit that may be reclaimed is
+/// a note, never a row of table 4.
+fn rule_37_figures(t: &ItcTable4, rows: &mut Vec<FigureRow>, notes: &mut Vec<String>) {
+    let all = |t: Gstr3bTaxAmounts| [t.integrated, t.central, t.state_ut, t.cess];
+    let before = "Table 4(C) net ITC, before 4(B)(2)";
+    match &t.reversed_rule_37 {
+        Outcome::Value(reversed) => {
+            tax_heads(
+                rows,
+                "Table 4(B)(2) reversed under Rule 37 (180 days unpaid)",
+                all(*reversed),
+            );
+            notes.push("Table 4(B)(2) is the credit reversed in this return under Rule 37(1), the 180-day rule (CBIC Circular 170/02/2022-GST para 4.3 C). The bills are on the unpaid bills screen (Alt+U).".to_owned());
+            match t.net() {
+                Ok(Outcome::Value(net)) => tax_heads(rows, "Table 4(C) net ITC", all(net)),
+                Ok(Outcome::Unsupported(u)) => {
+                    tax_heads(rows, before, all(t.net_before_4b2));
+                    notes.push(format!(
+                        "Table 4(C) after 4(B)(2) not worked out: {} ({}). The row shown is before 4(B)(2).",
+                        u.what, u.reason
+                    ));
+                }
+                Err(e) => {
+                    tax_heads(rows, before, all(t.net_before_4b2));
+                    notes.push(format!(
+                        "Table 4(C) after 4(B)(2) not worked out: {e}. The row shown is before 4(B)(2)."
+                    ));
+                }
+            }
+        }
+        Outcome::Unsupported(u) => {
+            tax_heads(rows, before, all(t.net_before_4b2));
+            notes.push(format!(
+                "Table 4(B)(2) not worked out: {} ({}). The row shown is 4(C) before 4(B)(2).",
+                u.what, u.reason
+            ));
+        }
+    }
+    let rule = "Reclaimed credit goes in 4(A)(5) and 4(D)(1); Rule 37(2) names no return, so it is never added to either here.";
+    match &t.reclaimable {
+        Outcome::Value(r) if *r == Gstr3bTaxAmounts::default() => {}
+        Outcome::Value(r) => notes.push(format!(
+            "Credit that may be reclaimed from this return on (Rule 37(2)): IGST {}, CGST {}, SGST {}, cess {}. {rule}",
+            format_inr(r.integrated),
+            format_inr(r.central),
+            format_inr(r.state_ut),
+            format_inr(r.cess)
+        )),
+        Outcome::Unsupported(u) => notes.push(format!(
+            "Credit that may be reclaimed from this return on not worked out: {} ({}). {rule}",
+            u.what, u.reason
+        )),
+    }
 }
 
 /// Tables 3.1(a), 3.1(d) and 4, read from the working.

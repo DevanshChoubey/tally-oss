@@ -13,7 +13,7 @@ use ledgerly_model::{BaseVoucherKind, ReservedLedger};
 use time::macros::datetime;
 
 use super::{
-    Fixture, Key, LedgerId, Modifiers, NONE, Path, SaveTarget, Shot, date, gstin, shot, state,
+    Date, Fixture, Key, LedgerId, Modifiers, NONE, Path, SaveTarget, Shot, date, gstin, shot, state,
 };
 
 pub(super) fn shots() -> Vec<Shot> {
@@ -64,7 +64,43 @@ pub(super) fn shots() -> Vec<Shot> {
             .wait(60)
             .expect("Unpaid bills", None),
     );
+    // Round s73: GSTR-3B of June 2027 (4(B)(2) holds the two reversals) and of May 2027 (two
+    // opening bills block 4(B)(2)), a monthly filer. The screens are built for the period: the
+    // picker lists the months of the financial year the company opened with.
+    all.push(
+        shot("gst.gstr3b-rule37", &[])
+            .on(Fixture::GodavariMonthly)
+            .push_screen(|_| gstr3b_of(date!(2027 - 06 - 01), date!(2027 - 06 - 30)))
+            .wait(60)
+            .expect("GST returns", None),
+    );
+    all.push(
+        shot("gst.gstr3b-rule37-refused", &[])
+            .on(Fixture::GodavariMonthly)
+            .push_screen(|_| gstr3b_of(date!(2027 - 05 - 01), date!(2027 - 05 - 31)))
+            .wait(60)
+            .expect("GST returns", None),
+    );
     all
+}
+
+/// The GST returns screen on the GSTR-3B tab for the month `from` to `to` of the sample company
+/// (state 27), listing the months of the financial year the month is in (April 2027 to March
+/// 2028).
+fn gstr3b_of(from: Date, to: Date) -> Box<dyn ledgerly_app::Screen> {
+    use ledgerly_app::screens::gst::{GstScreen, GstTab};
+    let own = gstin("27ZZZZZ0000Z1Z");
+    let month = ledgerly_core::Period::new(from, to).unwrap();
+    let year = ledgerly_core::Period::new(date!(2027 - 04 - 01), date!(2028 - 03 - 31)).unwrap();
+    let mut screen = GstScreen::new(
+        ledgerly_app::shell::navigate::return_label(month),
+        Some(own.clone()),
+    )
+    .with_state(state(27))
+    .with_year(year);
+    screen.switch_tab(GstTab::Gstr3b);
+    screen.request_load(own, month);
+    Box::new(screen)
 }
 
 fn company() -> Vec<Shot> {

@@ -742,6 +742,7 @@ name = "हिन्दी"
 "gst.3b.note.reverse_charge" = "रिवर्स चार्ज वाली खरीद 3.1(d) और 4(A)(3) में हैं, 3.1(a) या 4(A)(5) में नहीं। उनका 3.1(d) कर केवल नकद में चुकाया जाता है; क्रेडिट उसे कभी नहीं चुकाता।"  # unsourced
 "gst.3b.src_sales" = "बिक्री वाउचर"  # unsourced
 "gst.3b.src_purchase" = "खरीद वाउचर"  # unsourced
+"gst.3b.src_unpaid" = "अदत्त बिल"  # unsourced
 "gst.figures.from_return" = "रिटर्न से"  # unsourced
 "gst.figures.amount" = "राशि"  # unsourced
 "gst.recon.col.match" = "मिलान"  # unsourced
