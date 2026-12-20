@@ -24,11 +24,13 @@ use ledgerly_core::{
     gstin_check_character,
 };
 use ledgerly_gst::GstError;
+use ledgerly_gst::gstr1::build_gstr1;
 use ledgerly_gst::gstr3b::{
     Gstr3bField, Gstr3bPortalValues, Gstr3bTaxAmounts, Gstr3bWorking, InterIntra,
     InterStateRecipient, InterStateSupply, InwardExemptSupplies, ItcTable4, build_gstr3b,
 };
 use ledgerly_gst::pack::{RulePack, load_pack};
+use ledgerly_gst::setoff::set_off;
 use ledgerly_model::{
     Address, BaseVoucherKind, BillAllocation, BillRefKind, Books, Company, EntityKind, Features,
     Group, GstClassification, GstHistory, GstRegistration, InventoryLine, Ledger, LedgerLine,
@@ -694,9 +696,10 @@ fn a_registration_that_starts_after_the_period_is_unsupported() {
 }
 
 #[test]
-fn a_credit_note_in_the_period_is_unsupported() {
-    // provenance: pending — how a credit note nets against 3.1(a) (CGST Act s.34) has not been
-    // checked against the Act text, so the working must not guess: Unsupported.
+fn a_credit_note_that_takes_3_1_a_below_zero_is_unsupported() {
+    // provenance: derived — the only 3.1(a) document of January is a credit note of 1,000.00
+    // (100,000 paise) on a sale of an earlier month: 3.1(a) would be -100,000, which the portal
+    // shows as zero, and no source read says how the rest is carried (round s83): Unsupported.
     let note = Voucher {
         party: Some(CUSTOMER),
         ledger_lines: vec![line(SALES18, 100_000, false)].into(),
@@ -1491,4 +1494,388 @@ fn the_portal_4_a_5_is_compared_with_each_invoices_tax_rounded_once_even_when_ta
         w.differences(),
         [] as [&ledgerly_gst::gstr3b::ComparisonRow; 0]
     );
+}
+
+// ---- round s83: ordinary credit notes reduce 3.1(a) and table 3.2 ----
+//
+// Source: GSTR-3B help FAQ 6 (https://tutorial.gst.gov.in/userguide/returns/GSTR3B.htm, read
+// 2026-12-20): 3.1(a) is filled from GSTR-1 tables 4A to 11 and the notes of 9A to 9C, 3.2 from
+// 5A, 7B_1 and the same notes; "Negative values, if any, shall not be considered in the table and
+// system will provide the value as zero". Every case: 18% = 9% + 9% intra-State, 18% IGST
+// inter-State; 5% = 2.5% + 2.5%. A note counts only where GSTR-1 places it.
+
+const SALES5: LedgerId = LedgerId(40);
+
+/// Books for the notes: a GSTIN on the registered customer (GSTR-1 reports it), a 5% sales ledger.
+fn note_books_3a(vouchers: Vec<Voucher>) -> Books {
+    let mut b = table_3_2_books(vouchers);
+    if let Some(p) = b
+        .masters
+        .ledgers
+        .get_mut(&CUSTOMER)
+        .and_then(|l| l.party.as_mut())
+    {
+        p.gstin = Some(Gstin::parse("24AAACB1111C1ZT").unwrap());
+    }
+    if let Some(p) = b
+        .masters
+        .ledgers
+        .get_mut(&COMPOSITION_MH)
+        .and_then(|l| l.party.as_mut())
+    {
+        p.gstin = Some(other_gstin());
+    }
+    b.masters.ledgers.insert(
+        SALES5,
+        ledger(
+            SALES5,
+            None,
+            Some(class(None, Taxability::Taxable, Some(5))),
+        ),
+    );
+    b
+}
+
+/// The slabs and the B2CL threshold (Rs 1,00,000), as GSTR-1 needs it for an inter-State note.
+fn pack_3a() -> RulePack {
+    let text = "version = \"fixture-s83\"\n\
+        [[entry]]\nid = \"slab.five\"\neffective_from = \"2025-09-22\"\nlegal_ref = \"fixture: GST 2.0 slab\"\n\
+        [entry.params]\nigst_percent = \"5\"\ncgst_percent = \"2.5\"\nsgst_percent = \"2.5\"\n\
+        [[entry]]\nid = \"slab.eighteen\"\neffective_from = \"2025-09-22\"\nlegal_ref = \"fixture: GST 2.0 slab\"\n\
+        [entry.params]\nigst_percent = \"18\"\ncgst_percent = \"9\"\nsgst_percent = \"9\"\n\
+        [[entry]]\nid = \"gstr1.b2cl_threshold\"\neffective_from = \"2024-08-01\"\nlegal_ref = \"fixture\"\n\
+        [entry.params]\ninvoice_value_rupees = \"100000\"\n";
+    load_pack(text).unwrap()
+}
+
+fn working_3a(books: &Books) -> Outcome<Gstr3bWorking> {
+    build_gstr3b(books, &gstin(), period(), &pack_3a(), None).unwrap()
+}
+
+fn value_3a(books: &Books) -> Gstr3bWorking {
+    match working_3a(books) {
+        Outcome::Value(w) => w,
+        Outcome::Unsupported(u) => panic!("unexpected Unsupported: {u:?}"),
+    }
+}
+
+fn unsupported_3a(books: &Books, part: &str) {
+    match working_3a(books) {
+        Outcome::Unsupported(u) => assert!(u.reason.contains(part), "{}", u.reason),
+        Outcome::Value(w) => panic!("expected Unsupported, got {w:?}"),
+    }
+}
+
+/// A sale of `lines` to `party` in `place`, on `on`.
+fn sale_on(id: u64, party: LedgerId, place: u8, on: Date, lines: &[(LedgerId, i64)]) -> Voucher {
+    Voucher {
+        party: Some(party),
+        ..ledger_sale(id, on, place, lines)
+    }
+}
+
+/// A credit note on `lines` (debits to the sales ledgers), naming the invoice `reference`.
+fn note_on(
+    id: u64,
+    party: LedgerId,
+    place: u8,
+    lines: &[(LedgerId, i64)],
+    reference: Option<&str>,
+) -> Voucher {
+    Voucher {
+        party: Some(party),
+        place_of_supply: Some(state(place)),
+        reference: reference.map(Into::into),
+        ledger_lines: lines.iter().map(|(l, a)| line(*l, *a, false)).collect(),
+        ..voucher(
+            id,
+            CREDIT_NOTE_TYPE,
+            VoucherMode::AccountingInvoice,
+            date!(2026 - 01 - 25),
+        )
+    }
+}
+
+const JAN_10: Date = date!(2026 - 01 - 10);
+
+#[test]
+fn a_partial_local_credit_note_takes_its_value_and_tax_off_3_1_a() {
+    // provenance: derived — sale 61 of 1,000.00 (100,000 paise) in Karnataka: CGST and SGST
+    // 9,000 paise each. Credit note 62 of 400.00 (40,000 paise) on it: 3,600 each. 3.1(a):
+    // value 100,000 - 40,000 = 60,000; CGST = SGST = 9,000 - 3,600 = 5,400.
+    let w = value_3a(&note_books_3a(vec![
+        sale_on(61, CUSTOMER, KARNATAKA, JAN_10, &[(SALES18, 100_000)]),
+        note_on(62, CUSTOMER, KARNATAKA, &[(SALES18, 40_000)], Some("61")),
+    ]));
+    assert_eq!(w.outward_taxable_value, Paise::new(60_000));
+    assert_eq!(w.outward_tax, amounts(0, 5_400, 5_400));
+    assert_eq!(w.outward_vouchers, vec![VoucherId(61), VoucherId(62)]);
+}
+
+#[test]
+fn a_full_local_credit_note_leaves_3_1_a_at_zero() {
+    // provenance: derived — the note of 100,000 paise reverses sale 61 of 100,000 (9,000 + 9,000):
+    // 3.1(a) is 0 in value and tax, not below zero.
+    let w = value_3a(&note_books_3a(vec![
+        sale_on(61, CUSTOMER, KARNATAKA, JAN_10, &[(SALES18, 100_000)]),
+        note_on(62, CUSTOMER, KARNATAKA, &[(SALES18, 100_000)], Some("61")),
+    ]));
+    assert_eq!(w.outward_taxable_value, Paise::ZERO);
+    assert_eq!(w.outward_tax, amounts(0, 0, 0));
+}
+
+#[test]
+fn an_inter_state_credit_note_takes_igst_off_3_1_a() {
+    // provenance: derived — sale 63 of 2,000.00 (200,000 paise) to Maharashtra: IGST 18% =
+    // 36,000. Credit note 64 of 500.00 (50,000): IGST 9,000. 3.1(a): value 150,000, IGST 27,000.
+    let w = value_3a(&note_books_3a(vec![
+        sale_on(63, CUSTOMER, MAHARASHTRA, JAN_10, &[(SALES18, 200_000)]),
+        note_on(64, CUSTOMER, MAHARASHTRA, &[(SALES18, 50_000)], Some("63")),
+    ]));
+    assert_eq!(w.outward_taxable_value, Paise::new(150_000));
+    assert_eq!(w.outward_tax, amounts(27_000, 0, 0));
+}
+
+#[test]
+fn a_note_on_a_sale_of_an_earlier_month_reduces_this_months_3_1_a() {
+    // provenance: derived — sale 65 of 1,000.00 is dated 10 Dec 2025 (not in January); sale 66 of
+    // 3,000.00 is in January (CGST = SGST = 27,000). Note 67 of 25 Jan, 500.00 (50,000, 4,500
+    // each), names sale 65 and its date. Same financial year (2025-26). January: value
+    // 300,000 - 50,000 = 250,000; CGST = SGST = 27,000 - 4,500 = 22,500.
+    let mut note = note_on(67, CUSTOMER, KARNATAKA, &[(SALES18, 50_000)], Some("65"));
+    note.reference_date = Some(date!(2025 - 12 - 10));
+    let w = value_3a(&note_books_3a(vec![
+        sale_on(
+            65,
+            CUSTOMER,
+            KARNATAKA,
+            date!(2025 - 12 - 10),
+            &[(SALES18, 100_000)],
+        ),
+        sale_on(66, CUSTOMER, KARNATAKA, JAN_10, &[(SALES18, 300_000)]),
+        note,
+    ]));
+    assert_eq!(w.outward_taxable_value, Paise::new(250_000));
+    assert_eq!(w.outward_tax, amounts(0, 22_500, 22_500));
+}
+
+#[test]
+fn a_note_across_the_financial_year_end_is_unsupported_naming_it() {
+    // provenance: derived — sale 68 is dated 20 Mar 2025 (financial year 2024-25), note 69 is
+    // dated 25 Jan 2026 (2025-26). CGST Act s.34(2) text was not read, so the limit is not applied
+    // and the note is refused by name (voucher 69) rather than counted.
+    let books = note_books_3a(vec![
+        sale_on(
+            68,
+            CUSTOMER,
+            KARNATAKA,
+            date!(2025 - 03 - 20),
+            &[(SALES18, 100_000)],
+        ),
+        sale_on(70, CUSTOMER, KARNATAKA, JAN_10, &[(SALES18, 300_000)]),
+        note_on(69, CUSTOMER, KARNATAKA, &[(SALES18, 50_000)], Some("68")),
+    ]);
+    unsupported_3a(&books, "voucher 69");
+    unsupported_3a(&books, "earlier financial year");
+}
+
+#[test]
+fn a_credit_note_across_two_rates_takes_each_rate_off() {
+    // provenance: derived — sale 71: 1,000.00 at 18% (CGST 9,000 paise) and 1,000.00 at 5%
+    // (2,500 paise) in Karnataka: value 200,000; CGST = SGST = 11,500. Note 72: 500.00 at 18%
+    // (4,500) and 200.00 at 5% (500): value 70,000; 5,000 each. 3.1(a): value 130,000; CGST =
+    // SGST = 6,500.
+    let w = value_3a(&note_books_3a(vec![
+        sale_on(
+            71,
+            CUSTOMER,
+            KARNATAKA,
+            JAN_10,
+            &[(SALES18, 100_000), (SALES5, 100_000)],
+        ),
+        note_on(
+            72,
+            CUSTOMER,
+            KARNATAKA,
+            &[(SALES18, 50_000), (SALES5, 20_000)],
+            Some("71"),
+        ),
+    ]));
+    assert_eq!(w.outward_taxable_value, Paise::new(130_000));
+    assert_eq!(w.outward_tax, amounts(0, 6_500, 6_500));
+}
+
+#[test]
+fn a_b2cs_credit_note_takes_its_value_and_tax_off_3_1_a() {
+    // provenance: derived — sale 73 of 1,000.00 to an unregistered buyer in Karnataka (B2CS,
+    // 9,000 each); note 74 of 300.00 (30,000; 2,700 each) in the same place, rate and State is
+    // a reduction of GSTR-1 table 7. 3.1(a): value 70,000; CGST = SGST = 6,300.
+    let w = value_3a(&note_books_3a(vec![
+        sale_on(
+            73,
+            UNREGISTERED_MH,
+            KARNATAKA,
+            JAN_10,
+            &[(SALES18, 100_000)],
+        ),
+        note_on(74, UNREGISTERED_MH, KARNATAKA, &[(SALES18, 30_000)], None),
+    ]));
+    assert_eq!(w.outward_taxable_value, Paise::new(70_000));
+    assert_eq!(w.outward_tax, amounts(0, 6_300, 6_300));
+}
+
+#[test]
+fn an_inter_state_b2cs_credit_note_reduces_its_table_3_2_row() {
+    // provenance: derived — sale 75 of 500.00 (50,000) to an unregistered buyer, place Maharashtra:
+    // IGST 9,000; invoice value 59,000 is not above the 1,00,000 threshold, so B2CS and a 3.2 row.
+    // Note 76 of 200.00 (20,000; IGST 3,600) names it. 3.1(a): 30,000 and IGST 5,400; the 3.2 row
+    // (unregistered, Maharashtra): 30,000 and 5,400.
+    let w = value_3a(&note_books_3a(vec![
+        sale_on(
+            75,
+            UNREGISTERED_MH,
+            MAHARASHTRA,
+            JAN_10,
+            &[(SALES18, 50_000)],
+        ),
+        note_on(
+            76,
+            UNREGISTERED_MH,
+            MAHARASHTRA,
+            &[(SALES18, 20_000)],
+            Some("75"),
+        ),
+    ]));
+    assert_eq!(w.outward_taxable_value, Paise::new(30_000));
+    assert_eq!(w.outward_tax, amounts(5_400, 0, 0));
+    assert_eq!(
+        w.inter_state_supplies,
+        Outcome::Value(vec![supply(
+            InterStateRecipient::Unregistered,
+            MAHARASHTRA,
+            30_000,
+            5_400
+        )])
+    );
+}
+
+#[test]
+fn a_nil_rated_credit_note_is_unsupported_naming_the_note() {
+    // provenance: derived — GSTR-1 places no note with a nil-rated line (table 8 does not net a
+    // note), so 3.1(c) cannot be netted: the working refuses, naming voucher 78.
+    unsupported_3a(
+        &note_books_3a(vec![
+            sale_on(77, CUSTOMER, KARNATAKA, JAN_10, &[(SALES_NIL, 100_000)]),
+            note_on(78, CUSTOMER, KARNATAKA, &[(SALES_NIL, 10_000)], Some("77")),
+        ]),
+        "voucher 78",
+    );
+}
+
+#[test]
+fn a_credit_note_gstr_1_cannot_place_is_unsupported_naming_it() {
+    // provenance: derived — an inter-State note to an unregistered buyer with no reference: GSTR-1
+    // cannot tell its original invoice, so it is not placed, so 3.1(a) does not count it.
+    unsupported_3a(
+        &note_books_3a(vec![
+            sale_on(
+                79,
+                UNREGISTERED_MH,
+                MAHARASHTRA,
+                JAN_10,
+                &[(SALES18, 50_000)],
+            ),
+            note_on(80, UNREGISTERED_MH, MAHARASHTRA, &[(SALES18, 20_000)], None),
+        ]),
+        "voucher 80",
+    );
+}
+
+#[test]
+fn a_credit_note_in_a_table_3_2_row_below_zero_makes_3_2_unsupported() {
+    // provenance: derived — sale 81 of 500.00 (50,000, IGST 9,000) to a composition buyer in
+    // Maharashtra is dated 10 Dec 2025. In January, sale 83 of 1,000.00 (100,000) goes to a
+    // regular buyer (not in 3.2) and note 82 of 200.00 (20,000) corrects sale 81. 3.1(a) stays
+    // positive (100,000 - 20,000 = 80,000) but the 3.2 row (composition, Maharashtra) would be
+    // -20,000, which the portal shows as zero and no source says how the rest is carried: table
+    // 3.2 is Unsupported while 3.1(a) is shown.
+    let mut note = note_on(
+        82,
+        COMPOSITION_MH,
+        MAHARASHTRA,
+        &[(SALES18, 20_000)],
+        Some("81"),
+    );
+    note.reference_date = Some(date!(2025 - 12 - 10));
+    let w = value_3a(&note_books_3a(vec![
+        sale_on(
+            81,
+            COMPOSITION_MH,
+            MAHARASHTRA,
+            date!(2025 - 12 - 10),
+            &[(SALES18, 50_000)],
+        ),
+        sale_on(83, CUSTOMER, MAHARASHTRA, JAN_10, &[(SALES18, 100_000)]),
+        note,
+    ]));
+    assert_eq!(w.outward_taxable_value, Paise::new(80_000));
+    assert!(matches!(w.inter_state_supplies, Outcome::Unsupported(_)));
+}
+
+#[test]
+fn gstr_1_net_of_notes_equals_3_1_a_for_a_month_with_notes() {
+    // provenance: derived — sale 84 of 1,000.00 to the registered buyer (B2B 100,000), sale 85
+    // of 400.00 to an unregistered buyer in Karnataka (B2CS 40,000), note 86 of 300.00 (30,000)
+    // to the registered buyer (CDNR), note 87 of 100.00 (10,000) to the unregistered buyer (table
+    // 7 reduction, so B2CS reads 30,000). GSTR-1: 100,000 + 30,000 - 30,000 = 100,000; 3.1(a)
+    // must be the same 100,000.
+    let books = note_books_3a(vec![
+        sale_on(84, CUSTOMER, KARNATAKA, JAN_10, &[(SALES18, 100_000)]),
+        sale_on(85, UNREGISTERED_MH, KARNATAKA, JAN_10, &[(SALES18, 40_000)]),
+        note_on(86, CUSTOMER, KARNATAKA, &[(SALES18, 30_000)], Some("84")),
+        note_on(87, UNREGISTERED_MH, KARNATAKA, &[(SALES18, 10_000)], None),
+    ]);
+    let w = value_3a(&books);
+    let Outcome::Value((r, _)) = build_gstr1(&books, &gstin(), period(), &pack_3a()).unwrap()
+    else {
+        panic!("GSTR-1 is Unsupported");
+    };
+    let mut taxable = Paise::ZERO;
+    for party in &r.b2b {
+        for inv in &party.invoices {
+            for item in &inv.items {
+                taxable = taxable.checked_add(item.taxable).unwrap();
+            }
+        }
+    }
+    for row in &r.b2cs {
+        taxable = taxable.checked_add(row.line.taxable).unwrap();
+    }
+    for party in &r.cdnr {
+        for note in &party.notes {
+            for item in &note.items {
+                taxable = taxable.checked_sub(item.taxable).unwrap();
+            }
+        }
+    }
+    assert_eq!(taxable, Paise::new(100_000));
+    assert_eq!(w.outward_taxable_value, taxable);
+}
+
+#[test]
+fn set_off_after_a_note_uses_the_net_tax() {
+    // provenance: derived — sale 88 of 1,000.00 in Karnataka (9,000 + 9,000), note 89 of 400.00
+    // (3,600 + 3,600): payable CGST = SGST = 5,400 paise = Rs 54.00. Purchase 90 of 1,000.00 from
+    // a Karnataka supplier: credit CGST = SGST = 9,000 = Rs 90.00. Central credit pays central
+    // tax and State credit pays State tax (s.49(5)): no cash, Rs 36.00 (3,600 paise) of each unused.
+    let w = value_3a(&note_books_3a(vec![
+        sale_on(88, CUSTOMER, KARNATAKA, JAN_10, &[(SALES18, 100_000)]),
+        note_on(89, CUSTOMER, KARNATAKA, &[(SALES18, 40_000)], Some("88")),
+        ledger_purchase(90, JAN_10, SUPPLIER_KA, PURCHASE18, 100_000),
+    ]));
+    let liability = w.outward_tax_payable().unwrap();
+    assert_eq!(liability, amounts(0, 5_400, 5_400));
+    let r = set_off(liability, w.itc_all_other).unwrap();
+    assert_eq!(r.cash_payable, amounts(0, 0, 0));
+    assert_eq!(r.credit_unused, amounts(0, 3_600, 3_600));
 }

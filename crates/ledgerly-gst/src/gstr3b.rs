@@ -140,10 +140,24 @@
 //! * GST not enabled for the company, a company with several registrations (vouchers are not tied
 //!   to one GSTIN), a composition registration (composition dealers do not file GSTR-3B), or a
 //!   registration that starts after the period.
-//! * Credit notes and debit notes dated in the period, except a credit note on a supply to an SEZ
-//!   or an export (next bullet): how they net against 3.1(a) and 4(A)(5) (CGST Act s.34, and the
-//!   s.16(2) conditions for the recipient) has not been checked against the Act text yet, so it
-//!   is `pending`.
+//! * Debit notes dated in the period: how they net against 4(A)(5) is pending (CGST Act s.34 and
+//!   the s.16(2) conditions for the recipient have not been checked against the Act text yet).
+//! * An **ordinary credit note** (round s83) reduces 3.1(a): the portal's help fills 3.1(a) from
+//!   GSTR-1 tables 4A to 11 and the notes of table 9 ("9A to 9C"), and table 3.2 from 5A, 7B_1 and
+//!   the same notes (GSTR-3B help FAQ 6, tutorial.gst.gov.in/userguide/returns/GSTR3B.htm, read
+//!   2026-12-20). The note's taxable value and its tax in each head are taken off 3.1(a), and
+//!   its value and IGST off the table 3.2 row of its recipient kind and place of supply when it
+//!   is inter-State to an unregistered, composition or UIN recipient. A note counts only when
+//!   GSTR-1 places it (the same builder, so the two returns agree: a note it leaves out, a Table 7
+//!   row the notes take below zero, a duplicate number), else the working is `Unsupported`, naming
+//!   the note and the reason. The note's period is that of its time of supply (its supply date,
+//!   else its date). A note with an exempt, nil-rated or non-GST line is `Unsupported`, as GSTR-1
+//!   places none (table 8 does not net a note). The help says negatives are not carried ("system
+//!   will provide the value as zero"), and no source read says how the rest is carried, so a
+//!   3.1(a) or 3.2 figure below zero is `Unsupported`. CGST Act s.34(2) limits when a note may
+//!   reduce tax; the official text could not be read (round s83), so a note whose invoice (found
+//!   through its reference, else its reference date) is of an earlier financial year than the
+//!   note is `Unsupported`, naming it, and the limit is not applied inside a financial year.
 //! * A **credit note on a supply to an SEZ or an export** (round s82) reduces 3.1(b): the portal's
 //!   help fills 3.1(b) from GSTR-1 tables 6A and 6B and from the notes of table 9B "pertaining to
 //!   invoices declared in Table-6A,6B" (tutorial.gst.gov.in/userguide/returns/GSTR3B.htm, FAQ 6,
@@ -183,7 +197,7 @@ use crate::compute::{
     GstBreakup, LineSource, LineTax, NoTaxSupplier, TaxHeads, compute_voucher_tax, no_tax_supplier,
     purchase_heads,
 };
-use crate::gstr1::{ZeroRatedNote, zero_rated_note_gap};
+use crate::gstr1::{ZeroRatedNote, first_unplaced_note, zero_rated_note_gap};
 use crate::itc::{IneligibleCause, ItcEligibility, itc_eligibility};
 use crate::itc_conditions::ReturnCycle;
 use crate::pack::{RulePack, RuleSet};
@@ -655,6 +669,14 @@ struct Totals {
     zero_note_value: Paise,
     zero_note_tax: Gstr3bTaxAmounts,
     zero_note_vouchers: Vec<VoucherId>,
+    /// Ordinary credit notes, which reduce 3.1(a) (round s83).
+    note_value: Paise,
+    note_tax: Gstr3bTaxAmounts,
+    note_vouchers: Vec<VoucherId>,
+    /// Table 3.2 rows the ordinary credit notes reduce: taxable value and IGST.
+    inter_state_notes: BTreeMap<(InterStateRecipient, StateCode), (Paise, Paise)>,
+    /// Every credit note counted, to check that GSTR-1 places it too.
+    counted_notes: Vec<VoucherId>,
     itc_all_other: Gstr3bTaxAmounts,
     itc_vouchers: Vec<VoucherId>,
     itc_not_claimable: Gstr3bTaxAmounts,
@@ -726,7 +748,9 @@ pub fn build_gstr3b_with_cycle(
     for voucher in books.vouchers.values() {
         supported!(add_voucher(&scope, voucher, &mut totals)?);
     }
+    supported!(check_notes_placed(&scope, gstin, &totals)?);
     supported!(net_zero_rated_notes(&mut totals)?);
+    supported!(net_ordinary_notes(&mut totals)?);
     let mut working = Gstr3bWorking {
         gstin: gstin.clone(),
         period,
@@ -1109,54 +1133,147 @@ fn add_sales(scope: &Scope<'_>, v: &Voucher, totals: &mut Totals) -> Result<Outc
     Ok(Outcome::Value(()))
 }
 
-/// The note's own lines on a supply to an SEZ or an export: its nature, or `None` for any other
-/// kind of line.
-fn zero_rated_note_nature(kind: SupplyKind) -> Option<ZeroRatedNote> {
+/// Where a credit note's line belongs in GSTR-3B.
+enum NoteLine {
+    /// A taxable or deemed export line: table 3.1(a) (and 3.2).
+    Ordinary,
+    /// A line on a supply to an SEZ or an export: table 3.1(b), of this nature.
+    ZeroRated(ZeroRatedNote),
+    /// An exempt, nil-rated, non-GST or advance line: GSTR-1 places no note like it.
+    Unplaced,
+}
+
+/// The place of a credit note's line, by the kind of supply it reverses.
+fn note_line(kind: SupplyKind) -> NoteLine {
     match kind {
-        SupplyKind::SezWithPayment => Some(ZeroRatedNote {
+        SupplyKind::Taxable | SupplyKind::DeemedExport => NoteLine::Ordinary,
+        SupplyKind::SezWithPayment => NoteLine::ZeroRated(ZeroRatedNote {
             sez: true,
             with_payment: true,
         }),
-        SupplyKind::SezUnderLut => Some(ZeroRatedNote {
+        SupplyKind::SezUnderLut => NoteLine::ZeroRated(ZeroRatedNote {
             sez: true,
             with_payment: false,
         }),
-        SupplyKind::ExportWithPayment => Some(ZeroRatedNote {
+        SupplyKind::ExportWithPayment => NoteLine::ZeroRated(ZeroRatedNote {
             sez: false,
             with_payment: true,
         }),
-        SupplyKind::ExportUnderLut => Some(ZeroRatedNote {
+        SupplyKind::ExportUnderLut => NoteLine::ZeroRated(ZeroRatedNote {
             sez: false,
             with_payment: false,
         }),
-        SupplyKind::Taxable
-        | SupplyKind::Exempt
-        | SupplyKind::NilRated
-        | SupplyKind::NonGst
-        | SupplyKind::DeemedExport
-        | SupplyKind::Advance => None,
+        SupplyKind::Exempt | SupplyKind::NilRated | SupplyKind::NonGst | SupplyKind::Advance => {
+            NoteLine::Unplaced
+        }
     }
 }
 
-/// A credit note that is not on a supply to an SEZ or an export: how it nets against 3.1(a) is
-/// not decided.
-fn credit_note_pending(v: &Voucher) -> Result<Outcome<()>, GstError> {
+/// A credit note GSTR-3B does not count: the whole working is `Unsupported`, naming the note and
+/// what to change.
+fn credit_note_refused<T>(v: &Voucher, why: &str) -> Result<Outcome<T>, GstError> {
     unsupported(
         "CreditNote in a GSTR-3B period",
         format!(
-            "{} is a credit note other than one on an SEZ or export supply; how it nets against 3.1(a) and 4(A)(5) is pending (CGST Act s.34 not yet checked)",
+            "{} {why}; it is not counted, so no figure is shown",
             label(v)
         ),
     )
 }
 
-/// A credit note on a supply to an SEZ or an export reduces table 3.1(b): the portal's help fills
-/// 3.1(b) from GSTR-1 tables 6A, 6B and the credit and debit notes of table 9B "pertaining to
-/// invoices declared in Table-6A,6B" (GSTR-3B help FAQ 6,
-/// <https://tutorial.gst.gov.in/userguide/returns/GSTR3B.htm>, read 2026-12-20). The note counts
-/// only when GSTR-1 places it ([`zero_rated_note_gap`]), so the two returns agree. Its value is
-/// the note's taxable value and its tax the note's IGST and cess, each head rounded once per
-/// voucher as for an invoice. Any other credit note stays `Unsupported`.
+/// What a credit note's lines add up to, by where they go.
+#[derive(Default)]
+struct NoteScan {
+    ordinary: bool,
+    ordinary_value: Paise,
+    ordinary_heads: HeadSums,
+    zero_nature: Option<ZeroRatedNote>,
+    zero_value: Paise,
+    zero_heads: HeadSums,
+}
+
+/// Reads the lines of a credit note. `Unsupported` for a line GSTR-1 cannot place, or lines of
+/// two places.
+fn scan_note(
+    scope: &Scope<'_>,
+    v: &Voucher,
+    priced: &Priced,
+) -> Result<Outcome<NoteScan>, GstError> {
+    let masters = &scope.books.masters;
+    let mut scan = NoteScan::default();
+    for (position, line_tax) in priced.positions.iter().zip(&priced.breakup.lines) {
+        let kind = supported!(classify_line(v, *position, masters, &priced.rules)?);
+        match note_line(kind) {
+            NoteLine::Unplaced => {
+                return credit_note_refused(
+                    v,
+                    "has an exempt, nil-rated, non-GST or advance line, and GSTR-1 places no credit note like that (table 8 does not net a note), so table 3.1(c) and 3.1(e) cannot be netted; enter the note on taxable lines only, or leave this month's 3.1(c) and 3.1(e) to the portal",
+                );
+            }
+            NoteLine::Ordinary => {
+                if line_tax.taxability != Taxability::Taxable {
+                    return Err(disagree(v));
+                }
+                scan.ordinary = true;
+                scan.ordinary_value = scan.ordinary_value.checked_add(line_tax.taxable)?;
+                scan.ordinary_heads.add_line(line_tax)?;
+            }
+            NoteLine::ZeroRated(this) => {
+                if scan.zero_nature.is_some_and(|n| n != this) {
+                    return mixed_note(v);
+                }
+                if line_tax.taxability != Taxability::Taxable {
+                    return Err(disagree(v));
+                }
+                scan.zero_nature = Some(this);
+                scan.zero_value = scan.zero_value.checked_add(line_tax.taxable)?;
+                scan.zero_heads.add_line(line_tax)?;
+            }
+        }
+    }
+    if scan.ordinary && scan.zero_nature.is_some() {
+        return mixed_note(v);
+    }
+    if !scan.ordinary && scan.zero_nature.is_none() {
+        return credit_note_refused(v, "has no taxed line");
+    }
+    Ok(Outcome::Value(scan))
+}
+
+fn mixed_note<T>(v: &Voucher) -> Result<Outcome<T>, GstError> {
+    credit_note_refused(
+        v,
+        "has lines of different kinds of supply (ordinary, SEZ and export lines together), which GSTR-1 does not place; enter one credit note for each kind of supply",
+    )
+}
+
+/// The financial year (April to March) a date is in, as the calendar year it starts in.
+fn fy_start_year(d: Date) -> i32 {
+    if u8::from(d.month()) >= 4 {
+        d.year()
+    } else {
+        d.year() - 1
+    }
+}
+
+/// A credit note on an invoice of an earlier financial year is not counted. CGST Act s.34(2) makes
+/// the reduction of tax depend on when the note is declared, and the official text of the section
+/// could not be read in round s83 (the CBIC and India Code pages did not load), so the time
+/// limit cannot be applied: a note across the year end is refused, naming it, rather than
+/// guessed. A note with no way to tell its invoice's date is counted.
+fn crosses_financial_year(scope: &Scope<'_>, v: &Voucher) -> bool {
+    crate::gstr1::note_original_date(scope.books, v)
+        .is_some_and(|original| fy_start_year(original) != fy_start_year(v.date))
+}
+
+/// A credit note takes its tax off the return. Round s83 reads it as GSTR-3B help FAQ 6 does
+/// (<https://tutorial.gst.gov.in/userguide/returns/GSTR3B.htm>, read 2026-12-20): table 3.1(a) is
+/// filled from GSTR-1 tables 4A to 11 and the notes of 9A to 9C, table 3.1(b) from 6A, 6B and the
+/// notes on them, table 3.2 from 5A, 7B_1 and 9A to 9C. A note on a taxable or deemed export
+/// supply reduces 3.1(a) (and 3.2 when the supply belongs there); one on an SEZ or an export
+/// supply reduces 3.1(b). It counts only when GSTR-1 places it (see [`check_notes_placed`]). Each
+/// head is rounded once per voucher as for an invoice. A note that GSTR-1 cannot place, or that
+/// crosses a financial year (see [`crosses_financial_year`]), is `Unsupported`.
 fn add_credit_note(
     scope: &Scope<'_>,
     v: &Voucher,
@@ -1167,41 +1284,130 @@ fn add_credit_note(
         return Ok(Outcome::Value(()));
     }
     if v.reverse_charge {
-        return credit_note_pending(v);
+        return credit_note_refused(v, "is marked reverse charge, which is not worked out");
     }
     let priced = supported!(price(scope, v)?);
-    let masters = &scope.books.masters;
-    let mut nature: Option<ZeroRatedNote> = None;
-    let mut value = Paise::ZERO;
-    let mut heads = HeadSums::default();
-    for (position, line_tax) in priced.positions.iter().zip(&priced.breakup.lines) {
-        let kind = supported!(classify_line(v, *position, masters, &priced.rules)?);
-        let Some(this) = zero_rated_note_nature(kind) else {
-            return credit_note_pending(v);
-        };
-        if nature.is_some_and(|n| n != this) {
-            return credit_note_pending(v);
-        }
-        nature = Some(this);
-        if line_tax.taxability != Taxability::Taxable {
-            return Err(disagree(v));
-        }
-        value = value.checked_add(line_tax.taxable)?;
-        heads.add_line(line_tax)?;
-    }
-    let Some(nature) = nature else {
-        return credit_note_pending(v);
-    };
-    if let Some(reason) = zero_rated_note_gap(scope.books, v, scope.pack, nature)? {
-        return unsupported(
-            "GSTR-3B table 3.1(b)",
-            format!("{}: {reason}; it is not counted", label(v)),
+    let scan = supported!(scan_note(scope, v, &priced)?);
+    if crosses_financial_year(scope, v) {
+        return credit_note_refused(
+            v,
+            "corrects an invoice of an earlier financial year, and CGST Act s.34(2) limits when such a note may reduce tax; its text was not read, so the limit is not applied",
         );
     }
-    totals.zero_note_value = totals.zero_note_value.checked_add(value)?;
-    totals.zero_note_tax = add_amounts(totals.zero_note_tax, heads.rounded()?)?;
-    totals.zero_note_vouchers.push(v.id);
+    totals.counted_notes.push(v.id);
+    if let Some(nature) = scan.zero_nature {
+        if let Some(reason) = zero_rated_note_gap(scope.books, v, scope.pack, nature)? {
+            return unsupported(
+                "GSTR-3B table 3.1(b)",
+                format!("{}: {reason}; it is not counted", label(v)),
+            );
+        }
+        totals.zero_note_value = totals.zero_note_value.checked_add(scan.zero_value)?;
+        totals.zero_note_tax = add_amounts(totals.zero_note_tax, scan.zero_heads.rounded()?)?;
+        totals.zero_note_vouchers.push(v.id);
+        return Ok(Outcome::Value(()));
+    }
+    let rounded = scan.ordinary_heads.rounded()?;
+    totals.note_value = totals.note_value.checked_add(scan.ordinary_value)?;
+    totals.note_tax = add_amounts(totals.note_tax, rounded)?;
+    totals.note_vouchers.push(v.id);
+    if matches!(priced.breakup.heads, TaxHeads::Igst) {
+        add_inter_state_note(scope, v, scan.ordinary_value, rounded.integrated, totals)?;
+    }
     Ok(Outcome::Value(()))
+}
+
+/// Checks that GSTR-1 of the period places every credit note counted: a note it leaves out is not
+/// in GSTR-3B either, and the working says which, so the two returns agree.
+fn check_notes_placed(
+    scope: &Scope<'_>,
+    gstin: &Gstin,
+    totals: &Totals,
+) -> Result<Outcome<()>, GstError> {
+    if totals.counted_notes.is_empty() {
+        return Ok(Outcome::Value(()));
+    }
+    let found = first_unplaced_note(
+        scope.books,
+        gstin,
+        scope.period,
+        scope.pack,
+        &totals.counted_notes,
+    )?;
+    match supported!(found) {
+        Some((id, reason)) => {
+            let name = scope
+                .books
+                .vouchers
+                .get(&id)
+                .map_or_else(|| format!("voucher id {}", id.0), label);
+            unsupported(
+                "GSTR-3B net of credit notes",
+                format!(
+                    "{name}: GSTR-1 does not place it ({reason}); it is not counted, so no figure is shown"
+                ),
+            )
+        }
+        None => Ok(Outcome::Value(())),
+    }
+}
+
+/// Takes the ordinary credit notes off table 3.1(a) and, where their supply is in it, table 3.2.
+/// The portal "will provide the value as zero" when notes take a figure below zero (GSTR-3B help
+/// FAQ 6), and no source read says how the rest is carried, so a net below zero is `Unsupported`.
+fn net_ordinary_notes(totals: &mut Totals) -> Result<Outcome<()>, GstError> {
+    if totals.note_vouchers.is_empty() {
+        return Ok(Outcome::Value(()));
+    }
+    let value = totals
+        .outward_taxable_value
+        .checked_sub(totals.note_value)?;
+    let tax = sub_amounts(totals.outward_tax, totals.note_tax)?;
+    let below_zero = [value, tax.integrated, tax.central, tax.state_ut, tax.cess]
+        .iter()
+        .any(|p| p.is_negative());
+    if below_zero {
+        return unsupported(
+            "GSTR-3B table 3.1(a) net of credit notes",
+            "the credit notes of this period are more than the supplies reported in it, so a figure of 3.1(a) would be below zero; the portal shows zero for such a figure and how the difference is carried is not decided",
+        );
+    }
+    totals.outward_taxable_value = value;
+    totals.outward_tax = tax;
+    totals.outward_vouchers.append(&mut totals.note_vouchers);
+    totals.outward_vouchers.sort_unstable();
+    net_inter_state_notes(totals)?;
+    Ok(Outcome::Value(()))
+}
+
+/// Takes the notes off the rows of table 3.2; a row below zero makes the table `Unsupported`.
+fn net_inter_state_notes(totals: &mut Totals) -> Result<(), GstError> {
+    let notes = std::mem::take(&mut totals.inter_state_notes);
+    for (key, (note_value, note_igst)) in notes {
+        let entry = totals
+            .inter_state
+            .entry(key)
+            .or_insert((Paise::ZERO, Paise::ZERO));
+        entry.0 = entry.0.checked_sub(note_value)?;
+        entry.1 = entry.1.checked_sub(note_igst)?;
+        let (value, igst) = *entry;
+        if value.is_negative() || igst.is_negative() {
+            rc_unsupported(
+                &mut totals.inter_state_unsupported,
+                Unsupported {
+                    what: "GSTR-3B table 3.2 net of credit notes".to_owned(),
+                    reason: format!(
+                        "the credit notes of this period on supplies to {:?} in place {} are more than the supplies in table 3.2; the portal shows zero for such a figure and how the difference is carried is not decided",
+                        key.0,
+                        key.1.get()
+                    ),
+                },
+            );
+        } else if value.is_zero() && igst.is_zero() {
+            totals.inter_state.remove(&key);
+        }
+    }
+    Ok(())
 }
 
 /// Takes the credit notes off table 3.1(b). The portal "will provide the value as zero" when
@@ -1248,16 +1454,15 @@ fn add_zero_rated(
     Ok(())
 }
 
-/// Adds an inter-State sale's 3.1(a) value and IGST to table 3.2 when its recipient is
-/// unregistered, a composition taxpayer or a UIN holder (CBIC Circular 170/02/2022-GST para 3.2
-/// and 3.3). A sale with no party is an unregistered buyer's, as in GSTR-1.
-fn add_inter_state(
+/// The table 3.2 row (recipient kind and place of supply) an inter-State sale or credit note
+/// belongs to, or `None` when it is not in table 3.2 (CBIC Circular 170/02/2022-GST para 3.2 and
+/// 3.3): a sale to a registered person is not, and one whose party or place cannot be read makes
+/// table 3.2 `Unsupported`. A voucher with no party is an unregistered buyer's, as in GSTR-1.
+fn inter_state_key(
     scope: &Scope<'_>,
     v: &Voucher,
-    taxable: Paise,
-    igst: Paise,
     totals: &mut Totals,
-) -> Result<(), GstError> {
+) -> Result<Option<(InterStateRecipient, StateCode)>, GstError> {
     let recipient = match v.party {
         None => InterStateRecipient::Unregistered,
         Some(party_id) => {
@@ -1279,7 +1484,7 @@ fn add_inter_state(
                         ),
                     },
                 );
-                return Ok(());
+                return Ok(None);
             };
             match details.registration {
                 RegistrationType::Unregistered | RegistrationType::Consumer => {
@@ -1288,7 +1493,7 @@ fn add_inter_state(
                 RegistrationType::Composition => InterStateRecipient::Composition,
                 RegistrationType::Uin => InterStateRecipient::Uin,
                 RegistrationType::Regular | RegistrationType::Sez | RegistrationType::Overseas => {
-                    return Ok(());
+                    return Ok(None);
                 }
             }
         }
@@ -1301,11 +1506,47 @@ fn add_inter_state(
                 reason: format!("{} has no place of supply", label(v)),
             },
         );
+        return Ok(None);
+    };
+    Ok(Some((recipient, place)))
+}
+
+/// Adds an inter-State sale's 3.1(a) value and IGST to table 3.2 when its recipient is
+/// unregistered, a composition taxpayer or a UIN holder.
+fn add_inter_state(
+    scope: &Scope<'_>,
+    v: &Voucher,
+    taxable: Paise,
+    igst: Paise,
+    totals: &mut Totals,
+) -> Result<(), GstError> {
+    let Some(key) = inter_state_key(scope, v, totals)? else {
         return Ok(());
     };
     let entry = totals
         .inter_state
-        .entry((recipient, place))
+        .entry(key)
+        .or_insert((Paise::ZERO, Paise::ZERO));
+    entry.0 = entry.0.checked_add(taxable)?;
+    entry.1 = entry.1.checked_add(igst)?;
+    Ok(())
+}
+
+/// As [`add_inter_state`], for an inter-State credit note: the row it reduces, taken off when the
+/// notes are netted.
+fn add_inter_state_note(
+    scope: &Scope<'_>,
+    v: &Voucher,
+    taxable: Paise,
+    igst: Paise,
+    totals: &mut Totals,
+) -> Result<(), GstError> {
+    let Some(key) = inter_state_key(scope, v, totals)? else {
+        return Ok(());
+    };
+    let entry = totals
+        .inter_state_notes
+        .entry(key)
         .or_insert((Paise::ZERO, Paise::ZERO));
     entry.0 = entry.0.checked_add(taxable)?;
     entry.1 = entry.1.checked_add(igst)?;

@@ -9,6 +9,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Ordinary credit notes in GSTR-3B** (round s83): a credit note (a sales return or price cut)
+  no longer makes the whole month refuse. Its taxable value and tax come off table 3.1(a), and off
+  the table 3.2 row of its recipient and place of supply for an inter-State note to an
+  unregistered or composition buyer, but only when GSTR-1 places the note too, so the two returns
+  agree; otherwise the month names the note and what to fix. The GSTR-1 comparison with 3.1(a) is
+  net of notes, and GSTR-9 and the set-off follow. A figure that notes would take below zero, a note
+  with a nil-rated or exempt line, and a note on an invoice of an earlier financial year (the s.34(2)
+  time limit could not be read) are still refused by name. Debit notes (purchase returns) are not
+  built yet.
 - **Credit notes on SEZ and export supplies in GSTR-1 and GSTR-3B** (round s82): a credit note
   that names the invoice it corrects (its reference) is now placed with that invoice's nature.
   A note on a supply to an SEZ unit is a note to a registered recipient of type SEZ with or

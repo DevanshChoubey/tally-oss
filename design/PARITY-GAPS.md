@@ -766,6 +766,26 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   `SEWOP`, `EXPWP` and `EXPWOP` are not checked against an official sample (the offline tool's
   download was not taken). Deemed-export notes were already CDNR notes of type `DE`; their GSTR-3B
   3.1(a) reduction is not built.
+- **BUILT** (round s83) ordinary credit notes in GSTR-3B. A credit note on a taxable or deemed-export
+  supply takes its taxable value and its tax in each head off table 3.1(a), and, for an inter-State
+  note to an unregistered or composition recipient, its value and IGST off the table 3.2
+  row of that recipient kind and place (the portal's help fills 3.1(a) from GSTR-1 tables 4A to 11
+  and the notes of table 9, and 3.2 from 5A, 7B_1 and the same notes; tutorial.gst.gov.in GSTR-3B
+  help, FAQ 6, read 2026-12-20). A note counts only where the GSTR-1 builder places it, so the two
+  returns agree; otherwise the working is refused, naming the note and GSTR-1's reason. GSTR-1's
+  taxable-value comparison with 3.1(a) is now net of the notes. GSTR-9 and the set-off no longer
+  refuse a month because of such a note. A 3.1(a) or 3.2 figure that notes take below zero stays
+  refused (the help says the portal shows zero; no source read says how the rest is carried).
+- **NOT BUILT** (round s83) the CGST Act s.34(2) time limit for a note to reduce tax: the official
+  text could not be read (the CBIC and India Code pages did not load for the tool), so it is not
+  applied from memory. A note that corrects an invoice of an earlier financial year than the note's
+  own is refused, naming it; inside a year no limit is applied.
+- **NOT BUILT** (round s83) a credit note with an exempt, nil-rated or non-GST line in 3.1(c) and
+  3.1(e): GSTR-1 table 8 does not net a note, so the note is refused by name. Debit notes (purchase
+  returns and price cuts) in 4(A)(5) and 4(B)(2): the portal's help nets 4A(3) and 4A(5) of
+  supplier credit and debit notes from GSTR-2B ("net basis"), but the eligibility of the credit
+  being corrected (blocked, never taken, reverse charge) is not read from the purchase yet, so a
+  debit note still makes GSTR-3B refuse. Deemed-export notes reduce 3.1(a) (as invoices are in it).
 - **FIX** GSTR-1 gaps of blocker 2: a credit note on an SEZ or export supply that cannot be tied to its
   invoice (round s82 builds the tied ones: see the next item), a debit note on an outward supply
   (a debit note voucher is an inward document here), a credit note to an unregistered

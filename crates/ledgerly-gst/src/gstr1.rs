@@ -1659,6 +1659,41 @@ pub(crate) fn zero_rated_note_gap(
         .map(|s| s.reason))
 }
 
+/// The date of the invoice a credit note corrects: the date of the sales voucher its reference
+/// names, else the note's own reference date; `None` when the note says neither.
+pub(crate) fn note_original_date(books: &Books, note: &Voucher) -> Option<Date> {
+    match original_invoice(books, note) {
+        Ok(original) => Some(original.date),
+        Err(_) => note.reference_date,
+    }
+}
+
+/// The first of the credit notes `ids` that GSTR-1 of `period` leaves out (with its reason), or
+/// `None` when it places them all. GSTR-3B counts a credit note only where GSTR-1 places it, so
+/// that the two returns agree (round s83). `Unsupported` where GSTR-1 itself is.
+///
+/// # Errors
+/// As [`build_gstr1`].
+pub(crate) fn first_unplaced_note(
+    books: &Books,
+    gstin: &Gstin,
+    period: Period,
+    pack: &RulePack,
+    ids: &[VoucherId],
+) -> Result<Outcome<Option<(VoucherId, String)>>, GstError> {
+    let evals = match evaluate_period(books, gstin, period, pack)? {
+        Outcome::Value(e) => e,
+        Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
+    };
+    for e in &evals {
+        if ids.contains(&e.id) && e.part.is_none() {
+            let reason = e.reason.clone().unwrap_or_default();
+            return Ok(Outcome::Value(Some((e.id, reason))));
+        }
+    }
+    Ok(Outcome::Value(None))
+}
+
 /// A rupee amount from a verified pack entry.
 fn rupee_param(rules: &RuleSet, id: &str, key: &str) -> Step<Paise> {
     let entry = sup!(rules.get(id));
