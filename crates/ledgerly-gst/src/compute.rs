@@ -210,7 +210,7 @@ struct Base {
 }
 
 /// CGST, SGST and IGST percentages of one slab entry.
-#[derive(Clone, Copy)]
+#[derive(Debug, Clone, Copy)]
 pub(crate) struct Slab {
     pub(crate) igst: Decimal,
     pub(crate) cgst: Decimal,

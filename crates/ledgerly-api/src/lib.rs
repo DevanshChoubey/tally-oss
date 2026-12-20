@@ -154,6 +154,7 @@ pub use ledgerly_assist::{
 };
 pub use ledgerly_engine::currency::DatedRates;
 pub use ledgerly_gst::advance::{ADVANCE_KEY, AdvanceDetails, AdvanceRate};
+pub use ledgerly_gst::advance_book::{AdvanceIssue, AdvanceRow, AdvanceTables, AdvanceTax};
 pub use ledgerly_gst::composition::{
     Cmp08Amounts, Cmp08Layout, Cmp08Outward, Cmp08Working, CompositionCategory,
 };
