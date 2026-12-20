@@ -276,24 +276,30 @@ fn a_note_to_an_unregistered_buyer_on_a_large_invoice_is_a_cdnur_note() {
 
 // derived: a purchase return (a debit note to the supplier, not stated as a customer's) stays
 // where it was: in neither GSTR-1 table 9B nor GSTR-3B 3.1(a), and it is named under Table 13.
+// The purchase of 5,000.00 carries CGST 450.00; the return of 500.00 takes 45.00 off it: 405.00.
 #[test]
 fn a_purchase_return_is_unchanged() {
     let (_dir, mut api) = company_file();
     post_sale(&mut api, 1, "INV/0001", KA_BUYER, 29, 1_000_000);
-    let mut ret = invoice(
-        BaseVoucherKind::DebitNote,
-        VoucherMode::AsVoucher,
-        SUPPLIER,
-        Some(29),
-        vec![
-            s23_line(SUPPLIER, SignedAmount::dr(Paise::new(50_000))),
-            s23_line(s23_fixture::PURCHASE, SignedAmount::cr(Paise::new(50_000))),
-        ],
-    );
+    let supplied = |base: BaseVoucherKind, qty: i64, amount: i64| Voucher {
+        reference: Some("B-1".into()),
+        reference_date: Some(date!(2026 - 10 - 05)),
+        inventory_lines: s23_fixture::items(qty, amount, s23_fixture::PURCHASE).into(),
+        ..invoice(
+            base,
+            VoucherMode::ItemInvoice,
+            SUPPLIER,
+            Some(29),
+            Vec::new(),
+        )
+    };
+    let mut bought = supplied(BaseVoucherKind::Purchase, 10, 500_000);
+    bought.id = VoucherId(3);
+    let _ = post(&mut api, "PB/0001", bought);
+    let mut ret = supplied(BaseVoucherKind::DebitNote, 1, 50_000);
     ret.id = VoucherId(2);
     ret.date = date!(2026 - 10 - 20);
-    ret.number = Some("DN/0001".into());
-    let _ = ok(api.execute(Command::PostVoucher(ret)));
+    let _ = post(&mut api, "DN/0001", ret);
     let gstin = gstin_of(COMPANY);
     let oct = ok(api.gstr1(&gstin, october()));
     assert!(oct.gstr1.cdnr.is_empty());
@@ -307,6 +313,7 @@ fn a_purchase_return_is_unchanged() {
     assert_eq!(oct.table13_notes.len(), 1);
     let three_b = ok(api.gstr3b(&gstin, october()));
     assert_eq!(three_b.outward_taxable_value, Paise::new(1_000_000));
+    assert_eq!(three_b.itc_all_other.central, Paise::new(40_500));
 }
 
 fn s23_line(ledger: LedgerId, amount: SignedAmount) -> ledgerly_model::LedgerLine {
@@ -350,7 +357,7 @@ fn a_note_with_no_invoice_is_refused_in_both_returns() {
     assert_eq!(three_b_oct.outward_taxable_value, Paise::new(1_000_000));
 }
 
-// derived: the invoice was taxed at 18 per cent; a note on a Gadget taxed at 12 per cent names a
+// derived: the invoice was taxed at 18 per cent; a note on a Gadget taxed at 5 per cent names a
 // rate the invoice did not have, so it is refused rather than reported at either rate.
 #[test]
 fn a_rate_that_changed_since_the_invoice_is_refused() {
@@ -358,7 +365,7 @@ fn a_rate_that_changed_since_the_invoice_is_refused() {
     let mut gadget = widget();
     gadget.id = StockItemId(2);
     gadget.name = "Gadget".to_owned();
-    gadget.gst_history[0].rate_percent = Some(Rate(Decimal::from(12)));
+    gadget.gst_history[0].rate_percent = Some(Rate(Decimal::from(5)));
     ok(api.execute(Command::CreateStockItem(gadget)));
     post_sale(&mut api, 1, "INV/0001", KA_BUYER, 29, 1_000_000);
     let mut draft = customer_note(KA_BUYER, 29, 100_000);
