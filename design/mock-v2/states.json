@@ -1995,6 +1995,20 @@
    "description": "An add that would move voucher JV/0032, which has an e-invoice or e-way bill record: the screen says so and offers the next free number. Enter saves with it, Esc goes back; no other voucher changes number."
   },
   {
+   "id": "day-book.delete-question",
+   "kind": "happy",
+   "hash": "screen=day-book&state=delete-question",
+   "title": "Day book, delete a voucher that renumbers",
+   "description": "Alt+D on journal JV/0031 whose type renumbers: the question says one voucher after it changes number, JV/0032 to JV/0031, before anything is written. Enter deletes, Esc keeps it."
+  },
+  {
+   "id": "day-book.delete-held",
+   "kind": "error",
+   "hash": "screen=day-book&state=delete-held",
+   "title": "Day book, a number that cannot move on delete",
+   "description": "Alt+D on journal JV/0031 where voucher JV/0032 has an e-invoice or e-way bill record: the screen says so and offers to delete it and leave the later numbers as they are (JV/0031 stays unused). Enter does it, Esc goes back; no other voucher changes number."
+  },
+  {
    "id": "day-book.type-list",
    "kind": "happy",
    "hash": "screen=day-book&state=type-list",

@@ -3079,6 +3079,7 @@ window.HI={
 "Cancel (Esc)": "रद्द करें (Esc)",
 "Choose a group": "समूह चुनें",
 "Create ledger": "खाता बनाएँ",
+"Delete, keep numbers": "हटाएँ, क्रमांक रखें",
 "It has not been saved, and what you typed will be lost.": "यह सहेजा नहीं गया है; जो लिखा है वह चला जाएगा।",
 "Single entry mode takes one cash or bank line paying the rest; this voucher has more, so it stays in double entry mode.": "सिंगल एंट्री मोड में एक ही नकद या बैंक पंक्ति बाकी का भुगतान करती है; इस वाउचर में अधिक हैं, इसलिए यह डबल एंट्री मोड में रहता है।",
 "The account line's amount is not the total of the other lines; single entry mode would work it out again, so it stays in double entry mode.": "खाता पंक्ति की राशि बाकी पंक्तियों का जोड़ नहीं है; सिंगल एंट्री मोड इसे फिर से निकालेगा, इसलिए यह डबल एंट्री मोड में रहता है।",
