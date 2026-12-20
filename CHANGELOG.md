@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **GSTR-1 Table 13 lists the reverse-charge documents** (round s90, not built or tested locally):
+  the recipient's invoices and the payment vouchers issued for reverse-charge purchases are
+  listed in Table 13, each in the month it was issued and under its own GSTIN; a withdrawn
+  one counts in the total and as cancelled. The section count and the JSON read the same list and
+  no other table changes. Debit notes and delivery notes cannot be told from the purchase side or
+  given a challan row by the books, so they are not counted: the Table 13 row names them and says
+  what to add on the portal.
 - **Reverse-charge documents: part payments, a payment against several purchases, withdrawing a
   document** (round s89, not built or tested locally): a payment voucher is made for each payment
   of a reverse-charge purchase's bill, for the part the payment settled, with the tax on it; the

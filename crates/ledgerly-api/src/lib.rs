@@ -43,6 +43,7 @@ mod forex;
 mod gst;
 mod gst_filing;
 mod gstr1_sections;
+mod gstr1_table13;
 mod gstr3b_answers;
 mod gstr3b_payment;
 mod gstr9;

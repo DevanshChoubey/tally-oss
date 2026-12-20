@@ -64,8 +64,9 @@
 //! "Payment Voucher" (7), each with columns total number, cancelled and net issued (the form in
 //! Part B of the CGST Rules, cbic-gst.gov.in, read 2026-12-20; the instructions for the table were
 //! not found in that text). A withdrawn document keeps its number in the series, so it counts in
-//! the total and in the cancelled column. The return builder does not summarise these two natures
-//! yet; see `design/PARITY-GAPS.md`.
+//! the total and in the cancelled column. Round s90: [`Api::rcm_issued_documents`] gives the
+//! documents of one GSTIN for a return period, each dated by its day of issue (a payment voucher
+//! by its payment), and GSTR-1 lists them in these two natures.
 //!
 //! # A purchase altered after issue
 //!
@@ -82,7 +83,8 @@
 //! list is written first and the record second: if the second write fails the number stays held
 //! for the same document and issuing it again with the same number is accepted.
 
-use ledgerly_core::{Date, FinancialYear, Month, Outcome, Paise, VoucherId};
+use ledgerly_core::{Date, FinancialYear, Gstin, Month, Outcome, Paise, Period, VoucherId};
+use ledgerly_gst::gstr1::{IssuedDocument, IssuedKind};
 use ledgerly_gst::rcm_documents::{registration_on, validate_serial};
 use ledgerly_model::{BaseVoucherKind, Books, VoucherStatus};
 use ledgerly_print::pdf::{PrintedDocument, ReportPage};
@@ -999,6 +1001,81 @@ impl Api {
             Outcome::Value(page) => render(&page, setup, what),
             Outcome::Unsupported(u) => Ok(Outcome::Unsupported(u)),
         }
+    }
+
+    /// The recipient's invoices and payment vouchers issued under `gstin` in the financial
+    /// year(s) of `period`, for GSTR-1 Table 13. Each is a document the company file holds: one
+    /// whose number is held but whose record was never written is not counted, and a withdrawn
+    /// one is listed as withdrawn with the date it was issued. Dated by the day of issue; the
+    /// caller picks the ones in the period. Nothing is written.
+    ///
+    /// # Errors
+    /// [`ApiError::Store`] when the log cannot be read; [`ApiError::BadSetting`] when a stored
+    /// value cannot be read.
+    pub fn rcm_issued_documents(
+        &self,
+        gstin: &Gstin,
+        period: Period,
+    ) -> Result<Vec<IssuedDocument>, ApiError> {
+        let mut years: Vec<i32> = Vec::new();
+        for day in [period.from(), period.to()] {
+            if let Some(year) = year_of(day)
+                && !years.contains(&year)
+            {
+                years.push(year);
+            }
+        }
+        let text = gstin.to_string();
+        let mut out = Vec::new();
+        for kind in [RcmDocKind::SelfInvoice, RcmDocKind::PaymentVoucher] {
+            for year in &years {
+                let key = index_key(kind, &text, *year);
+                let list: Vec<SerialEntry> = self.read_answer(&key)?.unwrap_or_default();
+                for entry in &list {
+                    out.extend(self.rcm_entry_document(kind, entry)?);
+                }
+            }
+        }
+        Ok(out)
+    }
+
+    /// The document one held number stands for, or `None` when its record was never written.
+    fn rcm_entry_document(
+        &self,
+        kind: RcmDocKind,
+        entry: &SerialEntry,
+    ) -> Result<Option<IssuedDocument>, ApiError> {
+        let subject = Subject {
+            kind,
+            purchase: VoucherId(entry.purchase),
+            payment: entry.payment.map(VoucherId),
+        };
+        let issued_on = if entry.withdrawn {
+            let key = subject.void_key();
+            let voided: Vec<VoidStored> = self.read_answer(&key)?.unwrap_or_default();
+            let found = voided
+                .iter()
+                .find(|v| v.serial.eq_ignore_ascii_case(&entry.serial));
+            match found {
+                Some(v) => {
+                    Some(date_from_text(&v.issued_on).ok_or_else(|| bad(&key, &v.issued_on))?)
+                }
+                None => None,
+            }
+        } else {
+            self.rcm_record(subject)?
+                .map(|(_, issued)| issued.issued_on)
+        };
+        let doc_kind = match kind {
+            RcmDocKind::SelfInvoice => IssuedKind::InwardFromUnregistered,
+            RcmDocKind::PaymentVoucher => IssuedKind::PaymentVoucher,
+        };
+        Ok(issued_on.map(|on| IssuedDocument {
+            kind: doc_kind,
+            number: entry.serial.clone(),
+            issued_on: on,
+            withdrawn: entry.withdrawn,
+        }))
     }
 }
 

@@ -1,0 +1,130 @@
+//! Round s90: the vouchers whose Table 13 row the books cannot tell are named, not guessed.
+//!
+//! Provenance: `derived`.
+//! * The form's Table 13 rows are: 1 invoices for outward supply, 2 inward supply from an
+//!   unregistered person, 3 revised invoice, 4 debit note, 5 credit note, 6 receipt voucher, 7
+//!   payment voucher, 8 refund voucher, 9 delivery challan for job work, 10 for supply on
+//!   approval, 11 in case of liquid gas, 12 other than by way of supply (CGST Rules, Part B
+//!   forms, GSTR-1, read 2026-12-20, through the copy at img-www.gstzen.in).
+//! * A delivery note is a challan (rows 9 to 12) but no field of the books records what the goods
+//!   moved for, so it is in no row and is named. A debit note voucher is the purchase-side
+//!   document of these books (its party is the supplier), so it is not a debit note issued to a
+//!   customer (row 4); none is counted and each is named.
+//! * A sales invoice `INV/0001` is one run of one: total 1, cancelled 0.
+
+#![allow(
+    clippy::unwrap_used,
+    clippy::panic,
+    clippy::indexing_slicing,
+    reason = "test code: rule B2 lets tests unwrap and panic"
+)]
+
+mod s23_fixture;
+
+use ledgerly_api::{Api, Command, Gstr1Return};
+use ledgerly_core::{LedgerId, Period, VoucherId};
+use ledgerly_gst_formats::gstr1::{DocIssue, DocRange, DocType};
+use ledgerly_model::{BaseVoucherKind, Voucher};
+use s23_fixture::{
+    COMPANY, KA_BUYER, PURCHASE, SUPPLIER, company_file, gstin_of, items, note_of, ok, save_note,
+};
+use time::macros::date;
+
+fn october() -> Period {
+    Period::new(date!(2026 - 10 - 01), date!(2026 - 10 - 31)).unwrap()
+}
+
+/// The return of October 2026.
+fn october_return(api: &Api) -> Gstr1Return {
+    ok(api.gstr1(&gstin_of(COMPANY), october()))
+}
+
+/// The one run the sales invoice makes.
+fn invoice_run() -> Vec<DocIssue> {
+    vec![DocIssue {
+        doc_type: DocType::OutwardInvoice,
+        ranges: vec![DocRange {
+            from: "INV/0001".to_owned(),
+            to: "INV/0001".to_owned(),
+            total: 1,
+            cancelled: 0,
+        }],
+    }]
+}
+
+/// Posts a sale of 10 Widgets for 10,000.00 as voucher 1, number `INV/0001`.
+fn post_sale(api: &mut Api) {
+    let mut sale = note_of(BaseVoucherKind::Sales, KA_BUYER, Some(29), 10, 1_000_000);
+    sale.id = VoucherId(1);
+    let _ = save_note(api, "INV/0001", sale);
+}
+
+/// Posts a debit note of 10 Widgets bought for 10,000.00 against `party` as voucher `id`.
+fn post_debit_note(api: &mut Api, id: u64, number: &str, party: LedgerId) {
+    let mut note = note_of(BaseVoucherKind::DebitNote, party, Some(29), 10, 1_000_000);
+    note.inventory_lines = items(10, 1_000_000, PURCHASE).into();
+    note.id = VoucherId(id);
+    let _ = save_note(api, number, note);
+}
+
+/// Posts a delivery note as voucher `id`, with no tax lines.
+fn post_delivery_note(api: &mut Api, id: u64, number: &str) {
+    let mut v: Voucher = note_of(
+        BaseVoucherKind::DeliveryNote,
+        KA_BUYER,
+        Some(29),
+        10,
+        1_000_000,
+    );
+    v.id = VoucherId(id);
+    v.number = Some(number.to_owned().into());
+    let _ = ok(api.execute(Command::PostVoucher(v)));
+}
+
+// derived: no recipient's invoice, payment voucher, debit note or delivery note is in the books,
+// so Table 13 is the sales invoice's run alone, as before this round, and nothing is named.
+#[test]
+fn books_with_none_of_these_give_the_table_as_before() {
+    let (_dir, mut api) = company_file();
+    post_sale(&mut api);
+    let ret = october_return(&api);
+    assert_eq!(ret.gstr1.doc_issue, invoice_run());
+    assert_eq!(ret.table13_notes, Vec::<String>::new());
+}
+
+// derived: a debit note to a supplier and one in the name of a customer are both debit note
+// vouchers of the purchase side, which the books cannot tell from a debit note issued to a
+// customer, so neither is counted in row 4 and both are named.
+#[test]
+fn debit_notes_are_named_and_not_counted() {
+    let (_dir, mut api) = company_file();
+    post_sale(&mut api);
+    post_debit_note(&mut api, 2, "DN/0001", SUPPLIER);
+    post_debit_note(&mut api, 3, "DN/0002", KA_BUYER);
+    let ret = october_return(&api);
+    assert_eq!(ret.gstr1.doc_issue, invoice_run());
+    assert_eq!(ret.table13_notes.len(), 1);
+    let note = &ret.table13_notes[0];
+    assert!(note.contains("DN/0001, DN/0002"), "{note}");
+    assert!(note.contains("Debit Note"), "{note}");
+}
+
+// derived: nothing records what a delivery note was for (the purpose picked for its e-way bill
+// is never stored), so a note is named whether or not its purpose was ever given, and no
+// challan row (9 to 12) is written for it.
+#[test]
+fn delivery_notes_are_named_and_not_put_in_a_challan_row() {
+    let (_dir, mut api) = company_file();
+    post_sale(&mut api);
+    post_delivery_note(&mut api, 2, "DL/0001");
+    post_delivery_note(&mut api, 3, "DL/0002");
+    let ret = october_return(&api);
+    assert_eq!(ret.gstr1.doc_issue, invoice_run());
+    assert_eq!(ret.table13_notes.len(), 1);
+    let note = &ret.table13_notes[0];
+    assert!(note.contains("DL/0001, DL/0002"), "{note}");
+    assert!(note.contains("delivery challan"), "{note}");
+    let sections = ret.sections().unwrap();
+    let table13 = sections.iter().find(|s| s.code == "13").unwrap();
+    assert_eq!(table13.note.as_deref(), Some(note.as_str()));
+}

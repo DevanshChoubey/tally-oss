@@ -612,11 +612,44 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   A withdrawn document keeps its number (in the year's list, marked) and stays in the card and the
   audited settings; it counts in a number series as cancelled.
   Still missing: an advance paid before the invoice (the rate and the purchase are not known; the
-  advance rule for goods and services was not read) is refused naming the payment; the GSTR-1
-  builder does not yet summarise Table 13 rows 2 and 7 from these documents (the form's
-  instructions for the table were not found in the text read, so whether a cancelled number is
-  counted is taken from the columns only); a voucher does not record which GSTIN it belongs to, so
+  advance rule for goods and services was not read) is refused naming the payment; a voucher
+  does not record which GSTIN it belongs to, so
   a company with several GSTINs in force on a purchase's date is refused; the captures.
+  The GSTR-1 side of Table 13 is built in round s90 (the entry below).
+- **BUILT, PARTLY** (round s90, not built or tested locally) GSTR-1 Table 13, documents issued:
+  the recipient's invoices (row 2) and the payment vouchers (row 7) of reverse-charge purchases
+  are now listed, from the numbers the company file holds (round s71 and s89), per GSTIN. The
+  engine reads no settings: `build_gstr1_with_documents` takes the documents as input
+  (`IssuedDocument`: kind, number, date of issue, withdrawn) and `Api::gstr1` passes them in, so
+  the section count, the JSON and every export read the same `doc_issue` list; tables other than
+  13 do not change, and with no such document Table 13 is as before. A withdrawn number counts in
+  the total and in cancelled (net issued is the portal's total minus cancelled); a document
+  belongs to the return of the month of its date of issue (a payment voucher: its payment's date).
+  Sources read 2026-12-20: the form's Table 13 rows 1 to 12 and columns, in the CGST Rules Part B
+  GSTR-1 form (through the copy at img-www.gstzen.in/articles/gst/forms/returns/gstr-1/form-gstr-1.pdf;
+  the CBIC PDF would not open: certificate error); the GST Council flyer chapter 33 (gstcouncil.gov.in,
+  "invoices, Debit note, Credit Note, Receipt Voucher, Payment Voucher, Refund Voucher and Deliver
+  Challan issued and/or cancelled during the Tax period"); GSTN advisory, tutorial.gst.gov.in
+  `downloads/news/updated_advisory_hsn_table12_25042025.pdf` (Table 13 mandatory from the May 2025
+  return period; an error if B2B or B2C supplies are reported and Table 13 is not filled); the
+  GSTR-1 user guide, tutorial.gst.gov.in (the summary tile shows "Total Docs, Cancelled Docs and
+  Net Issued Docs"; Note 6 "Table 13 of GSTR-1 is mandatory"); the accounting product's help,
+  help.tallysolutions.com/tally/india-gst-data-capturing-in-gstr-1-e-return-tally/ (document
+  summary: nature of document, serial numbers from and to, total number, and cancelled "during the
+  return period"; it does not say which voucher types feed which nature, nor whether a cancelled
+  voucher is also in the total). **Not settled by any page read:** whether a cancelled document is
+  in the total (taken from the form's three columns: total, cancelled, net issued), and which
+  date puts a withdrawn document in a period (its date of issue is used, as for an invoice).
+  **NOT BUILT, NAMED instead** (the Table 13 section's note, `Gstr1Return::table13_notes`): debit
+  notes (row 4) - a debit note voucher is the purchase-side document here and the books do not
+  tell one issued to a customer, so none is counted and the debit notes of the period are named,
+  with "add it on the portal under Debit Note"; delivery notes (rows 9 to 12) - no field records
+  what a note was for (the purpose picked for its e-way bill is not stored), so none is put in a
+  row and the notes are named, with "add them on the portal under the right delivery challan row".
+  Revised invoices (3), receipt vouchers (6) and refund vouchers (8) are not summarised, as
+  before. The screen shows the note only through the section row (`Gstr1Section::note`); no card
+  displays it yet, and no mock state was added. Tests: `ledgerly-api/tests/s90_gstr1_rcm_documents.rs`
+  and `s90_gstr1_note_documents.rs` (not run locally).
 - **DELIBERATE** a reverse-charge purchase needs its supply date (the s.13(3) time of supply: the
   payment, the 61st day after the invoice, or the recipient's invoice date from the Finance (No. 2)
   Act, 2024); without it 3.1(d) and 4(A)(3) are `Unsupported` when the voucher is dated in the
