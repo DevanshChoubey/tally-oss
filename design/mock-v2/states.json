@@ -1694,6 +1694,27 @@
    "description": "The same contractor's bill with the party's address in the United Arab Emirates and its answers given (other income, no treaty rate, within the first surcharge threshold): Alt+T shows the engine's working under s.393(2) Table Sl. 17 (s.195 before 1-4-2026), the kind of income in place of the nature of payment, income-tax, surcharge and cess, and the lines saving posts."
   },
   {
+   "id": "journal.rcm-adjust",
+   "kind": "happy",
+   "hash": "screen=journal&state=rcm-adjust",
+   "title": "Journal, reverse-charge tax (Stat Adjustment)",
+   "description": "Alt+J on the Journal screen with the date 30 Nov 2026: the card shows the tax of the month's reverse-charge purchases per head (GSTR-3B 3.1(d)), what marked journals already raise, and what is left to raise (CGST and SGST 250.00 each for the 18 Nov GTA freight bill). The lines stay empty until Fill the lines."
+  },
+  {
+   "id": "journal.rcm-adjust-filled",
+   "kind": "happy",
+   "hash": "screen=journal&state=rcm-adjust-filled",
+   "title": "Journal, reverse-charge tax, lines filled",
+   "description": "Fill the lines puts the engine's draft in the journal: each tax ledger debited (input tax credit) and credited (tax liability) 250.00. Saving marks the journal as the November 2026 adjustment, so the month is not raised twice and GSTR-3B does not change."
+  },
+  {
+   "id": "journal.rcm-adjust-refused",
+   "kind": "validation-error",
+   "hash": "screen=journal&state=rcm-adjust-refused",
+   "title": "Journal, reverse-charge tax refused",
+   "description": "A month whose reverse-charge tax is partly blocked or not claimable as input credit: the card says no journal is drafted and why; the lines stay as typed."
+  },
+  {
    "id": "journal.forex-class-pick",
    "kind": "happy",
    "hash": "screen=journal&state=forex-class-pick",
