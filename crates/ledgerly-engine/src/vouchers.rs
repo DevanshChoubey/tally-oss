@@ -33,6 +33,11 @@
 //! - **cancel**: the voucher exists, is not already cancelled and its date is unlocked. The number
 //!   and series stay; lines and GST are dropped (see [`cancelled_form`]). A bill that other
 //!   vouchers settle blocks the cancel.
+//! - **insert** (round s102): the new voucher stands before a stored one and has its type, series
+//!   and date. Under Renumber Vouchers it takes that voucher's number and the later ones move up
+//!   by one, in one list of events; under Retain Original Voucher No. it takes the next free
+//!   number. Nothing is changed when a voucher that must move is locked, held by the caller's
+//!   `hold` or numbered in a way the type does not write: the refusal names it.
 //! - **delete**: the voucher exists and its date is unlocked. Sales-side types (`Sales`, and
 //!   `CreditNote`/`DebitNote` of a GST company) and any type with `prevent_renumbering` are never
 //!   deleted: [`EngineError::SalesSeriesNoDelete`], cancel instead (invariant 7). A bill that
@@ -51,8 +56,8 @@ use ledgerly_core::{Date, FinancialYear, LedgerId, Month, Outcome, VoucherId};
 use ledgerly_model::shared_rows::Rows;
 use ledgerly_model::validate::validate_voucher;
 use ledgerly_model::{
-    BaseVoucherKind, BillRefKind, Books, NumberingMethod, RestartPeriod, Voucher, VoucherStatus,
-    VoucherType,
+    BaseVoucherKind, BillRefKind, Books, NumberingMethod, Renumbering, RestartPeriod, Voucher,
+    VoucherStatus, VoucherType,
 };
 use ledgerly_store::Event;
 
@@ -800,6 +805,193 @@ pub fn delete_voucher_with_lock(
         Err(reason) => return Ok(Outcome::unsupported("deleting this voucher", reason)),
     }
     Ok(Outcome::Value(events))
+}
+
+/// The voucher's number as a user reads it, for a refusal that names it.
+fn named(v: &Voucher) -> String {
+    v.number
+        .as_deref()
+        .map_or_else(|| format!("(id {})", v.id.0), |n| format!("'{n}'"))
+}
+
+/// What stops voucher `was` from being renumbered by an insertion, if anything: the period lock,
+/// or something outside the books that holds its number (`hold`).
+fn insertion_stopper(
+    was: &Voucher,
+    lock: Option<Date>,
+    hold: &dyn Fn(&Voucher) -> Option<String>,
+) -> Option<String> {
+    if check_dates(&[was.date], lock).is_err() {
+        return Some(format!(
+            "its type renumbers on insertion and voucher {} is in the locked period; unlock it \
+             or set the type to Retain Original Voucher No.",
+            named(was)
+        ));
+    }
+    hold(was).map(|why| {
+        format!(
+            "its type renumbers on insertion and voucher {} {why}; set the type to Retain \
+             Original Voucher No. or add the voucher after the last one",
+            named(was)
+        )
+    })
+}
+
+/// Inserts a new voucher `v` before the stored voucher `before` (round s102): the new voucher
+/// takes the number `before` has and the later ones of the same type, series and numbering period
+/// move up by one, when the type renumbers ([`crate::numbering::plan_insertion`]); under Retain
+/// Original Voucher No. it takes the next free number and no other number changes. One call, one
+/// list of events: the moved vouchers' alterations, highest number first, then the posting.
+///
+/// `hold` is asked about each voucher that would move, lowest number first, and answers why
+/// something outside the books holds its number (an e-invoice record, a filed return), or `None`.
+/// The first voucher that stops the insertion is named in the refusal and nothing is changed.
+///
+/// A type that numbers by hand takes the insertion as an ordinary posting of the number `v`
+/// brings.
+///
+/// # Errors
+/// - [`EngineError::NotFound`] when `before` is not stored.
+/// - [`EngineError::Invalid`] when `v` is not of the type, series and date of `before`, or brings
+///   a number for an automatic type.
+/// - The errors of [`post_voucher_with_lock`].
+///
+/// `Unsupported` (the voucher named) when a voucher that must move cannot: it is in the locked
+/// period, `hold` stops it, its number is not written as the type writes it, or its type keeps
+/// its numbers.
+pub fn insert_voucher_with_lock(
+    v: Voucher,
+    before: VoucherId,
+    books: &Books,
+    lock: Option<Date>,
+    hold: &dyn Fn(&Voucher) -> Option<String>,
+) -> Result<Outcome<Vec<Event>>, EngineError> {
+    insert_voucher_with(v, before, books, lock, hold, None)
+}
+
+/// [`insert_voucher_with_lock`], with the numbers in use read from `numbers`, which must be built
+/// from and kept current with `books` ([`NumberIndex`]). The outcome is the same.
+///
+/// # Errors
+/// As [`insert_voucher_with_lock`].
+pub fn insert_voucher_indexed(
+    v: Voucher,
+    before: VoucherId,
+    books: &Books,
+    lock: Option<Date>,
+    hold: &dyn Fn(&Voucher) -> Option<String>,
+    numbers: &NumberIndex,
+) -> Result<Outcome<Vec<Event>>, EngineError> {
+    insert_voucher_with(v, before, books, lock, hold, Some(numbers))
+}
+
+fn insert_voucher_with(
+    v: Voucher,
+    before: VoucherId,
+    books: &Books,
+    lock: Option<Date>,
+    hold: &dyn Fn(&Voucher) -> Option<String>,
+    numbers: Option<&NumberIndex>,
+) -> Result<Outcome<Vec<Event>>, EngineError> {
+    const WHAT: &str = "inserting a voucher";
+    let at = books
+        .vouchers
+        .get(&before)
+        .ok_or_else(|| not_found(before))?;
+    if v.type_id != at.type_id || v.rare.series != at.rare.series || v.date != at.date {
+        return Err(invalid(
+            "voucher",
+            "an inserted voucher has the type, series and date of the voucher it goes before",
+        ));
+    }
+    check_dates(&[v.date], lock)?;
+    let vt = type_of(books, &v)?;
+    match vt.numbering.method {
+        NumberingMethod::Automatic
+        | NumberingMethod::AutomaticManualOverride
+        | NumberingMethod::MultiUserAuto => {}
+        NumberingMethod::Manual | NumberingMethod::None => {
+            return post_voucher_with(v, books, lock, numbers);
+        }
+    }
+    if v.number.is_some() {
+        return Err(invalid(
+            "number",
+            "an inserted voucher takes the number the insertion gives it; leave the number out",
+        ));
+    }
+    let renumbers =
+        vt.renumber == Renumbering::Renumber && vt.numbering.method == NumberingMethod::Automatic;
+    if renumbers && never_renumbered(vt, books) {
+        return Ok(Outcome::unsupported(
+            WHAT,
+            format!(
+                "'{}' vouchers keep their number, and voucher {} would have to move; set the \
+                 type to Retain Original Voucher No. or add the voucher after the last one",
+                vt.name,
+                named(at)
+            ),
+        ));
+    }
+    let plan = match crate::numbering::plan_insertion(at, vt, books, numbers)? {
+        Ok(plan) => plan,
+        Err(reason) => return Ok(Outcome::unsupported(WHAT, reason)),
+    };
+    for (was, _) in plan.moved.iter().rev() {
+        if let Some(reason) = insertion_stopper(was, lock, hold) {
+            return Ok(Outcome::unsupported(WHAT, reason));
+        }
+    }
+    post_inserted(v, plan, books, lock, numbers)
+}
+
+/// Posts the inserted voucher `v` under the number `plan` gives it, checked against the books as
+/// they will be once the moved vouchers have their new numbers; the moved vouchers' alterations
+/// come first.
+fn post_inserted(
+    v: Voucher,
+    plan: crate::numbering::InsertPlan,
+    books: &Books,
+    lock: Option<Date>,
+    numbers: Option<&NumberIndex>,
+) -> Result<Outcome<Vec<Event>>, EngineError> {
+    const WHAT: &str = "inserting a voucher";
+    let crate::numbering::InsertPlan { number, moved } = plan;
+    let mut new = v;
+    new.number = Some(number.into());
+    let mut moved_books = books.clone();
+    for (_, after) in &moved {
+        moved_books.vouchers.insert(after.id, after.clone());
+    }
+    let (target, index) = if moved.is_empty() {
+        (books, numbers)
+    } else {
+        (&moved_books, None)
+    };
+    let posted = match post_voucher_with(new, target, lock, index) {
+        Ok(outcome) => outcome,
+        Err(EngineError::Duplicate { what }) => {
+            return Ok(Outcome::unsupported(
+                WHAT,
+                format!("the new voucher repeats {what}; give its bills names of your own"),
+            ));
+        }
+        Err(other) => return Err(other),
+    };
+    match posted {
+        Outcome::Value(posting) => {
+            let mut events: Vec<Event> = moved
+                .into_iter()
+                .map(|(was, now)| Event::VoucherAltered {
+                    before: was,
+                    after: now,
+                })
+                .collect();
+            events.extend(posting);
+            Ok(Outcome::Value(events))
+        }
+        Outcome::Unsupported(u) => Ok(Outcome::Unsupported(u)),
+    }
 }
 
 /// The running figures of a voucher being entered (UX review F-23): the debit and credit totals

@@ -260,6 +260,102 @@ pub(crate) fn renumbered_on_delete(
         .collect()))
 }
 
+/// What inserting a voucher before another does to the numbers (round s102).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct InsertPlan {
+    /// The number the new voucher takes.
+    pub number: String,
+    /// The vouchers whose numbers move up by one, each as (before, after), the highest counter
+    /// first: applied in this order, each voucher moves to a number nobody holds.
+    pub moved: Vec<(Voucher, Voucher)>,
+}
+
+/// The number a voucher inserted before `at`, of type `vt`, takes, and the vouchers that move up
+/// (round s102); `Err(reason)` when they cannot be renumbered without guessing.
+///
+/// "Renumber Vouchers" "ensures that when you insert or delete a voucher, the existing voucher
+/// numbers are adjusted automatically"; the Day Book page's example: a sales voucher inserted
+/// between numbers 2 and 3 becomes number 3 and the old number 3 becomes 4
+/// (help.tallysolutions.com/use-voucher-numbering-methods/ and /day-book-tally/, read
+/// 2026-12-20). So an automatic type set to [`Renumbering::Renumber`] gives the new voucher the
+/// counter of `at`, and every voucher of `at`'s scope (type, series, numbering period) with that
+/// counter or a higher one, cancelled ones included, takes the counter one more. Under "Retain
+/// Original Voucher No." (and for the methods the page gives no renumbering for) the pages do not
+/// say which number an inserted voucher takes: it takes the next free number and no other number
+/// changes.
+///
+/// # Errors
+/// As [`next_number`] for the numbering period, the series and an over-long counter.
+pub(crate) fn plan_insertion(
+    at: &Voucher,
+    vt: &VoucherType,
+    books: &Books,
+    numbers: Option<&NumberIndex>,
+) -> Result<Result<InsertPlan, String>, EngineError> {
+    let cfg = &vt.numbering;
+    if !matches!(
+        (vt.renumber, cfg.method),
+        (Renumbering::Renumber, NumberingMethod::Automatic)
+    ) {
+        let number = next_number_with(vt, at.rare.series.as_deref(), at.date, books, numbers)?;
+        return Ok(Ok(InsertPlan {
+            number,
+            moved: Vec::new(),
+        }));
+    }
+    let written = |counter: u64| written_number(cfg, counter);
+    let label = at.number.as_deref().unwrap_or_default();
+    let Some(stand) = at
+        .number
+        .as_deref()
+        .map(|n| counter_of(n, &cfg.prefix, &cfg.suffix))
+        .transpose()?
+        .flatten()
+        .filter(|counter| written(*counter) == label)
+    else {
+        return Ok(Err(format!(
+            "'{label}' is not written as automatic numbering writes it, so where it sits in the \
+             sequence is not known; set the type to Retain Original Voucher No. to insert here"
+        )));
+    };
+    let key = period_key(cfg.restart, at.date, books)?;
+    let mut moved = Vec::new();
+    for v in books.vouchers.values() {
+        if !in_scope(v, vt, at.rare.series.as_deref(), key, books)? {
+            continue;
+        }
+        let Some(have) = v.number.as_deref() else {
+            continue;
+        };
+        let Some(counter) = counter_of(have, &cfg.prefix, &cfg.suffix)? else {
+            continue;
+        };
+        if counter < stand {
+            continue;
+        }
+        if written(counter) != have {
+            return Ok(Err(format!(
+                "'{have}' is not written as automatic numbering writes it, so it cannot be \
+                 renumbered; set the type to Retain Original Voucher No. to insert here"
+            )));
+        }
+        let up = counter
+            .checked_add(1)
+            .ok_or_else(|| invalid("number", "the counter cannot go higher"))?;
+        let mut after = v.clone();
+        after.number = Some(written(up).into());
+        moved.push((counter, v.clone(), after));
+    }
+    moved.sort_by_key(|(counter, _, _)| std::cmp::Reverse(*counter));
+    Ok(Ok(InsertPlan {
+        number: written(stand),
+        moved: moved
+            .into_iter()
+            .map(|(_, before, after)| (before, after))
+            .collect(),
+    }))
+}
+
 pub(crate) fn next_number_with(
     vt: &VoucherType,
     series: Option<&str>,
