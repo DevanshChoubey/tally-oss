@@ -248,7 +248,7 @@ fn the_three_kinds_of_sale_land_in_3_1_a_and_3_1_1_ii_and_the_returns_agree() {
 
     // the file has no layout for Table 14, so it is refused, saying why
     match api.gstr1_json(&gstin, november()).unwrap() {
-        Outcome::Unsupported(u) => assert!(u.reason.contains("operator"), "{}", u.reason),
+        Outcome::Unsupported(u) => assert!(u.reason.contains("Table 14"), "{}", u.reason),
         Outcome::Value(json) => panic!("expected Unsupported, got {json}"),
     }
 }
