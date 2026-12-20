@@ -149,6 +149,7 @@ fn api(name: &str, provider: Option<FixedAnswers>) -> Api {
         state: Some(StateCode::new(29).unwrap()),
         address: Address::default(),
         price_level: None,
+        uin: None,
     });
     committed(api.execute(Command::CreateLedger(supplier)));
     api.set_ai_tier(AiTier::Local).unwrap();

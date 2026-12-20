@@ -85,6 +85,9 @@ fn party(gstin: Option<&str>, state: Option<u8>) -> PartyDetails {
             country: "India".to_owned(),
         },
         price_level: None,
+    },
+    uin: None,
+  uin: None,
     }
 }
 

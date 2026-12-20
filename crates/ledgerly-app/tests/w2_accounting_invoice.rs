@@ -124,6 +124,7 @@ fn setup(name: &str) -> (Api, Books) {
             state: Some(state(27)),
             address: Address::default(),
             price_level: None,
+            uin: None,
         }),
         ..ledger("Sharma Traders", ReservedGroup::SundryDebtors)
     };

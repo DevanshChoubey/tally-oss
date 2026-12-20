@@ -102,6 +102,7 @@ fn ledgers(pin: bool) -> Vec<Ledger> {
                     ..Address::default()
                 },
                 price_level: None,
+                uin: None,
             }),
             ..plain(BUYER, "Ka Buyer", ReservedGroup::SundryDebtors)
         },

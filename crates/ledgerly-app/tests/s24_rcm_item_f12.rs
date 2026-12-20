@@ -111,6 +111,7 @@ fn setup(name: &str) -> (Api, Books) {
             state: Some(StateCode::new(27).unwrap()),
             address: Address::default(),
             price_level: None,
+            uin: None,
         }),
         ..ledger("Deccan Roadways", ReservedGroup::SundryCreditors)
     };

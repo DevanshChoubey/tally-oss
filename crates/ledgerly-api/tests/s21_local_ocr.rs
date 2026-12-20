@@ -150,6 +150,7 @@ fn books(name: &str) -> Api {
         state: Some(StateCode::new(29).unwrap()),
         address: Address::default(),
         price_level: None,
+        uin: None,
     });
     committed(api.execute(Command::CreateLedger(supplier)));
     api

@@ -187,6 +187,7 @@ fn fill(books: &mut Books) {
             country: "India".to_owned(),
         },
         price_level: None,
+        uin: None,
     });
     let mut kaveri = ledger(KAVERI, "Kaveri Packaging", debtors);
     kaveri.bill_wise = Some(BillWiseConfig {

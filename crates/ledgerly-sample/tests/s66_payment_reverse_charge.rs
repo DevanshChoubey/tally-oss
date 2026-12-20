@@ -113,6 +113,7 @@ fn with_gta_purchase(api: &mut Api) {
             state: Some(StateCode::new(27).unwrap()),
             address: Address::default(),
             price_level: None,
+            uin: None,
         }),
         ..plain(
             transporter,

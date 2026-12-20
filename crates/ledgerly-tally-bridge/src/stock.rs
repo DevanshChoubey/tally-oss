@@ -1158,6 +1158,7 @@ pub(crate) fn party_details(
                 country: extra_text(extra, "COUNTRYNAME").map_or_else(String::new, clean),
             },
             price_level: None,
+            uin: None,
         }),
         dropped,
     ))

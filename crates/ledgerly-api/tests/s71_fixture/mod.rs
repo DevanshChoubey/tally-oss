@@ -106,6 +106,7 @@ pub(crate) fn supplier(
             state: Some(state(29)),
             address,
             price_level: None,
+            uin: None,
         }),
         ..plain(id, name, ReservedGroup::SundryCreditors)
     }

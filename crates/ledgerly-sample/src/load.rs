@@ -342,6 +342,7 @@ fn ledger(l: &LedgerSeed, id: LedgerId) -> Result<Ledger, SampleError> {
                     country: "India".to_owned(),
                 },
                 price_level: None,
+                uin: None,
             })
         }
         (None, None) => None,

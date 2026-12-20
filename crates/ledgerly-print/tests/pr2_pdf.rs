@@ -146,6 +146,7 @@ fn party_ledger(registration: RegistrationType, gstin: Option<&str>, name: &str)
                 country: String::new(),
             },
             price_level: None,
+            uin: None,
         }),
         bank: None,
         tax: None,

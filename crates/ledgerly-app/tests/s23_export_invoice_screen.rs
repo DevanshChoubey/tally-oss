@@ -109,6 +109,7 @@ fn ledgers() -> Vec<Ledger> {
                 state: Some(state(29)),
                 address: Address::default(),
                 price_level: None,
+                uin: None,
             }),
             ..plain(BUYER, "Ka Buyer", ReservedGroup::SundryDebtors)
         },
@@ -124,6 +125,7 @@ fn ledgers() -> Vec<Ledger> {
                     ..Address::default()
                 },
                 price_level: None,
+                uin: None,
             }),
             ..plain(OVERSEAS, "Pacific Imports", ReservedGroup::SundryDebtors)
         },
@@ -135,6 +137,7 @@ fn ledgers() -> Vec<Ledger> {
                 state: Some(state(27)),
                 address: Address::default(),
                 price_level: None,
+                uin: None,
             }),
             ..plain(SEZ_UNIT, "Sez Unit", ReservedGroup::SundryDebtors)
         },

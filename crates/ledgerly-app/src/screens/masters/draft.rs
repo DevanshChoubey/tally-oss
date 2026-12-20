@@ -1019,6 +1019,7 @@ fn build_party(p: &PartyDraft) -> Result<PartyDetails, MasterError> {
         price_level: Some(p.price_level.trim())
             .filter(|l| !l.is_empty())
             .map(str::to_owned),
+        uin: None,
     })
 }
 

@@ -183,6 +183,7 @@ fn masters() -> Masters {
             state: Some(state(home)),
             address: Address::default(),
             price_level: None,
+            uin: None,
         });
         m.ledgers.insert(id, l);
     }

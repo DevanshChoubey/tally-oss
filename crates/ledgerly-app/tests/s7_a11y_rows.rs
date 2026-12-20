@@ -110,6 +110,7 @@ fn books() -> Books {
         state: None,
         address: Address::default(),
         price_level: None,
+        uin: None,
     });
     let mut billwise = ledger(BILLWISE, "Kaveri Packaging", &[]);
     billwise.bill_wise = Some(BillWiseConfig {
