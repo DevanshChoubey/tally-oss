@@ -48,7 +48,7 @@ fn company(dir: &tempfile::TempDir) -> Api {
     .unwrap()
 }
 
-/// A receipt screen of 21 Nov 2026 with 11,800.00 on an Advance reference when `advance`.
+/// A receipt screen of 21 Nov 2026 with 11,800.00 on an Advance reference when `advance`, else On Account.
 fn receipt(books: &Books, advance: bool) -> VoucherEntryScreen {
     let type_id = books
         .masters
@@ -78,15 +78,19 @@ fn receipt(books: &Books, advance: bool) -> VoucherEntryScreen {
     party_row.ledger = Some(LedgerRef::Chosen(party.id));
     party_row.ledger_text.clone_from(&party.name);
     "11800".clone_into(&mut party_row.amount_text);
-    if advance {
-        party_row.refs = vec![RefDraft {
-            kind_text: "Advance".to_owned(),
-            name: "ADV-1".to_owned(),
-            amount_text: "11800".to_owned(),
-            due_text: String::new(),
-        }];
-        party_row.bills_done = true;
-    }
+    // A bill-wise party asks how the credit is settled: an advance, or On Account (no name).
+    let (kind, name) = if advance {
+        ("Advance", "ADV-1")
+    } else {
+        ("On Account", "")
+    };
+    party_row.refs = vec![RefDraft {
+        kind_text: kind.to_owned(),
+        name: name.to_owned(),
+        amount_text: "11800".to_owned(),
+        due_text: String::new(),
+    }];
+    party_row.bills_done = true;
     s.draft_mut().rows = vec![bank_row, party_row];
     "NEFT".clone_into(&mut s.draft_mut().mode_text);
     s
