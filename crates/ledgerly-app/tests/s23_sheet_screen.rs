@@ -322,3 +322,112 @@ fn the_preview_lists_ready_rows_and_exceptions_in_sheet_order() {
         ]
     );
 }
+
+fn app_of(path: &Path) -> AppCtx {
+    AppCtx {
+        api: Some(ledgerly_app::worker::ApiWorker::spawn(Api::open(path).unwrap()).unwrap()),
+        company_file: Some(path.to_owned()),
+        ..AppCtx::default()
+    }
+}
+
+/// Round s80: the Ledgers mapping lists the five GST fields after the first five.
+#[test]
+fn the_ledgers_mapping_lists_the_gst_fields() {
+    let mut s = SheetImportScreen::default();
+    s.fill(SheetKind::Masters, "", "", &[]);
+    // derived: the first five are the ledgers' fields from before; the five after are the GST
+    // details a ledger row may carry (the mock's `ca.sheet-ledger-gst`).
+    assert_eq!(
+        s.field_labels(),
+        [
+            "Name",
+            "Group",
+            "Opening balance",
+            "Dr or Cr",
+            "Bill by bill",
+            "Taxability",
+            "Rate",
+            "HSN/SAC",
+            "Nature of transaction",
+            "Reverse charge"
+        ]
+    );
+}
+
+/// A GST column with no Taxability column is refused naming Taxability, and nothing is saved.
+#[test]
+fn a_gst_column_without_taxability_is_refused_naming_it() {
+    let files = tempfile::tempdir().unwrap();
+    let path = books(files.path());
+    let mut app = app_of(&path);
+    let mut screen = SheetImportScreen::default();
+    settle(&mut screen, &mut app);
+    screen.fill(
+        SheetKind::Masters,
+        "Sales ledgers",
+        "",
+        &["Name", "Group", "", "", "", "", "Rate"],
+    );
+    screen.start(SheetJob::Save, &app);
+    settle(&mut screen, &mut app);
+    // derived: the message is "{field} needs a column." with the field Taxability.
+    assert_eq!(screen.error(), Some("Taxability needs a column."));
+    assert_eq!(screen.template_names(), Vec::<String>::new());
+}
+
+/// A template with GST columns is saved, loaded into an empty form, saved again, and still has
+/// its GST column: the preview of a sheet without that column names it.
+#[test]
+fn a_template_with_gst_columns_survives_load_and_save() {
+    let files = tempfile::tempdir().unwrap();
+    let path = books(files.path());
+    let mut app = app_of(&path);
+    let mut first = SheetImportScreen::default();
+    settle(&mut first, &mut app);
+    first.fill(
+        SheetKind::Masters,
+        "Sales ledgers",
+        "",
+        &[
+            "Name",
+            "Group",
+            "",
+            "",
+            "",
+            "Tax status",
+            "Rate",
+            "HSN",
+            "Nature",
+            "RCM",
+        ],
+    );
+    first.start(SheetJob::Save, &app);
+    settle(&mut first, &mut app);
+    assert_eq!(first.error(), None);
+
+    // A second screen loads it and saves it again without touching a field.
+    let mut second = SheetImportScreen::default();
+    settle(&mut second, &mut app);
+    assert_eq!(second.template_names(), ["Sales ledgers"]);
+    second.start(SheetJob::Save, &app);
+    settle(&mut second, &mut app);
+    assert_eq!(second.error(), None);
+
+    // A third screen loads the saved copy; a sheet with no "Tax status" header is refused by
+    // name, which it would not be had the column been lost.
+    let sheet = files.path().join("no-tax.csv");
+    std::fs::write(&sheet, "Name,Group\nA,Sales Accounts\n").unwrap();
+    let mut third = SheetImportScreen::default();
+    settle(&mut third, &mut app);
+    third.fill(
+        SheetKind::Masters,
+        "Sales ledgers",
+        sheet.to_str().unwrap(),
+        &[],
+    );
+    third.start(SheetJob::Preview, &app);
+    settle(&mut third, &mut app);
+    let error = third.error().unwrap_or_default().to_owned();
+    assert!(error.contains("Tax status"), "{error}");
+}

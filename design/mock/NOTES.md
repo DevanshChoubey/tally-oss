@@ -100,3 +100,11 @@ A context strip at the bottom always shows the keys for the current screen.
   reader announcements for recomputed totals. Check focus order inside the assistant panel.
 - **Layout:** the side nav may be unnecessary for keyboard users. Consider collapsing it to a rail by
   default. Test at 1366x768, the most common accountant laptop resolution.
+
+## Round s80: ledger GST columns in the spreadsheet import
+
+State `ca.sheet-ledger-gst` (in `mock-v2/index.html` and `states.json`): the Ledgers mapping lists
+Taxability, Rate, HSN/SAC, Nature of transaction and Reverse charge after Bill by bill, all
+optional; a taxable row with no rate is listed as an exception, and a filled GST column with no
+Taxability column is refused with "Taxability needs a column." The export state's left-out list now
+names what the import cannot read back (an item in batches, a ledger that is not taxable at a rate).

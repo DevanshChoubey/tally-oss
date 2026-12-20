@@ -4328,3 +4328,4 @@ name = "हिन्दी"
 "voucher.rcm.pick_debit" = "{head}: डेबिट लेजर (इनपुट क्रेडिट)"  # unsourced
 "voucher.rcm.pick_credit" = "{head}: क्रेडिट लेजर (देयता)"  # unsourced
 "voucher.rcm.pick_reset" = "लेजर फिर से चुनें"  # unsourced
+"s80.lit.hsn_sac" = "HSN/SAC"  # unsourced: the code names are kept as the product writes them

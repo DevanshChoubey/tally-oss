@@ -3913,6 +3913,13 @@
    "description": "The new vault password, typed twice; the recovery key still opens the file."
   },
   {
+   "id": "ca.sheet-ledger-gst",
+   "kind": "validation-error",
+   "hash": "screen=ca&state=sheet-ledger-gst",
+   "title": "Import ledgers with their GST details",
+   "description": "A ledgers mapping with Taxability, Rate, HSN/SAC, Nature of transaction and Reverse charge columns; a taxable row with no rate is listed as an exception."
+  },
+  {
    "id": "ca.sheet-stock-items",
    "kind": "happy",
    "hash": "screen=ca&state=sheet-stock-items",

@@ -28,8 +28,8 @@
 
 use egui::{Key, Modifiers, RichText};
 use ledgerly_api::{
-    GroupColumns, InventoryColumns, MappingTemplate, MasterColumns, SheetColumn, SheetMapping,
-    SheetPlan, StockItemColumns, VoucherColumns, XmlExportSummary,
+    GroupColumns, InventoryColumns, LedgerGstColumns, MappingTemplate, MasterColumns, SheetColumn,
+    SheetMapping, SheetPlan, StockItemColumns, VoucherColumns, XmlExportSummary,
 };
 use ledgerly_core::Outcome;
 
@@ -331,13 +331,21 @@ const VOUCHER_FIELDS: [(&str, bool); 13] = [
 ];
 
 /// The fields of a masters (ledger) mapping.
-const MASTER_FIELDS: [(&str, bool); 5] = [
+const MASTER_FIELDS: [(&str, bool); 10] = [
     ("Name", true),
     ("Group", true),
     ("Opening balance", false),
     ("Dr or Cr", false),
     ("Bill by bill", false),
+    ("Taxability", false),
+    ("Rate", false),
+    ("HSN/SAC", false),
+    ("Nature of transaction", false),
+    ("Reverse charge", false),
 ];
+
+/// Where the GST fields start in [`MASTER_FIELDS`]; Taxability is the first.
+const MASTER_GST_AT: usize = 5;
 
 /// The fields of a groups mapping.
 const GROUP_FIELDS: [(&str, bool); 2] = [("Name", true), ("Under", true)];
@@ -753,7 +761,7 @@ impl SheetImportScreen {
                 opening: at(2),
                 opening_side: at(3),
                 bill_wise: at(4),
-                gst: None,
+                gst: self.masters_gst()?,
             }),
             SheetKind::Groups => SheetMapping::Groups(GroupColumns {
                 name: need(0)?,
@@ -789,6 +797,37 @@ impl SheetImportScreen {
         })
     }
 
+    /// The GST columns of a masters mapping: none when all five are blank, and a refusal naming
+    /// Taxability when any other is filled without it (a row's details need their taxability).
+    fn masters_gst(&self) -> Result<Option<LedgerGstColumns>, String> {
+        let at = |i: usize| {
+            self.columns
+                .get(MASTER_GST_AT.saturating_add(i))
+                .and_then(|t| column(t))
+        };
+        let (rate, hsn, nature, reverse_charge) = (at(1), at(2), at(3), at(4));
+        match at(0) {
+            Some(taxability) => Ok(Some(LedgerGstColumns {
+                taxability,
+                rate,
+                hsn,
+                nature,
+                reverse_charge,
+            })),
+            None if rate.is_some()
+                || hsn.is_some()
+                || nature.is_some()
+                || reverse_charge.is_some() =>
+            {
+                Err(i18n::tf(
+                    "s23.ca.needs_column",
+                    &[("field", &i18n::lit("Taxability"))],
+                ))
+            }
+            None => Ok(None),
+        }
+    }
+
     /// Puts a saved template into the form.
     fn load_template(&mut self, template: &MappingTemplate) {
         self.template.clone_from(&template.name);
@@ -821,6 +860,11 @@ impl SheetImportScreen {
                     c.opening.as_ref(),
                     c.opening_side.as_ref(),
                     c.bill_wise.as_ref(),
+                    c.gst.as_ref().map(|g| &g.taxability),
+                    c.gst.as_ref().and_then(|g| g.rate.as_ref()),
+                    c.gst.as_ref().and_then(|g| g.hsn.as_ref()),
+                    c.gst.as_ref().and_then(|g| g.nature.as_ref()),
+                    c.gst.as_ref().and_then(|g| g.reverse_charge.as_ref()),
                 ],
             ),
             SheetMapping::Groups(c) => (SheetKind::Groups, vec![Some(&c.name), Some(&c.under)]),

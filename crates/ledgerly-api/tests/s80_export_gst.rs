@@ -139,21 +139,19 @@ fn entry(from: time::Date, taxability: Taxability, pct: Option<Rate>) -> GstHist
     }
 }
 
-fn company_a(dir: &std::path::Path) -> Api {
-    let mut a = ok(Api::create_company(
-        &dir.join("a.ledgerly"),
-        &company(),
-        clock(),
-    ));
+/// The three ledgers: two taxable ones and an exempt one.
+fn ledger_commands() -> Vec<Command> {
     let sales = ReservedGroup::SalesAccounts;
-    let cmds = vec![
+    let taxable = |rate_text, hsn, nature, rc| {
+        classification(Taxability::Taxable, rate(rate_text), hsn, nature, rc)
+    };
+    vec![
         Command::CreateLedger(ledger(
             100,
             "Export Sales",
             sales,
-            Some(classification(
-                Taxability::Taxable,
-                rate("18"),
+            Some(taxable(
+                "18",
                 Some("9983"),
                 Some(NatureOfTransaction::ExportsLutBond),
                 false,
@@ -163,13 +161,7 @@ fn company_a(dir: &std::path::Path) -> Api {
             101,
             "Hire Charges",
             ReservedGroup::IndirectExpenses,
-            Some(classification(
-                Taxability::Taxable,
-                rate("12.5"),
-                None,
-                None,
-                true,
-            )),
+            Some(taxable("12.5", None, None, true)),
         )),
         Command::CreateLedger(ledger(
             102,
@@ -183,6 +175,12 @@ fn company_a(dir: &std::path::Path) -> Api {
                 false,
             )),
         )),
+    ]
+}
+
+/// The unit and the stock group the items use.
+fn unit_and_group_commands() -> Vec<Command> {
+    vec![
         Command::CreateUnit(Unit {
             id: UnitId(1),
             symbol: "pcs".to_owned(),
@@ -199,10 +197,12 @@ fn company_a(dir: &std::path::Path) -> Api {
             ineligible_itc: None,
             tally: None,
         }),
-    ];
-    for c in cmds {
-        ok(a.execute(c));
-    }
+    ]
+}
+
+/// Widget (two dated rates, HSN, mark, alias, opening), Chemical (an exemption begins) and
+/// Batchy (kept in batches).
+fn item_commands() -> Vec<Command> {
     let mut widget = item(
         1,
         "Widget",
@@ -230,8 +230,24 @@ fn company_a(dir: &std::path::Path) -> Api {
     );
     let mut batchy = item(3, "Batchy", Vec::new());
     batchy.batches_enabled = true;
-    for i in [widget, chem, batchy] {
-        ok(a.execute(Command::CreateStockItem(i)));
+    [widget, chem, batchy]
+        .into_iter()
+        .map(Command::CreateStockItem)
+        .collect()
+}
+
+fn company_a(dir: &std::path::Path) -> Api {
+    let mut a = ok(Api::create_company(
+        &dir.join("a.ledgerly"),
+        &company(),
+        clock(),
+    ));
+    let all = ledger_commands()
+        .into_iter()
+        .chain(unit_and_group_commands())
+        .chain(item_commands());
+    for c in all {
+        ok(a.execute(c));
     }
     a
 }

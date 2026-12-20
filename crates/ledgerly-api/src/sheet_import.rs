@@ -816,6 +816,82 @@ fn ledger_by_name<'a>(books: &'a Books, name: &str) -> Option<&'a Ledger> {
     books.masters.ledgers.values().find(|l| l.name == name)
 }
 
+/// The resolved columns of a masters sheet.
+struct MasterCols {
+    name: usize,
+    group: usize,
+    opening: Option<usize>,
+    side: Option<usize>,
+    bill: Option<usize>,
+    gst: Option<GstCols>,
+}
+
+/// The ledger one row of a masters sheet gives, or why the row is not imported.
+fn ledger_of_row(
+    row: &[Cell],
+    cols: &MasterCols,
+    books: &Books,
+    seen: &[String],
+) -> Result<Ledger, String> {
+    let name = cell(row, cols.name);
+    if name.is_empty() {
+        return Err("the Name cell is blank".to_owned());
+    }
+    if ledger_by_name(books, &name).is_some() || seen.contains(&name) {
+        return Err(format!(
+            "a ledger '{name}' already exists; it is not altered"
+        ));
+    }
+    let group_name = cell(row, cols.group);
+    let group = books
+        .masters
+        .groups
+        .values()
+        .find(|g| g.name == group_name)
+        .ok_or_else(|| {
+            format!("there is no group '{group_name}'; create it first, then import again")
+        })?;
+    let amount_text = opt_cell(row, cols.opening);
+    let amount = if amount_text.is_empty() {
+        Paise::ZERO
+    } else {
+        parse_amount(&amount_text)?
+    };
+    let side_text = opt_cell(row, cols.side);
+    let side = if amount == Paise::ZERO && side_text.is_empty() {
+        DrCr::Dr
+    } else if side_text.is_empty() {
+        return Err("the opening balance has no Dr or Cr".to_owned());
+    } else {
+        parse_side(&side_text)?
+    };
+    let bill_wise = parse_yes_no(&opt_cell(row, cols.bill))?;
+    let gst = cols
+        .gst
+        .as_ref()
+        .map(|g| ledger_gst(row, g))
+        .transpose()?
+        .flatten();
+    Ok(Ledger {
+        ineligible_itc: None,
+        id: LedgerId(0),
+        name,
+        aliases: Vec::new(),
+        group: Some(group.id),
+        opening: SignedAmount { amount, side },
+        bill_wise: bill_wise.then_some(BillWiseConfig {
+            default_credit_days: None,
+        }),
+        cost_centres_applicable: false,
+        party: None,
+        bank: None,
+        tax: None,
+        gst,
+        reserved: None,
+        tally: None,
+    })
+}
+
 fn plan_masters(
     path: &Path,
     rows: &Rows,
@@ -824,12 +900,14 @@ fn plan_masters(
     books: &Books,
 ) -> Result<SheetPlan, ApiError> {
     let header = rows.get(header_at).map_or(&[][..], Vec::as_slice);
-    let name_col = resolve(path, header, &c.name)?;
-    let group_col = resolve(path, header, &c.group)?;
-    let opening_col = resolve_opt(path, header, c.opening.as_ref())?;
-    let side_col = resolve_opt(path, header, c.opening_side.as_ref())?;
-    let bill_col = resolve_opt(path, header, c.bill_wise.as_ref())?;
-    let gst_cols = resolve_gst(path, header, c.gst.as_ref())?;
+    let cols = MasterCols {
+        name: resolve(path, header, &c.name)?,
+        group: resolve(path, header, &c.group)?,
+        opening: resolve_opt(path, header, c.opening.as_ref())?,
+        side: resolve_opt(path, header, c.opening_side.as_ref())?,
+        bill: resolve_opt(path, header, c.bill_wise.as_ref())?,
+        gst: resolve_gst(path, header, c.gst.as_ref())?,
+    };
     let mut plan = SheetPlan::default();
     let mut seen: Vec<String> = Vec::new();
     for (n, row) in rows.iter().enumerate().skip(header_at.saturating_add(1)) {
@@ -837,65 +915,7 @@ fn plan_masters(
             continue;
         }
         let at = row_no(n);
-        let result = (|| -> Result<Ledger, String> {
-            let name = cell(row, name_col);
-            if name.is_empty() {
-                return Err("the Name cell is blank".to_owned());
-            }
-            if ledger_by_name(books, &name).is_some() || seen.contains(&name) {
-                return Err(format!(
-                    "a ledger '{name}' already exists; it is not altered"
-                ));
-            }
-            let group_name = cell(row, group_col);
-            let group = books
-                .masters
-                .groups
-                .values()
-                .find(|g| g.name == group_name)
-                .ok_or_else(|| {
-                    format!("there is no group '{group_name}'; create it first, then import again")
-                })?;
-            let amount_text = opt_cell(row, opening_col);
-            let amount = if amount_text.is_empty() {
-                Paise::ZERO
-            } else {
-                parse_amount(&amount_text)?
-            };
-            let side_text = opt_cell(row, side_col);
-            let side = if amount == Paise::ZERO && side_text.is_empty() {
-                DrCr::Dr
-            } else if side_text.is_empty() {
-                return Err("the opening balance has no Dr or Cr".to_owned());
-            } else {
-                parse_side(&side_text)?
-            };
-            let bill_wise = parse_yes_no(&opt_cell(row, bill_col))?;
-            let gst = gst_cols
-                .as_ref()
-                .map(|g| ledger_gst(row, g))
-                .transpose()?
-                .flatten();
-            Ok(Ledger {
-                ineligible_itc: None,
-                id: LedgerId(0),
-                name,
-                aliases: Vec::new(),
-                group: Some(group.id),
-                opening: SignedAmount { amount, side },
-                bill_wise: bill_wise.then_some(BillWiseConfig {
-                    default_credit_days: None,
-                }),
-                cost_centres_applicable: false,
-                party: None,
-                bank: None,
-                tax: None,
-                gst,
-                reserved: None,
-                tally: None,
-            })
-        })();
-        match result {
+        match ledger_of_row(row, &cols, books, &seen) {
             Ok(l) => {
                 seen.push(l.name.clone());
                 plan.ledgers.push((at, l));
@@ -1002,8 +1022,8 @@ fn ledger_gst(row: &[Cell], c: &GstCols) -> Result<Option<GstClassification>, St
             return Err("a taxable row needs its rate; it is not guessed".to_owned());
         }
         (Taxability::Taxable, false) => Some(parse_percent(&rate_text)?),
-        (_, true) => None,
-        (_, false) => {
+        (Taxability::Exempt | Taxability::NilRated | Taxability::NonGst, true) => None,
+        (Taxability::Exempt | Taxability::NilRated | Taxability::NonGst, false) => {
             return Err(format!(
                 "a rate '{rate_text}' is given for a row that is not taxable"
             ));
