@@ -1017,7 +1017,7 @@ impl ItemInvoiceScreen {
             .received_in
             .and_then(|l| masters.ledgers.get(&l))
             .map(|l| l.name.clone());
-        let kind = self.draft.kind;
+        let kind = self.draft.caption_kind();
         // A company without GST has no place of supply, party GSTIN or e-invoice (round s27).
         let gst = self.draft.gst_enabled;
         let mode = self.draft.mode;
@@ -1349,7 +1349,7 @@ impl ItemInvoiceScreen {
             .received_in
             .and_then(|l| masters.ledgers.get(&l))
             .map(|l| l.name.clone());
-        let kind = self.draft.kind;
+        let kind = self.draft.caption_kind();
         // A company without GST has no place of supply and no GSTIN to show (round s27).
         let gst = self.draft.gst_enabled;
         let purchase = match kind {
@@ -2240,7 +2240,7 @@ impl ItemInvoiceScreen {
             .and_then(|d| d.state);
         let heads: Vec<&str> = block.heads.iter().map(|h| h.head.as_str()).collect();
         place_note_parts(
-            self.draft.kind,
+            self.draft.caption_kind(),
             &heads,
             place,
             self.home_state,
@@ -2808,6 +2808,7 @@ impl ItemInvoiceScreen {
                     self.draw_order(ui, masters);
                     self.draw_price_level(ui, masters);
                     self.draw_ecommerce(ui, masters);
+                    self.draw_customer_debit(ui);
                     self.draw_tax_ledgers(ui, masters);
                     self.draw_lines(ui, base, masters, &mut cx);
                     if self.more_open {
@@ -3046,6 +3047,9 @@ impl Screen for ItemInvoiceScreen {
                 PLAIN_AS_VOUCHER_SUBTITLE
             }),
             (Some(_), InvoiceMode::Item) => match self.draft.kind {
+                InvoiceKind::DebitNote if self.draft.customer_debit() => {
+                    tr.t("invoice.customer_debit.subtitle")
+                }
                 InvoiceKind::DebitNote => tr.lit(DEBIT_NOTE_SUBTITLE),
                 InvoiceKind::CreditNote | InvoiceKind::Sales | InvoiceKind::Purchase => {
                     tr.lit(CREDIT_NOTE_SUBTITLE)

@@ -884,6 +884,10 @@ body.reduce-motion .skel{animation:none;background-image:none}
  {"id": "credit-note.default", "kind": "happy", "hash": "screen=credit-note&state=default", "title": "Credit note against SI/0412", "description": "Sales return of 10 sets of brass nozzles to Shree Ganesh Traders: CGST and SGST reversed, reference to the invoice kept."},
  {"id": "credit-note.validation-error", "kind": "validation-error", "hash": "screen=credit-note&state=validation-error", "title": "Credit note, quantity missing", "description": "A line with an item and no quantity: the note cannot be saved, the line says so and the tax stays empty (—)."},
  {"id": "debit-note.default", "kind": "happy", "hash": "screen=debit-note&state=default", "title": "Debit note against RP/5398", "description": "Purchase return to Rupa Polymers: 2 coils of HDPE pipe at the bill's rate, IGST 18% computed by the engine, note number DN/0001."},
+ {"id": "debit-note.customer", "kind": "happy", "hash": "screen=debit-note&state=customer", "title": "Debit note raised on a customer's invoice", "description": "Alt+U on a debit note says it is raised on a customer's invoice (CGST Act s.34(3)): a price rise on SI/0412 of 14 Nov 2026, entered as an amount with no quantity and no rate. The customer is debited 1,180.00, the sales ledger credited 1,000.00 and CGST and SGST 90.00 each."},
+ {"id": "debit-note.customer-print", "kind": "happy", "hash": "screen=debit-note&state=customer-print", "title": "Debit note on a customer, print preview", "description": "The page is headed Debit Note and shows the number and date, the customer, the number and date of the invoice it corrects, the value and the tax debited (CGST Rule 53(1A))."},
+ {"id": "gst.gstr1-customer-debit", "kind": "happy", "hash": "screen=gst&state=gstr1-customer-debit", "title": "GSTR-1, a debit note on a customer", "description": "Table 9B lists the note by the customer's GSTIN with note type Debit, in the month of the note, not the month of the invoice. Table 12 says it is short of what the return needs, and Table 13 counts it as a debit note."},
+ {"id": "hi.debit-note.customer", "kind": "happy", "hash": "screen=debit-note&state=customer&lang=hi", "title": "Debit note on a customer, Hindi", "description": "The row Alt+U sets, in Hindi."},
  {"id": "debit-note.validation-error", "kind": "validation-error", "hash": "screen=debit-note&state=validation-error", "title": "Debit note, quantity missing", "description": "A line with an item and no quantity: the note cannot be saved, the line says so and the tax stays empty (—)."},
  {"id": "journal.default", "kind": "happy", "hash": "screen=journal&state=default", "title": "Journal, reclassify freight", "description": "JV/0033 moves freight paid from Purchases to Freight inward: debits and credits both 1,840.00."},
  {"id": "journal.save-ask", "kind": "happy", "hash": "screen=journal&state=save-ask", "title": "Journal, Save? after the narration", "description": "Enter on the narration asks Save? first: Enter again saves, Esc keeps editing with the keyboard in the narration. Ctrl+A saves at once."},
@@ -4422,6 +4426,20 @@ function gstr3bJournal(st){
     <tr><td class="ind1">Reverse charge, 4(A)(3) ${prov('books','purchase vouchers')}</td><td></td>${z}</tr>
     ${rows}</tbody></table>
     <p class="meta" style="padding:6px 16px">4(B)(2) holds the credit you reversed by journal; 4(A)(5) and 4(D)(1) hold the credit you reclaimed by journal. Interest under s.50 (table 5.1) is not worked out.</p></div>`}
+/* Round s105: DN/0001 of 21-11-2026 raised on SI/0412 of 14-11-2026 (CGST Act s.34(3), (4): declared in the return of the month
+   the note is issued). 9B lists it as a debit note: taxable 1,000.00, CGST 90.00, SGST 90.00. GSTN's GSTR-1 manual gives the note
+   type Debit or Credit (read 2026-12-20). The same figures are in GSTR-3B 3.1(a) for November. Table 12 has no source for a debit
+   note, so the row says what is missing. Table 13 counts the note by its own series. */
+function gstCustomerDebit(){
+ const c=(a,b,d)=>`<td class="num">${inr(a)}</td><td class="num">${inr(b)}</td><td class="num">${inr(d)}</td>`;
+ return `<div class="grid g-main"><div class="card"><table class="t"><thead><tr><th>Table</th><th>Note</th><th class="num">Taxable</th><th class="num">IGST</th><th class="num">CGST</th><th class="num">SGST</th></tr></thead><tbody>
+    <tr class="sub"><td colspan="6">9B Credit and debit notes, registered ${prov('books','debit note vouchers')}</td></tr>
+    <tr><td class="ind1">${LED.sgt.gstin} ${esc(LED.sgt.name)}</td><td>Debit DN/0001, 21-11-2026, on SI/0412</td><td class="num">${inr(R(1000))}</td>${c(0,R(90),R(90))}</tr>
+    <tr class="sub"><td colspan="6">12 HSN summary ${prov('eng','engine')}</td></tr>
+    <tr><td class="ind1" colspan="6">Needs correction: DN/0001 is a price rise with no quantity, and no source read gives how the HSN table counts it. Nothing is guessed.</td></tr>
+    <tr class="sub"><td colspan="6">13 Documents issued ${prov('books','debit note vouchers')}</td></tr>
+    <tr><td class="ind1">Debit note</td><td>DN/0001 to DN/0001</td><td class="num">1 issued</td><td></td><td></td><td></td></tr></tbody></table>
+    <p class="meta" style="padding:6px 16px">The note is in November's return. October's return, which holds SI/0412, is unchanged. GSTR-3B 3.1(a) for November takes the same figures.</p></div></div>`}
 function gstEcommerce(st){
  const c=(a,b,d)=>`<td class="num">${inr(a)}</td><td class="num">${inr(b)}</td><td class="num">${inr(d)}</td>`;
  /* Worked by hand (company in Maharashtra, 18%): a section 52 sale of 10,000.00 within the State (CGST 900.00, SGST 900.00); a section 9(5) service of 8,000.00 to another State (IGST 1,440.00); an ordinary sale of 5,000.00 to another State (IGST 900.00). */
@@ -4580,6 +4598,7 @@ SCREENS.gst={title:'GST returns',default:'gstr1',
     <div>${uinSt?uinRows(g):''}${st==='gstr1-correction'?`<div class="card pad"><h2>${ic('alert')} ${esc(short.name.replace(/^12 /,''))} needs correction</h2>${short.needs.map(n=>`<p>${esc(n.item.name)} has no HSN code. It is used on ${n.v.id} (${fmtDate(n.v.date)}).</p>`).join('')}
       <p class="t2">The HSN table cannot be complete without it, so the export marks this section as held back. Nothing is guessed.</p><div class="actions" style="margin-top:10px"><button class="btn primary" data-go="${hashFor('masters','items')}">Fix the item master ${kb('Enter')}</button></div></div>`
      :`<div class="card pad"><h2>What happens next</h2><ul class="t2" style="padding-left:18px;margin:0;display:grid;gap:6px"><li>Fix anything marked Needs correction or Mismatch.</li><li>${kb('Ctrl+E')} exports the JSON for the portal's offline tool.</li><li>Upload and file on the GST portal yourself. Ledgerly v1 does not file.</li><li>Mark the month filed here; that locks the period's GST data.</li></ul></div>`}</div></div>`;}
+  if(st==='gstr1-customer-debit')return head+gstCustomerDebit();
   if(st==='gstr1-ecommerce'||st==='gstr3b-ecommerce')return head+gstEcommerce(st);
   if(st.startsWith('gstr3b-payment'))return head+gstr3bPayment(st);
   if(st.startsWith('gstr3b-rule37'))return head+gstr3bRule37(st);
@@ -4670,8 +4689,8 @@ SCREENS.gst={title:'GST returns',default:'gstr1',
   return listKeys(st.startsWith('gstr1')?'#g1':'#rc',k)},
  cmd(c){if(c==='export')toast('Exported JSON for the offline tool (mock).');if(c==='period')toast('Alt+F2 picks the return period.');
   if(c.startsWith('ims-')){const r=selRow('#rc');if(r){IMS_ACT[r.dataset.row]={A:'Accept',R:'Reject',P:'Pending'}[c[4]];render()}}},
- back(st){if(st==='gstr1-ecommerce')return hashFor('gst','gstr1');if(st==='gstr3b-ecommerce')return hashFor('gst','gstr3b');if(st==='rule42-marks')return hashFor('gst','rule42-month');if(st.startsWith('rule42'))return hashFor('gst','gstr3b');if(st==='gstr3b-payment-answers'||st==='gstr3b-payment-capped'||st==='gstr3b-payment-refused'||st.startsWith('gstr3b-rule37')||st==='gstr3b-d2'||st.startsWith('gstr3b-journal'))return hashFor('gst','gstr3b');return st==='recon-explain-asking'?hashFor('gst','recon'):st==='recon-explain'||st==='gstr1-correction'?hashFor('gst',st==='recon-explain'?'recon':'gstr1'):hashFor('home')},
- keys(st){if(st==='gstr1-ecommerce'||st==='gstr3b-ecommerce')return [['','GST returns'],['1 2 3','Tabs'],['Esc','Back']];if(st==='rule42-marks')return [['Ctrl+A','Keep'],['Esc','Cancel']];if(st==='rule42-year'||st==='rule42-year-less'||st==='rule42-year-open')return [['','Rule 42'],['Y','Month'],['Ctrl+E','Export text'],['Esc','Back']];if(st.startsWith('rule42'))return [['','Rule 42'],['Y','Year'],['E','Mark credit'],['Ctrl+E','Export text'],['Esc','Back']];if(st==='unpaid-bills-no-filing')return [['','Unpaid bills'],['M','Monthly'],['Q','Quarterly'],['Esc','Back']];if(st==='unpaid-bills'||st==='unpaid-bills-due'||st==='unpaid-bills-reavailed')return [['','Unpaid bills'],['Esc','Back']];if(st==='gstr3b-payment-answers')return [['','Payment answers'],['Tab','Next field'],['Ctrl+A','Save'],['Esc','Cancel']];if(st==='gstr3b-payment-capped'||st==='gstr3b-payment-refused')return [['','GST returns'],['1 2 3','Tabs'],['Alt+Y','Payment answers'],['Esc','Back']];if(st.startsWith('gstr3b-rule37'))return [['','GST returns'],['1 2 3','Tabs'],['Alt+U','Unpaid bills'],['Esc','Back']];if(st==='gstr3b-d2'||st.startsWith('gstr3b-journal'))return [['','GST returns'],['1 2 3','Tabs'],['Esc','Back']];if(st==='gstr3b')return [['','GST returns'],['1 2 3','Tabs'],['Alt+U','Unpaid bills'],['Alt+R','Rule 42'],['Alt+Y','Payment answers'],['Esc','Back']];if(st==='cmp08-no-category')return [['','CMP-08'],['1 2 3 4','Category'],['Enter','Record'],['Esc','Back']];if(st==='cmp08')return [['','CMP-08'],['Alt+F2','Quarter'],['Ctrl+E','Export text'],['Esc','Back']];return st==='recon-explain-asking'?[['','Explaining'],['Esc','Stop']]:st==='recon-explain'?[['','Explanation'],['Ctrl+A','Accept'],['Alt+D','Reject'],['Esc','Back']]:st.startsWith('recon')?[['','2B and IMS'],['J / K','Move'],['A','Accept'],['R','Reject'],['P','Pending'],['Y','Take suggestion'],['X','Explain'],['Esc','Back']]:[['','GST returns'],['1 2 3','Tabs'],['J / K','Move'],['Enter','Open'],['Ctrl+E','Export JSON'],['Esc','Back']]}
+ back(st){if(st==='gstr1-customer-debit')return hashFor('gst','gstr1');if(st==='gstr1-ecommerce')return hashFor('gst','gstr1');if(st==='gstr3b-ecommerce')return hashFor('gst','gstr3b');if(st==='rule42-marks')return hashFor('gst','rule42-month');if(st.startsWith('rule42'))return hashFor('gst','gstr3b');if(st==='gstr3b-payment-answers'||st==='gstr3b-payment-capped'||st==='gstr3b-payment-refused'||st.startsWith('gstr3b-rule37')||st==='gstr3b-d2'||st.startsWith('gstr3b-journal'))return hashFor('gst','gstr3b');return st==='recon-explain-asking'?hashFor('gst','recon'):st==='recon-explain'||st==='gstr1-correction'?hashFor('gst',st==='recon-explain'?'recon':'gstr1'):hashFor('home')},
+ keys(st){if(st==='gstr1-customer-debit'||st==='gstr1-ecommerce'||st==='gstr3b-ecommerce')return [['','GST returns'],['1 2 3','Tabs'],['Esc','Back']];if(st==='rule42-marks')return [['Ctrl+A','Keep'],['Esc','Cancel']];if(st==='rule42-year'||st==='rule42-year-less'||st==='rule42-year-open')return [['','Rule 42'],['Y','Month'],['Ctrl+E','Export text'],['Esc','Back']];if(st.startsWith('rule42'))return [['','Rule 42'],['Y','Year'],['E','Mark credit'],['Ctrl+E','Export text'],['Esc','Back']];if(st==='unpaid-bills-no-filing')return [['','Unpaid bills'],['M','Monthly'],['Q','Quarterly'],['Esc','Back']];if(st==='unpaid-bills'||st==='unpaid-bills-due'||st==='unpaid-bills-reavailed')return [['','Unpaid bills'],['Esc','Back']];if(st==='gstr3b-payment-answers')return [['','Payment answers'],['Tab','Next field'],['Ctrl+A','Save'],['Esc','Cancel']];if(st==='gstr3b-payment-capped'||st==='gstr3b-payment-refused')return [['','GST returns'],['1 2 3','Tabs'],['Alt+Y','Payment answers'],['Esc','Back']];if(st.startsWith('gstr3b-rule37'))return [['','GST returns'],['1 2 3','Tabs'],['Alt+U','Unpaid bills'],['Esc','Back']];if(st==='gstr3b-d2'||st.startsWith('gstr3b-journal'))return [['','GST returns'],['1 2 3','Tabs'],['Esc','Back']];if(st==='gstr3b')return [['','GST returns'],['1 2 3','Tabs'],['Alt+U','Unpaid bills'],['Alt+R','Rule 42'],['Alt+Y','Payment answers'],['Esc','Back']];if(st==='cmp08-no-category')return [['','CMP-08'],['1 2 3 4','Category'],['Enter','Record'],['Esc','Back']];if(st==='cmp08')return [['','CMP-08'],['Alt+F2','Quarter'],['Ctrl+E','Export text'],['Esc','Back']];return st==='recon-explain-asking'?[['','Explaining'],['Esc','Stop']]:st==='recon-explain'?[['','Explanation'],['Ctrl+A','Accept'],['Alt+D','Reject'],['Esc','Back']]:st.startsWith('recon')?[['','2B and IMS'],['J / K','Move'],['A','Accept'],['R','Reject'],['P','Pending'],['Y','Take suggestion'],['X','Explain'],['Esc','Back']]:[['','GST returns'],['1 2 3','Tabs'],['J / K','Move'],['Enter','Open'],['Ctrl+E','Export JSON'],['Esc','Back']]}
 };
 
 /* ---------- bank reconciliation ---------- */
@@ -5559,6 +5578,45 @@ function noteScreen(kind){
 }
 SCREENS['credit-note'] = noteScreen('credit');
 SCREENS['debit-note'] = noteScreen('debit');
+/* Round s105, a debit note raised on a customer's invoice (CGST Act s.34(3), Rule 53(1A); the product's page on a post-sale
+   price rise: the original invoice number and date, the amount only, no quantity and no rate; read 2026-12-20).
+   Hand check: price rise 1,000.00 on SI/0412 of Shree Ganesh Traders (Maharashtra, place 27, company in 27): CGST 9% = 90.00,
+   SGST 9% = 90.00, note total 1,180.00. The customer is debited 1,180.00; Sales and the two tax ledgers are credited. */
+{
+ const base=SCREENS['debit-note'], render=base.render, key=base.key, keys=base.keys, mount=base.mount;
+ const paper=()=>`<h2 style="margin:0;color:#1c1b19">${esc(CO.name)}</h2><div style="color:#4a4741">Plot 14, Sample Industrial Estate, Pune, Maharashtra, 411026<br>GSTIN: ${CO.gstin}</div>`
+  +`<h2 style="margin:6px 0 0;color:#1c1b19">Debit Note</h2><div style="color:#4a4741">Debit note no: DN/0001<br>Date: 21-11-2026</div>`
+  +`<div style="margin-top:8px;color:#4a4741"><b>Party:</b><br>Name: ${esc(LED.sgt.name)}<br>GSTIN: ${LED.sgt.gstin}<br>Place of supply: 27-Maharashtra</div>`
+  +`<div style="margin-top:8px;color:#4a4741">Against invoice: SI/0412 dated 14-11-2026</div>`
+  +ptable(['Particulars','Taxable value','CGST 9%','SGST 9%','Total'],[{c:['Price rise','1,000.00','90.00','90.00','1,180.00']}],['l','r','r','r','r'])
+  +`<div style="margin-top:12px;text-align:right"><b>Debit note total 1,180.00</b></div><div style="margin-top:10px;font-weight:600">Amount in words</div><div style="color:#4a4741">Rupees One Thousand One Hundred Eighty Only</div>`;
+ base.render=function(st,p){
+  if(st==='customer-print')return phead([['Home',hashFor('home')],['Debit note']],'Debit note DN/0001','Saved · Shree Ganesh Traders · 21 Nov 2026','')+printLayout(paper(),{...PRINT_DEFAULT,close:hashFor('debit-note','customer')});
+  if(st!=='customer')return render.call(this,st,p);
+  return `${phead([['Home',hashFor('home')],['Debit Note']],`Debit Note <span class="t2" style="font-weight:500">DN/0001</span>`,'Debit note on a customer\'s invoice: adds to what the customer owes',
+    `<button class="btn primary" data-cmd="save">${ic('save')}Save ${kb('Ctrl+A')}</button>`)}
+  ${vsheetOpen(`<div class="fld span2"><label>Party</label><div class="ro">${esc(LED.sgt.name)} <span class="t2">· ${LED.sgt.gstin} ${badge('Check OK','b-ok','check')}</span></div></div>
+    <div class="fld"><label>Date ${kb('F2')}</label><div class="ro">21 Nov 2026</div></div>
+    <div class="fld"><label>Place of supply</label><div class="ro">27 Maharashtra</div></div>
+    <div class="fld"><label>Against sales invoice</label><div class="ro">SI/0412</div></div>
+    <div class="fld"><label>Original invoice date</label><div class="ro">14 Nov 2026</div></div>`)}
+   <div class="fld" style="padding:6px 16px"><label>Raised on a customer ${kb('Alt+U')}</label><div class="ro">Yes, a debit note on a customer's invoice</div></div>
+   <table class="lines"><thead><tr><th class="n">#</th><th>Particulars</th><th class="num" style="width:140px">Amount</th></tr></thead><tbody><tr class="active"><td class="n">1</td><td>Sales</td><td class="num">${inr(R(1000))}</td></tr></tbody></table>
+   <div class="vfoot"><div class="stack"><div class="fld"><label>Narration</label><input value="Price rise agreed after dispatch"></div>
+     <div class="meta">Enter the invoice number and date. Press Ctrl+H for Accounting mode and enter only the increase as the amount.</div>
+     <div class="meta">Raised in November, so it is in the November returns, not October's ${prov('eng','engine')}</div></div>
+    <div><div class="taxbox"><div class="taxrow"><span class="lab">Taxable value</span><span class="num">${inr(R(1000))}</span></div>
+     <div class="taxrow"><span class="lab">CGST 9%</span><span class="num">${inr(R(90))}</span></div><div class="taxrow"><span class="lab">SGST 9%</span><span class="num">${inr(R(90))}</span></div>
+     <div class="taxrow tot"><span class="lab">Note total ${prov('eng','engine')}</span><span class="num">${inr(R(1180))}</span></div></div></div></div>
+  </div>`;
+ };
+ base.key=function(k,e,st,p){
+  if(st==='customer-print'){ if(k==='Escape'){go(hashFor('debit-note','customer'));return true} if(k==='Ctrl+P'){go(hashFor('debit-note','customer'));toast('PDF saved (mock).');return true} return false }
+  if(st==='customer'&&k==='Ctrl+P'){go(hashFor('debit-note','customer-print'));return true}
+  return key?key.call(this,k,e,st,p):false };
+ base.keys=function(st){ return st==='customer-print'?PRINT_KEYS:st==='customer'?[['','Debit Note'],['Enter','Next field'],['Alt+U','Raised on a customer'],['Ctrl+P','Print'],['Ctrl+A','Save'],['Esc','Back']]:keys.call(this,st) };
+ base.mount=function(st,p){ if(st==='customer-print')return; if(st==='customer')return; if(mount)return mount.call(this,st,p) };
+}
 
 /* journal. Hand check, default: freight paid recorded as Purchases, moved to Freight inward: 1,840.00 both sides.
    Validation: credit 1,480.00 against debit 1,840.00: the difference 360.00 is what the entry is short. */

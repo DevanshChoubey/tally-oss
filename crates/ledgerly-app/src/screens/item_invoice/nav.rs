@@ -467,7 +467,7 @@ impl ItemInvoiceScreen {
     /// 2026-12-05). On a purchase the user chooses it ("Choose the Place of Supply",
     /// <https://help.tallysolutions.com/gst-purchases-tally/>).
     fn fill_place(&mut self, masters: &Masters) {
-        let outward = match self.draft.kind {
+        let outward = match self.draft.caption_kind() {
             InvoiceKind::Sales | InvoiceKind::CreditNote => true,
             InvoiceKind::Purchase | InvoiceKind::DebitNote => false,
         };

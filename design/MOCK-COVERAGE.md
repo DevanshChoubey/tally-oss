@@ -45,6 +45,9 @@ state and the mock does not; the reason is in the last column.
 | Credit note, validation error | credit-note.validation-error | Line with an item and no quantity (the app's refusal); tax Not computed |
 | Debit note, default | debit-note.default | DN/0001, 2 HDPE coils back to Rupa Polymers against RP/5398 (PB/0125), IGST 738.00, total 4,838.00 |
 | Debit note, validation error | debit-note.validation-error | Line with an item and no quantity (the app's refusal) |
+| Debit note raised on a customer (Alt+U), 1,000.00 price rise on SI/0412, CGST and SGST 90.00 each, total 1,180.00 | debit-note.customer, hi.debit-note.customer | covered (round s105) |
+| Debit note on a customer, print preview titled Debit Note | debit-note.customer-print | covered (round s105) |
+| GSTR-1 Table 9B, 12 and 13 rows of that note | gst.gstr1-customer-debit | covered (round s105) |
 | Journal, default | journal.default | JV/0033, 1,840.00 both sides |
 | Journal, does not balance | journal.validation-error | Difference 360.00 shown, Save blocked |
 | Contra, default | contra.default | CT/0022, 30,000.00 cash to bank |

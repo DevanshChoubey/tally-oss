@@ -724,8 +724,8 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   in the total (taken from the form's three columns: total, cancelled, net issued), and which
   date puts a withdrawn document in a period (its date of issue is used, as for an invoice).
   **NOT BUILT, NAMED instead** (the Table 13 section's note, `Gstr1Return::table13_notes`): debit
-  notes (row 4) - a debit note voucher is the purchase-side document here and the books do not
-  tell one issued to a customer, so none is counted and the debit notes of the period are named,
+  notes (row 4) - **FIXED (round s105)** for a note stated to be raised on a customer (counted as a
+  debit note); a purchase return is still not counted and the debit notes of the period are named,
   with "add it on the portal under Debit Note"; delivery notes (rows 9 to 12) - **FIXED
   (round s94)**, see the s94 line further down: a note that records a purpose is counted in its
   row; one that records none is still named, with "add it on the portal under the right delivery
@@ -1114,7 +1114,7 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   dated from it. Not read: the GST Council PDFs (unreadable here), Rule 51 and section 12(2) text.
 - **FIX** GSTR-1 gaps of blocker 2: a credit note on an SEZ or export supply that cannot be tied to its
   invoice (round s82 builds the tied ones: see the next item), a debit note on an outward supply
-  (a debit note voucher is an inward document here), a credit note to an unregistered
+  (BUILT in round s105 for a note stated to be raised on a customer: see the s105 item at the end), a credit note to an unregistered
   recipient that cannot be tied to one B2CL or B2CS invoice of its party (no reference, no match,
   several matches without a reference date, another place of supply) or that takes a Table 7 row
   below zero (no source says the portal takes one), 11A/11B advances (BUILT in round s97: see the
@@ -3888,8 +3888,9 @@ Open, with the reason:
   sections Missing/Invalid Information, Pending, Mismatch, IRN Generated and IRN Cancelled, and no
   Uncertain, Rejected or User-Excluded section (Ledgerly records no upload attempt or exclusion);
   the Exported section is NOT BUILT (round s48, relabelled round s57, above).
-- **FIX** debit note (DBN) e-invoice JSON: a debit note in these books is the purchase-side
-  document, and a debit note raised by the seller on a buyer is not computed by voucher tax.
+- **FIX** debit note (DBN) e-invoice JSON: a debit note raised by the seller on a buyer (round
+  s105 records it with a stated fact) is still refused for the e-invoice, naming DBN, because the
+  preceding-invoice block, the IRN report and the cancel flow are only sourced for INV and CRN.
   Round s32 audit: our own feature, not a missing source; it waits for a round.
 - **DELIBERATE** export and SEZ e-invoices take their supply type from voucher tax's line
   classification and the IGST Act s.16(3) choice (`gst_supply_option`): EXPWP, EXPWOP, SEZWP,
@@ -6118,3 +6119,33 @@ beside the mock. What differs:
 - The mock captures' manifest was already stale at the start of round s51 (`capture.mjs --check`;
   its source hash matched neither b8aab0a2 nor later): only the changed state was recaptured with
   `--only`, which does not refresh the manifest.
+
+## Round s105 (2026-12-20): a debit note raised on a customer
+
+- **BUILT (round s105, not built or tested locally)** a debit note raised on a customer's invoice
+  (CGST Act s.34(3): the invoice's value or tax was too low). The voucher says so with a stated
+  fact (`RareFields.customer_debit_note`, set by Alt+U on a debit note); it is never worked out
+  from the party. A purchase return is the same voucher type without the fact and is unchanged in
+  its stored form and in every return. The customer is debited, the sales ledger and the tax
+  ledgers credited; the original invoice's number and date are kept (Rule 53(1A)); the screen
+  takes the amount as one line with no quantity and no rate and refuses a quantity (a price rise
+  moves no stock). The engine taxes it as a supply by the company.
+  Returns: GSTR-1 Table 9B (a registered recipient, note type Debit; an unregistered recipient of
+  a B2CL invoice, as an unregistered note of type B2CL), Table 7 for a B2CS invoice (net of debit
+  and credit notes, GST Council flyer chapter 33), Table 13 as a debit note, and GSTR-3B 3.1(a)
+  in the month of the note (s.34(4)), so the two returns agree. Print is titled Debit Note.
+  Sources read 2026-12-20: tutorial.gst.gov.in GSTR-1 and GSTR-3B pages, the CGST Act text and
+  Rules (Rule 53) from cbic-gst.gov.in, the GST Council flyer, and the product's two pages on a
+  debit note for a price rise.
+- **NOT BUILT, NAMED** Table 12 (HSN summary) for a debit note: no source read says how a price
+  rise with no quantity is counted, so the table says it needs correction and nothing is guessed.
+- **NOT BUILT, REFUSED naming the note** a customer debit note that is an export, SEZ, deemed
+  export, nil-rated, exempt or non-GST, to a UIN holder or an overseas party, through an
+  e-commerce operator, under reverse charge, in a composition company, not tied to exactly one
+  invoice, whose invoice is not in a table, whose place of supply or tax heads differ from the
+  invoice's, whose rate is not one of the invoice's, or whose supply date is not its date.
+- **NOT BUILT** the debit note (DBN) e-invoice (see the item above) and a bill-wise settlement
+  test: the customer's bill follows the generic posting path and is not separately tested here.
+- **NOT VERIFIED** the keystroke for the voucher type: Alt+U is Ledgerly's own (F12 is the
+  reverse-charge test's); no page read gives the product's key.
+

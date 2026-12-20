@@ -3332,6 +3332,34 @@
    "description": "Purchase return to Rupa Polymers: 2 coils of HDPE pipe at the bill's rate, IGST 18% computed by the engine, note number DN/0001."
   },
   {
+   "id": "debit-note.customer",
+   "kind": "happy",
+   "hash": "screen=debit-note&state=customer",
+   "title": "Debit note raised on a customer's invoice",
+   "description": "Alt+U on a debit note says it is raised on a customer's invoice (CGST Act s.34(3)): a price rise on SI/0412 of 14 Nov 2026, entered as an amount with no quantity and no rate. The customer is debited 1,180.00, the sales ledger credited 1,000.00 and CGST and SGST 90.00 each."
+  },
+  {
+   "id": "debit-note.customer-print",
+   "kind": "happy",
+   "hash": "screen=debit-note&state=customer-print",
+   "title": "Debit note on a customer, print preview",
+   "description": "The page is headed Debit Note and shows the number and date, the customer, the number and date of the invoice it corrects, the value and the tax debited (CGST Rule 53(1A))."
+  },
+  {
+   "id": "gst.gstr1-customer-debit",
+   "kind": "happy",
+   "hash": "screen=gst&state=gstr1-customer-debit",
+   "title": "GSTR-1, a debit note on a customer",
+   "description": "Table 9B lists the note by the customer's GSTIN with note type Debit, in the month of the note, not the month of the invoice. Table 12 says it is short of what the return needs, and Table 13 counts it as a debit note."
+  },
+  {
+   "id": "hi.debit-note.customer",
+   "kind": "happy",
+   "hash": "screen=debit-note&state=customer&lang=hi",
+   "title": "Debit note on a customer, Hindi",
+   "description": "The row Alt+U sets, in Hindi."
+  },
+  {
    "id": "debit-note.validation-error",
    "kind": "validation-error",
    "hash": "screen=debit-note&state=validation-error",

@@ -9,6 +9,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **A debit note raised on a customer's invoice** (round s105, not built or tested locally):
+  Alt+U on a debit note says it is raised on a customer (CGST Act s.34(3)); the note then debits
+  the customer, credits the sales and tax ledgers, keeps the invoice's number and date, takes the
+  increase as an amount with no quantity, and prints as a Debit Note. GSTR-1 lists it in Table 9B
+  (or Table 7 for a small unregistered sale) and Table 13, and GSTR-3B 3.1(a) takes it in the month
+  of the note. Table 12 says it needs correction; export, SEZ, e-commerce, reverse charge,
+  composition and an untied note are refused naming the note; the e-invoice stays refused. A
+  purchase return is unchanged. Mock states `debit-note.customer`, `debit-note.customer-print` and
+  `gst.gstr1-customer-debit`.
 - **Deleting a voucher that renumbers asks what holds the later numbers** (round s104, not built
   or tested locally): a deletion that would change the number of a voucher with an e-invoice or
   e-way bill record, in a month marked filed, or named by its number on another voucher is no

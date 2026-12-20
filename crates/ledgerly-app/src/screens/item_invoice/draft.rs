@@ -416,6 +416,10 @@ pub struct InvoiceDraft {
     pub export: ExportDraft,
     /// The e-commerce operator a sale went through and the section that applies (round s99).
     pub ecommerce: EcommerceDraft,
+    /// A debit note stated to be raised on a customer's invoice (round s105): an outward
+    /// document, not a purchase return. Read through `customer_debit`, which ignores it on any
+    /// other kind.
+    pub customer_debit_note: bool,
     /// "Applicable for Reverse Charge" set for this purchase alone with F12; `None` follows the
     /// ledgers and items of the lines (<https://help.tallysolutions.com/gst-reverse-charge-mechanism/>,
     /// read 2026-11-29).
@@ -507,6 +511,7 @@ impl InvoiceDraft {
             bills: Vec::new(),
             export: ExportDraft::default(),
             ecommerce: EcommerceDraft::default(),
+            customer_debit_note: false,
             reverse_charge: None,
             supply_date_text: String::new(),
             tracking: None,
@@ -561,6 +566,7 @@ impl InvoiceDraft {
             && self.bills.iter().all(BillRow::is_blank)
             && self.export.is_blank()
             && self.ecommerce.is_blank()
+            && !self.customer_debit_note
     }
 
     /// The bill references to hand the engine with the invoice; rows with nothing typed are
@@ -836,6 +842,14 @@ impl InvoiceDraft {
     ) -> Result<Voucher, InvoiceError> {
         let date = parse_entry_date(&self.date_text, fy)?;
         let reference_date = self.reference_date(fy)?;
+        if self.customer_debit() && self.mode == InvoiceMode::Item {
+            // A price rise has no quantity and no rate (the product's page), and this sheet asks
+            // for both on a stock line, so the increase is entered under Particulars.
+            return Err(InvoiceError::Line {
+                line: 1,
+                reason: "a debit note on a customer's invoice has no quantity: press Ctrl+H, choose Accounting mode and enter the increase as the amount".to_owned(),
+            });
+        }
         if self.number_required && self.number_text.trim().is_empty() {
             return Err(InvoiceError::Missing {
                 field: "voucher number",
@@ -887,6 +901,7 @@ impl InvoiceDraft {
                 // it builds the accounting lines.
                 forex: forex.into(),
                 ecommerce,
+                customer_debit_note: self.customer_debit(),
                 ..ledgerly_model::RareFields::EMPTY
             }
             .into(),
