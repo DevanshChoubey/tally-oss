@@ -913,12 +913,12 @@ fn registration_and_gstin_must_agree() {
 
 // ---- a UIN holder (round s74) ------------------------------------------------------------------
 //
-// Provenance: derived. The UIN layout is GSTN's `22YYAAA99999UIN` (registration FAQ section 2.2
+// Provenance: derived. The UIN layout is GSTN's `22YYAAA99999UN`-and-one-more (registration FAQ section 2.2
 // MF-15, https://cbic-gst.gov.in/pdf/faq-manual/faqs-registration-part2.pdf, read 2026-12-20);
 // the number below is made up to it (state 27, year 24, country code XYZ, serial 00123). A UIN
-// holder has a UIN and no GSTIN; no check character is published, so only the layout is checked.
+// holder has a UIN and no GSTIN; only the layout is checked, not the last character.
 
-const UIN_27: &str = "2724XYZ00123UIN";
+const UIN_27: &str = "2724XYZ00123UN2";
 
 fn uin_party(uin: &str) -> PartyDraft {
     PartyDraft {

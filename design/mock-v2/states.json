@@ -2062,7 +2062,7 @@
    "kind": "happy",
    "hash": "screen=masters&state=uin-party",
    "title": "Masters, a UIN holder",
-   "description": "A party ledger registered as a UIN holder (a UN body, an embassy): the UIN field takes the place of the GSTIN, its layout is checked on this computer and its first two digits name the state. No check character is published, so none is checked."
+   "description": "A party ledger registered as a UIN holder (a UN body, an embassy): the UIN field takes the place of the GSTIN, its layout is checked on this computer and its first two digits name the state. Its last character is not checked."
   },
   {
    "id": "masters.uin-error",

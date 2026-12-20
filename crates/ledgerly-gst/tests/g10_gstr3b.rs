@@ -1160,7 +1160,7 @@ fn an_inter_state_sale_to_a_uin_holder_with_a_uin_is_a_3_2_row_and_an_intra_stat
     // above): Table 3.2 holds inter-State supplies to UIN holders place of supply-wise. Karnataka
     // company, 18% sale of 1,000.00 (100,000 paise): to Delhi IGST 180.00 (18,000 paise), a 3.2
     // row for Delhi; within Karnataka CGST + SGST, no 3.2 row. Both stay in 3.1(a): 100,000 and
-    // 100,000. The UIN is made up to GSTN's `22YYAAA99999UIN` layout (registration FAQ MF-15,
+    // 100,000. The UIN is made up to GSTN's `22YYAAA99999UN`-and-one-more layout (registration FAQ MF-15,
     // read 2026-12-20).
     let mut b = table_3_2_books(vec![sale_to(55, Some(UIN_DL), DELHI, 100_000)]);
     if let Some(p) = b
@@ -1169,7 +1169,7 @@ fn an_inter_state_sale_to_a_uin_holder_with_a_uin_is_a_3_2_row_and_an_intra_stat
         .get_mut(&UIN_DL)
         .and_then(|l| l.party.as_mut())
     {
-        p.uin = Some(Uin::parse("0724XYZ00124UIN").unwrap());
+        p.uin = Some(Uin::parse("0724XYZ00124UN2").unwrap());
     }
     let w = value(&b, None);
     assert_eq!(
@@ -1190,7 +1190,7 @@ fn an_inter_state_sale_to_a_uin_holder_with_a_uin_is_a_3_2_row_and_an_intra_stat
             .get_mut(&UIN_DL)
             .and_then(|l| l.party.as_mut())
         {
-            p.uin = Some(Uin::parse("0724XYZ00124UIN").unwrap());
+            p.uin = Some(Uin::parse("0724XYZ00124UN2").unwrap());
         }
         b
     };

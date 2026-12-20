@@ -1672,7 +1672,7 @@ window.HI={
 "The rate standard cost valuation uses, from its Applicable From date.": "मानक लागत मूल्यांकन की दर, लागू तिथि से।",
 "The rate of an invoice with no price level, from the voucher date.": "बिना मूल्य स्तर वाले बीजक की दर, वाउचर की तारीख से।",
 "A blank row is left out. Two rates for one date, or a rate below zero, are refused when saved.": "खाली पंक्ति छोड़ दी जाती है। एक तारीख की दो दरें, या शून्य से कम दर, सहेजते समय अस्वीकार होती हैं।",
-"The UIN's layout is checked on this computer. No check character is published, so a mistyped digit is not caught. Ledgerly does not look the UIN up online.": "UIN का प्रारूप इसी कंप्यूटर पर जाँचा जाता है। कोई जाँच अक्षर प्रकाशित नहीं है, इसलिए गलत टाइप हुआ अंक पकड़ में नहीं आता। Ledgerly UIN को ऑनलाइन नहीं खोजता।",
+"The UIN's layout is checked on this computer. Its last character is not checked, so a mistyped digit may not be caught. Ledgerly does not look the UIN up online.": "UIN का प्रारूप इसी कंप्यूटर पर जाँचा जाता है। इसके अंतिम अक्षर की जाँच नहीं होती, इसलिए गलत टाइप हुआ अंक पकड़ा न जाए, यह संभव है। Ledgerly UIN को ऑनलाइन नहीं खोजता।",
 "A unit is needed before the item can be saved.": "मद सहेजने से पहले इकाई चाहिए।",
 "Accept? Press Enter to save, or Esc to keep editing.": "स्वीकार करें? सहेजने के लिए Enter दबाएँ, या बदलाव जारी रखने के लिए Esc।",
 "Delete sent.": "हटाने का अनुरोध भेजा गया।",

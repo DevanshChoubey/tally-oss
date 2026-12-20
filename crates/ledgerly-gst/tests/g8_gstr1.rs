@@ -1404,15 +1404,15 @@ fn a_note_whose_original_invoice_is_itself_not_placed_needs_correction() {
 //   B2B tab is checked against Tables 4A, 4B, 6B, ..., so a supply reported in Table 4A has its
 //   HSN row in the B2B tab;
 // * GSTN's registration FAQ (https://cbic-gst.gov.in/pdf/faq-manual/faqs-registration-part2.pdf,
-//   section 2.2 MF-15): a UIN is `22YYAAA99999UIN`. The UINs below are made up to that layout.
+//   section 2.2 MF-15): a UIN is `22YYAAA99999UN`-and-one-more. The UINs below are made up to that layout.
 
 const UIN_WITH_NUMBER: LedgerId = LedgerId(40);
 const UIN_WITHOUT_NUMBER: LedgerId = LedgerId(41);
 const UIN_AND_GSTIN: LedgerId = LedgerId(42);
 /// Made up: state 29 (Karnataka), year 24, country code XYZ, serial 00123.
-const INTRA_UIN: &str = "2924XYZ00123UIN";
+const INTRA_UIN: &str = "2924XYZ00123UNY";
 /// Made up: state 07 (Delhi), year 24, country code XYZ, serial 00124.
-const INTER_UIN: &str = "0724XYZ00124UIN";
+const INTER_UIN: &str = "0724XYZ00124UN2";
 
 fn uin_holder(id: LedgerId, uin: Option<&str>, gstin_text: Option<&str>, code: u8) -> Ledger {
     let mut l = party_ledger(id, RegistrationType::Uin, gstin_text, code);
@@ -1494,7 +1494,7 @@ fn an_inter_state_sale_to_a_uin_holder_is_igst_and_its_json_carries_the_uin_as_c
     );
     let json = ledgerly_gst_formats::gstr1::gstr1_to_json(&r).unwrap();
     assert!(
-        json.contains(r#""b2b":[{"ctin":"0724XYZ00124UIN","inv":["#),
+        json.contains(r#""b2b":[{"ctin":"0724XYZ00124UN2","inv":["#),
         "{json}"
     );
 }

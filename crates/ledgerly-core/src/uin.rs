@@ -6,13 +6,20 @@ use crate::state::StateCode;
 /// A Unique Identity Number (UIN) the GST system allots to a UN body, an embassy or another
 /// notified person.
 ///
-/// The layout is the one GSTN's registration FAQ gives (`22YYAAA99999UIN`: 2-digit state code,
-/// 2-digit year, 3-character country code, a 5-digit serial number, and the 3-letter acronym `UIN`;
-/// `ONP` for an "Other Notified Person"): "Frequently Asked Questions on Registration (Part 2)",
-/// <https://cbic-gst.gov.in/pdf/faq-manual/faqs-registration-part2.pdf>, section 2.2 step MF-15,
-/// read 2026-12-20. The FAQ writes the country code as `AAA` (letters) and the serial as `99999`
-/// (digits). It states no check character, so none is checked: this is a [`Gstin`](crate::Gstin)
-/// lookalike only in length. A UIN is never a GSTIN and `Gstin::parse` does not accept one.
+/// The layout, from two sources read 2026-12-20:
+/// * the registration FAQ, "Frequently Asked Questions on Registration (Part 2)",
+///   <https://cbic-gst.gov.in/pdf/faq-manual/faqs-registration-part2.pdf>, section 2.2 step MF-15,
+///   gives the template `22YYAAA99999UIN`: 2-digit state code, 2-digit year, 3-letter country
+///   code, 5-digit serial number, then three letters, `UIN`, or `ONP` for an "Other Notified
+///   Person";
+/// * <https://taxadda.com/gst-number-format-structure-of-gstin/> takes apart two numbers in use (a
+///   UN body's and a consulate's): the first twelve characters are the FAQ's, characters 13 and 14
+///   are `UN`, and the 15th is a check character, a digit or a letter.
+///
+/// The two differ on the last three characters, so both are accepted: `UIN`, or `UN` or `ON` and
+/// one digit or capital letter. How the check character is worked out is stated by neither, so it
+/// is not checked. A UIN is never a GSTIN and [`Gstin::parse`](crate::Gstin::parse) does not accept
+/// one.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(try_from = "String", into = "String")]
 pub struct Uin(String);
@@ -35,8 +42,8 @@ pub enum UinError {
     /// Characters 8 to 12 (the serial number) are not digits.
     #[error("characters 8 to 12 of a UIN are the serial number, five digits")]
     Serial,
-    /// The last three characters are neither `UIN` nor `ONP`.
-    #[error("a UIN ends in UIN (or ONP for another notified person)")]
+    /// The last three characters are not `UN` or `ON` and one more (nor the FAQ's `UIN`).
+    #[error("a UIN ends in UN (or ON for another notified person) and one more digit or letter")]
     Suffix,
 }
 
@@ -78,7 +85,10 @@ impl Uin {
         {
             return Err(UinError::Serial);
         }
-        if !matches!(s.get(12..15), Some("UIN" | "ONP")) {
+        let marked = matches!(s.get(12..14), Some("UN" | "ON"))
+            && b.get(14)
+                .is_some_and(|c| c.is_ascii_digit() || c.is_ascii_uppercase());
+        if !marked && s.get(12..15) != Some("UIN") {
             return Err(UinError::Suffix);
         }
         Ok(Uin(s.to_owned()))
@@ -123,9 +133,9 @@ mod tests {
     use super::*;
     use crate::Gstin;
 
-    // Provenance: derived. Made-up numbers laid out by the FAQ's template 22YYAAA99999UIN
-    // (state 07 = Delhi, year 24, country code XYZ, serial 00123, suffix UIN).
-    const MADE_UP: &str = "0724XYZ00123UIN";
+    // Provenance: derived. Made-up numbers in the layout of the numbers in use (see `Uin`): state
+    // 07 = Delhi, year 24, country code XYZ, serial 00123, UN and a last character.
+    const MADE_UP: &str = "0724XYZ00123UN4";
 
     #[test]
     fn a_made_up_uin_parses() {
@@ -139,10 +149,30 @@ mod tests {
     }
 
     #[test]
+    fn the_endings_of_both_sources_are_accepted() {
+        // Provenance: derived. Numbers in use end in UN and a digit or letter; the FAQ's
+        // template ends in UIN, or ONP for another notified person.
+        for ending in ["UN7", "UND", "ON4", "ONP", "UIN"] {
+            assert!(
+                Uin::parse(&format!("0724XYZ00123{ending}")).is_ok(),
+                "{ending}"
+            );
+        }
+        // A GSTIN's Z in place 14, a small letter at the end, and other words are not a UIN's.
+        for ending in ["1Z5", "UNd", "UN-", "NUN", "GST", "OS5"] {
+            assert_eq!(
+                Uin::parse(&format!("0724XYZ00123{ending}")),
+                Err(UinError::Suffix),
+                "{ending}"
+            );
+        }
+    }
+
+    #[test]
     fn shape_errors() {
         assert_eq!(Uin::parse("0724XYZ0012UIN"), Err(UinError::Length(14)));
         assert_eq!(
-            Uin::parse("0024XYZ00123UIN"),
+            Uin::parse("0024XYZ00123UNI"),
             Err(UinError::StateCode("00".into()))
         );
         assert_eq!(Uin::parse("07A4XYZ00123UIN"), Err(UinError::Year));

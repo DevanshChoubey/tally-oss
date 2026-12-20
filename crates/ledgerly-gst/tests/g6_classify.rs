@@ -684,12 +684,12 @@ fn a_supply_to_a_uin_holder_with_a_uin_is_taxable_and_one_without_is_refused() {
     // provenance: derived — a UIN holder is not a registered person (CGST Act s.2(94)) but is
     // supplied taxable goods like any domestic recipient (GSTR-1 Table 4 "registered persons
     // (including UIN-holders)", the form read 2026-12-20). The ledger must hold the UIN (made up
-    // to GSTN's `22YYAAA99999UIN` layout, registration FAQ MF-15, read 2026-12-20); a ledger with a
+    // to GSTN's `22YYAAA99999UN`-and-one-more layout, registration FAQ MF-15, read 2026-12-20); a ledger with a
     // GSTIN as well is refused.
     let mut m = sales(taxable18(), Some("8501"));
     let mut with_number = ledger(LedgerId(60), Some(RegistrationType::Uin), None, None);
     if let Some(p) = with_number.party.as_mut() {
-        p.uin = Some(ledgerly_core::Uin::parse("0724XYZ00124UIN").unwrap());
+        p.uin = Some(ledgerly_core::Uin::parse("0724XYZ00124UN2").unwrap());
     }
     let mut both = with_number.clone();
     both.id = LedgerId(61);

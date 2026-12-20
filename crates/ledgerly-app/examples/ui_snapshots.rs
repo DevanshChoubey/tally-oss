@@ -1884,7 +1884,7 @@ fn godavari_export_file(dir: &Path) -> Api {
 }
 
 /// The sample company with a UIN holder, "Consulate of Fictia, Mumbai" (a made-up UIN in GSTN's
-/// `22YYAAA99999UIN` layout, state 27), and ten "Hand sprayer 16 L" at 1,450.00 sold to it on
+/// `22YYAAA99999UN`-and-one-more layout, state 27), and ten "Hand sprayer 16 L" at 1,450.00 sold to it on
 /// 25 Nov 2026 through the item invoice screen's own draft and the API's tax computation, as
 /// [`godavari_forex_export_file`] saves its invoice. The mock's `gst.gstr1-uin` (round s74).
 fn godavari_uin_file(dir: &Path) -> Api {
@@ -1912,7 +1912,7 @@ fn godavari_uin_file(dir: &Path) -> Api {
             country: String::new(),
         },
         price_level: None,
-        uin: ledgerly_core::Uin::parse("2724XYZ00123UIN").ok(),
+        uin: ledgerly_core::Uin::parse("2724XYZ00123UN2").ok(),
     });
     run(&mut api, Command::CreateLedger(mission));
     let books = match api.books() {
@@ -7732,7 +7732,7 @@ fn light_shots() -> Vec<Shot> {
             .expect_bar("Masters", "Voucher type"),
         // Round s74: the mock's `masters.uin-party` and `masters.uin-error`: a new ledger with
         // Party details on, the registration picked as UIN holder and the UIN typed.
-        uin_form("masters.uin-party", "2724XYZ00123UIN"),
+        uin_form("masters.uin-party", "2724XYZ00123UN2"),
         uin_form("masters.uin-error", "2724XYZ0012UIN"),
         // The mock's `gst.gstr1-uin`: GSTR-1 for November with the sale to the UIN holder.
         shot("gst.gstr1-uin", &[(Key::G, NONE), (Key::Num1, NONE)])

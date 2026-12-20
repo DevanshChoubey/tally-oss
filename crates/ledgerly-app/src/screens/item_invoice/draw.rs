@@ -484,7 +484,7 @@ fn party_inline(
         .and_then(|p| p.gstin.as_ref())
         .map(|g| g.as_str().to_owned());
     // A UIN holder shows its UIN in the GSTIN's place, with no check badge: only the layout is
-    // checked, there is no check character (round s74).
+    // checked, not its last character (round s74).
     let uin = masters
         .ledgers
         .get(&party)

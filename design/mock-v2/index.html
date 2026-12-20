@@ -702,7 +702,7 @@ body.reduce-motion .skel{animation:none;background-image:none}
  {"id":"masters.export-sales-ledger","kind":"happy","hash":"screen=masters&state=export-sales-ledger","title":"Masters, export sales ledger","description":"A sales ledger's GST classification with its nature of transaction, Exports – LUT/Bond: a sale through it is zero-rated under LUT."},
  {"id":"masters.deemed-export-sales-ledger","kind":"happy","hash":"screen=masters&state=deemed-export-sales-ledger","title":"Masters, deemed export sales ledger","description":"Round s67: a sales ledger whose nature of transaction is Deemed Exports Taxable: a sale through it to a regular registered buyer is a deemed export (CGST Act s.147), taxed as its place of supply says and shown in GSTR-1 as a B2B invoice of type Deemed Exp."},
  {"id":"masters.overseas-party","kind":"happy","hash":"screen=masters&state=overseas-party","title":"Masters, buyer outside India","description":"A party ledger registered as Overseas: no GSTIN, the address, and the country picked from the e-invoice system's country list, whose code the export e-invoice sends."},
- {"id":"masters.uin-party","kind":"happy","hash":"screen=masters&state=uin-party","title":"Masters, a UIN holder","description":"A party ledger registered as a UIN holder (a UN body, an embassy): the UIN field takes the place of the GSTIN, its layout is checked on this computer and its first two digits name the state. No check character is published, so none is checked."},
+ {"id":"masters.uin-party","kind":"happy","hash":"screen=masters&state=uin-party","title":"Masters, a UIN holder","description":"A party ledger registered as a UIN holder (a UN body, an embassy): the UIN field takes the place of the GSTIN, its layout is checked on this computer and its first two digits name the state. Its last character is not checked."},
  {"id":"masters.uin-error","kind":"validation-error","hash":"screen=masters&state=uin-error","title":"Masters, UIN invalid","description":"A UIN of 14 characters: the error says how many a UIN has, and Save is disabled until the layout is right."},
  {"id":"gst.gstr1-uin","kind":"happy","hash":"screen=gst&state=gstr1-uin","title":"GSTR-1, a sale to a UIN holder","description":"A sale to a UIN holder is a row of table 4A under its UIN, and its HSN row is in the 12 B2B tab. A credit note to a UIN holder is not worked out."},
  {"id":"masters.rcm-service-ledger","kind":"happy","hash":"screen=masters&state=rcm-service-ledger","title":"Masters, service under reverse charge","description":"A purchase ledger for goods transport by road (SAC 996791, 5%) marked Applicable for Reverse Charge: a purchase through it is marked reverse charge."},
@@ -1279,16 +1279,17 @@ function openBills(asOf){
 /* ---------- GST returns ---------- */
 const NOV_SALES = () => VOUCHERS.filter(v=>v.type==='Sales');
 /* Round s74: a UIN holder (a UN body, an embassy). The UIN layout is GSTN's 22YYAAA99999UIN (registration FAQ section 2.2 step MF-15,
-   cbic-gst.gov.in/pdf/faq-manual/faqs-registration-part2.pdf, read 2026-12-20): state code, year, country code, serial, UIN. No check
-   character is published, so only the layout is checked. The number is made up. */
-const UIN_PARTY={name:'Consulate of Fictia, Mumbai',uin:'2724XYZ00123UIN',st:'27'};
+   cbic-gst.gov.in/pdf/faq-manual/faqs-registration-part2.pdf, read 2026-12-20): state code, year, country code, serial, UIN;
+   numbers in use end in UN and a check character (taxadda.com/gst-number-format-structure-of-gstin, read 2026-12-20). How that character is
+   worked out is not stated, so only the layout is checked. The number is made up. */
+const UIN_PARTY={name:'Consulate of Fictia, Mumbai',uin:'2724XYZ00123UN2',st:'27'};
 const BAD_UIN='2724XYZ0012UIN';
 function uinCheck(t){const x=t.trim();if(x.length!==15)return {ok:false,reason:`a UIN has 15 characters; this one has ${x.length}`};
   if(!/^[0-9]{2}$/.test(x.slice(0,2))||!STATES[x.slice(0,2)])return {ok:false,reason:`'${x.slice(0,2)}' is not a GST state code`};
   if(!/^[0-9]{2}$/.test(x.slice(2,4)))return {ok:false,reason:'characters 3 and 4 of a UIN are the year, two digits'};
   if(!/^[A-Z]{3}$/.test(x.slice(4,7)))return {ok:false,reason:'characters 5 to 7 of a UIN are the country code, three capital letters'};
   if(!/^[0-9]{5}$/.test(x.slice(7,12)))return {ok:false,reason:'characters 8 to 12 of a UIN are the serial number, five digits'};
-  if(!['UIN','ONP'].includes(x.slice(12)))return {ok:false,reason:'a UIN ends in UIN (or ONP for another notified person)'};
+  if(!/^([UO]N[0-9A-Z]|UIN)$/.test(x.slice(12)))return {ok:false,reason:'a UIN ends in UN (or ON for another notified person) and one more digit or letter'};
   return {ok:true,state:x.slice(0,2),stateName:STATES[x.slice(0,2)]}}
 /* The sale to the UIN holder, SI/0418 of 25-11-2026 (not one of the mock's other vouchers, so the other states keep their figures): 10 nos of
    the Hand sprayer 16 L at 1,450.00 = 14,500.00 taxable at 5%, within Maharashtra: CGST 2.5% = 362.50 and SGST 362.50, value 15,225.00. */
@@ -4455,7 +4456,7 @@ SCREENS.masters={title:'Masters',default:'ledgers',
     <div class="fld span2"><label>Address</label><input value="${esc(L.street)}"></div><div class="fld span2"><label>City</label><input value="${esc(L.city)}"></div></div>
     <div class="vfoot"><div class="meta">The country is picked from the list of the e-invoice system's country codes; the export e-invoice sends its code.</div></div></div>`}
   /* Round s74: a UIN holder's party ledger. The product's party ledger has one "GSTIN/UIN" field; Ledgerly keeps a UIN apart from a GSTIN, so the
-     form shows a UIN field in place of the GSTIN when the registration is UIN holder. The layout is checked here (no check character is published);
+     form shows a UIN field in place of the GSTIN when the registration is UIN holder. The layout is checked here (its last character is not checked);
      the state is read from the UIN's first two digits. */
   if(st==='uin-party'||st==='uin-error'){const bad=st==='uin-error';const uv=bad?BAD_UIN:UIN_PARTY.uin;const u=uinCheck(uv);
    return head+`<div class="card vsheet" style="max-width:880px"><div class="vhead">
@@ -4464,7 +4465,7 @@ SCREENS.masters={title:'Masters',default:'ledgers',
     <div class="fld span2"><label for="ml-uin">UIN</label><input id="ml-uin" class="${u.ok?'':'invalid'}" value="${uv}" aria-invalid="${!u.ok}" aria-describedby="ml-uin-m">${u.ok?`<span class="hint" id="ml-uin-m">${badge('UIN layout OK','b-ok','check')} state ${u.state} ${u.stateName}</span>`:`<span class="err" id="ml-uin-m" role="alert">${ic('x')}${esc(u.reason)}</span>`}</div>
     <div class="fld"><label>State</label><div class="ro">${u.ok?`${u.state} ${u.stateName} (from UIN)`:'<span class="t2">Waiting for a valid UIN</span>'}</div></div>
     <div class="fld span2"><label>Address</label><input value="Bandra Kurla Complex"></div><div class="fld"><label>PIN code</label><input value="400051"></div></div>
-    <div class="vfoot"><div class="meta">The UIN's layout is checked on this computer. No check character is published, so a mistyped digit is not caught. Ledgerly does not look the UIN up online.</div><div class="actions" style="justify-content:flex-end"><button class="btn" data-go="${hashFor('masters','ledgers')}">Cancel ${kb('Esc')}</button><button class="btn primary" ${u.ok?'':'disabled'}>${ic('save')}Save ${kb('Ctrl+A')}</button></div></div></div>`}
+    <div class="vfoot"><div class="meta">The UIN's layout is checked on this computer. Its last character is not checked, so a mistyped digit may not be caught. Ledgerly does not look the UIN up online.</div><div class="actions" style="justify-content:flex-end"><button class="btn" data-go="${hashFor('masters','ledgers')}">Cancel ${kb('Esc')}</button><button class="btn primary" ${u.ok?'':'disabled'}>${ic('save')}Save ${kb('Ctrl+A')}</button></div></div></div>`}
   /* A service bought under reverse charge (help.tallysolutions.com/gst-reverse-charge-mechanism/, read 2026-11-29): the
      ledger's GST details carry "Applicable for Reverse Charge", and a purchase through it is marked. GTA by road is SAC 996791
      at 5%, notified under 13/2017-CT(R) sl.1 (the bundled RCM pack). */

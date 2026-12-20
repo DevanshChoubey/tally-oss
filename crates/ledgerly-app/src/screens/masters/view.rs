@@ -123,7 +123,7 @@ pub fn check_gstin(text: &str) -> GstinCheck {
 pub enum UinCheck {
     /// Nothing typed, so there is nothing to check.
     Empty,
-    /// The layout passes every check (there is no check character to verify).
+    /// The layout passes every check (the last character is not verified: no source read says how).
     Valid,
     /// The first problem found, in the words of [`ledgerly_core::UinError`].
     Invalid(String),

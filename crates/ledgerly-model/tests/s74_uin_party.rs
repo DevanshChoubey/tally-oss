@@ -1,7 +1,7 @@
 //! Round s74: the party's optional UIN. Old company files carry no `uin` key and must open with
 //! `None`; a stored party without a UIN must write exactly the bytes it wrote before.
 //!
-//! Provenance: derived. The UIN layout is GSTN's `22YYAAA99999UIN` (registration FAQ section 2.2
+//! Provenance: derived. The UIN layout is GSTN's `22YYAAA99999UN`-and-one-more (registration FAQ section 2.2
 //! MF-15, <https://cbic-gst.gov.in/pdf/faq-manual/faqs-registration-part2.pdf>, read 2026-12-20);
 //! the number below is made up to it.
 
@@ -39,16 +39,16 @@ fn a_party_without_a_uin_writes_no_uin_key_and_an_old_file_reads_back_with_none(
 
 #[test]
 fn a_uin_is_stored_as_text_and_read_back() {
-    let with = party(Some("0724XYZ00124UIN"));
+    let with = party(Some("0724XYZ00124UN2"));
     let text = serde_json::to_string(&with).unwrap();
-    assert!(text.contains(r#""uin":"0724XYZ00124UIN""#), "{text}");
+    assert!(text.contains(r#""uin":"0724XYZ00124UN2""#), "{text}");
     let back: PartyDetails = serde_json::from_str(&text).unwrap();
     assert_eq!(back, with);
 }
 
 #[test]
 fn a_stored_uin_that_is_not_a_uin_is_refused_on_reading() {
-    let text = serde_json::to_string(&party(Some("0724XYZ00124UIN"))).unwrap();
-    let bad = text.replace("0724XYZ00124UIN", "29ABCDE1234F1ZW");
+    let text = serde_json::to_string(&party(Some("0724XYZ00124UN2"))).unwrap();
+    let bad = text.replace("0724XYZ00124UN2", "29ABCDE1234F1ZW");
     assert!(serde_json::from_str::<PartyDetails>(&bad).is_err());
 }

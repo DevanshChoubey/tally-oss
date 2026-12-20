@@ -4,7 +4,7 @@
 //! <https://help.tallysolutions.com/sample-xml/> (read 2026-11-27). The product's own field is
 //! named "GSTIN/UIN" (<https://help.tallysolutions.com/tally-prime/gst-master-setup/india-gst-creating-party-ledgers-for-gst-tally/>,
 //! read 2026-12-20), which the file's `PARTYGSTIN` carries. The UIN is made up to GSTN's
-//! `22YYAAA99999UIN` layout (registration FAQ section 2.2 MF-15, read 2026-12-20). Whether the
+//! `22YYAAA99999UN`-and-one-more layout (registration FAQ section 2.2 MF-15, read 2026-12-20). Whether the
 //! product writes a UIN holder's registration type as Regular is not known: the import takes the
 //! number's own layout as the answer and says so.
 #![allow(
@@ -17,7 +17,7 @@
 use std::path::{Path, PathBuf};
 
 use ledgerly_api::{Api, FileImportSummary, MasterBehaviour, XmlImport};
-use ledgerly_core::{Clock, CompanyId, Gstin, Outcome, StateCode};
+use ledgerly_core::{Clock, CompanyId, Gstin, Outcome, StateCode, Uin};
 use ledgerly_model::{
     Address, Books, Company, EntityKind, Features, NegativeStockPolicy, RegistrationType,
 };
@@ -122,12 +122,12 @@ fn imported_party(registration: &str, number: &str) -> ledgerly_model::PartyDeta
 
 #[test]
 fn a_uin_in_the_number_field_is_kept_as_the_parties_uin() {
-    // derived: 2724XYZ00123UIN is not a GSTIN (no PAN shape) but has the UIN layout, so the party
+    // derived: 2724XYZ00123UN2 is not a GSTIN (no PAN shape) but has the UIN layout, so the party
     // is a UIN holder holding that UIN and no GSTIN, whichever registration type the file names.
     for registration in ["Regular", "Unregistered"] {
-        let p = imported_party(registration, "2724XYZ00123UIN");
+        let p = imported_party(registration, "2724XYZ00123UN2");
         assert_eq!(p.registration, RegistrationType::Uin, "{registration}");
-        assert_eq!(p.uin.as_ref().map(|u| u.as_str()), Some("2724XYZ00123UIN"));
+        assert_eq!(p.uin.as_ref().map(Uin::as_str), Some("2724XYZ00123UN2"));
         assert_eq!(p.gstin, None);
     }
 }
