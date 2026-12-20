@@ -103,10 +103,10 @@ fn a_return_at_the_purchase_price_shows_the_balance_sheet() {
     let _ = shown(&api, ReportKind::TrialBalance);
     let sheet = shown(&api, ReportKind::BalanceSheet);
     // The supplier is owed 10,000.00 - 4,000.00 = 6,000.00, and the stock is the only asset.
-    let owed = SignedAmount::cr(Paise::new(600_000));
-    let owned = SignedAmount::dr(Paise::new(600_000));
-    assert_eq!(sheet.totals[0], Cell::Amount(owed));
-    assert_eq!(sheet.totals[1], Cell::Amount(owned));
+    let supplier_due = SignedAmount::cr(Paise::new(600_000));
+    let assets = SignedAmount::dr(Paise::new(600_000));
+    assert_eq!(sheet.totals[0], Cell::Amount(supplier_due));
+    assert_eq!(sheet.totals[1], Cell::Amount(assets));
     assert!(
         row_has_amount(&sheet, "Closing stock", 600_000),
         "{:?}",
