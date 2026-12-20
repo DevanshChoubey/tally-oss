@@ -38,6 +38,7 @@ use ledgerly_model::{
 use ledgerly_reports::balance_sheet::balance_sheet;
 use ledgerly_reports::columns::profit_loss_columns;
 use ledgerly_reports::profit_loss::profit_loss;
+use ledgerly_reports::valuation_columns::{balance_sheet_by_method, profit_loss_by_method};
 use ledgerly_reports::{Cell, ColumnSpec, Detail, Report, ReportFilter, ReportKind, ReportParams};
 use ledgerly_stock::StockValuation;
 
@@ -409,4 +410,46 @@ fn a_company_that_values_its_items_and_enters_no_value_is_unchanged() {
         .value()
         .unwrap();
     assert_eq!(cells(&r, "Gross profit"), vec![Cell::Signed(rs(20_000))]);
+}
+
+// Round s101: the Stock Valuation Methods columns have no items to value in a company that keeps
+// its closing stock by hand, so they are refused, whichever the report.
+#[test]
+fn valuation_method_columns_are_refused_when_the_stock_is_entered_by_hand() {
+    // derived: the ledger holds entered closing values, so no item is valued by a method and each
+    // column would repeat the figure entered; the refusal says the stock is entered by hand.
+    let b = books(entered());
+    let mut p = params(
+        ReportKind::ProfitAndLoss,
+        day(Month::April, 1),
+        day(Month::April, 30),
+    );
+    p.columns = ColumnSpec::ValuationMethods;
+    let out = profit_loss_by_method(&b, &p, |_, _| (no_items(), no_items())).unwrap();
+    let text = refusal(&out);
+    assert!(text.contains("entered by hand"), "{text}");
+    let mut sheet_params = params(
+        ReportKind::BalanceSheet,
+        day(Month::April, 1),
+        day(Month::April, 30),
+    );
+    sheet_params.columns = ColumnSpec::ValuationMethods;
+    let out = balance_sheet_by_method(&b, &sheet_params, |_, _| no_items()).unwrap();
+    let text = refusal(&out);
+    assert!(text.contains("entered by hand"), "{text}");
+}
+
+#[test]
+fn valuation_method_columns_are_refused_for_a_company_with_no_stock_items() {
+    // derived: no value entered and no stock item, so there is nothing to value by a method.
+    let b = books(Vec::new());
+    let mut p = params(
+        ReportKind::ProfitAndLoss,
+        day(Month::April, 1),
+        day(Month::April, 30),
+    );
+    p.columns = ColumnSpec::ValuationMethods;
+    let out = profit_loss_by_method(&b, &p, |_, _| (no_items(), no_items())).unwrap();
+    let text = refusal(&out);
+    assert!(text.contains("no stock items"), "{text}");
 }
