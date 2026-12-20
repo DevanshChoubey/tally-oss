@@ -134,9 +134,10 @@ fn a_later_purchase_of_the_month_raises_only_the_difference() {
         .draft
         .unwrap();
     let _ = ok(api.execute(Command::PostVoucher(draft)));
+    // The journal took the next voucher id, 3.
     let _ = post_purchase_of(
         &mut api,
-        3,
+        4,
         TRANSPORTER,
         "INV-3",
         VoucherStatus::Regular,
