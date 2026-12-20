@@ -478,9 +478,10 @@ fn two_operators_have_their_own_rows_and_table_7_holds_every_sale_once() {
     let t = tables(&b, january());
     assert_eq!(
         t.collects_52,
+        // In the order of the operators' GSTINs: B is registered in State 27, A in 29.
         vec![
-            row(OPERATOR_A_GSTIN, 1_200_000, 0, 108_000, 108_000),
             row(OPERATOR_B_GSTIN, 500_000, 90_000, 0, 0),
+            row(OPERATOR_A_GSTIN, 1_200_000, 0, 108_000, 108_000),
         ]
     );
 }
