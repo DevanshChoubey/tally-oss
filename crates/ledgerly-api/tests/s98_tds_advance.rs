@@ -555,7 +555,7 @@ fn a_bill_not_set_against_an_open_advance_is_taxed_in_full_and_names_the_advance
     assert_eq!(new, Some(SignedAmount::cr(rs(39_200))));
     let working = worked(&v);
     assert_eq!(working.year_total, rs(90_000));
-    assert!(working.advance_cover.is_empty());
+    assert_eq!(working.advance_cover.len(), 0);
     assert_eq!(working.open_advances.len(), 1);
     assert_eq!(working.open_advances[0].name, "A1");
     assert_eq!(working.open_advances[0].amount, rs(50_000));
@@ -652,7 +652,9 @@ fn a_bill_that_names_a_reference_two_advances_carry_is_refused() {
         ],
     );
     let text = refused_text(api.apply_tax_at_source(bill).unwrap());
-    assert!(text.contains("more than one advance"), "{text}");
+    assert!(text.contains("advances 1, 2"), "{text}");
+    assert!(text.contains("share the reference A1"), "{text}");
+    assert!(text.contains("cannot be told"), "{text}");
 }
 
 #[test]
