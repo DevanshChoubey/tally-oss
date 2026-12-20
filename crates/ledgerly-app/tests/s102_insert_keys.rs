@@ -190,11 +190,16 @@ fn alt_2_opens_a_copy_that_saves_with_a_number_of_its_own() {
         copy.number
     );
     assert_eq!(copy.date, saved.date);
+    // The copy is saved from the single-entry screen, which puts the bank or cash account first,
+    // so the same lines are compared in the order of their ledgers.
     let lines = |v: &Voucher| -> Vec<_> {
-        v.ledger_lines
+        let mut all: Vec<_> = v
+            .ledger_lines
             .iter()
             .map(|l| (l.ledger, l.amount))
-            .collect()
+            .collect();
+        all.sort_by_key(|(ledger, _)| *ledger);
+        all
     };
     assert_eq!(lines(copy), lines(&saved));
     assert_eq!(
