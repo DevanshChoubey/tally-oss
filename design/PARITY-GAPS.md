@@ -407,9 +407,11 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   reverse charge Yes is still refused, so its mark is never lost. Stock group and account group
   GST details are not read; an item or ledger whose GST details come from its group has no rate
   here, and its tax is refused until it is set.
-- **FIX** the voucher's own reverse-charge override from the XML import or live pull
-  (`GSTOvrdnIsRevChargeAppl` on the voucher's entries, same page): an imported voucher is not
-  marked, and keeps the tax lines the other program wrote.
+- **FIX** the reverse-charge override on a voucher's entries in the XML import or live pull
+  (`GSTOvrdnIsRevChargeAppl`, same page): only the tag on the voucher itself is read, and only a
+  plain `Yes` or `No` (round s79, above); any other value leaves the voucher unmarked with a note
+  naming it. The tag on an entry is not read, and the voucher keeps the tax lines the other
+  program wrote.
   Round s32 audit: the tag is named above: our own feature, not a missing source; it waits for a
   round.
   Round s65: not built. Two product pages name the tag, both read 2026-12-09: the XML tags page
@@ -417,7 +419,7 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   inventory and ledger entries with the type String, and the GST schema page
   (help.tallysolutions.com/gst-schema/) lists it by name alone among the voucher's methods.
   Neither says which values it takes or what each means. Reading it would mean guessing its
-  values, so the voucher stays unmarked as above until a page gives them.
+  values, so an entry's tag stays unread until a page gives them.
 - **DELIBERATE** the spreadsheet import has no column for a purchase's reverse-charge mark or
   supply date, so a purchase through a ledger set "Applicable for Reverse Charge" is an exception
   ("enter it on the purchase screen"), never saved unmarked. A stock item from a sheet has no GST

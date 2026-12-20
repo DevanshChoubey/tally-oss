@@ -61,7 +61,7 @@ const LEDGERS_ACME: &str = r#"<ENVELOPE>
         <TDLMESSAGE>
           <COLLECTION NAME="LedgerlyLedgers">
             <TYPE>Ledger</TYPE>
-            <FETCH>GUID, AlterID, Name, Parent, OpeningBalance, PartyGSTIN, LedStateName, IncomeTaxNumber, Address.*, Pincode, CountryName, GSTRegistrationType, IsBillWiseOn, IsCostCentresOn, GSTDetails.*, HSNDetails.*, TaxType, GSTDutyHead, RateOfTaxCalculation</FETCH>
+            <FETCH>GUID, AlterID, Name, Parent, OpeningBalance, PartyGSTIN, LedStateName, IncomeTaxNumber, Address.*, Pincode, CountryName, GSTRegistrationType, IsBillWiseOn, IsCostCentresOn, GSTDetails.*, HSNDetails.*</FETCH>
           </COLLECTION>
         </TDLMESSAGE>
       </TDL>
@@ -148,10 +148,7 @@ fn list_of_companies_matches_the_documented_envelope() {
 fn ledger_masters_request_matches_the_documented_collection_envelope() {
     // provenance: pending: the inline COLLECTION shape is research 08 section 2.3 example b; the
     // Ledger FETCH list (with OpeningBalance, PartyGSTIN and the S23 party fields, named as the
-    // tags of an exported ledger) is not observed. Observed capture needed. Round s78 asks for a
-    // duty ledger's type of tax, duty head and rate too: `TaxType` and `GSTDutyHead` are storage
-    // names on https://help.tallysolutions.com/what-are-the-changes-in-xml-tags/ (rows 96 and 97,
-    // read 2026-12-20); `RateOfTaxCalculation` is the tag of a public ledger sample.
+    // tags of an exported ledger) is not observed. Observed capture needed.
     assert_eq!(
         masters_request("Acme Traders", MasterCollection::Ledgers),
         LEDGERS_ACME
