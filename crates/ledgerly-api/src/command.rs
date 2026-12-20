@@ -104,6 +104,17 @@ pub enum Command {
     CancelVoucher(VoucherId),
     /// Delete a voucher.
     DeleteVoucher(VoucherId),
+    /// Insert a new voucher before a stored one (round s102): the new voucher takes the number
+    /// of the one it stands before and the later ones of its type, series and numbering period
+    /// move up by one when the type renumbers; otherwise it takes the next free number. One
+    /// change: all of it is saved or none. It is checked against the audit log, so it runs
+    /// through [`crate::Api`] only.
+    InsertVoucher {
+        /// The new voucher, with no number. Its type, series and date are those of `before`.
+        voucher: Voucher,
+        /// The stored voucher the new one goes before.
+        before: VoucherId,
+    },
     /// Lock the books up to and including this date (an audited event; the lock date may move).
     LockPeriod(Date),
     /// Confirm a bank match: the user accepts a suggested match, and its bank date is set on the
@@ -293,9 +304,32 @@ pub(crate) fn run(
             check_delete(id, books)?;
             vouchers::delete_voucher_with_lock(id, books, lock)
         }
+        Command::InsertVoucher { .. } => Err(EngineError::Invalid {
+            field: "command".to_owned(),
+            reason: "an insertion is checked against the audit log, which only the facade reads"
+                .to_owned(),
+        }),
         Command::LockPeriod(until) => locks::lock_period(until, books),
         Command::ConfirmBankMatch(matched) => confirm_bank_match(matched, books, lock),
     }
+}
+
+/// Inserts `v` before the stored voucher `before` (round s102), `hold` saying why a voucher that
+/// would be renumbered cannot be. The stock and tax checks of a posting apply to `v`.
+///
+/// # Errors
+/// [`EngineError`] as for posting; the engine's refusal of the insertion is `Unsupported`.
+pub(crate) fn run_insert(
+    v: Voucher,
+    before: VoucherId,
+    books: &Books,
+    lock: Option<Date>,
+    numbers: &NumberIndex,
+    hold: &dyn Fn(&Voucher) -> Option<String>,
+) -> Result<Outcome<Vec<Event>>, EngineError> {
+    check_post(&v, books)?;
+    let v = voucher_gst::with_gst(v, books)?;
+    vouchers::insert_voucher_indexed(v, before, books, lock, hold, numbers)
 }
 
 /// Posts `v`, its number read from `numbers` when given.
@@ -887,6 +921,15 @@ pub(crate) fn assign_ids(cmd: Command, books: &Books) -> Result<Command, EngineE
                 v.id = VoucherId(next_id(books.vouchers.keys().next_back().map(|k| k.0))?);
             }
             Command::PostVoucher(v)
+        }
+        Command::InsertVoucher {
+            mut voucher,
+            before,
+        } => {
+            if voucher.id.0 == 0 {
+                voucher.id = VoucherId(next_id(books.vouchers.keys().next_back().map(|k| k.0))?);
+            }
+            Command::InsertVoucher { voucher, before }
         }
         other @ (Command::AlterGroup(_)
         | Command::DeleteGroup(_)

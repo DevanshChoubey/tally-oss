@@ -415,6 +415,13 @@ impl Api {
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
         };
         let cmd = command::assign_ids(cmd, books)?;
+        if let Command::InsertVoucher { voucher, before } = cmd {
+            // Checked against the audit log as well as the books (round s102).
+            let holds = crate::insert_voucher::Holds::read(self, books)?;
+            let hold = |w: &ledgerly_model::Voucher| holds.why(w);
+            return command::run_insert(voucher, before, books, self.lock, &self.numbers, &hold)
+                .map_err(|e| deleted_names::name_deleted_ledger(&self.trail, ApiError::from(e)));
+        }
         let planned = command::run(cmd, books, self.lock, Some(&self.numbers))
             .map_err(|e| deleted_names::name_deleted_ledger(&self.trail, ApiError::from(e)))?;
         // An alteration that removed a matched voucher's bank date takes back its matches in
