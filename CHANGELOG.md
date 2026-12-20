@@ -9,6 +9,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Sales through an e-commerce operator reach GSTR-1 Table 14 and GSTR-3B table 3.1.1(ii)** (round
+  s99, not built or tested locally): a party ledger can be marked as an e-commerce operator with
+  its GSTIN, and a sales invoice names the operator and says whether section 52 (the operator
+  collects tax at source) or section 9(5) (the operator pays the tax) applies; the choice is never
+  guessed. GSTR-1 lists a section 52 sale in Table 14(a) as well as in its own table, and a section
+  9(5) sale of services in Table 14(b) only, both by operator and net of credit notes; a credit
+  note follows its invoice. GSTR-3B puts a section 9(5) sale in 3.1.1(ii) instead of 3.1(a), and
+  GSTR-1 and GSTR-3B agree on it. Refused, naming the voucher: a section 9(5) sale of goods or with
+  an exempt, nil-rated or non-GST line, a note with no invoice found, and a note that takes a Table
+  14 row or 3.1.1(ii) below zero. The JSON file does not carry Table 14 (no source read gives its
+  keys), so it is refused for a month that has it. The operator's own side (3.1.1(i), Table 15) is
+  not worked out. A company with no operator gets the same returns as before. English and Hindi
+  text, mock states `masters.party-ecommerce-operator`, `sales-invoice.ecommerce-*`,
+  `gst.gstr1-ecommerce` and `gst.gstr3b-ecommerce`.
 - **TDS on an advance payment, and on the bill that later uses it** (round s98, not built or tested
   locally): a payment to a deductee with an Advance reference takes its nature of payment and
   whether the amount has GST in it (Alt+J) and deducts the tax at payment, counted once for the

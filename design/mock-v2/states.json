@@ -2065,6 +2065,20 @@
    "description": "A monthly filer's June 2027 return of the sample: table 4 gets a 4(B)(2) row, the credit the 180-day rule reverses in this return (KP/2231 11,520.00 and NST/1145 18,000.00 of IGST, 29,520.00 in all). 4(C) after 4(B)(2) is not worked out here because the reversal is more than the credit of the month (nil), so the row stays 'before 4(B)(2)' and a note says why. The credit that can be reclaimed from this return on is told apart as information, never added to 4(A)(5) or 4(D)(1); here it is not worked out and the note says why."
   },
   {
+   "id": "gst.gstr1-ecommerce",
+   "kind": "happy",
+   "hash": "screen=gst&state=gstr1-ecommerce",
+   "title": "GSTR-1, November 2026, sales through e-commerce operators",
+   "description": "Table 14 has two rows after Table 13: 14(a) lists by operator GSTIN the sales of section 52 that are also in Tables 4 to 7, and 14(b) the sales on which the operator pays the tax under section 9(5), which are in no other table. Both are net of credit notes. The JSON file does not carry Table 14 (no source read gives its keys), so Export JSON is refused for this month and says to add Table 14 on the portal."
+  },
+  {
+   "id": "gst.gstr3b-ecommerce",
+   "kind": "happy",
+   "hash": "screen=gst&state=gstr3b-ecommerce",
+   "title": "GSTR-3B, November 2026, table 3.1.1(ii)",
+   "description": "A sale of services on which the operator pays the tax under section 9(5) is in 3.1.1(ii) and is not in 3.1(a) or 3.2; it is the same figure as GSTR-1 Table 14(b). A sale under section 52 stays in 3.1(a). A credit note that takes 3.1.1(ii) below zero is not worked out and a note says why."
+  },
+  {
    "id": "gst.gstr3b-rule37-refused",
    "kind": "error",
    "hash": "screen=gst&state=gstr3b-rule37-refused",
