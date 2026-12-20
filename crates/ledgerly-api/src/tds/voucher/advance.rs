@@ -1,0 +1,377 @@
+//! TDS on an advance payment (round s98).
+//!
+//! A payment that debits a deductee party with an Advance reference is a sum paid before any bill
+//! credits it. Both Acts deduct "at the time of credit ... or at the time of payment ...,
+//! whichever is earlier" (1961 s.194C(1), s.194J(1); 2025 s.393(1)(c); the sections' pages on
+//! `wm.incometaxindia.gov.in`), so the payment is where the tax on that sum falls. The product's
+//! help shows the advance voucher with the party in Particulars and the TDS tax ledger calculated
+//! (`help.tallysolutions.com/tally/tds-on-advance-payments/`); it does not say how the later bill
+//! is treated, which this module works out from the Acts' words (the sum is taxed once).
+//!
+//! What a payment needs to be worked: one party line with Advance references (and, besides them,
+//! only Against references), one cash or bank line credited, and the nature of payment the user
+//! chose for the advance, kept under [`ADVANCE_TDS_KEY`]. The party stays debited with the
+//! advance; the cash or bank line is credited with the advance less the tax, the TDS duty ledger
+//! with the tax. Rates, thresholds, PAN and certificate rules are those of `deduct_tds`; the
+//! sums of the year it counts include the advance once.
+//!
+//! Where no source settles a case the payment is refused naming itself: an advance that includes
+//! GST, a party outside India, a nature other than contractors, commission, professional fees,
+//! technical fees and director remuneration, a payment with other debit lines.
+
+use std::collections::BTreeMap;
+
+use ledgerly_core::{DrCr, LedgerId, Outcome, Paise, Unsupported};
+use ledgerly_model::{BaseVoucherKind, BillRefKind, Books, Voucher};
+use ledgerly_tds::TdsNature;
+use serde::{Deserialize, Serialize};
+
+use super::{
+    Residence, TdsShape, books_or, counts, foreign_currency_refusal, residence, tds_shape,
+    unsupported,
+};
+use crate::error::ApiError;
+use crate::facade::Api;
+use crate::tds::masters::TdsLedgerRole;
+
+/// `Voucher::extra` key of what the user said about an advance payment (JSON of
+/// [`AdvanceTds`]).
+pub const ADVANCE_TDS_KEY: &str = "tds.advance";
+
+/// What the user says about an advance payment: its nature of payment, and whether the amount
+/// paid includes GST.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AdvanceTds {
+    /// The nature of payment the advance is for.
+    pub nature: TdsNature,
+    /// Whether the amount of the advance includes GST.
+    pub includes_gst: bool,
+}
+
+impl AdvanceTds {
+    /// Reads the text kept under [`ADVANCE_TDS_KEY`]; `Err` holds what could not be read.
+    ///
+    /// # Errors
+    /// The reader's message when `text` is not the JSON of an [`AdvanceTds`].
+    pub fn parse(text: &str) -> Result<Self, String> {
+        serde_json::from_str(text).map_err(|e| e.to_string())
+    }
+
+    /// The text to keep under [`ADVANCE_TDS_KEY`].
+    ///
+    /// # Errors
+    /// [`ApiError::BadSetting`] when the value cannot be written.
+    pub fn to_text(&self) -> Result<String, ApiError> {
+        serde_json::to_string(self).map_err(|e| ApiError::BadSetting {
+            key: ADVANCE_TDS_KEY.to_owned(),
+            value: e.to_string(),
+        })
+    }
+}
+
+/// What the user said about the advance payment `voucher`, if anything; `Err` holds the text that
+/// could not be read.
+#[must_use]
+pub fn stored_advance_tds(voucher: &Voucher) -> Option<Result<AdvanceTds, String>> {
+    voucher
+        .rare
+        .extra
+        .get(ADVANCE_TDS_KEY)
+        .map(|s| AdvanceTds::parse(s))
+}
+
+/// How a voucher is named in a refusal: its number, else its id, else "this payment".
+pub(super) fn voucher_name(v: &Voucher) -> String {
+    match (v.number.as_deref(), v.id.0) {
+        (Some(number), _) => number.to_owned(),
+        (None, 0) => "this payment".to_owned(),
+        (None, id) => format!("id {id}"),
+    }
+}
+
+/// The debit lines of `v` on deductee ledgers that carry an Advance reference: each line's
+/// position and the sum of its Advance references.
+pub(super) fn advance_parts(
+    v: &Voucher,
+    roles: &BTreeMap<LedgerId, TdsLedgerRole>,
+) -> Result<Vec<(usize, Paise)>, ApiError> {
+    let mut out = Vec::new();
+    for (i, line) in v.ledger_lines.iter().enumerate() {
+        let deductee = matches!(
+            roles.get(&line.ledger),
+            Some(TdsLedgerRole::Deductee { .. })
+        );
+        if !deductee || line.amount.side != DrCr::Dr {
+            continue;
+        }
+        let mut sum = Paise::ZERO;
+        for b in &line.bills {
+            if b.kind == BillRefKind::Advance && b.amount.side == DrCr::Dr {
+                sum = sum
+                    .checked_add(b.amount.amount)
+                    .map_err(ledgerly_tds::TdsError::from)?;
+            }
+        }
+        if !sum.is_zero() {
+            out.push((i, sum));
+        }
+    }
+    Ok(out)
+}
+
+/// Whether `v` is a payment voucher.
+fn is_payment(books: &Books, v: &Voucher) -> bool {
+    books.masters.voucher_types.get(&v.type_id).map(|t| t.base) == Some(BaseVoucherKind::Payment)
+}
+
+/// The nature and the sum of the advance `v` pays to `party`, when `v` is a payment the user
+/// chose a nature for.
+pub(super) fn advance_amount(
+    books: &Books,
+    roles: &BTreeMap<LedgerId, TdsLedgerRole>,
+    v: &Voucher,
+    party: LedgerId,
+) -> Result<Option<(TdsNature, Paise)>, ApiError> {
+    let Some(Ok(details)) = stored_advance_tds(v) else {
+        return Ok(None);
+    };
+    if !is_payment(books, v) {
+        return Ok(None);
+    }
+    let mut total = Paise::ZERO;
+    for (i, amount) in advance_parts(v, roles)? {
+        if v.ledger_lines.get(i).is_some_and(|l| l.ledger == party) {
+            total = total
+                .checked_add(amount)
+                .map_err(ledgerly_tds::TdsError::from)?;
+        }
+    }
+    Ok((!total.is_zero()).then_some((details.nature, total)))
+}
+
+/// Whether an advance can be worked for `nature`: those whose threshold the working tests on
+/// the whole sum. The others (purchase of goods, interest, benefits and perquisites, virtual
+/// digital assets) have a payer rule, a limit or a base the advance's timing is not worked out
+/// for.
+fn nature_supported(nature: TdsNature) -> bool {
+    match nature {
+        TdsNature::Contractor
+        | TdsNature::Commission
+        | TdsNature::ProfessionalFees
+        | TdsNature::TechnicalFees
+        | TdsNature::DirectorRemuneration => true,
+        TdsNature::Perquisite
+        | TdsNature::VirtualDigitalAsset
+        | TdsNature::PurchaseOfGoods
+        | TdsNature::Interest => false,
+    }
+}
+
+/// What the advance rules read of a payment, once the user's answers are in.
+struct Checked {
+    details: AdvanceTds,
+    party_index: usize,
+    base: Paise,
+}
+
+/// The user's answers for the advance, or the refusal that says what to do.
+fn answers(v: &Voucher) -> Option<Outcome<AdvanceTds>> {
+    let name = voucher_name(v);
+    let text = v.rare.extra.get(ADVANCE_TDS_KEY)?;
+    let Ok(details) = AdvanceTds::parse(text) else {
+        return Some(Outcome::unsupported(
+            format!("TDS on an advance payment ({name})"),
+            "The nature of payment saved with this advance cannot be read. Choose it again.",
+        ));
+    };
+    if details.includes_gst {
+        return Some(Outcome::unsupported(
+            format!("TDS on an advance that includes GST ({name})"),
+            "Whether tax is deducted on an advance with the GST in it, or without, is not \
+             settled, so no tax is worked out. Pay the advance without the GST, or deduct by hand.",
+        ));
+    }
+    if !nature_supported(details.nature) {
+        return Some(Outcome::unsupported(
+            format!("TDS on an advance for {} ({name})", details.nature.label()),
+            "Tax on an advance is worked for contractors, commission, professional fees, \
+             technical fees and director remuneration only. Deduct on the bill, or by hand.",
+        ));
+    }
+    Some(Outcome::Value(details))
+}
+
+/// The party line of an advance payment and the sum of its Advance references, when the line
+/// holds nothing else but Against references.
+fn party_part(
+    v: &Voucher,
+    roles: &BTreeMap<LedgerId, TdsLedgerRole>,
+) -> Result<Outcome<Option<(usize, Paise)>>, ApiError> {
+    let parts = advance_parts(v, roles)?;
+    let name = voucher_name(v);
+    let [(party_index, base)] = parts[..] else {
+        if parts.is_empty() {
+            return Ok(Outcome::Value(None));
+        }
+        return unsupported(
+            &format!("TDS on several advances in one payment ({name})"),
+            "Enter one payment for each party.",
+        );
+    };
+    let Some(line) = v.ledger_lines.get(party_index) else {
+        return unsupported(
+            &format!("TDS on an advance payment ({name})"),
+            "The party line is missing.",
+        );
+    };
+    let only_references = line
+        .bills
+        .iter()
+        .all(|b| b.kind == BillRefKind::Advance || b.kind == BillRefKind::Against);
+    if !only_references || line.bills.iter().any(|b| b.amount.side != DrCr::Dr) {
+        return unsupported(
+            &format!("TDS on an advance payment ({name})"),
+            "The party's line holds references other than Advance and Against. Enter the \
+             advance on its own payment.",
+        );
+    }
+    Ok(Outcome::Value(Some((party_index, base))))
+}
+
+/// The one cash or bank line an advance payment credits: its position and ledger.
+fn bank_line(
+    v: &Voucher,
+    roles: &BTreeMap<LedgerId, TdsLedgerRole>,
+    party_index: usize,
+) -> Outcome<(usize, LedgerId)> {
+    let name = voucher_name(v);
+    let mut others = Vec::new();
+    for (i, line) in v.ledger_lines.iter().enumerate() {
+        if i != party_index && !matches!(roles.get(&line.ledger), Some(TdsLedgerRole::Duty { .. }))
+        {
+            others.push((i, line));
+        }
+    }
+    let [(index, line)] = others[..] else {
+        return Outcome::unsupported(
+            format!("TDS on an advance payment ({name})"),
+            "The payment needs exactly one cash or bank ledger credited besides the party. Enter \
+             the advance on its own payment.",
+        );
+    };
+    if line.amount.side != DrCr::Cr || !line.bills.is_empty() || !line.cost.is_empty() {
+        return Outcome::unsupported(
+            format!("TDS on an advance payment ({name})"),
+            "The cash or bank line must be credited, with no bill references or cost centres.",
+        );
+    }
+    Outcome::Value((index, line.ledger))
+}
+
+/// The advance shape of `v` when it is a payment that pays a deductee in advance and the user
+/// chose its nature; `Value(None)` when it is not (a payment with no answer from the user is left
+/// to the older rule in `pays_a_deductee_in_advance`).
+pub(super) fn advance_shape(
+    books: &Books,
+    v: &Voucher,
+    roles: &BTreeMap<LedgerId, TdsLedgerRole>,
+) -> Result<Outcome<Option<TdsShape>>, ApiError> {
+    let (party_index, base) = match party_part(v, roles)? {
+        Outcome::Value(Some(p)) => p,
+        Outcome::Value(None) => return Ok(Outcome::Value(None)),
+        Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
+    };
+    if !is_payment(books, v) {
+        return Ok(Outcome::Value(None));
+    }
+    let details = match answers(v) {
+        None => return Ok(Outcome::Value(None)),
+        Some(Outcome::Value(d)) => d,
+        Some(Outcome::Unsupported(u)) => return Ok(Outcome::Unsupported(u)),
+    };
+    let Some(party) = v.ledger_lines.get(party_index).map(|l| l.ledger) else {
+        return unsupported("TDS on an advance payment", "The party line is missing.");
+    };
+    let name = voucher_name(v);
+    match residence(books, party) {
+        Residence::India => {}
+        Residence::Outside | Residence::Unlisted(_) => {
+            return unsupported(
+                &format!("TDS on an advance to a party outside India ({name})"),
+                "Tax on an advance is worked for a party in India only. Check the party's \
+                 address, or deduct by hand.",
+            );
+        }
+    }
+    if !v.rare.forex.is_empty() {
+        return foreign_currency_refusal(false);
+    }
+    let (bank_index, bank) = match bank_line(v, roles, party_index) {
+        Outcome::Value(b) => b,
+        Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
+    };
+    Ok(Outcome::Value(Some(TdsShape {
+        party_index,
+        party,
+        nature: details.nature,
+        base,
+        bank: Some((bank_index, bank)),
+    })))
+}
+
+/// The shape of the voucher TDS is worked on: a bill's (nature-of-payment lines and a credited
+/// party) or an advance payment's. `None` when the voucher is neither.
+pub(super) fn shape_of(
+    api: &Api,
+    v: &Voucher,
+    roles: &BTreeMap<LedgerId, TdsLedgerRole>,
+) -> Result<Outcome<Option<TdsShape>>, ApiError> {
+    match tds_shape(v, roles)? {
+        Outcome::Value(Some(shape)) => Ok(Outcome::Value(Some(shape))),
+        Outcome::Unsupported(u) => Ok(Outcome::Unsupported(u)),
+        Outcome::Value(None) => {
+            // Only a payment with an Advance reference on a deductee's line can be an advance;
+            // the books are read for that alone.
+            if advance_parts(v, roles)?.is_empty() {
+                return Ok(Outcome::Value(None));
+            }
+            let books = match books_or::<Option<TdsShape>>(api)? {
+                Ok(b) => b,
+                Err(o) => return Ok(o),
+            };
+            advance_shape(&books, v, roles)
+        }
+    }
+}
+
+/// The refusal for a bill while an advance to the same party and nature is in the books: the
+/// link between them is not worked out yet, so the bill would be taxed again on what the advance
+/// paid. `None` when there is no such advance.
+pub(super) fn bill_beside_advance(
+    books: &Books,
+    roles: &BTreeMap<LedgerId, TdsLedgerRole>,
+    current: &Voucher,
+    shape: &TdsShape,
+) -> Result<Option<Unsupported>, ApiError> {
+    for v in books.vouchers.values() {
+        if !counts(v) || v.id == current.id || v.date > current.date {
+            continue;
+        }
+        let Some((nature, _)) = advance_amount(books, roles, v, shape.party)? else {
+            continue;
+        };
+        if nature == shape.nature {
+            return Ok(Some(Unsupported {
+                what: format!(
+                    "TDS on a bill ({}) while advance {} to the party is in the books",
+                    voucher_name(current),
+                    voucher_name(v)
+                ),
+                reason: "Tax was worked on the advance, and how a bill uses it is not worked out \
+                         yet, so the bill would be taxed again. Deduct on this bill by hand."
+                    .to_owned(),
+            }));
+        }
+    }
+    Ok(None)
+}

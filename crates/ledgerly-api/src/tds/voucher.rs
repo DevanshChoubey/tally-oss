@@ -33,7 +33,11 @@ use ledgerly_tds::{
     collect_tcs_on_receipt, deduct_non_resident, deduct_tds,
 };
 
+mod advance;
 mod alter;
+
+pub use advance::{ADVANCE_TDS_KEY, AdvanceTds, stored_advance_tds};
+use advance::{advance_amount, bill_beside_advance, shape_of};
 
 use super::TaxKind;
 use super::masters::{GoodsCertificate, ReceiptCollection, TcsLedgerRole, TdsLedgerRole};
@@ -263,6 +267,8 @@ struct TdsShape {
     party: LedgerId,
     nature: TdsNature,
     base: Paise,
+    /// On an advance payment, the cash or bank line (its index and ledger) the tax is taken off.
+    bank: Option<(usize, LedgerId)>,
 }
 
 fn tds_shape(
@@ -320,6 +326,7 @@ fn tds_shape(
         party: line.ledger,
         nature,
         base,
+        bank: None,
     })))
 }
 
@@ -364,6 +371,12 @@ fn earlier_credits(
                     .checked_add(signed(line)?)
                     .map_err(ledgerly_tds::TdsError::from)?;
             }
+        }
+        if let Some((nature, amount)) = advance_amount(books, roles, v, party)? {
+            let e = by_nature.entry(nature).or_insert(Paise::ZERO);
+            *e = e
+                .checked_add(amount)
+                .map_err(ledgerly_tds::TdsError::from)?;
         }
         let id = voucher_ref(v.id);
         for (nature, amount) in by_nature {
@@ -572,11 +585,16 @@ impl Api {
             Ok(b) => b,
             Err(o) => return Ok(o),
         };
-        let shape = match tds_shape(voucher, &roles)? {
+        let shape = match shape_of(self, voucher, &roles)? {
             Outcome::Value(Some(s)) => s,
             Outcome::Value(None) => return Ok(Outcome::Value(None)),
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
         };
+        if shape.bank.is_none()
+            && let Some(u) = bill_beside_advance(&books, &roles, voucher, &shape)?
+        {
+            return Ok(Outcome::Unsupported(u));
+        }
         let Some(deductor) = self.deductor_details(TaxKind::Tds)? else {
             return unsupported(
                 "TDS not enabled",
@@ -658,7 +676,7 @@ impl Api {
     /// As [`Api::tds_working`].
     pub fn apply_tds(&self, mut voucher: Voucher) -> Result<Outcome<Voucher>, ApiError> {
         let roles = self.tds_ledger_roles()?;
-        let shape = match tds_shape(&voucher, &roles)? {
+        let shape = match shape_of(self, &voucher, &roles)? {
             Outcome::Value(Some(s)) => s,
             Outcome::Value(None) => {
                 let advance = match self.pays_a_deductee_in_advance(&voucher, &roles)? {
@@ -669,20 +687,23 @@ impl Api {
                     return unsupported(
                         "TDS on an advance payment",
                         "The Income-tax Act deducts at credit or payment, whichever is earlier, so \
-                         a payment to a deductee before the bill carries the deduction; the \
-                         deduction at an advance and its adjustment on the later bill are not \
-                         built. Allocate the payment against the party's bill, or record it \
-                         after the bill.",
+                         a payment to a deductee before the bill carries the deduction. Give the \
+                         payment an Advance reference and choose the nature of payment for it, \
+                         allocate it against the party's bill, or record it after the bill.",
                     );
                 }
                 voucher.rare.extra.remove(TDS_WORKING_KEY);
+                voucher.rare.extra.remove(ADVANCE_TDS_KEY);
                 return Ok(Outcome::Value(voucher));
             }
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
         };
         let is_duty = |l: LedgerId| matches!(roles.get(&l), Some(TdsLedgerRole::Duty { .. }));
+        // The tax comes off the party's credit on a bill, and off the cash or bank credit on an
+        // advance payment.
+        let (raised_index, raised) = shape.bank.unwrap_or((shape.party_index, shape.party));
         if let Some(refused) =
-            strip_duty_lines(&mut voucher, &is_duty, shape.party_index, DrCr::Cr)?.refusal("TDS")
+            strip_duty_lines(&mut voucher, &is_duty, raised_index, DrCr::Cr)?.refusal("TDS")
         {
             return Ok(refused);
         }
@@ -707,10 +728,7 @@ impl Api {
                 ),
             );
         };
-        let party_index = voucher
-            .ledger_lines
-            .iter()
-            .position(|l| l.ledger == shape.party);
+        let party_index = voucher.ledger_lines.iter().position(|l| l.ledger == raised);
         let Some(party) = party_index.and_then(|i| voucher.ledger_lines.get_mut(i)) else {
             return unsupported("TDS without one deductee", "The party line is missing.");
         };

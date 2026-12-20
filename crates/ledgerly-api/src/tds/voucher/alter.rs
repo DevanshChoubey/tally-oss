@@ -24,8 +24,8 @@ use ledgerly_core::{Date, DrCr, FinancialYear, LedgerId, Outcome, VoucherId};
 use ledgerly_model::{Books, Voucher};
 
 use super::{
-    Stripped, TCS_WORKING_KEY, TDS_WORKING_KEY, books_or, counts, is_receipt, stored_tcs_working,
-    stored_tds_working, strip_duty_lines, tcs_shape, tds_shape,
+    Stripped, TCS_WORKING_KEY, TDS_WORKING_KEY, books_or, counts, is_receipt, shape_of,
+    stored_advance_tds, stored_tcs_working, stored_tds_working, strip_duty_lines, tcs_shape,
 };
 use crate::error::ApiError;
 use crate::facade::Api;
@@ -104,10 +104,12 @@ impl Api {
     /// [`Api::apply_tcs`] take them out before working the tax again, and its workings dropped.
     fn as_typed(&self, books: &Books, mut v: Voucher) -> Result<Outcome<Voucher>, ApiError> {
         let tds = self.tds_ledger_roles()?;
-        match tds_shape(&v, &tds)? {
+        match shape_of(self, &v, &tds)? {
             Outcome::Value(Some(shape)) => {
                 let is_duty = |l: LedgerId| matches!(tds.get(&l), Some(TdsLedgerRole::Duty { .. }));
-                match strip_duty_lines(&mut v, &is_duty, shape.party_index, DrCr::Cr)? {
+                // An advance payment's tax came off its cash or bank line, a bill's off the party.
+                let raised = shape.bank.map_or(shape.party_index, |bank| bank.0);
+                match strip_duty_lines(&mut v, &is_duty, raised, DrCr::Cr)? {
                     Stripped::Done => {}
                     Stripped::CannotRework => {
                         return Ok(Outcome::unsupported(
@@ -177,11 +179,12 @@ impl Api {
                 })
         };
         let feeds = |v: &Voucher| {
-            v.ledger_lines.iter().any(|l| {
-                matches!(tds.get(&l.ledger), Some(TdsLedgerRole::Expense { .. }))
-                    || (is_receipt(books, v)
-                        && matches!(tcs.get(&l.ledger), Some(TcsLedgerRole::Buyer { .. })))
-            })
+            stored_advance_tds(v).is_some()
+                || v.ledger_lines.iter().any(|l| {
+                    matches!(tds.get(&l.ledger), Some(TdsLedgerRole::Expense { .. }))
+                        || (is_receipt(books, v)
+                            && matches!(tcs.get(&l.ledger), Some(TcsLedgerRole::Buyer { .. })))
+                })
         };
         if !carries(stored) && !feeds(stored) && !feeds(altered) {
             return Ok(None);
