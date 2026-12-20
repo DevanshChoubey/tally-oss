@@ -2048,7 +2048,7 @@
    "kind": "happy",
    "hash": "screen=gst&state=rule42-month",
    "title": "Rule 42, the month's reversal",
-   "description": "From GSTR-3B (Alt+R), January 2026: E 2,00,000.00 and F 10,00,000.00 from the books, T 5,400.00 and the blocked credit T3 900.00 per head from the books, 2,000.00 marked by you as for taxable supplies only (T4); each step C1, C2, D1, D2, C3 and the amount to reverse (500.00 CGST and 500.00 SGST), what journals already reverse (nil) and what is still to reverse. The notes say what the books cannot tell."
+   "description": "From GSTR-3B (Alt+R), January 2026: E 2,00,000.00 and F 10,00,000.00 from the books, T 5,400.00 and the blocked credit T3 900.00 per head from the books, 2,000.00 marked by you as for taxable supplies only (T4); each step C1, C2, D1, D2, C3 D1 + D2, and the amount to reverse T1 + T2 + D1 + D2 (500.00 CGST and 500.00 SGST), what journals already reverse (nil) and what is still to reverse. The notes say what the books cannot tell."
   },
   {
    "id": "gst.rule42-marks",
@@ -2077,6 +2077,13 @@
    "hash": "screen=gst&state=rule42-year-less",
    "title": "Rule 42(2), too much reversed",
    "description": "The months reversed 700.00 each head against a final 500.00: 200.00 each head is claimed again in a journal dated on or before 30 Sep 2026 (4(A)(5) and 4(D)(1) of that return); no interest."
+  },
+  {
+   "id": "gst.rule42-year-open",
+   "kind": "happy",
+   "hash": "screen=gst&state=rule42-year-open",
+   "title": "Rule 42(2), the year is not over",
+   "description": "Y on the month while the year has not ended: the figures are so far, the rows for more to reverse and too much reversed and the advice are not shown, a note says nothing is to be entered for the year yet, and tax periods before the registration takes effect are named as left out."
   },
   {
    "id": "gst.recon",

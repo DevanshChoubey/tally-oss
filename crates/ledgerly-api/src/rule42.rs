@@ -24,15 +24,38 @@ fn key_of(period_from: Date) -> String {
     format!("{KEY_PREFIX}{period_from}")
 }
 
+/// The refusal for marks kept in the company file that this build cannot read.
+fn unreadable_marks<T>() -> Outcome<T> {
+    Outcome::unsupported(
+        "the Rule 42 reversal of input credit",
+        "the credit marked for this period, as kept in the company file, cannot be read; mark it again",
+    )
+}
+
 impl Api {
     /// Every set of marks kept, by the first day of its tax period. A stored text this build
-    /// cannot read is left out (the working then treats the period as not marked, and says so).
+    /// cannot read is left out here; [`Api::rule42_unreadable`] names those periods, and the
+    /// working refuses them.
     ///
     /// # Errors
     /// [`ApiError::Store`] when the log cannot be read.
     pub fn rule42_all_marks(&self) -> Result<BTreeMap<Date, Rule42Marks>, ApiError> {
+        Ok(self.rule42_scan()?.0)
+    }
+
+    /// The first days of the tax periods whose kept marks cannot be read.
+    ///
+    /// # Errors
+    /// [`ApiError::Store`] when the log cannot be read.
+    pub fn rule42_unreadable(&self) -> Result<Vec<Date>, ApiError> {
+        Ok(self.rule42_scan()?.1)
+    }
+
+    /// The readable marks, and the periods whose latest stored text cannot be read.
+    fn rule42_scan(&self) -> Result<(BTreeMap<Date, Rule42Marks>, Vec<Date>), ApiError> {
         let records = self.journal()?;
         let mut out = BTreeMap::new();
+        let mut bad: Vec<Date> = Vec::new();
         for record in records.iter() {
             let Event::SettingChanged { key, after, .. } = &record.event else {
                 continue;
@@ -43,16 +66,18 @@ impl Api {
             let Ok(from) = Date::parse(day, &format_description!("[year]-[month]-[day]")) else {
                 continue;
             };
+            bad.retain(|d| *d != from);
             match Rule42Marks::from_text(after) {
                 Some(marks) => {
                     out.insert(from, marks);
                 }
                 None => {
                     out.remove(&from);
+                    bad.push(from);
                 }
             }
         }
-        Ok(out)
+        Ok((out, bad))
     }
 
     /// The marks kept for the tax period that starts on `period_from`; none marked when none
@@ -112,6 +137,9 @@ impl Api {
         if let Outcome::Unsupported(u) = blocked_credit_rules(books, period, &pack) {
             return Ok(Outcome::Unsupported(u));
         }
+        if self.rule42_unreadable()?.contains(&period.from()) {
+            return Ok(unreadable_marks());
+        }
         let marks = self.rule42_marks(period.from())?;
         let cycle = self.return_cycle()?;
         Ok(rule42_month(books, gstin, period, cycle, &pack, marks)?)
@@ -137,8 +165,13 @@ impl Api {
         if let Outcome::Unsupported(u) = blocked_credit_rules(books, whole, &pack) {
             return Ok(Outcome::Unsupported(u));
         }
-        let marks = self.rule42_all_marks()?;
+        let (marks, bad) = self.rule42_scan()?;
+        let end = fy.end().map_err(ledgerly_gst::GstError::from)?;
+        if bad.iter().any(|d| fy.start <= *d && *d <= end) {
+            return Ok(unreadable_marks());
+        }
         let cycle = self.return_cycle()?;
-        Ok(rule42_year(books, gstin, fy, cycle, &pack, &marks)?)
+        let today = self.clock_date();
+        Ok(rule42_year(books, gstin, fy, cycle, &pack, &marks, today)?)
     }
 }

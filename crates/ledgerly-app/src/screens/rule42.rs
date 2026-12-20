@@ -66,6 +66,8 @@ enum Cmd {
     Save,
     /// Esc: close the form, or go back.
     Back,
+    /// Ctrl+E: export the working as text.
+    Export,
 }
 
 /// The heads in the order the screen shows them.
@@ -85,6 +87,8 @@ pub struct MarksForm {
     partly: bool,
     /// A field is not an amount.
     bad: bool,
+    /// The form has just opened and the first field is to have the keyboard.
+    fresh: bool,
 }
 
 fn heads_of(a: Gstr3bTaxAmounts) -> [Paise; 4] {
@@ -101,34 +105,12 @@ fn amounts_of(heads: [Paise; 4]) -> Gstr3bTaxAmounts {
     }
 }
 
-/// An amount typed as `1,000.50`: digits, commas and at most two decimals. `None` for anything
-/// else, and for a negative amount.
-fn parse_rupees(text: &str) -> Option<Paise> {
-    let cleaned: String = text.chars().filter(|c| *c != ',' && *c != ' ').collect();
-    let (whole, fraction) = match cleaned.split_once('.') {
-        Some((whole, fraction)) => (whole, fraction),
-        None => (cleaned.as_str(), ""),
-    };
-    if whole.is_empty() && fraction.is_empty() {
-        return None;
-    }
-    if fraction.len() > 2
-        || !whole.chars().all(|c| c.is_ascii_digit())
-        || !fraction.chars().all(|c| c.is_ascii_digit())
-    {
-        return None;
-    }
-    let rupees: i64 = if whole.is_empty() {
-        0
-    } else {
-        whole.parse().ok()?
-    };
-    let paise: i64 = match fraction.len() {
-        0 => 0,
-        1 => fraction.parse::<i64>().ok()?.checked_mul(10)?,
-        _ => fraction.parse().ok()?,
-    };
-    Some(Paise::new(rupees.checked_mul(100)?.checked_add(paise)?))
+/// An amount typed as the other forms take it (`12,34,567.00`); `None` for anything else and for
+/// a negative amount.
+fn parse_amount(text: &str) -> Option<Paise> {
+    crate::screens::masters::parse_rupees("amount", text)
+        .ok()
+        .filter(|p| !p.is_negative())
 }
 
 fn field_text(p: Paise) -> String {
@@ -157,6 +139,7 @@ impl MarksForm {
             fields,
             partly: marks.partly_non_business,
             bad: false,
+            fresh: true,
         }
     }
 
@@ -170,7 +153,7 @@ impl MarksForm {
                 if text.trim().is_empty() {
                     continue;
                 }
-                match parse_rupees(text) {
+                match parse_amount(text) {
                     Some(p) => *slot = p,
                     None => self.bad = true,
                 }
@@ -219,6 +202,7 @@ pub struct Rule42Screen {
     call: Latest<Rule42Feed>,
     wanted: Option<Wanted>,
     form: Option<MarksForm>,
+    notice: Option<String>,
     tr: Tr,
 }
 
@@ -235,6 +219,7 @@ impl Rule42Screen {
             call: Latest::default(),
             wanted: Some(Wanted::Fetch),
             form: None,
+            notice: None,
             tr: crate::i18n::current(),
         }
     }
@@ -279,8 +264,13 @@ impl Rule42Screen {
         if self.view != View::Month {
             return;
         }
-        if let Rule42Feed::Month(m) = &self.feed {
-            self.form = Some(MarksForm::from_marks(&m.marks));
+        match &self.feed {
+            Rule42Feed::Month(m) => self.form = Some(MarksForm::from_marks(&m.marks)),
+            // Marks that cannot be read are typed again from an empty form.
+            Rule42Feed::Unsupported(_) => {
+                self.form = Some(MarksForm::from_marks(&Rule42Marks::default()));
+            }
+            Rule42Feed::Loading | Rule42Feed::Year(_) | Rule42Feed::Failed(_) => {}
         }
     }
 
@@ -337,14 +327,16 @@ impl Rule42Screen {
 
     fn subtitle_text(&self, tr: &Tr) -> String {
         let what = match self.view {
-            View::Month => format!(
-                "{} to {}",
-                crate::ui::format::date_in(self.period.from(), tr),
-                crate::ui::format::date_in(self.period.to(), tr)
+            View::Month => tr.tf(
+                "rule42.subtitle_range",
+                &[
+                    ("from", &crate::ui::format::date_in(self.period.from(), tr)),
+                    ("to", &crate::ui::format::date_in(self.period.to(), tr)),
+                ],
             ),
             View::Year => FinancialYear::containing(self.period.from())
-                .map(FinancialYear::label)
-                .unwrap_or_default(),
+                .ok()
+                .map_or_default(FinancialYear::label),
         };
         tr.tf(
             "rule42.subtitle",
@@ -356,6 +348,45 @@ impl Rule42Screen {
         )
     }
 
+    /// Asks where to save the working's text and writes it there, as the CMP-08 screen does.
+    /// Nothing is uploaded.
+    fn export(&mut self) {
+        let (text, name) = match &self.feed {
+            Rule42Feed::Month(m) => (
+                ledgerly_api::rule42_month_text(m),
+                format!("rule42-{}-{}.txt", self.gstin.as_str(), self.period.from()),
+            ),
+            Rule42Feed::Year(y) => (
+                ledgerly_api::rule42_year_text(y),
+                format!(
+                    "rule42-{}-{}.txt",
+                    self.gstin.as_str(),
+                    y.financial_year.label()
+                ),
+            ),
+            Rule42Feed::Loading | Rule42Feed::Unsupported(_) | Rule42Feed::Failed(_) => {
+                self.notice = Some(self.tr.t("rule42.export.nothing"));
+                return;
+            }
+        };
+        let Some(path) = crate::ui::dialogs::save_file(
+            &self.tr.t("rule42.export.dialog"),
+            Some(&name),
+            &[("Text", &["txt"])],
+        ) else {
+            self.notice = Some(self.tr.t("rule42.export.cancelled"));
+            return;
+        };
+        let shown = path.display().to_string();
+        self.notice = Some(match std::fs::write(&path, text) {
+            Ok(()) => self.tr.tf("rule42.export.saved", &[("path", &shown)]),
+            Err(e) => self.tr.tf(
+                "rule42.export.failed",
+                &[("path", &shown), ("error", &e.to_string())],
+            ),
+        });
+    }
+
     fn apply(&mut self, cmd: Cmd) -> ScreenAction {
         match cmd {
             Cmd::Back if self.form.is_some() => self.form = None,
@@ -363,7 +394,8 @@ impl Rule42Screen {
             Cmd::Switch if self.form.is_none() => self.switch_view(),
             Cmd::Edit if self.form.is_none() => self.open_form(),
             Cmd::Save => self.save_form(),
-            Cmd::Switch | Cmd::Edit => {}
+            Cmd::Export if self.form.is_none() => self.export(),
+            Cmd::Switch | Cmd::Edit | Cmd::Export => {}
         }
         ScreenAction::Stay
     }
@@ -379,6 +411,9 @@ impl Rule42Screen {
                 if let Some(form) = self.form.as_mut() {
                     draw_form(ui, &self.tr, form, &mut cmds);
                     return;
+                }
+                if let Some(text) = &self.notice {
+                    note(ui, NoteKind::Info, text);
                 }
                 match &self.feed {
                     Rule42Feed::Loading => {
@@ -423,6 +458,9 @@ fn read_keys(ui: &Ui, form_open: bool) -> Vec<Cmd> {
         return out;
     }
     ctx.input_mut(|i| {
+        if i.consume_key(Modifiers::COMMAND, Key::E) {
+            out.push(Cmd::Export);
+        }
         if i.consume_key(Modifiers::NONE, Key::Y) {
             out.push(Cmd::Switch);
         }
@@ -438,6 +476,13 @@ fn read_keys(ui: &Ui, form_open: bool) -> Vec<Cmd> {
 
 /// The form of the marks, in the place of the working.
 fn draw_form(ui: &mut Ui, tr: &Tr, form: &mut MarksForm, cmds: &mut Vec<Cmd>) {
+    let form_id = egui::Id::new("rule42-marks-form");
+    if crate::ui::form::keys(ui, form_id) == crate::ui::form::FormKey::PastLast {
+        cmds.push(Cmd::Save);
+    }
+    if std::mem::take(&mut form.fresh) {
+        crate::ui::form::focus_first(ui.ctx(), form_id);
+    }
     let colour = tokens(ui).text_2;
     crate::ui::card::card(ui, |ui| {
         ui.set_min_width(ui.available_width());
@@ -460,14 +505,21 @@ fn draw_form(ui: &mut Ui, tr: &Tr, form: &mut MarksForm, cmds: &mut Vec<Cmd>) {
                     "rule42.form.capital",
                 ]) {
                     ui.label(para_text(&tr.t(key), TEXT_BODY, colour));
-                    for text in row.iter_mut() {
-                        ui.add(egui::TextEdit::singleline(text).desired_width(110.0));
+                    for text in row {
+                        let field = ui.add(crate::ui::form::line(text).desired_width(110.0));
+                        crate::ui::form::register(
+                            ui.ctx(),
+                            form_id,
+                            field.id,
+                            crate::ui::form::Stop::Line,
+                        );
                     }
                     ui.end_row();
                 }
             });
         ui.add_space(8.0);
-        ui.checkbox(&mut form.partly, tr.t("rule42.form.partly"));
+        let partly = ui.checkbox(&mut form.partly, tr.t("rule42.form.partly"));
+        crate::ui::form::register(ui.ctx(), form_id, partly.id, crate::ui::form::Stop::Switch);
         if form.bad {
             note(ui, NoteKind::Warn, &tr.t("rule42.form.bad"));
         }
@@ -520,17 +572,17 @@ fn step_head(ui: &mut Ui, tr: &Tr) {
     ui.end_row();
 }
 
-fn draw_notes(ui: &mut Ui, notes: &[Rule42Note], tr: &Tr) {
+fn draw_notes(ui: &mut Ui, notes: &[Rule42Note], left_out: &[Period], tr: &Tr) {
     for n in notes {
-        note(ui, NoteKind::Info, &note_text(*n, tr));
+        note(ui, NoteKind::Info, &note_text(*n, left_out, tr));
     }
 }
 
 /// The words of a note the engine returned.
-fn note_text(n: Rule42Note, tr: &Tr) -> String {
+fn note_text(n: Rule42Note, left_out: &[Period], tr: &Tr) -> String {
     match n {
         Rule42Note::NothingMarked => tr.t("rule42.note.nothing_marked"),
-        Rule42Note::ExclusiveCreditLeftOut => tr.t("rule42.note.exclusive_left_out"),
+        Rule42Note::ExclusiveCreditReversed => tr.t("rule42.note.exclusive_reversed"),
         Rule42Note::EarlierTurnover(p) => tr.tf(
             "rule42.note.earlier_turnover",
             &[
@@ -541,6 +593,20 @@ fn note_text(n: Rule42Note, tr: &Tr) -> String {
         Rule42Note::NoExemptSupply => tr.t("rule42.note.no_exempt"),
         Rule42Note::NothingToReverse => tr.t("rule42.note.nothing_to_reverse"),
         Rule42Note::SpecialSuppliesNotSeparated => tr.t("rule42.note.special_supplies"),
+        Rule42Note::YearNotOver => tr.t("rule42.note.year_not_over"),
+        Rule42Note::PeriodsLeftOut => {
+            let names: Vec<String> = left_out
+                .iter()
+                .map(|p| {
+                    format!(
+                        "{} - {}",
+                        crate::ui::format::date_in(p.from(), tr),
+                        crate::ui::format::date_in(p.to(), tr)
+                    )
+                })
+                .collect();
+            tr.tf("rule42.note.left_out", &[("periods", &names.join("; "))])
+        }
     }
 }
 
@@ -574,6 +640,7 @@ fn steps_grid(ui: &mut Ui, tr: &Tr, id: &str, m: &Rule42Month) {
             step_row(ui, &tr.t("rule42.step.d2"), m.steps.d2);
             step_row(ui, &tr.t("rule42.step.c3"), m.steps.c3);
             step_row(ui, &tr.t("rule42.step.reversal"), m.steps.reversal);
+            step_row(ui, &tr.t("rule42.step.to_reverse"), m.to_reverse);
             step_row(ui, &tr.t("rule42.step.entered"), m.entered);
             step_row(ui, &tr.t("rule42.step.still"), m.still_to_enter);
             if m.entered_over != Gstr3bTaxAmounts::default() {
@@ -594,7 +661,7 @@ fn draw_month(ui: &mut Ui, m: &Rule42Month, tr: &Tr) {
         let _how = para(ui, &tr.t("rule42.month.how"), TEXT_META, colour);
     });
     ui.add_space(10.0);
-    draw_notes(ui, &m.notes, tr);
+    draw_notes(ui, &m.notes, &[], tr);
 }
 
 fn year_rows_grid(ui: &mut Ui, tr: &Tr, rows: &[Rule42YearRow]) {
@@ -622,25 +689,16 @@ fn year_rows_grid(ui: &mut Ui, tr: &Tr, rows: &[Rule42YearRow]) {
                 );
                 ui.label(para_text(&label, TEXT_BODY, text));
                 for p in [
-                    heads_sum(row.total),
+                    row.total_sum,
                     row.exempt_turnover,
                     row.total_turnover,
-                    heads_sum(row.entered),
+                    row.entered_sum,
                 ] {
                     ui.label(para_text(&crate::ui::format::amount(p), TEXT_BODY, text));
                 }
                 ui.end_row();
             }
         });
-}
-
-/// The four heads as one figure for the period list; a sum that overflows shows as nil there and
-/// the per-head table above it carries the true figures.
-fn heads_sum(a: Gstr3bTaxAmounts) -> Paise {
-    heads_of(a)
-        .into_iter()
-        .try_fold(Paise::ZERO, Paise::checked_add)
-        .unwrap_or(Paise::ZERO)
 }
 
 /// The year's step table, with what the months reversed and what is left to enter.
@@ -663,19 +721,33 @@ fn year_grid(ui: &mut Ui, tr: &Tr, y: &Rule42Year) {
             step_row(ui, &tr.t("rule42.step.c3"), c.c3);
             step_row(ui, &tr.t("rule42.year.final"), c.reversal);
             step_row(ui, &tr.t("rule42.year.months"), y.reversed_in_months);
-            step_row(ui, &tr.t("rule42.year.more"), y.annual.additional_reversal);
-            step_row(ui, &tr.t("rule42.year.less"), y.annual.credit_to_reclaim);
-            step_row(ui, &tr.t("rule42.year.entered_more"), y.entered_additional);
-            step_row(ui, &tr.t("rule42.year.entered_less"), y.entered_reclaim);
-            step_row(ui, &tr.t("rule42.year.left_more"), y.additional_left);
-            step_row(ui, &tr.t("rule42.year.left_less"), y.reclaim_left);
-            if y.additional_over != Gstr3bTaxAmounts::default() {
-                step_row(ui, &tr.t("rule42.year.over_more"), y.additional_over);
-            }
-            if y.reclaim_over != Gstr3bTaxAmounts::default() {
-                step_row(ui, &tr.t("rule42.year.over_less"), y.reclaim_over);
+            step_row(ui, &tr.t("rule42.year.exclusive"), y.exclusive_credit);
+            step_row(ui, &tr.t("rule42.year.exclusive_left"), y.exclusive_left);
+            step_row(
+                ui,
+                &tr.t("rule42.year.compared"),
+                y.annual.monthly_reversals,
+            );
+            if !y.in_progress {
+                year_grid_after(ui, tr, y);
             }
         });
+}
+
+/// The rows of the year's table that exist once the year has ended.
+fn year_grid_after(ui: &mut Ui, tr: &Tr, y: &Rule42Year) {
+    step_row(ui, &tr.t("rule42.year.more"), y.annual.additional_reversal);
+    step_row(ui, &tr.t("rule42.year.less"), y.annual.credit_to_reclaim);
+    step_row(ui, &tr.t("rule42.year.entered_more"), y.entered_additional);
+    step_row(ui, &tr.t("rule42.year.entered_less"), y.entered_reclaim);
+    step_row(ui, &tr.t("rule42.year.left_more"), y.additional_left);
+    step_row(ui, &tr.t("rule42.year.left_less"), y.reclaim_left);
+    if y.additional_over != Gstr3bTaxAmounts::default() {
+        step_row(ui, &tr.t("rule42.year.over_more"), y.additional_over);
+    }
+    if y.reclaim_over != Gstr3bTaxAmounts::default() {
+        step_row(ui, &tr.t("rule42.year.over_less"), y.reclaim_over);
+    }
 }
 
 /// What to do about the difference, and by when.
@@ -712,7 +784,9 @@ fn draw_year(ui: &mut Ui, y: &Rule42Year, tr: &Tr) {
         ui.add_space(8.0);
         year_grid(ui, tr, y);
         ui.add_space(8.0);
-        year_advice(ui, tr, y);
+        if !y.in_progress {
+            year_advice(ui, tr, y);
+        }
     });
     ui.add_space(10.0);
     crate::ui::card::card(ui, |ui| {
@@ -721,7 +795,7 @@ fn draw_year(ui: &mut Ui, y: &Rule42Year, tr: &Tr) {
         year_rows_grid(ui, tr, &y.rows);
     });
     ui.add_space(10.0);
-    draw_notes(ui, &y.notes, tr);
+    draw_notes(ui, &y.notes, &y.left_out, tr);
 }
 
 impl Screen for Rule42Screen {
@@ -761,6 +835,7 @@ impl Screen for Rule42Screen {
         if self.view == View::Month {
             hints.push(KeyHint::new("E", tr.t("rule42.key.edit")));
         }
+        hints.push(KeyHint::new("Ctrl+E", tr.t("rule42.export_text")));
         hints.push(KeyHint::new("Esc", tr.t("chrome.back")));
         hints
     }

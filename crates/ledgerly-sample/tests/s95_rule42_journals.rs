@@ -20,8 +20,9 @@ use ledgerly_api::{
     AdjustmentKind, AdjustmentReason, Api, Command, GstFiling, Gstr3bTaxAmounts, HeadLedgers,
     ITC_ADJUSTMENT_REASON_KEY, ItcTable4, Rule42Marks,
 };
-use ledgerly_core::{Clock, Date, Gstin, LedgerId, Outcome, Paise, Period};
+use ledgerly_core::{Clock, Date, FinancialYear, Gstin, LedgerId, Outcome, Paise, Period, UserId};
 use ledgerly_model::Voucher;
+use ledgerly_store::{Actor, AuditMeta, Event, SqliteStore, Store};
 use time::OffsetDateTime;
 use time::macros::date;
 
@@ -243,5 +244,45 @@ fn the_marks_are_kept_in_the_company_file_and_come_back_in_the_working() {
     match api.rule42_month(&gstin(), november()).unwrap() {
         Outcome::Value(m) => assert_eq!(m.marks, marks),
         Outcome::Unsupported(u) => panic!("{u:?}"),
+    }
+}
+
+/// Keeps `text` as the marks of the period that starts on `from`, behind the Api's back.
+fn keep_raw(path: &std::path::Path, from: Date, text: &str) {
+    let mut store = SqliteStore::open(path).unwrap();
+    let meta = AuditMeta {
+        actor: Actor::User(UserId(1)),
+        at: OffsetDateTime::UNIX_EPOCH,
+        reason: None,
+        app_version: "test".to_owned(),
+    };
+    store
+        .commit(
+            &[Event::SettingChanged {
+                key: format!("gst.rule42.{from}"),
+                before: String::new(),
+                after: text.to_owned(),
+            }],
+            &meta,
+        )
+        .unwrap();
+}
+
+#[test]
+fn marks_that_cannot_be_read_make_the_month_and_the_year_unsupported() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("s.ledgerly");
+    drop(sample(dir.path()));
+    keep_raw(&path, november().from(), "this is not a set of marks");
+    let api = Api::open(&path).unwrap();
+    assert_eq!(api.rule42_unreadable().unwrap(), vec![november().from()]);
+    match api.rule42_month(&gstin(), november()).unwrap() {
+        Outcome::Unsupported(u) => assert!(u.reason.contains("cannot be read"), "{u:?}"),
+        Outcome::Value(m) => panic!("a working was given: {m:?}"),
+    }
+    let fy = FinancialYear::containing(november().from()).unwrap();
+    match api.rule42_year(&gstin(), fy).unwrap() {
+        Outcome::Unsupported(u) => assert!(u.reason.contains("cannot be read"), "{u:?}"),
+        Outcome::Value(y) => panic!("a working was given: {y:?}"),
     }
 }

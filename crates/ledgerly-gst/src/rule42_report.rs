@@ -7,8 +7,9 @@
 //!
 //! # Sources (read 2026-12-20)
 //!
-//! * CGST Rules 2017 rule 42 as shown on gst.taxbykk.com (a commentary site; the official CBIC
-//!   page did not open, its certificate could not be verified): T is the total input tax of the
+//! * CGST Rules 2017 rule 42, read on taxinformation.cbic.gov.in on 2026-12-18 in round s68 (see
+//!   [`crate::itc_conditions`]) and on the commentary page gst.taxbykk.com on 2026-12-20 (the
+//!   official page did not open that day, its certificate could not be verified): T is the total input tax of the
 //!   period, T1 credit for non-business use only, T2 credit for exempt supplies only, T3 credit
 //!   blocked by s.17(5), T4 credit for taxable supplies only (zero-rated included); C1 = T -
 //!   (T1 + T2 + T3), C2 = C1 - T4, D1 = E / F x C2, D2 = 5 per cent of C2 where the common
@@ -39,6 +40,14 @@
 //! * E: table 3.1(c), nil-rated and exempt supplies. F: tables 3.1(a), 3.1(b) and 3.1(c) together.
 //!   Outward supplies outside GST (3.1(e)) make the working `Unsupported`: the rule does not
 //!   say whether they are in E and F.
+//!
+//! # What is reversed
+//!
+//! Rule 42(1) lets only C1 = T - (T1 + T2 + T3) be credited. T3 is already in table 4(B)(1), so
+//! what is still to be reversed is T1 + T2 + D1 + D2 (`Rule42Month::to_reverse`). In the year,
+//! the Rule 42 journals are set first against the year's T1 + T2; only what is above that is
+//! compared with the final D1 + D2 under rule 42(2). What is short of T1 + T2 is its own figure
+//! (`Rule42Year::exclusive_left`) and is not part of the rule 42(2)(a) extra.
 //!
 //! # What is assumed, and said on the report
 //!
@@ -175,10 +184,9 @@ pub enum Rule42Note {
     /// No credit was marked: all credit but the blocked credit is taken as common credit, and
     /// credit on capital goods is not told apart.
     NothingMarked,
-    /// Credit marked as for non-business use only (T1) or for exempt supplies only (T2) is left
-    /// out of C1 as the rule has it; the rule does not say where that credit itself is
-    /// taken off, so it is not in the reversal worked out here.
-    ExclusiveCreditLeftOut,
+    /// Credit marked as for non-business use only (T1) or for exempt supplies only (T2) is out of
+    /// C1 and is reversed in full, together with D1 and D2.
+    ExclusiveCreditReversed,
     /// The period has no turnover: E and F are those of the last period with turnover, this one.
     EarlierTurnover(Period),
     /// The period has no exempt supply, so the share for exempt supplies is nil.
@@ -188,6 +196,12 @@ pub enum Rule42Note {
     /// Sales of land, buildings and securities, and services of para 5(b) of Schedule II, are
     /// not told apart in the books: they are in E and F as ordinary sales.
     SpecialSuppliesNotSeparated,
+    /// The year has not ended: the figures are so far, and nothing is to be entered for the year
+    /// yet.
+    YearNotOver,
+    /// Tax periods before the registration takes effect or before the books begin are left out
+    /// of the year (they are in `Rule42Year::left_out`).
+    PeriodsLeftOut,
 }
 
 /// Rule 42(1) for one tax period.
@@ -207,9 +221,11 @@ pub struct Rule42Month {
     pub total_turnover: Paise,
     /// The steps C1, C2, D1, D2, C3 and the reversal D1 + D2, each tax head on its own.
     pub steps: CommonCredit,
+    /// What is to be reversed: T1 + T2 + D1 + D2, per head.
+    pub to_reverse: Gstr3bTaxAmounts,
     /// What Rule 42 journals dated in the period already reverse.
     pub entered: Gstr3bTaxAmounts,
-    /// The reversal still to enter: the working less `entered`, per head.
+    /// The reversal still to enter: `to_reverse` less `entered`, per head.
     pub still_to_enter: Gstr3bTaxAmounts,
     /// What is entered above the working, per head.
     pub entered_over: Gstr3bTaxAmounts,
@@ -240,8 +256,8 @@ fn turnover_of(w: &Gstr3bWorking) -> Result<Outcome<(Paise, Paise)>, GstError> {
         return Ok(Outcome::unsupported(
             WHAT,
             format!(
-                "the books have outward supplies outside GST in {} (vouchers {}); the rule text \
-                 read does not say whether they count in E and F, so the share is not worked out",
+                "the books have outward supplies outside GST in {} (vouchers {}); the rule does not \
+                 say whether they count in E and F, so the share is not worked out",
                 w.period.from(),
                 ids_text(&w.other_outward_vouchers)
             ),
@@ -391,7 +407,7 @@ fn month_notes(
     inputs: &CommonCreditInputs,
     marks: &Rule42Marks,
     earlier: Option<Period>,
-    steps: &CommonCredit,
+    to_reverse: Gstr3bTaxAmounts,
 ) -> Vec<Rule42Note> {
     let none = Gstr3bTaxAmounts::default();
     let mut notes = Vec::new();
@@ -399,7 +415,7 @@ fn month_notes(
         notes.push(Rule42Note::NothingMarked);
     }
     if marks.non_business != none || marks.exempt_only != none {
-        notes.push(Rule42Note::ExclusiveCreditLeftOut);
+        notes.push(Rule42Note::ExclusiveCreditReversed);
     }
     if let Some(period) = earlier {
         notes.push(Rule42Note::EarlierTurnover(period));
@@ -407,7 +423,7 @@ fn month_notes(
     if inputs.exempt_turnover.is_zero() && earlier.is_none() {
         notes.push(Rule42Note::NoExemptSupply);
     }
-    if steps.reversal == none {
+    if to_reverse == none {
         notes.push(Rule42Note::NothingToReverse);
     }
     notes.push(Rule42Note::SpecialSuppliesNotSeparated);
@@ -457,8 +473,12 @@ pub fn rule42_month(
         period.from(),
         period.to(),
     )?;
-    let (still_to_enter, entered_over) = split_difference(steps.reversal, entered)?;
-    let notes = month_notes(&inputs, &marks, earlier, &steps);
+    let to_reverse = add_amounts(
+        add_amounts(marks.non_business, marks.exempt_only)?,
+        steps.reversal,
+    )?;
+    let (still_to_enter, entered_over) = split_difference(to_reverse, entered)?;
+    let notes = month_notes(&inputs, &marks, earlier, to_reverse);
     Ok(Outcome::Value(Rule42Month {
         period,
         marks,
@@ -467,6 +487,7 @@ pub fn rule42_month(
         exempt_turnover: basis.exempt_turnover,
         total_turnover: basis.total_turnover,
         steps,
+        to_reverse,
         entered,
         still_to_enter,
         entered_over,
@@ -494,6 +515,18 @@ pub struct Rule42YearRow {
     pub total_turnover: Paise,
     /// What Rule 42 journals dated in the period reverse.
     pub entered: Gstr3bTaxAmounts,
+    /// T of the period, all tax heads added.
+    pub total_sum: Paise,
+    /// What the journals dated in the period reverse, all tax heads added.
+    pub entered_sum: Paise,
+}
+
+/// The four tax heads added up, with an error on overflow.
+fn heads_total(a: Gstr3bTaxAmounts) -> Result<Paise, GstError> {
+    Ok(a.integrated
+        .checked_add(a.central)?
+        .checked_add(a.state_ut)?
+        .checked_add(a.cess)?)
 }
 
 /// Rule 42(2) for a financial year.
@@ -509,6 +542,16 @@ pub struct Rule42Year {
     pub annual: AnnualCommonCredit,
     /// What Rule 42 journals dated in the year reverse (the months' reversals).
     pub reversed_in_months: Gstr3bTaxAmounts,
+    /// T1 + T2 of the year: credit reversed in full, set against the journals first.
+    pub exclusive_credit: Gstr3bTaxAmounts,
+    /// T1 + T2 not yet reversed by the journals of the year, per head. It is not part of the
+    /// rule 42(2)(a) extra.
+    pub exclusive_left: Gstr3bTaxAmounts,
+    /// Today is not after the end of the year: the figures are so far and nothing is to be
+    /// entered for the year yet.
+    pub in_progress: bool,
+    /// Tax periods left out: before the registration takes effect or before the books begin.
+    pub left_out: Vec<Period>,
     /// What journals dated from 1 April after the year to the end of the September return have
     /// reversed for more than the months did.
     pub entered_additional: Gstr3bTaxAmounts,
@@ -540,6 +583,20 @@ fn periods_of(fy: FinancialYear, cycle: ReturnCycle) -> Option<Vec<Period>> {
 }
 
 /// The year's inputs and rows from the periods, with what each period's journals reverse.
+/// Whether the registration takes effect, or the books begin, after `period` has ended.
+fn before_start(books: &Books, gstin: &Gstin, period: Period) -> bool {
+    let registered_after = books
+        .company
+        .registrations
+        .iter()
+        .find(|r| r.gstin == *gstin)
+        .is_some_and(|r| r.effective_from > period.to());
+    registered_after || books.company.books_begin > period.to()
+}
+
+/// The year's rows and sums, and the periods left out.
+type YearRows = (Vec<Rule42YearRow>, CommonCreditInputs, Vec<Period>);
+
 fn year_rows(
     books: &Books,
     gstin: &Gstin,
@@ -547,7 +604,7 @@ fn year_rows(
     cycle: ReturnCycle,
     pack: &RulePack,
     marks: &BTreeMap<Date, Rule42Marks>,
-) -> Result<Outcome<(Vec<Rule42YearRow>, CommonCreditInputs)>, GstError> {
+) -> Result<Outcome<YearRows>, GstError> {
     let records = supported!(adjustments(books)?);
     let mut sums = CommonCreditInputs {
         total: Gstr3bTaxAmounts::default(),
@@ -561,7 +618,12 @@ fn year_rows(
         last_period_turnover: None,
     };
     let mut rows = Vec::new();
+    let mut left_out = Vec::new();
     for period in periods {
+        if before_start(books, gstin, *period) {
+            left_out.push(*period);
+            continue;
+        }
         let mark = marks.get(&period.from()).copied().unwrap_or_default();
         let basis = supported!(basis_of(books, gstin, *period, cycle, pack)?);
         let inputs = supported!(marked_inputs(&basis, &mark, *period)?);
@@ -573,26 +635,33 @@ fn year_rows(
         sums.exempt_turnover = sums.exempt_turnover.checked_add(basis.exempt_turnover)?;
         sums.total_turnover = sums.total_turnover.checked_add(basis.total_turnover)?;
         sums.common_partly_non_business |= mark.partly_non_business;
+        let entered = entered_sum(
+            &records,
+            AdjustmentReason::Rule42Monthly,
+            period.from(),
+            period.to(),
+        )?;
         rows.push(Rule42YearRow {
             period: *period,
             total: inputs.total,
             exempt_turnover: basis.exempt_turnover,
             total_turnover: basis.total_turnover,
-            entered: entered_sum(
-                &records,
-                AdjustmentReason::Rule42Monthly,
-                period.from(),
-                period.to(),
-            )?,
+            entered,
+            total_sum: heads_total(inputs.total)?,
+            entered_sum: heads_total(entered)?,
         });
     }
-    Ok(Outcome::Value((rows, sums)))
+    Ok(Outcome::Value((rows, sums, left_out)))
 }
 
 /// Rule 42(2) for `fy`: the year's credit worked out again as one, against the reversals the
 /// Rule 42 journals of the year made, with what is still to enter and the last day to enter it.
+/// The journals are set first against the year's T1 + T2; only what is above that is compared
+/// with the final D1 + D2. `today` tells whether the year has ended: if not, the figures are
+/// so far and nothing is to be entered, so the entries after the year are not counted.
 /// `Unsupported` as [`rule42_month`] for any period of the year, and as
-/// [`crate::itc_conditions::rule42_annual_recomputation`].
+/// [`crate::itc_conditions::rule42_annual_recomputation`]. Tax periods before the registration
+/// takes effect or before the books begin are left out and listed in `left_out`.
 ///
 /// `marks` holds what the user marked, by the first day of the tax period.
 ///
@@ -605,6 +674,7 @@ pub fn rule42_year(
     cycle: Option<ReturnCycle>,
     pack: &RulePack,
     marks: &BTreeMap<Date, Rule42Marks>,
+    today: Date,
 ) -> Result<Outcome<Rule42Year>, GstError> {
     let Some(cycle) = cycle else {
         return Ok(no_cycle());
@@ -615,27 +685,46 @@ pub fn rule42_year(
             "the year is outside the supported calendar",
         ));
     };
-    let (rows, inputs) = supported!(year_rows(books, gstin, &periods, cycle, pack, marks)?);
+    let (rows, inputs, left_out) =
+        supported!(year_rows(books, gstin, &periods, cycle, pack, marks)?);
     let reversed_in_months = rows
         .iter()
         .try_fold(Gstr3bTaxAmounts::default(), |sum, row| {
             add_amounts(sum, row.entered)
         })?;
+    let exclusive_credit = add_amounts(inputs.non_business, inputs.exempt)?;
+    let (exclusive_left, above_exclusive) = split_difference(exclusive_credit, reversed_in_months)?;
     let annual = supported!(rule42_annual_recomputation(&AnnualCommonCreditInputs {
         financial_year: fy,
         year: inputs.clone(),
-        monthly_reversals: reversed_in_months,
+        monthly_reversals: above_exclusive,
         construction_services_para_5b: false,
         cycle,
     })?);
-    let after = supported!(entered_after_year(books, fy, &annual)?);
-    let notes = year_notes(marks, &inputs, &annual, reversed_in_months);
+    let in_progress = today <= fy.end()?;
+    let after = if in_progress {
+        AfterYear::default()
+    } else {
+        supported!(entered_after_year(books, fy, &annual)?)
+    };
+    let notes = year_notes(
+        marks,
+        &inputs,
+        &annual,
+        reversed_in_months,
+        in_progress,
+        &left_out,
+    );
     Ok(Outcome::Value(Rule42Year {
         financial_year: fy,
         rows,
         inputs,
         annual,
         reversed_in_months,
+        exclusive_credit,
+        exclusive_left,
+        in_progress,
+        left_out,
         entered_additional: after.entered_additional,
         entered_reclaim: after.entered_reclaim,
         additional_left: after.additional_left,
@@ -647,7 +736,7 @@ pub fn rule42_year(
 }
 
 /// What the journals after the year have entered against the year's result.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, Default)]
 struct AfterYear {
     entered_additional: Gstr3bTaxAmounts,
     entered_reclaim: Gstr3bTaxAmounts,
@@ -697,16 +786,28 @@ fn year_notes(
     inputs: &CommonCreditInputs,
     annual: &AnnualCommonCredit,
     reversed_in_months: Gstr3bTaxAmounts,
+    in_progress: bool,
+    left_out: &[Period],
 ) -> Vec<Rule42Note> {
     let none = Gstr3bTaxAmounts::default();
     let mut notes = Vec::new();
+    if in_progress {
+        notes.push(Rule42Note::YearNotOver);
+    }
+    if !left_out.is_empty() {
+        notes.push(Rule42Note::PeriodsLeftOut);
+    }
     if marks.values().all(|mark| !mark.any()) {
         notes.push(Rule42Note::NothingMarked);
     }
     if inputs.exempt_turnover.is_zero() {
         notes.push(Rule42Note::NoExemptSupply);
     }
-    if annual.final_credit.reversal == none && reversed_in_months == none {
+    if annual.final_credit.reversal == none
+        && reversed_in_months == none
+        && inputs.non_business == none
+        && inputs.exempt == none
+    {
         notes.push(Rule42Note::NothingToReverse);
     }
     notes.push(Rule42Note::SpecialSuppliesNotSeparated);

@@ -54,12 +54,12 @@ fn texts(shapes: &[ClippedShape]) -> Vec<String> {
 }
 
 fn app() -> (tempfile::TempDir, AppCtx) {
+    app_on(Clock::Fixed(OffsetDateTime::UNIX_EPOCH))
+}
+
+fn app_on(clock: Clock) -> (tempfile::TempDir, AppCtx) {
     let dir = tempfile::tempdir().unwrap();
-    let mut api: Api = ledgerly_sample::create(
-        &dir.path().join("s.ledgerly"),
-        Clock::Fixed(OffsetDateTime::UNIX_EPOCH),
-    )
-    .unwrap();
+    let mut api: Api = ledgerly_sample::create(&dir.path().join("s.ledgerly"), clock).unwrap();
     assert!(matches!(
         api.set_gst_filing(GstFiling::Monthly),
         Ok(Outcome::Value(()))
@@ -146,7 +146,7 @@ fn the_month_with_no_exempt_sale_says_there_is_nothing_to_reverse() {
         "Reversal for the period",
         "T: all input credit",
         "D1: exempt share, E / F of C2",
-        "To reverse: D1 + D2",
+        "To reverse: T1 + T2 + D1 + D2",
         "There is no exempt supply in this period, so nothing is reversed for exempt supplies.",
         "There is nothing to reverse.",
         "No credit is marked as used for one purpose only",
@@ -220,8 +220,10 @@ fn y_shows_the_year_with_each_return_period_and_the_last_day() {
     let painted = settle(&mut s, &mut ctx);
     match s.feed() {
         Rule42Feed::Year(y) => {
-            assert_eq!(y.rows.len(), 12);
+            assert_eq!(y.rows.len() + y.left_out.len(), 12);
             assert_eq!(y.annual.last_return_period.to(), date!(2027 - 09 - 30));
+            // The sample's clock is at the start of 1970: the year has not ended.
+            assert!(y.in_progress);
         }
         other @ (Rule42Feed::Loading
         | Rule42Feed::Month(_)
@@ -230,6 +232,8 @@ fn y_shows_the_year_with_each_return_period_and_the_last_day() {
     }
     assert!(has(&painted, "The year's credit worked out again"));
     assert!(has(&painted, "Each return period of the year"));
+    assert!(has(&painted, "The year has not ended."));
+    assert!(!has(&painted, "Nothing more to do."));
     // Back to the month with Y again.
     frame(&mut s, &mut ctx, vec![press(Key::Y)]);
     assert_eq!(s.view(), View::Month);
@@ -293,4 +297,83 @@ fn gst_frame(gst: &mut GstScreen, events: Vec<Event>) -> ScreenAction {
     });
     out.drop_without_applying_deltas();
     action
+}
+
+#[test]
+fn a_year_that_has_ended_shows_the_advice() {
+    // On 5 Oct 2027 the year 2026-27 is over. The sample has no exempt supply, so the months'
+    // reversals (none) match the year's figure (nil).
+    let (_dir, mut ctx) = app_on(Clock::Fixed(date!(2027 - 10 - 05).midnight().assume_utc()));
+    let mut s = screen();
+    settle(&mut s, &mut ctx);
+    frame(&mut s, &mut ctx, vec![press(Key::Y)]);
+    let painted = settle(&mut s, &mut ctx);
+    assert!(!has(&painted, "The year has not ended."), "{painted:?}");
+    assert!(has(&painted, "Nothing more to do."), "{painted:?}");
+}
+
+fn text(t: &str) -> Event {
+    Event::Text(t.to_owned())
+}
+
+fn key_with(k: Key, modifiers: Modifiers) -> Event {
+    Event::Key {
+        key: k,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers,
+    }
+}
+
+#[test]
+fn the_marks_form_takes_the_keyboard_and_walks_with_enter() {
+    // The first field (T1, integrated tax) has the keyboard when the form opens: "5.00" goes
+    // there. Enter moves to the next field (T1, central tax): "7.00". Ctrl+A keeps both.
+    let (_dir, mut ctx) = app();
+    let mut s = screen();
+    settle(&mut s, &mut ctx);
+    frame(&mut s, &mut ctx, vec![press(Key::E)]);
+    assert!(s.form_open());
+    frame(&mut s, &mut ctx, Vec::new());
+    frame(&mut s, &mut ctx, vec![text("5.00")]);
+    frame(&mut s, &mut ctx, vec![press(Key::Enter)]);
+    frame(&mut s, &mut ctx, Vec::new());
+    frame(&mut s, &mut ctx, vec![text("7.00")]);
+    frame(&mut s, &mut ctx, vec![key_with(Key::A, Modifiers::COMMAND)]);
+    assert!(!s.form_open());
+    settle(&mut s, &mut ctx);
+    match s.feed() {
+        Rule42Feed::Month(m) => {
+            assert_eq!(m.marks.non_business.integrated, Paise::new(500));
+            assert_eq!(m.marks.non_business.central, Paise::new(700));
+        }
+        other @ (Rule42Feed::Loading
+        | Rule42Feed::Year(_)
+        | Rule42Feed::Unsupported(_)
+        | Rule42Feed::Failed(_)) => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn ctrl_e_asks_where_to_save_and_writes_the_text() {
+    let (dir, mut ctx) = app();
+    let mut s = screen();
+    settle(&mut s, &mut ctx);
+    let target = dir.path().join("rule42.txt");
+    ledgerly_app::ui::dialogs::script_save_file(target.clone());
+    let painted = {
+        frame(&mut s, &mut ctx, vec![key_with(Key::E, Modifiers::COMMAND)]);
+        frame(&mut s, &mut ctx, Vec::new())
+    };
+    assert!(has(&painted, "Saved "), "{painted:?}");
+    let written = std::fs::read_to_string(&target).unwrap();
+    assert!(
+        written.contains("E exempt supplies\tvalue\t0.00"),
+        "{written}"
+    );
+    assert!(
+        written.contains("to reverse T1+T2+D1+D2\tcentral tax\t0.00"),
+        "{written}"
+    );
 }

@@ -210,12 +210,16 @@ Hindi words are in `hi.js` and `hi.toml`. Screenshots were not captured (no run)
 Mock states `gst.rule42-month`, `gst.rule42-marks`, `gst.rule42-none`, `gst.rule42-year`,
 `gst.rule42-year-less` and `journal.itc-rule42`. Alt+R on GSTR-3B opens the month's report: E and F,
 then T, T1, T2, T3, T4, C1, C2, D1, D2, C3 and the amount to reverse per tax head, what journals
-already reverse and what is still to reverse. E opens the form where the user types the credit used
+already reverse and what is still to reverse; the amount to reverse is T1 + T2 + D1 + D2, as
+only C1 is credited and T3 is already in 4(B)(1). E opens the form where the user types the credit used
 for one purpose only (T1, T2, T4, capital goods) and whether the common credit is partly
 non-business; Ctrl+A keeps it, as a setting of the company. Credit not typed is treated as common
 credit and the report says so. Y shows the financial year worked out again: the final reversal, what
 the months reversed, the extra to reverse (with interest due from 1 April, no amount) or the excess
-to claim again, the last day (30 September after the year), and each return period. The Journal card
+to claim again, the last day (30 September after the year), and each return period. In the year the journals go
+first against T1 + T2, with its own row for what is short; a year not over (`gst.rule42-year-open`)
+shows its figures as so far, no advice, and names tax periods left out before the registration.
+Ctrl+E saves the working as text. The Journal card
 (Alt+J) offers the reason "Exempt and non-business supplies (Rule 42(1))" for a reversal, and the
 Rule 42 reversal goes in GSTR-3B 4(B)(1). Screenshots were not captured (no run).
 

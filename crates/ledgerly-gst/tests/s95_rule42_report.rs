@@ -19,6 +19,13 @@
 //! * C1 = 540,000 - 90,000 = 450,000; C2 = 450,000 - 200,000 = 250,000; D1 = 250,000 / 5 =
 //!   50,000; D2 = 0; C3 = 250,000 - 50,000 = 200,000; reversal D1 + D2 = 50,000 each head.
 
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    reason = "test code: rule B2 lets tests unwrap and panic"
+)]
+
 use std::collections::BTreeMap;
 
 use ledgerly_core::{
@@ -213,6 +220,13 @@ fn masters() -> Masters {
         });
         m.ledgers.insert(id, tax);
     }
+    add_sales_and_blocked(&mut m);
+    m.ledgers.insert(EXPENSE, plain_ledger(EXPENSE));
+    m
+}
+
+/// The ineligible purchase ledger, the customer and the two sales ledgers.
+fn add_sales_and_blocked(m: &mut Masters) {
     let mut blocked = m.ledgers.get(&PURCHASE18).cloned().unwrap();
     blocked.id = PURCHASE_BLOCKED;
     blocked.ineligible_itc = Some(true);
@@ -238,8 +252,6 @@ fn masters() -> Masters {
         });
         m.ledgers.insert(id, sales);
     }
-    m.ledgers.insert(EXPENSE, plain_ledger(EXPENSE));
-    m
 }
 
 fn base_voucher(id: u64, type_id: VoucherTypeId, mode: VoucherMode, on: Date) -> Voucher {
@@ -375,14 +387,27 @@ fn month_value(books: &Books, p: Period, m: Rule42Marks) -> Rule42Month {
     }
 }
 
-fn year_of(books: &Books, kept: &[(Period, Rule42Marks)]) -> Outcome<Rule42Year> {
+/// A day after the end of 2025-26: the year is over.
+fn after_the_year() -> Date {
+    date!(2026 - 12 - 20)
+}
+
+fn year_on(books: &Books, kept: &[(Period, Rule42Marks)], today: Date) -> Outcome<Rule42Year> {
     let by_day: BTreeMap<Date, Rule42Marks> = kept.iter().map(|(p, m)| (p.from(), *m)).collect();
     let fy = FinancialYear::april(2025).unwrap();
-    rule42_year(books, &gstin(), fy, MONTHLY, &pack(), &by_day).unwrap()
+    rule42_year(books, &gstin(), fy, MONTHLY, &pack(), &by_day, today).unwrap()
+}
+
+fn year_of(books: &Books, kept: &[(Period, Rule42Marks)]) -> Outcome<Rule42Year> {
+    year_on(books, kept, after_the_year())
 }
 
 fn year_value(books: &Books, kept: &[(Period, Rule42Marks)]) -> Rule42Year {
-    match year_of(books, kept) {
+    year_value_on(books, kept, after_the_year())
+}
+
+fn year_value_on(books: &Books, kept: &[(Period, Rule42Marks)], today: Date) -> Rule42Year {
+    match year_on(books, kept, today) {
         Outcome::Value(v) => v,
         Outcome::Unsupported(u) => panic!("no year: {u:?}"),
     }
@@ -697,4 +722,163 @@ fn the_marks_are_kept_as_text_and_read_back() {
     assert_eq!(Rule42Marks::from_text(negative), None);
     let flag_two = "0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,2";
     assert_eq!(Rule42Marks::from_text(flag_two), None);
+}
+
+/// T1 20,000, T2 30,000 and T4 200,000 in the central and state heads, in January 2026.
+fn exclusive_marks() -> Rule42Marks {
+    Rule42Marks {
+        non_business: each(20_000),
+        exempt_only: each(30_000),
+        taxable_only: each(200_000),
+        ..Rule42Marks::default()
+    }
+}
+
+fn january_with(journals: &[i64]) -> Books {
+    let mut vouchers = january_vouchers();
+    for (n, each_paise) in journals.iter().enumerate() {
+        vouchers.push(journal(
+            10 + u64::try_from(n).unwrap(),
+            date!(2026 - 01 - 31),
+            "reversal",
+            "rule42_monthly",
+            *each_paise,
+        ));
+    }
+    books_with(vouchers)
+}
+
+#[test]
+fn a_month_with_t1_and_t2_marked_reverses_them_in_full_with_d1_and_d2() {
+    // derived: T = 540,000, T3 = 90,000, T1 = 20,000, T2 = 30,000, T4 = 200,000 each head.
+    // C1 = 540,000 - (20,000 + 30,000 + 90,000) = 400,000; C2 = 400,000 - 200,000 = 200,000;
+    // D1 = 200,000 x 1/5 = 40,000; D2 = 0; C3 = 160,000. To reverse = T1 + T2 + D1 + D2 =
+    // 20,000 + 30,000 + 40,000 = 90,000 each head.
+    let none = month_value(&january_with(&[]), january(), exclusive_marks());
+    assert_eq!(none.steps.c1, each(400_000));
+    assert_eq!(none.steps.c2, each(200_000));
+    assert_eq!(none.steps.d1, each(40_000));
+    assert_eq!(none.steps.c3, each(160_000));
+    assert_eq!(none.steps.reversal, each(40_000));
+    assert_eq!(none.to_reverse, each(90_000));
+    assert_eq!(none.still_to_enter, each(90_000));
+    assert!(none.notes.contains(&Rule42Note::ExclusiveCreditReversed));
+    // A journal of 90,000 each is all of it: nothing left, nothing above.
+    let full = month_value(&january_with(&[90_000]), january(), exclusive_marks());
+    assert_eq!(full.entered, each(90_000));
+    assert_eq!(full.still_to_enter, Gstr3bTaxAmounts::default());
+    assert_eq!(full.entered_over, Gstr3bTaxAmounts::default());
+    // A journal of D1 + D2 alone, 40,000 each, leaves T1 + T2, 50,000 each.
+    let part = month_value(&january_with(&[40_000]), january(), exclusive_marks());
+    assert_eq!(part.still_to_enter, each(50_000));
+    assert_eq!(part.entered_over, Gstr3bTaxAmounts::default());
+    // 100,000 each is 10,000 above.
+    let over = month_value(&january_with(&[100_000]), january(), exclusive_marks());
+    assert_eq!(over.entered_over, each(10_000));
+}
+
+#[test]
+fn a_year_where_t1_and_t2_were_reversed_in_full_has_nothing_more_either_way() {
+    // derived: the year is January alone: T1 + T2 = 50,000, final D1 + D2 = 40,000. Journals of
+    // 90,000 each are 50,000 against T1 + T2 and 40,000 against the final figure: nothing more
+    // to reverse, nothing to claim again.
+    let books = january_with(&[90_000]);
+    let y = year_value(&books, &[(january(), exclusive_marks())]);
+    assert_eq!(y.exclusive_credit, each(50_000));
+    assert_eq!(y.exclusive_left, Gstr3bTaxAmounts::default());
+    assert_eq!(y.annual.monthly_reversals, each(40_000));
+    assert_eq!(y.annual.final_credit.reversal, each(40_000));
+    assert_eq!(y.annual.additional_reversal, Gstr3bTaxAmounts::default());
+    assert_eq!(y.annual.credit_to_reclaim, Gstr3bTaxAmounts::default());
+    assert_eq!(y.annual.interest_from, None);
+    assert_eq!(y.reversed_in_months, each(90_000));
+}
+
+#[test]
+fn a_year_where_t1_and_t2_were_not_reversed_names_them_apart_from_the_extra() {
+    // No journal: T1 + T2 of 50,000 are not yet reversed, and the whole final 40,000 is more to
+    // reverse under rule 42(2)(a).
+    let none = year_value(&january_with(&[]), &[(january(), exclusive_marks())]);
+    assert_eq!(none.exclusive_left, each(50_000));
+    assert_eq!(none.annual.monthly_reversals, Gstr3bTaxAmounts::default());
+    assert_eq!(none.annual.additional_reversal, each(40_000));
+    // Journals of D1 + D2 alone, 40,000 each, are all taken against T1 + T2 (50,000): 10,000 of
+    // T1 + T2 is still not reversed, and the extra is still 40,000.
+    let old_way = year_value(&january_with(&[40_000]), &[(january(), exclusive_marks())]);
+    assert_eq!(old_way.exclusive_left, each(10_000));
+    assert_eq!(old_way.annual.additional_reversal, each(40_000));
+    assert_eq!(
+        old_way.annual.credit_to_reclaim,
+        Gstr3bTaxAmounts::default()
+    );
+}
+
+#[test]
+fn a_year_not_over_is_so_far_and_has_nothing_to_enter() {
+    // On 15 Feb 2026 the year 2025-26 has not ended. The figures are the same, but the year says
+    // so and counts no entry after the year.
+    let mut vouchers = january_vouchers();
+    vouchers.push(journal(
+        10,
+        date!(2026 - 01 - 31),
+        "reversal",
+        "rule42_monthly",
+        30_000,
+    ));
+    let books = books_with(vouchers);
+    let y = year_value_on(&books, &[(january(), marks())], date!(2026 - 02 - 15));
+    assert!(y.in_progress);
+    assert!(y.notes.contains(&Rule42Note::YearNotOver));
+    assert_eq!(y.annual.additional_reversal, each(20_000));
+    assert_eq!(y.additional_left, Gstr3bTaxAmounts::default());
+    assert_eq!(y.reclaim_left, Gstr3bTaxAmounts::default());
+    // On the last day of the year it is still not over; the day after it is.
+    let last = year_value_on(&books, &[(january(), marks())], date!(2026 - 03 - 31));
+    assert!(last.in_progress);
+    let over = year_value_on(&books, &[(january(), marks())], date!(2026 - 04 - 01));
+    assert!(!over.in_progress);
+    assert!(!over.notes.contains(&Rule42Note::YearNotOver));
+    assert_eq!(over.additional_left, each(20_000));
+}
+
+#[test]
+fn periods_before_the_registration_are_left_out_and_named() {
+    // Registered from 1 Oct 2025: April to September 2025 end before it and are left out; the
+    // other six months are worked, and January's figures are as before.
+    let mut books = january_with(&[30_000]);
+    books.company.registrations[0].effective_from = date!(2025 - 10 - 01);
+    let y = year_value(&books, &[(january(), marks())]);
+    assert_eq!(y.rows.len(), 6);
+    assert_eq!(y.left_out.len(), 6);
+    assert_eq!(
+        y.left_out.first().map(|p| p.from()),
+        Some(date!(2025 - 04 - 01))
+    );
+    assert_eq!(
+        y.left_out.last().map(|p| p.to()),
+        Some(date!(2025 - 09 - 30))
+    );
+    assert!(y.notes.contains(&Rule42Note::PeriodsLeftOut));
+    assert_eq!(y.annual.additional_reversal, each(20_000));
+}
+
+#[test]
+fn periods_before_the_books_begin_are_left_out_too() {
+    let mut books = january_with(&[30_000]);
+    books.company.books_begin = date!(2025 - 12 - 01);
+    books.company.registrations[0].effective_from = date!(2025 - 04 - 01);
+    let y = year_value(&books, &[(january(), marks())]);
+    assert_eq!(y.left_out.len(), 8);
+    assert_eq!(y.rows.len(), 4);
+    assert!(y.notes.contains(&Rule42Note::PeriodsLeftOut));
+}
+
+#[test]
+fn a_year_row_adds_the_heads_in_the_engine() {
+    // January: T = 540,000 each of two heads less nothing = 1,080,000 in all; the journal of
+    // 30,000 each is 60,000 in all.
+    let y = year_value(&january_with(&[30_000]), &[(january(), marks())]);
+    let january_row = y.rows.iter().find(|r| r.period == january()).unwrap();
+    assert_eq!(january_row.total_sum, Paise::new(1_080_000));
+    assert_eq!(january_row.entered_sum, Paise::new(60_000));
 }

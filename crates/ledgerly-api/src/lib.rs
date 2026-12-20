@@ -170,6 +170,7 @@ pub use ledgerly_gst::recon2b::{
 pub use ledgerly_gst::rule42_report::{
     Rule42Marks, Rule42Month, Rule42Note, Rule42Year, Rule42YearRow,
 };
+pub use ledgerly_gst::rule42_text::{rule42_month_text, rule42_year_text};
 pub use ledgerly_gst::unpaid_bills::{
     BillStatus, ReavailedBill, Reavailing, UnpaidBill, UnpaidBillsWorking,
 };

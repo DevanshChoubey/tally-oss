@@ -807,14 +807,22 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   reasons (`rule42_monthly`, `rule42_excess` into 4(B)(1); `rule42_reclaim` into 4(A)(5) and
   4(D)(1)). The books hold no mark for what a purchase is used for, so T1, T2, T4 and capital goods
   credit are typed per period and kept; unmarked credit counts as common and the report says so.
+  What is reversed is T1 + T2 + D1 + D2 (rule 42(1) lets only C1 = T - (T1 + T2 + T3) be
+  credited and T3 is already in 4(B)(1)); in the year the journals are set first against the
+  year's T1 + T2, and only what is above that is compared with the final D1 + D2; a shortfall of
+  T1 + T2 is its own row. A year that has not ended shows its figures as so far and no advice;
+  tax periods before the registration takes effect or the books begin are left out and named;
+  marks kept that cannot be read make the working `Unsupported`. Ctrl+E saves the text, as the
+  CMP-08 screen does, and `export rule42` writes the same text.
   Sources: CBIC Circular 170/02/2022-GST para 4.3 B (read 2026-12-20, gstcouncil.gov.in); the
   accounting program's GSTR-3B help (help.tallysolutions.com/gstr-3b-report/, read 2026-12-20) for
-  the journal natures; rule 42 text from the commentary page gst.taxbykk.com (read 2026-12-20), as
-  the official page would not open. Still open: interest under rule 42(2)(a) has no rate in the
+  the journal natures; rule 42 text read on taxinformation.cbic.gov.in on 2026-12-18 (round s68)
+  and on the commentary page gst.taxbykk.com on 2026-12-20, as the official page would not open
+  that day. Still open: interest under rule 42(2)(a) has no rate in the
   rule pack, so only the start date is shown; capital goods (rule 43), land, buildings, securities
   and para 5(b) construction supplies are not told apart; non-GST outward supplies make the working
-  `Unsupported` (E and F not settled); credit in T1 and T2 is left out of C1 but the books do not
-  say where it is taken off; the return due date is not read, the last day is the end of September.
+  `Unsupported` (E and F not settled); the return due date is not read, the last day is the end of
+  September.
 - **FIXED (round s95, was: no report or screen shows Rule 42(2)'s annual recomputation)**, the
   note below stays as history: the books hold no T1-T4 split for the year. Round s68 built the engine
   (`ledgerly_gst::itc_conditions::rule42_annual_recomputation`; read 2026-12-18 on
