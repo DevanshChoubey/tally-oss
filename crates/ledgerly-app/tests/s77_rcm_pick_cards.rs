@@ -221,9 +221,11 @@ fn company(name: &str) -> (tempfile::TempDir, Books) {
         ..plain(LedgerId(id), name, ReservedGroup::DutiesAndTaxes)
     };
     let (cgst, sgst) = (next + 2, next + 3);
-    let input_cgst = tax(cgst, "Input CGST", ledgerly_model::TaxLedgerKind::Cgst);
-    let input_sgst = tax(sgst, "Input SGST", ledgerly_model::TaxLedgerKind::Sgst);
-    for l in [party, gta, input_cgst, input_sgst] {
+    let input_taxes = [
+        tax(cgst, "Input CGST", ledgerly_model::TaxLedgerKind::Cgst),
+        tax(sgst, "Input SGST", ledgerly_model::TaxLedgerKind::Sgst),
+    ];
+    for l in [party, gta].into_iter().chain(input_taxes) {
         let _ = api.execute(Command::CreateLedger(l)).unwrap();
     }
     let type_id = books
