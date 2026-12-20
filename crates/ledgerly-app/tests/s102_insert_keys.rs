@@ -151,18 +151,18 @@ fn alt_i_opens_the_entry_screen_and_esc_leaves_the_books_as_they_were() {
     let (ctx, mut shell, saved) = opened_payment("insert_esc");
     let number = saved.number.clone().unwrap();
     let before = books(&mut shell);
-    assert!(shell.top_key_bar_name().contains(&number));
+    assert!(shell.top_key_bar_name().contains(&*number));
     frame(&ctx, &mut shell, press(Key::I, Modifiers::ALT));
     frame(&ctx, &mut shell, RawInput::default());
     let now = shell.top_key_bar_name();
     assert!(
-        !now.contains(&number) && now.contains("Payment"),
+        !now.contains(&*number) && now.contains("Payment"),
         "the entry screen for a payment opened, not {now}"
     );
     // An untouched voucher closes on Esc, with nothing written.
     frame(&ctx, &mut shell, press(Key::Escape, Modifiers::NONE));
     frame(&ctx, &mut shell, RawInput::default());
-    assert!(shell.top_key_bar_name().contains(&number));
+    assert!(shell.top_key_bar_name().contains(&*number));
     assert_eq!(books(&mut shell).vouchers, before.vouchers);
 }
 
@@ -278,7 +278,14 @@ fn the_question_is_asked_before_numbers_move_and_enter_inserts() {
     let (api, first, second) = two_payments("question");
     let before = read(&api);
     let number = |books: &Books, id: VoucherId| -> String {
-        books.vouchers[&id].number.as_deref().unwrap().to_owned()
+        books
+            .vouchers
+            .get(&id)
+            .unwrap()
+            .number
+            .as_deref()
+            .unwrap()
+            .to_owned()
     };
     let (n, next) = (number(&before, first), number(&before, second));
     let fy = FinancialYear::april(2026).unwrap();
@@ -286,7 +293,7 @@ fn the_question_is_asked_before_numbers_move_and_enter_inserts() {
         .unwrap()
         .value()
         .unwrap();
-    let copy = duplicate_of(&before.vouchers[&first], None);
+    let copy = duplicate_of(before.vouchers.get(&first).unwrap(), None);
     let filled = VoucherEntryScreen::duplicate(&before, &copy, fy)
         .unwrap()
         .value()
