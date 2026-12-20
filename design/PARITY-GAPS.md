@@ -1245,9 +1245,29 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   "rule" match to an existing voucher, which the matcher never makes; it is now an exact match.
   **DELIBERATE** a line a rule fits still counts under "Waiting for you" (the mock counts it as
   matched): no voucher exists for it until the person saves one.
-  **FIX** the product's several-at-once creation (Multiple Voucher Creation, Common Ledger,
-  saved as optional) and the consolidated voucher (Alt+F7); the review queue lists exact
-  suggestions only, so a rule suggestion is taken on the bank screen.
+  **FIXED (round s104, not built or tested locally)** several vouchers from marked lines (mock
+  `bank.marked-lines`, `bank.multi-voucher`, `bank.multi-refused`). Page read 2026-12-20:
+  <https://help.tallysolutions.com/auto-create-vouchers/> (transactions are selected, each gets a
+  ledger in the Ledger Name column or all share a Common Ledger, one save makes the vouchers; they
+  are optional vouchers regularised and reconciled with R; Alt+F7 makes one consolidated voucher
+  for the selected entries). Space marks a waiting line with no suggestion; Alt+C with lines
+  marked opens one dialog with a common ledger and a ledger per line (empty takes the common
+  one); Ctrl+A saves every voucher and its match in one commit
+  (`Api::vouchers_from_bank_lines`), each made as the one-line path makes it (it is the same
+  preparation and the same `Api::plan_in` checks, numbered one after another), a withdrawal a
+  payment and a deposit a receipt, dated its own line, a bill-wise ledger On Account, a cash or bank
+  ledger refused; if any one is refused none is written and the message names the statement line.
+  The reconciliation difference closes by the sum of the lines (`s104_bank_lines`,
+  `s104_bank_multi_screen`). **DELIBERATE** the vouchers are regular and matched at once, as for
+  one line, not saved as optional. **NOT BUILT** saving them as optional: the page matches them
+  when they are regularised (R), the app has no regularise-and-reconcile step for an optional
+  voucher, and an optional voucher posts nothing, so it could not be matched as if it did.
+  **NOT BUILT** the consolidated voucher (Alt+F7): the page gives its amount as the total of the
+  selected entries but not its date, nor the bank date when the lines are on different days, nor
+  whether deposits and withdrawals may be mixed, so any choice would be a guess at a figure.
+  **NOT BUILT** bill-wise details for the lines in the dialog (the page offers them from release
+  7.1): a bill-wise ledger takes the amount On Account, as the one-line dialog does. The review
+  queue lists exact suggestions only, so a rule suggestion is taken on the bank screen.
 - **FIXED (round s32)** a voucher from a bank line (mock `bank.create-voucher`). The product's
   reconciliation screen has "C: Create Voucher" for a transaction under "Amount Not Reflected in
   Company Books", and after saving the line leaves that section
@@ -3134,8 +3154,7 @@ Credit (`ledgerly_reports::print_text` places the engine's figures only).
   vouchers change and the first and last change, before writing. Differences: Alt+I opens only the vouchers the
   entry screen enters (payment, receipt, contra, journal), other kinds say so; the filed-return
   check treats every voucher of a filed month as reported, as the books do not record which the
-  return took. Gaps in deletion, not changed: its Renumber path checks the lock and the number's
-  form but not e-way records, filed months or a number another voucher names.
+  return took. Gaps in deletion: closed in round s104 below.
   **FIXED (round s103, not built or tested locally)** Position and Add. Pages read 2026-12-20:
   <https://help.tallysolutions.com/day-book-tally/> (Insert puts the voucher "in the exact
   chronological order of the voucher type"; Add "gets added to the last position of that voucher
@@ -3161,6 +3180,26 @@ Credit (`ledgerly_reports::print_text` places the engine's figures only).
   changed. Where numbers are not in date order (a voucher dated on or before the new one has a
   higher number than the place it would take), an add keeps the next free number and says so.
   Not measured: building the order reads every voucher once per report.
+  **FIXED (round s104, not built or tested locally)** Deleting a voucher that renumbers. Page read
+  2026-12-20: <https://help.tallysolutions.com/use-voucher-numbering-methods/> (Renumber Vouchers
+  closes the gap, 1, 2, 3 with 2 deleted leaves 1, 2; Retain Original Voucher No. leaves 1, 3, and
+  a deleted number stays unused; the page links no page on deleting vouchers). Built: a deletion
+  that is planned now (`Api::plan` for `Command::DeleteVoucher`, the CLI, the screen) asks the same
+  questions an insertion does, through the same `Holds`: a voucher that would change number and
+  has an e-invoice or e-way bill record, is in a month marked filed, or is named by its number on
+  another voucher of its party stops it, as the period lock already did, with that voucher named.
+  The choice is the Retain behaviour for one deletion (`Api::deletion_preview`,
+  `Api::delete_voucher(.., keep_numbers, ..)`, `Command::DeleteVoucherKeepingNumbers`): delete it and
+  leave every later number as it is (the deleted number stays unused), or go back; the CLI has
+  `voucher delete --keep-numbers`. Alt+D says how many vouchers change number, with the first and
+  last change, before anything is written, and gives the choice when one is held (a locked later
+  voucher and a number not written as the type writes it give it too). Saved events are replayed
+  from the log and are never planned again, so a file with an old deletion reads as it did and its
+  stored form and hashes are unchanged (`s104_delete`). Mock `day-book.delete-question` and
+  `day-book.delete-held`. **DELIBERATE** the voucher being deleted is not stopped by its own
+  e-invoice or e-way bill record or by a filed month: the page says nothing of either, so the
+  books keep what they did (its number leaves the sequence in any case); the screens that show the
+  record are not changed. **NOT DONE** Ctrl+Z does not undo it (as for any saved change).
   The page gives no
   periodicity choices for restart, so only the existing Never / each financial year / each month
   are offered.
