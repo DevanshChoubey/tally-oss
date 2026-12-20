@@ -125,7 +125,9 @@ fn an_advance_that_crosses_the_year_limit_catches_up_the_earlier_bills() {
     let (_dir, mut api) = tds_file();
     make_bill_wise(&mut api, BUILDER);
     for (id, on) in [(1, date!(2025 - 06 - 01)), (2, date!(2025 - 07 - 01))] {
-        let bill = applied(&api, journal(id, on, CONTRACT, BUILDER, 25_000));
+        let name = format!("INV-{id}");
+        let bill = bill_with(id, on, 25_000, &[(BillRefKind::New, &name, 25_000)]);
+        let bill = applied(&api, bill);
         post(&mut api, bill);
     }
     let v = value(
