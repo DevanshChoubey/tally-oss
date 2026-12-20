@@ -4,7 +4,7 @@
 //!
 //! Tags (read 2026-12-20):
 //! - `PLACEOFSUPPLY`, `REFERENCE` and `REFERENCEDATE` are the voucher elements of the public
-//!   TallyConnector model
+//!   `TallyConnector` model
 //!   (<https://raw.githubusercontent.com/Accounting-Companion/TallyConnector/master/src/TallyConnector.Models/Base/Voucher.cs>);
 //!   the first is a State name, read as a ledger's `LEDSTATENAME` is, and the date is read as the
 //!   voucher's `DATE`, `YYYYMMDD`.
@@ -17,7 +17,7 @@
 //!
 //! No public page says what an absent tag means, so an absent tag leaves the field empty (reverse
 //! charge: not applied); it is never guessed from the party. A value that cannot be read leaves
-//! the field empty, is said in [`Supply::notes`] and stays in the voucher's stored extra tags.
+//! the field empty, is said in [`SupplyRead::notes`] and stays in the voucher's stored extra tags.
 
 use std::collections::BTreeMap;
 
@@ -33,7 +33,7 @@ const REVERSE_CHARGE_TAG: &str = "GSTOVRDNISREVCHARGEAPPL";
 
 /// What the voucher says about its supply, and what was not readable.
 #[derive(Debug, Default)]
-pub(crate) struct Supply {
+pub(crate) struct SupplyRead {
     /// The place of supply, when the tag names an Indian State.
     pub(crate) place_of_supply: Option<StateCode>,
     /// Whether the voucher says reverse charge applies.
@@ -48,7 +48,7 @@ pub(crate) struct Supply {
     consumed: Vec<&'static str>,
 }
 
-impl Supply {
+impl SupplyRead {
     /// Removes the tags read into a field from the voucher's stored extra tags.
     pub(crate) fn consume(&self, extra: &mut BTreeMap<String, String>) {
         for tag in &self.consumed {
@@ -66,8 +66,8 @@ fn leaf<'a>(extra: &'a [RawNode], tag: &str) -> Option<&'a str> {
 }
 
 /// Reads the four fields from the voucher's unmodelled elements.
-pub(crate) fn read_supply(extra: &[RawNode]) -> Supply {
-    let mut out = Supply::default();
+pub(crate) fn read_supply(extra: &[RawNode]) -> SupplyRead {
+    let mut out = SupplyRead::default();
     if let Some(text) = leaf(extra, PLACE_TAG) {
         match state_named(text) {
             Some(state) => {

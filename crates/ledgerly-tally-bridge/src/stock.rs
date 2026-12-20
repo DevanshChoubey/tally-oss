@@ -1847,7 +1847,7 @@ enum HeadSaid {
 
 /// The values read for `GSTDutyHead`, listed one by one. Spellings: the values captured from
 /// TallyPrime 7.1 (`CGST`, `IGST`, `State Tax`, `SGST/UTGST`, `UT Tax`, `Cess`; section 8.3 of
-/// docs/tally/TALLY_PROTOCOL_REFERENCE_READS_AND_DATES.md in github.com/ComplyEaze/bridge, read
+/// `docs/tally/TALLY_PROTOCOL_REFERENCE_READS_AND_DATES.md` in github.com/ComplyEaze/bridge, read
 /// 2026-12-20) and the older labels `Central Tax`, `Integrated Tax` and `State Tax` of the
 /// listed older releases (`CommonENums.cs` in github.com/Accounting-Companion/TallyConnector,
 /// read 2026-12-20). Nothing else is mapped.

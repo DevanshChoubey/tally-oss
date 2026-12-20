@@ -303,7 +303,7 @@ pub fn map_with_warnings(
         events: state.events,
         warnings: state.warnings,
         reverse_charge_unsaid: state.reverse_charge_unsaid,
-        state_pending: state.state_pending,
+        state_pending: state.heads_pending,
     })
 }
 
@@ -327,7 +327,7 @@ pub fn map_onto(
         events: state.events,
         warnings: state.warnings,
         reverse_charge_unsaid: state.reverse_charge_unsaid,
-        state_pending: state.state_pending,
+        state_pending: state.heads_pending,
     })
 }
 
@@ -494,7 +494,7 @@ struct State {
     next_batch: Counter,
     /// Items whose export does not say "Applicable for Reverse Charge" ([`Mapped`]).
     reverse_charge_unsaid: BTreeSet<StockItemId>,
-    state_pending: Vec<LedgerId>,
+    heads_pending: Vec<LedgerId>,
 }
 
 impl State {
@@ -541,7 +541,7 @@ impl State {
             },
             vouchers: SharedMap::new(),
             reverse_charge_unsaid: BTreeSet::new(),
-            state_pending: Vec::new(),
+            heads_pending: Vec::new(),
         })
     }
 
@@ -605,6 +605,7 @@ impl State {
             let empty_reserved = key == "RESERVEDNAME" && value.trim().is_empty();
             if key != "NAME"
                 && key != "ACTION"
+                && key != "Action"
                 && !empty_reserved
                 && !consumed.contains(&key.as_str())
             {
@@ -822,7 +823,7 @@ impl State {
         )?);
         self.ledgers.insert(rec.name.clone(), id);
         if tax_read.state_pending {
-            self.state_pending.push(id);
+            self.heads_pending.push(id);
         }
         self.warn_dropped(
             &object,

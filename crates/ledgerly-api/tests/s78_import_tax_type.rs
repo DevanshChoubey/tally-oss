@@ -33,9 +33,9 @@ use ledgerly_core::{
 use ledgerly_model::seed_groups::reserved_groups;
 use ledgerly_model::seed_voucher_types::default_voucher_types;
 use ledgerly_model::{
-    Address, BaseVoucherKind, Books, Company, EntityKind, Features, GstRegistration, Ledger,
-    LedgerLine, NegativeStockPolicy, ReservedGroup, TaxDetails, TaxLedgerKind, Voucher,
-    VoucherMode, VoucherStatus,
+    Address, BaseVoucherKind, BillAllocation, BillRefKind, Books, Company, EntityKind, Features,
+    GstRegistration, Ledger, LedgerLine, NegativeStockPolicy, ReservedGroup, TaxDetails,
+    TaxLedgerKind, Voucher, VoucherMode, VoucherStatus,
 };
 use ledgerly_tally_bridge::{TallyTransport, TransportError};
 use time::OffsetDateTime;
@@ -578,13 +578,24 @@ fn an_imported_company_enters_a_sale_with_cgst_and_sgst() {
     let draft = sale_draft(&api, vec![line(services, DrCr::Cr, 1_000_000)]);
     // derived: intra-state (company and buyer in 29), services Rs 10,000.00 at 18 per cent: CGST
     // 9 per cent = Rs 900.00 and SGST 9 per cent = Rs 900.00 on the ledgers the file typed
-    // (`SGST/UTGST` is SGST in Karnataka); invoice Rs 11,800.00, no round-off.
+    // (`SGST/UTGST` is SGST in Karnataka); invoice Rs 11,800.00, no round-off. The file does not
+    // say whether the buyer is bill-wise, and a ledger under Sundry Debtors then is, so its line
+    // opens one New Ref for the whole value, with no credit days in the master.
+    let mut owed = line(draft.party.unwrap(), DrCr::Dr, 1_180_000);
+    owed.bills = vec![BillAllocation {
+        kind: BillRefKind::New,
+        name: String::new(),
+        due_date: None,
+        credit_days: None,
+        amount: owed.amount,
+    }]
+    .into();
     let built = ok(api.invoice_gst(&draft));
     assert_eq!(built.invoice_total, Paise::new(1_180_000));
     assert_eq!(
         built.ledger_lines.to_vec(),
         vec![
-            line(draft.party.unwrap(), DrCr::Dr, 1_180_000),
+            owed,
             line(services, DrCr::Cr, 1_000_000),
             line(id_of(&api, "Output CGST"), DrCr::Cr, 90_000),
             line(id_of(&api, "Output SGST"), DrCr::Cr, 90_000),

@@ -417,6 +417,11 @@ impl Api {
             }
             MasterStep::Ignore(why) => {
                 summary.ignored = summary.ignored.saturating_add(1);
+                summary.warnings.extend(
+                    plan.dropped
+                        .into_iter()
+                        .map(|d| ImportNote::new(object.clone(), d)),
+                );
                 summary.ignored_notes.push(ImportNote::new(object, why));
                 return Ok(());
             }

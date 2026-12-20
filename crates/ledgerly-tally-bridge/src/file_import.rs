@@ -573,7 +573,8 @@ fn dropped(m: &ImportMaster, consumed: &[&str]) -> Vec<String> {
         // and group steps.
         let reserved = key == "RESERVEDNAME"
             && (value.trim().is_empty() || consumed.contains(&"RESERVEDNAME"));
-        if key != "NAME" && key != "ACTION" && !reserved {
+        // Files write both `ACTION` and `Action` (round s78); it says only what to do.
+        if key != "NAME" && key != "ACTION" && key != "Action" && !reserved {
             out.push(format!("attribute {key} is not imported"));
         }
     }
@@ -932,7 +933,13 @@ fn existing_ledger_step(
                 after.party = Some(p);
             }
             if after == *existing {
-                return ignore("a ledger of this name exists and the file changes nothing in it");
+                return Ok(MasterPlan {
+                    step: MasterStep::Ignore(
+                        "a ledger of this name exists and the file changes nothing in it"
+                            .to_owned(),
+                    ),
+                    dropped: tax_notes,
+                });
             }
             Ok(MasterPlan {
                 step: MasterStep::AlterLedger {
