@@ -28,7 +28,7 @@ use egui::{Event, Key, Modifiers, PointerButton, Pos2, RawInput, Shape};
 use ledgerly_api::{Api, Command, RCM_ADJUSTMENT_KEY, RCM_PAYMENT_KEY};
 use ledgerly_app::screens::voucher_entry::{EntryKind, LedgerRef, VoucherEntryScreen};
 use ledgerly_app::worker::ApiWorker;
-use ledgerly_app::{AppCtx, ScreenAction};
+use ledgerly_app::{AppCtx, Screen, ScreenAction};
 use ledgerly_core::{
     Clock, Decimal, DrCr, FinancialYear, Hsn, LedgerId, Month, Outcome, Paise, Rate, SignedAmount,
     StateCode, VoucherId,

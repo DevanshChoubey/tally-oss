@@ -208,17 +208,27 @@ fn draw_answer(ui: &mut Ui, tr: &Tr, a: &PayAnswer, has_bank: bool) -> bool {
             return false;
         }
     };
-    let (r, d, u) = (&p.raised, &p.paid, &p.due);
+    let (raised, paid, due) = (&p.raised, &p.paid, &p.due);
     let rows: Vec<[String; 4]> = [
         (
             "voucher.rcm.head_igst",
-            r.integrated,
-            d.integrated,
-            u.integrated,
+            raised.integrated,
+            paid.integrated,
+            due.integrated,
         ),
-        ("voucher.rcm.head_cgst", r.central, d.central, u.central),
-        ("voucher.rcm.head_state", r.state_ut, d.state_ut, u.state_ut),
-        ("voucher.rcm.head_cess", r.cess, d.cess, u.cess),
+        (
+            "voucher.rcm.head_cgst",
+            raised.central,
+            paid.central,
+            due.central,
+        ),
+        (
+            "voucher.rcm.head_state",
+            raised.state_ut,
+            paid.state_ut,
+            due.state_ut,
+        ),
+        ("voucher.rcm.head_cess", raised.cess, paid.cess, due.cess),
     ]
     .into_iter()
     .filter_map(|(key, raised, paid, due)| super::stat_card::head_row(tr, key, raised, paid, due))

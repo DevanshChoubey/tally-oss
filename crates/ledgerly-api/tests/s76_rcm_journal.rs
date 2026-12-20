@@ -163,7 +163,7 @@ fn a_month_before_the_registration_is_refused_with_the_workings_reason() {
     // The registration starts on 1 April 2026, so March 2026 is not worked out at all.
     let (_dir, api) = two_purchases();
     let reason = refusal(api.rcm_journal(&gstin(), 2026, Month::March));
-    assert!(!reason.is_empty());
+    assert_ne!(reason, "");
 }
 
 #[test]
