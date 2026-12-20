@@ -144,7 +144,7 @@ fn a_reclaim_above_the_room_is_refused_with_the_amount_left() {
     let too_much = draft(&api, date!(2027 - 06 - 25), AdjustmentKind::Reclaim, 70_000);
     let message = match api.execute(Command::PostVoucher(too_much)) {
         Err(e) => e.to_string(),
-        other => panic!("the reclaim was taken: {other:?}"),
+        Ok(done) => panic!("the reclaim was taken: {done:?}"),
     };
     assert!(message.contains("Left to reclaim: IGST 600"), "{message}");
     let exact = draft(&api, date!(2027 - 06 - 25), AdjustmentKind::Reclaim, 60_000);

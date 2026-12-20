@@ -213,7 +213,7 @@ fn line_sums(
 ) -> Result<(Gstr3bTaxAmounts, Gstr3bTaxAmounts), GstError> {
     let mut wanted = Gstr3bTaxAmounts::default();
     let mut other = Gstr3bTaxAmounts::default();
-    for line in v.ledger_lines.iter() {
+    for line in &v.ledger_lines {
         let Some(tax) = books.masters.ledgers.get(&line.ledger).and_then(|l| l.tax) else {
             continue;
         };
