@@ -399,6 +399,21 @@ fn a_company_without_stock_items_is_refused_in_words() {
 }
 
 #[test]
+fn the_columns_are_refused_while_only_exceptions_are_shown() {
+    // derived: an item can be an exception under one method only, so a total could be of other
+    // items than the rows shown; the choice is refused and says what to do.
+    let (_dir, api) = books(ValuationMethod::AverageCost);
+    let p = ReportParams {
+        exceptions_only: true,
+        ..summary(ColumnSpec::ValuationMethods, Detail::Condensed)
+    };
+    match api.report(&p).unwrap() {
+        Outcome::Unsupported(u) => assert!(u.reason.contains("show all items"), "{}", u.reason),
+        Outcome::Value(_) => panic!("expected a refusal"),
+    }
+}
+
+#[test]
 fn the_godown_summary_does_not_take_the_columns() {
     // derived: only the stock summary has the choice; another stock report says it has not.
     let (_dir, api) = books(ValuationMethod::AverageCost);

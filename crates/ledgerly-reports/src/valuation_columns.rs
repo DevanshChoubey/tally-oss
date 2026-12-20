@@ -225,6 +225,14 @@ where
             "the company has no stock items to value",
         ));
     }
+    if params.exceptions_only {
+        // An item can be an exception under one method and not under another, so a column's total
+        // could be of other items than the rows shown.
+        return Ok(Outcome::unsupported(
+            "stock valuation method columns",
+            "the methods cannot be compared while only exceptions are shown; show all items",
+        ));
+    }
     let (valued, refused) = stock(None, params.period);
     let mut report = match stock_summary_by_item(books, &one, &valued, &refused)? {
         Outcome::Value(report) => report,
@@ -235,7 +243,7 @@ where
         let part = stock_summary_by_item(books, &one, &valued, &refused)?;
         add_method_column(&mut report, method, &part);
     }
-    report.params = params.clone();
+    report.params.clone_from(params);
     Ok(Outcome::Value(report))
 }
 
@@ -247,8 +255,8 @@ fn add_method_column(report: &mut Report, method: ValuationMethod, part: &Outcom
         Outcome::Value(under) => under.columns.iter().position(|c| c.label == CLOSING_VALUE),
         Outcome::Unsupported(_) => None,
     };
-    for row in &mut report.rows {
-        let cell = method_cell(part, at, label, row);
+    for (place, row) in report.rows.iter_mut().enumerate() {
+        let cell = method_cell(part, at, label, (place, row));
         row.cells.push(cell);
     }
     let total = match part {
@@ -271,14 +279,21 @@ fn add_method_column(report: &mut Report, method: ValuationMethod, part: &Outcom
 }
 
 /// The cell of `method`'s column for `row`: the one the summary under that method gives for the
-/// same row, or a refusal when it has none.
-fn method_cell(part: &Outcome<Report>, at: Option<usize>, label: &str, row: &ReportRow) -> Cell {
+/// same row, or a refusal when it has none. The row is looked for at its own `place` first.
+fn method_cell(
+    part: &Outcome<Report>,
+    at: Option<usize>,
+    label: &str,
+    (place, row): (usize, &ReportRow),
+) -> Cell {
+    let same = |r: &&ReportRow| r.key == row.key && r.depth == row.depth && r.label == row.label;
     let found = match part {
         Outcome::Value(under) => at.and_then(|i| {
             under
                 .rows
-                .iter()
-                .find(|r| r.key == row.key && r.depth == row.depth && r.label == row.label)
+                .get(place)
+                .filter(same)
+                .or_else(|| under.rows.iter().find(same))
                 .and_then(|r| r.cells.get(i))
         }),
         Outcome::Unsupported(_) => None,
