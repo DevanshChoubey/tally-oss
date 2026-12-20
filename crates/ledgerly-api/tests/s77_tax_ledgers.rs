@@ -279,20 +279,19 @@ fn purchase(paise: i64) -> Voucher {
     )
 }
 
+/// A ledger chosen for a head at every rate.
+fn all_rates(picks: TaxLedgerPicks, kind: TaxLedgerKind, ledger: LedgerId) -> TaxLedgerPicks {
+    picks.with(kind, None, Some(ledger))
+}
+
 fn out_picks() -> TaxLedgerPicks {
-    TaxLedgerPicks {
-        cgst: Some(OUT_CGST),
-        sgst: Some(OUT_SGST),
-        ..TaxLedgerPicks::default()
-    }
+    let picks = all_rates(TaxLedgerPicks::default(), TaxLedgerKind::Cgst, OUT_CGST);
+    all_rates(picks, TaxLedgerKind::Sgst, OUT_SGST)
 }
 
 fn in_picks() -> TaxLedgerPicks {
-    TaxLedgerPicks {
-        cgst: Some(IN_CGST),
-        sgst: Some(IN_SGST),
-        ..TaxLedgerPicks::default()
-    }
+    let picks = all_rates(TaxLedgerPicks::default(), TaxLedgerKind::Cgst, IN_CGST);
+    all_rates(picks, TaxLedgerKind::Sgst, IN_SGST)
 }
 
 fn ids(q: &TaxLedgerQuestion) -> Vec<LedgerId> {
@@ -314,11 +313,18 @@ fn a_sale_with_two_ledgers_a_head_asks_which_instead_of_refusing_bare() {
     assert_eq!(asked[1].head, "SGST");
     assert_eq!(ids(&asked[1]), vec![OUT_SGST, IN_SGST]);
     assert_eq!(asked[0].candidates[0].name, "Output CGST");
-    // Once both are chosen, nothing is asked.
-    assert_eq!(
-        ok(api.tax_ledger_questions(&draft, &out_picks())),
-        Vec::<TaxLedgerQuestion>::new()
-    );
+    assert_eq!(asked[0].chosen, None);
+    // Once both are chosen, the questions carry the choice, and the picks they hold are those.
+    let answered = ok(api.tax_ledger_questions(&draft, &out_picks()));
+    assert_eq!(answered[0].chosen, Some(OUT_CGST));
+    assert_eq!(answered[1].chosen, Some(OUT_SGST));
+    let held = TaxLedgerPicks::from_questions(&answered);
+    let nine = Decimal::from(9);
+    assert_eq!(held.of(TaxLedgerKind::Cgst, nine), Some(OUT_CGST));
+    // A pick that is not one of the candidates is not carried.
+    let stale = out_picks().with(TaxLedgerKind::Cgst, None, Some(IN_SGST));
+    let dropped = ok(api.tax_ledger_questions(&draft, &stale));
+    assert_eq!(dropped[0].chosen, None);
 }
 
 #[test]
@@ -422,11 +428,7 @@ fn a_head_with_one_ledger_is_unchanged_and_asks_nothing() {
 #[test]
 fn a_ledger_of_another_head_is_refused_with_the_reason() {
     let (_dir, api) = books_with_two_ledgers_a_head();
-    let wrong = TaxLedgerPicks {
-        cgst: Some(OUT_SGST),
-        sgst: Some(OUT_SGST),
-        ..TaxLedgerPicks::default()
-    };
+    let wrong = out_picks().with(TaxLedgerKind::Cgst, None, Some(OUT_SGST));
     let reason = refusal(api.invoice_gst_picked(&sale(1_000_000), &[], &wrong));
     assert!(
         reason.contains("'Output SGST' is not a CGST tax ledger"),
@@ -445,10 +447,7 @@ fn a_ledger_fixed_to_another_rate_is_refused_with_the_reason() {
         TaxLedgerKind::Cgst,
         Some(6),
     ))));
-    let picks = TaxLedgerPicks {
-        cgst: Some(six),
-        ..out_picks()
-    };
+    let picks = out_picks().with(TaxLedgerKind::Cgst, None, Some(six));
     let reason = refusal(api.invoice_gst_picked(&sale(1_000_000), &[], &picks));
     assert!(reason.contains("'CGST 6%' is fixed to 6%"), "{reason}");
     // The ledger of the right rate is taken without a choice being asked of the others.
@@ -459,10 +458,7 @@ fn a_ledger_fixed_to_another_rate_is_refused_with_the_reason() {
         TaxLedgerKind::Cgst,
         Some(9),
     ))));
-    let picks = TaxLedgerPicks {
-        cgst: Some(nine),
-        ..out_picks()
-    };
+    let picks = out_picks().with(TaxLedgerKind::Cgst, None, Some(nine));
     let built = ok(api.invoice_gst_picked(&sale(1_000_000), &[], &picks));
     assert_eq!(built.ledger_lines[2], line(nine, DrCr::Cr, 90_000));
 }
@@ -481,7 +477,14 @@ fn altering_keeps_the_ledgers_the_voucher_was_saved_with() {
 
     let masters = ok(api.books()).masters;
     let saved = saved_tax_picks(&masters, &posted);
-    assert_eq!(saved, out_picks());
+    assert_eq!(
+        saved.of(TaxLedgerKind::Cgst, Decimal::from(9)),
+        Some(OUT_CGST)
+    );
+    assert_eq!(
+        saved.of(TaxLedgerKind::Sgst, Decimal::from(9)),
+        Some(OUT_SGST)
+    );
 
     // The alteration starts from the particular alone, as the screen does.
     let mut again = posted.clone();
@@ -532,4 +535,210 @@ fn a_voucher_with_one_ledger_a_head_has_no_saved_picks() {
     v.ledger_lines = built.ledger_lines.into();
     let masters = ok(api.books()).masters;
     assert_eq!(saved_tax_picks(&masters, &v), TaxLedgerPicks::default());
+}
+
+// ---------------------------------------------------------------------------------------------
+// Several rates on one invoice
+// ---------------------------------------------------------------------------------------------
+
+const FREIGHT: LedgerId = LedgerId(22);
+const IN_CGST_9: LedgerId = LedgerId(40);
+const OUT_CGST_9: LedgerId = LedgerId(41);
+const IN_SGST_9: LedgerId = LedgerId(42);
+const OUT_SGST_9: LedgerId = LedgerId(43);
+const IN_CGST_25: LedgerId = LedgerId(44);
+const OUT_CGST_25: LedgerId = LedgerId(45);
+const IN_SGST_25: LedgerId = LedgerId(46);
+const OUT_SGST_25: LedgerId = LedgerId(47);
+
+fn freight(api: &mut Api) {
+    let l = Ledger {
+        gst: Some(GstClassification {
+            hsn: None,
+            taxability: Taxability::Taxable,
+            rate_percent: Some(Rate(Decimal::from(5))),
+            nature: None,
+            reverse_charge: false,
+        }),
+        ..plain(FREIGHT, "Freight Charges", ReservedGroup::SalesAccounts)
+    };
+    let _ = ok(api.execute(Command::CreateLedger(l)));
+}
+
+/// A sale of Service Charges 10,000.00 at 18% and Freight Charges 4,000.00 at 5%: CGST and SGST
+/// 9% of 10,000.00 = 900.00 each and 2.5% of 4,000.00 = 100.00 each; the invoice is
+/// 14,000.00 + 1,800.00 + 200.00 = Rs 16,000.00, no round-off.
+fn two_rate_sale() -> Voucher {
+    Voucher {
+        ledger_lines: vec![
+            line(SERVICES, DrCr::Cr, 1_000_000),
+            line(FREIGHT, DrCr::Cr, 400_000),
+        ]
+        .into(),
+        ..sale(0)
+    }
+}
+
+/// The company with an input and an output ledger for each head at 9% and at 2.5%.
+fn rated_ledgers() -> (tempfile::TempDir, Api) {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("rated.ledgerly");
+    let mut api = Api::create(&path, &company(), Clock::Fixed(OffsetDateTime::UNIX_EPOCH)).unwrap();
+    for l in [
+        party(
+            KA_BUYER,
+            "Ka Buyer",
+            ReservedGroup::SundryDebtors,
+            "29FGHIJ5678K1Z",
+            29,
+        ),
+        taxable(plain(
+            SERVICES,
+            "Service Charges",
+            ReservedGroup::SalesAccounts,
+        )),
+        tax(IN_CGST_9, "Input CGST 9%", TaxLedgerKind::Cgst, Some(9)),
+        tax(OUT_CGST_9, "Output CGST 9%", TaxLedgerKind::Cgst, Some(9)),
+        tax(IN_SGST_9, "Input SGST 9%", TaxLedgerKind::Sgst, Some(9)),
+        tax(OUT_SGST_9, "Output SGST 9%", TaxLedgerKind::Sgst, Some(9)),
+    ] {
+        let _ = ok(api.execute(Command::CreateLedger(l)));
+    }
+    freight(&mut api);
+    let rest = [
+        (IN_CGST_25, "Input CGST 2.5%", TaxLedgerKind::Cgst),
+        (OUT_CGST_25, "Output CGST 2.5%", TaxLedgerKind::Cgst),
+        (IN_SGST_25, "Input SGST 2.5%", TaxLedgerKind::Sgst),
+        (OUT_SGST_25, "Output SGST 2.5%", TaxLedgerKind::Sgst),
+    ];
+    for (id, name, kind) in rest {
+        let l = Ledger {
+            tax: Some(TaxDetails {
+                kind,
+                rate_percent: Some(Rate(Decimal::new(25, 1))),
+            }),
+            ..plain(id, name, ReservedGroup::DutiesAndTaxes)
+        };
+        let _ = ok(api.execute(Command::CreateLedger(l)));
+    }
+    (dir, api)
+}
+
+#[test]
+fn rated_input_and_output_ledgers_ask_one_question_per_head_and_rate() {
+    let (_dir, api) = rated_ledgers();
+    let draft = two_rate_sale();
+    assert!(matches!(
+        api.invoice_gst(&draft),
+        Ok(Outcome::Unsupported(_))
+    ));
+    let asked = ok(api.tax_ledger_questions(&draft, &TaxLedgerPicks::default()));
+    let shape: Vec<_> = asked
+        .iter()
+        .map(|q| (q.head.as_str(), q.rates.clone(), ids(q)))
+        .collect();
+    let (c25, c9) = (Decimal::new(25, 1), Decimal::from(9));
+    assert_eq!(
+        shape,
+        vec![
+            ("CGST", vec![c25], vec![IN_CGST_25, OUT_CGST_25]),
+            ("SGST", vec![c25], vec![IN_SGST_25, OUT_SGST_25]),
+            ("CGST", vec![c9], vec![IN_CGST_9, OUT_CGST_9]),
+            ("SGST", vec![c9], vec![IN_SGST_9, OUT_SGST_9]),
+        ]
+    );
+    // Answer each: the invoice is made, 100.00 on the 2.5% ledgers and 900.00 on the 9% ones.
+    let picks = asked
+        .iter()
+        .zip([OUT_CGST_25, OUT_SGST_25, OUT_CGST_9, OUT_SGST_9])
+        .fold(TaxLedgerPicks::default(), |p, (q, l)| {
+            p.answering(q, Some(l))
+        });
+    let built = ok(api.invoice_gst_picked(&draft, &[], &picks));
+    assert_eq!(built.invoice_total, Paise::new(1_600_000));
+    let tax_lines: Vec<_> = built
+        .stored
+        .lines
+        .iter()
+        .map(|l| (l.ledger, l.tax))
+        .collect();
+    assert_eq!(
+        tax_lines,
+        vec![
+            (OUT_CGST_25, Paise::new(10_000)),
+            (OUT_SGST_25, Paise::new(10_000)),
+            (OUT_CGST_9, Paise::new(90_000)),
+            (OUT_SGST_9, Paise::new(90_000)),
+        ]
+    );
+}
+
+#[test]
+fn unrated_ledgers_fitting_both_rates_need_one_answer_per_head() {
+    let (_dir, mut api) = books_with_two_ledgers_a_head();
+    freight(&mut api);
+    let draft = two_rate_sale();
+    let asked = ok(api.tax_ledger_questions(&draft, &TaxLedgerPicks::default()));
+    assert_eq!(asked.len(), 2);
+    assert_eq!(asked[0].rates, vec![Decimal::new(25, 1), Decimal::from(9)]);
+    let picks = TaxLedgerPicks::default()
+        .answering(&asked[0], Some(IN_CGST))
+        .answering(&asked[1], Some(IN_SGST));
+    let built = ok(api.invoice_gst_picked(&draft, &[], &picks));
+    assert_eq!(built.invoice_total, Paise::new(1_600_000));
+    let on: Vec<_> = built.stored.lines.iter().map(|l| l.ledger).collect();
+    assert_eq!(on, vec![IN_CGST, IN_SGST, IN_CGST, IN_SGST]);
+}
+
+#[test]
+fn altering_a_two_rate_invoice_keeps_all_four_ledgers() {
+    // The same sale altered to Services 20,000.00 and Freight 4,000.00: 9% of 20,000.00 =
+    // 1,800.00 each, 2.5% of 4,000.00 = 100.00 each; the invoice is 24,000.00 + 3,600.00 +
+    // 200.00 = Rs 27,800.00.
+    let (_dir, mut api) = rated_ledgers();
+    let draft = two_rate_sale();
+    let asked = ok(api.tax_ledger_questions(&draft, &TaxLedgerPicks::default()));
+    let picks = asked
+        .iter()
+        .zip([OUT_CGST_25, OUT_SGST_25, OUT_CGST_9, OUT_SGST_9])
+        .fold(TaxLedgerPicks::default(), |p, (q, l)| {
+            p.answering(q, Some(l))
+        });
+    let built = ok(api.invoice_gst_picked(&draft, &[], &picks));
+    let mut v = draft;
+    v.ledger_lines = built.ledger_lines.into();
+    v.gst = Some(Box::new(built.stored));
+    let posted = ok(api.execute(Command::PostVoucher(v))).posted.unwrap();
+    let masters = ok(api.books()).masters;
+    let saved = saved_tax_picks(&masters, &posted);
+    assert_eq!(saved.picks().len(), 4);
+
+    let mut again = posted.clone();
+    again.ledger_lines = vec![
+        line(SERVICES, DrCr::Cr, 2_000_000),
+        line(FREIGHT, DrCr::Cr, 400_000),
+    ]
+    .into();
+    again.gst = None;
+    let rebuilt = ok(api.invoice_gst_picked(&again, &[], &saved));
+    assert_eq!(rebuilt.invoice_total, Paise::new(2_780_000));
+    let on: Vec<_> = rebuilt
+        .stored
+        .lines
+        .iter()
+        .map(|l| (l.ledger, l.tax))
+        .collect();
+    assert_eq!(
+        on,
+        vec![
+            (OUT_CGST_25, Paise::new(10_000)),
+            (OUT_SGST_25, Paise::new(10_000)),
+            (OUT_CGST_9, Paise::new(180_000)),
+            (OUT_SGST_9, Paise::new(180_000)),
+        ]
+    );
+    // A voucher without a stored block gives the same picks from its posted lines.
+    let mut bare = posted;
+    bare.gst = None;
+    assert_eq!(saved_tax_picks(&masters, &bare).picks().len(), 4);
 }

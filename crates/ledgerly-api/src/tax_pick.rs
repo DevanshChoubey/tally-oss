@@ -14,69 +14,105 @@
 //! from a ledger's name: when one ledger fits a head it is used as before, and when several fit
 //! the entry must say which.
 //!
-//! * [`TaxLedgerPicks`] is the choice, a ledger per head, given with the entry.
-//! * [`Api::tax_ledger_questions`](crate::Api::tax_ledger_questions) lists the heads of a draft
-//!   that still need a choice, each with its candidates, so a screen can ask.
+//! * [`TaxLedgerPicks`] is the choice, a ledger per head and rate, given with the entry.
+//! * [`Api::tax_ledger_questions`](crate::Api::tax_ledger_questions) lists the heads and rates of
+//!   a draft that several ledgers fit, each with its candidates and the ledger chosen so far, so a
+//!   screen can ask. Rates of a head with the same candidates share one question.
 //! * [`saved_tax_picks`] reads the ledgers a saved voucher was posted with, so altering it keeps
 //!   them.
 
-use ledgerly_core::{LedgerId, Rate};
+use ledgerly_core::{Decimal, LedgerId, Rate};
 use ledgerly_model::{Masters, TaxLedgerKind, Voucher};
 
-use crate::voucher_gst::is_gst_head;
+use crate::voucher_gst::{candidate_pool, is_gst_head, masters_tax_ledgers};
 
-/// The tax ledger chosen for each head of an invoice; `None` leaves the head to the books' own
-/// rule (the only ledger of the kind, or the one fixed to the head's rate).
+/// One ledger chosen for a head at one rate.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TaxPick {
+    /// The head's kind.
+    pub kind: TaxLedgerKind,
+    /// The head's own rate in percent (9 for the CGST of an 18% line); `None` answers every rate
+    /// of the head.
+    pub rate_percent: Option<Decimal>,
+    /// The ledger.
+    pub ledger: LedgerId,
+}
+
+/// The tax ledgers chosen for the heads of an invoice, each for a head and a rate; a head and
+/// rate with no pick takes the books' own rule (the only ledger that fits).
 ///
-/// A chosen ledger must be of the head's kind and, when it is fixed to a rate, of the rate of
-/// every line of that head; otherwise the invoice is refused with the reason.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+/// A chosen ledger must be of the head's kind and, when it is fixed to a rate, of the head's rate
+/// on every line it takes; otherwise the invoice is refused with the reason.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct TaxLedgerPicks {
-    /// The CGST ledger.
-    pub cgst: Option<LedgerId>,
-    /// The SGST ledger.
-    pub sgst: Option<LedgerId>,
-    /// The UTGST ledger.
-    pub utgst: Option<LedgerId>,
-    /// The IGST ledger.
-    pub igst: Option<LedgerId>,
-    /// The cess ledger.
-    pub cess: Option<LedgerId>,
+    picks: Vec<TaxPick>,
 }
 
 impl TaxLedgerPicks {
-    /// The ledger chosen for `kind`. A kind that is not a GST head has none.
+    /// The ledger chosen for `kind` at `percent`: the pick for exactly that rate, else the one
+    /// for every rate of the head.
     #[must_use]
-    pub fn of(&self, kind: TaxLedgerKind) -> Option<LedgerId> {
-        match kind {
-            TaxLedgerKind::Cgst => self.cgst,
-            TaxLedgerKind::Sgst => self.sgst,
-            TaxLedgerKind::Utgst => self.utgst,
-            TaxLedgerKind::Igst => self.igst,
-            TaxLedgerKind::Cess => self.cess,
-            TaxLedgerKind::Tds | TaxLedgerKind::Tcs | TaxLedgerKind::Other => None,
-        }
+    pub fn of(&self, kind: TaxLedgerKind, percent: Decimal) -> Option<LedgerId> {
+        let exact = self
+            .picks
+            .iter()
+            .find(|p| p.kind == kind && p.rate_percent == Some(percent));
+        let any = self
+            .picks
+            .iter()
+            .find(|p| p.kind == kind && p.rate_percent.is_none());
+        exact.or(any).map(|p| p.ledger)
     }
 
-    /// These picks with `ledger` chosen for `kind` (`None` clears it). A kind that is not a GST
-    /// head is left as it is.
+    /// These picks with `ledger` chosen for `kind` at `percent`, replacing an earlier pick for the
+    /// same head and rate; `None` clears it.
     #[must_use]
-    pub fn with(mut self, kind: TaxLedgerKind, ledger: Option<LedgerId>) -> Self {
-        match kind {
-            TaxLedgerKind::Cgst => self.cgst = ledger,
-            TaxLedgerKind::Sgst => self.sgst = ledger,
-            TaxLedgerKind::Utgst => self.utgst = ledger,
-            TaxLedgerKind::Igst => self.igst = ledger,
-            TaxLedgerKind::Cess => self.cess = ledger,
-            TaxLedgerKind::Tds | TaxLedgerKind::Tcs | TaxLedgerKind::Other => {}
+    pub fn with(
+        mut self,
+        kind: TaxLedgerKind,
+        percent: Option<Decimal>,
+        ledger: Option<LedgerId>,
+    ) -> Self {
+        self.picks
+            .retain(|p| !(p.kind == kind && p.rate_percent == percent));
+        if let Some(ledger) = ledger {
+            self.picks.push(TaxPick {
+                kind,
+                rate_percent: percent,
+                ledger,
+            });
         }
         self
     }
 
-    /// `true` when no head has a choice.
+    /// These picks with the answer to `question` (`None` clears it): the ledger is chosen for
+    /// every rate the question covers.
+    #[must_use]
+    pub fn answering(self, question: &TaxLedgerQuestion, ledger: Option<LedgerId>) -> Self {
+        question.rates.iter().fold(self, |picks, rate| {
+            picks.with(question.kind, Some(*rate), ledger)
+        })
+    }
+
+    /// The picks as a list.
+    #[must_use]
+    pub fn picks(&self) -> &[TaxPick] {
+        &self.picks
+    }
+
+    /// `true` when nothing is chosen.
     #[must_use]
     pub fn is_empty(&self) -> bool {
-        *self == Self::default()
+        self.picks.is_empty()
+    }
+
+    /// The picks the answered `questions` hold: a pick the draft no longer asks about, or one that
+    /// is no longer a candidate, is not among them.
+    #[must_use]
+    pub fn from_questions(questions: &[TaxLedgerQuestion]) -> Self {
+        questions
+            .iter()
+            .fold(Self::default(), |picks, q| picks.answering(q, q.chosen))
     }
 }
 
@@ -91,63 +127,63 @@ pub struct TaxLedgerCandidate {
     pub rate_percent: Option<Rate>,
 }
 
-/// A head of a draft invoice that several ledgers fit and no choice was given for.
+/// A head of a draft invoice, at one rate or at several that have the same candidates, that
+/// several ledgers fit.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TaxLedgerQuestion {
     /// The head's kind.
     pub kind: TaxLedgerKind,
     /// The head as the screen words it: `CGST`, `SGST`, `UTGST`, `IGST`.
     pub head: String,
-    /// The ledgers that fit every line of the head, in the order of their ids.
+    /// The head's own rates in percent the question covers, ascending.
+    pub rates: Vec<Decimal>,
+    /// The ledgers that fit, in the order of their ids (at least two).
     pub candidates: Vec<TaxLedgerCandidate>,
+    /// The ledger chosen so far, when it is one of the candidates.
+    pub chosen: Option<LedgerId>,
 }
 
-/// The ledgers `v` was saved with: for each head, the one ledger its tax lines post to, when
-/// leaving it out would let a later recomputation take another one (several ledgers of the kind
-/// and the saved one is not told apart by its rate). A head posted to two ledgers (one per rate)
-/// has no pick: the rate chooses.
+/// The ledgers `v` was saved with, as picks, where the books need them to give the same ledger
+/// again: the lines of its stored GST block (ledger, head, rate) when it has one, else the tax
+/// lines it was posted with (a ledger fixed to a rate answers that rate; a ledger with none
+/// answers the whole head). A head and rate that one ledger already fits alone, or whose saved
+/// ledger no longer fits, has no pick.
 #[must_use]
 pub fn saved_tax_picks(masters: &Masters, v: &Voucher) -> TaxLedgerPicks {
+    let ledgers = masters_tax_ledgers(masters);
     let mut picks = TaxLedgerPicks::default();
-    for kind in [
-        TaxLedgerKind::Cgst,
-        TaxLedgerKind::Sgst,
-        TaxLedgerKind::Utgst,
-        TaxLedgerKind::Igst,
-        TaxLedgerKind::Cess,
-    ] {
-        let mut used: Vec<LedgerId> = Vec::new();
-        for line in v.ledger_lines.iter() {
-            let is_kind = masters
-                .ledgers
-                .get(&line.ledger)
-                .and_then(|l| l.tax)
-                .is_some_and(|t| t.kind == kind && is_gst_head(t.kind));
-            if is_kind && !used.contains(&line.ledger) {
-                used.push(line.ledger);
+    if let Some(stored) = &v.gst {
+        for l in &stored.lines {
+            let pool = candidate_pool(&ledgers, l.kind, l.rate_percent.0);
+            if pool.len() > 1 && pool.contains(&l.ledger) {
+                picks = picks.with(l.kind, Some(l.rate_percent.0), Some(l.ledger));
             }
         }
-        let [only] = used.as_slice() else {
+        return picks;
+    }
+    for line in v.ledger_lines.iter() {
+        let Some(tax) = masters
+            .ledgers
+            .get(&line.ledger)
+            .and_then(|l| l.tax)
+            .filter(|t| is_gst_head(t.kind))
+        else {
             continue;
         };
-        let rate = masters
-            .ledgers
-            .get(only)
-            .and_then(|l| l.tax)
-            .and_then(|t| t.rate_percent);
-        let of_kind = masters
-            .ledgers
-            .values()
-            .filter(|l| l.tax.is_some_and(|t| t.kind == kind));
-        let rivals = of_kind
-            .filter(|l| l.id != *only)
-            .filter(|l| {
-                l.tax
-                    .is_some_and(|t| rate.is_none() || t.rate_percent == rate)
-            })
+        let rates: Vec<Decimal> = match tax.rate_percent {
+            Some(r) => vec![r.0],
+            None => Vec::new(),
+        };
+        let rivals = ledgers
+            .iter()
+            .filter(|l| l.kind == tax.kind && l.id != line.ledger)
             .count();
-        if rivals > 0 {
-            picks = picks.with(kind, Some(*only));
+        if rivals == 0 {
+            continue;
+        }
+        match rates.first() {
+            Some(rate) => picks = picks.with(tax.kind, Some(*rate), Some(line.ledger)),
+            None => picks = picks.with(tax.kind, None, Some(line.ledger)),
         }
     }
     picks

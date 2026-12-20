@@ -242,10 +242,12 @@ impl Api {
         )?)
     }
 
-    /// The heads of the draft `v` that several tax ledgers fit and `picks` gives no ledger for,
-    /// each with the ledgers that fit, so a screen can ask which one (round s77). Empty when
-    /// every head has one ledger or a pick, for an entry made as ledger lines (which names its
-    /// ledgers itself) and for a purchase under reverse charge (which posts no tax).
+    /// The heads and rates of the draft `v` that several tax ledgers fit, one question each (rates
+    /// of a head with the same candidates share one), so a screen can ask which (round s77). Each
+    /// carries the ledger `picks` gives when it is a candidate; the picks of the answered questions
+    /// are [`TaxLedgerPicks::from_questions`]. Empty when every head and rate has one ledger, for
+    /// an entry made as ledger lines (which names its ledgers itself) and for a purchase under
+    /// reverse charge (which posts no tax).
     ///
     /// `Unsupported` when the engine cannot work the draft out (the same answer as
     /// [`Api::voucher_gst`]).
@@ -551,7 +553,11 @@ fn check_typed_lines(
 
 /// The ledgers of `ledgers` that take a head of `percent`: those fixed to exactly that rate, or
 /// when there are none, those with no rate. In the order of their ids.
-fn candidate_pool(ledgers: &[TaxLedger], kind: TaxLedgerKind, percent: Decimal) -> Vec<LedgerId> {
+pub(crate) fn candidate_pool(
+    ledgers: &[TaxLedger],
+    kind: TaxLedgerKind,
+    percent: Decimal,
+) -> Vec<LedgerId> {
     let of_kind = || ledgers.iter().filter(|l| l.kind == kind);
     let exact: BTreeSet<LedgerId> = of_kind()
         .filter(|l| l.rate.is_some_and(|r| r.0 == percent))
@@ -699,9 +705,10 @@ fn head_rows(breakup: &GstBreakup) -> Result<Option<Vec<HeadRow>>, MoneyError> {
     Ok(Some(rows))
 }
 
-/// The heads of the invoice that several ledgers fit and `picks` gives no ledger for, each with
-/// the ledgers that fit every rate of the head. A head with fewer than two such ledgers is not
-/// listed: there is nothing to choose between, and the invoice's own refusal says why.
+/// The heads of the invoice that several ledgers fit, one question per head and rate; rates of a
+/// head whose candidates are the same ledgers share one question. Each carries the ledger `picks`
+/// gives when that is one of its candidates (a pick for anything else is not carried). A head and
+/// rate with fewer than two candidates is not listed: there is nothing to choose between.
 pub(crate) fn tax_questions(
     books: &Books,
     breakup: &GstBreakup,
@@ -711,51 +718,39 @@ pub(crate) fn tax_questions(
     let Some(rows) = head_rows(breakup)? else {
         return Ok(Vec::new());
     };
-    let mut kinds: Vec<TaxLedgerKind> = Vec::new();
+    let mut out: Vec<TaxLedgerQuestion> = Vec::new();
     for row in &rows {
-        if !kinds.contains(&row.kind) {
-            kinds.push(row.kind);
-        }
-    }
-    let mut out = Vec::new();
-    for kind in kinds {
-        if picks.of(kind).is_some() {
+        let pool = candidate_pool(ledgers, row.kind, row.percent);
+        if pool.len() < 2 {
             continue;
         }
-        let of_head: Vec<&HeadRow> = rows.iter().filter(|r| r.kind == kind).collect();
-        let ambiguous = of_head
+        let same = out.iter_mut().find(|q| {
+            q.kind == row.kind && q.candidates.iter().map(|c| c.id).eq(pool.iter().copied())
+        });
+        if let Some(q) = same {
+            q.rates.push(row.percent);
+            continue;
+        }
+        let candidates: Vec<TaxLedgerCandidate> = pool
             .iter()
-            .any(|r| candidate_pool(ledgers, kind, r.percent).len() > 1);
-        if !ambiguous {
-            continue;
-        }
-        let fits: BTreeSet<LedgerId> = ledgers
-            .iter()
-            .filter(|l| l.kind == kind)
-            .filter(|l| {
-                l.rate
-                    .is_none_or(|rate| of_head.iter().all(|r| r.percent == rate.0))
-            })
-            .map(|l| l.id)
-            .collect();
-        if fits.len() < 2 {
-            continue;
-        }
-        let candidates = fits
-            .into_iter()
             .filter_map(|id| {
-                let ledger = books.masters.ledgers.get(&id)?;
+                let ledger = books.masters.ledgers.get(id)?;
                 Some(TaxLedgerCandidate {
-                    id,
+                    id: *id,
                     name: ledger.name.clone(),
                     rate_percent: ledger.tax.and_then(|t| t.rate_percent),
                 })
             })
             .collect();
+        let chosen = picks
+            .of(row.kind, row.percent)
+            .filter(|id| pool.contains(id));
         out.push(TaxLedgerQuestion {
-            kind,
-            head: head_label(kind).to_owned(),
+            kind: row.kind,
+            head: head_label(row.kind).to_owned(),
+            rates: vec![row.percent],
             candidates,
+            chosen,
         });
     }
     Ok(out)
@@ -795,7 +790,12 @@ fn stored_gst_picked(
     };
     let mut out: Vec<GstLine> = Vec::new();
     for row in rows {
-        let ledger = match chosen_ledger(ledgers, row.kind, row.percent, picks.of(row.kind)) {
+        let ledger = match chosen_ledger(
+            ledgers,
+            row.kind,
+            row.percent,
+            picks.of(row.kind, row.percent),
+        ) {
             Ok(Some(ledger)) => ledger,
             Ok(None) => return Ok(StoredOutcome::NoChoice),
             Err(bad) => return Ok(StoredOutcome::Refused(bad)),
@@ -1495,8 +1495,12 @@ fn particulars(
 
 /// Every GST tax ledger of the masters.
 pub(crate) fn all_tax_ledgers(books: &Books) -> Vec<TaxLedger> {
-    books
-        .masters
+    masters_tax_ledgers(&books.masters)
+}
+
+/// Every GST tax ledger of `masters`.
+pub(crate) fn masters_tax_ledgers(masters: &ledgerly_model::Masters) -> Vec<TaxLedger> {
+    masters
         .ledgers
         .values()
         .filter_map(|l| {

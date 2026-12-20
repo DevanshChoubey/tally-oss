@@ -272,7 +272,9 @@ pub use tally_file_import::{
 };
 pub use tally_import::{ImportSummary, PreparedImport, TallyCompanies};
 pub use tally_xml_export::{MASTERS_FILE, VOUCHERS_FILE, XmlExportSummary};
-pub use tax_pick::{TaxLedgerCandidate, TaxLedgerPicks, TaxLedgerQuestion, saved_tax_picks};
+pub use tax_pick::{
+    TaxLedgerCandidate, TaxLedgerPicks, TaxLedgerQuestion, TaxPick, saved_tax_picks,
+};
 pub use upgrade::{APP_VERSION_KEY, UpgradeReport};
 pub use voucher_audit::{ChangeKind, VoucherAudit, VoucherChange, VoucherDetail};
 pub use voucher_gst::{EligibleItc, InvoiceGst, PartyBill, RateRow};
