@@ -23,7 +23,7 @@ use ledgerly_app::screens::masters::{
 use ledgerly_app::{AppCtx, Screen, ScreenAction};
 use ledgerly_core::{
     CostCategoryId, CostCentreId, DrCr, GodownId, GroupId, Gstin, LedgerId, Paise, SignedAmount,
-    StateCode, StockGroupId, StockItemId, UnitId, VoucherId, VoucherTypeId,
+    StateCode, StockGroupId, StockItemId, Uin, UnitId, VoucherId, VoucherTypeId,
 };
 use ledgerly_model::{
     Address, BankDetails, BillWiseConfig, Books, Company, CostCategory, CostCentre, EntityKind,
@@ -909,6 +909,100 @@ fn registration_and_gstin_must_agree() {
     assert!(with_party(&b, ok.clone()).is_ok());
     ok.pan = "ABCDE1234G".to_owned();
     assert_eq!(invalid_field(with_party(&b, ok)), "PAN");
+}
+
+// ---- a UIN holder (round s74) ------------------------------------------------------------------
+//
+// Provenance: derived. The UIN layout is GSTN's `22YYAAA99999UIN` (registration FAQ section 2.2
+// MF-15, https://cbic-gst.gov.in/pdf/faq-manual/faqs-registration-part2.pdf, read 2026-12-20);
+// the number below is made up to it (state 27, year 24, country code XYZ, serial 00123). A UIN
+// holder has a UIN and no GSTIN; no check character is published, so only the layout is checked.
+
+const UIN_27: &str = "2724XYZ00123UIN";
+
+fn uin_party(uin: &str) -> PartyDraft {
+    PartyDraft {
+        registration: RegistrationType::Uin,
+        uin: uin.to_owned(),
+        ..PartyDraft::default()
+    }
+}
+
+#[test]
+fn a_uin_holder_saves_with_its_uin_and_its_state_comes_from_it() {
+    let b = books();
+    let l = as_ledger(with_party(&b, uin_party(UIN_27)).unwrap());
+    let p = l.party.unwrap();
+    assert_eq!(p.registration, RegistrationType::Uin);
+    assert_eq!(p.uin, Some(Uin::parse(UIN_27).unwrap()));
+    assert_eq!(p.gstin, None);
+    assert_eq!(p.state, StateCode::new(27).ok());
+}
+
+#[test]
+fn a_uin_holder_without_a_uin_or_with_a_bad_one_is_refused() {
+    let b = books();
+    assert!(matches!(
+        with_party(&b, uin_party("")),
+        Err(MasterError::Unsupported { .. })
+    ));
+    // A GSTIN is not a UIN, and a UIN of 14 characters is short.
+    assert_eq!(invalid_field(with_party(&b, uin_party(GSTIN_29))), "UIN");
+    assert_eq!(
+        invalid_field(with_party(&b, uin_party("2724XYZ0012UIN"))),
+        "UIN"
+    );
+    // Another registration type takes no UIN: the text is not read.
+    let mut p = party(RegistrationType::Regular, GSTIN_29);
+    p.uin = UIN_27.to_owned();
+    assert_eq!(
+        as_ledger(with_party(&b, p).unwrap()).party.unwrap().uin,
+        None
+    );
+}
+
+#[test]
+fn altering_a_uin_holder_reads_its_uin_back_into_the_form() {
+    let mut b = books();
+    let mut l = ledger(
+        LedgerId(50),
+        "Fictional Mission",
+        gid(&b, ReservedGroup::SundryDebtors),
+    );
+    l.party = Some(PartyDetails {
+        registration: RegistrationType::Uin,
+        gstin: None,
+        pan: None,
+        state: StateCode::new(27).ok(),
+        address: Address::default(),
+        price_level: None,
+        uin: Some(Uin::parse(UIN_27).unwrap()),
+    });
+    b.masters.ledgers.insert(l.id, l);
+    let mut s = screen_on(MasterKind::Ledger, 50);
+    s.begin_alter(&b).unwrap();
+    let Some(MasterDraft::Ledger(d)) = s.draft() else {
+        panic!("no ledger form");
+    };
+    let p = d.party.as_ref().unwrap();
+    assert_eq!(p.uin, UIN_27);
+    assert_eq!(p.gstin, "");
+    assert!(!s.save_is_blocked());
+}
+
+#[test]
+fn save_is_blocked_while_the_uin_layout_is_wrong() {
+    let b = books();
+    let mut s = MastersScreen::with_kind(MasterKind::Ledger);
+    s.begin_create(&b).unwrap();
+    if let Some(MasterDraft::Ledger(d)) = s.draft_mut() {
+        d.party = Some(uin_party("2724XYZ0012UIN"));
+    }
+    assert!(s.save_is_blocked());
+    if let Some(MasterDraft::Ledger(d)) = s.draft_mut() {
+        d.party = Some(uin_party(UIN_27));
+    }
+    assert!(!s.save_is_blocked());
 }
 
 #[test]
