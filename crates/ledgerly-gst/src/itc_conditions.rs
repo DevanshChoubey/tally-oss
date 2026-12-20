@@ -11,6 +11,21 @@
 //!   such invoice or debit note pertains or furnishing of the relevant annual return, whichever
 //!   is earlier". The financial year of FY 2021-22 documents ended under the old text on the
 //!   September 2022 return's due date, after 1.10.2022, so the substituted text governs them too.
+//! * s.34(2), the time limit of a credit note (round s84). The CBIC copy of the Act
+//!   (cbic-gst.gov.in/pdf/CGST-Act-Updated-31082021.pdf, p.63, read 2026-12-20) says a credit
+//!   note's details are declared "in the return for the month during which such credit note has
+//!   been issued but not later than September following the end of the financial year in which
+//!   such supply was made, or the date of furnishing of the relevant annual return, whichever is
+//!   earlier". Finance Act 2022 s.102 (gstcouncil.gov.in/sites/default/files/2024-04/finance_act_of_2022.pdf,
+//!   read 2026-12-20) substitutes "the thirtieth day of November" for "September"; s.102 is in
+//!   the group of sections 100 to 114 brought into force on a notified date, which secondary
+//!   pages (EY alert of September 2022; taxguru) give as 1 October 2022 by Notification
+//!   18/2022-CT. The Finance Act 2025 s.126 substitutes the proviso (reduction of the supplier's
+//!   output tax only when the registered recipient has reversed the credit, or the incidence of
+//!   tax has not been passed on), in force 1 October 2025 by Notification 16/2025-CT (taxguru
+//!   page, read 2026-12-20; the Gazette text was not read). The Finance Act 2026 s.154 (in
+//!   force 1 November 2026, Notification 03/2026-CT) only adds discounts to s.34(1) (Gazette
+//!   extract on cloudfront.net read 2026-12-20); it leaves sub-section (2) alone.
 //! * s.16(5) (inserted by s.118 of the Finance (No. 2) Act 2024): "notwithstanding" (4), for
 //!   documents of 2017-18 to 2020-21, credit in any return filed up to 30 November 2021.
 //! * s.16(6) (same insertion), the extended limit after a revoked cancellation of registration,
@@ -220,6 +235,39 @@ pub fn itc_time_limit(document_date: Date, annual_return: Option<Date>) -> Outco
         Some(furnished) if furnished < limit => furnished,
         Some(_) | None => limit,
     })
+}
+
+/// The day the s.34(2) limit reads "thirtieth day of November" (Finance Act 2022 s.102, in force
+/// 1 October 2022 by Notification 18/2022-CT).
+const SECTION_34_2_NOVEMBER_FROM: Date = date!(2022 - 10 - 01);
+
+/// The last day on which a credit note dated `note_date` may be declared so that it reduces the
+/// supplier's tax, for a supply made on `supply_date` (CGST Act s.34(2)): the thirtieth day of
+/// November following the end of the financial year of the supply. The alternative, the day the
+/// annual return was furnished "whichever is earlier", is not held by the books; a return
+/// furnished before that November would make the day earlier. The note's own date is taken as
+/// the day of declaration (the return of the month of issue carries it). `Unsupported` for a
+/// note dated before 1 October 2022, whose text said "September" and which is not decided.
+pub fn credit_note_time_limit(supply_date: Date, note_date: Date) -> Outcome<Date> {
+    let what = || {
+        format!(
+            "the CGST Act s.34(2) time limit of a credit note of {note_date} on a supply of {supply_date}"
+        )
+    };
+    if note_date < SECTION_34_2_NOVEMBER_FROM {
+        return Outcome::unsupported(
+            what(),
+            "before 1 October 2022 the limit was \"September following the end of the financial year\"; whether that is the end of September or the September return is not settled by the text read",
+        );
+    }
+    let limit = FinancialYear::containing(supply_date)
+        .ok()
+        .and_then(|fy| fy.start.year().checked_add(1))
+        .and_then(|y| Date::from_calendar_date(y, Month::November, 30).ok());
+    match limit {
+        Some(day) => Outcome::Value(day),
+        None => Outcome::unsupported(what(), "the date is outside the supported calendar"),
+    }
 }
 
 /// Whether credit taken on `taken_on` for a document dated `document_date` is within the

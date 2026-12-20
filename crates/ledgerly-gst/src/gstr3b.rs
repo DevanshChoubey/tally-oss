@@ -155,9 +155,14 @@
 //!   places none (table 8 does not net a note). The help says negatives are not carried ("system
 //!   will provide the value as zero"), and no source read says how the rest is carried, so a
 //!   3.1(a) or 3.2 figure below zero is `Unsupported`. CGST Act s.34(2) limits when a note may
-//!   reduce tax; the official text could not be read (round s83), so a note whose invoice (found
-//!   through its reference, else its reference date) is of an earlier financial year than the
-//!   note is `Unsupported`, naming it, and the limit is not applied inside a financial year.
+//!   reduce tax (round s84, text read 2026-12-20, see [`crate::itc_conditions`]): a note on an
+//!   invoice of an earlier financial year reduces tax when it is dated on or before the thirtieth
+//!   day of November following that year, and is `Unsupported` after it. The invoice is found
+//!   through the note's reference, else its reference date; a note with neither is
+//!   `Unsupported`, saying to enter them. No limit applies inside a financial year. The day the
+//!   annual return was furnished (the earlier limit) is not held. The Finance Act 2025 proviso
+//!   (the supplier's reduction needs the recipient's reversal) is a fact of the recipient's books
+//!   and is not checked.
 //! * A **credit note on a supply to an SEZ or an export** (round s82) reduces 3.1(b): the portal's
 //!   help fills 3.1(b) from GSTR-1 tables 6A and 6B and from the notes of table 9B "pertaining to
 //!   invoices declared in Table-6A,6B" (tutorial.gst.gov.in/userguide/returns/GSTR3B.htm, FAQ 6,
@@ -199,7 +204,7 @@ use crate::compute::{
 };
 use crate::gstr1::{ZeroRatedNote, first_unplaced_note, zero_rated_note_gap};
 use crate::itc::{IneligibleCause, ItcEligibility, itc_eligibility};
-use crate::itc_conditions::ReturnCycle;
+use crate::itc_conditions::{ReturnCycle, credit_note_time_limit};
 use crate::pack::{RulePack, RuleSet};
 use crate::rcm::{
     RcmLiability, RcmPayable, reverse_charge, reverse_charge_for_company, unmarked_class_match,
@@ -1256,14 +1261,31 @@ fn fy_start_year(d: Date) -> i32 {
     }
 }
 
-/// A credit note on an invoice of an earlier financial year is not counted. CGST Act s.34(2) makes
-/// the reduction of tax depend on when the note is declared, and the official text of the section
-/// could not be read in round s83 (the CBIC and India Code pages did not load), so the time
-/// limit cannot be applied: a note across the year end is refused, naming it, rather than
-/// guessed. A note with no way to tell its invoice's date is counted.
-fn crosses_financial_year(scope: &Scope<'_>, v: &Voucher) -> bool {
-    crate::gstr1::note_original_date(scope.books, v)
-        .is_some_and(|original| fy_start_year(original) != fy_start_year(v.date))
+/// CGST Act s.34(2) (see [`credit_note_time_limit`]): a credit note on an invoice of an earlier
+/// financial year reduces tax only if declared by the thirtieth day of November following the end
+/// of that year. The note's date is the day of declaration. Within a financial year no limit can
+/// have passed. A note whose invoice date cannot be told (no invoice found through its reference,
+/// no reference date) is refused: an invoice of any earlier year could be behind it.
+fn check_note_time_limit(scope: &Scope<'_>, v: &Voucher) -> Result<Outcome<()>, GstError> {
+    let Some(invoice) = crate::gstr1::note_original_date(scope.books, v) else {
+        return credit_note_refused(
+            v,
+            "does not say which invoice it corrects or when it was dated, and CGST Act s.34(2) lets a note reduce tax only up to the thirtieth day of November after the financial year of that invoice; enter the invoice number as the note's reference, or the invoice's date as its reference date",
+        );
+    };
+    if fy_start_year(invoice) >= fy_start_year(v.date) {
+        return Ok(Outcome::Value(()));
+    }
+    match credit_note_time_limit(invoice, v.date) {
+        Outcome::Value(limit) if v.date <= limit => Ok(Outcome::Value(())),
+        Outcome::Value(limit) => credit_note_refused(
+            v,
+            &format!(
+                "corrects an invoice dated {invoice} of an earlier financial year, and CGST Act s.34(2) lets a note reduce tax only up to {limit}; this note is dated after that day, so it does not reduce the tax of the return"
+            ),
+        ),
+        Outcome::Unsupported(u) => credit_note_refused(v, &u.reason),
+    }
 }
 
 /// A credit note takes its tax off the return. Round s83 reads it as GSTR-3B help FAQ 6 does
@@ -1273,7 +1295,7 @@ fn crosses_financial_year(scope: &Scope<'_>, v: &Voucher) -> bool {
 /// supply reduces 3.1(a) (and 3.2 when the supply belongs there); one on an SEZ or an export
 /// supply reduces 3.1(b). It counts only when GSTR-1 places it (see [`check_notes_placed`]). Each
 /// head is rounded once per voucher as for an invoice. A note that GSTR-1 cannot place, or that
-/// crosses a financial year (see [`crosses_financial_year`]), is `Unsupported`.
+/// is past its time limit (see [`check_note_time_limit`]), is `Unsupported`.
 fn add_credit_note(
     scope: &Scope<'_>,
     v: &Voucher,
@@ -1288,12 +1310,7 @@ fn add_credit_note(
     }
     let priced = supported!(price(scope, v)?);
     let scan = supported!(scan_note(scope, v, &priced)?);
-    if crosses_financial_year(scope, v) {
-        return credit_note_refused(
-            v,
-            "corrects an invoice of an earlier financial year, and CGST Act s.34(2) limits when such a note may reduce tax; its text was not read, so the limit is not applied",
-        );
-    }
+    supported!(check_note_time_limit(scope, v)?);
     totals.counted_notes.push(v.id);
     if let Some(nature) = scan.zero_nature {
         if let Some(reason) = zero_rated_note_gap(scope.books, v, scope.pack, nature)? {

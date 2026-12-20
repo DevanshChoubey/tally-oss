@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Time limit of a credit note in GSTR-3B** (round s84): a credit note on an invoice of an earlier
+  financial year (every April return of a March sale) now reduces the month's tax when it is dated
+  on or before the thirtieth day of November that follows the end of the invoice's year (CGST Act
+  s.34(2) as Finance Act 2022 s.102 substitutes it from 1 October 2022), and the month refuses,
+  naming the note and the day, when it is dated after. A note that says neither its invoice number
+  nor the invoice's date is refused, saying to enter them. The day the annual return was
+  furnished, which would make the limit earlier, is not recorded; a note dated before 1 October
+  2022 across a year end is refused.
 - **Ordinary credit notes in GSTR-3B** (round s83): a credit note (a sales return or price cut)
   no longer makes the whole month refuse. Its taxable value and tax come off table 3.1(a), and off
   the table 3.2 row of its recipient and place of supply for an inter-State note to an

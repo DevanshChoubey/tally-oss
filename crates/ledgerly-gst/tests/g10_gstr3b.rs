@@ -1598,6 +1598,13 @@ fn note_on(
 
 const JAN_10: Date = date!(2026 - 01 - 10);
 
+/// Round s84: a note with no invoice number says the invoice's date (10 January 2026), since
+/// CGST Act s.34(2) needs the date to tell whether its time limit has passed.
+fn dated_ref(mut note: Voucher) -> Voucher {
+    note.reference_date = Some(JAN_10);
+    note
+}
+
 #[test]
 fn a_partial_local_credit_note_takes_its_value_and_tax_off_3_1_a() {
     // provenance: derived — sale 61 of 1,000.00 (100,000 paise) in Karnataka: CGST and SGST
@@ -1662,8 +1669,10 @@ fn a_note_on_a_sale_of_an_earlier_month_reduces_this_months_3_1_a() {
 #[test]
 fn a_note_across_the_financial_year_end_is_unsupported_naming_it() {
     // provenance: derived — sale 68 is dated 20 Mar 2025 (financial year 2024-25), note 69 is
-    // dated 25 Jan 2026 (2025-26). CGST Act s.34(2) text was not read, so the limit is not applied
-    // and the note is refused by name (voucher 69) rather than counted.
+    // dated 25 Jan 2026. CGST Act s.34(2) as substituted by Finance Act 2022 s.102 (1 Oct 2022):
+    // the note must be declared by the thirtieth day of November following the end of the year of
+    // the supply, here 30 Nov 2025. 25 Jan 2026 is after it, so the note is refused by name
+    // (voucher 69) rather than counted. (Round s84 read the text; round s83 refused every such note.)
     let books = note_books_3a(vec![
         sale_on(
             68,
@@ -1718,7 +1727,13 @@ fn a_b2cs_credit_note_takes_its_value_and_tax_off_3_1_a() {
             JAN_10,
             &[(SALES18, 100_000)],
         ),
-        note_on(74, UNREGISTERED_MH, KARNATAKA, &[(SALES18, 30_000)], None),
+        dated_ref(note_on(
+            74,
+            UNREGISTERED_MH,
+            KARNATAKA,
+            &[(SALES18, 30_000)],
+            None,
+        )),
     ]));
     assert_eq!(w.outward_taxable_value, Paise::new(70_000));
     assert_eq!(w.outward_tax, amounts(0, 6_300, 6_300));
@@ -1833,7 +1848,13 @@ fn gstr_1_net_of_notes_equals_3_1_a_for_a_month_with_notes() {
         sale_on(84, CUSTOMER, KARNATAKA, JAN_10, &[(SALES18, 100_000)]),
         sale_on(85, UNREGISTERED_MH, KARNATAKA, JAN_10, &[(SALES18, 40_000)]),
         note_on(86, CUSTOMER, KARNATAKA, &[(SALES18, 30_000)], Some("84")),
-        note_on(87, UNREGISTERED_MH, KARNATAKA, &[(SALES18, 10_000)], None),
+        dated_ref(note_on(
+            87,
+            UNREGISTERED_MH,
+            KARNATAKA,
+            &[(SALES18, 10_000)],
+            None,
+        )),
     ]);
     let w = value_3a(&books);
     let Outcome::Value((r, _)) = build_gstr1(&books, &gstin(), period(), &pack_3a()).unwrap()
@@ -1878,4 +1899,93 @@ fn set_off_after_a_note_uses_the_net_tax() {
     let r = set_off(liability, w.itc_all_other).unwrap();
     assert_eq!(r.cash_payable, amounts(0, 0, 0));
     assert_eq!(r.credit_unused, amounts(0, 3_600, 3_600));
+}
+
+// ---- round s84: CGST Act s.34(2), the time limit of a credit note across the year end ----------
+//
+// Source: the CBIC copy of the Act (p.63) as amended by Finance Act 2022 s.102: "not later than
+// the thirtieth day of November following the end of the financial year in which such supply was
+// made, or the date of furnishing of the relevant annual return, whichever is earlier"; read
+// 2026-12-20. A sale of 10 March 2026 (financial year 2025-26) has the limit 30 November 2026.
+
+/// A sale of 1,000.00 on 10 March 2026, a sale of 3,000.00 on `on`, and a credit note of 400.00
+/// dated `on` that names the first sale. Sale 91 keeps 3.1(a) above zero.
+fn march_sale_books(on: Date) -> Books {
+    let mut note = note_on(92, CUSTOMER, KARNATAKA, &[(SALES18, 40_000)], Some("90"));
+    note.date = on;
+    note_books_3a(vec![
+        sale_on(
+            90,
+            CUSTOMER,
+            KARNATAKA,
+            date!(2026 - 03 - 10),
+            &[(SALES18, 100_000)],
+        ),
+        sale_on(91, CUSTOMER, KARNATAKA, on, &[(SALES18, 300_000)]),
+        note,
+    ])
+}
+
+fn working_in(books: &Books, from: Date, to: Date) -> Outcome<Gstr3bWorking> {
+    build_gstr3b(
+        books,
+        &gstin(),
+        Period::new(from, to).unwrap(),
+        &pack_3a(),
+        None,
+    )
+    .unwrap()
+}
+
+#[test]
+fn a_march_sale_returned_in_april_reduces_april_3_1_a() {
+    // provenance: derived — sale 90 of 1,000.00 (100,000 paise; 9,000 CGST and 9,000 SGST) on 10
+    // Mar 2026; note 92 of 400.00 (40,000; 3,600 each) on 15 Apr 2026, within the limit of 30 Nov
+    // 2026. April also has sale 91 of 3,000.00 (300,000; 27,000 each). 3.1(a): value 300,000 -
+    // 40,000 = 260,000; CGST = SGST = 27,000 - 3,600 = 23,400.
+    let books = march_sale_books(date!(2026 - 04 - 15));
+    let Outcome::Value(w) = working_in(&books, date!(2026 - 04 - 01), date!(2026 - 04 - 30)) else {
+        panic!("expected a value");
+    };
+    assert_eq!(w.outward_taxable_value, Paise::new(260_000));
+    assert_eq!(w.outward_tax, amounts(0, 23_400, 23_400));
+}
+
+#[test]
+fn a_note_on_the_last_day_of_the_limit_reduces_tax() {
+    // provenance: derived — the same sale 90 (FY 2025-26): the limit is 30 Nov 2026. Note 92 dated
+    // 30 Nov 2026 is on the last day, so it counts: value 300,000 - 40,000; CGST = SGST = 23,400.
+    let books = march_sale_books(date!(2026 - 11 - 30));
+    let Outcome::Value(w) = working_in(&books, date!(2026 - 11 - 01), date!(2026 - 11 - 30)) else {
+        panic!("expected a value");
+    };
+    assert_eq!(w.outward_taxable_value, Paise::new(260_000));
+    assert_eq!(w.outward_tax, amounts(0, 23_400, 23_400));
+}
+
+#[test]
+fn a_note_the_day_after_the_limit_is_refused_naming_the_limit() {
+    // provenance: derived — as above, note 92 dated 1 Dec 2026 is one day after 30 Nov 2026: it
+    // does not reduce tax, so the working is refused, naming voucher 92 and the day 2026-11-30.
+    let books = march_sale_books(date!(2026 - 12 - 01));
+    match working_in(&books, date!(2026 - 12 - 01), date!(2026 - 12 - 31)) {
+        Outcome::Unsupported(u) => {
+            assert!(u.reason.contains("voucher 92"), "{}", u.reason);
+            assert!(u.reason.contains("2026-11-30"), "{}", u.reason);
+        }
+        Outcome::Value(w) => panic!("expected Unsupported, got {w:?}"),
+    }
+}
+
+#[test]
+fn a_note_that_does_not_say_its_invoice_is_refused_with_what_to_enter() {
+    // provenance: derived — note 93 names a reference ("999") that no sale of the party has and no
+    // reference date: its invoice's date is unknown, so the limit cannot be applied and the note
+    // is refused, naming voucher 93 and saying to enter the reference or its date.
+    let books = note_books_3a(vec![
+        sale_on(94, CUSTOMER, KARNATAKA, JAN_10, &[(SALES18, 100_000)]),
+        note_on(93, CUSTOMER, KARNATAKA, &[(SALES18, 10_000)], Some("999")),
+    ]);
+    unsupported_3a(&books, "voucher 93");
+    unsupported_3a(&books, "reference date");
 }

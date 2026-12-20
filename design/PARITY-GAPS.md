@@ -776,10 +776,24 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   taxable-value comparison with 3.1(a) is now net of the notes. GSTR-9 and the set-off no longer
   refuse a month because of such a note. A 3.1(a) or 3.2 figure that notes take below zero stays
   refused (the help says the portal shows zero; no source read says how the rest is carried).
-- **NOT BUILT** (round s83) the CGST Act s.34(2) time limit for a note to reduce tax: the official
-  text could not be read (the CBIC and India Code pages did not load for the tool), so it is not
-  applied from memory. A note that corrects an invoice of an earlier financial year than the note's
-  own is refused, naming it; inside a year no limit is applied.
+- **BUILT** (round s84) the CGST Act s.34(2) time limit for a credit note to reduce tax. Text read
+  2026-12-20: the CBIC copy of the Act (cbic-gst.gov.in/pdf/CGST-Act-Updated-31082021.pdf, p.63)
+  has the details declared "in the return for the month during which such credit note has been
+  issued but not later than September following the end of the financial year in which such supply
+  was made, or the date of furnishing of the relevant annual return, whichever is earlier";
+  Finance Act 2022 s.102 (gstcouncil.gov.in/sites/default/files/2024-04/finance_act_of_2022.pdf)
+  substitutes "the thirtieth day of November" for "September", from 1 October 2022 (Notification
+  18/2022-CT; the notification itself was read only in secondary summaries). Finance Act 2025
+  s.126 replaced the proviso (output tax is reduced only if the registered recipient has reversed
+  the credit, or the incidence of tax was not passed on), from 1 October 2025 (Notification
+  16/2025-CT, taxguru page; the Gazette was not read): that is a fact of the recipient's books and
+  is not checked. Finance Act 2026 s.154 only adds discounts to s.34(1); sub-section (2) is
+  untouched (Gazette extract, cloudfront.net copy). Built: a note on an invoice of an earlier
+  financial year counts when dated by 30 November after that year, else the month refuses by name;
+  within a year there is no limit. The note's date is taken as the day of declaration (the return
+  of the month of issue). NOT BUILT: the earlier limit of the annual return's furnishing date (not
+  recorded); a note dated before 1 October 2022 across a year end (the old "September" text);
+  a note that names no invoice and no date is refused (enter the reference or its date).
 - **NOT BUILT** (round s83) a credit note with an exempt, nil-rated or non-GST line in 3.1(c) and
   3.1(e): GSTR-1 table 8 does not net a note, so the note is refused by name. Debit notes (purchase
   returns and price cuts) in 4(A)(5) and 4(B)(2): the portal's help nets 4A(3) and 4A(5) of
