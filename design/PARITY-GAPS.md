@@ -558,11 +558,15 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   time limit, place of supply (the product's help page for ineligible credit,
   help.tallysolutions.com/docs/te9rel66/Tax_India/gst/gst_accounting_for_ineligible_itc.htm, read
   2026-12-20, says the purchase may change the master's setting; it names no reasons, so these are
-  ours). The engine carries the mark to the line it makes. Not offered, because the engine reads the
-  mark on the accounting line and an item invoice's lines are built from several stock lines: item
-  invoices, sales and notes. Not built: the mark on an as-voucher entry, on the payment, receipt and
-  journal entry screen (it still refuses to open a voucher that carries one) and in the sheet
-  import. The ledger and stock item forms set the yes/no setting; the group forms do not, and keep
+  ours). The engine carries the mark to the line it makes. On an item invoice the choice is one per
+  purchase ledger (the engine makes one line of all the items on a ledger): Alt+I on an item row
+  steps it and the line under the table names the ledger; the draft hands it to the engine on a
+  mark-only ledger line that the engine replaces, so the stored voucher holds the mark on its own
+  ledger line alone. Not offered on sales and notes. Altering an item invoice keeps the mark and
+  refuses to open one whose marks the screen cannot hold (a reason with no ineligible mark, two
+  lines on the ledger marked differently, a mark on a ledger the items do not post to, or on a
+  sale or note). Not built: the mark on an as-voucher entry, on the payment, receipt and journal
+  entry screen (it still refuses to open a voucher that carries one) and in the sheet import. The ledger and stock item forms set the yes/no setting; the group forms do not, and keep
   a stored value. The s.16(4) date (annual return filing) is not worked out: the user marks the line.
   An invoice whose rounded tax
   differs from the sum of its eligible and ineligible parts makes table 4 `Unsupported`. Table 3.2 lists supplies

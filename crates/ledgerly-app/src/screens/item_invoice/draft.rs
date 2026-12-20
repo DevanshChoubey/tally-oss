@@ -448,6 +448,11 @@ pub struct InvoiceDraft {
     /// when the sale never had a cash or bank ledger there; empty after it was cleared to make a
     /// credit sale.
     pub received_text: Option<String>,
+    /// The input credit choice of an item purchase, by the purchase ledger its items post to
+    /// (round s92): one choice covers every item on that ledger, as the engine makes one line
+    /// of them. Only the ledger the invoice now posts to is stored; a choice for another ledger
+    /// is kept here but never reaches the voucher.
+    pub itc_marks: BTreeMap<LedgerId, ItcChoice>,
 }
 
 /// The order an invoice is made against: its Order No. and the items the engine lists as
@@ -497,6 +502,7 @@ impl InvoiceDraft {
             gst_enabled: true,
             received_in: None,
             received_text: None,
+            itc_marks: BTreeMap::new(),
         }
     }
 
@@ -813,7 +819,12 @@ impl InvoiceDraft {
                     field: self.kind.account_label(),
                 })?;
                 let (lines, forex) = self.inventory_lines(masters, account, lenient)?;
-                (VoucherMode::ItemInvoice, Vec::new(), lines, forex)
+                (
+                    VoucherMode::ItemInvoice,
+                    self.item_mark_lines(account),
+                    lines,
+                    forex,
+                )
             }
             InvoiceMode::Accounting => (
                 VoucherMode::AccountingInvoice,
@@ -902,22 +913,67 @@ impl InvoiceDraft {
         }
     }
 
-    /// Whether a particular can carry an input credit choice: a purchase entered as an accounting
-    /// invoice in a company with GST. The engine reads the mark on the ledger line it makes from
-    /// the particular, and from no other line of the invoice.
+    /// Whether the invoice can carry an input credit choice: a purchase entered as an item or an
+    /// accounting invoice in a company with GST. The engine reads the mark on the purchase
+    /// ledger line it makes: of a particular for an accounting invoice, of the ledger the items
+    /// post to for an item invoice.
     #[must_use]
     pub fn takes_itc_choice(&self) -> bool {
         let purchase = match self.kind {
             InvoiceKind::Purchase => true,
             InvoiceKind::Sales | InvoiceKind::CreditNote | InvoiceKind::DebitNote => false,
         };
-        purchase && self.gst_enabled && self.mode == InvoiceMode::Accounting
+        let by_lines = match self.mode {
+            InvoiceMode::Item | InvoiceMode::Accounting => true,
+            InvoiceMode::AsVoucher => false,
+        };
+        purchase && self.gst_enabled && by_lines
+    }
+
+    /// The choice that covers the items of an item purchase: the purchase ledger and what the
+    /// user chose for it. `None` when the invoice takes no choice there or no ledger is picked.
+    #[must_use]
+    pub fn item_itc_choice(&self) -> Option<(LedgerId, ItcChoice)> {
+        if !self.takes_itc_choice() || self.mode != InvoiceMode::Item {
+            return None;
+        }
+        let account = self.account?;
+        Some((
+            account,
+            self.itc_marks.get(&account).copied().unwrap_or_default(),
+        ))
+    }
+
+    /// The mark-only line an item purchase's draft voucher carries for its purchase ledger when
+    /// the user chose something. The engine reads it and replaces it with the ledger line it
+    /// makes, so the mark is stored on that line alone.
+    fn item_mark_lines(&self, account: LedgerId) -> Vec<LedgerLine> {
+        let Some((ledger, choice)) = self.item_itc_choice().filter(|(l, _)| *l == account) else {
+            return Vec::new();
+        };
+        if choice == ItcChoice::Master {
+            return Vec::new();
+        }
+        vec![LedgerLine {
+            ledger,
+            amount: SignedAmount {
+                amount: Paise::ZERO,
+                side: particular_side(self.kind),
+            },
+            bills: Vec::new().into(),
+            cost: Vec::new().into(),
+            rare: LineRare::from(LineRareFields {
+                bank: None,
+                ineligible_itc: choice.flag(),
+                ineligible_reason: choice.reason(),
+            }),
+        }]
     }
 
     /// The rare fields of the ledger line made from `row`: its input credit choice, when the
     /// invoice takes one.
     fn particular_rare(&self, row: &ParticularRow) -> LineRare {
-        if !self.takes_itc_choice() {
+        if !self.takes_itc_choice() || self.mode != InvoiceMode::Accounting {
             return LineRare::new();
         }
         LineRare::from(LineRareFields {

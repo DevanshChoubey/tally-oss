@@ -231,7 +231,11 @@ impl ItemInvoiceScreen {
         self.pick_index = 0;
         match field {
             Field::Party => self.draft.party = None,
-            Field::Account => self.draft.account = None,
+            Field::Account => {
+                self.draft.account = None;
+                // A choice made for the old ledger does not follow the invoice to another.
+                self.draft.itc_marks.clear();
+            }
             Field::Item(i) => {
                 if let Some(row) = self.draft.rows.get_mut(i) {
                     row.item = None;

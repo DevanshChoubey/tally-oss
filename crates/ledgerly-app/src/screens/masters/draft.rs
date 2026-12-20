@@ -157,6 +157,10 @@ pub struct LedgerDraft {
     pub tax: Option<TaxDraft>,
     /// GST classification.
     pub gst: Option<GstDraft>,
+    /// The "Is ineligible for input credit?" setting the ledger stores. The GST section shows
+    /// and changes it; while the section is off it is kept as it is, and turning the section on
+    /// starts it from here, so a stored value is never lost by opening the section.
+    pub itc_kept: Option<bool>,
 }
 
 impl Default for LedgerDraft {
@@ -174,6 +178,7 @@ impl Default for LedgerDraft {
             bank: None,
             tax: None,
             gst: None,
+            itc_kept: None,
         }
     }
 }
@@ -856,6 +861,7 @@ fn ledger_draft(l: &Ledger) -> LedgerDraft {
             reverse_charge: g.reverse_charge,
             ineligible_itc: l.ineligible_itc,
         }),
+        itc_kept: l.ineligible_itc,
     }
 }
 
@@ -924,7 +930,7 @@ fn build_ledger(
         // The GST section holds the setting; without it, an alteration keeps what is stored.
         ineligible_itc: match &d.gst {
             Some(g) => g.ineligible_itc,
-            None => orig.and_then(|o| o.ineligible_itc),
+            None => d.itc_kept,
         },
         id: id.unwrap_or(ledgerly_core::LedgerId(UNASSIGNED_ID)),
         name,

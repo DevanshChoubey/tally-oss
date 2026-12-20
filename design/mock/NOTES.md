@@ -164,6 +164,7 @@ Mock states `purchase.input-credit-choice` (a line marked ineligible, blocked cr
 accounting purchase steps the choice: masters, eligible, ineligible, time limit, place of supply;
 a line under the table says what was chosen and the engine's credit line follows
 (Maintenance Charges 10,000.00 at 18%: tax 1,800.00, shown as 0.00 (1,800.00 not claimable)). The
-stock item and ledger forms show "Is ineligible for input credit?" (Not set, Yes, No). Not offered on
-item invoices, sales or notes. Hindi words come from `hi.toml` through `gen-hi.py`. Screenshots were
+stock item and ledger forms show "Is ineligible for input credit?" (Not set, Yes, No). On an item invoice (mock state
+`purchase.input-credit-items`) Alt+I on an item row steps one choice for the purchase ledger the
+items post to, and the line under the table names the ledger. Not offered on sales or notes. Hindi words come from `hi.toml` through `gen-hi.py`. Screenshots were
 not captured this round (no run).

@@ -3059,6 +3059,13 @@
    "description": "The same line with the reason picked (time limit passed): GSTR-3B reports it in 4(D)(2), not in 4(B)(1). A third reason is the supply received in another State."
   },
   {
+   "id": "purchase.input-credit-items",
+   "kind": "happy",
+   "hash": "screen=purchase&state=input-credit-items",
+   "title": "Item purchase, input credit of the purchase ledger",
+   "description": "Round s92: Alt+I on an item row steps the choice of the purchase ledger the items post to; the line under the table names the ledger, so it is clear that every item on it is covered. Marked ineligible, none of the 7,801.20 of IGST is claimable."
+  },
+  {
    "id": "credit-note.default",
    "kind": "happy",
    "hash": "screen=credit-note&state=default",

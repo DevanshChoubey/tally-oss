@@ -1146,6 +1146,7 @@ fn draw_ledger_more(ui: &mut Ui, d: &mut LedgerDraft, altering: bool, levels: &[
         },
     );
     ui.end_row();
+    let kept = d.itc_kept;
     section_switch(
         ui,
         &crate::i18n::t("masters.field.gst_classification"),
@@ -1156,7 +1157,7 @@ fn draw_ledger_more(ui: &mut Ui, d: &mut LedgerDraft, altering: bool, levels: &[
             rate_percent: String::new(),
             nature: None,
             reverse_charge: false,
-            ineligible_itc: None,
+            ineligible_itc: kept,
         },
     );
     ui.end_row();

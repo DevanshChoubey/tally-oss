@@ -1913,3 +1913,48 @@ fn the_input_credit_setting_chosen_on_the_forms_is_stored_and_shown_again() {
     };
     assert_eq!(again.ineligible_itc, Some(false));
 }
+
+// provenance: derived (round s92). A ledger that stores the setting but has no GST section keeps
+// it in the form, so turning the section on starts from the stored value and saving with the
+// section off keeps it.
+#[test]
+fn a_stored_input_credit_setting_survives_the_gst_section() {
+    let mut b = books_all_features();
+    b.masters.ledgers.get_mut(&CASH).unwrap().ineligible_itc = Some(true);
+    let original = snapshot_of(
+        &b.masters,
+        MasterRef {
+            kind: MasterKind::Ledger,
+            id: CASH.0,
+        },
+    )
+    .unwrap();
+    let MasterDraft::Ledger(mut form) = MasterDraft::from_existing(&original).value().unwrap()
+    else {
+        panic!("a ledger form");
+    };
+    assert_eq!(form.gst, None);
+    assert_eq!(form.itc_kept, Some(true));
+    // The section turned on starts from the stored value, as the form's switch does.
+    form.gst = Some(GstDraft {
+        hsn: String::new(),
+        taxability: Taxability::Taxable,
+        rate_percent: String::new(),
+        nature: None,
+        reverse_charge: false,
+        ineligible_itc: form.itc_kept,
+    });
+    let MasterSnapshot::Ledger(on) = MasterDraft::Ledger(form.clone())
+        .build(&b, Some(CASH.0))
+        .unwrap()
+    else {
+        panic!("a ledger");
+    };
+    assert_eq!(on.ineligible_itc, Some(true));
+    form.gst = None;
+    let MasterSnapshot::Ledger(off) = MasterDraft::Ledger(form).build(&b, Some(CASH.0)).unwrap()
+    else {
+        panic!("a ledger");
+    };
+    assert_eq!(off.ineligible_itc, Some(true));
+}

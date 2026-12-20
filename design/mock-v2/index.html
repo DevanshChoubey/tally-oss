@@ -845,6 +845,7 @@ body.reduce-motion .skel{animation:none;background-image:none}
  {"id": "purchase.no-tax-supplier", "kind": "happy", "hash": "screen=purchase&state=no-tax-supplier", "title": "Purchase from a supplier that charges no tax", "description": "A bill from an unregistered supplier (a composition supplier's bill of supply reads the same): no tax rows, a line that says why, no input credit, and Save works. The engine does not guess reverse charge: a bill whose ledger falls in a notified class is still refused, as in purchase.reverse-charge-f12-no."},
  {"id": "purchase.input-credit-choice", "kind": "happy", "hash": "screen=purchase&state=input-credit-choice", "title": "Purchase, a line marked ineligible for input credit", "description": "Round s92: Alt+I on a particular of an accounting purchase marks the line ineligible for input credit (blocked credit when no reason is picked); the line says so, and the engine shows 0.00 eligible and 1,800.00 not claimable."},
  {"id": "purchase.input-credit-time-limit", "kind": "happy", "hash": "screen=purchase&state=input-credit-time-limit", "title": "Purchase, input credit lost to the time limit", "description": "The same line with the reason picked (time limit passed): GSTR-3B reports it in 4(D)(2), not in 4(B)(1). A third reason is the supply received in another State."},
+ {"id": "purchase.input-credit-items", "kind": "happy", "hash": "screen=purchase&state=input-credit-items", "title": "Item purchase, input credit of the purchase ledger", "description": "Round s92: Alt+I on an item row steps the choice of the purchase ledger the items post to; the line under the table names the ledger, so it is clear that every item on it is covered. Marked ineligible, none of the 7,801.20 of IGST is claimable."},
  {"id": "credit-note.default", "kind": "happy", "hash": "screen=credit-note&state=default", "title": "Credit note against SI/0412", "description": "Sales return of 10 sets of brass nozzles to Shree Ganesh Traders: CGST and SGST reversed, reference to the invoice kept."},
  {"id": "credit-note.validation-error", "kind": "validation-error", "hash": "screen=credit-note&state=validation-error", "title": "Credit note, quantity missing", "description": "A line with an item and no quantity: the note cannot be saved, the line says so and the tax stays empty (—)."},
  {"id": "debit-note.default", "kind": "happy", "hash": "screen=debit-note&state=default", "title": "Debit note against RP/5398", "description": "Purchase return to Rupa Polymers: 2 coils of HDPE pipe at the bill's rate, IGST 18% computed by the engine, note number DN/0001."},
@@ -5144,6 +5145,33 @@ function inputCreditPurchase(reason){
      <div class="meta" style="margin-top:6px">Input credit eligible before the 2B match ${prov('eng','engine')} <b>0.00 (1,800.00 not claimable)</b></div></div></div>
   </div>`;
 }
+/* Round s92 (item invoices): one input credit choice for the purchase ledger the items post to. The engine makes one ledger line of
+   every item on the ledger and reads the mark on it, so Alt+I on any item row steps the ledger's choice, and the line under the table
+   names the ledger. Hand check: 10 HDPE pipe coils at 2,050.00 and 100 valves at 228.40 through Purchases, supplier in 29, place of
+   supply 27: taxable 43,340.00, IGST 18% = 7,801.20; marked ineligible, none of it is claimable (0.00, 7,801.20 not claimable). */
+function inputCreditItemPurchase(){
+  const it=ITEM.hdpe32, iv=ITEM.bv50;
+  return `${phead([['Home',hashFor('home')],['Purchase']],`Purchase <span class="t2" style="font-weight:500">PB/0145</span>`,'Typed by hand · no bill reader · GST is worked out as you type',
+    `<button class="btn primary" data-cmd="save">${ic('save')}Save ${kb('Ctrl+A')}</button>`)}
+  ${vsheetOpen(`<div class="fld span2"><label>Supplier</label><div class="ro">Nilgiri Steel Traders <span class="t2">· 29ZZZZZ0002Z1ZK ${badge('Check OK','b-ok','check')}</span></div></div>
+    <div class="fld"><label>Supplier bill no.</label><div class="ro">NST/1150</div></div>
+    <div class="fld"><label>Bill date</label><div class="ro">21 Nov 2026</div></div>
+    <div class="fld"><label>Purchase ledger</label><div class="ro">Purchases</div></div>
+    <div class="fld"><label>Place of supply</label><div class="ro">27 Maharashtra</div></div>
+    <div class="fld"><label>Date ${kb('F2')}</label><div class="ro">21 Nov 2026</div></div>`)}
+   <table class="lines"><thead><tr><th class="n">#</th><th>Item</th><th style="width:70px">HSN</th><th style="width:90px" class="num">Qty</th><th style="width:120px" class="num">Rate</th><th style="width:60px" class="num">GST</th><th style="width:140px" class="num">Amount</th></tr></thead><tbody>
+    <tr><td class="n">1</td><td>${esc(it.name)}</td><td class="t2">${it.hsn}</td><td class="num">10</td><td class="num">${inr(R(2050))}</td><td class="num">${it.gst}%</td><td class="num">${inr(R(20500))}</td></tr>
+    <tr class="active"><td class="n">2</td><td>${esc(iv.name)}</td><td class="t2">${iv.hsn}</td><td class="num">100</td><td class="num">${inr(R(228.4))}</td><td class="num">${iv.gst}%</td><td class="num">${inr(R(22840))}</td></tr></tbody></table>
+   <div class="meta" style="margin-top:6px">Every item on Purchases. Input credit: not allowed on this line (blocked credit)</div>
+   <div class="meta" style="margin-top:2px">${kb('Alt+I')} choose input credit for this line</div>
+   <div class="vfoot"><div class="stack"><div class="fld"><label>Narration</label><input id="p-narr" value="Hand-typed, Nilgiri quote 19 Nov"></div></div>
+    <div><div class="taxbox"><div class="taxrow"><span class="lab">Taxable value</span><span class="num">${inr(R(43340))}</span></div>
+     <div class="taxrow"><span class="lab">IGST 18%</span><span class="num">${inr(R(7801.2))}</span></div>
+     <div class="taxrow"><span class="lab">Round off</span><span class="num">${inr(R(-0.2))}</span></div>
+     <div class="taxrow tot"><span class="lab">Invoice total ${prov('eng','engine')}</span><span class="num">${inr(R(51141))}</span></div></div>
+     <div class="meta" style="margin-top:6px">Input credit eligible before the 2B match ${prov('eng','engine')} <b>0.00 (7,801.20 not claimable)</b></div></div></div>
+  </div>`;
+}
 const PURCH_LINES = [['hdpe32',10,R(2050)],['bv50',100,R(228.4)]];
 SCREENS.purchase = {title:'Purchase',default:'default',
  render(st){
@@ -5151,6 +5179,7 @@ SCREENS.purchase = {title:'Purchase',default:'default',
   if(st==='no-gst')return plainInvoiceSheet('purchase');
   if(st==='no-tax-supplier')return noTaxPurchase();
   if(st==='input-credit-choice')return inputCreditPurchase('blocked');
+  if(st==='input-credit-items')return inputCreditItemPurchase();
   if(st==='input-credit-time-limit')return inputCreditPurchase('time');
   if(st.startsWith('reverse-charge'))return rcmPurchase(st==='reverse-charge'||st==='reverse-charge-f12-yes',st==='reverse-charge-f12-yes'?'yes':st==='reverse-charge-f12-no'?'no':'');
   const bad = st==='validation-error';

@@ -1195,6 +1195,7 @@ impl ItemInvoiceScreen {
     pub fn set_account_text(&mut self, text: &str) {
         text.clone_into(&mut self.draft.account_text);
         self.draft.account = None;
+        self.draft.itc_marks.clear();
         self.pick_index = 0;
     }
 
@@ -1678,13 +1679,43 @@ impl ItemInvoiceScreen {
         }
     }
 
-    /// Alt+I on a particular of a purchase: steps the line's input credit choice (masters,
-    /// eligible, ineligible, then the reasons). Does nothing where the engine would not read the
-    /// choice: a sale, a note, an item invoice, a company without GST, or a line with no ledger.
+    /// Alt+I on a line of a purchase: steps the input credit choice (masters, eligible,
+    /// ineligible, then the reasons). On a particular of an accounting invoice it is that line's;
+    /// on an item row it is the purchase ledger's, which covers every item posted to it. Does
+    /// nothing where the engine would not read the choice: a sale, a note, a company without GST,
+    /// or a line with no ledger.
     pub fn step_itc_choice(&mut self) {
         if !self.draft.takes_itc_choice() {
             return;
         }
+        match self.draft.mode {
+            InvoiceMode::Accounting => self.step_particular_itc(),
+            InvoiceMode::Item => self.step_item_itc(),
+            InvoiceMode::AsVoucher => {}
+        }
+    }
+
+    /// Alt+I on an item row: steps the choice of the purchase ledger the items post to.
+    fn step_item_itc(&mut self) {
+        let on_item = matches!(
+            self.focus,
+            Field::Item(_) | Field::Qty(_) | Field::Rate(_) | Field::Discount(_) | Field::Amount(_)
+        );
+        let Some((ledger, now)) = self.draft.item_itc_choice().filter(|_| on_item) else {
+            return;
+        };
+        let next = now.next();
+        if next == ItcChoice::Master {
+            self.draft.itc_marks.remove(&ledger);
+        } else {
+            self.draft.itc_marks.insert(ledger, next);
+        }
+        self.confirming_save = false;
+        self.notice = Some(Notice::Info(next.words()));
+    }
+
+    /// Alt+I on a particular: steps that line's choice.
+    fn step_particular_itc(&mut self) {
         let (Field::Ledger(at) | Field::LedgerAmount(at)) = self.focus else {
             return;
         };

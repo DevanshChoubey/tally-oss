@@ -10,9 +10,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - **Mark a purchase line ineligible for input credit, with its reason** (round s92, not built or
-  tested locally): on an accounting purchase, Alt+I on a particular steps its input credit choice
-  (as the masters say, eligible, ineligible, ineligible for the time limit, ineligible for the
-  place of supply). The engine carries the choice to the line it makes, so the credit figure on the
+  tested locally): on a purchase, Alt+I steps the input credit choice (as the masters say,
+  eligible, ineligible, ineligible for the time limit, ineligible for the place of supply): of
+  the particular on an accounting invoice, and of the purchase ledger on an item invoice, where
+  one choice covers every item posted to it and the line under the table names the ledger. The engine carries the choice to the line it makes, so the credit figure on the
   screen and GSTR-3B 4(B)(1) or 4(D)(2) follow it; an altered purchase keeps it. The ledger and
   stock item forms have the yes/no setting "Is ineligible for input credit?", and altering a
   ledger, group, stock group or stock item no longer drops a stored value. Mock states

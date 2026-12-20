@@ -220,6 +220,7 @@ fn item_lines(draft: &mut InvoiceDraft, v: &Voucher, masters: &Masters) -> Resul
     };
     draft.account = Some(account);
     draft.account_text.clone_from(&account_ledger.name);
+    item_marks(draft, v, account)?;
     let tracking: Vec<Option<&String>> = v
         .inventory_lines
         .iter()
@@ -275,6 +276,50 @@ fn item_lines(draft: &mut InvoiceDraft, v: &Voucher, masters: &Masters) -> Resul
             row_of(l, masters, forex)
         })
         .collect::<Result<Vec<_>, String>>()?;
+    Ok(())
+}
+
+/// Reads the input credit marks of the stored ledger lines of an item invoice into the draft
+/// (round s92). The screen holds one choice, for the purchase ledger the items post to, so a
+/// mark it cannot hold is refused with its reason rather than lost on saving.
+fn item_marks(
+    draft: &mut InvoiceDraft,
+    v: &Voucher,
+    account: ledgerly_core::LedgerId,
+) -> Result<(), String> {
+    for line in &v.ledger_lines {
+        let Some(choice) = ItcChoice::of_line(&line.rare) else {
+            return Err(
+                "a line carries an input credit reason without an ineligible mark, which the invoice screen cannot show"
+                    .to_owned(),
+            );
+        };
+        if choice == ItcChoice::Master {
+            continue;
+        }
+        if !(draft.kind == InvoiceKind::Purchase && draft.gst_enabled) {
+            return Err(
+                "a line carries an input credit mark, which only a purchase in a company with GST takes"
+                    .to_owned(),
+            );
+        }
+        if line.ledger != account {
+            return Err(
+                "an input credit mark is on a ledger the stock lines do not post to".to_owned(),
+            );
+        }
+        match draft.itc_marks.get(&account) {
+            Some(before) if *before != choice => {
+                return Err(
+                    "two lines of the purchase ledger are marked differently for input credit"
+                        .to_owned(),
+                );
+            }
+            Some(_) | None => {
+                draft.itc_marks.insert(account, choice);
+            }
+        }
+    }
     Ok(())
 }
 

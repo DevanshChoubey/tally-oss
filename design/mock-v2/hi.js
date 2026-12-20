@@ -1028,6 +1028,7 @@ window.HI={
 "Input credit: not allowed on this line (blocked credit)": "इनपुट क्रेडिट: इस पंक्ति पर नहीं मिलेगा (रोका गया क्रेडिट)",
 "Input credit: allowed on this line": "इनपुट क्रेडिट: इस पंक्ति पर मिलेगा",
 "Alt+I: choose input credit for this line": "Alt+I: इस पंक्ति का इनपुट क्रेडिट चुनें",
+"Input credit": "इनपुट क्रेडिट",
 "Input credit: as the ledger and company settings say": "इनपुट क्रेडिट: खाते और कंपनी की सेटिंग के अनुसार",
 "Input credit: not allowed on this line (supply received in another State)": "इनपुट क्रेडिट: इस पंक्ति पर नहीं मिलेगा (आपूर्ति दूसरे राज्य में मिली)",
 "Input credit: not allowed on this line (time limit passed)": "इनपुट क्रेडिट: इस पंक्ति पर नहीं मिलेगा (समय सीमा बीत गई)",
