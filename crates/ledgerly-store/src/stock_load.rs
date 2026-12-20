@@ -46,8 +46,9 @@
 //!   read 2026-12-20) say only "Enter the Name of Item and specify the Quantity and Rate"; the
 //!   Stock Items FAQ (<https://help.tallysolutions.com/stock-items-faq/>, read 2026-12-20) lists
 //!   debit notes among what the net available stock depends on. No page says how a return is
-//!   valued, so the closing value of an item with a debit note is refused where it is valued
-//!   (`valuations_at` in the API), and quantities are carried. A debit note line with no quantity
+//!   valued, the closing value of an item with a debit note is shown only when the two readings
+//!   agree (`ledgerly_stock::returns`, used by `valuations_at` in the API), and quantities are
+//!   carried. A debit note line with no quantity
 //!   (a price cut) moves no goods.
 //! - A cancelled voucher has no movement. A post-dated voucher's movements count from its date
 //!   (the accounting-entry page, <https://help.tallysolutions.com/accounting-and-inventory/accounting-entry-tally/>,

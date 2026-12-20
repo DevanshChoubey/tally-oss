@@ -6,7 +6,7 @@
 //! last purchase cost or standard cost) from `Books::stock_moves`, dated as each report needs.
 //! When an item cannot be valued, the report is `Unsupported` and names the item.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use ledgerly_core::{Date, Outcome, Period, PeriodError, StockItemId, Unsupported};
 use ledgerly_model::{
@@ -28,6 +28,7 @@ use ledgerly_reports::{
 use ledgerly_stock::avg::{PoolAdjustment, average_cost_adjusted};
 use ledgerly_stock::fifo::fifo;
 use ledgerly_stock::other_methods::{last_purchase_cost, standard_cost};
+use ledgerly_stock::returns::{ItemReturns, PriceCut, value_with_returns};
 use ledgerly_stock::{StockError, StockValuation};
 use ledgerly_store::SqliteStore;
 use ledgerly_store::verify::verify_chain;
@@ -155,14 +156,13 @@ pub(crate) fn valuations_at(books: &Books, as_of: Date) -> Outcome<Vec<StockValu
         .filter(|m| !tracking.off_moves.contains(&(m.voucher, m.item)))
         .copied()
         .collect();
-    let returns = debit_note_items(books, as_of);
+    let returns = returns_by_item(books, as_of);
     let mut out = Vec::with_capacity(books.masters.stock_items.len());
     for item in books.masters.stock_items.values() {
         if let Some(reason) = journal
             .refused
             .get(&item.id)
             .or_else(|| tracking.refused.get(&item.id))
-            .or_else(|| returns.get(&item.id))
         {
             return Outcome::Unsupported(Unsupported {
                 what: format!("stock item '{}'", item.name),
@@ -173,12 +173,18 @@ pub(crate) fn valuations_at(books: &Books, as_of: Date) -> Outcome<Vec<StockValu
             .adjustments
             .get(&item.id)
             .map_or(&[][..], Vec::as_slice);
-        match value_item(item, &moves, adjustments, period) {
+        let valued = match returns.get(&item.id) {
+            Some(held) => value_with_returns(item, &moves, held, |own| {
+                value_item(item, own, adjustments, period)
+            }),
+            None => value_item(item, &moves, adjustments, period),
+        };
+        match valued {
             Ok(valuation) => out.push(valuation),
             Err(e) => {
                 return Outcome::Unsupported(Unsupported {
                     what: format!("stock item '{}'", item.name),
-                    reason: e.to_string(),
+                    reason: refusal_words(&e),
                 });
             }
         }
@@ -186,38 +192,69 @@ pub(crate) fn valuations_at(books: &Books, as_of: Date) -> Outcome<Vec<StockValu
     Outcome::Value(out)
 }
 
-/// The items on a debit note with items dated on or before `as_of`, each with why it cannot be
-/// valued. A debit note with items sends goods back to the supplier, and no page read says how the
-/// return changes the closing value under any costing method, so the value of such an item is
-/// refused while its quantity is carried (round s96). Optional and cancelled vouchers do not count.
-fn debit_note_items(books: &Books, as_of: Date) -> BTreeMap<StockItemId, String> {
-    let mut refused = BTreeMap::new();
+/// The debit notes of each item dated on or before `as_of`: those with a quantity (purchase
+/// returns) and those with an amount only (price cuts), with the purchases of the books (round
+/// s96, `ledgerly_stock::returns`). Optional and cancelled vouchers do not count.
+fn returns_by_item(books: &Books, as_of: Date) -> BTreeMap<StockItemId, ItemReturns> {
+    let mut purchases = BTreeSet::new();
+    let mut found: BTreeMap<StockItemId, ItemReturns> = BTreeMap::new();
     for voucher in books.vouchers.values() {
         let live = match voucher.status {
-            VoucherStatus::Regular | VoucherStatus::PostDated => voucher.date <= as_of,
+            VoucherStatus::Regular | VoucherStatus::PostDated => true,
             VoucherStatus::Optional | VoucherStatus::Cancelled => false,
         };
-        let is_note = books
+        let Some(kind) = books
             .masters
             .voucher_types
             .get(&voucher.type_id)
-            .is_some_and(|t| t.base == BaseVoucherKind::DebitNote);
-        if !live || !is_note {
+            .map(|t| t.base)
+        else {
+            continue;
+        };
+        if live
+            && matches!(
+                kind,
+                BaseVoucherKind::Purchase | BaseVoucherKind::ReceiptNote
+            )
+        {
+            purchases.insert(voucher.id);
+        }
+        if !live || voucher.date > as_of || kind != BaseVoucherKind::DebitNote {
             continue;
         }
-        let name = voucher
-            .number
-            .as_deref()
-            .map_or_else(|| "without a number".to_owned(), |n| n.to_owned());
+        let name = voucher.number.as_deref().map_or_else(
+            || "the debit note without a number".to_owned(),
+            |number| format!("debit note {number}"),
+        );
         for line in &voucher.inventory_lines {
-            refused.entry(line.item).or_insert_with(|| {
-                format!(
-                    "debit note {name} has items, and the value of a purchase return is not settled, so this item's value is not shown"
-                )
-            });
+            let entry = found.entry(line.item).or_default();
+            if line.qty.0.is_zero() {
+                entry.cuts.push(PriceCut {
+                    name: name.clone(),
+                    amount: line.amount,
+                });
+            } else {
+                entry.notes.insert(voucher.id, name.clone());
+            }
         }
     }
-    refused
+    for entry in found.values_mut() {
+        entry.purchases.clone_from(&purchases);
+    }
+    found
+}
+
+/// The words of a valuation error: a refusal about a return is already a sentence naming the
+/// note, so it is given as it is.
+fn refusal_words(e: &StockError) -> String {
+    match e {
+        StockError::Invalid { field, reason } if field == "stock return" => reason.clone(),
+        StockError::Invalid { .. }
+        | StockError::Money(_)
+        | StockError::Unit { .. }
+        | StockError::NoStandardCost { .. }
+        | StockError::NegativeStockBlocked { .. } => e.to_string(),
+    }
 }
 
 /// Valuations at the day before `from` (the opening stock of a period starting on `from`).

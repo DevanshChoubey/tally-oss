@@ -155,7 +155,11 @@ fn a_debit_note_with_items_does_not_refuse_the_return() {
     let ret = october_return(&api);
     assert_eq!(ret.gstr1.doc_issue, invoice_run());
     assert_eq!(ret.table13_notes.len(), 1);
-    assert!(ret.table13_notes[0].contains("DN/0001"), "{:?}", ret.table13_notes);
+    assert!(
+        ret.table13_notes[0].contains("DN/0001"),
+        "{:?}",
+        ret.table13_notes
+    );
 }
 
 // derived: seven notes are counted, the first five numbers are listed and two are left.

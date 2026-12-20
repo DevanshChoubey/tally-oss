@@ -813,15 +813,22 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   (a post-dated voucher does not affect the regular books until its date; silent on stock),
   /physical-stock/ (silent on the value of an excess), /tally-prime/sales-process/sales-return-tally/
   (a sales return increases stock by the returned quantity; silent on its value).
-- **NOT BUILT, SOURCES READ** (round s96) the closing value of an item with a debit note with items,
-  under every costing method: no page says whether a purchase return leaves at cost or reduces the
-  inward value, so `valuations_at` refuses the item and names the note. Stock summary, balance sheet
-  and profit and loss show nothing until it is settled; quantities, GSTR-1, GSTR-3B, trial balance
-  and ledgers are unaffected. A value-only debit note counts too. Not narrowed further: the stock
-  summary refuses as a whole, not only the item's row.
+- **BUILT, PARTLY REFUSED** (round s96) the closing value of an item with a debit note with items:
+  `ledgerly_stock::returns` works it out two ways (A: the return is an issue at the method's cost;
+  B: the quantity and the note's amount come off the purchase it came from, every earlier purchase
+  that could have held it being tried) and shows the value only when all agree to the paisa; else
+  the item is refused naming the note and the difference. A debit note line with no quantity comes
+  off the first purchase under average cost (Stock Items FAQ, read 2026-12-20: "the value will get
+  adjusted with first purchase", "Calculation is based on the inward value"); standard cost is
+  unchanged; FIFO and last purchase cost are refused because no page says which layer changes.
+  Not built: the stock summary still refuses as a whole when one item is refused (a per-row
+  refusal changes the public `stock_summary` input and the screen, export and command line, with
+  a mock state first: more than this round). The balance sheet and profit and loss need every item
+  and name the item and note.
 - **NOT VERIFIED** (round s96) a credit note with items (a sales return) is valued as an inward at
   the note's amount; the sales-return page gives the quantity but not the value, so that value
-  rests on an earlier choice and is the same open question. A physical count above the book quantity,
+  rests on an earlier choice and is the same open question. The two-way check was not applied to it:
+  an ordinary sales return at the sale price would then refuse books that show a value today. A physical count above the book quantity,
   or on the date of another movement, stays refused: the Physical Stock page is silent on both.
 - **BUILT (round s95, not built or tested locally)** the Rule 42 report and entry:
   `ledgerly_gst::rule42_report` (month and year), the screen (Alt+R on GSTR-3B, Y for the year, E to

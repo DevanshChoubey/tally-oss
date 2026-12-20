@@ -14,8 +14,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   goods back and takes their quantity out of stock; a debit note line with an amount and no quantity
   moves no goods. A cancelled voucher kept with item lines has no quantity and no value. A post-dated
   item voucher counts in stock from its date, as it does in the accounts. The closing value of an item
-  that has a debit note with items is refused (it names the note), because no page read says how a
-  return is valued; GSTR-1, GSTR-3B, the trial balance and the ledgers no longer refuse. A physical
+  that has a debit note with items is shown when the two readings of a return agree to the paisa (an
+  issue at the costing method's cost, or taken off the purchase it came from: one price, standard
+  cost, or nothing left) and refused otherwise, naming the item and the note and how far apart the
+  readings are, because no page read says how a return is valued. A debit note line with an amount
+  and no quantity comes off the first purchase under average cost (standard cost is unchanged; FIFO
+  and last purchase cost are refused). GSTR-3B, the trial balance and the ledgers no longer refuse. A physical
   count above the book quantity, one on the same date as another movement, and a post-dated count
   are still refused.
 - **Rule 42: the reversal of shared input credit, for a month and for the year** (round s95, not
