@@ -178,7 +178,7 @@ impl ItcCard {
         }
         let again = wanted.is_some() && (self.answer.is_none() || self.call.is_stale());
         if again && !self.call.is_pending() {
-            self.asked = wanted.clone();
+            self.asked.clone_from(&wanted);
             if let Some(q) = wanted {
                 self.call.start(worker, move |api| ask(api, &q));
             }

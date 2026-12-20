@@ -1507,6 +1507,20 @@ fn draw_stock_item(ui: &mut Ui, masters: &Masters, d: &mut StockItemDraft, alter
     if d.batches {
         draw_batch_switches(ui, d);
     }
+    draw_item_tax_rows(ui, d);
+    if altering {
+        let unit = d
+            .unit
+            .and_then(|u| masters.units.get(&u))
+            .map_or_default(|u| u.symbol.clone());
+        draw_rate_rows(ui, &unit, &mut d.standard_costs, RateRows::Cost);
+        draw_rate_rows(ui, &unit, &mut d.standard_prices, RateRows::Selling);
+    }
+}
+
+/// What an item asks about tax on its purchases: reverse charge, and whether input credit is
+/// not available.
+fn draw_item_tax_rows(ui: &mut Ui, d: &mut StockItemDraft) {
     switch_row(
         ui,
         1,
@@ -1523,14 +1537,6 @@ fn draw_stock_item(ui: &mut Ui, masters: &Masters, d: &mut StockItemDraft, alter
         &named(&ITC_SETTINGS, itc_setting_label),
     );
     ui.end_row();
-    if altering {
-        let unit = d
-            .unit
-            .and_then(|u| masters.units.get(&u))
-            .map_or_default(|u| u.symbol.clone());
-        draw_rate_rows(ui, &unit, &mut d.standard_costs, RateRows::Cost);
-        draw_rate_rows(ui, &unit, &mut d.standard_prices, RateRows::Selling);
-    }
 }
 
 /// What an item kept in batches asks: whether to track the date of manufacturing and to use

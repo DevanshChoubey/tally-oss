@@ -174,15 +174,12 @@ fn status(a: &StatusArgs) -> anyhow::Result<ExitCode> {
     print_doc("Recipient's invoice", &card.self_invoice);
     for p in &card.payments {
         let number = p.number.clone().unwrap_or_else(|| p.payment.0.to_string());
-        let paid = p
-            .part
-            .map(|amount| {
-                format!(
-                    ", {} toward this purchase",
-                    ledgerly_core::format::format_inr(amount)
-                )
-            })
-            .unwrap_or_default();
+        let paid = p.part.map_or_default(|amount| {
+            format!(
+                ", {} toward this purchase",
+                ledgerly_core::format::format_inr(amount)
+            )
+        });
         let label = format!(
             "Payment voucher of payment {number} ({}){paid}",
             day(p.date)

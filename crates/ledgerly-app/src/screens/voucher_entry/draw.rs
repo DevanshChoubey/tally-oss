@@ -652,14 +652,19 @@ impl VoucherEntryScreen {
         self.shown.heads = cols.iter().map(|c| c.label).zip(rects).collect();
     }
 
-    /// The foot: the narration, the entry aid and the notice of the last action.
-    fn draw_foot(&mut self, ui: &mut Ui, base: Id, masters: &Masters, cx: &mut Cx<'_>) {
-        let single = self.draft.is_single_entry();
-        let aid = if single {
+    /// The entry aid under the narration: what the account takes in single entry, else how far the
+    /// two sides are from balancing.
+    fn entry_aid(&self) -> String {
+        if self.draft.is_single_entry() {
             crate::i18n::lit("The account takes the total of the particulars.")
         } else {
             self.balance_text(&crate::i18n::current())
-        };
+        }
+    }
+
+    /// The foot: the narration, the entry aid and the notice of the last action.
+    fn draw_foot(&mut self, ui: &mut Ui, base: Id, masters: &Masters, cx: &mut Cx<'_>) {
+        let aid = self.entry_aid();
         let spec = FieldSpec {
             id: base.with("narration"),
             field: Field::Narration,
