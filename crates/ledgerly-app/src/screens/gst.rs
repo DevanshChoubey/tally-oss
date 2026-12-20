@@ -857,6 +857,21 @@ impl GstScreen {
         self.agreement.as_deref()
     }
 
+    /// The engine's notes on tables that are ready, one line each under the section table: what
+    /// the table leaves out and the user must add. A table that needs correction says why in the
+    /// side card instead.
+    #[must_use]
+    pub fn section_notes(&self) -> Vec<String> {
+        self.sections
+            .iter()
+            .filter(|s| s.code != "held" && s.status != ledgerly_api::Bucket::NeedsCorrection)
+            .filter_map(|s| {
+                let note = s.note.as_ref()?;
+                Some(format!("{} {}: {note}", s.code, s.name))
+            })
+            .collect()
+    }
+
     /// Whether J / K / Enter act on the section table: the GSTR-1 tab with a table loaded.
     fn sections_active(&self) -> bool {
         self.tab == GstTab::Gstr1 && self.sections_loaded && !self.sections.is_empty()

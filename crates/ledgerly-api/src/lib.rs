@@ -43,11 +43,13 @@ mod forex;
 mod gst;
 mod gst_filing;
 mod gstr1_sections;
+mod gstr1_table13;
 mod gstr3b_answers;
 mod gstr3b_payment;
 mod gstr9;
 mod home;
 mod invoice_forex;
+mod itc_adjustment;
 mod itc_draft;
 pub mod lan;
 mod maintenance;
@@ -154,6 +156,9 @@ pub use ledgerly_gst::composition::{
     Cmp08Amounts, Cmp08Layout, Cmp08Outward, Cmp08Working, CompositionCategory,
 };
 pub use ledgerly_gst::gstr9::{Gstr9Amounts, Gstr9Working, Table4Row, Table5Row, Table17Row};
+pub use ledgerly_gst::itc_adjustment::{
+    AdjustmentKind, AdjustmentReason, ITC_ADJUSTMENT_KEY, ITC_ADJUSTMENT_REASON_KEY,
+};
 pub use ledgerly_gst::itc_conditions::{
     ReavailedCredit, ReturnCycle, Rule37Reavail, UnpaidReversal,
 };
@@ -180,7 +185,9 @@ pub use ledgerly_stock::positions::Position as StockPosition;
 pub use ledgerly_stock::prices::{ListedPrice, PriceSource};
 pub use ledgerly_stock::tracking::{Pending as TrackingPending, TrackingSide};
 pub use password::Password;
-pub use rcm_issued::{RcmCardStatus, RcmDocKind, RcmDocStatus, RcmIssued, RcmPaymentStatus};
+pub use rcm_issued::{
+    RcmCardStatus, RcmDocKind, RcmDocStatus, RcmIssued, RcmPaymentStatus, RcmWithdrawn,
+};
 pub use rcm_journal::{
     Head as RcmHead, HeadLedgers, RCM_ADJUSTMENT_KEY, RCM_PAYMENT_KEY, RcmJournal,
     RcmLedgerQuestion, RcmLedgers, RcmPosition, RcmSide,

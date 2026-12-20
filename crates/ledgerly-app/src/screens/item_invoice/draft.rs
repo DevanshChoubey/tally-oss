@@ -12,8 +12,8 @@ use ledgerly_core::{
     SignedAmount, StateCode, StockItemId, VoucherTypeId, round_rupees_to_paise,
 };
 use ledgerly_model::{
-    Batch, BillRefKind, ForexAmount, ForexTarget, InventoryLine, LedgerLine, LineForex, Masters,
-    Voucher, VoucherMode, VoucherStatus,
+    Batch, BillRefKind, ForexAmount, ForexTarget, InventoryLine, ItcMarkReason, LedgerLine,
+    LineForex, LineRare, LineRareFields, Masters, Voucher, VoucherMode, VoucherStatus,
 };
 use std::collections::BTreeMap;
 
@@ -153,6 +153,85 @@ pub struct ParticularRow {
     /// The line's cost centres as typed (round s49, the `cost` module), when its ledger takes
     /// them.
     pub cost: Vec<super::CostPart>,
+    /// What the user said about input credit on this line (the `ItcChoice` of the line); the
+    /// masters decide until they say something.
+    pub itc: ItcChoice,
+}
+
+/// What the user chose about input credit for one purchase particular. It goes to the line's own
+/// mark, which the engine reads before the masters.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum ItcChoice {
+    /// Nothing chosen: the ledger, its groups and the company decide.
+    #[default]
+    Master,
+    /// Marked eligible for input credit on this invoice, whatever the masters say.
+    Eligible,
+    /// Marked ineligible, with the reason when one was picked; none means blocked credit.
+    Ineligible(Option<ItcMarkReason>),
+}
+
+impl ItcChoice {
+    /// The next choice in the order the key steps through: masters, eligible, ineligible (blocked),
+    /// ineligible for the time limit, ineligible for the place of supply, then masters again.
+    #[must_use]
+    pub fn next(self) -> Self {
+        match self {
+            ItcChoice::Master => ItcChoice::Eligible,
+            ItcChoice::Eligible => ItcChoice::Ineligible(None),
+            ItcChoice::Ineligible(None | Some(ItcMarkReason::Blocked)) => {
+                ItcChoice::Ineligible(Some(ItcMarkReason::TimeLimit))
+            }
+            ItcChoice::Ineligible(Some(ItcMarkReason::TimeLimit)) => {
+                ItcChoice::Ineligible(Some(ItcMarkReason::PlaceOfSupply))
+            }
+            ItcChoice::Ineligible(Some(ItcMarkReason::PlaceOfSupply)) => ItcChoice::Master,
+        }
+    }
+
+    /// The line's mark: `None` for the masters, else eligible or ineligible.
+    #[must_use]
+    pub fn flag(self) -> Option<bool> {
+        match self {
+            ItcChoice::Master => None,
+            ItcChoice::Eligible => Some(false),
+            ItcChoice::Ineligible(_) => Some(true),
+        }
+    }
+
+    /// The reason stored with an ineligible mark; none otherwise.
+    #[must_use]
+    pub fn reason(self) -> Option<ItcMarkReason> {
+        match self {
+            ItcChoice::Master | ItcChoice::Eligible => None,
+            ItcChoice::Ineligible(reason) => reason,
+        }
+    }
+
+    /// The choice a stored line holds, or `None` when the line holds a reason without an
+    /// ineligible mark, which the screen cannot show.
+    #[must_use]
+    pub fn of_line(rare: &LineRareFields) -> Option<Self> {
+        match (rare.ineligible_itc, rare.ineligible_reason) {
+            (None, None) => Some(ItcChoice::Master),
+            (Some(false), None) => Some(ItcChoice::Eligible),
+            (Some(true), reason) => Some(ItcChoice::Ineligible(reason)),
+            (None | Some(false), Some(_)) => None,
+        }
+    }
+
+    /// The words that say what the choice means for the line.
+    #[must_use]
+    pub fn words(self) -> String {
+        let key = match self {
+            ItcChoice::Master => "invoice.itc_master",
+            ItcChoice::Eligible => "invoice.itc_eligible",
+            ItcChoice::Ineligible(None | Some(ItcMarkReason::Blocked)) => "invoice.itc_blocked",
+            ItcChoice::Ineligible(Some(ItcMarkReason::TimeLimit)) => "invoice.itc_time_limit",
+            ItcChoice::Ineligible(Some(ItcMarkReason::PlaceOfSupply)) => "invoice.itc_place",
+        };
+        crate::i18n::t(key)
+    }
 }
 
 impl ParticularRow {
@@ -369,6 +448,11 @@ pub struct InvoiceDraft {
     /// when the sale never had a cash or bank ledger there; empty after it was cleared to make a
     /// credit sale.
     pub received_text: Option<String>,
+    /// The input credit choice of an item purchase, by the purchase ledger its items post to
+    /// (round s92): one choice covers every item on that ledger, as the engine makes one line
+    /// of them. Only the ledger the invoice now posts to is stored; a choice for another ledger
+    /// is kept here but never reaches the voucher.
+    pub itc_marks: BTreeMap<LedgerId, ItcChoice>,
 }
 
 /// The order an invoice is made against: its Order No. and the items the engine lists as
@@ -380,6 +464,15 @@ pub struct OrderPick {
     /// The order's items still pending; only lines of these items carry the Order No.
     pub items: Vec<ledgerly_core::StockItemId>,
 }
+
+/// What [`InvoiceDraft`] puts in a voucher: its mode, ledger lines, stock lines and the amounts
+/// in a foreign currency.
+type EntryLines = (
+    VoucherMode,
+    Vec<LedgerLine>,
+    Vec<InventoryLine>,
+    Vec<LineForex>,
+);
 
 impl InvoiceDraft {
     /// An empty item invoice of `kind` dated `date_text`, with one blank line.
@@ -418,6 +511,7 @@ impl InvoiceDraft {
             gst_enabled: true,
             received_in: None,
             received_text: None,
+            itc_marks: BTreeMap::new(),
         }
     }
 
@@ -698,6 +792,37 @@ impl InvoiceDraft {
         }
     }
 
+    /// The voucher's mode with its ledger lines, stock lines and foreign currency amounts, for the
+    /// mode the invoice is entered in.
+    fn entry_lines(&self, masters: &Masters, lenient: bool) -> Result<EntryLines, InvoiceError> {
+        Ok(match self.mode {
+            InvoiceMode::Item => {
+                let account = self.account.ok_or(InvoiceError::Missing {
+                    field: self.kind.account_label(),
+                })?;
+                let (lines, forex) = self.inventory_lines(masters, account, lenient)?;
+                (
+                    VoucherMode::ItemInvoice,
+                    self.item_mark_lines(account),
+                    lines,
+                    forex,
+                )
+            }
+            InvoiceMode::Accounting => (
+                VoucherMode::AccountingInvoice,
+                self.particular_lines(masters, lenient)?,
+                Vec::new(),
+                Vec::new(),
+            ),
+            InvoiceMode::AsVoucher => (
+                VoucherMode::AsVoucher,
+                self.particular_lines(masters, lenient)?,
+                Vec::new(),
+                Vec::new(),
+            ),
+        })
+    }
+
     fn build(
         &self,
         masters: &Masters,
@@ -728,27 +853,7 @@ impl InvoiceDraft {
                 BTreeMap::new()
             }
         };
-        let (mode, ledger_lines, inventory_lines, forex) = match self.mode {
-            InvoiceMode::Item => {
-                let account = self.account.ok_or(InvoiceError::Missing {
-                    field: self.kind.account_label(),
-                })?;
-                let (lines, forex) = self.inventory_lines(masters, account, lenient)?;
-                (VoucherMode::ItemInvoice, Vec::new(), lines, forex)
-            }
-            InvoiceMode::Accounting => (
-                VoucherMode::AccountingInvoice,
-                self.particular_lines(masters, lenient)?,
-                Vec::new(),
-                Vec::new(),
-            ),
-            InvoiceMode::AsVoucher => (
-                VoucherMode::AsVoucher,
-                self.particular_lines(masters, lenient)?,
-                Vec::new(),
-                Vec::new(),
-            ),
-        };
+        let (mode, ledger_lines, inventory_lines, forex) = self.entry_lines(masters, lenient)?;
         // The supply date is the engine's to check: an empty one goes through, and the engine
         // refuses the purchase with its own reason.
         let reverse_charge = self.is_reverse_charge(masters);
@@ -823,6 +928,76 @@ impl InvoiceDraft {
         }
     }
 
+    /// Whether the invoice can carry an input credit choice: a purchase entered as an item or an
+    /// accounting invoice in a company with GST. The engine reads the mark on the purchase
+    /// ledger line it makes: of a particular for an accounting invoice, of the ledger the items
+    /// post to for an item invoice.
+    #[must_use]
+    pub fn takes_itc_choice(&self) -> bool {
+        let purchase = match self.kind {
+            InvoiceKind::Purchase => true,
+            InvoiceKind::Sales | InvoiceKind::CreditNote | InvoiceKind::DebitNote => false,
+        };
+        let by_lines = match self.mode {
+            InvoiceMode::Item | InvoiceMode::Accounting => true,
+            InvoiceMode::AsVoucher => false,
+        };
+        purchase && self.gst_enabled && by_lines
+    }
+
+    /// The choice that covers the items of an item purchase: the purchase ledger and what the
+    /// user chose for it. `None` when the invoice takes no choice there or no ledger is picked.
+    #[must_use]
+    pub fn item_itc_choice(&self) -> Option<(LedgerId, ItcChoice)> {
+        if !self.takes_itc_choice() || self.mode != InvoiceMode::Item {
+            return None;
+        }
+        let account = self.account?;
+        Some((
+            account,
+            self.itc_marks.get(&account).copied().unwrap_or_default(),
+        ))
+    }
+
+    /// The mark-only line an item purchase's draft voucher carries for its purchase ledger when
+    /// the user chose something. The engine reads it and replaces it with the ledger line it
+    /// makes, so the mark is stored on that line alone.
+    fn item_mark_lines(&self, account: LedgerId) -> Vec<LedgerLine> {
+        let Some((ledger, choice)) = self.item_itc_choice().filter(|(l, _)| *l == account) else {
+            return Vec::new();
+        };
+        if choice == ItcChoice::Master {
+            return Vec::new();
+        }
+        vec![LedgerLine {
+            ledger,
+            amount: SignedAmount {
+                amount: Paise::ZERO,
+                side: particular_side(self.kind),
+            },
+            bills: Vec::new().into(),
+            cost: Vec::new().into(),
+            rare: LineRare::from(LineRareFields {
+                bank: None,
+                ineligible_itc: choice.flag(),
+                ineligible_reason: choice.reason(),
+            }),
+        }]
+    }
+
+    /// The rare fields of the ledger line made from `row`: its input credit choice, when the
+    /// invoice takes one.
+    fn particular_rare(&self, row: &ParticularRow) -> LineRare {
+        if !self.takes_itc_choice() || self.mode != InvoiceMode::Accounting {
+            return LineRare::new();
+        }
+        LineRare::from(LineRareFields {
+            bank: None,
+            ineligible_itc: row.itc.flag(),
+            ineligible_reason: row.itc.reason(),
+        })
+    }
+
     /// The non-blank particulars as ledger lines on the kind's side, in typed order. When
     /// `lenient`, a particular with a problem is left out.
     fn particular_lines(
@@ -880,7 +1055,7 @@ impl InvoiceDraft {
                 amount: SignedAmount { amount, side },
                 bills: Vec::new().into(),
                 cost: cost.into(),
-                rare: ledgerly_model::LineRare::new(),
+                rare: self.particular_rare(row),
             });
         }
         if lines.is_empty() {

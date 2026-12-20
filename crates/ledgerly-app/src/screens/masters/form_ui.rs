@@ -1146,6 +1146,7 @@ fn draw_ledger_more(ui: &mut Ui, d: &mut LedgerDraft, altering: bool, levels: &[
         },
     );
     ui.end_row();
+    let kept = d.itc_kept;
     section_switch(
         ui,
         &crate::i18n::t("masters.field.gst_classification"),
@@ -1156,6 +1157,7 @@ fn draw_ledger_more(ui: &mut Ui, d: &mut LedgerDraft, altering: bool, levels: &[
             rate_percent: String::new(),
             nature: None,
             reverse_charge: false,
+            ineligible_itc: kept,
         },
     );
     ui.end_row();
@@ -1363,6 +1365,27 @@ fn draw_gst(ui: &mut Ui, g: &mut GstDraft) {
         &mut g.reverse_charge,
     );
     ui.end_row();
+    choose_one(
+        ui,
+        1,
+        "g-itc",
+        &crate::i18n::t("masters.field.ineligible_itc"),
+        &mut g.ineligible_itc,
+        &named(&ITC_SETTINGS, itc_setting_label),
+    );
+    ui.end_row();
+}
+
+/// The answers of "Is ineligible for input credit?": left to the groups and company, yes, no.
+const ITC_SETTINGS: [Option<bool>; 3] = [None, Some(true), Some(false)];
+
+/// The words for one answer of "Is ineligible for input credit?".
+fn itc_setting_label(v: Option<bool>) -> String {
+    crate::i18n::t(match v {
+        None => "masters.itc.follow",
+        Some(true) => "masters.itc.yes",
+        Some(false) => "masters.itc.no",
+    })
 }
 
 /// The nature of transaction of a sales ledger, with the accounting product's labels
@@ -1484,13 +1507,7 @@ fn draw_stock_item(ui: &mut Ui, masters: &Masters, d: &mut StockItemDraft, alter
     if d.batches {
         draw_batch_switches(ui, d);
     }
-    switch_row(
-        ui,
-        1,
-        &crate::i18n::lit("Applicable for Reverse Charge"),
-        &mut d.reverse_charge,
-    );
-    ui.end_row();
+    draw_item_tax_rows(ui, d);
     if altering {
         let unit = d
             .unit
@@ -1499,6 +1516,27 @@ fn draw_stock_item(ui: &mut Ui, masters: &Masters, d: &mut StockItemDraft, alter
         draw_rate_rows(ui, &unit, &mut d.standard_costs, RateRows::Cost);
         draw_rate_rows(ui, &unit, &mut d.standard_prices, RateRows::Selling);
     }
+}
+
+/// What an item asks about tax on its purchases: reverse charge, and whether input credit is
+/// not available.
+fn draw_item_tax_rows(ui: &mut Ui, d: &mut StockItemDraft) {
+    switch_row(
+        ui,
+        1,
+        &crate::i18n::lit("Applicable for Reverse Charge"),
+        &mut d.reverse_charge,
+    );
+    ui.end_row();
+    choose_one(
+        ui,
+        1,
+        "i-itc",
+        &crate::i18n::t("masters.field.ineligible_itc"),
+        &mut d.ineligible_itc,
+        &named(&ITC_SETTINGS, itc_setting_label),
+    );
+    ui.end_row();
 }
 
 /// What an item kept in batches asks: whether to track the date of manufacturing and to use

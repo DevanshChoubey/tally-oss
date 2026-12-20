@@ -22,6 +22,7 @@ mod edoc;
 mod forex;
 mod paid_from;
 mod payroll;
+mod rcm;
 mod stock;
 mod stock_note;
 mod stock_reports;
@@ -200,6 +201,13 @@ enum Cmd {
         /// What to do.
         #[command(subcommand)]
         what: edoc::EdocCmd,
+    },
+    /// The recipient's invoice and the payment vouchers of a reverse-charge purchase: show, issue
+    /// and withdraw them.
+    Rcm {
+        /// What to do.
+        #[command(subcommand)]
+        what: rcm::RcmCmd,
     },
     /// TDS and TCS: deductor details, ledger roles, the working of a voucher, stat payments with
     /// their challans, outstandings, the quarterly return data and its statement file.
@@ -552,6 +560,10 @@ fn run(cmd: &Cmd) -> anyhow::Result<ExitCode> {
         Cmd::Edoc { what } => {
             let _span = tracing::info_span!("command", name = "edoc").entered();
             edoc::run(what)
+        }
+        Cmd::Rcm { what } => {
+            let _span = tracing::info_span!("command", name = "rcm").entered();
+            rcm::run(what)
         }
         Cmd::Tds { what } => {
             let _span = tracing::info_span!("command", name = "tds").entered();
@@ -1006,6 +1018,15 @@ fn table_4_text(t: &ledgerly_api::ItcTable4) -> Table4Text {
         ("4(B)(1)", t.reversed_permanently),
     ];
     let mut notes = Vec::new();
+    // credit reclaimed by journals is in 4(A)(5) and again in 4(D)(1); journal reversals are in
+    // 4(B)(2) (round s93); no row while there is none
+    if t.reclaimed != ledgerly_api::Gstr3bTaxAmounts::default() {
+        rows.push(("4(A)(5) reclaimed", t.reclaimed));
+        rows.push(("4(D)(1)", t.reclaimed));
+    }
+    if t.reversed_other != ledgerly_api::Gstr3bTaxAmounts::default() {
+        rows.push(("4(B)(2) journal reversal", t.reversed_other));
+    }
     match &t.reversed_rule_37 {
         Outcome::Value(r) => {
             rows.push(("4(B)(2)", *r));
@@ -1033,6 +1054,10 @@ fn table_4_text(t: &ledgerly_api::ItcTable4) -> Table4Text {
                 u.what, u.reason
             ));
         }
+    }
+    // 4(D)(2) follows 4(C), and only when the books have such credit
+    if t.ineligible_other != ledgerly_api::Gstr3bTaxAmounts::default() {
+        rows.push(("4(D)(2)", t.ineligible_other));
     }
     match &t.reclaimable {
         Outcome::Value(r) => rows.push((
@@ -1121,7 +1146,7 @@ fn gstr3b_text(w: &ledgerly_api::Gstr3bWorking) -> String {
         }
     }
     skipped.push(
-        "# 4(D) and interest under s.50 (table 5.1) are not in this working; reclaimed credit is not placed in 4(A)(5) or 4(D)(1) because Rule 37(2) names no return".to_owned(),
+        "# interest under s.50 (table 5.1) is not in this working; the credit Rule 37(2) lets you reclaim is not placed in 4(A)(5) or 4(D)(1) because that rule names no return, but a reclaim entered by journal is".to_owned(),
     );
     for s in skipped {
         out.push_str(&s);

@@ -19,7 +19,7 @@ use crate::i18n::Tr;
 /// The English words of the GSTR-3B table, its figure headings and its sources, with the key of
 /// each one's translation. The words are the ones [`gstr3b_lines`] and [`GSTR3B_COLUMNS`] build
 /// the table from; the form names and tax heads (IGST, CGST, SGST, Cess) stay in Latin letters.
-const TABLE_WORDS: [(&str, &str); 33] = [
+const TABLE_WORDS: [(&str, &str); 38] = [
     ("Table", "gst.3b.table"),
     ("Taxable", "gst.3b.taxable"),
     ("3.1(a) Outward taxable supplies", "gst.3b.outward"),
@@ -66,6 +66,10 @@ const TABLE_WORDS: [(&str, &str); 33] = [
         "gst.3b.reversed_rule37",
     ),
     ("4(C) Net ITC", "gst.3b.net_itc_after"),
+    (
+        "4(D)(2) Not available: time limit or place of supply",
+        "gst.3b.ineligible_other",
+    ),
     ("unpaid bills", "gst.3b.src_unpaid"),
     ("sales vouchers", "gst.3b.src_sales"),
     ("purchase vouchers", "gst.3b.src_purchase"),
@@ -74,6 +78,13 @@ const TABLE_WORDS: [(&str, &str); 33] = [
     ("your answer", "gst.3b.src_answer"),
     ("From the return", "gst.figures.from_return"),
     ("Amount", "gst.figures.amount"),
+    (
+        "4(B)(2) Reversed: not received, supplier unpaid or other",
+        "gst.3b.reversed_journal",
+    ),
+    ("4(A)(5) Reclaimed credit", "gst.3b.reclaimed_5"),
+    ("4(D)(1) Reclaimed credit", "gst.3b.reclaimed_d1"),
+    ("journals", "gst.3b.src_journals"),
 ];
 
 /// A GSTR-3B table word in the words of `tr`. A word with no key in the table of words is shown
@@ -300,7 +311,16 @@ fn table_4(lines: &mut Vec<Line3b>, w: &Gstr3bWorking) {
                     t.reversed_permanently,
                 ),
             ]);
+            lines.extend(adjustment_rows(t, &row));
             lines.extend(rule_37_rows(t, &row));
+            // 4(D)(2) comes after 4(C), and only when the books have such credit
+            if t.ineligible_other != Gstr3bTaxAmounts::default() {
+                lines.push(row(
+                    "4(D)(2) Not available: time limit or place of supply",
+                    purchases,
+                    t.ineligible_other,
+                ));
+            }
         }
         // "In your books" is 4(A)(5) in both cases: the credit before any reversal.
         Outcome::Unsupported(_) => lines.extend([
@@ -314,9 +334,33 @@ fn table_4(lines: &mut Vec<Line3b>, w: &Gstr3bWorking) {
     }
 }
 
+/// The rows for credit reversed and reclaimed by journals (round s93): 4(B)(2) from the reversals
+/// dated in the period, and the reclaims in 4(A)(5) and again in 4(D)(1). No row while there is
+/// none.
+fn adjustment_rows(
+    t: &ItcTable4,
+    row: &dyn Fn(&'static str, Option<&'static str>, Gstr3bTaxAmounts) -> Line3b,
+) -> Vec<Line3b> {
+    let journals = Some("journals");
+    let mut rows = Vec::new();
+    if t.reclaimed != Gstr3bTaxAmounts::default() {
+        rows.push(row("4(A)(5) Reclaimed credit", journals, t.reclaimed));
+        rows.push(row("4(D)(1) Reclaimed credit", journals, t.reclaimed));
+    }
+    if t.reversed_other != Gstr3bTaxAmounts::default() {
+        rows.push(row(
+            "4(B)(2) Reversed: not received, supplier unpaid or other",
+            journals,
+            t.reversed_other,
+        ));
+    }
+    rows
+}
+
 /// The rows after 4(B)(1): the Rule 37 reversal 4(B)(2) and 4(C) after it when the engine worked
-/// them out, else 4(C) before 4(B)(2) (round s73). The reclaim is a note under the table, not a
-/// row: it is information, in neither 4(A)(5) nor 4(D)(1).
+/// them out, else 4(C) before 4(B)(2) (round s73). The Rule 37 reclaim is a note under the table,
+/// not a row: Rule 37(2) names no return. A reclaim entered by journal is in
+/// [`adjustment_rows`].
 fn rule_37_rows(
     t: &ItcTable4,
     row: &dyn Fn(&'static str, Option<&'static str>, Gstr3bTaxAmounts) -> Line3b,

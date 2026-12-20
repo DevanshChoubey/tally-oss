@@ -33,10 +33,10 @@ use ledgerly_gst::pack::{RulePack, load_pack};
 use ledgerly_gst::setoff::set_off;
 use ledgerly_model::{
     Address, BaseVoucherKind, BillAllocation, BillRefKind, Books, Company, EntityKind, Features,
-    Group, GstClassification, GstHistory, GstRegistration, InventoryLine, Ledger, LedgerLine,
-    Masters, NegativeStockPolicy, NumberingConfig, NumberingMethod, PartyDetails, RegistrationType,
-    RestartPeriod, StockItem, Taxability, Unit, UnitKind, ValuationMethod, Voucher, VoucherMode,
-    VoucherStatus, VoucherType,
+    Group, GstClassification, GstHistory, GstRegistration, InventoryLine, ItcMarkReason, Ledger,
+    LedgerLine, Masters, NegativeStockPolicy, NumberingConfig, NumberingMethod, PartyDetails,
+    RegistrationType, RestartPeriod, StockItem, Taxability, Unit, UnitKind, ValuationMethod,
+    Voucher, VoucherMode, VoucherStatus, VoucherType,
 };
 use time::macros::date;
 
@@ -1432,6 +1432,9 @@ fn credit_marked_ineligible_is_in_4_a_5_and_reversed_in_4_b_1() {
             all_other: amounts(0, 540_000, 540_000),
             reversed_permanently: amounts(0, 90_000, 90_000),
             net_before_4b2: amounts(0, 450_000, 450_000),
+            reversed_other: Gstr3bTaxAmounts::default(),
+            reclaimed: Gstr3bTaxAmounts::default(),
+            ineligible_other: Gstr3bTaxAmounts::default(),
             reversed_rule_37: no_frequency(),
             reclaimable: no_frequency(),
         })
@@ -2207,4 +2210,132 @@ fn set_off_after_a_purchase_return_uses_the_net_credit() {
     let r = set_off(liability, w.itc_all_other).unwrap();
     assert_eq!(r.cash_payable, amounts(0, 3_600, 3_600));
     assert_eq!(r.credit_unused, amounts(0, 0, 0));
+}
+
+// Round s91: why credit is not available. Provenance for every figure below: derived. CBIC
+// Circular 170/02/2022-GST (read 2026-12-20, gstcouncil.gov.in) para 4.3 A: 4(A) is filled from
+// GSTR-2B "except for the ineligible ITC on account of limitation of time period" (s.16(4)) "or
+// where the recipient of an intra-State supply is located in a different State / UT than that of
+// place of supply"; para 4.3 B: s.17(5) credit is reversed in 4(B)(1); para 4.3 F: the first two
+// "may be reported ... in Table 4D (2)". Arithmetic, 18% as 9% + 9%: P11 of 50,000.00 bears CGST
+// 4,500.00 and SGST 4,500.00 (450,000 paise each); the purchase of 10,000.00 bears 900.00 each
+// (90,000 paise each).
+
+/// Table 4 of a working, or a failure naming what was refused.
+fn table_4_of(w: &Gstr3bWorking) -> ItcTable4 {
+    match &w.itc_table_4 {
+        Outcome::Value(t) => t.clone(),
+        other @ Outcome::Unsupported(_) => panic!("table 4 not worked out: {other:?}"),
+    }
+}
+
+/// P11 (50,000.00, eligible) beside purchase 16 of 10,000.00 whose line carries `mark` and
+/// `reason`.
+fn books_marked(mark: Option<bool>, reason: Option<ItcMarkReason>) -> Books {
+    let jan = date!(2026 - 01 - 15);
+    let mut marked = ledger_purchase(16, jan, SUPPLIER_KA, PURCHASE18, 1_000_000);
+    if let Some(line) = marked.ledger_lines.first_mut() {
+        line.rare.ineligible_itc = mark;
+        line.rare.ineligible_reason = reason;
+    }
+    books_with(vec![
+        ledger_purchase(11, jan, SUPPLIER_KA, PURCHASE18, 5_000_000),
+        marked,
+    ])
+}
+
+#[test]
+fn a_mark_without_a_reason_and_one_that_says_blocked_are_both_s_17_5() {
+    // 4(A)(5) 450,000 + 90,000 = 540,000 each; 4(B)(1) 90,000 each; 4(C) 450,000 each; 4(D)(2) nil.
+    let old = table_4_of(&value(&books_marked(Some(true), None), None));
+    let said = table_4_of(&value(
+        &books_marked(Some(true), Some(ItcMarkReason::Blocked)),
+        None,
+    ));
+    assert_eq!(old.all_other, amounts(0, 540_000, 540_000));
+    assert_eq!(old.reversed_permanently, amounts(0, 90_000, 90_000));
+    assert_eq!(old.net_before_4b2, amounts(0, 450_000, 450_000));
+    assert_eq!(old.ineligible_other, Gstr3bTaxAmounts::default());
+    assert_eq!(said, old);
+}
+
+#[test]
+fn credit_past_the_time_limit_is_in_4_d_2_and_not_in_4_a_or_4_b_1() {
+    // 4(A)(5) is P11 alone, 450,000 each; nothing is reversed; 4(C) 450,000 each; 4(D)(2) is the
+    // marked purchase, 90,000 each. The portal's 4(A)(5) does not hold it either.
+    let w = value(
+        &books_marked(Some(true), Some(ItcMarkReason::TimeLimit)),
+        None,
+    );
+    let t = table_4_of(&w);
+    assert_eq!(t.all_other, amounts(0, 450_000, 450_000));
+    assert_eq!(t.reversed_permanently, Gstr3bTaxAmounts::default());
+    assert_eq!(t.net_before_4b2, amounts(0, 450_000, 450_000));
+    assert_eq!(t.ineligible_other, amounts(0, 90_000, 90_000));
+    assert_eq!(w.itc_all_other, amounts(0, 450_000, 450_000));
+    assert_eq!(w.itc_not_claimable, amounts(0, 90_000, 90_000));
+}
+
+#[test]
+fn credit_marked_for_the_place_of_supply_is_in_4_d_2_too() {
+    // The same figures as the time limit: both reasons go to the same row.
+    let t = table_4_of(&value(
+        &books_marked(Some(true), Some(ItcMarkReason::PlaceOfSupply)),
+        None,
+    ));
+    assert_eq!(t.all_other, amounts(0, 450_000, 450_000));
+    assert_eq!(t.reversed_permanently, Gstr3bTaxAmounts::default());
+    assert_eq!(t.ineligible_other, amounts(0, 90_000, 90_000));
+}
+
+#[test]
+fn a_reason_without_a_mark_changes_nothing() {
+    // The reason is read only while the line is marked: unmarked, the purchase is eligible and
+    // 4(A)(5) is 450,000 + 90,000 = 540,000 each, with nothing reversed and nothing in 4(D)(2).
+    for mark in [None, Some(false)] {
+        let t = table_4_of(&value(
+            &books_marked(mark, Some(ItcMarkReason::TimeLimit)),
+            None,
+        ));
+        assert_eq!(t.all_other, amounts(0, 540_000, 540_000));
+        assert_eq!(t.reversed_permanently, Gstr3bTaxAmounts::default());
+        assert_eq!(t.ineligible_other, Gstr3bTaxAmounts::default());
+    }
+}
+
+#[test]
+fn an_intra_state_purchase_received_in_another_state_is_in_4_d_2() {
+    // Purchase 17 of 10,000.00 from the Maharashtra supplier with Maharashtra as place of supply:
+    // the supply is intra-State (CGST + SGST, 90,000 each) and the company is registered in
+    // Karnataka, so the recipient is in another State than the place of supply (para 4.3 A).
+    // 4(A)(5) is P11 alone, 450,000 each; 4(D)(2) is 90,000 each.
+    let jan = date!(2026 - 01 - 15);
+    let mut other_state = ledger_purchase(17, jan, SUPPLIER_MH, PURCHASE18, 1_000_000);
+    other_state.place_of_supply = Some(state(MAHARASHTRA));
+    let books = books_with(vec![
+        ledger_purchase(11, jan, SUPPLIER_KA, PURCHASE18, 5_000_000),
+        other_state,
+    ]);
+    let w = value(&books, None);
+    let t = table_4_of(&w);
+    assert_eq!(t.all_other, amounts(0, 450_000, 450_000));
+    assert_eq!(t.ineligible_other, amounts(0, 90_000, 90_000));
+    assert_eq!(w.itc_all_other, amounts(0, 450_000, 450_000));
+}
+
+#[test]
+fn an_inter_state_purchase_is_not_held_back_by_its_place_of_supply() {
+    // Purchase 18 of 10,000.00 from Maharashtra, place of supply Karnataka: inter-State, IGST
+    // 18% = 1,800.00 = 180,000 paise, received where the company is: eligible, nothing in 4(D)(2).
+    let jan = date!(2026 - 01 - 15);
+    let books = books_with(vec![ledger_purchase(
+        18,
+        jan,
+        SUPPLIER_MH,
+        PURCHASE18,
+        1_000_000,
+    )]);
+    let t = table_4_of(&value(&books, None));
+    assert_eq!(t.all_other, amounts(180_000, 0, 0));
+    assert_eq!(t.ineligible_other, Gstr3bTaxAmounts::default());
 }

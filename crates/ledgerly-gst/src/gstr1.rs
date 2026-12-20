@@ -96,7 +96,13 @@
 //!   from the May 2025 return period, which the GSTR-1 JSON writes as `hsn_b2b` and `hsn_b2c`.
 //! * Table 13 lists each run of consecutive numbers (same prefix, numeric tail one apart) of
 //!   invoices and of credit notes, with the cancelled ones counted. A gap starts a new run; the
-//!   builder never invents a document. Receipt-voucher series are not summarised.
+//!   builder never invents a document. Receipt-voucher series are not summarised. The recipient's
+//!   invoices (2) and payment vouchers (7) of reverse-charge purchases are passed in by the
+//!   caller ([`build_gstr1_with_documents`]; the engine reads no settings): each is counted in
+//!   the period of its date of issue, and a withdrawn one counts in the total and as cancelled.
+//!   Debit notes (4), delivery challans (9 to 12), revised invoices (3), receipt vouchers (6) and
+//!   refund vouchers (8) are not summarised: a debit note voucher is the purchase-side document
+//!   here, and a delivery note does not record what it was for.
 //!
 //! # Pack entries read
 //!
@@ -194,11 +200,30 @@ pub fn build_gstr1(
     period: Period,
     pack: &RulePack,
 ) -> Result<Outcome<(Gstr1, Vec<BucketedVoucher>)>, GstError> {
+    build_gstr1_with_documents(books, gstin, period, pack, &[])
+}
+
+/// As [`build_gstr1`], with the documents the company file holds for `gstin` added to Table 13:
+/// the recipient's invoices and payment vouchers of reverse-charge purchases. The engine does not
+/// read settings, so the caller passes them in. A document dated outside `period` is not counted;
+/// a withdrawn one counts in the total and as cancelled. With none passed this is `build_gstr1`.
+///
+/// # Errors
+/// As [`build_gstr1`].
+pub fn build_gstr1_with_documents(
+    books: &Books,
+    gstin: &Gstin,
+    period: Period,
+    pack: &RulePack,
+    issued: &[IssuedDocument],
+) -> Result<Outcome<(Gstr1, Vec<BucketedVoucher>)>, GstError> {
     let evals = match evaluate_period(books, gstin, period, pack)? {
         Outcome::Value(e) => e,
         Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
     };
-    let gstr1 = assemble(gstin, period, &evals)?;
+    let mut gstr1 = assemble(gstin, period, &evals)?;
+    gstr1.doc_issue.extend(issued_series(issued, period)?);
+    gstr1.doc_issue.sort_by_key(|d| type_rank(d.doc_type));
     let buckets = evals
         .iter()
         .map(|e| BucketedVoucher {
@@ -472,6 +497,28 @@ impl NilKey {
             NilKey::IntraB2c => NilSupplyKind::IntraB2c,
         }
     }
+}
+
+/// A document the company file holds that Table 13 lists and no voucher stands for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum IssuedKind {
+    /// The recipient's invoice of a reverse-charge purchase (Table 13 row 2).
+    InwardFromUnregistered,
+    /// The payment voucher of a reverse-charge purchase (Table 13 row 7).
+    PaymentVoucher,
+}
+
+/// One document issued by the company, passed to [`build_gstr1_with_documents`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct IssuedDocument {
+    /// Which row of Table 13 it belongs to.
+    pub kind: IssuedKind,
+    /// The serial number it was given.
+    pub number: String,
+    /// The date it was issued; the return period of this date counts it.
+    pub issued_on: Date,
+    /// Whether it was withdrawn. A withdrawn document keeps its number and counts as cancelled.
+    pub withdrawn: bool,
 }
 
 /// The kinds of document in Table 13 that this module summarises.
@@ -2090,6 +2137,54 @@ fn hsn_row(key: HsnKey, a: HsnAmounts) -> Result<HsnRow, GstError> {
 
 // ---------------------------------------------------------------------------------------------
 // Table 13
+
+/// The place of a document type in the form's list (1 to 12).
+const fn type_rank(t: DocType) -> u8 {
+    match t {
+        DocType::OutwardInvoice => 1,
+        DocType::InwardFromUnregistered => 2,
+        DocType::RevisedInvoice => 3,
+        DocType::DebitNote => 4,
+        DocType::CreditNote => 5,
+        DocType::ReceiptVoucher => 6,
+        DocType::PaymentVoucher => 7,
+        DocType::RefundVoucher => 8,
+        DocType::ChallanJobWork => 9,
+        DocType::ChallanOnApproval => 10,
+        DocType::ChallanLiquidGas => 11,
+        DocType::ChallanOther => 12,
+    }
+}
+
+/// The series of the passed documents dated in `period`, one per kind, in runs of consecutive
+/// numbers.
+fn issued_series(issued: &[IssuedDocument], period: Period) -> Result<Vec<DocIssue>, GstError> {
+    let mut by_kind: BTreeMap<IssuedKind, BTreeMap<String, bool>> = BTreeMap::new();
+    for d in issued.iter().filter(|d| period.contains(d.issued_on)) {
+        let number = d.number.trim();
+        if number.is_empty() {
+            continue;
+        }
+        by_kind
+            .entry(d.kind)
+            .or_default()
+            .insert(number.to_owned(), d.withdrawn);
+    }
+    let mut out = Vec::new();
+    for (kind, numbers) in by_kind {
+        let ranges = ranges_of(&numbers)?;
+        if !ranges.is_empty() {
+            out.push(DocIssue {
+                doc_type: match kind {
+                    IssuedKind::InwardFromUnregistered => DocType::InwardFromUnregistered,
+                    IssuedKind::PaymentVoucher => DocType::PaymentVoucher,
+                },
+                ranges,
+            });
+        }
+    }
+    Ok(out)
+}
 
 fn doc_issue(evals: &[Eval]) -> Result<Vec<DocIssue>, GstError> {
     // number -> cancelled, per kind; a repeated number counts once (it is flagged elsewhere)

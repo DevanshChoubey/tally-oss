@@ -67,11 +67,24 @@
 //!   period, worked out by [`crate::rule37_period`] when [`build_gstr3b_with_cycle`] is given the filing frequency: para
 //!   4.3 C puts "rule 37 of CGST Rules (non-payment of consideration to supplier within 180
 //!   days)" in 4(B)(2) and lets the credit "be reclaimed in Table 4(A)(5)" and shown in 4(D)(1)
-//!   (read 2026-12-20, gstcouncil.gov.in). When 4(B)(2) cannot be worked out, or for s.16(2)(b)
-//!   and (c) reversals, which the books do not record, 4(C) stays before 4(B)(2)
-//!   ([`ItcTable4::net_before_4b2`]); 4(D) is not worked out, and the credit that may be reclaimed
-//!   is shown apart ([`ItcTable4::reclaimable`]) because Rule 37(2) names no return. Interest
-//!   under s.50 is not worked out. An invoice
+//!   (read 2026-12-20, gstcouncil.gov.in). When the Rule 37 part of 4(B)(2) cannot be worked
+//!   out, 4(C) stays before it ([`ItcTable4::net_before_4b2`]); the credit that Rule 37(2) lets the
+//!   user reclaim is shown apart ([`ItcTable4::reclaimable`]) because that rule names no return.
+//!   **Journal reversals and reclaims** (round s93, [`crate::itc_adjustment`]): a journal marked as
+//!   an input credit adjustment puts its amount in 4(B)(2) ([`ItcTable4::reversed_other`], a
+//!   reversal under s.16(2)(b), s.16(2)(c) or another reason dated in the period) or in 4(A)(5)
+//!   and 4(D)(1) ([`ItcTable4::reclaimed`], a reclaim dated in the period); 4(C) follows from the
+//!   rows. A reclaim above what was reversed and not yet reclaimed makes table 4 `Unsupported`,
+//!   naming the voucher. Interest under s.50 is not worked out. **4(D)(2)** (round s91, [`ItcTable4::ineligible_other`]) holds
+//!   credit not available under s.16(4) or because an intra-State supply was received in another
+//!   State; para 4.3 A leaves it out of 4(A) and para 4.3 F says it "may be reported" in 4(D)(2)
+//!   (read 2026-12-20). A line the user marked with the reason time limit or place of supply
+//!   (`LineRareFields::ineligible_reason`) goes there and in neither 4(A) nor 4(B)(1); so does
+//!   every line of a purchase that is charged CGST and SGST (or UTGST) while its place of supply
+//!   is not the State of the company's registration (the supplier's State is the place of supply
+//!   under those heads). A mark without a reason, and a mark from a master or the company, stay
+//!   s.17(5): 4(A) and 4(B)(1), as before. A debit note or a reverse-charge purchase touching
+//!   4(D)(2) credit makes the working `Unsupported`, naming the voucher. An invoice
 //!   whose tax rounds differently as one figure than as its eligible and marked parts makes table
 //!   4 `Unsupported`, as no rule says how the rounded tax is split.
 //!
@@ -221,6 +234,7 @@ use crate::compute::{
 };
 use crate::gstr1::{ZeroRatedNote, first_unplaced_note, zero_rated_note_gap};
 use crate::itc::{IneligibleCause, ItcEligibility, itc_eligibility};
+use crate::itc_adjustment::{AdjustmentsInPeriod, adjustments_in_period};
 use crate::itc_conditions::{ReturnCycle, credit_note_time_limit};
 use crate::pack::{RulePack, RuleSet};
 use crate::rcm::{
@@ -400,8 +414,8 @@ pub struct ItcReverseCharge {
 }
 
 /// GSTR-3B table 4 as CBIC Circular 170/02/2022-GST para 4.3 asks it to be filled (see the
-/// module docs). 4(B)(2) is the Rule 37(1) reversal of the return when it can be worked out; 4(D)
-/// is not worked out. 4(C) is [`ItcTable4::net`] when 4(B)(2) is, else
+/// module docs). 4(B)(2) is the Rule 37(1) reversal of the return when it can be worked out, and
+/// the journal reversals of [`ItcTable4::reversed_other`]; 4(D)(1) is [`ItcTable4::reclaimed`]. 4(C) is [`ItcTable4::net`] when 4(B)(2) is, else
 /// [`ItcTable4::net_before_4b2`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ItcTable4 {
@@ -411,9 +425,20 @@ pub struct ItcTable4 {
     pub all_other: Gstr3bTaxAmounts,
     /// 4(B)(1): credit reversed for good, here the s.17(5) credit of 4(A).
     pub reversed_permanently: Gstr3bTaxAmounts,
-    /// 4(A) - 4(B)(1), before any 4(B)(2) reversal. It is 4(C) only when 4(B)(2) is nil; see
-    /// [`ItcTable4::net`].
+    /// 4(A) - 4(B)(1), before the 4(B)(2) Rule 37 reversal, with the journal adjustments of the
+    /// return in it (the reclaim added, the journal reversal taken off: round s93). It is 4(C)
+    /// only when the Rule 37 reversal is nil; see [`ItcTable4::net`].
     pub net_before_4b2: Gstr3bTaxAmounts,
+    /// 4(B)(2) from journals: the input credit reversed under s.16(2)(b), s.16(2)(c) or another
+    /// reason, dated in the period (round s93, [`crate::itc_adjustment`]). Nil when there is none.
+    pub reversed_other: Gstr3bTaxAmounts,
+    /// The input credit reclaimed by journals dated in the period: it is added to 4(A)(5) and
+    /// shown again in 4(D)(1) (round s93). Nil when there is none. It is in
+    /// [`ItcTable4::net_before_4b2`] but not in [`ItcTable4::all_other`].
+    pub reclaimed: Gstr3bTaxAmounts,
+    /// 4(D)(2): credit not available because of the s.16(4) time limit or the place of supply
+    /// (round s91, Circular 170/02/2022-GST para 4.3 F). It is in no row of 4(A), 4(B) or 4(C).
+    pub ineligible_other: Gstr3bTaxAmounts,
     /// 4(B)(2): the credit reversed in this return under Rule 37(1) (the 180-day rule), per tax
     /// head (round s73, [`crate::rule37_period`]). `Unsupported` when no filing frequency is
     /// recorded or a bill that could fall in the period cannot be worked out; then 4(C) is
@@ -572,6 +597,9 @@ struct CreditSplit {
     in_4a: HeadSums,
     /// Lines with no input tax (no tax charged, or a supplier who cannot charge it).
     no_input_tax: HeadSums,
+    /// Lines whose credit is not available under s.16(4) or the place of supply: in no row of
+    /// 4(A) or 4(B), only 4(D)(2) (round s91).
+    other_ineligible: HeadSums,
 }
 
 /// One voucher's credit, each head rounded once per figure.
@@ -579,6 +607,8 @@ struct RoundedCredit {
     eligible: Gstr3bTaxAmounts,
     reversed: Gstr3bTaxAmounts,
     not_claimable: Gstr3bTaxAmounts,
+    /// Credit not available under s.16(4) or the place of supply: 4(D)(2) only.
+    other_ineligible: Gstr3bTaxAmounts,
     /// Eligible and reversed lines rounded as one figure: the invoice's 4(A) credit.
     in_4a: Gstr3bTaxAmounts,
     /// Why table 4 cannot hold this voucher, when it cannot.
@@ -603,6 +633,12 @@ impl CreditSplit {
                 self.in_4a.add_line(line)?;
                 self.not_claimable.add_line(line)?;
             }
+            // Circular 170/02/2022-GST paras 4.3 A and F: credit lost to the s.16(4) limit or the
+            // place of supply is not in 4(A) and is reported in 4(D)(2) only.
+            ItcEligibility::Ineligible {
+                cause: IneligibleCause::MarkedTimeLimit | IneligibleCause::MarkedPlaceOfSupply,
+                ..
+            } => self.add_other(line)?,
             ItcEligibility::Ineligible {
                 cause:
                     IneligibleCause::NoTaxCharged
@@ -616,6 +652,12 @@ impl CreditSplit {
             }
         }
         Ok(())
+    }
+
+    /// Credit that is in 4(D)(2) only: never claimable, never in 4(A) or 4(B).
+    fn add_other(&mut self, line: &LineTax) -> Result<(), GstError> {
+        self.other_ineligible.add_line(line)?;
+        self.not_claimable.add_line(line)
     }
 
     fn rounded(&self, v: &Voucher) -> Result<RoundedCredit, GstError> {
@@ -645,13 +687,14 @@ impl CreditSplit {
             eligible,
             reversed,
             not_claimable: self.not_claimable.rounded()?,
+            other_ineligible: self.other_ineligible.rounded()?,
             in_4a,
             table_4_issue,
         })
     }
 }
 
-fn sub_amounts(
+pub(crate) fn sub_amounts(
     total: Gstr3bTaxAmounts,
     less: Gstr3bTaxAmounts,
 ) -> Result<Gstr3bTaxAmounts, GstError> {
@@ -717,6 +760,8 @@ struct Totals {
     itc_not_claimable: Gstr3bTaxAmounts,
     itc_permanent_reversal: Gstr3bTaxAmounts,
     itc_available_all_other: Gstr3bTaxAmounts,
+    /// Credit not available under s.16(4) or the place of supply: table 4(D)(2) (round s91).
+    itc_other_ineligible: Gstr3bTaxAmounts,
     /// Debit notes to suppliers (purchase returns and price cuts), which come off 4(A)(5)
     /// (round s84).
     debit: DebitSums,
@@ -838,16 +883,54 @@ pub fn build_gstr3b_with_cycle(
         },
         comparison: None,
     };
-    working.itc_table_4 = table_4(&working, totals.table_4_unsupported)?;
+    let (unplaced, other) = (totals.table_4_unsupported, totals.itc_other_ineligible);
+    working.itc_table_4 = table_4(&working, unplaced, other)?;
     if let Outcome::Value(t) = &mut working.itc_table_4 {
         let r = rule37_in_period(books, gstin, period, cycle, pack)?;
         t.reversed_rule_37 = r.reversed;
         t.reclaimable = r.reclaimable;
+        let adjusted = adjustments_in_period(books, period)?;
+        working.itc_table_4 = apply_adjustments(working.itc_table_4.clone(), adjusted)?;
     }
     if let Some(portal) = portal {
         working.comparison = Some(compare(&working, portal)?);
     }
     Ok(Outcome::Value(working))
+}
+
+/// Table 4 with the journal adjustments of the period: the reclaim is added to 4(A)(5) (and is
+/// shown again in 4(D)(1)), the reversal is in 4(B)(2); both move 4(C). `Unsupported` when the
+/// adjustments cannot be read or a reclaim is too large, and when the reversal is more than the
+/// credit left in a head (no page read says how the portal treats a negative 4(C)).
+fn apply_adjustments(
+    table: Outcome<ItcTable4>,
+    adjusted: Outcome<AdjustmentsInPeriod>,
+) -> Result<Outcome<ItcTable4>, GstError> {
+    let mut t = match table {
+        Outcome::Value(t) => t,
+        other @ Outcome::Unsupported(_) => return Ok(other),
+    };
+    let sums = match adjusted {
+        Outcome::Value(sums) => sums,
+        Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
+    };
+    if sums == AdjustmentsInPeriod::default() {
+        return Ok(Outcome::Value(t));
+    }
+    t.reversed_other = sums.reversed;
+    t.reclaimed = sums.reclaimed;
+    t.net_before_4b2 = sub_amounts(
+        add_amounts(t.net_before_4b2, sums.reclaimed)?,
+        sums.reversed,
+    )?;
+    if has_negative(t.net_before_4b2) {
+        return Ok(Outcome::unsupported(
+            crate::itc_adjustment::ADJUSTMENT_WHAT,
+            "table 4(C): the input credit reversed by journals in this return is more than the credit left in a tax head; \
+             how the portal treats a negative net credit was not read",
+        ));
+    }
+    Ok(Outcome::Value(t))
 }
 
 pub(crate) fn check_registration(
@@ -1608,6 +1691,24 @@ fn eligibility_from_purchase(
     }
 }
 
+/// A debit note on a purchase received in another State than its place of supply is refused: its
+/// credit is in table 4(D)(2), and how a note nets against that row is not worked out.
+fn original_state_check(
+    scope: &Scope<'_>,
+    note: &Voucher,
+    original: &Voucher,
+) -> Result<Outcome<()>, GstError> {
+    let masters = &scope.books.masters;
+    let heads = supported!(purchase_heads(original, masters, &scope.books.company)?);
+    if received_in_other_state(scope, original, heads) {
+        return debit_note_refused(
+            note,
+            "corrects a purchase received in another State than its place of supply, whose credit is in table 4(D)(2); how a note nets against it is not worked out, so adjust 4(D)(2) for this note in the portal by hand",
+        );
+    }
+    Ok(Outcome::Value(()))
+}
+
 /// A debit note to a supplier (a purchase return or price cut, the supplier's credit note) takes
 /// its tax off table 4(A)(5) of the return of the month it is dated in (round s84). The portal's
 /// GSTR-3B help fills 4A(5) "on net basis" from GSTR-2B, with the supplier's credit notes taken
@@ -1664,6 +1765,7 @@ fn add_debit_note(
             "corrects a purchase from a composition or unregistered supplier, which carries no input tax",
         );
     }
+    supported!(original_state_check(scope, v, original)?);
     let priced = supported!(price(scope, v)?);
     let mut split = CreditSplit::default();
     for (position, line_tax) in priced.positions.iter().zip(&priced.breakup.lines) {
@@ -1677,6 +1779,12 @@ fn add_debit_note(
         split.add(&eligibility, line_tax)?;
     }
     let credit = split.rounded(v)?;
+    if credit.other_ineligible != Gstr3bTaxAmounts::default() {
+        return debit_note_refused(
+            v,
+            "corrects a purchase whose credit was marked as past the time limit or as received in another State; that credit is in table 4(D)(2), and how a note nets against it is not worked out, so adjust 4(D)(2) for this note in the portal by hand",
+        );
+    }
     let sums = &mut totals.debit;
     sums.eligible = add_amounts(sums.eligible, credit.eligible)?;
     sums.in_4a = add_amounts(sums.in_4a, credit.in_4a)?;
@@ -2374,7 +2482,17 @@ fn rc_credit(
         };
         split.add(&eligibility, &line)?;
     }
-    Ok(Outcome::Value(split.rounded(v)?))
+    let credit = split.rounded(v)?;
+    if credit.other_ineligible != Gstr3bTaxAmounts::default() {
+        return unsupported(
+            "GSTR-3B table 4(D)(2) for a reverse-charge purchase",
+            format!(
+                "{} is marked as past the time limit for input credit or as received in another State, and how that credit is reported with reverse charge is not worked out; remove the mark or enter 4(D)(2) in the portal by hand",
+                label(v)
+            ),
+        );
+    }
+    Ok(Outcome::Value(credit))
 }
 
 /// The claimable input tax credit of one purchase, as the GSTR-3B working of `month` (the month
@@ -2502,7 +2620,21 @@ fn add_forward_purchase(
             masters,
             &priced.rules,
         )?);
-        split.add(&eligibility, line_tax)?;
+        let restricted = received_in_other_state(scope, v, priced.breakup.heads);
+        match &eligibility {
+            ItcEligibility::Eligible
+            | ItcEligibility::Blocked { .. }
+            | ItcEligibility::Ineligible {
+                cause:
+                    IneligibleCause::Marked
+                    | IneligibleCause::MarkedTimeLimit
+                    | IneligibleCause::MarkedPlaceOfSupply,
+                ..
+            } if restricted => split.add_other(line_tax)?,
+            ItcEligibility::Eligible
+            | ItcEligibility::Blocked { .. }
+            | ItcEligibility::Ineligible { .. } => split.add(&eligibility, line_tax)?,
+        }
     }
     let credit = split.rounded(v)?;
     if credit.eligible != Gstr3bTaxAmounts::default() {
@@ -2512,10 +2644,29 @@ fn add_forward_purchase(
     totals.itc_not_claimable = add_amounts(totals.itc_not_claimable, credit.not_claimable)?;
     totals.itc_permanent_reversal = add_amounts(totals.itc_permanent_reversal, credit.reversed)?;
     totals.itc_available_all_other = add_amounts(totals.itc_available_all_other, credit.in_4a)?;
+    totals.itc_other_ineligible =
+        add_amounts(totals.itc_other_ineligible, credit.other_ineligible)?;
     if let Some(u) = credit.table_4_issue {
         rc_unsupported(&mut totals.table_4_unsupported, u);
     }
     Ok(Outcome::Value(()))
+}
+
+/// Whether the purchase is an intra-State supply received in a State other than its place of
+/// supply: the credit is then not available (Circular 170/02/2022-GST para 4.3 A and F). The
+/// supplier's State equals the place of supply under CGST and SGST (or UTGST), so the recipient
+/// is in another State when the company's registration is elsewhere.
+fn received_in_other_state(scope: &Scope<'_>, v: &Voucher, heads: TaxHeads) -> bool {
+    match heads {
+        TaxHeads::Igst => false,
+        TaxHeads::CgstSgst | TaxHeads::CgstUtgst => {
+            let own = scope.books.company.registrations.first().map(|r| r.state);
+            match (v.place_of_supply, own) {
+                (Some(place), Some(own_state)) => place != own_state,
+                (None, _) | (_, None) => false,
+            }
+        }
+    }
 }
 
 fn row(field: Gstr3bField, books: Paise, portal: Paise) -> Result<ComparisonRow, GstError> {
@@ -2531,6 +2682,7 @@ fn row(field: Gstr3bField, books: Paise, portal: Paise) -> Result<ComparisonRow,
 fn table_4(
     w: &Gstr3bWorking,
     unplaced: Option<Unsupported>,
+    ineligible_other: Gstr3bTaxAmounts,
 ) -> Result<Outcome<ItcTable4>, GstError> {
     let rc = match &w.itc_reverse_charge {
         Outcome::Value(rc) => rc,
@@ -2552,6 +2704,9 @@ fn table_4(
         all_other,
         reversed_permanently,
         net_before_4b2,
+        reversed_other: Gstr3bTaxAmounts::default(),
+        reclaimed: Gstr3bTaxAmounts::default(),
+        ineligible_other,
         reversed_rule_37: not_yet(),
         reclaimable: not_yet(),
     }))
@@ -2564,7 +2719,11 @@ fn compare(
     let books_out = working.outward_tax;
     let portal_out = portal.outward_tax;
     // The portal's 4(A)(5) includes ineligible credit (Circular 170/02/2022-GST para 4.3 A).
-    let books_itc = working.itc_available_all_other;
+    // A reclaim by journal is added to 4(A)(5) on the portal too (round s93).
+    let books_itc = match &working.itc_table_4 {
+        Outcome::Value(t) => add_amounts(working.itc_available_all_other, t.reclaimed)?,
+        Outcome::Unsupported(_) => working.itc_available_all_other,
+    };
     let portal_itc = portal.itc_all_other;
     Ok(vec![
         row(

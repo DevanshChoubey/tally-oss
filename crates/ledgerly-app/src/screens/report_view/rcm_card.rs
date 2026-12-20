@@ -12,6 +12,12 @@
 //! since; and, for one that is not due or cannot be made, the engine's reason in its own words.
 //! The screen computes nothing: every number, date and reason is the engine's.
 //!
+//! Round s89: a payment voucher is listed for each payment of the bill, with what the payment paid
+//! toward this purchase; a payment may settle several purchases and has a voucher for each. An
+//! issued document has a Withdraw button that opens a form asking why and on which day
+//! ([`ledgerly_api::Api::withdraw_rcm_self_invoice`]); a withdrawn document stays in the card
+//! under its number, which is never used again, and a new one may then be issued.
+//!
 //! # What it does
 //!
 //! Alt+I acts on the invoice and Alt+Y on the first payment that can be acted on (each payment
@@ -30,7 +36,8 @@
 //! purchase, the payment and the serial and dates as typed are captured when Ctrl+A is pressed.
 
 use egui::{Frame, Key, Margin, Modifiers, RichText, Ui, vec2};
-use ledgerly_api::{PrintSetup, RcmCardStatus, RcmDocStatus, RcmIssued};
+use ledgerly_api::{PrintSetup, RcmCardStatus, RcmDocStatus, RcmIssued, RcmWithdrawn};
+use ledgerly_core::format::format_inr;
 use ledgerly_core::{Date, Outcome, VoucherId};
 
 use super::Notice;
@@ -53,6 +60,15 @@ pub enum Target {
     Payment(VoucherId),
 }
 
+/// What a click on the card asks for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Click {
+    /// Issue the document, or show it when it was issued.
+    Act(Target),
+    /// Withdraw the issued document.
+    Withdraw(Target),
+}
+
 /// The form that asks a document's number and dates, as typed.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RcmForm {
@@ -68,6 +84,12 @@ pub struct RcmForm {
     pub payment_date: String,
     /// Whether the engine offered the serial number.
     pub offered: bool,
+    /// The form withdraws the issued document `serial` instead of issuing one.
+    pub withdraw: bool,
+    /// Why it is withdrawn (a withdrawal only).
+    pub reason: String,
+    /// The day it is withdrawn, `dd-mm-yyyy` (a withdrawal only).
+    pub withdrawn_on: String,
 }
 
 /// What the card has read.
@@ -88,6 +110,11 @@ enum RcmDone {
         /// Its serial number.
         serial: String,
     },
+    /// The engine withdrew the document.
+    Withdrawn {
+        /// Its serial number.
+        serial: String,
+    },
     /// The engine refused, and why.
     Refused(String),
 }
@@ -101,6 +128,10 @@ pub(super) enum FormError {
     IssuedOn,
     /// The day of receipt is empty or not `dd-mm-yyyy`.
     Receipt,
+    /// The reason for a withdrawal is empty.
+    NoReason,
+    /// The day of a withdrawal is empty or not `dd-mm-yyyy`.
+    WithdrawnOn,
 }
 
 impl FormError {
@@ -110,6 +141,8 @@ impl FormError {
             Self::NoSerial => tf("rcm.err.blank", &[("field", &t("rcm.f.serial"))]),
             Self::IssuedOn => tf("rcm.err.date", &[("field", &t("rcm.f.issued_on"))]),
             Self::Receipt => tf("rcm.err.date", &[("field", &t("rcm.f.receipt"))]),
+            Self::NoReason => tf("rcm.err.blank", &[("field", &t("rcm.f.reason"))]),
+            Self::WithdrawnOn => tf("rcm.err.date", &[("field", &t("rcm.f.withdrawn_on"))]),
         }
     }
 }
@@ -134,6 +167,19 @@ pub(super) struct Typed {
 }
 
 impl RcmForm {
+    /// The reason and the day of a withdrawal as the API takes them.
+    ///
+    /// # Errors
+    /// [`FormError`] naming the field that is empty or cannot be read.
+    pub(super) fn read_withdrawal(&self) -> Result<(String, Date), FormError> {
+        let reason = self.reason.trim();
+        if reason.is_empty() {
+            return Err(FormError::NoReason);
+        }
+        let on = typed_date(&self.withdrawn_on).ok_or(FormError::WithdrawnOn)?;
+        Ok((reason.to_owned(), on))
+    }
+
     /// The form's text as the API takes it.
     ///
     /// # Errors
@@ -249,9 +295,14 @@ impl RcmCard {
 
     /// The key bar's keys while the form is open.
     pub(super) fn form_keys(&self) -> Option<Vec<KeyHint>> {
-        self.form.as_ref()?;
+        let withdraw = self.form.as_ref()?.withdraw;
+        let go = if withdraw {
+            "rcm.kb.withdraw"
+        } else {
+            "rcm.kb.issue"
+        };
         Some(vec![
-            KeyHint::new("Ctrl+A", t("rcm.kb.issue")),
+            KeyHint::new("Ctrl+A", t(go)),
             KeyHint::new("Tab", t("rcm.kb.next")),
             KeyHint::new("Esc", t("rcm.kb.close")),
         ])
@@ -309,7 +360,20 @@ impl RcmCard {
         };
         match done {
             RcmDone::Refused(reason) => {
-                self.note = Some(Notice::Error(tf("rcm.not_issued", &[("reason", &reason)])));
+                let key = if self.form.as_ref().is_some_and(|f| f.withdraw) {
+                    "rcm.not_withdrawn"
+                } else {
+                    "rcm.not_issued"
+                };
+                self.note = Some(Notice::Error(tf(key, &[("reason", &reason)])));
+            }
+            RcmDone::Withdrawn { serial } => {
+                self.note = Some(Notice::Info(tf(
+                    "rcm.done.withdrawn",
+                    &[("serial", &serial), ("number", &self.number)],
+                )));
+                self.form = None;
+                self.asked = false;
             }
             RcmDone::Issued { target, serial } => {
                 let key = match target {
@@ -378,9 +442,36 @@ impl RcmCard {
                 issued_on: String::new(),
                 receipt: String::new(),
                 payment_date,
+                withdraw: false,
+                reason: String::new(),
+                withdrawn_on: String::new(),
             });
             self.focus_first = true;
         }
+    }
+
+    /// Opens the form that withdraws the issued document of `target`. Nothing happens before the
+    /// card was read, or for a document that was not issued.
+    fn open_withdrawal(&mut self, target: Target) {
+        let Some((doc, payment_date)) = self.doc_of(target) else {
+            return;
+        };
+        let Some(issued) = doc.issued else {
+            return;
+        };
+        self.note = None;
+        self.form = Some(RcmForm {
+            target,
+            offered: false,
+            serial: issued.serial,
+            issued_on: String::new(),
+            receipt: String::new(),
+            payment_date,
+            withdraw: true,
+            reason: String::new(),
+            withdrawn_on: String::new(),
+        });
+        self.focus_first = true;
     }
 
     /// The card's keys for voucher `id` numbered `number`: Alt+I and Alt+Y with no form open; with
@@ -436,6 +527,10 @@ impl RcmCard {
             self.note = Some(Notice::Error(t("rcm.no_company")));
             return;
         };
+        if form.withdraw {
+            self.start_withdrawal(handle, &form, purchase);
+            return;
+        }
         let typed = match form.read() {
             Ok(typed) => typed,
             Err(e) => {
@@ -469,6 +564,35 @@ impl RcmCard {
         });
     }
 
+    /// Withdraws the document of `form`, with the reason and day as typed now.
+    fn start_withdrawal(&mut self, handle: &ApiWorker, form: &RcmForm, purchase: VoucherId) {
+        let (reason, on) = match form.read_withdrawal() {
+            Ok(typed) => typed,
+            Err(e) => {
+                self.note = Some(Notice::Error(tf(
+                    "rcm.not_withdrawn",
+                    &[("reason", &e.text())],
+                )));
+                return;
+            }
+        };
+        let target = form.target;
+        let serial = form.serial.clone();
+        self.job.start(handle, move |api| {
+            let made = match target {
+                Target::Invoice => api.withdraw_rcm_self_invoice(purchase, &reason, on),
+                Target::Payment(payment) => {
+                    api.withdraw_rcm_payment_voucher(purchase, payment, &reason, on)
+                }
+            };
+            match made {
+                Ok(Outcome::Value(_)) => RcmDone::Withdrawn { serial },
+                Ok(Outcome::Unsupported(u)) => RcmDone::Refused(u.reason),
+                Err(e) => RcmDone::Refused(e.to_string()),
+            }
+        });
+    }
+
     /// The card, as the mock's `rcmVoucher` draws it.
     pub(super) fn draw(&mut self, ui: &mut Ui, frame: Frame) {
         let tk = tokens(ui);
@@ -490,12 +614,14 @@ impl RcmCard {
                     .inner
             })
             .inner;
-        if let Some(target) = clicked {
-            self.activate(target);
+        match clicked {
+            Some(Click::Act(target)) => self.activate(target),
+            Some(Click::Withdraw(target)) => self.open_withdrawal(target),
+            None => {}
         }
     }
 
-    fn draw_body(&mut self, ui: &mut Ui) -> Option<Target> {
+    fn draw_body(&mut self, ui: &mut Ui) -> Option<Click> {
         let tk = tokens(ui);
         let body = |ui: &mut Ui, text: &str| {
             ui.add(egui::Label::new(RichText::new(text).size(TEXT_BODY).color(tk.text_2)).wrap());
@@ -524,13 +650,14 @@ impl RcmCard {
         );
         let first = self.first_payment();
         for p in &status.payments {
-            let label = match &p.number {
-                Some(n) => tf("rcm.payment_row", &[("number", n), ("date", &dmy(p.date))]),
-                None => tf(
-                    "rcm.payment_row",
-                    &[("number", &p.payment.0.to_string()), ("date", &dmy(p.date))],
-                ),
-            };
+            let number = p.number.clone().unwrap_or_else(|| p.payment.0.to_string());
+            let mut label = tf(
+                "rcm.payment_row",
+                &[("number", &number), ("date", &dmy(p.date))],
+            );
+            if let Some(part) = p.part {
+                label.push_str(&tf("rcm.payment_part", &[("amount", &format_inr(part))]));
+            }
             let key = (first == Some(p.payment)).then_some("Alt+Y");
             let target = Target::Payment(p.payment);
             clicked = draw_doc(ui, &label, &p.status, key, target).or(clicked);
@@ -559,10 +686,10 @@ impl RcmCard {
         );
         ui.add_space(6.0);
         let invoice = form.target == Target::Invoice;
-        let title = if invoice {
-            "rcm.form.invoice"
-        } else {
-            "rcm.form.payment"
+        let title = match (form.withdraw, invoice) {
+            (true, _) => "rcm.form.withdraw",
+            (false, true) => "rcm.form.invoice",
+            (false, false) => "rcm.form.payment",
         };
         ui.label(
             RichText::new(t(title))
@@ -570,13 +697,13 @@ impl RcmCard {
                 .color(tk.text),
         );
         draw_fields(ui, form, focus);
-        let note = if invoice {
-            "rcm.note.invoice"
-        } else {
-            "rcm.note.payment"
+        let note = match (form.withdraw, invoice) {
+            (true, _) => "rcm.note.withdraw",
+            (false, true) => "rcm.note.invoice",
+            (false, false) => "rcm.note.payment",
         };
         ui.add(egui::Label::new(RichText::new(t(note)).size(TEXT_BODY).color(tk.text_2)).wrap());
-        let (close, issue) = form_buttons(ui);
+        let (close, issue) = form_buttons(ui, form.withdraw);
         if focus {
             ui.scroll_to_cursor(Some(egui::Align::BOTTOM));
         }
@@ -601,6 +728,20 @@ impl RcmCard {
 /// The form's hint and text boxes, the serial number first (focused on the frame the form opens).
 fn draw_fields(ui: &mut Ui, form: &mut RcmForm, focus: bool) {
     let tk = tokens(ui);
+    if form.withdraw {
+        let said = tf("rcm.hint.withdraw_serial", &[("serial", &form.serial)]);
+        ui.label(RichText::new(said).size(TEXT_META).color(tk.text_3));
+        text_field(ui, "rcm.f.reason", &mut form.reason, None, None, focus);
+        text_field(
+            ui,
+            "rcm.f.withdrawn_on",
+            &mut form.withdrawn_on,
+            Some("rcm.hint.date"),
+            None,
+            false,
+        );
+        return;
+    }
     let invoice = form.target == Target::Invoice;
     let hint = if form.offered {
         "rcm.hint.serial_offered"
@@ -640,28 +781,44 @@ fn draw_fields(ui: &mut Ui, form: &mut RcmForm, focus: bool) {
 }
 
 /// The form's buttons: whether Close and whether Issue were clicked.
-fn form_buttons(ui: &mut Ui) -> (bool, bool) {
+fn form_buttons(ui: &mut Ui, withdraw: bool) -> (bool, bool) {
+    let go = if withdraw {
+        "rcm.btn.withdraw"
+    } else {
+        "rcm.btn.issue"
+    };
     let mut close = false;
     let mut issue = false;
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing = vec2(8.0, 8.0);
-        issue = button(ui, &t("rcm.btn.issue"), Some("Ctrl+A"), ButtonKind::Primary).clicked();
+        issue = button(ui, &t(go), Some("Ctrl+A"), ButtonKind::Primary).clicked();
         close = button(ui, &t("rcm.btn.close"), Some("Esc"), ButtonKind::Secondary).clicked();
     });
     (close, issue)
 }
 
 /// One document's line: its name, a badge for where it stands, the words under it and the button
-/// that issues or shows it. Returns the target when the button was clicked.
+/// that issues or shows it, with a line for each document withdrawn before it. Returns what the
+/// click asked for.
 fn draw_doc(
     ui: &mut Ui,
     label: &str,
     doc: &RcmDocStatus,
     key: Option<&str>,
     target: Target,
-) -> Option<Target> {
+) -> Option<Click> {
     let tk = tokens(ui);
     ui.label(RichText::new(label).size(TEXT_BODY).color(tk.text));
+    for gone in &doc.withdrawn {
+        ui.add(
+            egui::Label::new(
+                RichText::new(withdrawn_line(gone))
+                    .size(TEXT_BODY)
+                    .color(tk.text_3),
+            )
+            .wrap(),
+        );
+    }
     let (kind, status, detail, action) = if let Some(reason) = &doc.altered {
         let said = doc.issued.as_ref().map_or_else(String::new, issued_line);
         (
@@ -699,8 +856,26 @@ fn draw_doc(
         if let Some(action) = &action
             && button(ui, action, key, ButtonKind::Secondary).clicked()
         {
-            clicked = Some(target);
+            clicked = Some(Click::Act(target));
+        }
+        if doc.issued.is_some()
+            && button(ui, &t("rcm.btn.withdraw"), None, ButtonKind::Secondary).clicked()
+        {
+            clicked = Some(Click::Withdraw(target));
         }
     });
     clicked
+}
+
+/// The line that says a document was withdrawn: its number, dates and why.
+fn withdrawn_line(w: &RcmWithdrawn) -> String {
+    tf(
+        "rcm.withdrawn",
+        &[
+            ("serial", &w.serial),
+            ("date", &dmy(w.issued_on)),
+            ("on", &dmy(w.withdrawn_on)),
+            ("reason", &w.reason),
+        ],
+    )
 }

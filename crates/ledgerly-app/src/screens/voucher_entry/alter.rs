@@ -225,7 +225,12 @@ fn refusal(v: &Voucher, kind: EntryKind, masters: &Masters) -> Option<String> {
             "the voucher carries additional costs",
         ),
         (
-            !v.rare.extra.is_empty(),
+            // The input credit adjustment marks (round s93) are kept as saved: the draft edits the
+            // date, narration and lines, and the marks stay on the stored voucher.
+            v.rare.extra.keys().any(|k| {
+                k != ledgerly_api::ITC_ADJUSTMENT_KEY
+                    && k != ledgerly_api::ITC_ADJUSTMENT_REASON_KEY
+            }),
             "the voucher carries details another screen made (payroll, tax or import), which the entry screen does not show",
         ),
     ];

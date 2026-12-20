@@ -368,12 +368,24 @@ impl GstScreen {
                     ]),
                 );
             }
-            if let Some(line) = &self.agreement {
-                padded(ui, |ui| {
-                    para(ui, line, TEXT_META, t.text_3);
-                });
-            }
+            self.draw_section_lines(ui);
         });
+    }
+
+    /// The lines under the section table: how the return compares with GSTR-3B, then what a ready
+    /// table leaves out.
+    fn draw_section_lines(&self, ui: &mut Ui) {
+        let t = tokens(ui);
+        if let Some(line) = &self.agreement {
+            padded(ui, |ui| {
+                para(ui, line, TEXT_META, t.text_3);
+            });
+        }
+        for line in self.section_notes() {
+            padded(ui, |ui| {
+                para(ui, &line, TEXT_META, t.text_2);
+            });
+        }
     }
 
     /// The card beside the section table. With a section that needs correction selected it names

@@ -1911,6 +1911,7 @@ impl ItemInvoiceScreen {
             },
         );
         self.shown.heads = cols.iter().map(|c| c.label).zip(rects).collect();
+        self.draw_itc_notes(ui, masters);
     }
 
     /// The as-voucher lines: the party first (an input: the product's Dr line), each typed ledger,
@@ -2092,6 +2093,79 @@ impl ItemInvoiceScreen {
             },
         );
         self.shown.heads = cols.iter().map(|c| c.label).zip(rects).collect();
+        self.draw_itc_notes(ui, masters);
+    }
+
+    /// What the user chose about input credit for each particular, one short line each, and the
+    /// key to choose it while the keyboard is on a particular. Nothing for an invoice that takes
+    /// no such choice, so a choice that does nothing is never offered.
+    #[must_use]
+    pub fn itc_notes(&self, masters: &Masters) -> Vec<String> {
+        if !self.draft.takes_itc_choice() {
+            return Vec::new();
+        }
+        let mut out = Vec::new();
+        if let Some((ledger, choice)) = self.draft.item_itc_choice()
+            && choice != super::ItcChoice::Master
+        {
+            let name = masters
+                .ledgers
+                .get(&ledger)
+                .map_or(self.draft.account_text.as_str(), |l| l.name.as_str());
+            let words = choice.words();
+            out.push(crate::i18n::tf(
+                "invoice.itc_ledger",
+                &[("ledger", name), ("choice", words.as_str())],
+            ));
+        }
+        for (at, row) in self.draft.particulars.iter().enumerate() {
+            if self.draft.mode != InvoiceMode::Accounting || row.itc == super::ItcChoice::Master {
+                continue;
+            }
+            let name = row
+                .ledger
+                .and_then(|id| masters.ledgers.get(&id))
+                .map_or(row.ledger_text.as_str(), |l| l.name.as_str());
+            let number = at.saturating_add(1).to_string();
+            let choice = row.itc.words();
+            out.push(crate::i18n::tf(
+                "invoice.itc_line",
+                &[
+                    ("n", number.as_str()),
+                    ("ledger", name),
+                    ("choice", choice.as_str()),
+                ],
+            ));
+        }
+        out
+    }
+
+    fn draw_itc_notes(&self, ui: &mut Ui, masters: &Masters) {
+        let t = tokens(ui);
+        for text in self.itc_notes(masters) {
+            ui.label(para_text(&text, crate::theme::TEXT_META, t.text_2));
+        }
+        let on_row = match self.draft.mode {
+            InvoiceMode::Accounting => {
+                matches!(self.focus, Field::Ledger(_) | Field::LedgerAmount(_))
+            }
+            InvoiceMode::Item => {
+                self.draft.account.is_some()
+                    && matches!(
+                        self.focus,
+                        Field::Item(_)
+                            | Field::Qty(_)
+                            | Field::Rate(_)
+                            | Field::Discount(_)
+                            | Field::Amount(_)
+                    )
+            }
+            InvoiceMode::AsVoucher => false,
+        };
+        if self.draft.takes_itc_choice() && on_row {
+            let hint = crate::i18n::t("invoice.itc_hint");
+            ui.label(para_text(&hint, crate::theme::TEXT_META, t.text_2));
+        }
     }
 
     /// The tax box, with the note that says why it has no figures yet when it has none. Until the
@@ -3051,6 +3125,11 @@ impl Screen for ItemInvoiceScreen {
                 // Reverse charge is a GST rule: a company without GST is not offered it (s27).
                 if self.draft.gst_enabled {
                     hints.push(KeyHint::new("F12", tr.lit("Reverse charge")));
+                }
+                // Input credit of a line or of the purchase ledger (round s92): only where the
+                // engine reads the choice.
+                if self.draft.takes_itc_choice() {
+                    hints.push(KeyHint::new("Alt+I", tr.t("invoice.itc_key")));
                 }
                 if crate::release::ai_enabled() {
                     hints.push(KeyHint::new("Ctrl+Alt+O", tr.lit("Read a bill")));

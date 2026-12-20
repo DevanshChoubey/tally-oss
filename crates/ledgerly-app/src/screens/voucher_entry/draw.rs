@@ -652,14 +652,19 @@ impl VoucherEntryScreen {
         self.shown.heads = cols.iter().map(|c| c.label).zip(rects).collect();
     }
 
-    /// The foot: the narration, the entry aid and the notice of the last action.
-    fn draw_foot(&mut self, ui: &mut Ui, base: Id, masters: &Masters, cx: &mut Cx<'_>) {
-        let single = self.draft.is_single_entry();
-        let aid = if single {
+    /// The entry aid under the narration: what the account takes in single entry, else how far the
+    /// two sides are from balancing.
+    fn entry_aid(&self) -> String {
+        if self.draft.is_single_entry() {
             crate::i18n::lit("The account takes the total of the particulars.")
         } else {
             self.balance_text(&crate::i18n::current())
-        };
+        }
+    }
+
+    /// The foot: the narration, the entry aid and the notice of the last action.
+    fn draw_foot(&mut self, ui: &mut Ui, base: Id, masters: &Masters, cx: &mut Cx<'_>) {
+        let aid = self.entry_aid();
         let spec = FieldSpec {
             id: base.with("narration"),
             field: Field::Narration,
@@ -700,7 +705,10 @@ impl VoucherEntryScreen {
             // Alt+T: the TDS working sits under the narration (mock `journal.tds`).
             self.tds_card.draw(left, &self.tr);
             // Alt+J: the Stat Adjustment of a journal sits below it (mock `journal.rcm-adjust`).
-            fill_stat = self.stat_card.draw(left, &self.tr, month_ok);
+            let altering = self.alteration.is_some();
+            fill_stat = self
+                .stat_card
+                .draw(left, &self.tr, month_ok, masters, altering);
             // Ctrl+F: the Stat Payment of a payment (mock `payment.rcm-liability`).
             fill_pay = self.pay_card.draw(left, &self.tr, has_bank);
             // index.html `SCREENS.contra`: an error note sits above the entry aid, the other

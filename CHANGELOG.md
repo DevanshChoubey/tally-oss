@@ -9,6 +9,68 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Input credit reversed and reclaimed by a journal, in GSTR-3B 4(B)(2), 4(A)(5) and 4(D)(1)**
+  (round s93, not built or tested locally): a journal marked as a reversal (credit held back
+  because the goods were not received, the supplier has not paid the tax, or another reason) puts
+  its tax-ledger amounts in 4(B)(2) of the return its date falls in; a journal marked as a reclaim
+  puts them in 4(A)(5) and again in 4(D)(1); 4(C) follows from the rows. A reclaim above what was
+  reversed and not yet reclaimed, per tax head up to its date, is refused when the journal is
+  saved, with the amount left; if the books still hold one (an import, an altered or deleted
+  reversal) the return is not worked out and names the journal. The 180-day rule is not a reason:
+  its reversals are worked out from the unpaid bills and an entered one would count twice. The
+  payment of tax uses the credit after these journals. The GSTR-3B screen, figures sheet and
+  command line show the rows only when there is such a journal; the notes no longer say 4(D)(1)
+  is not worked out. Mock states `gst.gstr3b-journal-reversal` and `gst.gstr3b-journal-reclaim`;
+  Hindi in `hi.toml` and `hi.js`.
+- **Enter input credit reversals and reclaims on the Journal** (round s93 follow-up, not built or
+  tested locally): Alt+J on a journal has a second nature, Input credit: reverse or reclaim, the
+  reason, the other ledger, an amount per tax head, and the tax ledger of a head that has several.
+  The card shows the amount left to reclaim on the journal's date and fills the lines; a reclaim
+  that is too large shows the refusal. Such a journal opens for alteration with its marks kept.
+  The payment of tax is no longer worked out as if a journal did not exist when its adjustment
+  cannot be read; the GSTR-3B 4(A)(5) comparison with the portal counts the reclaim; the new
+  GSTR-3B row labels are in Hindi, and `TABLE_WORDS` has its right length. Mock states
+  `journal.itc-reversal`, `journal.itc-reclaim` and `journal.itc-reclaim-refused`.
+
+- **Mark a purchase line ineligible for input credit, with its reason** (round s92, not built or
+  tested locally): on a purchase, Alt+I steps the input credit choice (as the masters say,
+  eligible, ineligible, ineligible for the time limit, ineligible for the place of supply): of
+  the particular on an accounting invoice, and of the purchase ledger on an item invoice, where
+  one choice covers every item posted to it and the line under the table names the ledger. The engine carries the choice to the line it makes, so the credit figure on the
+  screen and GSTR-3B 4(B)(1) or 4(D)(2) follow it; an altered purchase keeps it. The ledger and
+  stock item forms have the yes/no setting "Is ineligible for input credit?", and altering a
+  ledger, group, stock group or stock item no longer drops a stored value. Mock states
+  `purchase.input-credit-choice` and `purchase.input-credit-time-limit`; Hindi in `hi.toml`.
+- **GSTR-3B table 4(D)(2): credit not available because of the time limit or the place of
+  supply** (round s91, not built or tested locally): a purchase line's "ineligible for input
+  credit" mark may now say why (blocked, time limit, place of supply). Time-limit and
+  place-of-supply credit is no longer in 4(A) and 4(B)(1): it is the 4(D)(2) row, after 4(C), shown
+  only when there is some. A purchase charged CGST and SGST whose place of supply is not the State
+  of the registration is put there too. Marks with no reason keep their place (4(A) and 4(B)(1)),
+  and a saved line without a reason reads and writes as before. A debit note on such a purchase, or
+  such a mark on a reverse-charge purchase, is refused naming the voucher. Reversals under
+  s.16(2)(b) and (c) and their reclaim are not built. Mock state `gst.gstr3b-d2`; Hindi label in
+  `hi.toml`; the command line prints a `4(D)(2)` row.
+- **GSTR-1 Table 13 lists the reverse-charge documents** (round s90, not built or tested locally):
+  the recipient's invoices and the payment vouchers issued for reverse-charge purchases are
+  listed in Table 13, each in the month it was issued and under its own GSTIN; a withdrawn
+  one counts in the total and as cancelled. The section count and the JSON read the same list and
+  no other table changes. Debit notes and delivery notes cannot be told from the purchase side or
+  given a challan row by the books, so they are not counted: the Table 13 row names them and says
+  what to add on the portal.
+- **Reverse-charge documents: part payments, a payment against several purchases, withdrawing a
+  document** (round s89, not built or tested locally): a payment voucher is made for each payment
+  of a reverse-charge purchase's bill, for the part the payment settled, with the tax on it; the
+  payments' tax adds up to the purchase's to the paisa (the tax up to an amount is the head's rate
+  of that amount, rounded once; a payment carries the difference). One payment against several
+  purchases has a voucher for each. A part payment of a purchase at several rates, an advance, an
+  on-account payment and payments adding up to more than the purchase are refused, naming the
+  payment. The GSTIN is the company's registration in force on the purchase's date; with several
+  in force the document is refused. An issued document can be withdrawn with a reason and a date
+  (card button, `ledgerly rcm withdraw`): it stays listed, its number is never used again, a new
+  one may be issued. A voucher whose payment was deleted stays listed as altered. New command
+  `ledgerly rcm status|invoice|payment|withdraw`; mock states `balance-sheet.voucher-rcm-part`,
+  `-rcm-payment`, `-rcm-withdraw`; Hindi labels.
 - **E-way bill of a delivery note** (round s88, not built or tested locally): a delivery note
   (goods to a branch, job work, a challan) writes its e-way bill JSON as an outward Delivery
   Challan. The user picks what the goods move for (Others with a short description, For own use,

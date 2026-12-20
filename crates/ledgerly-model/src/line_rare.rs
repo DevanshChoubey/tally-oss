@@ -11,7 +11,23 @@
 use std::fmt;
 use std::ops::{Deref, DerefMut};
 
+use serde::{Deserialize, Serialize};
+
 use crate::voucher::BankAllocation;
+
+/// Why a purchase line is marked "ineligible for input credit" on the invoice (round s91). It
+/// decides the GSTR-3B row: blocked credit is reported in table 4(A) and reversed in 4(B)(1);
+/// credit lost to the time limit or the place of supply is reported in 4(D)(2) only. A mark
+/// without a reason reads as `Blocked`, as every mark did before the reason existed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum ItcMarkReason {
+    /// Credit blocked by CGST Act s.17(5).
+    Blocked,
+    /// Credit not available because the s.16(4) time limit has passed.
+    TimeLimit,
+    /// Credit not available because the recipient of an intra-State supply is in another State.
+    PlaceOfSupply,
+}
 
 /// The rarely used fields of a ledger line. Read them through [`LineRare`], which every line
 /// holds as `rare`.
@@ -22,19 +38,23 @@ pub struct LineRareFields {
     /// Invoice-level "ineligible for input credit" for this line, as the user set it on the
     /// invoice. `None` means the master value applies. Only purchase lines use it.
     pub ineligible_itc: Option<bool>,
+    /// Why the line is marked ineligible, when the user said (round s91). Read only while
+    /// `ineligible_itc` is `Some(true)`; `None` means s.17(5), as before.
+    pub ineligible_reason: Option<ItcMarkReason>,
 }
 
 impl LineRareFields {
-    /// Both fields empty.
+    /// All fields empty.
     pub const EMPTY: LineRareFields = LineRareFields {
         bank: None,
         ineligible_itc: None,
+        ineligible_reason: None,
     };
 
-    /// Whether both fields are empty.
+    /// Whether all fields are empty.
     #[must_use]
     pub fn is_empty(&self) -> bool {
-        self.bank.is_none() && self.ineligible_itc.is_none()
+        self.bank.is_none() && self.ineligible_itc.is_none() && self.ineligible_reason.is_none()
     }
 }
 

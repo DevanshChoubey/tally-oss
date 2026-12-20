@@ -217,12 +217,12 @@ impl Api {
             return Ok(crate::as_voucher::invoice(books, v, &pack, bills)?);
         }
         match v.mode {
-            VoucherMode::ItemInvoice if v.ledger_lines.is_empty() => {}
+            VoucherMode::ItemInvoice if v.ledger_lines.iter().all(is_itc_mark_only) => {}
             VoucherMode::AccountingInvoice if v.inventory_lines.is_empty() => {}
             VoucherMode::ItemInvoice | VoucherMode::AccountingInvoice | VoucherMode::AsVoucher => {
                 return Ok(Outcome::unsupported(
                     "accounting lines for this voucher",
-                    "only an item invoice without ledger lines, or an accounting invoice with only its particulars, gets its lines from the tax engine",
+                    "only an item invoice without ledger lines (or with lines that only carry the input credit mark of a purchase ledger), or an accounting invoice with only its particulars, gets its lines from the tax engine",
                 ));
             }
         }
@@ -1141,6 +1141,33 @@ fn reverse_charge_invoice(
     }))
 }
 
+/// Whether `l` is a line of an item invoice's draft that only carries the input credit mark of a
+/// purchase ledger: no amount, no bills, no cost centres, no bank details, and a mark. The engine
+/// replaces such lines with the ones it makes; they are never posted.
+#[must_use]
+pub(crate) fn is_itc_mark_only(l: &LedgerLine) -> bool {
+    l.amount.amount.is_zero()
+        && l.bills.is_empty()
+        && l.cost.is_empty()
+        && l.rare.bank.is_none()
+        && l.rare.ineligible_itc.is_some()
+}
+
+/// The first ledger that two mark-only lines of the item invoice draft `v` name, if any.
+fn twice_marked(v: &Voucher) -> Option<LedgerId> {
+    if v.mode != VoucherMode::ItemInvoice {
+        return None;
+    }
+    let mut seen: Vec<LedgerId> = Vec::new();
+    for l in &v.ledger_lines {
+        if seen.contains(&l.ledger) {
+            return Some(l.ledger);
+        }
+        seen.push(l.ledger);
+    }
+    None
+}
+
 /// Builds the lines and block of an item invoice from the engine's tax, each head on the only
 /// ledger that fits.
 pub(crate) fn build_invoice(
@@ -1218,6 +1245,17 @@ pub(crate) fn build_invoice_picked(
         Outcome::Value(accounts) => accounts,
         Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
     };
+    if let Some(twice) = twice_marked(v) {
+        let name = books
+            .masters
+            .ledgers
+            .get(&twice)
+            .map_or_else(|| format!("ledger {}", twice.0), |l| l.name.clone());
+        return Ok(Outcome::unsupported(
+            "input credit mark of an item invoice",
+            format!("ledger `{name}` is marked for input credit twice; mark it once"),
+        ));
+    }
     let account_sums = accounts.clone();
     let stored = match stored_gst_picked(&breakup, ledgers, picks)? {
         StoredOutcome::Stored(stored) => stored,
@@ -1258,6 +1296,22 @@ pub(crate) fn build_invoice_picked(
         match account_cost(books, v, index, ledger, amount)? {
             Outcome::Value(cost) => account.cost = cost.into(),
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
+        }
+        // The user's input credit mark (and its reason) goes to the line the engine makes: an
+        // accounting invoice's particular carries it for its own line; an item invoice's draft
+        // holds it on a mark-only line of the purchase ledger the items post to. The eligibility
+        // rule reads it on the line the engine makes.
+        let typed = match v.mode {
+            VoucherMode::AccountingInvoice => {
+                v.ledger_lines.get(index).filter(|l| l.ledger == ledger)
+            }
+            VoucherMode::ItemInvoice => v.ledger_lines.iter().find(|l| l.ledger == ledger),
+            VoucherMode::AsVoucher => None,
+        }
+        .filter(|l| l.rare.ineligible_itc.is_some() || l.rare.ineligible_reason.is_some());
+        if let Some(typed) = typed {
+            account.rare.ineligible_itc = typed.rare.ineligible_itc;
+            account.rare.ineligible_reason = typed.rare.ineligible_reason;
         }
         lines.push(account);
     }

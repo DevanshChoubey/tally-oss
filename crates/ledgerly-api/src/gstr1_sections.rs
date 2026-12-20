@@ -286,14 +286,18 @@ fn hsn_tab_row(name: &'static str, rows: &[HsnRow], gaps: &[HsnGap]) -> Rows {
     Ok(section)
 }
 
-fn docs_row(r: &Gstr1) -> Gstr1Section {
+fn docs_row(ret: &Gstr1Return) -> Gstr1Section {
     let mut docs = 0_u64;
-    for series in &r.doc_issue {
+    for series in &ret.gstr1.doc_issue {
         for range in &series.ranges {
             docs = docs.saturating_add(u64::from(range.total));
         }
     }
-    row("13", "Documents issued", docs, None, false)
+    let mut section = row("13", "Documents issued", docs, None, false);
+    if !ret.table13_notes.is_empty() {
+        section.note = Some(ret.table13_notes.join(" "));
+    }
+    section
 }
 
 impl Gstr1Return {
@@ -364,7 +368,7 @@ impl Gstr1Return {
             out.push(nil_row(r)?);
         }
         out.push(hsn_row(self)?);
-        out.push(docs_row(r));
+        out.push(docs_row(self));
         out.extend(self.held_row());
         Ok(out)
     }

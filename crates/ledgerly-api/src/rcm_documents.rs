@@ -13,8 +13,11 @@
 //! Round s71 remembers what was issued and checks the number against the others of the financial
 //! year (see `rcm_issued`); the two functions here stay the read-only builders and never write.
 //!
-//! A payment voucher is accepted only when its bill allocations against the supplier name the
-//! purchase's own bill for the whole amount paid.
+//! A payment voucher is made for the allocations of a payment Against the purchase's own bill.
+//! Round s89: the amount may be part of the purchase (the tax on it is the working's share, see
+//! `ledgerly_gst::rcm_documents::payment_voucher_after`), and one payment may settle the bills of
+//! several purchases, each with its own voucher. An advance, an on-account payment and a payment
+//! of another bill are refused, naming the payment.
 
 use ledgerly_core::format::format_inr;
 use ledgerly_core::{Date, DrCr, Outcome, Paise, VoucherId};
@@ -22,7 +25,8 @@ use ledgerly_gst::GstError;
 use ledgerly_gst::compute::{TaxHeads, TaxTotals};
 use ledgerly_gst::rcm::{RcmLiability, RcmPayable, reverse_charge_for_company};
 use ledgerly_gst::rcm_documents::{
-    DocumentInputs, DocumentParty, PaymentVoucherDoc, SelfInvoice, payment_voucher, self_invoice,
+    DocumentInputs, DocumentParty, PaymentVoucherDoc, SelfInvoice, payment_voucher_after,
+    self_invoice,
 };
 use ledgerly_model::{BaseVoucherKind, BillRefKind, Books, Voucher, VoucherStatus};
 use ledgerly_print::pdf::{
@@ -186,6 +190,16 @@ fn payment_voucher_page(d: &PaymentVoucherDoc) -> ReportPage {
         ]);
     }
     rows.push(vec!["Amount paid".to_owned(), format_inr(d.amount_paid)]);
+    if d.paid_before != Paise::ZERO || d.amount_paid != d.purchase_value {
+        rows.push(vec![
+            "Value of the supply paid for".to_owned(),
+            format_inr(d.purchase_value),
+        ]);
+        rows.push(vec![
+            "Paid before this payment".to_owned(),
+            format_inr(d.paid_before),
+        ]);
+    }
     for (n, r) in d.rates_percent.iter().enumerate() {
         rows.push(vec![
             format!("Item {}: rate of tax", n.saturating_add(1)),
@@ -266,84 +280,152 @@ pub(crate) fn payable_for(books: &Books, v: &Voucher) -> Result<Outcome<RcmPayab
     }
 }
 
-/// Why `pay` cannot be tied to `purchase`'s own bill for the whole `paid`, or `None` when it can.
-///
-/// The purchase must open exactly one New bill on its party's lines; every debit line to the
-/// supplier on the payment must carry allocations that are all Against that bill, and they must
-/// add up to `paid`. A party that is not bill-wise, an on-account or advance payment, or a payment
-/// split over other bills has no such link.
-fn bill_link_refusal(
-    purchase: &Voucher,
-    pay: &Voucher,
-    supplier: ledgerly_core::LedgerId,
-    paid: Paise,
-) -> Option<String> {
+/// How a voucher is named in a refusal: its number, else its id.
+pub(crate) fn label(v: &Voucher) -> String {
+    v.number
+        .as_deref()
+        .map_or_else(|| format!("no. {}", v.id.0), str::to_owned)
+}
+
+/// The name of the one bill `purchase` opens on its party's lines, or `None` when it opens none or
+/// several (a party that is not bill-wise, or a purchase split over bills).
+pub(crate) fn opened_bill(purchase: &Voucher, supplier: ledgerly_core::LedgerId) -> Option<String> {
     let mut new_bills = purchase
         .ledger_lines
         .iter()
         .filter(|l| l.ledger == supplier)
         .flat_map(|l| l.bills.iter())
         .filter(|b| b.kind == BillRefKind::New);
-    let (Some(bill), None) = (new_bills.next(), new_bills.next()) else {
-        return Some(
-            "the purchase does not open exactly one bill for its party (the party is not bill-wise, or the purchase is split), so a payment cannot be tied to it"
-                .to_owned(),
-        );
-    };
+    match (new_bills.next(), new_bills.next()) {
+        (Some(bill), None) => Some(bill.name.clone()),
+        (None, _) | (Some(_), Some(_)) => None,
+    }
+}
+
+/// What `pay` settles of the bill called `bill`: the allocations Against it on the supplier's debit
+/// lines. A payment may settle several purchases' bills at once; each has its own share.
+pub(crate) fn against_bill(
+    pay: &Voucher,
+    supplier: ledgerly_core::LedgerId,
+    bill: &str,
+) -> Result<Paise, GstError> {
     let mut against = Paise::ZERO;
     for line in pay
         .ledger_lines
         .iter()
         .filter(|l| l.ledger == supplier && l.amount.side == DrCr::Dr)
     {
-        if line.bills.is_empty() {
-            return Some(
-                "the payment carries no bill allocation for the supplier (the party is not bill-wise)"
-                    .to_owned(),
-            );
-        }
         for b in &line.bills {
-            match b.kind {
-                BillRefKind::Against if b.name == bill.name => {
-                    against = match against.checked_add(b.amount.amount) {
-                        Ok(sum) => sum,
-                        Err(e) => return Some(e.to_string()),
-                    };
-                }
-                BillRefKind::Against => {
-                    return Some(format!(
-                        "the payment also settles another bill ('{}'), so it is split",
-                        b.name
-                    ));
-                }
-                BillRefKind::New => {
-                    return Some(
-                        "the payment opens a new bill instead of settling the purchase's"
-                            .to_owned(),
-                    );
-                }
-                BillRefKind::Advance => {
-                    return Some(
-                        "the payment is an advance, not a payment of the purchase's bill"
-                            .to_owned(),
-                    );
-                }
-                BillRefKind::OnAccount => {
-                    return Some(
-                        "the payment is on account, not against the purchase's bill".to_owned(),
-                    );
-                }
+            if b.kind == BillRefKind::Against && b.name == bill {
+                against = against.checked_add(b.amount.amount)?;
             }
         }
     }
-    if against == paid {
-        None
-    } else {
-        Some(
-            "the payment's allocations against the purchase's bill are not the whole amount paid"
-                .to_owned(),
-        )
+    Ok(against)
+}
+
+/// What `pay` paid toward `purchase`'s own bill, or why it cannot be tied to it.
+///
+/// The purchase must open exactly one New bill on its party's lines, and the payment must carry
+/// allocations Against that bill. Allocations to other bills are other purchases' (each has a
+/// voucher of its own). A party that is not bill-wise, an on-account payment or an advance has no
+/// such link: a payment before the invoice has no rate or purchase to be tied to, so it is refused,
+/// naming the payment voucher.
+fn bill_share(
+    purchase: &Voucher,
+    pay: &Voucher,
+    supplier: ledgerly_core::LedgerId,
+) -> Result<Paise, String> {
+    let Some(bill) = opened_bill(purchase, supplier) else {
+        return Err(format!(
+            "purchase {} does not open exactly one bill for its party (the party is not bill-wise, or the purchase is split), so a payment cannot be tied to it",
+            label(purchase)
+        ));
+    };
+    let against = against_bill(pay, supplier, &bill).map_err(|e| e.to_string())?;
+    if against > Paise::ZERO {
+        return Ok(against);
     }
+    let mut kinds = pay
+        .ledger_lines
+        .iter()
+        .filter(|l| l.ledger == supplier && l.amount.side == DrCr::Dr)
+        .flat_map(|l| l.bills.iter());
+    let first = kinds.next().ok_or_else(|| {
+        format!(
+            "payment {} carries no bill allocation for the supplier (the party is not bill-wise)",
+            label(pay)
+        )
+    })?;
+    let all: Vec<&ledgerly_model::BillAllocation> = std::iter::once(first).chain(kinds).collect();
+    let has = |kind: BillRefKind| all.iter().any(|b| b.kind == kind);
+    Err(if has(BillRefKind::Advance) {
+        format!(
+            "payment {} is an advance: the rate and the purchase it belongs to are not known when it is made, so it has no payment voucher here",
+            label(pay)
+        )
+    } else if has(BillRefKind::OnAccount) {
+        format!(
+            "payment {} is on account, not against the purchase's bill",
+            label(pay)
+        )
+    } else if all.iter().any(|b| b.kind == BillRefKind::Against) {
+        format!(
+            "payment {} settles another bill, not the purchase's",
+            label(pay)
+        )
+    } else {
+        format!(
+            "payment {} opens a new bill instead of settling the purchase's",
+            label(pay)
+        )
+    })
+}
+
+/// The payments whose party line settles the bill the purchase opened, oldest first.
+pub(crate) fn payments_of_bill<'a>(books: &'a Books, purchase: &Voucher) -> Vec<&'a Voucher> {
+    let Some(supplier) = purchase.party else {
+        return Vec::new();
+    };
+    let Some(bill) = opened_bill(purchase, supplier) else {
+        return Vec::new();
+    };
+    let mut found: Vec<&Voucher> = books
+        .vouchers
+        .values()
+        .filter(|v| {
+            books
+                .masters
+                .voucher_types
+                .get(&v.type_id)
+                .is_some_and(|t| t.base == BaseVoucherKind::Payment)
+                && v.ledger_lines
+                    .iter()
+                    .filter(|l| l.ledger == supplier)
+                    .flat_map(|l| l.bills.iter())
+                    .any(|b| b.kind == BillRefKind::Against && b.name == bill)
+        })
+        .collect();
+    found.sort_by_key(|v| (v.date, v.id));
+    found
+}
+
+/// What the payments before `pay` (by date, then id) that are in the books paid toward the bill.
+fn paid_before(books: &Books, purchase: &Voucher, pay: &Voucher) -> Result<Paise, GstError> {
+    let Some(supplier) = purchase.party else {
+        return Ok(Paise::ZERO);
+    };
+    let Some(bill) = opened_bill(purchase, supplier) else {
+        return Ok(Paise::ZERO);
+    };
+    let mut sum = Paise::ZERO;
+    for earlier in payments_of_bill(books, purchase)
+        .into_iter()
+        .filter(|e| e.status == VoucherStatus::Regular && (e.date, e.id) < (pay.date, pay.id))
+    {
+        sum = sum.checked_add(against_bill(earlier, supplier, &bill)?)?;
+    }
+    Ok(sum)
 }
 
 /// Why `pay` is not a payment voucher in the books, or `None` when it is. A post-dated payment is
@@ -450,8 +532,9 @@ impl Api {
     /// it is dated as the payment is.
     ///
     /// `Unsupported` as [`Api::rcm_self_invoice`], and when the payment is not a payment voucher,
-    /// pays another party, or is not the whole value of the purchase (the tax on a part payment is
-    /// not worked out).
+    /// pays another party, does not settle the purchase's bill, or with the payments before it adds
+    /// up to more than the purchase. A payment of part of the purchase gets a voucher for that
+    /// part; the payments' tax adds up to the purchase's.
     ///
     /// # Errors
     /// As [`Api::rcm_self_invoice`], with [`ApiError::Gst`] for an amount that overflows.
@@ -497,23 +580,21 @@ impl Api {
                 "the purchase has no party ledger",
             ));
         };
-        let mut paid = Paise::ZERO;
-        for l in pay
+        let pays_supplier = pay
             .ledger_lines
             .iter()
-            .filter(|l| l.ledger == supplier && l.amount.side == DrCr::Dr)
-        {
-            paid = paid.checked_add(l.amount.amount).map_err(GstError::from)?;
-        }
-        if paid == Paise::ZERO {
+            .any(|l| l.ledger == supplier && l.amount.side == DrCr::Dr);
+        if !pays_supplier {
             return Ok(Outcome::unsupported(
                 WHAT,
-                "the payment voucher does not pay the purchase's party",
+                format!("payment {} does not pay the purchase's party", label(pay)),
             ));
         }
-        if let Some(reason) = bill_link_refusal(v, pay, supplier, paid) {
-            return Ok(Outcome::unsupported(WHAT, reason));
-        }
+        let paid = match bill_share(v, pay, supplier) {
+            Ok(paid) => paid,
+            Err(reason) => return Ok(Outcome::unsupported(WHAT, reason)),
+        };
+        let before = paid_before(books, v, pay)?;
         let payable = match payable_for(books, v)? {
             Outcome::Value(p) => p,
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
@@ -527,7 +608,7 @@ impl Api {
             issued_on: pay.date,
             receipt: v.date,
         };
-        Ok(match payment_voucher(&input, paid) {
+        Ok(match payment_voucher_after(&input, paid, before) {
             Outcome::Value(d) => Outcome::Value(payment_voucher_page(&d)),
             Outcome::Unsupported(u) => Outcome::Unsupported(u),
         })

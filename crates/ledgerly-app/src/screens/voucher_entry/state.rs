@@ -207,6 +207,8 @@ pub struct VoucherEntryScreen {
     /// The mark Fill the lines put on the journal: the extra field's name and value, added to the
     /// voucher the draft builds.
     pub(super) stat_mark: Option<(super::kind::EntryKind, String, String)>,
+    /// The second mark of an input credit journal, its reason (round s93).
+    pub(super) stat_extra: Option<(super::kind::EntryKind, String, String)>,
     /// The class for forex gain/loss adjustments, when the journal's type has one.
     pub(super) forex_class: super::forex_class::ForexClass,
     /// Keys typed while the keyboard moves to the next field (UX review F-23).
@@ -299,6 +301,7 @@ impl VoucherEntryScreen {
             stat_card: super::stat_card::StatCard::default(),
             pay_card: super::pay_card::PayCard::default(),
             stat_mark: None,
+            stat_extra: None,
             forex_class: super::forex_class::ForexClass::default(),
             alteration: None,
         }))
@@ -491,16 +494,19 @@ impl VoucherEntryScreen {
         };
         // The mark belongs to the kind of voucher it was filled for: the type may have been
         // switched after Fill the lines.
-        let mark = self
-            .stat_mark
-            .as_ref()
-            .filter(|(kind, _, _)| *kind == self.draft.kind);
-        Ok(match (out, mark) {
-            (Outcome::Value(mut v), Some((_, key, value))) => {
-                v.rare.extra.insert(key.clone(), value.clone());
+        let marks = [self.stat_mark.as_ref(), self.stat_extra.as_ref()];
+        Ok(match out {
+            Outcome::Value(mut v) => {
+                for (_, key, value) in marks
+                    .into_iter()
+                    .flatten()
+                    .filter(|(kind, _, _)| *kind == self.draft.kind)
+                {
+                    v.rare.extra.insert(key.clone(), value.clone());
+                }
                 Outcome::Value(v)
             }
-            (out, _) => out,
+            other @ Outcome::Unsupported(_) => other,
         })
     }
 

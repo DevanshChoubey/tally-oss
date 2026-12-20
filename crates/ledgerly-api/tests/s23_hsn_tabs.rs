@@ -56,6 +56,7 @@ fn ret(hsn: Vec<HsnRow>) -> Gstr1Return {
             doc_issue: vec![],
         },
         buckets: vec![],
+        table13_notes: vec![],
     }
 }
 

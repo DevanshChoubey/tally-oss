@@ -20,7 +20,7 @@
 //!   CGST Act s.17(5) cannot be ruled out, and the working would claim it.
 
 use ledgerly_core::{Gstin, Outcome, Period, Unsupported};
-use ledgerly_gst::gstr1::{build_gstr1, build_gstr1_hsn_split};
+use ledgerly_gst::gstr1::{build_gstr1_hsn_split, build_gstr1_with_documents};
 use ledgerly_gst::gstr3b::build_gstr3b_with_cycle;
 use ledgerly_gst::itc::BLOCKED_RULE_IDS;
 use ledgerly_model::{BaseVoucherKind, Books, VoucherStatus};
@@ -56,6 +56,9 @@ pub struct Gstr1Return {
     pub gstr1: Gstr1,
     /// Every in-period voucher and its bucket, in the order the builder gives.
     pub buckets: Vec<BucketedVoucher>,
+    /// Documents of the period that Table 13 does not list and the user must add on the portal,
+    /// one plain sentence for each kind (delivery notes, debit notes). Empty when there are none.
+    pub table13_notes: Vec<String>,
 }
 
 impl Gstr1Return {
@@ -175,8 +178,17 @@ impl Api {
             Outcome::Value(books) => books,
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
         };
-        Ok(build_gstr1(books, gstin, period, pack)?
-            .map(|(gstr1, buckets)| Gstr1Return { gstr1, buckets }))
+        let issued = self.rcm_issued_documents(gstin, period)?;
+        let table13_notes = crate::gstr1_table13::left_out_notes(books, period);
+        Ok(
+            build_gstr1_with_documents(books, gstin, period, pack, &issued)?.map(
+                |(gstr1, buckets)| Gstr1Return {
+                    gstr1,
+                    buckets,
+                    table13_notes,
+                },
+            ),
+        )
     }
 
     /// GSTR-1 Table 12 in its "B2B Supplies" and "B2C Supplies" tabs for `gstin` and `period`,

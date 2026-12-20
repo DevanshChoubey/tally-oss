@@ -96,6 +96,10 @@ pub(super) fn read_keys(
             if consume_exact(i, Key::D, Modifiers::ALT) {
                 out.push(KeyCmd::ToggleDiscount);
             }
+            // Alt+I on a purchase particular: its input credit choice (round s92).
+            if consume_exact(i, Key::I, Modifiers::ALT) {
+                out.push(KeyCmd::InputCredit);
+            }
             if consume_exact(i, Key::T, Modifiers::ALT) {
                 out.push(KeyCmd::TaxWorking);
             }
@@ -150,6 +154,7 @@ impl ItemInvoiceScreen {
             KeyCmd::ToggleDiscount => self.toggle_discount(),
             KeyCmd::More => self.toggle_more(masters),
             KeyCmd::ReverseCharge => self.toggle_reverse_charge(masters),
+            KeyCmd::InputCredit => self.step_itc_choice(),
             KeyCmd::TaxWorking => self.tax_card.toggle(),
             KeyCmd::Escape => {
                 if self.cost.is_some() {
@@ -226,7 +231,11 @@ impl ItemInvoiceScreen {
         self.pick_index = 0;
         match field {
             Field::Party => self.draft.party = None,
-            Field::Account => self.draft.account = None,
+            Field::Account => {
+                self.draft.account = None;
+                // A choice made for the old ledger does not follow the invoice to another.
+                self.draft.itc_marks.clear();
+            }
             Field::Item(i) => {
                 if let Some(row) = self.draft.rows.get_mut(i) {
                     row.item = None;

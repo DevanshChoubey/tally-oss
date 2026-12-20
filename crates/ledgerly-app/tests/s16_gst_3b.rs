@@ -247,17 +247,17 @@ fn without_a_2b_file_the_payment_rows_are_left_out_and_the_reason_is_said() {
 #[test]
 fn the_3b_notes_come_from_the_translation_files_and_explain_table_4() {
     // provenance: derived — a note whose key is missing is drawn as the key in brackets
-    // (`Tr::t`), so no note may carry them. The mock's gst.gstr3b notes say that 4(B)(2) and 4(D)
-    // are not worked out and 4(C) is before 4(B)(2) (CBIC Circular 170/02/2022-GST paras 4.3 C
-    // and D, read 2026-11-28: Rule 37 and s.16(2)(b)/(c) reversals go in 4(B)(2), their reclaim in
-    // 4(D)(1)); the engine records neither.
+    // (`Tr::t`), so no note may carry them. Round s93: the note says what 4(B)(2), 4(A)(5) and
+    // 4(D)(1) hold (CBIC Circular 170/02/2022-GST paras 4.3 C and D, read 2026-12-20: Rule 37 and
+    // s.16(2)(b)/(c) reversals go in 4(B)(2), their reclaim in 4(A)(5) and 4(D)(1)); it no longer
+    // says 4(D) is not worked out.
     let (_d, w) = open(true);
     let notes = screen(&w).gstr3b_notes();
     assert!(notes.iter().all(|n| !n.contains('\u{27E6}')), "{notes:?}");
     assert!(
         notes
             .iter()
-            .any(|n| n.starts_with("4(B)(2) and 4(D) are not worked out")),
+            .any(|n| n.starts_with("4(B)(2) holds the Rule 37 reversal")),
         "{notes:?}"
     );
 }

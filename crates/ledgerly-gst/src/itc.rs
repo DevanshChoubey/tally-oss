@@ -66,8 +66,8 @@ use std::collections::BTreeSet;
 
 use ledgerly_core::{GroupId, Hsn, Outcome, StockGroupId};
 use ledgerly_model::{
-    BaseVoucherKind, Company, Group, Ledger, LedgerLine, Masters, RegistrationType, StockGroup,
-    StockItem, Taxability, Voucher, VoucherStatus,
+    BaseVoucherKind, Company, Group, ItcMarkReason, Ledger, LedgerLine, Masters, RegistrationType,
+    StockGroup, StockItem, Taxability, Voucher, VoucherStatus,
 };
 
 use crate::GstError;
@@ -114,6 +114,12 @@ pub enum ItcEligibility {
 pub enum IneligibleCause {
     /// The user marked it "ineligible for input credit" on the invoice, a master or the company.
     Marked,
+    /// The user marked the invoice line as past the s.16(4) time limit (round s91): the credit is
+    /// not in table 4(A) and is reported in 4(D)(2) (CBIC Circular 170/02/2022-GST para 4.3 F).
+    MarkedTimeLimit,
+    /// The user marked the invoice line as an intra-State supply received in another State
+    /// (round s91): reported in 4(D)(2) like [`IneligibleCause::MarkedTimeLimit`].
+    MarkedPlaceOfSupply,
     /// The purchase is exempt, nil-rated or outside GST: no tax was charged.
     NoTaxCharged,
     /// The supplier is a composition dealer, or unregistered without reverse charge: there is no
@@ -238,12 +244,38 @@ pub fn itc_eligibility(
         return value(result);
     }
     match supported!(effective_flag(v, ledger_line, ledger, company, masters)?) {
-        Some(true) => ineligible(
+        Some(true) => {
+            let (cause, reason) = marked_cause(ledger_line);
+            ineligible(cause, reason)
+        }
+        Some(false) => value(ItcEligibility::Eligible),
+        None => hsn_fallback(v, ledger, masters, rules),
+    }
+}
+
+/// The cause and words of a line marked ineligible. Only a reason the user gave on the invoice
+/// line itself counts, and only when that line's own mark is the one that decided; a mark from a
+/// master or the company carries no reason and is s.17(5), as every mark was (round s91).
+fn marked_cause(ledger_line: &LedgerLine) -> (IneligibleCause, &'static str) {
+    let on_line = ledger_line.rare.ineligible_itc == Some(true);
+    let reason = if on_line {
+        ledger_line.rare.ineligible_reason
+    } else {
+        None
+    };
+    match reason {
+        Some(ItcMarkReason::TimeLimit) => (
+            IneligibleCause::MarkedTimeLimit,
+            "the purchase is marked as past the time limit for input credit (CGST Act s.16(4))",
+        ),
+        Some(ItcMarkReason::PlaceOfSupply) => (
+            IneligibleCause::MarkedPlaceOfSupply,
+            "the purchase is marked as an intra-State supply received in another State, which gives no input credit",
+        ),
+        Some(ItcMarkReason::Blocked) | None => (
             IneligibleCause::Marked,
             "the purchase is marked ineligible for input credit (on the invoice, a master, or the company setting)",
         ),
-        Some(false) => value(ItcEligibility::Eligible),
-        None => hsn_fallback(v, ledger, masters, rules),
     }
 }
 

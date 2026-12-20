@@ -14,6 +14,7 @@
 #![allow(
     clippy::unwrap_used,
     clippy::panic,
+    clippy::indexing_slicing,
     reason = "test code: rule B2 lets tests unwrap and panic"
 )]
 
@@ -23,7 +24,9 @@ use ledgerly_core::{
 };
 use ledgerly_gst::compute::{LineSource, TaxHeads, TaxTotals};
 use ledgerly_gst::rcm::{RcmItc, RcmLine, RcmPayable};
-use ledgerly_gst::rcm_documents::{DocumentInputs, payment_voucher, self_invoice};
+use ledgerly_gst::rcm_documents::{
+    DocumentInputs, payment_voucher, payment_voucher_after, self_invoice,
+};
 use ledgerly_model::{
     Address, Company, EntityKind, Features, GstClassification, GstRegistration, Ledger, Masters,
     NegativeStockPolicy, PartyDetails, RegistrationType, Taxability, Voucher, VoucherMode,
@@ -320,14 +323,87 @@ fn a_payment_voucher_needs_no_hsn_but_the_self_invoice_does() {
     assert_eq!(d.tax.sgst, Paise::new(25_000));
 }
 
+// Round s89 (was `a_part_payment_is_refused`): a part payment now has its voucher.
+// derived: Rule 52(f) and (h) ask for the amount paid and the tax payable on it. 5,000.00 of the
+// 10,000.00 at 2.5% central and 2.5% state tax is 125.00 of each (12,500 paise).
 #[test]
-fn a_part_payment_is_refused() {
+fn a_part_payment_carries_the_tax_on_the_amount_paid() {
     let f = Fixture::standard();
+    let d = value(payment_voucher(
+        &f.inputs("PV-1", ISSUED, RECEIPT),
+        Paise::new(500_000),
+    ));
+    assert_eq!(d.amount_paid, Paise::new(500_000));
+    assert_eq!(d.paid_before, Paise::ZERO);
+    assert_eq!(d.purchase_value, Paise::new(1_000_000));
+    assert_eq!(d.tax.cgst, Paise::new(12_500));
+    assert_eq!(d.tax.sgst, Paise::new(12_500));
+}
+
+// derived: three payments of 3,333.33, 3,333.33 and 3,333.34 against 10,000.00 (tax 250.00 each
+// head). Tax up to the first: 333,333 paise x 2.5% = 8,333.325 -> 8,333. Up to the second:
+// 666,666 x 2.5% = 16,666.65 -> 16,667, so the second payment's tax is 16,667 - 8,333 = 8,334.
+// Up to the third (the whole): 25,000, so the third is 25,000 - 16,667 = 8,333. 8,333 + 8,334 +
+// 8,333 = 25,000. Rounding each payment alone would give 8,333 three times, which is 249.99.
+#[test]
+fn three_part_payments_add_up_to_the_working_tax_with_the_remainder_placed() {
+    let f = Fixture::standard();
+    let tax = |paid: i64, before: i64| {
+        value(payment_voucher_after(
+            &f.inputs("PV-1", ISSUED, RECEIPT),
+            Paise::new(paid),
+            Paise::new(before),
+        ))
+        .tax
+    };
+    let (first, second, third) = (
+        tax(333_333, 0),
+        tax(333_333, 333_333),
+        tax(333_334, 666_666),
+    );
+    assert_eq!(first.cgst, Paise::new(8_333));
+    assert_eq!(second.cgst, Paise::new(8_334));
+    assert_eq!(third.cgst, Paise::new(8_333));
+    assert_eq!(second.sgst, Paise::new(8_334));
+}
+
+#[test]
+fn payments_over_the_value_of_the_purchase_are_refused() {
+    let f = Fixture::standard();
+    let reason = refusal(payment_voucher_after(
+        &f.inputs("PV-2", ISSUED, RECEIPT),
+        Paise::new(600_000),
+        Paise::new(500_000),
+    ));
+    assert!(reason.contains("more than the value"), "{reason}");
+}
+
+// A part payment of a purchase with two rates cannot say which line it settles.
+#[test]
+fn a_part_payment_of_a_purchase_at_two_rates_is_refused() {
+    let mut f = Fixture::standard();
+    let mut second = f.payable.lines[0].clone();
+    second.rate_percent = Decimal::from(12);
+    f.payable.lines.push(second);
     let reason = refusal(payment_voucher(
         &f.inputs("PV-1", ISSUED, RECEIPT),
         Paise::new(500_000),
     ));
-    assert!(reason.contains("not the whole value"), "{reason}");
+    assert!(reason.contains("different rates"), "{reason}");
+}
+
+// Two GSTINs, the second taking effect in 2027: only the first is in force on 5 Oct 2026, so the
+// documents carry it. With both in force the books cannot say, and the document is refused.
+#[test]
+fn the_gstin_in_force_on_the_purchase_date_is_used() {
+    let mut f = Fixture::standard();
+    f.company = company(2, address());
+    f.company.registrations[1].effective_from = date!(2027 - 01 - 01);
+    let d = value(payment_voucher(
+        &f.inputs("PV-1", ISSUED, RECEIPT),
+        Paise::new(1_000_000),
+    ));
+    assert_eq!(d.recipient.gstin.as_deref(), Some("29ABCDE1234F1ZW"));
 }
 
 #[test]

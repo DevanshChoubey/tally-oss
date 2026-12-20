@@ -128,3 +128,67 @@ B with "Goods move for" (Others, For own use, Job work, SKD/CKD/Lots, Line sales
 known, Exhibition or fairs), "What the movement is" (up to 20 characters, for Others) and the usual
 transport fields; Ctrl+E saves the JSON; Alt+W records the portal's answer. The screen computes
 nothing. Screenshots were not captured this round (no run).
+
+## Round s89: reverse-charge documents, part payments and withdrawing one
+
+Mock states (`design/mock-v2/index.html`, `states.json`): `balance-sheet.voucher-rcm-part` (a
+purchase paid in two parts: each payment's voucher with what it paid toward the purchase, 4,000.00
+and 6,000.00 of 10,000.00, the issued one with Show and Withdraw, and a withdrawn one still listed
+under its number), `balance-sheet.voucher-rcm-payment` (the payment voucher's form: only the serial
+number, the date is the payment's) and `balance-sheet.voucher-rcm-withdraw` (the withdraw question:
+why, and on which day). Derived figures: 4,000.00 x 2.5% = 100.00 and 6,000.00 is 250.00 - 100.00 =
+150.00 of each head, so the two vouchers add up to the purchase's 250.00. The screen computes
+nothing; the figures and refusals are the engine's. Hindi labels are in `hi.toml` (`rcm.*`).
+Screenshots were not captured this round (no run).
+
+## Round s90: GSTR-1 documents issued
+
+Mock state `gst.gstr1-documents`: a line under the section table names the delivery notes and debit
+notes of the period that Table 13 leaves out and says what to add on the portal. It is shown
+whichever row is selected. The words and the count are the API's. Screenshots were not captured
+this round (no run).
+
+## Round s91: GSTR-3B 4(D)(2)
+
+Mock state `gst.gstr3b-d2`: table 4 with a row "4(D)(2) Not available: time limit or place of
+supply" after 4(C), holding the tax of one purchase (KP/2290, 1,00,000.00 at 9% + 9%: CGST 9,000.00
+and SGST 9,000.00) that is in neither 4(A) nor 4(B)(1). The row is shown only when the books have
+such credit. The screen computes nothing; the figures are the engine's. Hindi labels are in
+`hi.js` and `hi.toml` (`gst.3b.ineligible_other`). The purchase entry has no field for the reason
+in the mock yet. Screenshots were not captured this round (no run).
+
+## Round s92: input credit choice on a purchase line
+
+Mock states `purchase.input-credit-choice` (a line marked ineligible, blocked credit by default) and
+`purchase.input-credit-time-limit` (the reason picked), in `mock-v2`. Alt+I on a particular of an
+accounting purchase steps the choice: masters, eligible, ineligible, time limit, place of supply;
+a line under the table says what was chosen and the engine's credit line follows
+(Maintenance Charges 10,000.00 at 18%: tax 1,800.00, shown as 0.00 (1,800.00 not claimable)). The
+stock item and ledger forms show "Is ineligible for input credit?" (Not set, Yes, No). On an item invoice (mock state
+`purchase.input-credit-items`) Alt+I on an item row steps one choice for the purchase ledger the
+items post to, and the line under the table names the ledger. Not offered on sales or notes. Hindi words come from `hi.toml` through `gen-hi.py`. Screenshots were
+not captured this round (no run).
+
+## Round s93: credit reversed and reclaimed by a journal
+
+Mock states `gst.gstr3b-journal-reversal` (January 2026: a 4(B)(2) row of 1,000.00 CGST and 1,000.00
+SGST from a journal, 4(C) 3,500.00 each of 4,500.00) and `gst.gstr3b-journal-reclaim` (February 2026:
+a 4(A)(5) row and a 4(D)(1) row of 400.00 each, 4(C) 5,800.00 each of 5,400.00). The rows appear only
+when the books have such a journal; the screen computes nothing. A reclaim above what was reversed
+and not yet reclaimed is refused when the journal is saved, and the refusal gives the amount left.
+The Alt+J card on the Journal screen is drawn in the follow-up below. The 4(D) note that said
+4(D)(1) was not worked out now says only that interest under s.50 is not worked out. Screenshots
+were not captured this round (no run).
+
+### Round s93 follow-up: the Journal card for input credit
+
+Mock states `journal.itc-reversal`, `journal.itc-reclaim` and `journal.itc-reclaim-refused`. Alt+J
+opens the Stat Adjustment card; it now has two natures, Reverse-charge tax and Input credit. Input
+credit has Reverse input credit and Reclaim input credit, the reason (goods or services not
+received yet, supplier has not paid the tax, other), the other ledger, an amount per tax head and,
+where a head has several tax ledgers, the ledger. The card shows "Left to reclaim on this date" per
+head from the engine; Fill the lines puts the tax ledgers (credit for a reversal, debit for a
+reclaim) and the other ledger in the journal. A reclaim that is too large shows the engine's
+refusal with the amount left, and no Fill. On an input credit journal opened for alteration,
+Alt+J shows only the amount left, with that journal left out of it. Hindi words are in `hi.js` and
+`hi.toml`. Screenshots were not captured (no run).

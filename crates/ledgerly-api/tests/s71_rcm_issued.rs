@@ -245,8 +245,10 @@ fn a_payment_voucher_is_numbered_apart_from_the_invoice() {
     assert_eq!(next.as_deref(), Some("RC/2"));
 }
 
+// Round s89 (was `a_part_payment_is_listed_with_the_engines_reason`): a part payment is due, with
+// what it paid toward the purchase. derived: 5,000.00 is 500,000 paise.
 #[test]
-fn a_part_payment_is_listed_with_the_engines_reason() {
+fn a_part_payment_is_listed_as_due_with_its_part() {
     let (_dir, mut api) = books();
     let p = post_purchase(&mut api, 1, TRANSPORTER, "INV-1", VoucherStatus::Regular);
     let _ = post_payment(
@@ -257,6 +259,9 @@ fn a_part_payment_is_listed_with_the_engines_reason() {
         vec![bill(BillRefKind::Against, "INV-1", DrCr::Dr, 500_000)],
     );
     let status = api.rcm_card_status(p).unwrap();
-    let why = status.payments[0].status.refusal.clone().unwrap();
-    assert!(why.contains("not the whole"), "{why}");
+    assert_eq!(status.payments[0].status.refusal, None);
+    assert_eq!(
+        status.payments[0].part,
+        Some(ledgerly_core::Paise::new(500_000))
+    );
 }

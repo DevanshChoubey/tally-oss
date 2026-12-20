@@ -105,7 +105,7 @@ pub use self::allocation::{
 };
 pub use self::cost::{CostBox, CostPanel, CostPart};
 pub use self::draft::{
-    BillRow, InvoiceDraft, InvoiceRow, ListedFill, OrderPick, ParticularRow, PriceKey,
+    BillRow, InvoiceDraft, InvoiceRow, ItcChoice, ListedFill, OrderPick, ParticularRow, PriceKey,
 };
 pub use self::draw::{LineShown, VoucherRow, place_note_parts, reverse_charge_rows, tax_rows};
 pub use self::export::{ExportDraft, ExportField, ZeroRatedParty, export_fields, zero_rated_party};
@@ -652,6 +652,8 @@ enum KeyCmd {
     More,
     /// F12: reverse charge for this purchase.
     ReverseCharge,
+    /// Alt+I: the input credit choice of the particular the keyboard is on.
+    InputCredit,
     /// Alt+T: opens or closes the TDS or TCS working.
     TaxWorking,
     ConfirmSave,
@@ -1193,6 +1195,7 @@ impl ItemInvoiceScreen {
     pub fn set_account_text(&mut self, text: &str) {
         text.clone_into(&mut self.draft.account_text);
         self.draft.account = None;
+        self.draft.itc_marks.clear();
         self.pick_index = 0;
     }
 
@@ -1674,6 +1677,59 @@ impl ItemInvoiceScreen {
         if !self.marked && self.focus == Field::SupplyDate {
             self.move_to(Field::Narration);
         }
+    }
+
+    /// Alt+I on a line of a purchase: steps the input credit choice (masters, eligible,
+    /// ineligible, then the reasons). On a particular of an accounting invoice it is that line's;
+    /// on an item row it is the purchase ledger's, which covers every item posted to it. Does
+    /// nothing where the engine would not read the choice: a sale, a note, a company without GST,
+    /// or a line with no ledger.
+    pub fn step_itc_choice(&mut self) {
+        if !self.draft.takes_itc_choice() {
+            return;
+        }
+        match self.draft.mode {
+            InvoiceMode::Accounting => self.step_particular_itc(),
+            InvoiceMode::Item => self.step_item_itc(),
+            InvoiceMode::AsVoucher => {}
+        }
+    }
+
+    /// Alt+I on an item row: steps the choice of the purchase ledger the items post to.
+    fn step_item_itc(&mut self) {
+        let on_item = matches!(
+            self.focus,
+            Field::Item(_) | Field::Qty(_) | Field::Rate(_) | Field::Discount(_) | Field::Amount(_)
+        );
+        let Some((ledger, now)) = self.draft.item_itc_choice().filter(|_| on_item) else {
+            return;
+        };
+        let next = now.next();
+        if next == ItcChoice::Master {
+            self.draft.itc_marks.remove(&ledger);
+        } else {
+            self.draft.itc_marks.insert(ledger, next);
+        }
+        self.confirming_save = false;
+        self.notice = Some(Notice::Info(next.words()));
+    }
+
+    /// Alt+I on a particular: steps that line's choice.
+    fn step_particular_itc(&mut self) {
+        let (Field::Ledger(at) | Field::LedgerAmount(at)) = self.focus else {
+            return;
+        };
+        let Some(row) = self
+            .draft
+            .particulars
+            .get_mut(at)
+            .filter(|r| r.ledger.is_some())
+        else {
+            return;
+        };
+        row.itc = row.itc.next();
+        self.confirming_save = false;
+        self.notice = Some(Notice::Info(row.itc.words()));
     }
 
     /// `true` when this invoice is a purchase marked reverse charge.
