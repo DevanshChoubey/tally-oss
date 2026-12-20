@@ -4536,6 +4536,20 @@
    "description": "Brass nozzle set (6 pc) altered: its Standard Cost and Standard Selling Price rows, each an Applicable From date and a rate per set."
   },
   {
+   "id": "masters.ledger-closing-stock",
+   "kind": "happy",
+   "hash": "screen=masters&state=ledger-closing-stock",
+   "title": "Masters, closing stock by date",
+   "description": "Godown stock, a ledger under Stock-in-Hand in a company that does not value its stock items: its closing stock as a date and a value for each month end, then a blank row; clearing both cells of a row removes it."
+  },
+  {
+   "id": "masters.ledger-closing-stock-error",
+   "kind": "error",
+   "hash": "screen=masters&state=ledger-closing-stock-error",
+   "title": "Masters, closing stock date twice",
+   "description": "Godown stock with 30-04-2026 typed on two rows: Save is refused and names the date, as it does for a date before the books begin or a value that is not an amount."
+  },
+  {
    "id": "sales-invoice.price-level",
    "kind": "happy",
    "hash": "screen=sales-invoice&state=price-level",

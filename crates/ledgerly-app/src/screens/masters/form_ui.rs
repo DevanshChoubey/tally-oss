@@ -17,8 +17,8 @@ use ledgerly_model::{
 };
 
 use super::draft::{
-    BankDraft, CostCentreDraft, GroupDraft, GstDraft, LedgerDraft, MasterDraft, PartyDraft,
-    StandardPriceRow, StockItemDraft, TaxDraft, TreeDraft, UnitDraft, VoucherTypeDraft,
+    BankDraft, ClosingRow, CostCentreDraft, GroupDraft, GstDraft, LedgerDraft, MasterDraft,
+    PartyDraft, StandardPriceRow, StockItemDraft, TaxDraft, TreeDraft, UnitDraft, VoucherTypeDraft,
 };
 use super::view::{GstinCheck, UinCheck, check_gstin, check_uin, gstin_hint, uin_hint};
 use crate::theme::{TEXT_INPUT, TEXT_META};
@@ -1030,6 +1030,7 @@ fn draw_ledger(
     if altering {
         ui.end_row();
     }
+    draw_closing_rows(ui, masters, d);
     // Content in a hidden field opens the section and keeps it open (a latch), so the user always
     // sees what they typed. The toggle row is always drawn so the fields below keep their ids.
     if more_in_use(d, altering) {
@@ -1064,6 +1065,83 @@ fn draw_ledger(
     if open {
         draw_ledger_more(ui, d, altering, levels);
     }
+}
+
+fn closing_key() -> Id {
+    Id::unique("masters-ledger-closing-allowed")
+}
+
+/// Tells the ledger form whether the company enters closing stock by hand (it does not value its
+/// stock items); the closing stock rows show only then, and only for a ledger under Stock-in-Hand.
+pub fn set_closing_allowed(ctx: &egui::Context, allowed: bool) {
+    ctx.data_mut(|d| d.insert_temp(closing_key(), allowed));
+}
+
+/// The closing stock rows of a ledger under Stock-in-Hand (mock `masters.ledger-closing-stock`;
+/// "Stock Items - FAQ", <https://help.tallysolutions.com/stock-items-faq/>, read 2026-12-20: the
+/// closing date and amount are entered in the ledger's alteration screen, "different dates and
+/// their closing stock values"), then one blank row; typing in the blank row adds it to the
+/// draft, clearing both cells of a row removes it when saved. The engine checks the rows.
+fn draw_closing_rows(ui: &mut Ui, masters: &Masters, d: &mut LedgerDraft) {
+    let allowed = ui
+        .ctx()
+        .data(|x| x.get_temp::<bool>(closing_key()))
+        .unwrap_or(false);
+    if !allowed || !masters.under_stock_in_hand(d.group) {
+        return;
+    }
+    let title = crate::i18n::t("masters.field.closing_stock");
+    let date_label = crate::i18n::t("masters.field.closing_date");
+    let value_label = crate::i18n::t("masters.field.closing_value");
+    fld(ui, COLUMNS, "", |ui| {
+        let t = tokens(ui);
+        ui.label(
+            RichText::new(&title)
+                .size(TEXT_INPUT)
+                .strong()
+                .color(t.text),
+        );
+        ui.label(
+            RichText::new(crate::i18n::t("masters.note.closing_stock"))
+                .size(TEXT_META)
+                .color(t.text_3),
+        );
+        let width = span_width(ui, 1);
+        let mut spare = ClosingRow::default();
+        egui::Grid::new("l-closing-rows")
+            .num_columns(2)
+            .min_col_width(width)
+            .spacing(vec2(GAP_X, 6.0))
+            .show(ui, |ui| {
+                ui.label(RichText::new(&date_label).size(TEXT_META).color(t.text_2));
+                ui.label(RichText::new(&value_label).size(TEXT_META).color(t.text_2));
+                ui.end_row();
+                for row in d.closing.iter_mut().chain(std::iter::once(&mut spare)) {
+                    one_line(
+                        ui,
+                        &date_label,
+                        egui::TextEdit::singleline(&mut row.date)
+                            .font(FontId::proportional(TEXT_INPUT))
+                            .min_size(vec2(0.0, FIELD_HEIGHT))
+                            .desired_width(width),
+                    );
+                    one_line(
+                        ui,
+                        &value_label,
+                        egui::TextEdit::singleline(&mut row.value)
+                            .font(FontId::proportional(TEXT_INPUT))
+                            .align(Align2::RIGHT_CENTER)
+                            .min_size(vec2(0.0, FIELD_HEIGHT))
+                            .desired_width(width),
+                    );
+                    ui.end_row();
+                }
+            });
+        if spare != ClosingRow::default() {
+            d.closing.push(spare);
+        }
+    });
+    ui.end_row();
 }
 
 /// The fields under "More details": alias (on create), opening balance, cost centres and the

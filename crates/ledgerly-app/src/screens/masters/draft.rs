@@ -14,11 +14,11 @@ use ledgerly_core::{
     Uin, UnitId, VoucherTypeId, round_rupees_to_paise,
 };
 use ledgerly_model::{
-    Address, BankDetails, BillWiseConfig, Books, CostCategory, CostCentre, Features, Godown, Group,
-    GstClassification, Ledger, MasterSnapshot, Nature, NatureOfTransaction, NumberingMethod,
-    PartyDetails, RegistrationType, Renumbering, ReservedLedger, RestartPeriod, StandardCost,
-    StockGroup, StockItem, TaxDetails, TaxLedgerKind, Taxability, Unit, UnitKind, ValuationMethod,
-    VoucherType,
+    Address, BankDetails, BillWiseConfig, Books, ClosingValue, CostCategory, CostCentre, Features,
+    Godown, Group, GstClassification, Ledger, MasterSnapshot, Nature, NatureOfTransaction,
+    NumberingMethod, PartyDetails, RegistrationType, Renumbering, ReservedLedger, RestartPeriod,
+    StandardCost, StockGroup, StockItem, TaxDetails, TaxLedgerKind, Taxability, Unit, UnitKind,
+    ValuationMethod, VoucherType,
 };
 
 use super::check::{check_unique, clean_labels, clean_name, creates_cycle, invalid};
@@ -166,6 +166,18 @@ pub struct LedgerDraft {
     /// and changes it; while the section is off it is kept as it is, and turning the section on
     /// starts it from here, so a stored value is never lost by opening the section.
     pub itc_kept: Option<bool>,
+    /// The closing stock entered by hand on a ledger under Stock-in-Hand (round s100), in the
+    /// order shown. A row with both cells blank is left out when saved.
+    pub closing: Vec<ClosingRow>,
+}
+
+/// One closing stock row as typed: the date and the value of the stock at its end.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct ClosingRow {
+    /// The date, as typed (day-month or day-month-year).
+    pub date: String,
+    /// The value in rupees, for example `12,34,567.00`.
+    pub value: String,
 }
 
 impl Default for LedgerDraft {
@@ -184,6 +196,7 @@ impl Default for LedgerDraft {
             tax: None,
             gst: None,
             itc_kept: None,
+            closing: Vec::new(),
         }
     }
 }
@@ -871,6 +884,14 @@ fn ledger_draft(l: &Ledger) -> LedgerDraft {
             ineligible_itc: l.ineligible_itc,
         }),
         itc_kept: l.ineligible_itc,
+        closing: l
+            .closing_values
+            .iter()
+            .map(|v| ClosingRow {
+                date: crate::screens::voucher_entry::format_entry_date(v.date),
+                value: plain_rupees(v.amount),
+            })
+            .collect(),
     }
 }
 
@@ -954,8 +975,49 @@ fn build_ledger(
         gst: d.gst.as_ref().map(build_gst).transpose()?,
         reserved: orig.and_then(|o| o.reserved),
         tally: orig.and_then(|o| o.tally.clone()),
-        closing_values: orig.map_or_else(Vec::new, |o| o.closing_values.clone()),
+        closing_values: build_closing(d, books)?,
     }))
+}
+
+/// The closing stock rows as the ledger holds them, in the order typed. A row with both cells blank
+/// is left out. Half a row, a date that cannot be read, an amount that cannot be read, a date
+/// before the books begin and a date typed twice are refused here, naming the row.
+fn build_closing(d: &LedgerDraft, books: &Books) -> Result<Vec<ClosingValue>, MasterError> {
+    const FIELD: &str = "Closing stock";
+    let fy = FinancialYear::containing(books.company.fy_start)
+        .map_err(|e| invalid(FIELD, e.to_string()))?;
+    let mut out: Vec<ClosingValue> = Vec::new();
+    for row in &d.closing {
+        let (typed, amount) = (row.date.trim(), row.value.trim());
+        if typed.is_empty() && amount.is_empty() {
+            continue;
+        }
+        if typed.is_empty() {
+            return Err(invalid(FIELD, format!("the value {amount} has no date")));
+        }
+        if amount.is_empty() {
+            return Err(invalid(FIELD, format!("the row for {typed} has no value")));
+        }
+        let date = crate::screens::voucher_entry::parse_entry_date(typed, fy)
+            .map_err(|e| invalid(FIELD, e.to_string()))?;
+        if date < books.company.books_begin {
+            return Err(invalid(
+                FIELD,
+                format!("{typed} is before the books begin; enter a later date"),
+            ));
+        }
+        if out.iter().any(|v| v.date == date) {
+            return Err(invalid(
+                FIELD,
+                format!("{typed} is entered twice; keep one value for a date"),
+            ));
+        }
+        out.push(ClosingValue {
+            date,
+            amount: parse_rupees(FIELD, amount)?,
+        });
+    }
+    Ok(out)
 }
 
 fn build_bill_wise(
