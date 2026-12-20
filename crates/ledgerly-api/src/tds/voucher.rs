@@ -618,12 +618,7 @@ impl Api {
         else {
             return unsupported("TDS without one deductee", "The party is not a deductee.");
         };
-        let pan_furnished = books
-            .masters
-            .ledgers
-            .get(&shape.party)
-            .and_then(|l| l.party.as_ref())
-            .is_some_and(|p| p.pan.is_some());
+        let pan_furnished = party_has_pan(&books, shape.party);
         // The buyer answer is kept per financial year, by its first calendar year.
         let year = FinancialYear::containing(voucher.date).map_err(ledgerly_tds::TdsError::from)?;
         let in_foreign_currency = !voucher.rare.forex.is_empty();

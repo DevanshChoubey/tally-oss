@@ -53,15 +53,13 @@ impl AdvanceTdsCard {
     pub(crate) fn drive(&mut self, worker: &ApiWorker, tds_on: bool) -> bool {
         if tds_on && self.deductees.is_none() && !self.deductees_call.is_pending() {
             self.deductees_call.start(worker, |api| {
-                api.tds_ledger_roles()
-                    .map(|roles| {
-                        roles
-                            .into_iter()
-                            .filter(|(_, role)| matches!(role, TdsLedgerRole::Deductee { .. }))
-                            .map(|(id, _)| id)
-                            .collect()
-                    })
-                    .unwrap_or_default()
+                api.tds_ledger_roles().map_or_default(|roles| {
+                    roles
+                        .into_iter()
+                        .filter(|(_, role)| matches!(role, TdsLedgerRole::Deductee { .. }))
+                        .map(|(id, _)| id)
+                        .collect()
+                })
             });
         }
         match self.deductees_call.poll() {

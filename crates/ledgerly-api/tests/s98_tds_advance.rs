@@ -773,7 +773,7 @@ fn an_advance_a_bill_is_set_against_cannot_be_cancelled_deleted_or_altered() {
     assert!(text.contains("bill 2"), "{text}");
     // A change that leaves the advance as it was (its narration) touches no tax and is taken.
     let mut noted = stored;
-    noted.narration = Some("Advance for the site work".to_owned());
+    noted.narration = "Advance for the site work".into();
     let result = api.execute(Command::AlterVoucher(noted));
     assert!(matches!(result, Ok(Outcome::Value(_))), "{result:?}");
 }
