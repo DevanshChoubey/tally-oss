@@ -481,7 +481,8 @@ fn an_item_gst_column_without_taxability_is_refused_but_hsn_alone_is_saved() {
         SheetKind::StockItems,
         "Items",
         "",
-        &["Item", "", "Unit", "", "", "", "HSN"],
+        // Every field is given: a field left out keeps what was typed, here the Rate column.
+        &["Item", "", "Unit", "", "", "", "HSN", "", "", "", ""],
     );
     screen.start(SheetJob::Save, &app);
     settle(&mut screen, &mut app);

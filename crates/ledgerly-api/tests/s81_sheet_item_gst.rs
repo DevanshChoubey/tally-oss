@@ -268,7 +268,7 @@ Nut,pcs,7318,,,,\n"
     assert_eq!((tap.hsn.clone(), tap.gst_history.len()), (None, 0));
     let nut = item(&b, "Nut");
     assert_eq!(nut.hsn, Some(Hsn::parse("7318").unwrap()));
-    assert!(nut.gst_history.is_empty());
+    assert_eq!(nut.gst_history, [] as [GstHistory; 0]);
 }
 
 #[test]

@@ -1615,7 +1615,7 @@ fn a_partial_credit_note_on_an_sez_supply_with_payment_is_a_cdnr_note_of_that_ty
     assert_eq!(item.taxable, paise(400_000));
     assert_eq!(item.tax, ItemTax::Igst(paise(72_000)));
     assert_eq!(r.b2b.first().unwrap().invoices.len(), 1);
-    assert!(r.cdnur.is_empty());
+    assert_eq!(r.cdnur, [] as [ledgerly_gst_formats::gstr1::CdnurNote; 0]);
     let h = r.hsn.first().unwrap();
     assert_eq!(h.taxable, paise(600_000));
     assert_eq!(h.igst, paise(108_000));
@@ -1670,7 +1670,7 @@ fn a_partial_credit_note_on_an_export_with_payment_is_a_cdnur_note_of_export_typ
     let Outcome::Value(s) = split(&b, january()) else {
         panic!("unexpected Unsupported")
     };
-    assert!(s.b2b.is_empty());
+    assert_eq!(s.b2b, [] as [ledgerly_gst_formats::gstr1::HsnRow; 0]);
     let row = s.b2c.first().unwrap();
     assert_eq!(row.taxable, paise(750_000));
     assert_eq!(row.igst, paise(135_000));
@@ -1704,7 +1704,7 @@ fn a_note_in_a_later_period_than_its_invoice_is_placed_in_its_own_period() {
     let (r, buckets) = build(&zero_rated_books(vec![invoice, note]), &full_pack());
     assert_eq!(buckets.len(), 1);
     assert_eq!(bucket_of(&buckets, 2).bucket, Bucket::Ready, "{buckets:?}");
-    assert!(r.b2b.is_empty());
+    assert_eq!(r.b2b, [] as [ledgerly_gst_formats::gstr1::B2bParty; 0]);
     let n = r.cdnr.first().unwrap().notes.first().unwrap();
     assert_eq!(n.inv_type, B2bInvoiceType::SezWithPayment);
     assert_eq!(n.items.first().unwrap().tax, ItemTax::Igst(paise(72_000)));
@@ -1757,17 +1757,17 @@ fn the_json_writes_the_sez_note_in_cdnr_and_the_export_note_in_cdnur() {
     ]);
     let (r, _) = build(&b, &full_pack());
     let json = gstr1_to_json(&r).unwrap();
-    let cdnr = concat!(
+    let registered = concat!(
         r#""cdnr":[{"ctin":"24AAACB1111C1ZT","nt":[{"ntty":"C","nt_num":"CN-1","#,
         r#""nt_dt":"15-01-2026","val":4720.00,"pos":"24","rchrg":"N","inv_typ":"SEWP","#,
         r#""itms":[{"num":1,"itm_det":{"rt":18,"txval":4000.00,"iamt":720.00}}]}]}]"#,
     );
-    let cdnur = concat!(
+    let export = concat!(
         r#""cdnur":[{"typ":"EXPWOP","ntty":"C","nt_num":"CN-2","nt_dt":"15-01-2026","#,
         r#""val":10000.00,"itms":[{"num":1,"itm_det":{"rt":18,"txval":10000.00,"iamt":0.00}}]}]"#,
     );
-    assert!(json.contains(cdnr), "{json}");
-    assert!(json.contains(cdnur), "{json}");
+    assert!(json.contains(registered), "{json}");
+    assert!(json.contains(export), "{json}");
 }
 
 /// The IGST of a line (these returns carry no other head).
