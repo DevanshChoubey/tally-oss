@@ -1060,7 +1060,11 @@ impl Api {
                 Some(v) => {
                     Some(date_from_text(&v.issued_on).ok_or_else(|| bad(&key, &v.issued_on))?)
                 }
-                None => None,
+                // A withdrawal cut short after the number was marked: the record still stands.
+                None => self
+                    .rcm_record(subject)?
+                    .filter(|(_, issued)| issued.serial.eq_ignore_ascii_case(&entry.serial))
+                    .map(|(_, issued)| issued.issued_on),
             }
         } else {
             self.rcm_record(subject)?

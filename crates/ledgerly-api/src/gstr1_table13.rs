@@ -41,21 +41,43 @@ fn numbers_of(books: &Books, period: Period, base: BaseVoucherKind) -> Vec<Strin
     out
 }
 
+/// How many numbers a sentence lists before it says how many more there are.
+const LISTED: usize = 5;
+
+/// "1 delivery note (DL/0001) is" or "7 debit notes (A, B, C, D, E and 2 more) are".
+fn counted(numbers: &[String], one: &str, many: &str) -> String {
+    let shown: Vec<&str> = numbers.iter().take(LISTED).map(String::as_str).collect();
+    let more = match numbers.len().saturating_sub(LISTED) {
+        0 => String::new(),
+        n => format!(" and {n} more"),
+    };
+    let (kind, verb) = if numbers.len() == 1 {
+        (one, "is")
+    } else {
+        (many, "are")
+    };
+    format!(
+        "{} {kind} ({}{more}) {verb}",
+        numbers.len(),
+        shown.join(", ")
+    )
+}
+
 /// One sentence for each kind of voucher in `period` that Table 13 does not list, or none.
 pub(crate) fn left_out_notes(books: &Books, period: Period) -> Vec<String> {
     let mut notes = Vec::new();
     let delivery = numbers_of(books, period, BaseVoucherKind::DeliveryNote);
     if !delivery.is_empty() {
         notes.push(format!(
-            "Delivery notes {} are not in Table 13, as the books do not say what each was for. Add them on the portal under the right delivery challan row.",
-            delivery.join(", ")
+            "{} not in Table 13, as the books do not say what each was for. Add them on the portal under the right delivery challan row.",
+            counted(&delivery, "delivery note", "delivery notes")
         ));
     }
     let debit = numbers_of(books, period, BaseVoucherKind::DebitNote);
     if !debit.is_empty() {
         notes.push(format!(
-            "Debit notes {} are not in Table 13, as the books keep them as notes to suppliers. If one was issued to a customer, add it on the portal under Debit Note.",
-            debit.join(", ")
+            "{} not in Table 13, as the books keep them as notes to suppliers. If one was issued to a customer, add it on the portal under Debit Note.",
+            counted(&debit, "debit note", "debit notes")
         ));
     }
     notes

@@ -109,6 +109,20 @@ fn debit_notes_are_named_and_not_counted() {
     assert!(note.contains("Debit Note"), "{note}");
 }
 
+// derived: seven notes are counted, the first five numbers are listed and two are left.
+#[test]
+fn a_long_list_of_notes_is_shortened_and_still_counted() {
+    let (_dir, mut api) = company_file();
+    for n in 1..=7_u64 {
+        post_delivery_note(&mut api, n, &format!("DL/000{n}"));
+    }
+    let ret = october_return(&api);
+    assert_eq!(ret.table13_notes.len(), 1);
+    let note = &ret.table13_notes[0];
+    let want = "7 delivery notes (DL/0001, DL/0002, DL/0003, DL/0004, DL/0005 and 2 more) are not";
+    assert!(note.starts_with(want), "{note}");
+}
+
 // derived: nothing records what a delivery note was for (the purpose picked for its e-way bill
 // is never stored), so a note is named whether or not its purpose was ever given, and no
 // challan row (9 to 12) is written for it.

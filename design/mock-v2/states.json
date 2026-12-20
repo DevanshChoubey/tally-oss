@@ -2170,6 +2170,13 @@
    "description": "A sale to a UIN holder is a row of table 4A under its UIN, and its HSN row is in the 12 B2B tab. A credit note to a UIN holder is not worked out."
   },
   {
+   "id": "gst.gstr1-documents",
+   "kind": "happy",
+   "hash": "screen=gst&state=gstr1-documents",
+   "title": "GSTR-1, documents Table 13 leaves out",
+   "description": "Delivery notes and debit notes of the month are not in Table 13, because the books do not say which row each belongs to. The line under the section table names them and says what to add on the portal."
+  },
+  {
    "id": "masters.rcm-service-ledger",
    "kind": "happy",
    "hash": "screen=masters&state=rcm-service-ledger",

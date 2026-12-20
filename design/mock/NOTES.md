@@ -140,3 +140,10 @@ why, and on which day). Derived figures: 4,000.00 x 2.5% = 100.00 and 6,000.00 i
 150.00 of each head, so the two vouchers add up to the purchase's 250.00. The screen computes
 nothing; the figures and refusals are the engine's. Hindi labels are in `hi.toml` (`rcm.*`).
 Screenshots were not captured this round (no run).
+
+## Round s90: GSTR-1 documents issued
+
+Mock state `gst.gstr1-documents`: a line under the section table names the delivery notes and debit
+notes of the period that Table 13 leaves out and says what to add on the portal. It is shown
+whichever row is selected. The words and the count are the API's. Screenshots were not captured
+this round (no run).

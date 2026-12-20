@@ -74,6 +74,24 @@ fn selectable() -> GstScreen {
     s
 }
 
+// provenance: derived from the mock (`gst.gstr1-documents`): a ready table's note is a line under
+// the section table whatever row is selected; the reason of a table that needs correction stays in
+// the side card.
+#[test]
+fn a_ready_tables_note_is_shown_under_the_section_table() {
+    let mut s = selectable();
+    assert_eq!(s.section_notes(), Vec::<String>::new());
+    s.set_sections(vec![
+        with_note("12", ApiBucket::NeedsCorrection, Some("an item has no HSN")),
+        with_note("13", ApiBucket::Ready, Some("add DN/0001 on the portal")),
+        with_note("held", ApiBucket::NotRelevant, Some("one voucher")),
+    ]);
+    assert_eq!(
+        s.section_notes(),
+        vec!["13 HSN summary: add DN/0001 on the portal".to_owned()]
+    );
+}
+
 fn code(s: &GstScreen) -> &'static str {
     s.selected_section().unwrap().code
 }
