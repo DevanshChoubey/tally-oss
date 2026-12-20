@@ -84,8 +84,8 @@ fn post(api: &mut Api, id: u64, number: &str, on: time::Date, mut v: Voucher) {
     ok(api.execute(Command::PostVoucher(v)));
 }
 
-fn through(operator: LedgerId, section: EcommerceSection) -> Option<EcommerceSupply> {
-    Some(EcommerceSupply { operator, section })
+fn through(operator: LedgerId, section: EcommerceSection) -> EcommerceSupply {
+    EcommerceSupply { operator, section }
 }
 
 /// A sale of `amount` paise to `buyer` (place of supply `pos`), of the service when `service`.
@@ -142,7 +142,7 @@ fn three_sales() -> (tempfile::TempDir, Api) {
             27,
             800_000,
             true,
-            through(OPERATOR_A, EcommerceSection::Pays95),
+            Some(through(OPERATOR_A, EcommerceSection::Pays95)),
         ),
     );
     post(
@@ -155,7 +155,7 @@ fn three_sales() -> (tempfile::TempDir, Api) {
             29,
             1_000_000,
             false,
-            through(OPERATOR_B, EcommerceSection::Collects52),
+            Some(through(OPERATOR_B, EcommerceSection::Collects52)),
         ),
     );
     post(
@@ -260,7 +260,7 @@ fn a_return_in_a_later_month_is_netted_and_one_with_no_sale_to_net_is_named() {
     // and 3.1.1(ii) of November are 400,000 - 100,000 = 300,000 with IGST 54,000, and the note is
     // not in 3.1(a), which is nil. October's own 14(b) is 800,000.
     let (_dir, mut api) = file();
-    let via = through(OPERATOR_A, EcommerceSection::Pays95);
+    let via = Some(through(OPERATOR_A, EcommerceSection::Pays95));
     post(
         &mut api,
         1,
@@ -409,7 +409,7 @@ fn a_section_9_5_sale_posts_no_output_tax_and_a_section_52_sale_still_does() {
     // shows the worked tax, 144,000 less 18,000 for the note.
     let (_dir, mut api) = file();
     let nov = date!(2026 - 11 - 05);
-    let pays = through(OPERATOR_A, EcommerceSection::Pays95);
+    let pays = Some(through(OPERATOR_A, EcommerceSection::Pays95));
     post(
         &mut api,
         1,
@@ -427,7 +427,7 @@ fn a_section_9_5_sale_posts_no_output_tax_and_a_section_52_sale_still_does() {
             27,
             800_000,
             true,
-            through(OPERATOR_B, EcommerceSection::Collects52),
+            Some(through(OPERATOR_B, EcommerceSection::Collects52)),
         ),
     );
     post(
