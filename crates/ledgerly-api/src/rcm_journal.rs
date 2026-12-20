@@ -194,10 +194,10 @@ pub enum Head {
     Cess,
 }
 
-const HEADS: [Head; 4] = [Head::Integrated, Head::Central, Head::StateUt, Head::Cess];
+pub(crate) const HEADS: [Head; 4] = [Head::Integrated, Head::Central, Head::StateUt, Head::Cess];
 
 impl Head {
-    fn label(self) -> &'static str {
+    pub(crate) fn label(self) -> &'static str {
         match self {
             Head::Integrated => "IGST",
             Head::Central => "CGST",
@@ -226,7 +226,7 @@ impl Head {
     }
 }
 
-fn get(a: &Gstr3bTaxAmounts, head: Head) -> Paise {
+pub(crate) fn get(a: &Gstr3bTaxAmounts, head: Head) -> Paise {
     match head {
         Head::Integrated => a.integrated,
         Head::Central => a.central,
@@ -320,7 +320,7 @@ fn marked_sum(
 }
 
 /// The ledger a side of a head posts to.
-enum Chosen {
+pub(crate) enum Chosen {
     One(LedgerId),
     Ask(Vec<LedgerId>),
 }
@@ -352,7 +352,11 @@ impl HeadLedgers {
 
 /// The ledger of `head` for one side: the one `given` when it is a ledger of the head, else the
 /// only ledger of the head, else the only one without a rate, else the candidates to choose from.
-fn ledger_of(books: &Books, head: Head, given: Option<LedgerId>) -> Result<Chosen, String> {
+pub(crate) fn ledger_of(
+    books: &Books,
+    head: Head,
+    given: Option<LedgerId>,
+) -> Result<Chosen, String> {
     let of_head: Vec<_> = books
         .masters
         .ledgers
@@ -473,7 +477,7 @@ fn raised_ledgers(books: &Books, month: &str, head: Head) -> Vec<LedgerId> {
     out
 }
 
-fn line(ledger: LedgerId, side: DrCr, amount: Paise) -> LedgerLine {
+pub(crate) fn line(ledger: LedgerId, side: DrCr, amount: Paise) -> LedgerLine {
     LedgerLine {
         rare: LineRare::new(),
         ledger,
@@ -484,7 +488,7 @@ fn line(ledger: LedgerId, side: DrCr, amount: Paise) -> LedgerLine {
 }
 
 /// An unnumbered draft of the first voucher type of `base`, with the mark.
-fn draft_voucher(
+pub(crate) fn draft_voucher(
     books: &Books,
     base: BaseVoucherKind,
     date: Date,

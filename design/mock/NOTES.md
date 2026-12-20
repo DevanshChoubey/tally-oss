@@ -168,3 +168,15 @@ stock item and ledger forms show "Is ineligible for input credit?" (Not set, Yes
 `purchase.input-credit-items`) Alt+I on an item row steps one choice for the purchase ledger the
 items post to, and the line under the table names the ledger. Not offered on sales or notes. Hindi words come from `hi.toml` through `gen-hi.py`. Screenshots were
 not captured this round (no run).
+
+## Round s93: credit reversed and reclaimed by a journal
+
+Mock states `gst.gstr3b-journal-reversal` (January 2026: a 4(B)(2) row of 1,000.00 CGST and 1,000.00
+SGST from a journal, 4(C) 3,500.00 each of 4,500.00) and `gst.gstr3b-journal-reclaim` (February 2026:
+a 4(A)(5) row and a 4(D)(1) row of 400.00 each, 4(C) 5,800.00 each of 5,400.00). The rows appear only
+when the books have such a journal; the screen computes nothing. A reclaim above what was reversed
+and not yet reclaimed is refused when the journal is saved, and the refusal gives the amount left.
+The Alt+J card on the Journal screen that sets the nature, the reason and the amounts is **not
+drawn yet** (no mock state, so no screen); the journal is made by the API. The 4(D) note that said
+4(D)(1) was not worked out now says only that interest under s.50 is not worked out. Screenshots
+were not captured this round (no run).

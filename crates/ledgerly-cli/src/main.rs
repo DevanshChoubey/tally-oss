@@ -1018,6 +1018,15 @@ fn table_4_text(t: &ledgerly_api::ItcTable4) -> Table4Text {
         ("4(B)(1)", t.reversed_permanently),
     ];
     let mut notes = Vec::new();
+    // credit reclaimed by journals is in 4(A)(5) and again in 4(D)(1); journal reversals are in
+    // 4(B)(2) (round s93); no row while there is none
+    if t.reclaimed != ledgerly_api::Gstr3bTaxAmounts::default() {
+        rows.push(("4(A)(5) reclaimed", t.reclaimed));
+        rows.push(("4(D)(1)", t.reclaimed));
+    }
+    if t.reversed_other != ledgerly_api::Gstr3bTaxAmounts::default() {
+        rows.push(("4(B)(2) journal reversal", t.reversed_other));
+    }
     match &t.reversed_rule_37 {
         Outcome::Value(r) => {
             rows.push(("4(B)(2)", *r));
@@ -1137,7 +1146,7 @@ fn gstr3b_text(w: &ledgerly_api::Gstr3bWorking) -> String {
         }
     }
     skipped.push(
-        "# 4(D)(1) and interest under s.50 (table 5.1) are not in this working; reclaimed credit is not placed in 4(A)(5) or 4(D)(1) because Rule 37(2) names no return".to_owned(),
+        "# interest under s.50 (table 5.1) is not in this working; the credit Rule 37(2) lets you reclaim is not placed in 4(A)(5) or 4(D)(1) because that rule names no return, but a reclaim entered by journal is".to_owned(),
     );
     for s in skipped {
         out.push_str(&s);

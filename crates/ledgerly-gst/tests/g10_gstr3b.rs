@@ -1432,6 +1432,8 @@ fn credit_marked_ineligible_is_in_4_a_5_and_reversed_in_4_b_1() {
             all_other: amounts(0, 540_000, 540_000),
             reversed_permanently: amounts(0, 90_000, 90_000),
             net_before_4b2: amounts(0, 450_000, 450_000),
+            reversed_other: Gstr3bTaxAmounts::default(),
+            reclaimed: Gstr3bTaxAmounts::default(),
             ineligible_other: Gstr3bTaxAmounts::default(),
             reversed_rule_37: no_frequency(),
             reclaimable: no_frequency(),

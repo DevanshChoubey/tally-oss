@@ -67,11 +67,15 @@
 //!   period, worked out by [`crate::rule37_period`] when [`build_gstr3b_with_cycle`] is given the filing frequency: para
 //!   4.3 C puts "rule 37 of CGST Rules (non-payment of consideration to supplier within 180
 //!   days)" in 4(B)(2) and lets the credit "be reclaimed in Table 4(A)(5)" and shown in 4(D)(1)
-//!   (read 2026-12-20, gstcouncil.gov.in). When 4(B)(2) cannot be worked out, or for s.16(2)(b)
-//!   and (c) reversals, which the books do not record, 4(C) stays before 4(B)(2)
-//!   ([`ItcTable4::net_before_4b2`]); 4(D)(1) is not worked out, and the credit that may be reclaimed
-//!   is shown apart ([`ItcTable4::reclaimable`]) because Rule 37(2) names no return. Interest
-//!   under s.50 is not worked out. **4(D)(2)** (round s91, [`ItcTable4::ineligible_other`]) holds
+//!   (read 2026-12-20, gstcouncil.gov.in). When the Rule 37 part of 4(B)(2) cannot be worked
+//!   out, 4(C) stays before it ([`ItcTable4::net_before_4b2`]); the credit that Rule 37(2) lets the
+//!   user reclaim is shown apart ([`ItcTable4::reclaimable`]) because that rule names no return.
+//!   **Journal reversals and reclaims** (round s93, [`crate::itc_adjustment`]): a journal marked as
+//!   an input credit adjustment puts its amount in 4(B)(2) ([`ItcTable4::reversed_other`], a
+//!   reversal under s.16(2)(b), s.16(2)(c) or another reason dated in the period) or in 4(A)(5)
+//!   and 4(D)(1) ([`ItcTable4::reclaimed`], a reclaim dated in the period); 4(C) follows from the
+//!   rows. A reclaim above what was reversed and not yet reclaimed makes table 4 `Unsupported`,
+//!   naming the voucher. Interest under s.50 is not worked out. **4(D)(2)** (round s91, [`ItcTable4::ineligible_other`]) holds
 //!   credit not available under s.16(4) or because an intra-State supply was received in another
 //!   State; para 4.3 A leaves it out of 4(A) and para 4.3 F says it "may be reported" in 4(D)(2)
 //!   (read 2026-12-20). A line the user marked with the reason time limit or place of supply
@@ -230,6 +234,7 @@ use crate::compute::{
 };
 use crate::gstr1::{ZeroRatedNote, first_unplaced_note, zero_rated_note_gap};
 use crate::itc::{IneligibleCause, ItcEligibility, itc_eligibility};
+use crate::itc_adjustment::{AdjustmentsInPeriod, adjustments_in_period};
 use crate::itc_conditions::{ReturnCycle, credit_note_time_limit};
 use crate::pack::{RulePack, RuleSet};
 use crate::rcm::{
@@ -409,8 +414,8 @@ pub struct ItcReverseCharge {
 }
 
 /// GSTR-3B table 4 as CBIC Circular 170/02/2022-GST para 4.3 asks it to be filled (see the
-/// module docs). 4(B)(2) is the Rule 37(1) reversal of the return when it can be worked out; 4(D)
-/// is not worked out. 4(C) is [`ItcTable4::net`] when 4(B)(2) is, else
+/// module docs). 4(B)(2) is the Rule 37(1) reversal of the return when it can be worked out, and
+/// the journal reversals of [`ItcTable4::reversed_other`]; 4(D)(1) is [`ItcTable4::reclaimed`]. 4(C) is [`ItcTable4::net`] when 4(B)(2) is, else
 /// [`ItcTable4::net_before_4b2`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ItcTable4 {
@@ -420,9 +425,17 @@ pub struct ItcTable4 {
     pub all_other: Gstr3bTaxAmounts,
     /// 4(B)(1): credit reversed for good, here the s.17(5) credit of 4(A).
     pub reversed_permanently: Gstr3bTaxAmounts,
-    /// 4(A) - 4(B)(1), before any 4(B)(2) reversal. It is 4(C) only when 4(B)(2) is nil; see
-    /// [`ItcTable4::net`].
+    /// 4(A) - 4(B)(1), before the 4(B)(2) Rule 37 reversal, with the journal adjustments of the
+    /// return in it (the reclaim added, the journal reversal taken off: round s93). It is 4(C)
+    /// only when the Rule 37 reversal is nil; see [`ItcTable4::net`].
     pub net_before_4b2: Gstr3bTaxAmounts,
+    /// 4(B)(2) from journals: the input credit reversed under s.16(2)(b), s.16(2)(c) or another
+    /// reason, dated in the period (round s93, [`crate::itc_adjustment`]). Nil when there is none.
+    pub reversed_other: Gstr3bTaxAmounts,
+    /// The input credit reclaimed by journals dated in the period: it is added to 4(A)(5) and
+    /// shown again in 4(D)(1) (round s93). Nil when there is none. It is in
+    /// [`ItcTable4::net_before_4b2`] but not in [`ItcTable4::all_other`].
+    pub reclaimed: Gstr3bTaxAmounts,
     /// 4(D)(2): credit not available because of the s.16(4) time limit or the place of supply
     /// (round s91, Circular 170/02/2022-GST para 4.3 F). It is in no row of 4(A), 4(B) or 4(C).
     pub ineligible_other: Gstr3bTaxAmounts,
@@ -681,7 +694,7 @@ impl CreditSplit {
     }
 }
 
-fn sub_amounts(
+pub(crate) fn sub_amounts(
     total: Gstr3bTaxAmounts,
     less: Gstr3bTaxAmounts,
 ) -> Result<Gstr3bTaxAmounts, GstError> {
@@ -876,11 +889,48 @@ pub fn build_gstr3b_with_cycle(
         let r = rule37_in_period(books, gstin, period, cycle, pack)?;
         t.reversed_rule_37 = r.reversed;
         t.reclaimable = r.reclaimable;
+        let adjusted = adjustments_in_period(books, period)?;
+        working.itc_table_4 = apply_adjustments(working.itc_table_4.clone(), adjusted)?;
     }
     if let Some(portal) = portal {
         working.comparison = Some(compare(&working, portal)?);
     }
     Ok(Outcome::Value(working))
+}
+
+/// Table 4 with the journal adjustments of the period: the reclaim is added to 4(A)(5) (and is
+/// shown again in 4(D)(1)), the reversal is in 4(B)(2); both move 4(C). `Unsupported` when the
+/// adjustments cannot be read or a reclaim is too large, and when the reversal is more than the
+/// credit left in a head (no page read says how the portal treats a negative 4(C)).
+fn apply_adjustments(
+    table: Outcome<ItcTable4>,
+    adjusted: Outcome<AdjustmentsInPeriod>,
+) -> Result<Outcome<ItcTable4>, GstError> {
+    let mut t = match table {
+        Outcome::Value(t) => t,
+        other @ Outcome::Unsupported(_) => return Ok(other),
+    };
+    let sums = match adjusted {
+        Outcome::Value(sums) => sums,
+        Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
+    };
+    if sums == AdjustmentsInPeriod::default() {
+        return Ok(Outcome::Value(t));
+    }
+    t.reversed_other = sums.reversed;
+    t.reclaimed = sums.reclaimed;
+    t.net_before_4b2 = sub_amounts(
+        add_amounts(t.net_before_4b2, sums.reclaimed)?,
+        sums.reversed,
+    )?;
+    if has_negative(t.net_before_4b2) {
+        return Ok(Outcome::unsupported(
+            "GSTR-3B table 4(C)",
+            "the input credit reversed by journals in this return is more than the credit left in a tax head; \
+             how the portal treats a negative net credit was not read",
+        ));
+    }
+    Ok(Outcome::Value(t))
 }
 
 pub(crate) fn check_registration(
@@ -2654,6 +2704,8 @@ fn table_4(
         all_other,
         reversed_permanently,
         net_before_4b2,
+        reversed_other: Gstr3bTaxAmounts::default(),
+        reclaimed: Gstr3bTaxAmounts::default(),
         ineligible_other,
         reversed_rule_37: not_yet(),
         reclaimable: not_yet(),

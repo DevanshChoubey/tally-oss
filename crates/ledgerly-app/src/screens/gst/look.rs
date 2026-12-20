@@ -304,6 +304,7 @@ fn table_4(lines: &mut Vec<Line3b>, w: &Gstr3bWorking) {
                     t.reversed_permanently,
                 ),
             ]);
+            lines.extend(adjustment_rows(t, &row));
             lines.extend(rule_37_rows(t, &row));
             // 4(D)(2) comes after 4(C), and only when the books have such credit
             if t.ineligible_other != Gstr3bTaxAmounts::default() {
@@ -326,9 +327,33 @@ fn table_4(lines: &mut Vec<Line3b>, w: &Gstr3bWorking) {
     }
 }
 
+/// The rows for credit reversed and reclaimed by journals (round s93): 4(B)(2) from the reversals
+/// dated in the period, and the reclaims in 4(A)(5) and again in 4(D)(1). No row while there is
+/// none.
+fn adjustment_rows(
+    t: &ItcTable4,
+    row: &dyn Fn(&'static str, Option<&'static str>, Gstr3bTaxAmounts) -> Line3b,
+) -> Vec<Line3b> {
+    let journals = Some("journals");
+    let mut rows = Vec::new();
+    if t.reclaimed != Gstr3bTaxAmounts::default() {
+        rows.push(row("4(A)(5) Reclaimed credit", journals, t.reclaimed));
+        rows.push(row("4(D)(1) Reclaimed credit", journals, t.reclaimed));
+    }
+    if t.reversed_other != Gstr3bTaxAmounts::default() {
+        rows.push(row(
+            "4(B)(2) Reversed: not received, supplier unpaid or other",
+            journals,
+            t.reversed_other,
+        ));
+    }
+    rows
+}
+
 /// The rows after 4(B)(1): the Rule 37 reversal 4(B)(2) and 4(C) after it when the engine worked
-/// them out, else 4(C) before 4(B)(2) (round s73). The reclaim is a note under the table, not a
-/// row: it is information, in neither 4(A)(5) nor 4(D)(1).
+/// them out, else 4(C) before 4(B)(2) (round s73). The Rule 37 reclaim is a note under the table,
+/// not a row: Rule 37(2) names no return. A reclaim entered by journal is in
+/// [`adjustment_rows`].
 fn rule_37_rows(
     t: &ItcTable4,
     row: &dyn Fn(&'static str, Option<&'static str>, Gstr3bTaxAmounts) -> Line3b,

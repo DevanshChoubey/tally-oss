@@ -1946,6 +1946,20 @@
    "description": "A purchase line marked as past the s.16(4) time limit (KP/2290, 1,00,000.00 + CGST 9,000.00 + SGST 9,000.00) is not in 4(A) and not reversed in 4(B)(1): its tax is the 4(D)(2) row, after 4(C). The same row holds a purchase of an intra-State supply received in another State. The row appears only when the books have such credit. The screen computes nothing: the figures are the engine's."
   },
   {
+   "id": "gst.gstr3b-journal-reversal",
+   "kind": "happy",
+   "hash": "screen=gst&state=gstr3b-journal-reversal",
+   "title": "GSTR-3B, January 2026, credit reversed by a journal",
+   "description": "A journal entered as a reversal of input credit (the supplier has not paid the tax, CGST Act s.16(2)(c)), dated in the month: 1,000.00 CGST and 1,000.00 SGST. It is a 4(B)(2) row, and 4(C) follows from the rows (5,000.00 less 1,000.00 of 5,000.00 per head). The screen computes nothing: the figures are the engine's."
+  },
+  {
+   "id": "gst.gstr3b-journal-reclaim",
+   "kind": "happy",
+   "hash": "screen=gst&state=gstr3b-journal-reclaim",
+   "title": "GSTR-3B, February 2026, credit reclaimed by a journal",
+   "description": "A journal entered as a reclaim, dated in February, of 400.00 CGST and 400.00 SGST of the credit reversed in January: it is a 4(A)(5) row and a 4(D)(1) row, and 4(C) follows from the rows. A reclaim above what was reversed and not yet reclaimed is refused when the journal is saved, with the amount left."
+  },
+  {
    "id": "gst.gstr3b-rule37",
    "kind": "happy",
    "hash": "screen=gst&state=gstr3b-rule37",

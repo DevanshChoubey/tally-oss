@@ -59,7 +59,6 @@
 //! is not read.
 
 use ledgerly_core::{Gstin, Outcome, Paise, Period};
-use ledgerly_gst::gstr3b::ItcTable4;
 use ledgerly_gst::recon2b::{ImsAction, ReconState};
 use ledgerly_gst::setoff::{
     PaymentInputs, Rule86bStatus, SetOff, credit_after_reversal, credit_with_opening,
@@ -176,13 +175,22 @@ fn credit_for_set_off(
     opening: Option<Gstr3bTaxAmounts>,
 ) -> Result<Outcome<Gstr3bTaxAmounts>, ApiError> {
     let credit = credit_with_opening(credit, opening)?;
-    Ok(match &working.itc_table_4 {
-        Outcome::Value(ItcTable4 {
-            reversed_rule_37: Outcome::Value(r),
-            ..
-        }) => credit_after_reversal(credit, *r)?,
-        Outcome::Value(_) | Outcome::Unsupported(_) => Outcome::Value(credit),
-    })
+    let table = match &working.itc_table_4 {
+        Outcome::Value(table) => table,
+        Outcome::Unsupported(_) => return Ok(Outcome::Value(credit)),
+    };
+    // Credit reclaimed by journals in the return adds to the credit; journal reversals and the
+    // Rule 37 reversal (when it is worked out) take it off (round s93).
+    let credit = add_amounts(credit, table.reclaimed)?;
+    let rule_37 = match &table.reversed_rule_37 {
+        Outcome::Value(r) => Some(*r),
+        Outcome::Unsupported(_) => None,
+    };
+    let off = add_amounts(table.reversed_other, rule_37.unwrap_or_default())?;
+    if rule_37.is_none() && off == Gstr3bTaxAmounts::default() {
+        return Ok(Outcome::Value(credit));
+    }
+    Ok(credit_after_reversal(credit, off)?)
 }
 
 fn exceeds(accepted: Gstr3bTaxAmounts, books: Gstr3bTaxAmounts) -> bool {

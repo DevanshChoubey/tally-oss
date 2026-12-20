@@ -860,6 +860,7 @@ fn table_4_figures(w: &Gstr3bWorking, rows: &mut Vec<FigureRow>, notes: &mut Vec
                 "Table 4(B)(1) reversed: s.17(5), rules 38, 42 and 43",
                 all(t.reversed_permanently),
             );
+            adjustment_figures(t, rows);
             rule_37_figures(t, rows, notes);
             if t.ineligible_other != Gstr3bTaxAmounts::default() {
                 tax_heads(
@@ -875,7 +876,24 @@ fn table_4_figures(w: &Gstr3bWorking, rows: &mut Vec<FigureRow>, notes: &mut Vec
             notes.push(format!("Table 4 not worked out: {} ({})", u.what, u.reason));
         }
     }
-    notes.push("Table 4(D)(1) and interest under s.50 (table 5.1) are not worked out.".to_owned());
+    notes.push("Interest under s.50 (table 5.1) is not worked out.".to_owned());
+}
+
+/// The credit reversed and reclaimed by journals (round s93): 4(B)(2), and the reclaim in 4(A)(5)
+/// and again in 4(D)(1). No row while there is none.
+fn adjustment_figures(t: &ItcTable4, rows: &mut Vec<FigureRow>) {
+    let all = |t: Gstr3bTaxAmounts| [t.integrated, t.central, t.state_ut, t.cess];
+    if t.reclaimed != Gstr3bTaxAmounts::default() {
+        tax_heads(rows, "Table 4(A)(5) reclaimed credit", all(t.reclaimed));
+        tax_heads(rows, "Table 4(D)(1) reclaimed credit", all(t.reclaimed));
+    }
+    if t.reversed_other != Gstr3bTaxAmounts::default() {
+        tax_heads(
+            rows,
+            "Table 4(B)(2) reversed: not received, supplier unpaid or other",
+            all(t.reversed_other),
+        );
+    }
 }
 
 /// Tables 4(B)(2) and 4(C) with the notes about them (round s73): the Rule 37 reversal when the
@@ -917,7 +935,7 @@ fn rule_37_figures(t: &ItcTable4, rows: &mut Vec<FigureRow>, notes: &mut Vec<Str
             ));
         }
     }
-    let rule = "Reclaimed credit goes in 4(A)(5) and 4(D)(1); Rule 37(2) names no return, so it is never added to either here.";
+    let rule = "Rule 37(2) names no return for the reclaim, so it is added to neither 4(A)(5) nor 4(D)(1) here; a reclaim entered by journal is.";
     match &t.reclaimable {
         Outcome::Value(r) if *r == Gstr3bTaxAmounts::default() => {}
         Outcome::Value(r) => notes.push(format!(

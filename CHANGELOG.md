@@ -9,6 +9,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Input credit reversed and reclaimed by a journal, in GSTR-3B 4(B)(2), 4(A)(5) and 4(D)(1)**
+  (round s93, not built or tested locally): a journal marked as a reversal (credit held back
+  because the goods were not received, the supplier has not paid the tax, or another reason) puts
+  its tax-ledger amounts in 4(B)(2) of the return its date falls in; a journal marked as a reclaim
+  puts them in 4(A)(5) and again in 4(D)(1); 4(C) follows from the rows. A reclaim above what was
+  reversed and not yet reclaimed, per tax head up to its date, is refused when the journal is
+  saved, with the amount left; if the books still hold one (an import, an altered or deleted
+  reversal) the return is not worked out and names the journal. The 180-day rule is not a reason:
+  its reversals are worked out from the unpaid bills and an entered one would count twice. The
+  payment of tax uses the credit after these journals. The GSTR-3B screen, figures sheet and
+  command line show the rows only when there is such a journal; the notes no longer say 4(D)(1)
+  is not worked out. Mock states `gst.gstr3b-journal-reversal` and `gst.gstr3b-journal-reclaim`;
+  Hindi in `hi.toml` and `hi.js`. The Journal screen's own card for entering the nature, reason
+  and amounts is not built: the API (`itc_adjustment_draft`) makes the journal.
+
 - **Mark a purchase line ineligible for input credit, with its reason** (round s92, not built or
   tested locally): on a purchase, Alt+I steps the input credit choice (as the masters say,
   eligible, ineligible, ineligible for the time limit, ineligible for the place of supply): of

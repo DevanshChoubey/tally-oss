@@ -342,6 +342,8 @@ fn table_4c_after_the_reversal_is_4a_less_4b1_less_4b2() {
         all_other: igst(1_000_000),
         reversed_permanently: igst(100_000),
         net_before_4b2: igst(900_000),
+        reversed_other: Gstr3bTaxAmounts::default(),
+        reclaimed: Gstr3bTaxAmounts::default(),
         ineligible_other: Gstr3bTaxAmounts::default(),
         reversed_rule_37: Outcome::Value(igst(300_000)),
         reclaimable: Outcome::Value(Gstr3bTaxAmounts::default()),

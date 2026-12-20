@@ -548,11 +548,35 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   s.16(4) and place-of-supply credit in 4D.2). A purchase charged CGST and SGST whose place of supply
   is not the State of the company's registration is put in 4(D)(2) without a mark. A debit note on
   such a purchase, and a reverse-charge purchase with such a mark, make the working `Unsupported`,
-  naming the voucher. **Still NOT BUILT:** a reversal under s.16(2)(b)/(c) in 4(B)(2) and its
-  reclaim in 4(A)(5) and 4(D)(1): the product records them as journal adjustments with a nature
-  (non-payment, re-claim of reversal), which needs a stored adjustment with its date, the purchase
-  and an amount per head, and a check that a reclaim never passes what was reversed; no such record
-  exists in the books yet. The reason is set on an invoice line only (no master or company reason).
+  naming the voucher. **Round s93, not built or tested locally:** a reversal under s.16(2)(b)/(c) (or
+  another reason) and its reclaim are a Journal marked in its extra fields (`gst.itc_adjustment` =
+  `reversal` or `reclaim`, with `gst.itc_adjustment_reason`); the amount per head is its lines on
+  the tax ledgers (a reversal credits them, a reclaim debits them), and the voucher date decides
+  the return. A reversal is in 4(B)(2) (`ItcTable4::reversed_other`), a reclaim in 4(A)(5) and again
+  in 4(D)(1) (`ItcTable4::reclaimed`); 4(C) follows, and the payment of tax uses the credit after
+  them. Sources read 2026-12-20: CBIC Circular 170/02/2022-GST para 4.3 C and D
+  (gstcouncil.gov.in); the product's help "GSTR-3B report" (help.tallysolutions.com/gstr-3b-report/)
+  for the natures "Reversal of Input Tax Credit" (details: none, non-payment to the supplier under
+  Rule 37(2), ISD credit note, others) and "Increase of Input Tax Credit" (details: re-claim of
+  reversal on account of buyer payment, others) and for 4(D)(1) being disclosure only; its page on
+  GST adjustments (help.tallysolutions.com/tally-prime/gst-adjustment-transactions/india-gst-adjustments-tally/)
+  for the journal and "included in the return for the period". Those pages name no purchase to tie
+  an entry to, so a running balance per head is kept (reversals up to a date less reclaims up to it);
+  a reclaim above it is refused when saved, with the amount left, and a reclaim that the books hold
+  above it (after an import, or an altered or deleted reversal) makes table 4 `Unsupported`, naming
+  the voucher. **Not built:** (1) the Alt+J-style card on the Journal screen for the nature, reason
+  and amounts (no mock state for it; the API `itc_adjustment_draft` builds the journal); (2) the
+  reason "non-payment to the supplier, Rule 37(2)" is deliberately not offered: Rule 37 reversals
+  are worked out from the unpaid bills and the help does not say how an entered one is kept from
+  counting twice, so a Rule 37 reclaim cannot be entered either (it stays the information line);
+  (3) which side of the tax ledgers the product's journal posts is not settled by the pages read
+  (one page lists the debit and credit sides for a reversal in the opposite order to another), so
+  the credit-for-reversal, debit-for-reclaim rule here is ours; (4) the effective date a product
+  voucher may carry apart from its date is not modelled, the voucher date decides; (5) import of a
+  journal carrying such an adjustment: no public sample showing the tags was read, so an imported
+  journal is a plain journal and is not seen; (6) a reclaim against a Rule 37 reversal, ISD credit
+  notes and interest under s.50 are not worked out; (7) the portal's treatment of a negative 4(C)
+  was not read, so a reversal above the credit of the return makes table 4 `Unsupported`. The reason is set on an invoice line only (no master or company reason).
   **Round s92, not built or tested locally:** the purchase screen sets the mark and the reason:
   Alt+I on a particular of an accounting invoice steps masters, eligible, ineligible (blocked),
   time limit, place of supply (the product's help page for ineligible credit,

@@ -400,6 +400,13 @@ impl Api {
             Cache::Blocked(unsupported) => return Ok(Outcome::Unsupported(unsupported.clone())),
             Cache::Stale => return Err(ApiError::Stale),
         };
+        if let Command::PostVoucher(v) | Command::AlterVoucher(v) = &cmd
+            && v.rare
+                .extra
+                .contains_key(ledgerly_gst::itc_adjustment::ITC_ADJUSTMENT_KEY)
+        {
+            crate::itc_adjustment::refuse_over_reclaim(books, v)?;
+        }
         let removed = match self.matched_voucher_guard(&cmd, books)? {
             Outcome::Value(removed) => removed,
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),

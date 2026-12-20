@@ -49,6 +49,7 @@ mod gstr3b_payment;
 mod gstr9;
 mod home;
 mod invoice_forex;
+mod itc_adjustment;
 mod itc_draft;
 pub mod lan;
 mod maintenance;
@@ -155,6 +156,9 @@ pub use ledgerly_gst::composition::{
     Cmp08Amounts, Cmp08Layout, Cmp08Outward, Cmp08Working, CompositionCategory,
 };
 pub use ledgerly_gst::gstr9::{Gstr9Amounts, Gstr9Working, Table4Row, Table5Row, Table17Row};
+pub use ledgerly_gst::itc_adjustment::{
+    AdjustmentKind, AdjustmentReason, ITC_ADJUSTMENT_KEY, ITC_ADJUSTMENT_REASON_KEY,
+};
 pub use ledgerly_gst::itc_conditions::{
     ReavailedCredit, ReturnCycle, Rule37Reavail, UnpaidReversal,
 };
