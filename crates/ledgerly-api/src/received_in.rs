@@ -39,6 +39,24 @@ impl Api {
         v: &ledgerly_model::Voucher,
         received: LedgerId,
     ) -> Result<Outcome<InvoiceGst>, ApiError> {
+        self.invoice_gst_received_in_picked(
+            v,
+            received,
+            &crate::tax_pick::TaxLedgerPicks::default(),
+        )
+    }
+
+    /// [`Api::invoice_gst_received_in`] with the tax ledger of each head given, as
+    /// [`Api::invoice_gst_picked`] takes them (round s77).
+    ///
+    /// # Errors
+    /// As [`Api::voucher_gst`].
+    pub fn invoice_gst_received_in_picked(
+        &self,
+        v: &ledgerly_model::Voucher,
+        received: LedgerId,
+        picks: &crate::tax_pick::TaxLedgerPicks,
+    ) -> Result<Outcome<InvoiceGst>, ApiError> {
         let books = match self.cached_books()? {
             Outcome::Value(books) => books,
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
@@ -46,7 +64,7 @@ impl Api {
         if let Some(why) = refusal(books, v, received) {
             return Ok(Outcome::unsupported(WHAT, why));
         }
-        Ok(match self.invoice_gst_with_bills(v, &[])? {
+        Ok(match self.invoice_gst_picked(v, &[], picks)? {
             Outcome::Value(gst) if !gst.forex.is_empty() => Outcome::unsupported(WHAT, FOREX),
             Outcome::Value(mut gst) => {
                 gst.ledger_lines = moved(gst.ledger_lines, v.party, received);

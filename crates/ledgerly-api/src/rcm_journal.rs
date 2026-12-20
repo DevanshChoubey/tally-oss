@@ -57,7 +57,22 @@
 //!   rather than guessed.
 //! * More already raised for the month than the books now owe (a purchase was altered after): the
 //!   journal raised cannot be reduced here.
-//! * A head with no single tax ledger to post to (none, several, or several with a rate).
+//! * A head with no tax ledger to post to, and a ledger given for a head that is not a ledger of
+//!   that head.
+//!
+//! # Several ledgers for a head (round s77)
+//!
+//! Many companies keep an input and an output ledger for each head. The page says "Under By
+//! (Debit), select the tax ledgers" and "Under To (Credit), select the tax ledgers", so the user
+//! selects the ledgers; the books never guess input or output from a name. With one ledger of a
+//! head (or one without a rate among several) both sides use it as before. With several, the
+//! answer carries [`RcmJournal::ask`], the question for each side of each head with the
+//! candidates, and no draft; [`Api::rcm_journal_with`] takes the ledger of the debit side (input
+//! credit) and of the credit side (the liability) of each head. The payment debits the liability
+//! ledgers: those the marked journals of the month credited, or the ones given to
+//! [`Api::rcm_payment_draft_with`]. The month's figures ([`RcmPosition`], "already raised") add
+//! the credit lines of the marked journals and the debit lines of the marked payments over every
+//! tax ledger of a head, so they are the same whichever ledgers the two sides use.
 //!
 //! Raising the month again offers only the difference of the month's liability over what the
 //! marked journals already credit (the page raises the tax of "that month"; it does not say what
@@ -77,6 +92,7 @@ use ledgerly_model::{
 
 use crate::error::ApiError;
 use crate::facade::Api;
+use crate::tax_pick::TaxLedgerCandidate;
 
 /// The extra field a stat-adjustment journal carries: the return month it raises tax for, as
 /// `YYYY-MM`.
@@ -99,8 +115,55 @@ pub struct RcmJournal {
     pub to_raise: Gstr3bTaxAmounts,
     /// What the marked payments of the month already paid.
     pub paid: Gstr3bTaxAmounts,
-    /// The journal that raises `to_raise`, `None` when that is nothing.
+    /// The journal that raises `to_raise`, `None` when that is nothing, or when a ledger must be
+    /// chosen first ([`RcmJournal::ask`]).
     pub draft: Option<Voucher>,
+    /// The sides of heads that several tax ledgers fit and no ledger was given for; empty when
+    /// every one is decided. The journal is drafted when it is.
+    pub ask: Vec<RcmLedgerQuestion>,
+}
+
+/// The tax ledger chosen for each head on one side of the journal or payment; `None` leaves the
+/// head to the books' rule (the only ledger of the head, or the only one without a rate).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct HeadLedgers {
+    /// The IGST ledger.
+    pub integrated: Option<LedgerId>,
+    /// The CGST ledger.
+    pub central: Option<LedgerId>,
+    /// The SGST or UTGST ledger.
+    pub state_ut: Option<LedgerId>,
+    /// The cess ledger.
+    pub cess: Option<LedgerId>,
+}
+
+/// The ledgers of the two sides of the liability journal.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct RcmLedgers {
+    /// The debit side, "Under By": the input tax credit.
+    pub debit: HeadLedgers,
+    /// The credit side, "Under To": the liability.
+    pub credit: HeadLedgers,
+}
+
+/// Which side of the journal a question is about.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RcmSide {
+    /// The debit side: the input tax credit.
+    Debit,
+    /// The credit side: the liability.
+    Credit,
+}
+
+/// One side of one head with several tax ledgers to choose from.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RcmLedgerQuestion {
+    /// The head as the screen words it: `IGST`, `CGST`, `SGST or UTGST` or `cess`.
+    pub head: String,
+    /// The side the ledger is for.
+    pub side: RcmSide,
+    /// The ledgers of the head, in the order of their ids.
+    pub candidates: Vec<TaxLedgerCandidate>,
 }
 
 /// What the books hold of the reverse-charge tax of a return month, from the marked journals and
@@ -250,8 +313,26 @@ fn marked_sum(
     Ok(sum)
 }
 
-/// The one tax ledger of a head: the only ledger of its kind, else the only one without a rate.
-fn ledger_of(books: &Books, head: Head) -> Result<LedgerId, String> {
+/// The ledger a side of a head posts to.
+enum Chosen {
+    One(LedgerId),
+    Ask(Vec<LedgerId>),
+}
+
+impl HeadLedgers {
+    fn of(&self, head: Head) -> Option<LedgerId> {
+        match head {
+            Head::Integrated => self.integrated,
+            Head::Central => self.central,
+            Head::StateUt => self.state_ut,
+            Head::Cess => self.cess,
+        }
+    }
+}
+
+/// The ledger of `head` for one side: the one `given` when it is a ledger of the head, else the
+/// only ledger of the head, else the only one without a rate, else the candidates to choose from.
+fn ledger_of(books: &Books, head: Head, given: Option<LedgerId>) -> Result<Chosen, String> {
     let of_head: Vec<_> = books
         .masters
         .ledgers
@@ -259,22 +340,116 @@ fn ledger_of(books: &Books, head: Head) -> Result<LedgerId, String> {
         .filter_map(|l| l.tax.map(|t| (l.id, t)))
         .filter(|(_, t)| head.kinds().contains(&t.kind))
         .collect();
+    if let Some(id) = given {
+        return if of_head.iter().any(|(l, _)| *l == id) {
+            Ok(Chosen::One(id))
+        } else {
+            let name = books
+                .masters
+                .ledgers
+                .get(&id)
+                .map_or_else(|| format!("ledger {}", id.0), |l| l.name.clone());
+            Err(format!(
+                "'{name}' is not a {} tax ledger, so it cannot take the {} of the reverse-charge tax",
+                head.label(),
+                head.label()
+            ))
+        };
+    }
     let unrated: Vec<_> = of_head
         .iter()
         .copied()
         .filter(|(_, t)| t.rate_percent.is_none())
         .collect();
     match (of_head.as_slice(), unrated.as_slice()) {
-        ([(id, _)], _) | (_, [(id, _)]) => Ok(*id),
+        ([(id, _)], _) | (_, [(id, _)]) => Ok(Chosen::One(*id)),
         ([], _) => Err(format!(
             "the company has no {} tax ledger to post the tax to",
             head.label()
         )),
-        ([_, ..], _) => Err(format!(
-            "the company has several {} tax ledgers and the books cannot tell which one the reverse-charge tax goes to",
-            head.label()
-        )),
+        ([_, ..], _) => Ok(Chosen::Ask(of_head.iter().map(|(id, _)| *id).collect())),
     }
+}
+
+/// Where each head's tax goes: a debit and a credit ledger and the amount, or the questions.
+enum Plan {
+    Ready(Vec<(LedgerId, LedgerId, Paise)>),
+    Ask(Vec<RcmLedgerQuestion>),
+}
+
+/// The ledgers of each head with an amount on both sides, or the questions, or the refusal for
+/// the first head that has no ledger.
+fn plan(books: &Books, amounts: &Gstr3bTaxAmounts, given: &RcmLedgers) -> Result<Plan, String> {
+    let mut ready = Vec::new();
+    let mut ask = Vec::new();
+    for head in HEADS {
+        let amount = get(amounts, head);
+        if amount.is_zero() {
+            continue;
+        }
+        let debit = ledger_of(books, head, given.debit.of(head))?;
+        let credit = ledger_of(books, head, given.credit.of(head))?;
+        for (side, chosen) in [(RcmSide::Debit, &debit), (RcmSide::Credit, &credit)] {
+            if let Chosen::Ask(ids) = chosen {
+                ask.push(RcmLedgerQuestion {
+                    head: head.label().to_owned(),
+                    side,
+                    candidates: candidates(books, ids),
+                });
+            }
+        }
+        if let (Chosen::One(d), Chosen::One(c)) = (debit, credit) {
+            ready.push((d, c, amount));
+        }
+    }
+    Ok(if ask.is_empty() {
+        Plan::Ready(ready)
+    } else {
+        Plan::Ask(ask)
+    })
+}
+
+fn candidates(books: &Books, ids: &[LedgerId]) -> Vec<TaxLedgerCandidate> {
+    ids.iter()
+        .filter_map(|id| {
+            let l = books.masters.ledgers.get(id)?;
+            Some(TaxLedgerCandidate {
+                id: *id,
+                name: l.name.clone(),
+                rate_percent: l.tax.and_then(|t| t.rate_percent),
+            })
+        })
+        .collect()
+}
+
+/// The ledgers the marked journals of `month` credit for `head`, in the order of their ids.
+fn raised_ledgers(books: &Books, month: &str, head: Head) -> Vec<LedgerId> {
+    let mut out: Vec<LedgerId> = Vec::new();
+    for v in books.vouchers.values() {
+        let marked = v
+            .rare
+            .extra
+            .as_map()
+            .get(RCM_ADJUSTMENT_KEY)
+            .is_some_and(|m| m == month);
+        if !marked || !counted(v.status) {
+            continue;
+        }
+        for line in v.ledger_lines.iter().filter(|l| l.amount.side == DrCr::Cr) {
+            let of_head = books
+                .masters
+                .ledgers
+                .get(&line.ledger)
+                .and_then(|l| l.tax)
+                .and_then(|t| Head::of_kind(t.kind))
+                .is_some_and(|h| h == head);
+            if of_head && !out.contains(&line.ledger) {
+                out.push(line.ledger);
+            }
+        }
+    }
+    out.sort();
+    out
 }
 
 fn line(ledger: LedgerId, side: DrCr, amount: Paise) -> LedgerLine {
@@ -334,18 +509,6 @@ fn draft_voucher(
     })
 }
 
-/// The tax ledger of each head with an amount, or the refusal for the first head without one.
-fn ledgers_of(books: &Books, amounts: &Gstr3bTaxAmounts) -> Result<Vec<(LedgerId, Paise)>, String> {
-    let mut out = Vec::new();
-    for head in HEADS {
-        let amount = get(amounts, head);
-        if !amount.is_zero() {
-            out.push((ledger_of(books, head)?, amount));
-        }
-    }
-    Ok(out)
-}
-
 impl Api {
     /// The reverse-charge liability of the return month `month` of `year` in the books: the tax of
     /// GSTR-3B table 3.1(d), what marked journals already raise, and the draft journal for the
@@ -359,6 +522,24 @@ impl Api {
         gstin: &Gstin,
         year: i32,
         month: Month,
+    ) -> Result<Outcome<RcmJournal>, ApiError> {
+        self.rcm_journal_with(gstin, year, month, &RcmLedgers::default())
+    }
+
+    /// [`Api::rcm_journal`] with the tax ledger of each head given for the debit side (input
+    /// credit) and the credit side (the liability) (round s77). A head with no ledger given and
+    /// several to choose from comes back in [`RcmJournal::ask`] with no draft. A ledger given
+    /// must be a tax ledger of the head; the books cannot check a rate, since the month's tax may
+    /// span several.
+    ///
+    /// # Errors
+    /// As [`Api::rcm_journal`].
+    pub fn rcm_journal_with(
+        &self,
+        gstin: &Gstin,
+        year: i32,
+        month: Month,
+        ledgers: &RcmLedgers,
     ) -> Result<Outcome<RcmJournal>, ApiError> {
         let period = month_period(year, month)?;
         let working = match self.gstr3b(gstin, period)? {
@@ -391,7 +572,7 @@ impl Api {
             Outcome::Value(b) => b,
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
         };
-        position(books, period, year, month, liability)
+        position(books, (period, year, month), liability, ledgers)
     }
 
     /// The tax raised, paid and still due for the return month, read from the marked journals and
@@ -434,6 +615,23 @@ impl Api {
         bank: LedgerId,
         on: Date,
     ) -> Result<Outcome<Option<Voucher>>, ApiError> {
+        self.rcm_payment_draft_with(year, month, bank, on, &HeadLedgers::default())
+    }
+
+    /// [`Api::rcm_payment_draft`] with the liability ledger of each head given (round s77). A
+    /// head with none given is debited on the ledger the marked journals of the month credited;
+    /// when they credited several for a head the answer is `Unsupported` and asks for a choice.
+    ///
+    /// # Errors
+    /// As [`Api::rcm_payment_draft`].
+    pub fn rcm_payment_draft_with(
+        &self,
+        year: i32,
+        month: Month,
+        bank: LedgerId,
+        on: Date,
+        liability: &HeadLedgers,
+    ) -> Result<Outcome<Option<Voucher>>, ApiError> {
         let books = match self.cached_books()? {
             Outcome::Value(b) => b,
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
@@ -462,7 +660,7 @@ impl Api {
         if is_zero(&due) {
             return Ok(Outcome::Value(None));
         }
-        let heads = match ledgers_of(books, &due) {
+        let heads = match liability_ledgers(books, &key, &due, liability) {
             Ok(h) => h,
             Err(reason) => {
                 return Ok(Outcome::unsupported(
@@ -491,13 +689,57 @@ impl Api {
     }
 }
 
+/// The ledger each head of a payment is debited on, with its amount: the one given, else the one
+/// ledger the month's marked journals credited, else the refusal asking for a choice.
+fn liability_ledgers(
+    books: &Books,
+    month: &str,
+    due: &Gstr3bTaxAmounts,
+    given: &HeadLedgers,
+) -> Result<Vec<(LedgerId, Paise)>, String> {
+    let mut out = Vec::new();
+    for head in HEADS {
+        let amount = get(due, head);
+        if amount.is_zero() {
+            continue;
+        }
+        if given.of(head).is_some() {
+            match ledger_of(books, head, given.of(head))? {
+                Chosen::One(id) => out.push((id, amount)),
+                Chosen::Ask(_) => {
+                    return Err(format!(
+                        "choose the {} ledger the payment debits",
+                        head.label()
+                    ));
+                }
+            }
+            continue;
+        }
+        match raised_ledgers(books, month, head).as_slice() {
+            [only] => out.push((*only, amount)),
+            [] => {
+                return Err(format!(
+                    "no marked journal of {month} credits a {} ledger; choose the ledger the payment debits",
+                    head.label()
+                ));
+            }
+            [_, _, ..] => {
+                return Err(format!(
+                    "the journals of {month} credit several {} ledgers; choose the ledger the payment debits",
+                    head.label()
+                ));
+            }
+        }
+    }
+    Ok(out)
+}
+
 /// The month's position and, when something is left to raise, its journal.
 fn position(
     books: &Books,
-    period: Period,
-    year: i32,
-    month: Month,
+    (period, year, month): (Period, i32, Month),
     liability: Gstr3bTaxAmounts,
+    given: &RcmLedgers,
 ) -> Result<Outcome<RcmJournal>, ApiError> {
     let key = month_key(year, month);
     let raised = marked_sum(books, RCM_ADJUSTMENT_KEY, &key, DrCr::Cr)?;
@@ -521,19 +763,25 @@ fn position(
         to_raise,
         paid,
         draft: None,
+        ask: Vec::new(),
     };
     if is_zero(&to_raise) {
         return Ok(Outcome::Value(out));
     }
-    let heads = match ledgers_of(books, &to_raise) {
-        Ok(h) => h,
+    let heads = match plan(books, &to_raise, given) {
+        Ok(Plan::Ready(h)) => h,
+        Ok(Plan::Ask(ask)) => {
+            out.ask = ask;
+            return Ok(Outcome::Value(out));
+        }
         Err(reason) => return Ok(Outcome::unsupported("reverse-charge tax journal", reason)),
     };
     let mut lines = Vec::new();
-    for side in [DrCr::Dr, DrCr::Cr] {
-        for (ledger, amount) in &heads {
-            lines.push(line(*ledger, side, *amount));
-        }
+    for (debit, _, amount) in &heads {
+        lines.push(line(*debit, DrCr::Dr, *amount));
+    }
+    for (_, credit, amount) in &heads {
+        lines.push(line(*credit, DrCr::Cr, *amount));
     }
     let narration =
         format!("Reverse-charge tax of {key}: increase in tax liability and input tax credit");
