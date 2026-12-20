@@ -166,12 +166,16 @@ fn monthly_columns_and_the_balance_sheet_use_one_stock_figure() {
     );
     // derived: on 31 May cash is 110,000 and stock 45,000, so assets are 155,000; liabilities are
     // capital 50,000 and the profit 60,000 + 45,000 = 105,000.
-    let sheet = params(
-        ReportKind::BalanceSheet,
-        date!(2026 - 04 - 01),
-        date!(2026 - 05 - 31),
-        ColumnSpec::Single,
-    );
+    // Detailed: the condensed sheet folds the closing stock into Current Assets.
+    let sheet = ReportParams {
+        detail: Detail::Detailed,
+        ..params(
+            ReportKind::BalanceSheet,
+            date!(2026 - 04 - 01),
+            date!(2026 - 05 - 31),
+            ColumnSpec::Single,
+        )
+    };
     let report = ok(api.report(&sheet));
     assert_eq!(
         report.totals,

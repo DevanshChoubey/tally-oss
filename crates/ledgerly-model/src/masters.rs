@@ -77,6 +77,11 @@ impl Masters {
 
 /// A full copy of one master, as stored in audit events.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[allow(
+    clippy::large_enum_variant,
+    reason = "a snapshot lives only while its event is committed or replayed; the books hold the \
+              masters themselves, so the size of the ledger variant costs nothing there"
+)]
 pub enum MasterSnapshot {
     /// A group.
     Group(Group),
