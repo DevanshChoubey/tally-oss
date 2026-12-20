@@ -4570,3 +4570,5 @@ name = "हिन्दी"
 "lit.valuation_fifo" = "FIFO"  # unsourced
 "lit.valuation_last_purchase_cost" = "अंतिम खरीद लागत"  # unsourced
 "lit.valuation_standard_cost" = "मानक लागत"  # unsourced
+"s108.lit.group_company" = "समूह कंपनी"  # unsourced
+"s108.lit.group_unreadable" = "यह फ़ाइल समूह कंपनी के रूप में नहीं पढ़ी जा सकी।"  # unsourced
