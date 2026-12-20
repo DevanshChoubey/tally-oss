@@ -3,6 +3,7 @@
 
 pub mod bills;
 pub mod currency;
+pub mod day_order;
 mod error;
 pub mod forex_vouchers;
 pub mod locks;

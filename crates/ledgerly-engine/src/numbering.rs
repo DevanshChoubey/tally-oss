@@ -76,7 +76,11 @@ fn period_key_at(
 }
 
 /// The counter inside `number` when it has the shape `prefix` digits `suffix`.
-fn counter_of(number: &str, prefix: &str, suffix: &str) -> Result<Option<u64>, EngineError> {
+pub(crate) fn counter_of(
+    number: &str,
+    prefix: &str,
+    suffix: &str,
+) -> Result<Option<u64>, EngineError> {
     let Some(rest) = number.strip_prefix(prefix) else {
         return Ok(None);
     };

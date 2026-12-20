@@ -243,7 +243,9 @@ fn collect<'a>(
             amount: amount_of(voucher, base)?,
         });
     }
-    entries.sort_by_key(|e| (e.voucher.date, e.voucher.id));
+    // One order for every list of vouchers: by date, then by the counter inside a type (round s103).
+    let order = ledgerly_engine::day_order::DayOrder::of(books);
+    entries.sort_by_key(|e| order.key(e.voucher.date, e.voucher.id));
     Ok(Collected::Entries(entries))
 }
 
