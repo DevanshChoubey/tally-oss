@@ -523,6 +523,7 @@ fn the_note_with_the_mark_taken_off_is_a_purchase_return_in_both_returns() {
 #[test]
 fn the_input_credit_working_ignores_the_note() {
     let (_dir, mut api) = company_file();
+    s23_fixture::classify_purchases(&mut api);
     post_sale(&mut api, 1, "INV/0001", SUPPLIER, (29, 1_000_000));
     let mut bought = Voucher {
         reference: Some("INV/0001".into()),
