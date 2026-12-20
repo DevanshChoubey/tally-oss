@@ -474,7 +474,12 @@ impl VoucherEntryScreen {
             }
             (built, _) => built,
         };
-        Ok(match (out, &self.stat_mark) {
+        // The mark belongs to a journal: the type may have been switched after Fill the lines.
+        let mark = self
+            .stat_mark
+            .as_ref()
+            .filter(|_| self.draft.kind == super::kind::EntryKind::Journal);
+        Ok(match (out, mark) {
             (Outcome::Value(mut v), Some((key, value))) => {
                 v.rare.extra.insert(key.clone(), value.clone());
                 Outcome::Value(v)

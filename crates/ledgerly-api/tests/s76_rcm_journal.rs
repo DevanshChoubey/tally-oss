@@ -22,6 +22,7 @@
 
 use ledgerly_api::{Api, Command, RCM_ADJUSTMENT_KEY, RCM_PAYMENT_KEY};
 use ledgerly_core::{DrCr, LedgerId, Month, Paise, Period};
+use ledgerly_gst::gstr3b::Gstr3bTaxAmounts;
 use ledgerly_model::{Ledger, ReservedGroup, TaxDetails, TaxLedgerKind, VoucherStatus};
 use time::macros::date;
 
@@ -85,7 +86,7 @@ fn the_draft_for_two_marked_purchases_credits_and_debits_the_same_tax_ledgers() 
     assert_eq!(j.liability.central, Paise::new(55_000));
     assert_eq!(j.liability.state_ut, Paise::new(55_000));
     assert_eq!(j.liability.integrated, Paise::ZERO);
-    assert_eq!(j.raised, Default::default());
+    assert_eq!(j.raised, Gstr3bTaxAmounts::default());
     assert_eq!(j.to_raise, j.liability);
     let draft = j.draft.unwrap();
     assert_eq!(draft.date, date!(2026 - 10 - 31));
@@ -121,7 +122,7 @@ fn the_posted_journal_leaves_gstr_3b_as_it_was_and_a_second_raise_offers_nothing
     assert_eq!(before, after);
     let again = ok(api.rcm_journal(&gstin(), 2026, Month::October));
     assert_eq!(again.raised, again.liability);
-    assert_eq!(again.to_raise, Default::default());
+    assert_eq!(again.to_raise, Gstr3bTaxAmounts::default());
     assert_eq!(again.draft, None);
 }
 
@@ -226,6 +227,6 @@ fn an_unmarked_journal_on_the_tax_ledgers_raises_nothing() {
     assert_eq!(plain_journal.rare.extra.as_map().len(), 0);
     let _ = ok(api.execute(Command::PostVoucher(plain_journal)));
     let j = ok(api.rcm_journal(&gstin(), 2026, Month::October));
-    assert_eq!(j.raised, Default::default());
+    assert_eq!(j.raised, Gstr3bTaxAmounts::default());
     assert_eq!(j.to_raise, j.liability);
 }
