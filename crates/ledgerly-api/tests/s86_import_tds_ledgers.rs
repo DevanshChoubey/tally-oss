@@ -60,7 +60,8 @@ fn company() -> Company {
 fn ok<T: Debug>(out: Result<Outcome<T>, ApiError>) -> T {
     match out {
         Ok(Outcome::Value(v)) => v,
-        other => panic!("expected a value, got {other:?}"),
+        Ok(other @ Outcome::Unsupported(_)) => panic!("expected a value, got {other:?}"),
+        Err(e) => panic!("expected a value, got {e}"),
     }
 }
 

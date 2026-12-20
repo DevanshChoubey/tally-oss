@@ -54,7 +54,7 @@ mod state;
 pub(crate) mod tds_card;
 
 pub(crate) use alter::forex_text;
-pub use alter::{BankDateChoice, alterable, carries_tax_at_source, merged};
+pub use alter::{BankDateChoice, DraftSource, alterable, carries_tax_at_source, merged};
 pub use amount::{AmountError, eval_amount};
 pub use cost::CostDraft;
 pub(crate) use create::check_new_ledger;

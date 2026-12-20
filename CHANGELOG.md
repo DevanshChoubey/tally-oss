@@ -17,6 +17,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   are not imported (no page read shows the values of their tags, a party's deduct flag or a
   nature of goods tag): a note names the ledger and what to set, and the live pull now also asks
   for `TDSRateName` and `IsTDSApplicable` to name them (spellings pending a captured file).
+  A voucher with a line typed or imported on a TDS or TCS ledger that has no TDS or TCS details
+  opens for alteration with the line as an ordinary one; it was refused, pointing back to the
+  day book it was opened from.
 - **Notes with exempt, nil-rated or non-GST lines, and months below zero: sources read, still
   refused** (round s85): the GST portal help pages (read 2026-12-20) do not say that Table 8 or
   GSTR-3B table 5 is net of credit or debit notes, and the negative-liability pages depend on
