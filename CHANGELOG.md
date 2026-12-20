@@ -9,6 +9,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **The stock summary refuses only the items it cannot value** (round s96, not built or tested
+  locally): an item with a stock journal it cannot value, a receipt note tracking number, no standard
+  cost or a purchase return whose value is not settled keeps its quantities and says why its value,
+  rate and consumption are missing; every total that includes it says it is not shown, and the other
+  items show as usual. The balance sheet and profit and loss still need every item and name the item
+  and the entry. Returns now try opening stock, take one pool reading under average cost, work with
+  thousands of purchases, and refuse a place that holds the quantity but not the amount. Mock state
+  `stock-summary.item-refused`.
+- **The stock summary screen draws a refused item in the mock's words** (round s96, not built or
+  tested locally): "Not shown" in its value cells and after the total's label ("Not shown: no value
+  for <items>"), with an amber note over the table giving the engine's reason for each item, beside
+  the provisional note when both apply. The words are in the English and Hindi catalogues.
+- **Item debit notes, cancelled and post-dated item vouchers no longer make every figure refuse**
+  (round s96, not built or tested locally): a debit note with items (a purchase return) sends the
+  goods back and takes their quantity out of stock; a debit note line with an amount and no quantity
+  moves no goods. A cancelled voucher kept with item lines has no quantity and no value. A post-dated
+  item voucher counts in stock from its date, as it does in the accounts. The closing value of an item
+  that has a debit note with items is shown when the two readings of a return agree to the paisa (an
+  issue at the costing method's cost, or taken off the purchase it came from: one price, standard
+  cost, or nothing left) and refused otherwise, naming the item and the note and how far apart the
+  readings are, because no page read says how a return is valued. A debit note line with an amount
+  and no quantity comes off the first purchase under average cost (standard cost is unchanged; FIFO
+  and last purchase cost are refused). GSTR-3B, the trial balance and the ledgers no longer refuse. A physical
+  count above the book quantity, one on the same date as another movement, and a post-dated count
+  are still refused.
 - **Rule 42: the reversal of shared input credit, for a month and for the year** (round s95, not
   built or tested locally): Alt+R on GSTR-3B opens a report with each step per tax head (T, T1 to
   T4, C1, C2, E, F, D1, D2, C3) and the amount to reverse, T1 + T2 + D1 + D2 (T3 is already in

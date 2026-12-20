@@ -65,7 +65,7 @@ pub fn godown_summary(
             reason: "the godown summary engine only runs the godown summary".to_owned(),
         });
     }
-    let collected = match collect(books, params, valuations, Detail::Detailed)? {
+    let collected = match collect(books, params, valuations, &[], Detail::Detailed)? {
         Outcome::Value(c) => c,
         Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
     };

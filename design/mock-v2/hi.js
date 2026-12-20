@@ -1164,6 +1164,7 @@ window.HI={
 "Auto Column": "स्वतः कॉलम",
 "Back one level, never loses a saved voucher": "एक स्तर पीछे; सहेजा हुआ वाउचर कभी नहीं खोता",
 "balance not shown": "शेष नहीं दिखाया गया",
+"Not shown": "नहीं दिखाया",
 "Bank rule": "बैंक नियम",
 "Bank suggestion, accepted": "बैंक सुझाव, स्वीकृत",
 "Batch": "बैच",

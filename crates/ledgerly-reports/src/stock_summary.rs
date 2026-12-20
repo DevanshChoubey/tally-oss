@@ -37,6 +37,14 @@
 //! * A valuation whose quantity differs from the quantity computed here gives an `Unsupported`
 //!   value, not a number.
 //!
+//! # Items with no value (round s96)
+//!
+//! [`stock_summary_by_item`] takes, besides the valuations, the items that cannot be valued with
+//! the reason for each. Such an item keeps its quantities; its opening or closing value, its rate
+//! and its consumption hold the reason as `Unsupported`, and a total that includes one of those
+//! cells is `Unsupported` too (its text names the item). A filter by item that leaves the item out
+//! gives a total without it, which says nothing about it because the filter is in the report.
+//!
 //! # Godowns, provisional values, totals
 //!
 //! Stock is valued per item across godowns (spec 6.4). A godown row shows its own quantities and
@@ -111,13 +119,47 @@ pub fn stock_summary(
     params: &ReportParams,
     valuations: &Outcome<Vec<StockValuation>>,
 ) -> Result<Outcome<Report>, ReportError> {
+    stock_summary_by_item(books, params, valuations, &[])
+}
+
+/// The start of the `what` of every `Unsupported` cell of a stock summary: a value, a rate or a
+/// total the engine does not show. The screen recognises a refused stock figure by it
+/// (`ledgerly_api::STOCK_UNSHOWN`) and never by the words of the reason. A refusal of the whole
+/// report is an `Outcome::Unsupported`, not a cell, so it is not covered.
+pub const UNSHOWN: &str = "stock summary: ";
+
+/// An item whose value cannot be given at one date (round s96).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RefusedValuation {
+    /// The item.
+    pub item: StockItemId,
+    /// The date of the value: the period end, or the day before the period starts.
+    pub as_of: Date,
+    /// Why there is no value; it names the entry that is the cause.
+    pub why: Unsupported,
+}
+
+/// [`stock_summary`] where some items have no value: each item in `refused` keeps its quantities
+/// and has no value, rate or consumption, with the reason in those cells, and every total that
+/// includes one of those cells is `Unsupported` and says so. The other items and the totals
+/// that do not include the item (a filter by item leaves it out) are shown as usual.
+///
+/// # Errors
+/// As [`stock_summary`]; also [`ReportError::Invalid`] when an item is both valued and refused
+/// for one date, or refused for a date other than the period end or the day before its start.
+pub fn stock_summary_by_item(
+    books: &Books,
+    params: &ReportParams,
+    valuations: &Outcome<Vec<StockValuation>>,
+    refused: &[RefusedValuation],
+) -> Result<Outcome<Report>, ReportError> {
     if params.kind != ReportKind::StockSummary {
         return Err(ReportError::Invalid {
             field: "kind".to_owned(),
             reason: "the stock summary engine only runs the stock summary".to_owned(),
         });
     }
-    let collected = match collect(books, params, valuations, params.detail)? {
+    let collected = match collect(books, params, valuations, refused, params.detail)? {
         Outcome::Value(c) => c,
         Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
     };
@@ -160,6 +202,7 @@ fn collect(
     books: &Books,
     params: &ReportParams,
     valuations: &Outcome<Vec<StockValuation>>,
+    refused: &[RefusedValuation],
     detail: Detail,
 ) -> Result<Outcome<Collected>, ReportError> {
     if let Some(unsupported) = unsupported_params(params) {
@@ -176,7 +219,7 @@ fn collect(
         });
     }
     let day_before = from.previous_day().ok_or(PeriodError::OutOfRange)?;
-    let table = match valuation_table(books, valuations, day_before, params.period.to())? {
+    let table = match valuation_table(books, valuations, refused, day_before, params.period.to())? {
         Outcome::Value(table) => table,
         Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
     };
@@ -257,17 +300,25 @@ struct Table<'a> {
     books: &'a Books,
     opening: BTreeMap<StockItemId, &'a StockValuation>,
     closing: BTreeMap<StockItemId, &'a StockValuation>,
+    /// The items with no value at the day before the period starts, and why.
+    no_opening: BTreeMap<StockItemId, &'a Unsupported>,
+    /// The items with no value at the period end, and why.
+    no_closing: BTreeMap<StockItemId, &'a Unsupported>,
 }
 
 impl Table<'_> {
     fn has(&self, item: StockItemId) -> bool {
-        self.opening.contains_key(&item) || self.closing.contains_key(&item)
+        self.opening.contains_key(&item)
+            || self.closing.contains_key(&item)
+            || self.no_opening.contains_key(&item)
+            || self.no_closing.contains_key(&item)
     }
 }
 
 fn valuation_table<'a>(
     books: &'a Books,
     input: &'a Outcome<Vec<StockValuation>>,
+    refused: &'a [RefusedValuation],
     day_before: Date,
     to: Date,
 ) -> Result<Outcome<Table<'a>>, ReportError> {
@@ -284,7 +335,10 @@ fn valuation_table<'a>(
         books,
         opening: BTreeMap::new(),
         closing: BTreeMap::new(),
+        no_opening: BTreeMap::new(),
+        no_closing: BTreeMap::new(),
     };
+    add_refused(&mut table, refused, day_before, to)?;
     for v in valuations {
         if !books.masters.stock_items.contains_key(&v.item) {
             return Err(ReportError::NotFound {
@@ -311,7 +365,51 @@ fn valuation_table<'a>(
             });
         }
     }
+    for v in valuations {
+        let clash = (table.no_opening.contains_key(&v.item) && v.as_of == day_before)
+            || (table.no_closing.contains_key(&v.item) && v.as_of == to);
+        if clash {
+            return Err(ReportError::Invalid {
+                field: "valuations".to_owned(),
+                reason: format!(
+                    "item {} is both valued and refused for {}",
+                    v.item.0, v.as_of
+                ),
+            });
+        }
+    }
     Ok(Outcome::Value(table))
+}
+
+/// Records the items with no value, by date.
+fn add_refused<'a>(
+    table: &mut Table<'a>,
+    refused: &'a [RefusedValuation],
+    day_before: Date,
+    to: Date,
+) -> Result<(), ReportError> {
+    for r in refused {
+        if !table.books.masters.stock_items.contains_key(&r.item) {
+            return Err(ReportError::NotFound {
+                what: format!("stock item {} named by a refused valuation", r.item.0),
+            });
+        }
+        let slot = if r.as_of == to {
+            &mut table.no_closing
+        } else if r.as_of == day_before {
+            &mut table.no_opening
+        } else {
+            return Err(ReportError::Invalid {
+                field: "valuations".to_owned(),
+                reason: format!(
+                    "the refusal for item {} is dated {} but the report needs {day_before} (opening) or {to} (closing)",
+                    r.item.0, r.as_of
+                ),
+            });
+        };
+        slot.insert(r.item, &r.why);
+    }
+    Ok(())
 }
 
 /// Quantities of one item in one godown.

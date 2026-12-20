@@ -801,6 +801,58 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   it, or with a period that has no turnover, it stays `Unsupported`. No report calls Rule 42 yet,
   as before. Test (seen failing, `s59-seen-failing/gst-rule42-proviso.txt`):
   `s23_itc_conditions.rs::rule_42_with_no_turnover_takes_e_and_f_of_the_last_period_with_turnover`.
+- **BUILT (round s96, not built or tested locally)** a debit note with items takes the returned
+  quantity out of stock (outward at the note's own amount); a debit note line with no quantity moves
+  no goods; a cancelled voucher kept with items has no movement; a post-dated item voucher moves stock
+  from its date. Pages read 2026-12-20: help.tallysolutions.com/tally/purchase-returns-tally/ and
+  /tally-prime/purchase-process/purchase-returns-tally/ (data entry only, nothing on stock),
+  /stock-items-faq/ and /tally-prime/inventory/stock-valuation-faq/ (a debit note with a blank
+  quantity is adjusted against the first purchase; no word on a note with quantity),
+  /costing-methods/ and /costing-method (silent on returns), /tally/day-book-tally/ (a cancelled
+  voucher is kept, number intact; silent on stock), /accounting-and-inventory/accounting-entry-tally/
+  (a post-dated voucher does not affect the regular books until its date; silent on stock),
+  /physical-stock/ (silent on the value of an excess), /tally-prime/sales-process/sales-return-tally/
+  (a sales return increases stock by the returned quantity; silent on its value).
+- **BUILT, PARTLY REFUSED** (round s96) the closing value of an item with a debit note with items:
+  `ledgerly_stock::returns` works it out two ways (A: the return is an issue at the method's cost;
+  B: the quantity and the note's amount come off the purchase it came from, every earlier purchase
+  that could have held it, and the opening stock, being tried; average cost has one pool, so one
+  reading; up to 2,500 readings; a place that holds the quantity but not the amount refuses the
+  item; nothing left in stock, and standard cost, need no reading) and shows the value only when
+  all agree to the paisa; else
+  the item is refused naming the note and the difference. A debit note line with no quantity comes
+  off the first purchase under average cost (Stock Items FAQ, read 2026-12-20: "the value will get
+  adjusted with first purchase", "Calculation is based on the inward value"); standard cost is
+  unchanged; FIFO and last purchase cost are refused because no page says which layer changes.
+  The balance sheet and profit and loss need every item and name the item and the note.
+- **BUILT (round s96, not built or tested locally)** the stock summary refuses only the items it
+  cannot value: `stock_summary_by_item` takes the items with no value and why (a stock journal, a
+  tracking number, a negative or missing standard cost, a return that cannot be valued), keeps their
+  quantities, puts the reason in their value, rate and consumption cells, and makes every total that
+  includes them `Unsupported` naming the item; a filter by item that leaves them out gives a total
+  without them. The godown and batch summaries still need every item. Mock state
+  `stock-summary.item-refused`; the screen, the export and the command line show the engine's cells
+  as they come. Hindi words for the new state are not added.
+- **BUILT (round s96, not built or tested locally)** the stock summary screen shows a refused item
+  as the mock does: "Not shown" in its cost and value cells (recognised by the engine's marker,
+  `ledgerly_api::STOCK_UNSHOWN`, the start of the `what` of every refused cell, never by the words
+  of the reason), "Not shown: no value for <items>" after the total's label (the first item and a
+  count when the names are long), and an amber note over the table with one sentence per item, the
+  engine's reason; when some items are provisional and others refused, both notes show. The screen
+  reader's name for the line, the CSV, the XLSX and the printed report keep the engine's full words
+  (the print wraps a cell over lines). The balance sheet, profit and loss, godown and batch
+  summaries show a whole-report refusal as the wrapped red note with the item and the entry, and
+  the command line prints it whole. The words are in the English and Hindi catalogues.
+- **NOT BUILT** (round s96) FIFO and last purchase cost with several returns: the readings of where
+  each return came from multiply, and past 2,500 combinations of purchases (two returns over about
+  50 purchases) the item is refused. FIFO with one return values every place it could have come
+  from in full. The godown and batch summaries still refuse as a whole when any item cannot be
+  valued; only the stock summary refuses item by item.
+- **NOT VERIFIED** (round s96) a credit note with items (a sales return) is valued as an inward at
+  the note's amount; the sales-return page gives the quantity but not the value, so that value
+  rests on an earlier choice and is the same open question. The two-way check was not applied to it:
+  an ordinary sales return at the sale price would then refuse books that show a value today. A physical count above the book quantity,
+  or on the date of another movement, stays refused: the Physical Stock page is silent on both.
 - **BUILT (round s95, not built or tested locally)** the Rule 42 report and entry:
   `ledgerly_gst::rule42_report` (month and year), the screen (Alt+R on GSTR-3B, Y for the year, E to
   type the credit used for one purpose), `export rule42` on the command line, and three Journal

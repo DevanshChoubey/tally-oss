@@ -364,6 +364,10 @@ fn drawn_cell_text(heading: &str, cell: &ViewCell) -> String {
         ViewCell::Text(text) if fixed_words(text).is_some() => {
             fixed_words(text).unwrap_or_default()
         }
+        // A stock figure the engine does not show: its reason is the report's note (round s96).
+        ViewCell::Unsupported(_) if super::stock_words::is_unshown(cell) => {
+            super::stock_words::cell_words()
+        }
         // A budget column the engine does not show: its reason is the report's note.
         ViewCell::Unsupported(_) if super::analysis_words::budget_unshown(cell).is_some() => {
             super::analysis_words::budget_unshown(cell).unwrap_or_default()
@@ -585,7 +589,7 @@ pub(super) fn draw(
                 if !report.totals.is_empty() {
                     let (rect, _) =
                         ui.allocate_exact_size(vec2(width, T_TOTAL_HEIGHT), Sense::hover());
-                    paint_total(ui, rect, &cols, &report.columns, &report.totals);
+                    paint_total(ui, rect, &cols, report);
                 }
             });
     };
@@ -1163,7 +1167,8 @@ fn line_name(row: &ViewRow) -> String {
 }
 
 /// The total line: semibold, with the rule above and the double rule below.
-fn paint_total(ui: &Ui, rect: Rect, cols: &Columns, headings: &[String], totals: &[ViewCell]) {
+fn paint_total(ui: &Ui, rect: Rect, cols: &Columns, report: &ViewReport) {
+    let (headings, totals) = (report.columns.as_slice(), report.totals.as_slice());
     let t = tokens(ui);
     table::paint_total_rules(ui, rect);
     let font = bold_font(ui, TEXT_BODY);
@@ -1196,6 +1201,9 @@ fn paint_total(ui: &Ui, rect: Rect, cols: &Columns, headings: &[String], totals:
         label_end: 0.0,
         particulars: None,
     };
+    if totals.iter().any(super::stock_words::is_unshown) {
+        paint_unshown_total(ui, cols.label(rect), &label, &font, report);
+    }
     for (i, cell) in totals.iter().enumerate() {
         if let Some((cell_rect, place)) = cols.cell(rect, i) {
             let text = drawn_cell_text(headings.get(i).map_or("", String::as_str), cell);
@@ -1205,6 +1213,39 @@ fn paint_total(ui: &Ui, rect: Rect, cols: &Columns, headings: &[String], totals:
             }
         }
     }
+}
+
+/// The words of a total that would include an item without a value, in the label column after
+/// the label and its tag: the figure's own cell is too narrow to name the items.
+fn paint_unshown_total(
+    ui: &Ui,
+    label_rect: Rect,
+    label: &str,
+    font: &egui::FontId,
+    report: &ViewReport,
+) {
+    let t = tokens(ui);
+    let width = |text: &str, font: egui::FontId| {
+        ui.painter()
+            .layout_no_wrap(text.to_owned(), font, t.text)
+            .size()
+            .x
+    };
+    let tag = width(
+        &crate::i18n::lit("engine"),
+        egui::FontId::proportional(crate::theme::TEXT_META - 2.0),
+    );
+    let left = table::CELL_PAD_X + width(label, font.clone()) + 8.0 + tag + 12.0 + 12.0;
+    let text = super::stock_words::total_words(&super::stock_words::refused_names(report));
+    table::paint_cell_text(
+        ui,
+        label_rect,
+        3.0,
+        &text,
+        font.clone(),
+        t.bad,
+        CellPlace::Left(left),
+    );
 }
 
 #[cfg(test)]
@@ -1445,6 +1486,73 @@ mod provisional_marks {
         assert!(drawn.iter().all(|t| !t.contains("below zero")), "{drawn:?}");
         assert!(drawn.iter().any(|t| t == "13,90,759.00"), "{drawn:?}");
         assert_eq!(drawn.iter().filter(|t| *t == "Provisional").count(), 1);
+    }
+
+    const RETURN_REASON: &str = "debit note DN/0007 returns goods at a rate other than their cost: 6,61,440.00 or 6,56,440.00, 5,000.00 apart";
+
+    fn refused_cell(what: &str) -> ViewCell {
+        ViewCell::Unsupported(ledgerly_core::Unsupported {
+            what: what.to_owned(),
+            reason: RETURN_REASON.to_owned(),
+        })
+    }
+
+    fn refused_report() -> ViewReport {
+        report(
+            &["HSN", "Quantity", "Unit", "Cost Dr", "Value Dr"],
+            vec![line(
+                "Drip lateral",
+                vec![
+                    ViewCell::Text("none".to_owned()),
+                    ViewCell::Empty,
+                    ViewCell::Text("nos".to_owned()),
+                    refused_cell("stock summary: closing rate of Drip lateral"),
+                    refused_cell("stock summary: closing value of Drip lateral"),
+                ],
+            )],
+            vec![
+                ViewCell::Empty,
+                ViewCell::Empty,
+                ViewCell::Empty,
+                ViewCell::Empty,
+                refused_cell("stock summary: total"),
+            ],
+        )
+    }
+
+    #[test]
+    fn a_refused_stock_figure_and_the_total_that_includes_it_draw_not_shown_never_the_reason() {
+        // provenance: derived from design/mock-v2/index.html `stock-summary.item-refused`: the
+        // item's cost and value cells read "Not shown", the total reads "Not shown: no value for
+        // <item>", and the reason is the note's, not the cell's (a cell is too narrow for it).
+        let drawn = drawn_texts(&refused_report());
+        assert_eq!(
+            drawn.iter().filter(|t| t.as_str() == "Not shown").count(),
+            3,
+            "{drawn:?}"
+        );
+        assert!(
+            drawn
+                .iter()
+                .any(|t| t.starts_with("Not shown: no value for")),
+            "{drawn:?}"
+        );
+        assert!(
+            drawn
+                .iter()
+                .all(|t| !t.contains("Unsupported") && !t.contains("DN/0007")),
+            "{drawn:?}"
+        );
+    }
+
+    #[test]
+    fn the_screen_readers_name_for_a_refused_line_carries_the_full_reason() {
+        // provenance: derived (round s96): the reader has no narrow cell, so it hears each cell
+        // as the engine wrote it, the reason with it.
+        let r = refused_report();
+        let name = line_name(r.rows.first().unwrap());
+        assert!(name.contains("Drip lateral"), "{name}");
+        assert!(name.contains(RETURN_REASON), "{name}");
     }
 }
 

@@ -40,9 +40,22 @@
 //!   quantity in a physical stock voucher cannot be a negative value"). A count sharing item and
 //!   godown with any other movement on the same date is refused, because the page does not say
 //!   which is applied first. An optional physical-stock voucher gives no movement.
+//! - Debit note (round s96): a debit note with items sends the goods back to the supplier, an
+//!   outward of the returned quantity. The purchase-return pages (<https://help.tallysolutions.com/tally/purchase-returns-tally/>
+//!   and <https://help.tallysolutions.com/tally-prime/purchase-process/purchase-returns-tally/>,
+//!   read 2026-12-20) say only "Enter the Name of Item and specify the Quantity and Rate"; the
+//!   Stock Items FAQ (<https://help.tallysolutions.com/stock-items-faq/>, read 2026-12-20) lists
+//!   debit notes among what the net available stock depends on. No page says how a return is
+//!   valued, the closing value of an item with a debit note is shown only when the two readings
+//!   agree (`ledgerly_stock::returns`, used by `valuations_at` in the API), and quantities are
+//!   carried. A debit note line with no quantity
+//!   (a price cut) moves no goods.
+//! - A cancelled voucher has no movement. A post-dated voucher's movements count from its date
+//!   (the accounting-entry page, <https://help.tallysolutions.com/accounting-and-inventory/accounting-entry-tally/>,
+//!   read 2026-12-20: it "will not affect the regular books until its voucher date becomes
+//!   effective"; silent on stock, so stock follows the books of accounts).
 //! - Typed `StoreError::Unsupported` (the voucher is valid input whose effect is not handled): a
-//!   debit note with items; a stock journal line with no Source or Destination side; a non-stock kind with items; a post-dated voucher with inventory lines; a cancelled
-//!   voucher with inventory lines; a physical count above the book quantity or below zero; a
+//!   stock journal line with no Source or Destination side; a non-stock kind with items; a post-dated physical count; a physical count above the book quantity or below zero; a
 //!   physical count that shares a key with another movement on the same date.
 //! - `StoreError::Encoding` (stored data does not fit the model): an unknown item, godown, batch,
 //!   unit or voucher type; a batch of another item (round s25); allocation quantities or amounts that do not add up to the line; a unit
@@ -65,7 +78,8 @@ use crate::{SqliteStore, StoreError};
 /// Carried stock movements of the company (actual and optional), limited to movements dated
 /// inside `period` when given, sorted by `(date, voucher)`.
 ///
-/// `load_books(period)?.stock_moves` is the subset with status [`VoucherStatus::Regular`].
+/// `load_books(period)?.stock_moves` is the subset with status [`VoucherStatus::Regular`] or
+/// [`VoucherStatus::PostDated`].
 ///
 /// # Errors
 /// [`StoreError`] on a read failure; [`StoreError::Unsupported`] for a voucher whose stock effect is
@@ -168,9 +182,7 @@ fn effect_of(kind: BaseVoucherKind) -> Effect {
         BaseVoucherKind::SalesOrder | BaseVoucherKind::PurchaseOrder => Effect::NoMovement,
         BaseVoucherKind::PhysicalStock => Effect::Physical,
         BaseVoucherKind::Memorandum | BaseVoucherKind::ReversingJournal => Effect::Outside,
-        BaseVoucherKind::DebitNote => Effect::Unsupported(
-            "a debit note with items: its stock effect (purchase return or price adjustment) is not documented",
-        ),
+        BaseVoucherKind::DebitNote => Effect::Moves(Direction::Out),
         BaseVoucherKind::StockJournal => Effect::BySide,
         BaseVoucherKind::Contra
         | BaseVoucherKind::Payment
@@ -235,16 +247,12 @@ fn project(masters: &Masters, voucher: &Voucher) -> Result<Plan, Reject> {
         return Ok(Plan::Nothing);
     }
     match voucher.status {
-        VoucherStatus::Cancelled => {
-            return Err(Reject::Unsupported(
-                "the stock effect of a cancelled voucher is not documented".to_owned(),
-            ));
-        }
-        VoucherStatus::PostDated => {
-            return Err(Reject::Unsupported(
-                "the stock effect of a post-dated voucher is not documented".to_owned(),
-            ));
-        }
+        // A cancelled voucher is kept with its number and has no quantity and no value (the
+        // Day Book page, https://help.tallysolutions.com/tally/day-book-tally/, read 2026-12-20:
+        // the entry is "assigned in your books to the canceled voucher list" with "the original
+        // voucher number intact"; the page is silent on stock, so this follows the books of
+        // accounts, where a cancelled voucher has no amounts).
+        VoucherStatus::Cancelled => return Ok(Plan::Nothing),
         VoucherStatus::Optional => {
             // Carried only when its direction is known; never an error, and never actual stock.
             return match effect {
@@ -267,11 +275,15 @@ fn project(masters: &Masters, voucher: &Voucher) -> Result<Plan, Reject> {
                 | Effect::Unsupported(_) => Ok(Plan::Nothing),
             };
         }
-        VoucherStatus::Regular => {}
+        VoucherStatus::Regular | VoucherStatus::PostDated => {}
     }
     match effect {
         Effect::Moves(direction) => Ok(Plan::Moves(moves_of(masters, voucher, |_| Ok(direction))?)),
         Effect::BySide => Ok(Plan::Moves(moves_of(masters, voucher, side_direction)?)),
+        Effect::Physical if voucher.status == VoucherStatus::PostDated => Err(Reject::Unsupported(
+            "a post-dated physical stock voucher: no page says how a count dated later is applied"
+                .to_owned(),
+        )),
         Effect::Physical => Ok(Plan::Count(count_of(masters, voucher)?)),
         Effect::NoMovement | Effect::Outside => Ok(Plan::Nothing),
         Effect::Unsupported(reason) => Err(Reject::Unsupported(reason.to_owned())),
@@ -303,6 +315,10 @@ fn moves_of(
     for (index, line) in voucher.inventory_lines.iter().enumerate() {
         // An invoice line against a tracking number: its goods move with the note (round s25).
         if kind.is_some_and(|k| !line.moves_stock(k)) {
+            continue;
+        }
+        // A debit note line with no quantity is a price cut: it moves no goods.
+        if matches!(kind, Some(BaseVoucherKind::DebitNote)) && line.qty.0.is_zero() {
             continue;
         }
         let direction = direction_of(line)?;
@@ -404,7 +420,7 @@ fn apply_counts(
     // Only regular movements change the book quantity. `carried` is sorted by date.
     let regular: Vec<&StockMove> = carried
         .iter()
-        .filter(|m| m.status == VoucherStatus::Regular)
+        .filter(|m| counts_in_books(m.status))
         .collect();
     let mut next = 0_usize;
     let mut shortages = Vec::new();
@@ -466,6 +482,15 @@ fn apply_counts(
         }
     }
     Ok(shortages)
+}
+
+/// Whether a movement of a voucher in this status is in the books' stock: a regular voucher's, and
+/// a post-dated voucher's from its date (the books show it only once its date is reached).
+pub(crate) fn counts_in_books(status: VoucherStatus) -> bool {
+    match status {
+        VoucherStatus::Regular | VoucherStatus::PostDated => true,
+        VoucherStatus::Optional | VoucherStatus::Cancelled => false,
+    }
 }
 
 fn bump<K: Ord>(counter: &mut BTreeMap<K, usize>, key: K) {
