@@ -293,6 +293,7 @@ fn a_purchase_return_is_unchanged() {
             Vec::new(),
         )
     };
+    s23_fixture::classify_purchases(&mut api);
     let mut bought = supplied(BaseVoucherKind::Purchase, 10, 500_000);
     bought.id = VoucherId(3);
     let _ = post(&mut api, "PB/0001", bought);
