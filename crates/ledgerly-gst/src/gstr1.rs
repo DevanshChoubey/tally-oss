@@ -1038,7 +1038,7 @@ fn build_part(c: &Ctx<'_>, number: String, is_note: bool, recipient: &Recipient)
         return Ok(Err(stop(Bucket::Mismatch, reason)));
     }
     let eco = go!(ecommerce::judge(
-        c, is_note, &classes, &shape, recipient, &groups
+        c, is_note, &classes, shape, recipient, &groups
     )?);
     if eco
         .as_ref()

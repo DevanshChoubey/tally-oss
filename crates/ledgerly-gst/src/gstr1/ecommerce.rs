@@ -214,7 +214,7 @@ pub(super) fn judge(
     c: &Ctx<'_>,
     is_note: bool,
     classes: &[LineClass],
-    shape: &Shape,
+    shape: Shape,
     recipient: &Recipient,
     groups: &[Group],
 ) -> Step<Option<EcoShare>> {
@@ -256,7 +256,7 @@ pub(super) fn judge(
 }
 
 /// Table 14 takes ordinary taxable sales to a registered or unregistered recipient in India.
-fn ordinary_sale(shape: &Shape, recipient: &Recipient) -> Result<(), Stop> {
+fn ordinary_sale(shape: Shape, recipient: &Recipient) -> Result<(), Stop> {
     match shape {
         Shape::Domestic(B2bInvoiceType::Regular) => {}
         Shape::Domestic(
