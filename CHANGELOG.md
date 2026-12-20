@@ -9,6 +9,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Auto Column, Stock Valuation Methods, on the Profit & Loss A/c and the Balance Sheet** (round
+  s101, not built or tested locally): Alt+N lists Stock Valuation Methods last, for a company that
+  values stock items. The report then shows the column as it stands (each item at its own method),
+  then one column for FIFO, Average Cost and Last Purchase Cost, headed by the method in English or
+  Hindi. In a method's column every item is valued by that method, whatever its own is, and the
+  opening stock of a period by the same method; each Balance Sheet column takes its profit from the
+  same stock as its stock row, so each balances. A method that cannot value an item refuses the
+  whole report, naming the item and the method; no column shows a blank or a zero in its place.
+  A company that enters its closing stock by hand, or has no stock items, is not offered the choice
+  and is refused by the engine. Export and print show the same columns. LIFO and Average Price,
+  which the help names, are not offered (LIFO is left out by design; Average Price is not a method
+  here), and the Stock Summary has no such columns yet. Mock states `profit-and-loss.methods`,
+  `profit-and-loss.methods-refused` and `balance-sheet.methods`.
 - **Closing stock by date on a Stock-in-Hand ledger** (round s100, not built or tested locally): a
   company that does not value its stock items enters the stock on hand as a date and a value on a
   ledger under Stock-in-Hand, in the ledger's alteration screen (add, change or clear a row from the
