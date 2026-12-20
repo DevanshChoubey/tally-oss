@@ -10,7 +10,8 @@
 //! # What is computed
 //!
 //! Tax is computed for sales and credit-note vouchers (the company is the supplier) and for
-//! purchase and debit-note vouchers (the party is the supplier), entered as item invoices (one taxable base per inventory line) or accounting invoices (one taxable base per
+//! purchase and debit-note vouchers (the party is the supplier; and a delivery note, for its e-way
+//! bill only, by [`compute_delivery_note_tax`]), entered as item invoices (one taxable base per inventory line) or accounting invoices (one taxable base per
 //! ledger line whose ledger carries a GST classification). The rate comes from the item's or the
 //! ledger's effective-dated rate, selected by the time of supply, and is then confirmed against a
 //! **verified** slab entry of the rule pack in force: the CGST, SGST/UTGST and IGST percentages
@@ -267,7 +268,43 @@ pub fn compute_voucher_tax(
     rules: &RuleSet,
     company: &Company,
 ) -> Result<Outcome<GstBreakup>, GstError> {
-    let supplier = supported!(check_scope(v, masters, company)?);
+    compute_taxed(v, masters, rules, company, Scope::Invoices)
+}
+
+/// The tax the engine works out for a delivery note (round s88), as for a sales invoice of the
+/// same lines: the company is the supplier, the note's party the recipient, and the place of
+/// supply the note states. Used by the e-way bill of a delivery note, which carries the tax the
+/// note's own tax ledgers post (a delivery note is not a tax document: it never reaches a return,
+/// and its tax is never stored). Every other kind of voucher is `Unsupported` here.
+///
+/// # Errors
+/// As [`compute_voucher_tax`].
+pub fn compute_delivery_note_tax(
+    v: &Voucher,
+    masters: &Masters,
+    rules: &RuleSet,
+    company: &Company,
+) -> Result<Outcome<GstBreakup>, GstError> {
+    compute_taxed(v, masters, rules, company, Scope::DeliveryNote)
+}
+
+/// Which vouchers a computation takes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Scope {
+    /// Sales, credit-note, purchase and debit-note vouchers.
+    Invoices,
+    /// A delivery note, taxed as a supply by the company.
+    DeliveryNote,
+}
+
+fn compute_taxed(
+    v: &Voucher,
+    masters: &Masters,
+    rules: &RuleSet,
+    company: &Company,
+    scope: Scope,
+) -> Result<Outcome<GstBreakup>, GstError> {
+    let supplier = supported!(check_scope(v, masters, company, scope)?);
     let tos = supported!(time_of_supply(v));
     if rules.date() != tos {
         return Err(invalid(
@@ -530,7 +567,7 @@ pub(crate) fn bill_of_supply_value(
     masters: &Masters,
     company: &Company,
 ) -> Result<Outcome<BillOfSupplyValue>, GstError> {
-    if supported!(check_scope(v, masters, company)?) != Supplier::Company {
+    if supported!(check_scope(v, masters, company, Scope::Invoices)?) != Supplier::Company {
         return bill_unsupported(
             v,
             "only sales and credit notes are bills of supply".to_owned(),
@@ -737,6 +774,7 @@ fn check_scope(
     v: &Voucher,
     masters: &Masters,
     company: &Company,
+    scope: Scope,
 ) -> Result<Outcome<Supplier>, GstError> {
     if !company.features.gst {
         return unsupported(
@@ -764,6 +802,7 @@ fn check_scope(
         .get(&v.type_id)
         .ok_or_else(|| not_found(format!("voucher type {}", v.type_id.0)))?;
     let supplier = match voucher_type.base {
+        BaseVoucherKind::DeliveryNote if scope == Scope::DeliveryNote => Supplier::Company,
         BaseVoucherKind::Sales | BaseVoucherKind::CreditNote => Supplier::Company,
         BaseVoucherKind::Purchase | BaseVoucherKind::DebitNote => Supplier::Party,
         BaseVoucherKind::Contra

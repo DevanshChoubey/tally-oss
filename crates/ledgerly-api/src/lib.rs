@@ -37,6 +37,7 @@ mod einvoice_report;
 mod error;
 mod events;
 mod eway_bill;
+mod eway_note;
 pub mod facade;
 mod forex;
 mod gst;
@@ -125,6 +126,7 @@ pub use einvoice_irn::{
 };
 pub use einvoice_report::{EInvoiceReport, EInvoiceRow, EInvoiceSection};
 pub use eway_bill::{EwbAnswer, PartBJson, parse_ewb_response, portal_time};
+pub use eway_note::{NOTE_SUB_SUPPLIES, NoteMovement};
 pub use gst_filing::GstFiling;
 pub use gstr9::gstr9_text;
 pub use ledgerly_assist::AssistError;
@@ -161,7 +163,9 @@ pub use ledgerly_gst::recon2b::{
 pub use ledgerly_gst::unpaid_bills::{
     BillStatus, ReavailedBill, Reavailing, UnpaidBill, UnpaidBillsWorking,
 };
-pub use ledgerly_gst_formats::ewb::{TransMode, Transport as EwbTransport, VehicleType};
+pub use ledgerly_gst_formats::ewb::{
+    SubSupplyType, TransMode, Transport as EwbTransport, VehicleType,
+};
 pub use ledgerly_gst_formats::gstr1::PORT_CODE_MAX_CHARS;
 pub use ledgerly_model::edoc::{EwbCancelReason, EwbExtendReason, IrnCancelReason, IrnSource};
 pub use ledgerly_model::{AiActivity, AiActivityKind, AiFeature};

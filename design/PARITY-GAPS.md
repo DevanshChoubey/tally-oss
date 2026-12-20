@@ -3603,7 +3603,7 @@ Open, with the reason:
   against the note (<https://help.tallysolutions.com/branch-transfer-with-ewb-details/>, read
   2026-12-08); no product page read gives a stock journal e-way bill details, so godowns get no
   address for one. The delivery-note line below covers the product's route.
-- **FIX** e-way bills of a delivery note (the branch transfer route above): the note's tax is not
+- **FIXED (round s88, was FIX)** e-way bills of a delivery note (the branch transfer route above): the note's tax is not
   computed by voucher tax, and the e-way bill system validates the document type against the
   supply and sub-supply type ("Document type is validated against the supply and sub supply
   type", Generate page above), whose matrix (the master codes page) was not read in round s58; the
@@ -3622,6 +3622,35 @@ Open, with the reason:
   sales ledger and tax ledgers) takes, nor what taxable value and tax amounts a challan for a
   movement that is not a supply carries. Voucher tax also does not compute a delivery note's
   tax. Building it needs a text that settles both; never a default sub type.
+  Round s88 (read 2026-12-20 in the browser pane): the matrix and codes pages above again, the
+  Generate page (<https://docs.ewaybillgst.gov.in/apidocs/version1.03/generate-eway-bill.html>:
+  `subSupplyDesc` at most 20 characters, Line Sales up to 300 km, CGST and SGST within a State and
+  IGST between States), rule 55 of the CGST Rules
+  (<https://taxinformation.cbic.gov.in/content/html/tax_repository/gst/rules/cgst_rules/active/chapter6/rule55_v1.00.html>:
+  a challan states the taxable value, and the tax rate and amount only where the transportation
+  is for supply to the consignee) and rule 138 Explanation 2
+  (<https://taxinformation.cbic.gov.in/content/html/tax_repository/gst/rules/cgst_rules/active/chapter16/rule138_v1.00.html>:
+  the consignment value includes the tax charged in the document, and leaves out exempt supply in
+  a document that mixes it with taxable supply). Built: the user picks the sub supply type
+  (Others, For own use, Job work, SKD/CKD/Lots, Line sales, Recipient not known, Exhibition or
+  fairs; never taken from the party's name), the document type is Delivery Challan, and the
+  validator refuses a pairing the matrix does not give (outward Supply and Export take no
+  challan; the Self to Self types need the company's own GSTIN as recipient; Job Work and
+  SKD/CKD need another one or none). A branch with another GSTIN is Others, with a description
+  of up to 20 characters. A note that posts tax on CGST, SGST or IGST lines has the tax worked
+  out again by the engine as for an invoice and is refused, naming the note and both figures,
+  when the posted tax differs or has no place of supply; a note with no tax lines writes the
+  taxable value only, with zero rates, as rule 55 gives. A note with some taxed and some
+  untaxed lines, cess, UTGST, TDS, TCS or a Composition, SEZ, UIN or overseas party is refused
+  naming the note (no source read settles those). Same-PIN 100 km, 180-day and value-threshold
+  checks are not made (as for an invoice). A delivery note changes neither GSTR-1 nor GSTR-3B.
+  Screen: the voucher view of a delivery note shows an e-way bill card (Alt+B, Alt+W) with a
+  "Goods move for" choice; the CLI is `edoc ewb --delivery-note --sub-supply ... --description`.
+  Mock states `balance-sheet.voucher-note-ewb` and `balance-sheet.voucher-note-ewb-partb`
+  (screenshots not captured: nothing was run). Tests:
+  `ledgerly-api/tests/s88_note_eway_bill.rs`, `ledgerly-gst-formats/tests/s88_ewb_challan.rs`,
+  `ledgerly-app/tests/s88_note_card.rs` (not run locally; GitHub CI compiles them). The product's
+  own help page on the branch-transfer e-way bill was not re-read this round.
 - **NOT BUILT** (round s59) transport mode 6, Metro Rail, added to the e-way bill system on
   21/11/2026 (master codes page above; release notes,
   <https://docs.ewaybillgst.gov.in/apidocs/release-notes.html>, read 2026-12-08): the fields it

@@ -119,3 +119,12 @@ adds the values a ready row would set (Taxability, GST rate, HSN/SAC, Applicable
 charge; for ledgers Nature of transaction in place of the date), planned by the API and only shown
 by the screen; an exception row shows none. State `ca.sheet-ledger-gst` now shows those columns
 too. A template with no GST column previews as before.
+
+## Round s88: e-way bill of a delivery note
+
+Mock v2 states `balance-sheet.voucher-note-ewb` and `balance-sheet.voucher-note-ewb-partb` (the
+delivery note DN/0001 of `ksk`): the voucher shows an e-way bill card with no IRN. Alt+B opens Part
+B with "Goods move for" (Others, For own use, Job work, SKD/CKD/Lots, Line sales, Recipient not
+known, Exhibition or fairs), "What the movement is" (up to 20 characters, for Others) and the usual
+transport fields; Ctrl+E saves the JSON; Alt+W records the portal's answer. The screen computes
+nothing. Screenshots were not captured this round (no run).

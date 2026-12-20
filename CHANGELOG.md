@@ -9,6 +9,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **E-way bill of a delivery note** (round s88, not built or tested locally): a delivery note
+  (goods to a branch, job work, a challan) writes its e-way bill JSON as an outward Delivery
+  Challan. The user picks what the goods move for (Others with a short description, For own use,
+  Job work, SKD/CKD/Lots, Line sales, Recipient not known, Exhibition or fairs); it is never
+  taken from the party. The e-way bill checks refuse a pairing its own matrix does not give.
+  A note that posts CGST, SGST or IGST carries the tax the engine works out as for an invoice
+  and is refused when the posted tax differs; a note with no tax lines carries the taxable
+  value only. Other cases are refused naming the note. The voucher view and `edoc ewb
+  --delivery-note` offer it; the note changes neither GSTR-1 nor GSTR-3B.
 - **Composition State tax in Gujarat, Telangana and the Andaman and Nicobar Islands** (round s87,
   not built or tested locally): the CMP-08 State/UT half of the levy is worked out for these
   three as well as Maharashtra, each from its own rule 7 and its own start date (Gujarat from 1

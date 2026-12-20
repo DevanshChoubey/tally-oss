@@ -485,7 +485,7 @@ fn export_details(
 }
 
 /// The items' assessable value, CGST, SGST, IGST and total, each summed; `None` on overflow.
-fn item_sums(items: &[EInvItem]) -> Option<[Paise; 5]> {
+pub(crate) fn item_sums(items: &[EInvItem]) -> Option<[Paise; 5]> {
     let sum = |f: fn(&EInvItem) -> Paise| {
         items
             .iter()
@@ -620,7 +620,7 @@ fn unregistered_block(
 /// the last to `Loc` (the place) and any between to `Addr2`; fewer than two lines or no PIN
 /// cannot be written to the schema and are refused, never invented. `gstin` is `None` only for
 /// an unregistered buyer of an e-way bill.
-fn party_block(
+pub(crate) fn party_block(
     who: &str,
     name: String,
     gstin: Option<ledgerly_core::Gstin>,
@@ -710,7 +710,11 @@ fn foreign_block(who: &str, name: String, address: &Address) -> Result<EInvParty
 }
 
 /// The items, one per engine line, each head rounded to the paisa.
-fn items_of(books: &Books, v: &Voucher, breakup: &GstBreakup) -> Result<Vec<EInvItem>, String> {
+pub(crate) fn items_of(
+    books: &Books,
+    v: &Voucher,
+    breakup: &GstBreakup,
+) -> Result<Vec<EInvItem>, String> {
     let mut items = Vec::new();
     for line in &breakup.lines {
         let LineSource::Inventory { index } = line.source else {
