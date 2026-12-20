@@ -237,16 +237,9 @@ impl PayCard {
     }
 }
 
-/// The position and, when something can be filled, the button; `true` when it was clicked.
-fn draw_answer(ui: &mut Ui, tr: &Tr, a: &PayAnswer, has_bank: bool) -> bool {
+/// The tax raised, paid and due of each head that has any.
+fn draw_table(ui: &mut Ui, tr: &Tr, p: &RcmPosition) {
     let t = tokens(ui);
-    let p = match &a.position {
-        Ok(p) => p,
-        Err(why) => {
-            crate::ui::note::note(ui, crate::ui::note::NoteKind::Warn, why);
-            return false;
-        }
-    };
     let (raised, paid, due) = (&p.raised, &p.paid, &p.due);
     let rows: Vec<[String; 4]> = [
         (
@@ -296,6 +289,19 @@ fn draw_answer(ui: &mut Ui, tr: &Tr, a: &PayAnswer, has_bank: bool) -> bool {
                 ui.end_row();
             }
         });
+}
+
+/// The position and, when something can be filled, the button; `true` when it was clicked.
+fn draw_answer(ui: &mut Ui, tr: &Tr, a: &PayAnswer, has_bank: bool) -> bool {
+    let t = tokens(ui);
+    let p = match &a.position {
+        Ok(p) => p,
+        Err(why) => {
+            crate::ui::note::note(ui, crate::ui::note::NoteKind::Warn, why);
+            return false;
+        }
+    };
+    draw_table(ui, tr, p);
     ui.add_space(8.0);
     if !has_bank {
         crate::ui::note::note(
