@@ -485,7 +485,7 @@ fn read_keys(ui: &Ui, form_open: bool) -> Vec<Cmd> {
 
 /// The form of the marks, in the place of the working.
 fn draw_form(ui: &mut Ui, tr: &Tr, form: &mut MarksForm, cmds: &mut Vec<Cmd>) {
-    let form_id = egui::Id::new("rule42-marks-form");
+    let form_id = egui::Id::unique("rule42-marks-form");
     if crate::ui::form::keys(ui, form_id) == crate::ui::form::FormKey::PastLast {
         cmds.push(Cmd::Save);
     }

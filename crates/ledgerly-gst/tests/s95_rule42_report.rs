@@ -398,10 +398,6 @@ fn year_on(books: &Books, kept: &[(Period, Rule42Marks)], today: Date) -> Outcom
     rule42_year(books, &gstin(), fy, MONTHLY, &pack(), &by_day, today).unwrap()
 }
 
-fn year_of(books: &Books, kept: &[(Period, Rule42Marks)]) -> Outcome<Rule42Year> {
-    year_on(books, kept, after_the_year())
-}
-
 fn year_value(books: &Books, kept: &[(Period, Rule42Marks)]) -> Rule42Year {
     year_value_on(books, kept, after_the_year())
 }

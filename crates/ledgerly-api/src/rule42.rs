@@ -67,14 +67,11 @@ impl Api {
                 continue;
             };
             bad.retain(|d| *d != from);
-            match Rule42Marks::from_text(after) {
-                Some(marks) => {
-                    out.insert(from, marks);
-                }
-                None => {
-                    out.remove(&from);
-                    bad.push(from);
-                }
+            if let Some(marks) = Rule42Marks::from_text(after) {
+                out.insert(from, marks);
+            } else {
+                out.remove(&from);
+                bad.push(from);
             }
         }
         Ok((out, bad))
