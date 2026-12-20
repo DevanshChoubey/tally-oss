@@ -242,11 +242,8 @@ fn marked_sum(
                 .and_then(|l| l.tax)
                 .and_then(|t| Head::of_kind(t.kind));
             if let Some(head) = head {
-                set(
-                    &mut sum,
-                    head,
-                    get(&sum, head).checked_add(line.amount.amount)?,
-                );
+                let total = get(&sum, head).checked_add(line.amount.amount)?;
+                set(&mut sum, head, total);
             }
         }
     }
