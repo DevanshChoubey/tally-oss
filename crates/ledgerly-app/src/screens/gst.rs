@@ -1697,6 +1697,14 @@ impl Screen for GstScreen {
                 crate::screen::KeyHint::new("Alt+U", tr.t("unpaid.crumb")),
             );
         }
+        // Alt+R opens the Rule 42 working of the return on show.
+        if self.tab == GstTab::Gstr3b && self.own_gstin.is_some() && self.run_scope().is_some() {
+            let at = hints.len().saturating_sub(1);
+            hints.insert(
+                at,
+                crate::screen::KeyHint::new("Alt+R", tr.t("rule42.crumb")),
+            );
+        }
         // Alt+Y opens the payment answers of the month on show, so it is offered with a loaded
         // return of one month.
         if self.tab == GstTab::Gstr3b && self.can_answer_payment() {
@@ -1733,6 +1741,21 @@ impl Screen for GstScreen {
                     crate::shell::navigate::today(),
                 ),
             ));
+        }
+        // Alt+R on GSTR-3B opens the Rule 42 working of the return on show.
+        let rule_42 = self.tab == GstTab::Gstr3b
+            && !ui.ctx().egui_wants_keyboard_input()
+            && ui
+                .ctx()
+                .input_mut(|i| i.consume_key(egui::Modifiers::ALT, egui::Key::R));
+        if rule_42
+            && let Some(gstin) = self.own_gstin.clone()
+            && let Some(state) = self.state.or_else(|| gstin.state())
+            && let Some((_, period)) = self.run_scope()
+        {
+            return ScreenAction::Push(Box::new(crate::screens::rule42::Rule42Screen::new(
+                gstin, state, period,
+            )));
         }
         self.answers_keys(ui);
         let action = self.draw(ui);
