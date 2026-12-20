@@ -9056,6 +9056,23 @@ fn light_shots() -> Vec<Shot> {
             .press(&[(Key::J, NONE), (Key::Space, NONE)])
             .wait(60)
             .expect_bar("Journal", "Journal, forex gain/loss class"),
+        // Round s76: the mock's `journal.rcm-adjust` and `journal.rcm-adjust-filled`. The sample
+        // with the 18 Nov GTA freight bill under reverse charge (CGST and SGST 250.00 each); Alt+J
+        // shows the engine's position for November, and Fill the lines puts its draft in the
+        // journal. `journal.rcm-adjust-refused` has no entry: it needs a company whose
+        // reverse-charge credit is blocked, and no fixture has one.
+        shot("journal.rcm-adjust", &[(Key::F7, NONE)])
+            .on(Fixture::GodavariRcmDocuments)
+            .press(&[(Key::J, Modifiers::ALT)])
+            .wait(60)
+            .expect("Journal", None),
+        shot("journal.rcm-adjust-filled", &[(Key::F7, NONE)])
+            .on(Fixture::GodavariRcmDocuments)
+            .press(&[(Key::J, Modifiers::ALT)])
+            .wait(60)
+            .click_named("Fill the lines")
+            .wait(30)
+            .expect("Journal", None),
         // The cheque books screen (s25): the mock's `cheque-book.*`.
         shot("cheque-book.default", &[palette])
             .query("Cheque books")

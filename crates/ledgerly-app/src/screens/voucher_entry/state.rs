@@ -199,6 +199,11 @@ pub struct VoucherEntryScreen {
     pub(super) entry_print: crate::screens::entry_print::EntryPrint,
     /// Alt+T: the engine's TDS working for the draft.
     pub(super) tds_card: super::tds_card::TdsCard,
+    /// Alt+J on a journal: the reverse-charge tax in the books (mock `journal.rcm-adjust`).
+    pub(super) stat_card: super::stat_card::StatCard,
+    /// The mark Fill the lines put on the journal: the extra field's name and value, added to the
+    /// voucher the draft builds.
+    pub(super) stat_mark: Option<(String, String)>,
     /// The class for forex gain/loss adjustments, when the journal's type has one.
     pub(super) forex_class: super::forex_class::ForexClass,
     /// Keys typed while the keyboard moves to the next field (UX review F-23).
@@ -288,6 +293,8 @@ impl VoucherEntryScreen {
             mode_stop: false,
             entry_print: crate::screens::entry_print::EntryPrint::default(),
             tds_card: super::tds_card::TdsCard::default(),
+            stat_card: super::stat_card::StatCard::default(),
+            stat_mark: None,
             forex_class: super::forex_class::ForexClass::default(),
             alteration: None,
         }))
@@ -445,7 +452,7 @@ impl VoucherEntryScreen {
         let built = self
             .draft
             .build_voucher(masters, self.fy, self.books_begin)?;
-        Ok(match (built, &self.alteration) {
+        let out = match (built, &self.alteration) {
             (Outcome::Value(v), Some(a)) => {
                 let choice = answer.or_else(|| a.choice_for(&self.draft));
                 let merged = super::alter::with_bank_choice(
@@ -466,6 +473,13 @@ impl VoucherEntryScreen {
                 }
             }
             (built, _) => built,
+        };
+        Ok(match (out, &self.stat_mark) {
+            (Outcome::Value(mut v), Some((key, value))) => {
+                v.rare.extra.insert(key.clone(), value.clone());
+                Outcome::Value(v)
+            }
+            (out, _) => out,
         })
     }
 

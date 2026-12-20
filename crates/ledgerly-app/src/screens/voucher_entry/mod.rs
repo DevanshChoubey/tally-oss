@@ -48,6 +48,7 @@ mod post;
 mod refs;
 mod save;
 mod search;
+pub(crate) mod stat_card;
 mod state;
 pub(crate) mod tds_card;
 
@@ -203,6 +204,9 @@ impl Screen for VoucherEntryScreen {
         let mut hints = vec![KeyHint::new("Enter", tr.t("voucher.key.next_field"))];
         if self.tds_card.enabled() {
             hints.push(KeyHint::new("Alt+T", self.tds_card.key_label(tr)));
+        }
+        if self.draft.kind == EntryKind::Journal && self.alteration.is_none() {
+            hints.push(KeyHint::new("Alt+J", tr.t("voucher.rcm.key")));
         }
         if self.draft.kind.is_single_entry() && self.alteration.is_none() {
             let key = if self.draft.double_entry {
@@ -480,8 +484,12 @@ impl VoucherEntryScreen {
             Ok(ledgerly_core::Outcome::Unsupported(_)) | Err(_) => None,
         };
         let tds_busy = self.tds_card.drive(worker, draft);
+        let month = parse_entry_date(&self.draft.date_text, self.fy)
+            .ok()
+            .map(|d| (d.year(), d.month()));
+        let stat_busy = self.stat_card.drive(worker, month);
         self.offer_bills();
-        if number_busy || balance_busy || now_busy || open_busy || tds_busy {
+        if number_busy || balance_busy || now_busy || open_busy || tds_busy || stat_busy {
             crate::ui::skeleton::poll_repaint(ui.ctx());
         }
     }

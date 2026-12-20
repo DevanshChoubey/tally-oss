@@ -1698,7 +1698,7 @@
    "kind": "happy",
    "hash": "screen=journal&state=rcm-adjust",
    "title": "Journal, reverse-charge tax (Stat Adjustment)",
-   "description": "Alt+J on the Journal screen with the date 30 Nov 2026: the card shows the tax of the month's reverse-charge purchases per head (GSTR-3B 3.1(d)), what marked journals already raise, and what is left to raise (CGST and SGST 250.00 each for the 18 Nov GTA freight bill). The lines stay empty until Fill the lines."
+   "description": "Alt+J on the Journal screen with the date 21 Nov 2026: the card shows the tax of the month's reverse-charge purchases per head (GSTR-3B 3.1(d)), what marked journals already raise, and what is left to raise (CGST and SGST 250.00 each for the 18 Nov GTA freight bill). The lines stay empty until Fill the lines."
   },
   {
    "id": "journal.rcm-adjust-filled",
