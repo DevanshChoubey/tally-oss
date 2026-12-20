@@ -492,19 +492,18 @@ fn ewb(a: &EwbArgs) -> anyhow::Result<ExitCode> {
         }
         return emit(a.out.as_ref(), &take!(api.eway_bill_json(id, &t)?));
     }
-    let movement = match a.sub_supply {
-        Some(sub) => NoteMovement {
+    let movement = if let Some(sub) = a.sub_supply {
+        NoteMovement {
             sub_supply: sub.sub_supply(),
             description: a.description.clone(),
-        },
-        None => {
-            let purpose = take!(api.delivery_note_purpose(id)?);
-            NoteMovement::from_purpose(purpose).ok_or_else(|| {
-                anyhow!(
-                    "a delivery note needs --sub-supply (what the note says it is for does not give one)"
-                )
-            })?
         }
+    } else {
+        let purpose = take!(api.delivery_note_purpose(id)?);
+        NoteMovement::from_purpose(purpose).ok_or_else(|| {
+            anyhow!(
+                "a delivery note needs --sub-supply (what the note says it is for does not give one)"
+            )
+        })?
     };
     emit(
         a.out.as_ref(),
