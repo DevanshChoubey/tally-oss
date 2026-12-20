@@ -66,7 +66,18 @@ fn missing(item: &StockItem, which: &str, why: &str) -> Val {
     )
 }
 
+/// An item the supplier of the values refused: the reason is shown in place of the value.
+fn refused(item: &StockItem, which: &str, why: &Unsupported) -> Val {
+    Val::unsupported(
+        format!("stock summary: {which} value of {}", item.name),
+        why.reason.clone(),
+    )
+}
+
 pub(super) fn closing_value(item: &StockItem, qty_close: Decimal, table: &Table<'_>) -> Val {
+    if let Some(why) = table.no_closing.get(&item.id) {
+        return refused(item, "closing", why);
+    }
     match table.closing.get(&item.id) {
         None => missing(
             item,
@@ -114,6 +125,9 @@ pub(super) fn opening_value(
     qty_open: Decimal,
     table: &Table<'_>,
 ) -> Result<Val, ReportError> {
+    if let Some(why) = table.no_opening.get(&item.id) {
+        return Ok(refused(item, "opening", why));
+    }
     if let Some(v) = table.opening.get(&item.id) {
         return Ok(if v.qty.0 == qty_open {
             Val::from_valuation(v, table.books)

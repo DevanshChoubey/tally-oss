@@ -62,7 +62,7 @@ pub fn batch_summary(
             reason: "the batch summary engine only runs the batch summary".to_owned(),
         });
     }
-    let collected = match collect(books, params, valuations, Detail::Condensed)? {
+    let collected = match collect(books, params, valuations, &[], Detail::Condensed)? {
         Outcome::Value(c) => c,
         Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
     };

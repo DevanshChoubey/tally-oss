@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **The stock summary refuses only the items it cannot value** (round s96, not built or tested
+  locally): an item with a stock journal it cannot value, a receipt note tracking number, no standard
+  cost or a purchase return whose value is not settled keeps its quantities and says why its value,
+  rate and consumption are missing; every total that includes it says it is not shown, and the other
+  items show as usual. The balance sheet and profit and loss still need every item and name the item
+  and the entry. Returns now try opening stock, take one pool reading under average cost, work with
+  thousands of purchases, and refuse a place that holds the quantity but not the amount. Mock state
+  `stock-summary.item-refused`.
 - **Item debit notes, cancelled and post-dated item vouchers no longer make every figure refuse**
   (round s96, not built or tested locally): a debit note with items (a purchase return) sends the
   goods back and takes their quantity out of stock; a debit note line with an amount and no quantity

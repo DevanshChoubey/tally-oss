@@ -132,3 +132,28 @@ fn a_return_at_another_price_refuses_the_balance_sheet_naming_item_and_note() {
         Outcome::Value(_) => panic!("expected a refusal"),
     }
 }
+
+// derived (round s96): the same books, the stock summary. The balance sheet refuses because it
+// needs every item's value, but the stock summary shows the Widget row with its quantity (10 bought,
+// 4 returned, 6 left) and says on its value and on the total, naming the note, that there is none.
+#[test]
+fn the_stock_summary_shows_the_quantity_and_says_why_the_value_is_missing() {
+    let (_dir, api) = books_with_return(450_000);
+    let summary = shown(&api, ReportKind::StockSummary);
+    let widget = summary.rows.iter().find(|r| r.label == "Widget").unwrap();
+    assert_eq!(
+        widget.cells[6],
+        Cell::Qty(ledgerly_core::Qty(ledgerly_core::Decimal::from(6)))
+    );
+    match &widget.cells[7] {
+        Cell::Unsupported(u) => assert!(u.reason.contains("DN/0001"), "{u:?}"),
+        other @ (Cell::Amount(_)
+        | Cell::Signed(_)
+        | Cell::Qty(_)
+        | Cell::Text(_)
+        | Cell::Date(_)
+        | Cell::Empty
+        | Cell::Provisional { .. }) => panic!("expected a refusal, got {other:?}"),
+    }
+    assert!(matches!(summary.totals[7], Cell::Unsupported(_)));
+}

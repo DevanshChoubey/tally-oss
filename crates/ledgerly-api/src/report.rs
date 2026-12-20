@@ -21,7 +21,7 @@ use ledgerly_reports::cost_centres::{cost_category_summary, cost_centre_breakup,
 use ledgerly_reports::ledger::ledger_vouchers;
 use ledgerly_reports::outstanding::outstanding;
 use ledgerly_reports::registers::{day_book, register};
-use ledgerly_reports::stock_summary::stock_summary;
+use ledgerly_reports::stock_summary::{RefusedValuation, stock_summary_by_item};
 use ledgerly_reports::{
     AuditReportKind, ColumnSpec, Detail, Report, ReportKind, ReportParams, RowKind,
 };
@@ -80,17 +80,18 @@ pub(crate) fn run(api: &Api, books: &Books, p: &ReportParams) -> Result<Outcome<
         ReportKind::Register(kind) => register(books, p, *kind)?,
         ReportKind::Outstanding { receivable } => outstanding(books, p, *receivable)?,
         ReportKind::StockSummary => {
-            stock_summary(books, p, &stock_summary_valuations(books, p.period))?
+            let (valued, refused) = stock_summary_valuations(books, p.period);
+            stock_summary_by_item(books, p, &valued, &refused)?
         }
         ReportKind::GodownSummary => ledgerly_reports::stock_summary::godown_summary(
             books,
             p,
-            &stock_summary_valuations(books, p.period),
+            &whole_valuations(books, p.period),
         )?,
         ReportKind::BatchSummary => ledgerly_reports::stock_summary::batch_summary(
             books,
             p,
-            &stock_summary_valuations(books, p.period),
+            &whole_valuations(books, p.period),
         )?,
         ReportKind::CostCategorySummary => cost_category_summary(books, p)?,
         ReportKind::CostCentreBreakup(centre) => cost_centre_breakup(books, p, *centre)?,
@@ -130,9 +131,28 @@ fn audit(
     }
 }
 
+/// The valuations of the items that can be valued at one date, and why each other cannot (round
+/// s96).
+pub(crate) struct ItemValuations {
+    /// The items with a value.
+    pub(crate) valued: Vec<StockValuation>,
+    /// The items without one, in item order, with the reason.
+    pub(crate) refused: Vec<(StockItemId, Unsupported)>,
+}
+
 /// Valuations of every stock item at the end of `as_of`'s day (the balance sheet's closing
 /// stock). `Unsupported` names the first item that cannot be valued.
 pub(crate) fn valuations_at(books: &Books, as_of: Date) -> Outcome<Vec<StockValuation>> {
+    valuations_by_item(books, as_of).and_then(|all| match all.refused.into_iter().next() {
+        Some((_, why)) => Outcome::Unsupported(why),
+        None => Outcome::Value(all.valued),
+    })
+}
+
+/// As [`valuations_at`], but an item that cannot be valued does not stop the others: it is listed
+/// with its reason. `Unsupported` only when no item can be valued at that date (a date before the
+/// books, or tracking numbers that cannot be read).
+pub(crate) fn valuations_by_item(books: &Books, as_of: Date) -> Outcome<ItemValuations> {
     let period = match valuation_period(books.company.books_begin, as_of) {
         Ok(period) => period,
         Err(e) => {
@@ -167,31 +187,33 @@ pub(crate) fn valuations_at(books: &Books, as_of: Date) -> Outcome<Vec<StockValu
     } else {
         BTreeMap::new()
     };
-    let mut out = Vec::with_capacity(books.masters.stock_items.len());
+    let mut out = ItemValuations {
+        valued: Vec::with_capacity(books.masters.stock_items.len()),
+        refused: Vec::new(),
+    };
     for item in books.masters.stock_items.values() {
-        if let Some(reason) = journal
-            .refused
-            .get(&item.id)
-            .or_else(|| tracking.refused.get(&item.id))
-        {
-            return Outcome::Unsupported(Unsupported {
-                what: format!("stock item '{}'", item.name),
-                reason: reason.clone(),
-            });
-        }
         let adjustments = tracking
             .adjustments
             .get(&item.id)
             .map_or(&[][..], Vec::as_slice);
-        let valued = value_one(item, &moves, adjustments, returns.get(&item.id), period);
+        let valued = match journal
+            .refused
+            .get(&item.id)
+            .or_else(|| tracking.refused.get(&item.id))
+        {
+            Some(reason) => Err(reason.clone()),
+            None => value_one(item, &moves, adjustments, returns.get(&item.id), period)
+                .map_err(|e| refusal_words(&e)),
+        };
         match valued {
-            Ok(valuation) => out.push(valuation),
-            Err(e) => {
-                return Outcome::Unsupported(Unsupported {
+            Ok(valuation) => out.valued.push(valuation),
+            Err(reason) => out.refused.push((
+                item.id,
+                Unsupported {
                     what: format!("stock item '{}'", item.name),
-                    reason: refusal_words(&e),
-                });
-            }
+                    reason,
+                },
+            )),
         }
     }
     Outcome::Value(out)
@@ -314,15 +336,47 @@ pub(crate) fn opening_valuations(books: &Books, from: Date) -> Outcome<Vec<Stock
 }
 
 /// The valuations the stock summary takes: the opening (day before the period) and the closing
-/// (the period end) values together, told apart by their dates.
-fn stock_summary_valuations(books: &Books, period: Period) -> Outcome<Vec<StockValuation>> {
-    let closing = valuations_at(books, period.to());
-    opening_valuations(books, period.from()).and_then(|mut opening| {
-        closing.map(|mut closing| {
-            opening.append(&mut closing);
-            opening
-        })
-    })
+/// (the period end) values together, told apart by their dates, and the items with no value at
+/// either date (round s96). `Unsupported` only when no item can be valued at a date.
+fn stock_summary_valuations(
+    books: &Books,
+    period: Period,
+) -> (Outcome<Vec<StockValuation>>, Vec<RefusedValuation>) {
+    let Some(day_before) = period.from().previous_day() else {
+        return (
+            Outcome::unsupported(
+                "opening stock",
+                "the period starts on the first date the calendar holds, so there is no day before it",
+            ),
+            Vec::new(),
+        );
+    };
+    let mut valued = Vec::new();
+    let mut refused = Vec::new();
+    for day in [day_before, period.to()] {
+        match valuations_by_item(books, day) {
+            Outcome::Value(mut all) => {
+                valued.append(&mut all.valued);
+                refused.extend(all.refused.into_iter().map(|(item, why)| RefusedValuation {
+                    item,
+                    as_of: day,
+                    why,
+                }));
+            }
+            Outcome::Unsupported(u) => return (Outcome::Unsupported(u), Vec::new()),
+        }
+    }
+    (Outcome::Value(valued), refused)
+}
+
+/// The valuations the godown and batch summaries take: every item must be valued, as for the
+/// balance sheet, so the first item without a value refuses the report.
+fn whole_valuations(books: &Books, period: Period) -> Outcome<Vec<StockValuation>> {
+    let (valued, refused) = stock_summary_valuations(books, period);
+    match refused.into_iter().next() {
+        Some(first) => Outcome::Unsupported(first.why),
+        None => valued,
+    }
 }
 
 /// The period a valuation is computed over. Movements start at the books' first day, so the

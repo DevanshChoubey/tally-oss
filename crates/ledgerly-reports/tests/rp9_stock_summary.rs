@@ -27,7 +27,9 @@ use ledgerly_model::{
     StockItem, StockMove, Unit, UnitKind, ValuationMethod, Voucher, VoucherMode, VoucherStatus,
     VoucherType,
 };
-use ledgerly_reports::stock_summary::{godown_summary, stock_summary};
+use ledgerly_reports::stock_summary::{
+    RefusedValuation, godown_summary, stock_summary, stock_summary_by_item,
+};
 use ledgerly_reports::{
     Cell, ColumnSpec, Detail, DrillKey, Report, ReportError, ReportFilter, ReportKind,
     ReportParams, ReportRow, RowKind,
@@ -1326,4 +1328,80 @@ fn a_parent_godown_with_no_stock_of_its_own_still_heads_its_sub_godowns() {
     assert_eq!(main.cells.get(1), Some(&amount(rs(50))));
     assert_eq!(main.cells.get(6), Some(&qty(10)));
     assert_eq!(main.cells.get(7), Some(&amount(rs(50))));
+}
+
+/// Item 1 (average cost, R3 movements) refused at the period end, beside item 2 (FIFO, opening 10 @
+/// 5 untouched), valued 50.00.
+fn refused_beside_good(filter: Vec<StockItemId>) -> Report {
+    let b = books(
+        vec![
+            item(1, "Widget", ValuationMethod::AverageCost, &[(1, 100, 10)]),
+            item(2, "Gadget", ValuationMethod::Fifo, &[(1, 10, 5)]),
+        ],
+        r3_moves(),
+    );
+    let mut p = params(date!(2026 - 04 - 01), date!(2026 - 04 - 30));
+    p.filter.items = filter;
+    let refused = vec![RefusedValuation {
+        item: StockItemId(1),
+        as_of: date!(2026 - 04 - 30),
+        why: ledgerly_core::Unsupported {
+            what: "stock item 'Widget'".to_owned(),
+            reason: "debit note DN/1 returns goods at a rate other than their cost".to_owned(),
+        },
+    }];
+    let valued = Outcome::Value(vec![valuation(2, date!(2026 - 04 - 30), 10, rs(50))]);
+    stock_summary_by_item(&b, &p, &valued, &refused)
+        .unwrap()
+        .value()
+        .unwrap()
+}
+
+#[test]
+fn an_item_with_no_value_keeps_its_quantity_and_the_other_item_shows() {
+    // provenance: derived (round s96). April, item 1: opening 100, purchase 50 on 10 Apr, sale 120
+    // on 15 Apr: closing quantity 100 + 50 - 120 = 30, opening value 100 x 10.00 = 1,000.00 (its
+    // entered rate, untouched). Refused at the period end: closing value, rate and consumption
+    // carry the reason, the quantities stay. Item 2 is as in the totals test: closing 50.00.
+    let r = refused_beside_good(Vec::new());
+    let widget = row_of(&r, "Widget");
+    assert_eq!(widget.cells[6], qty(30));
+    assert_eq!(widget.cells[1], amount(rs(1000)));
+    for at in [5, 7, 8] {
+        assert!(is_unsupported(&widget.cells[at]), "{:?}", widget.cells[at]);
+    }
+    let gadget = row_of(&r, "Gadget");
+    assert_eq!(gadget.cells[7], amount(rs(50)));
+}
+
+#[test]
+fn a_total_that_includes_the_item_is_not_shown_and_one_without_it_is() {
+    // provenance: derived (round s96). With both items the closing-value total would have to
+    // include the refused Widget, so it is Unsupported and names it. Asked for Gadget only, the
+    // total is Gadget's 50.00 and the opening total is its 50.00 (10 x 5.00).
+    let both = refused_beside_good(Vec::new());
+    match &both.totals[7] {
+        Cell::Unsupported(u) => assert!(u.reason.contains("Widget"), "{u:?}"),
+        other @ (Cell::Amount(_)
+        | Cell::Signed(_)
+        | Cell::Qty(_)
+        | Cell::Text(_)
+        | Cell::Date(_)
+        | Cell::Empty
+        | Cell::Provisional { .. }) => panic!("expected a refusal, got {other:?}"),
+    }
+    let one = refused_beside_good(vec![StockItemId(2)]);
+    assert_eq!(one.totals[7], amount(rs(50)));
+    assert_eq!(one.totals[1], amount(rs(50)));
+}
+
+#[test]
+fn the_export_text_says_which_item_has_no_value() {
+    // provenance: derived (round s96). The CSV writes an unsupported cell as UNSUPPORTED with its
+    // words, so the refused Widget's closing value and the total that includes it read as
+    // refusals, not as blanks or zero.
+    let csv = ledgerly_reports::export::to_csv(&refused_beside_good(Vec::new())).unwrap();
+    assert!(csv.contains("UNSUPPORTED"), "{csv}");
+    assert!(csv.contains("Widget"), "{csv}");
+    assert!(csv.contains("debit note DN/1"), "{csv}");
 }

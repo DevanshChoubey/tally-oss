@@ -195,11 +195,26 @@ fn closing_on(api: &ledgerly_api::Api, to: Date) -> (Cell, Cell) {
     (cells[6].clone(), cells[7].clone())
 }
 
-/// The stock summary is not given: `what` and `reason` of its `Unsupported`.
+/// The Widget has no value on the stock summary (round s96: the summary is still given, with the
+/// Widget's quantities and no value): `what` and `reason` of its closing value cell.
 fn unvalued(api: &ledgerly_api::Api) -> String {
-    match api.report(&report(ReportKind::StockSummary)) {
-        Ok(Outcome::Unsupported(u)) => format!("{}: {}", u.what, u.reason),
-        other => panic!("expected the stock summary to be unsupported, got {other:?}"),
+    let summary = ok(api.report(&report(ReportKind::StockSummary)));
+    let widget = summary
+        .rows
+        .iter()
+        .find(|r| r.depth == 0 && r.label == "Widget")
+        .unwrap();
+    match &widget.cells[7] {
+        Cell::Unsupported(u) => format!("{}: {}", u.what, u.reason),
+        other @ (Cell::Amount(_)
+        | Cell::Signed(_)
+        | Cell::Qty(_)
+        | Cell::Text(_)
+        | Cell::Date(_)
+        | Cell::Empty
+        | Cell::Provisional { .. }) => {
+            panic!("expected the Widget to have no value, got {other:?}")
+        }
     }
 }
 

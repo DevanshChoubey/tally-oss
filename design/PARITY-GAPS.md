@@ -824,10 +824,15 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   off the first purchase under average cost (Stock Items FAQ, read 2026-12-20: "the value will get
   adjusted with first purchase", "Calculation is based on the inward value"); standard cost is
   unchanged; FIFO and last purchase cost are refused because no page says which layer changes.
-  Not built: the stock summary still refuses as a whole when one item is refused (a per-row
-  refusal changes the public `stock_summary` input and the screen, export and command line, with
-  a mock state first: more than this round). The balance sheet and profit and loss need every item
-  and name the item and note.
+  The balance sheet and profit and loss need every item and name the item and the note.
+- **BUILT (round s96, not built or tested locally)** the stock summary refuses only the items it
+  cannot value: `stock_summary_by_item` takes the items with no value and why (a stock journal, a
+  tracking number, a negative or missing standard cost, a return that cannot be valued), keeps their
+  quantities, puts the reason in their value, rate and consumption cells, and makes every total that
+  includes them `Unsupported` naming the item; a filter by item that leaves them out gives a total
+  without them. The godown and batch summaries still need every item. Mock state
+  `stock-summary.item-refused`; the screen, the export and the command line show the engine's cells
+  as they come. Hindi words for the new state are not added.
 - **NOT VERIFIED** (round s96) a credit note with items (a sales return) is valued as an inward at
   the note's amount; the sales-return page gives the quantity but not the value, so that value
   rests on an earlier choice and is the same open question. The two-way check was not applied to it:

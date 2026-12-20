@@ -1813,6 +1813,84 @@ mod tests {
     }
 
     #[test]
+    fn an_item_without_a_value_keeps_its_quantity_and_the_total_says_it_is_not_shown() {
+        // provenance: derived from `stock-summary.item-refused` in the mock: the first item has its
+        // quantity and no cost or value (the engine's cells say why), the other item shows as
+        // usual, and the total that would include the first is the engine's `Unsupported` cell,
+        // passed on as it came and not replaced by a sum of the other item.
+        let e = ViewCell::Empty;
+        let q = |n: i64| ViewCell::Qty(Qty(Decimal::from(n)));
+        let why = |what: &str| {
+            ViewCell::Unsupported(ledgerly_core::Unsupported {
+                what: what.to_owned(),
+                reason: "debit note DN/1 returns goods at a rate other than their cost".to_owned(),
+            })
+        };
+        let row = |id: u64, label: &str, value: ViewCell, rate: ViewCell| ViewRow {
+            key: Some(ViewKey::Item(StockItemId(id))),
+            label: label.to_owned(),
+            depth: 0,
+            kind: ViewRowKind::Item,
+            cells: vec![
+                e.clone(),
+                e.clone(),
+                q(10),
+                e.clone(),
+                q(4),
+                e.clone(),
+                q(6),
+                value,
+                rate,
+            ],
+        };
+        let refused = row(
+            1,
+            "Drip lateral",
+            why("stock summary: closing value of Drip lateral"),
+            why("stock summary: closing rate of Drip lateral"),
+        );
+        let fine = row(
+            2,
+            "Steel pickaxe",
+            ViewCell::Amount(rs(2_820)),
+            ViewCell::Amount(rs(470)),
+        );
+        let report = base(
+            &[
+                "Opening quantity",
+                "Opening value",
+                "Inwards quantity",
+                "Inwards value (at voucher rate)",
+                "Outwards quantity",
+                "Outwards value (cost of consumption)",
+                "Closing quantity",
+                "Closing value",
+                "Closing rate",
+            ],
+            vec![refused, fine],
+            vec![
+                e.clone(),
+                e.clone(),
+                e.clone(),
+                e.clone(),
+                e.clone(),
+                e.clone(),
+                e.clone(),
+                why("stock summary: total"),
+                e,
+            ],
+        );
+        let out = stock_summary(report, &|_| None);
+        assert_eq!(out.rows[0].cells[1], q(6));
+        assert_eq!(
+            out.rows[0].cells[4],
+            why("stock summary: closing value of Drip lateral")
+        );
+        assert_eq!(out.rows[1].cells[4], ViewCell::Amount(rs(2_820)));
+        assert_eq!(out.totals[4], why("stock summary: total"));
+    }
+
+    #[test]
     fn a_report_without_the_engines_columns_is_shown_as_it_came() {
         // A changed engine report must not be guessed at: the projections leave it alone.
         let odd = base(&["Something else"], Vec::new(), Vec::new());
