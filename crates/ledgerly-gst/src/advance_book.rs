@@ -41,11 +41,17 @@
 //! reverse charge; a post-dated receipt; a rate with no verified slab on the date of receipt; one
 //! receipt with Advance references of two parties; two receipts with one advance name for one
 //! party that an invoice is set against (which receipt it takes is not known); an invoice dated
-//! before the receipt or taking more than the advance; and anything else set against a taxed
-//! advance than a sales invoice: a refund (a payment), a credit note, a journal (no page read says
+//! before the receipt or taking more than is left of the advance; and anything else set against a
+//! taxed advance than a sales invoice: a refund (a payment), a credit note, a journal (no page read says
 //! how Tables 11A and 11B show a refund voucher, and the portal's table 11 has no refund
 //! column). A new bill of an advance's name on a sales invoice is refused too: it would be the
 //! advance's own bill, and the books cannot say whether it settles it.
+//!
+//! A refusal stops only the returns it touches. Table 11A of the month of receipt depends on the
+//! receipt and on that month's invoices, so a refund or a wrong entry of a later month stops that
+//! later month and leaves the month of receipt as it was filed. An advance whose receipt is in
+//! doubt (a shared name, an invoice dated before it) stops the month of the receipt and the month
+//! of every entry set against it, because the tables of both would be short.
 //!
 //! A cancelled receipt is not an advance. If its tax was in a return filed earlier, taking it
 //! off needs an amendment, which is not built; the books keep no record of what was filed.
@@ -514,7 +520,7 @@ fn collect_references(
             let Some(wanted) = names.get(&line.ledger) else {
                 continue;
             };
-            for bill in line.bills.iter() {
+            for bill in &line.bills {
                 let named = matches!(bill.kind, BillRefKind::Against | BillRefKind::New);
                 if !named || !wanted.contains(bill.name.as_str()) {
                     continue;
@@ -570,6 +576,18 @@ impl AdvanceBook {
         });
     }
 
+    /// An advance whose receipt is in doubt: the receipt and every entry set against it are named,
+    /// each in its own month, because the tables of all of them would be short.
+    fn doubt(&mut self, r: &Received, list: &[&Reference], why: &str) {
+        self.issue(r.id, r.date, why.to_owned());
+        for rf in list {
+            let known = self.issues.iter().any(|i| i.voucher == rf.voucher);
+            if !known {
+                self.issue(rf.voucher, rf.date, why.to_owned());
+            }
+        }
+    }
+
     /// One receipt: its tax, and the invoices set against it.
     fn settle(
         &mut self,
@@ -615,21 +633,20 @@ impl AdvanceBook {
         list: &[&Reference],
         shared: bool,
     ) -> Result<Option<Counted>, GstError> {
-        if let Some(bad) = list.iter().find(|rf| !is_adjustment(rf)) {
-            let text = format!(
-                "{}: set against the advance of {}. Only a sales invoice can be set against an advance; a refund, a credit note or a journal is not built, so the tax on this advance is not settled",
-                bad.label, r.label
-            );
-            self.issue(bad.voucher, bad.date, text);
-            self.issue(r.id, r.date, format!("{}: an entry is set against this advance that the return cannot settle; see {}", r.label, bad.label));
-            return Ok(None);
-        }
         if shared && !list.is_empty() {
             let text = format!(
                 "{}: its advance name is also on another receipt of the same party, so which advance an invoice settles is not known; give each advance its own name",
                 r.label
             );
-            self.issue(r.id, r.date, text);
+            self.doubt(r, list, &text);
+            return Ok(None);
+        }
+        if let Some(early) = list.iter().find(|rf| is_adjustment(rf) && rf.date < r.date) {
+            let text = format!(
+                "{}: set against the advance of {} but is dated before the receipt",
+                early.label, r.label
+            );
+            self.doubt(r, list, &text);
             return Ok(None);
         }
         let total = heads_of(amount, taxed)?;
@@ -638,21 +655,24 @@ impl AdvanceBook {
         let mut parts = Vec::new();
         let (mut done, mut before) = (Paise::ZERO, AdvanceTax::default());
         for rf in ordered {
-            done = done.checked_add(rf.amount)?;
-            if rf.date < r.date || done > amount {
-                let why = if rf.date < r.date {
-                    "is dated before the receipt"
-                } else {
-                    "takes more than the advance"
-                };
+            if !is_adjustment(rf) {
                 let text = format!(
-                    "{}: set against the advance of {} but {why}",
+                    "{}: set against the advance of {}. Only a sales invoice can be set against an advance; a refund, a credit note or a journal is not built, so the tax on this advance is not settled",
                     rf.label, r.label
                 );
-                self.issue(rf.voucher, rf.date, text.clone());
-                self.issue(r.id, r.date, text);
-                return Ok(None);
+                self.issue(rf.voucher, rf.date, text);
+                continue;
             }
+            let taken = done.checked_add(rf.amount)?;
+            if taken > amount {
+                let text = format!(
+                    "{}: set against the advance of {} but takes more than is left of the advance",
+                    rf.label, r.label
+                );
+                self.issue(rf.voucher, rf.date, text);
+                continue;
+            }
+            done = taken;
             let upto = share(total, done, amount)?;
             parts.push(Part {
                 date: rf.date,

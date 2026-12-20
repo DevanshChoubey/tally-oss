@@ -548,36 +548,30 @@ fn an_advance_whose_rate_is_not_known_is_taxed_at_18_percent() {
 
 #[test]
 fn a_refund_of_an_advance_is_refused_naming_the_voucher() {
-    // derived: no page read says how Tables 11A and 11B show a refund voucher, so the advance
-    // that a payment is set against is not worked out: an issue names the payment (31) and the
-    // receipt (21), and the tables hold no row for it.
+    // derived: no page read says how Tables 11A and 11B show a refund voucher, so the return of
+    // the refund's month is not worked out: an issue names the payment (31). With the refund on
+    // 25 Jan that is January. With it on 25 Feb, January is as it was filed: Table 11A is the
+    // advance received in the month and not invoiced in it (1,180,000; tax 1,180,000 x 9 / 118 =
+    // 90,000 a head; taxable 1,000,000), and only February is stopped.
     let mut refund_line = line(CUSTOMER, 1_180_000, false);
     refund_line
         .bills
         .push(bill(BillRefKind::Against, "ADV-1", 1_180_000, false));
-    let refund = Voucher {
+    let refund = |on: Date| Voucher {
         party: Some(CUSTOMER),
-        ledger_lines: vec![refund_line, line(BANK, 1_180_000, true)].into(),
-        ..voucher(
-            31,
-            PAYMENT_TYPE,
-            VoucherMode::AsVoucher,
-            date!(2026 - 01 - 25),
-        )
+        ledger_lines: vec![refund_line.clone(), line(BANK, 1_180_000, true)].into(),
+        ..voucher(31, PAYMENT_TYPE, VoucherMode::AsVoucher, on)
     };
-    let books = books_with(vec![
-        receipt(
-            21,
-            date!(2026 - 01 - 10),
-            CUSTOMER,
-            "ADV-1",
-            1_180_000,
-            Some("services;18;29"),
-        ),
-        refund,
-    ]);
+    let advance = receipt(
+        21,
+        date!(2026 - 01 - 10),
+        CUSTOMER,
+        "ADV-1",
+        1_180_000,
+        Some("services;18;29"),
+    );
+    let books = books_with(vec![advance.clone(), refund(date!(2026 - 01 - 25))]);
     let t = tables(&books, january());
-    assert_eq!(t.received, vec![]);
     let refund_issue = t
         .issues
         .iter()
@@ -588,7 +582,52 @@ fn a_refund_of_an_advance_is_refused_naming_the_voucher() {
         "{refund_issue:?}"
     );
     assert!(refund_issue.reason.contains("refund"), "{refund_issue:?}");
-    assert!(t.issues.iter().any(|i| i.voucher == VoucherId(21)));
+    let later = books_with(vec![advance, refund(date!(2026 - 02 - 25))]);
+    let t = tables(&later, january());
+    assert_eq!(t.issues, vec![]);
+    assert_eq!(
+        t.received,
+        vec![row(29, false, 1_180_000, 1_000_000, (0, 90_000, 90_000))]
+    );
+    let t = tables(&later, month(2026, time::Month::February));
+    let named: Vec<VoucherId> = t.issues.iter().map(|i| i.voucher).collect();
+    assert_eq!(named, vec![VoucherId(31)]);
+}
+
+#[test]
+fn an_invoice_against_a_name_two_receipts_share_stops_its_own_month_too() {
+    // derived: two January receipts carry the name ADV-1, so which of them the February invoice
+    // settles is not known. January is refused naming both receipts; February is refused naming
+    // the invoice (23), because its Table 11B would be short and the tax counted twice.
+    let advance = |id: u64| {
+        receipt(
+            id,
+            date!(2026 - 01 - 10),
+            CUSTOMER,
+            "ADV-1",
+            1_180_000,
+            Some("services;18;29"),
+        )
+    };
+    let books = books_with(vec![
+        advance(21),
+        advance(22),
+        invoice(
+            23,
+            date!(2026 - 02 - 05),
+            1_000_000,
+            &[("ADV-1", 1_180_000)],
+        ),
+    ]);
+    let named = |period: Period| -> Vec<VoucherId> {
+        let t = tables(&books, period);
+        t.issues.iter().map(|i| i.voucher).collect()
+    };
+    assert_eq!(named(january()), vec![VoucherId(21), VoucherId(22)]);
+    assert_eq!(
+        named(month(2026, time::Month::February)),
+        vec![VoucherId(23)]
+    );
 }
 
 #[test]

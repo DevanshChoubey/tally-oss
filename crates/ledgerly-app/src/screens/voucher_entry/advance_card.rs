@@ -235,6 +235,14 @@ impl AdvanceCard {
 }
 
 impl VoucherEntryScreen {
+    /// Draws the card under the narration of a receipt; another kind of voucher has none.
+    pub(super) fn draw_advance_card(&mut self, ui: &mut Ui) {
+        if self.draft.kind == super::kind::EntryKind::Receipt {
+            let has_advance = self.has_advance_ref();
+            self.advance_card.draw(ui, &self.tr, has_advance);
+        }
+    }
+
     /// Whether a line of the draft holds an Advance reference typed in its bill-wise details.
     pub(super) fn has_advance_ref(&self) -> bool {
         self.draft.rows.iter().any(|row| {

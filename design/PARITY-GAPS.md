@@ -1100,7 +1100,7 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   recipient that cannot be tied to one B2CL or B2CS invoice of its party (no reference, no match,
   several matches without a reference date, another place of supply) or that takes a Table 7 row
   below zero (no source says the portal takes one), 11A/11B advances (BUILT in round s97: see the
-  next item), amendments (9A, 9C, 10, 11: the books keep no
+  item above), amendments (9A, 9C, 10, 11: the books keep no
   record of what was filed for an earlier period), e-commerce Tables 14/15 (no operator on a
   voucher), and the Table 12 B2B/B2C split. Credit notes on B2CL invoices are now CDNUR notes
   and notes on B2CS invoices reduce Table 7, found through the note's reference (`gstr1.rs`). The split is now sourced: GSTN's

@@ -182,6 +182,13 @@ fn altering_a_receipt_shows_its_details_and_a_new_pick_replaces_them() {
     assert_eq!(saved(&mut alter, &books), *books.vouchers.get(&id).unwrap());
     alter.set_advance_rate_text("5");
     assert_eq!(kept(&saved(&mut alter, &books)), Some("services;5;29"));
+    // Half-typed details do not leave the stored ones behind: the return asks for them again.
+    let mut alter = VoucherEntryScreen::alter(&books, id, fy())
+        .unwrap()
+        .value()
+        .unwrap();
+    alter.set_advance_rate_text("");
+    assert_eq!(kept(&saved(&mut alter, &books)), None);
 }
 
 /// The painted texts of one frame.

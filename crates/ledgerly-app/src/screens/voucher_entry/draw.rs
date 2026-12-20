@@ -681,7 +681,6 @@ impl VoucherEntryScreen {
             Some(LedgerRef::Chosen(_))
         );
         let month_ok = parse_entry_date(&self.draft.date_text, self.fy).is_ok();
-        let has_advance = self.has_advance_ref();
         sheet::foot(ui, |left, right| {
             sheet::fld(
                 left,
@@ -713,7 +712,7 @@ impl VoucherEntryScreen {
             // Ctrl+F: the Stat Payment of a payment (mock `payment.rcm-liability`).
             fill_pay = self.pay_card.draw(left, &self.tr, has_bank);
             // Alt+J: the GST details of a receipt's advance (mock `receipt.advance-details`).
-            self.advance_card.draw(left, &self.tr, has_advance);
+            self.draw_advance_card(left);
             // index.html `SCREENS.contra`: an error note sits above the entry aid, the other
             // notes below it.
             let error = matches!(self.notice, Some(Notice::Error(_)));
