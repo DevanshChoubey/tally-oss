@@ -192,3 +192,15 @@ reclaim) and the other ledger in the journal. A reclaim that is too large shows 
 refusal with the amount left, and no Fill. On an input credit journal opened for alteration,
 Alt+J shows only the amount left, with that journal left out of it. Hindi words are in `hi.js` and
 `hi.toml`. Screenshots were not captured (no run).
+
+### Round s94: what a delivery note's goods move for
+
+Mock state `stock-note.purpose`. The head of a delivery note has a "Goods move for" choice beside
+the party: Not said, Job work, Supply on approval, Liquid gas, Other cases (not a supply). The four
+are rows 9 to 12 of GSTR-1 Table 13, so a note with a choice is counted in its row (first and last
+number, total, cancelled, net) and one at Not said is named there as left out. The accounting
+product's delivery note page has no such field; the place and the choices follow the form. Only job
+work gives the e-way bill's sub supply type (Job work); for the others the user still chooses. An
+alteration keeps the choice. The command line is `stock note --kind delivery-note --purpose ...`
+and `edoc ewb --delivery-note` takes the sub supply type from a job work note when none is given.
+Hindi words are in `hi.js` and `hi.toml`. Screenshots were not captured (no run).

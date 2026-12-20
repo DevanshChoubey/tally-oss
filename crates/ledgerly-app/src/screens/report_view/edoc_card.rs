@@ -423,6 +423,9 @@ pub(super) struct EDocCard {
     number: String,
     /// The voucher is a delivery note: its card is the e-way bill's alone (round s88).
     for_note: bool,
+    /// What the delivery note says its goods move for (round s94): where a source maps it to a
+    /// sub supply type, the Part B form opens with that one chosen.
+    note_purpose: Option<ledgerly_model::DeliveryPurpose>,
 }
 
 impl Default for EDocCard {
@@ -440,6 +443,7 @@ impl Default for EDocCard {
             focus_first: false,
             number: String::new(),
             for_note: false,
+            note_purpose: None,
         }
     }
 }
@@ -477,6 +481,11 @@ impl EDocCard {
     /// Says whether the voucher is a delivery note, before the card reads its records.
     pub(super) fn set_delivery_note(&mut self, on: bool) {
         self.for_note = on;
+    }
+
+    /// Says what the delivery note's goods move for, when the note says.
+    pub(super) fn set_note_purpose(&mut self, purpose: Option<ledgerly_model::DeliveryPurpose>) {
+        self.note_purpose = purpose;
     }
 
     /// Replaces the open dialog Alt+N and Alt+W use.
@@ -687,6 +696,11 @@ impl EDocCard {
                 let mut form = open();
                 if let EDocForm::PartB(part_b) = &mut form {
                     part_b.for_note = self.for_note;
+                    if self.for_note {
+                        part_b.sub_supply =
+                            ledgerly_api::NoteMovement::from_purpose(self.note_purpose)
+                                .map(|movement| movement.sub_supply);
+                    }
                 }
                 self.form = Some(form);
                 self.focus_first = true;

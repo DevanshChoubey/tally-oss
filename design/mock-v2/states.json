@@ -4333,6 +4333,13 @@
    "description": "Purchase orders not yet fully received or billed: PO/0001, 8 drip kits from Rupa Polymers, none received."
   },
   {
+   "id": "stock-note.purpose",
+   "kind": "happy",
+   "hash": "screen=stock-note&state=purpose",
+   "title": "Delivery note, what the goods move for",
+   "description": "A delivery note asks what its goods move for: Job work, Supply on approval, Liquid gas or Other cases, or Not said. The choice is the row of GSTR-1 Table 13 the note is counted in; a note left at Not said is named there as left out. An alteration keeps the choice."
+  },
+  {
    "id": "stock-note.order-nos",
    "kind": "happy",
    "hash": "screen=stock-note&state=order-nos",

@@ -317,6 +317,15 @@ impl StockNoteScreen {
         }
     }
 
+    /// Picks what the goods of a delivery note move for, or clears the choice with `None` (round
+    /// s94, mock `stock-note.purpose`). Any other kind of note takes no purpose, so the pick is
+    /// ignored there.
+    pub fn pick_purpose(&mut self, purpose: Option<ledgerly_model::DeliveryPurpose>) {
+        if self.draft.kind == NoteKind::DeliveryNote {
+            self.draft.purpose = purpose;
+        }
+    }
+
     /// Replaces the key map the screen reads its keys from.
     pub fn set_keymap(&mut self, keymap: Keymap) {
         self.keymap = keymap;

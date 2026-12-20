@@ -729,6 +729,10 @@ mod merge {
         v.rare.payment_date = base.rare.payment_date;
         // Not in the pull (round s25): the level saved here is kept.
         v.rare.price_level.clone_from(&base.rare.price_level);
+        // Not in the pull (round s94): what a delivery note's goods move for is kept.
+        if base.rare.delivery_purpose.is_some() {
+            v.rare.delivery_purpose = base.rare.delivery_purpose;
+        }
         // Not in the pull (round s26): kept while the lines are unchanged
         // (`check_forex_kept`).
         if fresh.rare.forex.is_empty() {

@@ -762,6 +762,10 @@ fn voucher_steps(
                     .price_level
                     .clone_from(&existing.rare.price_level);
             }
+            // Nor is what a delivery note's goods move for (round s94): the one saved is kept.
+            if voucher.rare.delivery_purpose.is_none() && existing.rare.delivery_purpose.is_some() {
+                voucher.rare.delivery_purpose = existing.rare.delivery_purpose;
+            }
             (Staged::AlterVoucher(voucher), Applied::Altered)
         }
         None => (Staged::PostVoucher(voucher), Applied::Created),

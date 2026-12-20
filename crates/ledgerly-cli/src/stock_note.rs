@@ -22,8 +22,8 @@ use ledgerly_core::{
     round_rupees_to_paise,
 };
 use ledgerly_model::{
-    BaseVoucherKind, Books, GodownAllocation, InventoryLine, LineRefs, Voucher, VoucherMode,
-    VoucherStatus,
+    BaseVoucherKind, Books, DeliveryPurpose, GodownAllocation, InventoryLine, LineRefs, Voucher,
+    VoucherMode, VoucherStatus,
 };
 
 use crate::{EXIT_COULD_NOT_RUN, open_company_for_changes, parse_date};
@@ -60,6 +60,30 @@ impl NoteFlag {
     }
 }
 
+/// What the goods of a delivery note move for: the row of GSTR-1 Table 13 its challan is in.
+#[derive(Debug, Clone, Copy, ValueEnum)]
+pub(crate) enum PurposeFlag {
+    /// Goods sent for job work (row 9).
+    JobWork,
+    /// Goods sent on approval for sale or return (row 10).
+    OnApproval,
+    /// Liquid gas whose quantity is not known at removal (row 11).
+    LiquidGas,
+    /// A movement that is not by way of supply and none of the above (row 12).
+    Other,
+}
+
+impl PurposeFlag {
+    fn purpose(self) -> DeliveryPurpose {
+        match self {
+            PurposeFlag::JobWork => DeliveryPurpose::JobWork,
+            PurposeFlag::OnApproval => DeliveryPurpose::SupplyOnApproval,
+            PurposeFlag::LiquidGas => DeliveryPurpose::LiquidGas,
+            PurposeFlag::Other => DeliveryPurpose::Other,
+        }
+    }
+}
+
 /// Arguments of `stock note`.
 #[derive(Debug, Args)]
 pub(crate) struct NoteArgs {
@@ -81,6 +105,10 @@ pub(crate) struct NoteArgs {
     /// The narration.
     #[arg(long, default_value = "")]
     narration: String,
+    /// With `--kind delivery-note`: what the goods move for, which is the row of GSTR-1 Table 13
+    /// the note is counted in. Left out, the note is named there as left out.
+    #[arg(long, value_enum)]
+    purpose: Option<PurposeFlag>,
 }
 
 /// Runs `stock note`.
@@ -92,6 +120,12 @@ pub(crate) fn run(a: &NoteArgs) -> anyhow::Result<ExitCode> {
         Outcome::Unsupported(u) => return Ok(refuse(&u.what, &u.reason)),
     };
     let base = a.kind.base();
+    if a.purpose.is_some() && base != BaseVoucherKind::DeliveryNote {
+        return Ok(refuse(
+            "Purpose",
+            "only a delivery note says what its goods move for",
+        ));
+    }
     let Some(vtype) = books
         .masters
         .voucher_types
@@ -132,7 +166,8 @@ pub(crate) fn run(a: &NoteArgs) -> anyhow::Result<ExitCode> {
             }
         }
     }
-    let draft = note_voucher(vtype.id, party, date, a.narration.trim(), lines);
+    let mut draft = note_voucher(vtype.id, party, date, a.narration.trim(), lines);
+    draft.rare.delivery_purpose = a.purpose.map(PurposeFlag::purpose);
     let result = match api.execute(Command::PostVoucher(draft))? {
         Outcome::Value(r) => r,
         Outcome::Unsupported(u) => return Ok(refuse(&u.what, &u.reason)),

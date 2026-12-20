@@ -178,8 +178,10 @@ impl Api {
             Outcome::Value(books) => books,
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
         };
-        let issued = self.rcm_issued_documents(gstin, period)?;
-        let table13_notes = crate::gstr1_table13::left_out_notes(books, period);
+        let mut issued = self.rcm_issued_documents(gstin, period)?;
+        let table13 = crate::gstr1_table13::table13(books, period);
+        issued.extend(table13.challans);
+        let table13_notes = table13.notes;
         Ok(
             build_gstr1_with_documents(books, gstin, period, pack, &issued)?.map(
                 |(gstr1, buckets)| Gstr1Return {

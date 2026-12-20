@@ -106,6 +106,9 @@ pub(super) fn draft_of(
         draft.rows.push(row);
     }
     (*v.narration).clone_into(&mut draft.narration);
+    if kind == NoteKind::DeliveryNote {
+        draft.purpose = v.rare.delivery_purpose;
+    }
     draft.keep_tail();
     Ok(draft)
 }
