@@ -158,3 +158,22 @@ pub(crate) fn opening_of(
     }
     Ok(Outcome::Value(total))
 }
+
+/// The refusal of the Stock Valuation Methods columns for a company with nothing to value by a
+/// method: one whose closing stock is entered by hand on a ledger, or one with no stock items.
+/// Every column would repeat the same figure, so none is shown.
+pub(crate) fn without_items_to_value<T>(books: &Books) -> Option<Outcome<T>> {
+    if any_values(books) {
+        return Some(Outcome::unsupported(
+            "stock valuation method columns: closing stock entered by hand",
+            "the closing stock of this company is entered by hand, so there are no items to value by a method; value the stock items, or run the report without these columns",
+        ));
+    }
+    if books.masters.stock_items.is_empty() {
+        return Some(Outcome::unsupported(
+            "stock valuation method columns: no stock items",
+            "the company has no stock items to value by a method; run the report without these columns",
+        ));
+    }
+    None
+}

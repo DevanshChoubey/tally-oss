@@ -22,6 +22,7 @@ use ledgerly_reports::ledger::ledger_vouchers;
 use ledgerly_reports::outstanding::outstanding;
 use ledgerly_reports::registers::{day_book, register};
 use ledgerly_reports::stock_summary::{RefusedValuation, stock_summary_by_item};
+use ledgerly_reports::valuation_columns::{balance_sheet_by_method, profit_loss_by_method};
 use ledgerly_reports::{
     AuditReportKind, ColumnSpec, Detail, Report, ReportKind, ReportParams, RowKind,
 };
@@ -50,8 +51,24 @@ use crate::facade::Api;
 pub(crate) fn run(api: &Api, books: &Books, p: &ReportParams) -> Result<Outcome<Report>, ApiError> {
     let out = match &p.kind {
         ReportKind::TrialBalance => trial_balance_columns(books, p)?,
+        ReportKind::BalanceSheet if p.columns == ColumnSpec::ValuationMethods => {
+            balance_sheet_by_method(books, p, |method, day| {
+                let valued = method.map(|m| books_valued_by(books, m));
+                valuations_at(valued.as_ref().unwrap_or(books), day)
+            })?
+        }
         ReportKind::BalanceSheet => {
             balance_sheet_columns(books, p, |day| valuations_at(books, day))?
+        }
+        ReportKind::ProfitAndLoss if p.columns == ColumnSpec::ValuationMethods => {
+            profit_loss_by_method(books, p, |method, period| {
+                let valued = method.map(|m| books_valued_by(books, m));
+                let at = valued.as_ref().unwrap_or(books);
+                (
+                    opening_valuations(at, period.from()),
+                    valuations_at(at, period.to()),
+                )
+            })?
         }
         ReportKind::ProfitAndLoss => {
             // Monthly and Comparative run the report once per column (round s39). Columns that
@@ -138,6 +155,21 @@ pub(crate) struct ItemValuations {
     pub(crate) valued: Vec<StockValuation>,
     /// The items without one, in item order, with the reason.
     pub(crate) refused: Vec<(StockItemId, Unsupported)>,
+}
+
+/// The books with every stock item carrying `method`, for a column of the Stock Valuation
+/// Methods choice (round s101). The valuation code then runs unchanged, so stock journals,
+/// tracking numbers and returns follow the method too. The vouchers and stock movements are
+/// shared, not copied.
+fn books_valued_by(books: &Books, method: ValuationMethod) -> Books {
+    let mut masters = books.masters.clone();
+    for item in masters.stock_items.values_mut() {
+        item.valuation = method;
+    }
+    Books {
+        masters,
+        ..books.clone()
+    }
 }
 
 /// Valuations of every stock item at the end of `as_of`'s day (the balance sheet's closing
@@ -302,12 +334,19 @@ fn value_one(
     held: Option<&ItemReturns<'_>>,
     period: Period,
 ) -> Result<StockValuation, StockError> {
+    // This item's movements only: FIFO takes no other, so with a second item in the books it
+    // refused every item it was asked to value.
+    let own: Vec<StockMove> = moves
+        .iter()
+        .filter(|m| m.item == item.id)
+        .copied()
+        .collect();
     match held {
-        Some(returns) => value_with_returns(item, moves, returns, |shown, shown_moves, extra| {
+        Some(returns) => value_with_returns(item, &own, returns, |shown, shown_moves, extra| {
             let all: Vec<PoolAdjustment> = adjustments.iter().chain(extra).copied().collect();
             value_item(shown, shown_moves, &all, period)
         }),
-        None => value_item(item, moves, adjustments, period),
+        None => value_item(item, &own, adjustments, period),
     }
 }
 

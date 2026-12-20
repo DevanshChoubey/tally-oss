@@ -1605,10 +1605,35 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   `s58-seen-failing/`): `rp5_ledger.rs::monthly_group_ledgers_repeat_opening_debit_credit_and_closing_per_month`,
   `::monthly_group_ledgers_chain_and_agree_with_the_single_report`,
   `ledgerly-api/tests/s58_group_ledgers_columns.rs`.
-- **FIX** in the engine, the Auto Column choices Stock Valuation Methods and Member Companies (the
-  Balance Sheet page: "Select Stock Valuation Methods in the Auto Column field", "press Alt+N and
-  select Member Companies"), filters and other scenarios than Actual: each is Unsupported with its
-  reason.
+- **FIX** in the engine, the Auto Column choice Member Companies (the Balance Sheet page: "press
+  Alt+N and select Member Companies"), filters and other scenarios than Actual: each is Unsupported
+  with its reason.
+- **FIXED (round s101, not built or tested locally)** the Auto Column choice Stock Valuation Methods
+  on the Profit & Loss A/c and the Balance Sheet (mock `profit-and-loss.methods`,
+  `profit-and-loss.methods-refused`, `balance-sheet.methods`). Sources, read 2026-12-20: the Balance
+  Sheet page (<https://help.tallysolutions.com/balance-sheet-tally/>): "Select Stock Valuation
+  Methods in the Auto Column field", "Press the right arrow key to view all the valuation methods",
+  methods named FIFO, LIFO, Average Cost and Average Price; the Profit & Loss page
+  (<https://help.tallysolutions.com/profit-and-loss-statement-tally/>): the report "for two or more
+  valuation methods ... in separate columns"; the Stock Valuation FAQ
+  (<https://help.tallysolutions.com/stock-valuation-faq/>): the Stock Summary's Auto Column shows
+  values under each costing method "alongside the default"; the valuation methods page
+  (<https://help.tallysolutions.com/stock-valuation-methods-tally/>): an item may have a costing
+  method of its own. Ours (`ledgerly_reports::valuation_columns`): the first column is the report as
+  it stands, then FIFO, Average Cost and Last Purchase Cost, each with every item valued by it for
+  the closing and the opening stock (the pages do not say how an opening stock is valued; a period's
+  opening is the stock of the day before under the same method); the valuation is the program's own
+  run over books whose items all carry the method. A method that cannot value an item refuses the
+  report naming both; a company that enters its closing stock by hand, or has no stock items, is
+  refused and not offered the choice. Headings and the list entry are in English and Hindi. It is
+  one choice of Auto Column, so it is not combined with the months or quarters (the pages give no
+  way to). Tests: `ledgerly-api/tests/s101_valuation_columns.rs`, `s100_hand_closing.rs`, app
+  `s39_auto_column.rs`.
+- **NOT BUILT** Auto Column Stock Valuation Methods on the Stock Summary, whose help page
+  (Stock Valuation FAQ, read 2026-12-20) also names it, and the methods LIFO and Average Price of
+  the Balance Sheet page: LIFO is deliberately not offered (spec 6.4) and no valuation exists here
+  for Average Price (a sales-price method) or Standard Cost as a comparison. Waits for a ruling.
+  Captures of the three mock states were not made this round.
 - **FIXED (round s43)** Auto Column's Daily choice on the profit and loss, trial balance, balance
   sheet and a group's drill: a column per day of the period, each holding what that report's
   Monthly column holds, headed by its date alone (`ledgerly_reports::params::day_periods`; tests

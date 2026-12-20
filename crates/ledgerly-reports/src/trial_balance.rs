@@ -165,7 +165,7 @@ pub fn ledger_closing(
 fn unsupported_params<T>(params: &ReportParams) -> Option<Outcome<T>> {
     match &params.columns {
         ColumnSpec::Single => {}
-        ColumnSpec::Comparative(_) | ColumnSpec::Monthly => {
+        ColumnSpec::Comparative(_) | ColumnSpec::Monthly | ColumnSpec::ValuationMethods => {
             return Some(Outcome::unsupported(
                 "trial balance: comparative or monthly columns",
                 "only the single closing-balance column pair is computed; run one report per period",

@@ -249,7 +249,7 @@ fn collect(
 fn unsupported_params<T>(params: &ReportParams) -> Option<Outcome<T>> {
     match &params.columns {
         ColumnSpec::Single => {}
-        ColumnSpec::Comparative(_) | ColumnSpec::Monthly => {
+        ColumnSpec::Comparative(_) | ColumnSpec::Monthly | ColumnSpec::ValuationMethods => {
             return Some(Outcome::unsupported(
                 "stock summary: comparative or monthly columns",
                 "only the single opening/inwards/outwards/closing layout is computed; run one report per period",

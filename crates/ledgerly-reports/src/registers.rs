@@ -135,7 +135,7 @@ fn build(
     match &params.columns {
         ColumnSpec::Single => list_report(books, params, title, &entries).map(Outcome::Value),
         ColumnSpec::Monthly => monthly_report(params, title, &entries),
-        ColumnSpec::Comparative(_) => Ok(comparative_unsupported()),
+        ColumnSpec::Comparative(_) | ColumnSpec::ValuationMethods => Ok(comparative_unsupported()),
     }
 }
 
@@ -153,7 +153,9 @@ fn unsupported_params(
 ) -> Option<Outcome<Report>> {
     match &params.columns {
         ColumnSpec::Single => {}
-        ColumnSpec::Comparative(_) => return Some(comparative_unsupported()),
+        ColumnSpec::Comparative(_) | ColumnSpec::ValuationMethods => {
+            return Some(comparative_unsupported());
+        }
         ColumnSpec::Monthly => match only {
             None => {
                 return Some(Outcome::unsupported(

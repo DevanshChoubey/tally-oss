@@ -172,7 +172,7 @@ pub fn outstanding(
 fn unsupported_params(params: &ReportParams) -> Option<Outcome<Report>> {
     match &params.columns {
         ColumnSpec::Single => {}
-        ColumnSpec::Comparative(_) | ColumnSpec::Monthly => {
+        ColumnSpec::Comparative(_) | ColumnSpec::Monthly | ColumnSpec::ValuationMethods => {
             return Some(Outcome::unsupported(
                 "outstanding: comparative or monthly columns",
                 "the ageing columns are the comparison; run one report per as-of date",

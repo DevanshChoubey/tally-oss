@@ -49,6 +49,7 @@ where
             let (opening, closing) = stock(params.period);
             return profit_loss(books, params, &opening, &closing);
         }
+        ColumnSpec::ValuationMethods => return Ok(crate::valuation_columns::not_here()),
         ColumnSpec::Monthly | ColumnSpec::Comparative(_) => {
             expand_columns(params, FinancialYear::containing(params.period.from())?)?
         }
@@ -208,6 +209,7 @@ pub fn trial_balance_columns(
 ) -> Result<Outcome<Report>, ReportError> {
     let headers = match &params.columns {
         ColumnSpec::Single => return trial_balance(books, params),
+        ColumnSpec::ValuationMethods => return Ok(crate::valuation_columns::not_here()),
         ColumnSpec::Monthly | ColumnSpec::Comparative(_) => {
             expand_columns(params, FinancialYear::containing(params.period.from())?)?
         }
@@ -358,12 +360,12 @@ where
 {
     let headers = match &params.columns {
         ColumnSpec::Single => return balance_sheet(books, params, &stock(params.as_of)),
+        ColumnSpec::ValuationMethods => return Ok(crate::valuation_columns::not_here()),
         ColumnSpec::Monthly | ColumnSpec::Comparative(_) => {
             expand_columns(params, FinancialYear::containing(params.period.from())?)?
         }
     };
     let mut runs = Vec::with_capacity(headers.len());
-    let mut stock_somewhere = false;
     for header in &headers {
         let period = column_period(header)?;
         let one = ReportParams {
@@ -373,11 +375,29 @@ where
             ..params.clone()
         };
         let closing = stock(period.to());
-        stock_somewhere |= stock_is_shown(books, &closing, period.to())?;
         runs.push((one, closing));
     }
+    merge_balance_sheets(books, params, &headers, &runs)
+}
+
+/// One column of a balance sheet with columns: the single-column parameters (dated as the column
+/// ends) and the closing stock valuation for that date.
+pub(crate) type SheetRun = (ReportParams, Outcome<Vec<StockValuation>>);
+
+/// Runs the balance sheet for each of `runs` (one per header) and sets the columns side by side,
+/// each checked against the single report for its date, as [`balance_sheet_columns`] says.
+pub(crate) fn merge_balance_sheets(
+    books: &Books,
+    params: &ReportParams,
+    headers: &[ColumnHeader],
+    runs: &[SheetRun],
+) -> Result<Outcome<Report>, ReportError> {
+    let mut stock_somewhere = false;
+    for (one, closing) in runs {
+        stock_somewhere |= stock_is_shown(books, closing, one.as_of)?;
+    }
     let mut parts = Vec::with_capacity(runs.len());
-    for ((one, closing), header) in runs.iter().zip(&headers) {
+    for ((one, closing), header) in runs.iter().zip(headers) {
         let single = balance_sheet(books, one, closing)?;
         let kept = balance_sheet_rows(books, one, closing, stock_somewhere)?;
         parts.push(match (single, kept) {
@@ -390,7 +410,7 @@ where
             (Outcome::Unsupported(u), _) | (_, Outcome::Unsupported(u)) => Outcome::Unsupported(u),
         });
     }
-    Ok(match merge_kept_rows(params, &headers, parts)? {
+    Ok(match merge_kept_rows(params, headers, parts)? {
         Outcome::Value(mut report) => {
             // One scenario note for the report; the other notes (provisional stock) as they came.
             let mut notes = vec![columns_note(&params.scenario)];
@@ -501,6 +521,7 @@ pub fn group_ledgers_columns(
 ) -> Result<Outcome<Report>, ReportError> {
     let headers = match &params.columns {
         ColumnSpec::Single => return group_ledgers(books, params, group),
+        ColumnSpec::ValuationMethods => return Ok(crate::valuation_columns::not_here()),
         ColumnSpec::Monthly | ColumnSpec::Comparative(_) => {
             expand_columns(params, FinancialYear::containing(params.period.from())?)?
         }
@@ -556,6 +577,7 @@ pub fn group_summary_columns(
 ) -> Result<Outcome<Report>, ReportError> {
     let headers = match &params.columns {
         ColumnSpec::Single => return group_summary(books, params, group),
+        ColumnSpec::ValuationMethods => return Ok(crate::valuation_columns::not_here()),
         ColumnSpec::Monthly | ColumnSpec::Comparative(_) => {
             expand_columns(params, FinancialYear::containing(params.period.from())?)?
         }

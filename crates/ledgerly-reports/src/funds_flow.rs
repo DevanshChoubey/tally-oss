@@ -51,7 +51,7 @@ pub const SUMMARY_TITLE: &str = "Funds Flow Summary";
 pub fn refused(params: &ReportParams) -> Option<Outcome<Report>> {
     match &params.columns {
         ColumnSpec::Single => {}
-        ColumnSpec::Comparative(_) | ColumnSpec::Monthly => {
+        ColumnSpec::Comparative(_) | ColumnSpec::Monthly | ColumnSpec::ValuationMethods => {
             return Some(Outcome::unsupported(
                 "funds flow: comparative or monthly columns",
                 "the report lays out its own months; run it once per period",

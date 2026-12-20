@@ -131,7 +131,7 @@ pub fn ratio_analysis(
 pub fn refused(params: &ReportParams) -> Option<Outcome<Report>> {
     match &params.columns {
         ColumnSpec::Single => {}
-        ColumnSpec::Comparative(_) | ColumnSpec::Monthly => {
+        ColumnSpec::Comparative(_) | ColumnSpec::Monthly | ColumnSpec::ValuationMethods => {
             return Some(Outcome::unsupported(
                 "ratio analysis: comparative or monthly columns",
                 "the ratios are computed for one period; run the report once per period",

@@ -341,7 +341,7 @@ fn check_kind(params: &ReportParams) -> Result<(), ReportError> {
 fn unsupported_params<T>(params: &ReportParams) -> Option<Outcome<T>> {
     match &params.columns {
         ColumnSpec::Single => {}
-        ColumnSpec::Comparative(_) | ColumnSpec::Monthly => {
+        ColumnSpec::Comparative(_) | ColumnSpec::Monthly | ColumnSpec::ValuationMethods => {
             return Some(Outcome::unsupported(
                 "balance sheet: comparative or monthly columns",
                 "only the single liabilities and assets column pair is computed; run one report per date",

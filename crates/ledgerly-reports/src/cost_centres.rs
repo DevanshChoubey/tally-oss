@@ -99,7 +99,7 @@ fn check_params(params: &ReportParams, name: &str) -> Outcome<()> {
     }
     match &params.columns {
         ColumnSpec::Single => {}
-        ColumnSpec::Comparative(_) | ColumnSpec::Monthly => {
+        ColumnSpec::Comparative(_) | ColumnSpec::Monthly | ColumnSpec::ValuationMethods => {
             return Outcome::unsupported(
                 format!("{name} with comparative or monthly columns"),
                 "the report has one set of Debit, Credit and Closing Balance columns",

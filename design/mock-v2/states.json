@@ -3476,7 +3476,21 @@
    "kind": "happy",
    "hash": "screen=profit-and-loss&state=auto-column",
    "title": "Profit and loss, Auto Column",
-   "description": "Alt+N asks for the columns: None, Daily, Monthly or Quarterly; each column is the report for that period alone."
+   "description": "Alt+N asks for the columns: None, Daily, Monthly, Quarterly or Stock Valuation Methods; each column is the report for that period alone."
+  },
+  {
+   "id": "profit-and-loss.methods",
+   "kind": "happy",
+   "hash": "screen=profit-and-loss&state=methods",
+   "title": "Profit and loss, by stock valuation method",
+   "description": "Stock Valuation Methods: the report as it stands, then a column for FIFO, Average Cost and Last Purchase Cost, every item valued by that method for the opening and the closing stock; one figure per line."
+  },
+  {
+   "id": "profit-and-loss.methods-refused",
+   "kind": "error",
+   "hash": "screen=profit-and-loss&state=methods-refused",
+   "title": "Profit and loss, a method cannot value an item",
+   "description": "A method that cannot value an item refuses the report, naming the item and the method; no column shows a blank or a zero in its place."
   },
   {
    "id": "profit-and-loss.monthly",
@@ -3644,7 +3658,14 @@
    "kind": "happy",
    "hash": "screen=balance-sheet&state=auto-column",
    "title": "Balance sheet, Auto Column",
-   "description": "Alt+N asks for the columns: None, Daily, Monthly or Quarterly, the same list as the profit and loss's."
+   "description": "Alt+N asks for the columns: None, Daily, Monthly, Quarterly or Stock Valuation Methods, the same list as the profit and loss's."
+  },
+  {
+   "id": "balance-sheet.methods",
+   "kind": "happy",
+   "hash": "screen=balance-sheet&state=methods",
+   "title": "Balance sheet, by stock valuation method",
+   "description": "Stock Valuation Methods: the sheet as it stands, then a column for each method; the profit of each column comes from the same stock as its stock row, so each column balances."
   },
   {
    "id": "balance-sheet.monthly",

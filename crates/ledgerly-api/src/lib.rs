@@ -248,6 +248,10 @@ pub use ledgerly_reports::ledger::{BalanceExtreme, BalanceExtremes, highest_and_
 pub use ledgerly_reports::outstanding::days_overdue;
 pub use ledgerly_reports::params::{day_periods, month_periods, quarter_periods};
 pub use ledgerly_reports::stock_summary::UNSHOWN as STOCK_UNSHOWN;
+pub use ledgerly_reports::valuation_columns::{
+    CURRENT_LABEL as VALUATION_CURRENT_LABEL, METHODS as VALUATION_METHODS,
+    method_label as valuation_method_label, offered as valuation_columns_offered,
+};
 pub use ledgerly_reports::{
     AuditReportKind, Cell, ColumnHeader, ColumnSpec, Detail, DrillKey, ForexReport, Report,
     ReportFilter, ReportKind, ReportParams, ReportRow, RowKind,

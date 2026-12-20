@@ -198,7 +198,7 @@ fn wrong_kind(engine: &str) -> ReportError {
 fn unsupported_params<T>(params: &ReportParams, report: &str) -> Option<Outcome<T>> {
     match &params.columns {
         ColumnSpec::Single => {}
-        ColumnSpec::Comparative(_) | ColumnSpec::Monthly => {
+        ColumnSpec::Comparative(_) | ColumnSpec::Monthly | ColumnSpec::ValuationMethods => {
             return Some(Outcome::unsupported(
                 format!("{report}: comparative or monthly columns"),
                 "only the single-column layout is computed; run one report per period",

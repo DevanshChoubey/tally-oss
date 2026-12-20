@@ -30,8 +30,9 @@ use ledgerly_core::{
 use ledgerly_model::seed_groups::reserved_groups;
 use ledgerly_model::seed_voucher_types::default_voucher_types;
 use ledgerly_model::{
-    Address, BaseVoucherKind, Company, EntityKind, Features, Ledger, LedgerLine,
-    NegativeStockPolicy, ReservedGroup, Scenario, Voucher, VoucherMode, VoucherStatus,
+    Address, BaseVoucherKind, Books, Company, EntityKind, Features, Ledger, LedgerLine, Masters,
+    NegativeStockPolicy, ReservedGroup, Scenario, StockItem, ValuationMethod, Voucher, VoucherMode,
+    VoucherStatus,
 };
 use time::OffsetDateTime;
 use time::macros::date;
@@ -320,4 +321,103 @@ fn daily_shows_each_day_of_the_period_alone() {
     settle(&mut screen, &worker);
     assert_eq!(screen.report().columns, ["10-Apr-2026", "11-Apr-2026"]);
     assert_eq!(net_profit(&screen), [signed(10_000), signed(0)]);
+}
+
+fn plain_item() -> StockItem {
+    StockItem {
+        ineligible_itc: None,
+        id: ledgerly_core::StockItemId(1),
+        name: "Widget".to_owned(),
+        aliases: Vec::new(),
+        group: None,
+        unit: ledgerly_core::UnitId(1),
+        alt_unit: None,
+        hsn: None,
+        gst_history: Vec::new(),
+        valuation: ValuationMethod::AverageCost,
+        batches_enabled: false,
+        track_mfg_date: false,
+        use_expiry_dates: false,
+        reverse_charge: false,
+        opening: Vec::new(),
+        standard_costs: Vec::new(),
+        tally: None,
+        prices: Vec::new(),
+        standard_prices: Vec::new(),
+        boms: Vec::new(),
+    }
+}
+
+fn books_with_items(items: Vec<StockItem>) -> Books {
+    let mut masters = Masters::default();
+    for item in items {
+        masters.stock_items.insert(item.id, item);
+    }
+    Books {
+        company: company(),
+        masters,
+        vouchers: std::collections::BTreeMap::new().into(),
+        postings: Vec::new().into(),
+        stock_moves: Vec::new().into(),
+    }
+}
+
+#[test]
+fn stock_valuation_methods_is_offered_last_when_the_company_has_stock_items() {
+    // provenance: the Balance Sheet page (read 2026-12-20): "Select Stock Valuation Methods in
+    // the Auto Column field"; mock `profit-and-loss.auto-column`. With stock items the list is
+    // None, Daily, Monthly, Quarterly, then Stock Valuation Methods; with no stock item to value
+    // (or no books at hand) it stays the four it was.
+    let period = Period::new(date!(2026 - 04 - 01), date!(2026 - 05 - 31)).unwrap();
+    let with_items = vec![
+        AutoColumns::None,
+        AutoColumns::Daily,
+        AutoColumns::Monthly,
+        AutoColumns::Quarterly,
+        AutoColumns::ValuationMethods,
+    ];
+    let without = &with_items[..4];
+    for (name, books, expected) in [
+        (
+            "s101_list_items.ledgerly",
+            Some(books_with_items(vec![plain_item()])),
+            with_items.as_slice(),
+        ),
+        (
+            "s101_list_none.ledgerly",
+            Some(books_with_items(Vec::new())),
+            without,
+        ),
+    ] {
+        let mut app = AppCtx {
+            api: Some(ApiWorker::spawn(setup(name)).unwrap()),
+            books,
+            ..AppCtx::default()
+        };
+        let mut screen =
+            ReportViewScreen::worker(ReportSource::worker(profit_and_loss(period))).unwrap();
+        frames_until(&mut screen, &mut app, None, |s| !s.is_loading());
+        frames_until(&mut screen, &mut app, Some((Key::N, Modifiers::ALT)), |s| {
+            s.auto_column_list_open()
+        });
+        assert_eq!(screen.auto_column_choices(), expected, "{name}");
+    }
+}
+
+#[test]
+fn stock_valuation_methods_of_a_company_with_no_stock_items_is_refused_in_words() {
+    // provenance: derived. The company has no stock item, so no method has anything to value
+    // and every column would repeat one figure; the engine refuses, and the screen says so
+    // instead of showing a column.
+    let worker = ApiWorker::spawn(setup("s101_refused.ledgerly")).unwrap();
+    let period = Period::new(date!(2026 - 04 - 01), date!(2026 - 05 - 31)).unwrap();
+    let mut screen =
+        ReportViewScreen::worker(ReportSource::worker(profit_and_loss(period))).unwrap();
+    settle(&mut screen, &worker);
+    screen.set_auto_columns(AutoColumns::ValuationMethods);
+    settle(&mut screen, &worker);
+    let text = screen
+        .notice()
+        .map_or_else(String::new, |n| n.text().to_owned());
+    assert!(text.contains("no stock items"), "{text}");
 }

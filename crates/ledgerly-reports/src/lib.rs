@@ -27,6 +27,7 @@ pub mod registers;
 mod stock_reason;
 pub mod stock_summary;
 pub mod trial_balance;
+pub mod valuation_columns;
 
 pub use model::{
     AuditReportKind, Cell, ColumnHeader, ColumnSpec, Detail, DrillKey, ForexReport, Report,

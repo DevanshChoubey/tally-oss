@@ -904,7 +904,9 @@ body.reduce-motion .skel{animation:none;background-image:none}
  {"id":"lan.joined","kind":"happy","hash":"screen=lan&state=joined","title":"A company on another computer","description":"What a computer that opened a shared company sees under Several computers."},
  {"id": "profit-and-loss.default", "kind": "happy", "hash": "screen=profit-and-loss&state=default", "title": "Profit and loss", "description": "Trading account (opening stock, purchases, direct expenses, gross profit against sales and closing stock) then profit and loss, by group; net profit equals the balance sheet's profit to date."},
  {"id": "profit-and-loss.provisional", "kind": "error", "hash": "screen=profit-and-loss&state=provisional", "title": "Profit and loss, provisional stock", "description": "A quantity below zero makes the closing stock Provisional; the figure is kept and marked, with the reason and a way to fix it."},
- {"id": "profit-and-loss.auto-column", "kind": "happy", "hash": "screen=profit-and-loss&state=auto-column", "title": "Profit and loss, Auto Column", "description": "Alt+N asks for the columns: None, Daily, Monthly or Quarterly; each column is the report for that period alone."},
+ {"id": "profit-and-loss.auto-column", "kind": "happy", "hash": "screen=profit-and-loss&state=auto-column", "title": "Profit and loss, Auto Column", "description": "Alt+N asks for the columns: None, Daily, Monthly, Quarterly or Stock Valuation Methods; each column is the report for that period alone."},
+ {"id": "profit-and-loss.methods", "kind": "happy", "hash": "screen=profit-and-loss&state=methods", "title": "Profit and loss, by stock valuation method", "description": "Stock Valuation Methods: the report as it stands, then a column for FIFO, Average Cost and Last Purchase Cost, every item valued by that method for the opening and the closing stock; one figure per line."},
+ {"id": "profit-and-loss.methods-refused", "kind": "error", "hash": "screen=profit-and-loss&state=methods-refused", "title": "Profit and loss, a method cannot value an item", "description": "A method that cannot value an item refuses the report, naming the item and the method; no column shows a blank or a zero in its place."},
  {"id": "profit-and-loss.monthly", "kind": "happy", "hash": "screen=profit-and-loss&state=monthly", "title": "Profit and loss, monthly", "description": "One column per month, each the month's own trading and profit and loss figures, one figure per line; a line worded by the sign reads both wordings."},
  {"id": "profit-and-loss.monthly-unsupported", "kind": "error", "hash": "screen=profit-and-loss&state=monthly-unsupported", "title": "Profit and loss, monthly refused", "description": "Opening stock held in a Stock-in-Hand ledger is not stated after the books begin, so the months after the first cannot be computed; the reason is said in words and no figure is shown, not even the single column the report showed before."},
  {"id": "profit-and-loss.detailed", "kind": "happy", "hash": "screen=profit-and-loss&state=detailed", "title": "Profit and loss, detailed", "description": "Alt+F1 shows the ledgers under each group of the trading account and the profit and loss account."},
@@ -928,7 +930,8 @@ body.reduce-motion .skel{animation:none;background-image:none}
  {"id": "balance-sheet.ledger-daily-highlow", "kind": "happy", "hash": "screen=balance-sheet&state=ledger-daily-highlow", "title": "Daily Breakup, highest and lowest balance", "description": "Show Highest Balance & Lowest Balance set to Yes: under the days, the highest and the lowest day's Closing Balance, each with every day that closed on it."},
  {"id": "balance-sheet.group-auto-column", "kind": "happy", "hash": "screen=balance-sheet&state=group-auto-column&g=debtors", "title": "Group summary, Auto Column", "description": "Alt+N on the Sundry Debtors drill asks for the columns: None, Daily, Monthly or Quarterly, the same list as the balance sheet's."},
  {"id": "balance-sheet.group-monthly", "kind": "happy", "hash": "screen=balance-sheet&state=group-monthly&g=debtors", "title": "Group summary, monthly", "description": "Sundry Debtors with a Debit and a Credit column under each month, each the closing balance at the month's end; a ledger with a balance in any month is listed, blank in the months it is nil."},
- {"id": "balance-sheet.auto-column", "kind": "happy", "hash": "screen=balance-sheet&state=auto-column", "title": "Balance sheet, Auto Column", "description": "Alt+N asks for the columns: None, Daily, Monthly or Quarterly, the same list as the profit and loss's."},
+ {"id": "balance-sheet.auto-column", "kind": "happy", "hash": "screen=balance-sheet&state=auto-column", "title": "Balance sheet, Auto Column", "description": "Alt+N asks for the columns: None, Daily, Monthly, Quarterly or Stock Valuation Methods, the same list as the profit and loss's."},
+ {"id": "balance-sheet.methods", "kind": "happy", "hash": "screen=balance-sheet&state=methods", "title": "Balance sheet, by stock valuation method", "description": "Stock Valuation Methods: the sheet as it stands, then a column for each method; the profit of each column comes from the same stock as its stock row, so each column balances."},
  {"id": "balance-sheet.monthly", "kind": "happy", "hash": "screen=balance-sheet&state=monthly", "title": "Balance sheet, monthly", "description": "One figure per row under each month, each the balance sheet at the month's end; a row with a figure in any month is listed, blank in the months it is nil."},
  {"id": "outstanding.receivables", "kind": "happy", "hash": "screen=outstanding&state=receivables", "title": "Bills receivable", "description": "Open customer bills with bill date, due date from credit days, open amount and overdue days."},
  {"id": "outstanding.payables", "kind": "happy", "hash": "screen=outstanding&state=payables", "title": "Bills payable", "description": "Open supplier bills, including the Kaveri and Nilgiri bills, with due dates and overdue days."},
@@ -3812,7 +3815,7 @@ SCREENS.payroll={title:'Payroll',default:'pay-sheet',
 const LEDGER_MONTHLY_ST={'ledger-monthly':1,'ledger-monthly-auto-column':1,'ledger-quarterly':1,'ledger-quarterly-configure':1,'ledger-quarterly-total':1};
 const LEDGER_QUARTER_ST={'ledger-quarterly':1,'ledger-quarterly-configure':1,'ledger-quarterly-total':1};
 const LEDGER_DAILY_ST={'ledger-daily':1,'ledger-daily-configure':1,'ledger-daily-highlow':1};
-const BS_LEVEL={default:0,detailed:0,provisional:0,loading:0,'auto-column':0,monthly:0,group:1,'group-auto-column':1,'group-monthly':1,ledger:2,'ledger-monthly':2,'ledger-daily':2,'ledger-monthly-auto-column':2,'ledger-quarterly':2,'ledger-quarterly-configure':2,'ledger-quarterly-total':2,'ledger-daily-configure':2,'ledger-daily-highlow':2,voucher:3,'voucher-price-level':3,'voucher-preclose':3,'voucher-preclosed':3,'voucher-einvoice-exported':3,'voucher-irn-recorded':3,'voucher-irn-refused':3,'voucher-irn-mismatch':3,'voucher-irn-cancelled':3,'voucher-irn-type':3,'voucher-irn-cancel':3,'voucher-ewb-partb':3,'voucher-note-ewb':3,'voucher-note-ewb-partb':3,'voucher-ewb-cancel':3,'voucher-ewb-extend':3,'voucher-rcm':3,'voucher-rcm-issue':3,'voucher-rcm-issued':3,'voucher-rcm-refused':3,'voucher-rcm-altered':3,'voucher-rcm-part':3,'voucher-rcm-payment':3,'voucher-rcm-withdraw':3};
+const BS_LEVEL={default:0,detailed:0,provisional:0,loading:0,'auto-column':0,monthly:0,methods:0,group:1,'group-auto-column':1,'group-monthly':1,ledger:2,'ledger-monthly':2,'ledger-daily':2,'ledger-monthly-auto-column':2,'ledger-quarterly':2,'ledger-quarterly-configure':2,'ledger-quarterly-total':2,'ledger-daily-configure':2,'ledger-daily-highlow':2,voucher:3,'voucher-price-level':3,'voucher-preclose':3,'voucher-preclosed':3,'voucher-einvoice-exported':3,'voucher-irn-recorded':3,'voucher-irn-refused':3,'voucher-irn-mismatch':3,'voucher-irn-cancelled':3,'voucher-irn-type':3,'voucher-irn-cancel':3,'voucher-ewb-partb':3,'voucher-note-ewb':3,'voucher-note-ewb-partb':3,'voucher-ewb-cancel':3,'voucher-ewb-extend':3,'voucher-rcm':3,'voucher-rcm-issue':3,'voucher-rcm-issued':3,'voucher-rcm-refused':3,'voucher-rcm-altered':3,'voucher-rcm-part':3,'voucher-rcm-payment':3,'voucher-rcm-withdraw':3};
 /* ---------- e-invoice and e-way bill card (S23) ---------- */
 function edocNote(st,v){
  if(st==='voucher-irn-recorded')return `<div class="note" role="status" style="margin-bottom:12px">${ic('info')}<span>Recorded the IRN of ${v.id} from ~/Documents/irn-response-SI-0412.json. The signed QR code names this invoice, its date and its value.</span></div>`;
@@ -3916,6 +3919,7 @@ function bsLedgerCard(l){const L=LED[l]; const bills=openBills().filter(x=>x.led
 SCREENS['balance-sheet']={title:'Balance sheet',default:'default',
  render(st,p){
   if(st==='monthly')return bsMonthly();
+  if(st==='methods')return bsMethods();
   if(st==='group-monthly')return bsGroupMonthly(p.g||'debtors');
   const g=p.g||'debtors', l=p.l||'sgt', vid=p.v||'SI/0412';
   const crumbs=[['Home',hashFor('home')],['Balance sheet',hashFor('balance-sheet')]];
@@ -3936,7 +3940,7 @@ SCREENS['balance-sheet']={title:'Balance sheet',default:'default',
      const me=`<tr data-row="${n.id}" ${drill?`data-go="${drill}" data-tx="drill-down"`:''} class="${sel===n.name?'sel':''} ${depth===0?'sub':''}"><td class="${depth?'ind'+Math.min(depth,2):''}">${esc(n.name)}${isProv?' '+badge('Provisional','b-warn','alert'):''}</td><td class="num">${inr(n.amt)}</td></tr>`;
      const kids=(n.children||[]).filter(c=>detailed||(depth===0&&c.kind!=='ledger'));
      return me+rows(kids,depth+1)}).join('');
-   body=`${st==='auto-column'?plAutoDialog():''}<div class="card" id="report-body">
+   body=`${st==='auto-column'?plAutoDialog(true):''}<div class="card" id="report-body">
     ${st==='provisional'?`<div class="note warn" style="margin:12px 16px 0" role="alert">${ic('alert')}<div><b>Closing stock is Provisional.</b> Steel pickaxe 2.5 kg first went below zero on 19 Nov 2026 (−30 nos after SI/0416); a purchase on 20 Nov brought it back to 70. The stock engine keeps the figure and marks it Provisional. Fix: post the missing purchase with its right date. <button class="btn ghost" data-go="${hashFor('masters','items')}">Open stock items</button></div></div>`:''}
     <table class="t" id="bs"><thead><tr><th>Equity and liabilities</th><th class="num" style="width:200px">₹</th></tr></thead><tbody>${rows(bs.liab,0)}<tr class="total"><td>Total</td><td class="num">${inr(bs.L)}</td></tr></tbody>
     <thead><tr><th style="padding-top:18px">Assets</th><th></th></tr></thead><tbody>${rows(bs.assets,0)}<tr class="total"><td>Total</td><td class="num">${inr(bs.A)}</td></tr></tbody></table>
@@ -6384,8 +6388,51 @@ function plMonth(from,to){const b={};
   const open=stockAt(before), close=stockAt(to), purch=g('purchacc',1), dexp=g('direxp',1), sales=g('salesacc',-1), iexp=g('indexp',1), iinc=g('indinc',-1);
   const gp=sales+close-open-purch-dexp, net=gp+iinc-iexp;
   return {open,purch,dexp,sales,close,gp,iexp,iinc,net}}
-function plAutoDialog(){ /* the same inline list as the day book's F4 (payList): None first, the cursor on what is shown */
-  return `<div style="display:flex;align-items:center;gap:8px;margin:0 0 10px">Auto Column<div><input type="text" aria-label="Auto Column" placeholder="None" style="width:260px">${payList('Auto Column',[['None'],['Daily'],['Monthly'],['Quarterly']],0)}</div></div>`}
+/* Auto Column, Stock Valuation Methods (round s101). Sources, read 2026-12-20: the Balance Sheet page
+   (help.tallysolutions.com/balance-sheet-tally/): "Select Stock Valuation Methods in the Auto Column field" and "Press
+   the right arrow key to view all the valuation methods"; the Profit & Loss page
+   (help.tallysolutions.com/profit-and-loss-statement-tally/): a view "for two or more valuation methods ... in separate
+   columns"; the Stock Valuation FAQ (help.tallysolutions.com/stock-valuation-faq/): the methods' values "alongside the
+   default". The pages do not say how the opening stock is valued or in what order the methods stand. Ours: the first
+   column is the report as it stands (each item at its own method), then FIFO, Average Cost and Last Purchase Cost; in a
+   method's column every item is valued by that method, the opening stock of a period by the same method. LIFO is not
+   offered (the design leaves it out) and nor is Average Price (not a method here).
+   This state is a what-if with one item: three purchases of 10 (100.00, 120.00 and 150.00 a unit, 1,000.00 + 1,200.00 +
+   1,500.00 = 3,700.00), 15 sold for 3,000.00, 15 left, no opening stock. Hand check: FIFO leaves 5 x 120.00 + 10 x 150.00
+   = 2,100.00; average cost 15 x 3,700.00 / 30 = 1,850.00; last purchase cost 15 x 150.00 = 2,250.00. Gross profit =
+   3,000.00 + closing - 3,700.00: 1,400.00, 1,150.00, 1,550.00. Balance sheet: both sides 3,000.00 + closing: 5,100.00,
+   4,850.00, 5,250.00. */
+const PL_METHOD_HEADS=["Each item's method",'FIFO','Average Cost','Last Purchase Cost'];
+const PL_METHOD_CLOSING=[1850,2100,1850,2250];
+function plMethods(){
+  const head=phead([['Home',hashFor('home')],['Profit and loss',hashFor('profit-and-loss')],['Stock Valuation Methods']],'Profit and loss',
+    `From 1 Apr to 20 Nov 2026 · FY ${CO.fy} · by group · Stock Valuation Methods`,
+    `<button class="btn" data-go="${hashFor('profit-and-loss','auto-column')}">Auto Column ${kb('Alt+N')}</button><button class="btn" data-go="${hashFor('profit-and-loss')}">Detailed ${kb('Alt+F1')}</button>`);
+  const cl=PL_METHOD_CLOSING;
+  const line=(label,f,cls)=>`<tr${cls?` class="${cls}"`:''}><td>${esc(label)}</td>${cl.map(c=>`<td class="num">${f(c,c-700)}</td>`).join('')}</tr>`;
+  const band=n=>`<tr><td colspan="${cl.length+1}" style="background:var(--surface-2);font-weight:600">${n}</td></tr>`;
+  const table=`<table class="t" id="pl-methods"><thead><tr><th>Particulars</th>${PL_METHOD_HEADS.map(h=>`<th class="num" style="width:150px">${esc(h)}</th>`).join('')}</tr></thead><tbody>
+    ${band('Trading account')}${line('Opening stock',()=>inr(0)+' Dr')}${line('Purchase Accounts',()=>inr(3700)+' Dr')}${line('Sales Accounts',()=>inr(3000)+' Cr')}
+    ${line('Closing stock',c=>inr(c)+' Cr')}${line('Gross profit',(c,g)=>inr(g),'total')}${line('Gross profit c/o',(c,g)=>inr(g)+' Dr')}
+    ${line('Trading total',c=>inr(3000+c)+' Dr','total')}${band('Profit and loss account')}${line('Gross profit b/f',(c,g)=>inr(g)+' Cr')}
+    ${line('Net profit',(c,g)=>inr(g),'total')}${line('Net profit c/o',(c,g)=>inr(g)+' Dr')}${line('Profit and loss total',(c,g)=>inr(g)+' Dr','total')}</tbody></table>`;
+  return head+`<div class="card" id="report-body">${table}</div><p class="meta">The first column is the report as it stands. In each other column every item is valued by the method in its heading, the opening stock too.</p>`}
+function plMethodsRefused(){
+  const head=phead([['Home',hashFor('home')],['Profit and loss',hashFor('profit-and-loss')],['Stock Valuation Methods']],'Profit and loss',
+    `From 1 Apr to 20 Nov 2026 · FY ${CO.fy} · by group · Stock Valuation Methods`,
+    `<button class="btn" data-go="${hashFor('profit-and-loss','auto-column')}">Auto Column ${kb('Alt+N')}</button>`);
+  return head+`<div class="note bad" role="alert" style="margin-bottom:12px">${ic('alert')}<span><b>Not supported yet.</b> profit and loss: opening stock (stock item 'Gadget') (Last Purchase Cost) (the Last Purchase Cost column cannot be computed: opening stock cannot be valued: the item has stock on 31-03-2026 but no purchase on or before it, and opening stock gives no last purchase rate). Enter a purchase for the item, or choose another Auto Column.</span></div>`}
+function bsMethods(){
+  const head=phead([['Home',hashFor('home')],['Balance sheet',hashFor('balance-sheet')],['Stock Valuation Methods']],'Balance sheet',
+    `As at 20 Nov 2026 · FY ${CO.fy} · Stock Valuation Methods`,`<button class="btn" data-go="${hashFor('balance-sheet','auto-column')}">Auto Column ${kb('Alt+N')}</button>`);
+  const cl=PL_METHOD_CLOSING;
+  const line=(label,f,cls)=>`<tr${cls?` class="${cls}"`:''}><td>${esc(label)}</td>${cl.map(c=>`<td class="num">${f(c)}</td>`).join('')}</tr>`;
+  const th=PL_METHOD_HEADS.map(h=>`<th class="num" style="width:150px">${esc(h)}</th>`).join('');
+  return head+`<div class="card" id="report-body"><table class="t" id="bs"><thead><tr><th>Equity and liabilities</th>${th}</tr></thead><tbody>${line('Sundry Creditors',()=>inr(3700))}${line('Profit and Loss A/c',c=>inr(c-700))}${line('Total',c=>inr(3000+c),'total')}</tbody>
+    <thead><tr><th style="padding-top:18px">Assets</th>${cl.map(()=>'<th></th>').join('')}</tr></thead><tbody>${line('Sundry Debtors',()=>inr(3000))}${line('Closing stock',c=>inr(c))}${line('Total',c=>inr(3000+c),'total')}</tbody></table></div>
+    <p class="meta">The profit of each column comes from the same stock as its stock row, so every column balances.</p>`}
+function plAutoDialog(methods){ /* the same inline list as the day book's F4 (payList): None first, the cursor on what is shown */
+  return `<div style="display:flex;align-items:center;gap:8px;margin:0 0 10px">Auto Column<div><input type="text" aria-label="Auto Column" placeholder="None" style="width:260px">${payList('Auto Column',[['None'],['Daily'],['Monthly'],['Quarterly'],...(methods?[['Stock Valuation Methods']]:[])],0)}</div></div>`}
 function plAutoColumn(st){
   const head=phead([['Home',hashFor('home')],['Profit and loss',hashFor('profit-and-loss')],['Monthly']],'Profit and loss',
     `From 1 Aug to 20 Nov 2026 · FY ${CO.fy} · by group · Monthly`,
@@ -6414,6 +6461,8 @@ function plScreen(){
   const head=phead(crumbs,'Profit and loss',`From 1 Apr to 20 Nov 2026 · FY ${CO.fy} · ${detailed?'ledgers under each group':'by group'}`,actions);
   if(st==='loading') return reportLoading(head,'Loading Profit and loss');
   if(st==='monthly') return plAutoColumn(st);
+  if(st==='methods') return plMethods();
+  if(st==='methods-refused') return plMethodsRefused();
   const warn = st==='provisional'?`<div class="note warn" style="margin:12px 16px 0" role="alert">${ic('alert')}<div><b>Closing stock is Provisional.</b> Steel pickaxe 2.5 kg first went below zero on 19 Nov 2026 (−30 nos after SI/0416); a purchase on 20 Nov brought it back to 70. The stock engine keeps the figure and marks it Provisional. <button class="btn ghost" data-go="${hashFor('masters','items')}">Open stock items</button></div></div>`:'';
   const side=(items)=>items.flatMap(g=>[{n:g.name,a:g.amt,t:'g',prov:g.provisional},...(detailed?g.children.map(c=>({n:c.name,a:c.amt,t:'l'})):[])]);
   const cells=x=>x?`<td class="${x.t==='l'?'ind1':''}">${esc(x.n)}${x.prov?' '+badge('Provisional','b-warn','alert'):''}</td><td class="num ${x.t==='l'?'t2':''}">${inr(x.a)}</td>`:'<td></td><td></td>';
@@ -6445,7 +6494,7 @@ function plScreen(){
   if(st==='print-saved') return head+`<div class="note ok" role="status" style="margin-bottom:12px">${ic('check')}<span><b>PDF saved.</b> Profit and loss, 1 Apr to 20 Nov 2026 was written to the folder you chose. <button class="btn ghost" data-cmd="open-pdf">Open file</button></span></div><div class="card" id="report-body">${warn}${table}</div>`;
   if(st==='print-failed') return head+`<div class="note bad" role="alert" style="margin-bottom:12px">${ic('alert')}<span><b>The PDF was not saved.</b> The file is open in another program. Nothing was written. Close it, then press Ctrl+P again.</span></div><div class="card" id="report-body">${warn}${table}</div>`;
   if(st==='print-error') return head+`<div class="note bad" role="alert" style="margin-bottom:12px">${ic('alert')}<span><b>Profit and loss was not printed.</b> The company file could not be read for the PDF: the store is closed. Nothing was written. Open the company again, then press Ctrl+P.</span></div><div class="card" id="report-body">${warn}${table}</div>`;
-  if(st==='auto-column') return head+plAutoDialog()+`<div class="card" id="report-body">${table}</div>`;
+  if(st==='auto-column') return head+plAutoDialog(true)+`<div class="card" id="report-body">${table}</div>`;
   if(st==='monthly-unsupported') return head+`<div class="note bad" role="alert" style="margin-bottom:12px">${ic('alert')}<span><b>Not supported yet.</b> profit and loss: opening stock after the books begin (May 2026) (the May 2026 column cannot be computed: a Stock-in-Hand ledger holds the stock on hand at 2026-04-01; the opening stock of a period starting 2026-05-01 is not stated by it).</span></div>`;
   if(st==='print-busy') return head+`<div class="note" role="status" style="margin-bottom:12px">${ic('clock')}<span><b>Preparing the PDF.</b> The preview opens when it is ready.</span></div><div class="card" id="report-body">${warn}${table}</div>`;
   return head+`<div class="card" id="report-body">${warn}${table}</div>`;
@@ -6453,7 +6502,7 @@ function plScreen(){
  key(k,e,st){if(k==='Alt+N'&&st!=='auto-column'){go(hashFor('profit-and-loss','auto-column'));return true}if(st==='auto-column'&&(k==='Enter'||k==='Escape')){go(hashFor('profit-and-loss'));return true}if(st==='auto-column'&&k==='ArrowDown'){go(hashFor('profit-and-loss','monthly'));return true}if(k==='Alt+F1'&&(st==='default'||st==='detailed')){go(hashFor('profit-and-loss',st==='detailed'?'default':'detailed'));return true}if(k==='Ctrl+P'){go(hashFor('profit-and-loss','print-preview'));return true}if(k==='Escape'&&(st==='print-preview'||st==='print-no-printer')){go(hashFor('profit-and-loss'));return true}if(k==='P'&&st==='print-preview'){go(hashFor('profit-and-loss','print-sent'));return true}return false},
  cmd(c){if(c==='pdf')go(hashFor('profit-and-loss','print-saved'));if(c==='open-pdf')toast('Opens in the PDF viewer on this computer.');if(c==='export')toast('Export writes CSV or XLSX from this screen (mock).')},
  back(){return hashFor('home')},
- keys(st){if(st==='auto-column')return [['','Auto Column'],['Up/Down','Choose'],['Enter','Show'],['Esc','Cancel']];if(st==='monthly'||st==='monthly-unsupported')return [['','Profit and loss'],['Alt+F1','Detailed'],['Alt+N','Auto Column'],['Ctrl+P','Print preview'],['Ctrl+E','Export'],['Esc','Back']];return st==='print-preview'?PRINT_KEYS:[['','Profit and loss'],['Alt+F1','Detailed'],['Alt+N','Auto Column'],['Ctrl+P','Print preview'],['Ctrl+E','Export'],['Esc','Back']]}
+ keys(st){if(st==='auto-column')return [['','Auto Column'],['Up/Down','Choose'],['Enter','Show'],['Esc','Cancel']];if(st==='monthly'||st==='monthly-unsupported'||st==='methods'||st==='methods-refused')return [['','Profit and loss'],['Alt+F1','Detailed'],['Alt+N','Auto Column'],['Ctrl+P','Print preview'],['Ctrl+E','Export'],['Esc','Back']];return st==='print-preview'?PRINT_KEYS:[['','Profit and loss'],['Alt+F1','Detailed'],['Alt+N','Auto Column'],['Ctrl+P','Print preview'],['Ctrl+E','Export'],['Esc','Back']]}
  };
 }
 SCREENS['profit-and-loss'] = plScreen();
