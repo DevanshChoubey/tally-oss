@@ -246,7 +246,9 @@ fn a_head_whose_type_disagrees_stays_plain() {
 }
 
 #[test]
-fn a_tds_ledger_stays_plain_with_a_note_on_its_role() {
+fn a_tds_ledger_takes_its_type_and_a_note_names_its_role() {
+    // Round s86 changed this test: it asserted that a TDS ledger stays plain (the round s78
+    // refusal); the type is now imported, the nature and role are still named as not imported.
     let (dir, mut api) = setup(29, "a.ledgerly");
     let s = import_file(
         &mut api,
@@ -257,9 +259,13 @@ fn a_tds_ledger_stays_plain_with_a_note_on_its_role() {
             "<TAXTYPE>TDS</TAXTYPE><GSTDUTYHEAD/><RATEOFTAXCALCULATION>0</RATEOFTAXCALCULATION>",
         ),
     );
-    // derived: a TDS ledger also needs its nature and role, which TaxDetails does not hold.
+    // derived: `TAXTYPE` `TDS` is the type of duty TDS; a zero rate is no rate; the nature and
+    // role are not in TaxDetails, so the note says to set them.
     assert_eq!((s.created, s.errors), (1, 0), "{s}");
-    assert_eq!(tax_of(&api, "TDS Payable"), None);
+    assert_eq!(
+        tax_of(&api, "TDS Payable"),
+        Some(details(TaxLedgerKind::Tds, None))
+    );
     let n = notes(&s, "TDS Payable");
     assert!(n.iter().any(|t| t.contains("role")), "{n:?}");
 }
@@ -348,6 +354,8 @@ fn an_exported_duty_ledger_reads_back_as_the_same_ledger() {
         ("Out UTGST", TaxLedgerKind::Utgst, Some(9)),
         ("Out IGST", TaxLedgerKind::Igst, Some(18)),
         ("Out Cess", TaxLedgerKind::Cess, None),
+        ("Out TDS", TaxLedgerKind::Tds, None),
+        ("Out TCS", TaxLedgerKind::Tcs, None),
     ];
     for (i, (name, kind, rate)) in kinds.into_iter().enumerate() {
         let id = LedgerId(200 + u64::try_from(i).unwrap());

@@ -373,8 +373,27 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   counted in GSTR-1 and GSTR-3B; a purchase under reverse charge, one as plain Dr/Cr lines and one
   from a composition supplier stay unsupported in the tax computation and are named, never refused
   at import.
-- **FIX** an imported TDS, TCS or other duty ledger is plain, with a note saying to set its type and
-  role here: the import reads no nature of payment or role.
+- **FIXED (round s86, in part)** an imported duty ledger of type TDS or TCS keeps its type of duty
+  (file import, live pull, pull again, XML export): `TAXTYPE` takes the display strings `TDS` and
+  `TCS` (`CommonENums.cs` in github.com/Accounting-Companion/TallyConnector, read 2026-12-20).
+  A type already set here is kept under "modify" and on a pull again. A TDS or TCS rate in the
+  file is not kept (it comes from the nature), and a GST head beside a TDS or TCS type leaves the
+  ledger plain.
+- **FIX** an imported TDS ledger's nature of payment and role, an expense ledger's "Is TDS
+  Applicable" and nature, a party's deductee type and "Is TDS Deductable", and TCS nature of goods
+  and collectee type are not imported; a note names the ledger and what to set. Read 2026-12-20:
+  the Ledger table of <https://cdn.cdata.com/help/HTK/jp/tableau/pg_table-ledger.htm> lists
+  `TDSRateName`, `IsTDSApplicable`, `TDSDeducteeType` and `TCSApplicable` as columns, and
+  <https://help.tallysolutions.com/download-sample-excel-files-with-data-for-import/> maps the
+  ledger's "Nature of Payment/Goods" to "TDS Rate Name"; the live pull asks for `TDSRateName` and
+  `IsTDSApplicable` to name them in the note (spelling pending an observed capture). No page read
+  shows a value of either tag, a tag for a party's "Is TDS Deductable" or for a nature of goods,
+  or the spelling of a deductee type. The natures are named for the 2025 Act on
+  <https://help.tallysolutions.com/tds-nature-of-payment-income-tax-act/> (read 2026-12-20), not
+  for the 1961 Act, and several of its names cover more than one of this program's natures
+  (technical fees with royalty on films and call centres, and the "cash or kind" variants), so no
+  value is matched to a nature without a captured file. Roles are also kept as settings keyed by
+  the ledger's number, which a pull again renumbers, so they need their own route.
 - **NOT BUILT** a dated history of the item's or ledger's reverse-charge flag (whether the
   product dates it, as it dates GST rate details, was not read): a change applies to every
   purchase entered after it, and a saved purchase keeps the mark it was saved with.

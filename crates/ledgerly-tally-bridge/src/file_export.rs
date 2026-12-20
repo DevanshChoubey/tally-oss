@@ -33,8 +33,9 @@
 //!   stock groups, godowns and stock items are written (round s80, see
 //!   [`crate::file_export_stock`]); an item in batches, or valued at standard cost, is left out
 //!   whole;
-//! - party and bank details of a ledger (and the tax details of a TDS, TCS or other duty ledger;
-//!   a GST duty ledger is written with its head and rate), the cost-centre and bank allocations
+//! - party and bank details of a ledger (and the tax details of an other duty ledger; a GST duty
+//!   ledger is written with its head and rate, a TDS or TCS one with its type of duty; a TDS or
+//!   TCS role is not written, since the import does not read it), the cost-centre and bank allocations
 //!   of a voucher line, a bill's due date or credit days, and a voucher's GST block and its
 //!   supply and payment dates: the import's form carries no field for them yet. The tax amounts
 //!   themselves are on the ledger lines and are exported;
@@ -233,10 +234,11 @@ fn ledger_master(books: &Books, l: &Ledger, left_out: &mut Vec<LeftOut>) -> Tall
     ))
 }
 
-/// The tags of a GST duty ledger: `TAXTYPE` GST, the head in the spellings captured from
+/// The tags of a duty ledger: for GST, `TAXTYPE` GST, the head in the spellings captured from
 /// TallyPrime 7.1 (`State Tax` and `UT Tax` rather than `SGST/UTGST`, so a ledger reads back as
-/// the head it was; see `stock::ledger_tax` for the sources) and, when fixed, the rate.
-/// `None` for TDS, TCS and other duties: the import form has no field for their role yet.
+/// the head it was; see `stock::ledger_tax` for the sources) and, when fixed, the rate; for TDS
+/// and TCS, `TAXTYPE` `TDS` or `TCS` alone (round s86). `None` for other duties: the import form
+/// has no field for them yet.
 fn tax_leaves(tax: TaxDetails) -> Option<Vec<RawElement>> {
     let head = match tax.kind {
         TaxLedgerKind::Cgst => "CGST",
@@ -244,7 +246,9 @@ fn tax_leaves(tax: TaxDetails) -> Option<Vec<RawElement>> {
         TaxLedgerKind::Utgst => "UT Tax",
         TaxLedgerKind::Igst => "IGST",
         TaxLedgerKind::Cess => "Cess",
-        TaxLedgerKind::Tds | TaxLedgerKind::Tcs | TaxLedgerKind::Other => return None,
+        TaxLedgerKind::Tds => return Some(vec![leaf("TAXTYPE", "TDS")]),
+        TaxLedgerKind::Tcs => return Some(vec![leaf("TAXTYPE", "TCS")]),
+        TaxLedgerKind::Other => return None,
     };
     let mut out = vec![leaf("TAXTYPE", "GST"), leaf("GSTDUTYHEAD", head)];
     if let Some(rate) = tax.rate_percent {

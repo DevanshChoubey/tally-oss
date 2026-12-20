@@ -1834,8 +1834,23 @@ pub(crate) struct TaxRead {
 /// rows 96 and 97 of <https://help.tallysolutions.com/what-are-the-changes-in-xml-tags/>, read
 /// 2026-12-20) and `RateOfTaxCalculation` (the sample ledgers of
 /// `om_tally_base/data/sample/tally_masters.xml` in github.com/odoomates/odooapps, read
-/// 2026-12-20: 9 on a CGST ledger, 0 on a TDS ledger).
-pub(crate) const TAX_FIELDS: [&str; 3] = ["TAXTYPE", "GSTDUTYHEAD", "RATEOFTAXCALCULATION"];
+/// 2026-12-20: 9 on a CGST ledger, 0 on a TDS ledger). Round s86 adds the two tags that say what
+/// a TDS ledger is for, read only to name them in a note: `TDSRATENAME` (the nature of payment;
+/// the `TdsRateName` column of the Ledger table at
+/// <https://cdn.cdata.com/help/HTK/jp/tableau/pg_table-ledger.htm>, read 2026-12-20, and the
+/// import sheet's "Nature of Payment/Goods" field, alias "TDS Rate Name", at
+/// <https://help.tallysolutions.com/download-sample-excel-files-with-data-for-import/>, read
+/// 2026-12-20) and `ISTDSAPPLICABLE` (the `IsTDSApplicable` column of the same table; the
+/// "Is TDS Applicable" option of an expense ledger at
+/// <https://help.tallysolutions.com/tally/create-tds-masters/>, read 2026-12-20). Both spellings
+/// are **pending** an observed capture; no page read shows a value of either.
+pub(crate) const TAX_FIELDS: [&str; 5] = [
+    "TAXTYPE",
+    "GSTDUTYHEAD",
+    "RATEOFTAXCALCULATION",
+    "TDSRATENAME",
+    "ISTDSAPPLICABLE",
+];
 
 /// The head a `GSTDutyHead` value names.
 enum HeadSaid {
@@ -1863,9 +1878,11 @@ fn head_said(value: &str) -> HeadSaid {
     }
 }
 
-/// Reads a ledger's type of tax. A value this program does not know, a head whose `TaxType` is
-/// not `GST`, and a TDS or TCS ledger (whose section or nature is set on its role, not in
-/// [`TaxDetails`]) leave the ledger plain with a note naming the value. `company_state` is the
+/// Reads a ledger's type of tax. `TaxType` `TDS` or `TCS` (the display strings of the type of
+/// duty, `CommonENums.cs` in github.com/Accounting-Companion/TallyConnector, read 2026-12-20) sets
+/// the ledger's type of duty; its nature and role are not imported, and a note says to set them.
+/// A value this program does not know, a head whose `TaxType` is not `GST`, and a head beside a
+/// `TDS` or `TCS` type leave the ledger plain with a note naming the value. `company_state` is the
 /// company's own State, or `None` where the importer has none; it settles `SGST/UTGST` as
 /// [`ledgerly_core::StateCode::is_utgst_territory`] does for the engine. The ledger's name is
 /// never read.
@@ -1878,19 +1895,21 @@ pub(crate) fn ledger_tax(extra: &[RawElement], company_state: Option<StateCode>)
         state_pending: false,
     };
     match (type_text.as_deref(), head_text.as_deref()) {
-        (None, None) => TaxRead {
-            tax: None,
-            notes: lone_rate_note(extra),
-            state_pending: false,
-        },
-        (Some(kind @ ("TDS" | "TCS")), _) => plain(format!(
-            "its <TAXTYPE> is '{kind}': the type is not imported, because a {kind} ledger also \
-             needs its nature and role: set its type of duty to {kind} and its role here"
-        )),
+        (None, None) => {
+            let mut notes = expense_role_notes(extra);
+            notes.extend(lone_rate_note(extra));
+            TaxRead {
+                tax: None,
+                notes,
+                state_pending: false,
+            }
+        }
         (Some(kind), Some(head)) if kind != "GST" => plain(format!(
             "its <TAXTYPE> is '{kind}' but its <GSTDUTYHEAD> is '{head}': they disagree, so \
              its type of tax is not imported: set it here"
         )),
+        (Some("TDS"), None) => withholding_duty(extra, TaxLedgerKind::Tds, "TDS"),
+        (Some("TCS"), None) => withholding_duty(extra, TaxLedgerKind::Tcs, "TCS"),
         (Some(kind), None) if kind != "GST" => plain(format!(
             "its <TAXTYPE> is '{kind}': the type of tax is not imported: set it here"
         )),
@@ -1901,6 +1920,56 @@ pub(crate) fn ledger_tax(extra: &[RawElement], company_state: Option<StateCode>)
         ),
         (_, Some(head)) => head_to_tax(extra, head, company_state),
     }
+}
+
+/// A duty ledger of type `TDS` or `TCS`: the type is imported with no rate (a rate of tax
+/// deducted or collected comes from the nature and the party, never from the ledger), and the
+/// notes name what is not imported.
+fn withholding_duty(extra: &[RawElement], kind: TaxLedgerKind, label: &str) -> TaxRead {
+    let nature = if kind == TaxLedgerKind::Tds {
+        extra_text(extra, "TDSRATENAME").map(clean)
+    } else {
+        None
+    };
+    let what = match nature {
+        Some(nature) => format!("its nature of payment ('{nature}') and role are"),
+        None => "its nature and role are".to_owned(),
+    };
+    let mut notes = vec![format!(
+        "it is a {label} ledger; {what} not imported: set them here"
+    )];
+    if let Some(text) = extra_text(extra, "RATEOFTAXCALCULATION").map(clean)
+        && !Decimal::from_str(&text).is_ok_and(|d| d.is_zero())
+    {
+        notes.push(format!(
+            "its <RATEOFTAXCALCULATION> is '{text}': the rate of a {label} ledger comes from its \
+             nature, so it is not imported"
+        ));
+    }
+    TaxRead {
+        tax: Some(TaxDetails {
+            kind,
+            rate_percent: None,
+        }),
+        notes,
+        state_pending: false,
+    }
+}
+
+/// A note for an expense ledger the file marks as one TDS applies to: its nature of payment and
+/// role are not imported.
+fn expense_role_notes(extra: &[RawElement]) -> Vec<String> {
+    let applies = extra_text(extra, "ISTDSAPPLICABLE").map(clean).as_deref() == Some("Yes");
+    if !applies {
+        return Vec::new();
+    }
+    let nature = match extra_text(extra, "TDSRATENAME").map(clean) {
+        Some(nature) => format!(" ('{nature}')"),
+        None => String::new(),
+    };
+    vec![format!(
+        "TDS applies to it; its nature of payment{nature} and role are not imported: set them here"
+    )]
 }
 
 fn head_to_tax(extra: &[RawElement], head: &str, company_state: Option<StateCode>) -> TaxRead {

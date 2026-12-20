@@ -845,6 +845,8 @@ impl State {
                 stock::TAX_FIELDS[0],
                 stock::TAX_FIELDS[1],
                 stock::TAX_FIELDS[2],
+                stock::TAX_FIELDS[3],
+                stock::TAX_FIELDS[4],
             ],
         );
         for note in party_notes

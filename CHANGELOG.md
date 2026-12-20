@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Imported TDS and TCS duty ledgers keep their type of duty** (round s86): a ledger whose
+  `TAXTYPE` is `TDS` or `TCS` (display strings from the connector library's enum, read
+  2026-12-20) is a TDS or TCS ledger after the file import, the live pull and a pull again, and the
+  XML export writes the same tag back, so a duty role can be set on it without first setting its
+  type. A type set here is kept under "modify" and on a pull again. The nature of payment and role
+  are not imported (no page read shows the values of their tags, a party's deduct flag or a
+  nature of goods tag): a note names the ledger and what to set, and the live pull now also asks
+  for `TDSRateName` and `IsTDSApplicable` to name them (spellings pending a captured file).
 - **Notes with exempt, nil-rated or non-GST lines, and months below zero: sources read, still
   refused** (round s85): the GST portal help pages (read 2026-12-20) do not say that Table 8 or
   GSTR-3B table 5 is net of credit or debit notes, and the negative-liability pages depend on
