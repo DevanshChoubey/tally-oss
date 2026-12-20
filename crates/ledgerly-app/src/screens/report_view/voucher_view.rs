@@ -1632,6 +1632,21 @@ fn field(ui: &mut Ui, label: &str, value: impl FnOnce(&mut Ui)) {
     });
 }
 
+/// Whether voucher `id` is a document with an e-Invoice card: a sales invoice, a credit note or a
+/// debit note raised on a customer (round s107).
+fn has_einvoice_card(books: &ledgerly_model::Books, id: VoucherId) -> bool {
+    books.vouchers.get(&id).is_some_and(|v| {
+        books
+            .masters
+            .voucher_types
+            .get(&v.type_id)
+            .is_some_and(|t| {
+                matches!(t.base, BaseVoucherKind::Sales | BaseVoucherKind::CreditNote)
+                    || (t.base == BaseVoucherKind::DebitNote && v.rare.customer_debit_note)
+            })
+    })
+}
+
 /// Whether voucher `id` is a delivery note: it gets the e-way bill card, with the movement the
 /// user chooses (round s88), and none of the e-invoice's keys.
 fn is_delivery_note(books: &ledgerly_model::Books, id: VoucherId) -> bool {
@@ -1856,13 +1871,7 @@ impl Screen for VoucherViewScreen {
                         };
                         crate::ui::note::note(ui, kind, note.text());
                     }
-                    let sales = books
-                        .vouchers
-                        .get(&self.id)
-                        .and_then(|v| books.masters.voucher_types.get(&v.type_id))
-                        .is_some_and(|t| {
-                            matches!(t.base, BaseVoucherKind::Sales | BaseVoucherKind::CreditNote)
-                        });
+                    let sales = has_einvoice_card(books, self.id);
                     let note = is_delivery_note(books, self.id);
                     if sales || note {
                         self.edoc

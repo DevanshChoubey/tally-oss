@@ -203,22 +203,18 @@ fn doc_type_of(books: &Books, v: &Voucher) -> Result<DocType, String> {
     }
 }
 
-/// The date of the saved, not cancelled sales voucher of `v`'s party numbered `wanted`.
-fn saved_invoice_date(books: &Books, v: &Voucher, wanted: &str) -> Option<time::Date> {
-    books
-        .vouchers
-        .values()
-        .find(|s| {
-            books
-                .masters
-                .voucher_types
-                .get(&s.type_id)
-                .is_some_and(|t| t.base == BaseVoucherKind::Sales)
-                && s.party == v.party
-                && s.status != VoucherStatus::Cancelled
-                && s.number.as_deref().is_some_and(|n| n.trim() == wanted)
-        })
-        .map(|s| s.date)
+/// The saved, not cancelled sales voucher of `v`'s party numbered `wanted`.
+fn saved_invoice<'a>(books: &'a Books, v: &Voucher, wanted: &str) -> Option<&'a Voucher> {
+    books.vouchers.values().find(|s| {
+        books
+            .masters
+            .voucher_types
+            .get(&s.type_id)
+            .is_some_and(|t| t.base == BaseVoucherKind::Sales)
+            && s.party == v.party
+            && s.status != VoucherStatus::Cancelled
+            && s.number.as_deref().is_some_and(|n| n.trim() == wanted)
+    })
 }
 
 /// The text of `v`'s reference, when it has one.
@@ -241,7 +237,7 @@ fn preceding_of(
     let Some(wanted) = reference_of(v) else {
         return Ok(Vec::new());
     };
-    let saved = saved_invoice_date(books, v, wanted);
+    let saved = saved_invoice(books, v, wanted).map(|s| s.date);
     match doc_type {
         DocType::Invoice => Ok(Vec::new()),
         DocType::CreditNote => Ok(saved
@@ -285,8 +281,9 @@ fn note_name(v: &Voucher) -> String {
 }
 
 /// Why a debit note on a customer is not mapped before its parties are read: reverse charge and
-/// an e-commerce operator are not settled by any source read.
-fn debit_note_early(v: &Voucher, ecom: Option<&Gstin>) -> Option<String> {
+/// an e-commerce operator, on the note or on the invoice it names, are not settled by any source
+/// read.
+fn debit_note_early(books: &Books, v: &Voucher) -> Option<String> {
     let who = note_name(v);
     if v.reverse_charge {
         return Some(format!(
@@ -294,7 +291,10 @@ fn debit_note_early(v: &Voucher, ecom: Option<&Gstin>) -> Option<String> {
              it on the portal"
         ));
     }
-    ecom.map(|_| {
+    let on_invoice = reference_of(v)
+        .and_then(|wanted| saved_invoice(books, v, wanted))
+        .is_some_and(|s| s.rare.ecommerce.is_some());
+    (v.rare.ecommerce.is_some() || on_invoice).then(|| {
         format!(
             "{who} is on a sale through an e-commerce operator, which no source read settles for \
              a debit note; report it on the portal"
@@ -356,11 +356,10 @@ fn debit_note_lines(
 fn debit_note_scope(
     books: &Books,
     v: &Voucher,
-    ecom: Option<&Gstin>,
     purpose: Purpose,
     pack: &RulePack,
 ) -> Result<Outcome<Option<String>>, ApiError> {
-    if let Some(why) = debit_note_early(v, ecom) {
+    if let Some(why) = debit_note_early(books, v) {
         return Ok(Outcome::Value(Some(why)));
     }
     let registration = v
@@ -718,7 +717,7 @@ fn map_for(books: &Books, v: &Voucher, doc_no: &str, purpose: Purpose) -> Result
     };
     let pack = load_pack(BUNDLED_RATE_PACK)?;
     if doc_type == DocType::DebitNote {
-        match debit_note_scope(books, v, ecom_gstin.as_ref(), purpose, &pack)? {
+        match debit_note_scope(books, v, purpose, &pack)? {
             Outcome::Value(None) => {}
             Outcome::Value(Some(why)) => return Ok(no(why)),
             Outcome::Unsupported(u) => return Ok(Mapped(Outcome::Unsupported(u))),

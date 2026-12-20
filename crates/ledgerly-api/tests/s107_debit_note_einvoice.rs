@@ -1,0 +1,540 @@
+//! Round s107: the e-invoice of a debit note raised on a customer (document type `DBN`).
+//!
+//! Provenance: `derived`, from the NIC e-invoice schema page
+//! (<https://einv-apisandbox.nic.in/version1.03/generate-irn.html>, read 2026-12-21) and the
+//! cancel page (<https://einv-apisandbox.nic.in/version1.03/cancel-irn.html>, read 2026-12-21):
+//! * `DocDtls.Typ` is one of INV, CRN, DBN; `RefDtls.PrecDocDtls` holds `InvNo` and `InvDt`
+//!   ("Reference of original invoice, if any", "Date of preceding invoice"), dates as dd/mm/yyyy;
+//! * every amount and `Qty` have a minimum of 0, so the amounts of a note are positive;
+//! * "Quantity and Unit Quantity Code are mandatory for Goods and optional for Services", and the
+//!   check of the gross amount against quantity times unit price is withdrawn, so a price-rise
+//!   line of a service carries no `Qty` and `Unit`, `UnitPrice` 0 and `TotAmt` equal to the
+//!   taxable value, and a price-rise line of goods is refused;
+//! * an IRN is cancelled within 24 hours of its generation.
+//!
+//! The working by hand. The sale `INV/0001` of 5 October 2026 is 10 Widgets for Rs 10,000.00. The
+//! debit note `DN/0001` of 10 November 2026 raises the taxable value of the Repair service
+//! (HSN 9987, 18 per cent) by Rs 1,000.00: tax 1,000.00 x 18 / 100 = 180.00, so the note is worth
+//! 1,180.00. Intra-State (Karnataka, 29) the tax is CGST 90.00 and SGST 90.00; inter-State
+//! (Maharashtra, 27) it is IGST 180.00.
+
+#![allow(
+    clippy::unwrap_used,
+    clippy::panic,
+    clippy::indexing_slicing,
+    reason = "test code: rule B2 lets tests unwrap and panic"
+)]
+
+mod s23_fixture;
+
+use ledgerly_api::{
+    Api, Command, EInvoiceExportResult, EInvoiceSection, EwbTransport, PageItem, PrintedDocument,
+    TransMode, VehicleType,
+};
+use ledgerly_core::{
+    Decimal, Hsn, LedgerId, Outcome, Paise, Qty, Rate, SignedAmount, StockItemId, VoucherId,
+};
+use ledgerly_model::edoc::{IrnCancelReason, IrnSource};
+use ledgerly_model::{
+    BaseVoucherKind, EcommerceSection, EcommerceSupply, GodownAllocation, InventoryLine,
+    PartyDetails, RegistrationType, ReservedGroup, StockItem, Voucher, VoucherMode,
+};
+use s23_fixture::{
+    BUYER_GSTIN, COMPANY, IRN, KA_BUYER, KA_BUYER_GSTIN, MAIN, MH_BUYER, SALES, SUPPLIER, UNIT,
+    b64url, company_file, gstin_of, invoice, items, note_of, ok, save_note,
+};
+use time::macros::{date, datetime};
+
+const SERVICE: StockItemId = StockItemId(2);
+const SEZ_BUYER: LedgerId = LedgerId(41);
+const OVERSEAS_BUYER: LedgerId = LedgerId(42);
+
+fn repair() -> StockItem {
+    StockItem {
+        id: SERVICE,
+        name: "Repair".to_owned(),
+        hsn: Some(Hsn::parse("9987").unwrap()),
+        ..s23_fixture::widget()
+    }
+}
+
+/// A company file with the Repair service and the sale `INV/0001` to `party` in `pos`.
+fn filed(party: LedgerId, pos: u8) -> (tempfile::TempDir, Api) {
+    let (dir, mut api) = company_file();
+    ok(api.execute(Command::CreateStockItem(repair())));
+    save_note(
+        &mut api,
+        "INV/0001",
+        note_of(BaseVoucherKind::Sales, party, Some(pos), 10, 1_000_000),
+    );
+    (dir, api)
+}
+
+/// A price-rise line: no quantity and no rate, an amount only.
+fn rise_lines(item: StockItemId, amount: i64) -> Vec<InventoryLine> {
+    vec![InventoryLine {
+        refs: ledgerly_model::LineRefs::default(),
+        item,
+        qty: Qty(Decimal::ZERO),
+        unit: UNIT,
+        rate: Rate(Decimal::ZERO),
+        discount_percent: None,
+        amount: Paise::new(amount),
+        ledger: Some(SALES),
+        godowns: vec![GodownAllocation {
+            godown: MAIN,
+            batch: None,
+            qty: Qty(Decimal::ZERO),
+            amount: Paise::new(amount),
+        }],
+    }]
+}
+
+/// A debit note raised on `party`'s invoice `INV/0001` of 5 October, dated 10 November 2026,
+/// with `lines`, as voucher 2.
+fn note_with(party: LedgerId, pos: u8, lines: Vec<InventoryLine>) -> Voucher {
+    let base = invoice(
+        BaseVoucherKind::DebitNote,
+        VoucherMode::ItemInvoice,
+        party,
+        Some(pos),
+        Vec::new(),
+    );
+    let mut note = Voucher {
+        id: VoucherId(2),
+        date: date!(2026 - 11 - 10),
+        reference: Some("INV/0001".into()),
+        reference_date: Some(date!(2026 - 10 - 05)),
+        inventory_lines: lines.into(),
+        ..base
+    };
+    note.rare.customer_debit_note = true;
+    note
+}
+
+/// The note that raises the Repair service by `amount` paise.
+fn rise_note(party: LedgerId, pos: u8, amount: i64) -> Voucher {
+    note_with(party, pos, rise_lines(SERVICE, amount))
+}
+
+/// Posts `draft` with its engine-built tax as the screen does, and gives the stored voucher.
+fn post(api: &mut Api, number: &str, draft: Voucher) -> Voucher {
+    let built = ok(api.invoice_gst(&draft));
+    let mut v = draft;
+    v.ledger_lines = built.ledger_lines.into();
+    v.gst = Some(Box::new(built.stored));
+    v.number = Some(number.to_owned().into());
+    ok(api.execute(Command::PostVoucher(v))).posted.unwrap()
+}
+
+fn why<T: std::fmt::Debug>(out: Result<Outcome<T>, ledgerly_api::ApiError>) -> String {
+    match out {
+        Ok(Outcome::Unsupported(u)) => u.reason,
+        other => panic!("expected Unsupported, got {other:?}"),
+    }
+}
+
+/// The JSON of the Repair note: `buyer` is the buyer block's name, GSTIN, place of supply, and
+/// `tax` the heads (IGST, CGST, SGST) as written.
+fn expected(buyer: (&str, &str, &str), tax: (&str, &str, &str)) -> String {
+    let (name, gstin, pos) = buyer;
+    let (igst, cgst, sgst) = tax;
+    let seller = gstin_of(COMPANY);
+    format!(
+        concat!(
+            r#"{{"Version":"1.1","TranDtls":{{"TaxSch":"GST","SupTyp":"B2B","RegRev":"N","IgstOnIntra":"N"}},"#,
+            r#""DocDtls":{{"Typ":"DBN","No":"DN/0001","Dt":"10/11/2026"}},"#,
+            r#""SellerDtls":{{"Gstin":"{seller}","LglNm":"Test Traders","Addr1":"12 Test Road","Addr2":"Industrial Area","Loc":"Mysuru","Pin":570001,"Stcd":"29"}},"#,
+            r#""BuyerDtls":{{"Gstin":"{gstin}","LglNm":"{name}","Pos":"{pos}","Addr1":"7 Buyer Lane","Loc":"Bengaluru","Pin":560001,"Stcd":"{pos}"}},"#,
+            r#""ItemList":[{{"SlNo":"1","PrdDesc":"Repair","IsServc":"Y","HsnCd":"9987","UnitPrice":0,"TotAmt":1000.00,"AssAmt":1000.00,"GstRt":18,"IgstAmt":{igst},"CgstAmt":{cgst},"SgstAmt":{sgst},"TotItemVal":1180.00}}],"#,
+            r#""ValDtls":{{"AssVal":1000.00,"CgstVal":{cgst},"SgstVal":{sgst},"IgstVal":{igst},"RndOffAmt":0.00,"TotInvVal":1180.00}},"#,
+            r#""RefDtls":{{"PrecDocDtls":[{{"InvNo":"INV/0001","InvDt":"05/10/2026"}}]}}}}"#,
+        ),
+        seller = seller.as_str(),
+        gstin = gstin,
+        name = name,
+        pos = pos,
+        igst = igst,
+        cgst = cgst,
+        sgst = sgst,
+    )
+}
+
+// derived: intra-State, CGST 1,000.00 x 9 / 100 = 90.00 and SGST 90.00, IGST nil, the item and
+// the note 1,180.00; the service line has no Qty and Unit, UnitPrice 0, TotAmt 1,000.00.
+#[test]
+fn an_intra_state_note_is_the_whole_dbn_json() {
+    let (_dir, mut api) = filed(KA_BUYER, 29);
+    let note = post(&mut api, "DN/0001", rise_note(KA_BUYER, 29, 100_000));
+    let json = ok(api.einvoice_json(note.id));
+    let buyer = gstin_of(KA_BUYER_GSTIN);
+    assert_eq!(
+        json,
+        expected(
+            ("Ka Buyer", buyer.as_str(), "29"),
+            ("0.00", "90.00", "90.00")
+        )
+    );
+}
+
+// derived: inter-State, IGST 1,000.00 x 18 / 100 = 180.00, CGST and SGST nil.
+#[test]
+fn an_inter_state_note_is_the_whole_dbn_json() {
+    let (_dir, mut api) = filed(MH_BUYER, 27);
+    let note = post(&mut api, "DN/0001", rise_note(MH_BUYER, 27, 100_000));
+    let json = ok(api.einvoice_json(note.id));
+    let buyer = gstin_of(BUYER_GSTIN);
+    assert_eq!(
+        json,
+        expected(
+            ("Mh Buyer", buyer.as_str(), "27"),
+            ("180.00", "0.00", "0.00")
+        )
+    );
+}
+
+// derived: a note with a quantity is written as an invoice line is: 2 Widgets at 500.00 =
+// 1,000.00, the unit code PCS, tax 90.00 and 90.00.
+#[test]
+fn a_note_with_a_quantity_writes_it_and_the_unit() {
+    let (_dir, mut api) = filed(KA_BUYER, 29);
+    let draft = note_with(KA_BUYER, 29, items(2, 100_000, SALES));
+    let note = post(&mut api, "DN/0001", draft);
+    let json = ok(api.einvoice_json(note.id));
+    let v: serde_json::Value = serde_json::from_str(&json).unwrap();
+    assert_eq!(v["DocDtls"]["Typ"], "DBN");
+    assert_eq!(v["ItemList"][0]["Qty"], 2.0);
+    assert_eq!(v["ItemList"][0]["Unit"], "PCS");
+    assert_eq!(v["ItemList"][0]["UnitPrice"], 500.0);
+    assert_eq!(v["ItemList"][0]["TotAmt"], 1000.0);
+    assert_eq!(v["ValDtls"]["TotInvVal"], 1180.0);
+}
+
+// derived: Qty and Unit are mandatory for goods, and no page read says a zero is taken, so a
+// price rise of the Widget (HSN 8501, goods) is refused naming the note and what is missing.
+#[test]
+fn a_price_rise_of_goods_is_refused_naming_the_note() {
+    let (_dir, mut api) = filed(KA_BUYER, 29);
+    let note = post(
+        &mut api,
+        "DN/0001",
+        note_with(KA_BUYER, 29, rise_lines(s23_fixture::ITEM, 100_000)),
+    );
+    let reason = why(api.einvoice_json(note.id));
+    assert!(reason.contains("debit note DN/0001"), "{reason}");
+    assert!(reason.contains("Widget"), "{reason}");
+    assert!(
+        reason.contains("needs a quantity and a unit for goods"),
+        "{reason}"
+    );
+}
+
+/// A party ledger `id` of `registration`, with the Karnataka buyer's address.
+fn party_of(id: LedgerId, name: &str, registration: RegistrationType, gstin: bool) -> Command {
+    let buyer = s23_fixture::party(id, name, ReservedGroup::SundryDebtors, "29FGHIJ5678K1Z", 29);
+    let details = PartyDetails {
+        registration,
+        gstin: if gstin {
+            buyer.party.as_ref().and_then(|p| p.gstin.clone())
+        } else {
+            None
+        },
+        ..buyer.party.clone().unwrap()
+    };
+    Command::CreateLedger(ledgerly_model::Ledger {
+        party: Some(details),
+        ..buyer
+    })
+}
+
+// derived: no source read settles a debit note to an SEZ unit, a party outside India, on reverse
+// charge or on an e-commerce operator's sale, so each is refused naming the note.
+#[test]
+fn the_cases_no_source_settles_are_refused_naming_the_note() {
+    let (_dir, mut api) = filed(KA_BUYER, 29);
+    ok(api.execute(party_of(
+        SEZ_BUYER,
+        "Sez Buyer",
+        RegistrationType::Sez,
+        true,
+    )));
+    ok(api.execute(party_of(
+        OVERSEAS_BUYER,
+        "Far Buyer",
+        RegistrationType::Overseas,
+        false,
+    )));
+    let named = |mut note: Voucher| {
+        note.number = Some("DN/0009".into());
+        note
+    };
+    let sez = why(api.einvoice_check(&named(rise_note(SEZ_BUYER, 29, 100_000))));
+    assert!(
+        sez.contains("debit note DN/0009 is to an SEZ unit"),
+        "{sez}"
+    );
+    let abroad = why(api.einvoice_check(&named(rise_note(OVERSEAS_BUYER, 29, 100_000))));
+    assert!(
+        abroad.contains("debit note DN/0009 is to a party outside India"),
+        "{abroad}"
+    );
+    let mut reverse = named(rise_note(KA_BUYER, 29, 100_000));
+    reverse.reverse_charge = true;
+    let reverse = why(api.einvoice_check(&reverse));
+    assert!(
+        reverse.contains("debit note DN/0009 is on reverse charge"),
+        "{reverse}"
+    );
+    let mut operator = named(rise_note(KA_BUYER, 29, 100_000));
+    operator.rare.ecommerce = Some(EcommerceSupply {
+        operator: LedgerId(99),
+        section: EcommerceSection::Collects52,
+    });
+    let operator = why(api.einvoice_check(&operator));
+    assert!(
+        operator.contains("debit note DN/0009 is on a sale through an e-commerce operator"),
+        "{operator}"
+    );
+}
+
+// derived: the reference date names the invoice's date; a date that is not the saved invoice's
+// is refused, and so is an invoice that is not in the books with no date given. An invoice not
+// in the books with a date given is written with that date.
+#[test]
+fn the_preceding_invoice_comes_from_the_reference_and_its_date() {
+    let (_dir, mut api) = filed(KA_BUYER, 29);
+    let mut wrong = rise_note(KA_BUYER, 29, 100_000);
+    wrong.number = Some("DN/0009".into());
+    wrong.reference_date = Some(date!(2026 - 10 - 06));
+    let reason = why(api.einvoice_check(&wrong));
+    assert!(
+        reason.contains("debit note DN/0009 gives invoice INV/0001 the date 2026-10-06"),
+        "{reason}"
+    );
+    assert!(reason.contains("dated 2026-10-05 in the books"), "{reason}");
+    let mut unknown = rise_note(KA_BUYER, 29, 100_000);
+    unknown.number = Some("DN/0009".into());
+    unknown.reference = Some("INV/0077".into());
+    unknown.reference_date = None;
+    let reason = why(api.einvoice_check(&unknown));
+    assert!(
+        reason.contains("names invoice INV/0077, which is not in the books"),
+        "{reason}"
+    );
+    assert!(reason.contains("enter the reference date"), "{reason}");
+    let mut older = rise_note(KA_BUYER, 29, 100_000);
+    older.reference = Some("INV/0077".into());
+    older.reference_date = Some(date!(2026 - 03 - 20));
+    let note = post(&mut api, "DN/0001", older);
+    let v: serde_json::Value = serde_json::from_str(&ok(api.einvoice_json(note.id))).unwrap();
+    assert_eq!(v["RefDtls"]["PrecDocDtls"][0]["InvNo"], "INV/0077");
+    assert_eq!(v["RefDtls"]["PrecDocDtls"][0]["InvDt"], "20/03/2026");
+}
+
+// derived: a debit note to a supplier is the purchase-side document, still refused in words.
+#[test]
+fn a_debit_note_to_a_supplier_is_still_refused() {
+    let (_dir, mut api) = filed(KA_BUYER, 29);
+    let mut ret = invoice(
+        BaseVoucherKind::DebitNote,
+        VoucherMode::AsVoucher,
+        SUPPLIER,
+        Some(29),
+        vec![
+            ledgerly_model::LedgerLine {
+                rare: ledgerly_model::LineRare::new(),
+                ledger: SUPPLIER,
+                amount: SignedAmount::dr(Paise::new(50_000)),
+                bills: Vec::new().into(),
+                cost: Vec::new().into(),
+            },
+            ledgerly_model::LedgerLine {
+                rare: ledgerly_model::LineRare::new(),
+                ledger: s23_fixture::PURCHASE,
+                amount: SignedAmount::cr(Paise::new(50_000)),
+                bills: Vec::new().into(),
+                cost: Vec::new().into(),
+            },
+        ],
+    );
+    ret.id = VoucherId(2);
+    ret.date = date!(2026 - 10 - 20);
+    ret.number = Some("DN/0001".into());
+    let id = ok(api.execute(Command::PostVoucher(ret)))
+        .posted
+        .unwrap()
+        .id;
+    let reason = why(api.einvoice_json(id));
+    assert!(reason.contains("purchase-side document"), "{reason}");
+    assert!(reason.contains("not the company's e-invoice"), "{reason}");
+}
+
+// derived: no goods move with a debit note, so its e-way bill is refused, as is Part B in its
+// e-invoice JSON, in words that name the note.
+#[test]
+fn an_e_way_bill_for_a_debit_note_is_refused() {
+    let (_dir, mut api) = filed(KA_BUYER, 29);
+    let note = post(&mut api, "DN/0001", rise_note(KA_BUYER, 29, 100_000));
+    let transport = EwbTransport {
+        transporter_id: None,
+        transporter_name: None,
+        mode: Some(TransMode::Road),
+        distance_km: 120,
+        doc_no: None,
+        doc_date: None,
+        vehicle_no: Some("KA01AB1234".to_owned()),
+        vehicle_type: Some(VehicleType::Regular),
+    };
+    let bill = why(api.eway_bill_json(note.id, &transport));
+    assert!(bill.contains("debit note DN/0001 moves no goods"), "{bill}");
+    let with_part_b = why(api.einvoice_json_with_ewb(note.id, &transport));
+    assert!(with_part_b.contains("moves no goods"), "{with_part_b}");
+}
+
+/// A signed QR code in the IRP's shape for the note, the signature a stand-in.
+fn note_qr(doc_type: &str) -> String {
+    let data = format!(
+        "{{\"SellerGstin\":\"{}\",\"BuyerGstin\":\"{}\",\"DocNo\":\"DN/0001\",\"DocTyp\":\"{doc_type}\",\
+         \"DocDt\":\"10/11/2026\",\"TotInvVal\":1180,\"ItemCnt\":1,\"MainHsnCode\":\"9987\",\
+         \"Irn\":\"{IRN}\"}}",
+        gstin_of(COMPANY).as_str(),
+        gstin_of(KA_BUYER_GSTIN).as_str(),
+    );
+    let payload = serde_json::json!({ "data": data, "iss": "NIC" }).to_string();
+    format!(
+        "{}.{}.c2lnbmF0dXJl",
+        b64url(br#"{"alg":"RS256","typ":"JWT"}"#),
+        b64url(payload.as_bytes())
+    )
+}
+
+fn response(signed_qr: &str) -> String {
+    format!(
+        r#"{{"AckNo":112610000002399,"AckDt":"2026-11-10 11:00:00","Irn":"{IRN}","SignedQRCode":"{signed_qr}","Status":"ACT"}}"#
+    )
+}
+
+fn texts(doc: &PrintedDocument) -> Vec<String> {
+    doc.pages
+        .iter()
+        .flat_map(|p| p.items.iter())
+        .filter_map(|i| match i {
+            PageItem::Text { text, .. } => Some(text.clone()),
+            PageItem::Rule { .. } | PageItem::Fill { .. } => None,
+        })
+        .collect()
+}
+
+// derived: the IRP's answer for the note is recorded when its QR code names DBN, DN/0001, the
+// date 10/11/2026 and the value 1,180.00; the same code naming INV is refused on DocTyp. The
+// note then prints the IRN, the Ack No. and the Ack Date (11:00 IST is as written).
+#[test]
+fn the_irps_answer_is_recorded_and_printed_on_the_note() {
+    let (_dir, mut api) = filed(KA_BUYER, 29);
+    let note = post(&mut api, "DN/0001", rise_note(KA_BUYER, 29, 100_000));
+    let wrong = ledgerly_api::parse_irp_response(&response(&note_qr("INV"))).unwrap();
+    let reason = why(api.record_irn(note.id, &wrong, IrnSource::ApiResponse));
+    assert!(reason.contains("DocTyp"), "{reason}");
+    let right = ledgerly_api::parse_irp_response(&response(&note_qr("DBN"))).unwrap();
+    ok(api.record_irn(note.id, &right, IrnSource::ApiResponse));
+    let status = ok(api.edoc_status(note.id));
+    let irn = status.irn.unwrap();
+    assert_eq!(irn.document.doc_type, "DBN");
+    assert_eq!(irn.document.total.get(), 118_000);
+    assert_eq!(status.qr_mismatch, Vec::<String>::new());
+    let doc = ok(api.print_voucher_document(note.id));
+    let t = texts(&doc);
+    assert!(t.contains(&format!("IRN: {IRN}")), "{t:?}");
+    assert!(t.contains(&"Ack No.: 112610000002399".to_owned()), "{t:?}");
+    assert!(
+        t.contains(&"Ack Date: 10-Nov-2026 11:00".to_owned()),
+        "{t:?}"
+    );
+}
+
+// derived: a bulk-result row of type DBN is matched to the customer debit note of that number,
+// and not to a purchase-side debit note of the same number.
+#[test]
+fn a_bulk_result_row_of_type_dbn_is_matched_to_the_note() {
+    let (_dir, mut api) = filed(KA_BUYER, 29);
+    let note = post(&mut api, "DN/0001", rise_note(KA_BUYER, 29, 100_000));
+    let csv = format!(
+        "Seller GSTIN,Buyer GSTIN,Document Type,Document No.,Document Date,Ack No.,Ack Date,IRN,Status,Signed QR Code\n\
+         {},{},DBN,DN/0001,10/11/2026,112610000002399,2026-11-10 11:00:00,{IRN},ACT,{}\n\
+         {},{},DBN,DN/0099,10/11/2026,112610000002400,2026-11-10 11:01:00,{IRN},ACT,x.y.z\n",
+        gstin_of(COMPANY).as_str(),
+        gstin_of(KA_BUYER_GSTIN).as_str(),
+        note_qr("DBN"),
+        gstin_of(COMPANY).as_str(),
+        gstin_of(KA_BUYER_GSTIN).as_str(),
+    );
+    let rows = ok(api.import_irp_bulk(&csv));
+    assert_eq!(rows.len(), 2);
+    assert_eq!(rows[0].result, Ok(note.id));
+    assert!(
+        rows[1]
+            .result
+            .as_ref()
+            .unwrap_err()
+            .contains("no debit note DN/0099")
+    );
+}
+
+// derived: AckDt 10 Nov 11:00 IST; 23 h 59 min later is inside the 24 hours, so the IRN is
+// cancelled; 24 h 1 min later it is outside them, and no credit-note route is advised for a note.
+#[test]
+fn the_irn_of_a_note_is_cancelled_inside_24_hours_and_not_outside() {
+    let (_dir, mut api) = filed(KA_BUYER, 29);
+    let note = post(&mut api, "DN/0001", rise_note(KA_BUYER, 29, 100_000));
+    let answer = ledgerly_api::parse_irp_response(&response(&note_qr("DBN"))).unwrap();
+    ok(api.record_irn(note.id, &answer, IrnSource::ApiResponse));
+    api.set_clock(ledgerly_core::Clock::Fixed(
+        datetime!(2026-11-11 10:59:00 +05:30),
+    ));
+    let json = ok(api.irn_cancel_json(note.id, IrnCancelReason::DataEntryMistake, "Wrong rate"));
+    let v: serde_json::Value = serde_json::from_str(&json).unwrap();
+    assert_eq!(v["Irn"], IRN);
+    assert_eq!(v["CnlRsn"], "2");
+    api.set_clock(ledgerly_core::Clock::Fixed(
+        datetime!(2026-11-11 11:01:00 +05:30),
+    ));
+    let late = why(api.record_irn_cancelled(note.id, IrnCancelReason::Others, "Late"));
+    assert!(late.contains("only within 24 hours"), "{late}");
+    assert!(!late.contains("credit note"), "{late}");
+    api.set_clock(ledgerly_core::Clock::Fixed(
+        datetime!(2026-11-11 10:59:00 +05:30),
+    ));
+    ok(api.record_irn_cancelled(note.id, IrnCancelReason::DataEntryMistake, "Wrong rate"));
+    assert!(ok(api.edoc_status(note.id)).irn_cancelled_at.is_some());
+}
+
+// derived: the report lists the note as DBN, pending until its IRN is recorded, then generated;
+// its JSON goes into the bulk export file of the period.
+#[test]
+fn the_report_lists_the_note_as_dbn_and_the_export_writes_it() {
+    let (dir, mut api) = filed(KA_BUYER, 29);
+    ok(api.set_einvoice_applicable_from(Some(date!(2026 - 10 - 01))));
+    let note = post(&mut api, "DN/0001", rise_note(KA_BUYER, 29, 100_000));
+    let (from, to) = (date!(2026 - 11 - 01), date!(2026 - 11 - 30));
+    let report = ok(api.einvoice_report(from, to));
+    assert_eq!(report.rows.len(), 1);
+    assert_eq!(report.rows[0].doc_type, "DBN");
+    assert_eq!(report.rows[0].number, "DN/0001");
+    assert_eq!(report.rows[0].section, EInvoiceSection::Pending);
+    let folder = dir.path().join("out");
+    std::fs::create_dir(&folder).unwrap();
+    let written = ok(api.export_einvoices(from, to, &[note.id], &folder));
+    assert_eq!(written.len(), 1);
+    match &written[0].result {
+        EInvoiceExportResult::Written(path) => {
+            let text = std::fs::read_to_string(path).unwrap();
+            assert!(text.contains(r#""Typ":"DBN""#), "{text}");
+        }
+        other @ EInvoiceExportResult::NotWritten(_) => panic!("{other:?}"),
+    }
+    let answer = ledgerly_api::parse_irp_response(&response(&note_qr("DBN"))).unwrap();
+    ok(api.record_irn(note.id, &answer, IrnSource::ApiResponse));
+    let report = ok(api.einvoice_report(from, to));
+    assert_eq!(report.rows[0].section, EInvoiceSection::IrnGenerated);
+    assert_eq!(report.rows[0].detail, IRN);
+}

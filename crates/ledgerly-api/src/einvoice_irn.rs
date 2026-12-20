@@ -881,9 +881,15 @@ impl Api {
         }
         let now = self.clock().now().to_offset(IST);
         if now - irn.ack_at > Duration::hours(24) {
+            // No source read names the route for a debit note whose IRN is past the limit, so
+            // none is advised for one.
+            let advice = if irn.document.doc_type == "DBN" {
+                ""
+            } else {
+                "; raise a credit note against the invoice instead"
+            };
             return Ok(Err(format!(
-                "the IRP cancels an IRN only within 24 hours of its generation (Ack Date {}); \
-                 raise a credit note against the invoice instead",
+                "the IRP cancels an IRN only within 24 hours of its generation (Ack Date {}){advice}",
                 irn.ack_at
             )));
         }
