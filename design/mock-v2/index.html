@@ -650,11 +650,11 @@ body.reduce-motion .skel{animation:none;background-image:none}
  {"id":"payroll.master-in-use","kind":"validation-error","hash":"screen=payroll&state=master-in-use","title":"Payroll, master in use","description":"Alt+D on the Factory group, answered Y: the engine refuses, since employees and salary details use the group."},
  {"id":"journal.tds","kind":"happy","hash":"screen=journal&state=tds","title":"Journal with TDS","description":"A contractor's bill: Alt+T shows the engine's TDS working (provision, nature, rate, the bill, the year's total, tax) and the lines saving posts."},
  {"id":"journal.tds-abroad","kind":"happy","hash":"screen=journal&state=tds-abroad","title":"Journal with TDS, party outside India","description":"The same contractor's bill with the party's address in the United Arab Emirates and its answers given (other income, no treaty rate, within the first surcharge threshold): Alt+T shows the engine's working under s.393(2) Table Sl. 17 (s.195 before 1-4-2026), the kind of income in place of the nature of payment, income-tax, surcharge and cess, and the lines saving posts."},
- {"id":"journal.rcm-adjust","kind":"happy","hash":"screen=journal&state=rcm-adjust","title":"Journal, reverse-charge tax (Stat Adjustment)","description":"Alt+J on the Journal screen with the date 21 Nov 2026: the card shows the tax of the month's reverse-charge purchases per head (GSTR-3B 3.1(d)), what marked journals already raise, and what is left to raise (CGST and SGST 250.00 each for the 18 Nov GTA freight bill). The lines stay empty until Fill the lines."},
- {"id":"journal.rcm-adjust-filled","kind":"happy","hash":"screen=journal&state=rcm-adjust-filled","title":"Journal, reverse-charge tax, lines filled","description":"Fill the lines puts the engine's draft in the journal: each tax ledger debited (input tax credit) and credited (tax liability) 250.00. Saving marks the journal as the November 2026 adjustment, so the month is not raised twice and GSTR-3B does not change."},
+ {"id":"journal.rcm-adjust","kind":"happy","hash":"screen=journal&state=rcm-adjust","title":"Journal, reverse-charge tax (Stat Adjustment)","description":"Alt+J on the Journal screen with the date 21 Nov 2026: the card shows the tax of the month's reverse-charge purchases per head (GSTR-3B 3.1(d)), what marked journals already raise, and what is left to raise (CGST and SGST 450.00 each for the 8 and 18 Nov GTA freight bills). The lines stay empty until Fill the lines."},
+ {"id":"journal.rcm-adjust-filled","kind":"happy","hash":"screen=journal&state=rcm-adjust-filled","title":"Journal, reverse-charge tax, lines filled","description":"Fill the lines puts the engine's draft in the journal: each tax ledger debited (input tax credit) and credited (tax liability) 450.00. Saving marks the journal as the November 2026 adjustment, so the month is not raised twice and GSTR-3B does not change."},
  {"id":"journal.rcm-adjust-refused","kind":"validation-error","hash":"screen=journal&state=rcm-adjust-refused","title":"Journal, reverse-charge tax refused","description":"A month whose reverse-charge tax is partly blocked or not claimable as input credit: the card says no journal is drafted and why; the lines stay as typed."},
- {"id":"payment.rcm-liability","kind":"happy","hash":"screen=payment&state=rcm-liability","title":"Payment, reverse-charge tax (Stat Payment)","description":"Ctrl+F on a new Payment dated 5 Dec 2026 with the bank account chosen: the card shows the return month (the month before the date unless changed), and the tax raised, paid and due per head from the marked journals and payments (CGST and SGST 250.00 raised for November, none paid, 250.00 due each). The particulars stay empty until Fill the lines."},
- {"id":"payment.rcm-liability-filled","kind":"happy","hash":"screen=payment&state=rcm-liability-filled","title":"Payment, reverse-charge tax, lines filled","description":"Fill the lines puts the tax ledgers on the particulars, each with the tax due, 250.00 each, and the bank account pays their total, 500.00. Saving marks the payment as the November 2026 payment, so what is due drops to nothing."},
+ {"id":"payment.rcm-liability","kind":"happy","hash":"screen=payment&state=rcm-liability","title":"Payment, reverse-charge tax (Stat Payment)","description":"Ctrl+F on a new Payment dated 5 Dec 2026 with the bank account chosen: the card shows the return month (the month before the date unless changed), and the tax raised, paid and due per head from the marked journals and payments (CGST and SGST 450.00 raised for November, none paid, 450.00 due each). The particulars stay empty until Fill the lines."},
+ {"id":"payment.rcm-liability-filled","kind":"happy","hash":"screen=payment&state=rcm-liability-filled","title":"Payment, reverse-charge tax, lines filled","description":"Fill the lines puts the tax ledgers on the particulars, each with the tax due, 450.00 each, and the bank account pays their total, 900.00. Saving marks the payment as the November 2026 payment, so what is due drops to nothing."},
 {"id":"journal.forex-class-pick","kind":"happy","hash":"screen=journal&state=forex-class-pick","title":"Journal, choosing the voucher class","description":"F7 on a Journal type with a class for forex gain/loss adjustments asks for the voucher class first: Not Applicable or Forex Gain Or Loss, the cursor on the class."},
 {"id":"journal.forex-class","kind":"happy","hash":"screen=journal&state=forex-class","title":"Journal in the forex gain/loss class","description":"F7 with the class Forex Gain Or Loss: the ledgers with a forex gain or loss on 21 Nov 2026, each with the engine's amount; the Dollar Account is not selected and Gulf Agro Imports is, so saving posts Gulf Agro Imports Dr 1,000.00 and Forex Gain/Loss Cr 1,000.00."},
  {"id":"balance-sheet.voucher","kind":"happy","hash":"screen=balance-sheet&state=voucher","title":"Balance sheet, voucher","description":"Ctrl+Enter on SI/0412 in the ledger: the voucher read-only, with its audit line. Enter on the same row opens it for alteration (sales-invoice.alter)."},
@@ -2545,13 +2545,13 @@ function payDoubleAlter(fresh){
    (help.tallysolutions.com/tally-prime/india-gst/tax-payment, read 2026-12-20: Ctrl+F Autofill, Tax Type GST, "Period
    From ... defaults to the previous month", the Cash or Bank ledger under Account, the IGST, SGST and CGST ledgers under
    Particulars; the 2.1 page for unregistered dealers names the payment type Recipient Liability). Hand check: the
-   journal of rcm-adjust-filled raised CGST 250.00 and SGST 250.00 for November 2026 and nothing was paid, so 250.00 each
-   is due; the particulars carry 250.00 + 250.00 and the account pays 500.00. The narration is the engine's. */
+   journal of rcm-adjust-filled raised CGST 450.00 and SGST 450.00 for November 2026 and nothing was paid, so 450.00 each
+   is due; the particulars carry 450.00 + 450.00 and the account pays 900.00. The narration is the engine's. */
 function rcmPayment(st){
   const filled=st==='rcm-liability-filled';
   const row=(h,a,b,c)=>`<tr><td>${h}</td><td class="num">${inr(a)}</td><td class="num">${inr(b)}</td><td class="num">${inr(c)}</td></tr>`;
   const line=(n,led,amt)=>`<tr><td class="n">${n}</td><td><input value="${esc(led)}" aria-label="Ledger"></td><td class="t2">Duties &amp; Taxes</td><td><input class="num" value="${inr(amt)}" aria-label="Amount"></td></tr>`;
-  const lines=filled?line(1,'CGST',R(250))+line(2,'SGST',R(250)):'';
+  const lines=filled?line(1,'CGST',R(450))+line(2,'SGST',R(450)):'';
   return `${phead([['Home',hashFor('home')],['Payment']],`Payment <span class="t2" style="font-weight:500">PY/0319</span>`,'F5 · the account pays, the particulars are what it pays for',
    `<button class="btn primary" data-cmd="save">${ic('save')}Save ${kb('Ctrl+A')}</button>`)}
    <div class="card vsheet"><div class="vhead">
@@ -2563,10 +2563,10 @@ function rcmPayment(st){
    <div class="vfoot"><div class="stack"><div class="fld"><label>Narration</label><input value="${filled?'Reverse-charge tax of 2026-11 paid in cash':''}"></div>
     <div class="card pad" style="margin:0"><h2>Reverse-charge tax ${prov('eng','engine')}</h2>
      <div class="fld"><label for="rcm-month">Return month (mm-yyyy)</label><input id="rcm-month" value="11-2026"><span class="hint">The month before the date unless you change it</span></div>
-     <table class="t"><thead><tr><th>Tax</th><th class="num">Raised</th><th class="num">Paid</th><th class="num">Due</th></tr></thead><tbody>${row('CGST',R(250),0,R(250))}${row('SGST or UTGST',R(250),0,R(250))}</tbody></table>
+     <table class="t"><thead><tr><th>Tax</th><th class="num">Raised</th><th class="num">Paid</th><th class="num">Due</th></tr></thead><tbody>${row('CGST',R(450),0,R(450))}${row('SGST or UTGST',R(450),0,R(450))}</tbody></table>
      <p class="meta" style="margin:8px 0 0">Fill the lines puts the tax ledgers on the particulars, each with the tax due; the account pays their total. Saving marks the payment as the payment of this month's tax.</p>
      <div style="margin-top:8px"><button class="btn" data-cmd="rcm-pay-fill">Fill the lines</button></div></div></div>
-    <div><div class="taxbox"><div class="taxrow"><span class="lab">Paid out</span><span class="num">${inr(filled?R(500):0)}</span></div></div></div></div>
+    <div><div class="taxbox"><div class="taxrow"><span class="lab">Paid out</span><span class="num">${inr(filled?R(900):0)}</span></div></div></div></div>
   </div>`;
 }
 function payScreen(kind){return {title:kind==='payment'?'Payment':'Receipt',default:'default',
@@ -5230,18 +5230,18 @@ function journalAlterTds(){
 /* journal.rcm-adjust (round s76): Alt+J, the Stat Adjustment of the journal, raises the reverse-charge tax in the books
    (help.tallysolutions.com/india-gst-inward-supply-rcm-tally/ and .../india-gst-inward-supply-from-unregistered-dealers-rcm-tally/,
    read 2026-12-20: "Increase in Tax Liability & Input Tax Credit", "Under By (Debit), select the tax ledgers", "Under To (Credit),
-   select the tax ledgers"). Hand check, November 2026: one reverse-charge purchase, the 18 Nov GTA freight bill of 10,000.00,
-   SAC 996791 at 5%, intra-State: CGST 2.5% = 250.00 and SGST 2.5% = 250.00 (13/2017-CT(R) sl.1), so 3.1(d) is 250.00 + 250.00;
-   nothing raised yet, so 250.00 + 250.00 is left to raise. The draft debits and credits each tax ledger 250.00; both sides total
-   500.00. The narration and the refusal are the engine's words (ledgerly_api rcm_journal.rs). */
+   select the tax ledgers"). Hand check, November 2026: two reverse-charge purchases, the 8 Nov GTA freight bill of 8,000.00 and the 18 Nov one of
+   10,000.00, SAC 996791 at 5%, intra-State: CGST 2.5% = 200.00 + 250.00 = 450.00 and SGST 450.00 (13/2017-CT(R) sl.1), so 3.1(d) is
+   450.00 + 450.00; nothing raised yet, so 450.00 + 450.00 is left to raise. The draft debits and credits each tax ledger 450.00;
+   both sides total 900.00. The narration and the refusal are the engine's words (ledgerly_api rcm_journal.rs). */
 function rcmAdjustJournal(st){
   const refused=st==='rcm-adjust-refused', filled=st==='rcm-adjust-filled';
   const row=(h,a,b,c)=>`<tr><td>${h}</td><td class="num">${inr(a)}</td><td class="num">${inr(b)}</td><td class="num">${inr(c)}</td></tr>`;
   const line=(n,led,side,grp,amt)=>`<tr><td class="n">${n}</td><td><input value="${esc(led)}" aria-label="Ledger"></td><td class="t2">${side}</td><td class="t2">${grp}</td><td><input class="num" value="${inr(amt)}" aria-label="Amount"></td></tr>`;
-  const lines=filled?line(1,'CGST','Dr','Duties &amp; Taxes',R(250))+line(2,'SGST','Dr','Duties &amp; Taxes',R(250))+line(3,'CGST','Cr','Duties &amp; Taxes',R(250))+line(4,'SGST','Cr','Duties &amp; Taxes',R(250)):'';
-  const total=filled?R(500):0;
+  const lines=filled?line(1,'CGST','Dr','Duties &amp; Taxes',R(450))+line(2,'SGST','Dr','Duties &amp; Taxes',R(450))+line(3,'CGST','Cr','Duties &amp; Taxes',R(450))+line(4,'SGST','Cr','Duties &amp; Taxes',R(450)):'';
+  const total=filled?R(900):0;
   const card=refused?`<div class="note bad" role="alert">${ic('alert')}<span>Not supported yet: reverse-charge tax journal (part of the reverse-charge tax of the month is blocked or not claimable as input credit, and the product's pages give no ledger or side for that part, so no journal is drafted)</span></div>`
-   :`<table class="t"><thead><tr><th>Tax</th><th class="num">Owed (3.1(d))</th><th class="num">Already raised</th><th class="num">To raise</th></tr></thead><tbody>${row('CGST',R(250),0,R(250))}${row('SGST or UTGST',R(250),0,R(250))}</tbody></table>
+   :`<table class="t"><thead><tr><th>Tax</th><th class="num">Owed (3.1(d))</th><th class="num">Already raised</th><th class="num">To raise</th></tr></thead><tbody>${row('CGST',R(450),0,R(450))}${row('SGST or UTGST',R(450),0,R(450))}</tbody></table>
       <p class="meta" style="margin:8px 0 0">Fill the lines puts each tax ledger on both sides of the journal: the debit is the input tax credit, the credit the tax liability. Saving marks the journal as the adjustment of this month.</p>
       <div style="margin-top:8px"><button class="btn" data-cmd="rcm-fill">Fill the lines</button></div>`;
   return `${phead([['Home',hashFor('home')],['Journal']],`Journal <span class="t2" style="font-weight:500">JV/0033</span>`,'F7 · debit and credit lines · the entry must balance before it saves',

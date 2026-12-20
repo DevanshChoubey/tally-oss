@@ -9057,7 +9057,7 @@ fn light_shots() -> Vec<Shot> {
             .wait(60)
             .expect_bar("Journal", "Journal, forex gain/loss class"),
         // Round s76: the mock's `journal.rcm-adjust` and `journal.rcm-adjust-filled`. The sample
-        // with the 18 Nov GTA freight bill under reverse charge (CGST and SGST 250.00 each); Alt+J
+        // with the 8 and 18 Nov GTA freight bills under reverse charge (CGST and SGST 450.00 each); Alt+J
         // shows the engine's position for November, and Fill the lines puts its draft in the
         // journal. `journal.rcm-adjust-refused` has no entry: it needs a company whose
         // reverse-charge credit is blocked, and no fixture has one.
@@ -9075,7 +9075,7 @@ fn light_shots() -> Vec<Shot> {
             .expect("Journal", None),
         // Round s76: the mock's `payment.rcm-liability` and `payment.rcm-liability-filled`. The
         // November journal of `journal.rcm-adjust-filled` is saved first, so the card has
-        // 250.00 + 250.00 raised; the payment is dated 5 Dec 2026 and the card's month starts as
+        // 450.00 + 450.00 raised; the payment is dated 5 Dec 2026 and the card's month starts as
         // November. Not run: the date is reached with F2 as the mock's Date label says.
         shot("payment.rcm-liability", &[(Key::F7, NONE)])
             .on(Fixture::GodavariRcmDocuments)
