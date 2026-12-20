@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **GST details in the XML export and the spreadsheet import** (round s80): the export now writes
+  units, stock groups, godowns and stock items, and a ledger's GST classification and an item's
+  HSN or SAC and dated rates (with the reverse-charge mark and a ledger's nature of transaction),
+  so a company exported and imported again keeps its rates and codes. A classification or rate
+  history that is not taxable at a rate, an item in batches or valued at standard cost, and the
+  like are listed by name. A ledger row of a spreadsheet can carry taxability, rate, HSN or SAC,
+  nature and reverse charge; a bad value is an exception on that row. Saved templates still load.
 - **Imported vouchers keep their place of supply** (round s79): the place of supply, supplier
   invoice number, its date and the reverse-charge mark are read from an XML file and a live pull,
   so an imported sale whose tax agrees is counted in GSTR-1 and GSTR-3B. A State name that is not

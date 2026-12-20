@@ -753,6 +753,7 @@ impl SheetImportScreen {
                 opening: at(2),
                 opening_side: at(3),
                 bill_wise: at(4),
+                gst: None,
             }),
             SheetKind::Groups => SheetMapping::Groups(GroupColumns {
                 name: need(0)?,

@@ -3,6 +3,8 @@
 
 pub mod discover;
 pub mod file_export;
+mod file_export_gst;
+mod file_export_stock;
 pub mod file_import;
 pub mod import;
 pub mod mapping;

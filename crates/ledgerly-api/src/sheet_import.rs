@@ -56,6 +56,18 @@
 //!   exception, never saved unmarked. A stock item from a sheet has no GST details (no HSN, rate
 //!   or reverse-charge flag); tax on a purchase of it is refused until they are set on the item.
 //!
+//! - **Ledger GST details** (round s80): a masters template may map a Taxability column and, with
+//!   it, Rate, HSN, Nature and Reverse Charge columns ([`LedgerGstColumns`]). The two help pages
+//!   above (read 2026-12-20) name only Name and Group Name for an accounting masters template and
+//!   no GST column, so the column set and the values are our own: Taxability is Taxable, Exempt,
+//!   Nil Rated or Non-GST; a taxable row needs its Rate (percent, at most 100), a row that is not
+//!   taxable must leave it blank; the HSN or SAC is 4, 6 or 8 digits; the Nature is one of the
+//!   product's labels the books know, so a blank Nature leaves a sale to ask the choice (IGST Act
+//!   s.16(3)). A row with every GST cell blank has no classification; any other gap or bad value
+//!   is an exception on that row. Reverse Charge is Yes or No, and with the column mapped a blank
+//!   cell on a row that has GST details is an exception; without the column it is No (as Bill-wise
+//!   is). A template saved before this round has no GST columns and loads as before. Stock item
+//!   rows still carry no GST details.
 //! - **Bank details** (round s32): a line on a bank ledger carries its transaction type, Inst No.
 //!   and Inst date, as the product's Bank Allocations ask them
 //!   (<https://help.tallysolutions.com/record-payment-transactions/>, read 2026-12-06); the
@@ -73,14 +85,15 @@ use std::path::Path;
 
 use calamine::{Data, Reader, Xlsx};
 use ledgerly_core::{
-    Date, Decimal, DrCr, GroupId, LedgerId, Month, Outcome, Paise, Qty, Rate, SignedAmount,
+    Date, Decimal, DrCr, GroupId, Hsn, LedgerId, Month, Outcome, Paise, Qty, Rate, SignedAmount,
     StockItemId, VoucherId,
 };
 use ledgerly_model::seed_godowns::MAIN_LOCATION;
 use ledgerly_model::{
     BankAllocation, BaseVoucherKind, BillAllocation, BillRefKind, BillWiseConfig, Books,
-    GodownAllocation, Group, InstrumentKind, InventoryLine, Ledger, LedgerLine, OpeningStock,
-    StockItem, ValuationMethod, Voucher, VoucherMode, VoucherStatus,
+    GodownAllocation, Group, GstClassification, InstrumentKind, InventoryLine, Ledger, LedgerLine,
+    NatureOfTransaction, OpeningStock, StockItem, Taxability, ValuationMethod, Voucher,
+    VoucherMode, VoucherStatus,
 };
 use ledgerly_store::{Actor, Event};
 use serde::{Deserialize, Serialize};
@@ -159,6 +172,37 @@ pub struct MasterColumns {
     pub opening_side: Option<SheetColumn>,
     /// `Yes` or `No`: keep balances bill by bill. Without the column, No.
     pub bill_wise: Option<SheetColumn>,
+    /// The ledger's GST details (round s80). Templates saved before it have none and load as
+    /// `None`; the ledger then comes in without a classification, as before.
+    #[serde(default)]
+    pub gst: Option<LedgerGstColumns>,
+}
+
+/// The GST detail columns of a masters sheet (round s80). The help pages read (see the module
+/// docs) name no GST column of a masters template, so the names a template gives are the
+/// sheet's own; the values are ours and are spelled out in [`plan_masters`]' checks.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LedgerGstColumns {
+    /// Taxability: `Taxable`, `Exempt`, `Nil Rated` or `Non-GST`. A blank cell means the row has
+    /// no GST details, and then every other GST cell of the row must be blank too.
+    pub taxability: SheetColumn,
+    /// The rate in percent (digits, optional decimals); mandatory for a taxable row, and blank
+    /// for any other taxability.
+    #[serde(default)]
+    pub rate: Option<SheetColumn>,
+    /// The HSN or SAC code (4, 6 or 8 digits); blank is none.
+    #[serde(default)]
+    pub hsn: Option<SheetColumn>,
+    /// The nature of transaction, as the product labels it (System Inferred, Exports Taxable,
+    /// Exports - LUT/Bond, Sales to SEZ - Taxable, Sales to SEZ - LUT/Bond, Deemed Exports
+    /// Taxable, Intrastate Deemed Exports Taxable); blank is none, so a sale through the ledger
+    /// asks the choice (IGST Act s.16(3)).
+    #[serde(default)]
+    pub nature: Option<SheetColumn>,
+    /// `Yes` or `No`: "Applicable for Reverse Charge". Without the column, No; with it, a blank
+    /// cell on a row that has GST details is an exception.
+    #[serde(default)]
+    pub reverse_charge: Option<SheetColumn>,
 }
 
 /// The columns of a transactions sheet.
@@ -785,6 +829,7 @@ fn plan_masters(
     let opening_col = resolve_opt(path, header, c.opening.as_ref())?;
     let side_col = resolve_opt(path, header, c.opening_side.as_ref())?;
     let bill_col = resolve_opt(path, header, c.bill_wise.as_ref())?;
+    let gst_cols = resolve_gst(path, header, c.gst.as_ref())?;
     let mut plan = SheetPlan::default();
     let mut seen: Vec<String> = Vec::new();
     for (n, row) in rows.iter().enumerate().skip(header_at.saturating_add(1)) {
@@ -826,6 +871,11 @@ fn plan_masters(
                 parse_side(&side_text)?
             };
             let bill_wise = parse_yes_no(&opt_cell(row, bill_col))?;
+            let gst = gst_cols
+                .as_ref()
+                .map(|g| ledger_gst(row, g))
+                .transpose()?
+                .flatten();
             Ok(Ledger {
                 ineligible_itc: None,
                 id: LedgerId(0),
@@ -840,7 +890,7 @@ fn plan_masters(
                 party: None,
                 bank: None,
                 tax: None,
-                gst: None,
+                gst,
                 reserved: None,
                 tally: None,
             })
@@ -854,6 +904,131 @@ fn plan_masters(
         }
     }
     Ok(plan)
+}
+
+/// The resolved GST columns of a masters sheet.
+struct GstCols {
+    taxability: usize,
+    rate: Option<usize>,
+    hsn: Option<usize>,
+    nature: Option<usize>,
+    reverse_charge: Option<usize>,
+}
+
+fn resolve_gst(
+    path: &Path,
+    header: &[Cell],
+    columns: Option<&LedgerGstColumns>,
+) -> Result<Option<GstCols>, ApiError> {
+    let Some(c) = columns else {
+        return Ok(None);
+    };
+    Ok(Some(GstCols {
+        taxability: resolve(path, header, &c.taxability)?,
+        rate: resolve_opt(path, header, c.rate.as_ref())?,
+        hsn: resolve_opt(path, header, c.hsn.as_ref())?,
+        nature: resolve_opt(path, header, c.nature.as_ref())?,
+        reverse_charge: resolve_opt(path, header, c.reverse_charge.as_ref())?,
+    }))
+}
+
+fn parse_taxability(text: &str) -> Result<Taxability, String> {
+    match normalise(text).replace('-', " ").as_str() {
+        "taxable" => Ok(Taxability::Taxable),
+        "exempt" => Ok(Taxability::Exempt),
+        "nil rated" => Ok(Taxability::NilRated),
+        "non gst" => Ok(Taxability::NonGst),
+        _ => Err(format!(
+            "'{text}' is not a taxability (Taxable, Exempt, Nil Rated, Non-GST)"
+        )),
+    }
+}
+
+/// A rate in percent: digits with optional decimals, at most 100.
+fn parse_percent(text: &str) -> Result<Rate, String> {
+    let (int_part, frac) = text.split_once('.').unwrap_or((text, ""));
+    let digits = |s: &str| s.bytes().all(|b| b.is_ascii_digit());
+    if int_part.is_empty() || !digits(int_part) || !digits(frac) || text.ends_with('.') {
+        return Err(format!("'{text}' is not a rate in percent (digits only)"));
+    }
+    let value = text
+        .parse::<Decimal>()
+        .map_err(|_| format!("'{text}' is not a rate in percent"))?;
+    if value > Decimal::new(100, 0) {
+        return Err(format!("the rate '{text}' is over 100 percent"));
+    }
+    Ok(Rate(value))
+}
+
+fn parse_nature(text: &str) -> Result<NatureOfTransaction, String> {
+    let words = normalise(&text.replace('\u{2013}', "-").replace('-', " - "));
+    match words.as_str() {
+        "system inferred" => Ok(NatureOfTransaction::SystemInferred),
+        "exports taxable" => Ok(NatureOfTransaction::ExportsTaxable),
+        "exports - lut/bond" => Ok(NatureOfTransaction::ExportsLutBond),
+        "sales to sez - taxable" => Ok(NatureOfTransaction::SalesToSezTaxable),
+        "sales to sez - lut/bond" => Ok(NatureOfTransaction::SalesToSezLutBond),
+        "deemed exports taxable" => Ok(NatureOfTransaction::DeemedExportsTaxable),
+        "intrastate deemed exports taxable" => {
+            Ok(NatureOfTransaction::IntrastateDeemedExportsTaxable)
+        }
+        _ => Err(format!(
+            "'{text}' is not a nature of transaction the books know"
+        )),
+    }
+}
+
+/// The GST details one ledger row gives. `None` when every GST cell is blank; a bad value, or
+/// details with a gap (no taxability, a taxable row with no rate), is an error for the row.
+fn ledger_gst(row: &[Cell], c: &GstCols) -> Result<Option<GstClassification>, String> {
+    let taxability_text = cell(row, c.taxability);
+    let rate_text = opt_cell(row, c.rate);
+    let hsn_text = opt_cell(row, c.hsn);
+    let nature_text = opt_cell(row, c.nature);
+    let rc_text = opt_cell(row, c.reverse_charge);
+    if taxability_text.is_empty() {
+        if rate_text.is_empty()
+            && hsn_text.is_empty()
+            && nature_text.is_empty()
+            && rc_text.is_empty()
+        {
+            return Ok(None);
+        }
+        return Err("the row gives GST details but its Taxability cell is blank".to_owned());
+    }
+    let taxability = parse_taxability(&taxability_text)?;
+    let rate_percent = match (taxability, rate_text.is_empty()) {
+        (Taxability::Taxable, true) => {
+            return Err("a taxable row needs its rate; it is not guessed".to_owned());
+        }
+        (Taxability::Taxable, false) => Some(parse_percent(&rate_text)?),
+        (_, true) => None,
+        (_, false) => {
+            return Err(format!(
+                "a rate '{rate_text}' is given for a row that is not taxable"
+            ));
+        }
+    };
+    let hsn = if hsn_text.is_empty() {
+        None
+    } else {
+        Some(Hsn::parse(&hsn_text).map_err(|e| format!("HSN/SAC '{hsn_text}': {e}"))?)
+    };
+    let nature = if nature_text.is_empty() {
+        None
+    } else {
+        Some(parse_nature(&nature_text)?)
+    };
+    if c.reverse_charge.is_some() && rc_text.is_empty() {
+        return Err("the Reverse Charge cell is blank; say Yes or No".to_owned());
+    }
+    Ok(Some(GstClassification {
+        hsn,
+        taxability,
+        rate_percent,
+        nature,
+        reverse_charge: parse_yes_no(&rc_text)?,
+    }))
 }
 
 /// The resolved columns of a transactions sheet.

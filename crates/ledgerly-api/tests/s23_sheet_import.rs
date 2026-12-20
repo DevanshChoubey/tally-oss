@@ -105,6 +105,7 @@ fn masters_template() -> MappingTemplate {
             opening: Some(header("Opening")),
             opening_side: Some(header("Dr/Cr")),
             bill_wise: Some(header("Bill-wise")),
+            gst: None,
         }),
     }
 }

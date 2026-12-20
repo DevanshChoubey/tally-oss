@@ -447,10 +447,25 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
 - **FIXED** (round s48) the accounting product's XML import and live pull read a ledger's nature
   of transaction (above); a nature the books do not hold, or dated natures that differ, is left
   out with a note, so a sale through the ledger asks the choice (s.16(3)).
-- **FIX** the spreadsheet import and the migration check still create sales ledgers with no
-  nature (a sale through one then needs the choice, s.16(3)); set it on the ledger after the
-  import. The XML export leaves the whole GST classification out and lists it
-  (`ledgerly-tally-bridge` file_export.rs).
+- **FIXED (round s80)** the spreadsheet import and the XML export carry GST details. A ledger row
+  of a sheet may map Taxability, Rate, HSN, Nature and Reverse Charge columns; a bad value or a gap
+  (a taxable row with no rate) is an exception on that row, and a blank Nature leaves a sale to
+  ask the choice (s.16(3)). The product's help pages on mapping templates and on importing with any
+  Excel file (help.tallysolutions.com/how-to-manage-mapping-templates-for-importing-data/ and
+  /import-data-using-any-excel-file/, read 2026-12-20) name no GST column, so the column set is
+  our own. The migration check creates no ledger (it compares figures after a pull), and a pulled
+  ledger already reads its nature (round s48). The XML export writes a taxable ledger's rate, HSN
+  or SAC, nature and reverse-charge mark, and units, stock groups, godowns and stock items with
+  HSN or SAC and dated rates and the mark (`ledgerly-api/tests/s80_export_gst.rs`,
+  `s80_sheet_ledger_gst.rs`). Still left out, and listed by name in the export: a ledger
+  classification or item rate history that is not taxable at a rate (the import reads only
+  taxable entries; the labels of the other taxabilities are not sourced), an item's reverse-charge
+  mark with no dated rate, an item in batches or valued at standard cost (left out whole), the
+  alternate unit, price lists, bills of materials and ineligible-ITC setting of an item, a unit's
+  quantity code, and the CGST and SGST halves of a rate (the import reads the IGST rate). Dates:
+  the books hold one undated classification per ledger, so a ledger is written with no
+  applicable-from date. The spellings inside `GSTDETAILS.LIST` are derived, `pending` an observed
+  export. A stock item row of a sheet still carries no GST details.
 - Built in s23: the GSTR-1 6A row carries the port code and the shipping bill number and date the
   sale records (`export_port_code`, `export_shipping_bill_no`, `export_shipping_bill_date`), as the
   GSTN manual's 6A Exports tile takes them
