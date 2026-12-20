@@ -56,6 +56,7 @@ const SALES_TYPE: VoucherTypeId = VoucherTypeId(1);
 const PURCHASE_TYPE: VoucherTypeId = VoucherTypeId(2);
 const CREDIT_NOTE_TYPE: VoucherTypeId = VoucherTypeId(3);
 const RECEIPT_TYPE: VoucherTypeId = VoucherTypeId(4);
+const DEBIT_NOTE_TYPE: VoucherTypeId = VoucherTypeId(5);
 
 const ITEM: StockItemId = StockItemId(1);
 const CUSTOMER: LedgerId = LedgerId(11);
@@ -231,6 +232,7 @@ fn masters() -> Masters {
         (PURCHASE_TYPE, "Purchase", BaseVoucherKind::Purchase),
         (CREDIT_NOTE_TYPE, "Credit Note", BaseVoucherKind::CreditNote),
         (RECEIPT_TYPE, "Receipt", BaseVoucherKind::Receipt),
+        (DEBIT_NOTE_TYPE, "Debit Note", BaseVoucherKind::DebitNote),
     ] {
         m.voucher_types.insert(id, voucher_type(id, name, base));
     }
@@ -1988,4 +1990,218 @@ fn a_note_that_does_not_say_its_invoice_is_refused_with_what_to_enter() {
     ]);
     unsupported_3a(&books, "voucher 93");
     unsupported_3a(&books, "reference date");
+}
+
+// ---- round s84: debit notes to suppliers (purchase returns) reduce 4(A)(5) ---------------------
+//
+// Source: the GSTR-3B help (tutorial.gst.gov.in/userguide/returns/GSTR3B.htm, read 2026-12-20):
+// 4A(5) is filled "on net basis" from GSTR-2B, "Above sections covers Invoices, Debit notes and
+// Credit notes on net basis". Circular 170/02/2022-GST para 4.3 C puts only Rule 37, s.16(2)(b)
+// and (c) and mistakes in 4(B)(2), so a return of goods is not there. The note's tax is taken
+// from the note; its eligibility from the purchase it corrects, found by the supplier's invoice
+// number that is the note's reference. 9% CGST and 9% SGST on 18% purchases.
+
+const PURCHASE5: LedgerId = LedgerId(41);
+const JAN_5: Date = date!(2026 - 01 - 05);
+const JAN_25: Date = date!(2026 - 01 - 25);
+
+/// The books, with a 5% purchase ledger (HSN 482010).
+fn debit_books(vouchers: Vec<Voucher>) -> Books {
+    let mut b = books_with(vouchers);
+    b.masters.ledgers.insert(
+        PURCHASE5,
+        ledger(
+            PURCHASE5,
+            None,
+            Some(class(Some("482010"), Taxability::Taxable, Some(5))),
+        ),
+    );
+    b
+}
+
+/// A purchase from the Karnataka supplier on supplier invoice `number` of the same day.
+fn bill_purchase(id: u64, on: Date, number: &str, lines: &[(LedgerId, i64)]) -> Voucher {
+    Voucher {
+        party: Some(SUPPLIER_KA),
+        reference: Some(number.into()),
+        reference_date: Some(on),
+        ledger_lines: lines.iter().map(|(l, a)| line(*l, *a, false)).collect(),
+        ..voucher(id, PURCHASE_TYPE, VoucherMode::AccountingInvoice, on)
+    }
+}
+
+/// A debit note to the Karnataka supplier, crediting the purchase ledgers.
+fn debit_note(id: u64, on: Date, reference: Option<&str>, lines: &[(LedgerId, i64)]) -> Voucher {
+    Voucher {
+        party: Some(SUPPLIER_KA),
+        reference: reference.map(Into::into),
+        ledger_lines: lines.iter().map(|(l, a)| line(*l, *a, true)).collect(),
+        ..voucher(id, DEBIT_NOTE_TYPE, VoucherMode::AccountingInvoice, on)
+    }
+}
+
+fn debit_working(books: &Books) -> Gstr3bWorking {
+    match run(books, &pack(true), None).unwrap() {
+        Outcome::Value(w) => w,
+        Outcome::Unsupported(u) => panic!("unexpected Unsupported: {u:?}"),
+    }
+}
+
+fn debit_unsupported(books: &Books, part: &str) {
+    match run(books, &pack(true), None).unwrap() {
+        Outcome::Unsupported(u) => assert!(u.reason.contains(part), "{}", u.reason),
+        Outcome::Value(w) => panic!("expected Unsupported, got {w:?}"),
+    }
+}
+
+#[test]
+fn a_purchase_return_in_the_month_of_the_purchase_nets_4_a_5() {
+    // provenance: derived — purchase 20 of 1,000.00 (100,000 paise): CGST = SGST = 9,000. Debit
+    // note 21 of 400.00 (40,000) naming invoice B-1: 3,600 each. 4(A)(5) = 9,000 - 3,600 = 5,400
+    // each, claimable and as the form has it.
+    let w = debit_working(&debit_books(vec![
+        bill_purchase(20, JAN_5, "B-1", &[(PURCHASE18, 100_000)]),
+        debit_note(21, JAN_25, Some("B-1"), &[(PURCHASE18, 40_000)]),
+    ]));
+    assert_eq!(w.itc_all_other, amounts(0, 5_400, 5_400));
+    assert_eq!(w.itc_available_all_other, amounts(0, 5_400, 5_400));
+    assert_eq!(w.itc_vouchers, vec![VoucherId(20), VoucherId(21)]);
+    let Outcome::Value(t) = &w.itc_table_4 else {
+        panic!("table 4 is Unsupported");
+    };
+    assert_eq!(t.all_other, amounts(0, 5_400, 5_400));
+    assert_eq!(t.reversed_permanently, Gstr3bTaxAmounts::default());
+}
+
+#[test]
+fn a_purchase_returned_in_a_later_month_nets_that_months_4_a_5() {
+    // provenance: derived — purchase 22 of 1,000.00 is dated 10 Dec 2025 (invoice B-2); it is not
+    // in January. January has purchase 23 of 3,000.00 (300,000: 27,000 each). Debit note 24 of
+    // 400.00 (3,600 each) dated 25 Jan names B-2: January 4(A)(5) = 27,000 - 3,600 = 23,400 each.
+    let dec = date!(2025 - 12 - 10);
+    let w = debit_working(&debit_books(vec![
+        bill_purchase(22, dec, "B-2", &[(PURCHASE18, 100_000)]),
+        bill_purchase(23, date!(2026 - 01 - 12), "B-3", &[(PURCHASE18, 300_000)]),
+        debit_note(24, JAN_25, Some("B-2"), &[(PURCHASE18, 40_000)]),
+    ]));
+    assert_eq!(w.itc_all_other, amounts(0, 23_400, 23_400));
+    assert_eq!(w.itc_available_all_other, amounts(0, 23_400, 23_400));
+}
+
+#[test]
+fn a_return_across_two_rates_takes_each_rate_off() {
+    // provenance: derived — purchase 25: 1,000.00 at 18% (9,000 each) and 1,000.00 at 5% (2,500
+    // each): 11,500 each. Debit note 26: 500.00 at 18% (4,500) and 200.00 at 5% (500): 5,000 each.
+    // 4(A)(5) = 6,500 each.
+    let w = debit_working(&debit_books(vec![
+        bill_purchase(
+            25,
+            JAN_5,
+            "B-4",
+            &[(PURCHASE18, 100_000), (PURCHASE5, 100_000)],
+        ),
+        debit_note(
+            26,
+            JAN_25,
+            Some("B-4"),
+            &[(PURCHASE18, 50_000), (PURCHASE5, 20_000)],
+        ),
+    ]));
+    assert_eq!(w.itc_all_other, amounts(0, 6_500, 6_500));
+}
+
+#[test]
+fn a_return_of_blocked_credit_leaves_the_4_b_1_reversal_net_of_it() {
+    // provenance: derived — purchase 27 of 1,000.00 is marked ineligible on its line (s.17(5)):
+    // 9,000 each in 4(A)(5) and in 4(B)(1), nothing claimable. Debit note 28 of 400.00 (3,600
+    // each) names it: 4(A)(5) = 5,400 each, 4(B)(1) = 5,400 each (so 4(B)(1) does not reverse the
+    // 3,600 returned), claimable credit 0, 4(C) before 4(B)(2) = 5,400 - 5,400 = 0.
+    let mut purchase = bill_purchase(27, JAN_5, "B-5", &[(PURCHASE18, 100_000)]);
+    purchase
+        .ledger_lines
+        .first_mut()
+        .unwrap()
+        .rare
+        .ineligible_itc = Some(true);
+    let w = debit_working(&debit_books(vec![
+        purchase,
+        debit_note(28, JAN_25, Some("B-5"), &[(PURCHASE18, 40_000)]),
+    ]));
+    assert_eq!(w.itc_all_other, Gstr3bTaxAmounts::default());
+    assert_eq!(w.itc_available_all_other, amounts(0, 5_400, 5_400));
+    assert_eq!(w.itc_permanent_reversal, amounts(0, 5_400, 5_400));
+    assert_eq!(w.itc_not_claimable, amounts(0, 5_400, 5_400));
+    let Outcome::Value(t) = &w.itc_table_4 else {
+        panic!("table 4 is Unsupported");
+    };
+    assert_eq!(t.reversed_permanently, amounts(0, 5_400, 5_400));
+    assert_eq!(t.net_before_4b2, Gstr3bTaxAmounts::default());
+}
+
+#[test]
+fn a_return_of_a_reverse_charge_purchase_is_refused_naming_the_note() {
+    // provenance: derived — purchase 29 is marked reverse charge; whether a return nets against
+    // table 3.1(d) and 4(A)(3) is not settled by a source read, so the note (voucher 30) is refused.
+    let mut purchase = bill_purchase(29, JAN_5, "B-6", &[(PURCHASE18, 100_000)]);
+    purchase.reverse_charge = true;
+    debit_unsupported(
+        &debit_books(vec![
+            purchase,
+            debit_note(30, JAN_25, Some("B-6"), &[(PURCHASE18, 40_000)]),
+        ]),
+        "voucher 30",
+    );
+}
+
+#[test]
+fn a_debit_note_with_no_usable_reference_is_refused_saying_what_to_enter() {
+    // provenance: derived — note 32 names no invoice; note 34 names B-9, which no purchase of the
+    // supplier has. The credit to take off depends on the purchase, so each is refused by name.
+    let purchase = bill_purchase(31, JAN_5, "B-7", &[(PURCHASE18, 100_000)]);
+    debit_unsupported(
+        &debit_books(vec![
+            purchase.clone(),
+            debit_note(32, JAN_25, None, &[(PURCHASE18, 40_000)]),
+        ]),
+        "supplier's invoice number",
+    );
+    debit_unsupported(
+        &debit_books(vec![
+            purchase,
+            debit_note(34, JAN_25, Some("B-9"), &[(PURCHASE18, 40_000)]),
+        ]),
+        "voucher 34",
+    );
+}
+
+#[test]
+fn a_return_larger_than_the_months_credit_is_unsupported() {
+    // provenance: derived — purchase 35 of 1,000.00 is dated 10 Dec 2025; January has no purchase,
+    // so debit note 36 (3,600 each) would take 4(A)(5) to -3,600 each. The help lets 4A(5) be
+    // negative but how 4(C) and the set-off carry it was not read: no figure is shown.
+    debit_unsupported(
+        &debit_books(vec![
+            bill_purchase(35, date!(2025 - 12 - 10), "B-8", &[(PURCHASE18, 100_000)]),
+            debit_note(36, JAN_25, Some("B-8"), &[(PURCHASE18, 40_000)]),
+        ]),
+        "below zero",
+    );
+}
+
+#[test]
+fn set_off_after_a_purchase_return_uses_the_net_credit() {
+    // provenance: derived — sale 50 of 1,000.00 in Karnataka: CGST = SGST = 9,000 payable.
+    // Purchase 37 of 1,000.00 (9,000 each), debit note 38 of 400.00 (3,600 each): credit 5,400
+    // each. Central credit pays central tax and State credit State tax (s.49(5)): cash 3,600 of
+    // each, nothing unused.
+    let w = debit_working(&debit_books(vec![
+        ledger_sale(50, JAN_10, KARNATAKA, &[(SALES18, 100_000)]),
+        bill_purchase(37, JAN_5, "B-10", &[(PURCHASE18, 100_000)]),
+        debit_note(38, JAN_25, Some("B-10"), &[(PURCHASE18, 40_000)]),
+    ]));
+    let liability = w.outward_tax_payable().unwrap();
+    assert_eq!(liability, amounts(0, 9_000, 9_000));
+    let r = set_off(liability, w.itc_all_other).unwrap();
+    assert_eq!(r.cash_payable, amounts(0, 3_600, 3_600));
+    assert_eq!(r.credit_unused, amounts(0, 0, 0));
 }

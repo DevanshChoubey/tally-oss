@@ -118,18 +118,16 @@ impl Sum {
         Ok(())
     }
 
-    /// Nets the notes on regular and B2CL invoices; `Some` is the refusal for a deemed export
-    /// note, which belongs in 3.1(b).
-    fn take_notes(&mut self, r: &Gstr1) -> Result<Option<Outcome<TaxableAgreement>>, MoneyError> {
+    /// Nets the notes on regular, deemed export and B2CL invoices, which are in table 3.1(a); a
+    /// note on an SEZ invoice is in 3.1(b), so it is not here.
+    fn take_notes(&mut self, r: &Gstr1) -> Result<(), MoneyError> {
         for party in &r.cdnr {
             for note in &party.notes {
                 match note.inv_type {
-                    B2bInvoiceType::Regular => self.note_lines(note.kind, &note.items)?,
-                    B2bInvoiceType::DeemedExport => {
-                        return Ok(Some(Outcome::unsupported(
-                            "comparing GSTR-1 with GSTR-3B table 3.1(a) when the return has deemed export notes",
-                            "those are zero rated, so they belong to table 3.1(b), not 3.1(a)",
-                        )));
+                    // GSTR-3B help: 3.1(a) holds the notes "pertaining to invoices declared in
+                    // Tables-4, 5, 6C and 15", and 6C is the deemed exports (read 2026-12-20).
+                    B2bInvoiceType::Regular | B2bInvoiceType::DeemedExport => {
+                        self.note_lines(note.kind, &note.items)?;
                     }
                     B2bInvoiceType::SezWithPayment | B2bInvoiceType::SezWithoutPayment => {}
                 }
@@ -141,7 +139,7 @@ impl Sum {
                 CdnurType::ExportWithPayment | CdnurType::ExportWithoutPayment => {}
             }
         }
-        Ok(None)
+        Ok(())
     }
 }
 
@@ -306,11 +304,12 @@ impl Gstr1Return {
     /// exempted ones, which GSTR-1 reports in 4A, 5 and 7 (regular invoices), less the credit
     /// notes on them: the portal's help fills 3.1(a) from those tables and the notes of table 9
     /// (GSTR-3B help FAQ 6, read 2026-12-20). Table 7 is already net of the notes to unregistered
-    /// recipients, so the notes taken off here are the CDNR notes of regular invoices and the
-    /// CDNUR notes of B2CL invoices. The comparison is refused (`Unsupported`) where the two forms
-    /// do not line up by construction: SEZ or deemed export invoices, and deemed export notes
-    /// (zero rated, so 3.1(b) not 3.1(a)). A note on an SEZ or an export supply reduces 3.1(b) and
-    /// is not in this comparison.
+    /// recipients, so the notes taken off here are the CDNR notes of regular and deemed export
+    /// invoices and the CDNUR notes of B2CL invoices. Deemed exports (table 6C) are in 3.1(a), as
+    /// the GSTR-3B help has it ("Tables-4, 5, 6C and 15", FAQ 6, read 2026-12-20). The comparison
+    /// is refused (`Unsupported`) where the two forms do not line up by construction: SEZ
+    /// invoices (zero rated, so 3.1(b) not 3.1(a)). A note on an SEZ or an export supply reduces
+    /// 3.1(b) and is not in this comparison.
     ///
     /// # Errors
     /// [`MoneyError`] when a sum overflows.
@@ -322,11 +321,16 @@ impl Gstr1Return {
         let mut sum = Sum::default();
         for party in &r.b2b {
             for inv in &party.invoices {
-                if inv.inv_type != B2bInvoiceType::Regular {
-                    return Ok(Outcome::unsupported(
-                        "comparing GSTR-1 with GSTR-3B table 3.1(a) when the return has SEZ or deemed export invoices",
-                        "those are zero rated, so they belong to table 3.1(b), not 3.1(a)",
-                    ));
+                match inv.inv_type {
+                    // Deemed exports are table 6C, which fills 3.1(a) (GSTR-3B help, read
+                    // 2026-12-20).
+                    B2bInvoiceType::Regular | B2bInvoiceType::DeemedExport => {}
+                    B2bInvoiceType::SezWithPayment | B2bInvoiceType::SezWithoutPayment => {
+                        return Ok(Outcome::unsupported(
+                            "comparing GSTR-1 with GSTR-3B table 3.1(a) when the return has SEZ invoices",
+                            "supplies to an SEZ are zero rated, so they belong to table 3.1(b), not 3.1(a)",
+                        ));
+                    }
                 }
                 sum.lines(&inv.items)?;
             }
@@ -339,9 +343,7 @@ impl Gstr1Return {
         for line in &r.b2cs {
             sum.lines(std::slice::from_ref(&line.line))?;
         }
-        if let Some(refused) = sum.take_notes(r)? {
-            return Ok(refused);
-        }
+        sum.take_notes(r)?;
         Ok(Outcome::Value(TaxableAgreement {
             gstr1: sum.taxable,
             gstr3b: working.outward_taxable_value,

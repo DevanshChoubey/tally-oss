@@ -9,6 +9,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Purchase returns in GSTR-3B** (round s84): a debit note to a supplier no longer makes the
+  month refuse. Its tax comes off table 4(A)(5) of the month it is dated in (the portal's help
+  fills 4A(5) on a net basis from GSTR-2B, supplier credit notes taken off). Whether the credit
+  was eligible comes from the purchase the note corrects, found by the supplier's invoice number
+  in the note's reference: eligible credit leaves the claimable figure, and blocked or marked
+  credit leaves 4(B)(1) too, so it is not reversed after being returned. The set-off follows. A
+  return of a reverse-charge purchase, of a composition or unregistered supplier's purchase, a
+  note with an exempt or nil-rated line, a purchase that is not found, and a month where the
+  returns take a head of 4(A)(5) below zero are refused by name. The 180-day (Rule 37) working
+  refuses an invoice that a debit note names, rather than count it unpaid in full.
+- **GSTR-1 against GSTR-3B 3.1(a)** (round s84): deemed exports and their notes are in table 3.1(a),
+  as the portal's help has it (GSTR-1 table 6C), so the comparison no longer refuses them; SEZ
+  invoices still belong to 3.1(b) and still refuse it.
 - **Time limit of a credit note in GSTR-3B** (round s84): a credit note on an invoice of an earlier
   financial year (every April return of a March sale) now reduces the month's tax when it is dated
   on or before the thirtieth day of November that follows the end of the invoice's year (CGST Act
@@ -24,8 +37,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   agree; otherwise the month names the note and what to fix. The GSTR-1 comparison with 3.1(a) is
   net of notes, and GSTR-9 and the set-off follow. A figure that notes would take below zero, a note
   with a nil-rated or exempt line, and a note on an invoice of an earlier financial year (the s.34(2)
-  time limit could not be read) are still refused by name. Debit notes (purchase returns) are not
-  built yet.
+  time limit could not be read) are still refused by name. Debit notes (purchase returns) came in round s84.
 - **Credit notes on SEZ and export supplies in GSTR-1 and GSTR-3B** (round s82): a credit note
   that names the invoice it corrects (its reference) is now placed with that invoice's nature.
   A note on a supply to an SEZ unit is a note to a registered recipient of type SEZ with or

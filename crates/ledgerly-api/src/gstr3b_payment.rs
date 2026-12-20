@@ -416,7 +416,7 @@ impl Api {
         if exceeds(accepted, working.itc_all_other) {
             return Ok(unsupported(
                 "GSTR-3B payment of tax",
-                "the credit accepted in IMS is more than the credit the books show as eligible, so some of it is blocked or ineligible".to_owned(),
+                "the credit accepted in IMS is more than the credit the books show as eligible, so some of it is blocked or ineligible, or a debit note to a supplier has returned part of it".to_owned(),
             ));
         }
         let liability = working.outward_tax_payable()?;

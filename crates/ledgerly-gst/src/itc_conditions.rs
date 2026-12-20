@@ -961,6 +961,18 @@ pub fn unpaid_invoice_from_bills<'a>(
             VoucherStatus::Regular | VoucherStatus::PostDated => {}
             VoucherStatus::Optional | VoucherStatus::Cancelled => continue,
         }
+        if kind == BaseVoucherKind::DebitNote
+            && v.party == Some(supplier)
+            && names_invoice(v, purchase)
+        {
+            return Ok(Outcome::unsupported(
+                WHAT,
+                format!(
+                    "voucher {} is a debit note against this invoice (a return or a price cut); whether the value it takes off is paid under Rule 37 was not read, and GSTR-3B 4(A)(5) is net of it, so the invoice is not counted as unpaid in full",
+                    v.id.0
+                ),
+            ));
+        }
         for r in v
             .ledger_lines
             .iter()
@@ -982,6 +994,16 @@ pub fn unpaid_invoice_from_bills<'a>(
         itc,
         reverse_charge: purchase.reverse_charge,
     }))
+}
+
+/// `true` when the note's reference is the supplier's invoice number of `purchase`.
+fn names_invoice(note: &Voucher, purchase: &Voucher) -> bool {
+    let wanted = note.reference.as_deref().map(str::trim).unwrap_or_default();
+    !wanted.is_empty()
+        && purchase
+            .reference
+            .as_deref()
+            .is_some_and(|n| n.trim().eq_ignore_ascii_case(wanted))
 }
 
 /// What reference `r` on the supplier's ledger in voucher `v` (of base `kind`) does to the bill

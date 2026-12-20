@@ -795,11 +795,30 @@ notifications were read on CBIC's tax information portal on 2026-11-27.
   recorded); a note dated before 1 October 2022 across a year end (the old "September" text);
   a note that names no invoice and no date is refused (enter the reference or its date).
 - **NOT BUILT** (round s83) a credit note with an exempt, nil-rated or non-GST line in 3.1(c) and
-  3.1(e): GSTR-1 table 8 does not net a note, so the note is refused by name. Debit notes (purchase
-  returns and price cuts) in 4(A)(5) and 4(B)(2): the portal's help nets 4A(3) and 4A(5) of
-  supplier credit and debit notes from GSTR-2B ("net basis"), but the eligibility of the credit
-  being corrected (blocked, never taken, reverse charge) is not read from the purchase yet, so a
-  debit note still makes GSTR-3B refuse. Deemed-export notes reduce 3.1(a) (as invoices are in it).
+  3.1(e): GSTR-1 table 8 does not net a note, so the note is refused by name. Deemed-export notes
+  reduce 3.1(a) (as invoices are in it).
+- **BUILT** (round s84) debit notes to suppliers (purchase returns and price cuts) in GSTR-3B. Source
+  (tutorial.gst.gov.in GSTR-3B help, read 2026-12-20): 4A(5) is auto-populated "on net basis" from
+  GSTR-2B and "covers Invoices, Debit notes and Credit notes on net basis". CBIC Circular
+  170/02/2022-GST para 4.3 C (read 2026-12-20) puts only Rule 37, s.16(2)(b) and (c) and mistakes
+  in 4(B)(2), so a return is not there. The note's tax comes off 4(A)(5) of the month the note is
+  dated in; eligibility comes from the purchase corrected (supplier's invoice number as the
+  note's reference, line by line on the same ledger). Blocked or marked credit leaves 4(A)(5)
+  and 4(B)(1). NOT BUILT, refused by name: reverse-charge notes and purchases, composition or
+  unregistered suppliers, exempt, nil-rated or non-GST lines (table 5), a purchase not found or
+  dated after the note, a head of 4(A)(5) that falls below zero (the help lets it be negative;
+  how 4(C) and the set-off carry it was not read). The month the supplier reports the note in
+  GSTR-2B is not known; the note's date is used. The Finance Act 2025 s.34(2) proviso (the
+  recipient reverses the credit attributable to the note) is met by the net 4(A)(5).
+- **BUILT** (round s84) dependents: the set-off uses the net claimable credit; the Rule 37
+  working refuses a purchase that a debit note names (the rule's text read does not say whether a
+  return counts as paid); the payment working refuses accepted 2B notes by name as before, and
+  an accepted credit above the net claimable credit is refused. GSTR-9 here has Part II tables 4
+  and 5 and table 17 only, so tables 6 and 7 (credit) are not built; Rules 42 and 43 take their
+  totals as inputs (nothing reads the working yet), so no total counts a note twice.
+- **FIX** (round s84) deemed exports: the portal's help puts them (GSTR-1 table 6C) and the notes on
+  them in 3.1(a), as `gstr3b.rs` does; `gstr1_sections.rs` wrongly said they "belong to 3.1(b)" and
+  refused the GSTR-1 against 3.1(a) comparison. Both now say 3.1(a); SEZ (6B) is 3.1(b).
 - **FIX** GSTR-1 gaps of blocker 2: a credit note on an SEZ or export supply that cannot be tied to its
   invoice (round s82 builds the tied ones: see the next item), a debit note on an outward supply
   (a debit note voucher is an inward document here), a credit note to an unregistered

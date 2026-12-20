@@ -327,3 +327,23 @@ fn a_reference_that_adds_to_the_bill_is_unsupported() {
     );
     assert!(reason.contains("adds"), "{reason}");
 }
+
+#[test]
+fn a_debit_note_naming_the_invoice_makes_the_unpaid_amount_unsupported() {
+    // provenance: derived. Round s84: GSTR-3B 4(A)(5) is net of a debit note to the supplier, and
+    // the text of Rule 37 read does not say whether the value taken off counts as paid, so a
+    // debit note whose reference is the invoice number INV-1 leaves the amount not paid unknown,
+    // even when it carries no bill reference. The note is refused by name (voucher 5).
+    let p = purchase();
+    let mut dn = voucher(5, date!(2026 - 02 - 01));
+    dn.reference = Some("inv-1".into());
+    let reason = unsupported(
+        unpaid_invoice_from_bills(&p, SUPPLIER, [(BaseVoucherKind::DebitNote, &dn)], itc())
+            .unwrap(),
+    );
+    assert!(reason.contains("voucher 5"), "{reason}");
+    assert!(
+        reason.contains("debit note against this invoice"),
+        "{reason}"
+    );
+}
