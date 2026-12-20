@@ -145,16 +145,14 @@ fn a_rule_42_reversal_is_in_4b1_and_not_in_4b2() {
 fn a_rule_42_claim_is_set_against_rule_42_reversals_only() {
     let dir = tempfile::tempdir().unwrap();
     let mut api = sample(dir.path());
-    post(
-        &mut api,
-        draft(
-            &api,
-            date!(2026 - 11 - 20),
-            AdjustmentKind::Reversal,
-            AdjustmentReason::SupplierUnpaid,
-            100_000,
-        ),
+    let journal = draft(
+        &api,
+        date!(2026 - 11 - 20),
+        AdjustmentKind::Reversal,
+        AdjustmentReason::SupplierUnpaid,
+        100_000,
     );
+    post(&mut api, journal);
     let claim = draft(
         &api,
         date!(2026 - 11 - 26),
@@ -167,26 +165,22 @@ fn a_rule_42_claim_is_set_against_rule_42_reversals_only() {
         Ok(done) => panic!("the claim was taken: {done:?}"),
     };
     assert!(message.contains("Left to reclaim"), "{message}");
-    post(
-        &mut api,
-        draft(
-            &api,
-            date!(2026 - 11 - 21),
-            AdjustmentKind::Reversal,
-            AdjustmentReason::Rule42Monthly,
-            100_000,
-        ),
+    let journal = draft(
+        &api,
+        date!(2026 - 11 - 21),
+        AdjustmentKind::Reversal,
+        AdjustmentReason::Rule42Monthly,
+        100_000,
     );
-    post(
-        &mut api,
-        draft(
-            &api,
-            date!(2026 - 11 - 26),
-            AdjustmentKind::Reclaim,
-            AdjustmentReason::Rule42Reclaim,
-            40_000,
-        ),
+    post(&mut api, journal);
+    let journal = draft(
+        &api,
+        date!(2026 - 11 - 26),
+        AdjustmentKind::Reclaim,
+        AdjustmentReason::Rule42Reclaim,
+        40_000,
     );
+    post(&mut api, journal);
     let on = date!(2026 - 11 - 28);
     assert_eq!(
         api.itc_adjustment_room_for(on, None, true).unwrap(),
