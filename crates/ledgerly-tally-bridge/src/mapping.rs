@@ -38,6 +38,8 @@
 //!   `ISCANCELLED`, `ISOPTIONAL`, `ISPOSTDATED` and `ISINVOICE`
 //!   flags must each be present: a flag absent from the response is unknown, so the voucher is
 //!   [`MapError::Unsupported`] rather than read as regular or as a plain accounting voucher.
+//!   A debit note whose ledgers say it was raised on a customer is marked as one, and one that
+//!   may be is a warning (`crate::customer_note`).
 //!   Every element the mapping does not model is kept in `Voucher::extra` (rule A9).
 //!
 //! # Ids
@@ -77,6 +79,7 @@ use ledgerly_model::{
 };
 use ledgerly_store::{Event, StoreError};
 
+use crate::customer_note::{self, NoteSide};
 use crate::stock::{self, Fields};
 use ledgerly_tally_xml::masters::{ImportMasterKind, MasterRecord, RawElement, TallyMaster};
 use ledgerly_tally_xml::vouchers::{RawNode, TBillAllocation, TLedgerEntry, TVoucher};
@@ -536,6 +539,7 @@ impl State {
             ledgers: BTreeMap::new(),
             voucher_types: BTreeMap::new(),
             masters: Masters {
+                groups: seeds.iter().map(|g| (g.id, g.clone())).collect(),
                 godowns: godowns.iter().map(|g| (g.id, g.clone())).collect(),
                 ..Masters::default()
             },
@@ -687,6 +691,7 @@ impl State {
             let mut after = seed.clone();
             after.name.clone_from(&rec.name);
             after.tally = Some(rec.tally_ref.clone());
+            self.masters.groups.insert(after.id, after.clone());
             self.warn_dropped(&format!("group '{}'", rec.name), rec, &["RESERVEDNAME"]);
             self.events.push(Event::MasterAltered {
                 before: MasterSnapshot::Group(seed.clone()),
@@ -739,18 +744,20 @@ impl State {
         )?);
         self.groups.insert(rec.name.clone(), id);
         self.warn_dropped(&format!("group '{}'", rec.name), rec, &[]);
+        let group = Group {
+            ineligible_itc: None,
+            id,
+            name: rec.name.clone(),
+            aliases: Vec::new(),
+            parent: Some(parent),
+            reserved: None,
+            nature: None,
+            affects_gross_profit: false,
+            tally: Some(rec.tally_ref.clone()),
+        };
+        self.masters.groups.insert(id, group.clone());
         self.events
-            .push(Event::MasterCreated(MasterSnapshot::Group(Group {
-                ineligible_itc: None,
-                id,
-                name: rec.name.clone(),
-                aliases: Vec::new(),
-                parent: Some(parent),
-                reserved: None,
-                nature: None,
-                affects_gross_profit: false,
-                tally: Some(rec.tally_ref.clone()),
-            })));
+            .push(Event::MasterCreated(MasterSnapshot::Group(group)));
         Ok(())
     }
 
@@ -1374,9 +1381,20 @@ impl State {
             gst: None,
             tally: (crate::file_import::tally_ref(Some(guid), v.alter_id)).map(Box::new),
         };
-        self.vouchers.insert(id, voucher.clone());
-        self.events.push(Event::VoucherPosted(voucher));
+        self.post(&label, base, voucher);
         Ok(())
+    }
+
+    /// Posts a mapped voucher of `base`, a debit note marked as a customer's when its ledgers
+    /// say so.
+    fn post(&mut self, label: &str, base: BaseVoucherKind, mut voucher: Voucher) {
+        match customer_note::judge(&self.masters, base, &voucher) {
+            NoteSide::NotCustomer => {}
+            NoteSide::Customer => voucher.rare.customer_debit_note = true,
+            NoteSide::Unsure(note) => self.warn(label, note),
+        }
+        self.vouchers.insert(voucher.id, voucher.clone());
+        self.events.push(Event::VoucherPosted(voucher));
     }
 
     fn ledger_id(&self, label: &str, name: &str) -> Result<LedgerId, MapError> {

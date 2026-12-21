@@ -24,6 +24,9 @@
 //! - an object the company holds with a GUID that the export no longer has is kept, with a
 //!   warning; one made in the company (no GUID) is kept silently.
 //!
+//! A voucher in a locked period that only this version's fuller reading would change (its amounts
+//! are the same) is kept as it is, with a warning.
+//!
 //! Refused, with nothing written: a name the books would then hold twice (for example a ledger
 //! of the export with the name of a ledger the company holds under another GUID), a GUID the
 //! company holds twice, an export none of whose GUIDs the company holds (another company), a
@@ -81,7 +84,8 @@ pub fn rebase(
     match_batches(&mut fresh, &base.masters);
     check_same_company(&fresh, base)?;
     let (fin, mut out) = diff_masters(&fresh.masters, &base.masters);
-    let vouchers = diff_vouchers(&fresh, base, &fin, lock, &mut out)?;
+    let mut kept = Vec::new();
+    let vouchers = diff_vouchers(&fresh, base, &fin, lock, &mut out, &mut kept)?;
     check_names(&fin)?;
     check_stock(&fin, &vouchers).map_err(|e| {
         let (what, reason) = match e {
@@ -113,7 +117,7 @@ pub fn rebase(
     })?;
     Ok(Rebased {
         events: out,
-        warnings: missing(&fresh, base),
+        warnings: missing(&fresh, base).into_iter().chain(kept).collect(),
     })
 }
 
@@ -178,6 +182,7 @@ fn diff_vouchers(
     fin: &Masters,
     lock: Option<Date>,
     out: &mut Vec<Event>,
+    kept: &mut Vec<ImportWarning>,
 ) -> Result<SharedMap<VoucherId, Voucher>, Unsupported> {
     let mut vouchers = base.vouchers.clone();
     for (id, v) in &fresh.vouchers {
@@ -185,6 +190,19 @@ fn diff_vouchers(
             check_forex_kept(fin, before, v)?;
             let after = merge::voucher(before, v);
             if after != *before {
+                if lock.is_some_and(|until| before.date <= until)
+                    && read_differently_only(before, &after)
+                {
+                    kept.push(ImportWarning {
+                        place: describe_voucher(fin, before),
+                        message: "this version reads the voucher's details more fully than when \
+                                  it was imported, but the books are locked for its date, so it \
+                                  was kept as it is. Its amounts are the same. Unlock the period \
+                                  and pull again to update it"
+                            .to_owned(),
+                    });
+                    continue;
+                }
                 check_lock(fin, before, lock)?;
                 check_lock(fin, &after, lock)?;
                 out.push(Event::VoucherAltered {
@@ -200,6 +218,15 @@ fn diff_vouchers(
         }
     }
     Ok(vouchers)
+}
+
+/// Whether `after` differs from `before` only in what a newer reading of the same export adds:
+/// that a debit note was raised on a customer (round s110). A lock on the period must not refuse
+/// the whole pull for that.
+fn read_differently_only(before: &Voucher, after: &Voucher) -> bool {
+    let mut same = after.clone();
+    same.rare.customer_debit_note = before.rare.customer_debit_note;
+    same == *before
 }
 
 /// Creates what `fresh` holds that `base` does not, and alters what `merge(base, fresh)` changes.
