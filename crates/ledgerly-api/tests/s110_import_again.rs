@@ -17,7 +17,8 @@ use std::fmt::Debug;
 use std::path::{Path, PathBuf};
 
 use ledgerly_api::{
-    Api, ApiError, Command, FileImportSummary, MasterBehaviour, VoucherBehaviour, XmlImport,
+    Api, ApiError, Command, FileImportSummary, MappingTemplate, MasterBehaviour, SheetColumn,
+    SheetMapping, VoucherBehaviour, VoucherColumns, XmlImport,
 };
 use ledgerly_core::{Clock, CompanyId, DrCr, LedgerId, Outcome, Paise, SignedAmount, StateCode};
 use ledgerly_model::seed_groups::reserved_groups;
@@ -334,4 +335,151 @@ fn an_invoice_keeps_its_number_and_every_changed_number_is_named() {
         "{said:?}"
     );
     assert!(said[1].contains("already exists"), "{said:?}");
+}
+
+fn sheet() -> MappingTemplate {
+    let col = |t: &str| SheetColumn::Header(t.to_owned());
+    MappingTemplate {
+        name: "Till sheet".to_owned(),
+        sheet: None,
+        header_row: 1,
+        mapping: SheetMapping::Transactions(VoucherColumns {
+            date: col("Date"),
+            voucher_type: col("Type"),
+            number: None,
+            party: None,
+            ledger: col("Ledger"),
+            amount: col("Amount"),
+            side: col("Side"),
+            narration: None,
+            bill_type: None,
+            bill_name: None,
+            transaction_type: None,
+            inst_no: None,
+            inst_date: None,
+        }),
+    }
+}
+
+// derived: the sheet holds two equal receipts of 500 and one of 200: 1,200 in the till. Imported
+// again with one new receipt of 50 the first three are named at their rows (2, 4 and 6) and left
+// out, so the till holds 1,250. Brought in because the user says so, they add 1,200: 2,450.
+#[test]
+fn a_sheet_with_no_numbers_is_not_doubled_and_the_repeats_are_the_users_choice() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut api = shop(dir.path(), "a");
+    let mut rows = "Date,Type,Ledger,Amount,Side\n".to_owned();
+    let add = |rows: &mut String, amount: u32| {
+        rows.push_str("02-05-2026,Receipt,Till,");
+        rows.push_str(&amount.to_string());
+        rows.push_str(",Dr\n,,Counter Sales,");
+        rows.push_str(&amount.to_string());
+        rows.push_str(",Cr\n");
+    };
+    for amount in [500, 500, 200] {
+        add(&mut rows, amount);
+    }
+    let path = dir.path().join("till.csv");
+    std::fs::write(&path, &rows).unwrap();
+    let first = ok(api.import_sheet(&sheet(), &path));
+    assert_eq!((first.created, first.repeats.len()), (3, 0), "{first:?}");
+    assert_eq!(till(&api), 120_000);
+
+    add(&mut rows, 50);
+    std::fs::write(&path, &rows).unwrap();
+    let plan = ok(api.preview_sheet_import(&sheet(), &path));
+    let at: Vec<u32> = plan.repeats.iter().map(|r| r.row).collect();
+    assert_eq!((at, plan.vouchers.len()), (vec![2, 4, 6], 1));
+    let again = ok(api.import_sheet(&sheet(), &path));
+    assert_eq!((again.created, again.repeats.len()), (1, 3), "{again:?}");
+    assert!(
+        again.repeats[0].reason.contains("dated 2026-05-02"),
+        "{again:?}"
+    );
+    assert_eq!(till(&api), 125_000);
+
+    let taken = ok(api.bring_in_sheet_repeats("Till sheet", again.repeats));
+    assert_eq!((taken.created, taken.exceptions.len()), (3, 0), "{taken:?}");
+    assert_eq!(till(&api), 245_000);
+}
+
+fn masters(api: &mut Api, dir: &Path, ledgers: &str) -> FileImportSummary {
+    let path = dir.join("masters.xml");
+    std::fs::write(
+        &path,
+        format!(
+            "<ENVELOPE><BODY><IMPORTDATA><REQUESTDATA><TALLYMESSAGE>{ledgers}</TALLYMESSAGE>\
+             </REQUESTDATA></IMPORTDATA></BODY></ENVELOPE>"
+        ),
+    )
+    .unwrap();
+    import(
+        api,
+        XmlImport::Masters(MasterBehaviour::IgnoreDuplicates),
+        &path,
+    )
+}
+
+fn ledger_xml(name: &str, parent: &str, opening: &str) -> String {
+    format!(
+        "<LEDGER NAME=\"{name}\"><NAME>{name}</NAME><PARENT>{parent}</PARENT>\
+         <OPENINGBALANCE>{opening}</OPENINGBALANCE></LEDGER>"
+    )
+}
+
+// derived: Till exists with no opening; the file's -48215.50 is a debit of 48,215.50. Counter Sales
+// exists too and the file's opening is zero, which loses nothing.
+#[test]
+fn an_opening_balance_that_ignore_duplicates_leaves_out_is_named_with_its_amount() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut api = shop(dir.path(), "a");
+    let s = masters(
+        &mut api,
+        dir.path(),
+        &[
+            ledger_xml("Till", "Cash-in-Hand", "-48215.50"),
+            ledger_xml("Counter Sales", "Sales Accounts", "0"),
+        ]
+        .concat(),
+    );
+    assert_eq!((s.created, s.ignored), (0, 2), "{s}");
+    let note = |name: &str| {
+        let found = s.ignored_notes.iter().find(|n| n.object.contains(name));
+        found.unwrap().note.clone()
+    };
+    assert!(
+        note("Till").contains("48,215.50 Dr was not brought in"),
+        "{s}"
+    );
+    assert_eq!(
+        note("Counter Sales"),
+        "a ledger of this name exists; it is kept"
+    );
+}
+
+// derived: City Bank is under Bank Accounts and the file gives no account number; "till" differs
+// from Till only in its capital. Both come in, and each is named once.
+#[test]
+fn a_bank_ledger_with_no_details_and_a_name_in_other_capitals_are_named() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut api = shop(dir.path(), "a");
+    let s = masters(
+        &mut api,
+        dir.path(),
+        &[
+            ledger_xml("City Bank", "Bank Accounts", "0"),
+            ledger_xml("till", "Cash-in-Hand", "0"),
+        ]
+        .concat(),
+    );
+    assert_eq!(s.created, 2, "{s}");
+    let said: Vec<String> = s.warnings.iter().map(ToString::to_string).collect();
+    let about = |a: &str, b: &str| {
+        said.iter()
+            .filter(|w| w.contains(a) && w.contains(b))
+            .count()
+    };
+    assert_eq!(about("City Bank", "bank reconciliation"), 1, "{said:?}");
+    assert_eq!(about("'till'", "other capitals"), 1, "{said:?}");
+    assert_eq!(said.len(), 2, "{said:?}");
 }

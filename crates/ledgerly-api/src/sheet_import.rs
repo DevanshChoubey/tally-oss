@@ -20,6 +20,10 @@
 //!   decimal or any other text is an exception for that row, never a rounded or guessed figure.
 //! - **Dates.** A date cell of the workbook, or text as `YYYY-MM-DD`, `DD-MM-YYYY` or
 //!   `DD/MM/YYYY`.
+//! - **A sheet imported again** (round s110). A row has no identity, and a voucher with no number is
+//!   numbered here, so nothing in it says it came in before. One that looks the same as a voucher
+//!   already in the books (`crate::repeats`) is left out, named with its row in the preview and the
+//!   result, and posted by [`Api::bring_in_sheet_repeats`] when the user says it is another one.
 //! - **An existing ledger** of the same name is an exception, not altered: the sheet import does
 //!   not offer the XML import's Combine/Ignore/Modify choices yet.
 //! - **Bill-wise lines.** A bill reference type (`New Ref`, `Agst Ref`, `Advance`,
@@ -111,8 +115,10 @@ use ledgerly_model::{
     Voucher, VoucherMode, VoucherStatus,
 };
 use ledgerly_store::{Actor, Event};
+use ledgerly_tally_bridge::file_import::{look_alike_note, no_bank_details_note};
 use serde::{Deserialize, Serialize};
 
+use crate::repeats::{Repeats, repeat_reason};
 use crate::security::{Action, Facility};
 use crate::{Api, ApiError, Command};
 
@@ -385,6 +391,17 @@ pub struct SheetException {
     pub reason: String,
 }
 
+/// A voucher of a sheet that looks like one already in the books, left out until the user says it
+/// is another one ([`Api::bring_in_sheet_repeats`], round s110).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SheetRepeat {
+    /// Its first row in the sheet.
+    pub row: u32,
+    /// The voucher in the books it looks like.
+    pub reason: String,
+    voucher: Voucher,
+}
+
 /// What an import would do: the preview.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct SheetPlan {
@@ -398,6 +415,8 @@ pub struct SheetPlan {
     pub vouchers: Vec<(u32, Voucher)>,
     /// Rows that would not be imported.
     pub exceptions: Vec<SheetException>,
+    /// Vouchers with no number that look like ones already in the books: left out and named.
+    pub repeats: Vec<SheetRepeat>,
     /// Things done that the sheet did not say, such as an On Account allocation.
     pub notes: Vec<SheetException>,
     /// Every data row, ready or not, as the sheet holds it ([`SheetMapping::shown_fields`]).
@@ -513,6 +532,7 @@ fn shown_rows(
         .iter()
         .map(|(at, _)| *at)
         .chain(plan.exceptions.iter().map(|e| e.row))
+        .chain(plan.repeats.iter().map(|r| r.row))
         .collect();
     starts.sort_unstable();
     let mut out = Vec::new();
@@ -633,6 +653,8 @@ pub struct SheetImportSummary {
     pub created: usize,
     /// Rows not imported (planned rows the engine refused included).
     pub exceptions: Vec<SheetException>,
+    /// Vouchers left out because they look like ones that were in the books before the import.
+    pub repeats: Vec<SheetRepeat>,
     /// Things done that the sheet did not say.
     pub notes: Vec<SheetException>,
 }
@@ -1108,6 +1130,17 @@ fn plan_masters(
         let at = row_no(n);
         match ledger_of_row(row, &cols, books, &seen) {
             Ok(l) => {
+                let held = books.masters.ledgers.values().map(|b| b.name.as_str());
+                let names = held.chain(seen.iter().map(String::as_str));
+                let notes = [
+                    look_alike_note(names, &l.name),
+                    no_bank_details_note(&books.masters, l.group),
+                ];
+                plan.notes
+                    .extend(notes.into_iter().flatten().map(|note| SheetException {
+                        row: at,
+                        reason: format!("ledger '{}': {note}", l.name),
+                    }));
                 seen.push(l.name.clone());
                 plan.ledgers.push((at, l));
             }
@@ -2049,6 +2082,30 @@ fn plan_inventory(
     Ok(plan)
 }
 
+/// Moves the vouchers of `plan` that look like ones in `books` to its repeats. A voucher the sheet
+/// numbers is left alone: a number used before is refused when it is posted, and another number is
+/// another voucher.
+fn set_repeats_aside(plan: &mut SheetPlan, books: &Books) {
+    let mut held = Repeats::of(books, |_| true);
+    let mut kept = Vec::with_capacity(plan.vouchers.len());
+    for (row, voucher) in std::mem::take(&mut plan.vouchers) {
+        let like = if voucher.number.is_none() {
+            held.take(&voucher, None)
+        } else {
+            None
+        };
+        match like {
+            Some(id) => plan.repeats.push(SheetRepeat {
+                row,
+                reason: repeat_reason(books, id),
+                voucher,
+            }),
+            None => kept.push((row, voucher)),
+        }
+    }
+    plan.vouchers = kept;
+}
+
 /// The settings that hold saved templates, latest value per name.
 fn saved_templates(api: &Api) -> Result<BTreeMap<String, String>, ApiError> {
     let mut out = BTreeMap::new();
@@ -2101,8 +2158,28 @@ impl Api {
             SheetMapping::StockItems(c) => plan_stock_items(path, &rows, header_at, c, &books)?,
             SheetMapping::Inventory(c) => plan_inventory(path, &rows, header_at, c, &books)?,
         };
+        set_repeats_aside(&mut plan, &books);
         plan.rows = shown_rows(path, &rows, header_at, &template.mapping, &plan)?;
         Ok(Outcome::Value(plan))
+    }
+
+    /// Posts `repeats`, vouchers an import through the template called `template` left out as
+    /// look-alikes, because the user says each is a voucher of its own. Only these are posted, so
+    /// nothing else in the sheet comes in again.
+    ///
+    /// # Errors
+    /// As [`Api::import_sheet`].
+    pub fn bring_in_sheet_repeats(
+        &mut self,
+        template: &str,
+        repeats: Vec<SheetRepeat>,
+    ) -> Result<Outcome<SheetImportSummary>, ApiError> {
+        self.guard_facility(Facility::Vouchers, Action::Create)?;
+        let plan = SheetPlan {
+            vouchers: repeats.into_iter().map(|r| (r.row, r.voucher)).collect(),
+            ..SheetPlan::default()
+        };
+        self.run_plan_as_job(template, plan)
     }
 
     /// Imports `path` through `template`: creates each planned ledger or posts each planned
@@ -2132,6 +2209,15 @@ impl Api {
         // unchanged company rather than a partial import.
         self.guard_facility(facility, Action::Create)?;
         tracing::debug!(what, "sheet import");
+        self.run_plan_as_job(&template.name, plan)
+    }
+
+    /// Runs `plan` as an import job of the signed-in user, named for the template.
+    fn run_plan_as_job(
+        &mut self,
+        template: &str,
+        plan: SheetPlan,
+    ) -> Result<Outcome<SheetImportSummary>, ApiError> {
         let saved = self.actor().clone();
         let on_behalf_of = match saved.clone() {
             Actor::User(user) => user,
@@ -2140,7 +2226,7 @@ impl Api {
             }
         };
         self.set_actor(Actor::Import {
-            job: format!("sheet-import '{}' {}", template.name, self.clock_date()),
+            job: format!("sheet-import '{template}' {}", self.clock_date()),
             on_behalf_of,
         });
         let result = self.run_plan(plan);
@@ -2152,6 +2238,7 @@ impl Api {
         let mut summary = SheetImportSummary {
             created: 0,
             exceptions: plan.exceptions,
+            repeats: plan.repeats,
             notes: plan.notes,
         };
         for (at, g) in plan.groups {

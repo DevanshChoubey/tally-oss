@@ -321,7 +321,7 @@ pub use search::{MatchedOn, SearchHit};
 pub use sheet_import::{
     GroupColumns, InventoryColumns, LedgerGstColumns, MappingTemplate, MasterColumns, PlannedGroup,
     SHARED_TEMPLATES_FILE, SheetColumn, SheetException, SheetImportSummary, SheetMapping,
-    SheetPlan, SheetRow, StockItemColumns, VoucherColumns, sheet_names,
+    SheetPlan, SheetRepeat, SheetRow, StockItemColumns, VoucherColumns, sheet_names,
 };
 pub use tally_file_import::{
     BACKUP_FOLDER, FileImportSummary, ImportException, ImportNote, RepeatedVoucher,
