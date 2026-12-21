@@ -375,14 +375,23 @@ where
             ..params.clone()
         };
         let closing = stock(period.to());
-        runs.push((one, closing));
+        runs.push(SheetRun {
+            books,
+            params: one,
+            closing,
+        });
     }
     merge_balance_sheets(books, params, &headers, &runs)
 }
 
 /// One column of a balance sheet with columns: the single-column parameters (dated as the column
-/// ends) and the closing stock valuation for that date.
-pub(crate) type SheetRun = (ReportParams, Outcome<Vec<StockValuation>>);
+/// ends), the closing stock valuation for that date, and the books, whose items carry the method
+/// the column values stock by (the opening stock is valued from them).
+pub(crate) struct SheetRun<'a> {
+    pub(crate) books: &'a Books,
+    pub(crate) params: ReportParams,
+    pub(crate) closing: Outcome<Vec<StockValuation>>,
+}
 
 /// Runs the balance sheet for each of `runs` (one per header) and sets the columns side by side,
 /// each checked against the single report for its date, as [`balance_sheet_columns`] says.
@@ -390,16 +399,16 @@ pub(crate) fn merge_balance_sheets(
     books: &Books,
     params: &ReportParams,
     headers: &[ColumnHeader],
-    runs: &[SheetRun],
+    runs: &[SheetRun<'_>],
 ) -> Result<Outcome<Report>, ReportError> {
     let mut stock_somewhere = false;
-    for (one, closing) in runs {
-        stock_somewhere |= stock_is_shown(books, closing, one.as_of)?;
+    for run in runs {
+        stock_somewhere |= stock_is_shown(run.books, &run.closing, run.params.as_of)?;
     }
     let mut parts = Vec::with_capacity(runs.len());
-    for ((one, closing), header) in runs.iter().zip(headers) {
-        let single = balance_sheet(books, one, closing)?;
-        let kept = balance_sheet_rows(books, one, closing, stock_somewhere)?;
+    for (run, header) in runs.iter().zip(headers) {
+        let single = balance_sheet(run.books, &run.params, &run.closing)?;
+        let kept = balance_sheet_rows(run.books, &run.params, &run.closing, stock_somewhere)?;
         parts.push(match (single, kept) {
             (Outcome::Value(single), Outcome::Value(kept)) => {
                 if !agrees(&single, &kept) {

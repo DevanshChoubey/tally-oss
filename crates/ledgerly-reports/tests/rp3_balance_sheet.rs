@@ -1005,17 +1005,66 @@ fn opening_stock(qty: i64, rate: i64) -> OpeningStock {
 }
 
 #[test]
-fn opening_stock_is_unsupported_not_an_overstated_profit() {
+fn opening_stock_is_an_opening_balance_not_a_profit() {
     // provenance: derived — Widget opens with 10 units at Rs 100 = Rs 1,000 of stock that has no
     // ledger, and nothing trades afterwards, so closing stock is still Rs 1,000 and the true
-    // profit is -(0) + 1,000 closing - 1,000 opening = 0. Without an opening stock input the
-    // report would show a profit of 1,000 and absorb the other 1,000 in the opening difference
-    // row, so it must say Unsupported instead.
+    // profit is -(0) + 1,000 closing - 1,000 opening = 0: no profit row. The Rs 1,000 is an opening
+    // debit with nothing against it, so the difference in opening balances is a credit of 1,000
+    // (Accounting FAQ, https://help.tallysolutions.com/accounting-faq/, read 2026-12-21: "an
+    // equivalent contrary balance will appear"). Liabilities 1,000 = assets 1,000 (the stock).
+    // Until round s110 this report was Unsupported because it had no figure for the opening stock.
     let mut books = books_with(vec![]);
     let item = stock_item(vec![opening_stock(10, 100)]);
     books.masters.stock_items.insert(item.id, item);
+    let r = run(&books, &params(Detail::Condensed), &stock(rs(1_000)));
+    assert!(r.rows.iter().all(|x| x.label != "Profit and Loss A/c"));
+    assert_eq!(
+        row(&r, "Difference in opening balances").cells,
+        vec![cr(rs(1_000)), Cell::Empty]
+    );
+    assert_eq!(row(&r, "Closing stock").cells[1], dr(rs(1_000)));
+    assert_eq!(total_amounts(&r), (rs(1_000), rs(1_000)));
+}
+
+#[test]
+fn opening_stock_and_ledgers_that_balance_leave_no_difference() {
+    // provenance: derived — Capital Cr 1,500 = Cash Dr 500 + Widget 10 at 100 = 1,000. Cash sales
+    // of 300 and a closing stock of 800: profit 300 + 800 - 1,000 = 100. Liabilities: capital
+    // 1,500 + profit 100 = 1,600. Assets: cash 800 + stock 800 = 1,600.
+    let mut books = books_with_openings(
+        pair(1, june(), CASH, SALES, rs(300)),
+        &[
+            (CAPITAL, SignedAmount::cr(rs(1_500))),
+            (CASH, SignedAmount::dr(rs(500))),
+        ],
+    );
+    let item = stock_item(vec![opening_stock(10, 100)]);
+    books.masters.stock_items.insert(item.id, item);
+    let r = run(&books, &params(Detail::Condensed), &stock(rs(800)));
+    assert!(
+        r.rows
+            .iter()
+            .all(|x| x.label != "Difference in opening balances")
+    );
+    assert_eq!(row(&r, "Profit and Loss A/c").cells[0], cr(rs(100)));
+    assert_eq!(total_amounts(&r), (rs(1_600), rs(1_600)));
+}
+
+#[test]
+fn opening_stock_on_a_ledger_and_on_an_item_is_refused_naming_both() {
+    // provenance: derived — the ledger holds Rs 2,000 and the item Rs 1,000 of opening stock. A
+    // company that values its items does not use the ledger's figure (Stock Valuation FAQ,
+    // https://help.tallysolutions.com/stock-valuation-faq/, read 2026-12-21), and adding both would
+    // deduct one stock twice from the profit.
+    let mut books = books_with_opening_stock_ledger(SignedAmount::dr(rs(2_000)), rs(3_000));
+    let item = stock_item(vec![opening_stock(10, 100)]);
+    books.masters.stock_items.insert(item.id, item);
     let out = balance_sheet(&books, &params(Detail::Condensed), &stock(rs(1_000))).unwrap();
-    assert!(out.is_unsupported());
+    let Outcome::Unsupported(u) = out else {
+        panic!("expected a refusal, got {out:?}")
+    };
+    assert!(u.reason.contains("'Opening Stock'"), "{u:?}");
+    assert!(u.reason.contains("'Widget'"), "{u:?}");
 }
 
 #[test]

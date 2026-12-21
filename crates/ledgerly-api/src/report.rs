@@ -23,7 +23,7 @@ use ledgerly_reports::outstanding::outstanding;
 use ledgerly_reports::registers::{day_book, register};
 use ledgerly_reports::stock_summary::{RefusedValuation, stock_summary_by_item};
 use ledgerly_reports::valuation_columns::{
-    balance_sheet_by_method, profit_loss_by_method, stock_summary_by_method,
+    balance_sheet_by_method, books_valued_by, profit_loss_by_method, stock_summary_by_method,
 };
 use ledgerly_reports::{
     AuditReportKind, ColumnSpec, Detail, Report, ReportKind, ReportParams, RowKind,
@@ -167,21 +167,6 @@ pub(crate) struct ItemValuations {
     pub(crate) valued: Vec<StockValuation>,
     /// The items without one, in item order, with the reason.
     pub(crate) refused: Vec<(StockItemId, Unsupported)>,
-}
-
-/// The books with every stock item carrying `method`, for a column of the Stock Valuation
-/// Methods choice (round s101). The valuation code then runs unchanged, so stock journals,
-/// tracking numbers and returns follow the method too. The vouchers and stock movements are
-/// shared, not copied.
-fn books_valued_by(books: &Books, method: ValuationMethod) -> Books {
-    let mut masters = books.masters.clone();
-    for item in masters.stock_items.values_mut() {
-        item.valuation = method;
-    }
-    Books {
-        masters,
-        ..books.clone()
-    }
 }
 
 /// Valuations of every stock item at the end of `as_of`'s day (the balance sheet's closing
