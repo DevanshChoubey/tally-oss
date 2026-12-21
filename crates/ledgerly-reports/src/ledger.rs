@@ -350,8 +350,10 @@ pub fn ledger_vouchers(
         Collected::Postings(v) => v,
         Collected::Unsupported => return Ok(unsupported_scenario(LEDGER_NAME)),
     };
-    // Stable sort: lines of one voucher keep their stored order.
-    included.sort_by_key(|i| (i.posting.date, i.posting.voucher));
+    // Stable sort: lines of one voucher keep their stored order. The vouchers of a date are in
+    // the order every list shows them in (round s103); the closing balance is the same sum.
+    let order = ledgerly_engine::day_order::DayOrder::of(books);
+    included.sort_by_key(|i| order.key(i.posting.date, i.posting.voucher));
     if quarterly {
         return build_quarterly_summary(books, params, master, &included).map(Outcome::Value);
     }

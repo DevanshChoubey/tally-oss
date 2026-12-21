@@ -2322,6 +2322,30 @@ fn read_keys(
     out
 }
 
+impl ReportViewScreen {
+    /// `hints` with Alt+I, Alt+A and Alt+2 added, before Esc, when the cursor is on a voucher of a
+    /// register or a ledger (round s103): the Day Book lists them itself.
+    fn with_voucher_keys(&self, mut hints: Vec<KeyHint>) -> Vec<KeyHint> {
+        if !matches!(self.look(), Look::Generic | Look::Mock(_))
+            || self.voucher_under_cursor().is_none()
+        {
+            return hints;
+        }
+        let at = hints
+            .iter()
+            .position(|hint| hint.keys == "Esc")
+            .unwrap_or(hints.len());
+        let tail = hints.split_off(at);
+        hints.extend([
+            KeyHint::new("Alt+I", crate::i18n::lit("Insert")),
+            KeyHint::new("Alt+A", crate::i18n::lit("Add")),
+            KeyHint::new("Alt+2", crate::i18n::lit("Duplicate")),
+        ]);
+        hints.extend(tail);
+        hints
+    }
+}
+
 impl Screen for ReportViewScreen {
     fn voucher_under_cursor(&self) -> Option<ledgerly_core::VoucherId> {
         if self.period_edit.is_some()
@@ -2487,7 +2511,7 @@ impl Screen for ReportViewScreen {
         if self.is_computing() {
             return vec![KeyHint::new("Esc", crate::i18n::lit("Cancel"))];
         }
-        match self.look() {
+        let hints: Vec<KeyHint> = match self.look() {
             Look::BalanceSheet => vec![
                 KeyHint::new("J / K", crate::i18n::lit("Move")),
                 KeyHint::new("Enter", crate::i18n::lit("Drill in")),
@@ -2547,7 +2571,8 @@ impl Screen for ReportViewScreen {
                 KeyHint::new("F2", crate::i18n::lit("Period")),
             ])
             .collect(),
-        }
+        };
+        self.with_voucher_keys(hints)
     }
 
     fn ui(&mut self, ui: &mut Ui, ctx: &mut AppCtx) -> ScreenAction {

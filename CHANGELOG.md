@@ -9,6 +9,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **A voucher's place in its day, and Add and Duplicate that renumber** (round s103, not built or
+  tested locally): the Day Book, the registers and the ledger vouchers list the vouchers of one
+  date by their number inside a type, so an inserted voucher is shown where its number puts it
+  and not last on its date; vouchers of other types keep their places, and nothing is renumbered,
+  recomputed or stored by the order (a ledger's running balance follows the rows, its closing
+  balance is the same). Alt+A and Alt+2 give the new voucher the number after the last voucher of
+  its type on or before its date (the date may be changed first) and move the later ones up, after
+  asking; with none later nothing is asked. Retain, and types whose numbers never move, take the
+  next free number and are never refused. When a number that must move is held (locked, filed,
+  e-invoice or e-way bill record, named by another voucher), the screen says why and asks to save
+  with the next free number or go back. Key hints for Alt+I, Alt+A and Alt+2 on registers and
+  ledger vouchers, in English and Hindi. Mock states `day-book.insert-done`,
+  `day-book.add-question` and `day-book.add-held`.
 - **Insert, add and duplicate a voucher in a list** (round s102, not built or tested locally):
   Alt+I on a voucher opens the entry screen for a voucher that stands before it. A type that
   renumbers gives the new voucher the number of the one it stands before and moves the later ones

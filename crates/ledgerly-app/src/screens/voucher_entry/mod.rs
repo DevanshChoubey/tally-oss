@@ -200,11 +200,8 @@ impl Screen for VoucherEntryScreen {
                 KeyHint::new("Esc", tr.t("chrome.back")),
             ];
         }
-        if self.insertion_asking() {
-            return vec![
-                KeyHint::new("Enter", tr.t("voucher.insert.ask_yes")),
-                KeyHint::new("Esc", tr.t("voucher.insert.ask_no")),
-            ];
+        if let Some(keys) = self.insertion_keys(tr) {
+            return keys;
         }
         if self.accepting {
             // The "Save?" question after Enter on the narration (DESIGN.md section 4).

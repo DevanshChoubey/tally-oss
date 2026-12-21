@@ -898,10 +898,11 @@ fn insert_voucher_with(
         .vouchers
         .get(&before)
         .ok_or_else(|| not_found(before))?;
-    if v.type_id != at.type_id || v.rare.series != at.rare.series || v.date != at.date {
+    if v.type_id != at.type_id || v.rare.series != at.rare.series || v.date > at.date {
         return Err(invalid(
             "voucher",
-            "an inserted voucher has the type, series and date of the voucher it goes before",
+            "an inserted voucher has the type and series of the voucher it goes before and is \
+             not dated after it",
         ));
     }
     check_dates(&[v.date], lock)?;
@@ -933,16 +934,113 @@ fn insert_voucher_with(
             ),
         ));
     }
-    let plan = match crate::numbering::plan_insertion(at, vt, books, numbers)? {
+    let plan = match insertion_plan(&v, at, vt, books, lock, hold, numbers)? {
         Ok(plan) => plan,
         Err(reason) => return Ok(Outcome::unsupported(WHAT, reason)),
     };
-    for (was, _) in plan.moved.iter().rev() {
-        if let Some(reason) = insertion_stopper(was, lock, hold) {
-            return Ok(Outcome::unsupported(WHAT, reason));
+    post_inserted(v, plan, books, lock, numbers)
+}
+
+/// The numbers an insertion of `v` before `at` gives, or why it cannot be done: a voucher that
+/// would move is held, in the locked period, not written as the type writes it, or (when `v` is
+/// dated before `at`) a voucher dated on or before `v` is numbered after it.
+fn insertion_plan(
+    v: &Voucher,
+    at: &Voucher,
+    vt: &VoucherType,
+    books: &Books,
+    lock: Option<Date>,
+    hold: &dyn Fn(&Voucher) -> Option<String>,
+    numbers: Option<&NumberIndex>,
+) -> Result<Result<crate::numbering::InsertPlan, String>, EngineError> {
+    if v.date < at.date {
+        if !same_period(vt.numbering.restart, v.date, at.date, books)? {
+            return Err(invalid(
+                "date",
+                "the new voucher and the voucher it goes before are in different numbering periods",
+            ));
+        }
+        if let Some(other) = crate::numbering::numbered_out_of_order(at, v.date, vt, books)? {
+            return Ok(Err(format!(
+                "its type renumbers and voucher {} is dated on or before it but numbered after \
+                 where it goes, so the numbers are not in date order; set the type to Retain \
+                 Original Voucher No.",
+                named(other)
+            )));
         }
     }
-    post_inserted(v, plan, books, lock, numbers)
+    let plan = match crate::numbering::plan_insertion(at, vt, books, numbers)? {
+        Ok(plan) => plan,
+        Err(reason) => return Ok(Err(reason)),
+    };
+    for (was, _) in plan.moved.iter().rev() {
+        if let Some(reason) = insertion_stopper(was, lock, hold) {
+            return Ok(Err(reason));
+        }
+    }
+    Ok(Ok(plan))
+}
+
+/// A refusal's reason up to its first semicolon: what stops the numbers moving, without the advice
+/// that follows it (which is about inserting, not adding).
+fn first_clause(reason: &str) -> String {
+    reason
+        .split_once("; ")
+        .map_or(reason, |(first, _)| first)
+        .to_owned()
+}
+
+/// Where a voucher added on its date goes (round s103).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Placement {
+    /// It takes the next free number and no other number changes: its type keeps its numbers or
+    /// numbers by hand, or no voucher of its sequence is dated after it.
+    Next,
+    /// It goes before this voucher: it takes the number the voucher has and the later ones move up.
+    Before(VoucherId),
+    /// It would go before a voucher, but a number that must move cannot; the reason names the
+    /// voucher. The user may save it under the next free number.
+    Held(String),
+}
+
+/// Where a new voucher `v` goes when it is added on its date (round s103), the numbers in use read
+/// from `numbers`, which must be built from and kept current with `books` ([`NumberIndex`]).
+///
+/// The Day Book page: "Add" puts the voucher "to the last position of that voucher type for the
+/// selected date and all the remaining vouchers of that particular type are renumbered"
+/// (<https://help.tallysolutions.com/day-book-tally/>, read 2026-12-20). So under Renumber
+/// Vouchers, with automatic numbering, the voucher takes the number after the last voucher of its
+/// type, series and numbering period dated on or before its date, and the later ones move up
+/// ([`Placement::Before`]). Under Retain, for a type whose numbers never move (sales side) and
+/// when nothing is dated after it, it takes the next free number ([`Placement::Next`]): adding
+/// is never refused because numbers cannot move. When they cannot, the placement is
+/// [`Placement::Held`] and says why.
+///
+/// # Errors
+/// [`EngineError`] when the type is missing or the numbering period cannot be worked out.
+pub fn add_placement_indexed(
+    v: &Voucher,
+    books: &Books,
+    lock: Option<Date>,
+    hold: &dyn Fn(&Voucher) -> Option<String>,
+    numbers: &NumberIndex,
+) -> Result<Placement, EngineError> {
+    let vt = type_of(books, v)?;
+    let renumbers =
+        vt.renumber == Renumbering::Renumber && vt.numbering.method == NumberingMethod::Automatic;
+    if !renumbers || never_renumbered(vt, books) || v.number.is_some() {
+        return Ok(Placement::Next);
+    }
+    let Some(later) = crate::numbering::first_after(v, vt, books)? else {
+        return Ok(Placement::Next);
+    };
+    let at = books.vouchers.get(&later).ok_or_else(|| not_found(later))?;
+    Ok(
+        match insertion_plan(v, at, vt, books, lock, hold, Some(numbers))? {
+            Ok(_) => Placement::Before(later),
+            Err(reason) => Placement::Held(first_clause(&reason)),
+        },
+    )
 }
 
 /// Posts the inserted voucher `v` under the number `plan` gives it, checked against the books as

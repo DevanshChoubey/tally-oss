@@ -436,6 +436,32 @@ impl Api {
         }))
     }
 
+    /// Where a voucher added on its date goes (round s103): the engine's answer
+    /// ([`ledgerly_engine::vouchers::add_placement_indexed`]), with the audit log's holds.
+    ///
+    /// # Errors
+    /// [`ApiError::Engine`] when the type or the numbering period cannot be read;
+    /// [`ApiError::Stale`] or [`ApiError::Store`] when the books or the log cannot be read.
+    pub(crate) fn placement(
+        &self,
+        voucher: &ledgerly_model::Voucher,
+    ) -> Result<Outcome<ledgerly_engine::vouchers::Placement>, ApiError> {
+        let books = match self.cached_books()? {
+            Outcome::Value(books) => books,
+            Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
+        };
+        let holds = crate::insert_voucher::Holds::read(self, books)?;
+        let hold = |w: &ledgerly_model::Voucher| holds.why(w);
+        let placed = ledgerly_engine::vouchers::add_placement_indexed(
+            voucher,
+            books,
+            self.lock,
+            &hold,
+            &self.numbers,
+        )?;
+        Ok(Outcome::Value(placed))
+    }
+
     /// Runs a report over the cached books.
     ///
     /// # Errors
