@@ -11,9 +11,13 @@
 //! object that was not imported with its reason. The screen computes no figure (rule C4).
 
 use egui::{RichText, Ui};
-use ledgerly_api::{FileImportSummary, ImportNote, MasterBehaviour, VoucherBehaviour, XmlImport};
+use ledgerly_api::{
+    Api, ApiError, FileImportSummary, ImportNote, ImportWatch, MasterBehaviour, VoucherBehaviour,
+    XmlImport,
+};
 use ledgerly_core::{Outcome, Unsupported};
 
+use crate::screens::kept_import::{Kept, draw_bring_in, progress_line};
 use crate::screens::wire::{Done, Latest, unsupported_text};
 use crate::theme::{TEXT_BODY, TEXT_META};
 use crate::ui::button::{ButtonKind, button_icon};
@@ -72,7 +76,9 @@ pub(super) struct FileImport {
     pub(super) reveal: u8,
     /// Scroll the result into view on the next frame: an import finished or was refused.
     show_result: bool,
-    latest: Latest<Result<Outcome<FileImportSummary>, String>>,
+    latest: Latest<FileImportState>,
+    /// How far the running import has got.
+    watch: Option<ImportWatch>,
 }
 
 impl FileImport {
@@ -105,50 +111,107 @@ impl FileImport {
             self.state = FileImportState::Failed(crate::i18n::t("import.file.err_no_company"));
             return;
         };
-        self.state = FileImportState::Running;
         // The field may hold a path as the app shows it (`~/...`).
         let path = crate::ui::shown_path::typed_path(&path);
-        self.latest.start(handle, move |api| {
-            let done = if back_up {
+        self.run(handle, move |api| {
+            if back_up {
                 api.back_up_and_import_tally_xml_file(what, &path)
             } else {
                 api.import_tally_xml_file(what, &path)
-            };
-            done.map_err(|e| {
-                // The refusal names the file as the app shows paths, never a local folder.
-                if let ledgerly_api::ApiError::FileImport { path, reason } = &e {
-                    format!(
-                        "cannot import {}: {reason}",
-                        crate::ui::shown_path::shown_path(path)
-                    )
-                } else {
-                    e.to_string()
-                }
-            })
+            }
         });
+    }
+
+    /// Brings in the vouchers the finished import left out as look-alikes, and adds what happened
+    /// to its result.
+    pub(super) fn bring_in_repeats(&mut self, worker: Option<&ApiWorker>) {
+        let (Some(handle), FileImportState::Imported(before)) = (worker, &self.state) else {
+            return;
+        };
+        let mut before = before.clone();
+        self.show_result = true;
+        self.run(handle, move |api| {
+            let repeats = std::mem::take(&mut before.repeats);
+            let done = api.bring_in_repeats(&before.path, repeats)?;
+            Ok(done.map(|now| {
+                before.created = before.created.saturating_add(now.created);
+                before.errors = before.errors.saturating_add(now.errors);
+                before.exceptions.extend(now.exceptions);
+                before.warnings.extend(now.warnings);
+                before.renumbered.extend(now.renumbered);
+                before
+            }))
+        });
+    }
+
+    /// Runs `job` on the worker, keeping its count and its result where the screen finds them
+    /// when it is opened again.
+    fn run(
+        &mut self,
+        handle: &ApiWorker,
+        job: impl FnOnce(&mut Api) -> Result<Outcome<FileImportSummary>, ApiError> + Send + 'static,
+    ) {
+        let kept = handle.kept().file.clone();
+        let watch = kept.start();
+        self.state = FileImportState::Running;
+        self.watch = Some(watch.clone());
+        self.latest.start(handle, move |api| {
+            api.set_import_watch(Some(watch));
+            let done = job(api);
+            api.set_import_watch(None);
+            let state = match done {
+                Ok(Outcome::Value(summary)) => {
+                    // Objects may have been committed, so the shell reads the books again, also
+                    // when the screen was left.
+                    crate::shell::submit::note_changed();
+                    FileImportState::Imported(summary)
+                }
+                Ok(Outcome::Unsupported(u)) => FileImportState::Refused(u),
+                // The refusal names the file as the app shows paths, never a local folder.
+                Err(ApiError::FileImport { path, reason }) => FileImportState::Failed(format!(
+                    "cannot import {}: {reason}",
+                    crate::ui::shown_path::shown_path(&path)
+                )),
+                Err(e) => FileImportState::Failed(e.to_string()),
+            };
+            kept.finish(state.clone());
+            state
+        });
+    }
+
+    /// Takes over the last import of the open company when this screen has run none: its result,
+    /// or its count while it runs.
+    pub(super) fn take_over(&mut self, worker: Option<&ApiWorker>) {
+        if self.latest.is_pending()
+            || !matches!(self.state, FileImportState::Idle | FileImportState::Running)
+        {
+            return;
+        }
+        match worker.and_then(|w| w.kept().file.last()) {
+            Some(Kept::Running(watch)) => {
+                self.state = FileImportState::Running;
+                self.watch = Some(watch);
+            }
+            Some(Kept::Done(state)) => self.state = state,
+            None => {}
+        }
     }
 
     /// Takes a finished answer, if there is one.
     pub(super) fn tick(&mut self) {
-        let done = self.latest.poll();
-        if done.is_some() {
-            self.show_result = true;
-        }
-        match done {
-            Some(Done::Ready(Ok(Outcome::Value(summary)))) => {
-                // Objects may have been committed, so the shell reads the books again.
-                crate::shell::submit::note_changed();
-                self.state = FileImportState::Imported(summary);
+        let Some(done) = self.latest.poll() else {
+            return;
+        };
+        self.show_result = true;
+        self.state = match done {
+            Done::Ready(state) => {
+                if matches!(state, FileImportState::Imported(_)) {
+                    crate::shell::submit::note_changed();
+                }
+                state
             }
-            Some(Done::Ready(Ok(Outcome::Unsupported(u)))) => {
-                self.state = FileImportState::Refused(u);
-            }
-            Some(Done::Ready(Err(message))) => self.state = FileImportState::Failed(message),
-            Some(Done::Lost) => {
-                self.state = FileImportState::Failed(crate::i18n::t("import.file.err_lost"));
-            }
-            None => {}
-        }
+            Done::Lost => FileImportState::Failed(crate::i18n::t("import.file.err_lost")),
+        };
     }
 
     /// Asks for the file with the system dialog and puts its path in the field.
@@ -204,6 +267,8 @@ pub fn state_lines(state: &FileImportState) -> Vec<String> {
             );
             lines.extend(summary.ignored_notes.iter().map(ToString::to_string));
             lines.extend(summary.warnings.iter().map(ToString::to_string));
+            lines.extend(summary.renumbered.iter().map(ToString::to_string));
+            lines.extend(summary.repeats.iter().map(|r| r.note.to_string()));
             lines
         }
     }
@@ -238,6 +303,8 @@ pub(super) enum FilePress {
     Import,
     /// Choose the file with the dialog.
     Choose,
+    /// Bring in the vouchers left out as look-alikes.
+    BringIn,
 }
 
 /// Draws the panel. `can_run` is false with no company open; the reason is said.
@@ -275,7 +342,10 @@ pub(super) fn draw_file(
         press = draw_path(ui, file);
     });
     let show = std::mem::take(&mut file.show_result);
-    draw_result(ui, &file.state, show);
+    let progress = file.watch.as_ref().and_then(progress_line);
+    if draw_result(ui, &file.state, progress, show) && can_run {
+        press = FilePress::BringIn;
+    }
     press
 }
 
@@ -466,8 +536,9 @@ fn draw_path(ui: &mut Ui, file: &mut FileImport) -> FilePress {
 }
 
 /// The result under the form: the summary, then every exception in a two-column list, then the
-/// ignored objects and the fields read but not imported, each under its own heading.
-fn draw_result(ui: &mut Ui, state: &FileImportState, show: bool) {
+/// ignored objects, the fields read but not imported, the numbers that changed and the vouchers
+/// that look like repeats, each under its own heading. `true` when the user brings the repeats in.
+fn draw_result(ui: &mut Ui, state: &FileImportState, progress: Option<String>, show: bool) -> bool {
     let t = tokens(ui);
     let reveal = |r: egui::Response| {
         if show {
@@ -475,20 +546,20 @@ fn draw_result(ui: &mut Ui, state: &FileImportState, show: bool) {
         }
     };
     let summary = match state {
-        FileImportState::Idle => return,
+        FileImportState::Idle => return false,
         FileImportState::Running => {
             ui.add_space(10.0);
             reveal(note(
                 ui,
                 NoteKind::Info,
-                &crate::i18n::t("import.file.running"),
+                &progress.unwrap_or_else(|| crate::i18n::t("import.file.running")),
             ));
-            return;
+            return false;
         }
         FileImportState::Refused(u) => {
             ui.add_space(10.0);
             reveal(note(ui, NoteKind::Bad, &unsupported_text(u)));
-            return;
+            return false;
         }
         FileImportState::Failed(text) => {
             ui.add_space(10.0);
@@ -497,19 +568,14 @@ fn draw_result(ui: &mut Ui, state: &FileImportState, show: bool) {
                 NoteKind::Bad,
                 &crate::i18n::tf("import.file.error", &[("text", text)]),
             ));
-            return;
+            return false;
         }
         FileImportState::Imported(summary) => summary,
     };
     ui.add_space(10.0);
-    let kind_of = if summary.errors == 0 {
-        NoteKind::Ok
-    } else {
-        NoteKind::Warn
-    };
     reveal(note(
         ui,
-        kind_of,
+        result_kind(summary),
         &[
             Some(summary_line(summary)),
             backup_line(summary),
@@ -541,13 +607,30 @@ fn draw_result(ui: &mut Ui, state: &FileImportState, show: bool) {
             ui.add_space(2.0);
         }
     }
+    !summary.repeats.is_empty() && draw_bring_in(ui)
+}
+
+/// The note a finished import is shown in: the tick only when nothing was left out, renumbered or
+/// refused, and the mark of a failure when something was refused and nothing went in.
+fn result_kind(summary: &FileImportSummary) -> NoteKind {
+    let went_in = summary
+        .created
+        .saturating_add(summary.altered)
+        .saturating_add(summary.combined);
+    if summary.errors > 0 && went_in == 0 {
+        NoteKind::Bad
+    } else if summary.errors > 0 || !summary.repeats.is_empty() || !summary.renumbered.is_empty() {
+        NoteKind::Warn
+    } else {
+        NoteKind::Ok
+    }
 }
 
 /// The summary's notes as the screen draws them: each section's title key with its rows, one
 /// row an object in the left column and what happened to it in the right.
 pub(super) fn note_sections(
     summary: &FileImportSummary,
-) -> [(&'static str, Vec<(String, String)>); 3] {
+) -> [(&'static str, Vec<(String, String)>); 5] {
     [
         (
             "import.file.exceptions",
@@ -559,6 +642,15 @@ pub(super) fn note_sections(
         ),
         ("import.file.ignored", pairs(&summary.ignored_notes)),
         ("import.file.warnings", pairs(&summary.warnings)),
+        ("import.renumbered", pairs(&summary.renumbered)),
+        (
+            "import.repeats",
+            summary
+                .repeats
+                .iter()
+                .map(|r| (r.note.object.clone(), r.note.note.clone()))
+                .collect(),
+        ),
     ]
 }
 
@@ -568,4 +660,41 @@ fn pairs(notes: &[ImportNote]) -> Vec<(String, String)> {
         .iter()
         .map(|n| (n.object.clone(), n.note.clone()))
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::PathBuf;
+
+    use ledgerly_api::{FileImportSummary, XmlImport};
+
+    use super::result_kind;
+    use crate::ui::note::NoteKind;
+
+    fn done(created: usize, errors: usize) -> FileImportSummary {
+        FileImportSummary {
+            what: XmlImport::default_transactions(),
+            path: PathBuf::new(),
+            created,
+            altered: 0,
+            combined: 0,
+            ignored: 0,
+            errors,
+            exceptions: Vec::new(),
+            ignored_notes: Vec::new(),
+            warnings: Vec::new(),
+            repeats: Vec::new(),
+            renumbered: Vec::new(),
+            backup: None,
+        }
+    }
+
+    // derived: nine refused and none in is a failure, nine refused and one in needs a look, and
+    // only a run with nothing refused gets the tick.
+    #[test]
+    fn a_run_that_brought_nothing_in_has_no_tick() {
+        assert_eq!(result_kind(&done(0, 9)), NoteKind::Bad);
+        assert_eq!(result_kind(&done(1, 9)), NoteKind::Warn);
+        assert_eq!(result_kind(&done(9, 0)), NoteKind::Ok);
+    }
 }

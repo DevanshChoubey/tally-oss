@@ -55,6 +55,7 @@ mod gstr3b_answers;
 mod gstr3b_payment;
 mod gstr9;
 mod home;
+mod import_watch;
 mod insert_voucher;
 mod invoice_forex;
 mod invoice_settings;
@@ -81,6 +82,7 @@ mod received_in;
 mod recon;
 mod records_about;
 mod registration_change;
+mod repeats;
 mod report;
 mod return_against;
 mod review;
@@ -316,6 +318,7 @@ pub use registration_change::registration_change_duty;
 pub fn peek_company(path: &std::path::Path) -> Result<Company, StoreError> {
     ledgerly_store::SqliteStore::peek_company(path)
 }
+pub use import_watch::ImportWatch;
 pub use ledgerly_engine::vouchers::DraftTotals;
 pub use ledgerly_tally_bridge::file_export::LeftOut;
 pub use ledgerly_tally_bridge::file_import::MasterBehaviour;
@@ -334,11 +337,12 @@ pub use search::{MatchedOn, SearchHit};
 pub use sheet_import::{
     GroupColumns, InventoryColumns, LedgerGstColumns, MappingTemplate, MasterColumns, PlannedGroup,
     SHARED_TEMPLATES_FILE, SheetColumn, SheetException, SheetImportSummary, SheetMapping,
-    SheetPlan, SheetRow, StockItemColumns, VoucherColumns, sheet_names,
+    SheetPlan, SheetRepeat, SheetRow, StockItemColumns, VoucherColumns, sheet_names,
 };
 pub use stock_gate::{STOCK_POLICY_KEY, StockBelowZero, StockRefusal, stock_text};
 pub use tally_file_import::{
-    BACKUP_FOLDER, FileImportSummary, ImportException, ImportNote, VoucherBehaviour, XmlImport,
+    BACKUP_FOLDER, FileImportSummary, ImportException, ImportNote, RepeatedVoucher,
+    VoucherBehaviour, XmlImport,
 };
 pub use tally_import::{ImportSummary, PreparedImport, TallyCompanies};
 pub use tally_xml_export::{MASTERS_FILE, VOUCHERS_FILE, XmlExportSummary};
