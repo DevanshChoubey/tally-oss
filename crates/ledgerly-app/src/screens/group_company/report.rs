@@ -1,21 +1,23 @@
 //! An open group company: its Trial Balance, Balance Sheet and Profit & Loss A/c (mock `group.*`).
 //!
-//! The report is `GroupCompany::report`, run on a file job; this screen only draws the answer. A
-//! refusal (a member that is missing, protected or newer) is shown in the member's words and no
-//! report is drawn. A group has no vouchers, masters or returns: no company is open, so the
-//! shell answers the keys of those screens in words.
+//! The report is `GroupCompany::report_typed`, run on a file job; this screen only draws the
+//! answer. A refusal (a member that is missing, protected or newer) comes as a kind that names the
+//! member, and is worded here in the language on screen (`words`); no report is drawn with it. A
+//! group has no vouchers, masters or returns: no company is open, so the shell answers the keys of
+//! those screens in words.
 
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, TryRecvError};
 
 use egui::{Key, Modifiers, RichText};
 use ledgerly_api::{
-    Cell, ColumnSpec, Detail, ExportFormat, GroupCompany, MemberLayout, Report, ReportFilter,
-    ReportKind, ReportParams,
+    Cell, ColumnSpec, Detail, ExportFormat, GroupCompany, GroupError, GroupExport, GroupRefusal,
+    GroupReport, MemberLayout, Report, ReportFilter, ReportKind, ReportParams,
 };
-use ledgerly_core::{FinancialYear, Outcome, Period};
+use ledgerly_core::{FinancialYear, Period};
 use ledgerly_model::Scenario;
 
+use super::words;
 use crate::i18n::{Tr, lit};
 use crate::shell::{KeyHint, spawn_file_job};
 use crate::theme::{TEXT_BODY, TEXT_META};
@@ -84,9 +86,59 @@ enum Act {
     Leave,
 }
 
+/// What stopped a report or an export, kept as the program's own kinds so it can be said in the
+/// language on screen.
+#[derive(Debug)]
+enum Stopped {
+    /// The group or a member refuses the report.
+    Group(GroupRefusal),
+    /// The group's file cannot be read.
+    Load(GroupError),
+    /// Anything else, in the words the program gave.
+    Text(String),
+}
+
+impl Stopped {
+    /// The words in English, as the API gives them.
+    fn english(&self) -> String {
+        match self {
+            Stopped::Group(refusal) => refusal.to_unsupported().reason,
+            Stopped::Load(error) => error.to_string(),
+            Stopped::Text(text) => text.clone(),
+        }
+    }
+
+    /// The words in the language on screen.
+    fn words(&self) -> String {
+        match self {
+            Stopped::Group(refusal) => words::refusal_text(refusal),
+            Stopped::Load(error) => words::error_text(error),
+            Stopped::Text(text) => text.clone(),
+        }
+    }
+}
+
+/// What a notice under the head says.
+#[derive(Debug)]
+enum Said {
+    /// A sentence of the screen's own, or a path written to.
+    Text(String),
+    /// A refusal of an export or of the print.
+    Stopped(Stopped),
+}
+
 /// The answer a report job sends back.
 struct Answer {
     shown: Shown,
+    stopped: Option<Stopped>,
+}
+
+/// The answer an export job sends back.
+enum Exported {
+    /// The file written.
+    Written(String),
+    /// Why nothing was written.
+    Stopped(Stopped),
 }
 
 /// The open group company.
@@ -98,10 +150,11 @@ pub struct GroupReportScreen {
     layout: MemberLayout,
     auto: Option<usize>,
     job: Option<Receiver<Result<Answer, String>>>,
-    export: Option<Receiver<Result<String, String>>>,
+    export: Option<Receiver<Result<Exported, String>>>,
     shown: Option<Shown>,
+    stopped: Option<Stopped>,
     selected: usize,
-    notice: Option<(NoteKind, String)>,
+    notice: Option<(NoteKind, Said)>,
     written: Option<String>,
 }
 
@@ -178,41 +231,54 @@ fn table_of(group: &GroupCompany, period: Period, report: &Report) -> Shown {
     }
 }
 
+/// The refusal as the answer of a report job.
+fn stopped_answer(stopped: Stopped) -> Answer {
+    Answer {
+        shown: Shown::Refused(stopped.english()),
+        stopped: Some(stopped),
+    }
+}
+
 /// Loads the group and adds up its report. Runs on a file job.
-fn run_report(file: &Path, kind: Kind, layout: MemberLayout) -> Result<Answer, String> {
-    let group = GroupCompany::load(file).map_err(|e| e.to_string())?;
-    let params = params_for(&group, kind)?;
-    match group.report(&params, layout).map_err(|e| e.to_string())? {
-        Outcome::Value(report) => Ok(Answer {
+fn run_report(file: &Path, kind: Kind, layout: MemberLayout) -> Answer {
+    let group = match GroupCompany::load(file) {
+        Ok(group) => group,
+        Err(error) => return stopped_answer(Stopped::Load(error)),
+    };
+    let params = match params_for(&group, kind) {
+        Ok(params) => params,
+        Err(why) => return stopped_answer(Stopped::Text(why)),
+    };
+    match group.report_typed(&params, layout) {
+        Ok(GroupReport::Report(report)) => Answer {
             shown: table_of(&group, params.period, &report),
-        }),
-        Outcome::Unsupported(refused) => Ok(Answer {
-            shown: Shown::Refused(refused.reason),
-        }),
+            stopped: None,
+        },
+        Ok(GroupReport::Refused(refused)) => stopped_answer(Stopped::Group(refused)),
+        Err(error) => stopped_answer(Stopped::Text(error.to_string())),
     }
 }
 
 /// Writes the report to the data folder, or says why not. Runs on a file job.
-fn run_export(
-    file: &Path,
-    kind: Kind,
-    layout: MemberLayout,
-    format: ExportFormat,
-) -> Result<String, String> {
-    let group = GroupCompany::load(file).map_err(|e| e.to_string())?;
-    let params = params_for(&group, kind)?;
+fn run_export(file: &Path, kind: Kind, layout: MemberLayout, format: ExportFormat) -> Exported {
+    let group = match GroupCompany::load(file) {
+        Ok(group) => group,
+        Err(error) => return Exported::Stopped(Stopped::Load(error)),
+    };
+    let params = match params_for(&group, kind) {
+        Ok(params) => params,
+        Err(why) => return Exported::Stopped(Stopped::Text(why)),
+    };
     let extension = match format {
         ExportFormat::Csv => "csv",
         ExportFormat::Xlsx => "xlsx",
         ExportFormat::Pdf => "pdf",
     };
     let target = file.with_file_name(format!("{} {}.{extension}", group.name, kind.title()));
-    match group
-        .export(&params, layout, format, &target)
-        .map_err(|e| e.to_string())?
-    {
-        Outcome::Value(()) => Ok(target.display().to_string()),
-        Outcome::Unsupported(refused) => Err(refused.reason),
+    match group.export_typed(&params, layout, format, &target) {
+        Ok(GroupExport::Written) => Exported::Written(target.display().to_string()),
+        Ok(GroupExport::Refused(refused)) => Exported::Stopped(Stopped::Group(refused)),
+        Err(error) => Exported::Stopped(Stopped::Text(error.to_string())),
     }
 }
 
@@ -231,6 +297,7 @@ impl GroupReportScreen {
             job: None,
             export: None,
             shown: None,
+            stopped: None,
             selected: 0,
             notice: None,
             written: None,
@@ -243,9 +310,12 @@ impl GroupReportScreen {
     fn refresh(&mut self) {
         let (file, kind, layout) = (self.file.clone(), self.kind, self.layout);
         self.selected = 0;
-        match spawn_file_job(move || run_report(&file, kind, layout)) {
+        match spawn_file_job(move || Ok(run_report(&file, kind, layout))) {
             Ok(rx) => self.job = Some(rx),
-            Err(why) => self.shown = Some(Shown::Refused(why)),
+            Err(why) => {
+                self.stopped = Some(Stopped::Text(why.clone()));
+                self.shown = Some(Shown::Refused(why));
+            }
         }
     }
 
@@ -260,10 +330,16 @@ impl GroupReportScreen {
             };
             if let Some(answer) = answer {
                 self.job = None;
-                self.shown = Some(match answer {
-                    Ok(done) => done.shown,
-                    Err(why) => Shown::Refused(why),
-                });
+                match answer {
+                    Ok(done) => {
+                        self.shown = Some(done.shown);
+                        self.stopped = done.stopped;
+                    }
+                    Err(why) => {
+                        self.shown = Some(Shown::Refused(why.clone()));
+                        self.stopped = Some(Stopped::Text(why));
+                    }
+                }
             }
         }
         if let Some(rx) = self.export.as_ref() {
@@ -277,12 +353,16 @@ impl GroupReportScreen {
             if let Some(answer) = answer {
                 self.export = None;
                 match answer {
-                    Ok(path) => {
-                        self.notice = Some((NoteKind::Ok, lit("Written to")));
+                    Ok(Exported::Written(path)) => {
+                        self.notice = Some((NoteKind::Ok, Said::Text(lit("Written to"))));
                         self.written = Some(path);
                     }
+                    Ok(Exported::Stopped(stopped)) => {
+                        self.notice = Some((NoteKind::Bad, Said::Stopped(stopped)));
+                        self.written = None;
+                    }
                     Err(why) => {
-                        self.notice = Some((NoteKind::Bad, why));
+                        self.notice = Some((NoteKind::Bad, Said::Text(why)));
                         self.written = None;
                     }
                 }
@@ -305,9 +385,9 @@ impl GroupReportScreen {
             return;
         }
         let (file, kind, layout) = (self.file.clone(), self.kind, self.layout);
-        match spawn_file_job(move || run_export(&file, kind, layout, format)) {
+        match spawn_file_job(move || Ok(run_export(&file, kind, layout, format))) {
             Ok(rx) => self.export = Some(rx),
-            Err(why) => self.notice = Some((NoteKind::Bad, why)),
+            Err(why) => self.notice = Some((NoteKind::Bad, Said::Text(why))),
         }
     }
 
@@ -349,14 +429,34 @@ impl GroupReportScreen {
         self.shown.as_ref()
     }
 
-    /// The notice under the head (a file written, an export or print refused), as text.
+    /// The notice under the head (a file written, an export or print refused), as text in the
+    /// language on screen.
     #[must_use]
     pub fn notice_text(&self) -> Option<String> {
-        self.notice.as_ref().map(|(_, text)| {
-            self.written
-                .as_ref()
-                .map_or_else(|| text.clone(), |path| format!("{text} {path}"))
-        })
+        self.notice.as_ref().map(|(_, said)| self.notice_line(said))
+    }
+
+    /// What the report is refused for, in the language on screen, once it is.
+    #[must_use]
+    pub fn refusal_words(&self) -> Option<String> {
+        match self.shown.as_ref()? {
+            Shown::Refused(english) => Some(
+                self.stopped
+                    .as_ref()
+                    .map_or_else(|| english.clone(), Stopped::words),
+            ),
+            Shown::Table { .. } => None,
+        }
+    }
+
+    fn notice_line(&self, said: &Said) -> String {
+        let text = match said {
+            Said::Text(text) => text.clone(),
+            Said::Stopped(stopped) => stopped.words(),
+        };
+        self.written
+            .as_ref()
+            .map_or_else(|| text.clone(), |path| format!("{text} {path}"))
     }
 
     fn take_keys(&mut self, ui: &egui::Ui) -> Option<Act> {
@@ -494,8 +594,12 @@ impl GroupReportScreen {
     fn draw_table(&self, ui: &mut egui::Ui, shown: &Shown) {
         let t = tokens(ui);
         match shown {
-            Shown::Refused(why) => {
-                note(ui, NoteKind::Bad, why);
+            Shown::Refused(english) => {
+                let why = self
+                    .stopped
+                    .as_ref()
+                    .map_or_else(|| english.clone(), Stopped::words);
+                note(ui, NoteKind::Bad, &why);
                 ui.add_space(6.0);
                 para(
                     ui,
@@ -569,12 +673,8 @@ impl GroupReportScreen {
         page_head(ui, &self.kind.title(), Some(&sub), |_| {});
         let act = self.draw_actions(ui);
         ui.add_space(8.0);
-        if let Some((kind, text)) = &self.notice {
-            let line = self
-                .written
-                .as_ref()
-                .map_or_else(|| text.clone(), |path| format!("{text} {path}"));
-            note(ui, *kind, &line);
+        if let Some((kind, said)) = &self.notice {
+            note(ui, *kind, &self.notice_line(said));
             ui.add_space(8.0);
         }
         if let Some(cursor) = self.auto {

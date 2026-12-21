@@ -6,8 +6,9 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, TryRecvError};
 
 use egui::{Id, Key, Modifiers, RichText, Sense, vec2};
-use ledgerly_api::{GROUP_FILE_EXTENSION, GroupCompany};
+use ledgerly_api::{GROUP_FILE_EXTENSION, GroupCompany, GroupError};
 
+use super::words;
 use crate::i18n::{Tr, lit};
 use crate::recent::{self, RecentCompany};
 use crate::screens::report_view::parse_period_date;
@@ -47,6 +48,38 @@ impl Field {
     }
 }
 
+/// Why the form could not be saved.
+#[derive(Debug)]
+enum Fail {
+    /// A sentence of the screen's own, in the language it was made in.
+    Text(String),
+    /// The group cannot be made, or its file cannot be written.
+    Group(GroupError),
+    /// A group company of this name is already there.
+    Exists,
+    /// The file system's own words.
+    Io(String),
+}
+
+impl Fail {
+    /// The words in the language on screen.
+    fn words(&self) -> String {
+        match self {
+            Fail::Text(text) | Fail::Io(text) => text.clone(),
+            Fail::Group(error) => words::error_text(error),
+            Fail::Exists => lit("A group company with this name already exists."),
+        }
+    }
+}
+
+/// The answer of the save job.
+enum Saved {
+    /// The group is written.
+    Done,
+    /// It is not, and why.
+    Failed(Fail),
+}
+
 /// What a frame of the form asks for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Want {
@@ -65,8 +98,8 @@ pub struct GroupFormScreen {
     cursor: usize,
     field: Field,
     focused: Option<Field>,
-    job: Option<Receiver<Result<(), String>>>,
-    error: Option<String>,
+    job: Option<Receiver<Result<Saved, String>>>,
+    error: Option<Fail>,
     saved: bool,
 }
 
@@ -177,10 +210,10 @@ impl GroupFormScreen {
             .collect()
     }
 
-    /// The refusal on screen, if any.
+    /// The refusal on screen, if any, in the language on screen.
     #[must_use]
-    pub fn refusal(&self) -> Option<&str> {
-        self.error.as_deref()
+    pub fn refusal(&self) -> Option<String> {
+        self.error.as_ref().map(Fail::words)
     }
 
     /// The name typed so far.
@@ -210,16 +243,16 @@ impl GroupFormScreen {
         self.error = None;
         let from = match parse_period_date(&self.start) {
             Ok(date) => date,
-            Err(why) => {
-                self.error = Some(why.to_string());
+            Err(_) => {
+                self.error = Some(Fail::Text(lit("Type the date as DD-MM-YYYY.")));
                 return;
             }
         };
         let name = self.name.trim().to_owned();
         if bad_file_name(&name) {
-            self.error = Some(lit(
+            self.error = Some(Fail::Text(lit(
                 "Use a name without slashes, colons or other file name symbols.",
-            ));
+            )));
             return;
         }
         let paths: Vec<PathBuf> = self
@@ -235,12 +268,14 @@ impl GroupFormScreen {
                 .map(|f| f.join(format!("{name}.{GROUP_FILE_EXTENSION}")))
         });
         let Some(target) = target else {
-            self.error = Some(lit("There is no data folder to keep the group company in."));
+            self.error = Some(Fail::Text(lit(
+                "There is no data folder to keep the group company in.",
+            )));
             return;
         };
-        match spawn_file_job(move || write_group(&name, &paths, from, &target, creating)) {
+        match spawn_file_job(move || Ok(write_group(&name, &paths, from, &target, creating))) {
             Ok(rx) => self.job = Some(rx),
-            Err(why) => self.error = Some(why),
+            Err(why) => self.error = Some(Fail::Io(why)),
         }
     }
 
@@ -255,8 +290,9 @@ impl GroupFormScreen {
         };
         self.job = None;
         match answer {
-            Ok(()) => self.saved = true,
-            Err(why) => self.error = Some(why),
+            Ok(Saved::Done) => self.saved = true,
+            Ok(Saved::Failed(fail)) => self.error = Some(fail),
+            Err(why) => self.error = Some(Fail::Text(why)),
         }
     }
 
@@ -394,8 +430,8 @@ impl GroupFormScreen {
         );
         page_head(ui, &title, Some(&sub), |_| {});
         card(ui, |ui| {
-            if let Some(why) = &self.error {
-                note(ui, NoteKind::Bad, why);
+            if let Some(fail) = &self.error {
+                note(ui, NoteKind::Bad, &fail.words());
             }
             self.draw_text_fields(ui);
             self.draw_members(ui);
@@ -436,15 +472,23 @@ fn write_group(
     from: ledgerly_core::Date,
     target: &Path,
     creating: bool,
-) -> Result<(), String> {
-    let group = GroupCompany::new(name, paths, from).map_err(|e| e.to_string())?;
+) -> Saved {
+    let group = match GroupCompany::new(name, paths, from) {
+        Ok(group) => group,
+        Err(error) => return Saved::Failed(Fail::Group(error)),
+    };
     if creating && target.exists() {
-        return Err(lit("A group company with this name already exists."));
+        return Saved::Failed(Fail::Exists);
     }
     if let Some(parent) = target.parent() {
-        std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+        if let Err(error) = std::fs::create_dir_all(parent) {
+            return Saved::Failed(Fail::Io(error.to_string()));
+        }
     }
-    group.save(target).map_err(|e| e.to_string())
+    match group.save(target) {
+        Ok(()) => Saved::Done,
+        Err(error) => Saved::Failed(Fail::Group(error)),
+    }
 }
 
 impl Screen for GroupFormScreen {

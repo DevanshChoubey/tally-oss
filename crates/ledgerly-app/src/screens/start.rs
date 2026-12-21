@@ -44,6 +44,14 @@ enum Want {
     KeepGroup,
 }
 
+/// The answer of the job that deletes a group company's file.
+enum Deleted {
+    /// The file is gone.
+    Done,
+    /// It is not, and why.
+    Failed(ledgerly_api::GroupError),
+}
+
 /// The Start screen.
 pub struct StartScreen {
     dir: PathBuf,
@@ -69,7 +77,7 @@ pub struct StartScreen {
     /// The data folder the groups are listed from and written to.
     group_folder: Option<PathBuf>,
     /// The group file that is being deleted on a file job.
-    deleting: Option<Receiver<Result<(), String>>>,
+    deleting: Option<Receiver<Result<Deleted, String>>>,
     /// Asked whether to delete the selected group company.
     asking: bool,
 }
@@ -286,8 +294,8 @@ impl StartScreen {
                     &companies,
                 ),
             )),
-            Err(why) => {
-                self.notice = Some(why.to_string());
+            Err(error) => {
+                self.notice = Some(crate::screens::group_company::error_text(&error));
                 ScreenAction::Stay
             }
         }
@@ -301,7 +309,10 @@ impl StartScreen {
             return;
         };
         match spawn_file_job(move || {
-            ledgerly_api::GroupCompany::delete(&path).map_err(|e| e.to_string())
+            Ok(match ledgerly_api::GroupCompany::delete(&path) {
+                Ok(()) => Deleted::Done,
+                Err(error) => Deleted::Failed(error),
+            })
         }) {
             Ok(rx) => self.deleting = Some(rx),
             Err(why) => self.notice = Some(why),
@@ -319,10 +330,14 @@ impl StartScreen {
         };
         self.deleting = None;
         match answer {
-            Ok(()) => Some(ScreenAction::Replace(Box::new(start_again(
+            Ok(Deleted::Done) => Some(ScreenAction::Replace(Box::new(start_again(
                 &self.dir,
                 self.group_folder.as_deref(),
             )))),
+            Ok(Deleted::Failed(error)) => {
+                self.notice = Some(crate::screens::group_company::error_text(&error));
+                None
+            }
             Err(why) => {
                 self.notice = Some(why);
                 None

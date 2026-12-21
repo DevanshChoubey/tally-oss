@@ -8,6 +8,8 @@
 
 mod form;
 mod report;
+mod words;
 
 pub use form::{GroupFormScreen, companies_for_group};
 pub use report::{GroupReportScreen, Shown};
+pub(crate) use words::error_text;
