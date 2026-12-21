@@ -172,9 +172,9 @@ pub fn cmp08_central_tax(
         return Ok(Outcome::unsupported(
             what,
             format!(
-                "{num}/{den} of {} paise is not a whole number of paise, and Rule 7 gives no \
+                "{num}/{den} of Rs {} is not a whole number of paise, and Rule 7 gives no \
                  rounding",
-                base.get()
+                base.to_rupees()
             ),
         ));
     }
@@ -636,10 +636,11 @@ fn outward_rows(
         )),
         Outcome::Value((_, services)) => {
             let reason = format!(
-                "the quarter's bills of supply carry {services} paise of services; row 1(a) \
+                "the quarter's bills of supply carry Rs {} of services; row 1(a) \
                  excludes and row 1(b) holds supplies of services through an electronic \
                  commerce operator liable under section 9(5), and the books do not record whether \
-                 a sale went through one"
+                 a sale went through one",
+                Paise::new(services).to_rupees()
             );
             Ok((
                 Outcome::unsupported("CMP-08 row 1", format!("row 1 is goods only: {reason}")),

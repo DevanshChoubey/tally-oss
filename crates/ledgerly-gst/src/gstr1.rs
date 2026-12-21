@@ -154,8 +154,7 @@ use ledgerly_gst_formats::gstr1::{
 };
 use ledgerly_model::cash_buyer::registered_buyer_note;
 use ledgerly_model::{
-    BaseVoucherKind, BillRefKind, Books, EcommerceSection, RegistrationType, TaxLedgerKind,
-    Voucher, VoucherStatus,
+    BaseVoucherKind, BillRefKind, Books, EcommerceSection, RegistrationType, Voucher, VoucherStatus,
 };
 
 use crate::GstError;
@@ -1468,9 +1467,9 @@ fn rate_groups(c: &Ctx<'_>, classes: &[LineClass]) -> Step<Vec<Group>> {
             return Ok(Err(stop(
                 Bucket::Mismatch,
                 format!(
-                    "the rate-wise {name} adds up to {} paise but the voucher's {name} is {} paise",
-                    rows.get(),
-                    voucher.get()
+                    "the rate-wise {name} adds up to Rs {} but the voucher's {name} is Rs {}",
+                    rows.to_rupees(),
+                    voucher.to_rupees()
                 ),
             )));
         }
@@ -1502,34 +1501,14 @@ fn stored_gst_mismatch(c: &Ctx<'_>) -> Result<Option<String>, GstError> {
                 .map(|d| d.describe()),
         );
     };
-    let mut sums: BTreeMap<TaxLedgerKind, Paise> = BTreeMap::new();
-    for l in &stored.lines {
-        let slot = sums.entry(l.kind).or_insert(Paise::ZERO);
-        *slot = slot.checked_add(l.tax)?;
-    }
-    let t = charged.totals;
-    let checks = [
-        ("CGST", TaxLedgerKind::Cgst, t.cgst),
-        ("SGST", TaxLedgerKind::Sgst, t.sgst),
-        ("UTGST", TaxLedgerKind::Utgst, t.utgst),
-        ("IGST", TaxLedgerKind::Igst, t.igst),
-        ("cess", TaxLedgerKind::Cess, t.cess),
-    ];
-    for (name, kind, computed) in checks {
-        let stored_sum = sums.get(&kind).copied().unwrap_or(Paise::ZERO);
-        if stored_sum != computed {
-            return Ok(Some(format!(
-                "the voucher stores {name} of {} paise but the masters give {} paise",
-                stored_sum.get(),
-                computed.get()
-            )));
-        }
+    if let Some(d) = crate::posted_tax::stored_tax_difference(c.v, &charged)? {
+        return Ok(Some(d.describe_stored()));
     }
     if stored.round_off != charged.round_off {
         return Ok(Some(format!(
-            "the voucher stores a round-off of {} paise but the masters give {} paise",
-            stored.round_off.get(),
-            charged.round_off.get()
+            "the voucher was saved with a round-off of Rs {} but the masters now give Rs {}; open and save the voucher again, or put the masters back",
+            stored.round_off.to_rupees(),
+            charged.round_off.to_rupees()
         )));
     }
     Ok(None)
@@ -2051,11 +2030,8 @@ fn hsn_facts(c: &Ctx<'_>, line: &LineTax) -> Step<(Hsn, String, Decimal)> {
             Ok(Ok((hsn, uqc, inv.qty.0)))
         }
         LineSource::Ledger { ledger } => {
-            let hsn = c
-                .books
-                .masters
-                .ledgers
-                .get(&ledger)
+            let master = c.books.masters.ledgers.get(&ledger);
+            let hsn = master
                 .and_then(|l| l.gst.as_ref())
                 .and_then(|g| g.hsn.clone());
             match hsn {
@@ -2065,8 +2041,8 @@ fn hsn_facts(c: &Ctx<'_>, line: &LineTax) -> Step<(Hsn, String, Decimal)> {
                     h.as_str()
                 )))),
                 None => Ok(Err(needs(format!(
-                    "ledger {} has no HSN or SAC code; Table 12 needs one",
-                    ledger.0
+                    "ledger `{}` has no HSN or SAC code; Table 12 needs one",
+                    master.map_or("", |l| l.name.as_str())
                 )))),
             }
         }
@@ -2402,15 +2378,75 @@ fn doc_issue(evals: &[Eval]) -> Result<Vec<DocIssue>, GstError> {
     Ok(out)
 }
 
-/// Splits a document number into its prefix and the number its trailing digits spell.
-fn split_number(text: &str) -> Option<(&str, u64)> {
-    let prefix_len = text.trim_end_matches(|c: char| c.is_ascii_digit()).len();
-    let prefix = text.get(..prefix_len)?;
-    let digits = text.get(prefix_len..)?;
-    if digits.is_empty() || digits.len() > 18 {
-        return None;
+/// The text before and after the digits that count a series.
+type SeriesKey<'a> = (&'a str, &'a str);
+
+/// A run of digits of a document number that could be its counter.
+#[derive(Clone, Copy)]
+struct Counter<'a> {
+    series: SeriesKey<'a>,
+    number: u64,
+}
+
+/// The runs of digits in `text`, the last one first; one too long to count is left out.
+fn counters(text: &str) -> Vec<Counter<'_>> {
+    let mut out = Vec::new();
+    let mut rest = text;
+    while !rest.is_empty() {
+        let end = rest.trim_end_matches(|c: char| !c.is_ascii_digit()).len();
+        let head = rest.get(..end).unwrap_or_default();
+        let start = head.trim_end_matches(|c: char| c.is_ascii_digit()).len();
+        let digits = head.get(start..).unwrap_or_default();
+        if digits.len() <= 18
+            && let Ok(number) = digits.parse::<u64>()
+        {
+            out.push(Counter {
+                series: (
+                    text.get(..start).unwrap_or_default(),
+                    text.get(end..).unwrap_or_default(),
+                ),
+                number,
+            });
+        }
+        rest = text.get(..start).unwrap_or_default();
     }
-    digits.parse::<u64>().ok().map(|n| (prefix, n))
+    out
+}
+
+/// The counter of each number. Digits at the end count (`INV/26-27/7`) when another number shares
+/// the text before them. A number left over is counted by the last digits that are all it differs
+/// in from another one left over, as a voucher type with a suffix gives (`7/26-27`, `8/26-27`);
+/// failing that by the digits at its end. `None` when there are none.
+fn counters_of<'a>(numbers: &[&'a str]) -> Vec<Option<Counter<'a>>> {
+    let all: Vec<Vec<Counter<'a>>> = numbers.iter().map(|text| counters(text)).collect();
+    let at_end = |list: &[Counter<'a>]| list.iter().find(|c| c.series.1.is_empty()).copied();
+    let mut ends: BTreeMap<SeriesKey<'a>, usize> = BTreeMap::new();
+    for c in all.iter().filter_map(|list| at_end(list)) {
+        let n = ends.entry(c.series).or_insert(0);
+        *n = n.saturating_add(1);
+    }
+    let shared = |map: &BTreeMap<SeriesKey<'a>, usize>, c: &Counter<'a>| {
+        map.get(&c.series).is_some_and(|n| *n > 1)
+    };
+    let settled: Vec<Option<Counter<'a>>> = all
+        .iter()
+        .map(|list| at_end(list).filter(|c| shared(&ends, c)))
+        .collect();
+    let mut left: BTreeMap<SeriesKey<'a>, usize> = BTreeMap::new();
+    for (list, _) in all.iter().zip(&settled).filter(|(_, s)| s.is_none()) {
+        for c in list {
+            let n = left.entry(c.series).or_insert(0);
+            *n = n.saturating_add(1);
+        }
+    }
+    all.iter()
+        .zip(settled)
+        .map(|(list, found)| {
+            found
+                .or_else(|| list.iter().find(|c| shared(&left, c)).copied())
+                .or_else(|| at_end(list))
+        })
+        .collect()
 }
 
 fn bump(n: u32) -> Result<u32, GstError> {
@@ -2427,7 +2463,7 @@ fn new_run(text: &str, cancelled: bool) -> DocRange {
     }
 }
 
-/// Appends the runs of consecutive numbers among `docs` (numeric tail, original text, cancelled).
+/// Appends the runs of consecutive numbers among `docs` (counter, original text, cancelled).
 fn extend_runs(mut docs: Vec<(u64, &str, bool)>, out: &mut Vec<DocRange>) -> Result<(), GstError> {
     docs.sort_unstable();
     let mut last: Option<u64> = None;
@@ -2455,23 +2491,24 @@ fn extend_runs(mut docs: Vec<(u64, &str, bool)>, out: &mut Vec<DocRange>) -> Res
     Ok(())
 }
 
-/// Runs of consecutive numbers (same prefix, numeric tail one apart); a number that does not end
-/// in digits is a run of one.
+/// Runs of consecutive numbers of one series (see [`counters_of`]); a number with no counter is a
+/// run of one.
 fn ranges_of(numbers: &BTreeMap<String, bool>) -> Result<Vec<DocRange>, GstError> {
-    let mut by_prefix: BTreeMap<&str, Vec<(u64, &str, bool)>> = BTreeMap::new();
+    let mut by_series: BTreeMap<SeriesKey<'_>, Vec<(u64, &str, bool)>> = BTreeMap::new();
     let mut out = Vec::new();
-    for (text, cancelled) in numbers {
-        match split_number(text) {
-            Some((prefix, n)) => {
-                by_prefix
-                    .entry(prefix)
+    let texts: Vec<&str> = numbers.keys().map(String::as_str).collect();
+    for ((text, cancelled), counter) in numbers.iter().zip(counters_of(&texts)) {
+        match counter {
+            Some(c) => {
+                by_series
+                    .entry(c.series)
                     .or_default()
-                    .push((n, text.as_str(), *cancelled));
+                    .push((c.number, text.as_str(), *cancelled));
             }
             None => out.push(new_run(text, *cancelled)),
         }
     }
-    for docs in by_prefix.into_values() {
+    for docs in by_series.into_values() {
         extend_runs(docs, &mut out)?;
     }
     out.sort_by(|a, b| a.from.cmp(&b.from));
