@@ -53,6 +53,7 @@ use ledgerly_gst_formats::einvoice::{
 };
 use ledgerly_model::{
     Address, BaseVoucherKind, Books, EcommerceSection, RegistrationType, TaxLedgerKind, Voucher,
+    VoucherStatus,
 };
 
 use crate::error::ApiError;
@@ -186,6 +187,10 @@ impl Mapped {
     }
 }
 
+/// Why an optional voucher has no e-invoice and no e-way bill.
+pub(crate) const OPTIONAL: &str = "the voucher is optional, so it is not in the books or the \
+     returns; make it regular first";
+
 fn no(reason: impl Into<String>) -> Mapped {
     Mapped(Outcome::unsupported("e-invoice", reason))
 }
@@ -197,6 +202,10 @@ fn no(reason: impl Into<String>) -> Mapped {
 /// tax and the original-invoice lookup read it), which the supplier, not the company, reports; it
 /// is refused.
 fn doc_type_of(books: &Books, v: &Voucher) -> Result<DocType, String> {
+    // The portal would hold, and carry into GSTR-1, a document the books and the returns leave out.
+    if v.status == VoucherStatus::Optional {
+        return Err(OPTIONAL.to_owned());
+    }
     let kind = books.masters.voucher_types.get(&v.type_id).map(|t| t.base);
     match kind {
         Some(BaseVoucherKind::Sales) => Ok(DocType::Invoice),
