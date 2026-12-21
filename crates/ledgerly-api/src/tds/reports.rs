@@ -26,7 +26,6 @@ use super::untaxed::{UntaxedSum, untaxed_sums};
 use super::voucher::{counts, readable_workings, stored_tcs_working};
 use crate::error::ApiError;
 use crate::facade::Api;
-use crate::security::{Action, ReportFacility};
 
 /// One deduction still to be paid, with how late it is.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
