@@ -550,7 +550,8 @@ fn voucher_out(
 }
 
 /// The voucher's flags, then its place of supply, reference, reference date and reverse-charge
-/// mark where it has them (round s79: the import reads these four back).
+/// mark where it has them (round s79: the import reads these four back), and which of the
+/// company's GSTINs it records (round s110).
 fn voucher_flags(v: &Voucher, flag: &dyn Fn(VoucherStatus) -> &'static str) -> Vec<RawNode> {
     let mut out = vec![
         node(
@@ -578,6 +579,9 @@ fn voucher_flags(v: &Voucher, flag: &dyn Fn(VoucherStatus) -> &'static str) -> V
     }
     if v.reverse_charge {
         out.push(node("GSTOVRDNISREVCHARGEAPPL", "Yes"));
+    }
+    if let Some(own) = &v.rare.gst_registration {
+        out.push(node(crate::own_gstin::OWN_GSTIN_TAG, own.as_str()));
     }
     out
 }

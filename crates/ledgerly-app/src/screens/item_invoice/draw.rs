@@ -2273,7 +2273,8 @@ impl ItemInvoiceScreen {
             self.draft.caption_kind(),
             &heads,
             place,
-            self.home_state,
+            // The State of the GSTIN chosen, in a company with several (round s110).
+            self.draft.registration.state().unwrap_or(self.home_state),
             supplier,
             &block.pack_version,
         )
@@ -2883,6 +2884,9 @@ impl ItemInvoiceScreen {
                     self.draw_tracking(ui, masters);
                     self.draw_order(ui, masters);
                     self.draw_price_level(ui, masters);
+                    self.draft
+                        .registration
+                        .row(ui, "invoice-gstin", &tr.t("gstin_choice.hint"));
                     self.draw_ecommerce(ui, masters);
                     self.draw_customer_debit(ui, masters);
                     self.draw_tax_ledgers(ui, masters);
@@ -3422,7 +3426,18 @@ impl ItemInvoiceScreen {
             return;
         }
         let masters = &books.masters;
-        let opened = match a.opened.build_voucher(masters, self.fy) {
+        let mut draft = a.opened.clone();
+        let mut base = a.typed.as_ref().unwrap_or(&a.stored).clone();
+        // An invoice saved with no GSTIN recorded is checked as one of the GSTIN chosen now, once
+        // there is one (round s110): without it no tax can be worked out to compare.
+        if draft.registration.is_missing() {
+            let Some(gstin) = self.draft.registration.chosen() else {
+                return;
+            };
+            draft.registration.choose(gstin);
+            base.rare.gst_registration = Some(gstin.clone());
+        }
+        let opened = match draft.build_voucher(masters, self.fy) {
             Ok(v) => v,
             Err(e) => {
                 a.faithful = Some(Err(e.to_string()));
@@ -3431,7 +3446,7 @@ impl ItemInvoiceScreen {
         };
         match a.checking.as_mut() {
             None => {
-                let bills = match a.opened.party_bills(masters) {
+                let bills = match draft.party_bills(masters) {
                     Ok(b) => b,
                     Err(e) => {
                         a.faithful = Some(Err(e.to_string()));
@@ -3442,7 +3457,7 @@ impl ItemInvoiceScreen {
                     worker,
                     opened,
                     bills,
-                    (a.opened.gst_enabled, a.opened.received_in),
+                    (draft.gst_enabled, draft.received_in),
                     ledgerly_api::saved_tax_picks(masters, &a.stored),
                 ));
                 crate::ui::skeleton::poll_repaint(ui.ctx());
@@ -3453,10 +3468,9 @@ impl ItemInvoiceScreen {
                     a.checking = None;
                     a.faithful = Some(match compute::to_result(reply.gst) {
                         GstResult::Computed(block) => {
-                            let base = a.typed.as_ref().unwrap_or(&a.stored);
                             let untouched =
-                                super::alter::merged(base, with_engine_lines(opened, &block));
-                            super::alter::faithful(base, &untouched)
+                                super::alter::merged(&base, with_engine_lines(opened, &block));
+                            super::alter::faithful(&base, &untouched)
                         }
                         GstResult::Unsupported(u) => Err(u.reason),
                         GstResult::Failed(m) => Err(m),
@@ -3510,7 +3524,18 @@ impl ItemInvoiceScreen {
         // with the stored invoice replaced (`extras.altering`, round s54), not counted twice.
         let altering = self.alteration.is_some();
         let date = parse_entry_date(&self.draft.date_text, self.fy).ok();
-        let want = date.map(|d| (self.draft.type_id, d)).filter(|_| !altering);
+        // With several GSTINs each has its own numbers, so none is shown before one is chosen.
+        let unknown = self.draft.registration.is_missing();
+        if unknown {
+            self.extras.forget_number();
+        }
+        let want = date.filter(|_| !altering && !unknown).map(|d| {
+            (
+                self.draft.type_id,
+                d,
+                self.draft.registration.chosen().cloned(),
+            )
+        });
         let number_busy = self.extras.drive_number(worker, want);
         self.prefill_number();
         let balance_want = self

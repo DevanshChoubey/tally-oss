@@ -92,6 +92,15 @@ pub(crate) fn merged(stored: &Voucher, built: &Voucher) -> Voucher {
     if v.rare.delivery_purpose != built.rare.delivery_purpose {
         v.rare.delivery_purpose = built.rare.delivery_purpose;
     }
+    // The GSTIN a delivery note belongs to is on the note screen too (round s110); the other
+    // screens hold none, and leave the voucher's as stored.
+    if built.rare.gst_registration.is_some()
+        && v.rare.gst_registration != built.rare.gst_registration
+    {
+        v.rare
+            .gst_registration
+            .clone_from(&built.rare.gst_registration);
+    }
     v
 }
 

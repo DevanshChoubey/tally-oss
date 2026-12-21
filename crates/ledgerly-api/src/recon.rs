@@ -18,6 +18,7 @@ use time::Month;
 
 use crate::error::ApiError;
 use crate::facade::Api;
+use ledgerly_gst::registration::registration_books;
 
 /// One row of the reconciliation: a document of the 2B file and how the books compare.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -270,8 +271,13 @@ impl Api {
             Outcome::Value(books) => books,
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
         };
+        // One registration's vouchers (round s110): the statement is of that GSTIN.
+        let view = match registration_books(books, gstin)? {
+            Outcome::Value(view) => view,
+            Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
+        };
         let data = parse_gstr2b(json)?;
-        let entries = reconcile_2b(books, gstin, &data, Paise::ZERO)?;
+        let entries = reconcile_2b(&view, gstin, &data, Paise::ZERO)?;
         let documents = portal_documents(&data);
         let mut rows = Vec::with_capacity(entries.len());
         for entry in entries {
@@ -315,7 +321,7 @@ impl Api {
             });
             rows.push(Gstr2bRow {
                 supplier_gstin: (*ctin).to_owned(),
-                supplier_name: supplier_name(books, &data, ctin),
+                supplier_name: supplier_name(&view, &data, ctin),
                 doc_number: doc.number.clone(),
                 state: entry.state,
                 level: entry.line.level,

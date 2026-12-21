@@ -23,6 +23,7 @@ mod edoc;
 mod forex;
 mod gst_facts;
 mod gst_type;
+mod gstins;
 mod gstr1_filing;
 mod msme;
 mod paid_from;
@@ -331,6 +332,13 @@ enum Cmd {
         #[command(subcommand)]
         what: vouchers::VoucherCmd,
     },
+    /// The company's GSTINs: list them, add another, and record which one the vouchers entered
+    /// before it belong to.
+    Gstin {
+        /// What to do.
+        #[command(subcommand)]
+        what: gstins::GstinCmd,
+    },
 }
 
 /// Arguments of `backup`.
@@ -615,6 +623,7 @@ fn run(cmd: &Cmd) -> anyhow::Result<ExitCode> {
         Cmd::Mcp(args) => in_span("mcp", || mcp(args)),
         Cmd::ForexAdjust(args) => forex::run_adjust(args),
         Cmd::Budget { what } => in_span("budget", || budgets::run(what)),
+        Cmd::Gstin { what } => in_span("gstin", || gstins::run(what)),
         Cmd::Msme { what } => in_span("msme", || msme::run(what)),
         Cmd::Voucher { what } => in_span("voucher", || vouchers::run(what)),
     }
@@ -939,6 +948,9 @@ fn export_gstr1(args: &Gstr1Args) -> anyhow::Result<ExitCode> {
                     eprintln!("check: {line}");
                 }
             }
+            if let Some(line) = gstins::unchecked(&api, period)? {
+                eprintln!("check: {line}");
+            }
             Ok(ExitCode::SUCCESS)
         }
         Outcome::Unsupported(u) => {
@@ -977,7 +989,11 @@ fn export_gstr3b(args: &Gstr1Args) -> anyhow::Result<ExitCode> {
         .context("the GSTR-3B working failed")?;
     match outcome {
         Outcome::Value(w) => {
-            let Gstr3bText { text, not_done } = gstr3b_text(&w);
+            let Gstr3bText { mut text, not_done } = gstr3b_text(&w);
+            if let Some(line) = gstins::unchecked(&api, period)? {
+                text.extend(["# ", line.as_str(), "\n"]);
+                eprintln!("check: {line}");
+            }
             match &args.out {
                 Some(path) => write_atomic(path, text.as_bytes())?,
                 None => print!("{text}"),
@@ -1032,7 +1048,11 @@ fn export_gstr9(args: &Gstr9Args) -> anyhow::Result<ExitCode> {
         .context("the GSTR-9 working failed")?;
     match outcome {
         Outcome::Value(w) => {
-            let text = ledgerly_api::gstr9_text(&w);
+            let mut text = ledgerly_api::gstr9_text(&w);
+            if let Some(line) = gstins::unchecked(&api, year.period()?)? {
+                text.extend(["# ", line.as_str(), "\n"]);
+                eprintln!("check: {line}");
+            }
             match &args.out {
                 Some(path) => write_atomic(path, text.as_bytes())?,
                 None => print!("{text}"),

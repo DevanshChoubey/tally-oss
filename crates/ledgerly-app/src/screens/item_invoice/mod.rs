@@ -295,6 +295,9 @@ pub enum InvoiceError {
     /// An e-commerce operator is named and the section is not.
     #[error("Choose whether the e-commerce operator collects the tax or pays the GST.")]
     EcommerceSection,
+    /// The company has several GSTINs and none is chosen.
+    #[error("Choose which GSTIN of the company the voucher belongs to.")]
+    Registration,
     /// A bill reference is wrong.
     #[error("bill reference {line}: {reason}")]
     Bill {
@@ -901,6 +904,7 @@ impl ItemInvoiceScreen {
             fy,
             draft: InvoiceDraft {
                 gst_enabled: books.company.features.gst,
+                registration: crate::screens::gstin_choice::GstinChoice::of(&books.company),
                 ..InvoiceDraft::new(type_id, kind, manual, format_entry_date(today)).in_mode(mode)
             },
             balances: BTreeMap::new(),
@@ -1643,9 +1647,10 @@ impl ItemInvoiceScreen {
         self.extras.forget_number();
         // A posted invoice changes what is still pending on the party's orders: ask again.
         self.order = order::OrderState::default();
-        // The party and the place of supply carry over, as the mock's saved state shows (a run of
+        // The party, the place of supply and the GSTIN (round s110) carry over, as the mock's saved state shows (a run of
         // invoices to one buyer); the lines, the number and the narration start empty.
         let gst_enabled = self.draft.gst_enabled;
+        let registration = self.draft.registration.clone();
         // The next note does not state that it is on a customer's invoice until the user says so,
         // and a place of supply and tax ledgers chosen for such a note are not a return's.
         if self.draft.customer_debit() {
@@ -1665,6 +1670,7 @@ impl ItemInvoiceScreen {
         )
         .in_mode(self.draft.mode);
         self.draft.gst_enabled = gst_enabled;
+        self.draft.registration = registration;
         self.draft.party = party;
         self.draft.party_text = party_text;
         self.draft.place_text = place_text;

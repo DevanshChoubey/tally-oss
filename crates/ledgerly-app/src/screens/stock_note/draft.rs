@@ -30,6 +30,7 @@ use thiserror::Error;
 
 use crate::screens::batch_line;
 use crate::screens::godown_spread::SpreadAlloc;
+use crate::screens::gstin_choice::GstinChoice;
 use crate::screens::stock_journal::{JournalRow, asks_godown, number, row_amount};
 use crate::screens::voucher_entry::{UNASSIGNED_VOUCHER_ID, parse_entry_date};
 
@@ -288,6 +289,8 @@ pub struct NoteDraft {
     /// What the goods of a delivery note move for (round s94): the row of GSTR-1 Table 13 its
     /// challan is counted in. `None` for no answer, and always for the other kinds.
     pub purpose: Option<DeliveryPurpose>,
+    /// Which of the company's GSTINs a delivery note belongs to (round s110).
+    pub registration: GstinChoice,
 }
 
 impl NoteDraft {
@@ -303,6 +306,7 @@ impl NoteDraft {
             rows: vec![NoteRow::default()],
             narration: String::new(),
             purpose: None,
+            registration: GstinChoice::default(),
         }
     }
 
@@ -417,6 +421,9 @@ impl NoteDraft {
             && self.kind == NoteKind::DeliveryNote
         {
             rare.delivery_purpose = Some(purpose);
+        }
+        if let Some(gstin) = self.registration.chosen() {
+            rare.gst_registration = Some(gstin.clone());
         }
         Ok(Voucher {
             id: UNASSIGNED_VOUCHER_ID,

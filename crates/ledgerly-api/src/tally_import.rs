@@ -456,7 +456,10 @@ impl Api {
             imported.events = in_place_of_predefined(imported.events);
         }
         match self.loaded_books()? {
-            Outcome::Value(books) => name_bill_problems(&mut imported, books),
+            Outcome::Value(books) => {
+                imported.record_own_gstins(&books.company);
+                name_bill_problems(&mut imported, books);
+            }
             Outcome::Unsupported(refusal) => return Ok(Outcome::Unsupported(refusal)),
         }
         Ok(Outcome::Value(PreparedImport {
@@ -660,7 +663,10 @@ impl Api {
             imported.events = in_place_of_predefined(imported.events);
         }
         match self.loaded_books()? {
-            Outcome::Value(books) => name_bill_problems(&mut imported, books),
+            Outcome::Value(books) => {
+                imported.record_own_gstins(&books.company);
+                name_bill_problems(&mut imported, books);
+            }
             Outcome::Unsupported(refusal) => return Ok(Outcome::Unsupported(refusal)),
         }
         Ok(Outcome::Value(PreparedImport {

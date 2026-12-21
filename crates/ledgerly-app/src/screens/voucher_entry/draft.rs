@@ -13,6 +13,7 @@ use thiserror::Error;
 use super::amount::{AmountError, eval_amount};
 use super::date::{EntryDateError, parse_entry_date};
 use super::kind::EntryKind;
+use crate::screens::gstin_choice::GstinChoice;
 
 /// The id a voucher carries until the store assigns one on commit.
 pub const UNASSIGNED_VOUCHER_ID: VoucherId = VoucherId(0);
@@ -284,6 +285,9 @@ pub struct VoucherDraft {
     /// The number the screen last prefilled in the box (Automatic (Manual Override)); a box still
     /// holding it leaves the number to the engine, so the save takes the next free one.
     pub number_prefill: Option<String>,
+    /// Which of the company's GSTINs the voucher belongs to (round s110); needed only when it
+    /// carries GST, which `shell::submit` checks when it is saved.
+    pub registration: GstinChoice,
     /// Regular, or the mark Ctrl+L (Optional) or Ctrl+Shift+T (Post-Dated) put on the voucher
     /// (round s110).
     pub status: VoucherStatus,
@@ -314,6 +318,7 @@ impl VoucherDraft {
             double_entry: false,
             number_text: String::new(),
             number_prefill: None,
+            registration: GstinChoice::default(),
             status: VoucherStatus::Regular,
         }
     }
@@ -492,6 +497,9 @@ impl VoucherDraft {
         let forex = super::forex::forex_of(masters, &rows, &lines, self.is_single_entry())?;
         let mut voucher = self.voucher_with(date, lines);
         voucher.rare.forex = forex.into();
+        if let Some(gstin) = self.registration.chosen() {
+            voucher.rare.gst_registration = Some(gstin.clone());
+        }
         Ok(Outcome::Value(voucher))
     }
 
