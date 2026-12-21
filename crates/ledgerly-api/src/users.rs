@@ -389,6 +389,8 @@ impl Api {
         password: &Password,
     ) -> Result<UserId, ApiError> {
         self.guard_kept_here("switch security control on")?;
+        // Another program on this file may have switched it on, with a password of its own.
+        self.catch_up()?;
         if self.security_enabled() {
             return Err(ApiError::Security(
                 "security control is already on for this company".to_owned(),
@@ -416,6 +418,7 @@ impl Api {
         };
         let hash =
             hash_password(password.expose()).map_err(|e| ApiError::Security(e.to_string()))?;
+        let earlier = self.store().credential(admin)?;
         self.store().set_credential(admin, &hash)?;
         let events: Vec<Event> = [
             setting("user.1.name".to_owned(), old("name").as_deref(), name),
@@ -436,7 +439,13 @@ impl Api {
         .flatten()
         .collect();
         let actor = Actor::User(admin);
-        self.commit_as(&events, &actor)?;
+        if let Err(e) = self.commit_as(&events, &actor) {
+            // Nothing was switched on here, so the password that was there stays.
+            if let Some(earlier) = earlier {
+                self.store().set_credential(admin, &earlier)?;
+            }
+            return Err(e);
+        }
         self.session.signed_in = Some(admin);
         self.set_actor(actor);
         Ok(admin)
@@ -471,6 +480,10 @@ impl Api {
     ///   inactive user.
     /// - [`ApiError::Store`] when the stored hash cannot be read.
     pub fn sign_in(&mut self, name: &str, password: &Password) -> Result<UserAccount, ApiError> {
+        // Another program on this file may have changed the users since it was read here.
+        if !self.is_shared_copy() {
+            self.catch_up()?;
+        }
         // A copy asks the computer that keeps the company, whose books may have security control
         // switched on since the copy last heard from it (it gives nothing more until a user signs
         // in); that computer refuses when there is nobody to sign in as.
@@ -561,7 +574,6 @@ impl Api {
         let id = UserId(self.session.config.max_id.max(1).saturating_add(1));
         let hash =
             hash_password(password.expose()).map_err(|e| ApiError::Security(e.to_string()))?;
-        self.store().set_credential(id, &hash)?;
         let events = vec![
             Event::SettingChanged {
                 key: format!("user.{}.name", id.0),
@@ -585,7 +597,10 @@ impl Api {
             },
         ];
         let actor = self.actor().clone();
+        // The record first: when another program made a user meanwhile, `id` is theirs, the save
+        // is refused, and their password must not be replaced.
         self.commit_as(&events, &actor)?;
+        self.store().set_credential(id, &hash)?;
         Ok(id)
     }
 
@@ -720,11 +735,10 @@ impl Api {
             after: PASSWORD_CHANGED.to_owned(),
         };
         let actor = self.actor().clone();
-        // Checked before the hash is replaced, so a refused change leaves the old password.
-        self.guard_change(std::slice::from_ref(&event), &actor)?;
-        self.store().set_credential(id, &hash)?;
+        // The record first, so a refused or failed change leaves the old password, and no password
+        // is ever replaced with nothing in the log to say so.
         self.commit_as(&[event], &actor)?;
-        Ok(())
+        Ok(self.store().set_credential(id, &hash)?)
     }
 
     pub(crate) fn known_user(&self, id: UserId) -> Result<UserAccount, ApiError> {
