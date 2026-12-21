@@ -167,6 +167,8 @@ impl Config {
 pub(crate) struct Session {
     config: Config,
     pub(crate) signed_in: Option<UserId>,
+    /// The wrong passwords sent by the computers this company is shared with.
+    pub(crate) guesses: crate::sign_in_guesses::Guesses,
 }
 
 impl Session {

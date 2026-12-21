@@ -98,6 +98,7 @@ mod search;
 pub mod security;
 pub mod shared;
 mod sheet_import;
+mod sign_in_guesses;
 mod stock_gate;
 mod stock_tracking;
 mod tally_file_import;
