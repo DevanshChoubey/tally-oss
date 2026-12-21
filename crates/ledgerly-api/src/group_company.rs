@@ -33,8 +33,9 @@ use std::path::{Path, PathBuf};
 
 use ledgerly_core::{Date, Outcome, Unsupported};
 use ledgerly_engine::upgrade::predefined_ledgers_upgrade;
+use ledgerly_model::Scenario;
 use ledgerly_reports::members::{MemberReport, Merged, consolidate_typed};
-use ledgerly_reports::{ColumnSpec, Report, ReportKind, ReportParams};
+use ledgerly_reports::{ColumnSpec, Report, ReportFilter, ReportKind, ReportParams};
 use ledgerly_store::{SqliteStore, StoreError};
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
@@ -581,6 +582,16 @@ fn member_fault(member: &GroupMember, fault: MemberFault) -> GroupRefusal {
 /// One member's own report for `params`, from its books opened for reading only, or the refusal
 /// naming it.
 fn member_report(member: &GroupMember, params: &ReportParams) -> Result<Report, GroupRefusal> {
+    if params.filter != ReportFilter::default() || matches!(params.scenario, Scenario::WithTypes(_))
+    {
+        return Err(GroupRefusal::MemberRefused {
+            member: member.name.clone(),
+            what: "group report: a selection of ledgers, groups or voucher types".to_owned(),
+            reason: "each company numbers its own ledgers, groups and voucher types, so one \
+                     selection cannot be applied to every member"
+                .to_owned(),
+        });
+    }
     let api =
         Api::open_read_only(&member.path).map_err(|error| member_fault(member, why_api(&error)))?;
     check_books(&api, member, params)?;

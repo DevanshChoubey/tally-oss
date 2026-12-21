@@ -161,7 +161,11 @@ pub fn budget_columns(
     if let Some(refused) = budgets::refused(params) {
         return Ok(refused);
     }
-    let nett = budgets::balances(books, Some(params.period.from()), params.period.to())?;
+    let from = Some(params.period.from());
+    let nett = match budgets::balances(books, &params.scenario, from, params.period.to())? {
+        Outcome::Value(b) => b,
+        Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
+    };
     let subject = of.and_then(|(group, _)| group);
     let ctx = Ctx {
         books,

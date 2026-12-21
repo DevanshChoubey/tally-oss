@@ -211,6 +211,11 @@ fn collect(
     if let Some(unsupported) = unsupported_params(params) {
         return Ok(unsupported);
     }
+    if let Some(unsupported) =
+        crate::scenario::missing_moves(books, &params.scenario, params.period.to())?
+    {
+        return Ok(unsupported);
+    }
     let from = params.period.from();
     if from < books.company.books_begin {
         return Err(ReportError::Invalid {
@@ -274,6 +279,12 @@ fn unsupported_params<T>(params: &ReportParams) -> Option<Outcome<T>> {
     }
     match &params.scenario {
         Scenario::Actual => {}
+        Scenario::WithTypes(_) => {
+            return Some(Outcome::unsupported(
+                "stock summary: a scenario naming voucher types",
+                "only the stock movements of the actual books are kept",
+            ));
+        }
         Scenario::Including(statuses) => {
             if statuses.contains(&VoucherStatus::Cancelled) {
                 return Some(Outcome::unsupported(
@@ -640,7 +651,7 @@ fn counts(books: &Books, m: &StockMove, scenario: &Scenario) -> Result<bool, Rep
         VoucherStatus::Regular | VoucherStatus::PostDated => true,
         VoucherStatus::Cancelled => false,
         VoucherStatus::Optional => match scenario {
-            Scenario::Actual => false,
+            Scenario::Actual | Scenario::WithTypes(_) => false,
             Scenario::Including(statuses) => statuses.contains(&VoucherStatus::Optional),
         },
     })

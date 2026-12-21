@@ -90,6 +90,10 @@ fn ledger(id: u64, name: &str, group: u64) -> Ledger {
 
 fn masters() -> Masters {
     let mut m = Masters::default();
+    // The postings' voucher type: a voucher counts by its type as well as its status (round s110).
+    for t in ledgerly_model::seed_voucher_types::default_voucher_types() {
+        m.voucher_types.insert(t.id, t);
+    }
     for g in [
         group(SALES_G, "Sales Accounts", None, Some(Nature::Income), true),
         group(
@@ -1148,6 +1152,10 @@ fn provisional_stock_marks_the_carried_rows_and_totals_provisional() {
 /// company is made, so the ids alone would list them first.
 fn books_with_reserved_groups_in_chart_order() -> Books {
     let mut m = Masters::default();
+    // The postings' voucher type: a voucher counts by its type as well as its status (round s110).
+    for t in ledgerly_model::seed_voucher_types::default_voucher_types() {
+        m.voucher_types.insert(t.id, t);
+    }
     let reserved = |id: u64, name: &str, kind: ReservedGroup, nature: Nature| {
         let mut g = group(id, name, None, Some(nature), true);
         g.reserved = Some(kind);

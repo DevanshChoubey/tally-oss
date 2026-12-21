@@ -192,6 +192,15 @@ fn collect<'a>(
     params: &ReportParams,
     only: Option<BaseVoucherKind>,
 ) -> Result<Collected<'a>, ReportError> {
+    if let Scenario::WithTypes(_) = &params.scenario {
+        return Ok(Collected::Unsupported(Unsupported {
+            what: "voucher list: a scenario naming voucher types".to_string(),
+            // Read 2026-12-21, as a search extract: the scenario page of the te9rel65 help.
+            reason: "a scenario adds vouchers to statements, not to the day book or a register; \
+                     use the actual scenario"
+                .to_string(),
+        }));
+    }
     let mut entries = Vec::new();
     for voucher in books.vouchers.values() {
         if !params.period.contains(voucher.date) || !passes_filter(voucher, &params.filter) {
@@ -213,7 +222,7 @@ fn collect<'a>(
         }
         if only.is_none() && is_off_books(base) {
             match &params.scenario {
-                Scenario::Actual => continue,
+                Scenario::Actual | Scenario::WithTypes(_) => continue,
                 Scenario::Including(statuses) if statuses.is_empty() => continue,
                 Scenario::Including(_) => {
                     return Ok(Collected::Unsupported(Unsupported {
@@ -252,7 +261,7 @@ fn collect<'a>(
 /// Whether the voucher's status puts it on the list (spec invariant 3).
 fn listed(voucher: &Voucher, params: &ReportParams) -> bool {
     let named = |status: VoucherStatus| match &params.scenario {
-        Scenario::Actual => false,
+        Scenario::Actual | Scenario::WithTypes(_) => false,
         Scenario::Including(statuses) => statuses.contains(&status),
     };
     match voucher.status {

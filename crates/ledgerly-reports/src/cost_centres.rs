@@ -90,7 +90,7 @@ struct Counted {
 fn check_params(params: &ReportParams, name: &str) -> Outcome<()> {
     match &params.scenario {
         Scenario::Actual => {}
-        Scenario::Including(_) => {
+        Scenario::Including(_) | Scenario::WithTypes(_) => {
             return Outcome::unsupported(
                 format!("{name} under a named scenario"),
                 "only the actual books are reported; optional vouchers are not allocated",

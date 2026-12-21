@@ -682,19 +682,12 @@ fn comparative_and_monthly_columns_are_unsupported() {
 }
 
 #[test]
-fn filters_and_exceptions_only_are_unsupported() {
-    // provenance: derived — a filtered trial balance would not balance, and exceptions have no
-    // definition for this report yet, so neither may produce a figure.
+fn voucher_type_and_item_filters_and_exceptions_only_are_unsupported() {
+    // provenance: derived — balances made of some vouchers only have no opening to start from, and
+    // exceptions have no definition for this report yet, so neither may produce a figure. A filter
+    // by ledger or group leaves rows out and is built (round s110, `s110_scenarios.rs`).
     let b = books(SignedAmount::cr(rs(100)), SignedAmount::dr(rs(100)));
     let base = params(date!(2026 - 04 - 30), Detail::Detailed);
-
-    let mut p = base.clone();
-    p.filter.ledgers = vec![LedgerId(CASH)];
-    assert!(unsupported(&b, &p).contains("filter"));
-
-    let mut p = base.clone();
-    p.filter.groups = vec![GroupId(2)];
-    assert!(unsupported(&b, &p).contains("filter"));
 
     let mut p = base.clone();
     p.filter.voucher_types = vec![VoucherTypeId(1)];
