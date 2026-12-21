@@ -274,3 +274,47 @@ fn alt_u_in_a_field_types_nothing() {
     assert!(s.customer_debit_note());
     assert_eq!(s.draft().party_text, "Sh");
 }
+
+// derived: Shree Ganesh Traders moves its registration from Maharashtra (27) to Gujarat (24) from
+// 25 November 2026. The sale opens on 21 November, before that day; dated 25 November it is a
+// supply to Gujarat, so the place that was filled in follows. One typed by the user does not.
+#[test]
+fn a_date_across_a_change_of_state_brings_the_new_place() {
+    let (_api, mut books) = sample("s110_place_dated.ledgerly");
+    let party = books
+        .masters
+        .ledgers
+        .values_mut()
+        .find(|l| l.name == "Shree Ganesh Traders")
+        .and_then(|l| l.party.as_mut())
+        .unwrap();
+    party.registration_changes = vec![ledgerly_model::party_registration::PartyRegistration {
+        from: date!(2026 - 11 - 25),
+        registration: ledgerly_model::RegistrationType::Unregistered,
+        gstin: None,
+        uin: None,
+        state: ledgerly_core::StateCode::new(24).ok(),
+        address: None,
+    }];
+    let redate = |s: &mut ItemInvoiceScreen, text: &str| {
+        for _ in 0..10 {
+            if s.focus() == Field::Date {
+                break;
+            }
+            s.step_back();
+        }
+        assert_eq!(s.focus(), Field::Date);
+        text.clone_into(&mut s.draft_mut().date_text);
+        s.submit(&books.masters);
+    };
+    let mut s = open(&books, BaseVoucherKind::Sales, InvoiceMode::Item);
+    choose_party(&mut s, &books, "Shree Ganesh Traders");
+    assert_eq!(s.draft().place_text, "27 Maharashtra");
+    redate(&mut s, "25-11-2026");
+    assert_eq!(s.draft().place_text, "24 Gujarat");
+    redate(&mut s, "24-11-2026");
+    assert_eq!(s.draft().place_text, "27 Maharashtra");
+    "29".clone_into(&mut s.draft_mut().place_text);
+    redate(&mut s, "25-11-2026");
+    assert_eq!(s.draft().place_text, "29");
+}

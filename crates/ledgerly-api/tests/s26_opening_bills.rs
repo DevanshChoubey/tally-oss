@@ -367,3 +367,39 @@ fn opening_bills_survive_reopening_the_company_file() {
     assert_eq!(the_books(&api).masters.opening_bills, before);
     assert_eq!(before[&PARTY].bills.len(), 1);
 }
+
+#[test]
+fn an_opening_bill_that_a_voucher_settles_cannot_be_taken_away() {
+    // derived: $10,000 of EXP/100 are received on 10 April. With the bill renamed, removed or made
+    // $9,000 the receipt settles nothing, or more than there is, and no report of the party's
+    // bills could be drawn. A second bill beside it changes nothing for the receipt.
+    let (_dir, mut api, usd) = books();
+    let day = date!(2026 - 03 - 01);
+    let exp = |name: &str, amount: i64| {
+        let paise = amount * 7_416;
+        bill(name, day, paise, Some(dollars(usd, amount, "74.16")))
+    };
+    ok(set(&mut api, vec![exp("EXP/100", 10_000)]));
+    ok(api.execute(Command::PostVoucher(receipt(
+        "EXP/100",
+        74_160_000,
+        dollars(usd, 10_000, "74.16"),
+    ))));
+    for changed in [
+        vec![exp("EXP/200", 10_000)],
+        Vec::new(),
+        vec![exp("EXP/100", 9_000)],
+    ] {
+        let why = refusal(set(&mut api, changed));
+        assert!(why.contains("change that voucher first"), "{why}");
+    }
+    // A name is kept without the spaces round it, as the voucher gives it.
+    ok(set(
+        &mut api,
+        vec![exp(" EXP/100 ", 10_000), exp("EXP/200", 500)],
+    ));
+    let b = the_books(&api);
+    let open = ledgerly_engine::bills::open_bills(&b, PARTY, date!(2026 - 04 - 30)).unwrap();
+    let names: Vec<&str> = open.iter().map(|o| o.name.as_str()).collect();
+    assert_eq!(names, ["EXP/200"]);
+}

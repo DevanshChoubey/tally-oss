@@ -18,7 +18,7 @@ use ledgerly_reports::columns::{
     trial_balance_columns_with_stock,
 };
 use ledgerly_reports::cost_centres::{cost_category_summary, cost_centre_breakup, ledger_breakup};
-use ledgerly_reports::ledger::ledger_vouchers;
+use ledgerly_reports::ledger::ledger_vouchers_with_stock;
 use ledgerly_reports::outstanding::outstanding;
 use ledgerly_reports::registers::{day_book, register};
 use ledgerly_reports::stock_summary::{RefusedValuation, stock_summary_by_item};
@@ -92,7 +92,9 @@ pub(crate) fn run(api: &Api, books: &Books, p: &ReportParams) -> Result<Outcome<
         }
         ReportKind::GroupSummary(group) => group_summary_columns(books, p, *group)?,
         ReportKind::GroupLedgers(group) => group_ledgers_columns(books, p, *group)?,
-        ReportKind::LedgerVouchers(ledger) => ledger_vouchers(books, p, *ledger)?,
+        ReportKind::LedgerVouchers(ledger) => {
+            ledger_vouchers_with_stock(books, p, *ledger, &mut |day| valuations_at(books, day))?
+        }
         ReportKind::DayBook => match day_book(books, p)? {
             Outcome::Value(report) if p.columns == ColumnSpec::Single => {
                 let records = api.records_about(crate::day_book_meta::row_vouchers(&report))?;

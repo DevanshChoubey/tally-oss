@@ -1399,6 +1399,12 @@ fn restore_error(e: &ApiError, tr: &Tr) -> String {
     if let ApiError::Store(StoreError::VaultRefused(_)) = e {
         return tr.t("backup.notice.vault_refused");
     }
+    if let ApiError::Store(StoreError::Io { path, source }) = e
+        && source.kind() == std::io::ErrorKind::AlreadyExists
+    {
+        let path = crate::ui::shown_path::shown_path(Path::new(path));
+        return tr.tf("backup.notice.exists", &[("path", &path)]);
+    }
     tr.tf("backup.notice.failed", &[("error", &e.to_string())])
 }
 

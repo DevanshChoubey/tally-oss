@@ -23,4 +23,34 @@ pub mod pay_heads;
 pub mod reports;
 pub mod vouchers;
 
+use ledgerly_core::Unsupported;
+use ledgerly_model::Books;
+
+use crate::command::Command;
+use crate::error::ApiError;
+use crate::facade::Api;
+
 pub use ledgerly_payroll as rules;
+
+/// What the posted payroll vouchers and salary tax payments hold against a command: a month
+/// posted twice, and a salary voucher taken away while a payment pays its tax or another payroll
+/// voucher was worked from it.
+pub(crate) fn posting_guard(
+    api: &Api,
+    cmd: &Command,
+    books: &Books,
+) -> Result<Option<Unsupported>, ApiError> {
+    if let Command::PostVoucher(v) | Command::InsertVoucher { voucher: v, .. } = cmd {
+        return vouchers::repeated_refusal(books, v);
+    }
+    if let Command::CancelVoucher(id)
+    | Command::DeleteVoucher(id)
+    | Command::DeleteVoucherKeepingNumbers(id) = cmd
+    {
+        if let Some(u) = form138::paid_tax_refusal(books, *id) {
+            return Ok(Some(u));
+        }
+        return alter::worked_from_refusal(api, books, *id);
+    }
+    Ok(None)
+}

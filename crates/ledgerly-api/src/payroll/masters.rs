@@ -177,6 +177,23 @@ impl Api {
             crate::security::ReportFacility::Payroll,
             crate::security::Action::Display,
         )?;
+        self.stored_settings()
+    }
+
+    /// The pay heads for a check made on a user's behalf that shows none of them: a voucher is
+    /// cancelled by a user who may not see payroll too, and the check still has to hold.
+    pub(super) fn pay_heads_for_checks(&self) -> Result<BTreeMap<LedgerId, PayHead>, ApiError> {
+        let mut heads = BTreeMap::new();
+        for (key, value) in self.stored_settings()? {
+            if key.starts_with(PAY_HEAD_PREFIX) {
+                let head: PayHead = parse(&key, &value)?;
+                heads.insert(head.ledger, head);
+            }
+        }
+        Ok(heads)
+    }
+
+    fn stored_settings(&self) -> Result<BTreeMap<String, String>, ApiError> {
         let mut latest: BTreeMap<String, String> = BTreeMap::new();
         for record in self.journal()?.into_owned() {
             match record.event {
@@ -397,6 +414,21 @@ impl Api {
         {
             return refuse(what, format!("a type named {} exists", ty.name.trim()));
         }
+        // Counted as something else, the days already entered would pay or not pay anew.
+        if m.attendance_types
+            .get(&ty.id)
+            .is_some_and(|old| old.kind != ty.kind)
+            && let Some((_, name, uses)) = self.type_uses(&m, ty.id)?
+            && !uses.is_empty()
+        {
+            return refuse(
+                what,
+                format!(
+                    "what {name} counts cannot change while it is in use: {}",
+                    uses.join("; ")
+                ),
+            );
+        }
         // The unit is picked from the units of work
         // (<https://help.tallysolutions.com/create-attendance-or-production-types-payroll/>).
         if ty.kind == AttendanceKind::Production
@@ -588,6 +620,40 @@ impl Api {
         Ok(Outcome::Value(()))
     }
 
+    /// Refuses changing what a pay head is while posted payroll vouchers hold it: the reports, the
+    /// year's tax and the certificates read a posted amount by its type, its statutory pay type
+    /// and its effect on net salary.
+    fn posted_meaning(&self, m: &PayrollMasters, head: &PayHead) -> Result<Outcome<()>, ApiError> {
+        if m.pay_heads.get(&head.ledger).is_none_or(|old| {
+            (old.kind, old.statutory, old.affects_net)
+                == (head.kind, head.statutory, head.affects_net)
+        }) {
+            return Ok(Outcome::Value(()));
+        }
+        let posted = match self.payroll_vouchers()? {
+            Outcome::Value(posted) => posted,
+            Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
+        };
+        let used: Vec<String> = posted
+            .iter()
+            .filter(|p| {
+                let mut lines = p.record.workings.iter().flat_map(|w| &w.lines);
+                lines.any(|l| l.pay_head == head.ledger)
+            })
+            .map(|p| p.number.clone().unwrap_or_else(|| p.voucher.0.to_string()))
+            .collect();
+        if used.is_empty() {
+            return Ok(Outcome::Value(()));
+        }
+        refuse(
+            "Pay head",
+            format!(
+                "its type, statutory pay type and effect on net salary cannot change while posted payroll vouchers hold it ({}); create another pay head",
+                used.join(", ")
+            ),
+        )
+    }
+
     /// The checks of a pay head that need the other payroll masters: the attendance, production
     /// and calendar types it is worked on exist and are of the right kind, a user-defined month
     /// has days, and a formula adds at least one other recorded pay head. `Value(())` when they
@@ -598,6 +664,9 @@ impl Api {
     pub(super) fn pay_head_references(&self, head: &PayHead) -> Result<Outcome<()>, ApiError> {
         let what = "Pay head";
         let m = self.payroll_masters()?;
+        if let Outcome::Unsupported(u) = self.posted_meaning(&m, head)? {
+            return Ok(Outcome::Unsupported(u));
+        }
         let type_is = |id: AttendanceTypeId, kinds: &[AttendanceKind]| {
             m.attendance_types
                 .get(&id)
@@ -630,6 +699,11 @@ impl Api {
                     && *days == 0
                 {
                     return refuse(what, "a month has more than zero days");
+                }
+                if let PerDayBasis::UserDefined { days } = per_day
+                    && *days > 31
+                {
+                    return refuse(what, "a month has at most 31 days");
                 }
             }
             Calculation::OnProduction { production } => {
@@ -720,6 +794,9 @@ impl Api {
             heads.push(head);
         }
         let names = self.ledger_names()?;
+        if let Some((head, why)) = heads.iter().find_map(|h| Some((h, never_posted(h)?))) {
+            return refuse(what, format!("{} {why}", ledger_name(&names, head.ledger)));
+        }
         if let Some(reason) = order_refusal(&heads, &|id| ledger_name(&names, id)) {
             return refuse(what, reason);
         }
@@ -1103,7 +1180,8 @@ pub(super) fn group_check(m: &PayrollMasters, group: &EmployeeGroup) -> Outcome<
 }
 
 /// Whether `employee`, already through `check_employee`, can be stored beside the masters `m`:
-/// its group exists and its name is unique in any case.
+/// its group exists, its name is unique in any case, and nobody employed at the same time holds
+/// its PF or ESI number.
 pub(super) fn employee_check(m: &PayrollMasters, employee: &Employee) -> Outcome<()> {
     let what = "Employee";
     if let Some(g) = employee.group
@@ -1119,6 +1197,33 @@ pub(super) fn employee_check(m: &PayrollMasters, employee: &Employee) -> Outcome
             what,
             format!("an employee named {} exists", employee.name.trim()),
         );
+    }
+    // One who left before the other joined may be the same person, employed again.
+    let together = |e: &Employee| {
+        e.resigned.is_none_or(|r| r >= employee.joined)
+            && employee.resigned.is_none_or(|r| r >= e.joined)
+    };
+    for (label, number, of) in [
+        (
+            "PF number",
+            employee.pf.pf_number.trim(),
+            (|e: &Employee| e.pf.pf_number.trim()) as fn(&Employee) -> &str,
+        ),
+        ("ESI number", employee.esi.esi_number.trim(), |e| {
+            e.esi.esi_number.trim()
+        }),
+    ] {
+        if !number.is_empty()
+            && let Some(other) = m
+                .employees
+                .values()
+                .find(|e| e.id != employee.id && together(e) && of(e).eq_ignore_ascii_case(number))
+        {
+            return Outcome::unsupported(
+                what,
+                format!("{} already has the {label} {number}", other.name),
+            );
+        }
     }
     Outcome::Value(())
 }
@@ -1170,6 +1275,31 @@ fn ledger_name(names: &BTreeMap<LedgerId, String>, id: LedgerId) -> String {
         .get(&id)
         .cloned()
         .unwrap_or_else(|| format!("ledger {}", id.0))
+}
+
+/// Why no payroll voucher would hold a pay head: its amount would be left out unseen.
+fn never_posted(head: &PayHead) -> Option<&'static str> {
+    match (head.kind, head.statutory) {
+        (PayHeadType::Gratuity, _) => Some(
+            "is a gratuity pay head: the gratuity calculation is not built, and no payroll voucher would hold it; provide for gratuity with a journal",
+        ),
+        (PayHeadType::EmployerStatutoryContributions | PayHeadType::EmployerOtherCharges, None) => {
+            Some(
+                "is the employer's and has no statutory pay type: no payroll voucher would hold it; enter it with a journal",
+            )
+        }
+        (
+            PayHeadType::Earnings
+            | PayHeadType::Reimbursements
+            | PayHeadType::Deductions
+            | PayHeadType::LoansAndAdvances
+            | PayHeadType::EmployeeStatutoryDeductions
+            | PayHeadType::EmployerStatutoryContributions
+            | PayHeadType::EmployerOtherCharges
+            | PayHeadType::NotApplicable,
+            _,
+        ) => None,
+    }
 }
 
 /// What a salary details line's pay head is worked on, if it is computed or statutory.

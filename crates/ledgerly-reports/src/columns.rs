@@ -27,6 +27,33 @@ use crate::trial_balance::{columns_note, trial_balance_rows, trial_balance_with_
 use crate::year_start::{StockOn, no_values};
 use crate::{Cell, ColumnHeader, ColumnSpec, Report, ReportError, ReportParams, ReportRow};
 
+/// The columns of `params` that end on or after the day the books begin. A year the books begin in
+/// has months before them, which hold no figure to show; a report whose every column ends before
+/// the books keeps them all, and each run says so.
+fn columns_in_books(
+    books: &Books,
+    params: &ReportParams,
+) -> Result<Vec<ColumnHeader>, ReportError> {
+    let all = expand_columns(params, FinancialYear::containing(params.period.from())?)?;
+    let begin = books.company.books_begin;
+    let held: Vec<ColumnHeader> = all
+        .iter()
+        .filter(|h| h.period.is_none_or(|p| p.to() >= begin))
+        .cloned()
+        .collect();
+    Ok(if held.is_empty() { all } else { held })
+}
+
+/// The note that columns were left out, when [`columns_in_books`] left any out of `params`.
+fn left_out_note(books: &Books, params: &ReportParams) -> Option<String> {
+    let year = FinancialYear::containing(params.period.from()).ok()?;
+    let asked = expand_columns(params, year).ok()?.len();
+    let shown = columns_in_books(books, params).ok()?.len();
+    let begin = books.company.books_begin;
+    (shown < asked)
+        .then(|| format!("Columns that end before the books begin on {begin} are left out."))
+}
+
 /// The opening and closing stock valuations of one column's period: the opening dated the day
 /// before the period starts, the closing dated its last day.
 pub type StockPair = (Outcome<Vec<StockValuation>>, Outcome<Vec<StockValuation>>);
@@ -51,9 +78,7 @@ where
             return profit_loss(books, params, &opening, &closing);
         }
         ColumnSpec::ValuationMethods => return Ok(crate::valuation_columns::not_here()),
-        ColumnSpec::Monthly | ColumnSpec::Comparative(_) => {
-            expand_columns(params, FinancialYear::containing(params.period.from())?)?
-        }
+        ColumnSpec::Monthly | ColumnSpec::Comparative(_) => columns_in_books(books, params)?,
     };
     let mut parts = Vec::with_capacity(headers.len());
     for header in &headers {
@@ -69,7 +94,10 @@ where
         let (opening, closing) = stock(period);
         parts.push(profit_loss(books, &one, &opening, &closing)?);
     }
-    merge_columns(params, headers, parts)
+    Ok(merge_columns(params, headers, parts)?.map(|mut report| {
+        report.notes.extend(left_out_note(books, params));
+        report
+    }))
 }
 
 /// Sets single-column reports side by side under `headers`, one report per header, as the
@@ -225,9 +253,7 @@ pub fn trial_balance_columns_with_stock(
     let headers = match &params.columns {
         ColumnSpec::Single => return trial_balance_with_stock(books, params, stock),
         ColumnSpec::ValuationMethods => return Ok(crate::valuation_columns::not_here()),
-        ColumnSpec::Monthly | ColumnSpec::Comparative(_) => {
-            expand_columns(params, FinancialYear::containing(params.period.from())?)?
-        }
+        ColumnSpec::Monthly | ColumnSpec::Comparative(_) => columns_in_books(books, params)?,
     };
     let mut parts = Vec::with_capacity(headers.len());
     for header in &headers {
@@ -243,6 +269,7 @@ pub fn trial_balance_columns_with_stock(
     Ok(match merge_kept_rows(params, &headers, parts)? {
         Outcome::Value(mut report) => {
             report.notes = vec![columns_note(books, &params.scenario)];
+            report.notes.extend(left_out_note(books, params));
             Outcome::Value(report)
         }
         refused @ Outcome::Unsupported(_) => refused,
@@ -376,9 +403,7 @@ where
     let headers = match &params.columns {
         ColumnSpec::Single => return balance_sheet(books, params, &stock(params.as_of)),
         ColumnSpec::ValuationMethods => return Ok(crate::valuation_columns::not_here()),
-        ColumnSpec::Monthly | ColumnSpec::Comparative(_) => {
-            expand_columns(params, FinancialYear::containing(params.period.from())?)?
-        }
+        ColumnSpec::Monthly | ColumnSpec::Comparative(_) => columns_in_books(books, params)?,
     };
     let mut runs = Vec::with_capacity(headers.len());
     for header in &headers {
@@ -444,6 +469,9 @@ pub(crate) fn merge_balance_sheets(
                     .into_iter()
                     .filter(|n| !n.starts_with("Scenario: ")),
             );
+            if params.columns != ColumnSpec::ValuationMethods {
+                notes.extend(left_out_note(books, params));
+            }
             report.notes = notes;
             Outcome::Value(report)
         }
@@ -546,9 +574,7 @@ pub fn group_ledgers_columns(
     let headers = match &params.columns {
         ColumnSpec::Single => return group_ledgers(books, params, group),
         ColumnSpec::ValuationMethods => return Ok(crate::valuation_columns::not_here()),
-        ColumnSpec::Monthly | ColumnSpec::Comparative(_) => {
-            expand_columns(params, FinancialYear::containing(params.period.from())?)?
-        }
+        ColumnSpec::Monthly | ColumnSpec::Comparative(_) => columns_in_books(books, params)?,
     };
     let mut parts = Vec::with_capacity(headers.len());
     for header in &headers {
@@ -577,6 +603,7 @@ pub fn group_ledgers_columns(
     Ok(match merge_kept_rows(params, &headers, parts)? {
         Outcome::Value(mut report) => {
             report.totals = Vec::new();
+            report.notes.extend(left_out_note(books, params));
             Outcome::Value(report)
         }
         refused @ Outcome::Unsupported(_) => refused,
@@ -602,9 +629,7 @@ pub fn group_summary_columns(
     let headers = match &params.columns {
         ColumnSpec::Single => return group_summary(books, params, group),
         ColumnSpec::ValuationMethods => return Ok(crate::valuation_columns::not_here()),
-        ColumnSpec::Monthly | ColumnSpec::Comparative(_) => {
-            expand_columns(params, FinancialYear::containing(params.period.from())?)?
-        }
+        ColumnSpec::Monthly | ColumnSpec::Comparative(_) => columns_in_books(books, params)?,
     };
     let mut parts = Vec::with_capacity(headers.len());
     for header in &headers {
@@ -635,6 +660,7 @@ pub fn group_summary_columns(
                 .filter(|n| !n.starts_with("Closing balances as of "))
                 .collect();
             notes.push("Closing balances as of each column's last day.".to_owned());
+            notes.extend(left_out_note(books, params));
             report.notes = notes;
             Outcome::Value(report)
         }

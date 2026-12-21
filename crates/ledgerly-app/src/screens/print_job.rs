@@ -391,6 +391,7 @@ impl PrintJob {
             None => None,
             Some(Done::Ready(Ok(Outcome::Value(doc)))) => {
                 self.updating = false;
+                self.form.show_marks(&doc.marks);
                 self.preview = Some(doc);
                 None
             }

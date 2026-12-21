@@ -137,7 +137,7 @@ pub struct PayWorking {
     pub to: Date,
     /// Every pay head worked, in the order of the salary details.
     pub lines: Vec<PayLine>,
-    /// Earnings (the gross).
+    /// Earnings that affect net salary (the gross). An earning that does not is only in `lines`.
     pub earnings: Paise,
     /// What the employee is paid on top of earnings (reimbursements).
     pub reimbursements: Paise,
@@ -409,6 +409,7 @@ pub fn compute_pay(input: &PayInput<'_>) -> Result<Outcome<PayWorking>, PayrollE
     let mut lines = Vec::new();
     let mut reimbursements = Paise::ZERO;
     let mut deductions = Paise::ZERO;
+    let mut not_in_net = Paise::ZERO;
     for line in &input.details.lines {
         let Some(head) = input.heads.get(&line.pay_head) else {
             return unsupported(
@@ -457,7 +458,7 @@ pub fn compute_pay(input: &PayInput<'_>) -> Result<Outcome<PayWorking>, PayrollE
                 )
             }
             Calculation::Computed { compute, revisions } => {
-                match computed(head, compute, revisions, &worked, input.to)? {
+                match computed(head, compute, revisions, &worked, input)? {
                     Outcome::Value((amount, base, w)) => (amount, Some(base), w),
                     Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
                 }
@@ -516,8 +517,17 @@ pub fn compute_pay(input: &PayInput<'_>) -> Result<Outcome<PayWorking>, PayrollE
         };
         worked.amounts.insert(head.ledger, amount);
         match head.kind {
-            PayHeadType::Earnings => worked.earnings = worked.earnings.checked_add(amount)?,
-            PayHeadType::Reimbursements => reimbursements = reimbursements.checked_add(amount)?,
+            PayHeadType::Earnings => {
+                worked.earnings = worked.earnings.checked_add(amount)?;
+                if !head.affects_net {
+                    not_in_net = not_in_net.checked_add(amount)?;
+                }
+            }
+            PayHeadType::Reimbursements => {
+                if head.affects_net {
+                    reimbursements = reimbursements.checked_add(amount)?;
+                }
+            }
             PayHeadType::Deductions
             | PayHeadType::LoansAndAdvances
             | PayHeadType::EmployeeStatutoryDeductions => {
@@ -541,8 +551,8 @@ pub fn compute_pay(input: &PayInput<'_>) -> Result<Outcome<PayWorking>, PayrollE
     if let Some(reason) = wages_added_to(input, &worked, &esi_wages, reimbursements)? {
         return unsupported(what, reason);
     }
-    let net = worked
-        .earnings
+    let earnings = worked.earnings.checked_sub(not_in_net)?;
+    let net = earnings
         .checked_add(reimbursements)?
         .checked_sub(deductions)?;
     if net.get() < 0 && input.process == Process::Salary {
@@ -552,7 +562,7 @@ pub fn compute_pay(input: &PayInput<'_>) -> Result<Outcome<PayWorking>, PayrollE
                 "{}'s deductions ({}) are more than the pay ({})",
                 e.name,
                 rupees(deductions),
-                rupees(worked.earnings.checked_add(reimbursements)?)
+                rupees(earnings.checked_add(reimbursements)?)
             ),
         );
     }
@@ -561,7 +571,7 @@ pub fn compute_pay(input: &PayInput<'_>) -> Result<Outcome<PayWorking>, PayrollE
         from: input.from,
         to: input.to,
         lines,
-        earnings: worked.earnings,
+        earnings,
         reimbursements,
         deductions,
         net,
@@ -607,13 +617,38 @@ fn computed(
     compute: &ComputeOn,
     revisions: &[crate::masters::SlabRevision],
     worked: &Worked,
-    on: Date,
+    input: &PayInput<'_>,
 ) -> Result<Outcome<(Paise, Paise, String)>, PayrollError> {
+    // As for salary details: the month's total does not say what was earned on each side.
+    let first = input.from.max(input.employee.joined);
+    let last = input
+        .employee
+        .resigned
+        .map_or(input.to, |r| r.min(input.to));
+    let in_force = |on: Date| {
+        revisions
+            .iter()
+            .filter(|r| r.from <= on)
+            .max_by_key(|r| r.from)
+            .map(|r| (r.from, &r.slabs))
+    };
+    if let Some((from, slabs)) = in_force(last)
+        && from > first
+        && in_force(first).map(|(_, s)| s) != Some(slabs)
+    {
+        return unsupported(
+            "As Computed Value",
+            format!(
+                "the slabs of a pay head (ledger {}) change on {from}, inside the month: how much was earned at each is not known. Make the change effective from the first of a month",
+                head.ledger.0
+            ),
+        );
+    }
     let base = match base_of(compute, worked)? {
         Outcome::Value(b) => b,
         Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
     };
-    let (amount, working) = match slab_for(revisions, on, base) {
+    let (amount, working) = match slab_for(revisions, last, base) {
         None => (Paise::ZERO, "no slab holds the base".to_owned()),
         Some(s) => match s.value {
             SlabValue::Percent(Rate(p)) => (
@@ -657,7 +692,7 @@ fn full_month_base(
                 ..
             } if earning => round(rupees(line.rate.unwrap_or(Paise::ZERO)), head.rounding)?,
             Calculation::Computed { compute, revisions } if earning => {
-                match computed(head, compute, revisions, &full, input.to)? {
+                match computed(head, compute, revisions, &full, input)? {
                     Outcome::Value((amount, _, _)) => amount,
                     Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
                 }

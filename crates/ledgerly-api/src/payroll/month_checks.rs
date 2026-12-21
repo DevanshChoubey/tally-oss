@@ -66,14 +66,18 @@ pub(super) fn details_for<'a>(
 /// Missing: no entry, not even 0, for an attendance type a pay head of the employee pays on;
 /// the pay would be nil beside the flat allowances paid in full. Impossible: the days with pay
 /// and the days without pay come to more than the month has. Types may overlap within each
-/// kind, so only the largest of each is counted.
+/// kind, so only the largest of each is counted. For an employee who joins or leaves inside the
+/// month: days with pay are no more than the days employed, and a pay head reduced for days
+/// without pay needs the days not employed entered as such, or it would pay them.
 pub(super) fn attendance(
     m: &PayrollMasters,
     e: &Employee,
     details: &SalaryDetails,
-    from: Date,
+    (from, to): (Date, Date),
     entered: &BTreeMap<AttendanceTypeId, Decimal>,
 ) -> Outcome<()> {
+    let last = e.resigned.map_or(to, |r| r.min(to));
+    let employed = Decimal::from((last - from.max(e.joined)).whole_days().saturating_add(1));
     let mut paid = Decimal::ZERO;
     let mut unpaid = Decimal::ZERO;
     for (id, days) in entered {
@@ -93,20 +97,47 @@ pub(super) fn attendance(
             ),
         );
     }
+    if paid > employed {
+        return Outcome::unsupported(
+            WHAT,
+            format!(
+                "{} has {paid} days with pay and was employed for {employed} days of the month; correct the attendance",
+                e.name
+            ),
+        );
+    }
     for line in &details.lines {
-        let Some(Calculation::OnAttendance { attendance: id, .. }) =
-            m.pay_heads.get(&line.pay_head).map(|h| &h.calculation)
+        let Some(
+            Calculation::OnAttendance { attendance: id, .. }
+            | Calculation::OnProduction { production: id },
+        ) = m.pay_heads.get(&line.pay_head).map(|h| &h.calculation)
         else {
             continue;
         };
         let Some(ty) = m.attendance_types.get(id) else {
             continue;
         };
-        if ty.kind == AttendanceKind::AttendanceWithPay && !entered.contains_key(id) {
+        let not_employed = month - employed;
+        if ty.kind == AttendanceKind::LeaveWithoutPay
+            && entered.get(id).copied().unwrap_or(Decimal::ZERO) < not_employed
+        {
             return Outcome::unsupported(
                 WHAT,
                 format!(
-                    "no {} is entered for {} this month; enter the days, 0 if there were none",
+                    "{} was not employed for {not_employed} days of the month, and pay reduced for {} would pay them; enter them in {}",
+                    e.name, ty.name, ty.name
+                ),
+            );
+        }
+        let needed = match ty.kind {
+            AttendanceKind::AttendanceWithPay | AttendanceKind::Production => true,
+            AttendanceKind::LeaveWithoutPay | AttendanceKind::UserDefinedCalendar => false,
+        };
+        if needed && !entered.contains_key(id) {
+            return Outcome::unsupported(
+                WHAT,
+                format!(
+                    "no {} is entered for {} this month; enter it, 0 if there was none",
                     ty.name, e.name
                 ),
             );
@@ -135,17 +166,9 @@ pub(super) fn earlier_months(
     let mut first_missing: Option<Date> = None;
     while month < from {
         let (start, end) = month_bounds(month.year(), month.month())?;
-        let is_posted = posted.iter().any(|p| {
-            p.record.process == Process::Salary
-                && p.record.from == start
-                && p.record.workings.iter().any(|w| w.employee == e.id)
-        });
-        if is_posted {
+        if posted_in(posted, e.id, start) {
             any = true;
-        } else if employed_between(e, start, end)
-            && let Some(d) = salary_details_for(e, &m.groups, &m.salary, end)
-            && !nothing_paid(m, d, e.id, &api.attendance_between(start, end)?)
-        {
+        } else if left_out(api, m, e, (start, end))? {
             first_missing = first_missing.or(Some(start));
             if any {
                 missing = missing.or(Some(start));
@@ -163,6 +186,60 @@ pub(super) fn earlier_months(
         None
     };
     Ok(())
+}
+
+/// Whether a salary for the month starting `start` is posted for the employee.
+fn posted_in(posted: &[PostedPayroll], employee: EmployeeId, start: Date) -> bool {
+    posted.iter().any(|p| {
+        p.record.process == Process::Salary
+            && p.record.from == start
+            && p.record.workings.iter().any(|w| w.employee == employee)
+    })
+}
+
+/// Whether a month without a posted salary is one the employee should have been paid for.
+fn left_out(
+    api: &Api,
+    m: &PayrollMasters,
+    e: &Employee,
+    (start, end): (Date, Date),
+) -> Result<bool, ApiError> {
+    if !employed_between(e, start, end) {
+        return Ok(false);
+    }
+    let on = e.resigned.map_or(end, |r| r.min(end));
+    let Some(d) = salary_details_for(e, &m.groups, &m.salary, on) else {
+        return Ok(false);
+    };
+    Ok(!nothing_paid(
+        m,
+        d,
+        e.id,
+        &api.attendance_between(start, end)?,
+    ))
+}
+
+/// The first month of `from` to `to` the employee was employed in with pay due and no posted
+/// salary.
+pub(super) fn first_unposted(
+    api: &Api,
+    m: &PayrollMasters,
+    posted: &[PostedPayroll],
+    e: &Employee,
+    (from, to): (Date, Date),
+) -> Result<Option<Date>, ApiError> {
+    let mut month = from;
+    while month <= to {
+        let (start, end) = month_bounds(month.year(), month.month())?;
+        if !posted_in(posted, e.id, start) && left_out(api, m, e, (start, end))? {
+            return Ok(Some(start));
+        }
+        let Some(next) = end.next_day() else {
+            break;
+        };
+        month = next;
+    }
+    Ok(None)
 }
 
 /// Whether the attendance entered for the month pays nothing on salary details without a flat

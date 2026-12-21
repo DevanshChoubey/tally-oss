@@ -21,7 +21,7 @@ use std::collections::BTreeSet;
 use std::fmt;
 
 use ledgerly_core::{EventSeq, GroupId, LedgerId, Outcome, StockGroupId};
-use ledgerly_model::{Books, MasterSnapshot, Voucher};
+use ledgerly_model::{Books, Company, MasterSnapshot, Voucher};
 use ledgerly_store::shared::Head;
 use ledgerly_store::{AuditRecord, Event, Store};
 
@@ -319,13 +319,26 @@ fn take_back(books: &mut Books, records: &[AuditRecord]) {
     }
 }
 
+/// Whether two company records differ in the keyboard preset alone, which no figure rests on. A
+/// record that cannot be read is taken to differ in more.
+fn only_keys_changed(before: &str, after: &str) -> bool {
+    let read = |text: &str| -> Option<Company> {
+        let mut company: Company = serde_json::from_str(text).ok()?;
+        company.keyboard_preset = None;
+        Some(company)
+    };
+    read(before)
+        .zip(read(after))
+        .is_some_and(|(before, after)| before == after)
+}
+
 fn is_tax_at_source(key: &str) -> bool {
     key.starts_with("tds.") || key.starts_with("tcs.")
 }
 
 /// Settings no voucher takes a figure from. Any other setting is taken to matter, so that one
 /// added later stops a save rather than passing unseen.
-const NO_FIGURES: [&str; 21] = [
+const NO_FIGURES: [&str; 24] = [
     "ai.",
     "app.version",
     "backup.",
@@ -334,13 +347,16 @@ const NO_FIGURES: [&str; 21] = [
     "cheque.",
     "credit_limit.",
     "einvoice.",
+    "gst.composition_category",
     "gst.filing",
+    "gst.pays_as_operator.",
     "gst.rule42.",
     "gstr1.",
     "gstr9.",
     "msme.",
     "party_docs.",
     "print.",
+    "rcm.",
     "rule.",
     "security.",
     "sheetmap.",
@@ -424,7 +440,7 @@ impl<'a> RestsOn<'a> {
             Event::VoucherCancelled { before } | Event::VoucherDeleted { before } => {
                 self.by_voucher(before, before)
             }
-            Event::SettingChanged { key, .. } => self.by_setting(key),
+            Event::SettingChanged { key, before, after } => self.by_setting(key, before, after),
             // A deleted master the voucher names is refused by the engine, by name; the lock date
             // is checked at every save; the rest are records about statements, returns, documents
             // and the assistant.
@@ -518,9 +534,9 @@ impl<'a> RestsOn<'a> {
         (summed_from(before) || summed_from(after)).then_some(BooksChange::OtherVoucher)
     }
 
-    fn by_setting(&self, key: &str) -> Option<BooksChange> {
+    fn by_setting(&self, key: &str, before: &str, after: &str) -> Option<BooksChange> {
         if key == ledgerly_store::commit::COMPANY_RECORD_KEY {
-            return Some(BooksChange::Company);
+            return (!only_keys_changed(before, after)).then_some(BooksChange::Company);
         }
         // Worked out and compared instead.
         if is_tax_at_source(key) || NO_FIGURES.iter().any(|quiet| key.starts_with(quiet)) {
@@ -528,6 +544,11 @@ impl<'a> RestsOn<'a> {
         }
         if key.starts_with("payroll.") {
             return carries(self.voucher, "payroll.").then_some(BooksChange::Setting);
+        }
+        // The answers of a return and the registration's cancellations: only a journal drafted from
+        // a return reads them.
+        if key.starts_with("gstr3b.") || key.starts_with("gst.cancellations.") {
+            return carries(self.voucher, "gst.").then_some(BooksChange::Setting);
         }
         if key.starts_with("gst.") {
             return self.gst.then_some(BooksChange::Setting);

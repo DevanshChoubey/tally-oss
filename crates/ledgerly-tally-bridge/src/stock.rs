@@ -63,8 +63,8 @@
 use std::str::FromStr;
 
 use ledgerly_core::{
-    BatchId, CostCategoryId, CostCentreId, Decimal, DrCr, GodownId, Gstin, Hsn, LedgerId, Paise,
-    Pan, Qty, Rate, StateCode, StockGroupId, StockItemId, TallyRef, Uin, UnitId,
+    BatchId, CostCategoryId, CostCentreId, Date, Decimal, DrCr, GodownId, Gstin, Hsn, LedgerId,
+    Paise, Pan, Qty, Rate, StateCode, StockGroupId, StockItemId, TallyRef, Uin, UnitId,
 };
 use ledgerly_model::seed_godowns::MAIN_LOCATION;
 use ledgerly_model::{
@@ -510,6 +510,19 @@ pub(crate) struct ItemPlan {
     pub(crate) reverse_charge: Option<bool>,
     /// Whether the item comes with a GST rate of its own, so a purchase of it can be priced.
     pub(crate) priced: bool,
+    /// Every taxable entry of the file's dated GST details, when some other entry of them was not
+    /// taken; `None` when all were, or there are none ([`crate::kept_here::rates`]).
+    pub(crate) gst_unread: Option<Vec<GstHistory>>,
+}
+
+/// An item's dated GST rates as a file gives them.
+struct GstRates {
+    /// The rates to take.
+    taken: Vec<GstHistory>,
+    /// As [`ItemPlan::gst_unread`].
+    unread: Option<Vec<GstHistory>>,
+    /// What was not taken.
+    dropped: Vec<String>,
 }
 
 impl ItemPlan {
@@ -623,8 +636,9 @@ pub(crate) fn stock_item(
     };
     let mut dropped = f.dropped(&ITEM_FIELDS);
     let (opening, batch_openings) = item_openings(&object, f.extra, m, &unit_symbol)?;
-    let (gst_history, mut gst_dropped) = gst_history(&object, f.extra)?;
-    dropped.append(&mut gst_dropped);
+    let rates = gst_history(&object, f.extra)?;
+    dropped.extend(rates.dropped);
+    let gst_history = rates.taken;
     let valuation = match extra_text(f.extra, "COSTINGMETHOD").map(clean).as_deref() {
         None | Some("Average Cost") => ValuationMethod::AverageCost,
         Some("FIFO") => ValuationMethod::Fifo,
@@ -674,6 +688,7 @@ pub(crate) fn stock_item(
         dropped,
         reverse_charge,
         priced,
+        gst_unread: rates.unread,
     })
 }
 
@@ -920,20 +935,27 @@ fn item_hsn(object: &str, extra: &[RawElement]) -> Result<Option<Hsn>, MapError>
 
 /// GST rate history from `GSTDETAILS.LIST`: a taxable entry takes the IGST rate of the `Any`
 /// state (the whole rate). An entry with no taxability takes its details from the stock group or
-/// company, which is not imported; it is listed.
-fn gst_history(
-    object: &str,
-    extra: &[RawElement],
-) -> Result<(Vec<GstHistory>, Vec<String>), MapError> {
+/// company, which is not imported; it is listed, as is one that is not taxable.
+///
+/// A rate runs until the next entry's date. The rates before an entry that is not imported would
+/// run on past it, 18 per cent on goods since exempt, so only the entries after the last such one are
+/// taken: before them the item has no rate, and its tax is refused, not wrong (round s110).
+fn gst_history(object: &str, extra: &[RawElement]) -> Result<GstRates, MapError> {
     let mut out: Vec<GstHistory> = Vec::new();
     let mut dropped = Vec::new();
+    let mut unread: Option<Date> = None;
+    let mut undated = false;
     for details in children(extra, "GSTDETAILS.LIST") {
         let Some(from) = extra_text(&details.children, "APPLICABLEFROM") else {
             dropped.push("GST details without an applicable-from date are not imported".to_owned());
+            undated = true;
             continue;
         };
         let effective_from = parse_from(object, from)?;
         let taxability = extra_text(&details.children, "TAXABILITY").map(clean);
+        if taxability.as_deref() != Some("Taxable") {
+            unread = unread.max(Some(effective_from));
+        }
         match taxability.as_deref() {
             None => dropped.push(format!(
                 "GST details from {effective_from} are taken from the stock group or company; \
@@ -960,7 +982,22 @@ fn gst_history(
         }
     }
     out.sort_by_key(|h| h.effective_from);
-    Ok((out, dropped))
+    let all_taxable = (undated || unread.is_some()).then(|| out.clone());
+    if let Some(unread) = unread {
+        let all = out.len();
+        out.retain(|h| h.effective_from > unread);
+        if out.len() < all {
+            dropped.push(format!(
+                "its GST rates up to {unread} are not imported either: the last of them would \
+                 seem to go on after that date. Set the item's GST details here"
+            ));
+        }
+    }
+    Ok(GstRates {
+        taken: out,
+        unread: all_taxable,
+        dropped,
+    })
 }
 
 fn igst_rate(object: &str, details: &RawElement) -> Result<Option<Rate>, MapError> {

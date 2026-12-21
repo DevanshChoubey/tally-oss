@@ -238,16 +238,22 @@ fn the_signatory_line_prints_under_the_company_name_on_invoices_and_notes() {
         "CN/0001",
         note_of(BaseVoucherKind::CreditNote, KA_BUYER, Some(29), 1, 100_000),
     );
-    assert!(!printed(&api, sale).contains(&"For Test Traders".to_owned()));
+    // derived: CGST Rules 46(q) and 53(1A)(i) ask an invoice and a note for the "signature ... of
+    // the supplier or his authorised representative", so the space prints before anything is set.
+    // Until s110's print check this test expected no space for a signature then.
+    let signed_as = |api: &Api, words: &str| {
+        for id in [sale, note] {
+            let t = printed(api, id);
+            let at = t.iter().position(|l| l == "For Test Traders").unwrap();
+            assert_eq!(t[at + 1], words);
+        }
+    };
+    signed_as(&api, "Authorised signatory");
     ok(api.set_invoice_settings(&InvoiceSettings {
-        signatory: "Authorised signatory".to_owned(),
+        signatory: "Partner".to_owned(),
         ..InvoiceSettings::default()
     }));
-    for id in [sale, note] {
-        let t = printed(&api, id);
-        let at = t.iter().position(|l| l == "For Test Traders").unwrap();
-        assert_eq!(t[at + 1], "Authorised signatory");
-    }
+    signed_as(&api, "Partner");
 }
 
 fn logo_bytes() -> Vec<u8> {
@@ -311,13 +317,33 @@ fn an_invoice_for_goods_marks_the_copies_chosen_in_the_rules_order() {
     assert_eq!(
         offered,
         vec![
-            (CopyLabel::OriginalForRecipient, false),
+            (CopyLabel::OriginalForRecipient, true),
             (CopyLabel::DuplicateForTransporter, false),
             (CopyLabel::TriplicateForSupplier, false),
         ]
     );
+    // derived: rule 48(1)(a), "the original copy being marked as ORIGINAL FOR RECIPIENT"; the sale
+    // has no IRN, so rule 48(6) does not lift it. Until s110's print check it printed unmarked.
     let plain = ok(api.print_voucher_document(id));
-    assert_eq!(marks(&plain), Vec::<String>::new());
+    assert_eq!(marks(&plain), ["ORIGINAL FOR RECIPIENT"]);
+    let none = ok(api.print_voucher_document_with(id, &asking(&[], 1)));
+    assert_eq!(marks(&none), Vec::<String>::new());
+    // Four copies with nothing chosen: the rule's three in its order and one without a mark.
+    let four = PrintSetup {
+        copies: 4,
+        ..PrintSetup::default()
+    };
+    let four = ok(api.print_voucher_document_with(id, &four));
+    assert_eq!(
+        marks(&four),
+        [
+            "ORIGINAL FOR RECIPIENT",
+            "DUPLICATE FOR TRANSPORTER",
+            "TRIPLICATE FOR SUPPLIER"
+        ]
+    );
+    assert_eq!(four.pages.len(), 4 * plain.pages.len());
+    assert_eq!(four.copies, 1);
     let asked = asking(
         &[
             CopyLabel::TriplicateForSupplier,

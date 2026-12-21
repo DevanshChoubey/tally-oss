@@ -34,6 +34,12 @@
 //!   opening bills cannot be projected, and `open_bills` returns an error instead of a list that
 //!   omits it.
 //! - **Order**: output is sorted by `(date, name)`; voucher application order is `(date, id)`.
+//! - **A settlement dated before its bill** (round s110): the references of a voucher are checked
+//!   when it is saved against every voucher whatever its date, so a receipt of 5 June can settle a
+//!   bill of 10 June. As of 7 June the bill is not there yet and the receipt is: the reference
+//!   then holds the receipt alone, on its own side, dated by it and with no due date, as an
+//!   advance would. The open bills still add up to the ledger's balance on every date. Only the
+//!   order of dates is forgiven: books whose references do not hold over all dates stay an error.
 //! - **Bills in a foreign currency** (round s26, the currency FAQ
 //!   <https://help.tallysolutions.com/tally-prime/accounting/currency-in-tallyprime-faq/>, read
 //!   2026-11-30): a bill opened with an amount in a foreign currency is that currency's bill. It
@@ -97,6 +103,8 @@ type BillKey = (LedgerId, String);
 /// Rank of an opening allocation; the lowest rank (then earliest date) dates the bill.
 const RANK_NEW: u8 = 0;
 const RANK_ADVANCE: u8 = 1;
+/// A settlement standing for a bill that is dated later.
+const RANK_EARLY: u8 = 2;
 
 #[derive(Debug, Clone, Copy)]
 struct Origin {
@@ -538,6 +546,7 @@ fn apply_settlements(
     ctx: &Ctx<'_>,
     map: &mut BTreeMap<BillKey, BillState>,
     v: &Voucher,
+    early: bool,
 ) -> Result<(), EngineError> {
     for (i, line) in v.ledger_lines.iter().enumerate() {
         if !ctx.ledgers.contains(&line.ledger) {
@@ -545,6 +554,9 @@ fn apply_settlements(
         }
         for (j, a) in line.bills.iter().enumerate() {
             match a.kind {
+                BillRefKind::Against if early => {
+                    settle_early(map, (line.ledger, v.date), a, bill_forex(v, i, j)?)?;
+                }
                 BillRefKind::Against => settle(ctx, map, line.ledger, a, bill_forex(v, i, j)?)?,
                 BillRefKind::New | BillRefKind::Advance | BillRefKind::OnAccount => {}
             }
@@ -585,9 +597,55 @@ fn apply_opening_bills(
     Ok(())
 }
 
-/// Projects every counted voucher: all origins first (so order of entry cannot matter), then
-/// all settlements in `(date, id)` order.
+/// Projects the counted vouchers. When a settlement cannot be applied only because its bill, or
+/// part of it, is dated after the horizon, each reference holds the sum of what is dated so far
+/// (see the module note).
 fn project(ctx: &Ctx<'_>, h: Horizon) -> Result<BTreeMap<BillKey, BillState>, EngineError> {
+    let strict = project_with(ctx, h, false);
+    let Err(EngineError::StoredBillReference { .. }) = &strict else {
+        return strict;
+    };
+    let whole = Horizon {
+        regular_until: None,
+        post_dated_until: Date::MAX,
+    };
+    match project_with(ctx, whole, false) {
+        Ok(_) => project_with(ctx, h, true),
+        Err(_) => strict,
+    }
+}
+
+/// Adds a settlement to its reference without asking for the bill it settles.
+fn settle_early(
+    map: &mut BTreeMap<BillKey, BillState>,
+    (ledger, date): (LedgerId, Date),
+    a: &BillAllocation,
+    fx: Option<&ForexAmount>,
+) -> Result<(), EngineError> {
+    let signed = signed_amount(a)?;
+    let st = map.entry((ledger, a.name.clone())).or_default();
+    if st.origin.is_none() {
+        st.origin = Some(Origin {
+            rank: RANK_EARLY,
+            date,
+            due: None,
+        });
+    }
+    if let Some(f) = fx.filter(|f| !f.is_adjustment()) {
+        let open = st.forex.map_or(Decimal::ZERO, |(_, open)| open);
+        st.forex = Some((f.currency, open + f.signed(a.amount.side)));
+    }
+    st.open = st.open.checked_add(signed)?;
+    Ok(())
+}
+
+/// Projects every counted voucher: all origins first (so order of entry cannot matter), then
+/// all settlements in `(date, id)` order; with `early`, each settlement by [`settle_early`].
+fn project_with(
+    ctx: &Ctx<'_>,
+    h: Horizon,
+    early: bool,
+) -> Result<BTreeMap<BillKey, BillState>, EngineError> {
     let mut counted: Vec<&Voucher> = Vec::new();
     for v in ctx.books.vouchers.values() {
         if Some(v.id) != ctx.exclude && voucher_counts(ctx.books, v, h)? {
@@ -602,9 +660,11 @@ fn project(ctx: &Ctx<'_>, h: Horizon) -> Result<BTreeMap<BillKey, BillState>, En
     }
     for v in &counted {
         // The fault is in this stored voucher, not in the one being checked: name it.
-        apply_settlements(ctx, &mut map, v).map_err(|e| EngineError::StoredBillReference {
-            voucher: voucher_label(ctx.books, v),
-            source: Box::new(e),
+        apply_settlements(ctx, &mut map, v, early).map_err(|e| {
+            EngineError::StoredBillReference {
+                voucher: voucher_label(ctx.books, v),
+                source: Box::new(e),
+            }
         })?;
     }
     Ok(map)
@@ -833,7 +893,7 @@ pub fn validate_bill_refs(v: &Voucher, books: &Books) -> Result<(), EngineError>
     };
     let mut map = project(&ctx, horizon)?;
     apply_origins(&ctx, &mut map, v)?;
-    apply_settlements(&ctx, &mut map, v)
+    apply_settlements(&ctx, &mut map, v, false)
 }
 
 /// A bill reference in the books that cannot be applied (round s110).

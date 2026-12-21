@@ -11,9 +11,12 @@
 //! the year with plus the included postings dated on or before `as_of`. In a year after the first
 //! ([`crate::year_start`], the year `params.period` starts in) an income or expense ledger starts
 //! at nil and the Profit & Loss A/c starts with the earlier years' profit or loss, so the stock
-//! that year opened with is a debit on a line of its own, `Opening stock`. Opening balances may be unbalanced
-//! (spec invariant 4); the difference is an explicit [`RowKind::Difference`] row on the short side
-//! so both columns total the same. Postings that do not balance among themselves are corrupt input
+//! that year opened with is a debit on a line of its own, `Opening stock`. In the first year that
+//! line is the opening stock of the stock items ([`crate::opening_stock`]), an opening balance on
+//! no ledger: it is the figure the Profit & Loss A/c opens with and the Balance Sheet deducts, so
+//! the difference in opening balances is the one the Balance Sheet shows. Opening balances may be
+//! unbalanced (spec invariant 4); the difference is an explicit [`RowKind::Difference`] row on the
+//! short side so both columns total the same. Postings that do not balance among themselves are corrupt input
 //! and are a [`ReportError::Invalid`], never absorbed into that row.
 //!
 //! TallyPrime keeps the predefined Profit & Loss A/c under Primary, not under a group, and carries
@@ -50,7 +53,7 @@ use crate::{
 /// Label of the explicit opening-difference row.
 const DIFFERENCE_LABEL: &str = "Difference in opening balances";
 
-/// Label of the stock items' value at the start of a later year.
+/// Label of the stock items' value at the start of the year.
 const STOCK_LABEL: &str = "Opening stock";
 
 /// Label of the profit brought forward in books without the Profit & Loss A/c ledger.
@@ -68,7 +71,7 @@ fn run(
     params: &ReportParams,
     stock: StockOn<'_>,
 ) -> Result<Outcome<Run>, ReportError> {
-    Ok(match run_rows(books, params, false, stock)? {
+    Ok(match run_rows(books, params, false, (stock, true))? {
         Outcome::Value((report, _, balances)) => Outcome::Value((report, balances)),
         Outcome::Unsupported(u) => Outcome::Unsupported(u),
     })
@@ -77,14 +80,15 @@ fn run(
 /// The trial balance with every row the books could show and, beside each row, whether the
 /// single report shows it (round s41, Auto Column): a row is left out only when its balance is
 /// nil, so a kept row that is not shown carries the cells of a nil balance (both blank). With
-/// `keep_nil` false only shown rows are built.
+/// `keep_nil` false only shown rows are built. `with_items` false leaves the first year's opening
+/// stock out ([`ledger_trial_balance`]).
 type RunRows = (Report, Vec<bool>, BTreeMap<LedgerId, Got>);
 
 fn run_rows(
     books: &Books,
     params: &ReportParams,
     keep_nil: bool,
-    stock: StockOn<'_>,
+    (stock, with_items): (StockOn<'_>, bool),
 ) -> Result<Outcome<RunRows>, ReportError> {
     if params.kind != ReportKind::TrialBalance {
         return Err(ReportError::Invalid {
@@ -109,7 +113,12 @@ fn run_rows(
         Movement::Totals(m) => m,
         Movement::Unsupported(what, reason) => return Ok(Outcome::unsupported(what, reason)),
     };
-    let start = closing_balances(books, params, &year, &movement, stock)?;
+    let items = if with_items && !year.is_later() {
+        crate::opening_stock::items(books)?
+    } else {
+        Outcome::Value(Paise::ZERO)
+    };
+    let start = closing_balances(books, params, &year, &movement, (stock, items))?;
     let (report, shown) = build_report(books, params, &start, keep_nil)?;
     Ok(Outcome::Value((report, shown, start.balances)))
 }
@@ -166,10 +175,23 @@ pub(crate) fn trial_balance_rows(
     params: &ReportParams,
     stock: StockOn<'_>,
 ) -> Result<Outcome<(Report, Vec<bool>)>, ReportError> {
-    Ok(match run_rows(books, params, true, stock)? {
+    Ok(match run_rows(books, params, true, (stock, true))? {
         Outcome::Value((report, shown, _)) => Outcome::Value((report, shown)),
         Outcome::Unsupported(u) => Outcome::Unsupported(u),
     })
+}
+
+/// [`trial_balance`] without the opening stock that the stock items have in the first year: every
+/// row has a group or a ledger behind it, or is the ledgers' own difference in opening balances.
+/// For setting the ledgers against another program's.
+///
+/// # Errors
+/// As [`trial_balance`].
+pub fn ledger_trial_balance(
+    books: &Books,
+    params: &ReportParams,
+) -> Result<Outcome<Report>, ReportError> {
+    Ok(run_rows(books, params, false, (&mut no_values, false))?.map(|(report, _, _)| report))
 }
 
 /// One ledger's closing balance, as the trial balance works it out.
@@ -379,20 +401,21 @@ struct Closing {
     balances: BTreeMap<LedgerId, Got>,
     /// The profit brought forward when the books have no Profit & Loss A/c ledger to hold it.
     loose_profit: Got,
-    /// The stock items' value at the start of a later year.
+    /// The stock items' value at the start of the year.
     stock: Got,
     /// The opening difference (spec invariant 4): the net of all opening balances on the short
     /// side, a debit when the opening credits exceed the debits.
     difference: Got,
 }
 
-/// Closing balance of every ledger, and the figures no ledger holds.
+/// Closing balance of every ledger, and the figures no ledger holds. `items` is the opening stock
+/// of the stock items in the first year.
 fn closing_balances(
     books: &Books,
     params: &ReportParams,
     year: &YearStart<'_>,
     moved: &Moved,
-    stock: StockOn<'_>,
+    (stock, items): (StockOn<'_>, Outcome<Paise>),
 ) -> Result<Closing, ReportError> {
     let mut balances: BTreeMap<LedgerId, Got> = BTreeMap::new();
     let mut opening_net = Paise::ZERO;
@@ -408,7 +431,14 @@ fn closing_balances(
     let nil = || Ok(Fig::of(Paise::ZERO));
     let (profit, stock, opening_net): (Got, Got, Got) =
         match year.carried(moved.closed, &params.scenario, stock)? {
-            None => (nil(), nil(), Ok(Fig::of(opening_net))),
+            None => match items {
+                Outcome::Value(first) => (
+                    nil(),
+                    Ok(Fig::of(first)),
+                    Ok(Fig::of(opening_net.checked_add(first)?)),
+                ),
+                Outcome::Unsupported(u) => (nil(), Err(u.clone()), Err(u)),
+            },
             Some(Outcome::Value(c)) => (
                 Ok(c.profit),
                 Ok(c.stock),
