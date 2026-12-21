@@ -13,6 +13,15 @@
 //! so both columns total the same. Postings that do not balance among themselves are corrupt input
 //! and are a [`ReportError::Invalid`], never absorbed into that row.
 //!
+//! The opening stock of the stock items is an opening balance on no ledger, so it has a row of its
+//! own, a debit before the difference (round s110): the figure the Profit & Loss A/c opens with and
+//! the Balance Sheet deducts ([`crate::opening_stock`]). The difference in opening balances is then
+//! the one the Balance Sheet shows. The closing stock is not shown: "the Trial Balance does not
+//! display the closing stock" (<https://help.tallysolutions.com/trial-balance-tally/>, read
+//! 2026-12-21); no page read says how it lists an item's opening stock, so the row is ours. Opening
+//! stock that cannot be valued leaves the row, the difference and the totals `Unsupported`, and
+//! every ledger as it is.
+//!
 //! TallyPrime keeps the predefined Profit & Loss A/c under Primary, not under a group, and carries
 //! the previous year's profit or loss as its opening balance
 //! (<https://help.tallysolutions.com/tally-prime/accounting/ledgers-and-groups-in-tallyprime/>, read
@@ -42,6 +51,9 @@ use crate::{
 /// Label of the explicit opening-difference row.
 const DIFFERENCE_LABEL: &str = "Difference in opening balances";
 
+/// Label of the opening stock of the stock items.
+const OPENING_STOCK_LABEL: &str = "Opening stock";
+
 /// Deepest group nesting the report follows. `ReportRow::depth` is a `u8`.
 const MAX_DEPTH: u8 = 200;
 
@@ -50,7 +62,7 @@ type Run = (Report, BTreeMap<LedgerId, Paise>);
 
 /// The checks and the computation behind [`trial_balance`] and [`ledger_closing`].
 fn run(books: &Books, params: &ReportParams) -> Result<Outcome<Run>, ReportError> {
-    Ok(match run_rows(books, params, false)? {
+    Ok(match run_rows(books, params, false, true)? {
         Outcome::Value((report, _, balances)) => Outcome::Value((report, balances)),
         Outcome::Unsupported(u) => Outcome::Unsupported(u),
     })
@@ -66,6 +78,7 @@ fn run_rows(
     books: &Books,
     params: &ReportParams,
     keep_nil: bool,
+    with_items: bool,
 ) -> Result<Outcome<RunRows>, ReportError> {
     if params.kind != ReportKind::TrialBalance {
         return Err(ReportError::Invalid {
@@ -90,7 +103,12 @@ fn run_rows(
         Movement::Unsupported(what, reason) => return Ok(Outcome::unsupported(what, reason)),
     };
     let (balances, opening_net) = closing_balances(books, &movement)?;
-    let (report, shown) = build_report(books, params, &balances, opening_net, keep_nil)?;
+    let items = if with_items {
+        crate::opening_stock::items(books)?
+    } else {
+        Outcome::Value(Paise::ZERO)
+    };
+    let (report, shown) = build_report(books, params, &balances, (opening_net, items), keep_nil)?;
     Ok(Outcome::Value((report, shown, balances)))
 }
 
@@ -130,10 +148,23 @@ pub(crate) fn trial_balance_rows(
     books: &Books,
     params: &ReportParams,
 ) -> Result<Outcome<(Report, Vec<bool>)>, ReportError> {
-    Ok(match run_rows(books, params, true)? {
+    Ok(match run_rows(books, params, true, true)? {
         Outcome::Value((report, shown, _)) => Outcome::Value((report, shown)),
         Outcome::Unsupported(u) => Outcome::Unsupported(u),
     })
+}
+
+/// [`trial_balance`] of the ledgers alone, without the opening stock of the stock items: every row
+/// has a group or a ledger behind it, or is the ledgers' own difference in opening balances. For
+/// setting the ledgers against another program's.
+///
+/// # Errors
+/// As [`trial_balance`].
+pub fn ledger_trial_balance(
+    books: &Books,
+    params: &ReportParams,
+) -> Result<Outcome<Report>, ReportError> {
+    Ok(run_rows(books, params, false, false)?.map(|(report, _, _)| report))
 }
 
 /// One ledger's closing balance, as the trial balance works it out.
@@ -491,11 +522,66 @@ fn check_all_placed(books: &Books, placed: &BTreeSet<LedgerId>) -> Result<(), Re
     }
 }
 
+/// Adds the items' opening stock and the difference in opening balances to `rows`, and gives the
+/// report's totals. `ledgers` is the debit and credit total of the rows so far and `opening_net`
+/// the net of the ledgers' opening balances.
+fn close_openings(
+    rows: &mut Vec<(ReportRow, bool)>,
+    (mut dr_total, mut cr_total): (Paise, Paise),
+    opening_net: Paise,
+    items: Outcome<Paise>,
+) -> Result<Vec<Cell>, ReportError> {
+    let stock_row = |cell| ReportRow {
+        key: None,
+        label: OPENING_STOCK_LABEL.to_string(),
+        depth: 0,
+        kind: RowKind::Item,
+        cells: vec![cell, Cell::Empty],
+    };
+    let items = match items {
+        Outcome::Value(items) => items,
+        Outcome::Unsupported(u) => {
+            let cell = Cell::Unsupported(u);
+            rows.push((stock_row(cell.clone()), true));
+            rows.push((difference_row(vec![cell.clone(), Cell::Empty]), true));
+            return Ok(vec![cell.clone(), cell]);
+        }
+    };
+    if !items.is_zero() {
+        dr_total = dr_total.checked_add(items)?;
+        rows.push((stock_row(Cell::Amount(SignedAmount::dr(items))), true));
+    }
+    // Spec invariant 4: an unbalanced opening is shown as an explicit line on the short side.
+    let opening_net = opening_net.checked_add(items)?;
+    if !opening_net.is_zero() {
+        let amount = opening_net.checked_abs()?;
+        let cells = if opening_net.is_negative() {
+            // Opening credits exceed debits: the difference is a debit.
+            dr_total = dr_total.checked_add(amount)?;
+            vec![Cell::Amount(SignedAmount::dr(amount)), Cell::Empty]
+        } else {
+            cr_total = cr_total.checked_add(amount)?;
+            vec![Cell::Empty, Cell::Amount(SignedAmount::cr(amount))]
+        };
+        rows.push((difference_row(cells), true));
+    }
+    if dr_total != cr_total {
+        return Err(ReportError::Invalid {
+            field: "totals".to_string(),
+            reason: "debit and credit totals differ after the opening difference".to_string(),
+        });
+    }
+    Ok(vec![
+        Cell::Amount(SignedAmount::dr(dr_total)),
+        Cell::Amount(SignedAmount::cr(cr_total)),
+    ])
+}
+
 fn build_report(
     books: &Books,
     params: &ReportParams,
     balances: &BTreeMap<LedgerId, Paise>,
-    opening_net: Paise,
+    (opening_net, items): (Paise, Outcome<Paise>),
     keep_nil: bool,
 ) -> Result<(Report, Vec<bool>), ReportError> {
     let mut builder = Builder::new(books, balances, params.detail, keep_nil);
@@ -540,25 +626,7 @@ fn build_report(
     }
     check_all_placed(books, &builder.placed_ledgers)?;
 
-    // Spec invariant 4: an unbalanced opening is shown as an explicit line on the short side.
-    if !opening_net.is_zero() {
-        let amount = opening_net.checked_abs()?;
-        let cells = if opening_net.is_negative() {
-            // Opening credits exceed debits: the difference is a debit.
-            dr_total = dr_total.checked_add(amount)?;
-            vec![Cell::Amount(SignedAmount::dr(amount)), Cell::Empty]
-        } else {
-            cr_total = cr_total.checked_add(amount)?;
-            vec![Cell::Empty, Cell::Amount(SignedAmount::cr(amount))]
-        };
-        rows.push((difference_row(cells), true));
-    }
-    if dr_total != cr_total {
-        return Err(ReportError::Invalid {
-            field: "totals".to_string(),
-            reason: "debit and credit totals differ after the opening difference".to_string(),
-        });
-    }
+    let totals = close_openings(&mut rows, (dr_total, cr_total), opening_net, items)?;
 
     let (rows, shown): (Vec<ReportRow>, Vec<bool>) = rows.into_iter().unzip();
     let report = Report {
@@ -575,10 +643,7 @@ fn build_report(
             },
         ],
         rows,
-        totals: vec![
-            Cell::Amount(SignedAmount::dr(dr_total)),
-            Cell::Amount(SignedAmount::cr(cr_total)),
-        ],
+        totals,
         notes: vec![scenario_note(books, &params.scenario, params.as_of)],
     };
     Ok((report, shown))

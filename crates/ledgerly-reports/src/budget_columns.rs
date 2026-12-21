@@ -238,6 +238,18 @@ impl Ctx<'_> {
     /// The row with its three cells. `subject` is the group a Group Summary is of: its net balance
     /// row stands for that group.
     fn row(&self, row: &ReportRow, subject: Option<GroupId>) -> Result<ReportRow, ReportError> {
+        // A balance the report itself could not work out (opening stock that cannot be valued, in
+        // the opening stock and difference rows) is the row's Actuals, with its reason.
+        if let Some(refused) = row.cells.iter().find(|c| matches!(c, Cell::Unsupported(_))) {
+            let mut cells = unexplained(Paise::ZERO)?;
+            if let Some(actual) = cells.get_mut(1) {
+                *actual = refused.clone();
+            }
+            return Ok(ReportRow {
+                cells,
+                ..row.clone()
+            });
+        }
         let closing = closing_of(row)?;
         let target = match &row.key {
             Some(DrillKey::Group(group)) => Target::Group(*group),

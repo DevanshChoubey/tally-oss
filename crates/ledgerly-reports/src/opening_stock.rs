@@ -1,4 +1,5 @@
-//! The opening stock of the stock items, as the Balance Sheet and the Funds Flow take it (round
+//! The opening stock of the stock items, as the Trial Balance, the Balance Sheet and the Funds
+//! Flow take it (round
 //! s110).
 //!
 //! The opening quantity and rate of a stock item is stock on hand when the books begin, entered on
