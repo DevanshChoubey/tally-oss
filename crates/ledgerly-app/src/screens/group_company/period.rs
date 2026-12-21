@@ -112,6 +112,7 @@ impl PeriodEdit {
     pub(super) fn draw(&mut self, ui: &mut egui::Ui) -> Option<Edit> {
         let t = tokens(ui);
         let mut asked = None;
+        let mut wanted = None;
         card(ui, |ui| {
             ui.label(
                 RichText::new(lit("Period (DD-MM-YYYY)"))
@@ -134,13 +135,8 @@ impl PeriodEdit {
                         .id(Id::unique("group_period_to"))
                         .desired_width(110.0),
                 );
-                if self.focus_pending {
-                    if self.on_to {
-                        to.request_focus();
-                    } else {
-                        from.request_focus();
-                    }
-                    self.focus_pending = false;
+                if std::mem::take(&mut self.focus_pending) {
+                    wanted = Some(if self.on_to { to } else { from });
                 }
             });
             ui.horizontal(|ui| {
@@ -152,6 +148,11 @@ impl PeriodEdit {
                 }
             });
         });
+        // egui also acts on the Tab press by itself: the widget drawn after the field that had the
+        // keyboard takes it. After the To field that is Apply, so the keyboard is given last.
+        if let Some(field) = wanted {
+            field.request_focus();
+        }
         asked
     }
 }
