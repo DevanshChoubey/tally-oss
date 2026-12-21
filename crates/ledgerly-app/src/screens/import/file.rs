@@ -122,6 +122,11 @@ impl FileImport {
         });
     }
 
+    /// Whether the finished import left vouchers out as look-alikes, so there are some to bring in.
+    pub(super) fn has_repeats(&self) -> bool {
+        matches!(&self.state, FileImportState::Imported(s) if !s.repeats.is_empty())
+    }
+
     /// Brings in the vouchers the finished import left out as look-alikes, and adds what happened
     /// to its result.
     pub(super) fn bring_in_repeats(&mut self, worker: Option<&ApiWorker>) {

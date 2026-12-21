@@ -84,6 +84,14 @@ pub(crate) fn progress_line(watch: &ImportWatch) -> Option<String> {
     })
 }
 
+/// The key of the button that brings the look-alikes in, on both import screens.
+pub(crate) const BRING_IN_KEY: &str = "Alt+B";
+
+/// Whether [`BRING_IN_KEY`] was pressed; the press is taken.
+pub(crate) fn bring_in_pressed(ui: &egui::Ui) -> bool {
+    ui.input_mut(|i| i.consume_key(egui::Modifiers::ALT, egui::Key::B))
+}
+
 /// Under a list of vouchers left out as look-alikes: what that means, and the button that brings
 /// them in; `true` when it was pressed.
 pub(crate) fn draw_bring_in(ui: &mut egui::Ui) -> bool {
@@ -98,7 +106,7 @@ pub(crate) fn draw_bring_in(ui: &mut egui::Ui) -> bool {
     ui.add_space(6.0);
     let words = crate::i18n::t("import.bring_in");
     let kind = crate::ui::button::ButtonKind::Secondary;
-    crate::ui::button::button_icon(ui, None, &words, None, kind).clicked()
+    crate::ui::button::button_icon(ui, None, &words, Some(BRING_IN_KEY), kind).clicked()
 }
 
 #[cfg(test)]

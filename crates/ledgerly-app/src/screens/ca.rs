@@ -1088,6 +1088,15 @@ impl SheetImportScreen {
         }));
     }
 
+    /// Whether the finished import left vouchers out as look-alikes and none is on its way in.
+    fn has_repeats(&self) -> bool {
+        self.job.is_none()
+            && self
+                .imported
+                .as_ref()
+                .is_some_and(|d| !d.repeats.is_empty())
+    }
+
     /// Brings in the vouchers the finished import left out as look-alikes, and adds what happened
     /// to its result.
     fn bring_in_repeats(&mut self, ctx: &AppCtx) {
@@ -1565,6 +1574,7 @@ enum SheetKey {
     Job(SheetJob),
     AskDelete,
     SaveFor,
+    BringIn,
     Answer(bool),
 }
 
@@ -1590,15 +1600,20 @@ impl Screen for SheetImportScreen {
                 KeyHint::new("Esc", tr.lit("No")),
             ];
         }
-        vec![
+        let mut hints = vec![
             KeyHint::new("", tr.lit("Import from a spreadsheet")),
             KeyHint::new("Enter", tr.lit("Import")),
             KeyHint::new("Alt+P", tr.lit("Preview")),
             KeyHint::new("Ctrl+S", tr.lit("Save template")),
             KeyHint::new("Alt+S", tr.lit("Save for")),
             KeyHint::new("Alt+D", tr.lit("Delete template")),
-            KeyHint::new("Esc", tr.lit("Back")),
-        ]
+        ];
+        if self.has_repeats() {
+            let key = crate::screens::kept_import::BRING_IN_KEY;
+            hints.push(KeyHint::new(key, tr.t("import.bring_in_key")));
+        }
+        hints.push(KeyHint::new("Esc", tr.lit("Back")));
+        hints
     }
 
     #[allow(
@@ -1615,6 +1630,7 @@ impl Screen for SheetImportScreen {
             crate::ui::skeleton::poll_repaint(ui.ctx());
         }
         let asking = self.confirm_delete.is_some();
+        let has_repeats = self.has_repeats();
         let keyed = ui.input_mut(|i| {
             if asking {
                 // While the question is up, only its answers count; Esc stays on this screen.
@@ -1631,6 +1647,8 @@ impl Screen for SheetImportScreen {
                 Some(SheetKey::Job(SheetJob::Save))
             } else if i.consume_key(Modifiers::ALT, Key::D) {
                 Some(SheetKey::AskDelete)
+            } else if has_repeats && i.consume_key(Modifiers::ALT, Key::B) {
+                Some(SheetKey::BringIn)
             } else if i.consume_key(Modifiers::ALT, Key::S) {
                 Some(SheetKey::SaveFor)
             } else if i.consume_key(Modifiers::NONE, Key::Enter) {
@@ -1702,7 +1720,7 @@ impl Screen for SheetImportScreen {
         if self.confirm_delete.is_some() {
             self.scroll_to_question = false;
         }
-        if bring_in {
+        if bring_in || matches!(keyed, Some(SheetKey::BringIn)) {
             self.bring_in_repeats(ctx);
         }
         match keyed {
@@ -1710,7 +1728,7 @@ impl Screen for SheetImportScreen {
             Some(SheetKey::AskDelete) => self.ask_delete(),
             Some(SheetKey::SaveFor) => self.save_for = self.save_for.toggled(),
             Some(SheetKey::Job(job)) => clicked = clicked.or(Some(job)),
-            None => {}
+            Some(SheetKey::BringIn) | None => {}
         }
         match answered {
             Some(true) => self.delete(ctx),
