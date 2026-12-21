@@ -770,6 +770,11 @@ fn voucher_steps(
             if voucher.rare.ecommerce.is_none() && existing.rare.ecommerce.is_some() {
                 voucher.rare.ecommerce = existing.rare.ecommerce;
             }
+            // Nor is it said that a debit note was raised on a customer (round s105): kept while
+            // the voucher is still of the type it was stated on.
+            if existing.rare.customer_debit_note && voucher.type_id == existing.type_id {
+                voucher.rare.customer_debit_note = true;
+            }
             (Staged::AlterVoucher(voucher), Applied::Altered)
         }
         None => (Staged::PostVoucher(voucher), Applied::Created),

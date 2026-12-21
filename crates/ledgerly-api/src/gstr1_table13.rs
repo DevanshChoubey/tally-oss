@@ -15,8 +15,9 @@
 //!   one row are mixed with those of notes of another row, or of notes with no purpose, no source
 //!   read says how the first and last number of the row are given, so that row is not counted
 //!   and its notes are named;
-//! * a debit note voucher is the purchase-side document here (the party is the supplier), so it
-//!   is not a debit note issued to a customer (row 4), and none is counted.
+//! * a debit note voucher stated to be raised on a customer is row 4 (counted by
+//!   `ledgerly_gst::gstr1`); any other is the purchase-side document (the party is the supplier),
+//!   and is not counted.
 //!
 //! Each kind found in the period is named in one sentence. Nothing is guessed.
 
