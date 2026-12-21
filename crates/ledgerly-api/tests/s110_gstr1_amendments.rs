@@ -473,3 +473,50 @@ fn a_record_is_made_oldest_first_and_withdrawn_newest_first() {
     ok(api.withdraw_gstr1_filed(&gstin, october()));
     assert_eq!(api.gstr1_filed(&gstin).unwrap().len(), 0);
 }
+
+#[test]
+fn a_filed_invoice_is_not_moved_to_another_period_but_a_consumer_sale_is() {
+    // derived: S/1, 10,000.00 + IGST 1,800.00, is in October's GSTR-1. Dated 2 November it would be
+    // in November's too, and its 1,800.00 declared twice. Within October its date can be amended. S/2, to a
+    // consumer, is only part of October's Table 7: 1,000.00 there goes to nil in Table 10.
+    let (_dir, mut api) = file();
+    post(&mut api, sale(1, "S/1", MH_BUYER, 27, 1_000_000));
+    post(&mut api, sale(2, "S/2", WALK_IN, 27, 100_000));
+    let _ = record(&mut api, october(), date!(2026 - 11 - 10), None);
+    let dated = |mut v: Voucher, on: Date| {
+        v.date = on;
+        v
+    };
+    let moved = dated(
+        sale(1, "S/1", MH_BUYER, 27, 1_000_000),
+        date!(2026 - 11 - 02),
+    );
+    let moved = taxed(&api, moved);
+    let why = refusal(api.execute(Command::AlterVoucher(moved)).unwrap());
+    assert!(why.contains("a second time"), "{why}");
+    alter(
+        &mut api,
+        dated(
+            sale(1, "S/1", MH_BUYER, 27, 1_000_000),
+            date!(2026 - 10 - 06),
+        ),
+    );
+    alter(
+        &mut api,
+        dated(sale(2, "S/2", WALK_IN, 27, 100_000), date!(2026 - 11 - 02)),
+    );
+    let t = november_tables(&api);
+    assert!(t.issues.is_empty(), "{:?}", t.issues);
+    assert_eq!(t.amendments.documents.len(), 1);
+    assert_eq!(
+        t.amendments.documents[0].amended.date,
+        date!(2026 - 10 - 06)
+    );
+    assert_eq!(t.amendments.rows.len(), 1);
+    assert_eq!(t.amendments.rows[0].amended[0].amounts, Amounts::default());
+    assert!(
+        t.notes.iter().any(|n| n.contains("GSTR-3B")),
+        "{:?}",
+        t.notes
+    );
+}
