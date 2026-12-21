@@ -4,7 +4,7 @@
 //! Which registration a voucher belongs to is answered by
 //! [`ledgerly_model::voucher_registration::registration_for`] and nowhere else.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use ledgerly_core::{Date, Gstin, Outcome, Unsupported, VoucherId};
 use ledgerly_engine::registration::record_registration;
@@ -244,6 +244,14 @@ fn unrecorded(books: &Books, from: Date, to: Date) -> Result<Vec<VoucherId>, Gst
     Ok(out)
 }
 
+/// What the portals hold of the saved vouchers, read once for many.
+struct OnPortals {
+    /// The vouchers an e-invoice or e-way bill was recorded for at any time.
+    documents: BTreeSet<VoucherId>,
+    /// The documents of the GSTR-1 returns recorded as filed, with the GSTIN that filed each.
+    filed: BTreeMap<VoucherId, Gstin>,
+}
+
 impl Api {
     /// Adds a GST registration to the company, as one audited change ([`Api::alter_company`]).
     /// The State is the GSTIN's own. `Unsupported` when the company has GST off, holds the GSTIN
@@ -381,7 +389,8 @@ impl Api {
     /// records none, cancelled ones included, as one audited change; gives how many. This is the
     /// user's statement that they belong to it: a voucher that records another is left as it is.
     /// All or nothing: a voucher in the locked period stops it, and `Unsupported` names one dated
-    /// before the GSTIN took effect while another was in force, one whose IRN or e-way bill was
+    /// before the GSTIN took effect while another was in force, one filed in another GSTIN's
+    /// GSTR-1, one whose IRN or e-way bill was
     /// given under the company's first GSTIN, and those whose tax is what another GSTIN's State
     /// gives and this one's does not: a document's GSTIN is not changed later.
     /// [`Api::vouchers_taxed_otherwise`] names those recorded whose tax is no GSTIN's.
@@ -403,12 +412,12 @@ impl Api {
             Outcome::Value(books) => books,
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
         };
-        let documents = self.vouchers_with_documents()?;
+        let held = self.on_portals()?;
         let pack = bundled_pack()?;
         let (mut events, mut anothers) = (Vec::new(), Vec::new());
         for id in unrecorded(books, from, to)? {
             if let Some(v) = books.vouchers.get(&id) {
-                if let Some(reason) = self.recording_refusal(books, v, gstin, &documents)? {
+                if let Some(reason) = self.recording_refusal(books, v, gstin, &held)? {
                     return Ok(Outcome::unsupported(RECORDING, reason));
                 }
                 anothers.extend(fits_another(books, v, gstin, &pack)?);
@@ -427,14 +436,13 @@ impl Api {
         Ok(Outcome::Value(count))
     }
 
-    /// Why the saved voucher `v` cannot be recorded as `gstin`'s. `documents` are the vouchers with
-    /// an e-invoice or e-way bill record.
+    /// Why the saved voucher `v` cannot be recorded as `gstin`'s. `held` is what the portals hold.
     fn recording_refusal(
         &self,
         books: &Books,
         v: &Voucher,
         gstin: &Gstin,
-        documents: &BTreeSet<VoucherId>,
+        held: &OnPortals,
     ) -> Result<Option<String>, ApiError> {
         let company = &books.company;
         let own = company.registrations.iter().find(|r| r.gstin == *gstin);
@@ -446,22 +454,37 @@ impl Api {
                 voucher_name(v)
             )));
         }
-        if documents.contains(&v.id) {
+        if let Some(filed_by) = held.filed.get(&v.id).filter(|by| *by != gstin) {
+            return Ok(Some(format!(
+                "{} was filed in GSTR-1 of {filed_by}, and the return of {gstin} would report it a \
+                 second time; record it under {filed_by}",
+                voucher_name(v)
+            )));
+        }
+        if held.documents.contains(&v.id) {
             self.document_of_the_first(books, v, gstin)
         } else {
             Ok(None)
         }
     }
 
-    /// The vouchers an e-invoice or e-way bill was recorded for at any time.
-    fn vouchers_with_documents(&self) -> Result<BTreeSet<VoucherId>, ApiError> {
-        let mut out = BTreeSet::new();
+    fn on_portals(&self) -> Result<OnPortals, ApiError> {
+        let mut documents = BTreeSet::new();
         for record in self.journal()?.iter() {
             if let Event::EDocRecorded(event) = &record.event {
-                out.insert(event.voucher());
+                documents.insert(event.voucher());
             }
         }
-        Ok(out)
+        let mut filed = BTreeMap::new();
+        for f in self.all_gstr1_filed()? {
+            filed.extend(
+                f.tables
+                    .documents
+                    .iter()
+                    .map(|d| (d.voucher, f.gstin.clone())),
+            );
+        }
+        Ok(OnPortals { documents, filed })
     }
 
     /// Why `v` cannot be `gstin`'s: its IRN or e-way bill is active, and both are made only for the

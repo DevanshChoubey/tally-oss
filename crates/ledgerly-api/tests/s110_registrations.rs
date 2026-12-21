@@ -565,3 +565,21 @@ fn a_change_to_composition_reads_the_filing_frequency_of_its_own_gstin() {
     ok(api.mark_gstr3b_filed(&ka(), march, date!(2027 - 04 - 20)));
     ok(api.record_registration_change(&ka(), date!(2027 - 04 - 01), true));
 }
+
+// derived: the October GSTR-1 of the one GSTIN holds the sale of 5 October (s.37(1)), so it is
+// that GSTIN's. A second GSTIN of the same State gives the same tax, and its return would report
+// the sale again.
+#[test]
+fn a_sale_filed_by_one_gstin_is_not_recorded_under_another() {
+    let (_dir, mut api) = s23_fixture::company_file();
+    post(&mut api, sale(1, None, 1_000_000));
+    api.set_clock(Clock::Fixed(datetime!(2026-11-10 12:00 UTC)));
+    ok(api.record_gstr1_filed(&ka(), october(), date!(2026 - 11 - 10), None));
+    let second = gstin_of("29ABCDE1234F2Z");
+    ok(api.add_gst_registration(&second, date!(2026 - 04 - 01), false));
+    let (from, to) = (date!(2026 - 04 - 01), date!(2026 - 10 - 31));
+    let reason = refusal(api.record_registration_between(&second, from, to));
+    assert!(reason.contains("filed in GSTR-1 of"), "{reason}");
+    assert!(reason.contains(ka().as_str()), "{reason}");
+    assert_eq!(ok(api.record_registration_between(&ka(), from, to)), 1);
+}
