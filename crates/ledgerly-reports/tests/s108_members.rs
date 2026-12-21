@@ -256,11 +256,12 @@ fn trial_balance_columns_hold_each_members_own_cells_then_the_total() {
 }
 
 #[test]
-fn a_ledger_one_member_owes_and_the_other_is_owed_nets_to_the_sum_and_moves_the_totals() {
-    // derived: Alpha has Loan Dr 100.00 and Beta Loan Cr 100.00 (balances between members are not
-    // removed, but one name nets): 100.00 - 100.00 = nil, blank on both sides. Alpha's totals are
-    // Dr 800.00 / Cr 800.00 and Beta's Dr 600.00 / Cr 600.00; the sum of the totals is 1,400.00
-    // each side, and the row nil on both sides takes 100.00 off each, so 1,300.00 each.
+fn a_ledger_one_member_owes_and_the_other_is_owed_keeps_both_sides_and_the_totals() {
+    // derived: the group's report is the sum of the members' own reports, and balances between
+    // members are not removed (`BETWEEN_NOTE`: "what one member owes another shows in both").
+    // Alpha has Loan Dr 100.00 and Beta Loan Cr 100.00, so Loan shows Dr 100.00 and Cr 100.00.
+    // Debits: Loan 100.00 + Cash 700.00 + 600.00 = 1,400.00; credits: Loan 100.00 + Capital 800.00 +
+    // 500.00 = 1,400.00; the members' own totals add to the same: 800.00 + 600.00 a side.
     let first = member(
         "Alpha",
         TB,
@@ -289,8 +290,98 @@ fn a_ledger_one_member_owes_and_the_other_is_owed_nets_to_the_sum_and_moves_the_
         )
         .unwrap(),
     );
-    assert_eq!(cells_of(&report, "Loan"), [Cell::Empty, Cell::Empty]);
-    assert_eq!(report.totals, vec![dr(130_000), cr(130_000)]);
+    assert_eq!(cells_of(&report, "Loan"), [dr(10_000), cr(10_000)]);
+    assert_eq!(report.totals, vec![dr(140_000), cr(140_000)]);
+}
+
+/// Current Assets holding Cash and Bank, then Capital, in rupees given as paise: `cells` are those
+/// of Current Assets, Cash and Bank, and `capital` and `total` the capital and each side's total.
+fn two_sided(name: &str, cells: [Vec<Cell>; 3], capital: i64, total: i64) -> MemberReport {
+    let [assets, cash, bank] = cells;
+    let owned = || vec![Cell::Empty, cr(capital)];
+    member(
+        name,
+        TB,
+        vec![
+            line("Current Assets", 0, RowKind::Group, assets),
+            line("Cash", 1, RowKind::Ledger, cash),
+            line("Bank", 1, RowKind::Ledger, bank),
+            line("Capital Account", 0, RowKind::Group, owned()),
+            line("Capital", 1, RowKind::Ledger, owned()),
+        ],
+        vec![dr(total), cr(total)],
+    )
+}
+
+/// Alpha: Cash Dr 1,000.00 and an overdrawn Bank Cr 200.00 under Current Assets, Capital Cr 800.00.
+fn overdrawn_alpha() -> MemberReport {
+    two_sided(
+        "Alpha",
+        [
+            vec![dr(100_000), cr(20_000)],
+            vec![dr(100_000), Cell::Empty],
+            vec![Cell::Empty, cr(20_000)],
+        ],
+        80_000,
+        100_000,
+    )
+}
+
+#[test]
+fn one_member_and_an_empty_one_give_the_first_members_trial_balance() {
+    // derived: Beta has no row and nil totals, so every row and total is Alpha's own: Current Assets
+    // Dr 1,000.00 and Cr 200.00 (not Dr 800.00), and 1,000.00 a side (Cr 200.00 + 800.00).
+    let alpha = overdrawn_alpha();
+    let beta = member("Beta", TB, Vec::new(), vec![dr(0), cr(0)]);
+    let report = value(
+        consolidate(
+            &params(ReportKind::TrialBalance),
+            &[alpha.clone(), beta],
+            MemberLayout::Total,
+        )
+        .unwrap(),
+    );
+    assert_eq!(report.rows, alpha.report.rows);
+    assert_eq!(report.totals, alpha.report.totals);
+    assert_eq!(
+        cells_of(&report, "Current Assets"),
+        [dr(100_000), cr(20_000)]
+    );
+}
+
+#[test]
+fn a_group_with_ledgers_on_both_sides_keeps_the_sum_of_each_side() {
+    // derived: Beta has Cash Dr 200.00 and Bank Dr 300.00 (Current Assets Dr 500.00), Capital Cr
+    // 500.00. Group, side by side: Cash Dr 1,000.00 + 200.00 = 1,200.00; Bank Dr 300.00 and Cr
+    // 200.00; Current Assets Dr 1,000.00 + 500.00 = 1,500.00 and Cr 200.00, which is its ledgers' Dr
+    // 1,200.00 + 300.00 and Cr 200.00; Capital Cr 1,300.00. Debits 1,500.00 = credits 200.00 +
+    // 1,300.00 = the members' totals 1,000.00 + 500.00.
+    let beta = two_sided(
+        "Beta",
+        [
+            vec![dr(50_000), Cell::Empty],
+            vec![dr(20_000), Cell::Empty],
+            vec![dr(30_000), Cell::Empty],
+        ],
+        50_000,
+        50_000,
+    );
+    let report = value(
+        consolidate(
+            &params(ReportKind::TrialBalance),
+            &[overdrawn_alpha(), beta],
+            MemberLayout::Total,
+        )
+        .unwrap(),
+    );
+    assert_eq!(
+        cells_of(&report, "Current Assets"),
+        [dr(150_000), cr(20_000)]
+    );
+    assert_eq!(cells_of(&report, "Cash"), [dr(120_000), Cell::Empty]);
+    assert_eq!(cells_of(&report, "Bank"), [dr(30_000), cr(20_000)]);
+    assert_eq!(cells_of(&report, "Capital"), [Cell::Empty, cr(130_000)]);
+    assert_eq!(report.totals, vec![dr(150_000), cr(150_000)]);
 }
 
 fn sheet_member(

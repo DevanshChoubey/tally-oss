@@ -23,9 +23,14 @@
 //! - two rows with one place in one member, a row with no row above it to belong to, a column
 //!   layout that differs between members, or a cell that cannot be added refuse the report and
 //!   name the member;
-//! - a row that takes its side from its sign (the Trial Balance, and the Balance Sheet's Profit &
-//!   Loss A/c and difference rows) takes it from the sum; a Balance Sheet row that stands on a
-//!   side because of its group stays on that side;
+//! - the Trial Balance is added side by side: a row's debit is the sum of the members' debits and
+//!   its credit the sum of their credits, and so are the totals, so nothing is set off. A group
+//!   with ledgers on both sides keeps both totals, as in a member's own report, and a ledger that
+//!   is a debit in one member and a credit in another shows both (netting it would remove a
+//!   balance between the members, which [`BETWEEN_NOTE`] says is not done);
+//! - a Balance Sheet row that takes its side from its sign (the Profit & Loss A/c and difference
+//!   rows) takes it from the sum; a row that stands on a side because of its group stays on that
+//!   side;
 //! - the Profit & Loss A/c words its balancing rows by sign ("Gross profit c/o" or "Gross loss
 //!   c/o"); the group's rows are worded by the sum, and in the columns of the members the row
 //!   reads each wording once. Its two totals are not the sum of the members' totals when one
@@ -243,7 +248,8 @@ fn shape_of(kind: &ReportKind) -> Option<Shape> {
 /// the Trial Balance, the Balance Sheet or the Profit & Loss A/c).
 ///
 /// Each row is the sum of the members' rows in the same place (see the module notes). The totals
-/// are the sums of the members' totals. The Profit & Loss A/c's "Trading total" and "Profit and
+/// are the sums of the members' totals; in the Balance Sheet, less what a row standing on
+/// different sides in two members sets off, which comes off both sides alike. The Profit & Loss A/c's "Trading total" and "Profit and
 /// loss total" are each side's sum once the balancing figure is on it, so with one member in
 /// profit and another in loss they are worked from the members' own totals and profits: the sum
 /// of the members' sides, plus the balancing figure of the group's profit or loss, less the
@@ -432,9 +438,9 @@ fn build(
 struct Sums {
     /// The cells of each place, in the order of the places.
     cells: Vec<Vec<Cell>>,
-    /// For each column, what the sum of the members' totals is to be moved by: a row that takes
-    /// its side from its sign is on the side each member gives it in that member's total, and on
-    /// the side its sum says in the group's.
+    /// For each column, what the sum of the members' totals is to be moved by: a Balance Sheet row
+    /// that takes its side from its sign is on the side each member gives it in that member's
+    /// total, and on the side its sum says in the group's. Nil for the other reports.
     shift: Vec<Paise>,
 }
 
@@ -462,7 +468,7 @@ fn sum_rows(
             }
         }
         let merged = sum_row(shape, profit, &spot.canon, &cells)?;
-        if spot.depth == 0 && shape.width() == 2 {
+        if spot.depth == 0 && shape == Shape::BalanceSheet {
             let moved = row_shift(&cells, &merged, shape.width())?;
             for (slot, delta) in sums.shift.iter_mut().zip(moved) {
                 *slot = slot.checked_add(delta)?;
@@ -684,15 +690,19 @@ impl Sum {
     }
 
     fn amount_cell(&self, value: Paise) -> Result<Cell, Stop> {
-        let amount = SignedAmount::from_signed(value)?;
-        Ok(if self.provisional {
+        Ok(self.tagged(SignedAmount::from_signed(value)?))
+    }
+
+    /// `amount` as a cell, provisional when a figure in the sum is.
+    fn tagged(&self, amount: SignedAmount) -> Cell {
+        if self.provisional {
             Cell::Provisional {
                 amount,
                 reason: self.reasons.join("; "),
             }
         } else {
             Cell::Amount(amount)
-        })
+        }
     }
 
     /// The sum as the one cell of a one-column report.
@@ -719,15 +729,16 @@ impl Sum {
         self.amount_cell(self.value)
     }
 
-    /// The sum as the two cells of a report with two columns. `shape` says where it goes.
-    fn two(&self, shape: Shape, label: &str) -> Result<Vec<Cell>, Stop> {
+    /// The sum as the two cells of a Balance Sheet row: on the side the members have it, or by its
+    /// sign when they have it on different sides.
+    fn sheet_cells(&self, label: &str) -> Result<Vec<Cell>, Stop> {
         if self.signed {
             return Err(mixed(label));
         }
         if !self.any() {
             return Ok(vec![Cell::Empty, Cell::Empty]);
         }
-        let kept = if shape == Shape::BalanceSheet && self.columns.len() == 1 {
+        let kept = if self.columns.len() == 1 {
             self.columns.iter().next().copied()
         } else {
             None
@@ -737,13 +748,8 @@ impl Sum {
         } else if self.value.is_zero() {
             return Ok(vec![Cell::Empty, Cell::Empty]);
         } else {
-            // The Trial Balance puts a debit first; the Balance Sheet puts liabilities first.
-            let debit_column = usize::from(shape == Shape::BalanceSheet);
-            if self.value.is_negative() {
-                1_usize.saturating_sub(debit_column)
-            } else {
-                debit_column
-            }
+            // Liabilities are the first column, assets the second.
+            usize::from(!self.value.is_negative())
         };
         let cell = self.amount_cell(self.value)?;
         Ok(if column == 0 {
@@ -777,17 +783,42 @@ fn sum_row(
         }
         return Ok(vec![sum.one(profit, label)?]);
     }
+    if shape == Shape::TrialBalance {
+        return trial_cells(label, cells);
+    }
     let mut sum = Sum::new();
     for (member, row) in cells {
         for (column, cell) in row.iter().enumerate() {
             sum.add(cell, column, false, (*member, label))?;
         }
     }
-    sum.two(shape, label)
+    sum.sheet_cells(label)
 }
 
-/// The members' totals summed column by column, each corrected by `shift`: a member's total holds
-/// a row that takes its side from its sign on the side that member has it, the group's on its own.
+/// The debit and the credit cell of a Trial Balance row: each the sum of the members' cells in that
+/// column, blank when no member has one.
+fn trial_cells(label: &str, cells: &[(&str, &[Cell])]) -> Result<Vec<Cell>, Stop> {
+    let mut out = Vec::with_capacity(Shape::TrialBalance.width());
+    for column in 0..Shape::TrialBalance.width() {
+        let mut sum = Sum::new();
+        for (member, row) in cells {
+            if let Some(cell) = row.get(column) {
+                sum.add(cell, column, false, (*member, label))?;
+            }
+        }
+        if sum.signed {
+            return Err(mixed(label));
+        }
+        out.push(if sum.any() {
+            trial_side(&sum, column)?
+        } else {
+            Cell::Empty
+        });
+    }
+    Ok(out)
+}
+
+/// The members' totals summed column by column, each corrected by `shift` (see [`Sums`]).
 fn sum_totals(shape: Shape, members: &[MemberReport], shift: &[Paise]) -> Result<Vec<Cell>, Stop> {
     let mut out = Vec::with_capacity(shape.width());
     for column in 0..shape.width() {
@@ -808,14 +839,14 @@ fn sum_totals(shape: Shape, members: &[MemberReport], shift: &[Paise]) -> Result
         out.push(match shape {
             Shape::ProfitAndLoss => sum.one(true, "total")?,
             Shape::BalanceSheet => sum.one(false, "total")?,
-            Shape::TrialBalance => trial_total(&sum, column)?,
+            Shape::TrialBalance => trial_side(&sum, column)?,
         });
     }
     Ok(out)
 }
 
-/// A Trial Balance total: the debit column holds a debit, the credit column a credit.
-fn trial_total(sum: &Sum, column: usize) -> Result<Cell, Stop> {
+/// A Trial Balance figure: the debit column holds a debit, the credit column a credit.
+fn trial_side(sum: &Sum, column: usize) -> Result<Cell, Stop> {
     let amount = if column == 0 {
         SignedAmount::dr(sum.value)
     } else {
@@ -824,10 +855,10 @@ fn trial_total(sum: &Sum, column: usize) -> Result<Cell, Stop> {
     if amount.amount.is_negative() {
         return Err(invalid(
             "totals",
-            "a total of the Trial Balance is on the wrong side",
+            "a figure of the Trial Balance is on the wrong side",
         ));
     }
-    Ok(Cell::Amount(amount))
+    Ok(sum.tagged(amount))
 }
 
 /// A member's figure in the row at `key`, as a debit-positive amount or, in a profit row, a profit.
