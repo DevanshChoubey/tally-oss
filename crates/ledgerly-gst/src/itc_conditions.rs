@@ -389,6 +389,18 @@ pub fn rule42_common_credit(i: &CommonCreditInputs) -> Result<Outcome<CommonCred
         "T1 + T2 + T3 are parts of T and cannot exceed it",
     )?;
     let c2 = sub(c1, i.taxable_only, "T4 is part of C1 and cannot exceed it")?;
+    // Nothing common to share: D1 and D2 are parts of C2, so they are nil whatever E/F is, and a
+    // period without turnover needs no E/F.
+    if c2 == Gstr3bTaxAmounts::default() {
+        return Ok(Outcome::Value(CommonCredit {
+            c1,
+            c2,
+            d1: c2,
+            d2: c2,
+            c3: c2,
+            reversal: c2,
+        }));
+    }
     // Rule 42(1)(i) second proviso: with no turnover in the period, E/F is "of the last tax
     // period for which the details of such turnover are available, previous to the month".
     let (e, f) = if i.total_turnover.is_zero() {

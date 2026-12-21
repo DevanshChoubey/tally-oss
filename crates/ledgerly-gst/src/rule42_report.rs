@@ -38,8 +38,9 @@
 //!   (table 4(D)(2)) is not in T; a Rule 37 reversal is of bills of earlier periods and is not
 //!   taken off T.
 //! * E: table 3.1(c), nil-rated and exempt supplies. F: tables 3.1(a), 3.1(b) and 3.1(c) together.
-//!   Outward supplies outside GST (3.1(e)) make the working `Unsupported`: the rule does not
-//!   say whether they are in E and F.
+//!   Outward supplies outside GST (3.1(e)) make the working `Unsupported`: they are
+//!   exempt supplies (CGST Act s.2(47)) and part of E and F (s.2(112)), less the excise duty and
+//!   sales tax on them (Explanation to rule 42(1)(i)), which the books do not tell apart.
 //!
 //! # What is reversed
 //!
@@ -257,8 +258,11 @@ fn turnover_of(w: &Gstr3bWorking) -> Result<Outcome<(Paise, Paise)>, GstError> {
         return Ok(Outcome::unsupported(
             WHAT,
             format!(
-                "the books have outward supplies outside GST in {} (vouchers {}); the rule does not \
-                 say whether they count in E and F, so the share is not worked out",
+                "the books have outward supplies outside GST in {} (vouchers {}). They are exempt \
+                 supplies and count in E and F (CGST Act s.2(47) and s.2(112)), but without the \
+                 excise duty and the sales tax on them (Explanation to rule 42(1)(i)), and the \
+                 books do not say how much of their value is such duty or tax, so the share is not \
+                 worked out",
                 w.period.from(),
                 ids_text(&w.other_outward_vouchers)
             ),
