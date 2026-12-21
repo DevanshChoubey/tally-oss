@@ -35,10 +35,15 @@
 //!   back than went out in the period, and the note's amount, a selling price, is in no column.
 //!   The outwards value is then the cost of what went out less what came back. A note under the
 //!   report says so.
+//! * **A price cut** (a debit note line with an amount and no quantity) lowers the cost of an
+//!   average cost item's first purchase (`ledgerly_stock::returns`), so the closing value falls
+//!   with no goods going out. The cost consumed is then opening + inwards - price cuts - closing;
+//!   without the third term the cut would show as goods consumed (round s110). A note says so.
 //! * A stock journal transfer (round s25: one item on both sides with equal quantities and
 //!   amounts, `ledgerly_stock::journal`) is in the godown rows' inwards and outwards but not the
 //!   item's: it moves the item between godowns. A godown that received such a transfer has no
-//!   inwards value. Any other voucher that receives and issues the item makes the item's inwards
+//!   inwards value. One that only changes the batch is in the batch rows and in no godown's, and
+//!   one that only changes the godown is in no batch's. Any other voucher that receives and issues the item makes the item's inwards
 //!   and outwards values `Unsupported`.
 //! * A valuation whose quantity differs from the quantity computed here gives an `Unsupported`
 //!   value, not a number.
@@ -82,7 +87,9 @@ use ledgerly_core::{
     BatchId, Date, Decimal, GodownId, Outcome, Paise, PeriodError, Qty, StockItemId, Unsupported,
     VoucherId,
 };
-use ledgerly_model::{Books, Scenario, StockItem, StockMove, VoucherStatus};
+use ledgerly_model::{
+    BaseVoucherKind, Books, Scenario, StockItem, StockMove, ValuationMethod, VoucherStatus,
+};
 use ledgerly_stock::StockValuation;
 
 use crate::{
@@ -113,6 +120,9 @@ const BASIS_NOTE: &str = "Stock is valued per item across godowns. Inwards value
 
 /// Note shown when goods customers returned are in the period's figures.
 const RETURNS_NOTE: &str = "Goods returned by customers come back at cost and are taken off the outwards, not added to the inwards.";
+
+/// Note shown when a debit note with an amount and no quantity is in the period's figures.
+const CUTS_NOTE: &str = "A debit note with an amount and no quantity lowers the cost of the first purchase, so it is taken off the outwards value too; inwards values stay at voucher rates.";
 
 /// Builds the stock summary for `params.period` (module docs).
 ///
@@ -245,6 +255,7 @@ fn collect(
     let mut items = Vec::new();
     let mut notes = vec![BASIS_NOTE.to_owned()];
     let mut returned = false;
+    let mut cut = false;
     for item in books.masters.stock_items.values() {
         if wanted.as_ref().is_some_and(|w| !w.contains(&item.id)) {
             continue;
@@ -259,7 +270,11 @@ fn collect(
         }
         notes.extend(built.vals.provisional_notes(&item.name));
         returned |= flow.is_some_and(|f| f.returned);
+        cut |= flow.is_some_and(|f| !f.cut.is_zero());
         items.push(built);
+    }
+    if cut {
+        notes.insert(1, CUTS_NOTE.to_owned());
     }
     if returned {
         notes.insert(1, RETURNS_NOTE.to_owned());
@@ -469,6 +484,16 @@ impl Flow {
             .ok_or_else(|| overflow("closing quantity"))
     }
 
+    /// Adds the net quantity a transfer brings (or, below zero, takes); `true` when it brings some.
+    fn take_transfer(&mut self, net: Decimal) -> Result<bool, ReportError> {
+        if net > Decimal::ZERO {
+            self.inwards = dec_add(self.inwards, net, "inward quantity")?;
+            return Ok(true);
+        }
+        self.outwards = dec_add(self.outwards, net.abs(), "outward quantity")?;
+        Ok(false)
+    }
+
     fn plus(&self, other: &Flow) -> Result<Flow, ReportError> {
         Ok(Flow {
             open: dec_add(self.open, other.open, "opening quantity")?,
@@ -491,10 +516,13 @@ struct ItemFlow {
     /// Stock journal transfers are not listed (round s25).
     directions: BTreeMap<VoucherId, (bool, bool)>,
     /// The stock journal transfers of the item inside the period (round s25): the quantity moved
-    /// and its value, and the godowns that received it.
+    /// from one godown to another, and the godowns and the batches that received some.
     transferred: Decimal,
-    transferred_value: Paise,
     transfer_godowns: BTreeSet<GodownId>,
+    transfer_batches: BTreeSet<Option<BatchId>>,
+    /// The debit notes of the period with an amount and no quantity (round s110): they come off
+    /// the first purchase's cost (`ledgerly_stock::returns`).
+    cut: Paise,
     /// Receipt note tracking numbers change the item's inward cost inside the period (round
     /// s25): a bill at another rate than its note, or a rejection out against one.
     revalued: bool,
@@ -525,13 +553,49 @@ impl ItemFlow {
             open: sum.open,
             inwards: less(sum.inwards, "inward quantity")?,
             outwards: less(sum.outwards, "outward quantity")?,
-            in_value: sum.in_value.checked_sub(self.transferred_value)?,
+            in_value: sum.in_value,
         })
     }
 
     /// The godown received stock by a stock journal transfer in the period.
     fn transfer_into(&self, godown: GodownId) -> bool {
         self.transfer_godowns.contains(&godown)
+    }
+
+    /// Adds the lines of one stock journal transfer of the period. What a godown sends and
+    /// receives on the one voucher is taken together, and so is what a batch does: goods that
+    /// change batch in a godown neither enter nor leave the godown, and goods that change godown
+    /// neither enter nor leave the batch. No value: a transfer's is not a purchase value.
+    fn add_transfer(&mut self, lines: &[&StockMove]) -> Result<(), ReportError> {
+        let mut godowns: BTreeMap<GodownId, Decimal> = BTreeMap::new();
+        let mut batches: BTreeMap<Option<BatchId>, Decimal> = BTreeMap::new();
+        for m in lines {
+            let moved = m
+                .qty_in
+                .0
+                .checked_sub(m.qty_out.0)
+                .ok_or_else(|| overflow("transfer"))?;
+            for net in [
+                godowns.entry(m.godown).or_default(),
+                batches.entry(m.batch).or_default(),
+            ] {
+                *net = dec_add(*net, moved, "transfer")?;
+            }
+        }
+        for (godown, net) in godowns {
+            let flow = self.by_godown.entry(godown).or_insert(Flow::ZERO);
+            if flow.take_transfer(net)? {
+                self.transferred = dec_add(self.transferred, net, "transfer")?;
+                self.transfer_godowns.insert(godown);
+            }
+        }
+        for (batch, net) in batches {
+            let flow = self.by_batch.entry(batch).or_insert(Flow::ZERO);
+            if flow.take_transfer(net)? {
+                self.transfer_batches.insert(batch);
+            }
+        }
+        Ok(())
     }
 }
 
@@ -600,6 +664,7 @@ fn collect_flows(
             reason: e.to_string(),
         }
     })?;
+    let mut moved: BTreeMap<(StockItemId, VoucherId), Vec<&StockMove>> = BTreeMap::new();
     for m in &books.stock_moves {
         if m.date > to || !counts(books, m, &params.scenario)? {
             continue;
@@ -607,6 +672,10 @@ fn collect_flows(
         check_move(books, m)?;
         let item_flow = flows.entry(m.item).or_default();
         let before = m.date < params.period.from();
+        if !before && transfers.contains(&(m.voucher, m.item)) {
+            moved.entry((m.item, m.voucher)).or_default().push(m);
+            continue;
+        }
         for flow in [
             item_flow.by_godown.entry(m.godown).or_insert(Flow::ZERO),
             item_flow.by_batch.entry(m.batch).or_insert(Flow::ZERO),
@@ -615,12 +684,6 @@ fn collect_flows(
         }
         if before {
             item_flow.moves_before = true;
-        } else if transfers.contains(&(m.voucher, m.item)) {
-            if !m.qty_in.0.is_zero() {
-                item_flow.transferred = dec_add(item_flow.transferred, m.qty_in.0, "transfer")?;
-                item_flow.transferred_value = item_flow.transferred_value.checked_add(m.value)?;
-                item_flow.transfer_godowns.insert(m.godown);
-            }
         } else {
             let seen = item_flow
                 .directions
@@ -632,12 +695,54 @@ fn collect_flows(
             item_flow.returned |= m.customer_return;
         }
     }
+    for ((item, _), lines) in &moved {
+        flows.entry(*item).or_default().add_transfer(lines)?;
+    }
+    add_price_cuts(books, params, &mut flows)?;
     for item in books.masters.stock_items.values() {
         if tracking.adjusts(item.id, params.period.from(), to) {
             flows.entry(item.id).or_default().revalued = true;
         }
     }
     Ok(flows)
+}
+
+/// Notes the price cuts of the period on the average cost items they change (module docs).
+fn add_price_cuts(
+    books: &Books,
+    params: &ReportParams,
+    flows: &mut BTreeMap<StockItemId, ItemFlow>,
+) -> Result<(), ReportError> {
+    for v in books.vouchers.values() {
+        let live = match v.status {
+            VoucherStatus::Regular | VoucherStatus::PostDated => true,
+            VoucherStatus::Optional | VoucherStatus::Cancelled => false,
+        };
+        if !live
+            || v.inventory_lines.is_empty()
+            || v.rare.customer_debit_note
+            || !params.period.contains(v.date)
+            || books
+                .masters
+                .voucher_types
+                .get(&v.type_id)
+                .is_none_or(|t| t.base != BaseVoucherKind::DebitNote)
+        {
+            continue;
+        }
+        for line in v.inventory_lines.iter().filter(|l| l.qty.0.is_zero()) {
+            let average = books
+                .masters
+                .stock_items
+                .get(&line.item)
+                .is_some_and(|i| i.valuation == ValuationMethod::AverageCost);
+            if average {
+                let flow = flows.entry(line.item).or_default();
+                flow.cut = flow.cut.checked_add(line.amount)?;
+            }
+        }
+    }
+    Ok(())
 }
 
 /// Adds one movement to a godown's or a batch's quantities: to the opening when it is dated
@@ -790,7 +895,7 @@ fn build_item(
             REVALUED,
         )
     } else {
-        outwards_value(item, &opening, &sum, &closing, transfer)?
+        outwards_value(item, &opening, (&sum, flow.cut), &closing, transfer)?
     };
     let rate = closing_rate(item, &closing, qty_close, table)?;
     let vals = Vals {

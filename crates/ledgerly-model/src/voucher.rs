@@ -104,6 +104,8 @@ struct VoucherIn {
     customer_debit_note: bool,
     #[serde(default)]
     gst_registration: Option<Gstin>,
+    #[serde(default)]
+    acceptance_date: Option<Date>,
 }
 
 /// A voucher's stored form, written: every field in its old place (round s65). The price level,
@@ -144,6 +146,8 @@ struct VoucherOut<'a> {
     customer_debit_note: &'a bool,
     #[serde(skip_serializing_if = "is_none_gstin")]
     gst_registration: &'a Option<Gstin>,
+    #[serde(skip_serializing_if = "is_none_date")]
+    acceptance_date: &'a Option<Date>,
 }
 
 #[allow(
@@ -160,6 +164,14 @@ fn is_false_ref(v: &&bool) -> bool {
     reason = "serde's skip_serializing_if passes a reference to the field, itself a reference"
 )]
 fn is_none_ref(v: &&Option<Box<str>>) -> bool {
+    v.is_none()
+}
+
+#[allow(
+    clippy::trivially_copy_pass_by_ref,
+    reason = "serde's skip_serializing_if passes a reference to the field, itself a reference"
+)]
+fn is_none_date(v: &&Option<Date>) -> bool {
     v.is_none()
 }
 
@@ -227,6 +239,7 @@ impl From<VoucherIn> for Voucher {
                 ecommerce: v.ecommerce,
                 customer_debit_note: v.customer_debit_note,
                 gst_registration: v.gst_registration,
+                acceptance_date: v.acceptance_date,
             }),
         }
     }
@@ -263,6 +276,7 @@ impl Serialize for Voucher {
             ecommerce: &rare.ecommerce,
             customer_debit_note: &rare.customer_debit_note,
             gst_registration: &rare.gst_registration,
+            acceptance_date: &rare.acceptance_date,
         }
         .serialize(serializer)
     }
@@ -313,6 +327,9 @@ impl std::fmt::Debug for Voucher {
         }
         if let Some(gstin) = &rare.gst_registration {
             out.field("gst_registration", gstin);
+        }
+        if let Some(accepted) = &rare.acceptance_date {
+            out.field("acceptance_date", accepted);
         }
         out.finish()
     }

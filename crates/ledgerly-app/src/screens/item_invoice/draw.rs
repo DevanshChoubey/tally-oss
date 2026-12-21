@@ -40,7 +40,7 @@ use egui::{Frame, Id, Margin, Rect, Response, RichText, Ui};
 use ledgerly_api::{Command, is_gst_tax_ledger};
 use ledgerly_core::format::amount_in_words;
 use ledgerly_core::{DrCr, LedgerId, Outcome, StateCode};
-use ledgerly_model::{Masters, RegistrationType, Voucher};
+use ledgerly_model::{Masters, PartyDetails, RegistrationType, Voucher};
 
 /// The one-line purpose under the page title of an item invoice (index.html:1282). The screen asks
 /// the engine again after every edit that changes the invoice.
@@ -250,6 +250,7 @@ fn row_of(field: Field) -> Option<usize> {
         | Field::Reference
         | Field::ReferenceDate
         | Field::SupplyDate
+        | Field::Accepted
         | Field::Ledger(_)
         | Field::LedgerAmount(_)
         | Field::BillKind(_)
@@ -469,30 +470,24 @@ fn party_inline(
     cx: &mut Cx<'_>,
     spec: &FieldSpec,
     text: &mut String,
-    masters: &Masters,
+    details: Option<&PartyDetails>,
     party: Option<LedgerId>,
     gst: bool,
 ) {
-    let Some(party) = party.filter(|_| cx.focus != spec.field) else {
+    let Some(_) = party.filter(|_| cx.focus != spec.field) else {
         text_field(ui, cx, spec, text, BOXED);
         return;
     };
     let t = tokens(ui);
     // A company without GST shows no GSTIN beside the party (round s27).
-    let gstin = masters
-        .ledgers
-        .get(&party)
+    let gstin = details
         .filter(|_| gst)
-        .and_then(|l| l.party.as_ref())
         .and_then(|p| p.gstin.as_ref())
         .map(|g| g.as_str().to_owned());
     // A UIN holder shows its UIN in the GSTIN's place, with no check badge: only the layout is
     // checked, not its last character (round s74).
-    let uin = masters
-        .ledgers
-        .get(&party)
+    let uin = details
         .filter(|_| gst)
-        .and_then(|l| l.party.as_ref())
         .and_then(|p| p.uin.as_ref())
         .map(|u| u.as_str().to_owned());
     let name_width = ui
@@ -565,7 +560,12 @@ fn cell_text(ui: &mut Ui, text: &str, strong: bool) {
 
 /// The party's GSTIN with its check badge, the B2C words for an unregistered party, or that its
 /// registration is not set.
-fn gstin_line(ui: &mut Ui, masters: &Masters, party: Option<LedgerId>) {
+fn gstin_line(
+    ui: &mut Ui,
+    masters: &Masters,
+    party: Option<LedgerId>,
+    details: Option<&PartyDetails>,
+) {
     let tr = &crate::i18n::current();
     let t = tokens(ui);
     let Some(party) = party else {
@@ -576,16 +576,8 @@ fn gstin_line(ui: &mut Ui, masters: &Masters, party: Option<LedgerId>) {
         );
         return;
     };
-    let gstin = masters
-        .ledgers
-        .get(&party)
-        .and_then(|l| l.party.as_ref())
-        .and_then(|p| p.gstin.as_ref());
-    let uin = masters
-        .ledgers
-        .get(&party)
-        .and_then(|l| l.party.as_ref())
-        .and_then(|p| p.uin.as_ref());
+    let gstin = details.and_then(|p| p.gstin.as_ref());
+    let uin = details.and_then(|p| p.uin.as_ref());
     if let Some(gstin) = gstin {
         ui.horizontal(|ui| {
             ui.label(RichText::new(gstin.as_str()).size(TEXT_BODY).color(t.text));
@@ -596,8 +588,7 @@ fn gstin_line(ui: &mut Ui, masters: &Masters, party: Option<LedgerId>) {
         let text = tr.tf("invoice.uin_line", &[("uin", uin.as_str())]);
         ui.label(RichText::new(text).size(TEXT_BODY).color(t.text));
     } else {
-        let overseas =
-            super::export::zero_rated_party(masters, Some(party)) == Some(ZeroRatedParty::Overseas);
+        let overseas = super::export::zero_rated_party(details) == Some(ZeroRatedParty::Overseas);
         let text = if overseas {
             crate::i18n::lit("Outside India: no GSTIN")
         } else if super::party_registration::registration_unset(masters, party) {
@@ -612,24 +603,23 @@ fn gstin_line(ui: &mut Ui, masters: &Masters, party: Option<LedgerId>) {
 /// The e-Invoice cell (index.html: "JSON ready (INV-01)", "Not ready" with the reason, "Not
 /// applicable: B2C"). It says "JSON ready" only when the API mapped this invoice to the schema;
 /// until it has answered the cell shows a dash, as the tax box does.
-fn einvoice_cell(ui: &mut Ui, masters: &Masters, party: Option<LedgerId>, state: &EInvoiceState) {
+fn einvoice_cell(
+    ui: &mut Ui,
+    masters: &Masters,
+    party: Option<LedgerId>,
+    details: Option<&PartyDetails>,
+    state: &EInvoiceState,
+) {
     let t = tokens(ui);
     let Some(party) = party else {
         return;
     };
     // An export maps too: the buyer outside India is named URP (`ledgerly_api::einvoice`).
-    let mapped = masters
-        .ledgers
-        .get(&party)
-        .and_then(|l| l.party.as_ref())
-        .is_some_and(|p| p.gstin.is_some() || p.registration == RegistrationType::Overseas);
+    let mapped =
+        details.is_some_and(|p| p.gstin.is_some() || p.registration == RegistrationType::Overseas);
     // No source read says whether an e-invoice covers a supply to a UIN holder, so none is made
     // and the cell does not call it B2C (round s74).
-    let uin_holder = masters
-        .ledgers
-        .get(&party)
-        .and_then(|l| l.party.as_ref())
-        .is_some_and(|p| p.registration == RegistrationType::Uin);
+    let uin_holder = details.is_some_and(|p| p.registration == RegistrationType::Uin);
     if uin_holder {
         ui.label(
             RichText::new(crate::i18n::t("invoice.einvoice_uin"))
@@ -863,6 +853,7 @@ fn list_caption(focus: Field, tr: &Tr) -> String {
         | Field::Reference
         | Field::ReferenceDate
         | Field::SupplyDate
+        | Field::Accepted
         | Field::Qty(_)
         | Field::Rate(_)
         | Field::Discount(_)
@@ -1046,6 +1037,7 @@ impl ItemInvoiceScreen {
             ""
         };
         let party = self.draft.party;
+        let details = self.draft.shown_party(masters, self.fy);
         let fy = self.fy;
         let date_value = parse_entry_date(&self.draft.date_text, fy).ok();
         let date_plain = cx.focus != Field::Date && date_value.is_some();
@@ -1199,7 +1191,11 @@ impl ItemInvoiceScreen {
                         total,
                         1,
                         |ui| sheet::caption(ui, &crate::i18n::lit("Party GSTIN"), None),
-                        |ui| sheet::read_only(ui, |ui| gstin_line(ui, masters, party)),
+                        |ui| {
+                            sheet::read_only(ui, |ui| {
+                                gstin_line(ui, masters, party, details.as_deref());
+                            });
+                        },
                     );
                     note_field("Party GSTIN", shown.response.rect);
                     match mode {
@@ -1274,7 +1270,7 @@ impl ItemInvoiceScreen {
                                     } else {
                                         &EInvoiceState::Unknown
                                     };
-                                einvoice_cell(ui, masters, party, state);
+                                einvoice_cell(ui, masters, party, details.as_deref(), state);
                             });
                         },
                     );
@@ -1382,6 +1378,7 @@ impl ItemInvoiceScreen {
             ""
         };
         let party = self.draft.party;
+        let details = self.draft.shown_party(masters, self.fy);
         let fy = self.fy;
         let date_value = parse_entry_date(&self.draft.date_text, fy).ok();
         let date_shown = date_value
@@ -1434,7 +1431,7 @@ impl ItemInvoiceScreen {
                                 cx,
                                 &s,
                                 &mut self.draft.party_text,
-                                masters,
+                                details.as_deref(),
                                 party,
                                 gst,
                             );
@@ -1961,6 +1958,7 @@ impl ItemInvoiceScreen {
             | Field::Reference
             | Field::ReferenceDate
             | Field::SupplyDate
+            | Field::Accepted
             | Field::Item(_)
             | Field::Qty(_)
             | Field::Rate(_)
@@ -2067,6 +2065,7 @@ impl ItemInvoiceScreen {
             | Field::Reference
             | Field::ReferenceDate
             | Field::SupplyDate
+            | Field::Accepted
             | Field::Item(_)
             | Field::Qty(_)
             | Field::Rate(_)
@@ -2264,9 +2263,7 @@ impl ItemInvoiceScreen {
         let place = super::parse_place(&self.draft.place_text).ok()?;
         let supplier = self
             .draft
-            .party
-            .and_then(|p| masters.ledgers.get(&p))
-            .and_then(|l| l.party.as_ref())
+            .supply_party(masters, self.fy)
             .and_then(|d| d.state);
         let heads: Vec<&str> = block.heads.iter().map(|h| h.head.as_str()).collect();
         place_note_parts(
@@ -2598,12 +2595,9 @@ impl ItemInvoiceScreen {
     /// that does not track bills has none to enter.
     fn draw_more(&mut self, ui: &mut Ui, base: Id, masters: &Masters, cx: &mut Cx<'_>) {
         let bill_wise = self.draft.takes_bills(masters);
-        let rows = self.draft.bills.len();
+        let rows = if bill_wise { self.draft.bills.len() } else { 0 };
         sheet::head(ui, |ui, total| {
             sheet::head_row(ui, |ui| self.draw_more_help(ui, bill_wise));
-            if !bill_wise {
-                return;
-            }
             for i in 0..rows {
                 let Some(row) = self.draft.bills.get_mut(i) else {
                     continue;
@@ -2656,7 +2650,31 @@ impl ItemInvoiceScreen {
                     );
                 });
             }
+            if self.draft.takes_acceptance() {
+                sheet::head_row(ui, |ui| self.draw_accepted(ui, base, total, cx));
+            }
         });
+    }
+
+    /// The day a purchase bill was accepted, in More details (round s110, `acceptance`).
+    fn draw_accepted(&mut self, ui: &mut Ui, base: Id, total: f32, cx: &mut Cx<'_>) {
+        let tr = crate::i18n::current();
+        let spec = FieldSpec {
+            id: base.with("accepted"),
+            field: Field::Accepted,
+            name: "Accepted on",
+            hint: "the invoice date",
+        };
+        sheet::fld(
+            ui,
+            total,
+            1,
+            |ui| sheet::caption(ui, &crate::i18n::lit("Accepted on"), None),
+            |ui| {
+                text_field(ui, cx, &spec, &mut self.draft.acceptance_text, BOXED);
+                sheet::hint(ui, &tr.t("invoice.accepted.hint"));
+            },
+        );
     }
 
     /// Reads this frame's keys and runs them. Returns whether any key came in, and whether one

@@ -276,47 +276,69 @@ pub struct Shortage {
     pub after: Decimal,
 }
 
-/// The running quantity's changes at each `(date, voucher)`: without the change, and with it.
-type Changes = BTreeMap<(Date, VoucherId), (Decimal, Decimal)>;
+/// One movement of an item under change: where, when, and the quantity it adds without the change
+/// and with it.
+#[derive(Clone, Copy)]
+struct ChangeStep {
+    item: StockItemId,
+    place: (GodownId, Option<BatchId>),
+    at: (Date, VoucherId),
+    was: Decimal,
+    will_be: Decimal,
+}
 
 /// The first point at which the quantity with the change is below zero and below what it is
-/// without the change: its date and the two quantities.
+/// without the change: its date and the two quantities. `steps` are in order of `at`; those of one
+/// voucher count together.
 fn first_worse(
     opening: Decimal,
-    changes: &Changes,
+    steps: &[ChangeStep],
 ) -> Result<Option<(Date, Decimal, Decimal)>, StockError> {
     let (mut before, mut after) = (opening, opening);
-    for ((date, _), (was, will_be)) in changes {
-        before = before.checked_add(*was).ok_or_else(overflow)?;
-        after = after.checked_add(*will_be).ok_or_else(overflow)?;
-        if after < Decimal::ZERO && after < before {
-            return Ok(Some((*date, before, after)));
+    for voucher in steps.chunk_by(|a, b| a.at == b.at) {
+        for s in voucher {
+            before = before.checked_add(s.was).ok_or_else(overflow)?;
+            after = after.checked_add(s.will_be).ok_or_else(overflow)?;
+        }
+        if after < Decimal::ZERO
+            && after < before
+            && let Some(s) = voucher.first()
+        {
+            return Ok(Some((s.at.0, before, after)));
         }
     }
     Ok(None)
 }
 
-/// Adds the movements of the items that are keys of `whole` to `whole` and `places`; `with` says
-/// whether they are the movements with the change or without it.
-fn note_moves<'a>(
-    moves: impl IntoIterator<Item = &'a StockMove>,
-    with: bool,
-    whole: &mut BTreeMap<StockItemId, Changes>,
-    places: &mut BTreeMap<(StockItemId, GodownId, Option<BatchId>), Changes>,
-) -> Result<(), StockError> {
-    for m in moves {
-        let Some(item) = whole.get_mut(&m.item) else {
-            continue;
+/// The movements of `items`, without the change and with it.
+fn steps_of<'a, 'b>(
+    items: &BTreeSet<StockItemId>,
+    before: impl IntoIterator<Item = &'a StockMove>,
+    after: impl IntoIterator<Item = &'b StockMove>,
+) -> Result<Vec<ChangeStep>, StockError> {
+    let step = |m: &StockMove, with: bool| {
+        let net = m.qty_in.0.checked_sub(m.qty_out.0).ok_or_else(overflow)?;
+        let (was, will_be) = if with {
+            (Decimal::ZERO, net)
+        } else {
+            (net, Decimal::ZERO)
         };
-        let delta = m.qty_in.0.checked_sub(m.qty_out.0).ok_or_else(overflow)?;
-        let place = places.entry((m.item, m.godown, m.batch)).or_default();
-        for changes in [item, place] {
-            let slot = changes.entry((m.date, m.voucher)).or_default();
-            let side = if with { &mut slot.1 } else { &mut slot.0 };
-            *side = side.checked_add(delta).ok_or_else(overflow)?;
-        }
+        Ok::<_, StockError>(ChangeStep {
+            item: m.item,
+            place: (m.godown, m.batch),
+            at: (m.date, m.voucher),
+            was,
+            will_be,
+        })
+    };
+    let mut out = Vec::new();
+    for m in before.into_iter().filter(|m| items.contains(&m.item)) {
+        out.push(step(m, false)?);
     }
-    Ok(())
+    for m in after.into_iter().filter(|m| items.contains(&m.item)) {
+        out.push(step(m, true)?);
+    }
+    Ok(out)
 }
 
 /// Where a change that turns the movements `before` into `after` leaves less than nothing of
@@ -332,19 +354,20 @@ pub fn shortages<'a, 'b>(
     before: impl IntoIterator<Item = &'a StockMove>,
     after: impl IntoIterator<Item = &'b StockMove>,
 ) -> Result<Vec<Shortage>, StockError> {
-    let mut whole: BTreeMap<StockItemId, Changes> =
-        items.iter().map(|i| (*i, Changes::new())).collect();
-    let mut places = BTreeMap::new();
-    note_moves(before, false, &mut whole, &mut places)?;
-    note_moves(after, true, &mut whole, &mut places)?;
+    // Sorted lists, not maps: every save walks the whole history of its items through here.
+    let mut whole = steps_of(items, before, after)?;
+    whole.sort_by_key(|s| (s.item, s.at));
     let mut out = Vec::new();
-    for (id, changes) in &whole {
-        let Some(item) = masters.stock_items.get(id) else {
+    for steps in whole.chunk_by(|a, b| a.item == b.item) {
+        let Some(id) = steps.first().map(|s| s.item) else {
             continue;
         };
-        if let Some((date, before, after)) = first_worse(opening_qty(item)?, changes)? {
+        let Some(item) = masters.stock_items.get(&id) else {
+            continue;
+        };
+        if let Some((date, before, after)) = first_worse(opening_qty(item)?, steps)? {
             out.push(Shortage {
-                item: *id,
+                item: id,
                 place: None,
                 date,
                 before,
@@ -352,18 +375,22 @@ pub fn shortages<'a, 'b>(
             });
             continue;
         }
-        let of_item = places.iter().filter(|((item, _, _), _)| item == id);
-        for ((_, godown, batch), changes) in of_item {
+        let mut places = steps.to_vec();
+        places.sort_by_key(|s| s.place);
+        for steps in places.chunk_by(|a, b| a.place == b.place) {
+            let Some(place) = steps.first().map(|s| s.place) else {
+                continue;
+            };
             let mut opening = Decimal::ZERO;
             for o in &item.opening {
-                if o.godown == *godown && o.batch == *batch {
+                if (o.godown, o.batch) == place {
                     opening = opening.checked_add(o.qty.0).ok_or_else(overflow)?;
                 }
             }
-            if let Some((date, before, after)) = first_worse(opening, changes)? {
+            if let Some((date, before, after)) = first_worse(opening, steps)? {
                 out.push(Shortage {
-                    item: *id,
-                    place: Some((*godown, *batch)),
+                    item: id,
+                    place: Some(place),
                     date,
                     before,
                     after,

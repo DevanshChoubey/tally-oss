@@ -329,7 +329,7 @@ fn receipt_problem(books: &Books, v: &Voucher, found: &Found) -> Option<String> 
         ));
     }
     let party = books.masters.ledgers.get(&found.party?)?;
-    let kind = party.party.as_ref()?.registration;
+    let kind = party.party_on(v.date)?.registration;
     match kind {
         RegistrationType::Sez | RegistrationType::Overseas | RegistrationType::Uin => {
             Some(format!(

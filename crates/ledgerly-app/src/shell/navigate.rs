@@ -69,6 +69,7 @@ use crate::palette::{PaletteEntry, PaletteTarget, RunCommand, command_entries};
 use crate::screens::ai_settings::AiSettingsScreen;
 use crate::screens::ask::AskScreen;
 use crate::screens::backup::BackupScreen;
+use crate::screens::bank::details::missing_words;
 use crate::screens::bank::{BankChoice, BankChooserScreen, BankScreen};
 use crate::screens::gst::{GstScreen, GstTab};
 use crate::screens::import::ImportScreen;
@@ -144,6 +145,26 @@ pub fn group_key(id: GroupId) -> String {
     format!("group:{}", id.0)
 }
 
+/// The palette key of an analysis report.
+fn analysis_key(kind: &AnalysisKind) -> String {
+    let plain = match kind {
+        AnalysisKind::RatioAnalysis => "ratio-analysis",
+        AnalysisKind::CashFlow => "cash-flow",
+        AnalysisKind::CashFlowSummary => "cash-flow-summary",
+        AnalysisKind::FundsFlow => "funds-flow",
+        AnalysisKind::FundsFlowSummary => "funds-flow-summary",
+        AnalysisKind::MsmeDues => "msme-dues",
+        AnalysisKind::MsmeYearEnd => "msme-year-end",
+        AnalysisKind::CreditLimits => "parties-over-limit",
+        AnalysisKind::BudgetVariance(name) => return format!("budget:{name}"),
+        AnalysisKind::TrialBalanceBudget(name) => return format!("budget-tb:{name}"),
+        AnalysisKind::GroupSummaryBudget(group, name) => {
+            return format!("budget-group:{}:{name}", group.0);
+        }
+    };
+    plain.to_owned()
+}
+
 /// The palette key of a report, or `None` for a report this module does not open by key yet.
 #[must_use]
 pub fn report_key(kind: &ReportKind) -> Option<String> {
@@ -206,19 +227,7 @@ pub fn report_key(kind: &ReportKind) -> Option<String> {
         ReportKind::CostCentreBreakup(centre) => Some(format!("cost-centre:{}", centre.0)),
         ReportKind::CostLedgerBreakup(ledger) => Some(format!("cost-ledger:{}", ledger.0)),
         ReportKind::ChequeRegister => plain("cheque-register"),
-        ReportKind::Analysis(AnalysisKind::RatioAnalysis) => plain("ratio-analysis"),
-        ReportKind::Analysis(AnalysisKind::CashFlow) => plain("cash-flow"),
-        ReportKind::Analysis(AnalysisKind::CashFlowSummary) => plain("cash-flow-summary"),
-        ReportKind::Analysis(AnalysisKind::FundsFlow) => plain("funds-flow"),
-        ReportKind::Analysis(AnalysisKind::FundsFlowSummary) => plain("funds-flow-summary"),
-        ReportKind::Analysis(AnalysisKind::CreditLimits) => plain("parties-over-limit"),
-        ReportKind::Analysis(AnalysisKind::BudgetVariance(name)) => Some(format!("budget:{name}")),
-        ReportKind::Analysis(AnalysisKind::TrialBalanceBudget(name)) => {
-            Some(format!("budget-tb:{name}"))
-        }
-        ReportKind::Analysis(AnalysisKind::GroupSummaryBudget(group, name)) => {
-            Some(format!("budget-group:{}:{name}", group.0))
-        }
+        ReportKind::Analysis(analysis) => Some(analysis_key(analysis)),
         ReportKind::Audit(audit) => match audit {
             AuditReportKind::IntegrityCertificate => plain("integrity-certificate"),
             AuditReportKind::ObjectHistory
@@ -252,6 +261,8 @@ pub fn report_from_key(key: &str) -> Option<ReportKind> {
         "cash-flow-summary" => Some(ReportKind::Analysis(AnalysisKind::CashFlowSummary)),
         "funds-flow" => Some(ReportKind::Analysis(AnalysisKind::FundsFlow)),
         "funds-flow-summary" => Some(ReportKind::Analysis(AnalysisKind::FundsFlowSummary)),
+        "msme-dues" => Some(ReportKind::Analysis(AnalysisKind::MsmeDues)),
+        "msme-year-end" => Some(ReportKind::Analysis(AnalysisKind::MsmeYearEnd)),
         "parties-over-limit" => Some(ReportKind::Analysis(AnalysisKind::CreditLimits)),
         "forex-gain-loss" => Some(ReportKind::Forex(ForexReport::Unadjusted)),
         "forex-receivables" => Some(ReportKind::Forex(ForexReport::Outstanding {
@@ -345,6 +356,14 @@ pub fn report_menu() -> Vec<(&'static str, ReportKind)> {
         (
             "Bills Payable",
             ReportKind::Outstanding { receivable: false },
+        ),
+        (
+            "MSME Supplier Dues",
+            ReportKind::Analysis(AnalysisKind::MsmeDues),
+        ),
+        (
+            "MSME Year-end Disallowance",
+            ReportKind::Analysis(AnalysisKind::MsmeYearEnd),
         ),
         (
             "Parties Over Credit Limit",
@@ -465,6 +484,8 @@ pub const PAYROLL_ATTENDANCE_KEY: &str = "payroll-create-attendance";
 pub const CHEQUES_KEY: &str = "cheque-books";
 /// The palette key of the currencies screen (S26).
 pub const CURRENCIES_KEY: &str = "currencies";
+/// The palette key of the MSME suppliers screen (s110).
+pub const MSME_SUPPLIERS_KEY: &str = "msme-suppliers";
 /// The palette key of the Credit limits screen (round s110), reached from the palette.
 pub const CREDIT_LIMITS_KEY: &str = "credit-limits";
 /// The palette key of the import screen.
@@ -583,7 +604,8 @@ fn report_icon(key: &str) -> Icon {
         | PAYROLL_GROUP_KEY
         | PAYROLL_TYPE_KEY
         | PAYROLL_UNIT_KEY
-        | PAYROLL_ATTENDANCE_KEY => Icon::Users,
+        | PAYROLL_ATTENDANCE_KEY
+        | MSME_SUPPLIERS_KEY => Icon::Users,
         REVIEW_KEY => Icon::Inbox,
         KEYS_KEY => Icon::Kbd,
         AI_SETTINGS_KEY => Icon::Shield,
@@ -626,6 +648,7 @@ pub fn screen_entries(books: Option<&Books>) -> Vec<PaletteEntry> {
         screen(PAYROLL_ATTENDANCE_KEY, "Create attendance voucher"),
         screen(CHEQUES_KEY, "Cheque books"),
         screen(CURRENCIES_KEY, "Currencies"),
+        screen(MSME_SUPPLIERS_KEY, "MSME suppliers"),
         screen(CREDIT_LIMITS_KEY, "Credit limits"),
         screen(SALES_PENDING_KEY, "Sales bills pending"),
         screen(PURCHASE_PENDING_KEY, "Purchase bills pending"),
@@ -1035,9 +1058,15 @@ pub fn bank_screen(books: &Books, ledger: LedgerId) -> Result<BankScreen, NavErr
         .bank
         .as_ref()
         .map(|details| masked_account(&details.account_number));
-    let mut screen = BankScreen::worker(&found.name, ledger, as_of);
+    let mut screen = BankScreen::worker(&found.name, ledger, as_of).following_books();
     if let Some(account) = account {
         screen = screen.with_account(account);
+    }
+    if let Some(bank) = ledgerly_api::incomplete_banks(books)
+        .iter()
+        .find(|b| b.ledger == ledger)
+    {
+        screen = screen.with_details_note(missing_words(bank, &crate::i18n::current()));
     }
     Ok(screen)
 }
@@ -1098,21 +1127,48 @@ pub fn bank_chooser_screen(
 ) -> Result<BankChooserScreen, NavError> {
     let banks = bank_ledgers(books);
     if banks.is_empty() {
-        return Err(NavError::Unsupported {
-            what: "Bank reconciliation".to_owned(),
-            reason: "the company has no bank ledger".to_owned(),
-        });
+        return Err(no_bank(books));
     }
     let as_of = default_period(books)?.to();
     let choices = banks
         .into_iter()
         .map(|(id, name, account)| BankChoice::new(id, &name, &account))
         .collect();
-    Ok(BankChooserScreen::new(choices, as_of, focus))
+    let tr = crate::i18n::current();
+    let notes = closed_banks(books)
+        .iter()
+        .map(|bank| missing_words(bank, &tr))
+        .collect();
+    Ok(BankChooserScreen::new(choices, as_of, focus).with_details_notes(notes))
+}
+
+/// The bank accounts of `books` with no bank details, which no bank screen can open.
+fn closed_banks(books: &Books) -> Vec<ledgerly_api::IncompleteBank> {
+    let mut banks = ledgerly_api::incomplete_banks(books);
+    banks.retain(|bank| bank.closed);
+    banks
+}
+
+/// Why no bank reconciliation opens: there is no bank account, or which bank details the accounts
+/// lack and where to enter them.
+fn no_bank(books: &Books) -> NavError {
+    let tr = crate::i18n::current();
+    let closed: Vec<String> = closed_banks(books)
+        .iter()
+        .map(|bank| missing_words(bank, &tr))
+        .collect();
+    NavError::Unsupported {
+        what: "Bank reconciliation".to_owned(),
+        reason: if closed.is_empty() {
+            "the company has no bank ledger".to_owned()
+        } else {
+            closed.join(" ")
+        },
+    }
 }
 
 /// What Bank reconciliation opens: the only bank ledger's screen, or, when the company has
-/// several, the chooser that asks which account (the help page "Bank Reconciliation reports",
+/// several (or one more without bank details, which the chooser names), the chooser that asks which account (the help page "Bank Reconciliation reports",
 /// <https://help.tallysolutions.com/bank-recon-reports/>, read 2026-11-25). The palette's
 /// "Bank Reconciliation: name" rows open one bank directly.
 ///
@@ -1122,12 +1178,11 @@ pub fn bank_chooser_screen(
 pub fn bank_entry_screen(books: &Books) -> Result<Box<dyn Screen>, NavError> {
     let banks = bank_ledgers(books);
     match banks.as_slice() {
-        [(only, _, _)] => Ok(Box::new(bank_screen(books, *only)?)),
-        [] => Err(NavError::Unsupported {
-            what: "Bank reconciliation".to_owned(),
-            reason: "the company has no bank ledger".to_owned(),
-        }),
-        [_, _, ..] => Ok(Box::new(bank_chooser_screen(books, None)?)),
+        [(only, _, _)] if closed_banks(books).is_empty() => {
+            Ok(Box::new(bank_screen(books, *only)?))
+        }
+        [] => Err(no_bank(books)),
+        [_, ..] => Ok(Box::new(bank_chooser_screen(books, None)?)),
     }
 }
 
@@ -1173,6 +1228,13 @@ fn stock_screen(key: &str, ctx: &AppCtx) -> Result<Box<dyn Screen>, NavError> {
             reason: "it is not a stock screen".to_owned(),
         }),
     }
+}
+
+fn msme_suppliers_screen(ctx: &AppCtx) -> Result<Box<dyn Screen>, NavError> {
+    company_open(ctx, "MSME suppliers")?;
+    Ok(Box::new(
+        crate::screens::msme_suppliers::MsmeSuppliersScreen::new(),
+    ))
 }
 
 /// The Credit limits screen (round s110).
@@ -1242,6 +1304,7 @@ pub fn screen_for_key(key: &str, ctx: &AppCtx) -> Option<Result<Box<dyn Screen>,
             .map(|()| Box::new(crate::screens::cheques::ChequesScreen::new()) as Box<dyn Screen>),
         BUDGETS_KEY => company_open(ctx, "Budgets")
             .map(|()| Box::new(crate::screens::budgets::BudgetsScreen::new()) as Box<dyn Screen>),
+        MSME_SUPPLIERS_KEY => msme_suppliers_screen(ctx),
         CREDIT_LIMITS_KEY => credit_limits_screen(ctx),
         CURRENCIES_KEY => company_open(ctx, "Currencies").map(|()| {
             Box::new(crate::screens::currencies::CurrenciesScreen::new()) as Box<dyn Screen>

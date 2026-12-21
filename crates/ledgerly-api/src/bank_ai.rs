@@ -21,7 +21,9 @@
 
 use ledgerly_assist::provider::ProviderInfo;
 use ledgerly_assist::{AssistError, BankLineQuestion, MatchSuggestion, OpenVoucher, Proposal};
-use ledgerly_bank::matcher::{LineDirection, OpenEntry, line_flow, open_entries, suggest_matches};
+use ledgerly_bank::matcher::{
+    LineDirection, OpenEntry, line_flow, open_entries, suggest_matches_except,
+};
 use ledgerly_bankfmt::RawLine;
 use ledgerly_core::{
     BankStatementId, CancelToken, Date, EventSeq, LedgerId, Outcome, Paise, VoucherId,
@@ -198,11 +200,11 @@ impl Api {
                 ));
             }
         };
-        let confirmed = self.bank_matches(statement)?;
-        if confirmed
-            .iter()
-            .any(|m| m.statement_lines.contains(&suggestion.statement_row))
-        {
+        let settled = match self.settled_rows(statement)? {
+            Outcome::Value(settled) => settled,
+            Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
+        };
+        if settled.done.contains(&suggestion.statement_row) {
             return Ok(Outcome::unsupported(
                 "accepting a bank suggestion",
                 "this statement line is already matched",
@@ -234,6 +236,7 @@ impl Api {
             vouchers: suggestion.vouchers.clone(),
             kind: MatchKind::AiSuggested,
             bank_date: ask.question.date,
+            ledger: Some(held.ledger()),
         };
         let base = draft_activity(&stored);
         self.execute_with(Command::ConfirmBankMatch(matched), None, |_| {
@@ -251,21 +254,20 @@ impl Api {
     /// The lines of `statement` to ask about: those the exact matcher leaves and no confirmed
     /// match covers, each with the open vouchers the matcher leaves in its direction.
     fn bank_asks(&self, statement: BankStatementId) -> Result<Outcome<Vec<Ask>>, ApiError> {
-        let confirmed: Vec<u32> = self
-            .bank_matches(statement)?
-            .into_iter()
-            .flat_map(|m| m.statement_lines)
-            .collect();
         let held = self.held_statement(statement)?;
         let books = match self.cached_books()? {
             Outcome::Value(books) => books,
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
         };
-        let exact = suggest_matches(held, books, &[]);
+        let settled = match self.settled_rows(statement)? {
+            Outcome::Value(settled) => settled,
+            Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
+        };
+        let exact = suggest_matches_except(held, books, &[], &settled.done, &settled.unclear);
         let claimed_lines: Vec<u32> = exact
             .iter()
             .flat_map(|c| c.statement_lines.iter().copied())
-            .chain(confirmed)
+            .chain(settled.done)
             .collect();
         let claimed_vouchers: Vec<VoucherId> = exact
             .iter()
@@ -483,16 +485,16 @@ impl Ask {
         };
         let Some(offered) = self.offered.iter().find(|o| o.id == *voucher) else {
             return Err(format!(
-                "voucher {} is not one the engine offered for this line (open, on this bank, in \
-                 this direction)",
-                voucher.0
+                "the voucher named is not one the engine offered for this line {} (open, on this \
+                 bank, in this direction)",
+                self.question.row
             ));
         };
         if offered.amount != self.question.amount {
             return Err(format!(
-                "the amounts differ: the line is {} and voucher {} is {} on the bank",
+                "the amounts differ: the line is {} and the voucher of {} is {} on the bank",
                 self.question.amount.to_rupees(),
-                voucher.0,
+                offered.date,
                 offered.amount.to_rupees()
             ));
         }

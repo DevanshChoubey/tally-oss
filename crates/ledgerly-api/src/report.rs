@@ -15,7 +15,7 @@ use ledgerly_model::{
 use ledgerly_reports::audit::{audit_report, integrity_certificate};
 use ledgerly_reports::columns::{
     balance_sheet_columns, group_ledgers_columns, group_summary_columns, profit_loss_columns,
-    trial_balance_columns,
+    trial_balance_columns_with_stock,
 };
 use ledgerly_reports::cost_centres::{cost_category_summary, cost_centre_breakup, ledger_breakup};
 use ledgerly_reports::ledger::ledger_vouchers;
@@ -30,11 +30,13 @@ use ledgerly_reports::{
 };
 use ledgerly_stock::avg::{PoolAdjustment, average_cost_adjusted};
 use ledgerly_stock::fifo::fifo;
-use ledgerly_stock::other_methods::{last_purchase_cost, standard_cost};
+use ledgerly_stock::other_methods::{
+    last_purchase_cost, nothing_held, opening_valuation, standard_cost,
+};
 use ledgerly_stock::returns::{ItemReturns, PriceCut, value_with_returns};
 use ledgerly_stock::{StockError, StockValuation};
 use ledgerly_store::SqliteStore;
-use ledgerly_store::verify::verify_chain;
+use ledgerly_store::check::verify_store;
 
 use std::path::Path;
 
@@ -52,7 +54,9 @@ use crate::facade::Api;
 /// cannot be read for an audit report or the day book.
 pub(crate) fn run(api: &Api, books: &Books, p: &ReportParams) -> Result<Outcome<Report>, ApiError> {
     let out = match &p.kind {
-        ReportKind::TrialBalance => trial_balance_columns(books, p)?,
+        ReportKind::TrialBalance => {
+            trial_balance_columns_with_stock(books, p, &mut |day| valuations_at(books, day))?
+        }
         ReportKind::BalanceSheet if p.columns == ColumnSpec::ValuationMethods => {
             balance_sheet_by_method(books, p, |method, day| {
                 let valued = method.map(|m| books_valued_by(books, m));
@@ -146,7 +150,7 @@ fn audit(
 ) -> Result<Outcome<Report>, ApiError> {
     match kind {
         AuditReportKind::IntegrityCertificate => {
-            let verify = verify_chain(store)?;
+            let verify = verify_store(store)?;
             Ok(Outcome::Value(integrity_certificate(&verify)?))
         }
         AuditReportKind::ObjectHistory
@@ -199,12 +203,14 @@ pub(crate) fn valuations_by_item(books: &Books, as_of: Date) -> Outcome<ItemValu
             return Outcome::unsupported(format!("stock valuation at {as_of}"), e.to_string());
         }
     };
-    let moves: Vec<StockMove> = journal
-        .moves
-        .iter()
-        .filter(|m| !tracking.off_moves.contains(&(m.voucher, m.item)))
-        .copied()
-        .collect();
+    // Each item's movements apart: looking through all of them for every item makes a report over
+    // many items and vouchers slow.
+    let mut moves: BTreeMap<StockItemId, Vec<StockMove>> = BTreeMap::new();
+    for m in journal.moves {
+        if !tracking.off_moves.contains(&(m.voucher, m.item)) {
+            moves.entry(m.item).or_default().push(m);
+        }
+    }
     let with_returns = has_debit_note_items(books);
     let purchases = if with_returns {
         purchase_vouchers(books)
@@ -231,8 +237,18 @@ pub(crate) fn valuations_by_item(books: &Books, as_of: Date) -> Outcome<ItemValu
             .or_else(|| tracking.refused.get(&item.id))
         {
             Some(reason) => Err(reason.clone()),
-            None => value_one(item, &moves, adjustments, returns.get(&item.id), period)
-                .map_err(|e| refusal_words(&e)),
+            None if as_of < books.company.books_begin => {
+                opening_valuation(item, as_of, books.company.books_begin)
+                    .map_err(|e| refusal_words(&e))
+            }
+            None => value_one(
+                item,
+                moves.get(&item.id).map_or(&[][..], Vec::as_slice),
+                adjustments,
+                returns.get(&item.id),
+                period,
+            )
+            .map_err(|e| refusal_words(&e)),
         };
         match valued {
             Ok(valuation) => out.valued.push(valuation),
@@ -328,27 +344,21 @@ fn returns_by_item<'a>(
     found
 }
 
-/// Values one item: with its debit notes when it has any, else with its method alone.
+/// Values one item from its own movements (FIFO takes no other): with its debit notes when it has
+/// any, else with its method alone.
 fn value_one(
     item: &StockItem,
-    moves: &[StockMove],
+    own: &[StockMove],
     adjustments: &[PoolAdjustment],
     held: Option<&ItemReturns<'_>>,
     period: Period,
 ) -> Result<StockValuation, StockError> {
-    // This item's movements only: FIFO takes no other, so with a second item in the books it
-    // refused every item it was asked to value.
-    let own: Vec<StockMove> = moves
-        .iter()
-        .filter(|m| m.item == item.id)
-        .copied()
-        .collect();
     match held {
-        Some(returns) => value_with_returns(item, &own, returns, |shown, shown_moves, extra| {
+        Some(returns) => value_with_returns(item, own, returns, |shown, shown_moves, extra| {
             let all: Vec<PoolAdjustment> = adjustments.iter().chain(extra).copied().collect();
             value_item(shown, shown_moves, &all, period)
         }),
-        None => value_item(item, &own, adjustments, period),
+        None => value_item(item, own, adjustments, period),
     }
 }
 
@@ -455,7 +465,14 @@ fn value_item(
         ValuationMethod::AverageCost => average_cost_adjusted(item, moves, adjustments, period),
         ValuationMethod::Fifo => fifo(item, moves, period),
         ValuationMethod::LastPurchaseCost => last_purchase_cost(item, moves, period),
-        ValuationMethod::StandardCost => standard_cost(item, moves, period),
+        ValuationMethod::StandardCost => match standard_cost(item, moves, period) {
+            // Nothing held is worth nothing at any cost, so an item not yet in stock does not
+            // stop the statements for want of one.
+            Err(e @ StockError::NoStandardCost { .. }) => {
+                nothing_held(item, moves, period.to())?.ok_or(e)
+            }
+            other => other,
+        },
     }
 }
 

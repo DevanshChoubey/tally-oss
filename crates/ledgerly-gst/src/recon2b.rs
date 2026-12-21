@@ -275,7 +275,8 @@ fn book_docs(books: &Books) -> Result<(Vec<BookDoc>, Vec<BookDoc>), GstError> {
             .ok_or_else(|| GstError::NotFound {
                 what: format!("party ledger {} of voucher {}", party_id.0, v.id.0),
             })?;
-        let Some(gstin) = ledger.party.as_ref().and_then(|p| p.gstin.as_ref()) else {
+        let day = books.masters.supply_day(v);
+        let Some(gstin) = ledger.party_on(day).and_then(|p| p.gstin.clone()) else {
             continue;
         };
         target.push(BookDoc {

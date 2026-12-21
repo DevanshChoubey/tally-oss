@@ -604,7 +604,7 @@ fn supplier_of(v: &Voucher, masters: &Masters) -> Result<Outcome<Supplier>, GstE
         .ledgers
         .get(&party_id)
         .ok_or_else(|| not_found(format!("party ledger {}", party_id.0)))?;
-    let Some(details) = &party.party else {
+    let Some(details) = party.party_on(masters.supply_day(v)) else {
         return unsupported(
             "reverse charge on a purchase from a ledger without party details",
             "the supplier's registration is not on the party ledger; add it",

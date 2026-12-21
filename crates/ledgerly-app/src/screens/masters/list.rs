@@ -78,9 +78,12 @@ fn ledger_entries(m: &Masters) -> Vec<Entry> {
             if let Some(g) = super::ledger_group_name(m, l) {
                 search.push(g);
             }
-            if let Some(g) = l.party.as_ref().and_then(|p| p.gstin.as_ref()) {
+            if let Some(g) = l.party_latest().and_then(|p| p.gstin.clone()) {
                 detail.push_str(&format!(", GSTIN {g}"));
-                search.push(g.as_str().to_owned());
+            }
+            // An earlier GSTIN finds the party too.
+            if let Some(p) = &l.party {
+                search.extend(p.gstins().map(|g| g.as_str().to_owned()));
             }
             if l.reserved.is_some() {
                 detail.push_str(", reserved");

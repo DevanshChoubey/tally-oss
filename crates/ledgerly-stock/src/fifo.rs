@@ -24,10 +24,10 @@
 //! * The collapse keeps the exact total value in paise and the exact total quantity; the unit
 //!   rate `value / qty` is never rounded to a paisa. Rounding happens only when part of a layer is
 //!   issued (below), so the collapse itself creates or loses no paisa.
-//! * Financial years are April to March (`FinancialYear::containing`). The books-begin date is
-//!   not known here, so the opening stock is treated as the opening of the financial year of the
-//!   first movement dated on or before the period end; it is first collapsed when a movement in a
-//!   later financial year is reached.
+//! * Financial years are April to March (`FinancialYear::containing`). The opening stock is the
+//!   opening of the financial year the period starts in (the caller's period starts at the first
+//!   day of the books), or of the first movement when that is earlier. It is first collapsed when
+//!   a movement in a later financial year is reached, also when the first year has none.
 //! * Moves are taken in slice order after a stable sort by date. The caller supplies them sorted by
 //!   `(date, voucher)` (see `Books`), which fixes the order of same-day moves.
 //! * Godowns and batches are not distinguished: FIFO runs per item.
@@ -93,6 +93,11 @@ fn dec_add(a: Decimal, b: Decimal) -> Result<Decimal, StockError> {
 fn dec_sub(a: Decimal, b: Decimal) -> Result<Decimal, StockError> {
     a.checked_sub(b)
         .ok_or(StockError::Money(MoneyError::Overflow))
+}
+
+fn financial_year(date: Date) -> Result<FinancialYear, StockError> {
+    FinancialYear::containing(date)
+        .map_err(|e| invalid("moves", format!("movement date {date}: {e}")))
 }
 
 /// Paise given up when `used` of `left` units of a layer worth `value` are consumed.
@@ -208,7 +213,7 @@ struct Book {
     issued: Vec<Layer>,
     shortfall: Decimal,
     first_negative: Option<Date>,
-    year: Option<FinancialYear>,
+    year: FinancialYear,
 }
 
 impl Book {
@@ -279,12 +284,11 @@ impl Book {
 
     /// Collapses the layers when `date` is in a later financial year than the previous move.
     fn enter_year(&mut self, date: Date) -> Result<(), StockError> {
-        let fy = FinancialYear::containing(date)
-            .map_err(|e| invalid("moves", format!("movement date {date}: {e}")))?;
-        if self.year.is_some_and(|prev| fy > prev) {
+        let fy = financial_year(date)?;
+        if fy > self.year {
             self.collapse()?;
         }
-        self.year = Some(fy);
+        self.year = fy;
         Ok(())
     }
 
@@ -374,7 +378,11 @@ pub fn fifo(
         issued: Vec::new(),
         shortfall: Decimal::ZERO,
         first_negative: None,
-        year: None,
+        year: financial_year(
+            period
+                .from()
+                .min(live.first().map_or(Date::MAX, |m| m.date)),
+        )?,
     };
     for o in &item.opening {
         if let Some(layer) = opening_layer(o)? {

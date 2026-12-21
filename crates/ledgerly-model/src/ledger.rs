@@ -4,6 +4,7 @@ use ledgerly_core::{
 use serde::{Deserialize, Serialize};
 
 use crate::company::Address;
+use crate::party_registration::PartyRegistration;
 
 /// A ledger account.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -112,6 +113,11 @@ pub struct PartyDetails {
     /// (`RareFields::ecommerce`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ecommerce_operator: Option<Gstin>,
+    /// The changes of the registration since, in date order (round s110). `registration`, `gstin`,
+    /// `uin`, `state` and `address` above are in force before the first of them. Read them for a
+    /// day, with [`PartyDetails::on`]. Older events decode with none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub registration_changes: Vec<PartyRegistration>,
 }
 
 /// GST registration type of a party.

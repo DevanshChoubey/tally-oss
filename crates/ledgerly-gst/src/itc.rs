@@ -435,7 +435,7 @@ fn supplier_check(
         .ledgers
         .get(&party_id)
         .ok_or_else(|| not_found(format!("party ledger {}", party_id.0)))?;
-    let Some(party) = party_ledger.party.as_ref() else {
+    let Some(party) = party_ledger.party_on(masters.supply_day(v)) else {
         return unsupported(
             "ITC from a supplier without party details",
             format!(

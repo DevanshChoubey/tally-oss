@@ -287,6 +287,9 @@ fn voucher_details_lost(v: &Voucher) -> Vec<&'static str> {
     if v.rare.supply_date.is_some() || v.rare.payment_date.is_some() {
         lost.push("supply or payment date");
     }
+    if v.rare.acceptance_date.is_some() {
+        lost.push("the day the bill's goods or services were accepted");
+    }
     if !v.rare.forex.is_empty() {
         lost.push("amounts in a foreign currency (the base amounts are on the ledger lines)");
     }

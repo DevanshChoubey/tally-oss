@@ -432,6 +432,9 @@ pub struct InvoiceDraft {
     /// The date of supply as typed, asked only on a purchase marked reverse charge: the time of
     /// supply then follows CGST Act s.12(3)/13(3), not the voucher date.
     pub supply_date_text: String,
+    /// The day the goods or services of a purchase bill were accepted, as typed (round s110,
+    /// `acceptance`); empty when it is the invoice date.
+    pub acceptance_text: String,
     /// The tracking number of a delivery or receipt note the invoice bills (round s25,
     /// `tracking`): every stock line carries it and so moves no stock, the note moved it.
     pub tracking: Option<String>,
@@ -521,6 +524,7 @@ impl InvoiceDraft {
             customer_debit_note: false,
             reverse_charge: None,
             supply_date_text: String::new(),
+            acceptance_text: String::new(),
             tracking: None,
             order: None,
             price_level: None,
@@ -872,7 +876,7 @@ impl InvoiceDraft {
         if self.registration.is_missing() {
             return Err(InvoiceError::Registration);
         }
-        let zero_rated = zero_rated_party(masters, Some(party));
+        let zero_rated = zero_rated_party(self.supply_party(masters, fy).as_deref());
         // An export's place of supply is outside India: it is not asked, and the engine does not
         // read one (IGST Act s.7(5)).
         let place = self.place(zero_rated)?;
@@ -916,6 +920,7 @@ impl InvoiceDraft {
                 customer_debit_note: self.kind == InvoiceKind::DebitNote
                     && self.customer_debit_note,
                 gst_registration: self.registration.chosen().cloned(),
+                acceptance_date: self.acceptance_date(fy)?,
                 ..ledgerly_model::RareFields::EMPTY
             }
             .into(),

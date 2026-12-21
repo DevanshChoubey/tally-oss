@@ -172,8 +172,7 @@ fn purpose_words(purpose: DeliveryPurpose) -> &'static str {
 fn consignee_state(doc: &Doc<'_>) -> Result<StateCode, PrintError> {
     let party = doc.party()?;
     let details = party
-        .party
-        .as_ref()
+        .party_on(doc.v.date)
         .ok_or_else(|| doc.lacks("the party has no party details"))?;
     if details.registration == RegistrationType::Overseas {
         return Err(unsupported(format!(
@@ -333,13 +332,12 @@ pub fn render_challan_pages(
     let party = doc.party()?;
     canvas.paragraph(&format!("Name: {}", party.name), BODY, false)?;
     let details = party
-        .party
-        .as_ref()
+        .party_on(doc.v.date)
         .ok_or_else(|| doc.lacks("the party has no party details"))?;
     let address =
         address_text(&details.address).ok_or_else(|| doc.lacks("the party has no address"))?;
     canvas.paragraph(&format!("Address: {address}"), BODY, false)?;
-    let (kind, number) = party_number(details, &doc.label)?;
+    let (kind, number) = party_number(&details, &doc.label)?;
     canvas.paragraph(&format!("{kind}: {number}"), BODY, false)?;
     let place = format!("Place of supply: {:02}-{}", place.get(), place.name());
     canvas.paragraph(&place, BODY, false)?;
@@ -454,7 +452,7 @@ pub fn render_order_pages(
     canvas.paragraph(party_title, BODY, true)?;
     let party = doc.party()?;
     canvas.paragraph(&format!("Name: {}", party.name), BODY, false)?;
-    if let Some(details) = &party.party {
+    if let Some(details) = party.party_on(v.date) {
         if let Some(address) = address_text(&details.address) {
             canvas.paragraph(&format!("Address: {address}"), BODY, false)?;
         }

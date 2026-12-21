@@ -389,8 +389,7 @@ fn check_gstin(
         SupplierIs::Party => party
             .and_then(|id| books.masters.ledgers.get(&id))
             .and_then(|l| l.party.as_ref())
-            .and_then(|p| p.gstin.as_ref())
-            .map_or_default(|g| vec![g.as_str()]),
+            .map_or_default(|p| p.gstins().map(Gstin::as_str).collect()),
         SupplierIs::Company => books
             .company
             .registrations
@@ -544,13 +543,15 @@ fn check_supplier_state(v: &Voucher, kind: BaseVoucherKind, books: &Books) -> St
     let Some(party) = v.party else {
         return Err(Halt::blocked("party", "a taxed voucher needs a party"));
     };
+    let day = books.masters.supply_day(v);
     let details = books
         .masters
         .ledgers
         .get(&party)
-        .and_then(|l| l.party.as_ref());
-    let from_state = details.and_then(|p| p.state);
+        .and_then(|l| l.party_on(day));
+    let from_state = details.as_ref().and_then(|p| p.state);
     let from_gstin = details
+        .as_ref()
         .and_then(|p| p.gstin.as_ref())
         .and_then(Gstin::state);
     let party_state = match (from_state, from_gstin) {

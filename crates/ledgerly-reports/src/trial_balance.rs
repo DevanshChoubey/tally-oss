@@ -7,8 +7,11 @@
 //! ```
 //!
 //! The report shows the closing balance of every ledger as of `params.as_of`, rolled up through the
-//! group tree, in a Debit and a Credit column. A ledger's closing balance is its opening balance
-//! plus the included postings dated on or before `as_of`. Opening balances may be unbalanced
+//! group tree, in a Debit and a Credit column. A ledger's closing balance is the balance it starts
+//! the year with plus the included postings dated on or before `as_of`. In a year after the first
+//! ([`crate::year_start`], the year `params.period` starts in) an income or expense ledger starts
+//! at nil and the Profit & Loss A/c starts with the earlier years' profit or loss, so the stock
+//! that year opened with is a debit on a line of its own, `Opening stock`. Opening balances may be unbalanced
 //! (spec invariant 4); the difference is an explicit [`RowKind::Difference`] row on the short side
 //! so both columns total the same. Postings that do not balance among themselves are corrupt input
 //! and are a [`ReportError::Invalid`], never absorbed into that row.
@@ -17,7 +20,10 @@
 //! the previous year's profit or loss as its opening balance
 //! (<https://help.tallysolutions.com/tally-prime/accounting/ledgers-and-groups-in-tallyprime/>, read
 //! 2026-11-27). Its balance is a depth-0 ledger row after the primary groups, shown when it is not
-//! zero, and it counts in both totals. Any other ledger without a group is corrupt input.
+//! zero, and it counts in both totals. Books without that ledger show a profit brought forward on a
+//! line of the same name. When the stock at the start of a later year has no value, the profit
+//! brought forward, the opening stock and the totals are `Unsupported` cells and every other line
+//! keeps its figure. Any other ledger without a group is corrupt input.
 //!
 //! A filter by ledger or group lists the ledgers it selects, one row each, with their own total;
 //! the report's totals stay those of the whole trial balance ([`crate::row_filter`]).
@@ -29,28 +35,40 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use ledgerly_core::{Date, GroupId, LedgerId, Outcome, Paise, SignedAmount};
+use ledgerly_core::{Date, GroupId, LedgerId, Outcome, Paise, SignedAmount, Unsupported};
 use ledgerly_model::{Books, Group, Ledger, ReservedLedger, Scenario};
 
+use crate::figures::{Fig, Got, Sides, balance_cells, is_nil};
 use crate::row_filter;
 use crate::scenario::{self, Inclusion};
+use crate::year_start::{StockOn, YearStart, has_item_opening, no_values};
 use crate::{
-    Cell, ColumnHeader, ColumnSpec, Detail, DrillKey, Report, ReportError, ReportFilter,
-    ReportKind, ReportParams, ReportRow, RowKind,
+    ColumnHeader, ColumnSpec, Detail, DrillKey, Report, ReportError, ReportFilter, ReportKind,
+    ReportParams, ReportRow, RowKind,
 };
 
 /// Label of the explicit opening-difference row.
 const DIFFERENCE_LABEL: &str = "Difference in opening balances";
 
+/// Label of the stock items' value at the start of a later year.
+const STOCK_LABEL: &str = "Opening stock";
+
+/// Label of the profit brought forward in books without the Profit & Loss A/c ledger.
+const PROFIT_LABEL: &str = "Profit & Loss A/c";
+
 /// Deepest group nesting the report follows. `ReportRow::depth` is a `u8`.
 const MAX_DEPTH: u8 = 200;
 
 /// The trial balance and the closing balance (debit positive) of every ledger it was built from.
-type Run = (Report, BTreeMap<LedgerId, Paise>);
+type Run = (Report, BTreeMap<LedgerId, Got>);
 
 /// The checks and the computation behind [`trial_balance`] and [`ledger_closing`].
-fn run(books: &Books, params: &ReportParams) -> Result<Outcome<Run>, ReportError> {
-    Ok(match run_rows(books, params, false)? {
+fn run(
+    books: &Books,
+    params: &ReportParams,
+    stock: StockOn<'_>,
+) -> Result<Outcome<Run>, ReportError> {
+    Ok(match run_rows(books, params, false, stock)? {
         Outcome::Value((report, _, balances)) => Outcome::Value((report, balances)),
         Outcome::Unsupported(u) => Outcome::Unsupported(u),
     })
@@ -60,12 +78,13 @@ fn run(books: &Books, params: &ReportParams) -> Result<Outcome<Run>, ReportError
 /// single report shows it (round s41, Auto Column): a row is left out only when its balance is
 /// nil, so a kept row that is not shown carries the cells of a nil balance (both blank). With
 /// `keep_nil` false only shown rows are built.
-type RunRows = (Report, Vec<bool>, BTreeMap<LedgerId, Paise>);
+type RunRows = (Report, Vec<bool>, BTreeMap<LedgerId, Got>);
 
 fn run_rows(
     books: &Books,
     params: &ReportParams,
     keep_nil: bool,
+    stock: StockOn<'_>,
 ) -> Result<Outcome<RunRows>, ReportError> {
     if params.kind != ReportKind::TrialBalance {
         return Err(ReportError::Invalid {
@@ -85,16 +104,28 @@ fn run_rows(
             ),
         });
     }
-    let movement = match movement_by_ledger(books, params)? {
+    let year = YearStart::of(books, params)?;
+    let movement = match movement_by_ledger(books, params, &year)? {
         Movement::Totals(m) => m,
         Movement::Unsupported(what, reason) => return Ok(Outcome::unsupported(what, reason)),
     };
-    let (balances, opening_net) = closing_balances(books, &movement)?;
-    let (report, shown) = build_report(books, params, &balances, opening_net, keep_nil)?;
-    Ok(Outcome::Value((report, shown, balances)))
+    let start = closing_balances(books, params, &year, &movement, stock)?;
+    let (report, shown) = build_report(books, params, &start, keep_nil)?;
+    Ok(Outcome::Value((report, shown, start.balances)))
 }
 
-/// Builds the trial balance as of `params.as_of` (spec 6.2).
+/// Builds the trial balance as of `params.as_of` (spec 6.2), as [`trial_balance_with_stock`] does
+/// for a caller with no stock values to give: in a year after the first, books with stock items
+/// then have no figure for the profit brought forward, and the cell says why.
+///
+/// # Errors
+/// As [`trial_balance_with_stock`].
+pub fn trial_balance(books: &Books, params: &ReportParams) -> Result<Outcome<Report>, ReportError> {
+    trial_balance_with_stock(books, params, &mut no_values)
+}
+
+/// Builds the trial balance as of `params.as_of` (spec 6.2). `stock` values the stock items at the
+/// end of a day; it is asked only in a year after the first of books with stock items.
 ///
 /// # Errors
 /// [`ReportError::Invalid`] when `params.kind` is not a trial balance, `as_of` precedes the
@@ -102,7 +133,11 @@ fn run_rows(
 /// included postings do not balance, or a ledger cannot be reached from a primary group;
 /// [`ReportError::NotFound`] when a posting names a ledger or voucher type that does not exist;
 /// [`ReportError::Money`] on overflow.
-pub fn trial_balance(books: &Books, params: &ReportParams) -> Result<Outcome<Report>, ReportError> {
+pub fn trial_balance_with_stock(
+    books: &Books,
+    params: &ReportParams,
+    stock: StockOn<'_>,
+) -> Result<Outcome<Report>, ReportError> {
     if row_filter::ledgers_only(&params.filter) {
         // The whole report is run first, so every check it makes is made and its totals are kept.
         let whole = ReportParams {
@@ -110,14 +145,14 @@ pub fn trial_balance(books: &Books, params: &ReportParams) -> Result<Outcome<Rep
             filter: ReportFilter::default(),
             ..params.clone()
         };
-        return Ok(match run(books, &whole)? {
+        return Ok(match run(books, &whole, stock)? {
             Outcome::Value((report, _)) => {
                 Outcome::Value(row_filter::selected_ledgers(books, report, params)?)
             }
             Outcome::Unsupported(u) => Outcome::Unsupported(u),
         });
     }
-    Ok(match run(books, params)? {
+    Ok(match run(books, params, stock)? {
         Outcome::Value((report, _)) => Outcome::Value(report),
         Outcome::Unsupported(u) => Outcome::Unsupported(u),
     })
@@ -129,8 +164,9 @@ pub fn trial_balance(books: &Books, params: &ReportParams) -> Result<Outcome<Rep
 pub(crate) fn trial_balance_rows(
     books: &Books,
     params: &ReportParams,
+    stock: StockOn<'_>,
 ) -> Result<Outcome<(Report, Vec<bool>)>, ReportError> {
-    Ok(match run_rows(books, params, true)? {
+    Ok(match run_rows(books, params, true, stock)? {
         Outcome::Value((report, shown, _)) => Outcome::Value((report, shown)),
         Outcome::Unsupported(u) => Outcome::Unsupported(u),
     })
@@ -159,23 +195,64 @@ pub fn ledger_closing(
     params: &ReportParams,
     ledger: LedgerId,
 ) -> Result<Outcome<LedgerClosing>, ReportError> {
-    let balances = match run(books, params)? {
+    ledger_closing_with_stock(books, params, ledger, &mut no_values)
+}
+
+/// [`ledger_closing`] with the stock values of [`trial_balance_with_stock`], which only the Profit
+/// & Loss A/c needs: they are asked for that ledger alone.
+///
+/// # Errors
+/// As [`trial_balance_with_stock`].
+pub fn ledger_closing_with_stock(
+    books: &Books,
+    params: &ReportParams,
+    ledger: LedgerId,
+    stock: StockOn<'_>,
+) -> Result<Outcome<LedgerClosing>, ReportError> {
+    let takes_profit = profit_ledger(books).is_some_and(|l| l.id == ledger);
+    let ran = if takes_profit {
+        run(books, params, stock)?
+    } else {
+        run(books, params, &mut no_values)?
+    };
+    let balances = match ran {
         Outcome::Value((_, balances)) => balances,
         Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
     };
-    let Some(balance) = balances.get(&ledger).copied() else {
-        return Ok(Outcome::unsupported(
-            "ledger balance",
-            "the ledger is not in the books",
-        ));
+    let balance = match balances.get(&ledger) {
+        None => {
+            return Ok(Outcome::unsupported(
+                "ledger balance",
+                "the ledger is not in the books",
+            ));
+        }
+        Some(Err(why)) => return Ok(Outcome::Unsupported(why.clone())),
+        Some(Ok(Fig {
+            provisional: Some(reason),
+            ..
+        })) => {
+            return Ok(Outcome::unsupported(
+                "ledger balance",
+                format!("the balance is provisional: {reason}"),
+            ));
+        }
+        Some(Ok(fig)) => fig.value,
     };
     Ok(Outcome::Value(if balance.is_zero() {
         LedgerClosing::Nil
-    } else if balance.is_negative() {
-        LedgerClosing::Balance(SignedAmount::cr(balance.checked_neg()?))
     } else {
-        LedgerClosing::Balance(SignedAmount::dr(balance))
+        LedgerClosing::Balance(SignedAmount::from_signed(balance)?)
     }))
+}
+
+/// The ledger the earlier years' profit or loss is brought forward to: the predefined Profit &
+/// Loss A/c, wherever the chart has it.
+fn profit_ledger(books: &Books) -> Option<&Ledger> {
+    books
+        .masters
+        .ledgers
+        .values()
+        .find(|l| l.reserved == Some(ReservedLedger::ProfitAndLoss))
 }
 
 /// Parameters this card does not compute.
@@ -210,16 +287,29 @@ fn unsupported_params<T>(params: &ReportParams) -> Option<Outcome<T>> {
     None
 }
 
-/// Net movement (debit positive) per ledger, or the reason it cannot be computed.
+/// Net movement, debit positive.
+struct Moved {
+    /// Of every ledger since its balance starts.
+    by_ledger: BTreeMap<LedgerId, Paise>,
+    /// Of the income and expense ledgers in the years before the report's.
+    closed: Paise,
+}
+
+/// Net movement per ledger, or the reason it cannot be computed.
 enum Movement {
-    Totals(BTreeMap<LedgerId, Paise>),
+    Totals(Moved),
     Unsupported(&'static str, &'static str),
 }
 
-fn movement_by_ledger(books: &Books, params: &ReportParams) -> Result<Movement, ReportError> {
+fn movement_by_ledger(
+    books: &Books,
+    params: &ReportParams,
+    year: &YearStart<'_>,
+) -> Result<Movement, ReportError> {
     scenario::check(books, &params.scenario)?;
     let mut by_ledger: BTreeMap<LedgerId, Paise> = BTreeMap::new();
     let mut net = Paise::ZERO;
+    let mut closed = Paise::ZERO;
     for posting in &books.postings {
         if posting.date > params.as_of {
             continue;
@@ -252,7 +342,11 @@ fn movement_by_ledger(books: &Books, params: &ReportParams) -> Result<Movement, 
             });
         }
         let signed = signed_amount(posting.amount, "postings")?;
-        let entry = by_ledger.entry(posting.ledger).or_insert(Paise::ZERO);
+        let entry = if year.closed(posting.ledger, posting.date) {
+            &mut closed
+        } else {
+            by_ledger.entry(posting.ledger).or_insert(Paise::ZERO)
+        };
         *entry = entry.checked_add(signed)?;
         net = net.checked_add(signed)?;
     }
@@ -265,7 +359,7 @@ fn movement_by_ledger(books: &Books, params: &ReportParams) -> Result<Movement, 
             ),
         });
     }
-    Ok(Movement::Totals(by_ledger))
+    Ok(Movement::Totals(Moved { by_ledger, closed }))
 }
 
 /// Debit-positive value of a side-tagged amount, rejecting negative stored amounts.
@@ -279,27 +373,88 @@ fn signed_amount(amount: SignedAmount, field: &str) -> Result<Paise, ReportError
     Ok(amount.to_signed()?)
 }
 
-/// Closing balance (debit positive) of every ledger, and the net of all opening balances.
+/// The figures the report is built from, debit positive.
+struct Closing {
+    /// Every ledger's closing balance.
+    balances: BTreeMap<LedgerId, Got>,
+    /// The profit brought forward when the books have no Profit & Loss A/c ledger to hold it.
+    loose_profit: Got,
+    /// The stock items' value at the start of a later year.
+    stock: Got,
+    /// The opening difference (spec invariant 4): the net of all opening balances on the short
+    /// side, a debit when the opening credits exceed the debits.
+    difference: Got,
+}
+
+/// Closing balance of every ledger, and the figures no ledger holds.
 fn closing_balances(
     books: &Books,
-    movement: &BTreeMap<LedgerId, Paise>,
-) -> Result<(BTreeMap<LedgerId, Paise>, Paise), ReportError> {
-    let mut balances = BTreeMap::new();
+    params: &ReportParams,
+    year: &YearStart<'_>,
+    moved: &Moved,
+    stock: StockOn<'_>,
+) -> Result<Closing, ReportError> {
+    let mut balances: BTreeMap<LedgerId, Got> = BTreeMap::new();
     let mut opening_net = Paise::ZERO;
     for (id, ledger) in &books.masters.ledgers {
-        let opening = signed_amount(ledger.opening, "opening")?;
-        opening_net = opening_net.checked_add(opening)?;
-        let moved = movement.get(id).copied().unwrap_or(Paise::ZERO);
-        balances.insert(*id, opening.checked_add(moved)?);
+        opening_net = opening_net.checked_add(signed_amount(ledger.opening, "opening")?)?;
+        let since = moved.by_ledger.get(id).copied().unwrap_or(Paise::ZERO);
+        let balance = match year.opening(ledger)? {
+            Outcome::Value(start) => Ok(Fig::of(start.checked_add(since)?)),
+            Outcome::Unsupported(u) => Err(u),
+        };
+        balances.insert(*id, balance);
     }
-    Ok((balances, opening_net))
+    let nil = || Ok(Fig::of(Paise::ZERO));
+    let (profit, stock, opening_net): (Got, Got, Got) =
+        match year.carried(moved.closed, &params.scenario, stock)? {
+            None => (nil(), nil(), Ok(Fig::of(opening_net))),
+            Some(Outcome::Value(c)) => (
+                Ok(c.profit),
+                Ok(c.stock),
+                Ok(Fig::of(opening_net.checked_add(c.first_stock)?)),
+            ),
+            Some(Outcome::Unsupported(u)) => {
+                let stock = if books.masters.stock_items.is_empty() {
+                    nil()
+                } else {
+                    Err(u.clone())
+                };
+                let opening_net = if has_item_opening(books) {
+                    Err(u.clone())
+                } else {
+                    Ok(Fig::of(opening_net))
+                };
+                (Err(u), stock, opening_net)
+            }
+        };
+    let mut loose_profit = nil();
+    match profit_ledger(books).and_then(|l| balances.get_mut(&l.id)) {
+        Some(own) => {
+            let with: Result<Got, ReportError> = match (&*own, &profit) {
+                (Ok(a), Ok(b)) => a.plus(b).map(Ok),
+                (Err(u), _) | (_, Err(u)) => Ok(Err(Unsupported::clone(u))),
+            };
+            *own = with?;
+        }
+        None => loose_profit = profit,
+    }
+    Ok(Closing {
+        balances,
+        loose_profit,
+        stock,
+        difference: match opening_net {
+            Ok(net) => Ok(net.negated()?),
+            Err(u) => Err(u),
+        },
+    })
 }
 
 /// Walks the group tree and assembles rows, totals and the difference row.
 struct Builder<'a> {
     children: BTreeMap<Option<GroupId>, Vec<&'a Group>>,
     ledgers: BTreeMap<GroupId, Vec<&'a Ledger>>,
-    balances: &'a BTreeMap<LedgerId, Paise>,
+    balances: &'a BTreeMap<LedgerId, Got>,
     detail: Detail,
     placed_ledgers: BTreeSet<LedgerId>,
     /// Build the rows of nil balances too, flagged as not shown (see [`trial_balance_rows`]).
@@ -312,11 +467,9 @@ struct Builder<'a> {
 /// <https://help.tallysolutions.com/article/Tally.ERP9/Reports/Display_Financial_Statements/Display_Trial_Balance.htm>,
 /// read 2026-11-21 (see the rp2 test for the arithmetic).
 struct GroupOut {
-    /// Sum of the debit balances of every ledger in the group and its sub-groups.
-    dr: Paise,
-    /// Sum of the credit balances (as positive amounts) of every ledger in the group and its
-    /// sub-groups.
-    cr: Paise,
+    /// The sum of the debit balances, and of the credit balances, of every ledger in the group and
+    /// its sub-groups.
+    sides: Sides,
     /// The rows, each with whether the single report shows it.
     rows: Vec<(ReportRow, bool)>,
     shown: bool,
@@ -325,7 +478,7 @@ struct GroupOut {
 impl<'a> Builder<'a> {
     fn new(
         books: &'a Books,
-        balances: &'a BTreeMap<LedgerId, Paise>,
+        balances: &'a BTreeMap<LedgerId, Got>,
         detail: Detail,
         keep_nil: bool,
     ) -> Self {
@@ -360,24 +513,19 @@ impl<'a> Builder<'a> {
             Detail::Detailed => true,
             Detail::Condensed => false,
         };
-        let mut dr = Paise::ZERO;
-        let mut cr = Paise::ZERO;
+        let mut sides = Sides::nil();
         let mut shown = false;
         let mut body = Vec::new();
 
         let own_ledgers = self.ledgers.get(&group.id).cloned().unwrap_or_default();
         for l in own_ledgers {
             self.placed_ledgers.insert(l.id);
-            let balance = self.balances.get(&l.id).copied().unwrap_or(Paise::ZERO);
-            let nil = balance.is_zero();
+            let balance = balance_of(self.balances, l.id);
+            let nil = is_nil(&balance);
             if nil && !self.keep_nil {
                 continue;
             }
-            if balance.is_negative() {
-                cr = cr.checked_add(balance.checked_neg()?)?;
-            } else {
-                dr = dr.checked_add(balance)?;
-            }
+            sides.add(&balance)?;
             shown |= !nil;
             if detailed {
                 body.push((
@@ -386,7 +534,7 @@ impl<'a> Builder<'a> {
                         label: l.name.clone(),
                         depth: depth.saturating_add(1),
                         kind: RowKind::Ledger,
-                        cells: balance_cells(balance)?,
+                        cells: balance_cells(&balance)?,
                     },
                     !nil,
                 ));
@@ -399,8 +547,7 @@ impl<'a> Builder<'a> {
             .unwrap_or_default();
         for sub in subgroups {
             let out = self.group(sub, depth.saturating_add(1))?;
-            dr = dr.checked_add(out.dr)?;
-            cr = cr.checked_add(out.cr)?;
+            sides.merge(&out.sides)?;
             shown |= out.shown;
             if (out.shown || self.keep_nil) && detailed {
                 body.extend(out.rows);
@@ -413,56 +560,35 @@ impl<'a> Builder<'a> {
                 label: group.name.clone(),
                 depth,
                 kind: RowKind::Group,
-                cells: side_cells(dr, cr),
+                cells: sides.cells(),
             },
             shown,
         ));
         rows.extend(body);
-        Ok(GroupOut {
-            dr,
-            cr,
-            rows,
-            shown,
-        })
+        Ok(GroupOut { sides, rows, shown })
     }
 }
 
-/// `[Debit, Credit]` cells for a debit-positive balance.
-fn balance_cells(balance: Paise) -> Result<Vec<Cell>, ReportError> {
-    if balance.is_zero() {
-        Ok(vec![Cell::Empty, Cell::Empty])
-    } else if balance.is_negative() {
-        Ok(vec![
-            Cell::Empty,
-            Cell::Amount(SignedAmount::cr(balance.checked_neg()?)),
-        ])
-    } else {
-        Ok(vec![Cell::Amount(SignedAmount::dr(balance)), Cell::Empty])
-    }
+/// The balance of `ledger`, nil when it has none.
+fn balance_of(balances: &BTreeMap<LedgerId, Got>, ledger: LedgerId) -> Got {
+    balances
+        .get(&ledger)
+        .cloned()
+        .unwrap_or_else(|| Ok(Fig::of(Paise::ZERO)))
 }
 
-/// `[Debit, Credit]` cells for a group: each side shows its own total, so a group with ledgers on
-/// both sides shows both.
-fn side_cells(dr: Paise, cr: Paise) -> Vec<Cell> {
-    let side = |amount: Paise, cell: fn(Paise) -> SignedAmount| {
-        if amount.is_zero() {
-            Cell::Empty
-        } else {
-            Cell::Amount(cell(amount))
-        }
-    };
-    vec![side(dr, SignedAmount::dr), side(cr, SignedAmount::cr)]
-}
-
-/// The explicit opening-difference row.
-fn difference_row(cells: Vec<Cell>) -> ReportRow {
-    ReportRow {
-        key: None,
-        label: DIFFERENCE_LABEL.to_string(),
-        depth: 0,
-        kind: RowKind::Difference,
-        cells,
-    }
+/// A top-level line that no ledger or group stands behind, with whether the report shows it.
+fn own_line(label: &str, kind: RowKind, balance: &Got) -> Result<(ReportRow, bool), ReportError> {
+    Ok((
+        ReportRow {
+            key: None,
+            label: label.to_string(),
+            depth: 0,
+            kind,
+            cells: balance_cells(balance)?,
+        },
+        !is_nil(balance),
+    ))
 }
 
 /// Every ledger must sit under a primary group, or its balance would be missing from the report.
@@ -494,23 +620,24 @@ fn check_all_placed(books: &Books, placed: &BTreeSet<LedgerId>) -> Result<(), Re
 fn build_report(
     books: &Books,
     params: &ReportParams,
-    balances: &BTreeMap<LedgerId, Paise>,
-    opening_net: Paise,
+    closing: &Closing,
     keep_nil: bool,
 ) -> Result<(Report, Vec<bool>), ReportError> {
-    let mut builder = Builder::new(books, balances, params.detail, keep_nil);
+    let mut builder = Builder::new(books, &closing.balances, params.detail, keep_nil);
     let primaries = builder.children.get(&None).cloned().unwrap_or_default();
 
     let mut rows: Vec<(ReportRow, bool)> = Vec::new();
-    let mut dr_total = Paise::ZERO;
-    let mut cr_total = Paise::ZERO;
+    let mut total = Sides::nil();
     for primary in primaries {
         let out = builder.group(primary, 0)?;
-        dr_total = dr_total.checked_add(out.dr)?;
-        cr_total = cr_total.checked_add(out.cr)?;
+        total.merge(&out.sides)?;
         if out.shown || keep_nil {
             rows.extend(out.rows);
         }
+    }
+    if keep_nil || !is_nil(&closing.stock) {
+        rows.push(own_line(STOCK_LABEL, RowKind::Item, &closing.stock)?);
+        total.add(&closing.stock)?;
     }
     // The predefined Profit & Loss A/c sits under Primary itself (see the module doc).
     for l in books.masters.ledgers.values() {
@@ -518,42 +645,41 @@ fn build_report(
             continue;
         }
         builder.placed_ledgers.insert(l.id);
-        let balance = balances.get(&l.id).copied().unwrap_or(Paise::ZERO);
-        if balance.is_zero() && !keep_nil {
+        let balance = balance_of(&closing.balances, l.id);
+        if is_nil(&balance) && !keep_nil {
             continue;
         }
-        if balance.is_negative() {
-            cr_total = cr_total.checked_add(balance.checked_neg()?)?;
-        } else {
-            dr_total = dr_total.checked_add(balance)?;
-        }
+        total.add(&balance)?;
         rows.push((
             ReportRow {
                 key: Some(DrillKey::Ledger(l.id)),
                 label: l.name.clone(),
                 depth: 0,
                 kind: RowKind::Ledger,
-                cells: balance_cells(balance)?,
+                cells: balance_cells(&balance)?,
             },
-            !balance.is_zero(),
+            !is_nil(&balance),
         ));
+    }
+    if keep_nil || !is_nil(&closing.loose_profit) {
+        rows.push(own_line(
+            PROFIT_LABEL,
+            RowKind::Ledger,
+            &closing.loose_profit,
+        )?);
+        total.add(&closing.loose_profit)?;
     }
     check_all_placed(books, &builder.placed_ledgers)?;
 
-    // Spec invariant 4: an unbalanced opening is shown as an explicit line on the short side.
-    if !opening_net.is_zero() {
-        let amount = opening_net.checked_abs()?;
-        let cells = if opening_net.is_negative() {
-            // Opening credits exceed debits: the difference is a debit.
-            dr_total = dr_total.checked_add(amount)?;
-            vec![Cell::Amount(SignedAmount::dr(amount)), Cell::Empty]
-        } else {
-            cr_total = cr_total.checked_add(amount)?;
-            vec![Cell::Empty, Cell::Amount(SignedAmount::cr(amount))]
-        };
-        rows.push((difference_row(cells), true));
+    if keep_nil || !is_nil(&closing.difference) {
+        rows.push(own_line(
+            DIFFERENCE_LABEL,
+            RowKind::Difference,
+            &closing.difference,
+        )?);
+        total.add(&closing.difference)?;
     }
-    if dr_total != cr_total {
+    if total.differ() {
         return Err(ReportError::Invalid {
             field: "totals".to_string(),
             reason: "debit and credit totals differ after the opening difference".to_string(),
@@ -575,10 +701,7 @@ fn build_report(
             },
         ],
         rows,
-        totals: vec![
-            Cell::Amount(SignedAmount::dr(dr_total)),
-            Cell::Amount(SignedAmount::cr(cr_total)),
-        ],
+        totals: total.totals(),
         notes: vec![scenario_note(books, &params.scenario, params.as_of)],
     };
     Ok((report, shown))

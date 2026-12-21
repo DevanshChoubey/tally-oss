@@ -35,6 +35,11 @@
 //!    rule whose pattern matches the description gives a suggestion to post the line to the
 //!    rule's ledger (no voucher exists yet).
 //!
+//! A voucher whose bank line has a bank date is never offered again: it was matched, and a second
+//! match would count its amount twice. The line of an overlapping statement it was matched to is
+//! therefore left without a candidate here. [`crate::overlap`] recognises such a line, and the
+//! caller passes it over with [`suggest_matches_except`].
+//!
 //! A search that would be unbounded is bounded (at most [`POOL_CAP`] vouchers nearest in date are
 //! considered for a group, and at most [`MAX_ALTERNATIVES`] alternatives are returned). Omitting a
 //! suggestion is safe; stating a wrong one is not, so no case is guessed.
@@ -129,13 +134,37 @@ pub struct Candidate {
 /// The result is ordered by the first statement line of each candidate, with alternatives for
 /// the same line next to each other. Nothing is confirmed and `books` is not touched.
 pub fn suggest_matches(stmt: &BankStatement, books: &Books, rules: &[MatchRule]) -> Vec<Candidate> {
+    suggest_matches_except(stmt, books, rules, &BTreeSet::new(), &BTreeSet::new())
+}
+
+/// [`suggest_matches`] when some lines are settled elsewhere. The rows in `done` (matched already,
+/// or the same line as a matched one of another statement) are passed over. A row in `unclear` may
+/// be one of those: its candidates are marked ambiguous, so the user picks, and no rule is
+/// suggested for it.
+pub fn suggest_matches_except(
+    stmt: &BankStatement,
+    books: &Books,
+    rules: &[MatchRule],
+    done: &BTreeSet<u32>,
+    unclear: &BTreeSet<u32>,
+) -> Vec<Candidate> {
     let entries = bank_entries(books, stmt.ledger());
-    let lines: Vec<LineView<'_>> = stmt.lines().iter().filter_map(LineView::new).collect();
+    let lines: Vec<LineView<'_>> = stmt
+        .lines()
+        .iter()
+        .filter(|l| !done.contains(&l.row))
+        .filter_map(LineView::new)
+        .collect();
     let mut state = State::default();
     match_lines_to_vouchers(&lines, &entries, &mut state);
     match_vouchers_to_lines(&lines, &entries, &mut state);
     suggest_by_rules(&lines, rules, &mut state);
     let mut out = state.out;
+    let is_unclear = |c: &Candidate| c.statement_lines.iter().any(|row| unclear.contains(row));
+    out.retain(|c| c.kind != MatchKind::Rule || !is_unclear(c));
+    for candidate in &mut out {
+        candidate.ambiguous = candidate.ambiguous || is_unclear(candidate);
+    }
     out.sort_by_key(|c| c.statement_lines.first().copied());
     out
 }

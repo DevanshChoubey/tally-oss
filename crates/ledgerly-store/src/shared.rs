@@ -81,6 +81,7 @@ impl SqliteStore {
         let store = SqliteStore {
             conn,
             path: path.clone(),
+            keeps_checkpoints: false,
             vault: None,
         };
         store.require_company_row(&path)?;
@@ -94,6 +95,7 @@ impl SqliteStore {
     /// [`StoreError::ChainBroken`] at the first record that does not; the errors of
     /// [`crate::Store::commit`]. Nothing is written on error.
     pub fn append_records(&mut self, records: &[AuditRecord]) -> Result<(), StoreError> {
+        let keeps_checkpoints = self.keeps_checkpoints;
         let tx = self
             .conn
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
@@ -106,6 +108,10 @@ impl SqliteStore {
                 return Err(StoreError::ChainBroken(record.seq));
             }
             append(&tx, record, project)?;
+            if keeps_checkpoints {
+                let day = record.meta.at.date();
+                crate::verify::keep_checkpoint(&tx, day, record.seq, &record.hash)?;
+            }
             (seq, hash) = (record.seq.0, record.hash);
         }
         tx.commit()?;

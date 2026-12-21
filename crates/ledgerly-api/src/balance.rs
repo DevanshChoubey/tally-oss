@@ -9,7 +9,7 @@
 
 use ledgerly_core::{Date, LedgerId, Outcome, Period, Unsupported, VoucherId};
 use ledgerly_model::{Books, Posting, Scenario, Voucher};
-use ledgerly_reports::trial_balance::{LedgerClosing, ledger_closing};
+use ledgerly_reports::trial_balance::{LedgerClosing, ledger_closing_with_stock};
 use ledgerly_reports::{ColumnSpec, Detail, ReportError, ReportFilter, ReportKind, ReportParams};
 
 use crate::error::ApiError;
@@ -159,5 +159,10 @@ fn ledger_balance(
         filter: ReportFilter::default(),
         exceptions_only: false,
     };
-    Ok(ledger_closing(books, &params, ledger)?)
+    Ok(ledger_closing_with_stock(
+        books,
+        &params,
+        ledger,
+        &mut |day| crate::report::valuations_at(books, day),
+    )?)
 }

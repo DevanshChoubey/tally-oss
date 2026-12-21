@@ -28,21 +28,23 @@
 //! # Import
 //!
 //! A statement is parsed with its format from the built-in registry and checked by
-//! `check_statement_with_end` (ledgerly-bank). A failed check keeps nothing. A CSV statement gets
-//! its opening and closing balance from its balance column (ledgerly-bankfmt); a CSV without one
-//! is refused with `MissingBalance`. An MT940 statement keeps its `:62F:` date as the end date.
+//! `check_statement_with_end` (ledgerly-bank). A failed check keeps nothing. Its lines are put
+//! oldest first (`ledgerly_bankfmt::order`). A CSV or XLSX statement that does not state its opening
+//! and closing balance gets them from its balance column; one without such a column is refused with
+//! `MissingBalance`. An MT940 statement keeps its `:62F:` date as the end date.
 
 use std::collections::BTreeMap;
 use std::sync::OnceLock;
 
 use ledgerly_bank::BankError;
 use ledgerly_bank::brs::Brs;
-use ledgerly_bank::matcher::{Candidate, MatchRule, suggest_matches};
+use ledgerly_bank::matcher::{Candidate, MatchRule, suggest_matches_except};
 use ledgerly_bank::statement::{
     BankStatement, StatementError, check_statement_with_end, restore_statement,
 };
 use ledgerly_bankfmt::csv::parse_csv_with_layout;
 use ledgerly_bankfmt::mt940::parse_mt940_with_end;
+use ledgerly_bankfmt::order::settle_order;
 use ledgerly_bankfmt::registry::{FileKind, builtin_registry};
 use ledgerly_bankfmt::xlsx::parse_xlsx;
 use ledgerly_bankfmt::{BankFmtError, ParsedStatement, RawLine, RawStatement};
@@ -233,6 +235,8 @@ impl Api {
 
     /// Suggests matches between the lines of a held statement and the vouchers in the books, plus
     /// the rule suggestions for lines that no voucher explains (spec 6.5). Nothing is confirmed.
+    /// A line already matched, or in the books through another statement
+    /// ([`Api::bank_lines_in_books`]), gets no suggestion.
     ///
     /// # Errors
     /// [`ApiError::UnknownBankStatement`] when this session does not hold `statement`;
@@ -245,10 +249,13 @@ impl Api {
         rules: &[MatchRule],
     ) -> Result<Outcome<Vec<Candidate>>, ApiError> {
         let held = self.held_statement(statement)?;
-        match self.cached_books()? {
-            Outcome::Value(books) => Ok(Outcome::Value(suggest_matches(held, books, rules))),
-            Outcome::Unsupported(unsupported) => Ok(Outcome::Unsupported(unsupported)),
-        }
+        let books = match self.cached_books()? {
+            Outcome::Value(books) => books,
+            Outcome::Unsupported(unsupported) => return Ok(Outcome::Unsupported(unsupported)),
+        };
+        Ok(self
+            .settled_rows(statement)?
+            .map(|rows| suggest_matches_except(held, books, rules, &rows.done, &rows.unclear)))
     }
 
     /// Confirms a suggested match: its bank date is set on the bank lines of its vouchers, as an
@@ -292,11 +299,11 @@ impl Api {
             ));
         }
         let held = self.held_statement(statement)?;
-        let books = match self.cached_books()? {
-            Outcome::Value(books) => books,
+        let suggested = match self.bank_suggestions(statement, &[])? {
+            Outcome::Value(suggested) => suggested,
             Outcome::Unsupported(unsupported) => return Ok(Outcome::Unsupported(unsupported)),
         };
-        let listed = suggest_matches(held, books, &[]).iter().any(|s| {
+        let listed = suggested.iter().any(|s| {
             s.kind == candidate.kind
                 && s.statement_lines == candidate.statement_lines
                 && s.vouchers == candidate.vouchers
@@ -313,6 +320,7 @@ impl Api {
             vouchers: candidate.vouchers.clone(),
             kind: candidate.kind,
             bank_date: candidate.proposed_bank_date,
+            ledger: Some(held.ledger()),
         }))
     }
 
@@ -398,9 +406,15 @@ fn parse_statement(file: &[u8], format_id: &str) -> Result<ParsedStatement, ApiE
     let spec = registry
         .get(format_id)
         .ok_or_else(|| ApiError::UnknownBankFormat(format_id.to_owned()))?;
-    let parsed = match spec.kind {
+    let mut parsed = match spec.kind {
         FileKind::Csv => ParsedStatement {
-            raw: parse_csv_with_layout(file, &spec.csv_layout()?)?,
+            // The parser takes the balances from the column in file order; `settle_order` takes
+            // them again once it knows which end of the file is the oldest.
+            raw: RawStatement {
+                opening: None,
+                closing: None,
+                ..parse_csv_with_layout(file, &spec.csv_layout()?)?
+            },
             end_date: None,
         },
         FileKind::Xlsx => ParsedStatement {
@@ -409,6 +423,7 @@ fn parse_statement(file: &[u8], format_id: &str) -> Result<ParsedStatement, ApiE
         },
         FileKind::Mt940 => parse_mt940_with_end(mt940_text(file)?)?,
     };
+    parsed.raw = settle_order(parsed.raw)?;
     Ok(parsed)
 }
 
@@ -478,7 +493,7 @@ fn require_bank_ledger(books: &Books, ledger: LedgerId) -> Result<(), ApiError> 
         Some(_) => Err(BankError::NotABankLedger(ledger).into()),
         None => Err(BankError::Invalid {
             field: "ledger".to_owned(),
-            reason: format!("ledger {} does not exist in this company", ledger.0),
+            reason: "the ledger does not exist in this company".to_owned(),
         }
         .into()),
     }

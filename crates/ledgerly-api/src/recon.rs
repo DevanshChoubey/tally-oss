@@ -433,8 +433,7 @@ fn supplier_name(books: &ledgerly_model::Books, data: &Gstr2b, ctin: &str) -> St
     let ledger = books.masters.ledgers.values().find(|l| {
         l.party
             .as_ref()
-            .and_then(|p| p.gstin.as_ref())
-            .is_some_and(|g| same_gstin(g.as_str(), ctin))
+            .is_some_and(|p| p.gstins().any(|g| same_gstin(g.as_str(), ctin)))
     });
     if let Some(l) = ledger {
         return l.name.clone();

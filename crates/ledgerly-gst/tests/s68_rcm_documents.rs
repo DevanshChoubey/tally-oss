@@ -87,6 +87,7 @@ fn supplier(registration: RegistrationType, address: Address) -> Ledger {
             price_level: None,
             uin: None,
             ecommerce_operator: None,
+            registration_changes: Vec::new(),
         }),
         ..ledger(SUPPLIER, "Road Transporter")
     }

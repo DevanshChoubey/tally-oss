@@ -107,6 +107,7 @@ fn buyer(id: LedgerId, name: &str, gstin: &str, place: u8) -> Ledger {
         price_level: None,
         uin: None,
         ecommerce_operator: None,
+        registration_changes: Vec::new(),
     });
     l
 }

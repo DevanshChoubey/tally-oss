@@ -54,6 +54,12 @@ pub struct RareFields {
     /// has said it, which a company with one GSTIN reads as its only one. Read it through
     /// [`crate::voucher_registration::registration_for`], never on its own.
     pub gst_registration: Option<Gstin>,
+    /// The day the goods or services of a purchase bill were accepted, where it is not the
+    /// supplier's invoice date (round s110): the day MSMED Act s.15 counts from, which s.2(b)
+    /// makes the day of actual delivery, or the day the supplier removed an objection made in
+    /// writing within fifteen days of it. `None` on every other voucher, and on a bill accepted
+    /// on its invoice date.
+    pub acceptance_date: Option<Date>,
 }
 
 impl RareFields {
@@ -70,6 +76,7 @@ impl RareFields {
         ecommerce: None,
         customer_debit_note: false,
         gst_registration: None,
+        acceptance_date: None,
     };
 
     /// Whether every field is empty.

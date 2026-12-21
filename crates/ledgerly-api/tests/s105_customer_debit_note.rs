@@ -263,6 +263,7 @@ fn a_note_to_an_unregistered_buyer_on_a_large_invoice_is_a_cdnur_note() {
             price_level: None,
             uin: None,
             ecommerce_operator: None,
+            registration_changes: Vec::new(),
         }),
         ..plain(UNREGISTERED, "Walk-in", ReservedGroup::SundryDebtors)
     };

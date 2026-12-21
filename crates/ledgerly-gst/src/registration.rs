@@ -94,8 +94,9 @@ fn is_gst_head(kind: TaxLedgerKind) -> bool {
     }
 }
 
-/// The company's own GSTIN that the voucher's party holds: the voucher is then a supply between
-/// two registrations of the company, or of a registration to itself.
+/// The company's own GSTIN that the voucher's party holds, on the date of the document or of the
+/// supply it is about: the voucher is then a supply between two registrations of the company, or
+/// of a registration to itself.
 #[must_use]
 pub fn own_registration_party<'a>(
     v: &Voucher,
@@ -105,13 +106,12 @@ pub fn own_registration_party<'a>(
     if company.registrations.len() < 2 {
         return None;
     }
-    let party = masters.ledgers.get(&v.party?)?.party.as_ref()?;
-    let held = party.gstin.as_ref()?;
-    company
-        .registrations
-        .iter()
-        .map(|r| &r.gstin)
-        .find(|own| *own == held)
+    let on_document = masters.party_of_document(v)?.gstin.clone();
+    let of_supply = masters.party_of_supply(v)?.gstin.clone();
+    company.registrations.iter().map(|r| &r.gstin).find(|own| {
+        let own = Some(*own);
+        own == on_document.as_ref() || own == of_supply.as_ref()
+    })
 }
 
 /// The refusal of a supply between two of the company's registrations: `v` is with `own`.

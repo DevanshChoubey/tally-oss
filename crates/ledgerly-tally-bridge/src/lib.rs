@@ -11,6 +11,7 @@ pub mod import;
 pub mod mapping;
 pub mod migration_check;
 pub mod own_gstin;
+mod party_history;
 pub mod pull;
 pub mod reconcile;
 pub mod repull;

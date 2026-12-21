@@ -324,7 +324,7 @@ fn group_name(masters: &Masters, ledger: &Ledger) -> String {
 
 /// The GSTIN (or, for a UIN holder, the UIN) stored on a ledger's party record, or empty.
 fn gstin_text(ledger: &Ledger) -> String {
-    let Some(party) = ledger.party.as_ref() else {
+    let Some(party) = ledger.party_latest() else {
         return String::new();
     };
     // A UIN holder has a UIN where other parties have a GSTIN; the column shows whichever it holds.
@@ -342,7 +342,7 @@ fn gstin_text(ledger: &Ledger) -> String {
 /// The state of a party ledger as `27 Maharashtra`. The state on the party record wins; the
 /// GSTIN's own state fills in when the record has none.
 fn state_text(ledger: &Ledger) -> String {
-    let Some(party) = ledger.party.as_ref() else {
+    let Some(party) = ledger.party_latest() else {
         return String::new();
     };
     let from_gstin = party
@@ -358,7 +358,7 @@ fn state_text(ledger: &Ledger) -> String {
 
 /// The address lines of a party ledger and its PIN code, joined with `, `.
 fn address_text(ledger: &Ledger) -> String {
-    let Some(party) = ledger.party.as_ref() else {
+    let Some(party) = ledger.party_latest() else {
         return String::new();
     };
     let mut fields: Vec<String> = party
