@@ -19,8 +19,8 @@ mod s23_fixture;
 use std::fmt::Debug;
 
 use ledgerly_api::{Api, ApiError, Command, GstFiling, RegistrationCancellation};
-use ledgerly_core::{Clock, Date, Gstin, LedgerId, Outcome, Paise, Period, VoucherId};
-use ledgerly_model::{BaseVoucherKind, ReservedGroup, Voucher, VoucherMode};
+use ledgerly_core::{Clock, Date, GodownId, Gstin, LedgerId, Outcome, Paise, Period, VoucherId};
+use ledgerly_model::{BaseVoucherKind, Godown, JournalSide, ReservedGroup, Voucher, VoucherMode};
 use s23_fixture::{COMPANY, KA_BUYER, SALES, gstin_of, invoice, items, ok, party, vtype};
 use time::macros::{date, datetime};
 
@@ -353,4 +353,75 @@ fn a_restored_registration_gives_time_to_its_own_purchases_only() {
         Some(Outcome::Unsupported(u)) => assert!(u.reason.contains("s.16(6)"), "{u:?}"),
         other => panic!("{other:?}"),
     }
+}
+
+/// A transfer of one Widget worth 100.00 from Main Location to the Pune store.
+fn transfer(id: u64, on: Date) -> Voucher {
+    const PUNE: GodownId = GodownId(2);
+    let side = |side: JournalSide, godown: GodownId| {
+        let mut line = items(1, 10_000, SALES).remove(0);
+        line.ledger = None;
+        line.refs.side = Some(side);
+        line.godowns[0].godown = godown;
+        line
+    };
+    Voucher {
+        id: VoucherId(id),
+        party: None,
+        date: on,
+        inventory_lines: vec![
+            side(JournalSide::Source, s23_fixture::MAIN),
+            side(JournalSide::Destination, PUNE),
+        ]
+        .into(),
+        ..invoice(
+            BaseVoucherKind::StockJournal,
+            VoucherMode::AsVoucher,
+            KA_BUYER,
+            None,
+            Vec::new(),
+        )
+    }
+}
+
+// derived: goods sent from one State to another are a supply between distinct persons (s.25(4),
+// Schedule I para 2). The godowns hold no State, so October's return names the one transfer of
+// October as not checked, for either GSTIN; the one of November is not in it. With one GSTIN there
+// is no other person to supply.
+#[test]
+fn a_transfer_between_godowns_is_named_as_not_checked() {
+    let (_dir, mut api) = s23_fixture::company_file();
+    ok(api.execute(Command::CreateGodown(Godown {
+        id: GodownId(2),
+        name: "Pune Store".to_owned(),
+        parent: None,
+        tally: None,
+    })));
+    s23_fixture::classify_purchases(&mut api);
+    let mut bought = Voucher {
+        id: VoucherId(1),
+        date: date!(2026 - 09 - 01),
+        inventory_lines: items(10, 100_000, s23_fixture::PURCHASE).into(),
+        ..invoice(
+            BaseVoucherKind::Purchase,
+            VoucherMode::ItemInvoice,
+            s23_fixture::SUPPLIER,
+            Some(29),
+            Vec::new(),
+        )
+    };
+    bought.number = Some("P-1".into());
+    post(&mut api, bought);
+    for (id, on) in [(2, date!(2026 - 10 - 10)), (3, date!(2026 - 11 - 10))] {
+        ok(api.execute(Command::PostVoucher(transfer(id, on))));
+    }
+    assert_eq!(ok(api.unchecked_stock_journals(october())), None);
+    ok(api.add_gst_registration(&mh(), date!(2026 - 04 - 01), false));
+    let said = ok(api.unchecked_stock_journals(october())).unwrap();
+    assert!(said.contains("2026-10-10"), "{said}");
+    assert!(said.contains("Main Location, Pune Store"), "{said}");
+    assert!(said.contains("not checked"), "{said}");
+    assert!(!said.contains("2026-11-10"), "{said}");
+    let december = Period::new(date!(2026 - 12 - 01), date!(2026 - 12 - 31)).unwrap();
+    assert_eq!(ok(api.unchecked_stock_journals(december)), None);
 }

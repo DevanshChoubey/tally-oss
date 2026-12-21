@@ -72,9 +72,12 @@ The view is refused, by name, when:
 Existing builders then run on the view with no change in their rules. Because the view holds only
 one registration's vouchers, its credit pool is its own.
 
-A stock journal or godown transfer between two States is also a supply between distinct persons,
-but a godown does not say which registration it is under, so it cannot be recognised. The user
-has to know it; nothing in the program can warn of it.
+A stock journal or godown transfer between two States is also a supply between distinct persons. A
+godown holds no address and no State, so the books never show that two godowns are in different
+States, and no return is refused on that ground. `ledgerly_gst::own_transfers` lists the stock
+journals of a period instead: the GSTR-1 and GSTR-3B screens, and `export gstr1`, `gstr3b` and
+`gstr9`, name each of them with its godowns and say that they are not checked. When a godown is
+given a State, two different ones are to be refused there.
 
 ## Every reader of the single GSTIN or State
 

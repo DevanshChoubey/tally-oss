@@ -11,7 +11,8 @@ use std::process::ExitCode;
 
 use anyhow::{Context, anyhow};
 use clap::{Args, Subcommand};
-use ledgerly_core::{Gstin, Outcome};
+use ledgerly_api::Api;
+use ledgerly_core::{Gstin, Outcome, Period};
 
 use crate::{EXIT_COULD_NOT_RUN, open_company, open_company_for_changes, parse_date};
 
@@ -160,4 +161,13 @@ fn counted(word: &str, count: Outcome<usize>) -> ExitCode {
 fn refuse(what: &str, reason: &str) -> ExitCode {
     eprintln!("unsupported: {what}: {reason}");
     ExitCode::from(EXIT_COULD_NOT_RUN)
+}
+
+/// What the return for `period` says of the stock journals it does not check, or why that cannot
+/// be said.
+pub(crate) fn unchecked(api: &Api, period: Period) -> anyhow::Result<Option<String>> {
+    Ok(match api.unchecked_stock_journals(period)? {
+        Outcome::Value(line) => line,
+        Outcome::Unsupported(u) => Some(u.reason),
+    })
 }

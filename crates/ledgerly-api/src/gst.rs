@@ -109,7 +109,7 @@ pub(crate) fn bundled_pack() -> Result<RulePack, ApiError> {
 
 /// A voucher as the user knows it: its type, number and date, never the internal id of the company
 /// file (engineering rule B3, round s110).
-fn voucher_name(books: &Books, id: VoucherId) -> String {
+pub(crate) fn voucher_name(books: &Books, id: VoucherId) -> String {
     let Some(v) = books.vouchers.get(&id) else {
         return "a voucher no longer in the books".to_owned();
     };

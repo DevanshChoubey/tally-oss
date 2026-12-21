@@ -70,6 +70,7 @@ mod migration_check;
 mod msme;
 mod nudges;
 mod optional_guard;
+mod own_transfers;
 mod paid_from;
 mod party_docs;
 pub mod password;
