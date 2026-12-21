@@ -161,7 +161,8 @@ enum Cmd {
     /// Check a company file's closing balances against a masters file the other program
     /// exported with "Export closing balance as opening balance". Exit 1 when a figure differs.
     CheckFile(CheckFileArgs),
-    /// Verify the audit chain and checkpoints of a company file. Exit 1 when the chain is broken.
+    /// Check a company file: the audit chain and its checkpoints, the database, the company record
+    /// and the tables kept beside the log. Exit 1 when anything does not fit.
     Verify {
         /// The company file.
         file: PathBuf,
@@ -173,8 +174,8 @@ enum Cmd {
     /// company (else the Backups folder beside the file); a second backup in the same second gets
     /// its own name, and nothing is overwritten.
     Backup(BackupArgs),
-    /// Restore a backup to a new company file and verify its audit chain. Exit 1 when the chain
-    /// of the restored file is broken (nothing is left at the target). The target must not exist.
+    /// Restore a backup to a new company file and check it as `verify` does. Exit 1 when the
+    /// restored file does not pass (nothing is left at the target). The target must not exist.
     Restore {
         /// The backup file.
         backup: PathBuf,
@@ -639,7 +640,8 @@ fn open_company(file: &Path) -> anyhow::Result<Api> {
     let creds = credentials();
     let mut api = match &creds.vault {
         Some(key) => ledgerly_api::open_vault(file, key.secret()),
-        None => Api::open(file),
+        // Also a file that cannot be written: a report, a check or a backup needs no writing.
+        None => Api::open_for_reading(file),
     }
     .with_context(|| format!("cannot open the company file {}", file.display()))?;
     if let Some((name, password)) = &creds.user {
@@ -891,6 +893,10 @@ fn restore(backup: &Path, target: &Path) -> anyhow::Result<ExitCode> {
                 "ledgerly: the restored file's audit chain is broken at event {}; nothing was restored. Run `ledgerly verify` on the backup for the full report.",
                 seq.0
             );
+            Ok(ExitCode::from(EXIT_CHECK_FAILED))
+        }
+        Err(ApiError::Store(e @ StoreError::Damaged(_))) => {
+            eprintln!("ledgerly: {e}; nothing was restored.");
             Ok(ExitCode::from(EXIT_CHECK_FAILED))
         }
         Err(e) => Err(e).with_context(|| format!("cannot restore {}", backup.display())),

@@ -36,7 +36,7 @@ use ledgerly_stock::other_methods::{
 use ledgerly_stock::returns::{ItemReturns, PriceCut, value_with_returns};
 use ledgerly_stock::{StockError, StockValuation};
 use ledgerly_store::SqliteStore;
-use ledgerly_store::verify::verify_chain;
+use ledgerly_store::check::verify_store;
 
 use std::path::Path;
 
@@ -148,7 +148,7 @@ fn audit(
 ) -> Result<Outcome<Report>, ApiError> {
     match kind {
         AuditReportKind::IntegrityCertificate => {
-            let verify = verify_chain(store)?;
+            let verify = verify_store(store)?;
             Ok(Outcome::Value(integrity_certificate(&verify)?))
         }
         AuditReportKind::ObjectHistory

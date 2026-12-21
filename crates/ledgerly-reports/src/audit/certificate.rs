@@ -4,7 +4,7 @@ use std::fmt::Write as _;
 
 use ledgerly_core::{Date, Period};
 use ledgerly_model::Scenario;
-use ledgerly_store::verify::VerifyReport;
+use ledgerly_store::verify::{LIMIT_NOTE, VerifyReport};
 
 use super::{columns, text_row};
 use crate::{
@@ -54,6 +54,11 @@ pub fn integrity_certificate(verify: &VerifyReport) -> Result<Report, ReportErro
             format!("event {} hash {}", c.seq.0, hex(&c.hash)),
         )
     }));
+    rows.push(text_row(
+        0,
+        "Events after the last checkpoint",
+        verify.events_after_checkpoint().to_string(),
+    ));
     rows.extend(
         verify
             .problems
@@ -67,9 +72,11 @@ pub fn integrity_certificate(verify: &VerifyReport) -> Result<Report, ReportErro
         rows,
         totals: Vec::new(),
         notes: vec![
-            "The check covers the events and checkpoints stored in this file. Keep a copy of the \
-             checkpoints outside the file (for example in a backup) to expose a rewritten tail."
+            "The check covers the events and checkpoints stored in this file, its company record, \
+             its database and the tables of masters, vouchers and postings kept beside the log. \
+             The removal of events after the last checkpoint could not be seen."
                 .to_owned(),
+            format!("What a PASS does not prove: {LIMIT_NOTE}"),
         ],
     })
 }
