@@ -612,7 +612,7 @@ pub(crate) fn voucher_of_row(
         })
         .map(|v| v.id)
         .collect();
-    match found.as_slice() {
+    match crate::registration::with_documents(books, found).as_slice() {
         [one] => Ok(*one),
         [] => Err(format!("no {word} {doc_no} in the books")),
         [_, _, ..] => Err(format!("more than one {word} is numbered {doc_no}")),

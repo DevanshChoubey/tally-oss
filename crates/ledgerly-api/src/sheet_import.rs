@@ -2296,10 +2296,18 @@ impl Api {
             commands.push((at, Command::PostVoucher(v)));
         }
         let total = plan.groups.len().saturating_add(commands.len());
+        let first_voucher = commands
+            .iter()
+            .find(|(_, c)| matches!(c, Command::PostVoucher(_)))
+            .map(|(at, _)| *at);
+        let before = self.without_gstin()?;
         self.import_begins(total);
         if let Err(why) = self.run_rows(plan.groups, commands, &mut summary) {
             // Only what stopped it is an error; the rows before it are saved (round s110).
             return Err(stopped(why, summary.created, total, AGAIN));
+        }
+        if let (Some(row), Some(reason)) = (first_voucher, self.note_without_gstin(before)?) {
+            summary.notes.push(SheetException { row, reason });
         }
         summary.exceptions.sort_by_key(|e| e.row);
         Ok(Outcome::Value(summary))

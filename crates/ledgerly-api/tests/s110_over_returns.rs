@@ -16,13 +16,14 @@
 mod s23_fixture;
 
 use ledgerly_api::{Api, ApiError, Command, CommandResult, SaveVerdict};
-use ledgerly_core::{Date, Decimal, LedgerId, Outcome, Paise, Qty, Rate, UserId, VoucherId};
+use ledgerly_core::{Date, Decimal, Gstin, LedgerId, Outcome, Paise, Qty, Rate, UserId, VoucherId};
 use ledgerly_model::{
     BaseVoucherKind, GodownAllocation, InventoryLine, LineRefs, Voucher, VoucherMode,
 };
 use ledgerly_store::Actor;
 use s23_fixture::{
-    ITEM, KA_BUYER, MAIN, PURCHASE, SALES, SUPPLIER, UNIT, company_file, invoice, ok,
+    COMPANY, ITEM, KA_BUYER, MAIN, PURCHASE, SALES, SUPPLIER, UNIT, company_file, gstin_of,
+    invoice, ok,
 };
 use time::macros::date;
 
@@ -209,4 +210,41 @@ fn an_import_brings_an_excess_in() {
     // derived: 60 of 30 is there already; lowering it to 40 makes it no worse.
     let lower = note(2, RejectionIn, DAY_2, 40, Some("D2"));
     ok(api.execute(Command::AlterVoucher(lower)));
+}
+
+// derived: each GSTIN of the company numbers its own invoices (CGST Rule 46(b), CGST Act s.25(4)),
+// so Karnataka and Maharashtra each sell 10 Widgets to one buyer on an invoice S/1. Karnataka's
+// credit note against S/1 can take back Karnataka's 10, not the 20 of both.
+#[test]
+fn a_note_of_one_gstin_is_not_set_against_the_sale_of_another() {
+    use BaseVoucherKind::{CreditNote, Sales};
+    let (_dir, mut api) = company_file();
+    let (ka, mh) = (gstin_of(COMPANY), gstin_of("27ABCDE1234F1Z"));
+    ok(api.add_gst_registration(&mh, date!(2026 - 04 - 01), false));
+    let mut bill = |id: u64, base, own: &Gstin, qty, number: &str, reference: Option<&str>| {
+        let mut v = invoice(
+            base,
+            VoucherMode::ItemInvoice,
+            KA_BUYER,
+            Some(29),
+            Vec::new(),
+        );
+        v.id = VoucherId(id);
+        v.rare.gst_registration = Some(own.clone());
+        v.inventory_lines = vec![line(qty, Some(SALES), None)].into();
+        v.reference = reference.map(Into::into);
+        let built = ok(api.invoice_gst(&v));
+        v.ledger_lines = built.ledger_lines.into();
+        v.gst = Some(Box::new(built.stored));
+        v.number = Some(number.to_owned().into());
+        api.execute(Command::PostVoucher(v))
+    };
+    ok(bill(1, Sales, &ka, 10, "S/1", None));
+    ok(bill(2, Sales, &mh, 10, "S/1", None));
+    let said = refusal(bill(3, CreditNote, &ka, 12, "C/1", Some("S/1")));
+    for part in ["12 pcs of Widget", "S/1", "10 pcs"] {
+        assert!(said.contains(part), "{part} is not in: {said}");
+    }
+    ok(bill(3, CreditNote, &ka, 10, "C/1", Some("S/1")));
+    ok(bill(4, CreditNote, &mh, 10, "C/1", Some("S/1")));
 }

@@ -108,6 +108,15 @@ fn a_level_without_gst_reports_sees_no_return_and_home_says_so() {
         api.einvoice_report(period.from(), period.to()),
     );
     denied("unpaid bills", api.unpaid_bills(&gstin, period.to()));
+    let (from, to) = (period.from(), period.to());
+    denied(
+        "vouchers with no GSTIN",
+        api.vouchers_without_registration(from, to),
+    );
+    denied(
+        "vouchers taxed otherwise",
+        api.vouchers_taxed_otherwise(&gstin, from, to),
+    );
 
     // Home opens. The GST tile and the IMS count say they are not shown; they are not zero and
     // not "no 2B file". The other figures stay: 11,800.00 is owed by the one customer.
