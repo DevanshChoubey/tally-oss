@@ -67,6 +67,7 @@ pub mod lan;
 mod maintenance;
 mod manufacture;
 mod migration_check;
+mod msme;
 mod nudges;
 mod optional_guard;
 mod paid_from;
@@ -82,6 +83,7 @@ mod rcm_issued;
 mod rcm_journal;
 mod received_in;
 mod recon;
+mod record_changed;
 mod records_about;
 mod registration_change;
 mod registration_history;
@@ -116,6 +118,7 @@ pub use ai_drafts::{
     AI_CONFIDENCE_THRESHOLD_PERMILLE, Accepted, AiActivityEntry, AiDecision, AiDraft, AiLogRow,
     AiOutput, DraftEdits, NewAiDraft,
 };
+pub use msme::MSME_SUPPLIER_PREFIX;
 pub use paid_from::{PaidFrom, PaymentInstrument};
 // The assistant's typed proposals, for the app (which reaches the assistant only through here).
 pub use ai_cloud_bill::{CloudBillChoice, CloudBillConsent, CloudBillText};

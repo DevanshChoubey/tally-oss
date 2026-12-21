@@ -66,7 +66,7 @@ impl Api {
         id: VoucherId,
         setup: &PrintSetup,
     ) -> Result<Outcome<PrintedDocument>, ApiError> {
-        self.guard_signed_in()?;
+        self.guard_voucher_print(id)?;
         let books = match self.cached_books()? {
             Outcome::Value(books) => books,
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
@@ -658,6 +658,7 @@ impl Api {
                 on_payment,
                 country: destination(books, voucher),
             }),
+            mark_copies: edoc.irn.is_none(),
         };
         Ok(render_invoice_pages_extras(
             template,

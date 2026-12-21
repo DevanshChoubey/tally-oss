@@ -25,6 +25,10 @@ impl Api {
         year: FinancialYear,
         today: Date,
     ) -> Result<Outcome<Gstr9Working>, ApiError> {
+        self.guard_report(
+            crate::security::ReportFacility::GstReports,
+            crate::security::Action::Display,
+        )?;
         let books = match self.cached_books()? {
             Outcome::Value(books) => books,
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),

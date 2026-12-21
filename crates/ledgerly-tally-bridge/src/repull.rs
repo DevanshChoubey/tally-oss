@@ -824,6 +824,10 @@ mod merge {
         if base.rare.ecommerce.is_some() {
             v.rare.ecommerce = base.rare.ecommerce;
         }
+        // Not in the pull (round s110): the day a supplier's bill was accepted is kept.
+        if base.rare.acceptance_date.is_some() {
+            v.rare.acceptance_date = base.rare.acceptance_date;
+        }
         // Not in the pull (round s105): that a debit note was raised on a customer is kept while
         // the voucher is still of the type it was stated on.
         if base.rare.customer_debit_note && v.type_id == base.type_id {

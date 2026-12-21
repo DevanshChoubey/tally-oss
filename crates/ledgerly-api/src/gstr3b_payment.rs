@@ -355,11 +355,25 @@ pub struct HomeGst {
 impl Api {
     /// What Home shows of GST for the calendar month of `as_of`, for the company's one regular
     /// registration. A company with none, or more than one, gets `Unsupported` cash and no
-    /// count: Home does not pick a registration.
+    /// count: Home does not pick a registration. A user whose level may not display the GST
+    /// reports gets neither, and each says so.
     ///
     /// # Errors
     /// As [`Api::gstr3b_payment`].
     pub fn home_gst(&self, as_of: ledgerly_core::Date) -> Result<HomeGst, ApiError> {
+        match self.guard_report(
+            crate::security::ReportFacility::GstReports,
+            crate::security::Action::Display,
+        ) {
+            Ok(()) => {}
+            Err(ApiError::AccessDenied(why)) => {
+                return Ok(HomeGst {
+                    cash_payable: crate::home::not_shown("GST cash payable", &why),
+                    ims_no_action: crate::home::not_shown("IMS", &why),
+                });
+            }
+            Err(e) => return Err(e),
+        }
         let Outcome::Value(books) = self.cached_books()? else {
             return Ok(HomeGst {
                 cash_payable: Outcome::unsupported("Needs GSTR-2B", "the books could not be read"),

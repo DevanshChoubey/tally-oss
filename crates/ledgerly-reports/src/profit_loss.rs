@@ -33,7 +33,7 @@
 //! 2026-11-25: create a Stock-in-Hand ledger and enter the opening stock amount; the manually
 //! entered opening and closing stock are displayed in the Profit & Loss account). It is stock on
 //! hand when the books began, so it is added to the opening stock of a period that starts on
-//! `books_begin`. For a later period the opening stock is what is on hand then, which the ledger
+//! or before `books_begin` (the whole year of a company whose books begin inside it). For a later period the opening stock is what is on hand then, which the ledger
 //! does not say, so such a report is `Unsupported` while a Stock-in-Hand ledger holds an opening
 //! balance, unless closing values are entered on the ledger (round s100): the opening stock is then
 //! the value entered for the day before the period starts and the closing stock the value entered
@@ -96,9 +96,9 @@ struct Classified {
 }
 
 /// Totals of one stock input.
-struct StockTotal {
-    value: Paise,
-    provisional: Option<String>,
+pub(crate) struct StockTotal {
+    pub(crate) value: Paise,
+    pub(crate) provisional: Option<String>,
 }
 
 /// Net movements per ledger and group, debit positive.
@@ -225,7 +225,8 @@ fn unsupported_params(params: &ReportParams) -> Option<Outcome<Report>> {
     None
 }
 
-fn stock_total(
+/// The total of the valuations `input`, which must be dated `expected`.
+pub(crate) fn stock_total(
     books: &Books,
     input: &Outcome<Vec<StockValuation>>,
     expected: Date,

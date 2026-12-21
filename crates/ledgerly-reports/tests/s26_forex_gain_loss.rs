@@ -661,3 +661,34 @@ fn the_outstandings_in_dollars_show_an_open_bill_with_its_dollar_amount() {
     // derived: 7,000.00 + 7,500.00 = 14,500.00 Cr.
     assert_eq!(r.totals[4], Cell::Amount(cr(1_450_000)));
 }
+
+#[test]
+fn an_optional_receipt_on_account_does_not_stop_the_outstandings_in_dollars() {
+    // derived: an amount on account has no currency to show, so it stops the report; an optional
+    // voucher is not in the books, so the report is the one without it.
+    let show = |books: &Books| {
+        ledger_report(
+            books,
+            ForexReport::Outstanding { receivable: true },
+            date!(2021 - 05 - 31),
+        )
+    };
+    let without = show(&export_books());
+    let mut receipt = voucher(
+        90,
+        T_RECEIPT,
+        date!(2021 - 05 - 20),
+        vec![
+            line(BANK, dr(100_000), Vec::new()),
+            line(
+                DEBTOR,
+                cr(100_000),
+                vec![bill(BillRefKind::OnAccount, "", cr(100_000))],
+            ),
+        ],
+    );
+    receipt.status = ledgerly_model::VoucherStatus::Optional;
+    let mut books = export_books();
+    books.vouchers.insert(receipt.id, receipt);
+    assert_eq!(show(&books).rows, without.rows);
+}

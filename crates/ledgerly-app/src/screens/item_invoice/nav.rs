@@ -86,6 +86,7 @@ impl ItemInvoiceScreen {
         }
         let mut order = head;
         order.extend(self.bill_fields());
+        order.extend(self.accepted_field());
         match self.draft.mode {
             InvoiceMode::Item => {
                 let discount = self.discount_columns();
@@ -153,6 +154,7 @@ impl ItemInvoiceScreen {
             | Field::Reference
             | Field::ReferenceDate
             | Field::SupplyDate
+            | Field::Accepted
             | Field::Item(_)
             | Field::Qty(_)
             | Field::Rate(_)
@@ -194,6 +196,7 @@ impl ItemInvoiceScreen {
             | Field::Reference
             | Field::ReferenceDate
             | Field::SupplyDate
+            | Field::Accepted
             | Field::Item(_)
             | Field::Qty(_)
             | Field::Rate(_)
@@ -251,6 +254,7 @@ impl ItemInvoiceScreen {
             Field::Date => self.submit_date(masters),
             Field::ReferenceDate => self.submit_reference_date(masters),
             Field::SupplyDate => self.submit_supply_date(),
+            Field::Accepted => self.submit_accepted(),
             Field::ReceivedIn => self.submit_received(masters),
             Field::Party => self.submit_party(masters),
             Field::Account => self.submit_account(masters),
@@ -304,6 +308,25 @@ impl ItemInvoiceScreen {
         }
     }
 
+    /// The day of acceptance, when More details shows it.
+    fn accepted_field(&self) -> Option<Field> {
+        (self.more_open && self.draft.takes_acceptance()).then_some(Field::Accepted)
+    }
+
+    /// Enter on the day of acceptance: empty goes on, typed text must be a date, written out in
+    /// full.
+    fn submit_accepted(&mut self) -> Step {
+        match self.draft.acceptance_date(self.fy) {
+            Ok(date) => {
+                if let Some(date) = date {
+                    self.draft.acceptance_text = format_entry_date(date);
+                }
+                Step::Next
+            }
+            Err(e) => self.refuse(e.to_string()),
+        }
+    }
+
     /// Enter on a party or ledger field whose text names no ledger: says the ledger is still being
     /// created when it was asked for, or how to create it.
     fn no_ledger_match(&mut self) -> Step {
@@ -322,6 +345,7 @@ impl ItemInvoiceScreen {
             | Field::Reference
             | Field::ReferenceDate
             | Field::SupplyDate
+            | Field::Accepted
             | Field::Item(_)
             | Field::Qty(_)
             | Field::Rate(_)
@@ -618,6 +642,7 @@ impl ItemInvoiceScreen {
             | Field::Reference
             | Field::ReferenceDate
             | Field::SupplyDate
+            | Field::Accepted
             | Field::Item(_)
             | Field::Discount(_)
             | Field::Amount(_)

@@ -293,6 +293,10 @@ impl Api {
         period: Period,
         pack: &RulePack,
     ) -> Result<Outcome<HsnSplit>, ApiError> {
+        self.guard_report(
+            crate::security::ReportFacility::GstReports,
+            crate::security::Action::Display,
+        )?;
         let books = match self.cached_books()? {
             Outcome::Value(books) => books,
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
@@ -425,6 +429,21 @@ impl Api {
     /// # Errors
     /// As [`Api::gstr1`].
     pub fn gstr3b_with_pack(
+        &self,
+        gstin: &Gstin,
+        period: Period,
+        pack: &RulePack,
+    ) -> Result<Outcome<Gstr3bWorking>, ApiError> {
+        self.guard_report(
+            crate::security::ReportFacility::GstReports,
+            crate::security::Action::Display,
+        )?;
+        self.gstr3b_worked(gstin, period, pack)
+    }
+
+    /// The GSTR-3B working for a voucher drafted from it: a level that may not see the return may
+    /// still enter the voucher, which shows its own amounts only.
+    pub(crate) fn gstr3b_worked(
         &self,
         gstin: &Gstin,
         period: Period,

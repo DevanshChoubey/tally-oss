@@ -337,6 +337,7 @@ impl Api {
     ///
     /// Returns `Outcome::Unsupported` when the books cannot be read.
     pub fn brs(&self, ledger: LedgerId, as_of: Date) -> Result<Outcome<Brs>, ApiError> {
+        self.guard_see(crate::security::Facility::Banking)?;
         let books = match self.cached_books()? {
             Outcome::Value(books) => books,
             Outcome::Unsupported(unsupported) => return Ok(Outcome::Unsupported(unsupported)),
@@ -352,6 +353,7 @@ impl Api {
 
     /// The statements in the company file, read from the journal on first use.
     pub(crate) fn held(&self) -> Result<&BTreeMap<BankStatementId, BankStatement>, ApiError> {
+        self.guard_see(crate::security::Facility::Banking)?;
         self.bank.all(|| Ok(self.journal()?.into_owned()))
     }
 

@@ -304,16 +304,20 @@ impl KeymapScreen {
                 && self.saving.is_none()
                 && let Some(worker) = ctx.api.as_ref()
             {
-                let mut company = books.company.clone();
+                let opened = books.company.clone();
+                let mut company = opened.clone();
                 company.keyboard_preset = Some(shown_name.to_owned());
-                self.saving = Some(worker.run(move |api| match api.alter_company(&company) {
-                    Ok(ledgerly_core::Outcome::Value(())) => {
-                        crate::shell::submit::note_changed();
-                        Ok(())
-                    }
-                    Ok(ledgerly_core::Outcome::Unsupported(u)) => Err(u.reason),
-                    Err(e) => Err(e.to_string()),
-                }));
+                self.saving =
+                    Some(
+                        worker.run(move |api| match api.alter_company_from(&opened, &company) {
+                            Ok(ledgerly_core::Outcome::Value(())) => {
+                                crate::shell::submit::note_changed();
+                                Ok(())
+                            }
+                            Ok(ledgerly_core::Outcome::Unsupported(u)) => Err(u.reason),
+                            Err(e) => Err(e.to_string()),
+                        }),
+                    );
             }
         }
         if let Some(notice) = &self.notice {

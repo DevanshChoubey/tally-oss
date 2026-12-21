@@ -145,6 +145,26 @@ pub fn group_key(id: GroupId) -> String {
     format!("group:{}", id.0)
 }
 
+/// The palette key of an analysis report.
+fn analysis_key(kind: &AnalysisKind) -> String {
+    let plain = match kind {
+        AnalysisKind::RatioAnalysis => "ratio-analysis",
+        AnalysisKind::CashFlow => "cash-flow",
+        AnalysisKind::CashFlowSummary => "cash-flow-summary",
+        AnalysisKind::FundsFlow => "funds-flow",
+        AnalysisKind::FundsFlowSummary => "funds-flow-summary",
+        AnalysisKind::MsmeDues => "msme-dues",
+        AnalysisKind::MsmeYearEnd => "msme-year-end",
+        AnalysisKind::CreditLimits => "parties-over-limit",
+        AnalysisKind::BudgetVariance(name) => return format!("budget:{name}"),
+        AnalysisKind::TrialBalanceBudget(name) => return format!("budget-tb:{name}"),
+        AnalysisKind::GroupSummaryBudget(group, name) => {
+            return format!("budget-group:{}:{name}", group.0);
+        }
+    };
+    plain.to_owned()
+}
+
 /// The palette key of a report, or `None` for a report this module does not open by key yet.
 #[must_use]
 pub fn report_key(kind: &ReportKind) -> Option<String> {
@@ -207,19 +227,7 @@ pub fn report_key(kind: &ReportKind) -> Option<String> {
         ReportKind::CostCentreBreakup(centre) => Some(format!("cost-centre:{}", centre.0)),
         ReportKind::CostLedgerBreakup(ledger) => Some(format!("cost-ledger:{}", ledger.0)),
         ReportKind::ChequeRegister => plain("cheque-register"),
-        ReportKind::Analysis(AnalysisKind::RatioAnalysis) => plain("ratio-analysis"),
-        ReportKind::Analysis(AnalysisKind::CashFlow) => plain("cash-flow"),
-        ReportKind::Analysis(AnalysisKind::CashFlowSummary) => plain("cash-flow-summary"),
-        ReportKind::Analysis(AnalysisKind::FundsFlow) => plain("funds-flow"),
-        ReportKind::Analysis(AnalysisKind::FundsFlowSummary) => plain("funds-flow-summary"),
-        ReportKind::Analysis(AnalysisKind::CreditLimits) => plain("parties-over-limit"),
-        ReportKind::Analysis(AnalysisKind::BudgetVariance(name)) => Some(format!("budget:{name}")),
-        ReportKind::Analysis(AnalysisKind::TrialBalanceBudget(name)) => {
-            Some(format!("budget-tb:{name}"))
-        }
-        ReportKind::Analysis(AnalysisKind::GroupSummaryBudget(group, name)) => {
-            Some(format!("budget-group:{}:{name}", group.0))
-        }
+        ReportKind::Analysis(analysis) => Some(analysis_key(analysis)),
         ReportKind::Audit(audit) => match audit {
             AuditReportKind::IntegrityCertificate => plain("integrity-certificate"),
             AuditReportKind::ObjectHistory
@@ -253,6 +261,8 @@ pub fn report_from_key(key: &str) -> Option<ReportKind> {
         "cash-flow-summary" => Some(ReportKind::Analysis(AnalysisKind::CashFlowSummary)),
         "funds-flow" => Some(ReportKind::Analysis(AnalysisKind::FundsFlow)),
         "funds-flow-summary" => Some(ReportKind::Analysis(AnalysisKind::FundsFlowSummary)),
+        "msme-dues" => Some(ReportKind::Analysis(AnalysisKind::MsmeDues)),
+        "msme-year-end" => Some(ReportKind::Analysis(AnalysisKind::MsmeYearEnd)),
         "parties-over-limit" => Some(ReportKind::Analysis(AnalysisKind::CreditLimits)),
         "forex-gain-loss" => Some(ReportKind::Forex(ForexReport::Unadjusted)),
         "forex-receivables" => Some(ReportKind::Forex(ForexReport::Outstanding {
@@ -346,6 +356,14 @@ pub fn report_menu() -> Vec<(&'static str, ReportKind)> {
         (
             "Bills Payable",
             ReportKind::Outstanding { receivable: false },
+        ),
+        (
+            "MSME Supplier Dues",
+            ReportKind::Analysis(AnalysisKind::MsmeDues),
+        ),
+        (
+            "MSME Year-end Disallowance",
+            ReportKind::Analysis(AnalysisKind::MsmeYearEnd),
         ),
         (
             "Parties Over Credit Limit",
@@ -466,6 +484,8 @@ pub const PAYROLL_ATTENDANCE_KEY: &str = "payroll-create-attendance";
 pub const CHEQUES_KEY: &str = "cheque-books";
 /// The palette key of the currencies screen (S26).
 pub const CURRENCIES_KEY: &str = "currencies";
+/// The palette key of the MSME suppliers screen (s110).
+pub const MSME_SUPPLIERS_KEY: &str = "msme-suppliers";
 /// The palette key of the Credit limits screen (round s110), reached from the palette.
 pub const CREDIT_LIMITS_KEY: &str = "credit-limits";
 /// The palette key of the import screen.
@@ -584,7 +604,8 @@ fn report_icon(key: &str) -> Icon {
         | PAYROLL_GROUP_KEY
         | PAYROLL_TYPE_KEY
         | PAYROLL_UNIT_KEY
-        | PAYROLL_ATTENDANCE_KEY => Icon::Users,
+        | PAYROLL_ATTENDANCE_KEY
+        | MSME_SUPPLIERS_KEY => Icon::Users,
         REVIEW_KEY => Icon::Inbox,
         KEYS_KEY => Icon::Kbd,
         AI_SETTINGS_KEY => Icon::Shield,
@@ -627,6 +648,7 @@ pub fn screen_entries(books: Option<&Books>) -> Vec<PaletteEntry> {
         screen(PAYROLL_ATTENDANCE_KEY, "Create attendance voucher"),
         screen(CHEQUES_KEY, "Cheque books"),
         screen(CURRENCIES_KEY, "Currencies"),
+        screen(MSME_SUPPLIERS_KEY, "MSME suppliers"),
         screen(CREDIT_LIMITS_KEY, "Credit limits"),
         screen(SALES_PENDING_KEY, "Sales bills pending"),
         screen(PURCHASE_PENDING_KEY, "Purchase bills pending"),
@@ -1195,6 +1217,13 @@ fn stock_screen(key: &str, ctx: &AppCtx) -> Result<Box<dyn Screen>, NavError> {
     }
 }
 
+fn msme_suppliers_screen(ctx: &AppCtx) -> Result<Box<dyn Screen>, NavError> {
+    company_open(ctx, "MSME suppliers")?;
+    Ok(Box::new(
+        crate::screens::msme_suppliers::MsmeSuppliersScreen::new(),
+    ))
+}
+
 /// The Credit limits screen (round s110).
 fn credit_limits_screen(ctx: &AppCtx) -> Result<Box<dyn Screen>, NavError> {
     company_open(ctx, "Credit limits")?;
@@ -1262,6 +1291,7 @@ pub fn screen_for_key(key: &str, ctx: &AppCtx) -> Option<Result<Box<dyn Screen>,
             .map(|()| Box::new(crate::screens::cheques::ChequesScreen::new()) as Box<dyn Screen>),
         BUDGETS_KEY => company_open(ctx, "Budgets")
             .map(|()| Box::new(crate::screens::budgets::BudgetsScreen::new()) as Box<dyn Screen>),
+        MSME_SUPPLIERS_KEY => msme_suppliers_screen(ctx),
         CREDIT_LIMITS_KEY => credit_limits_screen(ctx),
         CURRENCIES_KEY => company_open(ctx, "Currencies").map(|()| {
             Box::new(crate::screens::currencies::CurrenciesScreen::new()) as Box<dyn Screen>

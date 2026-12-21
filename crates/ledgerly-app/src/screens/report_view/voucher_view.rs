@@ -1198,17 +1198,17 @@ impl VoucherViewScreen {
                     let voucher = books.and_then(|b| b.vouchers.get(&id));
                     let foreign =
                         voucher.is_some_and(crate::screens::entry_print::party_owes_foreign);
-                    self.print.form_mut().copy_labels = books
+                    let copies = books
                         .zip(voucher)
                         .map_or_default(|(b, v)| ledgerly_api::copy_choices(b, v));
+                    self.print.form_mut().offer_copies(copies);
                     if foreign {
                         self.print.form_mut().base_and_foreign_total = Some(false);
                     }
                 }
             }
         }
-        // The Day Book leaves an optional voucher out, so the palette's search is the way to it and
-        // it opens here: Ctrl+L goes on to its entry screen, where the same key makes it regular
+        // An optional voucher opens here from the Day Book or the palette's search: Ctrl+L goes on to its entry screen, where the same key makes it regular
         // ("Press Ctrl+L (Regular)", help.tallysolutions.com/create-optional-voucher/, read
         // 2026-12-21).
         if ctx

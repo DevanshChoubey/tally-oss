@@ -400,6 +400,7 @@ fn draw_workings(ui: &mut Ui, tr: &Tr, all: &[TdsWorking], posted: &[Posted]) {
             }
             DeductionStatus::BelowThreshold => tr.t("voucher.tds.below_threshold"),
             DeductionStatus::NotRequired => tr.t("voucher.tds.not_required"),
+            DeductionStatus::Transporter => tr.t("voucher.tds.transporter"),
         };
         ui.add_space(8.0);
         let _said = para(ui, &said, TEXT_META, tokens(ui).text_2);

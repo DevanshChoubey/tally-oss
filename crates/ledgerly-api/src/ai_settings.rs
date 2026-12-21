@@ -471,7 +471,11 @@ impl Api {
 
     /// The last stored value of setting `key`, or `None` when it was never set.
     pub(crate) fn setting(&self, key: &str) -> Result<Option<String>, ApiError> {
-        let records = self.journal()?;
+        let records = if BEFORE_SIGN_IN.iter().any(|open| key.starts_with(open)) {
+            self.journal_before_sign_in()?
+        } else {
+            self.journal()?
+        };
         Ok(records.iter().rev().find_map(|record| match &record.event {
             Event::SettingChanged { key: k, after, .. } if k == key => Some(after.clone()),
             Event::SettingChanged { .. }
@@ -513,6 +517,10 @@ impl Api {
         Ok(())
     }
 }
+
+/// The settings read before anybody signs in: a due backup is taken, and an old file upgraded, when
+/// the company is opened.
+const BEFORE_SIGN_IN: [&str; 2] = ["backup.", crate::upgrade::APP_VERSION_KEY];
 
 /// The stored word of a feature switched on.
 const FEATURE_ON: &str = "on";

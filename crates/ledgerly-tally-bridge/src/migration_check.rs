@@ -30,7 +30,7 @@
 //! # Not compared
 //!
 //! The check also works out two figures from our own reports and compares them with the
-//! other program's ledger closings: the net profit (first year, no stock) and each bill-wise
+//! other program's ledger closings: the net profit (when no stock is held) and each bill-wise
 //! party's open bills in total. What cannot be worked out for a period is listed in
 //! [`PeriodCheck::not_compared`] with the reason, and a party that could not be compared as a
 //! line of its own; either way the period says it is not complete and the check is not green.
@@ -660,14 +660,18 @@ fn compared(lines: Vec<ReconLine>) -> SectionReport {
     }
 }
 
-/// Why income and expense figures are not compared after the first financial year. The other
-/// program's Profit & Loss A/c carries the previous year's profit or loss as its opening balance
-/// (<https://help.tallysolutions.com/tally-prime/accounting/ledgers-and-groups-in-tallyprime/>,
-/// read 2026-11-27). The text is shown on screen, so it does not name the other program.
-pub const LATER_YEAR: &str = "our trial balance carries every ledger from the start of the \
-     books, while the other program carries the previous year's profit or loss into the Profit \
-     & Loss A/c as its opening balance, so the trial balance and the income and expense ledgers \
-     of a later year are not like for like";
+/// Why the trial balance of books with stock is not compared after the first financial year.
+///
+/// Both programs start such a year with income and expense at nil and the earlier years' profit or
+/// loss in the Profit & Loss A/c (ours: `ledgerly_reports::year_start`; the other's: "The profit or
+/// loss from the previous year is carried forward as the opening balance of the ledger",
+/// <https://help.tallysolutions.com/tally-prime/accounting/ledgers-and-groups-in-tallyprime/>,
+/// read 2026-12-21), so without stock everything is compared. That profit and the opening stock
+/// need the stock's value, which this check is not given. The text is shown on screen, so it does
+/// not name the other program.
+pub const LATER_YEAR_STOCK: &str = "a year after the first opens with the stock of the year \
+     before, and the value of that stock is not given to this check, so the opening stock, the \
+     profit brought forward and the totals cannot be compared";
 
 fn unsupported_section(what: &str, reason: &str) -> SectionReport {
     SectionReport {
@@ -702,7 +706,16 @@ fn roll_up_mismatch(
 ) -> Option<String> {
     let mut sums: BTreeMap<GroupId, i64> = BTreeMap::new();
     for (ledger, line) in ledger_lines {
-        if line.status == LineStatus::OnlyInOurs {
+        let not_theirs = match line.status {
+            LineStatus::OnlyInOurs => true,
+            LineStatus::NotCompared { .. } => line.theirs.is_none(),
+            LineStatus::Match
+            | LineStatus::Differs { .. }
+            | LineStatus::NotInOurBooks
+            | LineStatus::Ambiguous { .. }
+            | LineStatus::Unreadable { .. } => false,
+        };
+        if not_theirs {
             continue;
         }
         let (Some(id), Some(theirs)) = (ledger, line.theirs) else {
@@ -751,27 +764,32 @@ fn roll_up_mismatch(
     None
 }
 
+/// `line` of a Stock-in-Hand ledger in a later year: ours is the stock the year opened with, and
+/// what the other program gives as the ledger's closing balance is not established.
+fn stock_line_of_later_year(line: ReconLine) -> ReconLine {
+    ReconLine {
+        status: LineStatus::NotCompared {
+            reason: LATER_YEAR_STOCK.to_owned(),
+        },
+        ..line
+    }
+}
+
 /// The ledger lines split into balance sheet, profit and loss, party and unplaced lines.
 fn place_lines(
     ours: &Books,
     lines: Vec<(Option<ledgerly_core::LedgerId>, ReconLine)>,
     first_year: bool,
-    notes: &mut Vec<String>,
 ) -> [Vec<ReconLine>; 4] {
     let mut out: [Vec<ReconLine>; 4] = [Vec::new(), Vec::new(), Vec::new(), Vec::new()];
     let [bs, pl, party, unplaced] = &mut out;
     for (ledger, line) in lines {
         let master = ledger.and_then(|id| ours.masters.ledgers.get(&id));
-        if !first_year
-            && master
-                .is_some_and(|l| l.reserved == Some(ledgerly_model::ReservedLedger::ProfitAndLoss))
-        {
-            notes.push(format!(
-                "{}: not compared after the first year, because {LATER_YEAR}",
-                line.label
-            ));
-            continue;
-        }
+        let line = if !first_year && master.is_some_and(|l| figures::under_stock_in_hand(ours, l)) {
+            stock_line_of_later_year(line)
+        } else {
+            line
+        };
         let Some(p) = master.map(|l| placement(ours, l.group)) else {
             unplaced.push(line);
             continue;
@@ -791,14 +809,13 @@ fn place_lines(
 /// Compares our books with `theirs` for `period`. See the module documentation.
 pub fn check_period(ours: &Books, theirs: &TheirFigures, period: Period) -> PeriodCheck {
     let first_year = in_first_year(ours, period);
-    let mut notes = theirs.warnings.clone();
-    let trial_balance = if first_year {
+    let trial_balance = if first_year || !figures::holds_stock(ours) {
         match compare_rows(ours, &theirs.trial_balance, period) {
             Ok(lines) => compared(lines.into_iter().map(|(_, l)| l).collect()),
             Err(section) => section,
         }
     } else {
-        unsupported_section("trial balance of a later year", LATER_YEAR)
+        unsupported_section("trial balance of a later year", LATER_YEAR_STOCK)
     };
     let mut worked = figures::Worked::ledgers_not_compared();
     let ledger_sections = match compare_rows(ours, &theirs.ledgers, period) {
@@ -807,16 +824,13 @@ pub fn check_period(ours: &Books, theirs: &TheirFigures, period: Period) -> Peri
                 let s = unsupported_section("ledger closing balances", &reason);
                 [s.clone(), s.clone(), s.clone(), s]
             } else {
-                worked = figures::Worked::work_out(ours, theirs, period, first_year, &lines);
-                place_lines(ours, lines, first_year, &mut notes).map(compared)
+                worked = figures::Worked::work_out(ours, theirs, period, &lines);
+                place_lines(ours, lines, first_year).map(compared)
             }
         }
         Err(section) => [section.clone(), section.clone(), section.clone(), section],
     };
-    let [balance_sheet, mut profit_loss, outstanding, unplaced] = ledger_sections;
-    if !first_year && profit_loss.status == SectionStatus::Compared {
-        profit_loss = unsupported_section("income and expense ledgers of a later year", LATER_YEAR);
-    }
+    let [balance_sheet, profit_loss, outstanding, unplaced] = ledger_sections;
     PeriodCheck {
         period,
         trial_balance,
@@ -829,7 +843,7 @@ pub fn check_period(ours: &Books, theirs: &TheirFigures, period: Period) -> Peri
         rest_profit: worked.rest_profit,
         bill_wise: worked.bill_wise,
         not_compared: worked.not_compared,
-        warnings: notes,
+        warnings: theirs.warnings.clone(),
     }
 }
 

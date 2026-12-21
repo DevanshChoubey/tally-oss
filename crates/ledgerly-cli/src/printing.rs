@@ -49,7 +49,8 @@ pub(crate) struct ChangeArgs {
     /// proforma invoice; "" prints none.
     #[arg(long)]
     bank: Option<String>,
-    /// The words under the space for a signature, such as "Authorised signatory"; "" prints none.
+    /// The words under the space for a signature, such as a name; "" prints "Authorised
+    /// signatory" on an invoice, a note and a challan.
     #[arg(long)]
     signatory: Option<String>,
 }
@@ -67,8 +68,9 @@ pub(crate) struct PrintVoucherArgs {
     voucher_type: Option<String>,
     /// Mark a copy for each of these: recipient, transporter and supplier for a tax invoice
     /// (recipient and supplier when it is for services only); consignee, transporter and consigner
-    /// for a delivery challan, which has all three when this is left out. Comma-separated; "none"
-    /// prints without a mark.
+    /// for a delivery challan, which has all three when this is left out. Without this a tax invoice that has no IRN
+    /// marks its first copy as the original, and a second and a third as the rule names them.
+    /// Comma-separated; "none" prints without a mark.
     #[arg(long, value_delimiter = ',')]
     copies_for: Vec<String>,
     /// How many times the file holds the document.
@@ -125,8 +127,14 @@ fn show(api: &Api) -> anyhow::Result<()> {
             .map_or_else(|| "not in the books".to_owned(), |l| l.name.clone()),
     };
     println!("Bank account: {bank}");
-    let or_none = |text: &str| if text.is_empty() { "none" } else { text }.to_owned();
-    println!("Signatory: {}", or_none(&s.signatory));
+    println!(
+        "Signatory: {}",
+        if s.signatory.is_empty() {
+            "Authorised signatory"
+        } else {
+            &s.signatory
+        }
+    );
     match api.invoice_logo().context("cannot read the logo")? {
         Outcome::Value(None) => println!("Logo: none"),
         Outcome::Value(Some(l)) => println!("Logo: {} by {} pixels", l.width(), l.height()),

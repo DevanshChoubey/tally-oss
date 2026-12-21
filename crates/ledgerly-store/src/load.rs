@@ -167,7 +167,10 @@ const AHEAD: usize = 2;
 /// page `n + 1` is applied only after page `n`, whatever order the decoders finish in. The books
 /// are those of a replay on one thread (`s4_load` compares a log of many pages with the books
 /// worked out by hand).
-fn replay(store: &SqliteStore, see: impl FnMut(&AuditRecord) + Send) -> Result<Replay, StoreError> {
+pub(crate) fn replay(
+    store: &SqliteStore,
+    see: impl FnMut(&AuditRecord) + Send,
+) -> Result<Replay, StoreError> {
     let decoders = std::thread::available_parallelism()
         .map_or(1, std::num::NonZeroUsize::get)
         .saturating_sub(2)

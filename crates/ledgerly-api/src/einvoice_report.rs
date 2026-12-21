@@ -211,6 +211,10 @@ impl Api {
         from: Date,
         to: Date,
     ) -> Result<Outcome<EInvoiceReport>, ApiError> {
+        self.guard_report(
+            crate::security::ReportFacility::GstReports,
+            crate::security::Action::Display,
+        )?;
         let Some(applicable_from) = self.einvoice_applicable_from()? else {
             return Ok(Outcome::unsupported(
                 "e-invoice report",
