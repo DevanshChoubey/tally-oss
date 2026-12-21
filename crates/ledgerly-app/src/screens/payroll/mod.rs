@@ -667,6 +667,7 @@ impl PayrollScreen {
                 // The voucher that took the amounts is posted.
                 if let Some(s) = self.selection.as_mut() {
                     self.typed.clear(s);
+                    self.leaving.saved();
                 }
             }
             Some(Done::Ready(Err(text))) => self.notice = Some((text, true)),
@@ -1410,12 +1411,15 @@ impl Screen for PayrollScreen {
         // A pick list over a form has Esc for itself.
         let picking = self.masters.picking()
             || self.attendance.picking()
+            || self.pick.is_some()
             || self.multi.as_ref().is_some_and(|m| m.pick.is_some());
         if !picking {
             let form = self.multi.is_some()
                 || self.masters.is_editing()
                 || self.attendance.is_editing()
-                || self.salary_tax.is_editing();
+                || self.salary_tax.is_editing()
+                // The amounts typed for the voucher, until it is posted.
+                || self.tab == PayrollTab::Process;
             self.leaving.guard(ui, form);
         }
         if let Some(mc) = self.multi.as_ref() {

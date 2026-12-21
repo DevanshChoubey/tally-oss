@@ -669,13 +669,9 @@ impl StockNoteScreen {
                     );
                 }
                 if self.draft.registration.is_offered() {
-                    sheet::fld(
-                        ui,
-                        total,
-                        2,
-                        |ui| sheet::caption(ui, &crate::i18n::t("gstin_choice.label"), None),
-                        |ui| self.draft.registration.combo(ui, "note-gstin"),
-                    );
+                    sheet::fld(ui, total, 2, crate::screens::gstin_choice::caption, |ui| {
+                        self.draft.registration.combo(ui, "note-gstin");
+                    });
                 }
             });
             self.draw_order_nos(ui, total, base, cx);

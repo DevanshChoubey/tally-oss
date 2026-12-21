@@ -1235,6 +1235,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   show their file names.
 - **Rule 42** (round s110, not tested yet) works out a month without sales when there is no shared
   credit.
+- **GSTINs from the keyboard, and Hindi messages** (round s110, not tested yet): Alt+F3 chooses the
+  company's GSTIN on a voucher and on the GST screen. Company details opens its other screens with
+  Alt+S, Alt+I and Alt+N. The reasons a save or report is refused were in English when the app was
+  in Hindi.
 - **Speed after a physical count** (round s110, not tested yet): saving a stock voucher no longer
   reads the whole file again.
 - **Linux package** (round s110, not tested yet): it asks for the libraries the app loads, and the

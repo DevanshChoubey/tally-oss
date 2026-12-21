@@ -175,13 +175,23 @@ impl GstScreen {
         if self.registrations.is_empty() {
             return;
         }
+        if crate::screens::gstin_choice::next_pressed(ui) {
+            let at = self
+                .own_gstin
+                .as_ref()
+                .and_then(|own| self.registrations.iter().position(|g| g == own))
+                .map_or(0, |at| at.saturating_add(1));
+            let next = if at < self.registrations.len() { at } else { 0 };
+            events.push(UiEvent::ChooseGstin(next));
+        }
         let label = self.tr.t("gstin_choice.label");
         let shown = self
             .own_gstin
             .as_ref()
             .map_or_else(String::new, crate::screens::gstin_choice::gstin_label);
         ui.horizontal(|ui| {
-            para(ui, &label, TEXT_META, tokens(ui).text_3);
+            ui.label(crate::ui::para_text(&label, TEXT_META, tokens(ui).text_3));
+            crate::ui::keycap::keycap(ui, crate::screens::gstin_choice::NEXT_KEY);
             let combo = egui::ComboBox::from_id_salt("gst-gstin")
                 .selected_text(shown)
                 .width(260.0)

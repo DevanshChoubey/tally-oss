@@ -170,6 +170,8 @@ pub struct CompanyDetailsScreen {
     stock: StockChoice,
     draft: Option<Draft>,
     save: Option<Ticket<Saved>>,
+    /// Esc on typed text asks first.
+    typed: crate::ui::leave::Typed,
     notice: Option<(NoteKind, String)>,
 }
 
@@ -300,6 +302,7 @@ impl CompanyDetailsScreen {
         self.notice = Some(match answer {
             Some(Ok(())) => {
                 self.stock.kept = self.stock.chosen;
+                self.typed.saved();
                 (NoteKind::Ok, crate::i18n::t("company.saved"))
             }
             Some(Err(why)) => (NoteKind::Bad, why),
@@ -498,6 +501,9 @@ impl Screen for CompanyDetailsScreen {
         vec![
             KeyHint::new("Enter", tr.t("setup.key.next_field")),
             KeyHint::new("Ctrl+A", tr.lit("Save")),
+            KeyHint::new("Alt+S", tr.t("lan.title")),
+            KeyHint::new("Alt+I", tr.t("invoice_print.title")),
+            KeyHint::new("Alt+N", tr.t("gstins.title")),
         ]
     }
 
@@ -534,6 +540,8 @@ impl Screen for CompanyDetailsScreen {
             skeleton::poll_repaint(ui.ctx());
         }
         let changed = self.changed(&company);
+        // Not `changed`: it is false in the frame of the first edit, which would go uncounted.
+        self.typed.guard(ui, true);
         let press = ui.input_mut(|i| {
             i.consume_key(Modifiers::COMMAND, Key::A) || i.consume_key(Modifiers::COMMAND, Key::S)
         });
@@ -621,7 +629,16 @@ impl HeadClicks {
 fn head(ui: &mut egui::Ui, save_on: bool) -> HeadClicks {
     let mut clicks = HeadClicks {
         save: false,
-        opened: None,
+        opened: ui.input_mut(|i| {
+            [
+                (Key::S, Opened::Computers),
+                (Key::I, Opened::Printing),
+                (Key::N, Opened::Gstins),
+            ]
+            .into_iter()
+            .find(|(key, _)| i.consume_key(Modifiers::ALT, *key))
+            .map(|(_, opened)| opened)
+        }),
     };
     page_head(
         ui,
@@ -640,15 +657,31 @@ fn head(ui: &mut egui::Ui, save_on: bool) -> HeadClicks {
             clicks.save = button.inner.clicked();
             let label = crate::i18n::t("lan.title");
             let link = Some(Icon::Link);
-            if button_icon(ui, link, &label, None, ButtonKind::Secondary).clicked() {
+            if button_icon(ui, link, &label, Some("Alt+S"), ButtonKind::Secondary).clicked() {
                 clicks.opened = Some(Opened::Computers);
             }
             let label = crate::i18n::t("invoice_print.title");
-            if button_icon(ui, Some(Icon::File), &label, None, ButtonKind::Secondary).clicked() {
+            if button_icon(
+                ui,
+                Some(Icon::File),
+                &label,
+                Some("Alt+I"),
+                ButtonKind::Secondary,
+            )
+            .clicked()
+            {
                 clicks.opened = Some(Opened::Printing);
             }
             let label = crate::i18n::t("gstins.title");
-            if button_icon(ui, Some(Icon::File), &label, None, ButtonKind::Secondary).clicked() {
+            if button_icon(
+                ui,
+                Some(Icon::File),
+                &label,
+                Some("Alt+N"),
+                ButtonKind::Secondary,
+            )
+            .clicked()
+            {
                 clicks.opened = Some(Opened::Gstins);
             }
         },

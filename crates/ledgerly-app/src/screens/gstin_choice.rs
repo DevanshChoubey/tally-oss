@@ -7,11 +7,28 @@
 //! wrong tax. A voucher saved before it could be recorded opens with none, and saving asks for it
 //! (`shell::submit::gstin_missing`).
 
-use egui::Ui;
+use egui::{Key, Modifiers, Ui};
 use ledgerly_core::{Gstin, StateCode};
 use ledgerly_model::{Company, Voucher};
 
 use super::voucher_sheet as sheet;
+
+/// The key of the list: the next GSTIN, the first when none is chosen. The list is no part of the
+/// entry screens' field order, so without a key a voucher that must have a GSTIN could not be
+/// entered from the keyboard. Our own choice, beside F3, the company.
+pub(crate) const NEXT_KEY: &str = "Alt+F3";
+
+/// Whether [`NEXT_KEY`] was pressed; the press is taken. Nothing is taken while `ui` is off (a
+/// question is open over the screen).
+pub(crate) fn next_pressed(ui: &Ui) -> bool {
+    ui.is_enabled() && ui.input_mut(|i| i.consume_key(Modifiers::ALT, Key::F3))
+}
+
+/// The caption of the list, with its key.
+pub(crate) fn caption(ui: &mut Ui) {
+    let label = crate::i18n::t("gstin_choice.label");
+    sheet::caption(ui, &label, Some(NEXT_KEY));
+}
 
 /// The company's GSTINs, when it has several, and the one chosen for the voucher on screen.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -87,10 +104,26 @@ impl GstinChoice {
         }
     }
 
+    /// Chooses the GSTIN after the one chosen, in the company's order and round again; the first when
+    /// none is chosen. Nothing for a company that is not asked.
+    pub fn choose_next(&mut self) {
+        let at = self
+            .chosen
+            .as_ref()
+            .and_then(|c| self.held.iter().position(|g| g == c))
+            .map_or(0, |at| at.saturating_add(1));
+        if let Some(next) = self.held.get(at).or_else(|| self.held.first()) {
+            self.chosen = Some(next.clone());
+        }
+    }
+
     /// The list of the company's GSTINs, each with its State. Draws nothing when none is offered.
     pub(crate) fn combo(&mut self, ui: &mut Ui, salt: &str) {
         if !self.is_offered() {
             return;
+        }
+        if next_pressed(ui) {
+            self.choose_next();
         }
         let shown = self
             .chosen
@@ -127,7 +160,7 @@ impl GstinChoice {
         ui.add_space(6.0);
         ui.horizontal(|ui| {
             ui.add_space(sheet::PAD);
-            sheet::caption(ui, &crate::i18n::t("gstin_choice.label"), None);
+            caption(ui);
             ui.add_space(8.0);
             self.combo(ui, salt);
         });
