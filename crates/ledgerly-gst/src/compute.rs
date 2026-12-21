@@ -89,6 +89,7 @@ use ledgerly_model::{
 use crate::GstError;
 use crate::classify::{SUPPLY_OPTION_KEY, SupplyKind, classify_line};
 use crate::pack::{PackEntry, RuleSet};
+use crate::voucher_label::voucher_label;
 
 /// Pack entry ids that hold a rate slab (`igst_percent`, `cgst_percent`, `sgst_percent` params).
 ///
@@ -417,14 +418,6 @@ pub fn purchase_heads(
     supply_heads(v, masters, company, Supplier::Party, tos)
 }
 
-/// The voucher's name for a message.
-fn voucher_label(v: &Voucher) -> String {
-    match &v.number {
-        Some(n) => format!("voucher {n} (id {}) dated {}", v.id.0, v.date),
-        None => format!("voucher id {} dated {}", v.id.0, v.date),
-    }
-}
-
 /// `Unsupported` when the voucher posts tax from a supplier that charges none.
 fn no_tax_posted(
     v: &Voucher,
@@ -664,10 +657,7 @@ fn bill_unsupported<T>(
     v: &Voucher,
     reason: impl std::fmt::Display,
 ) -> Result<Outcome<T>, GstError> {
-    let label = match &v.number {
-        Some(n) => format!("voucher {n} (id {}) dated {}", v.id.0, v.date),
-        None => format!("voucher id {} dated {}", v.id.0, v.date),
-    };
+    let label = voucher_label(v);
     unsupported(
         "a composition taxpayer's bill of supply",
         format!("{label}: {reason}"),

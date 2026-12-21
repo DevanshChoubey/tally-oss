@@ -293,6 +293,9 @@ fn the_invoice_key_bar_uses_the_mock_s_words() {
     // Shift+Enter Previous, "↑ ↓" List, Alt+C Create master, Ctrl+A Save, Esc Back. Ctrl+H is
     // the mock keymap's Change mode (index.html:1838). Ctrl+D Delete line is not built on this
     // screen, so it is not offered.
+    // Ctrl+L Mark optional is round s110's
+    // (<https://help.tallysolutions.com/create-optional-voucher/>, read 2026-12-21): the bar grew
+    // by that key.
     let books = setup("w2_mode_keybar.ledgerly", true);
     let s = open(&books, InvoiceMode::Item);
     let pairs: Vec<(String, String)> = s
@@ -306,6 +309,7 @@ fn the_invoice_key_bar_uses_the_mock_s_words() {
         ("\u{2191} \u{2193}", "List"),
         ("Alt+C", "Create master"),
         ("Ctrl+H", "Change mode"),
+        ("Ctrl+L", "Mark optional"),
         ("Ctrl+A", "Save"),
         ("Esc", "Back"),
     ]

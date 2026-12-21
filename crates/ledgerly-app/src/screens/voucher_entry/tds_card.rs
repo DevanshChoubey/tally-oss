@@ -1,6 +1,6 @@
 //! Alt+T: the engine's TDS or TCS working for the voucher being typed (mock `journal.tds`, and
 //! `sales-invoice.tcs` on the invoice screen). The card shows what
-//! [`ledgerly_api::Api::tds_working`] answers for the draft, or, when no line has a nature of
+//! [`ledgerly_api::Api::tds_workings`] answers for the draft, or, when no line has a nature of
 //! payment, what [`ledgerly_api::Api::tcs_working`] answers, and the lines saving will post, from
 //! [`ledgerly_api::Api::apply_tax_at_source`]; every figure is the engine's.
 
@@ -29,8 +29,8 @@ pub(crate) struct Posted {
 /// The engine's working: tax deducted on a payment, or collected on a sale.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Working {
-    /// TDS.
-    Tds(Box<TdsWorking>),
+    /// TDS: one working for each nature of payment on the voucher.
+    Tds(Vec<TdsWorking>),
     /// TCS.
     Tcs(Box<TcsWorking>),
 }
@@ -65,9 +65,9 @@ pub(crate) struct TdsCard {
 }
 
 fn working(api: &mut ledgerly_api::Api, voucher: &Voucher) -> Answer {
-    let w = match api.tds_working(voucher) {
-        Ok(Outcome::Value(Some(w))) => Working::Tds(Box::new(w)),
-        Ok(Outcome::Value(None)) => match api.tcs_working(voucher) {
+    let w = match api.tds_workings(voucher) {
+        Ok(Outcome::Value(all)) if !all.is_empty() => Working::Tds(all),
+        Ok(Outcome::Value(_)) => match api.tcs_working(voucher) {
             Ok(Outcome::Value(Some(w))) => Working::Tcs(Box::new(w)),
             Ok(Outcome::Value(None)) => return Answer::NoTds,
             Ok(Outcome::Unsupported(u)) => return Answer::Refused(unsupported_text(&u)),
@@ -244,7 +244,9 @@ impl TdsCard {
                 Some(Answer::Refused(why)) => {
                     crate::ui::note::note(ui, crate::ui::note::NoteKind::Warn, why);
                 }
-                Some(Answer::Working(Working::Tds(w), posted)) => draw_working(ui, tr, w, posted),
+                Some(Answer::Working(Working::Tds(all), posted)) => {
+                    draw_workings(ui, tr, all, posted);
+                }
                 Some(Answer::Working(Working::Tcs(w), posted)) => draw_tcs(ui, tr, w, posted),
             }
         });
@@ -381,8 +383,39 @@ fn advance_rows(tr: &Tr, w: &TdsWorking) -> Vec<(String, String)> {
     rows
 }
 
-fn draw_working(ui: &mut Ui, tr: &Tr, w: &TdsWorking, posted: &[Posted]) {
-    let t = tokens(ui);
+/// The working of each nature of payment, each with what became of it, then what saving posts.
+fn draw_workings(ui: &mut Ui, tr: &Tr, all: &[TdsWorking], posted: &[Posted]) {
+    let mut deducted = false;
+    for (i, w) in all.iter().enumerate() {
+        if i > 0 {
+            ui.add_space(8.0);
+            ui.separator();
+            ui.add_space(8.0);
+        }
+        draw_working(ui, tr, w, i);
+        let said = match w.status {
+            DeductionStatus::Deducted => {
+                deducted = true;
+                continue;
+            }
+            DeductionStatus::BelowThreshold => tr.t("voucher.tds.below_threshold"),
+            DeductionStatus::NotRequired => tr.t("voucher.tds.not_required"),
+        };
+        ui.add_space(8.0);
+        let _said = para(ui, &said, TEXT_META, tokens(ui).text_2);
+    }
+    if deducted {
+        let said = if posted.is_empty() {
+            tr.t("voucher.tds.nothing_posted")
+        } else {
+            saving_posts(tr, posted)
+        };
+        ui.add_space(8.0);
+        let _said = para(ui, &said, TEXT_META, tokens(ui).text_2);
+    }
+}
+
+fn draw_working(ui: &mut Ui, tr: &Tr, w: &TdsWorking, index: usize) {
     // A sum to a party outside India (s.195) has no nature of payment: the kind of income takes
     // its row, and income-tax, surcharge and cess follow the year's total.
     let (kind, basis_text) = match &w.non_resident {
@@ -429,7 +462,14 @@ fn draw_working(ui: &mut Ui, tr: &Tr, w: &TdsWorking, posted: &[Posted]) {
             ),
         ),
         (tr.t("voucher.tds.this_bill"), amount(w.base)),
-        (tr.t("voucher.tds.year"), amount(w.year_total)),
+        (
+            tr.t(if w.nature.limited_by_month() {
+                "voucher.tds.month"
+            } else {
+                "voucher.tds.year"
+            }),
+            amount(w.year_total),
+        ),
     ];
     if let Some(nr) = &w.non_resident {
         rows.push((tr.t("voucher.tds.income_tax"), amount(nr.income_tax)));
@@ -445,17 +485,9 @@ fn draw_working(ui: &mut Ui, tr: &Tr, w: &TdsWorking, posted: &[Posted]) {
     }
     grid(
         ui,
-        "voucher-tds-working",
+        &format!("voucher-tds-working-{index}"),
         &rows,
         &tr.t("voucher.tds.tax"),
         amount(w.total_tax),
     );
-    ui.add_space(8.0);
-    let said = match w.status {
-        DeductionStatus::Deducted if posted.is_empty() => tr.t("voucher.tds.nothing_posted"),
-        DeductionStatus::Deducted => saving_posts(tr, posted),
-        DeductionStatus::BelowThreshold => tr.t("voucher.tds.below_threshold"),
-        DeductionStatus::NotRequired => tr.t("voucher.tds.not_required"),
-    };
-    let _said = para(ui, &said, TEXT_META, t.text_2);
 }

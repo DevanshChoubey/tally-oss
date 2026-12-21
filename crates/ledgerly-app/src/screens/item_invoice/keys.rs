@@ -2,6 +2,7 @@
 
 use super::{Field, ItemInvoiceScreen, KeyCmd, UiEvent};
 use crate::ScreenAction;
+use crate::screens::entry_status::{self, Marks};
 use egui::{InputState, Key, Modifiers, Ui};
 use ledgerly_model::Masters;
 
@@ -9,7 +10,7 @@ use ledgerly_model::Masters;
 /// one. egui's `consume_key` also accepts extra Alt or Shift, so the discard question would take
 /// Shift+Y as a yes. A held key that repeats is not a new press, so a held Enter cannot post a
 /// save on its own.
-fn consume_exact(input: &mut InputState, key: Key, modifiers: Modifiers) -> bool {
+pub(crate) fn consume_exact(input: &mut InputState, key: Key, modifiers: Modifiers) -> bool {
     crate::keymap::take_press(input, |pressed, held, repeat| {
         !repeat && pressed == key && held.matches_exact(modifiers)
     })
@@ -22,6 +23,13 @@ pub(super) fn consume_ctrl_alt_o(ui: &Ui) -> bool {
     ui.ctx()
         .input_mut(|i| consume_exact(i, Key::O, Modifiers::COMMAND | Modifiers::ALT))
 }
+
+/// The marks an invoice or note can be given: Optional. The post-dated voucher page names
+/// payments, receipts and contras only, and GSTR-1 has no rule for a post-dated invoice.
+pub(super) const MARKS: Marks = Marks {
+    optional: true,
+    post_dated: false,
+};
 
 /// The questions the screen is asking, which change what Y, N and Enter do.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -108,6 +116,10 @@ pub(super) fn read_keys(
             if consume_exact(i, Key::F12, Modifiers::NONE) {
                 out.push(KeyCmd::ReverseCharge);
             }
+            // Ctrl+L: an optional invoice, or a regular one again (round s110).
+            if let Some(mark) = entry_status::read(i, MARKS) {
+                out.push(KeyCmd::Mark(mark));
+            }
             // Alt+U on a debit note: raised on a customer's invoice (round s105).
             if consume_exact(i, Key::U, Modifiers::ALT) {
                 out.push(KeyCmd::CustomerDebit);
@@ -126,6 +138,11 @@ pub(super) fn read_keys(
 }
 
 impl ItemInvoiceScreen {
+    /// The key bar's entry for Ctrl+L.
+    pub(super) fn mark_hints(&self, tr: &crate::i18n::Tr) -> Vec<crate::screen::KeyHint> {
+        entry_status::hints(tr, self.draft.status, MARKS)
+    }
+
     pub(super) fn handle_key(
         &mut self,
         masters: &Masters,
@@ -159,6 +176,10 @@ impl ItemInvoiceScreen {
             KeyCmd::ReverseCharge => self.toggle_reverse_charge(masters),
             KeyCmd::CustomerDebit => self.toggle_customer_debit_note(masters),
             KeyCmd::InputCredit => self.step_itc_choice(),
+            KeyCmd::Mark(mark) => {
+                self.confirming_save = false;
+                self.draft.status = entry_status::toggled(self.draft.status, mark);
+            }
             KeyCmd::TaxWorking => self.tax_card.toggle(),
             KeyCmd::Escape => {
                 if self.cost.is_some() {

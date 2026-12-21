@@ -3,8 +3,8 @@
 //! The app applies TDS and TCS to every voucher it saves, as the product does when a voucher has a
 //! TDS-applicable expense or a TCS-applicable sales ledger (help.tallysolutions.com/tally/
 //! record-tds-on-expenses/ and /tcs-transactions-tally/, read 2026-11-29). A voucher with neither
-//! comes back unchanged, and an item invoice on such a ledger is refused, since the deduction is
-//! worked out on ledger lines only.
+//! comes back unchanged. An item invoice on such a ledger is refused when its items do not add up to
+//! the ledger's line (a purchase, since round s110) and always for TCS.
 //!
 //! Provenance: `derived` by hand in each test from the Income-tax Act 1961 as amended
 //! (incometaxindia.gov.in, read 2026-11-29): s.194C 2% for a firm over Rs 30,000 for one sum;

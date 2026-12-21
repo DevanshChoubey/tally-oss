@@ -284,6 +284,9 @@ pub struct VoucherDraft {
     /// The number the screen last prefilled in the box (Automatic (Manual Override)); a box still
     /// holding it leaves the number to the engine, so the save takes the next free one.
     pub number_prefill: Option<String>,
+    /// Regular, or the mark Ctrl+L (Optional) or Ctrl+Shift+T (Post-Dated) put on the voucher
+    /// (round s110).
+    pub status: VoucherStatus,
 }
 
 impl VoucherDraft {
@@ -311,6 +314,7 @@ impl VoucherDraft {
             double_entry: false,
             number_text: String::new(),
             number_prefill: None,
+            status: VoucherStatus::Regular,
         }
     }
 
@@ -694,7 +698,7 @@ impl VoucherDraft {
             number: self.typed_number().map(Into::into),
             rare: ledgerly_model::VoucherRare::new(),
             date,
-            status: VoucherStatus::Regular,
+            status: self.status,
             mode: VoucherMode::AsVoucher,
             party: None,
             place_of_supply: None,

@@ -177,6 +177,10 @@ pub fn audit_report(
     })
 }
 
+/// The setting key of the company's logo (round s110), a PNG file stored in hexadecimal: the edit
+/// log shows its size in place of the digits.
+pub const LOGO_KEY: &str = "print.logo";
+
 /// The latest name of each user in the user directory: the last `SettingChanged` of the key
 /// `user.<id>.name` among `records` (S23). A user the records do not name has no entry.
 fn user_names(records: &[&AuditRecord]) -> BTreeMap<u64, String> {

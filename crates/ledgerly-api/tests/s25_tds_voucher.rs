@@ -16,7 +16,7 @@
 //! - M3 PAN always taken as furnished: `a_party_without_pan_suffers_twenty_percent`.
 //! - M4 existing duty lines not stripped: `applying_twice_gives_the_same_voucher`.
 //! - M5 missing deductor details replaced by defaults: `without_tds_enabled_the_working_is_unsupported`.
-//! - M6 several-natures check off: `two_natures_in_one_voucher_are_unsupported`.
+//! - M6 several-natures check off (the check is gone since round s110).
 //! - M7 a working stored on a voucher with no nature: `a_voucher_without_a_nature_of_payment_is_unchanged`.
 //! - M8 TCS base lowered to the goods line: `scrap_sale_collects_one_percent_on_the_amount_payable`.
 //! - M9 TAN check off: `deductor_details_are_stored_and_a_bad_tan_is_refused`.
@@ -184,12 +184,18 @@ fn without_tds_enabled_the_working_is_unsupported() {
 }
 
 #[test]
-fn two_natures_in_one_voucher_are_unsupported() {
+fn two_natures_in_one_voucher_are_worked_apart() {
+    // Refused until round s110, which works each nature of payment on its own.
+    // provenance: derived: s.194C(5): 35,000 is above 30,000, a firm at 2% = 700.00; s.194J(1)
+    // proviso: 1,000 is within the year's 50,000, nothing. The party's 36,000 falls to 35,300.
     let (_dir, api) = tds_file();
     let mut v = journal(1, date!(2025 - 08 - 01), CONTRACT, BUILDER, 35_000);
     v.push_ledger_line(line(PROFESSIONAL, SignedAmount::dr(rs(1_000))));
     v.ledger_lines[1].amount = SignedAmount::cr(rs(36_000));
-    assert!(api.apply_tds(v).unwrap().is_unsupported());
+    let v = applied(&api, v);
+    assert_eq!(amount_on(&v, TDS_CONTRACT), Some(SignedAmount::cr(rs(700))));
+    assert_eq!(amount_on(&v, TDS_ANY), None);
+    assert_eq!(amount_on(&v, BUILDER), Some(SignedAmount::cr(rs(35_300))));
 }
 
 #[test]

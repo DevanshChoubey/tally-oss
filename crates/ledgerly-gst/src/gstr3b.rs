@@ -258,6 +258,8 @@ use crate::rcm::{
     RcmLiability, RcmPayable, reverse_charge, reverse_charge_for_company, unmarked_class_match,
 };
 use crate::rule37_period::rule37_in_period;
+use crate::stray_outward::{is_money_ledger, stray_outward};
+use crate::voucher_label::voucher_label as label;
 
 /// One figure of the working that is compared with the portal.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -560,14 +562,6 @@ fn invalid(field: &str, reason: String) -> GstError {
     GstError::Invalid {
         field: field.to_owned(),
         reason,
-    }
-}
-
-/// The voucher, as a short label for messages (number when there is one, never an amount).
-fn label(v: &Voucher) -> String {
-    match &v.number {
-        Some(n) => format!("voucher {n} (id {}) dated {}", v.id.0, v.date),
-        None => format!("voucher id {} dated {}", v.id.0, v.date),
     }
 }
 
@@ -1086,8 +1080,8 @@ fn add_voucher(
         BaseVoucherKind::Contra
         | BaseVoucherKind::Payment
         | BaseVoucherKind::Journal
-        | BaseVoucherKind::Memorandum
-        | BaseVoucherKind::Receipt
+        | BaseVoucherKind::Receipt => check_no_stray_supply(scope, v, voucher_type.base),
+        BaseVoucherKind::Memorandum
         | BaseVoucherKind::ReversingJournal
         | BaseVoucherKind::ReceiptNote
         | BaseVoucherKind::DeliveryNote
@@ -1097,6 +1091,23 @@ fn add_voucher(
         | BaseVoucherKind::PhysicalStock
         | BaseVoucherKind::SalesOrder
         | BaseVoucherKind::PurchaseOrder => Ok(Outcome::Value(())),
+    }
+}
+
+/// A journal, receipt, payment or contra adds nothing to the working. One dated in the period that
+/// posts what looks like an outward supply makes it `Unsupported`, naming the voucher, as GSTR-1
+/// does ([`crate::stray_outward`], round s110): table 3.1(a) would be short of it.
+fn check_no_stray_supply(
+    scope: &Scope<'_>,
+    v: &Voucher,
+    base: BaseVoucherKind,
+) -> Result<Outcome<()>, GstError> {
+    if !scope.period.contains(v.date) {
+        return Ok(Outcome::Value(()));
+    }
+    match stray_outward(v, base, &scope.books.masters)? {
+        Some(reason) => unsupported("GSTR-3B", format!("{}: {reason}", label(v))),
+        None => Ok(Outcome::Value(())),
     }
 }
 
@@ -1437,7 +1448,7 @@ fn check_operator_placed(
                 .books
                 .vouchers
                 .get(&id)
-                .map_or_else(|| format!("voucher id {}", id.0), label);
+                .map_or_else(|| "a voucher no longer in the books".to_owned(), label);
             unsupported(
                 "GSTR-3B table 3.1.1(ii)",
                 format!(
@@ -1785,7 +1796,7 @@ fn check_notes_placed(
                 .books
                 .vouchers
                 .get(&id)
-                .map_or_else(|| format!("voucher id {}", id.0), label);
+                .map_or_else(|| "a voucher no longer in the books".to_owned(), label);
             unsupported(
                 "GSTR-3B net of credit notes",
                 format!(
@@ -2192,7 +2203,12 @@ fn inter_state_key(
                 .ledgers
                 .get(&party_id)
                 .ok_or_else(|| not_found(format!("party ledger {}", party_id.0)))?;
-            let Some(details) = &party.party else {
+            let registration = party.party.as_ref().map(|d| d.registration);
+            // Cash or a bank as the party is a cash sale, as with no party (round s110).
+            let cash_sale = is_money_ledger(&scope.books.masters, party);
+            let Some(registration) =
+                registration.or(cash_sale.then_some(RegistrationType::Unregistered))
+            else {
                 rc_unsupported(
                     &mut totals.inter_state_unsupported,
                     Unsupported {
@@ -2206,7 +2222,7 @@ fn inter_state_key(
                 );
                 return Ok(None);
             };
-            match details.registration {
+            match registration {
                 RegistrationType::Unregistered | RegistrationType::Consumer => {
                     InterStateRecipient::Unregistered
                 }

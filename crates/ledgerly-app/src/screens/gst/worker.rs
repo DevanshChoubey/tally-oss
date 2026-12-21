@@ -10,7 +10,7 @@
 //!   GSTR-3B. A GSTR-1 table this screen does not draw is named in [`Figures::notes`], never
 //!   dropped silently (rule A9 in spirit: nothing disappears without a word).
 
-use std::collections::VecDeque;
+use std::collections::{BTreeMap, VecDeque};
 
 use ledgerly_api::{
     Api, Bucket as ApiBucket, BucketedVoucher, Gstr1Return, Gstr2bReconciliation, Gstr3bPayment,
@@ -18,7 +18,7 @@ use ledgerly_api::{
     ReconState,
 };
 use ledgerly_core::format::format_inr;
-use ledgerly_core::{Date, Gstin, Outcome, Paise, Period, Unsupported};
+use ledgerly_core::{Date, Gstin, Outcome, Paise, Period, Unsupported, VoucherId};
 
 use super::{
     Bucket, ExceptionItem, Feed, GstScreen, GstTab, ImsAction, MatchState, ReconRow, date_cell,
@@ -53,6 +53,8 @@ struct GstAnswer {
     /// How often the company files (monthly when it never chose).
     filing: Result<ledgerly_api::GstFiling, String>,
     gstr1: Result<Outcome<Gstr1Return>, String>,
+    /// The vouchers of the GSTR-1 by type, number and date.
+    names: BTreeMap<VoucherId, String>,
     hsn_split: Result<Outcome<HsnSplit>, String>,
     gstr3b: Result<Outcome<Gstr3bWorking>, String>,
     payment: Result<Outcome<Gstr3bPayment>, String>,
@@ -119,10 +121,16 @@ fn fetch(api: &Api, gstin: &Gstin, asked: Period) -> GstAnswer {
         }
         Ok(ledgerly_api::GstFiling::Monthly) | Err(_) => asked,
     };
+    let gstr1 = api.gstr1(gstin, period).map_err(|e| e.to_string());
+    let names = match &gstr1 {
+        Ok(Outcome::Value(ret)) => api.gstr1_voucher_names(ret).unwrap_or_default(),
+        Ok(Outcome::Unsupported(_)) | Err(_) => BTreeMap::new(),
+    };
     GstAnswer {
         period,
         filing,
-        gstr1: api.gstr1(gstin, period).map_err(|e| e.to_string()),
+        gstr1,
+        names,
         hsn_split: api
             .gstr1_hsn_split(gstin, period)
             .map_err(|e| e.to_string()),
@@ -533,7 +541,11 @@ impl GstScreen {
         };
         match answer.gstr1 {
             Ok(Outcome::Value(ret)) => {
-                let items = ret.buckets.iter().map(exception_item).collect();
+                let items = ret
+                    .buckets
+                    .iter()
+                    .map(|b| exception_item(b, &answer.names))
+                    .collect();
                 self.set_gstr1(Feed::Loaded(items));
                 self.figures1 = gstr1_figures(&ret);
                 // Table 12 as its B2B and B2C tabs when the engine gives them; an error in the
@@ -722,7 +734,7 @@ fn failed<T>(what: &str, message: &str) -> Feed<T> {
 }
 
 /// The screen's item for a voucher bucket the engine decided.
-fn exception_item(b: &BucketedVoucher) -> ExceptionItem {
+fn exception_item(b: &BucketedVoucher, names: &BTreeMap<VoucherId, String>) -> ExceptionItem {
     let (bucket, default_detail) = match b.bucket {
         ApiBucket::Ready => (Bucket::Ready, "Its figures are in the return."),
         ApiBucket::NotRelevant => (Bucket::NotRelevant, "Not a GSTR-1 document."),
@@ -731,7 +743,10 @@ fn exception_item(b: &BucketedVoucher) -> ExceptionItem {
     };
     ExceptionItem {
         bucket,
-        title: format!("Voucher {}", b.voucher.0),
+        title: names
+            .get(&b.voucher)
+            .cloned()
+            .unwrap_or_else(|| "A voucher of this return".to_owned()),
         detail: b
             .reason
             .clone()

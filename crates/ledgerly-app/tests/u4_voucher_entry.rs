@@ -606,6 +606,7 @@ fn row(ledger: LedgerId, side: DrCr, amount: &str) -> DraftRow {
 
 fn draft(kind: EntryKind, date_text: &str, rows: Vec<DraftRow>) -> VoucherDraft {
     VoucherDraft {
+        status: ledgerly_model::VoucherStatus::Regular,
         type_id: T_JOURNAL,
         kind,
         date_text: date_text.to_owned(),

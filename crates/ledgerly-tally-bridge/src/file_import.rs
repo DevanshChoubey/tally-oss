@@ -66,6 +66,7 @@ use ledgerly_tally_xml::masters::{RawElement, decode_xml_bytes, parse_import_mas
 pub use ledgerly_tally_xml::vouchers::TVoucher;
 use ledgerly_tally_xml::vouchers::{TLedgerEntry, check_envelope_root, parse_vouchers_xml};
 
+use crate::customer_note::{self, NoteSide};
 use crate::mapping::{
     MapError, bill_kind, element_flag, extra_text, insert_unique, is_profit_and_loss_in, node_flag,
     normalize_parent, voucher_extra, voucher_label,
@@ -472,21 +473,27 @@ fn unit_step(
     object: &str,
 ) -> Result<MasterPlan, Exception> {
     let existing = masters.units.values().find(|u| named(&u.symbol, m));
-    simple_step(
+    let mut plan = simple_step(
         existing,
         behaviour,
         object,
         || stock::unit(&fields(m, "unit"), masters),
         |after, before| {
             after.id = before.id;
-            after.uqc.clone_from(&before.uqc);
+            if after.uqc.is_none() {
+                after.uqc.clone_from(&before.uqc);
+            }
             if after.tally.is_none() {
                 after.tally.clone_from(&before.tally);
             }
         },
         MasterStep::CreateUnit,
         MasterStep::AlterUnit,
-    )
+    )?;
+    if let MasterStep::CreateUnit(unit) | MasterStep::AlterUnit(unit) = &plan.step {
+        plan.dropped.extend(stock::no_unit_code_note(unit));
+    }
+    Ok(plan)
 }
 
 fn stock_item_step(
@@ -808,21 +815,11 @@ fn profit_and_loss_of_file<'a>(m: &ImportMaster, masters: &'a Masters) -> Option
 /// group, whose new ledgers keep balances bill-by-bill when the file does not say (see the module
 /// docs).
 fn under_parties(masters: &Masters, group: GroupId) -> bool {
-    let mut at = Some(group);
-    // Each step goes one level up; more steps than groups would be a cycle.
-    for _ in 0..=masters.groups.len() {
-        let Some(g) = at.and_then(|id| masters.groups.get(&id)) else {
-            return false;
-        };
-        if matches!(
-            g.reserved,
-            Some(ReservedGroup::SundryDebtors | ReservedGroup::SundryCreditors)
-        ) {
-            return true;
-        }
-        at = g.parent;
-    }
-    false
+    customer_note::under(
+        masters,
+        Some(group),
+        &[ReservedGroup::SundryDebtors, ReservedGroup::SundryCreditors],
+    )
 }
 
 /// What the file says about a ledger.
@@ -1105,30 +1102,36 @@ pub fn voucher_step(v: &TVoucher, books: &Books, id: VoucherId) -> Result<Vouche
         (true, false) => VoucherMode::AccountingInvoice,
         (false, _) => VoucherMode::AsVoucher,
     };
+    let mut voucher = Voucher {
+        id,
+        type_id: vt.id,
+        number: number.map(Into::into),
+        rare: ledgerly_model::RareFields {
+            extra: extra.into(),
+            ..ledgerly_model::RareFields::EMPTY
+        }
+        .into(),
+        date: v.date,
+        status,
+        mode,
+        party,
+        place_of_supply: supply.place_of_supply,
+        reverse_charge: supply.reverse_charge,
+        reference: supply.reference,
+        reference_date: supply.reference_date,
+        narration: v.narration.clone().unwrap_or_default().into(),
+        ledger_lines: ledger_lines.into(),
+        inventory_lines: stock.inventory.into(),
+        gst: None,
+        tally: (tally_ref(v.guid.as_deref(), v.alter_id)).map(Box::new),
+    };
+    match customer_note::judge(masters, vt.base, &voucher) {
+        NoteSide::NotCustomer => {}
+        NoteSide::Customer => voucher.rare.customer_debit_note = true,
+        NoteSide::Unsure(note) => dropped.push(note),
+    }
     Ok(VoucherPlan {
-        voucher: Voucher {
-            id,
-            type_id: vt.id,
-            number: number.map(Into::into),
-            rare: ledgerly_model::RareFields {
-                extra: extra.into(),
-                ..ledgerly_model::RareFields::EMPTY
-            }
-            .into(),
-            date: v.date,
-            status,
-            mode,
-            party,
-            place_of_supply: supply.place_of_supply,
-            reverse_charge: supply.reverse_charge,
-            reference: supply.reference,
-            reference_date: supply.reference_date,
-            narration: v.narration.clone().unwrap_or_default().into(),
-            ledger_lines: ledger_lines.into(),
-            inventory_lines: stock.inventory.into(),
-            gst: None,
-            tally: (tally_ref(v.guid.as_deref(), v.alter_id)).map(Box::new),
-        },
+        voucher,
         new_batches: stock.new_batches,
         enable_batches: stock.enable_batches,
         dropped,

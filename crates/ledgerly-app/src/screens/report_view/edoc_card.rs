@@ -269,6 +269,9 @@ fn ewb_rows(status: &EDocStatus) -> Vec<(String, String)> {
         };
         rows.push((t("edoc.row.extended"), times));
     }
+    if let Some(km) = status.ewb_distance_km {
+        rows.push((t("edoc.f.original_km"), km.to_string()));
+    }
     rows
 }
 
@@ -354,7 +357,15 @@ enum Answer {
 }
 
 /// Reads `path` and records what it holds for voucher `id`. Runs on the API worker.
-fn record_file(api: &mut Api, id: VoucherId, path: &Path, which: Response) -> Answer {
+///
+/// `distance_km` is the distance of the Part B this card saved, kept with the e-way bill.
+fn record_file(
+    api: &mut Api,
+    id: VoucherId,
+    path: &Path,
+    which: Response,
+    distance_km: Option<u32>,
+) -> Answer {
     let text = match std::fs::read_to_string(path) {
         Ok(t) => t,
         Err(e) => return Answer::Unreadable(e.to_string()),
@@ -369,7 +380,7 @@ fn record_file(api: &mut Api, id: VoucherId, path: &Path, which: Response) -> An
         Response::Ewb => match parse_ewb_response(&text) {
             Err(e) => return Answer::Refused(e),
             Ok(answer) => api
-                .record_ewb(id, &answer)
+                .record_ewb_with_distance(id, &answer, distance_km)
                 .map(|o| o.map(|()| Answer::Ewb(answer.ewb_no))),
         },
     };
@@ -420,6 +431,11 @@ fn recorded(out: Result<Outcome<()>, ledgerly_api::ApiError>, done: FormDone) ->
     }
 }
 
+/// The distance typed in Part B; none for 0, which asks the portal to work it out.
+fn known_km(transport: &ledgerly_api::EwbTransport) -> Option<u32> {
+    (transport.distance_km > 0).then_some(transport.distance_km)
+}
+
 /// What the card has read.
 #[derive(Debug)]
 enum Read {
@@ -463,6 +479,12 @@ pub(super) struct EDocCard {
     /// What the delivery note says its goods move for (round s94): where a source maps it to a
     /// sub supply type, the Part B form opens with that one chosen.
     note_purpose: Option<ledgerly_model::DeliveryPurpose>,
+    /// The distance kept with the e-way bill, as last read: the extension form opens with it.
+    kept_km: Option<u32>,
+    /// The distance of the Part B being saved, and of the last one saved to a file: the response
+    /// file does not say it, so Alt+W keeps this one with the bill.
+    saving_km: Option<u32>,
+    saved_km: Option<u32>,
 }
 
 impl Default for EDocCard {
@@ -481,6 +503,9 @@ impl Default for EDocCard {
             number: String::new(),
             kind: CardKind::Invoice,
             note_purpose: None,
+            kept_km: None,
+            saving_km: None,
+            saved_km: None,
         }
     }
 }
@@ -584,6 +609,7 @@ impl EDocCard {
     pub(super) fn tick(&mut self, worker: Option<&ApiWorker>, id: VoucherId) {
         match self.status.poll() {
             Some(Done::Ready(Ok(Outcome::Value(s)))) => {
+                self.kept_km = s.ewb_distance_km;
                 self.read = Read::Ready(match self.kind {
                     CardKind::Invoice => edoc_card_view(&s),
                     CardKind::DebitNote => edoc_debit_note_view(&s),
@@ -670,6 +696,11 @@ impl EDocCard {
             }
             FormDone::Json(text, which) => {
                 if let Some(note) = self.save(&text, which, number) {
+                    if matches!(note, Notice::Info(_))
+                        && matches!(which, Saved::EwayBill | Saved::NoteEwayBill)
+                    {
+                        self.saved_km = self.saving_km;
+                    }
                     self.note = Some(note);
                 }
                 return;
@@ -748,6 +779,11 @@ impl EDocCard {
                                 .map(|movement| movement.sub_supply);
                     }
                 }
+                if let EDocForm::ExtendEwb(extend) = &mut form
+                    && let Some(km) = self.kept_km
+                {
+                    extend.original_km = km.to_string();
+                }
                 self.form = Some(form);
                 self.focus_first = true;
                 self.note = None;
@@ -772,8 +808,9 @@ impl EDocCard {
             return;
         };
         let number = number.to_owned();
+        let km = self.saved_km;
         self.action.start(handle, move |api| {
-            let answer = record_file(api, id, &path, which);
+            let answer = record_file(api, id, &path, which, km);
             (answer, number, crate::ui::shown_path::shown_path(&path))
         });
     }
@@ -829,6 +866,7 @@ impl EDocCard {
             EDocForm::PartB(f) if f.for_note => match (f.transport(), f.movement()) {
                 (Err(e), _) | (Ok(_), Err(e)) => self.note = refused(e),
                 (Ok(transport), Ok(movement)) => {
+                    self.saving_km = known_km(&transport);
                     self.form_job.start(handle, move |api| {
                         match api.delivery_note_eway_bill_json(id, &transport, &movement) {
                             Ok(Outcome::Value(text)) => FormDone::Json(text, Saved::NoteEwayBill),
@@ -841,6 +879,7 @@ impl EDocCard {
             EDocForm::PartB(f) => match f.transport() {
                 Err(e) => self.note = refused(e),
                 Ok(transport) => {
+                    self.saving_km = known_km(&transport);
                     self.form_job
                         .start(handle, move |api| match api.part_b_json(id, &transport) {
                             Ok(Outcome::Value(PartBJson::EInvoice(text))) => {
@@ -901,14 +940,7 @@ impl EDocCard {
                 Err(e) => self.note = refused(e),
                 Ok(x) => self.form_job.start(handle, move |api| {
                     recorded(
-                        api.record_ewb_extended(
-                            id,
-                            x.reason,
-                            &x.remark,
-                            &x.from_place,
-                            x.remaining_km,
-                            x.valid_until,
-                        ),
+                        api.record_ewb_extension(id, &x),
                         FormDone::Extended(ist_text(x.valid_until)),
                     )
                 }),
@@ -1089,6 +1121,13 @@ fn draw_fields(ui: &mut Ui, form: &mut EDocForm, focus: bool) {
             field(ui, "edoc.f.remark", &mut f.remark, None, None);
             field(ui, "edoc.f.from_place", &mut f.from_place, None, None);
             field(ui, "edoc.f.remaining_km", &mut f.remaining_km, None, None);
+            field(
+                ui,
+                "edoc.f.original_km",
+                &mut f.original_km,
+                Some("edoc.hint.original_km"),
+                None,
+            );
             field(
                 ui,
                 "edoc.f.valid_until",

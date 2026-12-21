@@ -376,7 +376,7 @@ fn a_reverse_charge_note_is_refused_naming_the_note() {
 
 // derived: a composition taxpayer's CMP-08 row 1 is the outward supplies of the quarter; no source
 // read says how a debit note on a customer adds to it, so a quarter holding one has no row 1 and
-// the refusal names the voucher (id 2, dated 10 August 2026, in the quarter from 1 July).
+// the refusal names the voucher (DN/0001, dated 10 August 2026, in the quarter from 1 July).
 #[test]
 fn a_composition_quarter_with_a_note_has_no_row_1() {
     let dir = tempfile::tempdir().unwrap();
@@ -410,7 +410,11 @@ fn a_composition_quarter_with_a_note_has_no_row_1() {
     let working = ok(api.cmp08(&gstin_of(COMPANY), date!(2026 - 07 - 01)));
     match working.outward {
         Outcome::Unsupported(u) => {
-            assert!(u.reason.contains("voucher id 2"), "{}", u.reason);
+            assert!(
+                u.reason.contains("voucher DN/0001 dated 2026-08-10"),
+                "{}",
+                u.reason
+            );
             assert!(
                 u.reason.contains("debit note raised on a customer"),
                 "{}",

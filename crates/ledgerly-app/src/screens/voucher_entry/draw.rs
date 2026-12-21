@@ -662,6 +662,16 @@ impl VoucherEntryScreen {
         }
     }
 
+    /// What the voucher's mark means, and that a payment overdraws its account.
+    fn draw_standing_notes(&self, ui: &mut Ui, overdraft: Option<&str>) {
+        if let Some(text) = crate::screens::entry_status::meaning(&self.tr, self.draft.status) {
+            note(ui, NoteKind::Info, &text);
+        }
+        if let Some(text) = overdraft {
+            note(ui, NoteKind::Warn, text);
+        }
+    }
+
     /// The foot: the narration, the entry aid and the notice of the last action.
     fn draw_foot(&mut self, ui: &mut Ui, base: Id, masters: &Masters, cx: &mut Cx<'_>) {
         let aid = self.entry_aid();
@@ -722,9 +732,7 @@ impl VoucherEntryScreen {
                 self.draw_notice(left);
             }
             sheet::hint(left, &aid);
-            if let Some(text) = &overdraft {
-                note(left, NoteKind::Warn, text);
-            }
+            self.draw_standing_notes(left, overdraft.as_deref());
             if !error {
                 self.draw_notice(left);
             }
@@ -937,6 +945,7 @@ impl VoucherEntryScreen {
                 } else {
                     Asking::Nothing
                 },
+                self.draft.kind.marks(),
             )
         };
         let mut action = ScreenAction::Stay;

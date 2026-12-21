@@ -37,7 +37,7 @@
 use egui::{Frame, Key, Margin, Modifiers, Rect, RichText, Sense, Stroke, Ui, pos2, vec2};
 use ledgerly_api::{ChangeKind, EntryOrigin, VoucherDetail};
 use ledgerly_core::{Date, DrCr, Paise, Qty, Rate, SignedAmount, VoucherId, format::format_inr};
-use ledgerly_model::{BaseVoucherKind, Books, InventoryLine, VoucherStatus};
+use ledgerly_model::{BaseVoucherKind, Books, InventoryLine, JournalSide, VoucherStatus};
 use thiserror::Error;
 
 use super::Notice;
@@ -145,6 +145,9 @@ pub struct VoucherViewItem {
     pub amount: Paise,
     /// The quantity pre-closed on this line (round s27), when it has one.
     pub preclosed: Option<ItemPreclose>,
+    /// The side of a stock journal line (round s110); `None` on every other voucher, and on a
+    /// stock journal stored without one.
+    pub side: Option<JournalSide>,
 }
 
 /// A pre-close stored on one stock line (help.tallysolutions.com/pre-close-sales-order/, read
@@ -194,6 +197,17 @@ pub fn item_texts(item: &VoucherViewItem) -> (String, String, String) {
         crate::ui::format::grouped_text(&rate).unwrap_or(rate),
         format_inr(item.amount),
     )
+}
+
+/// The item's name as the Item table shows it: a stock journal line says its side after the name.
+#[must_use]
+pub fn item_label(item: &VoucherViewItem) -> String {
+    let key = match item.side {
+        None => return item.name.clone(),
+        Some(JournalSide::Source) => "voucher_view.item.source",
+        Some(JournalSide::Destination) => "voucher_view.item.destination",
+    };
+    crate::i18n::tf(key, &[("item", &item.name)])
 }
 
 /// `text` ended with one full stop: a name such as "Ananya K." already ends with one.
@@ -359,6 +373,7 @@ fn item_of(
         rate: line.rate,
         amount: line.amount,
         preclosed,
+        side: line.refs.side,
     })
 }
 
@@ -470,6 +485,8 @@ struct Shown {
     preview_title: String,
     /// The print preview's subtitle, "Saved · Shree Ganesh Traders · 14 Nov 2026".
     preview_subtitle: String,
+    /// An optional voucher: Ctrl+L opens it for alteration (round s110).
+    optional: bool,
 }
 
 /// The name the entry screen gives a voucher's type: a sales voucher is entered as an invoice
@@ -1177,16 +1194,33 @@ impl VoucherViewScreen {
                     // As on the entry screen: an invoice whose party owes a foreign amount
                     // can print its total in both currencies (help.tallysolutions.com/create-
                     // and-print-a-sales-invoice-with-foreign-currency/, read 2026-11-30).
-                    let foreign = ctx
-                        .books
-                        .as_ref()
-                        .and_then(|b| b.vouchers.get(&id))
-                        .is_some_and(crate::screens::entry_print::party_owes_foreign);
+                    let books = ctx.books.as_ref();
+                    let voucher = books.and_then(|b| b.vouchers.get(&id));
+                    let foreign =
+                        voucher.is_some_and(crate::screens::entry_print::party_owes_foreign);
+                    self.print.form_mut().copy_labels = books
+                        .zip(voucher)
+                        .map_or_default(|(b, v)| ledgerly_api::copy_choices(b, v));
                     if foreign {
                         self.print.form_mut().base_and_foreign_total = Some(false);
                     }
                 }
             }
+        }
+        // The Day Book leaves an optional voucher out, so the palette's search is the way to it and
+        // it opens here: Ctrl+L goes on to its entry screen, where the same key makes it regular
+        // ("Press Ctrl+L (Regular)", help.tallysolutions.com/create-optional-voucher/, read
+        // 2026-12-21).
+        if ctx
+            .books
+            .as_ref()
+            .is_some_and(|books| is_optional(books, self.id))
+            && ui
+                .ctx()
+                .input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::L))
+        {
+            self.alter = Alter::OnOpen;
+            ui.ctx().request_repaint();
         }
         if ui
             .ctx()
@@ -1405,7 +1439,7 @@ impl VoucherViewScreen {
             Self::paint_line(
                 ui,
                 width,
-                &item.name,
+                &item_label(item),
                 &[(qty, qty_w), (rate, rate_w), (amount, amount_w)],
             );
         }
@@ -1816,6 +1850,12 @@ impl Screen for VoucherViewScreen {
             KeyHint::new("Alt+D", crate::i18n::lit("Delete")),
             KeyHint::new("Ctrl+P", crate::i18n::lit("Print")),
         ];
+        if self.shown.borrow().as_ref().is_some_and(|s| s.optional) {
+            keys.insert(
+                0,
+                KeyHint::new("Ctrl+L", crate::i18n::t("entry_status.key.alter")),
+            );
+        }
         keys.extend(self.rcm.key_hints());
         keys.push(KeyHint::new("Esc", crate::i18n::lit("Back up")));
         keys
@@ -1882,6 +1922,7 @@ impl Screen for VoucherViewScreen {
                         type_label,
                         number: number.clone(),
                         title: title.clone(),
+                        optional: is_optional(books, self.id),
                     });
                     page_head(
                         ui,
@@ -1951,6 +1992,14 @@ impl Screen for VoucherViewScreen {
         }
         ScreenAction::Stay
     }
+}
+
+/// Whether voucher `id` is an optional one.
+fn is_optional(books: &Books, id: VoucherId) -> bool {
+    books
+        .vouchers
+        .get(&id)
+        .is_some_and(|v| v.status == VoucherStatus::Optional)
 }
 
 /// The entry screen a voucher opens on for alteration.

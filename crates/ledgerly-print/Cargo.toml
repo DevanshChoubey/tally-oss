@@ -13,6 +13,7 @@ ledgerly-core.workspace = true
 ledgerly-model.workspace = true
 ledgerly-bank.workspace = true
 harfrust.workspace = true
+image.workspace = true
 miniz_oxide.workspace = true
 pdf-writer.workspace = true
 skrifa.workspace = true

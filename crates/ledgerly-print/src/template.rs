@@ -168,6 +168,12 @@ pub enum PrintError {
         /// What is wrong and how to fix it.
         reason: String,
     },
+    /// A logo file that cannot be used (round s110).
+    #[error("the logo cannot be used: {reason}")]
+    Logo {
+        /// What is wrong with it.
+        reason: String,
+    },
 }
 
 /// Paper size of a template.

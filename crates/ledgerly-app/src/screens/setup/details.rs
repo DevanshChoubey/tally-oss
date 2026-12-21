@@ -378,8 +378,8 @@ impl Screen for CompanyDetailsScreen {
             if ctx.api.is_some() {
                 // The mock's `company.loading`: the head as when loaded, Save off, and the form's
                 // card holding its skeleton.
-                if head(ui, false).computers {
-                    return ScreenAction::Push(Box::new(crate::screens::lan::LanScreen::default()));
+                if let Some(next) = head(ui, false).opens() {
+                    return next;
                 }
                 card(ui, |ui| {
                     ui.set_min_width(ui.available_width());
@@ -402,9 +402,8 @@ impl Screen for CompanyDetailsScreen {
         let _last = crate::ui::form::keys(ui, company_form());
         let clicks = head(ui, changed && !saved);
         save |= clicks.save;
-        let computers = clicks.computers;
-        if computers {
-            return ScreenAction::Push(Box::new(crate::screens::lan::LanScreen::default()));
+        if let Some(next) = clicks.opens() {
+            return next;
         }
         if let Some((kind, text)) = &self.notice {
             note(ui, *kind, text);
@@ -448,14 +447,31 @@ struct HeadClicks {
     save: bool,
     /// Several computers.
     computers: bool,
+    /// Invoice printing.
+    printing: bool,
 }
 
-/// The head of the company details: title, lead, Save (on only when `save_on`) and Several
-/// computers. Drawn the same while the company is still being read (`company.loading`).
+impl HeadClicks {
+    /// The screen the click opens, if any.
+    fn opens(&self) -> Option<ScreenAction> {
+        if self.computers {
+            return Some(ScreenAction::Push(Box::new(
+                crate::screens::lan::LanScreen::default(),
+            )));
+        }
+        self.printing.then(|| {
+            ScreenAction::Push(Box::new(super::printing::InvoicePrintingScreen::default()))
+        })
+    }
+}
+
+/// The head of the company details: title, lead, Save (on only when `save_on`), Several computers
+/// and Invoice printing. Drawn the same while the company is still being read (`company.loading`).
 fn head(ui: &mut egui::Ui, save_on: bool) -> HeadClicks {
     let mut clicks = HeadClicks {
         save: false,
         computers: false,
+        printing: false,
     };
     page_head(
         ui,
@@ -475,6 +491,9 @@ fn head(ui: &mut egui::Ui, save_on: bool) -> HeadClicks {
             let label = crate::i18n::t("lan.title");
             let link = Some(Icon::Link);
             clicks.computers = button_icon(ui, link, &label, None, ButtonKind::Secondary).clicked();
+            let label = crate::i18n::t("invoice_print.title");
+            clicks.printing =
+                button_icon(ui, Some(Icon::File), &label, None, ButtonKind::Secondary).clicked();
         },
     );
     clicks

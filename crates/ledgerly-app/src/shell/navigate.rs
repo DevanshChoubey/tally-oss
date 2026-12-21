@@ -171,7 +171,27 @@ pub fn report_key(kind: &ReportKind) -> Option<String> {
         ReportKind::Forex(ForexReport::LedgerVouchers(ledger)) => {
             Some(format!("forex-vouchers:{}", ledger.0))
         }
-        ReportKind::Register(_) => None,
+        // The registers with a screen (round s110); no screen opens another kind's.
+        ReportKind::Register(BaseVoucherKind::Sales) => plain("sales-register"),
+        ReportKind::Register(BaseVoucherKind::Purchase) => plain("purchase-register"),
+        ReportKind::Register(
+            BaseVoucherKind::Contra
+            | BaseVoucherKind::Payment
+            | BaseVoucherKind::Receipt
+            | BaseVoucherKind::Journal
+            | BaseVoucherKind::CreditNote
+            | BaseVoucherKind::DebitNote
+            | BaseVoucherKind::Memorandum
+            | BaseVoucherKind::ReversingJournal
+            | BaseVoucherKind::ReceiptNote
+            | BaseVoucherKind::DeliveryNote
+            | BaseVoucherKind::RejectionIn
+            | BaseVoucherKind::RejectionOut
+            | BaseVoucherKind::StockJournal
+            | BaseVoucherKind::PhysicalStock
+            | BaseVoucherKind::SalesOrder
+            | BaseVoucherKind::PurchaseOrder,
+        ) => None,
         ReportKind::Outstanding { receivable } => {
             if *receivable {
                 plain("receivables")
@@ -218,6 +238,8 @@ pub fn report_from_key(key: &str) -> Option<ReportKind> {
         "balance-sheet" => Some(ReportKind::BalanceSheet),
         "profit-and-loss" => Some(ReportKind::ProfitAndLoss),
         "day-book" => Some(ReportKind::DayBook),
+        "sales-register" => Some(ReportKind::Register(BaseVoucherKind::Sales)),
+        "purchase-register" => Some(ReportKind::Register(BaseVoucherKind::Purchase)),
         "receivables" => Some(ReportKind::Outstanding { receivable: true }),
         "payables" => Some(ReportKind::Outstanding { receivable: false }),
         "stock-summary" => Some(ReportKind::StockSummary),
@@ -293,6 +315,14 @@ pub fn report_menu() -> Vec<(&'static str, ReportKind)> {
         ("Balance Sheet", ReportKind::BalanceSheet),
         ("Profit and Loss", ReportKind::ProfitAndLoss),
         ("Day Book", ReportKind::DayBook),
+        (
+            "Sales Register",
+            ReportKind::Register(BaseVoucherKind::Sales),
+        ),
+        (
+            "Purchase Register",
+            ReportKind::Register(BaseVoucherKind::Purchase),
+        ),
         ("Stock Summary", ReportKind::StockSummary),
         ("Godown Summary", ReportKind::GodownSummary),
         ("Batch Summary", ReportKind::BatchSummary),
@@ -461,6 +491,8 @@ pub const KEYS_KEY: &str = "keys";
 pub const AI_SETTINGS_KEY: &str = "ai-settings";
 /// The palette key of the Company details screen.
 pub const COMPANY_KEY: &str = "company";
+/// The palette key of the Invoice printing screen (round s110).
+pub const INVOICE_PRINTING_KEY: &str = "invoice-printing";
 /// Sharing the open company with other computers (round s30).
 pub const LAN_KEY: &str = "several-computers";
 /// Opening a company another computer shares.
@@ -541,7 +573,7 @@ fn report_icon(key: &str) -> Icon {
         HOME_KEY => Icon::Home,
         "day-book" => Icon::Book,
         GST_KEY | EINVOICE_KEY => Icon::Gst,
-        TDS_KEY | PARTY_DOCS_KEY => Icon::File,
+        TDS_KEY | PARTY_DOCS_KEY | INVOICE_PRINTING_KEY => Icon::File,
         BANK_RECON_KEY | CHEQUES_KEY | CURRENCIES_KEY => Icon::Bank,
         MASTERS_KEY
         | CREDIT_LIMITS_KEY
@@ -610,6 +642,7 @@ pub fn screen_entries(books: Option<&Books>) -> Vec<PaletteEntry> {
         screen(MASTERS_KEY, "Masters"),
         screen(BANK_RECON_KEY, "Bank reconciliation"),
         screen(SECURITY_KEY, "Users and security"),
+        screen(INVOICE_PRINTING_KEY, "Invoice printing"),
         screen(LAN_KEY, "Several computers"),
         screen(JOIN_KEY, "Open a shared company"),
         screen(EXPORT_XML_KEY, "Export to XML"),
@@ -1136,6 +1169,14 @@ fn credit_limits_screen(ctx: &AppCtx) -> Result<Box<dyn Screen>, NavError> {
     ))
 }
 
+/// The Invoice printing screen of the open company.
+fn invoice_printing(ctx: &AppCtx) -> Result<Box<dyn Screen>, NavError> {
+    company_open(ctx, "Invoice printing")?;
+    Ok(Box::new(
+        crate::screens::setup::printing::InvoicePrintingScreen::default(),
+    ))
+}
+
 /// The screen a non-report key names, or `None` when `key` is not one of them.
 pub fn screen_for_key(key: &str, ctx: &AppCtx) -> Option<Result<Box<dyn Screen>, NavError>> {
     let built: Result<Box<dyn Screen>, NavError> = match key {
@@ -1207,6 +1248,7 @@ pub fn screen_for_key(key: &str, ctx: &AppCtx) -> Option<Result<Box<dyn Screen>,
             Box::new(crate::screens::setup::details::CompanyDetailsScreen::default())
                 as Box<dyn Screen>
         }),
+        INVOICE_PRINTING_KEY => invoice_printing(ctx),
         LAN_KEY => company_open(ctx, "Several computers")
             .map(|()| Box::new(crate::screens::lan::LanScreen::default()) as Box<dyn Screen>),
         JOIN_KEY => Ok(Box::new(crate::screens::lan::JoinScreen::default())),
@@ -1254,12 +1296,20 @@ pub fn default_period(books: &Books) -> Result<Period, NavError> {
 }
 
 /// The parameters a report of `kind` opens with in `books`:
-/// [`ledgerly_api::default_report_params`].
+/// [`ledgerly_api::default_report_params`], except that a register opens by month, whose vouchers
+/// Enter then opens ("The report displays a month-wise view",
+/// <https://help.tallysolutions.com/how-to-work-with-sales-register-in-tallyprime/>, read
+/// 2026-12-21).
 ///
 /// # Errors
 /// [`NavError::Period`] when the company's financial year is not a valid period.
 pub fn default_params(kind: ReportKind, books: &Books) -> Result<ReportParams, NavError> {
-    Ok(ledgerly_api::default_report_params(kind, books)?)
+    let by_month = matches!(kind, ReportKind::Register(_));
+    let mut params = ledgerly_api::default_report_params(kind, books)?;
+    if by_month {
+        params.columns = ledgerly_api::ColumnSpec::Monthly;
+    }
+    Ok(params)
 }
 
 /// A worker-mode report screen for `kind`: it asks the API worker for the report on its first

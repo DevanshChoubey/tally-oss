@@ -54,6 +54,7 @@ use ledgerly_model::Books;
 use crate::GstError;
 use crate::gstr1::{Bucket, build_gstr1};
 use crate::pack::RulePack;
+use crate::voucher_label::voucher_name;
 
 /// A B2B invoice index: recipient and number to the invoice.
 type Index<'a> = BTreeMap<(&'a RecipientId, &'a str), &'a B2bInvoice>;
@@ -111,10 +112,10 @@ pub fn build_gstr1a(
         return Ok(Outcome::unsupported(
             "GSTR-1A from books with unresolved vouchers",
             format!(
-                "{} voucher(s) are left out of the current GSTR-1 until fixed (first: voucher {}: {}); \
+                "{} voucher(s) are left out of the current GSTR-1 until fixed (first: {}: {}); \
                  an amendment computed without them could drop or misstate an invoice",
                 unready.len(),
-                first.voucher.0,
+                voucher_name(books, first.voucher),
                 first.reason.as_deref().unwrap_or("no reason given")
             ),
         ));
