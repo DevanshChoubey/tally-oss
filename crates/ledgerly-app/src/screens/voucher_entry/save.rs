@@ -80,11 +80,13 @@ impl VoucherEntryScreen {
 
     /// The host posted the voucher: starts a fresh one, keeping type and date.
     pub fn confirm_saved(&mut self) {
+        let registration = self.draft.registration.unmade();
         self.draft = VoucherDraft::new(
             self.draft.type_id,
             self.draft.kind,
             self.draft.date_text.clone(),
         );
+        self.draft.registration = registration;
         self.outbox = None;
         self.stat_mark = None;
         self.stat_extra = None;

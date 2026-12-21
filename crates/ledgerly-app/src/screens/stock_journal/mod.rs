@@ -1001,7 +1001,7 @@ impl StockJournalScreen {
         let date = parse_entry_date(&self.draft.date_text, self.fy).ok();
         if self
             .extras
-            .drive_number(worker, date.map(|d| (self.draft.type_id, d)))
+            .drive_number(worker, date.map(|d| (self.draft.type_id, d, None)))
         {
             crate::ui::skeleton::poll_repaint(ui.ctx());
         }

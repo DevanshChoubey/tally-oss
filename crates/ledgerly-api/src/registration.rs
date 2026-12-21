@@ -156,6 +156,19 @@ impl Api {
         self.alter_company(&company)
     }
 
+    /// Whether `v` cannot be entered yet because it does not say which of the company's GSTINs it
+    /// belongs to ([`registration_question`]). `false` for a company with one.
+    ///
+    /// # Errors
+    /// [`ApiError::Gst`] when the voucher type is missing; [`ApiError::Stale`] after a saved change
+    /// whose reload failed.
+    pub fn asks_registration(&self, v: &Voucher) -> Result<Outcome<bool>, ApiError> {
+        match self.cached_books()? {
+            Outcome::Value(books) => Ok(Outcome::Value(registration_question(v, books)?)),
+            Outcome::Unsupported(u) => Ok(Outcome::Unsupported(u)),
+        }
+    }
+
     /// How many vouchers dated in `from..=to` carry GST and do not record which of the company's
     /// GSTINs they belong to. None for a company with one.
     ///

@@ -231,6 +231,19 @@ pub fn send(worker: &ApiWorker, cmd: Command) -> Ticket<CommandReply> {
     })
 }
 
+/// Why `voucher` cannot be saved from a screen yet: the company has several GSTINs, the voucher
+/// carries GST and it does not say which one it belongs to (round s110). `None` when nothing is
+/// missing; a voucher type that cannot be read is left to the engine's own checks.
+pub(crate) fn gstin_missing(api: &Api, voucher: &ledgerly_model::Voucher) -> Option<Unsupported> {
+    match api.asks_registration(voucher) {
+        Ok(Outcome::Value(true)) => Some(Unsupported {
+            what: crate::i18n::t("gstin_choice.what"),
+            reason: crate::i18n::t("gstin_choice.missing"),
+        }),
+        Ok(Outcome::Value(false) | Outcome::Unsupported(_)) | Err(_) => None,
+    }
+}
+
 /// Queues a new voucher on the worker: its TDS and TCS are worked out by the engine
 /// ([`ledgerly_api::Api::apply_tax_at_source`]), then `before` runs one command after another, then
 /// the voucher is posted. When the engine cannot work out the tax nothing is run and the reply
@@ -260,6 +273,9 @@ pub fn send_shown_voucher(
     // A number the user typed is theirs, not the next one.
     let shown = shown.filter(|_| voucher.number.is_none());
     worker.run(move |api| {
+        if let Some(missing) = gstin_missing(api, &voucher) {
+            return CommandReply::Unsupported(missing);
+        }
         let voucher = match api.apply_tax_at_source(voucher) {
             Ok(Outcome::Value(v)) => v,
             Ok(Outcome::Unsupported(unsupported)) => {
@@ -319,6 +335,9 @@ pub fn alteration_job(
     voucher: ledgerly_model::Voucher,
 ) -> CommandReply {
     let id = voucher.id;
+    if let Some(missing) = gstin_missing(api, &voucher) {
+        return CommandReply::Unsupported(missing);
+    }
     {
         // The tax is worked out first, so that a refusal leaves nothing written.
         let voucher = match api.apply_tax_at_source_altered(voucher) {

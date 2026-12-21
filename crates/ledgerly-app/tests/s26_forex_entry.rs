@@ -179,6 +179,7 @@ fn journal(rows: Vec<DraftRow>) -> VoucherDraft {
         double_entry: false,
         number_text: String::new(),
         number_prefill: None,
+        registration: ledgerly_app::screens::gstin_choice::GstinChoice::default(),
     }
 }
 

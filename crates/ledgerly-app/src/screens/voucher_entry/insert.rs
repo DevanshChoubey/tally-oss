@@ -76,6 +76,9 @@ impl Insertion {
 
 /// Works out the insertion of `voucher` before `before` on the worker, writing nothing.
 fn preview_job(api: &mut Api, voucher: Voucher, place: Place) -> PreviewReply {
+    if let Some(missing) = submit::gstin_missing(api, &voucher) {
+        return PreviewReply::Refused(missing.reason);
+    }
     let worked = match api.apply_tax_at_source(voucher) {
         Ok(Outcome::Value(v)) => v,
         Ok(Outcome::Unsupported(u)) => return PreviewReply::Refused(u.reason),

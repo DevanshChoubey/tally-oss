@@ -919,8 +919,8 @@ pub fn gst_quarter(date: Date) -> Option<Period> {
 /// period of [`gst_return_period`] (monthly), opening on the GSTR-1 tab as the mock does.
 ///
 /// # Errors
-/// [`NavError::Unsupported`] when the company has no GST registration, or more than one (the
-/// screen cannot choose between them yet); [`NavError::Period`] for an invalid financial year.
+/// [`NavError::Unsupported`] when the company has no GST registration, or several with a
+/// composition one among them; [`NavError::Period`] for an invalid financial year.
 pub fn gst_screen(books: &Books) -> Result<GstScreen, NavError> {
     let (gstin, state) = match books.company.registrations.as_slice() {
         [only] => (only.gstin.clone(), only.state),
@@ -930,15 +930,23 @@ pub fn gst_screen(books: &Books) -> Result<GstScreen, NavError> {
                 reason: "the company has no GST registration".to_owned(),
             });
         }
-        many => {
-            return Err(NavError::Unsupported {
-                what: "GST returns".to_owned(),
-                reason: format!(
-                    "the company has {} GST registrations and the screen cannot choose one yet",
-                    many.len()
-                ),
-            });
-        }
+        // Each registration has its own returns (round s110): the first is shown, and the screen
+        // lists the rest. A composition one files CMP-08, which is not chosen here.
+        many => match many.first() {
+            Some(first) if !many.iter().any(|r| r.composition) => {
+                (first.gstin.clone(), first.state)
+            }
+            Some(_) | None => {
+                return Err(NavError::Unsupported {
+                    what: "GST returns".to_owned(),
+                    reason: format!(
+                        "the company has {} GST registrations, one of them composition, and the \
+                         screen cannot choose between the two kinds of return yet",
+                        many.len()
+                    ),
+                });
+            }
+        },
     };
     let period = gst_return_period(books, today())?;
     let year = FinancialYear {
@@ -947,7 +955,8 @@ pub fn gst_screen(books: &Books) -> Result<GstScreen, NavError> {
     .period()?;
     let mut screen = GstScreen::new(return_label(period), Some(gstin.clone()))
         .with_state(state)
-        .with_year(year);
+        .with_year(year)
+        .with_registrations(&books.company);
     if let Some((_, due)) = ledgerly_api::gstr1_next_due(today()).filter(|(p, _)| *p == period) {
         screen = screen.with_due(due);
     }
@@ -1434,7 +1443,8 @@ pub fn type_screen(
     let note = |kind: NoteKind| -> Result<Box<dyn Screen>, NavError> {
         Ok(Box::new(
             StockNoteScreen::for_type(kind, vt.id, vt.name.clone(), fy, today)
-                .numbered(vt.numbering.method),
+                .numbered(vt.numbering.method)
+                .for_company(&books.company),
         ))
     };
     match vt.base {

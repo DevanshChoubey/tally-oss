@@ -128,7 +128,7 @@ impl UnpaidBillsScreen {
             let (gstin, today) = (self.gstin.clone(), self.today);
             self.call.start(worker, move |api| {
                 if let Wanted::Record(filing) = record {
-                    match api.set_gst_filing(filing) {
+                    match api.set_gst_filing_of(&gstin, filing) {
                         Ok(Outcome::Value(())) => crate::shell::submit::note_changed(),
                         Ok(Outcome::Unsupported(u)) => {
                             return UnpaidFeed::Unsupported(unsupported_text(&u));

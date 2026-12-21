@@ -109,7 +109,7 @@ pub(super) struct GstRun {
 
 fn fetch(api: &Api, gstin: &Gstin, asked: Period) -> GstAnswer {
     let filing = api
-        .gst_filing()
+        .gst_filing_of(gstin)
         .map(|f| f.unwrap_or(ledgerly_api::GstFiling::Monthly))
         .map_err(|e| e.to_string());
     // A quarterly filer's return is the quarter the month asked for falls in (round s39).

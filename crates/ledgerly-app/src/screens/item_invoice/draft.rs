@@ -5,6 +5,7 @@ use super::ecommerce::EcommerceDraft;
 use super::export::{ExportDraft, ZeroRatedParty, zero_rated_party};
 use super::forex::{ForeignLine, RateText, bill_forex, foreign_line, parse_rate};
 use super::{InvoiceError, InvoiceKind, InvoiceMode, parse_decimal, parse_place};
+use crate::screens::gstin_choice::GstinChoice;
 use crate::screens::voucher_entry::{UNASSIGNED_VOUCHER_ID, eval_amount, parse_entry_date};
 use ledgerly_api::PartyBill;
 use ledgerly_api::is_gst_tax_ledger;
@@ -416,6 +417,8 @@ pub struct InvoiceDraft {
     pub export: ExportDraft,
     /// The e-commerce operator a sale went through and the section that applies (round s99).
     pub ecommerce: EcommerceDraft,
+    /// Which of the company's GSTINs the invoice belongs to (round s110).
+    pub registration: GstinChoice,
     /// A debit note stated to be raised on a customer's invoice (round s105): an outward
     /// document, not a purchase return. Read through `customer_debit`, which ignores it on any
     /// other kind.
@@ -511,6 +514,7 @@ impl InvoiceDraft {
             bills: Vec::new(),
             export: ExportDraft::default(),
             ecommerce: EcommerceDraft::default(),
+            registration: GstinChoice::default(),
             customer_debit_note: false,
             reverse_charge: None,
             supply_date_text: String::new(),
@@ -862,6 +866,9 @@ impl InvoiceDraft {
         if !masters.ledgers.contains_key(&party) {
             return Err(missing_party);
         }
+        if self.registration.is_missing() {
+            return Err(InvoiceError::Registration);
+        }
         let zero_rated = zero_rated_party(masters, Some(party));
         // An export's place of supply is outside India: it is not asked, and the engine does not
         // read one (IGST Act s.7(5)).
@@ -902,6 +909,7 @@ impl InvoiceDraft {
                 forex: forex.into(),
                 ecommerce,
                 customer_debit_note: self.customer_debit(),
+                gst_registration: self.registration.chosen().cloned(),
                 ..ledgerly_model::RareFields::EMPTY
             }
             .into(),

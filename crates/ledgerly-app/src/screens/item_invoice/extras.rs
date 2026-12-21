@@ -4,13 +4,17 @@
 //! nothing to them (rule C4).
 
 use ledgerly_api::{Api, BalanceChange, InvoicedAgainst, LedgerClosing, OpenBill};
-use ledgerly_core::{Date, LedgerId, Outcome, VoucherId, VoucherTypeId};
+use ledgerly_core::{Date, Gstin, LedgerId, Outcome, VoucherId, VoucherTypeId};
 use ledgerly_model::{BaseVoucherKind, Voucher};
 
 use crate::worker::{ApiWorker, Poll, Ticket};
 
 /// The worker's answer for the next voucher number.
 type NumberReply = Result<Outcome<Option<String>>, String>;
+
+/// What a next number is asked for: the voucher type, the date and, in a company with several
+/// GSTINs, the one the voucher belongs to (each has its own numbers, round s110).
+pub(crate) type NumberKey = (VoucherTypeId, Date, Option<Gstin>);
 
 /// The worker's answer for the balance change.
 type BalanceReply = Result<Outcome<BalanceChange>, String>;
@@ -45,10 +49,10 @@ pub(crate) struct Extras {
     /// Whether Save can be pressed (UX review F-10).
     pub(crate) gate: crate::screens::save_gate::SaveGate,
     /// What the number answer is for.
-    number_for: Option<(VoucherTypeId, Date)>,
+    number_for: Option<NumberKey>,
     /// The number the engine will give, when it gives one.
     pub(crate) number: Option<String>,
-    number_ticket: Option<((VoucherTypeId, Date), Ticket<NumberReply>)>,
+    number_ticket: Option<(NumberKey, Ticket<NumberReply>)>,
     /// What the balance answer is for.
     balance_for: Option<(LedgerId, Voucher)>,
     /// The balance answer.
@@ -101,18 +105,18 @@ impl Extras {
     /// The number on screen for `voucher`; `None` while it is still for another type or date.
     pub(crate) fn number_shown(&self, voucher: &Voucher) -> Option<String> {
         self.number_for
+            .as_ref()
             .filter(|_| self.number_ticket.is_none())
-            .filter(|key| *key == (voucher.type_id, voucher.date))
+            .filter(|(type_id, date, gstin)| {
+                (*type_id, *date) == (voucher.type_id, voucher.date)
+                    && (gstin.is_none() || *gstin == voucher.rare.gst_registration)
+            })
             .and(self.number.clone())
     }
 
     /// Hands in finished answers and asks for the number of a voucher of `want` when the held
     /// answer is for another. Returns whether a request is in flight.
-    pub(crate) fn drive_number(
-        &mut self,
-        worker: &ApiWorker,
-        want: Option<(VoucherTypeId, Date)>,
-    ) -> bool {
+    pub(crate) fn drive_number(&mut self, worker: &ApiWorker, want: Option<NumberKey>) -> bool {
         if let Some((key, mut ticket)) = self.number_ticket.take() {
             match ticket.poll() {
                 Poll::Pending | Poll::Taken => self.number_ticket = Some((key, ticket)),
@@ -131,11 +135,11 @@ impl Extras {
         }
         if self.number_ticket.is_none()
             && let Some(key) = want
-            && self.number_for != Some(key)
+            && self.number_for.as_ref() != Some(&key)
         {
-            let (type_id, date) = key;
+            let (type_id, date, gstin) = key.clone();
             let ticket = worker.run(move |api: &mut Api| {
-                api.next_voucher_number(type_id, date)
+                api.next_voucher_number_of(type_id, date, gstin.as_ref())
                     .map_err(|e| e.to_string())
             });
             self.number_ticket = Some((key, ticket));

@@ -162,6 +162,9 @@ impl SaveGate {
 /// Whether the engine would take `voucher` now, its TDS and TCS worked out first as a save does
 /// (for an altered voucher, as its save does: `apply_tax_at_source_altered`, round s33).
 fn check(api: &Api, voucher: Voucher) -> Gate {
+    if let Some(missing) = crate::shell::submit::gstin_missing(api, &voucher) {
+        return Gate::Shut(missing.reason);
+    }
     let voucher = match api.apply_tax_at_source_altered(voucher) {
         Ok(Outcome::Value(v)) => v,
         Ok(Outcome::Unsupported(u)) => return Gate::Shut(unsupported_text(&u)),

@@ -92,6 +92,10 @@ impl Draft {
     /// Puts the GSTIN typed in the company's first registration, and its PAN with it.
     fn read_gstin(&self, new: &mut Company, state: StateCode) -> Result<(), String> {
         let gstin = match check_gstin(&self.gstin, state) {
+            GstinCheck::Blank if new.registrations.len() > 1 => {
+                // Another GSTIN would become the first, whose State and address are the company's.
+                return Err(crate::i18n::t("setup.notice.gstin_of_several"));
+            }
             GstinCheck::Blank => {
                 if !new.registrations.is_empty() {
                     new.registrations.remove(0);

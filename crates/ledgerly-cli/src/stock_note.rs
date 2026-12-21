@@ -18,14 +18,15 @@ use anyhow::{Context, anyhow};
 use clap::{Args, ValueEnum};
 use ledgerly_api::Command;
 use ledgerly_core::{
-    Date, Decimal, LedgerId, Outcome, Paise, Qty, Rate, RoundingRule, VoucherId, VoucherTypeId,
-    round_rupees_to_paise,
+    Date, Decimal, Gstin, LedgerId, Outcome, Paise, Qty, Rate, RoundingRule, VoucherId,
+    VoucherTypeId, round_rupees_to_paise,
 };
 use ledgerly_model::{
     BaseVoucherKind, Books, DeliveryPurpose, GodownAllocation, InventoryLine, LineRefs, Voucher,
     VoucherMode, VoucherStatus,
 };
 
+use crate::gstins::parse_gstin;
 use crate::{EXIT_COULD_NOT_RUN, open_company_for_changes, parse_date};
 
 /// The kind of note.
@@ -109,6 +110,10 @@ pub(crate) struct NoteArgs {
     /// the note is counted in. Left out, the note is named there as left out.
     #[arg(long, value_enum)]
     purpose: Option<PurposeFlag>,
+    /// With `--kind delivery-note`, in a company with several GSTINs: the one that sends the
+    /// goods. Its challan takes that GSTIN's next number.
+    #[arg(long)]
+    gstin: Option<String>,
 }
 
 /// Runs `stock note`.
@@ -126,6 +131,10 @@ pub(crate) fn run(a: &NoteArgs) -> anyhow::Result<ExitCode> {
             "only a delivery note says what its goods move for",
         ));
     }
+    let gstin = match sender(a, &books)? {
+        Ok(gstin) => gstin,
+        Err(reason) => return Ok(refuse("GSTIN", &reason)),
+    };
     let Some(vtype) = books
         .masters
         .voucher_types
@@ -150,7 +159,7 @@ pub(crate) fn run(a: &NoteArgs) -> anyhow::Result<ExitCode> {
         ));
     };
     let own_number = if a.kind.is_note() {
-        match api.next_voucher_number(vtype.id, date)? {
+        match api.next_voucher_number_of(vtype.id, date, gstin.as_ref())? {
             Outcome::Value(n) => n,
             Outcome::Unsupported(u) => return Ok(refuse(&u.what, &u.reason)),
         }
@@ -168,6 +177,7 @@ pub(crate) fn run(a: &NoteArgs) -> anyhow::Result<ExitCode> {
     }
     let mut draft = note_voucher(vtype.id, party, date, a.narration.trim(), lines);
     draft.rare.delivery_purpose = a.purpose.map(PurposeFlag::purpose);
+    draft.rare.gst_registration = gstin;
     let result = match api.execute(Command::PostVoucher(draft))? {
         Outcome::Value(r) => r,
         Outcome::Unsupported(u) => return Ok(refuse(&u.what, &u.reason)),
@@ -181,6 +191,28 @@ pub(crate) fn run(a: &NoteArgs) -> anyhow::Result<ExitCode> {
         posted.number.as_deref().unwrap_or("-")
     );
     Ok(ExitCode::SUCCESS)
+}
+
+/// The GSTIN to record on the note, or why there is not one: a delivery note of a company with
+/// several belongs to the one named with `--gstin`; a company with one records none.
+fn sender(a: &NoteArgs, books: &Books) -> anyhow::Result<Result<Option<Gstin>, String>> {
+    let given = a.gstin.as_deref().map(parse_gstin).transpose()?;
+    let company = &books.company;
+    let delivery = a.kind.base() == BaseVoucherKind::DeliveryNote;
+    Ok(match given {
+        Some(_) if !delivery => Err(
+            "only a delivery note belongs to a GSTIN; the other notes are in no return".to_owned(),
+        ),
+        Some(gstin) if !company.registrations.iter().any(|r| r.gstin == gstin) => {
+            Err(format!("{gstin} is not a GSTIN of the company"))
+        }
+        Some(gstin) => Ok((company.registrations.len() > 1).then_some(gstin)),
+        None if delivery && company.features.gst && company.registrations.len() > 1 => Err(
+            "the company has several GSTINs; give the one that sends the goods with --gstin"
+                .to_owned(),
+        ),
+        None => Ok(None),
+    })
 }
 
 /// The note to post: id 0 and no number, so the engine gives the next number of the series.

@@ -484,7 +484,7 @@ impl VoucherEntryScreen {
             .filter(|_| self.alteration.is_none());
         let number_busy = self
             .extras
-            .drive_number(worker, date.map(|d| (self.draft.type_id, d)));
+            .drive_number(worker, date.map(|d| (self.draft.type_id, d, None)));
         self.prefill_number();
         let want = self.balance_request(&books.masters);
         // Round s54: while the voucher does not build (a line whose cost centres are still open),

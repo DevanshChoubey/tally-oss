@@ -20,6 +20,7 @@ mod cmp08;
 mod cost_centres;
 mod edoc;
 mod forex;
+mod gstins;
 mod paid_from;
 mod payroll;
 mod rcm;
@@ -268,6 +269,13 @@ enum Cmd {
         /// What to do.
         #[command(subcommand)]
         what: vouchers::VoucherCmd,
+    },
+    /// The company's GSTINs: list them, add another, and record which one the vouchers entered
+    /// before it belong to.
+    Gstin {
+        /// What to do.
+        #[command(subcommand)]
+        what: gstins::GstinCmd,
     },
 }
 
@@ -604,6 +612,10 @@ fn run(cmd: &Cmd) -> anyhow::Result<ExitCode> {
         Cmd::Voucher { what } => {
             let _span = tracing::info_span!("command", name = "voucher").entered();
             vouchers::run(what)
+        }
+        Cmd::Gstin { what } => {
+            let _span = tracing::info_span!("command", name = "gstin").entered();
+            gstins::run(what)
         }
     }
 }
