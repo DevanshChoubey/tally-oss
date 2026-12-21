@@ -148,6 +148,19 @@ fn table(screen: &GroupReportScreen) -> (Vec<String>, Vec<Vec<String>>, Vec<Stri
     }
 }
 
+/// Frames until a notice is on screen (a file written, or a refusal), and its text.
+fn noticed(screen: &mut GroupReportScreen, ctx: &Context) -> String {
+    let start = Instant::now();
+    loop {
+        if let Some(said) = screen.notice_text() {
+            return said;
+        }
+        assert!(start.elapsed() < Duration::from_secs(30), "no answer");
+        std::thread::sleep(Duration::from_millis(5));
+        let _ = frame(screen, ctx, Vec::new());
+    }
+}
+
 /// Waits for the report job, so the screen shows the answer.
 fn settled(screen: &mut GroupReportScreen, ctx: &Context) {
     let start = Instant::now();
@@ -342,4 +355,56 @@ fn print_is_refused_in_words_and_nothing_is_written() {
     let said = screen.notice_text().unwrap();
     assert!(said.contains("not printed"), "{said}");
     assert!(GroupCompany::load(&file_after).is_ok());
+}
+
+#[test]
+fn the_profit_and_loss_is_exported_beside_the_group_file() {
+    // derived: the title Profit & Loss A/c holds a slash, which a file name cannot; the shared rule
+    // of report file names turns it into "-". Ctrl+E writes the CSV and Ctrl+Shift+E the workbook,
+    // both in the group file's own folder.
+    let data = tempfile::tempdir().unwrap();
+    let (files, from) = members(data.path());
+    let (_group, file) = saved_group(data.path(), &files, from);
+    let ctx = new_ctx();
+    for (modifiers, name) in [
+        (Modifiers::COMMAND, "Test Group Profit & Loss A-c.csv"),
+        (
+            Modifiers::COMMAND | Modifiers::SHIFT,
+            "Test Group Profit & Loss A-c.xlsx",
+        ),
+    ] {
+        let mut screen = GroupReportScreen::new(file.clone(), data.path().to_path_buf(), None);
+        let _ = frame(&mut screen, &ctx, vec![press(Key::Num3, Modifiers::NONE)]);
+        settled(&mut screen, &ctx);
+        assert_eq!(screen.report_title(), "Profit & Loss A/c");
+        let _ = frame(&mut screen, &ctx, vec![press(Key::E, modifiers)]);
+        let said = noticed(&mut screen, &ctx);
+        let written = data.path().join(name);
+        assert_eq!(said, format!("Written to {}", written.display()));
+        assert!(written.is_file(), "{name} is written");
+    }
+}
+
+#[test]
+fn a_group_name_with_path_symbols_does_not_leave_the_folder() {
+    // derived: the name in a group file from elsewhere is `../up/Group`; its slashes become "-" and
+    // the dots at the edge go, so the file is `-up-Group Trial Balance.csv` beside the group file and
+    // the folder above has only the data folder in it.
+    let above = tempfile::tempdir().unwrap();
+    let data = above.path().join("data");
+    std::fs::create_dir(&data).unwrap();
+    let (files, from) = members(&data);
+    let (group, file) = saved_group(&data, &files, from);
+    let odd = GroupCompany {
+        name: "../up/Group".to_owned(),
+        ..group
+    };
+    odd.save(&file).unwrap();
+    let ctx = new_ctx();
+    let mut screen = GroupReportScreen::new(file, data.clone(), None);
+    settled(&mut screen, &ctx);
+    let _ = frame(&mut screen, &ctx, vec![press(Key::E, Modifiers::COMMAND)]);
+    let _said = noticed(&mut screen, &ctx);
+    assert!(data.join("-up-Group Trial Balance.csv").is_file());
+    assert_eq!(std::fs::read_dir(above.path()).unwrap().count(), 1);
 }

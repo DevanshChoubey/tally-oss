@@ -20,6 +20,7 @@ use ledgerly_model::Scenario;
 use super::period::{Edit, PeriodEdit};
 use super::words;
 use crate::i18n::{Tr, lit};
+use crate::screens::report_view::export_file_name_as;
 use crate::shell::{KeyHint, spawn_file_job};
 use crate::theme::{TEXT_BODY, TEXT_META};
 use crate::ui::button::{ButtonKind, button};
@@ -294,12 +295,9 @@ fn run_export(
         Ok(params) => params,
         Err(why) => return Exported::Stopped(Stopped::Text(why)),
     };
-    let extension = match format {
-        ExportFormat::Csv => "csv",
-        ExportFormat::Xlsx => "xlsx",
-        ExportFormat::Pdf => "pdf",
-    };
-    let target = file.with_file_name(format!("{} {}.{extension}", group.name, kind.title()));
+    // The title holds a slash (Profit & Loss A/c), and the group's name is whatever its file says.
+    let title = format!("{} {}", group.name, kind.title());
+    let target = file.with_file_name(export_file_name_as(&title, format));
     match group.export_typed(&params, layout, format, &target) {
         Ok(GroupExport::Written) => Exported::Written(target.display().to_string()),
         Ok(GroupExport::Refused(refused)) => Exported::Stopped(Stopped::Group(refused)),

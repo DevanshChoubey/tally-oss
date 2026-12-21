@@ -202,6 +202,11 @@ pub fn engine_cell_text(cell: &ledgerly_api::Cell) -> String {
 /// spaces and dots dropped, and `.csv` added. An empty result is "Report".
 #[must_use]
 pub fn export_file_name(title: &str) -> String {
+    export_file_name_as(title, ExportFormat::Csv)
+}
+
+/// [`export_file_name`] with the extension of `format`. No part of the title can name a folder.
+pub(crate) fn export_file_name_as(title: &str, format: ExportFormat) -> String {
     let safe: String = title
         .chars()
         .map(|c| match c {
@@ -216,7 +221,7 @@ pub fn export_file_name(title: &str) -> String {
     } else {
         trimmed
     };
-    format!("{stem}.{}", ExportFormat::Csv.extension())
+    format!("{stem}.{}", format.extension())
 }
 
 /// What an export brings back: the file, and whether it was written.
