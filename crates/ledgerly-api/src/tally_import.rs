@@ -51,7 +51,6 @@ use ledgerly_tally_bridge::{TallyTransport, TransportError};
 use crate::ApiError;
 use crate::command::Command;
 use crate::facade::Api;
-use crate::tally_file_import::BACKUP_FOLDER;
 
 /// Suffix of the folder that keeps the raw Tally responses, beside the company file.
 const CAPTURE_SUFFIX: &str = ".tally-capture";
@@ -340,13 +339,8 @@ impl Api {
         } = prepared;
         let mut backup = None;
         if pulled_again && !imported.events.is_empty() {
-            let folder = self
-                .store()
-                .path()
-                .parent()
-                .unwrap_or_else(|| Path::new("."))
-                .join(BACKUP_FOLDER);
-            backup = Some(self.backup_to(&folder)?);
+            // The folder of the backup screen, and a name no other backup has (round s110).
+            backup = Some(self.back_up_now()?);
         }
         let actor = import_actor(self.actor(), today);
         self.commit_as(&imported.events, &actor)?;

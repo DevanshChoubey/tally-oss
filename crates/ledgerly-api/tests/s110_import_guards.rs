@@ -19,8 +19,8 @@ use std::fmt::Debug;
 use std::path::Path;
 
 use ledgerly_api::{
-    Api, ApiError, Command, FileImportSummary, ImportSummary, MasterBehaviour, VoucherBehaviour,
-    XmlImport,
+    Api, ApiError, BackupSettings, Command, FileImportSummary, ImportSummary, MasterBehaviour,
+    VoucherBehaviour, XmlImport,
 };
 use ledgerly_core::{
     CancelToken, Clock, CompanyId, Date, Gstin, Outcome, Paise, Pan, StateCode,
@@ -446,4 +446,31 @@ fn an_import_does_not_take_away_what_was_entered_on_a_master() {
     assert_eq!(party.gstin.unwrap().as_str(), gstin);
     assert_eq!(party.pan.unwrap().as_str(), "FGHIJ5678K");
     assert_eq!(party.address.pincode.as_deref(), Some("560001"));
+}
+
+// derived: two pulls again that each change the narration take a backup each, in the folder set on
+// the backup screen and under names of their own, though the clock here stands still.
+#[test]
+fn every_pull_again_backs_up_into_the_stored_folder() {
+    let [(dir, mut api), _] = both(&[RECEIPT]);
+    let folder = dir.path().join("kept");
+    api.set_backup_settings(&BackupSettings {
+        folder: Some(folder.clone()),
+        ..BackupSettings::default()
+    })
+    .unwrap();
+    let mut taken = Vec::new();
+    for narration in ["first", "second"] {
+        let changed = Entry {
+            narration,
+            ..RECEIPT
+        };
+        let done = ok(pull_again(&mut api, &[changed]));
+        taken.push(done.backup.unwrap());
+    }
+    assert_ne!(taken[0], taken[1]);
+    for backup in &taken {
+        assert_eq!(backup.parent(), Some(folder.as_path()));
+        assert!(backup.is_file());
+    }
 }
