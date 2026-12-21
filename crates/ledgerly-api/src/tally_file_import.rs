@@ -831,10 +831,13 @@ fn held_voucher<'a>(
 ///
 /// The import FAQ has an automatic voucher type number what it imports
 /// (<https://help.tallysolutions.com/import-data-faq/>, "How are Voucher Numbers imported?", read
-/// 2026-12-21), and every other type follows it. These three are documents already issued: the
-/// serial number is a particular of a tax invoice (CGST Rules, rule 46(b)) and of a credit or debit
-/// note (rule 53), GSTR-1 reports it, and the copy the customer holds shows it. A new number would
-/// make all three wrong, so the law comes before the FAQ.
+/// 2026-12-21), and every other type follows it. These three are documents already issued: "a
+/// consecutive serial number not exceeding sixteen characters ... unique for a financial year" is a
+/// particular of a tax invoice (CGST Rules, rule 46(b)) and, in the same words, of a credit or debit
+/// note under section 34 (rule 53(1A)(c)); both read 2026-12-21 in
+/// <https://cbic-gst.gov.in/pdf/01062021-CGST-Rules-2017-Part-A-Rules.pdf>, the rules as amended to
+/// 1 June 2021. GSTR-1 reports the number, and the copy the customer holds shows it. A new number
+/// would make all three wrong, so the law comes before the FAQ.
 fn keep_number(books: &Books, voucher: &mut Voucher, number: &str) -> Option<String> {
     let base = books.masters.voucher_types.get(&voucher.type_id)?.base;
     let issued = matches!(
