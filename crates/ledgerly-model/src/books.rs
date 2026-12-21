@@ -79,4 +79,8 @@ pub enum Scenario {
     Actual,
     /// [`Scenario::Actual`] plus vouchers with these statuses.
     Including(Vec<VoucherStatus>),
+    /// [`Scenario::Actual`] plus the provisional vouchers of these voucher types: every voucher of
+    /// a memorandum or reversing journal type listed, and the optional vouchers of any other type
+    /// listed. Provisional vouchers of a type not listed stay out.
+    WithTypes(Vec<ledgerly_core::VoucherTypeId>),
 }

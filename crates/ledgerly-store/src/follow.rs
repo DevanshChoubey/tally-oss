@@ -112,7 +112,8 @@ fn changes_stock_masters(events: &[Event]) -> bool {
             | M::Currency(_)
             | M::LedgerCurrency(_)
             | M::OpeningBills(_)
-            | M::VoucherClasses(_) => false,
+            | M::VoucherClasses(_)
+            | M::CreditTerms(_) => false,
         },
         Event::MasterCreated(_)
         | Event::VoucherPosted(_)

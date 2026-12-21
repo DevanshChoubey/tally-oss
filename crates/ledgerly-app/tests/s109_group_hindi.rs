@@ -18,6 +18,7 @@ use egui::{Context, Event, Key, Modifiers, RawInput, Shape};
 use ledgerly_api::{Api, GroupCompany};
 use ledgerly_app::i18n::{Catalog, Tr, set_current};
 use ledgerly_app::screens::group_company::{GroupReportScreen, Shown};
+use ledgerly_app::screens::start::StartScreen;
 use ledgerly_app::theme::{self, ThemeKind};
 use ledgerly_app::{AppCtx, Screen};
 use ledgerly_core::Clock;
@@ -60,7 +61,7 @@ fn texts(shapes: &[ClippedShape]) -> Vec<String> {
 }
 
 /// One frame of `screen` with `events`, and the texts it drew.
-fn frame(screen: &mut GroupReportScreen, ctx: &Context, events: Vec<Event>) -> Vec<String> {
+fn frame(screen: &mut dyn Screen, ctx: &Context, events: Vec<Event>) -> Vec<String> {
     let mut app = AppCtx::default();
     let input = RawInput {
         events,
@@ -78,8 +79,8 @@ fn hindi() -> Tr {
     Catalog::builtin().unwrap().tr("hi")
 }
 
-/// Two member files and a saved group of them in `dir`; the second member's file is then removed.
-fn group_with_a_missing_member(dir: &Path) -> PathBuf {
+/// Two member files and a saved group of them in `dir`: the group's file and the second member's.
+fn saved_group(dir: &Path) -> (PathBuf, PathBuf) {
     let first = dir.join("first.ledgerly");
     let second = dir.join("second.ledgerly");
     let clock = Clock::Fixed(OffsetDateTime::UNIX_EPOCH);
@@ -93,6 +94,12 @@ fn group_with_a_missing_member(dir: &Path) -> PathBuf {
     let group = GroupCompany::new("Test Group", &[first, second.clone()], own.books_begin).unwrap();
     let file = dir.join(format!("Test Group.{}", ledgerly_api::GROUP_FILE_EXTENSION));
     group.save(&file).unwrap();
+    (file, second)
+}
+
+/// [`saved_group`], with the second member's file then removed.
+fn group_with_a_missing_member(dir: &Path) -> PathBuf {
+    let (file, second) = saved_group(dir);
     std::fs::remove_file(&second).unwrap();
     file
 }
@@ -168,5 +175,51 @@ fn print_on_a_group_report_is_refused_in_hindi() {
     assert_eq!(
         said.as_deref(),
         Some("समूह कंपनी की रिपोर्टें अभी छापी नहीं जा सकतीं। उसकी जगह CSV या Excel में निर्यात करें।")
+    );
+}
+
+#[test]
+fn the_tables_own_words_are_in_hindi_and_follow_the_language() {
+    // derived: the first heading is "Particulars" and the totals row starts with "Total"; in hi.toml
+    // these are "विवरण" (invoice.col.particulars) and "कुल" (lit.total). The table is made once; the
+    // same answer drawn after the language goes back to English reads in English.
+    let data = tempfile::tempdir().unwrap();
+    let (file, _second) = saved_group(data.path());
+    set_current(&hindi());
+    let ctx = new_ctx();
+    let mut screen = GroupReportScreen::new(file, data.path().to_path_buf(), None);
+    let _answered = settled(&mut screen, &ctx);
+    let in_hindi = frame(&mut screen, &ctx, Vec::new());
+    set_current(&Tr::default());
+    let in_english = frame(&mut screen, &ctx, Vec::new());
+    let has = |drawn: &[String], word: &str| drawn.iter().any(|text| text == word);
+    for (hindi, english) in [("विवरण", "Particulars"), ("कुल", "Total")] {
+        assert!(has(&in_hindi, hindi), "{hindi}: {in_hindi:?}");
+        assert!(!has(&in_hindi, english), "{english}: {in_hindi:?}");
+        assert!(has(&in_english, english), "{english}: {in_english:?}");
+    }
+}
+
+#[test]
+fn the_groups_read_off_the_window_thread_are_listed_in_hindi() {
+    // derived: the line under a group is "Group company", which hi.toml has as "समूह कंपनी"
+    // (s108.lit.group_company), then the members' names; it is made on a file job.
+    let data = tempfile::tempdir().unwrap();
+    let (_file, _second) = saved_group(data.path());
+    set_current(&hindi());
+    let ctx = new_ctx();
+    let mut picker = StartScreen::new(data.path().to_path_buf(), Vec::new())
+        .with_group_folder(Some(data.path().to_path_buf()));
+    let start = Instant::now();
+    let mut drawn = Vec::new();
+    while picker.busy() || drawn.is_empty() {
+        drawn = frame(&mut picker, &ctx, Vec::new());
+        assert!(start.elapsed() < Duration::from_secs(30), "nothing listed");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    set_current(&Tr::default());
+    assert!(
+        drawn.iter().any(|text| text.starts_with("समूह कंपनी · ")),
+        "{drawn:?}"
     );
 }

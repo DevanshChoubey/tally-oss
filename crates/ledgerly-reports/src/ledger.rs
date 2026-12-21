@@ -41,20 +41,21 @@
 //!
 //! # Unsupported (never guessed)
 //!
-//! Comparative columns other than a daily breakup (and monthly columns on the group summary), filters, `exceptions_only`, a
-//! named scenario over memorandum or reversing-journal postings, and the reserved Profit and Loss
-//! ledger (its balance folds in prior-year profit at query time, spec 6.1, which no card computes
-//! yet).
+//! Comparative columns other than a daily breakup (and monthly columns on the group summary),
+//! filters (except by voucher type on the ledger vouchers, which leaves rows out and keeps every
+//! balance), `exceptions_only`, a scenario naming statuses over memorandum or reversing-journal
+//! postings, and the reserved Profit and Loss ledger (its balance folds in prior-year profit at
+//! query time, spec 6.1, which no card computes yet).
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use ledgerly_core::{
     Date, DrCr, GroupId, LedgerId, Outcome, Paise, SignedAmount, VoucherId, VoucherTypeId,
 };
-use ledgerly_model::{
-    BaseVoucherKind, Books, Ledger, Posting, ReservedLedger, Scenario, VoucherStatus, VoucherType,
-};
+use ledgerly_model::{Books, Ledger, Posting, ReservedLedger, Scenario, VoucherType};
 
+use crate::row_filter;
+use crate::scenario::Inclusion;
 use crate::{
     Cell, ColumnHeader, ColumnSpec, DrillKey, Report, ReportError, ReportFilter, ReportKind,
     ReportParams, ReportRow, RowKind,
@@ -78,59 +79,7 @@ struct Included<'a> {
 /// Result of selecting postings.
 enum Collected<'a> {
     Postings(Vec<Included<'a>>),
-    Unsupported,
-}
-
-/// What a posting contributes under the scenario.
-enum Inclusion {
-    Include,
-    Exclude,
-    Unsupported,
-}
-
-fn inclusion(posting: &Posting, voucher_type: &VoucherType, scenario: &Scenario) -> Inclusion {
-    // Spec invariant 3: memorandum and reversing vouchers never touch base balances; only a named
-    // scenario could include them, and no rule says how, so a named scenario is unsupported.
-    match voucher_type.base {
-        BaseVoucherKind::Memorandum | BaseVoucherKind::ReversingJournal => {
-            return match scenario {
-                Scenario::Actual => Inclusion::Exclude,
-                Scenario::Including(statuses) if statuses.is_empty() => Inclusion::Exclude,
-                Scenario::Including(_) => Inclusion::Unsupported,
-            };
-        }
-        BaseVoucherKind::Contra
-        | BaseVoucherKind::Payment
-        | BaseVoucherKind::Receipt
-        | BaseVoucherKind::Journal
-        | BaseVoucherKind::Sales
-        | BaseVoucherKind::Purchase
-        | BaseVoucherKind::CreditNote
-        | BaseVoucherKind::DebitNote
-        | BaseVoucherKind::ReceiptNote
-        | BaseVoucherKind::DeliveryNote
-        | BaseVoucherKind::RejectionIn
-        | BaseVoucherKind::RejectionOut
-        | BaseVoucherKind::StockJournal
-        | BaseVoucherKind::PhysicalStock
-        | BaseVoucherKind::SalesOrder
-        | BaseVoucherKind::PurchaseOrder => {}
-    }
-    let included = match posting.status {
-        // Post-dated vouchers enter the books on their date; the caller cuts at the end date.
-        VoucherStatus::Regular | VoucherStatus::PostDated => true,
-        // A cancelled voucher keeps its number but has no amounts.
-        VoucherStatus::Cancelled => false,
-        VoucherStatus::Optional => match scenario {
-            Scenario::Actual => false,
-            Scenario::Including(statuses) => statuses.contains(&VoucherStatus::Optional),
-        },
-    };
-    if included {
-        Inclusion::Include
-    } else {
-        Inclusion::Exclude
-    }
+    Unsupported(&'static str),
 }
 
 /// Postings selected by `keep`, dated on or before `cut`, that count under `scenario`.
@@ -140,15 +89,15 @@ fn collect<'a>(
     cut: Date,
     keep: impl Fn(&Posting) -> bool,
 ) -> Result<Collected<'a>, ReportError> {
+    crate::scenario::check(books, scenario)?;
     let mut out = Vec::new();
     for posting in &books.postings {
         if posting.date > cut || !keep(posting) {
             continue;
         }
-        let voucher_type = voucher_type_of(books, posting.type_id)?;
-        match inclusion(posting, voucher_type, scenario) {
+        match crate::scenario::posting(books, posting, scenario, cut)? {
             Inclusion::Exclude => continue,
-            Inclusion::Unsupported => return Ok(Collected::Unsupported),
+            Inclusion::Unsupported(reason) => return Ok(Collected::Unsupported(reason)),
             Inclusion::Include => {}
         }
         if posting.date < books.company.books_begin {
@@ -226,10 +175,10 @@ fn unsupported_params<T>(params: &ReportParams, report: &str) -> Option<Outcome<
     None
 }
 
-fn unsupported_scenario<T>(report: &str) -> Outcome<T> {
+fn unsupported_scenario<T>(report: &str, reason: &str) -> Outcome<T> {
     Outcome::unsupported(
         format!("{report}: memorandum or reversing journal vouchers in a named scenario"),
-        "no rule defines whether a named scenario includes them; use the actual scenario",
+        reason,
     )
 }
 
@@ -245,25 +194,6 @@ fn is_profit_and_loss(ledger: &Ledger) -> bool {
     match ledger.reserved {
         Some(ReservedLedger::ProfitAndLoss) => true,
         Some(ReservedLedger::Cash | ReservedLedger::InvoiceRounding) | None => false,
-    }
-}
-
-fn status_name(status: VoucherStatus) -> &'static str {
-    match status {
-        VoucherStatus::Regular => "Regular",
-        VoucherStatus::Optional => "Optional",
-        VoucherStatus::PostDated => "PostDated",
-        VoucherStatus::Cancelled => "Cancelled",
-    }
-}
-
-fn scenario_note(scenario: &Scenario) -> String {
-    match scenario {
-        Scenario::Actual => "Scenario: Actual.".to_string(),
-        Scenario::Including(statuses) => {
-            let names: Vec<&str> = statuses.iter().map(|s| status_name(*s)).collect();
-            format!("Scenario: Actual plus {}.", names.join(", "))
-        }
     }
 }
 
@@ -321,14 +251,20 @@ pub fn ledger_vouchers(
     // Round s57: the period's own quarters, in order, are the summary's Auto Column (Quarterly).
     let quarterly = !daily && is_quarterly(params)?;
     let monthly = params.columns == ColumnSpec::Monthly || daily;
-    let checked = if monthly || quarterly {
-        let mut single = params.clone();
-        single.columns = ColumnSpec::Single;
-        unsupported_params(&single, LEDGER_NAME)
+    let mut checked = params.clone();
+    if monthly || quarterly {
+        checked.columns = ColumnSpec::Single;
     } else {
-        unsupported_params(params, LEDGER_NAME)
-    };
-    if let Some(unsupported) = checked {
+        // A list of vouchers can leave some out and keep every balance true; sums per month cannot.
+        row_filter::known(books, &params.filter)?;
+        checked.filter.voucher_types.clear();
+    }
+    if row_filter::passes(books, master, &params.filter)? {
+        // The filter of the report this one was drilled from: it selects the whole ledger.
+        checked.filter.ledgers.clear();
+        checked.filter.groups.clear();
+    }
+    if let Some(unsupported) = unsupported_params(&checked, LEDGER_NAME) {
         return Ok(unsupported);
     }
     if is_profit_and_loss(master) {
@@ -348,7 +284,9 @@ pub fn ledger_vouchers(
         p.ledger == ledger
     })? {
         Collected::Postings(v) => v,
-        Collected::Unsupported => return Ok(unsupported_scenario(LEDGER_NAME)),
+        Collected::Unsupported(reason) => {
+            return Ok(unsupported_scenario(LEDGER_NAME, reason));
+        }
     };
     // Stable sort: lines of one voucher keep their stored order. The vouchers of a date are in
     // the order every list shows them in (round s103); the closing balance is the same sum.
@@ -360,7 +298,24 @@ pub fn ledger_vouchers(
     if monthly {
         return build_monthly_summary(books, params, master, &included, daily).map(Outcome::Value);
     }
-    build_ledger_report(books, params, master, &included).map(Outcome::Value)
+    let whole = build_ledger_report(books, params, master, &included)?;
+    if params.filter.voucher_types.is_empty() {
+        return Ok(Outcome::Value(whole));
+    }
+    row_filter::selected_vouchers(
+        whole,
+        &params.filter.voucher_types,
+        &included_types(&included),
+    )
+    .map(Outcome::Value)
+}
+
+/// The voucher type of every included voucher.
+fn included_types(included: &[Included<'_>]) -> BTreeMap<VoucherId, VoucherTypeId> {
+    included
+        .iter()
+        .map(|i| (i.posting.voucher, i.posting.type_id))
+        .collect()
 }
 
 /// One end of a Daily Breakup's balances: the balance and every day that closed on it.
@@ -692,7 +647,7 @@ fn build_ledger_report(
 }
 
 fn ledger_notes(books: &Books, params: &ReportParams) -> Vec<String> {
-    let mut notes = vec![scenario_note(&params.scenario)];
+    let mut notes = vec![crate::scenario::words(books, &params.scenario)];
     if params.period.from() < books.company.books_begin {
         notes.push(format!(
             "The period starts before the books begin on {}; the opening balance is as at that date.",
@@ -838,7 +793,14 @@ fn summary(
         .ok_or_else(|| ReportError::NotFound {
             what: format!("group {}", group.0),
         })?;
-    if let Some(unsupported) = unsupported_params(params, GROUP_NAME) {
+    let mut checked = params.clone();
+    if params.filter.ledgers.is_empty()
+        && row_filter::in_groups(books, Some(group), &params.filter.groups)?
+    {
+        // The filter of the report this one was drilled from: it selects the whole group.
+        checked.filter.groups.clear();
+    }
+    if let Some(unsupported) = unsupported_params(&checked, GROUP_NAME) {
         return Ok(unsupported);
     }
     if params.as_of < books.company.books_begin {
@@ -865,7 +827,9 @@ fn summary(
         member_ids.contains(&p.ledger)
     })? {
         Collected::Postings(v) => v,
-        Collected::Unsupported => return Ok(unsupported_scenario(GROUP_NAME)),
+        Collected::Unsupported(reason) => {
+            return Ok(unsupported_scenario(GROUP_NAME, reason));
+        }
     };
     let mut balances: BTreeMap<LedgerId, Paise> = BTreeMap::new();
     for l in &members {
@@ -992,7 +956,7 @@ fn build_group_report(
             Cell::Amount(SignedAmount::cr(cr_total)),
         ],
         notes: vec![
-            scenario_note(&params.scenario),
+            crate::scenario::words(books, &params.scenario),
             format!("Closing balances as of {}.", params.as_of),
         ],
     };
@@ -1236,7 +1200,9 @@ fn ledgers_of_group(
         member_ids.contains(&p.ledger)
     })? {
         Collected::Postings(v) => v,
-        Collected::Unsupported => return Ok(unsupported_scenario(GROUP_NAME)),
+        Collected::Unsupported(reason) => {
+            return Ok(unsupported_scenario(GROUP_NAME, reason));
+        }
     };
     let from = params.period.from();
     let lines = movements(&members, &included, from)?;
@@ -1266,7 +1232,7 @@ fn ledgers_of_group(
             rows,
             totals: vec![],
             notes: vec![
-                scenario_note(&params.scenario),
+                crate::scenario::words(books, &params.scenario),
                 format!(
                     "Opening is the balance at {}; Debit and Credit are posted from then to {}.",
                     from, params.as_of

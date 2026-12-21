@@ -632,7 +632,12 @@ impl Mock {
                 ("Esc", "Back"),
             ],
             Mock::Outstanding { .. } => {
-                vec![("J / K", "Move"), ("Enter", "Open ledger"), ("Esc", "Back")]
+                vec![
+                    ("J / K", "Move"),
+                    ("Enter", "Open ledger"),
+                    ("Alt+L", "Statement or letter"),
+                    ("Esc", "Back"),
+                ]
             }
             Mock::Stock => vec![
                 ("J / K", "Move"),

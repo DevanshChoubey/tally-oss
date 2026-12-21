@@ -312,6 +312,9 @@ fn put(m: &mut Masters, snapshot: MasterSnapshot) {
         MasterSnapshot::VoucherClasses(x) => {
             m.voucher_classes.insert(x.voucher_type, x);
         }
+        MasterSnapshot::CreditTerms(x) => {
+            m.credit_terms.insert(x.ledger, x);
+        }
     }
 }
 
@@ -740,6 +743,11 @@ mod merge {
         // Not in the pull (round s99): the e-commerce operator of a sale is kept.
         if base.rare.ecommerce.is_some() {
             v.rare.ecommerce = base.rare.ecommerce;
+        }
+        // Not in the pull (round s105): that a debit note was raised on a customer is kept while
+        // the voucher is still of the type it was stated on.
+        if base.rare.customer_debit_note && v.type_id == base.type_id {
+            v.rare.customer_debit_note = true;
         }
         // Not in the pull (round s26): kept while the lines are unchanged
         // (`check_forex_kept`).

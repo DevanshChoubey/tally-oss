@@ -398,7 +398,7 @@ impl AiBill {
             confirmed: view.confirmed.clone(),
             ..DraftEdits::default()
         };
-        self.latest.start(worker, move |api: &mut Api| {
+        self.latest.start_asking(worker, move |api: &mut Api| {
             Reply::Accepted(
                 api.accept_ai_draft(id, &edits)
                     .map(|out| match out {

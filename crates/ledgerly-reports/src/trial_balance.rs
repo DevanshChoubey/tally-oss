@@ -19,18 +19,21 @@
 //! 2026-11-27). Its balance is a depth-0 ledger row after the primary groups, shown when it is not
 //! zero, and it counts in both totals. Any other ledger without a group is corrupt input.
 //!
-//! Unsupported (never guessed): comparative and monthly columns, filters, `exceptions_only`, and a
-//! named scenario over memorandum or reversing-journal postings. Comparative and monthly columns
+//! A filter by ledger or group lists the ledgers it selects, one row each, with their own total;
+//! the report's totals stay those of the whole trial balance ([`crate::row_filter`]).
+//!
+//! Unsupported (never guessed): comparative and monthly columns, filters by voucher type or item,
+//! `exceptions_only`, and a scenario naming statuses over memorandum or reversing-journal postings
+//! (one naming voucher types takes them, see [`crate::scenario`]). Comparative and monthly columns
 //! are `crate::columns::trial_balance_columns`, which runs this report once per column (round s41).
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use ledgerly_core::{Date, GroupId, LedgerId, Outcome, Paise, SignedAmount, VoucherTypeId};
-use ledgerly_model::{
-    BaseVoucherKind, Books, Group, Ledger, Posting, ReservedLedger, Scenario, VoucherStatus,
-    VoucherType,
-};
+use ledgerly_core::{Date, GroupId, LedgerId, Outcome, Paise, SignedAmount};
+use ledgerly_model::{Books, Group, Ledger, ReservedLedger, Scenario};
 
+use crate::row_filter;
+use crate::scenario::{self, Inclusion};
 use crate::{
     Cell, ColumnHeader, ColumnSpec, Detail, DrillKey, Report, ReportError, ReportFilter,
     ReportKind, ReportParams, ReportRow, RowKind,
@@ -100,6 +103,20 @@ fn run_rows(
 /// [`ReportError::NotFound`] when a posting names a ledger or voucher type that does not exist;
 /// [`ReportError::Money`] on overflow.
 pub fn trial_balance(books: &Books, params: &ReportParams) -> Result<Outcome<Report>, ReportError> {
+    if row_filter::ledgers_only(&params.filter) {
+        // The whole report is run first, so every check it makes is made and its totals are kept.
+        let whole = ReportParams {
+            detail: Detail::Detailed,
+            filter: ReportFilter::default(),
+            ..params.clone()
+        };
+        return Ok(match run(books, &whole)? {
+            Outcome::Value((report, _)) => {
+                Outcome::Value(row_filter::selected_ledgers(books, report, params)?)
+            }
+            Outcome::Unsupported(u) => Outcome::Unsupported(u),
+        });
+    }
     Ok(match run(books, params)? {
         Outcome::Value((report, _)) => Outcome::Value(report),
         Outcome::Unsupported(u) => Outcome::Unsupported(u),
@@ -181,7 +198,7 @@ fn unsupported_params<T>(params: &ReportParams) -> Option<Outcome<T>> {
     if !(ledgers.is_empty() && groups.is_empty() && voucher_types.is_empty() && items.is_empty()) {
         return Some(Outcome::unsupported(
             "trial balance: filters",
-            "a filtered trial balance would not balance; clear the filter",
+            "only a ledger or group filter on the single-column report selects its rows; clear the filter",
         ));
     }
     if params.exceptions_only {
@@ -199,72 +216,20 @@ enum Movement {
     Unsupported(&'static str, &'static str),
 }
 
-/// What a posting contributes under the scenario.
-enum Inclusion {
-    Include,
-    Exclude,
-    Unsupported,
-}
-
-fn inclusion(posting: &Posting, voucher_type: &VoucherType, scenario: &Scenario) -> Inclusion {
-    // Spec invariant 3: memorandum and reversing vouchers never touch base balances; only a named
-    // scenario could include them, and no rule says how, so a named scenario is unsupported.
-    match voucher_type.base {
-        BaseVoucherKind::Memorandum | BaseVoucherKind::ReversingJournal => {
-            return match scenario {
-                Scenario::Actual => Inclusion::Exclude,
-                Scenario::Including(statuses) if statuses.is_empty() => Inclusion::Exclude,
-                Scenario::Including(_) => Inclusion::Unsupported,
-            };
-        }
-        BaseVoucherKind::Contra
-        | BaseVoucherKind::Payment
-        | BaseVoucherKind::Receipt
-        | BaseVoucherKind::Journal
-        | BaseVoucherKind::Sales
-        | BaseVoucherKind::Purchase
-        | BaseVoucherKind::CreditNote
-        | BaseVoucherKind::DebitNote
-        | BaseVoucherKind::ReceiptNote
-        | BaseVoucherKind::DeliveryNote
-        | BaseVoucherKind::RejectionIn
-        | BaseVoucherKind::RejectionOut
-        | BaseVoucherKind::StockJournal
-        | BaseVoucherKind::PhysicalStock
-        | BaseVoucherKind::SalesOrder
-        | BaseVoucherKind::PurchaseOrder => {}
-    }
-    let included = match posting.status {
-        // Post-dated vouchers enter the books on their date; the caller has already cut at as_of.
-        VoucherStatus::Regular | VoucherStatus::PostDated => true,
-        // A cancelled voucher keeps its number but has no amounts.
-        VoucherStatus::Cancelled => false,
-        VoucherStatus::Optional => match scenario {
-            Scenario::Actual => false,
-            Scenario::Including(statuses) => statuses.contains(&VoucherStatus::Optional),
-        },
-    };
-    if included {
-        Inclusion::Include
-    } else {
-        Inclusion::Exclude
-    }
-}
-
 fn movement_by_ledger(books: &Books, params: &ReportParams) -> Result<Movement, ReportError> {
+    scenario::check(books, &params.scenario)?;
     let mut by_ledger: BTreeMap<LedgerId, Paise> = BTreeMap::new();
     let mut net = Paise::ZERO;
     for posting in &books.postings {
         if posting.date > params.as_of {
             continue;
         }
-        let voucher_type = voucher_type_of(books, posting.type_id)?;
-        match inclusion(posting, voucher_type, &params.scenario) {
+        match scenario::posting(books, posting, &params.scenario, params.as_of)? {
             Inclusion::Exclude => continue,
-            Inclusion::Unsupported => {
+            Inclusion::Unsupported(reason) => {
                 return Ok(Movement::Unsupported(
                     "trial balance: Memorandum or reversing journal vouchers in a named scenario",
-                    "no rule defines whether a named scenario includes them; use the actual scenario",
+                    reason,
                 ));
             }
             Inclusion::Include => {}
@@ -301,16 +266,6 @@ fn movement_by_ledger(books: &Books, params: &ReportParams) -> Result<Movement, 
         });
     }
     Ok(Movement::Totals(by_ledger))
-}
-
-fn voucher_type_of(books: &Books, id: VoucherTypeId) -> Result<&VoucherType, ReportError> {
-    books
-        .masters
-        .voucher_types
-        .get(&id)
-        .ok_or_else(|| ReportError::NotFound {
-            what: format!("voucher type {}", id.0),
-        })
 }
 
 /// Debit-positive value of a side-tagged amount, rejecting negative stored amounts.
@@ -624,39 +579,23 @@ fn build_report(
             Cell::Amount(SignedAmount::dr(dr_total)),
             Cell::Amount(SignedAmount::cr(cr_total)),
         ],
-        notes: vec![scenario_note(&params.scenario, params.as_of)],
+        notes: vec![scenario_note(books, &params.scenario, params.as_of)],
     };
     Ok((report, shown))
 }
 
 /// The note under an Auto Column trial balance (round s41): the scenario, and that each column's
 /// balances are as of its own last day (each column's own note would name its date).
-pub(crate) fn columns_note(scenario: &Scenario) -> String {
+pub(crate) fn columns_note(books: &Books, scenario: &Scenario) -> String {
     format!(
         "{} Balances as of each column's last day.",
-        scenario_words(scenario)
+        scenario::words(books, scenario)
     )
 }
 
-fn scenario_note(scenario: &Scenario, as_of: Date) -> String {
-    format!("{} Balances as of {as_of}.", scenario_words(scenario))
-}
-
-fn scenario_words(scenario: &Scenario) -> String {
-    match scenario {
-        Scenario::Actual => "Scenario: Actual.".to_owned(),
-        Scenario::Including(statuses) => {
-            let names: Vec<&str> = statuses.iter().map(|s| status_name(*s)).collect();
-            format!("Scenario: Actual plus {}.", names.join(", "))
-        }
-    }
-}
-
-fn status_name(status: VoucherStatus) -> &'static str {
-    match status {
-        VoucherStatus::Regular => "Regular",
-        VoucherStatus::Optional => "Optional",
-        VoucherStatus::PostDated => "PostDated",
-        VoucherStatus::Cancelled => "Cancelled",
-    }
+fn scenario_note(books: &Books, scenario: &Scenario, as_of: Date) -> String {
+    format!(
+        "{} Balances as of {as_of}.",
+        scenario::words(books, scenario)
+    )
 }

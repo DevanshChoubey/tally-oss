@@ -328,6 +328,10 @@ impl PhysicalStockScreen {
     /// Ctrl+A: checks the count and, when it builds, leaves it for posting
     /// ([`Self::take_save_request`]).
     pub fn save(&mut self, masters: &Masters) {
+        // Nothing is saved while "Discard?" waits for its answer, whatever asked for the save.
+        if self.confirm_discard {
+            return;
+        }
         match self.draft.build(masters, self.fy) {
             Ok(mut v) => {
                 // A number typed in the box is the voucher's; an untouched prefill is left to

@@ -227,7 +227,7 @@ pub fn trial_balance_columns(
     }
     Ok(match merge_kept_rows(params, &headers, parts)? {
         Outcome::Value(mut report) => {
-            report.notes = vec![columns_note(&params.scenario)];
+            report.notes = vec![columns_note(books, &params.scenario)];
             Outcome::Value(report)
         }
         refused @ Outcome::Unsupported(_) => refused,
@@ -413,7 +413,7 @@ pub(crate) fn merge_balance_sheets(
     Ok(match merge_kept_rows(params, headers, parts)? {
         Outcome::Value(mut report) => {
             // One scenario note for the report; the other notes (provisional stock) as they came.
-            let mut notes = vec![columns_note(&params.scenario)];
+            let mut notes = vec![columns_note(books, &params.scenario)];
             notes.extend(
                 report
                     .notes

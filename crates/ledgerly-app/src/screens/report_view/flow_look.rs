@@ -33,7 +33,8 @@ pub(super) fn mock_of(kind: &AnalysisKind) -> Option<Mock> {
         AnalysisKind::FundsFlowSummary => Some(Mock::Flow(FlowLook::FundsSummary)),
         AnalysisKind::BudgetVariance(_)
         | AnalysisKind::TrialBalanceBudget(_)
-        | AnalysisKind::GroupSummaryBudget(..) => None,
+        | AnalysisKind::GroupSummaryBudget(..)
+        | AnalysisKind::CreditLimits => None,
     }
 }
 

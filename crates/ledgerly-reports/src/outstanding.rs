@@ -49,7 +49,9 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use ledgerly_core::{Date, GroupId, LedgerId, MoneyError, Outcome, Paise, SignedAmount};
+use ledgerly_core::{
+    Date, GroupId, LedgerId, MoneyError, Outcome, Paise, SignedAmount, Unsupported,
+};
 use ledgerly_engine::EngineError;
 use ledgerly_engine::bills::{OpenBill, has_forex_bills, open_bills};
 use ledgerly_model::{
@@ -121,34 +123,10 @@ pub fn outstanding(
         ReservedGroup::SundryCreditors
     };
     let parties = select_parties(books, &params.filter, reserved)?;
-    if let Some(ledger) = parties
-        .bill_wise
-        .iter()
-        .find(|l| ledgerly_engine::opening_bills::opening_without_bills(books, l))
-    {
-        return Ok(Outcome::unsupported(
-            "outstanding: opening balance on a bill-wise ledger",
-            format!(
-                "ledger '{}' has an opening balance with no opening bills, so its bills would \
-                 be incomplete; enter its opening bills first",
-                ledger.name
-            ),
-        ));
-    }
-    if let Some(ledger) = parties
-        .bill_wise
-        .iter()
-        .find(|l| has_forex_bills(books, l.id))
-    {
-        return Ok(Outcome::unsupported(
-            "outstanding: bills in a foreign currency",
-            format!(
-                "ledger '{}' has bills in a foreign currency; their forex gain or loss is not a \
-                 bill owed, and this report has no column for it, so use the outstandings in \
-                 the foreign currency",
-                ledger.name
-            ),
-        ));
+    for refusal in [opening_refusal, forex_refusal] {
+        if let Some(u) = parties.bill_wise.iter().find_map(|l| refusal(books, l)) {
+            return Ok(Outcome::Unsupported(u));
+        }
     }
     let wanted: BTreeSet<LedgerId> = parties.bill_wise.iter().map(|l| l.id).collect();
     let on_account = on_account_by_ledger(books, params.as_of, &wanted)?;
@@ -168,6 +146,38 @@ pub fn outstanding(
     build_report(params, receivable, &blocks, &parties.not_bill_wise).map(Outcome::Value)
 }
 
+/// Why this report cannot give the bills of one bill-wise party, if it cannot: an opening balance
+/// with no opening bills, or a bill in a foreign currency. The report refuses as a whole while
+/// any party it covers has such a reason; a caller that leaves those parties out with the ledger
+/// filter gets the rest, and must name the ones it left out.
+#[must_use]
+pub fn party_refusal(books: &Books, ledger: &Ledger) -> Option<Unsupported> {
+    opening_refusal(books, ledger).or_else(|| forex_refusal(books, ledger))
+}
+
+fn opening_refusal(books: &Books, ledger: &Ledger) -> Option<Unsupported> {
+    ledgerly_engine::opening_bills::opening_without_bills(books, ledger).then(|| Unsupported {
+        what: "outstanding: opening balance on a bill-wise ledger".to_owned(),
+        reason: format!(
+            "ledger '{}' has an opening balance with no opening bills, so its bills would be \
+             incomplete; enter its opening bills first",
+            ledger.name
+        ),
+    })
+}
+
+fn forex_refusal(books: &Books, ledger: &Ledger) -> Option<Unsupported> {
+    has_forex_bills(books, ledger.id).then(|| Unsupported {
+        what: "outstanding: bills in a foreign currency".to_owned(),
+        reason: format!(
+            "ledger '{}' has bills in a foreign currency; their forex gain or loss is not a \
+             bill owed, and this report has no column for it, so use the outstandings in the \
+             foreign currency",
+            ledger.name
+        ),
+    })
+}
+
 /// Parameters this card does not compute.
 fn unsupported_params(params: &ReportParams) -> Option<Outcome<Report>> {
     match &params.columns {
@@ -179,16 +189,16 @@ fn unsupported_params(params: &ReportParams) -> Option<Outcome<Report>> {
             ));
         }
     }
-    match &params.scenario {
-        Scenario::Actual => {}
-        Scenario::Including(statuses) => {
-            if !statuses.is_empty() {
-                return Some(Outcome::unsupported(
-                    "outstanding: scenario with optional or other vouchers",
-                    "open bills are defined over regular and post-dated vouchers only",
-                ));
-            }
-        }
+    let actual = match &params.scenario {
+        Scenario::Actual => true,
+        Scenario::Including(statuses) => statuses.is_empty(),
+        Scenario::WithTypes(types) => types.is_empty(),
+    };
+    if !actual {
+        return Some(Outcome::unsupported(
+            "outstanding: scenario with optional or other vouchers",
+            "open bills are defined over regular and post-dated vouchers only",
+        ));
     }
     let ReportFilter {
         ledgers: _,

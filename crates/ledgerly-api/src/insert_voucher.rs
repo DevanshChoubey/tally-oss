@@ -18,7 +18,8 @@
 //!
 //! * an e-invoice or e-way bill record was kept for it (the number is on the portal's record);
 //! * it is dated in a month a return was marked filed for (the books record the month, not which
-//!   vouchers the return took, so every voucher of the month counts);
+//!   vouchers the return took, so every voucher of the month counts), or in a period whose GSTR-1
+//!   was recorded as filed (round s110);
 //! * another voucher of the same party names it by number in its reference (a credit or debit
 //!   note against an invoice).
 //!
@@ -30,7 +31,7 @@
 
 use std::collections::BTreeSet;
 
-use ledgerly_core::{Date, LedgerId, Outcome, VoucherId};
+use ledgerly_core::{Date, LedgerId, Outcome, Period, VoucherId};
 use ledgerly_engine::vouchers::Placement;
 use ledgerly_model::{Books, ThinVec, Voucher, VoucherStatus};
 use ledgerly_store::Event;
@@ -46,6 +47,8 @@ pub(crate) struct Holds {
     edoc: BTreeSet<VoucherId>,
     /// The first days of the return periods marked filed.
     filed: Vec<Date>,
+    /// The periods GSTR-1 was recorded as filed for.
+    gstr1: Vec<Period>,
     /// How many months a return period covers.
     span: i32,
     /// The (party, reference) pairs other vouchers carry.
@@ -81,9 +84,11 @@ impl Holds {
                 cited.insert((party, reference.trim().to_owned()));
             }
         }
+        let gstr1 = api.all_gstr1_filed()?.iter().map(|f| f.period).collect();
         Ok(Holds {
             edoc,
             filed,
+            gstr1,
             span,
             cited,
         })
@@ -95,10 +100,14 @@ impl Holds {
             return Some("has an e-invoice or e-way bill record".to_owned());
         }
         let month = month_index(v.date);
-        if self.filed.iter().any(|start| {
-            let gap = month.saturating_sub(month_index(*start));
-            (0..self.span).contains(&gap)
-        }) {
+        let supplied = v.rare.supply_date.unwrap_or(v.date);
+        let in_gstr1 = self.gstr1.iter().any(|p| p.contains(supplied));
+        if in_gstr1
+            || self.filed.iter().any(|start| {
+                let gap = month.saturating_sub(month_index(*start));
+                (0..self.span).contains(&gap)
+            })
+        {
             return Some("is in a return marked filed".to_owned());
         }
         let named = match (v.party, v.number.as_deref()) {

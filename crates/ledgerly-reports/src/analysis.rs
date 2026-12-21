@@ -38,6 +38,8 @@ pub enum AnalysisKind {
     /// The Group Summary of a group with the Budget, Actuals and Budget Variance columns of the
     /// named budget ([`crate::budget_columns`]).
     GroupSummaryBudget(ledgerly_core::GroupId, String),
+    /// The parties past their credit limit or with overdue bills ([`crate::credit_limits`]).
+    CreditLimits,
 }
 
 impl AnalysisKind {
@@ -53,6 +55,7 @@ impl AnalysisKind {
             AnalysisKind::BudgetVariance(_) => crate::budgets::TITLE,
             AnalysisKind::TrialBalanceBudget(_) => crate::budget_columns::TRIAL_BALANCE_TITLE,
             AnalysisKind::GroupSummaryBudget(..) => crate::budget_columns::GROUP_SUMMARY_TITLE,
+            AnalysisKind::CreditLimits => crate::credit_limits::TITLE,
         }
     }
 }

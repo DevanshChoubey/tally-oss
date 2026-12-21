@@ -150,7 +150,7 @@ pub(super) fn save_worked(
     api: &mut ledgerly_api::Api,
     stored: &Voucher,
     inputs: &Voucher,
-    before: Vec<ledgerly_api::Command>,
+    before: &mut std::collections::VecDeque<ledgerly_api::Command>,
 ) -> CommandReply {
     let refuse = |reason: String| {
         CommandReply::Unsupported(ledgerly_core::Unsupported {

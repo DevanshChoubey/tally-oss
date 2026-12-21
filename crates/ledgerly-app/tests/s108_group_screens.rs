@@ -23,7 +23,7 @@ use ledgerly_api::{
     ReportKind, ReportParams,
 };
 use ledgerly_app::recent;
-use ledgerly_app::screens::group_company::{GroupReportScreen, Shown};
+use ledgerly_app::screens::group_company::{GroupFormScreen, GroupReportScreen, Shown};
 use ledgerly_app::screens::start::StartScreen;
 use ledgerly_app::theme::{self, ThemeKind};
 use ledgerly_app::ui::format;
@@ -62,6 +62,30 @@ fn new_ctx() -> Context {
     let ctx = Context::default();
     theme::apply(&ctx, ThemeKind::Light);
     ctx
+}
+
+/// Frames until the picker has read its lists.
+fn listed(start: &mut StartScreen, ctx: &Context) {
+    let begun = Instant::now();
+    while start.busy() {
+        let _ = frame(start, ctx, Vec::new());
+        assert!(begun.elapsed() < Duration::from_secs(30), "nothing listed");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
+/// Frames until `screen` asks to be replaced: a job it started has answered.
+fn replaced(screen: &mut dyn Screen, ctx: &Context, what: &str) -> Box<dyn Screen> {
+    let begun = Instant::now();
+    loop {
+        match frame(screen, ctx, Vec::new()) {
+            ScreenAction::Replace(next) => return next,
+            ScreenAction::Stay | ScreenAction::Push(_) | ScreenAction::Pop => {
+                assert!(begun.elapsed() < Duration::from_secs(30), "{what}");
+                std::thread::sleep(Duration::from_millis(5));
+            }
+        }
+    }
 }
 
 /// The two member companies in `dir`: the sample company and an empty one of another name, both
@@ -148,6 +172,19 @@ fn table(screen: &GroupReportScreen) -> (Vec<String>, Vec<Vec<String>>, Vec<Stri
     }
 }
 
+/// Frames until a notice is on screen (a file written, or a refusal), and its text.
+fn noticed(screen: &mut GroupReportScreen, ctx: &Context) -> String {
+    let start = Instant::now();
+    loop {
+        if let Some(said) = screen.notice_text() {
+            return said;
+        }
+        assert!(start.elapsed() < Duration::from_secs(30), "no answer");
+        std::thread::sleep(Duration::from_millis(5));
+        let _ = frame(screen, ctx, Vec::new());
+    }
+}
+
 /// Waits for the report job, so the screen shows the answer.
 fn settled(screen: &mut GroupReportScreen, ctx: &Context) {
     let start = Instant::now();
@@ -174,15 +211,14 @@ fn a_group_is_made_with_keys_and_its_balance_sheet_is_opened() {
     let config = tempfile::tempdir().unwrap();
     let (files, from) = members(data.path());
     let ctx = new_ctx();
-    let listed = recent::switch_list(Some(data.path()), Vec::new());
-    let mut start = StartScreen::new(config.path().to_path_buf(), listed)
+    let companies = recent::switch_list(Some(data.path()), Vec::new());
+    let mut start = StartScreen::new(config.path().to_path_buf(), companies)
         .with_group_folder(Some(data.path().to_path_buf()));
+    listed(&mut start, &ctx);
     assert_eq!(start.group_names(), [] as [String; 0]);
     let ctrl_shift = Modifiers::COMMAND | Modifiers::SHIFT;
-    let ScreenAction::Replace(mut form) = frame(&mut start, &ctx, vec![press(Key::N, ctrl_shift)])
-    else {
-        panic!("Ctrl+Shift+N opens the form");
-    };
+    let _ = frame(&mut start, &ctx, vec![press(Key::N, ctrl_shift)]);
+    let mut form = replaced(&mut start, &ctx, "Ctrl+Shift+N opens the form");
     let _ = frame(form.as_mut(), &ctx, Vec::new());
     let _ = frame(
         form.as_mut(),
@@ -201,19 +237,7 @@ fn a_group_is_made_with_keys_and_its_balance_sheet_is_opened() {
     let file = data
         .path()
         .join(format!("Test Group.{}", ledgerly_api::GROUP_FILE_EXTENSION));
-    let begun = Instant::now();
-    let mut again = loop {
-        match frame(form.as_mut(), &ctx, Vec::new()) {
-            ScreenAction::Replace(screen) => break screen,
-            ScreenAction::Stay | ScreenAction::Push(_) | ScreenAction::Pop => {
-                assert!(
-                    begun.elapsed() < Duration::from_secs(30),
-                    "the group was not saved"
-                );
-                std::thread::sleep(Duration::from_millis(5));
-            }
-        }
-    };
+    let mut again = replaced(form.as_mut(), &ctx, "the group was not saved");
     assert!(file.is_file(), "the group file is in the data folder");
     assert_eq!(GroupCompany::load(&file).unwrap().members.len(), 2);
     assert!(
@@ -226,6 +250,7 @@ fn a_group_is_made_with_keys_and_its_balance_sheet_is_opened() {
     assert_eq!(listing[0].name, "Test Group");
     let mut picker = StartScreen::new(config.path().to_path_buf(), Vec::new())
         .with_group_folder(Some(data.path().to_path_buf()));
+    listed(&mut picker, &ctx);
     assert_eq!(picker.group_names(), ["Test Group"]);
     let ScreenAction::Replace(mut opened) =
         frame(&mut picker, &ctx, vec![press(Key::Enter, Modifiers::NONE)])
@@ -342,4 +367,178 @@ fn print_is_refused_in_words_and_nothing_is_written() {
     let said = screen.notice_text().unwrap();
     assert!(said.contains("not printed"), "{said}");
     assert!(GroupCompany::load(&file_after).is_ok());
+}
+
+#[test]
+fn the_profit_and_loss_is_exported_beside_the_group_file() {
+    // derived: the title Profit & Loss A/c holds a slash, which a file name cannot; the shared rule
+    // of report file names turns it into "-". Ctrl+E writes the CSV and Ctrl+Shift+E the workbook,
+    // both in the group file's own folder.
+    let data = tempfile::tempdir().unwrap();
+    let (files, from) = members(data.path());
+    let (_group, file) = saved_group(data.path(), &files, from);
+    let ctx = new_ctx();
+    for (modifiers, name) in [
+        (Modifiers::COMMAND, "Test Group Profit & Loss A-c.csv"),
+        (
+            Modifiers::COMMAND | Modifiers::SHIFT,
+            "Test Group Profit & Loss A-c.xlsx",
+        ),
+    ] {
+        let mut screen = GroupReportScreen::new(file.clone(), data.path().to_path_buf(), None);
+        let _ = frame(&mut screen, &ctx, vec![press(Key::Num3, Modifiers::NONE)]);
+        settled(&mut screen, &ctx);
+        assert_eq!(screen.report_title(), "Profit & Loss A/c");
+        let _ = frame(&mut screen, &ctx, vec![press(Key::E, modifiers)]);
+        let said = noticed(&mut screen, &ctx);
+        let written = data.path().join(name);
+        assert_eq!(said, format!("Written to {}", written.display()));
+        assert!(written.is_file(), "{name} is written");
+    }
+}
+
+#[test]
+fn a_group_name_with_path_symbols_does_not_leave_the_folder() {
+    // derived: the name in a group file from elsewhere is `../up/Group`; its slashes become "-" and
+    // the dots at the edge go, so the file is `-up-Group Trial Balance.csv` beside the group file and
+    // the folder above has only the data folder in it.
+    let above = tempfile::tempdir().unwrap();
+    let data = above.path().join("data");
+    std::fs::create_dir(&data).unwrap();
+    let (files, from) = members(&data);
+    let (group, file) = saved_group(&data, &files, from);
+    let odd = GroupCompany {
+        name: "../up/Group".to_owned(),
+        ..group
+    };
+    odd.save(&file).unwrap();
+    let ctx = new_ctx();
+    let mut screen = GroupReportScreen::new(file, data.clone(), None);
+    settled(&mut screen, &ctx);
+    let _ = frame(&mut screen, &ctx, vec![press(Key::E, Modifiers::COMMAND)]);
+    let _said = noticed(&mut screen, &ctx);
+    assert!(data.join("-up-Group Trial Balance.csv").is_file());
+    assert_eq!(std::fs::read_dir(above.path()).unwrap().count(), 1);
+}
+
+#[test]
+fn a_refused_save_leaves_the_keyboard_in_the_name() {
+    // derived: two companies of one name cannot both be members. Ctrl+S is pressed in the name; the
+    // job is held for two frames, in which the fields are not drawn; once the refusal is on screen,
+    // "X" typed goes to the end of the name.
+    let data = tempfile::tempdir().unwrap();
+    let (files, from) = members(data.path());
+    let twin = data.path().join("twin.ledgerly");
+    std::fs::copy(&files[1], &twin).unwrap();
+    let companies: Vec<_> = recent::switch_list(Some(data.path()), Vec::new())
+        .into_iter()
+        .filter(|c| c.name == "Second Test Traders")
+        .collect();
+    assert_eq!(companies.len(), 2);
+    let folder = Some(data.path().to_path_buf());
+    let mut form = GroupFormScreen::create(data.path().to_path_buf(), folder, &companies);
+    form.set_start(&typed(from));
+    form.toggle();
+    form.move_by(1);
+    form.toggle();
+    let ctx = new_ctx();
+    let _ = frame(&mut form, &ctx, Vec::new());
+    let _ = frame(&mut form, &ctx, vec![Event::Text("Twins".to_owned())]);
+    assert_eq!(form.name(), "Twins");
+    let hold = ledgerly_app::shell::hold_file_jobs();
+    let _ = frame(&mut form, &ctx, vec![press(Key::S, Modifiers::COMMAND)]);
+    let _ = frame(&mut form, &ctx, Vec::new());
+    let _ = frame(&mut form, &ctx, Vec::new());
+    assert_eq!(form.refusal(), None, "the job has not answered");
+    drop(hold);
+    let start = Instant::now();
+    while form.refusal().is_none() {
+        assert!(start.elapsed() < Duration::from_secs(30), "no refusal");
+        std::thread::sleep(Duration::from_millis(5));
+        let _ = frame(&mut form, &ctx, Vec::new());
+    }
+    let said = form.refusal().unwrap();
+    assert!(said.contains("Second Test Traders"), "{said}");
+    let _ = frame(&mut form, &ctx, vec![Event::Text("X".to_owned())]);
+    assert_eq!(form.name(), "TwinsX");
+}
+
+#[test]
+fn the_picker_does_not_wait_for_the_disk() {
+    // derived: with every file job's answer held, the picker is drawn without the group, Ctrl+Shift+N
+    // and Ctrl+Enter leave it on screen, and each such frame asks for another at once (nothing else
+    // wakes the window when the job answers). Released, the group is listed and Ctrl+Enter gives
+    // the form with the group's name.
+    let data = tempfile::tempdir().unwrap();
+    let config = tempfile::tempdir().unwrap();
+    let (files, from) = members(data.path());
+    let (_group, _file) = saved_group(data.path(), &files, from);
+    let folder = Some(data.path().to_path_buf());
+    let ctx = new_ctx();
+    let mut picker =
+        StartScreen::new(config.path().to_path_buf(), Vec::new()).with_group_folder(folder);
+    let hold = ledgerly_app::shell::hold_file_jobs();
+    for _ in 0..3 {
+        assert!(wakes_again(&mut picker, &ctx, Vec::new()));
+    }
+    assert!(picker.busy());
+    assert_eq!(picker.group_names(), [] as [String; 0]);
+    let create = press(Key::N, Modifiers::COMMAND | Modifiers::SHIFT);
+    assert!(wakes_again(&mut picker, &ctx, vec![create]));
+    assert!(wakes_again(&mut picker, &ctx, Vec::new()));
+    drop(hold);
+    let _form = replaced(&mut picker, &ctx, "the form for a new group");
+    listed(&mut picker, &ctx);
+    assert_eq!(picker.group_names(), ["Test Group"]);
+    let alter = press(Key::Enter, Modifiers::COMMAND);
+    assert!(wakes_again(&mut picker, &ctx, vec![alter]));
+    let form = replaced(&mut picker, &ctx, "the form for the group");
+    assert_eq!(
+        form.title(&ledgerly_app::i18n::Tr::default()),
+        "Alter group company"
+    );
+}
+
+#[test]
+fn deleting_a_group_wakes_the_window_until_it_is_gone() {
+    // derived: Alt+D asks and Enter deletes on a file job. While its answer is held every frame asks
+    // for another, past the few egui draws after a key; released, the picker lists no group.
+    let data = tempfile::tempdir().unwrap();
+    let config = tempfile::tempdir().unwrap();
+    let (files, from) = members(data.path());
+    let (_group, file) = saved_group(data.path(), &files, from);
+    let ctx = new_ctx();
+    let mut picker = StartScreen::new(config.path().to_path_buf(), Vec::new())
+        .with_group_folder(Some(data.path().to_path_buf()));
+    listed(&mut picker, &ctx);
+    let _ = frame(&mut picker, &ctx, vec![press(Key::D, Modifiers::ALT)]);
+    let hold = ledgerly_app::shell::hold_file_jobs();
+    let _ = frame(&mut picker, &ctx, vec![press(Key::Enter, Modifiers::NONE)]);
+    for _ in 0..10 {
+        assert!(wakes_again(&mut picker, &ctx, Vec::new()));
+    }
+    drop(hold);
+    let _again = replaced(&mut picker, &ctx, "the picker again");
+    assert!(!file.exists());
+    assert!(files.iter().all(|f| f.is_file()), "the members are there");
+}
+
+/// One frame of `start` that leaves it on screen; whether it asked for the next frame at once.
+fn wakes_again(start: &mut StartScreen, ctx: &Context, events: Vec<Event>) -> bool {
+    let mut app = AppCtx::default();
+    let input = RawInput {
+        events,
+        ..RawInput::default()
+    };
+    let mut action = ScreenAction::Stay;
+    let out = ctx.run_ui(input, |ui| {
+        action = start.ui(ui, &mut app);
+    });
+    assert!(matches!(action, ScreenAction::Stay), "the picker stays");
+    let delay = out
+        .viewport_output
+        .get(&egui::ViewportId::ROOT)
+        .map_or(Duration::MAX, |v| v.repaint_delay);
+    out.drop_without_applying_deltas();
+    delay.is_zero()
 }

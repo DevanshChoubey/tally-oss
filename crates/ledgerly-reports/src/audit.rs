@@ -402,6 +402,7 @@ fn master_kind(s: &MasterSnapshot) -> &'static str {
         MasterSnapshot::LedgerCurrency(_) => "ledger currency",
         MasterSnapshot::OpeningBills(_) => "opening bills",
         MasterSnapshot::VoucherClasses(_) => "voucher classes",
+        MasterSnapshot::CreditTerms(_) => "credit terms",
     }
 }
 
@@ -430,6 +431,10 @@ fn master_key(s: &MasterSnapshot) -> (ObjectKey, String) {
         MasterSnapshot::VoucherClasses(x) => (
             ObjectKey::VoucherType(x.voucher_type),
             format!("voucher type id {}", x.voucher_type.0),
+        ),
+        MasterSnapshot::CreditTerms(x) => (
+            ObjectKey::Ledger(x.ledger),
+            format!("ledger id {}", x.ledger.0),
         ),
     };
     (key, format!("{} '{name}'", master_kind(s)))

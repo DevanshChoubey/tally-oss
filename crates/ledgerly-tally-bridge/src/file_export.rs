@@ -286,6 +286,15 @@ fn voucher_details_lost(v: &Voucher) -> Vec<&'static str> {
     if !v.rare.forex.is_empty() {
         lost.push("amounts in a foreign currency (the base amounts are on the ledger lines)");
     }
+    if v.rare.customer_debit_note {
+        lost.push("that the debit note was raised on a customer");
+    }
+    if v.rare.ecommerce.is_some() {
+        lost.push("the e-commerce operator of the sale");
+    }
+    if v.rare.delivery_purpose.is_some() {
+        lost.push("what the goods of the delivery note move for");
+    }
     lost
 }
 

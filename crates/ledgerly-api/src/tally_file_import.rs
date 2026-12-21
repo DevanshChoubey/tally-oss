@@ -628,7 +628,16 @@ impl Api {
             applied.push(counted);
         }
         let actor = self.actor().clone();
-        self.commit_as(&events, &actor)?;
+        let reason = match self.credit_gate(&events, &actor) {
+            Ok(reason) => reason,
+            Err(e @ ApiError::CreditLimit(_)) => {
+                summary.exception(object.to_owned(), e.to_string());
+                return Ok(false);
+            }
+            Err(e) => return Err(e),
+        };
+        self.commit_as_with(&events, &actor, reason)?;
+        self.note_credit(object, summary);
         summary.warnings.extend(
             gst_warnings
                 .into_iter()
@@ -656,6 +665,7 @@ impl Api {
     ) -> Result<bool, ApiError> {
         match self.execute(command) {
             Ok(Outcome::Value(_)) => {
+                self.note_credit(&object, summary);
                 let counter = match applied {
                     Applied::Created => &mut summary.created,
                     Applied::Altered => &mut summary.altered,
@@ -668,12 +678,21 @@ impl Api {
                 summary.exception(object, format!("not supported: {}: {}", u.what, u.reason));
                 Ok(false)
             }
-            Err(ApiError::Engine(e)) => {
+            Err(e @ (ApiError::Engine(_) | ApiError::CreditLimit(_))) => {
                 summary.exception(object, e.to_string());
                 Ok(false)
             }
             Err(other) => Err(other),
         }
+    }
+
+    /// Lists what importing `object` did to its party's credit limit.
+    fn note_credit(&mut self, object: &str, summary: &mut FileImportSummary) {
+        summary.warnings.extend(
+            self.take_credit_notes()
+                .into_iter()
+                .map(|note| ImportNote::new(object.to_owned(), note)),
+        );
     }
 }
 
@@ -769,6 +788,11 @@ fn voucher_steps(
             // Nor is the e-commerce operator of a sale (round s99): the one saved is kept.
             if voucher.rare.ecommerce.is_none() && existing.rare.ecommerce.is_some() {
                 voucher.rare.ecommerce = existing.rare.ecommerce;
+            }
+            // Nor is it said that a debit note was raised on a customer (round s105): kept while
+            // the voucher is still of the type it was stated on.
+            if existing.rare.customer_debit_note && voucher.type_id == existing.type_id {
+                voucher.rare.customer_debit_note = true;
             }
             (Staged::AlterVoucher(voucher), Applied::Altered)
         }

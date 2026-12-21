@@ -272,3 +272,32 @@ fn dates_that_are_not_a_period_stay_in_the_field_and_esc_keeps_the_period() {
     assert!(!screen.period_editor_open());
     assert_eq!(screen.period(), before);
 }
+
+#[test]
+fn tab_goes_from_one_date_to_the_other_and_back() {
+    // derived: the field opens on From; Tab goes to To, where 30-06-2026 is typed, and a second Tab
+    // back to From, where 01-05-2026 is typed. Both fields start empty, so Enter gives the period 1
+    // May to 30 June 2026 only if each date went into its own field.
+    let data = tempfile::tempdir().unwrap();
+    let files = members(data.path());
+    let file = saved_group(data.path(), &files, date!(2026 - 04 - 01));
+    let ctx = new_ctx();
+    let mut screen = GroupReportScreen::new(file, data.path().to_path_buf(), None);
+    settled(&mut screen, &ctx);
+    let tab = || vec![press(Key::Tab, Modifiers::NONE)];
+    let typed = |text: &str| vec![Event::Text(text.to_owned())];
+    frame(&mut screen, &ctx, vec![press(Key::F2, Modifiers::ALT)]);
+    screen.set_period_text("", "");
+    frame(&mut screen, &ctx, Vec::new());
+    frame(&mut screen, &ctx, tab());
+    frame(&mut screen, &ctx, typed("30-06-2026"));
+    frame(&mut screen, &ctx, tab());
+    frame(&mut screen, &ctx, typed("01-05-2026"));
+    frame(&mut screen, &ctx, vec![press(Key::Enter, Modifiers::NONE)]);
+    assert_eq!(screen.period_error(), None);
+    assert_eq!(
+        screen.period(),
+        Some((date!(2026 - 05 - 01), date!(2026 - 06 - 30))),
+        "the first Tab went to To and the second back to From"
+    );
+}
