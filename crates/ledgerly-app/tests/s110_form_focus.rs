@@ -172,9 +172,13 @@ fn a_refused_save_leaves_the_keyboard_in_the_field() {
         // No group chosen: the save is refused and the band appears over the form.
         let update = ctrl_a(&ctx, &mut body);
         assert_eq!(focused_label(&update), "Name");
-        typed(&ctx, " Traders", &mut body);
     }
     assert!(s.error_text().is_some(), "the save was refused");
+    typed(&ctx, " Traders", &mut |ui: &mut Ui| {
+        let _ = s.ui(ui, &mut app);
+    });
+    // The error was about the form as it was: it goes, and the band with it.
+    assert_eq!(s.error_text(), None);
     let Some(MasterDraft::Ledger(d)) = s.draft() else {
         panic!("no ledger form");
     };

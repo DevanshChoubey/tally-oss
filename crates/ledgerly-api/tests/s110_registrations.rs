@@ -44,6 +44,10 @@ fn october() -> Period {
     Period::new(date!(2026 - 10 - 01), date!(2026 - 10 - 31)).unwrap()
 }
 
+fn november() -> Period {
+    Period::new(date!(2026 - 11 - 01), date!(2026 - 11 - 30)).unwrap()
+}
+
 /// A sale of `paise` to the Karnataka buyer, delivered in Karnataka, under `own`.
 fn sale(id: u64, own: Option<Gstin>, paise: i64) -> Voucher {
     let mut v = Voucher {
@@ -120,8 +124,11 @@ fn vouchers_from_before_the_second_gstin_are_named_until_their_gstin_is_recorded
 
     // The figures of the first GSTIN are what they were before there was a second.
     assert_eq!(ok(api.gstr3b(&ka(), october())), alone);
-    let other = ok(api.gstr3b(&mh(), october()));
-    assert_eq!(other.outward_taxable_value, Paise::ZERO);
+    // The second took effect on 1 November: it has no return for October, not a return of nil.
+    let reason = refusal(api.gstr3b(&mh(), october()));
+    assert!(reason.contains("effective from 2026-11-01"), "{reason}");
+    let november = ok(api.gstr3b(&mh(), november()));
+    assert_eq!(november.outward_taxable_value, Paise::ZERO);
 }
 
 #[test]

@@ -22,7 +22,7 @@ use std::time::{Duration, Instant};
 
 use egui::epaint::Shape;
 use egui::{Event, Key, Modifiers, RawInput};
-use ledgerly_api::{Api, LedgerClosing};
+use ledgerly_api::{Api, Command, LedgerClosing};
 use ledgerly_app::i18n::Tr;
 use ledgerly_app::screens::item_invoice::ItemInvoiceScreen;
 use ledgerly_app::screens::report_view::VoucherViewScreen;
@@ -265,6 +265,13 @@ fn ctrl_l_does_nothing_on_the_view_of_a_regular_voucher() {
 #[test]
 fn a_payment_can_be_post_dated_and_a_journal_cannot() {
     let mut desk = Desk::new("payment");
+    // The sample's books are locked to 31 October, and the payment is of 18 October.
+    let _unlocked = desk.ask(|api| {
+        api.execute(Command::LockPeriod(date!(2026 - 04 - 01)))
+            .unwrap()
+            .value()
+            .unwrap()
+    });
     let id = desk.voucher("PY/0302");
     let mut screen = desk.altering(id);
     let _shown = desk.frame(&mut screen, None);
