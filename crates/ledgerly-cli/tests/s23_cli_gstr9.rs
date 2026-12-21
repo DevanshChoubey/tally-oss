@@ -257,7 +257,7 @@ fn a_year_with_the_operator_question_answered_exits_0() {
     let gstin = Gstin::parse(GSTIN).unwrap();
     assert!(matches!(
         api.set_pays_as_operator(&gstin, Some(false)),
-        Ok(Outcome::Value(_))
+        Ok(Outcome::Value(()))
     ));
     drop(api);
     let out = run(&dir, "2026-11-21");
