@@ -77,10 +77,10 @@ fn built(
     books: &Books,
     editing: Option<u64>,
 ) -> Result<StockItem, MasterError> {
-    match draft.build(books, editing)? {
-        MasterSnapshot::StockItem(i) => Ok(i),
-        other => panic!("not a stock item: {other:?}"),
-    }
+    let MasterSnapshot::StockItem(item) = draft.build(books, editing)? else {
+        panic!("not a stock item");
+    };
+    Ok(item)
 }
 
 /// The books once `item` is created, and its id.
@@ -394,6 +394,10 @@ fn alt_c_on_an_invoice_line_makes_an_item_with_its_gst_rate() {
     for _ in 0..10 {
         if focused(&tree).0.starts_with("Item") {
             break;
+        }
+        // The party's state is not asked of the books: the place of supply is typed.
+        if focused(&tree) == ("Place of supply".to_owned(), String::new()) {
+            typed(&ctx, &mut shell, "27");
         }
         tree = enter(&ctx, &mut shell);
     }

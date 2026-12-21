@@ -4,8 +4,11 @@
 //! An item's GST details are dated, and a voucher takes the entry in force at its time of supply
 //! (`ledgerly_gst::classify`). So a changed rate is a new row with its own date, never a new
 //! figure in an old row: the entries already saved are shown but not edited, unless the user turns
-//! on "Correct a past entry" to put a mistake right. No date is assumed for a row, as in the
-//! spreadsheet import of items.
+//! on "Correct a past entry" to put a mistake right. That is how the accounting product keeps
+//! them: details changed on the item with their effective date make "a new entry" in "GST Rate &
+//! Related Details (History)", and an exempted item's rate is left empty
+//! (<https://help.tallysolutions.com/set-up-stock-items-for-gst/>, last updated 2026-11-18, read
+//! 2026-12-21). No date is assumed for a row, as in the spreadsheet import of items.
 
 use egui::{FontId, RichText, Ui, vec2};
 use ledgerly_core::FinancialYear;
