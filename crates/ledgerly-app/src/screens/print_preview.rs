@@ -8,10 +8,12 @@
 //! and the Save as PDF and Close buttons. Every report and invoice that prints uses it.
 
 use egui::{
-    Color32, CursorIcon, FontId, Key, Layout, Modifiers, Rect, Role, ScrollArea, Sense, Stroke,
+    Color32, CursorIcon, FontId, Id, Key, Layout, Modifiers, Rect, Role, ScrollArea, Sense, Stroke,
     StrokeKind, Ui, pos2, vec2,
 };
-use ledgerly_api::{PageItem, PageLayout, PageSelection, Paper, PrintSetup, PrintedDocument};
+use ledgerly_api::{
+    CopyLabel, Logo, PageItem, PageLayout, PageSelection, Paper, PrintSetup, PrintedDocument,
+};
 
 use crate::theme::{RADIUS_XS, TEXT_BODY, TEXT_H2, TEXT_META};
 use crate::ui::button::{ButtonKind, button, button_icon};
@@ -79,6 +81,9 @@ pub struct PrintForm {
     /// "Show base & foreign currency for total": `None` when the document has no amount in a
     /// foreign currency, so the switch is not shown; else whether it is on (off at first).
     pub base_and_foreign_total: Option<bool>,
+    /// The copies the document can be marked as, each with whether it prints (round s110); empty
+    /// for a document with no marked copies, so no switch is shown.
+    pub copy_labels: Vec<(CopyLabel, bool)>,
     /// The printers the system offers (round s49).
     pub printers: PrinterState,
     /// The printer chosen in the card: the default at first.
@@ -93,6 +98,7 @@ impl Default for PrintForm {
             first_page: "1".to_owned(),
             pages: String::new(),
             base_and_foreign_total: None,
+            copy_labels: Vec::new(),
             printers: PrinterState::Asking,
             printer: None,
         }
@@ -124,6 +130,10 @@ impl PrintForm {
             pages,
             first_page_number,
             base_and_foreign_total: self.base_and_foreign_total.unwrap_or(false),
+            copy_labels: (!self.copy_labels.is_empty()).then(|| {
+                let on = self.copy_labels.iter().filter(|(_, on)| *on);
+                on.map(|(label, _)| *label).collect()
+            }),
         };
         setup.check().map_err(|e| e.to_string())?;
         Ok(setup)
@@ -213,7 +223,10 @@ pub fn show(
             vec2(SIDE_WIDTH, room.y),
             Layout::top_down(egui::Align::Min),
             |ui| {
-                let side = draw_side(ui, doc, form, error);
+                let side = ScrollArea::vertical()
+                    .id_salt("print-preview-card")
+                    .show(ui, |ui| draw_side(ui, doc, form, error))
+                    .inner;
                 if side != PreviewAction::None {
                     action = side;
                 }
@@ -287,6 +300,16 @@ fn draw_page(ui: &mut Ui, page: &PageLayout, width: f32, number: usize, total: u
         StrokeKind::Inside,
     );
     let at = |x: i32, y: i32| pos2(rect.min.x + pt(x) * scale, rect.min.y + pt(y) * scale);
+    for image in &page.images {
+        let area = Rect::from_min_max(
+            at(image.x, image.y),
+            at(
+                image.x.saturating_add(image.w),
+                image.y.saturating_add(image.h),
+            ),
+        );
+        draw_logo(&painter, &image.logo, area);
+    }
     for item in &page.items {
         match item {
             PageItem::Text {
@@ -335,6 +358,50 @@ fn draw_page(ui: &mut Ui, page: &PageLayout, width: f32, number: usize, total: u
             }
         }
     }
+}
+
+/// Draws `logo` over `area`. Its texture is made once and kept while the same logo is drawn.
+pub(crate) fn draw_logo(painter: &egui::Painter, logo: &Logo, area: Rect) {
+    let ctx = painter.ctx();
+    let key = Id::unique("company-logo-texture");
+    let kept = ctx.data(|d| d.get_temp::<(Logo, egui::TextureHandle)>(key));
+    let texture = match kept {
+        Some((of, texture)) if of == *logo => texture,
+        Some(_) | None => {
+            let pixels = |v: u32| usize::try_from(v).unwrap_or(0);
+            let size = [pixels(logo.width()), pixels(logo.height())];
+            let image = egui::ColorImage::from_rgb(size, logo.rgb());
+            let made = ctx.load_texture("company-logo", image, egui::TextureOptions::LINEAR);
+            ctx.data_mut(|d| d.insert_temp(key, (logo.clone(), made.clone())));
+            made
+        }
+    };
+    let whole = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
+    painter.image(texture.id(), area, whole, Color32::WHITE);
+}
+
+/// A switch row of the card: the switch, then its words.
+fn switch_row(ui: &mut Ui, on: &mut bool, label: &str) {
+    let ink = tokens(ui).text;
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 10.0;
+        if crate::ui::switch::switch(ui, *on, Sense::click(), label).clicked() {
+            *on = !*on;
+        }
+        ui.add(egui::Label::new(para_text(label, TEXT_BODY, ink)).wrap());
+    });
+}
+
+/// The name of a copy in the card, "Original for recipient".
+fn copy_name(label: CopyLabel) -> String {
+    crate::i18n::t(match label {
+        CopyLabel::OriginalForRecipient => "print.copy.recipient",
+        CopyLabel::DuplicateForTransporter => "print.copy.transporter",
+        CopyLabel::TriplicateForSupplier => "print.copy.supplier_third",
+        CopyLabel::DuplicateForSupplier => "print.copy.supplier_second",
+        CopyLabel::OriginalForConsignee => "print.copy.consignee",
+        CopyLabel::TriplicateForConsigner => "print.copy.consigner",
+    })
 }
 
 /// A captioned single-line field of the card; `bad` marks it and says why underneath.
@@ -409,13 +476,20 @@ fn draw_settings(ui: &mut Ui, form: &mut PrintForm, error: Option<&str>) {
         // The mock's `sales-invoice.print-forex`: a switch, then its words.
         ui.add_space(6.0);
         let label = crate::i18n::lit("Show base & foreign currency for total");
-        ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 10.0;
-            if crate::ui::switch::switch(ui, *on, Sense::click(), &label).clicked() {
-                *on = !*on;
-            }
-            ui.add(egui::Label::new(para_text(&label, TEXT_BODY, t.text)).wrap());
-        });
+        switch_row(ui, on, &label);
+    }
+    if !form.copy_labels.is_empty() {
+        // The mock's `sales-invoice.print-copies`: a switch for each copy the rule marks.
+        ui.add_space(6.0);
+        ui.label(para_text(
+            &crate::i18n::t("print.copy.title"),
+            TEXT_META,
+            t.text_2,
+        ));
+        for (label, on) in &mut form.copy_labels {
+            ui.add_space(4.0);
+            switch_row(ui, on, &copy_name(*label));
+        }
     }
     ui.add_space(8.0);
 }

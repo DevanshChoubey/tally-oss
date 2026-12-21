@@ -167,6 +167,7 @@ all options.
 | `ledgerly verify <file>` | Checks the audit chain and checkpoints of a company file. |
 | `ledgerly rebuild-check <file>` | Replays the event log and compares the result with the stored projection tables. |
 | `ledgerly export gstr1 <file> --gstin <GSTIN> --from <YYYY-MM-DD> --to <YYYY-MM-DD> [--out <file>]` | Writes GSTR-1 for one period as JSON, to standard output or to `--out`. |
+| `ledgerly export gstr3b <file> --gstin <GSTIN> --from <YYYY-MM-DD> --to <YYYY-MM-DD> [--out <file>]` | After 1.0.0. Writes the GSTR-3B working for one period as tab-separated text. Not a filing format. Exits `3` when a part of it is not worked out: the rest is written and each such part is named on standard error. |
 | `ledgerly import-tally <file> --company "<name>" [--host <host>] [--port <port>]` | Imports a company from a running Tally's HTTP XML port (default `127.0.0.1:9000`) into a company file. |
 | `ledgerly backup <file> [--to <folder>] [--if-due] [--list]` | After 1.0.0. Writes a checked backup of a company file into its backup folder (or `--to`); `--if-due` backs up only when the stored schedule is due, and rotates scheduled backups; `--list` lists the backups. |
 | `ledgerly restore <backup> <target>` | After 1.0.0. Restores a backup to a new file after checking its audit chain. It never replaces an existing file; a broken chain exits with `1`. |
@@ -181,6 +182,7 @@ Exit codes:
 - `1`: a check failed, for example a broken audit chain or projections that differ from the rebuild.
 - `2`: the command could not run, for example bad arguments, a missing file, or input this build does
   not compute yet.
+- `3`: `export gstr3b` or `export cmp08` wrote the working, but at least one part of it is not worked out.
 
 `verify`, `rebuild-check`, `check-file` and `export` need an existing company file. None of them creates one.
 

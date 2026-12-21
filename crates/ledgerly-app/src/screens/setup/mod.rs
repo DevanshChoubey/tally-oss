@@ -13,6 +13,7 @@
 
 pub mod details;
 pub mod form;
+pub mod printing;
 
 #[cfg(test)]
 mod s14_tests;
@@ -953,7 +954,7 @@ impl SetupScreen {
                     let name = crate::ui::a11y::text_edit(
                         ui,
                         &crate::i18n::t("setup.field.name"),
-                        input(&mut self.name).id_salt("setup-name").desired_width(w),
+                        input(&mut self.name).desired_width(w),
                     );
                     line(ui, &name);
                     if std::mem::take(&mut self.focus_name) {

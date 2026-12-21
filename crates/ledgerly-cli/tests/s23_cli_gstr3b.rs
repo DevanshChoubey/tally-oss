@@ -30,6 +30,9 @@ fn the_sample_novembers_working_is_written_with_every_table() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("sample.ledgerly");
     drop(ledgerly_sample::create(&path, Clock::Fixed(OffsetDateTime::UNIX_EPOCH)).unwrap());
+    // Round s110: exit code 3, as the sample records no filing frequency, so 4(B)(2) (Rule 37)
+    // cannot be placed in a return and 4(C) is before it. The rest is written, and the part is
+    // named on standard error. This test expected 0, which told a script the working was whole.
     let out = Command::new(env!("CARGO_BIN_EXE_ledgerly"))
         .args([
             "export",
@@ -46,10 +49,12 @@ fn the_sample_novembers_working_is_written_with_every_table() {
         .unwrap();
     assert_eq!(
         out.status.code(),
-        Some(0),
+        Some(3),
         "{}",
         String::from_utf8_lossy(&out.stderr)
     );
+    let named = String::from_utf8_lossy(&out.stderr).into_owned();
+    assert!(named.contains("4(B)(2) is not given"), "{named}");
     let text = String::from_utf8(out.stdout).unwrap();
     for expected in [
         "3.1(a)\tintegrated tax\t20370.00",
@@ -81,6 +86,44 @@ fn the_sample_novembers_working_is_written_with_every_table() {
     // 3.2 has no row: the sample's only unregistered buyer is in Pune, intra-State.
     assert!(!text.lines().any(|l| l.starts_with("3.2")), "{text}");
     assert!(!text.contains("not worked out"), "{text}");
+}
+
+#[test]
+fn a_working_with_every_part_exits_0() {
+    // provenance: derived. The sample as a monthly filer: every bill of November 2026 is inside
+    // its 180 days (the first, of 28 September 2026, runs to 27 March 2027), so 4(B)(2) is nil
+    // and nothing is left out. The s.50 interest line stands in every working and is no missing
+    // part of this month.
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("sample.ledgerly");
+    let mut api = ledgerly_sample::create(&path, Clock::Fixed(OffsetDateTime::UNIX_EPOCH)).unwrap();
+    api.set_gst_filing(ledgerly_api::GstFiling::Monthly)
+        .unwrap()
+        .value()
+        .unwrap();
+    drop(api);
+    let out = Command::new(env!("CARGO_BIN_EXE_ledgerly"))
+        .args([
+            "export",
+            "gstr3b",
+            path.to_str().unwrap(),
+            "--gstin",
+            "27ZZZZZ0000Z1ZQ",
+            "--from",
+            "2026-11-01",
+            "--to",
+            "2026-11-30",
+        ])
+        .output()
+        .unwrap();
+    let named = String::from_utf8_lossy(&out.stderr).into_owned();
+    assert_eq!(out.status.code(), Some(0), "{named}");
+    let text = String::from_utf8(out.stdout).unwrap();
+    assert!(
+        text.lines()
+            .any(|l| l == "4(C) after 4(B)(2)\tintegrated tax\t29520.00"),
+        "{text}"
+    );
 }
 
 #[test]

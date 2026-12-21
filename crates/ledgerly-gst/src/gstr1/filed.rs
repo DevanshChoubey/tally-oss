@@ -16,6 +16,7 @@ use super::{
 use crate::GstError;
 use crate::advance_book::{AdvanceRow, advance_tables};
 use crate::pack::RulePack;
+use crate::voucher_label::voucher_name;
 use ledgerly_model::Books;
 
 /// Taxable value and tax by head.
@@ -327,17 +328,6 @@ pub fn period_tables(
             .extend(rows.iter().map(|r| operator(row, r)));
     }
     Ok(Outcome::Value(tables))
-}
-
-/// A voucher by its number and date; never by its internal id when it has a number.
-pub(crate) fn voucher_name(books: &Books, id: VoucherId) -> String {
-    match books.vouchers.get(&id) {
-        Some(v) => match v.number.as_deref() {
-            Some(n) => format!("voucher {n} dated {}", v.date),
-            None => format!("a voucher dated {} with no number", v.date),
-        },
-        None => "a voucher no longer in the books".to_owned(),
-    }
 }
 
 fn advance(table: RowTable, r: &AdvanceRow) -> FiledRow {

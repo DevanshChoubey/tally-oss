@@ -537,9 +537,17 @@ impl AuditScreen {
         ui.horizontal(|ui| {
             if self.kind.uses_period() {
                 ui.label(crate::i18n::lit("From"));
-                ui.add(crate::ui::form::line(&mut self.from_text).desired_width(90.0));
+                ui.add(
+                    crate::ui::form::line(&mut self.from_text)
+                        .id_salt("audit-from")
+                        .desired_width(90.0),
+                );
                 ui.label("to");
-                ui.add(crate::ui::form::line(&mut self.to_text).desired_width(90.0));
+                ui.add(
+                    crate::ui::form::line(&mut self.to_text)
+                        .id_salt("audit-to")
+                        .desired_width(90.0),
+                );
             } else {
                 ui.label(crate::i18n::lit("Covers the whole log."));
             }
@@ -557,6 +565,7 @@ impl AuditScreen {
             ui.label(crate::i18n::lit("Find"));
             ui.add(
                 crate::ui::form::line(&mut self.filter)
+                    .id_salt("audit-find")
                     .hint_text(crate::i18n::lit("text in any column"))
                     .desired_width(180.0),
             );

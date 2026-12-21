@@ -29,15 +29,14 @@
 mod s23_fixture;
 
 use ledgerly_api::{Api, Command, ExportFormat};
-use ledgerly_core::{
-    Clock, Decimal, Outcome, Paise, Period, Qty, Rate, SignedAmount, StockItemId, VoucherId,
-};
+use ledgerly_core::{Clock, Outcome, Paise, Period, SignedAmount, StockItemId, VoucherId};
 use ledgerly_model::{
-    BaseVoucherKind, OpeningStock, Scenario, StockItem, ValuationMethod, Voucher, VoucherMode,
+    BaseVoucherKind, InventoryLine, JournalSide, LineRefs, Scenario, StockItem, ValuationMethod,
+    Voucher, VoucherMode,
 };
 use ledgerly_reports::{Cell, ColumnSpec, Detail, Report, ReportFilter, ReportKind, ReportParams};
 use s23_fixture::{
-    KA_BUYER, MAIN, PURCHASE, SALES, SUPPLIER, company_file, invoice, items, ok, save_note, widget,
+    KA_BUYER, PURCHASE, SALES, SUPPLIER, company_file, invoice, items, ok, save_note, widget,
 };
 use time::Date;
 use time::OffsetDateTime;
@@ -109,20 +108,38 @@ fn books(own: ValuationMethod) -> (tempfile::TempDir, Api) {
     (dir, api)
 }
 
-/// Adds Gadget: 5 in stock from its opening balance at 40.00 and no purchase, so last purchase
-/// cost cannot value it (it never takes a rate from an opening stock) and the other two give
-/// 5 x 40.00 = 200.00.
+/// Adds Gadget, 5 of them from a stock journal that produces them for 200.00 on 1 August 2026. No
+/// page says whether production sets the last purchase cost, so that method refuses the item
+/// (round s25); average cost and FIFO take it in at its amount, 200.00. (Until round s110 Gadget had
+/// opening stock alone, which last purchase cost now values.)
 fn add_gadget(api: &mut Api) {
     ok(api.execute(Command::CreateStockItem(StockItem {
         id: StockItemId(2),
         name: "Gadget".to_owned(),
-        opening: vec![OpeningStock {
-            godown: MAIN,
-            batch: None,
-            qty: Qty(Decimal::from(5)),
-            rate: Rate(Decimal::from(40)),
-        }],
         ..widget()
+    })));
+    let line = InventoryLine {
+        item: StockItemId(2),
+        ledger: None,
+        refs: LineRefs {
+            side: Some(JournalSide::Destination),
+            ..LineRefs::default()
+        },
+        ..items(5, 20_000, PURCHASE).remove(0)
+    };
+    ok(api.execute(Command::PostVoucher(Voucher {
+        id: VoucherId(9),
+        number: Some("SJ/0001".into()),
+        date: date!(2026 - 08 - 01),
+        party: None,
+        inventory_lines: vec![line].into(),
+        ..invoice(
+            BaseVoucherKind::StockJournal,
+            VoucherMode::ItemInvoice,
+            SUPPLIER,
+            None,
+            Vec::new(),
+        )
     })));
 }
 

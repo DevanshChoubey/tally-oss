@@ -108,3 +108,44 @@ fn save_changes_the_company_or_says_why_not() {
     s.save(&app);
     said(&mut s, &mut app, "stock items");
 }
+
+/// Round s110: what a voucher that takes stock below zero does is chosen here. The sample never
+/// chose, so it asks (<https://help.tallysolutions.com/f12-configurations-in-txns/>, read
+/// 2026-12-21: the warning, after which the user may proceed).
+#[test]
+fn the_choice_about_stock_below_zero_is_saved_with_the_details() {
+    use ledgerly_model::NegativeStockPolicy;
+    let path = file("stock_policy");
+    let api = ledgerly_sample::create(&path, CLOCK).unwrap();
+    let books = api.books().unwrap().value().unwrap().clone();
+    let mut app = AppCtx {
+        books: Some(books),
+        api: Some(ApiWorker::spawn(api).unwrap()),
+        ..AppCtx::default()
+    };
+    let ctx = egui::Context::default();
+    let mut s = CompanyDetailsScreen::default();
+    let start = Instant::now();
+    let until = |s: &mut CompanyDetailsScreen,
+                 app: &mut AppCtx,
+                 done: fn(&CompanyDetailsScreen) -> bool| {
+        while !done(s) {
+            ctx.run_ui(RawInput::default(), |ui| {
+                let _stay: ScreenAction = s.ui(ui, app);
+            })
+            .drop_without_applying_deltas();
+            assert!(start.elapsed() < Duration::from_secs(30), "no answer");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    };
+    until(&mut s, &mut app, |s| s.stock_policy().is_some());
+    assert_eq!(s.stock_policy(), Some(NegativeStockPolicy::Warn));
+    s.choose_stock_policy(NegativeStockPolicy::Block);
+    s.save(&app);
+    until(&mut s, &mut app, |s| {
+        s.notice().is_some_and(|n| n.contains("saved"))
+    });
+    drop(app);
+    let again = ledgerly_api::Api::open(&path).unwrap();
+    assert_eq!(again.stock_policy().unwrap(), NegativeStockPolicy::Block);
+}

@@ -34,6 +34,7 @@ use crate::screens::number_box::NumberBox;
 use crate::screens::stock_alter::{self, StockAlteration};
 use crate::screens::voucher_entry::{OpenError, format_entry_date, parse_entry_date};
 use crate::screens::wire::{Done, Latest};
+use crate::shell::stand::Saving;
 use crate::shell::submit::{self, CommandReply};
 use crate::worker::Ticket;
 use crate::{AppCtx, Screen, ScreenAction};
@@ -1034,10 +1035,10 @@ impl StockJournalScreen {
                 .map(ledgerly_api::Command::CreateBatch)
                 .collect();
             self.posting = Some(if self.alteration.is_some() {
-                submit::send_alteration_with(worker, batches, v)
+                submit::send_alteration_from(worker, batches, v, self.extras.gate.stand())
             } else {
                 let shown = self.extras.number_shown(&v);
-                submit::send_shown_voucher(worker, batches, v, shown)
+                submit::send_voucher_from(worker, batches, v, shown, self.extras.gate.stand())
             });
             ui.ctx().request_repaint();
         }
@@ -1049,17 +1050,27 @@ impl StockJournalScreen {
                 .into_iter()
                 .map(ledgerly_api::Command::CreateBatch)
                 .collect();
+            let saving = Saving::new(self.extras.gate.stand());
             self.posting = Some(crate::shell::credit_question::run_asking(
                 worker,
-                move |api| alter::save_worked(api, &stored, &inputs, &mut batches),
+                move |api| alter::save_worked(api, &stored, &inputs, &mut batches, &saving),
             ));
             ui.ctx().request_repaint();
         }
         if let Some(inputs) = self.mfg_outbox.take() {
             let narration = self.draft.narration.trim().to_owned();
+            // The work-out on screen is what is posted, or nothing is.
+            let shown =
+                self.mfg
+                    .as_ref()
+                    .and_then(|m| match m.worked_for(Some(&inputs)) {
+                        Some(Worked::Made(made)) => Some(made.voucher.clone()),
+                        Some(Worked::Waiting | Worked::Unsupported(_) | Worked::Failed(_))
+                        | None => None,
+                    });
             self.posting = Some(crate::shell::credit_question::run_asking(
                 worker,
-                move |api| manufacture::save(api, &inputs, narration.clone()),
+                move |api| manufacture::save(api, &inputs, narration.clone(), shown.as_ref()),
             ));
             ui.ctx().request_repaint();
         }
@@ -1189,6 +1200,7 @@ impl Screen for StockJournalScreen {
         }
         let settled = on_top || (!self.focus_pending && self.keyboard_on == Some(self.focus));
         self.type_ahead.begin(ui.ctx(), settled);
+        let _changed = self.extras.follow_books(ctx);
         if self.create_ui(ui, ctx) {
             return ScreenAction::Stay;
         }

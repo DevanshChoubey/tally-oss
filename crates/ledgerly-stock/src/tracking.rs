@@ -14,7 +14,11 @@
 //!
 //! - A tracking number is on the lines of a delivery note, a rejection in or a sales invoice (the
 //!   sales side), or of a receipt note, a rejection out or a purchase invoice (the purchase side).
-//!   One number belongs to one side and one party.
+//!   One number belongs to one party on its side. The two sides number apart (round s110): a
+//!   note's number is by default the note's own ("By default, the invoice number appears", the
+//!   receipt note page), and the first receipt note and the first delivery note are both number 1.
+//!   A rejection or an invoice under a number that only the other side has is refused: it names a
+//!   note of the wrong kind.
 //! - The notes and rejections move the stock. **An invoice line with a tracking number moves no
 //!   stock** (`InventoryLine::moves_stock`): its goods move with the note.
 //! - On the purchase side a bill against a receipt note may be at another rate only for an
@@ -118,8 +122,9 @@ fn kind_of(masters: &Masters, v: &Voucher) -> Result<BaseVoucherKind, StockError
             invalid(
                 "type_id",
                 format!(
-                    "voucher {:?} names voucher type {:?}, which does not exist",
-                    v.id, v.type_id
+                    "{} is of voucher type no. {}, which does not exist",
+                    label(v),
+                    v.type_id.0
                 ),
             )
         })
@@ -177,7 +182,8 @@ fn label(v: &Voucher) -> String {
 }
 
 /// Refuses a voucher whose tracking numbers do not fit the books: a tracking number on a kind
-/// that has none, an empty one, one of the other side or of another party, a line in another
+/// that has none, an empty one, one only the other side has (except on a note, which opens its
+/// own), one of another party, a line in another
 /// unit than its item's, and a receipt note or purchase line of a number and item at another
 /// rate than the lines already recorded, except a bill against an average cost item's note
 /// (`check_rate_difference`). `v` replaces the stored voucher with its id.
@@ -205,8 +211,13 @@ pub fn check_voucher(v: &Voucher, books: &Books) -> Result<(), StockError> {
             return Err(invalid(&field, "the tracking number is empty".to_owned()));
         }
         check_unit(&books.masters, line, &field)?;
-        for other in others.iter().filter(|o| o.number == number.as_str()) {
+        let under: Vec<&Tracked<'_>> = others.iter().filter(|o| o.number == *number).collect();
+        let on_this_side = role == Role::Note || under.iter().any(|o| o.side == side);
+        for other in under {
             if other.side != side {
+                if on_this_side {
+                    continue;
+                }
                 return Err(invalid(
                     &field,
                     format!(
@@ -303,10 +314,12 @@ fn side_name(side: TrackingSide) -> &'static str {
 }
 
 fn check_unit(masters: &Masters, line: &InventoryLine, field: &str) -> Result<(), StockError> {
-    let item = masters
-        .stock_items
-        .get(&line.item)
-        .ok_or_else(|| invalid(field, format!("stock item {:?} does not exist", line.item)))?;
+    let item = masters.stock_items.get(&line.item).ok_or_else(|| {
+        invalid(
+            field,
+            format!("stock item no. {} does not exist", line.item.0),
+        )
+    })?;
     if item.unit != line.unit {
         return Err(invalid(
             field,

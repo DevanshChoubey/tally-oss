@@ -475,6 +475,9 @@ impl VoucherEntryScreen {
     /// Asks the engine for the number the voucher will get and, for a single-entry voucher, the
     /// account's balance now and after it. The screen shows the answers and adds nothing to them.
     fn drive_extras(&mut self, ui: &Ui, ctx: &AppCtx) {
+        if self.extras.follow_books(ctx) {
+            self.forex_class.books_changed();
+        }
         if let Some(books) = ctx.books.as_ref() {
             let draft = match self.build_for_gate(&books.masters) {
                 Ok(ledgerly_core::Outcome::Value(v)) => Ok(v),

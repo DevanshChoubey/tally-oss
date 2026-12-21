@@ -109,6 +109,22 @@ pub fn headers(period: Period) -> Vec<ColumnHeader> {
         .collect()
 }
 
+/// The books with every stock item carrying `method`, for a column of the Stock Valuation Methods
+/// choice (round s101). The valuation code then runs unchanged, so stock journals, tracking
+/// numbers and returns follow the method too. The vouchers and stock movements are shared, not
+/// copied.
+#[must_use]
+pub fn books_valued_by(books: &Books, method: ValuationMethod) -> Books {
+    let mut masters = books.masters.clone();
+    for item in masters.stock_items.values_mut() {
+        item.valuation = method;
+    }
+    Books {
+        masters,
+        ..books.clone()
+    }
+}
+
 /// Whether the Stock Valuation Methods columns can be had for `books`: false for a company that
 /// enters its closing stock by hand or has no stock items, which [`profit_loss_by_method`] and
 /// [`balance_sheet_by_method`] refuse.
@@ -185,9 +201,20 @@ where
     if let Some(refused) = without_items_to_value(books) {
         return Ok(refused);
     }
-    let runs: Vec<SheetRun> = choices()
+    let valued: Vec<(Option<ValuationMethod>, Books)> = choices()
         .into_iter()
-        .map(|choice| (one.clone(), stock(choice, params.as_of)))
+        .map(|choice| {
+            let own = choice.map_or_else(|| books.clone(), |m| books_valued_by(books, m));
+            (choice, own)
+        })
+        .collect();
+    let runs: Vec<SheetRun<'_>> = valued
+        .iter()
+        .map(|(choice, own)| SheetRun {
+            books: own,
+            params: one.clone(),
+            closing: stock(*choice, params.as_of),
+        })
         .collect();
     merge_balance_sheets(books, params, &headers(params.period), &runs)
 }

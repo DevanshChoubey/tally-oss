@@ -334,3 +334,41 @@ fn a_gst_code_that_is_not_one_code_is_not_chosen() {
         assert_eq!((code, said.len()), (None, 2), "{said:?}");
     }
 }
+
+// derived: a sale of 1,000 with IGST 180 (18 per cent) taken in Cash. The voucher's own party GSTIN
+// names a registered buyer, so the import says that the return would show an unregistered one,
+// naming the voucher and the GSTIN. Without the tag, with a customer as the party, or on a
+// purchase there is nothing to say.
+#[test]
+fn a_cash_sale_that_names_a_registered_buyer_is_named() {
+    let masters = [
+        masters(),
+        ledger("Cash", "Cash-in-Hand", ""),
+        voucher_type("Sales"),
+    ]
+    .concat();
+    let gstin = "<PARTYGSTIN TYPE=\"String\">27RSTUV3456W1Z1</PARTYGSTIN>";
+    let said = |kind: &str, party: &str, tag: &str| {
+        let sign = if kind == "Sales" { -1 } else { 1 };
+        let other = if kind == "Sales" { "Sales" } else { "Purchase" };
+        let body = [
+            tag.to_owned(),
+            line(party, 1180 * sign),
+            line(other, -1000 * sign),
+            line("IGST", -180 * sign),
+        ]
+        .concat();
+        said_of(&import(&masters, &voucher(kind, "S1", party, &body)), "S1")
+    };
+    let named = said("Sales", "Cash", gstin);
+    assert_eq!(named.len(), 1, "{named:?}");
+    assert!(named[0].contains("27RSTUV3456W1Z1"), "{named:?}");
+    assert!(named[0].contains("'Cash'"), "{named:?}");
+    for (kind, party, tag) in [
+        ("Sales", "Cash", ""),
+        ("Sales", "Buyer", gstin),
+        ("Purchase", "Cash", gstin),
+    ] {
+        assert_eq!(said(kind, party, tag), Vec::<String>::new(), "{kind}");
+    }
+}

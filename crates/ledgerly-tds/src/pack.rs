@@ -39,7 +39,8 @@ pub struct TdsRule {
     pub rate_other: Rate,
     /// No deduction on one sum that does not exceed this (`None`: no single-sum limit).
     pub single_limit: Option<Paise>,
-    /// No deduction while the year's sums do not exceed this (`None`: no threshold).
+    /// No deduction while the year's sums do not exceed this (`None`: no threshold); the month's
+    /// sums for a nature [`TdsNature::limited_by_month`].
     pub aggregate_limit: Option<Paise>,
     /// The least rate when the deductee has not furnished a PAN (1961 s.206AA(1)(iii); 2025
     /// s.397(2)(b)(i)(C)).
@@ -101,6 +102,9 @@ pub struct BankInterest {
 pub enum WithinLimit {
     /// No deduction while the year's sums do not exceed this.
     Aggregate(Paise),
+    /// No deduction while the sums do not exceed this; above it another provision's own scheme
+    /// applies, which is not worked, and the working is refused with this reason.
+    RefusedAbove(Paise, &'static str),
     /// The Act's text does not settle the limit; the working is refused with this reason.
     Unsettled(&'static str),
 }
@@ -267,6 +271,18 @@ const C393_8II: &str = "Income-tax Act 2025 s.393(1) Table Sl. 8(ii): any person
      (s.402(6)); 0.1%; Note 1(b): on the sum exceeding fifty lakh rupees; s.397(2)(b)(i)(C): 5% \
      without PAN for Sl. 8(ii) (incometaxindia.gov.in/income-tax-act-2025, read 2026-11-30).";
 
+const C393_2II: &str = "Income-tax Act 2025 s.393(1) Table Sl. 2(ii): rent paid by a specified \
+     person, 2% for machinery, plant or equipment (D(a)) and 10% for land, a building, furniture \
+     or fittings (D(b)), on the entire amount where it exceeds Rs 50,000 for a month or part of a \
+     month; a voucher is taken as rent of the month of its date; s.397(2)(b)(i): 20% without PAN \
+     (Act as enacted, resource.cdn.icai.org/87647dtc-aps2139-inceome-tax-act-2025.pdf, and as \
+     amended by the Finance Act 2026, resource.cdn.icai.org/94601bos-aps5939-ch13.pdf, 13.22 and \
+     13.23, read 2026-12-21).";
+const RENT_WITHIN_LIMIT: &str = "An individual or HUF within the turnover limit deducts on rent of \
+     land or a building above Rs 50,000 a month under section 393(1) Table Sl. 2(i): once, on the \
+     last month's rent of the tax year or of the tenancy, for all its months. That is not worked \
+     out here; work this deduction out by hand.";
+
 /// The provision of interest other than interest on securities, Income-tax Act 1961.
 pub(crate) const S194A: &str = "194A";
 /// Interest by a bank, co-operative bank or post office to a senior citizen, 2025 Act.
@@ -307,7 +323,7 @@ pub fn tds_rules() -> Vec<TdsRule> {
     use Regime::{Act1961, Act2025};
     use TdsNature::{
         Commission, Contractor, DirectorRemuneration, Interest, Perquisite, ProfessionalFees,
-        PurchaseOfGoods, TechnicalFees, VirtualDigitalAsset,
+        PurchaseOfGoods, RentLandBuilding, RentMachinery, TechnicalFees, VirtualDigitalAsset,
     };
     let twenty = pct(20, 0);
     let rule = |nature,
@@ -817,6 +833,37 @@ pub fn tds_rules() -> Vec<TdsRule> {
                 None,
             )
         },
+        rule(
+            RentMachinery,
+            Act2025,
+            "393(1) Sl. 2(ii) D(a)",
+            C393_2II,
+            r2025,
+            None,
+            pct(2, 0),
+            pct(2, 0),
+            None,
+            Some(rupees(50_000)),
+            Some(RentLandBuilding),
+        ),
+        TdsRule {
+            payer: PayerRule::AnyPerson {
+                within_limit: WithinLimit::RefusedAbove(rupees(50_000), RENT_WITHIN_LIMIT),
+            },
+            ..rule(
+                RentLandBuilding,
+                Act2025,
+                "393(1) Sl. 2(ii) D(b)",
+                C393_2II,
+                r2025,
+                None,
+                pct(10, 0),
+                pct(10, 0),
+                None,
+                Some(rupees(50_000)),
+                Some(RentMachinery),
+            )
+        },
     ]
 }
 
@@ -830,7 +877,13 @@ pub fn tds_rule(nature: TdsNature, date: Date) -> Outcome<TdsRule> {
             Some(rule) => Outcome::Value(rule),
             None => Outcome::unsupported(
                 format!("TDS on {} on {date}", nature.label()),
-                "Ledgerly has no rule version for this nature on this date.",
+                if nature.limited_by_month() {
+                    "Rent is worked from 1-4-2026, under the Income-tax Act 2025. The text of \
+                     section 194-I of the 1961 Act was not read; work an earlier deduction out by \
+                     hand."
+                } else {
+                    "Ledgerly has no rule version for this nature on this date."
+                },
             ),
         }
     })

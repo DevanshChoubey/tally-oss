@@ -515,7 +515,8 @@ fn draw_form(ui: &mut Ui, tr: &Tr, form: &mut MarksForm, cmds: &mut Vec<Cmd>) {
                 ]) {
                     ui.label(para_text(&tr.t(key), TEXT_BODY, colour));
                     for text in row {
-                        let field = ui.add(crate::ui::form::line(text).desired_width(110.0));
+                        let id = crate::ui::form::field_id(ui.ctx(), form_id.with(key));
+                        let field = ui.add(crate::ui::form::line(text).id(id).desired_width(110.0));
                         crate::ui::form::register(
                             ui.ctx(),
                             form_id,
@@ -527,8 +528,7 @@ fn draw_form(ui: &mut Ui, tr: &Tr, form: &mut MarksForm, cmds: &mut Vec<Cmd>) {
                 }
             });
         ui.add_space(8.0);
-        let partly = ui.checkbox(&mut form.partly, tr.t("rule42.form.partly"));
-        crate::ui::form::register(ui.ctx(), form_id, partly.id, crate::ui::form::Stop::Switch);
+        crate::ui::form::check_box(ui, form_id, &tr.t("rule42.form.partly"), &mut form.partly);
         if form.bad {
             note(ui, NoteKind::Warn, &tr.t("rule42.form.bad"));
         }

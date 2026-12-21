@@ -43,11 +43,12 @@ fn chain_factor(
     }
     if depth >= MAX_DEPTH {
         return Err(unit_err(format!(
-            "compound units nest more than {MAX_DEPTH} levels deep or form a cycle at {unit:?}"
+            "compound units nest more than {MAX_DEPTH} levels deep or form a cycle at {}",
+            masters.unit_name(unit)
         )));
     }
     let Some(def) = masters.units.get(&unit) else {
-        return Err(unit_err(format!("unit {unit:?} does not exist")));
+        return Err(unit_err(format!("unit no. {} does not exist", unit.0)));
     };
     match &def.kind {
         UnitKind::Simple => Ok(None),
@@ -58,17 +59,20 @@ fn chain_factor(
         } => {
             if *factor <= Decimal::ZERO {
                 return Err(unit_err(format!(
-                    "compound unit {unit:?} has a factor of {factor}; it must be positive"
+                    "compound unit {} has a factor of {factor}; it must be positive",
+                    masters.unit_name(unit)
                 )));
             }
             if *first == target {
                 return Ok(Some(Decimal::ONE));
             }
             match chain_factor(*second, target, masters, depth.saturating_add(1))? {
-                Some(inner) => inner
-                    .checked_mul(*factor)
-                    .map(Some)
-                    .ok_or_else(|| unit_err(format!("overflow converting unit {unit:?}"))),
+                Some(inner) => inner.checked_mul(*factor).map(Some).ok_or_else(|| {
+                    unit_err(format!(
+                        "overflow converting unit {}",
+                        masters.unit_name(unit)
+                    ))
+                }),
                 None => Ok(None),
             }
         }
@@ -95,29 +99,39 @@ pub fn to_base_units(
     } else if let Some(alt) = item.alt_unit {
         if alt.base_per_alt <= Decimal::ZERO {
             return Err(unit_err(format!(
-                "alternate unit {:?} of item {:?} has {} base units per alternate unit; it must be positive",
-                alt.unit, item.id, alt.base_per_alt
+                "alternate unit {} of {} has {} base units per alternate unit; it must be positive",
+                masters.unit_name(alt.unit),
+                item.name,
+                alt.base_per_alt
             )));
         }
         match chain_factor(unit, alt.unit, masters, 0)? {
-            Some(f) => f
-                .checked_mul(alt.base_per_alt)
-                .ok_or_else(|| unit_err(format!("overflow converting unit {unit:?}")))?,
-            None => return Err(unrelated(unit, item)),
+            Some(f) => f.checked_mul(alt.base_per_alt).ok_or_else(|| {
+                unit_err(format!(
+                    "overflow converting unit {}",
+                    masters.unit_name(unit)
+                ))
+            })?,
+            None => return Err(unrelated(unit, item, masters)),
         }
     } else {
-        return Err(unrelated(unit, item));
+        return Err(unrelated(unit, item, masters));
     };
-    qty.0
-        .checked_mul(factor)
-        .map(Qty)
-        .ok_or_else(|| unit_err(format!("overflow converting {} of unit {unit:?}", qty.0)))
+    qty.0.checked_mul(factor).map(Qty).ok_or_else(|| {
+        unit_err(format!(
+            "overflow converting {} {}",
+            qty.0,
+            masters.unit_name(unit)
+        ))
+    })
 }
 
-fn unrelated(unit: UnitId, item: &StockItem) -> StockError {
+fn unrelated(unit: UnitId, item: &StockItem, masters: &Masters) -> StockError {
     unit_err(format!(
-        "unit {unit:?} is neither the base unit {:?}, the alternate unit, nor a compound of them for item {:?}",
-        item.unit, item.id
+        "unit {} is neither the base unit {}, the alternate unit, nor a compound of them for {}",
+        masters.unit_name(unit),
+        masters.unit_name(item.unit),
+        item.name
     ))
 }
 

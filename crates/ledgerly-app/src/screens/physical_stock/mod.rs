@@ -795,10 +795,10 @@ impl PhysicalStockScreen {
         };
         if let Some(v) = self.take_save_request() {
             self.posting = Some(if self.alteration.is_some() {
-                submit::send_alteration_with(worker, Vec::new(), v)
+                submit::send_alteration_from(worker, Vec::new(), v, self.extras.gate.stand())
             } else {
                 let shown = self.extras.number_shown(&v);
-                submit::send_shown_voucher(worker, Vec::new(), v, shown)
+                submit::send_voucher_from(worker, Vec::new(), v, shown, self.extras.gate.stand())
             });
             ui.ctx().request_repaint();
         }
@@ -872,6 +872,10 @@ impl Screen for PhysicalStockScreen {
         }
         let settled = on_top || (!self.focus_pending && self.keyboard_on == Some(self.focus));
         self.type_ahead.begin(ui.ctx(), settled);
+        if self.extras.follow_books(ctx) {
+            // The book quantities are asked for again.
+            (self.held, self.held_ticket) = (None, None);
+        }
         if self.create_ui(ui, ctx) {
             return ScreenAction::Stay;
         }

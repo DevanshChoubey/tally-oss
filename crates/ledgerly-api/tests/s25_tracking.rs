@@ -445,8 +445,8 @@ fn rejections_return_goods_against_the_notes() {
         Some("DN/1"),
     ))));
     // provenance: derived. Rejections In bring the 3 back: 100 - 10 + 3 = 93. Average cost
-    // (periodic): inwards 100 for 10,000.00 and 3 for 300.00 = 103 for 10,300.00, rate 100.00;
-    // 93 x 100.00 = 9,300.00. Inventory only: the trial balance is as it was. DN/1: 10 delivered,
+    // (periodic): inwards 100 for 10,000.00, rate 100.00 (the 3 back are a negative outward, round
+    // s110); 93 x 100.00 = 9,300.00. Inventory only: the trial balance is as it was. DN/1: 10 delivered,
     // 3 rejected, 7 pending billing.
     assert_eq!(closing(&api), (qty(93), dr(9_300)));
     assert_eq!(ok(api.report(&report(ReportKind::TrialBalance))), before);
@@ -470,7 +470,7 @@ fn rejections_return_goods_against_the_notes() {
         500,
         Some("RN/1"),
     ))));
-    // provenance: derived. 93 + 20 - 5 = 108. Inwards 123 for 12,300.00, rate 100.00: 10,800.00.
+    // provenance: derived. 93 + 20 - 5 = 108. Inwards 120 for 12,000.00 less 5 for 500.00, rate 100.00: 10,800.00.
     // RN/1: 20 received, 5 rejected out, 15 pending billing.
     assert_eq!(closing(&api), (qty(108), dr(10_800)));
     assert_eq!(
@@ -822,4 +822,51 @@ fn a_bill_difference_finer_than_a_paisa_is_refused() {
         Some("RN/1"),
     ));
     assert!(reason.contains("RN/1"), "{reason}");
+}
+
+/// Round s110: the two sides number their notes apart. Both help pages give a note its own number
+/// as the tracking number by default, and each voucher type starts at 1.
+#[test]
+fn a_receipt_note_and_a_delivery_note_may_have_the_same_number() {
+    let (_dir, mut api) = stocked();
+    let day = date!(2026 - 06 - 01);
+    for (id, base, n) in [
+        (2, BaseVoucherKind::ReceiptNote, 20),
+        (3, BaseVoucherKind::DeliveryNote, 10),
+    ] {
+        ok(api.execute(Command::PostVoucher(note(
+            id,
+            base,
+            day,
+            n,
+            n * 100,
+            Some("1"),
+        ))));
+    }
+    // provenance: derived. 20 received and 10 delivered, neither billed.
+    assert_eq!(
+        pending(&api, TrackingSide::Purchase),
+        [("1".to_owned(), SUPPLIER, Decimal::from(20))]
+    );
+    assert_eq!(
+        pending(&api, TrackingSide::Sales),
+        [("1".to_owned(), KA_BUYER, Decimal::from(10))]
+    );
+    // Each side's invoice takes its own: 20 billed leaves the purchase side with nothing.
+    let bought = date!(2026 - 06 - 02);
+    ok(bill(
+        &mut api,
+        4,
+        BaseVoucherKind::Purchase,
+        bought,
+        20,
+        2_000,
+        Some("1"),
+    ));
+    assert_eq!(pending(&api, TrackingSide::Purchase), []);
+    // Another customer still cannot take the number on the sales side.
+    let mut other = note(5, BaseVoucherKind::DeliveryNote, day, 1, 100, Some("1"));
+    other.party = Some(SUPPLIER);
+    let reason = refusal(api.execute(Command::PostVoucher(other)));
+    assert!(reason.contains("another party"), "{reason}");
 }

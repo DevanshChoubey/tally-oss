@@ -78,6 +78,8 @@ egui = "0.37"
 eframe = { version = "0.37", default-features = false, features = ["wgpu", "default_fonts", "wayland", "x11", "accesskit"] }
 egui_extras = "0.37"
 rfd = "0.18"
+# The keyboard library loader winit uses, to say what is missing before the window opens (Linux).
+xkbcommon-dl = { version = "0.4.2", features = ["x11"] }
 # Tests and benches
 insta = { version = "1.49", features = ["yaml", "json"] }
 proptest = "1.12"

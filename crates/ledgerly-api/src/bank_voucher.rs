@@ -216,7 +216,8 @@ impl Api {
             }
         }
         let planned = |api: &Api| api.plan_bank_vouchers(statement, &made);
-        match self.commit_planned(None, |_| Vec::new(), planned)? {
+        let worked: Vec<_> = made.iter().map(|one| one.voucher.clone()).collect();
+        match self.commit_planned(None, |_| Vec::new(), &worked, planned)? {
             Outcome::Unsupported(u) => Ok(Outcome::Unsupported(u)),
             Outcome::Value(Committed::Nothing) => Ok(Outcome::unsupported(
                 WHAT_MANY,

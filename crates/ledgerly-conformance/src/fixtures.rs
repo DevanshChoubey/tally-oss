@@ -1334,6 +1334,10 @@ fn line_moves(
             qty_out,
             value: alloc.amount,
             status: ledgerly_model::VoucherStatus::Regular,
+            customer_return: matches!(
+                kind,
+                BaseVoucherKind::CreditNote | BaseVoucherKind::RejectionIn
+            ),
         });
     }
     Ok(out)

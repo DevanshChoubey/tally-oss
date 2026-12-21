@@ -4,7 +4,7 @@
 
 use egui::{Key, Modifiers};
 use ledgerly_core::{Outcome, Pan, StateCode};
-use ledgerly_model::{Company, EntityKind, GstRegistration};
+use ledgerly_model::{Company, EntityKind, GstRegistration, NegativeStockPolicy};
 
 use super::form::{
     GstinCheck, REGISTRATIONS, Registration, check_gstin, financial_year_end, parse_books_begin,
@@ -140,9 +140,26 @@ impl Draft {
     }
 }
 
+/// What the company does with a voucher that would take stock below zero: as kept, as chosen on
+/// the screen, and the read of it. `None` until the engine has answered; it is then not shown.
+#[derive(Debug, Default)]
+struct StockChoice {
+    kept: Option<NegativeStockPolicy>,
+    chosen: Option<NegativeStockPolicy>,
+    read: Option<Ticket<Result<NegativeStockPolicy, String>>>,
+}
+
+impl StockChoice {
+    /// The choice to store, when it is another than the kept one.
+    fn change(&self) -> Option<NegativeStockPolicy> {
+        self.chosen.filter(|_| self.chosen != self.kept)
+    }
+}
+
 /// The Company details screen.
 #[derive(Debug, Default)]
 pub struct CompanyDetailsScreen {
+    stock: StockChoice,
     draft: Option<Draft>,
     save: Option<Ticket<Result<(), String>>>,
     notice: Option<(NoteKind, String)>,
@@ -165,11 +182,40 @@ impl CompanyDetailsScreen {
         self.draft.as_mut().map(|d| &mut d.company.features)
     }
 
+    /// Chooses what a voucher that would take stock below zero does, as picking it does.
+    pub fn choose_stock_policy(&mut self, policy: NegativeStockPolicy) {
+        self.stock.chosen = Some(policy);
+    }
+
+    /// What such a voucher does as chosen on the screen; `None` until the engine has answered.
+    #[must_use]
+    pub fn stock_policy(&self) -> Option<NegativeStockPolicy> {
+        self.stock.chosen
+    }
+
+    /// Takes the engine's answer about the company's choice.
+    fn read_stock_policy(&mut self) {
+        if let Some(ticket) = self.stock.read.as_mut() {
+            match ticket.poll() {
+                Poll::Pending => return,
+                Poll::Ready(Ok(policy)) => {
+                    self.stock.kept = Some(policy);
+                    self.stock.chosen = self.stock.chosen.or(Some(policy));
+                }
+                Poll::Ready(Err(why)) => self.notice = Some((NoteKind::Bad, why)),
+                Poll::Taken | Poll::Lost => {}
+            }
+            self.stock.read = None;
+        }
+    }
+
     /// Whether the fields differ from `company` (a field that cannot be read does).
     fn changed(&self, company: &Company) -> bool {
-        self.draft
-            .as_ref()
-            .is_some_and(|d| d.read().map_or(true, |new| new != *company))
+        self.stock.change().is_some()
+            || self
+                .draft
+                .as_ref()
+                .is_some_and(|d| d.read().map_or(true, |new| new != *company))
     }
 
     /// Sends the fields to the engine, or says which one cannot be read.
@@ -184,10 +230,13 @@ impl CompanyDetailsScreen {
                 return;
             }
         };
+        let stock = self.stock.change();
         self.save = Some(worker.run(move |api| match api.alter_company(&new) {
             Ok(Outcome::Value(())) => {
                 submit::note_changed();
-                Ok(())
+                stock.map_or(Ok(()), |policy| {
+                    api.set_stock_policy(policy).map_err(|e| e.to_string())
+                })
             }
             // A change the books do not allow: its reason says the whole of it.
             Ok(Outcome::Unsupported(u)) => Err(sentence(&u.reason)),
@@ -201,7 +250,10 @@ impl CompanyDetailsScreen {
         };
         self.notice = Some(match ticket.poll() {
             Poll::Pending => return,
-            Poll::Ready(Ok(())) => (NoteKind::Ok, crate::i18n::t("company.saved")),
+            Poll::Ready(Ok(())) => {
+                self.stock.kept = self.stock.chosen;
+                (NoteKind::Ok, crate::i18n::t("company.saved"))
+            }
             Poll::Ready(Err(why)) => (NoteKind::Bad, why),
             Poll::Taken | Poll::Lost => (NoteKind::Bad, crate::i18n::t("company.save_lost")),
         });
@@ -255,6 +307,7 @@ fn draw_names(ui: &mut egui::Ui, d: &mut Draft, col: f32) {
             // Enter starts a new line here; Tab moves on.
             let r = ui.add(
                 egui::TextEdit::multiline(&mut d.address)
+                    .id_salt("company-address")
                     .margin(egui::Margin::symmetric(10, 7))
                     .font(egui::FontId::proportional(TEXT_INPUT))
                     .desired_rows(2)
@@ -358,6 +411,36 @@ fn draw_registration(ui: &mut egui::Ui, d: &mut Draft, col: f32) {
     });
 }
 
+/// What a voucher that would take stock below zero does, with a line on what the choice means.
+fn draw_stock_choice(ui: &mut egui::Ui, chosen: &mut Option<NegativeStockPolicy>) {
+    use NegativeStockPolicy::{Allow, Block, Warn};
+    ui.add_space(FIELD_GAP_Y);
+    let col = field_column(ui);
+    let label = crate::i18n::t("stock.policy.label");
+    field(ui, span(col, 2), &label, |ui, w| {
+        let options = [
+            (Warn, "stock.policy.ask"),
+            (Block, "stock.policy.refuse"),
+            (Allow, "stock.policy.allow"),
+        ]
+        .map(|(policy, key)| PickOption::new(policy, crate::i18n::t(key)));
+        pick_in_form(
+            ui,
+            "company-stock-policy",
+            "stock.policy.label",
+            w,
+            chosen,
+            &options,
+        );
+        let hint = match chosen {
+            Some(Block) => "stock.policy.refuse_note",
+            Some(Allow) => "stock.policy.allow_note",
+            Some(Warn) | None => "stock.policy.ask_note",
+        };
+        super::hint(ui, &crate::i18n::t(hint));
+    });
+}
+
 impl Screen for CompanyDetailsScreen {
     fn title(&self, tr: &Tr) -> String {
         tr.t("sidebar.company_details")
@@ -373,13 +456,14 @@ impl Screen for CompanyDetailsScreen {
     fn ui(&mut self, ui: &mut egui::Ui, ctx: &mut AppCtx) -> ScreenAction {
         let saved = self.save.is_some();
         self.collect();
+        self.read_stock_policy();
         let Some(company) = ctx.books.as_ref().map(|b| b.company.clone()) else {
             let title = crate::i18n::t("sidebar.company_details");
             if ctx.api.is_some() {
                 // The mock's `company.loading`: the head as when loaded, Save off, and the form's
                 // card holding its skeleton.
-                if head(ui, false).computers {
-                    return ScreenAction::Push(Box::new(crate::screens::lan::LanScreen::default()));
+                if let Some(next) = head(ui, false).opens() {
+                    return next;
                 }
                 card(ui, |ui| {
                     ui.set_min_width(ui.available_width());
@@ -392,6 +476,13 @@ impl Screen for CompanyDetailsScreen {
         };
         if self.draft.is_none() {
             self.draft = Some(Draft::of(&company));
+            self.stock.read = ctx
+                .api
+                .as_ref()
+                .map(|worker| worker.run(|api| api.stock_policy().map_err(|e| e.to_string())));
+        }
+        if self.stock.read.is_some() {
+            skeleton::poll_repaint(ui.ctx());
         }
         let changed = self.changed(&company);
         let press = ui.input_mut(|i| {
@@ -402,15 +493,15 @@ impl Screen for CompanyDetailsScreen {
         let _last = crate::ui::form::keys(ui, company_form());
         let clicks = head(ui, changed && !saved);
         save |= clicks.save;
-        let computers = clicks.computers;
-        if computers {
-            return ScreenAction::Push(Box::new(crate::screens::lan::LanScreen::default()));
+        if let Some(next) = clicks.opens() {
+            return next;
         }
         if let Some((kind, text)) = &self.notice {
             note(ui, *kind, text);
             ui.add_space(FIELD_GAP_Y);
         }
         egui::ScrollArea::vertical().show(ui, |ui| {
+            let stock = &mut self.stock.chosen;
             let Some(d) = self.draft.as_mut() else {
                 return;
             };
@@ -433,6 +524,9 @@ impl Screen for CompanyDetailsScreen {
                     crate::ui::keycap::keycap(ui, "F11");
                 });
                 feature_table(ui, &mut d.company.features);
+                if d.company.features.inventory && stock.is_some() {
+                    draw_stock_choice(ui, stock);
+                }
             });
         });
         if save {
@@ -448,14 +542,31 @@ struct HeadClicks {
     save: bool,
     /// Several computers.
     computers: bool,
+    /// Invoice printing.
+    printing: bool,
 }
 
-/// The head of the company details: title, lead, Save (on only when `save_on`) and Several
-/// computers. Drawn the same while the company is still being read (`company.loading`).
+impl HeadClicks {
+    /// The screen the click opens, if any.
+    fn opens(&self) -> Option<ScreenAction> {
+        if self.computers {
+            return Some(ScreenAction::Push(Box::new(
+                crate::screens::lan::LanScreen::default(),
+            )));
+        }
+        self.printing.then(|| {
+            ScreenAction::Push(Box::new(super::printing::InvoicePrintingScreen::default()))
+        })
+    }
+}
+
+/// The head of the company details: title, lead, Save (on only when `save_on`), Several computers
+/// and Invoice printing. Drawn the same while the company is still being read (`company.loading`).
 fn head(ui: &mut egui::Ui, save_on: bool) -> HeadClicks {
     let mut clicks = HeadClicks {
         save: false,
         computers: false,
+        printing: false,
     };
     page_head(
         ui,
@@ -475,6 +586,9 @@ fn head(ui: &mut egui::Ui, save_on: bool) -> HeadClicks {
             let label = crate::i18n::t("lan.title");
             let link = Some(Icon::Link);
             clicks.computers = button_icon(ui, link, &label, None, ButtonKind::Secondary).clicked();
+            let label = crate::i18n::t("invoice_print.title");
+            clicks.printing =
+                button_icon(ui, Some(Icon::File), &label, None, ButtonKind::Secondary).clicked();
         },
     );
     clicks

@@ -1373,9 +1373,8 @@ impl State {
             self.next_batch.0,
         )?;
         let supply = crate::supply::read_supply(&v.extra);
-        for note in &supply.notes {
-            self.warn(&label, note.clone());
-        }
+        let buyer = crate::cash_buyer::note(&self.masters, base, party, &v.extra);
+        self.warn_all(&label, supply.notes.iter().cloned().chain(buyer).collect());
         let mut extra = voucher_extra(v);
         supply.consume(&mut extra);
         self.register_guid(guid)?;

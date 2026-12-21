@@ -61,6 +61,7 @@ use ledgerly_model::{BaseVoucherKind, Books, TaxLedgerKind, Voucher, VoucherStat
 
 use crate::GstError;
 use crate::gstr3b::{Gstr3bTaxAmounts, add_amounts, sub_amounts};
+use crate::voucher_label::voucher_label as label;
 
 /// The `what` of every refusal this module makes, so a caller can tell an adjustment that
 /// cannot be read from another reason a table is `Unsupported`.
@@ -230,13 +231,6 @@ macro_rules! supported {
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
         }
     };
-}
-
-fn label(v: &Voucher) -> String {
-    match &v.number {
-        Some(n) => format!("voucher {n} (id {}) dated {}", v.id.0, v.date),
-        None => format!("voucher id {} dated {}", v.id.0, v.date),
-    }
 }
 
 fn refuse<T>(v: &Voucher, reason: &str) -> Outcome<T> {

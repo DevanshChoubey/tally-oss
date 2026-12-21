@@ -65,6 +65,17 @@ fn store(ctx: &Context, id: Id, m: Memory) {
     ctx.data_mut(|d| d.insert_temp(memory_key(id), m));
 }
 
+fn quiet_key(id: Id) -> Id {
+    id.with("pick-quiet")
+}
+
+/// Gives the keyboard back to the pick field `id` with its list closed, as it is after a choice:
+/// Esc and Enter stay the form's.
+pub fn focus_closed(ctx: &Context, id: Id) {
+    ctx.data_mut(|d| d.insert_temp(quiet_key(id), true));
+    ctx.memory_mut(|m| m.request_focus(id));
+}
+
 /// Whether the pick field `id` has its list open, so Enter, Esc and the arrows are its own.
 #[must_use]
 pub fn list_open(ctx: &Context, id: Id) -> bool {
@@ -202,7 +213,11 @@ pub fn pick<T: Copy + PartialEq>(
     let response = ui.add(edit);
     crate::ui::a11y::name(ui, &response, egui::accesskit::Role::ComboBox, label);
     form::register(&ctx, form_id, id, Stop::Pick);
-    if response.gained_focus() {
+    if response.gained_focus()
+        && ctx
+            .data_mut(|d| d.remove_temp::<bool>(quiet_key(id)))
+            .is_none()
+    {
         // The list opens on the whole list, with the current choice highlighted.
         m.query.clear();
         m.open = true;

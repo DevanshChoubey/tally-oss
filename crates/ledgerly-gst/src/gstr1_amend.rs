@@ -82,12 +82,12 @@ use ledgerly_model::{Books, VoucherStatus};
 use serde::{Deserialize, Serialize};
 
 use crate::GstError;
-use crate::gstr1::filed::voucher_name;
 pub use crate::gstr1::filed::{
     Amounts, DocumentKind, DocumentTable, FiledDocument, FiledRow, FixedRow, NoteSide,
     PeriodTables, RateAmounts, RowTable, period_tables,
 };
 use crate::pack::RulePack;
+use crate::voucher_label::voucher_name;
 
 /// The day "the thirtieth day of November" came into section 37(3) (notification
 /// 18/2022-Central Tax).

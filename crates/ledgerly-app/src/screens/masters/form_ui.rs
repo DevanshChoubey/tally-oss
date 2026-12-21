@@ -69,7 +69,8 @@ pub(crate) fn enter_moves_focus(ui: &Ui) -> FormKey {
 /// Adds a one-line field named `label` (its visible caption) and notes its id for
 /// [`enter_moves_focus`].
 pub(super) fn one_line(ui: &mut Ui, label: &str, edit: egui::TextEdit<'_>) -> egui::Response {
-    let response = ui.add(edit);
+    let id = crate::ui::form::field_id(ui.ctx(), form_id().with(label));
+    let response = ui.add(edit.id(id));
     crate::ui::a11y::name(ui, &response, egui::accesskit::Role::TextInput, label);
     crate::ui::form::register(ui.ctx(), form_id(), response.id, Stop::Line);
     response
@@ -307,8 +308,7 @@ pub(super) fn switch_row(ui: &mut Ui, span: u8, label: &str, value: &mut bool) {
             vec2(ui.available_width(), FIELD_HEIGHT),
             Layout::left_to_right(Align::Center),
             |ui| {
-                let response = ui.checkbox(value, label);
-                crate::ui::form::register(ui.ctx(), form_id(), response.id, Stop::Switch);
+                let response = crate::ui::form::check_box(ui, form_id(), label, value);
                 crate::ui::a11y::name_selected(
                     ui,
                     &response,
@@ -1011,6 +1011,10 @@ fn draw_ledger(
             &mut d.party,
             PartyDraft::default,
         );
+        if d.party.is_some() {
+            // The switch is no longer there: its place, and the keyboard, go to the GSTIN.
+            crate::ui::form::focus_named(ui.ctx(), form_id().with("GSTIN"));
+        }
     }
     if d.bill_wise {
         number_row(

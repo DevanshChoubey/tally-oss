@@ -7,8 +7,8 @@
 //! books do not record it otherwise, so with none stored the working is `Unsupported`, never a
 //! default.
 
-use ledgerly_core::{Date, Gstin, Outcome, Paise};
-use ledgerly_gst::composition::{Cmp08Amounts, Cmp08Working, CompositionCategory, build_cmp08};
+use ledgerly_core::{Date, Gstin, Outcome, Paise, Unsupported};
+use ledgerly_gst::composition::{Cmp08Working, CompositionCategory, build_cmp08};
 
 use crate::error::ApiError;
 use crate::facade::Api;
@@ -114,86 +114,94 @@ impl Api {
     }
 }
 
-/// The CMP-08 working as `row<TAB>column<TAB>rupees` lines, the text the CLI writes and the
-/// screen exports, then the due date. A row the engine did not
-/// work out is a `#` line with the reason, never a figure.
-pub fn cmp08_text(w: &Cmp08Working) -> String {
-    use std::fmt::Write as _;
-    let mut out = String::new();
-    let mut skipped = Vec::new();
-    let mut line = |row: &str, column: &str, amount: Paise| {
-        let _ = writeln!(out, "{row}\t{column}\t{}", amount.to_rupees());
-    };
-    let amounts = |line: &mut dyn FnMut(&str, &str, Paise), row: &str, a: &Cmp08Amounts| {
-        line(row, "value", a.value);
-        line(row, "integrated tax", a.integrated);
-        line(row, "central tax", a.central);
-        line(row, "state/UT tax", a.state_ut);
-        line(row, "cess", a.cess);
+/// Why each part of the CMP-08 working that is not worked out is missing, in the order of the form;
+/// empty when the whole statement is worked out. Rows 4 and 5 are never in the working and are not
+/// named here.
+pub fn cmp08_not_worked_out(w: &Cmp08Working) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut part = |name: &str, u: &Unsupported| {
+        out.push(format!("{name} not worked out: {}: {}", u.what, u.reason));
     };
     match &w.outward {
         Outcome::Value(r) => {
-            line("1", "value", r.value);
-            line("1", "integrated tax", r.integrated);
-            for (column, o) in [
-                ("central tax", &r.central),
-                ("state/UT tax", &r.state_ut),
-                ("cess", &r.cess),
+            for (name, o) in [
+                ("1 central tax", &r.central),
+                ("1 state/UT tax", &r.state_ut),
+                ("1 cess", &r.cess),
             ] {
-                match o {
-                    Outcome::Value(p) => line("1", column, *p),
-                    Outcome::Unsupported(u) => skipped.push(format!(
-                        "# 1 {column} not worked out: {}: {}",
-                        u.what, u.reason
-                    )),
+                if let Outcome::Unsupported(u) = o {
+                    part(name, u);
                 }
             }
         }
-        Outcome::Unsupported(u) => {
-            skipped.push(format!("# 1 not worked out: {}: {}", u.what, u.reason));
+        Outcome::Unsupported(u) => part("1", u),
+    }
+    for (row, o) in [
+        ("1(a)", w.services.as_ref()),
+        ("1(b)", w.services_eco.as_ref()),
+        ("2", Some(&w.inward_reverse_charge)),
+        ("3", Some(&w.tax_payable)),
+    ] {
+        if let Some(Outcome::Unsupported(u)) = o {
+            part(row, u);
         }
     }
-    for (row, o) in [("1(a)", &w.services), ("1(b)", &w.services_eco)] {
-        match o {
-            None => {}
-            Some(Outcome::Value(a)) => amounts(&mut line, row, a),
-            Some(Outcome::Unsupported(u)) => {
-                skipped.push(format!("# {row} not worked out: {}: {}", u.what, u.reason));
+    if let Outcome::Unsupported(u) = &w.due {
+        part("due date", u);
+    }
+    out
+}
+
+/// The CMP-08 working as `row<TAB>column<TAB>rupees` lines, the text the CLI writes and the
+/// screen exports, then the due date. A row the engine did not
+/// work out is a `#` line with the reason ([`cmp08_not_worked_out`]), never a figure.
+pub fn cmp08_text(w: &Cmp08Working) -> String {
+    use std::fmt::Write as _;
+    let mut out = String::new();
+    let mut line = |row: &str, column: &str, amount: Paise| {
+        let _ = writeln!(out, "{row}\t{column}\t{}", amount.to_rupees());
+    };
+    if let Outcome::Value(r) = &w.outward {
+        line("1", "value", r.value);
+        line("1", "integrated tax", r.integrated);
+        for (column, o) in [
+            ("central tax", &r.central),
+            ("state/UT tax", &r.state_ut),
+            ("cess", &r.cess),
+        ] {
+            if let Outcome::Value(p) = o {
+                line("1", column, *p);
             }
         }
     }
-    for (row, o) in [("2", &w.inward_reverse_charge), ("3", &w.tax_payable)] {
-        match o {
-            Outcome::Value(a) => amounts(&mut line, row, a),
-            Outcome::Unsupported(u) => {
-                skipped.push(format!("# {row} not worked out: {}: {}", u.what, u.reason));
-            }
+    for (row, o) in [
+        ("1(a)", w.services.as_ref()),
+        ("1(b)", w.services_eco.as_ref()),
+        ("2", Some(&w.inward_reverse_charge)),
+        ("3", Some(&w.tax_payable)),
+    ] {
+        if let Some(Outcome::Value(a)) = o {
+            line(row, "value", a.value);
+            line(row, "integrated tax", a.integrated);
+            line(row, "central tax", a.central);
+            line(row, "state/UT tax", a.state_ut);
+            line(row, "cess", a.cess);
         }
     }
-    match &w.due {
-        Outcome::Value(d) => {
-            let _ = writeln!(out, "due\t\t{d}");
-        }
-        Outcome::Unsupported(u) => {
-            skipped.push(format!(
-                "# due date not worked out: {}: {}",
-                u.what, u.reason
-            ));
-        }
+    if let Outcome::Value(d) = &w.due {
+        let _ = writeln!(out, "due\t\t{d}");
+    }
+    for part in cmp08_not_worked_out(w) {
+        let _ = writeln!(out, "# {part}");
     }
     if w.covers != w.quarter {
-        skipped.push(format!(
+        let _ = writeln!(
+            out,
             "# the figures are for {} to {}, the part of the quarter under composition (CGST Rule 62(5))",
             w.covers.from(),
             w.covers.to()
-        ));
+        );
     }
-    skipped.push(
-        "# rows 4 (interest) and 5 (tax and interest paid) are entered by hand on the portal: the books record neither".to_owned(),
-    );
-    for s in skipped {
-        out.push_str(&s);
-        out.push('\n');
-    }
+    out.push_str("# rows 4 (interest) and 5 (tax and interest paid) are entered by hand on the portal: the books record neither\n");
     out
 }

@@ -674,6 +674,8 @@ fn missing(fresh: &Fresh, base: &Books) -> Vec<ImportWarning> {
 mod merge {
     use ledgerly_model::{Batch, Group, Ledger, StockGroup, StockItem, Unit, Voucher, VoucherType};
 
+    use crate::cash_buyer::PARTY_GSTIN_TAG;
+
     pub(super) fn fresh<V: Clone>(_base: &V, fresh: &V) -> V {
         fresh.clone()
     }
@@ -817,6 +819,14 @@ mod merge {
         // (`check_forex_kept`).
         if fresh.rare.forex.is_empty() {
             v.rare.forex.clone_from(&base.rare.forex);
+        }
+        // Asked for since round s110, for a warning only (`crate::cash_buyer`). A voucher pulled
+        // before holds none and stays as it is: the books read it nowhere, and altering every
+        // such voucher would be refused in a locked period.
+        if !base.rare.extra.contains_key(PARTY_GSTIN_TAG)
+            && v.rare.extra.contains_key(PARTY_GSTIN_TAG)
+        {
+            v.rare.extra.remove(PARTY_GSTIN_TAG);
         }
         v.rare.shrink();
         v

@@ -15,10 +15,26 @@
 //! Moves of other items and moves after the period end are ignored. `period.from()` plays no part
 //! (the closing quantity is a running balance since books-begin). The moves need not be sorted.
 //! Refused with [`StockError::Invalid`] (no number): a negative quantity or value, a move that
-//! both receives and issues, a negative opening quantity or rate, and a negative closing quantity
-//! (its valuation has no verified rule). A running quantity below zero earlier on, with a
-//! non-negative closing quantity, gives [`ValuationStatus::Provisional`] with the first date it
-//! went negative (the same rule as the average and FIFO methods).
+//! both receives and issues, and a negative opening quantity or rate. A running quantity below zero
+//! on any date gives [`ValuationStatus::Provisional`] with the first date it went negative (the
+//! same rule as the average and FIFO methods).
+//!
+//! # Stock below zero
+//!
+//! A closing quantity below zero is worth the method's rate times that quantity, a negative value,
+//! and is provisional (round s110; it used to have no figure, which stopped the profit and loss
+//! and the balance sheet for one item). The Stock Summary FAQ
+//! (<https://help.tallysolutions.com/stock-summary-faq-tally/>, read 2026-12-21) says of goods sold
+//! from a godown that holds none that "the closing value and quantity show negative", and tells
+//! "how can I correct negative balances in closing stock values"; the costing methods page's value is the rate times "the
+//! quantity of the remaining stock". The goods sold and not yet bought are then a cost of the
+//! period at the rate known today, in place of no cost at all. With no purchase and no opening
+//! stock there is no rate, and the item is refused with what the same FAQ says to do: record the
+//! missing purchase, or correct the opening quantity. That no page gives the amount, and that a
+//! release shows this one, is NOT VERIFIED.
+//!
+//! FIFO has no layer for units it never received, so it shows them at nothing, provisional
+//! ([`crate::fifo`]).
 //!
 //! # Last purchase cost
 //!
@@ -28,11 +44,20 @@
 //! (`docs/research/03-inventory.md`, valuation worked examples, item 8: 40 x 15 = 600). The latest
 //! receipt is the one with the greatest `(date, voucher)`.
 //!
-//! A [`StockMove`] carries no voucher kind, so every receipt counts as a purchase, including a
-//! sales return. Stock journal transfers are left out before valuation, and a stock journal that
-//! produces an item valued this way is refused (round s25, [`crate::journal`]). Opening stock never supplies a rate: an item with
-//! stock left but no receipt on or before the date is refused with [`StockError::Invalid`], and a
+//! Goods a customer returns ([`StockMove::customer_return`]) are no purchase: they add to the closing
+//! quantity and never set the rate, which stays that of the latest true purchase ("the rate at
+//! which you made the last purchase",
+//! <https://help.tallysolutions.com/costing-methods/>, read 2026-12-21; [`crate::avg`] has the
+//! sources on returns). Stock journal transfers are left out before valuation, and a stock journal that
+//! produces an item valued this way is refused (round s25, [`crate::journal`]). A
 //! zero closing quantity is worth nothing without needing a rate.
+//!
+//! Until something is purchased the rate is that of the opening stock: its value over its quantity
+//! (round s110; it used to be refused). The Stock Items FAQ
+//! (<https://help.tallysolutions.com/stock-items-faq/>, read 2026-12-21): "Closing stock valuation
+//! considers the opening balance of stock item as on date, and the transactions recorded with that
+//! stock item", and the opening is the only cost the books then hold. No page says so of last
+//! purchase cost by name.
 //!
 //! # Standard cost
 //!
@@ -42,6 +67,19 @@
 //! when the closing quantity is zero, and never the last purchase rate. Two standard costs
 //! with the same `from` and different rates are ambiguous and refused with
 //! [`StockError::Invalid`]; a negative standard rate is refused too.
+//!
+//! Neither method starts afresh at a year end: the last purchase may be of an earlier year, and
+//! the costing methods page works an annual opening for the FIFO and LIFO methods only.
+//!
+//! # Returned goods with no cost
+//!
+//! Goods a customer returns when the books hold no cost for them (sold before the books began, with
+//! no purchase and no opening stock) are valued at the item's standard cost under every method, or
+//! refused when it has none. The Stock Summary FAQ
+//! (<https://help.tallysolutions.com/stock-summary-faq-tally/>, read 2026-12-21) says of a credit
+//! note in a company whose items have no opening balance that "this value will not affect the
+//! closing balance", and gives the standard cost as the remedy: "the value are reflected" once it
+//! is entered. This app refuses in place of showing the goods at nothing.
 //!
 //! # Dispatch
 //!
@@ -96,12 +134,6 @@ fn closing_position(
             .and_then(|r| r.checked_sub(q_out))
             .ok_or_else(overflow)?;
     }
-    if qty < Decimal::ZERO {
-        return Err(invalid(
-            "qty",
-            "closing quantity is negative; its valuation has no verified rule yet",
-        ));
-    }
     let status = match first_negative_with_opening(item, moves, as_of)? {
         Some(date) => ValuationStatus::Provisional(ProvisionalReason::NegativeStock {
             item: item.id,
@@ -140,37 +172,51 @@ pub fn last_purchase_cost(
     }
     let last = moves
         .iter()
-        .filter(|m| m.item == item.id && m.date <= as_of && m.qty_in.0 > Decimal::ZERO)
+        .filter(|m| {
+            m.item == item.id && m.date <= as_of && m.qty_in.0 > Decimal::ZERO && !m.customer_return
+        })
         .max_by_key(|m| (m.date, m.voucher))
-        .ok_or_else(|| {
-            invalid(
-                "rate",
-                format!(
-                    "item {:?} has stock on {as_of} but no purchase on or before it; opening stock gives no last purchase rate",
-                    item.id
-                ),
-            )
-        })?;
-    let receipt_rupees = last.value.to_rupees();
-    let rate = receipt_rupees
-        .checked_div(last.qty_in.0)
-        .ok_or_else(overflow)?;
-    let closing_rupees = receipt_rupees
-        .checked_mul(qty)
-        .and_then(|n| n.checked_div(last.qty_in.0))
-        .ok_or_else(overflow)?;
+        .map(|m| (m.value, m.qty_in.0));
+    let basis = match last {
+        Some(purchase) => Some(purchase),
+        None => opening_cost(item)?,
+    };
+    let (closing_rupees, rate) = if let Some((cost, bought)) = basis {
+        let cost = cost.to_rupees();
+        (
+            cost.checked_mul(qty).and_then(|n| n.checked_div(bought)),
+            cost.checked_div(bought).ok_or_else(overflow)?,
+        )
+    } else {
+        let rate = no_rate(item, qty, as_of)?;
+        (rate.checked_mul(qty), rate)
+    };
     Ok(StockValuation {
         item: item.id,
         as_of,
         qty: Qty(qty),
-        value: round(closing_rupees)?,
+        value: round(closing_rupees.ok_or_else(overflow)?)?,
         rate: Some(Rate(rate)),
         status,
     })
 }
 
+/// Value and quantity of the item's opening stock, each row rounded half away from zero to the
+/// paisa as the other methods do; `None` when there is no quantity.
+fn opening_cost(item: &StockItem) -> Result<Option<(Paise, Decimal)>, StockError> {
+    let qty = opening_qty(item)?;
+    if qty.is_zero() {
+        return Ok(None);
+    }
+    let mut value = Paise::ZERO;
+    for o in &item.opening {
+        value = value.checked_add(round(o.qty.0.checked_mul(o.rate.0).ok_or_else(overflow)?)?)?;
+    }
+    Ok(Some((value, qty)))
+}
+
 /// The standard rate in force on `as_of`: the entry with the latest `from` on or before it.
-fn standard_rate(item: &StockItem, as_of: Date) -> Result<Decimal, StockError> {
+pub(crate) fn standard_rate(item: &StockItem, as_of: Date) -> Result<Decimal, StockError> {
     let latest = item
         .standard_costs
         .iter()
@@ -200,6 +246,44 @@ fn standard_rate(item: &StockItem, as_of: Date) -> Result<Decimal, StockError> {
         item: item.id,
         date: as_of,
     })
+}
+
+/// The rate for a closing quantity `qty` that no purchase and no opening stock gives a cost for:
+/// goods customers returned have the item's standard cost; goods sold and never received have none.
+///
+/// # Errors
+/// [`StockError::Invalid`] naming the item and what to enter; as [`returned_goods_rate`].
+pub(crate) fn no_rate(item: &StockItem, qty: Decimal, as_of: Date) -> Result<Decimal, StockError> {
+    if qty < Decimal::ZERO {
+        return Err(invalid(
+            crate::returns::REFUSED_FIELD,
+            format!(
+                "'{}' is {} below zero on {as_of} and has no purchase or opening stock to take a cost from, so its value is not shown; record the missing purchase, or enter its opening quantity and rate",
+                item.name,
+                qty.abs().normalize()
+            ),
+        ));
+    }
+    returned_goods_rate(item, as_of)
+}
+
+/// The rate for goods a customer returned that the books hold no cost for (module docs): the
+/// standard cost in force on `as_of`.
+///
+/// # Errors
+/// [`StockError::Invalid`] naming the item and what to enter when it has no standard cost;
+/// whatever else [`standard_cost`] refuses about the rate.
+pub(crate) fn returned_goods_rate(item: &StockItem, as_of: Date) -> Result<Decimal, StockError> {
+    match standard_rate(item, as_of) {
+        Err(StockError::NoStandardCost { .. }) => Err(invalid(
+            crate::returns::REFUSED_FIELD,
+            format!(
+                "goods of '{}' came back from a customer and the books hold no cost for them on {as_of}, so their value is not shown; enter the opening stock or the purchase they came from, or a standard cost on the item",
+                item.name
+            ),
+        )),
+        other => other,
+    }
 }
 
 /// Closing stock of `item` at `period.to()` at its dated standard cost (module docs). There is no

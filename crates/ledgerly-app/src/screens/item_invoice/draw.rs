@@ -560,7 +560,8 @@ fn cell_text(ui: &mut Ui, text: &str, strong: bool) {
     ui.label(para_text(text, TEXT_BODY, ink));
 }
 
-/// The party's GSTIN with its check badge, or the B2C words for an unregistered party.
+/// The party's GSTIN with its check badge, the B2C words for an unregistered party, or that its
+/// registration is not set.
 fn gstin_line(ui: &mut Ui, masters: &Masters, party: Option<LedgerId>) {
     let tr = &crate::i18n::current();
     let t = tokens(ui);
@@ -596,6 +597,8 @@ fn gstin_line(ui: &mut Ui, masters: &Masters, party: Option<LedgerId>) {
             super::export::zero_rated_party(masters, Some(party)) == Some(ZeroRatedParty::Overseas);
         let text = if overseas {
             crate::i18n::lit("Outside India: no GSTIN")
+        } else if super::party_registration::registration_unset(masters, party) {
+            tr.t("invoice.registration.not_set")
         } else {
             tr.t("invoice.unregistered")
         };
@@ -627,6 +630,15 @@ fn einvoice_cell(ui: &mut Ui, masters: &Masters, party: Option<LedgerId>, state:
     if uin_holder {
         ui.label(
             RichText::new(crate::i18n::t("invoice.einvoice_uin"))
+                .size(TEXT_BODY)
+                .color(t.text_2),
+        );
+        return;
+    }
+    // Not B2C: nothing says yet what the party is.
+    if super::party_registration::registration_unset(masters, party) {
+        ui.label(
+            RichText::new(crate::i18n::t("invoice.registration.not_set"))
                 .size(TEXT_BODY)
                 .color(t.text_2),
         );
@@ -2200,6 +2212,9 @@ impl ItemInvoiceScreen {
             GstStatus::NotComputedYet => {
                 note(ui, NoteKind::Info, &tr.t("invoice.tax_not_computed"));
             }
+            GstStatus::Unsupported(_) if !self.missing_tax.heads().is_empty() => {
+                note(ui, NoteKind::Warn, &self.missing_tax.text(tr, masters));
+            }
             GstStatus::Unsupported(u) => {
                 note(
                     ui,
@@ -2660,9 +2675,16 @@ impl ItemInvoiceScreen {
         // While a save is out the form stays on screen but takes no keys.
         let busy = self.posting.is_some();
         let mut labels = self.list_rows(masters);
-        let (any_key, pop) = if busy || self.alloc.is_some() || self.cost.is_some() {
+        // Read before the question takes its keys, so the letter that answers it is not typed
+        // into the field under it.
+        let asking_tax = self.missing_tax.asking();
+        self.draw_missing_tax_question(ui, masters);
+        let (any_key, pop) = if busy || asking_tax || self.alloc.is_some() || self.cost.is_some() {
             (false, false)
         } else {
+            if !self.confirm_discard && !self.confirming_save && self.mode_list.is_none() {
+                self.read_party_key(ui, masters);
+            }
             self.run_keys(ui, masters, &labels)
         };
         let mut action = if pop {
@@ -2778,6 +2800,7 @@ impl ItemInvoiceScreen {
             && self.mode_list.is_none()
             && self.alloc.is_none()
             && self.cost.is_none()
+            && !asking_tax
             && !busy;
         let (focus, pick) = (self.focus, self.pick_index);
         let want = (self.focus_pending && self.alloc.is_none() && self.cost.is_none())
@@ -2813,12 +2836,14 @@ impl ItemInvoiceScreen {
                         ));
                     }
                     self.draw_head(ui, base, masters, &mut cx);
+                    self.draw_party_registration(ui, masters);
                     self.draw_tracking(ui, masters);
                     self.draw_order(ui, masters);
                     self.draw_price_level(ui, masters);
                     self.draw_ecommerce(ui, masters);
                     self.draw_customer_debit(ui, masters);
                     self.draw_tax_ledgers(ui, masters);
+                    self.draw_missing_tax(ui, masters);
                     self.draw_lines(ui, base, masters, &mut cx);
                     if self.more_open {
                         self.draw_more(ui, base, masters, &mut cx);
@@ -2831,8 +2856,13 @@ impl ItemInvoiceScreen {
         });
         // No list stays drawn under a question (UX review F-07: close every popup before a
         // modal opens).
+        // Nor over the reason a save was refused, until something is typed or Down is pressed.
+        let hides_reason =
+            matches!(self.notice, Some(Notice::Error(_))) && !self.searching() && pick == 0;
         if let Some(anchor) = anchor
             && !labels.is_empty()
+            && !hides_reason
+            && !asking_tax
             && !self.confirm_discard
         {
             let (rect, clicked) = sheet::type_ahead(
@@ -2871,6 +2901,9 @@ impl ItemInvoiceScreen {
         self.draw_cost(ui, masters);
         if any_key || self.focus_pending {
             ui.ctx().request_repaint();
+        }
+        if let Some(form) = self.take_party_form() {
+            return ScreenAction::Push(form);
         }
         if bill_photo {
             return ScreenAction::Push(Box::new(
@@ -3180,6 +3213,7 @@ impl Screen for ItemInvoiceScreen {
             || self.create.is_some()
             || self.alloc.is_some()
             || self.cost.is_some()
+            || self.missing_tax.asking()
             || self.entry_print.preview().is_some();
         if self.type_ahead.lost_keyboard(ui.ctx(), on_top) {
             self.focus_pending = true;
@@ -3217,6 +3251,7 @@ impl Screen for ItemInvoiceScreen {
             self.send_saves(ctx);
             self.poll_ledger_create(ui);
             self.send_ledger_creates(ctx);
+            self.drive_missing_tax(ui, ctx);
         }
         action
     }
@@ -3245,6 +3280,7 @@ impl ItemInvoiceScreen {
             || self.creating.is_some()
             || self.create.is_some()
             || self.confirming_save
+            || self.missing_tax.asking()
             || self.confirm_discard;
         if !busy {
             let title = self.title(&ctx.tr);
@@ -3267,6 +3303,10 @@ impl ItemInvoiceScreen {
         let (Some(worker), Some(books)) = (ctx.api.as_ref(), ctx.books.as_ref()) else {
             return;
         };
+        if self.extras.follow_books(ctx) {
+            // The tax was worked out on the books as they were.
+            self.forget_answers();
+        }
         if let Some((voucher, mut ticket)) = self.computing.take() {
             match compute::settle(&mut ticket) {
                 Some(reply) => {
@@ -3281,6 +3321,7 @@ impl ItemInvoiceScreen {
                     }
                     self.set_gst(voucher, compute::to_result(reply.gst));
                     self.set_tax_questions(reply.questions);
+                    self.missing_tax.set(reply.missing);
                 }
                 None => self.computing = Some((voucher, ticket)),
             }
@@ -3308,6 +3349,19 @@ impl ItemInvoiceScreen {
             .drive(worker, self.computed_voucher(&books.masters))
         {
             crate::ui::skeleton::poll_repaint(ui.ctx());
+        }
+    }
+
+    /// The books changed: the tax is asked for again, and an alteration is checked again to give
+    /// the stored invoice back. What was typed stays.
+    fn forget_answers(&mut self) {
+        self.computing = None;
+        self.requested = None;
+        self.answer = None;
+        self.tax_questions.clear();
+        if let Some(a) = self.alteration.as_mut() {
+            a.checking = None;
+            a.faithful = None;
         }
     }
 
@@ -3468,12 +3522,23 @@ impl ItemInvoiceScreen {
                 .map(Command::CreateBatch)
                 .collect();
             if self.alteration.is_some() {
-                self.posting = Some(submit::send_alteration_with(worker, batches, voucher));
+                self.posting = Some(submit::send_alteration_from(
+                    worker,
+                    batches,
+                    voucher,
+                    self.extras.gate.stand(),
+                ));
                 self.notice = Some(Notice::Info(ctx.tr.t("invoice.saving")));
                 return;
             }
             let shown = self.extras.number_shown(&voucher);
-            self.posting = Some(submit::send_shown_voucher(worker, batches, voucher, shown));
+            self.posting = Some(submit::send_voucher_from(
+                worker,
+                batches,
+                voucher,
+                shown,
+                self.extras.gate.stand(),
+            ));
             self.notice = Some(Notice::Info(ctx.tr.t("invoice.saving")));
         }
     }

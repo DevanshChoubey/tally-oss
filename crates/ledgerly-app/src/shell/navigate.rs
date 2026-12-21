@@ -491,6 +491,8 @@ pub const KEYS_KEY: &str = "keys";
 pub const AI_SETTINGS_KEY: &str = "ai-settings";
 /// The palette key of the Company details screen.
 pub const COMPANY_KEY: &str = "company";
+/// The palette key of the Invoice printing screen (round s110).
+pub const INVOICE_PRINTING_KEY: &str = "invoice-printing";
 /// Sharing the open company with other computers (round s30).
 pub const LAN_KEY: &str = "several-computers";
 /// Opening a company another computer shares.
@@ -571,7 +573,7 @@ fn report_icon(key: &str) -> Icon {
         HOME_KEY => Icon::Home,
         "day-book" => Icon::Book,
         GST_KEY | EINVOICE_KEY => Icon::Gst,
-        TDS_KEY | PARTY_DOCS_KEY => Icon::File,
+        TDS_KEY | PARTY_DOCS_KEY | INVOICE_PRINTING_KEY => Icon::File,
         BANK_RECON_KEY | CHEQUES_KEY | CURRENCIES_KEY => Icon::Bank,
         MASTERS_KEY
         | CREDIT_LIMITS_KEY
@@ -640,6 +642,7 @@ pub fn screen_entries(books: Option<&Books>) -> Vec<PaletteEntry> {
         screen(MASTERS_KEY, "Masters"),
         screen(BANK_RECON_KEY, "Bank reconciliation"),
         screen(SECURITY_KEY, "Users and security"),
+        screen(INVOICE_PRINTING_KEY, "Invoice printing"),
         screen(LAN_KEY, "Several computers"),
         screen(JOIN_KEY, "Open a shared company"),
         screen(EXPORT_XML_KEY, "Export to XML"),
@@ -1166,6 +1169,35 @@ fn credit_limits_screen(ctx: &AppCtx) -> Result<Box<dyn Screen>, NavError> {
     ))
 }
 
+/// The Invoice printing screen of the open company.
+fn invoice_printing(ctx: &AppCtx) -> Result<Box<dyn Screen>, NavError> {
+    company_open(ctx, "Invoice printing")?;
+    Ok(Box::new(
+        crate::screens::setup::printing::InvoicePrintingScreen::default(),
+    ))
+}
+
+/// The payroll screens the palette opens: the workings, or a payroll master being created.
+fn payroll_screen(key: &str, ctx: &AppCtx) -> Result<Box<dyn Screen>, NavError> {
+    match key {
+        PAYROLL_KEY => company_open(ctx, "Payroll").map(|()| {
+            Box::new(crate::screens::payroll::PayrollScreen::new(today())) as Box<dyn Screen>
+        }),
+        PAYROLL_GROUP_KEY => payroll_creating(ctx, crate::screens::payroll::PayMasterKind::Groups),
+        PAYROLL_TYPE_KEY => payroll_creating(ctx, crate::screens::payroll::PayMasterKind::Types),
+        PAYROLL_UNIT_KEY => payroll_creating(ctx, crate::screens::payroll::PayMasterKind::Units),
+        PAYROLL_ATTENDANCE_KEY => company_open(ctx, "Payroll").map(|()| {
+            Box::new(crate::screens::payroll::PayrollScreen::creating_attendance(
+                today(),
+            )) as Box<dyn Screen>
+        }),
+        other => Err(NavError::Unsupported {
+            what: other.to_owned(),
+            reason: "it is not a payroll screen".to_owned(),
+        }),
+    }
+}
+
 /// The screen a non-report key names, or `None` when `key` is not one of them.
 pub fn screen_for_key(key: &str, ctx: &AppCtx) -> Option<Result<Box<dyn Screen>, NavError>> {
     let built: Result<Box<dyn Screen>, NavError> = match key {
@@ -1187,17 +1219,11 @@ pub fn screen_for_key(key: &str, ctx: &AppCtx) -> Option<Result<Box<dyn Screen>,
         PARTY_DOCS_KEY => party_docs(ctx),
         TDS_KEY => company_open(ctx, "TDS and TCS")
             .map(|()| Box::new(crate::screens::tds::TdsScreen::new(today())) as Box<dyn Screen>),
-        PAYROLL_KEY => company_open(ctx, "Payroll").map(|()| {
-            Box::new(crate::screens::payroll::PayrollScreen::new(today())) as Box<dyn Screen>
-        }),
-        PAYROLL_GROUP_KEY => payroll_creating(ctx, crate::screens::payroll::PayMasterKind::Groups),
-        PAYROLL_TYPE_KEY => payroll_creating(ctx, crate::screens::payroll::PayMasterKind::Types),
-        PAYROLL_UNIT_KEY => payroll_creating(ctx, crate::screens::payroll::PayMasterKind::Units),
-        PAYROLL_ATTENDANCE_KEY => company_open(ctx, "Payroll").map(|()| {
-            Box::new(crate::screens::payroll::PayrollScreen::creating_attendance(
-                today(),
-            )) as Box<dyn Screen>
-        }),
+        PAYROLL_KEY
+        | PAYROLL_GROUP_KEY
+        | PAYROLL_TYPE_KEY
+        | PAYROLL_UNIT_KEY
+        | PAYROLL_ATTENDANCE_KEY => payroll_screen(key, ctx),
         CHEQUES_KEY => company_open(ctx, "Cheque books")
             .map(|()| Box::new(crate::screens::cheques::ChequesScreen::new()) as Box<dyn Screen>),
         BUDGETS_KEY => company_open(ctx, "Budgets")
@@ -1237,6 +1263,7 @@ pub fn screen_for_key(key: &str, ctx: &AppCtx) -> Option<Result<Box<dyn Screen>,
             Box::new(crate::screens::setup::details::CompanyDetailsScreen::default())
                 as Box<dyn Screen>
         }),
+        INVOICE_PRINTING_KEY => invoice_printing(ctx),
         LAN_KEY => company_open(ctx, "Several computers")
             .map(|()| Box::new(crate::screens::lan::LanScreen::default()) as Box<dyn Screen>),
         JOIN_KEY => Ok(Box::new(crate::screens::lan::JoinScreen::default())),

@@ -68,6 +68,7 @@ fn mv(v: u64, on: Date, qty_in: i64, qty_out: i64, paise: i64) -> StockMove {
         qty_out: Qty(Decimal::from(qty_out)),
         value: Paise::new(paise),
         status: ledgerly_model::VoucherStatus::Regular,
+        customer_return: false,
     }
 }
 

@@ -19,15 +19,18 @@ mod bank;
 mod bank_ai;
 mod bank_rules;
 mod bank_voucher;
+mod books_changed;
 mod brs_statement;
 mod budgets;
 mod certificate;
+mod challan_print;
 mod cheque_print;
 mod cheque_ranges;
 mod command;
 mod company_details;
 mod company_vault;
 mod composition;
+mod copy_choice;
 mod credit_limit;
 mod day_book_meta;
 mod delete_voucher;
@@ -54,6 +57,7 @@ mod gstr9;
 mod home;
 mod insert_voucher;
 mod invoice_forex;
+mod invoice_settings;
 mod itc_adjustment;
 mod itc_draft;
 pub mod lan;
@@ -87,6 +91,7 @@ mod search;
 pub mod security;
 pub mod shared;
 mod sheet_import;
+mod stock_gate;
 mod stock_tracking;
 mod tally_file_import;
 mod tally_import;
@@ -127,8 +132,11 @@ pub use balance::BalanceChange;
 pub use bank::{BalanceRefusal, balance_refusal};
 pub use bank_ai::{AiBankMatch, BankAiAnswer};
 pub use bank_voucher::{BankLineVoucher, BankVouchersMade};
+pub use books_changed::BooksChange;
 pub use command::{Command, CommandResult, CreatedId, CurrencyCommand};
-pub use composition::{cmp08_text, composition_category_from_stored, composition_category_stored};
+pub use composition::{
+    cmp08_not_worked_out, cmp08_text, composition_category_from_stored, composition_category_stored,
+};
 pub use credit_limit::{
     CREDIT_POLICY_KEY, CreditPolicy, CreditRefusal, CreditTermsRow, credit_text,
 };
@@ -215,6 +223,8 @@ pub use ledgerly_stock::orders::PrecloseRequest;
 pub use ledgerly_stock::positions::Position as StockPosition;
 pub use ledgerly_stock::prices::{ListedPrice, PriceSource};
 pub use ledgerly_stock::tracking::{Pending as TrackingPending, TrackingSide};
+// Where the books stand, for a screen that keeps what it worked out on them (round s110).
+pub use ledgerly_store::shared::Head as BooksHead;
 pub use party_docs::{
     PartyDocKind, PartyDocParty, PartyDocRequest, PartyDocSkip, PartyDocSkipped, PartyDocWording,
     PartyDocWritten, PartyDocsRun, PartyDocsStop, PartySide,
@@ -237,6 +247,7 @@ pub use bank_rules::BankRuleSuggestion;
 pub use brs_statement::{BrsLine, BrsStatement};
 pub use certificate::{CERTIFICATE_TITLE, print_integrity_certificate};
 pub use company_vault::{open_vault, verify_vault_file};
+pub use copy_choice::copy_choices;
 pub use day_book_meta::EntryOrigin;
 pub use error::ApiError;
 pub use facade::Api;
@@ -252,6 +263,7 @@ pub use gstr3b_payment::{Gstr3bPayment, HomeGst};
 pub use home::{
     CUSTOMER_LATE_DAYS, CashAndBank, HomeFigures, LateBills, MonthSales, SUPPLIER_LATE_DAYS,
 };
+pub use invoice_settings::{InvoiceSettings, MAX_SIGNATORY_CHARS, MAX_TERMS_CHARS, invoice_banks};
 pub use ledgerly_engine::bills::OpenBill;
 pub use ledgerly_engine::upgrade::PredefinedStep;
 pub use ledgerly_gst::classify::SUPPLY_OPTION_KEY;
@@ -267,7 +279,9 @@ pub use ledgerly_model::{
     AdditionalCost, Address, BomLineKind, Books, Company, EntityKind, Features, JournalSide,
     LineRare, LineRareFields, NegativeStockPolicy, RareFields, Voucher, VoucherRare,
 };
-pub use ledgerly_print::pdf::{EDOC_QR_BOX, PageItem, PageLayout, PrintedDocument};
+pub use ledgerly_print::copies::CopyLabel;
+pub use ledgerly_print::logo::{Logo, MAX_LOGO_BYTES, MAX_LOGO_SIDE};
+pub use ledgerly_print::pdf::{EDOC_QR_BOX, PageImage, PageItem, PageLayout, PrintedDocument};
 pub use ledgerly_print::setup::{MAX_COPIES, PageSelection, Paper, PrintSetup};
 pub use ledgerly_reports::analysis::{
     AnalysisDrill, AnalysisKind, drill_params as analysis_drill_params,
@@ -323,6 +337,7 @@ pub use sheet_import::{
     SHARED_TEMPLATES_FILE, SheetColumn, SheetException, SheetImportSummary, SheetMapping,
     SheetPlan, SheetRepeat, SheetRow, StockItemColumns, VoucherColumns, sheet_names,
 };
+pub use stock_gate::{STOCK_POLICY_KEY, StockBelowZero, StockRefusal, stock_text};
 pub use tally_file_import::{
     BACKUP_FOLDER, FileImportSummary, ImportException, ImportNote, RepeatedVoucher,
     VoucherBehaviour, XmlImport,
@@ -330,7 +345,8 @@ pub use tally_file_import::{
 pub use tally_import::{ImportSummary, PreparedImport, TallyCompanies};
 pub use tally_xml_export::{MASTERS_FILE, VOUCHERS_FILE, XmlExportSummary};
 pub use tax_pick::{
-    TaxLedgerCandidate, TaxLedgerPicks, TaxLedgerQuestion, TaxPick, saved_tax_picks,
+    MissingTaxLedger, TaxLedgerCandidate, TaxLedgerPicks, TaxLedgerQuestion, TaxPick,
+    saved_tax_picks,
 };
 pub use upgrade::{APP_VERSION_KEY, UpgradeReport};
 pub use voucher_audit::{ChangeKind, VoucherAudit, VoucherChange, VoucherDetail};

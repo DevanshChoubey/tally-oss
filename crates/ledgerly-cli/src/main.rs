@@ -25,6 +25,7 @@ mod gstr1_filing;
 mod paid_from;
 mod party_docs;
 mod payroll;
+mod printing;
 mod rcm;
 mod rule42;
 mod stock;
@@ -51,6 +52,8 @@ use ledgerly_store::StoreError;
 const EXIT_CHECK_FAILED: u8 = 1;
 /// Exit code of a command that could not run.
 const EXIT_COULD_NOT_RUN: u8 = 2;
+/// Exit code of an export that was written with parts of it not worked out.
+const EXIT_PARTLY_DONE: u8 = 3;
 
 /// The command line.
 #[derive(Debug, Parser)]
@@ -58,7 +61,7 @@ const EXIT_COULD_NOT_RUN: u8 = 2;
     name = "ledgerly",
     version,
     about = "Ledgerly command line: import, verify, export, conformance.",
-    after_help = "Exit codes: 0 passed, 1 a check failed, 2 the command could not run."
+    after_help = "Exit codes: 0 passed, 1 a check failed, 2 the command could not run, 3 export gstr3b or export cmp08 wrote the working but parts of it are not worked out (each is a # line of it and is repeated on standard error)."
 )]
 struct Cli {
     /// Sign in to a company with security control as this user; the password is read from
@@ -271,6 +274,15 @@ enum Cmd {
         #[command(subcommand)]
         what: party_docs::PartyDocsCmd,
     },
+    /// Print a saved voucher as a PDF, the one the app's print preview saves.
+    PrintVoucher(printing::PrintVoucherArgs),
+    /// What the company prints on its invoices: its terms, the bank account to pay into, a
+    /// signatory line and a logo. Nothing prints until it is set.
+    InvoicePrinting {
+        /// What to do.
+        #[command(subcommand)]
+        what: printing::InvoicePrintingCmd,
+    },
     /// Stock: the bills pending list of delivery and receipt notes not yet fully billed, and the
     /// stock held per godown and batch on a date (the book side of a physical count), and the
     /// sales and purchase orders outstanding.
@@ -359,11 +371,13 @@ enum ExportCmd {
     /// filing format.
     Gstr1Amendments(gstr1_filing::AmendmentsArgs),
     /// The GSTR-3B working for one period (tables 3.1, 3.2, 4 and 5), as
-    /// tab-separated text: table, column, amount in rupees. Not a filing format.
+    /// tab-separated text: table, column, amount in rupees. Not a filing format. Exits 3 when a
+    /// part is not worked out: the rest is written, and each such part is named on standard error.
     Gstr3b(Gstr1Args),
     /// The CMP-08 working of a composition taxpayer for one quarter (table 3), as
     /// tab-separated text: row, column, amount in rupees. Not a filing format. Uses the
-    /// composition category stored in the company file.
+    /// composition category stored in the company file. Exits 3 when a part is not worked out: the
+    /// rest is written, and each such part is named on standard error.
     Cmp08(Cmp08Args),
     /// The Rule 42 working of input credit for exempt and shared inputs, for one tax period or
     /// with `--year` for the financial year, as tab-separated text: step, column, amount in
@@ -532,119 +546,68 @@ fn init_tracing() {
 ///
 /// # Errors
 /// Any failure that stops the command from running (reported by `main` with exit code 2).
-#[expect(
-    clippy::too_many_lines,
-    reason = "one arm per command, so a new command fails to compile until it is dispatched"
-)]
 fn run(cmd: &Cmd) -> anyhow::Result<ExitCode> {
     match cmd {
-        Cmd::ImportTally(args) => {
-            let _span = tracing::info_span!("command", name = "import-tally").entered();
-            import_tally(args)
-        }
-        Cmd::CheckFile(args) => {
-            let _span = tracing::info_span!("command", name = "check-file").entered();
-            check_file(args)
-        }
+        Cmd::ImportTally(args) => in_span("import-tally", || import_tally(args)),
+        Cmd::CheckFile(args) => in_span("check-file", || check_file(args)),
         Cmd::Verify { file, certificate } => {
-            let _span = tracing::info_span!("command", name = "verify").entered();
-            verify(file, certificate.as_deref())
+            in_span("verify", || verify(file, certificate.as_deref()))
         }
-        Cmd::Backup(args) => {
-            let _span = tracing::info_span!("command", name = "backup").entered();
-            backup(args)
-        }
-        Cmd::Restore { backup, target } => {
-            let _span = tracing::info_span!("command", name = "restore").entered();
-            restore(backup, target)
-        }
-        Cmd::CheckUpdate { compare } => {
-            let _span = tracing::info_span!("command", name = "check-update").entered();
+        Cmd::Backup(args) => in_span("backup", || backup(args)),
+        Cmd::Restore { backup, target } => in_span("restore", || restore(backup, target)),
+        Cmd::CheckUpdate { compare } => in_span("check-update", || {
             check_update(
                 &ledgerly_api::update_check::UpdateChecker::github(),
                 compare.as_deref(),
             )
-        }
-        Cmd::Export { what } => {
-            let _span = tracing::info_span!("command", name = "export").entered();
-            match what {
-                ExportCmd::Gstr1(args) => export_gstr1(args),
-                ExportCmd::Gstr1Amendments(args) => gstr1_filing::export(args),
-                ExportCmd::Gstr3b(args) => export_gstr3b(args),
-                ExportCmd::Cmp08(args) => export_cmp08(args),
-                ExportCmd::Rule42(args) => rule42::run(args),
-                ExportCmd::TallyXml(args) => export_tally_xml(args),
-                ExportCmd::Gstr9(args) => export_gstr9(args),
-                ExportCmd::CostCentres(args) => cost_centres::run(args),
-                ExportCmd::ChequeRegister(args) => cheques::run_register(args),
-                ExportCmd::Analysis(args) => analysis::run(args),
-                ExportCmd::Stock(args) => stock_reports::run(args),
-                ExportCmd::Forex(args) => forex::run(args),
-                ExportCmd::BudgetVariance(args) => budgets::run_variance(args),
-            }
-        }
-        Cmd::RebuildCheck { file } => {
-            let _span = tracing::info_span!("command", name = "rebuild-check").entered();
-            rebuild_check(file)
-        }
-        Cmd::Conformance(args) => {
-            let _span = tracing::info_span!("command", name = "conformance").entered();
-            conformance(args)
-        }
-        Cmd::Edoc { what } => {
-            let _span = tracing::info_span!("command", name = "edoc").entered();
-            edoc::run(what)
-        }
-        Cmd::Rcm { what } => {
-            let _span = tracing::info_span!("command", name = "rcm").entered();
-            rcm::run(what)
-        }
-        Cmd::Gstr1Filed { what } => {
-            let _span = tracing::info_span!("command", name = "gstr1-filed").entered();
-            gstr1_filing::run(what)
-        }
-        Cmd::GstType { what } => {
-            let _span = tracing::info_span!("command", name = "gst-type").entered();
-            gst_type::run(what)
-        }
-        Cmd::Tds { what } => {
-            let _span = tracing::info_span!("command", name = "tds").entered();
-            tds::run(what)
-        }
+        }),
+        Cmd::Export { what } => in_span("export", || export(what)),
+        Cmd::RebuildCheck { file } => in_span("rebuild-check", || rebuild_check(file)),
+        Cmd::Conformance(args) => in_span("conformance", || conformance(args)),
+        Cmd::Edoc { what } => in_span("edoc", || edoc::run(what)),
+        Cmd::Rcm { what } => in_span("rcm", || rcm::run(what)),
+        Cmd::Gstr1Filed { what } => in_span("gstr1-filed", || gstr1_filing::run(what)),
+        Cmd::GstType { what } => in_span("gst-type", || gst_type::run(what)),
+        Cmd::Tds { what } => in_span("tds", || tds::run(what)),
         Cmd::Payroll { what } => payroll::run(what),
-        Cmd::ChequeRange { what } => {
-            let _span = tracing::info_span!("command", name = "cheque-range").entered();
-            cheques::run_range(what)
+        Cmd::ChequeRange { what } => in_span("cheque-range", || cheques::run_range(what)),
+        Cmd::ChequeLayout { what } => in_span("cheque-layout", || cheques::run_layout(what)),
+        Cmd::PrintVoucher(args) => in_span("print-voucher", || printing::run_print(args)),
+        Cmd::InvoicePrinting { what } => {
+            in_span("invoice-printing", || printing::run_settings(what))
         }
-        Cmd::ChequeLayout { what } => {
-            let _span = tracing::info_span!("command", name = "cheque-layout").entered();
-            cheques::run_layout(what)
-        }
-        Cmd::PrintCheque(args) => {
-            let _span = tracing::info_span!("command", name = "print-cheque").entered();
-            cheques::run_print(args)
-        }
-        Cmd::PartyDocs { what } => {
-            let _span = tracing::info_span!("command", name = "party-docs").entered();
-            party_docs::run(what)
-        }
-        Cmd::Stock { what } => {
-            let _span = tracing::info_span!("command", name = "stock").entered();
-            stock::run(what)
-        }
-        Cmd::Mcp(args) => {
-            let _span = tracing::info_span!("command", name = "mcp").entered();
-            mcp(args)
-        }
+        Cmd::PrintCheque(args) => in_span("print-cheque", || cheques::run_print(args)),
+        Cmd::PartyDocs { what } => in_span("party-docs", || party_docs::run(what)),
+        Cmd::Stock { what } => in_span("stock", || stock::run(what)),
+        Cmd::Mcp(args) => in_span("mcp", || mcp(args)),
         Cmd::ForexAdjust(args) => forex::run_adjust(args),
-        Cmd::Budget { what } => {
-            let _span = tracing::info_span!("command", name = "budget").entered();
-            budgets::run(what)
-        }
-        Cmd::Voucher { what } => {
-            let _span = tracing::info_span!("command", name = "voucher").entered();
-            vouchers::run(what)
-        }
+        Cmd::Budget { what } => in_span("budget", || budgets::run(what)),
+        Cmd::Voucher { what } => in_span("voucher", || vouchers::run(what)),
+    }
+}
+
+/// Runs `work` inside the log span of the command `name`.
+fn in_span<T>(name: &'static str, work: impl FnOnce() -> T) -> T {
+    let _span = tracing::info_span!("command", name).entered();
+    work()
+}
+
+/// Runs one `export`.
+fn export(what: &ExportCmd) -> anyhow::Result<ExitCode> {
+    match what {
+        ExportCmd::Gstr1(args) => export_gstr1(args),
+        ExportCmd::Gstr1Amendments(args) => gstr1_filing::export(args),
+        ExportCmd::Gstr3b(args) => export_gstr3b(args),
+        ExportCmd::Cmp08(args) => export_cmp08(args),
+        ExportCmd::Rule42(args) => rule42::run(args),
+        ExportCmd::TallyXml(args) => export_tally_xml(args),
+        ExportCmd::Gstr9(args) => export_gstr9(args),
+        ExportCmd::CostCentres(args) => cost_centres::run(args),
+        ExportCmd::ChequeRegister(args) => cheques::run_register(args),
+        ExportCmd::Analysis(args) => analysis::run(args),
+        ExportCmd::Stock(args) => stock_reports::run(args),
+        ExportCmd::Forex(args) => forex::run(args),
+        ExportCmd::BudgetVariance(args) => budgets::run_variance(args),
     }
 }
 
@@ -664,6 +627,8 @@ fn open_company(file: &Path) -> anyhow::Result<Api> {
     // Nobody answers a question here. Under the company's warn choice a voucher past a credit
     // limit goes in and this line says so; under refuse the command fails with the figures.
     api.save_credit_unattended(|passed| eprintln!("warning: {passed}"));
+    // The same for a voucher that takes stock below zero (`ledgerly stock policy`).
+    api.save_stock_unattended(|short| eprintln!("warning: {short}"));
     Ok(api)
 }
 
@@ -938,6 +903,20 @@ fn export_gstr1(args: &Gstr1Args) -> anyhow::Result<ExitCode> {
     }
 }
 
+/// The exit code of a working that was written: success, or [`EXIT_PARTLY_DONE`] with each part
+/// that is not worked out named on standard error. The figures are right as far as they go, but a
+/// script must not take them as whole.
+fn finish_working(not_done: &[String]) -> ExitCode {
+    for part in not_done {
+        eprintln!("{}", part.trim_start_matches("# "));
+    }
+    if not_done.is_empty() {
+        ExitCode::SUCCESS
+    } else {
+        ExitCode::from(EXIT_PARTLY_DONE)
+    }
+}
+
 fn export_gstr3b(args: &Gstr1Args) -> anyhow::Result<ExitCode> {
     let gstin = Gstin::parse(&args.gstin)
         .map_err(|e| anyhow!("the GSTIN is not valid ({e}); check it against the GSTIN card"))?;
@@ -952,12 +931,12 @@ fn export_gstr3b(args: &Gstr1Args) -> anyhow::Result<ExitCode> {
         .context("the GSTR-3B working failed")?;
     match outcome {
         Outcome::Value(w) => {
-            let text = gstr3b_text(&w);
+            let Gstr3bText { text, not_done } = gstr3b_text(&w);
             match &args.out {
                 Some(path) => write_atomic(path, text.as_bytes())?,
                 None => print!("{text}"),
             }
-            Ok(ExitCode::SUCCESS)
+            Ok(finish_working(&not_done))
         }
         Outcome::Unsupported(u) => {
             eprintln!("unsupported: {}: {}", u.what, u.reason);
@@ -981,7 +960,7 @@ fn export_cmp08(args: &Cmp08Args) -> anyhow::Result<ExitCode> {
                 Some(path) => write_atomic(path, text.as_bytes())?,
                 None => print!("{text}"),
             }
-            Ok(ExitCode::SUCCESS)
+            Ok(finish_working(&cmp08::cmp08_not_worked_out(&w)))
         }
         Outcome::Unsupported(u) => {
             eprintln!("unsupported: {}: {}", u.what, u.reason);
@@ -1152,9 +1131,20 @@ fn table_3_1_1(
     }
 }
 
+/// What the GSTR-3B working never holds: it stands in every one and makes none of them partial.
+const NEVER_HELD: &str = "# interest under s.50 (table 5.1) is not in this working; the credit Rule 37(2) lets you reclaim is not placed in 4(A)(5) or 4(D)(1) because that rule names no return, but a reclaim entered by journal is";
+
 /// The working as `table<TAB>column<TAB>rupees` lines. A table the engine did not work out is a
 /// `#` line with the reason, never a figure.
-fn gstr3b_text(w: &ledgerly_api::Gstr3bWorking) -> String {
+struct Gstr3bText {
+    /// The whole text.
+    text: String,
+    /// The `#` lines that name a part not worked out.
+    not_done: Vec<String>,
+}
+
+/// See [`Gstr3bText`].
+fn gstr3b_text(w: &ledgerly_api::Gstr3bWorking) -> Gstr3bText {
     use std::fmt::Write as _;
     let mut out = String::new();
     let mut line = |table: &str, column: &str, amount: ledgerly_core::Paise| {
@@ -1227,14 +1217,14 @@ fn gstr3b_text(w: &ledgerly_api::Gstr3bWorking) -> String {
             ));
         }
     }
-    skipped.push(
-        "# interest under s.50 (table 5.1) is not in this working; the credit Rule 37(2) lets you reclaim is not placed in 4(A)(5) or 4(D)(1) because that rule names no return, but a reclaim entered by journal is".to_owned(),
-    );
-    for s in skipped {
-        out.push_str(&s);
+    for note in skipped.iter().map(String::as_str).chain([NEVER_HELD]) {
+        out.push_str(note);
         out.push('\n');
     }
-    out
+    Gstr3bText {
+        text: out,
+        not_done: skipped,
+    }
 }
 
 fn export_tally_xml(args: &TallyXmlArgs) -> anyhow::Result<ExitCode> {

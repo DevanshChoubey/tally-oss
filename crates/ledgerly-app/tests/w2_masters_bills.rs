@@ -511,6 +511,7 @@ fn altering_a_bill_wise_party_asks_for_its_bills() {
         recent_dir: None,
         reset_to_home: false,
         books_serial: 0,
+        books_at: None,
         opening: None,
         shared: None,
         joined: None,

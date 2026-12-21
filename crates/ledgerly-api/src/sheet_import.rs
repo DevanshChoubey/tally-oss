@@ -2316,6 +2316,7 @@ impl Api {
                 summary.notes.extend(
                     self.take_credit_notes()
                         .into_iter()
+                        .chain(self.take_stock_notes())
                         .map(|reason| SheetException { row: at, reason }),
                 );
             }
@@ -2324,6 +2325,8 @@ impl Api {
                 reason: format!("{}: {}", u.what, u.reason),
             }),
             Err(e @ (ApiError::Engine(_) | ApiError::CreditLimit(_))) => {
+                // The stock was gone through first; what it noted is of a voucher not taken.
+                drop(self.take_stock_notes());
                 summary.exceptions.push(SheetException {
                     row: at,
                     reason: e.to_string(),

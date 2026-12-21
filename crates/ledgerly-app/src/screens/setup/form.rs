@@ -624,7 +624,8 @@ pub fn build_company(form: &CompanyForm, features: Features) -> Result<Company, 
         books_begin: form.books_begin,
         entity_kind: form.kind,
         features,
-        negative_stock: NegativeStockPolicy::Block,
+        // Ask first: the vendor's documented behaviour (`ledgerly_api`, stock_gate.rs).
+        negative_stock: NegativeStockPolicy::Warn,
         keyboard_preset: None,
     })
 }

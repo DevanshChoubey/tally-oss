@@ -528,10 +528,8 @@ fn check_stock_journal(v: &Voucher, books: &Books) -> Result<(), EngineError> {
         return Ok(());
     }
     ledgerly_model::validate::validate_voucher(v, &books.masters, &books.company)?;
-    ledgerly_stock::journal::check_entry(v, &books.masters).map_err(|e| EngineError::Invalid {
-        field: "inventory_lines".to_owned(),
-        reason: e.to_string(),
-    })
+    ledgerly_stock::journal::check_entry(v, &books.masters)
+        .map_err(|e| crate::manufacture::stock_invalid("stock lines", e))
 }
 
 /// Refuses a voucher change that leaves a physical stock count the stock engine cannot apply
@@ -673,7 +671,7 @@ fn check_counts(
         });
         if negative {
             return Err(EngineError::Invalid {
-                field: "inventory_lines".to_owned(),
+                field: "stock lines".to_owned(),
                 reason: format!(
                     "{}: a physical count cannot be negative",
                     count_name(v.number.as_deref())
@@ -687,7 +685,7 @@ fn check_counts(
         {
             let name = count_name(vouchers.get(&voucher).and_then(|v| v.number.as_deref()));
             Err(EngineError::Invalid {
-                field: "inventory_lines".to_owned(),
+                field: "stock lines".to_owned(),
                 reason: format!("{name}: {reason}"),
             })
         }
@@ -707,10 +705,8 @@ fn count_name(number: Option<&str>) -> String {
 /// Refuses order numbers that do not fit the books (round s25,
 /// `ledgerly_stock::orders::check_voucher`).
 fn check_orders(v: &Voucher, books: &Books) -> Result<(), EngineError> {
-    ledgerly_stock::orders::check_voucher(v, books).map_err(|e| EngineError::Invalid {
-        field: "inventory_lines".to_owned(),
-        reason: e.to_string(),
-    })
+    ledgerly_stock::orders::check_voucher(v, books)
+        .map_err(|e| crate::manufacture::stock_invalid("stock lines", e))
 }
 
 /// Refuses a change that would leave a note or invoice against an order that no longer has its
@@ -729,19 +725,15 @@ fn check_orders_with(
     }
     let mut copy = books.clone();
     change(&mut copy.vouchers);
-    ledgerly_stock::orders::check_books(&copy).map_err(|e| EngineError::Invalid {
-        field: "inventory_lines".to_owned(),
-        reason: e.to_string(),
-    })
+    ledgerly_stock::orders::check_books(&copy)
+        .map_err(|e| crate::manufacture::stock_invalid("stock lines", e))
 }
 
 /// Refuses tracking numbers that do not fit the books (round s25,
 /// `ledgerly_stock::tracking::check_voucher`).
 fn check_tracking(v: &Voucher, books: &Books) -> Result<(), EngineError> {
-    ledgerly_stock::tracking::check_voucher(v, books).map_err(|e| EngineError::Invalid {
-        field: "inventory_lines".to_owned(),
-        reason: e.to_string(),
-    })
+    ledgerly_stock::tracking::check_voucher(v, books)
+        .map_err(|e| crate::manufacture::stock_invalid("stock lines", e))
 }
 
 /// Refuses an item alteration that would leave a posted stock journal in a shape the stock
