@@ -42,13 +42,13 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use ledgerly_core::{
-    Date, Decimal, DrCr, LedgerId, MoneyError, Outcome, Paise, Rate, RoundingRule, SignedAmount,
-    VoucherId, VoucherTypeId, round_rupees_to_paise,
+    Date, Decimal, DrCr, LedgerId, MoneyError, Outcome, Paise, Rate, SignedAmount, VoucherId,
+    VoucherTypeId,
 };
 use ledgerly_engine::EngineError;
 use ledgerly_gst::GstError;
 use ledgerly_gst::compute::{
-    GstBreakup, LineTax, NoTaxSupplier, compute_voucher_tax, no_tax_supplier,
+    GstBreakup, LineTax, NoTaxSupplier, compute_voucher_tax, no_tax_supplier, rounded_shares,
 };
 use ledgerly_gst::pack::{RulePack, load_pack};
 use ledgerly_gst::rcm::RcmPayable;
@@ -975,6 +975,7 @@ fn stored_gst_picked(
         return Ok(StoredOutcome::NoChoice);
     };
     let mut out: Vec<GstLine> = Vec::new();
+    let mut exact: Vec<Decimal> = Vec::new();
     for row in rows {
         let ledger = match chosen_ledger(
             ledgers,
@@ -991,8 +992,27 @@ fn stored_gst_picked(
             kind: row.kind,
             taxable: row.taxable,
             rate_percent: Rate(row.percent),
-            tax: round_rupees_to_paise(row.unrounded, RoundingRule::HalfUpToPaise)?,
+            tax: Paise::ZERO,
         });
+        exact.push(row.unrounded);
+    }
+    // The rows of a head add up to its tax on the voucher.
+    for (kind, total) in [
+        (TaxLedgerKind::Cgst, breakup.totals.cgst),
+        (TaxLedgerKind::Sgst, breakup.totals.sgst),
+        (TaxLedgerKind::Utgst, breakup.totals.utgst),
+        (TaxLedgerKind::Igst, breakup.totals.igst),
+    ] {
+        let parts: Vec<Decimal> = out
+            .iter()
+            .zip(&exact)
+            .filter(|(l, _)| l.kind == kind)
+            .map(|(_, part)| *part)
+            .collect();
+        let taxes = rounded_shares(&parts, total)?;
+        for (line, tax) in out.iter_mut().filter(|l| l.kind == kind).zip(taxes) {
+            line.tax = tax;
+        }
     }
     if !agrees_with_totals(&out, breakup)? {
         return Ok(StoredOutcome::NoChoice);
@@ -1515,8 +1535,8 @@ struct RateSums {
 }
 
 /// The tax box rows of `breakup`: for each rate (ascending) the heads with tax, each summed over
-/// the lines at that rate and rounded once to the paisa. Empty when any head's rows do not add up
-/// to the head total the invoice posts, so the box never shows rows that disagree with it.
+/// the lines at that rate and rounded so that a head's rows add up to its total ([`rounded_shares`]).
+/// Empty when they do not, so the box never shows rows that disagree with what the invoice posts.
 fn rate_rows(breakup: &GstBreakup) -> Result<Vec<RateRow>, GstError> {
     let mut by_rate: BTreeMap<Decimal, RateSums> = BTreeMap::new();
     for l in &breakup.lines {
@@ -1531,6 +1551,16 @@ fn rate_rows(breakup: &GstBreakup) -> Result<Vec<RateRow>, GstError> {
         sums.igst = sums.igst.checked_add(l.igst).ok_or(MoneyError::Overflow)?;
     }
     let two = Decimal::from(2);
+    let t = &breakup.totals;
+    let shares = |total: Paise, of: fn(&RateSums) -> Decimal| {
+        rounded_shares(&by_rate.values().map(of).collect::<Vec<_>>(), total)
+    };
+    let mut parts = [
+        shares(t.cgst, |s| s.cgst)?.into_iter(),
+        shares(t.sgst, |s| s.sgst)?.into_iter(),
+        shares(t.utgst, |s| s.utgst)?.into_iter(),
+        shares(t.igst, |s| s.igst)?.into_iter(),
+    ];
     let mut rows = Vec::new();
     let (mut cgst, mut sgst, mut utgst, mut igst) =
         (Paise::ZERO, Paise::ZERO, Paise::ZERO, Paise::ZERO);
@@ -1542,11 +1572,11 @@ fn rate_rows(breakup: &GstBreakup) -> Result<Vec<RateRow>, GstError> {
             ("UTGST", half, sums.utgst, &mut utgst),
             ("IGST", *rate, sums.igst, &mut igst),
         ];
-        for (head, head_rate, unrounded, total) in heads {
+        for ((head, head_rate, unrounded, total), part) in heads.into_iter().zip(&mut parts) {
+            let amount = part.next().unwrap_or_default();
             if unrounded.is_zero() {
                 continue;
             }
-            let amount = round_rupees_to_paise(unrounded, RoundingRule::HalfUpToPaise)?;
             *total = total.checked_add(amount)?;
             rows.push(RateRow {
                 head: head.to_owned(),
@@ -1556,7 +1586,6 @@ fn rate_rows(breakup: &GstBreakup) -> Result<Vec<RateRow>, GstError> {
             });
         }
     }
-    let t = &breakup.totals;
     if cgst == t.cgst && sgst == t.sgst && utgst == t.utgst && igst == t.igst {
         Ok(rows)
     } else {

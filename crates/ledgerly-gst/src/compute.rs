@@ -1314,6 +1314,54 @@ fn percent_of(taxable: Paise, percent: Decimal) -> Result<Decimal, GstError> {
         .ok_or_else(|| GstError::from(MoneyError::Overflow))
 }
 
+/// The tax of one head at each of its rates, in paise, adding up to `total`, the head's tax on the
+/// voucher rounded once.
+///
+/// Each part is rounded half up. Parts rounded on their own can miss the total by a paisa or more
+/// (2.504 and 9.004 are 2.50 and 9.00, and the head is 11.508, 11.51); then each part is cut to the
+/// paisa and the paise left go to the parts with the largest fractions, the first ones first. So
+/// no part is a whole paisa away from its exact tax. No source gives a rule for the parts; this
+/// changes no total. When the parts cannot make the total, they are returned as rounded, and the
+/// caller's own check fails.
+///
+/// # Errors
+/// [`MoneyError::Overflow`] when an amount does not fit.
+pub fn rounded_shares(exact: &[Decimal], total: Paise) -> Result<Vec<Paise>, MoneyError> {
+    let round = |rule| -> Result<(Vec<Paise>, Paise), MoneyError> {
+        let mut sum = Paise::ZERO;
+        let mut parts = Vec::with_capacity(exact.len());
+        for part in exact {
+            let paise = round_rupees_to_paise(*part, rule)?;
+            sum = sum.checked_add(paise)?;
+            parts.push(paise);
+        }
+        Ok((parts, sum))
+    };
+    let (rounded, sum) = round(RoundingRule::HalfUpToPaise)?;
+    if sum == total {
+        return Ok(rounded);
+    }
+    let (mut cut, sum) = round(RoundingRule::Truncate)?;
+    let left = usize::try_from(total.checked_sub(sum)?.get()).unwrap_or(usize::MAX);
+    if left > exact.len() {
+        return Ok(rounded);
+    }
+    let mut order = Vec::with_capacity(exact.len());
+    for (index, (part, paise)) in exact.iter().zip(&cut).enumerate() {
+        let fraction = part
+            .checked_sub(paise.to_rupees())
+            .ok_or(MoneyError::Overflow)?;
+        order.push((std::cmp::Reverse(fraction), index));
+    }
+    order.sort_unstable();
+    for (_, index) in order.into_iter().take(left) {
+        if let Some(part) = cut.get_mut(index) {
+            *part = part.checked_add(Paise::new(1))?;
+        }
+    }
+    Ok(cut)
+}
+
 fn head_total(lines: &[LineTax], head: impl Fn(&LineTax) -> Decimal) -> Result<Paise, GstError> {
     let mut sum = Decimal::ZERO;
     for l in lines {
