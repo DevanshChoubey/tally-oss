@@ -523,6 +523,9 @@ impl Api {
         if let Some(u) = crate::tds::voucher::advance_in_use_guard(&cmd, books) {
             return Ok(Outcome::Unsupported(u));
         }
+        if let Some(u) = crate::tds::voucher::caught_up_guard(&cmd, books) {
+            return Ok(Outcome::Unsupported(u));
+        }
         if let Some(u) = self.irn_kind_guard(&cmd, books)? {
             return Ok(Outcome::Unsupported(u));
         }

@@ -10,7 +10,7 @@
 
 use std::collections::BTreeMap;
 
-use ledgerly_core::{Date, DrCr, LedgerId, Outcome, Paise, SignedAmount, VoucherId};
+use ledgerly_core::{Date, DrCr, FinancialYear, LedgerId, Outcome, Paise, SignedAmount, VoucherId};
 use ledgerly_model::{BaseVoucherKind, Books, LedgerLine, Voucher, VoucherMode, VoucherStatus};
 use ledgerly_tds::{
     DeductorOffice, TdsNature, TdsWorking, deposit_due_date, government_deposit_due_date,
@@ -448,6 +448,24 @@ impl Api {
                 ),
             ));
         }
+        // The rows are in date order. Both years' statements would claim the one deposit, and from
+        // 1-4-2026 they are statements under different Acts.
+        if let (Some(first), Some(last)) = (covered.first(), covered.last()) {
+            let year = |d: Date| FinancialYear::containing(d).map_err(ledgerly_tds::TdsError::from);
+            let end = year(first.date)?
+                .end()
+                .map_err(ledgerly_tds::TdsError::from)?;
+            if last.date > end {
+                return Ok(Outcome::unsupported(
+                    "Stat payment for two financial years",
+                    format!(
+                        "{} is pending from before and after {end}, and one challan is for one \
+                         year; pay the deductions up to {end} first, then the later ones",
+                        tax.label()
+                    ),
+                ));
+            }
+        }
         let mut by_ledger: BTreeMap<LedgerId, Paise> = BTreeMap::new();
         for p in &covered {
             let e = by_ledger.entry(p.duty_ledger).or_insert(Paise::ZERO);
@@ -592,7 +610,8 @@ impl Api {
         };
         let mut out = Vec::new();
         for v in books.vouchers.values() {
-            if v.status != VoucherStatus::Regular {
+            // As the deductions count them: a post-dated payment pays its deductions there.
+            if !counts(v) {
                 continue;
             }
             let challan = match stored_challan(v) {

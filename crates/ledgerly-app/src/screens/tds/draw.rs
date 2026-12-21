@@ -13,6 +13,7 @@ use ledgerly_api::tds::rules::{
     DeducteeType, DeductorOffice, DeductorStatus, NonResidentAnswers, NonResidentIncome, Regime,
     SurchargeBand,
 };
+use ledgerly_api::tds::untaxed::UntaxedSum;
 use ledgerly_core::{Date, DrCr, Outcome, Paise};
 
 use super::fetch::{AgeKind, RoleKind, RolePick, TdsData, year_label, year_of};
@@ -957,6 +958,7 @@ impl TdsScreen {
                 },
             );
         }
+        untaxed_note(ui, tr, &r.untaxed);
         ui.add_space(SPACE_3);
         let quarter = format!(
             "{} to {} {}",
@@ -2438,6 +2440,31 @@ const STATEMENT_HEAD: f32 = 100.0;
 /// it is, so what sits above it (the deductions behind a refusal) stays in view.
 fn statement_needs_reveal(card_top: f32, view_bottom: f32) -> bool {
     card_top + STATEMENT_HEAD > view_bottom
+}
+
+/// The quarter's sums with no tax on them, which have no row in the return.
+fn untaxed_note(ui: &mut Ui, tr: &Tr, sums: &[UntaxedSum]) {
+    if sums.is_empty() {
+        return;
+    }
+    ui.add_space(SPACE_3);
+    note_with_icon(
+        ui,
+        NoteKind::Info,
+        crate::ui::icon::Icon::Info,
+        |ui, ink| {
+            ui.vertical(|ui| {
+                ui.label(
+                    RichText::new(tr.t("tds.ret.untaxed"))
+                        .font(bold_font(ui, TEXT_BODY))
+                        .color(ink),
+                );
+                for sum in sums {
+                    ui.label(para_text(&sum.text(), TEXT_BODY, ink));
+                }
+            });
+        },
+    );
 }
 
 #[cfg(test)]
