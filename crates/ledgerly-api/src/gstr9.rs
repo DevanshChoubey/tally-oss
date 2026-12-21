@@ -2,7 +2,7 @@
 //! text export. The rows and what is not worked out are in [`ledgerly_gst::gstr9`].
 
 use ledgerly_core::{Date, FinancialYear, Gstin, Outcome, Paise};
-use ledgerly_gst::gstr9::{Gstr9Amounts, Gstr9Working, build_gstr9};
+use ledgerly_gst::gstr9::{Gstr9Amounts, Gstr9Working, build_gstr9_with_facts};
 
 use crate::error::ApiError;
 use crate::facade::Api;
@@ -12,6 +12,7 @@ impl Api {
     /// GSTR-9 tables 4, 5 and 17 of `year` for `gstin`, worked out from the books with the
     /// bundled rule pack. `today` decides whether the year has ended; before then, and for a year
     /// the books do not wholly hold or a month GSTR-1 cannot place, the answer is `Unsupported`.
+    /// Row 4G1 needs the answer of [`Api::pays_as_operator`].
     ///
     /// # Errors
     /// [`ApiError::Gst`] when the GSTIN is not the company's, or on a malformed master or
@@ -26,7 +27,15 @@ impl Api {
             Outcome::Value(books) => books,
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
         };
-        Ok(build_gstr9(books, gstin, year, today, &bundled_pack()?)?)
+        let facts = self.return_facts(gstin)?;
+        Ok(build_gstr9_with_facts(
+            books,
+            gstin,
+            year,
+            today,
+            &bundled_pack()?,
+            &facts,
+        )?)
     }
 }
 

@@ -6,8 +6,8 @@
 //! to G1 above)"; both read 2026-11-29) and CGST Act s.44 with Rule 80 (the return is for the
 //! financial year, 1 April to 31 March, furnished after it ends). The one voucher is an exempt
 //! sale of 5,000.00 on 15 Oct 2025 to an unregistered buyer in the State: GSTR-1 table 8 exempt,
-//! so 5D "Exempted" is 5,000.00, and with no taxable supply 4A and 4B are nil. The books record no
-//! e-commerce operator, so 4G1 is not worked out, nor 4H which adds it up; 4K/4L have no filing
+//! so 5D "Exempted" is 5,000.00, and with no taxable supply 4A and 4B are nil. The company has
+//! not said whether it is an e-commerce operator, so 4G1 is not worked out, nor 4H which adds it up; 4K/4L have no filing
 //! record, so 4N and 5N are not worked out either.
 
 #![allow(
