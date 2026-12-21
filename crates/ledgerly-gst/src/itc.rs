@@ -447,10 +447,7 @@ fn supplier_check(
     let Some(party) = party_ledger.party_on(masters.supply_day(v)) else {
         return unsupported(
             "ITC from a supplier without party details",
-            format!(
-                "ledger `{}` has no registration type; set it on the party",
-                party_ledger.name
-            ),
+            crate::stray_outward::supplier_unknown(masters, party_ledger),
         );
     };
     let none = Ok(Outcome::Value(None));
