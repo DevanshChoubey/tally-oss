@@ -38,7 +38,8 @@ fn text_of(kept: &str) -> &str {
 }
 
 /// Whether `party` is a cash or bank ledger with no GSTIN of its own.
-fn is_money(masters: &Masters, party: LedgerId) -> bool {
+#[must_use]
+pub fn is_money(masters: &Masters, party: LedgerId) -> bool {
     let Some(ledger) = masters.ledgers.get(&party) else {
         return false;
     };
