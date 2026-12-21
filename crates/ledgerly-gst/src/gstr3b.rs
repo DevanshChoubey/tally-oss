@@ -259,6 +259,7 @@ use crate::rcm::{
 };
 use crate::rule37_period::rule37_in_period;
 use crate::stray_outward::{is_money_ledger, stray_outward};
+use crate::voucher_label::voucher_label as label;
 
 /// One figure of the working that is compared with the portal.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -561,14 +562,6 @@ fn invalid(field: &str, reason: String) -> GstError {
     GstError::Invalid {
         field: field.to_owned(),
         reason,
-    }
-}
-
-/// The voucher, as a short label for messages (number when there is one, never an amount).
-fn label(v: &Voucher) -> String {
-    match &v.number {
-        Some(n) => format!("voucher {n} (id {}) dated {}", v.id.0, v.date),
-        None => format!("voucher id {} dated {}", v.id.0, v.date),
     }
 }
 
@@ -1453,7 +1446,7 @@ fn check_operator_placed(
                 .books
                 .vouchers
                 .get(&id)
-                .map_or_else(|| format!("voucher id {}", id.0), label);
+                .map_or_else(|| "a voucher no longer in the books".to_owned(), label);
             unsupported(
                 "GSTR-3B table 3.1.1(ii)",
                 format!(
@@ -1795,7 +1788,7 @@ fn check_notes_placed(
                 .books
                 .vouchers
                 .get(&id)
-                .map_or_else(|| format!("voucher id {}", id.0), label);
+                .map_or_else(|| "a voucher no longer in the books".to_owned(), label);
             unsupported(
                 "GSTR-3B net of credit notes",
                 format!(

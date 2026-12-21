@@ -97,6 +97,7 @@
 
 use crate::GstError;
 use crate::gstr3b::Gstr3bTaxAmounts;
+use crate::voucher_label::voucher_label;
 use ledgerly_core::{Date, DrCr, FinancialYear, LedgerId, Outcome, Paise, Period};
 use ledgerly_model::{BaseVoucherKind, BillAllocation, BillRefKind, Voucher, VoucherStatus};
 use time::macros::date;
@@ -950,8 +951,8 @@ pub fn unpaid_invoice_from_bills<'a>(
             return Ok(Outcome::unsupported(
                 BILLS_RULE,
                 format!(
-                    "voucher {} is a debit note against this invoice (a return or a price cut); whether the value it takes off is paid under Rule 37 was not read, and GSTR-3B 4(A)(5) is net of it, so the invoice is not counted as unpaid in full",
-                    v.id.0
+                    "{} is a debit note against this invoice (a return or a price cut); whether the value it takes off is paid under Rule 37 was not read, and GSTR-3B 4(A)(5) is net of it, so the invoice is not counted as unpaid in full",
+                    voucher_label(v)
                 ),
             ));
         }
@@ -1033,9 +1034,9 @@ fn settlement(
     let settles = match (r.kind, r.amount.side) {
         (BillRefKind::OnAccount, DrCr::Dr) => {
             return Err(format!(
-                "voucher {} debits the supplier on account, tied to no bill, so it may or may not \
+                "{} debits the supplier on account, tied to no bill, so it may or may not \
                  pay this invoice",
-                v.id.0
+                voucher_label(v)
             ));
         }
         (BillRefKind::OnAccount, DrCr::Cr) => return Ok(None),
@@ -1050,8 +1051,8 @@ fn settlement(
     };
     if !settles {
         return Err(format!(
-            "voucher {} adds to bill {bill}, so the invoice's value with tax is not the bill's",
-            v.id.0
+            "{} adds to bill {bill}, so the invoice's value with tax is not the bill's",
+            voucher_label(v)
         ));
     }
     match kind {
@@ -1073,9 +1074,9 @@ fn settlement(
         | BaseVoucherKind::PhysicalStock
         | BaseVoucherKind::SalesOrder
         | BaseVoucherKind::PurchaseOrder => Err(format!(
-            "bill {bill} is settled by voucher {}, a {kind:?} voucher; whether that is payment \
+            "bill {bill} is settled by {}, a {kind:?} voucher; whether that is payment \
              under Rule 37 was not read",
-            v.id.0
+            voucher_label(v)
         )),
     }
 }

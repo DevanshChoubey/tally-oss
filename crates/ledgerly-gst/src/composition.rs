@@ -67,6 +67,7 @@ use crate::GstError;
 use crate::compute::bill_of_supply_value;
 use crate::pack::RulePack;
 use crate::stray_outward::stray_outward;
+use crate::voucher_label::voucher_label;
 use ledgerly_core::{Date, FinancialYear, Gstin, Outcome, Paise, Period, StateCode, VoucherId};
 use ledgerly_model::{BaseVoucherKind, BillRefKind, Books, Masters, Voucher, VoucherStatus};
 use time::Month;
@@ -694,8 +695,8 @@ fn outward_row(
             return Ok(Outcome::unsupported(
                 "CMP-08 row 1",
                 format!(
-                    "voucher id {} dated {} is post-dated, so it is not yet in the books' figures",
-                    v.id.0, v.date
+                    "{} is post-dated, so it is not yet in the books' figures",
+                    voucher_label(v)
                 ),
             ));
         }
@@ -753,9 +754,9 @@ fn split_services(
                 return Ok(Outcome::unsupported(
                     "CMP-08 row 1",
                     format!(
-                        "voucher id {} dated {} has a line with no HSN or SAC code; from \
+                        "{} has a line with no HSN or SAC code; from \
                          October 2026 row 1 is goods and row 1(a) services",
-                        v.id.0, v.date
+                        voucher_label(v)
                     ),
                 ));
             }
@@ -782,7 +783,7 @@ fn outward_sign(
     {
         return Ok(Outcome::unsupported(
             "CMP-08 row 1",
-            format!("voucher id {} dated {}: {reason}", v.id.0, v.date),
+            format!("{}: {reason}", voucher_label(v)),
         ));
     }
     Ok(match base {
@@ -794,8 +795,8 @@ fn outward_sign(
             Outcome::unsupported(
                 "CMP-08 row 1",
                 format!(
-                    "voucher id {} dated {} is a debit note raised on a customer; how it adds to the outward supplies of a composition taxpayer is not decided",
-                    v.id.0, v.date
+                    "{} is a debit note raised on a customer; how it adds to the outward supplies of a composition taxpayer is not decided",
+                    voucher_label(v)
                 ),
             )
         }
@@ -809,8 +810,8 @@ fn outward_sign(
                 return Ok(Outcome::unsupported(
                     "CMP-08 row 1",
                     format!(
-                        "voucher id {} dated {} carries an advance; instruction 2 reports advances against the liability, and tax on advances is not worked out",
-                        v.id.0, v.date
+                        "{} carries an advance; instruction 2 reports advances against the liability, and tax on advances is not worked out",
+                        voucher_label(v)
                     ),
                 ));
             }

@@ -49,6 +49,8 @@ use ledgerly_store::StoreError;
 const EXIT_CHECK_FAILED: u8 = 1;
 /// Exit code of a command that could not run.
 const EXIT_COULD_NOT_RUN: u8 = 2;
+/// Exit code of an export that was written with parts of it not worked out.
+const EXIT_PARTLY_DONE: u8 = 3;
 
 /// The command line.
 #[derive(Debug, Parser)]
@@ -56,7 +58,7 @@ const EXIT_COULD_NOT_RUN: u8 = 2;
     name = "ledgerly",
     version,
     about = "Ledgerly command line: import, verify, export, conformance.",
-    after_help = "Exit codes: 0 passed, 1 a check failed, 2 the command could not run."
+    after_help = "Exit codes: 0 passed, 1 a check failed, 2 the command could not run, 3 export gstr3b wrote the working but parts of it are not worked out (each is a # line of it and is repeated on standard error)."
 )]
 struct Cli {
     /// Sign in to a company with security control as this user; the password is read from
@@ -344,7 +346,8 @@ enum ExportCmd {
     /// filing format.
     Gstr1Amendments(gstr1_filing::AmendmentsArgs),
     /// The GSTR-3B working for one period (tables 3.1, 3.2, 4 and 5), as
-    /// tab-separated text: table, column, amount in rupees. Not a filing format.
+    /// tab-separated text: table, column, amount in rupees. Not a filing format. Exits 3 when a
+    /// part is not worked out: the rest is written, and each such part is named on standard error.
     Gstr3b(Gstr1Args),
     /// The CMP-08 working of a composition taxpayer for one quarter (table 3), as
     /// tab-separated text: row, column, amount in rupees. Not a filing format. Uses the
@@ -926,12 +929,19 @@ fn export_gstr3b(args: &Gstr1Args) -> anyhow::Result<ExitCode> {
         .context("the GSTR-3B working failed")?;
     match outcome {
         Outcome::Value(w) => {
-            let text = gstr3b_text(&w);
+            let Gstr3bText { text, not_done } = gstr3b_text(&w);
             match &args.out {
                 Some(path) => write_atomic(path, text.as_bytes())?,
                 None => print!("{text}"),
             }
-            Ok(ExitCode::SUCCESS)
+            if not_done.is_empty() {
+                return Ok(ExitCode::SUCCESS);
+            }
+            // The figures are right as far as they go, but a script must not take them as whole.
+            for part in &not_done {
+                eprintln!("{}", part.trim_start_matches("# "));
+            }
+            Ok(ExitCode::from(EXIT_PARTLY_DONE))
         }
         Outcome::Unsupported(u) => {
             eprintln!("unsupported: {}: {}", u.what, u.reason);
@@ -1126,9 +1136,20 @@ fn table_3_1_1(
     }
 }
 
+/// What the GSTR-3B working never holds: it stands in every one and makes none of them partial.
+const NEVER_HELD: &str = "# interest under s.50 (table 5.1) is not in this working; the credit Rule 37(2) lets you reclaim is not placed in 4(A)(5) or 4(D)(1) because that rule names no return, but a reclaim entered by journal is";
+
 /// The working as `table<TAB>column<TAB>rupees` lines. A table the engine did not work out is a
 /// `#` line with the reason, never a figure.
-fn gstr3b_text(w: &ledgerly_api::Gstr3bWorking) -> String {
+struct Gstr3bText {
+    /// The whole text.
+    text: String,
+    /// The `#` lines that name a part not worked out.
+    not_done: Vec<String>,
+}
+
+/// See [`Gstr3bText`].
+fn gstr3b_text(w: &ledgerly_api::Gstr3bWorking) -> Gstr3bText {
     use std::fmt::Write as _;
     let mut out = String::new();
     let mut line = |table: &str, column: &str, amount: ledgerly_core::Paise| {
@@ -1201,14 +1222,14 @@ fn gstr3b_text(w: &ledgerly_api::Gstr3bWorking) -> String {
             ));
         }
     }
-    skipped.push(
-        "# interest under s.50 (table 5.1) is not in this working; the credit Rule 37(2) lets you reclaim is not placed in 4(A)(5) or 4(D)(1) because that rule names no return, but a reclaim entered by journal is".to_owned(),
-    );
-    for s in skipped {
-        out.push_str(&s);
+    for note in skipped.iter().map(String::as_str).chain([NEVER_HELD]) {
+        out.push_str(note);
         out.push('\n');
     }
-    out
+    Gstr3bText {
+        text: out,
+        not_done: skipped,
+    }
 }
 
 fn export_tally_xml(args: &TallyXmlArgs) -> anyhow::Result<ExitCode> {

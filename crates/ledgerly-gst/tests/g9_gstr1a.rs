@@ -502,7 +502,8 @@ fn an_unresolved_voucher_in_the_books_is_unsupported() {
         &[1_000_000],
     )]);
     let reason = unsupported_reason(amend(&after, &f, &p));
-    assert!(reason.contains("voucher 1"), "{reason}");
+    // Round s110: by its number, INV-1, where the message used to give the internal id 1.
+    assert!(reason.contains("voucher INV-1 dated"), "{reason}");
 }
 
 #[test]
