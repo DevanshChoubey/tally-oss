@@ -20,6 +20,7 @@ mod cmp08;
 mod cost_centres;
 mod edoc;
 mod forex;
+mod gst_facts;
 mod paid_from;
 mod payroll;
 mod rcm;
@@ -202,6 +203,13 @@ enum Cmd {
         /// What to do.
         #[command(subcommand)]
         what: edoc::EdocCmd,
+    },
+    /// What the company records about its GST returns: the day the annual return was furnished, and
+    /// whether it pays tax as an e-commerce operator.
+    GstFacts {
+        /// What to do.
+        #[command(subcommand)]
+        what: gst_facts::GstFactsCmd,
     },
     /// The recipient's invoice and the payment vouchers of a reverse-charge purchase: show, issue
     /// and withdraw them.
@@ -566,6 +574,10 @@ fn run(cmd: &Cmd) -> anyhow::Result<ExitCode> {
         Cmd::Edoc { what } => {
             let _span = tracing::info_span!("command", name = "edoc").entered();
             edoc::run(what)
+        }
+        Cmd::GstFacts { what } => {
+            let _span = tracing::info_span!("command", name = "gst-facts").entered();
+            gst_facts::run(what)
         }
         Cmd::Rcm { what } => {
             let _span = tracing::info_span!("command", name = "rcm").entered();

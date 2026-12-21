@@ -62,7 +62,7 @@ use ledgerly_model::Books;
 
 use crate::GstError;
 use crate::gstr3b::{
-    Gstr3bTaxAmounts, Gstr3bWorking, add_amounts, build_gstr3b_with_cycle, sub_amounts,
+    Gstr3bTaxAmounts, Gstr3bWorking, add_amounts, build_gstr3b_with_facts, sub_amounts,
 };
 use crate::itc_adjustment::{AdjustmentReason, ItcAdjustment, adjustments, adjustments_in_period};
 use crate::itc_conditions::{
@@ -71,6 +71,7 @@ use crate::itc_conditions::{
     tax_period_containing,
 };
 use crate::pack::RulePack;
+use crate::return_facts::ReturnFacts;
 
 /// Returns the value of an `Outcome`, or leaves the function with the `Unsupported`.
 macro_rules! supported {
@@ -285,16 +286,11 @@ fn basis_of(
     books: &Books,
     gstin: &Gstin,
     period: Period,
-    cycle: ReturnCycle,
+    facts: &ReturnFacts,
     pack: &RulePack,
 ) -> Result<Outcome<Basis>, GstError> {
-    let working = supported!(build_gstr3b_with_cycle(
-        books,
-        gstin,
-        period,
-        pack,
-        None,
-        Some(cycle)
+    let working = supported!(build_gstr3b_with_facts(
+        books, gstin, period, pack, None, facts
     )?);
     let table = match &working.itc_table_4 {
         Outcome::Value(table) => table,
@@ -361,7 +357,7 @@ fn last_with_turnover(
     books: &Books,
     gstin: &Gstin,
     period: Period,
-    cycle: ReturnCycle,
+    (cycle, facts): (ReturnCycle, &ReturnFacts),
     pack: &RulePack,
 ) -> Result<Option<(Period, PeriodTurnover)>, GstError> {
     let mut at = period;
@@ -370,7 +366,7 @@ fn last_with_turnover(
             return Ok(None);
         };
         at = before;
-        match basis_of(books, gstin, before, cycle, pack)? {
+        match basis_of(books, gstin, before, facts, pack)? {
             Outcome::Value(basis) if !basis.total_turnover.is_zero() => {
                 return Ok(Some((
                     before,
@@ -447,7 +443,23 @@ pub fn rule42_month(
     pack: &RulePack,
     marks: Rule42Marks,
 ) -> Result<Outcome<Rule42Month>, GstError> {
-    let Some(cycle) = cycle else {
+    let facts = ReturnFacts::with_cycle(cycle);
+    rule42_month_with_facts(books, gstin, period, &facts, pack, marks)
+}
+
+/// As [`rule42_month`], with everything the company records about its returns.
+///
+/// # Errors
+/// As [`rule42_month`].
+pub fn rule42_month_with_facts(
+    books: &Books,
+    gstin: &Gstin,
+    period: Period,
+    facts: &ReturnFacts,
+    pack: &RulePack,
+    marks: Rule42Marks,
+) -> Result<Outcome<Rule42Month>, GstError> {
+    let Some(cycle) = facts.cycle else {
         return Ok(no_cycle());
     };
     if tax_period_containing(period.from(), cycle) != Some(period) {
@@ -456,11 +468,12 @@ pub fn rule42_month(
             "the period is not one return period; choose a month, or a quarter if you file quarterly",
         ));
     }
-    let basis = supported!(basis_of(books, gstin, period, cycle, pack)?);
+    let basis = supported!(basis_of(books, gstin, period, facts, pack)?);
     let mut inputs = supported!(marked_inputs(&basis, &marks, period)?);
     let mut earlier = None;
     if inputs.total_turnover.is_zero()
-        && let Some((before, turnover)) = last_with_turnover(books, gstin, period, cycle, pack)?
+        && let Some((before, turnover)) =
+            last_with_turnover(books, gstin, period, (cycle, facts), pack)?
     {
         inputs.last_period_turnover = Some(turnover);
         earlier = Some(before);
@@ -601,7 +614,7 @@ fn year_rows(
     books: &Books,
     gstin: &Gstin,
     periods: &[Period],
-    cycle: ReturnCycle,
+    facts: &ReturnFacts,
     pack: &RulePack,
     marks: &BTreeMap<Date, Rule42Marks>,
 ) -> Result<Outcome<YearRows>, GstError> {
@@ -625,7 +638,7 @@ fn year_rows(
             continue;
         }
         let mark = marks.get(&period.from()).copied().unwrap_or_default();
-        let basis = supported!(basis_of(books, gstin, *period, cycle, pack)?);
+        let basis = supported!(basis_of(books, gstin, *period, facts, pack)?);
         let inputs = supported!(marked_inputs(&basis, &mark, *period)?);
         sums.total = add_amounts(sums.total, inputs.total)?;
         sums.non_business = add_amounts(sums.non_business, mark.non_business)?;
@@ -676,7 +689,24 @@ pub fn rule42_year(
     marks: &BTreeMap<Date, Rule42Marks>,
     today: Date,
 ) -> Result<Outcome<Rule42Year>, GstError> {
-    let Some(cycle) = cycle else {
+    let facts = ReturnFacts::with_cycle(cycle);
+    rule42_year_with_facts(books, gstin, fy, &facts, pack, marks, today)
+}
+
+/// As [`rule42_year`], with everything the company records about its returns.
+///
+/// # Errors
+/// As [`rule42_month`].
+pub fn rule42_year_with_facts(
+    books: &Books,
+    gstin: &Gstin,
+    fy: FinancialYear,
+    facts: &ReturnFacts,
+    pack: &RulePack,
+    marks: &BTreeMap<Date, Rule42Marks>,
+    today: Date,
+) -> Result<Outcome<Rule42Year>, GstError> {
+    let Some(cycle) = facts.cycle else {
         return Ok(no_cycle());
     };
     let Some(periods) = periods_of(fy, cycle) else {
@@ -686,7 +716,7 @@ pub fn rule42_year(
         ));
     };
     let (rows, inputs, left_out) =
-        supported!(year_rows(books, gstin, &periods, cycle, pack, marks)?);
+        supported!(year_rows(books, gstin, &periods, facts, pack, marks)?);
     let reversed_in_months = rows
         .iter()
         .try_fold(Gstr3bTaxAmounts::default(), |sum, row| {

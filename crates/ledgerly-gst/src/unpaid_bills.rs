@@ -17,9 +17,10 @@
 //!   period whose GSTR-3B would carry the reversal if nothing more is paid.
 //! * **After they have run**, the reversal of [`crate::itc_conditions::rule37_reversal`]:
 //!   [`BillStatus::Due`], or the bill is left out when it was paid within the 180 days.
-//! * **The s.16(4) limit** of each bill's credit: 30 November after its financial year ends. The
-//!   books do not record when the annual return was furnished, which ends the time earlier when
-//!   it comes first, so the limit is the latest day ([`UnpaidBill::credit_latest_by`]).
+//! * **The s.16(4) limit** of each bill's credit: 30 November after its financial year ends, or
+//!   the day the annual return was furnished when that is recorded and comes first
+//!   ([`UnpaidBill::credit_latest_by`]). A bill whose credit was taken too late carries no
+//!   claimable credit ([`crate::return_facts`]), so it is not listed.
 //!
 //! # Not decided
 //!
@@ -51,6 +52,7 @@ use crate::itc_conditions::{
     next_tax_period, rule37_reavail, rule37_reversal, unpaid_invoice_from_bills,
 };
 use crate::pack::RulePack;
+use crate::return_facts::ReturnFacts;
 
 /// Where one bill stands under the 180-day rule on `today`.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -85,7 +87,8 @@ pub struct UnpaidBill {
     pub payable: Option<Paise>,
     /// The claimable credit taken on the bill.
     pub credit: Gstr3bTaxAmounts,
-    /// The latest day the credit can be taken (s.16(4)), unless the annual return comes first.
+    /// The last day the credit can be taken (s.16(4)). When no annual return is recorded for the
+    /// bill's year, one furnished earlier would end the time earlier.
     pub credit_latest_by: Outcome<Date>,
     /// Where the bill stands, or why that is not known.
     pub status: Outcome<BillStatus>,
@@ -154,6 +157,22 @@ pub fn build_unpaid_bills(
     cycle: Option<ReturnCycle>,
     pack: &RulePack,
 ) -> Result<Outcome<UnpaidBillsWorking>, GstError> {
+    build_unpaid_bills_with_facts(books, gstin, today, pack, &ReturnFacts::with_cycle(cycle))
+}
+
+/// As [`build_unpaid_bills`], with what the company records about its returns: the annual returns
+/// and filed returns decide whether a bill's credit was taken in time (CGST Act s.16(4)).
+///
+/// # Errors
+/// As [`build_unpaid_bills`].
+pub fn build_unpaid_bills_with_facts(
+    books: &Books,
+    gstin: &Gstin,
+    today: Date,
+    pack: &RulePack,
+    facts: &ReturnFacts,
+) -> Result<Outcome<UnpaidBillsWorking>, GstError> {
+    let cycle = facts.cycle;
     let this_month = month_of(today)?;
     match check_registration(books, gstin, this_month)? {
         Outcome::Value(()) => {}
@@ -164,7 +183,7 @@ pub fn build_unpaid_bills(
     let mut reavailed = Vec::new();
     let mut paid_in_time = 0;
     for v in purchases {
-        let credit = match purchase_claimable_credit(books, pack, v, month_of(v.date)?)? {
+        let credit = match purchase_claimable_credit(books, pack, v, month_of(v.date)?, facts)? {
             Outcome::Value(Some(c)) => c,
             // Reverse charge: Rule 37 does not apply.
             Outcome::Value(None) => continue,
@@ -174,6 +193,7 @@ pub fn build_unpaid_bills(
                     None,
                     Gstr3bTaxAmounts::default(),
                     Outcome::Unsupported(u),
+                    facts,
                 ));
                 continue;
             }
@@ -190,13 +210,14 @@ pub fn build_unpaid_bills(
                     "the 180-day rule",
                     "the purchase names no supplier, so no payment can be tied to it",
                 ),
+                facts,
             ));
             continue;
         };
         let inv = match unpaid_invoice_from_bills(v, supplier, others.iter().copied(), credit)? {
             Outcome::Value(inv) => inv,
             Outcome::Unsupported(u) => {
-                bills.push(row(v, None, credit, Outcome::Unsupported(u)));
+                bills.push(row(v, None, credit, Outcome::Unsupported(u), facts));
                 continue;
             }
         };
@@ -205,7 +226,7 @@ pub fn build_unpaid_bills(
             reavailed.push(reavailed_row(v, payable, credit, reavailing));
         }
         match status(&inv, today, cycle)? {
-            Some(s) => bills.push(row(v, payable, credit, s)),
+            Some(s) => bills.push(row(v, payable, credit, s, facts)),
             None => paid_in_time += 1,
         }
     }
@@ -393,6 +414,7 @@ fn row(
     payable: Option<Paise>,
     credit: Gstr3bTaxAmounts,
     status: Outcome<BillStatus>,
+    facts: &ReturnFacts,
 ) -> UnpaidBill {
     let invoice_date = v.reference_date;
     UnpaidBill {
@@ -403,7 +425,7 @@ fn row(
         payable,
         credit,
         credit_latest_by: match invoice_date {
-            Some(d) => itc_time_limit(d, None),
+            Some(d) => itc_time_limit(d, facts.annual_return_for(d)),
             None => Outcome::unsupported(
                 "the input tax credit time limit",
                 "the supplier's invoice date is not entered",

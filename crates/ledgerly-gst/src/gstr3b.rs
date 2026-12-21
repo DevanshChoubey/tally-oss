@@ -98,8 +98,8 @@
 //!   rules, card G12, are not applied; a payment dated before the invoice without a supply date is
 //!   `Unsupported`).
 //! * Purchase vouchers: those whose voucher date falls in the period. ITC is shown in the period
-//!   in which the purchase is recorded. The conditions of CGST Act s.16(2) and s.16(4) (2B match,
-//!   receipt of goods, payment to the supplier, time limit) are **not** checked, so 4(A)(5) is the
+//!   in which the purchase is recorded. The conditions of CGST Act s.16(2) (2B match,
+//!   receipt of goods, payment to the supplier) are **not** checked, so 4(A)(5) is the
 //!   credit the books could claim, not what 2B allows. The rule set for a purchase is selected by
 //!   its time of supply as for sales.
 //! * Optional and cancelled vouchers are not in the books and are left out. Regular and post-dated
@@ -206,7 +206,8 @@
 //!   day of November following that year, and is `Unsupported` after it. The invoice is found
 //!   through the note's reference, else its reference date; a note with neither is
 //!   `Unsupported`, saying to enter them. No limit applies inside a financial year. The day the
-//!   annual return was furnished (the earlier limit) is not held. The Finance Act 2025 proviso
+//!   annual return was furnished, when recorded, is the limit if it is earlier
+//!   ([`ReturnFacts::annual_returns`], round s110). The Finance Act 2025 proviso
 //!   (the supplier's reduction needs the recipient's reversal) is a fact of the recipient's books
 //!   and is not checked.
 //! * A **credit note on a supply to an SEZ or an export** (round s82) reduces 3.1(b): the portal's
@@ -257,7 +258,8 @@ use crate::pack::{RulePack, RuleSet};
 use crate::rcm::{
     RcmLiability, RcmPayable, reverse_charge, reverse_charge_for_company, unmarked_class_match,
 };
-use crate::rule37_period::rule37_in_period;
+use crate::return_facts::ReturnFacts;
+use crate::rule37_period::rule37_in_period_with_facts;
 
 /// One figure of the working that is compared with the portal.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -470,7 +472,7 @@ pub struct ItcTable4 {
     /// [`ItcTable4::net_before_4b2`] but not in [`ItcTable4::all_other`].
     pub reclaimed: Gstr3bTaxAmounts,
     /// 4(D)(2): credit not available because of the s.16(4) time limit or the place of supply
-    /// (round s91, Circular 170/02/2022-GST para 4.3 F). It is in no row of 4(A), 4(B) or 4(C).
+    /// (rounds s91 and s110, Circular 170/02/2022-GST para 4.3 F). It is in no row of 4(A), 4(B) or 4(C).
     pub ineligible_other: Gstr3bTaxAmounts,
     /// 4(B)(2): the credit reversed in this return under Rule 37(1) (the 180-day rule), per tax
     /// head (round s73, [`crate::rule37_period`]). `Unsupported` when no filing frequency is
@@ -833,6 +835,7 @@ struct Scope<'a> {
     books: &'a Books,
     period: Period,
     pack: &'a RulePack,
+    facts: &'a ReturnFacts,
 }
 
 /// Builds the GSTR-3B working of `gstin` for `period` (see the module docs for what is worked
@@ -868,11 +871,29 @@ pub fn build_gstr3b_with_cycle(
     portal: Option<&Gstr3bPortalValues>,
     cycle: Option<ReturnCycle>,
 ) -> Result<Outcome<Gstr3bWorking>, GstError> {
+    let facts = ReturnFacts::with_cycle(cycle);
+    build_gstr3b_with_facts(books, gstin, period, pack, portal, &facts)
+}
+
+/// As [`build_gstr3b_with_cycle`], with everything the company records about its returns: the
+/// annual returns and filed returns decide the time limits of s.16(4) and s.34(2).
+///
+/// # Errors
+/// As [`build_gstr3b`].
+pub fn build_gstr3b_with_facts(
+    books: &Books,
+    gstin: &Gstin,
+    period: Period,
+    pack: &RulePack,
+    portal: Option<&Gstr3bPortalValues>,
+    facts: &ReturnFacts,
+) -> Result<Outcome<Gstr3bWorking>, GstError> {
     supported!(check_registration(books, gstin, period)?);
     let scope = Scope {
         books,
         period,
         pack,
+        facts,
     };
     let mut totals = Totals::default();
     for voucher in books.vouchers.values() {
@@ -936,7 +957,7 @@ pub fn build_gstr3b_with_cycle(
     let (unplaced, other) = (totals.table_4_unsupported, totals.itc_other_ineligible);
     working.itc_table_4 = table_4(&working, unplaced, other)?;
     if let Outcome::Value(t) = &mut working.itc_table_4 {
-        let r = rule37_in_period(books, gstin, period, cycle, pack)?;
+        let r = rule37_in_period_with_facts(books, gstin, period, pack, facts)?;
         t.reversed_rule_37 = r.reversed;
         t.reclaimable = r.reclaimable;
         let adjusted = adjustments_in_period(books, period)?;
@@ -1573,7 +1594,8 @@ fn fy_start_year(d: Date) -> i32 {
 /// CGST Act s.34(2) (see [`credit_note_time_limit`]): a credit note on an invoice of an earlier
 /// financial year reduces tax only if declared by the thirtieth day of November following the end
 /// of that year. The note's date is the day of declaration. Within a financial year no limit can
-/// have passed. A note whose invoice date cannot be told (no invoice found through its reference,
+/// have passed. The annual return of the invoice's year ends the time earlier when it is recorded
+/// as furnished earlier. A note whose invoice date cannot be told (no invoice found through its reference,
 /// no reference date) is refused: an invoice of any earlier year could be behind it.
 fn check_note_time_limit(scope: &Scope<'_>, v: &Voucher) -> Result<Outcome<()>, GstError> {
     let Some(invoice) = crate::gstr1::note_original_date(scope.books, v) else {
@@ -1585,12 +1607,18 @@ fn check_note_time_limit(scope: &Scope<'_>, v: &Voucher) -> Result<Outcome<()>, 
     if fy_start_year(invoice) >= fy_start_year(v.date) {
         return Ok(Outcome::Value(()));
     }
-    match credit_note_time_limit(invoice, v.date) {
+    let annual_return = scope.facts.annual_return_for(invoice);
+    match credit_note_time_limit(invoice, v.date, annual_return) {
         Outcome::Value(limit) if v.date <= limit => Ok(Outcome::Value(())),
         Outcome::Value(limit) => credit_note_refused(
             v,
             &format!(
-                "corrects an invoice dated {invoice} of an earlier financial year, and CGST Act s.34(2) lets a note reduce tax only up to {limit}; this note is dated after that day, so it does not reduce the tax of the return"
+                "corrects an invoice dated {invoice} of an earlier financial year, and CGST Act s.34(2) lets a note reduce tax only up to {limit}{}; this note is dated after that day, so it does not reduce the tax of the return",
+                if annual_return == Some(limit) {
+                    ", the day the annual return was furnished"
+                } else {
+                    ""
+                }
             ),
         ),
         Outcome::Unsupported(u) => credit_note_refused(v, &u.reason),
@@ -2061,6 +2089,7 @@ fn add_debit_note(
         books: scope.books,
         period: month_containing(original.date)?,
         pack: scope.pack,
+        facts: scope.facts,
     };
     if supported!(route(&origin_scope, original)?) == Route::Reverse {
         return debit_note_refused(
@@ -2414,10 +2443,13 @@ pub(crate) fn composition_reverse_charge_nil(
     period: Period,
     pack: &RulePack,
 ) -> Result<Outcome<()>, GstError> {
+    // Row 2 reads no credit, so nothing recorded about the returns bears on it.
+    let facts = ReturnFacts::default();
     let scope = Scope {
         books,
         period,
         pack,
+        facts: &facts,
     };
     for v in books.vouchers.values() {
         supported!(composition_rc_voucher(&scope, v)?);
@@ -2816,11 +2848,13 @@ pub(crate) fn purchase_claimable_credit(
     pack: &RulePack,
     v: &Voucher,
     month: Period,
+    facts: &ReturnFacts,
 ) -> Result<Outcome<Option<Gstr3bTaxAmounts>>, GstError> {
     let scope = Scope {
         books,
         period: month,
         pack,
+        facts,
     };
     match supported!(route(&scope, v)?) {
         Route::Reverse => Ok(Outcome::Value(None)),

@@ -614,7 +614,12 @@ fn draw_rules(ui: &mut Ui, w: &UnpaidBillsWorking, tr: &Tr) {
         .collect();
     let limit_line = match limits.as_slice() {
         [first, rest @ ..] if rest.iter().all(|d| d == first) => tr.tf(
-            "unpaid.rule.limit_one",
+            // 30 November, or the earlier day the annual return was furnished.
+            if (first.month(), first.day()) == (time::Month::November, 30) {
+                "unpaid.rule.limit_one"
+            } else {
+                "unpaid.rule.limit_furnished"
+            },
             &[
                 ("date", &crate::ui::format::date_in(*first, tr)),
                 (

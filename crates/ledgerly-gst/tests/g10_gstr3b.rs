@@ -1988,6 +1988,38 @@ fn a_note_the_day_after_the_limit_is_refused_naming_the_limit() {
 }
 
 #[test]
+fn the_annual_return_ends_the_limit_of_a_note_earlier() {
+    // provenance: derived (round s110) — s.34(2) "or the date of furnishing of the relevant annual
+    // return, whichever is earlier". Sale 90 is of 2025-26. With that year's annual return
+    // furnished on 10 Nov 2026, note 92 of 10 Nov counts: CGST = SGST = 27,000 - 3,600 = 23,400,
+    // as in the April case; the note of 11 Nov is refused, naming the day 2026-11-10.
+    let facts = ledgerly_gst::return_facts::ReturnFacts {
+        annual_returns: [(2025, date!(2026 - 11 - 10))].into(),
+        ..Default::default()
+    };
+    let november = Period::new(date!(2026 - 11 - 01), date!(2026 - 11 - 30)).unwrap();
+    let on = |day| {
+        ledgerly_gst::gstr3b::build_gstr3b_with_facts(
+            &march_sale_books(day),
+            &gstin(),
+            november,
+            &pack_3a(),
+            None,
+            &facts,
+        )
+        .unwrap()
+    };
+    match on(date!(2026 - 11 - 10)) {
+        Outcome::Value(w) => assert_eq!(w.outward_tax, amounts(0, 23_400, 23_400)),
+        Outcome::Unsupported(u) => panic!("unexpected Unsupported: {u:?}"),
+    }
+    match on(date!(2026 - 11 - 11)) {
+        Outcome::Unsupported(u) => assert!(u.reason.contains("2026-11-10"), "{}", u.reason),
+        Outcome::Value(w) => panic!("expected Unsupported, got {w:?}"),
+    }
+}
+
+#[test]
 fn a_note_that_does_not_say_its_invoice_is_refused_with_what_to_enter() {
     // provenance: derived — note 93 names a reference ("999") that no sale of the party has and no
     // reference date: its invoice's date is unknown, so the limit cannot be applied and the note

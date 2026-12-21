@@ -243,12 +243,15 @@ const SECTION_34_2_NOVEMBER_FROM: Date = date!(2022 - 10 - 01);
 
 /// The last day on which a credit note dated `note_date` may be declared so that it reduces the
 /// supplier's tax, for a supply made on `supply_date` (CGST Act s.34(2)): the thirtieth day of
-/// November following the end of the financial year of the supply. The alternative, the day the
-/// annual return was furnished "whichever is earlier", is not held by the books; a return
-/// furnished before that November would make the day earlier. The note's own date is taken as
+/// November following the end of the financial year of the supply, or `annual_return`, the day the
+/// annual return of that year was furnished, "whichever is earlier" (round s110). The note's own date is taken as
 /// the day of declaration (the return of the month of issue carries it). `Unsupported` for a
 /// note dated before 1 October 2022, whose text said "September" and which is not decided.
-pub fn credit_note_time_limit(supply_date: Date, note_date: Date) -> Outcome<Date> {
+pub fn credit_note_time_limit(
+    supply_date: Date,
+    note_date: Date,
+    annual_return: Option<Date>,
+) -> Outcome<Date> {
     let what = || {
         format!(
             "the CGST Act s.34(2) time limit of a credit note of {note_date} on a supply of {supply_date}"
@@ -265,7 +268,10 @@ pub fn credit_note_time_limit(supply_date: Date, note_date: Date) -> Outcome<Dat
         .and_then(|fy| fy.start.year().checked_add(1))
         .and_then(|y| Date::from_calendar_date(y, Month::November, 30).ok());
     match limit {
-        Some(day) => Outcome::Value(day),
+        Some(day) => Outcome::Value(match annual_return {
+            Some(furnished) if furnished < day => furnished,
+            Some(_) | None => day,
+        }),
         None => Outcome::unsupported(what(), "the date is outside the supported calendar"),
     }
 }

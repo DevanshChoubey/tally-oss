@@ -73,6 +73,7 @@ mod recon;
 mod records_about;
 mod report;
 mod return_against;
+mod return_facts;
 mod review;
 mod rule42;
 mod save_feedback;
