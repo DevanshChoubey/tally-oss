@@ -193,3 +193,52 @@ fn a_daily_rate_says_the_daily_wage() {
     ];
     assert!(november(&mixed, 8, &[]).is_unsupported());
 }
+
+#[test]
+fn an_earning_that_does_not_affect_net_salary_is_not_paid() {
+    // provenance: derived from the pay head's own question, "Affect net salary": a perquisite of
+    // 2,000 set to No beside Basic 30,000 is worked, and is neither in the gross nor in the net,
+    // 30,000. The journal leaves it out, so counting it left the voucher 2,000 out of balance.
+    let mut perquisite = head(CONVEYANCE, PayHeadType::Earnings, Calculation::FlatRate);
+    perquisite.affects_net = false;
+    let list = [
+        (
+            head(BASIC, PayHeadType::Earnings, Calculation::FlatRate),
+            Some(rs(30_000)),
+        ),
+        (perquisite, Some(rs(2_000))),
+    ];
+    let w = worked(november(&list, 30, &[]));
+    assert_eq!(w.amount_of(CONVEYANCE), Some(rs(2_000)));
+    assert_eq!((w.earnings, w.net), (rs(30_000), rs(30_000)));
+}
+
+#[test]
+fn slabs_revised_inside_the_month_are_refused() {
+    // provenance: derived: HRA 10% of Basic 20,000, and 20% from 16 or from 1 November. From the
+    // 16th neither 2,000 nor 4,000 is right; from the 1st it is 4,000.
+    let hra = |revised: Date| {
+        let mut revisions = percent_slab(date!(2026 - 04 - 01), pct(10, 0));
+        revisions.extend(percent_slab(revised, pct(20, 0)));
+        [
+            (
+                head(BASIC, PayHeadType::Earnings, Calculation::FlatRate),
+                Some(rs(20_000)),
+            ),
+            (
+                head(
+                    HRA,
+                    PayHeadType::Earnings,
+                    Calculation::Computed {
+                        compute: basic_only(),
+                        revisions,
+                    },
+                ),
+                None,
+            ),
+        ]
+    };
+    assert!(november(&hra(date!(2026 - 11 - 16)), 30, &[]).is_unsupported());
+    let w = worked(november(&hra(date!(2026 - 11 - 01)), 30, &[]));
+    assert_eq!(w.amount_of(HRA), Some(rs(4_000)));
+}

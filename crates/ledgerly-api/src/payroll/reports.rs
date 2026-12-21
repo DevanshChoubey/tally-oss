@@ -272,7 +272,7 @@ fn salary_heads_in_order(m: &PayrollMasters, ws: &[&PayWorking]) -> (Vec<LedgerI
     let (mut plus, mut minus) = (Vec::new(), Vec::new());
     for w in ws {
         for l in w.lines.iter().filter(|l| l.included) {
-            let Some(h) = m.pay_heads.get(&l.pay_head) else {
+            let Some(h) = m.pay_heads.get(&l.pay_head).filter(|h| h.affects_net) else {
                 continue;
             };
             let list = match h.kind.net_effect() {
