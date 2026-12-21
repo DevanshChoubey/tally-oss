@@ -35,8 +35,9 @@ registration of a voucher. Nothing else decides it.
 | nothing | several | refused, naming the voucher. Never deduced from date, State or party |
 | nothing | none | refused: not registered |
 
-The registration type on a date (Regular or composition) and cancellation belong to the
-registration that this function returns; they are not decided here.
+The registration type on a date (`composition_on`, `type_over`) and the cancellation history, filing
+dates and answers (`return_facts(gstin)`) are read on the registration that this function returns;
+they are not decided here.
 
 **Where it is stored**: `RareFields::gst_registration: Option<Gstin>`, left out of the stored form
 while `None`, so old files load unchanged and are written unchanged.
@@ -103,6 +104,8 @@ several GSTINs is refused by name, as before.
 | `unpaid_bills.rs`, `rule37_period.rs`, `itc_adjustment.rs`, `advance_book.rs` | Scoped |
 | `gstr9.rs`, `recon2b.rs` | Scoped |
 | `composition.rs` `build_cmp08` | Refuses |
+| `gstr1/filed.rs`, `gstr1_amend.rs` | A filed copy is of one GSTIN; the view is applied once, before it is compared |
+| `own_transfers.rs` | Lists the stock journals a return of several GSTINs does not check |
 | `rule42_report.rs` | Refuses: the marks are kept for a period, not for a GSTIN |
 | `rcm_documents.rs` | Refuses |
 
@@ -114,7 +117,11 @@ several GSTINs is refused by name, as before.
 | `registration.rs` | New: adds a registration, counts and records old vouchers over a date range, and refuses at entry a supply between own registrations or a GSTIN not yet in force |
 | `gst_filing.rs` | The monthly or quarterly choice is made for each GSTIN; for several GSTINs it is not assumed from the company's |
 | `gstr3b_payment.rs`, `gstr3b_answers.rs` | Already keyed by GSTIN |
-| `rcm_journal.rs`, `rcm_issued.rs`, `rule42.rs`, `nudges.rs` | Refuse, or show nothing, for several |
+| `rcm_journal.rs`, `rcm_issued.rs`, `rule42.rs` | Refuse, or show nothing, for several |
+| `nudges.rs` | Adds up every regular GSTIN |
+| `msme.rs` `year_end` | A bill's credit is read in the view and with the facts of its own GSTIN; a bill whose GSTIN is not recorded refuses by name |
+| `itc_draft.rs`, `registration_change.rs`, `return_facts.rs` | The voucher's own GSTIN, or the one asked for |
+| `books_changed.rs` | Recording a GSTIN on a voucher changes figures |
 | `insert_voucher.rs` | A filed period holds a voucher for the longest return period of any registration |
 | `itc_adjustment.rs` | A reclaim is checked against the reversals of its own registration; the room and the drafted journal refuse for several |
 | `voucher_gst.rs`, `command.rs`, `facade.rs` | Scoped to the voucher |
@@ -123,12 +130,14 @@ several GSTINs is refused by name, as before.
 | `company_details.rs` | Refuses to remove a GSTIN that a voucher records |
 | `print/src/pdf.rs` `registration` | As `einvoice.rs`: the first registration's documents only |
 | `assist/src/validate.rs` | Unchanged: a drafted voucher records none, so a check that needs the company's State refuses when the registrations' States differ |
-| `tally-bridge` | Imports record none, so the returns name the vouchers; the import does not guess |
+| `print/src/pdf/stock_doc.rs` | A challan of any GSTIN but the first refuses; an order shows the GSTIN recorded, or none |
+| `tally-bridge` | A voucher's `CMPGSTIN` (<https://help.tallysolutions.com/what-are-the-changes-in-xml-tags/>, read 2026-12-21) is recorded when it is one of several the company holds. Another GSTIN is kept as a tag and counted in a warning. A repeated import keeps what the user recorded. A voucher without the tag records none |
 | application: `item_invoice`, `voucher_entry`, `stock_note` | Offer the choice when there are several, with none filled in (`screens/gstin_choice.rs`) |
 | application: `shell/submit.rs`, `save_gate.rs` | A GST voucher with no GSTIN is not saved from any screen |
 | application: `navigate.rs`, `gst.rs`, `unpaid_bills.rs` | The GST screen lists the GSTINs and shows one at a time; refuses when one of several is composition |
 | application: `cmp08.rs`, `stat_card.rs`, `recent.rs` | Refuse, or show nothing, for several |
-| application: `setup/details.rs` | Edits the first registration; it cannot be cleared while there are others. Adding one is on the command line only |
+| application: `setup/details.rs` | Edits the first registration; it cannot be cleared while there are others, and saving keeps one added meanwhile |
+| application: `setup/registrations.rs` | GSTINs of the company, opened from the company details (F11) or the palette: lists them, adds one, and counts then records the vouchers with none |
 | CLI | `gstin list`, `add`, `unrecorded` and `record`; `--gstin` on `stock note` |
 
 What a round leaves unbuilt of these tables stays refused; the report of the round and

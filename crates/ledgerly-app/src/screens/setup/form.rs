@@ -217,9 +217,10 @@ pub fn create_company_with_filing(
 /// The GST registration type the company step offers: "Choose Regular, Composition" ("Set Up
 /// GST Details in Company", <https://help.tallysolutions.com/set-up-gst-details-in-company/>,
 /// read 2026-11-28).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Registration {
     /// A regular taxpayer, filing GSTR-1 and GSTR-3B.
+    #[default]
     Regular,
     /// A composition taxpayer under CGST Act s.10, filing CMP-08 and GSTR-4.
     Composition,

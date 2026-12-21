@@ -213,6 +213,16 @@ impl CompanyDetailsScreen {
         }
     }
 
+    /// Takes in a GSTIN added to `company` since the fields were filled, so that saving them does
+    /// not take it off.
+    fn keep_added_gstins(&mut self, company: &Company) {
+        if let Some(d) = self.draft.as_mut()
+            && d.company.registrations.len() < company.registrations.len()
+        {
+            d.company.registrations.clone_from(&company.registrations);
+        }
+    }
+
     /// Whether the fields differ from `company` (a field that cannot be read does).
     fn changed(&self, company: &Company) -> bool {
         self.stock.change().is_some()
@@ -478,6 +488,7 @@ impl Screen for CompanyDetailsScreen {
             }
             return ScreenAction::Stay;
         };
+        self.keep_added_gstins(&company);
         if self.draft.is_none() {
             self.draft = Some(Draft::of(&company));
             self.stock.read = ctx
@@ -544,33 +555,39 @@ impl Screen for CompanyDetailsScreen {
 struct HeadClicks {
     /// Save.
     save: bool,
+    /// The button of another screen.
+    opened: Option<Opened>,
+}
+
+/// A screen opened from the head.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Opened {
     /// Several computers.
-    computers: bool,
+    Computers,
     /// Invoice printing.
-    printing: bool,
+    Printing,
+    /// GSTINs of the company.
+    Gstins,
 }
 
 impl HeadClicks {
     /// The screen the click opens, if any.
     fn opens(&self) -> Option<ScreenAction> {
-        if self.computers {
-            return Some(ScreenAction::Push(Box::new(
-                crate::screens::lan::LanScreen::default(),
-            )));
-        }
-        self.printing.then(|| {
-            ScreenAction::Push(Box::new(super::printing::InvoicePrintingScreen::default()))
-        })
+        let screen: Box<dyn Screen> = match self.opened? {
+            Opened::Computers => Box::new(crate::screens::lan::LanScreen::default()),
+            Opened::Printing => Box::new(super::printing::InvoicePrintingScreen::default()),
+            Opened::Gstins => Box::new(super::registrations::GstRegistrationsScreen::default()),
+        };
+        Some(ScreenAction::Push(screen))
     }
 }
 
-/// The head of the company details: title, lead, Save (on only when `save_on`), Several computers
-/// and Invoice printing. Drawn the same while the company is still being read (`company.loading`).
+/// The head of the company details: title, lead, Save (on only when `save_on`), Several computers,
+/// Invoice printing and GSTINs. Drawn the same while the company is still being read (`company.loading`).
 fn head(ui: &mut egui::Ui, save_on: bool) -> HeadClicks {
     let mut clicks = HeadClicks {
         save: false,
-        computers: false,
-        printing: false,
+        opened: None,
     };
     page_head(
         ui,
@@ -589,10 +606,17 @@ fn head(ui: &mut egui::Ui, save_on: bool) -> HeadClicks {
             clicks.save = button.inner.clicked();
             let label = crate::i18n::t("lan.title");
             let link = Some(Icon::Link);
-            clicks.computers = button_icon(ui, link, &label, None, ButtonKind::Secondary).clicked();
+            if button_icon(ui, link, &label, None, ButtonKind::Secondary).clicked() {
+                clicks.opened = Some(Opened::Computers);
+            }
             let label = crate::i18n::t("invoice_print.title");
-            clicks.printing =
-                button_icon(ui, Some(Icon::File), &label, None, ButtonKind::Secondary).clicked();
+            if button_icon(ui, Some(Icon::File), &label, None, ButtonKind::Secondary).clicked() {
+                clicks.opened = Some(Opened::Printing);
+            }
+            let label = crate::i18n::t("gstins.title");
+            if button_icon(ui, Some(Icon::File), &label, None, ButtonKind::Secondary).clicked() {
+                clicks.opened = Some(Opened::Gstins);
+            }
         },
     );
     clicks

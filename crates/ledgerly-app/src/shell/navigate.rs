@@ -514,6 +514,8 @@ pub const AI_SETTINGS_KEY: &str = "ai-settings";
 pub const COMPANY_KEY: &str = "company";
 /// The palette key of the Invoice printing screen (round s110).
 pub const INVOICE_PRINTING_KEY: &str = "invoice-printing";
+/// The palette key of the GSTINs of the company (round s110).
+pub const GSTINS_KEY: &str = "gst-registrations";
 /// Sharing the open company with other computers (round s30).
 pub const LAN_KEY: &str = "several-computers";
 /// Opening a company another computer shares.
@@ -594,7 +596,7 @@ fn report_icon(key: &str) -> Icon {
         HOME_KEY => Icon::Home,
         "day-book" => Icon::Book,
         GST_KEY | EINVOICE_KEY => Icon::Gst,
-        TDS_KEY | PARTY_DOCS_KEY | INVOICE_PRINTING_KEY => Icon::File,
+        TDS_KEY | PARTY_DOCS_KEY | INVOICE_PRINTING_KEY | GSTINS_KEY => Icon::File,
         BANK_RECON_KEY | CHEQUES_KEY | CURRENCIES_KEY => Icon::Bank,
         MASTERS_KEY
         | CREDIT_LIMITS_KEY
@@ -667,6 +669,7 @@ pub fn screen_entries(books: Option<&Books>) -> Vec<PaletteEntry> {
         screen(BANK_RECON_KEY, "Bank reconciliation"),
         screen(SECURITY_KEY, "Users and security"),
         screen(INVOICE_PRINTING_KEY, "Invoice printing"),
+        screen(GSTINS_KEY, "GSTINs of the company"),
         screen(LAN_KEY, "Several computers"),
         screen(JOIN_KEY, "Open a shared company"),
         screen(EXPORT_XML_KEY, "Export to XML"),
@@ -1253,6 +1256,14 @@ fn invoice_printing(ctx: &AppCtx) -> Result<Box<dyn Screen>, NavError> {
     ))
 }
 
+/// The GSTINs of the open company.
+fn gstins(ctx: &AppCtx) -> Result<Box<dyn Screen>, NavError> {
+    company_open(ctx, "GSTINs of the company")?;
+    Ok(Box::new(
+        crate::screens::setup::registrations::GstRegistrationsScreen::default(),
+    ))
+}
+
 /// The payroll screens the palette opens: the workings, or a payroll master being created.
 fn payroll_screen(key: &str, ctx: &AppCtx) -> Result<Box<dyn Screen>, NavError> {
     match key {
@@ -1341,6 +1352,7 @@ pub fn screen_for_key(key: &str, ctx: &AppCtx) -> Option<Result<Box<dyn Screen>,
                 as Box<dyn Screen>
         }),
         INVOICE_PRINTING_KEY => invoice_printing(ctx),
+        GSTINS_KEY => gstins(ctx),
         LAN_KEY => company_open(ctx, "Several computers")
             .map(|()| Box::new(crate::screens::lan::LanScreen::default()) as Box<dyn Screen>),
         JOIN_KEY => Ok(Box::new(crate::screens::lan::JoinScreen::default())),
