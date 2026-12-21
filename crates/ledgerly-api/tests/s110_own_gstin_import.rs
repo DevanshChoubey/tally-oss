@@ -61,7 +61,8 @@ fn company(own: &[&str]) -> (tempfile::TempDir, Api) {
         books_begin: date!(2026 - 04 - 01),
         entity_kind: EntityKind::Company,
         features: Features {
-            gst: true,
+            // GST needs a GSTIN (`Features::validate`).
+            gst: !own.is_empty(),
             ..Features::default()
         },
         negative_stock: NegativeStockPolicy::Block,
@@ -209,4 +210,69 @@ fn a_file_carries_the_gstin_and_an_overwrite_keeps_the_users() {
         .iter()
         .filter(|w| w.note.contains(MAHARASHTRA));
     assert_eq!(noted.count(), 1, "{said}");
+}
+
+// derived: the books were pulled before the company had its GSTIN, so the voucher holds the
+// source's tag. Once Karnataka is entered, the company's only GSTIN, the voucher belongs to it with
+// nothing recorded, so a pull again of the same source has nothing to change: a lock on the period
+// (31 May covers 10 May) stops nothing and the voucher is as it was.
+#[test]
+fn a_gstin_entered_after_the_first_pull_changes_no_voucher() {
+    let (dir, mut api) = company(&[]);
+    pull(&dir, &mut api, Some(KARNATAKA));
+    let before = held(&api);
+    assert!(before.rare.extra.contains_key("CMPGSTIN"));
+    let mut own = ok(api.books()).company.clone();
+    own.features.gst = true;
+    own.registrations = vec![GstRegistration {
+        gstin: gstin(KARNATAKA),
+        state: gstin(KARNATAKA).state().unwrap(),
+        effective_from: date!(2026 - 04 - 01),
+        composition: false,
+        type_changes: Vec::new(),
+    }];
+    ok(api.alter_company(&own));
+    ok(api.execute(Command::LockPeriod(date!(2026 - 05 - 31))));
+    let said = pull(&dir, &mut api, Some(KARNATAKA));
+    assert_eq!(held(&api), before);
+    assert_eq!(naming(&said, KARNATAKA), Vec::<String>::new());
+}
+
+// derived: a sale carries GST (CGST Act s.7), so in a company with two GSTINs it is one of theirs
+// (s.25(4)). The source does not say whose: the import says that one voucher is without. In a
+// company with one GSTIN every sale is its own, and nothing is said.
+#[test]
+fn a_pull_says_how_many_vouchers_name_no_gstin() {
+    let sale = |dir: &tempfile::TempDir| {
+        let path = source(dir, None);
+        let xml = std::fs::read_to_string(&path)
+            .unwrap()
+            .replace("Receipt", "Sales")
+            .replace("Till", "Goods sold")
+            .replace("Cash-in-Hand", "Sales Accounts")
+            // The buyer is debited and the sales ledger credited.
+            .replace(
+                "<ISDEEMEDPOSITIVE>No</ISDEEMEDPOSITIVE><AMOUNT>500.00",
+                "<D><A>-500.00",
+            )
+            .replace(
+                "<ISDEEMEDPOSITIVE>Yes</ISDEEMEDPOSITIVE><AMOUNT>-500.00",
+                "<C><A>500.00",
+            )
+            .replace("<D><A>", "<ISDEEMEDPOSITIVE>Yes</ISDEEMEDPOSITIVE><AMOUNT>")
+            .replace("<C><A>", "<ISDEEMEDPOSITIVE>No</ISDEEMEDPOSITIVE><AMOUNT>");
+        std::fs::write(&path, xml).unwrap();
+        path
+    };
+    for (own, said) in [(&[KARNATAKA, MAHARASHTRA][..], 1), (&[KARNATAKA][..], 0)] {
+        let (dir, mut api) = company(own);
+        let prepared = ok(api.prepare_tally_export_file(&sale(&dir)));
+        let summary = ok(api.commit_prepared_import(prepared));
+        assert_eq!(held(&api).rare.gst_registration, None);
+        assert_eq!(
+            naming(&summary, "1 voucher(s) of this import").len(),
+            said,
+            "{summary}"
+        );
+    }
 }

@@ -460,7 +460,7 @@ impl Api {
                 (entry.ledger, bill_wise),
             ),
         );
-        let voucher = match self.untaxed_at_source(voucher)? {
+        let voucher = match self.asks_nothing(books, voucher)? {
             Outcome::Value(v) => v,
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
         };
@@ -471,6 +471,15 @@ impl Api {
             voucher,
             kind: self.bank_line_match_kind(statement, entry.row, entry.ledger)?,
         }))
+    }
+
+    /// `voucher`, or why it has to be entered on the voucher screen: it posts to a GST tax ledger,
+    /// which belongs to one GSTIN of several (round s110), or tax at source is to be worked out.
+    fn asks_nothing(&self, books: &Books, voucher: Voucher) -> Result<Outcome<Voucher>, ApiError> {
+        match crate::registration::unasked(&voucher, books)? {
+            Some(u) => Ok(Outcome::Unsupported(u)),
+            None => self.untaxed_at_source(voucher),
+        }
     }
 }
 

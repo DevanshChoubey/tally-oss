@@ -40,6 +40,26 @@ struct Counted {
     count: usize,
 }
 
+/// The vouchers recorded as one GSTIN's.
+struct Recorded {
+    /// How many.
+    count: usize,
+    /// Those of the dates whose tax is not what the GSTIN's State gives, each with the difference,
+    /// or why that could not be read.
+    taxed_otherwise: Vec<String>,
+}
+
+/// Records `gstin` on the vouchers of `c` that have none, then reads which of them have another
+/// tax than its State gives.
+fn record_all(api: &mut Api, gstin: &Gstin, c: Counted) -> Result<Recorded, String> {
+    let count = plain(api.record_registration_between(gstin, c.from, c.to))?;
+    let read = plain(api.vouchers_taxed_otherwise(gstin, c.from, c.to));
+    Ok(Recorded {
+        count,
+        taxed_otherwise: read.unwrap_or_else(|why| vec![why]),
+    })
+}
+
 /// What the engine answered; an error is why nothing was done.
 enum Answer {
     /// How many vouchers of any date record no GSTIN.
@@ -48,8 +68,8 @@ enum Answer {
     Added(Gstin, Result<(), String>),
     /// The vouchers of the dates typed were counted.
     Counted(Result<Counted, String>),
-    /// That many vouchers were recorded.
-    Recorded(Gstin, Result<usize, String>),
+    /// What was recorded.
+    Recorded(Gstin, Result<Recorded, String>),
 }
 
 /// The fields of a GSTIN to add.
@@ -222,7 +242,7 @@ impl GstRegistrationsScreen {
             return;
         };
         self.call.start(worker, move |api| {
-            let done = plain(api.record_registration_between(&gstin, c.from, c.to));
+            let done = record_all(api, &gstin, c);
             if done.is_ok() {
                 submit::note_changed();
             }
@@ -250,11 +270,8 @@ impl GstRegistrationsScreen {
                 self.counted = Some(counted);
                 self.notice = None;
             }
-            Some(Done::Ready(Answer::Recorded(gstin, Ok(count)))) => {
-                let words = [("count", count.to_string()), ("gstin", gstin_label(&gstin))];
-                let words: Vec<(&str, &str)> =
-                    words.iter().map(|(k, v)| (*k, v.as_str())).collect();
-                self.notice = Some((NoteKind::Ok, crate::i18n::tf("gstins.recorded", &words)));
+            Some(Done::Ready(Answer::Recorded(gstin, Ok(done)))) => {
+                self.notice = Some(recorded_notice(&gstin, &done));
                 self.counted = None;
                 again = true;
             }
@@ -281,6 +298,27 @@ impl GstRegistrationsScreen {
             Ask::Record => self.record(ctx),
         }
     }
+}
+
+/// What is said after vouchers were recorded: how many, and the first few whose tax is wrong.
+fn recorded_notice(gstin: &Gstin, done: &Recorded) -> (NoteKind, String) {
+    const LISTED: usize = 5;
+    let count = done.count.to_string();
+    let words = [("count", count.as_str()), ("gstin", &gstin_label(gstin))];
+    let said = crate::i18n::tf("gstins.recorded", &words);
+    if done.taxed_otherwise.is_empty() {
+        return (NoteKind::Ok, said);
+    }
+    let all = done.taxed_otherwise.len().to_string();
+    let shown: Vec<&str> = done
+        .taxed_otherwise
+        .iter()
+        .take(LISTED)
+        .map(String::as_str)
+        .collect();
+    let words = [("count", all.as_str()), ("list", &shown.join("; "))];
+    let wrong = crate::i18n::tf("gstins.taxed_otherwise", &words);
+    (NoteKind::Warn, format!("{said} {wrong}"))
 }
 
 /// The type of a registration, with the day a recorded change gives it.
