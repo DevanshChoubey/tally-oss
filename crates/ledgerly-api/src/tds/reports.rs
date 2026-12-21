@@ -499,8 +499,14 @@ impl Api {
                 .party
                 .and_then(|p| books.masters.ledgers.get(&p))
                 .and_then(|l| l.party.as_ref())
-                .and_then(|p| p.pan.as_ref())
-                .map_or_else(|| "PANNOTAVBL".to_owned(), |p| p.as_str().to_owned());
+                .and_then(|p| match rate_basis {
+                    // Taxed as without a PAN: one read out of the GSTIN since does not go on it.
+                    RateBasis::NoPan => p.pan.as_ref().map(ledgerly_core::Pan::as_str),
+                    RateBasis::Normal | RateBasis::LowerCertificate | RateBasis::NonFiler => {
+                        p.pan_on_record()
+                    }
+                })
+                .map_or_else(|| "PANNOTAVBL".to_owned(), str::to_owned);
             deductees.push(DeducteeRow {
                 voucher: d.voucher,
                 party: d.party,

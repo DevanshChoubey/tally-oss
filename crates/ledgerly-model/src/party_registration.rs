@@ -109,6 +109,19 @@ impl PartyDetails {
         )
     }
 
+    /// The PAN the books hold for the party: the one typed, else the one inside its GSTIN.
+    ///
+    /// CGST Rules, rule 10(1)(b): characters 3 to 12 of a GSTIN are "ten characters for the
+    /// Permanent Account Number or the Tax Deduction and Collection Account Number"; a [`Gstin`]
+    /// is read only when they are shaped as a PAN. `None` when neither is recorded.
+    #[must_use]
+    pub fn pan_on_record(&self) -> Option<&str> {
+        self.pan
+            .as_ref()
+            .map(ledgerly_core::Pan::as_str)
+            .or_else(|| self.gstins().next().map(Gstin::pan_str))
+    }
+
     /// What is wrong with the dated changes, in words; `None` when they can be kept.
     ///
     /// A GSTIN's third to twelfth characters are its holder's PAN, so a GSTIN of another PAN is

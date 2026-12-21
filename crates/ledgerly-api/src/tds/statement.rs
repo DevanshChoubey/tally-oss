@@ -133,8 +133,8 @@ fn nil_rows(
             .party
             .and_then(|p| books.masters.ledgers.get(&p))
             .and_then(|l| l.party.as_ref())
-            .and_then(|p| p.pan.as_ref())
-            .map(|p| p.as_str().to_owned());
+            .and_then(ledgerly_model::PartyDetails::pan_on_record)
+            .map(str::to_owned);
         let named = |x: ledgerly_core::Unsupported| {
             Outcome::unsupported(x.what, format!("{}: {}", u.party_name, x.reason))
         };
