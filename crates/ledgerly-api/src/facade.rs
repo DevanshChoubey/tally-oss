@@ -1031,8 +1031,17 @@ impl Api {
     /// matches, returns, documents), oldest first.
     ///
     /// # Errors
-    /// [`ApiError::Store`] when the log has to be read and cannot be.
+    /// [`ApiError::SignInRequired`] while a company with security control waits for a user: the
+    /// settings hold salaries, tax details and the assistant's answers. [`ApiError::Store`] when
+    /// the log has to be read and cannot be.
     pub(crate) fn journal(&self) -> Result<Cow<'_, [AuditRecord]>, ApiError> {
+        self.guard_signed_in()?;
+        self.journal_before_sign_in()
+    }
+
+    /// [`Api::journal`] for what the file needs before anybody signs in: its own backups and
+    /// upgrade. Nothing read with it goes to a screen.
+    pub(crate) fn journal_before_sign_in(&self) -> Result<Cow<'_, [AuditRecord]>, ApiError> {
         match &self.cache {
             Cache::Ready(_) | Cache::Blocked(_) => Ok(Cow::Borrowed(&self.journal)),
             Cache::Stale => {
