@@ -1416,7 +1416,8 @@ impl ItemInvoiceScreen {
         itc_line_text(block)
     }
 
-    /// What a note's answer is asked for: its kind, the party and the reference typed. `None` for
+    /// What a note's answer is asked for: its kind, the party, the reference typed and the company's
+    /// GSTIN chosen, when it has several. `None` for
     /// an invoice, or a note without a party or a reference.
     pub(super) fn invoiced_key(&self) -> Option<extras::InvoicedKey> {
         // A debit note raised on a customer is against a sales invoice, as a credit note is.
@@ -1427,7 +1428,8 @@ impl ItemInvoiceScreen {
         };
         let reference = self.draft.reference_text.trim();
         let party = self.draft.party?;
-        (!reference.is_empty()).then(|| (kind, party, reference.to_owned()))
+        let own = self.draft.registration.chosen().cloned();
+        (!reference.is_empty()).then(|| (kind, party, reference.to_owned(), own))
     }
 
     /// The line a note shows about the invoice it is against: the invoice's number and date, then

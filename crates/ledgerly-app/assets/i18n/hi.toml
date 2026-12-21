@@ -5101,6 +5101,7 @@ name = "हिन्दी"
 "gstins.count" = "गिनें"  # unsourced
 "gstins.record" = "GSTIN दर्ज करें"  # unsourced
 "gstins.recorded" = "{count} वाउचरों में {gstin} दर्ज हुआ।"  # unsourced
+"gstins.taxed_otherwise" = "इन तारीखों के {count} वाउचरों का कर इसके राज्य के अनुसार नहीं है, इसलिए रिटर्न उन्हें रोकते हैं: {list}।"  # s110: unsourced
 "gstins.dates_order" = "पहली तारीख आखिरी तारीख के बाद है।"  # unsourced
 "gst.gstin.busy" = "इस GSTIN का एक बदलाव अभी सहेजा जा रहा है। उसके बाद दूसरा चुनें।"  # unsourced
 "setup.notice.gstin_of_several" = "कंपनी के कई GSTIN हैं, इसलिए पहला हटाया नहीं जा सकता।"  # unsourced

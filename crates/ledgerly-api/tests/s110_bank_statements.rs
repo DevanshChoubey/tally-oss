@@ -20,15 +20,15 @@ use ledgerly_api::{
     incomplete_banks,
 };
 use ledgerly_core::{
-    BankStatementId, Clock, CompanyId, Date, GroupId, LedgerId, Outcome, Paise, SignedAmount,
-    StateCode, VoucherId, VoucherTypeId,
+    BankStatementId, Clock, CompanyId, Date, GroupId, Gstin, LedgerId, Outcome, Paise,
+    SignedAmount, StateCode, VoucherId, VoucherTypeId,
 };
 use ledgerly_model::seed_groups::reserved_groups;
 use ledgerly_model::seed_voucher_types::default_voucher_types;
 use ledgerly_model::{
     Address, BankAllocation, BankDetails, BaseVoucherKind, Books, Company, EntityKind, Features,
-    InstrumentKind, Ledger, LedgerLine, MatchKind, NegativeStockPolicy, ReservedGroup, Voucher,
-    VoucherMode, VoucherStatus,
+    GstRegistration, InstrumentKind, Ledger, LedgerLine, MatchKind, NegativeStockPolicy,
+    ReservedGroup, TaxDetails, TaxLedgerKind, Voucher, VoucherMode, VoucherStatus,
 };
 use time::OffsetDateTime;
 use time::macros::date;
@@ -686,4 +686,51 @@ fn a_bank_account_without_bank_details_is_listed_with_what_it_lacks() {
             BankDetail::BankName
         ]
     );
+}
+
+// derived: each GSTIN pays its own tax (CGST Act s.25(4) and s.49(1)), so a payment on the CGST
+// ledger is of one of the company's two, and a bank line cannot say which. Bank charges carry no
+// GST and are booked as before; with one GSTIN the payment is its own.
+#[test]
+fn a_payment_of_gst_is_not_booked_from_a_bank_line_for_two_gstins() {
+    let cgst = LedgerId(13);
+    let bytes = first_file(Kind::Csv);
+    for several in [true, false] {
+        let (_dir, _path, mut api) = setup();
+        let tax = TaxDetails {
+            kind: TaxLedgerKind::Cgst,
+            rate_percent: None,
+        };
+        committed(api.execute(Command::CreateLedger(Ledger {
+            tax: Some(tax),
+            ..ledger(cgst, "CGST", ReservedGroup::DutiesAndTaxes, None)
+        })));
+        let mut own = books(&api).company;
+        for text in ["27ABCDE1234F1Z0", "29ABCDE1234F1ZW"] {
+            let gstin = Gstin::parse(text).unwrap();
+            own.registrations.push(GstRegistration {
+                state: gstin.state().unwrap(),
+                gstin,
+                effective_from: date!(2026 - 04 - 01),
+                composition: false,
+                type_changes: Vec::new(),
+            });
+        }
+        own.registrations.truncate(if several { 2 } else { 1 });
+        own.features.gst = true;
+        assert!(matches!(api.alter_company(&own), Ok(Outcome::Value(()))));
+        let id = import(&mut api, Kind::Csv, &bytes);
+        let paid = BankLineVoucher {
+            ledger: cgst,
+            ..charge(Kind::Csv.row(1))
+        };
+        let out = api.voucher_from_bank_line(id, &paid);
+        if several {
+            let why = refused(out);
+            assert!(why.contains("which GSTIN"), "{why}");
+            committed(api.voucher_from_bank_line(id, &charge(Kind::Csv.row(1))));
+        } else {
+            committed(out);
+        }
+    }
 }

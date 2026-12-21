@@ -28,7 +28,7 @@ use ledgerly_api::tds::untaxed::UntaxedReason;
 use ledgerly_api::tds::voucher::TDS_WORKING_KEY;
 use ledgerly_api::{Api, Command};
 use ledgerly_core::{Date, Decimal, Outcome, Rate, SignedAmount, VoucherId};
-use ledgerly_model::{Voucher, VoucherStatus};
+use ledgerly_model::{BaseVoucherKind, Voucher, VoucherStatus};
 use s25_tds_fixture::*;
 use time::macros::date;
 
@@ -287,4 +287,35 @@ fn an_optional_bill_is_made_regular_after_later_bills() {
         amount_on(&october, TDS_ANY),
         Some(SignedAmount::cr(rs(9_500)))
     );
+}
+
+#[test]
+fn a_returned_bill_leaves_its_deducted_tax_to_be_paid() {
+    // derived: 35,000 on contract: 2% is 700, deducted when the bill was credited. 2025 s.397(3)(a)
+    // and 1961 s.200(1) have the amount deducted paid, and say nothing of a bill returned before
+    // that. So a return of 35,000 is refused on the contract ledger, saying so, and 700 stays due.
+    let (_dir, mut api) = tds_file();
+    let bill = applied(
+        &api,
+        journal(1, date!(2025 - 08 - 01), CONTRACT, BUILDER, 35_000),
+    );
+    post(&mut api, bill);
+    let returned = voucher(
+        2,
+        BaseVoucherKind::Journal,
+        date!(2025 - 08 - 05),
+        vec![
+            line(BUILDER, SignedAmount::dr(rs(35_000))),
+            line(CONTRACT, SignedAmount::cr(rs(35_000))),
+        ],
+    );
+    match api.apply_tax_at_source(returned).unwrap() {
+        Outcome::Unsupported(u) => assert!(u.reason.contains("s.397(3)(a)"), "{u:?}"),
+        Outcome::Value(v) => panic!("worked: {v:?}"),
+    }
+    let Outcome::Value(pending) = api.pending_deductions(TaxKind::Tds).unwrap() else {
+        panic!("no pending list")
+    };
+    let sums: Vec<_> = pending.iter().map(|p| p.pending).collect();
+    assert_eq!(sums, [rs(700)]);
 }

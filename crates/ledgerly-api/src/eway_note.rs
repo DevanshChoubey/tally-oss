@@ -51,7 +51,7 @@ use crate::error::ApiError;
 use crate::eway_bill::{Header, bill_with};
 use crate::facade::Api;
 use crate::gst::BUNDLED_RATE_PACK;
-use crate::registration::document_registration;
+use crate::registration::{document_registration, with_documents};
 use crate::voucher_gst::compute_note_for;
 
 /// What the goods of a delivery note are moving for, as the user says.
@@ -521,7 +521,7 @@ impl Api {
             })
             .map(|v| v.id)
             .collect();
-        Ok(match found.as_slice() {
+        Ok(match with_documents(books, found).as_slice() {
             [one] => Outcome::Value(*one),
             [] => {
                 Outcome::unsupported("voucher", format!("no delivery note {wanted} in the books"))

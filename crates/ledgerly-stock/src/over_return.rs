@@ -14,7 +14,9 @@
 //! Goods that did not go out cannot come back: accepting them would create stock. Under a tracking
 //! number what has been returned by any date may not pass what the notes had moved by that date; on
 //! an invoice the notes together may not pass the invoice's quantity of the item. Several invoices
-//! of the party with that number count together, so nothing is refused for a number used twice. A
+//! of the party with that number count together, so nothing is refused for a number used twice. Two
+//! GSTINs of the company may each have an invoice 1 (CGST Rule 46(b), CGST Act s.25(4)): a note that
+//! records one of them is not set against the sale of the other. A
 //! note that gives its invoice's date names the invoice of that date: when the books hold the
 //! number only on other dates (numbers start again each year, and an invoice from before the books
 //! begin has one too) it names an invoice they do not hold. A
@@ -27,7 +29,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use ledgerly_core::{Date, Decimal, LedgerId, MoneyError, Qty, StockItemId, VoucherId};
+use ledgerly_core::{Date, Decimal, Gstin, LedgerId, MoneyError, Qty, StockItemId, VoucherId};
 use ledgerly_model::{BaseVoucherKind, Books, Voucher, VoucherStatus};
 
 use crate::StockError;
@@ -133,15 +135,37 @@ fn invoice_of(side: TrackingSide, link: Link, v: &Voucher) -> Option<ReturnedAga
     (!number.is_empty()).then(|| ReturnedAgainst::Invoice(side, number.to_uppercase()))
 }
 
+/// What the lines of a search are limited to.
+#[derive(Clone, Copy, Default)]
+struct Limits<'a> {
+    /// Leaves out every other key before anything is converted, so an old line that has nothing to
+    /// do with the change cannot refuse it.
+    wanted: Option<&'a BTreeSet<Key>>,
+    /// Leaves out a note whose reference gives another date than every invoice of that number has.
+    held: Option<&'a Held>,
+    /// The company's GSTIN the change is of: a sale, or a note on one, that records another GSTIN
+    /// is left out. One that records none may be of any.
+    own: Option<&'a Gstin>,
+}
+
+/// Whether `v`, a document numbered for each GSTIN of the company, is of another than `own`.
+fn of_another(own: Option<&Gstin>, side: TrackingSide, link: Link, v: &Voucher) -> bool {
+    let numbered = match (side, link) {
+        (TrackingSide::Sales, Link::Number | Link::Reference) => true,
+        (TrackingSide::Sales, Link::Tracking)
+        | (TrackingSide::Purchase, Link::Tracking | Link::Number | Link::Reference) => false,
+    };
+    match (own, &v.rare.gst_registration) {
+        (Some(own), Some(held)) => numbered && own != held,
+        (None, _) | (_, None) => false,
+    }
+}
+
 /// A voucher's lines that take part, each with its key and quantity in the item's base unit.
-/// `wanted`, when given, leaves out every other key before anything is converted, so an old line
-/// that has nothing to do with the change cannot refuse it. `held`, when given, leaves out a note
-/// whose reference gives another date than every invoice of that number has.
 fn lines_of(
     books: &Books,
     v: &Voucher,
-    wanted: Option<&BTreeSet<Key>>,
-    held: Option<&Held>,
+    limits: Limits<'_>,
 ) -> Result<Vec<(Key, Part, Decimal)>, StockError> {
     let mut out = Vec::new();
     // A debit note raised on a customer's invoice raises its value and returns nothing.
@@ -155,6 +179,9 @@ fn lines_of(
     let Some((side, part, link)) = kind.and_then(part_of) else {
         return Ok(out);
     };
+    if of_another(limits.own, side, link, v) {
+        return Ok(out);
+    }
     for line in &v.inventory_lines {
         let against = match link {
             Link::Tracking => line
@@ -170,14 +197,16 @@ fn lines_of(
         };
         let other_invoice = part == Part::Returns
             && v.reference_date.is_some_and(|named| {
-                held.and_then(|h| h.get(&(against.clone(), party)))
+                limits
+                    .held
+                    .and_then(|h| h.get(&(against.clone(), party)))
                     .is_some_and(|dates| !dates.contains(&named))
             });
         if other_invoice {
             continue;
         }
         let key = (against, party, line.item);
-        if wanted.is_some_and(|w| !w.contains(&key)) {
+        if limits.wanted.is_some_and(|w| !w.contains(&key)) {
             continue;
         }
         let Some(item) = books.masters.stock_items.get(&line.item) else {
@@ -192,10 +221,10 @@ fn lines_of(
 /// What moved and what was returned under each key on each date.
 type Totals = BTreeMap<Key, BTreeMap<Date, (Decimal, Decimal)>>;
 
-fn totals(books: &Books, wanted: &BTreeSet<Key>, held: &Held) -> Result<Totals, StockError> {
+fn totals(books: &Books, limits: Limits<'_>) -> Result<Totals, StockError> {
     let mut out = Totals::new();
     for v in books.vouchers.values() {
-        for (key, part, qty) in lines_of(books, v, Some(wanted), Some(held))? {
+        for (key, part, qty) in lines_of(books, v, limits)? {
             let slot = out.entry(key).or_default().entry(v.date).or_default();
             let sum = match part {
                 Part::Moves => &mut slot.0,
@@ -213,12 +242,15 @@ fn keys(
     before: &Books,
     after: &Books,
     touched: &BTreeSet<VoucherId>,
-    held: Option<&Held>,
+    limits: Limits<'_>,
 ) -> Result<BTreeSet<Key>, StockError> {
     let mut out = BTreeSet::new();
     for (books, part) in [(after, Part::Returns), (before, Part::Moves)] {
         for v in touched.iter().filter_map(|id| books.vouchers.get(id)) {
-            let lines = lines_of(books, v, None, held)?;
+            if v.rare.gst_registration.as_ref() != limits.own {
+                continue;
+            }
+            let lines = lines_of(books, v, limits)?;
             out.extend(
                 lines
                     .into_iter()
@@ -230,8 +262,9 @@ fn keys(
     Ok(out)
 }
 
-/// The invoices among `wanted` that the books hold with stock lines.
-fn invoices(books: &Books, wanted: &BTreeSet<Key>) -> Held {
+/// The invoices among `wanted` that the books hold with stock lines, none of another GSTIN than
+/// `own`.
+fn invoices(books: &Books, wanted: &BTreeSet<Key>, own: Option<&Gstin>) -> Held {
     let named: BTreeSet<(ReturnedAgainst, LedgerId)> =
         wanted.iter().map(|(a, p, _)| (a.clone(), *p)).collect();
     let mut out = Held::new();
@@ -243,6 +276,9 @@ fn invoices(books: &Books, wanted: &BTreeSet<Key>) -> Held {
         let Some((side, Part::Moves, link)) = kind.and_then(part_of) else {
             continue;
         };
+        if of_another(own, side, link, v) {
+            continue;
+        }
         let (Some(number), Some(party)) = (invoice_of(side, link, v), v.party) else {
             continue;
         };
@@ -269,27 +305,60 @@ pub fn over_returns(
     after: &Books,
     touched: &BTreeSet<VoucherId>,
 ) -> Result<Vec<OverReturn>, StockError> {
-    let mut wanted = keys(before, after, touched, None)?;
+    let of = |books: &'_ Books| -> BTreeSet<Option<Gstin>> {
+        let vouchers = touched.iter().filter_map(|id| books.vouchers.get(id));
+        vouchers.map(|v| v.rare.gst_registration.clone()).collect()
+    };
+    let mut out: Vec<OverReturn> = Vec::new();
+    for own in of(before).union(&of(after)) {
+        for found in over_returns_of(before, after, touched, own.as_ref())? {
+            // Goods under one tracking number are looked at once for each GSTIN of the change.
+            if !out.contains(&found) {
+                out.push(found);
+            }
+        }
+    }
+    Ok(out)
+}
+
+/// [`over_returns`] for the vouchers of the change that record the GSTIN `own`, or none.
+fn over_returns_of(
+    before: &Books,
+    after: &Books,
+    touched: &BTreeSet<VoucherId>,
+    own: Option<&Gstin>,
+) -> Result<Vec<OverReturn>, StockError> {
+    let limits = Limits {
+        own,
+        ..Limits::default()
+    };
+    let mut wanted = keys(before, after, touched, limits)?;
     let by_invoice = |k: &Key| matches!(k.0, ReturnedAgainst::Invoice(..));
     let mut held = Held::new();
     if wanted.iter().any(by_invoice) {
-        held = invoices(after, &wanted);
-        wanted = keys(before, after, touched, Some(&held))?;
+        held = invoices(after, &wanted, own);
+        let limits = Limits {
+            held: Some(&held),
+            ..limits
+        };
+        wanted = keys(before, after, touched, limits)?;
         wanted.retain(|k| !by_invoice(k) || held.contains_key(&(k.0.clone(), k.1)));
     }
     if wanted.is_empty() {
         return Ok(Vec::new());
     }
-    let (was, will_be) = (
-        totals(before, &wanted, &held)?,
-        totals(after, &wanted, &held)?,
-    );
+    let limits = Limits {
+        wanted: Some(&wanted),
+        held: Some(&held),
+        own,
+    };
+    let (was, will_be) = (totals(before, limits)?, totals(after, limits)?);
     let none = BTreeMap::new();
     let mut out = Vec::new();
-    for key in wanted {
+    for key in &wanted {
         let (old, new) = (
-            was.get(&key).unwrap_or(&none),
-            will_be.get(&key).unwrap_or(&none),
+            was.get(key).unwrap_or(&none),
+            will_be.get(key).unwrap_or(&none),
         );
         let (against, party, item) = key;
         let found = match against {
@@ -298,9 +367,9 @@ pub fn over_returns(
         };
         if let Some((date, moved, returned)) = found {
             out.push(OverReturn {
-                against,
-                party,
-                item,
+                against: against.clone(),
+                party: *party,
+                item: *item,
                 date,
                 moved,
                 returned,
