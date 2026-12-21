@@ -177,7 +177,8 @@ impl Api {
         let rule = self.duplicate_rule()?;
         Ok(HomeNudges {
             gstr1: self.gstr1_due(books, today),
-            duplicates: self.without_dismissed(duplicate_payments(books, today, lock, rule))?,
+            duplicates: self
+                .duplicates_shown(books, duplicate_payments(books, today, lock, rule))?,
         })
     }
 
@@ -193,10 +194,36 @@ impl Api {
             Outcome::Value(books) => {
                 let rule = self.duplicate_rule()?;
                 let found = duplicate_payments(books, today, self.lock_date(), rule);
-                self.without_dismissed(found)?
+                self.duplicates_shown(books, found)?
             }
             Outcome::Unsupported(u) => Outcome::Unsupported(u),
         })
+    }
+
+    /// The pairs of `found` still open, or that they are not shown when the signed-in user's level
+    /// has no access to the vouchers of one.
+    fn duplicates_shown(
+        &self,
+        books: &Books,
+        found: Outcome<Vec<DuplicatePayment>>,
+    ) -> Result<Outcome<Vec<DuplicatePayment>>, ApiError> {
+        let found = self.without_dismissed(found)?;
+        let Outcome::Value(pairs) = &found else {
+            return Ok(found);
+        };
+        for id in pairs.iter().flat_map(|p| [p.first.id, p.second.id]) {
+            let Some(v) = books.vouchers.get(&id) else {
+                continue;
+            };
+            match self.guard_see(crate::security::Facility::VoucherType(v.type_id)) {
+                Ok(()) => {}
+                Err(ApiError::AccessDenied(why)) => {
+                    return Ok(crate::home::not_shown("duplicate payments", &why));
+                }
+                Err(e) => return Err(e),
+            }
+        }
+        Ok(found)
     }
 
     /// Records that the pair of payments `first` and `second`, which rule D-02 flags as of

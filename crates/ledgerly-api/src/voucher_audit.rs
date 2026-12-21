@@ -101,6 +101,7 @@ impl Api {
                 format!("voucher {} is not in the books", id.0),
             ));
         };
+        self.guard_see(crate::security::Facility::VoucherType(voucher.type_id))?;
         let (mut debit, mut credit) = (Paise::ZERO, Paise::ZERO);
         for line in &voucher.ledger_lines {
             let side = match line.amount.side {

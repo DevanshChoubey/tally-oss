@@ -201,7 +201,9 @@ pub struct Rule42Screen {
     feed: Rule42Feed,
     /// The marks kept for the period, so the form opens with them even when the working refuses.
     kept: Rule42Marks,
-    call: Latest<(Rule42Feed, Rule42Marks)>,
+    /// Why the signed-in user may not write the working to a file, if so.
+    export_refused: Option<String>,
+    call: Latest<(Rule42Feed, Rule42Marks, Option<String>)>,
     wanted: Option<Wanted>,
     form: Option<MarksForm>,
     notice: Option<String>,
@@ -219,6 +221,7 @@ impl Rule42Screen {
             view: View::Month,
             feed: Rule42Feed::Loading,
             kept: Rule42Marks::default(),
+            export_refused: None,
             call: Latest::default(),
             wanted: Some(Wanted::Fetch),
             form: None,
@@ -313,20 +316,29 @@ impl Rule42Screen {
                     match api.set_rule42_marks(period.from(), marks) {
                         Ok(Outcome::Value(())) => crate::shell::submit::note_changed(),
                         Ok(Outcome::Unsupported(u)) => {
-                            return (Rule42Feed::Unsupported(unsupported_text(&u)), marks);
+                            return (Rule42Feed::Unsupported(unsupported_text(&u)), marks, None);
                         }
-                        Err(e) => return (Rule42Feed::Failed(e.to_string()), marks),
+                        Err(e) => return (Rule42Feed::Failed(e.to_string()), marks, None),
                     }
                 }
                 match api.rule42_marks(period.from()) {
-                    Ok(kept) => (fetch(api, &gstin, period, view), kept),
-                    Err(e) => (Rule42Feed::Failed(e.to_string()), Rule42Marks::default()),
+                    Ok(kept) => (
+                        fetch(api, &gstin, period, view),
+                        kept,
+                        super::export_refusal(api),
+                    ),
+                    Err(e) => (
+                        Rule42Feed::Failed(e.to_string()),
+                        Rule42Marks::default(),
+                        None,
+                    ),
                 }
             });
         }
         match self.call.poll() {
-            Some(Done::Ready((feed, kept))) => {
+            Some(Done::Ready((feed, kept, refused))) => {
                 self.feed = feed;
+                self.export_refused = refused;
                 self.kept = kept;
             }
             Some(Done::Lost) => self.feed = Rule42Feed::Failed(self.tr.t("rule42.lost")),
@@ -378,6 +390,10 @@ impl Rule42Screen {
                 return;
             }
         };
+        if let Some(why) = &self.export_refused {
+            self.notice = Some(why.clone());
+            return;
+        }
         let Some(path) = crate::ui::dialogs::save_file(
             &self.tr.t("rule42.export.dialog"),
             Some(&name),

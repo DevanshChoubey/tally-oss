@@ -387,6 +387,16 @@ impl Api {
         &self,
         tax: TaxKind,
     ) -> Result<Outcome<Vec<PendingDeduction>>, ApiError> {
+        self.guard_report(
+            crate::security::ReportFacility::TdsReports,
+            crate::security::Action::Display,
+        )?;
+        self.deductions_to_pay(tax)
+    }
+
+    /// [`Api::pending_deductions`] for the payment drafted from them, which a level that may not
+    /// see the TDS reports may still enter.
+    fn deductions_to_pay(&self, tax: TaxKind) -> Result<Outcome<Vec<PendingDeduction>>, ApiError> {
         let Some(details) = self.deductor_details(tax)? else {
             return Ok(Outcome::unsupported(
                 format!("{} not enabled", tax.label()),
@@ -453,7 +463,7 @@ impl Api {
         id: VoucherId,
         deposit: Option<DepositDetails>,
     ) -> Result<Outcome<Voucher>, ApiError> {
-        let pending = match self.pending_deductions(tax)? {
+        let pending = match self.deductions_to_pay(tax)? {
             Outcome::Value(p) => p,
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
         };
@@ -615,6 +625,10 @@ impl Api {
     /// [`ApiError::Store`] when the log cannot be read; [`ApiError::BadSetting`] for a challan
     /// this build cannot read; [`ApiError::Tds`] on overflow.
     pub fn stat_payments(&self, tax: TaxKind) -> Result<Outcome<Vec<StatPayment>>, ApiError> {
+        self.guard_report(
+            crate::security::ReportFacility::TdsReports,
+            crate::security::Action::Display,
+        )?;
         let books = match self.books()? {
             Outcome::Value(b) => b,
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),

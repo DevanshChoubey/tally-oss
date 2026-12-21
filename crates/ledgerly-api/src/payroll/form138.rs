@@ -486,6 +486,10 @@ impl Api {
     /// # Errors
     /// [`ApiError::Store`]; [`ApiError::BadSetting`] for a challan this build cannot read.
     pub fn salary_tax_payments(&self) -> Result<Outcome<Vec<SalaryTaxPayment>>, ApiError> {
+        self.guard_report(
+            crate::security::ReportFacility::Payroll,
+            crate::security::Action::Display,
+        )?;
         let books = match self.books()? {
             Outcome::Value(b) => b,
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
@@ -546,6 +550,10 @@ impl Api {
         options: &Form138Options,
     ) -> Result<Outcome<Form138File>, ApiError> {
         const WHAT: &str = "Form 138";
+        self.guard_report(
+            crate::security::ReportFacility::Payroll,
+            crate::security::Action::Print,
+        )?;
         if let Outcome::Unsupported(u) = self.payroll_gate(WHAT, Needs::Statutory)? {
             return Ok(Outcome::Unsupported(u));
         }

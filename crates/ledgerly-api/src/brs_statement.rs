@@ -255,6 +255,10 @@ impl Api {
         format: ExportFormat,
         path: &Path,
     ) -> Result<Outcome<()>, ApiError> {
+        self.guard_facility(
+            crate::security::Facility::Banking,
+            crate::security::Action::Print,
+        )?;
         let statement = match self.brs_statement(ledger, as_of)? {
             Outcome::Value(s) => s,
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),

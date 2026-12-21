@@ -92,8 +92,8 @@ impl Snapshot {
 enum Done {
     /// Security control is on; the administrator is signed in.
     Enabled(Result<UserAccount, String>),
-    /// The file is encrypted; the key to show.
-    Encrypted(Result<RecoveryKey, String>),
+    /// The file is encrypted; the key to show, and what to say of copies left unencrypted.
+    Encrypted(Result<(RecoveryKey, Option<String>), String>),
     /// A user, password, level or vault change that closes its form: the words to show, or why
     /// not.
     Changed(Result<String, String>),
@@ -101,6 +101,22 @@ enum Done {
     PasswordSet(Result<String, String>),
     /// Security control is off.
     Off(Result<(), String>),
+}
+
+/// What to say when books of the company still lie unencrypted beside or behind the encrypted file.
+fn plain_copies_note(api: &ledgerly_api::Api, tr: &i18n::Tr) -> Option<String> {
+    let copies = match api.plain_copies() {
+        Ok(copies) if copies.is_empty() => return None,
+        Ok(copies) => copies,
+        Err(e) => return Some(tr.tf("security.plain_unknown", &[("reason", &e.to_string())])),
+    };
+    let first = copies
+        .first()
+        .map_or_default(|path| crate::ui::shown_path::shown_path(path));
+    Some(tr.tf(
+        "security.plain_copies",
+        &[("n", &copies.len().to_string()), ("first", &first)],
+    ))
 }
 
 /// The recovery key on screen.
@@ -276,6 +292,8 @@ pub struct SecurityScreen {
     user: UserFields,
     level: LevelFields,
     asking_off: bool,
+    /// What to say of copies of the books left unencrypted when the file was encrypted.
+    plain_copies: Option<String>,
     key: Option<Shown>,
     notice: Option<String>,
     error: Option<String>,
@@ -305,6 +323,7 @@ impl Default for SecurityScreen {
             level: LevelFields::default(),
             asking_off: false,
             key: None,
+            plain_copies: None,
             notice: None,
             error: None,
             selected: 0,
@@ -599,7 +618,8 @@ impl SecurityScreen {
                 crate::shell::submit::note_changed();
                 self.reload(ctx);
             }
-            Done::Encrypted(Ok(key)) => {
+            Done::Encrypted(Ok((key, plain_copies))) => {
+                self.plain_copies = plain_copies;
                 self.vault_password.clear();
                 self.vault_again.clear();
                 self.key = Some(Shown::Real(key));
@@ -662,10 +682,12 @@ impl SecurityScreen {
             return;
         };
         let password = self.vault_password.clone();
+        let tr = i18n::current();
         self.error = None;
         self.job = Some(worker.run(move |api| {
             Done::Encrypted(
                 api.encrypt_company(&password)
+                    .map(|key| (key, plain_copies_note(api, &tr)))
                     .map_err(|e| sentence(&e.to_string())),
             )
         }));
@@ -1325,6 +1347,10 @@ impl SecurityScreen {
                 TEXT_META,
                 t.text_2,
             );
+            if let Some(copies) = &self.plain_copies {
+                ui.add_space(12.0);
+                note(ui, NoteKind::Warn, copies);
+            }
             ui.add_space(12.0);
             if button_icon(
                 ui,
@@ -1753,7 +1779,7 @@ const ACCESSES: [Access; 7] = [
 ];
 
 /// The reports a level can name one by one.
-const REPORTS: [ReportFacility; 13] = [
+const REPORTS: [ReportFacility; 15] = [
     ReportFacility::BalanceSheet,
     ReportFacility::ProfitAndLoss,
     ReportFacility::TrialBalance,
@@ -1765,6 +1791,8 @@ const REPORTS: [ReportFacility; 13] = [
     ReportFacility::StockSummary,
     ReportFacility::EditLog,
     ReportFacility::GstReports,
+    ReportFacility::TdsReports,
+    ReportFacility::Payroll,
     ReportFacility::CostCentres,
     ReportFacility::Analysis,
 ];

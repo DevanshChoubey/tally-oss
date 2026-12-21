@@ -83,6 +83,7 @@ mod rcm_issued;
 mod rcm_journal;
 mod received_in;
 mod recon;
+mod record_changed;
 mod records_about;
 mod registration_change;
 mod registration_history;

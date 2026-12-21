@@ -354,13 +354,18 @@ impl Api {
 
     /// Answers another computer. What it may do is what its signed-in user may do.
     pub fn answer(&mut self, guest: &mut Guest, request: Request) -> Reply {
+        // The users, and what each may do, are those of the file as it is now: another program on
+        // it may have made one inactive.
+        if let Err(e) = self.catch_up() {
+            return Reply::Refused(e.to_string());
+        }
         let own = std::mem::replace(&mut self.session.signed_in, guest.user);
         let reply = self.answer_as(guest, request);
         self.session.signed_in = own;
         reply.unwrap_or_else(|e| Reply::Refused(e.to_string()))
     }
 
-    /// What a guest may not ask yet: anything before a hello this build took, and the company's
+    /// What a guest may not ask yet, with its user as the signed-in one ([`Api::answer`]): anything before a hello this build took, and the company's
     /// data before a user signs in on a company with security control. The product's remote user
     /// signs in before the company opens ("Enter your Tally.NET ID and Password to login for remote
     /// access", <https://help.tallysolutions.com/tally-prime/connected-services/remote-access-tally/>,
@@ -382,7 +387,8 @@ impl Api {
         }
         match request {
             Request::Open | Request::Since(_)
-                if self.security_enabled() && guest.user.is_none() =>
+                // A user made inactive while signed in there gets nothing more either.
+                if self.guard_signed_in().is_err() =>
             {
                 Some(Reply::SignInFirst)
             }

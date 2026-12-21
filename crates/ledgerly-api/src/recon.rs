@@ -253,6 +253,10 @@ impl Api {
         gstin: &Gstin,
         period: Period,
     ) -> Result<Outcome<Gstr2bReconciliation>, ApiError> {
+        self.guard_report(
+            crate::security::ReportFacility::GstReports,
+            crate::security::Action::Display,
+        )?;
         let records = self.journal()?;
         let filed = filed_on(&records, gstin, period);
         let Some((file_name, json)) = last_import(&records, gstin, period) else {

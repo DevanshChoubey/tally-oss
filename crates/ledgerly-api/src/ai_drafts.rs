@@ -710,6 +710,10 @@ impl Api {
     /// - [`ApiError::AiLogWrite`] when the file cannot be written.
     pub fn export_ai_activity(&self, path: &std::path::Path) -> Result<Outcome<()>, ApiError> {
         use std::io::Write as _;
+        self.guard_report(
+            crate::security::ReportFacility::EditLog,
+            crate::security::Action::Print,
+        )?;
         let rows = self.ai_log_rows()?;
         if rows.is_empty() {
             return Ok(Outcome::unsupported(
