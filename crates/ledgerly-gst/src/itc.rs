@@ -299,7 +299,7 @@ fn items_taxability(
     ledger: &Ledger,
     masters: &Masters,
 ) -> Result<Outcome<Taxability>, GstError> {
-    let on = v.rare.supply_date.unwrap_or(v.date);
+    let on = masters.rate_day(v);
     let mut found: Option<Taxability> = None;
     for inv in v
         .inventory_lines

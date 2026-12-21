@@ -196,7 +196,7 @@ pub(crate) fn blocked_credit_rules(books: &Books, period: Period, pack: &RulePac
         if !is_purchase {
             continue;
         }
-        let tos = v.rare.supply_date.unwrap_or(v.date);
+        let tos = books.masters.rate_day(v);
         let rules = match pack.for_time_of_supply(tos) {
             Outcome::Value(rules) => rules,
             Outcome::Unsupported(u) => return Outcome::Unsupported(u),

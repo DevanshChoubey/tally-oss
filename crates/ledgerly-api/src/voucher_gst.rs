@@ -409,8 +409,51 @@ fn entry_pack(books: &Books, v: &Voucher) -> Result<RulePack, ApiError> {
     }
 }
 
-/// Runs the engine for `v` on the rule set of its time of supply.
+/// The invoice's date for a note on a customer's invoice that gives the invoice's number only.
+fn undated_original(books: &Books, v: &Voucher) -> Option<Date> {
+    let base = books.masters.voucher_types.get(&v.type_id)?.base;
+    let outward = base == BaseVoucherKind::CreditNote || v.rare.customer_debit_note;
+    if !outward || v.reference_date.is_some() || v.rare.supply_date.is_some() {
+        return None;
+    }
+    ledgerly_gst::gstr1::note_original_date(books, v)
+}
+
+/// Runs the engine for `v` on the rule set of the day whose rates it takes
+/// (`Masters::rate_day`). A note that names its invoice without the date is `Unsupported` when the
+/// tax on the invoice's day is another: which of the two is meant is then the user's to say.
 pub(crate) fn compute_for(
+    books: &Books,
+    v: &Voucher,
+    pack: &RulePack,
+) -> Result<Outcome<GstBreakup>, GstError> {
+    let breakup = compute_dated(books, v, pack)?;
+    if let Some(day) = undated_original(books, v)
+        && let Outcome::Value(own) = &breakup
+    {
+        let dated = Voucher {
+            reference_date: Some(day),
+            ..v.clone()
+        };
+        let same = match compute_dated(books, &dated, pack)? {
+            Outcome::Value(b) => b.totals == own.totals && b.heads == own.heads,
+            Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
+        };
+        if !same {
+            return Ok(Outcome::unsupported(
+                "GST on this note",
+                format!(
+                    "the tax on its lines was another on {day}, the date of the invoice it \
+                     names, and a note carries the tax of its invoice (CGST Act s.34); enter that \
+                     date as the reference date"
+                ),
+            ));
+        }
+    }
+    Ok(breakup)
+}
+
+fn compute_dated(
     books: &Books,
     v: &Voucher,
     pack: &RulePack,
@@ -418,7 +461,7 @@ pub(crate) fn compute_for(
     if let Some(reason) = ledgerly_gst::registration_type::note_across_change(books, v) {
         return Ok(Outcome::unsupported("GST on this note", reason));
     }
-    let tos = v.rare.supply_date.unwrap_or(v.date);
+    let tos = books.masters.rate_day(v);
     let rules = match pack.for_time_of_supply(tos) {
         Outcome::Value(rules) => rules,
         Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),

@@ -253,14 +253,15 @@ fn invalid(field: &str, reason: String) -> GstError {
 /// Computes the GST on a sales, credit-note, purchase or debit-note voucher (see the module docs
 /// for what is `Unsupported`).
 ///
-/// `rules` must be the rule set selected for this voucher's time of supply (`supply_date` when
-/// set, otherwise the voucher date), see [`crate::pack::RulePack::for_time_of_supply`].
+/// `rules` must be the rule set selected for the day whose rates the voucher takes
+/// ([`Masters::rate_day`]: the supply date when set, the original document's date on a purchase or
+/// a note that gives it, otherwise the voucher date), see [`crate::pack::RulePack::for_time_of_supply`].
 ///
 /// # Errors
 /// * [`GstError::NotFound`] when the voucher refers to a voucher type, party, ledger or stock item
 ///   that is not in `masters`.
-/// * [`GstError::Invalid`] when `rules` was selected for another date than the voucher's time of
-///   supply, or a line amount is negative.
+/// * [`GstError::Invalid`] when `rules` was selected for another day than [`Masters::rate_day`], or
+///   a line amount is negative.
 /// * [`GstError::Pack`] when a verified slab entry lacks a percentage or its CGST and SGST do not
 ///   add up to its IGST.
 /// * [`GstError::Money`] on arithmetic overflow.
@@ -308,11 +309,12 @@ fn compute_taxed(
 ) -> Result<Outcome<GstBreakup>, GstError> {
     let supplier = supported!(check_scope(v, masters, company, scope)?);
     let tos = supported!(time_of_supply(v));
-    if rules.date() != tos {
+    let rate_day = masters.rate_day(v);
+    if rules.date() != rate_day {
         return Err(invalid(
             "rules",
             format!(
-                "the rule set is for {} but the time of supply is {tos}",
+                "the rule set is for {} but the voucher takes the rates of {rate_day}",
                 rules.date()
             ),
         ));
@@ -320,10 +322,10 @@ fn compute_taxed(
     if supplier == Supplier::Party
         && let Some(kind) = no_tax_supplier(v, masters)?
     {
-        return no_tax_breakup(v, masters, company, rules, kind, tos);
+        return no_tax_breakup(v, masters, company, rules, kind, rate_day);
     }
     let heads = supported!(supply_heads(v, masters, company, supplier, tos)?);
-    let bases = supported!(collect_bases(v, masters, tos)?);
+    let bases = supported!(collect_bases(v, masters, rate_day)?);
     let zero_rated = match supplier {
         Supplier::Company => supported!(recipient_rule(v, masters)?) == RecipientRule::ZeroRated,
         Supplier::Party => false,
@@ -571,7 +573,7 @@ pub(crate) fn bill_of_supply_value(
     let tos = supported!(time_of_supply(v));
     supported!(bill_of_supply_scope(v, masters, company, tos)?);
     let party_amount = supported!(bill_party_amount(v, masters)?);
-    let bases = supported!(collect_bases(v, masters, tos)?);
+    let bases = supported!(collect_bases(v, masters, masters.rate_day(v))?);
     let mut value = Paise::ZERO;
     let mut taxable_value = Paise::ZERO;
     let mut services_value = Paise::ZERO;
