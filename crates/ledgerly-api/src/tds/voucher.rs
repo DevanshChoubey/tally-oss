@@ -39,6 +39,7 @@ mod advance;
 mod alter;
 mod cover;
 mod goods;
+mod made;
 mod several;
 
 use advance::{ADVANCE_NATURES, advance_amount, goods_advance_refusal, shape_of};
