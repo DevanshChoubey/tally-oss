@@ -3563,6 +3563,20 @@
    "description": "The print card offers the three copies of CGST Rules rule 48(1); with the first on, the page says ORIGINAL FOR RECIPIENT. The logo, bank details, terms and signatory line of the company print on it."
   },
   {
+   "id": "stock-note.print-challan",
+   "kind": "happy",
+   "hash": "screen=stock-note&state=print-challan",
+   "title": "Delivery note, printed challan",
+   "description": "A saved delivery note prints as a delivery challan with the particulars of CGST Rules rule 55(1), and as all three copies of rule 55(2) unless some are switched off. This note posts no tax, and the challan says so."
+  },
+  {
+   "id": "order.print-order",
+   "kind": "happy",
+   "hash": "screen=order&state=print-order",
+   "title": "Sales order, printed",
+   "description": "A saved sales order prints its party, items, due date, rates and total, tax not included. No rule marks the copies of an order, so none is offered."
+  },
+  {
    "id": "lan.off",
    "kind": "happy",
    "hash": "screen=lan&state=off",

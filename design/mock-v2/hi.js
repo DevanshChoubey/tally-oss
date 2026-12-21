@@ -1113,7 +1113,7 @@ window.HI={
 "The engine stopped before it answered. Open the company again.": "जवाब देने से पहले इंजन रुक गया। कंपनी फिर से खोलें।",
 "Invoice printing saved.": "इनवॉइस की छपाई सेव हुई।",
 "Signatory line": "हस्ताक्षरकर्ता की पंक्ति",
-"Printed under a space to sign in, below the company's name, on every invoice and note.": "हर इनवॉइस और नोट पर, कंपनी के नाम के नीचे, हस्ताक्षर की जगह के नीचे छपती है।",
+"Printed under a space to sign in, below the company's name, on every invoice, note and order. A delivery challan says Authorised signatory when this is blank.": "हर इनवॉइस, नोट और ऑर्डर पर, कंपनी के नाम के नीचे, हस्ताक्षर की जगह के नीचे छपती है। यह खाली हो तो डिलीवरी चालान पर Authorised signatory छपता है।",
 "Terms or declaration": "शर्तें या घोषणा",
 "Printed at the foot of a tax invoice and a proforma invoice, in the words typed here.": "टैक्स इनवॉइस और प्रोफ़ॉर्मा इनवॉइस के नीचे, यहाँ लिखे शब्दों में ही छपती हैं।",
 "Invoice printing": "इनवॉइस की छपाई",

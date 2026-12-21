@@ -66,7 +66,9 @@ pub(crate) struct PrintVoucherArgs {
     #[arg(long = "type")]
     voucher_type: Option<String>,
     /// Mark a copy for each of these: recipient, transporter and supplier for a tax invoice
-    /// (comma-separated). "none" prints without a mark.
+    /// (recipient and supplier when it is for services only); consignee, transporter and consigner
+    /// for a delivery challan, which has all three when this is left out. Comma-separated; "none"
+    /// prints without a mark.
     #[arg(long, value_delimiter = ',')]
     copies_for: Vec<String>,
     /// How many times the file holds the document.

@@ -917,6 +917,8 @@ body.reduce-motion .skel{animation:none;background-image:none}
  {"id":"invoice-printing.set","kind":"happy","hash":"screen=invoice-printing&state=set","title":"Invoice printing, set","description":"Terms typed, the bank account picked from the bank ledgers with an account number and an IFSC, a signatory line, and a logo with its size in pixels."},
  {"id":"invoice-printing.logo-refused","kind":"validation-error","hash":"screen=invoice-printing&state=logo-refused","title":"Invoice printing, logo refused","description":"A file that is not a PNG image is refused with the reason; what was set stays."},
  {"id":"sales-invoice.print-copies","kind":"happy","hash":"screen=sales-invoice&state=print-copies","title":"Sales invoice, marked copies","description":"The print card offers the three copies of CGST Rules rule 48(1); with the first on, the page says ORIGINAL FOR RECIPIENT. The logo, bank details, terms and signatory line of the company print on it."},
+ {"id":"stock-note.print-challan","kind":"happy","hash":"screen=stock-note&state=print-challan","title":"Delivery note, printed challan","description":"A saved delivery note prints as a delivery challan with the particulars of CGST Rules rule 55(1), and as all three copies of rule 55(2) unless some are switched off. This note posts no tax, and the challan says so."},
+ {"id":"order.print-order","kind":"happy","hash":"screen=order&state=print-order","title":"Sales order, printed","description":"A saved sales order prints its party, items, due date, rates and total, tax not included. No rule marks the copies of an order, so none is offered."},
  {"id":"lan.off","kind":"happy","hash":"screen=lan&state=off","title":"Several computers, not shared","description":"Share the open company with other computers on the network; a warning while security control is off."},
  {"id":"lan.on-empty","kind":"empty","hash":"screen=lan&state=on-empty","title":"Several computers, shared","description":"The address and the code to type on the other computer; none has connected yet."},
  {"id":"lan.on","kind":"happy","hash":"screen=lan&state=on","title":"Several computers, two connected","description":"The computers that work on the company, their users and since when."},
@@ -5246,7 +5248,7 @@ SCREENS['invoice-printing']={title:'Invoice printing',default:'blank',
   return phead([['Home',hashFor('home')],['Company details',hashFor('company')],['Invoice printing']],'Invoice printing','What the company prints on its invoices. A field left blank prints nothing. A change is kept in the audit trail.',`<button class="btn primary" disabled>${ic('save')}Save ${kb('Ctrl+A')}</button>`)
    +(bad?`<div class="note bad" role="alert" style="margin-bottom:12px">${ic('x')}<span>The logo cannot be used: the file is not a PNG image.</span></div>`:'')
    +`<div class="card pad"><div class="vhead" style="padding:0;border:0"><div class="fld span2"><label>Bank account for payment</label><input value="${on?esc(OWN.bank):'None'}">${hint('Its bank, branch, account number and IFSC print on a tax invoice and a proforma invoice. The list has the bank ledgers with an account number and an IFSC.')}</div>
-   <div class="fld span2"><label>Signatory line</label><input value="${on?OWN.sign:''}">${hint("Printed under a space to sign in, below the company's name, on every invoice and note.")}</div>
+   <div class="fld span2"><label>Signatory line</label><input value="${on?OWN.sign:''}">${hint("Printed under a space to sign in, below the company's name, on every invoice, note and order. A delivery challan says Authorised signatory when this is blank.")}</div>
    <div class="fld" style="grid-column:1/-1"><label>Terms or declaration</label><textarea rows="4">${on?OWN.terms:''}</textarea>${hint('Printed at the foot of a tax invoice and a proforma invoice, in the words typed here.')}</div></div></div>
    <div class="card pad" style="margin-top:14px"><div class="fld"><label>Logo</label>${on?`<div>${LOGO}</div><span class="meta">560 by 200 pixels</span>`:'<span class="meta">No logo is set.</span>'}
    <div class="actions" style="margin:6px 0"><button class="btn">Choose a logo</button>${on?'<button class="btn">Remove the logo</button>':''}</div>${hint('A PNG image of at most 100 KB, 2000 by 2000 pixels. It is kept in the company file and printed at the head of the first page.')}</div></div>`},
@@ -6954,6 +6956,34 @@ const copySwitches=l=>`<div class="fld" style="margin:8px 0"><label>Copies marke
   si.key=function(k,e,st,p){ if(st===ME){ if(k==='Escape'){go(hashFor('sales-invoice'));return true} return false } return key?key.call(this,k,e,st,p):false };
   si.keys=function(st){ return st===ME?PRINT_KEYS:keys.call(this,st) };
   si.mount=function(st,p){ if(st===ME)return; if(mount)return mount.call(this,st,p) };
+}
+/* The delivery challan and the order on paper (s110). CGST Rules, rule 55(1) and (2), cbic-gst.gov.in, read 2026-12-21: the
+   challan's particulars and its three copies. Hand check: 4 sets at 7,200.00 = 28,800.00; 10 sets = 72,000.00. */
+const paperDoc=(title,no,date,who,p,more,table,foot)=>`<h2 style="margin:0;color:#1c1b19">${esc(CO.name)}</h2><div style="color:#4a4741">Plot 14, Sample Industrial Estate, Pune, Maharashtra, 411026<br>GSTIN: ${CO.gstin}</div>`
+  +`<h2 style="margin:6px 0 0;color:#1c1b19">${title}</h2><div style="color:#4a4741">${no}<br>Date: ${date}</div>`
+  +`<div style="margin-top:8px;color:#4a4741"><b>${who}</b><br>Name: ${esc(p.name)}<br>Address: ${p.street}, ${p.city}, ${STATES[p.st]}, ${p.pin}<br>GSTIN: ${p.gstin||'Unregistered'}${more}</div>`+table+foot;
+const PAPER_KIT=()=>[esc(GODOWN_KIT.name),'8424'];
+function printPaperChallan(){
+  const p=LED.ksk, q=4, r=R(7200);
+  return paperDoc('Delivery Challan','Challan No: DlvN/0001','21-11-2026','Consignee',p,`<br>Place of supply: ${p.st}-${STATES[p.st]}`,
+    ptable(['#','Description','HSN/SAC','Qty','Unit','Rate','Taxable value'],[{c:[1,...PAPER_KIT(),q,GODOWN_KIT.unit,inr(r),inr(q*r)]}],['l','l','l','r','l','r','r']),
+    `<div style="margin-top:12px;text-align:right"><b>Taxable value ${inr(q*r)}</b></div><div style="color:#4a4741">No tax is charged on this challan.</div>`+paperSign());
+}
+function printPaperOrder(){
+  const p=LED.ksk, q=10, r=R(7200);
+  return paperDoc('Sales Order','Order No: SO/0001','18-11-2026','Buyer',p,'',
+    ptable(['#','Description','HSN/SAC','Order No','Due on','Qty','Unit','Rate','Amount'],[{c:[1,...PAPER_KIT(),'SO/0001','30-11-2026',q,GODOWN_KIT.unit,inr(r),inr(q*r)]}],['l','l','l','l','l','r','l','r','r']),
+    `<div style="margin-top:12px;text-align:right"><b>Total (tax not included) ${inr(q*r)}</b></div>`+paperSign());
+}
+for(const [id,me,title,sub,paper,mark,marks] of [
+  ['stock-note','print-challan','Delivery Note DlvN/0001','Saved · Kisan Seva Kendra · 21 Nov 2026',printPaperChallan,'ORIGINAL FOR CONSIGNEE',[['Original for consignee',1],['Duplicate for transporter',1],['Triplicate for consigner',1]]],
+  ['order','print-order','Sales Order SO/0001','Saved · Kisan Seva Kendra · 18 Nov 2026',printPaperOrder,'',null]]){
+  const s=SCREENS[id], render=s.render, key=s.key, keys=s.keys, mount=s.mount, n=marks?marks.length:1;
+  s.render=function(st,p){ if(st!==me)return render.call(this,st,p);
+    return phead([['Home',hashFor('home')],['Day book',hashFor('day-book')],[title]],title,sub,'')+printLayout(paperOwn(paper(),'',mark),{...PRINT_DEFAULT,pages:n,shown:n,...(marks?{copyMarks:marks}:{}),close:hashFor('day-book')}); };
+  s.key=function(k,e,st,p){ if(st===me){ if(k==='Escape'){go(hashFor('day-book'));return true} return false } return key?key.call(this,k,e,st,p):false };
+  s.keys=function(st){ return st===me?PRINT_KEYS:keys.call(this,st) };
+  s.mount=function(st,p){ if(st===me)return; if(mount)return mount.call(this,st,p) };
 }
 { /* Alt+C on a voucher's field: the master's own form on top of the voucher (s30). "To create another master on the fly
    while creating masters and vouchers" (help.tallysolutions.com/keyboard-shortcuts-tally-prime/, read 2026-12-05). */

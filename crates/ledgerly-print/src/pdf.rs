@@ -38,7 +38,7 @@ mod data {
     use ledgerly_core::{Date, Decimal, DrCr, Paise, Rate};
     use ledgerly_model::{
         Address, BaseVoucherKind, Books, ForexTarget, GstLine, GstRegistration, InventoryLine,
-        Ledger, RegistrationType, StockItem, StoredGst, TaxLedgerKind, Unit, Voucher,
+        Ledger, PartyDetails, RegistrationType, StockItem, StoredGst, TaxLedgerKind, Unit, Voucher,
         VoucherStatus,
     };
 
@@ -81,7 +81,7 @@ mod data {
         }
     }
 
-    fn missing(what: impl Into<String>) -> PrintError {
+    pub(super) fn missing(what: impl Into<String>) -> PrintError {
         PrintError::Render {
             reason: what.into(),
         }
@@ -99,15 +99,15 @@ mod data {
         a.checked_add(b).ok_or_else(overflow)
     }
 
-    fn sum(values: impl IntoIterator<Item = Paise>) -> Result<Paise, PrintError> {
+    pub(super) fn sum(values: impl IntoIterator<Item = Paise>) -> Result<Paise, PrintError> {
         values.into_iter().try_fold(Paise::ZERO, add)
     }
 
-    fn plain(d: Decimal) -> String {
+    pub(super) fn plain(d: Decimal) -> String {
         d.normalize().to_string()
     }
 
-    fn two_places(d: Decimal) -> String {
+    pub(super) fn two_places(d: Decimal) -> String {
         let mut n = d.normalize();
         if n.scale() < 2 {
             n.rescale(2);
@@ -115,16 +115,16 @@ mod data {
         n.to_string()
     }
 
-    fn percent(rate: Rate) -> String {
+    pub(super) fn percent(rate: Rate) -> String {
         format!("{}%", plain(rate.0))
     }
 
     /// `dd-mm-yyyy`.
-    fn date_text(d: Date) -> String {
+    pub(super) fn date_text(d: Date) -> String {
         format!("{:02}-{:02}-{}", d.day(), u8::from(d.month()), d.year())
     }
 
-    fn address_text(a: &Address) -> Option<String> {
+    pub(super) fn address_text(a: &Address) -> Option<String> {
         let mut parts: Vec<String> = a
             .lines
             .iter()
@@ -141,6 +141,40 @@ mod data {
             None
         } else {
             Some(parts.join(", "))
+        }
+    }
+
+    /// A party's number line: "GSTIN" with its GSTIN, or "UIN" with the UIN of a UN body, embassy
+    /// or other notified person (CGST Rules rule 46: "GSTIN or UIN, if registered, of the
+    /// recipient"; GST Council tax invoice flyer, read 2026-12-20). `label` names the voucher in a
+    /// refusal.
+    pub(super) fn party_number(
+        details: &PartyDetails,
+        label: &str,
+    ) -> Result<(&'static str, String), PrintError> {
+        if let Some(g) = &details.gstin {
+            return Ok(("GSTIN", g.as_str().to_owned()));
+        }
+        match details.registration {
+            RegistrationType::Unregistered | RegistrationType::Consumer => {
+                Ok(("GSTIN", "Unregistered".to_owned()))
+            }
+            // A party outside India holds no GSTIN (CGST Act s.25 registers persons in India).
+            RegistrationType::Overseas => Ok(("GSTIN", "Outside India".to_owned())),
+            RegistrationType::Uin => details
+                .uin
+                .as_ref()
+                .map(|u| ("UIN", u.as_str().to_owned()))
+                .ok_or_else(|| {
+                    missing(format!(
+                        "{label}: the party is a UIN holder but has no UIN on its ledger"
+                    ))
+                }),
+            RegistrationType::Regular | RegistrationType::Composition | RegistrationType::Sez => {
+                Err(missing(format!(
+                    "{label}: the party is registered but has no GSTIN on its ledger"
+                )))
+            }
         }
     }
 
@@ -559,40 +593,12 @@ mod data {
                 .is_some_and(|p| p.registration == RegistrationType::Overseas))
         }
 
-        /// The recipient's number line: "GSTIN" with its GSTIN, or "UIN" with the UIN of a UN body,
-        /// embassy or other notified person (CGST Rules rule 46: "GSTIN or UIN, if registered, of
-        /// the recipient"; GST Council tax invoice flyer, read 2026-12-20).
+        /// The recipient's number line: see [`party_number`].
         fn party_gstin(&self) -> Result<(&'static str, String), PrintError> {
-            let ledger = self.party()?;
-            let details = ledger.party.as_ref().ok_or_else(|| {
+            let details = self.party()?.party.as_ref().ok_or_else(|| {
                 missing(format!("{}: the party has no party details", self.label()))
             })?;
-            if let Some(g) = &details.gstin {
-                return Ok(("GSTIN", g.as_str().to_owned()));
-            }
-            match details.registration {
-                RegistrationType::Unregistered | RegistrationType::Consumer => {
-                    Ok(("GSTIN", "Unregistered".to_owned()))
-                }
-                // A party outside India holds no GSTIN (CGST Act s.25 registers persons in India).
-                RegistrationType::Overseas => Ok(("GSTIN", "Outside India".to_owned())),
-                RegistrationType::Uin => details
-                    .uin
-                    .as_ref()
-                    .map(|u| ("UIN", u.as_str().to_owned()))
-                    .ok_or_else(|| {
-                        missing(format!(
-                            "{}: the party is a UIN holder but has no UIN on its ledger",
-                            self.label()
-                        ))
-                    }),
-                RegistrationType::Regular
-                | RegistrationType::Composition
-                | RegistrationType::Sez => Err(missing(format!(
-                    "{}: the party is registered but has no GSTIN on its ledger",
-                    self.label()
-                ))),
-            }
+            party_number(details, &self.label())
         }
 
         /// Totals, checked against the stored lines and the amount posted to the party.
@@ -1871,6 +1877,7 @@ mod page {
 }
 
 mod foot;
+mod stock_doc;
 
 use ledgerly_bank::upi::upi_payload;
 use ledgerly_core::Paise;
@@ -1885,6 +1892,7 @@ pub use data::{GroupTax, TaxGroup};
 use data::{Invoice, unsupported};
 use page::{Align, BODY, Canvas, Column};
 pub use page::{PageImage, PageItem, PageLayout, PrintedDocument};
+pub use stock_doc::{LineTaxes, render_challan_pages, render_order_pages};
 
 /// Size of one QR module in points.
 const QR_MODULE: i32 = 3;

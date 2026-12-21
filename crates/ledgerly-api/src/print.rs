@@ -102,6 +102,7 @@ impl Api {
                 Ok(page) => render_report_pages_with(&page, setup),
                 Err(e) => Err(e),
             },
+            Layout::StockDocument => self.render_stock_document(books, voucher, kind, setup)?,
             Layout::None => {
                 let name = voucher_type.map_or("", |t| t.name.as_str());
                 return Ok(Outcome::unsupported(
@@ -234,6 +235,8 @@ enum Layout {
     TaxDocument,
     /// Particulars with debit and credit, under this title.
     Accounts(&'static str),
+    /// A delivery challan, or a sales or purchase order (round s110).
+    StockDocument,
     /// No print layout.
     None,
 }
@@ -249,16 +252,16 @@ fn voucher_layout(kind: BaseVoucherKind) -> Layout {
         BaseVoucherKind::Journal => Layout::Accounts("Journal Voucher"),
         BaseVoucherKind::Contra => Layout::Accounts("Contra Voucher"),
         BaseVoucherKind::Purchase => Layout::Accounts("Purchase Voucher"),
+        BaseVoucherKind::DeliveryNote
+        | BaseVoucherKind::SalesOrder
+        | BaseVoucherKind::PurchaseOrder => Layout::StockDocument,
         BaseVoucherKind::Memorandum
         | BaseVoucherKind::ReversingJournal
         | BaseVoucherKind::ReceiptNote
-        | BaseVoucherKind::DeliveryNote
         | BaseVoucherKind::RejectionIn
         | BaseVoucherKind::RejectionOut
         | BaseVoucherKind::StockJournal
-        | BaseVoucherKind::PhysicalStock
-        | BaseVoucherKind::SalesOrder
-        | BaseVoucherKind::PurchaseOrder => Layout::None,
+        | BaseVoucherKind::PhysicalStock => Layout::None,
     }
 }
 

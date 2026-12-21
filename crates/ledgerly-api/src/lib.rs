@@ -22,6 +22,7 @@ mod bank_voucher;
 mod brs_statement;
 mod budgets;
 mod certificate;
+mod challan_print;
 mod cheque_print;
 mod cheque_ranges;
 mod command;

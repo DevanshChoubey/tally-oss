@@ -2,13 +2,13 @@
 //! The marks and the rules they come from are in `ledgerly_print::copies`.
 
 use ledgerly_model::{BaseVoucherKind, Books, Voucher, VoucherStatus};
-use ledgerly_print::copies::{CopyLabel, invoice_copies};
+use ledgerly_print::copies::{CHALLAN_COPIES, CopyLabel, invoice_copies};
 
 /// Each copy `voucher` can be marked as, in the rule's order, with whether it prints when nobody
 /// chooses; empty for a voucher whose copies no rule marks.
 ///
 /// A tax invoice prints unmarked unless a copy is chosen, as it did before the marks: rule 48(6)
-/// asks an e-invoice for none.
+/// asks an e-invoice for none. A delivery challan prints all three of rule 55(2)'s copies.
 #[must_use]
 pub fn copy_choices(books: &Books, voucher: &Voucher) -> Vec<(CopyLabel, bool)> {
     let base = books
@@ -21,11 +21,13 @@ pub fn copy_choices(books: &Books, voucher: &Voucher) -> Vec<(CopyLabel, bool)> 
         // An optional sale prints as a proforma invoice, and a cancelled voucher not at all.
         VoucherStatus::Optional | VoucherStatus::Cancelled => false,
     };
-    if base == Some(BaseVoucherKind::Sales) && regular {
-        invoice_copies(books, voucher)
-            .iter()
-            .map(|label| (*label, false))
-            .collect()
+    let marked = |labels: &'static [CopyLabel], on| labels.iter().map(|l| (*l, on)).collect();
+    if !regular {
+        Vec::new()
+    } else if base == Some(BaseVoucherKind::Sales) {
+        marked(invoice_copies(books, voucher), false)
+    } else if base == Some(BaseVoucherKind::DeliveryNote) {
+        marked(CHALLAN_COPIES, true)
     } else {
         Vec::new()
     }
