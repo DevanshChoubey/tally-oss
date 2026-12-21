@@ -58,6 +58,7 @@ impl CreateFor {
             | Field::Reference
             | Field::ReferenceDate
             | Field::SupplyDate
+            | Field::Accepted
             | Field::Qty(_)
             | Field::Rate(_)
             | Field::Discount(_)

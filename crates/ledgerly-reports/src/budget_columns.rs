@@ -83,6 +83,8 @@ pub fn budget_of(kind: &ReportKind) -> Option<(Option<GroupId>, &str)> {
             | AnalysisKind::FundsFlow
             | AnalysisKind::FundsFlowSummary
             | AnalysisKind::BudgetVariance(_)
+            | AnalysisKind::MsmeDues
+            | AnalysisKind::MsmeYearEnd
             | AnalysisKind::CreditLimits,
         )
         | ReportKind::TrialBalance

@@ -250,6 +250,7 @@ fn row_of(field: Field) -> Option<usize> {
         | Field::Reference
         | Field::ReferenceDate
         | Field::SupplyDate
+        | Field::Accepted
         | Field::Ledger(_)
         | Field::LedgerAmount(_)
         | Field::BillKind(_)
@@ -863,6 +864,7 @@ fn list_caption(focus: Field, tr: &Tr) -> String {
         | Field::Reference
         | Field::ReferenceDate
         | Field::SupplyDate
+        | Field::Accepted
         | Field::Qty(_)
         | Field::Rate(_)
         | Field::Discount(_)
@@ -1961,6 +1963,7 @@ impl ItemInvoiceScreen {
             | Field::Reference
             | Field::ReferenceDate
             | Field::SupplyDate
+            | Field::Accepted
             | Field::Item(_)
             | Field::Qty(_)
             | Field::Rate(_)
@@ -2067,6 +2070,7 @@ impl ItemInvoiceScreen {
             | Field::Reference
             | Field::ReferenceDate
             | Field::SupplyDate
+            | Field::Accepted
             | Field::Item(_)
             | Field::Qty(_)
             | Field::Rate(_)
@@ -2597,12 +2601,9 @@ impl ItemInvoiceScreen {
     /// that does not track bills has none to enter.
     fn draw_more(&mut self, ui: &mut Ui, base: Id, masters: &Masters, cx: &mut Cx<'_>) {
         let bill_wise = self.draft.takes_bills(masters);
-        let rows = self.draft.bills.len();
+        let rows = if bill_wise { self.draft.bills.len() } else { 0 };
         sheet::head(ui, |ui, total| {
             sheet::head_row(ui, |ui| self.draw_more_help(ui, bill_wise));
-            if !bill_wise {
-                return;
-            }
             for i in 0..rows {
                 let Some(row) = self.draft.bills.get_mut(i) else {
                     continue;
@@ -2655,7 +2656,31 @@ impl ItemInvoiceScreen {
                     );
                 });
             }
+            if self.draft.takes_acceptance() {
+                sheet::head_row(ui, |ui| self.draw_accepted(ui, base, total, cx));
+            }
         });
+    }
+
+    /// The day a purchase bill was accepted, in More details (round s110, `acceptance`).
+    fn draw_accepted(&mut self, ui: &mut Ui, base: Id, total: f32, cx: &mut Cx<'_>) {
+        let tr = crate::i18n::current();
+        let spec = FieldSpec {
+            id: base.with("accepted"),
+            field: Field::Accepted,
+            name: "Accepted on",
+            hint: "the invoice date",
+        };
+        sheet::fld(
+            ui,
+            total,
+            1,
+            |ui| sheet::caption(ui, &crate::i18n::lit("Accepted on"), None),
+            |ui| {
+                text_field(ui, cx, &spec, &mut self.draft.acceptance_text, BOXED);
+                sheet::hint(ui, &tr.t("invoice.accepted.hint"));
+            },
+        );
     }
 
     /// Reads this frame's keys and runs them. Returns whether any key came in, and whether one

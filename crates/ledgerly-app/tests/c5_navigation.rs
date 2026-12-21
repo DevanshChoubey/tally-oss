@@ -955,9 +955,9 @@ fn the_reports_the_mock_does_not_show_stay_in_the_palette() {
     // cheque-register state), Ratio Analysis (s26, the mock's ratio-analysis state), Cash Flow
     // and Funds Flow (s26, the mock's cash-flow and funds-flow states), Unadjusted Forex
     // Gain/Loss (s26, the mock's forex state), Bills Receivable and Bills Payable (named so in s30, UX review F-22), Receivables
-    // and Payables in a Foreign Currency (s26, the mock's forex.receivables state), Integrity
-    // Certificate, Parties Over Credit Limit, and the Sales and Purchase Registers after the Day
-    // Book (s110): the menu has twenty-one entries), each written as its page is (s30, F-22). The sidebar names none of the ones that the mock does not show.
+    // and Payables in a Foreign Currency (s26, the mock's forex.receivables state), MSME
+    // Supplier Dues, MSME Year-end Disallowance, Integrity Certificate, Parties Over Credit Limit, and the Sales and Purchase Registers after the Day
+    // Book (s110): the menu has twenty-three entries), each written as its page is (s30, F-22). The sidebar names none of the ones that the mock does not show.
     let titles: Vec<String> = menu_entries().into_iter().map(|e| e.title).collect();
     assert_eq!(
         titles,
@@ -979,6 +979,8 @@ fn the_reports_the_mock_does_not_show_stay_in_the_palette() {
             "Unadjusted forex gain/loss",
             "Bills receivable",
             "Bills payable",
+            "MSME supplier dues",
+            "MSME year-end disallowance",
             "Parties over credit limit",
             "Receivables in a foreign currency",
             "Payables in a foreign currency",
@@ -1003,6 +1005,8 @@ fn the_reports_the_mock_does_not_show_stay_in_the_palette() {
         "Unadjusted Forex Gain/Loss",
         "Bills Receivable",
         "Bills Payable",
+        "MSME Supplier Dues",
+        "MSME Year-end Disallowance",
         "Integrity Certificate",
     ] {
         assert!(!labels.contains(&hidden), "\"{hidden}\" is in the sidebar");

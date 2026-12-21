@@ -16,6 +16,7 @@ use ledgerly_assist::cloud::check_report_query;
 use ledgerly_assist::{AssistError, REPORT_NAMES, ReportQuery, UNSUPPORTED_REPORT};
 use ledgerly_core::{CancelToken, FinancialYear, LedgerId, Outcome, Period, PeriodError};
 use ledgerly_model::{AiActivity, AiActivityKind, AiFeature, Books, Scenario};
+use ledgerly_reports::analysis::AnalysisKind;
 use ledgerly_reports::{ColumnSpec, Detail, Report, ReportFilter, ReportKind, ReportParams};
 use sha2::{Digest, Sha256};
 
@@ -61,7 +62,7 @@ pub fn default_report_period(books: &Books) -> Result<Period, PeriodError> {
 }
 
 /// The parameters a report of `kind` opens with in `books`: [`default_report_period`] (one day,
-/// its last, for the day book), balances as at the period's end, actual vouchers, one column, no
+/// its last, for the day book; the whole year for the MSME Year-end Disallowance), balances as at the period's end, actual vouchers, one column, no
 /// filter, and detailed only for a group's or a ledger's own report.
 ///
 /// # Errors
@@ -70,6 +71,12 @@ pub fn default_report_params(kind: ReportKind, books: &Books) -> Result<ReportPa
     let year_to_date = default_report_period(books)?;
     let period = if kind == ReportKind::DayBook {
         Period::new(year_to_date.to(), year_to_date.to())?
+    } else if kind == ReportKind::Analysis(AnalysisKind::MsmeYearEnd) {
+        // It is worked out for a whole financial year only.
+        FinancialYear {
+            start: books.company.fy_start,
+        }
+        .period()?
     } else {
         year_to_date
     };

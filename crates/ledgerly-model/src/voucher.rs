@@ -102,6 +102,8 @@ struct VoucherIn {
     ecommerce: Option<crate::ecommerce::EcommerceSupply>,
     #[serde(default)]
     customer_debit_note: bool,
+    #[serde(default)]
+    acceptance_date: Option<Date>,
 }
 
 /// A voucher's stored form, written: every field in its old place (round s65). The price level,
@@ -140,6 +142,8 @@ struct VoucherOut<'a> {
     ecommerce: &'a Option<crate::ecommerce::EcommerceSupply>,
     #[serde(skip_serializing_if = "is_false_ref")]
     customer_debit_note: &'a bool,
+    #[serde(skip_serializing_if = "is_none_date")]
+    acceptance_date: &'a Option<Date>,
 }
 
 #[allow(
@@ -156,6 +160,14 @@ fn is_false_ref(v: &&bool) -> bool {
     reason = "serde's skip_serializing_if passes a reference to the field, itself a reference"
 )]
 fn is_none_ref(v: &&Option<Box<str>>) -> bool {
+    v.is_none()
+}
+
+#[allow(
+    clippy::trivially_copy_pass_by_ref,
+    reason = "serde's skip_serializing_if passes a reference to the field, itself a reference"
+)]
+fn is_none_date(v: &&Option<Date>) -> bool {
     v.is_none()
 }
 
@@ -213,6 +225,7 @@ impl From<VoucherIn> for Voucher {
                 delivery_purpose: v.delivery_purpose,
                 ecommerce: v.ecommerce,
                 customer_debit_note: v.customer_debit_note,
+                acceptance_date: v.acceptance_date,
             }),
         }
     }
@@ -248,6 +261,7 @@ impl Serialize for Voucher {
             delivery_purpose: &rare.delivery_purpose,
             ecommerce: &rare.ecommerce,
             customer_debit_note: &rare.customer_debit_note,
+            acceptance_date: &rare.acceptance_date,
         }
         .serialize(serializer)
     }
@@ -295,6 +309,9 @@ impl std::fmt::Debug for Voucher {
         }
         if rare.customer_debit_note {
             out.field("customer_debit_note", &rare.customer_debit_note);
+        }
+        if let Some(accepted) = &rare.acceptance_date {
+            out.field("acceptance_date", accepted);
         }
         out.finish()
     }

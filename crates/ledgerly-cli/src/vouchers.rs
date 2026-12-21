@@ -53,7 +53,7 @@ pub(crate) enum VoucherCmd {
 #[derive(Debug, Args)]
 pub(crate) struct Which {
     /// The company file.
-    file: PathBuf,
+    pub(crate) file: PathBuf,
     /// The voucher's id.
     #[arg(long, conflicts_with_all = ["voucher_type", "number"])]
     id: Option<u64>,
@@ -94,7 +94,7 @@ pub(crate) fn run(cmd: &VoucherCmd) -> anyhow::Result<ExitCode> {
 }
 
 /// The id of the voucher `which` names.
-fn find(api: &Api, which: &Which) -> anyhow::Result<VoucherId> {
+pub(crate) fn find(api: &Api, which: &Which) -> anyhow::Result<VoucherId> {
     let books = match api.books().context("cannot read the books")? {
         Outcome::Value(b) => b,
         Outcome::Unsupported(u) => return Err(anyhow!("{}: {}", u.what, u.reason)),

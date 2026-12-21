@@ -24,6 +24,7 @@ mod forex;
 mod gst_facts;
 mod gst_type;
 mod gstr1_filing;
+mod msme;
 mod paid_from;
 mod party_docs;
 mod payroll;
@@ -280,6 +281,14 @@ enum Cmd {
         /// What to do.
         #[command(subcommand)]
         what: budgets::BudgetCmd,
+    },
+    /// Micro and small suppliers (MSMED Act, 2006): each supplier's dated class, Udyam number, trade
+    /// and agreed days, and the day a bill was accepted, read by `export analysis msme-dues` and
+    /// `export analysis msme-year-end`.
+    Msme {
+        /// What to do.
+        #[command(subcommand)]
+        what: msme::MsmeCmd,
     },
     /// Print the cheque a saved payment pays, as a PDF the size of the cheque, on the bank
     /// account's stored layout or on `--layout`.
@@ -605,6 +614,7 @@ fn run(cmd: &Cmd) -> anyhow::Result<ExitCode> {
         Cmd::Mcp(args) => in_span("mcp", || mcp(args)),
         Cmd::ForexAdjust(args) => forex::run_adjust(args),
         Cmd::Budget { what } => in_span("budget", || budgets::run(what)),
+        Cmd::Msme { what } => in_span("msme", || msme::run(what)),
         Cmd::Voucher { what } => in_span("voucher", || vouchers::run(what)),
     }
 }

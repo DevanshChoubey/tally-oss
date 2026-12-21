@@ -33,6 +33,7 @@ use ledgerly_gst::return_facts::{
     CreditTiming, LastCreditDay, ReturnFacts, annual_return_fault, credit_note_timing,
     credit_timing, last_credit_day,
 };
+use ledgerly_gst::unpaid_bills::claimable_credit;
 use ledgerly_model::{
     Address, BaseVoucherKind, Books, Company, EntityKind, Features, Group, GstClassification,
     GstRegistration, Ledger, LedgerLine, Masters, NegativeStockPolicy, NumberingConfig,
@@ -726,6 +727,26 @@ fn late_credit_is_in_4d2_and_nowhere_else() {
     assert_eq!(t.reversed_permanently, Gstr3bTaxAmounts::default());
     assert_eq!(t.net_before_4b2, amounts(0, 27_000, 27_000));
     assert_eq!(t.ineligible_other, amounts(0, 9_000, 9_000));
+}
+
+#[test]
+fn the_credit_of_one_late_bill_is_nil() {
+    // derived: the bill of 100,000 paise dated 10 March 2026 bears 9,000 + 9,000 = 18,000. Entered
+    // on 31 October 2026 it is claimed; on 5 November 2026 it is late and nothing is. A bill entered
+    // in time in 2025-26 is late too once its month's return is filed after 30 November 2026.
+    let credit = |on, facts: &ReturnFacts| {
+        let v = bill(1, on, Some(MARCH), 100_000);
+        let books = books_with(vec![v.clone()]);
+        claimable_credit(&books, &pack(), &v, facts).unwrap()
+    };
+    let none = facts(None, None);
+    let october = credit(date!(2026 - 10 - 31), &none);
+    assert_eq!(october, Outcome::Value(Paise::new(18_000)));
+    let november = credit(date!(2026 - 11 - 05), &none);
+    assert_eq!(november, Outcome::Value(Paise::ZERO));
+    let filed_late = facts(None, Some((date!(2026 - 03 - 01), date!(2026 - 12 - 05))));
+    let march = credit(MARCH, &filed_late);
+    assert_eq!(march, Outcome::Value(Paise::ZERO));
 }
 
 #[test]
