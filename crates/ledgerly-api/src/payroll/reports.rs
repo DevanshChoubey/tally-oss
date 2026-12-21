@@ -17,11 +17,12 @@ use std::collections::BTreeMap;
 
 use ledgerly_core::{Date, Decimal, LedgerId, Outcome, Paise};
 use ledgerly_payroll::PayWorking;
-use ledgerly_payroll::income_tax::{TAX_YEAR, TaxInput, TaxWorking, monthly_tds};
+use ledgerly_payroll::income_tax::{NpsInput, TAX_YEAR, TaxInput, TaxWorking, monthly_tds};
 use ledgerly_payroll::masters::{
     AttendanceKind, AttendanceTypeId, Employee, EmployeeGroupId, EmployeeId, PayHeadType,
     StatutoryType,
 };
+use ledgerly_payroll::statutory::employer_nps;
 use ledgerly_payroll::{PayrollError, Process};
 use serde::Serialize;
 
@@ -349,6 +350,22 @@ fn quarter_of(month: Date) -> u8 {
         10..=12 => 3,
         _ => 4,
     }
+}
+
+/// Whether the working holds an employer's NPS contribution: it is salary for the tax, and
+/// whether the salary paid that the statement and the certificate ask for counts it was not
+/// read, so they are refused.
+pub(crate) fn holds_employer_nps(m: &PayrollMasters, w: &PayWorking) -> bool {
+    w.lines
+        .iter()
+        .any(|l| !l.amount.is_zero() && m.pay_heads.get(&l.pay_head).is_some_and(employer_nps))
+}
+
+/// Why a statement or certificate with such a working is refused.
+pub(crate) fn employer_nps_unsettled(name: &str) -> String {
+    format!(
+        "{name} has an employer NPS contribution, which is salary for income tax; whether the salary paid counts it here is not settled by the texts read"
+    )
 }
 
 pub(crate) fn taxable_paid(m: &PayrollMasters, w: &PayWorking) -> Result<(Paise, Paise), ApiError> {
@@ -912,7 +929,7 @@ impl Api {
     /// belongs to the quarter of its voucher date, the date of deduction, as in the statement
     /// file ([`Api::form_138_file`]).
     ///
-    /// Unsupported: a quarter outside 1 to 4.
+    /// Unsupported: a quarter outside 1 to 4; an employer's NPS contribution in the quarter.
     ///
     /// # Errors
     /// As [`Api::pay_slip`].
@@ -942,6 +959,12 @@ impl Api {
                 let Some(e) = m.employees.get(&w.employee) else {
                     continue;
                 };
+                if holds_employer_nps(&m, w) {
+                    return Ok(Outcome::unsupported(
+                        "Form 24Q",
+                        employer_nps_unsettled(&e.name),
+                    ));
+                }
                 let (amount_paid, tax_deducted) = taxable_paid(&m, w)?;
                 rows.push(TdsRow {
                     employee: w.employee,
@@ -959,7 +982,7 @@ impl Api {
     /// salary and tax, and Part B's computation on the salary paid in the year.
     ///
     /// Unsupported: the year is not complete for the employee (no salary voucher for March
-    /// 2027, or, for an employee who has left, for the month of leaving); any case the income
+    /// 2027, or, for an employee who has left, for the month of leaving); an employer's NPS contribution; any case the income
     /// tax engine refuses.
     ///
     /// # Errors
@@ -996,6 +1019,9 @@ impl Api {
         for w in workings(&posted, Process::Salary, TAX_YEAR.0, TAX_YEAR.1)
             .filter(|w| w.employee == employee)
         {
+            if holds_employer_nps(&m, w) {
+                return Ok(Outcome::unsupported(what, employer_nps_unsettled(&e.name)));
+            }
             let (paid, deducted) = taxable_paid(&m, w)?;
             if let Some(slot) = quarters.get_mut(usize::from(quarter_of(w.from) - 1)) {
                 slot.1 = add(slot.1, paid)?;
@@ -1019,6 +1045,7 @@ impl Api {
         let computation = match monthly_tds(&TaxInput {
             regime: e.tax_regime,
             resident: e.resident,
+            pan_furnished: e.pan.furnished(),
             date_of_birth: e.date_of_birth,
             month: time::macros::date!(2027 - 03 - 01),
             salary_to_date: salary,
@@ -1028,6 +1055,7 @@ impl Api {
             professional_tax: pt,
             tax_to_date: tax,
             previous_tax,
+            nps: NpsInput::default(),
         })? {
             Outcome::Value(w) => w,
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),

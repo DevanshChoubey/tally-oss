@@ -19,8 +19,8 @@ use crate::check::round;
 use crate::compute::{PayInput, PayLine, days_in_month};
 use crate::error::PayrollError;
 use crate::esi::{EsiInput, esi_shares};
-use crate::income_tax::{TaxInput, monthly_tds};
-use crate::masters::{IncomeType, PayHead, PayHeadType, StatutoryType};
+use crate::income_tax::{NpsInput, TaxInput, TaxWorking, monthly_tds, tax_year};
+use crate::masters::{Calculation, IncomeType, PayHead, PayHeadType, StatutoryType};
 use crate::pf::{PfInput, pf_shares};
 use crate::pt::{PtInput, professional_tax};
 
@@ -33,6 +33,12 @@ pub struct TaxToDate {
     pub tax_deducted: Paise,
     /// Professional tax deducted in earlier months.
     pub professional_tax: Paise,
+    /// The employer's NPS (Tier I) contributions of earlier months.
+    #[serde(default)]
+    pub employer_nps: Paise,
+    /// Basic pay and dearness allowance of earlier months ([`PayHead::nps_salary`]).
+    #[serde(default)]
+    pub nps_salary: Paise,
 }
 
 /// What the statutory pay types need beyond the employee and the month.
@@ -67,6 +73,11 @@ fn employer(head: &PayHead) -> bool {
         | PayHeadType::Gratuity
         | PayHeadType::NotApplicable => false,
     }
+}
+
+/// Whether a pay head is the employer's contribution to the employee's NPS (Tier I) account.
+pub fn employer_nps(head: &PayHead) -> bool {
+    employer(head) && head.statutory == Some(StatutoryType::NpsTier1)
 }
 
 fn nil(base: Paise, why: &str) -> Outcome<StatutoryAmount> {
@@ -234,15 +245,6 @@ pub fn income_tax(
 ) -> Result<Outcome<StatutoryAmount>, PayrollError> {
     let what = "Income Tax";
     let e = input.employee;
-    if !e.pan.furnished() {
-        return Ok(Outcome::unsupported(
-            what,
-            format!(
-                "{} has not furnished a PAN; the higher rate of deduction without a PAN was not read",
-                e.name
-            ),
-        ));
-    }
     let position = input
         .details
         .lines
@@ -261,13 +263,15 @@ pub fn income_tax(
                 Some("an earning listed after the income tax pay head; list income tax last")
             }
             PayHeadType::Reimbursements => Some("a reimbursement (its tax treatment is not built)"),
+            PayHeadType::EmployerStatutoryContributions if after && employer_nps(h) => Some(
+                "an employer NPS contribution listed after the income tax pay head; list income tax last",
+            ),
             PayHeadType::EmployerStatutoryContributions
-                if matches!(
-                    h.statutory,
-                    Some(StatutoryType::NpsTier1 | StatutoryType::NpsTier2)
-                ) =>
+                if employer_nps(h) && h.calculation == Calculation::UserDefined =>
             {
-                Some("an employer NPS contribution (its taxation and deduction are not built)")
+                Some(
+                    "an employer NPS contribution typed in its own voucher, which the salary's tax cannot see; give the pay head slabs",
+                )
             }
             PayHeadType::EmployeeStatutoryDeductions
                 if after && h.statutory == Some(StatutoryType::ProfessionalTax) =>
@@ -292,6 +296,21 @@ pub fn income_tax(
     }
     let mut fixed = Paise::ZERO;
     let mut pt_this_month = Paise::ZERO;
+    let to_date = &input.statutory.tax_to_date;
+    let mut nps = NpsInput {
+        contribution_to_date: to_date.employer_nps,
+        salary_to_date: to_date.nps_salary,
+        employer_pf: input.details.lines.iter().any(|l| {
+            input.heads.get(&l.pay_head).is_some_and(|h| {
+                employer(h)
+                    && matches!(
+                        h.statutory,
+                        Some(StatutoryType::PfAccount | StatutoryType::EpsAccount)
+                    )
+            })
+        }),
+        ..NpsInput::default()
+    };
     for l in lines {
         let Some(h) = input.heads.get(&l.pay_head) else {
             continue;
@@ -299,20 +318,32 @@ pub fn income_tax(
         if h.kind == PayHeadType::Earnings && h.income == IncomeType::Fixed {
             fixed = fixed.checked_add(l.amount)?;
         }
+        if employer_nps(h) {
+            nps.contribution_this_month = nps.contribution_this_month.checked_add(l.amount)?;
+            if h.income == IncomeType::Fixed {
+                nps.contribution_fixed = nps.contribution_fixed.checked_add(l.amount)?;
+            }
+        }
+        if h.kind == PayHeadType::Earnings && h.nps_salary {
+            nps.salary_this_month = nps.salary_this_month.checked_add(l.amount)?;
+            if h.income == IncomeType::Fixed {
+                nps.salary_fixed = nps.salary_fixed.checked_add(l.amount)?;
+            }
+        }
         if h.statutory == Some(StatutoryType::ProfessionalTax) {
             pt_this_month = pt_this_month.checked_add(l.amount)?;
         }
     }
-    let year = crate::income_tax::TAX_YEAR.0.year();
+    let year = tax_year(input.from);
     let (mut previous_salary, mut previous_tax) = (Paise::ZERO, Paise::ZERO);
     for p in e.previous_employment.iter().filter(|p| p.tax_year == year) {
         previous_salary = previous_salary.checked_add(p.salary)?;
         previous_tax = previous_tax.checked_add(p.tax_deducted)?;
     }
-    let to_date = &input.statutory.tax_to_date;
     let w = match monthly_tds(&TaxInput {
         regime: e.tax_regime,
         resident: e.resident,
+        pan_furnished: e.pan.furnished(),
         date_of_birth: e.date_of_birth,
         month: input.from,
         salary_to_date: to_date.salary,
@@ -322,6 +353,7 @@ pub fn income_tax(
         professional_tax: to_date.professional_tax.checked_add(pt_this_month)?,
         tax_to_date: to_date.tax_deducted,
         previous_tax,
+        nps,
     })? {
         Outcome::Value(w) => w,
         Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
@@ -330,22 +362,38 @@ pub fn income_tax(
     Ok(Outcome::Value(StatutoryAmount {
         amount,
         wages: w.total_income,
-        working: format!(
-            "estimated salary {} less standard deduction {}{} = total income {}; tax {} less rebate {} plus cess {} = {} for the year; less {} deducted, over {} months",
-            w.gross.to_rupees(),
-            w.standard_deduction.to_rupees(),
-            if w.professional_tax.is_zero() {
-                String::new()
-            } else {
-                format!(" and professional tax {}", w.professional_tax.to_rupees())
-            },
-            w.total_income.to_rupees(),
-            w.tax.to_rupees(),
-            w.rebate.to_rupees(),
-            w.cess.to_rupees(),
-            w.annual.to_rupees(),
-            to_date.tax_deducted.checked_add(previous_tax)?.to_rupees(),
-            u16::from(w.months_left) + 1
-        ),
+        working: tax_working(&w, to_date.tax_deducted.checked_add(previous_tax)?),
     }))
+}
+
+/// The year's computation in words.
+fn tax_working(w: &TaxWorking, deducted: Paise) -> String {
+    let part = |amount: Paise, before: &str, after: &str| {
+        if amount.is_zero() {
+            String::new()
+        } else {
+            format!("{before}{}{after}", amount.to_rupees())
+        }
+    };
+    format!(
+        "estimated salary {}{} less standard deduction {}{}{} = total income {}; tax {} less rebate {}{}{} plus cess {} = {} for the year; less {} deducted, over {} months",
+        w.gross.to_rupees(),
+        part(
+            w.employer_nps,
+            " (employer's NPS contribution ",
+            " included)"
+        ),
+        w.standard_deduction.to_rupees(),
+        part(w.professional_tax, " and professional tax ", ""),
+        part(w.nps_deduction, " and NPS deduction ", ""),
+        w.total_income.to_rupees(),
+        w.tax.to_rupees(),
+        w.rebate.to_rupees(),
+        part(w.surcharge, " plus surcharge ", ""),
+        part(w.marginal_relief, " (after marginal relief ", ")"),
+        w.cess.to_rupees(),
+        w.annual.to_rupees(),
+        deducted.to_rupees(),
+        u16::from(w.months_left) + 1
+    )
 }

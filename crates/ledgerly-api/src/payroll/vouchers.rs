@@ -31,7 +31,7 @@ use ledgerly_payroll::masters::{
     StatutoryType,
 };
 use ledgerly_payroll::pf::establishment_total;
-use ledgerly_payroll::statutory::{StatutoryContext, TaxToDate};
+use ledgerly_payroll::statutory::{StatutoryContext, TaxToDate, employer_nps};
 use ledgerly_payroll::{PayInput, PayWorking, Process, compute_pay, salary_details_for};
 use serde::{Deserialize, Serialize};
 
@@ -251,7 +251,16 @@ fn tax_to_date(
                 let slot = match h.statutory {
                     Some(StatutoryType::IncomeTax) => &mut t.tax_deducted,
                     Some(StatutoryType::ProfessionalTax) => &mut t.professional_tax,
-                    None if h.kind.is_earning() && h.taxable => &mut t.salary,
+                    Some(StatutoryType::NpsTier1) if employer_nps(h) => &mut t.employer_nps,
+                    None if h.kind.is_earning() && h.taxable => {
+                        if h.nps_salary {
+                            t.nps_salary = t
+                                .nps_salary
+                                .checked_add(l.amount)
+                                .map_err(ledgerly_payroll::PayrollError::from)?;
+                        }
+                        &mut t.salary
+                    }
                     Some(
                         StatutoryType::PfAccount
                         | StatutoryType::EpsAccount

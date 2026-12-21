@@ -3561,6 +3561,7 @@ name = "हिन्दी"
 "payroll.head.field.payslip" = "वेतन पर्ची में दिखाया जाने वाला नाम"  # unsourced
 "payroll.head.field.gratuity" = "उपदान के लिए उपयोग"  # unsourced
 "payroll.head.field.taxable" = "आयकर हेतु कर योग्य"  # unsourced
+"payroll.head.field.nps_salary" = "मूल वेतन या महंगाई भत्ता (नियोक्ता की एनपीएस सीमा हेतु)"  # unsourced
 "payroll.head.field.calculation" = "गणना प्रकार"  # unsourced
 "payroll.head.field.attendance" = "उपस्थिति/सवेतन अवकाश"  # unsourced
 "payroll.head.field.period" = "गणना अवधि"  # unsourced
