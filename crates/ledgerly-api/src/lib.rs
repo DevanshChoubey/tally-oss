@@ -159,7 +159,7 @@ pub use group_company::{
     MemberRefusal, TOTAL_LABEL as GROUP_TOTAL_LABEL,
 };
 pub use gst_filing::GstFiling;
-pub use gstr9::gstr9_text;
+pub use gstr9::{gstr9_text, gstr9_to_put_right};
 pub use insert_voucher::{InsertionPreview, duplicate_of};
 pub use ledgerly_assist::AssistError;
 pub use ledgerly_assist::cloud::{

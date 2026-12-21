@@ -69,6 +69,7 @@ use ledgerly_core::{
     BatchId, CostCategoryId, CostCentreId, Decimal, DrCr, GodownId, GroupId, LedgerId, MoneyError,
     Paise, SignedAmount, StockGroupId, StockItemId, TallyRef, UnitId, VoucherId, VoucherTypeId,
 };
+use ledgerly_model::cash_buyer::registered_buyer_note;
 use ledgerly_model::seed_godowns::default_godowns;
 use ledgerly_model::seed_groups::reserved_groups;
 use ledgerly_model::shared_rows::SharedMap;
@@ -1373,8 +1374,7 @@ impl State {
             self.next_batch.0,
         )?;
         let supply = crate::supply::read_supply(&v.extra);
-        let buyer = crate::cash_buyer::note(&self.masters, base, party, &v.extra);
-        self.warn_all(&label, supply.notes.iter().cloned().chain(buyer).collect());
+        self.warn_all(&label, supply.notes.clone());
         let mut extra = voucher_extra(v);
         supply.consume(&mut extra);
         self.register_guid(guid)?;
@@ -1422,6 +1422,9 @@ impl State {
             NoteSide::NotCustomer => {}
             NoteSide::Customer => voucher.rare.customer_debit_note = true,
             NoteSide::Unsure(note) => self.warn(label, note),
+        }
+        if let Some(note) = registered_buyer_note(&self.masters, base, &voucher) {
+            self.warn(label, note);
         }
         self.vouchers.insert(voucher.id, voucher.clone());
         self.events.push(Event::VoucherPosted(voucher));

@@ -72,6 +72,7 @@ pub(super) fn one_line(ui: &mut Ui, label: &str, edit: egui::TextEdit<'_>) -> eg
     let id = crate::ui::form::field_id(ui.ctx(), form_id().with(label));
     let response = ui.add(edit.id(id));
     crate::ui::a11y::name(ui, &response, egui::accesskit::Role::TextInput, label);
+    crate::ui::a11y::show_focused(&response);
     crate::ui::form::register(ui.ctx(), form_id(), response.id, Stop::Line);
     response
 }
@@ -1481,7 +1482,7 @@ fn draw_gst(ui: &mut Ui, g: &mut GstDraft) {
     ui.end_row();
     choose_one(
         ui,
-        1,
+        2,
         "g-itc",
         &crate::i18n::t("masters.field.ineligible_itc"),
         &mut g.ineligible_itc,
@@ -1645,7 +1646,7 @@ fn draw_item_tax_rows(ui: &mut Ui, d: &mut StockItemDraft) {
     ui.end_row();
     choose_one(
         ui,
-        1,
+        2,
         "i-itc",
         &crate::i18n::t("masters.field.ineligible_itc"),
         &mut d.ineligible_itc,

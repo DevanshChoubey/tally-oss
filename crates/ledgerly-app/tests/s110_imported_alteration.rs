@@ -225,3 +225,35 @@ fn an_imported_journal_opens_and_builds_back_with_its_tags() {
         Ok(Outcome::Unsupported(_))
     ));
 }
+
+// derived: SI/0415, a counter sale of the sample on Cash, whose source names the GSTIN of Shree
+// Ganesh Traders. It opens, and with that ledger as the party the value moves from Cash to it: the
+// same amounts otherwise, the tag kept, and nothing left for the returns to hold the sale back by.
+#[test]
+fn a_cash_sale_is_moved_to_the_buyer_its_source_names() {
+    use ledgerly_model::BaseVoucherKind::Sales;
+    use ledgerly_model::cash_buyer::registered_buyer_note;
+    let (_dir, mut app) = sample();
+    let masters = app.books.as_ref().unwrap().masters.clone();
+    let named = |name: &str| masters.ledgers.values().find(|l| l.name == name).unwrap();
+    let (cash, buyer) = (named("Cash").id, named("Shree Ganesh Traders"));
+    let gstin = buyer.party.as_ref().unwrap().gstin.clone().unwrap();
+    let stored = change(&mut app, "SI/0415", |v| {
+        tag(v);
+        v.party = Some(cash);
+        v.rare
+            .extra
+            .insert("PARTYGSTIN".to_owned(), gstin.to_string());
+    });
+    assert!(registered_buyer_note(&masters, Sales, &stored).is_some());
+    let mut screen = open(&app, stored.id).unwrap();
+    screen.set_party_text(&buyer.name);
+    screen.draft_mut().party = Some(buyer.id);
+    let sent = save_now(&mut screen, &mut app).unwrap();
+    assert_eq!(sent.party, Some(buyer.id));
+    assert_eq!(registered_buyer_note(&masters, Sales, &sent), None);
+    assert!(sent.rare.extra.contains_key("PARTYGSTIN"));
+    let (before, after) = (postings(&stored), postings(&sent));
+    assert_eq!(after.get(&buyer.id), before.get(&cash));
+    assert_eq!(after.get(&cash), None);
+}

@@ -547,6 +547,7 @@ impl GstScreen {
                     .map(|b| exception_item(b, &answer.names))
                     .collect();
                 self.set_gstr1(Feed::Loaded(items));
+                self.set_held(held_back(&ret.buckets));
                 self.figures1 = gstr1_figures(&ret);
                 // Table 12 as its B2B and B2C tabs when the engine gives them; an error in the
                 // split leaves the one Table 12 row and says why.
@@ -731,6 +732,18 @@ fn failed<T>(what: &str, message: &str) -> Feed<T> {
         what: format!("{what} could not be built"),
         reason: message.to_owned(),
     })
+}
+
+/// The vouchers of the section table's "held" row: not in the tables and not right yet
+/// (`Gstr1Return::sections` counts the same ones).
+fn held_back(buckets: &[BucketedVoucher]) -> Vec<VoucherId> {
+    buckets
+        .iter()
+        .filter(|b| {
+            !b.in_tables && matches!(b.bucket, ApiBucket::NeedsCorrection | ApiBucket::Mismatch)
+        })
+        .map(|b| b.voucher)
+        .collect()
 }
 
 /// The screen's item for a voucher bucket the engine decided.
@@ -1023,4 +1036,29 @@ fn gstr3b_figures(w: &Gstr3bWorking) -> Figures {
         ));
     }
     Figures { rows, notes }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // provenance: derived by hand from `Gstr1Return::sections`, whose "held" row counts the
+    // vouchers that are not in the tables and need correction or mismatch.
+    #[test]
+    fn the_vouchers_of_the_held_row_are_listed() {
+        let of = |id: u64, bucket, in_tables| BucketedVoucher {
+            voucher: VoucherId(id),
+            bucket,
+            reason: None,
+            in_tables,
+        };
+        let buckets = [
+            of(1, ApiBucket::Ready, true),
+            of(2, ApiBucket::NeedsCorrection, true),
+            of(3, ApiBucket::NeedsCorrection, false),
+            of(4, ApiBucket::Mismatch, false),
+            of(5, ApiBucket::NotRelevant, false),
+        ];
+        assert_eq!(held_back(&buckets), vec![VoucherId(3), VoucherId(4)]);
+    }
 }

@@ -240,6 +240,12 @@ impl ScreenStack {
         self.screens.last().map_or_default(|s| s.title(tr))
     }
 
+    /// The group company the top screen shows ([`Screen::group_on_show`]).
+    #[must_use]
+    pub fn top_group(&self) -> Option<String> {
+        self.screens.last().and_then(|s| s.group_on_show())
+    }
+
     /// Whether the top screen enters vouchers ([`Screen::enters_vouchers`]).
     #[must_use]
     pub fn top_enters_vouchers(&self) -> bool {
