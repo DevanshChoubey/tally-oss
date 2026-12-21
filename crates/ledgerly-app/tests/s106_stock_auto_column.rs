@@ -272,7 +272,7 @@ fn alt_n_on_the_stock_summary_offers_none_and_stock_valuation_methods() {
         &mut screen,
         &mut app,
         Some((Key::N, Modifiers::ALT)),
-        |s| s.auto_column_list_open(),
+        ReportViewScreen::auto_column_list_open,
     );
     assert_eq!(
         screen.auto_column_choices(),
@@ -304,7 +304,7 @@ fn choosing_stock_valuation_methods_with_the_keys_adds_the_columns() {
         &mut screen,
         &mut app,
         Some((Key::N, Modifiers::ALT)),
-        |s| s.auto_column_list_open(),
+        ReportViewScreen::auto_column_list_open,
     );
     // Two frames for the field to take the keyboard, then Down, then Enter.
     for _ in 0..2 {
