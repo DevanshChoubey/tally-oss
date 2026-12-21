@@ -330,9 +330,8 @@ impl SalaryTaxTab {
             return;
         }
         self.previewed = Some((request.clone(), None));
-        self.preview.start(worker, move |api| {
-            draft_total(api, &request, VoucherId(0)).map(|d| d.1)
-        });
+        self.preview
+            .start(worker, move |api| draft_total(api, &request).map(|d| d.1));
     }
 
     /// Acts on `cmd`.
@@ -629,15 +628,22 @@ fn not_saved(reason: &str, tr: &Tr) -> String {
     tr.tf("payroll.tax.challan_not_saved", &[("reason", reason)])
 }
 
-/// The API's draft of `request` with voucher id `id`, and the amount on its bank line.
+/// The API's draft of `request`, and the amount on its bank line. Its id is 0, so the engine
+/// numbers it when it is posted: only the engine knows which deleted voucher's id is still taken
+/// (round s110).
 fn draft_total(
     api: &Api,
     request: &PayRequest,
-    id: VoucherId,
 ) -> Result<(ledgerly_model::Voucher, Paise), String> {
     let paid_from = ledgerly_api::PaidFrom::bank(request.bank, request.instrument.clone());
     let draft = match api
-        .salary_tax_payment_draft(request.from, request.to, &paid_from, request.date, id)
+        .salary_tax_payment_draft(
+            request.from,
+            request.to,
+            &paid_from,
+            request.date,
+            VoucherId(0),
+        )
         .map_err(|e| e.to_string())?
     {
         Outcome::Value(v) => v,
@@ -652,22 +658,6 @@ fn draft_total(
     Ok((draft, paid))
 }
 
-/// The payment of `request` with the next free voucher id, and the amount on its bank line.
-fn next_draft(api: &Api, request: &PayRequest) -> Result<(ledgerly_model::Voucher, Paise), String> {
-    let books = match api.books().map_err(|e| e.to_string())? {
-        Outcome::Value(b) => b,
-        Outcome::Unsupported(u) => return Err(refusal(&u)),
-    };
-    // The engine keeps the id a voucher is posted with, so the payment takes the next free one.
-    let next = books
-        .vouchers
-        .keys()
-        .next_back()
-        .map_or(Some(1), |id| id.0.checked_add(1))
-        .ok_or_else(|| "no free voucher id is left".to_owned())?;
-    draft_total(api, request, VoucherId(next))
-}
-
 /// Posts the payment of `request`, drafted again on the newest books. Nothing is posted when it
 /// comes out differently now, or not at the amount `shown` on the form (round s110). Returns the
 /// posted voucher's name and the amount credited to the bank, or why nothing was posted.
@@ -677,7 +667,7 @@ fn post(
     shown: Option<Paise>,
 ) -> Result<(String, Paise), String> {
     let draft = draft_on_newest(api, None, |api| {
-        let (draft, paid) = next_draft(api, request)?;
+        let (draft, paid) = draft_total(api, request)?;
         if shown.is_some_and(|shown| shown != paid) {
             let changed = ledgerly_api::BooksChange::Figures;
             return Err(ledgerly_api::ApiError::BooksChanged(changed).to_string());
