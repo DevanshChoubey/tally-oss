@@ -1,11 +1,12 @@
 //! Keys and widget events: what the keys do, and how drawn events are applied.
 
 use egui::{Key, Modifiers, Ui};
-use ledgerly_model::Masters;
+use ledgerly_model::{Masters, VoucherStatus};
 
 use super::state::{Field, VoucherEntryScreen};
 use crate::ScreenAction;
 use crate::keymap::{Action, Keymap};
+use crate::screens::entry_status::{self, Marks};
 
 /// What the user did in the widgets this frame, applied after drawing.
 pub(super) enum UiEvent {
@@ -40,6 +41,9 @@ pub(super) enum KeyCmd {
     /// Ctrl+H on a payment or receipt: single entry mode to double entry mode, or back (round
     /// s34).
     EntryMode,
+    /// Ctrl+L or Ctrl+Shift+T: marks the voucher Optional or Post-Dated, or regular again (round
+    /// s110).
+    Mark(VoucherStatus),
 }
 
 /// The question on screen, which takes its own keys.
@@ -60,6 +64,7 @@ pub(super) fn read_keys(
     picker_open: bool,
     escape_wanted: bool,
     asking: Asking,
+    marks: Marks,
 ) -> Vec<KeyCmd> {
     let mut out = Vec::new();
     ui.ctx().input_mut(|i| {
@@ -129,6 +134,11 @@ pub(super) fn read_keys(
         // a question or the type-ahead list is open.
         if asking == Asking::Nothing && !picker_open && i.consume_key(Modifiers::COMMAND, Key::H) {
             out.push(KeyCmd::EntryMode);
+        }
+        if asking == Asking::Nothing
+            && let Some(mark) = entry_status::read(i, marks)
+        {
+            out.push(KeyCmd::Mark(mark));
         }
         if picker_open && i.consume_key(Modifiers::NONE, Key::ArrowDown) {
             out.push(KeyCmd::PickDown);
@@ -216,6 +226,9 @@ impl VoucherEntryScreen {
                 }
             }
             KeyCmd::EntryMode => self.switch_entry_mode(),
+            KeyCmd::Mark(mark) => {
+                self.draft.status = entry_status::toggled(self.draft.status, *mark);
+            }
         }
         ScreenAction::Stay
     }

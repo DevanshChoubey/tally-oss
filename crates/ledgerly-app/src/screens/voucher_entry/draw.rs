@@ -722,6 +722,9 @@ impl VoucherEntryScreen {
                 self.draw_notice(left);
             }
             sheet::hint(left, &aid);
+            if let Some(text) = crate::screens::entry_status::meaning(&self.tr, self.draft.status) {
+                note(left, NoteKind::Info, &text);
+            }
             if let Some(text) = &overdraft {
                 note(left, NoteKind::Warn, text);
             }
@@ -937,6 +940,7 @@ impl VoucherEntryScreen {
                 } else {
                     Asking::Nothing
                 },
+                self.draft.kind.marks(),
             )
         };
         let mut action = ScreenAction::Stay;

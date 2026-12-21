@@ -20,6 +20,7 @@ pub mod currencies;
 pub mod einvoice;
 pub mod einvoice_export;
 pub mod entry_print;
+pub(crate) mod entry_status;
 pub mod gate;
 pub mod godown_spread;
 pub mod group_company;

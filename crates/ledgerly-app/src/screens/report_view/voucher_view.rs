@@ -469,6 +469,8 @@ struct Shown {
     preview_title: String,
     /// The print preview's subtitle, "Saved · Shree Ganesh Traders · 14 Nov 2026".
     preview_subtitle: String,
+    /// An optional voucher: Ctrl+L opens it for alteration (round s110).
+    optional: bool,
 }
 
 /// The name the entry screen gives a voucher's type: a sales voucher is entered as an invoice
@@ -1176,6 +1178,21 @@ impl VoucherViewScreen {
                 }
             }
         }
+        // The Day Book leaves an optional voucher out, so the palette's search is the way to it and
+        // it opens here: Ctrl+L goes on to its entry screen, where the same key makes it regular
+        // ("Press Ctrl+L (Regular)", help.tallysolutions.com/create-optional-voucher/, read
+        // 2026-12-21).
+        if ctx
+            .books
+            .as_ref()
+            .is_some_and(|books| is_optional(books, self.id))
+            && ui
+                .ctx()
+                .input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::L))
+        {
+            self.alter = Alter::OnOpen;
+            ui.ctx().request_repaint();
+        }
         if ui
             .ctx()
             .input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::E))
@@ -1791,6 +1808,12 @@ impl Screen for VoucherViewScreen {
             KeyHint::new("Alt+D", crate::i18n::lit("Delete")),
             KeyHint::new("Ctrl+P", crate::i18n::lit("Print")),
         ];
+        if self.shown.borrow().as_ref().is_some_and(|s| s.optional) {
+            keys.insert(
+                0,
+                KeyHint::new("Ctrl+L", crate::i18n::t("entry_status.key.alter")),
+            );
+        }
         keys.extend(self.rcm.key_hints());
         keys.push(KeyHint::new("Esc", crate::i18n::lit("Back up")));
         keys
@@ -1857,6 +1880,7 @@ impl Screen for VoucherViewScreen {
                         type_label,
                         number: number.clone(),
                         title: title.clone(),
+                        optional: is_optional(books, self.id),
                     });
                     page_head(
                         ui,
@@ -1916,6 +1940,14 @@ impl Screen for VoucherViewScreen {
         }
         ScreenAction::Stay
     }
+}
+
+/// Whether voucher `id` is an optional one.
+fn is_optional(books: &Books, id: VoucherId) -> bool {
+    books
+        .vouchers
+        .get(&id)
+        .is_some_and(|v| v.status == VoucherStatus::Optional)
 }
 
 /// The entry screen a voucher opens on for alteration.

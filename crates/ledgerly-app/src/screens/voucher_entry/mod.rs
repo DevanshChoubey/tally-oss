@@ -234,6 +234,11 @@ impl Screen for VoucherEntryScreen {
             };
             hints.push(KeyHint::new("Ctrl+H", tr.t(key)));
         }
+        hints.extend(crate::screens::entry_status::hints(
+            tr,
+            self.draft.status,
+            self.draft.kind.marks(),
+        ));
         let bound = [
             (Action::CreateMaster, tr.t("voucher.key.create_ledger")),
             (Action::DeleteLine, tr.t("voucher.key.delete_line")),

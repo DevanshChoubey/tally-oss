@@ -2412,6 +2412,9 @@ impl ItemInvoiceScreen {
                 },
             );
             self.lock_note(left);
+            if let Some(text) = crate::screens::entry_status::meaning(tr, self.draft.status) {
+                note(left, NoteKind::Info, &text);
+            }
             match &self.notice {
                 Some(Notice::Error(s)) => error_box(left, &format::sentence(s)),
                 Some(Notice::Info(s)) if !crate::screens::wire::said_by_the_notice(s) => {
@@ -3100,9 +3103,14 @@ impl Screen for ItemInvoiceScreen {
                 KeyHint::new("Enter", tr.lit("Next field")),
                 KeyHint::new("Shift+Enter", tr.lit("Previous")),
                 KeyHint::new("Ctrl+D", tr.t("voucher.key.delete_line")),
+            ]
+            .into_iter()
+            .chain(self.mark_hints(tr))
+            .chain([
                 KeyHint::new("Ctrl+A", tr.lit("Save")),
                 KeyHint::new("Esc", tr.lit("Back")),
-            ],
+            ])
+            .collect(),
             InvoiceKind::Sales => vec![
                 KeyHint::new("Enter", tr.lit("Next field")),
                 KeyHint::new("Shift+Enter", tr.lit("Previous")),
@@ -3116,6 +3124,7 @@ impl Screen for ItemInvoiceScreen {
                     .enabled()
                     .then(|| KeyHint::new("Alt+T", self.tax_card.key_label(tr))),
             )
+            .chain(self.mark_hints(tr))
             .chain([
                 KeyHint::new("Ctrl+A", tr.lit("Save")),
                 KeyHint::new("Esc", tr.lit("Back")),
@@ -3139,6 +3148,7 @@ impl Screen for ItemInvoiceScreen {
                 if crate::release::ai_enabled() {
                     hints.push(KeyHint::new("Ctrl+Alt+O", tr.lit("Read a bill")));
                 }
+                hints.extend(self.mark_hints(tr));
                 hints.push(KeyHint::new("Ctrl+A", tr.lit("Save")));
                 hints.push(KeyHint::new("Esc", tr.lit("Back")));
                 hints
