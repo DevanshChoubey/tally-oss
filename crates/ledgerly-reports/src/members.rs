@@ -67,9 +67,126 @@ pub enum MemberLayout {
     ByMember,
 }
 
+/// Why the members' reports cannot be added up. Each names the member, so a screen can say it in
+/// any language; [`MemberRefusal::to_unsupported`] has the English words.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum MemberRefusal {
+    /// The member's report has other columns than the first member's.
+    OtherColumns {
+        /// The member.
+        member: String,
+    },
+    /// A row of the member's report has no row above it to belong to.
+    NoRowAbove {
+        /// The member.
+        member: String,
+        /// The row's label.
+        row: String,
+    },
+    /// Two rows of the member's report stand in one place.
+    TwoRows {
+        /// The member.
+        member: String,
+        /// The label the rows share.
+        row: String,
+    },
+    /// A row of the member's report holds a figure that cannot be added to the others.
+    NotAddable {
+        /// The member.
+        member: String,
+        /// The row's label.
+        row: String,
+    },
+    /// The member's report holds a cell that cannot be worked out.
+    CannotWorkOut {
+        /// The member.
+        member: String,
+        /// What the cell could not give.
+        what: String,
+        /// Why not, in the words of the report that gave it.
+        reason: String,
+    },
+    /// The member's report has no row of this name where one is needed.
+    NoRow {
+        /// The member.
+        member: String,
+        /// The row's label.
+        row: String,
+    },
+    /// The member's row of this name has no figure.
+    NoFigure {
+        /// The member.
+        member: String,
+        /// The row's label.
+        row: String,
+    },
+}
+
+impl MemberRefusal {
+    /// The member the refusal names.
+    #[must_use]
+    pub fn member(&self) -> &str {
+        match self {
+            MemberRefusal::OtherColumns { member }
+            | MemberRefusal::NoRowAbove { member, .. }
+            | MemberRefusal::TwoRows { member, .. }
+            | MemberRefusal::NotAddable { member, .. }
+            | MemberRefusal::CannotWorkOut { member, .. }
+            | MemberRefusal::NoRow { member, .. }
+            | MemberRefusal::NoFigure { member, .. } => member,
+        }
+    }
+
+    /// The refusal in English: what could not be had and why.
+    #[must_use]
+    pub fn to_unsupported(&self) -> Unsupported {
+        let member = self.member();
+        match self {
+            MemberRefusal::OtherColumns { .. } => Unsupported {
+                what: member.to_owned(),
+                reason: format!(
+                    "the report of {member} has other columns than the first member's, so the figures cannot be added"
+                ),
+            },
+            MemberRefusal::NoRowAbove { row, .. } => Unsupported {
+                what: member.to_owned(),
+                reason: format!(
+                    "the report of {member} has the row {row} with no row above it to belong to, so its figure cannot be matched"
+                ),
+            },
+            MemberRefusal::TwoRows { row, .. } => Unsupported {
+                what: member.to_owned(),
+                reason: format!(
+                    "the report of {member} has two rows named {row} in one place, so the figures cannot be matched; give them different names"
+                ),
+            },
+            MemberRefusal::NotAddable { row, .. } => Unsupported {
+                what: member.to_owned(),
+                reason: format!(
+                    "the row {row} of {member} holds a figure that cannot be added to the others"
+                ),
+            },
+            MemberRefusal::CannotWorkOut { what, reason, .. } => Unsupported {
+                what: format!("{what} ({member})"),
+                reason: format!(
+                    "the report of {member} cannot be worked out, so the group's cannot: {reason}"
+                ),
+            },
+            MemberRefusal::NoRow { row, .. } => Unsupported {
+                what: member.to_owned(),
+                reason: format!("the report of {member} has no {row} row"),
+            },
+            MemberRefusal::NoFigure { row, .. } => Unsupported {
+                what: member.to_owned(),
+                reason: format!("the {row} row of {member} has no figure"),
+            },
+        }
+    }
+}
+
 /// Why the sum stopped: the report is refused, or something is wrong with the call.
 enum Stop {
-    Refused(Unsupported),
+    Refused(MemberRefusal),
     Failed(ReportError),
 }
 
@@ -83,13 +200,6 @@ impl From<MoneyError> for Stop {
     fn from(error: MoneyError) -> Self {
         Stop::Failed(ReportError::Money(error))
     }
-}
-
-fn refuse(what: impl Into<String>, reason: impl Into<String>) -> Stop {
-    Stop::Refused(Unsupported {
-        what: what.into(),
-        reason: reason.into(),
-    })
 }
 
 fn invalid(field: &str, reason: impl Into<String>) -> Stop {
@@ -153,9 +263,34 @@ pub fn consolidate(
     members: &[MemberReport],
     layout: MemberLayout,
 ) -> Result<Outcome<Report>, ReportError> {
+    Ok(match consolidate_typed(params, members, layout)? {
+        Merged::Report(report) => Outcome::Value(*report),
+        Merged::Refused(refused) => Outcome::Unsupported(refused.to_unsupported()),
+    })
+}
+
+/// What [`consolidate_typed`] gives: the group's report, or the refusal naming the member.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Merged {
+    /// The group's report.
+    Report(Box<Report>),
+    /// The reports cannot be added up; the member is named.
+    Refused(MemberRefusal),
+}
+
+/// The same as [`consolidate`], with the refusal as a [`MemberRefusal`] that a screen can word in
+/// any language, instead of English text.
+///
+/// # Errors
+/// The errors of [`consolidate`].
+pub fn consolidate_typed(
+    params: &ReportParams,
+    members: &[MemberReport],
+    layout: MemberLayout,
+) -> Result<Merged, ReportError> {
     match build(params, members, layout) {
-        Ok(report) => Ok(Outcome::Value(report)),
-        Err(Stop::Refused(refused)) => Ok(Outcome::Unsupported(refused)),
+        Ok(report) => Ok(Merged::Report(Box::new(report))),
+        Err(Stop::Refused(refused)) => Ok(Merged::Refused(refused)),
         Err(Stop::Failed(error)) => Err(error),
     }
 }
@@ -394,13 +529,9 @@ fn check_members(shape: Shape, members: &[MemberReport]) -> Result<(), Stop> {
             && report.totals.len() == shape.width()
             && report.rows.iter().all(|r| r.cells.len() == shape.width());
         if !same {
-            return Err(refuse(
-                member.name.clone(),
-                format!(
-                    "the report of {} has other columns than the first member's, so the figures cannot be added",
-                    member.name
-                ),
-            ));
+            return Err(Stop::Refused(MemberRefusal::OtherColumns {
+                member: member.name.clone(),
+            }));
         }
     }
     Ok(())
@@ -413,26 +544,20 @@ fn place_rows(shape: Shape, member: &MemberReport) -> Result<Vec<Placed<'_>>, St
     let mut seen = BTreeSet::new();
     for row in &member.report.rows {
         if usize::from(row.depth) > stack.len() {
-            return Err(refuse(
-                member.name.clone(),
-                format!(
-                    "the report of {} has the row {} with no row above it to belong to, so its figure cannot be matched",
-                    member.name, row.label
-                ),
-            ));
+            return Err(Stop::Refused(MemberRefusal::NoRowAbove {
+                member: member.name.clone(),
+                row: row.label.clone(),
+            }));
         }
         stack.truncate(usize::from(row.depth));
         let canon = canonical(shape, row);
         stack.push(canon.clone());
         let key = key_of(row.kind, &stack);
         if !seen.insert(key.clone()) {
-            return Err(refuse(
-                member.name.clone(),
-                format!(
-                    "the report of {} has two rows named {} in one place, so the figures cannot be matched; give them different names",
-                    member.name, row.label
-                ),
-            ));
+            return Err(Stop::Refused(MemberRefusal::TwoRows {
+                member: member.name.clone(),
+                row: row.label.clone(),
+            }));
         }
         out.push(Placed { key, row, canon });
     }
@@ -537,21 +662,17 @@ impl Sum {
                 }
             }
             Cell::Qty(_) | Cell::Text(_) | Cell::Date(_) => {
-                return Err(refuse(
-                    member.to_owned(),
-                    format!(
-                        "the row {label} of {member} holds a figure that cannot be added to the others"
-                    ),
-                ));
+                return Err(Stop::Refused(MemberRefusal::NotAddable {
+                    member: member.to_owned(),
+                    row: label.to_owned(),
+                }));
             }
             Cell::Unsupported(refused) => {
-                return Err(refuse(
-                    format!("{} ({member})", refused.what),
-                    format!(
-                        "the report of {member} cannot be worked out, so the group's cannot: {}",
-                        refused.reason
-                    ),
-                ));
+                return Err(Stop::Refused(MemberRefusal::CannotWorkOut {
+                    member: member.to_owned(),
+                    what: refused.what.clone(),
+                    reason: refused.reason.clone(),
+                }));
             }
         }
         self.columns.insert(column);
@@ -720,20 +841,20 @@ fn member_figures(
     let mut out = Vec::with_capacity(members.len());
     for (member, map) in members.iter().zip(maps) {
         let row = map.get(key.as_str()).ok_or_else(|| {
-            refuse(
-                member.name.clone(),
-                format!("the report of {} has no {label} row", member.name),
-            )
+            Stop::Refused(MemberRefusal::NoRow {
+                member: member.name.clone(),
+                row: label.to_owned(),
+            })
         })?;
         let mut sum = Sum::new();
         for cell in &row.cells {
             sum.add(cell, 0, profit, (member.name.as_str(), label))?;
         }
         if !sum.any() {
-            return Err(refuse(
-                member.name.clone(),
-                format!("the {label} row of {} has no figure", member.name),
-            ));
+            return Err(Stop::Refused(MemberRefusal::NoFigure {
+                member: member.name.clone(),
+                row: label.to_owned(),
+            }));
         }
         out.push(sum.value);
     }

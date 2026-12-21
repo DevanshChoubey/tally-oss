@@ -136,7 +136,8 @@ pub use eway_bill::{EwbAnswer, PartBJson, parse_ewb_response, portal_time};
 pub use eway_note::{NOTE_SUB_SUPPLIES, NoteMovement};
 pub use group_company::{
     BETWEEN_NOTE as GROUP_BETWEEN_NOTE, GROUP_FILE_EXTENSION, GroupCompany, GroupError,
-    GroupMember, MemberLayout, TOTAL_LABEL as GROUP_TOTAL_LABEL,
+    GroupExport, GroupFault, GroupMember, GroupRefusal, GroupReport, MemberFault, MemberLayout,
+    MemberRefusal, TOTAL_LABEL as GROUP_TOTAL_LABEL,
 };
 pub use gst_filing::GstFiling;
 pub use gstr9::gstr9_text;

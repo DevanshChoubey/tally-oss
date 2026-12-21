@@ -31,7 +31,10 @@ mod s23_fixture;
 
 use std::path::{Path, PathBuf};
 
-use ledgerly_api::{Api, Command, ExportFormat, GroupCompany, GroupError, MemberLayout, Password};
+use ledgerly_api::{
+    Api, Command, ExportFormat, GroupCompany, GroupError, GroupFault, GroupRefusal, GroupReport,
+    MemberFault, MemberLayout, Password,
+};
 use ledgerly_core::{Clock, LedgerId, Outcome, Paise, Period, SignedAmount, VoucherId};
 use ledgerly_model::{
     BaseVoucherKind, ClosingValue, Company, LedgerLine, ReservedGroup, Scenario, Voucher,
@@ -555,4 +558,84 @@ fn export_carries_the_member_columns_and_print_is_refused_in_words() {
         other @ Outcome::Value(()) => panic!("expected a refusal, got {other:?}"),
     }
     assert!(!pdf.exists());
+}
+
+// Round s109: the refusals are typed, so a screen words them in either language. The English
+// words (`to_unsupported`) are what `report` has always given.
+
+#[test]
+fn a_missing_member_is_a_typed_refusal_that_gives_the_same_english_as_report() {
+    // derived: the file of Beta Traders is gone, so the group names Beta Traders with the kind
+    // Missing, and the English refusal is the one the report gave before it was typed.
+    let (_dir, group, paths) = group_of_two();
+    std::fs::remove_file(&paths[1]).unwrap();
+    let typed = group
+        .report_typed(&params(ReportKind::TrialBalance), MemberLayout::Total)
+        .unwrap();
+    let expected = GroupRefusal::Member {
+        member: "Beta Traders".to_owned(),
+        fault: MemberFault::Missing,
+    };
+    assert_eq!(typed, GroupReport::Refused(expected.clone()));
+    let said = refusal(group.report(&params(ReportKind::TrialBalance), MemberLayout::Total));
+    assert_eq!(said, expected.to_unsupported());
+}
+
+#[test]
+fn dates_before_the_group_starts_are_a_typed_refusal_naming_the_group() {
+    // derived: the group starts 1 April 2026, so a period from 1 March is refused with the group's
+    // name and its start day.
+    let (_dir, group, _paths) = group_of_two();
+    let mut early = params(ReportKind::TrialBalance);
+    early.period = Period::new(date!(2026 - 03 - 01), date!(2026 - 04 - 30)).unwrap();
+    let typed = group.report_typed(&early, MemberLayout::Total).unwrap();
+    assert_eq!(
+        typed,
+        GroupReport::Refused(GroupRefusal::BeforeStart {
+            group: "Traders Group".to_owned(),
+            from: date!(2026 - 04 - 01),
+        })
+    );
+}
+
+#[test]
+fn a_group_that_starts_before_a_members_books_names_that_member() {
+    // derived: the group file says it starts 1 March 2026 while both members' books begin on
+    // 1 April 2026, so a period from 1 March passes the group's own check and the first member,
+    // Alpha Traders, is named with the day its books begin and the day asked.
+    let (_dir, group, _paths) = group_of_two();
+    let early = GroupCompany {
+        from: date!(2026 - 03 - 01),
+        ..group
+    };
+    let mut asked = params(ReportKind::TrialBalance);
+    asked.period = Period::new(date!(2026 - 03 - 01), date!(2026 - 03 - 31)).unwrap();
+    asked.as_of = date!(2026 - 03 - 31);
+    let typed = early.report_typed(&asked, MemberLayout::Total).unwrap();
+    assert_eq!(
+        typed,
+        GroupReport::Refused(GroupRefusal::BooksBegin {
+            member: "Alpha Traders".to_owned(),
+            begins: date!(2026 - 04 - 01),
+            day: date!(2026 - 03 - 31),
+        })
+    );
+}
+
+#[test]
+fn a_group_fault_gives_the_english_the_form_always_gave() {
+    // derived: the fault of a name that is empty reads as the sentence the API gave before.
+    let dir = tempfile::tempdir().unwrap();
+    let paths = [
+        make_member(dir.path(), &ALPHA),
+        make_member(dir.path(), &BETA),
+    ];
+    match GroupCompany::new(" ", &paths, date!(2026 - 04 - 01)) {
+        Err(GroupError::Invalid(fault)) => {
+            assert_eq!(fault, GroupFault::NoName);
+            assert_eq!(fault.english(), "Enter a name for the group company.");
+        }
+        Err(other @ GroupError::File { .. }) => panic!("expected a refused name, got {other:?}"),
+        Ok(group) => panic!("expected a refused name, got {group:?}"),
+    }
 }

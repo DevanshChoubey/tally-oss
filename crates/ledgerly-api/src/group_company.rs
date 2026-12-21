@@ -33,13 +33,13 @@ use std::path::{Path, PathBuf};
 
 use ledgerly_core::{Date, Outcome, Unsupported};
 use ledgerly_engine::upgrade::predefined_ledgers_upgrade;
-use ledgerly_reports::members::{MemberReport, consolidate};
+use ledgerly_reports::members::{MemberReport, Merged, consolidate_typed};
 use ledgerly_reports::{ColumnSpec, Report, ReportKind, ReportParams};
 use ledgerly_store::{SqliteStore, StoreError};
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
-pub use ledgerly_reports::members::{BETWEEN_NOTE, MemberLayout, TOTAL_LABEL};
+pub use ledgerly_reports::members::{BETWEEN_NOTE, MemberLayout, MemberRefusal, TOTAL_LABEL};
 
 use crate::error::ApiError;
 use crate::facade::Api;
@@ -48,12 +48,240 @@ use crate::report::ExportFormat;
 /// The file extension of a group company's file, without the dot.
 pub const GROUP_FILE_EXTENSION: &str = "ledgerly-group";
 
+/// Why a member company's files cannot be read for a group company.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum MemberFault {
+    /// The company file cannot be found.
+    Missing,
+    /// The company file cannot be read.
+    Unreadable,
+    /// The company is protected with a password.
+    Protected,
+    /// The company was made by a newer version.
+    Newer,
+    /// The company file is damaged or is not a company file.
+    Damaged,
+    /// The company file holds text that cannot be read; the program's words say what.
+    BadEncoding(String),
+    /// The company uses security control, and a group cannot sign in to it.
+    SecurityControl,
+    /// Any other reason, in the program's own English words.
+    Other(String),
+}
+
+impl MemberFault {
+    /// The reason in English, as a clause that follows the member's name.
+    #[must_use]
+    pub fn english(&self) -> String {
+        match self {
+            MemberFault::Missing => "its company file cannot be found".to_owned(),
+            MemberFault::Unreadable => "its company file cannot be read".to_owned(),
+            MemberFault::Protected => {
+                "it is protected with a password, and a group company cannot open it".to_owned()
+            }
+            MemberFault::Newer => {
+                "it was made by a newer version of Ledgerly. Update Ledgerly.".to_owned()
+            }
+            MemberFault::Damaged => {
+                "its company file is damaged or is not a company file".to_owned()
+            }
+            MemberFault::BadEncoding(text) => format!("its company file cannot be read: {text}"),
+            MemberFault::SecurityControl => {
+                "it uses security control, and a group company cannot sign in to it".to_owned()
+            }
+            MemberFault::Other(text) => text.clone(),
+        }
+    }
+}
+
+/// Why a group company cannot be made: what to change.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum GroupFault {
+    /// The name is empty.
+    NoName,
+    /// Fewer than two member companies.
+    TooFewMembers,
+    /// A company is chosen twice.
+    ChosenTwice,
+    /// A file cannot be a member.
+    CannotBeMember {
+        /// The file.
+        path: PathBuf,
+        /// Why.
+        fault: MemberFault,
+    },
+    /// Two members are named alike.
+    SameName {
+        /// The name.
+        name: String,
+    },
+    /// The start date is before a member's books begin.
+    StartsBeforeBooks {
+        /// The member.
+        name: String,
+        /// The day its books begin.
+        begins: Date,
+    },
+}
+
+impl GroupFault {
+    /// The fault in English words.
+    #[must_use]
+    pub fn english(&self) -> String {
+        match self {
+            GroupFault::NoName => "Enter a name for the group company.".to_owned(),
+            GroupFault::TooFewMembers => "Choose at least two member companies.".to_owned(),
+            GroupFault::ChosenTwice => "A company is chosen twice.".to_owned(),
+            GroupFault::CannotBeMember { path, fault } => {
+                format!("{} cannot be a member: {}", path.display(), fault.english())
+            }
+            GroupFault::SameName { name } => {
+                format!("Two member companies are named {name}. Rename one of them first.")
+            }
+            GroupFault::StartsBeforeBooks { name, begins } => format!(
+                "The books of {name} begin on {begins}. Start the group on or after that day."
+            ),
+        }
+    }
+}
+
+impl std::fmt::Display for GroupFault {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.english())
+    }
+}
+
+/// Why a group company's report or export cannot be had. It names the group or the member, so a
+/// screen can say it in any language; [`GroupRefusal::to_unsupported`] has the English words.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum GroupRefusal {
+    /// The report is not one a group has.
+    NotThisReport {
+        /// The group.
+        group: String,
+    },
+    /// The columns asked are not one column or one for each member.
+    ManyColumns {
+        /// The group.
+        group: String,
+    },
+    /// The dates start before the group does.
+    BeforeStart {
+        /// The group.
+        group: String,
+        /// The day it starts.
+        from: Date,
+    },
+    /// A member cannot be opened or read.
+    Member {
+        /// The member.
+        member: String,
+        /// Why.
+        fault: MemberFault,
+    },
+    /// A member's books begin after the day asked.
+    BooksBegin {
+        /// The member.
+        member: String,
+        /// The day its books begin.
+        begins: Date,
+        /// The day asked.
+        day: Date,
+    },
+    /// A member was made by an older version and has to be opened on its own once.
+    NeedsUpgrade {
+        /// The member.
+        member: String,
+    },
+    /// A member's own report is refused.
+    MemberRefused {
+        /// The member.
+        member: String,
+        /// What the member could not give.
+        what: String,
+        /// Why not, in the words of the report that refused.
+        reason: String,
+    },
+    /// The members' reports cannot be added up.
+    Add(MemberRefusal),
+    /// A group's reports are not printed.
+    NotPrinted,
+}
+
+impl GroupRefusal {
+    /// The refusal in English: what could not be had and why.
+    #[must_use]
+    pub fn to_unsupported(&self) -> Unsupported {
+        match self {
+            GroupRefusal::NotThisReport { group } => Unsupported {
+                what: format!("{group}: this report"),
+                reason: "A group company has the Trial Balance, the Balance Sheet and the Profit & Loss A/c. Open a member company for other reports."
+                    .to_owned(),
+            },
+            GroupRefusal::ManyColumns { group } => Unsupported {
+                what: format!("{group}: report columns"),
+                reason: "A group company's report has one column, or one column for each member. Choose one of them."
+                    .to_owned(),
+            },
+            GroupRefusal::BeforeStart { group, from } => Unsupported {
+                what: format!("{group}: dates"),
+                reason: format!("{group} starts on {from}. Choose dates from then."),
+            },
+            GroupRefusal::Member { member, fault } => refused(member, &fault.english()),
+            GroupRefusal::BooksBegin {
+                member,
+                begins,
+                day,
+            } => refused(
+                member,
+                &format!("its books begin on {begins}, after {day}. Choose dates from then."),
+            ),
+            GroupRefusal::NeedsUpgrade { member } => refused(
+                member,
+                "it was made by an older version and needs to be opened on its own once to bring it up to date",
+            ),
+            GroupRefusal::MemberRefused {
+                member,
+                what,
+                reason,
+            } => Unsupported {
+                what: format!("{what} ({member})"),
+                reason: format!("{member}: {reason}"),
+            },
+            GroupRefusal::Add(refusal) => refusal.to_unsupported(),
+            GroupRefusal::NotPrinted => Unsupported {
+                what: "print of a group company report".to_owned(),
+                reason: "A group company's reports are not printed yet. Export to CSV or Excel instead."
+                    .to_owned(),
+            },
+        }
+    }
+}
+
+/// What [`GroupCompany::report_typed`] gives.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum GroupReport {
+    /// The group's report.
+    Report(Box<Report>),
+    /// The report cannot be had; the group or the member is named.
+    Refused(GroupRefusal),
+}
+
+/// What [`GroupCompany::export_typed`] gives.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum GroupExport {
+    /// The file was written.
+    Written,
+    /// The report cannot be had or is not exported; the group or the member is named.
+    Refused(GroupRefusal),
+}
+
 /// Why a group company could not be made, changed, saved or read.
 #[derive(Debug, Error)]
 pub enum GroupError {
     /// What was chosen cannot be a group company; the text says what to change.
     #[error("{0}")]
-    Invalid(String),
+    Invalid(GroupFault),
     /// The group's file could not be read or written; nothing was changed.
     #[error("the group company file {} cannot be used: {reason}", path.display())]
     File {
@@ -84,8 +312,8 @@ pub struct GroupCompany {
     pub from: Date,
 }
 
-fn invalid(text: impl Into<String>) -> GroupError {
-    GroupError::Invalid(text.into())
+fn invalid(fault: GroupFault) -> GroupError {
+    GroupError::Invalid(fault)
 }
 
 impl GroupCompany {
@@ -99,34 +327,30 @@ impl GroupCompany {
     pub fn new(name: &str, paths: &[PathBuf], from: Date) -> Result<Self, GroupError> {
         let name = name.trim();
         if name.is_empty() {
-            return Err(invalid("Enter a name for the group company."));
+            return Err(invalid(GroupFault::NoName));
         }
         if paths.len() < 2 {
-            return Err(invalid("Choose at least two member companies."));
+            return Err(invalid(GroupFault::TooFewMembers));
         }
         let mut members: Vec<GroupMember> = Vec::with_capacity(paths.len());
         for path in paths {
             if members.iter().any(|m| m.path == *path) {
-                return Err(invalid("A company is chosen twice."));
+                return Err(invalid(GroupFault::ChosenTwice));
             }
             let company = SqliteStore::peek_company(path).map_err(|error| {
-                invalid(format!(
-                    "{} cannot be a member: {}",
-                    path.display(),
-                    why_store(&error)
-                ))
+                invalid(GroupFault::CannotBeMember {
+                    path: path.clone(),
+                    fault: why_store(&error),
+                })
             })?;
             if members.iter().any(|m| m.name == company.name) {
-                return Err(invalid(format!(
-                    "Two member companies are named {}. Rename one of them first.",
-                    company.name
-                )));
+                return Err(invalid(GroupFault::SameName { name: company.name }));
             }
             if from < company.books_begin {
-                return Err(invalid(format!(
-                    "The books of {} begin on {}. Start the group on or after that day.",
-                    company.name, company.books_begin
-                )));
+                return Err(invalid(GroupFault::StartsBeforeBooks {
+                    name: company.name,
+                    begins: company.books_begin,
+                }));
             }
             members.push(GroupMember {
                 name: company.name,
@@ -200,8 +424,24 @@ impl GroupCompany {
         params: &ReportParams,
         layout: MemberLayout,
     ) -> Result<Outcome<Report>, ApiError> {
+        Ok(match self.report_typed(params, layout)? {
+            GroupReport::Report(report) => Outcome::Value(*report),
+            GroupReport::Refused(refused) => Outcome::Unsupported(refused.to_unsupported()),
+        })
+    }
+
+    /// The same as [`GroupCompany::report`], with the refusal as a [`GroupRefusal`] that a screen
+    /// can word in any language, instead of English text.
+    ///
+    /// # Errors
+    /// The errors of [`GroupCompany::report`].
+    pub fn report_typed(
+        &self,
+        params: &ReportParams,
+        layout: MemberLayout,
+    ) -> Result<GroupReport, ApiError> {
         if let Some(refused) = self.refuse_request(params) {
-            return Ok(Outcome::Unsupported(refused));
+            return Ok(GroupReport::Refused(refused));
         }
         let mut reports = Vec::with_capacity(self.members.len());
         for member in &self.members {
@@ -210,10 +450,13 @@ impl GroupCompany {
                     name: member.name.clone(),
                     report,
                 }),
-                Err(refused) => return Ok(Outcome::Unsupported(refused)),
+                Err(refused) => return Ok(GroupReport::Refused(refused)),
             }
         }
-        Ok(consolidate(params, &reports, layout)?)
+        Ok(match consolidate_typed(params, &reports, layout)? {
+            Merged::Report(report) => GroupReport::Report(report),
+            Merged::Refused(refused) => GroupReport::Refused(GroupRefusal::Add(refused)),
+        })
     }
 
     /// Writes the group's report to `path` as CSV or XLSX, with the columns of `layout`. The PDF is
@@ -229,52 +472,57 @@ impl GroupCompany {
         format: ExportFormat,
         path: &Path,
     ) -> Result<Outcome<()>, ApiError> {
+        Ok(match self.export_typed(params, layout, format, path)? {
+            GroupExport::Written => Outcome::Value(()),
+            GroupExport::Refused(refused) => Outcome::Unsupported(refused.to_unsupported()),
+        })
+    }
+
+    /// The same as [`GroupCompany::export`], with the refusal as a [`GroupRefusal`].
+    ///
+    /// # Errors
+    /// The errors of [`GroupCompany::export`].
+    pub fn export_typed(
+        &self,
+        params: &ReportParams,
+        layout: MemberLayout,
+        format: ExportFormat,
+        path: &Path,
+    ) -> Result<GroupExport, ApiError> {
         let write: fn(&Report, &Path) -> Result<(), ledgerly_reports::ReportError> = match format {
             ExportFormat::Csv => ledgerly_reports::export::to_csv_file,
             ExportFormat::Xlsx => ledgerly_reports::export::to_xlsx,
-            ExportFormat::Pdf => {
-                return Ok(Outcome::unsupported(
-                    "print of a group company report",
-                    "A group company's reports are not printed yet. Export to CSV or Excel instead.",
-                ));
-            }
+            ExportFormat::Pdf => return Ok(GroupExport::Refused(GroupRefusal::NotPrinted)),
         };
-        match self.report(params, layout)? {
-            Outcome::Value(report) => {
+        match self.report_typed(params, layout)? {
+            GroupReport::Report(report) => {
                 write(&report, path)?;
-                Ok(Outcome::Value(()))
+                Ok(GroupExport::Written)
             }
-            Outcome::Unsupported(refused) => Ok(Outcome::Unsupported(refused)),
+            GroupReport::Refused(refused) => Ok(GroupExport::Refused(refused)),
         }
     }
 
     /// Why the request cannot be had from a group at all, before any member is opened.
-    fn refuse_request(&self, params: &ReportParams) -> Option<Unsupported> {
+    fn refuse_request(&self, params: &ReportParams) -> Option<GroupRefusal> {
         let reports = matches!(
             params.kind,
             ReportKind::TrialBalance | ReportKind::BalanceSheet | ReportKind::ProfitAndLoss
         );
         if !reports {
-            return Some(Unsupported {
-                what: format!("{}: this report", self.name),
-                reason: "A group company has the Trial Balance, the Balance Sheet and the Profit & Loss A/c. Open a member company for other reports."
-                    .to_owned(),
+            return Some(GroupRefusal::NotThisReport {
+                group: self.name.clone(),
             });
         }
         if params.columns != ColumnSpec::Single {
-            return Some(Unsupported {
-                what: format!("{}: report columns", self.name),
-                reason: "A group company's report has one column, or one column for each member. Choose one of them."
-                    .to_owned(),
+            return Some(GroupRefusal::ManyColumns {
+                group: self.name.clone(),
             });
         }
         if params.period.from() < self.from {
-            return Some(Unsupported {
-                what: format!("{}: dates", self.name),
-                reason: format!(
-                    "{} starts on {}. Choose dates from then.",
-                    self.name, self.from
-                ),
+            return Some(GroupRefusal::BeforeStart {
+                group: self.name.clone(),
+                from: self.from,
             });
         }
         None
@@ -289,72 +537,76 @@ fn refused(member: &str, reason: &str) -> Unsupported {
     }
 }
 
-/// Why a company file cannot be opened, in words for the user.
-fn why_store(error: &StoreError) -> String {
+/// Why a company file cannot be opened.
+fn why_store(error: &StoreError) -> MemberFault {
     match error {
         StoreError::Io { source, .. } if source.kind() == std::io::ErrorKind::NotFound => {
-            "its company file cannot be found".to_owned()
+            MemberFault::Missing
         }
-        StoreError::Io { .. } => "its company file cannot be read".to_owned(),
-        StoreError::Encrypted(_) | StoreError::VaultRefused(_) => {
-            "it is protected with a password, and a group company cannot open it".to_owned()
-        }
-        StoreError::SchemaTooNew { .. } => {
-            "it was made by a newer version of Ledgerly. Update Ledgerly.".to_owned()
-        }
+        StoreError::Io { .. } => MemberFault::Unreadable,
+        StoreError::Encrypted(_) | StoreError::VaultRefused(_) => MemberFault::Protected,
+        StoreError::SchemaTooNew { .. } => MemberFault::Newer,
         StoreError::NotACompanyFile(_)
         | StoreError::Sqlite(_)
         | StoreError::Unsupported { .. }
-        | StoreError::ChainBroken(_) => {
-            "its company file is damaged or is not a company file".to_owned()
-        }
-        StoreError::Encoding(text) => format!("its company file cannot be read: {text}"),
+        | StoreError::ChainBroken(_) => MemberFault::Damaged,
+        StoreError::Encoding(text) => MemberFault::BadEncoding(text.to_string()),
         StoreError::Moved | StoreError::NotBuilt(_) | StoreError::BackupChain(_) => {
-            "its company file cannot be read".to_owned()
+            MemberFault::Unreadable
         }
     }
 }
 
-/// Why an open or a read of a member failed, in words for the user.
-fn why_api(error: &ApiError) -> String {
+/// Why an open or a read of a member failed.
+fn why_api(error: &ApiError) -> MemberFault {
     if let ApiError::Store(store) = error {
         why_store(store)
     } else if matches!(error, ApiError::SignInRequired) {
-        "it uses security control, and a group company cannot sign in to it".to_owned()
+        MemberFault::SecurityControl
     } else if let ApiError::AccessDenied(text) = error {
-        text.clone()
+        MemberFault::Other(text.clone())
     } else {
-        error.to_string()
+        MemberFault::Other(error.to_string())
+    }
+}
+
+/// A refusal that names `member` for a reason `fault`.
+fn member_fault(member: &GroupMember, fault: MemberFault) -> GroupRefusal {
+    GroupRefusal::Member {
+        member: member.name.clone(),
+        fault,
     }
 }
 
 /// One member's own report for `params`, from its books opened for reading only, or the refusal
 /// naming it.
-fn member_report(member: &GroupMember, params: &ReportParams) -> Result<Report, Unsupported> {
-    let api = Api::open_read_only(&member.path)
-        .map_err(|error| refused(&member.name, &why_api(&error)))?;
+fn member_report(member: &GroupMember, params: &ReportParams) -> Result<Report, GroupRefusal> {
+    let api =
+        Api::open_read_only(&member.path).map_err(|error| member_fault(member, why_api(&error)))?;
     check_books(&api, member, params)?;
     match api.report(params) {
         Ok(Outcome::Value(report)) => Ok(report),
-        Ok(Outcome::Unsupported(u)) => Err(Unsupported {
-            what: format!("{} ({})", u.what, member.name),
-            reason: format!("{}: {}", member.name, u.reason),
+        Ok(Outcome::Unsupported(u)) => Err(GroupRefusal::MemberRefused {
+            member: member.name.clone(),
+            what: u.what,
+            reason: u.reason,
         }),
-        Err(error) => Err(refused(&member.name, &why_api(&error))),
+        Err(error) => Err(member_fault(member, why_api(&error))),
     }
 }
 
 /// The checks that the member's books can give the report asked.
-fn check_books(api: &Api, member: &GroupMember, params: &ReportParams) -> Result<(), Unsupported> {
+fn check_books(api: &Api, member: &GroupMember, params: &ReportParams) -> Result<(), GroupRefusal> {
     let books = match api.cached_books() {
         Ok(Outcome::Value(books)) => books,
         Ok(Outcome::Unsupported(u)) => {
-            return Err(Unsupported {
-                what: format!("{} ({})", u.what, member.name),
-                reason: format!("{}: {}", member.name, u.reason),
+            return Err(GroupRefusal::MemberRefused {
+                member: member.name.clone(),
+                what: u.what,
+                reason: u.reason,
             });
         }
-        Err(error) => return Err(refused(&member.name, &why_api(&error))),
+        Err(error) => return Err(member_fault(member, why_api(&error))),
     };
     let day = if matches!(params.kind, ReportKind::ProfitAndLoss) {
         params.period.from()
@@ -362,20 +614,17 @@ fn check_books(api: &Api, member: &GroupMember, params: &ReportParams) -> Result
         params.as_of
     };
     if day < books.company.books_begin {
-        return Err(refused(
-            &member.name,
-            &format!(
-                "its books begin on {}, after {day}. Choose dates from then.",
-                books.company.books_begin
-            ),
-        ));
+        return Err(GroupRefusal::BooksBegin {
+            member: member.name.clone(),
+            begins: books.company.books_begin,
+            day,
+        });
     }
     match predefined_ledgers_upgrade(books) {
-        Ok(Outcome::Value(plan)) if !plan.events.is_empty() => Err(refused(
-            &member.name,
-            "it was made by an older version and needs to be opened on its own once to bring it up to date",
-        )),
+        Ok(Outcome::Value(plan)) if !plan.events.is_empty() => Err(GroupRefusal::NeedsUpgrade {
+            member: member.name.clone(),
+        }),
         Ok(Outcome::Value(_) | Outcome::Unsupported(_)) => Ok(()),
-        Err(error) => Err(refused(&member.name, &error.to_string())),
+        Err(error) => Err(member_fault(member, MemberFault::Other(error.to_string()))),
     }
 }
