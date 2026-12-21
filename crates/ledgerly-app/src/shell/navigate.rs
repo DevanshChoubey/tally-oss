@@ -441,6 +441,8 @@ pub const PAYROLL_ATTENDANCE_KEY: &str = "payroll-create-attendance";
 pub const CHEQUES_KEY: &str = "cheque-books";
 /// The palette key of the currencies screen (S26).
 pub const CURRENCIES_KEY: &str = "currencies";
+/// The palette key of the MSME suppliers screen (s110).
+pub const MSME_SUPPLIERS_KEY: &str = "msme-suppliers";
 /// The palette key of the import screen.
 pub const IMPORT_KEY: &str = "import-tally";
 /// The palette key of the import screen scrolled to the import from an XML file (Alt+O).
@@ -552,7 +554,8 @@ fn report_icon(key: &str) -> Icon {
         | PAYROLL_GROUP_KEY
         | PAYROLL_TYPE_KEY
         | PAYROLL_UNIT_KEY
-        | PAYROLL_ATTENDANCE_KEY => Icon::Users,
+        | PAYROLL_ATTENDANCE_KEY
+        | MSME_SUPPLIERS_KEY => Icon::Users,
         REVIEW_KEY => Icon::Inbox,
         KEYS_KEY => Icon::Kbd,
         AI_SETTINGS_KEY => Icon::Shield,
@@ -595,6 +598,7 @@ pub fn screen_entries(books: Option<&Books>) -> Vec<PaletteEntry> {
         screen(PAYROLL_ATTENDANCE_KEY, "Create attendance voucher"),
         screen(CHEQUES_KEY, "Cheque books"),
         screen(CURRENCIES_KEY, "Currencies"),
+        screen(MSME_SUPPLIERS_KEY, "MSME suppliers"),
         screen(SALES_PENDING_KEY, "Sales bills pending"),
         screen(PURCHASE_PENDING_KEY, "Purchase bills pending"),
         screen(SALES_ORDERS_KEY, "Sales order outstandings"),
@@ -1127,6 +1131,13 @@ fn stock_screen(key: &str, ctx: &AppCtx) -> Result<Box<dyn Screen>, NavError> {
     }
 }
 
+fn msme_suppliers_screen(ctx: &AppCtx) -> Result<Box<dyn Screen>, NavError> {
+    company_open(ctx, "MSME suppliers")?;
+    Ok(Box::new(
+        crate::screens::msme_suppliers::MsmeSuppliersScreen::new(),
+    ))
+}
+
 /// The screen a non-report key names, or `None` when `key` is not one of them.
 pub fn screen_for_key(key: &str, ctx: &AppCtx) -> Option<Result<Box<dyn Screen>, NavError>> {
     let built: Result<Box<dyn Screen>, NavError> = match key {
@@ -1162,6 +1173,7 @@ pub fn screen_for_key(key: &str, ctx: &AppCtx) -> Option<Result<Box<dyn Screen>,
             .map(|()| Box::new(crate::screens::cheques::ChequesScreen::new()) as Box<dyn Screen>),
         BUDGETS_KEY => company_open(ctx, "Budgets")
             .map(|()| Box::new(crate::screens::budgets::BudgetsScreen::new()) as Box<dyn Screen>),
+        MSME_SUPPLIERS_KEY => msme_suppliers_screen(ctx),
         CURRENCIES_KEY => company_open(ctx, "Currencies").map(|()| {
             Box::new(crate::screens::currencies::CurrenciesScreen::new()) as Box<dyn Screen>
         }),

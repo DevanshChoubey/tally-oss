@@ -86,9 +86,7 @@ impl ItemInvoiceScreen {
         }
         let mut order = head;
         order.extend(self.bill_fields());
-        if self.more_open && self.draft.takes_acceptance() {
-            order.push(Field::Accepted);
-        }
+        order.extend(self.accepted_field());
         match self.draft.mode {
             InvoiceMode::Item => {
                 let discount = self.discount_columns();
@@ -308,6 +306,11 @@ impl ItemInvoiceScreen {
             }
             Err(e) => self.refuse(e.to_string()),
         }
+    }
+
+    /// The day of acceptance, when More details shows it.
+    fn accepted_field(&self) -> Option<Field> {
+        (self.more_open && self.draft.takes_acceptance()).then_some(Field::Accepted)
     }
 
     /// Enter on the day of acceptance: empty goes on, typed text must be a date, written out in

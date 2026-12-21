@@ -220,6 +220,7 @@ fn alt_c_on_an_item_field_opens_the_stock_item_form() {
             | Field::Reference
             | Field::ReferenceDate
             | Field::SupplyDate
+            | Field::Accepted
             | Field::Item(_)
             | Field::Qty(_)
             | Field::Rate(_)

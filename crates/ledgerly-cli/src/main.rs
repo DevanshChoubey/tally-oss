@@ -20,6 +20,7 @@ mod cmp08;
 mod cost_centres;
 mod edoc;
 mod forex;
+mod msme;
 mod paid_from;
 mod payroll;
 mod rcm;
@@ -244,6 +245,14 @@ enum Cmd {
         /// What to do.
         #[command(subcommand)]
         what: budgets::BudgetCmd,
+    },
+    /// Micro and small suppliers (MSMED Act, 2006): each supplier's dated class, Udyam number, trade
+    /// and agreed days, and the day a bill was accepted, read by `export analysis msme-dues` and
+    /// `export analysis msme-year-end`.
+    Msme {
+        /// What to do.
+        #[command(subcommand)]
+        what: msme::MsmeCmd,
     },
     /// Print the cheque a saved payment pays, as a PDF the size of the cheque, on the bank
     /// account's stored layout or on `--layout`.
@@ -600,6 +609,10 @@ fn run(cmd: &Cmd) -> anyhow::Result<ExitCode> {
         Cmd::Budget { what } => {
             let _span = tracing::info_span!("command", name = "budget").entered();
             budgets::run(what)
+        }
+        Cmd::Msme { what } => {
+            let _span = tracing::info_span!("command", name = "msme").entered();
+            msme::run(what)
         }
         Cmd::Voucher { what } => {
             let _span = tracing::info_span!("command", name = "voucher").entered();
