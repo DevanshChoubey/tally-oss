@@ -26,7 +26,7 @@ use ledgerly_api::tds::rules::{
     TcsStatus, TdsNature,
 };
 use ledgerly_api::tds::statement::{ChallanSplit, StatementOptions};
-use ledgerly_api::tds::voucher::{stored_tcs_working, stored_tds_working};
+use ledgerly_api::tds::voucher::{stored_tcs_working, stored_tds_workings};
 use ledgerly_api::{Api, Books, Command};
 use ledgerly_core::{
     Clock, Date, Decimal, FinancialYear, LedgerId, Outcome, Paise, Rate, StateCode, VoucherId,
@@ -1692,6 +1692,42 @@ fn print_tcs_role(name: &str, role: TcsLedgerRole) {
     }
 }
 
+/// One TDS working; a voucher of several natures of payment prints one after another.
+fn print_tds_working(w: &ledgerly_api::tds::rules::TdsWorking) {
+    println!("act\t{}", w.regime.label());
+    println!("nature\t{}", w.nature.code());
+    println!("section\t{}", w.section);
+    println!("citation\t{}", w.citation);
+    println!("deductee\t{}", w.deductee.code());
+    println!("rate\t{}", percent(w.rate));
+    println!("rate basis\t{}", basis(w.rate_basis, TaxKind::Tds));
+    println!("certificate\t{}", w.certificate.as_deref().unwrap_or("-"));
+    println!("base\t{}", rupees(w.base));
+    println!("year total\t{}", rupees(w.year_total));
+    println!("tax on bill\t{}", rupees(w.tax_on_bill));
+    for c in &w.catch_up {
+        println!(
+            "catch-up\t{}\t{}\t{}\t{}",
+            c.id,
+            c.date,
+            rupees(c.amount),
+            rupees(c.tax)
+        );
+    }
+    if let Some(nr) = &w.non_resident {
+        println!("income-tax\t{}", rupees(nr.income_tax));
+        println!("surcharge\t{}", rupees(nr.surcharge));
+        println!("cess\t{}", rupees(nr.cess));
+    }
+    println!("tax\t{}", rupees(w.total_tax));
+    let status = match w.status {
+        DeductionStatus::Deducted => "deducted",
+        DeductionStatus::BelowThreshold => "below threshold",
+        DeductionStatus::NotRequired => "not required",
+    };
+    println!("status\t{status}");
+}
+
 fn working(a: &WorkingArgs) -> anyhow::Result<ExitCode> {
     let api = open_company(&a.file)?;
     let books = take!(books(&api)?);
@@ -1702,43 +1738,10 @@ fn working(a: &WorkingArgs) -> anyhow::Result<ExitCode> {
         ));
     };
     match a.tax {
-        TaxFlag::Tds => match stored_tds_working(v) {
+        TaxFlag::Tds => match stored_tds_workings(v) {
             None => println!("no TDS working is stored on voucher {}", a.voucher),
             Some(Err(text)) => return Ok(refuse("TDS working", &text)),
-            Some(Ok(w)) => {
-                println!("act\t{}", w.regime.label());
-                println!("nature\t{}", w.nature.code());
-                println!("section\t{}", w.section);
-                println!("citation\t{}", w.citation);
-                println!("deductee\t{}", w.deductee.code());
-                println!("rate\t{}", percent(w.rate));
-                println!("rate basis\t{}", basis(w.rate_basis, TaxKind::Tds));
-                println!("certificate\t{}", w.certificate.as_deref().unwrap_or("-"));
-                println!("base\t{}", rupees(w.base));
-                println!("year total\t{}", rupees(w.year_total));
-                println!("tax on bill\t{}", rupees(w.tax_on_bill));
-                for c in &w.catch_up {
-                    println!(
-                        "catch-up\t{}\t{}\t{}\t{}",
-                        c.id,
-                        c.date,
-                        rupees(c.amount),
-                        rupees(c.tax)
-                    );
-                }
-                if let Some(nr) = &w.non_resident {
-                    println!("income-tax\t{}", rupees(nr.income_tax));
-                    println!("surcharge\t{}", rupees(nr.surcharge));
-                    println!("cess\t{}", rupees(nr.cess));
-                }
-                println!("tax\t{}", rupees(w.total_tax));
-                let status = match w.status {
-                    DeductionStatus::Deducted => "deducted",
-                    DeductionStatus::BelowThreshold => "below threshold",
-                    DeductionStatus::NotRequired => "not required",
-                };
-                println!("status\t{status}");
-            }
+            Some(Ok(all)) => all.iter().for_each(print_tds_working),
         },
         TaxFlag::Tcs => match stored_tcs_working(v) {
             None => println!("no TCS working is stored on voucher {}", a.voucher),

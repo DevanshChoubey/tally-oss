@@ -8,8 +8,10 @@
 //! module only reads the voucher's shape and the earlier vouchers.
 //!
 //! Supported shape (anything else is `Unsupported`):
-//! * TDS: one credit line on a deductee ledger, debit lines on expense ledgers of one nature of
-//!   payment. The base is those expense lines (before GST, the product's "assessable value").
+//! * TDS: one credit line on a deductee ledger, debit lines on expense ledgers of one or more
+//!   natures of payment. The base of each nature is its expense lines (before GST, the product's
+//!   "assessable value"). A purchase entered as an item invoice is worked on its purchase ledger
+//!   lines (the `several` module).
 //! * TCS: one debit line on a buyer ledger; credit lines on goods ledgers of one nature and on
 //!   tax ledgers only. The base is the buyer's debit before TCS, the amount payable by the buyer
 //!   (1961 s.206C(1); 2025 s.394(1)).
@@ -30,17 +32,21 @@ use ledgerly_tds::{
     DeducteeType, DeductionStatus, EarlierCredit, LowerCertificate, NonResidentAnswers,
     NonResidentInput, RateBasis, ReceiptTcsInput, TcsAbroadInput, TcsInput, TcsNature, TcsStatus,
     TcsWorking, TdsInput, TdsNature, TdsWorking, collect_tcs, collect_tcs_abroad,
-    collect_tcs_on_receipt, deduct_non_resident, deduct_tds,
+    collect_tcs_on_receipt, deduct_non_resident,
 };
 
 mod advance;
 mod alter;
 mod cover;
+mod several;
 
 pub use advance::{ADVANCE_TDS_KEY, AdvanceTds, stored_advance_tds};
 use advance::{advance_amount, shape_of};
 pub(crate) use cover::advance_in_use_guard;
-use cover::{credit_book, settle, shift_credit};
+use cover::{credit_book, shift_credit};
+pub(crate) use several::readable_workings;
+pub use several::stored_tds_workings;
+use several::{Part, caught_up, deducted_on, duty_lines, work_parts, workings_text};
 
 use super::TaxKind;
 use super::masters::{GoodsCertificate, ReceiptCollection, TcsLedgerRole, TdsLedgerRole};
@@ -57,7 +63,8 @@ const NON_RESIDENT_CITATION: &str = "Income-tax Act 1961 s.195 / 2025 s.393(2) T
 /// `Voucher::extra` key of the stored TCS working (JSON of [`TcsWorking`]).
 pub const TCS_WORKING_KEY: &str = "tcs.working";
 
-/// The TDS working stored with a voucher, if any; `Err` holds the text that could not be read.
+/// The one TDS working stored with a voucher, if any; `Err` holds the text that could not be read
+/// as one, which a voucher of several natures always gives: [`stored_tds_workings`] reads both.
 pub fn stored_tds_working(voucher: &Voucher) -> Option<Result<TdsWorking, String>> {
     voucher
         .rare
@@ -269,27 +276,44 @@ fn foreign_raised_line_moved(
 }
 
 /// TDS facts read off a voucher.
+#[derive(Clone)]
 struct TdsShape {
     party_index: usize,
     party: LedgerId,
+    /// The nature being worked, and its sum: the first of `parts`, or the one [`Self::each`] gives.
     nature: TdsNature,
     base: Paise,
+    /// Every nature on the voucher with its sum, in the order of the natures.
+    parts: Vec<(TdsNature, Paise)>,
     /// On an advance payment, the cash or bank line (its index and ledger) the tax is taken off.
     bank: Option<(usize, LedgerId)>,
+}
+
+impl TdsShape {
+    /// The shape once for each nature on the voucher, with that nature and its sum.
+    fn each(&self) -> Vec<TdsShape> {
+        self.parts
+            .iter()
+            .map(|(nature, base)| TdsShape {
+                nature: *nature,
+                base: *base,
+                ..self.clone()
+            })
+            .collect()
+    }
 }
 
 fn tds_shape(
     v: &Voucher,
     roles: &BTreeMap<LedgerId, TdsLedgerRole>,
 ) -> Result<Outcome<Option<TdsShape>>, ApiError> {
-    let mut natures = BTreeSet::new();
-    let mut base = Paise::ZERO;
+    let mut natures: BTreeMap<TdsNature, Paise> = BTreeMap::new();
     let mut parties = Vec::new();
     for (i, line) in v.ledger_lines.iter().enumerate() {
         match roles.get(&line.ledger) {
             Some(TdsLedgerRole::Expense { nature }) => {
-                natures.insert(*nature);
-                base = base
+                let base = natures.entry(*nature).or_insert(Paise::ZERO);
+                *base = base
                     .checked_add(signed(line)?)
                     .map_err(ledgerly_tds::TdsError::from)?;
             }
@@ -297,16 +321,11 @@ fn tds_shape(
             Some(TdsLedgerRole::Duty { .. }) | None => {}
         }
     }
-    let Some(&nature) = natures.first() else {
+    let parts: Vec<(TdsNature, Paise)> = natures.into_iter().collect();
+    let Some(&(nature, base)) = parts.first() else {
         return Ok(Outcome::Value(None));
     };
-    if natures.len() > 1 {
-        return unsupported(
-            "TDS on several natures of payment in one voucher",
-            "Enter one voucher for each nature of payment.",
-        );
-    }
-    if base.is_zero() || base.is_negative() {
+    if parts.iter().any(|(_, b)| b.is_zero() || b.is_negative()) {
         return unsupported(
             "TDS on a credit to a nature-of-payment ledger",
             "A return or reversal of an expense is not handled; adjust the deduction by hand.",
@@ -333,6 +352,7 @@ fn tds_shape(
         party: line.ledger,
         nature,
         base,
+        parts,
         bank: None,
     })))
 }
@@ -347,16 +367,12 @@ fn earlier_credits(
     let year = FinancialYear::containing(current.date)
         .and_then(FinancialYear::period)
         .map_err(ledgerly_tds::TdsError::from)?;
-    let mut caught_up: BTreeSet<String> = BTreeSet::new();
-    for v in books
-        .vouchers
-        .values()
-        .filter(|v| counts(v) && v.id != current.id)
-    {
-        if let Some(Ok(w)) = stored_tds_working(v) {
-            caught_up.extend(w.catch_up.into_iter().map(|c| c.id));
-        }
-    }
+    let caught_up = caught_up(
+        books
+            .vouchers
+            .values()
+            .filter(|v| counts(v) && v.id != current.id),
+    );
     let mut out = Vec::new();
     for v in books.vouchers.values() {
         if !counts(v) || v.id == current.id || !year.contains(v.date) || v.date > current.date {
@@ -365,11 +381,6 @@ fn earlier_credits(
         if !v.ledger_lines.iter().any(|l| l.ledger == party) {
             continue;
         }
-        let has_duty_line = v
-            .ledger_lines
-            .iter()
-            .any(|l| matches!(roles.get(&l.ledger), Some(TdsLedgerRole::Duty { .. })));
-        let stored = stored_tds_working(v).and_then(Result::ok);
         let mut by_nature: BTreeMap<TdsNature, Paise> = BTreeMap::new();
         for line in &v.ledger_lines {
             if let Some(TdsLedgerRole::Expense { nature }) = roles.get(&line.ledger) {
@@ -386,15 +397,13 @@ fn earlier_credits(
                 .map_err(ledgerly_tds::TdsError::from)?;
         }
         let id = voucher_ref(v.id);
+        let several = by_nature.len() > 1;
         for (nature, amount) in by_nature {
             if amount.is_negative() || amount.is_zero() {
                 continue;
             }
-            let deducted = has_duty_line
-                || caught_up.contains(&id)
-                || stored.as_ref().is_some_and(|w| {
-                    w.nature == nature && matches!(w.status, DeductionStatus::Deducted)
-                });
+            let deducted =
+                caught_up.contains(&(id.clone(), nature)) || deducted_on(v, roles, nature, several);
             out.push(EarlierCredit {
                 id: id.clone(),
                 date: v.date,
@@ -497,7 +506,7 @@ fn non_resident_working(
     shape: &TdsShape,
     year: FinancialYear,
     facts: NonResidentFacts,
-) -> Result<Outcome<Option<TdsWorking>>, ApiError> {
+) -> Result<Outcome<Vec<TdsWorking>>, ApiError> {
     let period = year.period().map_err(ledgerly_tds::TdsError::from)?;
     let year_so_far = earlier_credits(books, roles, voucher, shape.party)?
         .iter()
@@ -517,7 +526,7 @@ fn non_resident_working(
         non_filer: facts.non_filer,
     };
     Ok(deduct_non_resident(&input)?.map(|w| {
-        Some(TdsWorking {
+        vec![TdsWorking {
             regime: w.regime,
             nature: shape.nature,
             section: w.provision.clone(),
@@ -541,7 +550,8 @@ fn non_resident_working(
             non_resident: Some(w),
             advance_cover: Vec::new(),
             open_advances: Vec::new(),
-        })
+            duty_ledger: None,
+        }]
     }))
 }
 
@@ -584,11 +594,32 @@ fn books_or<T>(api: &Api) -> Result<Result<Books, Outcome<T>>, ApiError> {
 
 impl Api {
     /// The TDS working for `voucher` as it stands, or `None` when no line is on a
-    /// nature-of-payment ledger. Lines already on TDS duty ledgers are ignored.
+    /// nature-of-payment ledger. Lines already on TDS duty ledgers are ignored. `Unsupported`
+    /// for a voucher of several natures: [`Api::tds_workings`] gives one working for each.
     ///
     /// # Errors
     /// [`ApiError::Store`], [`ApiError::BadSetting`] or [`ApiError::Tds`].
     pub fn tds_working(&self, voucher: &Voucher) -> Result<Outcome<Option<TdsWorking>>, ApiError> {
+        let mut workings = match self.tds_workings(voucher)? {
+            Outcome::Value(w) => w,
+            Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
+        };
+        if workings.len() > 1 {
+            return unsupported(
+                "One TDS working for several natures of payment",
+                "The voucher has a working for each nature of payment.",
+            );
+        }
+        Ok(Outcome::Value(workings.pop()))
+    }
+
+    /// The TDS workings for `voucher` as it stands, one for each nature of payment on it, in the
+    /// order of the natures; empty when no line is on a nature-of-payment ledger. Lines already on
+    /// TDS duty ledgers are ignored.
+    ///
+    /// # Errors
+    /// [`ApiError::Store`], [`ApiError::BadSetting`] or [`ApiError::Tds`].
+    pub fn tds_workings(&self, voucher: &Voucher) -> Result<Outcome<Vec<TdsWorking>>, ApiError> {
         let roles = self.tds_ledger_roles()?;
         let books = match books_or(self)? {
             Ok(b) => b,
@@ -596,13 +627,16 @@ impl Api {
         };
         let shape = match shape_of(self, voucher, &roles)? {
             Outcome::Value(Some(s)) => s,
-            Outcome::Value(None) => return Ok(Outcome::Value(None)),
+            Outcome::Value(None) => return Ok(Outcome::Value(Vec::new())),
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
         };
-        let mut book = match credit_book(&books, &roles, voucher, &shape)? {
-            Outcome::Value(b) => b,
-            Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
-        };
+        let mut natures = Vec::new();
+        for one in shape.each() {
+            match credit_book(&books, &roles, voucher, &one)? {
+                Outcome::Value(book) => natures.push((one, book)),
+                Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
+            }
+        }
         let Some(deductor) = self.deductor_details(TaxKind::Tds)? else {
             return unsupported(
                 "TDS not enabled",
@@ -622,61 +656,72 @@ impl Api {
         let pan_furnished = party_has_pan(&books, shape.party);
         // The buyer answer is kept per financial year, by its first calendar year.
         let year = FinancialYear::containing(voucher.date).map_err(ledgerly_tds::TdsError::from)?;
+        let non_filer = non_filer_years.get(&year.start.year()).copied();
         let in_foreign_currency = !voucher.rare.forex.is_empty();
         match residence(&books, shape.party) {
             Residence::India if in_foreign_currency => return foreign_currency_refusal(false),
             Residence::India => {}
             Residence::Outside if in_foreign_currency => return foreign_currency_refusal(true),
+            Residence::Outside if shape.parts.len() > 1 => {
+                return unsupported(
+                    "TDS on several natures of payment to a party outside India",
+                    "The party's details give one kind of income for all its sums, and these \
+                     lines are of several. Enter one voucher for each.",
+                );
+            }
             Residence::Outside => {
                 let facts = NonResidentFacts {
                     deductee: *deductee,
                     pan_furnished,
                     answers: *non_resident,
-                    non_filer: non_filer_years.get(&year.start.year()).copied(),
+                    non_filer,
                 };
                 return non_resident_working(&books, &roles, voucher, &shape, year, facts);
             }
             Residence::Unlisted(name) => return unlisted_country(&name),
         }
-        let certificate = certificates
-            .iter()
-            .find(|c| c.nature == shape.nature && c.certificate.covers(voucher.date))
-            .map(|c| c.certificate.clone());
-        // The age matters only for interest paid by a bank; elsewhere an unsettled age is not
-        // asked.
-        let senior_citizen = match age.senior_citizen(voucher.date)? {
-            Outcome::Value(senior) => senior,
-            Outcome::Unsupported(u) => {
-                if deductor.bank && shape.nature == TdsNature::Interest {
-                    return Ok(Outcome::Unsupported(u));
+        let mut parts = Vec::new();
+        for (one, mut book) in natures {
+            let certificate = certificates
+                .iter()
+                .find(|c| c.nature == one.nature && c.certificate.covers(voucher.date))
+                .map(|c| c.certificate.clone());
+            // The age matters only for interest paid by a bank; elsewhere an unsettled age is not
+            // asked.
+            let senior_citizen = match age.senior_citizen(voucher.date)? {
+                Outcome::Value(senior) => senior,
+                Outcome::Unsupported(u) => {
+                    if deductor.bank && one.nature == TdsNature::Interest {
+                        return Ok(Outcome::Unsupported(u));
+                    }
+                    None
                 }
-                None
-            }
-        };
-        let input = TdsInput {
-            date: voucher.date,
-            nature: shape.nature,
-            deductor: deductor.status,
-            deductee: *deductee,
-            pan_furnished,
-            certificate,
-            amount: shape.base,
-            earlier: std::mem::take(&mut book.earlier),
-            buyer: deductor.buyer_years.get(&year.start.year()).copied(),
-            bank_payer: deductor.bank,
-            senior_citizen,
-            non_filer: non_filer_years.get(&year.start.year()).copied(),
-        };
-        match deduct_tds(&input)? {
-            Outcome::Value(w) => Ok(settle(voucher, &input, w, book)?.map(Some)),
-            Outcome::Unsupported(u) => Ok(Outcome::Unsupported(u)),
+            };
+            parts.push(Part {
+                input: TdsInput {
+                    date: voucher.date,
+                    nature: one.nature,
+                    deductor: deductor.status,
+                    deductee: *deductee,
+                    pan_furnished,
+                    certificate,
+                    amount: one.base,
+                    earlier: std::mem::take(&mut book.earlier),
+                    buyer: deductor.buyer_years.get(&year.start.year()).copied(),
+                    bank_payer: deductor.bank,
+                    senior_citizen,
+                    non_filer,
+                },
+                book,
+            });
         }
+        work_parts(voucher, parts)
     }
 
-    /// `voucher` with its TDS applied: earlier TDS lines are taken out, the tax is credited to
-    /// the TDS duty ledger for the nature, the party's credit falls by the tax, and the working
-    /// is stored under [`TDS_WORKING_KEY`]. A voucher with no nature-of-payment line comes back
-    /// unchanged.
+    /// `voucher` with its TDS applied: earlier TDS lines are taken out, the tax of each nature of
+    /// payment is credited to the TDS duty ledger for it, the party's credit falls by the tax, and
+    /// the workings are stored under [`TDS_WORKING_KEY`]. A voucher with no nature-of-payment line
+    /// comes back unchanged.
     ///
     /// # Errors
     /// As [`Api::tds_working`].
@@ -716,52 +761,41 @@ impl Api {
         {
             return Ok(refused);
         }
-        let working = match self.tds_working(&voucher)? {
-            Outcome::Value(Some(w)) => w,
-            Outcome::Value(None) => return Ok(Outcome::Value(voucher)),
+        let mut workings = match self.tds_workings(&voucher)? {
+            Outcome::Value(w) => w,
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
         };
-        if working.total_tax.is_zero() {
-            voucher
-                .rare
-                .extra
-                .insert(TDS_WORKING_KEY.to_owned(), json(&working)?);
+        if workings.is_empty() {
             return Ok(Outcome::Value(voucher));
         }
-        let Some(duty) = duty_ledger(&roles, shape.nature) else {
-            return unsupported(
-                "No TDS duty ledger",
-                format!(
-                    "Create a ledger with type of duty TDS for {} (or for any nature).",
-                    shape.nature.label()
-                ),
-            );
+        let lines = match duty_lines(&roles, &mut workings)? {
+            Ok(lines) => lines,
+            Err(u) => return Ok(Outcome::Unsupported(u)),
         };
-        let party_index = voucher.ledger_lines.iter().position(|l| l.ledger == raised);
-        let Some(party) = party_index.and_then(|i| voucher.ledger_lines.get_mut(i)) else {
-            return unsupported("TDS without one deductee", "The party line is missing.");
-        };
-        let lowered = working
-            .total_tax
-            .checked_neg()
-            .map_err(ledgerly_tds::TdsError::from)?;
-        if !shift_credit(party, lowered)? {
-            return unsupported(
-                "TDS larger than the party's credit, or a party line with several bills",
-                "Split the bill allocation by hand.",
-            );
+        if !lines.is_empty() {
+            let total = lines
+                .iter()
+                .try_fold(Paise::ZERO, |t, l| t.checked_add(l.amount.amount))
+                .map_err(ledgerly_tds::TdsError::from)?;
+            let party_index = voucher.ledger_lines.iter().position(|l| l.ledger == raised);
+            let Some(party) = party_index.and_then(|i| voucher.ledger_lines.get_mut(i)) else {
+                return unsupported("TDS without one deductee", "The party line is missing.");
+            };
+            let lowered = total.checked_neg().map_err(ledgerly_tds::TdsError::from)?;
+            if !shift_credit(party, lowered)? {
+                return unsupported(
+                    "TDS larger than the party's credit, or a party line with several bills",
+                    "Split the bill allocation by hand.",
+                );
+            }
         }
-        voucher.push_ledger_line(LedgerLine {
-            ledger: duty,
-            amount: SignedAmount::cr(working.total_tax),
-            bills: Vec::new().into(),
-            cost: Vec::new().into(),
-            rare: ledgerly_model::LineRare::new(),
-        });
+        for line in lines {
+            voucher.push_ledger_line(line);
+        }
         voucher
             .rare
             .extra
-            .insert(TDS_WORKING_KEY.to_owned(), json(&working)?);
+            .insert(TDS_WORKING_KEY.to_owned(), workings_text(&workings)?);
         Ok(Outcome::Value(voucher))
     }
 
@@ -973,21 +1007,18 @@ impl Api {
     /// # Errors
     /// As [`Api::apply_tds`] and [`Api::apply_tcs`].
     pub fn apply_tax_at_source(&self, voucher: Voucher) -> Result<Outcome<Voucher>, ApiError> {
-        let tds = self.tds_ledger_roles()?;
         let tcs = self.tcs_ledger_roles()?;
+        // A purchase with items is worked by `apply_tds`; TCS on items is not built.
         let on_item = voucher
             .inventory_lines
             .iter()
             .filter_map(|l| l.ledger)
-            .any(|l| {
-                matches!(tds.get(&l), Some(TdsLedgerRole::Expense { .. }))
-                    || matches!(tcs.get(&l), Some(TcsLedgerRole::Goods { .. }))
-            });
+            .any(|l| matches!(tcs.get(&l), Some(TcsLedgerRole::Goods { .. })));
         if on_item {
             return unsupported(
                 "TDS or TCS on an item invoice",
-                "The tax is worked out on ledger lines only; enter the bill as a voucher with \
-                 ledger lines.",
+                "TCS is worked out on ledger lines only; enter the sale as a voucher with ledger \
+                 lines.",
             );
         }
         let voucher = match self.apply_tds(voucher)? {

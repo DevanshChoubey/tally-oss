@@ -26,6 +26,7 @@ use ledgerly_model::{BaseVoucherKind, BillRefKind, Books, Voucher};
 use ledgerly_tds::TdsNature;
 use serde::{Deserialize, Serialize};
 
+use super::several::{ItemLines, has_marked_items, item_lines};
 use super::{
     Residence, TdsShape, books_or, foreign_currency_refusal, residence, tds_shape, unsupported,
 };
@@ -307,6 +308,7 @@ pub(super) fn advance_shape(
         party,
         nature: details.nature,
         base,
+        parts: vec![(details.nature, base)],
         bank: Some((bank_index, bank)),
     })))
 }
@@ -318,6 +320,17 @@ pub(super) fn shape_of(
     v: &Voucher,
     roles: &BTreeMap<LedgerId, TdsLedgerRole>,
 ) -> Result<Outcome<Option<TdsShape>>, ApiError> {
+    if has_marked_items(v, roles) {
+        let books = match books_or::<Option<TdsShape>>(api)? {
+            Ok(b) => b,
+            Err(o) => return Ok(o),
+        };
+        match item_lines(&books, v, roles)? {
+            Outcome::Value(ItemLines::Work) => {}
+            Outcome::Value(ItemLines::NothingCredited) => return Ok(Outcome::Value(None)),
+            Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
+        }
+    }
     match tds_shape(v, roles)? {
         Outcome::Value(Some(shape)) => Ok(Outcome::Value(Some(shape))),
         Outcome::Unsupported(u) => Ok(Outcome::Unsupported(u)),

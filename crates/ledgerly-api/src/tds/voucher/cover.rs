@@ -44,7 +44,8 @@ use ledgerly_tds::{
 };
 
 use super::advance::{ADVANCE_TDS_KEY, advance_amount, stored_advance_tds, voucher_name};
-use super::{TdsShape, counts, earlier_credits, shift_party, stored_tds_working, voucher_ref};
+use super::several::{caught_up, deducted_on};
+use super::{TdsShape, counts, earlier_credits, shift_party, voucher_ref};
 use crate::command::Command;
 use crate::error::ApiError;
 use crate::facade::Api;
@@ -243,29 +244,19 @@ fn taxed_advances(
     advances: &[Advance],
     current: &Voucher,
 ) -> BTreeMap<VoucherId, bool> {
-    let mut caught_up: BTreeSet<String> = BTreeSet::new();
-    for v in books
-        .vouchers
-        .values()
-        .filter(|v| counts(v) && v.id != current.id)
-    {
-        if let Some(Ok(w)) = stored_tds_working(v) {
-            caught_up.extend(w.catch_up.into_iter().map(|c| c.id));
-        }
-    }
+    let caught_up = caught_up(
+        books
+            .vouchers
+            .values()
+            .filter(|v| counts(v) && v.id != current.id),
+    );
     let mut out = BTreeMap::new();
     for a in advances {
         let Some(v) = books.vouchers.get(&a.voucher) else {
             continue;
         };
-        let duty = v
-            .ledger_lines
-            .iter()
-            .any(|l| matches!(roles.get(&l.ledger), Some(TdsLedgerRole::Duty { .. })));
-        let stored = stored_tds_working(v).and_then(Result::ok);
-        let deducted = duty
-            || caught_up.contains(&voucher_ref(a.voucher))
-            || stored.is_some_and(|w| w.status == DeductionStatus::Deducted);
+        let deducted = caught_up.contains(&(voucher_ref(a.voucher), a.nature))
+            || deducted_on(v, roles, a.nature, false);
         out.insert(a.voucher, deducted);
     }
     out
@@ -326,12 +317,28 @@ impl Ctx<'_> {
         })
     }
 
-    /// The current voucher's own uses.
+    /// The current voucher's own uses. On a bill of several natures (round s110) an advance paid
+    /// the part of its own nature, so a use of an advance given for another nature of the bill is
+    /// that part's, not this one's.
     fn mine(&self) -> Vec<&Use> {
         self.uses
             .iter()
-            .filter(|u| u.voucher == self.current.id)
+            .filter(|u| u.voucher == self.current.id && !self.of_another_part(&u.name))
             .collect()
+    }
+
+    /// Whether every advance with reference `name` is for one other nature of this bill.
+    fn of_another_part(&self, name: &str) -> bool {
+        let natures: BTreeSet<TdsNature> = self
+            .advances
+            .iter()
+            .filter(|a| a.name == name)
+            .map(|a| a.nature)
+            .collect();
+        natures.len() == 1
+            && natures.iter().all(|n| {
+                *n != self.shape.nature && self.shape.parts.iter().any(|(part, _)| part == n)
+            })
     }
 
     fn bill(&self) -> String {
@@ -518,7 +525,12 @@ impl Ctx<'_> {
             .iter()
             .filter(|u| u.voucher != self.current.id && u.date <= self.current.date)
         {
-            let Some(rec) = self.advances.iter().find(|a| a.name == u.name) else {
+            // An advance pays the part of its own nature of a bill.
+            let Some(rec) = self
+                .advances
+                .iter()
+                .find(|a| a.name == u.name && a.nature == self.shape.nature)
+            else {
                 continue;
             };
             let prior = !same_year(rec.date, u.date)?;

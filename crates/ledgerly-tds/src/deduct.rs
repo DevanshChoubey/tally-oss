@@ -6,7 +6,8 @@
 //! deducted; those earlier bills appear as their own catch-up lines.
 
 use ledgerly_core::{
-    Date, Decimal, FinancialYear, Outcome, Paise, Rate, RoundingRule, money_ops::percent_of,
+    Date, Decimal, FinancialYear, LedgerId, Outcome, Paise, Rate, RoundingRule,
+    money_ops::percent_of,
 };
 use serde::{Deserialize, Serialize};
 
@@ -196,6 +197,10 @@ pub struct TdsWorking {
     /// stored text.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub open_advances: Vec<OpenAdvance>,
+    /// On a voucher of several natures of payment (round s110), the duty ledger this nature's tax
+    /// was credited to. `None` otherwise, and then left out of the stored text.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub duty_ledger: Option<LedgerId>,
 }
 
 /// s.206AB and s.206CCA were omitted by the Finance Act 2025 from this date.
@@ -385,6 +390,7 @@ pub fn deduct_tds(input: &TdsInput) -> Result<Outcome<TdsWorking>, TdsError> {
             non_resident: None,
             advance_cover: Vec::new(),
             open_advances: Vec::new(),
+            duty_ledger: None,
         })
     };
 

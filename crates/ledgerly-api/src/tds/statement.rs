@@ -220,13 +220,17 @@ impl Api {
             BTreeMap::new()
         };
         for r in &data.deductees {
+            let nature = match r.nature {
+                RowNature::Tds(n) => Some(n),
+                RowNature::Tcs(_) => None,
+            };
             let covering: Vec<(VoucherId, Paise)> = payments
                 .iter()
                 .flat_map(|p| {
                     p.challan
                         .covers
                         .iter()
-                        .filter(|c| c.voucher == r.voucher)
+                        .filter(|c| c.voucher == r.voucher && c.pays(nature))
                         .map(|c| (p.payment, c.amount))
                 })
                 .collect();
