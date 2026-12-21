@@ -8,7 +8,7 @@
 
 use egui::{Event, Key, Modifiers, Rect, Ui};
 use ledgerly_api::payroll::rules::masters::{EmployeeGroupId, EmployeeId};
-use ledgerly_core::Date;
+use ledgerly_core::{Date, LedgerId};
 
 use super::fetch::PayrollData;
 use super::{PayrollScreen, PayrollTab};
@@ -27,6 +27,8 @@ pub enum ListKind {
     Form16,
     /// The month of the pay sheet, pay slip, attendance and statutory tabs.
     Month,
+    /// The payroll ledger the process tab credits.
+    Ledger,
 }
 
 /// An open pick list.
@@ -46,6 +48,7 @@ pub(super) enum Target {
     Group(Option<EmployeeGroupId>),
     Employee(Option<EmployeeId>),
     Month(Date),
+    Ledger(LedgerId),
 }
 
 /// A key the open list acts on.
@@ -82,6 +85,11 @@ fn lines(kind: ListKind, data: &PayrollData, tr: &Tr) -> Vec<(String, Target)> {
                 };
                 (line, Target::Employee(Some(e.id)))
             })
+            .collect(),
+        ListKind::Ledger => data
+            .payroll_ledgers
+            .iter()
+            .map(|(id, name)| (name.clone(), Target::Ledger(*id)))
             .collect(),
         ListKind::Month => data
             .months
@@ -121,6 +129,7 @@ pub(super) fn caption_key(kind: ListKind) -> &'static str {
         ListKind::Group | ListKind::ProcessGroup => "payroll.pick.groups",
         ListKind::Employee | ListKind::Form16 => "payroll.pick.employees",
         ListKind::Month => "payroll.pick.months",
+        ListKind::Ledger => "payroll.pick.ledgers",
     }
 }
 
@@ -187,6 +196,13 @@ impl PayrollScreen {
         }
     }
 
+    /// Alt+L or a click on its box: opens the list of payroll ledgers on the process tab.
+    pub(super) fn open_ledgers(&mut self) {
+        if self.tab == PayrollTab::Process {
+            self.open_list(ListKind::Ledger);
+        }
+    }
+
     fn open_list(&mut self, kind: ListKind) {
         let (Some(data), Some(s)) = (self.data(), self.selection.as_ref()) else {
             return;
@@ -197,6 +213,8 @@ impl PayrollScreen {
             ListKind::Employee => Target::Employee(s.employee),
             ListKind::Form16 => Target::Employee(s.form16),
             ListKind::Month => Target::Month(s.period.0),
+            // With none yet, no line is current: the cursor is on the first.
+            ListKind::Ledger => data.ledger.map_or(Target::Group(None), Target::Ledger),
         };
         let at = lines(kind, data, &self.tr)
             .iter()
@@ -279,9 +297,17 @@ impl PayrollScreen {
                     self.row = 0;
                 }
             }
-            (ListKind::Group | ListKind::ProcessGroup, Target::Employee(_) | Target::Month(_))
-            | (ListKind::Employee | ListKind::Form16, Target::Group(_) | Target::Month(_))
-            | (ListKind::Month, Target::Group(_) | Target::Employee(_)) => {}
+            (ListKind::Ledger, Target::Ledger(l)) => s.process_ledger = Some(l),
+            (
+                ListKind::Group | ListKind::ProcessGroup,
+                Target::Employee(_) | Target::Month(_) | Target::Ledger(_),
+            )
+            | (
+                ListKind::Employee | ListKind::Form16,
+                Target::Group(_) | Target::Month(_) | Target::Ledger(_),
+            )
+            | (ListKind::Month, Target::Group(_) | Target::Employee(_) | Target::Ledger(_))
+            | (ListKind::Ledger, Target::Group(_) | Target::Employee(_) | Target::Month(_)) => {}
         }
     }
 
