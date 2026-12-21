@@ -38,12 +38,13 @@ use std::collections::BTreeMap;
 use ledgerly_core::{
     CostCentreId, Date, DrCr, GroupId, LedgerId, Outcome, Paise, Period, SignedAmount, Unsupported,
 };
-use ledgerly_model::{Books, Scenario};
+use ledgerly_model::{Books, ReservedLedger, Scenario};
 use serde::{Deserialize, Serialize};
 
 use crate::analysis::AnalysisKind;
 use crate::row_filter;
 use crate::scenario::Inclusion;
+use crate::year_start::YearStart;
 use crate::{
     Cell, ColumnHeader, ColumnSpec, DrillKey, Report, ReportError, ReportFilter, ReportKind,
     ReportParams, ReportRow, RowKind,
@@ -174,12 +175,12 @@ pub fn budget_variance(
         ));
     }
     row_filter::known(books, &params.filter)?;
-    let closing = match balances(books, &params.scenario, None, params.as_of)? {
+    let closing = match balances(books, params, None, params.as_of)? {
         Outcome::Value(b) => b,
         Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
     };
     let from = Some(params.period.from());
-    let nett = match balances(books, &params.scenario, from, params.period.to())? {
+    let nett = match balances(books, params, from, params.period.to())? {
         Outcome::Value(b) => b,
         Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
     };
@@ -276,23 +277,33 @@ fn refused_layout(params: &ReportParams) -> Option<Outcome<Report>> {
     None
 }
 
-/// Debit-positive balance of every ledger under `scenario`: the opening plus the counted postings dated up to `to`
-/// when `from` is `None`, or the counted postings dated from `from` to `to` alone.
+/// Debit-positive balance of every ledger under the scenario of `params`: when `from` is `None`, the
+/// balance at the start of the year ([`crate::year_start`]) plus the counted postings since, up to
+/// `to` (the closing balance; [`closing_refusal`] names the ledgers it is not right for), or the
+/// counted postings dated from `from` to `to` alone.
 pub(crate) fn balances(
     books: &Books,
-    scenario: &Scenario,
+    params: &ReportParams,
     from: Option<Date>,
     to: Date,
 ) -> Result<Outcome<BTreeMap<LedgerId, Paise>>, ReportError> {
+    let scenario = &params.scenario;
     crate::scenario::check(books, scenario)?;
+    let year = YearStart::of(books, params)?;
     let mut by_ledger: BTreeMap<LedgerId, Paise> = BTreeMap::new();
     if from.is_none() {
         for (id, ledger) in &books.masters.ledgers {
-            by_ledger.insert(*id, signed(ledger.opening)?);
+            if let Outcome::Value(start) = year.opening(ledger)? {
+                by_ledger.insert(*id, start);
+            }
         }
     }
     for p in &books.postings {
-        if p.date > to || from.is_some_and(|f| p.date < f) {
+        let before = match from {
+            Some(first) => p.date < first,
+            None => year.closed(p.ledger, p.date),
+        };
+        if p.date > to || before {
             continue;
         }
         match crate::scenario::posting(books, p, scenario, to)? {
@@ -309,6 +320,61 @@ pub(crate) fn balances(
         *entry = entry.checked_add(signed(p.amount)?)?;
     }
     Ok(Outcome::Value(by_ledger))
+}
+
+/// Why the closing balance of `target` is not one [`balances`] gives, if it is not: in a year after
+/// the first, a Stock-in-Hand ledger without a value at the year start, or the Profit & Loss A/c,
+/// which carries the earlier years' profit and so needs the stock's value.
+fn closing_refusal(
+    books: &Books,
+    params: &ReportParams,
+    target: &BudgetTarget,
+) -> Result<Option<Unsupported>, ReportError> {
+    let year = YearStart::of(books, params)?;
+    if !year.is_later() {
+        return Ok(None);
+    }
+    for (id, ledger) in &books.masters.ledgers {
+        let measured = match target {
+            BudgetTarget::Group { group, .. } => under_group(books, ledger.group, *group)?,
+            BudgetTarget::Ledger { ledger, .. } => ledger == id,
+            BudgetTarget::CostCentre { .. } => false,
+        };
+        if !measured {
+            continue;
+        }
+        if ledger.reserved == Some(ReservedLedger::ProfitAndLoss) {
+            return Ok(Some(Unsupported {
+                what: "budget variance: the Profit & Loss A/c after the first year".to_owned(),
+                reason: "it carries the profit of the earlier years, which this report does not \
+                         work out; the trial balance shows it"
+                    .to_owned(),
+            }));
+        }
+        if let Outcome::Unsupported(u) = year.opening(ledger)? {
+            return Ok(Some(u));
+        }
+    }
+    Ok(None)
+}
+
+/// The actual of a line on `basis`, [`basis_actual`] checked by [`closing_refusal`].
+fn line_actual(
+    (books, params, budget): (&Books, &ReportParams, &Budget),
+    line: &BudgetLine,
+    basis: BudgetBasis,
+    closing: &BTreeMap<LedgerId, Paise>,
+    nett: &BTreeMap<LedgerId, Paise>,
+    read: impl Fn(&BTreeMap<LedgerId, Paise>) -> Result<Paise, ReportError>,
+) -> Result<Actual, ReportError> {
+    let refused = match basis {
+        BudgetBasis::ClosingBalance => closing_refusal(books, params, &line.target)?,
+        BudgetBasis::NettTransactions => None,
+    };
+    match refused {
+        Some(why) => Ok(Actual::Unsupported(why)),
+        None => basis_actual(params, budget, basis, closing, nett, read),
+    }
 }
 
 /// Debit-positive value of a stored amount, rejecting a negative one.
@@ -331,10 +397,11 @@ fn row(
     closing: &BTreeMap<LedgerId, Paise>,
     nett: &BTreeMap<LedgerId, Paise>,
 ) -> Result<ReportRow, ReportError> {
+    let of = (books, params, budget);
     let (key, label, kind, type_label, actual) = match line.target {
         BudgetTarget::Group { group, basis } => {
             let name = group_name(books, group)?;
-            let actual = basis_actual(params, budget, basis, closing, nett, |b| {
+            let actual = line_actual(of, line, basis, closing, nett, |b| {
                 group_sum(books, group, b)
             })?;
             (
@@ -354,7 +421,7 @@ fn row(
                 .ok_or_else(|| ReportError::NotFound {
                     what: format!("ledger {} of budget {}", ledger.0, budget.name),
                 })?;
-            let actual = basis_actual(params, budget, basis, closing, nett, |b| {
+            let actual = line_actual(of, line, basis, closing, nett, |b| {
                 Ok(b.get(&ledger).copied().unwrap_or(Paise::ZERO))
             })?;
             (

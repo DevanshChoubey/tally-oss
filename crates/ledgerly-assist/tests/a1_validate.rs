@@ -162,6 +162,7 @@ fn party_details() -> PartyDetails {
         price_level: None,
         uin: None,
         ecommerce_operator: None,
+        registration_changes: Vec::new(),
     }
 }
 
@@ -177,6 +178,7 @@ fn karnataka_supplier_details() -> PartyDetails {
         price_level: None,
         uin: None,
         ecommerce_operator: None,
+        registration_changes: Vec::new(),
     }
 }
 
@@ -190,6 +192,7 @@ fn unplaced_party_details() -> PartyDetails {
         price_level: None,
         uin: None,
         ecommerce_operator: None,
+        registration_changes: Vec::new(),
     }
 }
 

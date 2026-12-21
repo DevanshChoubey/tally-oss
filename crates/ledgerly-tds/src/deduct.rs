@@ -34,6 +34,14 @@ impl LowerCertificate {
     pub fn covers(&self, date: Date) -> bool {
         date >= self.from && date <= self.to
     }
+
+    /// Whether `new`, for the same nature, takes this one's place: it has the same number, or
+    /// some day would be covered by both. A certificate of another period is kept, since the
+    /// vouchers of its days are worked with it.
+    #[must_use]
+    pub fn replaced_by(&self, new: &Self) -> bool {
+        self.number == new.number || (new.from <= self.to && self.from <= new.to)
+    }
 }
 
 /// An earlier sum credited or paid to the same deductee in the same year.

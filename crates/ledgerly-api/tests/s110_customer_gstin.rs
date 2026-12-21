@@ -5,7 +5,7 @@
 //! (<https://cbic-gst.gov.in/pdf/CGST-Rules-2017-Part-A-Rules.pdf>, read 2026-12-21) puts the
 //! recipient's GSTIN on the invoice "if registered", and Table 4 lists sales by it, so a GSTIN that
 //! differs from the ledger's is another recipient, or a ledger or a tag that is out of date. The
-//! books hold one registration for a ledger and none by date, so they cannot say which: the figures
+//! ledger's registration on the date of the sale does not have it, and the books cannot say which: the figures
 //! follow the ledger and nothing is refused. The sale is 10,000.00 at 18 per cent.
 
 #![allow(

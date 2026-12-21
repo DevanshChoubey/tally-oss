@@ -77,6 +77,8 @@ pub struct PartyDraft {
     /// blank when the party is not one. Saving it marks the ledger as an operator, and clearing it
     /// takes the mark off.
     pub ecommerce_gstin: String,
+    /// The dated changes of the registration above (round s110).
+    pub changes: Vec<super::party_changes::PartyChangeRow>,
 }
 
 impl Default for PartyDraft {
@@ -92,6 +94,7 @@ impl Default for PartyDraft {
             country: "India".to_owned(),
             price_level: String::new(),
             ecommerce_gstin: String::new(),
+            changes: Vec::new(),
         }
     }
 }
@@ -530,18 +533,7 @@ impl MasterDraft {
             MasterSnapshot::Ledger(l) => {
                 Outcome::Value(MasterDraft::Ledger(Box::new(ledger_draft(l))))
             }
-            MasterSnapshot::Unit(u) => match u.kind {
-                UnitKind::Simple => Outcome::Value(MasterDraft::Unit(UnitDraft {
-                    symbol: u.symbol.clone(),
-                    formal_name: u.formal_name.clone(),
-                    decimals: u.decimals.to_string(),
-                    uqc: u.uqc.clone().unwrap_or_default(),
-                })),
-                UnitKind::Compound { .. } => Outcome::unsupported(
-                    "compound unit form",
-                    "compound units (a box of twelve) are listed but not edited here yet",
-                ),
-            },
+            MasterSnapshot::Unit(u) => unit_draft(u),
             MasterSnapshot::StockGroup(g) => Outcome::Value(MasterDraft::StockGroup(TreeDraft {
                 name: g.name.clone(),
                 parent: g.parent.map(|p| p.0),
@@ -850,6 +842,22 @@ fn stock_item_draft(i: &StockItem) -> StockItemDraft {
     }
 }
 
+/// The form of an existing unit; a compound unit has none.
+fn unit_draft(u: &ledgerly_model::Unit) -> Outcome<MasterDraft> {
+    match u.kind {
+        UnitKind::Simple => Outcome::Value(MasterDraft::Unit(UnitDraft {
+            symbol: u.symbol.clone(),
+            formal_name: u.formal_name.clone(),
+            decimals: u.decimals.to_string(),
+            uqc: u.uqc.clone().unwrap_or_default(),
+        })),
+        UnitKind::Compound { .. } => Outcome::unsupported(
+            "compound unit form",
+            "compound units (a box of twelve) are listed but not edited here yet",
+        ),
+    }
+}
+
 fn ledger_draft(l: &Ledger) -> LedgerDraft {
     LedgerDraft {
         name: l.name.clone(),
@@ -881,6 +889,7 @@ fn ledger_draft(l: &Ledger) -> LedgerDraft {
                 .ecommerce_operator
                 .as_ref()
                 .map_or_default(|g| g.as_str().to_owned()),
+            changes: super::party_changes::rows_of(p),
         }),
         bank: l.bank.as_ref().map(|b| BankDraft {
             account_number: b.account_number.clone(),
@@ -986,7 +995,11 @@ fn build_ledger(
         opening: build_opening(d)?,
         bill_wise,
         cost_centres_applicable: d.cost_centres,
-        party: d.party.as_ref().map(build_party).transpose()?,
+        party: d
+            .party
+            .as_ref()
+            .map(|p| super::party_changes::build(&p.changes, build_party(p)?, books))
+            .transpose()?,
         bank: d.bank.as_ref().map(build_bank).transpose()?,
         tax: d.tax.as_ref().map(build_tax).transpose()?,
         gst: d.gst.as_ref().map(build_gst).transpose()?,
@@ -1165,6 +1178,7 @@ fn build_party(p: &PartyDraft) -> Result<PartyDetails, MasterError> {
             .map(str::to_owned),
         uin,
         ecommerce_operator,
+        registration_changes: Vec::new(),
     })
 }
 

@@ -958,6 +958,10 @@ fn voucher_steps(
             if voucher.rare.ecommerce.is_none() && existing.rare.ecommerce.is_some() {
                 voucher.rare.ecommerce = existing.rare.ecommerce;
             }
+            // Nor is the day a supplier's bill was accepted (round s110): the one saved is kept.
+            if voucher.rare.acceptance_date.is_none() && existing.rare.acceptance_date.is_some() {
+                voucher.rare.acceptance_date = existing.rare.acceptance_date;
+            }
             // Nor is it said that a debit note was raised on a customer (round s105): kept while
             // the voucher is still of the type it was stated on.
             if existing.rare.customer_debit_note && voucher.type_id == existing.type_id {

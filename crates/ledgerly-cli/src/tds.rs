@@ -627,7 +627,8 @@ pub(crate) struct LedgerArgs {
     /// The buyer gave a declaration that the goods are for manufacturing (TCS).
     #[arg(long)]
     manufacturing_declaration: bool,
-    /// Lower-deduction certificate number, for the nature given with `--nature`.
+    /// Lower-deduction certificate number, for the nature given with `--nature`. It takes the
+    /// place of one with the same number or with days in common; others are kept.
     #[arg(long)]
     certificate: Option<String>,
     /// The certificate's rate in per cent.
@@ -1202,11 +1203,23 @@ fn certificate(a: &LedgerArgs) -> anyhow::Result<Option<LowerCertificate>> {
     };
     let rate = Decimal::from_str(rate)
         .map_err(|e| anyhow!("--certificate-rate must be a number ({e})"))?;
+    if rate < Decimal::ZERO || rate > Decimal::ONE_HUNDRED {
+        return Err(anyhow!(
+            "--certificate-rate must be from 0 to 100 per cent, not {rate}"
+        ));
+    }
+    let from = parse_date("--certificate-from", from)?;
+    let to = parse_date("--certificate-to", to)?;
+    if to < from {
+        return Err(anyhow!(
+            "--certificate-to ({to}) is before --certificate-from ({from})"
+        ));
+    }
     Ok(Some(LowerCertificate {
         number: number.clone(),
         rate: Rate(rate),
-        from: parse_date("--certificate-from", from)?,
-        to: parse_date("--certificate-to", to)?,
+        from,
+        to,
     }))
 }
 
@@ -1369,7 +1382,7 @@ fn deductee_role(
     };
     match (cert, nature) {
         (Some(certificate), Some(nature)) => {
-            certificates.retain(|c| c.nature != nature);
+            certificates.retain(|c| c.nature != nature || !c.certificate.replaced_by(&certificate));
             certificates.push(NatureCertificate {
                 nature,
                 certificate,
@@ -1448,6 +1461,19 @@ fn non_filer_answer(
     Ok(non_filer)
 }
 
+/// Adds a buyer's certificate, in place of those it replaces.
+fn add_goods_certificate(
+    all: &mut Vec<GoodsCertificate>,
+    nature: TcsNature,
+    certificate: LowerCertificate,
+) {
+    all.retain(|c| c.nature != nature || !c.certificate.replaced_by(&certificate));
+    all.push(GoodsCertificate {
+        nature,
+        certificate,
+    });
+}
+
 fn tcs_role(
     a: &LedgerArgs,
     current: Option<&TcsLedgerRole>,
@@ -1489,11 +1515,7 @@ fn tcs_role(
                 };
                 match (cert, nature) {
                     (Some(certificate), Some(nature)) => {
-                        certificates.retain(|c| c.nature != nature);
-                        certificates.push(GoodsCertificate {
-                            nature,
-                            certificate,
-                        });
+                        add_goods_certificate(&mut certificates, nature, certificate);
                     }
                     (Some(_), None) => {
                         return Ok(Err(refuse(
@@ -2090,6 +2112,9 @@ fn print_return(r: &ReturnData) {
     }
     for u in &r.uncertain {
         println!("uncertain\t{u}");
+    }
+    for u in &r.untaxed {
+        println!("no-tax\t{}", u.text());
     }
 }
 

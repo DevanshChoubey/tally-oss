@@ -152,6 +152,7 @@ fn api(name: &str, provider: Option<FixedAnswers>) -> Api {
         price_level: None,
         uin: None,
         ecommerce_operator: None,
+        registration_changes: Vec::new(),
     });
     committed(api.execute(Command::CreateLedger(supplier)));
     api.set_ai_tier(AiTier::Local).unwrap();

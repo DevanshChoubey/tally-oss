@@ -35,6 +35,7 @@ use crate::facade::Api;
 use crate::tds::TaxKind;
 use crate::tds::masters::TdsLedgerRole;
 use crate::tds::payment::challan_field_problem;
+use crate::tds::payment::{first_year_end, two_years};
 use crate::tds::statement::HeaderInput;
 
 /// `Voucher::extra` key of a salary tax payment's challan (JSON of [`SalaryChallan`]).
@@ -346,6 +347,9 @@ impl Api {
                 "Salary tax",
                 format!("no salary tax is pending on payroll vouchers from {from} to {to}"),
             ));
+        }
+        if let Some(end) = first_year_end(covered.iter().map(|p| p.date))? {
+            return Ok(two_years("salary tax", end));
         }
         let mut by_ledger: BTreeMap<LedgerId, Paise> = BTreeMap::new();
         let mut total = Paise::ZERO;

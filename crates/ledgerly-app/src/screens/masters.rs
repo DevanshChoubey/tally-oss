@@ -54,6 +54,7 @@ pub(crate) mod form_ui;
 mod item_gst;
 mod list;
 mod look;
+pub mod party_changes;
 pub mod stock;
 pub mod view;
 

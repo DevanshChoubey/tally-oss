@@ -1274,7 +1274,8 @@ fn recipient_of(books: &Books, v: &Voucher) -> Step<Recipient> {
     if let Some(note) = base.and_then(|b| registered_buyer_note(&books.masters, b, v)) {
         return Ok(Err(needs(note)));
     }
-    let Some(details) = &ledger.party else {
+    // The note's or the invoice's own date (CGST Rules 46(d) and 53(1)(f)).
+    let Some(details) = ledger.party_on(v.date) else {
         // Cash or a bank as the party: a cash sale, to a buyer the books do not name.
         if is_money_ledger(&books.masters, ledger) {
             return Ok(Ok(Recipient::Unregistered));

@@ -15,7 +15,7 @@
 //! snapshot of the database (including the WAL), so a backup taken while the company is open is a
 //! complete, self-contained file. The copy is written under a `.partial` name, verified (SQLite's
 //! `integrity_check`, same application id, same newest event sequence number and hash as the
-//! source, and the audit chain of card S3 via [`crate::verify::verify_chain`]) and only then
+//! source, and the check of the whole file, [`crate::check::verify_store`]) and only then
 //! renamed to its final name, so a failed backup never leaves something that looks like a good
 //! one. An existing file is never overwritten. The file name is
 //! `<company file stem>-backup-<UTC time as YYYYMMDDTHHMMSSZ>.ledgerly`, taken from the injected
@@ -60,17 +60,15 @@ use std::fmt::Debug;
 use std::path::{Path, PathBuf};
 
 use ledgerly_core::{Clock, DrCr};
-use ledgerly_model::{Books, MasterSnapshot, Voucher};
-use rusqlite::{Connection, OpenFlags, OptionalExtension};
+use ledgerly_model::{Books, MasterSnapshot, Masters, Voucher};
+use rusqlite::{Connection, OptionalExtension};
 use time::UtcOffset;
 
+use crate::partial::Partial;
 use crate::{SqliteStore, StoreError};
 
 /// Extension of company and backup files.
 const EXTENSION: &str = "ledgerly";
-
-/// Suffix of a backup that is still being written or verified.
-const PARTIAL_SUFFIX: &str = ".partial";
 
 /// Result of [`rebuild_projections_and_compare`].
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -156,10 +154,15 @@ pub struct NotCompared {
 /// (kind `AlreadyExists`); [`StoreError::Sqlite`] when SQLite fails; [`StoreError::Encoding`]
 /// when the copy does not verify (the message names the failed check); [`StoreError::ChainBroken`]
 /// naming the first bad sequence number when the audit chain or a checkpoint of the copy does not
-/// verify. Nothing but possibly a
-/// `.partial` file is left behind on error, and that is removed on a best-effort basis.
+/// verify; [`StoreError::Damaged`] when another check of [`crate::check::verify_store`] fails.
+/// Nothing but possibly a `.partial` file is left behind on error, and that is removed on a
+/// best-effort basis.
+///
+/// First, `.partial` files of this company that a stopped program left in `dir` are removed, when
+/// nothing is writing them and they were left alone for a day by `clock`.
 pub fn backup_to(store: &SqliteStore, dir: &Path, clock: Clock) -> Result<PathBuf, StoreError> {
     std::fs::create_dir_all(dir).map_err(|source| io_error(dir, source))?;
+    clear_leftovers(store, dir, clock);
     let final_path = dir.join(backup_file_name(store.path(), clock));
     write_verified(store, &final_path)?;
     Ok(final_path)
@@ -177,7 +180,8 @@ pub fn backup_to(store: &SqliteStore, dir: &Path, clock: Clock) -> Result<PathBu
 /// [`SqliteStore::open`]; [`StoreError::Encoding`] when the backup fails `integrity_check`, or
 /// when the restored file's newest event differs from the backup's (for example because events
 /// were only in the backup's `-wal` file, which is not copied); [`StoreError::Sqlite`] when
-/// `backup` is not a SQLite database at all.
+/// SQLite cannot read the backup. The target gets the backup's contents and not its permissions, so
+/// a read-only backup restores to a company that can be written.
 pub fn restore_from(backup: &Path, target: &Path) -> Result<SqliteStore, StoreError> {
     if !backup.is_file() {
         return Err(io_error(
@@ -219,7 +223,7 @@ pub fn rebuild_projections_and_compare(store: &SqliteStore) -> Result<RebuildRep
     let events_replayed = u64::try_from(events_replayed)
         .map_err(|_| StoreError::Encoding("negative event count".to_owned()))?;
 
-    let rebuilt_masters = rebuilt_masters(&books);
+    let rebuilt_masters = rebuilt_masters(&books.masters);
     let rebuilt_postings = rebuilt_postings(&books);
     let rebuilt = ProjectionCounts {
         masters: rebuilt_masters.len(),
@@ -307,8 +311,8 @@ fn write_and_verify(store: &SqliteStore, partial: &Path) -> Result<(), StoreErro
         ))
     })?;
     // VACUUM INTO reads one consistent snapshot, WAL included, and writes a fresh file.
+    // It takes the empty file the backup started with.
     store.conn.execute("VACUUM INTO ?1", [partial_str])?;
-    check_integrity(partial)?;
     let source_head = chain_head(&store.conn)?;
     let source_app_id = application_id(&store.conn)?;
     let copy = open_read_only(partial)?;
@@ -324,18 +328,14 @@ fn write_and_verify(store: &SqliteStore, partial: &Path) -> Result<(), StoreErro
             "backup verification failed: application id differs from the company file".to_owned(),
         ));
     }
-    // The head comparison above cannot see an altered stored event (its hash column is intact),
-    // so the copy also goes through the audit-chain verifier of card S3.
-    let verifier = SqliteStore {
+    // The head comparison above cannot see an altered stored event (its hash column is intact)
+    // nor anything beside the log, so the copy also goes through the check of the whole file.
+    crate::check::check_copy(&SqliteStore {
         conn: copy,
         path: partial.to_path_buf(),
+        keeps_checkpoints: false,
         vault: None,
-    };
-    let report = crate::verify::verify_chain(&verifier)?;
-    if let Some(seq) = report.first_broken_seq() {
-        return Err(StoreError::ChainBroken(seq));
-    }
-    Ok(())
+    })
 }
 
 /// Runs SQLite's `integrity_check` on the file at `path` (opened read-only).
@@ -361,19 +361,9 @@ fn check_integrity(path: &Path) -> Result<(), StoreError> {
     }
 }
 
+/// A connection that only reads, also of a file in a folder that cannot be written.
 fn open_read_only(path: &Path) -> Result<Connection, StoreError> {
-    Connection::open_with_flags(
-        path,
-        OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
-    )
-    .map_err(|e| {
-        if let rusqlite::Error::SqliteFailure(f, _) = &e
-            && f.code == rusqlite::ErrorCode::NotADatabase
-        {
-            return StoreError::NotACompanyFile(path.display().to_string());
-        }
-        StoreError::Sqlite(e)
-    })
+    crate::read_only::connect(path)
 }
 
 /// Sequence number and hash of the newest event, `None` for an empty log.
@@ -392,14 +382,14 @@ fn application_id(conn: &Connection) -> Result<i64, StoreError> {
 }
 
 fn copy_and_open(backup: &Path, target: &Path) -> Result<SqliteStore, StoreError> {
-    // Read before copying: the backup's newest event, WAL included. `fs::copy` copies only the
+    // Read before copying: the backup's newest event, WAL included. The copy is only of the
     // main database file, so events still in a `-wal` file next to the backup are not in `target`.
     let source = open_read_only(backup)?;
     // A file that is not a company file has no events table; say so before reading it.
     crate::schema::read_version(&source, backup)?;
     let source_head = chain_head(&source)?;
     drop(source);
-    std::fs::copy(backup, target).map_err(|source| io_error(target, source))?;
+    copy_contents(backup, target)?;
     let restored = SqliteStore::open(target)?;
     let restored_head = chain_head(&restored.conn)?;
     if restored_head != source_head {
@@ -410,6 +400,21 @@ fn copy_and_open(backup: &Path, target: &Path) -> Result<SqliteStore, StoreError
         )));
     }
     Ok(restored)
+}
+
+/// Copies what is in `backup` into the file at `target`, flushed to disk. Not its permissions:
+/// a backup is often read-only, and the restored company is to be written.
+fn copy_contents(backup: &Path, target: &Path) -> Result<(), StoreError> {
+    let mut from = std::fs::File::open(backup).map_err(|e| io_error(backup, e))?;
+    std::fs::OpenOptions::new()
+        .write(true)
+        .truncate(true)
+        .open(target)
+        .and_then(|mut to| {
+            std::io::copy(&mut from, &mut to)?;
+            to.sync_all()
+        })
+        .map_err(|e| io_error(target, e))
 }
 
 fn with_suffix(path: &Path, suffix: &str) -> PathBuf {
@@ -473,8 +478,8 @@ pub(crate) fn master_key(snapshot: &MasterSnapshot) -> MasterKey {
     }
 }
 
-fn rebuilt_masters(books: &Books) -> BTreeMap<MasterKey, MasterSnapshot> {
-    let m = &books.masters;
+/// Every master as a snapshot, by its key.
+pub(crate) fn rebuilt_masters(m: &Masters) -> BTreeMap<MasterKey, MasterSnapshot> {
     let mut out = BTreeMap::new();
     let mut put = |snapshot: MasterSnapshot| {
         out.insert(master_key(&snapshot), snapshot);
@@ -778,6 +783,7 @@ pub fn write_backup(
         ));
     }
     std::fs::create_dir_all(dir).map_err(|source| io_error(dir, source))?;
+    clear_leftovers(store, dir, clock);
     let stem = company_stem(store.path());
     let stamp = utc_stamp(clock);
     for sequence in 0..=MAX_SEQUENCE {
@@ -802,6 +808,15 @@ pub fn write_backup(
             format!("more than {MAX_SEQUENCE} backups in one second"),
         ),
     ))
+}
+
+/// Removes what stopped programs left of this company's backups in `dir`
+/// ([`crate::partial::clear`]).
+fn clear_leftovers(store: &SqliteStore, dir: &Path, clock: Clock) {
+    let stem = company_stem(store.path());
+    crate::partial::clear(dir, clock.now(), |name| {
+        parse_backup_name(&stem, name).is_some()
+    });
 }
 
 /// The most `_N` numbers tried in one second.
@@ -896,8 +911,8 @@ pub fn prune_scheduled(
 }
 
 /// Restores `backup` to a new company file at `target`, as [`restore_from`] does, then runs the
-/// audit-chain verifier (card S3) on the restored file. A restored file whose chain or
-/// checkpoints do not verify is removed again and the restore is refused.
+/// check of the whole file ([`crate::check::verify_store`]) on the restored one. A restored file
+/// that does not pass is removed again and the restore is refused.
 ///
 /// Round s49: `backup` may be a scheduled backup of changes only. The full backup it builds on and
 /// every backup of changes between are found in the same folder, each is checked, and the
@@ -916,20 +931,23 @@ pub fn restore_verified(
         return restore_changes(backup, target);
     }
     let restored = restore_from(backup, target)?;
-    let report = match crate::verify::verify_chain(&restored) {
-        Ok(report) => report,
+    match checked(&restored) {
+        Ok(report) => Ok((restored, report)),
         Err(e) => {
             drop(restored);
             remove_company_files(target);
-            return Err(e);
+            Err(e)
         }
-    };
-    if let Some(seq) = report.first_broken_seq() {
-        drop(restored);
-        remove_company_files(target);
-        return Err(StoreError::ChainBroken(seq));
     }
-    Ok((restored, report))
+}
+
+/// The report of [`crate::check::verify_store`] on a file that passes it.
+fn checked(store: &SqliteStore) -> Result<crate::verify::VerifyReport, StoreError> {
+    let report = crate::check::verify_store(store)?;
+    match report.refusal() {
+        Some(refusal) => Err(refusal),
+        None => Ok(report),
+    }
 }
 
 /// Restores the encrypted backup `backup` to a new file at `target` (round s32). The backup is
@@ -958,17 +976,12 @@ pub fn restore_vault_verified(
     // The copy is opened, never the backup: opening an older file upgrades it in place.
     let bytes = std::fs::read(backup).map_err(|source| io_error(backup, source))?;
     write_new(target, &bytes)?;
-    let checked = SqliteStore::open_vault(target, secret).and_then(|restored| {
-        let report = crate::verify::verify_chain(&restored)?;
-        match report.first_broken_seq() {
-            Some(seq) => Err(StoreError::ChainBroken(seq)),
-            None => Ok((restored, report)),
-        }
-    });
-    if checked.is_err() {
+    let opened = SqliteStore::open_vault(target, secret)
+        .and_then(|restored| checked(&restored).map(|report| (restored, report)));
+    if opened.is_err() {
         remove_company_files(target);
     }
-    checked
+    opened
 }
 
 /// Writes `bytes` to a new file at `path`, flushed to disk; fails when `path` exists, and leaves
@@ -1061,31 +1074,13 @@ fn parse_stamp(stamp: &str) -> Option<time::OffsetDateTime> {
         .map(time::PrimitiveDateTime::assume_utc)
 }
 
-/// Writes a verified copy of `store` to `final_path` through a `.partial` file. Fails with an
-/// `AlreadyExists` I/O error when `final_path` exists; never overwrites.
+/// Writes a verified copy of `store` to `final_path` through a `.partial` file of its own. Fails
+/// with an `AlreadyExists` I/O error when `final_path` exists or another program is writing it;
+/// never overwrites.
 fn write_verified(store: &SqliteStore, final_path: &Path) -> Result<(), StoreError> {
-    if final_path.exists() {
-        return Err(io_error(
-            final_path,
-            std::io::Error::from(std::io::ErrorKind::AlreadyExists),
-        ));
-    }
-    let partial = with_suffix(final_path, PARTIAL_SUFFIX);
-    remove_if_present(&partial)?;
-    if let Err(e) = write_and_verify(store, &partial) {
-        if let Err(cleanup) = remove_if_present(&partial) {
-            tracing::warn!(error = %cleanup, "could not remove partial backup");
-        }
-        return Err(e);
-    }
-    if final_path.exists() {
-        remove_if_present(&partial)?;
-        return Err(io_error(
-            final_path,
-            std::io::Error::from(std::io::ErrorKind::AlreadyExists),
-        ));
-    }
-    std::fs::rename(&partial, final_path).map_err(|source| io_error(final_path, source))?;
+    let partial = Partial::start(final_path)?;
+    write_and_verify(store, partial.path())?;
+    partial.finish()?;
     tracing::info!(path = %final_path.display(), "backup written");
     Ok(())
 }
@@ -1160,7 +1155,12 @@ pub fn write_scheduled_backup(
         && !store.is_vault()
         && let Some(base) = changes_base(store, dir, keep, clock)?
     {
-        std::fs::create_dir_all(dir).map_err(|source| io_error(dir, source))?;
+        clear_leftovers(store, dir, clock);
+        // The changes alone say nothing about the company record, which they carry whole. The
+        // seal answers without reading the log; a file without one is checked in full.
+        if !crate::company_seal::agrees(&store.conn)? {
+            crate::check::check_copy(store)?;
+        }
         let stem = company_stem(store.path());
         let stamp = utc_stamp(clock);
         for sequence in 0..=MAX_SEQUENCE {
@@ -1168,31 +1168,22 @@ pub fn write_scheduled_backup(
                 continue;
             }
             let path = dir.join(versioned_name(&stem, BackupKind::Changes, &stamp, sequence));
-            let partial = with_suffix(&path, PARTIAL_SUFFIX);
-            let written = write_changes(store, &partial, &stem, &base).and_then(|done| {
-                if done {
-                    check_changes_file(&partial, &base).map(|_| true)
-                } else {
-                    Ok(false)
+            let partial = match Partial::start(&path) {
+                Err(StoreError::Io { source, .. })
+                    if source.kind() == std::io::ErrorKind::AlreadyExists =>
+                {
+                    continue;
                 }
-            });
-            return match written {
-                Ok(true) => {
-                    std::fs::rename(&partial, &path).map_err(|source| io_error(&path, source))?;
-                    tracing::info!(path = %path.display(), "backup of changes written");
-                    Ok(path)
-                }
-                Ok(false) => {
-                    remove_if_present(&partial)?;
-                    write_backup(store, dir, clock, BackupKind::Scheduled)
-                }
-                Err(e) => {
-                    if let Err(cleanup) = remove_if_present(&partial) {
-                        tracing::warn!(error = %cleanup, "could not remove partial backup");
-                    }
-                    Err(e)
-                }
+                started => started?,
             };
+            if !write_changes(store, partial.path(), &stem, &base)? {
+                drop(partial);
+                return write_backup(store, dir, clock, BackupKind::Scheduled);
+            }
+            check_changes_file(partial.path(), &base)?;
+            partial.finish()?;
+            tracing::info!(path = %path.display(), "backup of changes written");
+            return Ok(path);
         }
         return Err(io_error(
             dir,
@@ -1226,7 +1217,7 @@ fn name_taken(dir: &Path, stem: &str, kind: BackupKind, stamp: &str, sequence: u
     };
     kinds.iter().any(|k| {
         let path = dir.join(versioned_name(stem, *k, stamp, sequence));
-        path.exists() || with_suffix(&path, PARTIAL_SUFFIX).exists()
+        path.exists() || with_suffix(&path, crate::partial::SUFFIX).exists()
     })
 }
 
@@ -1429,22 +1420,13 @@ fn write_changes(
     stem: &str,
     base: &Link,
 ) -> Result<bool, StoreError> {
-    remove_if_present(partial)?;
     let partial_str = partial.to_str().ok_or_else(|| {
         StoreError::Encoding(format!(
             "backup path {} is not valid UTF-8",
             partial.display()
         ))
     })?;
-    // The company file's connection may not create files, so the empty file is made first; SQLite
-    // takes an empty file as a new database.
-    drop(
-        std::fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(partial)
-            .map_err(|source| io_error(partial, source))?,
-    );
+    // The backup started with an empty file, which SQLite takes as a new database.
     let conn = &store.conn;
     conn.execute("ATTACH DATABASE ?1 AS changes_out", [partial_str])?;
     let written = fill_changes(conn, stem, base);
@@ -1758,7 +1740,7 @@ fn apply_changes(restored: &mut SqliteStore, link: &Link) -> Result<(), StoreErr
 }
 
 /// The last checks of a restore from changes: the newest record is the one the newest backup
-/// recorded, the audit chain verifies, and the tables beside the log agree with a replay of it.
+/// recorded, and the whole file passes its check (the chain, the company record, the tables).
 fn finish_restore(
     restored: &SqliteStore,
     head: (i64, [u8; 32]),
@@ -1770,17 +1752,5 @@ fn finish_restore(
             now.0, head.0
         )));
     }
-    let report = crate::verify::verify_chain(restored)?;
-    if let Some(seq) = report.first_broken_seq() {
-        return Err(StoreError::ChainBroken(seq));
-    }
-    if crate::commit::projections_enabled(&restored.conn)? {
-        let rebuild = rebuild_projections_and_compare(restored)?;
-        if !rebuild.is_match() {
-            return Err(StoreError::BackupChain(
-                "the tables kept beside the log do not agree with it after the restore".to_owned(),
-            ));
-        }
-    }
-    Ok(report)
+    checked(restored)
 }

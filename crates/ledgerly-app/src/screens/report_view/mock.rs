@@ -192,6 +192,12 @@ pub(super) fn trial_balance(report: ViewReport) -> ViewReport {
                     ..row
                 });
             }
+            // The opening stock of a later year and the opening difference sit in no group.
+            ViewRowKind::Item | ViewRowKind::Difference if !paired => {
+                let mut cells = vec![ViewCell::Empty];
+                cells.extend(row.cells);
+                rows.push(ViewRow { cells, ..row });
+            }
             ViewRowKind::Voucher
             | ViewRowKind::Item
             | ViewRowKind::Bill
@@ -1413,6 +1419,29 @@ mod tests {
         assert_eq!(out.totals.len(), 4);
         assert!(is_paired(&out.columns));
         assert!(!is_paired(&["Debit".to_owned(), "Credit".to_owned()]));
+    }
+
+    #[test]
+    fn a_line_in_no_group_keeps_its_amounts_under_debit_and_credit() {
+        // provenance: derived; the opening stock of a later year and the opening difference have
+        // no group, so their Group cell is blank and every row has the three columns' cells.
+        let e = ViewCell::Empty;
+        let dr = |n: i64| ViewCell::Amount(rs(n));
+        let line = |label, kind| row(label, 0, kind, vec![dr(5), ViewCell::Empty]);
+        let report = base(
+            &["Debit", "Credit"],
+            vec![
+                line("Cash", ViewRowKind::Ledger),
+                line("Opening stock", ViewRowKind::Item),
+                line("Difference in opening balances", ViewRowKind::Difference),
+            ],
+            vec![dr(15), e.clone()],
+        );
+        let out = trial_balance(report);
+        assert_eq!(out.columns.len(), 3);
+        for r in &out.rows {
+            assert_eq!(r.cells, [e.clone(), dr(5), e.clone()], "{}", r.label);
+        }
     }
 
     #[test]

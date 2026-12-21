@@ -199,3 +199,23 @@ fn cases_without_a_source_are_refused() {
         ..monthly(APRIL, TaxRegime::Regular, 50_000)
     }));
 }
+
+#[test]
+fn one_born_on_1_april_is_sixty_on_the_31_march_before() {
+    // provenance: derived. CBDT Circular 28/2016 as ICAI's chapter 1 gives it for 2026-27
+    // (resource.cdn.icai.org/93394bos-aps5909-ch1.pdf, read 2026-12-21): a sixtieth birthday on
+    // 1-4-2027 counts in 2026-27. 5,00,000 less 50,000 = 4,50,000. Born 31-3-1967 or 1-4-1967:
+    // 5% above 3,00,000 = 7,500. Born 2-4-1967: under sixty, 5% above 2,50,000 = 10,000.
+    for (born, tax) in [
+        (date!(1967 - 03 - 31), 7_500),
+        (date!(1967 - 04 - 01), 7_500),
+        (date!(1967 - 04 - 02), 10_000),
+    ] {
+        let w = work(&TaxInput {
+            date_of_birth: Some(born),
+            salary_to_date: rs(5_00_000),
+            ..input(date!(2027 - 03 - 01), TaxRegime::Regular)
+        });
+        assert_eq!(w.tax, rs(tax), "born {born}");
+    }
+}

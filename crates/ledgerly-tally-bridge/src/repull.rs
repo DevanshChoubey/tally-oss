@@ -717,14 +717,9 @@ mod merge {
                 (Some(kept), Some(_)) => Some(*kept),
                 (None | Some(_), other) => *other,
             },
-            // The pull carries no price level (round s25), so the one entered here is kept.
+            // What the pull does not carry of the party is kept.
             party: match (&fresh.party, &base.party) {
-                (Some(f), Some(b)) => Some(ledgerly_model::PartyDetails {
-                    price_level: b.price_level.clone(),
-                    // Nor does it say whether the party is an e-commerce operator (round s99).
-                    ecommerce_operator: b.ecommerce_operator.clone(),
-                    ..f.clone()
-                }),
+                (Some(f), Some(b)) => Some(crate::party_history::merged(b, f.clone())),
                 (Some(f), None) => Some(f.clone()),
                 (None, kept) => kept.clone(),
             },
@@ -828,6 +823,10 @@ mod merge {
         // Not in the pull (round s99): the e-commerce operator of a sale is kept.
         if base.rare.ecommerce.is_some() {
             v.rare.ecommerce = base.rare.ecommerce;
+        }
+        // Not in the pull (round s110): the day a supplier's bill was accepted is kept.
+        if base.rare.acceptance_date.is_some() {
+            v.rare.acceptance_date = base.rare.acceptance_date;
         }
         // Not in the pull (round s105): that a debit note was raised on a customer is kept while
         // the voucher is still of the type it was stated on.

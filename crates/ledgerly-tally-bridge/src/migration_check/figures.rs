@@ -1,7 +1,7 @@
 //! Figures the check works out from the books' own reports and compares with the other
 //! program's ledger closings: the net profit, and each bill-wise party's open bills.
 //!
-//! * **Net profit** (first year only, and only when neither side holds stock). Ours is the
+//! * **Net profit** (only when neither side holds stock). Ours is the
 //!   "Net profit" row of our profit and loss account ([`ledgerly_reports::profit_loss`]). Theirs
 //!   is worked out from its own ledger closings: the income ledgers' credit balances less the
 //!   expense ledgers' debit balances, Profit & Loss A/c left out (the other program's own profit
@@ -41,7 +41,7 @@ use ledgerly_reports::{
     Cell, ColumnSpec, Detail, DrillKey, Report, ReportFilter, ReportKind, ReportParams, RowKind,
 };
 
-use super::{LATER_YEAR, MAX_GROUP_DEPTH, TheirFigures, compared, net, placement};
+use super::{MAX_GROUP_DEPTH, TheirFigures, compared, net, placement};
 use crate::reconcile::{
     LineKind, LineStatus, ReconAmount, ReconLine, SectionReport, SectionStatus, compare,
 };
@@ -101,11 +101,10 @@ impl Worked {
         books: &Books,
         theirs: &TheirFigures,
         period: Period,
-        first_year: bool,
         lines: &MatchedLines,
     ) -> Worked {
         let mut out = Worked::default();
-        out.work_out_profit(books, theirs, period, first_year, lines);
+        out.work_out_profit(books, theirs, period, lines);
         match bill_wise(books, period, lines) {
             Ok(section) => out.bill_wise = Some(section),
             Err(u) => out.not_compared.push(u),
@@ -120,10 +119,9 @@ impl Worked {
         books: &Books,
         theirs: &TheirFigures,
         period: Period,
-        first_year: bool,
         lines: &MatchedLines,
     ) {
-        if let Err(u) = profit_can_be_compared(books, theirs, first_year) {
+        if let Err(u) = profit_can_be_compared(books, theirs) {
             self.not_compared.push(u);
             return;
         }
@@ -239,7 +237,7 @@ fn params(kind: ReportKind, period: Period) -> ReportParams {
 }
 
 /// `true` when a ledger sits under Stock-in-Hand.
-fn under_stock_in_hand(books: &Books, ledger: &Ledger) -> bool {
+pub(super) fn under_stock_in_hand(books: &Books, ledger: &Ledger) -> bool {
     let mut current = ledger.group;
     for _ in 0..MAX_GROUP_DEPTH {
         let Some(g) = current.and_then(|id| books.masters.groups.get(&id)) else {
@@ -347,23 +345,19 @@ fn our_profit(
     }
 }
 
-/// Why the profit of `books` cannot be compared at all, if it cannot: a later year, or stock.
-fn profit_can_be_compared(
-    books: &Books,
-    theirs: &TheirFigures,
-    first_year: bool,
-) -> Result<(), Unsupported> {
-    if !first_year {
-        return Err(not_compared(NET_PROFIT, LATER_YEAR));
-    }
-    let holds_stock = !books.masters.stock_items.is_empty()
-        || !theirs.items.is_empty()
+/// Whether `books` have stock items or a ledger under Stock-in-Hand.
+pub(super) fn holds_stock(books: &Books) -> bool {
+    !books.masters.stock_items.is_empty()
         || books
             .masters
             .ledgers
             .values()
-            .any(|l| under_stock_in_hand(books, l));
-    if holds_stock {
+            .any(|l| under_stock_in_hand(books, l))
+}
+
+/// Why the profit of `books` cannot be compared at all, if it cannot: stock on either side.
+fn profit_can_be_compared(books: &Books, theirs: &TheirFigures) -> Result<(), Unsupported> {
+    if holds_stock(books) || !theirs.items.is_empty() {
         return Err(not_compared(
             NET_PROFIT,
             "the books hold stock, and the profit needs the closing stock value, which the \

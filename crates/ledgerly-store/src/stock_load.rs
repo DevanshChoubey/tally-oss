@@ -417,7 +417,8 @@ fn apply_counts(
 ) -> Result<Vec<StockMove>, StoreError> {
     counts.sort_by_key(|c| (c.date, c.voucher));
     let mut per_day: BTreeMap<(Date, BookKey), usize> = BTreeMap::new();
-    for m in carried {
+    // An optional voucher is not in the stock, so it is no movement to be before or after.
+    for m in carried.iter().filter(|m| counts_in_books(m.status)) {
         bump(&mut per_day, (m.date, (m.item, m.godown, m.batch)));
     }
     for count in &counts {

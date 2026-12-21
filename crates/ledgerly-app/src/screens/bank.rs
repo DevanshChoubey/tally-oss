@@ -57,15 +57,21 @@ use thiserror::Error;
 use crate::screen::KeyHint;
 use crate::{AppCtx, Screen, ScreenAction};
 
+mod balances;
 mod chooser;
+pub(crate) mod details;
 mod import;
+mod in_books;
 mod make;
 mod multi;
+mod names;
 mod rules;
 mod view;
 mod worker;
 
+pub use balances::ClosingBalances;
 pub use chooser::{BankChoice, BankChooserScreen, ChooserRow, Statement};
+pub use in_books::InBooks;
 pub use rules::{RuleDirection, RuleHint};
 
 /// The page title of the screen, shown in the page head.
@@ -250,7 +256,7 @@ pub enum BankScreenError {
     #[error("a suggestion cannot be a manual match; only the user confirms those")]
     ManualSuggestion,
     /// Two open vouchers carry the same id.
-    #[error("voucher {voucher:?} is offered twice")]
+    #[error("a voucher is offered twice")]
     DuplicateVoucher {
         /// The voucher.
         voucher: VoucherId,
@@ -281,17 +287,28 @@ pub enum BankScreenError {
         /// The line number.
         line_no: u32,
     },
+    /// The line is, or may be, in the books already, so it is not marked with others: a voucher
+    /// from it needs its own answer.
+    #[error(
+        "statement line {line_no} is or may be in the books already as {voucher}; press Alt+C on it alone if it is another transaction"
+    )]
+    MaybeInBooks {
+        /// The line number.
+        line_no: u32,
+        /// The voucher the books have, by type, number and date.
+        voucher: String,
+    },
     /// A voucher from a line needs the screen on the API worker.
     #[error("a voucher from a statement line needs an open company")]
     NotWorker,
     /// The voucher is not among the open vouchers.
-    #[error("voucher {voucher:?} is not offered for a manual match")]
+    #[error("that voucher is not offered for a manual match")]
     UnknownVoucher {
         /// The voucher.
         voucher: VoucherId,
     },
     /// The voucher already belongs to a confirmed match.
-    #[error("voucher {voucher:?} is already matched")]
+    #[error("that voucher is already matched")]
     VoucherAlreadyMatched {
         /// The voucher.
         voucher: VoucherId,
@@ -313,7 +330,7 @@ pub enum BankScreenError {
     },
     /// An open voucher carries a negative amount.
     #[error(
-        "voucher {voucher:?} has a negative amount; the amount must be zero or more and the direction comes from the flow"
+        "a voucher has a negative amount; the amount must be zero or more and the direction comes from the flow"
     )]
     NegativeVoucherAmount {
         /// The voucher.
@@ -321,7 +338,7 @@ pub enum BankScreenError {
     },
     /// A suggestion names a voucher that is not among the open vouchers, so accepting it would
     /// match a voucher the bank ledger does not offer.
-    #[error("a suggestion names voucher {voucher:?}, which is not an open voucher")]
+    #[error("a suggestion names a voucher that is not an open voucher")]
     UnknownSuggestionVoucher {
         /// The voucher.
         voucher: VoucherId,
@@ -337,6 +354,9 @@ pub enum LineStatus {
     Matched,
     /// Set aside by the user.
     Skipped,
+    /// In the books already, matched through another statement that lists the same line (round
+    /// s110).
+    InBooks,
 }
 
 /// The tabs.
@@ -425,13 +445,19 @@ pub struct BankScreen {
     rules: Option<rules::RulesDialog>,
     /// What the last saved voucher said (the toast), and when it was first drawn.
     said: Option<(String, Option<f64>)>,
+    /// The lines that are, or may be, in the books through another statement (round s110).
+    in_books: std::collections::BTreeMap<u32, InBooks>,
+    /// The statement's closing balance and the books on the same day (round s110).
+    balances: Option<ClosingBalances>,
+    /// Which bank details of the ledger are missing, in words; set by the host.
+    details_note: Option<String>,
 }
 
 /// What the engine reported about one of the assistant's suggestions, drawn on its card. Every
 /// figure is the engine's: the provider names only the voucher.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct AiFacts {
-    /// The voucher's number, or `voucher <id>` when it has none.
+    /// The voucher's number, or its type and date when it has none.
     pub(super) number: String,
     /// The voucher's date, when the books could be read.
     pub(super) voucher_date: Option<Date>,
@@ -553,6 +579,9 @@ impl BankScreen {
             rule_hints: std::collections::BTreeMap::new(),
             rules: None,
             said: None,
+            in_books: std::collections::BTreeMap::new(),
+            balances: None,
+            details_note: None,
         })
     }
 
@@ -746,7 +775,7 @@ impl BankScreen {
                 line.status = LineStatus::Pending;
                 Ok(())
             }
-            LineStatus::Matched => Err(BankScreenError::CannotSkipMatched {
+            LineStatus::Matched | LineStatus::InBooks => Err(BankScreenError::CannotSkipMatched {
                 line_no: line.view.line_no,
             }),
         }
@@ -832,9 +861,11 @@ impl BankScreen {
         };
         match line.status {
             LineStatus::Pending => Ok(line.view.line_no),
-            LineStatus::Matched | LineStatus::Skipped => Err(BankScreenError::LineNotPending {
-                line_no: line.view.line_no,
-            }),
+            LineStatus::Matched | LineStatus::Skipped | LineStatus::InBooks => {
+                Err(BankScreenError::LineNotPending {
+                    line_no: line.view.line_no,
+                })
+            }
         }
     }
 
@@ -854,6 +885,7 @@ impl BankScreen {
             vouchers,
             kind,
             bank_date: date,
+            ledger: self.run.as_ref().map(worker::Run::ledger_id),
         });
         self.advance();
     }
@@ -1062,6 +1094,7 @@ pub fn status_label_in(s: LineStatus, tr: &Tr) -> String {
         LineStatus::Pending => tr.t("bank.status.pending"),
         LineStatus::Matched => tr.t("bank.status.matched"),
         LineStatus::Skipped => tr.t("bank.status.skipped"),
+        LineStatus::InBooks => tr.t("bank.status.in_books"),
     }
 }
 

@@ -692,6 +692,7 @@ fn a_payment_matched_to_a_statement_line_carries_the_line_number() {
             vouchers: vec![VoucherId(2)],
             kind: ledgerly_model::MatchKind::Manual,
             bank_date: date!(2026 - 11 - 12),
+            ledger: None,
         })),
     );
     let found = duplicates(&api, date!(2026 - 11 - 21));

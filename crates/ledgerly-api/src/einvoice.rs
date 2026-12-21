@@ -326,11 +326,7 @@ fn debit_note_scope(
     if let Some(why) = debit_note_early(books, v) {
         return Ok(Outcome::Value(Some(why)));
     }
-    let registration = v
-        .party
-        .and_then(|p| books.masters.ledgers.get(&p))
-        .and_then(|l| l.party.as_ref())
-        .map(|p| p.registration);
+    let registration = books.masters.party_of_document(v).map(|p| p.registration);
     if let Some(Ok(kind)) = registration.map(|r| buyer_kind(r, purpose))
         && let Some(why) = debit_note_buyer(v, kind)
     {
@@ -431,8 +427,7 @@ fn parties(
         .and_then(|p| books.masters.ledgers.get(&p))
         .ok_or("the invoice has no buyer")?;
     let details = buyer
-        .party
-        .as_ref()
+        .party_on(v.date)
         .ok_or("the buyer is not a party ledger")?;
     let kind = buyer_kind(details.registration, purpose)?;
     let reg = books
@@ -468,7 +463,7 @@ fn parties(
         .place_of_supply
         .ok_or("the invoice has no place of supply")?;
     if kind == BuyerKind::Unregistered {
-        let block = unregistered_block(&who, buyer.name.clone(), details, pos)?;
+        let block = unregistered_block(&who, buyer.name.clone(), &details, pos)?;
         return Ok((seller, block, EInvState::State(pos), kind));
     }
     let buyer_gstin = details
@@ -581,9 +576,9 @@ fn export_details(
         if !supply_type.is_export() {
             return None;
         }
-        v.party
-            .and_then(|id| books.masters.ledgers.get(&id))
-            .and_then(|l| l.party.as_ref())
+        books
+            .masters
+            .party_of_document(v)
             .and_then(|p| ledgerly_model::country::country_code(&p.address.country))
             .map(str::to_owned)
     });

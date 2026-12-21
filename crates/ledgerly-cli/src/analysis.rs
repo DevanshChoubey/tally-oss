@@ -25,6 +25,12 @@ pub(crate) enum AnalysisReport {
     FundsFlow,
     /// Funds Flow Summary: the period's sources and applications of funds.
     FundsFlowSummary,
+    /// MSME Supplier Dues: the bills of micro and small suppliers with the last day to pay under
+    /// MSMED Act s.15, when they were paid, the days late, and what is unpaid on the last day.
+    MsmeDues,
+    /// MSME Year-end Disallowance: what a closed financial year may not deduct because it was not
+    /// paid to a micro or small supplier in time. The period must be the whole year.
+    MsmeYearEnd,
     /// Parties Over Credit Limit: the parties past their credit limit, or with overdue bills
     /// where that is checked, on the last day.
     CreditLimits,
@@ -38,6 +44,8 @@ impl AnalysisReport {
             AnalysisReport::CashFlowSummary => AnalysisKind::CashFlowSummary,
             AnalysisReport::FundsFlow => AnalysisKind::FundsFlow,
             AnalysisReport::FundsFlowSummary => AnalysisKind::FundsFlowSummary,
+            AnalysisReport::MsmeDues => AnalysisKind::MsmeDues,
+            AnalysisReport::MsmeYearEnd => AnalysisKind::MsmeYearEnd,
             AnalysisReport::CreditLimits => AnalysisKind::CreditLimits,
         }
     }

@@ -33,6 +33,7 @@ pub mod kept_import;
 pub mod keymap_map;
 pub mod lan;
 pub mod masters;
+pub mod msme_suppliers;
 pub(crate) mod number_box;
 pub mod order_outstanding;
 pub(crate) mod paid_from;
