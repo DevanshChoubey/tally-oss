@@ -14,7 +14,7 @@
 //!
 //! * [`Api::gstr1_json`] writes JSON only when every in-period voucher is `Ready` or `NotRelevant`.
 //!   A voucher in any other bucket is left out of the tables, so the JSON would be a wrong return:
-//!   the answer is `Unsupported`, naming the vouchers (rule A1).
+//!   the answer is `Unsupported`, naming the vouchers (rule A1). So is a Table 12 row below zero.
 //! * [`Api::gstr3b_with_pack`] refuses a period with a purchase dated in it when the pack has no
 //!   usable `itc.blocked.*` entry on that purchase's time of supply. Without them, credit under
 //!   CGST Act s.17(5) cannot be ruled out, and the working would claim it.
@@ -30,6 +30,7 @@ use ledgerly_model::{BaseVoucherKind, Books, VoucherStatus};
 
 use crate::error::ApiError;
 use crate::facade::Api;
+use crate::gstr1_sections::hsn_below_zero;
 
 pub use ledgerly_gst::gstr1::{Bucket, BucketedVoucher, HsnGap, HsnSplit};
 pub use ledgerly_gst::gstr3b::{
@@ -311,15 +312,22 @@ impl Api {
                     };
                     return Ok(Outcome::unsupported("GSTR-1 JSON", reason));
                 }
+                if let Some(why) = hsn_below_zero(&split.b2b).or_else(|| hsn_below_zero(&split.b2c))
+                {
+                    return Ok(Outcome::unsupported("GSTR-1 JSON", why));
+                }
                 Ok(Outcome::Value(
                     ledgerly_gst_formats::gstr1::gstr1_to_json_with_hsn_tabs(
                         &ret.gstr1, &split.b2b, &split.b2c,
                     )?,
                 ))
             }
-            Outcome::Unsupported(_) if period.from() < ledgerly_gst::gstr1::HSN_SPLIT_FROM => Ok(
-                Outcome::Value(ledgerly_gst_formats::gstr1::gstr1_to_json(&ret.gstr1)?),
-            ),
+            Outcome::Unsupported(_) if period.from() < ledgerly_gst::gstr1::HSN_SPLIT_FROM => {
+                Ok(match hsn_below_zero(&ret.gstr1.hsn) {
+                    Some(why) => Outcome::unsupported("GSTR-1 JSON", why),
+                    None => Outcome::Value(ledgerly_gst_formats::gstr1::gstr1_to_json(&ret.gstr1)?),
+                })
+            }
             // The one combined table is not the layout of these periods, so nothing is written.
             Outcome::Unsupported(u) => Ok(Outcome::Unsupported(u)),
         }

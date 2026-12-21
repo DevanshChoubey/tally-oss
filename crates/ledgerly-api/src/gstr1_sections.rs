@@ -353,6 +353,40 @@ fn nil_row(r: &Gstr1) -> Rows {
     Ok(row("8", name, count(r.nil.len()), Some(sum), false))
 }
 
+/// Why the first Table 12 row below zero cannot go in the file, `None` when no row is. The notes of
+/// the period are then more than its sales of that code. GSTN's "FAQs and User Manual, Returns
+/// Offline Tool" (question 29, in
+/// <https://tutorial.gst.gov.in/offlineutilities/returns/gst_offline_tool.zip>, read 2026-12-21):
+/// "the Offline tool will not allow any negative values for value, taxable value or tax amounts";
+/// and an upload with a negative quantity fails, to be entered on the portal by hand
+/// (<https://help.tallysolutions.com/file-gstr-1-using-offline-tool/>, page of 24 November 2026).
+pub(crate) fn hsn_below_zero(rows: &[HsnRow]) -> Option<String> {
+    let row = rows.iter().find(|r| {
+        r.qty.0 < ledgerly_core::Decimal::ZERO
+            || [r.value, r.taxable, r.igst, r.cgst, r.sgst, r.cess]
+                .iter()
+                .any(|p| p.is_negative())
+    })?;
+    Some(format!(
+        "Table 12: the credit notes of this period are more than its sales of HSN {} at {}%, so the row is below zero (quantity {} {}, taxable value {}). The row shown is right, but GSTN's offline tool takes no negative value in a file. Enter this return on the portal by hand from the GSTR-1 screen",
+        row.hsn.as_str(),
+        row.rate.0.normalize(),
+        row.qty.0.normalize(),
+        row.uqc,
+        row.taxable.to_rupees()
+    ))
+}
+
+/// Marks the Table 12 `section` for a row below zero, unless a voucher already holds it.
+fn note_below_zero(section: &mut Gstr1Section, rows: &[HsnRow]) {
+    if section.status != Bucket::NeedsCorrection
+        && let Some(why) = hsn_below_zero(rows)
+    {
+        section.status = Bucket::NeedsCorrection;
+        section.note = Some(why);
+    }
+}
+
 fn hsn_row(ret: &Gstr1Return) -> Rows {
     let mut sum = Sum::default();
     for line in &ret.gstr1.hsn {
@@ -373,6 +407,7 @@ fn hsn_row(ret: &Gstr1Return) -> Rows {
         section.status = Bucket::NeedsCorrection;
         section.note.clone_from(&b.reason);
     }
+    note_below_zero(&mut section, &ret.gstr1.hsn);
     Ok(section)
 }
 
@@ -388,6 +423,7 @@ fn hsn_tab_row(name: &'static str, rows: &[HsnRow], gaps: &[HsnGap]) -> Rows {
         section.status = Bucket::NeedsCorrection;
         section.note = Some(gap.reason.clone());
     }
+    note_below_zero(&mut section, rows);
     Ok(section)
 }
 

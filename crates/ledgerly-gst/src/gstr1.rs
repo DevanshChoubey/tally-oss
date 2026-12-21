@@ -96,13 +96,15 @@
 //!   The with-payment or LUT nature is the invoice's, not the party's: the note's own supply
 //!   option must say the same, and the invoice must be in Table 6A or 6B, or the note is
 //!   `NeedsCorrection` with a reason that says what to enter. Its taxable value and IGST are
-//!   the note's own, and Table 12 nets them like those of any credit note. Debit notes on
-//!   outward supplies are not built: a debit note voucher is an inward document here.
+//!   the note's own, and Table 12 nets them like those of any credit note. A debit note raised
+//!   on a customer is the `debit` module's; any other debit note is an inward document here.
 //! * HSN rows (Table 12) are summed per HSN, unit quantity code and rate, over **all** outward
 //!   lines (taxable and not). Services (SAC) report `NA` and a zero quantity. The tax of a row is
-//!   the sum of unrounded line tax rounded once. Credit notes reduce the rows only when the rule
-//!   pack says so (`gstr1.hsn_credit_notes`, parameter `treatment` = `net` or `exclude`); with no
-//!   verified entry a credit note is `NeedsCorrection` (`unsupported:`). [`Gstr1`] holds one
+//!   the sum of unrounded line tax rounded once. Credit notes reduce the rows, and debit notes on
+//!   a customer add to them, as the rule pack says (`gstr1.hsn_credit_notes`, parameter
+//!   `treatment` = `net` or `exclude`; its sources are in the pack); with no verified entry a
+//!   note is `NeedsCorrection` (`unsupported:`). A row can so be below zero; it is given as it
+//!   is, and the JSON is refused with it. [`Gstr1`] holds one
 //!   combined Table 12; [`build_gstr1_hsn_split`] gives the B2B and B2C tabs the portal has
 //!   from the May 2025 return period, which the GSTR-1 JSON writes as `hsn_b2b` and `hsn_b2c`.
 //! * Table 13 lists each run of consecutive numbers (same prefix, numeric tail one apart) of
@@ -121,7 +123,7 @@
 //! * `gstr1.b2cl_threshold`, parameter `invoice_value_rupees` (research 04-gst section 2.5: Rs 1
 //!   lakh from 1 Aug 2024, N.12/2024-CT, tag `[V]`). Missing: inter-state sales to unregistered
 //!   recipients are `NeedsCorrection`.
-//! * `gstr1.hsn_credit_notes`, parameter `treatment`. Missing: credit notes are `NeedsCorrection`.
+//! * `gstr1.hsn_credit_notes`, parameter `treatment`. Missing: notes are `NeedsCorrection`.
 //!
 //! # Not built (`unsupported:` per voucher)
 //!
@@ -165,7 +167,7 @@ use crate::stray_outward::stray_outward;
 /// Pack entry id of the B2CL invoice-value threshold (parameter `invoice_value_rupees`).
 pub const B2CL_THRESHOLD_ID: &str = "gstr1.b2cl_threshold";
 
-/// Pack entry id of the treatment of credit notes in the HSN summary (parameter `treatment`,
+/// Pack entry id of the treatment of credit notes, and debit notes on a customer, in the HSN summary (parameter `treatment`,
 /// `net` or `exclude`).
 pub const HSN_CREDIT_NOTES_ID: &str = "gstr1.hsn_credit_notes";
 
@@ -1918,11 +1920,12 @@ fn credit_note_hsn(rules: &RuleSet) -> Step<HsnNotes> {
 }
 
 /// The Table 12 rows of the voucher's lines, and why some line has none. A line with no HSN or
-/// unit quantity code is left out of Table 12 only; the rest of its voucher is still reported.
+/// unit quantity code is left out of Table 12 only; the rest of its voucher is still reported. A
+/// credit note is taken off the rows and a debit note on a customer is added to them.
 fn hsn_parts(c: &Ctx<'_>, is_note: bool) -> Result<HsnParts, GstError> {
     let negate = if is_note {
         match credit_note_hsn(c.rules)? {
-            Ok(HsnNotes::Net) => true,
+            Ok(HsnNotes::Net) => !c.v.rare.customer_debit_note,
             Ok(HsnNotes::Exclude) => return Ok((Vec::new(), None)),
             Err(gap) => return Ok((Vec::new(), Some(gap.reason))),
         }
