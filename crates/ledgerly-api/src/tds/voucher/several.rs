@@ -23,8 +23,8 @@
 //!   associate (Note to Sl. 6(i) and s.402(47)(e), read 2026-12-21 in the Gazette print at
 //!   <https://resource.cdn.icai.org/87647dtc-aps2139-inceome-tax-act-2025.pdf>), and the books do
 //!   not say from whom it was; the 1961 text could not be opened.
-//! * a purchase return or any other item voucher that credits such a ledger: whether the tax
-//!   already deducted is adjusted was not read either (CBDT Circular 13/2021, same site).
+//! * a purchase return or any other item voucher that credits such a ledger: the tax already
+//!   deducted is still to be paid ([`super::RETURNED`]).
 //! * several natures to a party outside India: its details give one kind of income.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -38,7 +38,7 @@ use ledgerly_tds::{
 
 use super::advance::stored_advance_tds;
 use super::cover::{CreditBook, settle};
-use super::{TDS_WORKING_KEY, duty_ledger, json, signed, voucher_ref};
+use super::{RETURNED, TDS_WORKING_KEY, duty_ledger, json, signed, voucher_ref};
 use crate::error::ApiError;
 use crate::tds::masters::TdsLedgerRole;
 
@@ -330,10 +330,11 @@ pub(super) fn item_lines(
         )
         | None => Ok(Outcome::unsupported(
             "TDS on an item invoice that is not a purchase",
-            "Tax is worked out on the purchase that credits the party. How a purchase return \
-             changes tax already deducted is not worked out. Enter the return with its items on a \
-             ledger without a nature of payment: it is then saved as typed, and the tax on the \
-             purchase stays as it was deducted.",
+            format!(
+                "Tax is worked out on the purchase that credits the party. {RETURNED} Enter the \
+                 return with its items on a ledger without a nature of payment: it is then saved \
+                 as typed."
+            ),
         )),
     }
 }
