@@ -13,33 +13,48 @@
 //!   from 1-8-2016 (comtax.wb.gov.in Ptax-Schedule-New_(w.e.f._1-4-2014).pdf): up to Rs 10,000
 //!   nil; to Rs 15,000 Rs 110; to Rs 25,000 Rs 130; to Rs 40,000 Rs 150; above Rs 200.
 //!   Worked up to September 2026 only: Notification 1607-F.T. of 16-9-2026 is reported to replace
-//!   the salary slabs from 1-10-2026. Neither it nor any official page could be opened on
-//!   2026-12-21 (search summaries only), so later months are refused.
+//!   the salary slabs from 1-10-2026. It could not be opened on 2026-12-21
+//!   (comtax.wb.gov.in and finance.wb.gov.in reset every connection; not found on India Code),
+//!   so later months are refused.
 //!
 //! Read 2026-12-01:
 //! * Karnataka: Commercial Taxes Department's Professional Tax FAQ
-//!   (ptax.karnataka.gov.in/ptemployer/FAQ). FAQ 1: a monthly gross income of less than
-//!   Rs 25,000 is exempt with effect from 01/04/2023; FAQ 18: PT applies from Rs 25,000; the
-//!   page's notice: Feb-2026 is deducted at Rs 300 per employee instead of Rs 200 (Notification
-//!   DPAL 08 SHASANA 2025 of 15-04-2025). No other February's amount is given, and no month of
-//!   Rs 200 is dated, so Rs 25,000 and above is worked from December 2026 (when it was read) and
-//!   for February 2026.
-//! * Telangana: First Schedule entry 1 of the Telangana Tax on Professions, Trades, Callings and
-//!   Employments Act, 1987, "as amended upto date" (tgct.gov.in APPTSchedule.aspx): up to
-//!   Rs 15,000 nil; Rs 15,001 to Rs 20,000 Rs 150 a month; above Rs 20,000 Rs 200 a month. The
-//!   page gives no date from which the entry applies, so months before December 2026 (when it
-//!   was read) are refused.
+//!   (ptax.karnataka.gov.in/ptemployer/FAQ): below Rs 25,000 a month exempt from 01/04/2023;
+//!   Feb-2026 is deducted at Rs 300 instead of Rs 200.
+//! * Telangana: First Schedule entry 1, "as amended upto date" (tgct.gov.in APPTSchedule.aspx),
+//!   the same slabs as the Act below.
 //!
+//! Read 2026-12-21 on India Code, the documents themselves:
+//! * Karnataka: the Act of 1976 as amended up to Act 22 of 2026, with the amending Acts
+//!   (<https://indiacode.gov.in/handle/123456789/563827>, file `22_of_2026_(e).pdf`). Act 14 of
+//!   2023 s.7, from 1-4-2023, Schedule serial 1: a salary or wage for a month of Rs 25,000 and
+//!   above, Rs 200 a month. Act 33 of 2025 s.2, from 1-4-2025: Rs 200 a month "except for the
+//!   month of February", Rs 300 "for the month of February". Act 22 of 2026 leaves it unchanged.
+//! * Telangana: Act 22 of 1987 (<https://indiacode.gov.in/handle/123456789/598961>), First
+//!   Schedule entry 1, "substituted by Act No.12 of 2013": up to Rs 15,000 nil; Rs 15,001 to
+//!   Rs 20,000 Rs 150 a month; above Rs 20,000 Rs 200 a month. Its note 1 adapts the Act "in force
+//!   in the combined State, as on 02.06.2014", so it is worked from June 2014. The commencement of
+//!   Act 12 of 2013 was not read.
+//! * Andhra Pradesh: Act 22 of 1987 (<https://indiacode.gov.in/handle/123456789/492886>), First
+//!   Schedule entry 1, the same slabs. The copy was entered on 15-2-2021 and dates the entry no
+//!   earlier, so it is worked from March 2021.
+//! * Nagaland: the 4th Amendment Act, 2012 (Act 5 of 2012, gazetted 9-1-2013;
+//!   <https://indiacode.gov.in/handle/123456789/585695>, p.429), Schedule serial 1: less than
+//!   Rs 4,000 nil; Rs 4,000 or more Rs 35; Rs 5,000 or more Rs 75; Rs 7,000 or more Rs 110;
+//!   Rs 12,000 or more Rs 208, each a month. For Rs 9,000 or more but less than Rs 12,000 it
+//!   prints "1870 per mensem", plainly a misprint, so that slab is refused. Worked from February
+//!   2013, the first whole month after it was gazetted.
+//!
+//! Read 2026-12-01:
 //! * Assam: the tax department's rate page (<https://tax.assam.gov.in/content/professional_tax.html>),
 //!   slabs from 15-10-2014: up to Rs 10,000 nil; to Rs 15,000 Rs 150; to Rs 25,000 Rs 180;
 //!   Rs 25,000 and more Rs 208, each a month. The reading recorded does not say which slab holds
 //!   exactly Rs 15,000, so that wage is refused. A revision from 1-4-2025 (eCF No. 169350/124) is
 //!   reported but was not read, so April 2025 and later are refused.
 //!
-//! Not built (Unsupported): every other state (`not_built` gives each reason); Karnataka at
-//! Rs 25,000 and above before December 2026 (except February 2026) or in a later February, and
-//! before 1-4-2023; Telangana before December 2026; a Gujarat employee for part of a month; a
-//! Maharashtra employee whose gender is not recorded as male or female.
+//! Not built (Unsupported): every other state (`not_built` gives each reason); months before those
+//! above; a Gujarat employee for part of a month; a Maharashtra employee whose gender is not
+//! recorded as male or female.
 
 use ledgerly_core::{Date, Outcome, Paise, StateCode};
 use serde::{Deserialize, Serialize};
@@ -58,6 +73,10 @@ pub const WEST_BENGAL: u8 = 19;
 pub const KARNATAKA: u8 = 29;
 /// Telangana's state code.
 pub const TELANGANA: u8 = 36;
+/// Andhra Pradesh's state code.
+pub const ANDHRA_PRADESH: u8 = 37;
+/// Nagaland's state code.
+pub const NAGALAND: u8 = 13;
 /// Assam's state code.
 pub const ASSAM: u8 = 18;
 
@@ -111,6 +130,8 @@ pub fn professional_tax(input: &PtInput) -> Outcome<PtAmount> {
         WEST_BENGAL => west_bengal(input),
         KARNATAKA => karnataka(input),
         TELANGANA => telangana(input),
+        ANDHRA_PRADESH => andhra_pradesh(input),
+        NAGALAND => nagaland(input),
         ASSAM => assam(input),
         other => Outcome::unsupported(what, not_built(other)),
     }
@@ -126,7 +147,6 @@ fn not_built(state: u8) -> String {
             "Bihar's tax is set by the year's income, and its schedule and deduction rule could not be read"
         }
         11 => "Sikkim's official schedule could not be read",
-        13 => "Nagaland's official schedule could not be read",
         14 => "Manipur's official schedule could not be read",
         15 => "Mizoram's official schedule could not be read",
         16 => "Tripura's notification of the salary slabs could not be read",
@@ -144,7 +164,6 @@ fn not_built(state: u8) -> String {
             "the tax is levied half-yearly by each local body, and the employee records only the state"
         }
         34 => "Puducherry's rules could not be read",
-        37 => "Andhra Pradesh's official schedule could not be read",
         _ => {
             return format!(
                 "the rule pack holds no professional tax slabs for state {state:02} (see PARITY-GAPS for the sources tried); work it by hand"
@@ -244,43 +263,68 @@ fn karnataka(input: &PtInput) -> Outcome<PtAmount> {
     if input.wages < rs(25_000) {
         return value(0, "below 25,000");
     }
-    let february = input.from.month() == Month::February;
-    if february && input.from.year() == 2026 {
-        return value(300, "25,000 and above (February 2026)");
+    if input.from >= date!(2025 - 04 - 01) && input.from.month() == Month::February {
+        value(300, "25,000 and above (February)")
+    } else {
+        value(200, "25,000 and above")
     }
-    if february {
-        return Outcome::unsupported(
-            what,
-            format!(
-                "Karnataka's amount for February {} was not read (only February 2026's, Rs 300); work it by hand",
-                input.from.year()
-            ),
-        );
-    }
-    if input.from < date!(2026 - 12 - 01) {
-        return Outcome::unsupported(
-            what,
-            "Karnataka's FAQ dates no Rs 200 month; months before December 2026, when it was read, are not worked (except February 2026)",
-        );
-    }
-    value(200, "25,000 and above")
 }
 
 fn telangana(input: &PtInput) -> Outcome<PtAmount> {
-    let what = "Professional Tax";
-    if input.from < date!(2026 - 12 - 01) {
+    if input.from < date!(2014 - 06 - 01) {
         return Outcome::unsupported(
-            what,
-            "Telangana's schedule gives no date from which its slabs apply; months before December 2026, when it was read, are not worked",
+            "Professional Tax",
+            "Telangana's slabs were read as in force from 2-6-2014; months before June 2014 are not worked",
         );
     }
-    let w = input.wages;
+    act_22_of_1987(input.wages)
+}
+
+fn andhra_pradesh(input: &PtInput) -> Outcome<PtAmount> {
+    if input.from < date!(2021 - 03 - 01) {
+        return Outcome::unsupported(
+            "Professional Tax",
+            "the copy of Andhra Pradesh's Act read is of February 2021; months before March 2021 are not worked",
+        );
+    }
+    act_22_of_1987(input.wages)
+}
+
+/// First Schedule entry 1 of Act 22 of 1987, the same in Telangana and Andhra Pradesh.
+fn act_22_of_1987(w: Paise) -> Outcome<PtAmount> {
     if w <= rs(15_000) {
         value(0, "up to 15,000")
     } else if w <= rs(20_000) {
         value(150, "15,001 to 20,000")
     } else {
         value(200, "above 20,000")
+    }
+}
+
+fn nagaland(input: &PtInput) -> Outcome<PtAmount> {
+    let what = "Professional Tax";
+    if input.from < date!(2013 - 02 - 01) {
+        return Outcome::unsupported(
+            what,
+            "Nagaland's slabs were read as gazetted on 9-1-2013; January 2013 and earlier months are not worked",
+        );
+    }
+    let w = input.wages;
+    if w < rs(4_000) {
+        value(0, "below 4,000")
+    } else if w < rs(5_000) {
+        value(35, "4,000 and below 5,000")
+    } else if w < rs(7_000) {
+        value(75, "5,000 and below 7,000")
+    } else if w < rs(9_000) {
+        value(110, "7,000 and below 9,000")
+    } else if w < rs(12_000) {
+        Outcome::unsupported(
+            what,
+            "Nagaland's Act misprints the tax on wages of 9,000 and below 12,000 (it says 1870 a month); work it by hand",
+        )
+    } else {
+        value(208, "12,000 and above")
     }
 }
 
