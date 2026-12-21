@@ -82,6 +82,9 @@ fn preview_job(api: &mut Api, voucher: Voucher, place: Place, saving: &Saving) -
         Err(CommandReply::Unsupported(u)) => return PreviewReply::Refused(u.reason),
         Err(CommandReply::Failed(why)) => return PreviewReply::Failed(why),
     }
+    if let Some(missing) = submit::gstin_missing(api, &voucher) {
+        return PreviewReply::Refused(missing.reason);
+    }
     let worked = match api.apply_tax_at_source(voucher) {
         Ok(Outcome::Value(v)) => v,
         Ok(Outcome::Unsupported(u)) => return PreviewReply::Refused(u.reason),

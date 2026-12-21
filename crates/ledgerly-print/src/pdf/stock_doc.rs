@@ -17,7 +17,8 @@ use ledgerly_core::format::format_inr;
 use ledgerly_core::{Date, Paise, Rate, StateCode};
 use ledgerly_model::{
     BaseVoucherKind, Books, DeliveryPurpose, GstRegistration, InventoryLine, Ledger,
-    RegistrationType, StockItem, Unit, Voucher, VoucherStatus,
+    RegistrationError, RegistrationType, StockItem, Unit, Voucher, VoucherStatus,
+    registrations_for,
 };
 
 use super::data::{
@@ -92,10 +93,10 @@ impl<'a> Doc<'a> {
         company.mailing_name.as_deref().unwrap_or(&company.name)
     }
 
-    /// The company's registrations in force on the voucher's date.
-    fn registrations(&self) -> Vec<&'a GstRegistration> {
-        let all = self.books.company.registrations.iter();
-        all.filter(|r| r.effective_from <= self.v.date).collect()
+    /// The registration the voucher belongs to, when it is in force on the voucher's date.
+    fn registration(&self) -> Result<Option<&'a GstRegistration>, RegistrationError> {
+        let own = registrations_for(&self.books.company, self.v)?;
+        Ok(own.first().filter(|r| r.effective_from <= self.v.date))
     }
 
     fn party(&self) -> Result<&'a Ledger, PrintError> {
@@ -299,11 +300,15 @@ pub fn render_challan_pages(
     if !taxes.is_empty() && !fits {
         return Err(doc.lacks("the tax worked out does not fit its item lines"));
     }
-    let registrations = doc.registrations();
-    if registrations.len() > 1 {
+    // A challan has its consigner's name, address and GSTIN (Rule 55(1)); the company keeps one
+    // address, of its first GSTIN.
+    let registration = doc.registration().map_err(|e| unsupported(e.to_string()))?;
+    let first = books.company.registrations.first();
+    if let Some(other) = registration.filter(|r| Some(*r) != first) {
         return Err(unsupported(format!(
-            "{}: the company has several GSTINs and the voucher does not say which sends the goods",
-            doc.label
+            "{}: the company's address on record is of its first GSTIN; the address of {} is not \
+             kept, and the challan must show it",
+            doc.label, other.gstin
         )));
     }
     let marks = copies::chosen(
@@ -314,7 +319,7 @@ pub fn render_challan_pages(
     let place = v.place_of_supply.unwrap_or(state);
     let mut canvas = canvas(setup)?;
     let titles = ("Delivery Challan", "Challan No");
-    doc.head(&mut canvas, own, titles, registrations.first().copied())?;
+    doc.head(&mut canvas, own, titles, registration)?;
     if let Some(purpose) = v.rare.delivery_purpose {
         canvas.paragraph(&format!("Purpose: {}", purpose_words(purpose)), BODY, false)?;
     }
@@ -425,10 +430,10 @@ pub fn render_order_pages(
     let mut canvas = canvas(setup)?;
     // The company's GSTIN identifies it to the other side; an order need not carry one, so it is
     // left out when the company has several and the voucher does not say which is meant.
-    let registrations = doc.registrations();
-    let gstin = match registrations.as_slice() {
-        [one] => Some(*one),
-        [] | [_, _, ..] => None,
+    let gstin = match doc.registration() {
+        Ok(own) => own,
+        Err(RegistrationError::NotRecorded { .. } | RegistrationError::Unregistered) => None,
+        Err(e @ RegistrationError::NotHeld { .. }) => return Err(unsupported(e.to_string())),
     };
     doc.head(&mut canvas, own, (title, "Order No"), gstin)?;
     if let Some(reference) = v.reference.as_deref().filter(|r| !r.trim().is_empty()) {

@@ -85,6 +85,7 @@ impl GstScreen {
         }
         let mut events = Vec::new();
         self.draw_head(ui, &mut events);
+        self.draw_gstin_picker(ui, &mut events);
         if let Some(error) = self.load_error() {
             note(
                 ui,
@@ -166,6 +167,36 @@ impl GstScreen {
         if let Some(tab) = clicked.and_then(|i| GstTab::ALL.get(i)) {
             events.push(UiEvent::Tab(*tab));
         }
+    }
+
+    /// The list of the company's GSTINs, when it has several (round s110): each files its own
+    /// returns (CGST Act s.25(4)).
+    fn draw_gstin_picker(&self, ui: &mut Ui, events: &mut Vec<UiEvent>) {
+        if self.registrations.is_empty() {
+            return;
+        }
+        let label = self.tr.t("gstin_choice.label");
+        let shown = self
+            .own_gstin
+            .as_ref()
+            .map_or_else(String::new, crate::screens::gstin_choice::gstin_label);
+        ui.horizontal(|ui| {
+            para(ui, &label, TEXT_META, tokens(ui).text_3);
+            let combo = egui::ComboBox::from_id_salt("gst-gstin")
+                .selected_text(shown)
+                .width(260.0)
+                .show_ui(ui, |ui| {
+                    for (i, gstin) in self.registrations.iter().enumerate() {
+                        let on = self.own_gstin.as_ref() == Some(gstin);
+                        let text = crate::screens::gstin_choice::gstin_label(gstin);
+                        if ui.selectable_label(on, text).clicked() {
+                            events.push(UiEvent::ChooseGstin(i));
+                        }
+                    }
+                });
+            crate::ui::a11y::name(ui, &combo.response, egui::Role::ComboBox, &label);
+        });
+        ui.add_space(SPACE_3);
     }
 
     /// The open period picker: the financial year's twelve months, the highlighted one filled.

@@ -365,25 +365,23 @@ fn gather_supplier(input: &DocumentInputs<'_>, missing: &mut Vec<String>) -> Sup
     }
 }
 
-/// The GSTIN of the registration the purchase of `on` belongs to: the one registration of the
-/// company in force that day. The books record no registration on a voucher, so with several in
-/// force the answer is the reason there is none, and what to set.
+/// The GSTIN of the registration the purchase of `on` belongs to: the only one of the company,
+/// when it is in force that day. For a company with several GSTINs the answer is the reason there
+/// is none: these documents show the address of the registration (Rules 46 and 52) and are
+/// numbered for it, and the company keeps one address (round s110).
 ///
 /// # Errors
 /// The words that say why no single GSTIN can be named.
 pub fn registration_on(company: &Company, on: Date) -> Result<String, String> {
-    let mut in_force = company
-        .registrations
-        .iter()
-        .filter(|r| r.effective_from <= on);
-    match (in_force.next(), in_force.next()) {
-        (Some(one), None) => Ok(one.gstin.to_string()),
-        (None, _) => Err(format!(
+    match company.registrations.as_slice() {
+        [only] if only.effective_from <= on => Ok(only.gstin.to_string()),
+        [] | [_] => Err(format!(
             "a GSTIN of the company in force on {on} (none is, or the date it takes effect is later)"
         )),
-        (Some(_), Some(_)) => Err(format!(
-            "which of the company's several GSTINs the purchase belongs to (more than one is in force on {on}; the books record no GSTIN on a purchase, so give each GSTIN its own date it takes effect from)"
-        )),
+        [_, _, ..] => Err(
+            "the address of each of the company's several GSTINs, which the document must show (this document is made for a company with one GSTIN only)"
+                .to_owned(),
+        ),
     }
 }
 

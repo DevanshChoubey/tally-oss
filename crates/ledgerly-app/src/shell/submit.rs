@@ -312,6 +312,19 @@ pub(crate) fn changed_or(tr: &crate::i18n::Tr, error: &ledgerly_api::ApiError) -
     }
 }
 
+/// Why `voucher` cannot be saved from a screen yet: the company has several GSTINs, the voucher
+/// carries GST and it does not say which one it belongs to (round s110). `None` when nothing is
+/// missing; a voucher type that cannot be read is left to the engine's own checks.
+pub(crate) fn gstin_missing(api: &Api, voucher: &ledgerly_model::Voucher) -> Option<Unsupported> {
+    match api.asks_registration(voucher) {
+        Ok(Outcome::Value(true)) => Some(Unsupported {
+            what: crate::i18n::t("gstin_choice.what"),
+            reason: crate::i18n::t("gstin_choice.missing"),
+        }),
+        Ok(Outcome::Value(false) | Outcome::Unsupported(_)) | Err(_) => None,
+    }
+}
+
 /// Queues a new voucher on the worker: its TDS and TCS are worked out by the engine
 /// ([`ledgerly_api::Api::apply_tax_at_source`]), then `before` runs one command after another, then
 /// the voucher is posted. When the engine cannot work out the tax nothing is run and the reply
@@ -372,6 +385,9 @@ fn voucher_job(
     saving: &Saving,
 ) -> Result<CommandReply, CommandReply> {
     saving.look_again(api, &voucher)?;
+    if let Some(missing) = gstin_missing(api, &voucher) {
+        return Err(CommandReply::Unsupported(missing));
+    }
     let worked = api.apply_tax_at_source(voucher);
     let voucher = answer(api, worked, saving)?;
     run_before(api, before, &voucher, saving)?;
@@ -478,6 +494,9 @@ fn alter(
 ) -> Result<CommandReply, CommandReply> {
     let id = voucher.id;
     saving.look_again(api, &voucher)?;
+    if let Some(missing) = gstin_missing(api, &voucher) {
+        return Err(CommandReply::Unsupported(missing));
+    }
     // The tax is worked out first, so that a refusal leaves nothing written.
     let worked = api.apply_tax_at_source_altered(voucher);
     let voucher = answer(api, worked, saving)?;

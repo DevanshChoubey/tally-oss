@@ -276,7 +276,10 @@ impl VoucherEntryScreen {
             keymap: keymap::classic(),
             fy,
             books_begin: books.company.books_begin,
-            draft: VoucherDraft::new(type_id, kind, format_entry_date(today)),
+            draft: VoucherDraft {
+                registration: crate::screens::gstin_choice::GstinChoice::of(&books.company),
+                ..VoucherDraft::new(type_id, kind, format_entry_date(today))
+            },
             balances: BTreeMap::new(),
             recents: Vec::new(),
             focus,
