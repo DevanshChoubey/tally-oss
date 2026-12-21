@@ -56,6 +56,8 @@
 //!   unregistered or unknown recipient a B2CL invoice (inter-state and invoice value strictly
 //!   above the pack's threshold) or a B2CS contribution. The invoice value is the taxable value
 //!   plus the rounded tax heads plus the round-off line of the voucher's [`GstBreakup`].
+//! * A sale whose party is Cash or a bank ledger is a cash sale to an unregistered recipient (round
+//!   s110). Its place of supply must be on the voucher, as on every sale.
 //! * Intra-state versus inter-state is the voucher's [`TaxHeads`], not a second opinion.
 //! * Rate-wise rows are the taxable lines of the voucher grouped by rate; the **unrounded** line
 //!   tax of a rate is summed and rounded half away from zero to the paisa once per rate and head.
@@ -162,7 +164,7 @@ use crate::classify::{
 };
 use crate::compute::{GstBreakup, LineSource, LineTax, TaxHeads, compute_voucher_tax};
 use crate::pack::{RulePack, RuleSet};
-use crate::stray_outward::stray_outward;
+use crate::stray_outward::{is_money_ledger, stray_outward};
 
 /// Pack entry id of the B2CL invoice-value threshold (parameter `invoice_value_rupees`).
 pub const B2CL_THRESHOLD_ID: &str = "gstr1.b2cl_threshold";
@@ -1244,6 +1246,10 @@ fn recipient_of(books: &Books, v: &Voucher) -> Step<Recipient> {
         .get(&party_id)
         .ok_or_else(|| not_found(format!("party ledger {}", party_id.0)))?;
     let Some(details) = &ledger.party else {
+        // Cash or a bank as the party: a cash sale, to a buyer the books do not name.
+        if is_money_ledger(&books.masters, ledger) {
+            return Ok(Ok(Recipient::Unregistered));
+        }
         return Ok(Err(needs(format!(
             "party ledger `{}` has no registration details; add them",
             ledger.name

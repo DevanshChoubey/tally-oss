@@ -26,7 +26,7 @@
 
 use ledgerly_core::{DrCr, GroupId, LedgerId, Paise};
 use ledgerly_model::{
-    BaseVoucherKind, BillRefKind, Masters, ReservedGroup, TaxLedgerKind, Voucher,
+    BaseVoucherKind, BillRefKind, Ledger, Masters, ReservedGroup, TaxLedgerKind, Voucher,
 };
 
 use crate::GstError;
@@ -50,6 +50,30 @@ pub(crate) fn under_any(
         next = group.parent;
     }
     false
+}
+
+/// `true` when `ledger` is a cash or bank ledger with no party details: money received, not a
+/// person. A sale whose party is one is a cash sale. The books name no registered recipient for it,
+/// so it is a supply to an unregistered person: GSTR-1 Table 7, or Table 5 when it is inter-State
+/// and above the limit (GST Council flyer, chapter 33; the tables are quoted in [`crate::gstr1`]).
+/// CGST Rules, rule 46(d) puts the recipient's GSTIN on the invoice "if registered", and 46(f) asks
+/// for an unregistered recipient's name below fifty thousand rupees only on request
+/// (<https://cbic-gst.gov.in/pdf/CGST-Rules-2017-Part-A-Rules.pdf>, read 2026-12-21).
+/// The product records it so: "Select Cash or Bank for cash sales and the party name for credit
+/// sales" (<https://help.tallysolutions.com/tally-prime/sales-process/sales-of-goods-services/>,
+/// page of 3 December 2026). A customer ledger with no details is still refused: it is a person
+/// whose registration nobody has said.
+pub(crate) fn is_money_ledger(masters: &Masters, ledger: &Ledger) -> bool {
+    ledger.party.is_none()
+        && under_any(
+            masters,
+            ledger.group,
+            &[
+                ReservedGroup::CashInHand,
+                ReservedGroup::BankAccounts,
+                ReservedGroup::BankOd,
+            ],
+        )
 }
 
 /// What the lines of a voucher post to, by group.

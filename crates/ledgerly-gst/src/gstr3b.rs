@@ -258,7 +258,7 @@ use crate::rcm::{
     RcmLiability, RcmPayable, reverse_charge, reverse_charge_for_company, unmarked_class_match,
 };
 use crate::rule37_period::rule37_in_period;
-use crate::stray_outward::stray_outward;
+use crate::stray_outward::{is_money_ledger, stray_outward};
 
 /// One figure of the working that is compared with the portal.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -2202,7 +2202,12 @@ fn inter_state_key(
                 .ledgers
                 .get(&party_id)
                 .ok_or_else(|| not_found(format!("party ledger {}", party_id.0)))?;
-            let Some(details) = &party.party else {
+            let registration = party.party.as_ref().map(|d| d.registration);
+            // Cash or a bank as the party is a cash sale, as with no party (round s110).
+            let cash_sale = is_money_ledger(&scope.books.masters, party);
+            let Some(registration) =
+                registration.or(cash_sale.then_some(RegistrationType::Unregistered))
+            else {
                 rc_unsupported(
                     &mut totals.inter_state_unsupported,
                     Unsupported {
@@ -2216,7 +2221,7 @@ fn inter_state_key(
                 );
                 return Ok(None);
             };
-            match details.registration {
+            match registration {
                 RegistrationType::Unregistered | RegistrationType::Consumer => {
                     InterStateRecipient::Unregistered
                 }
