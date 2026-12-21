@@ -124,3 +124,83 @@ fn a_sheet_import_shows_its_refused_rows_on_the_next_visit() {
     assert_eq!((done.created, done.exceptions.len()), (0, 1));
     assert_eq!(done.exceptions[0].row, 2);
 }
+
+/// One frame with `events`, the pressed key among them.
+fn frame_with(ctx: &egui::Context, screen: &mut dyn Screen, app: &mut AppCtx, press: bool) {
+    let modifiers = if press {
+        egui::Modifiers::ALT
+    } else {
+        egui::Modifiers::NONE
+    };
+    let events = press
+        .then_some(egui::Event::Key {
+            key: egui::Key::B,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers,
+        })
+        .into_iter()
+        .collect();
+    let input = egui::RawInput {
+        events,
+        ..egui::RawInput::default()
+    };
+    let out = ctx.run_ui(input, |ui| {
+        let _ = screen.ui(ui, app);
+    });
+    out.drop_without_applying_deltas();
+}
+
+// derived: the file's one payment has no identity in it, so the second import finds it in the
+// company, leaves it out and lists it. Alt+B is then in the key bar and brings it in, as the
+// button does: one more created, none left out, and the key is gone.
+#[test]
+fn alt_b_brings_in_the_vouchers_a_file_import_left_out() {
+    const PAYMENT: &str = "<ENVELOPE><BODY><IMPORTDATA><REQUESTDATA><TALLYMESSAGE>\
+<VOUCHER VCHTYPE=\"Payment\"><DATE>20261120</DATE><VOUCHERTYPENAME>Payment</VOUCHERTYPENAME>\
+<PARTYLEDGERNAME>Electricity</PARTYLEDGERNAME>\
+<LEDGERENTRIES.LIST><LEDGERNAME>Electricity</LEDGERNAME>\
+<ISDEEMEDPOSITIVE>Yes</ISDEEMEDPOSITIVE><AMOUNT>-100.00</AMOUNT></LEDGERENTRIES.LIST>\
+<LEDGERENTRIES.LIST><LEDGERNAME>Saptagiri Commercial Bank A/c</LEDGERNAME>\
+<ISDEEMEDPOSITIVE>No</ISDEEMEDPOSITIVE><AMOUNT>100.00</AMOUNT></LEDGERENTRIES.LIST>\
+</VOUCHER></TALLYMESSAGE></REQUESTDATA></IMPORTDATA></BODY></ENVELOPE>";
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("payment.xml");
+    std::fs::write(&path, PAYMENT).unwrap();
+    let mut app = AppCtx {
+        api: Some(worker(dir.path(), "d.ledgerly")),
+        ..AppCtx::default()
+    };
+    let mut screen = import_screen();
+    let has_key = |s: &ImportScreen| {
+        s.keys(&ledgerly_app::i18n::Tr::default())
+            .iter()
+            .any(|k| k.keys == "Alt+B")
+    };
+    let counts = |s: &ImportScreen| match s.file_state() {
+        FileImportState::Imported(done) => Some((done.created, done.repeats.len())),
+        FileImportState::Idle
+        | FileImportState::Running
+        | FileImportState::Refused(_)
+        | FileImportState::Failed(_) => None,
+    };
+    screen.set_file_backup(Some(false));
+    screen.set_file_form(
+        Some(FileKind::Transactions),
+        &path.display().to_string(),
+        None,
+    );
+    for expected in [(1, 0), (0, 1)] {
+        screen.start_file_import(app.api.as_ref());
+        until(&mut screen, &mut app, |s| counts(s).is_some());
+        assert_eq!(counts(&screen), Some(expected), "{:?}", screen.file_lines());
+        assert_eq!(has_key(&screen), expected.1 > 0);
+    }
+    let ctx = egui::Context::default();
+    frame_with(&ctx, &mut screen, &mut app, false);
+    frame_with(&ctx, &mut screen, &mut app, true);
+    until(&mut screen, &mut app, |s| counts(s).is_some());
+    assert_eq!(counts(&screen), Some((1, 0)), "{:?}", screen.file_lines());
+    assert!(!has_key(&screen));
+}

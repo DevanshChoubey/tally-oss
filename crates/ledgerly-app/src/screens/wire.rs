@@ -28,10 +28,17 @@ pub fn unsupported_text(u: &Unsupported) -> String {
 
 /// Whether `text` is an entry screen's word that its voucher was saved. The screen does not paint
 /// it: the shell's notice says the save with the voucher's number and amount, the same for every
-/// voucher type (UX review F-08).
+/// voucher type (UX review F-08). The words are looked up in the language chosen, so Hindi leaves
+/// them out too.
 #[must_use]
 pub(crate) fn said_by_the_notice(text: &str) -> bool {
-    text.starts_with("Saved.")
+    const WORDS: [&str; 4] = [
+        "invoice.saved",
+        "voucher.saved",
+        "s110.say.saved_journal",
+        "voucher.note.saved_unread",
+    ];
+    text.starts_with("Saved.") || WORDS.iter().any(|key| crate::i18n::t(key) == text)
 }
 
 /// A finished call the screen should look at.

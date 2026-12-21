@@ -328,11 +328,16 @@ fn draw_opening(ui: &mut Ui, tr: &Tr, form: &mut PaymentAnswersForm) {
     );
     ui.add_space(4.0);
     let [igst, cgst, sgst, cess] = &mut form.opening;
+    // The four boxes share the card's width, so none runs under the card beside it (round s110).
+    let gaps = 3.0 * ui.spacing().item_spacing.x;
+    let width = ((ui.available_width() - gaps) / 4.0)
+        .floor()
+        .clamp(80.0, AMOUNT_W);
     ui.horizontal_wrapped(|ui| {
-        field(ui, &tr.t("gst.answers.igst"), "igst", igst);
-        field(ui, &tr.t("gst.answers.cgst"), "cgst", cgst);
-        field(ui, &tr.t("gst.answers.sgst"), "sgst", sgst);
-        field(ui, &tr.t("gst.answers.cess"), "cess", cess);
+        field(ui, &tr.t("gst.answers.igst"), "igst", igst, width);
+        field(ui, &tr.t("gst.answers.cgst"), "cgst", cgst, width);
+        field(ui, &tr.t("gst.answers.sgst"), "sgst", sgst, width);
+        field(ui, &tr.t("gst.answers.cess"), "cess", cess, width);
     });
 }
 
@@ -375,12 +380,14 @@ fn draw_rule_86b(ui: &mut Ui, tr: &Tr, form: &mut PaymentAnswersForm) {
             &tr.t("gst.answers.cash_paid"),
             "cash",
             &mut form.earlier_cash,
+            AMOUNT_W,
         );
         field(
             ui,
             &tr.t("gst.answers.output_tax"),
             "tax",
             &mut form.earlier_tax,
+            AMOUNT_W,
         );
     });
     choice(
@@ -445,8 +452,9 @@ fn caption(ui: &mut Ui, text: &str) {
 }
 
 /// A labelled one-line amount field.
-fn field(ui: &mut Ui, label: &str, id: &str, value: &mut String) {
+fn field(ui: &mut Ui, label: &str, id: &str, value: &mut String, width: f32) {
     ui.vertical(|ui| {
+        ui.set_max_width(width);
         ui.spacing_mut().item_spacing.y = 4.0;
         caption(ui, label);
         let response = input(
@@ -459,7 +467,7 @@ fn field(ui: &mut Ui, label: &str, id: &str, value: &mut String) {
                 numeric: true,
                 invalid: false,
                 bad_ink: false,
-                width: Some(AMOUNT_W),
+                width: Some(width),
             },
         );
         // A screen reader (and a scripted click) finds the field by its label.

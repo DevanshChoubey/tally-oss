@@ -341,7 +341,9 @@ impl BankScreen {
             run.want_load || !run.queue.is_empty() || run.import_pending.is_some()
         });
         if waiting {
-            self.notice = Some("No company is open, so the bank request cannot run.".to_owned());
+            self.notice = Some(crate::i18n::lit(
+                "No company is open, so the bank request cannot run.",
+            ));
             let had_import = self
                 .run
                 .as_mut()

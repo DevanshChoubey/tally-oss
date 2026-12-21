@@ -331,6 +331,19 @@ fn foreign_raised_line_moved(
     })
 }
 
+/// A bill returned after its TDS was deducted leaves the tax to be paid. "Every person responsible
+/// for deduction ... shall pay the amount so deducted ... to the credit of the Central Government"
+/// (2025 s.397(3)(a), Gazette copy at
+/// <https://resource.cdn.icai.org/87647dtc-aps2139-inceome-tax-act-2025.pdf>; 1961 s.200(1) alike,
+/// as ICAI gives it at <https://resource.cdn.icai.org/88894bos-aps2299-m3-ch13.pdf>, 13.6.3), with nothing said of a bill reversed before the deposit. For goods returned for money the tax
+/// "may be adjusted against the next purchase from the same seller" (CBDT Circular 13/2021, as ICAI
+/// sets it out at <https://resource.cdn.icai.org/94601bos-aps5939-ch13.pdf>, 13.67; both read
+/// 2026-12-21): a later deduction falls, and this one stands. That adjustment is not built.
+pub(super) const RETURNED: &str = "Tax already deducted is still to be paid when the bill is \
+     returned (1961 s.200(1); 2025 s.397(3)(a)), so it is not taken back here. For goods, it may \
+     be adjusted against the next purchase from the same seller (CBDT Circular 13/2021), which is \
+     not worked out.";
+
 /// TDS facts read off a voucher.
 #[derive(Clone)]
 struct TdsShape {
@@ -405,9 +418,10 @@ fn tds_shape(
     if parts.iter().any(|(_, b)| b.is_zero() || b.is_negative()) {
         return unsupported(
             "TDS on a credit to a nature-of-payment ledger",
-            "How a return or reversal of an expense changes tax already deducted is not worked \
-             out. Enter the return on a ledger with no nature of payment: it is then saved as \
-             typed, and the tax on the bill stays as it was deducted.",
+            format!(
+                "{RETURNED} Enter the return on a ledger with no nature of payment: it is then \
+                 saved as typed."
+            ),
         );
     }
     let [party_index] = parties[..] else {

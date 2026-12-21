@@ -38,7 +38,7 @@ pub fn entries_from_hits(query: &str, hits: &[SearchHit]) -> Vec<PaletteEntry> {
             } => {
                 let title = number
                     .clone()
-                    .unwrap_or_else(|| format!("Voucher #{}", id.0));
+                    .unwrap_or_else(|| crate::i18n::t("palette.voucher_unnumbered"));
                 Some(
                     PaletteEntry::new(PaletteTarget::Voucher(voucher_key(*id)), title)
                         .with_aliases([query])

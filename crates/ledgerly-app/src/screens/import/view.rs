@@ -19,6 +19,7 @@ use super::types::{
     Step, TALLY_PORT,
 };
 use super::wizard::ImportWizard;
+use crate::screens::kept_import::{BRING_IN_KEY, bring_in_pressed};
 use crate::screens::report_view::date_text;
 use crate::screens::wire::unsupported_text;
 use crate::theme::{RADIUS_M, RADIUS_S, TEXT_BODY, TEXT_H2, TEXT_META, border_width};
@@ -541,6 +542,12 @@ impl ImportScreen {
         matches!(self.wizard.source(), ImportSource::Export(_))
     }
 
+    /// Brings in the vouchers the last file import left out as look-alikes (Alt+B, or the button).
+    pub fn bring_in_file_repeats(&mut self, worker: Option<&ApiWorker>) {
+        self.file_check.forget();
+        self.file.bring_in_repeats(worker);
+    }
+
     /// Enter imports (the file while the file form is where the user works, else the one-step
     /// import), or checks the masters file while that form is; Ctrl+O chooses that form's file, Alt+R checks the books against the other app and Ctrl+P
     /// prints the check shown. None of them acts while the check's print preview is open.
@@ -571,6 +578,9 @@ impl ImportScreen {
             self.start_file_import(ctx.api.as_ref());
         } else if enter {
             self.start_direct_import(ctx.api.as_ref());
+        }
+        if self.file.has_repeats() && bring_in_pressed(ui) {
+            self.bring_in_file_repeats(ctx.api.as_ref());
         }
         if check {
             self.start_check(ctx.api.as_ref());
@@ -838,10 +848,7 @@ impl ImportScreen {
         match press {
             FilePress::None => {}
             FilePress::Import => self.start_file_import(ctx.api.as_ref()),
-            FilePress::BringIn => {
-                self.file_check.forget();
-                self.file.bring_in_repeats(ctx.api.as_ref());
-            }
+            FilePress::BringIn => self.bring_in_file_repeats(ctx.api.as_ref()),
             FilePress::Choose => {
                 self.file.active = true;
                 self.file.choose_file();
@@ -953,6 +960,9 @@ impl Screen for ImportScreen {
         ];
         if matches!(self.check.state, CheckState::Checked(_)) {
             hints.push(KeyHint::new("Ctrl+P", tr.t("import.check.print")));
+        }
+        if self.file.has_repeats() {
+            hints.push(KeyHint::new(BRING_IN_KEY, tr.t("import.bring_in_key")));
         }
         hints.push(KeyHint::new("Ctrl+O", tr.t("import.file.choose")));
         hints.push(KeyHint::new("Esc", tr.t("chrome.back")));

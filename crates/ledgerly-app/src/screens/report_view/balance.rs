@@ -399,7 +399,7 @@ fn draw_foot(ui: &mut Ui, report: &ViewReport, balance: &VerticalBalance) {
     let notes = report
         .notes
         .iter()
-        .map(|line| crate::ui::format::dates_in_text(line));
+        .map(|line| crate::ui::format::dates_in_text(&super::note_words::note_words(line)));
     if is_short(ui) {
         ui.horizontal(|ui| {
             draw_sides_badge(ui, balance);
@@ -521,7 +521,7 @@ fn paint_heading(ui: &Ui, rect: Rect, section: Section) {
         ui,
         label_rect(text_rect),
         1.0,
-        section.heading(),
+        &crate::i18n::lit(section.heading()),
         font.clone(),
         t.text_3,
         CellPlace::Left(table::CELL_PAD_X),

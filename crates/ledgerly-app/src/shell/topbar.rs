@@ -279,6 +279,19 @@ pub(super) fn top_bar(
     cmds
 }
 
+/// The chip of the first run's setup wizard: "New company".
+fn new_company_chip(ui: &mut Ui, ctx: &AppCtx) {
+    let words = ctx.tr.lit("New company");
+    chip::chip_parts(
+        ui,
+        Chip {
+            icon: Some(Icon::Building),
+            bold: Some(words.as_str()),
+            ..Chip::default()
+        },
+    );
+}
+
 /// The company, date and lock chips. On a narrow window the ones that would end past `limit`
 /// are left out, the lock chip first and then the date chip, so no chip runs under the search
 /// chip or the right side (S22). The company chip always shows.
@@ -287,14 +300,7 @@ fn left_chips(ui: &mut Ui, ctx: &AppCtx, today: Date, waits: &Waits, limit: f32)
     let mut cmds = Vec::new();
     if waits.setting_up {
         // The first run (`index.html:896`): one chip, with no key, no date and no lock.
-        chip::chip_parts(
-            ui,
-            Chip {
-                icon: Some(Icon::Building),
-                bold: Some("New company"),
-                ..Chip::default()
-            },
-        );
+        new_company_chip(ui, ctx);
         return cmds;
     }
     let words = chip_words(ctx, waits);

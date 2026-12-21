@@ -148,7 +148,7 @@ pub fn column_spans(width: f32, kinds: &[ColumnKind]) -> Vec<(f32, f32)> {
     let mut all = Vec::with_capacity(kinds.len() + 1);
     all.push(ColumnKind::Text);
     all.extend_from_slice(kinds);
-    ordered_spans(width, &all, FIGURE_WIDTH, &[], FILL_MIN)
+    ordered_spans(width, &all, FIGURE_WIDTH, &[], &[], FILL_MIN)
 }
 
 /// The left and right of each place in a line `width` wide, in the order given (the label's
@@ -159,11 +159,13 @@ pub fn column_spans(width: f32, kinds: &[ColumnKind]) -> Vec<(f32, f32)> {
 /// (UX review F-17). Without it they share equally.
 /// `fill_min` is the least room each text place keeps before the figures take the rest:
 /// [`FILL_MIN`], or [`WIDE_LABEL`] in a table that scrolls sideways (round s44).
+/// `needs` is the width each place's text takes whole; see [`text_widths`].
 fn ordered_spans(
     width: f32,
     kinds: &[ColumnKind],
     widest: f32,
     letters: &[f32],
+    needs: &[f32],
     fill_min: f32,
 ) -> Vec<(f32, f32)> {
     let figures = kinds.iter().filter(|k| **k == ColumnKind::Figure).count();
@@ -175,20 +177,14 @@ fn ordered_spans(
             .clamp(FIGURE_MIN, widest.max(FIGURE_MIN))
     };
     let room = (width - figure * f32_of(figures)).max(0.0);
-    let share = |at: usize| letters.get(at).copied().unwrap_or(1.0);
-    let all: f32 = kinds
-        .iter()
-        .enumerate()
-        .filter(|(_, kind)| **kind == ColumnKind::Text)
-        .map(|(at, _)| share(at))
-        .sum();
+    let texts = text_widths(kinds, room, letters, needs);
     let mut x = 0.0;
     kinds
         .iter()
         .enumerate()
         .map(|(at, kind)| {
             let w = match kind {
-                ColumnKind::Text => room * share(at) / all.max(f32::MIN_POSITIVE),
+                ColumnKind::Text => texts.get(at).copied().unwrap_or(0.0),
                 ColumnKind::Figure => figure,
             };
             let s = (x, x + w);
@@ -196,6 +192,52 @@ fn ordered_spans(
             s
         })
         .collect()
+}
+
+/// The width of each text place (0 for a figure): `room` shared as `letters` say, then a place
+/// whose own text would be cut takes what it `needs` from those that have more than they need
+/// (round s110: the audit log cut its dates to "30 ..." beside a wide empty column). Where all of
+/// them cannot have what they need, the shares stay.
+fn text_widths(kinds: &[ColumnKind], room: f32, letters: &[f32], needs: &[f32]) -> Vec<f32> {
+    let of = |list: &[f32], at: usize, other: f32| list.get(at).copied().unwrap_or(other);
+    let texts = || {
+        kinds
+            .iter()
+            .enumerate()
+            .map(|(at, kind)| (at, *kind == ColumnKind::Text))
+    };
+    let all: f32 = texts()
+        .filter(|(_, text)| *text)
+        .map(|(at, _)| of(letters, at, 1.0))
+        .sum();
+    let mut widths: Vec<f32> = texts()
+        .map(|(at, text)| {
+            if text {
+                room * of(letters, at, 1.0) / all.max(f32::MIN_POSITIVE)
+            } else {
+                0.0
+            }
+        })
+        .collect();
+    let gap = |at: usize, width: f32| of(needs, at, 0.0) - width;
+    let both = |widths: &[f32]| {
+        texts()
+            .filter(|(_, text)| *text)
+            .map(|(at, _)| gap(at, of(widths, at, 0.0)))
+            .fold((0.0_f32, 0.0_f32), |(short, spare), g| {
+                (short + g.max(0.0), spare + (-g).max(0.0))
+            })
+    };
+    let (short, spare) = both(&widths);
+    if short > 0.0 && spare >= short {
+        for ((at, text), width) in texts().zip(widths.iter_mut()) {
+            let g = gap(at, *width);
+            if text {
+                *width += if g > 0.0 { g } else { g * short / spare };
+            }
+        }
+    }
+    widths
 }
 
 /// Widths of the ledger vouchers report's Date, Voucher and Type columns: as wide as their
@@ -663,10 +705,38 @@ fn figures_only(report: &ViewReport) -> bool {
             | ViewCell::Signed(_)
             | ViewCell::Provisional { .. }
             | ViewCell::Unsupported(_) => any = true,
+            // The Auto Column balance sheet writes its figures as text (`balance_sheet_months`).
+            ViewCell::Text(text) if is_figure_text(text) => any = true,
             ViewCell::Qty(_) | ViewCell::Text(_) | ViewCell::Date(_) => return false,
         }
     }
     any
+}
+
+/// Whether `text` is an amount as the statements write one: "12,53,000.00", with its side or a
+/// minus or without.
+fn is_figure_text(text: &str) -> bool {
+    let bare = text
+        .strip_suffix(" Dr")
+        .or_else(|| text.strip_suffix(" Cr"))
+        .unwrap_or(text)
+        .trim_start_matches(['-', '\u{2212}']);
+    bare.rsplit_once('.').is_some_and(|(rupees, paise)| {
+        !rupees.is_empty()
+            && rupees.chars().all(|c| c.is_ascii_digit() || c == ',')
+            && paise.len() == 2
+            && paise.chars().all(|c| c.is_ascii_digit())
+    })
+}
+
+/// The width the ledger vouchers report needs to show every column whole with a short
+/// particulars (round s110); 0 for any other report.
+pub(super) fn ledger_width(report: &ViewReport) -> f32 {
+    if is_ledger_report(report) {
+        LEDGER_FIXED.iter().chain(&LEDGER_FIGURES).sum::<f32>() + 90.0
+    } else {
+        (FILL_MIN + NARROW_FIGURE * f32_of(report.columns.len())).max(wide_width(report))
+    }
 }
 
 /// The integrity certificate's facts as (what, value) lines, the engine's cells as written: each
@@ -915,8 +985,41 @@ fn is_band(headings: &[String], row: &ViewRow) -> bool {
 /// long report is not read whole on every frame.
 fn letters_of(report: &ViewReport, place: Place) -> f32 {
     let (least, most) = LETTERS;
+    f32_of(
+        longest_of(report, place)
+            .unwrap_or(least)
+            .clamp(least, most),
+    )
+}
+
+/// The width a text place takes to show its longest text and its heading whole, up to a GSTIN's
+/// fifteen letters: a date, a time, a voucher number.
+fn need_of(report: &ViewReport, place: Place) -> f32 {
+    let heading = match place {
+        Place::Label => label_heading(report),
+        Place::Col(i) => report.columns.get(i).map_or("", String::as_str),
+    };
+    // The label column also holds the word "Total" of the last line.
+    let total = match place {
+        Place::Label if !report.totals.is_empty() => "Total".len(),
+        Place::Label | Place::Col(_) => 0,
+    };
+    let letters = longest_of(report, place)
+        .unwrap_or(0)
+        .max(heading.chars().count())
+        .max(total);
+    (f32_of(letters) * LETTER_WIDTH + 2.0 * table::CELL_PAD_X).min(SHORT_TEXT)
+}
+
+/// About the width of a letter of body text.
+const LETTER_WIDTH: f32 = 7.6;
+/// The most [`need_of`] asks for: a longer text is a name or a sentence, which may be cut.
+const SHORT_TEXT: f32 = 140.0;
+
+/// The letters of the longest text of a place.
+fn longest_of(report: &ViewReport, place: Place) -> Option<usize> {
     let lines = report.rows.iter().take(200);
-    let longest = match place {
+    match place {
         Place::Label => lines
             .map(|row| row.label.chars().count() + 2 * usize::from(row.depth))
             .max(),
@@ -924,8 +1027,7 @@ fn letters_of(report: &ViewReport, place: Place) -> f32 {
             .filter_map(|row| row.cells.get(i))
             .map(|cell| cell_text(cell).chars().count())
             .max(),
-    };
-    f32_of(longest.unwrap_or(least).clamp(least, most))
+    }
 }
 
 /// The fewest and the most letters [`letters_of`] gives.
@@ -986,7 +1088,8 @@ impl Columns {
             } else {
                 FILL_MIN
             };
-            ordered_spans(width, &order_kinds, widest, &letters, fill_min)
+            let needs: Vec<f32> = order.iter().map(|p| need_of(report, *p)).collect();
+            ordered_spans(width, &order_kinds, widest, &letters, &needs, fill_min)
         };
         let mut label = (0.0, width);
         let mut cols = vec![None; kinds.len()];
@@ -1808,6 +1911,44 @@ mod s43_wide {
         for col in cols.cols.iter().take(3) {
             let ((from, to), _) = col.unwrap();
             assert!(to - from >= RANGE_FIGURE - 0.5, "{} wide", to - from);
+        }
+    }
+
+    // derived (round s110): 300 points shared 10 : 10 : 40 are 50, 50 and 200. The first needs 90,
+    // so it takes 40 from the two that have spare room (0 and 140 of it): 90, 50, 160. When the
+    // needs are more than the room, the shares stay.
+    #[test]
+    fn a_short_text_is_not_cut_beside_a_column_with_room_to_spare() {
+        let kinds = [ColumnKind::Text; 3];
+        let near = |got: Vec<f32>, want: [f32; 3]| {
+            assert!(
+                got.iter().zip(want).all(|(g, w)| (g - w).abs() < 0.1),
+                "{got:?} not {want:?}"
+            );
+        };
+        let letters = [10.0, 10.0, 40.0];
+        near(
+            text_widths(&kinds, 300.0, &letters, &[90.0, 50.0, 60.0]),
+            [90.0, 50.0, 160.0],
+        );
+        near(
+            text_widths(&kinds, 300.0, &letters, &[200.0, 50.0, 200.0]),
+            [50.0, 50.0, 200.0],
+        );
+    }
+
+    // derived (round s110): the Auto Column balance sheet writes its figures as text; with eight
+    // months it needs 240 + 8 x 96 = 1,008 points, so on a narrow page it scrolls and its names
+    // stay whole instead of being cut to "C...".
+    #[test]
+    fn the_monthly_balance_sheet_scrolls_and_keeps_its_names() {
+        let months = report(8, ViewCell::Text("1,06,71,500.00".to_owned()));
+        assert!((wide_width(&months) - 1_008.0).abs() < 0.5);
+        for figure in ["0.00", "12,500.00 Dr", "\u{2212}5.25"] {
+            assert!(is_figure_text(figure), "{figure}");
+        }
+        for word in ["", "3917", "SI/0412", "Not yet due", "1.5", ".00"] {
+            assert!(!is_figure_text(word), "{word}");
         }
     }
 

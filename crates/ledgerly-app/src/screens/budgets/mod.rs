@@ -164,6 +164,8 @@ enum Changed {
 /// The budgets screen.
 #[derive(Debug)]
 pub struct BudgetsScreen {
+    /// Esc on typed text asks first.
+    typed: crate::ui::leave::Typed,
     state: BudgetsState,
     load: Latest<Result<Vec<(BudgetRow, Budget)>, String>>,
     /// The budgets as they are listed.
@@ -190,6 +192,7 @@ impl BudgetsScreen {
     #[must_use]
     pub fn new() -> Self {
         Self {
+            typed: crate::ui::leave::Typed::default(),
             state: BudgetsState::Loading,
             load: Latest::default(),
             read: Vec::new(),
@@ -425,6 +428,7 @@ impl BudgetsScreen {
 
     /// Reads this frame's keys; returns the report Enter or T asked for.
     fn handle_keys(&mut self, ui: &mut Ui, worker: Option<&ApiWorker>) -> Option<Open> {
+        self.typed.guard(ui, self.form.is_some());
         if self.form.is_some() {
             let (save, close) = ui.input_mut(|i| {
                 (

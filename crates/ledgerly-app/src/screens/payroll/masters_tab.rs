@@ -979,6 +979,12 @@ impl Default for ModeSlot {
 pub(super) type Finished = (String, bool);
 
 impl MastersTab {
+    /// Whether a form is open.
+    #[must_use]
+    pub(super) fn is_editing(&self) -> bool {
+        !matches!(self.mode.0, Mode::List | Mode::Asking { .. })
+    }
+
     /// The kind on show.
     #[must_use]
     pub fn kind(&self) -> PayMasterKind {
