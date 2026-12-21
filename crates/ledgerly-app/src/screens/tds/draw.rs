@@ -1384,6 +1384,13 @@ impl TdsScreen {
                     tokens(ui).text_3,
                 );
                 if self.tax == TaxKind::Tds {
+                    transporter_list(
+                        ui,
+                        tr,
+                        &year_label(year_of(self.today)),
+                        f.pick.transporter,
+                        clicked,
+                    );
                     non_resident_lists(ui, tr, f.pick.non_resident, clicked);
                 } else {
                     let year = year_label(year_of(self.today));
@@ -2440,6 +2447,31 @@ const STATEMENT_HEAD: f32 = 100.0;
 /// it is, so what sits above it (the deductions behind a refusal) stays in view.
 fn statement_needs_reveal(card_top: f32, view_bottom: f32) -> bool {
     card_top + STATEMENT_HEAD > view_bottom
+}
+
+/// Whether a contractor's transporter's declaration is held for the year `year`.
+fn transporter_list(ui: &mut Ui, tr: &Tr, year: &str, held: bool, clicked: &mut Vec<Cmd>) {
+    ui.add_space(10.0);
+    let names = [
+        tr.t("tds.role.transporter_no"),
+        tr.t("tds.role.transporter_yes"),
+    ];
+    let names: Vec<&str> = names.iter().map(String::as_str).collect();
+    if let Some(i) = plist(
+        ui,
+        &tr.tf("tds.role.transporter", &[("year", year)]),
+        &names,
+        usize::from(held),
+    ) {
+        clicked.push(Cmd::SetTransporter(i == 1));
+    }
+    ui.add_space(4.0);
+    para(
+        ui,
+        &tr.t("tds.role.transporter_hint"),
+        TEXT_META,
+        tokens(ui).text_3,
+    );
 }
 
 /// The quarter's sums with no tax on them, which have no row in the return.

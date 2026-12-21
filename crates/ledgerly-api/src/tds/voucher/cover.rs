@@ -839,6 +839,10 @@ pub(super) fn settle(
     let base = input.amount;
     let mut working = net_of_cover(worked, base, book.taxed_cover, book.cover)?;
     working.open_advances = book.open;
+    if working.status == DeductionStatus::Transporter {
+        // No tax, whichever year an advance set against the bill is counted in.
+        return Ok(Outcome::Value(working));
+    }
     let Some(alt) = book.alt else {
         return Ok(Outcome::Value(working));
     };

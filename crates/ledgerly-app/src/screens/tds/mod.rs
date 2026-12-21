@@ -609,6 +609,8 @@ enum Cmd {
     SetSaleOfGoods(ReceiptCollection),
     /// The role form's specified-person answer for 2024-25.
     SetNonFiler(Option<bool>),
+    /// Whether the deductee's transporter's declaration is held for the year.
+    SetTransporter(bool),
     /// The role form's specified-person answer for 2023-24.
     SetNonFiler2023(Option<bool>),
     /// The role form's answers for a party outside India, with one of them changed.
@@ -1010,6 +1012,7 @@ impl TdsScreen {
             | Cmd::SetGovernmentCategory(_)
             | Cmd::SetSaleOfGoods(_)
             | Cmd::SetNonFiler(_)
+            | Cmd::SetTransporter(_)
             | Cmd::SetNonFiler2023(_)
             | Cmd::SetNonResident(_)
             | Cmd::SetTcsWithin(_)
@@ -1184,6 +1187,7 @@ impl TdsScreen {
             | Cmd::SetGovernmentCategory(_)
             | Cmd::SetSaleOfGoods(_)
             | Cmd::SetNonFiler(_)
+            | Cmd::SetTransporter(_)
             | Cmd::SetNonFiler2023(_)
             | Cmd::SetNonResident(_)
             | Cmd::SetTcsWithin(_)
@@ -1233,6 +1237,11 @@ impl TdsScreen {
             Cmd::SetSaleOfGoods(collection) => {
                 if let Some(f) = &mut self.role_form {
                     f.pick.sale_of_goods = collection;
+                }
+            }
+            Cmd::SetTransporter(held) => {
+                if let Some(f) = &mut self.role_form {
+                    f.pick.transporter = held;
                 }
             }
             Cmd::SetNonFiler(answer) => {

@@ -119,6 +119,9 @@ pub enum DeductionStatus {
     BelowThreshold,
     /// The company is an individual or HUF within the turnover limit and need not deduct.
     NotRequired,
+    /// The contractor carries goods in ten goods carriages or fewer and has declared so with its
+    /// PAN, so nothing is deducted ([`transporter_working`]).
+    Transporter,
 }
 
 /// Tax deducted now on an earlier bill that the threshold has caught up with.
@@ -298,6 +301,53 @@ pub fn deduct_tds_on_goods(
     taxed_before: Paise,
 ) -> Result<Outcome<TdsWorking>, TdsError> {
     work(input, Some(taxed_before))
+}
+
+/// The working of a sum to a contractor who has declared, with its PAN, that it owns ten goods
+/// carriages or fewer at any time in the year: no tax, whatever the sum (1961 s.194C(6); 2025
+/// s.393(4) Table Sl. 8, as given in ICAI's chapter 13, 13.44 to 13.46,
+/// resource.cdn.icai.org/94601bos-aps5939-ch13.pdf, read 2026-12-21, which has all three
+/// conditions: the business of plying, hiring or leasing goods carriages, the ten carriages, and
+/// the declaration with the PAN). Refused for any other nature and without a PAN.
+///
+/// # Errors
+///
+/// As [`deduct_tds`].
+pub fn transporter_working(input: &TdsInput) -> Result<Outcome<TdsWorking>, TdsError> {
+    if input.nature != TdsNature::Contractor || !input.pan_furnished {
+        return Ok(Outcome::unsupported(
+            "No deduction from a transporter",
+            "The exemption is for payments to contractors, and only with the contractor's PAN.",
+        ));
+    }
+    // Everything but the tax is as for any contractor; nothing is caught up.
+    let mut plain = TdsInput {
+        certificate: None,
+        non_filer: Some(false),
+        ..input.clone()
+    };
+    for e in &mut plain.earlier {
+        e.tds_deducted = true;
+    }
+    let worked = match work(&plain, None)? {
+        Outcome::Value(w) if w.status == DeductionStatus::NotRequired => {
+            return Ok(Outcome::Value(w));
+        }
+        out @ (Outcome::Value(_) | Outcome::Unsupported(_)) => out,
+    };
+    Ok(worked.map(|w| TdsWorking {
+        citation: match w.regime {
+            Regime::Act1961 => "Income-tax Act 1961 s.194C(6)",
+            Regime::Act2025 => "Income-tax Act 2025 s.393(4) Table Sl. 8",
+        }
+        .to_owned(),
+        rate: Rate(Decimal::ZERO),
+        tax_on_bill: Paise::ZERO,
+        catch_up: Vec::new(),
+        total_tax: Paise::ZERO,
+        status: DeductionStatus::Transporter,
+        ..w
+    }))
 }
 
 #[allow(

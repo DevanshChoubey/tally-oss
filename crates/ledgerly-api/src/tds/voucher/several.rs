@@ -33,7 +33,7 @@ use ledgerly_core::{LedgerId, Outcome, Paise, SignedAmount, Unsupported};
 use ledgerly_model::{BaseVoucherKind, Books, LedgerLine, Voucher};
 use ledgerly_tds::{
     DeductionStatus, EarlierCredit, TdsInput, TdsNature, TdsWorking, deduct_tds,
-    deduct_tds_on_goods,
+    deduct_tds_on_goods, transporter_working,
 };
 
 use super::advance::stored_advance_tds;
@@ -165,6 +165,18 @@ pub(super) struct Part {
     pub book: CreditBook,
     /// For the purchase of goods, how much of the year's excess the earlier bills took tax on.
     pub goods: Option<Paise>,
+    /// Whether the party is a contractor whose transporter's declaration is held for the year.
+    pub transporter: bool,
+}
+
+impl Part {
+    /// The engine's working of this part.
+    fn work(&self) -> Result<Outcome<TdsWorking>, ApiError> {
+        if self.transporter {
+            return Ok(transporter_working(&self.input)?);
+        }
+        deduct(&self.input, self.goods)
+    }
 }
 
 /// The engine's working of `input`; `goods` as in [`Part`].
@@ -188,7 +200,7 @@ pub(super) fn work_parts(
     if parts.len() > 1 {
         let mut alone = Vec::new();
         for p in &parts {
-            match deduct(&p.input, p.goods)? {
+            match p.work()? {
                 Outcome::Value(w) => alone.push(w),
                 Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
             }
@@ -204,7 +216,7 @@ pub(super) fn work_parts(
     }
     let mut out = Vec::new();
     for p in parts {
-        let worked = match deduct(&p.input, p.goods)? {
+        let worked = match p.work()? {
             Outcome::Value(w) => w,
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
         };

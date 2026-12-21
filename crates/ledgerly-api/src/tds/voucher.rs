@@ -705,6 +705,11 @@ impl Api {
             }
             Residence::Unlisted(name) => return unlisted_country(&name),
         }
+        let transporter = pan_furnished
+            && self
+                .tds_transporters()?
+                .get(&shape.party)
+                .is_some_and(|years| years.contains(&year.start.year()));
         let mut parts = Vec::new();
         for (one, mut book) in natures {
             let goods = if deductor.buyer_years.get(&year.start.year()) == Some(&true) {
@@ -736,6 +741,7 @@ impl Api {
                 },
                 book,
                 goods,
+                transporter: transporter && one.nature == TdsNature::Contractor,
             });
         }
         let worked = work_parts(voucher, parts)?;
@@ -1294,7 +1300,7 @@ fn receipt_collects_instead<T>(
 }
 
 /// Whether the party's master holds a PAN.
-fn party_has_pan(books: &Books, party: LedgerId) -> bool {
+pub(super) fn party_has_pan(books: &Books, party: LedgerId) -> bool {
     books
         .masters
         .ledgers

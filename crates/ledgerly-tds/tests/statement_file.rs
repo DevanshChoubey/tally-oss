@@ -1213,3 +1213,87 @@ fn a_certificate_number_has_the_length_its_form_takes() {
         }
     }
 }
+
+/// A nil challan with a transporter's row, after a challan with tax. F26Q v7.8: CD field 6 "Y"
+/// where no tax was deposited; no value in 12, 14, 16, 37 and 40; 18 the last day of the quarter
+/// (Q1 of 2025-26: 30-6-2025). DD: tax 0.00 (14 to 17, 19), 24 no date, 26 rate 0.0000, 30 "T"
+/// (Annexure 6). F140 v1.1 in the same way: CD 13, 15, 17 and 23 blank, 19 the date; DD 24 and 25
+/// 0.00, 27 no date, 28 0.0000, 32 "T". The batch header counts both challans (4) and its total
+/// (47) is the first's 2,000.00.
+#[test]
+fn a_row_with_no_tax_stands_under_a_nil_challan() {
+    use ledgerly_tds::statement::write_statement_with_nil;
+    for (form, year, section, code) in [
+        (StatementForm::Form26Q, 2025, "94C", "02"),
+        (StatementForm::Form140, 2026, "1024", ""),
+    ] {
+        let day = |m, d| match time::Date::from_calendar_date(year, m, d) {
+            Ok(d) => d,
+            Err(e) => panic!("{e}"),
+        };
+        let paid = challan(
+            vec![row(section, code, day(time::Month::May, 10))],
+            day(time::Month::June, 5),
+        );
+        let mut carried = row(section, code, day(time::Month::May, 20));
+        carried.tax = Paise::ZERO;
+        carried.rate = Rate(Decimal::ZERO);
+        carried.reason = RowReason::Transporter;
+        let h = header(form, year);
+        let text = match write_statement_with_nil(&h, &[paid], std::slice::from_ref(&carried)) {
+            Ok(Outcome::Value(t)) => t,
+            other => panic!("{other:?}"),
+        };
+        let records: Vec<Vec<&str>> = text.lines().map(|l| l.split('^').collect()).collect();
+        let at = |record: usize, field: usize| {
+            records
+                .get(record)
+                .and_then(|r| r.get(field - 1))
+                .copied()
+                .unwrap_or("missing")
+        };
+        assert_eq!(records.len(), 6, "FH, BH, CD, DD, CD, DD");
+        assert_eq!((at(1, 4), at(1, 47)), ("2", "2000.00"));
+        assert_eq!((at(2, 6), at(4, 6)), ("N", "Y"));
+        assert_eq!((at(4, 4), at(4, 5)), ("2", "1"));
+        let last = format!("3006{year}");
+        let (blank, date, sums, dd): (&[usize], _, &[usize], _) = match form {
+            StatementForm::Form26Q => (
+                &[12, 14, 16, 37, 40][..],
+                18,
+                &[22, 27, 29, 33][..],
+                [17, 24, 26, 30],
+            ),
+            StatementForm::Form140
+            | StatementForm::Form27Q
+            | StatementForm::Form27EQ
+            | StatementForm::Form143
+            | StatementForm::Form144
+            | StatementForm::Form138 => (
+                &[13, 15, 17, 23][..],
+                19,
+                &[8, 12, 21, 22][..],
+                [24, 27, 28, 32],
+            ),
+        };
+        for f in blank {
+            assert_eq!(at(4, *f), "", "{form:?} CD {f}");
+        }
+        for f in sums {
+            assert_eq!(at(4, *f), "0.00", "{form:?} CD {f}");
+        }
+        assert_eq!(at(4, date), last);
+        assert_eq!(
+            dd.map(|f| at(5, f)),
+            ["0.00", "", "0.0000", "T"],
+            "{form:?}"
+        );
+
+        // Without the PAN the row is refused: Annexure 6 makes it mandatory with T.
+        carried.pan = "PANNOTAVBL".to_owned();
+        match write_statement_with_nil(&h, &[], &[carried]) {
+            Ok(Outcome::Unsupported(u)) => assert!(u.reason.contains("PAN"), "{}", u.reason),
+            other => panic!("{other:?}"),
+        }
+    }
+}

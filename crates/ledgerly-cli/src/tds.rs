@@ -657,6 +657,16 @@ pub(crate) struct LedgerArgs {
     /// or s.206CCA rate.
     #[arg(long, value_enum, requires = "non_filer_year")]
     non_filer: Option<YesNo>,
+    /// The financial year, by its first calendar year (2026 for 2026-27), that `--transporter`
+    /// answers for.
+    #[arg(long, requires = "transporter")]
+    transporter_year: Option<i32>,
+    /// For a deductee paid as a contractor: whether you hold its declaration, with its PAN, that
+    /// it carries goods for hire and owns ten goods carriages or fewer at any time that year
+    /// (1961 s.194C(6); 2025 s.393(4) Table Sl. 8). Nothing is then deducted from its contract
+    /// payments, so keep other work it does for you under another party ledger.
+    #[arg(long, value_enum, requires = "transporter_year")]
+    transporter: Option<YesNo>,
     /// For a TCS buyer whose address is outside India: whether it has a permanent establishment
     /// in India (Form 27EQ field 32, Form 143 field 13). Kept as stored when not given.
     #[arg(long, value_enum)]
@@ -1598,6 +1608,15 @@ fn ledger(a: &LedgerArgs) -> anyhow::Result<ExitCode> {
             "is for a TCS buyer (--tax tcs)",
         ));
     }
+    let transporter = a.transporter_year.zip(a.transporter.map(YesNo::yes));
+    if transporter.is_some()
+        && !(matches!(a.tax, TaxFlag::Tds) && matches!(a.role, RoleFlag::Deductee))
+    {
+        return Ok(refuse(
+            "--transporter",
+            "is for a TDS deductee (--tax tds --role deductee)",
+        ));
+    }
     match a.tax {
         TaxFlag::Tds => {
             let roles = api.tds_ledger_roles()?;
@@ -1606,6 +1625,9 @@ fn ledger(a: &LedgerArgs) -> anyhow::Result<ExitCode> {
                 Err(code) => return Ok(code),
             };
             take!(api.set_tds_ledger_role(id, role.as_ref())?);
+            if let Some((year, held)) = transporter {
+                take!(api.set_tds_transporter(id, year, held)?);
+            }
         }
         TaxFlag::Tcs => {
             let roles = api.tcs_ledger_roles()?;
@@ -1671,6 +1693,11 @@ fn ledgers(a: &TaxArgs) -> anyhow::Result<ExitCode> {
                     TdsLedgerRole::Duty { nature } => {
                         println!("{name}\tduty\t{}", opt(nature.map(TdsNature::code)));
                     }
+                }
+            }
+            for (id, years) in api.tds_transporters()? {
+                for year in years {
+                    println!("{}\ttransporter\t{year}", ledger_name(&books, id));
                 }
             }
         }
@@ -1828,6 +1855,7 @@ fn print_tds_working(w: &ledgerly_api::tds::rules::TdsWorking) {
         DeductionStatus::Deducted => "deducted",
         DeductionStatus::BelowThreshold => "below threshold",
         DeductionStatus::NotRequired => "not required",
+        DeductionStatus::Transporter => "transporter's declaration held",
     };
     println!("status\t{status}");
 }

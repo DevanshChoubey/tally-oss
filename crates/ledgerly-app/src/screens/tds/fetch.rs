@@ -103,6 +103,9 @@ pub struct RolePick {
     /// Whether the deductee (s.206AB) or buyer (s.206CCA) was a specified person in 2023-24;
     /// `None` when not answered.
     pub non_filer_2023_24: Option<bool>,
+    /// Whether a TDS deductee's transporter's declaration is held for the financial year the form
+    /// names (the one the report date is in); other years are not shown and are kept.
+    pub transporter: bool,
     /// A TDS deductee's answers for a sum to a party outside India (s.195).
     pub non_resident: NonResidentAnswers,
     /// A TCS buyer's surcharge answer for the financial year the form names (the one the
@@ -149,6 +152,7 @@ impl RolePick {
             age: PayeeAge::NotRecorded,
             sale_of_goods: ReceiptCollection::NotApplicable,
             non_filer: None,
+            transporter: false,
             non_filer_2023_24: None,
             non_resident: NonResidentAnswers::default(),
             tcs_surcharge: None,
@@ -385,12 +389,20 @@ fn roles(
     year: i32,
 ) -> Result<Vec<RoleRow>, String> {
     let mut found: BTreeMap<LedgerId, (&'static str, String, RolePick)> = match tax {
-        TaxKind::Tds => api
-            .tds_ledger_roles()
-            .map_err(|e| e.to_string())?
-            .iter()
-            .map(|(id, r)| (*id, tds_role(r)))
-            .collect(),
+        TaxKind::Tds => {
+            let transporters = api.tds_transporters().map_err(|e| e.to_string())?;
+            api.tds_ledger_roles()
+                .map_err(|e| e.to_string())?
+                .iter()
+                .map(|(id, r)| {
+                    let (role, kind, mut pick) = tds_role(r);
+                    pick.transporter = transporters
+                        .get(id)
+                        .is_some_and(|years| years.contains(&year));
+                    (*id, (role, kind, pick))
+                })
+                .collect()
+        }
         TaxKind::Tcs => {
             let surcharge = api.tcs_surcharge_answers().map_err(|e| e.to_string())?;
             let establishments = api
@@ -811,6 +823,13 @@ fn save_answers(
     let out = match (out, tax, pick.kind) {
         (Outcome::Value(()), TaxKind::Tds, RoleKind::Party) => {
             api.set_tds_non_resident(ledger, pick.non_resident)?
+        }
+        (out, _, _) => out,
+    };
+    // A deductee's transporter's declaration for the year.
+    let out = match (out, tax, pick.kind) {
+        (Outcome::Value(()), TaxKind::Tds, RoleKind::Party) => {
+            api.set_tds_transporter(ledger, year, pick.transporter)?
         }
         (out, _, _) => out,
     };
