@@ -28,8 +28,8 @@ use ledgerly_model::{BaseVoucherKind, Books, LedgerLine, Voucher, VoucherMode, V
 use ledgerly_payroll::compute::is_calendar_month;
 use ledgerly_payroll::esi::{contribution_period_start, was_covered};
 use ledgerly_payroll::masters::{
-    AttendanceTypeId, Employee, EmployeeGroup, EmployeeGroupId, EmployeeId, PayHead, PayHeadType,
-    StatutoryType,
+    AttendanceTypeId, Calculation, Employee, EmployeeGroup, EmployeeGroupId, EmployeeId, PayHead,
+    PayHeadType, StatutoryType,
 };
 use ledgerly_payroll::pf::establishment_total;
 use ledgerly_payroll::statutory::{StatutoryContext, TaxToDate, employer_nps};
@@ -606,11 +606,8 @@ impl Api {
                 format!("there is no ledger with id {}", fill.ledger.0),
             ));
         }
-        if !is_calendar_month(fill.from, fill.to) {
-            return Ok(Outcome::unsupported(
-                what,
-                "Ledgerly processes payroll one calendar month at a time",
-            ));
+        if let Some(reason) = period_refusal(fill) {
+            return Ok(Outcome::unsupported(what, reason));
         }
         let Some(type_id) = books
             .masters
@@ -627,28 +624,19 @@ impl Api {
         // A voucher drafted again for its own id (an alteration, round s33) leaves itself out: its
         // employees are not "already processed", and its tax is not tax deducted before it.
         let posted = posted_before(&books, fill.id)?;
-        if fill.process == Process::PfContribution {
-            if fill.group.is_some() {
-                return Ok(Outcome::unsupported(
-                    what,
-                    "EDLI and admin charges are worked for the whole establishment; process the PF contribution for every employee at once",
-                ));
-            }
-            if posted
-                .iter()
-                .any(|p| p.record.process == Process::PfContribution && p.record.from == fill.from)
-            {
-                return Ok(Outcome::unsupported(
-                    what,
-                    "the PF contribution for this month is already posted; alter or cancel that voucher instead",
-                ));
-            }
+        if fill.process == Process::PfContribution
+            && let Some(reason) = pf_refusal(fill, &posted)
+        {
+            return Ok(Outcome::unsupported(what, reason));
         }
         let worked = match work_employees(self, &m, &posted, fill, pf_rate)? {
             Outcome::Value(w) => w,
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
         };
         let (workings, without) = worked;
+        if let Some(reason) = unused_value(&books, &m, &workings, fill) {
+            return Ok(Outcome::unsupported(what, reason));
+        }
         let lines = match journal_lines(&m, &workings, fill)? {
             Outcome::Value(l) => l,
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
@@ -702,6 +690,34 @@ fn draft_pf_rate(m: &PayrollMasters, statutory_on: bool) -> Outcome<Option<ledge
     }
 }
 
+/// Why the period and the voucher date cannot be processed.
+fn period_refusal(fill: &PayrollFill) -> Option<String> {
+    if !is_calendar_month(fill.from, fill.to) {
+        return Some("Ledgerly processes payroll one calendar month at a time".to_owned());
+    }
+    (fill.date < fill.from).then(|| {
+        format!(
+            "the voucher date ({}) is before the month it is for begins ({}); date it in that month or after",
+            fill.date, fill.from
+        )
+    })
+}
+
+/// Why a PF contribution cannot be processed: EDLI and admin charges are the establishment's.
+fn pf_refusal(fill: &PayrollFill, posted: &[PostedPayroll]) -> Option<&'static str> {
+    if fill.group.is_some() {
+        return Some(
+            "EDLI and admin charges are worked for the whole establishment; process the PF contribution for every employee at once",
+        );
+    }
+    posted
+        .iter()
+        .any(|p| p.record.process == Process::PfContribution && p.record.from == fill.from)
+        .then_some(
+            "the PF contribution for this month is already posted; alter or cancel that voucher instead",
+        )
+}
+
 /// The posted payroll vouchers other than `id`.
 fn posted_before(books: &Books, id: VoucherId) -> Result<Vec<PostedPayroll>, ApiError> {
     Ok(posted_payroll(books)?
@@ -727,6 +743,56 @@ pub(crate) fn posted_payroll(books: &Books) -> Result<Vec<PostedPayroll>, ApiErr
     }
     out.sort_by_key(|p| (p.date, p.voucher));
     Ok(out)
+}
+
+/// Why a value typed for the voucher would not be used, naming the employee and the pay head;
+/// `None` when every one is.
+fn unused_value(
+    books: &Books,
+    m: &PayrollMasters,
+    workings: &[PayWorking],
+    fill: &PayrollFill,
+) -> Option<String> {
+    for (employee, values) in &fill.user_values {
+        let Some(e) = m.employees.get(employee) else {
+            return Some(format!(
+                "a value is typed for employee {}, who does not exist",
+                employee.0
+            ));
+        };
+        let Some(w) = workings.iter().find(|w| w.employee == *employee) else {
+            return Some(format!(
+                "a value is typed for {}, whom this voucher does not pay",
+                e.name
+            ));
+        };
+        for (head, amount) in values {
+            let name = books
+                .masters
+                .ledgers
+                .get(head)
+                .map_or_else(|| format!("ledger {}", head.0), |l| l.name.clone());
+            if m.pay_heads.get(head).map(|h| &h.calculation) != Some(&Calculation::UserDefined) {
+                return Some(format!(
+                    "a value is typed for {name}, which is not a pay head As User Defined Value"
+                ));
+            }
+            if !w.lines.iter().any(|l| l.pay_head == *head && l.included) {
+                return Some(format!(
+                    "a value is typed for {name}, which {} does not have in this {} voucher",
+                    e.name,
+                    fill.process.label()
+                ));
+            }
+            if amount.get() < 0 {
+                return Some(format!(
+                    "the value typed for {name} of {} is negative",
+                    e.name
+                ));
+            }
+        }
+    }
+    None
 }
 
 type Worked = (Vec<PayWorking>, Vec<EmployeeId>);
@@ -775,7 +841,8 @@ fn work_employees(
             ));
         }
         let entered = attendance.get(&e.id).unwrap_or(&none_attendance);
-        if let Outcome::Unsupported(u) = month_checks::attendance(m, e, details, fill.from, entered)
+        if let Outcome::Unsupported(u) =
+            month_checks::attendance(m, e, details, (fill.from, fill.to), entered)
         {
             return Ok(Outcome::Unsupported(u));
         }

@@ -18,7 +18,8 @@ use std::collections::BTreeMap;
 
 use ledgerly_api::payroll::rules::Process;
 use ledgerly_api::payroll::rules::masters::{
-    AttendanceTypeId, Calculation, EmployeeGroupId, PayHeadType, SalaryOwner, StatutoryType,
+    AttendanceTypeId, CalcPeriod, Calculation, EmployeeGroupId, EmployeeId, PayHeadType,
+    PerDayBasis, SalaryOwner, StatutoryType,
 };
 use ledgerly_api::payroll::vouchers::{
     AttendanceEntry, AttendanceVoucher, PayrollDraft, PayrollFill,
@@ -216,4 +217,118 @@ fn months_before_the_first_posted_salary_are_named_in_the_working() {
         working.contains("no salary is posted for the months from April 2026"),
         "{working}"
     );
+}
+
+/// Ravi, employed from 16 November 2026, alone in Factory on the fixture's salary.
+fn joined_on_the_16th() -> (tempfile::TempDir, Api) {
+    let (dir, mut api) = factory();
+    let mut ravi = employee(RAVI, "Ravi Patil", FACTORY);
+    ravi.joined = date!(2026 - 11 - 16);
+    ok(api.put_employee(&ravi).unwrap());
+    (dir, api)
+}
+
+#[test]
+fn a_joiner_is_not_paid_for_more_days_than_employed() {
+    // 16 to 30 November is 15 days: 30 days present is refused; 15 pay 30,000 × 15 ÷ 30 = 15,000.
+    let (_dir, mut api) = joined_on_the_16th();
+    enter(&mut api, &[(PRESENT, 30)]);
+    let why = reason(draft(&api, FACTORY, NOV));
+    assert!(why.contains("employed for 15 days"), "{why}");
+    enter(&mut api, &[(PRESENT, 15)]);
+    let d = worked(draft(&api, FACTORY, NOV));
+    assert_eq!(amount(&d, BASIC), Some(rs(15_000)));
+}
+
+#[test]
+fn pay_reduced_for_absence_needs_the_days_before_joining() {
+    // HRA 12,000 less days without pay. With none entered the joiner of the 16th would get the
+    // whole 12,000. The 15 days before joining and 1 absent: 12,000 − 12,000 × 16 ÷ 30 = 5,600.
+    let (_dir, mut api) = joined_on_the_16th();
+    ok(api
+        .put_pay_head(&head(
+            HRA,
+            PayHeadType::Earnings,
+            Calculation::OnAttendance {
+                attendance: ABSENT,
+                period: CalcPeriod::Months,
+                per_day: PerDayBasis::CalendarPeriod,
+            },
+        ))
+        .unwrap());
+    enter(&mut api, &[(PRESENT, 14)]);
+    let why = reason(draft(&api, FACTORY, NOV));
+    assert!(why.contains("not employed for 15 days"), "{why}");
+    enter(&mut api, &[(PRESENT, 14), (ABSENT, 16)]);
+    let d = worked(draft(&api, FACTORY, NOV));
+    assert_eq!(amount(&d, HRA), Some(rs(5_600)));
+}
+
+/// The November fill of Factory's salary, with `values` typed.
+fn fill(date: Date, values: &[(EmployeeId, LedgerId, i64)]) -> PayrollFill {
+    let mut user_values: BTreeMap<EmployeeId, BTreeMap<LedgerId, Paise>> = BTreeMap::new();
+    for (employee, head, amount) in values {
+        user_values
+            .entry(*employee)
+            .or_default()
+            .insert(*head, rs(*amount));
+    }
+    PayrollFill {
+        process: Process::Salary,
+        from: NOV.0,
+        to: NOV.1,
+        group: Some(FACTORY),
+        ledger: SALARY_PAYABLE,
+        date,
+        id: VoucherId(9001),
+        user_values,
+    }
+}
+
+#[test]
+fn a_salary_voucher_dated_before_its_month_is_refused() {
+    let (_dir, mut api) = factory();
+    enter(&mut api, &[(PRESENT, 30)]);
+    for (on, accepted) in [
+        (date!(2026 - 04 - 05), false),
+        (date!(2026 - 10 - 31), false),
+        (NOV.0, true),
+        // Paid the month after.
+        (date!(2026 - 12 - 05), true),
+    ] {
+        let out = api.payroll_draft(&fill(on, &[])).unwrap();
+        assert_eq!(out.is_unsupported(), !accepted, "{on}");
+    }
+}
+
+#[test]
+fn a_typed_value_that_would_not_be_used_is_refused() {
+    let (_dir, mut api) = factory();
+    enter(&mut api, &[(PRESENT, 30)]);
+    for (values, says) in [
+        // No employee 99; Basic is on attendance; Canteen is not in Ravi's salary details.
+        ((EmployeeId(99), CANTEEN, 100), "employee 99"),
+        ((RAVI, BASIC, 100), "Basic Pay"),
+        ((RAVI, CANTEEN, 100), "Canteen Recovery"),
+    ] {
+        let why = reason(api.payroll_draft(&fill(NOV.1, &[values])).unwrap());
+        assert!(why.contains(says), "{why}");
+    }
+    ok(api
+        .put_salary_details(&salary(
+            SalaryOwner::Group(FACTORY),
+            date!(2026 - 04 - 01),
+            &[(BASIC, Some(30_000)), (HRA, Some(12_000)), (CANTEEN, None)],
+        ))
+        .unwrap());
+    let why = reason(
+        api.payroll_draft(&fill(NOV.1, &[(RAVI, CANTEEN, -100)]))
+            .unwrap(),
+    );
+    assert!(why.contains("negative"), "{why}");
+    let d = worked(
+        api.payroll_draft(&fill(NOV.1, &[(RAVI, CANTEEN, 100)]))
+            .unwrap(),
+    );
+    assert_eq!(amount(&d, CANTEEN), Some(rs(100)));
 }
