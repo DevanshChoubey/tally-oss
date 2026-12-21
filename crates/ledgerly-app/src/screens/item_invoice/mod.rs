@@ -74,6 +74,7 @@ mod forex;
 mod keys;
 mod nav;
 mod order;
+mod party_registration;
 mod picker;
 mod price;
 mod tax_ledger;
@@ -749,6 +750,8 @@ pub struct ItemInvoiceScreen {
     tax_questions: Vec<ledgerly_api::TaxLedgerQuestion>,
     /// The heads of the held answer no ledger can take, and the offer to create them.
     missing_tax: tax_missing::MissingTax,
+    /// Whether the party's ledger was asked for, to open over the invoice.
+    party_wanted: bool,
     outbox: Option<Voucher>,
     /// The post the worker is running for this screen, if any. While it runs the screen shows
     /// "Saving..." and takes no keys, so a second save cannot start.
@@ -905,6 +908,7 @@ impl ItemInvoiceScreen {
             answer_picks: ledgerly_api::TaxLedgerPicks::default(),
             tax_questions: Vec::new(),
             missing_tax: tax_missing::MissingTax::default(),
+            party_wanted: false,
             show_discount: false,
             more_open: false,
             list_open: false,

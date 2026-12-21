@@ -461,3 +461,89 @@ fn missing_tax_ledgers_are_named_and_created_only_after_a_yes() {
     };
     assert_eq!(block.invoice_total, Paise::new(1_180_000));
 }
+
+// Round s110: a party whose registration is not set. `derived`: a ledger with no party details
+// carries no registration type, and GSTR-1 refuses it for that ("has no registration details").
+
+/// The buyer with no party details, and the rest as they are.
+fn buyer_without_details() -> Vec<Ledger> {
+    ledgers()
+        .into_iter()
+        .map(|l| Ledger {
+            party: l.party.filter(|_| l.id != BUYER),
+            ..l
+        })
+        .collect()
+}
+
+/// Draws one frame with `keys` pressed and says what the screen asked the shell for.
+fn pressed(
+    screen: &mut ItemInvoiceScreen,
+    app: &mut AppCtx,
+    events: Vec<egui::Event>,
+) -> (ledgerly_app::ScreenAction, String) {
+    fn walk(shape: &egui::Shape, into: &mut String) {
+        if let egui::Shape::Text(t) = shape {
+            into.push_str(t.galley.text());
+            into.push('\n');
+        } else if let egui::Shape::Vec(shapes) = shape {
+            for inner in shapes {
+                walk(inner, into);
+            }
+        }
+    }
+    let ctx = egui::Context::default();
+    let mut action = ledgerly_app::ScreenAction::Stay;
+    let input = egui::RawInput {
+        screen_rect: Some(egui::Rect::from_min_size(
+            egui::Pos2::ZERO,
+            egui::vec2(1280.0, 900.0),
+        )),
+        events,
+        ..egui::RawInput::default()
+    };
+    let out = ctx.run_ui(input, |ui| {
+        action = screen.ui(ui, app);
+    });
+    let mut text = String::new();
+    for clipped in &out.shapes {
+        walk(&clipped.shape, &mut text);
+    }
+    out.drop_without_applying_deltas();
+    (action, text)
+}
+
+#[test]
+fn a_party_with_no_registration_is_not_called_unregistered() {
+    let (worker, books) = setup_with("no_registration", buyer_without_details());
+    let mut screen = open_screen(&books);
+    fill(&mut screen, &books.masters);
+    assert_eq!(
+        screen.party_without_registration(&books.masters),
+        Some(BUYER)
+    );
+    let mut app = app_of(worker, books);
+    let (action, text) = pressed(&mut screen, &mut app, Vec::new());
+    assert!(matches!(action, ledgerly_app::ScreenAction::Stay));
+    assert!(text.contains("Registration not set"), "{text}");
+    assert!(!text.contains("B2C"), "{text}");
+    // Ctrl+Enter opens the ledger over the invoice, which keeps what was typed.
+    let ctrl_enter = egui::Event::Key {
+        key: egui::Key::Enter,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers: egui::Modifiers::CTRL | egui::Modifiers::COMMAND,
+    };
+    let (action, _) = pressed(&mut screen, &mut app, vec![ctrl_enter]);
+    assert!(matches!(action, ledgerly_app::ScreenAction::Push(_)));
+    assert_eq!(screen.draft_mut().rows[0].qty_text, "10");
+}
+
+#[test]
+fn a_party_with_its_registration_set_has_no_such_line() {
+    let (_worker, books) = setup("has_registration");
+    let mut screen = open_screen(&books);
+    fill(&mut screen, &books.masters);
+    assert_eq!(screen.party_without_registration(&books.masters), None);
+}

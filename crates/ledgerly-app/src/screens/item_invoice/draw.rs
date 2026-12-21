@@ -560,7 +560,8 @@ fn cell_text(ui: &mut Ui, text: &str, strong: bool) {
     ui.label(para_text(text, TEXT_BODY, ink));
 }
 
-/// The party's GSTIN with its check badge, or the B2C words for an unregistered party.
+/// The party's GSTIN with its check badge, the B2C words for an unregistered party, or that its
+/// registration is not set.
 fn gstin_line(ui: &mut Ui, masters: &Masters, party: Option<LedgerId>) {
     let tr = &crate::i18n::current();
     let t = tokens(ui);
@@ -596,6 +597,8 @@ fn gstin_line(ui: &mut Ui, masters: &Masters, party: Option<LedgerId>) {
             super::export::zero_rated_party(masters, Some(party)) == Some(ZeroRatedParty::Overseas);
         let text = if overseas {
             crate::i18n::lit("Outside India: no GSTIN")
+        } else if super::party_registration::registration_unset(masters, party) {
+            tr.t("invoice.registration.not_set")
         } else {
             tr.t("invoice.unregistered")
         };
@@ -627,6 +630,15 @@ fn einvoice_cell(ui: &mut Ui, masters: &Masters, party: Option<LedgerId>, state:
     if uin_holder {
         ui.label(
             RichText::new(crate::i18n::t("invoice.einvoice_uin"))
+                .size(TEXT_BODY)
+                .color(t.text_2),
+        );
+        return;
+    }
+    // Not B2C: nothing says yet what the party is.
+    if super::party_registration::registration_unset(masters, party) {
+        ui.label(
+            RichText::new(crate::i18n::t("invoice.registration.not_set"))
                 .size(TEXT_BODY)
                 .color(t.text_2),
         );
@@ -2667,6 +2679,9 @@ impl ItemInvoiceScreen {
         let (any_key, pop) = if busy || asking_tax || self.alloc.is_some() || self.cost.is_some() {
             (false, false)
         } else {
+            if !self.confirm_discard && !self.confirming_save && self.mode_list.is_none() {
+                self.read_party_key(ui, masters);
+            }
             self.run_keys(ui, masters, &labels)
         };
         let mut action = if pop {
@@ -2812,6 +2827,7 @@ impl ItemInvoiceScreen {
                         ));
                     }
                     self.draw_head(ui, base, masters, &mut cx);
+                    self.draw_party_registration(ui, masters);
                     self.draw_tracking(ui, masters);
                     self.draw_order(ui, masters);
                     self.draw_price_level(ui, masters);
@@ -2876,6 +2892,9 @@ impl ItemInvoiceScreen {
         self.draw_cost(ui, masters);
         if any_key || self.focus_pending {
             ui.ctx().request_repaint();
+        }
+        if let Some(form) = self.take_party_form() {
+            return ScreenAction::Push(form);
         }
         if bill_photo {
             return ScreenAction::Push(Box::new(
