@@ -877,6 +877,7 @@ impl TdsScreen {
     )]
     fn draw_return(&mut self, ui: &mut Ui, data: &TdsData, clicked: &mut Vec<Cmd>) {
         let tr = &self.tr.clone();
+        self.quarter_row(ui, data, clicked);
         let r = match self.shown_ret(data) {
             Outcome::Value(r) => r,
             Outcome::Unsupported(u) => {
@@ -1735,6 +1736,62 @@ impl TdsScreen {
                 });
             }
         });
+    }
+
+    /// The quarter the return is for, with the quarters before and after it.
+    fn quarter_row(&self, ui: &mut Ui, data: &TdsData, clicked: &mut Vec<Cmd>) {
+        let tr = &self.tr;
+        let (year, quarter) = data.quarter;
+        let months = ledgerly_api::tds::reports::quarter_dates(year, quarter);
+        let ended = months.is_none_or(|(_, last)| last < self.today);
+        ui.horizontal(|ui| {
+            if self.earlier_quarter().is_some()
+                && button(
+                    ui,
+                    &tr.t("tds.ret.earlier"),
+                    Some("PgUp"),
+                    ButtonKind::Secondary,
+                )
+                .clicked()
+            {
+                clicked.push(Cmd::Quarter(false));
+            }
+            if self.later_quarter().is_some()
+                && button(
+                    ui,
+                    &tr.t("tds.ret.later"),
+                    Some("PgDn"),
+                    ButtonKind::Secondary,
+                )
+                .clicked()
+            {
+                clicked.push(Cmd::Quarter(true));
+            }
+            if let Some((from, to)) = months {
+                let name = format!(
+                    "{} to {} {}",
+                    crate::ui::format::month_name_in(from.month(), tr),
+                    crate::ui::format::month_name_in(to.month(), tr),
+                    to.year()
+                );
+                let key = if ended {
+                    "tds.ret.quarter"
+                } else {
+                    "tds.ret.quarter_running"
+                };
+                let number = quarter.to_string();
+                let words = tr.tf(
+                    key,
+                    &[
+                        ("months", &name),
+                        ("quarter", &number),
+                        ("year", &year_label(year)),
+                    ],
+                );
+                ui.label(para_text(&words, TEXT_BODY, tokens(ui).text_2));
+            }
+        });
+        ui.add_space(SPACE_3);
     }
 
     /// The statement form (mock `tds.statement`): the sequence number and the yes-or-no

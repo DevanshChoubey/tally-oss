@@ -31,6 +31,7 @@ use ledgerly_core::{Date, FinancialYear, LedgerId, Outcome, Paise, StateCode};
 pub(crate) use draw::total_line;
 pub use fetch::{
     AgeKind, PayRequest, RoleKind, RolePick, RoleRow, TdsData, TdsFeed, last_quarter, month_of,
+    quarter_after, quarter_before, running_quarter,
 };
 
 use crate::i18n::Tr;
@@ -641,6 +642,9 @@ enum Cmd {
     Reconcile,
     /// Ctrl+E on the quarterly return: the statement form.
     Statement,
+    /// On the quarterly return, Page Down (`true`), the quarter after, up to the running one, or
+    /// Page Up, the quarter before.
+    Quarter(bool),
     /// N on the TDS quarterly return: the Form 27Q (144) rows, or back to Form 26Q (140).
     Abroad,
     /// A choice of the statement form was clicked: the question's place and yes or no.
@@ -695,6 +699,8 @@ pub struct TdsScreen {
     statement_scroll: Reveal,
     /// Which rows the TDS quarterly return shows.
     view: ReturnView,
+    /// The tax year and quarter the return tab shows.
+    quarter: (i32, u8),
     /// The statement file in the making: the file, or why it was refused.
     statement: Latest<Result<StatementFile, String>>,
     /// The strings of the current language.
@@ -726,6 +732,7 @@ impl TdsScreen {
             statement_form: None,
             statement_scroll: Reveal::Shown,
             view: ReturnView::Residents,
+            quarter: last_quarter(today),
             statement: Latest::default(),
             tr: crate::i18n::current(),
         }
@@ -908,8 +915,10 @@ impl TdsScreen {
             if self.wanted || self.call.is_stale() {
                 self.wanted = false;
                 let (tax, today, request) = (self.tax, self.today, self.request());
-                self.call
-                    .start(worker, move |api| fetch::fetch(api, tax, today, request));
+                let quarter = self.quarter;
+                self.call.start(worker, move |api| {
+                    fetch::fetch(api, tax, today, quarter, request)
+                });
             }
         }
         match self.call.poll() {
@@ -948,6 +957,33 @@ impl TdsScreen {
         match (&data.abroad_ret, self.abroad()) {
             (Some(r), true) => r,
             (Some(_) | None, _) => &data.ret,
+        }
+    }
+
+    /// The tax year and quarter (1 to 4) the return tab shows.
+    #[must_use]
+    pub fn quarter(&self) -> (i32, u8) {
+        self.quarter
+    }
+
+    /// The quarter before the one on show, from April 2023 (the rules start there).
+    fn earlier_quarter(&self) -> Option<(i32, u8)> {
+        Some(quarter_before(self.quarter)).filter(|(year, _)| *year >= 2023)
+    }
+
+    /// The quarter after the one on show, up to the one the report date is in.
+    fn later_quarter(&self) -> Option<(i32, u8)> {
+        Some(quarter_after(self.quarter)).filter(|q| *q <= running_quarter(self.today))
+    }
+
+    /// Shows the return of `quarter`. A statement form open for the other quarter is closed: its
+    /// answers were about that quarter's parties.
+    fn show_quarter(&mut self, quarter: Option<(i32, u8)>) {
+        if let Some(q) = quarter {
+            self.quarter = q;
+            self.statement_form = None;
+            self.notice = None;
+            self.wanted = true;
         }
     }
 
@@ -1027,6 +1063,7 @@ impl TdsScreen {
             | Cmd::ShowAll
             | Cmd::Reconcile
             | Cmd::Abroad
+            | Cmd::Quarter(_)
             | Cmd::Back => {}
         }
     }
@@ -1108,7 +1145,7 @@ impl TdsScreen {
                 return;
             }
         };
-        let (tax, (year, quarter), tr) = (self.tax, last_quarter(self.today), self.tr.clone());
+        let (tax, (year, quarter), tr) = (self.tax, self.quarter, self.tr.clone());
         let abroad = self.abroad() && tax == TaxKind::Tds;
         self.statement.start(worker, move |api| {
             fetch::statement(api, tax, year, quarter, abroad, &options)
@@ -1134,6 +1171,8 @@ impl TdsScreen {
                 self.statement_form = None;
             }
             Cmd::Statement | Cmd::Answer(..) => self.apply_statement(cmd),
+            Cmd::Quarter(false) => self.show_quarter(self.earlier_quarter()),
+            Cmd::Quarter(true) => self.show_quarter(self.later_quarter()),
             Cmd::Abroad => {
                 if self.tab == TdsTab::Return
                     && self.tax == TaxKind::Tds
@@ -1303,6 +1342,7 @@ impl TdsScreen {
             | Cmd::ShowAll
             | Cmd::Reconcile
             | Cmd::Abroad
+            | Cmd::Quarter(_)
             | Cmd::Alter
             | Cmd::Toggle
             | Cmd::Save => {}
@@ -1864,6 +1904,14 @@ fn read_keys(ui: &Ui, tab: TdsTab, list_open: bool) -> Vec<Cmd> {
         {
             out.push(Cmd::Abroad);
         }
+        if tab == TdsTab::Return && !typing && !list_open {
+            if i.consume_key(Modifiers::NONE, Key::PageUp) {
+                out.push(Cmd::Quarter(false));
+            }
+            if i.consume_key(Modifiers::NONE, Key::PageDown) {
+                out.push(Cmd::Quarter(true));
+            }
+        }
         if i.consume_key(Modifiers::COMMAND, Key::Enter) {
             out.push(Cmd::Alter);
         }
@@ -1951,18 +1999,21 @@ impl Screen for TdsScreen {
                 KeyHint::new(TABS, tr.t("tds.key.tabs")),
                 KeyHint::new("Ctrl+E", tr.t("tds.key.statement")),
                 KeyHint::new("N", tr.t("tds.key.residents")),
+                KeyHint::new("PgUp PgDn", tr.t("tds.key.quarter")),
                 KeyHint::new("Esc", tr.t("chrome.back")),
             ],
             TdsTab::Return if self.tax == TaxKind::Tds => vec![
                 KeyHint::new(TABS, tr.t("tds.key.tabs")),
                 KeyHint::new("Ctrl+E", tr.t("tds.key.statement")),
                 KeyHint::new("N", tr.t("tds.key.non_residents")),
+                KeyHint::new("PgUp PgDn", tr.t("tds.key.quarter")),
                 KeyHint::new("T", tr.t("tds.key.toggle")),
                 KeyHint::new("Esc", tr.t("chrome.back")),
             ],
             TdsTab::Return => vec![
                 KeyHint::new(TABS, tr.t("tds.key.tabs")),
                 KeyHint::new("Ctrl+E", tr.t("tds.key.statement")),
+                KeyHint::new("PgUp PgDn", tr.t("tds.key.quarter")),
                 KeyHint::new("T", tr.t("tds.key.toggle")),
                 KeyHint::new("Esc", tr.t("chrome.back")),
             ],
