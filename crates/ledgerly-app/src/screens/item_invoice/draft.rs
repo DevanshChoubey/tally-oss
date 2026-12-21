@@ -5,6 +5,7 @@ use super::ecommerce::EcommerceDraft;
 use super::export::{ExportDraft, ZeroRatedParty, zero_rated_party};
 use super::forex::{ForeignLine, RateText, bill_forex, foreign_line, parse_rate};
 use super::{InvoiceError, InvoiceKind, InvoiceMode, parse_decimal, parse_place};
+use crate::screens::gstin_choice::GstinChoice;
 use crate::screens::voucher_entry::{UNASSIGNED_VOUCHER_ID, eval_amount, parse_entry_date};
 use ledgerly_api::PartyBill;
 use ledgerly_api::is_gst_tax_ledger;
@@ -418,6 +419,8 @@ pub struct InvoiceDraft {
     pub export: ExportDraft,
     /// The e-commerce operator a sale went through and the section that applies (round s99).
     pub ecommerce: EcommerceDraft,
+    /// Which of the company's GSTINs the invoice belongs to (round s110).
+    pub registration: GstinChoice,
     /// A debit note stated to be raised on a customer's invoice (round s105): an outward
     /// document, not a purchase return. Read through `customer_debit`, which ignores it on any
     /// other kind.
@@ -429,6 +432,9 @@ pub struct InvoiceDraft {
     /// The date of supply as typed, asked only on a purchase marked reverse charge: the time of
     /// supply then follows CGST Act s.12(3)/13(3), not the voucher date.
     pub supply_date_text: String,
+    /// The day the goods or services of a purchase bill were accepted, as typed (round s110,
+    /// `acceptance`); empty when it is the invoice date.
+    pub acceptance_text: String,
     /// The tracking number of a delivery or receipt note the invoice bills (round s25,
     /// `tracking`): every stock line carries it and so moves no stock, the note moved it.
     pub tracking: Option<String>,
@@ -514,9 +520,11 @@ impl InvoiceDraft {
             bills: Vec::new(),
             export: ExportDraft::default(),
             ecommerce: EcommerceDraft::default(),
+            registration: GstinChoice::default(),
             customer_debit_note: false,
             reverse_charge: None,
             supply_date_text: String::new(),
+            acceptance_text: String::new(),
             tracking: None,
             order: None,
             price_level: None,
@@ -686,7 +694,10 @@ impl InvoiceDraft {
             .map_err(|e| InvoiceError::SupplyDate(e.to_string()))
     }
 
-    /// The typed reference date: `None` when nothing is typed.
+    /// The typed reference date: `None` when nothing is typed. A day and month with no year is the
+    /// latest such day that is not after the invoice's own: the supplier's bill, the order or the
+    /// invoice a note corrects was there first. "28-3" on an invoice of 5 April is last week, not
+    /// the end of the financial year (round s110); its rate of tax follows it.
     ///
     /// # Errors
     /// [`InvoiceError::Date`] when the text is not a date.
@@ -694,7 +705,17 @@ impl InvoiceDraft {
         if self.reference_date_text.trim().is_empty() {
             return Ok(None);
         }
-        Ok(Some(parse_entry_date(&self.reference_date_text, fy)?))
+        let typed = parse_entry_date(&self.reference_date_text, fy)?;
+        let no_year = self.reference_date_text.trim().split(['-', '/']).count() == 2;
+        let entered = parse_entry_date(&self.date_text, fy).ok();
+        if !no_year || entered.is_none_or(|day| typed <= day) {
+            return Ok(Some(typed));
+        }
+        let earlier = typed
+            .year()
+            .checked_sub(1)
+            .and_then(|year| Date::from_calendar_date(year, typed.month(), typed.day()).ok());
+        Ok(Some(earlier.unwrap_or(typed)))
     }
 
     /// The voucher to hand to the tax engine: the header and the inventory lines (item invoice)
@@ -865,7 +886,10 @@ impl InvoiceDraft {
         if !masters.ledgers.contains_key(&party) {
             return Err(missing_party);
         }
-        let zero_rated = zero_rated_party(masters, Some(party));
+        if self.registration.is_missing() {
+            return Err(InvoiceError::Registration);
+        }
+        let zero_rated = zero_rated_party(self.supply_party(masters, fy).as_deref());
         // An export's place of supply is outside India: it is not asked, and the engine does not
         // read one (IGST Act s.7(5)).
         let place = self.place(zero_rated)?;
@@ -908,6 +932,8 @@ impl InvoiceDraft {
                 // whose sheet does not show it.
                 customer_debit_note: self.kind == InvoiceKind::DebitNote
                     && self.customer_debit_note,
+                gst_registration: self.registration.chosen().cloned(),
+                acceptance_date: self.acceptance_date(fy)?,
                 ..ledgerly_model::RareFields::EMPTY
             }
             .into(),

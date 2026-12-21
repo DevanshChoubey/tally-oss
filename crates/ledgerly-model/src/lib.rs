@@ -16,12 +16,15 @@ mod inventory;
 mod ledger;
 pub mod line_rare;
 mod masters;
+mod msme;
 mod names;
 mod opening_bills;
+pub mod party_registration;
 mod records;
 mod voucher;
 mod voucher_class;
 pub mod voucher_rare;
+pub mod voucher_registration;
 mod voucher_type;
 
 pub mod country;
@@ -64,6 +67,7 @@ pub use ledger::{
 };
 pub use line_rare::{ItcMarkReason, LineRare, LineRareFields};
 pub use masters::{MasterSnapshot, Masters};
+pub use msme::{EnterpriseClass, MsmeFact, MsmeHistory};
 pub use opening_bills::{OpeningBill, OpeningBills};
 pub use records::{AiActivity, AiActivityKind, AiFeature, BankMatch, MatchKind, ProposalRecord};
 pub use registration_history::RegistrationCancellation;
@@ -75,6 +79,9 @@ pub use voucher::{
 };
 pub use voucher_class::{VoucherClass, VoucherClasses};
 pub use voucher_rare::{RareFields, VoucherRare};
+pub use voucher_registration::{
+    RegistrationError, numbered_per_registration, registration_for, registrations_for,
+};
 pub use voucher_type::{
     BaseVoucherKind, NumberingConfig, NumberingMethod, Renumbering, RestartPeriod, VoucherType,
 };

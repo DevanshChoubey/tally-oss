@@ -186,7 +186,7 @@ fn ledger_field(
     };
     let response = text_field(ui, cx, &spec, &mut row.ledger_text, look, false, None);
     if response.changed() {
-        row.ledger = None;
+        row.drop_ledger();
         cx.events.push(UiEvent::LedgerTyped);
     }
 }
@@ -552,6 +552,18 @@ impl VoucherEntryScreen {
             }
         });
         self.shown.fields = fields;
+    }
+
+    /// Which of the company's GSTINs the voucher belongs to (round s110), for the kinds that can
+    /// carry GST: a memorandum and a reversing journal are not in the returns.
+    fn draw_registration(&mut self, ui: &mut Ui) {
+        match self.draft.kind {
+            EntryKind::Payment | EntryKind::Receipt | EntryKind::Contra | EntryKind::Journal => {
+                let hint = self.tr.t("gstin_choice.hint_entry");
+                self.draft.registration.row(ui, "voucher-gstin", &hint);
+            }
+            EntryKind::Memorandum | EntryKind::ReversingJournal => {}
+        }
     }
 
     /// The lines table: the particulars of a single-entry voucher, or every line of a double-entry
@@ -1028,6 +1040,7 @@ impl VoucherEntryScreen {
             sheet::scroll(ui, 0.0, |ui| {
                 sheet::sheet(ui, |ui| {
                     self.draw_head(ui, base, masters, &mut cx);
+                    self.draw_registration(ui);
                     self.draw_table(ui, base, masters, &mut cx);
                     self.draw_foot(ui, base, masters, &mut cx);
                 });

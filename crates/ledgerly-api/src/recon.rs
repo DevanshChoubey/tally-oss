@@ -18,6 +18,7 @@ use time::Month;
 
 use crate::error::ApiError;
 use crate::facade::Api;
+use ledgerly_gst::registration::registration_books;
 
 /// One row of the reconciliation: a document of the 2B file and how the books compare.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -183,6 +184,51 @@ pub(crate) fn filed_on(records: &[AuditRecord], gstin: &Gstin, period: Period) -
     })
 }
 
+/// The last IMS action recorded for the document `number` of the supplier `ctin` in the statement
+/// of a GSTIN and period.
+fn action_in_force(
+    records: &[AuditRecord],
+    (gstin, period): (&Gstin, Period),
+    ctin: &str,
+    number: &str,
+) -> Option<ImsAction> {
+    records.iter().rev().find_map(|r| match &r.event {
+        Event::ImsActionRecorded {
+            gstin: g,
+            period_start,
+            supplier_gstin,
+            doc_number,
+            action,
+        } if same_gstin(g, gstin.as_str())
+            && *period_start == period.from()
+            && same_gstin(supplier_gstin, ctin)
+            && doc_number == number =>
+        {
+            Some(shown(*action))
+        }
+        Event::MasterCreated(_)
+        | Event::MasterAltered { .. }
+        | Event::MasterDeleted(_)
+        | Event::VoucherPosted(_)
+        | Event::VoucherAltered { .. }
+        | Event::VoucherCancelled { .. }
+        | Event::VoucherDeleted { .. }
+        | Event::SettingChanged { .. }
+        | Event::PeriodLocked { .. }
+        | Event::StatementImported(_)
+        | Event::MatchConfirmed(_)
+        | Event::MatchRemoved(_)
+        | Event::AiProposalRecorded(_)
+        | Event::BankStatementStored { .. }
+        | Event::Gstr2bImported { .. }
+        | Event::ImsActionRecorded { .. }
+        | Event::Gstr3bFiled { .. }
+        | Event::DuplicateDismissed { .. }
+        | Event::AiActivityRecorded(_)
+        | Event::EDocRecorded(_) => None,
+    })
+}
+
 impl Api {
     /// Reads and keeps a 2B file for `period`, replacing an earlier file of the same period.
     /// Returns the number of documents in the file. Nothing is kept when the file is refused.
@@ -253,6 +299,10 @@ impl Api {
         gstin: &Gstin,
         period: Period,
     ) -> Result<Outcome<Gstr2bReconciliation>, ApiError> {
+        self.guard_report(
+            crate::security::ReportFacility::GstReports,
+            crate::security::Action::Display,
+        )?;
         let records = self.journal()?;
         let filed = filed_on(&records, gstin, period);
         let Some((file_name, json)) = last_import(&records, gstin, period) else {
@@ -266,52 +316,23 @@ impl Api {
             Outcome::Value(books) => books,
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
         };
+        // One registration's vouchers (round s110): the statement is of that GSTIN.
+        let view = match registration_books(books, gstin)? {
+            Outcome::Value(view) => view,
+            Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
+        };
         let data = parse_gstr2b(json)?;
-        let entries = reconcile_2b(books, gstin, &data, Paise::ZERO)?;
+        let entries = reconcile_2b(&view, gstin, &data, Paise::ZERO)?;
         let documents = portal_documents(&data);
         let mut rows = Vec::with_capacity(entries.len());
         for entry in entries {
             let Some((ctin, doc)) = documents.get(entry.line.portal_index) else {
                 continue;
             };
-            let action = records.iter().rev().find_map(|r| match &r.event {
-                Event::ImsActionRecorded {
-                    gstin: g,
-                    period_start,
-                    supplier_gstin,
-                    doc_number,
-                    action,
-                } if same_gstin(g, gstin.as_str())
-                    && *period_start == period.from()
-                    && same_gstin(supplier_gstin, ctin)
-                    && *doc_number == doc.number =>
-                {
-                    Some(shown(*action))
-                }
-                Event::MasterCreated(_)
-                | Event::MasterAltered { .. }
-                | Event::MasterDeleted(_)
-                | Event::VoucherPosted(_)
-                | Event::VoucherAltered { .. }
-                | Event::VoucherCancelled { .. }
-                | Event::VoucherDeleted { .. }
-                | Event::SettingChanged { .. }
-                | Event::PeriodLocked { .. }
-                | Event::StatementImported(_)
-                | Event::MatchConfirmed(_)
-                | Event::MatchRemoved(_)
-                | Event::AiProposalRecorded(_)
-                | Event::BankStatementStored { .. }
-                | Event::Gstr2bImported { .. }
-                | Event::ImsActionRecorded { .. }
-                | Event::Gstr3bFiled { .. }
-                | Event::DuplicateDismissed { .. }
-                | Event::AiActivityRecorded(_)
-                | Event::EDocRecorded(_) => None,
-            });
+            let action = action_in_force(&records, (gstin, period), ctin, &doc.number);
             rows.push(Gstr2bRow {
                 supplier_gstin: (*ctin).to_owned(),
-                supplier_name: supplier_name(books, &data, ctin),
+                supplier_name: supplier_name(&view, &data, ctin),
                 doc_number: doc.number.clone(),
                 state: entry.state,
                 level: entry.line.level,
@@ -427,8 +448,7 @@ fn supplier_name(books: &ledgerly_model::Books, data: &Gstr2b, ctin: &str) -> St
     let ledger = books.masters.ledgers.values().find(|l| {
         l.party
             .as_ref()
-            .and_then(|p| p.gstin.as_ref())
-            .is_some_and(|g| same_gstin(g.as_str(), ctin))
+            .is_some_and(|p| p.gstins().any(|g| same_gstin(g.as_str(), ctin)))
     });
     if let Some(l) = ledger {
         return l.name.clone();

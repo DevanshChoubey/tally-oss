@@ -26,23 +26,26 @@ use ledgerly_core::{
     DrCr, FinancialYear, LedgerId, Outcome, Paise, SignedAmount, Unsupported, VoucherId,
 };
 use ledgerly_model::{
-    BaseVoucherKind, Books, ForexTarget, LedgerLine, LineForex, Voucher, VoucherStatus,
+    BaseVoucherKind, Books, ForexTarget, LedgerLine, LineForex, TaxLedgerKind, Voucher,
+    VoucherStatus,
 };
 use ledgerly_tds::{
-    DeducteeType, DeductionStatus, EarlierCredit, LowerCertificate, NonResidentAnswers,
-    NonResidentInput, RateBasis, ReceiptTcsInput, TcsAbroadInput, TcsInput, TcsNature, TcsStatus,
-    TcsWorking, TdsInput, TdsNature, TdsWorking, collect_tcs, collect_tcs_abroad,
-    collect_tcs_on_receipt, deduct_non_resident,
+    DeducteeType, DeductionStatus, EarlierCredit, LATER_BILLS, LowerCertificate,
+    NonResidentAnswers, NonResidentInput, RateBasis, ReceiptTcsInput, TCS_BY_HAND, TDS_BY_HAND,
+    TcsAbroadInput, TcsInput, TcsNature, TcsStatus, TcsWorking, TdsInput, TdsNature, TdsWorking,
+    collect_tcs, collect_tcs_abroad, collect_tcs_on_receipt, deduct_non_resident,
 };
 
 mod advance;
 mod alter;
 mod cover;
+mod goods;
+mod made;
 mod several;
 
+use advance::{ADVANCE_NATURES, advance_amount, goods_advance_refusal, shape_of};
 pub use advance::{ADVANCE_TDS_KEY, AdvanceTds, stored_advance_tds};
-use advance::{advance_amount, shape_of};
-pub(crate) use alter::caught_up_guard;
+pub(crate) use alter::{caught_up_guard, paid_by};
 pub(crate) use cover::advance_in_use_guard;
 use cover::{credit_book, move_credit, shift_credit};
 pub(crate) use several::readable_workings;
@@ -223,6 +226,54 @@ fn strip_duty_lines(
     })
 }
 
+/// `voucher` as it was before saving worked its TDS and TCS out: the duty lines given back to the
+/// line they came off or were added to, and the workings and the answers about an advance
+/// dropped. A copy of a voucher starts from this, and saving it works the tax out for the copy.
+/// A tax line entered by hand, with no working, stays. `Unsupported` when the line to give a tax
+/// back to cannot be told.
+pub(crate) fn before_tax(
+    books: &Books,
+    mut voucher: Voucher,
+) -> Result<Outcome<Voucher>, ApiError> {
+    for (key, kind, tax, side) in [
+        (TDS_WORKING_KEY, TaxLedgerKind::Tds, "TDS", DrCr::Cr),
+        (TCS_WORKING_KEY, TaxLedgerKind::Tcs, "TCS", DrCr::Dr),
+    ] {
+        if voucher.rare.extra.remove(key).is_none() {
+            continue;
+        }
+        let is_duty = |l: LedgerId| {
+            let ledger = books.masters.ledgers.get(&l);
+            ledger.and_then(|l| l.tax).is_some_and(|t| t.kind == kind)
+        };
+        if !voucher.ledger_lines.iter().any(|l| is_duty(l.ledger)) {
+            continue;
+        }
+        let raised: Vec<usize> = voucher
+            .ledger_lines
+            .iter()
+            .enumerate()
+            .filter(|(_, l)| l.amount.side == side && !is_duty(l.ledger))
+            .map(|(i, _)| i)
+            .collect();
+        let [raised] = raised[..] else {
+            return unsupported(
+                &format!("copying a voucher with {tax}"),
+                format!(
+                    "The {tax} on it cannot be taken back off: which line it changed cannot be \
+                     told. Enter the new voucher by itself."
+                ),
+            );
+        };
+        if let Some(refused) = strip_duty_lines(&mut voucher, &is_duty, raised, side)?.refusal(tax)
+        {
+            return Ok(refused);
+        }
+    }
+    voucher.rare.extra.remove(ADVANCE_TDS_KEY);
+    Ok(Outcome::Value(voucher))
+}
+
 /// Adds `delta` to the party line's amount on its own side (negative lowers it), and to its one
 /// bill allocation. `false` when the line has several bill allocations or would turn negative.
 fn shift_party(line: &mut LedgerLine, delta: Paise) -> Result<bool, ApiError> {
@@ -354,7 +405,9 @@ fn tds_shape(
     if parts.iter().any(|(_, b)| b.is_zero() || b.is_negative()) {
         return unsupported(
             "TDS on a credit to a nature-of-payment ledger",
-            "A return or reversal of an expense is not handled; adjust the deduction by hand.",
+            "How a return or reversal of an expense changes tax already deducted is not worked \
+             out. Enter the return on a ledger with no nature of payment: it is then saved as \
+             typed, and the tax on the bill stays as it was deducted.",
         );
     }
     let [party_index] = parties[..] else {
@@ -487,9 +540,11 @@ fn specified_buyer_abroad<T>(
         Residence::India => None,
         Residence::Outside | Residence::Unlisted(_) => Some(Outcome::unsupported(
             "TCS at the s.206CCA rate on a buyer outside India",
-            "The buyer's address is not in India, and a party outside India is a specified \
-             person under s.206CCA only if it has a permanent establishment in India, which is \
-             not recorded. Collect by hand, or correct the address if the buyer is in India.",
+            format!(
+                "The buyer's address is not in India, and a party outside India is a specified \
+                 person under s.206CCA only if it has a permanent establishment in India, which \
+                 is not recorded. If the buyer is in India, correct the address. {TCS_BY_HAND}"
+            ),
         )),
     }
 }
@@ -570,6 +625,7 @@ fn non_resident_working(
             advance_cover: Vec::new(),
             open_advances: Vec::new(),
             duty_ledger: None,
+            taxed: None,
         }]
     }))
 }
@@ -703,8 +759,21 @@ impl Api {
             }
             Residence::Unlisted(name) => return unlisted_country(&name),
         }
+        let transporter = pan_furnished
+            && self
+                .tds_transporters()?
+                .get(&shape.party)
+                .is_some_and(|years| years.contains(&year.start.year()));
         let mut parts = Vec::new();
         for (one, mut book) in natures {
+            let goods = if deductor.buyer_years.get(&year.start.year()) == Some(&true) {
+                match goods::excess_taxed(&books, one.nature, voucher.date, &book.earlier)? {
+                    Outcome::Value(taxed) => taxed,
+                    Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
+                }
+            } else {
+                None
+            };
             let certificate = certificates
                 .iter()
                 .find(|c| c.nature == one.nature && c.certificate.covers(voucher.date))
@@ -725,11 +794,14 @@ impl Api {
                     non_filer,
                 },
                 book,
+                goods,
+                transporter: transporter && one.nature == TdsNature::Contractor,
             });
         }
         let worked = work_parts(voucher, parts)?;
         if let Outcome::Value(workings) = &worked
             && let Some(u) = caught_up_under_certificate(workings, certificates)
+                .or_else(|| goods_advance_refusal(voucher, &shape, workings))
         {
             return Ok(Outcome::Unsupported(u));
         }
@@ -762,10 +834,13 @@ impl Api {
                 if advance {
                     return unsupported(
                         "TDS on an advance payment",
-                        "The Income-tax Act deducts at credit or payment, whichever is earlier, so \
-                         a payment to a deductee before the bill carries the deduction. Give the \
-                         payment an Advance reference and choose the nature of payment for it, \
-                         allocate it against the party's bill, or record it after the bill.",
+                        format!(
+                            "The Income-tax Act deducts at credit or payment, whichever is \
+                             earlier, so a payment to a deductee before the bill carries the \
+                             deduction. Give the payment an Advance reference and choose the \
+                             nature of payment for it (worked for {ADVANCE_NATURES}), allocate it \
+                             against the party's bill, or record it after the bill."
+                        ),
                     );
                 }
                 voucher.rare.extra.remove(TDS_WORKING_KEY);
@@ -1018,7 +1093,9 @@ impl Api {
             if !shift_party(party, working.tax)? {
                 return unsupported(
                     "TCS on a buyer line with several bills",
-                    "Split the bill allocation by hand.",
+                    "The tax is added to the buyer's debit and to its bill, and with several bills \
+                     which one takes it is not known. Leave one bill reference on the buyer's \
+                     line.",
                 );
             }
             voucher.push_ledger_line(LedgerLine {
@@ -1091,7 +1168,7 @@ fn caught_up_under_certificate(
                 reason: format!(
                     "The earlier bill of {} was within the limit and is taxed now, and the \
                      certificate {} at {}% covered its date but not this bill's. Which rate it \
-                     takes is not settled; work its deduction out by hand.",
+                     takes is not settled. {TDS_BY_HAND} {LATER_BILLS}",
                     earlier.date, c.certificate.number, c.certificate.rate.0
                 ),
             })
@@ -1278,14 +1355,16 @@ fn receipt_collects_instead<T>(
         })
 }
 
-/// Whether the party's master holds a PAN.
-fn party_has_pan(books: &Books, party: LedgerId) -> bool {
+/// Whether the party's master holds a PAN, typed or inside its GSTIN
+/// ([`ledgerly_model::PartyDetails::pan_on_record`]): 1961 s.206AA(1) takes the higher rate only
+/// where the PAN has not been furnished.
+pub(super) fn party_has_pan(books: &Books, party: LedgerId) -> bool {
     books
         .masters
         .ledgers
         .get(&party)
         .and_then(|l| l.party.as_ref())
-        .is_some_and(|p| p.pan.is_some())
+        .is_some_and(|p| p.pan_on_record().is_some())
 }
 
 /// The buyer's lower-collection certificate for `nature` that covers `date`.
@@ -1314,11 +1393,11 @@ fn earlier_tcs_base(
     let order = |v: &Voucher| (v.date, if v.id.0 == 0 { u64::MAX } else { v.id.0 });
     let mut total = Paise::ZERO;
     for v in books.vouchers.values() {
-        let collected = matches!(
-            stored_tcs_working(v),
-            Some(Ok(w)) if w.status == TcsStatus::Collected
-        );
-        if !collected
+        // The sum is the working's own base: the buyer's debit on a saved sale has the tax in it.
+        let Some(Ok(working)) = stored_tcs_working(v) else {
+            continue;
+        };
+        if working.status != TcsStatus::Collected
             || !counts(v)
             || v.id == current.id
             || !year.contains(v.date)
@@ -1331,7 +1410,7 @@ fn earlier_tcs_base(
             && shape.bank.is_none()
         {
             total = total
-                .checked_add(shape.base)
+                .checked_add(working.base)
                 .map_err(ledgerly_tds::TdsError::from)?;
         }
     }
@@ -1355,7 +1434,8 @@ fn tcs_receipt_abroad() -> Outcome<Option<TcsWorking>> {
     Outcome::unsupported(
         "TCS on a receipt for goods from a buyer outside India",
         "Whether s.206C(1H) collects on goods sold to a buyer outside India is not worked out; \
-         collect by hand.",
+         save the receipt on another ledger for the buyer, one with no TCS at receipt, with the \
+         tax you worked out typed on the TCS ledger.",
     )
 }
 

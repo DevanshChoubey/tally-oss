@@ -52,7 +52,8 @@
 
 use ledgerly_core::{Date, LedgerId, Outcome, Period};
 use ledgerly_model::{
-    BaseVoucherKind, BillRefKind, Books, Company, GstRegistration, TypeOver, Voucher, VoucherStatus,
+    BaseVoucherKind, BillRefKind, Books, Company, GstRegistration, TypeOver, Voucher,
+    VoucherStatus, registrations_for,
 };
 
 /// The word for a type.
@@ -129,7 +130,8 @@ pub(crate) fn composition_part(
         .and_then(|last| Period::new(quarter.from(), last).map_err(|e| e.to_string()))
 }
 
-/// The registrations of `company` whose type changed at some time.
+/// The registrations of `company` whose type changed at some time. For the books of one
+/// registration ([`crate::registration::registration_books`]) that is the registration itself.
 fn changed(company: &Company) -> impl Iterator<Item = &GstRegistration> {
     company
         .registrations
@@ -144,6 +146,11 @@ fn changed(company: &Company) -> impl Iterator<Item = &GstRegistration> {
 pub fn note_across_change(books: &Books, note: &Voucher) -> Option<String> {
     changed(&books.company).next()?;
     let base = books.masters.voucher_types.get(&note.type_id)?.base;
+    // The note's own registration decides, not another of the company's (round s110).
+    let own = match registrations_for(&books.company, note) {
+        Ok(own) => own,
+        Err(e) => return Some(e.to_string()),
+    };
     let outward = base == BaseVoucherKind::CreditNote
         || (base == BaseVoucherKind::DebitNote && note.rare.customer_debit_note);
     if !outward {
@@ -151,7 +158,7 @@ pub fn note_across_change(books: &Books, note: &Voucher) -> Option<String> {
     }
     let day = note.rare.supply_date.unwrap_or(note.date);
     let original = crate::gstr1::note_original_date(books, note);
-    changed(&books.company).find_map(|r| {
+    own.iter().find_map(|r| {
         let latest = r
             .type_changes
             .iter()
@@ -174,6 +181,47 @@ pub fn note_across_change(books: &Books, note: &Voucher) -> Option<String> {
             )),
             Some(_) => None,
         }
+    })
+}
+
+/// Why sale `v` has no document here: it is dated on the other side of a change of type from the
+/// supply it is for; `None` for any other voucher.
+///
+/// The tax follows the day of the supply. A supply made under composition carries none, and the
+/// tax invoice is for the supplies made after the withdrawal (Rule 6(2): "shall issue tax invoice
+/// for every taxable supply made thereafter"), so its document is a bill of supply (s.31(3)(c)). A
+/// supply made while regular bears tax under s.9, and s.31(1) has its tax invoice issued "before
+/// or at the time of" removal or delivery of the goods; for one issued after the option for
+/// composition took effect, s.31(3)(c) has whoever is "paying tax under the provisions of section
+/// 10" issue a bill of supply, and no text read says which of the two it then is.
+#[must_use]
+pub fn invoice_across_change(books: &Books, v: &Voucher) -> Option<String> {
+    let base = books.masters.voucher_types.get(&v.type_id)?.base;
+    let supplied = v.rare.supply_date.filter(|d| *d != v.date)?;
+    if base != BaseVoucherKind::Sales {
+        return None;
+    }
+    // One whose registration is not known is refused where the registration is read.
+    let r = ledgerly_model::registration_for(&books.company, v).ok()?;
+    if r.composition_on(supplied) == r.composition_on(v.date) {
+        return None;
+    }
+    Some(if r.composition_on(supplied) {
+        format!(
+            "it is for a supply of {supplied}, when the registration was composition, so it is a \
+             bill of supply with no tax: a tax invoice is for the supplies made after the change \
+             to regular (CGST Rules, rule 6(2)). A composition taxpayer's bill of supply is not \
+             made here"
+        )
+    } else {
+        format!(
+            "it is dated {}, when the registration is composition, for a supply of {supplied}, \
+             when it was regular: the supply bears tax, but whoever pays tax under section 10 \
+             issues a bill of supply (CGST Act s.31(3)(c)), and no source read says which document \
+             this is. The tax invoice for goods is due by their removal or delivery (s.31(1)): \
+             if it was issued then, give it that date",
+            v.date
+        )
     })
 }
 

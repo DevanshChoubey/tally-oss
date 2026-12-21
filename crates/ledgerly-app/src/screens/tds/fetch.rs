@@ -24,6 +24,7 @@ use time::Month;
 
 use crate::screens::wire::unsupported_text;
 use crate::shell::stand::draft_on_newest;
+use crate::shell::submit::{save_opened, save_opened_as};
 
 /// The first list of the role form: what the ledger is for the tax.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -103,6 +104,9 @@ pub struct RolePick {
     /// Whether the deductee (s.206AB) or buyer (s.206CCA) was a specified person in 2023-24;
     /// `None` when not answered.
     pub non_filer_2023_24: Option<bool>,
+    /// Whether a TDS deductee's transporter's declaration is held for the financial year the form
+    /// names (the one the report date is in); other years are not shown and are kept.
+    pub transporter: bool,
     /// A TDS deductee's answers for a sum to a party outside India (s.195).
     pub non_resident: NonResidentAnswers,
     /// A TCS buyer's surcharge answer for the financial year the form names (the one the
@@ -139,6 +143,13 @@ pub(super) fn year_label(year: i32) -> String {
 }
 
 impl RolePick {
+    fn without_certificates(self) -> Self {
+        Self {
+            certificates: 0,
+            ..self
+        }
+    }
+
     fn none() -> Self {
         Self {
             kind: RoleKind::None,
@@ -149,6 +160,7 @@ impl RolePick {
             age: PayeeAge::NotRecorded,
             sale_of_goods: ReceiptCollection::NotApplicable,
             non_filer: None,
+            transporter: false,
             non_filer_2023_24: None,
             non_resident: NonResidentAnswers::default(),
             tcs_surcharge: None,
@@ -223,7 +235,9 @@ pub struct TdsData {
     pub as_of: Date,
     /// Tax deducted and not paid on the report date.
     pub outstandings: Outcome<Outstandings>,
-    /// The last quarter that ended before the report date.
+    /// The tax year and quarter `ret` and `abroad_ret` are for.
+    pub quarter: (i32, u8),
+    /// The return of the quarter chosen: at first the last that ended before the report date.
     pub ret: Outcome<ReturnData>,
     /// TDS: the same quarter's Form 27Q (Form 144) rows, sums to non-residents; `None` for TCS.
     pub abroad_ret: Option<Outcome<ReturnData>>,
@@ -267,21 +281,40 @@ pub enum TdsFeed {
     Failed(String),
 }
 
-/// The tax year and quarter (1 to 4) of the last quarter that ended before `today`.
+/// The tax year and quarter (1 to 4) `today` is in: April to June is 1.
 #[must_use]
-pub fn last_quarter(today: Date) -> (i32, u8) {
+pub fn running_quarter(today: Date) -> (i32, u8) {
     let month = u8::from(today.month());
-    // The quarter today is in, counted from April: April to June is 1.
-    let current = (month + 8) % 12 / 3 + 1;
     let year = if month >= 4 {
         today.year()
     } else {
         today.year() - 1
     };
-    match current {
-        1 => (year - 1, 4),
+    (year, (month + 8) % 12 / 3 + 1)
+}
+
+/// The quarter before `(year, quarter)`.
+#[must_use]
+pub fn quarter_before((year, quarter): (i32, u8)) -> (i32, u8) {
+    match quarter {
+        0 | 1 => (year - 1, 4),
         q => (year, q - 1),
     }
+}
+
+/// The quarter after `(year, quarter)`.
+#[must_use]
+pub fn quarter_after((year, quarter): (i32, u8)) -> (i32, u8) {
+    match quarter {
+        0..=3 => (year, quarter + 1),
+        4.. => (year + 1, 1),
+    }
+}
+
+/// The tax year and quarter (1 to 4) of the last quarter that ended before `today`.
+#[must_use]
+pub fn last_quarter(today: Date) -> (i32, u8) {
+    quarter_before(running_quarter(today))
 }
 
 /// The first and last day of the month `date` is in.
@@ -377,27 +410,29 @@ fn tcs_role(role: &TcsLedgerRole) -> (&'static str, String, RolePick) {
     }
 }
 
-/// Every ledger by name, with its role for `tax`.
-fn roles(
-    api: &Api,
-    tax: TaxKind,
-    names: &BTreeMap<LedgerId, String>,
-    year: i32,
-) -> Result<Vec<RoleRow>, String> {
-    let mut found: BTreeMap<LedgerId, (&'static str, String, RolePick)> = match tax {
-        TaxKind::Tds => api
-            .tds_ledger_roles()
-            .map_err(|e| e.to_string())?
-            .iter()
-            .map(|(id, r)| (*id, tds_role(r)))
-            .collect(),
+/// The role of each ledger that has one: its name, its words and what the form shows.
+type FoundRoles = BTreeMap<LedgerId, (&'static str, String, RolePick)>;
+
+/// Every role of `tax`, with the answers for the financial year starting in `year`.
+fn found_roles(api: &Api, tax: TaxKind, year: i32) -> Result<FoundRoles, ApiError> {
+    Ok(match tax {
+        TaxKind::Tds => {
+            let transporters = api.tds_transporters()?;
+            api.tds_ledger_roles()?
+                .iter()
+                .map(|(id, r)| {
+                    let (role, kind, mut pick) = tds_role(r);
+                    pick.transporter = transporters
+                        .get(id)
+                        .is_some_and(|years| years.contains(&year));
+                    (*id, (role, kind, pick))
+                })
+                .collect()
+        }
         TaxKind::Tcs => {
-            let surcharge = api.tcs_surcharge_answers().map_err(|e| e.to_string())?;
-            let establishments = api
-                .tcs_permanent_establishments()
-                .map_err(|e| e.to_string())?;
-            api.tcs_ledger_roles()
-                .map_err(|e| e.to_string())?
+            let surcharge = api.tcs_surcharge_answers()?;
+            let establishments = api.tcs_permanent_establishments()?;
+            api.tcs_ledger_roles()?
                 .iter()
                 .map(|(id, r)| {
                     let (role, kind, mut pick) = tcs_role(r);
@@ -410,7 +445,25 @@ fn roles(
                 })
                 .collect()
         }
-    };
+    })
+}
+
+/// What the role form shows for `ledger` now. The certificates are not the form's to change, so
+/// they are left out.
+fn pick_now(api: &Api, tax: TaxKind, ledger: LedgerId, year: i32) -> Result<RolePick, ApiError> {
+    Ok(found_roles(api, tax, year)?
+        .remove(&ledger)
+        .map_or_else(RolePick::none, |(_, _, pick)| pick.without_certificates()))
+}
+
+/// Every ledger by name, with its role for `tax`.
+fn roles(
+    api: &Api,
+    tax: TaxKind,
+    names: &BTreeMap<LedgerId, String>,
+    year: i32,
+) -> Result<Vec<RoleRow>, String> {
+    let mut found = found_roles(api, tax, year).map_err(|e| e.to_string())?;
     let mut rows: Vec<RoleRow> = names
         .iter()
         .map(|(id, name)| match found.remove(id) {
@@ -444,8 +497,14 @@ fn roles(
 
 /// Reads everything the screen shows for `tax` on `today`, with the stat payment drafted for
 /// `request` when one is given.
-pub(super) fn fetch(api: &Api, tax: TaxKind, today: Date, request: Option<PayRequest>) -> TdsFeed {
-    match gather(api, tax, today, request) {
+pub(super) fn fetch(
+    api: &Api,
+    tax: TaxKind,
+    today: Date,
+    quarter: (i32, u8),
+    request: Option<PayRequest>,
+) -> TdsFeed {
+    match gather(api, tax, today, quarter, request) {
         Ok(feed) => feed,
         Err(text) => TdsFeed::Failed(text),
     }
@@ -486,6 +545,7 @@ fn gather(
     api: &Api,
     tax: TaxKind,
     today: Date,
+    (year, quarter): (i32, u8),
     request: Option<PayRequest>,
 ) -> Result<TdsFeed, String> {
     let books = match api.books().map_err(|e| e.to_string())? {
@@ -527,7 +587,6 @@ fn gather(
         .deductor_details(other)
         .map_err(|e| e.to_string())?
         .is_some();
-    let (year, quarter) = last_quarter(today);
     let draft = match &request {
         Some(r) => Some(
             api.stat_payment_draft_with(
@@ -553,6 +612,7 @@ fn gather(
         outstandings: api
             .tds_outstandings(tax, today)
             .map_err(|e| e.to_string())?,
+        quarter: (year, quarter),
         ret: api
             .quarterly_return(tax, year, quarter)
             .map_err(|e| e.to_string())?,
@@ -577,26 +637,16 @@ fn gather(
     })))
 }
 
-/// The stat payment for `request`, with the next free voucher id.
+/// The stat payment for `request`. Its id is 0, so the engine numbers it when it is posted: only
+/// the engine knows which deleted voucher's id is still taken (round s110).
 fn drafted(api: &Api, tax: TaxKind, request: &PayRequest) -> Result<Voucher, String> {
-    let books = match api.books().map_err(|e| e.to_string())? {
-        Outcome::Value(b) => b,
-        Outcome::Unsupported(u) => return Err(unsupported_text(&u)),
-    };
-    // The engine keeps the id a voucher is posted with, so the payment takes the next free one.
-    let next = books
-        .vouchers
-        .keys()
-        .next_back()
-        .map_or(Some(1), |id| id.0.checked_add(1))
-        .ok_or_else(|| "no free voucher id is left".to_owned())?;
     match api
         .stat_payment_draft_with(
             tax,
             (request.from, request.to),
             &request.paid_from(),
             request.date,
-            VoucherId(next),
+            VoucherId(0),
             request.deposit.clone(),
         )
         .map_err(|e| e.to_string())?
@@ -675,12 +725,16 @@ pub(super) fn statement(
 pub(super) fn save_details(
     api: &mut Api,
     tax: TaxKind,
+    opened: Option<&DeductorDetails>,
     details: &DeductorDetails,
 ) -> Result<(), String> {
-    match api
-        .set_deductor_details(tax, Some(details))
-        .map_err(|e| e.to_string())?
-    {
+    match save_opened(
+        api,
+        "tds.tab.details",
+        &opened.cloned(),
+        |api| api.deductor_details(tax),
+        |api| api.set_deductor_details(tax, Some(details)),
+    )? {
         Outcome::Value(()) => {
             crate::shell::submit::note_changed();
             Ok(())
@@ -720,11 +774,22 @@ fn tcs_choice(pick: RolePick) -> Option<TcsRoleChoice> {
 pub(super) struct SaveFailure {
     /// The engine's reason, as it gave it.
     pub reason: String,
-    /// The ledger's role is already changed: only the answers after it were refused.
-    pub kept: bool,
+    /// The role as it is stored when it is already changed and only the answers after it were
+    /// refused: the next save from the form is over this one.
+    pub kept: Option<RolePick>,
 }
 
-/// Saves a ledger's role as the role form chose it; the engine keeps its certificates. `age`,
+/// The ledger the role form is on and the financial year of its yearly answers, by its first
+/// calendar year.
+#[derive(Debug, Clone, Copy)]
+pub(super) struct RoleOf {
+    pub tax: TaxKind,
+    pub ledger: LedgerId,
+    pub year: i32,
+}
+
+/// Saves a ledger's role as the role form chose it, only while it is still the one the form
+/// `opened`; the engine keeps its certificates. `age`,
 /// for a TDS deductee, is recorded after the role. `year` is the financial year a TCS buyer's
 /// surcharge answer is for.
 ///
@@ -733,37 +798,50 @@ pub(super) struct SaveFailure {
 /// `kept` so the screen can say the role is saved and the answer is not.
 pub(super) fn save_role(
     api: &mut Api,
-    tax: TaxKind,
-    ledger: LedgerId,
+    of: RoleOf,
+    name: &str,
+    opened: RolePick,
     pick: RolePick,
     age: Option<PayeeAge>,
-    year: i32,
 ) -> Result<(), SaveFailure> {
-    let nothing = |reason: String| SaveFailure {
-        reason,
-        kept: false,
-    };
-    let first = match tax {
-        TaxKind::Tds => {
-            let choice = tds_choice(pick).ok_or_else(|| nothing("no such nature".to_owned()))?;
-            api.alter_tds_ledger_role(ledger, choice)
-        }
-        TaxKind::Tcs => {
-            let choice = tcs_choice(pick).ok_or_else(|| nothing("no such nature".to_owned()))?;
-            api.alter_tcs_ledger_role(ledger, choice)
-        }
-    }
-    .map_err(|e| nothing(e.to_string()))?;
+    let RoleOf { tax, ledger, year } = of;
+    let nothing = |reason: String| SaveFailure { reason, kept: None };
+    let no_nature = || nothing("no such nature".to_owned());
+    let tds = tds_choice(pick);
+    let tcs = tcs_choice(pick);
+    let first = save_opened_as(
+        api,
+        name,
+        &opened.without_certificates(),
+        |api| pick_now(api, tax, ledger, year),
+        |api| {
+            Ok(match tax {
+                TaxKind::Tds => match tds {
+                    Some(choice) => Some(api.alter_tds_ledger_role(ledger, choice)?),
+                    None => None,
+                },
+                TaxKind::Tcs => match tcs {
+                    Some(choice) => Some(api.alter_tcs_ledger_role(ledger, choice)?),
+                    None => None,
+                },
+            })
+        },
+    )
+    .map_err(nothing)?
+    .ok_or_else(no_nature)?;
     if let Outcome::Unsupported(u) = first {
         return Err(nothing(unsupported_text(&u)));
     }
     crate::shell::submit::note_changed();
-    let kept = |reason: String| SaveFailure { reason, kept: true };
-    match save_answers(api, tax, ledger, pick, age, year) {
-        Ok(Outcome::Value(())) => Ok(()),
-        Ok(Outcome::Unsupported(u)) => Err(kept(unsupported_text(&u))),
-        Err(e) => Err(kept(e.to_string())),
-    }
+    let reason = match save_answers(api, tax, ledger, pick, age, year) {
+        Ok(Outcome::Value(())) => return Ok(()),
+        Ok(Outcome::Unsupported(u)) => unsupported_text(&u),
+        Err(e) => e.to_string(),
+    };
+    Err(SaveFailure {
+        reason,
+        kept: Some(pick_now(api, tax, ledger, year).unwrap_or(pick)),
+    })
 }
 
 /// The answers the role form keeps beside the role, saved one after another; the first refusal
@@ -811,6 +889,13 @@ fn save_answers(
     let out = match (out, tax, pick.kind) {
         (Outcome::Value(()), TaxKind::Tds, RoleKind::Party) => {
             api.set_tds_non_resident(ledger, pick.non_resident)?
+        }
+        (out, _, _) => out,
+    };
+    // A deductee's transporter's declaration for the year.
+    let out = match (out, tax, pick.kind) {
+        (Outcome::Value(()), TaxKind::Tds, RoleKind::Party) => {
+            api.set_tds_transporter(ledger, year, pick.transporter)?
         }
         (out, _, _) => out,
     };

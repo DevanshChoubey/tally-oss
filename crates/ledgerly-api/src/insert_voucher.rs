@@ -62,6 +62,14 @@ fn month_index(date: Date) -> i32 {
         .saturating_add(i32::from(u8::from(date.month())))
 }
 
+/// How many months a return covers.
+fn months_of(filing: Option<GstFiling>) -> i32 {
+    match filing {
+        Some(GstFiling::Quarterly) => 3,
+        Some(GstFiling::Monthly) | None => 1,
+    }
+}
+
 impl Holds {
     /// Reads the audit log and the books.
     pub(crate) fn read(api: &Api, books: &Books) -> Result<Self, ApiError> {
@@ -74,10 +82,11 @@ impl Holds {
                 filed.push(*period_start);
             }
         }
-        let span = match api.gst_filing()? {
-            Some(GstFiling::Quarterly) => 3,
-            Some(GstFiling::Monthly) | None => 1,
-        };
+        let mut span = months_of(api.gst_filing()?);
+        // With several GSTINs, the longest period of any of them (round s110).
+        for r in &books.company.registrations {
+            span = span.max(months_of(api.gst_filing_of(&r.gstin)?));
+        }
         let mut cited = BTreeSet::new();
         for other in books.vouchers.values() {
             if let (Some(party), Some(reference)) = (other.party, other.reference.as_deref()) {
@@ -300,7 +309,10 @@ impl Api {
     /// new reference named after the first voucher, a settlement of a bill) are not. An e-invoice
     /// or e-way bill record belongs to the first voucher's id, so the copy has none. Save it
     /// with [`Api::add_voucher`]: it takes the number after the last voucher of its type on or
-    /// before its date. `Unsupported` for a cancelled voucher, which has no lines.
+    /// before its date. The TDS or TCS saving worked out on the first is taken back out: work the
+    /// copy's out with [`Api::apply_tax_at_source`] before saving it. `Unsupported` for a
+    /// cancelled voucher, which has no lines, and for one a screen made from other vouchers (see
+    /// [`duplicate_in`]).
     ///
     /// # Errors
     /// [`ApiError::UnknownVoucher`] when `id` is not stored; [`ApiError::Stale`] or
@@ -318,26 +330,89 @@ impl Api {
             .vouchers
             .get(&id)
             .ok_or(ApiError::UnknownVoucher { id: id.0 })?;
-        Ok(match stored.status {
-            VoucherStatus::Cancelled => Outcome::unsupported(
-                "duplicating a voucher",
-                "a cancelled voucher has no lines to copy",
-            ),
-            VoucherStatus::Regular | VoucherStatus::Optional | VoucherStatus::PostDated => {
-                Outcome::Value(duplicate_of(stored, date))
-            }
-        })
+        duplicate_in(books, stored, date)
     }
 }
 
+/// The marks of a voucher drafted from others: the deductions, salaries or tax of a month it is
+/// for. A copy with the mark would say the same ones are paid or raised twice, and one without it
+/// would post their amounts with nothing to say what they are.
+const DRAWN_FROM_OTHERS: [(&str, &str); 6] = [
+    (crate::tds::payment::CHALLAN_KEY, "a payment of TDS or TCS"),
+    (
+        crate::payroll::form138::SALARY_CHALLAN_KEY,
+        "a payment of salary tax",
+    ),
+    (crate::payroll::vouchers::PAYROLL_KEY, "a payroll voucher"),
+    (
+        crate::rcm_journal::RCM_ADJUSTMENT_KEY,
+        "a reverse-charge liability journal",
+    ),
+    (
+        crate::rcm_journal::RCM_PAYMENT_KEY,
+        "a payment of reverse-charge tax",
+    ),
+    (
+        ledgerly_gst::itc_adjustment::ITC_ADJUSTMENT_KEY,
+        "an input credit adjustment",
+    ),
+];
+
+/// [`duplicate_of`] in `books`: the copy without the TDS or TCS saving worked out on the first.
+/// `Unsupported` for a cancelled voucher, and for one drafted from other vouchers (a tax payment,
+/// a payroll voucher, a reverse-charge or input credit journal), which its own screen drafts.
+///
+/// # Errors
+/// [`ApiError::Tds`] on overflow.
+pub fn duplicate_in(
+    books: &Books,
+    stored: &Voucher,
+    date: Option<Date>,
+) -> Result<Outcome<Voucher>, ApiError> {
+    const WHAT: &str = "duplicating a voucher";
+    match stored.status {
+        VoucherStatus::Cancelled => {
+            return Ok(Outcome::unsupported(
+                WHAT,
+                "a cancelled voucher has no lines to copy",
+            ));
+        }
+        VoucherStatus::Regular | VoucherStatus::Optional | VoucherStatus::PostDated => {}
+    }
+    let drawn = DRAWN_FROM_OTHERS
+        .iter()
+        .find(|(key, _)| stored.rare.extra.contains_key(*key));
+    if let Some((_, kind)) = drawn {
+        return Ok(Outcome::unsupported(
+            WHAT,
+            format!(
+                "it is {kind}, whose amounts are drawn from the vouchers it is for; make the new \
+                 one from its own screen"
+            ),
+        ));
+    }
+    crate::tds::voucher::before_tax(books, duplicate_of(stored, date))
+}
+
 /// The copy of `stored` a duplicate starts from: no id, number or import identity, the bank date
-/// and bill references of its lines dropped, and `date` in place of its date when given.
+/// and bill references of its lines and the days its goods were supplied, accepted and paid for
+/// dropped (they would set the rate, the return and the last day to pay of the new voucher), and `date` in place of its date when given.
 #[must_use]
 pub fn duplicate_of(stored: &Voucher, date: Option<Date>) -> Voucher {
     let mut copy = stored.clone();
     copy.id = VoucherId(0);
     copy.number = None;
     copy.tally = None;
+    if copy.rare.supply_date.is_some() {
+        copy.rare.supply_date = None;
+    }
+    if copy.rare.acceptance_date.is_some() {
+        copy.rare.acceptance_date = None;
+    }
+    if copy.rare.payment_date.is_some() {
+        copy.rare.payment_date = None;
+    }
+    copy.rare.shrink();
     if let Some(day) = date {
         copy.date = day;
     }

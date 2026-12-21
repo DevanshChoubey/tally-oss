@@ -153,6 +153,7 @@ fn books(name: &str) -> Api {
         price_level: None,
         uin: None,
         ecommerce_operator: None,
+        registration_changes: Vec::new(),
     });
     committed(api.execute(Command::CreateLedger(supplier)));
     api

@@ -74,9 +74,9 @@ use ledgerly_model::seed_godowns::default_godowns;
 use ledgerly_model::seed_groups::reserved_groups;
 use ledgerly_model::shared_rows::SharedMap;
 use ledgerly_model::{
-    BaseVoucherKind, BillAllocation, BillRefKind, BillWiseConfig, Group, Ledger, LedgerLine,
-    MasterSnapshot, Masters, NumberingConfig, NumberingMethod, ReservedLedger, RestartPeriod,
-    Voucher, VoucherMode, VoucherStatus, VoucherType,
+    BaseVoucherKind, BillAllocation, BillRefKind, BillWiseConfig, Group, GstHistory, Ledger,
+    LedgerLine, MasterSnapshot, Masters, NumberingConfig, NumberingMethod, ReservedLedger,
+    RestartPeriod, Voucher, VoucherMode, VoucherStatus, VoucherType,
 };
 use ledgerly_store::{Event, StoreError};
 
@@ -276,6 +276,10 @@ pub struct Mapped {
     /// The stock items whose GST details do not say whether "Applicable for Reverse Charge" is
     /// set: a pull again keeps the company's flag on them (see [`crate::repull`]).
     pub reverse_charge_unsaid: BTreeSet<StockItemId>,
+    /// The stock items some of whose dated GST details were not taken, each with every taxable
+    /// entry the export gives: a pull again tells by them which rates of the company came from
+    /// such a reading (see [`crate::repull`]).
+    pub gst_unread: BTreeMap<StockItemId, Vec<GstHistory>>,
     /// The ledgers whose `SGST/UTGST` head awaits the company's State: each holds State tax as a
     /// stand-in until [`crate::import::settle_state_heads`] runs.
     pub state_pending: Vec<LedgerId>,
@@ -307,6 +311,7 @@ pub fn map_with_warnings(
         events: state.events,
         warnings: state.warnings,
         reverse_charge_unsaid: state.reverse_charge_unsaid,
+        gst_unread: state.gst_unread,
         state_pending: state.heads_pending,
     })
 }
@@ -331,6 +336,7 @@ pub fn map_onto(
         events: state.events,
         warnings: state.warnings,
         reverse_charge_unsaid: state.reverse_charge_unsaid,
+        gst_unread: state.gst_unread,
         state_pending: state.heads_pending,
     })
 }
@@ -517,6 +523,8 @@ struct State {
     next_batch: Counter,
     /// Items whose export does not say "Applicable for Reverse Charge" ([`Mapped`]).
     reverse_charge_unsaid: BTreeSet<StockItemId>,
+    /// Items some of whose dated GST details were not taken ([`Mapped`]).
+    gst_unread: BTreeMap<StockItemId, Vec<GstHistory>>,
     heads_pending: Vec<LedgerId>,
 }
 
@@ -565,6 +573,7 @@ impl State {
             },
             vouchers: SharedMap::new(),
             reverse_charge_unsaid: BTreeSet::new(),
+            gst_unread: BTreeMap::new(),
             heads_pending: Vec::new(),
         })
     }
@@ -836,7 +845,7 @@ impl State {
             });
         let cost_centres_applicable =
             element_flag(&object, &rec.extra, "ISCOSTCENTRESON")?.unwrap_or(false);
-        let (party, party_notes) = stock::party_details(&object, &rec.extra)?;
+        let (party, party_notes) = crate::party_history::party_details(&object, &rec.extra)?;
         // The mapping knows no company State: an `SGST/UTGST` ledger is settled by the caller
         // once it is known (`crate::import::settle_state_heads`).
         let tax_read = stock::ledger_tax(&rec.extra, None);
@@ -867,6 +876,8 @@ impl State {
                 stock::PARTY_FIELDS[4],
                 stock::PARTY_FIELDS[5],
                 stock::PARTY_FIELDS[6],
+                crate::party_history::REGISTRATIONS,
+                crate::party_history::MAILING,
                 "GSTDETAILS.LIST",
                 "HSNDETAILS.LIST",
                 stock::TAX_FIELDS[0],
@@ -1246,6 +1257,9 @@ impl State {
         self.warn_all(&f.object(), plan.dropped.clone());
         if plan.reverse_charge.is_none() {
             self.reverse_charge_unsaid.insert(item.id);
+        }
+        if let Some(all) = plan.gst_unread.clone() {
+            self.gst_unread.insert(item.id, all);
         }
         self.masters.stock_items.insert(item.id, item.clone());
         self.events

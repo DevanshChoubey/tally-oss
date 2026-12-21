@@ -71,6 +71,7 @@ use crate::GstError;
 use crate::advance::{ADVANCE_KEY, AdvanceDetails, AdvanceRate};
 use crate::compute::{Slab, find_slab};
 use crate::pack::{RulePack, RuleSet};
+use crate::registration::registration_books_checked;
 
 /// Pack entry id of the rate of an advance whose rate is not known (parameter `percent`).
 pub const RATE_NOT_KNOWN_ID: &str = "advance.rate_not_known";
@@ -328,7 +329,7 @@ fn receipt_problem(books: &Books, v: &Voucher, found: &Found) -> Option<String> 
         ));
     }
     let party = books.masters.ledgers.get(&found.party?)?;
-    let kind = party.party.as_ref()?.registration;
+    let kind = party.party_on(v.date)?.registration;
     match kind {
         RegistrationType::Sez | RegistrationType::Overseas | RegistrationType::Uin => {
             Some(format!(
@@ -565,9 +566,12 @@ impl AdvanceBook {
     ///
     /// # Errors
     /// [`GstError::NotFound`] when a voucher names a voucher type that is not in the masters,
-    /// [`GstError::Invalid`] when `gstin` has no state, [`GstError::Pack`] when a pack entry that
+    /// [`GstError::Invalid`] when `gstin` has no state or the vouchers of a company with several
+    /// GSTINs cannot be told apart ([`crate::registration`]), [`GstError::Pack`] when a pack entry that
     /// is read is malformed and [`GstError::Money`] on overflow.
     pub fn build(books: &Books, gstin: &Gstin, pack: &RulePack) -> Result<AdvanceBook, GstError> {
+        let view = registration_books_checked(books, gstin)?;
+        let books = view.as_ref();
         let mut book = AdvanceBook::default();
         let received = collect_received(books, gstin, pack)?;
         if received.is_empty() {

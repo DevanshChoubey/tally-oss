@@ -8,8 +8,18 @@
 //!
 //! The bills are typed one a line: name, date, amount, Dr or Cr, for example
 //! `EXP/101, 10-02-2026, $1000 @ 74.16, Dr`. The amount may itself hold commas (`1,000.50` or
-//! `$1,000 @ 74.16`), so the name and date are the first two parts and the side the last. The
-//! bills saved replace the ledger's opening bills, and the engine sets its opening balance to
+//! `$1,000 @ 74.16`), so the name and date are the first two parts and the side the last, or the
+//! last but one when a due date follows it.
+//!
+//! The due date is optional (round s110) and may be given as credit days, as the product asks for
+//! it on each bill of an opening balance: "give the credit period or the date when the bill is due
+//! for Due date (or credit days)"
+//! (<https://help.tallysolutions.com/docs/te9rel65/Creating_Masters/Accounts_Info/Creating_a_Party_Ledger.htm>,
+//! read 2026-12-21). Days count from the bill's date, as in a voucher; the page's weeks, months
+//! and years are not read. With nothing typed a bill keeps the due date held for its name, and `-`
+//! takes that away. Naming a ledger that has opening bills fills the empty box with them.
+//!
+//! The bills saved replace the ledger's opening bills, and the engine sets its opening balance to
 //! their total; with no line the opening bills are removed and the opening balance is kept.
 
 use std::str::FromStr;
@@ -24,7 +34,7 @@ use time::Date;
 
 use crate::i18n::{t, tf};
 use crate::screens::home::draw::title;
-use crate::screens::voucher_entry::{parse_entry_date, parse_forex};
+use crate::screens::voucher_entry::{format_entry_date, parse_entry_date, parse_forex};
 use crate::theme::{TEXT_INPUT, TEXT_META};
 use crate::ui::{a11y, tokens};
 
@@ -37,6 +47,73 @@ pub struct BillsForm {
     pub ledger: String,
     /// The bills, one a line: name, date, amount, Dr or Cr.
     pub bills: String,
+    /// The ledger whose held bills were put in the box, and their text.
+    filled: Option<(String, String)>,
+}
+
+impl BillsForm {
+    /// Puts the opening bills held for the ledger named into the empty box, once, and takes them
+    /// out again when another ledger is named and they were not changed. `held` has each ledger
+    /// with opening bills and their lines.
+    pub(super) fn fill(&mut self, held: &[(String, String)]) {
+        let named = self.ledger.trim();
+        if let Some((ledger, text)) = &self.filled {
+            if ledger == named {
+                return;
+            }
+            if self.bills == *text {
+                self.bills.clear();
+            }
+            self.filled = None;
+        }
+        if self.bills.trim().is_empty()
+            && let Some((ledger, text)) = held.iter().find(|(ledger, _)| ledger == named)
+        {
+            self.bills.clone_from(text);
+            self.filled = Some((ledger.clone(), text.clone()));
+        }
+    }
+}
+
+/// Each ledger with opening bills, by name, and the lines that read back as them.
+pub(super) fn held_lines(books: &ledgerly_model::Books) -> Vec<(String, String)> {
+    books
+        .masters
+        .opening_bills
+        .values()
+        .filter_map(|held| {
+            let ledger = books.masters.ledgers.get(&held.ledger)?;
+            let lines: Vec<String> = held.bills.iter().map(|b| line_of(books, b)).collect();
+            Some((ledger.name.clone(), lines.join("\n")))
+        })
+        .collect()
+}
+
+/// The line `bill` is typed as.
+fn line_of(books: &ledgerly_model::Books, bill: &OpeningBill) -> String {
+    let amount = match &bill.forex {
+        None => bill.amount.amount.to_rupees().to_string(),
+        Some(f) => {
+            let symbol = books
+                .masters
+                .currencies
+                .get(&f.currency)
+                .map_or("?", |c| c.symbol.as_str());
+            format!("{symbol}{} @ {}", f.amount, f.rate.0)
+        }
+    };
+    let side = match bill.amount.side {
+        DrCr::Dr => "Dr",
+        DrCr::Cr => "Cr",
+    };
+    let due = bill
+        .due_date
+        .map_or_else(String::new, |d| format!(", {}", format_entry_date(d)));
+    format!(
+        "{}, {}, {amount}, {side}{due}",
+        bill.name,
+        format_entry_date(bill.date)
+    )
 }
 
 /// One bill as read from its line, before its currency is looked up.
@@ -46,6 +123,18 @@ pub(super) struct TypedBill {
     date: Date,
     side: DrCr,
     amount: TypedAmount,
+    due: TypedDue,
+}
+
+/// A bill's due date as typed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum TypedDue {
+    /// Nothing typed: the bill keeps the one held for its name.
+    Held,
+    /// `-`: none.
+    None,
+    /// A due date, typed or counted from the credit days.
+    On(Date),
 }
 
 /// A bill's amount as typed.
@@ -82,19 +171,23 @@ fn parse_line(line: &str, fy: FinancialYear) -> Result<TypedBill, String> {
     let (Some(name), Some(date), Some(rest)) = (head.next(), head.next(), head.next()) else {
         return Err(t("currencies.err.bill_parts"));
     };
-    let Some((amount, side)) = rest.rsplit_once(',') else {
+    let Some((amount, last)) = rest.rsplit_once(',') else {
         return Err(t("currencies.err.bill_parts"));
+    };
+    // A due date stands after the side.
+    let (amount, side, due) = match amount.rsplit_once(',') {
+        Some((amount, side)) if side_of(last).is_none() && side_of(side).is_some() => {
+            (amount, side, last)
+        }
+        Some(_) | None => (amount, last, ""),
     };
     let name = name.trim();
     if name.is_empty() {
         return Err(t("currencies.err.bill_name"));
     }
     let date = parse_entry_date(date, fy).map_err(|e| e.to_string())?;
-    let side = match side.trim().to_ascii_lowercase().as_str() {
-        "dr" => DrCr::Dr,
-        "cr" => DrCr::Cr,
-        _other => return Err(t("currencies.err.side")),
-    };
+    let side = side_of(side).ok_or_else(|| t("currencies.err.side"))?;
+    let due = parse_due(due, date, fy)?;
     let amount = match parse_forex(amount) {
         Some(parsed) => TypedAmount::Forex(parsed.map_err(|e| e.to_string())?),
         None => TypedAmount::Rupees(rupees(amount)?),
@@ -104,7 +197,44 @@ fn parse_line(line: &str, fy: FinancialYear) -> Result<TypedBill, String> {
         date,
         side,
         amount,
+        due,
     })
+}
+
+fn side_of(text: &str) -> Option<DrCr> {
+    match text.trim().to_ascii_lowercase().as_str() {
+        "dr" => Some(DrCr::Dr),
+        "cr" => Some(DrCr::Cr),
+        _other => None,
+    }
+}
+
+/// Reads the due date of a bill dated `date`: a date, or credit days (`30` or `30 days`).
+fn parse_due(text: &str, date: Date, fy: FinancialYear) -> Result<TypedDue, String> {
+    let text = text.trim();
+    if text.is_empty() {
+        return Ok(TypedDue::Held);
+    }
+    if text == "-" {
+        return Ok(TypedDue::None);
+    }
+    let bad = || tf("currencies.err.bill_due", &[("text", text)]);
+    let number = text
+        .strip_suffix("days")
+        .or_else(|| text.strip_suffix("day"))
+        .unwrap_or(text)
+        .trim();
+    let due = if !number.is_empty() && number.chars().all(|c| c.is_ascii_digit()) {
+        let days: u32 = number.parse().map_err(|_| bad())?;
+        date.checked_add(time::Duration::days(i64::from(days)))
+            .ok_or_else(bad)?
+    } else {
+        parse_entry_date(text, fy).map_err(|_| bad())?
+    };
+    if due < date {
+        return Err(t("currencies.err.bill_due_early"));
+    }
+    Ok(TypedDue::On(due))
 }
 
 /// Rupees with at most two decimals; commas are allowed.
@@ -148,8 +278,16 @@ pub(super) fn set_opening_bills(
             ));
         }
     };
+    let held = books.masters.opening_bills.get(&ledger);
     let mut bills = Vec::with_capacity(typed.len());
     for bill in typed {
+        let due_date = match bill.due {
+            TypedDue::On(due) => Some(due),
+            TypedDue::None => None,
+            TypedDue::Held => held
+                .and_then(|h| h.bills.iter().find(|b| b.name == bill.name))
+                .and_then(|b| b.due_date),
+        };
         let (paise, forex) = match &bill.amount {
             TypedAmount::Rupees(paise) => (*paise, None),
             TypedAmount::Forex(text) => {
@@ -166,7 +304,7 @@ pub(super) fn set_opening_bills(
         bills.push(OpeningBill {
             name: bill.name.clone(),
             date: bill.date,
-            due_date: None,
+            due_date,
             amount: match bill.side {
                 DrCr::Dr => SignedAmount::dr(paise),
                 DrCr::Cr => SignedAmount::cr(paise),
@@ -256,5 +394,121 @@ mod tests {
     fn a_rupee_amount_with_three_decimals_is_refused_not_rounded() {
         let error = parse_bills("OB/1, 15-03-2026, 10.005, Dr", fy()).unwrap_err();
         assert!(error.starts_with("line 1 "), "{error}");
+    }
+
+    #[test]
+    fn a_due_date_or_credit_days_may_follow_the_side() {
+        // derived: 15 March 2026 and 30 days is 14 April (16 days left in March, 14 in April).
+        let due = |text: &str| parse_bills(text, fy()).map(|b| b[0].due);
+        let on = |d| Ok(TypedDue::On(d));
+        assert_eq!(due("OB/1, 15-03-2026, 1,000, Dr"), Ok(TypedDue::Held));
+        assert_eq!(due("OB/1, 15-03-2026, 1,000, Dr, -"), Ok(TypedDue::None));
+        let april = date!(2026 - 04 - 14);
+        assert_eq!(due("OB/1, 15-03-2026, 1,000, Dr, 14-04-2026"), on(april));
+        assert_eq!(due("OB/1, 15-03-2026, 1,000, Dr, 30"), on(april));
+        assert_eq!(due("OB/1, 15-03-2026, $1,000 @ 80, Cr, 30 days"), on(april));
+        assert_eq!(
+            due("OB/1, 15-03-2026, 1,000, Dr, 15-03-2026"),
+            on(date!(2026 - 03 - 15))
+        );
+        let early = due("OB/1, 15-03-2026, 1,000, Dr, 14-03-2026").unwrap_err();
+        assert!(
+            early.contains(&t("currencies.err.bill_due_early")),
+            "{early}"
+        );
+        assert!(due("OB/1, 15-03-2026, 1,000, Dr, soon").is_err());
+        // The amount keeps its commas.
+        let bills = parse_bills("OB/1, 15-03-2026, 1,000.50, Dr, 30", fy()).unwrap();
+        assert_eq!(bills[0].amount, TypedAmount::Rupees(Paise::new(100_050)));
+    }
+
+    #[test]
+    fn naming_a_ledger_shows_its_bills_until_they_are_changed() {
+        let held = vec![("Asha".to_owned(), "OB/1, 15-03-2026, 900, Dr".to_owned())];
+        let mut form = BillsForm::default();
+        "Asha".clone_into(&mut form.ledger);
+        form.fill(&held);
+        assert_eq!(form.bills, held[0].1);
+        // Emptied on purpose, it stays empty.
+        form.bills.clear();
+        form.fill(&held);
+        assert_eq!(form.bills, "");
+        // Another name that only begins alike takes the untouched lines out again.
+        let mut form = BillsForm::default();
+        "Asha".clone_into(&mut form.ledger);
+        form.fill(&held);
+        "Asha Traders".clone_into(&mut form.ledger);
+        form.fill(&held);
+        assert_eq!(form.bills, "");
+        // What was typed is never replaced.
+        "X/1, 1-3-2026, 5, Dr".clone_into(&mut form.bills);
+        "Asha".clone_into(&mut form.ledger);
+        form.fill(&held);
+        assert_eq!(form.bills, "X/1, 1-3-2026, 5, Dr");
+    }
+
+    #[test]
+    fn a_bill_saved_again_keeps_its_due_date_and_is_shown_with_it() {
+        // derived: OB/1 came with a due date of 30 April 2026 (an import gives one). Saving it
+        // again with another amount, beside a new bill, must not lose the date its ageing needs.
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("forex.ledgerly");
+        let clock = ledgerly_core::Clock::Fixed(time::OffsetDateTime::UNIX_EPOCH);
+        let mut api = ledgerly_sample::forex::create_with_forex(&path, clock).unwrap();
+        let bills_of = |api: &Api| {
+            let Ok(Outcome::Value(b)) = api.books() else {
+                panic!("no books");
+            };
+            let party = b
+                .masters
+                .ledgers
+                .values()
+                .find(|l| l.name == "Gulf Agro Imports")
+                .map(|l| l.id)
+                .unwrap();
+            let bills = b.masters.opening_bills.get(&party).cloned();
+            (party, bills.map_or_else(Vec::new, |b| b.bills))
+        };
+        let (party, _) = bills_of(&api);
+        let due = date!(2026 - 04 - 30);
+        let imported = OpeningBill {
+            name: "OB/1".to_owned(),
+            date: date!(2026 - 03 - 15),
+            due_date: Some(due),
+            amount: SignedAmount::dr(Paise::new(100_000)),
+            forex: None,
+        };
+        refusal(
+            api.execute(Command::Currency(CurrencyCommand::SetOpeningBills {
+                ledger: party,
+                bills: vec![imported],
+            })),
+        )
+        .unwrap();
+        let year = FinancialYear::containing(date!(2026 - 04 - 01)).unwrap();
+        let text = "OB/1, 15-03-2026, 900, Dr\nOB/2, 16-03-2026, 50, Dr";
+        let typed = parse_bills(text, year).unwrap();
+        set_opening_bills(&mut api, "Gulf Agro Imports", &typed).unwrap();
+        let dates: Vec<_> = bills_of(&api).1.iter().map(|b| b.due_date).collect();
+        assert_eq!(dates, [Some(due), None]);
+        // The lines shown for the ledger have the date and read back as the same bills.
+        let Ok(Outcome::Value(books)) = api.books() else {
+            panic!("no books");
+        };
+        let shown = held_lines(&books);
+        let (_, lines) = shown
+            .iter()
+            .find(|(l, _)| l == "Gulf Agro Imports")
+            .unwrap();
+        assert!(lines.starts_with("OB/1, 15-03-2026, 900"), "{lines}");
+        assert!(lines.contains(", Dr, 30-04-2026"), "{lines}");
+        let before = bills_of(&api).1;
+        let typed = parse_bills(lines, year).unwrap();
+        set_opening_bills(&mut api, "Gulf Agro Imports", &typed).unwrap();
+        assert_eq!(bills_of(&api).1, before);
+        // `-` takes the date away.
+        let typed = parse_bills("OB/1, 15-03-2026, 900, Dr, -", year).unwrap();
+        set_opening_bills(&mut api, "Gulf Agro Imports", &typed).unwrap();
+        assert_eq!(bills_of(&api).1[0].due_date, None);
     }
 }

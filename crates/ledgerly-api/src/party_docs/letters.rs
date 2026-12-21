@@ -182,8 +182,8 @@ fn letter(
         company_lines.push(format!("PAN: {}", pan.as_str()));
     }
     let mut to = vec![party.name.clone()];
-    if let Some(p) = &party.party {
-        to.extend(party_lines(p));
+    if let Some(p) = party.party_latest() {
+        to.extend(party_lines(&p));
     }
     let mut body = Vec::new();
     let before = fill(&wording.before, &value).map_err(refused)?;

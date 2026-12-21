@@ -10,7 +10,7 @@
 //! # What is compared
 //!
 //! Only the **trial balance** is compared. Our side is the engine's own trial balance
-//! ([`ledgerly_reports::trial_balance::trial_balance`], detailed, as of `period.to()`); the
+//! ([`ledgerly_reports::trial_balance::ledger_trial_balance`], detailed, as of `period.to()`); the
 //! Tally side is `theirs.tb` as parsed by card X5. Every Tally row is resolved to one of our
 //! masters (by Tally GUID first, then by exact name) and the debit and credit columns are
 //! compared to the paisa. **Every row is listed with both values, matching or not**; a
@@ -34,6 +34,8 @@
 //! * A ledger of ours with a non-zero closing balance that neither a Tally row nor a Tally
 //!   group row above it accounts for is listed as [`LineStatus::OnlyInOurs`].
 //! * If our own trial balance is unsupported or fails, the section says so and lists no lines.
+//! * A figure our trial balance does not give (in a year after the first, what is brought forward
+//!   when the stock's value is not known) is [`LineStatus::NotCompared`] with its reason.
 //! * A Tally export without a totals row is not an error: no totals line is invented.
 //! * Totals are recognised by label only (`pending` an observed capture of Tally's layout). A row
 //!   with that label that names one of our masters is that master: it is listed with the
@@ -49,7 +51,7 @@ use ledgerly_core::{DrCr, GroupId, LedgerId, Outcome, Paise, Period, Unsupported
 use ledgerly_model::{Books, Scenario};
 use ledgerly_reports::{
     Cell, ColumnSpec, Detail, DrillKey, Report, ReportFilter, ReportKind, ReportParams, RowKind,
-    trial_balance::trial_balance,
+    trial_balance::ledger_trial_balance,
 };
 use ledgerly_tally_xml::reports::{TReportAmount, TReportRow, TallyReports};
 
@@ -320,7 +322,9 @@ pub(crate) fn compare_rows(
         filter: ReportFilter::default(),
         exceptions_only: false,
     };
-    let report = match trial_balance(books, &params) {
+    // The other program's rows are ledgers and groups: no page read says how it lists the opening
+    // stock of the stock items, so ours are set against them without it.
+    let report = match ledger_trial_balance(books, &params) {
         Ok(Outcome::Value(report)) => report,
         Ok(Outcome::Unsupported(u)) => {
             return Err(SectionReport {
@@ -341,13 +345,18 @@ pub(crate) fn compare_rows(
 // Our side, read back from the report
 // ---------------------------------------------------------------------------------------------
 
+/// A row's amounts, or why our trial balance does not give them (the reason in its cell).
+type Ours = Result<ReconAmount, String>;
+
 /// Our trial balance as amounts keyed by master.
 struct OurTb {
-    by_ledger: BTreeMap<LedgerId, ReconAmount>,
-    by_group: BTreeMap<GroupId, ReconAmount>,
-    /// Label and amounts of the explicit opening-difference row, when there is one.
-    difference: Option<(String, ReconAmount)>,
-    totals: ReconAmount,
+    by_ledger: BTreeMap<LedgerId, Ours>,
+    by_group: BTreeMap<GroupId, Ours>,
+    /// The rows with no master behind them, each with its label: the opening difference and, in a
+    /// year after the first, the opening stock and (in books without a Profit & Loss A/c ledger)
+    /// the profit brought forward.
+    own: Vec<(String, LineKind, Ours)>,
+    totals: Ours,
 }
 
 fn side(cell: &Cell, expected: DrCr, column: &str) -> Result<Paise, String> {
@@ -368,21 +377,35 @@ fn side(cell: &Cell, expected: DrCr, column: &str) -> Result<Paise, String> {
     }
 }
 
-fn amount_of(cells: &[Cell]) -> Result<ReconAmount, String> {
+fn amount_of(cells: &[Cell]) -> Result<Ours, String> {
     let [dr, cr] = cells else {
         return Err("our trial balance row does not have a debit and a credit cell".to_owned());
     };
-    Ok(ReconAmount {
+    for cell in cells {
+        match cell {
+            Cell::Unsupported(u) => return Ok(Err(u.reason.clone())),
+            Cell::Provisional { reason, .. } => {
+                return Ok(Err(format!("our figure is provisional: {reason}")));
+            }
+            Cell::Amount(_)
+            | Cell::Signed(_)
+            | Cell::Qty(_)
+            | Cell::Text(_)
+            | Cell::Date(_)
+            | Cell::Empty => {}
+        }
+    }
+    Ok(Ok(ReconAmount {
         debit: side(dr, DrCr::Dr, "debit")?,
         credit: side(cr, DrCr::Cr, "credit")?,
-    })
+    }))
 }
 
 fn read_ours(report: &Report) -> Result<OurTb, String> {
     let mut ours = OurTb {
         by_ledger: BTreeMap::new(),
         by_group: BTreeMap::new(),
-        difference: None,
+        own: Vec::new(),
         totals: amount_of(&report.totals)?,
     };
     for row in &report.rows {
@@ -407,7 +430,11 @@ fn read_ours(report: &Report) -> Result<OurTb, String> {
                 ));
             }
             None if row.kind == RowKind::Difference => {
-                ours.difference = Some((row.label.clone(), amount));
+                ours.own
+                    .push((row.label.clone(), LineKind::OpeningDifference, amount));
+            }
+            None if row.kind == RowKind::Item || row.kind == RowKind::Ledger => {
+                ours.own.push((row.label.clone(), LineKind::Figure, amount));
             }
             None => {
                 return Err(format!(
@@ -428,7 +455,8 @@ fn read_ours(report: &Report) -> Result<OurTb, String> {
 enum Target {
     Ledger(LedgerId),
     Group(GroupId),
-    Difference,
+    /// The row of [`OurTb::own`] at this place.
+    Own(usize),
 }
 
 enum Resolution {
@@ -467,8 +495,8 @@ impl<'a> Index<'a> {
         Index { by_guid, by_name }
     }
 
-    /// Tally GUID first, then exact name; the opening-difference label last.
-    fn resolve(&self, row: &TReportRow, difference_label: Option<&str>) -> Resolution {
+    /// Tally GUID first, then exact name; the labels of `ours` with no master behind them last.
+    fn resolve(&self, row: &TReportRow, ours: &OurTb) -> Resolution {
         if let Some(guid) = row.guid.as_deref()
             && let Some(hits) = self.by_guid.get(guid)
         {
@@ -476,10 +504,10 @@ impl<'a> Index<'a> {
         }
         match self.by_name.get(row.label.as_str()) {
             Some(hits) => pick(hits, &format!("name {}", row.label)),
-            None if difference_label == Some(row.label.as_str()) => {
-                Resolution::Found(Target::Difference)
-            }
-            None => Resolution::Unknown,
+            None => match ours.own.iter().position(|(label, ..)| *label == row.label) {
+                Some(place) => Resolution::Found(Target::Own(place)),
+                None => Resolution::Unknown,
+            },
         }
     }
 }
@@ -555,7 +583,16 @@ fn line(
 }
 
 /// A line for a Tally row whose own amount is read here; unreadable amounts say so.
-fn their_line(row: &TReportRow, kind: LineKind, ours: ReconAmount) -> ReconLine {
+/// So does one of ours our trial balance does not give.
+fn their_line(row: &TReportRow, kind: LineKind, ours: &Ours) -> ReconLine {
+    let ours = match ours {
+        Ok(amount) => *amount,
+        Err(reason) => {
+            let reason = reason.clone();
+            let status = LineStatus::NotCompared { reason };
+            return line(row, kind, None, their_amount(row).ok(), status);
+        }
+    };
     match their_amount(row) {
         Ok(t) => line(row, kind, Some(ours), Some(t), compare(ours, t)),
         Err(reason) => line(
@@ -575,7 +612,6 @@ fn compare_trial_balance(
 ) -> Result<Vec<(Option<LedgerId>, ReconLine)>, String> {
     let ours = read_ours(report)?;
     let index = Index::new(books);
-    let difference_label = ours.difference.as_ref().map(|(label, _)| label.as_str());
 
     // Every row is resolved, totals included: a row that names one of our masters accounts for it
     // whatever its label says.
@@ -583,7 +619,7 @@ fn compare_trial_balance(
         .iter()
         .map(|row| Resolved {
             row,
-            resolution: index.resolve(row, difference_label),
+            resolution: index.resolve(row, &ours),
         })
         .collect();
     let mut uses: BTreeMap<Target, usize> = BTreeMap::new();
@@ -598,7 +634,7 @@ fn compare_trial_balance(
     for r in &resolved {
         let ledger = match &r.resolution {
             Resolution::Found(Target::Ledger(id)) => Some(*id),
-            Resolution::Found(Target::Group(_) | Target::Difference)
+            Resolution::Found(Target::Group(_) | Target::Own(_))
             | Resolution::Ambiguous(_)
             | Resolution::Unknown => None,
         };
@@ -619,7 +655,7 @@ fn compare_trial_balance(
                 lines.push((ledger, listed));
             }
             (true, Resolution::Ambiguous(_) | Resolution::Unknown) => {
-                lines.push((None, their_line(r.row, LineKind::Total, ours.totals)));
+                lines.push((None, their_line(r.row, LineKind::Total, &ours.totals)));
             }
             (false, _) => lines.push((ledger, detail_line(r, &ours, &uses))),
         }
@@ -648,25 +684,20 @@ fn detail_line(r: &Resolved<'_>, ours: &OurTb, uses: &BTreeMap<Target, usize>) -
             },
         ),
         Resolution::Found(target) => {
+            let nil: Ours = Ok(ReconAmount::ZERO);
             let (kind, our_amount) = match target {
-                Target::Ledger(id) => (
-                    LineKind::Ledger,
-                    ours.by_ledger.get(id).copied().unwrap_or(ReconAmount::ZERO),
-                ),
-                Target::Group(id) => (
-                    LineKind::Group,
-                    ours.by_group.get(id).copied().unwrap_or(ReconAmount::ZERO),
-                ),
-                Target::Difference => (
-                    LineKind::OpeningDifference,
-                    ours.difference.as_ref().map_or(ReconAmount::ZERO, |d| d.1),
-                ),
+                Target::Ledger(id) => (LineKind::Ledger, ours.by_ledger.get(id).unwrap_or(&nil)),
+                Target::Group(id) => (LineKind::Group, ours.by_group.get(id).unwrap_or(&nil)),
+                Target::Own(place) => match ours.own.get(*place) {
+                    Some((_, kind, amount)) => (*kind, amount),
+                    None => (LineKind::Figure, &nil),
+                },
             };
             if uses.get(target).copied().unwrap_or(0) > 1 {
                 return line(
                     row,
                     kind,
-                    Some(our_amount),
+                    our_amount.as_ref().ok().copied(),
                     their_amount(row).ok(),
                     LineStatus::Ambiguous {
                         reason: format!(
@@ -689,7 +720,7 @@ fn only_in_ours(
 ) -> Vec<(Option<LedgerId>, ReconLine)> {
     let mut ledgers: BTreeSet<LedgerId> = BTreeSet::new();
     let mut groups: BTreeSet<GroupId> = BTreeSet::new();
-    let mut difference_matched = false;
+    let mut own: BTreeSet<usize> = BTreeSet::new();
     for r in resolved {
         match &r.resolution {
             Resolution::Found(Target::Ledger(id)) => {
@@ -698,13 +729,15 @@ fn only_in_ours(
             Resolution::Found(Target::Group(id)) => {
                 groups.insert(*id);
             }
-            Resolution::Found(Target::Difference) => difference_matched = true,
+            Resolution::Found(Target::Own(place)) => {
+                own.insert(*place);
+            }
             Resolution::Ambiguous(_) | Resolution::Unknown => {}
         }
     }
     let mut out = Vec::new();
     for (id, amount) in &ours.by_ledger {
-        if amount.is_zero() || ledgers.contains(id) {
+        if amount.as_ref().is_ok_and(|a| a.is_zero()) || ledgers.contains(id) {
             continue;
         }
         let Some(ledger) = books.masters.ledgers.get(id) else {
@@ -713,32 +746,30 @@ fn only_in_ours(
         if under_matched_group(books, ledger.group, &groups) {
             continue;
         }
-        out.push((
-            Some(*id),
-            ReconLine {
-                label: ledger.name.clone(),
-                kind: LineKind::Ledger,
-                ours: Some(*amount),
-                theirs: None,
-                status: LineStatus::OnlyInOurs,
-            },
-        ));
+        out.push((Some(*id), our_line(&ledger.name, LineKind::Ledger, amount)));
     }
-    if let Some((label, amount)) = &ours.difference
-        && !difference_matched
-    {
-        out.push((
-            None,
-            ReconLine {
-                label: label.clone(),
-                kind: LineKind::OpeningDifference,
-                ours: Some(*amount),
-                theirs: None,
-                status: LineStatus::OnlyInOurs,
-            },
-        ));
+    for (place, (label, kind, amount)) in ours.own.iter().enumerate() {
+        if !own.contains(&place) {
+            out.push((None, our_line(label, *kind, amount)));
+        }
     }
     out
+}
+
+/// A line for a row of ours that nothing in the other program's export accounts for.
+fn our_line(label: &str, kind: LineKind, amount: &Ours) -> ReconLine {
+    ReconLine {
+        label: label.to_owned(),
+        kind,
+        ours: amount.as_ref().ok().copied(),
+        theirs: None,
+        status: match amount {
+            Ok(_) => LineStatus::OnlyInOurs,
+            Err(reason) => LineStatus::NotCompared {
+                reason: reason.clone(),
+            },
+        },
+    }
 }
 
 /// `true` when `group` or one of its ancestors is among the matched groups.

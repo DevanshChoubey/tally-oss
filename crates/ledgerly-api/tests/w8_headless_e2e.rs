@@ -210,6 +210,7 @@ fn party_ledger(
             price_level: None,
             uin: None,
             ecommerce_operator: None,
+            registration_changes: Vec::new(),
         }),
         ..plain(id, name, reserved)
     }

@@ -865,7 +865,8 @@ fn next_id(largest: Option<u64>) -> Result<u64, EngineError> {
 }
 
 /// Gives a `Create*` command or a `PostVoucher` whose id is 0 (unassigned) the next free id of its
-/// kind, taken from `books`. A non-zero id is kept as given (imports and tests name their ids). Other commands pass
+/// kind, taken from `books`, and always above `taken`: the highest id of that kind that a deleted
+/// one had and that something outside the books still names ([`crate::taken_ids`]). A non-zero id is kept as given (imports and tests name their ids). Other commands pass
 /// through unchanged.
 ///
 /// # Errors
@@ -874,7 +875,11 @@ fn next_id(largest: Option<u64>) -> Result<u64, EngineError> {
     clippy::too_many_lines,
     reason = "one arm per Create command, and every other command is listed so a new one fails to compile"
 )]
-pub(crate) fn assign_ids(cmd: Command, books: &Books) -> Result<Command, EngineError> {
+pub(crate) fn assign_ids(
+    cmd: Command,
+    books: &Books,
+    taken: Option<u64>,
+) -> Result<Command, EngineError> {
     let m = &books.masters;
     Ok(match cmd {
         Command::CreateGroup(mut g) => {
@@ -885,7 +890,9 @@ pub(crate) fn assign_ids(cmd: Command, books: &Books) -> Result<Command, EngineE
         }
         Command::CreateLedger(mut l) => {
             if l.id.0 == 0 {
-                l.id = LedgerId(next_id(m.ledgers.keys().next_back().map(|k| k.0))?);
+                l.id = LedgerId(next_id(
+                    m.ledgers.keys().next_back().map(|k| k.0).max(taken),
+                )?);
             }
             Command::CreateLedger(l)
         }
@@ -949,7 +956,9 @@ pub(crate) fn assign_ids(cmd: Command, books: &Books) -> Result<Command, EngineE
         }
         Command::PostVoucher(mut v) => {
             if v.id.0 == 0 {
-                v.id = VoucherId(next_id(books.vouchers.keys().next_back().map(|k| k.0))?);
+                v.id = VoucherId(next_id(
+                    books.vouchers.keys().next_back().map(|k| k.0).max(taken),
+                )?);
             }
             Command::PostVoucher(v)
         }
@@ -958,7 +967,9 @@ pub(crate) fn assign_ids(cmd: Command, books: &Books) -> Result<Command, EngineE
             before,
         } => {
             if voucher.id.0 == 0 {
-                voucher.id = VoucherId(next_id(books.vouchers.keys().next_back().map(|k| k.0))?);
+                voucher.id = VoucherId(next_id(
+                    books.vouchers.keys().next_back().map(|k| k.0).max(taken),
+                )?);
             }
             Command::InsertVoucher { voucher, before }
         }

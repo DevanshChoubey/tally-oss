@@ -15,6 +15,7 @@
 use std::collections::BTreeMap;
 
 use egui::{Event, Key, Modifiers, RawInput};
+use ledgerly_app::screens::masters::party_changes::PartyChangeRow;
 use ledgerly_app::screens::masters::{
     BankDraft, CostCentreDraft, GroupDraft, GstDraft, LedgerDraft, MasterDraft, MasterError,
     MasterKind, MasterRef, MasterRequest, MastersScreen, PartyDraft, StockItemDraft, TaxDraft,
@@ -190,6 +191,7 @@ fn fill(books: &mut Books) {
         price_level: None,
         uin: None,
         ecommerce_operator: None,
+        registration_changes: Vec::new(),
     });
     let mut kaveri = ledger(KAVERI, "Kaveri Packaging", debtors);
     kaveri.bill_wise = Some(BillWiseConfig {
@@ -983,6 +985,7 @@ fn altering_a_uin_holder_reads_its_uin_back_into_the_form() {
         price_level: None,
         uin: Some(Uin::parse(UIN_27).unwrap()),
         ecommerce_operator: None,
+        registration_changes: Vec::new(),
     });
     b.masters.ledgers.insert(mission.id, mission);
     let mut s = screen_on(MasterKind::Ledger, 50);
@@ -1965,4 +1968,68 @@ fn a_stored_input_credit_setting_survives_the_gst_section() {
         panic!("a ledger");
     };
     assert_eq!(off.ineligible_itc, Some(true));
+}
+
+// ---- registration changes of a party (round s110) ------------------------------------------------
+//
+// Provenance: derived. A change is a row with its own first day, and the registration above the
+// rows is the one before it
+// (https://help.tallysolutions.com/tally-prime/gst-master-setup/india-gst-start-using-gst-compliance-tally/,
+// read 2026-12-21). The State of the change is that of the GSTIN, 29.
+
+fn registers(from: &str, number: &str) -> PartyDraft {
+    PartyDraft {
+        registration: RegistrationType::Unregistered,
+        state: StateCode::new(29).ok(),
+        changes: vec![
+            PartyChangeRow {
+                from: from.to_owned(),
+                number: number.to_owned(),
+                ..PartyChangeRow::default()
+            },
+            // The blank row at the end is not a change.
+            PartyChangeRow::default(),
+        ],
+        ..PartyDraft::default()
+    }
+}
+
+#[test]
+fn a_row_is_a_change_from_its_day_and_comes_back_on_the_form() {
+    let b = books();
+    let saved = as_ledger(with_party(&b, registers("15-10-2026", GSTIN_29)).unwrap());
+    let party = saved.party.as_ref().unwrap();
+    assert_eq!(party.registration, RegistrationType::Unregistered);
+    assert_eq!(party.registration_changes.len(), 1);
+    let change = &party.registration_changes[0];
+    assert_eq!(change.from, date!(2026 - 10 - 15));
+    assert_eq!(change.registration, RegistrationType::Regular);
+    assert_eq!(change.gstin.as_ref().unwrap().as_str(), GSTIN_29);
+    assert_eq!(change.state, StateCode::new(29).ok());
+    assert_eq!(change.address, None);
+    // Opened again and saved untouched, the ledger is the same.
+    let MasterDraft::Ledger(shown) =
+        MasterDraft::from_existing(&MasterSnapshot::Ledger(saved.clone()))
+            .value()
+            .unwrap()
+    else {
+        panic!("a ledger opens as a ledger form");
+    };
+    assert_eq!(shown.party.as_ref().unwrap().changes[0].from, "15-10-2026");
+    let again = as_ledger(with_party(&b, shown.party.unwrap()).unwrap());
+    assert_eq!(again.party, saved.party);
+}
+
+#[test]
+fn a_row_with_no_day_no_year_or_no_number_is_refused() {
+    let b = books();
+    for (from, number) in [("", GSTIN_29), ("15-10", GSTIN_29), ("15-10-2026", "")] {
+        assert!(
+            matches!(
+                with_party(&b, registers(from, number)),
+                Err(MasterError::Invalid { .. })
+            ),
+            "{from:?} {number:?}"
+        );
+    }
 }

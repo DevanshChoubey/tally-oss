@@ -43,16 +43,19 @@ use std::path::{Path, PathBuf};
 
 use ledgerly_core::{BatchId, Outcome, StockItemId, VoucherId};
 use ledgerly_model::{BaseVoucherKind, Batch, Books, StockItem, Voucher};
-use ledgerly_store::Actor;
+use ledgerly_store::{Actor, Event};
 use ledgerly_tally_bridge::file_import::TVoucher;
 use ledgerly_tally_bridge::file_import::{
     Exception, ImportMaster, ImportMasterKind, MasterBehaviour, MasterStep, StockItemPlan,
-    VoucherPlan, master_label, master_step, read_masters, read_vouchers, voucher_object,
-    voucher_step,
+    VoucherPlan, keep_what_the_file_lacks, master_label, master_step, read_masters, read_vouchers,
+    voucher_object, voucher_step,
 };
+use ledgerly_tally_bridge::own_gstin::OwnGstins;
 
 use crate::facade::Api;
+use crate::import_watch::{refuses_one, stopped};
 use crate::repeats::{Repeats, repeat_reason};
+use crate::security::{Action, Facility};
 use crate::{ApiError, Command, command};
 
 /// What to import from the file.
@@ -213,6 +216,13 @@ impl FileImportSummary {
         }
     }
 
+    /// How many changes the import has saved.
+    fn saved(&self) -> usize {
+        self.created
+            .saturating_add(self.altered)
+            .saturating_add(self.combined)
+    }
+
     fn exception(&mut self, object: String, reason: String) {
         self.errors = self.errors.saturating_add(1);
         self.exceptions.push(ImportException { object, reason });
@@ -262,8 +272,9 @@ impl Api {
     /// # Errors
     /// - [`ApiError::FileImport`] when the file cannot be read or is not a readable XML document;
     ///   nothing is imported.
-    /// - [`ApiError::Store`] when a commit fails or the books cannot be reloaded. The objects
-    ///   committed before it stay imported.
+    /// - [`ApiError::AccessDenied`] when the user's level lets them write nothing it brings in.
+    /// - [`ApiError::Store`] when a commit fails or the books cannot be reloaded, before anything
+    ///   was imported; after that [`ApiError::ImportStopped`], which counts what stays imported.
     pub fn import_tally_xml_file(
         &mut self,
         what: XmlImport,
@@ -277,7 +288,9 @@ impl Api {
         if let Outcome::Unsupported(refusal) = self.books()? {
             return Ok(Outcome::Unsupported(refusal));
         }
+        self.may_import(what)?;
         let mut summary = FileImportSummary::new(what, path);
+        let mut total = 0;
         let saved = self.actor().clone();
         let job = import_actor(&saved, self.clock_date());
         self.set_actor(job);
@@ -290,6 +303,7 @@ impl Api {
                             .into_iter()
                             .map(|w| ImportNote::new(format!("offset {}", w.offset), w.message)),
                     );
+                    total = c.items.len();
                     self.import_masters(&c.items, behaviour, &mut summary)
                 })
             }
@@ -301,12 +315,44 @@ impl Api {
                             .into_iter()
                             .map(|w| ImportNote::new(format!("offset {}", w.offset), w.message)),
                     );
+                    total = c.items.len();
                     self.import_vouchers(&c.items, behaviour, true, &mut summary)
                 })
             }
         };
         self.set_actor(saved);
-        result.map(|()| Outcome::Value(summary))
+        match result {
+            Ok(()) => Ok(Outcome::Value(summary)),
+            Err(why) => Err(stopped(why, summary.saved(), total, again(what))),
+        }
+    }
+
+    /// Refuses an import by a user whose level lets them write nothing of what it brings in, before
+    /// any of it goes in. One who may write some of it gets the rest listed, object by object.
+    fn may_import(&self, what: XmlImport) -> Result<(), ApiError> {
+        let can = |f: Facility| self.may(f, Action::Create) || self.may(f, Action::Alter);
+        let any = match what {
+            XmlImport::Masters(_) => {
+                can(Facility::AccountsMasters) || can(Facility::InventoryMasters)
+            }
+            XmlImport::Transactions(_) => {
+                can(Facility::Vouchers)
+                    || self.cached_books()?.value().is_some_and(|b| {
+                        let mut types = b.masters.voucher_types.keys();
+                        types.any(|t| can(Facility::VoucherType(*t)))
+                    })
+            }
+        };
+        if any {
+            return Ok(());
+        }
+        self.guard_facility(
+            match what {
+                XmlImport::Masters(_) => Facility::AccountsMasters,
+                XmlImport::Transactions(_) => Facility::Vouchers,
+            },
+            Action::Create,
+        )
     }
 
     /// Posts `repeats`, vouchers an import left out as look-alikes, because the user says each is a
@@ -330,7 +376,13 @@ impl Api {
         let result =
             self.import_vouchers(&vouchers, VoucherBehaviour::default(), false, &mut summary);
         self.set_actor(saved);
-        result.map(|()| Outcome::Value(summary))
+        match result {
+            Ok(()) => Ok(Outcome::Value(summary)),
+            Err(why) => {
+                let total = vouchers.len();
+                Err(stopped(why, summary.saved(), total, again(what)))
+            }
+        }
     }
 
     fn import_masters(
@@ -542,10 +594,15 @@ impl Api {
             Outcome::Value(_) | Outcome::Unsupported(_) => Repeats::none(),
         };
         self.import_begins(vouchers.len());
+        let mut gstins = OwnGstins::default();
         for v in vouchers {
-            self.import_voucher(v, behaviour, &own, &mut repeats, summary)?;
+            self.import_voucher(v, behaviour, &own, (&mut repeats, &mut gstins), summary)?;
             self.import_steps();
         }
+        let notes = gstins.warnings().into_iter();
+        summary
+            .warnings
+            .extend(notes.map(|w| ImportNote::new(w.place, w.message)));
         Ok(())
     }
 
@@ -555,7 +612,7 @@ impl Api {
         v: &TVoucher,
         behaviour: VoucherBehaviour,
         own: &BTreeMap<String, VoucherId>,
-        repeats: &mut Repeats,
+        (repeats, gstins): (&mut Repeats, &mut OwnGstins),
         summary: &mut FileImportSummary,
     ) -> Result<(), ApiError> {
         let object = voucher_object(v);
@@ -604,6 +661,17 @@ impl Api {
             });
             return Ok(());
         }
+        let mut dropped = dropped;
+        if let Some(existing) = held {
+            match keep_what_the_file_lacks(&books.masters, existing, &mut voucher) {
+                Ok(notes) => dropped.extend(notes),
+                Err(why) => {
+                    summary.exception(object, format!("it was not overwritten: {why}"));
+                    return Ok(());
+                }
+            }
+        }
+        gstins.record(&books.company, &mut voucher, held, || object.clone());
         let not_kept = match (held, number) {
             (None, Some(n)) => keep_number(&books, &mut voucher, n),
             (Some(_), _) | (None, None) => None,
@@ -657,17 +725,18 @@ impl Api {
         dropped: Vec<String>,
         summary: &mut FileImportSummary,
     ) -> Result<(), ApiError> {
-        let item = match command::assign_ids(Command::CreateStockItem(plan.item.clone()), books) {
-            Ok(Command::CreateStockItem(item)) => item,
-            Ok(other) => {
-                summary.exception(object, format!("the item was numbered as {other:?}"));
-                return Ok(());
-            }
-            Err(e) => {
-                summary.exception(object, e.to_string());
-                return Ok(());
-            }
-        };
+        let item =
+            match command::assign_ids(Command::CreateStockItem(plan.item.clone()), books, None) {
+                Ok(Command::CreateStockItem(item)) => item,
+                Ok(other) => {
+                    summary.exception(object, format!("the item was numbered as {other:?}"));
+                    return Ok(());
+                }
+                Err(e) => {
+                    summary.exception(object, e.to_string());
+                    return Ok(());
+                }
+            };
         let mut steps = vec![(Staged::CreateStockItem(item.clone()), Applied::Created)];
         if plan.has_batch_openings() {
             let first = books
@@ -719,7 +788,27 @@ impl Api {
         let mut applied = Vec::new();
         let mut gst_warnings = Vec::new();
         for (step, counted) in steps {
-            match command::run_imported(step.command(), &staged, self.lock(), None) {
+            let command = step.command();
+            // The guards of the voucher screen (round s110): the engine sees neither the audit log
+            // nor what other vouchers rest on.
+            match self.import_guards(&command, &staged) {
+                Ok(Outcome::Value(removed)) => {
+                    events.extend(removed.into_iter().map(Event::MatchRemoved));
+                }
+                Ok(Outcome::Unsupported(u)) => {
+                    summary.exception(
+                        object.to_owned(),
+                        format!("not supported: {}: {}", u.what, u.reason),
+                    );
+                    return Ok(false);
+                }
+                Err(e) if refuses_one(&e) => {
+                    summary.exception(object.to_owned(), e.to_string());
+                    return Ok(false);
+                }
+                Err(e) => return Err(e),
+            }
+            match command::run_imported(command, &staged, self.lock(), None) {
                 Ok((Outcome::Value(mut more), warning)) => {
                     events.append(&mut more);
                     gst_warnings.extend(warning);
@@ -742,7 +831,7 @@ impl Api {
         let actor = self.actor().clone();
         let reason = match self.save_gates(&events, &actor) {
             Ok(reason) => reason,
-            Err(e @ ApiError::CreditLimit(_)) => {
+            Err(e) if refuses_one(&e) => {
                 // The stock was gone through first; what it noted is of a voucher not taken.
                 drop(self.take_stock_notes());
                 summary.exception(object.to_owned(), e.to_string());
@@ -750,7 +839,18 @@ impl Api {
             }
             Err(e) => return Err(e),
         };
-        self.commit_as_with(&events, &actor, reason)?;
+        match self.commit_as_with(&events, &actor, reason) {
+            Ok(_) => {}
+            // A level may refuse one voucher type or a back-dated entry: that voucher is listed and
+            // the others go in, as from a sheet (round s110).
+            Err(e) if refuses_one(&e) => {
+                drop(self.take_stock_notes());
+                drop(self.take_credit_notes());
+                summary.exception(object.to_owned(), e.to_string());
+                return Ok(false);
+            }
+            Err(e) => return Err(e),
+        }
         self.note_passed(object, summary);
         summary.warnings.extend(
             gst_warnings
@@ -792,7 +892,7 @@ impl Api {
                 summary.exception(object, format!("not supported: {}: {}", u.what, u.reason));
                 Ok(false)
             }
-            Err(e @ (ApiError::Engine(_) | ApiError::CreditLimit(_))) => {
+            Err(e) if refuses_one(&e) => {
                 drop(self.take_stock_notes());
                 summary.exception(object, e.to_string());
                 Ok(false)
@@ -809,6 +909,25 @@ impl Api {
                 .chain(self.take_stock_notes())
                 .map(|note| ImportNote::new(object.to_owned(), note)),
         );
+    }
+}
+
+/// What importing the same file again does with what a stopped import saved.
+fn again(what: XmlImport) -> &'static str {
+    match what {
+        XmlImport::Masters(MasterBehaviour::CombineOpeningBalance) => {
+            "Do not import the same file again with Combine Opening Balances: the openings already \
+             added would be added twice"
+        }
+        XmlImport::Masters(
+            MasterBehaviour::IgnoreDuplicates | MasterBehaviour::ModifyWithNewData,
+        ) => {
+            "Import the same file again for the rest: a master that is in the books is not made twice"
+        }
+        XmlImport::Transactions(_) => {
+            "Import the same file again for the rest: a voucher that is in the books is left out \
+             and named"
+        }
     }
 }
 
@@ -831,10 +950,13 @@ fn held_voucher<'a>(
 ///
 /// The import FAQ has an automatic voucher type number what it imports
 /// (<https://help.tallysolutions.com/import-data-faq/>, "How are Voucher Numbers imported?", read
-/// 2026-12-21), and every other type follows it. These three are documents already issued: the
-/// serial number is a particular of a tax invoice (CGST Rules, rule 46(b)) and of a credit or debit
-/// note (rule 53), GSTR-1 reports it, and the copy the customer holds shows it. A new number would
-/// make all three wrong, so the law comes before the FAQ.
+/// 2026-12-21), and every other type follows it. These three are documents already issued: "a
+/// consecutive serial number not exceeding sixteen characters ... unique for a financial year" is a
+/// particular of a tax invoice (CGST Rules, rule 46(b)) and, in the same words, of a credit or debit
+/// note under section 34 (rule 53(1A)(c)); both read 2026-12-21 in
+/// <https://cbic-gst.gov.in/pdf/01062021-CGST-Rules-2017-Part-A-Rules.pdf>, the rules as amended to
+/// 1 June 2021. GSTR-1 reports the number, and the copy the customer holds shows it. A new number
+/// would make all three wrong, so the law comes before the FAQ.
 fn keep_number(books: &Books, voucher: &mut Voucher, number: &str) -> Option<String> {
     let base = books.masters.voucher_types.get(&voucher.type_id)?.base;
     let issued = matches!(
@@ -941,27 +1063,6 @@ fn voucher_steps(
             // An automatic number is the books' own; the overwrite keeps it.
             if voucher.number.is_none() {
                 voucher.number.clone_from(&existing.number);
-                voucher.rare.series.clone_from(&existing.rare.series);
-            }
-            // The file's Price Level is not read (round s25), so the one saved here is kept.
-            if voucher.rare.price_level.is_none() {
-                voucher
-                    .rare
-                    .price_level
-                    .clone_from(&existing.rare.price_level);
-            }
-            // Nor is what a delivery note's goods move for (round s94): the one saved is kept.
-            if voucher.rare.delivery_purpose.is_none() && existing.rare.delivery_purpose.is_some() {
-                voucher.rare.delivery_purpose = existing.rare.delivery_purpose;
-            }
-            // Nor is the e-commerce operator of a sale (round s99): the one saved is kept.
-            if voucher.rare.ecommerce.is_none() && existing.rare.ecommerce.is_some() {
-                voucher.rare.ecommerce = existing.rare.ecommerce;
-            }
-            // Nor is it said that a debit note was raised on a customer (round s105): kept while
-            // the voucher is still of the type it was stated on.
-            if existing.rare.customer_debit_note && voucher.type_id == existing.type_id {
-                voucher.rare.customer_debit_note = true;
             }
             (Staged::AlterVoucher(voucher), Applied::Altered)
         }

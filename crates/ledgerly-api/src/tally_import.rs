@@ -49,8 +49,9 @@ use ledgerly_tally_bridge::transport::HttpTransport;
 use ledgerly_tally_bridge::{TallyTransport, TransportError};
 
 use crate::ApiError;
+use crate::command::Command;
 use crate::facade::Api;
-use crate::tally_file_import::BACKUP_FOLDER;
+use crate::import_watch::refuses_one;
 
 /// Suffix of the folder that keeps the raw Tally responses, beside the company file.
 const CAPTURE_SUFFIX: &str = ".tally-capture";
@@ -339,13 +340,8 @@ impl Api {
         } = prepared;
         let mut backup = None;
         if pulled_again && !imported.events.is_empty() {
-            let folder = self
-                .store()
-                .path()
-                .parent()
-                .unwrap_or_else(|| Path::new("."))
-                .join(BACKUP_FOLDER);
-            backup = Some(self.backup_to(&folder)?);
+            // The folder of the backup screen, and a name no other backup has (round s110).
+            backup = Some(self.back_up_now()?);
         }
         let actor = import_actor(self.actor(), today);
         self.commit_as(&imported.events, &actor)?;
@@ -429,6 +425,9 @@ impl Api {
                 Outcome::Value(imported) => imported,
                 Outcome::Unsupported(refusal) => return Ok(Outcome::Unsupported(refusal)),
             };
+            if let Some(refusal) = self.pull_refusal(&imported.events, &base)? {
+                return Ok(Outcome::Unsupported(refusal));
+            }
             name_bill_problems(&mut imported, &base);
             return Ok(Outcome::Value(PreparedImport {
                 company: label,
@@ -457,7 +456,10 @@ impl Api {
             imported.events = in_place_of_predefined(imported.events);
         }
         match self.loaded_books()? {
-            Outcome::Value(books) => name_bill_problems(&mut imported, books),
+            Outcome::Value(books) => {
+                imported.record_own_gstins(&books.company);
+                name_bill_problems(&mut imported, books);
+            }
             Outcome::Unsupported(refusal) => return Ok(Outcome::Unsupported(refusal)),
         }
         Ok(Outcome::Value(PreparedImport {
@@ -661,7 +663,10 @@ impl Api {
             imported.events = in_place_of_predefined(imported.events);
         }
         match self.loaded_books()? {
-            Outcome::Value(books) => name_bill_problems(&mut imported, books),
+            Outcome::Value(books) => {
+                imported.record_own_gstins(&books.company);
+                name_bill_problems(&mut imported, books);
+            }
             Outcome::Unsupported(refusal) => return Ok(Outcome::Unsupported(refusal)),
         }
         Ok(Outcome::Value(PreparedImport {
@@ -708,6 +713,9 @@ impl Api {
             Outcome::Value(imported) => imported,
             Outcome::Unsupported(refusal) => return Ok(Outcome::Unsupported(refusal)),
         };
+        if let Some(refusal) = self.pull_refusal(&imported.events, &base)? {
+            return Ok(Outcome::Unsupported(refusal));
+        }
         name_bill_problems(&mut imported, &base);
         Ok(Outcome::Value(PreparedImport {
             company: company.to_owned(),
@@ -717,6 +725,52 @@ impl Api {
             from_file: false,
             at,
         }))
+    }
+
+    /// Why a pull again cannot be written: it alters a voucher in a way the voucher screen refuses
+    /// ([`Api::import_guards`]), such as making an invoice with an active IRN another kind of
+    /// document, or a ledger in a way its screen does: an opening balance that its opening bills no
+    /// longer add up to (round s110). The whole pull is one change, so one such object refuses it,
+    /// as a voucher in a locked period does.
+    fn pull_refusal(
+        &self,
+        events: &[Event],
+        base: &Books,
+    ) -> Result<Option<Unsupported>, ApiError> {
+        // The export can bring the voucher's new type with it.
+        let mut books = base.clone();
+        books.masters = books_after(base, events).masters;
+        for event in events {
+            if let Event::MasterAltered {
+                after: MasterSnapshot::Ledger(l),
+                ..
+            } = event
+                && let Err(e) = ledgerly_engine::opening_bills::check_ledger_opening(l, base)
+            {
+                return Ok(Some(Unsupported {
+                    what: format!("Pull again: ledger '{}'", l.name),
+                    reason: format!("{e}. Nothing was imported."),
+                }));
+            }
+            let Event::VoucherAltered { after, .. } = event else {
+                continue;
+            };
+            let reason = match self.import_guards(&Command::AlterVoucher(after.clone()), &books) {
+                Ok(Outcome::Value(_)) => continue,
+                Ok(Outcome::Unsupported(u)) => format!("{}: {}", u.what, u.reason),
+                Err(e) if refuses_one(&e) => e.to_string(),
+                Err(e) => return Err(e),
+            };
+            return Ok(Some(Unsupported {
+                what: format!(
+                    "Pull again: voucher {} dated {}",
+                    after.number.as_deref().unwrap_or("(no number)"),
+                    after.date
+                ),
+                reason: format!("{reason}. Nothing was imported."),
+            }));
+        }
+        Ok(None)
     }
 
     fn import_target(&mut self) -> Result<Outcome<Date>, ApiError> {

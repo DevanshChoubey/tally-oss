@@ -40,11 +40,10 @@ use ledgerly_core::{
 use ledgerly_model::{BaseVoucherKind, BillRefKind, Books, LedgerLine, Voucher};
 use ledgerly_tds::{
     AdvanceCover, DeductionStatus, EarlierCredit, OpenAdvance, TdsInput, TdsNature, TdsWorking,
-    deduct_tds,
 };
 
 use super::advance::{ADVANCE_TDS_KEY, advance_amount, stored_advance_tds, voucher_name};
-use super::several::{caught_up, deducted_on};
+use super::several::{caught_up, deduct, deducted_on};
 use super::{TdsShape, counts, earlier_credits, shift_party, voucher_ref};
 use crate::command::Command;
 use crate::error::ApiError;
@@ -411,8 +410,8 @@ impl Ctx<'_> {
                         labels.join(", ")
                     ),
                     "Two advances carry the same reference and bills are set against it, so \
-                     which advance a bill used cannot be told. Give each advance its own \
-                     reference, or deduct by hand.",
+                     which advance a bill used cannot be told. Take the reference off those \
+                     bills, give each advance its own, then set the bills against them again.",
                 )));
             }
         }
@@ -445,7 +444,7 @@ impl Ctx<'_> {
                     "Nothing shows whether this bill is set against the advance: the party's \
                      credit on it has no bill references, or holds an On Account part. Set the \
                      bill against the advance (Agst Ref) if it is, or give the credit New or \
-                     Against references only if it is not, or deduct by hand.",
+                     Against references only if it is not.",
                 )));
             }
             open_list.push(OpenAdvance {
@@ -466,7 +465,8 @@ impl Ctx<'_> {
                 return Ok(Some(why(
                     format!("TDS on bill {} set against advance {name}", self.bill()),
                     &format!(
-                        "Cannot tell how the bill uses the advance: {problem}. Deduct by hand."
+                        "Cannot tell how the bill uses the advance: {problem}. Put that right, or \
+                         give the bill a New reference if it is not set against this advance."
                     ),
                 )));
             }
@@ -835,10 +835,15 @@ pub(super) fn settle(
     input: &TdsInput,
     worked: TdsWorking,
     book: CreditBook,
+    goods: Option<Paise>,
 ) -> Result<Outcome<TdsWorking>, ApiError> {
     let base = input.amount;
     let mut working = net_of_cover(worked, base, book.taxed_cover, book.cover)?;
     working.open_advances = book.open;
+    if working.status == DeductionStatus::Transporter {
+        // No tax, whichever year an advance set against the bill is counted in.
+        return Ok(Outcome::Value(working));
+    }
     let Some(alt) = book.alt else {
         return Ok(Outcome::Value(working));
     };
@@ -849,7 +854,7 @@ pub(super) fn settle(
         let mut again = input.clone();
         again.amount = left;
         again.earlier = alt.earlier;
-        match deduct_tds(&again)? {
+        match deduct(&again, goods)? {
             Outcome::Value(w) => net_of_cover(w, left, alt.taxed_cover, Vec::new())?.total_tax,
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
         }
@@ -864,7 +869,7 @@ pub(super) fn settle(
         ),
         "Whether the part of the bill that an advance of the earlier financial year paid counts \
          towards this year's limits is not settled, and the tax comes out differently counted \
-         and left out. Deduct by hand.",
+         and left out, so the bill cannot be saved.",
     ))
 }
 
@@ -993,7 +998,7 @@ impl Api {
                         ),
                         "A voucher with no nature of payment set against an advance (a refund, \
                          for example) is not worked out: tax may have been deducted on the \
-                         advance, and this voucher would leave it as it was. Deduct by hand.",
+                         advance, and this voucher would leave it as it was, so it cannot be saved.",
                     )));
                 }
             }

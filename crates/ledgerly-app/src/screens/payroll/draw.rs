@@ -5,7 +5,7 @@
 use egui::{Align, Align2, Layout, RichText, Sense, Stroke, StrokeKind, Ui, pos2, vec2};
 use ledgerly_api::payroll::reports::{PaySlip, SlipLine};
 use ledgerly_api::payroll::rules::Process;
-use ledgerly_api::payroll::rules::masters::PayHeadType;
+use ledgerly_api::payroll::rules::masters::{EmployeeId, PayHeadType};
 use ledgerly_core::{Date, Decimal, DrCr, LedgerId, Outcome, Paise, Unsupported};
 
 use super::fetch::PayrollData;
@@ -142,9 +142,9 @@ fn field_box(ui: &mut Ui, label: &str, value: &str) -> bool {
     clicked
 }
 
-/// A typed date under `label`, as the mock's `fld`; true when the field gave up the keyboard
-/// (Enter or Tab), so the typed period is processed.
-fn date_input(ui: &mut Ui, label: &str, value: &mut String) -> bool {
+/// A field typed in under `label`, as the mock's `fld`; true when it gave up the keyboard (Enter
+/// or Tab), so what was typed is processed.
+fn typed_input(ui: &mut Ui, label: &str, value: &mut String) -> bool {
     let mut done = false;
     ui.vertical(|ui| {
         ui.spacing_mut().item_spacing.y = 4.0;
@@ -152,6 +152,41 @@ fn date_input(ui: &mut Ui, label: &str, value: &mut String) -> bool {
         ui.label(para_text(label, TEXT_META, t.text_2));
         done = crate::screens::masters::form_ui::input(ui, label, value).lost_focus();
     });
+    done
+}
+
+/// The fields for the amounts typed for the voucher, two on a line; whether one gave up the
+/// keyboard (Enter or Tab), so the voucher is filled with it.
+fn typed_fields(ui: &mut Ui, data: &PayrollData, typed: &mut super::TypedAmounts, tr: &Tr) -> bool {
+    if data.typed_heads.is_empty() {
+        return false;
+    }
+    let mut done = false;
+    ui.add_space(12.0);
+    ui.label(para_text(
+        &tr.t("payroll.process.typed_title"),
+        TEXT_META,
+        tokens(ui).text_2,
+    ));
+    let mut field = |ui: &mut Ui, of: &(EmployeeId, LedgerId)| {
+        let label = super::process_typed::field_label(data, *of, tr);
+        done |= typed_input(ui, &label, typed.text_mut(of.0, of.1));
+    };
+    for line in data.typed_heads.chunks(2) {
+        ui.add_space(8.0);
+        let (first, second) = (line.first(), line.get(1));
+        // One closure at a time borrows the fields, so the second column follows the first.
+        let width = (ui.available_width() - 12.0) / 2.0;
+        ui.horizontal_top(|ui| {
+            ui.spacing_mut().item_spacing.x = 12.0;
+            for of in first.into_iter().chain(second) {
+                ui.allocate_ui_with_layout(vec2(width, 0.0), Layout::top_down(Align::Min), |ui| {
+                    ui.set_width(width);
+                    field(ui, of);
+                });
+            }
+        });
+    }
     done
 }
 
@@ -304,11 +339,7 @@ impl PayrollScreen {
                         PayrollTab::PaySheet => self.draw_sheet(ui, data),
                         PayrollTab::PaySlip => self.draw_slip(ui, data),
                         PayrollTab::Attendance => self.draw_attendance(ui, data, &mut clicked),
-                        PayrollTab::Process => {
-                            let mut dates = std::mem::take(&mut self.dates);
-                            self.draw_process(ui, data, &mut dates, &mut clicked);
-                            self.dates = dates;
-                        }
+                        PayrollTab::Process => self.draw_process_tab(ui, data, &mut clicked),
                         PayrollTab::Statutory => self.draw_statutory(ui, data),
                         PayrollTab::IncomeTax => self.draw_income_tax(ui, data, &mut clicked),
                         PayrollTab::Masters if self.multi.is_some() => {
@@ -810,6 +841,13 @@ impl PayrollScreen {
         clicked.extend(acts.into_iter().map(Cmd::Attend));
     }
 
+    fn draw_process_tab(&mut self, ui: &mut Ui, data: &PayrollData, clicked: &mut Vec<Cmd>) {
+        let mut dates = std::mem::take(&mut self.dates);
+        let mut typed = std::mem::take(&mut self.typed);
+        self.draw_process(ui, data, (&mut dates, &mut typed), clicked);
+        (self.dates, self.typed) = (dates, typed);
+    }
+
     #[allow(
         clippy::too_many_lines,
         reason = "the four fields, the working, the journal and the auto-fill card, in the mock's order"
@@ -818,9 +856,18 @@ impl PayrollScreen {
         &self,
         ui: &mut Ui,
         data: &PayrollData,
-        dates: &mut super::ProcessDates,
+        (dates, typed): (&mut super::ProcessDates, &mut super::TypedAmounts),
         clicked: &mut Vec<Cmd>,
     ) {
+        // Enter moves from field to field, as on the masters' forms; past the last it leaves it.
+        let form = crate::screens::masters::form_ui::form_id();
+        if crate::ui::form::keys(ui, form) == crate::ui::form::FormKey::PastLast {
+            ui.ctx().memory_mut(|m| {
+                if let Some(id) = m.focused() {
+                    m.surrender_focus(id);
+                }
+            });
+        }
         let tr = &self.tr;
         let s = &data.selection;
         let process = process_label(s.process, tr);
@@ -862,20 +909,21 @@ impl PayrollScreen {
                         ui,
                         |ui| {
                             from_done =
-                                date_input(ui, &tr.t("payroll.process.from"), &mut dates.from);
+                                typed_input(ui, &tr.t("payroll.process.from"), &mut dates.from);
                         },
                         |ui| {
-                            to_done = date_input(ui, &tr.t("payroll.process.to"), &mut dates.to);
+                            to_done = typed_input(ui, &tr.t("payroll.process.to"), &mut dates.to);
                         },
                     );
                     if from_done || to_done {
                         clicked.push(Cmd::ProcessDates);
                     }
                     ui.add_space(8.0);
+                    let mut by_ledger = false;
                     pair(
                         ui,
                         |ui| {
-                            field_box(ui, &tr.t("payroll.process.ledger"), &ledger);
+                            by_ledger = field_box(ui, &tr.t("payroll.process.ledger"), &ledger);
                         },
                         |ui| {
                             field_box(
@@ -885,10 +933,21 @@ impl PayrollScreen {
                             );
                         },
                     );
+                    if by_ledger {
+                        clicked.push(Cmd::Ledgers);
+                    }
+                    if typed_fields(ui, data, typed, tr) {
+                        clicked.push(Cmd::Typed);
+                    }
                     ui.add_space(12.0);
                     match &data.draft {
                         None => {
-                            note(ui, NoteKind::Warn, &tr.t("payroll.process.no_ledger"));
+                            let key = if data.payroll_ledgers.is_empty() {
+                                "payroll.process.no_ledger_made"
+                            } else {
+                                "payroll.process.no_ledger"
+                            };
+                            note(ui, NoteKind::Warn, &tr.t(key));
                         }
                         Some(Outcome::Unsupported(u)) => self.refused(ui, u),
                         Some(Outcome::Value(draft)) => {
@@ -988,6 +1047,28 @@ impl PayrollScreen {
         ];
         let selected = if rows.is_empty() { None } else { Some(0) };
         total_table(ui, &widths, &head, rows, total, selected, Some(&label));
+        // Nothing typed is nothing paid or recovered: said before it is posted.
+        let typed: Vec<String> = data
+            .typed_heads
+            .iter()
+            .filter(|(e, head)| {
+                draft
+                    .record
+                    .workings
+                    .iter()
+                    .filter(|w| w.employee == *e)
+                    .any(|w| w.amount_of(*head).is_some_and(Paise::is_zero))
+            })
+            .map(|field| super::process_typed::field_label(data, *field, tr))
+            .collect();
+        if !typed.is_empty() {
+            ui.add_space(12.0);
+            note(
+                ui,
+                NoteKind::Warn,
+                &tr.tf("payroll.process.typed", &[("heads", &typed.join("; "))]),
+            );
+        }
         ui.add_space(16.0);
         let t = tokens(ui);
         ui.label(

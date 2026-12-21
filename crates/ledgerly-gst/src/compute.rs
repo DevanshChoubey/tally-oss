@@ -84,11 +84,13 @@ use ledgerly_core::{
 use ledgerly_model::{
     BaseVoucherKind, Company, GstClassification, GstHistory, GstRegistration, LedgerLine, Masters,
     RegistrationType, StockItem, TaxLedgerKind, Taxability, Voucher, VoucherMode, VoucherStatus,
+    registrations_for,
 };
 
 use crate::GstError;
 use crate::classify::{SUPPLY_OPTION_KEY, SupplyKind, classify_line};
 use crate::pack::{PackEntry, RuleSet};
+use crate::registration::{own_registration_party, own_supply_reason};
 use crate::voucher_label::voucher_label;
 
 /// Pack entry ids that hold a rate slab (`igst_percent`, `cgst_percent`, `sgst_percent` params).
@@ -253,14 +255,15 @@ fn invalid(field: &str, reason: String) -> GstError {
 /// Computes the GST on a sales, credit-note, purchase or debit-note voucher (see the module docs
 /// for what is `Unsupported`).
 ///
-/// `rules` must be the rule set selected for this voucher's time of supply (`supply_date` when
-/// set, otherwise the voucher date), see [`crate::pack::RulePack::for_time_of_supply`].
+/// `rules` must be the rule set selected for the day whose rates the voucher takes
+/// ([`Masters::rate_day`]: the supply date when set, the original document's date on a purchase or
+/// a note that gives it, otherwise the voucher date), see [`crate::pack::RulePack::for_time_of_supply`].
 ///
 /// # Errors
 /// * [`GstError::NotFound`] when the voucher refers to a voucher type, party, ledger or stock item
 ///   that is not in `masters`.
-/// * [`GstError::Invalid`] when `rules` was selected for another date than the voucher's time of
-///   supply, or a line amount is negative.
+/// * [`GstError::Invalid`] when `rules` was selected for another day than [`Masters::rate_day`], or
+///   a line amount is negative.
 /// * [`GstError::Pack`] when a verified slab entry lacks a percentage or its CGST and SGST do not
 ///   add up to its IGST.
 /// * [`GstError::Money`] on arithmetic overflow.
@@ -308,11 +311,12 @@ fn compute_taxed(
 ) -> Result<Outcome<GstBreakup>, GstError> {
     let supplier = supported!(check_scope(v, masters, company, scope)?);
     let tos = supported!(time_of_supply(v));
-    if rules.date() != tos {
+    let rate_day = masters.rate_day(v);
+    if rules.date() != rate_day {
         return Err(invalid(
             "rules",
             format!(
-                "the rule set is for {} but the time of supply is {tos}",
+                "the rule set is for {} but the voucher takes the rates of {rate_day}",
                 rules.date()
             ),
         ));
@@ -320,10 +324,10 @@ fn compute_taxed(
     if supplier == Supplier::Party
         && let Some(kind) = no_tax_supplier(v, masters)?
     {
-        return no_tax_breakup(v, masters, company, rules, kind, tos);
+        return no_tax_breakup(v, masters, company, rules, kind, rate_day);
     }
     let heads = supported!(supply_heads(v, masters, company, supplier, tos)?);
-    let bases = supported!(collect_bases(v, masters, tos)?);
+    let bases = supported!(collect_bases(v, masters, rate_day)?);
     let zero_rated = match supplier {
         Supplier::Company => supported!(recipient_rule(v, masters)?) == RecipientRule::ZeroRated,
         Supplier::Party => false,
@@ -388,7 +392,7 @@ pub fn no_tax_supplier(v: &Voucher, masters: &Masters) -> Result<Option<NoTaxSup
         .ledgers
         .get(&party_id)
         .ok_or_else(|| not_found(format!("party ledger {}", party_id.0)))?;
-    let Some(details) = &party.party else {
+    let Some(details) = party.party_on(masters.supply_day(v)) else {
         return Ok(None);
     };
     Ok(match details.registration {
@@ -571,7 +575,7 @@ pub(crate) fn bill_of_supply_value(
     let tos = supported!(time_of_supply(v));
     supported!(bill_of_supply_scope(v, masters, company, tos)?);
     let party_amount = supported!(bill_party_amount(v, masters)?);
-    let bases = supported!(collect_bases(v, masters, tos)?);
+    let bases = supported!(collect_bases(v, masters, masters.rate_day(v))?);
     let mut value = Paise::ZERO;
     let mut taxable_value = Paise::ZERO;
     let mut services_value = Paise::ZERO;
@@ -672,11 +676,11 @@ fn bill_of_supply_scope(
     company: &Company,
     tos: Date,
 ) -> Result<Outcome<()>, GstError> {
-    let regs: Vec<&GstRegistration> = company
-        .registrations
-        .iter()
-        .filter(|r| r.effective_from <= tos)
-        .collect();
+    let own = match registrations_for(company, v) {
+        Ok(own) => own,
+        Err(e) => return bill_unsupported(v, e),
+    };
+    let regs: Vec<&GstRegistration> = own.iter().filter(|r| r.effective_from <= tos).collect();
     let [registration] = regs.as_slice() else {
         return bill_unsupported(
             v,
@@ -819,6 +823,12 @@ fn check_scope(
             );
         }
     };
+    if let Some(own) = own_registration_party(v, masters, company) {
+        return unsupported(
+            "GST between two registrations of the company",
+            own_supply_reason(v, own),
+        );
+    }
     match v.mode {
         VoucherMode::AccountingInvoice | VoucherMode::ItemInvoice => Ok(Outcome::Value(supplier)),
         VoucherMode::AsVoucher => unsupported(
@@ -841,32 +851,28 @@ fn time_of_supply(v: &Voucher) -> Outcome<Date> {
     }
 }
 
-/// The state of the company's single registration that supplies on `tos`.
-fn company_supplier_state(company: &Company, tos: Date) -> Outcome<StateCode> {
-    let regs: Vec<&GstRegistration> = company
-        .registrations
-        .iter()
-        .filter(|r| r.effective_from <= tos)
-        .collect();
-    let Some(first) = regs.first() else {
+/// The state of the registration of the company that supplies on `tos`: the voucher's own
+/// (round s110).
+fn company_supplier_state(v: &Voucher, company: &Company, tos: Date) -> Outcome<StateCode> {
+    let own = match registrations_for(company, v) {
+        Ok(own) => own,
+        Err(e) => {
+            return Outcome::unsupported("GST with several registrations", e.to_string());
+        }
+    };
+    let Some(registration) = own.iter().find(|r| r.effective_from <= tos) else {
         return Outcome::unsupported(
             format!("GST on a supply dated {tos}"),
             "the company has no GST registration in force on the time of supply",
         );
     };
-    if regs.iter().any(|r| r.composition_on(tos)) {
+    if registration.composition_on(tos) {
         return Outcome::unsupported(
             "GST by a composition taxpayer",
             "a composition supplier does not charge tax on its invoices; not computed",
         );
     }
-    if regs.iter().any(|r| r.state != first.state) {
-        return Outcome::unsupported(
-            "GST with registrations in several states",
-            "the voucher does not say which registration supplies; not computed",
-        );
-    }
-    Outcome::Value(first.state)
+    Outcome::Value(registration.state)
 }
 
 /// How the recipient of a sales or credit-note voucher is taxed.
@@ -892,7 +898,7 @@ fn recipient_rule(v: &Voucher, masters: &Masters) -> Result<Outcome<RecipientRul
         .ledgers
         .get(&party_id)
         .ok_or_else(|| not_found(format!("party ledger {}", party_id.0)))?;
-    let Some(details) = &party.party else {
+    let Some(details) = party.party_on(masters.supply_day(v)) else {
         return Ok(Outcome::Value(RecipientRule::Domestic));
     };
     let rule = match details.registration {
@@ -929,10 +935,10 @@ fn party_supplier_state(v: &Voucher, masters: &Masters) -> Result<Outcome<StateC
         .ledgers
         .get(&party_id)
         .ok_or_else(|| not_found(format!("party ledger {}", party_id.0)))?;
-    let Some(details) = &party.party else {
+    let Some(details) = party.party_on(masters.supply_day(v)) else {
         return unsupported(
             "GST on a purchase from a ledger without party details",
-            "the supplier's state and registration are not on the party ledger; add them",
+            crate::stray_outward::supplier_unknown(masters, party),
         );
     };
     match details.registration {
@@ -975,7 +981,7 @@ fn supply_heads(
 ) -> Result<Outcome<TaxHeads>, GstError> {
     let supplier = match supplier {
         Supplier::Company => {
-            let state = supported!(company_supplier_state(company, tos));
+            let state = supported!(company_supplier_state(v, company, tos));
             match supported!(recipient_rule(v, masters)?) {
                 // IGST Act s.7(5)(a) and (b): inter-State whatever the place of supply, which for
                 // an export is outside India and so is not asked for.
@@ -1310,6 +1316,54 @@ fn percent_of(taxable: Paise, percent: Decimal) -> Result<Decimal, GstError> {
         .checked_mul(percent)
         .and_then(|x| x.checked_div(Decimal::ONE_HUNDRED))
         .ok_or_else(|| GstError::from(MoneyError::Overflow))
+}
+
+/// The tax of one head at each of its rates, in paise, adding up to `total`, the head's tax on the
+/// voucher rounded once.
+///
+/// Each part is rounded half up. Parts rounded on their own can miss the total by a paisa or more
+/// (2.504 and 9.004 are 2.50 and 9.00, and the head is 11.508, 11.51); then each part is cut to the
+/// paisa and the paise left go to the parts with the largest fractions, the first ones first. So
+/// no part is a whole paisa away from its exact tax. No source gives a rule for the parts; this
+/// changes no total. When the parts cannot make the total, they are returned as rounded, and the
+/// caller's own check fails.
+///
+/// # Errors
+/// [`MoneyError::Overflow`] when an amount does not fit.
+pub fn rounded_shares(exact: &[Decimal], total: Paise) -> Result<Vec<Paise>, MoneyError> {
+    let round = |rule| -> Result<(Vec<Paise>, Paise), MoneyError> {
+        let mut sum = Paise::ZERO;
+        let mut parts = Vec::with_capacity(exact.len());
+        for part in exact {
+            let paise = round_rupees_to_paise(*part, rule)?;
+            sum = sum.checked_add(paise)?;
+            parts.push(paise);
+        }
+        Ok((parts, sum))
+    };
+    let (rounded, sum) = round(RoundingRule::HalfUpToPaise)?;
+    if sum == total {
+        return Ok(rounded);
+    }
+    let (mut cut, sum) = round(RoundingRule::Truncate)?;
+    let left = usize::try_from(total.checked_sub(sum)?.get()).unwrap_or(usize::MAX);
+    if left > exact.len() {
+        return Ok(rounded);
+    }
+    let mut order = Vec::with_capacity(exact.len());
+    for (index, (part, paise)) in exact.iter().zip(&cut).enumerate() {
+        let fraction = part
+            .checked_sub(paise.to_rupees())
+            .ok_or(MoneyError::Overflow)?;
+        order.push((std::cmp::Reverse(fraction), index));
+    }
+    order.sort_unstable();
+    for (_, index) in order.into_iter().take(left) {
+        if let Some(part) = cut.get_mut(index) {
+            *part = part.checked_add(Paise::new(1))?;
+        }
+    }
+    Ok(cut)
 }
 
 fn head_total(lines: &[LineTax], head: impl Fn(&LineTax) -> Decimal) -> Result<Paise, GstError> {

@@ -53,11 +53,13 @@ use ledgerly_gst_formats::einvoice::{
 };
 use ledgerly_model::{
     Address, BaseVoucherKind, Books, EcommerceSection, RegistrationType, TaxLedgerKind, Voucher,
+    VoucherStatus,
 };
 
 use crate::error::ApiError;
 use crate::facade::Api;
 use crate::gst::BUNDLED_RATE_PACK;
+use crate::registration::document_registration;
 use crate::voucher_gst::compute_for;
 
 pub use ledgerly_gst::classify::{
@@ -79,6 +81,7 @@ impl Api {
     /// [`ApiError::UnknownVoucher`] when the voucher is not in the books, plus the errors of the
     /// GST engine and the rule pack.
     pub fn einvoice_json(&self, id: VoucherId) -> Result<Outcome<String>, ApiError> {
+        self.guard_see(crate::security::Facility::GstReturns)?;
         if let Some(own) = self.rcm_einvoice(id)? {
             return Ok(own.map(|(_, json)| json));
         }
@@ -185,6 +188,10 @@ impl Mapped {
     }
 }
 
+/// Why an optional voucher has no e-invoice and no e-way bill.
+pub(crate) const OPTIONAL: &str = "the voucher is optional, so it is not in the books or the \
+     returns; make it regular first";
+
 fn no(reason: impl Into<String>) -> Mapped {
     Mapped(Outcome::unsupported("e-invoice", reason))
 }
@@ -196,6 +203,10 @@ fn no(reason: impl Into<String>) -> Mapped {
 /// tax and the original-invoice lookup read it), which the supplier, not the company, reports; it
 /// is refused.
 fn doc_type_of(books: &Books, v: &Voucher) -> Result<DocType, String> {
+    // The portal would hold, and carry into GSTR-1, a document the books and the returns leave out.
+    if v.status == VoucherStatus::Optional {
+        return Err(OPTIONAL.to_owned());
+    }
     let kind = books.masters.voucher_types.get(&v.type_id).map(|t| t.base);
     match kind {
         Some(BaseVoucherKind::Sales) => Ok(DocType::Invoice),
@@ -241,7 +252,7 @@ fn preceding_of(
     let Some(wanted) = reference_of(v) else {
         return Ok(Vec::new());
     };
-    match sales_invoices_named(books, v.party, wanted, v.reference_date).as_slice() {
+    match sales_invoices_named(books, v, wanted, v.reference_date).as_slice() {
         [] => Ok(Vec::new()),
         [one] => Ok(vec![PrecedingDoc {
             number: one.number.as_deref().unwrap_or(wanted).trim().to_owned(),
@@ -283,7 +294,7 @@ fn debit_note_early(books: &Books, v: &Voucher) -> Option<String> {
     let wanted = reference_of(v)?;
     let typed = v.reference_date?;
     // With one invoice of that number, say its date; GSTR-1's words cover every other case.
-    match sales_invoices_named(books, v.party, wanted, None).as_slice() {
+    match sales_invoices_named(books, v, wanted, None).as_slice() {
         [one] if one.date != typed => Some(format!(
             "{who} gives invoice {wanted} the date {typed}, but that invoice is dated {} in the \
              books; correct the reference date",
@@ -325,11 +336,7 @@ fn debit_note_scope(
     if let Some(why) = debit_note_early(books, v) {
         return Ok(Outcome::Value(Some(why)));
     }
-    let registration = v
-        .party
-        .and_then(|p| books.masters.ledgers.get(&p))
-        .and_then(|l| l.party.as_ref())
-        .map(|p| p.registration);
+    let registration = books.masters.party_of_document(v).map(|p| p.registration);
     if let Some(Ok(kind)) = registration.map(|r| buyer_kind(r, purpose))
         && let Some(why) = debit_note_buyer(v, kind)
     {
@@ -346,8 +353,8 @@ fn debit_note_scope(
 }
 
 impl Api {
-    /// Why voucher `id` has no e-way bill, when it is a debit note raised on a customer: no goods
-    /// move with it. `None` for any other voucher.
+    /// Why voucher `id` has no e-way bill: it is a debit note raised on a customer, with which no
+    /// goods move, or it is optional. `None` for any other voucher.
     pub(crate) fn no_ewb_reason(&self, id: VoucherId) -> Result<Option<String>, ApiError> {
         let Some(books) = self.cached_books()?.value() else {
             return Ok(None);
@@ -355,6 +362,9 @@ impl Api {
         let Some(v) = books.vouchers.get(&id) else {
             return Ok(None);
         };
+        if v.status == VoucherStatus::Optional {
+            return Ok(Some(OPTIONAL.to_owned()));
+        }
         let is_note = books.masters.voucher_types.get(&v.type_id).map(|t| t.base)
             == Some(BaseVoucherKind::DebitNote)
             && v.rare.customer_debit_note;
@@ -430,17 +440,16 @@ fn parties(
         .and_then(|p| books.masters.ledgers.get(&p))
         .ok_or("the invoice has no buyer")?;
     let details = buyer
-        .party
-        .as_ref()
+        .party_on(v.date)
         .ok_or("the buyer is not a party ledger")?;
     let kind = buyer_kind(details.registration, purpose)?;
-    let reg = books
-        .company
-        .registrations
-        .iter()
+    // The invoice's own registration (round s110), never the latest of several.
+    let reg = document_registration(books, v)?
         .filter(|r| r.effective_from <= v.date)
-        .max_by_key(|r| r.effective_from)
         .ok_or("the company has no GST registration in force on the invoice date")?;
+    if let Some(reason) = ledgerly_gst::registration_type::invoice_across_change(books, v) {
+        return Err(reason);
+    }
     if reg.composition_on(v.date) {
         return Err("a composition taxpayer issues no tax invoice".to_owned());
     }
@@ -467,7 +476,7 @@ fn parties(
         .place_of_supply
         .ok_or("the invoice has no place of supply")?;
     if kind == BuyerKind::Unregistered {
-        let block = unregistered_block(&who, buyer.name.clone(), details, pos)?;
+        let block = unregistered_block(&who, buyer.name.clone(), &details, pos)?;
         return Ok((seller, block, EInvState::State(pos), kind));
     }
     let buyer_gstin = details
@@ -500,7 +509,7 @@ fn supply_type_of(
         // e-invoice supply type.
         return Ok(Outcome::Value(SupplyType::B2b));
     }
-    let tos = v.rare.supply_date.unwrap_or(v.date);
+    let tos = books.masters.rate_day(v);
     let rules = match pack.for_time_of_supply(tos) {
         Outcome::Value(rules) => rules,
         Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
@@ -580,9 +589,9 @@ fn export_details(
         if !supply_type.is_export() {
             return None;
         }
-        v.party
-            .and_then(|id| books.masters.ledgers.get(&id))
-            .and_then(|l| l.party.as_ref())
+        books
+            .masters
+            .party_of_document(v)
             .and_then(|p| ledgerly_model::country::country_code(&p.address.country))
             .map(str::to_owned)
     });

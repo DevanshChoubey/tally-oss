@@ -30,6 +30,8 @@ pub enum FeatureField {
 /// The open F11 form.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FeaturesForm {
+    /// The switches as they were when the form opened.
+    pub opened: PayrollFeatures,
     /// The switches as set on the form.
     pub draft: PayrollFeatures,
     /// The field under the cursor.
@@ -41,6 +43,7 @@ impl FeaturesForm {
     #[must_use]
     pub fn new(features: PayrollFeatures) -> Self {
         Self {
+            opened: features,
             draft: features,
             field: FeatureField::Maintain,
         }

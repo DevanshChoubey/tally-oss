@@ -17,12 +17,15 @@
 //! (`ledgerly_model::cash_buyer`). Where it differs from a customer's ledger, the return names the
 //! voucher to check. In each case the invoice must open, and the tag is kept.
 //!
+//! `CMPGSTIN`, the company's own GSTIN on the voucher, is kept only when it is not one of the
+//! company's here (`ledgerly_tally_bridge::own_gstin`). The import said so, and the tag is kept.
+//!
 //! `ISCANCELLED`, `ISOPTIONAL` and `ISPOSTDATED` are the flags the import asks for and reads into
 //! the voucher's status. `VOUCHERNUMBER` is kept by the import for a type that numbers its own
 //! vouchers here.
 
 /// Tags that never carry a fact the screens would lose, whatever they hold.
-const NO_FACT: [&str; 10] = [
+const NO_FACT: [&str; 11] = [
     "@ACTION",
     "@VCHTYPE",
     "@OBJVIEW",
@@ -32,6 +35,7 @@ const NO_FACT: [&str; 10] = [
     "PERSISTEDVIEW",
     "MASTERID",
     "PARTYGSTIN",
+    "CMPGSTIN",
     "VOUCHERNUMBER",
 ];
 

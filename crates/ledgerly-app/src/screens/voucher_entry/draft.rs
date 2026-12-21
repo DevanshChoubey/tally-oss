@@ -13,6 +13,7 @@ use thiserror::Error;
 use super::amount::{AmountError, eval_amount};
 use super::date::{EntryDateError, parse_entry_date};
 use super::kind::EntryKind;
+use crate::screens::gstin_choice::GstinChoice;
 
 /// The id a voucher carries until the store assigns one on commit.
 pub const UNASSIGNED_VOUCHER_ID: VoucherId = VoucherId(0);
@@ -78,6 +79,9 @@ pub struct DraftRow {
     pub refs: Vec<super::refs::RefDraft>,
     /// The bank details of a line on a bank account other than a payment's or receipt's account.
     pub bank: BankText,
+    /// The ledger the bank details, bills and cost centres were typed for, while another is being
+    /// typed in its place ([`DraftRow::drop_ledger`]).
+    pub details_of: Option<LedgerId>,
 }
 
 impl DraftRow {
@@ -95,7 +99,35 @@ impl DraftRow {
             cost_done: false,
             refs: Vec::new(),
             bank: BankText::default(),
+            details_of: None,
         }
+    }
+
+    /// The ledger's name is being typed again: the ledger goes, and its details stay until
+    /// [`DraftRow::take_ledger`] says whether the same one is back.
+    pub(super) fn drop_ledger(&mut self) {
+        if let Some(LedgerRef::Chosen(id)) = self.ledger.take() {
+            self.details_of = Some(id);
+        }
+    }
+
+    /// Puts `ledger` on the line. Bank details, bills and cost centres typed for another ledger go:
+    /// they are that ledger's own, and the entry asks them again for this one.
+    pub(super) fn take_ledger(&mut self, ledger: LedgerRef) {
+        let same = match (&ledger, self.details_of.take()) {
+            (_, None) => true,
+            (LedgerRef::Chosen(id), Some(before)) => *id == before,
+            (LedgerRef::Pending(_), Some(_)) => false,
+        };
+        if !same {
+            self.bills.clear();
+            self.refs.clear();
+            self.bills_done = false;
+            self.cost.clear();
+            self.cost_done = false;
+            self.bank = BankText::default();
+        }
+        self.ledger = Some(ledger);
     }
 
     pub(super) fn is_blank(&self) -> bool {
@@ -284,6 +316,9 @@ pub struct VoucherDraft {
     /// The number the screen last prefilled in the box (Automatic (Manual Override)); a box still
     /// holding it leaves the number to the engine, so the save takes the next free one.
     pub number_prefill: Option<String>,
+    /// Which of the company's GSTINs the voucher belongs to (round s110); needed only when it
+    /// carries GST, which `shell::submit` checks when it is saved.
+    pub registration: GstinChoice,
     /// Regular, or the mark Ctrl+L (Optional) or Ctrl+Shift+T (Post-Dated) put on the voucher
     /// (round s110).
     pub status: VoucherStatus,
@@ -314,6 +349,7 @@ impl VoucherDraft {
             double_entry: false,
             number_text: String::new(),
             number_prefill: None,
+            registration: GstinChoice::default(),
             status: VoucherStatus::Regular,
         }
     }
@@ -492,6 +528,9 @@ impl VoucherDraft {
         let forex = super::forex::forex_of(masters, &rows, &lines, self.is_single_entry())?;
         let mut voucher = self.voucher_with(date, lines);
         voucher.rare.forex = forex.into();
+        if let Some(gstin) = self.registration.chosen() {
+            voucher.rare.gst_registration = Some(gstin.clone());
+        }
         Ok(Outcome::Value(voucher))
     }
 

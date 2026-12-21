@@ -31,7 +31,10 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use ledgerly_core::{LedgerId, Outcome, Paise, SignedAmount, Unsupported};
 use ledgerly_model::{BaseVoucherKind, Books, LedgerLine, Voucher};
-use ledgerly_tds::{DeductionStatus, EarlierCredit, TdsInput, TdsNature, TdsWorking, deduct_tds};
+use ledgerly_tds::{
+    DeductionStatus, EarlierCredit, TdsInput, TdsNature, TdsWorking, deduct_tds,
+    deduct_tds_on_goods, transporter_working,
+};
 
 use super::advance::stored_advance_tds;
 use super::cover::{CreditBook, settle};
@@ -160,6 +163,31 @@ pub(super) fn deducted_on(
 pub(super) struct Part {
     pub input: TdsInput,
     pub book: CreditBook,
+    /// For the purchase of goods, how much of the year's excess the earlier bills took tax on.
+    pub goods: Option<Paise>,
+    /// Whether the party is a contractor whose transporter's declaration is held for the year.
+    pub transporter: bool,
+}
+
+impl Part {
+    /// The engine's working of this part.
+    fn work(&self) -> Result<Outcome<TdsWorking>, ApiError> {
+        if self.transporter {
+            return Ok(transporter_working(&self.input)?);
+        }
+        deduct(&self.input, self.goods)
+    }
+}
+
+/// The engine's working of `input`; `goods` as in [`Part`].
+pub(super) fn deduct(
+    input: &TdsInput,
+    goods: Option<Paise>,
+) -> Result<Outcome<TdsWorking>, ApiError> {
+    Ok(match goods {
+        Some(taxed) => deduct_tds_on_goods(input, taxed)?,
+        None => deduct_tds(input)?,
+    })
 }
 
 /// Works every part of `voucher`. Where the law gives two natures one limit (2025 s.393(1) Table
@@ -172,7 +200,7 @@ pub(super) fn work_parts(
     if parts.len() > 1 {
         let mut alone = Vec::new();
         for p in &parts {
-            match deduct_tds(&p.input)? {
+            match p.work()? {
                 Outcome::Value(w) => alone.push(w),
                 Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
             }
@@ -188,11 +216,11 @@ pub(super) fn work_parts(
     }
     let mut out = Vec::new();
     for p in parts {
-        let worked = match deduct_tds(&p.input)? {
+        let worked = match p.work()? {
             Outcome::Value(w) => w,
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
         };
-        match settle(voucher, &p.input, worked, p.book)? {
+        match settle(voucher, &p.input, worked, p.book, p.goods)? {
             Outcome::Value(w) => out.push(w),
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
         }
@@ -303,8 +331,9 @@ pub(super) fn item_lines(
         | None => Ok(Outcome::unsupported(
             "TDS on an item invoice that is not a purchase",
             "Tax is worked out on the purchase that credits the party. How a purchase return \
-             changes tax already deducted is not worked out; enter the return on a ledger without \
-             a nature of payment, and adjust the deduction by hand.",
+             changes tax already deducted is not worked out. Enter the return with its items on a \
+             ledger without a nature of payment: it is then saved as typed, and the tax on the \
+             purchase stays as it was deducted.",
         )),
     }
 }

@@ -117,6 +117,7 @@ fn books() -> Books {
         price_level: None,
         uin: None,
         ecommerce_operator: None,
+        registration_changes: Vec::new(),
     });
     let mut billwise = ledger(BILLWISE, "Kaveri Packaging", &[]);
     billwise.bill_wise = Some(BillWiseConfig {
@@ -618,6 +619,7 @@ fn draft(kind: EntryKind, date_text: &str, rows: Vec<DraftRow>) -> VoucherDraft 
         double_entry: false,
         number_text: String::new(),
         number_prefill: None,
+        registration: ledgerly_app::screens::gstin_choice::GstinChoice::default(),
     }
 }
 

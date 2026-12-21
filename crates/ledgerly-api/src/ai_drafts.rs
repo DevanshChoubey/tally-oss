@@ -310,7 +310,10 @@ impl Api {
             AI_CONFIDENCE_THRESHOLD_PERMILLE,
             edits.place_of_supply,
         ) {
-            Ok(check) => Ok(Outcome::Value(check)),
+            // Tax at source is worked out here as on any saved voucher; one it would change is
+            // refused before the person accepts it (round s110).
+            Ok(DraftCheck::Ok(voucher)) => Ok(self.untaxed_at_source(voucher)?.map(DraftCheck::Ok)),
+            Ok(check @ DraftCheck::Blocked { .. }) => Ok(Outcome::Value(check)),
             Err(ledgerly_assist::AssistError::Unsupported(u)) => Ok(Outcome::Unsupported(u)),
             Err(other) => Ok(Outcome::unsupported(
                 "an engine check of this draft",
@@ -710,6 +713,10 @@ impl Api {
     /// - [`ApiError::AiLogWrite`] when the file cannot be written.
     pub fn export_ai_activity(&self, path: &std::path::Path) -> Result<Outcome<()>, ApiError> {
         use std::io::Write as _;
+        self.guard_report(
+            crate::security::ReportFacility::EditLog,
+            crate::security::Action::Print,
+        )?;
         let rows = self.ai_log_rows()?;
         if rows.is_empty() {
             return Ok(Outcome::unsupported(

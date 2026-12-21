@@ -244,6 +244,10 @@ impl Api {
         gstin: &Gstin,
         period: Period,
     ) -> Result<Gstr3bPaymentAnswers, ApiError> {
+        self.guard_report(
+            crate::security::ReportFacility::GstReports,
+            crate::security::Action::Display,
+        )?;
         let (Some(opening), Some(month)) = (opening_key(gstin, period), month_key(gstin, period))
         else {
             return Ok(Gstr3bPaymentAnswers::default());

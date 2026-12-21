@@ -58,6 +58,7 @@ use ledgerly_gst_formats::gstr2b::{Gstr2b, InwardDoc, InwardDocKind};
 use ledgerly_model::{BaseVoucherKind, Books, TaxLedgerKind, VoucherStatus};
 
 use crate::GstError;
+use crate::registration::registration_books_checked;
 
 /// How well a portal document matched a book voucher.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -274,7 +275,8 @@ fn book_docs(books: &Books) -> Result<(Vec<BookDoc>, Vec<BookDoc>), GstError> {
             .ok_or_else(|| GstError::NotFound {
                 what: format!("party ledger {} of voucher {}", party_id.0, v.id.0),
             })?;
-        let Some(gstin) = ledger.party.as_ref().and_then(|p| p.gstin.as_ref()) else {
+        let day = books.masters.supply_day(v);
+        let Some(gstin) = ledger.party_on(day).and_then(|p| p.gstin.clone()) else {
             continue;
         };
         target.push(BookDoc {
@@ -450,7 +452,9 @@ fn analyse(
         .into_iter()
         .map(|(ctin, d)| portal_doc(ctin, d))
         .collect::<Result<Vec<_>, _>>()?;
-    let (active, cancelled) = book_docs(books)?;
+    // The statement is of one GSTIN: only that registration's purchases (round s110).
+    let view = registration_books_checked(books, gstin)?;
+    let (active, cancelled) = book_docs(&view)?;
     let result = assign(&docs, &active, tolerance)?;
     Ok(Analysis {
         docs,

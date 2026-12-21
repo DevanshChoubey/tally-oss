@@ -86,6 +86,7 @@ impl ItemInvoiceScreen {
         }
         let mut order = head;
         order.extend(self.bill_fields());
+        order.extend(self.accepted_field());
         match self.draft.mode {
             InvoiceMode::Item => {
                 let discount = self.discount_columns();
@@ -153,6 +154,7 @@ impl ItemInvoiceScreen {
             | Field::Reference
             | Field::ReferenceDate
             | Field::SupplyDate
+            | Field::Accepted
             | Field::Item(_)
             | Field::Qty(_)
             | Field::Rate(_)
@@ -194,6 +196,7 @@ impl ItemInvoiceScreen {
             | Field::Reference
             | Field::ReferenceDate
             | Field::SupplyDate
+            | Field::Accepted
             | Field::Item(_)
             | Field::Qty(_)
             | Field::Rate(_)
@@ -248,9 +251,10 @@ impl ItemInvoiceScreen {
         }
         self.marked = self.draft.is_reverse_charge(masters);
         let step = match self.focus {
-            Field::Date => self.submit_date(),
-            Field::ReferenceDate => self.submit_reference_date(),
+            Field::Date => self.submit_date(masters),
+            Field::ReferenceDate => self.submit_reference_date(masters),
             Field::SupplyDate => self.submit_supply_date(),
+            Field::Accepted => self.submit_accepted(),
             Field::ReceivedIn => self.submit_received(masters),
             Field::Party => self.submit_party(masters),
             Field::Account => self.submit_account(masters),
@@ -304,6 +308,25 @@ impl ItemInvoiceScreen {
         }
     }
 
+    /// The day of acceptance, when More details shows it.
+    fn accepted_field(&self) -> Option<Field> {
+        (self.more_open && self.draft.takes_acceptance()).then_some(Field::Accepted)
+    }
+
+    /// Enter on the day of acceptance: empty goes on, typed text must be a date, written out in
+    /// full.
+    fn submit_accepted(&mut self) -> Step {
+        match self.draft.acceptance_date(self.fy) {
+            Ok(date) => {
+                if let Some(date) = date {
+                    self.draft.acceptance_text = format_entry_date(date);
+                }
+                Step::Next
+            }
+            Err(e) => self.refuse(e.to_string()),
+        }
+    }
+
     /// Enter on a party or ledger field whose text names no ledger: says the ledger is still being
     /// created when it was asked for, or how to create it.
     fn no_ledger_match(&mut self) -> Step {
@@ -322,6 +345,7 @@ impl ItemInvoiceScreen {
             | Field::Reference
             | Field::ReferenceDate
             | Field::SupplyDate
+            | Field::Accepted
             | Field::Item(_)
             | Field::Qty(_)
             | Field::Rate(_)
@@ -349,10 +373,11 @@ impl ItemInvoiceScreen {
         Step::Stay
     }
 
-    fn submit_date(&mut self) -> Step {
+    fn submit_date(&mut self, masters: &Masters) -> Step {
         match parse_entry_date(&self.draft.date_text, self.fy) {
             Ok(date) => {
                 self.draft.date_text = format_entry_date(date);
+                self.follow_party_to_date(masters);
                 match self.draft.kind {
                     InvoiceKind::Sales => Step::Next,
                     // No Date step for these: Enter on the clicked box goes on to the head's start.
@@ -365,12 +390,13 @@ impl ItemInvoiceScreen {
         }
     }
 
-    fn submit_reference_date(&mut self) -> Step {
+    fn submit_reference_date(&mut self, masters: &Masters) -> Step {
         match self.draft.reference_date(self.fy) {
             Ok(date) => {
                 if let Some(date) = date {
                     self.draft.reference_date_text = format_entry_date(date);
                 }
+                self.follow_party_to_date(masters);
                 Step::Next
             }
             Err(e) => self.refuse(e.to_string()),
@@ -484,18 +510,28 @@ impl ItemInvoiceScreen {
         if !outward || (typed && !another) {
             return;
         }
-        let state = party
-            .and_then(|id| masters.ledgers.get(&id))
-            .and_then(|l| l.party.as_ref())
+        let state = self
+            .draft
+            .supply_party(masters, self.fy)
             .and_then(|p| p.state);
         self.draft.place_text = state.map_or_else(String::new, place_label);
         self.filled_place = state.map(place_label);
     }
 
+    /// Another date can be on the other side of a change of the party's registration (round s110):
+    /// the State that was filled in as the place of supply is then the one of that date. A place
+    /// the user typed stays.
+    fn follow_party_to_date(&mut self, masters: &Masters) {
+        if self.draft.party.is_some() && self.place_party == self.draft.party {
+            self.fill_place(masters);
+        }
+        self.read_zero_rated(masters);
+    }
+
     /// Reads from the masters whether the party is one the zero-rated choice is asked for; the
     /// Enter order follows it.
     pub(super) fn read_zero_rated(&mut self, masters: &Masters) {
-        self.zero_rated = zero_rated_party(masters, self.draft.party);
+        self.zero_rated = zero_rated_party(self.draft.supply_party(masters, self.fy).as_deref());
     }
 
     /// Enter on an export field: the shipping bill date is written as `dd-mm-yyyy`, and a port
@@ -606,6 +642,7 @@ impl ItemInvoiceScreen {
             | Field::Reference
             | Field::ReferenceDate
             | Field::SupplyDate
+            | Field::Accepted
             | Field::Item(_)
             | Field::Discount(_)
             | Field::Amount(_)

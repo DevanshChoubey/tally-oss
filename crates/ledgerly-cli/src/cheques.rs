@@ -73,13 +73,12 @@ fn ledger_named(api: &Api, name: &str) -> anyhow::Result<(LedgerId, String)> {
         Outcome::Value(b) => b,
         Outcome::Unsupported(u) => return Err(anyhow!("{}: {}", u.what, u.reason)),
     };
-    books
-        .masters
-        .ledgers
-        .values()
-        .find(|l| l.name.eq_ignore_ascii_case(name))
-        .map(|l| (l.id, l.name.clone()))
-        .ok_or_else(|| anyhow!("there is no ledger named {name}"))
+    let id = crate::statements::ledger_named(&books, name)?;
+    let named = books.masters.ledgers.get(&id);
+    Ok((
+        id,
+        named.map_or_else(|| name.to_owned(), |l| l.name.clone()),
+    ))
 }
 
 fn finish(out: Outcome<()>) -> ExitCode {

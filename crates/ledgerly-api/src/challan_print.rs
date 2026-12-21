@@ -30,10 +30,10 @@ use crate::facade::Api;
 use crate::gst::BUNDLED_RATE_PACK;
 use crate::voucher_gst::compute_note_for;
 
-/// The State the goods of `v` go to: its place of supply, else its party's State.
+/// The State the goods of `v` go to: its place of supply, else its party's State on its date.
 fn destination(books: &Books, v: &Voucher) -> Option<StateCode> {
     v.place_of_supply.or_else(|| {
-        let party = books.masters.ledgers.get(&v.party?)?.party.as_ref()?;
+        let party = books.masters.ledgers.get(&v.party?)?.party_on(v.date)?;
         party.state.or(party.address.state)
     })
 }

@@ -64,6 +64,8 @@ fn an_invoice_without_an_irn_prints_no_irn_and_no_qr_code() {
     let id = sold(&mut api);
     let doc = printed(&api, id);
     assert!(!texts(&doc).iter().any(|t| t.starts_with("IRN")));
+    // derived: rule 48(1)(a), an invoice with no IRN has its copies marked, the first as original.
+    assert_eq!(doc.marks.len(), 1);
     assert_eq!(fills(&doc), 0);
 }
 
@@ -84,7 +86,10 @@ fn an_invoice_with_an_irn_prints_it_with_the_ack_and_the_e_way_bill_number() {
         )
         .unwrap(),
     ));
-    let t = texts(&printed(&api, id));
+    let doc = printed(&api, id);
+    // derived: rule 48(6) takes an e-invoice out of rule 48(1)'s marked copies.
+    assert_eq!(doc.marks, []);
+    let t = texts(&doc);
     assert!(t.contains(&format!("IRN: {IRN}")), "{t:?}");
     assert!(t.contains(&"Ack No.: 112610000002315".to_owned()), "{t:?}");
     assert!(

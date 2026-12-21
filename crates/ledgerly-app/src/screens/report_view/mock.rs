@@ -192,6 +192,15 @@ pub(super) fn trial_balance(report: ViewReport) -> ViewReport {
                     ..row
                 });
             }
+            // The opening stock, the opening difference and the total of a filter's ledgers sit in
+            // no group.
+            ViewRowKind::Item | ViewRowKind::Difference | ViewRowKind::Subtotal
+                if !paired && !row.cells.is_empty() =>
+            {
+                let mut cells = vec![ViewCell::Empty];
+                cells.extend(row.cells);
+                rows.push(ViewRow { cells, ..row });
+            }
             ViewRowKind::Voucher
             | ViewRowKind::Item
             | ViewRowKind::Bill
@@ -246,8 +255,10 @@ fn aged_cell(
 }
 
 /// Outstanding bills as the mock draws them: one line per open bill, with the party, the bill,
-/// its date and due date, the open amount and where the engine aged it. A report that does not
-/// have the engine's columns is returned as it came.
+/// its date and due date, the open amount and where the engine aged it. What a party paid or was
+/// billed on account has a line of its own with its amount in the open column, and the total is
+/// then the engine's net outstanding, so the lines come to it. A report that does not have the
+/// engine's columns is returned as it came.
 #[must_use]
 pub(super) fn outstanding(report: ViewReport, receivable: bool) -> ViewReport {
     let at = |name: &str| report.columns.iter().position(|c| c == name);
@@ -260,13 +271,23 @@ pub(super) fn outstanding(report: ViewReport, receivable: bool) -> ViewReport {
     ) else {
         return report;
     };
+    // The open amount of a line: the bill's, or the amount on account when that is what it holds
+    // (the engine's bill lines have nothing in the On account column). `net` is where a line with
+    // an amount on account has the two together.
+    let on_account = at("On account");
+    let held = |cells: &[ViewCell]| {
+        on_account.is_some_and(|i| !matches!(cells.get(i), None | Some(ViewCell::Empty)))
+    };
+    let open = |cells: &[ViewCell], with_account: Option<usize>| {
+        let place = with_account.filter(|_| held(cells)).unwrap_or(pending);
+        cells.get(place).cloned().unwrap_or(ViewCell::Empty)
+    };
     let mut party = String::new();
     let mut rows = Vec::new();
     for row in &report.rows {
         match row.kind {
             ViewRowKind::Ledger | ViewRowKind::Group => party.clone_from(&row.label),
             ViewRowKind::Bill => {
-                let cell = |i: usize| row.cells.get(i).cloned().unwrap_or(ViewCell::Empty);
                 // The mock writes a date as "28 Aug 2026" (`fmtDate`).
                 let day = |i: usize| match row.cells.get(i) {
                     Some(ViewCell::Date(d)) => ViewCell::Text(crate::ui::format::date(*d)),
@@ -283,7 +304,7 @@ pub(super) fn outstanding(report: ViewReport, receivable: bool) -> ViewReport {
                         ViewCell::Text(row.label.clone()),
                         day(bill_date),
                         day(due),
-                        cell(pending),
+                        open(&row.cells, on_account),
                         aged,
                     ],
                 });
@@ -307,11 +328,7 @@ pub(super) fn outstanding(report: ViewReport, receivable: bool) -> ViewReport {
                 .unwrap_or(ViewCell::Empty),
             ViewCell::Empty,
             ViewCell::Empty,
-            report
-                .totals
-                .get(pending)
-                .cloned()
-                .unwrap_or(ViewCell::Empty),
+            open(&report.totals, at("Net outstanding")),
             ViewCell::Empty,
         ]
     };
@@ -1416,6 +1433,29 @@ mod tests {
     }
 
     #[test]
+    fn a_line_in_no_group_keeps_its_amounts_under_debit_and_credit() {
+        // provenance: derived; the opening stock of a later year and the opening difference have
+        // no group, so their Group cell is blank and every row has the three columns' cells.
+        let e = ViewCell::Empty;
+        let dr = |n: i64| ViewCell::Amount(rs(n));
+        let line = |label, kind| row(label, 0, kind, vec![dr(5), ViewCell::Empty]);
+        let report = base(
+            &["Debit", "Credit"],
+            vec![
+                line("Cash", ViewRowKind::Ledger),
+                line("Opening stock", ViewRowKind::Item),
+                line("Difference in opening balances", ViewRowKind::Difference),
+            ],
+            vec![dr(15), e.clone()],
+        );
+        let out = trial_balance(report);
+        assert_eq!(out.columns.len(), 3);
+        for r in &out.rows {
+            assert_eq!(r.cells, [e.clone(), dr(5), e.clone()], "{}", r.label);
+        }
+    }
+
+    #[test]
     fn the_trial_balance_lists_ledgers_each_with_its_group() {
         // provenance: derived from design/mock-v2/index.html `trial-balance.default`: the columns
         // are Ledger, Group, Debit, Credit and a line is one ledger ("Ananya Kulkarni, capital"
@@ -1484,6 +1524,33 @@ mod tests {
         assert_eq!(out.totals.len(), 3);
         assert_eq!(out.totals[1], dr(7));
         assert!(out.rows.iter().all(|r| r.depth == 0));
+    }
+
+    #[test]
+    fn a_filtered_trial_balances_total_keeps_its_figures_under_debit_and_credit() {
+        // derived: two ledgers chosen, 7 Dr and 4 Cr, and their total: each side stays in its own
+        // column beside the Group column. The total used to stand one column to the left.
+        let cr = |n: i64| ViewCell::Amount(SignedAmount::cr(Paise::new(n * 100)));
+        let dr = |n: i64| ViewCell::Amount(rs(n));
+        let e = ViewCell::Empty;
+        let ledger = |label: &str, cells| row(label, 0, ViewRowKind::Ledger, cells);
+        let report = base(
+            &["Debit", "Credit"],
+            vec![
+                ledger("Cash", vec![dr(7), e.clone()]),
+                ledger("Supplier", vec![e.clone(), cr(4)]),
+                row(
+                    "Total of the ledgers shown",
+                    0,
+                    ViewRowKind::Subtotal,
+                    vec![dr(7), cr(4)],
+                ),
+            ],
+            vec![dr(10), cr(10)],
+        );
+        let out = trial_balance(report);
+        assert_eq!(out.columns, ["Group", "Debit", "Credit"]);
+        assert_eq!(out.rows[2].cells, [e, dr(7), cr(4)]);
     }
 
     fn outstanding_columns() -> Vec<&'static str> {
@@ -1587,6 +1654,42 @@ mod tests {
         assert_eq!(out.rows[0].cells[4], text("31-60 days"));
         assert_eq!(out.rows[1].cells[4], text("Not yet due"));
         assert_eq!(out.totals[3], dr(5));
+    }
+
+    #[test]
+    fn an_amount_on_account_has_its_figure_and_is_in_the_total() {
+        // derived: a bill of 5 Dr and 2 Cr received on account: net 3 Dr. The line on account
+        // used to be blank and the total 5 Dr, as if nothing had been received.
+        let e = ViewCell::Empty;
+        let dr = |n: i64| ViewCell::Amount(rs(n));
+        let cr = |n: i64| ViewCell::Amount(SignedAmount::cr(Paise::new(n * 100)));
+        let mut summary = vec![e.clone(); 11];
+        summary[2] = dr(5);
+        summary[8] = dr(5);
+        summary[9] = cr(2);
+        summary[10] = dr(3);
+        let mut bill = vec![e.clone(); 11];
+        bill[2] = dr(5);
+        bill[8] = dr(5);
+        let mut account = vec![e.clone(); 11];
+        account[9] = cr(2);
+        let out = outstanding(
+            base(
+                &outstanding_columns(),
+                vec![
+                    row("Mehta Agro", 0, ViewRowKind::Ledger, summary.clone()),
+                    row("SI/0001", 1, ViewRowKind::Bill, bill),
+                    row("On account", 1, ViewRowKind::Bill, account),
+                ],
+                summary,
+            ),
+            true,
+        );
+        assert_eq!(out.rows[0].cells[3], dr(5));
+        assert_eq!(out.rows[1].cells[0], text("On account"));
+        assert_eq!(out.rows[1].cells[3], cr(2));
+        assert_eq!(out.rows[1].cells[4], e);
+        assert_eq!(out.totals[3], dr(3));
     }
 
     #[test]

@@ -3,7 +3,7 @@
 //!
 //! Every figure comes from the API; this module only reads input and formats output. Masters are
 //! given as JSON files in the shape `ledgerly payroll masters --json` prints, so every field the
-//! product records can be set from the command line.
+//! product records can be set from the command line. A date may be written `"YYYY-MM-DD"`.
 
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -20,7 +20,10 @@ use ledgerly_api::payroll::rules::masters::{
     AttendanceType, AttendanceTypeId, Employee, EmployeeGroup, EmployeeGroupId, EmployeeId,
     PayHead, PayrollUnit, SalaryDetails, SalaryOwner,
 };
-use ledgerly_api::payroll::vouchers::{AttendanceFill, AttendanceVoucher, FillOrder, PayrollFill};
+use ledgerly_api::payroll::vouchers::{
+    AttendanceFill, AttendanceVoucher, FillOrder, PayrollFill, PayrollRecord,
+};
+use ledgerly_api::security::{Action, ReportFacility};
 use ledgerly_api::{Books, Command};
 use ledgerly_core::{Clock, Decimal, Outcome, Rate, RoundingRule, round_rupees_to_paise};
 use ledgerly_core::{DrCr, LedgerId, Paise, VoucherId};
@@ -94,10 +97,10 @@ pub(crate) struct SalaryChallanArgs {
     /// Challan date (YYYY-MM-DD).
     #[arg(long)]
     challan_date: String,
-    /// Interest paid by the challan, in rupees, as the counterfoil shows it.
+    /// Interest paid by the challan, in whole rupees, as the counterfoil shows it.
     #[arg(long)]
     interest: String,
-    /// Fee paid by the challan, in rupees, as the counterfoil shows it.
+    /// Fee paid by the challan, in whole rupees, as the counterfoil shows it.
     #[arg(long)]
     fee: String,
 }
@@ -346,20 +349,9 @@ fn salary_tax_pay(a: &SalaryTaxPayArgs) -> anyhow::Result<ExitCode> {
         eprintln!("unsupported: Bank: no ledger is named {}", a.bank);
         return Ok(ExitCode::from(EXIT_COULD_NOT_RUN));
     };
-    // Voucher ids are not assigned by the engine: the next one after the largest in use.
-    let Some(next) = books
-        .vouchers
-        .keys()
-        .map(|id| id.0)
-        .max()
-        .unwrap_or(0)
-        .checked_add(1)
-    else {
-        eprintln!("unsupported: Salary tax: the company file has no free voucher id left");
-        return Ok(ExitCode::from(EXIT_COULD_NOT_RUN));
-    };
     let paid_from = a.instrument.paid_from(bank)?;
-    let draft = take!(api.salary_tax_payment_draft(from, to, &paid_from, date, VoucherId(next))?);
+    // Id 0: the engine numbers it, above any deleted voucher that a kept record names.
+    let draft = take!(api.salary_tax_payment_draft(from, to, &paid_from, date, VoucherId(0))?);
     let result = take!(api.execute(Command::PostVoucher(draft))?);
     let Some(posted) = result.posted else {
         return Err(anyhow!("the payment was not posted"));
@@ -492,18 +484,28 @@ fn masters(a: &MastersArgs) -> anyhow::Result<ExitCode> {
             }
         }
     }
+    let books = take!(api.books().context("cannot read the company file")?);
     for h in m.pay_heads.values() {
         println!(
-            "payroll.pay_head.{}\tpay head\t{}\t{}",
+            "payroll.pay_head.{}\tpay head\t{}\t{}\t{}",
             h.ledger.0,
+            ledger_name(&books, h.ledger),
             h.kind.label(),
             h.statutory.map_or("", |s| s.label())
         );
     }
     for d in &m.salary {
         let owner = match d.owner {
-            SalaryOwner::Employee(e) => format!("employee {}", e.0),
-            SalaryOwner::Group(g) => format!("group {}", g.0),
+            SalaryOwner::Employee(e) => format!(
+                "employee {} {}",
+                e.0,
+                m.employees.get(&e).map_or("", |x| x.name.as_str())
+            ),
+            SalaryOwner::Group(g) => format!(
+                "group {} {}",
+                g.0,
+                m.groups.get(&g).map_or("", |x| x.name.as_str())
+            ),
         };
         println!(
             "salary\t{owner}\tfrom {}\t{} pay heads",
@@ -517,8 +519,48 @@ fn masters(a: &MastersArgs) -> anyhow::Result<ExitCode> {
 fn read_json<T: for<'de> serde::Deserialize<'de>>(path: &PathBuf) -> anyhow::Result<T> {
     let text =
         std::fs::read_to_string(path).with_context(|| format!("cannot read {}", path.display()))?;
-    serde_json::from_str(&text)
+    let mut doc: serde_json::Value = serde_json::from_str(&text)
+        .map_err(|e| anyhow!("{} is not valid JSON: {e}", path.display()))?;
+    iso_dates(&mut doc).with_context(|| format!("cannot read {}", path.display()))?;
+    serde_json::from_value(doc)
         .map_err(|e| anyhow!("{} is not a valid master: {e}", path.display()))
+}
+
+/// The fields of the payroll masters and attendance vouchers that hold a date.
+const DATE_FIELDS: [&str; 7] = [
+    "date",
+    "date_of_birth",
+    "eps_joined",
+    "from",
+    "joined",
+    "relieved",
+    "resigned",
+];
+
+/// Turns each date written as `"YYYY-MM-DD"` into the `[year, day of the year]` the masters are
+/// stored with, which stays accepted. Only the fields that hold a date are looked at.
+fn iso_dates(value: &mut serde_json::Value) -> anyhow::Result<()> {
+    match value {
+        serde_json::Value::Array(items) => items.iter_mut().try_for_each(iso_dates),
+        serde_json::Value::Object(fields) => {
+            for (name, field) in fields.iter_mut() {
+                let day = field
+                    .as_str()
+                    .filter(|_| DATE_FIELDS.contains(&name.as_str()))
+                    .map(|text| parse_date(name, text))
+                    .transpose()?;
+                match day {
+                    Some(day) => *field = serde_json::json!([day.year(), day.ordinal()]),
+                    None => iso_dates(field)?,
+                }
+            }
+            Ok(())
+        }
+        serde_json::Value::Null
+        | serde_json::Value::Bool(_)
+        | serde_json::Value::Number(_)
+        | serde_json::Value::String(_) => Ok(()),
+    }
 }
 
 fn put(a: &PutArgs) -> anyhow::Result<ExitCode> {
@@ -632,6 +674,31 @@ fn read_values(
     })
 }
 
+/// Prints what each employee is paid, or what a contribution is for each.
+fn print_workings(record: &PayrollRecord, m: &PayrollMasters, books: &Books) {
+    for w in &record.workings {
+        let name = m.employees.get(&w.employee).map_or("", |e| e.name.as_str());
+        if record.process != Process::Salary {
+            // A contribution has no net pay: each of its pay heads, with what it is worked on.
+            for l in w.lines.iter().filter(|l| l.included) {
+                println!(
+                    "employee\t{name}\t{}\t{}\t{}",
+                    ledger_name(books, l.pay_head),
+                    rupees(l.amount),
+                    l.working
+                );
+            }
+            continue;
+        }
+        println!(
+            "employee\t{name}\tearnings {}\tdeductions {}\tnet {}",
+            rupees(w.earnings),
+            rupees(w.deductions),
+            rupees(w.net)
+        );
+    }
+}
+
 fn process(a: &ProcessArgs) -> anyhow::Result<ExitCode> {
     let from = parse_date("--from", &a.from)?;
     let to = parse_date("--to", &a.to)?;
@@ -653,15 +720,7 @@ fn process(a: &ProcessArgs) -> anyhow::Result<ExitCode> {
     else {
         return Err(anyhow!("no ledger is named {}", a.ledger));
     };
-    // Voucher ids are not assigned by the engine: the next one after the largest in use.
-    let next = books
-        .vouchers
-        .keys()
-        .map(|id| id.0)
-        .max()
-        .unwrap_or(0)
-        .checked_add(1)
-        .ok_or_else(|| anyhow!("the company file has no free voucher id left"))?;
+    // Id 0: the engine numbers it, above any deleted voucher that a kept record names.
     let draft = take!(api.payroll_draft(&PayrollFill {
         process: a.process.process(),
         from,
@@ -669,19 +728,11 @@ fn process(a: &ProcessArgs) -> anyhow::Result<ExitCode> {
         group: a.group.map(EmployeeGroupId),
         ledger,
         date,
-        id: VoucherId(next),
+        id: VoucherId(0),
         user_values,
     })?);
     let m = api.payroll_masters()?;
-    for w in &draft.record.workings {
-        let name = m.employees.get(&w.employee).map_or("", |e| e.name.as_str());
-        println!(
-            "employee\t{name}\tearnings {}\tdeductions {}\tnet {}",
-            rupees(w.earnings),
-            rupees(w.deductions),
-            rupees(w.net)
-        );
-    }
+    print_workings(&draft.record, &m, &books);
     for e in &draft.without_salary_details {
         let name = m.employees.get(e).map_or("", |e| e.name.as_str());
         println!("left out\t{name}\tno salary details in force");
@@ -780,6 +831,7 @@ fn report_employee(a: &ReportArgs) -> anyhow::Result<EmployeeId> {
 
 fn report(a: &ReportArgs) -> anyhow::Result<ExitCode> {
     let api = open_company(&a.file)?;
+    api.allow_report(ReportFacility::Payroll, Action::Print)?;
     let group = a.group.map(EmployeeGroupId);
     match a.kind {
         ReportFlag::Slip => {

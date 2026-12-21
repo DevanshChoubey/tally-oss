@@ -93,7 +93,7 @@ pub struct Api {
     /// Where each voucher's records are in the log, and the names of deleted ledgers (round
     /// s31): read at every load, kept current at every save, and compared with one read from the
     /// whole log after every save in a debug build.
-    trail: Trail,
+    pub(crate) trail: Trail,
     /// The newest record the books hold.
     pub(crate) at: Head,
     /// How this copy reaches the computer that keeps the company; `None` when the file is here.
@@ -155,6 +155,7 @@ impl Api {
     /// a failed seed is removed.
     pub fn create(path: &Path, company: &Company, clock: Clock) -> Result<Self, ApiError> {
         let mut store = SqliteStore::create(path, company, clock)?;
+        store.keep_checkpoints();
         let actor = default_actor();
         let meta = audit_meta(&actor, clock);
         // Every file the API creates keeps its projection tables current from the first event
@@ -232,6 +233,16 @@ impl Api {
         Self::from_store(SqliteStore::open(path)?)
     }
 
+    /// Opens the company file at `path` to look at it, check it or back it up. Like [`Api::open`],
+    /// and also for a file or folder that cannot be written; there, every change fails with an
+    /// error that says so, and changes still in a `-wal` file beside the company are refused.
+    ///
+    /// # Errors
+    /// [`ApiError::Store`] when the file cannot be opened or read.
+    pub fn open_for_reading(path: &Path) -> Result<Self, ApiError> {
+        Self::from_store(SqliteStore::open_for_reading(path)?)
+    }
+
     /// Opens the company file at `path` for reading only (round s108, the members of a group
     /// company): the file is not migrated, not changed and not upgraded.
     ///
@@ -243,7 +254,8 @@ impl Api {
     }
 
     /// An `Api` over an opened store (plain or encrypted), with the books loaded.
-    pub(crate) fn from_store(store: SqliteStore) -> Result<Self, ApiError> {
+    pub(crate) fn from_store(mut store: SqliteStore) -> Result<Self, ApiError> {
+        store.keep_checkpoints();
         let mut api = Self {
             store,
             clock: Clock::System,
@@ -346,6 +358,9 @@ impl Api {
     ///   succeeded but the books could not be reloaded. In the second case the change is saved
     ///   and the next command reloads the books.
     pub fn execute(&mut self, cmd: Command) -> Result<Outcome<CommandResult>, ApiError> {
+        if let Some(u) = self.pay_head_ledger_guard(&cmd)? {
+            return Ok(Outcome::Unsupported(u));
+        }
         self.execute_with(cmd, None, |_| Vec::new())
     }
 
@@ -362,9 +377,10 @@ impl Api {
         shown: Option<&str>,
         extra: impl Fn(&[Event]) -> Vec<Event>,
     ) -> Result<Outcome<CommandResult>, ApiError> {
-        if matches!(self.cache, Cache::Stale) {
-            self.reload()?;
-        }
+        self.reload_if_stale()?;
+        // A master is altered whole: when another writer altered it first, working the command out
+        // again would undo that change (`record_changed.rs`).
+        let before = self.held_before(&cmd)?;
         let worked = if let Command::PostVoucher(v)
         | Command::AlterVoucher(v)
         | Command::InsertVoucher { voucher: v, .. } = &cmd
@@ -373,7 +389,12 @@ impl Api {
         } else {
             Vec::new()
         };
-        let planned = move |api: &Api| api.plan(cmd.clone());
+        let planned = move |api: &Api| {
+            if let Some(before) = &before {
+                api.refuse_if_altered(before)?;
+            }
+            api.plan(cmd.clone())
+        };
         Ok(match self.commit_planned(shown, extra, &worked, planned)? {
             Outcome::Value(Committed::Nothing) => Outcome::Value(CommandResult::unchanged()),
             Outcome::Value(Committed::Saved(events, receipt)) => {
@@ -381,6 +402,14 @@ impl Api {
             }
             Outcome::Unsupported(unsupported) => Outcome::Unsupported(unsupported),
         })
+    }
+
+    /// Reads the books again when a saved change left them unread.
+    pub(crate) fn reload_if_stale(&mut self) -> Result<(), ApiError> {
+        if matches!(self.cache, Cache::Stale) {
+            self.reload()?;
+        }
+        Ok(())
     }
 
     /// Works the events out with `planned`, commits them in one transaction and, when another
@@ -505,6 +534,92 @@ impl Api {
         Ok(None)
     }
 
+    /// What the engine cannot see about a voucher command, because it lies in the audit log or in
+    /// other vouchers: a reclaim above what was reversed, an advance's tax already used, a salary
+    /// posted twice or with its tax paid, an active IRN, a return marked filed and a confirmed bank
+    /// match. `Value` holds the matches the command
+    /// takes back, to commit with it. Every way a voucher is changed asks here, the imports too
+    /// (round s110).
+    pub(crate) fn voucher_guards(
+        &self,
+        cmd: &Command,
+        books: &Books,
+    ) -> Result<Outcome<Vec<ledgerly_model::BankMatch>>, ApiError> {
+        if let Command::PostVoucher(v)
+        | Command::AlterVoucher(v)
+        | Command::InsertVoucher { voucher: v, .. } = cmd
+            && v.rare
+                .extra
+                .contains_key(ledgerly_gst::itc_adjustment::ITC_ADJUSTMENT_KEY)
+        {
+            crate::itc_adjustment::refuse_over_reclaim(books, v)?;
+        }
+        if let Some(u) = crate::tds::voucher::advance_in_use_guard(cmd, books) {
+            return Ok(Outcome::Unsupported(u));
+        }
+        if let Some(u) = crate::tds::voucher::caught_up_guard(cmd, books) {
+            return Ok(Outcome::Unsupported(u));
+        }
+        if let Some(u) = crate::payroll::posting_guard(self, cmd, books)? {
+            return Ok(Outcome::Unsupported(u));
+        }
+        if let Some(u) = self.irn_kind_guard(cmd, books)? {
+            return Ok(Outcome::Unsupported(u));
+        }
+        if let Some(u) = self.optional_guard(cmd, books)? {
+            return Ok(Outcome::Unsupported(u));
+        }
+        if let Some(u) = self.filed_date_guard(cmd, books)? {
+            return Ok(Outcome::Unsupported(u));
+        }
+        self.matched_voucher_guard(cmd, books)
+    }
+
+    /// [`Api::voucher_guards`] for a voucher an import overwrites (round s110). The import states a
+    /// cancellation as an alteration, so one that cancels a voucher asks what cancelling it here
+    /// asks. Here the user decides, with the voucher in view, to cancel an invoice whose IRN or
+    /// e-way bill is active or a voucher whose tax a challan paid; an import does not decide that,
+    /// so each refuses it. Cancelled here first, the voucher is no change for the import.
+    pub(crate) fn import_guards(
+        &self,
+        cmd: &Command,
+        books: &Books,
+    ) -> Result<Outcome<Vec<ledgerly_model::BankMatch>>, ApiError> {
+        if let Command::AlterVoucher(after) = cmd
+            && after.status == ledgerly_model::VoucherStatus::Cancelled
+            && let Some(before) = books.vouchers.get(&after.id)
+            && crate::bank_voucher::leaves_the_books(before, after)
+        {
+            if let Outcome::Unsupported(u) =
+                self.voucher_guards(&Command::CancelVoucher(after.id), books)?
+            {
+                return Ok(Outcome::Unsupported(u));
+            }
+            let status = self.edoc_events_of(after.id)?;
+            let why = if let Some(ewb) = status.active_ewb() {
+                Some(format!(
+                    "its e-way bill {} is active; cancel it on the e-way bill portal and record \
+                     that first",
+                    ewb.ewb_no
+                ))
+            } else if let Some(irn) = status.irn.as_ref().filter(|_| status.irn_active()) {
+                Some(format!(
+                    "its IRN {} is active; cancel the IRN on the IRP and record that first",
+                    irn.irn
+                ))
+            } else {
+                crate::tds::voucher::paid_by(books, before)
+            };
+            if let Some(reason) = why {
+                return Ok(Outcome::unsupported(
+                    "cancelling a voucher by an import",
+                    reason,
+                ));
+            }
+        }
+        self.voucher_guards(cmd, books)
+    }
+
     /// [`Api::plan`] on `books` with `numbers` in place of the cached ones: the checks a command
     /// runs, one after another, in one place. A caller that plans several vouchers for one
     /// commit (round s104) passes the books the earlier ones leave and the numbers built from
@@ -515,32 +630,12 @@ impl Api {
         numbers: &NumberIndex,
         cmd: Command,
     ) -> Result<Outcome<Vec<Event>>, ApiError> {
-        if let Command::PostVoucher(v)
-        | Command::AlterVoucher(v)
-        | Command::InsertVoucher { voucher: v, .. } = &cmd
-            && v.rare
-                .extra
-                .contains_key(ledgerly_gst::itc_adjustment::ITC_ADJUSTMENT_KEY)
-        {
-            crate::itc_adjustment::refuse_over_reclaim(books, v)?;
-        }
-        if let Some(u) = crate::tds::voucher::advance_in_use_guard(&cmd, books) {
-            return Ok(Outcome::Unsupported(u));
-        }
-        if let Some(u) = crate::tds::voucher::caught_up_guard(&cmd, books) {
-            return Ok(Outcome::Unsupported(u));
-        }
-        if let Some(u) = self.irn_kind_guard(&cmd, books)? {
-            return Ok(Outcome::Unsupported(u));
-        }
-        if let Some(u) = self.optional_guard(&cmd, books)? {
-            return Ok(Outcome::Unsupported(u));
-        }
-        let removed = match self.matched_voucher_guard(&cmd, books)? {
+        let removed = match self.voucher_guards(&cmd, books)? {
             Outcome::Value(removed) => removed,
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
         };
-        let cmd = command::assign_ids(cmd, books)?;
+        let taken = self.taken_id(&cmd, books)?;
+        let cmd = command::assign_ids(cmd, books, taken)?;
         if let Command::InsertVoucher { voucher, before } = cmd {
             // Checked against the audit log as well as the books (round s102).
             let holds = crate::insert_voucher::Holds::read(self, books)?;
@@ -619,6 +714,21 @@ impl Api {
         format: ExportFormat,
         path: &Path,
     ) -> Result<Outcome<()>, ApiError> {
+        Ok(self.export_report_naming_gaps(p, format, path)?.map(|_| ()))
+    }
+
+    /// [`Api::export_report`], giving why each figure that the file has none for could not be
+    /// worked out (its cell says so too): empty when every figure is there. For a caller that
+    /// must not take the file as whole, such as a script.
+    ///
+    /// # Errors
+    /// As [`Api::export_report`].
+    pub fn export_report_naming_gaps(
+        &self,
+        p: &ReportParams,
+        format: ExportFormat,
+        path: &Path,
+    ) -> Result<Outcome<Vec<Unsupported>>, ApiError> {
         self.guard_report(crate::users::report_facility(&p.kind), Action::Print)?;
         match &self.cache {
             Cache::Ready(books) => report::export(self, books, p, format, path),
@@ -1034,8 +1144,17 @@ impl Api {
     /// matches, returns, documents), oldest first.
     ///
     /// # Errors
-    /// [`ApiError::Store`] when the log has to be read and cannot be.
+    /// [`ApiError::SignInRequired`] while a company with security control waits for a user: the
+    /// settings hold salaries, tax details and the assistant's answers. [`ApiError::Store`] when
+    /// the log has to be read and cannot be.
     pub(crate) fn journal(&self) -> Result<Cow<'_, [AuditRecord]>, ApiError> {
+        self.guard_signed_in()?;
+        self.journal_before_sign_in()
+    }
+
+    /// [`Api::journal`] for what the file needs before anybody signs in: its own backups and
+    /// upgrade. Nothing read with it goes to a screen.
+    pub(crate) fn journal_before_sign_in(&self) -> Result<Cow<'_, [AuditRecord]>, ApiError> {
         match &self.cache {
             Cache::Ready(_) | Cache::Blocked(_) => Ok(Cow::Borrowed(&self.journal)),
             Cache::Stale => {

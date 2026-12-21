@@ -565,6 +565,43 @@ fn a_data_entry_user_imports_vouchers_and_the_log_names_the_import_for_them() {
     );
 }
 
+// Round s110, derived: Ravi may go 3 days back from the last entry. The file has a payment on 10
+// June, one on 1 June (9 days back, refused) and one on 11 June: the refused one is listed by its
+// date and the other two are in, as rows of a sheet are.
+#[test]
+fn a_back_dated_voucher_in_a_file_does_not_end_the_import() {
+    let (dir, _path, mut api) = secured();
+    api.save_security_level(&SecurityLevel {
+        name: "Data Entry".to_owned(),
+        base: Some("Owner".to_owned()),
+        disallow: vec![],
+        allow: vec![],
+        back_dated_days: 3,
+        cut_off: None,
+    })
+    .unwrap();
+    api.sign_out();
+    api.sign_in("Ravi", &pw("ravi-pass")).unwrap();
+    let file = payment_xml(dir.path());
+    let text = std::fs::read_to_string(&file).unwrap();
+    let from = text.find("<VOUCHER ").unwrap();
+    let to = text.find("</VOUCHER>").unwrap() + "</VOUCHER>".len();
+    let one = &text[from..to];
+    let three = ["20260610", "20260601", "20260611"]
+        .map(|day| one.replace("20260504", day))
+        .concat();
+    std::fs::write(&file, text.replace(one, &three)).unwrap();
+    let s = match api
+        .import_tally_xml_file(ledgerly_api::XmlImport::default_transactions(), &file)
+        .unwrap()
+    {
+        Outcome::Value(s) => s,
+        Outcome::Unsupported(u) => panic!("{u:?}"),
+    };
+    assert_eq!((s.created, s.errors), (2, 1), "{s}");
+    assert!(s.exceptions[0].object.contains("2026-06-01"), "{s}");
+}
+
 #[test]
 fn an_auditor_cannot_import_and_nothing_is_written() {
     let (dir, path, api) = secured();
@@ -712,4 +749,79 @@ fn may_answers_what_the_guard_would_refuse() {
     api.sign_in("Meera", &pw("admin-pass")).unwrap();
     api.disable_security().unwrap();
     assert!(api.may(Facility::VoucherType(payment_type()), Action::Create));
+}
+
+// Two programs on one file, each with the administrator signed in. Derived: the first to save gets
+// the user number 2; the second worked it out on books without that user, so nothing of its change
+// may stay, least of all its password on the first one's user.
+#[test]
+fn a_user_made_in_another_program_keeps_their_own_password() {
+    let (_dir, path, mut one) = setup();
+    one.enable_security("Meera", &pw("admin-pass")).unwrap();
+    let mut two = Api::open(&path).unwrap();
+    two.sign_in("Meera", &pw("admin-pass")).unwrap();
+
+    let ravi = one
+        .create_user("Ravi", "Data Entry", &pw("ravi-pass"))
+        .unwrap();
+    assert_eq!(ravi, UserId(2));
+    assert!(
+        two.create_user("Kavya", "Auditor", &pw("kavya-pass"))
+            .is_err()
+    );
+    let mut fresh = Api::open(&path).unwrap();
+    assert!(fresh.sign_in("Ravi", &pw("kavya-pass")).is_err());
+    assert_eq!(fresh.sign_in("Ravi", &pw("ravi-pass")).unwrap().id, ravi);
+    // The second program has the newest users now, and its next try gets the next number.
+    let kavya = two
+        .create_user("Kavya", "Auditor", &pw("kavya-pass"))
+        .unwrap();
+    assert_eq!(kavya, UserId(3));
+    assert!(fresh.sign_in("Kavya", &pw("kavya-pass")).is_ok());
+}
+
+// Derived: a password change that is not saved changes no password: the log must hold every change
+// that was made (the module's rule), and a refused one was not.
+#[test]
+fn a_password_change_that_is_not_saved_leaves_the_old_password() {
+    let (_dir, path, mut one) = secured();
+    let mut two = Api::open(&path).unwrap();
+    two.sign_in("Ravi", &pw("ravi-pass")).unwrap();
+    value(one.execute(Command::PostVoucher(payment(1, date!(2026 - 05 - 01), 100))));
+    assert!(
+        two.change_own_password(&pw("ravi-pass"), &pw("new-pass"))
+            .is_err()
+    );
+    let mut fresh = Api::open(&path).unwrap();
+    assert!(fresh.sign_in("Ravi", &pw("new-pass")).is_err());
+    assert!(fresh.sign_in("Ravi", &pw("ravi-pass")).is_ok());
+}
+
+// Derived: "Only active users are allowed to log in to the company" (the ERP 9 security page): the
+// program that waits at the sign-in reads the users as they are now, not as it opened them.
+#[test]
+fn a_user_made_inactive_in_another_program_does_not_sign_in() {
+    let (_dir, path, mut one) = secured();
+    let mut waiting = Api::open(&path).unwrap();
+    one.alter_user(UserId(2), "Data Entry", false).unwrap();
+    let refused = waiting.sign_in("Ravi", &pw("ravi-pass")).unwrap_err();
+    assert!(refused.to_string().contains("inactive"), "{refused}");
+}
+
+// Derived: encrypting the file changes that file only. A backup taken before is the whole company
+// as it was, readable by anyone, and so are the raw replies an import left beside the file: both are
+// named. A backup taken afterwards is encrypted and is not.
+#[test]
+fn copies_left_unencrypted_are_named_when_the_company_is_encrypted() {
+    let (_dir, path, mut api) = setup();
+    assert_eq!(api.plain_copies().unwrap(), Vec::<PathBuf>::new());
+    let before = api.back_up_now().unwrap();
+    let replies = api.tally_capture_folder();
+    std::fs::create_dir(&replies).unwrap();
+    let _key = api.encrypt_company("vault-pass").unwrap();
+    let after = api.back_up_now().unwrap();
+    let copies = api.plain_copies().unwrap();
+    assert_eq!(copies.len(), 2, "{copies:?} beside {}", path.display());
+    assert!(copies.contains(&before) && copies.contains(&replies));
+    assert!(!copies.contains(&after));
 }

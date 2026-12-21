@@ -66,7 +66,7 @@ impl Api {
         id: VoucherId,
         setup: &PrintSetup,
     ) -> Result<Outcome<PrintedDocument>, ApiError> {
-        self.guard_signed_in()?;
+        self.guard_voucher_print(id)?;
         let books = match self.cached_books()? {
             Outcome::Value(books) => books,
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
@@ -92,6 +92,11 @@ impl Api {
         };
         let rendered = match voucher_layout(kind) {
             Layout::TaxDocument => {
+                if let Some(reason) =
+                    ledgerly_gst::registration_type::invoice_across_change(books, voucher)
+                {
+                    return Ok(Outcome::unsupported(what, reason));
+                }
                 let Some(gst) = voucher.gst.as_ref() else {
                     return Ok(Outcome::unsupported(
                         what.clone(),
@@ -463,11 +468,7 @@ fn tax_facts(
         }
         Outcome::Unsupported(_) => return Ok(Ok(TaxFacts::default())),
     };
-    let party = v
-        .party
-        .and_then(|id| books.masters.ledgers.get(&id))
-        .and_then(|l| l.party.as_ref())
-        .map(|p| p.registration);
+    let party = books.masters.party_of_document(v).map(|p| p.registration);
     let abroad = matches!(
         party,
         Some(RegistrationType::Overseas | RegistrationType::Sez)
@@ -662,6 +663,7 @@ impl Api {
                 on_payment,
                 country: destination(books, voucher),
             }),
+            mark_copies: edoc.irn.is_none(),
         };
         Ok(render_invoice_pages_extras(
             template,
@@ -676,7 +678,8 @@ impl Api {
 }
 
 /// The country an export goes to: the party's, or the code typed on the voucher. A party's form
-/// starts at India, which is no destination of an export; `None` when neither names another.
+/// starts at India, which is no destination of an export; `None` when neither names another. No
+/// dated change takes a party abroad or to another country, so the ledger's first details do.
 fn destination<'a>(books: &'a Books, v: &'a Voucher) -> Option<&'a str> {
     let party = v
         .party

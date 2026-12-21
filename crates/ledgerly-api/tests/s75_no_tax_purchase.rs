@@ -162,6 +162,7 @@ fn company_file() -> (tempfile::TempDir, Api) {
             price_level: None,
             uin: None,
             ecommerce_operator: None,
+            registration_changes: Vec::new(),
         });
         ledgers.push(l);
     }

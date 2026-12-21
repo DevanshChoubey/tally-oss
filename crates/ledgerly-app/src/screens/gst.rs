@@ -529,6 +529,8 @@ pub struct GstScreen {
     own_gstin: Option<Gstin>,
     /// The state of the registration, named in the subtitle.
     state: Option<StateCode>,
+    /// The company's GSTINs, when it has several (round s110): the screen shows one at a time.
+    registrations: Vec<Gstin>,
     tab: GstTab,
     gstr1: Feed<Vec<ExceptionItem>>,
     gstr3b: Feed<Vec<ExceptionItem>>,
@@ -594,6 +596,8 @@ pub struct GstScreen {
     answers_form: Option<answers::PaymentAnswersForm>,
     /// Esc on typed answers asks first.
     typed: crate::ui::leave::Typed,
+    /// The stored answers the form opened with.
+    answers_opened: ledgerly_api::Gstr3bPaymentAnswers,
     /// The AI tier the screen acts on, set each frame from the app context.
     ai_tier: Option<crate::AiTier>,
     /// The assistant's explanation of a record's value difference.
@@ -632,6 +636,7 @@ enum UiEvent {
     MarkFiled,
     PeriodPicker,
     ChoosePeriod(usize),
+    ChooseGstin(usize),
     ToggleVouchers,
     Explain(usize),
     ExplainDecide(bool),
@@ -648,6 +653,7 @@ impl GstScreen {
             period_label: period_label.into(),
             own_gstin,
             state: None,
+            registrations: Vec::new(),
             tab: GstTab::Reconciliation,
             gstr1: Feed::NotLoaded,
             gstr3b: Feed::NotLoaded,
@@ -685,6 +691,7 @@ impl GstScreen {
             answers: None,
             answers_form: None,
             typed: crate::ui::leave::Typed::default(),
+            answers_opened: ledgerly_api::Gstr3bPaymentAnswers::default(),
             ai_tier: None,
             explain: explain::Explain::default(),
         }
@@ -709,6 +716,65 @@ impl GstScreen {
     pub fn with_due(mut self, due: Date) -> Self {
         self.due = Some((self.period_label.clone(), due));
         self
+    }
+
+    /// The same screen offering each GSTIN of `company`, when it has several (round s110).
+    #[must_use]
+    pub fn with_registrations(mut self, company: &ledgerly_model::Company) -> Self {
+        if company.registrations.len() > 1 {
+            self.registrations = company
+                .registrations
+                .iter()
+                .map(|r| r.gstin.clone())
+                .collect();
+        }
+        self
+    }
+
+    /// The GSTIN whose returns are shown.
+    #[must_use]
+    pub fn own_gstin(&self) -> Option<&Gstin> {
+        self.own_gstin.as_ref()
+    }
+
+    /// Shows the returns of the registration at `at` of the list, for the month on show. The
+    /// screen starts again, so nothing of the other registration stays on it; while a change is
+    /// being saved for that one it does not move.
+    pub fn choose_registration(&mut self, at: usize) {
+        let (Some(gstin), Some((_, shown))) =
+            (self.registrations.get(at).cloned(), self.run_scope())
+        else {
+            return;
+        };
+        if self.own_gstin.as_ref() == Some(&gstin) {
+            return;
+        }
+        if self.has_pending_changes() {
+            self.notice = Some(self.tr.t("gst.gstin.busy"));
+            return;
+        }
+        // The filing frequency is each registration's own: the month asked for is the last of the
+        // period on show, and a quarterly filer's load widens it again.
+        let month = shown
+            .to()
+            .replace_day(1)
+            .ok()
+            .and_then(|from| Period::new(from, shown.to()).ok())
+            .unwrap_or(shown);
+        let mut next = GstScreen::new(
+            crate::shell::navigate::return_label(month),
+            Some(gstin.clone()),
+        );
+        next.state = gstin.state();
+        next.registrations = std::mem::take(&mut self.registrations);
+        next.tr = self.tr.clone();
+        next.year = self.year;
+        next.due = self.due.take();
+        next.ai_tier = self.ai_tier;
+        next.revision = self.revision.wrapping_add(1);
+        next.tab = self.tab;
+        next.request_load(gstin, month);
+        *self = next;
     }
 
     /// The tab on show.
@@ -1607,6 +1673,7 @@ impl GstScreen {
                 }
             }
             UiEvent::ChoosePeriod(month) => self.choose_period(month),
+            UiEvent::ChooseGstin(at) => self.choose_registration(at),
             UiEvent::ToggleVouchers => self.show_vouchers(!self.vouchers_shown()),
             UiEvent::Explain(row) => self.request_explain(row),
             UiEvent::ExplainDecide(accept) => self.explain.decide(accept),

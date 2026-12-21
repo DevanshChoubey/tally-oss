@@ -277,6 +277,104 @@ fn a_new_file_item_with_no_rate_here_and_no_flag_is_created_with_a_note() {
     );
 }
 
+// Round s110, derived: a rate applies until the next one's date. 5 per cent from 1 April followed by
+// an exemption from 1 July, which is not imported, would tax the item at 5 per cent in July, so
+// neither is taken and the import says so. The other way round, exempt from 1 April and 5 per cent
+// from 1 July, the 5 per cent is right on every date it covers.
+#[test]
+fn a_rate_does_not_run_on_past_a_later_one_that_is_not_imported() {
+    let exempt = |from: &str| {
+        format!(
+            "<GSTDETAILS.LIST><APPLICABLEFROM>{from}</APPLICABLEFROM>\
+             <TAXABILITY>Exempt</TAXABILITY>{NO}</GSTDETAILS.LIST>"
+        )
+    };
+    let (april, july) = ("20260401", "20260701");
+    for (details, kept) in [
+        ([gst_details(april, NO), exempt(july)].concat(), None),
+        (
+            [exempt(april), gst_details(july, NO)].concat(),
+            Some(date!(2026 - 07 - 01)),
+        ),
+    ] {
+        let (dir, mut api) = setup();
+        let body = [UNIT.to_owned(), file_item("Salt", &details)].concat();
+        let s = import_file(
+            &mut api,
+            dir.path(),
+            MasterBehaviour::IgnoreDuplicates,
+            &body,
+        );
+        assert_eq!((s.created, s.errors), (2, 0), "{s}");
+        let from: Vec<_> = item(&books(&api), "Salt")
+            .gst_history
+            .iter()
+            .map(|h| h.effective_from)
+            .collect();
+        assert_eq!(from, Vec::from_iter(kept));
+        let said = s
+            .warnings
+            .iter()
+            .any(|w| w.note.contains("rates up to 2026-07-01"));
+        assert_eq!(said, kept.is_none(), "{s}");
+    }
+}
+
+// Round s110, derived: an earlier version read the 5 per cent alone, which then ran on past the
+// exemption of 1 July. The same details again hold that rate and an entry that is not taken, so the
+// rate goes and that is said. Set right here first, with the exemption, the rates are the user's:
+// they stay, and are to be checked. A file with no GST details says nothing and changes nothing.
+#[test]
+fn a_rate_an_earlier_import_let_run_on_is_taken_away_and_one_set_here_is_not() {
+    let details = [
+        gst_details("20260401", NO),
+        format!(
+            "<GSTDETAILS.LIST><APPLICABLEFROM>20260701</APPLICABLEFROM>\
+             <TAXABILITY>Exempt</TAXABILITY>{NO}</GSTDETAILS.LIST>"
+        ),
+    ]
+    .concat();
+    for set_here in [false, true] {
+        let (dir, mut api) = setup();
+        let first = [
+            UNIT.to_owned(),
+            file_item("Salt", &gst_details("20260401", NO)),
+        ]
+        .concat();
+        let ignore = MasterBehaviour::IgnoreDuplicates;
+        import_file(&mut api, dir.path(), ignore, &first);
+        let mut salt = item(&books(&api), "Salt");
+        assert_eq!(salt.gst_history.len(), 1);
+        if set_here {
+            salt.gst_history.push(ledgerly_model::GstHistory {
+                effective_from: date!(2026 - 07 - 01),
+                taxability: ledgerly_model::Taxability::Exempt,
+                rate_percent: None,
+            });
+            match api.execute(Command::AlterStockItem(salt.clone())).unwrap() {
+                Outcome::Value(_) => {}
+                Outcome::Unsupported(u) => panic!("{u:?}"),
+            }
+        }
+        let modify = MasterBehaviour::ModifyWithNewData;
+        let silent = import_file(&mut api, dir.path(), modify, &file_item("Salt", ""));
+        assert_eq!((silent.altered, silent.errors), (0, 0), "{silent}");
+        assert_eq!(item(&books(&api), "Salt"), salt);
+
+        let s = import_file(&mut api, dir.path(), modify, &file_item("Salt", &details));
+        assert_eq!(s.errors, 0, "{s}");
+        let after = item(&books(&api), "Salt").gst_history;
+        let said = |part: &str| s.warnings.iter().any(|w| w.note.contains(part));
+        if set_here {
+            assert_eq!(after, salt.gst_history);
+            assert!(said("set here were kept"), "{s}");
+        } else {
+            assert_eq!(after, Vec::new());
+            assert!(said("from 2026-04-01 was taken away here"), "{s}");
+        }
+    }
+}
+
 #[test]
 fn modify_with_new_data_keeps_the_flag_set_here_when_the_file_leaves_it_out() {
     let (dir, mut api) = setup();
@@ -493,6 +591,35 @@ fn a_pull_again_keeps_the_flag_set_here_when_the_export_leaves_it_out() {
             .any(|w| w.contains("Cement") && w.contains("Applicable for Reverse Charge")),
         "{again:?}"
     );
+}
+
+// Round s110, derived: as with a file. The books were pulled when the export had the 5 per cent
+// alone; it has an exemption after it now, which is not imported, so the rate goes, with a warning,
+// and the same export once more changes nothing.
+#[test]
+fn a_pull_again_takes_away_a_rate_that_would_run_on() {
+    let (_dir, mut api) = live_setup();
+    let april = gst_details("20260401", NO);
+    let first = fake(live_item("Cement", "si-cem", &april));
+    committed(api.import_tally_with(&first, "Test Traders", &CancelToken::new()));
+    assert_eq!(item(&books(&api), "Cement").gst_history.len(), 1);
+    let exempt = format!(
+        "{april}<GSTDETAILS.LIST><APPLICABLEFROM>20260701</APPLICABLEFROM>\
+         <TAXABILITY>Exempt</TAXABILITY>{NO}</GSTDETAILS.LIST>"
+    );
+    let second = fake(live_item("Cement", "si-cem", &exempt));
+    let again = committed(api.repull_tally_with(&second, "Test Traders", &CancelToken::new()));
+    assert_eq!(item(&books(&api), "Cement").gst_history, Vec::new());
+    assert!(
+        again
+            .warnings
+            .iter()
+            .any(|w| w.contains("Cement") && w.contains("was taken away here")),
+        "{:?}",
+        again.warnings
+    );
+    let third = committed(api.repull_tally_with(&second, "Test Traders", &CancelToken::new()));
+    assert_eq!(third.events, 0, "{third:?}");
 }
 
 #[test]

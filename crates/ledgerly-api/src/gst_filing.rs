@@ -2,8 +2,13 @@
 //!
 //! Kept in the company file as a `SettingChanged` event under [`GST_FILING_KEY`]; the last such
 //! event in sequence order is the frequency in force. `None` means none was ever chosen.
+//!
+//! A company with several GSTINs chooses it for each (round s110): each registration is a distinct
+//! person (CGST Act s.25(4)) and files its own returns. It is kept under the key with the GSTIN
+//! after it, and the company's own choice is not taken for any of them.
 
-use ledgerly_core::Outcome;
+use ledgerly_core::{Gstin, Outcome};
+use ledgerly_model::Company;
 use ledgerly_store::Event;
 
 use crate::error::ApiError;
@@ -51,6 +56,15 @@ impl GstFiling {
     }
 }
 
+/// The setting key of the frequency of `gstin`.
+fn filing_key(company: &Company, gstin: &Gstin) -> String {
+    if company.registrations.len() < 2 {
+        GST_FILING_KEY.to_owned()
+    } else {
+        format!("{GST_FILING_KEY}.{gstin}")
+    }
+}
+
 impl Api {
     /// The filing frequency stored in the company file, or `None` when none was chosen.
     ///
@@ -58,9 +72,25 @@ impl Api {
     /// - [`ApiError::Store`] when the log cannot be read.
     /// - [`ApiError::UnknownGstFiling`] when the stored word is not one this build knows.
     pub fn gst_filing(&self) -> Result<Option<GstFiling>, ApiError> {
+        self.filing_under(GST_FILING_KEY)
+    }
+
+    /// The filing frequency of the registration `gstin`: the company's own when it holds one
+    /// GSTIN, and the one chosen for `gstin` when it holds several.
+    ///
+    /// # Errors
+    /// As [`Api::gst_filing`], and [`ApiError::Stale`] after a saved change whose reload failed.
+    pub fn gst_filing_of(&self, gstin: &Gstin) -> Result<Option<GstFiling>, ApiError> {
+        match self.cached_books()? {
+            Outcome::Value(books) => self.filing_under(&filing_key(&books.company, gstin)),
+            Outcome::Unsupported(_) => self.gst_filing(),
+        }
+    }
+
+    fn filing_under(&self, wanted: &str) -> Result<Option<GstFiling>, ApiError> {
         let records = self.journal()?;
         let last = records.iter().rev().find_map(|record| match &record.event {
-            Event::SettingChanged { key, after, .. } if key == GST_FILING_KEY => Some(after),
+            Event::SettingChanged { key, after, .. } if key == wanted => Some(after),
             Event::SettingChanged { .. }
             | Event::MasterCreated(_)
             | Event::MasterAltered { .. }
@@ -101,12 +131,37 @@ impl Api {
     /// - [`ApiError::Store`] when the log cannot be read or the change cannot be committed.
     /// - [`ApiError::UnknownGstFiling`] when the stored word is not one this build knows.
     pub fn set_gst_filing(&mut self, filing: GstFiling) -> Result<Outcome<()>, ApiError> {
-        let before = self.gst_filing()?;
+        self.set_filing_under(GST_FILING_KEY.to_owned(), filing)
+    }
+
+    /// Stores `filing` for the registration `gstin`, where [`Api::gst_filing_of`] reads it.
+    ///
+    /// # Errors
+    /// As [`Api::set_gst_filing`], and [`ApiError::Stale`] after a saved change whose reload
+    /// failed.
+    pub fn set_gst_filing_of(
+        &mut self,
+        gstin: &Gstin,
+        filing: GstFiling,
+    ) -> Result<Outcome<()>, ApiError> {
+        let key = match self.cached_books()? {
+            Outcome::Value(books) => filing_key(&books.company, gstin),
+            Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
+        };
+        self.set_filing_under(key, filing)
+    }
+
+    fn set_filing_under(
+        &mut self,
+        key: String,
+        filing: GstFiling,
+    ) -> Result<Outcome<()>, ApiError> {
+        let before = self.filing_under(&key)?;
         if before == Some(filing) {
             return Ok(Outcome::Value(()));
         }
         let event = Event::SettingChanged {
-            key: GST_FILING_KEY.to_owned(),
+            key,
             before: before.map_or("", GstFiling::stored).to_owned(),
             after: filing.stored().to_owned(),
         };

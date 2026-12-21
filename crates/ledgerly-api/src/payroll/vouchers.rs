@@ -28,8 +28,8 @@ use ledgerly_model::{BaseVoucherKind, Books, LedgerLine, Voucher, VoucherMode, V
 use ledgerly_payroll::compute::is_calendar_month;
 use ledgerly_payroll::esi::{contribution_period_start, was_covered};
 use ledgerly_payroll::masters::{
-    AttendanceTypeId, Employee, EmployeeGroup, EmployeeGroupId, EmployeeId, PayHead, PayHeadType,
-    StatutoryType,
+    AttendanceTypeId, Calculation, Employee, EmployeeGroup, EmployeeGroupId, EmployeeId, PayHead,
+    PayHeadType, StatutoryType,
 };
 use ledgerly_payroll::pf::establishment_total;
 use ledgerly_payroll::statutory::{StatutoryContext, TaxToDate, employer_nps};
@@ -568,6 +568,10 @@ impl Api {
     /// [`ApiError::Stale`] and the other [`Api::books`] errors; [`ApiError::BadSetting`] for a
     /// record this build cannot read.
     pub fn payroll_vouchers(&self) -> Result<Outcome<Vec<PostedPayroll>>, ApiError> {
+        self.guard_report(
+            crate::security::ReportFacility::Payroll,
+            crate::security::Action::Display,
+        )?;
         let books = match self.books()? {
             Outcome::Value(b) => b,
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
@@ -600,17 +604,11 @@ impl Api {
             Outcome::Value(r) => r,
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
         };
-        if !books.masters.ledgers.contains_key(&fill.ledger) {
-            return Ok(Outcome::unsupported(
-                what,
-                format!("there is no ledger with id {}", fill.ledger.0),
-            ));
+        if let Some(reason) = ledger_refusal(&books, fill.ledger) {
+            return Ok(Outcome::unsupported(what, reason));
         }
-        if !is_calendar_month(fill.from, fill.to) {
-            return Ok(Outcome::unsupported(
-                what,
-                "Ledgerly processes payroll one calendar month at a time",
-            ));
+        if let Some(reason) = period_refusal(fill) {
+            return Ok(Outcome::unsupported(what, reason));
         }
         let Some(type_id) = books
             .masters
@@ -627,32 +625,26 @@ impl Api {
         // A voucher drafted again for its own id (an alteration, round s33) leaves itself out: its
         // employees are not "already processed", and its tax is not tax deducted before it.
         let posted = posted_before(&books, fill.id)?;
-        if fill.process == Process::PfContribution {
-            if fill.group.is_some() {
-                return Ok(Outcome::unsupported(
-                    what,
-                    "EDLI and admin charges are worked for the whole establishment; process the PF contribution for every employee at once",
-                ));
-            }
-            if posted
-                .iter()
-                .any(|p| p.record.process == Process::PfContribution && p.record.from == fill.from)
-            {
-                return Ok(Outcome::unsupported(
-                    what,
-                    "the PF contribution for this month is already posted; alter or cancel that voucher instead",
-                ));
-            }
+        if fill.process == Process::PfContribution
+            && let Some(reason) = pf_refusal(fill, &posted)
+        {
+            return Ok(Outcome::unsupported(what, reason));
         }
         let worked = match work_employees(self, &m, &posted, fill, pf_rate)? {
             Outcome::Value(w) => w,
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
         };
         let (workings, without) = worked;
+        if let Some(reason) = unused_value(&books, &m, &workings, fill) {
+            return Ok(Outcome::unsupported(what, reason));
+        }
         let lines = match journal_lines(&m, &workings, fill)? {
             Outcome::Value(l) => l,
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
         };
+        if let Some(reason) = over_recovered(&books, &m, &lines, fill)? {
+            return Ok(Outcome::unsupported(what, reason));
+        }
         let record = PayrollRecord {
             process: fill.process,
             from: fill.from,
@@ -669,6 +661,71 @@ impl Api {
             without_salary_details: without,
         }))
     }
+
+    /// The ledgers a payroll voucher can credit, by name: those [`Api::payroll_draft`] takes for
+    /// [`PayrollFill::ledger`].
+    ///
+    /// # Errors
+    /// As [`Api::books`].
+    pub fn payroll_ledgers(&self) -> Result<Outcome<Vec<(LedgerId, String)>>, ApiError> {
+        let books = match self.books()? {
+            Outcome::Value(b) => b,
+            Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
+        };
+        let mut out: Vec<(LedgerId, String)> = books
+            .masters
+            .ledgers
+            .values()
+            .filter(|l| suits_payroll(&books, l.group))
+            .map(|l| (l.id, l.name.clone()))
+            .collect();
+        out.sort_by_key(|(id, name)| (name.to_lowercase(), *id));
+        Ok(Outcome::Value(out))
+    }
+
+    /// The amounts a payroll voucher of `process` for the month and the group takes as typed
+    /// ([`PayrollFill::user_values`]): each employee, by name, with each pay head As User Defined
+    /// Value of their salary details, in its order. An employee the process already paid for the
+    /// month is left out.
+    ///
+    /// # Errors
+    /// As [`Api::payroll_vouchers`] and [`Api::payroll_masters`].
+    pub fn payroll_typed_heads(
+        &self,
+        process: Process,
+        (from, to): (Date, Date),
+        group: Option<EmployeeGroupId>,
+    ) -> Result<Outcome<Vec<(EmployeeId, LedgerId)>>, ApiError> {
+        let posted = match self.payroll_vouchers()? {
+            Outcome::Value(p) => p,
+            Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
+        };
+        let m = self.payroll_masters()?;
+        let mut out = Vec::new();
+        for e in to_process(&m, group, (from, to)) {
+            let paid = posted.iter().any(|p| {
+                p.record.process == process
+                    && p.record.from == from
+                    && p.record.workings.iter().any(|w| w.employee == e.id)
+            });
+            // Details the month cannot be worked on are the draft's to refuse, in its words.
+            let Outcome::Value(Some(details)) = month_checks::details_for(&m, e, (from, to)) else {
+                continue;
+            };
+            if paid {
+                continue;
+            }
+            for line in &details.lines {
+                if m.pay_heads.get(&line.pay_head).is_some_and(|h| {
+                    h.calculation == Calculation::UserDefined && process.includes(h)
+                }) {
+                    out.push((e.id, line.pay_head));
+                }
+            }
+        }
+        Ok(Outcome::Value(out))
+    }
+
     /// The company features a payroll draft of `process` needs: `Value(statutory on)`, or the
     /// refusal of `what`.
     fn draft_features(&self, what: &str, process: Process) -> Result<Outcome<bool>, ApiError> {
@@ -702,6 +759,47 @@ fn draft_pf_rate(m: &PayrollMasters, statutory_on: bool) -> Outcome<Option<ledge
     }
 }
 
+/// Why the payroll ledger cannot be credited.
+fn ledger_refusal(books: &Books, id: LedgerId) -> Option<String> {
+    let Some(ledger) = books.masters.ledgers.get(&id) else {
+        return Some(format!("there is no ledger with id {}", id.0));
+    };
+    (!suits_payroll(books, ledger.group)).then(|| {
+        format!(
+            "{} is not a ledger to credit a payroll voucher to; choose a payable ledger under Current Liabilities, or a bank or cash ledger",
+            ledger.name
+        )
+    })
+}
+
+/// Why the period and the voucher date cannot be processed.
+fn period_refusal(fill: &PayrollFill) -> Option<String> {
+    if !is_calendar_month(fill.from, fill.to) {
+        return Some("Ledgerly processes payroll one calendar month at a time".to_owned());
+    }
+    (fill.date < fill.from).then(|| {
+        format!(
+            "the voucher date ({}) is before the month it is for begins ({}); date it in that month or after",
+            fill.date, fill.from
+        )
+    })
+}
+
+/// Why a PF contribution cannot be processed: EDLI and admin charges are the establishment's.
+fn pf_refusal(fill: &PayrollFill, posted: &[PostedPayroll]) -> Option<&'static str> {
+    if fill.group.is_some() {
+        return Some(
+            "EDLI and admin charges are worked for the whole establishment; process the PF contribution for every employee at once",
+        );
+    }
+    posted
+        .iter()
+        .any(|p| p.record.process == Process::PfContribution && p.record.from == fill.from)
+        .then_some(
+            "the PF contribution for this month is already posted; alter or cancel that voucher instead",
+        )
+}
+
 /// The posted payroll vouchers other than `id`.
 fn posted_before(books: &Books, id: VoucherId) -> Result<Vec<PostedPayroll>, ApiError> {
     Ok(posted_payroll(books)?
@@ -729,7 +827,211 @@ pub(crate) fn posted_payroll(books: &Books) -> Result<Vec<PostedPayroll>, ApiErr
     Ok(out)
 }
 
+/// Why a drafted payroll voucher is not posted: another voucher, posted since it was worked out
+/// or before, already pays one of its employees for the same process and month.
+pub(crate) fn repeated_refusal(
+    books: &Books,
+    v: &Voucher,
+) -> Result<Option<ledgerly_core::Unsupported>, ApiError> {
+    let Some(record) = stored_payroll(v)? else {
+        return Ok(None);
+    };
+    let other = posted_before(books, v.id)?.into_iter().find(|p| {
+        p.record.process == record.process
+            && p.record.from == record.from
+            && p.record
+                .workings
+                .iter()
+                .any(|w| record.workings.iter().any(|x| x.employee == w.employee))
+    });
+    Ok(other.map(|p| ledgerly_core::Unsupported {
+        what: "Payroll voucher".to_owned(),
+        reason: format!(
+            "{} for {} {} is already processed for one of its employees in voucher {}",
+            record.process.label(),
+            record.from.month(),
+            record.from.year(),
+            p.number.as_deref().unwrap_or("(unnumbered)")
+        ),
+    }))
+}
+
+/// Why the loans and advances recovered are more than the books show to be owed, on the voucher
+/// date or once every voucher posted is counted; `None` when none is.
+///
+/// Only a pay head whose ledger is an asset is looked at (the help puts a salary advance under
+/// "Loans & Advances (Asset)"): what is recovered for a lender outside is owed to them, not by
+/// the employee. The ledger is one for every employee, so the whole recovery is set against the
+/// whole balance; what each employee owes is not in the books.
+fn over_recovered(
+    books: &Books,
+    m: &PayrollMasters,
+    lines: &[LedgerLine],
+    fill: &PayrollFill,
+) -> Result<Option<String>, ApiError> {
+    let error =
+        |e: ledgerly_core::MoneyError| ApiError::from(ledgerly_payroll::PayrollError::from(e));
+    for line in lines {
+        if m.pay_heads.get(&line.ledger).map(|h| h.kind) != Some(PayHeadType::LoansAndAdvances) {
+            continue;
+        }
+        let Some(ledger) = books
+            .masters
+            .ledgers
+            .get(&line.ledger)
+            .filter(|l| is_asset(books, l.group))
+        else {
+            continue;
+        };
+        let opening = ledger.opening.to_signed().map_err(error)?;
+        let (mut on_date, mut in_all) = (opening, opening);
+        // What the books hold, by the engine's rule: a memorandum, a reversing journal and an
+        // optional or cancelled voucher give no advance.
+        let held = ledgerly_engine::scenario::effective_postings(
+            books,
+            &ledgerly_model::Scenario::Actual,
+            Date::MAX,
+        )?;
+        let held = match held {
+            Outcome::Value(held) => held,
+            Outcome::Unsupported(u) => return Ok(Some(format!("{}: {}", u.what, u.reason))),
+        };
+        for p in held
+            .into_iter()
+            .filter(|p| p.ledger == line.ledger && p.voucher != fill.id)
+        {
+            let amount = p.amount.to_signed().map_err(error)?;
+            in_all = in_all.checked_add(amount).map_err(error)?;
+            if p.date <= fill.date {
+                on_date = on_date.checked_add(amount).map_err(error)?;
+            }
+        }
+        let owed = on_date.min(in_all).max(Paise::ZERO);
+        if line.amount.amount > owed {
+            return Ok(Some(format!(
+                "{} recovers {}, and only {} is owed on it; enter the advance, or recover no more than that",
+                ledger.name,
+                line.amount.amount.to_rupees(),
+                owed.to_rupees()
+            )));
+        }
+    }
+    Ok(None)
+}
+
+/// Whether the account group, or the primary group above it, is an asset.
+fn is_asset(books: &Books, group: Option<ledgerly_core::GroupId>) -> bool {
+    nature_of(books, group) == Some(ledgerly_model::Nature::Asset)
+}
+
+/// Whether a payroll voucher can credit a ledger: the help's "Payroll/Bank/Cash Ledger"
+/// (<https://help.tallysolutions.com/salary-process-tally/> and
+/// <https://help.tallysolutions.com/salary-payment-tally/>, read 2026-12-21) is a payable ledger,
+/// which it puts under Current Liabilities
+/// (<https://help.tallysolutions.com/payroll-create-payable-ledgers-tally/>, read 2026-12-21), or
+/// a bank or cash ledger. Any liability is taken for a payable ledger.
+fn suits_payroll(books: &Books, group: Option<ledgerly_core::GroupId>) -> bool {
+    use ledgerly_model::ReservedGroup;
+    let mut at = group;
+    for _ in 0..=books.masters.groups.len() {
+        let Some(g) = at.and_then(|id| books.masters.groups.get(&id)) else {
+            break;
+        };
+        if matches!(
+            g.reserved,
+            Some(ReservedGroup::BankAccounts | ReservedGroup::CashInHand)
+        ) {
+            return true;
+        }
+        at = g.parent;
+    }
+    nature_of(books, group) == Some(ledgerly_model::Nature::Liability)
+}
+
+/// The nature of the account group, from the primary group above it.
+fn nature_of(
+    books: &Books,
+    group: Option<ledgerly_core::GroupId>,
+) -> Option<ledgerly_model::Nature> {
+    let mut at = group;
+    // A parent loop cannot hold more groups than there are, so the walk always ends.
+    for _ in 0..=books.masters.groups.len() {
+        let g = at.and_then(|id| books.masters.groups.get(&id))?;
+        if g.nature.is_some() {
+            return g.nature;
+        }
+        at = g.parent;
+    }
+    None
+}
+
+/// Why a value typed for the voucher would not be used, naming the employee and the pay head;
+/// `None` when every one is.
+fn unused_value(
+    books: &Books,
+    m: &PayrollMasters,
+    workings: &[PayWorking],
+    fill: &PayrollFill,
+) -> Option<String> {
+    for (employee, values) in &fill.user_values {
+        let Some(e) = m.employees.get(employee) else {
+            return Some(format!(
+                "a value is typed for employee {}, who does not exist",
+                employee.0
+            ));
+        };
+        let Some(w) = workings.iter().find(|w| w.employee == *employee) else {
+            return Some(format!(
+                "a value is typed for {}, whom this voucher does not pay",
+                e.name
+            ));
+        };
+        for (head, amount) in values {
+            let name = books
+                .masters
+                .ledgers
+                .get(head)
+                .map_or_else(|| format!("ledger {}", head.0), |l| l.name.clone());
+            if m.pay_heads.get(head).map(|h| &h.calculation) != Some(&Calculation::UserDefined) {
+                return Some(format!(
+                    "a value is typed for {name}, which is not a pay head As User Defined Value"
+                ));
+            }
+            if !w.lines.iter().any(|l| l.pay_head == *head && l.included) {
+                return Some(format!(
+                    "a value is typed for {name}, which {} does not have in this {} voucher",
+                    e.name,
+                    fill.process.label()
+                ));
+            }
+            if amount.get() < 0 {
+                return Some(format!(
+                    "the value typed for {name} of {} is negative",
+                    e.name
+                ));
+            }
+        }
+    }
+    None
+}
+
 type Worked = (Vec<PayWorking>, Vec<EmployeeId>);
+
+/// The employees of the group employed in the month, by name.
+fn to_process(
+    m: &PayrollMasters,
+    group: Option<EmployeeGroupId>,
+    (from, to): (Date, Date),
+) -> Vec<&Employee> {
+    let mut employees: Vec<&Employee> = m
+        .employees
+        .values()
+        .filter(|e| in_group(e, &m.groups, group))
+        .filter(|e| employed_between(e, from, to))
+        .collect();
+    employees.sort_by(|a, b| a.name.cmp(&b.name).then(a.id.cmp(&b.id)));
+    employees
+}
 
 fn work_employees(
     api: &Api,
@@ -739,13 +1041,7 @@ fn work_employees(
     pf_rate: Option<ledgerly_core::Rate>,
 ) -> Result<Outcome<Worked>, ApiError> {
     let attendance = api.attendance_between(fill.from, fill.to)?;
-    let mut employees: Vec<&Employee> = m
-        .employees
-        .values()
-        .filter(|e| in_group(e, &m.groups, fill.group))
-        .filter(|e| employed_between(e, fill.from, fill.to))
-        .collect();
-    employees.sort_by(|a, b| a.name.cmp(&b.name).then(a.id.cmp(&b.id)));
+    let employees = to_process(m, fill.group, (fill.from, fill.to));
     let none_attendance = BTreeMap::new();
     let none_values = BTreeMap::new();
     let mut workings = Vec::new();
@@ -775,7 +1071,8 @@ fn work_employees(
             ));
         }
         let entered = attendance.get(&e.id).unwrap_or(&none_attendance);
-        if let Outcome::Unsupported(u) = month_checks::attendance(m, e, details, fill.from, entered)
+        if let Outcome::Unsupported(u) =
+            month_checks::attendance(m, e, details, (fill.from, fill.to), entered)
         {
             return Ok(Outcome::Unsupported(u));
         }

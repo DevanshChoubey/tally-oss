@@ -128,6 +128,20 @@ impl ImportedTally {
         let notes = settle_state_heads(&mut self.events, &pending, company_state);
         self.warnings.extend(notes);
     }
+
+    /// Records on the vouchers of a first import which of the company's GSTINs their source gives
+    /// ([`crate::own_gstin`]). Call it once, before the events are committed; a pull again
+    /// records its own.
+    pub fn record_own_gstins(&mut self, company: &ledgerly_model::Company) {
+        let mut own = crate::own_gstin::OwnGstins::default();
+        for event in &mut self.events {
+            if let Event::VoucherPosted(v) = event {
+                let place = format!("the voucher dated {}", v.date);
+                own.record(company, v, None, || place.clone());
+            }
+        }
+        self.warnings.extend(own.warnings());
+    }
 }
 
 /// Settles the `SGST/UTGST` ledgers `pending` among the created ledgers of `events`: the one
@@ -585,7 +599,13 @@ fn map_again(
         &mapped.state_pending,
         Some(base.company.state),
     );
-    let rebased = match rebase(mapped.events, &mapped.reverse_charge_unsaid, base, lock) {
+    let rebased = match rebase(
+        mapped.events,
+        &mapped.reverse_charge_unsaid,
+        &mapped.gst_unread,
+        base,
+        lock,
+    ) {
         Ok(rebased) => rebased,
         Err(refusal) => return Ok(Outcome::Unsupported(refusal)),
     };

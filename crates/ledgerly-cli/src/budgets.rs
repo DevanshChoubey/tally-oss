@@ -13,9 +13,12 @@ use ledgerly_api::{
     ExportFormat, ReportKind, default_report_params,
 };
 use ledgerly_core::{
-    Decimal, Outcome, Paise, Period, RoundingRule, SignedAmount, round_rupees_to_paise,
+    CostCentreId, Decimal, GroupId, Outcome, Paise, Period, RoundingRule, SignedAmount,
+    round_rupees_to_paise,
 };
 
+use crate::cost_centres::centre_named;
+use crate::statements::{ledger_named, one_named};
 use crate::{EXIT_COULD_NOT_RUN, open_company, open_company_for_changes, parse_date};
 
 /// What to do with budgets.
@@ -102,6 +105,10 @@ pub(crate) struct SetArgs {
     /// The cost centre budgeted, by name.
     #[arg(long, conflicts_with_all = ["group", "ledger"])]
     cost_centre: Option<String>,
+    /// The cost category of `--cost-centre`, by name. Needed when centres of that name are in more
+    /// than one category (a centre's name is unique only within its category).
+    #[arg(long, requires = "cost_centre")]
+    category: Option<String>,
     /// The Type of Budget of a group or ledger.
     #[arg(long = "type")]
     basis: Option<BasisArg>,
@@ -180,6 +187,26 @@ fn finish(out: Outcome<()>) -> ExitCode {
     }
 }
 
+/// A cost centre's name, with its category when another category has a centre of that name.
+fn centre_text(books: &Books, id: CostCentreId) -> String {
+    let centres = &books.masters.cost_centres;
+    let Some(centre) = centres.get(&id) else {
+        return format!("cost centre {}", id.0);
+    };
+    let shared = centres
+        .values()
+        .any(|c| c.id != id && c.name.eq_ignore_ascii_case(&centre.name));
+    match books.masters.cost_categories.get(&centre.category) {
+        Some(category) if shared => format!("{} ({})", centre.name, category.name),
+        Some(_) | None => centre.name.clone(),
+    }
+}
+
+fn group_named(books: &Books, name: &str) -> anyhow::Result<GroupId> {
+    let groups = books.masters.groups.values();
+    one_named("group", name, groups.map(|g| (g.id, g.name.as_str())))
+}
+
 /// The line `budget set` asks for.
 fn line_of(books: &Books, a: &SetArgs) -> anyhow::Result<BudgetLine> {
     let amount = parse_rupees(&a.amount)?;
@@ -192,39 +219,20 @@ fn line_of(books: &Books, a: &SetArgs) -> anyhow::Result<BudgetLine> {
         Some(BasisArg::NettTransactions) => Ok(BudgetBasis::NettTransactions),
         None => Err(anyhow!("a group or ledger budget needs --type")),
     };
-    let named = |what: &str, name: &str| anyhow!("there is no {what} named {name}");
     let target = if let Some(name) = &a.group {
-        let group = books
-            .masters
-            .groups
-            .values()
-            .find(|g| g.name.eq_ignore_ascii_case(name))
-            .map(|g| g.id)
-            .ok_or_else(|| named("group", name))?;
+        let group = group_named(books, name)?;
         BudgetTarget::Group {
             group,
             basis: basis()?,
         }
     } else if let Some(name) = &a.ledger {
-        let ledger = books
-            .masters
-            .ledgers
-            .values()
-            .find(|l| l.name.eq_ignore_ascii_case(name))
-            .map(|l| l.id)
-            .ok_or_else(|| named("ledger", name))?;
+        let ledger = ledger_named(books, name)?;
         BudgetTarget::Ledger {
             ledger,
             basis: basis()?,
         }
     } else if let Some(name) = &a.cost_centre {
-        let centre = books
-            .masters
-            .cost_centres
-            .values()
-            .find(|c| c.name.eq_ignore_ascii_case(name))
-            .map(|c| c.id)
-            .ok_or_else(|| named("cost centre", name))?;
+        let centre = centre_named(books, name, a.category.as_deref())?;
         let figure = match a.figure {
             Some(FigureArg::Expenses) => CentreFigure::Expenses,
             Some(FigureArg::Income) => CentreFigure::Income,
@@ -267,15 +275,9 @@ fn print_budget(books: &Books, b: &Budget) {
                     .map_or_else(|| format!("ledger {}", ledger.0), |l| l.name.clone()),
                 basis.label(),
             ),
-            BudgetTarget::CostCentre { centre, figure } => (
-                "cost centre",
-                books
-                    .masters
-                    .cost_centres
-                    .get(&centre)
-                    .map_or_else(|| format!("cost centre {}", centre.0), |c| c.name.clone()),
-                figure.label(),
-            ),
+            BudgetTarget::CostCentre { centre, figure } => {
+                ("cost centre", centre_text(books, centre), figure.label())
+            }
         };
         println!(
             "\t{what}\t{master}\t{how}\t{}\t{:?}",
@@ -336,13 +338,8 @@ pub(crate) fn run_variance(args: &VarianceArgs) -> anyhow::Result<ExitCode> {
     let api = open_company(&args.file)?;
     let books = books_of(&api)?;
     let kind = if let Some(name) = &args.group {
-        let group = books
-            .masters
-            .groups
-            .values()
-            .find(|g| g.name.eq_ignore_ascii_case(name.trim()))
-            .ok_or_else(|| anyhow!("there is no group named {name}"))?;
-        AnalysisKind::GroupSummaryBudget(group.id, args.budget.clone())
+        let group = group_named(&books, name.trim())?;
+        AnalysisKind::GroupSummaryBudget(group, args.budget.clone())
     } else if args.trial_balance {
         AnalysisKind::TrialBalanceBudget(args.budget.clone())
     } else {

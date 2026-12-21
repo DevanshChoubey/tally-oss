@@ -17,7 +17,10 @@
 //!   not applied to bills, whose rates the FAQ says differ;
 //! - the opening balance is what the bills make: saving the bills sets the ledger's opening
 //!   balance to their total, so the two never disagree, and altering the ledger's opening balance
-//!   or turning off its bill-wise tracking while it has opening bills is refused.
+//!   or turning off its bill-wise tracking while it has opening bills is refused;
+//! - a bill that vouchers settle keeps its name, side and enough of its amount (round s110):
+//!   without it their references point at nothing and no report of the party's bills can be drawn,
+//!   so the change is refused, naming the voucher.
 
 use std::collections::BTreeSet;
 
@@ -41,13 +44,18 @@ fn invalid(field: impl Into<String>, reason: impl Into<String>) -> EngineError {
 /// # Errors
 /// [`EngineError::NotFound`] for an unknown ledger or currency; [`EngineError::Invalid`] for a
 /// ledger that is not bill-wise, a bill with no name, a name given twice, a date on or after the
-/// day the books begin, an amount of zero, or a foreign amount whose value is not the bill's
-/// amount; [`EngineError::Money`] on overflow.
+/// day the books begin, a due date before the bill's, an amount of zero, or a foreign amount whose value is not the bill's
+/// amount, or bills that no longer hold what vouchers settle on them; [`EngineError::Money`] on
+/// overflow.
 pub fn set_opening_bills(
     ledger: LedgerId,
-    bills: Vec<OpeningBill>,
+    mut bills: Vec<OpeningBill>,
     books: &Books,
 ) -> Result<Outcome<Vec<Event>>, EngineError> {
+    for bill in &mut bills {
+        // A voucher names the bill without the spaces typed round it.
+        bill.name = bill.name.trim().to_owned();
+    }
     let master = books
         .masters
         .ledgers
@@ -57,6 +65,7 @@ pub fn set_opening_bills(
         })?;
     let before = books.masters.opening_bills.get(&ledger);
     if bills.is_empty() {
+        check_settled(master, None, Paise::ZERO, books)?;
         return Ok(Outcome::Value(
             before
                 .map(|b| Event::MasterDeleted(MasterSnapshot::OpeningBills(b.clone())))
@@ -76,6 +85,7 @@ pub fn set_opening_bills(
         Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
     };
     let after = OpeningBills { ledger, bills };
+    check_settled(master, Some(&after), total, books)?;
     let mut events = Vec::new();
     let opening = SignedAmount::from_signed(total)?;
     if master.opening.to_signed()? != total {
@@ -95,6 +105,45 @@ pub fn set_opening_bills(
         }),
     }
     Ok(Outcome::Value(events))
+}
+
+/// Checks that every reference vouchers make to `master`'s bills still holds with `after` as its
+/// opening bills and `total` as its opening balance. A party whose references are at fault already
+/// is not held to it: entering its opening bills, a few at a time, is how they are put right.
+fn check_settled(
+    master: &Ledger,
+    after: Option<&OpeningBills>,
+    total: Paise,
+    books: &Books,
+) -> Result<(), EngineError> {
+    if books.masters.opening_bills.get(&master.id) == after {
+        return Ok(());
+    }
+    let mut changed = books.clone();
+    match after {
+        Some(bills) => changed
+            .masters
+            .opening_bills
+            .insert(master.id, bills.clone()),
+        None => changed.masters.opening_bills.remove(&master.id),
+    };
+    if let Some(l) = changed.masters.ledgers.get_mut(&master.id) {
+        l.opening = SignedAmount::from_signed(total)?;
+    }
+    let before = crate::bills::bill_problems(books);
+    let broken = crate::bills::bill_problems(&changed)
+        .into_iter()
+        .find(|p| !before.iter().any(|b| b.ledger == p.ledger));
+    match broken {
+        None => Ok(()),
+        Some(p) => Err(invalid(
+            format!("opening bills of '{}'", master.name),
+            format!(
+                "{} settles a bill these would no longer hold ({}); change that voucher first",
+                p.object, p.reason
+            ),
+        )),
+    }
 }
 
 /// Checks each bill and gives their total, Dr positive.
@@ -126,6 +175,16 @@ fn check_bills(
                 format!(
                     "an opening bill is dated before the books begin on {}",
                     day_text(begin)
+                ),
+            ));
+        }
+        if let Some(due) = b.due_date.filter(|due| *due < b.date) {
+            return Err(invalid(
+                field,
+                format!(
+                    "the due date {} is before the bill's date {}",
+                    day_text(due),
+                    day_text(b.date)
                 ),
             ));
         }

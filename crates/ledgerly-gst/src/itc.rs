@@ -72,7 +72,7 @@ use std::collections::BTreeSet;
 use ledgerly_core::{GroupId, Hsn, LedgerId, Outcome, StockGroupId};
 use ledgerly_model::{
     BaseVoucherKind, Company, Group, ItcMarkReason, Ledger, LedgerLine, Masters, RegistrationType,
-    StockGroup, StockItem, Taxability, Voucher, VoucherStatus,
+    StockGroup, StockItem, Taxability, Voucher, VoucherStatus, registrations_for,
 };
 
 use crate::GstError;
@@ -262,7 +262,7 @@ pub fn itc_eligibility(
         Some(class) => class.taxability,
         None => supported!(items_taxability(v, ledger, masters)?),
     };
-    if supported!(composition_on(company, v.date)) {
+    if supported!(composition_on(company, v)) {
         return ineligible(
             IneligibleCause::CompositionRecipient,
             "the company pays tax under composition, and a composition taxpayer is not entitled to any credit of input tax (CGST Act s.10(4))",
@@ -299,7 +299,7 @@ fn items_taxability(
     ledger: &Ledger,
     masters: &Masters,
 ) -> Result<Outcome<Taxability>, GstError> {
-    let on = v.rare.supply_date.unwrap_or(v.date);
+    let on = masters.rate_day(v);
     let mut found: Option<Taxability> = None;
     for inv in v
         .inventory_lines
@@ -367,25 +367,16 @@ fn marked_cause(ledger_line: &LedgerLine) -> (IneligibleCause, &'static str) {
     }
 }
 
-/// Whether the company's registrations in force on `date` are composition: `true` when all of
-/// them are, `false` when none is (or the company has none in force), `Unsupported` when they
-/// differ, as a voucher does not say which registration it belongs to.
-fn composition_on(company: &Company, date: ledgerly_core::Date) -> Outcome<bool> {
-    let in_force: Vec<bool> = company
-        .registrations
-        .iter()
-        .filter(|r| r.effective_from <= date)
-        .map(|r| r.composition_on(date))
-        .collect();
-    if in_force.iter().all(|c| *c) && !in_force.is_empty() {
-        Outcome::Value(true)
-    } else if in_force.iter().any(|c| *c) {
-        Outcome::unsupported(
-            "ITC with composition and regular registrations",
-            "a voucher does not say which registration it belongs to, and a composition registration takes no credit (CGST Act s.10(4))",
-        )
-    } else {
-        Outcome::Value(false)
+/// Whether the registration the voucher belongs to is a composition one in force on its date:
+/// `false` when it is not in force yet or the company has none, `Unsupported` when the company has
+/// several GSTINs and the voucher records none (round s110).
+fn composition_on(company: &Company, v: &Voucher) -> Outcome<bool> {
+    match registrations_for(company, v) {
+        Ok(own) => Outcome::Value(
+            own.iter()
+                .any(|r| r.effective_from <= v.date && r.composition_on(v.date)),
+        ),
+        Err(e) => Outcome::unsupported("ITC with several registrations", e.to_string()),
     }
 }
 
@@ -444,13 +435,10 @@ fn supplier_check(
         .ledgers
         .get(&party_id)
         .ok_or_else(|| not_found(format!("party ledger {}", party_id.0)))?;
-    let Some(party) = party_ledger.party.as_ref() else {
+    let Some(party) = party_ledger.party_on(masters.supply_day(v)) else {
         return unsupported(
             "ITC from a supplier without party details",
-            format!(
-                "ledger `{}` has no registration type; set it on the party",
-                party_ledger.name
-            ),
+            crate::stray_outward::supplier_unknown(masters, party_ledger),
         );
     };
     let none = Ok(Outcome::Value(None));

@@ -41,7 +41,12 @@ pub enum PendingFeed {
 }
 
 fn fetch(api: &mut Api, side: TrackingSide, on: Date) -> PendingFeed {
-    match api.tracking_pending(side, on) {
+    // Voucher entry asks for the same list, so the report asks its own permission here.
+    let allowed = api.allow_report(
+        ledgerly_api::security::ReportFacility::StockSummary,
+        ledgerly_api::security::Action::Display,
+    );
+    match allowed.and_then(|()| api.tracking_pending(side, on)) {
         Ok(Outcome::Value(rows)) => PendingFeed::Rows(rows),
         Ok(Outcome::Unsupported(u)) => PendingFeed::Unsupported(unsupported_text(&u)),
         Err(e) => PendingFeed::Failed(e.to_string()),

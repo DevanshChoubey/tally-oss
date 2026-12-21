@@ -111,7 +111,8 @@ pub struct PaySlip {
     pub attendance: BTreeMap<AttendanceTypeId, Decimal>,
     /// Attendance and production from the start of the tax year.
     pub attendance_year_to_date: BTreeMap<AttendanceTypeId, Decimal>,
-    /// The pay heads that affect net salary, in the order of the salary details.
+    /// The pay heads that affect net salary, in the order of the salary details, then those paid
+    /// only earlier in the year (with a nil amount).
     pub lines: Vec<SlipLine>,
     /// Earnings and reimbursements.
     pub earnings: Paise,
@@ -272,7 +273,7 @@ fn salary_heads_in_order(m: &PayrollMasters, ws: &[&PayWorking]) -> (Vec<LedgerI
     let (mut plus, mut minus) = (Vec::new(), Vec::new());
     for w in ws {
         for l in w.lines.iter().filter(|l| l.included) {
-            let Some(h) = m.pay_heads.get(&l.pay_head) else {
+            let Some(h) = m.pay_heads.get(&l.pay_head).filter(|h| h.affects_net) else {
                 continue;
             };
             let list = match h.kind.net_effect() {
@@ -424,7 +425,9 @@ impl Api {
             ));
         }
         let year = mine(tax_year_start(from).unwrap_or(from), to);
-        let (plus, minus) = salary_heads_in_order(&m, &period);
+        // Then the pay heads of earlier months only, which the year to date counts.
+        let shown: Vec<&PayWorking> = period.iter().chain(&year).copied().collect();
+        let (plus, minus) = salary_heads_in_order(&m, &shown);
         let mut lines = Vec::new();
         for head in plus.into_iter().chain(minus) {
             let Some(h) = m.pay_heads.get(&head) else {
@@ -786,6 +789,70 @@ pub fn tds_totals(rows: &[TdsRow]) -> Result<TdsTotals, ApiError> {
     })
 }
 
+/// An employee's salary paid in the tax year.
+struct YearPaid {
+    /// Per quarter (1 to 4), taxable salary and tax deducted.
+    quarters: Vec<(u8, Paise, Paise)>,
+    /// Taxable salary.
+    salary: Paise,
+    /// Tax deducted.
+    tax: Paise,
+    /// Professional tax deducted.
+    pt: Paise,
+}
+
+/// The salary of the tax year's months, each in the quarter of its voucher date.
+fn year_paid(
+    m: &PayrollMasters,
+    posted: &[PostedPayroll],
+    e: &Employee,
+) -> Result<Outcome<YearPaid>, ApiError> {
+    let what = "Form 16";
+    let mut quarters: Vec<(u8, Paise, Paise)> =
+        (1..=4).map(|q| (q, Paise::ZERO, Paise::ZERO)).collect();
+    let (mut salary, mut tax, mut pt) = (Paise::ZERO, Paise::ZERO, Paise::ZERO);
+    let paid_in_year = posted
+        .iter()
+        .filter(|p| {
+            p.record.process == Process::Salary
+                && p.record.from >= TAX_YEAR.0
+                && p.record.to <= TAX_YEAR.1
+        })
+        .flat_map(|p| p.record.workings.iter().map(move |w| (p.date, w)))
+        .filter(|(_, w)| w.employee == e.id);
+    for (on, w) in paid_in_year {
+        if !(TAX_YEAR.0..=TAX_YEAR.1).contains(&on) {
+            return Ok(Outcome::unsupported(
+                what,
+                format!(
+                    "the salary for {} {} is dated {on}, outside the tax year: its deduction falls in no quarter of the year's certificate",
+                    w.from.month(),
+                    w.from.year()
+                ),
+            ));
+        }
+        if holds_employer_nps(m, w) {
+            return Ok(Outcome::unsupported(what, employer_nps_unsettled(&e.name)));
+        }
+        let (paid, deducted) = taxable_paid(m, w)?;
+        if let Some(slot) = quarters.get_mut(usize::from(quarter_of(on) - 1)) {
+            slot.1 = add(slot.1, paid)?;
+            slot.2 = add(slot.2, deducted)?;
+        }
+        salary = add(salary, paid)?;
+        tax = add(tax, deducted)?;
+        if let Some((_, a)) = statutory_line(m, w, StatutoryType::ProfessionalTax, false) {
+            pt = add(pt, a)?;
+        }
+    }
+    Ok(Outcome::Value(YearPaid {
+        quarters,
+        salary,
+        tax,
+        pt,
+    }))
+}
+
 impl Api {
     /// The PF monthly statement for `from` to `to`: each PF member's wages and the employee's
     /// and employer's shares, from the salary and PF contribution vouchers.
@@ -947,10 +1014,8 @@ impl Api {
         let mut rows = Vec::new();
         for p in posted.iter().filter(|p| {
             p.record.process == Process::Salary
-                && p.record.from >= TAX_YEAR.0
-                && p.record.to <= TAX_YEAR.1
                 // The quarter of the date of deduction, the voucher date, as the statement
-                // file places the row (Form 138 DD field 19).
+                // file places the row (Form 138 DD field 19), whichever month the salary is for.
                 && p.date >= TAX_YEAR.0
                 && p.date <= TAX_YEAR.1
                 && quarter_of(p.date) == quarter
@@ -982,7 +1047,8 @@ impl Api {
     /// salary and tax, and Part B's computation on the salary paid in the year.
     ///
     /// Unsupported: the year is not complete for the employee (no salary voucher for March
-    /// 2027, or, for an employee who has left, for the month of leaving); an employer's NPS contribution; any case the income
+    /// 2027, or, for an employee who has left, for the month of leaving; or a month between
+    /// without one); a salary voucher dated outside the year; an employer's NPS contribution; any case the income
     /// tax engine refuses.
     ///
     /// # Errors
@@ -1013,26 +1079,27 @@ impl Api {
                 "the tax year is not complete for this employee: post the salary up to March 2027, or up to the month the employee left",
             ));
         }
-        let mut quarters: Vec<(u8, Paise, Paise)> =
-            (1..=4).map(|q| (q, Paise::ZERO, Paise::ZERO)).collect();
-        let (mut salary, mut tax, mut pt) = (Paise::ZERO, Paise::ZERO, Paise::ZERO);
-        for w in workings(&posted, Process::Salary, TAX_YEAR.0, TAX_YEAR.1)
-            .filter(|w| w.employee == employee)
+        if let Some(month) =
+            super::month_checks::first_unposted(self, &m, &posted, e, (TAX_YEAR.0, last))?
         {
-            if holds_employer_nps(&m, w) {
-                return Ok(Outcome::unsupported(what, employer_nps_unsettled(&e.name)));
-            }
-            let (paid, deducted) = taxable_paid(&m, w)?;
-            if let Some(slot) = quarters.get_mut(usize::from(quarter_of(w.from) - 1)) {
-                slot.1 = add(slot.1, paid)?;
-                slot.2 = add(slot.2, deducted)?;
-            }
-            salary = add(salary, paid)?;
-            tax = add(tax, deducted)?;
-            if let Some((_, a)) = statutory_line(&m, w, StatutoryType::ProfessionalTax, false) {
-                pt = add(pt, a)?;
-            }
+            return Ok(Outcome::unsupported(
+                what,
+                format!(
+                    "no salary voucher is posted for {} {}, and the year's salary and tax would leave it out; post it first",
+                    month.month(),
+                    month.year()
+                ),
+            ));
         }
+        let YearPaid {
+            quarters,
+            salary,
+            tax,
+            pt,
+        } = match year_paid(&m, &posted, e)? {
+            Outcome::Value(y) => y,
+            Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
+        };
         let (mut previous_salary, mut previous_tax) = (Paise::ZERO, Paise::ZERO);
         for p in e
             .previous_employment

@@ -23,13 +23,16 @@ mod edoc;
 mod forex;
 mod gst_facts;
 mod gst_type;
+mod gstins;
 mod gstr1_filing;
+mod msme;
 mod paid_from;
 mod party_docs;
 mod payroll;
 mod printing;
 mod rcm;
 mod rule42;
+mod statements;
 mod stock;
 mod stock_note;
 mod stock_reports;
@@ -42,9 +45,10 @@ use std::process::ExitCode;
 
 use anyhow::{Context, anyhow, bail};
 use clap::{Args, Parser, Subcommand};
+use ledgerly_api::security::{Action, ReportFacility};
 use ledgerly_api::{
-    Api, ApiError, BackupKind, RebuildOutcome, print_integrity_certificate, restore_backup,
-    verify_file,
+    Api, ApiError, BackupKind, Detail, RebuildOutcome, ReportKind, print_integrity_certificate,
+    restore_backup, verify_file,
 };
 use ledgerly_conformance::runner::{CaseStatus, check_ratchet, run_all};
 use ledgerly_core::{Date, Gstin, Outcome, Period};
@@ -63,7 +67,7 @@ const EXIT_PARTLY_DONE: u8 = 3;
     name = "ledgerly",
     version,
     about = "Ledgerly command line: import, verify, export, conformance.",
-    after_help = "Exit codes: 0 passed, 1 a check failed, 2 the command could not run, 3 export gstr3b, export cmp08 or export gstr9 wrote the working but parts of it are not worked out (each is a # line of it and is repeated on standard error; for gstr9, only the parts this year's books hold back, not the rows no books can give)."
+    after_help = "Exit codes: 0 passed, 1 a check failed, 2 the command could not run, 3 export gstr3b, export cmp08, export gstr9 or the export of a statement (trial-balance, balance-sheet, profit-and-loss, day-book, ledger-vouchers, outstandings) wrote the file but parts of it are not worked out (each is a # line of it and is repeated on standard error; for gstr9, only the parts this year's books hold back, not the rows no books can give)."
 )]
 struct Cli {
     /// Sign in to a company with security control as this user; the password is read from
@@ -161,7 +165,8 @@ enum Cmd {
     /// Check a company file's closing balances against a masters file the other program
     /// exported with "Export closing balance as opening balance". Exit 1 when a figure differs.
     CheckFile(CheckFileArgs),
-    /// Verify the audit chain and checkpoints of a company file. Exit 1 when the chain is broken.
+    /// Check a company file: the audit chain and its checkpoints, the database, the company record
+    /// and the tables kept beside the log. Exit 1 when anything does not fit.
     Verify {
         /// The company file.
         file: PathBuf,
@@ -173,8 +178,8 @@ enum Cmd {
     /// company (else the Backups folder beside the file); a second backup in the same second gets
     /// its own name, and nothing is overwritten.
     Backup(BackupArgs),
-    /// Restore a backup to a new company file and verify its audit chain. Exit 1 when the chain
-    /// of the restored file is broken (nothing is left at the target). The target must not exist.
+    /// Restore a backup to a new company file and check it as `verify` does. Exit 1 when the
+    /// restored file does not pass (nothing is left at the target). The target must not exist.
     Restore {
         /// The backup file.
         backup: PathBuf,
@@ -280,6 +285,14 @@ enum Cmd {
         #[command(subcommand)]
         what: budgets::BudgetCmd,
     },
+    /// Micro and small suppliers (MSMED Act, 2006): each supplier's dated class, Udyam number, trade
+    /// and agreed days, and the day a bill was accepted, read by `export analysis msme-dues` and
+    /// `export analysis msme-year-end`.
+    Msme {
+        /// What to do.
+        #[command(subcommand)]
+        what: msme::MsmeCmd,
+    },
     /// Print the cheque a saved payment pays, as a PDF the size of the cheque, on the bank
     /// account's stored layout or on `--layout`.
     PrintCheque(cheques::PrintChequeArgs),
@@ -293,7 +306,7 @@ enum Cmd {
     /// Print a saved voucher as a PDF, the one the app's print preview saves.
     PrintVoucher(printing::PrintVoucherArgs),
     /// What the company prints on its invoices: its terms, the bank account to pay into, a
-    /// signatory line and a logo. Nothing prints until it is set.
+    /// signatory line and a logo.
     InvoicePrinting {
         /// What to do.
         #[command(subcommand)]
@@ -319,6 +332,13 @@ enum Cmd {
         /// What to do.
         #[command(subcommand)]
         what: vouchers::VoucherCmd,
+    },
+    /// The company's GSTINs: list them, add another, and record which one the vouchers entered
+    /// before it belong to.
+    Gstin {
+        /// What to do.
+        #[command(subcommand)]
+        what: gstins::GstinCmd,
     },
 }
 
@@ -408,6 +428,21 @@ enum ExportCmd {
     /// Exits 3 when a voucher of the year holds back 4G or table 17, named on standard error; the
     /// rows no books can give, such as the amendments, are only said in the text.
     Gstr9(Gstr9Args),
+    /// The Trial Balance: every ledger under its group with its balance as on `--to`, as CSV or
+    /// XLSX. This and the next five exit 3 when a figure in the file could not be worked out: the
+    /// rest is written, and each reason is named on standard error.
+    TrialBalance(statements::StatementArgs),
+    /// The Balance Sheet as on `--to`, as CSV or XLSX.
+    BalanceSheet(statements::StatementArgs),
+    /// The Profit & Loss A/c of a period, as CSV or XLSX.
+    ProfitAndLoss(statements::StatementArgs),
+    /// The Day Book of a period, as CSV or XLSX.
+    DayBook(statements::ListArgs),
+    /// One ledger's vouchers in a period with its running balance, as CSV or XLSX.
+    LedgerVouchers(statements::LedgerArgs),
+    /// The bills receivable, or with `--payables` the bills payable, as on `--to`, aged by due
+    /// date, as CSV or XLSX.
+    Outstandings(statements::OutstandingArgs),
     /// The Cost Category Summary for a period, or with `--centre` one cost centre's break-up,
     /// or with `--ledger` one ledger's break-up by cost centre, as CSV or XLSX.
     CostCentres(cost_centres::CostCentresArgs),
@@ -604,6 +639,8 @@ fn run(cmd: &Cmd) -> anyhow::Result<ExitCode> {
         Cmd::Mcp(args) => in_span("mcp", || mcp(args)),
         Cmd::ForexAdjust(args) => forex::run_adjust(args),
         Cmd::Budget { what } => in_span("budget", || budgets::run(what)),
+        Cmd::Gstin { what } => in_span("gstin", || gstins::run(what)),
+        Cmd::Msme { what } => in_span("msme", || msme::run(what)),
         Cmd::Voucher { what } => in_span("voucher", || vouchers::run(what)),
     }
 }
@@ -624,6 +661,18 @@ fn export(what: &ExportCmd) -> anyhow::Result<ExitCode> {
         ExportCmd::Rule42(args) => rule42::run(args),
         ExportCmd::TallyXml(args) => export_tally_xml(args),
         ExportCmd::Gstr9(args) => export_gstr9(args),
+        ExportCmd::TrialBalance(args) => {
+            statements::run(&args.list, ReportKind::TrialBalance, args.detail())
+        }
+        ExportCmd::BalanceSheet(args) => {
+            statements::run(&args.list, ReportKind::BalanceSheet, args.detail())
+        }
+        ExportCmd::ProfitAndLoss(args) => {
+            statements::run(&args.list, ReportKind::ProfitAndLoss, args.detail())
+        }
+        ExportCmd::DayBook(args) => statements::run(args, ReportKind::DayBook, Detail::Detailed),
+        ExportCmd::LedgerVouchers(args) => statements::run_ledger(args),
+        ExportCmd::Outstandings(args) => statements::run_outstandings(args),
         ExportCmd::CostCentres(args) => cost_centres::run(args),
         ExportCmd::ChequeRegister(args) => cheques::run_register(args),
         ExportCmd::Analysis(args) => analysis::run(args),
@@ -639,7 +688,8 @@ fn open_company(file: &Path) -> anyhow::Result<Api> {
     let creds = credentials();
     let mut api = match &creds.vault {
         Some(key) => ledgerly_api::open_vault(file, key.secret()),
-        None => Api::open(file),
+        // Also a file that cannot be written: a report, a check or a backup needs no writing.
+        None => Api::open_for_reading(file),
     }
     .with_context(|| format!("cannot open the company file {}", file.display()))?;
     if let Some((name, password)) = &creds.user {
@@ -659,9 +709,14 @@ fn open_company(file: &Path) -> anyhow::Result<Api> {
 fn open_company_for_changes(file: &Path) -> anyhow::Result<Api> {
     ensure_company_file(file)?;
     let mut api = open_company(file)?;
-    let upgrade = api
-        .upgrade()
-        .with_context(|| format!("cannot open the company file {}", file.display()))?;
+    let upgrade = match api.upgrade() {
+        // The command goes on: whether this user may do what it does is asked of its own change.
+        Err(ledgerly_api::ApiError::AccessDenied(why)) => {
+            eprintln!("warning: this company file was not upgraded: {why}");
+            None
+        }
+        done => done.with_context(|| format!("cannot open the company file {}", file.display()))?,
+    };
     if let Some(report) = upgrade {
         eprintln!(
             "Upgraded the company file (written by {}); backup taken first: {}",
@@ -893,6 +948,10 @@ fn restore(backup: &Path, target: &Path) -> anyhow::Result<ExitCode> {
             );
             Ok(ExitCode::from(EXIT_CHECK_FAILED))
         }
+        Err(ApiError::Store(e @ StoreError::Damaged(_))) => {
+            eprintln!("ledgerly: {e}; nothing was restored.");
+            Ok(ExitCode::from(EXIT_CHECK_FAILED))
+        }
         Err(e) => Err(e).with_context(|| format!("cannot restore {}", backup.display())),
     }
 }
@@ -921,6 +980,9 @@ fn export_gstr1(args: &Gstr1Args) -> anyhow::Result<ExitCode> {
                 for line in api.gstr1_check_lines(&ret)? {
                     eprintln!("check: {line}");
                 }
+            }
+            if let Some(line) = gstins::unchecked(&api, period)? {
+                eprintln!("check: {line}");
             }
             Ok(ExitCode::SUCCESS)
         }
@@ -954,12 +1016,17 @@ fn export_gstr3b(args: &Gstr1Args) -> anyhow::Result<ExitCode> {
     )
     .map_err(|e| anyhow!("the period is not valid ({e}); --from must not be after --to"))?;
     let api = open_company(&args.file)?;
+    api.allow_report(ReportFacility::GstReports, Action::Print)?;
     let outcome = api
         .gstr3b(&gstin, period)
         .context("the GSTR-3B working failed")?;
     match outcome {
         Outcome::Value(w) => {
-            let Gstr3bText { text, not_done } = gstr3b_text(&w);
+            let Gstr3bText { mut text, not_done } = gstr3b_text(&w);
+            if let Some(line) = gstins::unchecked(&api, period)? {
+                text.extend(["# ", line.as_str(), "\n"]);
+                eprintln!("check: {line}");
+            }
             match &args.out {
                 Some(path) => write_atomic(path, text.as_bytes())?,
                 None => print!("{text}"),
@@ -978,6 +1045,7 @@ fn export_cmp08(args: &Cmp08Args) -> anyhow::Result<ExitCode> {
         .map_err(|e| anyhow!("the GSTIN is not valid ({e}); check it against the GSTIN card"))?;
     let quarter = parse_date("--quarter", &args.quarter)?;
     let api = open_company(&args.file)?;
+    api.allow_report(ReportFacility::GstReports, Action::Print)?;
     let outcome = api
         .cmp08(&gstin, quarter)
         .context("the CMP-08 working failed")?;
@@ -1007,12 +1075,17 @@ fn export_gstr9(args: &Gstr9Args) -> anyhow::Result<ExitCode> {
         None => time::OffsetDateTime::now_utc().date(),
     };
     let api = open_company(&args.file)?;
+    api.allow_report(ReportFacility::GstReports, Action::Print)?;
     let outcome = api
         .gstr9(&gstin, year, today)
         .context("the GSTR-9 working failed")?;
     match outcome {
         Outcome::Value(w) => {
-            let text = ledgerly_api::gstr9_text(&w);
+            let mut text = ledgerly_api::gstr9_text(&w);
+            if let Some(line) = gstins::unchecked(&api, year.period()?)? {
+                text.extend(["# ", line.as_str(), "\n"]);
+                eprintln!("check: {line}");
+            }
             match &args.out {
                 Some(path) => write_atomic(path, text.as_bytes())?,
                 None => print!("{text}"),

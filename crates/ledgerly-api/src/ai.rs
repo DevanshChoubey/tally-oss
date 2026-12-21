@@ -172,6 +172,10 @@ impl Api {
     /// - [`ApiError::Store`] when the audit log cannot be read.
     /// - [`ApiError::AiLogWrite`] when the file cannot be written.
     pub fn export_ai_log(&self, path: &Path) -> Result<Outcome<()>, ApiError> {
+        self.guard_report(
+            crate::security::ReportFacility::EditLog,
+            crate::security::Action::Print,
+        )?;
         let entries = self.ai_log()?;
         if entries.is_empty() {
             return Ok(Outcome::Unsupported(Unsupported {

@@ -46,16 +46,21 @@
 //!   transaction and reverse-charge mark. A classification or rate history that is not taxable at
 //!   a rate, an item's reverse-charge mark with no dated rate, and the CGST and SGST halves of a
 //!   rate are listed or noted, not written;
+//! - a ledger's opening bills, credit limit, default credit period and closing stock values, a
+//!   voucher type's numbering, settings and classes, a group's aliases, the nature of a primary
+//!   group made here, a voucher's price level, additional costs, series, input credit marks and
+//!   workings, and the tags an earlier import kept on it (round s110);
 //! - currency masters, the currency a ledger is kept in, and a voucher's amounts in a foreign
 //!   currency (round s26): the S22 import does not read them back yet; the base amounts are
 //!   exported.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use ledgerly_core::{DrCr, Paise, SignedAmount, TallyRef, VoucherId};
+use ledgerly_model::seed_voucher_types::default_voucher_types;
 use ledgerly_model::{
     BaseVoucherKind, BillRefKind, Books, Group, Ledger, LedgerLine, TaxDetails, TaxLedgerKind,
-    Voucher, VoucherMode, VoucherStatus,
+    Voucher, VoucherMode, VoucherStatus, VoucherType,
 };
 use ledgerly_tally_xml::masters::{MasterRecord, RawElement, TallyMaster};
 use ledgerly_tally_xml::vouchers::{RawNode, TBillAllocation, TLedgerEntry, TVoucher};
@@ -184,6 +189,98 @@ fn group_name(books: &Books, id: Option<ledgerly_core::GroupId>) -> Option<Strin
         .map(|g| g.name.clone())
 }
 
+/// Lists what a group holds that the form has no field for.
+fn group_lost(g: &Group, left_out: &mut Vec<LeftOut>) {
+    let object = format!("group '{}'", g.name);
+    if g.parent.is_none() && g.reserved.is_none() {
+        left_out.push(LeftOut {
+            object: object.clone(),
+            reason: "it is a primary group made here, whose nature the file import does not read: \
+                     create it in the other company before importing, or it and the ledgers under \
+                     it are refused there"
+                .to_owned(),
+        });
+    }
+    let mut lost = Vec::new();
+    if !g.aliases.is_empty() {
+        lost.push("aliases");
+    }
+    if g.ineligible_itc.is_some() {
+        lost.push("the ineligible-ITC setting");
+    }
+    if !lost.is_empty() {
+        left_out.push(LeftOut {
+            object,
+            reason: format!(
+                "{} not exported: the import form has no field for them yet",
+                lost.join(", ")
+            ),
+        });
+    }
+}
+
+/// Lists what a voucher type holds that the form has no field for: its numbering and the other
+/// settings, unless they are those every company starts with, and its voucher classes.
+fn voucher_type_lost(books: &Books, t: &VoucherType, left_out: &mut Vec<LeftOut>) {
+    let mut lost = Vec::new();
+    let as_made = default_voucher_types().iter().any(|seed| {
+        seed.name == t.name
+            && seed.numbering == t.numbering
+            && seed.abbreviation == t.abbreviation
+            && seed.active == t.active
+            && seed.print_after_save == t.print_after_save
+            && seed.renumber == t.renumber
+    });
+    if !as_made {
+        lost.push("numbering and other settings");
+    }
+    if books.masters.voucher_classes.contains_key(&t.id) {
+        lost.push("voucher classes");
+    }
+    if !lost.is_empty() {
+        left_out.push(LeftOut {
+            object: format!("type of voucher '{}'", t.name),
+            reason: format!(
+                "{} not exported: the file import does not read them",
+                lost.join(", ")
+            ),
+        });
+    }
+}
+
+/// The tags an earlier import kept on the vouchers and this export does not write back, in one
+/// entry: many vouchers carry the same few.
+fn kept_tags_lost(books: &Books, left_out: &mut Vec<LeftOut>) {
+    let written = |key: &str| {
+        matches!(
+            key,
+            "@VCHTYPE"
+                | "@ACTION"
+                | "ISINVOICE"
+                | "ISCANCELLED"
+                | "ISOPTIONAL"
+                | "ISPOSTDATED"
+                | "VOUCHERNUMBER"
+        ) || crate::kept_here::is_working(key)
+    };
+    let mut tags: BTreeSet<&str> = BTreeSet::new();
+    let mut vouchers = 0usize;
+    for v in books.vouchers.values() {
+        let before = vouchers;
+        for key in v.rare.extra.keys().filter(|k| !written(k)) {
+            tags.insert(key);
+            vouchers = before.saturating_add(1);
+        }
+    }
+    if vouchers > 0 {
+        let tags: Vec<&str> = tags.into_iter().collect();
+        left_out.push(LeftOut {
+            object: format!("details kept from an import on {vouchers} voucher(s)"),
+            reason: format!("not exported: {}", tags.join(", ")),
+        });
+    }
+}
+
 fn ledger_master(books: &Books, l: &Ledger, left_out: &mut Vec<LeftOut>) -> TallyMaster {
     let object = format!("ledger '{}'", l.name);
     let mut lost = Vec::new();
@@ -207,6 +304,21 @@ fn ledger_master(books: &Books, l: &Ledger, left_out: &mut Vec<LeftOut>) -> Tall
     };
     if !l.aliases.is_empty() {
         lost.push("aliases");
+    }
+    if books.masters.opening_bills.contains_key(&l.id) {
+        lost.push("the bills its opening balance is made of (the balance is exported)");
+    }
+    if books.masters.credit_terms.contains_key(&l.id) {
+        lost.push("credit limit");
+    }
+    if l.bill_wise.is_some_and(|b| b.default_credit_days.is_some()) {
+        lost.push("default credit period");
+    }
+    if l.ineligible_itc.is_some() {
+        lost.push("the ineligible-ITC setting");
+    }
+    if !l.closing_values.is_empty() {
+        lost.push("closing stock values");
     }
     if books.masters.ledger_currencies.contains_key(&l.id) {
         lost.push("the foreign currency it is kept in (its base amounts are exported)");
@@ -281,11 +393,26 @@ fn file_signed(amount: SignedAmount) -> Paise {
 /// What a voucher holds that the import form has no field for.
 fn voucher_details_lost(v: &Voucher) -> Vec<&'static str> {
     let mut lost = Vec::new();
+    if v.rare.extra.keys().any(|k| crate::kept_here::is_working(k)) {
+        lost.push("the working kept with it (TDS, TCS, payroll, input credit or a challan)");
+    }
+    if v.rare.price_level.is_some() {
+        lost.push("price level");
+    }
+    if !v.rare.additional_costs.is_empty() {
+        lost.push("additional costs");
+    }
+    if v.rare.series.is_some() {
+        lost.push("numbering series");
+    }
     if v.gst.is_some() {
         lost.push("GST details (the tax amounts are on the ledger lines)");
     }
     if v.rare.supply_date.is_some() || v.rare.payment_date.is_some() {
         lost.push("supply or payment date");
+    }
+    if v.rare.acceptance_date.is_some() {
+        lost.push("the day the bill's goods or services were accepted");
     }
     if !v.rare.forex.is_empty() {
         lost.push("amounts in a foreign currency (the base amounts are on the ledger lines)");
@@ -309,6 +436,9 @@ fn ledger_entry(name: &str, line: &LedgerLine, lost: &mut Vec<&'static str>) -> 
     }
     if line.rare.bank.is_some() {
         lost.push("bank allocations");
+    }
+    if line.rare.ineligible_itc.is_some() {
+        lost.push("input credit marks");
     }
     if line
         .bills
@@ -420,7 +550,8 @@ fn voucher_out(
 }
 
 /// The voucher's flags, then its place of supply, reference, reference date and reverse-charge
-/// mark where it has them (round s79: the import reads these four back).
+/// mark where it has them (round s79: the import reads these four back), and which of the
+/// company's GSTINs it records (round s110).
 fn voucher_flags(v: &Voucher, flag: &dyn Fn(VoucherStatus) -> &'static str) -> Vec<RawNode> {
     let mut out = vec![
         node(
@@ -449,6 +580,9 @@ fn voucher_flags(v: &Voucher, flag: &dyn Fn(VoucherStatus) -> &'static str) -> V
     if v.reverse_charge {
         out.push(node("GSTOVRDNISREVCHARGEAPPL", "Yes"));
     }
+    if let Some(own) = &v.rare.gst_registration {
+        out.push(node(crate::own_gstin::OWN_GSTIN_TAG, own.as_str()));
+    }
     out
 }
 
@@ -472,7 +606,11 @@ pub fn export_books_as(books: &Books, identities: &BTreeMap<VoucherId, String>) 
             Vec::new(),
         )));
     }
+    for g in m.groups.values() {
+        group_lost(g, &mut out.left_out);
+    }
     for t in m.voucher_types.values() {
+        voucher_type_lost(books, t, &mut out.left_out);
         out.masters.push(TallyMaster::VoucherType(record(
             reference(t.tally.as_ref(), "vouchertype", t.id.0),
             &t.name,
@@ -507,5 +645,6 @@ pub fn export_books_as(books: &Books, identities: &BTreeMap<VoucherId, String>) 
             out.vouchers.push(t);
         }
     }
+    kept_tags_lost(books, &mut out.left_out);
     out
 }

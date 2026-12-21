@@ -15,10 +15,10 @@ use ledgerly_model::{
 use ledgerly_reports::audit::{audit_report, integrity_certificate};
 use ledgerly_reports::columns::{
     balance_sheet_columns, group_ledgers_columns, group_summary_columns, profit_loss_columns,
-    trial_balance_columns,
+    trial_balance_columns_with_stock,
 };
 use ledgerly_reports::cost_centres::{cost_category_summary, cost_centre_breakup, ledger_breakup};
-use ledgerly_reports::ledger::ledger_vouchers;
+use ledgerly_reports::ledger::ledger_vouchers_with_stock;
 use ledgerly_reports::outstanding::outstanding;
 use ledgerly_reports::registers::{day_book, register};
 use ledgerly_reports::stock_summary::{RefusedValuation, stock_summary_by_item};
@@ -36,7 +36,7 @@ use ledgerly_stock::other_methods::{
 use ledgerly_stock::returns::{ItemReturns, PriceCut, value_with_returns};
 use ledgerly_stock::{StockError, StockValuation};
 use ledgerly_store::SqliteStore;
-use ledgerly_store::verify::verify_chain;
+use ledgerly_store::check::verify_store;
 
 use std::path::Path;
 
@@ -54,7 +54,9 @@ use crate::facade::Api;
 /// cannot be read for an audit report or the day book.
 pub(crate) fn run(api: &Api, books: &Books, p: &ReportParams) -> Result<Outcome<Report>, ApiError> {
     let out = match &p.kind {
-        ReportKind::TrialBalance => trial_balance_columns(books, p)?,
+        ReportKind::TrialBalance => {
+            trial_balance_columns_with_stock(books, p, &mut |day| valuations_at(books, day))?
+        }
         ReportKind::BalanceSheet if p.columns == ColumnSpec::ValuationMethods => {
             balance_sheet_by_method(books, p, |method, day| {
                 let valued = method.map(|m| books_valued_by(books, m));
@@ -90,7 +92,9 @@ pub(crate) fn run(api: &Api, books: &Books, p: &ReportParams) -> Result<Outcome<
         }
         ReportKind::GroupSummary(group) => group_summary_columns(books, p, *group)?,
         ReportKind::GroupLedgers(group) => group_ledgers_columns(books, p, *group)?,
-        ReportKind::LedgerVouchers(ledger) => ledger_vouchers(books, p, *ledger)?,
+        ReportKind::LedgerVouchers(ledger) => {
+            ledger_vouchers_with_stock(books, p, *ledger, &mut |day| valuations_at(books, day))?
+        }
         ReportKind::DayBook => match day_book(books, p)? {
             Outcome::Value(report) if p.columns == ColumnSpec::Single => {
                 let records = api.records_about(crate::day_book_meta::row_vouchers(&report))?;
@@ -148,7 +152,7 @@ fn audit(
 ) -> Result<Outcome<Report>, ApiError> {
     match kind {
         AuditReportKind::IntegrityCertificate => {
-            let verify = verify_chain(store)?;
+            let verify = verify_store(store)?;
             Ok(Outcome::Value(integrity_certificate(&verify)?))
         }
         AuditReportKind::ObjectHistory
@@ -521,7 +525,7 @@ pub(crate) fn export(
     p: &ReportParams,
     format: ExportFormat,
     path: &Path,
-) -> Result<Outcome<()>, ApiError> {
+) -> Result<Outcome<Vec<Unsupported>>, ApiError> {
     if format == ExportFormat::Pdf
         && let Some(refused) = crate::print::without_print_layout(&p.kind)
     {
@@ -531,7 +535,21 @@ pub(crate) fn export(
         Outcome::Value(report) => report,
         Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
     };
-    write_report(api, &report, p, format, path)
+    Ok(write_report(api, &report, p, format, path)?.map(|()| without_figure(&report)))
+}
+
+/// Why each figure `report` could not work out is missing, each reason once.
+fn without_figure(report: &Report) -> Vec<Unsupported> {
+    let cells = report.rows.iter().flat_map(|row| &row.cells);
+    let mut out: Vec<Unsupported> = Vec::new();
+    for cell in cells.chain(&report.totals) {
+        if let ledgerly_reports::Cell::Unsupported(why) = cell
+            && !out.contains(why)
+        {
+            out.push(why.clone());
+        }
+    }
+    out
 }
 
 /// Writes `report`, the answer to `p`, to `path` in `format`, atomically.

@@ -346,3 +346,17 @@ fn an_unused_pay_head_is_deleted_with_its_ledger() {
     );
     assert!(!books(&api).masters.ledgers.contains_key(&CANTEEN));
 }
+
+#[test]
+fn the_ledger_of_a_pay_head_is_not_deleted_on_its_own() {
+    // provenance: derived — HRA is in Factory's and Meera Shah's salary details, so the pay head
+    // cannot go (above), and neither can its ledger from the ledger master. Canteen is used by
+    // nothing, but deleting only its ledger would leave a pay head with none.
+    let (_dir, mut api) = payroll_file();
+    put_salary_users(&mut api);
+    for id in [HRA, CANTEEN] {
+        let r = reason(api.execute(Command::DeleteLedger(id)));
+        assert!(r.contains("it is a pay head"), "{r}");
+        assert!(books(&api).masters.ledgers.contains_key(&id));
+    }
+}

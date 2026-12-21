@@ -16,7 +16,7 @@ use serde::{Deserialize, Serialize};
 use crate::deduct::NON_FILER_OMITTED;
 use crate::error::TdsError;
 use crate::nature::DeducteeType;
-use crate::regime::{FY_2024_25_START, Regime, regime_for};
+use crate::regime::{FY_2024_25_START, Regime, TDS_BY_HAND, regime_for};
 
 /// The kind of income a sum to a non-resident is, as a line of Part II of the First Schedule.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -218,7 +218,7 @@ pub fn deduct_non_resident(
         Some(true) => {
             return Ok(Outcome::unsupported(
                 format!("{provision}: a treaty rate"),
-                "Treaty rates are not worked out; deduct by hand at the treaty rate.",
+                format!("Treaty rates are not worked out. {TDS_BY_HAND}"),
             ));
         }
         Some(false) => {}
@@ -236,8 +236,10 @@ pub fn deduct_non_resident(
             Some(true) => {
                 return Ok(Outcome::unsupported(
                     format!("{provision}: s.206AB higher rate"),
-                    "The higher rate for a specified person on a sum to a non-resident is not \
-                     worked out; deduct by hand.",
+                    format!(
+                        "The higher rate for a specified person on a sum to a non-resident is not \
+                         worked out. {TDS_BY_HAND}"
+                    ),
                 ));
             }
             Some(false) => {}
@@ -256,7 +258,7 @@ pub fn deduct_non_resident(
     let year_total = input.year_so_far.checked_add(input.amount)?;
     let surcharge_rate = match surcharge_rate(
         provision,
-        "the party's TDS details",
+        ("the party's TDS details", TDS_BY_HAND),
         (input.deductee, year_total),
         (a.within_surcharge_threshold, a.past_threshold),
     ) {
@@ -359,10 +361,11 @@ fn first_threshold(deductee: DeducteeType) -> Paise {
 /// year's total of sums paid or likely to be paid and subject to the deduction or collection:
 /// `answers` are whether they stay within the first threshold and, if not, the band. Shared by
 /// [`deduct_non_resident`] and the TCS working of a buyer outside India. `who` names where the
-/// party's answers are kept, for the refusal.
+/// party's answers are kept, and `by_hand` how the
+/// voucher is saved without this working, for the refusals.
 pub(crate) fn surcharge_rate(
     provision: &str,
-    who: &str,
+    (who, by_hand): (&str, &str),
     (deductee, year_total): (DeducteeType, Paise),
     (within, band): (Option<bool>, Option<SurchargeBand>),
 ) -> Outcome<Rate> {
@@ -374,7 +377,9 @@ pub(crate) fn surcharge_rate(
                  Answer in {who} whether they stay within the first surcharge threshold."
             ),
         ),
-        Some(false) => surcharge_past_threshold(provision, who, (deductee, year_total), band),
+        Some(false) => {
+            surcharge_past_threshold(provision, (who, by_hand), (deductee, year_total), band)
+        }
         Some(true) if year_total > first_threshold(deductee) => Outcome::unsupported(
             format!("{provision}: surcharge past the first threshold"),
             format!(
@@ -404,7 +409,7 @@ pub(crate) fn surcharge_rate(
 /// the books' own year total past the band's top contradicts the band: both refused.
 fn surcharge_past_threshold(
     provision: &str,
-    who: &str,
+    (who, by_hand): (&str, &str),
     (deductee, year_total): (DeducteeType, Paise),
     band: Option<SurchargeBand>,
 ) -> Outcome<Rate> {
@@ -444,8 +449,11 @@ fn surcharge_past_threshold(
         ) => {
             return Outcome::unsupported(
                 format!("{provision}: surcharge past 2 crore rupees"),
-                "Past 2 crore rupees an individual's surcharge turns on the dividend and capital \
-                 gains part of the sums and on whether the new tax regime applies; deduct by hand.",
+                format!(
+                    "Past 2 crore rupees an individual's surcharge turns on the dividend and \
+                     capital gains part of the sums and on whether the new tax regime applies. \
+                     {by_hand}"
+                ),
             );
         }
         (DeducteeType::Firm | DeducteeType::Company, SurchargeBand::Over50LakhTo1Crore) => {
@@ -469,8 +477,10 @@ fn surcharge_past_threshold(
         (DeducteeType::Other, _) => {
             return Outcome::unsupported(
                 format!("{provision}: surcharge past the first threshold"),
-                "Another kind of payee may be a co-operative society or an association of \
-                 companies only, whose surcharge bands differ; deduct by hand.",
+                format!(
+                    "Another kind of payee may be a co-operative society or an association of \
+                     companies only, whose surcharge bands differ. {by_hand}"
+                ),
             );
         }
     };

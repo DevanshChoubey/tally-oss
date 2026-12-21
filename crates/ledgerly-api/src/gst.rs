@@ -28,6 +28,7 @@ use ledgerly_gst::gstr1::{
 };
 use ledgerly_gst::gstr3b::build_gstr3b_with_facts;
 use ledgerly_gst::itc::BLOCKED_RULE_IDS;
+use ledgerly_gst::registration::registration_books;
 use ledgerly_model::cash_buyer::customer_gstin_note;
 use ledgerly_model::{BaseVoucherKind, Books, VoucherStatus};
 
@@ -108,7 +109,7 @@ pub(crate) fn bundled_pack() -> Result<RulePack, ApiError> {
 
 /// A voucher as the user knows it: its type, number and date, never the internal id of the company
 /// file (engineering rule B3, round s110).
-fn voucher_name(books: &Books, id: VoucherId) -> String {
+pub(crate) fn voucher_name(books: &Books, id: VoucherId) -> String {
     let Some(v) = books.vouchers.get(&id) else {
         return "a voucher no longer in the books".to_owned();
     };
@@ -196,7 +197,7 @@ pub(crate) fn blocked_credit_rules(books: &Books, period: Period, pack: &RulePac
         if !is_purchase {
             continue;
         }
-        let tos = v.rare.supply_date.unwrap_or(v.date);
+        let tos = books.masters.rate_day(v);
         let rules = match pack.for_time_of_supply(tos) {
             Outcome::Value(rules) => rules,
             Outcome::Unsupported(u) => return Outcome::Unsupported(u),
@@ -244,6 +245,12 @@ impl Api {
             Outcome::Value(books) => books,
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
         };
+        // One registration's vouchers (round s110): the parts below read the same ones.
+        let view = match registration_books(books, gstin)? {
+            Outcome::Value(view) => view,
+            Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
+        };
+        let books = view.as_ref();
         let mut issued = self.rcm_issued_documents(gstin, period)?;
         let table13 = crate::gstr1_table13::table13(books, period);
         issued.extend(table13.challans);
@@ -293,6 +300,10 @@ impl Api {
         period: Period,
         pack: &RulePack,
     ) -> Result<Outcome<HsnSplit>, ApiError> {
+        self.guard_report(
+            crate::security::ReportFacility::GstReports,
+            crate::security::Action::Display,
+        )?;
         let books = match self.cached_books()? {
             Outcome::Value(books) => books,
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
@@ -430,10 +441,31 @@ impl Api {
         period: Period,
         pack: &RulePack,
     ) -> Result<Outcome<Gstr3bWorking>, ApiError> {
+        self.guard_report(
+            crate::security::ReportFacility::GstReports,
+            crate::security::Action::Display,
+        )?;
+        self.gstr3b_worked(gstin, period, pack)
+    }
+
+    /// The GSTR-3B working for a voucher drafted from it: a level that may not see the return may
+    /// still enter the voucher, which shows its own amounts only.
+    pub(crate) fn gstr3b_worked(
+        &self,
+        gstin: &Gstin,
+        period: Period,
+        pack: &RulePack,
+    ) -> Result<Outcome<Gstr3bWorking>, ApiError> {
         let books = match self.cached_books()? {
             Outcome::Value(books) => books,
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
         };
+        // One registration's vouchers (round s110): the parts below read the same ones.
+        let view = match registration_books(books, gstin)? {
+            Outcome::Value(view) => view,
+            Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
+        };
+        let books = view.as_ref();
         if let Outcome::Unsupported(u) = blocked_credit_rules(books, period, pack) {
             return Ok(Outcome::Unsupported(u));
         }

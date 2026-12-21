@@ -1077,9 +1077,11 @@ impl SheetImportScreen {
         self.importing = true;
         self.job = Some(worker.run(move |api| {
             api.set_import_watch(Some(watch));
-            let done = import(api).map_err(|e| format!("{e}.")).and_then(value);
+            let ran = import(api);
             api.set_import_watch(None);
-            if done.is_ok() {
+            let part = matches!(ran, Err(ledgerly_api::ApiError::ImportStopped { .. }));
+            let done = ran.map_err(|e| format!("{e}.")).and_then(value);
+            if done.is_ok() || part {
                 // Also when the screen was left: the shell reads the books again.
                 crate::shell::submit::note_changed();
             }

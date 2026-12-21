@@ -41,7 +41,7 @@
 //!   s110, module `stray_outward`).
 //! * [`Bucket::Mismatch`]: the books disagree with themselves. Either the tax stored on the
 //!   voucher (`Voucher::gst`) differs from the tax recomputed by [`compute_voucher_tax`], or the
-//!   rate-wise rows (each rate rounded to the paisa) do not add up to the voucher's head totals.
+//!   rate-wise rows (each rate rounded to the paisa, [`rounded_shares`]) do not add up to the voucher's head totals.
 //!   Books hold no portal data, so there is no comparison with the portal here.
 //! * [`Bucket::NeedsCorrection`]: the voucher cannot be placed until the user fixes data (no
 //!   number, a number over 16 characters, a registered party with no GSTIN, no HSN, no unit
@@ -144,8 +144,8 @@
 use std::collections::BTreeMap;
 
 use ledgerly_core::{
-    Date, Decimal, Gstin, Hsn, LedgerId, MoneyError, Outcome, Paise, Period, Qty, Rate,
-    RoundingRule, StateCode, Uin, Unsupported, VoucherId, round_rupees_to_paise,
+    Date, Decimal, Gstin, Hsn, MoneyError, Outcome, Paise, Period, Qty, Rate, RoundingRule,
+    StateCode, Uin, Unsupported, VoucherId, round_rupees_to_paise,
 };
 use ledgerly_gst_formats::gstr1::{
     B2bInvoice, B2bInvoiceType, B2bParty, B2clGroup, B2clInvoice, B2csKind, B2csRow, CdnrNote,
@@ -163,8 +163,11 @@ use crate::classify::{
     EXPORT_PORT_CODE_KEY, EXPORT_SHIPPING_BILL_DATE_KEY, EXPORT_SHIPPING_BILL_NO_KEY, SupplyKind,
     classify_line,
 };
-use crate::compute::{GstBreakup, LineSource, LineTax, TaxHeads, compute_voucher_tax};
+use crate::compute::{
+    GstBreakup, LineSource, LineTax, TaxHeads, compute_voucher_tax, rounded_shares,
+};
 use crate::pack::{RulePack, RuleSet};
+use crate::registration::registration_books;
 use crate::stray_outward::{is_money_ledger, stray_outward};
 use crate::voucher_label::registration_not_set;
 
@@ -207,9 +210,10 @@ pub struct BucketedVoucher {
 /// Builds GSTR-1 for `gstin` and `period` from the books, with every in-period voucher bucketed.
 ///
 /// `period` must be one calendar month or one calendar quarter (Jan-Mar, Apr-Jun, Jul-Sep,
-/// Oct-Dec); anything else, a company without GST enabled, a composition registration and a
-/// company with several registrations are
-/// `Unsupported`. Each voucher's rules are selected from `pack` by its time of supply.
+/// Oct-Dec); anything else, a company without GST enabled and a composition registration are
+/// `Unsupported`. A company with several GSTINs has a return for each, from the vouchers of that
+/// registration ([`crate::registration`]), and `Unsupported` when they cannot be told apart.
+/// Each voucher's rules are selected from `pack` by its time of supply.
 ///
 /// # Errors
 /// * [`GstError::Invalid`] when `gstin` is not a registration of the company, or a number is too
@@ -224,6 +228,11 @@ pub fn build_gstr1(
     period: Period,
     pack: &RulePack,
 ) -> Result<Outcome<(Gstr1, Vec<BucketedVoucher>)>, GstError> {
+    let view = match registration_books(books, gstin)? {
+        Outcome::Value(view) => view,
+        Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
+    };
+    let books = view.as_ref();
     match build_gstr1_with_documents(books, gstin, period, pack, &[])? {
         Outcome::Value(built) => {
             let tables = advance_tables(books, gstin, period, pack)?;
@@ -316,12 +325,12 @@ fn evaluate_period(
     ) {
         return Ok(Outcome::Unsupported(u));
     }
-    if books.company.registrations.len() > 1 {
-        return Ok(Outcome::unsupported(
-            "GSTR-1 for a company with several GST registrations",
-            "a voucher does not say which registration it belongs to, so the books cannot be split into one return per GSTIN",
-        ));
-    }
+    // Only the vouchers of this registration (round s110).
+    let view = match registration_books(books, gstin)? {
+        Outcome::Value(view) => view,
+        Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
+    };
+    let books = view.as_ref();
     let advances = advance_tables(books, gstin, period, pack)?;
     let mut evals = Vec::new();
     for v in books
@@ -847,19 +856,25 @@ fn time_of_supply(v: &Voucher) -> Outcome<Date> {
     }
 }
 
+/// The day whose return reports `v`: a customer debit note's own date (CGST Act s.34(4): a debit
+/// note is declared in the return for the month it is issued), else its time of supply.
+#[must_use]
+pub fn reported_on(v: &Voucher) -> Date {
+    if v.rare.customer_debit_note {
+        return v.date;
+    }
+    match time_of_supply(v) {
+        Outcome::Value(d) => d,
+        Outcome::Unsupported(_) => v.date,
+    }
+}
+
 /// Whether `v` is reported in `period`: by its time of supply, the same date G10 uses for sales,
 /// so an invoice dated 31 Jan and supplied on 1 Feb is in February's return and not January's. A
 /// voucher whose time of supply is `Unsupported` is placed by its voucher date instead, so it is
 /// listed (as `NeedsCorrection`) in exactly one period rather than in none.
 fn in_return_period(v: &Voucher, period: Period) -> bool {
-    if v.rare.customer_debit_note {
-        // CGST Act s.34(4): a debit note is declared in the return for the month it is issued.
-        return period.contains(v.date);
-    }
-    match time_of_supply(v) {
-        Outcome::Value(d) => period.contains(d),
-        Outcome::Unsupported(_) => period.contains(v.date),
-    }
+    period.contains(reported_on(v))
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1067,8 +1082,8 @@ fn judge_numbered(
     number: String,
     unposted: bool,
 ) -> Step<Part> {
-    let tos = sup!(time_of_supply(v));
-    let rules = sup!(pack.for_time_of_supply(tos));
+    let _ = sup!(time_of_supply(v));
+    let rules = sup!(pack.for_time_of_supply(books.masters.rate_day(v)));
     let breakup = sup!(compute_voucher_tax(
         v,
         &books.masters,
@@ -1274,7 +1289,8 @@ fn recipient_of(books: &Books, v: &Voucher) -> Step<Recipient> {
     if let Some(note) = base.and_then(|b| registered_buyer_note(&books.masters, b, v)) {
         return Ok(Err(needs(note)));
     }
-    let Some(details) = &ledger.party else {
+    // The note's or the invoice's own date (CGST Rules 46(d) and 53(1)(f)).
+    let Some(details) = ledger.party_on(v.date) else {
         // Cash or a bank as the party: a cash sale, to a buyer the books do not name.
         if is_money_ledger(&books.masters, ledger) {
             return Ok(Ok(Recipient::Unregistered));
@@ -1438,20 +1454,30 @@ fn rate_groups(c: &Ctx<'_>, classes: &[LineClass]) -> Step<Vec<Group>> {
         r.igst = dec_add(r.igst, line.igst)?;
         r.cess = dec_add(r.cess, line.cess)?;
     }
-    let mut groups = Vec::with_capacity(raw.len());
-    for (rate, r) in raw {
-        groups.push(Group {
-            rate,
+    let t = c.breakup.totals;
+    // The rows of a head add up to its tax on the voucher.
+    let shares = |total: Paise, of: fn(&Raw) -> Decimal| {
+        rounded_shares(&raw.values().map(of).collect::<Vec<_>>(), total)
+    };
+    let cgst = shares(t.cgst, |r| r.cgst)?;
+    let sgst = shares(t.sgst.checked_add(t.utgst)?, |r| r.sgst)?;
+    let igst = shares(t.igst, |r| r.igst)?;
+    let cess = shares(t.cess, |r| r.cess)?;
+    let taxes = cgst.into_iter().zip(sgst).zip(igst.into_iter().zip(cess));
+    let groups: Vec<Group> = raw
+        .iter()
+        .zip(taxes)
+        .map(|((rate, r), ((cgst, sgst), (igst, cess)))| Group {
+            rate: *rate,
             amt: Sums {
                 taxable: r.taxable,
-                cgst: round_paise(r.cgst)?,
-                sgst: round_paise(r.sgst)?,
-                igst: round_paise(r.igst)?,
-                cess: round_paise(r.cess)?,
+                cgst,
+                sgst,
+                igst,
+                cess,
             },
-        });
-    }
-    let t = c.breakup.totals;
+        })
+        .collect();
     let checks = [
         ("CGST", sum_by(&groups, |g| g.amt.cgst)?, t.cgst),
         (
@@ -1693,7 +1719,7 @@ fn original_invoice<'a>(books: &'a Books, note: &Voucher) -> Result<&'a Voucher,
             "the {word} names no original invoice (its reference is empty): enter the number of the invoice it corrects as the note's reference, because the GSTR-1 table of the note depends on that invoice"
         )));
     };
-    let found = sales_invoices_named(books, note.party, wanted, note.reference_date);
+    let found = sales_invoices_named(books, note, wanted, note.reference_date);
     match found.as_slice() {
         [one] => Ok(one),
         [] => Err(needs(match note.reference_date {
@@ -1711,18 +1737,23 @@ fn original_invoice<'a>(books: &'a Books, note: &Voucher) -> Result<&'a Voucher,
     }
 }
 
-/// The sales vouchers of `party`, not cancelled, numbered `number` (case and surrounding spaces
+/// The sales vouchers of the party of `note`, not cancelled, numbered `number` (case and surrounding spaces
 /// ignored) and, when `dated` is given, of that date. Voucher numbers restart each financial year
 /// by default, so there can be more than one: a caller that needs one invoice must not take the
-/// first.
+/// first. Two GSTINs of the company may each have the number (round s110): an invoice that
+/// records another GSTIN than the note is not among them.
 #[must_use]
 pub fn sales_invoices_named<'a>(
     books: &'a Books,
-    party: Option<LedgerId>,
+    note: &Voucher,
     number: &str,
     dated: Option<Date>,
 ) -> Vec<&'a Voucher> {
     let number = number.trim();
+    let other_gstin = |o: &Voucher| match (&note.rare.gst_registration, &o.rare.gst_registration) {
+        (Some(own), Some(held)) => own != held,
+        (None, _) | (_, None) => false,
+    };
     books
         .vouchers
         .values()
@@ -1732,7 +1763,8 @@ pub fn sales_invoices_named<'a>(
                 .voucher_types
                 .get(&o.type_id)
                 .is_some_and(|t| t.base == BaseVoucherKind::Sales)
-                && o.party == party
+                && o.party == note.party
+                && !other_gstin(o)
                 && o.status != VoucherStatus::Cancelled
                 && o.number
                     .as_deref()
@@ -1866,7 +1898,8 @@ pub(crate) fn zero_rated_note_gap(
 
 /// The date of the invoice a credit note corrects: the date of the sales voucher its reference
 /// names, else the note's own reference date; `None` when the note says neither.
-pub(crate) fn note_original_date(books: &Books, note: &Voucher) -> Option<Date> {
+#[must_use]
+pub fn note_original_date(books: &Books, note: &Voucher) -> Option<Date> {
     match original_invoice(books, note) {
         Ok(original) => Some(original.date),
         Err(_) => note.reference_date,

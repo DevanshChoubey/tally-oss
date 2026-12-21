@@ -274,6 +274,7 @@ use crate::pack::{RulePack, RuleSet};
 use crate::rcm::{
     RcmLiability, RcmPayable, reverse_charge, reverse_charge_for_company, unmarked_class_match,
 };
+use crate::registration::registration_books;
 use crate::return_facts::{CreditTiming, ReturnFacts, credit_note_timing, credit_timing};
 use crate::rule37_period::rule37_in_period_with_facts;
 use crate::stray_outward::{is_money_ledger, stray_outward};
@@ -898,6 +899,8 @@ pub fn build_gstr3b_with_facts(
     portal: Option<&Gstr3bPortalValues>,
     facts: &ReturnFacts,
 ) -> Result<Outcome<Gstr3bWorking>, GstError> {
+    let view = supported!(registration_books(books, gstin)?);
+    let books = view.as_ref();
     supported!(check_registration(books, gstin, period)?);
     let scope = Scope {
         books,
@@ -934,23 +937,7 @@ pub fn build_gstr3b_with_facts(
         zero_rated_value: totals.zero_rated_value,
         zero_rated_tax: totals.zero_rated_tax,
         zero_rated_vouchers: totals.zero_rated_vouchers,
-        inter_state_supplies: match totals.inter_state_unsupported {
-            Some(u) => Outcome::Unsupported(u),
-            None => Outcome::Value(
-                totals
-                    .inter_state
-                    .into_iter()
-                    .map(
-                        |((recipient, place_of_supply), (taxable_value, igst))| InterStateSupply {
-                            recipient,
-                            place_of_supply,
-                            taxable_value,
-                            igst,
-                        },
-                    )
-                    .collect(),
-            ),
-        },
+        inter_state_supplies: inter_state(totals.inter_state_unsupported, totals.inter_state),
         inward_exempt: totals.inward_exempt,
         reverse_charge_purchases: totals.reverse_charge_purchases,
         inward_reverse_charge: match &totals.rc_unsupported {
@@ -977,6 +964,28 @@ pub fn build_gstr3b_with_facts(
         working.comparison = Some(compare(&working, portal)?);
     }
     Ok(Outcome::Value(working))
+}
+
+/// Table 3.2 from the sums by recipient kind and place of supply, or why it cannot be read.
+fn inter_state(
+    unsupported: Option<Unsupported>,
+    sums: BTreeMap<(InterStateRecipient, StateCode), (Paise, Paise)>,
+) -> Outcome<Vec<InterStateSupply>> {
+    if let Some(u) = unsupported {
+        return Outcome::Unsupported(u);
+    }
+    Outcome::Value(
+        sums.into_iter()
+            .map(
+                |((recipient, place_of_supply), (taxable_value, igst))| InterStateSupply {
+                    recipient,
+                    place_of_supply,
+                    taxable_value,
+                    igst,
+                },
+            )
+            .collect(),
+    )
 }
 
 /// Table 4 with the journal adjustments of the period: the reclaim is added to 4(A)(5) (and is
@@ -1020,6 +1029,8 @@ fn apply_adjustments(
     Ok(Outcome::Value(t))
 }
 
+/// The registration files GSTR-3B for the period. `books` are one registration's
+/// ([`registration_books`]); books that still hold several are refused.
 pub(crate) fn check_registration(
     books: &Books,
     gstin: &Gstin,
@@ -1268,9 +1279,9 @@ struct Priced {
 }
 
 fn price(scope: &Scope<'_>, v: &Voucher) -> Result<Outcome<Priced>, GstError> {
-    let tos = supported!(time_of_supply(v));
-    let rules = supported!(scope.pack.for_time_of_supply(tos));
+    let _ = supported!(time_of_supply(v));
     let masters = &scope.books.masters;
+    let rules = supported!(scope.pack.for_time_of_supply(masters.rate_day(v)));
     let breakup = supported!(compute_voucher_tax(
         v,
         masters,
@@ -2045,8 +2056,9 @@ fn eligibility_from_purchase(
             "has a line with no purchase ledger, so the purchase line it corrects cannot be found; enter it as an invoice with a ledger on every line",
         );
     };
-    let tos = supported!(time_of_supply(original));
-    let rules = supported!(scope.pack.for_time_of_supply(tos));
+    let _ = supported!(time_of_supply(original));
+    let on = scope.books.masters.rate_day(original);
+    let rules = supported!(scope.pack.for_time_of_supply(on));
     let mut found: Option<ItcEligibility> = None;
     for (index, line) in original.ledger_lines.iter().enumerate() {
         if line.ledger != ledger {
@@ -2293,7 +2305,8 @@ fn inter_state_key(
                 );
                 return Ok(None);
             }
-            let registration = party.party.as_ref().map(|d| d.registration);
+            // As GSTR-1 does, whose rows the portal fills table 3.2 from.
+            let registration = party.party_on(v.date).map(|d| d.registration);
             // Cash or a bank as the party is a cash sale, as with no party (round s110).
             let cash_sale = is_money_ledger(&scope.books.masters, party);
             let Some(registration) =
@@ -2444,7 +2457,7 @@ fn route(scope: &Scope<'_>, v: &Voucher) -> Result<Outcome<Route>, GstError> {
             .ledgers
             .get(&party_id)
             .ok_or_else(|| not_found(format!("party ledger {}", party_id.0)))?;
-        if let Some(details) = &party.party {
+        if let Some(details) = party.party_on(masters.supply_day(v)) {
             match details.registration {
                 RegistrationType::Unregistered | RegistrationType::Consumer => {
                     // Reverse charge unless the books rule it out (round s75): then the purchase
@@ -2598,8 +2611,7 @@ fn composition_rc_voucher(scope: &Scope<'_>, v: &Voucher) -> Result<Outcome<()>,
             .get(&party_id)
             .ok_or_else(|| not_found(format!("party ledger {}", party_id.0)))?;
         if party
-            .party
-            .as_ref()
+            .party_on(masters.supply_day(v))
             .is_some_and(|d| d.registration == RegistrationType::Overseas)
         {
             return unsupported(
@@ -2849,11 +2861,7 @@ fn add_reverse_charge(
 /// Whether the document of a reverse-charge purchase is the supplier's invoice: a registered
 /// supplier issues one, while the recipient invoices an unregistered one's supply (s.31(3)(f)).
 fn invoiced_by_registered_supplier(v: &Voucher, masters: &Masters) -> bool {
-    let party = v
-        .party
-        .and_then(|id| masters.ledgers.get(&id))
-        .and_then(|l| l.party.as_ref());
-    match party.map(|p| p.registration) {
+    match masters.party_of_supply(v).map(|p| p.registration) {
         Some(RegistrationType::Regular | RegistrationType::Composition | RegistrationType::Sez) => {
             true
         }

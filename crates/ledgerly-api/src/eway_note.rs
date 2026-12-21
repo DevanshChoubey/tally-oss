@@ -51,6 +51,7 @@ use crate::error::ApiError;
 use crate::eway_bill::{Header, bill_with};
 use crate::facade::Api;
 use crate::gst::BUNDLED_RATE_PACK;
+use crate::registration::document_registration;
 use crate::voucher_gst::compute_note_for;
 
 /// What the goods of a delivery note are moving for, as the user says.
@@ -170,12 +171,10 @@ pub(crate) fn posted_tax(books: &Books, v: &Voucher, who: &str) -> Result<Posted
 
 /// The company's block and the party's block of the note, or why the e-way bill cannot name them.
 fn note_parties(books: &Books, v: &Voucher, who: &str) -> Result<(EInvParty, EInvParty), String> {
-    let reg = books
-        .company
-        .registrations
-        .iter()
+    // The note's own registration (round s110), never the latest of several.
+    let reg = document_registration(books, v)
+        .map_err(|e| format!("{who}: {e}"))?
         .filter(|r| r.effective_from <= v.date)
-        .max_by_key(|r| r.effective_from)
         .ok_or_else(|| {
             format!("{who}: the company has no GST registration in force on its date; add one")
         })?;
@@ -197,8 +196,7 @@ fn note_parties(books: &Books, v: &Voucher, who: &str) -> Result<(EInvParty, EIn
         .and_then(|p| books.masters.ledgers.get(&p))
         .ok_or_else(|| format!("{who} has no party; pick the branch or the job worker"))?;
     let details = party
-        .party
-        .as_ref()
+        .party_on(v.date)
         .ok_or_else(|| format!("{who}: {} is not a party ledger", party.name))?;
     let label = format!("the party {}", party.name);
     let block = match details.registration {
@@ -394,7 +392,10 @@ fn note_json(
     let who = format!("Delivery note {number}");
     match v.status {
         VoucherStatus::Cancelled => return Err(format!("{who} is cancelled")),
-        VoucherStatus::Regular | VoucherStatus::Optional | VoucherStatus::PostDated => {}
+        VoucherStatus::Optional => {
+            return Err(format!("{who}: {}", crate::einvoice::OPTIONAL));
+        }
+        VoucherStatus::Regular | VoucherStatus::PostDated => {}
     }
     let desc = description_of(movement, &who)?;
     let (seller, buyer) = note_parties(books, v, &who)?;
@@ -463,6 +464,7 @@ impl Api {
         transport: &Transport,
         movement: &NoteMovement,
     ) -> Result<Outcome<String>, ApiError> {
+        self.guard_see(crate::security::Facility::GstReturns)?;
         let books = match self.cached_books()? {
             Outcome::Value(b) => b,
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),

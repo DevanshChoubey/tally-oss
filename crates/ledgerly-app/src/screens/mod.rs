@@ -26,6 +26,7 @@ pub mod gate;
 pub mod godown_spread;
 pub mod group_company;
 pub mod gst;
+pub mod gstin_choice;
 pub mod home;
 pub mod import;
 pub mod item_invoice;
@@ -33,6 +34,7 @@ pub mod kept_import;
 pub mod keymap_map;
 pub mod lan;
 pub mod masters;
+pub mod msme_suppliers;
 pub(crate) mod number_box;
 pub mod order_outstanding;
 pub(crate) mod paid_from;
@@ -65,3 +67,14 @@ pub mod voucher_entry;
 pub mod voucher_sheet;
 pub mod voucher_type_pick;
 pub mod wire;
+
+/// Why the signed-in user may not write a GST working to a file, if so: the text is made on the
+/// screen from the figures shown, so the screen asks what the engine's own exports ask.
+fn export_refusal(api: &ledgerly_api::Api) -> Option<String> {
+    api.allow_report(
+        ledgerly_api::security::ReportFacility::GstReports,
+        ledgerly_api::security::Action::Print,
+    )
+    .err()
+    .map(|e| e.to_string())
+}

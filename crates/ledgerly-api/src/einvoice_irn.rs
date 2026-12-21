@@ -983,6 +983,7 @@ impl Api {
         reason: IrnCancelReason,
         remark: &str,
     ) -> Result<Outcome<String>, ApiError> {
+        self.guard_see(crate::security::Facility::GstReturns)?;
         Ok(match self.cancel_check(id, remark)? {
             Err(why) => Outcome::unsupported("cancelling the IRN", why),
             Ok((irn, _)) => Outcome::Value(

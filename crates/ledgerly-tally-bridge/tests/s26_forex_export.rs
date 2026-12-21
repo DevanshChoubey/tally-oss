@@ -93,6 +93,7 @@ fn a_pull_again_keeps_dollar_amounts_the_export_does_not_carry() {
     let out = ledgerly_tally_bridge::repull::rebase(
         vec![ledgerly_store::Event::VoucherPosted(fresh)],
         &std::collections::BTreeSet::new(),
+        &std::collections::BTreeMap::new(),
         &base,
         None,
     )
@@ -110,6 +111,7 @@ fn a_pull_again_that_changes_the_lines_of_a_voucher_with_dollar_amounts_is_refus
     let out = ledgerly_tally_bridge::repull::rebase(
         vec![ledgerly_store::Event::VoucherPosted(fresh)],
         &std::collections::BTreeSet::new(),
+        &std::collections::BTreeMap::new(),
         &base,
         None,
     );
@@ -135,6 +137,7 @@ fn a_pull_again_keeps_that_a_note_was_raised_on_a_customer() {
     let out = ledgerly_tally_bridge::repull::rebase(
         vec![ledgerly_store::Event::VoucherPosted(fresh)],
         &std::collections::BTreeSet::new(),
+        &std::collections::BTreeMap::new(),
         &base,
         None,
     )

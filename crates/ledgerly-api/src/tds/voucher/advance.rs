@@ -16,14 +16,15 @@
 //! sums of the year it counts include the advance once.
 //!
 //! Where no source settles a case the payment is refused naming itself: an advance that includes
-//! GST, a party outside India, a nature other than contractors, commission, professional fees,
-//! technical fees and director remuneration, a payment with other debit lines.
+//! GST, a party outside India, an advance for goods that takes the year past Rs 50 lakh, a nature
+//! other than contractors, commission, professional fees, technical fees, director remuneration
+//! and goods, a payment with other debit lines.
 
 use std::collections::BTreeMap;
 
-use ledgerly_core::{DrCr, LedgerId, Outcome, Paise};
+use ledgerly_core::{DrCr, LedgerId, Outcome, Paise, Unsupported};
 use ledgerly_model::{BaseVoucherKind, BillRefKind, Books, Voucher};
-use ledgerly_tds::TdsNature;
+use ledgerly_tds::{TdsNature, TdsWorking};
 use serde::{Deserialize, Serialize};
 
 use super::several::{ItemLines, has_marked_items, item_lines};
@@ -149,24 +150,56 @@ pub(super) fn advance_amount(
     Ok((!total.is_zero()).then_some((details.nature, total)))
 }
 
+/// The natures an advance is worked for, as a refusal names them.
+pub(super) const ADVANCE_NATURES: &str = "contractors, commission, professional fees, technical \
+     fees, director remuneration and, while the year's purchases stay within Rs 50 lakh, goods";
+
 /// Whether an advance can be worked for `nature`: those whose threshold the working tests on
-/// the whole sum. The others (purchase of goods, interest, benefits and perquisites, virtual
-/// digital assets) have a payer rule, a limit or a base the advance's timing is not worked out
-/// for.
+/// the whole sum, and the purchase of goods, which [`goods_advance_refusal`] stops once tax is
+/// due on it. The others (interest, benefits and perquisites, virtual digital assets) have a
+/// payer rule, a limit or a base the advance's timing is not worked out for.
 fn nature_supported(nature: TdsNature) -> bool {
     match nature {
         TdsNature::Contractor
         | TdsNature::Commission
         | TdsNature::ProfessionalFees
         | TdsNature::TechnicalFees
-        | TdsNature::DirectorRemuneration => true,
+        | TdsNature::DirectorRemuneration
+        | TdsNature::PurchaseOfGoods => true,
         TdsNature::Perquisite
         | TdsNature::VirtualDigitalAsset
-        | TdsNature::PurchaseOfGoods
         | TdsNature::Interest
         | TdsNature::RentMachinery
         | TdsNature::RentLandBuilding => false,
     }
+}
+
+/// The refusal of an advance for goods that `worked` takes tax on: the tax is only on what the
+/// year's purchases exceed Rs 50 lakh by, so a bill set against the advance would be paid partly
+/// by a taxed and partly by an untaxed sum, which the books do not tell apart. `None` for any
+/// other voucher and for an advance no tax is due on.
+pub(super) fn goods_advance_refusal(
+    v: &Voucher,
+    shape: &TdsShape,
+    worked: &[TdsWorking],
+) -> Option<Unsupported> {
+    shape.bank?;
+    let w = worked
+        .iter()
+        .find(|w| w.nature == TdsNature::PurchaseOfGoods && !w.total_tax.is_zero())?;
+    Some(Unsupported {
+        what: format!(
+            "TDS on an advance for goods above Rs 50 lakh ({})",
+            voucher_name(v)
+        ),
+        reason: format!(
+            "With this advance the year's purchases from the party come to {}, above Rs 50 lakh, \
+             so tax is due on the part above it, and an advance taxed in part is not worked out. \
+             Enter the party's bill first and pay against it, or pay in advance only what keeps \
+             the year within Rs 50 lakh.",
+            w.year_total.to_rupees()
+        ),
+    })
 }
 
 /// The user's answers for the advance, or the refusal that says what to do.
@@ -183,14 +216,17 @@ fn answers(v: &Voucher) -> Option<Outcome<AdvanceTds>> {
         return Some(Outcome::unsupported(
             format!("TDS on an advance that includes GST ({name})"),
             "Whether tax is deducted on an advance with the GST in it, or without, is not \
-             settled, so no tax is worked out. Pay the advance without the GST, or deduct by hand.",
+             settled, so no tax is worked out. Pay the advance without the GST, or enter the party's \
+             bill first and pay against it.",
         ));
     }
     if !nature_supported(details.nature) {
         return Some(Outcome::unsupported(
             format!("TDS on an advance for {} ({name})", details.nature.label()),
-            "Tax on an advance is worked for contractors, commission, professional fees, \
-             technical fees and director remuneration only. Deduct on the bill, or by hand.",
+            format!(
+                "Tax on an advance is worked only for {ADVANCE_NATURES}. Enter the party's bill \
+                 first, then pay against it."
+            ),
         ));
     }
     Some(Outcome::Value(details))
@@ -294,7 +330,7 @@ pub(super) fn advance_shape(
             return unsupported(
                 &format!("TDS on an advance to a party outside India ({name})"),
                 "Tax on an advance is worked for a party in India only. Check the party's \
-                 address, or deduct by hand.",
+                 address, or enter the party's bill first and pay against it.",
             );
         }
     }

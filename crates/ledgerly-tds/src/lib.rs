@@ -33,7 +33,7 @@ pub use collect::{
 };
 pub use deduct::{
     AdvanceCover, CatchUp, DeductionStatus, EarlierCredit, LowerCertificate, OpenAdvance,
-    RateBasis, TdsInput, TdsWorking, deduct_tds,
+    RateBasis, TdsInput, TdsWorking, deduct_tds, deduct_tds_on_goods, transporter_working,
 };
 pub use due::{DeductorOffice, deposit_due_date, government_deposit_due_date};
 pub use error::TdsError;
@@ -47,4 +47,7 @@ pub use pack::{
     BankInterest, PayerRule, TaxBase, TcsRule, TdsRule, WithinLimit, tcs_rule, tcs_rules, tds_rule,
     tds_rules,
 };
-pub use regime::{ACT_2025_START, FY_2024_25_START, Regime, SUPPORTED_FROM, regime_for};
+pub use regime::{
+    ACT_2025_START, FY_2024_25_START, LATER_BILLS, Regime, SUPPORTED_FROM, TCS_BY_HAND,
+    TDS_BY_HAND, regime_for,
+};

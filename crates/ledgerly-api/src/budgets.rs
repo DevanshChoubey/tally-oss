@@ -60,31 +60,6 @@ fn missing_master(books: &Books, line: &BudgetLine) -> Option<String> {
     }
 }
 
-/// Whether two lines are set on the same master (and, for a cost centre, the same figure).
-fn same_target(set: &BudgetTarget, new: &BudgetTarget) -> bool {
-    match (set, new) {
-        (BudgetTarget::Group { group: old, .. }, BudgetTarget::Group { group, .. }) => old == group,
-        (BudgetTarget::Ledger { ledger: old, .. }, BudgetTarget::Ledger { ledger, .. }) => {
-            old == ledger
-        }
-        (
-            BudgetTarget::CostCentre {
-                centre: old_centre,
-                figure: old_figure,
-            },
-            BudgetTarget::CostCentre { centre, figure },
-        ) => old_centre == centre && old_figure == figure,
-        (
-            BudgetTarget::Group { .. }
-            | BudgetTarget::Ledger { .. }
-            | BudgetTarget::CostCentre { .. },
-            BudgetTarget::Group { .. }
-            | BudgetTarget::Ledger { .. }
-            | BudgetTarget::CostCentre { .. },
-        ) => false,
-    }
-}
-
 impl Api {
     /// The company's budgets, in the order they were created.
     ///
@@ -180,7 +155,7 @@ impl Api {
         match budget
             .lines
             .iter_mut()
-            .find(|l| same_target(&l.target, &line.target))
+            .find(|l| l.target.is_on_the_master_of(&line.target))
         {
             Some(existing) => *existing = line,
             None => budget.lines.push(line),

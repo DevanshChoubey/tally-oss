@@ -68,7 +68,7 @@ const LEDGERS_ACME: &str = r#"<ENVELOPE>
         <TDLMESSAGE>
           <COLLECTION NAME="LedgerlyLedgers">
             <TYPE>Ledger</TYPE>
-            <FETCH>GUID, AlterID, Name, Parent, OpeningBalance, PartyGSTIN, LedStateName, IncomeTaxNumber, Address.*, Pincode, CountryName, GSTRegistrationType, IsBillWiseOn, IsCostCentresOn, GSTDetails.*, HSNDetails.*, TaxType, GSTDutyHead, RateOfTaxCalculation, TDSRateName, IsTDSApplicable</FETCH>
+            <FETCH>GUID, AlterID, Name, Parent, OpeningBalance, PartyGSTIN, LedStateName, IncomeTaxNumber, Address.*, Pincode, CountryName, GSTRegistrationType, LedGSTRegDetails.*, LedMailingDetails.*, IsBillWiseOn, IsCostCentresOn, GSTDetails.*, HSNDetails.*, TaxType, GSTDutyHead, RateOfTaxCalculation, TDSRateName, IsTDSApplicable</FETCH>
           </COLLECTION>
         </TDLMESSAGE>
       </TDL>
@@ -103,6 +103,8 @@ const STOCK_ITEMS_ACME: &str = r#"<ENVELOPE>
 </ENVELOPE>
 "#;
 
+/// `CMPGSTIN` was added in round s110: it is a String of the Voucher object in the help page "What
+/// are the changes in XML tags" (row 129, read 2026-12-21). The rest of the request is as it was.
 const VOUCHERS_FY: &str = r#"<ENVELOPE>
   <HEADER>
     <VERSION>1</VERSION>
@@ -122,7 +124,7 @@ const VOUCHERS_FY: &str = r#"<ENVELOPE>
         <TDLMESSAGE>
           <COLLECTION NAME="LedgerlyVouchers">
             <TYPE>Voucher</TYPE>
-            <FETCH>GUID, AlterID, Date, VoucherTypeName, VoucherNumber, PartyLedgerName, Narration, ISCANCELLED, ISOPTIONAL, ISPOSTDATED, ISINVOICE, PartyGSTIN, PlaceOfSupply, Reference, ReferenceDate, GSTOvrdnIsRevChargeAppl, AllLedgerEntries.*, AllInventoryEntries.*</FETCH>
+            <FETCH>GUID, AlterID, Date, VoucherTypeName, VoucherNumber, PartyLedgerName, Narration, ISCANCELLED, ISOPTIONAL, ISPOSTDATED, ISINVOICE, PartyGSTIN, CMPGSTIN, PlaceOfSupply, Reference, ReferenceDate, GSTOvrdnIsRevChargeAppl, AllLedgerEntries.*, AllInventoryEntries.*</FETCH>
           </COLLECTION>
         </TDLMESSAGE>
       </TDL>

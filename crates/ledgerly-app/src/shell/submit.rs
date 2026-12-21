@@ -280,6 +280,82 @@ pub fn send(worker: &ApiWorker, cmd: Command) -> Ticket<CommandReply> {
     })
 }
 
+/// [`send`] for the alteration of a master a form opened as `opened`: when another user altered or
+/// deleted it since, nothing is saved and the reply says so ([`Api::execute_alteration`]).
+#[must_use]
+pub fn send_master_alteration(
+    worker: &ApiWorker,
+    opened: ledgerly_model::MasterSnapshot,
+    cmd: Command,
+) -> Ticket<CommandReply> {
+    let tr = crate::i18n::current();
+    worker.run(move |api| match api.execute_alteration(&opened, &cmd) {
+        Ok(Outcome::Value(result)) => {
+            if result.receipt.is_some() {
+                note_changed();
+            }
+            CommandReply::Booked(Box::new(result))
+        }
+        Ok(Outcome::Unsupported(unsupported)) => CommandReply::Unsupported(unsupported),
+        Err(e) => CommandReply::Failed(changed_or(&tr, &e)),
+    })
+}
+
+/// `error` in the words of `tr` when another user's change is the reason; the lists are then read
+/// again.
+pub(crate) fn changed_or(tr: &crate::i18n::Tr, error: &ledgerly_api::ApiError) -> String {
+    if let ledgerly_api::ApiError::BooksChanged(change) = error {
+        note_changed();
+        super::stand::words(tr, change)
+    } else {
+        error.to_string()
+    }
+}
+
+/// Saves with `save` what a screen showed as `opened` and `now` reads from the books, only while
+/// they still hold that ([`Api::save_if_unchanged`]); otherwise the reason, which calls it by the
+/// text under `name`.
+///
+/// # Errors
+/// The words to show.
+pub(crate) fn save_opened<T: PartialEq, R>(
+    api: &mut Api,
+    name: &str,
+    opened: &T,
+    now: impl FnOnce(&Api) -> Result<T, ledgerly_api::ApiError>,
+    save: impl FnOnce(&mut Api) -> Result<R, ledgerly_api::ApiError>,
+) -> Result<R, String> {
+    save_opened_as(api, &crate::i18n::t(name), opened, now, save)
+}
+
+/// [`save_opened`] of what is itself called `name`.
+///
+/// # Errors
+/// The words to show.
+pub(crate) fn save_opened_as<T: PartialEq, R>(
+    api: &mut Api,
+    name: &str,
+    opened: &T,
+    now: impl FnOnce(&Api) -> Result<T, ledgerly_api::ApiError>,
+    save: impl FnOnce(&mut Api) -> Result<R, ledgerly_api::ApiError>,
+) -> Result<R, String> {
+    api.save_if_unchanged(name, opened, now, save)
+        .map_err(|e| changed_or(&crate::i18n::current(), &e))
+}
+
+/// Why `voucher` cannot be saved from a screen yet: the company has several GSTINs, the voucher
+/// carries GST and it does not say which one it belongs to (round s110). `None` when nothing is
+/// missing; a voucher type that cannot be read is left to the engine's own checks.
+pub(crate) fn gstin_missing(api: &Api, voucher: &ledgerly_model::Voucher) -> Option<Unsupported> {
+    match api.asks_registration(voucher) {
+        Ok(Outcome::Value(true)) => Some(Unsupported {
+            what: crate::i18n::t("gstin_choice.what"),
+            reason: crate::i18n::t("gstin_choice.missing"),
+        }),
+        Ok(Outcome::Value(false) | Outcome::Unsupported(_)) | Err(_) => None,
+    }
+}
+
 /// Queues a new voucher on the worker: its TDS and TCS are worked out by the engine
 /// ([`ledgerly_api::Api::apply_tax_at_source`]), then `before` runs one command after another, then
 /// the voucher is posted. When the engine cannot work out the tax nothing is run and the reply
@@ -340,6 +416,9 @@ fn voucher_job(
     saving: &Saving,
 ) -> Result<CommandReply, CommandReply> {
     saving.look_again(api, &voucher)?;
+    if let Some(missing) = gstin_missing(api, &voucher) {
+        return Err(CommandReply::Unsupported(missing));
+    }
     let worked = api.apply_tax_at_source(voucher);
     let voucher = answer(api, worked, saving)?;
     run_before(api, before, &voucher, saving)?;
@@ -446,6 +525,9 @@ fn alter(
 ) -> Result<CommandReply, CommandReply> {
     let id = voucher.id;
     saving.look_again(api, &voucher)?;
+    if let Some(missing) = gstin_missing(api, &voucher) {
+        return Err(CommandReply::Unsupported(missing));
+    }
     // The tax is worked out first, so that a refusal leaves nothing written.
     let worked = api.apply_tax_at_source_altered(voucher);
     let voucher = answer(api, worked, saving)?;

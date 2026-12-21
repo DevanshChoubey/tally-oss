@@ -53,8 +53,8 @@ use ledgerly_engine::EngineError;
 use ledgerly_engine::bills::{ForexBill, forex_bills};
 use ledgerly_engine::forex_vouchers::{ForexLedgerBalance, forex_ledger_balance};
 use ledgerly_model::{
-    BillAllocation, BillRefKind, Books, Currency, ForexAmount, ForexTarget, LedgerLine, LineForex,
-    Scenario, Voucher, VoucherMode, VoucherStatus, base_value,
+    BaseVoucherKind, BillAllocation, BillRefKind, Books, Currency, ForexAmount, ForexTarget,
+    LedgerLine, LineForex, Scenario, Voucher, VoucherMode, VoucherStatus, base_value,
 };
 
 use crate::{
@@ -695,12 +695,21 @@ fn ledger_vouchers_forex(
     };
     let kept = books.masters.ledger_currencies.contains_key(&ledger);
     let from = params.period.from();
+    // An income or expense ledger starts each year at nil (`crate::year_start`).
+    let closed_on = crate::year_start::YearStart::of(
+        books,
+        &ReportParams {
+            as_of: params.period.to(),
+            ..params.clone()
+        },
+    )?
+    .closed_on(ledger);
     let opening = match from.previous_day() {
-        Some(day) if kept => kept_balance(books, ledger, day)?,
+        Some(day) if kept => kept_balance(books, ledger, day, closed_on)?,
         Some(_) | None => None,
     };
     let closing = if kept {
-        kept_balance(books, ledger, params.period.to())?
+        kept_balance(books, ledger, params.period.to(), closed_on)?
     } else {
         None
     };
@@ -728,16 +737,32 @@ fn ledger_vouchers_forex(
     Ok(Outcome::Value(report))
 }
 
-/// The balance of a ledger kept in a foreign currency as of `as_of`, as text.
+/// The balance of a ledger kept in a foreign currency as of `as_of`, as text, less what it stood at
+/// on `closed_on`, the last day whose balance went to the Profit & Loss A/c.
 fn kept_balance(
     books: &Books,
     ledger: LedgerId,
     as_of: Date,
+    closed_on: Option<Date>,
 ) -> Result<Option<String>, ReportError> {
-    match forex_ledger_balance(books, ledger, as_of).map_err(|e| map_engine(&e))? {
-        Some(b) => Ok(Some(forex_text(currency_of(books, b.currency)?, b.forex))),
-        None => Ok(None),
-    }
+    let Some(b) = forex_ledger_balance(books, ledger, as_of).map_err(|e| map_engine(&e))? else {
+        return Ok(None);
+    };
+    let before = match closed_on {
+        Some(day) => forex_ledger_balance(books, ledger, day).map_err(|e| map_engine(&e))?,
+        None => None,
+    };
+    let forex = match before {
+        Some(before) => b
+            .forex
+            .checked_sub(before.forex)
+            .ok_or_else(|| ReportError::Invalid {
+                field: "opening".to_owned(),
+                reason: "the balance in the foreign currency is too large".to_owned(),
+            })?,
+        None => b.forex,
+    };
+    Ok(Some(forex_text(currency_of(books, b.currency)?, forex)))
 }
 
 /// The Forex Amount and Rate of Exchange cells of voucher `id` on `ledger`.
@@ -780,7 +805,8 @@ fn voucher_forex(books: &Books, id: VoucherId, ledger: LedgerId) -> Result<[Cell
 /// Columns: Date, Particulars, Forex Amount, Rate of Exchange, Pending. A `Ledger` row per party
 /// carries its total pending; a `Bill` row per bill follows. A bill settled in full in its
 /// currency shows what is left with the Particulars `Forex Gain/Loss`; a bill in the company's
-/// currency has no forex cells. On-account amounts of these parties are `Unsupported` here.
+/// currency has no forex cells. A party with every bill settled in both currencies is not listed.
+/// On-account amounts of these parties are `Unsupported` here.
 #[expect(
     clippy::too_many_lines,
     reason = "one report built row by row; split, the row order would be harder to follow"
@@ -841,6 +867,10 @@ fn forex_outstanding(
                 b.date,
                 b.open.to_signed()?,
             ));
+        }
+        if bills.is_empty() {
+            // Every bill is settled in both currencies: the party owes and is owed nothing.
+            continue;
         }
         bills.sort_by(|a, b| (a.2, &a.0).cmp(&(b.2, &b.0)));
         let mut pending = Paise::ZERO;
@@ -911,10 +941,21 @@ fn forex_outstanding(
 
 /// `Unsupported` when `ledger` has an on-account amount by `as_of`.
 fn on_account(books: &Books, ledger: LedgerId, name: &str, as_of: Date) -> Option<Outcome<Report>> {
+    // The vouchers that open and settle bills: a voucher that is not in the books puts nothing on
+    // account.
+    let in_books = |v: &Voucher| {
+        matches!(v.status, VoucherStatus::Regular | VoucherStatus::PostDated)
+            && books.masters.voucher_types.get(&v.type_id).is_none_or(|t| {
+                !matches!(
+                    t.base,
+                    BaseVoucherKind::Memorandum | BaseVoucherKind::ReversingJournal
+                )
+            })
+    };
     let any = books
         .vouchers
         .values()
-        .filter(|v| v.date <= as_of)
+        .filter(|v| v.date <= as_of && in_books(v))
         .any(|v| {
             v.ledger_lines.iter().any(|l| {
                 l.ledger == ledger && l.bills.iter().any(|b| b.kind == BillRefKind::OnAccount)

@@ -13,13 +13,16 @@
 //!   the same export pulled twice commits nothing;
 //! - a changed one is altered in place and keeps its id. Fields the export does not carry keep
 //!   the company's value: a ledger's aliases, bank and tax details, GST details when the export
-//!   has none (round s48), reserved role and ineligible-credit flag; a voucher type's numbering and abbreviation; a unit's UQC; a stock
-//!   item's alternate unit, standard costs, HSN and GST history when the export has none, and its
+//!   has none (round s48), each party detail the export has none of (a GSTIN with a warning, round
+//!   s110), reserved role and ineligible-credit flag; a voucher type's numbering, abbreviation and
+//!   settings; a unit's UQC; a stock item's date tracking, alternate unit, standard costs, HSN and GST history when the export has none, and its
 //!   "Applicable for Reverse Charge" when the export does not say it; a
-//!   voucher's series, dates of supply and payment and stored GST (its place of supply, reverse
-//!   charge, reference and reference date too when set here; a missing one is taken from the
-//!   export, round s79), and its amounts in a foreign currency while its lines are unchanged (a
-//!   change to the lines of such a voucher is refused);
+//!   voucher's GSTIN of the company ([`crate::own_gstin`]), its place of supply, reverse charge, reference and reference date when set here (a
+//!   missing one is taken from the export, round s79), its stored GST while what that was worked
+//!   out on is unchanged, and the details no export carries (`kept_here`: its series and dates of
+//!   supply and payment, a line's bank details, bank date and input credit mark, foreign
+//!   currency amounts, a TDS or payroll working; a change to the amounts a bank date, foreign
+//!   currency or a working rests on is refused);
 //! - a new one is created, numbered after the company's highest id of its kind;
 //! - an object the company holds with a GUID that the export no longer has is kept, with a
 //!   warning; one made in the company (no GUID) is kept silently.
@@ -37,11 +40,12 @@ use std::collections::{BTreeMap, BTreeSet};
 use ledgerly_core::{BatchId, Date, StockItemId, TallyRef, Unsupported, VoucherId};
 use ledgerly_model::cash_buyer::{PARTY_GSTIN_TAG, kept_gstin_note};
 use ledgerly_model::shared_rows::SharedMap;
-use ledgerly_model::{Books, MasterSnapshot, Masters, Voucher};
+use ledgerly_model::{Books, GstHistory, MasterSnapshot, Masters, Voucher};
 use ledgerly_store::Event;
 
 use crate::import::ImportWarning;
 use crate::mapping::{MapError, check_stock, describe_voucher};
+use crate::own_gstin::{OWN_GSTIN_TAG, OwnGstins};
 
 /// The events a pull again commits, and its warnings.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -64,11 +68,15 @@ struct Fresh {
 /// `reverse_charge_unsaid` lists the stock items whose export does not say "Applicable for
 /// Reverse Charge" ([`crate::mapping::Mapped::reverse_charge_unsaid`]): they keep the company's.
 ///
+/// `gst_unread` lists the items with dated GST details that were not all taken
+/// ([`crate::mapping::Mapped::gst_unread`]): the rates of an earlier reading of them go.
+///
 /// # Errors
 /// [`Unsupported`] for the refusals in the module documentation.
 pub fn rebase(
     events: Vec<Event>,
     reverse_charge_unsaid: &BTreeSet<StockItemId>,
+    gst_unread: &BTreeMap<StockItemId, Vec<GstHistory>>,
     base: &Books,
     lock: Option<Date>,
 ) -> Result<Rebased, Unsupported> {
@@ -82,10 +90,12 @@ pub fn rebase(
             f.reverse_charge = b.reverse_charge;
         }
     }
+    let rates_kept = settle_rates(&mut fresh.masters, &base.masters, gst_unread);
     match_batches(&mut fresh, &base.masters);
     check_same_company(&fresh, base)?;
     let (fin, mut out) = diff_masters(&fresh.masters, &base.masters);
-    let mut kept = Vec::new();
+    let mut kept = registrations_kept(&fresh.masters, &base.masters);
+    kept.extend(rates_kept);
     let vouchers = diff_vouchers(&fresh, base, &fin, lock, &mut out, &mut kept)?;
     check_names(&fin)?;
     check_stock(&fin, &vouchers).map_err(|e| {
@@ -118,7 +128,11 @@ pub fn rebase(
     })?;
     Ok(Rebased {
         events: out,
-        warnings: missing(&fresh, base).into_iter().chain(kept).collect(),
+        warnings: missing(&fresh, base)
+            .into_iter()
+            .chain(addresses_not_taken(&fresh, base))
+            .chain(kept)
+            .collect(),
     })
 }
 
@@ -151,29 +165,72 @@ fn diff_masters(f: &Masters, b: &Masters) -> (Masters, Vec<Event>) {
     (fin, out)
 }
 
-/// A voucher given amounts in a foreign currency here (round s26), which the pull does not carry,
-/// keeps them only while its lines are unchanged: with other lines those amounts would no longer
-/// be the lines' amounts, so the pull is refused rather than dropping or mismatching them.
-fn check_forex_kept(
+/// Gives each item of the export that the books hold the dated GST rates it ends up with
+/// ([`crate::kept_here::rates`]), with a warning for each that is to be checked.
+fn settle_rates(
+    fresh: &mut Masters,
+    base: &Masters,
+    unread: &BTreeMap<StockItemId, Vec<GstHistory>>,
+) -> Vec<ImportWarning> {
+    let mut out = Vec::new();
+    for (id, item) in &mut fresh.stock_items {
+        let Some(held) = base.stock_items.get(id) else {
+            continue;
+        };
+        let given = std::mem::take(&mut item.gst_history);
+        let all = unread.get(id).map(Vec::as_slice);
+        let (rates, note) = crate::kept_here::rates(&held.gst_history, given, all);
+        item.gst_history = rates;
+        out.extend(note.map(|message| ImportWarning {
+            place: format!("stock item '{}'", item.name),
+            message,
+        }));
+    }
+    out
+}
+
+/// A warning for each party whose GSTIN or UIN the books hold and the export calls unregistered.
+fn registrations_kept(fresh: &Masters, base: &Masters) -> Vec<ImportWarning> {
+    base.ledgers
+        .iter()
+        .filter_map(|(id, held)| {
+            let given = fresh.ledgers.get(id)?.party.as_ref()?;
+            let message = crate::kept_here::registration_note(held.party.as_ref()?, given)?;
+            Some(ImportWarning {
+                place: format!("ledger '{}'", held.name),
+                message,
+            })
+        })
+        .collect()
+}
+
+/// The voucher the books hold after the pull again: the export's `fresh`, with what `before` holds
+/// that no export carries ([`crate::kept_here`]). A detail that has no line left is added to `kept`.
+fn merged(
     masters: &Masters,
     before: &Voucher,
     fresh: &Voucher,
-) -> Result<(), Unsupported> {
-    if before.rare.forex.is_empty() || !fresh.rare.forex.is_empty() {
-        return Ok(());
+    kept: &mut Vec<ImportWarning>,
+) -> Result<Voucher, Unsupported> {
+    let mut after = merge::voucher(before, fresh);
+    if !before.rare.forex.is_empty() && after.rare.forex.is_empty() {
+        keep_line_layout(before, &mut after);
     }
-    if before.ledger_lines == fresh.ledger_lines && before.inventory_lines == fresh.inventory_lines
-    {
-        return Ok(());
+    let notes =
+        crate::kept_here::keep(masters, before, &mut after).map_err(|reason| Unsupported {
+            what: format!("Pull again: {}", describe_voucher(masters, before)),
+            reason: format!("{reason}. Nothing was imported."),
+        })?;
+    // The stored GST was worked out here on what the voucher held. Once that changes it is another
+    // invoice's tax, and the returns work the pulled voucher out from its lines.
+    if before.gst.is_some() && !crate::kept_here::same_supply(before, &after) {
+        after.gst = None;
     }
-    Err(Unsupported {
-        what: "Pull again".to_owned(),
-        reason: format!(
-            "{} has amounts in a foreign currency, which the export does not carry, and the \
-             export changes its lines. Nothing was imported.",
-            describe_voucher(masters, before)
-        ),
-    })
+    kept.extend(notes.into_iter().map(|message| ImportWarning {
+        place: describe_voucher(masters, before),
+        message,
+    }));
+    Ok(with_needed_gstin(masters, before, after))
 }
 
 /// The vouchers the books hold after the pull again; pushes the postings and alterations.
@@ -186,14 +243,13 @@ fn diff_vouchers(
     kept: &mut Vec<ImportWarning>,
 ) -> Result<SharedMap<VoucherId, Voucher>, Unsupported> {
     let mut vouchers = base.vouchers.clone();
+    let mut own = OwnGstins::default();
     for (id, v) in &fresh.vouchers {
         if let Some(before) = base.vouchers.get(id) {
-            let mut v = v.clone();
-            if !before.rare.forex.is_empty() && v.rare.forex.is_empty() {
-                keep_line_layout(before, &mut v);
-            }
-            check_forex_kept(fin, before, &v)?;
-            let after = with_needed_gstin(fin, before, merge::voucher(before, &v));
+            let mut after = merged(fin, before, v, kept)?;
+            own.record(&base.company, &mut after, Some(before), || {
+                describe_voucher(fin, before)
+            });
             if after != *before {
                 if lock.is_some_and(|until| before.date <= until)
                     && read_differently_only(before, &after)
@@ -218,10 +274,13 @@ fn diff_vouchers(
             }
         } else {
             check_lock(fin, v, lock)?;
+            let mut v = v.clone();
+            own.record(&base.company, &mut v, None, String::new);
             out.push(Event::VoucherPosted(v.clone()));
-            vouchers.insert(*id, v.clone());
+            vouchers.insert(*id, v);
         }
     }
+    kept.extend(own.warnings());
     Ok(vouchers)
 }
 
@@ -229,7 +288,8 @@ fn diff_vouchers(
 ///
 /// The pull asks for it since round s110. A voucher pulled before has none, and altering every
 /// such voucher would rewrite the books for a detail its party ledger gives already. A sale whose
-/// party does not have that GSTIN gets it, because GSTR-1 holds the sale back or names it by it.
+/// party does not have that GSTIN gets it, because GSTR-1 holds the sale back or names it by it; so
+/// does such a purchase, whose supplier's GSTR-2B row stays unmatched.
 fn with_needed_gstin(masters: &Masters, before: &Voucher, mut after: Voucher) -> Voucher {
     let held = before.rare.extra.contains_key(PARTY_GSTIN_TAG);
     let base = masters.voucher_types.get(&after.type_id).map(|t| t.base);
@@ -243,12 +303,21 @@ fn with_needed_gstin(masters: &Masters, before: &Voucher, mut after: Voucher) ->
 
 /// Whether `after` differs from `before` only in what a newer reading of the same export adds:
 /// that a debit note was raised on a customer, items of one ledger on one line, an item's own cost
-/// centres, and a buyer's GSTIN that its party does not have (round s110). A lock on the period must not refuse the whole pull for that.
+/// centres, a buyer's GSTIN that its party does not have, and which of the company's GSTINs it
+/// belongs to (round s110). A lock on the period must not refuse the whole pull for that.
 fn read_differently_only(before: &Voucher, after: &Voucher) -> bool {
     let mut same = after.clone();
     same.rare.customer_debit_note = before.rare.customer_debit_note;
     if !before.rare.extra.contains_key(PARTY_GSTIN_TAG) {
         same.rare.extra.remove(PARTY_GSTIN_TAG);
+    }
+    if before.rare.gst_registration.is_none() && same.rare.gst_registration.is_some() {
+        same.rare.gst_registration = None;
+        if let Some(tag) = before.rare.extra.get(OWN_GSTIN_TAG) {
+            same.rare
+                .extra
+                .with_map(|m| m.insert(OWN_GSTIN_TAG.to_owned(), tag.clone()));
+        }
     }
     same.rare.shrink();
     keep_line_layout(before, &mut same);
@@ -606,6 +675,23 @@ fn check_names(m: &Masters) -> Result<(), Unsupported> {
     )
 }
 
+/// A warning for each party whose address in the export was not taken
+/// ([`crate::party_history::address_not_taken`]).
+fn addresses_not_taken(fresh: &Fresh, base: &Books) -> Vec<ImportWarning> {
+    let (f, b) = (&fresh.masters, &base.masters);
+    b.ledgers
+        .iter()
+        .filter_map(|(id, ledger)| {
+            let given = f.ledgers.get(id)?.party.as_ref()?;
+            let message = crate::party_history::address_not_taken(ledger.party.as_ref()?, given)?;
+            Some(ImportWarning {
+                place: format!("ledger '{}'", ledger.name),
+                message,
+            })
+        })
+        .collect()
+}
+
 /// A warning for each object the company holds with a GUID that the export no longer has.
 fn missing(fresh: &Fresh, base: &Books) -> Vec<ImportWarning> {
     fn gone<K: Ord, V>(
@@ -717,14 +803,8 @@ mod merge {
                 (Some(kept), Some(_)) => Some(*kept),
                 (None | Some(_), other) => *other,
             },
-            // The pull carries no price level (round s25), so the one entered here is kept.
             party: match (&fresh.party, &base.party) {
-                (Some(f), Some(b)) => Some(ledgerly_model::PartyDetails {
-                    price_level: b.price_level.clone(),
-                    // Nor does it say whether the party is an e-commerce operator (round s99).
-                    ecommerce_operator: b.ecommerce_operator.clone(),
-                    ..f.clone()
-                }),
+                (Some(f), Some(b)) => Some(crate::kept_here::party(b, f.clone())),
                 (Some(f), None) => Some(f.clone()),
                 (None, kept) => kept.clone(),
             },
@@ -748,6 +828,9 @@ mod merge {
             abbreviation: base.abbreviation.clone(),
             numbering: base.numbering.clone(),
             active: base.active,
+            // The pull carries neither (round s110): the mapping sets them the same for every type.
+            print_after_save: base.print_after_save,
+            renumber: base.renumber,
             ..fresh.clone()
         }
     }
@@ -775,11 +858,8 @@ mod merge {
             },
             alt_unit: fresh.alt_unit.or(base.alt_unit),
             hsn: fresh.hsn.clone().or_else(|| base.hsn.clone()),
-            gst_history: if fresh.gst_history.is_empty() {
-                base.gst_history.clone()
-            } else {
-                fresh.gst_history.clone()
-            },
+            // The company's when the export says nothing of them: settled before (`rebase`).
+            gst_history: fresh.gst_history.clone(),
             standard_costs: if fresh.standard_costs.is_empty() {
                 base.standard_costs.clone()
             } else {
@@ -792,8 +872,9 @@ mod merge {
             standard_prices: base.standard_prices.clone(),
             boms: base.boms.clone(),
             batches_enabled: base.batches_enabled || fresh.batches_enabled,
-            track_mfg_date: false,
-            use_expiry_dates: false,
+            // Not in the pull (round s110): the item's own settings are kept.
+            track_mfg_date: base.track_mfg_date || fresh.track_mfg_date,
+            use_expiry_dates: base.use_expiry_dates || fresh.use_expiry_dates,
             ..fresh.clone()
         }
     }
@@ -807,7 +888,7 @@ mod merge {
     }
 
     pub(super) fn voucher(base: &Voucher, fresh: &Voucher) -> Voucher {
-        let mut v = Voucher {
+        Voucher {
             // A value set here is kept; a missing one is taken from the export (round s79).
             place_of_supply: base.place_of_supply.or(fresh.place_of_supply),
             reverse_charge: base.reverse_charge || fresh.reverse_charge,
@@ -815,31 +896,6 @@ mod merge {
             reference_date: base.reference_date.or(fresh.reference_date),
             gst: base.gst.clone(),
             ..fresh.clone()
-        };
-        v.rare.series.clone_from(&base.rare.series);
-        v.rare.supply_date = base.rare.supply_date;
-        v.rare.payment_date = base.rare.payment_date;
-        // Not in the pull (round s25): the level saved here is kept.
-        v.rare.price_level.clone_from(&base.rare.price_level);
-        // Not in the pull (round s94): what a delivery note's goods move for is kept.
-        if base.rare.delivery_purpose.is_some() {
-            v.rare.delivery_purpose = base.rare.delivery_purpose;
         }
-        // Not in the pull (round s99): the e-commerce operator of a sale is kept.
-        if base.rare.ecommerce.is_some() {
-            v.rare.ecommerce = base.rare.ecommerce;
-        }
-        // Not in the pull (round s105): that a debit note was raised on a customer is kept while
-        // the voucher is still of the type it was stated on.
-        if base.rare.customer_debit_note && v.type_id == base.type_id {
-            v.rare.customer_debit_note = true;
-        }
-        // Not in the pull (round s26): kept while the lines are unchanged
-        // (`check_forex_kept`).
-        if fresh.rare.forex.is_empty() {
-            v.rare.forex.clone_from(&base.rare.forex);
-        }
-        v.rare.shrink();
-        v
     }
 }

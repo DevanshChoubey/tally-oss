@@ -31,6 +31,7 @@ use ledgerly_core::{Date, Outcome, UserId, VoucherTypeId};
 use crate::i18n::{self, Tr};
 use crate::screen::SignedIn;
 use crate::shell::KeyHint;
+use crate::shell::submit::save_opened_as;
 use crate::theme::{TEXT_BODY, TEXT_META};
 use crate::ui::button::{ButtonKind, button_icon};
 use crate::ui::card::{card, card_flush};
@@ -92,8 +93,8 @@ impl Snapshot {
 enum Done {
     /// Security control is on; the administrator is signed in.
     Enabled(Result<UserAccount, String>),
-    /// The file is encrypted; the key to show.
-    Encrypted(Result<RecoveryKey, String>),
+    /// The file is encrypted; the key to show, and what to say of copies left unencrypted.
+    Encrypted(Result<(RecoveryKey, Option<String>), String>),
     /// A user, password, level or vault change that closes its form: the words to show, or why
     /// not.
     Changed(Result<String, String>),
@@ -101,6 +102,22 @@ enum Done {
     PasswordSet(Result<String, String>),
     /// Security control is off.
     Off(Result<(), String>),
+}
+
+/// What to say when books of the company still lie unencrypted beside or behind the encrypted file.
+fn plain_copies_note(api: &ledgerly_api::Api, tr: &i18n::Tr) -> Option<String> {
+    let copies = match api.plain_copies() {
+        Ok(copies) if copies.is_empty() => return None,
+        Ok(copies) => copies,
+        Err(e) => return Some(tr.tf("security.plain_unknown", &[("reason", &e.to_string())])),
+    };
+    let first = copies
+        .first()
+        .map_or_default(|path| crate::ui::shown_path::shown_path(path));
+    Some(tr.tf(
+        "security.plain_copies",
+        &[("n", &copies.len().to_string()), ("first", &first)],
+    ))
 }
 
 /// The recovery key on screen.
@@ -123,6 +140,8 @@ impl Shown {
 /// The fields of the user forms.
 #[derive(Default)]
 struct UserFields {
+    /// The level and status of the user being altered, as they were when the form opened.
+    opened: Option<(String, bool)>,
     name: String,
     level: String,
     active: bool,
@@ -143,6 +162,8 @@ impl UserFields {
 /// The fields of the security level form.
 #[derive(Clone)]
 struct LevelFields {
+    /// The level as it was when the form opened on it.
+    opened: Option<SecurityLevel>,
     /// The level being altered, or `None` for a new one.
     editing: Option<String>,
     name: String,
@@ -161,6 +182,7 @@ struct LevelFields {
 impl Default for LevelFields {
     fn default() -> Self {
         Self {
+            opened: None,
             editing: None,
             name: String::new(),
             base: OWNER.to_owned(),
@@ -180,6 +202,7 @@ impl LevelFields {
     /// The form holding `level`.
     fn of(level: &SecurityLevel) -> Self {
         Self {
+            opened: Some(level.clone()),
             editing: Some(level.name.clone()),
             name: level.name.clone(),
             base: level.base.clone().unwrap_or_default(),
@@ -276,6 +299,8 @@ pub struct SecurityScreen {
     user: UserFields,
     level: LevelFields,
     asking_off: bool,
+    /// What to say of copies of the books left unencrypted when the file was encrypted.
+    plain_copies: Option<String>,
     key: Option<Shown>,
     notice: Option<String>,
     error: Option<String>,
@@ -305,6 +330,7 @@ impl Default for SecurityScreen {
             level: LevelFields::default(),
             asking_off: false,
             key: None,
+            plain_copies: None,
             notice: None,
             error: None,
             selected: 0,
@@ -387,6 +413,7 @@ impl SecurityScreen {
                     self.user.name.clone_from(&u.name);
                     self.user.level.clone_from(&u.level);
                     self.user.active = u.active;
+                    self.user.opened = Some((u.level.clone(), u.active));
                 }
             }
             SecurityForm::Level(Some(name)) => {
@@ -599,7 +626,8 @@ impl SecurityScreen {
                 crate::shell::submit::note_changed();
                 self.reload(ctx);
             }
-            Done::Encrypted(Ok(key)) => {
+            Done::Encrypted(Ok((key, plain_copies))) => {
+                self.plain_copies = plain_copies;
                 self.vault_password.clear();
                 self.vault_again.clear();
                 self.key = Some(Shown::Real(key));
@@ -662,10 +690,12 @@ impl SecurityScreen {
             return;
         };
         let password = self.vault_password.clone();
+        let tr = i18n::current();
         self.error = None;
         self.job = Some(worker.run(move |api| {
             Done::Encrypted(
                 api.encrypt_company(&password)
+                    .map(|key| (key, plain_copies_note(api, &tr)))
                     .map_err(|e| sentence(&e.to_string())),
             )
         }));
@@ -730,11 +760,22 @@ impl SecurityScreen {
                 };
                 let (name, level, active) =
                     (name.clone(), self.user.level.clone(), self.user.active);
+                let opened = self.user.opened.clone();
                 self.run(ctx, move |api| {
-                    Done::Changed(
+                    let now = |api: &ledgerly_api::Api| {
+                        let users = api.users();
+                        Ok(users
+                            .into_iter()
+                            .find(|u| u.id == id)
+                            .map(|u| (u.level, u.active)))
+                    };
+                    let saved = save_opened_as(api, &name, &opened, now, |api| {
                         api.alter_user(id, &level, active)
+                    });
+                    Done::Changed(
+                        saved
                             .map(|()| i18n::tf("s23.sec.altered", &[("name", &name)]))
-                            .map_err(|e| sentence(&e.to_string())),
+                            .map_err(|e| sentence(&e)),
                     )
                 });
             }
@@ -804,12 +845,28 @@ impl SecurityScreen {
                 return;
             }
         };
+        // A name typed over that of another level is saved over that one, as the list shows it.
+        let opened = self
+            .level
+            .opened
+            .clone()
+            .filter(|l| l.name == level.name)
+            .or_else(|| {
+                let listed = &self.snapshot.as_ref()?.levels;
+                listed.iter().find(|l| l.name == level.name).cloned()
+            });
         self.run(ctx, move |api| {
             let name = level.name.clone();
-            Done::Changed(
+            let now = |api: &ledgerly_api::Api| {
+                Ok(api.security_levels().into_iter().find(|l| l.name == name))
+            };
+            let saved = save_opened_as(api, &name, &opened, now, |api| {
                 api.save_security_level(&level)
+            });
+            Done::Changed(
+                saved
                     .map(|()| i18n::tf("s23.sec.level_saved", &[("name", &name)]))
-                    .map_err(|e| sentence(&e.to_string())),
+                    .map_err(|e| sentence(&e)),
             )
         });
     }
@@ -1325,6 +1382,10 @@ impl SecurityScreen {
                 TEXT_META,
                 t.text_2,
             );
+            if let Some(copies) = &self.plain_copies {
+                ui.add_space(12.0);
+                note(ui, NoteKind::Warn, copies);
+            }
             ui.add_space(12.0);
             if button_icon(
                 ui,
@@ -1753,7 +1814,7 @@ const ACCESSES: [Access; 7] = [
 ];
 
 /// The reports a level can name one by one.
-const REPORTS: [ReportFacility; 13] = [
+const REPORTS: [ReportFacility; 15] = [
     ReportFacility::BalanceSheet,
     ReportFacility::ProfitAndLoss,
     ReportFacility::TrialBalance,
@@ -1765,6 +1826,8 @@ const REPORTS: [ReportFacility; 13] = [
     ReportFacility::StockSummary,
     ReportFacility::EditLog,
     ReportFacility::GstReports,
+    ReportFacility::TdsReports,
+    ReportFacility::Payroll,
     ReportFacility::CostCentres,
     ReportFacility::Analysis,
 ];

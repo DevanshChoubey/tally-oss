@@ -711,6 +711,7 @@ impl Api {
         receipt: Option<Date>,
         setup: &PrintSetup,
     ) -> Result<Outcome<PrintedDocument>, ApiError> {
+        self.guard_voucher_print(subject.payment.unwrap_or(subject.purchase))?;
         let what = subject.kind.what();
         if let Some((_, done)) = self.rcm_record(subject)? {
             return Ok(Outcome::unsupported(
@@ -1018,6 +1019,7 @@ impl Api {
         subject: Subject,
         setup: &PrintSetup,
     ) -> Result<Outcome<PrintedDocument>, ApiError> {
+        self.guard_voucher_print(subject.payment.unwrap_or(subject.purchase))?;
         let what = subject.kind.what();
         let Some((stored, issued)) = self.rcm_record(subject)? else {
             return Ok(Outcome::unsupported(what, "it has not been issued"));

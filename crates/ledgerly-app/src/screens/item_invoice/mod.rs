@@ -58,6 +58,7 @@
 //! read their keys the same way. When the keymap is merged the one key table in `keys` is the
 //! place to switch over; until then remapping a key in the keymap does not change this screen.
 
+mod acceptance;
 mod alloc_panel;
 mod allocation;
 mod alter;
@@ -114,7 +115,7 @@ pub use self::draft::{
 };
 pub use self::draw::{LineShown, VoucherRow, place_note_parts, reverse_charge_rows, tax_rows};
 pub use self::ecommerce::{EcommerceDraft, operator_ledgers};
-pub use self::export::{ExportDraft, ExportField, ZeroRatedParty, export_fields, zero_rated_party};
+pub use self::export::{ExportDraft, ExportField, ZeroRatedParty, export_fields};
 pub use self::picker::{ItemHit, search_items};
 
 /// How many type-ahead entries are listed at most.
@@ -248,6 +249,9 @@ pub enum InvoiceError {
     /// The supply date text is not a date.
     #[error("supply date: {0}")]
     SupplyDate(String),
+    /// The day of acceptance text is not a date.
+    #[error("accepted on: {0}")]
+    AcceptanceDate(String),
     /// The place of supply text is not a state or union territory.
     #[error("place of supply: {0}")]
     Place(String),
@@ -291,6 +295,9 @@ pub enum InvoiceError {
     /// An e-commerce operator is named and the section is not.
     #[error("Choose whether the e-commerce operator collects the tax or pays the GST.")]
     EcommerceSection,
+    /// The company has several GSTINs and none is chosen.
+    #[error("Choose which GSTIN of the company the voucher belongs to.")]
+    Registration,
     /// A bill reference is wrong.
     #[error("bill reference {line}: {reason}")]
     Bill {
@@ -597,6 +604,8 @@ pub enum Field {
     ReferenceDate,
     /// The date of supply of a purchase marked reverse charge.
     SupplyDate,
+    /// The day a purchase bill's goods or services were accepted (More details).
+    Accepted,
     /// Item of a line.
     Item(usize),
     /// Quantity of a line.
@@ -895,6 +904,7 @@ impl ItemInvoiceScreen {
             fy,
             draft: InvoiceDraft {
                 gst_enabled: books.company.features.gst,
+                registration: crate::screens::gstin_choice::GstinChoice::of(&books.company),
                 ..InvoiceDraft::new(type_id, kind, manual, format_entry_date(today)).in_mode(mode)
             },
             balances: BTreeMap::new(),
@@ -1645,9 +1655,10 @@ impl ItemInvoiceScreen {
         self.extras.forget_number();
         // A posted invoice changes what is still pending on the party's orders: ask again.
         self.order = order::OrderState::default();
-        // The party and the place of supply carry over, as the mock's saved state shows (a run of
+        // The party, the place of supply and the GSTIN (round s110) carry over, as the mock's saved state shows (a run of
         // invoices to one buyer); the lines, the number and the narration start empty.
         let gst_enabled = self.draft.gst_enabled;
+        let registration = self.draft.registration.clone();
         // The next note does not state that it is on a customer's invoice until the user says so,
         // and a place of supply and tax ledgers chosen for such a note are not a return's.
         if self.draft.customer_debit() {
@@ -1667,6 +1678,7 @@ impl ItemInvoiceScreen {
         )
         .in_mode(self.draft.mode);
         self.draft.gst_enabled = gst_enabled;
+        self.draft.registration = registration;
         self.draft.party = party;
         self.draft.party_text = party_text;
         self.draft.place_text = place_text;
@@ -1800,10 +1812,12 @@ impl ItemInvoiceScreen {
             }
             if bill_wise {
                 self.move_to(Field::BillKind(0));
+            } else if self.draft.takes_acceptance() {
+                self.move_to(Field::Accepted);
             }
         } else if matches!(
             self.focus,
-            Field::BillKind(_) | Field::BillName(_) | Field::BillAmount(_)
+            Field::BillKind(_) | Field::BillName(_) | Field::BillAmount(_) | Field::Accepted
         ) {
             self.move_to(Field::Narration);
         }
@@ -1859,6 +1873,7 @@ impl ItemInvoiceScreen {
             | Field::Reference
             | Field::ReferenceDate
             | Field::SupplyDate
+            | Field::Accepted
             | Field::BillKind(_)
             | Field::BillName(_)
             | Field::BillAmount(_)

@@ -107,7 +107,7 @@ impl Api {
             }
         }
         Ok(ReturnFacts {
-            cycle: self.return_cycle()?,
+            cycle: self.return_cycle(gstin)?,
             annual_returns: self.annual_returns(gstin)?,
             gstr3b_filed,
             pays_as_operator: self.pays_as_operator(gstin)?,

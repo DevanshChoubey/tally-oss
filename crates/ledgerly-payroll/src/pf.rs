@@ -221,7 +221,9 @@ pub struct PfInput {
 
 /// Whether a pension contribution is due, or why that cannot be said.
 fn pension(input: &PfInput, to: Date) -> Result<bool, &'static str> {
-    if !input.eps_member {
+    // A member who joins the scheme after this month is outside it now.
+    let member = input.eps_member && input.eps_joined.is_none_or(|j| j <= to);
+    if !member {
         if to >= NEW_CEILING_FROM && input.wages <= wage_ceiling(to) && !input.outside_eps_confirmed
         {
             return Err(
@@ -233,10 +235,14 @@ fn pension(input: &PfInput, to: Date) -> Result<bool, &'static str> {
     let Some(born) = input.date_of_birth else {
         return Err("enter the date of birth: EPS needs to know whether the member has reached 58");
     };
-    let fifty_eight = born
-        .replace_year(born.year().saturating_add(58))
-        .unwrap_or(born);
-    if fifty_eight <= to {
+    // 58 years on is never a leap year for a birth on 29 February: the 28th, the earlier reading.
+    let year = born.year().saturating_add(58);
+    let fifty_eight = Date::from_calendar_date(
+        year,
+        born.month(),
+        born.day().min(born.month().length(year)),
+    );
+    if fifty_eight.is_ok_and(|d| d <= to) {
         return Err(
             "the pension scheme rule for a member who has reached 58 was not read; work this member's PF by hand",
         );

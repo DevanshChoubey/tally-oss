@@ -92,6 +92,10 @@ impl Draft {
     /// Puts the GSTIN typed in the company's first registration, and its PAN with it.
     fn read_gstin(&self, new: &mut Company, state: StateCode) -> Result<(), String> {
         let gstin = match check_gstin(&self.gstin, state) {
+            GstinCheck::Blank if new.registrations.len() > 1 => {
+                // Another GSTIN would become the first, whose State and address are the company's.
+                return Err(crate::i18n::t("setup.notice.gstin_of_several"));
+            }
             GstinCheck::Blank => {
                 if !new.registrations.is_empty() {
                     new.registrations.remove(0);
@@ -156,12 +160,16 @@ impl StockChoice {
     }
 }
 
+/// The answer to a save: the record the company has now, when it was saved, and what went wrong in
+/// it or after it.
+type Saved = (Option<Company>, Result<(), String>);
+
 /// The Company details screen.
 #[derive(Debug, Default)]
 pub struct CompanyDetailsScreen {
     stock: StockChoice,
     draft: Option<Draft>,
-    save: Option<Ticket<Result<(), String>>>,
+    save: Option<Ticket<Saved>>,
     notice: Option<(NoteKind, String)>,
 }
 
@@ -209,6 +217,16 @@ impl CompanyDetailsScreen {
         }
     }
 
+    /// Takes in a GSTIN added to `company` since the fields were filled, so that saving them does
+    /// not take it off.
+    fn keep_added_gstins(&mut self, company: &Company) {
+        if let Some(d) = self.draft.as_mut()
+            && d.company.registrations.len() < company.registrations.len()
+        {
+            d.company.registrations.clone_from(&company.registrations);
+        }
+    }
+
     /// Whether the fields differ from `company` (a field that cannot be read does).
     fn changed(&self, company: &Company) -> bool {
         self.stock.change().is_some()
@@ -231,16 +249,36 @@ impl CompanyDetailsScreen {
             }
         };
         let stock = self.stock.change();
-        self.save = Some(worker.run(move |api| match api.alter_company(&new) {
-            Ok(Outcome::Value(())) => {
-                submit::note_changed();
-                stock.map_or(Ok(()), |policy| {
-                    api.set_stock_policy(policy).map_err(|e| e.to_string())
-                })
+        let stock_kept = self.stock.kept;
+        let opened = draft.company.clone();
+        let tr = crate::i18n::current();
+        self.save = Some(worker.run(move |api| {
+            // Looked at first, so that a refusal leaves nothing saved.
+            let looked = match (stock, stock_kept) {
+                (Some(chosen), Some(kept)) => {
+                    let now = |api: &ledgerly_api::Api| {
+                        let now = api.stock_policy()?;
+                        Ok(if now == chosen { kept } else { now })
+                    };
+                    submit::save_opened(api, "sidebar.company_details", &kept, now, |_| Ok(()))
+                }
+                (Some(_) | None, _) => Ok(()),
+            };
+            if let Err(why) = looked {
+                return (None, Err(why));
             }
-            // A change the books do not allow: its reason says the whole of it.
-            Ok(Outcome::Unsupported(u)) => Err(sentence(&u.reason)),
-            Err(e) => Err(e.to_string()),
+            match api.alter_company_from(&opened, &new) {
+                Ok(Outcome::Value(())) => {
+                    submit::note_changed();
+                    let kept = stock.map_or(Ok(()), |policy| {
+                        api.set_stock_policy(policy).map_err(|e| e.to_string())
+                    });
+                    (Some(new), kept)
+                }
+                // A change the books do not allow: its reason says the whole of it.
+                Ok(Outcome::Unsupported(u)) => (None, Err(sentence(&u.reason))),
+                Err(e) => (None, Err(submit::changed_or(&tr, &e))),
+            }
         }));
     }
 
@@ -248,14 +286,24 @@ impl CompanyDetailsScreen {
         let Some(ticket) = self.save.as_mut() else {
             return;
         };
-        self.notice = Some(match ticket.poll() {
+        let answer = match ticket.poll() {
             Poll::Pending => return,
-            Poll::Ready(Ok(())) => {
+            Poll::Ready((saved, answer)) => {
+                // The next save is an alteration of the record just saved.
+                if let (Some(saved), Some(draft)) = (saved, self.draft.as_mut()) {
+                    draft.company = saved;
+                }
+                Some(answer)
+            }
+            Poll::Taken | Poll::Lost => None,
+        };
+        self.notice = Some(match answer {
+            Some(Ok(())) => {
                 self.stock.kept = self.stock.chosen;
                 (NoteKind::Ok, crate::i18n::t("company.saved"))
             }
-            Poll::Ready(Err(why)) => (NoteKind::Bad, why),
-            Poll::Taken | Poll::Lost => (NoteKind::Bad, crate::i18n::t("company.save_lost")),
+            Some(Err(why)) => (NoteKind::Bad, why),
+            None => (NoteKind::Bad, crate::i18n::t("company.save_lost")),
         });
         self.save = None;
     }
@@ -474,6 +522,7 @@ impl Screen for CompanyDetailsScreen {
             }
             return ScreenAction::Stay;
         };
+        self.keep_added_gstins(&company);
         if self.draft.is_none() {
             self.draft = Some(Draft::of(&company));
             self.stock.read = ctx
@@ -540,33 +589,39 @@ impl Screen for CompanyDetailsScreen {
 struct HeadClicks {
     /// Save.
     save: bool,
+    /// The button of another screen.
+    opened: Option<Opened>,
+}
+
+/// A screen opened from the head.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Opened {
     /// Several computers.
-    computers: bool,
+    Computers,
     /// Invoice printing.
-    printing: bool,
+    Printing,
+    /// GSTINs of the company.
+    Gstins,
 }
 
 impl HeadClicks {
     /// The screen the click opens, if any.
     fn opens(&self) -> Option<ScreenAction> {
-        if self.computers {
-            return Some(ScreenAction::Push(Box::new(
-                crate::screens::lan::LanScreen::default(),
-            )));
-        }
-        self.printing.then(|| {
-            ScreenAction::Push(Box::new(super::printing::InvoicePrintingScreen::default()))
-        })
+        let screen: Box<dyn Screen> = match self.opened? {
+            Opened::Computers => Box::new(crate::screens::lan::LanScreen::default()),
+            Opened::Printing => Box::new(super::printing::InvoicePrintingScreen::default()),
+            Opened::Gstins => Box::new(super::registrations::GstRegistrationsScreen::default()),
+        };
+        Some(ScreenAction::Push(screen))
     }
 }
 
-/// The head of the company details: title, lead, Save (on only when `save_on`), Several computers
-/// and Invoice printing. Drawn the same while the company is still being read (`company.loading`).
+/// The head of the company details: title, lead, Save (on only when `save_on`), Several computers,
+/// Invoice printing and GSTINs. Drawn the same while the company is still being read (`company.loading`).
 fn head(ui: &mut egui::Ui, save_on: bool) -> HeadClicks {
     let mut clicks = HeadClicks {
         save: false,
-        computers: false,
-        printing: false,
+        opened: None,
     };
     page_head(
         ui,
@@ -585,10 +640,17 @@ fn head(ui: &mut egui::Ui, save_on: bool) -> HeadClicks {
             clicks.save = button.inner.clicked();
             let label = crate::i18n::t("lan.title");
             let link = Some(Icon::Link);
-            clicks.computers = button_icon(ui, link, &label, None, ButtonKind::Secondary).clicked();
+            if button_icon(ui, link, &label, None, ButtonKind::Secondary).clicked() {
+                clicks.opened = Some(Opened::Computers);
+            }
             let label = crate::i18n::t("invoice_print.title");
-            clicks.printing =
-                button_icon(ui, Some(Icon::File), &label, None, ButtonKind::Secondary).clicked();
+            if button_icon(ui, Some(Icon::File), &label, None, ButtonKind::Secondary).clicked() {
+                clicks.opened = Some(Opened::Printing);
+            }
+            let label = crate::i18n::t("gstins.title");
+            if button_icon(ui, Some(Icon::File), &label, None, ButtonKind::Secondary).clicked() {
+                clicks.opened = Some(Opened::Gstins);
+            }
         },
     );
     clicks

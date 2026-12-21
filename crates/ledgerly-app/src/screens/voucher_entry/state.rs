@@ -276,7 +276,10 @@ impl VoucherEntryScreen {
             keymap: keymap::classic(),
             fy,
             books_begin: books.company.books_begin,
-            draft: VoucherDraft::new(type_id, kind, format_entry_date(today)),
+            draft: VoucherDraft {
+                registration: crate::screens::gstin_choice::GstinChoice::of(&books.company),
+                ..VoucherDraft::new(type_id, kind, format_entry_date(today))
+            },
             balances: BTreeMap::new(),
             recents: Vec::new(),
             focus,
@@ -858,7 +861,7 @@ impl VoucherEntryScreen {
     pub fn set_ledger_text(&mut self, row: usize, text: &str) {
         if let Some(r) = self.draft.rows.get_mut(row) {
             text.clone_into(&mut r.ledger_text);
-            r.ledger = None;
+            r.drop_ledger();
             self.pick_index = 0;
         }
     }
@@ -1053,7 +1056,7 @@ impl VoucherEntryScreen {
         match self.picker_items(masters).get(self.pick_index).cloned() {
             Some(PickerItem::Ledger(hit)) => {
                 if let Some(r) = self.draft.rows.get_mut(i) {
-                    r.ledger = Some(LedgerRef::Chosen(hit.id));
+                    r.take_ledger(LedgerRef::Chosen(hit.id));
                     r.ledger_text = hit.name;
                 }
                 self.remember(hit.id);

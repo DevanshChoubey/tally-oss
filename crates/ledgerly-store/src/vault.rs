@@ -31,12 +31,26 @@
 //! - Before replacing the file, the store checks that the file on disk is still the one it wrote
 //!   last; when another program has written it since, the write is refused and said, because the
 //!   whole-file rewrite cannot merge two writers.
+//! - The check and the replacement are one step for every other process: a writer holds the lock
+//!   on `<file>.vault-lock` ([`crate::locking`]) from before the check until the file is replaced.
+//!   A second writer waits for it, about five seconds, and is then refused with
+//!   [`StoreError::FileBusy`] before anything changed, in memory or on disk. A process that dies
+//!   while it writes loses the lock with its life and leaves the old file whole. The lock file
+//!   stays beside the company file; it is empty and safe to delete while no program has the
+//!   company open. Reading takes no lock: a reader sees the old file or the new one.
+//! - A folder that keeps no locks refuses every save ([`StoreError::NoLock`]).
 //!
 //! # Limits (recorded in PARITY-GAPS)
 //!
 //! - Converting a plain file deletes the plain file and its `-wal` and `-shm` files; the disk
 //!   blocks are not overwritten, so a copy may remain on the disk until reused.
 //! - Every write rewrites the whole file, which is slower for a large company.
+//! - Two computers writing one encrypted file on a network folder: not shown to be safe (see
+//!   [`crate::locking`]). The hash check then still refuses a second writer, except in the moment
+//!   between the check and the replacement.
+//! - A build from before the lock takes none, so beside one the same moment stays open.
+//! - Encrypting a file asks that no other connection has it open, but a program that opens it as
+//!   a plain file in the moment between closing it and replacing it is not kept out.
 //!
 //! # File layout
 //!
@@ -47,9 +61,10 @@
 //! body nonce (24) | body ciphertext (rest)
 //! ```
 
-use std::io::{Cursor, Write};
+use std::io::Cursor;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
+use std::time::Duration;
 
 use argon2::{Algorithm, Argon2, Params, Version};
 use chacha20poly1305::aead::{Aead, AeadCore, KeyInit, Payload};
@@ -59,6 +74,11 @@ use rusqlite::{Connection, MAIN_DB};
 use sha2::{Digest, Sha256};
 use zeroize::Zeroizing;
 
+use crate::locking::FileLock;
+use crate::replace::{
+    io, real_path, remove_if_there, remove_old_parts, replace_with, sibling, write_flushed,
+    write_part,
+};
 use crate::{SqliteStore, StoreError};
 
 /// The first bytes of an encrypted company file.
@@ -75,6 +95,14 @@ const HEADER: usize = PARAMS_LEN + 2 * SLOT;
 const M_KIB: u32 = 1 << 16;
 const T_COST: u32 = 3;
 const P_LANES: u32 = 4;
+
+/// The most a file may ask for: four times each cost this program has ever written (256 MiB, 12
+/// passes, 16 lanes). The costs are read from the file before the password is checked, so a
+/// changed header could otherwise ask for up to 4 TiB of memory or passes without end. Four times
+/// leaves room for a later version to raise the costs a step and still be opened by this one.
+const MAX_M_KIB: u32 = 4 * M_KIB;
+const MAX_T_COST: u32 = 4 * T_COST;
+const MAX_P_LANES: u32 = 4 * P_LANES;
 
 /// What opens a vault.
 #[derive(Clone, Copy)]
@@ -131,6 +159,11 @@ impl VaultState {
             failed: std::sync::atomic::AtomicBool::new(false),
         }
     }
+
+    /// Refuses every later write: a change is in memory but not in the file.
+    fn fail(&self) {
+        self.failed.store(true, std::sync::atomic::Ordering::SeqCst);
+    }
 }
 
 impl std::fmt::Debug for VaultState {
@@ -145,15 +178,20 @@ const CHANGED_ELSEWHERE: &str = "the company file was written by another program
 const NOT_SAVED: &str = "a change could not be written to the encrypted company file and is not \
                          saved; close the company and open it again";
 
-fn refused(reason: impl Into<String>) -> StoreError {
-    StoreError::VaultRefused(reason.into())
+/// How long a writer waits for another one, as long as SQLite's busy timeout of a plain file.
+const LOCK_WAIT: Duration = Duration::from_secs(5);
+
+/// The right to write a company file now: for an encrypted file the lock, held until dropped, and
+/// the knowledge that the file on disk is the one this store holds. A plain file needs neither,
+/// SQLite sees to it.
+#[derive(Debug)]
+#[must_use = "the write is only safe while this is held"]
+pub(crate) struct WriteTurn {
+    _lock: Option<FileLock>,
 }
 
-fn io(path: &Path, source: std::io::Error) -> StoreError {
-    StoreError::Io {
-        path: path.display().to_string(),
-        source,
-    }
+fn refused(reason: impl Into<String>) -> StoreError {
+    StoreError::VaultRefused(reason.into())
 }
 
 /// Whether the file at `path` is an encrypted company file.
@@ -272,6 +310,8 @@ fn unwrap_slot(
     Ok(out)
 }
 
+/// The costs in a header, refused when they are far above what this program writes: nothing is
+/// allocated for them then.
 fn read_params(params: &[u8]) -> Result<(u32, u32, u32), StoreError> {
     let word = |at: usize| -> Result<u32, StoreError> {
         params
@@ -280,7 +320,14 @@ fn read_params(params: &[u8]) -> Result<(u32, u32, u32), StoreError> {
             .map(u32::from_le_bytes)
             .ok_or_else(|| refused("the file is damaged"))
     };
-    Ok((word(8)?, word(12)?, word(16)?))
+    let (m, t, p) = (word(8)?, word(12)?, word(16)?);
+    if m > MAX_M_KIB || t > MAX_T_COST || p > MAX_P_LANES {
+        return Err(refused(
+            "the file asks for far more memory or time to unlock than this program ever sets, so \
+             it is damaged or was changed outside this program",
+        ));
+    }
+    Ok((m, t, p))
 }
 
 fn params_bytes() -> Vec<u8> {
@@ -354,24 +401,38 @@ fn sha(bytes: &[u8]) -> [u8; 32] {
     Sha256::digest(bytes).into()
 }
 
-/// Writes `bytes` to `path` through a temporary file in the same folder, flushed, then renamed.
-fn write_atomically(path: &Path, bytes: &[u8]) -> Result<(), StoreError> {
-    let mut part = path.as_os_str().to_owned();
-    part.push(".vault-part");
-    let part = PathBuf::from(part);
-    let result = (|| -> std::io::Result<()> {
-        let mut f = std::fs::File::create(&part)?;
-        f.write_all(bytes)?;
-        f.sync_all()?;
-        std::fs::rename(&part, path)
+/// Makes this connection the only one on its plain file and keeps every other from writing until
+/// it is closed: leaving WAL mode fails while another connection is open, and the shared lock that
+/// exclusive locking mode never gives back stops a later one from writing.
+fn keep_others_out(conn: &Connection) -> Result<(), StoreError> {
+    let busy = || {
+        let path = conn.path().unwrap_or("the company file").to_owned();
+        StoreError::FileBusy(path)
+    };
+    let settled = (|| {
+        conn.query_row("PRAGMA journal_mode = DELETE", [], |_| Ok(()))?;
+        conn.query_row("PRAGMA locking_mode = EXCLUSIVE", [], |_| Ok(()))?;
+        conn.query_row("SELECT count(*) FROM sqlite_master", [], |_| Ok(()))?;
+        // Another program could have opened the file, and put it back in WAL mode, before the
+        // read above took the lock.
+        conn.query_row("PRAGMA journal_mode", [], |r| r.get::<_, String>(0))
     })();
-    if let Err(e) = result {
-        if let Err(cleanup) = std::fs::remove_file(&part) {
-            tracing::debug!(error = %cleanup, "could not remove the partial vault file");
+    match settled {
+        Ok(mode) if mode.eq_ignore_ascii_case("delete") => Ok(()),
+        Ok(_) => Err(busy()),
+        Err(e) => {
+            let e = StoreError::from(e);
+            Err(if e.is_in_use() { busy() } else { e })
         }
-        return Err(io(path, e));
     }
-    Ok(())
+}
+
+/// Undoes [`keep_others_out`].
+fn let_others_in(conn: &Connection) -> Result<(), StoreError> {
+    conn.query_row("PRAGMA locking_mode = NORMAL", [], |_| Ok(()))?;
+    // The lock is given back at the next read.
+    conn.query_row("SELECT count(*) FROM sqlite_master", [], |_| Ok(()))?;
+    crate::schema::configure(conn)
 }
 
 /// Settings of an in-memory company database.
@@ -381,20 +442,40 @@ pub(crate) fn configure_memory(conn: &Connection) -> Result<(), StoreError> {
     Ok(())
 }
 
-fn remove_if_there(path: &Path) {
-    match std::fs::remove_file(path) {
-        Ok(()) => {}
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-        Err(e) => {
-            tracing::warn!(path = %path.display(), error = %e, "could not remove a plain company file");
-        }
-    }
+/// A plain company encrypted beside its file, not yet in its place.
+struct Sealed {
+    part: PathBuf,
+    bytes: Vec<u8>,
+    header: Vec<u8>,
+    data_key: Zeroizing<[u8; 32]>,
+    recovery: RecoveryKey,
+    memory: Connection,
 }
 
-fn sibling(path: &Path, suffix: &str) -> PathBuf {
-    let mut p = path.as_os_str().to_owned();
-    p.push(suffix);
-    PathBuf::from(p)
+/// Encrypts the whole database of `conn`, whose file is `path`, into a new file beside it.
+fn seal_whole(conn: &Connection, path: &Path, password: &str) -> Result<Sealed, StoreError> {
+    let image = image_of(conn)?;
+    let mut data_key = Zeroizing::new([0u8; 32]);
+    OsRng.fill_bytes(data_key.as_mut());
+    let mut recovery = Zeroizing::new([0u8; 32]);
+    OsRng.fill_bytes(recovery.as_mut());
+    let params = params_bytes();
+    let mut header = params.clone();
+    header.extend_from_slice(&wrap(&params, password.as_bytes(), &data_key)?);
+    header.extend_from_slice(&wrap(&params, recovery.as_ref(), &data_key)?);
+    let sealed = seal(&header, &data_key, &image)?;
+    let mut memory = Connection::open_in_memory()?;
+    memory.deserialize_read_exact(MAIN_DB, Cursor::new(image.as_slice()), image.len(), false)?;
+    configure_memory(&memory)?;
+    let part = write_part(&real_path(path), &sealed)?;
+    Ok(Sealed {
+        part,
+        bytes: sealed,
+        header,
+        data_key,
+        recovery: format_recovery(&recovery),
+        memory,
+    })
 }
 
 impl SqliteStore {
@@ -411,6 +492,8 @@ impl SqliteStore {
     ///
     /// # Errors
     /// [`StoreError::VaultRefused`] for an empty password or a store that is already a vault;
+    /// [`StoreError::FileBusy`] when another program has the file open (what it saved while the
+    /// file is replaced would be lost);
     /// [`StoreError::Sqlite`] or [`StoreError::Io`] when the image cannot be taken or written.
     pub fn convert_to_vault(&mut self, password: &str) -> Result<RecoveryKey, StoreError> {
         if self.vault.is_some() {
@@ -419,45 +502,38 @@ impl SqliteStore {
         if password.is_empty() {
             return Err(refused("the vault password is empty"));
         }
-        let image = image_of(&self.conn)?;
-        let mut data_key = Zeroizing::new([0u8; 32]);
-        OsRng.fill_bytes(data_key.as_mut());
-        let mut recovery = Zeroizing::new([0u8; 32]);
-        OsRng.fill_bytes(recovery.as_mut());
-        let params = params_bytes();
-        let mut header = params.clone();
-        header.extend_from_slice(&wrap(&params, password.as_bytes(), &data_key)?);
-        header.extend_from_slice(&wrap(&params, recovery.as_ref(), &data_key)?);
-        let sealed = seal(&header, &data_key, &image)?;
-        let mut memory = Connection::open_in_memory()?;
-        memory.deserialize_read_exact(
-            MAIN_DB,
-            Cursor::new(image.as_slice()),
-            image.len(),
-            false,
-        )?;
-        configure_memory(&memory)?;
-        // Close the plain connection first, so its WAL is folded into the file that the rename
-        // then replaces, and nothing reopens the plain pages.
-        drop(std::mem::replace(&mut self.conn, memory));
-        if let Err(e) = write_atomically(&self.path, &sealed) {
+        keep_others_out(&self.conn)
+            .and_then(|()| seal_whole(&self.conn, &self.path, password))
+            .inspect_err(|_| {
+                if let Err(back) = let_others_in(&self.conn) {
+                    tracing::warn!(error = %back, "the plain company file stays locked");
+                }
+            })
+            .and_then(|made| self.become_vault(made))
+    }
+
+    /// Puts the encrypted file in the place of the plain one and goes on from memory.
+    fn become_vault(&mut self, made: Sealed) -> Result<RecoveryKey, StoreError> {
+        // Close the plain connection first: Windows does not replace an open file, and nothing
+        // may reopen the plain pages.
+        drop(std::mem::replace(&mut self.conn, made.memory));
+        if let Err(e) = replace_with(&real_path(&self.path), &made.part) {
             // The plain file is still in place: go back to it, so the store keeps saving there.
             match crate::schema::reopen_plain(&self.path) {
                 Ok(conn) => self.conn = conn,
                 Err(reopen) => {
                     tracing::warn!(error = %reopen, "could not reopen the plain company file");
-                    self.vault = Some(VaultState::new(data_key, header, &[]));
-                    if let Some(v) = &self.vault {
-                        v.failed.store(true, std::sync::atomic::Ordering::SeqCst);
-                    }
+                    let vault = VaultState::new(made.data_key, made.header, &[]);
+                    vault.fail();
+                    self.vault = Some(vault);
                 }
             }
             return Err(e);
         }
         remove_if_there(&sibling(&self.path, "-wal"));
         remove_if_there(&sibling(&self.path, "-shm"));
-        self.vault = Some(VaultState::new(data_key, header, &sealed));
-        Ok(format_recovery(&recovery))
+        self.vault = Some(VaultState::new(made.data_key, made.header, &made.bytes));
+        Ok(made.recovery)
     }
 
     /// Opens an encrypted company file with its password or recovery key. The books are
@@ -501,6 +577,7 @@ impl SqliteStore {
         let store = SqliteStore {
             conn,
             path: path.to_path_buf(),
+            keeps_checkpoints: false,
             vault: Some(VaultState::new(data_key, header.to_vec(), &bytes)),
         };
         store.require_company_row(path)?;
@@ -524,8 +601,8 @@ impl SqliteStore {
         }
         let params = params_bytes();
         let slot = wrap(&params, password.as_bytes(), &vault.data_key)?;
+        let turn = self.begin_write()?;
         {
-            self.check_vault_unchanged()?;
             let mut header = vault.header.lock().map_err(|_| refused(NOT_SAVED))?;
             if header.get(..PARAMS_LEN) != Some(params.as_slice()) {
                 return Err(refused(
@@ -536,14 +613,14 @@ impl SqliteStore {
                 s.copy_from_slice(&slot);
             }
         }
-        self.persist()
+        self.finish_write(turn)
     }
 
     /// Writes an encrypted copy of this vault to `path` (a backup). Plain stores use
     /// `VACUUM INTO` instead.
     ///
     /// # Errors
-    /// As [`SqliteStore::persist`].
+    /// As [`SqliteStore::persist`]; the errors of [`crate::check::check_copy`].
     pub(crate) fn write_vault_copy(&self, path: &Path) -> Result<(), StoreError> {
         let Some(vault) = &self.vault else {
             return Err(refused("this company file is not encrypted"));
@@ -551,8 +628,9 @@ impl SqliteStore {
         let header = vault.header.lock().map_err(|_| refused(NOT_SAVED))?.clone();
         let image = image_of(&self.conn)?;
         let sealed = seal(&header, &vault.data_key, &image)?;
-        write_atomically(path, &sealed)?;
-        // Read the copy back, decrypt it and compare its newest event with this company's.
+        write_flushed(path, &sealed, false)?;
+        // Read the copy back, decrypt it, compare its newest event with this company's and check
+        // it as a plain backup is checked.
         let written = std::fs::read(path).map_err(|e| io(path, e))?;
         let copy = decrypt_body(&written, &vault.data_key)?;
         let mut conn = Connection::open_in_memory()?;
@@ -562,22 +640,42 @@ impl SqliteStore {
                 "backup verification failed: the encrypted copy's newest event differs".to_owned(),
             ));
         }
-        Ok(())
+        crate::check::check_copy(&SqliteStore {
+            conn,
+            path: path.to_path_buf(),
+            keeps_checkpoints: false,
+            vault: None,
+        })
     }
 
-    /// Refuses a write before it starts when the vault file was written by another program, or
-    /// an earlier change could not be saved. Does nothing for a plain store.
+    /// Starts a write. For a vault: takes the lock, then refuses when another program wrote the
+    /// file, or an earlier change could not be saved. Nothing is changed on error, so the caller
+    /// asks before it changes the database in memory. Free for a plain store.
     ///
     /// # Errors
-    /// [`StoreError::VaultRefused`] as above; [`StoreError::Io`] when the file cannot be read.
-    pub(crate) fn check_vault_unchanged(&self) -> Result<(), StoreError> {
+    /// [`StoreError::VaultRefused`] as above; [`StoreError::FileBusy`] while another program is
+    /// writing; [`StoreError::NoLock`] when the lock cannot be used; [`StoreError::Io`] when the
+    /// file cannot be read.
+    pub(crate) fn begin_write(&self) -> Result<WriteTurn, StoreError> {
         let Some(vault) = &self.vault else {
-            return Ok(());
+            return Ok(WriteTurn { _lock: None });
         };
         if vault.failed.load(std::sync::atomic::Ordering::SeqCst) {
             return Err(refused(NOT_SAVED));
         }
+        let lock_file = sibling(&real_path(&self.path), ".vault-lock");
+        let lock = FileLock::take(&lock_file, LOCK_WAIT)
+            .map_err(|source| StoreError::NoLock {
+                path: lock_file.display().to_string(),
+                source,
+            })?
+            .ok_or_else(|| StoreError::FileBusy(self.path.display().to_string()))?;
         let last = *vault.last_written.lock().map_err(|_| refused(NOT_SAVED))?;
+        self.check_unchanged(last)?;
+        Ok(WriteTurn { _lock: Some(lock) })
+    }
+
+    fn check_unchanged(&self, last: [u8; 32]) -> Result<(), StoreError> {
         let on_disk = std::fs::read(&self.path).map_err(|e| io(&self.path, e))?;
         if sha(&on_disk) != last {
             return Err(refused(CHANGED_ELSEWHERE));
@@ -585,43 +683,67 @@ impl SqliteStore {
         Ok(())
     }
 
-    /// Re-encrypts the whole database and replaces the vault file. Does nothing for a plain
-    /// store. Every write of the store calls it.
+    /// Ends the write `turn` began: re-encrypts the whole database and replaces the vault file.
+    /// Does nothing for a plain store. Every write of the store calls it, and reports the change
+    /// as saved only when it returns `Ok`.
     ///
     /// # Errors
-    /// [`StoreError::VaultRefused`] when the file on disk is not the one this store last wrote
-    /// (another program wrote it); [`StoreError::Io`] or [`StoreError::Sqlite`].
-    pub fn persist(&self) -> Result<(), StoreError> {
+    /// As [`SqliteStore::persist`].
+    pub(crate) fn finish_write(&self, turn: WriteTurn) -> Result<(), StoreError> {
         let Some(vault) = &self.vault else {
             return Ok(());
         };
-        let result = self.persist_inner(vault);
+        let result = self.replace_file(vault);
         if result.is_err() {
             // The change is in memory but not in the file: refuse everything after it, so no
             // later write builds on books that were never saved.
-            vault
-                .failed
-                .store(true, std::sync::atomic::Ordering::SeqCst);
+            vault.fail();
         }
+        drop(turn);
         result
     }
 
-    fn persist_inner(&self, vault: &VaultState) -> Result<(), StoreError> {
-        if vault.failed.load(std::sync::atomic::Ordering::SeqCst) {
-            return Err(refused(NOT_SAVED));
+    /// Re-encrypts the whole database and replaces the vault file. Does nothing for a plain
+    /// store.
+    ///
+    /// # Errors
+    /// [`StoreError::VaultRefused`] when the file on disk is not the one this store last wrote
+    /// (another program wrote it); [`StoreError::FileBusy`] or [`StoreError::NoLock`] when the
+    /// lock cannot be had; [`StoreError::Io`] or [`StoreError::Sqlite`].
+    pub fn persist(&self) -> Result<(), StoreError> {
+        match self.begin_write() {
+            Ok(turn) => self.finish_write(turn),
+            Err(e) => {
+                if let Some(vault) = &self.vault {
+                    vault.fail();
+                }
+                Err(e)
+            }
         }
+    }
+
+    /// Replaces the file. The caller holds the lock.
+    fn replace_file(&self, vault: &VaultState) -> Result<(), StoreError> {
         let header = vault.header.lock().map_err(|_| refused(NOT_SAVED))?.clone();
         let sealed = seal(&header, &vault.data_key, &image_of(&self.conn)?)?;
         let mut last = vault.last_written.lock().map_err(|_| refused(NOT_SAVED))?;
-        let on_disk = std::fs::read(&self.path).map_err(|e| io(&self.path, e))?;
-        if sha(&on_disk) != *last {
-            return Err(refused(CHANGED_ELSEWHERE));
-        }
-        write_atomically(&self.path, &sealed)?;
+        let path = real_path(&self.path);
+        remove_old_parts(&path);
+        let part = write_part(&path, &sealed)?;
+        // Asked again as late as can be, for a writer that takes no lock (an older build).
+        self.check_unchanged(*last)
+            .inspect_err(|_| remove_if_there(&part))?;
+        #[cfg(test)]
+        race::between_check_and_replacement();
+        replace_with(&path, &part)?;
         *last = sha(&sealed);
         Ok(())
     }
 }
+
+#[cfg(test)]
+#[path = "vault_race.rs"]
+mod race;
 
 #[cfg(test)]
 mod tests {

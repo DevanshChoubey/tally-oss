@@ -15,6 +15,7 @@
 //! the one over the network, opened only when the user asks).
 
 use std::fmt;
+use std::time::Instant;
 
 use ledgerly_core::{EventSeq, OffsetDateTime, UserId};
 use ledgerly_store::StoreError;
@@ -25,6 +26,8 @@ use serde::{Deserialize, Serialize};
 use crate::error::ApiError;
 use crate::facade::Api;
 use crate::password::Password;
+use crate::sign_in_guesses::Try;
+use crate::users::UserAccount;
 
 /// The most records one answer carries. A copy that is further behind asks again.
 const PAGE: usize = 2000;
@@ -113,6 +116,8 @@ pub trait Keeper: fmt::Debug + Send {
 /// Another computer, as the keeper knows it.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Guest {
+    /// Its address, when the connection has one.
+    pub address: Option<std::net::IpAddr>,
     /// Its name.
     pub computer: String,
     /// When it connected, by this computer's clock.
@@ -354,13 +359,18 @@ impl Api {
 
     /// Answers another computer. What it may do is what its signed-in user may do.
     pub fn answer(&mut self, guest: &mut Guest, request: Request) -> Reply {
+        // The users, and what each may do, are those of the file as it is now: another program on
+        // it may have made one inactive.
+        if let Err(e) = self.catch_up() {
+            return Reply::Refused(e.to_string());
+        }
         let own = std::mem::replace(&mut self.session.signed_in, guest.user);
         let reply = self.answer_as(guest, request);
         self.session.signed_in = own;
         reply.unwrap_or_else(|e| Reply::Refused(e.to_string()))
     }
 
-    /// What a guest may not ask yet: anything before a hello this build took, and the company's
+    /// What a guest may not ask yet, with its user as the signed-in one ([`Api::answer`]): anything before a hello this build took, and the company's
     /// data before a user signs in on a company with security control. The product's remote user
     /// signs in before the company opens ("Enter your Tally.NET ID and Password to login for remote
     /// access", <https://help.tallysolutions.com/tally-prime/connected-services/remote-access-tally/>,
@@ -382,7 +392,8 @@ impl Api {
         }
         match request {
             Request::Open | Request::Since(_)
-                if self.security_enabled() && guest.user.is_none() =>
+                // A user made inactive while signed in there gets nothing more either.
+                if self.guard_signed_in().is_err() =>
             {
                 Some(Reply::SignInFirst)
             }
@@ -416,7 +427,7 @@ impl Api {
             }
             Request::Open => Ok(Reply::Company(self.store().snapshot()?)),
             Request::SignIn { name, password } => {
-                let user = self.check_password(&name, &Password::new(password.0))?;
+                let user = self.check_guest_password(guest, &name, &Password::new(password.0))?;
                 guest.user = Some(user.id);
                 guest.user_name = Some(user.name);
                 Ok(Reply::SignedIn(user.id))
@@ -434,6 +445,36 @@ impl Api {
                 reason,
             } => self.save_for(at, &events, &actor, reason),
         }
+    }
+
+    /// [`Api::check_password`] for a guest: after a few wrong ones it is not looked at before a
+    /// wait is over (`sign_in_guesses.rs`). Requests are answered one at a time, so a computer that
+    /// connects several times gets no more tries.
+    fn check_guest_password(
+        &mut self,
+        guest: &Guest,
+        name: &str,
+        password: &Password,
+    ) -> Result<UserAccount, ApiError> {
+        let tried = Try::new(guest.address, &guest.computer, name);
+        if let Some(wait) = self.session.guesses.wait(&tried, Instant::now()) {
+            // Rounded up, so that a try after that many seconds is answered.
+            let seconds = wait.as_millis().div_ceil(1000);
+            return Err(ApiError::SignInRefused(format!(
+                "there were too many wrong passwords from this computer or for this user; wait \
+                 {seconds} seconds and try again, or sign in on the computer that keeps the company"
+            )));
+        }
+        let checked = self.check_password(name, password);
+        match &checked {
+            Ok(_) => self.session.guesses.right(&tried),
+            Err(ApiError::SignInRefused(_)) => {
+                self.session.guesses.wrong(&tried, Instant::now());
+            }
+            // The password was not looked at.
+            Err(_) => {}
+        }
+        checked
     }
 
     /// The records after `at`, when the log holds `at` itself.

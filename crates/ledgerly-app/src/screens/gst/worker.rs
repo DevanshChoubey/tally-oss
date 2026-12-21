@@ -57,6 +57,8 @@ struct GstAnswer {
     names: BTreeMap<VoucherId, String>,
     /// The vouchers in the GSTR-1 to check before filing, one line each.
     check_lines: Vec<String>,
+    /// What both returns say of the stock journals they do not check (round s110).
+    unchecked: Option<String>,
     hsn_split: Result<Outcome<HsnSplit>, String>,
     gstr3b: Result<Outcome<Gstr3bWorking>, String>,
     payment: Result<Outcome<Gstr3bPayment>, String>,
@@ -76,7 +78,8 @@ enum Op {
     MarkFiled(Date),
     /// Save the payment answers of this registration and month (round s70). They are named here,
     /// not taken from the screen, so a change of month cannot move the answers to another one.
-    SaveAnswers(Gstin, Period, Gstr3bPaymentAnswers),
+    /// The answers for a registration and month: as the form opened them, and as typed.
+    SaveAnswers(Gstin, Period, Box<[Gstr3bPaymentAnswers; 2]>),
 }
 
 /// What an [`Op`] came to.
@@ -113,7 +116,7 @@ pub(super) struct GstRun {
 
 fn fetch(api: &Api, gstin: &Gstin, asked: Period) -> GstAnswer {
     let filing = api
-        .gst_filing()
+        .gst_filing_of(gstin)
         .map(|f| f.unwrap_or(ledgerly_api::GstFiling::Monthly))
         .map_err(|e| e.to_string());
     // A quarterly filer's return is the quarter the month asked for falls in (round s39).
@@ -139,6 +142,12 @@ fn fetch(api: &Api, gstin: &Gstin, asked: Period) -> GstAnswer {
         gstr1,
         names,
         check_lines,
+        unchecked: match api.unchecked_stock_journals(period) {
+            Ok(Outcome::Value(line)) => line,
+            // A failure to name them must not hide that they are not checked.
+            Ok(Outcome::Unsupported(u)) => Some(u.reason),
+            Err(e) => Some(e.to_string()),
+        },
         hsn_split: api
             .gstr1_hsn_split(gstin, period)
             .map_err(|e| e.to_string()),
@@ -374,9 +383,14 @@ impl GstScreen {
                     .map_err(|e| e.to_string()),
             ),
             Op::SaveAnswers(of, month, answers) => {
-                let saved = api
-                    .set_gstr3b_payment_answers(&of, month, &answers)
-                    .map_err(|e| e.to_string());
+                let [opened, typed] = *answers;
+                let saved = crate::shell::submit::save_opened(
+                    api,
+                    "gst.answers.name",
+                    &opened,
+                    |api| api.gstr3b_payment_answers(&of, month),
+                    |api| api.set_gstr3b_payment_answers(&of, month, &typed),
+                );
                 OpDone::SaveAnswers((of, month), saved)
             }
         });
@@ -423,13 +437,14 @@ impl GstScreen {
     /// Queues the payment answers of the form for saving. The form stays open until the engine
     /// has answered, so a refusal can be read next to the typed values.
     pub(super) fn queue_answers(&mut self, answers: Gstr3bPaymentAnswers) {
+        let opened = self.answers_opened;
         let Some((gstin, period)) = self.run.scope.clone() else {
             self.notice = Some(self.tr.t("gst.answers.no_return"));
             return;
         };
         self.run
             .queue
-            .push_back(Op::SaveAnswers(gstin, period, answers));
+            .push_back(Op::SaveAnswers(gstin, period, Box::new([opened, answers])));
     }
 
     /// Shows what saving the answers came to: on success the form closes and the working is
@@ -575,8 +590,8 @@ impl GstScreen {
                 self.set_gstr1(Feed::Loaded(items));
                 self.set_held(held_back(&ret.buckets));
                 self.figures1 = gstr1_figures(&ret);
-                let checks = answer.check_lines.iter().map(|line| check_line(line));
-                self.figures1.notes.splice(0..0, checks);
+                let first = answer.unchecked.iter().chain(&answer.check_lines);
+                put_first(&mut self.figures1, first);
                 // Table 12 as its B2B and B2C tabs when the engine gives them; an error in the
                 // split leaves the one Table 12 row and says why.
                 let split = match &answer.hsn_split {
@@ -611,6 +626,7 @@ impl GstScreen {
         match answer.gstr3b {
             Ok(Outcome::Value(working)) => {
                 self.apply_working(&working, answer.payment);
+                put_first(&mut self.figures3b, answer.unchecked.iter());
             }
             Ok(Outcome::Unsupported(u)) => {
                 self.set_gstr3b(Feed::Unsupported(u));
@@ -772,6 +788,12 @@ fn held_back(buckets: &[BucketedVoucher]) -> Vec<VoucherId> {
         })
         .map(|b| b.voucher)
         .collect()
+}
+
+/// Puts the lines to check before filing above the notes of `figures`.
+fn put_first<'a>(figures: &mut Figures, lines: impl Iterator<Item = &'a String>) {
+    let lines = lines.map(|line| check_line(line));
+    figures.notes.splice(0..0, lines);
 }
 
 /// A line about a voucher that is in the return and should be checked before filing.

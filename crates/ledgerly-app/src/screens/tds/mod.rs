@@ -31,6 +31,7 @@ use ledgerly_core::{Date, FinancialYear, LedgerId, Outcome, Paise, StateCode};
 pub(crate) use draw::total_line;
 pub use fetch::{
     AgeKind, PayRequest, RoleKind, RolePick, RoleRow, TdsData, TdsFeed, last_quarter, month_of,
+    quarter_after, quarter_before, running_quarter,
 };
 
 use crate::i18n::Tr;
@@ -609,6 +610,8 @@ enum Cmd {
     SetSaleOfGoods(ReceiptCollection),
     /// The role form's specified-person answer for 2024-25.
     SetNonFiler(Option<bool>),
+    /// Whether the deductee's transporter's declaration is held for the year.
+    SetTransporter(bool),
     /// The role form's specified-person answer for 2023-24.
     SetNonFiler2023(Option<bool>),
     /// The role form's answers for a party outside India, with one of them changed.
@@ -639,6 +642,9 @@ enum Cmd {
     Reconcile,
     /// Ctrl+E on the quarterly return: the statement form.
     Statement,
+    /// On the quarterly return, Page Down (`true`), the quarter after, up to the running one, or
+    /// Page Up, the quarter before.
+    Quarter(bool),
     /// N on the TDS quarterly return: the Form 27Q (144) rows, or back to Form 26Q (140).
     Abroad,
     /// A choice of the statement form was clicked: the question's place and yes or no.
@@ -648,7 +654,21 @@ enum Cmd {
 }
 
 /// What a post or save came back with.
-type ActionReply = Result<String, String>;
+type ActionReply = Result<String, ActionRefused>;
+
+/// Why a post or save was refused.
+#[derive(Debug)]
+struct ActionRefused {
+    text: String,
+    /// The role as it is stored, when a role was saved and only the answers after it were not.
+    role: Option<RolePick>,
+}
+
+impl From<String> for ActionRefused {
+    fn from(text: String) -> Self {
+        Self { text, role: None }
+    }
+}
 
 /// The TDS and TCS screen.
 pub struct TdsScreen {
@@ -674,6 +694,10 @@ pub struct TdsScreen {
     form_seeded: bool,
     /// The details fields.
     details: DetailsForm,
+    /// The stored details `details` was filled from.
+    details_opened: Option<Box<DeductorDetails>>,
+    /// The role the role form opened on.
+    role_opened: Option<RolePick>,
     /// The details have their first values.
     details_seeded: bool,
     /// The challan form open on the Challans tab.
@@ -695,6 +719,8 @@ pub struct TdsScreen {
     statement_scroll: Reveal,
     /// Which rows the TDS quarterly return shows.
     view: ReturnView,
+    /// The tax year and quarter the return tab shows.
+    quarter: (i32, u8),
     /// The statement file in the making: the file, or why it was refused.
     statement: Latest<Result<StatementFile, String>>,
     /// The strings of the current language.
@@ -717,6 +743,8 @@ impl TdsScreen {
             form: PaymentForm::default(),
             form_seeded: false,
             details: DetailsForm::default(),
+            details_opened: None,
+            role_opened: None,
             details_seeded: false,
             challan_form: None,
             role_row: 0,
@@ -727,6 +755,7 @@ impl TdsScreen {
             statement_form: None,
             statement_scroll: Reveal::Shown,
             view: ReturnView::Residents,
+            quarter: last_quarter(today),
             statement: Latest::default(),
             tr: crate::i18n::current(),
         }
@@ -884,12 +913,14 @@ impl TdsScreen {
                 if !self.details_seeded {
                     let year = self.fy().map(|y| y.start.year());
                     self.details = DetailsForm::from_details(&data.details, year);
+                    self.details_opened = Some(Box::new(data.details.clone()));
                     self.details_seeded = true;
                 }
             }
             TdsFeed::NotEnabled { .. } => {
                 if !self.details_seeded {
                     self.details = DetailsForm::default();
+                    self.details_opened = None;
                     self.details_seeded = true;
                 }
             }
@@ -909,8 +940,10 @@ impl TdsScreen {
             if self.wanted || self.call.is_stale() {
                 self.wanted = false;
                 let (tax, today, request) = (self.tax, self.today, self.request());
-                self.call
-                    .start(worker, move |api| fetch::fetch(api, tax, today, request));
+                let quarter = self.quarter;
+                self.call.start(worker, move |api| {
+                    fetch::fetch(api, tax, today, quarter, request)
+                });
             }
         }
         match self.call.poll() {
@@ -929,7 +962,10 @@ impl TdsScreen {
                 self.challan_form = None;
                 self.wanted = true;
             }
-            Some(Done::Ready(Err(text))) => self.notice = Some((text, true)),
+            Some(Done::Ready(Err(refused))) => {
+                self.notice = Some((refused.text, true));
+                self.role_opened = refused.role.or(self.role_opened);
+            }
             Some(Done::Lost) => self.notice = Some((self.tr.t("tds.lost"), true)),
             None => {}
         }
@@ -950,6 +986,33 @@ impl TdsScreen {
         match (&data.abroad_ret, self.abroad()) {
             (Some(r), true) => r,
             (Some(_) | None, _) => &data.ret,
+        }
+    }
+
+    /// The tax year and quarter (1 to 4) the return tab shows.
+    #[must_use]
+    pub fn quarter(&self) -> (i32, u8) {
+        self.quarter
+    }
+
+    /// The quarter before the one on show, from April 2023 (the rules start there).
+    fn earlier_quarter(&self) -> Option<(i32, u8)> {
+        Some(quarter_before(self.quarter)).filter(|(year, _)| *year >= 2023)
+    }
+
+    /// The quarter after the one on show, up to the one the report date is in.
+    fn later_quarter(&self) -> Option<(i32, u8)> {
+        Some(quarter_after(self.quarter)).filter(|q| *q <= running_quarter(self.today))
+    }
+
+    /// Shows the return of `quarter`. A statement form open for the other quarter is closed: its
+    /// answers were about that quarter's parties.
+    fn show_quarter(&mut self, quarter: Option<(i32, u8)>) {
+        if let Some(q) = quarter {
+            self.quarter = q;
+            self.statement_form = None;
+            self.notice = None;
+            self.wanted = true;
         }
     }
 
@@ -1014,6 +1077,7 @@ impl TdsScreen {
             | Cmd::SetGovernmentCategory(_)
             | Cmd::SetSaleOfGoods(_)
             | Cmd::SetNonFiler(_)
+            | Cmd::SetTransporter(_)
             | Cmd::SetNonFiler2023(_)
             | Cmd::SetNonResident(_)
             | Cmd::SetTcsWithin(_)
@@ -1028,6 +1092,7 @@ impl TdsScreen {
             | Cmd::ShowAll
             | Cmd::Reconcile
             | Cmd::Abroad
+            | Cmd::Quarter(_)
             | Cmd::Back => {}
         }
     }
@@ -1109,7 +1174,7 @@ impl TdsScreen {
                 return;
             }
         };
-        let (tax, (year, quarter), tr) = (self.tax, last_quarter(self.today), self.tr.clone());
+        let (tax, (year, quarter), tr) = (self.tax, self.quarter, self.tr.clone());
         let abroad = self.abroad() && tax == TaxKind::Tds;
         self.statement.start(worker, move |api| {
             fetch::statement(api, tax, year, quarter, abroad, &options)
@@ -1135,6 +1200,8 @@ impl TdsScreen {
                 self.statement_form = None;
             }
             Cmd::Statement | Cmd::Answer(..) => self.apply_statement(cmd),
+            Cmd::Quarter(false) => self.show_quarter(self.earlier_quarter()),
+            Cmd::Quarter(true) => self.show_quarter(self.later_quarter()),
             Cmd::Abroad => {
                 if self.tab == TdsTab::Return
                     && self.tax == TaxKind::Tds
@@ -1188,6 +1255,7 @@ impl TdsScreen {
             | Cmd::SetGovernmentCategory(_)
             | Cmd::SetSaleOfGoods(_)
             | Cmd::SetNonFiler(_)
+            | Cmd::SetTransporter(_)
             | Cmd::SetNonFiler2023(_)
             | Cmd::SetNonResident(_)
             | Cmd::SetTcsWithin(_)
@@ -1237,6 +1305,11 @@ impl TdsScreen {
             Cmd::SetSaleOfGoods(collection) => {
                 if let Some(f) = &mut self.role_form {
                     f.pick.sale_of_goods = collection;
+                }
+            }
+            Cmd::SetTransporter(held) => {
+                if let Some(f) = &mut self.role_form {
+                    f.pick.transporter = held;
                 }
             }
             Cmd::SetNonFiler(answer) => {
@@ -1298,6 +1371,7 @@ impl TdsScreen {
             | Cmd::ShowAll
             | Cmd::Reconcile
             | Cmd::Abroad
+            | Cmd::Quarter(_)
             | Cmd::Alter
             | Cmd::Toggle
             | Cmd::Save => {}
@@ -1365,6 +1439,7 @@ impl TdsScreen {
                         PayeeAge::BornOn(d) => (AgeKind::BornOn, format_entry_date(d)),
                         PayeeAge::NotAnIndividual => (AgeKind::NotAnIndividual, String::new()),
                     };
+                    self.role_opened = Some(row.pick);
                     self.role_form = Some(RoleForm {
                         ledger: row.id,
                         name: row.ledger.clone(),
@@ -1446,17 +1521,22 @@ impl TdsScreen {
                 &[("tax", self.tax.label()), ("ledger", &f.name)],
             ),
         );
-        let year = fetch::year_of(self.today);
+        let of = fetch::RoleOf {
+            tax,
+            ledger: f.ledger,
+            year: fetch::year_of(self.today),
+        };
+        let opened = self.role_opened.unwrap_or(f.pick);
         let partly = self.tr.t("tds.role.partly_saved");
         self.action.start(worker, move |api| {
-            fetch::save_role(api, tax, f.ledger, f.pick, age, year)
+            fetch::save_role(api, of, &f.name, opened, f.pick, age)
                 .map(|()| saved)
-                .map_err(|e| {
-                    if e.kept {
-                        partly.replace("{reason}", &e.reason)
-                    } else {
-                        e.reason
-                    }
+                .map_err(|e| ActionRefused {
+                    text: match e.kept {
+                        Some(_) => partly.replace("{reason}", &e.reason),
+                        None => e.reason,
+                    },
+                    role: e.kept,
                 })
         });
     }
@@ -1533,7 +1613,9 @@ impl TdsScreen {
         let done = self.tr.tf("tds.chl.reconciled", &[("payment", &f.label)]);
         let payment = f.payment;
         self.action.start(worker, move |api| {
-            fetch::reconcile(api, payment, &details, deposit.as_ref()).map(|()| done)
+            fetch::reconcile(api, payment, &details, deposit.as_ref())
+                .map(|()| done)
+                .map_err(ActionRefused::from)
         });
     }
 
@@ -1601,6 +1683,7 @@ impl TdsScreen {
                     ],
                 )
             })
+            .map_err(ActionRefused::from)
         });
         self.form.bsr.clear();
         self.form.number.clear();
@@ -1716,8 +1799,11 @@ impl TdsScreen {
             },
         };
         let (tax, saved) = (self.tax, self.tr.t("tds.details.saved"));
+        let opened = self.details_opened.clone();
         self.action.start(worker, move |api| {
-            fetch::save_details(api, tax, &details).map(|()| saved)
+            fetch::save_details(api, tax, opened.as_deref(), &details)
+                .map(|()| saved)
+                .map_err(ActionRefused::from)
         });
         self.details_seeded = false;
     }
@@ -1862,6 +1948,14 @@ fn read_keys(ui: &Ui, tab: TdsTab, list_open: bool) -> Vec<Cmd> {
         {
             out.push(Cmd::Abroad);
         }
+        if tab == TdsTab::Return && !typing && !list_open {
+            if i.consume_key(Modifiers::NONE, Key::PageUp) {
+                out.push(Cmd::Quarter(false));
+            }
+            if i.consume_key(Modifiers::NONE, Key::PageDown) {
+                out.push(Cmd::Quarter(true));
+            }
+        }
         if i.consume_key(Modifiers::COMMAND, Key::Enter) {
             out.push(Cmd::Alter);
         }
@@ -1949,18 +2043,21 @@ impl Screen for TdsScreen {
                 KeyHint::new(TABS, tr.t("tds.key.tabs")),
                 KeyHint::new("Ctrl+E", tr.t("tds.key.statement")),
                 KeyHint::new("N", tr.t("tds.key.residents")),
+                KeyHint::new("PgUp PgDn", tr.t("tds.key.quarter")),
                 KeyHint::new("Esc", tr.t("chrome.back")),
             ],
             TdsTab::Return if self.tax == TaxKind::Tds => vec![
                 KeyHint::new(TABS, tr.t("tds.key.tabs")),
                 KeyHint::new("Ctrl+E", tr.t("tds.key.statement")),
                 KeyHint::new("N", tr.t("tds.key.non_residents")),
+                KeyHint::new("PgUp PgDn", tr.t("tds.key.quarter")),
                 KeyHint::new("T", tr.t("tds.key.toggle")),
                 KeyHint::new("Esc", tr.t("chrome.back")),
             ],
             TdsTab::Return => vec![
                 KeyHint::new(TABS, tr.t("tds.key.tabs")),
                 KeyHint::new("Ctrl+E", tr.t("tds.key.statement")),
+                KeyHint::new("PgUp PgDn", tr.t("tds.key.quarter")),
                 KeyHint::new("T", tr.t("tds.key.toggle")),
                 KeyHint::new("Esc", tr.t("chrome.back")),
             ],

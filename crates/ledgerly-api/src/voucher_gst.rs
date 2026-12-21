@@ -42,13 +42,13 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use ledgerly_core::{
-    Date, Decimal, DrCr, LedgerId, MoneyError, Outcome, Paise, Rate, RoundingRule, SignedAmount,
-    VoucherId, VoucherTypeId, round_rupees_to_paise,
+    Date, Decimal, DrCr, Gstin, LedgerId, MoneyError, Outcome, Paise, Rate, SignedAmount,
+    VoucherId, VoucherTypeId,
 };
 use ledgerly_engine::EngineError;
 use ledgerly_gst::GstError;
 use ledgerly_gst::compute::{
-    GstBreakup, LineTax, NoTaxSupplier, compute_voucher_tax, no_tax_supplier,
+    GstBreakup, LineTax, NoTaxSupplier, compute_voucher_tax, no_tax_supplier, rounded_shares,
 };
 use ledgerly_gst::pack::{RulePack, load_pack};
 use ledgerly_gst::rcm::RcmPayable;
@@ -367,6 +367,20 @@ impl Api {
         type_id: VoucherTypeId,
         date: Date,
     ) -> Result<Outcome<Option<String>>, ApiError> {
+        self.next_voucher_number_of(type_id, date, None)
+    }
+
+    /// [`Api::next_voucher_number`] for a voucher of the registration `gstin`, in a company with
+    /// several GSTINs: each has its own sequence of invoices, notes and challans (round s110).
+    ///
+    /// # Errors
+    /// As [`Api::next_voucher_number`].
+    pub fn next_voucher_number_of(
+        &self,
+        type_id: VoucherTypeId,
+        date: Date,
+        gstin: Option<&Gstin>,
+    ) -> Result<Outcome<Option<String>>, ApiError> {
         let books = match self.cached_books()? {
             Outcome::Value(books) => books,
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
@@ -392,8 +406,14 @@ impl Api {
                 "choose the series first; the screen has no series choice yet",
             ));
         }
-        let number =
-            ledgerly_engine::numbering::next_number_indexed(vt, None, date, books, self.numbers())?;
+        let number = ledgerly_engine::numbering::next_number_of(
+            vt,
+            None,
+            gstin,
+            date,
+            books,
+            Some(self.numbers()),
+        )?;
         Ok(Outcome::Value(Some(number)))
     }
 }
@@ -409,8 +429,51 @@ fn entry_pack(books: &Books, v: &Voucher) -> Result<RulePack, ApiError> {
     }
 }
 
-/// Runs the engine for `v` on the rule set of its time of supply.
+/// The invoice's date for a note on a customer's invoice that gives the invoice's number only.
+fn undated_original(books: &Books, v: &Voucher) -> Option<Date> {
+    let base = books.masters.voucher_types.get(&v.type_id)?.base;
+    let outward = base == BaseVoucherKind::CreditNote || v.rare.customer_debit_note;
+    if !outward || v.reference_date.is_some() || v.rare.supply_date.is_some() {
+        return None;
+    }
+    ledgerly_gst::gstr1::note_original_date(books, v)
+}
+
+/// Runs the engine for `v` on the rule set of the day whose rates it takes
+/// (`Masters::rate_day`). A note that names its invoice without the date is `Unsupported` when the
+/// tax on the invoice's day is another: which of the two is meant is then the user's to say.
 pub(crate) fn compute_for(
+    books: &Books,
+    v: &Voucher,
+    pack: &RulePack,
+) -> Result<Outcome<GstBreakup>, GstError> {
+    let breakup = compute_dated(books, v, pack)?;
+    if let Some(day) = undated_original(books, v)
+        && let Outcome::Value(own) = &breakup
+    {
+        let dated = Voucher {
+            reference_date: Some(day),
+            ..v.clone()
+        };
+        let same = match compute_dated(books, &dated, pack)? {
+            Outcome::Value(b) => b.totals == own.totals && b.heads == own.heads,
+            Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
+        };
+        if !same {
+            return Ok(Outcome::unsupported(
+                "GST on this note",
+                format!(
+                    "the tax on its lines was another on {day}, the date of the invoice it \
+                     names, and a note carries the tax of its invoice (CGST Act s.34); enter that \
+                     date as the reference date"
+                ),
+            ));
+        }
+    }
+    Ok(breakup)
+}
+
+fn compute_dated(
     books: &Books,
     v: &Voucher,
     pack: &RulePack,
@@ -418,7 +481,7 @@ pub(crate) fn compute_for(
     if let Some(reason) = ledgerly_gst::registration_type::note_across_change(books, v) {
         return Ok(Outcome::unsupported("GST on this note", reason));
     }
-    let tos = v.rare.supply_date.unwrap_or(v.date);
+    let tos = books.masters.rate_day(v);
     let rules = match pack.for_time_of_supply(tos) {
         Outcome::Value(rules) => rules,
         Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
@@ -513,6 +576,10 @@ fn typed_tax_lines<'v>(v: &'v Voucher, books: &Books) -> Vec<(&'v LedgerLine, Ta
 /// [`EngineError::Invalid`] on field `GST` when a hand-typed tax line disagrees with the engine
 /// (the reason names the head and both amounts), or when the engine fails on the masters.
 pub(crate) fn with_gst(v: Voucher, books: &Books) -> Result<Voucher, EngineError> {
+    // A missing voucher type is reported by the engine's own voucher checks.
+    if let Ok(Some(reason)) = crate::registration::entry_refusal(&v, books) {
+        return Err(refused(reason));
+    }
     check_gst(v, books, false).map(|(v, _)| v)
 }
 
@@ -532,7 +599,7 @@ pub(crate) fn with_gst_imported(
 }
 
 /// Whether `v` is the voucher saved under its id, with no stored GST block, changed in nothing
-/// the GST depends on (date, supply date, party, place of supply, stock lines, ledger lines): a
+/// the GST depends on (date, supply date, reference date, party, place of supply, stock lines, ledger lines): a
 /// narration or reference altered on a voucher the check could not store a block for (an imported
 /// one) is kept as it is (round s78). Any change to those goes through the normal check.
 pub(crate) fn unchanged_without_block(v: &Voucher, books: &Books) -> bool {
@@ -543,7 +610,9 @@ pub(crate) fn unchanged_without_block(v: &Voucher, books: &Books) -> bool {
         && v.gst.is_none()
         && saved.date == v.date
         && saved.rare.supply_date == v.rare.supply_date
+        && saved.reference_date == v.reference_date
         && saved.party == v.party
+        && saved.rare.gst_registration == v.rare.gst_registration
         && saved.place_of_supply == v.place_of_supply
         && saved.inventory_lines == v.inventory_lines
         && saved.ledger_lines == v.ledger_lines
@@ -569,6 +638,13 @@ fn check_gst(
     else {
         return Ok((v, None));
     };
+    // A voucher that posts no tax carries none: a block with tax the caller sent along (the one
+    // of lines since taken off) would be reported though the books do not hold it. The block of an
+    // invoice that charges none (an export under bond) has no lines and stays.
+    if v.gst.as_ref().is_some_and(|g| !g.lines.is_empty()) && typed_tax_lines(&v, books).is_empty()
+    {
+        v.gst = None;
+    }
     let typed = typed_tax_lines(&v, books);
     // An imported voucher that posts no tax is still compared, so that the import report names a
     // taxable one (round s79).
@@ -932,6 +1008,7 @@ fn stored_gst_picked(
         return Ok(StoredOutcome::NoChoice);
     };
     let mut out: Vec<GstLine> = Vec::new();
+    let mut exact: Vec<Decimal> = Vec::new();
     for row in rows {
         let ledger = match chosen_ledger(
             ledgers,
@@ -948,8 +1025,27 @@ fn stored_gst_picked(
             kind: row.kind,
             taxable: row.taxable,
             rate_percent: Rate(row.percent),
-            tax: round_rupees_to_paise(row.unrounded, RoundingRule::HalfUpToPaise)?,
+            tax: Paise::ZERO,
         });
+        exact.push(row.unrounded);
+    }
+    // The rows of a head add up to its tax on the voucher.
+    for (kind, total) in [
+        (TaxLedgerKind::Cgst, breakup.totals.cgst),
+        (TaxLedgerKind::Sgst, breakup.totals.sgst),
+        (TaxLedgerKind::Utgst, breakup.totals.utgst),
+        (TaxLedgerKind::Igst, breakup.totals.igst),
+    ] {
+        let parts: Vec<Decimal> = out
+            .iter()
+            .zip(&exact)
+            .filter(|(l, _)| l.kind == kind)
+            .map(|(_, part)| *part)
+            .collect();
+        let taxes = rounded_shares(&parts, total)?;
+        for (line, tax) in out.iter_mut().filter(|l| l.kind == kind).zip(taxes) {
+            line.tax = tax;
+        }
     }
     if !agrees_with_totals(&out, breakup)? {
         return Ok(StoredOutcome::NoChoice);
@@ -1472,8 +1568,8 @@ struct RateSums {
 }
 
 /// The tax box rows of `breakup`: for each rate (ascending) the heads with tax, each summed over
-/// the lines at that rate and rounded once to the paisa. Empty when any head's rows do not add up
-/// to the head total the invoice posts, so the box never shows rows that disagree with it.
+/// the lines at that rate and rounded so that a head's rows add up to its total ([`rounded_shares`]).
+/// Empty when they do not, so the box never shows rows that disagree with what the invoice posts.
 fn rate_rows(breakup: &GstBreakup) -> Result<Vec<RateRow>, GstError> {
     let mut by_rate: BTreeMap<Decimal, RateSums> = BTreeMap::new();
     for l in &breakup.lines {
@@ -1488,6 +1584,16 @@ fn rate_rows(breakup: &GstBreakup) -> Result<Vec<RateRow>, GstError> {
         sums.igst = sums.igst.checked_add(l.igst).ok_or(MoneyError::Overflow)?;
     }
     let two = Decimal::from(2);
+    let t = &breakup.totals;
+    let shares = |total: Paise, of: fn(&RateSums) -> Decimal| {
+        rounded_shares(&by_rate.values().map(of).collect::<Vec<_>>(), total)
+    };
+    let mut parts = [
+        shares(t.cgst, |s| s.cgst)?.into_iter(),
+        shares(t.sgst, |s| s.sgst)?.into_iter(),
+        shares(t.utgst, |s| s.utgst)?.into_iter(),
+        shares(t.igst, |s| s.igst)?.into_iter(),
+    ];
     let mut rows = Vec::new();
     let (mut cgst, mut sgst, mut utgst, mut igst) =
         (Paise::ZERO, Paise::ZERO, Paise::ZERO, Paise::ZERO);
@@ -1499,11 +1605,11 @@ fn rate_rows(breakup: &GstBreakup) -> Result<Vec<RateRow>, GstError> {
             ("UTGST", half, sums.utgst, &mut utgst),
             ("IGST", *rate, sums.igst, &mut igst),
         ];
-        for (head, head_rate, unrounded, total) in heads {
+        for ((head, head_rate, unrounded, total), part) in heads.into_iter().zip(&mut parts) {
+            let amount = part.next().unwrap_or_default();
             if unrounded.is_zero() {
                 continue;
             }
-            let amount = round_rupees_to_paise(unrounded, RoundingRule::HalfUpToPaise)?;
             *total = total.checked_add(amount)?;
             rows.push(RateRow {
                 head: head.to_owned(),
@@ -1513,7 +1619,6 @@ fn rate_rows(breakup: &GstBreakup) -> Result<Vec<RateRow>, GstError> {
             });
         }
     }
-    let t = &breakup.totals;
     if cgst == t.cgst && sgst == t.sgst && utgst == t.utgst && igst == t.igst {
         Ok(rows)
     } else {

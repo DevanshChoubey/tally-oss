@@ -7,8 +7,8 @@ use std::process::ExitCode;
 
 use anyhow::{Context, anyhow, bail};
 use clap::Args;
-use ledgerly_api::{ExportFormat, ReportKind, default_report_params};
-use ledgerly_core::{Outcome, Period};
+use ledgerly_api::{Books, ExportFormat, ReportKind, default_report_params};
+use ledgerly_core::{CostCentreId, Outcome, Period};
 
 use crate::{EXIT_COULD_NOT_RUN, open_company, parse_date};
 
@@ -38,6 +38,41 @@ pub(crate) struct CostCentresArgs {
     out: PathBuf,
 }
 
+/// The one cost centre named `name`, in `category` when it is given.
+///
+/// # Errors
+/// When there is none, or when centres of that name are in several categories and none is named.
+pub(crate) fn centre_named(
+    books: &Books,
+    name: &str,
+    category: Option<&str>,
+) -> anyhow::Result<CostCentreId> {
+    let named: Vec<_> = books
+        .masters
+        .cost_centres
+        .values()
+        .filter(|c| c.name.eq_ignore_ascii_case(name))
+        .filter(|c| {
+            category.is_none_or(|cat| {
+                books
+                    .masters
+                    .cost_categories
+                    .get(&c.category)
+                    .is_some_and(|k| k.name.eq_ignore_ascii_case(cat))
+            })
+        })
+        .collect();
+    match (named.as_slice(), category) {
+        ([centre], _) => Ok(centre.id),
+        ([], Some(cat)) => bail!("there is no cost centre named {name} in the category {cat}"),
+        ([], None) => bail!("there is no cost centre named {name}"),
+        ([_, _, ..], _) => bail!(
+            "cost centres named {name} are in {} categories; name one with --category",
+            named.len()
+        ),
+    }
+}
+
 /// Runs `export cost-centres`. With neither `--centre` nor `--ledger` it writes the Cost
 /// Category Summary.
 pub(crate) fn run(args: &CostCentresArgs) -> anyhow::Result<ExitCode> {
@@ -58,43 +93,10 @@ pub(crate) fn run(args: &CostCentresArgs) -> anyhow::Result<ExitCode> {
     };
     let kind = match (&args.centre, &args.ledger) {
         (Some(name), _) => {
-            let named: Vec<_> = books
-                .masters
-                .cost_centres
-                .values()
-                .filter(|c| c.name.eq_ignore_ascii_case(name))
-                .filter(|c| {
-                    args.category.as_ref().is_none_or(|cat| {
-                        books
-                            .masters
-                            .cost_categories
-                            .get(&c.category)
-                            .is_some_and(|k| k.name.eq_ignore_ascii_case(cat))
-                    })
-                })
-                .collect();
-            match named.as_slice() {
-                [centre] => ReportKind::CostCentreBreakup(centre.id),
-                [] => match &args.category {
-                    Some(cat) => {
-                        bail!("there is no cost centre named {name} in the category {cat}")
-                    }
-                    None => bail!("there is no cost centre named {name}"),
-                },
-                [_, _, ..] => bail!(
-                    "cost centres named {name} are in {} categories; name one with --category",
-                    named.len()
-                ),
-            }
+            ReportKind::CostCentreBreakup(centre_named(&books, name, args.category.as_deref())?)
         }
         (None, Some(name)) => {
-            let ledger = books
-                .masters
-                .ledgers
-                .values()
-                .find(|l| l.name.eq_ignore_ascii_case(name))
-                .ok_or_else(|| anyhow!("there is no ledger named {name}"))?;
-            ReportKind::CostLedgerBreakup(ledger.id)
+            ReportKind::CostLedgerBreakup(crate::statements::ledger_named(&books, name)?)
         }
         (None, None) => ReportKind::CostCategorySummary,
     };

@@ -243,6 +243,29 @@ fn bills_whose_dollar_amounts_do_not_add_up_to_the_line_are_refused() {
 }
 
 #[test]
+fn bills_whose_dollar_amounts_are_too_large_to_add_up_are_refused() {
+    // Round s110. derived: 5 x 10^28 at 10^-28 is 5.00 and at 2 x 10^-28 is 10.00, so each amount
+    // reads and the bills' base values add up, but the two bills come to 10^29 in the currency,
+    // more than a decimal holds (about 7.9 x 10^28). Adding them stopped the program.
+    let huge = "50000000000000000000000000000";
+    let mut v = export_sale();
+    v.ledger_lines[0].amount = dr(1_000);
+    v.ledger_lines[0].bills = vec![
+        bill(BillRefKind::New, "E1", dr(500)),
+        bill(BillRefKind::New, "E2", dr(500)),
+    ]
+    .into();
+    v.ledger_lines[1].amount = cr(1_000);
+    v.rare.forex = vec![
+        on_line(0, fx(huge, "0.0000000000000000000000000002")),
+        on_bill(0, 0, fx(huge, "0.0000000000000000000000000001")),
+        on_bill(0, 1, fx(huge, "0.0000000000000000000000000001")),
+    ]
+    .into();
+    assert_eq!(invalid_field(&refused(v, &usd_books())), "forex amount");
+}
+
+#[test]
 fn the_faq_bills_that_round_apart_from_their_line_cannot_be_set_off_in_one_voucher() {
     // derived (FAQ): 602.34 x 74.16 = 44,669.53 and 603.34 x 74.16 = 44,743.69 add to 89,413.22,
     // but the line 1,205.68 x 74.16 = 89,413.23. Neither figure can be both.

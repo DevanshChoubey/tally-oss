@@ -87,6 +87,12 @@
 //! voucher without it is `Unsupported`. The rule set passed in must have been selected for that
 //! date, or the call is an error.
 //!
+//! The rate is therefore the one in force on the supply date. Where the rate changed, s.14 fixes
+//! the time of supply "notwithstanding anything contained in section 12 or section 13": from
+//! whether the supply was made before the change, and the dates of the invoice and the payment.
+//! The books hold no date of supply apart from this one, so the user gives the date s.14 fixes;
+//! nothing here can tell that another was meant.
+//!
 //! # Not decided (returns `Unsupported`)
 //!
 //! Vouchers that are not purchases (sales, credit notes, debit notes and every other kind),
@@ -108,7 +114,7 @@ use ledgerly_core::{
 };
 use ledgerly_model::{
     BaseVoucherKind, Company, EntityKind, GstHistory, Masters, RegistrationType, StockItem,
-    TaxLedgerKind, Taxability, Voucher, VoucherMode, VoucherStatus,
+    TaxLedgerKind, Taxability, Voucher, VoucherMode, VoucherStatus, registrations_for,
 };
 
 use crate::GstError;
@@ -323,7 +329,7 @@ fn evaluate(
     let Some(tos) = v.rare.supply_date else {
         return unsupported(
             "time of supply under reverse charge",
-            "set the supply date: under reverse charge it follows s.12(3) and s.13(3) and cannot be taken from the voucher date",
+            "set the supply date: under reverse charge it follows s.12(3) and s.13(3), or s.14 where the rate of tax changed, and cannot be taken from the voucher date",
         );
     };
     if rules.date() != tos {
@@ -336,7 +342,7 @@ fn evaluate(
         ));
     }
     if let Some(company) = company {
-        supported!(recipient_ok(company, tos));
+        supported!(recipient_ok(company, v, tos));
     }
     let supplier = supported!(supplier_of(v, masters)?);
     let taxable: Vec<Base> = supported!(collect_bases(v, masters, tos)?)
@@ -552,26 +558,31 @@ fn check_scope(v: &Voucher, masters: &Masters) -> Result<Outcome<()>, GstError> 
     }
 }
 
-/// The recipient must be a registered regular taxpayer on the time of supply.
-fn recipient_ok(company: &Company, tos: Date) -> Outcome<()> {
+/// The recipient, the registration the purchase belongs to, must be a regular taxpayer on the time
+/// of supply.
+fn recipient_ok(company: &Company, v: &Voucher, tos: Date) -> Outcome<()> {
     if !company.features.gst {
         return Outcome::unsupported(
             "reverse charge for a company without GST",
             "GST is not enabled for this company; enable it in the company features",
         );
     }
-    let regs: Vec<_> = company
-        .registrations
-        .iter()
-        .filter(|r| r.effective_from <= tos)
-        .collect();
-    if regs.is_empty() {
+    let own = match registrations_for(company, v) {
+        Ok(own) => own,
+        Err(e) => {
+            return Outcome::unsupported(
+                "reverse charge with several registrations",
+                e.to_string(),
+            );
+        }
+    };
+    let Some(registration) = own.iter().find(|r| r.effective_from <= tos) else {
         return Outcome::unsupported(
             format!("reverse charge on a supply dated {tos}"),
             "the company has no GST registration in force on the time of supply",
         );
-    }
-    if regs.iter().any(|r| r.composition_on(tos)) {
+    };
+    if registration.composition_on(tos) {
         return Outcome::unsupported(
             "reverse charge for a composition taxpayer",
             "a composition recipient's reverse-charge liability is not computed",
@@ -599,10 +610,10 @@ fn supplier_of(v: &Voucher, masters: &Masters) -> Result<Outcome<Supplier>, GstE
         .ledgers
         .get(&party_id)
         .ok_or_else(|| not_found(format!("party ledger {}", party_id.0)))?;
-    let Some(details) = &party.party else {
+    let Some(details) = party.party_on(masters.supply_day(v)) else {
         return unsupported(
             "reverse charge on a purchase from a ledger without party details",
-            "the supplier's registration is not on the party ledger; add it",
+            crate::stray_outward::supplier_unknown(masters, party),
         );
     };
     let registered = match details.registration {

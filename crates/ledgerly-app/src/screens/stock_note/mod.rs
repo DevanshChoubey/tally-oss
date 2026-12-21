@@ -35,6 +35,7 @@ pub use draft::{
 pub use order_nos::END_OF_LIST;
 
 use crate::screens::create_on_top::{CreateOnTop, OnTop};
+use crate::screens::gstin_choice::GstinChoice;
 use crate::worker::Poll;
 
 use egui::Ui;
@@ -206,7 +207,9 @@ impl StockNoteScreen {
             ));
         };
         Ok(Outcome::Value(
-            Self::for_type(kind, vt.id, vt.name.clone(), fy, today).numbered(vt.numbering.method),
+            Self::for_type(kind, vt.id, vt.name.clone(), fy, today)
+                .numbered(vt.numbering.method)
+                .for_company(&books.company),
         ))
     }
 
@@ -245,6 +248,22 @@ impl StockNoteScreen {
             number: NumberBox::new(NumberingMethod::Automatic),
             order_nos: Vec::new(),
         }
+    }
+
+    /// The same screen asking which of `company`'s GSTINs a delivery note belongs to, when it has
+    /// several: its challan has a serial number of that registration (CGST Rule 55(1)). The other
+    /// kinds carry no GST and are asked nothing.
+    #[must_use]
+    pub fn for_company(mut self, company: &ledgerly_model::Company) -> Self {
+        if self.draft.kind == NoteKind::DeliveryNote {
+            self.draft.registration = GstinChoice::of(company);
+        }
+        self
+    }
+
+    /// The choice of GSTIN on the note.
+    pub fn registration_mut(&mut self) -> &mut GstinChoice {
+        &mut self.draft.registration
     }
 
     /// Opens saved note or order `id` for alteration (round s33; the rules are in the `stock_alter` module): the draft
@@ -289,6 +308,10 @@ impl StockNoteScreen {
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
         };
         let mut screen = Self::for_type(kind, vt.id, vt.name.clone(), fy, stored.date);
+        let mut draft = draft;
+        if kind == NoteKind::DeliveryNote {
+            draft.registration = GstinChoice::recorded(&books.company, stored);
+        }
         screen.draft = draft.clone();
         if kind.fulfils_orders() {
             screen.order_nos = screen.stored_order_nos();
@@ -536,11 +559,13 @@ impl StockNoteScreen {
                 }
             }
             CommandReply::Booked(_) => {
+                let registration = self.draft.registration.unmade();
                 self.draft = NoteDraft::new(
                     self.draft.kind,
                     self.draft.type_id,
                     self.draft.date_text.clone(),
                 );
+                self.draft.registration = registration;
                 self.extras.forget_number();
                 self.number.clear();
                 self.pending = None;
@@ -1111,10 +1136,18 @@ impl StockNoteScreen {
         let Some(worker) = ctx.api.as_ref() else {
             return;
         };
-        let date = parse_entry_date(&self.draft.date_text, self.fy).ok();
+        // With several GSTINs each has its own numbers, so none is shown before one is chosen.
+        let unknown = self.draft.registration.is_missing();
+        if unknown {
+            self.extras.forget_number();
+        }
+        let date = parse_entry_date(&self.draft.date_text, self.fy)
+            .ok()
+            .filter(|_| !unknown);
+        let gstin = self.draft.registration.chosen().cloned();
         if self
             .extras
-            .drive_number(worker, date.map(|d| (self.draft.type_id, d)))
+            .drive_number(worker, date.map(|d| (self.draft.type_id, d, gstin)))
         {
             crate::ui::skeleton::poll_repaint(ui.ctx());
         }

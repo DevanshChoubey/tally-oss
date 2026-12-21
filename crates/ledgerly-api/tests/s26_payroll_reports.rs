@@ -255,6 +255,85 @@ fn the_pay_slip_shows_the_month_and_the_year_to_date() {
 }
 
 #[test]
+fn the_year_to_date_lists_a_pay_head_paid_only_earlier() {
+    // provenance: derived — Meera: Conveyance 1,000 in April only, HRA 20,000 in both months. May's
+    // slip counts 41,000 for the year, so it has to list the 1,000.
+    let (_dir, mut api) = file();
+    for (from, to, id, lines) in [
+        (
+            date!(2026 - 04 - 01),
+            date!(2026 - 04 - 30),
+            9101,
+            vec![(HRA, Some(20_000)), (CONVEYANCE, Some(1_000))],
+        ),
+        (
+            date!(2026 - 05 - 01),
+            date!(2026 - 05 - 31),
+            9102,
+            vec![(HRA, Some(20_000))],
+        ),
+    ] {
+        ok(api
+            .put_salary_details(&salary(SalaryOwner::Group(OFFICE), from, &lines))
+            .unwrap());
+        let draft = value(api.payroll_draft(&PayrollFill {
+            process: Process::Salary,
+            from,
+            to,
+            group: Some(OFFICE),
+            ledger: SALARY_PAYABLE,
+            date: to,
+            id: VoucherId(id),
+            user_values: BTreeMap::new(),
+        }));
+        value(api.execute(Command::PostVoucher(draft.voucher)));
+    }
+    let slip = value(api.pay_slip(MEERA, date!(2026 - 05 - 01), date!(2026 - 05 - 31)));
+    let lines: Vec<(LedgerId, Paise, Paise)> = slip
+        .lines
+        .iter()
+        .map(|l| (l.pay_head, l.amount, l.year_to_date))
+        .collect();
+    assert_eq!(
+        lines,
+        vec![
+            (HRA, rs(20_000), rs(40_000)),
+            (CONVEYANCE, Paise::ZERO, rs(1_000))
+        ]
+    );
+}
+
+#[test]
+fn a_salary_its_contributions_were_worked_from_is_not_cancelled_first() {
+    // provenance: derived — November's PF (9003) and ESI (9004) contributions pay the employees of
+    // its salary (9002). October's salary has none and no income tax follows it: it is cancelled.
+    let (_dir, mut api) = factory_books();
+    match api.execute(Command::CancelVoucher(VoucherId(9002))) {
+        Ok(Outcome::Unsupported(u)) => {
+            assert!(u.reason.contains("PF Contribution"), "{}", u.reason);
+            assert!(u.reason.contains("ESI Contribution"), "{}", u.reason);
+        }
+        other => panic!("{other:?}"),
+    }
+    refused(api.execute(Command::DeleteVoucher(VoucherId(9002))));
+    for id in [9001, 9003, 9004, 9002] {
+        value(api.execute(Command::CancelVoucher(VoucherId(id))));
+    }
+}
+
+#[test]
+fn a_pay_head_posted_keeps_its_type() {
+    // provenance: derived — HRA as a deduction would turn the posted earnings into deductions in
+    // every report. Its rounding changes nothing posted, and is saved.
+    let (_dir, mut api) = factory_books();
+    let deduction = head(HRA, PayHeadType::Deductions, Calculation::FlatRate);
+    refused(api.put_pay_head(&deduction));
+    let mut hra = head(HRA, PayHeadType::Earnings, Calculation::FlatRate);
+    hra.rounding.method = RoundingMethod::Upward;
+    ok(api.put_pay_head(&hra).unwrap());
+}
+
+#[test]
 fn the_pay_sheet_lists_each_employee_by_pay_head() {
     // provenance: derived — Arjun, November: Basic 12,000 × 27 / 30 = 10,800; HRA 4,000;
     // earnings 14,800; PF 12% of 10,800 = 1,296; ESI 0.75% of 14,800 = 111.00; PT 200;
@@ -515,6 +594,94 @@ fn form_16_is_the_years_computation_once_march_is_posted() {
     assert_eq!(f.computation.annual, rs(1_66_400));
     assert_eq!(f.deducted, rs(1_66_400));
     assert_eq!(f.computation.monthly, Decimal::ZERO);
+}
+
+/// The office's salary for every month of [`YEAR`] but those of `skip`, `june` dated apart.
+fn office_year(skip: &[u8], june: Date) -> (tempfile::TempDir, Api) {
+    let (dir, mut api) = file();
+    // A flat 20,000 and no income tax head, which would refuse a skipped month by itself.
+    ok(api
+        .put_salary_details(&salary(
+            SalaryOwner::Group(OFFICE),
+            date!(2026 - 04 - 01),
+            &[(HRA, Some(20_000))],
+        ))
+        .unwrap());
+    for (i, (y, m)) in YEAR.iter().enumerate() {
+        if skip.contains(m) {
+            continue;
+        }
+        let month = time::Month::try_from(*m).unwrap();
+        let from = Date::from_calendar_date(*y, month, 1).unwrap();
+        let to = Date::from_calendar_date(*y, month, month.length(*y)).unwrap();
+        let draft = value(api.payroll_draft(&PayrollFill {
+            process: Process::Salary,
+            from,
+            to,
+            group: Some(OFFICE),
+            ledger: SALARY_PAYABLE,
+            date: if *m == 6 { june } else { to },
+            id: VoucherId(9300 + i as u64),
+            user_values: BTreeMap::new(),
+        }));
+        value(api.execute(Command::PostVoucher(draft.voucher)));
+    }
+    (dir, api)
+}
+
+#[test]
+fn form_16_places_a_salary_in_the_quarter_of_its_voucher_date() {
+    // provenance: derived — June's 20,000 paid on 2 July is deducted in quarter 2, as Form 24Q and
+    // the statement file have it: 40,000, 80,000, 60,000, 60,000.
+    let (_dir, api) = office_year(&[], date!(2026 - 07 - 02));
+    let paid: Vec<Paise> = value(api.form_16(MEERA))
+        .quarters
+        .iter()
+        .map(|q| q.1)
+        .collect();
+    assert_eq!(paid, vec![rs(40_000), rs(80_000), rs(60_000), rs(60_000)]);
+}
+
+#[test]
+fn form_16_is_refused_with_a_month_between_not_posted() {
+    // provenance: derived — with May and June unposted the year would be 2,00,000 for 2,40,000.
+    let (_dir, api) = office_year(&[5, 6], date!(2026 - 06 - 30));
+    match api.form_16(MEERA) {
+        Ok(Outcome::Unsupported(u)) => assert!(u.reason.contains("May 2026"), "{}", u.reason),
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn form_24q_lists_a_march_salary_paid_in_april() {
+    // provenance: derived — Form 138 DD field 19: the date of payment or credit falls within the
+    // quarter. The salary for March 2026 dated 5 April 2026 is a row of quarter 1 of 2026-27, as
+    // the statement file has it.
+    let (_dir, mut api) = file();
+    let mut meera = employee(MEERA, "Meera Shah", OFFICE);
+    meera.joined = date!(2026 - 03 - 01);
+    ok(api.put_employee(&meera).unwrap());
+    ok(api
+        .put_salary_details(&salary(
+            SalaryOwner::Group(OFFICE),
+            date!(2026 - 03 - 01),
+            &[(HRA, Some(20_000))],
+        ))
+        .unwrap());
+    let draft = value(api.payroll_draft(&PayrollFill {
+        process: Process::Salary,
+        from: date!(2026 - 03 - 01),
+        to: date!(2026 - 03 - 31),
+        group: Some(OFFICE),
+        ledger: SALARY_PAYABLE,
+        date: date!(2026 - 04 - 05),
+        id: VoucherId(9101),
+        user_values: BTreeMap::new(),
+    }));
+    value(api.execute(Command::PostVoucher(draft.voucher)));
+    let rows = value(api.form_24q(1));
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].amount_paid, rs(20_000));
 }
 
 #[test]

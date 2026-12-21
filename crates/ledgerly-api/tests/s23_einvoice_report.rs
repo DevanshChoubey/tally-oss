@@ -70,6 +70,7 @@ fn each_invoice_is_listed_under_its_section() {
             price_level: None,
             uin: None,
             ecommerce_operator: None,
+            registration_changes: Vec::new(),
         }),
         ..plain(LedgerId(14), "Walk In", ReservedGroup::SundryDebtors)
     };

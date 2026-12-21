@@ -661,3 +661,83 @@ fn the_outstandings_in_dollars_show_an_open_bill_with_its_dollar_amount() {
     // derived: 7,000.00 + 7,500.00 = 14,500.00 Cr.
     assert_eq!(r.totals[4], Cell::Amount(cr(1_450_000)));
 }
+
+#[test]
+fn an_optional_receipt_on_account_does_not_stop_the_outstandings_in_dollars() {
+    // derived: an amount on account has no currency to show, so it stops the report; an optional
+    // voucher is not in the books, so the report is the one without it.
+    let show = |books: &Books| {
+        ledger_report(
+            books,
+            ForexReport::Outstanding { receivable: true },
+            date!(2021 - 05 - 31),
+        )
+    };
+    let without = show(&export_books());
+    let mut receipt = voucher(
+        90,
+        T_RECEIPT,
+        date!(2021 - 05 - 20),
+        vec![
+            line(BANK, dr(100_000), Vec::new()),
+            line(
+                DEBTOR,
+                cr(100_000),
+                vec![bill(BillRefKind::OnAccount, "", cr(100_000))],
+            ),
+        ],
+    );
+    receipt.status = ledgerly_model::VoucherStatus::Optional;
+    let mut books = export_books();
+    books.vouchers.insert(receipt.id, receipt);
+    assert_eq!(show(&books).rows, without.rows);
+}
+
+#[test]
+fn a_party_with_every_dollar_bill_settled_is_not_in_the_outstandings() {
+    // derived: $100 at 80 = 8,000.00 sold and received at the same rate leaves nothing in either
+    // currency, so the party has nothing outstanding on 31 May; on 5 May it owes the 8,000.00.
+    let fx_line = |line_no: u32| {
+        vec![
+            on_line(line_no, fx("100", "80")),
+            on_bill(line_no, 0, fx("100", "80")),
+        ]
+    };
+    let mut sale = voucher(
+        1,
+        T_SALES,
+        date!(2021 - 05 - 01),
+        vec![
+            line(
+                DEBTOR,
+                dr(800_000),
+                vec![bill(BillRefKind::New, "E9", dr(800_000))],
+            ),
+            line(SALES, cr(800_000), Vec::new()),
+        ],
+    );
+    sale.party = Some(DEBTOR);
+    sale.rare.forex = fx_line(0).into();
+    let mut receipt = voucher(
+        2,
+        T_RECEIPT,
+        date!(2021 - 05 - 20),
+        vec![
+            line(BANK, dr(800_000), Vec::new()),
+            line(
+                DEBTOR,
+                cr(800_000),
+                vec![bill(BillRefKind::Against, "E9", cr(800_000))],
+            ),
+        ],
+    );
+    receipt.rare.forex = fx_line(1).into();
+    let books = with_voucher(with_voucher(books_with_usd(Vec::new()), sale), receipt);
+    let on = |day| ledger_report(&books, ForexReport::Outstanding { receivable: true }, day);
+    assert_eq!(
+        on(date!(2021 - 05 - 05)).totals[4],
+        Cell::Amount(dr(800_000))
+    );
+    let after = on(date!(2021 - 05 - 31));
+    assert!(after.rows.is_empty(), "{:?}", after.rows);
+}
