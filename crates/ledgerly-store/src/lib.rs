@@ -110,3 +110,37 @@ pub enum StoreError {
     #[error("the backup cannot be restored: {0}")]
     BackupChain(String),
 }
+
+impl StoreError {
+    /// Whether SQLite gave up because another connection holds the file, past the busy timeout.
+    /// The file itself may be sound.
+    #[must_use]
+    pub fn is_in_use(&self) -> bool {
+        matches!(
+            self.sqlite_code(),
+            Some(rusqlite::ErrorCode::DatabaseBusy | rusqlite::ErrorCode::DatabaseLocked)
+        )
+    }
+
+    /// Whether SQLite could not open or read the file at all (no such path, no permission, a
+    /// failing disk or network folder). This says nothing of what the file holds.
+    #[must_use]
+    pub fn is_unreachable(&self) -> bool {
+        matches!(
+            self.sqlite_code(),
+            Some(
+                rusqlite::ErrorCode::CannotOpen
+                    | rusqlite::ErrorCode::SystemIoFailure
+                    | rusqlite::ErrorCode::PermissionDenied
+            )
+        )
+    }
+
+    fn sqlite_code(&self) -> Option<rusqlite::ErrorCode> {
+        if let StoreError::Sqlite(error) = self {
+            error.sqlite_error_code()
+        } else {
+            None
+        }
+    }
+}

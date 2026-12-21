@@ -4605,6 +4605,7 @@ name = "हिन्दी"
 "s109.lit.p04" = "आरंभ तिथि समाप्ति तिथि के बाद की है।"  # unsourced
 "s109.group.fault.missing" = "इसकी कंपनी फ़ाइल नहीं मिल रही"  # unsourced
 "s109.group.fault.unreadable" = "इसकी कंपनी फ़ाइल पढ़ी नहीं जा सकती"  # unsourced
+"s109.group.fault.in_use" = "इसकी कंपनी फ़ाइल कोई दूसरा प्रोग्राम इस्तेमाल कर रहा है; उसे वहाँ बंद करके फिर कोशिश करें"  # unsourced
 "s109.group.fault.protected" = "यह पासवर्ड से सुरक्षित है, और समूह कंपनी इसे खोल नहीं सकती"  # unsourced
 "s109.group.fault.newer" = "यह Ledgerly के नए संस्करण से बनी है, इसलिए Ledgerly को अपडेट करें"  # unsourced
 "s109.group.fault.damaged" = "इसकी कंपनी फ़ाइल खराब है या कंपनी फ़ाइल नहीं है"  # unsourced
