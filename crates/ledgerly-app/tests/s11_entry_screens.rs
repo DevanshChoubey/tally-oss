@@ -377,6 +377,38 @@ fn a_typed_bill_date_is_read_and_a_wrong_one_is_refused() {
 }
 
 #[test]
+fn a_bill_date_with_no_year_is_not_after_the_invoice() {
+    // derived (round s110): a purchase of 5 April 2026 is on a bill the supplier has already
+    // written, so "28-3" is 28 March 2026, not the March that ends the financial year 2026-27.
+    // "3-4" is two days before; "6-4", one day after the purchase, is the 6 April before it. A
+    // year that is typed is kept, and so is a day whose year before does not have it: 29 February
+    // 2028 has no 29 February 2027.
+    let fy = FinancialYear::april(2026).unwrap();
+    let mut draft = InvoiceDraft::new(
+        VoucherTypeId(1),
+        InvoiceKind::Purchase,
+        false,
+        "5-4-2026".to_owned(),
+    );
+    for (typed, read) in [
+        ("28-3", date!(2026 - 03 - 28)),
+        ("3-4", date!(2026 - 04 - 03)),
+        ("6/4", date!(2025 - 04 - 06)),
+        ("28-3-2027", date!(2027 - 03 - 28)),
+    ] {
+        typed.clone_into(&mut draft.reference_date_text);
+        assert_eq!(draft.reference_date(fy).unwrap(), Some(read), "{typed}");
+    }
+    "5-4-2027".clone_into(&mut draft.date_text);
+    "29-2".clone_into(&mut draft.reference_date_text);
+    let fy = FinancialYear::april(2027).unwrap();
+    assert_eq!(
+        draft.reference_date(fy).unwrap(),
+        Some(date!(2028 - 02 - 29))
+    );
+}
+
+#[test]
 fn a_purchase_note_names_the_supplier_state_not_ours() {
     // derived: IGST Act 2017 s.7 and s.8: a supply is inter-State when the supplier's location and
     // the place of supply are in different States. On a purchase the supplier is the party.

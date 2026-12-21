@@ -1382,8 +1382,11 @@ impl ItemInvoiceScreen {
         let date_shown = date_value
             .filter(|_| cx.focus != Field::Date)
             .map(crate::ui::format::date);
-        let ref_date_shown = parse_entry_date(&self.draft.reference_date_text, fy)
+        let ref_date_shown = self
+            .draft
+            .reference_date(fy)
             .ok()
+            .flatten()
             .filter(|_| cx.focus != Field::ReferenceDate)
             .map(crate::ui::format::date);
         let place_shown = super::parse_place(&self.draft.place_text)

@@ -686,7 +686,10 @@ impl InvoiceDraft {
             .map_err(|e| InvoiceError::SupplyDate(e.to_string()))
     }
 
-    /// The typed reference date: `None` when nothing is typed.
+    /// The typed reference date: `None` when nothing is typed. A day and month with no year is the
+    /// latest such day that is not after the invoice's own: the supplier's bill, the order or the
+    /// invoice a note corrects was there first. "28-3" on an invoice of 5 April is last week, not
+    /// the end of the financial year (round s110); its rate of tax follows it.
     ///
     /// # Errors
     /// [`InvoiceError::Date`] when the text is not a date.
@@ -694,7 +697,17 @@ impl InvoiceDraft {
         if self.reference_date_text.trim().is_empty() {
             return Ok(None);
         }
-        Ok(Some(parse_entry_date(&self.reference_date_text, fy)?))
+        let typed = parse_entry_date(&self.reference_date_text, fy)?;
+        let no_year = self.reference_date_text.trim().split(['-', '/']).count() == 2;
+        let entered = parse_entry_date(&self.date_text, fy).ok();
+        if !no_year || entered.is_none_or(|day| typed <= day) {
+            return Ok(Some(typed));
+        }
+        let earlier = typed
+            .year()
+            .checked_sub(1)
+            .and_then(|year| Date::from_calendar_date(year, typed.month(), typed.day()).ok());
+        Ok(Some(earlier.unwrap_or(typed)))
     }
 
     /// The voucher to hand to the tax engine: the header and the inventory lines (item invoice)
