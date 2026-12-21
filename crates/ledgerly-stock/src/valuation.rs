@@ -53,7 +53,7 @@ pub enum StockError {
         reason: String,
     },
     /// Standard cost valuation with no standard cost on or before the date.
-    #[error("no standard cost for item {item:?} on {date}; enter one")]
+    #[error("no standard cost is dated on or before {date}; enter one on the stock item")]
     NoStandardCost {
         /// Item.
         item: StockItemId,

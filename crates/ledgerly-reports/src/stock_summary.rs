@@ -19,7 +19,7 @@
 //! * **Closing and opening values** are never computed here. The closing value is the supplied
 //!   valuation dated `period.to()`; the opening value is the one dated the day before
 //!   `period.from()` (as in the profit and loss report). With no earlier movement and no supplied
-//!   valuation, the opening value of an average cost or FIFO item is its opening stock (quantity
+//!   valuation, the opening value of an item not at standard cost is its opening stock (quantity
 //!   x rate, each entry rounded half away from zero to the paisa, as the average cost method
 //!   does) and a zero opening quantity is worth zero. Anything else is `Unsupported`.
 //! * **Inwards value** is the sum of the voucher values of the receiving movements (a transaction

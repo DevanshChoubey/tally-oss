@@ -72,11 +72,13 @@
 //! # Refused
 //!
 //! Refused with [`StockError::Invalid`] (no provenance for a number, so no number): moves dated
-//! before `period.from()`, a negative closing quantity, a move that is both in and out, negative
+//! before `period.from()`, a move that is both in and out, negative
 //! quantities or values, and an item's moves not sorted by `(date, voucher)`.
 //!
-//! A running quantity below zero at any point, with a non-negative closing quantity, yields
-//! [`ValuationStatus::Provisional`] with the first date it went negative.
+//! A running quantity below zero at any point yields [`ValuationStatus::Provisional`] with the first
+//! date it went negative. A closing quantity below zero is worth the pool rate times that quantity,
+//! a negative value, or is refused by name when nothing ever gave a rate ([`crate::other_methods`],
+//! "Stock below zero", has the sources).
 //!
 //! # Pool adjustments (round s25)
 //!
@@ -94,7 +96,7 @@ use ledgerly_core::{
 };
 use ledgerly_model::{StockItem, StockMove};
 
-use crate::other_methods::{returned_goods_rate, standard_rate};
+use crate::other_methods::{no_rate, standard_rate};
 use crate::{ProvisionalReason, StockError, StockValuation, ValuationStatus};
 
 /// The pool of one financial year and the running totals of one item.
@@ -442,19 +444,13 @@ pub fn average_cost_adjusted(
 ) -> Result<StockValuation, StockError> {
     let pool = build_pool(item, moves, adjustments, period)?;
     let closing_qty = pool.closing_qty()?;
-    if closing_qty.is_sign_negative() && !closing_qty.is_zero() {
-        return Err(invalid(
-            "qty",
-            "closing quantity is negative; its valuation has no verified rule yet",
-        ));
-    }
     let (value, rate) = if pool.pool_qty()?.is_zero() && closing_qty.is_zero() {
         (Paise::new(0), None)
     } else if let Some((value, rate)) = pool.worth(closing_qty)? {
         (value, Some(rate))
     } else {
-        // Only goods customers returned: nothing bought gives them a cost.
-        let rate = returned_goods_rate(item, period.to())?;
+        // Nothing bought gives a cost: goods customers returned, or sold before any came in.
+        let rate = no_rate(item, closing_qty, period.to())?;
         let rupees = checked(rate.checked_mul(closing_qty), "closing value")?;
         (
             round_rupees_to_paise(rupees, RoundingRule::HalfUpToPaise)?,
