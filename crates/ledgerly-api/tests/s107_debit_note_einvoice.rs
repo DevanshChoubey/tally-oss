@@ -353,11 +353,31 @@ fn the_preceding_invoice_comes_from_the_reference_and_its_date() {
     );
 }
 
-// derived: the Widget is taxed at 18 per cent on 5 October 2026 and, by its GST history, at 5 per
-// cent from 1 November 2026. The note of 10 November computes 1,000.00 x 5 / 100 = 50.00, which is
-// not a rate of its invoice, so GSTR-1 leaves it out and no DBN is written.
+// derived: the invoice has the Widget at 18 per cent. The Repair service is taxed at 5 per cent and
+// is not on it, so a note on the service computes 1,000.00 x 5 / 100 = 50.00, which is not a rate of
+// its invoice: GSTR-1 leaves it out and no DBN is written.
 #[test]
 fn a_note_at_a_rate_its_invoice_did_not_have_is_refused() {
+    let (_dir, mut api) = filed(KA_BUYER, 29);
+    let mut service = repair();
+    for entry in &mut service.gst_history {
+        entry.rate_percent = Some(Rate(Decimal::from(5)));
+    }
+    ok(api.execute(Command::AlterStockItem(service)));
+    let note = post(&mut api, "DN/0001", rise_note(KA_BUYER, 29, 100_000));
+    let reason = why(api.einvoice_json(note.id));
+    assert!(
+        reason.contains("debit note DN/0001: it is taxed at 5% but its invoice was not"),
+        "{reason}"
+    );
+}
+
+// Round s110. derived: the Widget is taxed at 18 per cent on 5 October 2026, the invoice's day,
+// and at 5 per cent from 1 November. The note of 10 November raises "the tax charged in that tax
+// invoice" (CGST Act s.34(3)), so it is taxed at the invoice's rate: 1,000.00 x 18 / 100 = 180.00,
+// not 50.00, and a DBN is written.
+#[test]
+fn a_note_after_a_change_of_rate_has_the_rate_of_its_invoice() {
     let (_dir, mut api) = filed(KA_BUYER, 29);
     let mut widget = s23_fixture::widget();
     widget.gst_history.push(ledgerly_model::GstHistory {
@@ -366,16 +386,20 @@ fn a_note_at_a_rate_its_invoice_did_not_have_is_refused() {
         rate_percent: Some(Rate(Decimal::from(5))),
     });
     ok(api.execute(Command::AlterStockItem(widget)));
-    let note = post(
-        &mut api,
-        "DN/0001",
-        note_with(KA_BUYER, 29, rise_lines(s23_fixture::ITEM, 100_000)),
-    );
-    let reason = why(api.einvoice_json(note.id));
-    assert!(
-        reason.contains("debit note DN/0001: it is taxed at 5% but its invoice was not"),
-        "{reason}"
-    );
+    let draft = note_with(KA_BUYER, 29, rise_lines(s23_fixture::ITEM, 100_000));
+    let built = ok(api.invoice_gst(&draft));
+    assert_eq!(built.breakup.totals.cgst, Paise::new(9_000));
+    assert_eq!(built.breakup.totals.sgst, Paise::new(9_000));
+    let note = post(&mut api, "DN/0001", draft.clone());
+    let _ = ok(api.einvoice_json(note.id));
+
+    // With the invoice's number alone the two rates cannot both be right: its date is asked for.
+    let undated = Voucher {
+        reference_date: None,
+        ..draft
+    };
+    let reason = why(api.invoice_gst(&undated));
+    assert!(reason.contains("2026-10-05"), "{reason}");
 }
 
 // derived: the invoice is inter-State (place of supply 27, IGST) and the note is entered at 29

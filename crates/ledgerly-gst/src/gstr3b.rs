@@ -1268,9 +1268,9 @@ struct Priced {
 }
 
 fn price(scope: &Scope<'_>, v: &Voucher) -> Result<Outcome<Priced>, GstError> {
-    let tos = supported!(time_of_supply(v));
-    let rules = supported!(scope.pack.for_time_of_supply(tos));
+    let _ = supported!(time_of_supply(v));
     let masters = &scope.books.masters;
+    let rules = supported!(scope.pack.for_time_of_supply(masters.rate_day(v)));
     let breakup = supported!(compute_voucher_tax(
         v,
         masters,
@@ -2045,8 +2045,9 @@ fn eligibility_from_purchase(
             "has a line with no purchase ledger, so the purchase line it corrects cannot be found; enter it as an invoice with a ledger on every line",
         );
     };
-    let tos = supported!(time_of_supply(original));
-    let rules = supported!(scope.pack.for_time_of_supply(tos));
+    let _ = supported!(time_of_supply(original));
+    let on = scope.books.masters.rate_day(original);
+    let rules = supported!(scope.pack.for_time_of_supply(on));
     let mut found: Option<ItcEligibility> = None;
     for (index, line) in original.ledger_lines.iter().enumerate() {
         if line.ledger != ledger {

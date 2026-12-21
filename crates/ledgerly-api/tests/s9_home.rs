@@ -477,3 +477,47 @@ fn a_party_without_bill_tracking_makes_the_late_counts_unsupported() {
         figures.receivables_overdue
     );
 }
+
+#[test]
+fn postings_not_in_the_books_by_the_day_do_not_hold_the_late_counts_back() {
+    // derived. The customer does not track bills. An optional sale of 4,000 is not in the books,
+    // and one of 1 December is after the day asked, 20 November: nothing is owed, so no bill is
+    // late. A sale in the books by the day cannot be aged, and the party is named.
+    let mut api = create("s9_home_untracked_outside.ledgerly");
+    masters(&mut api, SignedAmount::dr(rs(2_500)), false);
+    let sale = |id, on, status| {
+        journal(
+            id,
+            on,
+            status,
+            vec![
+                line(CUSTOMER, SignedAmount::dr(rs(4_000)), Vec::new()),
+                line(SALES, SignedAmount::cr(rs(4_000)), Vec::new()),
+            ],
+        )
+    };
+    let day = date!(2026 - 09 - 01);
+    for voucher in [
+        sale(1, day, VoucherStatus::Optional),
+        sale(2, date!(2026 - 12 - 01), VoucherStatus::Regular),
+    ] {
+        committed(api.execute(Command::PostVoucher(voucher)));
+    }
+    let none = LateBills {
+        count: 0,
+        open: Paise::ZERO,
+    };
+    let figures = api.home_figures(AS_OF).unwrap();
+    assert_eq!(figures.receivables_overdue, Outcome::Value(none));
+
+    committed(api.execute(Command::PostVoucher(sale(3, day, VoucherStatus::Regular))));
+    let Outcome::Unsupported(u) = api.home_figures(AS_OF).unwrap().receivables_overdue else {
+        panic!("a sale without a bill was counted");
+    };
+    let books = match api.books().unwrap() {
+        Outcome::Value(books) => books,
+        Outcome::Unsupported(u) => panic!("{u:?}"),
+    };
+    let name = &books.masters.ledgers.get(&CUSTOMER).unwrap().name;
+    assert!(u.reason.contains(name.as_str()), "{u:?}");
+}

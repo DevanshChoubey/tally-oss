@@ -13,9 +13,11 @@ use ledgerly_api::{
     ExportFormat, ReportKind, default_report_params,
 };
 use ledgerly_core::{
-    Decimal, Outcome, Paise, Period, RoundingRule, SignedAmount, round_rupees_to_paise,
+    CostCentreId, Decimal, Outcome, Paise, Period, RoundingRule, SignedAmount,
+    round_rupees_to_paise,
 };
 
+use crate::cost_centres::centre_named;
 use crate::{EXIT_COULD_NOT_RUN, open_company, open_company_for_changes, parse_date};
 
 /// What to do with budgets.
@@ -102,6 +104,10 @@ pub(crate) struct SetArgs {
     /// The cost centre budgeted, by name.
     #[arg(long, conflicts_with_all = ["group", "ledger"])]
     cost_centre: Option<String>,
+    /// The cost category of `--cost-centre`, by name. Needed when centres of that name are in more
+    /// than one category (a centre's name is unique only within its category).
+    #[arg(long, requires = "cost_centre")]
+    category: Option<String>,
     /// The Type of Budget of a group or ledger.
     #[arg(long = "type")]
     basis: Option<BasisArg>,
@@ -180,6 +186,21 @@ fn finish(out: Outcome<()>) -> ExitCode {
     }
 }
 
+/// A cost centre's name, with its category when another category has a centre of that name.
+fn centre_text(books: &Books, id: CostCentreId) -> String {
+    let centres = &books.masters.cost_centres;
+    let Some(centre) = centres.get(&id) else {
+        return format!("cost centre {}", id.0);
+    };
+    let shared = centres
+        .values()
+        .any(|c| c.id != id && c.name.eq_ignore_ascii_case(&centre.name));
+    match books.masters.cost_categories.get(&centre.category) {
+        Some(category) if shared => format!("{} ({})", centre.name, category.name),
+        Some(_) | None => centre.name.clone(),
+    }
+}
+
 /// The line `budget set` asks for.
 fn line_of(books: &Books, a: &SetArgs) -> anyhow::Result<BudgetLine> {
     let amount = parse_rupees(&a.amount)?;
@@ -218,13 +239,7 @@ fn line_of(books: &Books, a: &SetArgs) -> anyhow::Result<BudgetLine> {
             basis: basis()?,
         }
     } else if let Some(name) = &a.cost_centre {
-        let centre = books
-            .masters
-            .cost_centres
-            .values()
-            .find(|c| c.name.eq_ignore_ascii_case(name))
-            .map(|c| c.id)
-            .ok_or_else(|| named("cost centre", name))?;
+        let centre = centre_named(books, name, a.category.as_deref())?;
         let figure = match a.figure {
             Some(FigureArg::Expenses) => CentreFigure::Expenses,
             Some(FigureArg::Income) => CentreFigure::Income,
@@ -267,15 +282,9 @@ fn print_budget(books: &Books, b: &Budget) {
                     .map_or_else(|| format!("ledger {}", ledger.0), |l| l.name.clone()),
                 basis.label(),
             ),
-            BudgetTarget::CostCentre { centre, figure } => (
-                "cost centre",
-                books
-                    .masters
-                    .cost_centres
-                    .get(&centre)
-                    .map_or_else(|| format!("cost centre {}", centre.0), |c| c.name.clone()),
-                figure.label(),
-            ),
+            BudgetTarget::CostCentre { centre, figure } => {
+                ("cost centre", centre_text(books, centre), figure.label())
+            }
         };
         println!(
             "\t{what}\t{master}\t{how}\t{}\t{:?}",

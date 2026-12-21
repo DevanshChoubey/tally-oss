@@ -18,14 +18,15 @@ use std::collections::BTreeMap;
 
 use ledgerly_api::payroll::rules::Process;
 use ledgerly_api::payroll::rules::masters::{
-    AttendanceTypeId, CalcPeriod, Calculation, EmployeeGroupId, EmployeeId, PayHeadType,
-    PerDayBasis, SalaryOwner, StatutoryType,
+    AttendanceKind, AttendanceTypeId, CalcPeriod, Calculation, EmployeeGroupId, EmployeeId,
+    PayHeadType, PerDayBasis, SalaryOwner, StatutoryType,
 };
 use ledgerly_api::payroll::vouchers::{
     AttendanceEntry, AttendanceVoucher, PayrollDraft, PayrollFill,
 };
 use ledgerly_api::{Api, Command};
-use ledgerly_core::{Date, Decimal, LedgerId, Outcome, Paise, VoucherId};
+use ledgerly_core::{Date, Decimal, LedgerId, Outcome, Paise, SignedAmount, VoucherId};
+use ledgerly_model::ReservedGroup;
 use s26_payroll_fixture::*;
 use time::macros::date;
 
@@ -331,4 +332,130 @@ fn a_typed_value_that_would_not_be_used_is_refused() {
             .unwrap(),
     );
     assert_eq!(amount(&d, CANTEEN), Some(rs(100)));
+}
+
+const ADVANCE: LedgerId = LedgerId(160);
+
+/// Ravi with a salary advance to recover, 5,000 owed on it when the books begin, under `group`.
+fn with_advance(group: ReservedGroup) -> (tempfile::TempDir, Api) {
+    let (dir, mut api) = factory();
+    let mut ledger = match api.books().unwrap() {
+        Outcome::Value(b) => b.masters.ledgers.get(&CANTEEN).unwrap().clone(),
+        Outcome::Unsupported(u) => panic!("{u:?}"),
+    };
+    ledger.id = ADVANCE;
+    "Salary Advance".clone_into(&mut ledger.name);
+    ledger.group = Some(group_id(group));
+    ledger.opening = SignedAmount::dr(rs(5_000));
+    match api.execute(Command::CreateLedger(ledger)).unwrap() {
+        Outcome::Value(_) => {}
+        Outcome::Unsupported(u) => panic!("{u:?}"),
+    }
+    ok(api
+        .put_pay_head(&head(
+            ADVANCE,
+            PayHeadType::LoansAndAdvances,
+            Calculation::UserDefined,
+        ))
+        .unwrap());
+    ok(api
+        .put_salary_details(&salary(
+            SalaryOwner::Group(FACTORY),
+            date!(2026 - 04 - 01),
+            &[(BASIC, Some(30_000)), (HRA, Some(12_000)), (ADVANCE, None)],
+        ))
+        .unwrap());
+    enter(&mut api, &[(PRESENT, 30)]);
+    (dir, api)
+}
+
+#[test]
+fn no_more_of_an_advance_is_recovered_than_is_owed() {
+    // 5,000 owed: 5,001 is refused; 3,000 is recovered in November, net 42,000 − 3,000 = 39,000,
+    // and leaves 2,000, so an October salary worked after it recovers no more than 2,000.
+    let (_dir, mut api) = with_advance(ReservedGroup::LoansAndAdvancesAsset);
+    let recover = |api: &Api, amount| {
+        api.payroll_draft(&fill(NOV.1, &[(RAVI, ADVANCE, amount)]))
+            .unwrap()
+    };
+    let why = reason(recover(&api, 5_001));
+    assert!(why.contains("Salary Advance"), "{why}");
+    assert!(why.contains("5000"), "{why}");
+    let d = worked(recover(&api, 5_000));
+    assert_eq!(amount(&d, ADVANCE), Some(rs(5_000)));
+    let d = worked(recover(&api, 3_000));
+    assert_eq!(d.record.workings.first().unwrap().net, rs(39_000));
+    match api.execute(Command::PostVoucher(d.voucher)).unwrap() {
+        Outcome::Value(_) => {}
+        Outcome::Unsupported(u) => panic!("{u:?}"),
+    }
+    ok(api
+        .put_attendance_voucher(&AttendanceVoucher {
+            number: 2,
+            date: date!(2026 - 10 - 31),
+            narration: String::new(),
+            entries: vec![AttendanceEntry {
+                employee: RAVI,
+                attendance_type: PRESENT,
+                value: Decimal::from(31),
+            }],
+        })
+        .unwrap());
+    let october = |amount| {
+        let mut f = fill(date!(2026 - 10 - 31), &[(RAVI, ADVANCE, amount)]);
+        (f.from, f.to) = (date!(2026 - 10 - 01), date!(2026 - 10 - 31));
+        f.id = VoucherId(9002);
+        f
+    };
+    let why = reason(api.payroll_draft(&october(2_001)).unwrap());
+    assert!(why.contains("2000"), "{why}");
+    worked(api.payroll_draft(&october(2_000)).unwrap());
+}
+
+#[test]
+fn a_recovery_owed_to_a_lender_outside_is_not_set_against_a_balance() {
+    // Under liabilities the ledger holds what the company has to pay on, not what is owed to it.
+    let (_dir, api) = with_advance(ReservedGroup::CurrentLiabilities);
+    worked(
+        api.payroll_draft(&fill(NOV.1, &[(RAVI, ADVANCE, 9_000)]))
+            .unwrap(),
+    );
+}
+
+#[test]
+fn salary_details_do_not_take_a_pay_head_no_voucher_would_hold() {
+    let (_dir, mut api) = factory();
+    for kind in [
+        PayHeadType::Gratuity,
+        PayHeadType::EmployerOtherCharges,
+        PayHeadType::EmployerStatutoryContributions,
+    ] {
+        ok(api
+            .put_pay_head(&head(CONVEYANCE, kind, Calculation::FlatRate))
+            .unwrap());
+        let out = api
+            .put_salary_details(&salary(
+                SalaryOwner::Group(FACTORY),
+                date!(2026 - 04 - 01),
+                &[(HRA, Some(12_000)), (CONVEYANCE, Some(500))],
+            ))
+            .unwrap();
+        match out {
+            Outcome::Unsupported(u) => assert!(u.reason.contains("Conveyance"), "{}", u.reason),
+            Outcome::Value(()) => panic!("{kind:?} was taken"),
+        }
+    }
+}
+
+#[test]
+fn an_attendance_type_in_use_keeps_what_it_counts() {
+    // Present as days without pay would turn the 30 days entered from paid to unpaid.
+    let (_dir, mut api) = factory();
+    enter(&mut api, &[(PRESENT, 30)]);
+    let mut ty = api.payroll_masters().unwrap().attendance_types[&PRESENT].clone();
+    ty.kind = AttendanceKind::LeaveWithoutPay;
+    assert!(api.put_attendance_type(&ty).unwrap().is_unsupported());
+    ty.kind = AttendanceKind::AttendanceWithPay;
+    "Days present".clone_into(&mut ty.name);
+    ok(api.put_attendance_type(&ty).unwrap());
 }

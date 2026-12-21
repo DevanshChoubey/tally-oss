@@ -475,16 +475,27 @@ fn comparative_filter_and_exceptions_are_unsupported() {
 }
 
 #[test]
-fn profit_and_loss_ledger_is_unsupported() {
+fn the_profit_and_loss_ledgers_vouchers_are_listed_as_any_ledgers() {
+    // provenance: derived — "You can use this account to pass adjustment entries through journal
+    // vouchers. For example, transfer of profit or loss account to Capital"
+    // (help.tallysolutions.com/ledgers-and-groups-in-tallyprime/, read 2026-12-21). Opening Cr 900
+    // and a transfer of 400 out of it on 10 April: Cr 500. Until then this test expected the
+    // ledger refused, because the profit brought forward was not worked out; in the first year
+    // there is none (later years: s110_year_two.rs).
     let mut b = books();
+    regular(&mut b, 1, date!(2026 - 04 - 10), SALES, CASH, rs(400));
     b.masters
         .ledgers
         .get_mut(&LedgerId(SALES))
         .unwrap()
         .reserved = Some(ReservedLedger::ProfitAndLoss);
+    b.masters.ledgers.get_mut(&LedgerId(SALES)).unwrap().opening = SignedAmount::cr(rs(900));
     let p = lv_params(SALES, date!(2026 - 04 - 01), date!(2026 - 04 - 30));
-    let what = unsupported_what(ledger_vouchers(&b, &p, LedgerId(SALES)));
-    assert!(what.contains("Profit and Loss"), "{what}");
+    let r = lv(&b, &p, SALES);
+    assert_eq!(r.rows.len(), 3);
+    assert_eq!(bal(&r, 0), (rs(900), DrCr::Cr));
+    assert_eq!(bal(&r, 1), (rs(500), DrCr::Cr));
+    assert_eq!(bal(&r, 2), (rs(500), DrCr::Cr));
 }
 
 #[test]

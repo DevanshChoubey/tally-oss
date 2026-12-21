@@ -988,6 +988,25 @@ impl PayrollScreen {
         ];
         let selected = if rows.is_empty() { None } else { Some(0) };
         total_table(ui, &widths, &head, rows, total, selected, Some(&label));
+        // This screen has no field for them, and nothing typed is nothing paid.
+        let mut typed: Vec<&str> = Vec::new();
+        for l in draft.record.workings.iter().flat_map(|w| &w.lines) {
+            let by_hand = data.masters.pay_heads.get(&l.pay_head).is_some_and(|h| {
+                h.calculation == ledgerly_api::payroll::rules::masters::Calculation::UserDefined
+            });
+            let name = data.names.get(&l.pay_head).map_or("", String::as_str);
+            if by_hand && l.included && !typed.contains(&name) {
+                typed.push(name);
+            }
+        }
+        if !typed.is_empty() {
+            ui.add_space(12.0);
+            note(
+                ui,
+                NoteKind::Warn,
+                &tr.tf("payroll.process.typed", &[("heads", &typed.join(", "))]),
+            );
+        }
         ui.add_space(16.0);
         let t = tokens(ui);
         ui.label(

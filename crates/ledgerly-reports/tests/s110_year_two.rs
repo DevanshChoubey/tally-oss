@@ -46,7 +46,9 @@ use ledgerly_reports::analysis::AnalysisKind;
 use ledgerly_reports::balance_sheet::balance_sheet;
 use ledgerly_reports::budgets::{Budget, BudgetBasis, BudgetLine, BudgetTarget, budget_variance};
 use ledgerly_reports::columns::trial_balance_columns;
-use ledgerly_reports::ledger::{group_ledgers, group_summary, ledger_vouchers};
+use ledgerly_reports::ledger::{
+    group_ledgers, group_summary, ledger_vouchers, ledger_vouchers_with_stock,
+};
 use ledgerly_reports::profit_loss::profit_loss;
 use ledgerly_reports::trial_balance::{
     LedgerClosing, ledger_closing, trial_balance, trial_balance_with_stock,
@@ -614,4 +616,37 @@ fn books_without_the_profit_and_loss_ledger_still_show_the_profit_brought_forwar
     let row = r.rows.iter().find(|row| row.label == P_AND_L).unwrap();
     assert_eq!(row.key, None::<DrillKey>);
     total(&r);
+}
+
+#[test]
+fn the_profit_and_loss_ledgers_vouchers_open_with_the_profit_brought_forward() {
+    // 6,849.25 of 2026-27 brought forward, and 2,000 of it moved to the capital on 1 May 2027:
+    // opening Cr 6,849.25, closing Cr 4,849.25, as on the trial balance. In the first year the
+    // ledger opens and ends at nil.
+    let mut b = traders();
+    let moved = (date!(2027 - 05 - 01), PROFIT_AND_LOSS, CAPITAL, rs(2_000));
+    set(&mut b, &[moved]);
+    let kind = ReportKind::LedgerVouchers(PROFIT_AND_LOSS);
+    let last = |r: &Report, label: &str| signed(find(r, label).unwrap().last().unwrap());
+    let p = asked(kind.clone(), APR_27, MAR_28);
+    let r = value(ledger_vouchers(&b, &p, PROFIT_AND_LOSS).unwrap());
+    assert_eq!(r.rows.len(), 3);
+    assert_eq!(last(&r, "Opening Balance"), cr(rp(6_849, 25)));
+    assert_eq!(last(&r, "Closing Balance"), cr(rp(4_849, 25)));
+    assert_eq!(net(&tb(&b, APR_27, MAR_28), P_AND_L), cr(rp(4_849, 25)));
+
+    let first = asked(kind.clone(), APR_26, MAR_27);
+    let r = value(ledger_vouchers(&b, &first, PROFIT_AND_LOSS).unwrap());
+    assert_eq!(last(&r, "Closing Balance"), Paise::ZERO);
+
+    // With stock items the profit is 6,849.25 + 6,500 - 4,000 = 9,349.25, and without their value
+    // there is no figure.
+    let b = with_item();
+    let r = ledger_vouchers_with_stock(&b, &p, PROFIT_AND_LOSS, &mut item_value).unwrap();
+    assert_eq!(last(&value(r), "Opening Balance"), cr(rp(9_349, 25)));
+    assert!(
+        ledger_vouchers(&b, &p, PROFIT_AND_LOSS)
+            .unwrap()
+            .is_unsupported()
+    );
 }
