@@ -11,7 +11,8 @@ use ledgerly_core::{Clock, Outcome};
 use ledgerly_model::Voucher;
 use ledgerly_store::SqliteStore;
 use ledgerly_store::backup::{RebuildReport, backup_to, rebuild_projections_and_compare};
-use ledgerly_store::verify::{VerifyReport, verify_chain};
+use ledgerly_store::check::verify_store;
+use ledgerly_store::verify::VerifyReport;
 
 use crate::command::{self, Command};
 use crate::error::ApiError;
@@ -24,7 +25,10 @@ pub struct VoucherCheck {
     pub events_that_would_be_written: usize,
 }
 
-/// Verifies the audit chain of the company file at `path` without opening its books.
+/// Checks the whole company file at `path` without opening its books: SQLite's own integrity
+/// check, the audit chain and its checkpoints, the company record, and the tables kept beside the
+/// log ([`ledgerly_store::check`] says what each can and cannot show, and what it costs). A file
+/// in a folder that cannot be written is checked too.
 ///
 /// Unlike [`Api::open`] followed by [`Api::verify`], this works on a file whose events cannot be
 /// decoded into books: a damaged log is reported as problems in the returned [`VerifyReport`].
@@ -32,19 +36,19 @@ pub struct VoucherCheck {
 /// # Errors
 /// [`ApiError::Store`] when the file cannot be opened or read.
 pub fn verify_file(path: &Path) -> Result<VerifyReport, ApiError> {
-    let store = SqliteStore::open(path)?;
-    Ok(verify_chain(&store)?)
+    let store = SqliteStore::open_for_reading(path)?;
+    Ok(verify_store(&store)?)
 }
 
 impl Api {
-    /// Verifies the audit chain and the daily checkpoints of the open company file.
+    /// Checks the whole file of the open company, as [`verify_file`] does.
     ///
     /// A damaged log is not an error: it is a report whose [`VerifyReport::is_ok`] is `false`.
     ///
     /// # Errors
     /// [`ApiError::Store`] when the file cannot be read.
     pub fn verify(&self) -> Result<VerifyReport, ApiError> {
-        Ok(verify_chain(self.store())?)
+        Ok(verify_store(self.store())?)
     }
 
     /// Writes a verified, self-contained copy of the open company file into `dir` and returns the

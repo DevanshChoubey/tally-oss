@@ -3,10 +3,16 @@
 //! The append-only, hash-chained event log is the source of truth. [`Store`] is the only seam
 //! between the engine and storage (rule C2); [`SqliteStore`] is its only implementation.
 
+mod company_seal;
 mod event;
+mod locking;
+mod partial;
+mod read_only;
+mod replace;
 mod sqlite;
 
 pub mod backup;
+pub mod check;
 pub mod commit;
 mod credentials;
 pub mod follow;
@@ -17,6 +23,7 @@ pub mod stock_load;
 pub mod trail;
 mod vault;
 pub mod verify;
+mod words;
 
 pub use event::{
     Actor, AuditMeta, AuditRecord, CommitReceipt, Event, StoredImsAction, StoredStatementLine,
@@ -53,9 +60,11 @@ pub trait Store {
 /// Storage errors.
 #[derive(Debug, Error)]
 pub enum StoreError {
-    /// SQLite failed.
-    #[error("database error: {0}")]
-    Sqlite(#[from] rusqlite::Error),
+    /// SQLite failed. The message says what is wrong in plain words with SQLite's code. The SQLite
+    /// error is in the value and is not given as the source: a caller that prints every cause
+    /// would say the same thing two or three times.
+    #[error("{}", crate::words::sqlite(.0))]
+    Sqlite(rusqlite::Error),
     /// File system failed.
     #[error("file error at {path}: {source}")]
     Io {
@@ -91,6 +100,33 @@ pub enum StoreError {
     /// books that are not the newest any more.
     #[error("the books changed while this was being saved; nothing was saved")]
     Moved,
+    /// Another program is writing the file (or has it open, where nobody else may). Nothing was
+    /// done.
+    #[error("{0} is in use by another program, so nothing was done; try again in a moment")]
+    FileBusy(String),
+    /// The lock that keeps two programs from writing an encrypted company file at once cannot be
+    /// used, so nothing was saved.
+    #[error(
+        "nothing was saved: the lock file {path}, which keeps two programs from writing the company \
+         at once, cannot be used ({source}). The folder may be read-only or a network folder without \
+         locks; keep the company in a folder of this computer"
+    )]
+    NoLock {
+        /// The lock file.
+        path: String,
+        /// What the system said.
+        source: std::io::Error,
+    },
+    /// The file is in a folder that cannot be written and has changes in this file beside it,
+    /// which can be read only in a folder that can.
+    #[error(
+        "the newest changes are still in {0}, which cannot be read in a read-only folder; copy the \
+         company file and that file together to a folder you can write to"
+    )]
+    UnmergedChanges(String),
+    /// A check of the file found this, which is not a break of the audit chain at one event.
+    #[error("the file did not pass its check: {0}")]
+    Damaged(String),
     /// The audit chain is broken at this sequence number.
     #[error("audit chain broken at event {0:?}")]
     ChainBroken(EventSeq),
@@ -111,15 +147,22 @@ pub enum StoreError {
     BackupChain(String),
 }
 
+impl From<rusqlite::Error> for StoreError {
+    fn from(error: rusqlite::Error) -> Self {
+        StoreError::Sqlite(error)
+    }
+}
+
 impl StoreError {
-    /// Whether SQLite gave up because another connection holds the file, past the busy timeout.
+    /// Whether another program holds the file, past the time a writer waits for it.
     /// The file itself may be sound.
     #[must_use]
     pub fn is_in_use(&self) -> bool {
-        matches!(
-            self.sqlite_code(),
-            Some(rusqlite::ErrorCode::DatabaseBusy | rusqlite::ErrorCode::DatabaseLocked)
-        )
+        matches!(self, StoreError::FileBusy(_))
+            || matches!(
+                self.sqlite_code(),
+                Some(rusqlite::ErrorCode::DatabaseBusy | rusqlite::ErrorCode::DatabaseLocked)
+            )
     }
 
     /// Whether SQLite could not open or read the file at all (no such path, no permission, a

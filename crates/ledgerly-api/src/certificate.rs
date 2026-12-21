@@ -11,7 +11,7 @@ use ledgerly_core::Date;
 use ledgerly_print::pdf::{
     ColumnAlign, PrintedDocument, ReportPage, RowStyle, render_report_pages,
 };
-use ledgerly_store::verify::VerifyReport;
+use ledgerly_store::verify::{LIMIT_NOTE, VerifyReport};
 
 use crate::ApiError;
 
@@ -88,6 +88,11 @@ pub fn print_integrity_certificate(
             RowStyle::Plain,
         );
     }
+    row(
+        "Events after the last checkpoint",
+        report.events_after_checkpoint().to_string(),
+        RowStyle::Plain,
+    );
     if !report.problems.is_empty() {
         row(
             "Problems",
@@ -111,8 +116,11 @@ pub fn print_integrity_certificate(
         notes: vec![
             "Every event in the file's log was re-read in order: its sequence number, the hash \
              of the event before it, and its own hash recomputed from its bytes. A FAIL names \
-             each event that does not match. The check repairs nothing."
+             each event that does not match. The database, the company record and the tables of \
+             masters, vouchers and postings were checked too. The check repairs nothing."
                 .to_owned(),
+            "The removal of events after the last checkpoint could not be seen.".to_owned(),
+            format!("What a PASS does not prove: {LIMIT_NOTE}"),
         ],
         aligns: vec![ColumnAlign::Left, ColumnAlign::Left],
         styles,
