@@ -118,7 +118,11 @@ pub fn rebase(
     })?;
     Ok(Rebased {
         events: out,
-        warnings: missing(&fresh, base).into_iter().chain(kept).collect(),
+        warnings: missing(&fresh, base)
+            .into_iter()
+            .chain(addresses_not_taken(&fresh, base))
+            .chain(kept)
+            .collect(),
     })
 }
 
@@ -604,6 +608,23 @@ fn check_names(m: &Masters) -> Result<(), Unsupported> {
         "cost centre",
         m.cost_centres.values().map(|x| x.name.as_str()),
     )
+}
+
+/// A warning for each party whose address in the export was not taken
+/// ([`crate::party_history::address_not_taken`]).
+fn addresses_not_taken(fresh: &Fresh, base: &Books) -> Vec<ImportWarning> {
+    let (f, b) = (&fresh.masters, &base.masters);
+    b.ledgers
+        .iter()
+        .filter_map(|(id, ledger)| {
+            let given = f.ledgers.get(id)?.party.as_ref()?;
+            let message = crate::party_history::address_not_taken(ledger.party.as_ref()?, given)?;
+            Some(ImportWarning {
+                place: format!("ledger '{}'", ledger.name),
+                message,
+            })
+        })
+        .collect()
 }
 
 /// A warning for each object the company holds with a GUID that the export no longer has.

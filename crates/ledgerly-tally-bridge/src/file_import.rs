@@ -1010,6 +1010,11 @@ fn existing_ledger_step(
             let (party, mut notes) = crate::party_history::party_details(object, &m.extra)
                 .map_err(|e| from_map(object, &e))?;
             if let Some(p) = party {
+                let not_taken = existing
+                    .party
+                    .as_ref()
+                    .and_then(|kept| crate::party_history::address_not_taken(kept, &p));
+                tax_notes.extend(not_taken);
                 after.party = Some(match &existing.party {
                     Some(kept) => crate::party_history::merged(kept, p),
                     None => p,

@@ -218,20 +218,50 @@ fn add_change(whole: &mut PartyDetails, from: Date, mut read: PartyDetails) {
     });
 }
 
+/// Whether `kept` has dated changes the undated source `fresh` says nothing against.
+fn keeps_changes(kept: &PartyDetails, fresh: &PartyDetails) -> bool {
+    let now = kept.latest();
+    !kept.registration_changes.is_empty()
+        && fresh.registration_changes.is_empty()
+        && now.registration == fresh.registration
+        && now.gstin == fresh.gstin
+        && now.uin == fresh.uin
+        && now.state == fresh.state
+}
+
+/// What to say when [`merged`] keeps the dated changes entered here and the source gives another
+/// address than the latest one: which of the dates it belongs to is not known, so it is not taken.
+pub(crate) fn address_not_taken(kept: &PartyDetails, fresh: &PartyDetails) -> Option<String> {
+    let given = &fresh.address;
+    let now = kept.latest();
+    let same = given.lines == now.address.lines && given.pincode == now.address.pincode;
+    let blank = given.lines.is_empty() && given.pincode.is_none();
+    if same || blank || !keeps_changes(kept, fresh) {
+        return None;
+    }
+    let mut text = given.lines.join(", ");
+    if let Some(pin) = &given.pincode {
+        if !text.is_empty() {
+            text.push(' ');
+        }
+        text.push_str(pin);
+    }
+    Some(format!(
+        "its address in the source is '{text}', and the ledger here has registration changes by \
+         date; the source does not say from when the address holds, so it is not taken. If the \
+         party has moved, enter the address on the ledger, on the change it belongs to"
+    ))
+}
+
 /// `fresh`, read from a source, on a ledger that has `kept`: what the source does not carry stays.
 ///
 /// The price level and the e-commerce mark are never in it (rounds s25 and s99). A source with one
 /// undated registration cannot say when it began: while it is the one the ledger has now, the
 /// dated changes entered here are kept.
+///
+/// Its address is then not taken, since it does not say from when: [`address_not_taken`] names it.
 pub(crate) fn merged(kept: &PartyDetails, fresh: PartyDetails) -> PartyDetails {
-    let now = kept.latest();
-    let same = now.registration == fresh.registration
-        && now.gstin == fresh.gstin
-        && now.uin == fresh.uin
-        && now.state == fresh.state;
-    let dated_here =
-        !kept.registration_changes.is_empty() && fresh.registration_changes.is_empty() && same;
-    let base = if dated_here {
+    let base = if keeps_changes(kept, &fresh) {
         PartyDetails {
             pan: fresh.pan.or_else(|| kept.pan.clone()),
             ..kept.clone()
@@ -291,5 +321,34 @@ mod tests {
         assert_eq!(merged(&kept, same), kept);
         let other = party(RegistrationType::Composition, Some(gstin));
         assert_eq!(merged(&kept, other.clone()), other);
+    }
+
+    // derived: the source's address is not taken, so it is named with its PIN; the same address,
+    // none at all, and one that comes with another registration (which is taken) say nothing.
+    #[test]
+    fn an_address_that_is_not_taken_is_named() {
+        let gstin = Gstin::parse("29ABCDE1234F1ZW").unwrap();
+        let mut kept = party(RegistrationType::Unregistered, None);
+        kept.address.lines = vec!["7 Old Lane".to_owned()];
+        kept.registration_changes = vec![PartyRegistration {
+            from: date!(2026 - 10 - 15),
+            registration: RegistrationType::Regular,
+            gstin: Some(gstin.clone()),
+            uin: None,
+            state: kept.state,
+            address: None,
+        }];
+        let mut fresh = party(RegistrationType::Regular, Some(gstin));
+        assert_eq!(address_not_taken(&kept, &fresh), None);
+        fresh.address.lines = vec!["7 Old Lane".to_owned()];
+        assert_eq!(address_not_taken(&kept, &fresh), None);
+        fresh.address.lines = vec!["1 New Road".to_owned()];
+        fresh.address.pincode = Some("560002".to_owned());
+        let said = address_not_taken(&kept, &fresh).unwrap();
+        assert!(said.contains("'1 New Road 560002'"), "{said}");
+        assert_eq!(merged(&kept, fresh.clone()), kept);
+        fresh.registration = RegistrationType::Composition;
+        assert_eq!(address_not_taken(&kept, &fresh), None);
+        assert_eq!(merged(&kept, fresh.clone()), fresh);
     }
 }
