@@ -93,11 +93,12 @@ fn alt_u(s: &mut ItemInvoiceScreen, app: &mut AppCtx) {
 /// through the Sales ledger, in accounting mode.
 fn fill(s: &mut ItemInvoiceScreen, books: &Books) {
     let m = &books.masters;
+    // A note asks the party first, then the original invoice (`nav.rs`, the Enter order).
+    s.set_party_text("shree");
+    s.submit(m);
     "SI/0412".clone_into(&mut s.draft_mut().reference_text);
     s.submit(m);
     "14-11-2026".clone_into(&mut s.draft_mut().reference_date_text);
-    s.submit(m);
-    s.set_party_text("shree");
     s.submit(m);
     "27".clone_into(&mut s.draft_mut().place_text);
     s.submit(m);
@@ -160,12 +161,12 @@ fn a_purchase_return_is_built_without_the_fact() {
     let (_api, books) = sample("s105_purchase_return");
     let mut s = open(&books, BaseVoucherKind::DebitNote, InvoiceMode::Accounting);
     let m = &books.masters;
+    // A purchase return goes to a supplier: the party list of a debit note is the suppliers.
+    s.set_party_text("kaveri");
+    s.submit(m);
     "PB/0031".clone_into(&mut s.draft_mut().reference_text);
     s.submit(m);
     "14-11-2026".clone_into(&mut s.draft_mut().reference_date_text);
-    s.submit(m);
-    // A purchase return goes to a supplier: the party list of a debit note is the suppliers.
-    s.set_party_text("kaveri");
     s.submit(m);
     "27".clone_into(&mut s.draft_mut().place_text);
     s.submit(m);
@@ -198,11 +199,12 @@ fn item_mode_says_to_use_accounting_mode() {
     let mut app = app(&books);
     let mut s = open(&books, BaseVoucherKind::DebitNote, InvoiceMode::Item);
     let m = &books.masters;
+    // A note asks the party first, then the original invoice (`nav.rs`, the Enter order).
+    s.set_party_text("shree");
+    s.submit(m);
     "SI/0412".clone_into(&mut s.draft_mut().reference_text);
     s.submit(m);
     "14-11-2026".clone_into(&mut s.draft_mut().reference_date_text);
-    s.submit(m);
-    s.set_party_text("shree");
     s.submit(m);
     "27".clone_into(&mut s.draft_mut().place_text);
     alt_u(&mut s, &mut app);
