@@ -1,6 +1,6 @@
 //! The facts the user states of a supplier under the MSMED Act, 2006, and the day a supplier's
 //! bill was accepted (round s110). What each fact is for is in [`ledgerly_model::msme`]; what is
-//! worked out from them is in the MSME reports.
+//! worked out from them is in [`ledgerly_reports::msme`].
 //!
 //! The facts of a supplier are one audited setting, `msme.supplier.<ledger id>`, holding the
 //! ledger's whole [`MsmeHistory`]; an empty value clears it.
@@ -8,11 +8,15 @@
 use std::collections::BTreeMap;
 
 use ledgerly_core::{Date, GroupId, LedgerId, Outcome, VoucherId};
-use ledgerly_model::{Books, MsmeHistory, ReservedGroup};
+use ledgerly_gst::unpaid_bills::claimable_credit;
+use ledgerly_model::{Books, MsmeHistory, ReservedGroup, Voucher};
+use ledgerly_reports::msme::year_end::{YearEndInput, msme_year_end};
+use ledgerly_reports::{Report, ReportParams};
 
 use crate::command::{Command, CommandResult};
 use crate::error::ApiError;
 use crate::facade::Api;
+use crate::gst::bundled_pack;
 
 /// Prefix of a supplier's facts setting (`msme.supplier.<ledger id>`).
 pub const MSME_SUPPLIER_PREFIX: &str = "msme.supplier.";
@@ -113,6 +117,28 @@ impl Api {
         altered.rare.acceptance_date = accepted;
         self.execute(Command::AlterVoucher(altered))
     }
+}
+
+/// The MSME Year-end Disallowance of `p`'s year, judged on today's date, with the input credit of
+/// a purchase read from the GST engine.
+pub(crate) fn year_end(
+    api: &Api,
+    books: &Books,
+    p: &ReportParams,
+) -> Result<Outcome<Report>, ApiError> {
+    let facts = api.msme_suppliers()?;
+    let pack = bundled_pack()?;
+    let credit = |v: &Voucher| match claimable_credit(books, &pack, v) {
+        Ok(credit) => credit,
+        // The bill is refused with the engine's own words rather than the whole report failing.
+        Err(e) => Outcome::unsupported("the input credit of the purchase", e.to_string()),
+    };
+    let input = YearEndInput {
+        facts: &facts,
+        today: api.clock_date(),
+        credit: &credit,
+    };
+    Ok(msme_year_end(books, p, &input)?)
 }
 
 /// Whether `group` is under Sundry Creditors or Sundry Debtors.

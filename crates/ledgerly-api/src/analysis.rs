@@ -16,6 +16,7 @@ use ledgerly_reports::budget_columns::{base_params, budget_columns, budget_of};
 use ledgerly_reports::budgets::budget_variance;
 use ledgerly_reports::cash_flow::{cash_flow, cash_flow_summary};
 use ledgerly_reports::funds_flow::{self, funds_flow, funds_flow_summary, sheet_dates};
+use ledgerly_reports::msme::dues::msme_dues;
 use ledgerly_reports::profit_loss::profit_loss;
 use ledgerly_reports::ratios::{ratio_analysis, refused};
 use ledgerly_reports::{ColumnSpec, Detail, Report, ReportFilter, ReportKind, ReportParams};
@@ -44,6 +45,8 @@ pub(crate) fn run(
         AnalysisKind::TrialBalanceBudget(name) | AnalysisKind::GroupSummaryBudget(_, name) => {
             with_budget_columns(api, books, p, name)
         }
+        AnalysisKind::MsmeDues => Ok(msme_dues(books, p, &api.msme_suppliers()?)?),
+        AnalysisKind::MsmeYearEnd => crate::msme::year_end(api, books, p),
     }
 }
 

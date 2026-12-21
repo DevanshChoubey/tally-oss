@@ -191,6 +191,8 @@ pub fn report_key(kind: &ReportKind) -> Option<String> {
         ReportKind::Analysis(AnalysisKind::CashFlowSummary) => plain("cash-flow-summary"),
         ReportKind::Analysis(AnalysisKind::FundsFlow) => plain("funds-flow"),
         ReportKind::Analysis(AnalysisKind::FundsFlowSummary) => plain("funds-flow-summary"),
+        ReportKind::Analysis(AnalysisKind::MsmeDues) => plain("msme-dues"),
+        ReportKind::Analysis(AnalysisKind::MsmeYearEnd) => plain("msme-year-end"),
         ReportKind::Analysis(AnalysisKind::BudgetVariance(name)) => Some(format!("budget:{name}")),
         ReportKind::Analysis(AnalysisKind::TrialBalanceBudget(name)) => {
             Some(format!("budget-tb:{name}"))
@@ -229,6 +231,8 @@ pub fn report_from_key(key: &str) -> Option<ReportKind> {
         "cash-flow-summary" => Some(ReportKind::Analysis(AnalysisKind::CashFlowSummary)),
         "funds-flow" => Some(ReportKind::Analysis(AnalysisKind::FundsFlow)),
         "funds-flow-summary" => Some(ReportKind::Analysis(AnalysisKind::FundsFlowSummary)),
+        "msme-dues" => Some(ReportKind::Analysis(AnalysisKind::MsmeDues)),
+        "msme-year-end" => Some(ReportKind::Analysis(AnalysisKind::MsmeYearEnd)),
         "forex-gain-loss" => Some(ReportKind::Forex(ForexReport::Unadjusted)),
         "forex-receivables" => Some(ReportKind::Forex(ForexReport::Outstanding {
             receivable: true,
@@ -313,6 +317,14 @@ pub fn report_menu() -> Vec<(&'static str, ReportKind)> {
         (
             "Bills Payable",
             ReportKind::Outstanding { receivable: false },
+        ),
+        (
+            "MSME Supplier Dues",
+            ReportKind::Analysis(AnalysisKind::MsmeDues),
+        ),
+        (
+            "MSME Year-end Disallowance",
+            ReportKind::Analysis(AnalysisKind::MsmeYearEnd),
         ),
         (
             "Receivables in a Foreign Currency",

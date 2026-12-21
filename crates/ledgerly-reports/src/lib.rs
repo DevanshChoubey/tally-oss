@@ -19,6 +19,7 @@ mod hand_stock;
 pub mod ledger;
 pub mod members;
 mod model;
+pub mod msme;
 pub mod outstanding;
 pub mod params;
 pub mod print_text;

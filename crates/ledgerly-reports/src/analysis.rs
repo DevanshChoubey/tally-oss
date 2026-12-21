@@ -38,6 +38,12 @@ pub enum AnalysisKind {
     /// The Group Summary of a group with the Budget, Actuals and Budget Variance columns of the
     /// named budget ([`crate::budget_columns`]).
     GroupSummaryBudget(ledgerly_core::GroupId, String),
+    /// The bills of micro and small suppliers against the time MSMED Act s.15 gives
+    /// ([`crate::msme::dues`]).
+    MsmeDues,
+    /// The sums owed to micro and small suppliers that a closed year may not deduct
+    /// ([`crate::msme::year_end`]).
+    MsmeYearEnd,
 }
 
 impl AnalysisKind {
@@ -53,6 +59,8 @@ impl AnalysisKind {
             AnalysisKind::BudgetVariance(_) => crate::budgets::TITLE,
             AnalysisKind::TrialBalanceBudget(_) => crate::budget_columns::TRIAL_BALANCE_TITLE,
             AnalysisKind::GroupSummaryBudget(..) => crate::budget_columns::GROUP_SUMMARY_TITLE,
+            AnalysisKind::MsmeDues => crate::msme::dues::TITLE,
+            AnalysisKind::MsmeYearEnd => crate::msme::year_end::TITLE,
         }
     }
 }
