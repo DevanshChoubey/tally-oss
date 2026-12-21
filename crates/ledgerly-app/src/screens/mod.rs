@@ -50,6 +50,7 @@ pub mod rule42;
 pub(crate) mod save_gate;
 pub mod security;
 pub mod setup;
+pub(crate) mod source_tags;
 pub mod start;
 pub(crate) mod stock_alter;
 pub mod stock_journal;

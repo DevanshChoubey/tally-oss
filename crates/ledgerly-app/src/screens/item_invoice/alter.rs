@@ -23,7 +23,7 @@
 
 use ledgerly_core::{Decimal, Outcome, Paise};
 use ledgerly_model::{
-    BaseVoucherKind, BillRefKind, Books, InventoryLine, Masters, Voucher, VoucherMode,
+    BaseVoucherKind, BillRefKind, Books, InventoryLine, LedgerLine, Masters, Voucher, VoucherMode,
     VoucherStatus,
 };
 
@@ -31,6 +31,7 @@ use super::draft::{
     BillRow, InvoiceDraft, InvoiceRow, ItcChoice, OrderPick, ParticularRow, particular_side,
 };
 use super::{InvoiceKind, InvoiceMode, place_label};
+use crate::screens::source_tags::is_harmless;
 use crate::screens::voucher_entry::format_entry_date;
 use crate::worker::Ticket;
 
@@ -106,8 +107,8 @@ fn refusal(v: &Voucher) -> Option<&'static str> {
         (
             v.rare
                 .extra
-                .keys()
-                .any(|k| !EXPORT_KEYS.contains(&k.as_str())),
+                .iter()
+                .any(|(k, value)| !EXPORT_KEYS.contains(&k.as_str()) && !is_harmless(k, value)),
             "the invoice carries details another screen made (export, tax or import), which the invoice screen does not show",
         ),
     ];
@@ -681,7 +682,17 @@ pub(super) fn merged(stored: &Voucher, mut computed: Voucher) -> Voucher {
     out.ledger_lines = computed.ledger_lines;
     out.inventory_lines = computed.inventory_lines;
     out.gst = computed.gst;
-    out.rare.extra = std::mem::take(&mut computed.rare.extra);
+    // The screen's own keys come from the draft; the tags an import kept (round s110) stay.
+    let mut extra = std::mem::take(&mut computed.rare.extra);
+    for (key, value) in &stored.rare.extra {
+        if is_harmless(key, value) {
+            extra.insert(key.clone(), value.clone());
+        }
+    }
+    out.rare.extra = extra;
+    // Held by the draft (rounds s99 and s105), so a changed answer is saved.
+    out.rare.ecommerce = computed.rare.ecommerce;
+    out.rare.customer_debit_note = computed.rare.customer_debit_note;
     out.rare.price_level = computed.rare.price_level.take();
     out.rare.forex = std::mem::take(&mut computed.rare.forex);
     out.rare.shrink();
@@ -700,9 +711,24 @@ pub(super) fn merged(stored: &Voucher, mut computed: Voucher) -> Voucher {
 
 /// Whether the engine's voucher for the invoice as it opened, `untouched` (already [`merged`]),
 /// is the stored voucher; if not, what differs, in words.
+///
+/// An imported invoice (round s110) is held to its amounts, not to the way the source lays them
+/// out: its ledger lines may be in another order or split by item, and it has no tax details of
+/// its own when it was pulled. When the engine posts the same amounts to the same ledgers, tax
+/// ledgers included, no figure changes.
 pub(super) fn faithful(stored: &Voucher, untouched: &Voucher) -> Result<(), String> {
     if stored == untouched {
         return Ok(());
+    }
+    if is_imported(stored) && same_postings(&stored.ledger_lines, &untouched.ledger_lines) {
+        let mut laid_out = untouched.clone();
+        laid_out.ledger_lines.clone_from(&stored.ledger_lines);
+        if stored.gst.is_none() {
+            laid_out.gst = None;
+        }
+        if *stored == laid_out {
+            return Ok(());
+        }
     }
     let what = if stored.gst != untouched.gst {
         "its tax as stored is not what the engine works out for the same lines"
@@ -716,4 +742,39 @@ pub(super) fn faithful(stored: &Voucher, untouched: &Voucher) -> Result<(), Stri
     Err(format!(
         "{what}, so saving it here would change figures nobody touched"
     ))
+}
+
+/// Whether `v` came from the other program: it carries that program's identity or its tags.
+fn is_imported(v: &Voucher) -> bool {
+    v.tally.is_some() || v.rare.extra.iter().any(|(k, value)| is_harmless(k, value))
+}
+
+/// Whether `a` and `b` are the same lines in some order, once lines of one ledger and side that
+/// hold nothing but an amount are added up.
+fn same_postings(a: &[LedgerLine], b: &[LedgerLine]) -> bool {
+    let (Some(a), Some(mut left)) = (added_up(a), added_up(b)) else {
+        return false;
+    };
+    a.len() == left.len()
+        && a.iter().all(|line| {
+            let found = left.iter().position(|l| l == line);
+            found.map(|at| left.swap_remove(at)).is_some()
+        })
+}
+
+/// `lines` with those of one ledger and side that hold nothing but an amount added up; `None`
+/// when a sum overflows.
+fn added_up(lines: &[LedgerLine]) -> Option<Vec<LedgerLine>> {
+    let plain = |l: &LedgerLine| l.bills.is_empty() && l.cost.is_empty() && l.rare.is_empty();
+    let mut out: Vec<LedgerLine> = Vec::with_capacity(lines.len());
+    for line in lines {
+        let held = out.iter_mut().find(|h| {
+            plain(h) && plain(line) && h.ledger == line.ledger && h.amount.side == line.amount.side
+        });
+        match held {
+            Some(h) => h.amount.amount = h.amount.amount.checked_add(line.amount.amount).ok()?,
+            None => out.push(line.clone()),
+        }
+    }
+    Some(out)
 }
