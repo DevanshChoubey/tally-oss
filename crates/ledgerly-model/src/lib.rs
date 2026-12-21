@@ -31,6 +31,7 @@ pub mod extra_fields;
 pub mod features;
 pub mod gst_type;
 pub mod port;
+pub mod registration_history;
 pub mod seed_godowns;
 pub mod seed_groups;
 pub mod seed_ledgers;
@@ -67,6 +68,7 @@ pub use masters::{MasterSnapshot, Masters};
 pub use msme::{EnterpriseClass, MsmeFact, MsmeHistory};
 pub use opening_bills::{OpeningBill, OpeningBills};
 pub use records::{AiActivity, AiActivityKind, AiFeature, BankMatch, MatchKind, ProposalRecord};
+pub use registration_history::RegistrationCancellation;
 pub use thin_vec::ThinVec;
 pub use voucher::{
     AdditionalCost, BankAllocation, BillAllocation, BillRefKind, CostAllocation, GodownAllocation,

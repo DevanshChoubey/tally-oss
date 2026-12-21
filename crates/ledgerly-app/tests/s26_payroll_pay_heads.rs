@@ -308,6 +308,7 @@ fn basic_pay_on_attendance_is_created_through_the_form_with_its_ledger() {
             limit: Paise::new(100),
         },
         taxable: true,
+        nps_salary: false,
         payslip_name: String::new(),
         registration: String::new(),
     };
@@ -403,6 +404,7 @@ fn special_allowance() -> PayHead {
             limit: Paise::new(500),
         },
         taxable: false,
+        nps_salary: false,
         payslip_name: "Special Allowance".to_owned(),
         registration: String::new(),
     }
@@ -442,6 +444,7 @@ fn an_untouched_alter_of_each_calculation_variant_keeps_every_field() {
         },
         rounding: rupee(),
         taxable: true,
+        nps_salary: false,
         payslip_name: String::new(),
         registration: String::new(),
     };
@@ -455,6 +458,7 @@ fn an_untouched_alter_of_each_calculation_variant_keeps_every_field() {
         calculation: Calculation::UserDefined,
         rounding: rupee(),
         taxable: false,
+        nps_salary: false,
         payslip_name: String::new(),
         registration: String::new(),
     };

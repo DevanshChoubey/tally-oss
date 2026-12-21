@@ -23,7 +23,10 @@
 //!
 //! * the current books do not give a complete GSTR-1 (a voucher is `Mismatch` or
 //!   `NeedsCorrection`, or the rebuild itself is `Unsupported`);
-//! * a B2B invoice is in the current books but not in the filed return (a new invoice), or in the
+//! * a B2B invoice is in the current books but not in the filed return (a new invoice: GSTR-1A takes
+//!   one, "To add new records which taxpayer missed out while filing in form GSTR-1", GSTN's
+//!   GSTR-1A FAQ, <https://tutorial.gst.gov.in/downloads/news/creative_faqs_on_gstr1a_fo_cr25785.pdf>,
+//!   read 2026-12-21, but [`Gstr1a`] has no place for it), or in the
 //!   filed return but not in the current books (deleted, cancelled, renumbered or moved to
 //!   another recipient: B2BA identifies the original by its number, so these cannot be told
 //!   apart from a deleted plus a new invoice);
@@ -218,8 +221,10 @@ fn diff_b2b(filed: &Gstr1, current: &Gstr1) -> Outcome<Vec<B2baParty>> {
             return Outcome::unsupported(
                 "GSTR-1A for an invoice that is not in the filed return",
                 format!(
-                    "invoice {num} to {ctin} is in the books but was not filed; a new invoice goes in the \
-                     next GSTR-1, and B2BA only amends filed invoices"
+                    "invoice {num} to {ctin} is in the books but was not filed, and B2BA only amends filed \
+                     invoices. GSTR-1A also takes an invoice left out of GSTR-1, which is not built: \
+                     add it there on the portal before GSTR-3B of the period is filed, or in the next \
+                     GSTR-1"
                 ),
             );
         }

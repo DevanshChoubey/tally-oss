@@ -24,6 +24,8 @@ pub mod rcm_documents;
 pub mod real_estate_credit;
 pub mod recon2b;
 pub mod registration_type;
+pub mod return_facts;
+pub mod revoked_cancellation;
 pub mod rule37_period;
 pub mod rule42_report;
 pub mod rule42_text;

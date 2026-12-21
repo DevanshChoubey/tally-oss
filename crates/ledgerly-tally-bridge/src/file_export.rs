@@ -22,7 +22,9 @@
 //!
 //! An object that came from the other program keeps its `GUID`. Any other master gets the GUID
 //! `ledgerly-<kind>-<id>` (the writer requires one), so a second import of the same file finds
-//! the same objects.
+//! the same objects. A voucher entered here gets the identity the caller gives for it
+//! ([`export_books_as`]), which must tell this company's vouchers from another's; one with no
+//! identity is written without a `GUID` (round s110).
 //!
 //! # Left out, and said
 //!
@@ -48,7 +50,9 @@
 //!   currency (round s26): the S22 import does not read them back yet; the base amounts are
 //!   exported.
 
-use ledgerly_core::{DrCr, Paise, SignedAmount, TallyRef};
+use std::collections::BTreeMap;
+
+use ledgerly_core::{DrCr, Paise, SignedAmount, TallyRef, VoucherId};
 use ledgerly_model::{
     BaseVoucherKind, BillRefKind, Books, Group, Ledger, LedgerLine, TaxDetails, TaxLedgerKind,
     Voucher, VoucherMode, VoucherStatus,
@@ -335,7 +339,12 @@ fn ledger_entry(name: &str, line: &LedgerLine, lost: &mut Vec<&'static str>) -> 
     }
 }
 
-fn voucher_out(books: &Books, v: &Voucher, left_out: &mut Vec<LeftOut>) -> Option<TVoucher> {
+fn voucher_out(
+    books: &Books,
+    v: &Voucher,
+    identity: Option<&String>,
+    left_out: &mut Vec<LeftOut>,
+) -> Option<TVoucher> {
     let type_name = books
         .masters
         .voucher_types
@@ -385,13 +394,18 @@ fn voucher_out(books: &Books, v: &Voucher, left_out: &mut Vec<LeftOut>) -> Optio
             ),
         });
     }
+    let guid = v
+        .tally
+        .as_ref()
+        .map(|t| t.guid.clone())
+        .or_else(|| identity.cloned());
     let party = v
         .party
         .and_then(|p| books.masters.ledgers.get(&p))
         .map(|l| l.name.clone());
     let flag = |status: VoucherStatus| yes_no(v.status == status);
     Some(TVoucher {
-        guid: v.tally.as_ref().map(|t| t.guid.clone()),
+        guid,
         alter_id: v.tally.as_ref().and_then(|t| t.alter_id),
         voucher_type: type_name.clone(),
         date: v.date,
@@ -441,9 +455,16 @@ fn voucher_flags(v: &Voucher, flag: &dyn Fn(VoucherStatus) -> &'static str) -> V
     out
 }
 
-/// The masters and vouchers of `books` in the import form, and what was left out.
+/// [`export_books_as`] with no identity for the vouchers entered here.
 #[must_use]
 pub fn export_books(books: &Books) -> XmlExport {
+    export_books_as(books, &BTreeMap::new())
+}
+
+/// The masters and vouchers of `books` in the import form, and what was left out. A voucher that
+/// came from no other program is written with its identity in `identities`.
+#[must_use]
+pub fn export_books_as(books: &Books, identities: &BTreeMap<VoucherId, String>) -> XmlExport {
     let mut out = XmlExport::default();
     let m = &books.masters;
     for g in groups_parents_first(books) {
@@ -485,7 +506,7 @@ pub fn export_books(books: &Books) -> XmlExport {
     let mut vouchers: Vec<&Voucher> = books.vouchers.values().collect();
     vouchers.sort_by_key(|v| (v.date, v.id));
     for v in vouchers {
-        if let Some(t) = voucher_out(books, v, &mut out.left_out) {
+        if let Some(t) = voucher_out(books, v, identities.get(&v.id), &mut out.left_out) {
             out.vouchers.push(t);
         }
     }

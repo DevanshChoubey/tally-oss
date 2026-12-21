@@ -29,6 +29,7 @@ pub mod gst;
 pub mod home;
 pub mod import;
 pub mod item_invoice;
+pub mod kept_import;
 pub mod keymap_map;
 pub mod lan;
 pub mod masters;

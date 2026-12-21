@@ -7,9 +7,10 @@
 
 use std::collections::BTreeMap;
 
-use ledgerly_core::{Date, GroupId, LedgerId, Outcome, VoucherId};
+use ledgerly_core::{Date, LedgerId, Outcome, VoucherId};
+use ledgerly_engine::credit_limit::takes_credit_terms;
 use ledgerly_gst::unpaid_bills::claimable_credit;
-use ledgerly_model::{Books, MsmeHistory, ReservedGroup, Voucher};
+use ledgerly_model::{Books, MsmeHistory, Voucher};
 use ledgerly_reports::msme::year_end::{YearEndInput, msme_year_end};
 use ledgerly_reports::{Report, ReportParams};
 
@@ -70,7 +71,7 @@ impl Api {
                 format!("there is no ledger with id {}", supplier.0),
             ));
         };
-        if !is_party(books, ledger.group) {
+        if !takes_credit_terms(books, ledger) {
             return Ok(Outcome::unsupported(
                 FACTS,
                 format!(
@@ -128,10 +129,23 @@ pub(crate) fn year_end(
 ) -> Result<Outcome<Report>, ApiError> {
     let facts = api.msme_suppliers()?;
     let pack = bundled_pack()?;
-    let credit = |v: &Voucher| match claimable_credit(books, &pack, v) {
-        Ok(credit) => credit,
+    // What is recorded of the returns decides whether a credit was taken in time (CGST Act
+    // s.16(4)); past its limit it is no credit, and the bill's GST is then a cost.
+    let returns = match books.company.registrations.as_slice() {
+        [one] => Some(api.return_facts(&one.gstin)?),
+        [] | [_, _, ..] => None,
+    };
+    let credit = |v: &Voucher| match returns
+        .as_ref()
+        .map(|facts| claimable_credit(books, &pack, v, facts))
+    {
+        None => Outcome::unsupported(
+            "the input credit of the purchase",
+            "the company does not have exactly one GSTIN, so whose credit its GST is is not known",
+        ),
+        Some(Ok(credit)) => credit,
         // The bill is refused with the engine's own words rather than the whole report failing.
-        Err(e) => Outcome::unsupported("the input credit of the purchase", e.to_string()),
+        Some(Err(e)) => Outcome::unsupported("the input credit of the purchase", e.to_string()),
     };
     let input = YearEndInput {
         facts: &facts,
@@ -139,23 +153,4 @@ pub(crate) fn year_end(
         credit: &credit,
     };
     Ok(msme_year_end(books, p, &input)?)
-}
-
-/// Whether `group` is under Sundry Creditors or Sundry Debtors.
-fn is_party(books: &Books, group: Option<GroupId>) -> bool {
-    let mut next = group;
-    // The hop bound stops a cyclic chart.
-    for _ in 0..=books.masters.groups.len() {
-        let Some(g) = next.and_then(|id| books.masters.groups.get(&id)) else {
-            return false;
-        };
-        if matches!(
-            g.reserved,
-            Some(ReservedGroup::SundryCreditors | ReservedGroup::SundryDebtors)
-        ) {
-            return true;
-        }
-        next = g.parent;
-    }
-    false
 }

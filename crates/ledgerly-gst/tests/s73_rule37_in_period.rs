@@ -76,6 +76,7 @@ fn bill(id: u64, invoice: Option<Date>, status: Outcome<BillStatus>) -> UnpaidBi
         payable: None,
         credit: Gstr3bTaxAmounts::default(),
         credit_latest_by: Outcome::unsupported("test", "not used"),
+        credit_after_revocation: Outcome::Value(None),
         status,
     }
 }

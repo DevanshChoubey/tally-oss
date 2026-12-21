@@ -15,11 +15,13 @@
 
 mod analysis;
 mod budgets;
+mod cancellation;
 mod cheques;
 mod cmp08;
 mod cost_centres;
 mod edoc;
 mod forex;
+mod gst_facts;
 mod gst_type;
 mod gstr1_filing;
 mod msme;
@@ -210,6 +212,13 @@ enum Cmd {
         #[command(subcommand)]
         what: edoc::EdocCmd,
     },
+    /// What the company records about its GST returns: the day the annual return was furnished, and
+    /// whether it pays tax as an e-commerce operator.
+    GstFacts {
+        /// What to do.
+        #[command(subcommand)]
+        what: gst_facts::GstFactsCmd,
+    },
     /// The recipient's invoice and the payment vouchers of a reverse-charge purchase: show, issue
     /// and withdraw them.
     Rcm {
@@ -223,6 +232,13 @@ enum Cmd {
         /// What to do.
         #[command(subcommand)]
         what: gstr1_filing::FiledCmd,
+    },
+    /// The cancellations of a GST registration and the orders that revoked them, and the time
+    /// limit of input credit they give.
+    Cancellation {
+        /// What to do.
+        #[command(subcommand)]
+        what: cancellation::CancellationCmd,
     },
     /// The type of a GST registration, regular or composition, and its changes from a day.
     GstType {
@@ -373,7 +389,9 @@ struct CheckFileArgs {
 /// What `export` can write.
 #[derive(Debug, Subcommand)]
 enum ExportCmd {
-    /// GSTR-1 for one period, as JSON.
+    /// GSTR-1 for one period, as JSON. A voucher in it that should be checked before filing, such
+    /// as one whose source gave another GSTIN than the customer's ledger, is named on standard
+    /// error.
     Gstr1(Gstr1Args),
     /// The amendment tables of a GSTR-1 (9A, 9C, 10 and 11(II)), as tab-separated text: what the
     /// books now differ by from the earlier returns recorded with `gstr1-filed record`. Not a
@@ -576,8 +594,10 @@ fn run(cmd: &Cmd) -> anyhow::Result<ExitCode> {
         Cmd::RebuildCheck { file } => in_span("rebuild-check", || rebuild_check(file)),
         Cmd::Conformance(args) => in_span("conformance", || conformance(args)),
         Cmd::Edoc { what } => in_span("edoc", || edoc::run(what)),
+        Cmd::GstFacts { what } => in_span("gst-facts", || gst_facts::run(what)),
         Cmd::Rcm { what } => in_span("rcm", || rcm::run(what)),
         Cmd::Gstr1Filed { what } => in_span("gstr1-filed", || gstr1_filing::run(what)),
+        Cmd::Cancellation { what } => in_span("cancellation", || cancellation::run(what)),
         Cmd::GstType { what } => in_span("gst-type", || gst_type::run(what)),
         Cmd::Tds { what } => in_span("tds", || tds::run(what)),
         Cmd::Payroll { what } => payroll::run(what),
@@ -905,6 +925,12 @@ fn export_gstr1(args: &Gstr1Args) -> anyhow::Result<ExitCode> {
             match &args.out {
                 Some(path) => write_atomic(path, json.as_bytes())?,
                 None => println!("{json}"),
+            }
+            // The file is made; what its figures rest on and the books cannot settle is said.
+            if let Outcome::Value(ret) = api.gstr1(&gstin, period)? {
+                for line in api.gstr1_check_lines(&ret)? {
+                    eprintln!("check: {line}");
+                }
             }
             Ok(ExitCode::SUCCESS)
         }
