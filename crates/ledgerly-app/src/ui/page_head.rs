@@ -184,7 +184,8 @@ fn head_titled(
     let measured = |ui: &mut Ui| {
         actions(ui);
         let used = ui.max_rect().right() - ui.min_rect().left();
-        if taken.is_none_or(|w| (w - used).abs() > 0.5) {
+        // Once they wrap they read narrower than they are: the width they need is the widest seen.
+        if taken.is_none_or(|w| used > w + 0.5 || (!narrow && w - used > 0.5)) {
             ui.data_mut(|d| d.insert_temp(id, used));
             ui.ctx().request_discard("page head actions measured");
         }
@@ -198,7 +199,9 @@ fn head_titled(
             let width = ui.available_width();
             ui.allocate_ui_with_layout(
                 egui::vec2(width, crate::theme::INPUT_H),
-                Layout::right_to_left(Align::Center),
+                // Wider than the page, they take a second row rather than run off its left edge.
+                Layout::right_to_left(Align::Center)
+                    .with_main_wrap(taken.is_some_and(|w| w > width + 0.5)),
                 measured,
             );
         })

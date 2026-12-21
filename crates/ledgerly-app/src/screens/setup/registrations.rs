@@ -104,6 +104,8 @@ pub struct GstRegistrationsScreen {
     counted: Option<Counted>,
     call: Latest<Answer>,
     asked: bool,
+    /// Esc on typed text asks first.
+    typed: crate::ui::leave::Typed,
     notice: Option<(NoteKind, String)>,
 }
 
@@ -471,14 +473,14 @@ fn draw_old(
     ui.horizontal(|ui| {
         ui.add_enabled_ui(!busy, |ui| {
             let label = crate::i18n::t("gstins.count");
-            if button(ui, &label, None, ButtonKind::Secondary).clicked() {
+            if button(ui, &label, Some("Alt+N"), ButtonKind::Secondary).clicked() {
                 ask = Some(Ask::Count);
             }
         });
         let ready = !busy && old.gstin.is_some() && counted.is_some_and(|count| count > 0);
         ui.add_enabled_ui(ready, |ui| {
             let label = crate::i18n::t("gstins.record");
-            if button(ui, &label, None, ButtonKind::Primary).clicked() {
+            if button(ui, &label, Some("Alt+R"), ButtonKind::Primary).clicked() {
                 ask = Some(Ask::Record);
             }
         });
@@ -492,15 +494,30 @@ impl Screen for GstRegistrationsScreen {
     }
 
     fn keys(&self, tr: &Tr) -> Vec<KeyHint> {
-        vec![
+        let mut hints = vec![
             KeyHint::new("Tab", tr.t("setup.key.next_field")),
             KeyHint::new("Ctrl+A", tr.t("gstins.add")),
-        ]
+        ];
+        if matches!(self.left, Some(1..)) {
+            hints.push(KeyHint::new("Alt+N", tr.t("gstins.count")));
+            hints.push(KeyHint::new("Alt+R", tr.t("gstins.record")));
+        }
+        hints
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, ctx: &mut AppCtx) -> ScreenAction {
         self.tick(ctx);
-        let press = ui.input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::A));
+        // Only text still in a field is lost by leaving; what was added or recorded is saved.
+        let open = self.new != NewGstin::default() || self.old != OldVouchers::default();
+        self.typed.guard(ui, open);
+        let old = matches!(self.left, Some(1..));
+        let (press, count, record) = ui.input_mut(|i| {
+            (
+                i.consume_key(Modifiers::COMMAND, Key::A),
+                old && i.consume_key(Modifiers::ALT, Key::N),
+                old && i.consume_key(Modifiers::ALT, Key::R),
+            )
+        });
         // Enter past the last field stays there: a button acts.
         let _last = crate::ui::form::keys(ui, company_form());
         page_head(
@@ -523,7 +540,13 @@ impl Screen for GstRegistrationsScreen {
         }
         let busy = self.call.is_pending();
         let counted = self.counted();
-        let mut ask = (press && !self.new.gstin.trim().is_empty()).then_some(Ask::Add);
+        let mut ask = if press && !self.new.gstin.trim().is_empty() {
+            Some(Ask::Add)
+        } else if count {
+            Some(Ask::Count)
+        } else {
+            record.then_some(Ask::Record)
+        };
         egui::ScrollArea::vertical().show(ui, |ui| {
             card(ui, |ui| {
                 ui.set_min_width(ui.available_width());
