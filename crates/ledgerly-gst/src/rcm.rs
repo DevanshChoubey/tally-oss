@@ -87,6 +87,12 @@
 //! voucher without it is `Unsupported`. The rule set passed in must have been selected for that
 //! date, or the call is an error.
 //!
+//! The rate is therefore the one in force on the supply date. Where the rate changed, s.14 fixes
+//! the time of supply "notwithstanding anything contained in section 12 or section 13": from
+//! whether the supply was made before the change, and the dates of the invoice and the payment.
+//! The books hold no date of supply apart from this one, so the user gives the date s.14 fixes;
+//! nothing here can tell that another was meant.
+//!
 //! # Not decided (returns `Unsupported`)
 //!
 //! Vouchers that are not purchases (sales, credit notes, debit notes and every other kind),
@@ -323,7 +329,7 @@ fn evaluate(
     let Some(tos) = v.rare.supply_date else {
         return unsupported(
             "time of supply under reverse charge",
-            "set the supply date: under reverse charge it follows s.12(3) and s.13(3) and cannot be taken from the voucher date",
+            "set the supply date: under reverse charge it follows s.12(3) and s.13(3), or s.14 where the rate of tax changed, and cannot be taken from the voucher date",
         );
     };
     if rules.date() != tos {
@@ -607,7 +613,7 @@ fn supplier_of(v: &Voucher, masters: &Masters) -> Result<Outcome<Supplier>, GstE
     let Some(details) = party.party_on(masters.supply_day(v)) else {
         return unsupported(
             "reverse charge on a purchase from a ledger without party details",
-            "the supplier's registration is not on the party ledger; add it",
+            crate::stray_outward::supplier_unknown(masters, party),
         );
     };
     let registered = match details.registration {

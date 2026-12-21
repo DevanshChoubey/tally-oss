@@ -1916,20 +1916,6 @@ fn pay(a: &PayArgs) -> anyhow::Result<ExitCode> {
         return Ok(refuse("Bank", &format!("no ledger is named {}", a.bank)));
     };
     let paid_from = a.instrument.paid_from(bank)?;
-    // Voucher ids are not assigned by the engine: the next one after the largest in use.
-    let Some(next) = books
-        .vouchers
-        .keys()
-        .map(|id| id.0)
-        .max()
-        .unwrap_or(0)
-        .checked_add(1)
-    else {
-        return Ok(refuse(
-            "Stat payment",
-            "the company file has no free voucher id left",
-        ));
-    };
     let deposit = match a.deposit.details(&books, None) {
         Ok(d) => d,
         Err(code) => return Ok(code),
@@ -1940,7 +1926,8 @@ fn pay(a: &PayArgs) -> anyhow::Result<ExitCode> {
         (from, to),
         &paid_from,
         date,
-        VoucherId(next),
+        // The engine numbers it, above any deleted voucher that a kept record names.
+        VoucherId(0),
         deposit,
     )?);
     let result = take!(api.execute(Command::PostVoucher(draft))?);

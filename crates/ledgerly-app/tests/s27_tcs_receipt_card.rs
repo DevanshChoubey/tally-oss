@@ -128,6 +128,7 @@ fn receipt_screen(earlier: i64, rupees: &str) -> (tempfile::TempDir, VoucherEntr
             cost_done: false,
             refs: Vec::new(),
             bank: ledgerly_app::screens::voucher_entry::BankText::default(),
+            details_of: None,
         })
         .collect();
     let app = AppCtx {

@@ -131,6 +131,7 @@ fn fill(
         cost_done: false,
         refs: Vec::new(),
         bank: ledgerly_app::screens::voucher_entry::BankText::default(),
+        details_of: None,
     };
     screen.draft_mut().rows = vec![
         row(dep, DrCr::Dr, "Depreciation"),

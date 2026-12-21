@@ -227,6 +227,7 @@ impl GstScreen {
             self.notice = Some(self.tr.t("gst.answers.not_read"));
             return;
         };
+        self.answers_opened = stored;
         self.answers_form = Some(PaymentAnswersForm::new(&stored, period, &self.period_label));
     }
 

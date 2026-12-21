@@ -8,17 +8,21 @@ use ledgerly_core::{DrCr, Outcome, Paise, Period, SignedAmount};
 use ledgerly_model::Books;
 
 use crate::i18n::{t, tf};
+use crate::shell::submit::save_opened;
 
 use super::{BudgetRow, LineForm, LineRow};
 
-/// Reads the budgets with their masters' names.
-pub(super) fn read_all(api: &mut Api) -> Result<Vec<BudgetRow>, String> {
+/// Reads the budgets, each with its masters' names.
+pub(super) fn read_all(api: &mut Api) -> Result<Vec<(BudgetRow, Budget)>, String> {
     let books = match api.books().map_err(|e| e.to_string())? {
         Outcome::Value(b) => b,
         Outcome::Unsupported(u) => return Err(u.reason),
     };
     let budgets = api.budgets().map_err(|e| e.to_string())?;
-    Ok(budgets.iter().map(|b| budget_row(&books, b)).collect())
+    Ok(budgets
+        .into_iter()
+        .map(|b| (budget_row(&books, &b), b))
+        .collect())
 }
 
 /// One budget as the screen shows it.
@@ -168,17 +172,29 @@ pub fn line_of(books: &Books, f: &LineForm) -> Result<BudgetLine, String> {
     Ok(BudgetLine { target, amount })
 }
 
-/// Sets the line the form gives.
-pub(super) fn set_line(api: &mut Api, f: &LineForm) -> Result<(), String> {
+/// Sets the line the form gives: only while the budget has on that master what `opened`, the
+/// budgets listed when the form opened, showed.
+pub(super) fn set_line(api: &mut Api, opened: &[Budget], f: &LineForm) -> Result<(), String> {
     let books = match api.books().map_err(|e| e.to_string())? {
         Outcome::Value(b) => b,
         Outcome::Unsupported(u) => return Err(u.reason),
     };
     let line = line_of(&books, f)?;
-    refusal(
-        api.set_budget_line(f.budget.trim(), line)
-            .map_err(|e| e.to_string()),
-    )
+    let name = f.budget.trim();
+    let held = |budgets: &[Budget]| {
+        budgets
+            .iter()
+            .find(|b| b.name.eq_ignore_ascii_case(name))
+            .and_then(|b| b.line_on(&line.target))
+            .cloned()
+    };
+    refusal(save_opened(
+        api,
+        "budgets.title",
+        &held(opened),
+        |api| Ok(held(&api.budgets()?)),
+        |api| api.set_budget_line(name, line.clone()),
+    ))
 }
 
 /// An amount with its side, Indian grouping ("25,000.00 Dr").

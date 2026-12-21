@@ -16,6 +16,7 @@ use ledgerly_core::{FinancialYear, Gstin, Outcome, Paise, Period, StateCode};
 use crate::i18n::Tr;
 use crate::screens::home::draw::title;
 use crate::screens::wire::{Done, Latest, unsupported_text};
+use crate::shell::submit::save_opened;
 use crate::theme::{TEXT_BODY, TEXT_META};
 use crate::ui::button::{ButtonKind, button};
 use crate::ui::note::{NoteKind, note};
@@ -192,6 +193,17 @@ fn fetch(api: &mut Api, gstin: &Gstin, period: Period, view: View) -> Rule42Feed
     }
 }
 
+/// What a call came back with.
+#[derive(Debug)]
+struct Answer {
+    feed: Rule42Feed,
+    /// The marks the form opens with: the stored ones, or the typed ones that were refused.
+    kept: Rule42Marks,
+    stored: Rule42Marks,
+    /// Why the signed-in user may not write the working to a file, if so.
+    export_refused: Option<String>,
+}
+
 /// The Rule 42 screen.
 pub struct Rule42Screen {
     gstin: Gstin,
@@ -201,9 +213,13 @@ pub struct Rule42Screen {
     feed: Rule42Feed,
     /// The marks kept for the period, so the form opens with them even when the working refuses.
     kept: Rule42Marks,
+    /// The marks stored when they were last read; `kept` holds the typed ones after a refusal.
+    stored: Rule42Marks,
+    /// `stored` when the form opened.
+    opened: Rule42Marks,
     /// Why the signed-in user may not write the working to a file, if so.
     export_refused: Option<String>,
-    call: Latest<(Rule42Feed, Rule42Marks, Option<String>)>,
+    call: Latest<Answer>,
     wanted: Option<Wanted>,
     form: Option<MarksForm>,
     notice: Option<String>,
@@ -221,6 +237,8 @@ impl Rule42Screen {
             view: View::Month,
             feed: Rule42Feed::Loading,
             kept: Rule42Marks::default(),
+            stored: Rule42Marks::default(),
+            opened: Rule42Marks::default(),
             export_refused: None,
             call: Latest::default(),
             wanted: Some(Wanted::Fetch),
@@ -274,6 +292,7 @@ impl Rule42Screen {
             // A working can refuse because of the marks (more than the credit in the books), so
             // the form still opens with what is kept. Marks that cannot be read open empty.
             Rule42Feed::Month(_) | Rule42Feed::Unsupported(_) => {
+                self.opened = self.stored;
                 self.form = Some(MarksForm::from_marks(&self.kept));
             }
             Rule42Feed::Loading | Rule42Feed::Year(_) | Rule42Feed::Failed(_) => {}
@@ -311,35 +330,56 @@ impl Rule42Screen {
             && let Some(wanted) = self.wanted.take()
         {
             let (gstin, period, view) = (self.gstin.clone(), self.period, self.view);
+            let opened = self.opened;
             self.call.start(worker, move |api| {
+                let from = period.from();
                 if let Wanted::Save(marks) = wanted {
-                    match api.set_rule42_marks(period.from(), marks) {
-                        Ok(Outcome::Value(())) => crate::shell::submit::note_changed(),
+                    let saved = save_opened(
+                        api,
+                        "rule42.form.title",
+                        &opened,
+                        |api| api.rule42_marks(from),
+                        |api| api.set_rule42_marks(from, marks),
+                    );
+                    let refused = match saved {
+                        Ok(Outcome::Value(())) => None,
                         Ok(Outcome::Unsupported(u)) => {
-                            return (Rule42Feed::Unsupported(unsupported_text(&u)), marks, None);
+                            Some(Rule42Feed::Unsupported(unsupported_text(&u)))
                         }
-                        Err(e) => return (Rule42Feed::Failed(e.to_string()), marks, None),
+                        Err(e) => Some(Rule42Feed::Failed(e)),
+                    };
+                    if let Some(feed) = refused {
+                        return Answer {
+                            feed,
+                            kept: marks,
+                            stored: api.rule42_marks(from).unwrap_or(opened),
+                            export_refused: None,
+                        };
                     }
+                    crate::shell::submit::note_changed();
                 }
-                match api.rule42_marks(period.from()) {
-                    Ok(kept) => (
-                        fetch(api, &gstin, period, view),
+                match api.rule42_marks(from) {
+                    Ok(kept) => Answer {
+                        feed: fetch(api, &gstin, period, view),
                         kept,
-                        super::export_refusal(api),
-                    ),
-                    Err(e) => (
-                        Rule42Feed::Failed(e.to_string()),
-                        Rule42Marks::default(),
-                        None,
-                    ),
+                        stored: kept,
+                        export_refused: super::export_refusal(api),
+                    },
+                    Err(e) => Answer {
+                        feed: Rule42Feed::Failed(e.to_string()),
+                        kept: Rule42Marks::default(),
+                        stored: Rule42Marks::default(),
+                        export_refused: None,
+                    },
                 }
             });
         }
         match self.call.poll() {
-            Some(Done::Ready((feed, kept, refused))) => {
-                self.feed = feed;
-                self.export_refused = refused;
-                self.kept = kept;
+            Some(Done::Ready(answer)) => {
+                self.feed = answer.feed;
+                self.export_refused = answer.export_refused;
+                self.kept = answer.kept;
+                self.stored = answer.stored;
             }
             Some(Done::Lost) => self.feed = Rule42Feed::Failed(self.tr.t("rule42.lost")),
             None => {}

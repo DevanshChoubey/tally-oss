@@ -5,7 +5,7 @@
 //! quantities beside the lines; they come from here, never from the screen.
 
 use ledgerly_core::{Date, Gstin, LedgerId, MoneyError, Outcome, Qty, StockItemId};
-use ledgerly_model::{BaseVoucherKind, VoucherStatus};
+use ledgerly_model::{BaseVoucherKind, Voucher, VoucherStatus};
 
 use ledgerly_gst::GstError;
 
@@ -57,6 +57,14 @@ fn original_kind(kind: BaseVoucherKind) -> Option<BaseVoucherKind> {
         | BaseVoucherKind::PhysicalStock
         | BaseVoucherKind::SalesOrder
         | BaseVoucherKind::PurchaseOrder => None,
+    }
+}
+
+/// Whether `v` records another of the company's GSTINs than `own`, as far as both are said.
+fn of_another(own: Option<&Gstin>, v: &Voucher) -> bool {
+    match (own, &v.rare.gst_registration) {
+        (Some(own), Some(held)) => own != held,
+        (None, _) | (_, None) => false,
     }
 }
 
@@ -119,12 +127,8 @@ impl Api {
             } else {
                 v.number.as_deref()
             };
-            let of_another = match (own, &v.rare.gst_registration) {
-                (Some(own), Some(held)) => own != held,
-                (None, _) | (_, None) => false,
-            };
             is_original
-                && !of_another
+                && !of_another(own, v)
                 && v.party == Some(party)
                 && v.status != VoucherStatus::Cancelled
                 && !wanted.is_empty()

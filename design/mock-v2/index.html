@@ -7891,7 +7891,7 @@ SCREENS.currencies={title:'Currencies',default:'default',
      master", broken up "into multiple bills"). The opening balance becomes the bills' total. */
   else if(st==='bills')right=`<div class="card pad"><h2>Opening bills of a ledger</h2><div style="display:grid;gap:10px;margin-top:8px">
      ${fld('Ledger','','A bill-wise party ledger, by name')}
-     <div class="fld"><label>Bills</label><textarea aria-label="Bills" rows="4"></textarea><span class="hint">One bill a line: name, date, amount, Dr or Cr; for example EXP/101, 10-02-2026, $1000 @ 74.16, Dr. Each bill may have its own rate; the opening balance becomes the bills' total.</span></div></div>${actions()}</div>`;
+     <div class="fld"><label>Bills</label><textarea aria-label="Bills" rows="4"></textarea><span class="hint">One bill a line: name, date, amount, Dr or Cr; for example EXP/101, 10-02-2026, $1000 @ 74.16, Dr. After it you may add the due date or credit days, for example 30 days; leave it out to keep the one already saved, or type - for none. Each bill may have its own rate; the opening balance becomes the bills' total.</span></div></div>${actions()}</div>`;
   else if(st==='new')right=`<div class="card pad"><h2>New currency</h2><div style="display:grid;gap:10px;margin-top:8px">
      ${fld('Symbol','','Used in amounts, for example $')}${fld('Formal name','','The name the world knows it by; no two alike')}${fld('ISO currency code','','Three letters, for example USD')}
      ${fld('Number of decimal places','','From the currency\'s fractional unit')}

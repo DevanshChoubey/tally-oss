@@ -6,11 +6,12 @@
 //! undone without a word. So a form keeps the record it opened, and the save goes through only
 //! while the books still hold that one. Vouchers are looked at by [`Api::changed_since`].
 
-use ledgerly_core::Outcome;
-use ledgerly_model::{Company, MasterSnapshot, Masters};
+use ledgerly_core::{Date, Outcome, StockItemId};
+use ledgerly_model::{Company, CreditTerms, MasterSnapshot, Masters, PriceSlab};
 
 use crate::books_changed::BooksChange;
 use crate::command::{Command, CommandResult, CurrencyCommand};
+use crate::credit_limit::terms_of;
 use crate::error::ApiError;
 use crate::facade::{Api, Committed};
 
@@ -111,6 +112,22 @@ pub(crate) fn altered_by(cmd: &Command) -> Option<MasterSnapshot> {
     })
 }
 
+/// The refusal of a save of `name`, which somebody changed since it was opened.
+fn changed(name: &str) -> ApiError {
+    ApiError::BooksChanged(BooksChange::ThisRecord(name.to_owned()))
+}
+
+/// One item's price list as a screen showed it and as it is to be.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PriceListChange {
+    /// The item.
+    pub item: StockItemId,
+    /// The slabs shown when the screen read the list; empty when it had none.
+    pub opened: Vec<PriceSlab>,
+    /// The slabs to keep; empty takes the list away.
+    pub slabs: Vec<PriceSlab>,
+}
+
 impl Api {
     /// [`Api::execute`] for an alteration of the master a form showed as `opened`: saved only while
     /// the books still hold it as it was opened.
@@ -123,10 +140,19 @@ impl Api {
         opened: &MasterSnapshot,
         cmd: &Command,
     ) -> Result<Outcome<CommandResult>, ApiError> {
+        self.execute_while(cmd, |api| api.refuse_if_altered(opened))
+    }
+
+    /// Runs `cmd` only while `unchanged` finds what the user saw. It is asked each time the command
+    /// is worked out: again when another writer was first.
+    fn execute_while(
+        &mut self,
+        cmd: &Command,
+        unchanged: impl Fn(&Api) -> Result<(), ApiError>,
+    ) -> Result<Outcome<CommandResult>, ApiError> {
         self.reload_if_stale()?;
-        // Looked at each time the command is worked out: again when another writer was first.
         let planned = |api: &Api| {
-            api.refuse_if_altered(opened)?;
+            unchanged(api)?;
             api.plan(cmd.clone())
         };
         Ok(
@@ -140,6 +166,99 @@ impl Api {
         )
     }
 
+    /// Saves the credit `terms` of the parties whose terms a screen showed as `opened`: only while
+    /// each of them still has those terms.
+    ///
+    /// # Errors
+    /// [`ApiError::BooksChanged`] with [`BooksChange::ThisRecord`] and the first party whose terms
+    /// were changed since (nothing is written); as [`Api::execute`].
+    pub fn set_credit_terms_from(
+        &mut self,
+        opened: &[CreditTerms],
+        terms: Vec<CreditTerms>,
+    ) -> Result<Outcome<CommandResult>, ApiError> {
+        self.execute_while(&Command::SetCreditTerms(terms), |api| {
+            let Outcome::Value(books) = api.cached_books()? else {
+                return Ok(());
+            };
+            let masters = &books.masters;
+            opened
+                .iter()
+                .find(|shown| terms_of(masters, shown.ledger) != **shown)
+                .map_or(Ok(()), |shown| {
+                    Err(changed(
+                        masters
+                            .ledgers
+                            .get(&shown.ledger)
+                            .map_or("", |l| l.name.as_str()),
+                    ))
+                })
+        })
+    }
+
+    /// Saves the price lists of `level` from `applicable_from`, each of which a screen showed as
+    /// its [`PriceListChange::opened`]: only while every one of them is still so.
+    ///
+    /// # Errors
+    /// [`ApiError::BooksChanged`] with [`BooksChange::ThisRecord`] and the first item whose list
+    /// was changed since (nothing is written); as [`Api::execute`].
+    pub fn set_price_list_from(
+        &mut self,
+        level: &str,
+        applicable_from: Date,
+        changes: &[PriceListChange],
+    ) -> Result<Outcome<CommandResult>, ApiError> {
+        let cmd = Command::SetPriceList {
+            level: level.to_owned(),
+            applicable_from,
+            lists: changes.iter().map(|c| (c.item, c.slabs.clone())).collect(),
+        };
+        self.execute_while(&cmd, |api| {
+            let Outcome::Value(books) = api.cached_books()? else {
+                return Ok(());
+            };
+            for change in changes {
+                let Some(item) = books.masters.stock_items.get(&change.item) else {
+                    // The command refuses an item that is gone.
+                    continue;
+                };
+                let now = item
+                    .prices
+                    .iter()
+                    .find(|p| p.level == level.trim() && p.applicable_from == applicable_from)
+                    .map_or(&[][..], |p| p.slabs.as_slice());
+                if now != change.opened {
+                    return Err(changed(&item.name));
+                }
+            }
+            Ok(())
+        })
+    }
+
+    /// Runs `save` for a screen that showed `opened`, which `now` reads from the books: only while
+    /// they still hold that. For what is kept as settings and saved whole. `name` is what the
+    /// message calls it.
+    ///
+    /// `save` commits on the books looked at here: when another writer is first in between, it is
+    /// refused by [`ledgerly_store::StoreError::Moved`] and nothing of that writer's is undone.
+    ///
+    /// # Errors
+    /// [`ApiError::BooksChanged`] with [`BooksChange::ThisRecord`] when it was changed since
+    /// (`save` is not run); those of `now` and `save`.
+    pub fn save_if_unchanged<T: PartialEq, R>(
+        &mut self,
+        name: &str,
+        opened: &T,
+        now: impl FnOnce(&Api) -> Result<T, ApiError>,
+        save: impl FnOnce(&mut Api) -> Result<R, ApiError>,
+    ) -> Result<R, ApiError> {
+        self.catch_up()?;
+        if now(self)? != *opened {
+            return Err(changed(name));
+        }
+        save(self)
+    }
+
     /// Refuses when the books do not hold `opened` as it is.
     pub(crate) fn refuse_if_altered(&self, opened: &MasterSnapshot) -> Result<(), ApiError> {
         let Outcome::Value(books) = self.cached_books()? else {
@@ -149,9 +268,7 @@ impl Api {
         if held(&books.masters, opened).as_ref() == Some(opened) {
             return Ok(());
         }
-        Err(ApiError::BooksChanged(BooksChange::ThisRecord(
-            name_of(opened).to_owned(),
-        )))
+        Err(changed(name_of(opened)))
     }
 
     /// The master `cmd` alters, as the books held here have it.
@@ -180,9 +297,7 @@ impl Api {
         if let Outcome::Value(books) = self.cached_books()?
             && books.company != *opened
         {
-            return Err(ApiError::BooksChanged(BooksChange::ThisRecord(
-                books.company.name.clone(),
-            )));
+            return Err(changed(&books.company.name));
         }
         self.alter_company(company)
     }

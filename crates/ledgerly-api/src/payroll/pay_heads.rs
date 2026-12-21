@@ -11,7 +11,7 @@
 //! head's payroll settings are written in the same audited commit, so a refused pay head leaves
 //! no ledger and a refused ledger leaves no pay head.
 
-use ledgerly_core::{GroupId, LedgerId, Outcome, Paise, SignedAmount};
+use ledgerly_core::{GroupId, LedgerId, Outcome, Paise, SignedAmount, Unsupported};
 use ledgerly_model::{Books, Ledger};
 use ledgerly_payroll::check_pay_head;
 use ledgerly_payroll::masters::PayHead;
@@ -66,7 +66,9 @@ impl Api {
             tally: None,
             closing_values: Vec::new(),
         };
-        let cmd = command::assign_ids(Command::CreateLedger(new), &books)?;
+        let cmd = Command::CreateLedger(new);
+        let taken = self.taken_id(&cmd, &books)?;
+        let cmd = command::assign_ids(cmd, &books, taken)?;
         let Command::CreateLedger(new) = &cmd else {
             return Ok(Outcome::unsupported(
                 "Pay head",
@@ -147,6 +149,28 @@ impl Api {
             Outcome::Value(_) => Ok(Outcome::Value(())),
             Outcome::Unsupported(u) => Ok(Outcome::Unsupported(u)),
         }
+    }
+
+    /// The refusal of a ledger's deletion when it is a pay head's: that would leave the pay head,
+    /// and the salary details and formulas that list it, naming a ledger that is gone.
+    /// [`Api::delete_pay_head`] looks at those and deletes both (round s110).
+    ///
+    /// # Errors
+    /// [`ApiError::Store`] when the audit log cannot be read; [`ApiError::SignInRequired`].
+    pub(crate) fn pay_head_ledger_guard(
+        &self,
+        cmd: &Command,
+    ) -> Result<Option<Unsupported>, ApiError> {
+        let Command::DeleteLedger(id) = cmd else {
+            return Ok(None);
+        };
+        let kept = self.setting(&format!("{PAY_HEAD_PREFIX}{}", id.0))?;
+        Ok(kept.filter(|head| !head.is_empty()).map(|_| Unsupported {
+            what: "Deleting a pay head's ledger".to_owned(),
+            reason: "it is a pay head; delete the pay head under Payroll, Masters, which deletes \
+                     its ledger with it when nothing uses it"
+                .to_owned(),
+        }))
     }
 
     /// The books, once the pay head passes the checks of [`Api::put_pay_head`] that do not need

@@ -186,7 +186,7 @@ fn ledger_field(
     };
     let response = text_field(ui, cx, &spec, &mut row.ledger_text, look, false, None);
     if response.changed() {
-        row.ledger = None;
+        row.drop_ledger();
         cx.events.push(UiEvent::LedgerTyped);
     }
 }

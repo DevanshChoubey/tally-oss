@@ -938,7 +938,7 @@ fn party_supplier_state(v: &Voucher, masters: &Masters) -> Result<Outcome<StateC
     let Some(details) = party.party_on(masters.supply_day(v)) else {
         return unsupported(
             "GST on a purchase from a ledger without party details",
-            "the supplier's state and registration are not on the party ledger; add them",
+            crate::stray_outward::supplier_unknown(masters, party),
         );
     };
     match details.registration {

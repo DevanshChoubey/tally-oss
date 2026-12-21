@@ -45,6 +45,11 @@ pub struct Selection {
     pub process_period: (Date, Date),
     /// The group the process tab processes; `None` is every employee.
     pub process_group: Option<EmployeeGroupId>,
+    /// The payroll ledger picked on the process tab; `None` is that of the newest posted voucher
+    /// of the process.
+    pub process_ledger: Option<LedgerId>,
+    /// The amounts typed on the process tab for pay heads As User Defined Value.
+    pub user_values: super::process_typed::Amounts,
     /// The Form 24Q quarter, 1 to 4, of the tax year.
     pub quarter: u8,
     /// The employee of Form 16.
@@ -120,8 +125,13 @@ pub struct PayrollData {
     pub pending_salary_tax: Outcome<Vec<PendingSalaryTax>>,
     /// The ledgers a salary tax payment can be made from: bank accounts, by name.
     pub banks: Vec<(LedgerId, String)>,
-    /// The payroll ledger of the process tab: that of the newest posted voucher of the process.
+    /// The payroll ledger of the process tab: the one picked, else that of the newest posted
+    /// voucher of the process.
     pub ledger: Option<LedgerId>,
+    /// The ledgers a payroll voucher can credit, by name.
+    pub payroll_ledgers: Vec<(LedgerId, String)>,
+    /// The employees and pay heads the process tab takes a typed amount for.
+    pub typed_heads: Vec<(EmployeeId, LedgerId)>,
     /// The voucher the engine fills for the process tab, not posted (`None` with no ledger).
     pub draft: Option<Outcome<PayrollDraft>>,
 }
@@ -282,6 +292,8 @@ fn resolve(
         process: Process::Salary,
         process_period,
         process_group,
+        process_ledger: None,
+        user_values: BTreeMap::new(),
         quarter,
         form16,
     })
@@ -306,8 +318,9 @@ fn ledger_for(posted: &[PostedPayroll], process: Process) -> Option<LedgerId> {
         .map(|p| p.record.ledger)
 }
 
-/// The auto-fill of the process tab for `s`, with the voucher id `id`.
-fn fill_for(s: &Selection, ledger: LedgerId, id: VoucherId) -> PayrollFill {
+/// The auto-fill of the process tab for `s`, with voucher id 0 (the engine numbers it when it is
+/// posted).
+fn fill_for(s: &Selection, ledger: LedgerId) -> PayrollFill {
     PayrollFill {
         process: s.process,
         from: s.process_period.0,
@@ -315,8 +328,8 @@ fn fill_for(s: &Selection, ledger: LedgerId, id: VoucherId) -> PayrollFill {
         group: s.process_group,
         ledger,
         date: s.process_period.1,
-        id,
-        user_values: BTreeMap::new(),
+        id: VoucherId(0),
+        user_values: s.user_values.clone(),
     }
 }
 
@@ -447,12 +460,20 @@ fn gather(api: &Api, today: Date, selection: Option<Selection>) -> Result<Payrol
         Some(emp) => Some(api.form_16(emp).map_err(e)?),
         None => None,
     };
-    let ledger = ledger_for(&posted, s.process);
+    let ledger = s.process_ledger.or_else(|| ledger_for(&posted, s.process));
+    let payroll_ledgers = match api.payroll_ledgers().map_err(e)? {
+        Outcome::Value(l) => l,
+        Outcome::Unsupported(u) => return Err(unsupported_text(&u)),
+    };
+    let typed_heads = match api
+        .payroll_typed_heads(s.process, s.process_period, s.process_group)
+        .map_err(e)?
+    {
+        Outcome::Value(h) => h,
+        Outcome::Unsupported(u) => return Err(unsupported_text(&u)),
+    };
     let draft = match ledger {
-        Some(l) => Some(
-            api.payroll_draft(&fill_for(&s, l, VoucherId(0)))
-                .map_err(e)?,
-        ),
+        Some(l) => Some(api.payroll_draft(&fill_for(&s, l)).map_err(e)?),
         None => None,
     };
     Ok(PayrollFeed::Ready(Box::new(PayrollData {
@@ -492,14 +513,16 @@ fn gather(api: &Api, today: Date, selection: Option<Selection>) -> Result<Payrol
         pending_salary_tax: api.pending_salary_tax().map_err(e)?,
         banks,
         ledger,
+        payroll_ledgers,
+        typed_heads,
         draft,
         selection: s,
     })))
 }
 
-/// Posts the voucher the process tab shows for `selection`, drafted again on the newest books with
-/// the next free voucher id; nothing is posted when it is not the one `shown` any more (round
-/// s110). Returns the posted voucher's number, or why nothing was posted.
+/// Posts the voucher the process tab shows for `selection`, drafted again on the newest books;
+/// nothing is posted when it is not the one `shown` any more (round s110). Returns the posted
+/// voucher's number, or why nothing was posted.
 pub(super) fn post(
     api: &mut Api,
     selection: &Selection,
@@ -522,27 +545,19 @@ pub(super) fn post(
         .map_or_else(|| posted.id.0.to_string(), String::from))
 }
 
-/// The voucher the engine fills for `selection`, with the next free voucher id.
+/// The voucher the engine fills for `selection`. Its id is 0, so the engine numbers it when it is
+/// posted: only the engine knows which deleted voucher's id is still taken (round s110).
 fn drafted(api: &Api, selection: &Selection) -> Result<Voucher, String> {
-    let books = match api.books().map_err(|e| e.to_string())? {
-        Outcome::Value(b) => b,
-        Outcome::Unsupported(u) => return Err(unsupported_text(&u)),
-    };
     let posted = match api.payroll_vouchers().map_err(|e| e.to_string())? {
         Outcome::Value(p) => p,
         Outcome::Unsupported(u) => return Err(unsupported_text(&u)),
     };
-    let ledger = ledger_for(&posted, selection.process)
+    let ledger = selection
+        .process_ledger
+        .or_else(|| ledger_for(&posted, selection.process))
         .ok_or_else(|| crate::i18n::current().t("payroll.process.no_ledger"))?;
-    // The engine keeps the id a voucher is posted with, so the voucher takes the next free one.
-    let next = books
-        .vouchers
-        .keys()
-        .next_back()
-        .map_or(Some(1), |id| id.0.checked_add(1))
-        .ok_or_else(|| "no free voucher id is left".to_owned())?;
     match api
-        .payroll_draft(&fill_for(selection, ledger, VoucherId(next)))
+        .payroll_draft(&fill_for(selection, ledger))
         .map_err(|e| e.to_string())?
     {
         Outcome::Value(d) => Ok(d.voucher),

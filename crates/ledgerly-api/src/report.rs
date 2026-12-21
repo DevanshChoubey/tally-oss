@@ -525,7 +525,7 @@ pub(crate) fn export(
     p: &ReportParams,
     format: ExportFormat,
     path: &Path,
-) -> Result<Outcome<()>, ApiError> {
+) -> Result<Outcome<Vec<Unsupported>>, ApiError> {
     if format == ExportFormat::Pdf
         && let Some(refused) = crate::print::without_print_layout(&p.kind)
     {
@@ -535,7 +535,21 @@ pub(crate) fn export(
         Outcome::Value(report) => report,
         Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
     };
-    write_report(api, &report, p, format, path)
+    Ok(write_report(api, &report, p, format, path)?.map(|()| without_figure(&report)))
+}
+
+/// Why each figure `report` could not work out is missing, each reason once.
+fn without_figure(report: &Report) -> Vec<Unsupported> {
+    let cells = report.rows.iter().flat_map(|row| &row.cells);
+    let mut out: Vec<Unsupported> = Vec::new();
+    for cell in cells.chain(&report.totals) {
+        if let ledgerly_reports::Cell::Unsupported(why) = cell
+            && !out.contains(why)
+        {
+            out.push(why.clone());
+        }
+    }
+    out
 }
 
 /// Writes `report`, the answer to `p`, to `path` in `format`, atomically.

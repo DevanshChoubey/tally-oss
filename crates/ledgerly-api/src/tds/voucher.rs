@@ -40,6 +40,7 @@ mod advance;
 mod alter;
 mod cover;
 mod goods;
+mod made;
 mod several;
 
 use advance::{ADVANCE_NATURES, advance_amount, goods_advance_refusal, shape_of};
@@ -1348,14 +1349,16 @@ fn receipt_collects_instead<T>(
         })
 }
 
-/// Whether the party's master holds a PAN.
+/// Whether the party's master holds a PAN, typed or inside its GSTIN
+/// ([`ledgerly_model::PartyDetails::pan_on_record`]): 1961 s.206AA(1) takes the higher rate only
+/// where the PAN has not been furnished.
 pub(super) fn party_has_pan(books: &Books, party: LedgerId) -> bool {
     books
         .masters
         .ledgers
         .get(&party)
         .and_then(|l| l.party.as_ref())
-        .is_some_and(|p| p.pan.is_some())
+        .is_some_and(|p| p.pan_on_record().is_some())
 }
 
 /// The buyer's lower-collection certificate for `nature` that covers `date`.
@@ -1384,11 +1387,11 @@ fn earlier_tcs_base(
     let order = |v: &Voucher| (v.date, if v.id.0 == 0 { u64::MAX } else { v.id.0 });
     let mut total = Paise::ZERO;
     for v in books.vouchers.values() {
-        let collected = matches!(
-            stored_tcs_working(v),
-            Some(Ok(w)) if w.status == TcsStatus::Collected
-        );
-        if !collected
+        // The sum is the working's own base: the buyer's debit on a saved sale has the tax in it.
+        let Some(Ok(working)) = stored_tcs_working(v) else {
+            continue;
+        };
+        if working.status != TcsStatus::Collected
             || !counts(v)
             || v.id == current.id
             || !year.contains(v.date)
@@ -1401,7 +1404,7 @@ fn earlier_tcs_base(
             && shape.bank.is_none()
         {
             total = total
-                .checked_add(shape.base)
+                .checked_add(working.base)
                 .map_err(ledgerly_tds::TdsError::from)?;
         }
     }

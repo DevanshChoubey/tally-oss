@@ -81,6 +81,7 @@ fn a_journal_on_contract_charges_is_saved_with_its_tds() {
         cost_done: false,
         refs: Vec::new(),
         bank: ledgerly_app::screens::voucher_entry::BankText::default(),
+        details_of: None,
     };
     s.draft_mut().rows = vec![
         row(CONTRACT_CHARGES, DrCr::Dr, "Contract charges"),

@@ -856,19 +856,25 @@ fn time_of_supply(v: &Voucher) -> Outcome<Date> {
     }
 }
 
+/// The day whose return reports `v`: a customer debit note's own date (CGST Act s.34(4): a debit
+/// note is declared in the return for the month it is issued), else its time of supply.
+#[must_use]
+pub fn reported_on(v: &Voucher) -> Date {
+    if v.rare.customer_debit_note {
+        return v.date;
+    }
+    match time_of_supply(v) {
+        Outcome::Value(d) => d,
+        Outcome::Unsupported(_) => v.date,
+    }
+}
+
 /// Whether `v` is reported in `period`: by its time of supply, the same date G10 uses for sales,
 /// so an invoice dated 31 Jan and supplied on 1 Feb is in February's return and not January's. A
 /// voucher whose time of supply is `Unsupported` is placed by its voucher date instead, so it is
 /// listed (as `NeedsCorrection`) in exactly one period rather than in none.
 fn in_return_period(v: &Voucher, period: Period) -> bool {
-    if v.rare.customer_debit_note {
-        // CGST Act s.34(4): a debit note is declared in the return for the month it is issued.
-        return period.contains(v.date);
-    }
-    match time_of_supply(v) {
-        Outcome::Value(d) => period.contains(d),
-        Outcome::Unsupported(_) => period.contains(v.date),
-    }
+    period.contains(reported_on(v))
 }
 
 // ---------------------------------------------------------------------------------------------

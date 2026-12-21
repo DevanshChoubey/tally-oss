@@ -32,7 +32,7 @@ const COLUMNS: [Width; 3] = [Width::Rest, Width::Fixed(160.0), Width::Fixed(160.
 pub struct BudgetPickScreen {
     from: ReportParams,
     state: BudgetsState,
-    load: Latest<Result<Vec<BudgetRow>, String>>,
+    load: Latest<Result<Vec<(BudgetRow, ledgerly_api::Budget)>, String>>,
     started: bool,
     selected: usize,
 }
@@ -64,7 +64,9 @@ impl BudgetPickScreen {
         }
         if let Some(done) = self.load.poll() {
             self.state = match done {
-                Done::Ready(Ok(rows)) => BudgetsState::Ready(rows),
+                Done::Ready(Ok(read)) => {
+                    BudgetsState::Ready(read.into_iter().map(|(row, _)| row).collect())
+                }
                 Done::Ready(Err(why)) => BudgetsState::Failed(why),
                 Done::Lost => BudgetsState::Failed(t("budgets.worker_stopped")),
             };

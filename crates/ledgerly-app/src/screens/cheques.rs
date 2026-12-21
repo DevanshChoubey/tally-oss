@@ -40,6 +40,7 @@ use crate::screens::home::draw::{split, title};
 use crate::screens::print_job::SavePicker;
 use crate::screens::voucher_sheet::FIELD_HEIGHT;
 use crate::screens::wire::{Done, Latest};
+use crate::shell::submit::save_opened;
 use crate::theme::{TEXT_BODY, TEXT_INPUT, TEXT_META};
 use crate::ui::button::{ButtonKind, button};
 use crate::ui::card::{card, card_flush};
@@ -114,6 +115,19 @@ pub enum StoredLayout {
     NotSet,
     /// The stored layout.
     Set(ChequeLayout),
+}
+
+/// The layout stored for `bank`, or why its text cannot be read.
+fn stored_layout(
+    api: &Api,
+    bank: LedgerId,
+) -> Result<Result<StoredLayout, String>, ledgerly_api::ApiError> {
+    Ok(match api.cheque_layout(bank)? {
+        None => Ok(StoredLayout::NotSet),
+        Some(text) => ChequeLayout::from_toml(&text)
+            .map(StoredLayout::Set)
+            .map_err(|e| e.to_string()),
+    })
 }
 
 /// One bank account and its cheque layout.
@@ -232,6 +246,8 @@ pub struct ChequesScreen {
     form: Option<Form>,
     focus_first: bool,
     form_error: Option<String>,
+    /// The bank accounts as they were listed when the layout form opened.
+    shown: Vec<BankRow>,
     job: Latest<Changed>,
     note: Option<(NoteKind, String)>,
     picker: Picker,
@@ -255,6 +271,7 @@ impl ChequesScreen {
             form: None,
             focus_first: false,
             form_error: None,
+            shown: Vec::new(),
             job: Latest::default(),
             note: None,
             picker: Picker(Box::new(save_pdf_dialog)),
@@ -376,6 +393,7 @@ impl ChequesScreen {
                 ..LayoutForm::default()
             },
         };
+        self.shown = self.banks().to_vec();
         self.open(Form::Layout(Box::new(form)));
     }
 
@@ -429,13 +447,21 @@ impl ChequesScreen {
         };
         self.form_error = None;
         let bank = form.bank.trim().to_owned();
+        let shown = self.shown.clone();
         self.job.start(worker, move |api: &mut Api| {
             let cleared = text.is_none();
             let result = ledger_named(api, &bank).and_then(|id| {
-                refusal(
-                    api.set_cheque_layout(id, text.as_deref())
-                        .map_err(|e| e.to_string()),
-                )
+                let opened = shown
+                    .into_iter()
+                    .find(|b| b.bank == id)
+                    .map_or(Ok(StoredLayout::NotSet), |b| b.layout);
+                refusal(save_opened(
+                    api,
+                    "cheques.layout.title",
+                    &opened,
+                    |api| stored_layout(api, id),
+                    |api| api.set_cheque_layout(id, text.as_deref()),
+                ))
             });
             Changed::Layout {
                 bank,
@@ -732,12 +758,7 @@ fn read_all(api: &mut Api) -> Result<Read, String> {
         .collect();
     let mut banks = Vec::new();
     for (id, name) in crate::shell::navigate::bank_accounts(&books) {
-        let layout = match api.cheque_layout(id).map_err(|e| e.to_string())? {
-            None => Ok(StoredLayout::NotSet),
-            Some(text) => ChequeLayout::from_toml(&text)
-                .map(StoredLayout::Set)
-                .map_err(|e| e.to_string()),
-        };
+        let layout = stored_layout(api, id).map_err(|e| e.to_string())?;
         banks.push(BankRow {
             bank: id,
             name,
