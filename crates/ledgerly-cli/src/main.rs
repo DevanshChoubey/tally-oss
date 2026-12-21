@@ -25,6 +25,7 @@ mod gstr1_filing;
 mod paid_from;
 mod party_docs;
 mod payroll;
+mod printing;
 mod rcm;
 mod rule42;
 mod stock;
@@ -270,6 +271,15 @@ enum Cmd {
         /// What to make.
         #[command(subcommand)]
         what: party_docs::PartyDocsCmd,
+    },
+    /// Print a saved voucher as a PDF, the one the app's print preview saves.
+    PrintVoucher(printing::PrintVoucherArgs),
+    /// What the company prints on its invoices: its terms, the bank account to pay into, a
+    /// signatory line and a logo. Nothing prints until it is set.
+    InvoicePrinting {
+        /// What to do.
+        #[command(subcommand)]
+        what: printing::InvoicePrintingCmd,
     },
     /// Stock: the bills pending list of delivery and receipt notes not yet fully billed, and the
     /// stock held per godown and batch on a date (the book side of a physical count), and the
@@ -619,6 +629,14 @@ fn run(cmd: &Cmd) -> anyhow::Result<ExitCode> {
         Cmd::ChequeLayout { what } => {
             let _span = tracing::info_span!("command", name = "cheque-layout").entered();
             cheques::run_layout(what)
+        }
+        Cmd::PrintVoucher(args) => {
+            let _span = tracing::info_span!("command", name = "print-voucher").entered();
+            printing::run_print(args)
+        }
+        Cmd::InvoicePrinting { what } => {
+            let _span = tracing::info_span!("command", name = "invoice-printing").entered();
+            printing::run_settings(what)
         }
         Cmd::PrintCheque(args) => {
             let _span = tracing::info_span!("command", name = "print-cheque").entered();

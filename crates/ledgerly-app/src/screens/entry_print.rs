@@ -113,10 +113,15 @@ impl EntryPrint {
         self.head = head_for(&saved.voucher, title, masters);
         let id = saved.id;
         let foreign = party_owes_foreign(&saved.voucher);
+        let copies = ctx
+            .books
+            .as_ref()
+            .map_or_default(|b| ledgerly_api::copy_choices(b, &saved.voucher));
         self.print
             .start(worker, &self.head.title.clone(), move |api, setup| {
                 api.print_voucher_document_with(id, setup)
             });
+        self.print.form_mut().copy_labels = copies;
         if foreign {
             self.print.form_mut().base_and_foreign_total = Some(false);
         }

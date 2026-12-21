@@ -22,12 +22,14 @@ mod bank_voucher;
 mod brs_statement;
 mod budgets;
 mod certificate;
+mod challan_print;
 mod cheque_print;
 mod cheque_ranges;
 mod command;
 mod company_details;
 mod company_vault;
 mod composition;
+mod copy_choice;
 mod credit_limit;
 mod day_book_meta;
 mod delete_voucher;
@@ -54,6 +56,7 @@ mod gstr9;
 mod home;
 mod insert_voucher;
 mod invoice_forex;
+mod invoice_settings;
 mod itc_adjustment;
 mod itc_draft;
 pub mod lan;
@@ -236,6 +239,7 @@ pub use bank_rules::BankRuleSuggestion;
 pub use brs_statement::{BrsLine, BrsStatement};
 pub use certificate::{CERTIFICATE_TITLE, print_integrity_certificate};
 pub use company_vault::{open_vault, verify_vault_file};
+pub use copy_choice::copy_choices;
 pub use day_book_meta::EntryOrigin;
 pub use error::ApiError;
 pub use facade::Api;
@@ -251,6 +255,7 @@ pub use gstr3b_payment::{Gstr3bPayment, HomeGst};
 pub use home::{
     CUSTOMER_LATE_DAYS, CashAndBank, HomeFigures, LateBills, MonthSales, SUPPLIER_LATE_DAYS,
 };
+pub use invoice_settings::{InvoiceSettings, MAX_SIGNATORY_CHARS, MAX_TERMS_CHARS, invoice_banks};
 pub use ledgerly_engine::bills::OpenBill;
 pub use ledgerly_engine::upgrade::PredefinedStep;
 pub use ledgerly_gst::classify::SUPPLY_OPTION_KEY;
@@ -266,7 +271,9 @@ pub use ledgerly_model::{
     AdditionalCost, Address, BomLineKind, Books, Company, EntityKind, Features, JournalSide,
     LineRare, LineRareFields, NegativeStockPolicy, RareFields, Voucher, VoucherRare,
 };
-pub use ledgerly_print::pdf::{EDOC_QR_BOX, PageItem, PageLayout, PrintedDocument};
+pub use ledgerly_print::copies::CopyLabel;
+pub use ledgerly_print::logo::{Logo, MAX_LOGO_BYTES, MAX_LOGO_SIDE};
+pub use ledgerly_print::pdf::{EDOC_QR_BOX, PageImage, PageItem, PageLayout, PrintedDocument};
 pub use ledgerly_print::setup::{MAX_COPIES, PageSelection, Paper, PrintSetup};
 pub use ledgerly_reports::analysis::{
     AnalysisDrill, AnalysisKind, drill_params as analysis_drill_params,
