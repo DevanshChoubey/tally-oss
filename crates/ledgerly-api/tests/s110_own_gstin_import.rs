@@ -61,7 +61,8 @@ fn company(own: &[&str]) -> (tempfile::TempDir, Api) {
         books_begin: date!(2026 - 04 - 01),
         entity_kind: EntityKind::Company,
         features: Features {
-            gst: true,
+            // GST needs a GSTIN (`Features::validate`).
+            gst: !own.is_empty(),
             ..Features::default()
         },
         negative_stock: NegativeStockPolicy::Block,
@@ -222,6 +223,7 @@ fn a_gstin_entered_after_the_first_pull_changes_no_voucher() {
     let before = held(&api);
     assert!(before.rare.extra.contains_key("CMPGSTIN"));
     let mut own = ok(api.books()).company.clone();
+    own.features.gst = true;
     own.registrations = vec![GstRegistration {
         gstin: gstin(KARNATAKA),
         state: gstin(KARNATAKA).state().unwrap(),
