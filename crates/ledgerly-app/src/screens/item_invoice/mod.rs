@@ -858,6 +858,10 @@ impl ItemInvoiceScreen {
     ///
     /// # Errors
     /// [`OpenError`] when the voucher type is missing or inactive.
+    #[expect(
+        clippy::too_many_lines,
+        reason = "one struct literal that starts every field of the screen"
+    )]
     pub fn open_in(
         books: &Books,
         type_id: VoucherTypeId,

@@ -1015,7 +1015,7 @@ fn books_with_notes(vs: Vec<Voucher>) -> Books {
         0,
         true,
     );
-    t.name = "Debit Note".to_owned();
+    "Debit Note".clone_into(&mut t.name);
     books.masters.voucher_types.insert(t.id, t);
     books
 }

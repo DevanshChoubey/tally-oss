@@ -198,6 +198,9 @@ fn setup_with(name: &str, ledgers: Vec<Ledger>) -> (ApiWorker, Books) {
     }
     let mut api = Api::create(&path, &company(), Clock::Fixed(OffsetDateTime::UNIX_EPOCH)).unwrap();
     let mut masters = Masters::default();
+    for g in reserved_groups() {
+        masters.groups.insert(g.id, g);
+    }
     for l in ledgers {
         let out = api.execute(Command::CreateLedger(l.clone())).unwrap();
         assert!(matches!(out, Outcome::Value(_)));
@@ -545,5 +548,23 @@ fn a_party_with_its_registration_set_has_no_such_line() {
     let (_worker, books) = setup("has_registration");
     let mut screen = open_screen(&books);
     fill(&mut screen, &books.masters);
+    assert_eq!(screen.party_without_registration(&books.masters), None);
+}
+
+#[test]
+fn cash_as_the_party_needs_no_registration() {
+    let cash = ledgers()
+        .into_iter()
+        .map(|l| {
+            if l.id == BUYER {
+                plain(BUYER, "Ka Buyer", ReservedGroup::CashInHand)
+            } else {
+                l
+            }
+        })
+        .collect();
+    let (_worker, books) = setup_with("cash_party", cash);
+    let mut screen = open_screen(&books);
+    screen.draft_mut().party = Some(BUYER);
     assert_eq!(screen.party_without_registration(&books.masters), None);
 }

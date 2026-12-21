@@ -17,15 +17,17 @@ use ledgerly_model::Masters;
 use super::{Field, ItemInvoiceScreen};
 use crate::Screen;
 use crate::screens::masters::MastersScreen;
+use crate::screens::voucher_entry::is_cash_or_bank;
 use crate::screens::voucher_sheet as sheet;
 use crate::ui::button::{ButtonKind, button};
 
-/// Whether `party` is a ledger that says nothing of its GST registration.
+/// Whether `party` is a ledger that says nothing of its GST registration. Cash or a bank as the
+/// party is a sale over the counter: it has no registration to set.
 pub(super) fn registration_unset(masters: &Masters, party: LedgerId) -> bool {
     masters
         .ledgers
         .get(&party)
-        .is_some_and(|l| l.party.is_none())
+        .is_some_and(|l| l.party.is_none() && !is_cash_or_bank(masters, l))
 }
 
 impl ItemInvoiceScreen {

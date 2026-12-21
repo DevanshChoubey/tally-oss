@@ -135,7 +135,7 @@ pub fn register(ctx: &Context, form: Id, id: Id, stop: Stop) {
 pub fn check_box(ui: &mut Ui, form: Id, label: &str, value: &mut bool) -> egui::Response {
     let id = field_id(ui.ctx(), form.with(label));
     let response = ui
-        .scope_builder(egui::UiBuilder::new().id(id), |ui| {
+        .scope_builder(egui::UiBuilder::new().scope_id(id), |ui| {
             ui.checkbox(value, label)
         })
         .inner;
