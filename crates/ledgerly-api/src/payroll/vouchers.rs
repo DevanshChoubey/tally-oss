@@ -645,6 +645,9 @@ impl Api {
             Outcome::Value(l) => l,
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
         };
+        if let Some(reason) = over_recovered(&books, &m, &lines, fill)? {
+            return Ok(Outcome::unsupported(what, reason));
+        }
         let record = PayrollRecord {
             process: fill.process,
             from: fill.from,
@@ -776,6 +779,73 @@ pub(crate) fn repeated_refusal(
             p.number.as_deref().unwrap_or("(unnumbered)")
         ),
     }))
+}
+
+/// Why the loans and advances recovered are more than the books show to be owed, on the voucher
+/// date or once every voucher posted is counted; `None` when none is.
+///
+/// Only a pay head whose ledger is an asset is looked at (the help puts a salary advance under
+/// "Loans & Advances (Asset)"): what is recovered for a lender outside is owed to them, not by
+/// the employee. The ledger is one for every employee, so the whole recovery is set against the
+/// whole balance; what each employee owes is not in the books.
+fn over_recovered(
+    books: &Books,
+    m: &PayrollMasters,
+    lines: &[LedgerLine],
+    fill: &PayrollFill,
+) -> Result<Option<String>, ApiError> {
+    let error =
+        |e: ledgerly_core::MoneyError| ApiError::from(ledgerly_payroll::PayrollError::from(e));
+    for line in lines {
+        if m.pay_heads.get(&line.ledger).map(|h| h.kind) != Some(PayHeadType::LoansAndAdvances) {
+            continue;
+        }
+        let Some(ledger) = books
+            .masters
+            .ledgers
+            .get(&line.ledger)
+            .filter(|l| is_asset(books, l.group))
+        else {
+            continue;
+        };
+        let opening = ledger.opening.to_signed().map_err(error)?;
+        let (mut on_date, mut in_all) = (opening, opening);
+        for p in books.postings.iter().filter(|p| {
+            p.ledger == line.ledger && p.voucher != fill.id && p.status == VoucherStatus::Regular
+        }) {
+            let amount = p.amount.to_signed().map_err(error)?;
+            in_all = in_all.checked_add(amount).map_err(error)?;
+            if p.date <= fill.date {
+                on_date = on_date.checked_add(amount).map_err(error)?;
+            }
+        }
+        let owed = on_date.min(in_all).max(Paise::ZERO);
+        if line.amount.amount > owed {
+            return Ok(Some(format!(
+                "{} recovers {}, and only {} is owed on it; enter the advance, or recover no more than that",
+                ledger.name,
+                line.amount.amount.to_rupees(),
+                owed.to_rupees()
+            )));
+        }
+    }
+    Ok(None)
+}
+
+/// Whether the account group, or the primary group above it, is an asset.
+fn is_asset(books: &Books, group: Option<ledgerly_core::GroupId>) -> bool {
+    let mut at = group;
+    // A parent loop cannot hold more groups than there are, so the walk always ends.
+    for _ in 0..=books.masters.groups.len() {
+        let Some(g) = at.and_then(|id| books.masters.groups.get(&id)) else {
+            return false;
+        };
+        if let Some(nature) = g.nature {
+            return nature == ledgerly_model::Nature::Asset;
+        }
+        at = g.parent;
+    }
+    false
 }
 
 /// Why a value typed for the voucher would not be used, naming the employee and the pay head;

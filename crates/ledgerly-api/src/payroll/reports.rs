@@ -111,7 +111,8 @@ pub struct PaySlip {
     pub attendance: BTreeMap<AttendanceTypeId, Decimal>,
     /// Attendance and production from the start of the tax year.
     pub attendance_year_to_date: BTreeMap<AttendanceTypeId, Decimal>,
-    /// The pay heads that affect net salary, in the order of the salary details.
+    /// The pay heads that affect net salary, in the order of the salary details, then those paid
+    /// only earlier in the year (with a nil amount).
     pub lines: Vec<SlipLine>,
     /// Earnings and reimbursements.
     pub earnings: Paise,
@@ -424,7 +425,9 @@ impl Api {
             ));
         }
         let year = mine(tax_year_start(from).unwrap_or(from), to);
-        let (plus, minus) = salary_heads_in_order(&m, &period);
+        // Then the pay heads of earlier months only, which the year to date counts.
+        let shown: Vec<&PayWorking> = period.iter().chain(&year).copied().collect();
+        let (plus, minus) = salary_heads_in_order(&m, &shown);
         let mut lines = Vec::new();
         for head in plus.into_iter().chain(minus) {
             let Some(h) = m.pay_heads.get(&head) else {
