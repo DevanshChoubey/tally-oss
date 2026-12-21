@@ -193,7 +193,7 @@ fn covered(v: &AttendanceVoucher, uses: &[String]) -> String {
     )
 }
 
-fn employed_between(e: &Employee, from: Date, to: Date) -> bool {
+pub(super) fn employed_between(e: &Employee, from: Date, to: Date) -> bool {
     e.joined <= to && e.resigned.is_none_or(|r| r >= from)
 }
 
@@ -749,9 +749,16 @@ fn work_employees(
                 ),
             ));
         }
+        let entered = attendance.get(&e.id).unwrap_or(&none_attendance);
+        if let Outcome::Unsupported(u) = month_checks::attendance(m, e, details, fill.from, entered)
+        {
+            return Ok(Outcome::Unsupported(u));
+        }
+        let mut tax_so_far = tax_to_date(e.id, fill.from, posted, &m.pay_heads)?;
+        month_checks::earlier_months(api, m, posted, e, fill.from, &mut tax_so_far)?;
         let statutory = StatutoryContext {
             pf_rate,
-            tax_to_date: tax_to_date(e.id, fill.from, posted, &m.pay_heads)?,
+            tax_to_date: tax_so_far,
         };
         let input = PayInput {
             employee: e,
@@ -760,7 +767,7 @@ fn work_employees(
             details,
             from: fill.from,
             to: fill.to,
-            attendance: attendance.get(&e.id).unwrap_or(&none_attendance),
+            attendance: entered,
             user_values: fill.user_values.get(&e.id).unwrap_or(&none_values),
             statutory: &statutory,
             process: fill.process,

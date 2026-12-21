@@ -11,8 +11,9 @@
 //! contribution voucher is made ([`crate::pf::establishment_total`]).
 
 use std::collections::BTreeMap;
+use std::fmt::Write as _;
 
-use ledgerly_core::{LedgerId, Outcome, Paise, Rate};
+use ledgerly_core::{Date, LedgerId, Outcome, Paise, Rate};
 use serde::{Deserialize, Serialize};
 
 use crate::check::round;
@@ -40,6 +41,14 @@ pub struct TaxToDate {
     /// Basic pay and dearness allowance of earlier months ([`PayHead::nps_salary`]).
     #[serde(default)]
     pub nps_salary: Paise,
+    /// The first month of the tax year without a posted salary after one that has it; the
+    /// year's tax is refused then.
+    #[serde(default)]
+    pub skipped: Option<Date>,
+    /// When no salary of the tax year is posted yet, the first earlier month the employee was
+    /// employed in; the working names it.
+    #[serde(default)]
+    pub uncounted_from: Option<Date>,
 }
 
 /// What the statutory pay types need beyond the employee and the month.
@@ -296,6 +305,17 @@ pub fn income_tax(
         }
     }
     let to_date = &input.statutory.tax_to_date;
+    if let Some(month) = to_date.skipped {
+        return Ok(Outcome::unsupported(
+            what,
+            format!(
+                "no salary voucher is posted for {} for {} {}, after an earlier month that has one: the year's salary and tax would leave that month out; post it first",
+                e.name,
+                month.month(),
+                month.year()
+            ),
+        ));
+    }
     let projection = project(input, lines)?;
     let mut pt_this_month = Paise::ZERO;
     let mut nps = NpsInput {
@@ -361,6 +381,14 @@ pub fn income_tax(
     if projection.held_at_current {
         working.push_str(
             "; pay by the day, by production or typed in the voucher is taken at this month's amount for the months left",
+        );
+    }
+    if let Some(month) = to_date.uncounted_from {
+        let _ = write!(
+            working,
+            "; no salary is posted for the months from {} {}, which are not counted",
+            month.month(),
+            month.year()
         );
     }
     Ok(Outcome::Value(StatutoryAmount {
