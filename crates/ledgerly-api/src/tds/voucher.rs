@@ -38,6 +38,7 @@ use ledgerly_tds::{
 mod advance;
 mod alter;
 mod cover;
+mod goods;
 mod several;
 
 pub use advance::{ADVANCE_TDS_KEY, AdvanceTds, stored_advance_tds};
@@ -570,6 +571,7 @@ fn non_resident_working(
             advance_cover: Vec::new(),
             open_advances: Vec::new(),
             duty_ledger: None,
+            taxed: None,
         }]
     }))
 }
@@ -705,6 +707,14 @@ impl Api {
         }
         let mut parts = Vec::new();
         for (one, mut book) in natures {
+            let goods = if deductor.buyer_years.get(&year.start.year()) == Some(&true) {
+                match goods::excess_taxed(&books, one.nature, voucher.date, &book.earlier)? {
+                    Outcome::Value(taxed) => taxed,
+                    Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
+                }
+            } else {
+                None
+            };
             let certificate = certificates
                 .iter()
                 .find(|c| c.nature == one.nature && c.certificate.covers(voucher.date))
@@ -725,6 +735,7 @@ impl Api {
                     non_filer,
                 },
                 book,
+                goods,
             });
         }
         let worked = work_parts(voucher, parts)?;

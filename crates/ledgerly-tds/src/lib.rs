@@ -33,7 +33,7 @@ pub use collect::{
 };
 pub use deduct::{
     AdvanceCover, CatchUp, DeductionStatus, EarlierCredit, LowerCertificate, OpenAdvance,
-    RateBasis, TdsInput, TdsWorking, deduct_tds,
+    RateBasis, TdsInput, TdsWorking, deduct_tds, deduct_tds_on_goods,
 };
 pub use due::{DeductorOffice, deposit_due_date, government_deposit_due_date};
 pub use error::TdsError;

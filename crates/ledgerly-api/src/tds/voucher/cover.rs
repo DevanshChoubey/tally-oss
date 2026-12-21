@@ -40,11 +40,10 @@ use ledgerly_core::{
 use ledgerly_model::{BaseVoucherKind, BillRefKind, Books, LedgerLine, Voucher};
 use ledgerly_tds::{
     AdvanceCover, DeductionStatus, EarlierCredit, OpenAdvance, TdsInput, TdsNature, TdsWorking,
-    deduct_tds,
 };
 
 use super::advance::{ADVANCE_TDS_KEY, advance_amount, stored_advance_tds, voucher_name};
-use super::several::{caught_up, deducted_on};
+use super::several::{caught_up, deduct, deducted_on};
 use super::{TdsShape, counts, earlier_credits, shift_party, voucher_ref};
 use crate::command::Command;
 use crate::error::ApiError;
@@ -835,6 +834,7 @@ pub(super) fn settle(
     input: &TdsInput,
     worked: TdsWorking,
     book: CreditBook,
+    goods: Option<Paise>,
 ) -> Result<Outcome<TdsWorking>, ApiError> {
     let base = input.amount;
     let mut working = net_of_cover(worked, base, book.taxed_cover, book.cover)?;
@@ -849,7 +849,7 @@ pub(super) fn settle(
         let mut again = input.clone();
         again.amount = left;
         again.earlier = alt.earlier;
-        match deduct_tds(&again)? {
+        match deduct(&again, goods)? {
             Outcome::Value(w) => net_of_cover(w, left, alt.taxed_cover, Vec::new())?.total_tax,
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
         }

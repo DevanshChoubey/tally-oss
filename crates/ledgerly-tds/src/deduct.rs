@@ -210,6 +210,11 @@ pub struct TdsWorking {
     /// was credited to. `None` otherwise, and then left out of the stored text.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub duty_ledger: Option<LedgerId>,
+    /// For a nature taxed on what the year's sums exceed a limit by ([`TaxBase::ExcessOver`]),
+    /// the part of them the rate was applied to (round s110). `None` otherwise and in workings
+    /// stored before it was kept, and then left out of the stored text.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub taxed: Option<Paise>,
 }
 
 /// s.206AB and s.206CCA were omitted by the Finance Act 2025 from this date.
@@ -276,11 +281,30 @@ pub(crate) fn non_filer_rate(
 /// # Errors
 ///
 /// [`TdsError::Invalid`] for a negative sum; [`TdsError::Money`] on overflow.
+pub fn deduct_tds(input: &TdsInput) -> Result<Outcome<TdsWorking>, TdsError> {
+    work(input, None)
+}
+
+/// As [`deduct_tds`] for the purchase of goods, taxed on what the year's sums exceed fifty lakh
+/// rupees by, when the earlier bills took tax on `taxed_before` of that excess: this bill takes
+/// what is left of it. Refused when more is left than the bill itself, since some of it was then
+/// due on an earlier bill.
+///
+/// # Errors
+///
+/// As [`deduct_tds`].
+pub fn deduct_tds_on_goods(
+    input: &TdsInput,
+    taxed_before: Paise,
+) -> Result<Outcome<TdsWorking>, TdsError> {
+    work(input, Some(taxed_before))
+}
+
 #[allow(
     clippy::too_many_lines,
     reason = "one statutory test read top to bottom"
 )]
-pub fn deduct_tds(input: &TdsInput) -> Result<Outcome<TdsWorking>, TdsError> {
+fn work(input: &TdsInput, taxed_before: Option<Paise>) -> Result<Outcome<TdsWorking>, TdsError> {
     if input.amount.is_negative() {
         return Err(invalid("amount", "a sum for TDS cannot be negative"));
     }
@@ -404,6 +428,7 @@ pub fn deduct_tds(input: &TdsInput) -> Result<Outcome<TdsWorking>, TdsError> {
             advance_cover: Vec::new(),
             open_advances: Vec::new(),
             duty_ledger: None,
+            taxed: None,
         })
     };
 
@@ -460,13 +485,29 @@ pub fn deduct_tds(input: &TdsInput) -> Result<Outcome<TdsWorking>, TdsError> {
                 Vec::new(),
             )?));
         }
-        let over = year_total.checked_sub(limit.max(earlier_total))?;
+        // Of the year's excess, what the earlier bills took tax on (all of theirs unless told).
+        let before = taxed_before.unwrap_or(limit.max(earlier_total).checked_sub(limit)?);
+        let over = year_total
+            .checked_sub(limit)?
+            .checked_sub(before)?
+            .max(Paise::ZERO);
+        if over > input.amount {
+            return Ok(Outcome::unsupported(
+                format!("{}: tax not deducted on an earlier bill", rule.section),
+                format!(
+                    "The year's sums exceed the limit by {}, of which the earlier bills took tax \
+                     on {}; the rest is more than this bill, so some of it was due on an \
+                     earlier one.",
+                    year_total.checked_sub(limit)?.to_rupees(),
+                    before.to_rupees()
+                ),
+            ));
+        }
         let tax_on_bill = percent_of(over, rate, RoundingRule::HalfUpToPaise)?;
-        return Ok(Outcome::Value(working(
-            DeductionStatus::Deducted,
-            tax_on_bill,
-            Vec::new(),
-        )?));
+        return Ok(Outcome::Value(TdsWorking {
+            taxed: Some(over),
+            ..working(DeductionStatus::Deducted, tax_on_bill, Vec::new())?
+        }));
     }
 
     let single_crossed = rule.single_limit.is_some_and(|s| input.amount > s);
