@@ -122,3 +122,20 @@ const DEBUG_C2323FD4_ALL_SET: &str = r#"Voucher { id: VoucherId(3), type_id: Vou
 fn a_voucher_prints_its_rare_fields_in_their_old_places() {
     assert_eq!(format!("{:?}", read(ALL_SET)), DEBUG_C2323FD4_ALL_SET);
 }
+
+// derived: a voucher with a day of acceptance (round s110) writes it under its own name, as a year
+// and a day of the year (2026-11-10 is day 304 + 10 = 314), and reads it back; the vouchers above,
+// which have none, write no such name and so keep their hashes.
+#[test]
+fn a_day_of_acceptance_is_written_only_when_set_and_reads_back() {
+    let mut v = read(PLAIN);
+    v.rare.acceptance_date = Some(time::macros::date!(2026 - 11 - 10));
+    let written = serde_json::to_value(&v).unwrap();
+    assert_eq!(
+        written.get("acceptance_date"),
+        Some(&serde_json::json!([2026, 314]))
+    );
+    assert_eq!(serde_json::from_value::<Voucher>(written).unwrap(), v);
+    let plain = serde_json::to_value(read(PLAIN)).unwrap();
+    assert_eq!(plain.get("acceptance_date"), None);
+}

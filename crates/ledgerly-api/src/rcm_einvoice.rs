@@ -95,10 +95,7 @@ pub fn self_invoice_needs_irn(date: Date) -> bool {
 
 /// The registration of `v`'s party.
 fn supplier_registration(books: &Books, v: &Voucher) -> Option<RegistrationType> {
-    v.party
-        .and_then(|p| books.masters.ledgers.get(&p))
-        .and_then(|l| l.party.as_ref())
-        .map(|p| p.registration)
+    books.masters.party_of_supply(v).map(|p| p.registration)
 }
 
 /// Whether `v` is a purchase marked reverse charge.
@@ -118,8 +115,7 @@ fn parties(books: &Books, v: &Voucher) -> Result<(EInvParty, EInvParty), String>
         .and_then(|p| books.masters.ledgers.get(&p))
         .ok_or("the purchase has no supplier")?;
     let details = supplier
-        .party
-        .as_ref()
+        .party_on(books.masters.supply_day(v))
         .ok_or("the supplier is not a party ledger")?;
     let who = format!("the supplier {}", supplier.name);
     let state = details

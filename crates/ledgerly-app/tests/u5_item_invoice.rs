@@ -166,6 +166,7 @@ fn add_ledgers(masters: &mut Masters) {
         price_level: None,
         uin: None,
         ecommerce_operator: None,
+        registration_changes: Vec::new(),
     });
     let mut kaveri = ledger(KAVERI, "Kaveri Packaging");
     kaveri.bill_wise = Some(BillWiseConfig {

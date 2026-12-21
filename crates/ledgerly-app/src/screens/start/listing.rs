@@ -96,11 +96,15 @@ impl Listing {
 fn read(wanted: Wanted, dir: &Path, folder: Option<&Path>) -> Listed {
     let companies = match wanted {
         Wanted::Groups => None,
-        Wanted::Picker => Some(Companies {
-            entries: recent::load(dir).unwrap_or_default(),
-            open_now: None,
-            selected: 0,
-        }),
+        Wanted::Picker => {
+            let mut entries = recent::load(dir).unwrap_or_default();
+            recent::tell_apart(&mut entries);
+            Some(Companies {
+                entries,
+                open_now: None,
+                selected: 0,
+            })
+        }
         Wanted::Switch(open) => {
             let lately = recent::load(dir).unwrap_or_default();
             let mut entries = recent::switch_list(folder, lately);

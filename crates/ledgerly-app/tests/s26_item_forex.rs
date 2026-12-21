@@ -142,6 +142,7 @@ fn ledgers() -> Vec<Ledger> {
                 price_level: None,
                 uin: None,
                 ecommerce_operator: None,
+                registration_changes: Vec::new(),
             }),
             ..plain(BUYER, "Ka Buyer", ReservedGroup::SundryDebtors)
         },
@@ -159,6 +160,7 @@ fn ledgers() -> Vec<Ledger> {
                 price_level: None,
                 uin: None,
                 ecommerce_operator: None,
+                registration_changes: Vec::new(),
             }),
             bill_wise: Some(BillWiseConfig {
                 default_credit_days: None,
@@ -175,6 +177,7 @@ fn ledgers() -> Vec<Ledger> {
                 price_level: None,
                 uin: None,
                 ecommerce_operator: None,
+                registration_changes: Vec::new(),
             }),
             ..plain(SEZ_UNIT, "Sez Unit", ReservedGroup::SundryDebtors)
         },

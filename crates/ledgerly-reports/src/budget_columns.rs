@@ -83,6 +83,8 @@ pub fn budget_of(kind: &ReportKind) -> Option<(Option<GroupId>, &str)> {
             | AnalysisKind::FundsFlow
             | AnalysisKind::FundsFlowSummary
             | AnalysisKind::BudgetVariance(_)
+            | AnalysisKind::MsmeDues
+            | AnalysisKind::MsmeYearEnd
             | AnalysisKind::CreditLimits,
         )
         | ReportKind::TrialBalance
@@ -163,7 +165,7 @@ pub fn budget_columns(
         return Ok(refused);
     }
     let from = Some(params.period.from());
-    let nett = match budgets::balances(books, &params.scenario, from, params.period.to())? {
+    let nett = match budgets::balances(books, params, from, params.period.to())? {
         Outcome::Value(b) => b,
         Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
     };
@@ -238,13 +240,7 @@ impl Ctx<'_> {
     /// The row with its three cells. `subject` is the group a Group Summary is of: its net balance
     /// row stands for that group.
     fn row(&self, row: &ReportRow, subject: Option<GroupId>) -> Result<ReportRow, ReportError> {
-        // A balance the report itself could not work out (opening stock that cannot be valued, in
-        // the opening stock and difference rows) is the row's Actuals, with its reason.
-        if let Some(refused) = row.cells.iter().find(|c| matches!(c, Cell::Unsupported(_))) {
-            let mut cells = unexplained(Paise::ZERO)?;
-            if let Some(actual) = cells.get_mut(1) {
-                *actual = refused.clone();
-            }
+        if let Some(cells) = not_final(row) {
             return Ok(ReportRow {
                 cells,
                 ..row.clone()
@@ -411,6 +407,31 @@ impl Ctx<'_> {
             }
         }
     }
+}
+
+/// The cells of a row whose balance the base report gives as not known or as provisional (in a year
+/// after the first, the profit brought forward and what holds it): that balance in Actuals as the
+/// base has it, and no variance from it. `None` for a row with plain amounts.
+fn not_final(row: &ReportRow) -> Option<Vec<Cell>> {
+    let (cell, reason) = row.cells.iter().find_map(|cell| match cell {
+        Cell::Unsupported(u) => Some((cell, u.reason.clone())),
+        Cell::Provisional { reason, .. } => Some((cell, reason.clone())),
+        Cell::Amount(_)
+        | Cell::Signed(_)
+        | Cell::Qty(_)
+        | Cell::Text(_)
+        | Cell::Date(_)
+        | Cell::Empty => None,
+    })?;
+    let why = Unsupported {
+        what: format!("{UNSHOWN} on this row"),
+        reason,
+    };
+    Some(vec![
+        Cell::Unsupported(why.clone()),
+        cell.clone(),
+        Cell::Unsupported(why),
+    ])
 }
 
 /// The debit-positive closing balance a base row shows in its Debit and Credit cells.

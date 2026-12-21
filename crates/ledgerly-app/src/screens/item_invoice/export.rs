@@ -32,8 +32,8 @@ use ledgerly_api::{
     EXPORT_PORT_CODE_KEY, EXPORT_SERVICE_PLACE_KEY, EXPORT_SHIPPING_BILL_DATE_KEY,
     EXPORT_SHIPPING_BILL_NO_KEY, PORT_CODE_MAX_CHARS,
 };
-use ledgerly_core::{FinancialYear, LedgerId};
-use ledgerly_model::{Masters, RegistrationType};
+use ledgerly_core::FinancialYear;
+use ledgerly_model::{PartyDetails, RegistrationType};
 
 use super::InvoiceError;
 use crate::screens::voucher_entry::parse_entry_date;
@@ -181,12 +181,10 @@ impl ExportDraft {
     }
 }
 
-/// Whether `party` is outside India or an SEZ unit (a zero-rated supply).
+/// Whether a party of these details is outside India or an SEZ unit (a zero-rated supply).
 #[must_use]
-pub fn zero_rated_party(masters: &Masters, party: Option<LedgerId>) -> Option<ZeroRatedParty> {
-    let details = party
-        .and_then(|id| masters.ledgers.get(&id))
-        .and_then(|l| l.party.as_ref())?;
+pub(super) fn zero_rated_party(details: Option<&PartyDetails>) -> Option<ZeroRatedParty> {
+    let details = details?;
     match details.registration {
         RegistrationType::Overseas => Some(ZeroRatedParty::Overseas),
         RegistrationType::Sez => Some(ZeroRatedParty::Sez),

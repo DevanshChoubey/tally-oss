@@ -192,20 +192,21 @@ pub(super) fn trial_balance(report: ViewReport) -> ViewReport {
                     ..row
                 });
             }
-            // The opening stock, the difference in opening balances and a filter's total: no
-            // group, but their figures stay under Debit and Credit.
+            // The opening stock, the opening difference and the total of a filter's ledgers sit in
+            // no group.
+            ViewRowKind::Item | ViewRowKind::Difference | ViewRowKind::Subtotal
+                if !paired && !row.cells.is_empty() =>
+            {
+                let mut cells = vec![ViewCell::Empty];
+                cells.extend(row.cells);
+                rows.push(ViewRow { cells, ..row });
+            }
             ViewRowKind::Voucher
             | ViewRowKind::Item
             | ViewRowKind::Bill
             | ViewRowKind::Difference
             | ViewRowKind::Subtotal
-            | ViewRowKind::Text => {
-                let mut row = row;
-                if !paired && !row.cells.is_empty() {
-                    row.cells.insert(0, ViewCell::Empty);
-                }
-                rows.push(row);
-            }
+            | ViewRowKind::Text => rows.push(row),
         }
     }
     if paired {
@@ -1432,6 +1433,29 @@ mod tests {
     }
 
     #[test]
+    fn a_line_in_no_group_keeps_its_amounts_under_debit_and_credit() {
+        // provenance: derived; the opening stock of a later year and the opening difference have
+        // no group, so their Group cell is blank and every row has the three columns' cells.
+        let e = ViewCell::Empty;
+        let dr = |n: i64| ViewCell::Amount(rs(n));
+        let line = |label, kind| row(label, 0, kind, vec![dr(5), ViewCell::Empty]);
+        let report = base(
+            &["Debit", "Credit"],
+            vec![
+                line("Cash", ViewRowKind::Ledger),
+                line("Opening stock", ViewRowKind::Item),
+                line("Difference in opening balances", ViewRowKind::Difference),
+            ],
+            vec![dr(15), e.clone()],
+        );
+        let out = trial_balance(report);
+        assert_eq!(out.columns.len(), 3);
+        for r in &out.rows {
+            assert_eq!(r.cells, [e.clone(), dr(5), e.clone()], "{}", r.label);
+        }
+    }
+
+    #[test]
     fn the_trial_balance_lists_ledgers_each_with_its_group() {
         // provenance: derived from design/mock-v2/index.html `trial-balance.default`: the columns
         // are Ledger, Group, Debit, Credit and a line is one ledger ("Ananya Kulkarni, capital"
@@ -1503,37 +1527,30 @@ mod tests {
     }
 
     #[test]
-    fn the_trial_balances_other_rows_keep_their_figures_under_debit_and_credit() {
-        // derived: cash 7 Dr and opening stock 3 Dr against nothing leave a difference of 10 Cr.
-        // Each figure stays in its own column beside the Group column; the difference's credit
-        // used to stand under Debit.
+    fn a_filtered_trial_balances_total_keeps_its_figures_under_debit_and_credit() {
+        // derived: two ledgers chosen, 7 Dr and 4 Cr, and their total: each side stays in its own
+        // column beside the Group column. The total used to stand one column to the left.
         let cr = |n: i64| ViewCell::Amount(SignedAmount::cr(Paise::new(n * 100)));
         let dr = |n: i64| ViewCell::Amount(rs(n));
         let e = ViewCell::Empty;
+        let ledger = |label: &str, cells| row(label, 0, ViewRowKind::Ledger, cells);
         let report = base(
             &["Debit", "Credit"],
             vec![
-                row("Cash", 1, ViewRowKind::Ledger, vec![dr(7), e.clone()]),
+                ledger("Cash", vec![dr(7), e.clone()]),
+                ledger("Supplier", vec![e.clone(), cr(4)]),
                 row(
-                    "Opening stock",
+                    "Total of the ledgers shown",
                     0,
-                    ViewRowKind::Item,
-                    vec![dr(3), e.clone()],
-                ),
-                row(
-                    "Difference in opening balances",
-                    0,
-                    ViewRowKind::Difference,
-                    vec![e.clone(), cr(10)],
+                    ViewRowKind::Subtotal,
+                    vec![dr(7), cr(4)],
                 ),
             ],
             vec![dr(10), cr(10)],
         );
         let out = trial_balance(report);
         assert_eq!(out.columns, ["Group", "Debit", "Credit"]);
-        assert_eq!(out.rows[1].cells, [e.clone(), dr(3), e.clone()]);
-        assert_eq!(out.rows[2].cells, [e.clone(), e.clone(), cr(10)]);
-        assert_eq!(out.totals, [e, dr(10), cr(10)]);
+        assert_eq!(out.rows[2].cells, [e, dr(7), cr(4)]);
     }
 
     fn outstanding_columns() -> Vec<&'static str> {

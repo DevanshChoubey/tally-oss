@@ -160,6 +160,42 @@ pub(crate) fn opening_of(
     Ok(Outcome::Value(total))
 }
 
+/// The balance the Stock-in-Hand `ledger` opens a year starting on `from` with, a year after the
+/// first (round s110): the value entered for `day_before`, the last day of the year before. A
+/// ledger with neither a value nor an opening balance opens at nil; one that is posted to keeps
+/// the balance the books give it.
+///
+/// # Errors
+/// [`ReportError::Money`] on overflow.
+pub(crate) fn ledger_opening(
+    books: &Books,
+    ledger: &Ledger,
+    from: Date,
+    day_before: Date,
+) -> Result<Outcome<Paise>, ReportError> {
+    let opening = ledger.opening.to_signed()?;
+    let posted = books.postings.iter().any(|p| p.ledger == ledger.id);
+    if posted || (ledger.closing_values.is_empty() && opening.is_zero()) {
+        return Ok(Outcome::Value(opening));
+    }
+    if ledger.closing_values.is_empty() {
+        return Ok(Outcome::unsupported(
+            "stock-in-hand ledger in a later year",
+            format!(
+                "ledger '{}' holds the stock on hand at {}; the stock on hand at {from} is not stated by it, so enter its closing stock value for {day_before}",
+                ledger.name, books.company.books_begin
+            ),
+        ));
+    }
+    if let Some(refused) = items_valued(books) {
+        return Ok(refused);
+    }
+    Ok(match entered(ledger, day_before) {
+        Some(amount) => Outcome::Value(amount),
+        None => no_value(ledger, day_before, "opening stock"),
+    })
+}
+
 /// The refusal of the Stock Valuation Methods columns for a company with nothing to value by a
 /// method: one whose closing stock is entered by hand on a ledger, or one with no stock items.
 /// Every column would repeat the same figure, so none is shown.

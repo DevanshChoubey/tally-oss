@@ -2293,7 +2293,8 @@ fn inter_state_key(
                 );
                 return Ok(None);
             }
-            let registration = party.party.as_ref().map(|d| d.registration);
+            // As GSTR-1 does, whose rows the portal fills table 3.2 from.
+            let registration = party.party_on(v.date).map(|d| d.registration);
             // Cash or a bank as the party is a cash sale, as with no party (round s110).
             let cash_sale = is_money_ledger(&scope.books.masters, party);
             let Some(registration) =
@@ -2444,7 +2445,7 @@ fn route(scope: &Scope<'_>, v: &Voucher) -> Result<Outcome<Route>, GstError> {
             .ledgers
             .get(&party_id)
             .ok_or_else(|| not_found(format!("party ledger {}", party_id.0)))?;
-        if let Some(details) = &party.party {
+        if let Some(details) = party.party_on(masters.supply_day(v)) {
             match details.registration {
                 RegistrationType::Unregistered | RegistrationType::Consumer => {
                     // Reverse charge unless the books rule it out (round s75): then the purchase
@@ -2598,8 +2599,7 @@ fn composition_rc_voucher(scope: &Scope<'_>, v: &Voucher) -> Result<Outcome<()>,
             .get(&party_id)
             .ok_or_else(|| not_found(format!("party ledger {}", party_id.0)))?;
         if party
-            .party
-            .as_ref()
+            .party_on(masters.supply_day(v))
             .is_some_and(|d| d.registration == RegistrationType::Overseas)
         {
             return unsupported(
@@ -2849,11 +2849,7 @@ fn add_reverse_charge(
 /// Whether the document of a reverse-charge purchase is the supplier's invoice: a registered
 /// supplier issues one, while the recipient invoices an unregistered one's supply (s.31(3)(f)).
 fn invoiced_by_registered_supplier(v: &Voucher, masters: &Masters) -> bool {
-    let party = v
-        .party
-        .and_then(|id| masters.ledgers.get(&id))
-        .and_then(|l| l.party.as_ref());
-    match party.map(|p| p.registration) {
+    match masters.party_of_supply(v).map(|p| p.registration) {
         Some(RegistrationType::Regular | RegistrationType::Composition | RegistrationType::Sez) => {
             true
         }

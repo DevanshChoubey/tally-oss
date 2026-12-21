@@ -513,10 +513,12 @@ impl Api {
         Ok(Outcome::Value(()))
     }
 
-    fn roles<T: for<'de> Deserialize<'de>>(
+    /// The last stored value of every setting named `<prefix><ledger id>`, with its key, in ledger
+    /// order. A cleared setting is listed with an empty value.
+    pub(crate) fn ledger_settings(
         &self,
         prefix: &str,
-    ) -> Result<BTreeMap<LedgerId, T>, ApiError> {
+    ) -> Result<Vec<(LedgerId, String, String)>, ApiError> {
         let mut latest: BTreeMap<u64, (String, String)> = BTreeMap::new();
         for record in self.journal()?.into_owned() {
             match record.event {
@@ -546,10 +548,20 @@ impl Api {
                 | Event::EDocRecorded(_) => {}
             }
         }
+        Ok(latest
+            .into_iter()
+            .map(|(id, (key, value))| (LedgerId(id), key, value))
+            .collect())
+    }
+
+    fn roles<T: for<'de> Deserialize<'de>>(
+        &self,
+        prefix: &str,
+    ) -> Result<BTreeMap<LedgerId, T>, ApiError> {
         let mut out = BTreeMap::new();
-        for (id, (key, value)) in latest {
+        for (ledger, key, value) in self.ledger_settings(prefix)? {
             if !value.is_empty() {
-                out.insert(LedgerId(id), parse(&key, &value)?);
+                out.insert(ledger, parse(&key, &value)?);
             }
         }
         Ok(out)

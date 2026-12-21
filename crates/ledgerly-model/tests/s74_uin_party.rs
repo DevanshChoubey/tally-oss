@@ -24,6 +24,7 @@ fn party(uin: Option<&str>) -> PartyDetails {
         price_level: None,
         uin: uin.map(|u| Uin::parse(u).unwrap()),
         ecommerce_operator: None,
+        registration_changes: Vec::new(),
     }
 }
 

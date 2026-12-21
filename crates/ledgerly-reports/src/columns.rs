@@ -23,7 +23,8 @@ use crate::balance_sheet::{balance_sheet, balance_sheet_rows, stock_is_shown};
 use crate::ledger::{group_ledgers, group_ledgers_rows, group_summary, group_summary_rows};
 use crate::params::expand_columns;
 use crate::profit_loss::profit_loss;
-use crate::trial_balance::{columns_note, trial_balance, trial_balance_rows};
+use crate::trial_balance::{columns_note, trial_balance_rows, trial_balance_with_stock};
+use crate::year_start::{StockOn, no_values};
 use crate::{Cell, ColumnHeader, ColumnSpec, Report, ReportError, ReportParams, ReportRow};
 
 /// The columns of `params` that end on or after the day the books begin. A year the books begin in
@@ -215,8 +216,20 @@ fn misaligned(label: &str) -> Outcome<Report> {
     )
 }
 
+/// [`trial_balance_columns_with_stock`] for a caller with no stock values to give (see
+/// [`crate::trial_balance::trial_balance`]).
+///
+/// # Errors
+/// As [`trial_balance_columns_with_stock`].
+pub fn trial_balance_columns(
+    books: &Books,
+    params: &ReportParams,
+) -> Result<Outcome<Report>, ReportError> {
+    trial_balance_columns_with_stock(books, params, &mut no_values)
+}
+
 /// The trial balance with the columns of `params.columns` (round s41): [`ColumnSpec::Single`] is
-/// [`trial_balance`] itself; `Monthly` and `Comparative` run it once per column, as of the
+/// [`trial_balance_with_stock`] itself; `Monthly` and `Comparative` run it once per column, as of the
 /// column's last day, and set the columns side by side with [`merge_kept_rows`]. Each column keeps
 /// the single report's Debit and Credit pair.
 ///
@@ -226,17 +239,19 @@ fn misaligned(label: &str) -> Outcome<Report> {
 /// for each month". The Trial Balance page does not mention Auto Column, and no page says what a
 /// column holds or how a row nil in one column reads. Ours, because they are silent: a column is
 /// the closing balances at the column's end; the rows are every row any column shows; a row nil
-/// in a column reads that column's own cells for a nil balance, which are blank.
+/// in a column reads that column's own cells for a nil balance, which are blank. A column belongs
+/// to the year it starts in ([`crate::year_start`]).
 ///
 /// # Errors
-/// As [`trial_balance`] and [`expand_columns`]; [`ReportError::Invalid`] when a column has no
-/// period.
-pub fn trial_balance_columns(
+/// As [`trial_balance_with_stock`] and [`expand_columns`]; [`ReportError::Invalid`] when a column
+/// has no period.
+pub fn trial_balance_columns_with_stock(
     books: &Books,
     params: &ReportParams,
+    stock: StockOn<'_>,
 ) -> Result<Outcome<Report>, ReportError> {
     let headers = match &params.columns {
-        ColumnSpec::Single => return trial_balance(books, params),
+        ColumnSpec::Single => return trial_balance_with_stock(books, params, stock),
         ColumnSpec::ValuationMethods => return Ok(crate::valuation_columns::not_here()),
         ColumnSpec::Monthly | ColumnSpec::Comparative(_) => columns_in_books(books, params)?,
     };
@@ -249,7 +264,7 @@ pub fn trial_balance_columns(
             columns: ColumnSpec::Single,
             ..params.clone()
         };
-        parts.push(trial_balance_rows(books, &one)?);
+        parts.push(trial_balance_rows(books, &one, stock)?);
     }
     Ok(match merge_kept_rows(params, &headers, parts)? {
         Outcome::Value(mut report) => {

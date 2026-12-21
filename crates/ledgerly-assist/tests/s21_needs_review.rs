@@ -59,6 +59,7 @@ fn masters() -> Masters {
         price_level: None,
         uin: None,
         ecommerce_operator: None,
+        registration_changes: Vec::new(),
     };
     let tax = |kind| TaxDetails {
         kind,

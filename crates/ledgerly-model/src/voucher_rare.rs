@@ -50,6 +50,12 @@ pub struct RareFields {
     /// document and not a purchase return (round s105). The user states it; it is never guessed
     /// from the party. `false` on every other voucher, and on every purchase return.
     pub customer_debit_note: bool,
+    /// The day the goods or services of a purchase bill were accepted, where it is not the
+    /// supplier's invoice date (round s110): the day MSMED Act s.15 counts from, which s.2(b)
+    /// makes the day of actual delivery, or the day the supplier removed an objection made in
+    /// writing within fifteen days of it. `None` on every other voucher, and on a bill accepted
+    /// on its invoice date.
+    pub acceptance_date: Option<Date>,
 }
 
 impl RareFields {
@@ -65,6 +71,7 @@ impl RareFields {
         delivery_purpose: None,
         ecommerce: None,
         customer_debit_note: false,
+        acceptance_date: None,
     };
 
     /// Whether every field is empty.

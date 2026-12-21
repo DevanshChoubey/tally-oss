@@ -509,6 +509,7 @@ fn party_ledgers() -> Result<Vec<Ledger>, FixtureError> {
             price_level: None,
             uin: None,
             ecommerce_operator: None,
+            registration_changes: Vec::new(),
         });
         Ok(l)
     };

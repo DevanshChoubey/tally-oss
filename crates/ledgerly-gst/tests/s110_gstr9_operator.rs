@@ -134,6 +134,7 @@ fn party_ledger(id: LedgerId, registration: RegistrationType, operator: Option<&
             price_level: None,
             uin: None,
             ecommerce_operator: operator.map(gstin),
+            registration_changes: Vec::new(),
         }),
         bank: None,
         tax: None,

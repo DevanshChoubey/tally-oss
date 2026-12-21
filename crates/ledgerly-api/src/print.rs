@@ -463,11 +463,7 @@ fn tax_facts(
         }
         Outcome::Unsupported(_) => return Ok(Ok(TaxFacts::default())),
     };
-    let party = v
-        .party
-        .and_then(|id| books.masters.ledgers.get(&id))
-        .and_then(|l| l.party.as_ref())
-        .map(|p| p.registration);
+    let party = books.masters.party_of_document(v).map(|p| p.registration);
     let abroad = matches!(
         party,
         Some(RegistrationType::Overseas | RegistrationType::Sez)
@@ -677,7 +673,8 @@ impl Api {
 }
 
 /// The country an export goes to: the party's, or the code typed on the voucher. A party's form
-/// starts at India, which is no destination of an export; `None` when neither names another.
+/// starts at India, which is no destination of an export; `None` when neither names another. No
+/// dated change takes a party abroad or to another country, so the ledger's first details do.
 fn destination<'a>(books: &'a Books, v: &'a Voucher) -> Option<&'a str> {
     let party = v
         .party

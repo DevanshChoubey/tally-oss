@@ -9,7 +9,8 @@
 
 use std::path::Path;
 
-use ledgerly_store::verify::{VerifyReport, verify_chain};
+use ledgerly_store::check::verify_store;
+use ledgerly_store::verify::VerifyReport;
 use ledgerly_store::{RecoveryKey, SqliteStore, VaultSecret};
 
 use crate::error::ApiError;
@@ -25,14 +26,14 @@ pub fn open_vault(path: &Path, secret: VaultSecret<'_>) -> Result<Api, ApiError>
     Api::from_store(SqliteStore::open_vault(path, secret)?)
 }
 
-/// Verifies the audit chain of an encrypted company file, as [`crate::verify_file`] does for a
+/// Checks the whole of an encrypted company file, as [`crate::verify_file`] does for a
 /// plain one.
 ///
 /// # Errors
 /// As [`open_vault`].
 pub fn verify_vault_file(path: &Path, secret: VaultSecret<'_>) -> Result<VerifyReport, ApiError> {
     let store = SqliteStore::open_vault(path, secret)?;
-    Ok(verify_chain(&store)?)
+    Ok(verify_store(&store)?)
 }
 
 impl Api {

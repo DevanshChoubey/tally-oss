@@ -695,12 +695,21 @@ fn ledger_vouchers_forex(
     };
     let kept = books.masters.ledger_currencies.contains_key(&ledger);
     let from = params.period.from();
+    // An income or expense ledger starts each year at nil (`crate::year_start`).
+    let closed_on = crate::year_start::YearStart::of(
+        books,
+        &ReportParams {
+            as_of: params.period.to(),
+            ..params.clone()
+        },
+    )?
+    .closed_on(ledger);
     let opening = match from.previous_day() {
-        Some(day) if kept => kept_balance(books, ledger, day)?,
+        Some(day) if kept => kept_balance(books, ledger, day, closed_on)?,
         Some(_) | None => None,
     };
     let closing = if kept {
-        kept_balance(books, ledger, params.period.to())?
+        kept_balance(books, ledger, params.period.to(), closed_on)?
     } else {
         None
     };
@@ -728,16 +737,32 @@ fn ledger_vouchers_forex(
     Ok(Outcome::Value(report))
 }
 
-/// The balance of a ledger kept in a foreign currency as of `as_of`, as text.
+/// The balance of a ledger kept in a foreign currency as of `as_of`, as text, less what it stood at
+/// on `closed_on`, the last day whose balance went to the Profit & Loss A/c.
 fn kept_balance(
     books: &Books,
     ledger: LedgerId,
     as_of: Date,
+    closed_on: Option<Date>,
 ) -> Result<Option<String>, ReportError> {
-    match forex_ledger_balance(books, ledger, as_of).map_err(|e| map_engine(&e))? {
-        Some(b) => Ok(Some(forex_text(currency_of(books, b.currency)?, b.forex))),
-        None => Ok(None),
-    }
+    let Some(b) = forex_ledger_balance(books, ledger, as_of).map_err(|e| map_engine(&e))? else {
+        return Ok(None);
+    };
+    let before = match closed_on {
+        Some(day) => forex_ledger_balance(books, ledger, day).map_err(|e| map_engine(&e))?,
+        None => None,
+    };
+    let forex = match before {
+        Some(before) => b
+            .forex
+            .checked_sub(before.forex)
+            .ok_or_else(|| ReportError::Invalid {
+                field: "opening".to_owned(),
+                reason: "the balance in the foreign currency is too large".to_owned(),
+            })?,
+        None => b.forex,
+    };
+    Ok(Some(forex_text(currency_of(books, b.currency)?, forex)))
 }
 
 /// The Forex Amount and Rate of Exchange cells of voucher `id` on `ledger`.

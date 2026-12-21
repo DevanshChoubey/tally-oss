@@ -40,7 +40,7 @@ pub enum StatementError {
     },
     /// A line's running balance disagrees with the balance carried forward from the rows before it.
     #[error(
-        "row {row}: running balance is {} but the previous balance and this row's amounts give {}",
+        "row {row}: running balance is {} but the previous balance and this row's amounts give {}. The lines must follow one another, oldest first or newest first, with none missing",
         .found.to_rupees(), .expected.to_rupees()
     )]
     RunningBalance {
@@ -140,7 +140,8 @@ impl BankStatement {
         self.end_date
     }
 
-    /// The lines in file order, exactly as parsed.
+    /// The lines, oldest first. Each keeps its row number in the file, so the rows of a file written
+    /// newest first run downwards.
     pub fn lines(&self) -> &[RawLine] {
         &self.lines
     }

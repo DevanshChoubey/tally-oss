@@ -155,6 +155,7 @@ impl Api {
     /// a failed seed is removed.
     pub fn create(path: &Path, company: &Company, clock: Clock) -> Result<Self, ApiError> {
         let mut store = SqliteStore::create(path, company, clock)?;
+        store.keep_checkpoints();
         let actor = default_actor();
         let meta = audit_meta(&actor, clock);
         // Every file the API creates keeps its projection tables current from the first event
@@ -232,6 +233,16 @@ impl Api {
         Self::from_store(SqliteStore::open(path)?)
     }
 
+    /// Opens the company file at `path` to look at it, check it or back it up. Like [`Api::open`],
+    /// and also for a file or folder that cannot be written; there, every change fails with an
+    /// error that says so, and changes still in a `-wal` file beside the company are refused.
+    ///
+    /// # Errors
+    /// [`ApiError::Store`] when the file cannot be opened or read.
+    pub fn open_for_reading(path: &Path) -> Result<Self, ApiError> {
+        Self::from_store(SqliteStore::open_for_reading(path)?)
+    }
+
     /// Opens the company file at `path` for reading only (round s108, the members of a group
     /// company): the file is not migrated, not changed and not upgraded.
     ///
@@ -243,7 +254,8 @@ impl Api {
     }
 
     /// An `Api` over an opened store (plain or encrypted), with the books loaded.
-    pub(crate) fn from_store(store: SqliteStore) -> Result<Self, ApiError> {
+    pub(crate) fn from_store(mut store: SqliteStore) -> Result<Self, ApiError> {
+        store.keep_checkpoints();
         let mut api = Self {
             store,
             clock: Clock::System,
@@ -525,6 +537,9 @@ impl Api {
             crate::itc_adjustment::refuse_over_reclaim(books, v)?;
         }
         if let Some(u) = crate::tds::voucher::advance_in_use_guard(&cmd, books) {
+            return Ok(Outcome::Unsupported(u));
+        }
+        if let Some(u) = crate::tds::voucher::caught_up_guard(&cmd, books) {
             return Ok(Outcome::Unsupported(u));
         }
         if let Some(u) = self.irn_kind_guard(&cmd, books)? {

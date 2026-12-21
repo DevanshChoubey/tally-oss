@@ -24,7 +24,8 @@ use super::masters::DeductorDetails;
 use super::payment::Challan;
 
 use super::TaxKind;
-use super::reports::{AbroadDetail, DeducteeRow, RowNature};
+use super::reports::{AbroadDetail, DeducteeRow, ReturnData, RowNature};
+use super::untaxed::UntaxedSum;
 use super::voucher::{Residence, residence};
 use crate::error::ApiError;
 use crate::facade::Api;
@@ -86,6 +87,25 @@ fn refused<T>(reason: impl Into<String>) -> Outcome<T> {
     Outcome::unsupported("Statement file", reason)
 }
 
+/// Why the file would be incomplete: the quarter has sums with no tax on them whose particulars
+/// the rules ask for, and the rows for them are not built. `None` when it has none.
+fn particulars_missing(data: &ReturnData) -> Option<String> {
+    let sums: Vec<String> = data
+        .untaxed
+        .iter()
+        .filter(|u| u.needed_in_statement())
+        .map(UntaxedSum::text)
+        .collect();
+    (!sums.is_empty()).then(|| {
+        format!(
+            "the statement must also give the sums with no tax under a certificate for no \
+             deduction or a buyer's declaration (rules 31A(4) and 31AA(4)), and writing rows \
+             with no tax is not built; add them in the return utility: {}",
+            sums.join(" ")
+        )
+    })
+}
+
 /// Whether every deduction `challan` pays is a row of this file.
 fn all_in_file(challan: &Challan, rows: &[DeducteeRow]) -> bool {
     challan
@@ -145,6 +165,9 @@ impl Api {
                 "correct these first: {}",
                 data.uncertain.join(" ")
             )));
+        }
+        if let Some(why) = particulars_missing(&data) {
+            return Ok(refused(why));
         }
         let form = match (tax, data.regime, abroad) {
             (TaxKind::Tds, Regime::Act1961, false) => StatementForm::Form26Q,

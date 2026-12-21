@@ -216,10 +216,8 @@ pub fn search_ledgers_where(
                 name: ledger.name.clone(),
                 via_alias,
                 gstin: ledger
-                    .party
-                    .as_ref()
-                    .and_then(|p| p.gstin.as_ref())
-                    .map(|g| g.as_str().to_owned()),
+                    .party_latest()
+                    .and_then(|p| p.gstin.as_ref().map(|g| g.as_str().to_owned())),
                 balance: balances.get(&ledger.id).copied(),
                 recent: key.1 != usize::MAX,
                 group: ledger

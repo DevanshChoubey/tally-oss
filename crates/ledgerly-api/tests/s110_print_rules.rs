@@ -45,6 +45,7 @@ fn party(id: LedgerId, name: &str, registration: RegistrationType, country: &str
         price_level: None,
         uin: None,
         ecommerce_operator: None,
+        registration_changes: Vec::new(),
     });
     Command::CreateLedger(ledger)
 }

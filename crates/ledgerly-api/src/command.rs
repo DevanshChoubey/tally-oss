@@ -8,6 +8,8 @@
 //! [`run`] is the only place a command reaches the engine. Voucher commands always take the
 //! period lock (spec section 5, invariant 8) and never call the lock-less engine functions.
 
+use std::collections::BTreeSet;
+
 use ledgerly_core::{
     BatchId, CostCategoryId, CostCentreId, Date, GodownId, GroupId, LedgerId, Outcome,
     StockGroupId, StockItemId, UnitId, VoucherId,
@@ -15,11 +17,12 @@ use ledgerly_core::{
 use ledgerly_engine::numbering::NumberIndex;
 use ledgerly_engine::{EngineError, currency, locks, masters_accounts, masters_stock, vouchers};
 use ledgerly_model::{
-    BankMatch, Batch, Books, CostCategory, CostCentre, Godown, Group, Ledger, MasterSnapshot,
-    StockGroup, StockItem, Unit, Voucher, VoucherStatus, VoucherType,
+    BankMatch, Batch, Books, CostCategory, CostCentre, Godown, Group, Ledger, LedgerLine,
+    MasterSnapshot, StockGroup, StockItem, Unit, Voucher, VoucherStatus, VoucherType,
 };
 use ledgerly_store::{CommitReceipt, Event};
 
+use crate::bank_overlap::VoucherTitle;
 use crate::voucher_gst;
 
 /// A change requested through the facade. Each variant is one engine command.
@@ -447,7 +450,7 @@ fn check_post(v: &Voucher, books: &Books) -> Result<(), EngineError> {
     check_stock_journal(v, books)?;
     check_tracking(v, books)?;
     check_orders(v, books)?;
-    check_counts_with(books, !v.inventory_lines.is_empty(), |vouchers| {
+    check_counts_with(books, &lines_items(Some(v)), |vouchers| {
         let mut new = v.clone();
         if vouchers.contains_key(&new.id) {
             // An id the engine assigns on posting: any free id does for the projection.
@@ -473,19 +476,19 @@ fn check_alter(v: &Voucher, books: &Books) -> Result<(), EngineError> {
     check_orders_with(books, |vouchers| {
         vouchers.insert(v.id, v.clone());
     })?;
-    let stock = !v.inventory_lines.is_empty() || has_stock(books, v.id);
-    check_counts_with(books, stock, |vouchers| {
+    let mut items = lines_items(Some(v));
+    items.append(&mut lines_items(books.vouchers.get(&v.id)));
+    check_counts_with(books, &items, |vouchers| {
         vouchers.insert(v.id, v.clone());
     })?;
     Ok(())
 }
 
-/// Whether the saved voucher `id` has stock lines.
-fn has_stock(books: &Books, id: ledgerly_core::VoucherId) -> bool {
-    books
-        .vouchers
-        .get(&id)
-        .is_some_and(|v| !v.inventory_lines.is_empty())
+/// The stock items on the lines of `v`, if there is such a voucher.
+fn lines_items(v: Option<&Voucher>) -> BTreeSet<ledgerly_core::StockItemId> {
+    v.into_iter()
+        .flat_map(|v| v.inventory_lines.iter().map(|l| l.item))
+        .collect()
 }
 
 /// The stock checks before a voucher is cancelled (round s25).
@@ -496,7 +499,7 @@ fn check_cancel(id: ledgerly_core::VoucherId, books: &Books) -> Result<(), Engin
             v.status = ledgerly_model::VoucherStatus::Cancelled;
         }
     })?;
-    check_counts_with(books, has_stock(books, id), |vouchers| {
+    check_counts_with(books, &lines_items(books.vouchers.get(&id)), |vouchers| {
         if let Some(v) = vouchers.get_mut(&id) {
             v.inventory_lines.clear();
         }
@@ -509,7 +512,7 @@ fn check_delete(id: ledgerly_core::VoucherId, books: &Books) -> Result<(), Engin
     check_orders_with(books, |vouchers| {
         vouchers.remove(&id);
     })?;
-    check_counts_with(books, has_stock(books, id), |vouchers| {
+    check_counts_with(books, &lines_items(books.vouchers.get(&id)), |vouchers| {
         vouchers.remove(&id);
     })?;
     Ok(())
@@ -536,19 +539,22 @@ fn check_stock_journal(v: &Voucher, books: &Books) -> Result<(), EngineError> {
 /// (round s25, `ledgerly_store::stock_load`): an excess over the book quantity, whose value no
 /// page gives, or a negative count. `change` edits a copy of the books' vouchers.
 ///
-/// `stock` says whether the change adds, alters or removes stock lines: one that does not leaves
-/// every count as it was, and the copy is not made (a copy of a large company's vouchers costs
-/// more than the rest of a save).
+/// `items` are the items on the lines the change adds, alters or removes: when no count has one of
+/// them every count stays as it was, and the counts are not worked out again (over a large
+/// company's vouchers that costs more than the rest of a save).
 fn check_counts_with(
     books: &Books,
-    stock: bool,
+    items: &BTreeSet<ledgerly_core::StockItemId>,
     change: impl FnOnce(&mut ledgerly_model::shared_rows::SharedMap<ledgerly_core::VoucherId, Voucher>),
 ) -> Result<(), EngineError> {
-    if !stock {
+    if items.is_empty() {
         return Ok(());
     }
     let mut vouchers = books.vouchers.clone();
     change(&mut vouchers);
+    if !ledgerly_store::follow::counts_any_of(&books.masters, &vouchers, items) {
+        return Ok(());
+    }
     check_counts(&books.masters, &vouchers)
 }
 
@@ -769,8 +775,10 @@ fn check_journals_after_alter(it: &StockItem, books: &Books) -> Result<(), Engin
 /// Checks a confirmed bank match against the books and the period lock, and returns the
 /// `MatchConfirmed` event that the store applies (it sets the bank date on the bank lines).
 ///
-/// Every voucher must exist, be `Regular` or `PostDated`, lie outside the lock, have at least one
-/// bank line and have no bank date yet. Nothing is changed here.
+/// Every voucher must exist, be `Regular` or `PostDated`, lie outside the lock, and have at least one
+/// line on the match's bank ledger, none with a bank date yet. The line needs no bank details of its
+/// own: an imported voucher has none, and the matcher offers it all the same. Nothing is changed
+/// here.
 fn confirm_bank_match(
     matched: BankMatch,
     books: &Books,
@@ -782,41 +790,38 @@ fn confirm_bank_match(
             reason: "the match names no voucher".to_owned(),
         });
     }
+    let on_bank = |l: &&LedgerLine| match matched.ledger {
+        Some(bank) => l.ledger == bank,
+        None => l.rare.bank.is_some(),
+    };
     for id in &matched.vouchers {
         let voucher = books
             .vouchers
             .get(id)
             .ok_or_else(|| EngineError::NotFound {
-                what: format!("voucher {}", id.0),
+                what: "a voucher of the bank match".to_owned(),
             })?;
+        let refused = |reason: &str| EngineError::Invalid {
+            field: VoucherTitle::of(books, voucher).to_string(),
+            reason: reason.to_owned(),
+        };
         match voucher.status {
             VoucherStatus::Regular | VoucherStatus::PostDated => {}
             VoucherStatus::Optional | VoucherStatus::Cancelled => {
-                return Err(EngineError::Invalid {
-                    field: format!("voucher {}", id.0),
-                    reason: "only a regular or post-dated voucher can be matched to the bank"
-                        .to_owned(),
-                });
+                return Err(refused(
+                    "only a regular or post-dated voucher can be matched to the bank",
+                ));
             }
         }
         locks::check_unlocked(voucher.date, lock)?;
-        let allocations: Vec<_> = voucher
-            .ledger_lines
-            .iter()
-            .filter_map(|line| line.rare.bank.as_ref())
-            .collect();
-        if allocations.is_empty() {
-            return Err(EngineError::Invalid {
-                field: format!("voucher {}", id.0),
-                reason: "the voucher has no bank line to match".to_owned(),
-            });
+        let mut lines = voucher.ledger_lines.iter().filter(on_bank).peekable();
+        if lines.peek().is_none() {
+            return Err(refused("the voucher has no line on this bank to match"));
         }
-        if allocations.iter().any(|a| a.bank_date.is_some()) {
-            return Err(EngineError::Invalid {
-                field: format!("voucher {}", id.0),
-                reason: "the bank has already cleared this voucher; a match cannot be changed here"
-                    .to_owned(),
-            });
+        if lines.any(|l| l.rare.bank.as_ref().is_some_and(|b| b.bank_date.is_some())) {
+            return Err(refused(
+                "the bank has already cleared this voucher; a match cannot be changed here",
+            ));
         }
     }
     Ok(Outcome::Value(vec![Event::MatchConfirmed(matched)]))

@@ -116,7 +116,7 @@ fn refused(params: &ReportParams, title: &str) -> Option<Outcome<Report>> {
 }
 
 /// Whether `group` is one of `which` or sits under one.
-fn under(books: &Books, group: Option<GroupId>, which: &[ReservedGroup]) -> bool {
+pub(crate) fn under(books: &Books, group: Option<GroupId>, which: &[ReservedGroup]) -> bool {
     let mut next = group;
     // The hop bound stops a cyclic chart.
     for _ in 0..=books.masters.groups.len() {

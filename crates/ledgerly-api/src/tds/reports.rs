@@ -21,6 +21,7 @@ use serde::Serialize;
 
 use super::TaxKind;
 use super::payment::{PendingDeduction, deductions, duty_map, stored_challan};
+use super::untaxed::{UntaxedSum, untaxed_sums};
 use super::voucher::{counts, readable_workings, stored_tcs_working};
 use crate::error::ApiError;
 use crate::facade::Api;
@@ -165,6 +166,8 @@ pub struct ReturnData {
     pub challans: Vec<ChallanRow>,
     /// What needs correcting before filing.
     pub uncertain: Vec<String>,
+    /// The quarter's sums with no tax on them, which have no row above.
+    pub untaxed: Vec<UntaxedSum>,
 }
 
 impl Api {
@@ -497,6 +500,7 @@ impl Api {
             deductees,
             challans,
             uncertain,
+            untaxed: untaxed_sums(&books, &map, tax, (from, to), abroad)?,
         }))
     }
 }

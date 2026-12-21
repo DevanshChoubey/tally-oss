@@ -258,6 +258,36 @@ pub fn build_unpaid_bills_with_facts(
     }))
 }
 
+/// The input tax credit claimable on the purchase `v`, over all heads, as the GSTR-3B working of
+/// its month adds it to 4(A)(5) (round s110): nil when it is taken past its s.16(4) limit under
+/// `facts`, what is recorded about the company's returns. `Unsupported` for a purchase under
+/// reverse charge, whose tax the supplier is not owed, and where that working is.
+///
+/// # Errors
+/// As [`build_unpaid_bills`].
+pub fn claimable_credit(
+    books: &Books,
+    pack: &RulePack,
+    v: &Voucher,
+    facts: &ReturnFacts,
+) -> Result<Outcome<Paise>, GstError> {
+    Ok(
+        match purchase_claimable_credit(books, pack, v, month_of(v.date)?, facts)? {
+            Outcome::Value(Some(c)) => Outcome::Value(
+                c.integrated
+                    .checked_add(c.central)?
+                    .checked_add(c.state_ut)?
+                    .checked_add(c.cess)?,
+            ),
+            Outcome::Value(None) => Outcome::unsupported(
+                "the input credit of the purchase",
+                "it is under reverse charge",
+            ),
+            Outcome::Unsupported(u) => Outcome::Unsupported(u),
+        },
+    )
+}
+
 /// The reversal of `inv` and the credit re-availed after it, or `None` when no payment is dated
 /// after the 180th day or nothing was reversed or re-availed.
 ///

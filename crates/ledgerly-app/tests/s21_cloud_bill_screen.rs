@@ -189,6 +189,7 @@ fn api(name: &str, provider: &Provider) -> Api {
         price_level: None,
         uin: None,
         ecommerce_operator: None,
+        registration_changes: Vec::new(),
     });
     committed(api.execute(Command::CreateLedger(supplier)));
     api.attach_key_vault(Box::new(MemoryVault::with_key(
