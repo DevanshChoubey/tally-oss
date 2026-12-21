@@ -507,7 +507,22 @@ fn party_inline(
     sheet::read_only(ui, |ui| {
         ui.spacing_mut().item_spacing.x = 6.0;
         let mut copy = text.clone();
-        let room = (name_width + 2.0 * 10.0).min(ui.available_width());
+        // The GSTIN is never cut: where the box is narrow the badge goes (the GSTIN is one only
+        // because its check character is right), then the name is clipped (round s110).
+        let wide = |text: String| {
+            let font = egui::FontId::proportional(TEXT_BODY);
+            ui.painter().layout_no_wrap(text, font, t.text).size().x + 12.0
+        };
+        let number = gstin.as_ref().map_or(0.0, |g| wide(format!("\u{b7} {g}")));
+        let check = crate::i18n::t("masters.check_ok");
+        let left = ui.available_width() - number;
+        let badge_fits =
+            gstin.is_some() && left - (wide(check.clone()) + 32.0) >= name_width + 20.0;
+        let room = if gstin.is_some() {
+            (name_width + 20.0).min(left).max(60.0)
+        } else {
+            (name_width + 20.0).min(ui.available_width())
+        };
         let inline = FieldSpec {
             id: spec.id,
             field: spec.field,
@@ -518,7 +533,9 @@ fn party_inline(
         if let Some(gstin) = gstin {
             ui.label(para_text(&format!("\u{b7} {gstin}"), TEXT_BODY, t.text_2));
             // A `Gstin` exists only after `Gstin::parse`, which checks the check character.
-            badge(ui, BadgeKind::Ok, &crate::i18n::t("masters.check_ok"));
+            if badge_fits {
+                badge(ui, BadgeKind::Ok, &check);
+            }
         }
         if let Some(uin) = uin {
             let text = crate::i18n::tf("invoice.uin_line", &[("uin", &uin)]);
@@ -789,6 +806,7 @@ fn tax_box(ui: &mut Ui, block: &GstBlock, kind: InvoiceKind) {
     // The purchase's box has the eligible input credit under it (index.html, purchase `.meta`).
     if let Some((label, value)) = super::itc_line_text(block) {
         let t = tokens(ui);
+        let label = crate::i18n::lit(&label);
         ui.add_space(6.0);
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing.x = 6.0;
@@ -2539,7 +2557,17 @@ impl ItemInvoiceScreen {
         let label = para_text(&text, crate::theme::TEXT_META, t.text_2);
         // A long line (several items on the invoice) wraps; the tag then goes under it, not into
         // the sliver of width the wrapped text leaves.
-        if text.chars().count() > 72 {
+        let tag = 64.0;
+        let long = ui
+            .painter()
+            .layout_no_wrap(
+                text,
+                egui::FontId::proportional(crate::theme::TEXT_META),
+                t.text_2,
+            )
+            .size()
+            .x;
+        if long + tag > ui.available_width() {
             ui.vertical(|ui| {
                 ui.label(label);
                 prov(ui, ProvKind::Engine);
