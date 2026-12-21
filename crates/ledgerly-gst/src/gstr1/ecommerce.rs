@@ -74,6 +74,8 @@ pub struct EcoRow {
 pub struct EcoIssue {
     /// The voucher.
     pub voucher: VoucherId,
+    /// The row it holds back: section 52 (Table 14(a)) or section 9(5) (Table 14(b)).
+    pub section: EcommerceSection,
     /// What is wrong and what to do.
     pub reason: String,
 }
@@ -135,13 +137,17 @@ fn debit_note_issues(books: &Books, period: Period, out: &mut EcoTables) {
         if !is_debit_note || !live || !period.contains(v.date) {
             continue;
         }
-        if original_invoice(books, v).is_ok_and(|o| o.rare.ecommerce.is_some()) {
+        if let Some(supply) = original_invoice(books, v)
+            .ok()
+            .and_then(|o| o.rare.ecommerce)
+        {
             let name = v
                 .number
                 .as_deref()
                 .map_or_else(|| "a debit note".to_owned(), |n| format!("debit note {n}"));
             out.issues.push(EcoIssue {
                 voucher: v.id,
+                section: supply.section,
                 reason: format!(
                     "{name}: a debit note on a sale through an e-commerce operator is not worked out, so Table 14 would not be net of it; adjust the row in the portal by hand",
                 ),
@@ -332,6 +338,7 @@ fn tables_from_evals(books: &Books, evals: &[Eval]) -> Result<EcoTables, GstErro
             for id in ids {
                 out.issues.push(EcoIssue {
                     voucher: id,
+                    section,
                     reason: format!(
                         "{}: the credit notes of this period take the Table 14({}) row of operator {operator} below zero; a return of a sale of an earlier period belongs in the amendment table 14A, which the books cannot work out",
                         voucher_name(books, id),

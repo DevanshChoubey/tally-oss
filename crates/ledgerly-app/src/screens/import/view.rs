@@ -838,6 +838,10 @@ impl ImportScreen {
         match press {
             FilePress::None => {}
             FilePress::Import => self.start_file_import(ctx.api.as_ref()),
+            FilePress::BringIn => {
+                self.file_check.forget();
+                self.file.bring_in_repeats(ctx.api.as_ref());
+            }
             FilePress::Choose => {
                 self.file.active = true;
                 self.file.choose_file();
@@ -1002,6 +1006,7 @@ impl Screen for ImportScreen {
     }
 
     fn ui(&mut self, ui: &mut Ui, ctx: &mut AppCtx) -> ScreenAction {
+        self.file.take_over(ctx.api.as_ref());
         self.tick();
         self.check.tick(ctx.api.as_ref());
         if self.busy() || self.check.preview_open() {

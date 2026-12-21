@@ -14,15 +14,23 @@
 //!
 //! # How the rows are filled
 //!
-//! Every month of the year is built with [`build_gstr1`] and its figures are added up:
+//! Every month of the year is built with [`build_gstr1_with_documents`] and its figures are added up:
 //!
 //! * 4A: GSTR-1 tables 5 and 7 (B2CL invoices and B2CS rows) net of the notes on B2CL invoices,
 //!   as the 4A instruction says ("net of credit notes or debit notes").
 //! * 4B: table 4 invoices of type regular, not under reverse charge. 4C: table 6A exports with
 //!   payment. 4D: table 4 SEZ invoices with payment. 4E: table 4 deemed exports.
-//! * 4F: nil. [`build_gstr1`] refuses a month that has advances received (Tables 11A and 11B),
+//! * 4F: nil. A month that has advances received (Tables 11A and 11B) refuses the whole working,
 //!   so a year whose months are complete holds none.
 //! * 4G: GSTR-3B table 3.1(d) of each month (the 4G instruction names it).
+//! * 4G1: what an e-commerce operator reports of the supplies made through it on which it pays the
+//!   tax ("[E-commerce operator to report]"; its instruction names Table 15). Nil when the company
+//!   has recorded that it is not such an operator ([`ReturnFacts::pays_as_operator`]).
+//! * 5C1: Table 14(b) of each month, the sales on which the operator pays the tax under s.9(5),
+//!   net of the credit notes on them ("[Supplier to report]"; its instruction: "Table 14(b) and
+//!   14A(b) of FORM GSTR-1 may be referred"). Those notes are in no other row (round s110; both
+//!   instructions are in para 39(B) of notification 12/2024, read again 2026-12-21,
+//!   <https://gstcouncil.gov.in/sites/default/files/2024-09/central-tax-12-2024-11072024.pdf>).
 //! * 4I and 4J: table 9B credit and debit notes on 4B to 4E. 5H and 5I: those on 5A to 5C.
 //! * 5A: exports without payment. 5B: SEZ invoices without payment. 5C: table 4 invoices under
 //!   reverse charge. 5D, 5E and 5F: table 8 exempt, nil-rated and non-GST values.
@@ -34,8 +42,10 @@
 //! * The whole working: a year that has not ended, books that begin after the year's start, a
 //!   year that does not start on 1 April, and a month with a voucher GSTR-1 cannot place
 //!   (needs correction, or the books disagree with themselves). A partial year is never added up.
-//! * 4G1 and 5C1: the books do not record an electronic commerce operator (s.9(5)). 5C1 is nil
-//!   when no outward line of the year is a service (s.9(5) covers notified services only).
+//! * 4G1 when the company has not said whether it pays tax as an operator under s.9(5), or has
+//!   said that it does: Table 15 is not worked out.
+//! * 5C1 when a month's Table 14(b) is short: its credit notes are more than its sales, or a debit
+//!   note is on such a sale. The voucher is named.
 //! * 4K, 4L, 5J and 5K: amendments are corrections to returns already filed, and the books keep
 //!   no record of what was filed. So 4M, 4N, 5L, 5M and 5N are not worked out either, and the
 //!   amended figures are where the books hold them, in 4A to 5F.
@@ -50,13 +60,15 @@ use ledgerly_core::{
 use ledgerly_gst_formats::gstr1::{
     B2bInvoiceType, CdnurType, Gstr1, HsnRow, ItemTax, LineItem, NoteKind,
 };
-use ledgerly_model::{Books, TypeOver};
+use ledgerly_model::{Books, EcommerceSection, TypeOver};
 use time::Month;
 
 use crate::GstError;
-use crate::gstr1::{Bucket, build_gstr1};
-use crate::gstr3b::build_gstr3b;
+use crate::advance_book::advance_tables;
+use crate::gstr1::{Bucket, EcoTables, build_gstr1_with_documents, ecommerce_tables};
+use crate::gstr3b::{Gstr3bWorking, build_gstr3b_with_facts};
 use crate::pack::RulePack;
+use crate::return_facts::ReturnFacts;
 use crate::voucher_label::voucher_name;
 
 /// The taxable value and tax of a table 4 row.
@@ -326,8 +338,9 @@ struct Sums {
     t5: BTreeMap<Table5Row, Paise>,
     hsn: BTreeMap<(String, String, Decimal), Table17Row>,
     hsn_short: bool,
-    service: bool,
     rc: Option<Unsupported>,
+    /// Why 5C1 is not worked out: the first voucher that holds a month's Table 14(b) back.
+    operator_pays: Option<Unsupported>,
 }
 
 impl Sums {
@@ -343,16 +356,32 @@ impl Sums {
 }
 
 /// Builds GSTR-9 tables 4, 5 and 17 of `year` for `gstin` from the books (see the module docs).
-/// `today` decides whether the year has ended.
+/// `today` decides whether the year has ended. Nothing is recorded about the company's returns:
+/// 4G1 is `Unsupported` (see [`build_gstr9_with_facts`]).
 ///
 /// # Errors
-/// As [`build_gstr1`] and [`build_gstr3b`], and [`GstError::Money`] on overflow.
+/// As [`build_gstr1_with_documents`] and [`build_gstr3b_with_facts`], and [`GstError::Money`] on overflow.
 pub fn build_gstr9(
     books: &Books,
     gstin: &Gstin,
     year: FinancialYear,
     today: Date,
     pack: &RulePack,
+) -> Result<Outcome<Gstr9Working>, GstError> {
+    build_gstr9_with_facts(books, gstin, year, today, pack, &ReturnFacts::default())
+}
+
+/// As [`build_gstr9`], with what the company records about its returns.
+///
+/// # Errors
+/// As [`build_gstr9`].
+pub fn build_gstr9_with_facts(
+    books: &Books,
+    gstin: &Gstin,
+    year: FinancialYear,
+    today: Date,
+    pack: &RulePack,
+    facts: &ReturnFacts,
 ) -> Result<Outcome<Gstr9Working>, GstError> {
     let end = year.end()?;
     if year.start.month() != Month::April || year.start.day() != 1 {
@@ -384,7 +413,7 @@ pub fn build_gstr9(
             from = next_month(from)?;
             continue;
         }
-        let gstr1 = match build_gstr1(books, gstin, period, pack)? {
+        let gstr1 = match build_gstr1_with_documents(books, gstin, period, pack, &[])? {
             Outcome::Value((gstr1, buckets)) => {
                 if let Some(stop) = buckets.iter().find(|b| {
                     matches!(b.bucket, Bucket::Mismatch | Bucket::NeedsCorrection) && !b.in_tables
@@ -407,28 +436,28 @@ pub fn build_gstr9(
             }
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
         };
+        if !advance_tables(books, gstin, period, pack)?.is_empty() {
+            return Ok(Outcome::unsupported(
+                format!("GSTR-9 for {}", year.label()),
+                format!(
+                    "{} {} has advances received (GSTR-1 Tables 11A and 11B), and the advances of a year are not worked out here",
+                    from.month(),
+                    from.year()
+                ),
+            ));
+        }
         add_gstr1(&gstr1, &mut sums)?;
+        match ecommerce_tables(books, gstin, period, pack)? {
+            Outcome::Value(eco) => add_operator_pays(&eco, &mut sums)?,
+            Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
+        }
         if sums.rc.is_none() {
-            match build_gstr3b(books, gstin, period, pack, None)? {
-                Outcome::Value(w) => match w.inward_reverse_charge {
-                    Outcome::Value(rc) => sums.add4(
-                        Table4Row::G,
-                        Gstr9Amounts {
-                            taxable: rc.taxable_value,
-                            central: rc.tax.central,
-                            state_ut: rc.tax.state_ut,
-                            integrated: rc.tax.integrated,
-                            cess: rc.tax.cess,
-                        },
-                    )?,
-                    Outcome::Unsupported(u) => sums.rc = Some(u),
-                },
-                Outcome::Unsupported(u) => sums.rc = Some(u),
-            }
+            let w = build_gstr3b_with_facts(books, gstin, period, pack, None, facts)?;
+            add_reverse_charge(w, &mut sums)?;
         }
         from = next_month(from)?;
     }
-    Ok(Outcome::Value(assemble(gstin, year, sums)?))
+    Ok(Outcome::Value(assemble(gstin, year, sums, facts)?))
 }
 
 /// Whether `period` is a composition month of a year that is not wholly composition: a taxpayer who
@@ -471,6 +500,47 @@ fn invalid(reason: &str) -> GstError {
         field: "financial year".to_owned(),
         reason: reason.to_owned(),
     }
+}
+
+/// A month's GSTR-3B 3.1(d) into 4G, or why the row is not worked out.
+fn add_reverse_charge(working: Outcome<Gstr3bWorking>, sums: &mut Sums) -> Result<(), GstError> {
+    let row = match working {
+        Outcome::Value(w) => w.inward_reverse_charge,
+        Outcome::Unsupported(u) => Outcome::Unsupported(u),
+    };
+    match row {
+        Outcome::Value(rc) => sums.add4(
+            Table4Row::G,
+            Gstr9Amounts {
+                taxable: rc.taxable_value,
+                central: rc.tax.central,
+                state_ut: rc.tax.state_ut,
+                integrated: rc.tax.integrated,
+                cess: rc.tax.cess,
+            },
+        ),
+        Outcome::Unsupported(u) => {
+            sums.rc = Some(u);
+            Ok(())
+        }
+    }
+}
+
+/// A month's Table 14(b) into 5C1. A voucher that holds the row back makes 5C1 `Unsupported`; one
+/// that holds only Table 14(a) back does not, as those sales are in their own tables.
+fn add_operator_pays(eco: &EcoTables, sums: &mut Sums) -> Result<(), GstError> {
+    for row in &eco.pays_95 {
+        sums.add5(Table5Row::C1, row.net_value)?;
+    }
+    if sums.operator_pays.is_none()
+        && let Some(issue) = eco
+            .issues
+            .iter()
+            .find(|i| i.section == EcommerceSection::Pays95)
+    {
+        sums.operator_pays = Some(not_recorded("5C1", &issue.reason));
+    }
+    Ok(())
 }
 
 fn add_gstr1(g: &Gstr1, sums: &mut Sums) -> Result<(), GstError> {
@@ -570,9 +640,6 @@ fn add_note(
 }
 
 fn add_hsn(sums: &mut Sums, h: &HsnRow) -> Result<(), GstError> {
-    if h.hsn.is_sac() {
-        sums.service = true;
-    }
     let key = (h.hsn.as_str().to_owned(), h.uqc.clone(), h.rate.0);
     let row = sums.hsn.entry(key).or_insert_with(|| Table17Row {
         hsn: h.hsn.clone(),
@@ -605,11 +672,17 @@ fn not_recorded(row: &str, reason: &str) -> Unsupported {
     }
 }
 
-const NO_ECO: &str = "the books do not record an electronic commerce operator, so supplies on which an operator pays tax under section 9(5) are not known";
+const OPERATOR_NOT_SAID: &str = "whether this company is an e-commerce operator that pays tax under section 9(5) is not recorded; record it (`ledgerly gst-facts operator`)";
+const OPERATOR_SIDE: &str = "this company pays tax as an e-commerce operator under section 9(5), and the supplies made through it (GSTR-1 Table 15) are not worked out from the books";
 const NO_FILING: &str = "amendments correct returns already filed, and the books keep no record of what was filed; the books' figures already hold any amendment";
 
-fn assemble(gstin: &Gstin, year: FinancialYear, sums: Sums) -> Result<Gstr9Working, GstError> {
-    let table4 = table4(&sums);
+fn assemble(
+    gstin: &Gstin,
+    year: FinancialYear,
+    sums: Sums,
+    facts: &ReturnFacts,
+) -> Result<Gstr9Working, GstError> {
+    let table4 = table4(&sums, facts)?;
     let table5 = table5(&sums)?;
     let table17 = if sums.hsn_short {
         Outcome::unsupported(
@@ -628,7 +701,15 @@ fn assemble(gstin: &Gstin, year: FinancialYear, sums: Sums) -> Result<Gstr9Worki
     })
 }
 
-fn table4(sums: &Sums) -> Vec<(Table4Row, Outcome<Gstr9Amounts>)> {
+fn table4(
+    sums: &Sums,
+    facts: &ReturnFacts,
+) -> Result<Vec<(Table4Row, Outcome<Gstr9Amounts>)>, GstError> {
+    let g1 = match facts.pays_as_operator {
+        Some(false) => Ok(Gstr9Amounts::default()),
+        Some(true) => Err(not_recorded("4G1", OPERATOR_SIDE)),
+        None => Err(not_recorded("4G1", OPERATOR_NOT_SAID)),
+    };
     let t4 = |row: Table4Row| sums.t4.get(&row).copied().unwrap_or_default();
     let mut table4 = Vec::new();
     for row in Table4Row::ALL {
@@ -645,11 +726,35 @@ fn table4(sums: &Sums) -> Vec<(Table4Row, Outcome<Gstr9Amounts>)> {
                 None => Outcome::Value(t4(row)),
                 Some(u) => Outcome::Unsupported(u.clone()),
             },
-            Table4Row::G1 => Outcome::Unsupported(not_recorded("4G1", NO_ECO)),
-            Table4Row::H => Outcome::Unsupported(not_recorded(
-                "4H",
-                "it adds up 4G1, which is not worked out",
-            )),
+            Table4Row::G1 => match &g1 {
+                Ok(a) => Outcome::Value(*a),
+                Err(u) => Outcome::Unsupported(u.clone()),
+            },
+            Table4Row::H => match (&sums.rc, &g1) {
+                (Some(_), _) => Outcome::Unsupported(not_recorded(
+                    "4H",
+                    "it adds up 4G, which is not worked out",
+                )),
+                (None, Err(_)) => Outcome::Unsupported(not_recorded(
+                    "4H",
+                    "it adds up 4G1, which is not worked out",
+                )),
+                (None, Ok(g1)) => {
+                    let mut total = *g1;
+                    for r in [
+                        Table4Row::A,
+                        Table4Row::B,
+                        Table4Row::C,
+                        Table4Row::D,
+                        Table4Row::E,
+                        Table4Row::F,
+                        Table4Row::G,
+                    ] {
+                        total.add(t4(r))?;
+                    }
+                    Outcome::Value(total)
+                }
+            },
             Table4Row::K | Table4Row::L => {
                 Outcome::Unsupported(not_recorded(row.code(), NO_FILING))
             }
@@ -660,21 +765,14 @@ fn table4(sums: &Sums) -> Vec<(Table4Row, Outcome<Gstr9Amounts>)> {
         };
         table4.push((row, value));
     }
-    table4
+    Ok(table4)
 }
 
 fn table5(sums: &Sums) -> Result<Vec<(Table5Row, Outcome<Paise>)>, GstError> {
     let t5 = |row: Table5Row| sums.t5.get(&row).copied().unwrap_or(Paise::ZERO);
-    let c1 = if sums.hsn_short {
-        Outcome::Unsupported(not_recorded(
-            "5C1",
-            "a voucher of the year is short of an HSN or SAC code, so whether any supply was a service is not known; and the books do not record an electronic commerce operator",
-        ))
-    } else if sums.service {
-        Outcome::Unsupported(not_recorded("5C1", NO_ECO))
-    } else {
-        // Section 9(5) covers notified services only; the year has none.
-        Outcome::Value(Paise::ZERO)
+    let c1 = match &sums.operator_pays {
+        Some(u) => Outcome::Unsupported(u.clone()),
+        None => Outcome::Value(t5(Table5Row::C1)),
     };
     let mut table5 = Vec::new();
     for row in Table5Row::ALL {

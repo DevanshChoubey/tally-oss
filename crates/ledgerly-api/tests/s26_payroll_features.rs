@@ -111,11 +111,14 @@ fn attendance() -> AttendanceVoucher {
         number: 1,
         date: date!(2026 - 11 - 30),
         narration: String::new(),
-        entries: vec![AttendanceEntry {
-            employee: RAVI,
-            attendance_type: PRESENT,
-            value: Decimal::from(30_u8),
-        }],
+        entries: [RAVI, ARJUN]
+            .into_iter()
+            .map(|employee| AttendanceEntry {
+                employee,
+                attendance_type: PRESENT,
+                value: Decimal::from(30_u8),
+            })
+            .collect(),
     }
 }
 
@@ -151,8 +154,9 @@ fn payroll_off_and_on_again_is_stored_and_keeps_every_master() {
 #[test]
 fn payroll_off_refuses_payroll_and_attendance_vouchers() {
     let (_dir, mut api) = staffed();
-    let draft = value(api.payroll_draft(&salary_fill(Process::Salary)));
+    // Attendance first: round s110 refuses a salary paid on attendance that is not entered.
     ok(api.put_attendance_voucher(&attendance()).unwrap());
+    let draft = value(api.payroll_draft(&salary_fill(Process::Salary)));
     ok(api.set_payroll_features(&PAYROLL_OFF).unwrap());
 
     refused_with(
@@ -239,6 +243,7 @@ fn statutory_off_refuses_statutory_pay_heads_processes_and_reports() {
     refused_with(api.form_24q(3), "Form 24Q", STATUTORY_OFF);
     refused_with(api.form_16(RAVI), "Form 16", STATUTORY_OFF);
     // A salary of earnings only is still processed.
+    ok(api.put_attendance_voucher(&attendance()).unwrap());
     value(api.payroll_draft(&salary_fill(Process::Salary)));
 }
 
@@ -309,7 +314,9 @@ fn statutory_off_processes_salary_without_payroll_settings() {
             &[(BASIC, Some(30_000))],
         ))
         .unwrap());
-    ok(api.put_attendance_voucher(&attendance()).unwrap());
+    let mut ravi_only = attendance();
+    ravi_only.entries.retain(|e| e.employee == RAVI);
+    ok(api.put_attendance_voucher(&ravi_only).unwrap());
     refused_with(
         api.payroll_draft(&salary_fill(Process::Salary)),
         "Payroll voucher",

@@ -159,7 +159,7 @@ fn one_paisa_off_names_the_head_and_both_amounts() {
     );
     assert_eq!(
         d.unwrap().describe(),
-        "the voucher posts CGST of 90001 paise but the masters give 90000 paise"
+        "the voucher posts CGST of Rs 900.01 but the masters give Rs 900.00"
     );
     // derived: CGST agrees, so SGST 89,999 against 90,000 is the one named.
     let d = posted_tax_difference(&sale(90_000, 89_999), &masters(), &breakup()).unwrap();

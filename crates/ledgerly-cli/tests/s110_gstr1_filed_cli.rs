@@ -102,3 +102,36 @@ fn a_filed_return_is_recorded_and_the_changed_invoice_is_listed() {
         "{text}"
     );
 }
+
+#[test]
+fn the_json_export_names_a_voucher_to_check_on_standard_error() {
+    // derived: a sale to the Maharashtra buyer whose source gave the Karnataka buyer's GSTIN. The
+    // books cannot say which is right, so the file is made (exit code 0) and the voucher is named.
+    let (dir, mut api) = s23_fixture::company_file();
+    let given = gstin_of(s23_fixture::KA_BUYER_GSTIN);
+    let mut sale = s23_fixture::note_of(
+        BaseVoucherKind::Sales,
+        s23_fixture::MH_BUYER,
+        Some(27),
+        10,
+        1_000_000,
+    );
+    sale.rare
+        .extra
+        .insert("PARTYGSTIN".to_owned(), given.to_string());
+    let _ = s23_fixture::save_note(&mut api, "INV/0001", sale);
+    drop(api);
+    let file = dir.path().join("company.ledgerly");
+    let out = run(
+        &["export", "gstr1"],
+        &file,
+        &["--from", "2026-10-01", "--to", "2026-10-31"],
+    );
+    let named = String::from_utf8(out.stderr).unwrap();
+    assert_eq!(out.status.code(), Some(0), "{named}");
+    assert!(named.contains("check: "), "{named}");
+    assert!(named.contains("INV/0001"), "{named}");
+    assert!(named.contains(given.as_str()), "{named}");
+    let json = String::from_utf8(out.stdout).unwrap();
+    assert!(!json.contains(given.as_str()), "{json}");
+}

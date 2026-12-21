@@ -137,6 +137,8 @@ pub enum HeadPick {
     Gratuity,
     /// Whether the earning is taxable salary.
     Taxable,
+    /// Whether the earning is basic pay or dearness allowance, for the employer's NPS limit.
+    NpsSalary,
     /// Calculation type.
     Calculation,
     /// The attendance type an attendance head is worked on.
@@ -186,6 +188,8 @@ pub struct PayHeadDraft {
     pub gratuity: bool,
     /// Taxable salary for income tax; `None` until picked (asked for an earning).
     pub taxable: Option<bool>,
+    /// Basic pay or dearness allowance, which the employer's NPS deduction is limited by.
+    pub nps_salary: bool,
     /// Calculation type; `None` until picked.
     pub calculation: Option<CalcKind>,
     /// On Attendance: the attendance type.
@@ -468,6 +472,7 @@ impl PayHeadDraft {
             payslip_name: head.payslip_name.clone(),
             gratuity: head.gratuity,
             taxable: Some(head.taxable),
+            nps_salary: head.nps_salary,
             calculation: Some(calc_kind(&head.calculation)),
             rounding: Some(head.rounding.method),
             rounding_limit: amount(head.rounding.limit),
@@ -566,6 +571,7 @@ impl PayHeadDraft {
                 limit: parse_amount(&self.rounding_limit, "payroll.head.field.limit", tr)?,
             },
             taxable,
+            nps_salary: self.nps_salary && kind.is_earning(),
             payslip_name: self.payslip_name.clone(),
             registration: self.registration.clone(),
         };
@@ -756,7 +762,9 @@ pub(super) fn options(
             .iter()
             .map(|(id, name)| (name.clone(), HeadValue::Group(Some(*id))))
             .collect(),
-        HeadPick::AffectsNet | HeadPick::Gratuity | HeadPick::Taxable => yes_no(),
+        HeadPick::AffectsNet | HeadPick::Gratuity | HeadPick::Taxable | HeadPick::NpsSalary => {
+            yes_no()
+        }
         HeadPick::Calculation => CALCS
             .into_iter()
             .map(|c| (calc_label(c, tr), HeadValue::Calc(Some(c))))
@@ -877,6 +885,7 @@ pub(super) fn current(d: &PayHeadDraft, field: HeadPick) -> HeadValue {
         HeadPick::AffectsNet => HeadValue::Flag(d.affects_net),
         HeadPick::Gratuity => HeadValue::Flag(Some(d.gratuity)),
         HeadPick::Taxable => HeadValue::Flag(d.taxable),
+        HeadPick::NpsSalary => HeadValue::Flag(Some(d.nps_salary)),
         HeadPick::Calculation => HeadValue::Calc(d.calculation),
         HeadPick::Attendance => HeadValue::Type(d.attendance),
         HeadPick::Calendar => HeadValue::Type(d.calendar),
@@ -914,6 +923,7 @@ fn set(d: &mut PayHeadDraft, field: HeadPick, value: HeadValue) {
         (HeadPick::AffectsNet, HeadValue::Flag(f)) => d.affects_net = f,
         (HeadPick::Gratuity, HeadValue::Flag(Some(f))) => d.gratuity = f,
         (HeadPick::Taxable, HeadValue::Flag(f)) => d.taxable = f,
+        (HeadPick::NpsSalary, HeadValue::Flag(Some(f))) => d.nps_salary = f,
         (HeadPick::Calculation, HeadValue::Calc(c)) => d.calculation = c,
         (HeadPick::Attendance, HeadValue::Type(t)) => d.attendance = t,
         (HeadPick::Calendar, HeadValue::Type(t)) => d.calendar = t,

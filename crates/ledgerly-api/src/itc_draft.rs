@@ -4,7 +4,11 @@
 //! purchase line, with each head's tax summed unrounded over the lines and rounded once to the
 //! paisa (see `ledgerly_gst::gstr3b`'s `add_purchase`). A draft cannot know the s.16(2)
 //! conditions (the supplier's bill in 2B, receipt of the goods, payment within 180 days), so the
-//! figure is the credit that is eligible before those are met.
+//! figure is the credit that is eligible before those are met. The s.16(4) time limit is applied
+//! where the supplier's invoice date alone shows it has passed (30 November after its financial
+//! year); an annual return furnished earlier, or a return filed late, is seen in GSTR-3B only.
+//! A registration that was cancelled and restored may have longer (s.16(6)), which the draft leaves
+//! to GSTR-3B: [`Api::invoice_gst`] then gives no figure for a late invoice.
 
 use ledgerly_core::{
     Decimal, LedgerId, MoneyError, Outcome, Paise, RoundingRule, round_rupees_to_paise,
@@ -12,10 +16,13 @@ use ledgerly_core::{
 use ledgerly_gst::GstError;
 use ledgerly_gst::compute::{GstBreakup, LineSource, LineTax};
 use ledgerly_gst::itc::{itc_eligibility, purchase_line_of};
+use ledgerly_gst::return_facts::{CreditTiming, ReturnFacts, credit_timing};
 use ledgerly_model::{BaseVoucherKind, Books, Taxability, Voucher};
 
+use crate::error::ApiError;
+use crate::facade::Api;
 use crate::gst::bundled_pack;
-use crate::voucher_gst::EligibleItc;
+use crate::voucher_gst::{EligibleItc, InvoiceGst};
 
 /// Unrounded tax of the four heads over some lines.
 #[derive(Default)]
@@ -55,6 +62,40 @@ fn line_ledger(v: &Voucher, source: LineSource) -> Option<LedgerId> {
     }
 }
 
+/// Whether the supplier's invoice date alone shows the credit of `v` is past its limit.
+fn is_late(v: &Voucher) -> bool {
+    v.reference_date.is_some_and(|invoice| {
+        matches!(
+            credit_timing(invoice, v.date, &ReturnFacts::default()),
+            Outcome::Value(CreditTiming::Late)
+        )
+    })
+}
+
+impl Api {
+    /// `gst` with no credit figure when the invoice of `v` is late and a cancelled registration
+    /// of the company was restored: s.16(6) may allow the credit, which GSTR-3B works out.
+    pub(crate) fn credit_after_restoration(
+        &self,
+        books: &Books,
+        v: &Voucher,
+        mut gst: InvoiceGst,
+    ) -> Result<InvoiceGst, ApiError> {
+        if matches!(gst.eligible_itc, Some(Outcome::Value(_))) && is_late(v) {
+            for r in &books.company.registrations {
+                let history = self.registration_cancellations(&r.gstin)?;
+                if history.iter().any(|c| c.revoked_on.is_some()) {
+                    gst.eligible_itc = Some(Outcome::unsupported(
+                        "eligible credit past the s.16(4) time limit",
+                        "a cancelled registration was restored, which can give more time (CGST Act s.16(6)); GSTR-3B shows whether this credit is available",
+                    ));
+                }
+            }
+        }
+        Ok(gst)
+    }
+}
+
 /// The credit of `v`, a purchase whose ledger lines are built; `None` when `v` is not a purchase.
 pub(crate) fn eligible_itc(
     books: &Books,
@@ -83,6 +124,7 @@ pub(crate) fn eligible_itc(
         Outcome::Value(rules) => rules,
         Outcome::Unsupported(u) => return Ok(Some(Outcome::Unsupported(u))),
     };
+    let late = is_late(v);
     let (mut eligible, mut not_claimable) = (Sums::default(), Sums::default());
     for l in &breakup.lines {
         match l.taxability {
@@ -108,7 +150,7 @@ pub(crate) fn eligible_itc(
             Outcome::Value(e) => e,
             Outcome::Unsupported(u) => return Ok(Some(Outcome::Unsupported(u))),
         };
-        if eligibility.is_claimable() {
+        if eligibility.is_claimable() && !late {
             eligible.add(l)?;
         } else {
             not_claimable.add(l)?;
