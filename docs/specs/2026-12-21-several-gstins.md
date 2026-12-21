@@ -140,8 +140,8 @@ several GSTINs is refused by name, as before.
 | application: `navigate.rs`, `gst.rs`, `unpaid_bills.rs` | The GST screen lists the GSTINs and shows one at a time; refuses when one of several is composition |
 | application: `cmp08.rs`, `stat_card.rs`, `recent.rs` | Refuse, or show nothing, for several |
 | application: `setup/details.rs` | Edits the first registration; it cannot be cleared while there are others, and saving keeps one added meanwhile |
-| application: `setup/registrations.rs` | GSTINs of the company, opened from the company details (F11) or the palette: lists them, adds one, and counts then records the vouchers with none |
-| CLI | `gstin list`, `add`, `unrecorded` and `record`; `--gstin` on `stock note` |
+| application: `setup/registrations.rs` | GSTINs of the company, opened from the company details (F11) or the palette: lists them, adds one, removes one added by mistake that nothing names (after a question), and counts then records the vouchers with none |
+| CLI | `gstin list`, `add`, `remove`, `unrecorded` and `record`; `--gstin` on `stock note` |
 
 What a round leaves unbuilt of these tables stays refused; the report of the round and
 `design/PARITY-GAPS.md` say which.

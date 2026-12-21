@@ -583,3 +583,67 @@ fn a_sale_filed_by_one_gstin_is_not_recorded_under_another() {
     assert!(reason.contains(ka().as_str()), "{reason}");
     assert_eq!(ok(api.record_registration_between(&ka(), from, to)), 1);
 }
+
+// derived: a GSTIN added by mistake that nothing names is no registered person's (s.25(4)), so it
+// can go: the company holds one again, and the old sale, which records none, is that one's: 900.00
+// CGST on 10,000.00 as before. The frequency last chosen for the GSTIN left is still in force.
+#[test]
+fn a_gstin_added_by_mistake_is_removed_and_the_first_is_as_before() {
+    let (_dir, mut api) = s23_fixture::company_file();
+    post(&mut api, sale(1, None, 1_000_000));
+    ok(api.set_gst_filing(GstFiling::Monthly));
+    let alone = ok(api.gstr1(&ka(), october()));
+    ok(api.add_gst_registration(&mh(), date!(2026 - 04 - 01), false));
+    ok(api.set_gst_filing_of(&ka(), GstFiling::Quarterly));
+    ok(api.set_gst_filing_of(&mh(), GstFiling::Monthly));
+    ok(api.remove_gst_registration(&mh()));
+    assert_eq!(ok(api.books()).company.registrations.len(), 1);
+    assert_eq!(ok(api.gstr1(&ka(), october())), alone);
+    let filing = |api: &Api| api.gst_filing_of(&ka()).unwrap();
+    assert_eq!(filing(&api), Some(GstFiling::Quarterly));
+    ok(api.set_gst_filing_of(&ka(), GstFiling::Monthly));
+    assert_eq!(filing(&api), Some(GstFiling::Monthly));
+}
+
+// derived: what names a GSTIN would be left with no registration behind it, so each stops the
+// removal in words; the first GSTIN is the one whose State and address the company has.
+#[test]
+fn a_gstin_that_something_names_is_not_removed() {
+    let refused = |name_it: &dyn Fn(&mut Api), gstin: &Gstin, why: &str| {
+        let (_dir, mut api) = two();
+        name_it(&mut api);
+        let reason = refusal(api.remove_gst_registration(gstin));
+        assert!(reason.contains(why), "{why}: {reason}");
+        assert_eq!(ok(api.books()).company.registrations.len(), 2);
+    };
+    refused(&|_| {}, &ka(), "the company's first GSTIN");
+    let other = gstin_of("33ABCDE1234F1Z");
+    refused(&|_| {}, &other, "not a registration of the company");
+    let sold = |api: &mut Api| {
+        post(api, sale(1, Some(mh()), 1_000_000));
+    };
+    refused(&sold, &mh(), "records it");
+    let filed = |api: &mut Api| {
+        ok(api.mark_gstr3b_filed(&mh(), october(), date!(2026 - 11 - 20)));
+    };
+    refused(&filed, &mh(), "GSTR-3B from 2026-10-01 is marked filed");
+    let turned = |api: &mut Api| {
+        ok(api.record_registration_change(&mh(), date!(2027 - 04 - 01), true));
+    };
+    refused(&turned, &mh(), "registration type is recorded");
+    let cancelled = |api: &mut Api| {
+        let history = [RegistrationCancellation {
+            ordered_on: date!(2026 - 11 - 15),
+            effective_from: date!(2026 - 11 - 01),
+            revoked_on: None,
+        }];
+        ok(api.set_registration_cancellations(&mh(), &history));
+    };
+    refused(&cancelled, &mh(), "a cancellation is recorded");
+    // The other GSTIN's return does not stop it, nor a cancellation taken back.
+    let (_dir, mut api) = two();
+    cancelled(&mut api);
+    ok(api.set_registration_cancellations(&mh(), &[]));
+    ok(api.mark_gstr3b_filed(&ka(), october(), date!(2026 - 11 - 20)));
+    ok(api.remove_gst_registration(&mh()));
+}

@@ -144,6 +144,24 @@ fn a_second_gstin_is_added_listed_and_the_vouchers_before_it_recorded() {
     assert_eq!(count("2026-05-01", "2026-05-31"), "unrecorded\t0\n");
 }
 
+// derived: nothing names Maharashtra, so it goes; Karnataka is the company's first.
+#[test]
+fn a_gstin_added_by_mistake_is_removed() {
+    let (_dir, file) = company();
+    add_maharashtra(&file);
+    let (ka, mh) = (
+        gstin_of(COMPANY).to_string(),
+        gstin_of(MAHARASHTRA).to_string(),
+    );
+    let remove = |gstin: &str| ledgerly(&["gstin", "remove", &file, "--gstin", gstin]);
+    assert!(refused(&remove(&ka)).contains("first GSTIN"));
+    assert_eq!(stdout(&remove(&mh)), format!("removed\t{mh}\n"));
+    assert_eq!(
+        stdout(&ledgerly(&["gstin", "list", &file])),
+        format!("{ka}\tKarnataka\t2026-04-01\tregular\n")
+    );
+}
+
 #[test]
 fn a_delivery_note_names_its_gstin_and_takes_that_ones_number() {
     let (_dir, file) = company();
