@@ -61,7 +61,7 @@ const EXIT_PARTLY_DONE: u8 = 3;
     name = "ledgerly",
     version,
     about = "Ledgerly command line: import, verify, export, conformance.",
-    after_help = "Exit codes: 0 passed, 1 a check failed, 2 the command could not run, 3 export gstr3b or export cmp08 wrote the working but parts of it are not worked out (each is a # line of it and is repeated on standard error)."
+    after_help = "Exit codes: 0 passed, 1 a check failed, 2 the command could not run, 3 export gstr3b, export cmp08 or export gstr9 wrote the working but parts of it are not worked out (each is a # line of it and is repeated on standard error; for gstr9, only the parts this year's books hold back, not the rows no books can give)."
 )]
 struct Cli {
     /// Sign in to a company with security control as this user; the password is read from
@@ -387,6 +387,8 @@ enum ExportCmd {
     TallyXml(TallyXmlArgs),
     /// The GSTR-9 working of one financial year (tables 4, 5 and 17), as tab-separated text:
     /// row, column, amount in rupees. Not a filing format. Worked out only after the year ends.
+    /// Exits 3 when a voucher of the year holds back 4G or table 17, named on standard error; the
+    /// rows no books can give, such as the amendments, are only said in the text.
     Gstr9(Gstr9Args),
     /// The Cost Category Summary for a period, or with `--centre` one cost centre's break-up,
     /// or with `--ledger` one ledger's break-up by cost centre, as CSV or XLSX.
@@ -987,7 +989,7 @@ fn export_gstr9(args: &Gstr9Args) -> anyhow::Result<ExitCode> {
                 Some(path) => write_atomic(path, text.as_bytes())?,
                 None => print!("{text}"),
             }
-            Ok(ExitCode::SUCCESS)
+            Ok(finish_working(&ledgerly_api::gstr9_to_put_right(&w)))
         }
         Outcome::Unsupported(u) => {
             eprintln!("unsupported: {}: {}", u.what, u.reason);
