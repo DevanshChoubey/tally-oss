@@ -1,11 +1,12 @@
 //! Round s110: a voucher overwritten by an import, from a file or by a pull again, answers to the
-//! same guards as one altered on the voucher screen.
+//! same guards as one altered on the voucher screen, and keeps what no export carries.
 //!
 //! Provenance: `derived`. "An optional voucher does not affect the books"
 //! (<https://help.tallysolutions.com/create-optional-voucher/>, read 2026-12-21), so an invoice
 //! that a credit note names would be missing from the return that the note is in; the screen
-//! refuses that, and the import must too. The company and its figures are
-//! fictional: a sale of Rs 100 and a credit note of Rs 20 against it.
+//! refuses that, and the import must too. The date a bank cleared a line is entered here and is in
+//! no export, so importing the same export again leaves it. The company and its figures are
+//! fictional: a sale of Rs 100, a credit note of Rs 20 against it and Rs 50 of interest received.
 
 #![allow(
     clippy::unwrap_used,
@@ -18,11 +19,13 @@ use std::fmt::Debug;
 use std::path::Path;
 
 use ledgerly_api::{
-    Api, ApiError, FileImportSummary, ImportSummary, MasterBehaviour, VoucherBehaviour, XmlImport,
+    Api, ApiError, Command, FileImportSummary, ImportSummary, MasterBehaviour, VoucherBehaviour,
+    XmlImport,
 };
-use ledgerly_core::{CancelToken, Clock, CompanyId, Outcome, StateCode};
+use ledgerly_core::{CancelToken, Clock, CompanyId, Date, Outcome, Paise, StateCode};
 use ledgerly_model::{
-    Address, Company, EntityKind, Features, NegativeStockPolicy, Voucher, VoucherStatus,
+    Address, BankAllocation, Company, EntityKind, Features, InstrumentKind, NegativeStockPolicy,
+    Voucher, VoucherStatus,
 };
 use ledgerly_tally_bridge::{TallyTransport, TransportError};
 use time::OffsetDateTime;
@@ -116,6 +119,17 @@ const NOTE: Entry = Entry {
     credit: "Old Buyer",
     amount: "20.00",
 };
+const RECEIPT: Entry = Entry {
+    kind: "Receipt",
+    guid: "RC-1",
+    tags: "",
+    optional: false,
+    narration: "interest",
+    debit: "City Bank",
+    credit: "Interest Received",
+    amount: "50.00",
+};
+
 impl Entry {
     fn xml(&self) -> String {
         let line = |ledger: &str, positive: &str, sign: &str| {
@@ -261,5 +275,64 @@ fn an_import_does_not_make_a_held_invoice_optional() {
     assert_eq!((s.altered, s.errors), (0, 1), "{s}");
     for api in [&pulled, &filed] {
         assert_eq!(voucher(api, "SI-1").status, VoucherStatus::Regular);
+    }
+}
+
+fn bank_date(v: &Voucher) -> Option<Date> {
+    v.ledger_lines
+        .iter()
+        .find_map(|l| l.rare.bank.as_ref().and_then(|b| b.bank_date))
+}
+
+/// Marks the bank line of the receipt as cleared on 7 October 2026.
+fn clear(api: &mut Api) {
+    let mut v = voucher(api, "RC-1");
+    let mut lines = Vec::from(std::mem::take(&mut v.ledger_lines));
+    lines[0].rare.bank = Some(BankAllocation {
+        instrument: InstrumentKind::Neft,
+        instrument_number: Some("N-77".to_owned()),
+        instrument_date: None,
+        bank_date: Some(date!(2026 - 10 - 07)),
+        favouring: None,
+    });
+    v.ledger_lines = lines.into();
+    ok(api.execute(Command::AlterVoucher(v)));
+}
+
+// derived: the export has no bank date. The same export again writes nothing in a pull, and a
+// changed narration is taken with the bank date kept. An amount of 60 is not the 50 the bank
+// cleared, so the overwrite is refused, with the date, and the receipt stays at 50.
+#[test]
+fn an_import_keeps_the_date_the_bank_cleared_a_line() {
+    let [(_dir, mut pulled), (dir, mut filed)] = both(&[RECEIPT]);
+    clear(&mut pulled);
+    clear(&mut filed);
+    let before = voucher(&pulled, "RC-1");
+    let again = ok(pull_again(&mut pulled, &[RECEIPT]));
+    assert_eq!(again.events, 0, "{again:?}");
+    assert_eq!(voucher(&pulled, "RC-1"), before);
+
+    let renamed = || Entry {
+        narration: "interest for the quarter",
+        ..RECEIPT
+    };
+    let _ = ok(pull_again(&mut pulled, &[renamed()]));
+    let s = overwrite(&mut filed, dir.path(), &[renamed()]);
+    assert_eq!((s.altered, s.errors), (1, 0), "{s}");
+    let dearer = || Entry {
+        amount: "60.00",
+        ..RECEIPT
+    };
+    match pull_again(&mut pulled, &[dearer()]) {
+        Ok(Outcome::Unsupported(u)) => assert!(u.reason.contains("2026-10-07"), "{u:?}"),
+        other => panic!("expected the pull to be refused, got {other:?}"),
+    }
+    let s = overwrite(&mut filed, dir.path(), &[dearer()]);
+    assert_eq!((s.altered, s.errors), (0, 1), "{s}");
+    for api in [&pulled, &filed] {
+        let v = voucher(api, "RC-1");
+        assert_eq!(&*v.narration, "interest for the quarter");
+        assert_eq!(bank_date(&v), Some(date!(2026 - 10 - 07)));
+        assert_eq!(v.ledger_lines[0].amount.amount, Paise::new(5_000));
     }
 }

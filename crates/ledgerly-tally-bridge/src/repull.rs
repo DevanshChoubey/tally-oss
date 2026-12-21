@@ -16,10 +16,12 @@
 //!   has none (round s48), reserved role and ineligible-credit flag; a voucher type's numbering and abbreviation; a unit's UQC; a stock
 //!   item's alternate unit, standard costs, HSN and GST history when the export has none, and its
 //!   "Applicable for Reverse Charge" when the export does not say it; a
-//!   voucher's series, dates of supply and payment and stored GST (its place of supply, reverse
-//!   charge, reference and reference date too when set here; a missing one is taken from the
-//!   export, round s79), and its amounts in a foreign currency while its lines are unchanged (a
-//!   change to the lines of such a voucher is refused);
+//!   voucher's place of supply, reverse charge, reference and reference date when set here (a
+//!   missing one is taken from the export, round s79), its stored GST while what that was worked
+//!   out on is unchanged, and the details no export carries (`kept_here`: its series and dates of
+//!   supply and payment, a line's bank details, bank date and input credit mark, foreign
+//!   currency amounts, a TDS or payroll working; a change to the amounts a bank date, foreign
+//!   currency or a working rests on is refused);
 //! - a new one is created, numbered after the company's highest id of its kind;
 //! - an object the company holds with a GUID that the export no longer has is kept, with a
 //!   warning; one made in the company (no GUID) is kept silently.
@@ -151,29 +153,33 @@ fn diff_masters(f: &Masters, b: &Masters) -> (Masters, Vec<Event>) {
     (fin, out)
 }
 
-/// A voucher given amounts in a foreign currency here (round s26), which the pull does not carry,
-/// keeps them only while its lines are unchanged: with other lines those amounts would no longer
-/// be the lines' amounts, so the pull is refused rather than dropping or mismatching them.
-fn check_forex_kept(
+/// The voucher the books hold after the pull again: the export's `fresh`, with what `before` holds
+/// that no export carries ([`crate::kept_here`]). A detail that has no line left is added to `kept`.
+fn merged(
     masters: &Masters,
     before: &Voucher,
     fresh: &Voucher,
-) -> Result<(), Unsupported> {
-    if before.rare.forex.is_empty() || !fresh.rare.forex.is_empty() {
-        return Ok(());
+    kept: &mut Vec<ImportWarning>,
+) -> Result<Voucher, Unsupported> {
+    let mut after = merge::voucher(before, fresh);
+    if !before.rare.forex.is_empty() && after.rare.forex.is_empty() {
+        keep_line_layout(before, &mut after);
     }
-    if before.ledger_lines == fresh.ledger_lines && before.inventory_lines == fresh.inventory_lines
-    {
-        return Ok(());
+    let notes =
+        crate::kept_here::keep(masters, before, &mut after).map_err(|reason| Unsupported {
+            what: format!("Pull again: {}", describe_voucher(masters, before)),
+            reason: format!("{reason}. Nothing was imported."),
+        })?;
+    // The stored GST was worked out here on what the voucher held. Once that changes it is another
+    // invoice's tax, and the returns work the pulled voucher out from its lines.
+    if before.gst.is_some() && !crate::kept_here::same_supply(before, &after) {
+        after.gst = None;
     }
-    Err(Unsupported {
-        what: "Pull again".to_owned(),
-        reason: format!(
-            "{} has amounts in a foreign currency, which the export does not carry, and the \
-             export changes its lines. Nothing was imported.",
-            describe_voucher(masters, before)
-        ),
-    })
+    kept.extend(notes.into_iter().map(|message| ImportWarning {
+        place: describe_voucher(masters, before),
+        message,
+    }));
+    Ok(with_needed_gstin(masters, before, after))
 }
 
 /// The vouchers the books hold after the pull again; pushes the postings and alterations.
@@ -188,12 +194,7 @@ fn diff_vouchers(
     let mut vouchers = base.vouchers.clone();
     for (id, v) in &fresh.vouchers {
         if let Some(before) = base.vouchers.get(id) {
-            let mut v = v.clone();
-            if !before.rare.forex.is_empty() && v.rare.forex.is_empty() {
-                keep_line_layout(before, &mut v);
-            }
-            check_forex_kept(fin, before, &v)?;
-            let after = with_needed_gstin(fin, before, merge::voucher(before, &v));
+            let after = merged(fin, before, v, kept)?;
             if after != *before {
                 if lock.is_some_and(|until| before.date <= until)
                     && read_differently_only(before, &after)
@@ -809,7 +810,7 @@ mod merge {
     }
 
     pub(super) fn voucher(base: &Voucher, fresh: &Voucher) -> Voucher {
-        let mut v = Voucher {
+        Voucher {
             // A value set here is kept; a missing one is taken from the export (round s79).
             place_of_supply: base.place_of_supply.or(fresh.place_of_supply),
             reverse_charge: base.reverse_charge || fresh.reverse_charge,
@@ -817,31 +818,6 @@ mod merge {
             reference_date: base.reference_date.or(fresh.reference_date),
             gst: base.gst.clone(),
             ..fresh.clone()
-        };
-        v.rare.series.clone_from(&base.rare.series);
-        v.rare.supply_date = base.rare.supply_date;
-        v.rare.payment_date = base.rare.payment_date;
-        // Not in the pull (round s25): the level saved here is kept.
-        v.rare.price_level.clone_from(&base.rare.price_level);
-        // Not in the pull (round s94): what a delivery note's goods move for is kept.
-        if base.rare.delivery_purpose.is_some() {
-            v.rare.delivery_purpose = base.rare.delivery_purpose;
         }
-        // Not in the pull (round s99): the e-commerce operator of a sale is kept.
-        if base.rare.ecommerce.is_some() {
-            v.rare.ecommerce = base.rare.ecommerce;
-        }
-        // Not in the pull (round s105): that a debit note was raised on a customer is kept while
-        // the voucher is still of the type it was stated on.
-        if base.rare.customer_debit_note && v.type_id == base.type_id {
-            v.rare.customer_debit_note = true;
-        }
-        // Not in the pull (round s26): kept while the lines are unchanged
-        // (`check_forex_kept`).
-        if fresh.rare.forex.is_empty() {
-            v.rare.forex.clone_from(&base.rare.forex);
-        }
-        v.rare.shrink();
-        v
     }
 }

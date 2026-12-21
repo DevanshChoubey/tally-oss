@@ -47,8 +47,8 @@ use ledgerly_store::{Actor, Event};
 use ledgerly_tally_bridge::file_import::TVoucher;
 use ledgerly_tally_bridge::file_import::{
     Exception, ImportMaster, ImportMasterKind, MasterBehaviour, MasterStep, StockItemPlan,
-    VoucherPlan, master_label, master_step, read_masters, read_vouchers, voucher_object,
-    voucher_step,
+    VoucherPlan, keep_what_the_file_lacks, master_label, master_step, read_masters, read_vouchers,
+    voucher_object, voucher_step,
 };
 
 use crate::facade::Api;
@@ -604,6 +604,16 @@ impl Api {
             });
             return Ok(());
         }
+        let mut dropped = dropped;
+        if let Some(existing) = held {
+            match keep_what_the_file_lacks(&books.masters, existing, &mut voucher) {
+                Ok(notes) => dropped.extend(notes),
+                Err(why) => {
+                    summary.exception(object, format!("it was not overwritten: {why}"));
+                    return Ok(());
+                }
+            }
+        }
         let not_kept = match (held, number) {
             (None, Some(n)) => keep_number(&books, &mut voucher, n),
             (Some(_), _) | (None, None) => None,
@@ -964,27 +974,6 @@ fn voucher_steps(
             // An automatic number is the books' own; the overwrite keeps it.
             if voucher.number.is_none() {
                 voucher.number.clone_from(&existing.number);
-                voucher.rare.series.clone_from(&existing.rare.series);
-            }
-            // The file's Price Level is not read (round s25), so the one saved here is kept.
-            if voucher.rare.price_level.is_none() {
-                voucher
-                    .rare
-                    .price_level
-                    .clone_from(&existing.rare.price_level);
-            }
-            // Nor is what a delivery note's goods move for (round s94): the one saved is kept.
-            if voucher.rare.delivery_purpose.is_none() && existing.rare.delivery_purpose.is_some() {
-                voucher.rare.delivery_purpose = existing.rare.delivery_purpose;
-            }
-            // Nor is the e-commerce operator of a sale (round s99): the one saved is kept.
-            if voucher.rare.ecommerce.is_none() && existing.rare.ecommerce.is_some() {
-                voucher.rare.ecommerce = existing.rare.ecommerce;
-            }
-            // Nor is it said that a debit note was raised on a customer (round s105): kept while
-            // the voucher is still of the type it was stated on.
-            if existing.rare.customer_debit_note && voucher.type_id == existing.type_id {
-                voucher.rare.customer_debit_note = true;
             }
             (Staged::AlterVoucher(voucher), Applied::Altered)
         }

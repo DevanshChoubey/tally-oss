@@ -1215,6 +1215,20 @@ pub fn voucher_step(v: &TVoucher, books: &Books, id: VoucherId) -> Result<Vouche
     })
 }
 
+/// Gives `after`, the file's voucher that overwrites `before`, what `before` holds here and no
+/// file carries: a line's bank date and input credit mark, a bill's due date, a TDS or payroll
+/// working and the like (round s110). Returns a note for each detail that has no line left.
+///
+/// # Errors
+/// Why `before` cannot be overwritten: a detail rests on amounts that the file changes.
+pub fn keep_what_the_file_lacks(
+    masters: &Masters,
+    before: &Voucher,
+    after: &mut Voucher,
+) -> Result<Vec<String>, String> {
+    crate::kept_here::keep(masters, before, after)
+}
+
 fn known_ledger(masters: &Masters, label: &str, name: &str) -> Result<LedgerId, Exception> {
     ledger_named(masters, name).ok_or_else(|| {
         exception(
