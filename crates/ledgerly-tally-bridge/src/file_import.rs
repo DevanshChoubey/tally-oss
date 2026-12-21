@@ -1263,7 +1263,7 @@ fn lines(
             .get(&ledger)
             .is_some_and(|l| l.bill_wise.is_some());
         let bills = match (bill_wise, entry.bill_allocations.is_empty()) {
-            (true, false) => bills(label, entry)?,
+            (true, false) => bills(label, entry, &mut dropped)?,
             (true, true) => {
                 dropped.push(format!(
                     "the line for '{}' has no bill allocations; its amount is recorded On Account",
@@ -1327,7 +1327,11 @@ fn status(label: &str, v: &TVoucher) -> Result<VoucherStatus, Exception> {
 
 /// Bill allocations, as the live import maps them: they must total the line in the file's
 /// convention (debit negative), and each one's side follows from its sign.
-fn bills(label: &str, entry: &TLedgerEntry) -> Result<Vec<BillAllocation>, Exception> {
+fn bills(
+    label: &str,
+    entry: &TLedgerEntry,
+    dropped: &mut Vec<String>,
+) -> Result<Vec<BillAllocation>, Exception> {
     if entry.bill_allocations.is_empty() {
         return Ok(Vec::new());
     }
@@ -1353,6 +1357,12 @@ fn bills(label: &str, entry: &TLedgerEntry) -> Result<Vec<BillAllocation>, Excep
     }
     let mut out = Vec::new();
     for bill in &entry.bill_allocations {
+        for node in &bill.extra {
+            dropped.push(format!(
+                "<{}> on bill '{}' is not imported",
+                node.name, bill.name
+            ));
+        }
         let kind = bill_kind(label, bill).map_err(|e| from_map(label, &e))?;
         let debit_positive = bill.amount.checked_neg().map_err(money)?;
         out.push(BillAllocation {

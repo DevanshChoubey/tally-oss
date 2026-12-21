@@ -336,3 +336,34 @@ fn an_import_keeps_the_date_the_bank_cleared_a_line() {
         assert_eq!(v.ledger_lines[0].amount.amount, Paise::new(5_000));
     }
 }
+
+// derived: the bill of 100 is taken; its credit period is not read, and the import names the tag
+// and the bill.
+#[test]
+fn a_bill_detail_that_is_not_read_is_named() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut api = empty(dir.path());
+    let masters = ledgers().replace("<ISBILLWISEON>No<", "<ISBILLWISEON>Yes<");
+    let made = import(
+        &mut api,
+        dir.path(),
+        XmlImport::Masters(MasterBehaviour::IgnoreDuplicates),
+        &masters,
+    );
+    assert_eq!(made.errors, 0, "{made}");
+    let bill = "<BILLALLOCATIONS.LIST><NAME>B-1</NAME><BILLTYPE>New Ref</BILLTYPE>\
+                <BILLCREDITPERIOD>30 Days</BILLCREDITPERIOD><AMOUNT>-100.00</AMOUNT>\
+                </BILLALLOCATIONS.LIST></LEDGERENTRIES.LIST>";
+    let sale = SALE.xml().replacen("</LEDGERENTRIES.LIST>", bill, 1);
+    let s = import(
+        &mut api,
+        dir.path(),
+        XmlImport::default_transactions(),
+        &sale,
+    );
+    assert_eq!((s.created, s.errors), (1, 0), "{s}");
+    let named = |n: &&ledgerly_api::ImportNote| {
+        n.note.contains("BILLCREDITPERIOD") && n.note.contains("'B-1'")
+    };
+    assert_eq!(s.warnings.iter().filter(named).count(), 1, "{s}");
+}
