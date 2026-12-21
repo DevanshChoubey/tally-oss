@@ -33,6 +33,7 @@ mod masters_draw;
 mod masters_tab;
 mod multi_create;
 mod multi_create_draw;
+mod opened;
 mod pay_head_draw;
 mod pay_head_form;
 mod process_dates;
@@ -413,10 +414,17 @@ impl PayrollScreen {
                 if self.features_call.is_pending() {
                     return;
                 }
-                let draft = form.draft;
+                let (opened, draft) = (form.opened, form.draft);
                 let tr = self.tr.clone();
                 self.features_call.start(worker, move |api| {
-                    match api.set_payroll_features(&draft) {
+                    let saved = crate::shell::submit::save_opened(
+                        api,
+                        "payroll.features.title",
+                        &opened,
+                        ledgerly_api::Api::payroll_features,
+                        |api| Ok(api.set_payroll_features(&draft)),
+                    )?;
+                    match saved {
                         Ok(Outcome::Value(())) => Ok(tr.t("payroll.features.saved")),
                         Ok(Outcome::Unsupported(u)) => Err(tr.tf(
                             "payroll.masters.not_saved",
