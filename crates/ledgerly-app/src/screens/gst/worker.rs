@@ -76,7 +76,8 @@ enum Op {
     MarkFiled(Date),
     /// Save the payment answers of this registration and month (round s70). They are named here,
     /// not taken from the screen, so a change of month cannot move the answers to another one.
-    SaveAnswers(Gstin, Period, Gstr3bPaymentAnswers),
+    /// The answers for a registration and month: as the form opened them, and as typed.
+    SaveAnswers(Gstin, Period, Box<[Gstr3bPaymentAnswers; 2]>),
 }
 
 /// What an [`Op`] came to.
@@ -367,9 +368,14 @@ impl GstScreen {
                     .map_err(|e| e.to_string()),
             ),
             Op::SaveAnswers(of, month, answers) => {
-                let saved = api
-                    .set_gstr3b_payment_answers(&of, month, &answers)
-                    .map_err(|e| e.to_string());
+                let [opened, typed] = *answers;
+                let saved = crate::shell::submit::save_opened(
+                    api,
+                    "gst.answers.name",
+                    &opened,
+                    |api| api.gstr3b_payment_answers(&of, month),
+                    |api| api.set_gstr3b_payment_answers(&of, month, &typed),
+                );
                 OpDone::SaveAnswers((of, month), saved)
             }
         });
@@ -416,13 +422,14 @@ impl GstScreen {
     /// Queues the payment answers of the form for saving. The form stays open until the engine
     /// has answered, so a refusal can be read next to the typed values.
     pub(super) fn queue_answers(&mut self, answers: Gstr3bPaymentAnswers) {
+        let opened = self.answers_opened;
         let Some((gstin, period)) = self.run.scope.clone() else {
             self.notice = Some(self.tr.t("gst.answers.no_return"));
             return;
         };
         self.run
             .queue
-            .push_back(Op::SaveAnswers(gstin, period, answers));
+            .push_back(Op::SaveAnswers(gstin, period, Box::new([opened, answers])));
     }
 
     /// Shows what saving the answers came to: on success the form closes and the working is

@@ -665,7 +665,7 @@ pub struct HomeScreen {
     /// The read of the stored rule running on the API worker.
     rule_loading: Latest<Result<DuplicateRule, String>>,
     /// A rule the user saved (Ctrl+A), waiting for the worker.
-    rule_save_wanted: Option<DuplicateRule>,
+    rule_save_wanted: Option<(DuplicateRule, DuplicateRule)>,
     /// The save running on the API worker.
     rule_saving: Latest<Result<DuplicateRule, String>>,
     /// The review queue read running on the API worker, with the KPI refresh.
@@ -872,9 +872,15 @@ impl HomeScreen {
         if let Some(wanted) = self.rule_save_wanted.take() {
             match worker {
                 Some(handle) => self.rule_saving.start(handle, move |api| {
-                    api.set_duplicate_rule(&wanted)
-                        .map(|()| wanted)
-                        .map_err(|e| e.to_string())
+                    let (opened, wanted) = wanted;
+                    crate::shell::submit::save_opened(
+                        api,
+                        "home.rule.bar",
+                        &opened,
+                        ledgerly_api::Api::duplicate_rule,
+                        |api| api.set_duplicate_rule(&wanted),
+                    )
+                    .map(|()| wanted)
                 }),
                 None => self.rule_error(self.tr.t("home.err.no_company")),
             }
@@ -905,7 +911,7 @@ impl HomeScreen {
             match dialog.rule() {
                 Some(wanted) => {
                     dialog.error = None;
-                    self.rule_save_wanted = Some(wanted);
+                    self.rule_save_wanted = Some((dialog.opened, wanted));
                 }
                 None => dialog.error = Some(tr.t("home.rule.days_bad")),
             }

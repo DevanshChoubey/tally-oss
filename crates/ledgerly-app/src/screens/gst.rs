@@ -592,6 +592,8 @@ pub struct GstScreen {
     answers: Option<ledgerly_api::Gstr3bPaymentAnswers>,
     /// The payment answers form, while it is open (Alt+Y on GSTR-3B).
     answers_form: Option<answers::PaymentAnswersForm>,
+    /// The stored answers the form opened with.
+    answers_opened: ledgerly_api::Gstr3bPaymentAnswers,
     /// The AI tier the screen acts on, set each frame from the app context.
     ai_tier: Option<crate::AiTier>,
     /// The assistant's explanation of a record's value difference.
@@ -682,6 +684,7 @@ impl GstScreen {
             lines3b: Vec::new(),
             answers: None,
             answers_form: None,
+            answers_opened: ledgerly_api::Gstr3bPaymentAnswers::default(),
             ai_tier: None,
             explain: explain::Explain::default(),
         }

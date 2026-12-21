@@ -30,6 +30,7 @@ use ledgerly_model::ReservedLedger;
 use crate::i18n::Tr;
 use crate::open_company::OpenNote;
 use crate::screen::KeyHint;
+use crate::shell::submit::save_opened;
 use crate::theme::TEXT_META;
 use crate::ui::badge::{BadgeKind, badge};
 use crate::ui::button::{ButtonKind, button};
@@ -83,11 +84,23 @@ enum OpenWith {
     RecoveryKey,
 }
 
+/// The backup settings a save replaces: where, how often and how many; the days; the method.
+type Schedule = (BackupSettings, BackupDays, BackupMethod);
+
+/// The backup settings as they are stored.
+fn stored(api: &ledgerly_api::Api) -> Result<Schedule, ApiError> {
+    Ok((
+        api.backup_settings()?,
+        api.backup_days()?,
+        api.backup_method()?,
+    ))
+}
+
 /// A finished job of the screen.
 #[derive(Debug)]
 enum Done {
-    /// Settings saved, or why not.
-    Saved(Result<(), String>),
+    /// Settings saved, or why not; and what is stored now, unless another user's change is why.
+    Saved(Result<(), String>, Option<Schedule>),
     /// A backup taken, or why not.
     Taken(Result<PathBuf, String>),
     /// A restore, or why not.
@@ -100,6 +113,8 @@ pub struct BackupScreen {
     tab: Tab,
     open_note: Option<OpenNote>,
     loaded: Option<Loaded>,
+    /// The stored settings the fields were filled from.
+    opened: Option<Schedule>,
     load: Option<Ticket<Result<Loaded, String>>>,
     folder: String,
     frequency: BackupFrequency,
@@ -172,6 +187,7 @@ impl BackupScreen {
             tab,
             open_note: None,
             loaded: None,
+            opened: None,
             load: None,
             folder: String::new(),
             frequency: BackupFrequency::Off,
@@ -379,6 +395,8 @@ impl BackupScreen {
                 Poll::Ready(Ok(loaded)) => {
                     let first = self.loaded.is_none();
                     if first {
+                        self.opened =
+                            Some((loaded.settings.clone(), loaded.days.clone(), loaded.method));
                         self.folder = loaded
                             .settings
                             .folder
@@ -415,10 +433,13 @@ impl BackupScreen {
                 Poll::Taken | Poll::Lost => None,
             };
             self.job = None;
+            if let Some(Done::Saved(_, Some(stored))) = &done {
+                self.opened = Some(stored.clone());
+            }
             let tr = crate::i18n::current();
             self.notice_lead = matches!(done, Some(Done::Restored(_)));
             self.notice = match done {
-                Some(Done::Saved(Ok(()))) => Some((NoteKind::Ok, tr.t("backup.notice.saved"))),
+                Some(Done::Saved(Ok(()), _)) => Some((NoteKind::Ok, tr.t("backup.notice.saved"))),
                 Some(Done::Taken(Ok(path))) => Some((
                     NoteKind::Ok,
                     tr.tf(
@@ -440,7 +461,7 @@ impl BackupScreen {
                         ),
                     ))
                 }
-                Some(Done::Saved(Err(e)) | Done::Taken(Err(e)) | Done::Restored(Err(e))) => {
+                Some(Done::Saved(Err(e), _) | Done::Taken(Err(e)) | Done::Restored(Err(e))) => {
                     Some((NoteKind::Bad, e))
                 }
                 None => Some((
@@ -500,13 +521,24 @@ impl BackupScreen {
         let Some(worker) = ctx.api.as_ref() else {
             return;
         };
+        let Some(opened) = self.opened.clone() else {
+            return;
+        };
         self.job = Some(worker.run(move |api| {
-            Done::Saved(
-                api.set_backup_settings(&settings)
+            // The three are stored one after another: after a refusal part way, the form is on what
+            // is stored by then.
+            let saved = save_opened(api, "backup.title", &opened, stored, |api| {
+                let saved = api
+                    .set_backup_settings(&settings)
                     .and_then(|()| api.set_backup_days(&days))
                     .and_then(|()| api.set_backup_method(method))
-                    .map_err(|e| e.to_string()),
-            )
+                    .map_err(|e| e.to_string());
+                Ok((saved, stored(api).ok()))
+            });
+            match saved {
+                Ok((saved, now)) => Done::Saved(saved, now),
+                Err(why) => Done::Saved(Err(why), None),
+            }
         }));
     }
 

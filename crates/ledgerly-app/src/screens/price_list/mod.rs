@@ -20,7 +20,7 @@ mod draw;
 use std::collections::BTreeSet;
 use std::str::FromStr;
 
-use ledgerly_api::{Api, Command};
+use ledgerly_api::{Api, PriceListChange};
 use ledgerly_core::{Date, Decimal, FinancialYear, Outcome, Qty, Rate, StockGroupId, StockItemId};
 use ledgerly_model::{Books, Masters, PriceSlab};
 
@@ -107,6 +107,8 @@ pub struct PriceChange {
     pub item: StockItemId,
     /// Its name, for the notice.
     pub name: String,
+    /// The slabs the list had when the screen read it; empty when there was none.
+    pub opened: Vec<PriceSlab>,
     /// The new slabs; empty removes the item's list of this level and date.
     pub slabs: Vec<PriceSlab>,
 }
@@ -239,6 +241,7 @@ impl PriceListDraft {
                 out.push(PriceChange {
                     item: block.item,
                     name: block.name.clone(),
+                    opened: before.to_vec(),
                     slabs,
                 });
             }
@@ -258,16 +261,21 @@ struct SaveReply {
 
 /// Saves the whole list as one command, so the engine saves every item or none.
 fn save_job(api: &mut Api, level: &str, from: Date, changes: Vec<PriceChange>) -> SaveReply {
-    let lists: Vec<(StockItemId, Vec<PriceSlab>)> =
-        changes.iter().map(|c| (c.item, c.slabs.clone())).collect();
-    let failed = match api.execute(Command::SetPriceList {
-        level: level.to_owned(),
-        applicable_from: from,
-        lists: lists.clone(),
-    }) {
+    let lists: Vec<PriceListChange> = changes
+        .iter()
+        .map(|c| PriceListChange {
+            item: c.item,
+            opened: c.opened.clone(),
+            slabs: c.slabs.clone(),
+        })
+        .collect();
+    let failed = match api.set_price_list_from(level, from, &lists) {
         Ok(Outcome::Value(_)) => None,
         Ok(Outcome::Unsupported(u)) => Some(unsupported_text(&u)),
-        Err(e) => Some(e.to_string()),
+        Err(e) => Some(crate::shell::submit::changed_or(
+            &crate::i18n::current(),
+            &e,
+        )),
     };
     if failed.is_some() {
         return SaveReply {
@@ -278,7 +286,7 @@ fn save_job(api: &mut Api, level: &str, from: Date, changes: Vec<PriceChange>) -
     }
     crate::shell::submit::note_changed();
     SaveReply {
-        saved: lists,
+        saved: lists.into_iter().map(|c| (c.item, c.slabs)).collect(),
         saved_names: changes.into_iter().map(|c| c.name).collect(),
         failed: None,
     }

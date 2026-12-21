@@ -235,9 +235,24 @@ impl CompanyDetailsScreen {
             }
         };
         let stock = self.stock.change();
+        let stock_kept = self.stock.kept;
         let opened = draft.company.clone();
         let tr = crate::i18n::current();
         self.save = Some(worker.run(move |api| {
+            // Looked at first, so that a refusal leaves nothing saved.
+            let looked = match (stock, stock_kept) {
+                (Some(chosen), Some(kept)) => {
+                    let now = |api: &ledgerly_api::Api| {
+                        let now = api.stock_policy()?;
+                        Ok(if now == chosen { kept } else { now })
+                    };
+                    submit::save_opened(api, "sidebar.company_details", &kept, now, |_| Ok(()))
+                }
+                (Some(_) | None, _) => Ok(()),
+            };
+            if let Err(why) = looked {
+                return (None, Err(why));
+            }
             match api.alter_company_from(&opened, &new) {
                 Ok(Outcome::Value(())) => {
                     submit::note_changed();

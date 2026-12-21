@@ -312,6 +312,37 @@ pub(crate) fn changed_or(tr: &crate::i18n::Tr, error: &ledgerly_api::ApiError) -
     }
 }
 
+/// Saves with `save` what a screen showed as `opened` and `now` reads from the books, only while
+/// they still hold that ([`Api::save_if_unchanged`]); otherwise the reason, which calls it by the
+/// text under `name`.
+///
+/// # Errors
+/// The words to show.
+pub(crate) fn save_opened<T: PartialEq, R>(
+    api: &mut Api,
+    name: &str,
+    opened: &T,
+    now: impl FnOnce(&Api) -> Result<T, ledgerly_api::ApiError>,
+    save: impl FnOnce(&mut Api) -> Result<R, ledgerly_api::ApiError>,
+) -> Result<R, String> {
+    save_opened_as(api, &crate::i18n::t(name), opened, now, save)
+}
+
+/// [`save_opened`] of what is itself called `name`.
+///
+/// # Errors
+/// The words to show.
+pub(crate) fn save_opened_as<T: PartialEq, R>(
+    api: &mut Api,
+    name: &str,
+    opened: &T,
+    now: impl FnOnce(&Api) -> Result<T, ledgerly_api::ApiError>,
+    save: impl FnOnce(&mut Api) -> Result<R, ledgerly_api::ApiError>,
+) -> Result<R, String> {
+    api.save_if_unchanged(name, opened, now, save)
+        .map_err(|e| changed_or(&crate::i18n::current(), &e))
+}
+
 /// Queues a new voucher on the worker: its TDS and TCS are worked out by the engine
 /// ([`ledgerly_api::Api::apply_tax_at_source`]), then `before` runs one command after another, then
 /// the voucher is posted. When the engine cannot work out the tax nothing is run and the reply

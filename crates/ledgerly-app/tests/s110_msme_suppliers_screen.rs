@@ -27,7 +27,7 @@ use time::macros::date;
 const KAVERI: &str = "Kaveri Packaging Pvt Ltd";
 
 struct Rig {
-    _dir: tempfile::TempDir,
+    dir: tempfile::TempDir,
     screen: MsmeSuppliersScreen,
     app: AppCtx,
     ctx: egui::Context,
@@ -42,7 +42,7 @@ impl Rig {
             panic!("no books");
         };
         let mut rig = Rig {
-            _dir: dir,
+            dir,
             screen: MsmeSuppliersScreen::new(),
             app: AppCtx {
                 api: Some(ApiWorker::spawn(api).unwrap()),
@@ -284,4 +284,31 @@ fn the_palette_opens_the_screen() {
         .unwrap()
         .unwrap();
     assert_eq!(screen.title(&Tr::default()), "MSME suppliers");
+}
+
+/// Another program changes the agreed days of an entry from 30 to 45 while the form holds it; the
+/// form is saved with the class changed only. The entry is saved whole, so the 45 days would be 30
+/// again: it is refused, and they stay.
+#[test]
+fn an_entry_another_user_altered_meanwhile_is_not_put_back() {
+    let (mut rig, books) = Rig::opened();
+    rig.create(typed(&books));
+    rig.frames(Some((Key::Enter, Modifiers::NONE)));
+    rig.screen.form_mut().unwrap().class = Some(EnterpriseClass::Small);
+
+    let mut other = ledgerly_api::Api::open(&rig.dir.path().join("sample.ledgerly")).unwrap();
+    let hers = MsmeFact {
+        agreed_days: Some(45),
+        ..kept()
+    };
+    let history = ledgerly_model::MsmeHistory::new(vec![hers.clone()]).unwrap();
+    let set = other.set_msme_supplier(kaveri(&books), &history).unwrap();
+    assert_eq!(set, Outcome::Value(()));
+
+    rig.save();
+    let why = rig.screen.form_error().unwrap();
+    assert!(why.contains("changed after it was opened here"), "{why}");
+    other.catch_up().unwrap();
+    let stored = other.msme_suppliers().unwrap();
+    assert_eq!(stored[&kaveri(&books)].facts(), [hers]);
 }

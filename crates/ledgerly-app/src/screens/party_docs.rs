@@ -28,6 +28,7 @@ use crate::i18n::{Tr, t, tf};
 use crate::screen::KeyHint;
 use crate::screens::report_view::parse_period_date;
 use crate::screens::wire::{Done, Latest, unsupported_text};
+use crate::shell::submit::save_opened;
 use crate::theme::{TEXT_BODY, TEXT_META};
 use crate::ui::button::{ButtonKind, button};
 use crate::ui::card::{card, card_flush};
@@ -63,6 +64,8 @@ struct Running {
 /// Which text of the wording is typed in, and what the last save said.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Draft {
+    /// The words in force when the card opened.
+    opened: PartyDocWording,
     wording: PartyDocWording,
     error: Option<String>,
 }
@@ -379,6 +382,7 @@ impl PartyDocsScreen {
     fn tick_wording(&mut self, worker: Option<&ApiWorker>) {
         if let Some(change) = self.save_wanted.take()
             && let Some(worker) = worker
+            && let Some(opened) = self.draft.as_ref().map(|d| d.opened.clone())
         {
             let kind = self.kind;
             self.save.start(worker, move |api| {
@@ -386,10 +390,16 @@ impl PartyDocsScreen {
                     WordingChange::Own(wording) => Some(wording),
                     WordingChange::Standard => None,
                 };
-                match api.set_party_doc_wording(kind, own) {
-                    Ok(Outcome::Value(())) => Ok(()),
-                    Ok(Outcome::Unsupported(u)) => Err(unsupported_text(&u)),
-                    Err(e) => Err(e.to_string()),
+                let saved = save_opened(
+                    api,
+                    "s110.docs.title",
+                    &opened,
+                    |api| api.party_doc_wording(kind),
+                    |api| api.set_party_doc_wording(kind, own),
+                )?;
+                match saved {
+                    Outcome::Value(()) => Ok(()),
+                    Outcome::Unsupported(u) => Err(unsupported_text(&u)),
                 }
             });
         }
@@ -420,6 +430,7 @@ impl PartyDocsScreen {
             .flatten()
             .find_map(|l| at.and_then(|n| l.wordings.get(n)));
         self.draft = current.map(|w| Draft {
+            opened: w.clone(),
             wording: w.clone(),
             error: None,
         });
