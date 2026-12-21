@@ -2409,6 +2409,7 @@ dependencies = [
  "toml",
  "tracing",
  "tracing-subscriber",
+ "xkbcommon-dl",
 ]
 
 [[package]]

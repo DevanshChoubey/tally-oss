@@ -4645,3 +4645,7 @@ name = "हिन्दी"
 "invoice.taxmissing.made" = "कर लेजर बनाए गए: {names}।"  # unsourced
 "invoice.taxmissing.failed" = "कुछ कर लेजर नहीं बने। {reasons}"  # unsourced
 "invoice.taxmissing.no_group" = "बही में शुल्क और कर समूह नहीं है जिसके अंतर्गत कर लेजर रखे जाएँ।"  # unsourced
+"start.missing_library" = "Ledgerly अपनी विंडो नहीं खोल सकता: इस कंप्यूटर पर कीबोर्ड की एक लाइब्रेरी नहीं है। पैकेज {package} इंस्टॉल करें (Debian और Ubuntu पर: sudo apt install {package}), फिर Ledgerly दोबारा शुरू करें।"  # unsourced
+"start.no_graphics_linux" = "Ledgerly अपनी विंडो नहीं खोल सकता: ऐसा कोई ग्राफ़िक्स ड्राइवर नहीं मिला जिससे वह काम कर सके। Vulkan या EGL ड्राइवर इंस्टॉल करें (Debian और Ubuntu पर: sudo apt install mesa-vulkan-drivers libegl1), फिर Ledgerly दोबारा शुरू करें। कारण: {reason}"  # unsourced
+"start.no_graphics" = "Ledgerly अपनी विंडो नहीं खोल सकता: ऐसा कोई ग्राफ़िक्स ड्राइवर नहीं मिला जिससे वह काम कर सके। इस कंप्यूटर का ग्राफ़िक्स ड्राइवर अपडेट करें, फिर Ledgerly दोबारा शुरू करें। कारण: {reason}"  # unsourced
+"start.failed" = "Ledgerly अपनी विंडो नहीं खोल सकता। कारण: {reason}"  # unsourced
