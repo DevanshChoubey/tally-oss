@@ -13,11 +13,12 @@ use ledgerly_api::{
     ExportFormat, ReportKind, default_report_params,
 };
 use ledgerly_core::{
-    CostCentreId, Decimal, Outcome, Paise, Period, RoundingRule, SignedAmount,
+    CostCentreId, Decimal, GroupId, Outcome, Paise, Period, RoundingRule, SignedAmount,
     round_rupees_to_paise,
 };
 
 use crate::cost_centres::centre_named;
+use crate::statements::{ledger_named, one_named};
 use crate::{EXIT_COULD_NOT_RUN, open_company, open_company_for_changes, parse_date};
 
 /// What to do with budgets.
@@ -201,6 +202,11 @@ fn centre_text(books: &Books, id: CostCentreId) -> String {
     }
 }
 
+fn group_named(books: &Books, name: &str) -> anyhow::Result<GroupId> {
+    let groups = books.masters.groups.values();
+    one_named("group", name, groups.map(|g| (g.id, g.name.as_str())))
+}
+
 /// The line `budget set` asks for.
 fn line_of(books: &Books, a: &SetArgs) -> anyhow::Result<BudgetLine> {
     let amount = parse_rupees(&a.amount)?;
@@ -213,27 +219,14 @@ fn line_of(books: &Books, a: &SetArgs) -> anyhow::Result<BudgetLine> {
         Some(BasisArg::NettTransactions) => Ok(BudgetBasis::NettTransactions),
         None => Err(anyhow!("a group or ledger budget needs --type")),
     };
-    let named = |what: &str, name: &str| anyhow!("there is no {what} named {name}");
     let target = if let Some(name) = &a.group {
-        let group = books
-            .masters
-            .groups
-            .values()
-            .find(|g| g.name.eq_ignore_ascii_case(name))
-            .map(|g| g.id)
-            .ok_or_else(|| named("group", name))?;
+        let group = group_named(books, name)?;
         BudgetTarget::Group {
             group,
             basis: basis()?,
         }
     } else if let Some(name) = &a.ledger {
-        let ledger = books
-            .masters
-            .ledgers
-            .values()
-            .find(|l| l.name.eq_ignore_ascii_case(name))
-            .map(|l| l.id)
-            .ok_or_else(|| named("ledger", name))?;
+        let ledger = ledger_named(books, name)?;
         BudgetTarget::Ledger {
             ledger,
             basis: basis()?,
@@ -345,13 +338,8 @@ pub(crate) fn run_variance(args: &VarianceArgs) -> anyhow::Result<ExitCode> {
     let api = open_company(&args.file)?;
     let books = books_of(&api)?;
     let kind = if let Some(name) = &args.group {
-        let group = books
-            .masters
-            .groups
-            .values()
-            .find(|g| g.name.eq_ignore_ascii_case(name.trim()))
-            .ok_or_else(|| anyhow!("there is no group named {name}"))?;
-        AnalysisKind::GroupSummaryBudget(group.id, args.budget.clone())
+        let group = group_named(&books, name.trim())?;
+        AnalysisKind::GroupSummaryBudget(group, args.budget.clone())
     } else if args.trial_balance {
         AnalysisKind::TrialBalanceBudget(args.budget.clone())
     } else {

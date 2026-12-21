@@ -150,6 +150,8 @@ pub struct Read {
     pub kept: Vec<KeptRow>,
     /// The company's first financial year, for dates typed without a year.
     pub fy: FinancialYear,
+    /// The ledgers with opening bills, by name, each with its bills as the form's lines.
+    pub opening_bills: Vec<(String, String)>,
 }
 
 /// Where the screen stands.
@@ -972,6 +974,7 @@ fn read_all(api: &mut Api) -> Result<Read, String> {
         currencies,
         kept,
         fy,
+        opening_bills: bills::held_lines(&books),
     })
 }
 
@@ -1652,6 +1655,11 @@ impl Screen for CurrenciesScreen {
             crate::ui::skeleton::poll_repaint(ui.ctx());
         }
         self.handle_keys(ui, worker);
+        if let (CurrenciesState::Ready(read), Some(Form::Bills(form))) =
+            (&self.state, &mut self.form)
+        {
+            form.fill(&read.opening_bills);
+        }
         egui::ScrollArea::vertical()
             .auto_shrink([false, false])
             .show(ui, |ui| {

@@ -12,8 +12,9 @@ use clap::Args;
 use ledgerly_api::{
     Api, Books, Command, ExportFormat, ForexReport, ReportKind, default_report_params,
 };
-use ledgerly_core::{LedgerId, Outcome, Period};
+use ledgerly_core::{Outcome, Period};
 
+use crate::statements::ledger_named;
 use crate::{EXIT_COULD_NOT_RUN, open_company, open_company_for_changes, parse_date};
 
 /// Arguments of `export forex`.
@@ -68,16 +69,6 @@ fn books_of(api: &Api) -> anyhow::Result<Result<Books, ExitCode>> {
             Err(ExitCode::from(EXIT_COULD_NOT_RUN))
         }
     })
-}
-
-fn ledger_named(books: &Books, name: &str) -> anyhow::Result<LedgerId> {
-    books
-        .masters
-        .ledgers
-        .values()
-        .find(|l| l.name.eq_ignore_ascii_case(name))
-        .map(|l| l.id)
-        .ok_or_else(|| anyhow!("there is no ledger named {name}"))
 }
 
 /// Runs `export forex`. With no `--ledger`, `--receivables` or `--payables` it writes the

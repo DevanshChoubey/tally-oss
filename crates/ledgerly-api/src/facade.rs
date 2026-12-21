@@ -708,6 +708,21 @@ impl Api {
         format: ExportFormat,
         path: &Path,
     ) -> Result<Outcome<()>, ApiError> {
+        Ok(self.export_report_naming_gaps(p, format, path)?.map(|_| ()))
+    }
+
+    /// [`Api::export_report`], giving why each figure that the file has none for could not be
+    /// worked out (its cell says so too): empty when every figure is there. For a caller that
+    /// must not take the file as whole, such as a script.
+    ///
+    /// # Errors
+    /// As [`Api::export_report`].
+    pub fn export_report_naming_gaps(
+        &self,
+        p: &ReportParams,
+        format: ExportFormat,
+        path: &Path,
+    ) -> Result<Outcome<Vec<Unsupported>>, ApiError> {
         self.guard_report(crate::users::report_facility(&p.kind), Action::Print)?;
         match &self.cache {
             Cache::Ready(books) => report::export(self, books, p, format, path),
