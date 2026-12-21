@@ -83,6 +83,7 @@ use ledgerly_model::{
 use crate::GstError;
 use crate::pack::RuleSet;
 use crate::stray_outward::is_money_ledger;
+use crate::voucher_label::{registration_not_set, voucher_label};
 
 /// The `Voucher::extra` key that carries the supplier's s.16(3) choice or a deemed-export
 /// declaration. Values: `with_payment`, `under_lut`, `deemed_export`.
@@ -505,7 +506,11 @@ fn recipient_of(v: &Voucher, masters: &Masters) -> Result<Outcome<Recipient>, Gs
         }
         return unsupported(
             "classification of a supply to a ledger without party details",
-            "the customer's registration is not on the party ledger, so the supply cannot be told apart as domestic, zero-rated or a deemed export; add the registration to the ledger",
+            format!(
+                "{}: {}",
+                voucher_label(v),
+                registration_not_set(&party.name)
+            ),
         );
     };
     match details.registration {

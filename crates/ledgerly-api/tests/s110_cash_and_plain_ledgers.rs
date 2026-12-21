@@ -96,7 +96,8 @@ fn a_cash_sale_to_another_state_is_in_table_3_2_too() {
     assert_eq!(rows[0].igst, Paise::new(180_000));
 }
 
-// A customer whose registration nobody has said is a person, and may be registered: still held.
+// A customer whose registration nobody has said may be registered, in an SEZ or abroad: still held.
+// Both returns name the voucher or the party, and the field to set.
 #[test]
 fn a_customer_without_details_is_still_held_back() {
     let (_dir, mut api) = company_file();
@@ -107,8 +108,20 @@ fn a_customer_without_details_is_still_held_back() {
         ReservedGroup::SundryDebtors,
     ))));
     sell(&mut api, walk_in, 29);
-    let ret = ok(api.gstr1(&gstin_of(COMPANY), october()));
+    let gstin = gstin_of(COMPANY);
+    let ret = ok(api.gstr1(&gstin, october()));
     assert_eq!(ret.buckets[0].bucket, Bucket::NeedsCorrection);
+    let reason = ret.buckets[0].reason.as_deref().unwrap();
+    assert!(reason.contains("`Walk-in`"), "{reason}");
+    assert!(reason.contains("set Registration"), "{reason}");
+    match api.gstr3b(&gstin, october()).unwrap() {
+        Outcome::Unsupported(u) => {
+            assert!(u.reason.contains("INV/0001"), "{}", u.reason);
+            assert!(u.reason.contains("`Walk-in`"), "{}", u.reason);
+            assert!(u.reason.contains("set Registration"), "{}", u.reason);
+        }
+        Outcome::Value(w) => panic!("the sale was placed by a guess: {w:?}"),
+    }
     assert_eq!(
         ret.gstr1.b2cs,
         [] as [ledgerly_gst_formats::gstr1::B2csRow; 0]

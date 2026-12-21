@@ -165,6 +165,7 @@ use crate::classify::{
 use crate::compute::{GstBreakup, LineSource, LineTax, TaxHeads, compute_voucher_tax};
 use crate::pack::{RulePack, RuleSet};
 use crate::stray_outward::{is_money_ledger, stray_outward};
+use crate::voucher_label::registration_not_set;
 
 /// Pack entry id of the B2CL invoice-value threshold (parameter `invoice_value_rupees`).
 pub const B2CL_THRESHOLD_ID: &str = "gstr1.b2cl_threshold";
@@ -1250,10 +1251,7 @@ fn recipient_of(books: &Books, v: &Voucher) -> Step<Recipient> {
         if is_money_ledger(&books.masters, ledger) {
             return Ok(Ok(Recipient::Unregistered));
         }
-        return Ok(Err(needs(format!(
-            "party ledger `{}` has no registration details; add them",
-            ledger.name
-        ))));
+        return Ok(Err(needs(registration_not_set(&ledger.name))));
     };
     let name = &ledger.name;
     if let (RegistrationType::Uin, None, Some(uin)) =
