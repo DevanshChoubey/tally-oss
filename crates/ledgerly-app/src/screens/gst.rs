@@ -592,6 +592,8 @@ pub struct GstScreen {
     answers: Option<ledgerly_api::Gstr3bPaymentAnswers>,
     /// The payment answers form, while it is open (Alt+Y on GSTR-3B).
     answers_form: Option<answers::PaymentAnswersForm>,
+    /// Esc on typed answers asks first.
+    typed: crate::ui::leave::Typed,
     /// The AI tier the screen acts on, set each frame from the app context.
     ai_tier: Option<crate::AiTier>,
     /// The assistant's explanation of a record's value difference.
@@ -682,6 +684,7 @@ impl GstScreen {
             lines3b: Vec::new(),
             answers: None,
             answers_form: None,
+            typed: crate::ui::leave::Typed::default(),
             ai_tier: None,
             explain: explain::Explain::default(),
         }
@@ -1766,6 +1769,7 @@ impl Screen for GstScreen {
         self.tr = ctx.tr.clone();
         self.ai_tier = crate::release::effective_tier(ctx.ai_tier);
         self.tick(ctx.api.as_ref());
+        self.typed.guard(ui, self.answers_form.is_some());
         if self.is_loading() || self.explain.is_busy() {
             crate::ui::skeleton::poll_repaint(ui.ctx());
         }

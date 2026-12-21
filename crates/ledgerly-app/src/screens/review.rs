@@ -565,7 +565,7 @@ pub fn accept_draft_on(
             ledgerly_api::Accepted::Posted(v) => DraftDecided::Posted(
                 v.number
                     .as_deref()
-                    .map_or_else(|| v.id.0.to_string(), str::to_owned),
+                    .map_or_else(crate::ui::format::no_number, str::to_owned),
             ),
             ledgerly_api::Accepted::Blocked { reason, .. } => DraftDecided::Blocked(reason),
         }))

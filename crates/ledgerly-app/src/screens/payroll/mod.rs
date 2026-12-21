@@ -171,6 +171,8 @@ type ActionReply = Result<String, String>;
 
 /// The payroll screen.
 pub struct PayrollScreen {
+    /// Esc on typed text asks first.
+    typed: crate::ui::leave::Typed,
     /// The date the first period falls back to.
     today: Date,
     /// The tab on show.
@@ -218,6 +220,7 @@ impl PayrollScreen {
     #[must_use]
     pub fn new(today: Date) -> Self {
         Self {
+            typed: crate::ui::leave::Typed::default(),
             today,
             tab: PayrollTab::PaySheet,
             feed: PayrollFeed::Loading,
@@ -1322,6 +1325,17 @@ impl Screen for PayrollScreen {
         let worker = ctx.api.as_ref();
         let mut action = ScreenAction::Stay;
         let mut keys: Vec<Cmd> = Vec::new();
+        // A pick list over a form has Esc for itself.
+        let picking = self.masters.picking()
+            || self.attendance.picking()
+            || self.multi.as_ref().is_some_and(|m| m.pick.is_some());
+        if !picking {
+            let form = self.multi.is_some()
+                || self.masters.is_editing()
+                || self.attendance.is_editing()
+                || self.salary_tax.is_editing();
+            self.typed.guard(ui, form);
+        }
         if let Some(mc) = self.multi.as_ref() {
             // The open Multi Create has the keyboard.
             keys = multi_create::read_keys(ui, mc.pick.is_some())

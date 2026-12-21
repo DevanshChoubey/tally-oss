@@ -184,9 +184,9 @@ pub(super) fn pending_in(
         .collect()
 }
 
-/// A payment's name: its number, else its voucher id.
-pub(super) fn payment_label(number: Option<&str>, id: VoucherId) -> String {
-    number.map_or_else(|| id.0.to_string(), str::to_owned)
+/// A payment's name: its number, or that it has none.
+pub(super) fn payment_label(number: Option<&str>) -> String {
+    number.map_or_else(crate::ui::format::no_number, str::to_owned)
 }
 
 /// Rupees typed with at most two places, as paise; `None` for anything else, a negative
@@ -201,6 +201,12 @@ fn typed_rupees(text: &str) -> Option<Paise> {
 }
 
 impl SalaryTaxTab {
+    /// Whether a form is open.
+    #[must_use]
+    pub(super) fn is_editing(&self) -> bool {
+        !matches!(self.mode, Mode::List)
+    }
+
     /// The open payment form.
     #[must_use]
     pub fn pay_form(&self) -> Option<&PayForm> {
@@ -369,7 +375,7 @@ impl SalaryTaxTab {
                     let c = &p.challan;
                     self.mode = Mode::Challan(ChallanForm {
                         payment: p.payment,
-                        label: payment_label(p.number.as_deref(), p.payment),
+                        label: payment_label(p.number.as_deref()),
                         bsr: c.bsr_code.clone().unwrap_or_default(),
                         number: c.challan_number.clone().unwrap_or_default(),
                         date: c.challan_date.map_or_default(date_text),
@@ -695,7 +701,7 @@ fn post(
     let posted = result
         .posted
         .ok_or_else(|| "the engine did not return the posted voucher".to_owned())?;
-    let number = payment_label(posted.number.as_deref(), posted.id);
+    let number = payment_label(posted.number.as_deref());
     let paid = posted
         .ledger_lines
         .iter()

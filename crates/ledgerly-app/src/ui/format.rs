@@ -102,6 +102,13 @@ pub fn voucher_name(number: Option<&str>) -> String {
     }
 }
 
+/// What stands where a voucher's number would, when it has none. Never the id of the company file
+/// (engineering rule B3).
+#[must_use]
+pub fn no_number() -> String {
+    crate::i18n::t("s110.say.no_number")
+}
+
 /// `text` as a cell shows it: [`EMPTY`] for blank text, the text itself otherwise.
 #[must_use]
 pub fn or_empty(text: &str) -> String {

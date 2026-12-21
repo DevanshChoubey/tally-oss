@@ -248,9 +248,9 @@ impl AiEntry {
             Reply::Accepted(
                 api.accept_ai_draft(id, &edits)
                     .map(|out| match out {
-                        Outcome::Value(Accepted::Posted(v)) => {
-                            Ok(v.number.map_or_else(|| v.id.0.to_string(), String::from))
-                        }
+                        Outcome::Value(Accepted::Posted(v)) => Ok(v
+                            .number
+                            .map_or_else(crate::ui::format::no_number, String::from)),
                         Outcome::Value(Accepted::Blocked { reason, .. }) => Err(reason),
                         Outcome::Unsupported(u) => Err(unsupported_text(&u)),
                     })

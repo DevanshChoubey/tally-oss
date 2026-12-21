@@ -639,7 +639,7 @@ pub(super) fn post_payment(
     let number = posted
         .number
         .as_deref()
-        .map_or_else(|| posted.id.0.to_string(), str::to_owned);
+        .map_or_else(crate::ui::format::no_number, str::to_owned);
     let paid = posted
         .ledger_lines
         .iter()

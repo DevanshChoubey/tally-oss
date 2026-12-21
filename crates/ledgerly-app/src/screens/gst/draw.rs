@@ -203,7 +203,7 @@ impl GstScreen {
     /// A feed that is not loaded, or is unsupported, is one card: the heading and the reason.
     fn draw_feed_card<T>(&self, ui: &mut Ui, name: &str, feed: &Feed<T>) {
         crate::ui::card::card(ui, |ui| {
-            title(ui, &format!("{name}, {}", self.period_label));
+            title(ui, &format!("{}, {}", self.tr.lit(name), self.period_label));
             draw_not_ready(ui, feed, &self.tr);
         });
     }
@@ -1451,13 +1451,18 @@ fn paint_3b_sub_sourced(ui: &mut Ui, width: f32, label: &str, source: &str) {
 /// source chip after the label, or under it when the two do not fit on one line.
 fn paint_3b_line(ui: &mut Ui, width: f32, line: &Line3b, tr: &Tr) {
     match line {
-        Line3b::Sub(label) => paint_3b_sub(ui, width, label),
-        Line3b::SubSourced { label, source } => paint_3b_sub_sourced(ui, width, label, source),
+        Line3b::Sub(label) => paint_3b_sub(ui, width, &look::text_in(label, tr)),
+        Line3b::SubSourced { label, source } => paint_3b_sub_sourced(
+            ui,
+            width,
+            &look::text_in(label, tr),
+            &look::text_in(source, tr),
+        ),
         Line3b::Total {
             label,
             taxable,
             tax,
-        } => paint_3b_total(ui, width, label, *taxable, tax),
+        } => paint_3b_total(ui, width, &look::text_in(label, tr), *taxable, tax),
         Line3b::Row {
             label,
             source,

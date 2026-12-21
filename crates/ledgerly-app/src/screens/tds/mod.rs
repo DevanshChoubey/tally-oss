@@ -652,6 +652,8 @@ type ActionReply = Result<String, String>;
 
 /// The TDS and TCS screen.
 pub struct TdsScreen {
+    /// Esc on typed text asks first.
+    typed: crate::ui::leave::Typed,
     /// The report date.
     today: Date,
     /// TDS or TCS.
@@ -704,6 +706,7 @@ impl TdsScreen {
     #[must_use]
     pub fn new(today: Date) -> Self {
         Self {
+            typed: crate::ui::leave::Typed::default(),
             today,
             tax: TaxKind::Tds,
             tab: TdsTab::Outstandings,
@@ -920,6 +923,7 @@ impl TdsScreen {
         }
         match self.action.poll() {
             Some(Done::Ready(Ok(text))) => {
+                self.typed.saved();
                 self.notice = Some((text, false));
                 self.role_form = None;
                 self.challan_form = None;
@@ -1059,7 +1063,7 @@ impl TdsScreen {
                         data.numbers
                             .get(&c.payment)
                             .cloned()
-                            .unwrap_or_else(|| c.payment.0.to_string())
+                            .unwrap_or_else(crate::ui::format::no_number)
                     }),
                     date: c.challan_date.unwrap_or(c.date),
                     income_tax: String::new(),
@@ -1378,7 +1382,10 @@ impl TdsScreen {
                     let c = &p.challan;
                     let form = ChallanForm {
                         payment: p.payment,
-                        label: p.number.clone().unwrap_or_else(|| p.payment.0.to_string()),
+                        label: p
+                            .number
+                            .clone()
+                            .unwrap_or_else(crate::ui::format::no_number),
                         bsr: c.bsr_code.clone().unwrap_or_default(),
                         number: c.challan_number.clone().unwrap_or_default(),
                         date: c.challan_date.map_or_else(String::new, format_entry_date),
@@ -1975,6 +1982,11 @@ impl Screen for TdsScreen {
         let worker = ctx.api.as_ref();
         let mut action = ScreenAction::Stay;
         let list_open = self.role_form.is_some() || self.statement_form.is_some();
+        // The payment and the company's details are typed in their tab; the other tabs open a form.
+        let form = list_open
+            || self.challan_form.is_some()
+            || matches!(self.tab, TdsTab::Payment | TdsTab::Details);
+        self.typed.guard(ui, form);
         for cmd in read_keys(ui, self.tab, list_open) {
             if matches!(self.apply(cmd, worker), ScreenAction::Pop) {
                 action = ScreenAction::Pop;

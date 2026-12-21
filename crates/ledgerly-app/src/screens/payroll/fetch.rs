@@ -519,7 +519,7 @@ pub(super) fn post(
         .ok_or_else(|| "the engine did not return the posted voucher".to_owned())?;
     Ok(posted
         .number
-        .map_or_else(|| posted.id.0.to_string(), String::from))
+        .map_or_else(crate::ui::format::no_number, String::from))
 }
 
 /// The voucher the engine fills for `selection`, with the next free voucher id.

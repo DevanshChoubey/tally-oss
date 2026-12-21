@@ -1090,7 +1090,7 @@ impl SetupScreen {
     fn draw_filing_box(&mut self, ui: &mut egui::Ui, w: f32) {
         let options: Vec<PickOption<GstFiling>> = [GstFiling::Monthly, GstFiling::Quarterly]
             .into_iter()
-            .map(|f| PickOption::new(f, f.label()))
+            .map(|f| PickOption::new(f, crate::i18n::lit(f.label())))
             .collect();
         let mut filing = Some(self.filing);
         pick_in_form(

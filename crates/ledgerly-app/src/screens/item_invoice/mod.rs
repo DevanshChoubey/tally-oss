@@ -1449,12 +1449,18 @@ impl ItemInvoiceScreen {
                         .stock_items
                         .get(&item)
                         .map_or("an item", |i| i.name.as_str());
-                    parts.push(format!("{name} is not on it"));
+                    parts.push(crate::i18n::tf("s110.say.not_on_it", &[("item", name)]));
                 }
             }
             parts
         };
-        let head = format!("Invoiced on {}, {}", found.number, format::date(found.date));
+        let head = crate::i18n::tf(
+            "s110.say.invoiced_on",
+            &[
+                ("number", &found.number),
+                ("date", &format::date(found.date)),
+            ],
+        );
         Some(if parts.is_empty() {
             head
         } else {
