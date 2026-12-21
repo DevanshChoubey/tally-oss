@@ -770,6 +770,7 @@ name = "हिन्दी"
 "gst.3b.src_purchase" = "खरीद वाउचर"  # unsourced
 "gst.3b.src_unpaid" = "अदत्त बिल"  # unsourced
 "gst.figures.from_return" = "रिटर्न से"  # unsourced
+"gst.check_before_filing" = "दाखिल करने से पहले जाँचें: {line}"  # unsourced
 "gst.figures.amount" = "राशि"  # unsourced
 "gst.recon.col.match" = "मिलान"  # unsourced
 "gst.recon.col.supplier" = "आपूर्तिकर्ता"  # unsourced

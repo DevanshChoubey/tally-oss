@@ -69,7 +69,7 @@ use ledgerly_core::{
     BatchId, CostCategoryId, CostCentreId, Decimal, DrCr, GodownId, GroupId, LedgerId, MoneyError,
     Paise, SignedAmount, StockGroupId, StockItemId, TallyRef, UnitId, VoucherId, VoucherTypeId,
 };
-use ledgerly_model::cash_buyer::registered_buyer_note;
+use ledgerly_model::cash_buyer::kept_gstin_note;
 use ledgerly_model::seed_godowns::default_godowns;
 use ledgerly_model::seed_groups::reserved_groups;
 use ledgerly_model::shared_rows::SharedMap;
@@ -1409,7 +1409,7 @@ impl State {
             NoteSide::Customer => voucher.rare.customer_debit_note = true,
             NoteSide::Unsure(note) => self.warn(label, note),
         }
-        if let Some(note) = registered_buyer_note(&self.masters, base, &voucher) {
+        if let Some(note) = kept_gstin_note(&self.masters, base, &voucher) {
             self.warn(label, note);
         }
         self.vouchers.insert(voucher.id, voucher.clone());
