@@ -2218,7 +2218,8 @@ fn inter_state_key(
                 );
                 return Ok(None);
             }
-            let registration = party.party.as_ref().map(|d| d.registration);
+            // As GSTR-1 does, whose rows the portal fills table 3.2 from.
+            let registration = party.party_on(v.date).map(|d| d.registration);
             // Cash or a bank as the party is a cash sale, as with no party (round s110).
             let cash_sale = is_money_ledger(&scope.books.masters, party);
             let Some(registration) =
@@ -2369,7 +2370,7 @@ fn route(scope: &Scope<'_>, v: &Voucher) -> Result<Outcome<Route>, GstError> {
             .ledgers
             .get(&party_id)
             .ok_or_else(|| not_found(format!("party ledger {}", party_id.0)))?;
-        if let Some(details) = &party.party {
+        if let Some(details) = party.party_on(masters.supply_day(v)) {
             match details.registration {
                 RegistrationType::Unregistered | RegistrationType::Consumer => {
                     // Reverse charge unless the books rule it out (round s75): then the purchase
@@ -2520,8 +2521,7 @@ fn composition_rc_voucher(scope: &Scope<'_>, v: &Voucher) -> Result<Outcome<()>,
             .get(&party_id)
             .ok_or_else(|| not_found(format!("party ledger {}", party_id.0)))?;
         if party
-            .party
-            .as_ref()
+            .party_on(masters.supply_day(v))
             .is_some_and(|d| d.registration == RegistrationType::Overseas)
         {
             return unsupported(

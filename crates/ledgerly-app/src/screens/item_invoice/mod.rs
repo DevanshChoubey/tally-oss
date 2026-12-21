@@ -114,7 +114,7 @@ pub use self::draft::{
 };
 pub use self::draw::{LineShown, VoucherRow, place_note_parts, reverse_charge_rows, tax_rows};
 pub use self::ecommerce::{EcommerceDraft, operator_ledgers};
-pub use self::export::{ExportDraft, ExportField, ZeroRatedParty, export_fields, zero_rated_party};
+pub use self::export::{ExportDraft, ExportField, ZeroRatedParty, export_fields};
 pub use self::picker::{ItemHit, search_items};
 
 /// How many type-ahead entries are listed at most.

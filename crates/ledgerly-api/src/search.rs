@@ -143,7 +143,7 @@ fn ledger_hits(books: &Books, q: &str, needle: &str) -> Vec<SearchHit> {
                 MatchedOn::Name
             } else if ledger.aliases.iter().any(|alias| contains(alias, needle)) {
                 MatchedOn::Alias
-            } else if gstin_of(ledger).is_some_and(|gstin| gstin.eq_ignore_ascii_case(q)) {
+            } else if has_gstin(ledger, q) {
                 MatchedOn::Gstin
             } else {
                 return None;
@@ -157,12 +157,12 @@ fn ledger_hits(books: &Books, q: &str, needle: &str) -> Vec<SearchHit> {
         .collect()
 }
 
-fn gstin_of(ledger: &ledgerly_model::Ledger) -> Option<&str> {
+/// Whether `q` is a GSTIN the ledger's party has, or had (round s110).
+fn has_gstin(ledger: &ledgerly_model::Ledger, q: &str) -> bool {
     ledger
         .party
         .as_ref()
-        .and_then(|party| party.gstin.as_ref())
-        .map(ledgerly_core::Gstin::as_str)
+        .is_some_and(|party| party.gstins().any(|g| g.as_str().eq_ignore_ascii_case(q)))
 }
 
 fn voucher_hits(books: &Books, q: &str, needle: &str) -> Vec<SearchHit> {

@@ -204,6 +204,7 @@ fn masters() -> Masters {
         price_level: None,
         uin: None,
         ecommerce_operator: None,
+        registration_changes: Vec::new(),
     });
     m.ledgers.insert(SUPPLIER, supplier);
     let mut purchases = plain_ledger(PURCHASE18);

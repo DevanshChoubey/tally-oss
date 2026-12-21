@@ -133,7 +133,7 @@ pub(crate) fn draw_uin_check(ui: &mut Ui, text: &str) {
     }
 }
 
-fn registration_label(r: RegistrationType) -> String {
+pub(super) fn registration_label(r: RegistrationType) -> String {
     match r {
         RegistrationType::Regular => crate::i18n::t("masters.reg.regular"),
         RegistrationType::Composition => crate::i18n::t("masters.reg.composition"),
@@ -145,7 +145,7 @@ fn registration_label(r: RegistrationType) -> String {
     }
 }
 
-const REGISTRATIONS: [RegistrationType; 7] = [
+pub(super) const REGISTRATIONS: [RegistrationType; 7] = [
     RegistrationType::Regular,
     RegistrationType::Composition,
     RegistrationType::Unregistered,
@@ -927,6 +927,7 @@ fn more_in_use(d: &LedgerDraft, altering: bool) -> bool {
         !p.pan.trim().is_empty()
             || !p.pincode.trim().is_empty()
             || p.registration != RegistrationType::Regular
+            || !p.changes.is_empty()
             || !p.ecommerce_gstin.trim().is_empty()
             || (!altering && !p.price_level.trim().is_empty())
     });
@@ -1388,6 +1389,7 @@ fn draw_party_rest(ui: &mut Ui, p: &mut PartyDraft, levels: Option<&[String]>) {
     }
     ui.end_row();
     draw_operator_row(ui, p);
+    super::party_changes::draw(ui, p);
 }
 
 /// The e-commerce operator row of a party (round s99): the GSTIN the party collects tax at source

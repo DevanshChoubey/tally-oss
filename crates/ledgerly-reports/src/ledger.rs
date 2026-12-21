@@ -1109,9 +1109,8 @@ fn group_rows(
         let m = lines.get(&l.id).copied().unwrap_or_default();
         total.add(m)?;
         let gstin = l
-            .party
-            .as_ref()
-            .and_then(|p| p.gstin.as_ref())
+            .party_latest()
+            .and_then(|p| p.gstin.clone())
             .map_or(Cell::Empty, |g| Cell::Text(g.as_str().to_string()));
         rows.push(ReportRow {
             key: Some(DrillKey::Ledger(l.id)),

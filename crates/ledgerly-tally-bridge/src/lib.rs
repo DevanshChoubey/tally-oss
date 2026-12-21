@@ -10,6 +10,7 @@ pub mod file_import;
 pub mod import;
 pub mod mapping;
 pub mod migration_check;
+mod party_history;
 pub mod pull;
 pub mod reconcile;
 pub mod repull;

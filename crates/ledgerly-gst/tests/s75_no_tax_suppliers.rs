@@ -148,22 +148,23 @@ fn exempt(id: LedgerId) -> Ledger {
     l
 }
 
+fn group() -> Group {
+    Group {
+        id: GroupId(1),
+        name: "Group 1".to_owned(),
+        aliases: vec![],
+        parent: None,
+        reserved: None,
+        nature: None,
+        affects_gross_profit: false,
+        ineligible_itc: None,
+        tally: None,
+    }
+}
+
 fn masters() -> Masters {
     let mut m = Masters::default();
-    m.groups.insert(
-        GroupId(1),
-        Group {
-            id: GroupId(1),
-            name: "Group 1".to_owned(),
-            aliases: vec![],
-            parent: None,
-            reserved: None,
-            nature: None,
-            affects_gross_profit: false,
-            ineligible_itc: None,
-            tally: None,
-        },
-    );
+    m.groups.insert(GroupId(1), group());
     m.voucher_types.insert(
         VoucherTypeId(1),
         VoucherType {
@@ -214,6 +215,7 @@ fn masters() -> Masters {
             price_level: None,
             uin: None,
             ecommerce_operator: None,
+            registration_changes: Vec::new(),
         });
         m.ledgers.insert(id, l);
     }

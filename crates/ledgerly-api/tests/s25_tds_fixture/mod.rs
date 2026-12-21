@@ -115,6 +115,7 @@ fn party(id: LedgerId, name: &str, group: ReservedGroup, pan: Option<&str>) -> L
         price_level: None,
         uin: None,
         ecommerce_operator: None,
+        registration_changes: Vec::new(),
     });
     l
 }

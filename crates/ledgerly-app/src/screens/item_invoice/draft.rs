@@ -865,7 +865,7 @@ impl InvoiceDraft {
         if !masters.ledgers.contains_key(&party) {
             return Err(missing_party);
         }
-        let zero_rated = zero_rated_party(masters, Some(party));
+        let zero_rated = zero_rated_party(self.supply_party(masters, fy).as_deref());
         // An export's place of supply is outside India: it is not asked, and the engine does not
         // read one (IGST Act s.7(5)).
         let place = self.place(zero_rated)?;

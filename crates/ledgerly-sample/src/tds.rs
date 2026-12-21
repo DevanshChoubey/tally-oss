@@ -184,6 +184,7 @@ fn party(id: LedgerId, name: &str, pan: Option<&str>) -> Result<Ledger, SampleEr
         price_level: None,
         uin: None,
         ecommerce_operator: None,
+        registration_changes: Vec::new(),
     });
     Ok(l)
 }

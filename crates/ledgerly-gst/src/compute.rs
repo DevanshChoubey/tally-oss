@@ -388,7 +388,7 @@ pub fn no_tax_supplier(v: &Voucher, masters: &Masters) -> Result<Option<NoTaxSup
         .ledgers
         .get(&party_id)
         .ok_or_else(|| not_found(format!("party ledger {}", party_id.0)))?;
-    let Some(details) = &party.party else {
+    let Some(details) = party.party_on(masters.supply_day(v)) else {
         return Ok(None);
     };
     Ok(match details.registration {
@@ -892,7 +892,7 @@ fn recipient_rule(v: &Voucher, masters: &Masters) -> Result<Outcome<RecipientRul
         .ledgers
         .get(&party_id)
         .ok_or_else(|| not_found(format!("party ledger {}", party_id.0)))?;
-    let Some(details) = &party.party else {
+    let Some(details) = party.party_on(masters.supply_day(v)) else {
         return Ok(Outcome::Value(RecipientRule::Domestic));
     };
     let rule = match details.registration {
@@ -929,7 +929,7 @@ fn party_supplier_state(v: &Voucher, masters: &Masters) -> Result<Outcome<StateC
         .ledgers
         .get(&party_id)
         .ok_or_else(|| not_found(format!("party ledger {}", party_id.0)))?;
-    let Some(details) = &party.party else {
+    let Some(details) = party.party_on(masters.supply_day(v)) else {
         return unsupported(
             "GST on a purchase from a ledger without party details",
             "the supplier's state and registration are not on the party ledger; add them",

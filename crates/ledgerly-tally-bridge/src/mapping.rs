@@ -827,7 +827,7 @@ impl State {
             });
         let cost_centres_applicable =
             element_flag(&object, &rec.extra, "ISCOSTCENTRESON")?.unwrap_or(false);
-        let (party, party_notes) = stock::party_details(&object, &rec.extra)?;
+        let (party, party_notes) = crate::party_history::party_details(&object, &rec.extra)?;
         // The mapping knows no company State: an `SGST/UTGST` ledger is settled by the caller
         // once it is known (`crate::import::settle_state_heads`).
         let tax_read = stock::ledger_tax(&rec.extra, None);
@@ -858,6 +858,8 @@ impl State {
                 stock::PARTY_FIELDS[4],
                 stock::PARTY_FIELDS[5],
                 stock::PARTY_FIELDS[6],
+                crate::party_history::REGISTRATIONS,
+                crate::party_history::MAILING,
                 "GSTDETAILS.LIST",
                 "HSNDETAILS.LIST",
                 stock::TAX_FIELDS[0],
