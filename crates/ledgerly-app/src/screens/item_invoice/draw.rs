@@ -2822,8 +2822,12 @@ impl ItemInvoiceScreen {
         });
         // No list stays drawn under a question (UX review F-07: close every popup before a
         // modal opens).
+        // Nor over the reason a save was refused, until something is typed or Down is pressed.
+        let hides_reason =
+            matches!(self.notice, Some(Notice::Error(_))) && !self.searching() && pick == 0;
         if let Some(anchor) = anchor
             && !labels.is_empty()
+            && !hides_reason
             && !self.confirm_discard
         {
             let (rect, clicked) = sheet::type_ahead(

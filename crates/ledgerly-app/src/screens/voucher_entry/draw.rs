@@ -1027,8 +1027,14 @@ impl VoucherEntryScreen {
                 self.draw_bank_panel(ui, base, masters, &mut cx);
             });
         });
+        // No list over the reason a save was refused, until something is typed or Down is pressed.
+        let hides_reason = matches!(self.notice, Some(Notice::Error(_)))
+            && !items.is_empty()
+            && !self.searching()
+            && pick == 0;
         if let Some(anchor) = anchor
             && (!items.is_empty() || !categories.is_empty())
+            && !hides_reason
             && !self.confirm_discard
             && self.asking_reconciled().is_none()
         {

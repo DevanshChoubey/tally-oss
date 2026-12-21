@@ -326,33 +326,87 @@ fn assign_number(
     Ok(v)
 }
 
-/// Names the New Ref allocations that were left without a name after the voucher's own number.
+/// Names the New Ref allocations that were left without a name after the voucher's own number, or
+/// after its type and number when the party already has a bill of that number.
 ///
-/// The sales help page says New Ref "create[s] a new reference for the sales transaction" and that
-/// "you can use the voucher number as the bill reference number"
-/// (<https://help.tallysolutions.com/sales-of-goods-services/>, fetched 2026-11-25). That page
-/// permits the voucher number as the reference; making it the default name is our own choice, so a
-/// caller that builds the lines before the number exists (the invoice screen) can leave the name
-/// empty. A name the caller typed is kept.
+/// The product shows the voucher's number as the name of a new reference ("In Name , the sales
+/// voucher number appears. You can change this to any value",
+/// <https://help.tallysolutions.com/article/Tally.ERP9/sales/sales-of-goods-services-tally.htm>, read
+/// 2026-12-21), and a caller that builds the lines before the number exists (the invoice screen)
+/// leaves the name empty. Each voucher type counts its own numbers, so a debit note 1 and a sale 1
+/// on one customer would both be bill "1", which is one bill, not two. The page does not say what
+/// happens then; the second is named "Debit Note 1", our own choice, which names the paper it is.
+/// The same goes for every type that opens a bill, and for a number used again in a new year. A
+/// name the caller typed is kept.
 ///
 /// # Errors
 /// [`EngineError::Invalid`] on field `bill name` when a New Ref has no name and the voucher has no
 /// number to give it.
-fn name_default_bills(mut v: Voucher) -> Result<Voucher, EngineError> {
-    let number = v.number.clone();
+fn name_default_bills(
+    mut v: Voucher,
+    vt: &VoucherType,
+    books: &Books,
+) -> Result<Voucher, EngineError> {
+    let (id, number) = (v.id, v.number.clone());
     for line in &mut v.ledger_lines {
+        let ledger = line.ledger;
         for bill in &mut line.bills {
             if bill.kind == BillRefKind::New && bill.name.trim().is_empty() {
-                bill.name = number.as_deref().map(str::to_owned).ok_or_else(|| {
+                let number = number.as_deref().ok_or_else(|| {
                     invalid(
                         "bill name",
                         "a new bill reference has no name and this voucher has no number to name it by; type a name",
                     )
                 })?;
+                bill.name = free_bill_name(books, ledger, id, &vt.name, number);
             }
         }
     }
     Ok(v)
+}
+
+/// `number`, or `kind` and `number` ("Debit Note 1"), or that with a count behind it ("Debit Note 1
+/// (2)"): the first that names no bill `ledger` has from its opening balance or from a voucher
+/// other than `id`. An advance's name counts as taken too: a new bill of the same name would settle
+/// against it without anyone saying so.
+fn free_bill_name(
+    books: &Books,
+    ledger: LedgerId,
+    id: VoucherId,
+    kind: &str,
+    number: &str,
+) -> String {
+    let mut taken: BTreeSet<&str> = books
+        .masters
+        .opening_bills
+        .get(&ledger)
+        .map_or_default(|o| o.bills.iter().map(|b| b.name.as_str()).collect());
+    for v in books.vouchers.values() {
+        if v.id == id || v.status == VoucherStatus::Cancelled {
+            continue;
+        }
+        for line in v.ledger_lines.iter().filter(|l| l.ledger == ledger) {
+            taken.extend(line.bills.iter().filter_map(|b| match b.kind {
+                BillRefKind::New | BillRefKind::Advance => Some(b.name.as_str()),
+                BillRefKind::Against | BillRefKind::OnAccount => None,
+            }));
+        }
+    }
+    if !taken.contains(number) {
+        return number.to_owned();
+    }
+    let named = format!("{kind} {number}");
+    if !taken.contains(named.as_str()) {
+        return named;
+    }
+    let mut count = 2_u64;
+    loop {
+        let next = format!("{named} ({count})");
+        if !taken.contains(next.as_str()) {
+            return next;
+        }
+        count = count.saturating_add(1);
+    }
 }
 
 /// The (ledger, bill name) pairs a voucher opens.
@@ -577,7 +631,7 @@ fn post_voucher_with(
             ),
         ));
     }
-    let v = name_default_bills(assign_number(v, vt, books, numbers)?)?;
+    let v = name_default_bills(assign_number(v, vt, books, numbers)?, vt, books)?;
     validate_bill_refs(&v, books)?;
     Ok(Outcome::Value(vec![Event::VoucherPosted(v)]))
 }
@@ -701,6 +755,8 @@ fn alter_voucher_with(
     }
     let vt = type_of(books, &v)?;
     check_renumbering(before, &v, vt, books, numbers)?;
+    // A bill added in the alteration (a cash sale made a credit sale) may come without a name.
+    let v = name_default_bills(v, vt, books)?;
     validate_altered_bills(books, before, &v)?;
     recheck_settlements(books, before, Some(&v))?;
     if *before == v {

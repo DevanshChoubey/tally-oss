@@ -685,16 +685,8 @@ pub(super) fn merged(stored: &Voucher, mut computed: Voucher) -> Voucher {
     out.rare.price_level = computed.rare.price_level.take();
     out.rare.forex = std::mem::take(&mut computed.rare.forex);
     out.rare.shrink();
-    // A New Ref left without a name takes the voucher's number, as a new invoice's does when it
-    // is posted (`ledgerly_engine` `name_default_bills`); the alteration keeps the stored number,
-    // so it is named here (round s34: a cash sale altered to a credit sale has its first bill).
-    if let Some(number) = out.number.as_deref().map(str::to_owned) {
-        for bill in out.ledger_lines.iter_mut().flat_map(|l| l.bills.iter_mut()) {
-            if bill.kind == BillRefKind::New && bill.name.trim().is_empty() {
-                bill.name.clone_from(&number);
-            }
-        }
-    }
+    // A New Ref left without a name is named by the engine when the alteration is saved, as a new
+    // invoice's is (round s34: a cash sale altered to a credit sale has its first bill).
     out
 }
 
