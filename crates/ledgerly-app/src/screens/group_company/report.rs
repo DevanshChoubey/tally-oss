@@ -39,11 +39,13 @@ pub enum Shown {
         group: String,
         /// The first day of the period and the last.
         period: (ledgerly_core::Date, ledgerly_core::Date),
-        /// The column headings.
+        /// The column headings. The first is the word "Particulars" in English, put in the
+        /// language on screen when it is drawn; the others are the report's own.
         heads: Vec<String>,
         /// The rows: the label, then one text per column.
         rows: Vec<Vec<String>>,
-        /// The totals row, one text per column, or none.
+        /// The totals row, one text per column, or none. The first is the word "Total" in English,
+        /// put in the language on screen when it is drawn.
         totals: Vec<String>,
         /// The notes under the table.
         notes: Vec<String>,
@@ -221,8 +223,10 @@ fn cell_text(cell: &Cell) -> String {
     }
 }
 
+/// The table for `report`. It runs on a file job, where the language on screen is not known, so its
+/// own words stay in English here and [`GroupReportScreen::draw_table`] translates them.
 fn table_of(group: &GroupCompany, period: Period, report: &Report) -> Shown {
-    let mut heads = vec![lit("Particulars")];
+    let mut heads = vec!["Particulars".to_owned()];
     heads.extend(report.columns.iter().map(|c| c.label.clone()));
     let rows = report
         .rows
@@ -237,7 +241,7 @@ fn table_of(group: &GroupCompany, period: Period, report: &Report) -> Shown {
     let totals = if report.totals.is_empty() {
         Vec::new()
     } else {
-        let mut line = vec![lit("Total")];
+        let mut line = vec!["Total".to_owned()];
         line.extend(report.totals.iter().map(cell_text));
         line
     };
@@ -730,7 +734,8 @@ impl GroupReportScreen {
                         .striped(true)
                         .num_columns(heads.len())
                         .show(ui, |ui| {
-                            for head in heads {
+                            for (col, head) in heads.iter().enumerate() {
+                                let head = own_word(head, col);
                                 ui.label(
                                     RichText::new(head).size(TEXT_META).strong().color(t.text_3),
                                 );
@@ -748,8 +753,10 @@ impl GroupReportScreen {
                                 ui.end_row();
                             }
                             for (col, text) in totals.iter().enumerate() {
-                                let text =
-                                    RichText::new(text).size(TEXT_BODY).strong().color(t.text);
+                                let text = RichText::new(own_word(text, col))
+                                    .size(TEXT_BODY)
+                                    .strong()
+                                    .color(t.text);
                                 cell(ui, text, col > 0);
                             }
                             ui.end_row();
@@ -823,6 +830,13 @@ impl GroupReportScreen {
             self.folder.as_deref(),
         )))
     }
+}
+
+/// The text of a heading or of the totals row in column `col`: the first is the screen's own word, in
+/// the language on screen; the others are the report's (figures, and headings that can be a
+/// member's name) and are drawn as they are.
+fn own_word(text: &str, col: usize) -> String {
+    if col == 0 { lit(text) } else { text.to_owned() }
 }
 
 /// One grid cell: a figure is right-aligned.

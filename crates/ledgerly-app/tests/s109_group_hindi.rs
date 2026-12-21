@@ -78,8 +78,8 @@ fn hindi() -> Tr {
     Catalog::builtin().unwrap().tr("hi")
 }
 
-/// Two member files and a saved group of them in `dir`; the second member's file is then removed.
-fn group_with_a_missing_member(dir: &Path) -> PathBuf {
+/// Two member files and a saved group of them in `dir`: the group's file and the second member's.
+fn saved_group(dir: &Path) -> (PathBuf, PathBuf) {
     let first = dir.join("first.ledgerly");
     let second = dir.join("second.ledgerly");
     let clock = Clock::Fixed(OffsetDateTime::UNIX_EPOCH);
@@ -93,6 +93,12 @@ fn group_with_a_missing_member(dir: &Path) -> PathBuf {
     let group = GroupCompany::new("Test Group", &[first, second.clone()], own.books_begin).unwrap();
     let file = dir.join(format!("Test Group.{}", ledgerly_api::GROUP_FILE_EXTENSION));
     group.save(&file).unwrap();
+    (file, second)
+}
+
+/// [`saved_group`], with the second member's file then removed.
+fn group_with_a_missing_member(dir: &Path) -> PathBuf {
+    let (file, second) = saved_group(dir);
     std::fs::remove_file(&second).unwrap();
     file
 }
@@ -169,4 +175,26 @@ fn print_on_a_group_report_is_refused_in_hindi() {
         said.as_deref(),
         Some("समूह कंपनी की रिपोर्टें अभी छापी नहीं जा सकतीं। उसकी जगह CSV या Excel में निर्यात करें।")
     );
+}
+
+#[test]
+fn the_tables_own_words_are_in_hindi_and_follow_the_language() {
+    // derived: the first heading is "Particulars" and the totals row starts with "Total"; in hi.toml
+    // these are "विवरण" (invoice.col.particulars) and "कुल" (lit.total). The table is made once; the
+    // same answer drawn after the language goes back to English reads in English.
+    let data = tempfile::tempdir().unwrap();
+    let (file, _second) = saved_group(data.path());
+    set_current(&hindi());
+    let ctx = new_ctx();
+    let mut screen = GroupReportScreen::new(file, data.path().to_path_buf(), None);
+    let _answered = settled(&mut screen, &ctx);
+    let in_hindi = frame(&mut screen, &ctx, Vec::new());
+    set_current(&Tr::default());
+    let in_english = frame(&mut screen, &ctx, Vec::new());
+    let has = |drawn: &[String], word: &str| drawn.iter().any(|text| text == word);
+    for (hindi, english) in [("विवरण", "Particulars"), ("कुल", "Total")] {
+        assert!(has(&in_hindi, hindi), "{hindi}: {in_hindi:?}");
+        assert!(!has(&in_hindi, english), "{english}: {in_hindi:?}");
+        assert!(has(&in_english, english), "{english}: {in_english:?}");
+    }
 }
