@@ -14,9 +14,9 @@
 )]
 
 use ledgerly_api::{Api, ExtendedCredit, RegistrationCancellation};
-use ledgerly_core::{Clock, Date, Gstin, Outcome};
+use ledgerly_core::{Clock, Date, FinancialYear, Gstin, Outcome};
 use time::OffsetDateTime;
-use time::macros::date;
+use time::macros::{date, datetime};
 
 /// The sample's GSTIN (godavari.toml [company]).
 fn gstin() -> Gstin {
@@ -118,4 +118,40 @@ fn dates_that_contradict_each_other_are_not_saved() {
             .is_err()
     );
     assert_eq!(api.registration_cancellations(&gstin()).unwrap(), []);
+}
+
+#[test]
+fn the_recorded_annual_return_ends_the_time_before_the_cancellation() {
+    // The annual return of 2026-27 was furnished on 1 Sep 2027, before the order of 15 Sep 2027:
+    // the credit was "restricted under sub-section (4)" by then, so s.16(6) adds nothing. The
+    // limit asked for without a day takes the recorded one.
+    let dir = tempfile::tempdir().unwrap();
+    let clock = Clock::Fixed(datetime!(2028 - 01 - 15 12:00 UTC));
+    let mut api = ledgerly_sample::create(&dir.path().join("s.ledgerly"), clock).unwrap();
+    let furnished = date!(2027 - 09 - 01);
+    let year = FinancialYear::april(2026).unwrap();
+    assert_eq!(
+        api.set_registration_cancellations(&gstin(), &[restored()])
+            .unwrap(),
+        Outcome::Value(())
+    );
+    assert_eq!(
+        api.set_annual_return(&gstin(), year, Some(furnished))
+            .unwrap(),
+        Outcome::Value(())
+    );
+    assert_eq!(
+        kp_2231(&api, date!(2028 - 01 - 15)),
+        (Outcome::Value(furnished), Outcome::Value(None))
+    );
+    match api
+        .input_credit_limit(&gstin(), date!(2026 - 11 - 08), None)
+        .unwrap()
+    {
+        Outcome::Value(limit) => {
+            assert_eq!(limit.ordinary, furnished);
+            assert_eq!(limit.after_revocation, Outcome::Value(None));
+        }
+        Outcome::Unsupported(u) => panic!("{u:?}"),
+    }
 }

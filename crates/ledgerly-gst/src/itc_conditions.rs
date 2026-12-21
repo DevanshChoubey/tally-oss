@@ -244,8 +244,8 @@ const SECTION_34_2_NOVEMBER_FROM: Date = date!(2022 - 10 - 01);
 /// The last day on which a credit note dated `note_date` may be declared so that it reduces the
 /// supplier's tax, for a supply made on `supply_date` (CGST Act s.34(2)): the thirtieth day of
 /// November following the end of the financial year of the supply, or `annual_return`, the day the
-/// annual return of that year was furnished, "whichever is earlier" (round s110). The note's own date is taken as
-/// the day of declaration (the return of the month of issue carries it). `Unsupported` for a
+/// annual return of that year was furnished, "whichever is earlier" (round s110). Whether the note is declared by
+/// then is [`crate::return_facts::credit_note_timing`]. `Unsupported` for a
 /// note dated before 1 October 2022, whose text said "September" and which is not decided.
 pub fn credit_note_time_limit(
     supply_date: Date,

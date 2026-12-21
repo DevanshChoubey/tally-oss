@@ -73,7 +73,7 @@ impl Api {
     /// The time limit of the input tax credit of a document dated `document_date` received by
     /// `gstin` (CGST Act s.16(4) to (6)), with the cancellations recorded for it.
     /// `annual_return` is the day the annual return of the document's financial year was
-    /// furnished, if it has been.
+    /// furnished; `None` takes the day recorded for that year ([`Api::annual_returns`]).
     ///
     /// # Errors
     /// As [`Api::registration_cancellations`].
@@ -83,10 +83,11 @@ impl Api {
         document_date: Date,
         annual_return: Option<Date>,
     ) -> Result<Outcome<CreditLimit>, ApiError> {
+        let facts = self.return_facts(gstin)?;
         Ok(credit_limit(
             document_date,
-            annual_return,
-            &self.registration_cancellations(gstin)?,
+            annual_return.or_else(|| facts.annual_return_for(document_date)),
+            &facts.cancellations,
         ))
     }
 }

@@ -233,13 +233,14 @@ impl Api {
             Outcome::Value(b) => b,
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
         };
-        Ok(build_invoice_picked(
-            books,
-            v,
-            breakup,
-            bills,
-            (&all_tax_ledgers(books), picks),
-        )?)
+        let built =
+            build_invoice_picked(books, v, breakup, bills, (&all_tax_ledgers(books), picks))?;
+        match built {
+            Outcome::Value(gst) => Ok(Outcome::Value(
+                self.credit_after_restoration(books, v, gst)?,
+            )),
+            Outcome::Unsupported(u) => Ok(Outcome::Unsupported(u)),
+        }
     }
 
     /// The heads and rates of the draft `v` that several tax ledgers fit, one question each (rates

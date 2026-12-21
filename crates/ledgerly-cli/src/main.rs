@@ -576,21 +576,7 @@ fn run(cmd: &Cmd) -> anyhow::Result<ExitCode> {
         }
         Cmd::Export { what } => {
             let _span = tracing::info_span!("command", name = "export").entered();
-            match what {
-                ExportCmd::Gstr1(args) => export_gstr1(args),
-                ExportCmd::Gstr1Amendments(args) => gstr1_filing::export(args),
-                ExportCmd::Gstr3b(args) => export_gstr3b(args),
-                ExportCmd::Cmp08(args) => export_cmp08(args),
-                ExportCmd::Rule42(args) => rule42::run(args),
-                ExportCmd::TallyXml(args) => export_tally_xml(args),
-                ExportCmd::Gstr9(args) => export_gstr9(args),
-                ExportCmd::CostCentres(args) => cost_centres::run(args),
-                ExportCmd::ChequeRegister(args) => cheques::run_register(args),
-                ExportCmd::Analysis(args) => analysis::run(args),
-                ExportCmd::Stock(args) => stock_reports::run(args),
-                ExportCmd::Forex(args) => forex::run(args),
-                ExportCmd::BudgetVariance(args) => budgets::run_variance(args),
-            }
+            export(what)
         }
         Cmd::RebuildCheck { file } => {
             let _span = tracing::info_span!("command", name = "rebuild-check").entered();
@@ -658,6 +644,25 @@ fn run(cmd: &Cmd) -> anyhow::Result<ExitCode> {
             let _span = tracing::info_span!("command", name = "voucher").entered();
             vouchers::run(what)
         }
+    }
+}
+
+/// Runs one `export` subcommand.
+fn export(what: &ExportCmd) -> anyhow::Result<ExitCode> {
+    match what {
+        ExportCmd::Gstr1(args) => export_gstr1(args),
+        ExportCmd::Gstr1Amendments(args) => gstr1_filing::export(args),
+        ExportCmd::Gstr3b(args) => export_gstr3b(args),
+        ExportCmd::Cmp08(args) => export_cmp08(args),
+        ExportCmd::Rule42(args) => rule42::run(args),
+        ExportCmd::TallyXml(args) => export_tally_xml(args),
+        ExportCmd::Gstr9(args) => export_gstr9(args),
+        ExportCmd::CostCentres(args) => cost_centres::run(args),
+        ExportCmd::ChequeRegister(args) => cheques::run_register(args),
+        ExportCmd::Analysis(args) => analysis::run(args),
+        ExportCmd::Stock(args) => stock_reports::run(args),
+        ExportCmd::Forex(args) => forex::run(args),
+        ExportCmd::BudgetVariance(args) => budgets::run_variance(args),
     }
 }
 

@@ -33,10 +33,9 @@ impl Api {
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
         };
         let facts = self.return_facts(gstin)?;
-        let cancellations = self.registration_cancellations(gstin)?;
         let working = build_unpaid_bills_with_facts(books, gstin, today, &bundled_pack()?, &facts)?;
         Ok(working.map(|mut w| {
-            w.apply_cancellations(&cancellations);
+            w.apply_cancellations(&facts);
             w
         }))
     }

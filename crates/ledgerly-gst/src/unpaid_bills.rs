@@ -93,8 +93,8 @@ pub struct UnpaidBill {
     /// The last day the credit can be taken (s.16(4)). When no annual return is recorded for the
     /// bill's year, one furnished earlier would end the time earlier.
     pub credit_latest_by: Outcome<Date>,
-    /// The later day s.16(6) allows after a cancelled registration was restored, unless the
-    /// annual return was furnished before the cancellation. `None` when it allows none, and until
+    /// The later day s.16(6) allows after a cancelled registration was restored, counting the
+    /// annual returns recorded: one not recorded, furnished before the cancellation, ends it. `None` when it allows none, and until
     /// [`UnpaidBillsWorking::apply_cancellations`] is given the cancellations.
     pub credit_after_revocation: Outcome<Option<ExtendedCredit>>,
     /// Where the bill stands, or why that is not known.

@@ -31,6 +31,7 @@
 //!   day of the order out (General Clauses Act 1897 s.9(1), as for the 180 days in
 //!   [`crate::itc_conditions`]). Its credit goes only in a return for a period from the
 //!   cancellation to the revocation, so [`ExtendedCredit`] carries that period with the day.
+//!   GSTR-3B uses it through [`crate::return_facts::last_credit_day`].
 //! * The condition: the order of cancellation is dated on or before the s.16(4) limit.
 //!
 //! # Not decided
@@ -44,9 +45,9 @@
 //! * A debit note before 1 January 2021 was tied to the year of its invoice ("invoice relating to
 //!   such" was omitted by the Finance Act 2020 from that day, same copy, footnote 39): give the
 //!   invoice's date for it.
-//! * When the annual return was furnished: the books do not record it. Where it is not given, an
-//!   annual return furnished before the order of cancellation would have ended the time, and there
-//!   is then no extension.
+//! * When the annual return was furnished, if the company has not recorded it
+//!   ([`ReturnFacts::annual_returns`]): one furnished before the order of cancellation would have
+//!   ended the time, and there is then no extension.
 //! * s.150 of the Finance (No. 2) Act 2024 (no refund of tax paid or credit reversed that s.118
 //!   would have saved) concerns past payments and is not worked out.
 
@@ -56,10 +57,11 @@ use time::macros::date;
 use time::{Duration, Month};
 
 use crate::itc_conditions::itc_time_limit;
+use crate::return_facts::ReturnFacts;
 use crate::unpaid_bills::UnpaidBillsWorking;
 
 /// The days of s.16(6)(ii).
-const REVOCATION_DAYS: i64 = 30;
+pub(crate) const REVOCATION_DAYS: i64 = 30;
 
 /// The first document date whose s.16(4) limit is read as 30 November (see
 /// [`crate::itc_conditions`]).
@@ -174,10 +176,11 @@ fn in_time_when_cancelled(
 
 impl UnpaidBillsWorking {
     /// Works out [`credit_after_revocation`](crate::unpaid_bills::UnpaidBill::credit_after_revocation)
-    /// of each bill from the `cancellations` of the working's registration. A revocation ordered
-    /// after `today` is not counted.
-    pub fn apply_cancellations(&mut self, cancellations: &[RegistrationCancellation]) {
-        let known: Vec<RegistrationCancellation> = cancellations
+    /// of each bill from the cancellations and the annual returns recorded in `facts`, those of
+    /// the working's registration. A revocation ordered after `today` is not counted.
+    pub fn apply_cancellations(&mut self, facts: &ReturnFacts) {
+        let known: Vec<RegistrationCancellation> = facts
+            .cancellations
             .iter()
             .filter(|c| c.revoked_on.is_some_and(|r| r <= self.today))
             .copied()
@@ -187,7 +190,8 @@ impl UnpaidBillsWorking {
             let Some(invoice_date) = bill.invoice_date else {
                 continue;
             };
-            bill.credit_after_revocation = match credit_limit(invoice_date, None, &known) {
+            let annual_return = facts.annual_return_for(invoice_date);
+            bill.credit_after_revocation = match credit_limit(invoice_date, annual_return, &known) {
                 Outcome::Value(limit) => limit.after_revocation,
                 Outcome::Unsupported(u) => Outcome::Unsupported(u),
             };

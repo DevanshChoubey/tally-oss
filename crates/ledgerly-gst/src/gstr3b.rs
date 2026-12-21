@@ -215,8 +215,10 @@
 //!   will provide the value as zero"), and no source read says how the rest is carried, so a
 //!   3.1(a) or 3.2 figure below zero is `Unsupported`. CGST Act s.34(2) limits when a note may
 //!   reduce tax (round s84, text read 2026-12-20, see [`crate::itc_conditions`]): a note on an
-//!   invoice of an earlier financial year reduces tax when it is dated on or before the thirtieth
-//!   day of November following that year, and is `Unsupported` after it. The invoice is found
+//!   invoice of an earlier financial year reduces tax when the return that declares it is
+//!   furnished on or before the thirtieth day of November following that year
+//!   ([`crate::return_facts::credit_note_timing`], round s110: a note of November is declared in
+//!   December, too late), and is `Unsupported` after it. The invoice is found
 //!   through the note's reference, else its reference date; a note with neither is
 //!   `Unsupported`, saying to enter them. No limit applies inside a financial year. The day the
 //!   annual return was furnished, when recorded, is the limit if it is earlier
@@ -271,7 +273,7 @@ use crate::pack::{RulePack, RuleSet};
 use crate::rcm::{
     RcmLiability, RcmPayable, reverse_charge, reverse_charge_for_company, unmarked_class_match,
 };
-use crate::return_facts::{CreditTiming, ReturnFacts, credit_timing};
+use crate::return_facts::{CreditTiming, ReturnFacts, credit_note_timing, credit_timing};
 use crate::rule37_period::rule37_in_period_with_facts;
 
 /// One figure of the working that is compared with the portal.
@@ -1604,9 +1606,9 @@ fn fy_start_year(d: Date) -> i32 {
     }
 }
 
-/// CGST Act s.34(2) (see [`credit_note_time_limit`]): a credit note on an invoice of an earlier
+/// CGST Act s.34(2) (see [`credit_note_timing`]): a credit note on an invoice of an earlier
 /// financial year reduces tax only if declared by the thirtieth day of November following the end
-/// of that year. The note's date is the day of declaration. Within a financial year no limit can
+/// of that year, in the return of the month it is issued. Within a financial year no limit can
 /// have passed. The annual return of the invoice's year ends the time earlier when it is recorded
 /// as furnished earlier. A note whose invoice date cannot be told (no invoice found through its reference,
 /// no reference date) is refused: an invoice of any earlier year could be behind it.
@@ -1620,21 +1622,30 @@ fn check_note_time_limit(scope: &Scope<'_>, v: &Voucher) -> Result<Outcome<()>, 
     if fy_start_year(invoice) >= fy_start_year(v.date) {
         return Ok(Outcome::Value(()));
     }
-    let annual_return = scope.facts.annual_return_for(invoice);
-    match credit_note_time_limit(invoice, v.date, annual_return) {
-        Outcome::Value(limit) if v.date <= limit => Ok(Outcome::Value(())),
-        Outcome::Value(limit) => credit_note_refused(
+    match credit_note_timing(invoice, v.date, scope.facts) {
+        Outcome::Value(CreditTiming::InTime) => Ok(Outcome::Value(())),
+        Outcome::Value(CreditTiming::Late) => {
+            let annual_return = scope.facts.annual_return_for(invoice);
+            let limit = supported!(credit_note_time_limit(invoice, v.date, annual_return));
+            credit_note_refused(
+                v,
+                &format!(
+                    "corrects an invoice dated {invoice} of an earlier financial year, and CGST Act s.34(2) lets a note reduce tax only when it is declared by {limit}{}; the return that declares this note is furnished after that day, so the note does not reduce the tax",
+                    if annual_return == Some(limit) {
+                        ", the day the annual return was furnished"
+                    } else {
+                        ""
+                    }
+                ),
+            )
+        }
+        Outcome::Unsupported(u) => credit_note_refused(
             v,
             &format!(
-                "corrects an invoice dated {invoice} of an earlier financial year, and CGST Act s.34(2) lets a note reduce tax only up to {limit}{}; this note is dated after that day, so it does not reduce the tax of the return",
-                if annual_return == Some(limit) {
-                    ", the day the annual return was furnished"
-                } else {
-                    ""
-                }
+                "corrects an invoice of an earlier financial year: {}",
+                u.reason
             ),
         ),
-        Outcome::Unsupported(u) => credit_note_refused(v, &u.reason),
     }
 }
 

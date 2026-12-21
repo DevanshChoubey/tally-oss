@@ -69,7 +69,8 @@ pub(crate) struct CreditLimitArgs {
     /// the date of its invoice.
     #[arg(long)]
     document: String,
-    /// The day the annual return of the document's financial year was furnished (YYYY-MM-DD).
+    /// The day the annual return of the document's financial year was furnished (YYYY-MM-DD);
+    /// without it, the day recorded in the company file is used.
     #[arg(long)]
     annual_return: Option<String>,
 }
@@ -169,7 +170,9 @@ fn credit_limit(args: &CreditLimitArgs) -> anyhow::Result<ExitCode> {
     };
     println!("In any return, until\t{}", limit.ordinary);
     if annual_return.is_none() {
-        println!("(an annual return furnished earlier can end the time earlier)");
+        println!(
+            "(an annual return recorded for the year is counted; one furnished and not recorded can end the time earlier)"
+        );
     }
     match limit.after_revocation {
         Outcome::Value(None) => Ok(ExitCode::SUCCESS),

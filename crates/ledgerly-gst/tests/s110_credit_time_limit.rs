@@ -30,13 +30,14 @@ use ledgerly_gst::gstr3b::{Gstr3bTaxAmounts, Gstr3bWorking, ItcTable4, build_gst
 use ledgerly_gst::itc_conditions::{ReturnCycle, credit_note_time_limit};
 use ledgerly_gst::pack::{RulePack, load_pack};
 use ledgerly_gst::return_facts::{
-    CreditTiming, ReturnFacts, annual_return_fault, credit_timing, last_credit_day,
+    CreditTiming, LastCreditDay, ReturnFacts, annual_return_fault, credit_note_timing,
+    credit_timing, last_credit_day,
 };
 use ledgerly_model::{
     Address, BaseVoucherKind, Books, Company, EntityKind, Features, Group, GstClassification,
     GstRegistration, Ledger, LedgerLine, Masters, NegativeStockPolicy, NumberingConfig,
-    NumberingMethod, PartyDetails, RegistrationType, RestartPeriod, Taxability, Voucher,
-    VoucherMode, VoucherStatus, VoucherType,
+    NumberingMethod, PartyDetails, RegistrationCancellation, RegistrationType, RestartPeriod,
+    Taxability, Voucher, VoucherMode, VoucherStatus, VoucherType,
 };
 use time::macros::date;
 
@@ -273,6 +274,7 @@ fn facts(annual: Option<Date>, filed: Option<(Date, Date)>) -> ReturnFacts {
         annual_returns: annual.map(|d| (2025, d)).into_iter().collect(),
         gstr3b_filed: filed.into_iter().collect(),
         pays_as_operator: None,
+        cancellations: Vec::new(),
     }
 }
 
@@ -317,7 +319,9 @@ fn the_last_day_is_30_november_or_the_annual_return_whichever_is_earlier() {
     // of 10 November ends it that day; one of 5 December comes later and changes nothing; one of
     // another year (2026-27) is not the relevant one. The 31 March 2021 invoice is of 2020-21,
     // the last year of s.16(5): 30 November 2021.
-    let day = |document, facts: &ReturnFacts| last_credit_day(document, november(), facts);
+    let day = |document, facts: &ReturnFacts| {
+        last_credit_day(document, november(), facts).map(|last| last.day)
+    };
     let end = date!(2026 - 11 - 30);
     let ten = date!(2026 - 11 - 10);
     assert_eq!(day(MARCH, &facts(None, None)), Outcome::Value(end));
@@ -448,6 +452,262 @@ fn without_a_filing_frequency_the_two_must_agree() {
     );
 }
 
+// ---- a credit note (s.34(2)) ---------------------------------------------------------------------
+
+#[test]
+fn a_november_note_is_declared_too_late_and_an_october_one_in_time() {
+    // derived: s.34(2) has the note declared "in the return for the month during which such credit
+    // note has been issued", and the release of 4 October 2022 (head of this file) lists s.34(2)
+    // among the acts to be done in a return furnished up to 30 November. A supply of 10 March 2026
+    // has until 30 November 2026. A note of 31 October is in the October return, due by 24
+    // November: in time. Notes of 1 and 30 November are in the November return, furnished in
+    // December: late.
+    let f = facts(None, None);
+    let at = |note| credit_note_timing(MARCH, note, &f);
+    assert_eq!(
+        at(date!(2026 - 10 - 31)),
+        Outcome::Value(CreditTiming::InTime)
+    );
+    assert_eq!(
+        at(date!(2026 - 11 - 01)),
+        Outcome::Value(CreditTiming::Late)
+    );
+    assert_eq!(
+        at(date!(2026 - 11 - 30)),
+        Outcome::Value(CreditTiming::Late)
+    );
+}
+
+#[test]
+fn the_filed_day_decides_a_note_and_an_open_case_is_refused() {
+    // derived: the annual return of 10 November 2026 ends the time. A note of 15 October is in the
+    // October return: filed on 9 November in time, on 11 November late, not marked filed refused
+    // (it may be furnished on either side). With no filing frequency, a note of 15 October is in
+    // time monthly and late quarterly (the quarter ends in December): refused; one of 15 September
+    // is due by 24 October either way: in time.
+    let note = date!(2026 - 10 - 15);
+    let annual = Some(date!(2026 - 11 - 10));
+    let filed = |on| {
+        credit_note_timing(
+            MARCH,
+            note,
+            &facts(annual, Some((date!(2026 - 10 - 01), on))),
+        )
+    };
+    assert_eq!(
+        filed(date!(2026 - 11 - 09)),
+        Outcome::Value(CreditTiming::InTime)
+    );
+    assert_eq!(
+        filed(date!(2026 - 11 - 11)),
+        Outcome::Value(CreditTiming::Late)
+    );
+    let why = refused(credit_note_timing(MARCH, note, &facts(annual, None)));
+    assert!(why.contains("mark that GSTR-3B as filed"), "{why}");
+    let unchosen = ReturnFacts::default();
+    let why = refused(credit_note_timing(MARCH, note, &unchosen));
+    assert!(why.contains("filing frequency"), "{why}");
+    assert_eq!(
+        credit_note_timing(MARCH, date!(2026 - 09 - 15), &unchosen),
+        Outcome::Value(CreditTiming::InTime)
+    );
+}
+
+// ---- after a cancelled registration is restored (s.16(6)) ----------------------------------------
+//
+// The same circular 237/31/2024, para 1.2: credit "not restricted under sub-section (4) on the
+// date of order of cancellation" may be taken in a return "for the period from the date of
+// cancellation of registration or the effective date of cancellation of registration, as the case
+// may be, till the date of order of revocation", "filed within thirty days from the date of order
+// of revocation", when that is later than 30 November. Rule 23(1) provisos: returns of the
+// cancelled days are furnished within those thirty days
+// (<https://cbic-gst.gov.in/pdf/01062021-CGST-Rules-2017-Part-A-Rules.pdf>, read 2026-12-21).
+
+fn cancelled(ordered: Date, effective: Date, revoked: Date) -> RegistrationCancellation {
+    RegistrationCancellation {
+        ordered_on: ordered,
+        effective_from: effective,
+        revoked_on: Some(revoked),
+    }
+}
+
+/// Ordered 15 September 2026 with effect from 1 September, revoked 10 January 2027: thirty days
+/// are 21 to 31 January and 9 more, 9 February 2027.
+fn restored() -> RegistrationCancellation {
+    cancelled(
+        date!(2026 - 09 - 15),
+        date!(2026 - 09 - 01),
+        date!(2027 - 01 - 10),
+    )
+}
+
+/// [`facts`] with one cancellation.
+fn facts_after(
+    c: RegistrationCancellation,
+    annual: Option<Date>,
+    filed: Option<(Date, Date)>,
+) -> ReturnFacts {
+    ReturnFacts {
+        cancellations: vec![c],
+        ..facts(annual, filed)
+    }
+}
+
+#[test]
+fn a_return_of_the_cancelled_days_has_thirty_days_from_the_revocation() {
+    // derived: the November return is wholly within 1 September to 10 January, and its due date
+    // fell in the cancellation, so it is due by 9 February 2027, the last day s.16(6) gives: in
+    // time. Filed on 9 February in time; on 10 February late. The quarter October to December is
+    // within those days too.
+    let booked = date!(2026 - 11 - 05);
+    let at = |filed: Option<Date>| {
+        let filed = filed.map(|d| (date!(2026 - 11 - 01), d));
+        credit_timing(MARCH, booked, &facts_after(restored(), None, filed))
+    };
+    assert_eq!(at(None), Outcome::Value(CreditTiming::InTime));
+    assert_eq!(
+        at(Some(date!(2027 - 02 - 09))),
+        Outcome::Value(CreditTiming::InTime)
+    );
+    assert_eq!(
+        at(Some(date!(2027 - 02 - 10))),
+        Outcome::Value(CreditTiming::Late)
+    );
+    let quarterly = ReturnFacts {
+        cycle: Some(ReturnCycle::Quarterly),
+        ..facts_after(restored(), None, None)
+    };
+    assert_eq!(
+        credit_timing(MARCH, booked, &quarterly),
+        Outcome::Value(CreditTiming::InTime)
+    );
+}
+
+#[test]
+fn a_return_outside_the_cancelled_days_keeps_the_ordinary_limit() {
+    // derived: the February 2027 return is for a period after the revocation: 30 November 2026
+    // stands, late. The August 2026 return is for a period before the cancellation, so s.16(6)
+    // does not reach it either; it was due in September, after the order, so when it was furnished
+    // is not known: refused, and in time when marked filed on 14 September.
+    let f = facts_after(restored(), None, None);
+    assert_eq!(
+        credit_timing(MARCH, date!(2027 - 02 - 05), &f),
+        Outcome::Value(CreditTiming::Late)
+    );
+    let august = date!(2026 - 08 - 05);
+    let why = refused(credit_timing(MARCH, august, &f));
+    assert!(why.contains("mark that GSTR-3B as filed"), "{why}");
+    let filed = Some((date!(2026 - 08 - 01), date!(2026 - 09 - 14)));
+    assert_eq!(
+        credit_timing(MARCH, august, &facts_after(restored(), None, filed)),
+        Outcome::Value(CreditTiming::InTime)
+    );
+}
+
+#[test]
+fn a_return_partly_within_the_cancelled_days_is_refused_only_where_it_matters() {
+    // derived: the revocation of 10 January 2027 falls inside January, and the Act does not say
+    // whether the January return is one "for the period ... till the date of order of revocation".
+    // Not marked filed, or filed on 5 February (within the thirty days), the answer depends on
+    // that: refused. Filed on 20 February it is past 9 February as well: late.
+    let booked = date!(2027 - 01 - 05);
+    let at = |filed: Option<Date>| {
+        let filed = filed.map(|d| (date!(2027 - 01 - 01), d));
+        credit_timing(MARCH, booked, &facts_after(restored(), None, filed))
+    };
+    for open in [None, Some(date!(2027 - 02 - 05))] {
+        let why = refused(at(open));
+        assert!(why.contains("only partly within"), "{why}");
+        assert!(why.contains("2027-02-09"), "{why}");
+    }
+    assert_eq!(
+        at(Some(date!(2027 - 02 - 20))),
+        Outcome::Value(CreditTiming::Late)
+    );
+}
+
+#[test]
+fn credit_out_of_time_when_the_registration_was_cancelled_is_not_saved() {
+    // derived: "not restricted under sub-section (4) on the date of order of cancellation". An
+    // order of 1 December 2026 comes after 30 November: the November purchase stays late. So does
+    // it when the annual return was furnished on 1 September 2026, before the order of 15
+    // September.
+    let booked = date!(2026 - 11 - 05);
+    let after = cancelled(
+        date!(2026 - 12 - 01),
+        date!(2026 - 09 - 01),
+        date!(2027 - 01 - 10),
+    );
+    assert_eq!(
+        credit_timing(MARCH, booked, &facts_after(after, None, None)),
+        Outcome::Value(CreditTiming::Late)
+    );
+    let annual = Some(date!(2026 - 09 - 01));
+    assert_eq!(
+        credit_timing(MARCH, booked, &facts_after(restored(), annual, None)),
+        Outcome::Value(CreditTiming::Late)
+    );
+}
+
+#[test]
+fn an_extension_that_cannot_be_worked_out_refuses_only_where_it_matters() {
+    // derived: an invoice of 1 August 2019 has until 30 November 2021 (s.16(5)). The order of 1
+    // October 2020 is after the September whose return ended the old s.16(4) limit, so whether
+    // s.16(6) applies is not known (`ledgerly_gst::revoked_cancellation`). Revoked 1 February
+    // 2022, it would give until 3 March 2022 (27 days to 28 February and 3 more). A purchase of
+    // 10 December 2021 depends on it: refused. One of 10 August 2020, whose return was due by 24
+    // September 2020, is in time and one of 10 March 2022 is late, whatever the answer.
+    let invoice = date!(2019 - 08 - 01);
+    let c = cancelled(
+        date!(2020 - 10 - 01),
+        date!(2020 - 10 - 01),
+        date!(2022 - 02 - 01),
+    );
+    let f = facts_after(c, None, None);
+    let why = refused(credit_timing(invoice, date!(2021 - 12 - 10), &f));
+    assert!(why.contains("September return"), "{why}");
+    assert_eq!(
+        credit_timing(invoice, date!(2020 - 08 - 10), &f),
+        Outcome::Value(CreditTiming::InTime)
+    );
+    assert_eq!(
+        credit_timing(invoice, date!(2022 - 03 - 10), &f),
+        Outcome::Value(CreditTiming::Late)
+    );
+}
+
+#[test]
+fn each_cancellation_gives_its_day_to_its_own_returns() {
+    // derived: cancelled on 1 September 2026 and restored on 5 November: until 5 December (25 days
+    // to 30 November and 5 more), for October. Cancelled again on 20 November and restored on 15
+    // February 2027: until 17 March (13 days to 28 February and 17 more), for December.
+    let f = ReturnFacts {
+        cancellations: vec![
+            cancelled(
+                date!(2026 - 09 - 01),
+                date!(2026 - 09 - 01),
+                date!(2026 - 11 - 05),
+            ),
+            cancelled(
+                date!(2026 - 11 - 20),
+                date!(2026 - 11 - 20),
+                date!(2027 - 02 - 15),
+            ),
+        ],
+        ..facts(None, None)
+    };
+    let december = month(date!(2026 - 12 - 01), date!(2026 - 12 - 31));
+    let last = |period| last_credit_day(MARCH, period, &f);
+    let certain = |day| {
+        Outcome::Value(LastCreditDay {
+            day,
+            unsettled: None,
+        })
+    };
+    assert_eq!(last(october()), certain(date!(2026 - 12 - 05)));
+    assert_eq!(last(december), certain(date!(2027 - 03 - 17)));
+}
+
 // ---- GSTR-3B -------------------------------------------------------------------------------------
 
 #[test]
@@ -524,4 +784,21 @@ fn a_debit_note_on_a_late_bill_is_refused_by_name() {
     let why = refused(working(&b, november(), &facts(None, None)));
     assert!(why.contains("voucher 2"), "{why}");
     assert!(why.contains("s.16(4)"), "{why}");
+}
+
+#[test]
+fn credit_saved_by_a_restored_registration_is_in_4a5() {
+    // derived: bill 1 of 100,000 paise dated 10 March 2026, entered on 5 November 2026, in the
+    // cancelled days: 9,000 a head in 4(A)(5) and nothing in 4(D)(2). Entered on 5 January 2027 the
+    // return is only partly within them: refused, naming voucher 1.
+    let f = facts_after(restored(), None, None);
+    let b = books_with(vec![bill(1, date!(2026 - 11 - 05), Some(MARCH), 100_000)]);
+    let t = table_4(&b, november(), &f);
+    assert_eq!(t.all_other, amounts(0, 9_000, 9_000));
+    assert_eq!(t.ineligible_other, Gstr3bTaxAmounts::default());
+    let b = books_with(vec![bill(1, date!(2027 - 01 - 05), Some(MARCH), 100_000)]);
+    let january = month(date!(2027 - 01 - 01), date!(2027 - 01 - 31));
+    let why = refused(working(&b, january, &f));
+    assert!(why.contains("voucher 1"), "{why}");
+    assert!(why.contains("only partly within"), "{why}");
 }

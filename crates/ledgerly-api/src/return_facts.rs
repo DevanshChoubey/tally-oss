@@ -1,7 +1,8 @@
 //! What the company records about the returns of a GSTIN (round s110): the day the annual return
 //! of a financial year was furnished, and whether the company pays tax as an e-commerce operator
 //! under CGST Act s.9(5). Each is an audited `SettingChanged` event per GSTIN, so a file written
-//! before this reads as having recorded nothing. What follows from them is in
+//! before this reads as having recorded nothing. The annual return's day is the record GSTR-1
+//! amendments use too ([`Api::annual_returns_filed`]), so there is one day for both. What follows from them is in
 //! [`ledgerly_gst::return_facts`].
 
 use std::collections::BTreeMap;
@@ -14,11 +15,6 @@ use ledgerly_store::Event;
 use crate::error::ApiError;
 use crate::facade::Api;
 use crate::recon::same_gstin;
-
-/// The setting that holds the annual returns of `gstin`: the day by the year's first calendar year.
-fn annual_key(gstin: &Gstin) -> String {
-    format!("gst.annual_returns.{}", gstin.as_str())
-}
 
 /// The setting that says whether `gstin` pays tax as an operator under s.9(5).
 fn operator_key(gstin: &Gstin) -> String {
@@ -33,7 +29,7 @@ impl Api {
     /// [`ApiError::Store`] when the log cannot be read; [`ApiError::BadSetting`] when the stored
     /// text cannot be read.
     pub fn annual_returns(&self, gstin: &Gstin) -> Result<BTreeMap<i32, Date>, ApiError> {
-        Ok(self.read_answer(&annual_key(gstin))?.unwrap_or_default())
+        self.annual_returns_filed(gstin)
     }
 
     /// Records the day the annual return of `year` was furnished for `gstin`, or takes the record
@@ -52,23 +48,18 @@ impl Api {
         if let Outcome::Unsupported(u) = self.check_own_gstin(gstin)? {
             return Ok(Outcome::Unsupported(u));
         }
-        let mut all = self.annual_returns(gstin)?;
-        match furnished {
-            Some(day) => {
-                if let Some(reason) = annual_return_fault(year, day, self.clock_date()) {
-                    return Err(ApiError::from(GstError::Invalid {
-                        field: "annual return".to_owned(),
-                        reason,
-                    }));
-                }
-                all.insert(year.start.year(), day);
-            }
-            None => {
-                all.remove(&year.start.year());
+        if let Some(day) = furnished {
+            // The clock is UTC and India is ahead of it, so its next day may be today here.
+            let today = self.clock_date();
+            let today = today.next_day().unwrap_or(today);
+            if let Some(reason) = annual_return_fault(year, day, today) {
+                return Err(ApiError::from(GstError::Invalid {
+                    field: "annual return".to_owned(),
+                    reason,
+                }));
             }
         }
-        self.write_answer(&annual_key(gstin), (!all.is_empty()).then_some(&all))?;
-        Ok(Outcome::Value(()))
+        self.record_annual_return_filed(gstin, year.start.year(), furnished)
     }
 
     /// Whether the company said it is an e-commerce operator that pays tax under s.9(5) for
@@ -96,8 +87,8 @@ impl Api {
         Ok(Outcome::Value(()))
     }
 
-    /// Everything recorded about the returns of `gstin`, with the filing frequency and the days
-    /// GSTR-3B was marked filed.
+    /// Everything recorded about the returns of `gstin`, with the filing frequency, the days
+    /// GSTR-3B was marked filed and the cancellations of the registration.
     ///
     /// # Errors
     /// As [`Api::annual_returns`], and [`ApiError::UnknownGstFiling`] for a stored frequency this
@@ -120,6 +111,7 @@ impl Api {
             annual_returns: self.annual_returns(gstin)?,
             gstr3b_filed,
             pays_as_operator: self.pays_as_operator(gstin)?,
+            cancellations: self.registration_cancellations(gstin)?,
         })
     }
 

@@ -19,11 +19,13 @@ mod s23_fixture;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use ledgerly_api::{Api, Command, GstFiling};
-use ledgerly_core::{Clock, EventSeq, FinancialYear, Outcome, Paise, Period};
+use ledgerly_api::{Api, Command, GstFiling, RegistrationCancellation};
+use ledgerly_core::{Clock, Date, EventSeq, FinancialYear, Outcome, Paise, Period};
 use ledgerly_gst::gstr3b::{Gstr3bTaxAmounts, ItcTable4};
 use ledgerly_gst::gstr9::{Gstr9Amounts, Table4Row};
-use ledgerly_model::{BaseVoucherKind, ReservedGroup, TaxLedgerKind, Unit, UnitKind, VoucherMode};
+use ledgerly_model::{
+    BaseVoucherKind, ReservedGroup, TaxLedgerKind, Unit, UnitKind, Voucher, VoucherMode,
+};
 use ledgerly_store::{Event, SqliteStore, Store};
 use s23_fixture::{
     CGST, COMPANY, PURCHASE, SGST, SUPPLIER, SUPPLIER_GSTIN, UNIT, classify_purchases, company,
@@ -82,8 +84,8 @@ fn a_company_starts_with_nothing_recorded() {
 #[test]
 fn an_annual_return_is_recorded_changed_and_removed_in_the_audit_log() {
     // derived: three real changes (recorded, corrected, removed) and one repeat that changes
-    // nothing: three `SettingChanged` events under the GSTIN's key, the first from nothing and the
-    // last to nothing.
+    // nothing: three `SettingChanged` events under the key of the GSTIN and year, the first from
+    // nothing and the last to nothing. The GSTR-1 amendments read the same record.
     let dir = tempfile::tempdir().unwrap();
     let (path, mut api) = file(dir.path());
     let gstin = gstin_of(COMPANY);
@@ -98,10 +100,14 @@ fn an_annual_return_is_recorded_changed_and_removed_in_the_audit_log() {
         api.annual_returns(&gstin).unwrap(),
         BTreeMap::from([(2026, corrected)])
     );
+    assert_eq!(
+        api.annual_returns_filed(&gstin).unwrap(),
+        BTreeMap::from([(2026, corrected)])
+    );
     ok(api.set_annual_return(&gstin, year(), None));
     assert_eq!(api.annual_returns(&gstin).unwrap(), BTreeMap::new());
     drop(api);
-    let key = format!("gst.annual_returns.{}", gstin.as_str());
+    let key = format!("gstr9.filed.{}.2026", gstin.as_str());
     let changes: Vec<(String, String)> = SqliteStore::open(&path)
         .unwrap()
         .events(EventSeq(1), 1000)
@@ -127,7 +133,8 @@ fn an_annual_return_is_recorded_changed_and_removed_in_the_audit_log() {
 
 #[test]
 fn a_day_the_return_cannot_have_been_furnished_and_another_gstin_are_refused() {
-    // derived: 31 March 2027 is inside 2026-27; 1 January 2028 is after the clock's day; the
+    // derived: 31 March 2027 is inside 2026-27; 2 January 2028 is after the day in India
+    // when the clock says noon of 31 December in UTC; the
     // supplier's GSTIN is not the company's. None of them records anything.
     let dir = tempfile::tempdir().unwrap();
     let (_, mut api) = file(dir.path());
@@ -135,7 +142,7 @@ fn a_day_the_return_cannot_have_been_furnished_and_another_gstin_are_refused() {
     let supplier = gstin_of(SUPPLIER_GSTIN);
     for (who, day) in [
         (&gstin, date!(2027 - 03 - 31)),
-        (&gstin, date!(2028 - 01 - 01)),
+        (&gstin, date!(2028 - 01 - 02)),
         (&supplier, date!(2027 - 11 - 10)),
     ] {
         assert!(api.set_annual_return(who, year(), Some(day)).is_err());
@@ -164,9 +171,36 @@ fn the_answer_about_the_operator_reaches_gstr_9() {
     assert_eq!(after.row4(Table4Row::H), Some(&nil));
 }
 
-fn table_4(api: &Api) -> ItcTable4 {
-    let october = Period::new(date!(2027 - 10 - 01), date!(2027 - 10 - 31)).unwrap();
-    match ok(api.gstr3b(&gstin_of(COMPANY), october)).itc_table_4 {
+fn october() -> Period {
+    Period::new(date!(2027 - 10 - 01), date!(2027 - 10 - 31)).unwrap()
+}
+
+/// The supplier's invoice of 10 March 2027 of 100,000 paise, entered on `on`.
+fn march_bill(on: Date) -> Voucher {
+    let mut bill = invoice(
+        BaseVoucherKind::Purchase,
+        VoucherMode::ItemInvoice,
+        SUPPLIER,
+        Some(29),
+        Vec::new(),
+    );
+    bill.inventory_lines = items(1, 100_000, PURCHASE).into();
+    bill.date = on;
+    bill.reference = Some("SUP-7".into());
+    bill.reference_date = Some(date!(2027 - 03 - 10));
+    bill
+}
+
+fn nine_each() -> Gstr3bTaxAmounts {
+    Gstr3bTaxAmounts {
+        central: Paise::new(9_000),
+        state_ut: Paise::new(9_000),
+        ..Gstr3bTaxAmounts::default()
+    }
+}
+
+fn table_4(api: &Api, period: Period) -> ItcTable4 {
+    match ok(api.gstr3b(&gstin_of(COMPANY), period)).itc_table_4 {
         Outcome::Value(t) => t,
         Outcome::Unsupported(u) => panic!("table 4 is Unsupported: {u:?}"),
     }
@@ -182,30 +216,52 @@ fn an_annual_return_moves_a_bill_entered_after_it_to_4d2() {
     let dir = tempfile::tempdir().unwrap();
     let (_, mut api) = file(dir.path());
     ok(api.set_gst_filing(GstFiling::Monthly));
-    let mut bill = invoice(
-        BaseVoucherKind::Purchase,
-        VoucherMode::ItemInvoice,
-        SUPPLIER,
-        Some(29),
-        Vec::new(),
-    );
-    bill.inventory_lines = items(1, 100_000, PURCHASE).into();
-    bill.date = date!(2027 - 10 - 15);
-    bill.reference = Some("SUP-7".into());
-    bill.reference_date = Some(date!(2027 - 03 - 10));
-    save_note(&mut api, "P-1", bill);
+    save_note(&mut api, "P-1", march_bill(date!(2027 - 10 - 15)));
 
-    let nine_each = Gstr3bTaxAmounts {
-        central: Paise::new(9_000),
-        state_ut: Paise::new(9_000),
-        ..Gstr3bTaxAmounts::default()
-    };
-    let before = table_4(&api);
-    assert_eq!(before.all_other, nine_each);
+    let before = table_4(&api, october());
+    assert_eq!(before.all_other, nine_each());
     assert_eq!(before.ineligible_other, Gstr3bTaxAmounts::default());
 
     ok(api.set_annual_return(&gstin_of(COMPANY), year(), Some(date!(2027 - 10 - 05))));
-    let after = table_4(&api);
+    let after = table_4(&api, october());
     assert_eq!(after.all_other, Gstr3bTaxAmounts::default());
-    assert_eq!(after.ineligible_other, nine_each);
+    assert_eq!(after.ineligible_other, nine_each());
+}
+
+#[test]
+fn a_restored_registration_gives_the_bill_back_its_credit() {
+    // derived: the same invoice entered on 5 November 2027 is in the November return, furnished in
+    // December: late, 4(D)(2) 9,000 a head, and the entry's own figure has no eligible credit.
+    // The registration was cancelled on 15 September 2027 with effect from 1 September and
+    // restored on 20 December 2027: thirty days are 11 to 31 December and 19 more, 19 January
+    // 2028. November is wholly within the cancelled days and its return is due by then (s.16(6);
+    // Rule 23(1)): 4(A)(5) 9,000 a head, 4(D)(2) nil. The entry leaves the figure to GSTR-3B.
+    let dir = tempfile::tempdir().unwrap();
+    let (_, mut api) = file(dir.path());
+    let gstin = gstin_of(COMPANY);
+    ok(api.set_gst_filing(GstFiling::Monthly));
+    let bill = march_bill(date!(2027 - 11 - 05));
+    save_note(&mut api, "P-1", bill.clone());
+    let november = Period::new(date!(2027 - 11 - 01), date!(2027 - 11 - 30)).unwrap();
+    let before = table_4(&api, november);
+    assert_eq!(before.all_other, Gstr3bTaxAmounts::default());
+    assert_eq!(before.ineligible_other, nine_each());
+    let Some(Outcome::Value(draft)) = ok(api.invoice_gst(&bill)).eligible_itc else {
+        panic!("a figure for the draft");
+    };
+    assert_eq!(draft.eligible, Paise::ZERO);
+
+    let restored = RegistrationCancellation {
+        ordered_on: date!(2027 - 09 - 15),
+        effective_from: date!(2027 - 09 - 01),
+        revoked_on: Some(date!(2027 - 12 - 20)),
+    };
+    ok(api.set_registration_cancellations(&gstin, &[restored]));
+    let after = table_4(&api, november);
+    assert_eq!(after.all_other, nine_each());
+    assert_eq!(after.ineligible_other, Gstr3bTaxAmounts::default());
+    assert!(matches!(
+        ok(api.invoice_gst(&bill)).eligible_itc,
+        Some(Outcome::Unsupported(_))
+    ));
 }
