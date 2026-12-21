@@ -346,35 +346,8 @@ pub fn master_step(
             }
         }
         ImportMasterKind::Unit => unit_step(m, masters, behaviour, &object),
-        ImportMasterKind::StockGroup => {
-            let existing = masters.stock_groups.values().find(|g| named(&g.name, m));
-            simple_step(
-                existing,
-                behaviour,
-                &object,
-                || stock::stock_group(&fields(m, "stock group"), masters),
-                |after, before| after.id = before.id,
-                MasterStep::CreateStockGroup,
-                MasterStep::AlterStockGroup,
-            )
-        }
-        ImportMasterKind::Godown => {
-            let existing = masters.godowns.values().find(|g| named(&g.name, m));
-            simple_step(
-                existing,
-                behaviour,
-                &object,
-                || stock::godown(&fields(m, "godown"), masters),
-                |after, before| {
-                    after.id = before.id;
-                    if after.tally.is_none() {
-                        after.tally.clone_from(&before.tally);
-                    }
-                },
-                MasterStep::CreateGodown,
-                MasterStep::AlterGodown,
-            )
-        }
+        ImportMasterKind::StockGroup => stock_group_step(m, masters, behaviour, &object),
+        ImportMasterKind::Godown => godown_step(m, masters, behaviour, &object),
         ImportMasterKind::CostCategory => {
             let existing = masters.cost_categories.values().find(|c| named(&c.name, m));
             simple_step(
@@ -387,20 +360,91 @@ pub fn master_step(
                 MasterStep::AlterCostCategory,
             )
         }
-        ImportMasterKind::CostCentre => {
-            let existing = masters.cost_centres.values().find(|c| named(&c.name, m));
-            simple_step(
-                existing,
-                behaviour,
-                &object,
-                || stock::cost_centre(&fields(m, "cost centre"), masters),
-                |after, before| after.id = before.id,
-                MasterStep::CreateCostCentre,
-                MasterStep::AlterCostCentre,
-            )
-        }
+        ImportMasterKind::CostCentre => cost_centre_step(m, masters, behaviour, &object),
         ImportMasterKind::StockItem => stock_item_step(m, masters, behaviour, &object),
     }
+}
+
+/// The step for a stock group of the file.
+fn stock_group_step(
+    m: &ImportMaster,
+    masters: &Masters,
+    behaviour: MasterBehaviour,
+    object: &str,
+) -> Result<MasterPlan, Exception> {
+    let existing = masters.stock_groups.values().find(|g| named(&g.name, m));
+    simple_step(
+        existing,
+        behaviour,
+        object,
+        || stock::stock_group(&fields(m, "stock group"), masters),
+        |after, before| {
+            after.id = before.id;
+            after.ineligible_itc = before.ineligible_itc;
+            if m.parent.is_none() {
+                after.parent = before.parent;
+            }
+            if after.tally.is_none() {
+                after.tally.clone_from(&before.tally);
+            }
+        },
+        MasterStep::CreateStockGroup,
+        MasterStep::AlterStockGroup,
+    )
+}
+
+/// The step for a godown of the file.
+fn godown_step(
+    m: &ImportMaster,
+    masters: &Masters,
+    behaviour: MasterBehaviour,
+    object: &str,
+) -> Result<MasterPlan, Exception> {
+    let existing = masters.godowns.values().find(|g| named(&g.name, m));
+    simple_step(
+        existing,
+        behaviour,
+        object,
+        || stock::godown(&fields(m, "godown"), masters),
+        |after, before| {
+            after.id = before.id;
+            if m.parent.is_none() {
+                after.parent = before.parent;
+            }
+            if after.tally.is_none() {
+                after.tally.clone_from(&before.tally);
+            }
+        },
+        MasterStep::CreateGodown,
+        MasterStep::AlterGodown,
+    )
+}
+
+/// The step for a cost centre of the file.
+fn cost_centre_step(
+    m: &ImportMaster,
+    masters: &Masters,
+    behaviour: MasterBehaviour,
+    object: &str,
+) -> Result<MasterPlan, Exception> {
+    let existing = masters.cost_centres.values().find(|c| named(&c.name, m));
+    simple_step(
+        existing,
+        behaviour,
+        object,
+        || stock::cost_centre(&fields(m, "cost centre"), masters),
+        |after, before| {
+            after.id = before.id;
+            if !m.extra.iter().any(|e| e.name == "CATEGORY") {
+                after.category = before.category;
+            }
+            if m.parent.is_none() && after.category == before.category {
+                after.parent = before.parent;
+            }
+        },
+        MasterStep::CreateCostCentre,
+        MasterStep::AlterCostCentre,
+    )
 }
 
 fn named(existing: &str, m: &ImportMaster) -> bool {
@@ -484,6 +528,12 @@ fn unit_step(
         || stock::unit(&fields(m, "unit"), masters),
         |after, before| {
             after.id = before.id;
+            if after.formal_name.is_empty() {
+                after.formal_name.clone_from(&before.formal_name);
+            }
+            if after.kind == before.kind && !m.extra.iter().any(|e| e.name == "DECIMALPLACES") {
+                after.decimals = before.decimals;
+            }
             if after.uqc.is_none() {
                 after.uqc.clone_from(&before.uqc);
             }
@@ -513,6 +563,37 @@ fn kept_item_note(held: &StockItem, m: &ImportMaster) -> String {
     format!(
         "{kept} with its own opening stock. The file's opening stock of {given} was not brought in"
     )
+}
+
+/// Gives `after`, a stock item as the file has it, what `before`, the one in the books, holds and
+/// the file says nothing of (round s110). A field the file leaves out is not new data: read as
+/// empty it would take away the item's opening stock, GST rates or costing method. Returns a note
+/// for an opening stock kept so.
+fn keep_unsaid(m: &ImportMaster, before: &StockItem, after: &mut StockItem) -> Option<String> {
+    let says = |tag: &str| m.extra.iter().any(|e| e.name == tag);
+    if m.parent.is_none() {
+        after.group = before.group;
+    }
+    if after.aliases.is_empty() {
+        after.aliases.clone_from(&before.aliases);
+    }
+    if after.hsn.is_none() {
+        after.hsn.clone_from(&before.hsn);
+    }
+    if after.gst_history.is_empty() {
+        after.gst_history.clone_from(&before.gst_history);
+    }
+    if !says("COSTINGMETHOD") {
+        after.valuation = before.valuation;
+    }
+    after.track_mfg_date = before.track_mfg_date;
+    after.use_expiry_dates = before.use_expiry_dates;
+    let opening = ["OPENINGBALANCE", "OPENINGVALUE", "BATCHALLOCATIONS.LIST"];
+    if opening.into_iter().any(says) || before.opening.is_empty() {
+        return None;
+    }
+    after.opening.clone_from(&before.opening);
+    Some("the file gives no opening stock; the item keeps the one it has here".to_owned())
 }
 
 fn stock_item_step(
@@ -549,17 +630,21 @@ fn stock_item_step(
         (Some(held), MasterBehaviour::IgnoreDuplicates) => ignore(&kept_item_note(held, m)),
         (Some(_), MasterBehaviour::CombineOpeningBalance) => Err(exception(
             object,
-            "combining the opening stock of a stock item that exists is not supported yet              (pending); import with Ignore Duplicates or Modify with New Data",
+            "combining the opening stock of a stock item that exists is not supported yet \
+             (pending); import with Ignore Duplicates or Modify with New Data",
         )),
         (Some(before), MasterBehaviour::ModifyWithNewData) => {
             let plan = build().map_err(|e| from_map(object, &e))?;
             if !plan.batch_openings.is_empty() {
                 return Err(exception(
                     object,
-                    "replacing the opening stock in batches of a stock item that exists is not                      supported yet (pending)",
+                    "replacing the opening stock in batches of a stock item that exists is not \
+                     supported yet (pending)",
                 ));
             }
             let mut after = plan.item;
+            let mut dropped = plan.dropped;
+            dropped.extend(keep_unsaid(m, before, &mut after));
             after.id = before.id;
             after.standard_costs.clone_from(&before.standard_costs);
             after.alt_unit = before.alt_unit;
@@ -582,7 +667,7 @@ fn stock_item_step(
             }
             Ok(MasterPlan {
                 step: MasterStep::AlterStockItem(after),
-                dropped: plan.dropped,
+                dropped,
             })
         }
     }
