@@ -680,3 +680,38 @@ fn a_pull_again_keeps_a_value_set_here_and_takes_a_missing_one_from_the_export()
     // The reference date was missing here, so it is taken from the export.
     assert_eq!(after.reference_date, Some(date!(2026 - 10 - 03)));
 }
+
+// Round s110, derived: the file path says the same of a sale taken in Cash whose source gives the
+// buyer's GSTIN (<PARTYGSTIN>, row 139 of the tags page): the voucher is imported and named.
+#[test]
+fn a_file_cash_sale_that_names_a_registered_buyer_is_named() {
+    let (dir, mut api) = imported_company();
+    let tags = format!("{SUPPLY_TAGS}<PARTYGSTIN>27RSTUV3456W1Z1</PARTYGSTIN>");
+    let body = sale("v-1", "SI-1", "900.00", "900.00", "11800.00", &tags);
+    let s = import_vouchers(&mut api, dir.path(), &body.replace("Ka Buyer", "Cash"));
+    assert_eq!((s.created, s.errors), (1, 0), "{s}");
+    let named: Vec<_> = s
+        .warnings
+        .iter()
+        .filter(|n| n.note.contains("27RSTUV3456W1Z1"))
+        .collect();
+    assert_eq!(named.len(), 1, "{:?}", s.warnings);
+    assert!(named[0].object.contains("SI-1"), "{named:?}");
+}
+
+// Round s110, derived: the pull now asks for the voucher's party GSTIN. A voucher pulled before
+// that holds none; a pull again that brings it changes no figure, so the voucher stays as it is,
+// even when the books are locked for its date.
+#[test]
+fn a_pull_again_that_only_adds_the_party_gstin_changes_nothing() {
+    let (_dir, mut api, _) = pull(SUPPLY_TAGS);
+    ok(api.execute(Command::LockPeriod(date!(2026 - 10 - 31))));
+    let before = only_voucher(&api);
+    let again = Fake {
+        voucher: pulled_sale(&format!(
+            "{SUPPLY_TAGS}<PARTYGSTIN>27RSTUV3456W1Z1</PARTYGSTIN>"
+        )),
+    };
+    let _ = ok(api.repull_tally_with(&again, "Test Traders", &CancelToken::new()));
+    assert_eq!(only_voucher(&api), before);
+}

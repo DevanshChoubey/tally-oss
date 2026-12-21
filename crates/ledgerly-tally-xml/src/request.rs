@@ -74,9 +74,12 @@ const COST_CENTRE_FETCH: &str = "GUID, AlterID, Name, Parent, Category";
 const VOUCHER_COLLECTION: &str = "LedgerlyVouchers";
 /// Voucher fields fetched, with the nested entry lists. The status and invoice flags are fetched
 /// so that a voucher with a flag absent from the response is refused, never read as regular.
+/// `PartyGSTIN` (round s110) is the buyer's GSTIN on the voucher itself, for a sale whose party is
+/// Cash (<https://help.tallysolutions.com/what-are-the-changes-in-xml-tags/>, row 139 of the list,
+/// read 2026-12-21).
 const VOUCHER_FETCH: &str = "GUID, AlterID, Date, VoucherTypeName, VoucherNumber, \
 PartyLedgerName, Narration, ISCANCELLED, ISOPTIONAL, ISPOSTDATED, ISINVOICE, \
-PlaceOfSupply, Reference, ReferenceDate, GSTOvrdnIsRevChargeAppl, AllLedgerEntries.*, AllInventoryEntries.*";
+PartyGSTIN, PlaceOfSupply, Reference, ReferenceDate, GSTOvrdnIsRevChargeAppl, AllLedgerEntries.*, AllInventoryEntries.*";
 
 /// A kind of master that can be exported as a collection.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

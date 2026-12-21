@@ -1084,6 +1084,7 @@ pub fn voucher_step(v: &TVoucher, books: &Books, id: VoucherId) -> Result<Vouche
         .unwrap_or(false);
     let supply = crate::supply::read_supply(&v.extra);
     dropped.extend(supply.notes.iter().cloned());
+    dropped.extend(crate::cash_buyer::note(masters, vt.base, party, &v.extra));
     let mut extra = voucher_extra(v);
     supply.consume(&mut extra);
     let number = match vt.numbering.method {
