@@ -4,6 +4,7 @@
 //!   (deductee or buyer, nature-of-payment or nature-of-goods ledger, duty ledger).
 //! * [`voucher`]: the deduction or collection on one voucher, worked out by `ledgerly-tds` and
 //!   stored with the voucher.
+//! * [`deposit`]: what a payment's challan deposits: whole rupees, interest and fee.
 //! * [`payment`]: the statutory payment of deducted or collected tax, with the challan.
 //! * [`reports`]: outstandings and the quarterly return data.
 //! * [`statement`]: the quarterly statement as the file the validation utility reads.
@@ -17,6 +18,7 @@
 //! `Voucher::extra` under [`voucher::TDS_WORKING_KEY`], [`voucher::TCS_WORKING_KEY`] and
 //! [`payment::CHALLAN_KEY`].
 
+pub mod deposit;
 pub mod masters;
 pub mod payment;
 pub mod reports;

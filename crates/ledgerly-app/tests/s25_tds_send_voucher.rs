@@ -196,8 +196,8 @@ fn a_tax_refusal_on_an_item_invoice_creates_no_batches() {
         mfg: None,
         expiry: None,
     };
-    // An item line on Contract charges, a ledger with a TDS nature of payment: the tax is not
-    // worked out on item lines, so the save is refused.
+    // An item line on Contract charges, a ledger with a TDS nature of payment, in a journal: the
+    // tax is worked out on items only in a purchase, so the save is refused.
     let mut voucher = contract_journal(&books);
     voucher.mode = VoucherMode::ItemInvoice;
     voucher.inventory_lines = vec![InventoryLine {
