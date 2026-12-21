@@ -26,7 +26,7 @@ use ledgerly_gst::advance_book::{AdvanceTables, advance_tables};
 use ledgerly_gst::gstr1::{
     EcoTables, build_gstr1_hsn_split, build_gstr1_with_documents, ecommerce_tables,
 };
-use ledgerly_gst::gstr3b::build_gstr3b_with_cycle;
+use ledgerly_gst::gstr3b::build_gstr3b_with_facts;
 use ledgerly_gst::itc::BLOCKED_RULE_IDS;
 use ledgerly_model::cash_buyer::customer_gstin_note;
 use ledgerly_model::{BaseVoucherKind, Books, VoucherStatus};
@@ -437,9 +437,9 @@ impl Api {
         if let Outcome::Unsupported(u) = blocked_credit_rules(books, period, pack) {
             return Ok(Outcome::Unsupported(u));
         }
-        let cycle = self.return_cycle()?;
-        Ok(build_gstr3b_with_cycle(
-            books, gstin, period, pack, None, cycle,
+        let facts = self.return_facts(gstin)?;
+        Ok(build_gstr3b_with_facts(
+            books, gstin, period, pack, None, &facts,
         )?)
     }
 }

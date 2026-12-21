@@ -48,7 +48,10 @@ use crate::GstError;
 use crate::gstr3b::{Gstr3bTaxAmounts, add_amounts};
 use crate::itc_conditions::{RULE_37_DAYS, ReturnCycle, next_tax_period, tax_period_containing};
 use crate::pack::RulePack;
-use crate::unpaid_bills::{BillStatus, UnpaidBillsWorking, build_unpaid_bills, no_cycle};
+use crate::return_facts::ReturnFacts;
+use crate::unpaid_bills::{
+    BillStatus, UnpaidBillsWorking, build_unpaid_bills_with_facts, no_cycle,
+};
 use crate::voucher_label::voucher_name;
 
 /// The effect of Rule 37 on one GSTR-3B return.
@@ -67,7 +70,7 @@ pub struct Rule37InPeriod {
 ///
 /// # Errors
 /// [`GstError::NotFound`], [`GstError::Invalid`] and [`GstError::Money`] as
-/// [`build_unpaid_bills`].
+/// [`crate::unpaid_bills::build_unpaid_bills`].
 pub fn rule37_in_period(
     books: &Books,
     gstin: &Gstin,
@@ -75,7 +78,21 @@ pub fn rule37_in_period(
     cycle: Option<ReturnCycle>,
     pack: &RulePack,
 ) -> Result<Rule37InPeriod, GstError> {
-    let Some(cycle) = cycle else {
+    rule37_in_period_with_facts(books, gstin, period, pack, &ReturnFacts::with_cycle(cycle))
+}
+
+/// As [`rule37_in_period`], with what the company records about its returns.
+///
+/// # Errors
+/// As [`rule37_in_period`].
+pub fn rule37_in_period_with_facts(
+    books: &Books,
+    gstin: &Gstin,
+    period: Period,
+    pack: &RulePack,
+    facts: &ReturnFacts,
+) -> Result<Rule37InPeriod, GstError> {
+    let Some(cycle) = facts.cycle else {
         return Ok(both(&no_cycle()));
     };
     if tax_period_containing(period.from(), cycle) != Some(period) {
@@ -84,7 +101,7 @@ pub fn rule37_in_period(
             "the period is not a return period of the filing frequency recorded for the company",
         )));
     }
-    match build_unpaid_bills(books, gstin, period.to(), Some(cycle), pack)? {
+    match build_unpaid_bills_with_facts(books, gstin, period.to(), pack, facts)? {
         Outcome::Value(w) => in_period(&w, period, &|id| voucher_name(books, id)),
         Outcome::Unsupported(u) => Ok(both(&Outcome::Unsupported(u))),
     }

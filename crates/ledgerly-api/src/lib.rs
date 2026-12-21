@@ -82,9 +82,11 @@ mod received_in;
 mod recon;
 mod records_about;
 mod registration_change;
+mod registration_history;
 mod repeats;
 mod report;
 mod return_against;
+mod return_facts;
 mod review;
 mod rule42;
 mod save_feedback;
@@ -201,6 +203,7 @@ pub use ledgerly_gst::itc_conditions::{
 pub use ledgerly_gst::recon2b::{
     DifferenceCause, DifferenceGaps, DocAmounts, ImsAction, MatchLevel, ReconState,
 };
+pub use ledgerly_gst::revoked_cancellation::{CreditLimit, ExtendedCredit};
 pub use ledgerly_gst::rule42_report::{
     Rule42Marks, Rule42Month, Rule42Note, Rule42Year, Rule42YearRow,
 };
@@ -213,7 +216,7 @@ pub use ledgerly_gst_formats::ewb::{
 };
 pub use ledgerly_gst_formats::gstr1::PORT_CODE_MAX_CHARS;
 pub use ledgerly_model::edoc::{EwbCancelReason, EwbExtendReason, IrnCancelReason, IrnSource};
-pub use ledgerly_model::{AiActivity, AiActivityKind, AiFeature};
+pub use ledgerly_model::{AiActivity, AiActivityKind, AiFeature, RegistrationCancellation};
 pub use ledgerly_print::cheque::ChequeLayout;
 pub use ledgerly_reports::budgets::{Budget, BudgetBasis, BudgetLine, BudgetTarget, CentreFigure};
 pub use ledgerly_reports::cheque_register::ChequeRange;
