@@ -1,8 +1,8 @@
 //! The GSTR-9 working (annual return tables 4, 5 and 17) over the open company file, and its
 //! text export. The rows and what is not worked out are in [`ledgerly_gst::gstr9`].
 
-use ledgerly_core::{Date, FinancialYear, Gstin, Outcome, Paise};
-use ledgerly_gst::gstr9::{Gstr9Amounts, Gstr9Working, build_gstr9};
+use ledgerly_core::{Date, FinancialYear, Gstin, Outcome, Paise, Unsupported};
+use ledgerly_gst::gstr9::{Gstr9Amounts, Gstr9Working, Table4Row, build_gstr9};
 
 use crate::error::ApiError;
 use crate::facade::Api;
@@ -28,6 +28,47 @@ impl Api {
         };
         Ok(build_gstr9(books, gstin, year, today, &bundled_pack()?)?)
     }
+}
+
+/// The parts of the working that are missing because of something in this year's books, each with
+/// its reason; empty when nothing but what no company's books can give is missing.
+///
+/// Two parts are worked out for some years and not for others: 4G, held back by a voucher of a
+/// month, and table 17, short of an HSN or unit code. The rest is missing for every company alike:
+/// the amendment rows and the totals that take them in (4K to 4N, 5J to 5N), and the rows of an
+/// e-commerce operator (4G1, 5C1) with the totals over them (4H, 5G), which the books have no
+/// place to record. A total that is missing for 4G too is named by 4G.
+#[must_use]
+pub fn gstr9_to_put_right(w: &Gstr9Working) -> Vec<String> {
+    let say =
+        |code: &str, u: &Unsupported| format!("{code} not worked out: {}: {}", u.what, u.reason);
+    let mut out = Vec::new();
+    for (row, value) in &w.table4 {
+        let of_this_year = match row {
+            Table4Row::G => true,
+            Table4Row::A
+            | Table4Row::B
+            | Table4Row::C
+            | Table4Row::D
+            | Table4Row::E
+            | Table4Row::F
+            | Table4Row::G1
+            | Table4Row::H
+            | Table4Row::I
+            | Table4Row::J
+            | Table4Row::K
+            | Table4Row::L
+            | Table4Row::M
+            | Table4Row::N => false,
+        };
+        if let (true, Outcome::Unsupported(u)) = (of_this_year, value) {
+            out.push(say(row.code(), u));
+        }
+    }
+    if let Outcome::Unsupported(u) = &w.table17 {
+        out.push(say("17", u));
+    }
+    out
 }
 
 /// The GSTR-9 working as `row<TAB>column<TAB>rupees` lines, then table 17 as

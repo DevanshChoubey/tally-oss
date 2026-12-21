@@ -4,6 +4,7 @@
 //! (plan: "Architecture"). Store-free invariant checks live in [`validate`].
 
 mod books;
+pub mod cash_buyer;
 mod company;
 mod credit_terms;
 mod currency;

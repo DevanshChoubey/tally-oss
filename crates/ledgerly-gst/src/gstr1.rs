@@ -57,7 +57,8 @@
 //!   above the pack's threshold) or a B2CS contribution. The invoice value is the taxable value
 //!   plus the rounded tax heads plus the round-off line of the voucher's [`GstBreakup`].
 //! * A sale whose party is Cash or a bank ledger is a cash sale to an unregistered recipient (round
-//!   s110). Its place of supply must be on the voucher, as on every sale.
+//!   s110). Its place of supply must be on the voucher, as on every sale. One whose source names a
+//!   registered buyer is `NeedsCorrection` ([`ledgerly_model::cash_buyer`]).
 //! * Intra-state versus inter-state is the voucher's [`TaxHeads`], not a second opinion.
 //! * Rate-wise rows are the taxable lines of the voucher grouped by rate; the **unrounded** line
 //!   tax of a rate is summed and rounded half away from zero to the paisa once per rate and head.
@@ -151,6 +152,7 @@ use ledgerly_gst_formats::gstr1::{
     CdnrParty, CdnurNote, CdnurType, DocIssue, DocRange, DocType, ExpGroup, ExpInvoice, ExpItem,
     Gstr1, HsnRow, ItemTax, LineItem, NilRow, NilSupplyKind, NoteKind, RecipientId,
 };
+use ledgerly_model::cash_buyer::registered_buyer_note;
 use ledgerly_model::{
     BaseVoucherKind, BillRefKind, Books, EcommerceSection, RegistrationType, TaxLedgerKind,
     Voucher, VoucherStatus,
@@ -1268,6 +1270,11 @@ fn recipient_of(books: &Books, v: &Voucher) -> Step<Recipient> {
         .ledgers
         .get(&party_id)
         .ok_or_else(|| not_found(format!("party ledger {}", party_id.0)))?;
+    // Cash or a bank as the party, and the source names a registered buyer (round s110).
+    let base = books.masters.voucher_types.get(&v.type_id).map(|t| t.base);
+    if let Some(note) = base.and_then(|b| registered_buyer_note(&books.masters, b, v)) {
+        return Ok(Err(needs(note)));
+    }
     let Some(details) = &ledger.party else {
         // Cash or a bank as the party: a cash sale, to a buyer the books do not name.
         if is_money_ledger(&books.masters, ledger) {
