@@ -407,7 +407,7 @@ fn check_members(shape: Shape, members: &[MemberReport]) -> Result<(), Stop> {
 }
 
 /// The rows of a member with the place of each: its kind and the names from the top row down.
-fn place_rows<'a>(shape: Shape, member: &'a MemberReport) -> Result<Vec<Placed<'a>>, Stop> {
+fn place_rows(shape: Shape, member: &MemberReport) -> Result<Vec<Placed<'_>>, Stop> {
     let mut stack: Vec<String> = Vec::new();
     let mut out = Vec::with_capacity(member.report.rows.len());
     let mut seen = BTreeSet::new();

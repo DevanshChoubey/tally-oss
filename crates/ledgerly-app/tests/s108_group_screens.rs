@@ -177,7 +177,7 @@ fn a_group_is_made_with_keys_and_its_balance_sheet_is_opened() {
     let listed = recent::switch_list(Some(data.path()), Vec::new());
     let mut start = StartScreen::new(config.path().to_path_buf(), listed)
         .with_group_folder(Some(data.path().to_path_buf()));
-    assert!(start.group_names().is_empty());
+    assert_eq!(start.group_names(), [] as [String; 0]);
     let ctrl_shift = Modifiers::COMMAND | Modifiers::SHIFT;
     let ScreenAction::Replace(mut form) = frame(&mut start, &ctx, vec![press(Key::N, ctrl_shift)])
     else {

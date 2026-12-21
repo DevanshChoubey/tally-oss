@@ -41,5 +41,8 @@ fn groups_in_the_data_folder_are_listed_a_to_z_and_a_bad_file_is_marked() {
     let readable: Vec<bool> = listed.iter().map(|g| g.readable).collect();
     assert_eq!(readable, [true, false, true]);
     assert!(listed[0].detail.contains("A, B"));
-    assert!(group_list(None).is_empty());
+    assert_eq!(
+        group_list(None),
+        [] as [ledgerly_app::recent::GroupListing; 0]
+    );
 }

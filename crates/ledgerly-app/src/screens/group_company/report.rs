@@ -485,7 +485,8 @@ impl GroupReportScreen {
         );
         for (i, (_, label)) in Self::choices().into_iter().enumerate() {
             let text = RichText::new(label).size(TEXT_BODY).color(t.text);
-            ui.selectable_label(i == cursor, text);
+            // The list is chosen with the keys; the row only shows where the cursor is.
+            let _row = ui.selectable_label(i == cursor, text);
         }
         ui.add_space(8.0);
     }
