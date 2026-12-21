@@ -170,6 +170,10 @@ pub(super) fn draft_of(v: &Voucher, books: &Books, manual_number: bool) -> Outco
         .rare
         .supply_date
         .map_or_else(String::new, format_entry_date);
+    draft.acceptance_text = v
+        .rare
+        .acceptance_date
+        .map_or_else(String::new, format_entry_date);
     draft.received_in = match received_in(v, masters, kind) {
         Ok(r) => r,
         Err(why) => return Outcome::unsupported(WHAT, why),
@@ -672,6 +676,7 @@ pub(super) fn merged(stored: &Voucher, mut computed: Voucher) -> Voucher {
     let mut out = stored.clone();
     out.date = computed.date;
     out.rare.supply_date = computed.rare.supply_date;
+    out.rare.acceptance_date = computed.rare.acceptance_date;
     out.party = computed.party;
     out.place_of_supply = computed.place_of_supply;
     out.reverse_charge = computed.reverse_charge;

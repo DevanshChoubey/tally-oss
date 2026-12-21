@@ -4632,3 +4632,6 @@ name = "हिन्दी"
 "s109.group.form.same_name" = "दो सदस्य कंपनियों का नाम {name} है। पहले उनमें से एक का नाम बदलें।"  # unsourced
 "s109.group.form.starts_before" = "{name} की बही {date} को शुरू होती है। समूह को उसी दिन या उसके बाद से शुरू करें।"  # unsourced
 "s109.group.form.file" = "समूह कंपनी की फ़ाइल {path} काम में नहीं ली जा सकती: {reason}"  # unsourced
+"lit.accepted_on" = "स्वीकृति की तारीख"  # unsourced
+"lit.the_invoice_date" = "बिल की तारीख"  # unsourced
+"invoice.accepted.hint" = "माल या सेवा जिस दिन स्वीकार हुई, यदि वह बिल की तारीख न हो। सूक्ष्म या लघु आपूर्तिकर्ता का भुगतान इसी दिन से गिना जाता है।"  # unsourced
