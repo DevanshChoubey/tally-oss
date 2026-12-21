@@ -26,11 +26,11 @@
 
 use std::fmt;
 
-use ledgerly_core::{DrCr, Outcome, Paise, SignedAmount, format::format_inr};
+use ledgerly_core::{DrCr, LedgerId, Outcome, Paise, SignedAmount, format::format_inr};
 use ledgerly_engine::credit_limit::{
     CreditExcess, CreditPosition, OverdueBill, check_events, positions, takes_credit_terms,
 };
-use ledgerly_model::CreditTerms;
+use ledgerly_model::{CreditTerms, Masters};
 use ledgerly_store::{Actor, Event};
 
 use crate::error::ApiError;
@@ -201,6 +201,19 @@ impl CreditGate {
     }
 }
 
+/// The credit terms of `ledger`: no limit and no check when none are kept.
+pub(crate) fn terms_of(masters: &Masters, ledger: LedgerId) -> CreditTerms {
+    masters
+        .credit_terms
+        .get(&ledger)
+        .copied()
+        .unwrap_or(CreditTerms {
+            ledger,
+            limit: None,
+            check_overdue: false,
+        })
+}
+
 impl Api {
     /// What a change past a credit limit does in this company.
     ///
@@ -324,16 +337,7 @@ impl Api {
             .values()
             .filter(|ledger| takes_credit_terms(books, ledger))
             .map(|ledger| CreditTermsRow {
-                terms: books
-                    .masters
-                    .credit_terms
-                    .get(&ledger.id)
-                    .copied()
-                    .unwrap_or(CreditTerms {
-                        ledger: ledger.id,
-                        limit: None,
-                        check_overdue: false,
-                    }),
+                terms: terms_of(&books.masters, ledger.id),
                 party: ledger.name.clone(),
                 group: ledger
                     .group

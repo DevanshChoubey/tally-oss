@@ -102,6 +102,7 @@ mod search;
 pub mod security;
 pub mod shared;
 mod sheet_import;
+mod sign_in_guesses;
 mod stock_gate;
 mod stock_tracking;
 mod tally_file_import;
@@ -254,6 +255,7 @@ pub use rcm_journal::{
     RcmLedgerQuestion, RcmLedgers, RcmPosition, RcmSide,
 };
 pub use recon::{Gstr2bReconciliation, Gstr2bRow};
+pub use record_changed::PriceListChange;
 pub use registration::registration_question;
 pub use users::{ADMINISTRATOR, UserAccount};
 // Report types the app names when it builds and reads reports (card W7). The app depends on this

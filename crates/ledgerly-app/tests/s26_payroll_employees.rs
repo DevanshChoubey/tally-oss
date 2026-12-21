@@ -486,3 +486,32 @@ fn an_employee_nothing_uses_is_deleted() {
         "Sunita Kale is still stored"
     );
 }
+
+/// Round s110, `derived`: an employee is stored whole. While the form holds Arjun Rao, another
+/// program puts him in Office. The form, saved as it opened with Factory in it, would put him back;
+/// it is refused, and Office stays.
+#[test]
+fn an_employee_another_user_altered_meanwhile_is_not_put_back() {
+    let name = "s26_emp_altered_meanwhile.ledgerly";
+    let (mut s, mut app, _) = on_employees(file(name, true));
+    assert_eq!(s.cursor_label(&app).as_deref(), Some("Arjun Rao"));
+    assert_eq!(masters(&s).employees[&ARJUN].group, Some(FACTORY));
+    settle(&mut s, &mut app, &[key(Key::Enter, Modifiers::COMMAND)]);
+    assert!(s.masters().employee().is_some());
+
+    let path = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(name);
+    let mut other = Api::open(&path).unwrap();
+    let mut hers = other.payroll_masters().unwrap().employees[&ARJUN].clone();
+    hers.group = Some(OFFICE);
+    assert_eq!(other.put_employee(&hers).unwrap(), Outcome::Value(()));
+
+    settle(&mut s, &mut app, &[key(Key::A, Modifiers::COMMAND)]);
+    let said = s.notice().unwrap();
+    assert!(
+        said.contains("Arjun Rao was changed after it was opened here"),
+        "{said}"
+    );
+    other.catch_up().unwrap();
+    let stored = other.payroll_masters().unwrap();
+    assert_eq!(stored.employees[&ARJUN], hers);
+}

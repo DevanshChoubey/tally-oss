@@ -35,6 +35,7 @@ use ledgerly_core::Outcome;
 use crate::screen::KeyHint;
 use crate::screens::wire::{Done, Latest, unsupported_text};
 use crate::shell::submit;
+use crate::shell::submit::save_opened;
 use crate::theme::{TEXT_BODY, TEXT_H2, TEXT_META};
 use crate::ui::badge::{BadgeKind, badge};
 use crate::ui::button::{ButtonKind, button};
@@ -376,6 +377,8 @@ struct ReaderView<'a> {
 /// the vault; an empty key on save keeps the saved one.
 #[derive(Default)]
 struct ProviderForm {
+    /// The stored provider the form was filled from.
+    opened: ledgerly_api::CloudSettings,
     /// The request format, one of [`ledgerly_api::CLOUD_FORMATS`].
     format: String,
     /// The endpoint (Messages) or base URL (chat) as typed.
@@ -499,6 +502,7 @@ impl AiSettingsScreen {
             .as_ref()
             .map_or_else(ledgerly_api::CloudSettings::default, |s| s.cloud.clone());
         self.form = Some(ProviderForm {
+            opened: cloud.clone(),
             format: cloud
                 .format
                 .unwrap_or_else(|| ledgerly_api::CLOUD_FORMATS[0].to_owned()),
@@ -528,9 +532,10 @@ impl AiSettingsScreen {
             words_model: given(&form.models[1]),
         };
         let key = std::mem::take(&mut form.key);
+        let opened = form.opened.clone();
         form.error = None;
         self.latest.start(worker, move |api: &mut Api| {
-            Reply::ProviderSaved(save_provider(api, &cloud, &key).map_err(|e| e.to_string()))
+            Reply::ProviderSaved(save_provider(api, &opened, &cloud, &key))
         });
     }
 
@@ -1635,19 +1640,28 @@ fn form_buttons(ui: &mut Ui, tr: &Tr) -> FormAsk {
 }
 
 /// Stores the provider, then saves the key when one was typed (an empty key keeps the saved
-/// one). A refused provider stops before the key is touched.
+/// one). A refused provider stops before the key is touched. So does one that is not `opened`, the
+/// provider the form showed, any more; it may be `cloud` already, when only the key was refused.
 fn save_provider(
     api: &mut Api,
+    opened: &ledgerly_api::CloudSettings,
     cloud: &ledgerly_api::CloudSettings,
     key: &str,
-) -> Result<Outcome<()>, ledgerly_api::ApiError> {
-    if let Outcome::Unsupported(u) = api.set_cloud_settings(cloud)? {
+) -> Result<Outcome<()>, String> {
+    let now = |api: &Api| {
+        let now = api.ai_settings()?.cloud;
+        Ok(if now == *cloud { opened.clone() } else { now })
+    };
+    let stored = save_opened(api, "ai.settings.cloud.title", opened, now, |api| {
+        api.set_cloud_settings(cloud)
+    })?;
+    if let Outcome::Unsupported(u) = stored {
         return Ok(Outcome::Unsupported(u));
     }
     if key.trim().is_empty() {
         return Ok(Outcome::Value(()));
     }
-    api.save_cloud_key(key)
+    api.save_cloud_key(key).map_err(|e| e.to_string())
 }
 
 /// The cloud panel (index.html:1912): the Provider card and the Removed before sending card, side

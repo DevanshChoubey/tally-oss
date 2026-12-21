@@ -23,6 +23,8 @@ const DIALOG_TOP: f32 = 72.0;
 pub(super) struct RuleDialog {
     /// Whether the stored settings have arrived; the fields are empty until then.
     pub(super) loaded: bool,
+    /// The stored settings as they arrived.
+    pub(super) opened: DuplicateRule,
     /// "Days apart, at most", as typed.
     pub(super) days: String,
     /// "Narration must match": Yes or No.
@@ -35,6 +37,7 @@ impl RuleDialog {
     /// Fills the fields from the stored `rule`.
     pub(super) fn load(&mut self, rule: DuplicateRule) {
         self.loaded = true;
+        self.opened = rule;
         self.days = rule.window_days.to_string();
         self.narration = rule.match_narration;
         self.error = None;

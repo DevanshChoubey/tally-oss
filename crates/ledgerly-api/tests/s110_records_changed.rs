@@ -16,10 +16,13 @@ mod s23_fixture;
 
 use std::fmt::Debug;
 
-use ledgerly_api::{Api, ApiError, Books, BooksChange, Command};
-use ledgerly_core::Outcome;
-use ledgerly_model::{Ledger, MasterSnapshot};
-use s23_fixture::{KA_BUYER, company_file, ok};
+use ledgerly_api::{
+    Api, ApiError, Books, BooksChange, Command, CreditPolicy, InvoiceSettings, PriceListChange,
+};
+use ledgerly_core::{Decimal, Outcome, Paise, Rate};
+use ledgerly_model::{CreditTerms, Ledger, MasterSnapshot, PriceSlab};
+use s23_fixture::{ITEM, KA_BUYER, MH_BUYER, company_file, ok};
+use time::macros::date;
 
 fn books(api: &Api) -> Books {
     api.books().unwrap().value().unwrap()
@@ -122,4 +125,128 @@ fn the_companys_details_are_not_put_back_either() {
     refused_as_changed(ravi.alter_company_from(&opened, &his), &opened.name);
     let now = books(&ravi).company;
     assert_eq!(now, hers);
+}
+
+fn terms(ledger: ledgerly_core::LedgerId, rupees: Option<i64>, check_overdue: bool) -> CreditTerms {
+    CreditTerms {
+        ledger,
+        limit: rupees.map(|r| Paise::new(r * 100)),
+        check_overdue,
+    }
+}
+
+fn terms_now(api: &Api, ledger: ledgerly_core::LedgerId) -> Option<CreditTerms> {
+    books(api).masters.credit_terms.get(&ledger).copied()
+}
+
+#[test]
+fn credit_terms_set_by_another_user_are_not_put_back() {
+    // Both screens show the buyer with no limit and no check. Meera sets Rs 50,000. Ravi switches
+    // the check on: his row, saved whole, would have no limit again.
+    let (_dir, mut meera) = company_file();
+    let mut ravi = Api::open(meera.company_file()).unwrap();
+    let shown = terms(KA_BUYER, None, false);
+    let hers = terms(KA_BUYER, Some(50_000), false);
+    ok(meera.set_credit_terms_from(&[shown], vec![hers]));
+
+    let name = buyer(&ravi).name;
+    let his = terms(KA_BUYER, None, true);
+    refused_as_changed(ravi.set_credit_terms_from(&[shown], vec![his]), &name);
+    assert_eq!(terms_now(&ravi, KA_BUYER), Some(hers));
+
+    // Another party's terms are his to set, and so are this party's once he has seen the limit.
+    let other = terms(MH_BUYER, None, false);
+    ok(ravi.set_credit_terms_from(&[other], vec![terms(MH_BUYER, Some(10_000), false)]));
+    let both = terms(KA_BUYER, Some(50_000), true);
+    ok(ravi.set_credit_terms_from(&[hers], vec![both]));
+    assert_eq!(terms_now(&ravi, KA_BUYER), Some(both));
+}
+
+fn slab(rate: i64) -> PriceSlab {
+    PriceSlab {
+        from: None,
+        less_than: None,
+        rate: Rate(Decimal::from(rate)),
+        discount_percent: None,
+    }
+}
+
+fn list(opened: Vec<PriceSlab>, slabs: Vec<PriceSlab>) -> [PriceListChange; 1] {
+    [PriceListChange {
+        item: ITEM,
+        opened,
+        slabs,
+    }]
+}
+
+#[test]
+fn a_price_list_set_by_another_user_is_not_put_back() {
+    // Neither screen has a Retail list from 1 April 2026. Meera keeps a rate of 120. Ravi, whose
+    // screen still shows none, keeps 110: hers would be gone.
+    let from = date!(2026 - 04 - 01);
+    let (_dir, mut meera) = company_file();
+    let mut ravi = Api::open(meera.company_file()).unwrap();
+    ok(meera.set_price_list_from("Retail", from, &list(Vec::new(), vec![slab(120)])));
+
+    let item = books(&ravi)
+        .masters
+        .stock_items
+        .get(&ITEM)
+        .unwrap()
+        .name
+        .clone();
+    refused_as_changed(
+        ravi.set_price_list_from("Retail", from, &list(Vec::new(), vec![slab(110)])),
+        &item,
+    );
+    let rates = |api: &Api| -> Vec<Vec<PriceSlab>> {
+        let books = books(api);
+        let item = books.masters.stock_items.get(&ITEM).unwrap();
+        item.prices.iter().map(|p| p.slabs.clone()).collect()
+    };
+    assert_eq!(rates(&ravi), vec![vec![slab(120)]]);
+
+    // Another level is another list; and hers, once seen, may be changed.
+    ok(ravi.set_price_list_from("Dealer", from, &list(Vec::new(), vec![slab(100)])));
+    ok(ravi.set_price_list_from("Retail", from, &list(vec![slab(120)], vec![slab(110)])));
+    let mut now = rates(&ravi);
+    now.sort_by_key(|slabs| slabs[0].rate);
+    assert_eq!(now, vec![vec![slab(100)], vec![slab(110)]]);
+}
+
+#[test]
+fn a_setting_saved_whole_does_not_undo_another_users() {
+    // The invoice settings are kept together. Meera types the terms, Ravi the signatory, each on
+    // the empty settings both opened: Ravi's would have no terms.
+    let (_dir, mut meera) = company_file();
+    let mut ravi = Api::open(meera.company_file()).unwrap();
+    let opened = ravi.invoice_settings().unwrap();
+    let hers = InvoiceSettings {
+        terms: "Payment in 30 days".to_owned(),
+        ..opened.clone()
+    };
+    ok(meera.set_invoice_settings(&hers));
+
+    let his = InvoiceSettings {
+        signatory: "Ravi Kumar".to_owned(),
+        ..opened.clone()
+    };
+    let save = |api: &mut Api, opened: &InvoiceSettings, new: &InvoiceSettings| {
+        api.save_if_unchanged("Invoice printing", opened, Api::invoice_settings, |api| {
+            api.set_invoice_settings(new)
+        })
+    };
+    refused_as_changed(save(&mut ravi, &opened, &his), "Invoice printing");
+    assert_eq!(ravi.invoice_settings().unwrap(), hers);
+
+    // Another setting does not stand in the way of this one.
+    meera.catch_up().unwrap();
+    meera.set_credit_policy(CreditPolicy::Refuse).unwrap();
+    let both = InvoiceSettings {
+        signatory: "Ravi Kumar".to_owned(),
+        ..hers.clone()
+    };
+    ok(save(&mut ravi, &hers, &both));
+    assert_eq!(ravi.invoice_settings().unwrap(), both);
+    assert_eq!(ravi.credit_policy().unwrap(), CreditPolicy::Refuse);
 }

@@ -312,6 +312,37 @@ pub(crate) fn changed_or(tr: &crate::i18n::Tr, error: &ledgerly_api::ApiError) -
     }
 }
 
+/// Saves with `save` what a screen showed as `opened` and `now` reads from the books, only while
+/// they still hold that ([`Api::save_if_unchanged`]); otherwise the reason, which calls it by the
+/// text under `name`.
+///
+/// # Errors
+/// The words to show.
+pub(crate) fn save_opened<T: PartialEq, R>(
+    api: &mut Api,
+    name: &str,
+    opened: &T,
+    now: impl FnOnce(&Api) -> Result<T, ledgerly_api::ApiError>,
+    save: impl FnOnce(&mut Api) -> Result<R, ledgerly_api::ApiError>,
+) -> Result<R, String> {
+    save_opened_as(api, &crate::i18n::t(name), opened, now, save)
+}
+
+/// [`save_opened`] of what is itself called `name`.
+///
+/// # Errors
+/// The words to show.
+pub(crate) fn save_opened_as<T: PartialEq, R>(
+    api: &mut Api,
+    name: &str,
+    opened: &T,
+    now: impl FnOnce(&Api) -> Result<T, ledgerly_api::ApiError>,
+    save: impl FnOnce(&mut Api) -> Result<R, ledgerly_api::ApiError>,
+) -> Result<R, String> {
+    api.save_if_unchanged(name, opened, now, save)
+        .map_err(|e| changed_or(&crate::i18n::current(), &e))
+}
+
 /// Why `voucher` cannot be saved from a screen yet: the company has several GSTINs, the voucher
 /// carries GST and it does not say which one it belongs to (round s110). `None` when nothing is
 /// missing; a voucher type that cannot be read is left to the engine's own checks.
