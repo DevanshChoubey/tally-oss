@@ -81,6 +81,23 @@ fn frame(
     (action, drawn)
 }
 
+/// Frames until `screen` draws a text that is `wanted` (its lists are read on a file job), and the
+/// texts of that frame.
+fn until_drawn(screen: &mut dyn Screen, ctx: &Context, wanted: &str) -> Vec<String> {
+    let start = Instant::now();
+    loop {
+        let (_stay, drawn) = frame(screen, ctx, Vec::new());
+        if drawn.iter().any(|text| text == wanted) {
+            return drawn;
+        }
+        assert!(
+            start.elapsed() < Duration::from_secs(30),
+            "{wanted} is not listed: {drawn:?}"
+        );
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
 fn new_ctx() -> Context {
     let ctx = Context::default();
     theme::apply(&ctx, ThemeKind::Light);
@@ -152,7 +169,7 @@ fn f3_on_a_group_report_lists_companies_and_groups_and_enter_opens_a_group() {
         panic!("F3 opens the switch over the report");
     };
     assert_eq!(switch.title(&Tr::default()), "Switch company");
-    let (_stay, drawn) = frame(switch.as_mut(), &ctx, Vec::new());
+    let drawn = until_drawn(switch.as_mut(), &ctx, "Test Group");
     for wanted in ["Second Test Traders", "Test Group"] {
         assert!(
             drawn.iter().any(|text| text == wanted),
@@ -209,8 +226,9 @@ fn the_switch_from_a_company_lists_groups_but_does_not_alter_or_delete_them() {
     let mut switch = StartScreen::new(config.path().to_path_buf(), listed)
         .for_switch(Some(files[0].as_path()))
         .with_group_folder(Some(data.path().to_path_buf()));
-    assert_eq!(switch.group_names(), ["Test Group"]);
     let ctx = new_ctx();
+    let _drawn = until_drawn(&mut switch, &ctx, "Test Group");
+    assert_eq!(switch.group_names(), ["Test Group"]);
     for _ in 0..5 {
         let _moved = frame(
             &mut switch,
@@ -269,7 +287,15 @@ fn f3_from_an_open_company_lists_the_groups_of_the_data_folder() {
     shell.app_ctx_mut().company_file = Some(files[1].clone());
     let _first = shell_frame(&ctx, &mut shell, Vec::new());
     let _asked = shell_frame(&ctx, &mut shell, vec![press(Key::F3, Modifiers::NONE)]);
-    let drawn = shell_frame(&ctx, &mut shell, Vec::new());
+    let start = Instant::now();
+    let mut drawn = shell_frame(&ctx, &mut shell, Vec::new());
+    // The groups are read on a file job; the assertion below says so if they never come.
+    while !drawn.iter().any(|text| text == "Test Group")
+        && start.elapsed() < Duration::from_secs(30)
+    {
+        std::thread::sleep(Duration::from_millis(5));
+        drawn = shell_frame(&ctx, &mut shell, Vec::new());
+    }
     assert_eq!(
         shell
             .tabs()

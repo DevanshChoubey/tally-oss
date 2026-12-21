@@ -2,6 +2,8 @@
 //! empty (mock `SCREENS.start`, state `start.recent`). With no list the app starts on company
 //! setup instead.
 
+mod listing;
+
 use crate::i18n::Tr;
 use std::path::PathBuf;
 use std::sync::mpsc::{Receiver, TryRecvError};
@@ -9,13 +11,21 @@ use std::sync::mpsc::{Receiver, TryRecvError};
 use egui::{Key, Modifiers, Rect, RichText, Sense, vec2};
 
 use crate::recent::{self, GroupListing, RecentCompany};
+use crate::screens::group_company::GroupFormScreen;
 use crate::shell::navigate::{self, IMPORT_KEY};
-use crate::shell::{GatewayScreen, KeyHint, spawn_file_job};
+use crate::shell::{GatewayScreen, KeyHint, spawn_file_job, spawn_worded_job};
 use crate::theme::{RADIUS_S, TEXT_BODY, TEXT_H1, TEXT_META};
 use crate::ui::button::{ButtonKind, button};
 use crate::ui::icon::{self, Icon};
 use crate::ui::{bold_font, card::card, para, tokens};
 use crate::{AppCtx, Screen, ScreenAction};
+use listing::{Listing, Wanted};
+
+/// Said while the company files are read for a list or a form.
+const READING: &str = "Reading the company files...";
+
+/// The answer of the job that makes the group form: the form, or why the group cannot be read.
+type FormAnswer = Result<GroupFormScreen, ledgerly_api::GroupError>;
 
 /// What a press on the Start screen asks for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -76,6 +86,10 @@ pub struct StartScreen {
     groups: Vec<GroupListing>,
     /// The data folder the groups are listed from and written to.
     group_folder: Option<PathBuf>,
+    /// The list being read on a file job.
+    listing: Listing,
+    /// The group form being made on a file job.
+    form: Option<Receiver<Result<FormAnswer, String>>>,
     /// The group file that is being deleted on a file job.
     deleting: Option<Receiver<Result<Deleted, String>>>,
     /// Asked whether to delete the selected group company.
@@ -111,17 +125,38 @@ impl StartScreen {
             open_now: None,
             groups: Vec::new(),
             group_folder: None,
+            listing: Listing::Done,
+            form: None,
             deleting: None,
             asking: false,
         }
     }
 
-    /// The same screen listing the group companies in `folder` under the companies.
+    /// The same screen listing the group companies in `folder` under the companies. They are read
+    /// on a file job once the screen is drawn ([`StartScreen::busy`] until then).
     #[must_use]
     pub fn with_group_folder(mut self, folder: Option<PathBuf>) -> Self {
-        self.groups = recent::group_list(folder.as_deref());
+        if folder.is_some() && !self.listing.pending() {
+            self.listing = Listing::Due(Wanted::Groups);
+        }
         self.group_folder = folder;
         self
+    }
+
+    /// The company switch over a group's report: every company of the data folder `folder` and of
+    /// the list in `dir`, then the group companies, read on a file job. `open_now` is marked.
+    #[must_use]
+    pub fn switch_reading(
+        dir: PathBuf,
+        folder: Option<PathBuf>,
+        open_now: Option<PathBuf>,
+    ) -> Self {
+        let mut screen = Self::new(dir, Vec::new());
+        screen.switching = true;
+        screen.listing = Listing::Due(Wanted::Switch(open_now));
+        screen.folder.clone_from(&folder);
+        screen.group_folder = folder;
+        screen
     }
 
     /// The names of the group companies listed, top first.
@@ -148,25 +183,7 @@ impl StartScreen {
     #[must_use]
     pub fn for_switch(mut self, open_now: Option<&std::path::Path>) -> Self {
         self.switching = true;
-        if let Some(open) = open_now {
-            // The same file can be named two ways (a link, `..`), so the paths are compared as
-            // the file system resolves them.
-            let same =
-                |p: &std::path::Path| std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf());
-            let open = same(open);
-            for (i, entry) in self.entries.iter_mut().enumerate() {
-                if same(&entry.path) == open {
-                    entry.detail = format!("{} · {}", entry.detail, crate::i18n::lit("open now"));
-                    // UX review F-27: the open company's last-opened column says so, with a check,
-                    // instead of a date or "Not opened yet".
-                    entry.last_opened = crate::i18n::lit("Open now");
-                    self.open_now = Some(i);
-                }
-            }
-            if let Some(other) = self.entries.iter().position(|e| same(&e.path) != open) {
-                self.selected = other;
-            }
-        }
+        (self.open_now, self.selected) = listing::mark_open(&mut self.entries, open_now);
         self
     }
 
@@ -267,39 +284,88 @@ impl StartScreen {
         ScreenAction::Stay
     }
 
-    /// The form for a new group company, or for the selected one.
-    fn group_form(&mut self, alter: bool) -> ScreenAction {
-        let companies = crate::screens::group_company::companies_for_group(
-            &self.dir,
-            self.group_folder.as_deref(),
-        );
-        let (dir, folder) = (self.dir.clone(), self.group_folder.clone());
-        if !alter {
-            return ScreenAction::Replace(Box::new(
-                crate::screens::group_company::GroupFormScreen::create(dir, folder, &companies),
-            ));
-        }
-        let Some(listing) = self.selected_group().filter(|g| g.readable) else {
-            self.notice = Some(crate::i18n::lit(
-                "This file could not be read as a group company.",
-            ));
-            return ScreenAction::Stay;
+    /// Starts making the form for a new group company, or for the selected one, on a file job: it
+    /// lists the companies of the data folder and reads the group's file.
+    fn group_form(&mut self, alter: bool) {
+        let file = if alter {
+            let Some(listing) = self.selected_group().filter(|g| g.readable) else {
+                self.notice = Some(crate::i18n::lit(
+                    "This file could not be read as a group company.",
+                ));
+                return;
+            };
+            Some(listing.path.clone())
+        } else {
+            None
         };
-        match ledgerly_api::GroupCompany::load(&listing.path) {
-            Ok(group) => ScreenAction::Replace(Box::new(
-                crate::screens::group_company::GroupFormScreen::alter(
-                    dir,
-                    folder,
-                    listing.path.clone(),
-                    &group,
-                    &companies,
-                ),
+        let (dir, folder) = (self.dir.clone(), self.group_folder.clone());
+        match spawn_worded_job(move || Ok(GroupFormScreen::open(dir, folder, file))) {
+            Ok(rx) => {
+                self.form = Some(rx);
+                self.notice = Some(crate::i18n::lit(READING));
+            }
+            Err(why) => self.notice = Some(why),
+        }
+    }
+
+    /// The form, once its job has made it.
+    fn form_ready(&mut self) -> Option<ScreenAction> {
+        let answer = match self.form.as_ref()?.try_recv() {
+            Ok(answer) => answer,
+            Err(TryRecvError::Empty) => return None,
+            Err(TryRecvError::Disconnected) => Err(crate::i18n::lit(
+                "The company files could not be listed; try again.",
             )),
-            Err(error) => {
+        };
+        self.form = None;
+        self.notice = None;
+        match answer {
+            Ok(Ok(form)) => return Some(ScreenAction::Replace(Box::new(form))),
+            Ok(Err(error)) => {
                 self.notice = Some(crate::screens::group_company::error_text(&error));
-                ScreenAction::Stay
+            }
+            Err(why) => self.notice = Some(why),
+        }
+        None
+    }
+
+    /// Takes the list its job has read. The row the keyboard is on is kept when only the groups,
+    /// which stand under the companies, are new.
+    fn take_list(&mut self) {
+        let Some(answer) = self.listing.poll(&self.dir, self.group_folder.as_deref()) else {
+            return;
+        };
+        match answer {
+            Ok(listed) => {
+                if let Some(companies) = listed.companies {
+                    self.entries = companies.entries;
+                    self.open_now = companies.open_now;
+                    self.selected = companies.selected;
+                }
+                self.groups = listed.groups;
+            }
+            Err(why) => self.notice = Some(why),
+        }
+    }
+
+    /// Takes what the group jobs have answered. While one is still at work the next frame is asked
+    /// for: the answer comes from another thread, so nothing else would wake the window.
+    fn take_answers(&mut self, ctx: &egui::Context) -> Option<ScreenAction> {
+        let action = self.deleted().or_else(|| self.form_ready());
+        if action.is_none() {
+            self.take_list();
+            if self.busy() {
+                crate::ui::skeleton::poll_repaint(ctx);
             }
         }
+        action
+    }
+
+    /// Whether the companies or the group companies are still being read, or a form is being made
+    /// or a group deleted: an answer is to come.
+    #[must_use]
+    pub fn busy(&self) -> bool {
+        self.listing.pending() || self.form.is_some() || self.deleting.is_some()
     }
 
     /// Deletes the selected group file on a file job. Only the group file goes; its members are
@@ -702,7 +768,11 @@ impl StartScreen {
                         ui.add_space(6.0);
                     }
                     if self.entries.is_empty() && self.groups.is_empty() {
-                        let none = crate::i18n::lit("There is no other company yet.");
+                        let none = if self.listing.pending() {
+                            crate::i18n::lit(READING)
+                        } else {
+                            crate::i18n::lit("There is no other company yet.")
+                        };
                         para(ui, &none, TEXT_BODY, t.text);
                     } else {
                         draw_heads(ui);
@@ -743,12 +813,14 @@ impl StartScreen {
 }
 
 /// The picker listed again, after a group company was made, altered or deleted, or when its
-/// reports are left: the companies of the list in `dir` and the group companies in `folder`.
+/// reports are left: the companies of the list in `dir` and the group companies in `folder`, read
+/// on a file job.
 #[must_use]
 pub fn start_again(dir: &std::path::Path, folder: Option<&std::path::Path>) -> StartScreen {
-    let entries = recent::load(dir).unwrap_or_default();
-    StartScreen::new(dir.to_path_buf(), entries)
-        .with_group_folder(folder.map(std::path::Path::to_path_buf))
+    let mut screen = StartScreen::new(dir.to_path_buf(), Vec::new());
+    screen.listing = Listing::Due(Wanted::Picker);
+    screen.group_folder = folder.map(std::path::Path::to_path_buf);
+    screen
 }
 
 /// The column heads of the company list.
@@ -852,7 +924,7 @@ impl Screen for StartScreen {
 
     fn ui(&mut self, ui: &mut egui::Ui, ctx: &mut AppCtx) -> ScreenAction {
         self.collect(ctx);
-        if let Some(action) = self.deleted() {
+        if let Some(action) = self.take_answers(ui.ctx()) {
             return action;
         }
         if std::mem::take(&mut self.opened) {
@@ -873,17 +945,26 @@ impl Screen for StartScreen {
         }
         let keyed = self.take_keys(ui);
         let drawn = self.draw(ui);
-        match keyed.or(drawn) {
+        let want = keyed.or(drawn);
+        if want.is_some() && self.form.take().is_some() {
+            // Something else is asked for, so the form being made is not wanted.
+            self.notice = None;
+        }
+        match want {
             None => ScreenAction::Stay,
             Some(Want::Open) => self.open_row(),
-            Some(Want::CreateGroup) => self.group_form(false),
-            Some(Want::AlterGroup) => self.group_form(true),
+            Some(asked @ (Want::CreateGroup | Want::AlterGroup)) => {
+                self.group_form(asked == Want::AlterGroup);
+                crate::ui::skeleton::poll_repaint(ui.ctx());
+                ScreenAction::Stay
+            }
             Some(Want::AskDelete) => {
                 self.asking = self.group_selected();
                 ScreenAction::Stay
             }
             Some(Want::ConfirmDelete) => {
                 self.delete_group();
+                crate::ui::skeleton::poll_repaint(ui.ctx());
                 ScreenAction::Stay
             }
             Some(Want::KeepGroup) => {

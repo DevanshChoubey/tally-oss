@@ -18,6 +18,7 @@ use egui::{Context, Event, Key, Modifiers, RawInput, Shape};
 use ledgerly_api::{Api, GroupCompany};
 use ledgerly_app::i18n::{Catalog, Tr, set_current};
 use ledgerly_app::screens::group_company::{GroupReportScreen, Shown};
+use ledgerly_app::screens::start::StartScreen;
 use ledgerly_app::theme::{self, ThemeKind};
 use ledgerly_app::{AppCtx, Screen};
 use ledgerly_core::Clock;
@@ -60,7 +61,7 @@ fn texts(shapes: &[ClippedShape]) -> Vec<String> {
 }
 
 /// One frame of `screen` with `events`, and the texts it drew.
-fn frame(screen: &mut GroupReportScreen, ctx: &Context, events: Vec<Event>) -> Vec<String> {
+fn frame(screen: &mut dyn Screen, ctx: &Context, events: Vec<Event>) -> Vec<String> {
     let mut app = AppCtx::default();
     let input = RawInput {
         events,
@@ -197,4 +198,28 @@ fn the_tables_own_words_are_in_hindi_and_follow_the_language() {
         assert!(!has(&in_hindi, english), "{english}: {in_hindi:?}");
         assert!(has(&in_english, english), "{english}: {in_english:?}");
     }
+}
+
+#[test]
+fn the_groups_read_off_the_window_thread_are_listed_in_hindi() {
+    // derived: the line under a group is "Group company", which hi.toml has as "समूह कंपनी"
+    // (s108.lit.group_company), then the members' names; it is made on a file job.
+    let data = tempfile::tempdir().unwrap();
+    let (_file, _second) = saved_group(data.path());
+    set_current(&hindi());
+    let ctx = new_ctx();
+    let mut picker = StartScreen::new(data.path().to_path_buf(), Vec::new())
+        .with_group_folder(Some(data.path().to_path_buf()));
+    let start = Instant::now();
+    let mut drawn = Vec::new();
+    while picker.busy() || drawn.is_empty() {
+        drawn = frame(&mut picker, &ctx, Vec::new());
+        assert!(start.elapsed() < Duration::from_secs(30), "nothing listed");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    set_current(&Tr::default());
+    assert!(
+        drawn.iter().any(|text| text.starts_with("समूह कंपनी · ")),
+        "{drawn:?}"
+    );
 }

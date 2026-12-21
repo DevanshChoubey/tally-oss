@@ -48,6 +48,23 @@ where
         .map_err(|e| format!("Could not start the file work: {e}"))
 }
 
+/// [`spawn_file_job`] for a job whose answer holds words: the language of the frame being drawn is
+/// the job's too. Without it a job's words are English, since the language is kept per thread.
+///
+/// # Errors
+/// The errors of [`spawn_file_job`].
+pub(crate) fn spawn_worded_job<F, T>(job: F) -> Result<Receiver<Result<T, String>>, String>
+where
+    F: FnOnce() -> Result<T, String> + Send + 'static,
+    T: Send + 'static,
+{
+    let tr = crate::i18n::current();
+    spawn_file_job(move || {
+        crate::i18n::set_current(&tr);
+        job()
+    })
+}
+
 /// Held for writing by the capture tool while a company file is shown opening; every file job
 /// reads it before it answers.
 static FILE_JOBS: RwLock<()> = RwLock::new(());

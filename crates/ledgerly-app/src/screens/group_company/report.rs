@@ -345,14 +345,13 @@ impl GroupReportScreen {
     }
 
     /// The company switch (F3) on top of this screen: the companies and the group companies of the
-    /// data folder, with `open_now` marked when a company is open.
+    /// data folder, with `open_now` marked when a company is open. They are read on a file job.
     fn switch_screen(&self, open_now: Option<&Path>) -> crate::screens::start::StartScreen {
-        let listed = crate::recent::load(&self.dir).unwrap_or_default();
-        let entries = crate::recent::switch_list(self.folder.as_deref(), listed);
-        crate::screens::start::StartScreen::new(self.dir.clone(), entries)
-            .for_switch(open_now)
-            .with_group_folder(self.folder.clone())
-            .with_folder(self.folder.clone())
+        crate::screens::start::StartScreen::switch_reading(
+            self.dir.clone(),
+            self.folder.clone(),
+            open_now.map(Path::to_path_buf),
+        )
     }
 
     /// Adds up the report again for the report and layout chosen.
