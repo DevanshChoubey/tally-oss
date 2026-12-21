@@ -22,6 +22,7 @@ mod edoc;
 mod forex;
 mod gstr1_filing;
 mod paid_from;
+mod party_docs;
 mod payroll;
 mod rcm;
 mod rule42;
@@ -256,6 +257,13 @@ enum Cmd {
     /// Print the cheque a saved payment pays, as a PDF the size of the cheque, on the bank
     /// account's stored layout or on `--layout`.
     PrintCheque(cheques::PrintChequeArgs),
+    /// Statements of account, payment reminders and balance confirmations for customers and
+    /// suppliers, as PDFs in a folder. Nothing is sent.
+    PartyDocs {
+        /// What to make.
+        #[command(subcommand)]
+        what: party_docs::PartyDocsCmd,
+    },
     /// Stock: the bills pending list of delivery and receipt notes not yet fully billed, and the
     /// stock held per godown and batch on a date (the book side of a physical count), and the
     /// sales and purchase orders outstanding.
@@ -604,6 +612,10 @@ fn run(cmd: &Cmd) -> anyhow::Result<ExitCode> {
         Cmd::PrintCheque(args) => {
             let _span = tracing::info_span!("command", name = "print-cheque").entered();
             cheques::run_print(args)
+        }
+        Cmd::PartyDocs { what } => {
+            let _span = tracing::info_span!("command", name = "party-docs").entered();
+            party_docs::run(what)
         }
         Cmd::Stock { what } => {
             let _span = tracing::info_span!("command", name = "stock").entered();

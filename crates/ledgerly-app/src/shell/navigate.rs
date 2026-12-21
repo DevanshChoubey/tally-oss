@@ -486,6 +486,8 @@ pub const PRICE_LIST_KEY: &str = "price-list";
 pub const BOM_KEY: &str = "bom";
 /// The palette key of the Budgets screen (round s26), reached from the palette.
 pub const BUDGETS_KEY: &str = "budgets";
+/// The palette key of the statements, reminders and balance confirmations (round s110).
+pub const PARTY_DOCS_KEY: &str = "party-docs";
 
 /// The icon a palette row for `target` shows. Screens take the icon the mock's `PAL_SCREENS`
 /// gives them (`design/mock-v2/index.html:1109`); the kinds take the icons of `palResults`
@@ -531,7 +533,7 @@ fn report_icon(key: &str) -> Icon {
         HOME_KEY => Icon::Home,
         "day-book" => Icon::Book,
         GST_KEY | EINVOICE_KEY => Icon::Gst,
-        TDS_KEY => Icon::File,
+        TDS_KEY | PARTY_DOCS_KEY => Icon::File,
         BANK_RECON_KEY | CHEQUES_KEY | CURRENCIES_KEY => Icon::Bank,
         MASTERS_KEY
         | SECURITY_KEY
@@ -590,6 +592,7 @@ pub fn screen_entries(books: Option<&Books>) -> Vec<PaletteEntry> {
         screen(PRICE_LIST_KEY, "Price list"),
         screen(BOM_KEY, "Bill of materials"),
         screen(BUDGETS_KEY, "Budgets"),
+        screen(PARTY_DOCS_KEY, "Statements and letters"),
         screen(REVIEW_KEY, "Review queue"),
         screen(GST_KEY, "GST returns"),
         screen(IMPORT_KEY, "Import from another app"),
@@ -1133,6 +1136,7 @@ pub fn screen_for_key(key: &str, ctx: &AppCtx) -> Option<Result<Box<dyn Screen>,
         }),
         SALES_PENDING_KEY | PURCHASE_PENDING_KEY | SALES_ORDERS_KEY | PURCHASE_ORDERS_KEY
         | PRICE_LIST_KEY | BOM_KEY => stock_screen(key, ctx),
+        PARTY_DOCS_KEY => party_docs(ctx),
         TDS_KEY => company_open(ctx, "TDS and TCS")
             .map(|()| Box::new(crate::screens::tds::TdsScreen::new(today())) as Box<dyn Screen>),
         PAYROLL_KEY => company_open(ctx, "Payroll").map(|()| {
@@ -1196,6 +1200,17 @@ pub fn screen_for_key(key: &str, ctx: &AppCtx) -> Option<Result<Box<dyn Screen>,
         }
     };
     Some(built)
+}
+
+/// The letters to customers and suppliers for the default period and as on today, none marked.
+fn party_docs(ctx: &AppCtx) -> Result<Box<dyn Screen>, NavError> {
+    let period = default_period(books_of(ctx)?)?;
+    Ok(Box::new(crate::screens::party_docs::PartyDocsScreen::new(
+        ledgerly_api::PartyDocKind::Statement,
+        period,
+        today(),
+        [],
+    )))
 }
 
 /// Backups and updates as `key` opens it: plain, taking a backup (the palette's Back up now) or
