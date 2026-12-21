@@ -30,7 +30,7 @@
 
 use std::collections::BTreeMap;
 
-use ledgerly_core::{Date, UserId};
+use ledgerly_core::{Date, Outcome, UserId, VoucherId};
 use ledgerly_model::{Books, MasterSnapshot};
 use ledgerly_reports::ReportKind;
 use ledgerly_store::{Actor, AuditRecord, Event};
@@ -361,9 +361,13 @@ impl Api {
         self.session.user().cloned()
     }
 
-    /// The users of the company, by number.
+    /// The users of the company, by number; none while a company with security control waits for
+    /// a sign-in.
     #[must_use]
     pub fn users(&self) -> Vec<UserAccount> {
+        if self.guard_signed_in().is_err() {
+            return Vec::new();
+        }
         self.session.config.users.values().cloned().collect()
     }
 
@@ -862,6 +866,41 @@ impl Api {
         self.guard_facility(Facility::Report(facility), action)
     }
 
+    /// Refuses unless the signed-in user's level allows `action` on the report `facility`. The
+    /// calls that work a report out ask this themselves (to show it). A caller that writes one out
+    /// from its figures asks it with [`Action::Print`], and one that shows a call shared with
+    /// voucher entry as a report asks it with [`Action::Display`].
+    ///
+    /// # Errors
+    /// [`ApiError::SignInRequired`] or [`ApiError::AccessDenied`].
+    pub fn allow_report(&self, facility: ReportFacility, action: Action) -> Result<(), ApiError> {
+        self.guard_report(facility, action)
+    }
+
+    /// Refuses showing what `facility` holds unless the signed-in user's level has some access to
+    /// it. A level that may only create or alter there still has to see what it works on.
+    pub(crate) fn guard_see(&self, facility: Facility) -> Result<(), ApiError> {
+        let actions = [Action::Create, Action::Alter, Action::Delete, Action::Print];
+        match self.guard_facility(facility, Action::Display) {
+            Err(ApiError::AccessDenied(_)) if actions.iter().any(|a| self.may(facility, *a)) => {
+                Ok(())
+            }
+            answer => answer,
+        }
+    }
+
+    /// Refuses printing voucher `id` unless the signed-in user's level may print its type. The help
+    /// gives a voucher type the accesses Create, Alter, Print and Full Access
+    /// ([`crate::security`]). An id the books do not hold is left to the caller.
+    pub(crate) fn guard_voucher_print(&self, id: VoucherId) -> Result<(), ApiError> {
+        let Outcome::Value(books) = self.cached_books()? else {
+            return Ok(());
+        };
+        books.vouchers.get(&id).map_or(Ok(()), |v| {
+            self.guard_facility(Facility::VoucherType(v.type_id), Action::Print)
+        })
+    }
+
     /// Whether the signed-in user's level permits `action` on `facility`: the answer the guard
     /// gives a change, asked before trying it, so a screen can leave out what the level
     /// disallows. A company without security control permits everything; signed out, nothing.
@@ -892,10 +931,14 @@ impl Api {
         if allowed {
             Ok(())
         } else {
+            let books = match self.cached_books() {
+                Ok(Outcome::Value(books)) => Some(books),
+                Ok(Outcome::Unsupported(_)) | Err(_) => None,
+            };
             let what = format!(
                 "{} {}",
                 action_words(action),
-                facility_words(facility, None)
+                facility_words(facility, books)
             );
             Err(denied(user, &what))
         }

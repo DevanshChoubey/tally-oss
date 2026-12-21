@@ -1753,7 +1753,7 @@ const ACCESSES: [Access; 7] = [
 ];
 
 /// The reports a level can name one by one.
-const REPORTS: [ReportFacility; 13] = [
+const REPORTS: [ReportFacility; 15] = [
     ReportFacility::BalanceSheet,
     ReportFacility::ProfitAndLoss,
     ReportFacility::TrialBalance,
@@ -1765,6 +1765,8 @@ const REPORTS: [ReportFacility; 13] = [
     ReportFacility::StockSummary,
     ReportFacility::EditLog,
     ReportFacility::GstReports,
+    ReportFacility::TdsReports,
+    ReportFacility::Payroll,
     ReportFacility::CostCentres,
     ReportFacility::Analysis,
 ];
