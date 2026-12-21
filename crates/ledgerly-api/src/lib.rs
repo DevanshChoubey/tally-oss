@@ -17,6 +17,8 @@ mod backup;
 mod balance;
 mod bank;
 mod bank_ai;
+mod bank_details;
+mod bank_overlap;
 mod bank_rules;
 mod bank_voucher;
 mod books_changed;
@@ -134,6 +136,8 @@ pub use backup::{
 pub use balance::BalanceChange;
 pub use bank::{BalanceRefusal, balance_refusal};
 pub use bank_ai::{AiBankMatch, BankAiAnswer};
+pub use bank_details::{BankDetail, IncompleteBank, incomplete_banks};
+pub use bank_overlap::{BookedLine, VoucherTitle};
 pub use bank_voucher::{BankLineVoucher, BankVouchersMade};
 pub use books_changed::BooksChange;
 pub use command::{Command, CommandResult, CreatedId, CurrencyCommand};

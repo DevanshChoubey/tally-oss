@@ -16,8 +16,9 @@
 //! - `VoucherCancelled` keeps the stored voucher (number, date, party, narration) with status
 //!   [`VoucherStatus::Cancelled`] and removes its amounts: ledger lines, inventory lines and
 //!   stored GST and amounts in a foreign currency are cleared ("number kept, amounts removed", [`Event::VoucherCancelled`]).
-//! - `MatchConfirmed` sets the bank date of every bank line of each matched voucher (spec 6.5:
-//!   only user-confirmed matches set the bank date; [`BankMatch::bank_date`]). `MatchRemoved`
+//! - `MatchConfirmed` sets the bank date of each matched voucher's lines on the match's bank ledger
+//!   (every line with bank details, for a match that names no ledger; spec 6.5: only
+//!   user-confirmed matches set the bank date; [`BankMatch::bank_date`]). `MatchRemoved`
 //!   clears the bank date of those lines again.
 //! - Settings, period locks, statement imports and assistant records do not change [`Books`].
 //! - A voucher with status other than `Cancelled` gives one [`Posting`] per ledger line, carrying
@@ -40,9 +41,12 @@ use std::collections::BTreeMap;
 use std::collections::btree_map::Entry;
 use std::fmt::Debug;
 
-use ledgerly_core::{Date, EventSeq, Period, VoucherId};
+use ledgerly_core::{Date, EventSeq, LedgerId, Period, VoucherId};
 use ledgerly_model::shared_rows::{Rows, SharedMap};
-use ledgerly_model::{BankMatch, Books, MasterSnapshot, Masters, Posting, Voucher, VoucherStatus};
+use ledgerly_model::{
+    BankAllocation, BankMatch, Books, InstrumentKind, LedgerLine, MasterSnapshot, Masters, Posting,
+    Voucher, VoucherStatus,
+};
 
 use std::sync::{Arc, Mutex, mpsc};
 
@@ -363,13 +367,10 @@ impl Replay {
                 .get_mut(id)
                 .ok_or_else(|| format!("bank match names voucher {id:?} which does not exist"))?;
             let mut bank_lines = 0_usize;
-            for allocation in voucher
-                .ledger_lines
-                .iter_mut()
-                .filter_map(|line| line.rare.bank_mut())
-            {
-                allocation.bank_date = Some(matched.bank_date);
-                bank_lines = bank_lines.saturating_add(1);
+            for line in &mut voucher.ledger_lines {
+                if set_bank_date(line, matched.ledger, matched.bank_date) {
+                    bank_lines = bank_lines.saturating_add(1);
+                }
             }
             if bank_lines == 0 {
                 return Err(format!(
@@ -380,7 +381,7 @@ impl Replay {
         Ok(())
     }
 
-    /// Clears the bank date of every bank line of each voucher the removed match named: its
+    /// Clears the bank date of the bank lines the removed match named: its
     /// statement lines are unreconciled again (the mirror of `confirm_match`).
     fn remove_match(&mut self, matched: &BankMatch) -> Result<(), String> {
         for id in &matched.vouchers {
@@ -390,6 +391,7 @@ impl Replay {
             for allocation in voucher
                 .ledger_lines
                 .iter_mut()
+                .filter(|line| matched.ledger.is_none_or(|bank| line.ledger == bank))
                 .filter_map(|line| line.rare.bank_mut())
             {
                 allocation.bank_date = None;
@@ -424,6 +426,31 @@ impl Replay {
             stock_moves,
         })
     }
+}
+
+/// Sets the bank date of `line` when a match of `bank` covers it; says whether it did. A match that
+/// names its bank dates every line on that ledger, giving a line without bank details (an imported
+/// voucher's) an allocation that holds only the date. A match recorded before round s110 names no
+/// bank and dates every line that has bank details.
+fn set_bank_date(line: &mut LedgerLine, bank: Option<LedgerId>, on: Date) -> bool {
+    if bank.is_some_and(|bank| line.ledger != bank) {
+        return false;
+    }
+    if let Some(allocation) = line.rare.bank_mut() {
+        allocation.bank_date = Some(on);
+        return true;
+    }
+    if bank.is_none() {
+        return false;
+    }
+    line.rare.bank = Some(BankAllocation {
+        instrument: InstrumentKind::Other,
+        instrument_number: None,
+        instrument_date: None,
+        bank_date: Some(on),
+        favouring: None,
+    });
+    true
 }
 
 /// The postings of `vouchers`, sorted by `(date, voucher)`, the lines of one voucher in line order.

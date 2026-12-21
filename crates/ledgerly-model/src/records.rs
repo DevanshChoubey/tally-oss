@@ -1,4 +1,4 @@
-use ledgerly_core::{BankStatementId, Date, EventSeq, VoucherId};
+use ledgerly_core::{BankStatementId, Date, EventSeq, LedgerId, VoucherId};
 use serde::{Deserialize, Serialize};
 
 /// A user-confirmed bank match, stored as an audit event.
@@ -14,6 +14,11 @@ pub struct BankMatch {
     pub kind: MatchKind,
     /// Bank date set on the vouchers' bank lines.
     pub bank_date: Date,
+    /// The bank ledger of the statement (round s110): only the vouchers' lines on it are matched,
+    /// with or without bank details of their own. `None` in a match recorded before, which dates
+    /// every line that has bank details.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ledger: Option<LedgerId>,
 }
 
 /// How a bank match was found.
