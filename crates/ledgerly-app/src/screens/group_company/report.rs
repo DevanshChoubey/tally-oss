@@ -184,14 +184,13 @@ fn params_for(
     kind: Kind,
     chosen: Option<Period>,
 ) -> Result<ReportParams, String> {
-    let period = match chosen {
-        Some(period) => period,
-        None => {
-            let year = FinancialYear::containing(group.from)
-                .and_then(FinancialYear::end)
-                .map_err(|e| e.to_string())?;
-            Period::new(group.from, year).map_err(|e| e.to_string())?
-        }
+    let period = if let Some(period) = chosen {
+        period
+    } else {
+        let year = FinancialYear::containing(group.from)
+            .and_then(FinancialYear::end)
+            .map_err(|e| e.to_string())?;
+        Period::new(group.from, year).map_err(|e| e.to_string())?
     };
     Ok(ReportParams {
         kind: kind.engine(),

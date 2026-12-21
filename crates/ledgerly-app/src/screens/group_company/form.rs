@@ -232,12 +232,9 @@ impl GroupFormScreen {
             return;
         }
         self.error = None;
-        let from = match parse_period_date(&self.start) {
-            Ok(date) => date,
-            Err(_) => {
-                self.error = Some(Fail::Text(lit("Type the date as DD-MM-YYYY.")));
-                return;
-            }
+        let Ok(from) = parse_period_date(&self.start) else {
+            self.error = Some(Fail::Text(lit("Type the date as DD-MM-YYYY.")));
+            return;
         };
         let name = self.name.trim().to_owned();
         if bad_file_name(&name) {
@@ -471,10 +468,10 @@ fn write_group(
     if creating && target.exists() {
         return Saved::Failed(Fail::Exists);
     }
-    if let Some(parent) = target.parent() {
-        if let Err(error) = std::fs::create_dir_all(parent) {
-            return Saved::Failed(Fail::Io(error.to_string()));
-        }
+    if let Some(parent) = target.parent()
+        && let Err(error) = std::fs::create_dir_all(parent)
+    {
+        return Saved::Failed(Fail::Io(error.to_string()));
     }
     match group.save(target) {
         Ok(()) => Saved::Done,
