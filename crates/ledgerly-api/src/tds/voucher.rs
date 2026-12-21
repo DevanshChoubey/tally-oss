@@ -43,7 +43,7 @@ mod several;
 pub use advance::{ADVANCE_TDS_KEY, AdvanceTds, stored_advance_tds};
 use advance::{advance_amount, shape_of};
 pub(crate) use cover::advance_in_use_guard;
-use cover::{credit_book, shift_credit};
+use cover::{credit_book, move_credit, shift_credit};
 pub(crate) use several::readable_workings;
 pub use several::stored_tds_workings;
 use several::{
@@ -210,7 +210,7 @@ fn strip_duty_lines(
             .map_err(ledgerly_tds::TdsError::from)?,
     };
     let moved = match party_side {
-        DrCr::Cr => shift_credit(p, delta)?,
+        DrCr::Cr => move_credit(p, delta)?,
         DrCr::Dr => shift_party(p, delta)?,
     };
     Ok(if moved {
@@ -305,6 +305,27 @@ impl TdsShape {
     }
 }
 
+/// Whether a party debited with `debit` was credited with a bill before the TDS on the voucher
+/// came off it: the tax exceeds the debit (a small bill that crossed the year's limit, whose tax
+/// on the earlier bills is more than the bill; see [`cover::move_credit`]).
+fn owes_the_tax(
+    v: &Voucher,
+    roles: &BTreeMap<LedgerId, TdsLedgerRole>,
+    debit: Paise,
+) -> Result<bool, ApiError> {
+    let mut tax = Paise::ZERO;
+    for line in &v.ledger_lines {
+        if line.amount.side == DrCr::Cr
+            && matches!(roles.get(&line.ledger), Some(TdsLedgerRole::Duty { .. }))
+        {
+            tax = tax
+                .checked_add(line.amount.amount)
+                .map_err(ledgerly_tds::TdsError::from)?;
+        }
+    }
+    Ok(tax > debit)
+}
+
 fn tds_shape(
     v: &Voucher,
     roles: &BTreeMap<LedgerId, TdsLedgerRole>,
@@ -342,7 +363,7 @@ fn tds_shape(
     let Some(line) = v.ledger_lines.get(party_index) else {
         return unsupported("TDS without one deductee", "The party line is missing.");
     };
-    if line.amount.side != DrCr::Cr {
+    if line.amount.side != DrCr::Cr && !owes_the_tax(v, roles, line.amount.amount)? {
         return unsupported(
             "TDS where the party is debited",
             "TDS on advances and at payment is not built; deduct on the bill that credits the \
@@ -772,15 +793,31 @@ impl Api {
                 .iter()
                 .try_fold(Paise::ZERO, |t, l| t.checked_add(l.amount.amount))
                 .map_err(ledgerly_tds::TdsError::from)?;
+            let items = !voucher.inventory_lines.is_empty();
             let party_index = voucher.ledger_lines.iter().position(|l| l.ledger == raised);
             let Some(party) = party_index.and_then(|i| voucher.ledger_lines.get_mut(i)) else {
                 return unsupported("TDS without one deductee", "The party line is missing.");
             };
             let lowered = total.checked_neg().map_err(ledgerly_tds::TdsError::from)?;
-            if !shift_credit(party, lowered)? {
+            // On an advance the tax comes off the cash or bank line, which is never debited by it.
+            let taken = if shape.bank.is_some() || items {
+                shift_credit(party, lowered)?
+            } else {
+                move_credit(party, lowered)?
+            };
+            if !taken {
                 return unsupported(
-                    "TDS larger than the party's credit, or a party line with several bills",
-                    "Split the bill allocation by hand.",
+                    "TDS that cannot be taken off the line it lowers",
+                    format!(
+                        "The tax is {} and cannot be taken off the line as it stands. When the \
+                         tax is more than a bill (a bill that crosses the year's limit also \
+                         carries the tax on the earlier ones), enter the bill as a voucher with \
+                         ledger lines and give the party's line one New Ref for the whole \
+                         amount: the voucher then debits the party with the rest. When the line \
+                         has several bill references, leave one New Ref of at least the tax \
+                         among them. An advance smaller than its tax cannot be paid net of it.",
+                        total.to_rupees()
+                    ),
                 );
             }
         }

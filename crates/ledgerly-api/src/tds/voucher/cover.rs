@@ -34,8 +34,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use ledgerly_core::{
-    Date, DrCr, FinancialYear, LedgerId, Outcome, Paise, RoundingRule, Unsupported, VoucherId,
-    money_ops::percent_of,
+    Date, DrCr, FinancialYear, LedgerId, Outcome, Paise, RoundingRule, SignedAmount, Unsupported,
+    VoucherId, money_ops::percent_of,
 };
 use ledgerly_model::{BaseVoucherKind, BillRefKind, Books, LedgerLine, Voucher};
 use ledgerly_tds::{
@@ -752,6 +752,48 @@ pub(super) fn shift_credit(line: &mut LedgerLine, delta: Paise) -> Result<bool, 
     }
     bill.amount.amount = new_bill;
     line.amount.amount = new_line;
+    Ok(true)
+}
+
+/// As [`shift_credit`] on a bill's party line, and past nil where the tax is more than the bill:
+/// the party is then debited with the rest, or a line so debited is credited again when the tax
+/// is taken back out.
+///
+/// The Acts put the tax "on the entire amount of such income or sum, where the ... aggregate of
+/// amounts exceeds the threshold limit" at the credit that crosses it (2025 s.393(1)(a) and (c),
+/// Gazette print read 2026-12-21 on ICAI's site), so a small bill can carry more tax than its
+/// own amount. The deductor pays it for the party, who owes what the bill did not cover.
+/// `false`, with the line as it was, when a line that would change sides has bill references
+/// other than one `New` for the whole line.
+pub(super) fn move_credit(line: &mut LedgerLine, delta: Paise) -> Result<bool, ApiError> {
+    let was = match line.amount.side {
+        DrCr::Cr => line.amount.amount,
+        DrCr::Dr => sub(Paise::ZERO, line.amount.amount)?,
+    };
+    let now = add(was, delta)?;
+    if line.amount.side == DrCr::Cr && !now.is_negative() {
+        return shift_credit(line, delta);
+    }
+    let amount = if now.is_negative() {
+        SignedAmount::dr(sub(Paise::ZERO, now)?)
+    } else {
+        SignedAmount::cr(now)
+    };
+    match line.bills.len() {
+        0 => {}
+        1 => {
+            let before = line.amount;
+            let Some(bill) = line.bills.first_mut() else {
+                return Ok(false);
+            };
+            if bill.kind != BillRefKind::New || bill.amount != before {
+                return Ok(false);
+            }
+            bill.amount = amount;
+        }
+        _ => return Ok(false),
+    }
+    line.amount = amount;
     Ok(true)
 }
 
