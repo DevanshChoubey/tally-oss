@@ -24,7 +24,7 @@ use ledgerly_tally_xml::masters::ImportMasterKind;
 
 use super::{
     CheckError, SectionReport, amount_row, amount_text, compared, dmy, line_status_text, placement,
-    section_status_text,
+    section_differences, section_status_text,
 };
 use crate::file_import::read_masters;
 use crate::reconcile::{LineStatus, compare_rows};
@@ -74,19 +74,21 @@ impl FileCheck {
     pub fn differences(&self) -> usize {
         self.sections()
             .iter()
-            .map(|(_, s)| {
-                s.lines
-                    .iter()
-                    .filter(|l| l.status != LineStatus::Match)
-                    .count()
-                    .saturating_add(usize::from(s.status != super::SectionStatus::Compared))
-            })
+            .map(|(_, s)| section_differences(s))
             .fold(0usize, usize::saturating_add)
     }
 
-    /// `true` when every section was compared and every line matches.
+    /// `true` when every section was compared and every line matches. Ledgers the check leaves
+    /// out ([`FileCheck::not_compared`]) do not count; [`FileCheck::is_complete`] says whether
+    /// there are any.
     pub fn is_green(&self) -> bool {
         self.differences() == 0
+    }
+
+    /// `true` when no ledger of the file was left out. Stock is never compared
+    /// ([`FILE_NOT_COMPARED`]) and does not count.
+    pub fn is_complete(&self) -> bool {
+        self.not_compared.is_empty()
     }
 }
 
@@ -175,9 +177,17 @@ impl fmt::Display for FileCheck {
         writeln!(
             f,
             "Check against the other program's masters file, closing balances as on {} (the \
-             date given; the file does not state it): {} difference(s)",
+             date given; the file does not state it): {} difference(s){}",
             dmy(self.as_of),
-            self.differences()
+            self.differences(),
+            if self.is_complete() {
+                String::new()
+            } else {
+                format!(
+                    " in what was compared; not complete, {} ledger(s) not compared",
+                    self.not_compared.len()
+                )
+            }
         )?;
         for (name, section) in self.sections() {
             if let Some(text) = section_status_text(&section.status) {

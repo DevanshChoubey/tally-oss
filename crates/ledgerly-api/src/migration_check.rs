@@ -18,8 +18,8 @@ use ledgerly_tally_bridge::TallyTransport;
 use ledgerly_tally_bridge::import::import_range_through;
 use ledgerly_tally_bridge::migration_check::{
     FileCheck, MigrationCheck, NOT_COMPARED, PeriodCheck, amount_text, check_masters_file,
-    check_period, check_periods, fetch_figures, line_status_text, qty_text, section_status_text,
-    stock_status_text,
+    check_period, check_periods, fetch_figures, line_status_text, qty_text,
+    section_incomplete_text, section_status_text, stock_status_text,
 };
 use ledgerly_tally_bridge::transport::HttpTransport;
 
@@ -133,22 +133,15 @@ fn band(rows: &mut Vec<Vec<String>>, styles: &mut Vec<RowStyle>, text: String) {
 }
 
 fn period_rows(p: &PeriodCheck, rows: &mut Vec<Vec<String>>, styles: &mut Vec<RowStyle>) {
-    band(
-        rows,
-        styles,
-        format!(
-            "{} to {}: {} difference(s)",
-            dmy(p.period.from()),
-            dmy(p.period.to()),
-            p.differences()
-        ),
-    );
+    band(rows, styles, p.heading());
     for (name, section) in p.sections() {
         if section.lines.is_empty() && section_status_text(&section.status).is_none() {
             continue;
         }
         band(rows, styles, name.to_owned());
-        if let Some(text) = section_status_text(&section.status) {
+        if let Some(text) =
+            section_status_text(&section.status).or_else(|| section_incomplete_text(section))
+        {
             rows.push(vec![text, String::new(), String::new(), String::new()]);
             styles.push(RowStyle::Plain);
         }
