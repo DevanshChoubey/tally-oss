@@ -741,6 +741,10 @@ mod merge {
         if base.rare.ecommerce.is_some() {
             v.rare.ecommerce = base.rare.ecommerce;
         }
+        // Not in the pull (round s110): the day a supplier's bill was accepted is kept.
+        if base.rare.acceptance_date.is_some() {
+            v.rare.acceptance_date = base.rare.acceptance_date;
+        }
         // Not in the pull (round s26): kept while the lines are unchanged
         // (`check_forex_kept`).
         if fresh.rare.forex.is_empty() {

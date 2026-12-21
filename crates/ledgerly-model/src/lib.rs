@@ -14,6 +14,7 @@ mod inventory;
 mod ledger;
 pub mod line_rare;
 mod masters;
+mod msme;
 mod opening_bills;
 mod records;
 mod voucher;
@@ -57,6 +58,7 @@ pub use ledger::{
 };
 pub use line_rare::{ItcMarkReason, LineRare, LineRareFields};
 pub use masters::{MasterSnapshot, Masters};
+pub use msme::{EnterpriseClass, MsmeFact, MsmeHistory};
 pub use opening_bills::{OpeningBill, OpeningBills};
 pub use records::{AiActivity, AiActivityKind, AiFeature, BankMatch, MatchKind, ProposalRecord};
 pub use thin_vec::ThinVec;

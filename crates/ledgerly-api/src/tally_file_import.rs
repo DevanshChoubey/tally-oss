@@ -770,6 +770,10 @@ fn voucher_steps(
             if voucher.rare.ecommerce.is_none() && existing.rare.ecommerce.is_some() {
                 voucher.rare.ecommerce = existing.rare.ecommerce;
             }
+            // Nor is the day a supplier's bill was accepted (round s110): the one saved is kept.
+            if voucher.rare.acceptance_date.is_none() && existing.rare.acceptance_date.is_some() {
+                voucher.rare.acceptance_date = existing.rare.acceptance_date;
+            }
             (Staged::AlterVoucher(voucher), Applied::Altered)
         }
         None => (Staged::PostVoucher(voucher), Applied::Created),
