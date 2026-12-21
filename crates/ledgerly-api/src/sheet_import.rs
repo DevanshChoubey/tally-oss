@@ -118,9 +118,23 @@ use ledgerly_store::{Actor, Event};
 use ledgerly_tally_bridge::file_import::{look_alike_note, no_bank_details_note};
 use serde::{Deserialize, Serialize};
 
+use crate::import_watch::stopped;
 use crate::repeats::{Repeats, repeat_reason};
 use crate::security::{Action, Facility};
 use crate::{Api, ApiError, Command};
+
+/// What importing the same sheet again does with what a stopped import saved.
+const AGAIN: &str = "Import the same file again for the rest: a master that is in the books is not \
+                     made twice, and a voucher that is in the books is refused by its number or \
+                     left out and named";
+
+/// The row at `at` when the books cannot be read any more: it is not imported.
+fn unreadable(at: u32, u: &ledgerly_core::Unsupported) -> SheetException {
+    SheetException {
+        row: at,
+        reason: format!("{}: {}", u.what, u.reason),
+    }
+}
 
 /// The settings key prefix of a saved template.
 const TEMPLATE_PREFIX: &str = "sheetmap.";
@@ -2187,7 +2201,7 @@ impl Api {
     ///
     /// # Errors
     /// As [`Api::preview_sheet_import`]; a store error stops the import with what was posted
-    /// before it kept.
+    /// before it kept, counted in [`ApiError::ImportStopped`].
     pub fn import_sheet(
         &mut self,
         template: &MappingTemplate,
@@ -2241,23 +2255,43 @@ impl Api {
             repeats: plan.repeats,
             notes: plan.notes,
         };
-        let total = [
-            plan.groups.len(),
-            plan.stock_items.len(),
-            plan.ledgers.len(),
-            plan.vouchers.len(),
-        ];
-        self.import_begins(total.iter().sum());
-        for (at, g) in plan.groups {
+        let mut commands: Vec<(u32, Command)> = Vec::new();
+        for (at, i) in plan.stock_items {
+            commands.push((at, Command::CreateStockItem(i)));
+        }
+        for (at, l) in plan.ledgers {
+            commands.push((at, Command::CreateLedger(l)));
+        }
+        for (at, v) in plan.vouchers {
+            commands.push((at, Command::PostVoucher(v)));
+        }
+        let total = plan.groups.len().saturating_add(commands.len());
+        self.import_begins(total);
+        if let Err(why) = self.run_rows(plan.groups, commands, &mut summary) {
+            // Only what stopped it is an error; the rows before it are saved (round s110).
+            return Err(stopped(why, summary.created, total, AGAIN));
+        }
+        summary.exceptions.sort_by_key(|e| e.row);
+        Ok(Outcome::Value(summary))
+    }
+
+    /// Creates `groups` and then runs `commands`, one by one.
+    fn run_rows(
+        &mut self,
+        groups: Vec<(u32, PlannedGroup)>,
+        commands: Vec<(u32, Command)>,
+        summary: &mut SheetImportSummary,
+    ) -> Result<(), ApiError> {
+        for (at, g) in groups {
             self.import_steps();
-            let parent = {
-                let books = match self.books()? {
-                    Outcome::Value(b) => b,
-                    Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
-                };
-                group_by_name(&books, &g.under).map(|p| p.id)
+            let books = match self.books()? {
+                Outcome::Value(b) => b,
+                Outcome::Unsupported(u) => {
+                    summary.exceptions.push(unreadable(at, &u));
+                    continue;
+                }
             };
-            let Some(parent) = parent else {
+            let Some(parent) = group_by_name(&books, &g.under).map(|p| p.id) else {
                 summary.exceptions.push(SheetException {
                     row: at,
                     reason: format!("the group '{}' it goes under was not created", g.under),
@@ -2275,41 +2309,31 @@ impl Api {
                 ineligible_itc: None,
                 tally: None,
             };
-            self.run_one(at, Command::CreateGroup(group), &mut summary)?;
-        }
-        let mut commands: Vec<(u32, Command)> = Vec::new();
-        for (at, i) in plan.stock_items {
-            commands.push((at, Command::CreateStockItem(i)));
-        }
-        for (at, l) in plan.ledgers {
-            commands.push((at, Command::CreateLedger(l)));
-        }
-        for (at, v) in plan.vouchers {
-            commands.push((at, Command::PostVoucher(v)));
+            self.run_one(at, Command::CreateGroup(group), summary)?;
         }
         for (at, mut cmd) in commands {
             self.import_steps();
             if let Command::PostVoucher(v) = &mut cmd {
-                {
-                    let books = match self.books()? {
-                        Outcome::Value(b) => b,
-                        Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
-                    };
-                    let last = books.vouchers.keys().next_back().map_or(0, |k| k.0);
-                    let Some(next) = last.checked_add(1) else {
-                        summary.exceptions.push(SheetException {
-                            row: at,
-                            reason: "the books hold no free voucher number".to_owned(),
-                        });
+                let books = match self.books()? {
+                    Outcome::Value(b) => b,
+                    Outcome::Unsupported(u) => {
+                        summary.exceptions.push(unreadable(at, &u));
                         continue;
-                    };
-                    v.id = VoucherId(next);
-                }
+                    }
+                };
+                let last = books.vouchers.keys().next_back().map_or(0, |k| k.0);
+                let Some(next) = last.checked_add(1) else {
+                    summary.exceptions.push(SheetException {
+                        row: at,
+                        reason: "the books hold no free voucher number".to_owned(),
+                    });
+                    continue;
+                };
+                v.id = VoucherId(next);
             }
-            self.run_one(at, cmd, &mut summary)?;
+            self.run_one(at, cmd, summary)?;
         }
-        summary.exceptions.sort_by_key(|e| e.row);
-        Ok(Outcome::Value(summary))
+        Ok(())
     }
 
     /// Runs one planned command: counted when it goes in, listed against its row when refused.

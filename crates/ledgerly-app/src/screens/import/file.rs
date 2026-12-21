@@ -172,7 +172,13 @@ impl FileImport {
                     "cannot import {}: {reason}",
                     crate::ui::shown_path::shown_path(&path)
                 )),
-                Err(e) => FileImportState::Failed(e.to_string()),
+                Err(e) => {
+                    if matches!(e, ApiError::ImportStopped { .. }) {
+                        // What was saved before it stopped is in the books.
+                        crate::shell::submit::note_changed();
+                    }
+                    FileImportState::Failed(e.to_string())
+                }
             };
             kept.finish(state.clone());
             state

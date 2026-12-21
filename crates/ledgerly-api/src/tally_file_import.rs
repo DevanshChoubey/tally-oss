@@ -52,7 +52,9 @@ use ledgerly_tally_bridge::file_import::{
 };
 
 use crate::facade::Api;
+use crate::import_watch::stopped;
 use crate::repeats::{Repeats, repeat_reason};
+use crate::security::{Action, Facility};
 use crate::{ApiError, Command, command};
 
 /// What to import from the file.
@@ -213,6 +215,13 @@ impl FileImportSummary {
         }
     }
 
+    /// How many changes the import has saved.
+    fn saved(&self) -> usize {
+        self.created
+            .saturating_add(self.altered)
+            .saturating_add(self.combined)
+    }
+
     fn exception(&mut self, object: String, reason: String) {
         self.errors = self.errors.saturating_add(1);
         self.exceptions.push(ImportException { object, reason });
@@ -262,8 +271,9 @@ impl Api {
     /// # Errors
     /// - [`ApiError::FileImport`] when the file cannot be read or is not a readable XML document;
     ///   nothing is imported.
-    /// - [`ApiError::Store`] when a commit fails or the books cannot be reloaded. The objects
-    ///   committed before it stay imported.
+    /// - [`ApiError::AccessDenied`] when the user's level lets them write nothing it brings in.
+    /// - [`ApiError::Store`] when a commit fails or the books cannot be reloaded, before anything
+    ///   was imported; after that [`ApiError::ImportStopped`], which counts what stays imported.
     pub fn import_tally_xml_file(
         &mut self,
         what: XmlImport,
@@ -277,7 +287,9 @@ impl Api {
         if let Outcome::Unsupported(refusal) = self.books()? {
             return Ok(Outcome::Unsupported(refusal));
         }
+        self.may_import(what)?;
         let mut summary = FileImportSummary::new(what, path);
+        let mut total = 0;
         let saved = self.actor().clone();
         let job = import_actor(&saved, self.clock_date());
         self.set_actor(job);
@@ -290,6 +302,7 @@ impl Api {
                             .into_iter()
                             .map(|w| ImportNote::new(format!("offset {}", w.offset), w.message)),
                     );
+                    total = c.items.len();
                     self.import_masters(&c.items, behaviour, &mut summary)
                 })
             }
@@ -301,12 +314,44 @@ impl Api {
                             .into_iter()
                             .map(|w| ImportNote::new(format!("offset {}", w.offset), w.message)),
                     );
+                    total = c.items.len();
                     self.import_vouchers(&c.items, behaviour, true, &mut summary)
                 })
             }
         };
         self.set_actor(saved);
-        result.map(|()| Outcome::Value(summary))
+        match result {
+            Ok(()) => Ok(Outcome::Value(summary)),
+            Err(why) => Err(stopped(why, summary.saved(), total, again(what))),
+        }
+    }
+
+    /// Refuses an import by a user whose level lets them write nothing of what it brings in, before
+    /// any of it goes in. One who may write some of it gets the rest listed, object by object.
+    fn may_import(&self, what: XmlImport) -> Result<(), ApiError> {
+        let can = |f: Facility| self.may(f, Action::Create) || self.may(f, Action::Alter);
+        let any = match what {
+            XmlImport::Masters(_) => {
+                can(Facility::AccountsMasters) || can(Facility::InventoryMasters)
+            }
+            XmlImport::Transactions(_) => {
+                can(Facility::Vouchers)
+                    || self.cached_books()?.value().is_some_and(|b| {
+                        let mut types = b.masters.voucher_types.keys();
+                        types.any(|t| can(Facility::VoucherType(*t)))
+                    })
+            }
+        };
+        if any {
+            return Ok(());
+        }
+        self.guard_facility(
+            match what {
+                XmlImport::Masters(_) => Facility::AccountsMasters,
+                XmlImport::Transactions(_) => Facility::Vouchers,
+            },
+            Action::Create,
+        )
     }
 
     /// Posts `repeats`, vouchers an import left out as look-alikes, because the user says each is a
@@ -330,7 +375,13 @@ impl Api {
         let result =
             self.import_vouchers(&vouchers, VoucherBehaviour::default(), false, &mut summary);
         self.set_actor(saved);
-        result.map(|()| Outcome::Value(summary))
+        match result {
+            Ok(()) => Ok(Outcome::Value(summary)),
+            Err(why) => {
+                let total = vouchers.len();
+                Err(stopped(why, summary.saved(), total, again(what)))
+            }
+        }
     }
 
     fn import_masters(
@@ -780,7 +831,18 @@ impl Api {
             }
             Err(e) => return Err(e),
         };
-        self.commit_as_with(&events, &actor, reason)?;
+        match self.commit_as_with(&events, &actor, reason) {
+            Ok(_) => {}
+            // A level may refuse one voucher type or a back-dated entry: that voucher is listed and
+            // the others go in, as from a sheet (round s110).
+            Err(e @ ApiError::AccessDenied(_)) => {
+                drop(self.take_stock_notes());
+                drop(self.take_credit_notes());
+                summary.exception(object.to_owned(), e.to_string());
+                return Ok(false);
+            }
+            Err(e) => return Err(e),
+        }
         self.note_passed(object, summary);
         summary.warnings.extend(
             gst_warnings
@@ -822,7 +884,9 @@ impl Api {
                 summary.exception(object, format!("not supported: {}: {}", u.what, u.reason));
                 Ok(false)
             }
-            Err(e @ (ApiError::Engine(_) | ApiError::CreditLimit(_))) => {
+            Err(
+                e @ (ApiError::Engine(_) | ApiError::CreditLimit(_) | ApiError::AccessDenied(_)),
+            ) => {
                 drop(self.take_stock_notes());
                 summary.exception(object, e.to_string());
                 Ok(false)
@@ -839,6 +903,25 @@ impl Api {
                 .chain(self.take_stock_notes())
                 .map(|note| ImportNote::new(object.to_owned(), note)),
         );
+    }
+}
+
+/// What importing the same file again does with what a stopped import saved.
+fn again(what: XmlImport) -> &'static str {
+    match what {
+        XmlImport::Masters(MasterBehaviour::CombineOpeningBalance) => {
+            "Do not import the same file again with Combine Opening Balances: the openings already \
+             added would be added twice"
+        }
+        XmlImport::Masters(
+            MasterBehaviour::IgnoreDuplicates | MasterBehaviour::ModifyWithNewData,
+        ) => {
+            "Import the same file again for the rest: a master that is in the books is not made twice"
+        }
+        XmlImport::Transactions(_) => {
+            "Import the same file again for the rest: a voucher that is in the books is left out \
+             and named"
+        }
     }
 }
 
