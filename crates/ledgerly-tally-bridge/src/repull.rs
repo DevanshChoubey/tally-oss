@@ -17,7 +17,7 @@
 //!   s110), reserved role and ineligible-credit flag; a voucher type's numbering, abbreviation and
 //!   settings; a unit's UQC; a stock item's date tracking, alternate unit, standard costs, HSN and GST history when the export has none, and its
 //!   "Applicable for Reverse Charge" when the export does not say it; a
-//!   voucher's place of supply, reverse charge, reference and reference date when set here (a
+//!   voucher's GSTIN of the company ([`crate::own_gstin`]), its place of supply, reverse charge, reference and reference date when set here (a
 //!   missing one is taken from the export, round s79), its stored GST while what that was worked
 //!   out on is unchanged, and the details no export carries (`kept_here`: its series and dates of
 //!   supply and payment, a line's bank details, bank date and input credit mark, foreign
@@ -40,11 +40,12 @@ use std::collections::{BTreeMap, BTreeSet};
 use ledgerly_core::{BatchId, Date, StockItemId, TallyRef, Unsupported, VoucherId};
 use ledgerly_model::cash_buyer::{PARTY_GSTIN_TAG, kept_gstin_note};
 use ledgerly_model::shared_rows::SharedMap;
-use ledgerly_model::{Books, MasterSnapshot, Masters, Voucher};
+use ledgerly_model::{Books, GstHistory, MasterSnapshot, Masters, Voucher};
 use ledgerly_store::Event;
 
 use crate::import::ImportWarning;
 use crate::mapping::{MapError, check_stock, describe_voucher};
+use crate::own_gstin::{OWN_GSTIN_TAG, OwnGstins};
 
 /// The events a pull again commits, and its warnings.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -67,11 +68,15 @@ struct Fresh {
 /// `reverse_charge_unsaid` lists the stock items whose export does not say "Applicable for
 /// Reverse Charge" ([`crate::mapping::Mapped::reverse_charge_unsaid`]): they keep the company's.
 ///
+/// `gst_unread` lists the items with dated GST details that were not all taken
+/// ([`crate::mapping::Mapped::gst_unread`]): the rates of an earlier reading of them go.
+///
 /// # Errors
 /// [`Unsupported`] for the refusals in the module documentation.
 pub fn rebase(
     events: Vec<Event>,
     reverse_charge_unsaid: &BTreeSet<StockItemId>,
+    gst_unread: &BTreeMap<StockItemId, Vec<GstHistory>>,
     base: &Books,
     lock: Option<Date>,
 ) -> Result<Rebased, Unsupported> {
@@ -85,10 +90,12 @@ pub fn rebase(
             f.reverse_charge = b.reverse_charge;
         }
     }
+    let rates_kept = settle_rates(&mut fresh.masters, &base.masters, gst_unread);
     match_batches(&mut fresh, &base.masters);
     check_same_company(&fresh, base)?;
     let (fin, mut out) = diff_masters(&fresh.masters, &base.masters);
     let mut kept = registrations_kept(&fresh.masters, &base.masters);
+    kept.extend(rates_kept);
     let vouchers = diff_vouchers(&fresh, base, &fin, lock, &mut out, &mut kept)?;
     check_names(&fin)?;
     check_stock(&fin, &vouchers).map_err(|e| {
@@ -158,6 +165,30 @@ fn diff_masters(f: &Masters, b: &Masters) -> (Masters, Vec<Event>) {
     (fin, out)
 }
 
+/// Gives each item of the export that the books hold the dated GST rates it ends up with
+/// ([`crate::kept_here::rates`]), with a warning for each that is to be checked.
+fn settle_rates(
+    fresh: &mut Masters,
+    base: &Masters,
+    unread: &BTreeMap<StockItemId, Vec<GstHistory>>,
+) -> Vec<ImportWarning> {
+    let mut out = Vec::new();
+    for (id, item) in &mut fresh.stock_items {
+        let Some(held) = base.stock_items.get(id) else {
+            continue;
+        };
+        let given = std::mem::take(&mut item.gst_history);
+        let all = unread.get(id).map(Vec::as_slice);
+        let (rates, note) = crate::kept_here::rates(&held.gst_history, given, all);
+        item.gst_history = rates;
+        out.extend(note.map(|message| ImportWarning {
+            place: format!("stock item '{}'", item.name),
+            message,
+        }));
+    }
+    out
+}
+
 /// A warning for each party whose GSTIN or UIN the books hold and the export calls unregistered.
 fn registrations_kept(fresh: &Masters, base: &Masters) -> Vec<ImportWarning> {
     base.ledgers
@@ -212,9 +243,13 @@ fn diff_vouchers(
     kept: &mut Vec<ImportWarning>,
 ) -> Result<SharedMap<VoucherId, Voucher>, Unsupported> {
     let mut vouchers = base.vouchers.clone();
+    let mut own = OwnGstins::default();
     for (id, v) in &fresh.vouchers {
         if let Some(before) = base.vouchers.get(id) {
-            let after = merged(fin, before, v, kept)?;
+            let mut after = merged(fin, before, v, kept)?;
+            own.record(&base.company, &mut after, Some(before), || {
+                describe_voucher(fin, before)
+            });
             if after != *before {
                 if lock.is_some_and(|until| before.date <= until)
                     && read_differently_only(before, &after)
@@ -239,10 +274,13 @@ fn diff_vouchers(
             }
         } else {
             check_lock(fin, v, lock)?;
+            let mut v = v.clone();
+            own.record(&base.company, &mut v, None, String::new);
             out.push(Event::VoucherPosted(v.clone()));
-            vouchers.insert(*id, v.clone());
+            vouchers.insert(*id, v);
         }
     }
+    kept.extend(own.warnings());
     Ok(vouchers)
 }
 
@@ -265,13 +303,21 @@ fn with_needed_gstin(masters: &Masters, before: &Voucher, mut after: Voucher) ->
 
 /// Whether `after` differs from `before` only in what a newer reading of the same export adds:
 /// that a debit note was raised on a customer, items of one ledger on one line, an item's own cost
-/// centres, and a GSTIN that its party does not have (round s110). A lock on the period must not refuse the
-/// whole pull for that.
+/// centres, a buyer's GSTIN that its party does not have, and which of the company's GSTINs it
+/// belongs to (round s110). A lock on the period must not refuse the whole pull for that.
 fn read_differently_only(before: &Voucher, after: &Voucher) -> bool {
     let mut same = after.clone();
     same.rare.customer_debit_note = before.rare.customer_debit_note;
     if !before.rare.extra.contains_key(PARTY_GSTIN_TAG) {
         same.rare.extra.remove(PARTY_GSTIN_TAG);
+    }
+    if before.rare.gst_registration.is_none() && same.rare.gst_registration.is_some() {
+        same.rare.gst_registration = None;
+        if let Some(tag) = before.rare.extra.get(OWN_GSTIN_TAG) {
+            same.rare
+                .extra
+                .with_map(|m| m.insert(OWN_GSTIN_TAG.to_owned(), tag.clone()));
+        }
     }
     same.rare.shrink();
     keep_line_layout(before, &mut same);
@@ -812,11 +858,8 @@ mod merge {
             },
             alt_unit: fresh.alt_unit.or(base.alt_unit),
             hsn: fresh.hsn.clone().or_else(|| base.hsn.clone()),
-            gst_history: if fresh.gst_history.is_empty() {
-                base.gst_history.clone()
-            } else {
-                fresh.gst_history.clone()
-            },
+            // The company's when the export says nothing of them: settled before (`rebase`).
+            gst_history: fresh.gst_history.clone(),
             standard_costs: if fresh.standard_costs.is_empty() {
                 base.standard_costs.clone()
             } else {

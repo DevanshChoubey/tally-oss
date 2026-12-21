@@ -53,11 +53,13 @@ use ledgerly_gst_formats::einvoice::{
 };
 use ledgerly_model::{
     Address, BaseVoucherKind, Books, EcommerceSection, RegistrationType, TaxLedgerKind, Voucher,
+    VoucherStatus,
 };
 
 use crate::error::ApiError;
 use crate::facade::Api;
 use crate::gst::BUNDLED_RATE_PACK;
+use crate::registration::document_registration;
 use crate::voucher_gst::compute_for;
 
 pub use ledgerly_gst::classify::{
@@ -186,6 +188,10 @@ impl Mapped {
     }
 }
 
+/// Why an optional voucher has no e-invoice and no e-way bill.
+pub(crate) const OPTIONAL: &str = "the voucher is optional, so it is not in the books or the \
+     returns; make it regular first";
+
 fn no(reason: impl Into<String>) -> Mapped {
     Mapped(Outcome::unsupported("e-invoice", reason))
 }
@@ -197,6 +203,10 @@ fn no(reason: impl Into<String>) -> Mapped {
 /// tax and the original-invoice lookup read it), which the supplier, not the company, reports; it
 /// is refused.
 fn doc_type_of(books: &Books, v: &Voucher) -> Result<DocType, String> {
+    // The portal would hold, and carry into GSTR-1, a document the books and the returns leave out.
+    if v.status == VoucherStatus::Optional {
+        return Err(OPTIONAL.to_owned());
+    }
     let kind = books.masters.voucher_types.get(&v.type_id).map(|t| t.base);
     match kind {
         Some(BaseVoucherKind::Sales) => Ok(DocType::Invoice),
@@ -242,7 +252,7 @@ fn preceding_of(
     let Some(wanted) = reference_of(v) else {
         return Ok(Vec::new());
     };
-    match sales_invoices_named(books, v.party, wanted, v.reference_date).as_slice() {
+    match sales_invoices_named(books, v, wanted, v.reference_date).as_slice() {
         [] => Ok(Vec::new()),
         [one] => Ok(vec![PrecedingDoc {
             number: one.number.as_deref().unwrap_or(wanted).trim().to_owned(),
@@ -284,7 +294,7 @@ fn debit_note_early(books: &Books, v: &Voucher) -> Option<String> {
     let wanted = reference_of(v)?;
     let typed = v.reference_date?;
     // With one invoice of that number, say its date; GSTR-1's words cover every other case.
-    match sales_invoices_named(books, v.party, wanted, None).as_slice() {
+    match sales_invoices_named(books, v, wanted, None).as_slice() {
         [one] if one.date != typed => Some(format!(
             "{who} gives invoice {wanted} the date {typed}, but that invoice is dated {} in the \
              books; correct the reference date",
@@ -430,12 +440,9 @@ fn parties(
         .party_on(v.date)
         .ok_or("the buyer is not a party ledger")?;
     let kind = buyer_kind(details.registration, purpose)?;
-    let reg = books
-        .company
-        .registrations
-        .iter()
+    // The invoice's own registration (round s110), never the latest of several.
+    let reg = document_registration(books, v)?
         .filter(|r| r.effective_from <= v.date)
-        .max_by_key(|r| r.effective_from)
         .ok_or("the company has no GST registration in force on the invoice date")?;
     if reg.composition_on(v.date) {
         return Err("a composition taxpayer issues no tax invoice".to_owned());

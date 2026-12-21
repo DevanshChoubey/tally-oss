@@ -50,9 +50,10 @@ use ledgerly_tally_bridge::file_import::{
     VoucherPlan, keep_what_the_file_lacks, master_label, master_step, read_masters, read_vouchers,
     voucher_object, voucher_step,
 };
+use ledgerly_tally_bridge::own_gstin::OwnGstins;
 
 use crate::facade::Api;
-use crate::import_watch::stopped;
+use crate::import_watch::{refuses_one, stopped};
 use crate::repeats::{Repeats, repeat_reason};
 use crate::security::{Action, Facility};
 use crate::{ApiError, Command, command};
@@ -593,10 +594,15 @@ impl Api {
             Outcome::Value(_) | Outcome::Unsupported(_) => Repeats::none(),
         };
         self.import_begins(vouchers.len());
+        let mut gstins = OwnGstins::default();
         for v in vouchers {
-            self.import_voucher(v, behaviour, &own, &mut repeats, summary)?;
+            self.import_voucher(v, behaviour, &own, (&mut repeats, &mut gstins), summary)?;
             self.import_steps();
         }
+        let notes = gstins.warnings().into_iter();
+        summary
+            .warnings
+            .extend(notes.map(|w| ImportNote::new(w.place, w.message)));
         Ok(())
     }
 
@@ -606,7 +612,7 @@ impl Api {
         v: &TVoucher,
         behaviour: VoucherBehaviour,
         own: &BTreeMap<String, VoucherId>,
-        repeats: &mut Repeats,
+        (repeats, gstins): (&mut Repeats, &mut OwnGstins),
         summary: &mut FileImportSummary,
     ) -> Result<(), ApiError> {
         let object = voucher_object(v);
@@ -665,6 +671,7 @@ impl Api {
                 }
             }
         }
+        gstins.record(&books.company, &mut voucher, held, || object.clone());
         let not_kept = match (held, number) {
             (None, Some(n)) => keep_number(&books, &mut voucher, n),
             (Some(_), _) | (None, None) => None,
@@ -783,7 +790,7 @@ impl Api {
             let command = step.command();
             // The guards of the voucher screen (round s110): the engine sees neither the audit log
             // nor what other vouchers rest on.
-            match self.voucher_guards(&command, &staged) {
+            match self.import_guards(&command, &staged) {
                 Ok(Outcome::Value(removed)) => {
                     events.extend(removed.into_iter().map(Event::MatchRemoved));
                 }
@@ -794,7 +801,7 @@ impl Api {
                     );
                     return Ok(false);
                 }
-                Err(e @ ApiError::Gst(_)) => {
+                Err(e) if refuses_one(&e) => {
                     summary.exception(object.to_owned(), e.to_string());
                     return Ok(false);
                 }
@@ -823,7 +830,7 @@ impl Api {
         let actor = self.actor().clone();
         let reason = match self.save_gates(&events, &actor) {
             Ok(reason) => reason,
-            Err(e @ ApiError::CreditLimit(_)) => {
+            Err(e) if refuses_one(&e) => {
                 // The stock was gone through first; what it noted is of a voucher not taken.
                 drop(self.take_stock_notes());
                 summary.exception(object.to_owned(), e.to_string());
@@ -835,7 +842,7 @@ impl Api {
             Ok(_) => {}
             // A level may refuse one voucher type or a back-dated entry: that voucher is listed and
             // the others go in, as from a sheet (round s110).
-            Err(e @ ApiError::AccessDenied(_)) => {
+            Err(e) if refuses_one(&e) => {
                 drop(self.take_stock_notes());
                 drop(self.take_credit_notes());
                 summary.exception(object.to_owned(), e.to_string());
@@ -884,9 +891,7 @@ impl Api {
                 summary.exception(object, format!("not supported: {}: {}", u.what, u.reason));
                 Ok(false)
             }
-            Err(
-                e @ (ApiError::Engine(_) | ApiError::CreditLimit(_) | ApiError::AccessDenied(_)),
-            ) => {
+            Err(e) if refuses_one(&e) => {
                 drop(self.take_stock_notes());
                 summary.exception(object, e.to_string());
                 Ok(false)

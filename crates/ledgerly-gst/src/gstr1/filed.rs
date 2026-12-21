@@ -16,6 +16,7 @@ use super::{
 use crate::GstError;
 use crate::advance_book::{AdvanceRow, advance_tables};
 use crate::pack::RulePack;
+use crate::registration::registration_books;
 use crate::voucher_label::voucher_name;
 use ledgerly_model::Books;
 
@@ -257,6 +258,12 @@ pub fn period_tables(
     period: Period,
     pack: &RulePack,
 ) -> Result<Outcome<PeriodTables>, GstError> {
+    // One registration's vouchers (round s110): every table below reads the same ones.
+    let view = match registration_books(books, gstin)? {
+        Outcome::Value(view) => view,
+        Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
+    };
+    let books = view.as_ref();
     let evals = match evaluate_period(books, gstin, period, pack)? {
         Outcome::Value(e) => e,
         Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),

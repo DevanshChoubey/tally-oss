@@ -21,11 +21,13 @@ use ledgerly_gst::itc_adjustment::{
     AdjustmentKind, AdjustmentReason, ITC_ADJUSTMENT_KEY, ITC_ADJUSTMENT_REASON_KEY, adjustment_of,
     adjustments, first_over_reclaim, room_at,
 };
+use ledgerly_gst::registration::several_gstins;
 use ledgerly_model::{Books, LedgerLine, Voucher};
 
 use crate::error::ApiError;
 use crate::facade::Api;
 use crate::rcm_journal::{Chosen, HEADS, HeadLedgers, draft_voucher, get, ledger_of, line};
+use crate::registration::same_registration;
 
 fn invalid(reason: String) -> GstError {
     GstError::Invalid {
@@ -63,7 +65,15 @@ pub(crate) fn refuse_over_reclaim(books: &Books, v: &Voucher) -> Result<(), GstE
         Outcome::Unsupported(_) => return Ok(()),
     };
     // A Rule 42 reclaim is set against the Rule 42 reversals only, and the others against theirs.
-    others.retain(|a| a.voucher != v.id && a.reason.is_rule_42() == this.reason.is_rule_42());
+    // Nor is one registration's credit reclaimed against another's reversal (round s110).
+    others.retain(|a| {
+        a.voucher != v.id
+            && a.reason.is_rule_42() == this.reason.is_rule_42()
+            && books
+                .vouchers
+                .get(&a.voucher)
+                .is_none_or(|w| same_registration(&books.company, w, v))
+    });
     let room = room_at(&others, this.date, None)?;
     let too_much = HEADS
         .iter()
@@ -118,6 +128,9 @@ impl Api {
             Outcome::Value(books) => books,
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
         };
+        if let Some(reason) = several_gstins(&books.company, NOT_APART) {
+            return Ok(refused(&reason));
+        }
         match adjustments(books)? {
             Outcome::Value(mut all) => {
                 all.retain(|a| a.reason.is_rule_42() == rule_42);
@@ -149,6 +162,9 @@ impl Api {
             Outcome::Value(books) => books,
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
         };
+        if let Some(reason) = several_gstins(&books.company, NOT_APART) {
+            return Ok(refused(&reason));
+        }
         let (tax_side, other_side) = match kind {
             AdjustmentKind::Reversal => (DrCr::Cr, DrCr::Dr),
             AdjustmentKind::Reclaim => (DrCr::Dr, DrCr::Cr),
@@ -200,6 +216,9 @@ impl Api {
         }))
     }
 }
+
+/// Why the journal is not drafted for a company with several GSTINs (round s110).
+const NOT_APART: &str = "this journal is not worked out for each of them yet";
 
 fn refused<T>(reason: &str) -> Outcome<T> {
     Outcome::Unsupported(Unsupported {

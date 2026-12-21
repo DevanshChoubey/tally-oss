@@ -24,7 +24,8 @@
 //!   `ledgerly_model::validate`); the voucher type is active; bill references against the bills
 //!   already in the books (invariant 2, via [`validate_bill_refs`]); the number (automatic types
 //!   get one allocated by [`crate::numbering::next_number`], manual types must bring one, both must be unique within
-//!   their type, series and numbering period; GST sales invoices obey CGST Rules 2017, rule 46(b)).
+//!   their type, series and numbering period, and within the registration for a document numbered
+//!   for each registration (round s110); GST sales invoices obey CGST Rules 2017, rule 46(b)).
 //! - **alter**: the voucher exists, is not cancelled and keeps its type; both the stored date and
 //!   the new date are unlocked; the same validation as post; a number or series change is refused
 //!   for sales-side and `prevent_renumbering` types, allowed for others only if still unique; a
@@ -60,14 +61,14 @@ use ledgerly_model::shared_rows::Rows;
 use ledgerly_model::validate::validate_voucher;
 use ledgerly_model::{
     BaseVoucherKind, BillRefKind, Books, NumberingMethod, Renumbering, RestartPeriod, Voucher,
-    VoucherStatus, VoucherType,
+    VoucherStatus, VoucherType, registration_for,
 };
 use ledgerly_store::Event;
 
 use crate::EngineError;
 use crate::bills::validate_bill_refs;
 use crate::locks::check_unlocked;
-use crate::numbering::{NumberIndex, next_number_with};
+use crate::numbering::{NumberIndex, next_number_with, sequence_of};
 
 /// Maximum length of a GST invoice serial number (CGST Rules 2017, rule 46(b)).
 const GST_NUMBER_MAX: usize = 16;
@@ -201,7 +202,8 @@ fn check_gst_number(number: &str) -> Result<(), EngineError> {
     Ok(())
 }
 
-/// Refuses a number already used by another voucher of the same type, series and period.
+/// Refuses a number already used by another voucher of the same type, series and period (and
+/// registration, for a document numbered for each).
 fn check_unique(
     v: &Voucher,
     number: &str,
@@ -214,6 +216,13 @@ fn check_unique(
             || other.type_id != v.type_id
             || other.rare.series != v.rare.series
             || other.number.as_deref() != Some(number)
+        {
+            return Ok(());
+        }
+        // Two registrations of the company may each use a number (round s110); a voucher that
+        // records none may belong to either, so its number is taken in both.
+        if let (Some(a), Some(b)) = (sequence_of(other, vt), sequence_of(v, vt))
+            && a != b
         {
             return Ok(());
         }
@@ -312,7 +321,15 @@ fn assign_number(
             false,
         ) => {
             v.number = Some(
-                next_number_with(vt, v.rare.series.as_deref(), v.date, books, numbers)?.into(),
+                next_number_with(
+                    vt,
+                    v.rare.series.as_deref(),
+                    v.rare.gst_registration.as_ref(),
+                    v.date,
+                    books,
+                    numbers,
+                )?
+                .into(),
             );
             true
         }
@@ -373,6 +390,51 @@ fn name_default_bills(
         }
     }
     Ok(v)
+}
+
+/// A GSTIN recorded on a voucher must be one of the company's (round s110). A voucher of a
+/// company with several GSTINs that records none is accepted here, as an import brings it: the
+/// returns name it and refuse, and the entry screens and the command line ask for it.
+fn check_registration_held(v: &Voucher, books: &Books) -> Result<(), EngineError> {
+    if v.rare.gst_registration.is_none() {
+        return Ok(());
+    }
+    registration_for(&books.company, v)
+        .map(|_| ())
+        .map_err(|e| invalid("GSTIN", e.to_string()))
+}
+
+/// The registration of an altered voucher: it may be recorded where none was, it is never lost,
+/// and it does not change on a document whose number never changes, because the number is of that
+/// registration's sequence.
+fn check_registration_change(
+    before: &Voucher,
+    v: &Voucher,
+    vt: &VoucherType,
+    books: &Books,
+    numbers: Option<&NumberIndex>,
+) -> Result<(), EngineError> {
+    check_registration_held(v, books)?;
+    match (&before.rare.gst_registration, &v.rare.gst_registration) {
+        (None, _) => Ok(()),
+        (Some(held), None) => Err(invalid(
+            "GSTIN",
+            format!("this voucher records GSTIN {held}; an alteration cannot leave it out"),
+        )),
+        (Some(a), Some(b)) if a == b => Ok(()),
+        (Some(held), Some(_)) if never_renumbered(vt, books) => Err(invalid(
+            "GSTIN",
+            format!(
+                "'{}' vouchers keep their number, and this one is numbered for GSTIN {held}; \
+                 cancel it and post a new one",
+                vt.name
+            ),
+        )),
+        (Some(_), Some(_)) => match v.number.as_deref() {
+            Some(number) => check_unique(v, number, vt, books, numbers),
+            None => Ok(()),
+        },
+    }
 }
 
 /// `number`, or `kind` and `number` ("Debit Note 1"), or that with a count behind it ("Debit Note 1
@@ -631,6 +693,7 @@ fn post_voucher_with(
     if let Outcome::Unsupported(u) = crate::forex_vouchers::check_voucher_forex(&v, books)? {
         return Ok(Outcome::Unsupported(u));
     }
+    check_registration_held(&v, books)?;
     let vt = type_of(books, &v)?;
     if !vt.active {
         return Err(invalid(
@@ -764,6 +827,7 @@ fn alter_voucher_with(
         return Ok(Outcome::Unsupported(u));
     }
     let vt = type_of(books, &v)?;
+    check_registration_change(before, &v, vt, books, numbers)?;
     check_renumbering(before, &v, vt, books, numbers)?;
     // A bill added in the alteration (a cash sale made a credit sale) may come without a name.
     let v = name_default_bills(v, vt, books)?;
@@ -1044,6 +1108,12 @@ fn insert_voucher_with(
     }
     check_dates(&[v.date], lock)?;
     let vt = type_of(books, &v)?;
+    if sequence_of(&v, vt) != sequence_of(at, vt) {
+        return Err(invalid(
+            "GSTIN",
+            "an inserted voucher is of the same GSTIN of the company as the voucher it goes before",
+        ));
+    }
     match vt.numbering.method {
         NumberingMethod::Automatic
         | NumberingMethod::AutomaticManualOverride

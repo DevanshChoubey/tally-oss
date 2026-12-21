@@ -78,10 +78,11 @@ const VOUCHER_COLLECTION: &str = "LedgerlyVouchers";
 /// so that a voucher with a flag absent from the response is refused, never read as regular.
 /// `PartyGSTIN` (round s110) is the buyer's GSTIN on the voucher itself, for a sale whose party is
 /// Cash (<https://help.tallysolutions.com/what-are-the-changes-in-xml-tags/>, row 139 of the list,
-/// read 2026-12-21).
+/// read 2026-12-21). `CMPGSTIN` (round s110) is the company's own GSTIN on the voucher (row 129 of
+/// the same list).
 const VOUCHER_FETCH: &str = "GUID, AlterID, Date, VoucherTypeName, VoucherNumber, \
 PartyLedgerName, Narration, ISCANCELLED, ISOPTIONAL, ISPOSTDATED, ISINVOICE, \
-PartyGSTIN, PlaceOfSupply, Reference, ReferenceDate, GSTOvrdnIsRevChargeAppl, AllLedgerEntries.*, AllInventoryEntries.*";
+PartyGSTIN, CMPGSTIN, PlaceOfSupply, Reference, ReferenceDate, GSTOvrdnIsRevChargeAppl, AllLedgerEntries.*, AllInventoryEntries.*";
 
 /// A kind of master that can be exported as a collection.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

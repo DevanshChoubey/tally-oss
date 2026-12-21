@@ -31,6 +31,7 @@ use super::draft::{
     BillRow, InvoiceDraft, InvoiceRow, ItcChoice, OrderPick, ParticularRow, particular_side,
 };
 use super::{InvoiceKind, InvoiceMode, place_label};
+use crate::screens::gstin_choice::GstinChoice;
 use crate::screens::source_tags::is_harmless;
 use crate::screens::voucher_entry::format_entry_date;
 use crate::worker::Ticket;
@@ -142,6 +143,7 @@ pub(super) fn draft_of(v: &Voucher, books: &Books, manual_number: bool) -> Outco
     let mut draft =
         InvoiceDraft::new(v.type_id, kind, manual_number, format_entry_date(v.date)).in_mode(mode);
     draft.gst_enabled = books.company.features.gst;
+    draft.registration = GstinChoice::recorded(&books.company, v);
     v.number
         .as_deref()
         .unwrap_or_default()
@@ -679,6 +681,9 @@ pub(super) fn merged(stored: &Voucher, mut computed: Voucher) -> Voucher {
     out.date = computed.date;
     out.status = computed.status;
     out.rare.supply_date = computed.rare.supply_date;
+    if out.rare.gst_registration != computed.rare.gst_registration {
+        out.rare.gst_registration = computed.rare.gst_registration.take();
+    }
     out.rare.acceptance_date = computed.rare.acceptance_date;
     out.party = computed.party;
     out.place_of_supply = computed.place_of_supply;

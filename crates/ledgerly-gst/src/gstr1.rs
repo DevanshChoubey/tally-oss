@@ -144,8 +144,8 @@
 use std::collections::BTreeMap;
 
 use ledgerly_core::{
-    Date, Decimal, Gstin, Hsn, LedgerId, MoneyError, Outcome, Paise, Period, Qty, Rate,
-    RoundingRule, StateCode, Uin, Unsupported, VoucherId, round_rupees_to_paise,
+    Date, Decimal, Gstin, Hsn, MoneyError, Outcome, Paise, Period, Qty, Rate, RoundingRule,
+    StateCode, Uin, Unsupported, VoucherId, round_rupees_to_paise,
 };
 use ledgerly_gst_formats::gstr1::{
     B2bInvoice, B2bInvoiceType, B2bParty, B2clGroup, B2clInvoice, B2csKind, B2csRow, CdnrNote,
@@ -167,6 +167,7 @@ use crate::compute::{
     GstBreakup, LineSource, LineTax, TaxHeads, compute_voucher_tax, rounded_shares,
 };
 use crate::pack::{RulePack, RuleSet};
+use crate::registration::registration_books;
 use crate::stray_outward::{is_money_ledger, stray_outward};
 use crate::voucher_label::registration_not_set;
 
@@ -209,9 +210,10 @@ pub struct BucketedVoucher {
 /// Builds GSTR-1 for `gstin` and `period` from the books, with every in-period voucher bucketed.
 ///
 /// `period` must be one calendar month or one calendar quarter (Jan-Mar, Apr-Jun, Jul-Sep,
-/// Oct-Dec); anything else, a company without GST enabled, a composition registration and a
-/// company with several registrations are
-/// `Unsupported`. Each voucher's rules are selected from `pack` by its time of supply.
+/// Oct-Dec); anything else, a company without GST enabled and a composition registration are
+/// `Unsupported`. A company with several GSTINs has a return for each, from the vouchers of that
+/// registration ([`crate::registration`]), and `Unsupported` when they cannot be told apart.
+/// Each voucher's rules are selected from `pack` by its time of supply.
 ///
 /// # Errors
 /// * [`GstError::Invalid`] when `gstin` is not a registration of the company, or a number is too
@@ -226,6 +228,11 @@ pub fn build_gstr1(
     period: Period,
     pack: &RulePack,
 ) -> Result<Outcome<(Gstr1, Vec<BucketedVoucher>)>, GstError> {
+    let view = match registration_books(books, gstin)? {
+        Outcome::Value(view) => view,
+        Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
+    };
+    let books = view.as_ref();
     match build_gstr1_with_documents(books, gstin, period, pack, &[])? {
         Outcome::Value(built) => {
             let tables = advance_tables(books, gstin, period, pack)?;
@@ -318,12 +325,12 @@ fn evaluate_period(
     ) {
         return Ok(Outcome::Unsupported(u));
     }
-    if books.company.registrations.len() > 1 {
-        return Ok(Outcome::unsupported(
-            "GSTR-1 for a company with several GST registrations",
-            "a voucher does not say which registration it belongs to, so the books cannot be split into one return per GSTIN",
-        ));
-    }
+    // Only the vouchers of this registration (round s110).
+    let view = match registration_books(books, gstin)? {
+        Outcome::Value(view) => view,
+        Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
+    };
+    let books = view.as_ref();
     let advances = advance_tables(books, gstin, period, pack)?;
     let mut evals = Vec::new();
     for v in books
@@ -1706,7 +1713,7 @@ fn original_invoice<'a>(books: &'a Books, note: &Voucher) -> Result<&'a Voucher,
             "the {word} names no original invoice (its reference is empty): enter the number of the invoice it corrects as the note's reference, because the GSTR-1 table of the note depends on that invoice"
         )));
     };
-    let found = sales_invoices_named(books, note.party, wanted, note.reference_date);
+    let found = sales_invoices_named(books, note, wanted, note.reference_date);
     match found.as_slice() {
         [one] => Ok(one),
         [] => Err(needs(match note.reference_date {
@@ -1724,18 +1731,23 @@ fn original_invoice<'a>(books: &'a Books, note: &Voucher) -> Result<&'a Voucher,
     }
 }
 
-/// The sales vouchers of `party`, not cancelled, numbered `number` (case and surrounding spaces
+/// The sales vouchers of the party of `note`, not cancelled, numbered `number` (case and surrounding spaces
 /// ignored) and, when `dated` is given, of that date. Voucher numbers restart each financial year
 /// by default, so there can be more than one: a caller that needs one invoice must not take the
-/// first.
+/// first. Two GSTINs of the company may each have the number (round s110): an invoice that
+/// records another GSTIN than the note is not among them.
 #[must_use]
 pub fn sales_invoices_named<'a>(
     books: &'a Books,
-    party: Option<LedgerId>,
+    note: &Voucher,
     number: &str,
     dated: Option<Date>,
 ) -> Vec<&'a Voucher> {
     let number = number.trim();
+    let other_gstin = |o: &Voucher| match (&note.rare.gst_registration, &o.rare.gst_registration) {
+        (Some(own), Some(held)) => own != held,
+        (None, _) | (_, None) => false,
+    };
     books
         .vouchers
         .values()
@@ -1745,7 +1757,8 @@ pub fn sales_invoices_named<'a>(
                 .voucher_types
                 .get(&o.type_id)
                 .is_some_and(|t| t.base == BaseVoucherKind::Sales)
-                && o.party == party
+                && o.party == note.party
+                && !other_gstin(o)
                 && o.status != VoucherStatus::Cancelled
                 && o.number
                     .as_deref()

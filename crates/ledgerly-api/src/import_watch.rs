@@ -49,6 +49,24 @@ impl Api {
     }
 }
 
+/// Whether `e` refuses the one object an import was saving, so that it is listed and the rest go in
+/// (round s110). Any other error is of the company file, the session or the file read: it would meet
+/// the next object too, and ends the import ([`stopped`]).
+pub(crate) fn refuses_one(e: &ApiError) -> bool {
+    matches!(
+        e,
+        ApiError::Engine(_)
+            | ApiError::DeletedLedger { .. }
+            | ApiError::CreditLimit(_)
+            | ApiError::StockBelowZero(_)
+            | ApiError::AccessDenied(_)
+            | ApiError::Gst(_)
+            | ApiError::Tds(_)
+            | ApiError::Payroll(_)
+            | ApiError::BadSetting { .. }
+    )
+}
+
 /// `why`, which ended an import of `total` objects, with what was `saved` before it. With nothing
 /// saved the error stands alone, as nothing was imported.
 pub(crate) fn stopped(why: ApiError, saved: usize, total: usize, again: &'static str) -> ApiError {

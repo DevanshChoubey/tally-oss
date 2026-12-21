@@ -38,7 +38,8 @@ fn text_of(kept: &str) -> &str {
 }
 
 /// Whether `party` is a cash or bank ledger with no GSTIN of its own.
-fn is_money(masters: &Masters, party: LedgerId) -> bool {
+#[must_use]
+pub fn is_money(masters: &Masters, party: LedgerId) -> bool {
     let Some(ledger) = masters.ledgers.get(&party) else {
         return false;
     };
@@ -66,13 +67,19 @@ fn is_money(masters: &Masters, party: LedgerId) -> bool {
     false
 }
 
-/// The party GSTIN the source gave on the voucher itself, when the import kept one.
-fn kept_gstin(v: &Voucher) -> Option<&str> {
+/// The text of the tag `tag` of the source, when the import kept one on `v` that is not empty.
+#[must_use]
+pub fn kept_text<'a>(v: &'a Voucher, tag: &str) -> Option<&'a str> {
     v.rare
         .extra
-        .get(PARTY_GSTIN_TAG)
+        .get(tag)
         .map(|t| text_of(t))
         .filter(|t| !t.is_empty())
+}
+
+/// The party GSTIN the source gave on the voucher itself, when the import kept one.
+fn kept_gstin(v: &Voucher) -> Option<&str> {
+    kept_text(v, PARTY_GSTIN_TAG)
 }
 
 /// Whether `v`, of `base`, is a document to a customer.

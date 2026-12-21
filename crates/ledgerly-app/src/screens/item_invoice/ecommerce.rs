@@ -90,6 +90,11 @@ impl InvoiceDraft {
 }
 
 impl ItemInvoiceScreen {
+    /// The choice of GSTIN on the invoice (round s110).
+    pub fn registration_mut(&mut self) -> &mut crate::screens::gstin_choice::GstinChoice {
+        &mut self.draft.registration
+    }
+
     /// The operator the invoice names, if any.
     #[must_use]
     pub fn ecommerce_operator(&self) -> Option<LedgerId> {

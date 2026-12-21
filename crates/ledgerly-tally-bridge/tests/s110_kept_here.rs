@@ -157,3 +157,22 @@ fn only_a_voucher_entered_here_keeps_cost_centres_the_file_lacks() {
         assert_eq!(!after.ledger_lines[0].cost.is_empty(), own);
     }
 }
+
+// derived: a cancelled voucher has no amounts. Its number, dates and working stay with it, as when
+// it is cancelled here, and nothing is refused: there is no amount for the working to be wrong on.
+#[test]
+fn a_cancelled_voucher_loses_its_amounts_and_keeps_its_working() {
+    let mut before = in_the_books();
+    before
+        .rare
+        .extra
+        .insert(WORKING.to_owned(), "{}".to_owned());
+    let mut after = exported(100);
+    after.status = VoucherStatus::Cancelled;
+    let notes = keep_what_the_file_lacks(&Masters::default(), &before, &mut after);
+    assert_eq!(notes, Ok(Vec::new()));
+    let mut expected = before;
+    expected.status = VoucherStatus::Cancelled;
+    expected.ledger_lines = Vec::new().into();
+    assert_eq!(after, expected);
+}

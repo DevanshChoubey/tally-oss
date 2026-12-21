@@ -57,6 +57,8 @@ mod gstr3b_answers;
 mod gstr3b_payment;
 mod gstr9;
 mod home;
+#[cfg(test)]
+mod import_cancel_tests;
 mod import_watch;
 mod insert_voucher;
 mod invoice_forex;
@@ -70,6 +72,7 @@ mod migration_check;
 mod msme;
 mod nudges;
 mod optional_guard;
+mod own_transfers;
 mod paid_from;
 mod party_docs;
 pub mod password;
@@ -85,6 +88,7 @@ mod received_in;
 mod recon;
 mod record_changed;
 mod records_about;
+mod registration;
 mod registration_change;
 mod registration_history;
 mod repeats;
@@ -169,7 +173,7 @@ pub use group_company::{
 };
 pub use gst_filing::GstFiling;
 pub use gstr9::{gstr9_text, gstr9_to_put_right};
-pub use insert_voucher::{InsertionPreview, duplicate_of};
+pub use insert_voucher::{InsertionPreview, duplicate_in, duplicate_of};
 pub use ledgerly_assist::AssistError;
 pub use ledgerly_assist::cloud::{
     CloudProvider, CloudRequest, CloudResponse, CloudTransport, KeyVault, KeyringStore,
@@ -250,6 +254,7 @@ pub use rcm_journal::{
     RcmLedgerQuestion, RcmLedgers, RcmPosition, RcmSide,
 };
 pub use recon::{Gstr2bReconciliation, Gstr2bRow};
+pub use registration::registration_question;
 pub use users::{ADMINISTRATOR, UserAccount};
 // Report types the app names when it builds and reads reports (card W7). The app depends on this
 // crate only, so the report model is re-exported here instead of adding a manifest dependency.

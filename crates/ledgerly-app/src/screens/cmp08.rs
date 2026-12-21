@@ -995,7 +995,8 @@ pub fn cmp08_screen(books: &Books, today: Date) -> Result<Option<Cmp08Screen>, N
         return Err(NavError::Unsupported {
             what: "GST returns".to_owned(),
             reason: format!(
-                "the company has {} GST registrations and the screen cannot choose one yet",
+                "the company has {} GST registrations, one of them composition, and the screen \
+                 cannot choose between the two kinds of return yet",
                 registrations.len()
             ),
         });
