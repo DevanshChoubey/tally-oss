@@ -1208,8 +1208,7 @@ impl VoucherViewScreen {
                 }
             }
         }
-        // The Day Book leaves an optional voucher out, so the palette's search is the way to it and
-        // it opens here: Ctrl+L goes on to its entry screen, where the same key makes it regular
+        // An optional voucher opens here from the Day Book or the palette's search: Ctrl+L goes on to its entry screen, where the same key makes it regular
         // ("Press Ctrl+L (Regular)", help.tallysolutions.com/create-optional-voucher/, read
         // 2026-12-21).
         if ctx

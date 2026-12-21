@@ -15,14 +15,21 @@
 //!
 //! - Dated inside `params.period`.
 //! - `Regular` always; `PostDated` when dated on or before `params.as_of` or when the scenario
-//!   names it; `Optional` only when the scenario names it (spec invariant 3, the same meaning as
-//!   the profit and loss report).
+//!   names it. In a register `Optional` only when the scenario names it (spec invariant 3, the
+//!   same meaning as the profit and loss report).
 //! - `Cancelled` always: the list shows the number was used. A cancelled voucher has amount zero
 //!   and the status cell reads `Cancelled`. A cancelled voucher that still carries lines is corrupt
 //!   input and an error, not a zero.
-//! - The day book leaves out Memorandum and Reversing Journal vouchers (they never touch the
-//!   books); a named scenario that adds statuses over such a voucher is `Unsupported`, as in the
-//!   trial balance. A register of exactly those kinds lists them, because the user asked for them.
+//! - The day book lists every voucher entered, Optional, Memorandum and Reversing Journal ones
+//!   included, though none of them touches the books (round s110): "Transactions include all
+//!   financial vouchers, reversing and memorandum journals as well as inventory vouchers"
+//!   (<https://help.tallysolutions.com/article/Tally.ERP9/Reports/Display_Registers_Ledgers/Display_Day_Book.htm>)
+//!   and "You can view the recorded Optional Vouchers in the Day Book"
+//!   (<https://help.tallysolutions.com/create-optional-voucher/>), both read 2026-12-21. The
+//!   status cell says Optional and the voucher type names the other two. They are left out of the
+//!   total, and a note says so; when the list holds nothing else (one of their types is chosen)
+//!   the total is theirs, as in their register. A named scenario that adds statuses over a
+//!   memorandum or reversing journal is `Unsupported`, as in the trial balance.
 //!
 //! # Order
 //!
@@ -108,6 +115,8 @@ struct Entry<'a> {
     voucher: &'a Voucher,
     type_name: &'a str,
     amount: Amount,
+    /// `false` for a voucher the day book lists though it is not in the books.
+    in_books: bool,
 }
 
 /// Outcome of looking at the books for listable vouchers.
@@ -222,21 +231,21 @@ fn collect<'a>(
         if only.is_some_and(|kind| kind != base) {
             continue;
         }
-        if only.is_none() && is_off_books(base) {
-            match &params.scenario {
-                Scenario::Actual | Scenario::WithTypes(_) => continue,
-                Scenario::Including(statuses) if statuses.is_empty() => continue,
-                Scenario::Including(_) => {
-                    return Ok(Collected::Unsupported(Unsupported {
-                        what: "day book: Memorandum or reversing journal vouchers in a named scenario"
-                            .to_string(),
-                        reason: "no rule defines whether a named scenario includes them; use the actual scenario"
-                            .to_string(),
-                    }));
-                }
-            }
+        if only.is_none()
+            && is_off_books(base)
+            && matches!(&params.scenario, Scenario::Including(statuses) if !statuses.is_empty())
+        {
+            return Ok(Collected::Unsupported(Unsupported {
+                what: "day book: Memorandum or reversing journal vouchers in a named scenario"
+                    .to_string(),
+                reason:
+                    "no rule defines whether a named scenario includes them; use the actual scenario"
+                        .to_string(),
+            }));
         }
-        if !listed(voucher, params) {
+        // The day book lists what was entered; a register lists what its scenario counts.
+        let entered = only.is_none() && voucher.status == VoucherStatus::Optional;
+        if !entered && !listed(voucher, params) {
             continue;
         }
         if voucher.date < books.company.books_begin {
@@ -252,6 +261,7 @@ fn collect<'a>(
             voucher,
             type_name: &voucher_type.name,
             amount: amount_of(voucher, base)?,
+            in_books: !(entered || (only.is_none() && is_off_books(base))),
         });
     }
     // One order for every list of vouchers: by date, then by the counter inside a type (round s103).
@@ -549,10 +559,12 @@ fn amount_cell(amount: &Amount) -> Cell {
     }
 }
 
-/// Sum of the voucher amounts, or the first unsupported one.
+/// Sum of the amounts of the vouchers in the books (of every voucher when none is), or the first
+/// unsupported one.
 fn total_amount(entries: &[Entry<'_>]) -> Result<Amount, ReportError> {
+    let none_in_books = entries.iter().all(|e| !e.in_books);
     let mut total = Paise::ZERO;
-    for entry in entries {
+    for entry in entries.iter().filter(|e| none_in_books || e.in_books) {
         match &entry.amount {
             Amount::Value(p) => total = total.checked_add(*p)?,
             Amount::Unsupported(u) => return Ok(Amount::Unsupported(u.clone())),
@@ -592,6 +604,19 @@ fn list_report(
     let one_type = entries
         .windows(2)
         .all(|pair| matches!(pair, [a, b] if a.voucher.type_id == b.voucher.type_id));
+    let outside = entries.iter().filter(|e| !e.in_books).count();
+    let mut notes = Vec::new();
+    if outside > 0 {
+        notes.push(format!(
+            "Not in the books: {outside} of these vouchers (optional, memorandum or reversing \
+             journal). They change no balance{}.",
+            if outside < entries.len() {
+                " and are left out of any total here"
+            } else {
+                ""
+            }
+        ));
+    }
     let total = match total_amount(entries)? {
         Amount::Value(_) if !one_type && params.kind == ReportKind::DayBook => Cell::Empty,
         total @ (Amount::Value(_) | Amount::Unsupported(_)) => amount_cell(&total),
@@ -608,7 +633,7 @@ fn list_report(
         ],
         rows,
         totals: vec![Cell::Empty, Cell::Empty, Cell::Empty, total, Cell::Empty],
-        notes: Vec::new(),
+        notes,
     })
 }
 
