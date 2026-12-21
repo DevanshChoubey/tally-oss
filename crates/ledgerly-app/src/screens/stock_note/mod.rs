@@ -1232,10 +1232,10 @@ impl StockNoteScreen {
                 .map(ledgerly_api::Command::CreateBatch)
                 .collect();
             self.posting = Some(if self.alteration.is_some() {
-                submit::send_alteration_with(worker, batches, v)
+                submit::send_alteration_from(worker, batches, v, self.extras.gate.stand())
             } else {
                 let shown = self.extras.number_shown(&v);
-                submit::send_shown_voucher(worker, batches, v, shown)
+                submit::send_voucher_from(worker, batches, v, shown, self.extras.gate.stand())
             });
             ui.ctx().request_repaint();
         }
@@ -1336,6 +1336,11 @@ impl Screen for StockNoteScreen {
         }
         let settled = on_top || (!self.focus_pending && self.keyboard_on == Some(self.focus));
         self.type_ahead.begin(ui.ctx(), settled);
+        if self.extras.follow_books(ctx) {
+            // The lists of notes and orders to pick from are asked for again.
+            (self.pending, self.pending_ticket) = (None, None);
+            (self.orders, self.orders_ticket) = (None, None);
+        }
         if self.create_ui(ui, ctx) {
             return ScreenAction::Stay;
         }

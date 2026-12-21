@@ -450,6 +450,7 @@ fn saved_entries_are_shown_and_typed_in_only_when_correcting() {
         recent_dir: None,
         reset_to_home: false,
         books_serial: 0,
+        books_at: None,
         opening: None,
         shared: None,
         joined: None,

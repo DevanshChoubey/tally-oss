@@ -42,6 +42,8 @@ pub(crate) enum BalanceShown {
 /// The answers held, and the requests in flight.
 #[derive(Default)]
 pub(crate) struct Extras {
+    /// The books the answers are about ([`crate::AppCtx::books_serial`]).
+    books_seen: Option<u64>,
     /// Whether Save can be pressed (UX review F-10).
     pub(crate) gate: crate::screens::save_gate::SaveGate,
     /// What the number answer is for.
@@ -92,6 +94,24 @@ pub(crate) fn fetch_open_bills(
 }
 
 impl Extras {
+    /// Runs each frame, first. `true` when the books on screen changed since the last frame (a save
+    /// here, by another program or on another computer): answers about the old ones are forgotten,
+    /// so the screen asks again, and does the same with its own.
+    pub(crate) fn follow_books(&mut self, ctx: &crate::AppCtx) -> bool {
+        self.gate.stand().follow(ctx.books_at);
+        let seen = self.books_seen.replace(ctx.books_serial);
+        if seen.is_none_or(|serial| serial == ctx.books_serial) {
+            return false;
+        }
+        self.balance_for = None;
+        self.balance_ticket = None;
+        self.open_for = None;
+        self.open_ticket = None;
+        self.invoiced_for = None;
+        self.invoiced_ticket = None;
+        true
+    }
+
     /// Forgets the number, so the next frame asks again (after a save the next number is a new one).
     pub(crate) fn forget_number(&mut self) {
         self.number_for = None;

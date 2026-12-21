@@ -165,6 +165,9 @@ pub struct AppCtx {
     /// screen that keeps an engine answer about the books as they were can tell that they changed
     /// (a save here or on another computer) and ask again.
     pub books_serial: u64,
+    /// Where the file stood when `books` were read (round s110): what a voucher screen's figures
+    /// are worked out on, for the look at what changed before it saves (`shell::stand`).
+    pub books_at: Option<ledgerly_api::BooksHead>,
     /// The worker that runs every `ledgerly-api` call off the UI thread, when a company file is
     /// open. Wave 2 wiring (W6, W7) moves screens from `books` to this.
     pub api: Option<crate::worker::ApiWorker>,

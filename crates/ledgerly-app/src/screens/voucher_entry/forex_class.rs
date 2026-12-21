@@ -217,6 +217,13 @@ impl ForexClass {
         self.draft = None;
     }
 
+    /// The books changed: the journal is drafted again from what is selected.
+    pub(super) fn books_changed(&mut self) {
+        self.draft_call = Latest::default();
+        self.draft_asked = None;
+        self.draft = None;
+    }
+
     /// Asks the engine for the listing as of `date` and the draft of the selection whenever they
     /// changed. `true` while a call is out.
     fn drive(

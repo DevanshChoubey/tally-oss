@@ -20,13 +20,14 @@ use ledgerly_api::tds::TaxKind;
 use ledgerly_api::tds::masters::DeductorDetails;
 use ledgerly_api::{Api, Command};
 use ledgerly_core::{Date, LedgerId, Outcome, VoucherId};
-use ledgerly_model::ReservedGroup;
 use ledgerly_model::seed_groups::reserved_groups;
+use ledgerly_model::{ReservedGroup, Voucher};
 use time::Month;
 
 use super::pay_head_form::PayHeadBooks;
 use crate::screens::tds::month_of;
 use crate::screens::wire::unsupported_text;
+use crate::shell::stand::draft_on_newest;
 
 /// What the reports are asked for. The screen keeps it; `resolve` gives the first one.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -496,9 +497,33 @@ fn gather(api: &Api, today: Date, selection: Option<Selection>) -> Result<Payrol
     })))
 }
 
-/// Posts the voucher the process tab shows for `selection`, drafted again with the next free
-/// voucher id. Returns the posted voucher's number, or why nothing was posted.
-pub(super) fn post(api: &mut Api, selection: &Selection) -> Result<String, String> {
+/// Posts the voucher the process tab shows for `selection`, drafted again on the newest books with
+/// the next free voucher id; nothing is posted when it is not the one `shown` any more (round
+/// s110). Returns the posted voucher's number, or why nothing was posted.
+pub(super) fn post(
+    api: &mut Api,
+    selection: &Selection,
+    shown: Option<&Voucher>,
+) -> Result<String, String> {
+    let draft = draft_on_newest(api, shown, |api| drafted(api, selection))?;
+    let result = match api
+        .execute(Command::PostVoucher(draft))
+        .map_err(|e| e.to_string())?
+    {
+        Outcome::Value(r) => r,
+        Outcome::Unsupported(u) => return Err(unsupported_text(&u)),
+    };
+    crate::shell::submit::note_changed();
+    let posted = result
+        .posted
+        .ok_or_else(|| "the engine did not return the posted voucher".to_owned())?;
+    Ok(posted
+        .number
+        .map_or_else(|| posted.id.0.to_string(), String::from))
+}
+
+/// The voucher the engine fills for `selection`, with the next free voucher id.
+fn drafted(api: &Api, selection: &Selection) -> Result<Voucher, String> {
     let books = match api.books().map_err(|e| e.to_string())? {
         Outcome::Value(b) => b,
         Outcome::Unsupported(u) => return Err(unsupported_text(&u)),
@@ -516,27 +541,13 @@ pub(super) fn post(api: &mut Api, selection: &Selection) -> Result<String, Strin
         .next_back()
         .map_or(Some(1), |id| id.0.checked_add(1))
         .ok_or_else(|| "no free voucher id is left".to_owned())?;
-    let draft = match api
+    match api
         .payroll_draft(&fill_for(selection, ledger, VoucherId(next)))
         .map_err(|e| e.to_string())?
     {
-        Outcome::Value(d) => d,
-        Outcome::Unsupported(u) => return Err(unsupported_text(&u)),
-    };
-    let result = match api
-        .execute(Command::PostVoucher(draft.voucher))
-        .map_err(|e| e.to_string())?
-    {
-        Outcome::Value(r) => r,
-        Outcome::Unsupported(u) => return Err(unsupported_text(&u)),
-    };
-    crate::shell::submit::note_changed();
-    let posted = result
-        .posted
-        .ok_or_else(|| "the engine did not return the posted voucher".to_owned())?;
-    Ok(posted
-        .number
-        .map_or_else(|| posted.id.0.to_string(), String::from))
+        Outcome::Value(d) => Ok(d.voucher),
+        Outcome::Unsupported(u) => Err(unsupported_text(&u)),
+    }
 }
 
 /// The months of the Alt+F2 list: each month with a posted salary voucher (`salary`, first

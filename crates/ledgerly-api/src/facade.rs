@@ -45,7 +45,7 @@ use ledgerly_model::seed_godowns::default_godowns;
 use ledgerly_model::seed_groups::reserved_groups;
 use ledgerly_model::seed_ledgers::predefined_ledgers;
 use ledgerly_model::seed_voucher_types::default_voucher_types;
-use ledgerly_model::{Books, Company, MasterSnapshot};
+use ledgerly_model::{Books, Company, MasterSnapshot, Voucher};
 use ledgerly_reports::{Report, ReportParams};
 use ledgerly_store::follow::{Followed, follow};
 use ledgerly_store::load::is_journal;
@@ -66,6 +66,10 @@ use crate::security::Action;
 
 /// The app version written to every audit record.
 const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
+
+/// Another program's records are followed one by one up to this many; for more the file is read
+/// again.
+const FOLLOWED_AT_ONCE: usize = 1000;
 
 /// The command and query facade over one company file.
 #[derive(Debug)]
@@ -117,6 +121,12 @@ pub struct Api {
     /// What a voucher past a party's credit terms meets at saving, for this session only
     /// (`credit_limit.rs`).
     pub(crate) credit: crate::credit_limit::CreditGate,
+}
+
+/// The books and the journal while others stand in their place ([`Api::put_aside`]).
+pub(crate) struct Aside {
+    cache: Cache,
+    journal: Vec<AuditRecord>,
 }
 
 /// The state of the books cache.
@@ -321,6 +331,8 @@ impl Api {
     ///
     /// # Errors
     /// - [`ApiError::Engine`] when the engine refuses the command (nothing is written).
+    /// - [`ApiError::BooksChanged`] when another program saved first something the figures of the
+    ///   command's voucher rest on (nothing is written; the books held are then the newest).
     /// - [`ApiError::Store`] when the commit fails (nothing is written), or when the commit
     ///   succeeded but the books could not be reloaded. In the second case the change is saved
     ///   and the next command reloads the books.
@@ -344,8 +356,16 @@ impl Api {
         if matches!(self.cache, Cache::Stale) {
             self.reload()?;
         }
+        let worked = if let Command::PostVoucher(v)
+        | Command::AlterVoucher(v)
+        | Command::InsertVoucher { voucher: v, .. } = &cmd
+        {
+            vec![v.clone()]
+        } else {
+            Vec::new()
+        };
         let planned = move |api: &Api| api.plan(cmd.clone());
-        Ok(match self.commit_planned(shown, extra, planned)? {
+        Ok(match self.commit_planned(shown, extra, &worked, planned)? {
             Outcome::Value(Committed::Nothing) => Outcome::Value(CommandResult::unchanged()),
             Outcome::Value(Committed::Saved(events, receipt)) => {
                 Outcome::Value(CommandResult::committed(&events, receipt))
@@ -358,12 +378,18 @@ impl Api {
     /// writer was first, works them out again on the newest books (round s104: the loop of
     /// [`Api::execute_with`], for callers that plan more than one command).
     ///
+    /// The figures in `worked`, the vouchers planned, were worked out by the caller on the books
+    /// held here. When what the other writer saved changes what they rest on
+    /// ([`Api::changed_since`]), working the command out again would post them as they were, so
+    /// nothing is saved (round s110).
+    ///
     /// # Errors
-    /// As [`Api::execute`].
+    /// [`ApiError::BooksChanged`]; as [`Api::execute`].
     pub(crate) fn commit_planned(
         &mut self,
         shown: Option<&str>,
         extra: impl Fn(&[Event]) -> Vec<Event>,
+        worked: &[Voucher],
         planned: impl Fn(&Api) -> Result<Outcome<Vec<Event>>, ApiError>,
     ) -> Result<Outcome<Committed>, ApiError> {
         loop {
@@ -390,6 +416,11 @@ impl Api {
                     self.read_newest()?;
                     if self.at == stood_at {
                         return Err(StoreError::Moved.into());
+                    }
+                    for voucher in worked {
+                        if let Some(change) = self.changed_since(stood_at, voucher)? {
+                            return Err(ApiError::BooksChanged(change));
+                        }
                     }
                 }
                 Err(e) => return Err(e),
@@ -801,6 +832,59 @@ impl Api {
         self.at = at;
         self.read_journal();
         Ok(())
+    }
+
+    /// Reads what another program saved in the file since the books here were read: only the new
+    /// records, when the books held can follow them. `true` when there was something.
+    ///
+    /// # Errors
+    /// As [`Api::reload`].
+    pub(crate) fn follow_file(&mut self) -> Result<bool, ApiError> {
+        let stood_at = self.at;
+        if self.store.head()? == stood_at && !matches!(self.cache, Cache::Stale) {
+            return Ok(false);
+        }
+        let mut records = self.store.events(stood_at.seq, FOLLOWED_AT_ONCE)?;
+        let known = records
+            .first()
+            .is_some_and(|r| r.seq == stood_at.seq && r.hash == stood_at.hash);
+        if !known || records.len() == FOLLOWED_AT_ONCE {
+            self.reload()?;
+            return Ok(true);
+        }
+        records.remove(0);
+        let Some(last) = records.last() else {
+            self.reload()?;
+            return Ok(true);
+        };
+        let receipt = CommitReceipt {
+            seqs: records.iter().map(|r| r.seq).collect(),
+            last_hash: last.hash,
+        };
+        let events: Vec<Event> = records.into_iter().map(|r| r.event).collect();
+        self.settle(&events, &receipt)?;
+        Ok(true)
+    }
+
+    /// Puts `books` in the place of the ones held, with the journal up to record `until`, and
+    /// gives what they replaced, for [`Api::put_back`].
+    pub(crate) fn put_aside(&mut self, books: Cache, until: EventSeq) -> Aside {
+        let journal = self
+            .journal
+            .iter()
+            .filter(|r| r.seq <= until)
+            .cloned()
+            .collect();
+        Aside {
+            cache: std::mem::replace(&mut self.cache, books),
+            journal: std::mem::replace(&mut self.journal, journal),
+        }
+    }
+
+    /// Takes the books [`Api::put_aside`] gave as the ones held again.
+    pub(crate) fn put_back(&mut self, kept: Aside) {
+        self.cache = kept.cache;
+        self.journal = kept.journal;
     }
 
     /// Re-reads what is kept from the journal: the lock date and the security settings.

@@ -880,9 +880,15 @@ impl PayrollScreen {
         let Some(selection) = self.selection.clone() else {
             return;
         };
+        let shown = match &data.draft {
+            Some(Outcome::Value(draft)) if data.selection == selection => {
+                Some(draft.voucher.clone())
+            }
+            Some(Outcome::Value(_) | Outcome::Unsupported(_)) | None => None,
+        };
         let tr = self.tr.clone();
         self.action.start_asking(worker, move |api| {
-            fetch::post(api, &selection)
+            fetch::post(api, &selection, shown.as_ref())
                 .map(|number| tr.tf("payroll.process.posted", &[("number", &number)]))
         });
     }
