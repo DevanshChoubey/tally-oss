@@ -90,8 +90,8 @@ pub use text::{
 };
 pub use voucher_view::{
     ItemPreclose, PrecloseForm, VoucherView, VoucherViewError, VoucherViewItem, VoucherViewLine,
-    VoucherViewScreen, audit_lines, item_texts, posting_columns, preclose_text, voucher_title,
-    voucher_view,
+    VoucherViewScreen, audit_lines, item_label, item_texts, posting_columns, preclose_text,
+    voucher_title, voucher_view,
 };
 
 /// Rows moved by Page Up and Page Down.

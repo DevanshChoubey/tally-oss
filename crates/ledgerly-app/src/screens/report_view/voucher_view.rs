@@ -37,7 +37,7 @@
 use egui::{Frame, Key, Margin, Modifiers, Rect, RichText, Sense, Stroke, Ui, pos2, vec2};
 use ledgerly_api::{ChangeKind, EntryOrigin, VoucherDetail};
 use ledgerly_core::{Date, DrCr, Paise, Qty, Rate, SignedAmount, VoucherId, format::format_inr};
-use ledgerly_model::{BaseVoucherKind, Books, InventoryLine, VoucherStatus};
+use ledgerly_model::{BaseVoucherKind, Books, InventoryLine, JournalSide, VoucherStatus};
 use thiserror::Error;
 
 use super::Notice;
@@ -144,6 +144,9 @@ pub struct VoucherViewItem {
     pub amount: Paise,
     /// The quantity pre-closed on this line (round s27), when it has one.
     pub preclosed: Option<ItemPreclose>,
+    /// The side of a stock journal line (round s110); `None` on every other voucher, and on a
+    /// stock journal stored without one.
+    pub side: Option<JournalSide>,
 }
 
 /// A pre-close stored on one stock line (help.tallysolutions.com/pre-close-sales-order/, read
@@ -193,6 +196,17 @@ pub fn item_texts(item: &VoucherViewItem) -> (String, String, String) {
         crate::ui::format::grouped_text(&rate).unwrap_or(rate),
         format_inr(item.amount),
     )
+}
+
+/// The item's name as the Item table shows it: a stock journal line says its side after the name.
+#[must_use]
+pub fn item_label(item: &VoucherViewItem) -> String {
+    let key = match item.side {
+        None => return item.name.clone(),
+        Some(JournalSide::Source) => "voucher_view.item.source",
+        Some(JournalSide::Destination) => "voucher_view.item.destination",
+    };
+    crate::i18n::tf(key, &[("item", &item.name)])
 }
 
 /// `text` ended with one full stop: a name such as "Ananya K." already ends with one.
@@ -358,6 +372,7 @@ fn item_of(
         rate: line.rate,
         amount: line.amount,
         preclosed,
+        side: line.refs.side,
     })
 }
 
@@ -1410,7 +1425,7 @@ impl VoucherViewScreen {
             Self::paint_line(
                 ui,
                 width,
-                &item.name,
+                &item_label(item),
                 &[(qty, qty_w), (rate, rate_w), (amount, amount_w)],
             );
         }

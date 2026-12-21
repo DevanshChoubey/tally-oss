@@ -5,6 +5,7 @@ use super::allocation::{
     AllocColumn, AllocPanel, AllocRow, BatchHit, alloc_columns, allocated_qty, asks_allocations,
     search_batches, search_godowns,
 };
+use super::create::CreateFor;
 use super::{Field, ItemInvoiceScreen, Step, parse_decimal};
 use crate::screens::voucher_sheet::{self as sheet, InputSpec, Look};
 use crate::theme::{RADIUS_M, TEXT_BODY, TEXT_META, border_width, shadow_2};
@@ -174,7 +175,7 @@ impl ItemInvoiceScreen {
                 .map(|h| (h.id, h.name)),
         };
         let (id, name) =
-            hit.ok_or_else(|| "No godown matches; create it on the masters screen.".to_owned())?;
+            hit.ok_or_else(|| "No godown matches. Press Alt+C to create it.".to_owned())?;
         if let Some(a) = self.alloc_row_mut(panel) {
             a.godown = Some(id);
             a.godown_text = name;
@@ -538,6 +539,20 @@ impl ItemInvoiceScreen {
                 self.alloc = Some(AllocPanel { pick: j, ..open });
                 events.submit = true;
             }
+        }
+        // Alt+C in the godown box: the godown's own form, on top (round s110).
+        if let Some(open) = self.alloc
+            && open.column == AllocColumn::Godown
+            && ui
+                .ctx()
+                .input_mut(|i| super::consume_exact(i, Key::C, egui::Modifiers::ALT))
+        {
+            self.begin_create_for(CreateFor::Godown {
+                line: open.line,
+                row: open.row,
+            });
+            ui.ctx().request_repaint();
+            return;
         }
         if ui
             .ctx()
