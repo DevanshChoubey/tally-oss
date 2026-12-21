@@ -4,7 +4,9 @@
 //! purchase line, with each head's tax summed unrounded over the lines and rounded once to the
 //! paisa (see `ledgerly_gst::gstr3b`'s `add_purchase`). A draft cannot know the s.16(2)
 //! conditions (the supplier's bill in 2B, receipt of the goods, payment within 180 days), so the
-//! figure is the credit that is eligible before those are met.
+//! figure is the credit that is eligible before those are met. The s.16(4) time limit is applied
+//! where the supplier's invoice date alone shows it has passed (30 November after its financial
+//! year); an annual return furnished earlier, or a return filed late, is seen in GSTR-3B only.
 
 use ledgerly_core::{
     Decimal, LedgerId, MoneyError, Outcome, Paise, RoundingRule, round_rupees_to_paise,
@@ -12,6 +14,7 @@ use ledgerly_core::{
 use ledgerly_gst::GstError;
 use ledgerly_gst::compute::{GstBreakup, LineSource, LineTax};
 use ledgerly_gst::itc::itc_eligibility;
+use ledgerly_gst::return_facts::{CreditTiming, ReturnFacts, credit_timing};
 use ledgerly_model::{BaseVoucherKind, Books, Taxability, Voucher};
 
 use crate::gst::bundled_pack;
@@ -83,6 +86,12 @@ pub(crate) fn eligible_itc(
         Outcome::Value(rules) => rules,
         Outcome::Unsupported(u) => return Ok(Some(Outcome::Unsupported(u))),
     };
+    let late = v.reference_date.is_some_and(|invoice| {
+        matches!(
+            credit_timing(invoice, v.date, &ReturnFacts::default()),
+            Outcome::Value(CreditTiming::Late)
+        )
+    });
     let (mut eligible, mut not_claimable) = (Sums::default(), Sums::default());
     for l in &breakup.lines {
         match l.taxability {
@@ -114,7 +123,7 @@ pub(crate) fn eligible_itc(
             Outcome::Value(e) => e,
             Outcome::Unsupported(u) => return Ok(Some(Outcome::Unsupported(u))),
         };
-        if eligibility.is_claimable() {
+        if eligibility.is_claimable() && !late {
             eligible.add(l)?;
         } else {
             not_claimable.add(l)?;

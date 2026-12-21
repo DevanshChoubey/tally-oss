@@ -82,7 +82,8 @@
 //!   (`LineRareFields::ineligible_reason`) goes there and in neither 4(A) nor 4(B)(1); so does
 //!   every line of a purchase that is charged CGST and SGST (or UTGST) while its place of supply
 //!   is not the State of the company's registration (the supplier's State is the place of supply
-//!   under those heads). A mark without a reason, and a mark from a master or the company, stay
+//!   under those heads), and so does every line of a purchase whose supplier's invoice is past the
+//!   s.16(4) limit (round s110; *Time limit of the credit* below). A mark without a reason, and a mark from a master or the company, stay
 //!   s.17(5): 4(A) and 4(B)(1), as before. A debit note or a reverse-charge purchase touching
 //!   4(D)(2) credit makes the working `Unsupported`, naming the voucher. An invoice
 //!   whose tax rounds differently as one figure than as its eligible and marked parts makes table
@@ -104,6 +105,18 @@
 //!   its time of supply as for sales.
 //! * Optional and cancelled vouchers are not in the books and are left out. Regular and post-dated
 //!   vouchers dated in the period are included.
+//!
+//! # Time limit of the credit (round s110)
+//!
+//! A purchase with a supplier's invoice date (`Voucher::reference_date`) is checked against
+//! s.16(4) by [`crate::return_facts::credit_timing`], which needs no mark on the voucher. Too
+//! late: its tax is in 4(D)(2) only, whatever its lines are marked. Not settled by the dates
+//! recorded: the working is `Unsupported`, naming the purchase and what to record. A purchase
+//! with **no** invoice date is counted as before, as in time: the books hold no date to compare.
+//! A reverse-charge purchase from a registered supplier that is too late makes 4(A)(3)
+//! `Unsupported`, as how that credit is reported is not worked out; from an unregistered supplier
+//! the document is the company's own invoice (s.31(3)(f)), whose date is not compared. A debit
+//! note on a purchase whose credit was too late is refused like one on a marked purchase.
 //!
 //! # Rounding
 //!
@@ -258,7 +271,7 @@ use crate::pack::{RulePack, RuleSet};
 use crate::rcm::{
     RcmLiability, RcmPayable, reverse_charge, reverse_charge_for_company, unmarked_class_match,
 };
-use crate::return_facts::ReturnFacts;
+use crate::return_facts::{CreditTiming, ReturnFacts, credit_timing};
 use crate::rule37_period::rule37_in_period_with_facts;
 
 /// One figure of the working that is compared with the portal.
@@ -2104,6 +2117,12 @@ fn add_debit_note(
         );
     }
     supported!(original_state_check(scope, v, original)?);
+    if supported!(credit_is_late(scope, original, original.date)) {
+        return debit_note_refused(
+            v,
+            "corrects a purchase whose credit was past its time limit (CGST Act s.16(4)); that credit is in table 4(D)(2), and how a note nets against it is not worked out, so adjust 4(D)(2) for this note in the portal by hand",
+        );
+    }
     let priced = supported!(price(scope, v)?);
     let mut split = CreditSplit::default();
     for (position, line_tax) in priced.positions.iter().zip(&priced.breakup.lines) {
@@ -2766,6 +2785,27 @@ fn add_reverse_charge(
     Ok(Outcome::Value(()))
 }
 
+/// Whether the document of a reverse-charge purchase is the supplier's invoice: a registered
+/// supplier issues one, while the recipient invoices an unregistered one's supply (s.31(3)(f)).
+fn invoiced_by_registered_supplier(v: &Voucher, masters: &Masters) -> bool {
+    let party = v
+        .party
+        .and_then(|id| masters.ledgers.get(&id))
+        .and_then(|l| l.party.as_ref());
+    match party.map(|p| p.registration) {
+        Some(RegistrationType::Regular | RegistrationType::Composition | RegistrationType::Sez) => {
+            true
+        }
+        Some(
+            RegistrationType::Unregistered
+            | RegistrationType::Consumer
+            | RegistrationType::Overseas
+            | RegistrationType::Uin,
+        )
+        | None => false,
+    }
+}
+
 /// The credit on a reverse-charge purchase, each head rounded once per figure.
 fn rc_credit(
     v: &Voucher,
@@ -2826,6 +2866,14 @@ fn rc_credit(
             cess: Decimal::ZERO,
         };
         split.add(&eligibility, &line)?;
+    }
+    // The return is that of the time of supply; the credit is taken no earlier than the entry.
+    let taken = v.rare.supply_date.map_or(v.date, |d| d.max(v.date));
+    if invoiced_by_registered_supplier(v, masters) && supported!(credit_is_late(scope, v, taken)) {
+        return unsupported(
+            "GSTR-3B table 4(D)(2) for a reverse-charge purchase",
+            "its credit is past the time limit (CGST Act s.16(4)), and how that credit is reported with reverse charge is not worked out; enter 4(D)(2) in the portal by hand",
+        );
     }
     let credit = split.rounded(v)?;
     if credit.other_ineligible != Gstr3bTaxAmounts::default() {
@@ -2967,7 +3015,8 @@ fn add_forward_purchase(
             masters,
             &priced.rules,
         )?);
-        let restricted = received_in_other_state(scope, v, priced.breakup.heads);
+        let restricted = received_in_other_state(scope, v, priced.breakup.heads)
+            || supported!(credit_is_late(scope, v, v.date));
         match &eligibility {
             ItcEligibility::Eligible
             | ItcEligibility::Blocked { .. }
@@ -2997,6 +3046,24 @@ fn add_forward_purchase(
         rc_unsupported(&mut totals.table_4_unsupported, u);
     }
     Ok(Outcome::Value(()))
+}
+
+/// Whether the credit of a purchase is taken after its s.16(4) limit in the return that holds
+/// `taken` (module docs, *Time limit of the credit*). `false` when the purchase has no
+/// supplier's invoice date.
+fn credit_is_late(scope: &Scope<'_>, v: &Voucher, taken: Date) -> Outcome<bool> {
+    let Some(invoice) = v.reference_date else {
+        return Outcome::Value(false);
+    };
+    match credit_timing(invoice, taken, scope.facts) {
+        Outcome::Value(timing) => Outcome::Value(match timing {
+            CreditTiming::Late => true,
+            CreditTiming::InTime => false,
+        }),
+        Outcome::Unsupported(u) => {
+            Outcome::unsupported(u.what, format!("{}: {}", label(v), u.reason))
+        }
+    }
 }
 
 /// Whether the purchase is an intra-State supply received in a State other than its place of
