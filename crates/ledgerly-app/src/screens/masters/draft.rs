@@ -547,24 +547,7 @@ impl MasterDraft {
                 parent: g.parent.map(|p| p.0),
             })),
             MasterSnapshot::StockItem(i) => {
-                Outcome::Value(MasterDraft::StockItem(StockItemDraft {
-                    name: i.name.clone(),
-                    aliases: i.aliases.join(", "),
-                    group: i.group,
-                    unit: Some(i.unit),
-                    valuation: i.valuation,
-                    hsn: i.hsn.as_ref().map_or_default(|h| h.as_str().to_owned()),
-                    batches: i.batches_enabled,
-                    mfg_date: i.track_mfg_date,
-                    expiry_dates: i.use_expiry_dates,
-                    reverse_charge: i.reverse_charge,
-                    ineligible_itc: i.ineligible_itc,
-                    gst: item_gst::rows_of(i),
-                    gst_correcting: false,
-                    // Shown exactly as stored, so an unchanged row saves the same rate.
-                    standard_prices: rate_rows(&i.standard_prices),
-                    standard_costs: rate_rows(&i.standard_costs),
-                }))
+                Outcome::Value(MasterDraft::StockItem(stock_item_draft(i)))
             }
             MasterSnapshot::Godown(g) => Outcome::Value(MasterDraft::Godown(TreeDraft {
                 name: g.name.clone(),
@@ -843,6 +826,28 @@ fn group_class(
 fn plain_rupees(amount: Paise) -> String {
     let abs = amount.get().unsigned_abs();
     format!("{}.{:02}", abs / 100, abs % 100)
+}
+
+/// The item form filled with an existing item.
+fn stock_item_draft(i: &StockItem) -> StockItemDraft {
+    StockItemDraft {
+        name: i.name.clone(),
+        aliases: i.aliases.join(", "),
+        group: i.group,
+        unit: Some(i.unit),
+        valuation: i.valuation,
+        hsn: i.hsn.as_ref().map_or_default(|h| h.as_str().to_owned()),
+        batches: i.batches_enabled,
+        mfg_date: i.track_mfg_date,
+        expiry_dates: i.use_expiry_dates,
+        reverse_charge: i.reverse_charge,
+        ineligible_itc: i.ineligible_itc,
+        gst: item_gst::rows_of(i),
+        gst_correcting: false,
+        // Shown exactly as stored, so an unchanged row saves the same rate.
+        standard_prices: rate_rows(&i.standard_prices),
+        standard_costs: rate_rows(&i.standard_costs),
+    }
 }
 
 fn ledger_draft(l: &Ledger) -> LedgerDraft {
