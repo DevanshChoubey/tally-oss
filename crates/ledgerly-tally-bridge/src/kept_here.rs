@@ -44,7 +44,7 @@ fn postings(v: &Voucher) -> Vec<Posting> {
 
 /// Whether `key` of a voucher's kept details is a working of this program (`tds.working`). A tag
 /// of an export is in capitals, and an attribute starts with `@`.
-fn is_working(key: &str) -> bool {
+pub(crate) fn is_working(key: &str) -> bool {
     key.starts_with(|c: char| c.is_ascii_lowercase())
 }
 
