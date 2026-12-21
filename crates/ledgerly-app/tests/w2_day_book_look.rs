@@ -166,13 +166,17 @@ fn the_key_bar_reads_like_the_mocks() {
     // provenance: index.html `SCREENS['day-book'].keys`: "J / K" Move, Enter Alter voucher and
     // Ctrl+Enter Display voucher (round s32: Enter opens a voucher in alteration mode), Alt+X
     // Cancel and Alt+D Delete (round s30), F2 Date, F4 Voucher type (round s30,
-    // F-24), Esc Back. Catches "F2 Period".
+    // F-24), Esc Back. Catches "F2 Period". Round s102 adds Alt+I Insert, Alt+A Add and Alt+2
+    // Duplicate after Alt+D (mock `day-book.insert`, design/mock-v2/index.html).
     let expected: Vec<(String, String)> = [
         ("J / K", "Move"),
         ("Enter", "Alter voucher"),
         ("Ctrl+Enter", "Display voucher"),
         ("Alt+X", "Cancel"),
         ("Alt+D", "Delete"),
+        ("Alt+I", "Insert"),
+        ("Alt+A", "Add"),
+        ("Alt+2", "Duplicate"),
         ("F2", "Date"),
         ("F4", "Voucher type"),
         ("Esc", "Back"),

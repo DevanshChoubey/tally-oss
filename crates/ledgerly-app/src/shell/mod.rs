@@ -53,6 +53,7 @@ pub mod sidebar;
 mod stack;
 pub mod submit;
 pub mod topbar;
+mod voucher_list_keys;
 mod voucher_note;
 mod voucher_question;
 mod welcome;
@@ -559,6 +560,7 @@ impl Shell {
             | Action::CancelVoucher
             | Action::DuplicateVoucher
             | Action::InsertVoucher
+            | Action::AddVoucher
             | Action::Undo
             | Action::ToggleDetail
             | Action::Print
@@ -1160,6 +1162,9 @@ impl Shell {
         self.palette_frame(ui);
         if !self.palette.is_open() {
             self.voucher_question_frame(ui);
+            if self.voucher_question.is_none() {
+                self.list_voucher_keys(ui);
+            }
         }
 
         self.regions.keep_keys(ui.ctx());
@@ -1602,6 +1607,7 @@ fn asked_name(target: &PaletteTarget) -> &str {
             | Action::CancelVoucher
             | Action::DuplicateVoucher
             | Action::InsertVoucher
+            | Action::AddVoucher
             | Action::Undo
             | Action::ToggleDetail
             | Action::Print

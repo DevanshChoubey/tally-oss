@@ -386,7 +386,9 @@ impl Api {
     /// [`ApiError::Engine`] when the engine refuses the command; [`ApiError::Stale`] after a
     /// saved change whose reload failed.
     pub(crate) fn plan(&self, cmd: Command) -> Result<Outcome<Vec<Event>>, ApiError> {
-        if let Command::PostVoucher(v) | Command::AlterVoucher(v) = &cmd
+        if let Command::PostVoucher(v)
+        | Command::AlterVoucher(v)
+        | Command::InsertVoucher { voucher: v, .. } = &cmd
             && v.rare
                 .extra
                 .contains_key(crate::payroll::vouchers::PAYROLL_KEY)
@@ -400,7 +402,9 @@ impl Api {
             Cache::Blocked(unsupported) => return Ok(Outcome::Unsupported(unsupported.clone())),
             Cache::Stale => return Err(ApiError::Stale),
         };
-        if let Command::PostVoucher(v) | Command::AlterVoucher(v) = &cmd
+        if let Command::PostVoucher(v)
+        | Command::AlterVoucher(v)
+        | Command::InsertVoucher { voucher: v, .. } = &cmd
             && v.rare
                 .extra
                 .contains_key(ledgerly_gst::itc_adjustment::ITC_ADJUSTMENT_KEY)
@@ -415,6 +419,13 @@ impl Api {
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
         };
         let cmd = command::assign_ids(cmd, books)?;
+        if let Command::InsertVoucher { voucher, before } = cmd {
+            // Checked against the audit log as well as the books (round s102).
+            let holds = crate::insert_voucher::Holds::read(self, books)?;
+            let hold = |w: &ledgerly_model::Voucher| holds.why(w);
+            return command::run_insert(voucher, before, books, self.lock, &self.numbers, &hold)
+                .map_err(|e| deleted_names::name_deleted_ledger(&self.trail, ApiError::from(e)));
+        }
         let planned = command::run(cmd, books, self.lock, Some(&self.numbers))
             .map_err(|e| deleted_names::name_deleted_ledger(&self.trail, ApiError::from(e)))?;
         // An alteration that removed a matched voucher's bank date takes back its matches in

@@ -9,6 +9,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Insert, add and duplicate a voucher in a list** (round s102, not built or tested locally):
+  Alt+I on a voucher opens the entry screen for a voucher that stands before it. A type that
+  renumbers gives the new voucher the number of the one it stands before and moves the later ones
+  of its type, series and restart period up by one, in one change that is in the audit trail and
+  survives closing the file; a type that retains numbers gives it the next free number and changes
+  no other. Saving asks first, saying how many vouchers change number and the first and last
+  change; Esc keeps editing and nothing is written before Enter. An insertion that would change a
+  number given to someone outside is refused naming the voucher: a locked period, an e-way bill
+  record, a month marked filed, a number another voucher names, a number not written as the type
+  writes it, or a type that keeps its numbers. Alt+2 opens a copy (lines kept; number, e-invoice
+  and e-way records, bank date and bill settlements not) and Alt+A a new voucher on the selected
+  voucher's day, in English and Hindi, in the key bar and the shortcuts list. Mock states
+  `day-book.insert-question`, `day-book.insert-plain` and `day-book.insert-refused`.
 - **Auto Column, Stock Valuation Methods, on the Profit & Loss A/c and the Balance Sheet** (round
   s101, not built or tested locally): Alt+N lists Stock Valuation Methods last, for a company that
   values stock items. The report then shows the column as it stands (each item at its own method),

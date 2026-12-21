@@ -141,6 +141,7 @@ pub fn action_kind(action: Action) -> Option<BaseVoucherKind> {
         | Action::CancelVoucher
         | Action::DuplicateVoucher
         | Action::InsertVoucher
+        | Action::AddVoucher
         | Action::Undo
         | Action::ToggleDetail
         | Action::Print
