@@ -107,6 +107,10 @@ impl Api {
         quarter: u8,
         options: &StatementOptions,
     ) -> Result<Outcome<StatementFile>, ApiError> {
+        self.guard_report(
+            crate::security::ReportFacility::TdsReports,
+            crate::security::Action::Print,
+        )?;
         self.statement_for(tax, fy_start_year, quarter, options, false)
     }
 
@@ -121,6 +125,10 @@ impl Api {
         quarter: u8,
         options: &StatementOptions,
     ) -> Result<Outcome<StatementFile>, ApiError> {
+        self.guard_report(
+            crate::security::ReportFacility::TdsReports,
+            crate::security::Action::Print,
+        )?;
         self.statement_for(TaxKind::Tds, fy_start_year, quarter, options, true)
     }
 
