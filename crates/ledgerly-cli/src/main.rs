@@ -304,7 +304,7 @@ enum Cmd {
     /// Print a saved voucher as a PDF, the one the app's print preview saves.
     PrintVoucher(printing::PrintVoucherArgs),
     /// What the company prints on its invoices: its terms, the bank account to pay into, a
-    /// signatory line and a logo. Nothing prints until it is set.
+    /// signatory line and a logo.
     InvoicePrinting {
         /// What to do.
         #[command(subcommand)]

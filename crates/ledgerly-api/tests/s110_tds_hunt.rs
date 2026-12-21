@@ -24,7 +24,6 @@ use ledgerly_api::tds::reports::ReturnData;
 use ledgerly_api::tds::rules::{
     DeducteeType, LowerCertificate, NonResidentAnswers, PayeeAge, TdsNature,
 };
-use ledgerly_api::tds::statement::StatementOptions;
 use ledgerly_api::tds::untaxed::UntaxedReason;
 use ledgerly_api::tds::voucher::TDS_WORKING_KEY;
 use ledgerly_api::{Api, Command};
@@ -171,11 +170,11 @@ fn a_catch_up_does_not_pass_over_an_earlier_certificate() {
     }
 }
 
-/// 60,000 of professional fees under a certificate at nil: tax 0, so no duty line and no row,
-/// though r.31A(4) asks for the particulars. The file is refused naming the voucher; it used to
-/// be written without a word about it.
+/// 60,000 of professional fees under a certificate at nil: tax 0, so no duty line, though
+/// r.31A(4) asks for the particulars. The return names it, and the file, once without a word about
+/// it, holds it under a nil challan (`s110_tds_transporter` reads the file).
 #[test]
-fn a_sum_under_a_nil_certificate_holds_the_statement_file() {
+fn a_sum_under_a_nil_certificate_is_named_by_the_return() {
     let (_dir, mut api) = tds_file();
     certified(
         &mut api,
@@ -195,14 +194,7 @@ fn a_sum_under_a_nil_certificate_holds_the_statement_file() {
             &UntaxedReason::NilCertificate("1234AB567C".to_owned())
         )
     );
-    let why = refusal(
-        api.statement_file(TaxKind::Tds, 2025, 2, &StatementOptions::default())
-            .unwrap(),
-    );
-    assert!(
-        why.contains("Voucher 1 of 2025-08-01, Shah Builders"),
-        "{why}"
-    );
+    assert!(r.untaxed[0].needed_in_statement());
 }
 
 /// 40,000 alone is within 50,000: listed as such, and not a reason to hold the file. Saved after

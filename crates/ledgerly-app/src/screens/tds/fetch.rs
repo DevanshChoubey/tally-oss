@@ -103,6 +103,9 @@ pub struct RolePick {
     /// Whether the deductee (s.206AB) or buyer (s.206CCA) was a specified person in 2023-24;
     /// `None` when not answered.
     pub non_filer_2023_24: Option<bool>,
+    /// Whether a TDS deductee's transporter's declaration is held for the financial year the form
+    /// names (the one the report date is in); other years are not shown and are kept.
+    pub transporter: bool,
     /// A TDS deductee's answers for a sum to a party outside India (s.195).
     pub non_resident: NonResidentAnswers,
     /// A TCS buyer's surcharge answer for the financial year the form names (the one the
@@ -149,6 +152,7 @@ impl RolePick {
             age: PayeeAge::NotRecorded,
             sale_of_goods: ReceiptCollection::NotApplicable,
             non_filer: None,
+            transporter: false,
             non_filer_2023_24: None,
             non_resident: NonResidentAnswers::default(),
             tcs_surcharge: None,
@@ -223,7 +227,9 @@ pub struct TdsData {
     pub as_of: Date,
     /// Tax deducted and not paid on the report date.
     pub outstandings: Outcome<Outstandings>,
-    /// The last quarter that ended before the report date.
+    /// The tax year and quarter `ret` and `abroad_ret` are for.
+    pub quarter: (i32, u8),
+    /// The return of the quarter chosen: at first the last that ended before the report date.
     pub ret: Outcome<ReturnData>,
     /// TDS: the same quarter's Form 27Q (Form 144) rows, sums to non-residents; `None` for TCS.
     pub abroad_ret: Option<Outcome<ReturnData>>,
@@ -267,21 +273,40 @@ pub enum TdsFeed {
     Failed(String),
 }
 
-/// The tax year and quarter (1 to 4) of the last quarter that ended before `today`.
+/// The tax year and quarter (1 to 4) `today` is in: April to June is 1.
 #[must_use]
-pub fn last_quarter(today: Date) -> (i32, u8) {
+pub fn running_quarter(today: Date) -> (i32, u8) {
     let month = u8::from(today.month());
-    // The quarter today is in, counted from April: April to June is 1.
-    let current = (month + 8) % 12 / 3 + 1;
     let year = if month >= 4 {
         today.year()
     } else {
         today.year() - 1
     };
-    match current {
-        1 => (year - 1, 4),
+    (year, (month + 8) % 12 / 3 + 1)
+}
+
+/// The quarter before `(year, quarter)`.
+#[must_use]
+pub fn quarter_before((year, quarter): (i32, u8)) -> (i32, u8) {
+    match quarter {
+        0 | 1 => (year - 1, 4),
         q => (year, q - 1),
     }
+}
+
+/// The quarter after `(year, quarter)`.
+#[must_use]
+pub fn quarter_after((year, quarter): (i32, u8)) -> (i32, u8) {
+    match quarter {
+        0..=3 => (year, quarter + 1),
+        4.. => (year + 1, 1),
+    }
+}
+
+/// The tax year and quarter (1 to 4) of the last quarter that ended before `today`.
+#[must_use]
+pub fn last_quarter(today: Date) -> (i32, u8) {
+    quarter_before(running_quarter(today))
 }
 
 /// The first and last day of the month `date` is in.
@@ -385,12 +410,20 @@ fn roles(
     year: i32,
 ) -> Result<Vec<RoleRow>, String> {
     let mut found: BTreeMap<LedgerId, (&'static str, String, RolePick)> = match tax {
-        TaxKind::Tds => api
-            .tds_ledger_roles()
-            .map_err(|e| e.to_string())?
-            .iter()
-            .map(|(id, r)| (*id, tds_role(r)))
-            .collect(),
+        TaxKind::Tds => {
+            let transporters = api.tds_transporters().map_err(|e| e.to_string())?;
+            api.tds_ledger_roles()
+                .map_err(|e| e.to_string())?
+                .iter()
+                .map(|(id, r)| {
+                    let (role, kind, mut pick) = tds_role(r);
+                    pick.transporter = transporters
+                        .get(id)
+                        .is_some_and(|years| years.contains(&year));
+                    (*id, (role, kind, pick))
+                })
+                .collect()
+        }
         TaxKind::Tcs => {
             let surcharge = api.tcs_surcharge_answers().map_err(|e| e.to_string())?;
             let establishments = api
@@ -444,8 +477,14 @@ fn roles(
 
 /// Reads everything the screen shows for `tax` on `today`, with the stat payment drafted for
 /// `request` when one is given.
-pub(super) fn fetch(api: &Api, tax: TaxKind, today: Date, request: Option<PayRequest>) -> TdsFeed {
-    match gather(api, tax, today, request) {
+pub(super) fn fetch(
+    api: &Api,
+    tax: TaxKind,
+    today: Date,
+    quarter: (i32, u8),
+    request: Option<PayRequest>,
+) -> TdsFeed {
+    match gather(api, tax, today, quarter, request) {
         Ok(feed) => feed,
         Err(text) => TdsFeed::Failed(text),
     }
@@ -486,6 +525,7 @@ fn gather(
     api: &Api,
     tax: TaxKind,
     today: Date,
+    (year, quarter): (i32, u8),
     request: Option<PayRequest>,
 ) -> Result<TdsFeed, String> {
     let books = match api.books().map_err(|e| e.to_string())? {
@@ -527,7 +567,6 @@ fn gather(
         .deductor_details(other)
         .map_err(|e| e.to_string())?
         .is_some();
-    let (year, quarter) = last_quarter(today);
     let draft = match &request {
         Some(r) => Some(
             api.stat_payment_draft_with(
@@ -553,6 +592,7 @@ fn gather(
         outstandings: api
             .tds_outstandings(tax, today)
             .map_err(|e| e.to_string())?,
+        quarter: (year, quarter),
         ret: api
             .quarterly_return(tax, year, quarter)
             .map_err(|e| e.to_string())?,
@@ -811,6 +851,13 @@ fn save_answers(
     let out = match (out, tax, pick.kind) {
         (Outcome::Value(()), TaxKind::Tds, RoleKind::Party) => {
             api.set_tds_non_resident(ledger, pick.non_resident)?
+        }
+        (out, _, _) => out,
+    };
+    // A deductee's transporter's declaration for the year.
+    let out = match (out, tax, pick.kind) {
+        (Outcome::Value(()), TaxKind::Tds, RoleKind::Party) => {
+            api.set_tds_transporter(ledger, year, pick.transporter)?
         }
         (out, _, _) => out,
     };

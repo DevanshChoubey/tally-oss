@@ -10,7 +10,7 @@
 //! # What is compared
 //!
 //! Only the **trial balance** is compared. Our side is the engine's own trial balance
-//! ([`ledgerly_reports::trial_balance::trial_balance`], detailed, as of `period.to()`); the
+//! ([`ledgerly_reports::trial_balance::ledger_trial_balance`], detailed, as of `period.to()`); the
 //! Tally side is `theirs.tb` as parsed by card X5. Every Tally row is resolved to one of our
 //! masters (by Tally GUID first, then by exact name) and the debit and credit columns are
 //! compared to the paisa. **Every row is listed with both values, matching or not**; a
@@ -51,7 +51,7 @@ use ledgerly_core::{DrCr, GroupId, LedgerId, Outcome, Paise, Period, Unsupported
 use ledgerly_model::{Books, Scenario};
 use ledgerly_reports::{
     Cell, ColumnSpec, Detail, DrillKey, Report, ReportFilter, ReportKind, ReportParams, RowKind,
-    trial_balance::trial_balance,
+    trial_balance::ledger_trial_balance,
 };
 use ledgerly_tally_xml::reports::{TReportAmount, TReportRow, TallyReports};
 
@@ -322,7 +322,9 @@ pub(crate) fn compare_rows(
         filter: ReportFilter::default(),
         exceptions_only: false,
     };
-    let report = match trial_balance(books, &params) {
+    // The other program's rows are ledgers and groups: no page read says how it lists the opening
+    // stock of the stock items, so ours are set against them without it.
+    let report = match ledger_trial_balance(books, &params) {
         Ok(Outcome::Value(report)) => report,
         Ok(Outcome::Unsupported(u)) => {
             return Err(SectionReport {

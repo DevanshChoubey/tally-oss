@@ -658,6 +658,7 @@ impl Api {
                 on_payment,
                 country: destination(books, voucher),
             }),
+            mark_copies: edoc.irn.is_none(),
         };
         Ok(render_invoice_pages_extras(
             template,

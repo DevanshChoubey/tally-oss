@@ -74,18 +74,22 @@ fn day_before(books: &Books, day: Date) -> Option<Date> {
         .filter(|d| *d >= books.company.books_begin)
 }
 
-/// The months of `params.period`, each clipped to it, with their labels.
+/// The months of `params.period`, each clipped to it, with their labels; a month that ends before
+/// the books begin has no balance sheet and is left out, unless every month does.
 ///
 /// # Errors
 /// [`ReportError::Invalid`] when the period is not inside one financial year.
-pub fn months(params: &ReportParams) -> Result<Vec<(String, Period)>, ReportError> {
+pub fn months(books: &Books, params: &ReportParams) -> Result<Vec<(String, Period)>, ReportError> {
     let fy = ledgerly_core::FinancialYear::containing(params.period.from())?;
     let monthly = ReportParams {
         columns: ColumnSpec::Monthly,
         ..params.clone()
     };
-    crate::params::expand_columns(&monthly, fy)?
-        .into_iter()
+    let all = crate::params::expand_columns(&monthly, fy)?;
+    let begun = |c: &ColumnHeader| c.period.is_none_or(|p| p.to() >= books.company.books_begin);
+    let any = all.iter().any(begun);
+    all.into_iter()
+        .filter(|c| !any || begun(c))
         .map(|c| {
             c.period
                 .map(|p| (c.label, p))
@@ -104,7 +108,7 @@ pub fn months(params: &ReportParams) -> Result<Vec<(String, Period)>, ReportErro
 /// As [`months`].
 pub fn sheet_dates(books: &Books, params: &ReportParams) -> Result<Vec<Date>, ReportError> {
     let mut dates = Vec::new();
-    for (_, month) in months(params)? {
+    for (_, month) in months(books, params)? {
         if let Some(d) = day_before(books, month.from()) {
             dates.push(d);
         }
@@ -279,7 +283,7 @@ pub fn funds_flow(
         return Ok(r);
     }
     let mut rows = Vec::new();
-    for (label, month) in months(params)? {
+    for (label, month) in months(books, params)? {
         let (opening, closing) = working_capital(books, sheets, month.from(), month.to())?;
         rows.push(ReportRow {
             key: Some(DrillKey::Analysis(AnalysisDrill::FundsFlowSummary(month))),

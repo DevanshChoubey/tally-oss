@@ -38,10 +38,11 @@ use ledgerly_tds::{
 mod advance;
 mod alter;
 mod cover;
+mod goods;
 mod several;
 
+use advance::{ADVANCE_NATURES, advance_amount, goods_advance_refusal, shape_of};
 pub use advance::{ADVANCE_TDS_KEY, AdvanceTds, stored_advance_tds};
-use advance::{advance_amount, shape_of};
 pub(crate) use alter::caught_up_guard;
 pub(crate) use cover::advance_in_use_guard;
 use cover::{credit_book, move_credit, shift_credit};
@@ -570,6 +571,7 @@ fn non_resident_working(
             advance_cover: Vec::new(),
             open_advances: Vec::new(),
             duty_ledger: None,
+            taxed: None,
         }]
     }))
 }
@@ -703,8 +705,21 @@ impl Api {
             }
             Residence::Unlisted(name) => return unlisted_country(&name),
         }
+        let transporter = pan_furnished
+            && self
+                .tds_transporters()?
+                .get(&shape.party)
+                .is_some_and(|years| years.contains(&year.start.year()));
         let mut parts = Vec::new();
         for (one, mut book) in natures {
+            let goods = if deductor.buyer_years.get(&year.start.year()) == Some(&true) {
+                match goods::excess_taxed(&books, one.nature, voucher.date, &book.earlier)? {
+                    Outcome::Value(taxed) => taxed,
+                    Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
+                }
+            } else {
+                None
+            };
             let certificate = certificates
                 .iter()
                 .find(|c| c.nature == one.nature && c.certificate.covers(voucher.date))
@@ -725,11 +740,14 @@ impl Api {
                     non_filer,
                 },
                 book,
+                goods,
+                transporter: transporter && one.nature == TdsNature::Contractor,
             });
         }
         let worked = work_parts(voucher, parts)?;
         if let Outcome::Value(workings) = &worked
             && let Some(u) = caught_up_under_certificate(workings, certificates)
+                .or_else(|| goods_advance_refusal(voucher, &shape, workings))
         {
             return Ok(Outcome::Unsupported(u));
         }
@@ -762,10 +780,13 @@ impl Api {
                 if advance {
                     return unsupported(
                         "TDS on an advance payment",
-                        "The Income-tax Act deducts at credit or payment, whichever is earlier, so \
-                         a payment to a deductee before the bill carries the deduction. Give the \
-                         payment an Advance reference and choose the nature of payment for it, \
-                         allocate it against the party's bill, or record it after the bill.",
+                        format!(
+                            "The Income-tax Act deducts at credit or payment, whichever is \
+                             earlier, so a payment to a deductee before the bill carries the \
+                             deduction. Give the payment an Advance reference and choose the \
+                             nature of payment for it (worked for {ADVANCE_NATURES}), allocate it \
+                             against the party's bill, or record it after the bill."
+                        ),
                     );
                 }
                 voucher.rare.extra.remove(TDS_WORKING_KEY);
@@ -1279,7 +1300,7 @@ fn receipt_collects_instead<T>(
 }
 
 /// Whether the party's master holds a PAN.
-fn party_has_pan(books: &Books, party: LedgerId) -> bool {
+pub(super) fn party_has_pan(books: &Books, party: LedgerId) -> bool {
     books
         .masters
         .ledgers
