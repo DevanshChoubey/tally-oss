@@ -66,7 +66,9 @@ impl Api {
             tally: None,
             closing_values: Vec::new(),
         };
-        let cmd = command::assign_ids(Command::CreateLedger(new), &books)?;
+        let cmd = Command::CreateLedger(new);
+        let taken = self.taken_id(&cmd, &books)?;
+        let cmd = command::assign_ids(cmd, &books, taken)?;
         let Command::CreateLedger(new) = &cmd else {
             return Ok(Outcome::unsupported(
                 "Pay head",

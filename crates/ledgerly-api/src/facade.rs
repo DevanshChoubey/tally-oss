@@ -93,7 +93,7 @@ pub struct Api {
     /// Where each voucher's records are in the log, and the names of deleted ledgers (round
     /// s31): read at every load, kept current at every save, and compared with one read from the
     /// whole log after every save in a debug build.
-    trail: Trail,
+    pub(crate) trail: Trail,
     /// The newest record the books hold.
     pub(crate) at: Head,
     /// How this copy reaches the computer that keeps the company; `None` when the file is here.
@@ -583,7 +583,8 @@ impl Api {
             Outcome::Value(removed) => removed,
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
         };
-        let cmd = command::assign_ids(cmd, books)?;
+        let taken = self.taken_id(&cmd, books)?;
+        let cmd = command::assign_ids(cmd, books, taken)?;
         if let Command::InsertVoucher { voucher, before } = cmd {
             // Checked against the audit log as well as the books (round s102).
             let holds = crate::insert_voucher::Holds::read(self, books)?;

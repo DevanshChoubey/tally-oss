@@ -22,10 +22,11 @@ mod s23_fixture;
 use ledgerly_api::{
     Api, Command, CopyLabel, InvoiceSettings, PageItem, PrintSetup, PrintedDocument, copy_choices,
 };
-use ledgerly_core::{LedgerId, Paise, SignedAmount, VoucherId};
+use ledgerly_core::{LedgerId, Paise, SignedAmount, StateCode, VoucherId};
+use ledgerly_model::party_registration::PartyRegistration;
 use ledgerly_model::{
-    BaseVoucherKind, DeliveryPurpose, LedgerLine, RegistrationType, ReservedGroup, Voucher,
-    VoucherStatus,
+    Address, BaseVoucherKind, DeliveryPurpose, LedgerLine, RegistrationType, ReservedGroup,
+    Voucher, VoucherStatus,
 };
 use s23_fixture::{
     CGST, COMPANY, IGST, KA_BUYER, KA_BUYER_GSTIN, MH_BUYER, SALES, SGST, SUPPLIER, company_file,
@@ -351,4 +352,42 @@ fn an_order_prints_what_was_agreed_and_no_tax() {
         let why = refusal(&api, id, &asked);
         assert!(why.contains("no marked copies"), "{why}");
     }
+}
+
+#[test]
+fn a_challan_charges_the_tax_of_the_state_the_party_is_in_on_its_date() {
+    // derived: the buyer's registration is in Maharashtra from 1 October 2026 and the note is of
+    // 5 October, so the goods leave Karnataka for Maharashtra: IGST Act s.7(1), 18 per cent of
+    // 10,000.00 is IGST 1,800.00. Its first State would have given CGST and SGST of 900.00 each.
+    let (_dir, mut api) = company_file();
+    let mut buyer = ok(api.books())
+        .masters
+        .ledgers
+        .get(&KA_BUYER)
+        .unwrap()
+        .clone();
+    let details = buyer.party.as_mut().unwrap();
+    details.registration_changes.push(PartyRegistration {
+        from: date!(2026 - 10 - 01),
+        registration: RegistrationType::Regular,
+        gstin: Some(gstin_of("27FGHIJ5678K1Z")),
+        uin: None,
+        state: StateCode::new(27).ok(),
+        address: Some(Address {
+            lines: vec!["9 New Road, Pune".to_owned()],
+            state: StateCode::new(27).ok(),
+            ..details.address.clone()
+        }),
+    });
+    ok(api.execute(Command::AlterLedger(buyer)));
+    let id = post(
+        &mut api,
+        "DN/0001",
+        note(KA_BUYER, Some(DeliveryPurpose::LiquidGas), &[]),
+    );
+    let t = once(&api, id);
+    has(&t, &["Place of supply: 27-Maharashtra"]);
+    assert_eq!(after(&t, "IGST"), "1,800.00");
+    assert_eq!(after(&t, "Total"), "11,800.00");
+    lacks(&t, &["CGST", "SGST"]);
 }

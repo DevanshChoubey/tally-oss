@@ -386,13 +386,24 @@ pub fn duplicate_in(
 }
 
 /// The copy of `stored` a duplicate starts from: no id, number or import identity, the bank date
-/// and bill references of its lines dropped, and `date` in place of its date when given.
+/// and bill references of its lines and the days its goods were supplied, accepted and paid for
+/// dropped (they would set the rate, the return and the last day to pay of the new voucher), and `date` in place of its date when given.
 #[must_use]
 pub fn duplicate_of(stored: &Voucher, date: Option<Date>) -> Voucher {
     let mut copy = stored.clone();
     copy.id = VoucherId(0);
     copy.number = None;
     copy.tally = None;
+    if copy.rare.supply_date.is_some() {
+        copy.rare.supply_date = None;
+    }
+    if copy.rare.acceptance_date.is_some() {
+        copy.rare.acceptance_date = None;
+    }
+    if copy.rare.payment_date.is_some() {
+        copy.rare.payment_date = None;
+    }
+    copy.rare.shrink();
     if let Some(day) = date {
         copy.date = day;
     }
