@@ -130,7 +130,9 @@ pub use bank::{BalanceRefusal, balance_refusal};
 pub use bank_ai::{AiBankMatch, BankAiAnswer};
 pub use bank_voucher::{BankLineVoucher, BankVouchersMade};
 pub use command::{Command, CommandResult, CreatedId, CurrencyCommand};
-pub use composition::{cmp08_text, composition_category_from_stored, composition_category_stored};
+pub use composition::{
+    cmp08_not_worked_out, cmp08_text, composition_category_from_stored, composition_category_stored,
+};
 pub use credit_limit::{
     CREDIT_POLICY_KEY, CreditPolicy, CreditRefusal, CreditTermsRow, credit_text,
 };
