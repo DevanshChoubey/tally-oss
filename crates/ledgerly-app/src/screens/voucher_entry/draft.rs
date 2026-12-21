@@ -78,6 +78,9 @@ pub struct DraftRow {
     pub refs: Vec<super::refs::RefDraft>,
     /// The bank details of a line on a bank account other than a payment's or receipt's account.
     pub bank: BankText,
+    /// The ledger the bank details, bills and cost centres were typed for, while another is being
+    /// typed in its place ([`DraftRow::drop_ledger`]).
+    pub details_of: Option<LedgerId>,
 }
 
 impl DraftRow {
@@ -95,7 +98,35 @@ impl DraftRow {
             cost_done: false,
             refs: Vec::new(),
             bank: BankText::default(),
+            details_of: None,
         }
+    }
+
+    /// The ledger's name is being typed again: the ledger goes, and its details stay until
+    /// [`DraftRow::take_ledger`] says whether the same one is back.
+    pub(super) fn drop_ledger(&mut self) {
+        if let Some(LedgerRef::Chosen(id)) = self.ledger.take() {
+            self.details_of = Some(id);
+        }
+    }
+
+    /// Puts `ledger` on the line. Bank details, bills and cost centres typed for another ledger go:
+    /// they are that ledger's own, and the entry asks them again for this one.
+    pub(super) fn take_ledger(&mut self, ledger: LedgerRef) {
+        let same = match (&ledger, self.details_of.take()) {
+            (_, None) => true,
+            (LedgerRef::Chosen(id), Some(before)) => *id == before,
+            (LedgerRef::Pending(_), Some(_)) => false,
+        };
+        if !same {
+            self.bills.clear();
+            self.refs.clear();
+            self.bills_done = false;
+            self.cost.clear();
+            self.cost_done = false;
+            self.bank = BankText::default();
+        }
+        self.ledger = Some(ledger);
     }
 
     pub(super) fn is_blank(&self) -> bool {

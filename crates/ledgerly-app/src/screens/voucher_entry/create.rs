@@ -86,7 +86,7 @@ impl VoucherEntryScreen {
             return;
         };
         if let Some(r) = self.draft.rows.get_mut(i) {
-            r.ledger = Some(LedgerRef::Chosen(id));
+            r.take_ledger(LedgerRef::Chosen(id));
             r.ledger_text = name;
         }
         self.remember(id);
@@ -111,7 +111,7 @@ impl VoucherEntryScreen {
             return self.fail(self.tr.t("voucher.put_cursor_on_ledger"));
         };
         if let Some(r) = self.draft.rows.get_mut(i) {
-            r.ledger = Some(LedgerRef::Pending(name.to_owned()));
+            r.take_ledger(LedgerRef::Pending(name.to_owned()));
             name.clone_into(&mut r.ledger_text);
         }
         self.master_requests.push(CreateLedgerRequest {

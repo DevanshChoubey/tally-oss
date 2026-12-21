@@ -858,7 +858,7 @@ impl VoucherEntryScreen {
     pub fn set_ledger_text(&mut self, row: usize, text: &str) {
         if let Some(r) = self.draft.rows.get_mut(row) {
             text.clone_into(&mut r.ledger_text);
-            r.ledger = None;
+            r.drop_ledger();
             self.pick_index = 0;
         }
     }
@@ -1053,7 +1053,7 @@ impl VoucherEntryScreen {
         match self.picker_items(masters).get(self.pick_index).cloned() {
             Some(PickerItem::Ledger(hit)) => {
                 if let Some(r) = self.draft.rows.get_mut(i) {
-                    r.ledger = Some(LedgerRef::Chosen(hit.id));
+                    r.take_ledger(LedgerRef::Chosen(hit.id));
                     r.ledger_text = hit.name;
                 }
                 self.remember(hit.id);
