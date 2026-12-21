@@ -10,7 +10,8 @@
 //! # Ledger vouchers
 //!
 //! Columns: Date, Particulars, Voucher Type, Voucher No, Debit, Credit, Balance. Rows, in order:
-//! an `Opening Balance` row (the ledger's opening balance plus every included posting dated before
+//! an `Opening Balance` row (the balance the ledger starts the year with, see
+//! [`crate::year_start`]: nil for an income or expense ledger after the first year; plus every included posting dated before
 //! `params.period.from()`), one voucher row per included posting dated inside the period, sorted by
 //! `(date, voucher id)`, and a `Closing Balance` row. Each voucher row carries the running balance
 //! after that posting, as a side-tagged amount: the side switches when the balance crosses zero
@@ -33,8 +34,9 @@
 //! # Group summary
 //!
 //! Columns: Debit, Credit. One row per direct sub-group (rolled up through its whole subtree) and
-//! per ledger directly in the group, with the closing balance as of `params.as_of` (opening plus
-//! included postings dated on or before it). Rows with a nil balance are left out; a final
+//! per ledger directly in the group, with the closing balance as of `params.as_of` (the balance at
+//! the start of the year `params.period` starts in, [`crate::year_start`], plus the included
+//! postings since then). Rows with a nil balance are left out; a final
 //! `Subtotal` row shows the net balance of the group. The totals are the sums of the Debit and
 //! Credit columns. `params.detail` plays no part: the summary is always one level down; drill
 //! into a row for more.
@@ -56,6 +58,7 @@ use ledgerly_model::{Books, Ledger, Posting, ReservedLedger, Scenario, VoucherTy
 
 use crate::row_filter;
 use crate::scenario::Inclusion;
+use crate::year_start::YearStart;
 use crate::{
     Cell, ColumnHeader, ColumnSpec, DrillKey, Report, ReportError, ReportFilter, ReportKind,
     ReportParams, ReportRow, RowKind,
@@ -82,10 +85,12 @@ enum Collected<'a> {
     Unsupported(&'static str),
 }
 
-/// Postings selected by `keep`, dated on or before `cut`, that count under `scenario`.
+/// Postings selected by `keep`, dated on or before `cut`, that count under `scenario` and are not
+/// of a year closed to the Profit & Loss A/c.
 fn collect<'a>(
     books: &'a Books,
     scenario: &Scenario,
+    year: &YearStart<'_>,
     cut: Date,
     keep: impl Fn(&Posting) -> bool,
 ) -> Result<Collected<'a>, ReportError> {
@@ -110,6 +115,9 @@ fn collect<'a>(
             });
         }
         let signed = signed_amount(posting.amount, "postings")?;
+        if year.closed(posting.ledger, posting.date) {
+            continue;
+        }
         out.push(Included { posting, signed });
     }
     Ok(Collected::Postings(out))
@@ -280,7 +288,13 @@ pub fn ledger_vouchers(
             ),
         });
     }
-    let mut included = match collect(books, &params.scenario, params.period.to(), |p| {
+    // Every layout below starts from `master.opening`: the balance at the start of the year.
+    let (year, opened) = match at_year_start(books, params, master)? {
+        Outcome::Value(at) => at,
+        Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
+    };
+    let master = &opened;
+    let mut included = match collect(books, &params.scenario, &year, params.period.to(), |p| {
         p.ledger == ledger
     })? {
         Collected::Postings(v) => v,
@@ -308,6 +322,32 @@ pub fn ledger_vouchers(
         &included_types(&included),
     )
     .map(Outcome::Value)
+}
+
+/// The year the period of `params` starts in, and `ledger` with the balance it starts that year
+/// with as its opening balance.
+fn at_year_start<'a>(
+    books: &'a Books,
+    params: &ReportParams,
+    ledger: &Ledger,
+) -> Result<Outcome<(YearStart<'a>, Ledger)>, ReportError> {
+    // The report runs to the end of the period, whatever `as_of` says.
+    let year = YearStart::of(
+        books,
+        &ReportParams {
+            as_of: params.period.to(),
+            ..params.clone()
+        },
+    )?;
+    let start = match year.opening(ledger)? {
+        Outcome::Value(start) => start,
+        Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
+    };
+    let opened = Ledger {
+        opening: SignedAmount::from_signed(start)?,
+        ..ledger.clone()
+    };
+    Ok(Outcome::Value((year, opened)))
 }
 
 /// The voucher type of every included voucher.
@@ -812,18 +852,13 @@ fn summary(
             ),
         });
     }
-    let subtree = descendants(books, group);
-    let members: Vec<&Ledger> = books
-        .masters
-        .ledgers
-        .values()
-        .filter(|l| l.group.is_some_and(|g| subtree.contains(&g)))
-        .collect();
+    let members = members_of(books, group);
     if members.iter().any(|l| is_profit_and_loss(l)) {
         return Ok(unsupported_profit_and_loss(GROUP_NAME));
     }
     let member_ids: BTreeSet<LedgerId> = members.iter().map(|l| l.id).collect();
-    let included = match collect(books, &params.scenario, params.as_of, |p| {
+    let year = YearStart::of(books, params)?;
+    let included = match collect(books, &params.scenario, &year, params.as_of, |p| {
         member_ids.contains(&p.ledger)
     })? {
         Collected::Postings(v) => v,
@@ -831,10 +866,10 @@ fn summary(
             return Ok(unsupported_scenario(GROUP_NAME, reason));
         }
     };
-    let mut balances: BTreeMap<LedgerId, Paise> = BTreeMap::new();
-    for l in &members {
-        balances.insert(l.id, signed_amount(l.opening, "opening")?);
-    }
+    let mut balances = match openings(&members, &year)? {
+        Outcome::Value(openings) => openings,
+        Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
+    };
     for item in &included {
         if let Some(b) = balances.get_mut(&item.posting.ledger) {
             *b = b.checked_add(item.signed)?;
@@ -850,6 +885,32 @@ fn summary(
         keep_nil,
     )
     .map(Outcome::Value)
+}
+
+/// The ledgers in `group` or in a group below it.
+fn members_of(books: &Books, group: GroupId) -> Vec<&Ledger> {
+    let subtree = descendants(books, group);
+    books
+        .masters
+        .ledgers
+        .values()
+        .filter(|l| l.group.is_some_and(|g| subtree.contains(&g)))
+        .collect()
+}
+
+/// The balance each of `members` starts the year with.
+fn openings(
+    members: &[&Ledger],
+    year: &YearStart<'_>,
+) -> Result<Outcome<BTreeMap<LedgerId, Paise>>, ReportError> {
+    let mut out = BTreeMap::new();
+    for l in members {
+        match year.opening(l)? {
+            Outcome::Value(start) => out.insert(l.id, start),
+            Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
+        };
+    }
+    Ok(Outcome::Value(out))
 }
 
 /// The group and every group below it. Cycles in a corrupt tree are visited once.
@@ -1025,18 +1086,18 @@ fn movement_cells(gstin: Cell, m: Movement) -> Result<Vec<Cell>, ReportError> {
     ])
 }
 
-/// Each member ledger's opening (the master's, moved by every posting before `from`), debits and
+/// Each member ledger's opening (`openings`, moved by every posting before `from`), debits and
 /// credits posted from `from`, and closing balance over `included`.
 fn movements(
-    members: &[&Ledger],
+    openings: &BTreeMap<LedgerId, Paise>,
     included: &[Included<'_>],
     from: Date,
 ) -> Result<BTreeMap<LedgerId, Movement>, ReportError> {
     let mut lines: BTreeMap<LedgerId, Movement> = BTreeMap::new();
-    for l in members {
-        let opening = signed_amount(l.opening, "opening")?;
+    for (id, opening) in openings {
+        let opening = *opening;
         lines.insert(
-            l.id,
+            *id,
             Movement {
                 opening,
                 closing: opening,
@@ -1185,18 +1246,13 @@ fn ledgers_of_group(
             ),
         });
     }
-    let subtree = descendants(books, group);
-    let members: Vec<&Ledger> = books
-        .masters
-        .ledgers
-        .values()
-        .filter(|l| l.group.is_some_and(|g| subtree.contains(&g)))
-        .collect();
+    let members = members_of(books, group);
     if members.iter().any(|l| is_profit_and_loss(l)) {
         return Ok(unsupported_profit_and_loss(GROUP_NAME));
     }
     let member_ids: BTreeSet<LedgerId> = members.iter().map(|l| l.id).collect();
-    let included = match collect(books, &params.scenario, params.as_of, |p| {
+    let year = YearStart::of(books, params)?;
+    let included = match collect(books, &params.scenario, &year, params.as_of, |p| {
         member_ids.contains(&p.ledger)
     })? {
         Collected::Postings(v) => v,
@@ -1205,7 +1261,11 @@ fn ledgers_of_group(
         }
     };
     let from = params.period.from();
-    let lines = movements(&members, &included, from)?;
+    let openings = match openings(&members, &year)? {
+        Outcome::Value(openings) => openings,
+        Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
+    };
+    let lines = movements(&openings, &included, from)?;
     let (mut rows, mut shown, total) = group_rows(books, group, &members, &lines, keep_nil)?;
     shown.push(true);
     rows.push(ReportRow {

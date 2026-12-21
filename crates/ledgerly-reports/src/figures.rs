@@ -6,7 +6,7 @@
 //! the statement leaves out has no balance, so it reads as zero. A figure that comes from a
 //! provisional cell keeps the reason.
 
-use ledgerly_core::{GroupId, Outcome, Paise, Unsupported};
+use ledgerly_core::{DrCr, GroupId, Outcome, Paise, SignedAmount, Unsupported};
 use ledgerly_model::{Books, ReservedGroup};
 
 use crate::{Cell, DrillKey, Report, ReportError};
@@ -67,6 +67,110 @@ pub(crate) fn joined(a: Option<&str>, b: Option<&str>) -> Option<String> {
 /// A figure, or why it cannot be had.
 pub(crate) type Got = Result<Fig, Unsupported>;
 
+/// The debit and the credit total of a Debit and Credit pair of columns. A balance that cannot be
+/// had makes both unknown: its side is not known either.
+#[derive(Debug, Clone)]
+pub(crate) struct Sides {
+    dr: Got,
+    cr: Got,
+}
+
+/// `a + b`, or the first refusal.
+fn plus(a: &Got, b: &Got) -> Result<Got, ReportError> {
+    Ok(match (a, b) {
+        (Ok(x), Ok(y)) => Ok(x.plus(y)?),
+        (Err(u), _) | (_, Err(u)) => Err(u.clone()),
+    })
+}
+
+/// The cell of a figure standing on `side`, `amount` not negative.
+fn on_side(got: &Got, side: DrCr) -> Cell {
+    match got {
+        Err(u) => Cell::Unsupported(u.clone()),
+        Ok(fig) => {
+            let amount = SignedAmount {
+                amount: fig.value,
+                side,
+            };
+            match &fig.provisional {
+                None => Cell::Amount(amount),
+                Some(reason) => Cell::Provisional {
+                    amount,
+                    reason: reason.clone(),
+                },
+            }
+        }
+    }
+}
+
+/// Whether there is nothing to show: a known, final zero.
+pub(crate) fn is_nil(got: &Got) -> bool {
+    matches!(got, Ok(fig) if fig.value.is_zero() && fig.provisional.is_none())
+}
+
+impl Sides {
+    /// Nil on both sides.
+    pub(crate) fn nil() -> Sides {
+        Sides {
+            dr: Ok(Fig::of(Paise::ZERO)),
+            cr: Ok(Fig::of(Paise::ZERO)),
+        }
+    }
+
+    /// Adds a debit-positive balance to the side it stands on.
+    pub(crate) fn add(&mut self, balance: &Got) -> Result<(), ReportError> {
+        match balance {
+            Ok(fig) if fig.value.is_negative() => {
+                self.cr = plus(&self.cr, &Ok(fig.negated()?))?;
+            }
+            Ok(_) => self.dr = plus(&self.dr, balance)?,
+            Err(_) => {
+                self.dr = plus(&self.dr, balance)?;
+                self.cr = plus(&self.cr, balance)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Adds each side of `other` to its own.
+    pub(crate) fn merge(&mut self, other: &Sides) -> Result<(), ReportError> {
+        self.dr = plus(&self.dr, &other.dr)?;
+        self.cr = plus(&self.cr, &other.cr)?;
+        Ok(())
+    }
+
+    /// The `[Debit, Credit]` cells of a row: a nil side is blank.
+    pub(crate) fn cells(&self) -> Vec<Cell> {
+        [(&self.dr, DrCr::Dr), (&self.cr, DrCr::Cr)]
+            .into_iter()
+            .map(|(got, side)| {
+                if is_nil(got) {
+                    Cell::Empty
+                } else {
+                    on_side(got, side)
+                }
+            })
+            .collect()
+    }
+
+    /// The `[Debit, Credit]` cells of a total: a nil side is a zero.
+    pub(crate) fn totals(&self) -> Vec<Cell> {
+        vec![on_side(&self.dr, DrCr::Dr), on_side(&self.cr, DrCr::Cr)]
+    }
+
+    /// Whether the two sides are both known and differ.
+    pub(crate) fn differ(&self) -> bool {
+        matches!((&self.dr, &self.cr), (Ok(dr), Ok(cr)) if dr.value != cr.value)
+    }
+}
+
+/// The `[Debit, Credit]` cells of one debit-positive balance.
+pub(crate) fn balance_cells(balance: &Got) -> Result<Vec<Cell>, ReportError> {
+    let mut sides = Sides::nil();
+    sides.add(balance)?;
+    Ok(sides.cells())
+}
+
 /// The figure a cell holds; `None` for an empty or text cell.
 fn cell_fig(cell: &Cell) -> Result<Option<Fig>, ReportError> {
     Ok(match cell {
@@ -82,7 +186,7 @@ fn cell_fig(cell: &Cell) -> Result<Option<Fig>, ReportError> {
 }
 
 /// The first figure among a row's cells, or the row's unsupported cell.
-fn row_fig(cells: &[Cell]) -> Result<Got, ReportError> {
+pub(crate) fn row_fig(cells: &[Cell]) -> Result<Got, ReportError> {
     for cell in cells {
         if let Cell::Unsupported(u) = cell {
             return Ok(Err(u.clone()));
