@@ -15,11 +15,12 @@ use ledgerly_core::{
 use ledgerly_engine::numbering::NumberIndex;
 use ledgerly_engine::{EngineError, currency, locks, masters_accounts, masters_stock, vouchers};
 use ledgerly_model::{
-    BankMatch, Batch, Books, CostCategory, CostCentre, Godown, Group, Ledger, MasterSnapshot,
-    StockGroup, StockItem, Unit, Voucher, VoucherStatus, VoucherType,
+    BankMatch, Batch, Books, CostCategory, CostCentre, Godown, Group, Ledger, LedgerLine,
+    MasterSnapshot, StockGroup, StockItem, Unit, Voucher, VoucherStatus, VoucherType,
 };
 use ledgerly_store::{CommitReceipt, Event};
 
+use crate::bank_overlap::VoucherTitle;
 use crate::voucher_gst;
 
 /// A change requested through the facade. Each variant is one engine command.
@@ -777,8 +778,10 @@ fn check_journals_after_alter(it: &StockItem, books: &Books) -> Result<(), Engin
 /// Checks a confirmed bank match against the books and the period lock, and returns the
 /// `MatchConfirmed` event that the store applies (it sets the bank date on the bank lines).
 ///
-/// Every voucher must exist, be `Regular` or `PostDated`, lie outside the lock, have at least one
-/// bank line and have no bank date yet. Nothing is changed here.
+/// Every voucher must exist, be `Regular` or `PostDated`, lie outside the lock, and have at least one
+/// line on the match's bank ledger, none with a bank date yet. The line needs no bank details of its
+/// own: an imported voucher has none, and the matcher offers it all the same. Nothing is changed
+/// here.
 fn confirm_bank_match(
     matched: BankMatch,
     books: &Books,
@@ -790,41 +793,38 @@ fn confirm_bank_match(
             reason: "the match names no voucher".to_owned(),
         });
     }
+    let on_bank = |l: &&LedgerLine| match matched.ledger {
+        Some(bank) => l.ledger == bank,
+        None => l.rare.bank.is_some(),
+    };
     for id in &matched.vouchers {
         let voucher = books
             .vouchers
             .get(id)
             .ok_or_else(|| EngineError::NotFound {
-                what: format!("voucher {}", id.0),
+                what: "a voucher of the bank match".to_owned(),
             })?;
+        let refused = |reason: &str| EngineError::Invalid {
+            field: VoucherTitle::of(books, voucher).to_string(),
+            reason: reason.to_owned(),
+        };
         match voucher.status {
             VoucherStatus::Regular | VoucherStatus::PostDated => {}
             VoucherStatus::Optional | VoucherStatus::Cancelled => {
-                return Err(EngineError::Invalid {
-                    field: format!("voucher {}", id.0),
-                    reason: "only a regular or post-dated voucher can be matched to the bank"
-                        .to_owned(),
-                });
+                return Err(refused(
+                    "only a regular or post-dated voucher can be matched to the bank",
+                ));
             }
         }
         locks::check_unlocked(voucher.date, lock)?;
-        let allocations: Vec<_> = voucher
-            .ledger_lines
-            .iter()
-            .filter_map(|line| line.rare.bank.as_ref())
-            .collect();
-        if allocations.is_empty() {
-            return Err(EngineError::Invalid {
-                field: format!("voucher {}", id.0),
-                reason: "the voucher has no bank line to match".to_owned(),
-            });
+        let mut lines = voucher.ledger_lines.iter().filter(on_bank).peekable();
+        if lines.peek().is_none() {
+            return Err(refused("the voucher has no line on this bank to match"));
         }
-        if allocations.iter().any(|a| a.bank_date.is_some()) {
-            return Err(EngineError::Invalid {
-                field: format!("voucher {}", id.0),
-                reason: "the bank has already cleared this voucher; a match cannot be changed here"
-                    .to_owned(),
-            });
+        if lines.any(|l| l.rare.bank.as_ref().is_some_and(|b| b.bank_date.is_some())) {
+            return Err(refused(
+                "the bank has already cleared this voucher; a match cannot be changed here",
+            ));
         }
     }
     Ok(Outcome::Value(vec![Event::MatchConfirmed(matched)]))

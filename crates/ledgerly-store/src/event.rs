@@ -87,7 +87,7 @@ pub enum Event {
         closing: Paise,
         /// The statement's stated end date (`:62F:` date for MT940), if the file has one.
         end_date: Option<Date>,
-        /// The lines in file order.
+        /// The lines, oldest first (in file order in files written before round s110).
         lines: Vec<StoredStatementLine>,
     },
     /// A GSTR-2B file downloaded from the GST portal was imported for a return period (round

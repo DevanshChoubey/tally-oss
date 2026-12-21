@@ -72,8 +72,8 @@ impl Api {
     /// The bank matches `cmd` takes back, or `Unsupported` when it would undo what a confirmed
     /// bank match rests on.
     ///
-    /// - An alteration that removes the bank date from every bank line of a matched voucher
-    ///   takes back each match naming it: the product, on saving an altered reconciled voucher,
+    /// - An alteration that removes the bank date from every line a match dated (those on its bank
+    ///   ledger) takes back that match: the product, on saving an altered reconciled voucher,
     ///   offers to remove the bank date, and for a voucher reconciled by linking "the
     ///   reconciliation link with the bank transaction gets removed from the voucher"
     ///   (help.tallysolutions.com/bank-status-during-voucher-entry/, read 2026-12-06). The
@@ -94,33 +94,46 @@ impl Api {
         cmd: &Command,
         books: &Books,
     ) -> Result<Outcome<Vec<BankMatch>>, ApiError> {
-        let (id, what, removes) = if let Command::AlterVoucher(v) = cmd {
+        let (id, what, altered) = if let Command::AlterVoucher(v) = cmd {
             let Some(before) = books.vouchers.get(&v.id) else {
                 return Ok(Outcome::Value(Vec::new()));
             };
-            if cleared_lines(before) == cleared_lines(v) {
-                return Ok(Outcome::Value(Vec::new()));
-            }
             (
                 v.id,
                 "altering a matched voucher's bank line",
-                cleared_lines(v).is_empty(),
+                Some((before, v)),
             )
         } else if let Command::CancelVoucher(id) = cmd {
-            (*id, "cancelling a matched voucher", false)
+            (*id, "cancelling a matched voucher", None)
         } else if let Command::DeleteVoucher(id) | Command::DeleteVoucherKeepingNumbers(id) = cmd {
-            (*id, "deleting a matched voucher", false)
+            (*id, "deleting a matched voucher", None)
         } else {
             return Ok(Outcome::Value(Vec::new()));
         };
+        if altered.is_some_and(|(before, v)| cleared_lines(before, None) == cleared_lines(v, None))
+        {
+            return Ok(Outcome::Value(Vec::new()));
+        }
         let journal = self.journal()?;
-        let matches: Vec<BankMatch> =
-            crate::bank_ai::live_matches(journal.iter().map(|r| &r.event))
-                .into_iter()
-                .filter(|m| m.vouchers.contains(&id))
-                .collect();
-        if matches.is_empty() || removes {
-            return Ok(Outcome::Value(matches));
+        let mut removed = Vec::new();
+        let mut matches = Vec::new();
+        for m in crate::bank_ai::live_matches(journal.iter().map(|r| &r.event)) {
+            if !m.vouchers.contains(&id) {
+                continue;
+            }
+            let Some((before, after)) = altered else {
+                matches.push(m);
+                continue;
+            };
+            let now = cleared_lines(after, m.ledger);
+            if now.is_empty() {
+                removed.push(m);
+            } else if now != cleared_lines(before, m.ledger) {
+                matches.push(m);
+            }
+        }
+        if matches.is_empty() {
+            return Ok(Outcome::Value(removed));
         }
         let rows: Vec<String> = matches
             .iter()
@@ -156,12 +169,39 @@ impl Api {
         statement: BankStatementId,
         entry: &BankLineVoucher,
     ) -> Result<Outcome<CommandResult>, ApiError> {
-        let made = match self.prepare_bank_voucher(statement, entry)? {
+        self.post_from_bank_line(statement, entry, false)
+    }
+
+    /// [`Api::voucher_from_bank_line`] for a line that is, or may be, in the books already
+    /// ([`Api::bank_lines_in_books`]), which that call refuses. To be called only when the person
+    /// has been shown the voucher the books have and has said that this line is another
+    /// transaction (the product too asks before it makes a voucher whose details the books have:
+    /// help.tallysolutions.com/faq-banking-tally/, read 2026-12-21).
+    ///
+    /// # Errors
+    /// As [`Api::voucher_from_bank_line`].
+    pub fn voucher_from_repeated_bank_line(
+        &mut self,
+        statement: BankStatementId,
+        entry: &BankLineVoucher,
+    ) -> Result<Outcome<CommandResult>, ApiError> {
+        self.post_from_bank_line(statement, entry, true)
+    }
+
+    /// Posts and matches the voucher of `entry`. `another` when the person said that a line like
+    /// one in the books is another transaction.
+    fn post_from_bank_line(
+        &mut self,
+        statement: BankStatementId,
+        entry: &BankLineVoucher,
+        another: bool,
+    ) -> Result<Outcome<CommandResult>, ApiError> {
+        let made = match self.prepare_bank_voucher(statement, entry, another)? {
             Outcome::Value(made) => made,
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
         };
-        let matched = match_with(statement, made.row, made.date, made.kind);
-        self.execute_with(Command::PostVoucher(made.voucher), None, matched)
+        let matched = match_with(statement, &made);
+        self.execute_with(Command::PostVoucher(made.voucher.clone()), None, matched)
     }
 
     /// Posts a payment or a receipt for each of `entries`, in the order given, and matches each
@@ -199,7 +239,7 @@ impl Api {
         }
         let mut made = Vec::new();
         for entry in entries {
-            match self.prepare_bank_voucher(statement, entry)? {
+            match self.prepare_bank_voucher(statement, entry, false)? {
                 Outcome::Value(one) => made.push(one),
                 Outcome::Unsupported(u) => {
                     return Ok(Outcome::Unsupported(name_line(entry.row, u)));
@@ -262,7 +302,7 @@ impl Api {
                 }
                 Err(other) => return Err(other),
             };
-            let matched = match_with(statement, one.row, one.date, one.kind)(&events);
+            let matched = match_with(statement, one)(&events);
             events.extend(matched);
             match follow(&mut scratch, &events)? {
                 Followed::Current => {}
@@ -283,11 +323,13 @@ impl Api {
     }
 
     /// The voucher a statement line makes, and how it is matched, checked against the statement
-    /// and the books but not posted. `Unsupported` as for [`Api::voucher_from_bank_line`].
+    /// and the books but not posted. `Unsupported` as for [`Api::voucher_from_bank_line`]; a line
+    /// that is or may be in the books already is refused unless `another`.
     fn prepare_bank_voucher(
         &self,
         statement: BankStatementId,
         entry: &BankLineVoucher,
+        another: bool,
     ) -> Result<Outcome<Prepared>, ApiError> {
         let held = self.held_statement(statement)?;
         let bank = held.ledger();
@@ -317,10 +359,13 @@ impl Api {
             Outcome::Value(books) => books,
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
         };
+        if !another && let Some(reason) = self.repeat_refusal(statement, entry.row, books)? {
+            return Ok(Outcome::unsupported(WHAT, reason));
+        }
         let Some(other) = books.masters.ledgers.get(&entry.ledger) else {
             return Ok(Outcome::unsupported(
                 WHAT,
-                format!("ledger {} does not exist", entry.ledger.0),
+                "the chosen ledger does not exist in this company",
             ));
         };
         if is_cash_or_bank(books, entry.ledger) {
@@ -337,13 +382,7 @@ impl Api {
             LineDirection::Withdrawal => BaseVoucherKind::Payment,
             LineDirection::Deposit => BaseVoucherKind::Receipt,
         };
-        let Some(type_id) = books
-            .masters
-            .voucher_types
-            .values()
-            .find(|t| t.base == kind && t.active)
-            .map(|t| t.id)
-        else {
+        let Some(type_id) = active_type(books, kind) else {
             return Ok(Outcome::unsupported(
                 WHAT,
                 format!("the company has no active {kind:?} voucher type"),
@@ -365,10 +404,21 @@ impl Api {
         Ok(Outcome::Value(Prepared {
             row: entry.row,
             date: line.date,
+            bank,
             voucher,
             kind,
         }))
     }
+}
+
+/// The first active voucher type of `kind`.
+fn active_type(books: &Books, kind: BaseVoucherKind) -> Option<VoucherTypeId> {
+    books
+        .masters
+        .voucher_types
+        .values()
+        .find(|t| t.base == kind && t.active)
+        .map(|t| t.id)
 }
 
 /// A voucher made from a statement line, with what its match needs.
@@ -377,6 +427,8 @@ struct Prepared {
     row: u32,
     /// The line's date: the voucher's date and the bank date.
     date: Date,
+    /// The bank ledger of the statement.
+    bank: LedgerId,
     /// The voucher, with no id or number yet.
     voucher: Voucher,
     /// How its match is recorded.
@@ -493,15 +545,13 @@ fn regular_voucher(
     }
 }
 
-/// The extra event for the commit that posts the voucher: its match to statement line `row`, of
-/// `kind` (manual, or a rule match when a saved rule suggested the ledger), with `bank_date` as the
-/// bank date.
+/// The extra event for the commit that posts `made`: its match to its statement line (manual, or a
+/// rule match when a saved rule suggested the ledger), with the line's date as the bank date.
 fn match_with(
     statement: BankStatementId,
-    row: u32,
-    bank_date: Date,
-    kind: MatchKind,
-) -> impl Fn(&[Event]) -> Vec<Event> {
+    made: &Prepared,
+) -> impl Fn(&[Event]) -> Vec<Event> + use<> {
+    let (row, bank_date, kind, bank) = (made.row, made.date, made.kind, made.bank);
     move |events| {
         events
             .iter()
@@ -519,6 +569,7 @@ fn match_with(
                     vouchers: vec![id],
                     kind,
                     bank_date,
+                    ledger: Some(bank),
                 })
             })
             .into_iter()
@@ -526,12 +577,13 @@ fn match_with(
     }
 }
 
-/// The bank lines of `v` that carry a bank date, as (ledger, amount, bank date), sorted: what a
-/// confirmed match rests on.
-fn cleared_lines(v: &Voucher) -> Vec<(LedgerId, SignedAmount, Date)> {
+/// The bank lines of `v` that carry a bank date, those on `bank` when given, as (ledger, amount, bank
+/// date), sorted: what a confirmed match rests on.
+fn cleared_lines(v: &Voucher, bank: Option<LedgerId>) -> Vec<(LedgerId, SignedAmount, Date)> {
     let mut out: Vec<(LedgerId, SignedAmount, Date)> = v
         .ledger_lines
         .iter()
+        .filter(|l| bank.is_none_or(|bank| l.ledger == bank))
         .filter_map(|l| {
             l.rare
                 .bank

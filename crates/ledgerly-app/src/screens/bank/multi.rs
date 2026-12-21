@@ -86,7 +86,8 @@ impl BankScreen {
     /// # Errors
     /// [`BankScreenError::LineNotPending`] when the line is matched or set aside;
     /// [`BankScreenError::HasSuggestion`] when a suggestion waits on it (accept or skip it
-    /// first); [`BankScreenError::NotWorker`] when the screen does not run on the API worker.
+    /// first); [`BankScreenError::MaybeInBooks`] when the line is or may be in the books already;
+    /// [`BankScreenError::NotWorker`] when the screen does not run on the API worker.
     pub fn toggle_mark(&mut self) -> Result<(), BankScreenError> {
         let result = self.try_toggle_mark();
         self.note(result)
@@ -99,6 +100,12 @@ impl BankScreen {
         let line_no = self.require_pending()?;
         if self.suggestion_for(line_no).is_some() {
             return Err(BankScreenError::HasSuggestion { line_no });
+        }
+        if let Some(found) = self.in_books(line_no) {
+            return Err(BankScreenError::MaybeInBooks {
+                line_no,
+                voucher: found.voucher.clone(),
+            });
         }
         if !self.marked.remove(&line_no) {
             self.marked.insert(line_no);
@@ -320,20 +327,12 @@ fn make_vouchers(api: &mut Api, request: &MultiRequest) -> Result<Outcome<Vec<St
         Outcome::Value(made) => made,
         Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
     };
-    let words = made
+    let words: Result<Vec<String>, String> = made
         .vouchers
         .iter()
-        .map(|v| {
-            let type_name = books
-                .masters
-                .voucher_types
-                .get(&v.type_id)
-                .map_or_else(String::new, |t| t.name.clone());
-            let number = crate::ui::format::voucher_name(v.number.as_deref(), v.id.0);
-            format!("{type_name} {number}").trim().to_owned()
-        })
+        .map(|v| super::names::saved_name(api, v.id))
         .collect();
-    Ok(Outcome::Value(words))
+    words.map(Outcome::Value)
 }
 
 /// Draws the dialog over a scrim.
