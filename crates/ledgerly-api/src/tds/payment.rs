@@ -10,7 +10,7 @@
 
 use std::collections::BTreeMap;
 
-use ledgerly_core::{Date, DrCr, LedgerId, Outcome, Paise, SignedAmount, VoucherId};
+use ledgerly_core::{Date, DrCr, FinancialYear, LedgerId, Outcome, Paise, SignedAmount, VoucherId};
 use ledgerly_model::{BaseVoucherKind, Books, LedgerLine, Voucher, VoucherMode, VoucherStatus};
 use ledgerly_tds::{
     DeductorOffice, TdsNature, TdsWorking, deposit_due_date, government_deposit_due_date,
@@ -151,6 +151,32 @@ pub struct PendingDeduction {
     pub pending: Paise,
     /// The deposit due date.
     pub due: Outcome<Date>,
+}
+
+/// The last day of the financial year the earliest of `dates` is in, when a later one is past it:
+/// both years' statements would claim the one deposit, and from 1-4-2026 they are statements
+/// under different Acts. `None` when all are in one year.
+pub(crate) fn first_year_end(
+    dates: impl Iterator<Item = Date> + Clone,
+) -> Result<Option<Date>, ApiError> {
+    let (Some(first), Some(last)) = (dates.clone().min(), dates.max()) else {
+        return Ok(None);
+    };
+    let end = FinancialYear::containing(first)
+        .and_then(FinancialYear::end)
+        .map_err(ledgerly_tds::TdsError::from)?;
+    Ok((last > end).then_some(end))
+}
+
+/// The refusal of a payment for deductions on both sides of `end`.
+pub(crate) fn two_years(tax: &str, end: Date) -> Outcome<Voucher> {
+    Outcome::unsupported(
+        "Tax payment for two financial years",
+        format!(
+            "{tax} is pending from before and after {end}, and one challan is for one year; pay \
+             the deductions up to {end} first, then the later ones"
+        ),
+    )
 }
 
 /// Reads a payment's challan; `Err` holds the text that could not be read.
@@ -448,6 +474,9 @@ impl Api {
                 ),
             ));
         }
+        if let Some(end) = first_year_end(covered.iter().map(|p| p.date))? {
+            return Ok(two_years(tax.label(), end));
+        }
         let mut by_ledger: BTreeMap<LedgerId, Paise> = BTreeMap::new();
         for p in &covered {
             let e = by_ledger.entry(p.duty_ledger).or_insert(Paise::ZERO);
@@ -592,7 +621,8 @@ impl Api {
         };
         let mut out = Vec::new();
         for v in books.vouchers.values() {
-            if v.status != VoucherStatus::Regular {
+            // As the deductions count them: a post-dated payment pays its deductions there.
+            if !counts(v) {
                 continue;
             }
             let challan = match stored_challan(v) {
