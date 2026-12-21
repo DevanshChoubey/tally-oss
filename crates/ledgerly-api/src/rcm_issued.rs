@@ -878,8 +878,8 @@ impl Api {
     /// with `reason` and the date `on`, kept in the list, and its number is never used again. The
     /// module docs give what is stored. The purchase may then be issued a new invoice.
     ///
-    /// `Unsupported` when it was not issued, when it was withdrawn already, when `reason` is empty
-    /// and when `on` is before the day it was issued.
+    /// `Unsupported` when it was not issued, when it was withdrawn already, when `reason` is empty,
+    /// when `on` is before the day it was issued and while it has an IRN that is not cancelled.
     ///
     /// # Errors
     /// [`ApiError::UnknownVoucher`], [`ApiError::BadSetting`] and [`ApiError::Store`].
@@ -894,7 +894,35 @@ impl Api {
             purchase,
             payment: None,
         };
+        if let Some(why) = self.rcm_irn_holds(purchase)? {
+            return Ok(Outcome::unsupported(subject.kind.what(), why));
+        }
         self.withdraw_rcm(subject, reason, on)
+    }
+
+    /// The recipient's invoice of `purchase` as it stands, for its e-invoice.
+    pub(crate) fn rcm_self_invoice_status(
+        &self,
+        purchase: VoucherId,
+    ) -> Result<RcmDocStatus, ApiError> {
+        self.rcm_doc_status(Subject {
+            kind: RcmDocKind::SelfInvoice,
+            purchase,
+            payment: None,
+        })
+    }
+
+    /// The number and dates of the recipient's invoice issued for `purchase`, as recorded.
+    pub(crate) fn rcm_self_invoice_record(
+        &self,
+        purchase: VoucherId,
+    ) -> Result<Option<RcmIssued>, ApiError> {
+        let subject = Subject {
+            kind: RcmDocKind::SelfInvoice,
+            purchase,
+            payment: None,
+        };
+        Ok(self.rcm_record(subject)?.map(|(_, issued)| issued))
     }
 
     /// Withdraws the payment voucher of `payment` for `purchase`; as
@@ -998,7 +1026,12 @@ impl Api {
             return Ok(Outcome::unsupported(what, reason));
         }
         match self.rcm_page_for(subject, &issued.serial, issued.issued_on, issued.receipt)? {
-            Outcome::Value(page) => render(&page, setup, what),
+            Outcome::Value(mut page) => {
+                if subject.kind == RcmDocKind::SelfInvoice {
+                    self.add_irn_rows(subject.purchase, &mut page)?;
+                }
+                render(&page, setup, what)
+            }
             Outcome::Unsupported(u) => Ok(Outcome::Unsupported(u)),
         }
     }

@@ -8,6 +8,7 @@
 //! why.
 
 use egui::{Align, Layout, RichText, Ui, vec2};
+use ledgerly_api::PartySide;
 use ledgerly_core::{LedgerId, Period};
 use ledgerly_model::Books;
 
@@ -36,6 +37,8 @@ pub(super) struct SideInfo {
     pub gstin: Option<String>,
     /// Its default credit days, when the master holds them.
     pub credit_days: Option<u32>,
+    /// Whether it is a customer or a supplier, which can get a letter (round s110).
+    pub party: bool,
 }
 
 /// The card's fields for `ledger`, or `None` when the books do not hold it or its group.
@@ -52,7 +55,17 @@ pub(super) fn side_info(books: &Books, ledger: LedgerId) -> Option<SideInfo> {
             .and_then(|p| p.gstin.as_ref())
             .map(|g| g.as_str().to_owned()),
         credit_days: l.bill_wise.as_ref().and_then(|b| b.default_credit_days),
+        party: PartySide::of(books, ledger).is_some(),
     })
+}
+
+/// The button of the card that was clicked.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum SideClick {
+    /// Alter ledger.
+    Alter,
+    /// Statement or letter (round s110).
+    Letters,
 }
 
 /// The card's state: the open bills and which ledger and period they were asked for.
@@ -93,12 +106,15 @@ impl LedgerSide {
         self.info.as_ref().map(|i| i.ledger)
     }
 
-    /// Draws the card; true when Alter ledger was clicked.
-    pub(super) fn draw(&self, ui: &mut Ui) -> bool {
-        let Some(info) = &self.info else {
-            return false;
-        };
-        let mut alter = false;
+    /// The ledger the card is for, when it is a customer or a supplier.
+    pub(super) fn party(&self) -> Option<LedgerId> {
+        self.info.as_ref().filter(|i| i.party).map(|i| i.ledger)
+    }
+
+    /// Draws the card; gives the button clicked.
+    pub(super) fn draw(&self, ui: &mut Ui) -> Option<SideClick> {
+        let info = self.info.as_ref()?;
+        let mut click = None;
         card(ui, |ui| {
             ui.set_min_width(ui.available_width());
             let t = tokens(ui);
@@ -116,16 +132,26 @@ impl LedgerSide {
             open_bills_body(ui, &self.bills);
             ui.add_space(SPACE_2 * 2.0);
             ui.with_layout(Layout::left_to_right(Align::Min), |ui| {
-                alter = button(
+                if button(
                     ui,
                     "Alter ledger",
                     Some("Ctrl+Enter"),
                     ButtonKind::Secondary,
                 )
-                .clicked();
+                .clicked()
+                {
+                    click = Some(SideClick::Alter);
+                }
             });
+            if info.party {
+                ui.add_space(SPACE_2);
+                let label = crate::i18n::t("s110.docs.open");
+                if button(ui, &label, Some("Alt+L"), ButtonKind::Secondary).clicked() {
+                    click = Some(SideClick::Letters);
+                }
+            }
         });
-        alter
+        click
     }
 }
 

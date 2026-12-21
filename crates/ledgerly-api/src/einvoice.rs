@@ -1,4 +1,4 @@
-//! A saved or drafted sales invoice as the IRP e-invoice JSON (INV-01, schema version 1.1).
+//! A saved or drafted sales invoice as the IRP e-invoice JSON (INV-01).
 //!
 //! Every figure comes from the GST engine's per-line unrounded tax ([`compute_for`]); nothing is
 //! computed here but the rounding of each item's heads to the paisa (half away from zero, as the
@@ -69,12 +69,16 @@ impl Api {
     /// (`DBN`), the notes naming in `RefDtls` the invoice their reference points to, to a
     /// registered buyer maps; a debit note to a supplier, accounting invoices and unregistered
     /// buyers are `Unsupported` with the reason, and so is a document whose supplier, buyer or
-    /// items lack what the schema requires.
+    /// items lack what the schema requires. A reverse-charge purchase gives the e-invoice of the
+    /// recipient's invoice issued for it (`rcm_einvoice`).
     ///
     /// # Errors
     /// [`ApiError::UnknownVoucher`] when the voucher is not in the books, plus the errors of the
     /// GST engine and the rule pack.
     pub fn einvoice_json(&self, id: VoucherId) -> Result<Outcome<String>, ApiError> {
+        if let Some(own) = self.rcm_einvoice(id)? {
+            return Ok(own.map(|(_, json)| json));
+        }
         let books = match self.cached_books()? {
             Outcome::Value(b) => b,
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
@@ -113,6 +117,9 @@ impl Api {
         &self,
         id: VoucherId,
     ) -> Result<Outcome<(EInvoice, String)>, ApiError> {
+        if let Some(own) = self.rcm_einvoice(id)? {
+            return Ok(own);
+        }
         let books = match self.cached_books()? {
             Outcome::Value(b) => b,
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
