@@ -51,6 +51,7 @@ use ledgerly_tally_bridge::{TallyTransport, TransportError};
 use crate::ApiError;
 use crate::command::Command;
 use crate::facade::Api;
+use crate::import_watch::refuses_one;
 
 /// Suffix of the folder that keeps the raw Tally responses, beside the company file.
 const CAPTURE_SUFFIX: &str = ".tally-capture";
@@ -751,7 +752,7 @@ impl Api {
             let reason = match self.import_guards(&Command::AlterVoucher(after.clone()), &books) {
                 Ok(Outcome::Value(_)) => continue,
                 Ok(Outcome::Unsupported(u)) => format!("{}: {}", u.what, u.reason),
-                Err(e @ ApiError::Gst(_)) => e.to_string(),
+                Err(e) if refuses_one(&e) => e.to_string(),
                 Err(e) => return Err(e),
             };
             return Ok(Some(Unsupported {

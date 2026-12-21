@@ -52,7 +52,7 @@ use ledgerly_tally_bridge::file_import::{
 };
 
 use crate::facade::Api;
-use crate::import_watch::stopped;
+use crate::import_watch::{refuses_one, stopped};
 use crate::repeats::{Repeats, repeat_reason};
 use crate::security::{Action, Facility};
 use crate::{ApiError, Command, command};
@@ -794,7 +794,7 @@ impl Api {
                     );
                     return Ok(false);
                 }
-                Err(e @ ApiError::Gst(_)) => {
+                Err(e) if refuses_one(&e) => {
                     summary.exception(object.to_owned(), e.to_string());
                     return Ok(false);
                 }
@@ -823,7 +823,7 @@ impl Api {
         let actor = self.actor().clone();
         let reason = match self.save_gates(&events, &actor) {
             Ok(reason) => reason,
-            Err(e @ ApiError::CreditLimit(_)) => {
+            Err(e) if refuses_one(&e) => {
                 // The stock was gone through first; what it noted is of a voucher not taken.
                 drop(self.take_stock_notes());
                 summary.exception(object.to_owned(), e.to_string());
@@ -835,7 +835,7 @@ impl Api {
             Ok(_) => {}
             // A level may refuse one voucher type or a back-dated entry: that voucher is listed and
             // the others go in, as from a sheet (round s110).
-            Err(e @ ApiError::AccessDenied(_)) => {
+            Err(e) if refuses_one(&e) => {
                 drop(self.take_stock_notes());
                 drop(self.take_credit_notes());
                 summary.exception(object.to_owned(), e.to_string());
@@ -884,9 +884,7 @@ impl Api {
                 summary.exception(object, format!("not supported: {}: {}", u.what, u.reason));
                 Ok(false)
             }
-            Err(
-                e @ (ApiError::Engine(_) | ApiError::CreditLimit(_) | ApiError::AccessDenied(_)),
-            ) => {
+            Err(e) if refuses_one(&e) => {
                 drop(self.take_stock_notes());
                 summary.exception(object, e.to_string());
                 Ok(false)
