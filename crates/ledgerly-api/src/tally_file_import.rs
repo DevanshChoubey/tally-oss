@@ -43,7 +43,7 @@ use std::path::{Path, PathBuf};
 
 use ledgerly_core::{BatchId, Outcome, StockItemId, VoucherId};
 use ledgerly_model::{BaseVoucherKind, Batch, Books, StockItem, Voucher};
-use ledgerly_store::Actor;
+use ledgerly_store::{Actor, Event};
 use ledgerly_tally_bridge::file_import::TVoucher;
 use ledgerly_tally_bridge::file_import::{
     Exception, ImportMaster, ImportMasterKind, MasterBehaviour, MasterStep, StockItemPlan,
@@ -719,7 +719,27 @@ impl Api {
         let mut applied = Vec::new();
         let mut gst_warnings = Vec::new();
         for (step, counted) in steps {
-            match command::run_imported(step.command(), &staged, self.lock(), None) {
+            let command = step.command();
+            // The guards of the voucher screen (round s110): the engine sees neither the audit log
+            // nor what other vouchers rest on.
+            match self.voucher_guards(&command, &staged) {
+                Ok(Outcome::Value(removed)) => {
+                    events.extend(removed.into_iter().map(Event::MatchRemoved));
+                }
+                Ok(Outcome::Unsupported(u)) => {
+                    summary.exception(
+                        object.to_owned(),
+                        format!("not supported: {}: {}", u.what, u.reason),
+                    );
+                    return Ok(false);
+                }
+                Err(e @ ApiError::Gst(_)) => {
+                    summary.exception(object.to_owned(), e.to_string());
+                    return Ok(false);
+                }
+                Err(e) => return Err(e),
+            }
+            match command::run_imported(command, &staged, self.lock(), None) {
                 Ok((Outcome::Value(mut more), warning)) => {
                     events.append(&mut more);
                     gst_warnings.extend(warning);

@@ -49,6 +49,7 @@ use ledgerly_tally_bridge::transport::HttpTransport;
 use ledgerly_tally_bridge::{TallyTransport, TransportError};
 
 use crate::ApiError;
+use crate::command::Command;
 use crate::facade::Api;
 use crate::tally_file_import::BACKUP_FOLDER;
 
@@ -429,6 +430,9 @@ impl Api {
                 Outcome::Value(imported) => imported,
                 Outcome::Unsupported(refusal) => return Ok(Outcome::Unsupported(refusal)),
             };
+            if let Some(refusal) = self.pull_refusal(&imported.events, &base)? {
+                return Ok(Outcome::Unsupported(refusal));
+            }
             name_bill_problems(&mut imported, &base);
             return Ok(Outcome::Value(PreparedImport {
                 company: label,
@@ -708,6 +712,9 @@ impl Api {
             Outcome::Value(imported) => imported,
             Outcome::Unsupported(refusal) => return Ok(Outcome::Unsupported(refusal)),
         };
+        if let Some(refusal) = self.pull_refusal(&imported.events, &base)? {
+            return Ok(Outcome::Unsupported(refusal));
+        }
         name_bill_problems(&mut imported, &base);
         Ok(Outcome::Value(PreparedImport {
             company: company.to_owned(),
@@ -717,6 +724,40 @@ impl Api {
             from_file: false,
             at,
         }))
+    }
+
+    /// Why a pull again cannot be written: it alters a voucher in a way the voucher screen refuses
+    /// ([`Api::voucher_guards`]), such as making an invoice with an active IRN another kind of
+    /// document (round s110). The whole pull is one change, so one such voucher refuses it, as one
+    /// in a locked period does.
+    fn pull_refusal(
+        &self,
+        events: &[Event],
+        base: &Books,
+    ) -> Result<Option<Unsupported>, ApiError> {
+        // The export can bring the voucher's new type with it.
+        let mut books = base.clone();
+        books.masters = books_after(base, events).masters;
+        for event in events {
+            let Event::VoucherAltered { after, .. } = event else {
+                continue;
+            };
+            let reason = match self.voucher_guards(&Command::AlterVoucher(after.clone()), &books) {
+                Ok(Outcome::Value(_)) => continue,
+                Ok(Outcome::Unsupported(u)) => format!("{}: {}", u.what, u.reason),
+                Err(e @ ApiError::Gst(_)) => e.to_string(),
+                Err(e) => return Err(e),
+            };
+            return Ok(Some(Unsupported {
+                what: format!(
+                    "Pull again: voucher {} dated {}",
+                    after.number.as_deref().unwrap_or("(no number)"),
+                    after.date
+                ),
+                reason: format!("{reason}. Nothing was imported."),
+            }));
+        }
+        Ok(None)
     }
 
     fn import_target(&mut self) -> Result<Outcome<Date>, ApiError> {
