@@ -133,7 +133,9 @@ pub use bank_voucher::{BankLineVoucher, BankVouchersMade};
 pub use books_changed::BooksChange;
 // Where the books stand, for a screen that keeps what it worked out on them (round s110).
 pub use command::{Command, CommandResult, CreatedId, CurrencyCommand};
-pub use composition::{cmp08_text, composition_category_from_stored, composition_category_stored};
+pub use composition::{
+    cmp08_not_worked_out, cmp08_text, composition_category_from_stored, composition_category_stored,
+};
 pub use credit_limit::{
     CREDIT_POLICY_KEY, CreditPolicy, CreditRefusal, CreditTermsRow, credit_text,
 };

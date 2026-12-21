@@ -232,8 +232,8 @@
 use std::collections::BTreeMap;
 
 use ledgerly_core::{
-    Date, Decimal, Gstin, MoneyError, Outcome, Paise, Period, RoundingRule, StateCode, Unsupported,
-    VoucherId, round_rupees_to_paise,
+    Date, Decimal, Gstin, LedgerId, MoneyError, Outcome, Paise, Period, RoundingRule, StateCode,
+    Unsupported, VoucherId, round_rupees_to_paise,
 };
 use ledgerly_model::{
     BaseVoucherKind, Books, EcommerceSection, Masters, RegistrationType, Taxability, Voucher,
@@ -250,7 +250,7 @@ use crate::compute::{
     purchase_heads,
 };
 use crate::gstr1::{ZeroRatedNote, first_unplaced_note, supply_of, zero_rated_note_gap};
-use crate::itc::{IneligibleCause, ItcEligibility, itc_eligibility};
+use crate::itc::{IneligibleCause, ItcEligibility, itc_eligibility, purchase_line_of};
 use crate::itc_adjustment::{AdjustmentsInPeriod, adjustments_in_period};
 use crate::itc_conditions::{ReturnCycle, credit_note_time_limit};
 use crate::pack::{RulePack, RuleSet};
@@ -2300,6 +2300,17 @@ fn add_inter_intra(row: &mut InterIntra, heads: TaxHeads, value: Paise) -> Resul
     Ok(())
 }
 
+/// [`purchase_line_of`] for taxed line `k` of `v`, or why it cannot be told, naming the voucher.
+fn purchase_ledger_line(v: &Voucher, ledger: LedgerId, k: usize) -> Outcome<usize> {
+    match purchase_line_of(v, ledger) {
+        Ok(index) => Outcome::Value(index),
+        Err(why) => Outcome::unsupported(
+            "ITC on a purchase line whose ledger line cannot be told",
+            format!("line {} of {}: {why}", k + 1, label(v)),
+        ),
+    }
+}
+
 /// The position in `ledger_lines` that carries the purchase line `k` for the ITC check.
 fn itc_line_index(v: &Voucher, k: usize, position: usize) -> Outcome<usize> {
     match v.mode {
@@ -2315,23 +2326,7 @@ fn itc_line_index(v: &Voucher, k: usize, position: usize) -> Outcome<usize> {
                     ),
                 );
             };
-            let mut found = v
-                .ledger_lines
-                .iter()
-                .enumerate()
-                .filter(|(_, l)| l.ledger == ledger)
-                .map(|(i, _)| i);
-            match (found.next(), found.next()) {
-                (Some(only), None) => Outcome::Value(only),
-                (None, _) | (Some(_), Some(_)) => Outcome::unsupported(
-                    "ITC on an inventory line whose ledger is not on exactly one ledger line",
-                    format!(
-                        "line {} of {} posts to a ledger that does not appear once among its ledger lines",
-                        k + 1,
-                        label(v)
-                    ),
-                ),
-            }
+            purchase_ledger_line(v, ledger, k)
         }
         VoucherMode::AsVoucher => Outcome::unsupported(
             "ITC on a voucher entered as plain Dr/Cr lines",
@@ -2777,27 +2772,7 @@ fn rc_credit(
     for (k, rc_line) in payable.lines.iter().enumerate() {
         let index = match rc_line.source {
             LineSource::Inventory { index } => supported!(itc_line_index(v, k, index)),
-            LineSource::Ledger { ledger } => {
-                let mut found = v
-                    .ledger_lines
-                    .iter()
-                    .enumerate()
-                    .filter(|(_, l)| l.ledger == ledger)
-                    .map(|(i, _)| i);
-                match (found.next(), found.next()) {
-                    (Some(only), None) => only,
-                    (None, _) | (Some(_), Some(_)) => {
-                        return unsupported(
-                            "ITC on a reverse-charge line whose ledger is not on exactly one ledger line",
-                            format!(
-                                "line {} of {} posts to a ledger that does not appear once among its ledger lines",
-                                k + 1,
-                                label(v)
-                            ),
-                        );
-                    }
-                }
-            }
+            LineSource::Ledger { ledger } => supported!(purchase_ledger_line(v, ledger, k)),
         };
         let eligibility = supported!(itc_eligibility(
             &marked,

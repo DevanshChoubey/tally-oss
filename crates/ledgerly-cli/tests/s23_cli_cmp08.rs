@@ -292,3 +292,43 @@ fn a_change_of_type_is_recorded_shown_and_removed() {
     assert_eq!(code, Some(2), "{why}");
     assert!(why.contains("no change is recorded"), "{why}");
 }
+
+#[test]
+fn a_quarter_with_a_part_not_worked_out_exits_3_and_names_it() {
+    // provenance: derived — round s110: no source says how a debit note on a customer adds to row
+    // 1, so row 1 is refused, and row 3, which adds it up, with it. Row 2 is nil (no purchase) and
+    // is still written. A script is told by exit code 3, and each part is on standard error.
+    let (dir, mut api) = company_file(true);
+    let mut note = sale(1, date!(2026 - 08 - 10), 100_000);
+    note.type_id = vtype(BaseVoucherKind::DebitNote);
+    note.mode = VoucherMode::AsVoucher;
+    note.number = Some("DN/0001".into());
+    note.rare.customer_debit_note = true;
+    post(&mut api, note);
+    api.set_composition_category(CompositionCategory::Manufacturer)
+        .unwrap();
+    drop(api);
+    let path = dir.path().join("company.ledgerly");
+    let out = std::process::Command::new(env!("CARGO_BIN_EXE_ledgerly"))
+        .args([
+            "export",
+            "cmp08",
+            path.to_str().unwrap(),
+            "--gstin",
+            GSTIN,
+            "--quarter",
+            "2026-07-01",
+        ])
+        .output()
+        .unwrap();
+    let named = String::from_utf8(out.stderr).unwrap();
+    assert_eq!(out.status.code(), Some(3), "{named}");
+    assert!(named.contains("1 not worked out"), "{named}");
+    assert!(named.contains("DN/0001"), "{named}");
+    let text = String::from_utf8(out.stdout).unwrap();
+    assert!(text.lines().any(|l| l == "2\tvalue\t0.00"), "{text}");
+    assert!(
+        text.lines().any(|l| l.starts_with("# 1 not worked out")),
+        "{text}"
+    );
+}

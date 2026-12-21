@@ -182,7 +182,7 @@ Exit codes:
 - `1`: a check failed, for example a broken audit chain or projections that differ from the rebuild.
 - `2`: the command could not run, for example bad arguments, a missing file, or input this build does
   not compute yet.
-- `3`: `export gstr3b` wrote the working, but at least one part of it is not worked out.
+- `3`: `export gstr3b` or `export cmp08` wrote the working, but at least one part of it is not worked out.
 
 `verify`, `rebuild-check`, `check-file` and `export` need an existing company file. None of them creates one.
 

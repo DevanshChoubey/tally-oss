@@ -61,7 +61,7 @@ const EXIT_PARTLY_DONE: u8 = 3;
     name = "ledgerly",
     version,
     about = "Ledgerly command line: import, verify, export, conformance.",
-    after_help = "Exit codes: 0 passed, 1 a check failed, 2 the command could not run, 3 export gstr3b wrote the working but parts of it are not worked out (each is a # line of it and is repeated on standard error)."
+    after_help = "Exit codes: 0 passed, 1 a check failed, 2 the command could not run, 3 export gstr3b or export cmp08 wrote the working but parts of it are not worked out (each is a # line of it and is repeated on standard error)."
 )]
 struct Cli {
     /// Sign in to a company with security control as this user; the password is read from
@@ -376,7 +376,8 @@ enum ExportCmd {
     Gstr3b(Gstr1Args),
     /// The CMP-08 working of a composition taxpayer for one quarter (table 3), as
     /// tab-separated text: row, column, amount in rupees. Not a filing format. Uses the
-    /// composition category stored in the company file.
+    /// composition category stored in the company file. Exits 3 when a part is not worked out: the
+    /// rest is written, and each such part is named on standard error.
     Cmp08(Cmp08Args),
     /// The Rule 42 working of input credit for exempt and shared inputs, for one tax period or
     /// with `--year` for the financial year, as tab-separated text: step, column, amount in
@@ -900,6 +901,20 @@ fn export_gstr1(args: &Gstr1Args) -> anyhow::Result<ExitCode> {
     }
 }
 
+/// The exit code of a working that was written: success, or [`EXIT_PARTLY_DONE`] with each part
+/// that is not worked out named on standard error. The figures are right as far as they go, but a
+/// script must not take them as whole.
+fn finish_working(not_done: &[String]) -> ExitCode {
+    for part in not_done {
+        eprintln!("{}", part.trim_start_matches("# "));
+    }
+    if not_done.is_empty() {
+        ExitCode::SUCCESS
+    } else {
+        ExitCode::from(EXIT_PARTLY_DONE)
+    }
+}
+
 fn export_gstr3b(args: &Gstr1Args) -> anyhow::Result<ExitCode> {
     let gstin = Gstin::parse(&args.gstin)
         .map_err(|e| anyhow!("the GSTIN is not valid ({e}); check it against the GSTIN card"))?;
@@ -919,14 +934,7 @@ fn export_gstr3b(args: &Gstr1Args) -> anyhow::Result<ExitCode> {
                 Some(path) => write_atomic(path, text.as_bytes())?,
                 None => print!("{text}"),
             }
-            if not_done.is_empty() {
-                return Ok(ExitCode::SUCCESS);
-            }
-            // The figures are right as far as they go, but a script must not take them as whole.
-            for part in &not_done {
-                eprintln!("{}", part.trim_start_matches("# "));
-            }
-            Ok(ExitCode::from(EXIT_PARTLY_DONE))
+            Ok(finish_working(&not_done))
         }
         Outcome::Unsupported(u) => {
             eprintln!("unsupported: {}: {}", u.what, u.reason);
@@ -950,7 +958,7 @@ fn export_cmp08(args: &Cmp08Args) -> anyhow::Result<ExitCode> {
                 Some(path) => write_atomic(path, text.as_bytes())?,
                 None => print!("{text}"),
             }
-            Ok(ExitCode::SUCCESS)
+            Ok(finish_working(&cmp08::cmp08_not_worked_out(&w)))
         }
         Outcome::Unsupported(u) => {
             eprintln!("unsupported: {}: {}", u.what, u.reason);

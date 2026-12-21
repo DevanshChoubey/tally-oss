@@ -122,7 +122,7 @@ const VOUCHERS_FY: &str = r#"<ENVELOPE>
         <TDLMESSAGE>
           <COLLECTION NAME="LedgerlyVouchers">
             <TYPE>Voucher</TYPE>
-            <FETCH>GUID, AlterID, Date, VoucherTypeName, VoucherNumber, PartyLedgerName, Narration, ISCANCELLED, ISOPTIONAL, ISPOSTDATED, ISINVOICE, PlaceOfSupply, Reference, ReferenceDate, GSTOvrdnIsRevChargeAppl, AllLedgerEntries.*, AllInventoryEntries.*</FETCH>
+            <FETCH>GUID, AlterID, Date, VoucherTypeName, VoucherNumber, PartyLedgerName, Narration, ISCANCELLED, ISOPTIONAL, ISPOSTDATED, ISINVOICE, PartyGSTIN, PlaceOfSupply, Reference, ReferenceDate, GSTOvrdnIsRevChargeAppl, AllLedgerEntries.*, AllInventoryEntries.*</FETCH>
           </COLLECTION>
         </TDLMESSAGE>
       </TDL>
@@ -174,7 +174,8 @@ fn stock_item_masters_request_uses_the_spaced_object_name() {
 #[test]
 fn vouchers_request_for_a_date_range_matches_the_documented_envelope() {
     // provenance: derived: research 08 example a uses SVFROMDATE 20260401 and SVTODATE 20270331
-    // for the year 1 April 2026 to 31 March 2027; dates are YYYYMMDD.
+    // for the year 1 April 2026 to 31 March 2027; dates are YYYYMMDD. Round s110 added PartyGSTIN,
+    // row 139 of the tags page (help.tallysolutions.com/what-are-the-changes-in-xml-tags/).
     let text = vouchers_request(
         "Acme Traders",
         date(2026, Month::April, 1),

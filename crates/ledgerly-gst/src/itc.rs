@@ -69,7 +69,7 @@
 
 use std::collections::BTreeSet;
 
-use ledgerly_core::{GroupId, Hsn, Outcome, StockGroupId};
+use ledgerly_core::{GroupId, Hsn, LedgerId, Outcome, StockGroupId};
 use ledgerly_model::{
     BaseVoucherKind, Company, Group, ItcMarkReason, Ledger, LedgerLine, Masters, RegistrationType,
     StockGroup, StockItem, Taxability, Voucher, VoucherStatus,
@@ -187,6 +187,43 @@ fn not_found(what: String) -> GstError {
 
 fn pack_err(reason: String) -> GstError {
     GstError::Pack { reason }
+}
+
+/// The ledger line that speaks for the purchase lines posted to `ledger`, for [`itc_eligibility`].
+///
+/// A voucher can post one ledger in several lines, as an import keeps the items with cost centres
+/// apart from those without (round s110). The credit of a line depends on its ledger, the items
+/// posted there and the line's own input credit marks, so lines on one side with the same marks
+/// all give the same answer and the first of them stands for all; the tax itself comes from the
+/// items and is counted once each.
+///
+/// # Errors
+/// Why no line can stand for them, in words for the user: the ledger is on no line, on both sides,
+/// or on lines marked differently.
+pub fn purchase_line_of(v: &Voucher, ledger: LedgerId) -> Result<usize, &'static str> {
+    let mut lines = v
+        .ledger_lines
+        .iter()
+        .enumerate()
+        .filter(|(_, l)| l.ledger == ledger);
+    let Some((index, first)) = lines.next() else {
+        return Err("its ledger is on none of the voucher's ledger lines");
+    };
+    for (_, other) in lines {
+        if other.amount.side != first.amount.side {
+            return Err(
+                "its ledger is both debited and credited in the voucher; put the credit on another ledger",
+            );
+        }
+        if (other.rare.ineligible_itc, other.rare.ineligible_reason)
+            != (first.rare.ineligible_itc, first.rare.ineligible_reason)
+        {
+            return Err(
+                "its ledger is on several lines marked differently for input credit; mark them alike, or use a ledger for each",
+            );
+        }
+    }
+    Ok(index)
 }
 
 /// Decides whether the tax on `v.ledger_lines[line]` is eligible input tax credit (module docs,
