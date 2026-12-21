@@ -44,7 +44,7 @@ mod several;
 
 use advance::{ADVANCE_NATURES, advance_amount, goods_advance_refusal, shape_of};
 pub use advance::{ADVANCE_TDS_KEY, AdvanceTds, stored_advance_tds};
-pub(crate) use alter::caught_up_guard;
+pub(crate) use alter::{caught_up_guard, paid_by};
 pub(crate) use cover::advance_in_use_guard;
 use cover::{credit_book, move_credit, shift_credit};
 pub(crate) use several::readable_workings;

@@ -783,7 +783,7 @@ impl Api {
             let command = step.command();
             // The guards of the voucher screen (round s110): the engine sees neither the audit log
             // nor what other vouchers rest on.
-            match self.voucher_guards(&command, &staged) {
+            match self.import_guards(&command, &staged) {
                 Ok(Outcome::Value(removed)) => {
                     events.extend(removed.into_iter().map(Event::MatchRemoved));
                 }
