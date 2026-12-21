@@ -13,8 +13,9 @@
 //!   the same export pulled twice commits nothing;
 //! - a changed one is altered in place and keeps its id. Fields the export does not carry keep
 //!   the company's value: a ledger's aliases, bank and tax details, GST details when the export
-//!   has none (round s48), reserved role and ineligible-credit flag; a voucher type's numbering and abbreviation; a unit's UQC; a stock
-//!   item's alternate unit, standard costs, HSN and GST history when the export has none, and its
+//!   has none (round s48), each party detail the export has none of (a GSTIN with a warning, round
+//!   s110), reserved role and ineligible-credit flag; a voucher type's numbering, abbreviation and
+//!   settings; a unit's UQC; a stock item's date tracking, alternate unit, standard costs, HSN and GST history when the export has none, and its
 //!   "Applicable for Reverse Charge" when the export does not say it; a
 //!   voucher's place of supply, reverse charge, reference and reference date when set here (a
 //!   missing one is taken from the export, round s79), its stored GST while what that was worked
@@ -87,7 +88,7 @@ pub fn rebase(
     match_batches(&mut fresh, &base.masters);
     check_same_company(&fresh, base)?;
     let (fin, mut out) = diff_masters(&fresh.masters, &base.masters);
-    let mut kept = Vec::new();
+    let mut kept = registrations_kept(&fresh.masters, &base.masters);
     let vouchers = diff_vouchers(&fresh, base, &fin, lock, &mut out, &mut kept)?;
     check_names(&fin)?;
     check_stock(&fin, &vouchers).map_err(|e| {
@@ -151,6 +152,21 @@ fn diff_masters(f: &Masters, b: &Masters) -> (Masters, Vec<Event>) {
     kind!(ledgers, merge::ledger, Ledger);
     kind!(voucher_types, merge::voucher_type, VoucherType);
     (fin, out)
+}
+
+/// A warning for each party whose GSTIN or UIN the books hold and the export calls unregistered.
+fn registrations_kept(fresh: &Masters, base: &Masters) -> Vec<ImportWarning> {
+    base.ledgers
+        .iter()
+        .filter_map(|(id, held)| {
+            let given = fresh.ledgers.get(id)?.party.as_ref()?;
+            let message = crate::kept_here::registration_note(held.party.as_ref()?, given)?;
+            Some(ImportWarning {
+                place: format!("ledger '{}'", held.name),
+                message,
+            })
+        })
+        .collect()
 }
 
 /// The voucher the books hold after the pull again: the export's `fresh`, with what `before` holds
@@ -720,14 +736,8 @@ mod merge {
                 (Some(kept), Some(_)) => Some(*kept),
                 (None | Some(_), other) => *other,
             },
-            // The pull carries no price level (round s25), so the one entered here is kept.
             party: match (&fresh.party, &base.party) {
-                (Some(f), Some(b)) => Some(ledgerly_model::PartyDetails {
-                    price_level: b.price_level.clone(),
-                    // Nor does it say whether the party is an e-commerce operator (round s99).
-                    ecommerce_operator: b.ecommerce_operator.clone(),
-                    ..f.clone()
-                }),
+                (Some(f), Some(b)) => Some(crate::kept_here::party(b, f.clone())),
                 (Some(f), None) => Some(f.clone()),
                 (None, kept) => kept.clone(),
             },
@@ -751,6 +761,9 @@ mod merge {
             abbreviation: base.abbreviation.clone(),
             numbering: base.numbering.clone(),
             active: base.active,
+            // The pull carries neither (round s110): the mapping sets them the same for every type.
+            print_after_save: base.print_after_save,
+            renumber: base.renumber,
             ..fresh.clone()
         }
     }
@@ -795,8 +808,9 @@ mod merge {
             standard_prices: base.standard_prices.clone(),
             boms: base.boms.clone(),
             batches_enabled: base.batches_enabled || fresh.batches_enabled,
-            track_mfg_date: false,
-            use_expiry_dates: false,
+            // Not in the pull (round s110): the item's own settings are kept.
+            track_mfg_date: base.track_mfg_date || fresh.track_mfg_date,
+            use_expiry_dates: base.use_expiry_dates || fresh.use_expiry_dates,
             ..fresh.clone()
         }
     }

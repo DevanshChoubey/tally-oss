@@ -1007,15 +1007,14 @@ fn existing_ledger_step(
             }
             let (party, mut notes) =
                 stock::party_details(object, &m.extra).map_err(|e| from_map(object, &e))?;
-            if let Some(mut p) = party {
-                // The file carries no price level (round s25), so the one entered here is kept.
-                p.price_level = existing.party.as_ref().and_then(|e| e.price_level.clone());
-                // Nor does it say whether the party is an e-commerce operator (round s99).
-                p.ecommerce_operator = existing
-                    .party
-                    .as_ref()
-                    .and_then(|e| e.ecommerce_operator.clone());
-                after.party = Some(p);
+            if let Some(p) = party {
+                after.party = Some(match &existing.party {
+                    Some(held) => {
+                        notes.extend(crate::kept_here::registration_note(held, &p));
+                        crate::kept_here::party(held, p)
+                    }
+                    None => p,
+                });
             }
             if after == *existing {
                 return Ok(MasterPlan {

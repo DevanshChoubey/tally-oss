@@ -22,7 +22,7 @@
 //! - What is left with no line to be on is named.
 
 use ledgerly_core::{Date, DrCr, LedgerId, Paise};
-use ledgerly_model::{LedgerLine, Masters, Voucher, VoucherStatus};
+use ledgerly_model::{LedgerLine, Masters, PartyDetails, RegistrationType, Voucher, VoucherStatus};
 
 /// A line's ledger, whether it is a debit, and its amount.
 type Posting = (LedgerId, bool, Paise);
@@ -58,6 +58,67 @@ fn ledger_name(masters: &Masters, id: LedgerId) -> String {
         .ledgers
         .get(&id)
         .map_or_else(|| format!("ledger {}", id.0), |l| format!("'{}'", l.name))
+}
+
+/// Whether an export calls the party of `given` unregistered or a consumer, or says nothing, which
+/// reads as unregistered.
+fn unregistered(given: &PartyDetails) -> bool {
+    match given.registration {
+        RegistrationType::Unregistered | RegistrationType::Consumer => true,
+        RegistrationType::Regular
+        | RegistrationType::Composition
+        | RegistrationType::Sez
+        | RegistrationType::Overseas
+        | RegistrationType::Uin => false,
+    }
+}
+
+/// The party details of a ledger after an import: the export's `given`, with what `held`, the one in
+/// the books, has and the export has none of. An export that leaves a field out reads the same as
+/// one that has it empty, so a GSTIN entered here is not taken away by it; that one is said
+/// ([`registration_note`]).
+pub(crate) fn party(held: &PartyDetails, mut given: PartyDetails) -> PartyDetails {
+    let no_number = given.gstin.is_none() && given.uin.is_none();
+    if no_number && (held.gstin.is_some() || held.uin.is_some()) {
+        if unregistered(&given) || held.uin.is_some() {
+            given.registration = held.registration;
+        }
+        given.gstin.clone_from(&held.gstin);
+        given.uin.clone_from(&held.uin);
+    }
+    given.pan = given.pan.or_else(|| held.pan.clone());
+    given.state = given.state.or(held.state);
+    given.address.state = given.address.state.or(held.address.state);
+    if given.address.lines.is_empty() {
+        given.address.lines.clone_from(&held.address.lines);
+    }
+    if given.address.pincode.is_none() {
+        given.address.pincode.clone_from(&held.address.pincode);
+    }
+    if given.address.country.is_empty() {
+        given.address.country.clone_from(&held.address.country);
+    }
+    // No export carries a price level (round s25) or an e-commerce operator (round s99).
+    given.price_level.clone_from(&held.price_level);
+    given
+        .ecommerce_operator
+        .clone_from(&held.ecommerce_operator);
+    given
+}
+
+/// What to say when [`party`] kept a GSTIN or UIN that the export does not have.
+pub(crate) fn registration_note(held: &PartyDetails, given: &PartyDetails) -> Option<String> {
+    let number = match (&held.gstin, &held.uin) {
+        (Some(g), _) => g.as_str(),
+        (None, Some(u)) => u.as_str(),
+        (None, None) => return None,
+    };
+    (given.gstin.is_none() && given.uin.is_none()).then(|| {
+        format!(
+            "the export gives it no GSTIN and the books have {number}, which was kept with its \
+             registration. If the party is not registered any more, change the ledger here"
+        )
+    })
 }
 
 /// Whether the GST of `a` and `b` is worked out on the same things: date and date of supply, type,

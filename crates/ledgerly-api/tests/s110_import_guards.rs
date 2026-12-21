@@ -22,10 +22,13 @@ use ledgerly_api::{
     Api, ApiError, Command, FileImportSummary, ImportSummary, MasterBehaviour, VoucherBehaviour,
     XmlImport,
 };
-use ledgerly_core::{CancelToken, Clock, CompanyId, Date, Outcome, Paise, StateCode};
+use ledgerly_core::{
+    CancelToken, Clock, CompanyId, Date, Gstin, Outcome, Paise, Pan, StateCode,
+    gstin_check_character,
+};
 use ledgerly_model::{
     Address, BankAllocation, Company, EntityKind, Features, InstrumentKind, NegativeStockPolicy,
-    Voucher, VoucherStatus,
+    RegistrationType, Voucher, VoucherStatus,
 };
 use ledgerly_tally_bridge::{TallyTransport, TransportError};
 use time::OffsetDateTime;
@@ -157,8 +160,20 @@ impl Entry {
     }
 }
 
-/// The other program, holding the four ledgers and `vouchers`.
-struct Fake(String);
+/// The other program, holding the four ledgers and some vouchers.
+struct Fake {
+    vouchers: String,
+    ledgers: String,
+}
+
+impl Fake {
+    fn holding(vouchers: &[Entry]) -> Self {
+        Fake {
+            vouchers: vouchers.iter().map(Entry::xml).collect(),
+            ledgers: ledgers(),
+        }
+    }
+}
 
 fn between<'a>(text: &'a str, tag: &str) -> Option<&'a str> {
     let (_, rest) = text.split_once(format!("<{tag}>").as_str())?;
@@ -183,8 +198,8 @@ impl TallyTransport for Fake {
             between(request, "SVTODATE"),
             between(request, "ID").unwrap_or_default(),
         ) {
-            (Some(from), Some(to), _) if (from..=to).contains(&"20261005") => self.0.clone(),
-            (None, None, "LedgerlyLedgers") => ledgers(),
+            (Some(from), Some(to), _) if (from..=to).contains(&"20261005") => self.vouchers.clone(),
+            (None, None, "LedgerlyLedgers") => self.ledgers.clone(),
             (None, None, "LedgerlyVoucherTypes") => types,
             _ => String::new(),
         };
@@ -196,7 +211,7 @@ impl TallyTransport for Fake {
 }
 
 fn pull_again(api: &mut Api, vouchers: &[Entry]) -> Result<Outcome<ImportSummary>, ApiError> {
-    let export = Fake(vouchers.iter().map(Entry::xml).collect());
+    let export = Fake::holding(vouchers);
     api.repull_tally_with(&export, "Test Traders", &CancelToken::new())
 }
 
@@ -225,7 +240,7 @@ fn overwrite(api: &mut Api, dir: &Path, vouchers: &[Entry]) -> FileImportSummary
 fn both(vouchers: &[Entry]) -> [(tempfile::TempDir, Api); 2] {
     let pulled_dir = tempfile::tempdir().unwrap();
     let mut pulled = empty(pulled_dir.path());
-    let export = Fake(vouchers.iter().map(Entry::xml).collect());
+    let export = Fake::holding(vouchers);
     let _ = ok(pulled.import_tally_with(&export, "Test Traders", &CancelToken::new()));
 
     let file_dir = tempfile::tempdir().unwrap();
@@ -366,4 +381,69 @@ fn a_bill_detail_that_is_not_read_is_named() {
         n.note.contains("BILLCREDITPERIOD") && n.note.contains("'B-1'")
     };
     assert_eq!(s.warnings.iter().filter(named).count(), 1, "{s}");
+}
+
+// derived: the export says of the buyer only that it is in Karnataka, and nothing of how a voucher
+// type prints. The GSTIN and PAN entered here, and "print after saving", are therefore still here
+// after the same export again, which writes nothing and names the GSTIN it does not have. A file
+// that modifies the ledger with new data leaves them too, and takes its PIN code.
+#[test]
+fn an_import_does_not_take_away_what_was_entered_on_a_master() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut api = empty(dir.path());
+    let state = "<PARENT>Sundry Debtors</PARENT><LEDSTATENAME>Karnataka</LEDSTATENAME>";
+    let mut export = Fake::holding(&[SALE]);
+    export.ledgers = ledgers().replace("<PARENT>Sundry Debtors</PARENT>", state);
+    let token = CancelToken::new();
+    let _ = ok(api.import_tally_with(&export, "Test Traders", &token));
+
+    let gstin = format!(
+        "29FGHIJ5678K1Z{}",
+        gstin_check_character("29FGHIJ5678K1Z").unwrap()
+    );
+    let buyer = |api: &Api| {
+        ok(api.books())
+            .masters
+            .ledgers
+            .values()
+            .find(|l| l.name == "Old Buyer")
+            .unwrap()
+            .clone()
+    };
+    let mut l = buyer(&api);
+    let party = l.party.as_mut().unwrap();
+    party.registration = RegistrationType::Regular;
+    party.gstin = Some(Gstin::parse(&gstin).unwrap());
+    party.pan = Some(Pan::parse("FGHIJ5678K").unwrap());
+    ok(api.execute(Command::AlterLedger(l)));
+    let mut sales = ok(api.books())
+        .masters
+        .voucher_types
+        .values()
+        .find(|t| t.name == "Sales")
+        .unwrap()
+        .clone();
+    sales.print_after_save = true;
+    ok(api.execute(Command::AlterVoucherType(sales.clone())));
+
+    let again = ok(api.repull_tally_with(&export, "Test Traders", &token));
+    assert_eq!(again.events, 0, "{again:?}");
+    let named = |w: &&String| w.contains("Old Buyer") && w.contains(&gstin);
+    assert_eq!(again.warnings.iter().filter(named).count(), 1, "{again:?}");
+    assert_eq!(ok(api.books()).masters.voucher_types[&sales.id], sales);
+
+    let s = import(
+        &mut api,
+        dir.path(),
+        XmlImport::Masters(MasterBehaviour::ModifyWithNewData),
+        &format!(
+            "<LEDGER NAME=\"Old Buyer\"><NAME>Old Buyer</NAME>{state}<PINCODE>560001</PINCODE></LEDGER>"
+        ),
+    );
+    assert_eq!((s.altered, s.errors), (1, 0), "{s}");
+    let party = buyer(&api).party.unwrap();
+    assert_eq!(party.registration, RegistrationType::Regular);
+    assert_eq!(party.gstin.unwrap().as_str(), gstin);
+    assert_eq!(party.pan.unwrap().as_str(), "FGHIJ5678K");
+    assert_eq!(party.address.pincode.as_deref(), Some("560001"));
 }
