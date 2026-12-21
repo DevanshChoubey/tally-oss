@@ -74,7 +74,7 @@ one registration's vouchers, its credit pool is its own.
 
 A stock journal or godown transfer between two States is also a supply between distinct persons,
 but a godown does not say which registration it is under, so it cannot be recognised. The user
-guide has to say so.
+has to know it; nothing in the program can warn of it.
 
 ## Every reader of the single GSTIN or State
 
@@ -108,19 +108,25 @@ several GSTINs is refused by name, as before.
 | Reader | What it does |
 | --- | --- |
 | `gst.rs`, `gstr1_table13.rs`, `gstr9.rs`, `unpaid_bills.rs`, `recon.rs` | Scoped through the GST crate |
+| `registration.rs` | New: adds a registration, counts and records old vouchers over a date range, and refuses at entry a supply between own registrations or a GSTIN not yet in force |
 | `gst_filing.rs` | The monthly or quarterly choice is made for each GSTIN; for several GSTINs it is not assumed from the company's |
 | `gstr3b_payment.rs`, `gstr3b_answers.rs` | Already keyed by GSTIN |
 | `rcm_journal.rs`, `rcm_issued.rs`, `rule42.rs`, `nudges.rs` | Refuse, or show nothing, for several |
-| `itc_adjustment.rs` | Refuses for several until its room is counted for each |
+| `insert_voucher.rs` | A filed period holds a voucher for the longest return period of any registration |
+| `itc_adjustment.rs` | A reclaim is checked against the reversals of its own registration; the room and the drafted journal refuse for several |
 | `voucher_gst.rs`, `command.rs`, `facade.rs` | Scoped to the voucher |
-| `einvoice.rs`, `eway_note.rs` | Used to take the latest registration, a guess. Refuse for several |
+| `einvoice.rs`, `eway_note.rs` | Used to take the latest registration, a guess. Now the voucher's own, and only when it is the company's first: one address is kept, the first's, and the document must show the issuer's (Rule 46(a)). Any other refuses |
 | `tds/statement.rs` | Used to take the latest registration. Left blank for several |
 | `company_details.rs` | Refuses to remove a GSTIN that a voucher records |
-| `print/src/pdf.rs` `registration` | Refuses: only one address is kept, and it is not the other registration's |
-| `assist/src/validate.rs` | Follows `registration_for` |
+| `print/src/pdf.rs` `registration` | As `einvoice.rs`: the first registration's documents only |
+| `assist/src/validate.rs` | Unchanged: a drafted voucher records none, so a check that needs the company's State refuses when the registrations' States differ |
 | `tally-bridge` | Imports record none, so the returns name the vouchers; the import does not guess |
-| application: `navigate.rs`, `recent.rs`, `stat_card.rs`, `cmp08.rs`, `setup`, `item_invoice`, `voucher_entry`, `stock_note` | Entry offers the choice when there are several; the return screens ask which GSTIN |
-| CLI | `--gstin` on the entry commands, a command to add a registration and to record old vouchers |
+| application: `item_invoice`, `voucher_entry`, `stock_note` | Offer the choice when there are several, with none filled in (`screens/gstin_choice.rs`) |
+| application: `shell/submit.rs`, `save_gate.rs` | A GST voucher with no GSTIN is not saved from any screen |
+| application: `navigate.rs`, `gst.rs`, `unpaid_bills.rs` | The GST screen lists the GSTINs and shows one at a time; refuses when one of several is composition |
+| application: `cmp08.rs`, `stat_card.rs`, `recent.rs` | Refuse, or show nothing, for several |
+| application: `setup/details.rs` | Edits the first registration; it cannot be cleared while there are others. Adding one is on the command line only |
+| CLI | `gstin list`, `add`, `unrecorded` and `record`; `--gstin` on `stock note` |
 
 What a round leaves unbuilt of these tables stays refused; the report of the round and
 `design/PARITY-GAPS.md` say which.
