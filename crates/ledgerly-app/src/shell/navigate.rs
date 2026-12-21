@@ -144,6 +144,26 @@ pub fn group_key(id: GroupId) -> String {
     format!("group:{}", id.0)
 }
 
+/// The palette key of an analysis report.
+fn analysis_key(kind: &AnalysisKind) -> String {
+    let plain = match kind {
+        AnalysisKind::RatioAnalysis => "ratio-analysis",
+        AnalysisKind::CashFlow => "cash-flow",
+        AnalysisKind::CashFlowSummary => "cash-flow-summary",
+        AnalysisKind::FundsFlow => "funds-flow",
+        AnalysisKind::FundsFlowSummary => "funds-flow-summary",
+        AnalysisKind::MsmeDues => "msme-dues",
+        AnalysisKind::MsmeYearEnd => "msme-year-end",
+        AnalysisKind::CreditLimits => "parties-over-limit",
+        AnalysisKind::BudgetVariance(name) => return format!("budget:{name}"),
+        AnalysisKind::TrialBalanceBudget(name) => return format!("budget-tb:{name}"),
+        AnalysisKind::GroupSummaryBudget(group, name) => {
+            return format!("budget-group:{}:{name}", group.0);
+        }
+    };
+    plain.to_owned()
+}
+
 /// The palette key of a report, or `None` for a report this module does not open by key yet.
 #[must_use]
 pub fn report_key(kind: &ReportKind) -> Option<String> {
@@ -206,21 +226,7 @@ pub fn report_key(kind: &ReportKind) -> Option<String> {
         ReportKind::CostCentreBreakup(centre) => Some(format!("cost-centre:{}", centre.0)),
         ReportKind::CostLedgerBreakup(ledger) => Some(format!("cost-ledger:{}", ledger.0)),
         ReportKind::ChequeRegister => plain("cheque-register"),
-        ReportKind::Analysis(AnalysisKind::RatioAnalysis) => plain("ratio-analysis"),
-        ReportKind::Analysis(AnalysisKind::CashFlow) => plain("cash-flow"),
-        ReportKind::Analysis(AnalysisKind::CashFlowSummary) => plain("cash-flow-summary"),
-        ReportKind::Analysis(AnalysisKind::FundsFlow) => plain("funds-flow"),
-        ReportKind::Analysis(AnalysisKind::FundsFlowSummary) => plain("funds-flow-summary"),
-        ReportKind::Analysis(AnalysisKind::MsmeDues) => plain("msme-dues"),
-        ReportKind::Analysis(AnalysisKind::MsmeYearEnd) => plain("msme-year-end"),
-        ReportKind::Analysis(AnalysisKind::CreditLimits) => plain("parties-over-limit"),
-        ReportKind::Analysis(AnalysisKind::BudgetVariance(name)) => Some(format!("budget:{name}")),
-        ReportKind::Analysis(AnalysisKind::TrialBalanceBudget(name)) => {
-            Some(format!("budget-tb:{name}"))
-        }
-        ReportKind::Analysis(AnalysisKind::GroupSummaryBudget(group, name)) => {
-            Some(format!("budget-group:{}:{name}", group.0))
-        }
+        ReportKind::Analysis(analysis) => Some(analysis_key(analysis)),
         ReportKind::Audit(audit) => match audit {
             AuditReportKind::IntegrityCertificate => plain("integrity-certificate"),
             AuditReportKind::ObjectHistory
