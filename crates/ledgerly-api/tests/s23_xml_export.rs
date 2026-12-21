@@ -22,7 +22,8 @@ use ledgerly_api::{
     Api, ApiError, Command, MasterBehaviour, Password, VoucherBehaviour, XmlImport,
 };
 use ledgerly_core::{
-    Clock, CompanyId, DrCr, GroupId, LedgerId, Outcome, Paise, SignedAmount, StateCode, VoucherId,
+    Clock, CompanyId, DrCr, GroupId, LedgerId, Outcome, Paise, Period, SignedAmount, StateCode,
+    VoucherId,
 };
 use ledgerly_model::seed_groups::reserved_groups;
 use ledgerly_model::seed_voucher_types::default_voucher_types;
@@ -437,6 +438,47 @@ fn what_the_form_cannot_carry_is_listed_not_dropped() {
         "{:?}",
         summary.left_out
     );
+}
+
+// Round s110, derived: a budget is in no master or voucher, so the files cannot hold it and the list
+// says so. Taken away again it is not in the list.
+#[test]
+fn records_that_are_no_master_or_voucher_are_listed() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut a = company_a(dir.path());
+    let out = dir.path().join("export");
+    std::fs::create_dir(&out).unwrap();
+    assert_eq!(ok(a.export_tally_xml(&out)).left_out, Vec::new());
+    let year = Period::new(date!(2026 - 04 - 01), date!(2027 - 03 - 31)).unwrap();
+    ok(a.add_budget("Year plan", None, year));
+    let listed: Vec<String> = ok(a.export_tally_xml(&out))
+        .left_out
+        .into_iter()
+        .map(|l| l.object)
+        .collect();
+    assert_eq!(listed, ["budgets"]);
+    ok(a.remove_budget("Year plan"));
+    assert_eq!(ok(a.export_tally_xml(&out)).left_out, Vec::new());
+}
+
+// Round s110, derived: the vouchers cannot be written, as a folder has their name, so the masters of
+// the earlier export stay as they were and no part of a file is left.
+#[test]
+fn an_export_that_fails_leaves_the_earlier_files_as_they_were() {
+    let dir = tempfile::tempdir().unwrap();
+    let a = company_a(dir.path());
+    let out = dir.path().join("export");
+    std::fs::create_dir_all(out.join("vouchers.xml")).unwrap();
+    std::fs::write(out.join("masters.xml"), "earlier").unwrap();
+    match a.export_tally_xml(&out) {
+        Err(ApiError::FileExport { path, .. }) => assert_eq!(path, out.join("vouchers.xml")),
+        other => panic!("expected the export to fail, got {other:?}"),
+    }
+    assert_eq!(
+        std::fs::read_to_string(out.join("masters.xml")).unwrap(),
+        "earlier"
+    );
+    assert_eq!(std::fs::read_dir(&out).unwrap().count(), 2);
 }
 
 #[test]

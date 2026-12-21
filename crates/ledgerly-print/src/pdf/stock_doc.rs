@@ -30,10 +30,6 @@ use crate::letterhead::Letterhead;
 use crate::setup::{Paper, PrintSetup};
 use crate::template::PrintError;
 
-/// The words under the space to sign of a challan whose company set none: rule 55(1)(ix) asks
-/// every challan for a signature.
-const SIGNATORY: &str = "Authorised signatory";
-
 /// The tax of one item line of a challan, as the engine works it out.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct LineTaxes {
@@ -338,12 +334,7 @@ pub fn render_challan_pages(
     canvas.paragraph(&place, BODY, false)?;
     challan_items(&mut canvas, &doc, taxes)?;
     doc.narration(&mut canvas)?;
-    let signatory = if own.signatory.trim().is_empty() {
-        SIGNATORY
-    } else {
-        &own.signatory
-    };
-    foot::signature(&mut canvas, doc.company_name(), signatory)?;
+    foot::signature(&mut canvas, doc.company_name(), foot::signatory(own))?;
     canvas.finish_marked(setup, &marks)
 }
 

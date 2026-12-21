@@ -52,6 +52,19 @@
 //!   exactly Rs 15,000, so that wage is refused. A revision from 1-4-2025 (eCF No. 169350/124) is
 //!   reported but was not read, so April 2025 and later are refused.
 //!
+//! Read 2026-12-21, States that levy none in 2026-27. PRS Legislative Research, from the State's
+//! budget documents, gives the State's estimated own tax revenue and its heads, in Rs crore; the
+//! heads add up to the whole, which leaves no head for a tax on employment:
+//! * Delhi (<https://prsindia.org/budgets/states/delhi-budget-analysis-2026-27>, Table 7): 74,000 =
+//!   State GST 43,500 + stamps and registration 11,000 + sales tax 8,500 + excise 7,200 + vehicles
+//!   3,800.
+//! * Uttar Pradesh (<https://prsindia.org/budgets/states/uttar-pradesh-budget-analysis-2026-27>,
+//!   Table 8): 3,34,491 = State GST 1,49,956 + excise 71,278 + sales tax 48,115 + stamps and
+//!   registration 43,802 + vehicles 15,808 + electricity 4,715 + land revenue 817.
+//!
+//! The same table for Haryana, Rajasthan, Uttarakhand, Himachal Pradesh, Goa and Jammu and
+//! Kashmir leaves a part of the whole unnamed, so it settles nothing for them.
+//!
 //! Not built (Unsupported): every other state (`not_built` gives each reason); months before those
 //! above; a Gujarat employee for part of a month; a Maharashtra employee whose gender is not
 //! recorded as male or female.
@@ -79,6 +92,10 @@ pub const ANDHRA_PRADESH: u8 = 37;
 pub const NAGALAND: u8 = 13;
 /// Assam's state code.
 pub const ASSAM: u8 = 18;
+/// Delhi's state code.
+pub const DELHI: u8 = 7;
+/// Uttar Pradesh's state code.
+pub const UTTAR_PRADESH: u8 = 9;
 
 /// One employee's professional tax for one month.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -133,13 +150,14 @@ pub fn professional_tax(input: &PtInput) -> Outcome<PtAmount> {
         ANDHRA_PRADESH => andhra_pradesh(input),
         NAGALAND => nagaland(input),
         ASSAM => assam(input),
-        other => Outcome::unsupported(what, not_built(other)),
+        DELHI | UTTAR_PRADESH => none_levied(input, state),
+        _ => Outcome::unsupported(what, not_built(state)),
     }
 }
 
 /// Why a state's professional tax is not worked.
-fn not_built(state: u8) -> String {
-    let why = match state {
+fn not_built(state: StateCode) -> String {
+    let why = match state.get() {
         3 => {
             "Punjab's tax depends on whether the year's taxable income passes the income tax limit, and its rules could not be read"
         }
@@ -166,11 +184,26 @@ fn not_built(state: u8) -> String {
         34 => "Puducherry's rules could not be read",
         _ => {
             return format!(
-                "the rule pack holds no professional tax slabs for state {state:02} (see PARITY-GAPS for the sources tried); work it by hand"
+                "Ledgerly has read neither professional tax slabs for {} nor an official text that says it levies none; if it levies none, take the Professional Tax pay head out of the salary details, else work it by hand",
+                state.name()
             );
         }
     };
     format!("{why}; work it by hand")
+}
+
+/// Nil in 2026-27, for a State whose budget holds no such tax.
+fn none_levied(input: &PtInput, state: StateCode) -> Outcome<PtAmount> {
+    if input.from < date!(2026 - 04 - 01) || input.from > date!(2027 - 03 - 31) {
+        return Outcome::unsupported(
+            "Professional Tax",
+            format!(
+                "that {} levies no professional tax was read for 2026-27 only; work it by hand",
+                state.name()
+            ),
+        );
+    }
+    value(0, &format!("none levied in {}", state.name()))
 }
 
 fn maharashtra(input: &PtInput) -> Outcome<PtAmount> {

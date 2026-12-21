@@ -486,6 +486,7 @@ impl Api {
         receipt: Date,
         setup: &PrintSetup,
     ) -> Result<Outcome<PrintedDocument>, ApiError> {
+        self.guard_voucher_print(purchase)?;
         match self.rcm_self_invoice_page(purchase, serial, issued_on, receipt)? {
             Outcome::Value(page) => render(&page, setup, "print the recipient's invoice"),
             Outcome::Unsupported(u) => Ok(Outcome::Unsupported(u)),
@@ -545,6 +546,7 @@ impl Api {
         serial: &str,
         setup: &PrintSetup,
     ) -> Result<Outcome<PrintedDocument>, ApiError> {
+        self.guard_voucher_print(payment)?;
         match self.rcm_payment_voucher_page(purchase, payment, serial)? {
             Outcome::Value(page) => render(&page, setup, "print the payment voucher"),
             Outcome::Unsupported(u) => Ok(Outcome::Unsupported(u)),

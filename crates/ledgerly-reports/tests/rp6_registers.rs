@@ -473,9 +473,12 @@ fn register_lists_only_its_kind_in_single_layout() {
 }
 
 #[test]
-fn memorandum_left_out_of_day_book_but_in_its_own_register() {
-    // provenance: derived — spec invariant 3: memorandum vouchers never touch the books, so the
-    // actual-scenario day book skips them; the memorandum register lists them on request.
+fn a_memorandum_is_in_the_day_book_out_of_its_total_and_in_its_own_register() {
+    // provenance: derived — the product's Day Book page (help.tallysolutions.com/article/Tally.ERP9/
+    // Reports/Display_Registers_Ledgers/Display_Day_Book.htm, read 2026-12-21): "Transactions
+    // include all financial vouchers, reversing and memorandum journals". This test expected the
+    // memorandum left out until then, from spec invariant 3, which is about balances: the note and
+    // the total still say it is not in the books.
     let memo = voucher(
         2,
         MEMO_TYPE,
@@ -491,7 +494,16 @@ fn memorandum_left_out_of_day_book_but_in_its_own_register() {
         vec![journal(1, date!(2026 - 04 - 04), 10), memo],
     );
     let day = value(day_book(&b, &day_params()));
-    assert_eq!(voucher_ids(&day), vec![1]);
+    assert_eq!(voucher_ids(&day), vec![1, 2]);
+    assert!(
+        day.notes[0].starts_with("Not in the books: 1 of"),
+        "{:?}",
+        day.notes
+    );
+    // Chosen alone, the memorandum's 70 is the total, as in its register.
+    let mut chosen = day_params();
+    chosen.filter.voucher_types = vec![VoucherTypeId(MEMO_TYPE)];
+    assert_eq!(amount(&value(day_book(&b, &chosen)).totals[3]), rs(70));
     let reg = value(register(
         &b,
         &params(
@@ -526,8 +538,10 @@ fn named_scenario_over_memorandum_is_unsupported() {
 
 #[test]
 fn optional_and_post_dated_follow_the_scenario() {
-    // provenance: derived — spec invariant 3 as implemented by the profit and loss report:
-    // optional only when the scenario names it; post-dated when on/before as_of or named.
+    // provenance: derived — post-dated when on/before as_of or named (spec invariant 3). An
+    // optional voucher is listed always: "You can view the recorded Optional Vouchers in the Day
+    // Book" (help.tallysolutions.com/create-optional-voucher/, read 2026-12-21); until then this
+    // test expected it only when the scenario named it. It stays out of the total.
     let mut optional = journal(1, date!(2026 - 04 - 05), 10);
     optional.status = VoucherStatus::Optional;
     let mut post_early = journal(2, date!(2026 - 06 - 30), 20);
@@ -539,16 +553,17 @@ fn optional_and_post_dated_follow_the_scenario() {
     let mut p = day_params();
     p.as_of = date!(2026 - 06 - 29);
     let actual = value(day_book(&b, &p));
-    assert_eq!(actual.rows, [] as [ledgerly_reports::ReportRow; 0]);
+    assert_eq!(voucher_ids(&actual), vec![1]);
+    assert_eq!(actual.rows[0].cells[4], Cell::Text("Optional".to_string()));
 
     p.as_of = date!(2026 - 06 - 30);
     let on_date = value(day_book(&b, &p));
-    assert_eq!(voucher_ids(&on_date), vec![2, 3]);
+    assert_eq!(voucher_ids(&on_date), vec![1, 2, 3]);
     assert_eq!(
-        on_date.rows[0].cells[4],
+        on_date.rows[1].cells[4],
         Cell::Text("Post-dated".to_string())
     );
-    // provenance: derived — 20 + 40 = 60 rupees.
+    // provenance: derived — 20 + 40 = 60 rupees; the optional 10 is not in the books.
     assert_eq!(amount(&on_date.totals[3]), rs(60));
 
     p.as_of = date!(2026 - 06 - 29);

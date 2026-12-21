@@ -80,6 +80,7 @@ impl Api {
     /// [`ApiError::UnknownVoucher`] when the voucher is not in the books, plus the errors of the
     /// GST engine and the rule pack.
     pub fn einvoice_json(&self, id: VoucherId) -> Result<Outcome<String>, ApiError> {
+        self.guard_see(crate::security::Facility::GstReturns)?;
         if let Some(own) = self.rcm_einvoice(id)? {
             return Ok(own.map(|(_, json)| json));
         }

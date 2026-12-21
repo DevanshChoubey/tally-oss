@@ -15,12 +15,13 @@
 
 use ledgerly_core::{Date, LedgerId, Month, Outcome, Paise, Rate, VoucherId};
 use ledgerly_tds::{
-    DeducteeType, NonResidentIncome, RateBasis, Regime, TcsAbroad, TcsNature, TdsNature, regime_for,
+    DeducteeType, DeductorOffice, NonResidentIncome, RateBasis, Regime, TcsAbroad, TcsNature,
+    TdsNature, regime_for,
 };
 use serde::Serialize;
 
 use super::TaxKind;
-use super::payment::{PendingDeduction, deductions, duty_map, stored_challan};
+use super::payment::{PendingDeduction, deductions, due_date, duty_map, stored_challan};
 use super::untaxed::{UntaxedSum, untaxed_sums};
 use super::voucher::{counts, readable_workings, stored_tcs_working};
 use crate::error::ApiError;
@@ -36,6 +37,16 @@ pub struct OutstandingRow {
     pub overdue_days: Option<i64>,
 }
 
+/// Income tax deducted on salary and not yet paid. It is paid by its own payment (the payroll
+/// screen's income tax tab), so it is no row of [`Outstandings`] and not in its total.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct SalaryOutstanding {
+    /// Tax pending on payroll vouchers dated on or before the report date.
+    pub pending: Paise,
+    /// What of it is past its due date; `None` when a due date is unsupported.
+    pub overdue: Option<Paise>,
+}
+
 /// Tax deducted (or collected) and not yet paid, as on a date.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Outstandings {
@@ -49,6 +60,9 @@ pub struct Outstandings {
     pub by_section: Vec<(String, Paise)>,
     /// Total pending.
     pub total_pending: Paise,
+    /// Salary's income tax still to be paid, besides the rows; `None` when there is none, for
+    /// TCS, and for a company without payroll statutory.
+    pub salary: Outcome<Option<SalaryOutstanding>>,
 }
 
 /// The challan a deduction was paid with.
@@ -171,6 +185,41 @@ pub struct ReturnData {
 }
 
 impl Api {
+    /// Income tax deducted on salary on or before `as_of` and not yet paid.
+    fn salary_outstanding(
+        &self,
+        as_of: Date,
+    ) -> Result<Outcome<Option<SalaryOutstanding>>, ApiError> {
+        if !self.payroll_features()?.statutory_on() {
+            return Ok(Outcome::Value(None));
+        }
+        let rows = match self.pending_salary_tax() {
+            Ok(Outcome::Value(rows)) => rows,
+            Ok(Outcome::Unsupported(u)) => return Ok(Outcome::Unsupported(u)),
+            // A level that may see the TDS reports and not the payroll ones keeps the rest.
+            Err(ApiError::AccessDenied(why)) => {
+                return Ok(crate::home::not_shown("tax on salary", &why));
+            }
+            Err(e) => return Err(e),
+        };
+        let details = self.deductor_details(TaxKind::Tds)?;
+        let office = details.as_ref().map_or(DeductorOffice::Other, |d| d.office);
+        let by_challan = details.as_ref().and_then(|d| d.government_challan);
+        let mut pending = Paise::ZERO;
+        let mut overdue = Some(Paise::ZERO);
+        for r in rows.iter().filter(|r| r.date <= as_of) {
+            pending = add(pending, r.pending)?;
+            overdue = match (overdue, due_date(r.date, false, office, by_challan)?) {
+                (Some(late), Outcome::Value(due)) if due < as_of => Some(add(late, r.pending)?),
+                (Some(late), Outcome::Value(_)) => Some(late),
+                (None, _) | (Some(_), Outcome::Unsupported(_)) => None,
+            };
+        }
+        Ok(Outcome::Value(
+            (!pending.is_zero()).then_some(SalaryOutstanding { pending, overdue }),
+        ))
+    }
+
     /// Tax deducted (or collected) on or before `as_of` and not yet paid.
     ///
     /// # Errors
@@ -203,12 +252,17 @@ impl Api {
                 overdue_days,
             });
         }
+        let salary = match tax {
+            TaxKind::Tds => self.salary_outstanding(as_of)?,
+            TaxKind::Tcs => Outcome::Value(None),
+        };
         Ok(Outcome::Value(Outstandings {
             tax,
             as_of,
             rows,
             by_section,
             total_pending,
+            salary,
         }))
     }
 
@@ -224,6 +278,10 @@ impl Api {
         fy_start_year: i32,
         quarter: u8,
     ) -> Result<Outcome<ReturnData>, ApiError> {
+        self.guard_report(
+            crate::security::ReportFacility::TdsReports,
+            crate::security::Action::Display,
+        )?;
         self.return_for(tax, fy_start_year, quarter, false)
     }
 
@@ -237,6 +295,10 @@ impl Api {
         fy_start_year: i32,
         quarter: u8,
     ) -> Result<Outcome<ReturnData>, ApiError> {
+        self.guard_report(
+            crate::security::ReportFacility::TdsReports,
+            crate::security::Action::Display,
+        )?;
         self.return_for(TaxKind::Tds, fy_start_year, quarter, true)
     }
 

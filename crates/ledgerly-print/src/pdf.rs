@@ -867,6 +867,18 @@ mod data {
             }
         }
 
+        /// Whether rule 48 asks for marks on its copies: a tax invoice, one that is a bill of supply
+        /// too included.
+        pub(super) fn is_tax_invoice(&self) -> bool {
+            match self.kind {
+                DocKind::TaxInvoice | DocKind::InvoiceCumBill => true,
+                DocKind::BillOfSupply
+                | DocKind::ProformaInvoice
+                | DocKind::CreditNote
+                | DocKind::DebitNote => false,
+            }
+        }
+
         /// Whether the document is a bill of supply, which has no tax to show (rule 49).
         pub(super) fn is_bill_of_supply(&self) -> bool {
             self.kind == DocKind::BillOfSupply
@@ -1374,6 +1386,8 @@ mod page {
         pub pages: Vec<PageLayout>,
         /// How many times the PDF holds those pages (one copy after another).
         pub copies: u32,
+        /// The copies marked, in order; empty for a document without marks.
+        pub marks: Vec<CopyLabel>,
     }
 
     /// One page of a [`PrintedDocument`]. All values are whole points from the top-left.
@@ -1868,6 +1882,34 @@ mod page {
                 pdf,
                 pages,
                 copies: u32::from(setup.copies),
+                marks: marks.to_vec(),
+            })
+        }
+
+        /// As [`Canvas::finish_marked`], with each of `setup.copies` marked as the next of
+        /// `labels`, so no two copies carry the same words; one past the last has no mark.
+        pub(super) fn finish_copies(
+            mut self,
+            setup: &PrintSetup,
+            labels: &[CopyLabel],
+        ) -> Result<PrintedDocument, PrintError> {
+            setup.check()?;
+            let kept = self.numbered(setup)?;
+            let count = usize::from(setup.copies);
+            let marks: Vec<CopyLabel> = labels.iter().copied().take(count).collect();
+            let mut file = marked(kept.clone(), &marks, self.right())?;
+            for _ in marks.len()..count {
+                file.extend(kept.iter().cloned());
+            }
+            let pdf = write_pdf(self.width, self.height, &file)?;
+            Ok(PrintedDocument {
+                pdf,
+                pages: file
+                    .iter()
+                    .map(|sheet| sheet.layout(self.width, self.height))
+                    .collect(),
+                copies: 1,
+                marks,
             })
         }
 
@@ -1938,6 +1980,7 @@ mod page {
             pdf,
             pages: vec![sheet.layout(width, height)],
             copies: 1,
+            marks: Vec::new(),
         })
     }
 
@@ -2280,6 +2323,10 @@ pub struct InvoiceExtras<'a> {
     pub letterhead: Option<&'a Letterhead>,
     /// Set on an export or a supply to an SEZ, for the endorsement of rule 46.
     pub zero_rated: Option<ZeroRated<'a>>,
+    /// Marks the copies of a tax invoice when nothing was chosen: the first copy as the original,
+    /// the second and the third with the rule's words for them. Not set for an e-invoice, which
+    /// rule 48(6) takes out of the marks.
+    pub mark_copies: bool,
 }
 
 /// Like [`render_invoice_pages_grouped`], with the [`InvoiceExtras`] printed.
@@ -2342,7 +2389,10 @@ pub fn render_invoice_pages_extras(
             foot::payment_and_terms(&mut canvas, own)?;
         }
         let (_, company) = invoice.slot(Slot::CompanyName)?;
-        foot::signature(&mut canvas, &company, &own.signatory)?;
+        foot::signature(&mut canvas, &company, foot::signatory(own))?;
+    }
+    if extras.mark_copies && setup.copy_labels.is_none() && invoice.is_tax_invoice() {
+        return canvas.finish_copies(setup, invoice_copies(books, v));
     }
     canvas.finish_marked(setup, &marks)
 }

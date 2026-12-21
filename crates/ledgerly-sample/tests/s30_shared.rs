@@ -422,3 +422,51 @@ fn a_joined_computer_signs_in_when_the_keeper_switches_security_on() {
     let (id, _) = post(&mut copy, None).unwrap();
     assert!(books(&host.lock().unwrap()).vouchers.contains_key(&id));
 }
+
+/// Provenance: derived. "Only active users are allowed to log in to the company"
+/// (<https://help.tallysolutions.com/docs/te9rel66/Data_Management/security-tally.htm>, read
+/// 2026-12-21). A user made inactive while signed in on another computer is a user no more: the
+/// keeper gives that computer nothing further, whether the change was made in the keeper's own
+/// program or by another program on the same file.
+#[test]
+fn a_user_made_inactive_while_signed_in_gets_nothing_more() {
+    for by_another_program in [false, true] {
+        let host = secured(if by_another_program {
+            "inactive-elsewhere"
+        } else {
+            "inactive"
+        });
+        let password = Password::new("counter-1");
+        let user = host
+            .lock()
+            .unwrap()
+            .create_user("Asha", "Data Entry", &password)
+            .unwrap();
+        let mut cable = greeted(&host);
+        let request = serde_json::from_value(serde_json::json!({
+            "SignIn": { "name": "Asha", "password": "counter-1" }
+        }))
+        .unwrap();
+        assert!(matches!(cable.ask(&request), Ok(Reply::SignedIn(id)) if id == user));
+        assert!(matches!(
+            cable.ask(&Request::Since(START)),
+            Ok(Reply::Records(_))
+        ));
+
+        if by_another_program {
+            let path = host.lock().unwrap().company_file().to_owned();
+            let mut other = Api::open(&path).unwrap();
+            other.sign_in("Ravi", &Password::new("godavari-1")).unwrap();
+            other.alter_user(user, "Data Entry", false).unwrap();
+        } else {
+            host.lock()
+                .unwrap()
+                .alter_user(user, "Data Entry", false)
+                .unwrap();
+        }
+        for request in [Request::Open, Request::Since(START)] {
+            let reply = cable.ask(&request).unwrap();
+            assert!(sign_in_first(&reply), "{request:?}: {reply:?}");
+        }
+    }
+}

@@ -84,6 +84,9 @@ pub struct PrintForm {
     /// The copies the document can be marked as, each with whether it prints (round s110); empty
     /// for a document with no marked copies, so no switch is shown.
     pub copy_labels: Vec<(CopyLabel, bool)>,
+    /// The switches as the document set them; while `copy_labels` is the same, nothing was chosen
+    /// and the document marks its copies itself.
+    pub unchosen_labels: Vec<(CopyLabel, bool)>,
     /// The printers the system offers (round s49).
     pub printers: PrinterState,
     /// The printer chosen in the card: the default at first.
@@ -99,6 +102,7 @@ impl Default for PrintForm {
             pages: String::new(),
             base_and_foreign_total: None,
             copy_labels: Vec::new(),
+            unchosen_labels: Vec::new(),
             printers: PrinterState::Asking,
             printer: None,
         }
@@ -106,6 +110,23 @@ impl Default for PrintForm {
 }
 
 impl PrintForm {
+    /// Offers the copies a document can be marked as, none chosen yet.
+    pub fn offer_copies(&mut self, labels: Vec<(CopyLabel, bool)>) {
+        self.copy_labels.clone_from(&labels);
+        self.unchosen_labels = labels;
+    }
+
+    /// Sets the switches to the `marks` that printed, unless the user chose copies.
+    pub fn show_marks(&mut self, marks: &[CopyLabel]) {
+        if self.copy_labels != self.unchosen_labels {
+            return;
+        }
+        for (label, on) in &mut self.copy_labels {
+            *on = marks.contains(label);
+        }
+        self.unchosen_labels.clone_from(&self.copy_labels);
+    }
+
     /// The settings the card holds.
     ///
     /// # Errors
@@ -130,7 +151,7 @@ impl PrintForm {
             pages,
             first_page_number,
             base_and_foreign_total: self.base_and_foreign_total.unwrap_or(false),
-            copy_labels: (!self.copy_labels.is_empty()).then(|| {
+            copy_labels: (self.copy_labels != self.unchosen_labels).then(|| {
                 let on = self.copy_labels.iter().filter(|(_, on)| *on);
                 on.map(|(label, _)| *label).collect()
             }),

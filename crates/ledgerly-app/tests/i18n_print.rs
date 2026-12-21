@@ -26,6 +26,7 @@ fn print_result_notices_come_from_the_hindi_file() {
         pdf: vec![0; 1234],
         pages: Vec::new(),
         copies: 1,
+        marks: Vec::new(),
     }));
     let unsupported: Result<Outcome<ledgerly_api::PrintedDocument>, String> =
         Ok(Outcome::Unsupported(Unsupported {

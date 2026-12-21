@@ -173,6 +173,10 @@ pub(super) fn refuse(what: &str, reason: impl Into<String>) -> Result<Outcome<()
 impl Api {
     /// The latest value of every `payroll.` setting, empty values left out.
     pub(super) fn payroll_settings(&self) -> Result<BTreeMap<String, String>, ApiError> {
+        self.guard_report(
+            crate::security::ReportFacility::Payroll,
+            crate::security::Action::Display,
+        )?;
         let mut latest: BTreeMap<String, String> = BTreeMap::new();
         for record in self.journal()?.into_owned() {
             match record.event {
@@ -626,6 +630,11 @@ impl Api {
                     && *days == 0
                 {
                     return refuse(what, "a month has more than zero days");
+                }
+                if let PerDayBasis::UserDefined { days } = per_day
+                    && *days > 31
+                {
+                    return refuse(what, "a month has at most 31 days");
                 }
             }
             Calculation::OnProduction { production } => {
@@ -1099,7 +1108,8 @@ pub(super) fn group_check(m: &PayrollMasters, group: &EmployeeGroup) -> Outcome<
 }
 
 /// Whether `employee`, already through `check_employee`, can be stored beside the masters `m`:
-/// its group exists and its name is unique in any case.
+/// its group exists, its name is unique in any case, and nobody employed at the same time holds
+/// its PF or ESI number.
 pub(super) fn employee_check(m: &PayrollMasters, employee: &Employee) -> Outcome<()> {
     let what = "Employee";
     if let Some(g) = employee.group
@@ -1115,6 +1125,33 @@ pub(super) fn employee_check(m: &PayrollMasters, employee: &Employee) -> Outcome
             what,
             format!("an employee named {} exists", employee.name.trim()),
         );
+    }
+    // One who left before the other joined may be the same person, employed again.
+    let together = |e: &Employee| {
+        e.resigned.is_none_or(|r| r >= employee.joined)
+            && employee.resigned.is_none_or(|r| r >= e.joined)
+    };
+    for (label, number, of) in [
+        (
+            "PF number",
+            employee.pf.pf_number.trim(),
+            (|e: &Employee| e.pf.pf_number.trim()) as fn(&Employee) -> &str,
+        ),
+        ("ESI number", employee.esi.esi_number.trim(), |e| {
+            e.esi.esi_number.trim()
+        }),
+    ] {
+        if !number.is_empty()
+            && let Some(other) = m
+                .employees
+                .values()
+                .find(|e| e.id != employee.id && together(e) && of(e).eq_ignore_ascii_case(number))
+        {
+            return Outcome::unsupported(
+                what,
+                format!("{} already has the {label} {number}", other.name),
+            );
+        }
     }
     Outcome::Value(())
 }

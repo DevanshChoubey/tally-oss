@@ -43,6 +43,7 @@ use std::process::ExitCode;
 
 use anyhow::{Context, anyhow, bail};
 use clap::{Args, Parser, Subcommand};
+use ledgerly_api::security::{Action, ReportFacility};
 use ledgerly_api::{
     Api, ApiError, BackupKind, RebuildOutcome, print_integrity_certificate, restore_backup,
     verify_file,
@@ -303,7 +304,7 @@ enum Cmd {
     /// Print a saved voucher as a PDF, the one the app's print preview saves.
     PrintVoucher(printing::PrintVoucherArgs),
     /// What the company prints on its invoices: its terms, the bank account to pay into, a
-    /// signatory line and a logo. Nothing prints until it is set.
+    /// signatory line and a logo.
     InvoicePrinting {
         /// What to do.
         #[command(subcommand)]
@@ -970,6 +971,7 @@ fn export_gstr3b(args: &Gstr1Args) -> anyhow::Result<ExitCode> {
     )
     .map_err(|e| anyhow!("the period is not valid ({e}); --from must not be after --to"))?;
     let api = open_company(&args.file)?;
+    api.allow_report(ReportFacility::GstReports, Action::Print)?;
     let outcome = api
         .gstr3b(&gstin, period)
         .context("the GSTR-3B working failed")?;
@@ -994,6 +996,7 @@ fn export_cmp08(args: &Cmp08Args) -> anyhow::Result<ExitCode> {
         .map_err(|e| anyhow!("the GSTIN is not valid ({e}); check it against the GSTIN card"))?;
     let quarter = parse_date("--quarter", &args.quarter)?;
     let api = open_company(&args.file)?;
+    api.allow_report(ReportFacility::GstReports, Action::Print)?;
     let outcome = api
         .cmp08(&gstin, quarter)
         .context("the CMP-08 working failed")?;
@@ -1023,6 +1026,7 @@ fn export_gstr9(args: &Gstr9Args) -> anyhow::Result<ExitCode> {
         None => time::OffsetDateTime::now_utc().date(),
     };
     let api = open_company(&args.file)?;
+    api.allow_report(ReportFacility::GstReports, Action::Print)?;
     let outcome = api
         .gstr9(&gstin, year, today)
         .context("the GSTR-9 working failed")?;

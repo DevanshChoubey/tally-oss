@@ -7,7 +7,11 @@
 //!   copy being marked as TRIPLICATE FOR SUPPLIER";
 //! * rule 48(2), services, "in duplicate": ORIGINAL FOR RECIPIENT and DUPLICATE FOR SUPPLIER;
 //! * rule 48(6): sub-rules (1) and (2) do not apply to an invoice prepared under sub-rule (4), an
-//!   e-invoice, so an invoice prints without a mark unless one is chosen;
+//!   e-invoice, so an invoice with an IRN prints without a mark unless one is chosen. Any other
+//!   tax invoice has its copies marked in the rule's order when nothing is chosen: one copy is the
+//!   original, a second the duplicate, a third the triplicate. The product's help pages offer a
+//!   "Type of Copy" and name no default (help.tallysolutions.com/configure-for-print-export-share/
+//!   and /print-documents/, read 2026-12-21);
 //! * rule 55(2), the delivery challan, "in triplicate, in case of supply of goods": ORIGINAL FOR
 //!   CONSIGNEE, DUPLICATE FOR TRANSPORTER, TRIPLICATE FOR CONSIGNER.
 

@@ -280,6 +280,38 @@ pub fn send(worker: &ApiWorker, cmd: Command) -> Ticket<CommandReply> {
     })
 }
 
+/// [`send`] for the alteration of a master a form opened as `opened`: when another user altered or
+/// deleted it since, nothing is saved and the reply says so ([`Api::execute_alteration`]).
+#[must_use]
+pub fn send_master_alteration(
+    worker: &ApiWorker,
+    opened: ledgerly_model::MasterSnapshot,
+    cmd: Command,
+) -> Ticket<CommandReply> {
+    let tr = crate::i18n::current();
+    worker.run(move |api| match api.execute_alteration(&opened, &cmd) {
+        Ok(Outcome::Value(result)) => {
+            if result.receipt.is_some() {
+                note_changed();
+            }
+            CommandReply::Booked(Box::new(result))
+        }
+        Ok(Outcome::Unsupported(unsupported)) => CommandReply::Unsupported(unsupported),
+        Err(e) => CommandReply::Failed(changed_or(&tr, &e)),
+    })
+}
+
+/// `error` in the words of `tr` when another user's change is the reason; the lists are then read
+/// again.
+pub(crate) fn changed_or(tr: &crate::i18n::Tr, error: &ledgerly_api::ApiError) -> String {
+    if let ledgerly_api::ApiError::BooksChanged(change) = error {
+        note_changed();
+        super::stand::words(tr, change)
+    } else {
+        error.to_string()
+    }
+}
+
 /// Queues a new voucher on the worker: its TDS and TCS are worked out by the engine
 /// ([`ledgerly_api::Api::apply_tax_at_source`]), then `before` runs one command after another, then
 /// the voucher is posted. When the engine cannot work out the tax nothing is run and the reply
