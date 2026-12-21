@@ -277,6 +277,49 @@ fn a_new_file_item_with_no_rate_here_and_no_flag_is_created_with_a_note() {
     );
 }
 
+// Round s110, derived: a rate applies until the next one's date. 5 per cent from 1 April followed by
+// an exemption from 1 July, which is not imported, would tax the item at 5 per cent in July, so
+// neither is taken and the import says so. The other way round, exempt from 1 April and 5 per cent
+// from 1 July, the 5 per cent is right on every date it covers.
+#[test]
+fn a_rate_does_not_run_on_past_a_later_one_that_is_not_imported() {
+    let exempt = |from: &str| {
+        format!(
+            "<GSTDETAILS.LIST><APPLICABLEFROM>{from}</APPLICABLEFROM>\
+             <TAXABILITY>Exempt</TAXABILITY>{NO}</GSTDETAILS.LIST>"
+        )
+    };
+    let (april, july) = ("20260401", "20260701");
+    for (details, kept) in [
+        ([gst_details(april, NO), exempt(july)].concat(), None),
+        (
+            [exempt(april), gst_details(july, NO)].concat(),
+            Some(date!(2026 - 07 - 01)),
+        ),
+    ] {
+        let (dir, mut api) = setup();
+        let body = [UNIT.to_owned(), file_item("Salt", &details)].concat();
+        let s = import_file(
+            &mut api,
+            dir.path(),
+            MasterBehaviour::IgnoreDuplicates,
+            &body,
+        );
+        assert_eq!((s.created, s.errors), (2, 0), "{s}");
+        let from: Vec<_> = item(&books(&api), "Salt")
+            .gst_history
+            .iter()
+            .map(|h| h.effective_from)
+            .collect();
+        assert_eq!(from, Vec::from_iter(kept));
+        let said = s
+            .warnings
+            .iter()
+            .any(|w| w.note.contains("rates up to 2026-07-01"));
+        assert_eq!(said, kept.is_none(), "{s}");
+    }
+}
+
 #[test]
 fn modify_with_new_data_keeps_the_flag_set_here_when_the_file_leaves_it_out() {
     let (dir, mut api) = setup();

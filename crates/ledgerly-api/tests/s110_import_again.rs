@@ -403,6 +403,30 @@ fn a_sheet_with_no_numbers_is_not_doubled_and_the_repeats_are_the_users_choice()
     assert_eq!(till(&api), 245_000);
 }
 
+// derived: counted as a spreadsheet does, with the empty lines: a title is on row 1, nothing on row
+// 2, the headings on row 3, a receipt on rows 4 and 5, nothing on row 6, and a row with an amount
+// that is none on row 7. Both ways a file ends its lines give the same rows.
+#[test]
+fn an_empty_line_of_a_csv_file_is_a_row() {
+    let rows = "Till for May\n\nDate,Type,Ledger,Amount,Side\n\
+                02-05-2026,Receipt,Till,500,Dr\n,,Counter Sales,500,Cr\n\n\
+                03-05-2026,Receipt,Till,five,Dr\n";
+    for text in [rows.to_owned(), rows.replace('\n', "\r\n")] {
+        let dir = tempfile::tempdir().unwrap();
+        let api = shop(dir.path(), "a");
+        let path = dir.path().join("till.csv");
+        std::fs::write(&path, text).unwrap();
+        let template = MappingTemplate {
+            header_row: 3,
+            ..sheet()
+        };
+        let plan = ok(api.preview_sheet_import(&template, &path));
+        let good: Vec<u32> = plan.vouchers.iter().map(|(row, _)| *row).collect();
+        let bad: Vec<u32> = plan.exceptions.iter().map(|e| e.row).collect();
+        assert_eq!((good, bad), (vec![4], vec![7]), "{:?}", plan.exceptions);
+    }
+}
+
 fn masters(api: &mut Api, dir: &Path, ledgers: &str) -> FileImportSummary {
     let path = dir.join("masters.xml");
     std::fs::write(

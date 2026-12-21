@@ -41,7 +41,7 @@
 //!   s110, module `stray_outward`).
 //! * [`Bucket::Mismatch`]: the books disagree with themselves. Either the tax stored on the
 //!   voucher (`Voucher::gst`) differs from the tax recomputed by [`compute_voucher_tax`], or the
-//!   rate-wise rows (each rate rounded to the paisa) do not add up to the voucher's head totals.
+//!   rate-wise rows (each rate rounded to the paisa, [`rounded_shares`]) do not add up to the voucher's head totals.
 //!   Books hold no portal data, so there is no comparison with the portal here.
 //! * [`Bucket::NeedsCorrection`]: the voucher cannot be placed until the user fixes data (no
 //!   number, a number over 16 characters, a registered party with no GSTIN, no HSN, no unit
@@ -163,7 +163,9 @@ use crate::classify::{
     EXPORT_PORT_CODE_KEY, EXPORT_SHIPPING_BILL_DATE_KEY, EXPORT_SHIPPING_BILL_NO_KEY, SupplyKind,
     classify_line,
 };
-use crate::compute::{GstBreakup, LineSource, LineTax, TaxHeads, compute_voucher_tax};
+use crate::compute::{
+    GstBreakup, LineSource, LineTax, TaxHeads, compute_voucher_tax, rounded_shares,
+};
 use crate::pack::{RulePack, RuleSet};
 use crate::stray_outward::{is_money_ledger, stray_outward};
 use crate::voucher_label::registration_not_set;
@@ -1067,8 +1069,8 @@ fn judge_numbered(
     number: String,
     unposted: bool,
 ) -> Step<Part> {
-    let tos = sup!(time_of_supply(v));
-    let rules = sup!(pack.for_time_of_supply(tos));
+    let _ = sup!(time_of_supply(v));
+    let rules = sup!(pack.for_time_of_supply(books.masters.rate_day(v)));
     let breakup = sup!(compute_voucher_tax(
         v,
         &books.masters,
@@ -1439,20 +1441,30 @@ fn rate_groups(c: &Ctx<'_>, classes: &[LineClass]) -> Step<Vec<Group>> {
         r.igst = dec_add(r.igst, line.igst)?;
         r.cess = dec_add(r.cess, line.cess)?;
     }
-    let mut groups = Vec::with_capacity(raw.len());
-    for (rate, r) in raw {
-        groups.push(Group {
-            rate,
+    let t = c.breakup.totals;
+    // The rows of a head add up to its tax on the voucher.
+    let shares = |total: Paise, of: fn(&Raw) -> Decimal| {
+        rounded_shares(&raw.values().map(of).collect::<Vec<_>>(), total)
+    };
+    let cgst = shares(t.cgst, |r| r.cgst)?;
+    let sgst = shares(t.sgst.checked_add(t.utgst)?, |r| r.sgst)?;
+    let igst = shares(t.igst, |r| r.igst)?;
+    let cess = shares(t.cess, |r| r.cess)?;
+    let taxes = cgst.into_iter().zip(sgst).zip(igst.into_iter().zip(cess));
+    let groups: Vec<Group> = raw
+        .iter()
+        .zip(taxes)
+        .map(|((rate, r), ((cgst, sgst), (igst, cess)))| Group {
+            rate: *rate,
             amt: Sums {
                 taxable: r.taxable,
-                cgst: round_paise(r.cgst)?,
-                sgst: round_paise(r.sgst)?,
-                igst: round_paise(r.igst)?,
-                cess: round_paise(r.cess)?,
+                cgst,
+                sgst,
+                igst,
+                cess,
             },
-        });
-    }
-    let t = c.breakup.totals;
+        })
+        .collect();
     let checks = [
         ("CGST", sum_by(&groups, |g| g.amt.cgst)?, t.cgst),
         (
@@ -1867,7 +1879,8 @@ pub(crate) fn zero_rated_note_gap(
 
 /// The date of the invoice a credit note corrects: the date of the sales voucher its reference
 /// names, else the note's own reference date; `None` when the note says neither.
-pub(crate) fn note_original_date(books: &Books, note: &Voucher) -> Option<Date> {
+#[must_use]
+pub fn note_original_date(books: &Books, note: &Voucher) -> Option<Date> {
     match original_invoice(books, note) {
         Ok(original) => Some(original.date),
         Err(_) => note.reference_date,

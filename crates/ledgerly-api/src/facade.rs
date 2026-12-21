@@ -531,6 +531,44 @@ impl Api {
         Ok(None)
     }
 
+    /// What the engine cannot see about a voucher command, because it lies in the audit log or in
+    /// other vouchers: a reclaim above what was reversed, an advance's tax already used, a salary
+    /// posted twice or with its tax paid, an active IRN, a return marked filed and a confirmed bank
+    /// match. `Value` holds the matches the command
+    /// takes back, to commit with it. Every way a voucher is changed asks here, the imports too
+    /// (round s110).
+    pub(crate) fn voucher_guards(
+        &self,
+        cmd: &Command,
+        books: &Books,
+    ) -> Result<Outcome<Vec<ledgerly_model::BankMatch>>, ApiError> {
+        if let Command::PostVoucher(v)
+        | Command::AlterVoucher(v)
+        | Command::InsertVoucher { voucher: v, .. } = cmd
+            && v.rare
+                .extra
+                .contains_key(ledgerly_gst::itc_adjustment::ITC_ADJUSTMENT_KEY)
+        {
+            crate::itc_adjustment::refuse_over_reclaim(books, v)?;
+        }
+        if let Some(u) = crate::tds::voucher::advance_in_use_guard(cmd, books) {
+            return Ok(Outcome::Unsupported(u));
+        }
+        if let Some(u) = crate::tds::voucher::caught_up_guard(cmd, books) {
+            return Ok(Outcome::Unsupported(u));
+        }
+        if let Some(u) = crate::payroll::posting_guard(self, cmd, books)? {
+            return Ok(Outcome::Unsupported(u));
+        }
+        if let Some(u) = self.irn_kind_guard(cmd, books)? {
+            return Ok(Outcome::Unsupported(u));
+        }
+        if let Some(u) = self.optional_guard(cmd, books)? {
+            return Ok(Outcome::Unsupported(u));
+        }
+        self.matched_voucher_guard(cmd, books)
+    }
+
     /// [`Api::plan`] on `books` with `numbers` in place of the cached ones: the checks a command
     /// runs, one after another, in one place. A caller that plans several vouchers for one
     /// commit (round s104) passes the books the earlier ones leave and the numbers built from
@@ -541,31 +579,7 @@ impl Api {
         numbers: &NumberIndex,
         cmd: Command,
     ) -> Result<Outcome<Vec<Event>>, ApiError> {
-        if let Command::PostVoucher(v)
-        | Command::AlterVoucher(v)
-        | Command::InsertVoucher { voucher: v, .. } = &cmd
-            && v.rare
-                .extra
-                .contains_key(ledgerly_gst::itc_adjustment::ITC_ADJUSTMENT_KEY)
-        {
-            crate::itc_adjustment::refuse_over_reclaim(books, v)?;
-        }
-        if let Some(u) = crate::tds::voucher::advance_in_use_guard(&cmd, books) {
-            return Ok(Outcome::Unsupported(u));
-        }
-        if let Some(u) = crate::tds::voucher::caught_up_guard(&cmd, books) {
-            return Ok(Outcome::Unsupported(u));
-        }
-        if let Some(u) = crate::payroll::posting_guard(self, &cmd, books)? {
-            return Ok(Outcome::Unsupported(u));
-        }
-        if let Some(u) = self.irn_kind_guard(&cmd, books)? {
-            return Ok(Outcome::Unsupported(u));
-        }
-        if let Some(u) = self.optional_guard(&cmd, books)? {
-            return Ok(Outcome::Unsupported(u));
-        }
-        let removed = match self.matched_voucher_guard(&cmd, books)? {
+        let removed = match self.voucher_guards(&cmd, books)? {
             Outcome::Value(removed) => removed,
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
         };

@@ -154,9 +154,53 @@ pub fn customer_gstin_note(
     ))
 }
 
+/// What to check about `v`, a purchase or a purchase return, whose kept tags hold a GSTIN that its
+/// party ledger does not have. The purchase is imported and posted as any other; what the
+/// difference spoils is the GSTR-2B reconciliation, which looks a supplier's documents up by the
+/// party ledger's GSTIN. `None` when they agree and when the tag is no GSTIN.
+///
+/// Unlike a sale, a purchase taken in Cash or from a ledger with no registration is told too: its
+/// row in GSTR-2B stays unmatched for the same reason.
+#[must_use]
+pub fn supplier_gstin_note(
+    masters: &Masters,
+    base: BaseVoucherKind,
+    v: &Voucher,
+) -> Option<String> {
+    let inward = base == BaseVoucherKind::Purchase
+        || (base == BaseVoucherKind::DebitNote && !v.rare.customer_debit_note);
+    if !inward {
+        return None;
+    }
+    let ledger = masters.ledgers.get(&v.party?)?;
+    let given = kept_gstin(v)?.to_ascii_uppercase();
+    if Gstin::parse(&given).is_err() {
+        return None;
+    }
+    // The registration the reconciliation reads: the one of the day of the supplier's document.
+    let party = masters.party_of_supply(v);
+    let own = party.as_ref().and_then(|p| p.gstin.as_ref());
+    if own.is_some_and(|g| g.as_str() == given) {
+        return None;
+    }
+    let has = own.map_or_else(|| "no GSTIN".to_owned(), |g| g.as_str().to_owned());
+    Some(format!(
+        "the source gives the supplier's GSTIN {given}, but its party ledger '{}' has {has}, and \
+         the GSTR-2B reconciliation looks for the document under the ledger's, so the supplier's \
+         row can stay unmatched. If {given} was the supplier's own number on that date, set it on \
+         the ledger, or add it as a registration change from its day; if the purchase was from \
+         another supplier, make that one the party of the voucher; if the ledger is right, there \
+         is nothing to do",
+        ledger.name
+    ))
+}
+
 /// Everything the kept GSTIN of `v` says that its party does not: [`registered_buyer_note`], which
-/// holds the sale back, or else [`customer_gstin_note`], which is only to be checked.
+/// holds the sale back, or else [`customer_gstin_note`] or [`supplier_gstin_note`], which are only
+/// to be checked.
 #[must_use]
 pub fn kept_gstin_note(masters: &Masters, base: BaseVoucherKind, v: &Voucher) -> Option<String> {
-    registered_buyer_note(masters, base, v).or_else(|| customer_gstin_note(masters, base, v))
+    registered_buyer_note(masters, base, v)
+        .or_else(|| customer_gstin_note(masters, base, v))
+        .or_else(|| supplier_gstin_note(masters, base, v))
 }

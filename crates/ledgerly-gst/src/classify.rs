@@ -222,8 +222,8 @@ fn invalid(field: &str, reason: String) -> GstError {
 /// Classifies one line of a voucher (see the module docs for what `line` indexes and what is
 /// `Unsupported`).
 ///
-/// `rules` must be the rule set selected for the voucher's time of supply (`supply_date` when
-/// set, otherwise the voucher date).
+/// `rules` must be the rule set selected for [`Masters::rate_day`] (`supply_date` when set, the
+/// original document's date on a purchase or a note that gives it, otherwise the voucher date).
 ///
 /// # Errors
 /// * [`GstError::NotFound`] when the voucher refers to a voucher type, party, ledger or stock
@@ -239,14 +239,17 @@ pub fn classify_line(
 ) -> Result<Outcome<SupplyKind>, GstError> {
     let direction = supported!(check_scope(v, masters)?);
     let tos = match direction {
-        Direction::Outward | Direction::Inward => supported!(time_of_supply(v)),
+        Direction::Outward | Direction::Inward => {
+            let _ = supported!(time_of_supply(v));
+            masters.rate_day(v)
+        }
         Direction::Receipt => v.date,
     };
     if rules.date() != tos {
         return Err(invalid(
             "rules",
             format!(
-                "the rule set is for {} but the time of supply is {tos}",
+                "the rule set is for {} but the voucher takes the rates of {tos}",
                 rules.date()
             ),
         ));

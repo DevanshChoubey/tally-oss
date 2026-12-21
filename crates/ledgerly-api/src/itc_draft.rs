@@ -119,7 +119,7 @@ pub(crate) fn eligible_itc(
     let pack = bundled_pack().map_err(|e| GstError::Pack {
         reason: e.to_string(),
     })?;
-    let tos = v.rare.supply_date.unwrap_or(v.date);
+    let tos = books.masters.rate_day(v);
     let rules = match pack.for_time_of_supply(tos) {
         Outcome::Value(rules) => rules,
         Outcome::Unsupported(u) => return Ok(Some(Outcome::Unsupported(u))),

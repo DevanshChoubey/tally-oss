@@ -42,12 +42,18 @@ fn fy() -> FinancialYear {
 }
 
 fn sample() -> (tempfile::TempDir, AppCtx) {
+    sample_with(|_| {})
+}
+
+/// The sample company after `edit`.
+fn sample_with(edit: impl FnOnce(&mut Api)) -> (tempfile::TempDir, AppCtx) {
     let dir = tempfile::tempdir().unwrap();
-    let api: Api = ledgerly_sample::create(
+    let mut api: Api = ledgerly_sample::create(
         &dir.path().join("s.ledgerly"),
         Clock::Fixed(OffsetDateTime::UNIX_EPOCH),
     )
     .unwrap();
+    edit(&mut api);
     let books = match api.books().unwrap() {
         Outcome::Value(b) => b,
         Outcome::Unsupported(u) => panic!("{u:?}"),
@@ -256,4 +262,43 @@ fn a_cash_sale_is_moved_to_the_buyer_its_source_names() {
     let (before, after) = (postings(&stored), postings(&sent));
     assert_eq!(after.get(&buyer.id), before.get(&cash));
     assert_eq!(after.get(&cash), None);
+}
+
+// derived: SI/0412 was saved with its bill on the customer's credit days of that day. The customer
+// is given another 45 days for new bills; the invoice agreed before still opens, and altering its
+// narration leaves its bill as it was, terms included.
+#[test]
+fn a_change_of_credit_days_leaves_earlier_invoices_alterable_with_their_own() {
+    let mut days = None;
+    let (_dir, mut app) = sample_with(|api| {
+        let books = match api.books().unwrap() {
+            Outcome::Value(b) => b,
+            Outcome::Unsupported(u) => panic!("{u:?}"),
+        };
+        let invoice = books.vouchers.get(&id_of(&books, "SI/0412")).unwrap();
+        let mut party = books.masters.ledgers[&invoice.party.unwrap()].clone();
+        let terms = party.bill_wise.as_mut().unwrap();
+        let longer = terms.default_credit_days.unwrap_or(0) + 45;
+        terms.default_credit_days = Some(longer);
+        days = Some(longer);
+        assert!(matches!(
+            api.execute(ledgerly_api::Command::AlterLedger(party)),
+            Ok(Outcome::Value(_))
+        ));
+    });
+    let id = id_of(app.books.as_ref().unwrap(), "SI/0412");
+    let stored = app
+        .books
+        .as_ref()
+        .unwrap()
+        .vouchers
+        .get(&id)
+        .unwrap()
+        .clone();
+    assert_ne!(stored.ledger_lines[0].bills[0].credit_days, days);
+    let mut screen = open(&app, id).unwrap();
+    "Checked".clone_into(&mut screen.draft_mut().narration);
+    let sent = save_now(&mut screen, &mut app).unwrap();
+    assert_eq!(&*sent.narration, "Checked");
+    assert_eq!(sent.ledger_lines, stored.ledger_lines);
 }
