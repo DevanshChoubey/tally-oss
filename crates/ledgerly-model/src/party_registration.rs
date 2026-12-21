@@ -237,6 +237,17 @@ impl Masters {
         v.reference_date.filter(|_| refers).unwrap_or(v.date)
     }
 
+    /// The day whose rate of tax `v` carries: the supply date when it is set, else
+    /// [`Masters::supply_day`]. A note corrects the tax "charged in that tax invoice" (CGST Act
+    /// s.34(1) and (3)), and a purchase has the tax of the supplier's invoice, whose date is the
+    /// time of supply when it is issued before a change of rate (s.14(a)(ii)). So neither takes a
+    /// rate that came in between that document and its own voucher date. It is not the day that
+    /// places the voucher in a return.
+    #[must_use]
+    pub fn rate_day(&self, v: &Voucher) -> Date {
+        v.rare.supply_date.unwrap_or_else(|| self.supply_day(v))
+    }
+
     /// The details of `v`'s party on the date of the document.
     #[must_use]
     pub fn party_of_document(&self, v: &Voucher) -> Option<Cow<'_, PartyDetails>> {
