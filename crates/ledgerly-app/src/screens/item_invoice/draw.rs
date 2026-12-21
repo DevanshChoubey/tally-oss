@@ -2200,6 +2200,9 @@ impl ItemInvoiceScreen {
             GstStatus::NotComputedYet => {
                 note(ui, NoteKind::Info, &tr.t("invoice.tax_not_computed"));
             }
+            GstStatus::Unsupported(_) if !self.missing_tax.heads().is_empty() => {
+                note(ui, NoteKind::Warn, &self.missing_tax.text(tr, masters));
+            }
             GstStatus::Unsupported(u) => {
                 note(
                     ui,
@@ -2657,7 +2660,11 @@ impl ItemInvoiceScreen {
         // While a save is out the form stays on screen but takes no keys.
         let busy = self.posting.is_some();
         let mut labels = self.list_rows(masters);
-        let (any_key, pop) = if busy || self.alloc.is_some() || self.cost.is_some() {
+        // Read before the question takes its keys, so the letter that answers it is not typed
+        // into the field under it.
+        let asking_tax = self.missing_tax.asking();
+        self.draw_missing_tax_question(ui, masters);
+        let (any_key, pop) = if busy || asking_tax || self.alloc.is_some() || self.cost.is_some() {
             (false, false)
         } else {
             self.run_keys(ui, masters, &labels)
@@ -2769,6 +2776,7 @@ impl ItemInvoiceScreen {
             && self.mode_list.is_none()
             && self.alloc.is_none()
             && self.cost.is_none()
+            && !asking_tax
             && !busy;
         let (focus, pick) = (self.focus, self.pick_index);
         let want = (self.focus_pending && self.alloc.is_none() && self.cost.is_none())
@@ -2810,6 +2818,7 @@ impl ItemInvoiceScreen {
                     self.draw_ecommerce(ui, masters);
                     self.draw_customer_debit(ui);
                     self.draw_tax_ledgers(ui, masters);
+                    self.draw_missing_tax(ui, masters);
                     self.draw_lines(ui, base, masters, &mut cx);
                     if self.more_open {
                         self.draw_more(ui, base, masters, &mut cx);
@@ -2828,6 +2837,7 @@ impl ItemInvoiceScreen {
         if let Some(anchor) = anchor
             && !labels.is_empty()
             && !hides_reason
+            && !asking_tax
             && !self.confirm_discard
         {
             let (rect, clicked) = sheet::type_ahead(
@@ -3164,6 +3174,7 @@ impl Screen for ItemInvoiceScreen {
             || self.create.is_some()
             || self.alloc.is_some()
             || self.cost.is_some()
+            || self.missing_tax.asking()
             || self.entry_print.preview().is_some();
         if self.type_ahead.lost_keyboard(ui.ctx(), on_top) {
             self.focus_pending = true;
@@ -3201,6 +3212,7 @@ impl Screen for ItemInvoiceScreen {
             self.send_saves(ctx);
             self.poll_ledger_create(ui);
             self.send_ledger_creates(ctx);
+            self.drive_missing_tax(ui, ctx);
         }
         action
     }
@@ -3229,6 +3241,7 @@ impl ItemInvoiceScreen {
             || self.creating.is_some()
             || self.create.is_some()
             || self.confirming_save
+            || self.missing_tax.asking()
             || self.confirm_discard;
         if !busy {
             let title = self.title(&ctx.tr);
@@ -3265,6 +3278,7 @@ impl ItemInvoiceScreen {
                     }
                     self.set_gst(voucher, compute::to_result(reply.gst));
                     self.set_tax_questions(reply.questions);
+                    self.missing_tax.set(reply.missing);
                 }
                 None => self.computing = Some((voucher, ticket)),
             }

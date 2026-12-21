@@ -9,7 +9,8 @@
 //! stored for GST.
 
 use ledgerly_api::{
-    Api, ApiError, InvoiceGst, PartyBill, PlainInvoice, TaxLedgerPicks, TaxLedgerQuestion,
+    Api, ApiError, InvoiceGst, MissingTaxLedger, PartyBill, PlainInvoice, TaxLedgerPicks,
+    TaxLedgerQuestion,
 };
 use ledgerly_core::{Decimal, Outcome, Paise};
 use ledgerly_model::Voucher;
@@ -28,6 +29,8 @@ pub(super) struct ComputeReply {
     pub(super) gst: GstReply,
     /// The questions, each with the ledger chosen so far; empty when every head has one ledger.
     pub(super) questions: Vec<TaxLedgerQuestion>,
+    /// The heads no ledger of the books can take (round s110).
+    pub(super) missing: Vec<MissingTaxLedger>,
 }
 
 /// Queues the computation of `voucher`'s lines on the worker: its tax when `gst_enabled`, its
@@ -46,10 +49,16 @@ pub(super) fn send(
             return ComputeReply {
                 gst: plain(api, &voucher, &bills, received_in),
                 questions: Vec::new(),
+                missing: Vec::new(),
             };
         }
         let questions = match api.tax_ledger_questions(&voucher, &picks) {
             Ok(Outcome::Value(q)) => q,
+            Ok(Outcome::Unsupported(_)) | Err(_) => Vec::new(),
+        };
+        // An error or a refusal here is the one `taxed` below gives, with its reason.
+        let missing = match api.missing_tax_ledgers(&voucher) {
+            Ok(Outcome::Value(m)) => m,
             Ok(Outcome::Unsupported(_)) | Err(_) => Vec::new(),
         };
         let gst = match questions.iter().find(|q| q.chosen.is_none()) {
@@ -62,7 +71,11 @@ pub(super) fn send(
             )),
             None => taxed(api, &voucher, &bills, received_in, &questions),
         };
-        ComputeReply { gst, questions }
+        ComputeReply {
+            gst,
+            questions,
+            missing,
+        }
     })
 }
 
@@ -115,6 +128,7 @@ pub(super) fn settle(ticket: &mut Ticket<ComputeReply>) -> Option<ComputeReply> 
         Poll::Lost => Some(ComputeReply {
             gst: Err("the engine stopped before it answered the tax computation".to_owned()),
             questions: Vec::new(),
+            missing: Vec::new(),
         }),
     }
 }

@@ -18,6 +18,11 @@
 //! * [`Api::tax_ledger_questions`](crate::Api::tax_ledger_questions) lists the heads and rates of
 //!   a draft that several ledgers fit, each with its candidates and the ledger chosen so far, so a
 //!   screen can ask. Rates of a head with the same candidates share one question.
+//! * [`Api::missing_tax_ledgers`](crate::Api::missing_tax_ledgers) lists the heads no ledger fits
+//!   (round s110). The user makes the tax ledgers: "Create the necessary tax ledgers based on your
+//!   business transactions" (<https://help.tallysolutions.com/set-up-tax-ledgers-for-gst/>, read
+//!   2026-12-21), so a new company has none and nothing adds them by itself; a screen names the
+//!   missing ones and may offer to create them.
 //! * [`saved_tax_picks`] reads the ledgers a saved voucher was posted with, so altering it keeps
 //!   them.
 
@@ -141,6 +146,38 @@ pub struct TaxLedgerQuestion {
     pub candidates: Vec<TaxLedgerCandidate>,
     /// The ledger chosen so far, when it is one of the candidates.
     pub chosen: Option<LedgerId>,
+}
+
+/// A tax head of a draft invoice that no ledger of the books can take.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MissingTaxLedger {
+    /// The head's kind.
+    pub kind: TaxLedgerKind,
+    /// The head as the screen words it, which is also the name a new ledger for it takes: `CGST`,
+    /// `SGST`, `UTGST`, `IGST`.
+    pub head: String,
+    /// The head's own rates in percent that have no ledger, ascending.
+    pub rates: Vec<Decimal>,
+    /// A ledger that already has the head's name but cannot take the head: it has no type of tax,
+    /// another one, or a fixed rate this invoice does not have. The user sets that ledger right;
+    /// a second one of the same name cannot be created.
+    pub same_name: Option<LedgerId>,
+}
+
+/// Why an invoice with `missing` heads has no accounting lines, naming each head.
+pub(crate) fn missing_reason(missing: &[MissingTaxLedger]) -> String {
+    let heads: Vec<&str> = missing.iter().map(|m| m.head.as_str()).collect();
+    let mut parts = vec![format!(
+        "the books have no tax ledger for {}; create one for each under Duties & Taxes",
+        heads.join(" and ")
+    )];
+    parts.extend(missing.iter().filter(|m| m.same_name.is_some()).map(|m| {
+        format!(
+            "the ledger `{0}` is there but is not set up to take {0} at this rate, so set its type of tax and clear its fixed rate",
+            m.head
+        )
+    }));
+    parts.join("; ")
 }
 
 /// The ledgers `v` was saved with, as picks, where the books need them to give the same ledger

@@ -40,6 +40,18 @@ pub fn ask(
     yes: Option<Choice<'_>>,
     no: Option<Choice<'_>>,
 ) -> Answer {
+    ask_as(ui, heading, body, yes, no, ButtonKind::Danger)
+}
+
+/// [`ask`] with the button `yes` of kind `yes_kind`, for a question whose Yes destroys nothing.
+pub fn ask_as(
+    ui: &Ui,
+    heading: &str,
+    body: &str,
+    yes: Option<Choice<'_>>,
+    no: Option<Choice<'_>>,
+    yes_kind: ButtonKind,
+) -> Answer {
     let ctx = ui.ctx().clone();
     let screen = ctx.content_rect();
     let (k, t) = (kind(ui), tokens(ui));
@@ -81,8 +93,7 @@ pub fn ask(
                         layout,
                         |ui| {
                             if let Some((label, key)) = yes {
-                                answer.yes =
-                                    button(ui, label, Some(key), ButtonKind::Danger).clicked();
+                                answer.yes = button(ui, label, Some(key), yes_kind).clicked();
                             }
                             if let Some((label, key)) = no {
                                 answer.no =
