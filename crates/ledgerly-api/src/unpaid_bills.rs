@@ -26,7 +26,7 @@ impl Api {
         gstin: &Gstin,
         today: Date,
     ) -> Result<Outcome<UnpaidBillsWorking>, ApiError> {
-        let cycle = self.return_cycle()?;
+        let cycle = self.return_cycle(gstin)?;
         let books = match self.cached_books()? {
             Outcome::Value(books) => books,
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
@@ -42,13 +42,13 @@ impl Api {
 }
 
 impl Api {
-    /// The filing frequency stored in the company file, as the engine's [`ReturnCycle`]; `None`
-    /// when none is recorded.
+    /// The filing frequency stored for `gstin` ([`Api::gst_filing_of`]), as the engine's
+    /// [`ReturnCycle`]; `None` when none is recorded.
     ///
     /// # Errors
     /// [`ApiError::UnknownGstFiling`] for a stored frequency this build does not know.
-    pub(crate) fn return_cycle(&self) -> Result<Option<ReturnCycle>, ApiError> {
-        Ok(self.gst_filing()?.map(|f| match f {
+    pub(crate) fn return_cycle(&self, gstin: &Gstin) -> Result<Option<ReturnCycle>, ApiError> {
+        Ok(self.gst_filing_of(gstin)?.map(|f| match f {
             GstFiling::Monthly => ReturnCycle::Monthly,
             GstFiling::Quarterly => ReturnCycle::Quarterly,
         }))

@@ -26,6 +26,7 @@ use ledgerly_gst::gstr1::{
 };
 use ledgerly_gst::gstr3b::build_gstr3b_with_cycle;
 use ledgerly_gst::itc::BLOCKED_RULE_IDS;
+use ledgerly_gst::registration::registration_books;
 use ledgerly_model::{BaseVoucherKind, Books, VoucherStatus};
 
 use crate::error::ApiError;
@@ -204,6 +205,12 @@ impl Api {
             Outcome::Value(books) => books,
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
         };
+        // One registration's vouchers (round s110): the parts below read the same ones.
+        let view = match registration_books(books, gstin)? {
+            Outcome::Value(view) => view,
+            Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
+        };
+        let books = view.as_ref();
         let mut issued = self.rcm_issued_documents(gstin, period)?;
         let table13 = crate::gstr1_table13::table13(books, period);
         issued.extend(table13.challans);
@@ -355,10 +362,16 @@ impl Api {
             Outcome::Value(books) => books,
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
         };
+        // One registration's vouchers (round s110): the parts below read the same ones.
+        let view = match registration_books(books, gstin)? {
+            Outcome::Value(view) => view,
+            Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
+        };
+        let books = view.as_ref();
         if let Outcome::Unsupported(u) = blocked_credit_rules(books, period, pack) {
             return Ok(Outcome::Unsupported(u));
         }
-        let cycle = self.return_cycle()?;
+        let cycle = self.return_cycle(gstin)?;
         Ok(build_gstr3b_with_cycle(
             books, gstin, period, pack, None, cycle,
         )?)

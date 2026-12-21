@@ -71,6 +71,7 @@ mod rcm_journal;
 mod received_in;
 mod recon;
 mod records_about;
+mod registration;
 mod report;
 mod return_against;
 mod review;
@@ -212,6 +213,7 @@ pub use rcm_journal::{
     RcmLedgerQuestion, RcmLedgers, RcmPosition, RcmSide,
 };
 pub use recon::{Gstr2bReconciliation, Gstr2bRow};
+pub use registration::registration_question;
 pub use users::{ADMINISTRATOR, UserAccount};
 // Report types the app names when it builds and reads reports (card W7). The app depends on this
 // crate only, so the report model is re-exported here instead of adding a manifest dependency.

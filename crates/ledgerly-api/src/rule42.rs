@@ -138,7 +138,7 @@ impl Api {
             return Ok(unreadable_marks());
         }
         let marks = self.rule42_marks(period.from())?;
-        let cycle = self.return_cycle()?;
+        let cycle = self.return_cycle(gstin)?;
         Ok(rule42_month(books, gstin, period, cycle, &pack, marks)?)
     }
 
@@ -167,7 +167,7 @@ impl Api {
         if bad.iter().any(|d| fy.start <= *d && *d <= end) {
             return Ok(unreadable_marks());
         }
-        let cycle = self.return_cycle()?;
+        let cycle = self.return_cycle(gstin)?;
         let today = self.clock_date();
         Ok(rule42_year(books, gstin, fy, cycle, &pack, &marks, today)?)
     }

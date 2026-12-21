@@ -419,12 +419,11 @@ impl Api {
                 s.trim().to_owned()
             }
         };
-        let gstin = company
-            .registrations
-            .iter()
-            .filter(|r| r.effective_from <= input.to)
-            .max_by_key(|r| r.effective_from)
-            .map(|r| r.gstin.as_str().to_owned());
+        // The field is optional; with several GSTINs none is picked for the deductor (round s110).
+        let gstin = match company.registrations.as_slice() {
+            [only] if only.effective_from <= input.to => Some(only.gstin.as_str().to_owned()),
+            [] | [_] | [_, _, ..] => None,
+        };
         let header = StatementHeader {
             form: input.form,
             created: self.clock_date(),

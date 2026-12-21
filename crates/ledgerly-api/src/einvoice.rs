@@ -55,6 +55,7 @@ use ledgerly_model::{
 use crate::error::ApiError;
 use crate::facade::Api;
 use crate::gst::BUNDLED_RATE_PACK;
+use crate::registration::document_registration;
 use crate::voucher_gst::compute_for;
 
 pub use ledgerly_gst::classify::{
@@ -465,12 +466,9 @@ fn parties(
         .as_ref()
         .ok_or("the buyer is not a party ledger")?;
     let kind = buyer_kind(details.registration, purpose)?;
-    let reg = books
-        .company
-        .registrations
-        .iter()
+    // The invoice's own registration (round s110), never the latest of several.
+    let reg = document_registration(books, v)?
         .filter(|r| r.effective_from <= v.date)
-        .max_by_key(|r| r.effective_from)
         .ok_or("the company has no GST registration in force on the invoice date")?;
     if reg.composition {
         return Err("a composition taxpayer issues no tax invoice".to_owned());

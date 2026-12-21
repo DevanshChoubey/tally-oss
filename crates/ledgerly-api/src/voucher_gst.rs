@@ -42,8 +42,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use ledgerly_core::{
-    Date, Decimal, DrCr, LedgerId, MoneyError, Outcome, Paise, Rate, RoundingRule, SignedAmount,
-    VoucherId, VoucherTypeId, round_rupees_to_paise,
+    Date, Decimal, DrCr, Gstin, LedgerId, MoneyError, Outcome, Paise, Rate, RoundingRule,
+    SignedAmount, VoucherId, VoucherTypeId, round_rupees_to_paise,
 };
 use ledgerly_engine::EngineError;
 use ledgerly_gst::GstError;
@@ -333,6 +333,20 @@ impl Api {
         type_id: VoucherTypeId,
         date: Date,
     ) -> Result<Outcome<Option<String>>, ApiError> {
+        self.next_voucher_number_of(type_id, date, None)
+    }
+
+    /// [`Api::next_voucher_number`] for a voucher of the registration `gstin`, in a company with
+    /// several GSTINs: each has its own sequence of invoices, notes and challans (round s110).
+    ///
+    /// # Errors
+    /// As [`Api::next_voucher_number`].
+    pub fn next_voucher_number_of(
+        &self,
+        type_id: VoucherTypeId,
+        date: Date,
+        gstin: Option<&Gstin>,
+    ) -> Result<Outcome<Option<String>>, ApiError> {
         let books = match self.cached_books()? {
             Outcome::Value(books) => books,
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
@@ -358,8 +372,14 @@ impl Api {
                 "choose the series first; the screen has no series choice yet",
             ));
         }
-        let number =
-            ledgerly_engine::numbering::next_number_indexed(vt, None, date, books, self.numbers())?;
+        let number = ledgerly_engine::numbering::next_number_of(
+            vt,
+            None,
+            gstin,
+            date,
+            books,
+            Some(self.numbers()),
+        )?;
         Ok(Outcome::Value(Some(number)))
     }
 }
@@ -476,6 +496,10 @@ fn typed_tax_lines<'v>(v: &'v Voucher, books: &Books) -> Vec<(&'v LedgerLine, Ta
 /// [`EngineError::Invalid`] on field `GST` when a hand-typed tax line disagrees with the engine
 /// (the reason names the head and both amounts), or when the engine fails on the masters.
 pub(crate) fn with_gst(v: Voucher, books: &Books) -> Result<Voucher, EngineError> {
+    // A missing voucher type is reported by the engine's own voucher checks.
+    if let Ok(Some(reason)) = crate::registration::entry_refusal(&v, books) {
+        return Err(refused(reason));
+    }
     check_gst(v, books, false).map(|(v, _)| v)
 }
 
@@ -507,6 +531,7 @@ pub(crate) fn unchanged_without_block(v: &Voucher, books: &Books) -> bool {
         && saved.date == v.date
         && saved.rare.supply_date == v.rare.supply_date
         && saved.party == v.party
+        && saved.rare.gst_registration == v.rare.gst_registration
         && saved.place_of_supply == v.place_of_supply
         && saved.inventory_lines == v.inventory_lines
         && saved.ledger_lines == v.ledger_lines

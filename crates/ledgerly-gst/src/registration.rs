@@ -114,8 +114,9 @@ pub fn own_registration_party<'a>(
         .find(|own| *own == held)
 }
 
-/// The refusal of a supply between two of the company's registrations.
-pub(crate) fn own_supply_reason(v: &Voucher, own: &Gstin) -> String {
+/// The refusal of a supply between two of the company's registrations: `v` is with `own`.
+#[must_use]
+pub fn own_supply_reason(v: &Voucher, own: &Gstin) -> String {
     format!(
         "{} is with {own}, another registration of the company; a supply between a company's own \
          registrations (CGST Act Schedule I para 2) is not worked out",

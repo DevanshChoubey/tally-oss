@@ -85,6 +85,7 @@ use std::collections::BTreeMap;
 use ledgerly_core::{Date, DrCr, Gstin, LedgerId, Month, Outcome, Paise, Period, SignedAmount};
 use ledgerly_gst::GstError;
 use ledgerly_gst::gstr3b::Gstr3bTaxAmounts;
+use ledgerly_gst::registration::several_gstins;
 use ledgerly_model::{
     BaseVoucherKind, Books, LedgerLine, LineRare, RareFields, TaxLedgerKind, Voucher, VoucherMode,
     VoucherStatus,
@@ -534,6 +535,11 @@ pub(crate) fn draft_voucher(
     })
 }
 
+/// Why the journal and the payment are refused for a company with several GSTINs (round s110):
+/// both are marked with the month only.
+const NOT_APART: &str =
+    "the reverse-charge journals and payments are marked for a month, not for a GSTIN";
+
 impl Api {
     /// The reverse-charge liability of the return month `month` of `year` in the books: the tax of
     /// GSTR-3B table 3.1(d), what marked journals already raise, and the draft journal for the
@@ -566,6 +572,11 @@ impl Api {
         month: Month,
         ledgers: &RcmLedgers,
     ) -> Result<Outcome<RcmJournal>, ApiError> {
+        if let Outcome::Value(books) = self.cached_books()?
+            && let Some(reason) = several_gstins(&books.company, NOT_APART)
+        {
+            return Ok(Outcome::unsupported("reverse-charge tax journal", reason));
+        }
         let period = month_period(year, month)?;
         let working = match self.gstr3b(gstin, period)? {
             Outcome::Value(w) => w,
@@ -611,6 +622,12 @@ impl Api {
             Outcome::Value(b) => b,
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
         };
+        if let Some(reason) = several_gstins(&books.company, NOT_APART) {
+            return Ok(Outcome::unsupported(
+                "payment of reverse-charge tax",
+                reason,
+            ));
+        }
         let key = month_key(year, month);
         let raised = marked_sum(books, RCM_ADJUSTMENT_KEY, &key, DrCr::Cr)?;
         let paid = marked_sum(books, RCM_PAYMENT_KEY, &key, DrCr::Dr)?;
@@ -642,6 +659,12 @@ impl Api {
             Outcome::Value(b) => b,
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
         };
+        if let Some(reason) = several_gstins(&books.company, NOT_APART) {
+            return Ok(Outcome::unsupported(
+                "payment of reverse-charge tax",
+                reason,
+            ));
+        }
         let key = month_key(year, month);
         let raised = marked_sum(books, RCM_ADJUSTMENT_KEY, &key, DrCr::Cr)?;
         let paid = marked_sum(books, RCM_PAYMENT_KEY, &key, DrCr::Dr)?;
@@ -701,6 +724,12 @@ impl Api {
             Outcome::Value(b) => b,
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
         };
+        if let Some(reason) = several_gstins(&books.company, NOT_APART) {
+            return Ok(Outcome::unsupported(
+                "payment of reverse-charge tax",
+                reason,
+            ));
+        }
         if !books.masters.ledgers.contains_key(&bank) {
             return Ok(Outcome::unsupported(
                 "payment of reverse-charge tax",
