@@ -366,10 +366,16 @@ impl Shell {
     /// Opens the palette for `action` (open-palette or switch-palette) with today's rows.
     fn open_palette(&mut self, action: Action) {
         let mut entries = palette_rows(&self.keymap);
-        entries.push(PaletteEntry::new(
-            PaletteTarget::Setting(LANGUAGE_SETTING.to_owned()),
-            self.tr.t("palette.language"),
-        ));
+        // The row is found by each language's own name and by the English names ("hindi").
+        let languages = self.catalog.languages().into_iter().map(|l| l.name);
+        let words = ["Language", "Hindi", "English"].map(str::to_owned);
+        entries.push(
+            PaletteEntry::new(
+                PaletteTarget::Setting(LANGUAGE_SETTING.to_owned()),
+                self.tr.t("palette.language"),
+            )
+            .with_aliases(words.into_iter().chain(languages)),
+        );
         entries.extend(navigate::screen_entries(self.app_ctx.books.as_ref()));
         self.palette.set_entries(entries);
         if self.palette.open_for(action) {
@@ -483,7 +489,15 @@ impl Shell {
                 .into_iter()
                 .find(|l| l.code == code)
                 .map_or_else(String::new, |l| l.name);
-            self.notice = Some(self.tr.tf("chrome.language_switched", &[("name", &name)]));
+            let kept = self
+                .app_ctx
+                .recent_dir
+                .as_deref()
+                .map_or(Ok(()), |dir| crate::language_pref::save(dir, &code));
+            self.notice = Some(match kept {
+                Ok(()) => self.tr.tf("chrome.language_switched", &[("name", &name)]),
+                Err(why) => self.tr.tf("s110.ui.language_not_kept", &[("why", &why)]),
+            });
         }
     }
 
@@ -816,6 +830,11 @@ impl Shell {
                 shell.theme_choice = choice;
                 shell.theme = choice.drawn(None);
             }
+            Err(why) => shell.notice = Some(why),
+        }
+        match crate::language_pref::load(&dir) {
+            Ok(Some(code)) => shell.set_language(&code),
+            Ok(None) => {}
             Err(why) => shell.notice = Some(why),
         }
         shell.app_ctx.recent_dir = Some(dir);

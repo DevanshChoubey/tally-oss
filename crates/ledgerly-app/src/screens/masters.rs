@@ -332,7 +332,10 @@ impl MasterError {
     pub fn text(&self) -> String {
         use crate::i18n::{t, tf};
         match self {
-            MasterError::NameEmpty { field } => tf("masters.err.name_empty", &[("field", field)]),
+            MasterError::NameEmpty { field } => tf(
+                "masters.err.name_empty",
+                &[("field", &crate::i18n::lit(field))],
+            ),
             MasterError::NameTaken { name } => tf("masters.err.name_taken", &[("name", name)]),
             MasterError::Invalid { field, reason } => tf(
                 "masters.err.invalid",
