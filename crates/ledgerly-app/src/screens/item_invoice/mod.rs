@@ -1532,6 +1532,10 @@ impl ItemInvoiceScreen {
     /// a computed block and the period is open; otherwise says why not. Saves at once: the
     /// Enter-on-narration path asks first through [`Self::ask_save`].
     pub fn save(&mut self, masters: &Masters) {
+        // Nothing is saved while "Discard?" waits for its answer, whatever asked for the save.
+        if self.confirm_discard {
+            return;
+        }
         self.confirming_save = false;
         match self.saveable(masters) {
             Ok(voucher) => {

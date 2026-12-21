@@ -140,6 +140,20 @@ pub(super) fn read_keys(
             out.push(KeyCmd::Escape);
         }
     });
+    // A question over the sheet waits for its own answer: every other key read above is
+    // swallowed, so Ctrl+A cannot save the voucher "Discard?" is about.
+    if matches!(asking, Asking::Discard | Asking::Reconciled) {
+        out.retain(|cmd| {
+            matches!(
+                cmd,
+                KeyCmd::DiscardYes
+                    | KeyCmd::DiscardNo
+                    | KeyCmd::RemoveBankDate
+                    | KeyCmd::RetainBankDate
+                    | KeyCmd::Escape
+            )
+        });
+    }
     out
 }
 

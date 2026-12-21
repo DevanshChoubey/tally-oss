@@ -428,6 +428,10 @@ impl StockNoteScreen {
     /// Ctrl+A: checks the note and, when it builds, leaves it for posting
     /// ([`Self::take_save_request`]).
     pub fn save(&mut self, masters: &Masters) {
+        // Nothing is saved while "Discard?" waits for its answer, whatever asked for the save.
+        if self.confirm_discard {
+            return;
+        }
         let built = self
             .draft
             .planned_batches(masters)

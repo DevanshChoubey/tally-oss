@@ -123,6 +123,11 @@ pub(super) fn read_keys(
             out.push(KeyCmd::Escape);
         }
     });
+    // "Discard?" waits for its own answer: every other key read above is swallowed, so Ctrl+A
+    // cannot save the invoice the question is about.
+    if prompt.discard {
+        out.retain(|cmd| matches!(cmd, KeyCmd::DiscardYes | KeyCmd::DiscardNo | KeyCmd::Escape));
+    }
     out
 }
 
