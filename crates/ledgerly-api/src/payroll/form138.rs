@@ -370,6 +370,9 @@ impl Api {
                 format!("no salary tax is pending on payroll vouchers from {from} to {to}"),
             ));
         }
+        if let Some(end) = first_year_end(covered.iter().map(|p| p.date))? {
+            return Ok(two_years("salary tax", end));
+        }
         // A deposit is not made before the tax is deducted.
         if let Some(last) = covered.iter().map(|p| p.date).max()
             && date < last
@@ -380,9 +383,6 @@ impl Api {
                     "the payment date ({date}) is before the tax was deducted ({last}); date it on that day or after"
                 ),
             ));
-        }
-        if let Some(end) = first_year_end(covered.iter().map(|p| p.date))? {
-            return Ok(two_years("salary tax", end));
         }
         let mut by_ledger: BTreeMap<LedgerId, Paise> = BTreeMap::new();
         let mut total = Paise::ZERO;

@@ -194,21 +194,14 @@ impl Api {
         if !self.payroll_features()?.statutory_on() {
             return Ok(Outcome::Value(None));
         }
-        // Salaries are a report of their own: a user who may see TDS and not payroll is shown the
-        // rest, and told that salary's tax is left out.
-        match self.allow_report(ReportFacility::Payroll, Action::Display) {
-            Ok(()) => {}
-            Err(ApiError::AccessDenied(_)) => {
-                return Ok(Outcome::unsupported(
-                    "Tax on salary",
-                    "not shown: your security level may not see payroll reports",
-                ));
+        let rows = match self.pending_salary_tax() {
+            Ok(Outcome::Value(rows)) => rows,
+            Ok(Outcome::Unsupported(u)) => return Ok(Outcome::Unsupported(u)),
+            // A level that may see the TDS reports and not the payroll ones keeps the rest.
+            Err(ApiError::AccessDenied(why)) => {
+                return Ok(crate::home::not_shown("tax on salary", &why));
             }
             Err(e) => return Err(e),
-        }
-        let rows = match self.pending_salary_tax()? {
-            Outcome::Value(rows) => rows,
-            Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
         };
         let details = self.deductor_details(TaxKind::Tds)?;
         let office = details.as_ref().map_or(DeductorOffice::Other, |d| d.office);
