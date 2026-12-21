@@ -382,3 +382,59 @@ fn keep_workings(before: &Voucher, after: &mut Voucher) -> Result<(), String> {
     }
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    #![allow(
+        clippy::unwrap_used,
+        reason = "test code: rule B2 lets tests unwrap and panic"
+    )]
+
+    use ledgerly_core::{Gstin, StateCode};
+    use ledgerly_model::party_registration::PartyRegistration;
+    use ledgerly_model::{Address, PartyDetails, RegistrationType};
+    use time::macros::date;
+
+    use super::{party, registration_note};
+
+    // derived: the party registered on 15 October, entered here as a dated change. An export with a
+    // State and no number says nothing of that, so the change and its GSTIN stay and are named; one
+    // with another GSTIN is new data and is taken, with nothing to say.
+    #[test]
+    fn a_dated_registration_outlives_an_export_with_no_number() {
+        let gstin = |text: &str| Gstin::parse(text).unwrap();
+        let undated = |registration, gstin| PartyDetails {
+            registration,
+            gstin,
+            pan: None,
+            state: StateCode::new(29).ok(),
+            address: Address::default(),
+            price_level: None,
+            uin: None,
+            ecommerce_operator: None,
+            registration_changes: Vec::new(),
+        };
+        let mut held = undated(RegistrationType::Unregistered, None);
+        held.registration_changes = vec![PartyRegistration {
+            from: date!(2026 - 10 - 15),
+            registration: RegistrationType::Regular,
+            gstin: Some(gstin("29ABCDE1234F1ZW")),
+            uin: None,
+            state: held.state,
+            address: None,
+        }];
+        let silent = undated(RegistrationType::Unregistered, None);
+        assert_eq!(party(&held, silent.clone()), held);
+        let said = registration_note(&held, &silent).unwrap();
+        assert!(said.contains("29ABCDE1234F1ZW"), "{said}");
+
+        let other = undated(
+            RegistrationType::Composition,
+            Some(gstin("29ABCDE1234F1ZW")),
+        );
+        assert_eq!(registration_note(&held, &other), None);
+        let taken = party(&held, other.clone());
+        assert_eq!(taken.registration, RegistrationType::Composition);
+        assert_eq!(taken.gstin, other.gstin);
+    }
+}
