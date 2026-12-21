@@ -66,6 +66,9 @@
 use crate::GstError;
 use crate::compute::bill_of_supply_value;
 use crate::pack::RulePack;
+use crate::registration_type::{
+    composition_part, note_across_change, sale_against_regular_advance,
+};
 use ledgerly_core::{Date, FinancialYear, Gstin, Outcome, Paise, Period, StateCode, VoucherId};
 use ledgerly_model::{BaseVoucherKind, BillRefKind, Books, Voucher, VoucherStatus};
 use time::Month;
@@ -475,6 +478,9 @@ pub struct Cmp08Working {
     pub gstin: Gstin,
     /// The quarter.
     pub quarter: Period,
+    /// The days the figures are for: the quarter, or its part under composition when the company
+    /// withdrew inside it (Rule 62(5)).
+    pub covers: Period,
     /// The Rule 7 category the central tax is worked out for.
     pub category: CompositionCategory,
     /// Which table 3 the statement has.
@@ -534,12 +540,10 @@ pub fn build_cmp08(
             "vouchers are not tied to one GSTIN, so the figures of one registration cannot be told apart",
         ));
     }
-    if !registration.composition {
-        return Ok(Outcome::unsupported(
-            what,
-            "the registration is not a composition one; CMP-08 is furnished under section 10",
-        ));
-    }
+    let covers = match composition_part(registration, quarter) {
+        Ok(part) => part,
+        Err(reason) => return Ok(Outcome::unsupported(what, reason)),
+    };
     if registration.effective_from > quarter.from() {
         return Ok(Outcome::unsupported(
             what,
@@ -551,7 +555,7 @@ pub fn build_cmp08(
         ));
     }
     let layout = Cmp08Layout::for_quarter(quarter.from());
-    let (outward, services) = outward_rows(books, quarter, category, registration.state, layout)?;
+    let (outward, services) = outward_rows(books, covers, category, registration.state, layout)?;
     let services_eco = match layout {
         Cmp08Layout::Original => None,
         Cmp08Layout::ServicesSplit => Some(services.clone().map_or_else(
@@ -563,7 +567,7 @@ pub fn build_cmp08(
         )),
     };
     let inward_reverse_charge =
-        match crate::gstr3b::composition_reverse_charge_nil(books, quarter, pack)? {
+        match crate::gstr3b::composition_reverse_charge_nil(books, covers, pack)? {
             Outcome::Value(()) => Outcome::Value(Cmp08Amounts::default()),
             Outcome::Unsupported(u) => Outcome::Unsupported(u),
         };
@@ -571,6 +575,7 @@ pub fn build_cmp08(
     Ok(Outcome::Value(Cmp08Working {
         gstin: gstin.clone(),
         quarter,
+        covers,
         category,
         layout,
         outward,
@@ -689,14 +694,8 @@ fn outward_row(
         if !quarter.contains(bill.time_of_supply) {
             continue;
         }
-        if v.status == VoucherStatus::PostDated {
-            return Ok(Outcome::unsupported(
-                "CMP-08 row 1",
-                format!(
-                    "voucher id {} dated {} is post-dated, so it is not yet in the books' figures",
-                    v.id.0, v.date
-                ),
-            ));
+        if let Some(reason) = held_back(books, v) {
+            return Ok(Outcome::unsupported("CMP-08 row 1", reason));
         }
         services = match split_services(v, &bill, layout, services, sign)? {
             Outcome::Value(total) => total,
@@ -734,6 +733,20 @@ fn outward_row(
         },
         services,
     )))
+}
+
+/// Why a voucher of the quarter cannot be counted yet: it is post-dated, or it rests on a supply or
+/// an advance of the time the registration was regular.
+fn held_back(books: &Books, v: &Voucher) -> Option<String> {
+    let name = format!("voucher id {} dated {}", v.id.0, v.date);
+    if v.status == VoucherStatus::PostDated {
+        return Some(format!(
+            "{name} is post-dated, so it is not yet in the books' figures"
+        ));
+    }
+    note_across_change(books, v)
+        .or_else(|| sale_against_regular_advance(books, v))
+        .map(|reason| format!("{name}: {reason}"))
 }
 
 /// The running total of services in the November 2026 layout, with this bill's added; the

@@ -238,6 +238,7 @@ fn company() -> Result<Company, FixtureError> {
         state,
         effective_from: start,
         composition: false,
+        type_changes: Vec::new(),
     };
     let state = StateCode::new(27)?;
     Ok(Company {

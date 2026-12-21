@@ -381,6 +381,9 @@ pub(crate) fn compute_for(
     v: &Voucher,
     pack: &RulePack,
 ) -> Result<Outcome<GstBreakup>, GstError> {
+    if let Some(reason) = ledgerly_gst::registration_type::note_across_change(books, v) {
+        return Ok(Outcome::unsupported("GST on this note", reason));
+    }
     let tos = v.rare.supply_date.unwrap_or(v.date);
     let rules = match pack.for_time_of_supply(tos) {
         Outcome::Value(rules) => rules,

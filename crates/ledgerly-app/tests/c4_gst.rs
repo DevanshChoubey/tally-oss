@@ -126,6 +126,7 @@ fn registration(gstin: &str, code: u8) -> GstRegistration {
         state: state(code),
         effective_from: date!(2026 - 04 - 01),
         composition: false,
+        type_changes: Vec::new(),
     }
 }
 

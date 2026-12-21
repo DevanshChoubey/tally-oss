@@ -476,7 +476,7 @@ mod data {
                     self.label()
                 )));
             }
-            if first.composition {
+            if first.composition_on(self.v.date) {
                 return Err(unsupported(format!(
                     "{}: a composition taxpayer issues a bill of supply, not a tax invoice",
                     self.label()

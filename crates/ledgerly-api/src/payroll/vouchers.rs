@@ -26,6 +26,7 @@ use std::collections::BTreeMap;
 use ledgerly_core::{Date, Decimal, LedgerId, Outcome, Paise, SignedAmount, VoucherId};
 use ledgerly_model::{BaseVoucherKind, Books, LedgerLine, Voucher, VoucherMode, VoucherStatus};
 use ledgerly_payroll::compute::is_calendar_month;
+use ledgerly_payroll::esi::{contribution_period_start, was_covered};
 use ledgerly_payroll::masters::{
     AttendanceTypeId, Employee, EmployeeGroup, EmployeeGroupId, EmployeeId, PayHead, PayHeadType,
     StatutoryType,
@@ -270,6 +271,30 @@ fn tax_to_date(
         }
     }
     Ok(t)
+}
+
+/// Whether the employee was covered by ESI in a month of the contribution period before `from`,
+/// from the posted payroll vouchers. `None` when no posted month shows it.
+fn esi_covered_earlier(
+    e: &Employee,
+    from: Date,
+    posted: &[PostedPayroll],
+    heads: &BTreeMap<LedgerId, PayHead>,
+) -> Option<bool> {
+    let start = contribution_period_start(from)?;
+    posted
+        .iter()
+        .map(|p| &p.record)
+        .filter(|r| r.from >= start && r.from < from)
+        .flat_map(|r| r.workings.iter().filter(|w| w.employee == e.id))
+        .flat_map(|w| &w.lines)
+        .filter(|l| {
+            heads
+                .get(&l.pay_head)
+                .is_some_and(|h| h.statutory == Some(StatutoryType::EmployeeStateInsurance))
+        })
+        .filter_map(|l| was_covered(l.base?, l.amount, e.esi.disabled))
+        .reduce(|a, b| a || b)
 }
 
 impl Api {
@@ -738,6 +763,7 @@ fn work_employees(
         let statutory = StatutoryContext {
             pf_rate,
             tax_to_date: tax_to_date(e.id, fill.from, posted, &m.pay_heads)?,
+            esi_covered_earlier: esi_covered_earlier(e, fill.from, posted, &m.pay_heads),
         };
         let input = PayInput {
             employee: e,

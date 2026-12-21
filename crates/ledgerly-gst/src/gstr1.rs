@@ -299,11 +299,13 @@ fn evaluate_period(
             field: "gstin".to_owned(),
             reason: format!("{gstin} is not a registration of this company"),
         })?;
-    if registration.composition {
-        return Ok(Outcome::unsupported(
-            "GSTR-1 for a composition registration",
-            "a composition taxpayer does not file GSTR-1",
-        ));
+    if let Outcome::Unsupported(u) = crate::registration_type::regular_over(
+        registration,
+        period,
+        "GSTR-1",
+        "a composition taxpayer does not file GSTR-1",
+    ) {
+        return Ok(Outcome::Unsupported(u));
     }
     if books.company.registrations.len() > 1 {
         return Ok(Outcome::unsupported(
@@ -1023,6 +1025,9 @@ fn document_number(v: &Voucher) -> Result<String, Stop> {
 fn judge_outward(books: &Books, v: &Voucher, is_note: bool, pack: &RulePack) -> Step<Part> {
     if let Err(s) = status_gate(v) {
         return Ok(Err(s));
+    }
+    if is_note && let Some(reason) = crate::registration_type::note_across_change(books, v) {
+        return Ok(Err(needs(reason)));
     }
     let number = go!(document_number(v));
     judge_numbered(books, v, is_note, pack, number, false)

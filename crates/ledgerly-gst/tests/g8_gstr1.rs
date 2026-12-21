@@ -122,6 +122,7 @@ fn company() -> Company {
             state: state(KARNATAKA),
             effective_from: date!(2017 - 07 - 01),
             composition: false,
+            type_changes: Vec::new(),
         }],
         fy_start: date!(2025 - 04 - 01),
         books_begin: date!(2025 - 04 - 01),
@@ -784,6 +785,7 @@ fn a_company_with_two_registrations_is_unsupported() {
         state: state(GUJARAT),
         effective_from: date!(2017 - 07 - 01),
         composition: false,
+        type_changes: Vec::new(),
     });
     let out = build_gstr1(&b, &gstin(OWN_GSTIN), january(), &full_pack()).unwrap();
     assert!(matches!(out, Outcome::Unsupported(_)));

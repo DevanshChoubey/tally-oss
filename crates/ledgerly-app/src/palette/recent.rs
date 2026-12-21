@@ -154,11 +154,11 @@ fn gst_detail(api: &Api, books: &Books) -> Option<String> {
     let [only] = books.company.registrations.as_slice() else {
         return None;
     };
-    if only.composition {
-        return None;
-    }
     let period =
         crate::shell::navigate::gst_return_period(books, crate::shell::navigate::today()).ok()?;
+    if only.type_over(period) == ledgerly_model::TypeOver::Composition {
+        return None;
+    }
     let label = crate::shell::navigate::return_label(period);
     let split = match api.gstr1_hsn_split(&only.gstin, period) {
         Ok(split) => split,

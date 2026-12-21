@@ -693,6 +693,7 @@ fn books_with_bank() -> Books {
         state: StateCode::new(29).unwrap(),
         effective_from: date!(2026 - 04 - 01),
         composition: false,
+        type_changes: Vec::new(),
     }];
     let mut bank = plain(LedgerId(4), "HDFC Current", ReservedGroup::BankAccounts);
     bank.bank = Some(ledgerly_model::BankDetails {
