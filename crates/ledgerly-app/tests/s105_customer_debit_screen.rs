@@ -159,9 +159,27 @@ fn the_voucher_carries_the_fact_and_the_invoice_it_names() {
 fn a_purchase_return_is_built_without_the_fact() {
     let (_api, books) = sample("s105_purchase_return");
     let mut s = open(&books, BaseVoucherKind::DebitNote, InvoiceMode::Accounting);
-    fill(&mut s, &books);
+    let m = &books.masters;
+    "PB/0031".clone_into(&mut s.draft_mut().reference_text);
+    s.submit(m);
+    "14-11-2026".clone_into(&mut s.draft_mut().reference_date_text);
+    s.submit(m);
+    // A purchase return goes to a supplier: the party list of a debit note is the suppliers.
+    s.set_party_text("kaveri");
+    s.submit(m);
+    "27".clone_into(&mut s.draft_mut().place_text);
+    s.submit(m);
+    let purchases = m
+        .ledgers
+        .values()
+        .find(|l| l.name == "Purchases")
+        .unwrap()
+        .id;
+    s.draft_mut().particulars[0].ledger = Some(purchases);
+    "Purchases".clone_into(&mut s.draft_mut().particulars[0].ledger_text);
+    "1000".clone_into(&mut s.draft_mut().particulars[0].amount_text);
     let fy = FinancialYear::april(2026).unwrap();
-    let v = s.draft().build_voucher(&books.masters, fy).unwrap();
+    let v = s.draft().build_voucher(m, fy).unwrap();
     assert!(!v.rare.customer_debit_note);
 }
 
