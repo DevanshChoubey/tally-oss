@@ -235,7 +235,7 @@ pub(crate) fn duty_map(api: &Api, tax: TaxKind) -> Result<DutyMap, ApiError> {
 /// The last day to deposit tax deducted or collected on `date`: an office of the Government by
 /// how it deposits (Income-tax Rules 1962 r.30(1) and r.37CA(1); Rules 2026 r.218(1)), refused
 /// while that is not answered; any other office by [`deposit_due_date`].
-fn due_date(
+pub(crate) fn due_date(
     date: Date,
     tcs: bool,
     office: DeductorOffice,

@@ -515,3 +515,52 @@ fn modify_with_new_data_keeps_the_price_lists_and_price_level_entered_here() {
     assert_eq!(party.address.pincode.as_deref(), Some("560002"));
     assert_eq!(party.price_level.as_deref(), Some("Wholesale"));
 }
+
+// Round s110, derived: 25 televisions at 490 when the books began, valued by FIFO, at 18 per cent
+// from 1 April 2016, under Electronics. A file that names the item and a new HSN says nothing of
+// the rest, so all of it stays and the kept stock is said; a stock group and a unit that the file
+// only names are not changed at all.
+#[test]
+fn modify_with_new_data_leaves_what_the_file_does_not_say() {
+    let (dir, mut api) = setup();
+    let s = import_masters(dir.path(), &mut api);
+    assert_eq!(s.errors, 0, "{s}");
+    let named = |b: &Books| {
+        b.masters
+            .stock_items
+            .values()
+            .find(|i| i.name == "Sony Television 14 inches")
+            .unwrap()
+            .clone()
+    };
+    let mut sony = named(&books(&api));
+    sony.valuation = ValuationMethod::Fifo;
+    sony.gst_history = vec![ledgerly_model::GstHistory {
+        effective_from: date!(2016 - 04 - 01),
+        taxability: ledgerly_model::Taxability::Taxable,
+        rate_percent: Some(Rate(Decimal::new(18, 0))),
+    }];
+    match api
+        .execute(ledgerly_api::Command::AlterStockItem(sony.clone()))
+        .unwrap()
+    {
+        Outcome::Value(_) => {}
+        Outcome::Unsupported(u) => panic!("{u:?}"),
+    }
+    let change = "\
+<STOCKITEM><NAME>Sony Television 14 inches</NAME><BASEUNITS>nos</BASEUNITS>\
+<HSNDETAILS.LIST><HSNCODE>8528</HSNCODE></HSNDETAILS.LIST></STOCKITEM>\
+<STOCKGROUP><NAME>Electronics</NAME></STOCKGROUP>\
+<UNIT><NAME>nos</NAME><ISSIMPLEUNIT>Yes</ISSIMPLEUNIT></UNIT>";
+    let path = write(dir.path(), "bare.xml", &envelope(change));
+    let s = import(
+        &mut api,
+        XmlImport::Masters(MasterBehaviour::ModifyWithNewData),
+        &path,
+    );
+    assert_eq!(counts(&s), [0, 1, 0, 2, 0], "{s}");
+    sony.hsn = Some(ledgerly_core::Hsn::parse("8528").unwrap());
+    assert_eq!(named(&books(&api)), sony);
+    let said = |n: &&ledgerly_api::ImportNote| n.note.contains("gives no opening stock");
+    assert_eq!(s.warnings.iter().filter(said).count(), 1, "{s}");
+}

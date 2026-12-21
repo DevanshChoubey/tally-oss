@@ -80,6 +80,21 @@ pub enum ApiError {
         /// Why it could not be read.
         reason: String,
     },
+    /// An import that saves each object on its own ended before the last one, after some were saved
+    /// (round s110). The text says how many and what importing the same file again does.
+    #[error(
+        "{why}. The import stopped there. {saved} change(s) from it were saved and stay in the books; the file has {total} object(s) in all. {again}"
+    )]
+    ImportStopped {
+        /// How many changes were saved (an object with a new batch is two).
+        saved: usize,
+        /// How many objects or vouchers the import had to go through.
+        total: usize,
+        /// What stopped it.
+        why: Box<ApiError>,
+        /// What importing the same file again does with those saved.
+        again: &'static str,
+    },
     /// An export file could not be written, or a value in the books cannot be written as XML.
     /// No file of the export is left half-written.
     #[error("cannot export {}: {reason}", path.display())]

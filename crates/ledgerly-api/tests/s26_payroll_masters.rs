@@ -248,3 +248,27 @@ fn a_removed_master_is_gone() {
             .is_unsupported()
     );
 }
+
+#[test]
+fn a_pf_or_esi_number_of_another_employee_is_refused() {
+    // provenance: derived: round s110. The number is the member's own; one held by somebody who
+    // left before this employee joined may be the same person, employed again.
+    let (_dir, mut api) = payroll_file();
+    let mut ravi = employee(RAVI, "Ravi Patil", FACTORY);
+    "3100123401".clone_into(&mut ravi.esi.esi_number);
+    ok(api.put_employee(&ravi).unwrap());
+    let mut meera = employee(MEERA, "Meera Shah", OFFICE);
+    meera.pf.pf_number = ravi.pf.pf_number.to_lowercase();
+    assert!(api.put_employee(&meera).unwrap().is_unsupported());
+    let mut meera = employee(MEERA, "Meera Shah", OFFICE);
+    meera.esi.esi_number = format!(" {} ", ravi.esi.esi_number);
+    assert!(api.put_employee(&meera).unwrap().is_unsupported());
+    // Saved again, an employee keeps their own numbers.
+    ravi.resigned = Some(date!(2026 - 06 - 30));
+    ok(api.put_employee(&ravi).unwrap());
+    let mut again = employee(ARJUN, "Ravi Patil (from August)", FACTORY);
+    again.joined = date!(2026 - 08 - 01);
+    again.pf.pf_number.clone_from(&ravi.pf.pf_number);
+    again.esi.esi_number.clone_from(&ravi.esi.esi_number);
+    ok(api.put_employee(&again).unwrap());
+}

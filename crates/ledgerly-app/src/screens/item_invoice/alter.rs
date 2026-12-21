@@ -687,6 +687,7 @@ pub(super) fn merged(stored: &Voucher, mut computed: Voucher) -> Voucher {
     out.reference_date = computed.reference_date;
     out.narration = computed.narration;
     out.ledger_lines = computed.ledger_lines;
+    keep_bill_terms(stored, &mut out);
     out.inventory_lines = computed.inventory_lines;
     out.gst = computed.gst;
     // The screen's own keys come from the draft; the tags an import kept (round s110) stay.
@@ -706,6 +707,33 @@ pub(super) fn merged(stored: &Voucher, mut computed: Voucher) -> Voucher {
     // A New Ref left without a name is named by the engine when the alteration is saved, as a new
     // invoice's is (round s34: a cash sale altered to a credit sale has its first bill).
     out
+}
+
+/// Puts back the due date and credit days of the party's stored bills (round s110). The screen
+/// shows neither, and the engine gives a New Ref the days the party's ledger has now: once those
+/// changed, every earlier invoice would come out with other terms than it was agreed on.
+fn keep_bill_terms(stored: &Voucher, out: &mut Voucher) {
+    if stored.party != out.party {
+        return;
+    }
+    let of_party = |l: &&LedgerLine| Some(l.ledger) == stored.party;
+    let Some(before) = stored.ledger_lines.iter().find(of_party) else {
+        return;
+    };
+    for line in &mut out.ledger_lines {
+        if line.ledger != before.ledger {
+            continue;
+        }
+        for bill in &mut line.bills {
+            let same = |b: &&ledgerly_model::BillAllocation| {
+                b.kind == bill.kind && !b.name.is_empty() && b.name == bill.name
+            };
+            if let Some(kept) = before.bills.iter().find(same) {
+                bill.due_date = kept.due_date;
+                bill.credit_days = kept.credit_days;
+            }
+        }
+    }
 }
 
 /// Whether the engine's voucher for the invoice as it opened, `untouched` (already [`merged`]),

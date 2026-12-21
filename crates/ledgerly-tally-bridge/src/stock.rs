@@ -63,8 +63,8 @@
 use std::str::FromStr;
 
 use ledgerly_core::{
-    BatchId, CostCategoryId, CostCentreId, Decimal, DrCr, GodownId, Gstin, Hsn, LedgerId, Paise,
-    Pan, Qty, Rate, StateCode, StockGroupId, StockItemId, TallyRef, Uin, UnitId,
+    BatchId, CostCategoryId, CostCentreId, Date, Decimal, DrCr, GodownId, Gstin, Hsn, LedgerId,
+    Paise, Pan, Qty, Rate, StateCode, StockGroupId, StockItemId, TallyRef, Uin, UnitId,
 };
 use ledgerly_model::seed_godowns::MAIN_LOCATION;
 use ledgerly_model::{
@@ -920,13 +920,18 @@ fn item_hsn(object: &str, extra: &[RawElement]) -> Result<Option<Hsn>, MapError>
 
 /// GST rate history from `GSTDETAILS.LIST`: a taxable entry takes the IGST rate of the `Any`
 /// state (the whole rate). An entry with no taxability takes its details from the stock group or
-/// company, which is not imported; it is listed.
+/// company, which is not imported; it is listed, as is one that is not taxable.
+///
+/// A rate runs until the next entry's date. The rates before an entry that is not imported would
+/// run on past it, 18 per cent on goods since exempt, so only the entries after the last such one are
+/// taken: before them the item has no rate, and its tax is refused, not wrong (round s110).
 fn gst_history(
     object: &str,
     extra: &[RawElement],
 ) -> Result<(Vec<GstHistory>, Vec<String>), MapError> {
     let mut out: Vec<GstHistory> = Vec::new();
     let mut dropped = Vec::new();
+    let mut unread: Option<Date> = None;
     for details in children(extra, "GSTDETAILS.LIST") {
         let Some(from) = extra_text(&details.children, "APPLICABLEFROM") else {
             dropped.push("GST details without an applicable-from date are not imported".to_owned());
@@ -934,6 +939,9 @@ fn gst_history(
         };
         let effective_from = parse_from(object, from)?;
         let taxability = extra_text(&details.children, "TAXABILITY").map(clean);
+        if taxability.as_deref() != Some("Taxable") {
+            unread = unread.max(Some(effective_from));
+        }
         match taxability.as_deref() {
             None => dropped.push(format!(
                 "GST details from {effective_from} are taken from the stock group or company; \
@@ -960,6 +968,16 @@ fn gst_history(
         }
     }
     out.sort_by_key(|h| h.effective_from);
+    if let Some(unread) = unread {
+        let all = out.len();
+        out.retain(|h| h.effective_from > unread);
+        if out.len() < all {
+            dropped.push(format!(
+                "its GST rates up to {unread} are not imported either: the last of them would \
+                 seem to go on after that date. Set the item's GST details here"
+            ));
+        }
+    }
     Ok((out, dropped))
 }
 
