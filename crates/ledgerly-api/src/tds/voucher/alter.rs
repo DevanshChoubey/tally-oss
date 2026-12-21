@@ -15,6 +15,8 @@
 //! - A voucher a later voucher to the same party was worked from is refused: that voucher's TDS
 //!   (or TCS at receipt) counted this one's sum in the year's total and its catch-up.
 //!
+//! An optional voucher is in no total and no payment, so neither guard holds it (round s110).
+//!
 //! The draft must also give the stored voucher back exactly when saved untouched; otherwise the
 //! masters, roles or rules changed since it was saved, and it is refused with that reason.
 
@@ -66,6 +68,10 @@ impl Api {
             Outcome::Value(v) => v,
             Outcome::Unsupported(u) => return Ok(Outcome::Unsupported(u)),
         };
+        if !counts(&stored) {
+            // Optional: its tax is in no total, and is worked out anew when it is saved.
+            return Ok(Outcome::Value(draft));
+        }
         match self.apply_tax_at_source(draft.clone())? {
             Outcome::Value(again) if again == stored => Ok(Outcome::Value(draft)),
             Outcome::Value(_) => Ok(Outcome::unsupported(
@@ -168,6 +174,11 @@ impl Api {
         stored: &Voucher,
         altered: &Voucher,
     ) -> Result<Option<String>, ApiError> {
+        // No sum of the year and no payment holds an optional voucher's figures: made regular, it
+        // comes in as a new voucher of its date does.
+        if !counts(stored) {
+            return Ok(None);
+        }
         let users = bills_using(books, stored);
         if !users.is_empty() {
             return Ok(Some(advance_in_use_reason(stored, &users)));
