@@ -447,14 +447,39 @@ fn panels(ui: &mut Ui, lower: &Lower<'_>, chosen: &mut Chosen) {
     chosen.nudge = from_nudges.nudge;
 }
 
-/// A card heading with a caption at its right (`.spread` with `h2` and `.meta`).
+/// A card heading with a caption at its right (`.spread` with `h2` and `.meta`). Where the two do
+/// not fit on one line the caption goes under the heading, so neither covers the other.
 pub(super) fn title_row(ui: &mut Ui, text: &str, caption: Option<&str>) {
+    if let Some(caption) = caption
+        && !fits_on_one_line(ui, text, caption)
+    {
+        ui.set_min_width(ui.available_width());
+        let t = tokens(ui);
+        let font = bold_font(ui, TEXT_H2);
+        ui.add(egui::Label::new(RichText::new(text).font(font).color(t.text)).wrap());
+        let small = RichText::new(caption).size(TEXT_META).color(t.text_3);
+        ui.add(egui::Label::new(small).wrap());
+        ui.add_space(10.0);
+        return;
+    }
     title_row_with(ui, text, |ui| {
         if let Some(caption) = caption {
             let t = tokens(ui);
             ui.label(RichText::new(caption).size(TEXT_META).color(t.text_3));
         }
     });
+}
+
+/// Whether a heading and its caption fit side by side in `ui`.
+fn fits_on_one_line(ui: &Ui, text: &str, caption: &str) -> bool {
+    let width = |words: &str, font: egui::FontId| {
+        ui.painter()
+            .layout_no_wrap(words.to_owned(), font, egui::Color32::PLACEHOLDER)
+            .size()
+            .x
+    };
+    let small = egui::FontId::proportional(TEXT_META);
+    width(text, bold_font(ui, TEXT_H2)) + width(caption, small) + 12.0 <= ui.available_width()
 }
 
 /// A card heading with whatever `right` draws at its right end.

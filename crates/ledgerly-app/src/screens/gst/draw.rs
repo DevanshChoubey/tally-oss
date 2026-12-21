@@ -419,12 +419,18 @@ impl GstScreen {
                 section.name
             );
             para(ui, &text, TEXT_BODY, t.text_2);
-            if self.side_card_offers_the_item_master() {
+            let words = if self.side_card_offers_the_item_master() {
+                Some("Fix the item master".to_owned())
+            } else {
+                self.voucher_to_fix()
+                    .map(|_| self.tr.t("s110.ui.open_voucher_to_fix"))
+            };
+            if let Some(words) = words {
                 ui.add_space(SPACE_3);
                 let fix = button_icon(
                     ui,
                     None,
-                    "Fix the item master",
+                    &words,
                     Some("Enter"),
                     ButtonKind::Primary,
                 );

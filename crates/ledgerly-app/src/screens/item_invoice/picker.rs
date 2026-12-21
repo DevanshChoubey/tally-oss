@@ -6,8 +6,18 @@ use crate::screens::voucher_entry::{
 };
 use ledgerly_core::format::format_inr;
 use ledgerly_core::{DrCr, LedgerId, SignedAmount, StockItemId};
-use ledgerly_model::{Masters, ReservedGroup};
+use ledgerly_model::{Ledger, Masters, ReservedGroup};
 use std::collections::BTreeMap;
+
+/// The groups whose ledgers are never the sales or purchase ledger of an invoice.
+const NOT_AN_ACCOUNT: [ReservedGroup; 6] = [
+    ReservedGroup::SundryDebtors,
+    ReservedGroup::SundryCreditors,
+    ReservedGroup::CashInHand,
+    ReservedGroup::BankAccounts,
+    ReservedGroup::BankOd,
+    ReservedGroup::DutiesAndTaxes,
+];
 
 /// A stock item offered by the type-ahead.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -158,14 +168,29 @@ impl ItemInvoiceScreen {
                 return ledger_hits(masters, query, &self.recents, &self.balances);
             }
         };
+        // The goods' value never goes to a party, cash, bank or tax ledger, so the sales or
+        // purchase ledger is never one of those, typed or not. A company with no sales or
+        // purchase ledger yet is offered every other ledger.
+        let account = matches!(pick, Pick::Account);
+        let suits = |l: &Ledger| !account || !is_under(masters, l, &NOT_AN_ACCOUNT);
+        let no_usual = account
+            && !masters
+                .ledgers
+                .values()
+                .any(|l| is_under(masters, l, usual));
         search_ledgers_preferring(masters, query, &self.recents, &self.balances, |l| {
-            is_under(masters, l, usual)
+            if no_usual {
+                suits(l)
+            } else {
+                is_under(masters, l, usual)
+            }
         })
         .into_iter()
         .filter_map(|item| match item {
             PickerItem::Ledger(hit) => Some(hit),
             PickerItem::Create { .. } => None,
         })
+        .filter(|hit| masters.ledgers.get(&hit.id).is_none_or(suits))
         .collect()
     }
 

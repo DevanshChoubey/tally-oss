@@ -140,7 +140,10 @@ fn words_left_in_english_are_hindi() {
     // An invoice is बीजक (the source is at the head of hi.toml), never a challan.
     assert_eq!(hi.tf("invoice.title_sales", &[("name", "बिक्री")]), "बिक्री बीजक");
     i18n::set_current(&hi);
-    let said = MasterError::NameEmpty { field: "Name" }.text();
+    let said = MasterError::NameEmpty {
+        field: "Name".to_owned(),
+    }
+    .text();
     i18n::set_current(&i18n::Tr::default());
     assert_eq!(said, "नाम खाली है; कृपया भरें");
 }

@@ -187,3 +187,19 @@ fn shift_enter_in_a_one_line_field_goes_back() {
     frame(&ctx, &mut s, &mut app, RawInput::default());
     assert_eq!(ctx.memory(egui::Memory::focused), Some(lines[2]));
 }
+
+#[test]
+fn the_empty_name_error_goes_once_a_name_is_typed() {
+    // provenance: derived (round s110): the error says the name is empty, which stops being so
+    // with the first letter.
+    let (ctx, mut s, mut app) = open_form();
+    s.save(app.books.as_ref().unwrap()).unwrap_err();
+    frame(&ctx, &mut s, &mut app, RawInput::default());
+    assert!(s.error_text().is_some(), "the error stays until something is typed");
+    let lines = line_ids(&ctx);
+    ctx.memory_mut(|m| m.request_focus(lines[0]));
+    frame(&ctx, &mut s, &mut app, RawInput::default());
+    frame(&ctx, &mut s, &mut app, typed("Ramesh"));
+    frame(&ctx, &mut s, &mut app, RawInput::default());
+    assert_eq!(s.error_text(), None);
+}

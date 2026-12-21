@@ -20,6 +20,7 @@ use ledgerly_api::{Api, Bucket as ApiBucket, GroupCompany, GroupMember, Gstr1Sec
 use ledgerly_app::i18n::Tr;
 use ledgerly_app::screens::group_company::GroupReportScreen;
 use ledgerly_app::screens::gst::{Bucket, ExceptionItem, Feed, GstScreen, GstTab};
+use ledgerly_app::screens::home::{HomeData, HomeScreen};
 use ledgerly_app::screens::item_invoice::ItemInvoiceScreen;
 use ledgerly_app::shell::{Shell, submit};
 use ledgerly_app::ui::table::is_figure;
@@ -314,6 +315,36 @@ fn gstr1_section_names_figures_and_reasons_are_whole() {
         let tall = (size.0, 2000.0);
         let texts = settled(&ctx, &mut shell, tall, "the vouchers", |_| true);
         assert_shown(&texts, tall, REASON);
+    }
+}
+
+// ---- home -----------------------------------------------------------------------------------------
+
+#[test]
+fn the_sales_chart_heading_and_its_caption_do_not_overlap() {
+    let heading = "Sales by month, before GST";
+    let dir = tempfile::tempdir().unwrap();
+    for (n, size) in WINDOWS.into_iter().enumerate() {
+        let api = sample(&dir.path().join(format!("home{n}.ledgerly")));
+        let ctx = Context::default();
+        let home = HomeScreen::new(HomeData::default());
+        let mut shell = shell_over(&ctx, api, Box::new(home));
+        // The caption begins as `home.chart.source` and `home.chart.caption_open` do.
+        let tr = Tr::default();
+        let start = tr.t("home.chart.source");
+        let texts = settled(&ctx, &mut shell, size, "the sales chart", |texts| {
+            texts.iter().any(|p| p.text.starts_with(&start))
+        });
+        let title = texts.iter().find(|p| p.text == heading).unwrap();
+        assert!(title.whole(), "{size:?}: the heading is whole");
+        for other in texts.iter().filter(|p| p.text != heading) {
+            let shared = title.rect.intersect(other.rect);
+            assert!(
+                shared.width() <= 0.5 || shared.height() <= 0.5,
+                "{size:?}: {:?} covers the heading",
+                other.text
+            );
+        }
     }
 }
 

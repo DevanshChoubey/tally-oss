@@ -4665,3 +4665,5 @@ name = "हिन्दी"
 "s110.type.new_sales_order" = "नया बिक्री ऑर्डर"  # unsourced
 "s110.type.new_purchase_order" = "नया खरीद ऑर्डर"  # unsourced
 "s110.ui.language_not_kept" = "भाषा बदल गई, पर अगली बार के लिए सहेजी नहीं जा सकी: {why}"  # unsourced
+"s110.ui.open_voucher_to_fix" = "सुधारने के लिए वाउचर खोलें"  # unsourced
+"s110.ui.unnumbered_voucher" = "बिना नंबर, {date}"  # unsourced
