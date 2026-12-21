@@ -357,6 +357,20 @@ fn a_restored_registration_gives_time_to_its_own_purchases_only() {
     }
 }
 
+// derived: both GSTINs have an invoice 1 (Rule 46(b)), and only the first GSTIN's has an e-invoice
+// here (Rule 46(a): one address is kept). So the IRP's row for invoice 1 is of the first's.
+#[test]
+fn a_document_number_of_both_gstins_is_the_one_that_has_an_e_invoice() {
+    let (_dir, mut api) = two();
+    let first = post(&mut api, sale(1, Some(ka()), 1_000_000));
+    let other = post(&mut api, sale(2, Some(mh()), 2_000_000));
+    assert_eq!(number(&api, first), number(&api, other));
+    assert_eq!(ok(api.einvoice_voucher("INV", "1")), first);
+    // A number only Maharashtra has is still found, and its document is refused in words.
+    let third = post(&mut api, sale(3, Some(mh()), 100_000));
+    assert_eq!(ok(api.einvoice_voucher("INV", "2")), third);
+}
+
 // derived: Rule 46(b) lets each GSTIN have an invoice 1, here to one buyer: Karnataka's of 1 Widget
 // on 5 October and Maharashtra's of 3 on 20 October. A note of Karnataka on invoice 1 is about 1
 // Widget of 5 October, not the later invoice.

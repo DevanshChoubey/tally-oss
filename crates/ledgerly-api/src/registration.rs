@@ -93,6 +93,23 @@ pub(crate) fn same_registration(company: &Company, a: &Voucher, b: &Voucher) -> 
     company.registrations.len() < 2 || a.rare.gst_registration == b.rare.gst_registration
 }
 
+/// The voucher among `found`, which share a number, that an e-invoice or e-way bill can be of. Two
+/// GSTINs may each have the number, and only the company's first has its documents made here
+/// ([`document_registration`]), so with several found those that record another are left out.
+pub(crate) fn with_documents(books: &Books, mut found: Vec<VoucherId>) -> Vec<VoucherId> {
+    let company = &books.company;
+    if let (true, [first, _, ..]) = (found.len() > 1, company.registrations.as_slice()) {
+        found.retain(|id| {
+            let own = books
+                .vouchers
+                .get(id)
+                .and_then(|v| v.rare.gst_registration.as_ref());
+            own.is_none_or(|own| *own == first.gstin)
+        });
+    }
+    found
+}
+
 /// The vouchers that need a registration and record none, dated in `from..=to`.
 fn unrecorded(books: &Books, from: Date, to: Date) -> Result<Vec<VoucherId>, GstError> {
     let mut out = Vec::new();
